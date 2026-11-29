@@ -49,7 +49,8 @@ type End struct {
 	OK bool `json:"ok"`
 	// Title names the end, as "Restore done" or "Shutdown cancelled".
 	Title string `json:"title"`
-	// Summary counts the steps, as "7 opened · 1 failed".
+	// Summary counts the steps, as "7 opened · 1 failed", or is an error, which
+	// can have several lines. A failed return home follows the count.
 	Summary string `json:"summary"`
 }
 

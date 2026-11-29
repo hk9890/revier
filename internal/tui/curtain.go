@@ -355,10 +355,10 @@ func (m curtainModel) clip(line string, width int) string {
 	return ellipsis(line, width)
 }
 
-// oneLine is a note or a summary on one line: the lines of an error that joins
-// several are set apart by "; ".
-func oneLine(note string) string {
-	return strings.Join(strings.FieldsFunc(note, unicode.IsControl), "; ")
+// oneLine is text on one line: the lines of an error that joins several are
+// set apart by "; ".
+func oneLine(text string) string {
+	return strings.Join(strings.FieldsFunc(text, unicode.IsControl), "; ")
 }
 
 // title names the walk, or how it ended.

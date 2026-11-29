@@ -543,25 +543,36 @@ func TestASummaryOfSeveralLinesKeepsTheButtonInPlace(t *testing.T) {
 }
 
 // A project's row says why its first failed step failed, also when an earlier
-// step was skipped or a later one failed too.
-func TestARowSaysWhyTheFirstFailedStepFailed(t *testing.T) {
-	m, s := curtainOn(t, true)
-	st := ended()
-	st.Rows = []curtain.Row{
-		{Project: "bravo", Label: "home", State: curtain.RowSkipped, Note: "still open"},
-		{Project: "bravo", Label: "editor", State: curtain.RowFailed, Note: "the window did not appear"},
-		{Project: "bravo", Label: "diff", State: curtain.RowFailed, Note: "the tab did not open"},
-		{Project: "bravo", Label: "page", State: curtain.RowSkipped, Note: "not reached"},
-	}
-	m = shown(t, m, s, st)
-	var row string
-	for _, l := range strings.Split(screen(m), "\n") {
-		if strings.Contains(l, "bravo") {
-			row = l
-		}
-	}
-	if !strings.HasSuffix(row, "   editor: the window did not appear") {
-		t.Errorf("the row is %q, want it to end with the first failure", row)
+// step was skipped or a later one failed too; with no failed step, why its
+// first skipped step was skipped.
+func TestARowSaysWhyItsFirstStepFailedOrWasSkipped(t *testing.T) {
+	open := curtain.Row{Project: "bravo", Label: "home", State: curtain.RowSkipped, Note: "still open"}
+	failed := curtain.Row{Project: "bravo", Label: "editor", State: curtain.RowFailed, Note: "the window did not appear"}
+	failedToo := curtain.Row{Project: "bravo", Label: "diff", State: curtain.RowFailed, Note: "the tab did not open"}
+	unreached := curtain.Row{Project: "bravo", Label: "page", State: curtain.RowSkipped, Note: "not reached"}
+	for _, tc := range []struct {
+		name string
+		rows []curtain.Row
+		want string
+	}{
+		{"failed", []curtain.Row{open, failed, failedToo, unreached}, "   editor: the window did not appear"},
+		{"skipped", []curtain.Row{open, unreached}, "   still open"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, s := curtainOn(t, true)
+			st := ended()
+			st.Rows = tc.rows
+			m = shown(t, m, s, st)
+			var row string
+			for _, l := range strings.Split(screen(m), "\n") {
+				if strings.Contains(l, "bravo") {
+					row = l
+				}
+			}
+			if !strings.HasSuffix(row, tc.want) {
+				t.Errorf("the row is %q, want it to end with %q", row, tc.want)
+			}
+		})
 	}
 }
 
