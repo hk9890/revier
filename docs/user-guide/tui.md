@@ -142,7 +142,11 @@ Each agent takes two lines:
 ```
 
 - The first line: the agent's state, what it does, and how long ago it spoke.
-  The state is a glyph and its colour, as the
+  What it does is the line the agent's harness or
+  [probe](extending/probes.md) reports, for Claude Code the title it gave its
+  terminal. With no such line, the row shows the first line of the agent's last
+  message, without its Markdown marks. With no message that revier can read, it
+  shows the name of the harness, dimmed. The state is a glyph and its colour, as the
   [states](concepts.md#agents) table shows. The pane says the state in words.
   For an agent in state `unknown`, it adds that alt+l shows why if a probe
   failed. A harness that reports no state, such as opencode, is `unknown`

@@ -56,7 +56,7 @@ type agentItem struct {
 	project revier.Project
 	detail  revier.AgentDetail
 	text    string       // what it is on (summary)
-	titled  bool         // whether the agent said so itself
+	says    bool         // whether the text says what it is on: a harness name does not
 	age     string       // how long ago it spoke, as the row says it
 	tokens  string       // how many tokens its conversation holds, as the row says it
 	cache   string       // how long until its prompt cache goes cold, as the row says it
@@ -92,26 +92,23 @@ func (i agentItem) key() listedKey {
 	return listedKey{project: i.project.Name, agent: keyOf(i.agent)}
 }
 
-// summary is what an agent is on, and whether the agent said so itself: its
-// activity line, which a harness writes as its panel's title. An agent with
-// none yet shows the first line of what it said last, and one that has said
-// nothing its harness, so no row is blank.
-func summary(a revier.AgentView, said revier.AgentDetail) (text string, titled bool) {
+// summary is what an agent is on, and whether the text says it: the activity
+// line its probe reports. An agent with none shows the first line of what it
+// said last, and one no message is read of its harness, so no row is blank.
+func summary(a revier.AgentView, said revier.AgentDetail) (text string, says bool) {
 	if a.State.Activity != "" {
 		return a.State.Activity, true
 	}
-	for _, line := range strings.Split(plainText(said.Message), "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			return line, false
-		}
+	if line := openingLine(plainText(said.Message)); line != "" {
+		return line, true
 	}
 	return harnessOf(a), false
 }
 
 // newAgentItem is the row of an agent of project p that said d, at now.
 func newAgentItem(a revier.AgentView, p revier.Project, d revier.AgentDetail, now time.Time) agentItem {
-	text, titled := summary(a, d)
-	it := agentItem{agent: a, project: p, detail: d, text: text, titled: titled, age: shortAgo(now, d.At), tokens: shortTokens(d.Context)}
+	text, says := summary(a, d)
+	it := agentItem{agent: a, project: p, detail: d, text: text, says: says, age: shortAgo(now, d.At), tokens: shortTokens(d.Context)}
 	it.cache, it.urgency = cacheLeft(now, d.CacheUntil)
 	return it
 }
@@ -328,7 +325,7 @@ func agentLines(th theme.Theme, it agentItem, matches []int, width int, sel, ove
 	room := width - indent - lipgloss.Width(age)
 
 	name := th.ProjectName
-	if !it.titled {
+	if !it.says {
 		name = th.NameDim
 	}
 	if sel {
