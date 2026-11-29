@@ -132,7 +132,8 @@ func TestTheMainCurtainListsTheStepsByProject(t *testing.T) {
 	}
 }
 
-// Tab turns the main curtain to one line of what runs, and back.
+// Tab turns the main curtain to one line of what runs, and back. The summary
+// has one layout, and Tab leaves it as it is.
 func TestTabTurnsTheMainCurtainCompact(t *testing.T) {
 	m, s := curtainOn(t, true)
 	m = shown(t, m, s, halfway)
@@ -144,6 +145,10 @@ func TestTabTurnsTheMainCurtainCompact(t *testing.T) {
 	m, _ = keyed(m, tab)
 	if !strings.Contains(screen(m), "charlie") {
 		t.Errorf("a second tab left the list off:\n%s", screen(m))
+	}
+	m = shown(t, m, s, ended())
+	if m, cmd := keyed(m, tab); m.compact || cmd != nil {
+		t.Error("tab on the summary changed the layout")
 	}
 }
 
@@ -215,8 +220,8 @@ func TestEscHidesTheCurtain(t *testing.T) {
 	}
 }
 
-// A walk that failed leaves the summary: each step with its note, and a
-// Close that Enter, Esc and a click press.
+// A walk that failed leaves the summary: each step that failed or was skipped
+// with its note, and a Close that Enter, Esc and a click press.
 func TestAFailedWalkShowsTheSummaryAndClose(t *testing.T) {
 	m, s := curtainOn(t, true)
 	m = shown(t, m, s, ended())

@@ -18,8 +18,9 @@ import (
 // popup runs, and shows the walk's progress alone. The
 // surface that runs the walk sends its state over the curtain's socket; the
 // curtain draws the latest one and sends back what the user pressed. The
-// main monitor's curtain lists every step; another monitor's shows the
-// title and the bar. A curtain ends when its socket does.
+// main monitor's curtain lists every step while the walk runs, and at an end
+// that did not go well the steps that failed or were skipped; another
+// monitor's shows the title and the bar. A curtain ends when its socket does.
 
 // The bars' widths, and the columns right of a bar that its count takes.
 const (
@@ -124,7 +125,7 @@ func (m curtainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // key is a key press on the curtain.
 func (m curtainModel) key(k string) (tea.Model, tea.Cmd) {
-	if k == "tab" && m.main {
+	if k == "tab" && m.main && m.state.End == nil {
 		m.compact = !m.compact
 		return m, tea.ClearScreen
 	}
