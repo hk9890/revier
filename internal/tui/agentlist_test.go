@@ -162,12 +162,13 @@ func TestAnAgentInAWorktreeNamesItBesideItsProject(t *testing.T) {
 	}
 }
 
-// An agent with no title yet shows the start of what it said last.
+// An agent with no title yet shows the start of what it said last, without
+// its Markdown marks.
 func TestAnAgentWithNoTitleShowsWhatItSaidLast(t *testing.T) {
 	m, _, _ := listedWorld(t, 140, 20,
 		listed{project: "alpha", status: revier.StatusIdle, said: "\n## Housekeeping done\nAll merged."})
-	if rows := listedRows(m); len(rows) != 1 || !strings.Contains(rows[0], "## Housekeeping done") {
-		t.Errorf("rows = %q, want the first line of the last message", rows)
+	if rows := listedRows(m); len(rows) != 1 || strings.Contains(rows[0], "#") || !strings.Contains(rows[0], "Housekeeping done") {
+		t.Errorf("rows = %q, want the first line of the last message without its mark", rows)
 	}
 }
 

@@ -194,6 +194,35 @@ func TestTheUsageAsTheRowSaysIt(t *testing.T) {
 	}
 }
 
+// A row's text is bright where it is the agent's own words, the title it gave
+// or what it said last, and dim where it is the harness's name.
+func TestOnlyAHarnessNameIsDim(t *testing.T) {
+	th, now := theme.Default(), time.Now()
+	for _, c := range []struct {
+		name, activity, said, text string
+		style                      lipgloss.Style
+	}{
+		{"a title", "New release", "All merged.", "New release", th.ProjectName},
+		{"what it said last", "", "All merged.", "All merged.", th.ProjectName},
+		{"its harness", "", "", "claude", th.NameDim},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := revier.AgentView{State: revier.AgentState{Harness: "claude", Activity: c.activity}}
+			it := newAgentItem(a, revier.Project{Name: "revier"}, revier.AgentDetail{Message: c.said}, now)
+			for _, sel := range []bool{false, true} {
+				style := c.style
+				if sel {
+					style = th.OnSelection(style.Bold(true))
+				}
+				row := agentLines(th, it, nil, 60, sel, false, false, false)
+				if want := style.Render(c.text); !strings.Contains(row, want) {
+					t.Errorf("selected %v: row = %q, want %q in it", sel, row, want)
+				}
+			}
+		})
+	}
+}
+
 // No row is wider than the pane, however long its title, so a click and the
 // hover land on the row drawn under the pointer.
 func TestAPaneRowFitsThePane(t *testing.T) {
