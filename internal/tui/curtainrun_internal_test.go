@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"testing"
@@ -32,6 +33,27 @@ func TestAHideAfterTheEndLeavesTheSummaryUp(t *testing.T) {
 				t.Errorf("window calls = %q, want a hide %v", wm.Ops(), tc.hides)
 			}
 		})
+	}
+}
+
+// A restore step is done once its target is up, also one that was up before;
+// a window that did not come up is no done step.
+func TestARestoreStepIsDoneOnceItsTargetIsUp(t *testing.T) {
+	up := revier.TargetRef{Host: "wm", ID: "1"}
+	for _, tc := range []struct {
+		name string
+		res  core.RestoreResult
+		want curtain.Row
+	}{
+		{"opened", core.RestoreResult{Ref: up}, curtain.Row{State: curtain.RowDone}},
+		{"up before", core.RestoreResult{RestoreStep: core.RestoreStep{Action: core.RestoreRunning}}, curtain.Row{State: curtain.RowDone}},
+		{"not up", core.RestoreResult{}, curtain.Row{State: curtain.RowSkipped, Note: "launched, not up yet"}},
+		{"no host", core.RestoreResult{RestoreStep: core.RestoreStep{Action: core.RestoreNoHost}}, curtain.Row{State: curtain.RowSkipped, Note: core.RestoreNoHost.String()}},
+		{"failed", core.RestoreResult{Err: errors.New("broke")}, curtain.Row{State: curtain.RowFailed, Note: "broke"}},
+	} {
+		if got := restoreRow(tc.res); got != tc.want {
+			t.Errorf("%s: row = %+v, want %+v", tc.name, got, tc.want)
+		}
 	}
 }
 

@@ -111,7 +111,7 @@ func ended() curtain.State {
 	st := halfway
 	st.Rows = append([]curtain.Row(nil), halfway.Rows...)
 	st.Rows[3] = curtain.Row{Project: "bravo", Label: "editor", State: curtain.RowFailed, Note: "the window did not appear"}
-	st.Rows[4].State = curtain.RowSkipped
+	st.Rows[4].State, st.Rows[4].Note = curtain.RowSkipped, "not reached"
 	st.N = 4
 	st.End = &curtain.End{Title: "Restore finished with problems", Summary: "3 opened · 1 failed · 1 not reached"}
 	return st
@@ -221,7 +221,7 @@ func TestAFailedWalkShowsTheSummaryAndClose(t *testing.T) {
 	m, s := curtainOn(t, true)
 	m = shown(t, m, s, ended())
 	got := screen(m)
-	for _, want := range []string{"Restore finished with problems", "3 opened · 1 failed · 1 not reached", "editor: the window did not appear", "not reached", "Close", "enter or esc close"} {
+	for _, want := range []string{"Restore finished with problems", "3 opened · 1 failed · 1 not reached", "bravo editor: the window did not appear", "charlie home: not reached", "Close", "enter or esc close"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("screen lacks %q:\n%s", want, got)
 		}
@@ -234,10 +234,6 @@ func TestAFailedWalkShowsTheSummaryAndClose(t *testing.T) {
 	b := m.layout().button
 	if _, cmd := m.Update(tea.MouseClickMsg{X: b.from, Y: b.row, Button: tea.MouseLeft}); sent(t, s, cmd) != curtain.Close {
 		t.Error("a click on Close sent no close")
-	}
-	m, _ = keyed(m, tab)
-	if got := screen(m); !strings.Contains(got, "bravo editor: the window did not appear") {
-		t.Errorf("compact summary lacks the failed step:\n%s", got)
 	}
 }
 
@@ -470,28 +466,42 @@ func buttonDrawnAt(t *testing.T, m curtainModel, label string) {
 }
 
 // A walk with more projects than the monitor has rows keeps the title, the
-// bar, the summary, the button and the hint on the screen, keeps the failed
-// step in sight, and counts the projects it leaves out.
+// bar, the button and the hint on the screen, keeps the step that runs, or at
+// the end the failed one, in sight, and counts what it leaves out.
 func TestALongWalkFitsTheMonitor(t *testing.T) {
-	m, s := curtainOn(t, true)
-	m = sized(m, 160, 16)
-	st := ended()
-	st.Rows = nil
-	for i := range 30 {
-		st.Rows = append(st.Rows, curtain.Row{Project: fmt.Sprintf("p%02d", i), Label: "home", State: curtain.RowDone})
+	for _, tc := range []struct {
+		name string
+		st   curtain.State
+		step curtain.Row
+		want []string
+	}{
+		{"walk", halfway, curtain.Row{Project: "p25", Label: "editor", State: curtain.RowRunning},
+			[]string{"Restoring your session", "2 / 5", "p25", "opening 3 of 5: editor", "Cancel", "esc hide", "more"}},
+		{"end", ended(), curtain.Row{Project: "p25", Label: "editor", State: curtain.RowFailed, Note: "the window did not appear"},
+			[]string{"Restore finished with problems", "4 / 5", "p25 editor: the window did not appear", "3 opened · 1 failed · 1 not reached", "Close", "enter or esc close", "more"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, s := curtainOn(t, true)
+			m = sized(m, 160, 16)
+			st := tc.st
+			st.Rows = nil
+			for i := range 30 {
+				st.Rows = append(st.Rows, curtain.Row{Project: fmt.Sprintf("p%02d", i), Label: "home", State: curtain.RowSkipped, Note: "not reached"})
+			}
+			st.Rows[25] = tc.step
+			m = shown(t, m, s, st)
+			if n := strings.Count(m.View().Content, "\n"); n > 16 {
+				t.Errorf("the screen has %d lines, the monitor 16", n)
+			}
+			got := screen(m)
+			for _, want := range tc.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("screen lacks %q:\n%s", want, got)
+				}
+			}
+			buttonDrawnAt(t, m, tc.want[4])
+		})
 	}
-	st.Rows[25] = curtain.Row{Project: "p25", Label: "editor", State: curtain.RowFailed, Note: "the window did not appear"}
-	m = shown(t, m, s, st)
-	if n := strings.Count(m.View().Content, "\n"); n > 16 {
-		t.Errorf("the screen has %d lines, the monitor 16", n)
-	}
-	got := screen(m)
-	for _, want := range []string{"Restore finished with problems", "4 / 5", "p25", "editor: the window did not appear", "3 opened · 1 failed · 1 not reached", "Close", "enter or esc close", "more"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("screen lacks %q:\n%s", want, got)
-		}
-	}
-	buttonDrawnAt(t, m, "Close")
 }
 
 // Rows that exactly fill the room all show, with no line that counts more.
@@ -503,8 +513,8 @@ func TestRowsThatFillTheRoomAllShow(t *testing.T) {
 	}
 }
 
-// A note of several lines, as an error that joins several, stays on one
-// line, so the button is drawn where a click finds it.
+// A note of several lines, as an error that joins several, shows each of
+// them, and the button is drawn where a click finds it.
 func TestANoteOfSeveralLinesKeepsTheButtonInPlace(t *testing.T) {
 	st := ended()
 	st.Rows[3].Note = "the window did not appear\nthe tab did not open"
@@ -512,84 +522,96 @@ func TestANoteOfSeveralLinesKeepsTheButtonInPlace(t *testing.T) {
 		m, s := curtainOn(t, true)
 		m.compact = compact
 		m = shown(t, m, s, st)
-		if got := screen(m); !strings.Contains(got, "the window did not appear; the tab did not open") {
-			t.Errorf("compact=%v: screen lacks the note on one line:\n%s", compact, got)
+		if got := screen(m); !strings.Contains(got, "bravo editor: the window did not appear\nthe tab did not open") {
+			t.Errorf("compact=%v: screen lacks the note:\n%s", compact, got)
 		}
 		buttonDrawnAt(t, m, "Close")
 	}
 }
 
-// A summary of several lines, as the error of a walk that failed whole, stays
-// on one line, so the button is drawn where a click finds it.
+// A summary of several lines, as the error of a return to a home with two
+// faults, shows each of them, and the button is drawn where a click finds it.
 func TestASummaryOfSeveralLinesKeepsTheButtonInPlace(t *testing.T) {
 	st := ended()
-	st.End = &curtain.End{Title: "Shutdown failed", Summary: "the save failed\nthe disk is full"}
-	for _, tc := range []struct {
-		name          string
-		main, compact bool
-	}{{"main", true, false}, {"compact", true, true}, {"secondary", false, false}} {
-		t.Run(tc.name, func(t *testing.T) {
-			m, s := curtainOn(t, tc.main)
-			m.compact = tc.compact
-			m = shown(t, m, s, st)
-			if got := screen(m); !strings.Contains(got, "the save failed; the disk is full") {
-				t.Errorf("screen lacks the summary on one line:\n%s", got)
-			}
-			if tc.main {
-				buttonDrawnAt(t, m, "Close")
-			}
-		})
+	st.End.Summary = "3 opened · could not return to bravo: the target has no name\nthe target has no match"
+	for _, main := range []bool{true, false} {
+		m, s := curtainOn(t, main)
+		m = shown(t, m, s, st)
+		if got := screen(m); !strings.Contains(got, st.End.Summary) {
+			t.Errorf("main=%v: screen lacks the summary:\n%s", main, got)
+		}
+		if main {
+			buttonDrawnAt(t, m, "Close")
+		}
 	}
 }
 
-// A project's row says why its first failed step failed, also when an earlier
-// step was skipped or a later one failed too; with no failed step, why its
-// first skipped step was skipped.
-func TestARowSaysWhyItsFirstStepFailedOrWasSkipped(t *testing.T) {
-	open := curtain.Row{Project: "bravo", Label: "home", State: curtain.RowSkipped, Note: "still open"}
-	failed := curtain.Row{Project: "bravo", Label: "editor", State: curtain.RowFailed, Note: "the window did not appear"}
-	failedToo := curtain.Row{Project: "bravo", Label: "diff", State: curtain.RowFailed, Note: "the tab did not open"}
-	unreached := curtain.Row{Project: "bravo", Label: "page", State: curtain.RowSkipped, Note: "not reached"}
-	for _, tc := range []struct {
-		name string
-		rows []curtain.Row
-		want string
-	}{
-		{"failed", []curtain.Row{open, failed, failedToo, unreached}, "   editor: the window did not appear"},
-		{"skipped", []curtain.Row{open, unreached}, "   still open"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			m, s := curtainOn(t, true)
-			st := ended()
-			st.Rows = tc.rows
-			m = shown(t, m, s, st)
-			var row string
-			for _, l := range strings.Split(screen(m), "\n") {
-				if strings.Contains(l, "bravo") {
-					row = l
-				}
-			}
-			if !strings.HasSuffix(row, tc.want) {
-				t.Errorf("the row is %q, want it to end with %q", row, tc.want)
-			}
-		})
+// The summary of a walk names each step that failed or was skipped, with why,
+// the failed ones first, and no step that is done.
+func TestTheSummaryNamesEachProblem(t *testing.T) {
+	m, s := curtainOn(t, true)
+	st := ended()
+	st.Rows = []curtain.Row{
+		{Project: "alpha", Label: "home", State: curtain.RowDone},
+		{Project: "bravo", Label: "home", State: curtain.RowSkipped, Note: "still open"},
+		{Project: "bravo", Label: "editor", State: curtain.RowFailed, Note: "the window did not appear"},
+		{Project: "bravo", Label: "diff", State: curtain.RowFailed, Note: "the tab did not open"},
+	}
+	m = shown(t, m, s, st)
+	got, at := screen(m), -1
+	for _, want := range []string{"bravo editor: the window did not appear", "bravo diff: the tab did not open", "bravo home: still open"} {
+		i := strings.Index(got, want)
+		if i <= at {
+			t.Errorf("screen lacks %q, or has it too early:\n%s", want, got)
+		}
+		at = i
+	}
+	if strings.Contains(got, "alpha") {
+		t.Errorf("the summary names a step that is done:\n%s", got)
 	}
 }
 
-// A note wider than the monitor is cut to its width, with a mark.
-func TestANoteWiderThanTheMonitorIsCut(t *testing.T) {
+// Text from outside revier with escape sequences and line ends is drawn as
+// text: a label on one line, with the button where a click finds it.
+func TestTextFromOutsideIsDrawnPlain(t *testing.T) {
+	for _, end := range []*curtain.End{nil, {Title: "Shutdown finished with problems", Summary: "1 failed"}} {
+		m, s := curtainOn(t, true)
+		st := halfway
+		st.Line = "closing 1 of 1: a \x1b[31mwindow\x1b[0m\n title"
+		st.Rows = []curtain.Row{{Project: "bravo", Label: "a \x1b[31mwindow\x1b[0m\n title", State: curtain.RowFailed, Note: "\x1b[31mfatal\x1b[0m\tboom"}}
+		st.End = end
+		m = shown(t, m, s, st)
+		got, button := screen(m), "Cancel"
+		want := []string{"closing 1 of 1: a window title …"}
+		if end != nil {
+			want, button = []string{"bravo a window title: fatal    boom"}, "Close"
+		}
+		for _, w := range want {
+			if !strings.Contains(got, w) {
+				t.Errorf("screen lacks %q:\n%s", w, got)
+			}
+		}
+		buttonDrawnAt(t, m, button)
+	}
+}
+
+// A note and a summary wider than the monitor are wrapped, and whole.
+func TestTextWiderThanTheMonitorIsWrapped(t *testing.T) {
 	m, s := curtainOn(t, true)
 	m = sized(m, 80, 40)
 	st := ended()
-	st.Rows[3].Note = strings.Repeat("too wide ", 20)
+	st.Rows[3].Note = strings.Repeat("too wide ", 20) + "note-end"
+	st.End.Summary = strings.Repeat("too wide ", 20) + "summary-end"
 	m = shown(t, m, s, st)
 	for _, l := range strings.Split(m.View().Content, "\n") {
 		if w := ansi.StringWidth(l); w > 80 {
 			t.Errorf("a line is %d wide on a monitor of 80: %q", w, ansi.Strip(l))
 		}
 	}
-	if !strings.Contains(screen(m), "…") {
-		t.Errorf("the cut note has no mark:\n%s", screen(m))
+	for _, want := range []string{"note-end", "summary-end"} {
+		if !strings.Contains(screen(m), want) {
+			t.Errorf("the screen lacks %q:\n%s", want, screen(m))
+		}
 	}
 	buttonDrawnAt(t, m, "Close")
 }

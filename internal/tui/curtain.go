@@ -1,17 +1,16 @@
 package tui
 
 import (
-	"cmp"
 	"fmt"
 	"math"
 	"strings"
 	"time"
-	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/curtain"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/theme"
 )
 
@@ -101,7 +100,7 @@ func (m curtainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		before := m.shape()
-		m.state = msg.state
+		m.state = plainState(msg.state)
 		if m.shape() != before {
 			return m, tea.Batch(tea.ClearScreen, m.waitState())
 		}
@@ -212,13 +211,14 @@ func (m curtainModel) layout() curtainScreen {
 }
 
 // walkWidth is the width the block is centred on while the walk runs, and at
-// its end unless the summary is wider. No note and no line that says what runs
-// counts: they come and go with the steps, and the block would move with them.
+// its end unless the summary is wider. The line that says what runs does not
+// count: it changes with the steps, and the block would move with it.
 func (m curtainModel) walkWidth() int {
 	width := m.barWidth() + curtainCount
 	if m.main && !m.compact {
-		for _, r := range m.projectRows() {
-			width = max(width, lipgloss.Width(r.steps))
+		rows, _ := m.projectRows()
+		for _, r := range rows {
+			width = max(width, lipgloss.Width(r))
 		}
 	}
 	return width
@@ -241,62 +241,57 @@ func (m curtainModel) shape() curtainShape {
 // lines is the block above the button, the button's label, and the hint
 // under it. A screen with no button has no label.
 func (m curtainModel) lines() (lines []string, label, hint string) {
-	st, th := m.state, m.th
-	end, summary := st.End, ""
-	if end != nil {
-		summary = oneLine(end.Summary)
-	}
-	lines = append(lines, th.Header.Render(m.title()), "", m.bar())
-	if !m.main {
-		if end == nil {
-			lines = append(lines, "", th.Help.Render("details on the main monitor"))
-		} else if summary != "" {
-			lines = append(lines, "", th.Meta.Render(summary))
-		}
-		return lines, "", ""
-	}
-	lines = append(lines, "")
+	end, th := m.state.End, m.th
+	lines = append(lines, th.Header.Render(m.title()), "", m.bar(), "")
 	switch {
-	case end != nil && end.OK:
-		if summary != "" {
-			lines = append(lines, th.Running.Render(summary))
-		}
-		return lines, "", ""
-	case m.compact && end != nil:
-		lines = append(lines, th.Meta.Render(summary))
-		var failed []string
-		for _, r := range st.Rows {
-			if r.State == curtain.RowFailed {
-				failed = append(failed, th.Attention.Render(m.icon(r.State)+" "+r.Project+" "+r.Label+": "+oneLine(r.Note)))
-			}
-		}
-		lines = append(lines, m.fit(failed, nil, m.room(len(lines)))...)
+	case end != nil && (end.OK || !m.main):
+		return append(lines, m.summary()...), "", ""
+	case end != nil:
+		tail := append([]string{""}, m.summary()...)
+		lines = append(lines, m.fit(m.problems(), nil, m.room(len(lines)+len(tail)))...)
+		return append(lines, tail...), "Close", "enter or esc close"
+	case !m.main:
+		return append(lines, th.Help.Render("details on the main monitor")), "", ""
 	case m.compact:
 		lines = append(lines, m.runs())
 	default:
-		var rows []string
-		var first []bool
-		for _, r := range m.projectRows() {
-			row := r.steps
-			if r.note != "" {
-				row += "   " + r.note
-			}
-			rows, first = append(rows, row), append(first, r.first)
-		}
 		tail := []string{"", m.runs()}
-		if end != nil {
-			tail[1] = th.Meta.Render(summary)
-		}
+		rows, first := m.projectRows()
 		lines = append(lines, m.fit(rows, first, m.room(len(lines)+len(tail)))...)
 		lines = append(lines, tail...)
 	}
-	switch {
-	case end != nil:
-		return lines, "Close", "enter or esc close"
-	case m.isCancelling():
+	if m.isCancelling() {
 		return lines, "Cancelling…", "stops after the step that runs · ctrl+c again quits now"
 	}
 	return lines, "Cancel", "ctrl+c cancel · esc hide · tab layout"
+}
+
+// summary is the walk's summary, on as many lines as it takes.
+func (m curtainModel) summary() []string {
+	style := m.th.Meta
+	if m.state.End.OK {
+		style = m.th.Running
+	}
+	return strings.Split(hang("", m.state.End.Summary, m.width, style), "\n")
+}
+
+// problems is each step that did not come to what the walk planned, with why,
+// on as many lines as it takes. The failed steps are first.
+func (m curtainModel) problems() []string {
+	var lines []string
+	for _, state := range []curtain.RowState{curtain.RowFailed, curtain.RowSkipped} {
+		style := m.th.Help
+		if state == curtain.RowFailed {
+			style = m.th.Attention
+		}
+		for _, r := range m.state.Rows {
+			if r.State == state {
+				step := r.Project + " " + r.Label + ": " + r.Note
+				lines = append(lines, strings.Split(hang(m.icon(state)+" ", step, m.width, style), "\n")...)
+			}
+		}
+	}
+	return lines
 }
 
 // runs is the line that says what runs now. It is blank before the first
@@ -355,10 +350,17 @@ func (m curtainModel) clip(line string, width int) string {
 	return ellipsis(line, width)
 }
 
-// oneLine is text on one line: the lines of an error that joins several are
-// set apart by "; ".
-func oneLine(text string) string {
-	return strings.Join(strings.FieldsFunc(text, unicode.IsControl), "; ")
+// plainState is st with the text that comes from outside revier as plain text:
+// a label and what runs are one line, a note and the summary can be several.
+func plainState(st curtain.State) curtain.State {
+	st.Line = plain.Line(st.Line)
+	for i, r := range st.Rows {
+		st.Rows[i].Label, st.Rows[i].Note = plain.Line(r.Label), plain.Text(r.Note)
+	}
+	if st.End != nil {
+		st.End.Summary = plain.Text(st.End.Summary)
+	}
+	return st
 }
 
 // title names the walk, or how it ended.
@@ -426,16 +428,10 @@ func (m curtainModel) icon(s curtain.RowState) string {
 	return m.th.Help.Render(m.th.Glyphs.Stopped)
 }
 
-// curtainRow is one project's line: its state, its name and each step's
-// state and label; and a note on the first step that failed, or else on the
-// first that was skipped. first marks a project whose step runs or failed.
-type curtainRow struct {
-	steps, note string
-	first       bool
-}
-
-// projectRows is one row per project, in the order of the walk.
-func (m curtainModel) projectRows() []curtainRow {
+// projectRows is one row per project, in the order of the walk: its state, its
+// name and each step's state and label. first marks a project whose step runs
+// or failed.
+func (m curtainModel) projectRows() (rows []string, first []bool) {
 	var order []string
 	steps := map[string][]curtain.Row{}
 	nameWidth := 0
@@ -447,32 +443,21 @@ func (m curtainModel) projectRows() []curtainRow {
 		steps[r.Project] = append(steps[r.Project], r)
 	}
 	th := m.th
-	var rows []curtainRow
 	for _, project := range order {
 		var parts []string
-		var failed, skipped string
 		for _, r := range steps[project] {
 			parts = append(parts, m.icon(r.State)+" "+th.Meta.Render(r.Label))
-			switch {
-			case r.State == curtain.RowFailed && failed == "":
-				failed = th.Attention.Render(r.Label + ": " + oneLine(r.Note))
-			case r.State == curtain.RowSkipped && skipped == "":
-				skipped = th.Help.Render(cmp.Or(oneLine(r.Note), "not reached"))
-			}
 		}
 		state := projectState(steps[project])
 		name := th.ProjectName
 		if state == curtain.RowWaiting || state == curtain.RowSkipped {
 			name = th.NameDim
 		}
-		rows = append(rows, curtainRow{
-			steps: m.icon(state) + "  " + name.Render(project+strings.Repeat(" ", nameWidth-lipgloss.Width(project))) +
-				"   " + strings.Join(parts, "  "),
-			note:  cmp.Or(failed, skipped),
-			first: state == curtain.RowRunning || state == curtain.RowFailed,
-		})
+		rows = append(rows, m.icon(state)+"  "+name.Render(project+strings.Repeat(" ", nameWidth-lipgloss.Width(project)))+
+			"   "+strings.Join(parts, "  "))
+		first = append(first, state == curtain.RowRunning || state == curtain.RowFailed)
 	}
-	return rows
+	return rows, first
 }
 
 // projectState is the state a project's line shows: the step that runs,
