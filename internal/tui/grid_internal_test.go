@@ -194,7 +194,7 @@ func TestTheUsageAsTheRowSaysIt(t *testing.T) {
 	}
 }
 
-// A row's text is bright where it is the agent's own words, the title it gave
+// A row's text is bright where it says what the agent is on, its activity line
 // or what it said last, and dim where it is the harness's name.
 func TestOnlyAHarnessNameIsDim(t *testing.T) {
 	th, now := theme.Default(), time.Now()
