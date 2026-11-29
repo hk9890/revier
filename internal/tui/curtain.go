@@ -242,25 +242,28 @@ func (m curtainModel) shape() curtainShape {
 // under it. A screen with no button has no label.
 func (m curtainModel) lines() (lines []string, label, hint string) {
 	st, th := m.state, m.th
-	end := st.End
+	end, summary := st.End, ""
+	if end != nil {
+		summary = oneLine(end.Summary)
+	}
 	lines = append(lines, th.Header.Render(m.title()), "", m.bar())
 	if !m.main {
 		if end == nil {
 			lines = append(lines, "", th.Help.Render("details on the main monitor"))
-		} else if end.Summary != "" {
-			lines = append(lines, "", th.Meta.Render(end.Summary))
+		} else if summary != "" {
+			lines = append(lines, "", th.Meta.Render(summary))
 		}
 		return lines, "", ""
 	}
 	lines = append(lines, "")
 	switch {
 	case end != nil && end.OK:
-		if end.Summary != "" {
-			lines = append(lines, th.Running.Render(end.Summary))
+		if summary != "" {
+			lines = append(lines, th.Running.Render(summary))
 		}
 		return lines, "", ""
 	case m.compact && end != nil:
-		lines = append(lines, th.Meta.Render(end.Summary))
+		lines = append(lines, th.Meta.Render(summary))
 		var failed []string
 		for _, r := range st.Rows {
 			if r.State == curtain.RowFailed {
@@ -282,7 +285,7 @@ func (m curtainModel) lines() (lines []string, label, hint string) {
 		}
 		tail := []string{"", m.runs()}
 		if end != nil {
-			tail[1] = th.Meta.Render(end.Summary)
+			tail[1] = th.Meta.Render(summary)
 		}
 		lines = append(lines, m.fit(rows, first, m.room(len(lines)+len(tail)))...)
 		lines = append(lines, tail...)
@@ -352,8 +355,8 @@ func (m curtainModel) clip(line string, width int) string {
 	return ellipsis(line, width)
 }
 
-// oneLine is a note on one line: the lines of an error that joins several
-// are set apart by "; ".
+// oneLine is a note or a summary on one line: the lines of an error that joins
+// several are set apart by "; ".
 func oneLine(note string) string {
 	return strings.Join(strings.FieldsFunc(note, unicode.IsControl), "; ")
 }
@@ -424,8 +427,8 @@ func (m curtainModel) icon(s curtain.RowState) string {
 }
 
 // curtainRow is one project's line: its state, its name and each step's
-// state and label; and a note on the step that failed or was skipped. first
-// marks a project whose step runs or failed.
+// state and label; and a note on the first step that failed, or else on the
+// first that was skipped. first marks a project whose step runs or failed.
 type curtainRow struct {
 	steps, note string
 	first       bool
@@ -447,14 +450,14 @@ func (m curtainModel) projectRows() []curtainRow {
 	var rows []curtainRow
 	for _, project := range order {
 		var parts []string
-		var note string
+		var failed, skipped string
 		for _, r := range steps[project] {
 			parts = append(parts, m.icon(r.State)+" "+th.Meta.Render(r.Label))
 			switch {
-			case r.State == curtain.RowFailed && note == "":
-				note = th.Attention.Render(r.Label + ": " + oneLine(r.Note))
-			case r.State == curtain.RowSkipped && note == "":
-				note = th.Help.Render(cmp.Or(oneLine(r.Note), "not reached"))
+			case r.State == curtain.RowFailed && failed == "":
+				failed = th.Attention.Render(r.Label + ": " + oneLine(r.Note))
+			case r.State == curtain.RowSkipped && skipped == "":
+				skipped = th.Help.Render(cmp.Or(oneLine(r.Note), "not reached"))
 			}
 		}
 		state := projectState(steps[project])
@@ -465,7 +468,7 @@ func (m curtainModel) projectRows() []curtainRow {
 		rows = append(rows, curtainRow{
 			steps: m.icon(state) + "  " + name.Render(project+strings.Repeat(" ", nameWidth-lipgloss.Width(project))) +
 				"   " + strings.Join(parts, "  "),
-			note:  note,
+			note:  cmp.Or(failed, skipped),
 			first: state == curtain.RowRunning || state == curtain.RowFailed,
 		})
 	}

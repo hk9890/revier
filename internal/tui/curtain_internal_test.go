@@ -519,6 +519,52 @@ func TestANoteOfSeveralLinesKeepsTheButtonInPlace(t *testing.T) {
 	}
 }
 
+// A summary of several lines, as the error of a walk that failed whole, stays
+// on one line, so the button is drawn where a click finds it.
+func TestASummaryOfSeveralLinesKeepsTheButtonInPlace(t *testing.T) {
+	st := ended()
+	st.End = &curtain.End{Title: "Shutdown failed", Summary: "the save failed\nthe disk is full"}
+	for _, tc := range []struct {
+		name          string
+		main, compact bool
+	}{{"main", true, false}, {"compact", true, true}, {"secondary", false, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, s := curtainOn(t, tc.main)
+			m.compact = tc.compact
+			m = shown(t, m, s, st)
+			if got := screen(m); !strings.Contains(got, "the save failed; the disk is full") {
+				t.Errorf("screen lacks the summary on one line:\n%s", got)
+			}
+			if tc.main {
+				buttonDrawnAt(t, m, "Close")
+			}
+		})
+	}
+}
+
+// A project's row says why its first failed step failed, also when an earlier
+// step was skipped or a later one failed too.
+func TestARowSaysWhyTheFirstFailedStepFailed(t *testing.T) {
+	m, s := curtainOn(t, true)
+	st := ended()
+	st.Rows = []curtain.Row{
+		{Project: "bravo", Label: "home", State: curtain.RowSkipped, Note: "still open"},
+		{Project: "bravo", Label: "editor", State: curtain.RowFailed, Note: "the window did not appear"},
+		{Project: "bravo", Label: "diff", State: curtain.RowFailed, Note: "the tab did not open"},
+		{Project: "bravo", Label: "page", State: curtain.RowSkipped, Note: "not reached"},
+	}
+	m = shown(t, m, s, st)
+	var row string
+	for _, l := range strings.Split(screen(m), "\n") {
+		if strings.Contains(l, "bravo") {
+			row = l
+		}
+	}
+	if !strings.HasSuffix(row, "   editor: the window did not appear") {
+		t.Errorf("the row is %q, want it to end with the first failure", row)
+	}
+}
+
 // A note wider than the monitor is cut to its width, with a mark.
 func TestANoteWiderThanTheMonitorIsCut(t *testing.T) {
 	m, s := curtainOn(t, true)
