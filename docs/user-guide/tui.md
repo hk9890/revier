@@ -142,9 +142,10 @@ Each agent takes two lines:
 ```
 
 - The first line: the agent's state, what it does, and how long ago it spoke.
-  What it does is the title the agent gave its terminal. An agent with no title
-  shows the first line of its last message, and one with no message shows the
-  name of its harness, dimmed. The state is a glyph and its colour, as the
+  What it does is the line the agent's harness or
+  [probe](extending/probes.md) reports, for Claude Code the title it gave its
+  terminal. With no such line, the row shows the first line of the agent's last
+  message, and with no message the name of its harness, dimmed. The state is a glyph and its colour, as the
   [states](concepts.md#agents) table shows. The pane says the state in words.
   For an agent in state `unknown`, it adds that alt+l shows why if a probe
   failed. A harness that reports no state, such as opencode, is `unknown`
