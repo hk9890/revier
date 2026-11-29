@@ -163,7 +163,8 @@ func (r *curtainRun) mark(step stepKey, label string, done bool, came curtain.Ro
 }
 
 // settle marks each close step as the shutdown's end found it: the wait
-// after the closes finds a step still open that its report called closed.
+// after the closes finds a step still open that its report called closed, and
+// an instance that no step closes, which gets a row of its own.
 func (r *curtainRun) settle(closed core.Closed) {
 	if r == nil {
 		return
@@ -171,10 +172,13 @@ func (r *curtainRun) settle(closed core.Closed) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, res := range closed {
-		if i := slices.Index(r.steps, closeKey(res.CloseStep)); i >= 0 {
-			came := closeRow(res)
+		came, step := closeRow(res), closeKey(res.CloseStep)
+		if i := slices.Index(r.steps, step); i >= 0 {
 			r.state.Rows[i].State, r.state.Rows[i].Note = came.State, came.Note
+			continue
 		}
+		came.Project, came.Label = string(res.Project), res.Name()
+		r.state.Rows, r.steps = append(r.state.Rows, came), append(r.steps, step)
 	}
 }
 
@@ -461,6 +465,8 @@ func restoreEnd(msg restoredMsg, cancelled bool) curtain.End {
 		return curtain.End{Title: "Restore finished with problems", Summary: summary}
 	case msg.back != nil:
 		return curtain.End{Title: "Restore finished with problems", Summary: summary + " · " + msg.back.Error()}
+	case pending > 0:
+		return curtain.End{Title: "Restore finished with problems", Summary: summary}
 	}
 	return curtain.End{OK: true, Title: "Restore done", Summary: summary}
 }

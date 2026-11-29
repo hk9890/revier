@@ -356,8 +356,12 @@ func walkReports(mode string, targets []revier.TargetName) (*curtainRun, []core.
 		res := core.RestoreResult{RestoreStep: step}
 		p := core.Progress{Phase: core.PhaseLaunch, N: i + 1, Of: len(restores), Label: string(step.Target), Restored: res}
 		reports = append(reports, p)
-		if i%5 == 2 {
+		switch i % 5 {
+		case 2:
 			res.Err = broke
+		case 3: // not up yet
+		default:
+			res.Ref = revier.TargetRef{Host: "wm", ID: fmt.Sprint(i)}
 		}
 		p.Done, p.Restored = true, res
 		reports = append(reports, p)
@@ -447,6 +451,37 @@ func TestTheSummaryShowsALongNoteWhole(t *testing.T) {
 	m = shown(t, m, s, st)
 	if got := screen(m); !strings.Contains(got, st.Rows[3].Note) {
 		t.Errorf("the summary cuts a note that fits:\n%s", got)
+	}
+}
+
+// Text longer than the monitor keeps the button on the screen and each failed
+// step in sight, and what is left out is counted in steps.
+func TestLongReasonsHideNoOtherStep(t *testing.T) {
+	long := strings.Repeat("a line of the reason\n", 30) + "end"
+	m, s := curtainOn(t, true)
+	m = sized(m, 80, 24)
+	st := ended()
+	st.End.Summary = long
+	st.Rows = nil
+	for i := range 20 {
+		st.Rows = append(st.Rows, curtain.Row{Project: fmt.Sprintf("p%02d", i), Label: "home", State: curtain.RowFailed, Note: long})
+	}
+	m = shown(t, m, s, st)
+	if n := strings.Count(m.View().Content, "\n"); n > 24 {
+		t.Errorf("the screen has %d lines, the monitor 24", n)
+	}
+	got := screen(m)
+	for _, want := range []string{"p00 home", "p01 home", "enter or esc close", fmt.Sprintf("+%d more", 20-strings.Count(got, " home: "))} {
+		if !strings.Contains(got, want) {
+			t.Errorf("screen lacks %q:\n%s", want, got)
+		}
+	}
+	buttonDrawnAt(t, m, "Close")
+
+	secondary, s := curtainOn(t, false)
+	secondary = shown(t, sized(secondary, 80, 24), s, st)
+	if n := strings.Count(secondary.View().Content, "\n"); n > 24 {
+		t.Errorf("the other monitor's screen has %d lines, the monitor 24", n)
 	}
 }
 
@@ -583,7 +618,7 @@ func TestTextFromOutsideIsDrawnPlain(t *testing.T) {
 		m, s := curtainOn(t, true)
 		st := halfway
 		st.Line = "closing 1 of 1: a \x1b[31mwindow\x1b[0m\n title"
-		st.Rows = []curtain.Row{{Project: "bravo", Label: "a \x1b[31mwindow\x1b[0m\n title", State: curtain.RowFailed, Note: "\x1b[31mfatal\x1b[0m\tboom"}}
+		st.Rows = []curtain.Row{{Project: "bra\nvo", Label: "a \x1b[31mwindow\x1b[0m\n title", State: curtain.RowFailed, Note: "\x1b[31mfatal\x1b[0m\tboom"}}
 		st.End = end
 		m = shown(t, m, s, st)
 		got, button := screen(m), "Cancel"

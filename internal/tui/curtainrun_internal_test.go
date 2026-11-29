@@ -57,6 +57,42 @@ func TestARestoreStepIsDoneOnceItsTargetIsUp(t *testing.T) {
 	}
 }
 
+// A restore with a window that did not come up is no success: its summary
+// stays, as that of a shutdown with a step still open does.
+func TestARestoreWithAWindowNotUpEndsWithProblems(t *testing.T) {
+	up := core.RestoreResult{Ref: revier.TargetRef{Host: "wm", ID: "1"}}
+	for _, tc := range []struct {
+		name     string
+		restored core.Restored
+		want     curtain.End
+	}{
+		{"all up", core.Restored{up}, curtain.End{OK: true, Title: "Restore done", Summary: "1 opened"}},
+		{"one not up", core.Restored{up, {}}, curtain.End{Title: "Restore finished with problems", Summary: "1 opened · 1 not up yet"}},
+	} {
+		if got := restoreEnd(restoredMsg{restored: tc.restored}, false); got != tc.want {
+			t.Errorf("%s: end = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// An instance that the check after the closes finds, and that no step closes,
+// is a row with why, so the summary names it.
+func TestAnInstanceNoStepClosesGetsARow(t *testing.T) {
+	step := core.CloseStep{Project: "alpha", Target: "home", Ref: revier.TargetRef{Host: "rt", ID: "1"}}
+	other := step
+	other.Ref.ID, other.Action, other.Unread = "2", core.CloseUnplanned, "still open: another instance, 2"
+	rows, steps := closeRows([]core.CloseStep{step})
+	r := &curtainRun{state: curtain.State{Rows: rows}, steps: steps}
+	r.settle(core.Closed{{CloseStep: step}, {CloseStep: other}})
+	want := []curtain.Row{
+		{Project: "alpha", Label: "home", State: curtain.RowDone},
+		{Project: "alpha", Label: "home", State: curtain.RowSkipped, Note: "still open: another instance, 2"},
+	}
+	if !slices.Equal(r.state.Rows, want) {
+		t.Errorf("rows = %+v, want %+v", r.state.Rows, want)
+	}
+}
+
 // A walk cancelled before its last steps ends with the bar at the steps it
 // walked: the steps it did not reach are in the rows, not in the count.
 func TestACancelledWalkCountsOnlyTheStepsItWalked(t *testing.T) {

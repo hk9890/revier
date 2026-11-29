@@ -246,11 +246,13 @@ func (m curtainModel) lines() (lines []string, label, hint string) {
 	lines = append(lines, th.Header.Render(m.title()), "", m.bar(), "")
 	switch {
 	case end != nil && (end.OK || !m.main):
-		return append(lines, m.summary()...), "", ""
+		return append(lines, m.summary(m.room(len(lines)))...), "", ""
 	case end != nil:
-		tail := append([]string{""}, m.summary()...)
-		lines = append(lines, m.fit(m.problems(), nil, m.room(len(lines)+len(tail)))...)
-		return append(lines, tail...), "Close", "enter or esc close"
+		summary := m.summary(m.room(len(lines) + 2))
+		if problems := m.problems(m.room(len(lines) + 1 + len(summary))); len(problems) > 0 {
+			lines = append(append(lines, problems...), "")
+		}
+		return append(lines, summary...), "Close", "enter or esc close"
 	case !m.main:
 		return append(lines, th.Help.Render("details on the main monitor")), "", ""
 	case m.compact:
@@ -267,19 +269,25 @@ func (m curtainModel) lines() (lines []string, label, hint string) {
 	return lines, "Cancel", "ctrl+c cancel · esc hide · tab layout"
 }
 
-// summary is the walk's summary, on as many lines as it takes.
-func (m curtainModel) summary() []string {
+// summary is the walk's summary: whole where room holds it, else one line that
+// the monitor cuts.
+func (m curtainModel) summary(room int) []string {
 	style := m.th.Meta
 	if m.state.End.OK {
 		style = m.th.Running
 	}
-	return strings.Split(hang("", m.state.End.Summary, m.width, style), "\n")
+	whole := strings.Split(hang("", m.state.End.Summary, m.width, style), "\n")
+	if len(whole) <= room {
+		return whole
+	}
+	return []string{style.Render(inline(m.state.End.Summary))}
 }
 
 // problems is each step that did not come to what the walk planned, with why,
-// on as many lines as it takes. The failed steps are first.
-func (m curtainModel) problems() []string {
-	var lines []string
+// the failed steps first: whole where room holds them all, else one line each,
+// as many as fit.
+func (m curtainModel) problems(room int) []string {
+	var whole, heads []string
 	for _, state := range []curtain.RowState{curtain.RowFailed, curtain.RowSkipped} {
 		style := m.th.Help
 		if state == curtain.RowFailed {
@@ -287,13 +295,20 @@ func (m curtainModel) problems() []string {
 		}
 		for _, r := range m.state.Rows {
 			if r.State == state {
-				step := r.Project + " " + r.Label + ": " + r.Note
-				lines = append(lines, strings.Split(hang(m.icon(state)+" ", step, m.width, style), "\n")...)
+				icon, step := m.icon(state)+" ", r.Project+" "+r.Label+": "+r.Note
+				whole = append(whole, strings.Split(hang(icon, step, m.width, style), "\n")...)
+				heads = append(heads, icon+style.Render(inline(step)))
 			}
 		}
 	}
-	return lines
+	if len(whole) <= room {
+		return whole
+	}
+	return m.fit(heads, nil, room)
 }
+
+// inline is text on one line, each run of spaces and newlines one space.
+func inline(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 // runs is the line that says what runs now. It is blank before the first
 // report, so that the block keeps its height.
@@ -352,11 +367,12 @@ func (m curtainModel) clip(line string, width int) string {
 }
 
 // plainState is st with the text that comes from outside revier as plain text:
-// a label and what runs are one line, a note and the summary can be several.
+// a name, a label and what runs are one line, a note and the summary can be
+// several.
 func plainState(st curtain.State) curtain.State {
 	st.Line = plain.Line(st.Line)
 	for i, r := range st.Rows {
-		st.Rows[i].Label, st.Rows[i].Note = plain.Line(r.Label), plain.Text(r.Note)
+		st.Rows[i].Project, st.Rows[i].Label, st.Rows[i].Note = plain.Line(r.Project), plain.Line(r.Label), plain.Text(r.Note)
 	}
 	if st.End != nil {
 		st.End.Summary = plain.Text(st.End.Summary)
