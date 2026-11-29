@@ -6,6 +6,25 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.32.1
+
+- **Action required: revier refuses a change that would declare a table twice
+  in a file with dotted keys.** This is a new tag where the project or link file
+  has a line such as `tags.type = "work"`, a value on the config screen where
+  `config.toml` has one such as `ui.theme = "..."` or `hosts.window = [...]`,
+  and the rename of a link that has `remote.host = "..."` and no
+  `remote.project`. The file stays as it was. Put the header of the table
+  (`[tags]`, `[ui]`, `[hosts]` or `[remote]`) at the end of the file, move the
+  keys under it without their prefix, such as `type = "work"`, and try again.
+  Before, revier added the header beside the dotted keys, and other TOML tools
+  refused the file. revier still changes a file that has both; to make it
+  valid, move its dotted keys under the header in the same way.
+- **The curtain of a full shutdown or a restore stays in place while the steps
+  run.** In the list on the main monitor, the text of the step that runs is now
+  on a line under the list. Before, it was in the row of its project, and the
+  list moved and the screen cleared at almost every step. On one line (Tab), the
+  curtain of a restore no longer starts with a spinner that has no text.
+
 ## v0.32.0
 
 - **Action required: a `tags` key that a project or link file already has is
