@@ -163,7 +163,8 @@ func (r *curtainRun) mark(step stepKey, label string, done bool, came curtain.Ro
 }
 
 // settle marks each close step as the shutdown's end found it: the wait
-// after the closes finds a step still open that its report called closed.
+// after the closes finds a step still open that its report called closed, and
+// an instance that no step closes, which gets a row of its own.
 func (r *curtainRun) settle(closed core.Closed) {
 	if r == nil {
 		return
@@ -171,10 +172,13 @@ func (r *curtainRun) settle(closed core.Closed) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, res := range closed {
-		if i := slices.Index(r.steps, closeKey(res.CloseStep)); i >= 0 {
-			came := closeRow(res)
+		came, step := closeRow(res), closeKey(res.CloseStep)
+		if i := slices.Index(r.steps, step); i >= 0 {
 			r.state.Rows[i].State, r.state.Rows[i].Note = came.State, came.Note
+			continue
 		}
+		came.Project, came.Label = string(res.Project), res.Name()
+		r.state.Rows, r.steps = append(r.state.Rows, came), append(r.steps, step)
 	}
 }
 
@@ -421,16 +425,18 @@ func closeRow(r core.CloseResult) curtain.Row {
 	return curtain.Row{State: curtain.RowDone}
 }
 
-// restoreRow is what a restore step came to: one stepped over is skipped,
-// with why.
+// restoreRow is what a restore step came to: a target that runs is done, and
+// one that is not up is skipped, with why.
 func restoreRow(r core.RestoreResult) curtain.Row {
 	switch {
 	case r.Err != nil:
 		return curtain.Row{State: curtain.RowFailed, Note: r.Err.Error()}
-	case r.Action != core.RestoreLaunch:
+	case r.Action == core.RestoreRunning:
+		return curtain.Row{State: curtain.RowDone}
+	case r.Action != core.RestoreLaunch || r.Ref.IsZero():
 		return curtain.Row{State: curtain.RowSkipped, Note: r.Note()}
 	}
-	return curtain.Row{State: curtain.RowDone, Note: r.Note()}
+	return curtain.Row{State: curtain.RowDone}
 }
 
 // shutdownEnd is the curtain's end of a full shutdown: closed is what it
@@ -459,6 +465,8 @@ func restoreEnd(msg restoredMsg, cancelled bool) curtain.End {
 		return curtain.End{Title: "Restore finished with problems", Summary: summary}
 	case msg.back != nil:
 		return curtain.End{Title: "Restore finished with problems", Summary: summary + " · " + msg.back.Error()}
+	case pending > 0:
+		return curtain.End{Title: "Restore finished with problems", Summary: summary}
 	}
 	return curtain.End{OK: true, Title: "Restore done", Summary: summary}
 }

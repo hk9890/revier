@@ -32,7 +32,8 @@ const (
 	RowRunning RowState = "running"
 	RowDone    RowState = "done"
 	RowFailed  RowState = "failed"
-	// RowSkipped is a step left open, or one the walk did not reach.
+	// RowSkipped is a step left open, one whose target is not up, or one the
+	// walk did not reach.
 	RowSkipped RowState = "skipped"
 )
 
@@ -49,7 +50,9 @@ type End struct {
 	OK bool `json:"ok"`
 	// Title names the end, as "Restore done" or "Shutdown cancelled".
 	Title string `json:"title"`
-	// Summary counts the steps, as "7 opened · 1 failed".
+	// Summary counts the steps, as "7 opened · 1 failed", or is the error the
+	// walk stopped on. The error of a restore that could not return home follows
+	// the count, and can have several lines.
 	Summary string `json:"summary"`
 }
 
