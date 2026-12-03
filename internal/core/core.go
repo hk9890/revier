@@ -546,9 +546,14 @@ func (c *Core) ProjectOfFocused(ctx context.Context, projects []Project) (Projec
 // find returns the first instance of the host that satisfies the match. The
 // match was compiled at load, so this is a scan and nothing else.
 func find(s snapshot, h revier.Host, m revier.CompiledMatch) (revier.Instance, bool) {
-	for _, i := range s[h.Name()] {
-		if m.Matches(i) {
-			return i, true
+	// Indexed rather than ranged by value: this is the survey's hottest loop,
+	// and with a copy of each instance into a loop variable its time in
+	// BenchmarkSurvey360 rose by a fifth on a change to the survey's other
+	// functions alone.
+	instances := s[h.Name()]
+	for k := range instances {
+		if m.Matches(instances[k]) {
+			return instances[k], true
 		}
 	}
 	return revier.Instance{}, false
