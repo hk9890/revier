@@ -521,7 +521,7 @@ func TestTheAgentListsRuleTotalsItsRowsByState(t *testing.T) {
 		listed{project: "alpha", status: revier.StatusIdle, on: "two"},
 		listed{project: "beta", status: revier.StatusIdle, on: "three"})
 	rule, _, _ := strings.Cut(ruleLine(m), "│")
-	if !strings.Contains(rule, "3/3") {
+	if !strings.Contains(rule, " 3 ") {
 		t.Errorf("rule = %q, want the count of the agents", rule)
 	}
 	for _, want := range []string{" 1", " 2"} {

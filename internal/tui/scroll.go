@@ -23,6 +23,9 @@ func (m *Model) syncBody() {
 	// their own text.
 	switch m.dialog {
 	case dialogNew:
+		// It has no pane beside it, so it is wider than the list it
+		// stands over.
+		m.body.SetWidth(m.listWidth())
 		text, at := m.create.screen(m.surface())
 		m.body.SetContent(text)
 		m.body.SetYOffset(0)
@@ -84,7 +87,9 @@ func (m *Model) syncBody() {
 		row = m.over.index
 	}
 	// The project column is measured against the width the rows are drawn
-	// in, so each table has it before it is measured.
+	// in, so each table has it before it is measured. The body takes it
+	// back too from a screen with no pane, which was wider.
+	m.body.SetWidth(m.listWidth())
 	m.plist.SetWidth(m.listWidth())
 	m.link.remote.SetWidth(m.listWidth())
 	m.plist.SetDelegate(projectDelegate{theme: m.spun(), hover: row, rest: m.focus != focusList}.measured(m.plist))
@@ -142,8 +147,12 @@ func (m Model) itemHeight() int {
 	switch {
 	case m.dialog == dialogSessions, m.dialog == dialogLogs, m.dialog == dialogLink && m.link.oneLine():
 		return 1 // a host is one line, a session one line of counts, a log line one line
+	case m.dialog == dialogNone && m.agents.shown:
+		return agentDelegate{}.Height()
+	case m.dialog == dialogLink:
+		return projectDelegate{theme: *m.theme}.measured(m.link.remote).Height()
 	}
-	return projectDelegate{}.Height()
+	return projectDelegate{theme: *m.theme}.measured(m.plist).Height()
 }
 
 // follow keeps the selected row on the screen, scrolling by the least that

@@ -93,11 +93,11 @@ func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.
 		return style(st).Render(pad(ellipsis(text, width), width+2))
 	}
 	name, named := sessionLabel(s)
-	nameStyle := th.Remote
+	nameStyle := th.ProjectName
 	if !named {
 		nameStyle = th.NameDim
 	}
-	row := cursor(th, sel) + cell(s.ID, d.idWidth, th.ProjectName) +
+	row := cursor(th, sel) + cell(s.ID, d.idWidth, th.Path) +
 		cell(name, d.nameWidth, nameStyle)
 	_, _ = fmt.Fprint(w, fill(clipTo(row, m.Width()), m.Width(), style))
 }
@@ -543,7 +543,7 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 	th := sf.theme
 	w := sf.list
 	say := func(s lipgloss.Style, text string) string {
-		return s.PaddingLeft(2).Width(w).Render(clipTo(text, w-2))
+		return sayIn(s, text, w)
 	}
 	running := 0
 	for _, v := range sf.views {
@@ -797,6 +797,13 @@ func keepOp(th theme.Theme, word string) string {
 }
 func skipOp(th theme.Theme, word string) string {
 	return th.PathMissing.Render(th.Glyphs.Skip + " " + word)
+}
+
+// planOp is a close a plan holds: the step the user asked for, in the grey of
+// a step not taken yet. In the yellow of skipOp a plan read as a list of
+// warnings, and the one close that will not happen did not stand out.
+func planOp(th theme.Theme, word string) string {
+	return th.NameDim.Render(th.Glyphs.Skip + " " + word)
 }
 
 // targetView is the survey's view of one target of a project.

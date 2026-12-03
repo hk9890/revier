@@ -380,6 +380,12 @@ func heading(th theme.Theme, title string, w int) string {
 	return "\n" + th.Heading.Render(title) + " " + th.Border.Render(strings.Repeat("─", rule)) + "\n"
 }
 
+// paneHeading is heading at the top of a pane, where no section stands above
+// it to be set off by a blank line.
+func paneHeading(th theme.Theme, title string, w int) string {
+	return strings.TrimPrefix(heading(th, title, w), "\n")
+}
+
 // screenHeading is heading on a screen in the list's place, which has no
 // pane's padding: it stands a column in, where the title and the subtitle
 // over it start, and the rows' cursor bar is the one thing left of it.
@@ -455,9 +461,9 @@ func kindMark(th theme.Theme, row targetRow, style func(lipgloss.Style) lipgloss
 	case row.kind == kindContainer:
 		glyph = th.Glyphs.Container
 	case row.kind == kindTab && row.last:
-		glyph, glyphStyle = th.Glyphs.LastBranch, th.Border
+		glyph, glyphStyle = th.Glyphs.LastBranch, th.Count
 	case row.kind == kindTab:
-		glyph, glyphStyle = th.Glyphs.Branch, th.Border
+		glyph, glyphStyle = th.Glyphs.Branch, th.Count
 	}
 	if glyph == "" {
 		glyph = " "

@@ -462,7 +462,12 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 	for _, err := range cs.problems {
 		b.WriteString(hang("  ", err.Error(), w, th.Attention) + "\n")
 	}
-	b.WriteString(screenHeading(th, "Appearance", w))
+	// The first section's air is the blank line over the screen.
+	first := screenHeading(th, "Appearance", w)
+	if len(cs.problems) == 0 {
+		first = strings.TrimPrefix(first, "\n")
+	}
+	b.WriteString(first)
 	row(int(rowTheme), "Theme", "‹ "+orDefault(cs.ui.Theme, theme.DefaultTheme)+" ›", "", false)
 	row(int(rowGlyphs), "Glyphs", "‹ "+orDefault(cs.ui.Glyphs, theme.DefaultGlyphs)+" ›", "", false)
 	trigger := orDefault(cs.ui.TriggerKey, config.DefaultTriggerKey)

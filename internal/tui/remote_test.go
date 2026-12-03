@@ -28,9 +28,8 @@ func TestALinkNothingHereHoldsSortsBelowTheOpenProjects(t *testing.T) {
 	projects := append(remoteOnDisk(t, "alpha"), local...)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
 
-	// Rows are two lines: the name, then the path under it.
 	for i, name := range []string{"project-02", "alpha@buildbox", "project-00", "project-01"} {
-		if row := rows(m)[i*2]; !strings.Contains(row, name) {
+		if row := rows(m)[i]; !strings.Contains(row, name) {
 			t.Errorf("row %d = %q, want %s", i, row, name)
 		}
 	}

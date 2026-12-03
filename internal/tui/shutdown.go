@@ -562,7 +562,7 @@ func (m Model) shutdownTitle() string {
 func (m Model) shutdownScreen() string {
 	th, s, w := *m.theme, m.shut, m.listWidth()
 	say := func(st lipgloss.Style, text string) string {
-		return st.PaddingLeft(2).Width(w).Render(clipTo(text, w-2))
+		return sayIn(st, text, w)
 	}
 	var rows []string
 	switch s.step {
@@ -657,7 +657,7 @@ func (m Model) shutdownDetail() string {
 	case s.running:
 		// The steps done, then the one that runs: a host that hangs on a
 		// close is the step left on the screen.
-		b.WriteString(th.Header.Render("Closing") + "\n")
+		b.WriteString(paneHeading(th, "Closing", w))
 		project := closedRows(s.walk.closed, false)
 		left := len(s.plan) - len(s.walk.closed)
 		p := s.walk.last
@@ -673,7 +673,7 @@ func (m Model) shutdownDetail() string {
 			b.WriteString(hang("", "\n"+core.Count(left, "step")+" to go", w, th.Meta) + "\n")
 		}
 	case s.step == shutDone:
-		b.WriteString(th.Header.Render("Closed") + "\n")
+		b.WriteString(paneHeading(th, "Closed", w))
 		project := closedRows(s.closed, true)
 		if !s.walk.cancelled {
 			break
@@ -687,14 +687,14 @@ func (m Model) shutdownDetail() string {
 		if s.one {
 			header = "Close plan"
 		}
-		b.WriteString(th.Header.Render(header) + "\n")
+		b.WriteString(paneHeading(th, header, w))
 		if len(s.plan) == 0 {
 			b.WriteString(hang("", "nothing is open", w, th.Meta) + "\n")
 		}
 		var project revier.ProjectName
 		for _, step := range s.plan {
 			project = m.shutProjectLine(&b, project, step.Project, w)
-			op, rest := skipOp(th, "close"), ""
+			op, rest := planOp(th, "close"), ""
 			// A plan the busy guard handed back carries the steps its survey
 			// could not read, and those close nothing: the row says so rather
 			// than promising a close.
@@ -717,7 +717,6 @@ func (m Model) shutdownDetail() string {
 			b.WriteString(hang("", "\nthen "+m.dropNote(s.project, s.pick.Target), w, th.Meta) + "\n")
 		}
 	default:
-		b.WriteString(th.Header.Render("Shutdown") + "\n")
 		b.WriteString(hang("", "Saves the session when it changed, then closes what you choose. Esc goes back a step.", w, th.Meta) + "\n")
 	}
 	return b.String()

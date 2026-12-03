@@ -128,7 +128,14 @@ func (m Model) draw() string {
 	if m.paneWidth() == 0 {
 		list, rule = w, w
 	}
-	head := clipTo(m.subtitle(), rule) + "\n" + m.rule(rule)
+	// A screen of sections under headings with rules of their own has no
+	// rule under its subtitle: two rules a line apart read as a box with
+	// nothing in it. The line stays, blank, as the air over the first one.
+	under := m.rule(rule)
+	if m.dialog == dialogConfig || m.dialog == dialogProject || m.dialog == dialogHelp {
+		under = ""
+	}
+	head := clipTo(m.subtitle(), rule) + "\n" + under
 	switch {
 	case m.paneWidth() > 0:
 		left := lipgloss.NewStyle().Width(list).Render(head) + "\n" + m.body.View()
@@ -282,7 +289,9 @@ func (m Model) rule(width int) string {
 	col, after := lipgloss.Width(head), false
 	// line runs from where the last thing written ended to where the next one
 	// starts, keeping a space of air on each side of what it meets. The head
-	// brings its own air (pad0), and the right edge wants none.
+	// brings its own air (pad0), and the right edge wants none. Between two
+	// totals in slots side by side there is no line: a dash between them read
+	// as a range, where they are a set of counts.
 	line := func(to int) string {
 		air := 0
 		if after {
@@ -292,7 +301,7 @@ func (m Model) rule(width int) string {
 			air++
 		}
 		n := max(to-col, 0)
-		if n <= air {
+		if n <= air || after && to < width && n <= gridGap+1 {
 			return strings.Repeat(" ", n)
 		}
 		out := m.theme.Border.Render(strings.Repeat("─", n-air))
@@ -317,7 +326,7 @@ func (m Model) rule(width int) string {
 		// it does not mean. The totals left of it keep theirs; where the
 		// first one is already short of room the rule is the count alone,
 		// which is what line(width) then draws.
-		start, text := at+p.at, p.style.Render(p.text)
+		start, text := at+p.at, p.render(*m.theme, func(s lipgloss.Style) lipgloss.Style { return s })
 		if start <= col || start+lipgloss.Width(text) > width {
 			break
 		}
@@ -350,9 +359,10 @@ func pad0(head string) string {
 	return " " + head + " "
 }
 
-// ruleCount is how many rows are under the rule: how many the filter left out
-// of how many there are, the way the picker says it, or what the step of a
-// dialog is listing.
+// ruleCount is how many rows are under the rule: how many there are, and
+// while a query filters them, how many it left out of how many, the way the
+// picker says it; or what the step of a dialog is listing. A fraction with
+// no query was always all of them, and read as a ratio to work out.
 func (m Model) ruleCount() string {
 	th := *m.theme
 	switch {
@@ -368,9 +378,18 @@ func (m Model) ruleCount() string {
 	case !m.ready():
 		return th.NameDim.Render("surveying")
 	case m.agents.shown:
-		return th.NameDim.Render(fmt.Sprintf("%d/%d", len(m.agents.list.VisibleItems()), len(m.agents.list.Items())))
+		return th.NameDim.Render(rowCount(m.agents.filter, len(m.agents.list.VisibleItems()), len(m.agents.list.Items())))
 	}
-	return th.NameDim.Render(fmt.Sprintf("%d/%d", len(m.plist.VisibleItems()), len(m.views)))
+	return th.NameDim.Render(rowCount(m.filter, len(m.plist.VisibleItems()), len(m.views)))
+}
+
+// rowCount is the rule's count: all the rows, or under a query the rows it
+// left out of all of them.
+func rowCount(query string, shown, all int) string {
+	if query == "" {
+		return fmt.Sprint(all)
+	}
+	return fmt.Sprintf("%d/%d", shown, all)
 }
 
 // ruleTotals is every agent on the rows under the rule, counted by state, and
@@ -454,6 +473,13 @@ func (m Model) empty() string {
 	}
 }
 
+// sayIn is a sentence of a screen in the list's place, w wide: it starts in
+// the gutter column every line starts in, and wraps, since a sentence cut at
+// the edge reads as a different one.
+func sayIn(st lipgloss.Style, text string, w int) string {
+	return st.PaddingLeft(1).Width(w).Render(text)
+}
+
 // noProjects says where to add a project. It stands in place of the rows
 // when there are none, and under the built-in's when that is the only one:
 // the assistant is no project of the user's.
@@ -523,7 +549,17 @@ func (m Model) footer() string {
 		}
 		// On the logs screen the key closes it, and the screen read the log
 		// before this error was logged: the footer names no key.
-		return style.Render(" " + short(err, m.dialog != dialogLogs))
+		text, key := shortParts(err, m.dialog != dialogLogs)
+		line := style.Render(" " + text)
+		if key != "" {
+			// The key is drawn as every key is; the words stay the error's.
+			help := m.theme.Help
+			if m.over.kind == hoverFooter {
+				help = m.theme.OnHover(help)
+			}
+			line += style.Render(" (") + help.Render(key) + style.Render(" for details)")
+		}
+		return line
 	}
 	if m.sessions.saving {
 		return m.sessions.progressLine(*m.theme)
@@ -539,38 +575,38 @@ func (m Model) footer() string {
 		return m.theme.NameDim.Render(fmt.Sprintf(" Copied %d %s.", m.copied, unit))
 	}
 	if m.dialog == dialogConfig {
-		return " " + m.help.ShortHelpView(m.keys.helpForConfig(m.config.helpKind(m.surface())))
+		return " " + m.keyLine(m.keys.helpForConfig(m.config.helpKind(m.surface())))
 	}
 	if m.dialog == dialogProject {
-		return " " + m.help.ShortHelpView(m.proj.help(m.keys))
+		return " " + m.keyLine(m.proj.help(m.keys))
 	}
 	if m.dialog == dialogNew {
-		return " " + m.help.ShortHelpView(m.create.help(m.keys))
+		return " " + m.keyLine(m.create.help(m.keys))
 	}
 	if m.dialog == dialogLink {
-		return " " + m.help.ShortHelpView(m.link.help(m.keys))
+		return " " + m.keyLine(m.link.help(m.keys))
 	}
 	if m.dialog == dialogSessions {
-		return " " + m.help.ShortHelpView(m.sessions.help(m.keys))
+		return " " + m.keyLine(m.sessions.help(m.keys))
 	}
 	if m.dialog == dialogLogs {
-		return " " + m.help.ShortHelpView(m.logs.help(m.keys))
+		return " " + m.keyLine(m.logs.help(m.keys))
 	}
 	if m.dialog == dialogShutdown && m.shut.quitting {
-		return " " + m.help.ShortHelpView([]key.Binding{helpKey("any key", "quit")})
+		return " " + m.keyLine([]key.Binding{helpKey("any key", "quit")})
 	}
 	if m.dialog != dialogNone {
-		return " " + m.help.ShortHelpView(m.keys.helpForDialog(m.dialog))
+		return " " + m.keyLine(m.keys.helpForDialog(m.dialog))
 	}
 	if m.agents.shown {
-		return " " + m.help.ShortHelpView(m.agents.help(m.keys))
+		return " " + m.keyLine(m.agents.help(m.keys))
 	}
 	v, ok := m.selected()
 	if !ok {
 		// A filter that matches no project leaves no row for enter, the
 		// actions, the target keys or the file keys to act on, and no
 		// section for tab to step to.
-		return " " + m.help.ShortHelpView(append(m.keys.helpFor(m.focus, false), m.keys.Quit))
+		return " " + m.keyLine(append(m.keys.helpFor(m.focus, false), m.keys.Quit))
 	}
 	keys := append(m.keys.helpFor(m.focus, true), m.keys.targetHelp(m.targetKeysOf(v))...)
 	// alt+t is offered only where it does something: a project with no target
@@ -581,7 +617,28 @@ func (m Model) footer() string {
 	// Last, so a narrow footer cuts the file keys and not the row's own
 	// target keys: those change from row to row, and these never do.
 	keys = append(keys, m.keys.Close, m.keys.Edit, m.keys.Delete, m.keys.Quit)
-	return " " + m.help.ShortHelpView(keys)
+	return " " + m.keyLine(keys)
+}
+
+// keyLine is the footer's keys in the room the footer has. Where they do not
+// fit, the ones before the last give way, from the end, and an ellipsis says
+// so: the last is quit, which every screen ends in, and a cut at the end took
+// it first.
+func (m Model) keyLine(keys []key.Binding) string {
+	whole := m.help
+	whole.SetWidth(0)
+	line := whole.ShortHelpView(keys)
+	if len(keys) < 2 || lipgloss.Width(line) <= m.help.Width() {
+		return line
+	}
+	last := m.theme.Path.Render(" "+barSeparator+" ") + whole.ShortHelpView(keys[len(keys)-1:])
+	for n := len(keys) - 2; n > 0; n-- {
+		line = whole.ShortHelpView(keys[:n]) + m.theme.Help.Render(" …") + last
+		if lipgloss.Width(line) <= m.help.Width() {
+			return line
+		}
+	}
+	return m.theme.Help.Render("…") + last
 }
 
 // fill pads a rendered row to the width of the list, so the highlight on a

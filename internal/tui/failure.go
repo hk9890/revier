@@ -59,15 +59,25 @@ func refused(p core.Project, err error) bool {
 // text, which a refusal words for the footer. Either is one line, an
 // action's name too: a second line pushes the frame past the terminal.
 func short(err error, withKey bool) string {
-	text := err.Error()
+	text, hint := shortParts(err, withKey)
+	if hint != "" {
+		text += " (" + hint + " for details)"
+	}
+	return text
+}
+
+// shortParts is short's text and the key that shows the details, apart, so
+// the footer can draw the key as it draws every key.
+func shortParts(err error, withKey bool) (text, key string) {
+	text = err.Error()
 	if f, ok := err.(*failed); ok {
 		text = f.what + " failed"
 		if f.project != "" {
 			text += ": " + string(f.project)
 		}
 		if withKey {
-			text += " (" + logsKey + " for details)"
+			key = logsKey
 		}
 	}
-	return strings.ReplaceAll(text, "\n", "; ")
+	return strings.ReplaceAll(text, "\n", "; "), key
 }

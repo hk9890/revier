@@ -139,8 +139,8 @@ reads its state:
 | State | In the TUI | Glyph: nerd, unicode, ascii | Means |
 |---|---|---|---|
 | `attention` | needs you, red | bell, `◆`, `!` | The agent asked a question or a permission, and waits for you. |
-| `running` | working, green | spinner, `⠋`, `\|` | The agent is in a turn. |
-| `idle` | idle, blue | pause, `◇`, `.` | The agent finished its turn and waits for a prompt. |
+| `running` | working, green | spinner, `⣾`, `\|` | The agent is in a turn. |
+| `idle` | idle, sky blue | pause, `◇`, `.` | The agent finished its turn and waits for a prompt. |
 | `unknown` | unknown, gray | question mark, `?`, `?` | A probe knows the agent but cannot read its state. |
 
 A program that no probe knows is not an agent, and revier does not list it.

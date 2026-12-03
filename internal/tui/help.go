@@ -227,27 +227,26 @@ func sortEntries(es []helpEntry) {
 	})
 }
 
-// helpScreen is what stands in the list's place while the screen is up. One
-// key column is shared by every section, so the descriptions line up down the
-// whole screen and it reads as one table. A section's rule is what separates
-// it from the one above, so no blank line does: the screen is read by
-// scrolling, and a blank line is a row of keys less.
+// helpScreen is what stands in the list's place while the screen is up. Each
+// section is a table of its own: its key column is as wide as its widest key,
+// since one column for the whole screen was as wide as its one long key, and
+// set every short key far from what it does. A description too long for the
+// line wraps under itself. A section's rule is what separates it from the one
+// above, so no blank line does: the screen is read by scrolling, and a blank
+// line is a row of keys less.
 func (m Model) helpScreen() string {
 	th := *m.theme
 	w := m.listWidth()
-	sections := m.helpSections()
-	keyWidth := 0
-	for _, s := range sections {
+	var lines []string
+	for _, s := range m.helpSections() {
+		keyWidth := 0
 		for _, e := range s.entries {
 			keyWidth = max(keyWidth, lipgloss.Width(e.key))
 		}
-	}
-	var lines []string
-	for _, s := range sections {
 		rule := max(w-lipgloss.Width(s.title)-3, 0)
 		lines = append(lines, clipTo(" "+th.Heading.Render(s.title)+" "+th.Border.Render(strings.Repeat("─", rule)), w))
 		for _, e := range s.entries {
-			lines = append(lines, clipTo("   "+th.Help.Render(pad(e.key, keyWidth))+"  "+th.ProjectName.Render(e.desc), w))
+			lines = append(lines, hang("  "+th.Help.Render(pad(e.key, keyWidth))+"  ", e.desc, w, th.ProjectName))
 		}
 	}
 	return strings.Join(lines, "\n")

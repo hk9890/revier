@@ -457,7 +457,7 @@ func (ps *projectScreen) dropPrompt(th theme.Theme) string {
 		}
 	}
 	return th.Attention.Render(" "+question+"  ") +
-		th.Help.Render("y: delete · any other key: keep")
+		keyHints(th, keyHint{"y", "delete"}, keyHint{"any other key", "keep"})
 }
 
 // help is the footer on the project screen.
@@ -509,7 +509,8 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		b.WriteString(clipTo(th.Path.Render("  ")+th.Label.Render(pad(label, configLabelWidth))+th.NameDim.Render(value), w) + "\n")
 	}
 
-	b.WriteString(screenHeading(th, "Project", w))
+	// The first section's air is the blank line over the screen.
+	b.WriteString(strings.TrimPrefix(screenHeading(th, "Project", w), "\n"))
 	labels := map[projectField]string{projName: "Name", projPath: "Path", projGitURL: "Git URL"}
 	notes := map[projectField]string{
 		projName:   "the file's name; renaming moves the file",

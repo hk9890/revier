@@ -182,14 +182,14 @@ type curtainScreen struct {
 
 // layout draws the screen: a block of lines in the middle of the monitor.
 func (m curtainModel) layout() curtainScreen {
-	lines, label, hint := m.lines()
+	lines, label, hints := m.lines()
 	buttonAt := -1
 	var button string
 	if label != "" {
 		lines = append(lines, "", "")
 		buttonAt = len(lines)
 		button = m.buttonStyle().Render("  " + label + "  ")
-		lines = append(lines, button, "", m.th.Help.Render(hint))
+		lines = append(lines, button, "", keyHints(m.th, hints...))
 	}
 	blockWidth := m.walkWidth()
 	if m.state.End != nil {
@@ -239,22 +239,22 @@ func (m curtainModel) shape() curtainShape {
 	return curtainShape{lines: len(lines), label: label}
 }
 
-// lines is the block above the button, the button's label, and the hint
+// lines is the block above the button, the button's label, and the hints
 // under it. A screen with no button has no label.
-func (m curtainModel) lines() (lines []string, label, hint string) {
+func (m curtainModel) lines() (lines []string, label string, hints []keyHint) {
 	end, th := m.state.End, m.th
 	lines = append(lines, th.Header.Render(m.title()), "", m.bar(), "")
 	switch {
 	case end != nil && (end.OK || !m.main):
-		return append(lines, m.summary(m.room(len(lines)))...), "", ""
+		return append(lines, m.summary(m.room(len(lines)))...), "", nil
 	case end != nil:
 		summary := m.summary(m.room(len(lines) + 2))
 		if problems := m.problems(m.room(len(lines) + 1 + len(summary))); len(problems) > 0 {
 			lines = append(append(lines, problems...), "")
 		}
-		return append(lines, summary...), "Close", "enter or esc close"
+		return append(lines, summary...), "Close", []keyHint{{"enter or esc", "close"}}
 	case !m.main:
-		return append(lines, th.Help.Render("details on the main monitor")), "", ""
+		return append(lines, th.Help.Render("details on the main monitor")), "", nil
 	case m.compact:
 		lines = append(lines, m.runs())
 	default:
@@ -264,9 +264,9 @@ func (m curtainModel) lines() (lines []string, label, hint string) {
 		lines = append(lines, tail...)
 	}
 	if m.isCancelling() {
-		return lines, "Cancelling…", "stops after the step that runs · ctrl+c again quits now"
+		return lines, "Cancelling…", []keyHint{{"", "stops after the step that runs"}, {"ctrl+c again", "quits now"}}
 	}
-	return lines, "Cancel", "ctrl+c cancel · esc hide · tab layout"
+	return lines, "Cancel", []keyHint{{"ctrl+c", "cancel"}, {"esc", "hide"}, {"tab", "layout"}}
 }
 
 // summary is the walk's summary: whole where room holds it, else one line that

@@ -14,6 +14,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -35,12 +36,13 @@ func TestProjectsNeedingAttentionSortFirst(t *testing.T) {
 	if !strings.Contains(first, "project-03") || !strings.Contains(first, theme.Default().Glyphs.NeedsYou+" 1") {
 		t.Fatalf("first row = %q, want project-03 needing you", first)
 	}
-	// Rows are two lines: the name, then the path under it.
-	if path := rows(m)[1]; !strings.Contains(path, "/p/project-03") {
-		t.Errorf("second line = %q, want the path of the first row", path)
+	// A row is one line on a terminal this wide: the name, then the
+	// directory the checkout is in.
+	if !strings.Contains(first, " /p") {
+		t.Errorf("first row = %q, want the directory of the first row's checkout", first)
 	}
-	if second := rows(m)[2]; !strings.Contains(second, "project-00") {
-		t.Errorf("third line = %q, want config order to resume", second)
+	if second := rows(m)[1]; !strings.Contains(second, "project-00") {
+		t.Errorf("second row = %q, want config order to resume", second)
 	}
 }
 
@@ -76,7 +78,7 @@ func TestTheFrameBeforeTheFirstSurveyListsTheProjects(t *testing.T) {
 		t.Errorf("first frame's pane says what runs before any host answered:\n%s", p)
 	}
 	m = survey(m)
-	if strings.Contains(ruleLine(m), "surveying") || !strings.Contains(ruleLine(m), "90/90") {
+	if strings.Contains(ruleLine(m), "surveying") || !strings.Contains(ruleLine(m), " 90 ") {
 		t.Errorf("after the survey the counts should be real:\n%s", drawn(m))
 	}
 	if body := listColumn(m); !strings.Contains(body, glyphs.Running) {
@@ -96,7 +98,7 @@ func TestTheRuleCountsEveryAgentByState(t *testing.T) {
 
 	glyphs := theme.Default().Glyphs
 	head := ruleLine(m)
-	if !strings.Contains(head, "4/4") || !strings.Contains(head, glyphs.NeedsYou+" 1") {
+	if !strings.Contains(head, " 4 ") || !strings.Contains(head, glyphs.NeedsYou+" 1") {
 		t.Fatalf("rule = %q, want the row count and one agent needing you", head)
 	}
 	// The total stands over the column the rows count that state in, so the
@@ -292,7 +294,7 @@ func TestEnterOnAProjectOpensItsHome(t *testing.T) {
 	if len(wm.Opened) != 0 {
 		t.Errorf("window Opened = %v, want nothing but home", wm.Opened)
 	}
-	if !strings.Contains(ruleLine(m), "/2 ") {
+	if !strings.Contains(ruleLine(m), " 2 ") {
 		t.Errorf("enter must not leave the list:\n%s", drawn(m))
 	}
 }
@@ -323,7 +325,7 @@ func TestAltTMovesTheCursorOntoTheTargetsAndEscReturns(t *testing.T) {
 	m, _ = press(m, "alt+t")
 	view := drawn(m)
 	// The key in the spelling the footer uses, not the configuration's.
-	for _, want := range []string{"3/3", "project-00", "ctrl+shift+o"} {
+	for _, want := range []string{" 3 ", "project-00", "ctrl+shift+o"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("after alt+t the surface lacks %q:\n%s", want, view)
 		}
@@ -422,7 +424,7 @@ func TestOnANarrowTerminalThePaneStandsInForTheList(t *testing.T) {
 	if !strings.Contains(body, "Targets") || !strings.Contains(body, "ctrl+shift+o") {
 		t.Errorf("the pane is not on screen:\n%s", drawn(m))
 	}
-	if !strings.Contains(ruleLine(m), " 3/3 ") {
+	if !strings.Contains(ruleLine(m), " 3 ") {
 		t.Errorf("rule = %q, want the list still under it", ruleLine(m))
 	}
 	m, _ = press(m, "esc")
@@ -1024,8 +1026,76 @@ func TestEveryKeyHintIsTheHelpColour(t *testing.T) {
 	}
 	colour("the pane", pane(m), "ctrl+shift+o")
 	colour("the footer", footer(m), "ctrl+shift+o")
+	filed, _ := onDisk(t, []string{"alpha"}, nil, nil)
+	asked, _ := press(resize(refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, filed, stateWith(t, nil), nil), 150, 30), "alt+d")
+	colour("the delete question", footer(asked), "any other key")
 	m, _ = press(m, "alt+h")
 	colour("the help screen", screen(m), "alt+e")
+}
+
+// The digits of a count are grey and the glyph carries its state's colour,
+// but for an agent that needs you, whose count is as red as its bell: with
+// many agents at rest the digits in sky were half the colour on the screen.
+// Two totals in slots side by side have no line between them, which read
+// as a range.
+func TestACountsDigitsAreGreyButANeedsYouCount(t *testing.T) {
+	inColour(t)
+	th := theme.Default()
+	m := resize(countedWorld(t, "/p/duo", []revier.Status{revier.StatusAttention, revier.StatusRunning}), 130, 38)
+	head := ruleLine(m)
+	for _, want := range []string{
+		th.Attention.Render(th.Glyphs.NeedsYou) + th.Attention.Render(" 1"),
+		th.Running.Render(th.Glyphs.Working) + th.Count.Render(" 1"),
+	} {
+		if !strings.Contains(head, want) {
+			t.Errorf("rule = %q, want %q in it", head, want)
+		}
+	}
+	if plain := ansi.Strip(head); strings.Contains(plain, th.Glyphs.NeedsYou+" 1 ─") {
+		t.Errorf("rule = %q, want no line between two totals side by side", plain)
+	}
+}
+
+// Each state's count stands in its own column on every row and under its
+// total on the rule, whatever the width: a one-line row short of a state's
+// slot drew its worst state in the first slot, under the needs-you total.
+func TestEveryRowsCountStandsUnderItsTotal(t *testing.T) {
+	g := theme.Default().Glyphs
+	m, _, _ := listedSurface(t, 120, 30,
+		listed{project: "alpha", status: revier.StatusAttention, on: "a"},
+		listed{project: "bravo", status: revier.StatusRunning, on: "b"},
+		listed{project: "charlie-with-a-long-name", status: revier.StatusIdle, on: "c"},
+		listed{project: "delta", status: revier.StatusUnknown, on: "d"})
+	for w := 80; w <= 200; w++ {
+		shown := resize(m, w, 30)
+		head := ruleLine(shown)
+		for _, glyph := range []string{g.NeedsYou, g.Working, g.Idle, g.Unknown} {
+			over := strings.Index(head, glyph)
+			for _, row := range rows(shown) {
+				list, _, _ := strings.Cut(row, "│")
+				if at := strings.Index(list, glyph); at >= 0 && (over < 0 || lipgloss.Width(list[:at]) != lipgloss.Width(head[:over])) {
+					t.Fatalf("%d columns: %q counted in a column with no total over it:\n%s\n%s", w, glyph, head, list)
+				}
+			}
+		}
+	}
+}
+
+// A row is one line where its path fits beside its name, and two where it
+// does not; a name cut to its column ends in a mark, since a cut with none
+// reads as the whole name.
+func TestARowIsOneLineWhereThePathFitsBesideItsName(t *testing.T) {
+	_, _, c, projects := longNamedWorld(t)
+	m := refreshed(t, c, projects, stateWith(t, nil), nil)
+	if wide := rows(resize(m, 80, 20)); !strings.Contains(wide[0], longName) || !strings.Contains(wide[0], " /p") || strings.TrimSpace(wide[1]) != "" {
+		t.Errorf("80 columns: rows = %q, want the name and its path on one line", wide[:2])
+	}
+	if narrow := rows(resize(m, 50, 20)); !strings.Contains(narrow[0], longName) || strings.Contains(narrow[0], "/p") || !strings.Contains(narrow[1], "/p/x") {
+		t.Errorf("50 columns: rows = %q, want the path under the name", narrow[:2])
+	}
+	if cut := rows(resize(m, 35, 20))[0]; strings.Contains(cut, longName) || !strings.Contains(cut, "…") {
+		t.Errorf("35 columns: row = %q, want the name cut with a mark", cut)
+	}
 }
 
 // ctrl+shift+u is folded to ctrl+u, as a legacy terminal sends it, where the
@@ -1431,14 +1501,14 @@ func TestDetailPaneWrapsALongPathAndActivity(t *testing.T) {
 }
 
 // On a terminal too narrow for a pane the list does not wrap either: a long
-// path leaves every row two lines high.
+// path leaves every row one line high, cut beside its name.
 func TestANarrowListCutsRatherThanWrapping(t *testing.T) {
 	c, projects := longWorld(t, "/p/"+strings.Repeat("deeply-nested/", 10)+"checkout")
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 76, 20)
 
 	r := rows(m)
-	if !strings.Contains(r[0], "long") || !strings.Contains(r[1], "/p/…/deeply") || !strings.Contains(r[2], "short") {
-		t.Errorf("want the long row on two lines and the next project on the third:\n%s", drawn(m))
+	if !strings.Contains(r[0], "long") || !strings.Contains(r[0], "/p/…/deeply") || !strings.Contains(r[1], "short") {
+		t.Errorf("want the long row on one line and the next project on the second:\n%s", drawn(m))
 	}
 	for i, line := range strings.Split(drawn(m), "\n") {
 		if w := lipgloss.Width(line); w > 76 {
@@ -1544,7 +1614,7 @@ func TestEveryStatesCountFitsBesideALongPath(t *testing.T) {
 			t.Errorf("rule = %q, want the total %q on it", head, count)
 		}
 	}
-	if path := rows(shown)[1]; !strings.Contains(path, "/p/…") || !strings.Contains(path, "/checkout") {
+	if path := row; !strings.Contains(path, "/p/…") || !strings.Contains(path, "/checkout") {
 		t.Errorf("path line = %q, want the path cut between directories", path)
 	}
 }
@@ -1788,7 +1858,7 @@ func visibleProjects(m tui.Model) []string {
 // near the bottom drawn on the last line alone says nothing about what else
 // is waiting.
 func TestTheStartingProjectOpensWithTheRowsAboveItInView(t *testing.T) {
-	_, _, c, projects := world(t, 60)
+	_, _, c, projects := world(t, 120)
 	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 60)
 	m = survey(m)
 
@@ -1796,7 +1866,7 @@ func TestTheStartingProjectOpensWithTheRowsAboveItInView(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatalf("no project rows on the screen:\n%s", drawn(m))
 	}
-	// project-59 holds the agent that needs the user, so it sorts first and
+	// project-119 holds the agent that needs the user, so it sorts first and
 	// every other project keeps its file order under it: ten rows above
 	// project-40 is project-30.
 	if rows[0] != "project-30" {
@@ -1811,7 +1881,7 @@ func TestTheStartingProjectOpensWithTheRowsAboveItInView(t *testing.T) {
 // same way: it is the same start, found later. Here it is the last project,
 // as no window is focused.
 func TestTheLookedUpStartOpensWithTheRowsAboveItInView(t *testing.T) {
-	_, _, c, projects := world(t, 60)
+	_, _, c, projects := world(t, 120)
 	root := t.TempDir()
 	if err := (&state.State{Current: "project-40"}).Save(root); err != nil {
 		t.Fatal(err)
@@ -1829,7 +1899,7 @@ func TestTheLookedUpStartOpensWithTheRowsAboveItInView(t *testing.T) {
 // A screen with no room for the rows above the start keeps the start itself:
 // it is the last row in view, with as many of the others as fit.
 func TestASmallScreenPutsTheStartingProjectOnTheLastRow(t *testing.T) {
-	_, _, c, projects := world(t, 60)
+	_, _, c, projects := world(t, 120)
 	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 16)
 	m = survey(m)
 
@@ -1847,8 +1917,8 @@ func TestASmallScreenPutsTheStartingProjectOnTheLastRow(t *testing.T) {
 // starting project, so the frame that has rows again scrolls by the least
 // that keeps the cursor in view, as every other scroll does.
 func TestARefreshUnderAQueryThatMatchesNothingDoesNotPlaceTheListLater(t *testing.T) {
-	_, _, c, projects := world(t, 60)
-	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 60)
+	_, _, c, projects := world(t, 120)
+	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 30)
 	m = survey(m)
 
 	for range 3 {

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 
@@ -232,6 +234,31 @@ func (k keyMap) targetHelp(keys []targetKeyHelp) []key.Binding {
 // key routing uses the fields of keyMap - so a label like "type" is allowed.
 func helpKey(k, desc string) key.Binding {
 	return key.NewBinding(key.WithKeys(k), key.WithHelp(k, desc))
+}
+
+// keyHint is a key and what it does, for a line the footer's help does not
+// draw: a question's answers, the curtain's keys. A hint with no key is a
+// note between them.
+type keyHint struct{ key, does string }
+
+// keyHints draws hints as the footer draws its keys: the key in the key
+// colour, what it does in the text colour, a dot between two. A key is one
+// colour wherever it stands.
+func keyHints(th theme.Theme, hints ...keyHint) string {
+	var b strings.Builder
+	for i, h := range hints {
+		if i > 0 {
+			b.WriteString(th.Path.Render(" " + barSeparator + " "))
+		}
+		if h.key != "" {
+			b.WriteString(th.Help.Render(h.key))
+			if h.does != "" {
+				b.WriteString(" ")
+			}
+		}
+		b.WriteString(th.ProjectName.Render(h.does))
+	}
+	return b.String()
 }
 
 func newHelp(th theme.Theme) help.Model {

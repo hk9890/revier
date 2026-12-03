@@ -229,7 +229,7 @@ func (cs *configScreen) dropPrompt(sf surface) string {
 		question = fmt.Sprintf("delete target %q from every project?", t.Name)
 	}
 	return sf.theme.Attention.Render(" "+question+"  ") +
-		sf.theme.Help.Render("y: delete · any other key: keep")
+		keyHints(sf.theme, keyHint{"y", "delete"}, keyHint{"any other key", "keep"})
 }
 
 // setActions binds a new set of actions: their keys, the footer, and the

@@ -73,12 +73,16 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 	cell := func(text string, width int, st lipgloss.Style) string {
 		return style(st).Render(pad(ellipsis(text, width), width+2))
 	}
+	// The level is a mark in its colour, and the message is text: a column
+	// of messages all in yellow read as one warning, and the red of an error
+	// among them was a step away from it.
 	level := th.Warning
 	if l.Level == "ERROR" {
 		level = th.Attention
 	}
 	row := cursor(th, sel) + cell(logTime(l.Time, d.today), d.timeWidth, th.Path) +
-		cell(firstLine(l.Msg), d.msgWidth, level)
+		style(level).Render(th.Glyphs.Running) + style(th.Path).Render(" ") +
+		cell(firstLine(l.Msg), d.msgWidth, th.ProjectName)
 	if d.projWidth > 0 {
 		row += cell(firstLine(l.Project), d.projWidth, th.ProjectName)
 	}

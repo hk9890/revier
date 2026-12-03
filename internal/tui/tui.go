@@ -112,11 +112,12 @@ func (m Model) hasRows() bool {
 	return false
 }
 
-// hasPane reports a screen with the detail pane beside it. The help, config
-// and logs screens are about no project, and the project screen is the
-// project's own, so they take the whole width.
+// hasPane reports a screen with the detail pane beside it. The help, config,
+// logs and new screens are about no project, and the project screen is the
+// project's own, so they take the whole width: a new project's pane had
+// nothing to show, and the split cut its sentences.
 func (d dialog) hasPane() bool {
-	return d != dialogHelp && d != dialogConfig && d != dialogProject && d != dialogLogs
+	return d != dialogHelp && d != dialogConfig && d != dialogProject && d != dialogLogs && d != dialogNew
 }
 
 // Model is the bubbletea model. Construct it with New.
@@ -870,8 +871,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		read = mm.mirror.ask(mm.core, key, a, msg, mm.mirrorEvery())
 	}
 	cmd = tea.Batch(cmd, mm.askDetails(msg), read)
-	// A key, a survey or a screen change can move what is under a pointer
-	// that stayed where it was, so what it is over is asked again.
+	// A key press puts the pointer out of play until it moves: one band says
+	// where the keys act, and a pointer resting over the window lit a second
+	// row the keys know nothing of.
+	if _, ok := msg.(keyPress); ok && mm.cell != nil {
+		mm.cell, mm.over = nil, hovered{}
+		mm.syncDetail()
+		mm.syncBody()
+	}
+	// A survey or a screen change can move what is under a pointer that
+	// stayed where it was, so what it is over is asked again.
 	if mm.cell != nil {
 		if over := mm.hoverAt(mm.cell.x, mm.cell.y); over != mm.over {
 			mm.over = over

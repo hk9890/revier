@@ -402,7 +402,7 @@ func TestCtrlCQuitsAtADeleteQuestion(t *testing.T) {
 	for what, ask := range asked {
 		t.Run(what, func(t *testing.T) {
 			m := ask(t)
-			if f := footer(m); !strings.Contains(f, "y: ") {
+			if f := footer(m); !strings.Contains(f, "y delete") && !strings.Contains(f, "y unlink") {
 				t.Fatalf("footer = %q, want the question", f)
 			}
 			if _, cmd := send(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}); cmd == nil || cmd() != (tea.QuitMsg{}) {
