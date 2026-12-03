@@ -68,6 +68,21 @@ func TestInspectReturnsWithoutADeadlineOfItsCaller(t *testing.T) {
 	}
 }
 
+// A listing that fails says what claude wrote to stderr after its exit, and
+// ends at the exit when claude wrote nothing.
+func TestAFailedListingSaysWhatClaudeWrote(t *testing.T) {
+	for body, want := range map[string]string{
+		"echo 'not logged in' >&2\nexit 1": "claude agents --json: exit status 1: not logged in",
+		"exit 3":                           "claude agents --json: exit status 3",
+	} {
+		fakeClaude(t, body)
+		p := &claude.Probe{SessionsDir: t.TempDir()}
+		if _, err := p.Inspect(t.Context(), revier.Panel{PID: 101}); err == nil || err.Error() != want {
+			t.Errorf("Inspect with a claude that runs %q = %v, want %q", body, err, want)
+		}
+	}
+}
+
 // The listing runs in a process group of its own, so the ctrl+c a terminal
 // sends to revier's group, which cancels a shutdown or a restore after its
 // step, does not end the listing that step runs.

@@ -141,9 +141,14 @@ const maxLoggedStatus = 48
 // key holds the session because the system can reuse a pid.
 // Inspect still returns no error, so the state keeps the session's directory,
 // id and name.
+//
+// A session with no status yet is unknown and writes no Warn: Claude Code
+// lists a session as it starts and gives it a status about a second later,
+// so every agent a restore or `revier agent new` starts passes through it.
+// The Warn is for a status name Claude Code adds, which an empty one is not.
 func logStatus(panel revier.Panel, s listedSession, status revier.Status) {
 	var err error
-	if status == revier.StatusUnknown {
+	if status == revier.StatusUnknown && s.Status != "" {
 		quoted := []rune(strconv.Quote(s.Status))
 		err = fmt.Errorf("claude agents --json: unrecognised status %s", string(quoted[:min(len(quoted), maxLoggedStatus)]))
 	}
@@ -364,7 +369,10 @@ func claudeAgents(ctx context.Context) ([]byte, error) {
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	if err := procgroup.Run(cmd); err != nil {
-		return nil, fmt.Errorf("claude agents --json: %w: %s", err, strings.TrimSpace(stderr.String()))
+		if said := strings.TrimSpace(stderr.String()); said != "" {
+			return nil, fmt.Errorf("claude agents --json: %w: %s", err, said)
+		}
+		return nil, fmt.Errorf("claude agents --json: %w", err)
 	}
 	return out.Bytes(), nil
 }

@@ -815,7 +815,7 @@ func TestHasConversation(t *testing.T) {
 // A status revier does not know is one WARN, its text cut, and the session's
 // next known status is one recovered line.
 func TestInspectLogsAnUnknownStatusOnce(t *testing.T) {
-	for i, status := range []string{"weird", "", strings.Repeat("x", 3000)} {
+	for i, status := range []string{"weird", strings.Repeat("x", 3000)} {
 		var out bytes.Buffer
 		previous := slog.Default()
 		slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
@@ -860,6 +860,45 @@ func TestInspectLogsAnUnknownStatusOnce(t *testing.T) {
 		}
 		if !strings.Contains(out.String(), "probe: recovered") || strings.Count(out.String(), "\n") != 1 {
 			t.Errorf("after a known status: %s, want one recovered line", out.String())
+		}
+	}
+}
+
+// A session Claude Code lists before it gives it a status, with an empty
+// status or none, is unknown and logs nothing, nor does its first status: it
+// is how every agent starts, not a status revier does not know.
+func TestInspectOfASessionWithNoStatusYetLogsNothing(t *testing.T) {
+	for i, entry := range []map[string]any{
+		{"status": ""},
+		{},
+	} {
+		var out bytes.Buffer
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
+		t.Cleanup(func() { slog.SetDefault(previous) })
+
+		pid := 9200 + i
+		entry["pid"], entry["sessionId"] = pid, fmt.Sprintf("starting-%d", i)
+		line, err := json.Marshal([]map[string]any{entry})
+		if err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now()
+		p := &claude.Probe{SessionsDir: t.TempDir()}
+		p.SetNow(func() time.Time { return now })
+		p.SetAgents(agents(string(line), nil))
+		panel := revier.Panel{ID: "1", PID: pid}
+		if st, err := p.Inspect(t.Context(), panel); err != nil || st.Status != revier.StatusUnknown || st.Session == "" {
+			t.Fatalf("Inspect of %s = %+v, %v; want unknown with its session", line, st, err)
+		}
+
+		now = now.Add(claude.MaxAge + time.Second)
+		p.SetAgents(agents(fmt.Sprintf(`[{"pid":%d,"sessionId":"starting-%d","status":"idle"}]`, pid, i), nil))
+		if st, err := p.Inspect(t.Context(), panel); err != nil || st.Status != revier.StatusIdle {
+			t.Fatalf("Inspect once it has a status = %+v, %v; want idle", st, err)
+		}
+		if out.Len() != 0 {
+			t.Errorf("a session with no status yet, then idle, logged: %s", out.String())
 		}
 	}
 }
