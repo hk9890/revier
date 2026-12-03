@@ -90,8 +90,8 @@ func (h *Host) Probe(ctx context.Context) error {
 // Program is the hc binary on PATH: herdr-core, else an hc that is a link to
 // a file named herdr-core, as hc's install makes. Any other hc is not
 // herdr-core: hc is also the name of Holochain's CLI. It is found by its name
-// and its link, never by running it. Its error does not name hc: the host's
-// probe returns it, and a caller that tries several hosts names each one.
+// and its link, never by running it. Its error names herdr-core and not hc:
+// the host selection, which tries several hosts, names each one itself.
 func Program() (string, error) {
 	if _, err := exec.LookPath("herdr-core"); err == nil {
 		return "herdr-core", nil

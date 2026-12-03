@@ -1817,14 +1817,15 @@ func (p probeCache) walk(probe string) *probeWalk {
 // logCuts writes, at the end of a survey, the line of each probe it read. A
 // survey whose ctx cut a read of the probe writes one Warn "probe" for the
 // probe, once per different err, with err errProbeCut, probe, and cut, the
-// error of the read the deadline ended; read, failed and unread count the
+// error of the read the ctx's end cut; read, failed and unread count the
 // probe's agents that were read, whose read failed, and that were not read.
 // Its "probe: recovered", with the same fields, comes at the next survey that
-// reads that probe with no cut. A probe that read nothing and was not cut
-// says nothing about a cut: it must not write the "probe: recovered" of one.
+// reads an agent through that probe with no cut. A survey in which every read
+// of the probe failed says nothing about a cut: it must not write the
+// "probe: recovered" of one.
 func (p probeCache) logCuts() {
 	for name, w := range p.walked {
-		if w.cut == "" && w.read+w.failed == 0 {
+		if w.cut == "" && w.read == 0 {
 			continue
 		}
 		var err error
@@ -1835,9 +1836,10 @@ func (p probeCache) logCuts() {
 	}
 }
 
-// errProbeCut is the err of the line for a probe a survey's ctx cut: one text
-// whatever the read that was cut said, so an outage writes one line.
-var errProbeCut = errors.New("the survey's deadline passed: its agents not yet read are unknown")
+// errProbeCut is the err of the line for a probe a survey's ctx cut, by its
+// deadline or a cancel: one text whatever the read that was cut said, so an
+// outage writes one line.
+var errProbeCut = errors.New("the survey ended before the probe answered: its agents not yet read are unknown")
 
 // agentsOf is the instance's agents, probed on the first view that asks.
 func (c *Core) agentsOf(ctx context.Context, probed probeCache, inst revier.Instance) []revier.AgentView {
@@ -2018,7 +2020,7 @@ func key(ref revier.TargetRef) string { return ref.Host + "\x00" + ref.ID }
 // survey: the probe is not asked again, and its agents not yet read are
 // unknown. A probe that reads every panel through one shared source fails
 // each read after a cut at once, so the cut is not logged per panel: logCuts
-// writes it once per probe, as read describes.
+// writes it once per probe, as its comment says.
 func (c *Core) inspect(ctx context.Context, probed probeCache, inst revier.Instance) []revier.AgentView {
 	var out []revier.AgentView
 	for _, panel := range inst.Panels {
@@ -2061,8 +2063,9 @@ func (c *Core) probeFor(panel revier.Panel) (revier.AgentProbe, bool) {
 	return nil, false
 }
 
-// read runs a probe over a panel and logs the read, as logRead says. A
-// survey's read that its ctx cut is logged by logCuts instead.
+// read runs a probe over one agent's panel outside a survey and logs the
+// read, as logRead says, a read its ctx cut included: the survey reads
+// through inspect.
 func (c *Core) read(ctx context.Context, probe revier.AgentProbe, ref revier.TargetRef, panel revier.Panel) revier.AgentState {
 	state, err := probe.Inspect(ctx, panel)
 	return logRead(probe, ref, panel, state, err)

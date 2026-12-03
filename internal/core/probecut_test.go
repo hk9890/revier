@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -18,12 +19,15 @@ import (
 // the ctx's, as the claude probe's listing does.
 type sharedListingProbe struct {
 	hosttest.FakeProbe
-	slow  bool
-	asked int
+	slow, broken bool
+	asked        int
 }
 
 func (p *sharedListingProbe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentState, error) {
 	p.asked++
+	if p.broken {
+		return revier.AgentState{}, errors.New("claude agents --json: exit status 1")
+	}
 	if p.slow {
 		if p.asked == 1 {
 			<-ctx.Done()
@@ -79,11 +83,21 @@ func TestASurveyCutByItsDeadlineLogsItOncePerProbe(t *testing.T) {
 		t.Errorf("logged %d probe lines, want one WARN for the probe with its counts and the cut read:\n%s", n, logged.String())
 	}
 
-	probe.slow = false
+	// A survey in which every read fails for a cause of its own says nothing
+	// about the cut: the probe has not recovered.
+	probe.slow, probe.broken = false, true
 	if _, err := c.Survey(t.Context(), core.Prepare(projects)); err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(logged.String(), `"msg":"probe: recovered"`); n != 1 ||
+	if strings.Contains(logged.String(), `"msg":"probe: recovered","probe":"claude","read":0`) {
+		t.Errorf("a survey whose every read failed wrote the probe's recovered line:\n%s", logged.String())
+	}
+
+	probe.broken = false
+	if _, err := c.Survey(t.Context(), core.Prepare(projects)); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(logged.String(), `"msg":"probe: recovered","probe":"claude","read":`); n != 1 ||
 		!strings.Contains(logged.String(), `"msg":"probe: recovered","probe":"claude","read":4,"failed":0,"unread":0`) {
 		t.Errorf("a survey that read the probe in time wrote %d recovered lines, want one for the probe:\n%s", n, logged.String())
 	}
