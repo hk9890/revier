@@ -476,7 +476,7 @@ func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), actions), 120, 100)
 
 	m, _ = press(m, "alt+h")
-	if head := barLine(m); !strings.Contains(head, "Keyboard shortcuts") {
+	if head := barLine(m); !strings.Contains(head, "Help") {
 		t.Fatalf("top line = %q after alt+h, want the help screen", head)
 	}
 	screen := strings.Join(lines(m), "\n")
@@ -524,7 +524,7 @@ func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 	}
 
 	m = clickAt(m, column(bar, "help"), mr)
-	if head := barLine(m); !strings.Contains(head, "Keyboard shortcuts") {
+	if head := barLine(m); !strings.Contains(head, "Help") {
 		t.Fatalf("top line = %q after a click on help, want its screen", head)
 	}
 	m, _ = press(m, "esc")
@@ -696,6 +696,30 @@ func TestTheBarCarriesTheVersionAtItsRightEdge(t *testing.T) {
 	}
 }
 
+// A terminal of 130 columns holds every button and the version: the bar
+// folded its last button into the burger there, and dropped the version.
+func TestThe130ColumnBarHoldsEveryButton(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	bar := barLine(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 130, 38))
+	if strings.Contains(bar, "≡") || !strings.Contains(bar, "help alt+h") || !strings.HasSuffix(bar, build.Version) {
+		t.Errorf("bar = %q, want every button, no burger, and the version", bar)
+	}
+}
+
+// The footer says the keys the screen has and leaves out what the query line
+// says, that typing filters; quit is the last of them, since a narrow footer
+// cuts its end and every terminal program quits on ctrl+c.
+func TestTheFooterEndsInQuitAndLeavesTheFilterToTheQuery(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 300, 38)
+	agents, _ := press(m, "alt+space")
+	for _, f := range []string{footer(m), footer(agents)} {
+		if strings.Contains(f, "filter") || !strings.HasSuffix(f, "ctrl+c quit") {
+			t.Errorf("footer = %q, want no filter key and quit last", f)
+		}
+	}
+}
+
 // A terminal with no room for both drops the version. The buttons are what
 // the line is for, and they do not move for it.
 func TestANarrowBarDropsTheVersion(t *testing.T) {
@@ -704,9 +728,9 @@ func TestANarrowBarDropsTheVersion(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)
 	wide := resize(m, 160, 20)
-	// The buttons that fit in 58 columns, and the burger after them, end
+	// The buttons that fit in 52 columns, and the burger after them, end
 	// three columns short of the edge: less than the version and its air.
-	narrow := resize(m, 58, 20)
+	narrow := resize(m, 52, 20)
 	dim := theme.Default().Help.Render(build.Version)
 
 	if !strings.Contains(barLine(wide), dim) {

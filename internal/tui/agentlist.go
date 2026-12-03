@@ -285,14 +285,17 @@ func (d agentDelegate) Render(w io.Writer, m list.Model, index int, item list.It
 // Agents alike: its state, what it is on and how long ago it spoke, over
 // where it works and the tokens and the cache, under the age. matches
 // are the byte positions of filterValue the query matched. A selected or
-// pointed-at row is lit on every line; cursor is whether a selected row
-// carries the cursor's bar.
+// pointed-at row is lit on every line; cursor is whether the row's section has
+// the focus. A selected row in a section without it keeps a faint bar and no
+// band, as the project list does (cursorBar).
 //
 // inPane draws the row for the project pane: what the agent is on wraps
 // under itself rather than being cut, and the second line leaves out the
 // project, which every row there shares, and is left out where it would be
 // blank. The list's rows are two lines high.
-func agentLines(th theme.Theme, it agentItem, matches []int, width int, sel, over, cursor, inPane bool) string {
+func agentLines(th theme.Theme, it agentItem, matches []int, width int, cur, over, cursor, inPane bool) string {
+	sel := cur && cursor
+	over = over && !sel
 	style := func(s lipgloss.Style) lipgloss.Style {
 		switch {
 		case sel:
@@ -305,10 +308,7 @@ func agentLines(th theme.Theme, it agentItem, matches []int, width int, sel, ove
 	space := func(n int) string { return style(th.Path).Render(strings.Repeat(" ", max(n, 0))) }
 	cell := func(s string, w int) string { return s + space(w-lipgloss.Width(s)) }
 
-	bar := space(1)
-	if sel && cursor {
-		bar = th.Cursor.Render(th.Glyphs.Cursor)
-	}
+	bar := cursorBar(th, cur, sel, style)
 	prefix := bar + space(1)
 	indent := lipgloss.Width(prefix) + listedStateWidth
 
@@ -320,7 +320,7 @@ func agentLines(th theme.Theme, it agentItem, matches []int, width int, sel, ove
 	state := cell(style(statusStyle(th, status)).Render(statusGlyph(th, status)), listedStateWidth)
 	age := ""
 	if it.age != "" {
-		age = space(gridGap) + style(th.Meta).Render(it.age) + space(1)
+		age = space(gridGap) + style(th.Count).Render(it.age) + space(1)
 	}
 	room := width - indent - lipgloss.Width(age)
 
@@ -328,7 +328,7 @@ func agentLines(th theme.Theme, it agentItem, matches []int, width int, sel, ove
 	if !it.says {
 		name = th.NameDim
 	}
-	if sel {
+	if cur {
 		name = name.Bold(true)
 	}
 	parts := []string{ellipsis(it.text, room)}
@@ -370,7 +370,19 @@ func agentLines(th theme.Theme, it agentItem, matches []int, width int, sel, ove
 	if right != "" {
 		room -= gridGap
 	}
-	second := bar + space(indent-1) + lit(ellipsis(where, room), from)
+	// The project is a step brighter than the worktree after it: it is what
+	// the list's second lines are read down for.
+	text := ellipsis(where, room)
+	cut := 0
+	if project := printable(it.project.Label()); !inPane {
+		cut = len(text)
+		if strings.HasPrefix(text, project) {
+			cut = len(project)
+		}
+	}
+	second := bar + space(indent-1) +
+		highlight(text[:cut], within(matches, from, cut), style(th.NameDim), style(th.Match)) +
+		lit(text[cut:], from+cut)
 	second += space(width-lipgloss.Width(second)-lipgloss.Width(right)) + right
 
 	return strings.Join(append(lines, fill(second, width, style)), "\n")
@@ -748,27 +760,28 @@ func goAgent(c *core.Core, p core.Project, agent revier.AgentView, errands int) 
 }
 
 // pane is the pane beside the list, rows lines high: the agent under the
-// cursor, then its terminal as the mirror holds it.
+// cursor, then its terminal as the mirror holds it, under the heading the
+// project pane gives it.
 func (al *agentList) pane(sf surface, mi *mirror, now time.Time, rows int) string {
 	it, ok := al.selected()
 	if !ok {
 		return ""
 	}
-	facts := agentFacts(sf.spun, it, now, sf.pane)
+	facts := agentFacts(sf.spun, it, now, sf.pane) + heading(sf.theme, "Screen", sf.pane)
 	return facts + mi.view(sf.theme, it.key(), sf.pane, rows-strings.Count(facts, "\n"))
 }
 
 // agentFacts is the head of the agent list's pane, laid out as a project's
 // is: the agent in the title's place, and its project among the lines under
-// it. It ends in a blank line, which sets the mirror off.
+// it.
 func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 	var b strings.Builder
 	line := func(label, value string, style lipgloss.Style) {
-		b.WriteString(hang(th.Meta.Render(pad(label, detailLabelWidth)), value, w, style))
+		b.WriteString(hang(th.Label.Render(pad(label, detailLabelWidth)), value, w, style))
 		b.WriteString("\n")
 	}
 
-	b.WriteString(clipTo(th.Meta.Render(pad("Agent", detailLabelWidth))+th.Header.Render(it.text), w))
+	b.WriteString(clipTo(th.Label.Render(pad("Agent", detailLabelWidth))+th.Header.Render(it.text), w))
 	b.WriteString("\n")
 	b.WriteString(th.Border.Render(strings.Repeat("─", w)))
 	b.WriteString("\n")
@@ -790,7 +803,7 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 	if it.agent.State.Dir != "" {
 		path = it.agent.State.Dir
 	}
-	line("Path", config.ContractHome(path), th.Path)
+	b.WriteString(pathLine(th, "Path", config.ContractHome(path), w, th.Path))
 	if it.project.GitURL != "" {
 		line("Git URL", it.project.GitURL, th.Path)
 	}
@@ -808,7 +821,6 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 	if at := it.detail.At; !at.IsZero() {
 		line("Last", spokeAt(now, at), th.Path)
 	}
-	b.WriteString("\n")
 	return b.String()
 }
 
@@ -839,7 +851,6 @@ func (al *agentList) totals() map[revier.Status]int {
 func (al *agentList) help(k keyMap) []key.Binding {
 	return []key.Binding{
 		helpKey("enter", "go to agent"),
-		helpKey("type", "filter"),
 		helpKey("esc", "clear/quit"),
 		k.Close,
 		k.Quit,

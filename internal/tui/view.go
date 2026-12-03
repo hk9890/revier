@@ -13,6 +13,7 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/logging"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -162,7 +163,7 @@ func (m Model) top() string {
 	case dialogProject:
 		name = "Project " + string(m.proj.name)
 	case dialogHelp:
-		name = "Keyboard shortcuts"
+		name = "Help"
 	case dialogSessions:
 		if !m.sessions.naming {
 			return m.bar()
@@ -246,13 +247,13 @@ func (m Model) subtitle() string {
 		if root, err := config.Root(); err == nil {
 			where = config.ContractHome(config.File(root))
 		}
-		return " " + m.theme.Meta.Render("written to "+where+" as it changes")
+		return pathNote(*m.theme, "written to ", where, " as it changes", m.listWidth()-1)
 	case dialogProject:
 		file := ""
 		if p, ok := m.project(m.proj.name); ok {
 			file = config.ContractHome(p.File)
 		}
-		return " " + m.theme.Meta.Render("written to "+file+" as it changes")
+		return pathNote(*m.theme, "written to ", file, " as it changes", m.listWidth()-1)
 	case dialogHelp:
 		return " " + m.theme.Meta.Render("every key revier answers to")
 	case dialogSessions:
@@ -326,11 +327,20 @@ func (m Model) rule(width int) string {
 	return out + line(width)
 }
 
+// pathNote is a subtitle that names a path: the path is cut to leave the
+// words around it whole in width, since a cut at the end took what the line
+// says about the path.
+func pathNote(th theme.Theme, before, path, after string, width int) string {
+	room := width - 1 - lipgloss.Width(before) - lipgloss.Width(after)
+	return " " + th.Meta.Render(before+elide(path, room)+after)
+}
+
 // pad0 puts a space on each side of a rule's head, so its text does not touch
-// the margin or the line. An empty head stays empty.
+// the margin or the line. An empty head is the gutter alone, so the rule
+// starts in the column every other line starts in.
 func pad0(head string) string {
 	if head == "" {
-		return ""
+		return " "
 	}
 	return " " + head + " "
 }
@@ -369,10 +379,19 @@ func (m Model) ruleTotals() (int, []agentPiece) {
 		return 0, nil
 	}
 	// The agent list has no column of counts for the totals to stand over,
-	// so they stand at the rule's right end, where its rows' ages are. The
-	// rule stops a column short of the pane's border.
+	// so they stand at the rule's right end, where its rows' ages are, side
+	// by side: an empty slot there stands over nothing. The rule stops a
+	// column short of the pane's border.
 	if m.agents.shown {
-		return m.listWidth() - maxAgentWidth - 1, agentPieces(*m.theme, m.agents.totals(), maxAgentWidth)
+		pieces, at := agentPieces(*m.theme, m.agents.totals(), maxAgentWidth), 0
+		for i := range pieces {
+			if i > 0 {
+				at += gridGap
+			}
+			pieces[i].at = at
+			at += lipgloss.Width(pieces[i].text)
+		}
+		return m.listWidth() - 1 - at, pieces
 	}
 	counts := map[revier.Status]int{}
 	for _, item := range m.plist.VisibleItems() {
@@ -408,7 +427,7 @@ func (m Model) ready() bool {
 func (m Model) empty() string {
 	th := *m.theme
 	say := func(s lipgloss.Style, text string) string {
-		return s.PaddingLeft(2).Width(m.listWidth()).Render(text)
+		return s.PaddingLeft(1).Width(m.listWidth()).Render(text)
 	}
 	switch {
 	case m.dialog == dialogSessions:
@@ -436,7 +455,7 @@ func (m Model) empty() string {
 func (m Model) noProjects() string {
 	th := *m.theme
 	say := func(s lipgloss.Style, text string) string {
-		return s.PaddingLeft(2).Width(m.listWidth()).Render(text)
+		return s.PaddingLeft(1).Width(m.listWidth()).Render(text)
 	}
 	where := "projects/<name>.toml under the configuration directory"
 	if root, err := config.Root(); err == nil {
@@ -546,7 +565,7 @@ func (m Model) footer() string {
 		// A filter that matches no project leaves no row for enter, the
 		// actions, the target keys or the file keys to act on, and no
 		// section for tab to step to.
-		return " " + m.help.ShortHelpView(m.keys.helpFor(m.focus, false))
+		return " " + m.help.ShortHelpView(append(m.keys.helpFor(m.focus, false), m.keys.Quit))
 	}
 	keys := append(m.keys.helpFor(m.focus, true), m.keys.targetHelp(m.targetKeysOf(v))...)
 	// alt+t is offered only where it does something: a project with no target
@@ -556,7 +575,7 @@ func (m Model) footer() string {
 	}
 	// Last, so a narrow footer cuts the file keys and not the row's own
 	// target keys: those change from row to row, and these never do.
-	keys = append(keys, m.keys.Close, m.keys.Edit, m.keys.Delete)
+	keys = append(keys, m.keys.Close, m.keys.Edit, m.keys.Delete, m.keys.Quit)
 	return " " + m.help.ShortHelpView(keys)
 }
 
@@ -609,12 +628,52 @@ func wrap(s string, width int) []string {
 // width, continuing under the value rather than under the head, so a label
 // column stays a column.
 func hang(head, value string, width int, style lipgloss.Style) string {
+	return hangLines(head, wrap(value, width-lipgloss.Width(head)), style)
+}
+
+// hangLines puts lines already cut to their width right of a head, each under
+// the one before it.
+func hangLines(head string, parts []string, style lipgloss.Style) string {
 	indent := lipgloss.Width(head)
-	parts := wrap(value, width-indent)
+	out := make([]string, len(parts))
 	for i, p := range parts {
-		parts[i] = style.Render(p)
+		out[i] = style.Render(p)
 	}
-	return head + strings.Join(parts, "\n"+strings.Repeat(" ", indent))
+	return head + strings.Join(out, "\n"+strings.Repeat(" ", indent))
+}
+
+// pathLine is a pane's line for a path: the label, and the path wrapped
+// after its slashes in the value's column.
+func pathLine(th theme.Theme, label, path string, width int, style lipgloss.Style) string {
+	return hangLines(th.Label.Render(pad(label, detailLabelWidth)), wrapPath(path, width-detailLabelWidth), style) + "\n"
+}
+
+// wrapPath breaks a path into lines no wider than width, after a slash: a
+// path broken at a hyphen inside a directory's name reads as two names. A
+// directory's name wider than the line is cut where the line ends.
+func wrapPath(path string, width int) []string {
+	if width < 1 {
+		return nil
+	}
+	var lines []string
+	line := ""
+	for _, seg := range strings.SplitAfter(path, "/") {
+		for lipgloss.Width(seg) > width {
+			if line != "" {
+				lines, line = append(lines, line), ""
+			}
+			r := []rune(seg)
+			lines, seg = append(lines, string(r[:width])), string(r[width:])
+		}
+		if lipgloss.Width(line+seg) > width {
+			lines, line = append(lines, line), ""
+		}
+		line += seg
+	}
+	if line != "" || len(lines) == 0 {
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 // ellipsis cuts text to a width, keeping the start and marking the cut: an
@@ -631,8 +690,11 @@ func ellipsis(s string, width int) string {
 }
 
 // elide cuts a path in the middle: the start says where checkouts live, the
-// end says which checkout this is, and a row has room to say both. A third of
-// the width goes to the start, because the end is the part that differs.
+// end says which checkout this is, and a row has room to say both. It cuts
+// between directories: the first one stays, and as many of the last ones as
+// fit, because the end is the part that differs. A cut inside a name read as
+// a different name. A last directory too long for that is cut inside it, a
+// third of the width going to the start.
 func elide(s string, width int) string {
 	if width < 4 {
 		return ""
@@ -641,7 +703,31 @@ func elide(s string, width int) string {
 	if len(r) <= width {
 		return s
 	}
+	if first, last, ok := elideDirs(s, width); ok {
+		return first + "…" + last
+	}
 	head := width / 3
 	tail := width - head - 1
 	return string(r[:head]) + "…" + string(r[len(r)-tail:])
+}
+
+// elideDirs is a path's first directory, with the slash after it, and the
+// most of its last directories that fit beside it and the mark, with the
+// slash before them.
+func elideDirs(s string, width int) (first, last string, ok bool) {
+	parts := strings.Split(s, "/")
+	n := 1
+	if parts[0] == "" && len(parts) > 2 {
+		n = 2
+	}
+	first = strings.Join(parts[:n], "/") + "/"
+	room := width - lipgloss.Width(first) - 1
+	for i := len(parts) - 1; i >= n; i-- {
+		next := "/" + parts[i] + last
+		if lipgloss.Width(next) > room {
+			break
+		}
+		last = next
+	}
+	return first, last, last != ""
 }

@@ -52,11 +52,12 @@ type barCell struct {
 // then sits directly over the rows it filters.
 const barLine = 0
 
-// barSeparator stands between two buttons. It is the header's own separator
-// between its counts: the eye already reads that mark on this surface as
-// "these are separate things", where a wider gap alone did not - the gap
-// inside a button is a space too.
-const barSeparator = " · "
+// barSeparator stands between two buttons. It is the footer's mark between
+// two keys too: the eye already reads it on this surface as "these are
+// separate things", where a wider gap alone did not. A button brings a space
+// on each side, so the mark needs none of its own; with them the bar was too
+// wide for a terminal of 130 columns.
+const barSeparator = "·"
 
 // buttons are the bar's buttons on the screen in view: the surface's, or the
 // sessions screen's or the remote screen's own. Every other screen has none.

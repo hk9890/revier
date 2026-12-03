@@ -244,7 +244,7 @@ func (sc *logsScreen) full(sf surface) string {
 	var b strings.Builder
 	b.WriteString(" " + level.Render(clipTo(it.line.Level+" "+firstLine(it.line.Msg), w-1)) + "\n\n")
 	for _, f := range fields {
-		head := " " + th.Meta.Render(pad(plainText(f.Key), label+2))
+		head := " " + th.Label.Render(pad(plainText(f.Key), label+2))
 		b.WriteString(hang(head, plainText(f.Value), w, th.ProjectName) + "\n")
 	}
 	return b.String()
@@ -261,7 +261,7 @@ func (sc *logsScreen) help(k keyMap) []key.Binding {
 // subtitle is the line over the rule: what the rows are, and where they are
 // read from.
 func (sc *logsScreen) subtitle(sf surface) string {
-	return " " + sf.theme.Meta.Render("warnings and errors of this machine, newest first, from "+config.ContractHome(logging.Dir(sf.stateRoot)))
+	return pathNote(sf.theme, "warnings and errors of this machine, newest first, from ", config.ContractHome(logging.Dir(sf.stateRoot)), "", sf.list-1)
 }
 
 // count is the rule's: the lines listed, and the lines of the log that could

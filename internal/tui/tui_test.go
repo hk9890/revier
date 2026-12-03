@@ -1398,7 +1398,9 @@ func TestDetailPaneWrapsALongPathAndActivity(t *testing.T) {
 	if strings.Contains(body, "…") {
 		t.Errorf("pane cut a field with an ellipsis:\n%s", body)
 	}
-	joined := strings.Join(strings.Fields(body), "")
+	// The agent's row is the one the pane keeps, so its lines carry the
+	// kept mark.
+	joined := strings.Join(strings.Fields(strings.ReplaceAll(body, theme.Default().Glyphs.Kept, "")), "")
 	if !strings.Contains(joined, path) {
 		t.Errorf("pane lost part of the path %s:\n%s", path, body)
 	}
@@ -1412,12 +1414,12 @@ func TestDetailPaneWrapsALongPathAndActivity(t *testing.T) {
 		if !ok {
 			continue
 		}
-		text := strings.TrimLeft(right, " ")
+		text := strings.TrimLeft(strings.ReplaceAll(right, theme.Default().Glyphs.Kept, " "), " ")
 		if !strings.HasPrefix(text, "and-another") && !strings.HasPrefix(text, "wraps it") {
 			continue
 		}
 		// One column is the pane's padding; the label column is wider.
-		if indent := len(right) - len(text); indent <= 1 {
+		if indent := lipgloss.Width(right) - lipgloss.Width(text); indent <= 1 {
 			t.Errorf("continuation %q starts at the label column", text)
 		}
 	}
@@ -1435,7 +1437,7 @@ func TestANarrowListCutsRatherThanWrapping(t *testing.T) {
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 76, 20)
 
 	r := rows(m)
-	if !strings.Contains(r[0], "long") || !strings.Contains(r[1], "/p/deeply") || !strings.Contains(r[2], "short") {
+	if !strings.Contains(r[0], "long") || !strings.Contains(r[1], "/p/…/deeply") || !strings.Contains(r[2], "short") {
 		t.Errorf("want the long row on two lines and the next project on the third:\n%s", drawn(m))
 	}
 	for i, line := range strings.Split(drawn(m), "\n") {
@@ -1521,6 +1523,41 @@ func TestANarrowRowKeepsTheWorstCount(t *testing.T) {
 		if got := strings.Contains(row, g.Working+" 1") && strings.Contains(row, g.Idle+" 1"); got != tc.all {
 			t.Errorf("%d columns: row = %q, other counts shown = %v, want %v", tc.width, row, got, tc.all)
 		}
+	}
+}
+
+// A long path gives way to the counts: every state's count keeps its slot
+// beside it, where the column shrank to the worst state alone and hid the
+// other agents.
+func TestEveryStatesCountFitsBesideALongPath(t *testing.T) {
+	g := theme.Default().Glyphs
+	m := countedWorld(t, "/p/"+strings.Repeat("deeply-nested/", 4)+"checkout",
+		[]revier.Status{revier.StatusAttention, revier.StatusRunning, revier.StatusIdle, revier.StatusUnknown})
+	shown := resize(m, 130, 38)
+	row := rows(shown)[0]
+	for _, count := range []string{g.NeedsYou + " 1", g.Working + " 1", g.Idle + " 1", g.Unknown + " 1"} {
+		if !strings.Contains(row, count) {
+			t.Errorf("row = %q, want %q in it", row, count)
+		}
+	}
+	if path := rows(shown)[1]; !strings.Contains(path, "/p/…") || !strings.Contains(path, "/checkout") {
+		t.Errorf("path line = %q, want the path cut between directories", path)
+	}
+}
+
+// Colour on a row is for agent state: an open project's mark is plain, not
+// the green of an agent in a turn.
+func TestAnOpenProjectsMarkIsNotAnAgentsColour(t *testing.T) {
+	inColour(t)
+	th := theme.Default()
+	m := resize(countedWorld(t, "/p/duo", []revier.Status{revier.StatusIdle}), 130, 38)
+	before, _, ok := strings.Cut(rows(m)[0], th.Glyphs.Running)
+	if !ok {
+		t.Fatalf("row = %q, want the open mark", rows(m)[0])
+	}
+	want, _, _ := strings.Cut(th.OnSelection(th.Open).Render("x"), "x")
+	if got := before[strings.LastIndex(before, "\x1b["):]; got != want {
+		t.Errorf("the open mark is drawn with %q, want the open colour %q", got, want)
 	}
 }
 

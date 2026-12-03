@@ -963,7 +963,7 @@ func newLinkNameInput(th theme.Theme) textinput.Model {
 func (s *linkScreen) detail(sf surface) string {
 	th, w := sf.theme, sf.pane
 	line := func(label, value string, style lipgloss.Style) string {
-		return hang(th.Meta.Render(pad(label, detailLabelWidth)), value, w, style) + "\n"
+		return hang(th.Label.Render(pad(label, detailLabelWidth)), value, w, style) + "\n"
 	}
 	switch s.step {
 	case linkHosts:
@@ -977,11 +977,11 @@ func (s *linkScreen) detail(sf surface) string {
 	}
 	v := it.view
 	out := th.Header.Render(clipTo(string(v.Project.Name)+"@"+s.host, w)) + "\n"
-	out += line("Path", v.Project.Path, th.Path)
-	status, style := "stopped", th.NameDim
+	out += pathLine(th, "Path", v.Project.Path, w, th.Path)
+	status, style := th.Glyphs.Stopped+" stopped", th.NameDim
 	switch {
 	case v.Held():
-		status, style = "running", th.Running
+		status, style = th.Glyphs.Running+" running", th.Open
 	case !v.PathExists:
 		status, style = "not cloned", th.PathMissing
 	}

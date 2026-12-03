@@ -32,10 +32,10 @@ func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 		{"Meta", func(th Theme) color.Color { return th.Meta.GetForeground() }},
 	}
 	for flavour, want := range map[string][]pair{
-		"catppuccin-mocha":     {{60, 12}, {103, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {211, 13}, {217, 9}, {117, 14}, {111, 12}},
-		"catppuccin-macchiato": {{66, 6}, {103, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {210, 9}, {232, 0}, {116, 14}, {111, 12}},
-		"catppuccin-frappe":    {{102, 8}, {103, 12}, {59, 8}, {59, 8}, {189, 13}, {182, 13}, {174, 9}, {232, 0}, {116, 14}, {111, 12}},
-		"catppuccin-latte":     {{145, 7}, {103, 12}, {188, 7}, {146, 12}, {59, 8}, {99, 12}, {232, 0}, {167, 9}, {38, 6}, {27, 12}},
+		"catppuccin-mocha":     {{103, 12}, {103, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {211, 13}, {223, 11}, {117, 14}, {103, 12}},
+		"catppuccin-macchiato": {{103, 12}, {103, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {210, 9}, {223, 11}, {116, 14}, {103, 12}},
+		"catppuccin-frappe":    {{103, 12}, {109, 6}, {59, 8}, {59, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {109, 6}},
+		"catppuccin-latte":     {{60, 12}, {60, 12}, {188, 7}, {146, 12}, {59, 8}, {99, 12}, {232, 0}, {137, 9}, {67, 12}, {60, 12}},
 	} {
 		th, err := Lookup(flavour, DefaultGlyphs)
 		if err != nil {
@@ -106,6 +106,9 @@ func TestEveryRoleIsSetInEveryFlavour(t *testing.T) {
 		v := reflect.ValueOf(th)
 		for i := range v.NumField() {
 			f := v.Type().Field(i)
+			if !f.IsExported() {
+				continue
+			}
 			style, ok := v.Field(i).Interface().(lipgloss.Style)
 			if !ok {
 				continue
@@ -180,6 +183,49 @@ func TestNoGlyphSetIsIncomplete(t *testing.T) {
 		}
 		if (g.Window == "") != (g.Container == "") {
 			t.Errorf("%s glyph set draws one target kind and not the other", setName)
+		}
+	}
+}
+
+// On the selected row a dim grey goes two steps up its flavour's ladder, so
+// the row being read is not the hardest to read; a colour that is not dim
+// keeps its own. It holds in every profile a terminal can have.
+func TestTheSelectedRowLiftsADimGrey(t *testing.T) {
+	for _, name := range Themes() {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256} {
+			in := th.In(p)
+			for role, s := range map[string]lipgloss.Style{"Path": in.Path, "NameDim": in.NameDim} {
+				if got := in.OnSelection(s).GetForeground(); sameColor(got, s.GetForeground()) {
+					t.Errorf("%s in %v: %s on the selection keeps its colour %v", name, p, role, got)
+				}
+			}
+			for role, s := range map[string]lipgloss.Style{"ProjectName": in.ProjectName, "Attention": in.Attention} {
+				if got := in.OnSelection(s).GetForeground(); !sameColor(got, s.GetForeground()) {
+					t.Errorf("%s in %v: %s on the selection = %v, want its own colour", name, p, role, got)
+				}
+			}
+		}
+	}
+}
+
+// Colour is for agent state: an open project's mark is not the colour of an
+// agent in a turn, and no grey of the ladder is a state's colour.
+func TestOnlyAnAgentStateIsColoured(t *testing.T) {
+	for _, name := range Themes() {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for role, s := range map[string]lipgloss.Style{"Open": th.Open, "Meta": th.Meta, "Label": th.Label, "Path": th.Path} {
+			for _, state := range []lipgloss.Style{th.Running, th.Idle, th.Attention} {
+				if sameColor(s.GetForeground(), state.GetForeground()) {
+					t.Errorf("%s: %s is an agent state's colour %v", name, role, s.GetForeground())
+				}
+			}
 		}
 	}
 }

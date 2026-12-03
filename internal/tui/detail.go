@@ -69,10 +69,11 @@ const paneRise = 2
 
 func newDetail(th theme.Theme) viewport.Model {
 	v := viewport.New()
-	// A border takes its own colour and not the style's foreground: without
-	// one it is drawn in the terminal's text colour, brighter than the rules
-	// it meets.
-	v.Style = th.Border.
+	// A border takes its own colour: without one it is drawn in the
+	// terminal's text colour, brighter than the rules it meets. The style
+	// sets no foreground, because every cell of the pane with no colour of
+	// its own takes it, the mirror's text among them.
+	v.Style = lipgloss.NewStyle().
 		Border(lipgloss.NormalBorder(), false, false, false, true).
 		BorderForeground(th.Border.GetForeground()).
 		PaddingLeft(1)
@@ -229,7 +230,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	var b strings.Builder
 
 	line := func(label, value string, style lipgloss.Style) {
-		b.WriteString(hang(th.Meta.Render(pad(label, detailLabelWidth)), value, w, style))
+		b.WriteString(hang(th.Label.Render(pad(label, detailLabelWidth)), value, w, style))
 		b.WriteString("\n")
 	}
 
@@ -245,9 +246,9 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// A link's view says nothing about its checkout until its host has
 	// answered, which is after the survey of this machine.
 	answered := m.answered(v)
-	status, style := "stopped", th.NameDim
+	status, style := th.Glyphs.Stopped+" stopped", th.NameDim
 	if !m.ready() || !answered {
-		status, style = "surveying", th.Meta
+		status, style = "surveying", th.NameDim
 	}
 	switch {
 	case v.Invalid != "":
@@ -255,7 +256,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	case v.Unreachable != "":
 		status, style = "unreachable", th.PathMissing
 	case m.heldHere(v):
-		status, style = "running", th.Running
+		status, style = th.Glyphs.Running+" running", th.Open
 	case !v.PathExists && answered:
 		status, style = "not available", th.PathMissing
 	}
@@ -269,7 +270,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	if !v.PathExists && v.Unreachable == "" && answered {
 		pathStyle = th.PathMissing
 	}
-	line("Path", config.ContractHome(v.Project.Path), pathStyle)
+	b.WriteString(pathLine(th, "Path", config.ContractHome(v.Project.Path), w, pathStyle))
 	if v.Project.GitURL != "" {
 		line("Git URL", v.Project.GitURL, th.Path)
 	}
@@ -379,6 +380,13 @@ func heading(th theme.Theme, title string, w int) string {
 	return "\n" + th.Heading.Render(title) + " " + th.Border.Render(strings.Repeat("─", rule)) + "\n"
 }
 
+// screenHeading is heading on a screen in the list's place, which has no
+// pane's padding: it stands a column in, where the title and the subtitle
+// over it start, and the rows' cursor bar is the one thing left of it.
+func screenHeading(th theme.Theme, title string, w int) string {
+	return "\n " + strings.TrimPrefix(heading(th, title, w-1), "\n")
+}
+
 // detailRow is one row of the Targets section: a target - its name, whether
 // it is up, and its key in the spelling the footer uses - or an attached
 // instance, which has a title and no key. A stopped target says "stopped",
@@ -404,7 +412,7 @@ func (m Model) detailRow(row targetRow, w int, sel, over bool) string {
 	lead := bar + style(th.Path).Render(" ") + kindMark(th, row, style)
 	space := style(lipgloss.NewStyle())
 	if ref := row.attached; !ref.IsZero() {
-		head := gridHead(lead, style(th.NameDim).Render("attached"), style(th.Running).Render(th.Glyphs.Running+" running"), space)
+		head := gridHead(lead, style(th.NameDim).Render("attached"), style(th.Open).Render(th.Glyphs.Running+" running"), space)
 		return fill(clipTo(head+style(th.ProjectName).Render(ellipsis(ref.Title, gridRest(w))), w), w, style)
 	}
 	t := row.target
@@ -418,19 +426,19 @@ func (m Model) detailRow(row targetRow, w int, sel, over bool) string {
 	case t.Command:
 		// A command target runs its command on each press and holds no
 		// instance: it is never up or down, and needs no host.
-		mark, state, stateStyle = strings.Repeat(" ", lipgloss.Width(mark)), "command", th.Meta
+		mark, state, stateStyle = strings.Repeat(" ", lipgloss.Width(mark)), "command", th.NameDim
 	case !t.Available:
 		state = "no host here"
 	case t.Unknown != "":
 		// The host could not list this survey: up or not is not known, and
 		// the footer says why.
-		mark, state, stateStyle = strings.Repeat(" ", lipgloss.Width(mark)), "unknown", th.Meta
+		mark, state, stateStyle = strings.Repeat(" ", lipgloss.Width(mark)), "unknown", th.NameDim
 	case !m.ready():
 		// The files' view, before any host has answered: whether the target
 		// is up is not known yet, and the row says so rather than "stopped".
-		mark, state, stateStyle = strings.Repeat(" ", lipgloss.Width(mark)), "surveying", th.Meta
+		mark, state, stateStyle = strings.Repeat(" ", lipgloss.Width(mark)), "surveying", th.NameDim
 	case !t.Ref.IsZero():
-		mark, state, stateStyle, name = th.Glyphs.Running, "running", th.Running, th.ProjectName
+		mark, state, stateStyle, name = th.Glyphs.Running, "running", th.Open, th.ProjectName
 	}
 	head := gridHead(lead, style(name).Render(string(t.Name)), style(stateStyle).Render(mark+" "+state), space)
 	return fill(clipTo(head+style(th.Help).Render(ellipsis(keyLabel(t.Key), gridRest(w))), w), w, style)
@@ -442,7 +450,7 @@ func (m Model) detailRow(row targetRow, w int, sel, over bool) string {
 // blank in front of a window or container, so their names stay in line with
 // the tabs'.
 func kindMark(th theme.Theme, row targetRow, style func(lipgloss.Style) lipgloss.Style) string {
-	glyph, glyphStyle := th.Glyphs.Window, th.Meta
+	glyph, glyphStyle := th.Glyphs.Window, th.Count
 	switch {
 	case row.kind == kindContainer:
 		glyph = th.Glyphs.Container

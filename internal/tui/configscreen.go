@@ -442,16 +442,16 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 	w := sf.list
 	var b strings.Builder
 	at := 0
-	row := func(r int, label, value, note string) {
+	row := func(r int, label, value, note string, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
 		sel := cs.row == r && !cs.tform.open
 		if sel {
 			at = strings.Count(b.String(), "\n")
 		}
-		b.WriteString(settingLine(th, sel, label, value, note, w) + "\n")
+		b.WriteString(settingLine(th, sel, label, value, note, w, isKey) + "\n")
 	}
 	info := func(label, value, note string) {
-		line := th.Path.Render("  ") + th.Meta.Render(pad(label, configLabelWidth)) + th.NameDim.Render(value) + th.Path.Render("  "+note)
+		line := th.Path.Render("  ") + th.Label.Render(pad(label, configLabelWidth)) + th.NameDim.Render(value) + th.Path.Render("  "+note)
 		b.WriteString(clipTo(line, w) + "\n")
 	}
 
@@ -462,24 +462,24 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 	for _, err := range cs.problems {
 		b.WriteString(hang("  ", err.Error(), w, th.Attention) + "\n")
 	}
-	b.WriteString(heading(th, "Appearance", w))
-	row(int(rowTheme), "theme", "‹ "+orDefault(cs.ui.Theme, theme.DefaultTheme)+" ›", "")
-	row(int(rowGlyphs), "glyphs", "‹ "+orDefault(cs.ui.Glyphs, theme.DefaultGlyphs)+" ›", "")
+	b.WriteString(screenHeading(th, "Appearance", w))
+	row(int(rowTheme), "Theme", "‹ "+orDefault(cs.ui.Theme, theme.DefaultTheme)+" ›", "", false)
+	row(int(rowGlyphs), "Glyphs", "‹ "+orDefault(cs.ui.Glyphs, theme.DefaultGlyphs)+" ›", "", false)
 	trigger := orDefault(cs.ui.TriggerKey, config.DefaultTriggerKey)
 	if cs.chord.Focused() {
 		trigger = inputView(cs.chord)
 	}
-	row(int(rowTrigger), "trigger key", trigger, "the desktop key that opens revier")
+	row(int(rowTrigger), "Trigger key", trigger, "the desktop key that opens revier", false)
 
-	b.WriteString(heading(th, "Hosts", w))
+	b.WriteString(screenHeading(th, "Hosts", w))
 	note := "in use: " + hostName(sf.core.Runtime)
 	if cs.switching != "" {
 		note = "checking " + cs.switching + "…"
 	}
-	row(int(rowRuntime), "runtime", "‹ "+cs.runtimeChoice()+" ›", note)
-	info("window", hostName(sf.core.Window), "detected at start")
+	row(int(rowRuntime), "Runtime", "‹ "+cs.runtimeChoice()+" ›", note, false)
+	info("Window", hostName(sf.core.Window), "detected at start")
 
-	b.WriteString(heading(th, "Targets", w))
+	b.WriteString(screenHeading(th, "Targets", w))
 	tform := func() {
 		lines, line := cs.tform.lines(th, w)
 		at = strings.Count(b.String(), "\n") + line
@@ -493,17 +493,17 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 		tat, _ = cs.tform.sharedAt(sf.targets)
 	}
 	for i, t := range sf.targets {
-		row(int(configRows)+i, keyLabel(t.Key), string(t.Name), describeTarget(t))
+		row(int(configRows)+i, keyLabel(t.Key), string(t.Name), describeTarget(t), true)
 		if tat == i {
 			tform()
 		}
 	}
-	row(cs.addTargetRow(sf), "+", "add a target", "every project has it")
+	row(cs.addTargetRow(sf), "+", "add a target", "every project has it", true)
 	if tat == len(sf.targets) {
 		tform()
 	}
 
-	b.WriteString(heading(th, "Actions", w))
+	b.WriteString(screenHeading(th, "Actions", w))
 	form := func() {
 		lines, field := cs.aform.lines(th, w)
 		at = strings.Count(b.String(), "\n") + field
@@ -518,12 +518,12 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 			form()
 			continue
 		}
-		row(cs.actionBase(sf)+i, keyLabel(act.Key), act.Name, joinCommand(act.Run))
+		row(cs.actionBase(sf)+i, keyLabel(act.Key), act.Name, joinCommand(act.Run), true)
 	}
 	if aat == len(sf.actions) {
 		form()
 	} else {
-		row(cs.addRow(sf), "+", "add an action", "run in the selected project, bound to a key")
+		row(cs.addRow(sf), "+", "add an action", "run in the selected project, bound to a key", true)
 	}
 	return b.String(), at
 }

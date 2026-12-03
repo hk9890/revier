@@ -476,7 +476,8 @@ func (sc *sessionsScreen) help(k keyMap) []key.Binding {
 	if sc.naming {
 		return []key.Binding{helpKey("enter", "save"), helpKey("esc", "back"), k.Quit}
 	}
-	return []key.Binding{helpKey("enter", "restore"), helpKey(sessionsBarKey, "save"), helpKey(shutdownBarKey, "shutdown"), helpKey("esc", "back"), k.Quit}
+	// Save and shutdown are buttons on the bar, each with its key.
+	return []key.Binding{helpKey("enter", "restore"), helpKey("esc", "back"), k.Quit}
 }
 
 // subtitle is the line over the rule: where the sessions are, or the name
@@ -485,7 +486,7 @@ func (sc *sessionsScreen) subtitle(sf surface) string {
 	if sc.naming {
 		return " " + inputView(sc.name)
 	}
-	return " " + sf.theme.Meta.Render("saved in "+config.ContractHome(session.Dir(sf.stateRoot))+", newest first")
+	return pathNote(sf.theme, "saved in ", config.ContractHome(session.Dir(sf.stateRoot)), ", newest first", sf.list-1)
 }
 
 // toldLedger is a ledger that tells written of each write, so the surface
@@ -566,7 +567,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	w := sf.pane
 	var b strings.Builder
 	line := func(label, value string, style lipgloss.Style) {
-		b.WriteString(hang(th.Meta.Render(pad(label, detailLabelWidth)), value, w, style) + "\n")
+		b.WriteString(hang(th.Label.Render(pad(label, detailLabelWidth)), value, w, style) + "\n")
 	}
 	say := func(style lipgloss.Style, text string) {
 		b.WriteString(hang("", text, w, style) + "\n")

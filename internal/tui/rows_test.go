@@ -309,16 +309,17 @@ func TestANarrowRowKeepsTheCountAndNoActivity(t *testing.T) {
 	}
 }
 
-// A long path is cut in the middle, so both the root it lives under and the
-// checkout it is stay on the row.
+// A long path is cut in the middle, between two directories, so both the root
+// it lives under and the checkout it is stay on the row, and no directory's
+// name is cut.
 func TestALongPathKeepsItsStartAndItsEnd(t *testing.T) {
 	path := "/p/" + strings.Repeat("deeply-nested/", 10) + "checkout"
 	c, projects := longWorld(t, path)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
 
-	second := rows(m)[1]
-	if !strings.Contains(second, "/p/deeply") || !strings.Contains(second, "…") || !strings.Contains(second, "/checkout") {
-		t.Errorf("path line = %q, want its start, an ellipsis, and its end", second)
+	second := strings.TrimSpace(strings.TrimLeft(rows(m)[1], theme.Default().Glyphs.Cursor))
+	if !strings.HasPrefix(second, "/p/…/deeply-nested/") || !strings.HasSuffix(second, "/deeply-nested/checkout") {
+		t.Errorf("path line = %q, want its first directory, an ellipsis, and its last directories whole", second)
 	}
 }
 

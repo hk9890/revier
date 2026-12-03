@@ -247,7 +247,7 @@ func (f actionForm) lines(th theme.Theme, w int) ([]string, int) {
 	notes := [actionFields]string{"", "{{.Path}} is the project's directory", "ctrl or alt and a key"}
 	out := make([]string, actionFields)
 	for j, in := range f.fields {
-		line := cursor(th, j == f.field) + th.Meta.Render(pad(labels[j], configLabelWidth)) + inputView(in)
+		line := cursor(th, j == f.field) + th.Label.Render(pad(labels[j], configLabelWidth)) + inputView(in)
 		if notes[j] != "" {
 			line += th.Path.Render("  " + notes[j])
 		}

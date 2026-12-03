@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -214,7 +215,7 @@ func TestOnlyAHarnessNameIsDim(t *testing.T) {
 				if sel {
 					style = th.OnSelection(style.Bold(true))
 				}
-				row := agentLines(th, it, nil, 60, sel, false, false, false)
+				row := agentLines(th, it, nil, 60, sel, false, true, false)
 				if want := style.Render(c.text); !strings.Contains(row, want) {
 					t.Errorf("selected %v: row = %q, want %q in it", sel, row, want)
 				}
@@ -307,5 +308,57 @@ func TestAWholeMatchLightsItsOwnLetters(t *testing.T) {
 	}
 	if got := highlight("Cap-pool", ranks[0].MatchedIndexes, lipgloss.NewStyle(), upper); got != "CAP-pool" {
 		t.Errorf("highlight = %q, want the letters of cap lit together", got)
+	}
+}
+
+// One band on the screen says where Enter acts. The agent a section keeps
+// while the focus is elsewhere has the kept mark and no band; with the focus
+// it has the cursor and the band.
+func TestARowASectionKeepsHasTheKeptMarkAndNoBand(t *testing.T) {
+	th := theme.Default()
+	a := revier.AgentView{State: revier.AgentState{Harness: "claude", Activity: "Fixing the pane"}}
+	it := newAgentItem(a, revier.Project{Name: "revier"}, revier.AgentDetail{}, time.Now())
+	band := th.OnSelection(th.Path).Render(" ")
+
+	kept := agentLines(th, it, nil, 60, true, false, false, true)
+	if !strings.HasPrefix(ansi.Strip(kept), th.Glyphs.Kept) || strings.Contains(kept, band) {
+		t.Errorf("kept row = %q, want the kept mark and no band", kept)
+	}
+	focused := agentLines(th, it, nil, 60, true, false, true, true)
+	if !strings.HasPrefix(ansi.Strip(focused), th.Glyphs.Cursor) || !strings.Contains(focused, band) {
+		t.Errorf("focused row = %q, want the cursor and the band", focused)
+	}
+}
+
+// A path is cut between directories: its first one stays, and as many of its
+// last ones as fit. A last directory too long to keep whole beside the first
+// is cut inside its name.
+func TestElideCutsInsideANameOnlyWhenNoWholeOneFits(t *testing.T) {
+	for _, c := range []struct{ path, want string }{
+		{"/tmp/claude-1000/s/4922/scratchpad/scratch/work/infra", "/tmp/…/scratch/work/infra"},
+		{"~/dev/projects/revier/.claude/worktrees/tui-lookmax", "~/…/worktrees/tui-lookmax"},
+		{"/srv/a-very-long-directory-name-that-will-not-fit", "/srv/a-v…that-will-not-fit"},
+		{"short/enough", "short/enough"},
+	} {
+		if got := elide(c.path, 26); got != c.want {
+			t.Errorf("elide(%q, 26) = %q, want %q", c.path, got, c.want)
+		}
+	}
+}
+
+// A path wraps after a slash, so no line ends inside a directory's name; one
+// name wider than the line is cut where the line ends.
+func TestWrapPathBreaksAfterASlash(t *testing.T) {
+	for _, c := range []struct {
+		path string
+		want []string
+	}{
+		{"/tmp/claude-1000/s/49228/scratch/work/infra", []string{"/tmp/claude-1000/s/", "49228/scratch/work/", "infra"}},
+		{"~/short", []string{"~/short"}},
+		{"/a/abcdefghijklmnopqrstuvwxyz/b", []string{"/a/", "abcdefghijklmnopqrst", "uvwxyz/b"}},
+	} {
+		if got := wrapPath(c.path, 20); !slices.Equal(got, c.want) {
+			t.Errorf("wrapPath(%q, 20) = %q, want %q", c.path, got, c.want)
+		}
 	}
 }

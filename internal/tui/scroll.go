@@ -83,7 +83,11 @@ func (m *Model) syncBody() {
 	if m.over.kind == hoverRow {
 		row = m.over.index
 	}
-	m.plist.SetDelegate(projectDelegate{theme: m.spun(), hover: row}.measured(m.plist))
+	// The project column is measured against the width the rows are drawn
+	// in, so each table has it before it is measured.
+	m.plist.SetWidth(m.listWidth())
+	m.link.remote.SetWidth(m.listWidth())
+	m.plist.SetDelegate(projectDelegate{theme: m.spun(), hover: row, rest: m.focus != focusList}.measured(m.plist))
 	m.link.light(m.spun(), row)
 	m.agents.list.SetDelegate(agentDelegate{theme: m.spun(), hover: row})
 	l, itemHeight := m.bodyList(), m.itemHeight()

@@ -83,12 +83,15 @@ func newProjectList(th theme.Theme) list.Model {
 //
 // hover is the row the pointer is on, or -1. It is set on the delegate
 // rather than read from the model because the list component renders through
-// the delegate and hands it nothing but the row. column is the width of the
-// project column, measured over every row once for the draw (measured); zero
-// measures it on each ask.
+// the delegate and hands it nothing but the row. rest is a list the focus has
+// left for the pane: its selected row keeps a faint bar, to say which project
+// the pane shows, and no band, because one band on the screen says where
+// Enter acts. column is the width of the project column, measured over every
+// row once for the draw (measured); zero measures it on each ask.
 type projectDelegate struct {
 	theme  theme.Theme
 	hover  int
+	rest   bool
 	column int
 }
 
@@ -112,7 +115,8 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 		return
 	}
 	th := d.theme
-	sel := index == m.Index()
+	cur := index == m.Index()
+	sel := cur && !d.rest
 	over := index == d.hover && !sel
 
 	style := func(s lipgloss.Style) lipgloss.Style {
@@ -134,21 +138,18 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	case it.rowUnsurveyed():
 		mark = strings.Repeat(" ", lipgloss.Width(mark))
 	case it.rowHeld():
-		mark, markStyle, name = th.Glyphs.Running, th.Running, th.ProjectName
+		mark, markStyle, name = th.Glyphs.Running, th.Open, th.ProjectName
 	}
 	// A row linked already is one Enter has nothing to do on.
 	if linked {
 		name = th.NameDim
 	}
-	if sel {
+	if cur {
 		name = name.Bold(true)
 	}
 	// The bar runs down both lines, so the selection is one block and not a
 	// name with a path that happens to sit under it.
-	bar := style(th.Path).Render(" ")
-	if sel {
-		bar = th.Cursor.Render(th.Glyphs.Cursor)
-	}
+	bar := cursorBar(th, cur, sel, style)
 	gap := style(th.Path).Render(" ")
 	prefix := bar + gap + style(markStyle).Render(mark) + gap
 	if th.Glyphs.Folder != "" {
@@ -156,7 +157,7 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 		// host through a link; or that there is none, revier's own project.
 		// A host's project that a link here names already is marked as the
 		// link is.
-		folder, folderStyle := th.Glyphs.Folder, th.Meta
+		folder, folderStyle := th.Glyphs.Folder, th.Count
 		switch {
 		case linked || v.Project.Remote != nil:
 			folder, folderStyle = th.Glyphs.Linked, th.Remote
@@ -178,10 +179,12 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// paths beside them do. Nothing from the project column crosses into it:
 	// a path is cut in the middle to fit.
 	//
-	// The project column is what the list is for, so it gives way last: the
-	// agent column shrinks first, to one glyph, and then goes, and only then
-	// is a name or a path cut. Where the agent column starts is agentGeometry's
-	// to say, so the rule's totals stand in the same columns as these counts.
+	// The agent column keeps the room for every state's count before a path
+	// gets more (projectColumn): a column shrunk to the worst state alone hid
+	// the other agents, and the totals over it counted one state of four.
+	// Below that the agent column shrinks, to one glyph, and then goes. Where
+	// it starts is agentGeometry's to say, so the rule's totals stand in the
+	// same columns as these counts.
 	agentAt, agentCol := d.agentGeometry(m)
 	projectCol := width - indent
 	if agentCol > 0 {
@@ -214,6 +217,20 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 
 	// The list renders into a strings.Builder, which cannot fail.
 	_, _ = fmt.Fprint(w, fill(first, width, style)+"\n"+fill(second, width, style))
+}
+
+// cursorBar is the column a row's cursor bar stands in: the bar where the
+// row is selected in the section with the focus, the kept mark, faint, where
+// it is the row a section without the focus keeps, and a blank otherwise.
+// style is the row's own, so the blank carries its background.
+func cursorBar(th theme.Theme, cur, sel bool, style func(lipgloss.Style) lipgloss.Style) string {
+	switch {
+	case sel:
+		return th.Cursor.Render(th.Glyphs.Cursor)
+	case cur:
+		return style(th.Count).Render(th.Glyphs.Kept)
+	}
+	return style(th.Path).Render(" ")
 }
 
 // The table's measures: the gap between its columns, the digits an agent
@@ -260,19 +277,59 @@ func rowIndent(th theme.Theme) int {
 }
 
 // projectColumn is the width the project column asks for: the widest name
-// or path on the list, within its cap. The agent column gets what is left,
-// so a list of short paths gives its agents the room and a list of long ones
-// keeps the paths whole.
+// or path on the list, within its cap. It leaves the agent column the room
+// the rows' counts take in their slots: a path wider than what is left is
+// cut in the middle, which keeps the directory that tells two checkouts
+// apart. A name is not cut for them, and a path keeps minProjectWidth: below
+// that the counts give way first, as they did.
 func (d projectDelegate) projectColumn(m list.Model) int {
-	col := 0
+	col, name, counts := 0, 0, 0
 	for _, item := range m.VisibleItems() {
-		if it, ok := item.(tableRow); ok {
-			col = max(col,
-				min(lipgloss.Width(it.rowView().Project.Label()), maxNameWidth),
-				lipgloss.Width(it.rowPath()))
+		it, ok := item.(tableRow)
+		if !ok {
+			continue
+		}
+		n := min(lipgloss.Width(it.rowView().Project.Label()), maxNameWidth)
+		col, name = max(col, n, lipgloss.Width(it.rowPath())), max(name, n)
+		if !it.rowUnsurveyed() {
+			counts = max(counts, countsWidth(d.theme, it.rowView()))
 		}
 	}
-	return min(col, maxProjectWidth)
+	col = min(col, maxProjectWidth)
+	if counts == 0 {
+		return col
+	}
+	// One column more than the counts: the rule over them stops a column
+	// short of the pane's border, and its totals stand in the same slots.
+	return min(col, max(m.Width()-rowIndent(d.theme)-gridGap-counts-1, name, minProjectWidth))
+}
+
+// minProjectWidth is the least a path gives way to the agents' counts: an
+// elided path narrower than that says little of where the checkout is.
+const minProjectWidth = 16
+
+// countsWidth is the columns a row's agent counts take with each in its
+// state's slot, up to the end of the last one.
+func countsWidth(th theme.Theme, v revier.ProjectView) int {
+	counts := map[revier.Status]int{}
+	for _, a := range v.Agents {
+		counts[a.State.Status]++
+	}
+	pieces := agentPieces(th, counts, maxAgentWidth)
+	if len(pieces) == 0 {
+		return 0
+	}
+	last := pieces[len(pieces)-1]
+	return last.at + lipgloss.Width(last.text)
+}
+
+// statusGlyphWidth is the widest of the states' glyphs: a slot holds any.
+func statusGlyphWidth(th theme.Theme) int {
+	w := 0
+	for _, s := range statusOrder {
+		w = max(w, lipgloss.Width(statusGlyph(th, s)))
+	}
+	return w
 }
 
 // highlight renders the letters the filter matched in their own style, as fzf
@@ -328,11 +385,7 @@ type agentPiece struct {
 // Whoever draws the pieces fills what is between them - a row with blanks,
 // the rule with its line.
 func agentPieces(th theme.Theme, counts map[revier.Status]int, room int) []agentPiece {
-	glyphWidth := 0
-	for _, s := range statusOrder {
-		glyphWidth = max(glyphWidth, lipgloss.Width(statusGlyph(th, s)))
-	}
-	slot := glyphWidth + 1 + countWidth
+	slot := statusGlyphWidth(th) + 1 + countWidth
 	var full []agentPiece
 	worst := -1
 	for i, s := range statusOrder {

@@ -70,6 +70,10 @@ until a clone succeeds or you change `git_url` or `path`.
 
 ## Move and act
 
+The row the keys act on has a bar and a band across it. The project list and
+the Agents each keep their row while the cursor is in the other: a thin bar
+marks it, so you see which project and which agent the pane shows.
+
 Type to filter the project list or the Agents, where the cursor is. The
 Targets have no filter. The match is fuzzy. The TUI has no single-letter
 keys, so every letter goes to the query.

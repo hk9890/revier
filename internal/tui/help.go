@@ -121,7 +121,7 @@ func (m Model) helpSections() []helpSection {
 			{key: "esc", desc: "back to the projects"},
 		}},
 		{title: "Shutdown", entries: []helpEntry{
-			{key: "↑ / ↓", desc: "choose: every project or one, then what of it"},
+			{key: "↑↓", desc: "choose: every project or one, then what of it"},
 			{key: "enter", desc: "next step; on the plan, shut down"},
 			{key: "esc", desc: "one step back"},
 			{key: "any key", desc: "after a full shutdown, quit at once rather than after its result"},
@@ -129,7 +129,7 @@ func (m Model) helpSections() []helpSection {
 		{title: "Logs", entries: []helpEntry{
 			{key: k.Logs.Help().Key, desc: "the warnings and errors of the log, from any screen, on the newest line this TUI wrote by the time of the footer's error; on the screen, close it"},
 			{key: "click", desc: "on the footer's error or on logs in the top bar, the same"},
-			{key: "↑ / ↓", desc: "move; home, end, pgup and pgdown too"},
+			{key: "↑↓", desc: "move; home, end, pgup and pgdown too"},
 			{key: "enter", desc: "show every field of the line"},
 			{key: "esc", desc: "back to the lines, and from them to the screen before"},
 		}},
@@ -229,7 +229,9 @@ func sortEntries(es []helpEntry) {
 
 // helpScreen is what stands in the list's place while the screen is up. One
 // key column is shared by every section, so the descriptions line up down the
-// whole screen and it reads as one table.
+// whole screen and it reads as one table. A section's rule is what separates
+// it from the one above, so no blank line does: the screen is read by
+// scrolling, and a blank line is a row of keys less.
 func (m Model) helpScreen() string {
 	th := *m.theme
 	w := m.listWidth()
@@ -241,10 +243,7 @@ func (m Model) helpScreen() string {
 		}
 	}
 	var lines []string
-	for i, s := range sections {
-		if i > 0 {
-			lines = append(lines, "")
-		}
+	for _, s := range sections {
 		rule := max(w-lipgloss.Width(s.title)-3, 0)
 		lines = append(lines, clipTo(" "+th.Heading.Render(s.title)+" "+th.Border.Render(strings.Repeat("─", rule)), w))
 		for _, e := range s.entries {
