@@ -147,12 +147,8 @@ func (m Model) itemHeight() int {
 	switch {
 	case m.dialog == dialogSessions, m.dialog == dialogLogs, m.dialog == dialogLink && m.link.oneLine():
 		return 1 // a host is one line, a session one line of counts, a log line one line
-	case m.dialog == dialogNone && m.agents.shown:
-		return agentDelegate{}.Height()
-	case m.dialog == dialogLink:
-		return projectDelegate{theme: *m.theme}.measured(m.link.remote).Height()
 	}
-	return projectDelegate{theme: *m.theme}.measured(m.plist).Height()
+	return projectDelegate{}.Height()
 }
 
 // follow keeps the selected row on the screen, scrolling by the least that

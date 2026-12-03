@@ -63,11 +63,11 @@ func TestTheCursorFollowsAnOpenProjectThatNoLongerNeedsTheUser(t *testing.T) {
 
 	rt.Retitle("1", "zsh")
 	m = survey(m)
-	// The pane beside the rows names project-03 too: the second row is
-	// read left of the pane.
+	// A row is two lines, and the pane beside the rows names project-03 too:
+	// the second row's name is the third line, left of the pane.
 	second := ""
-	if got := rows(m); len(got) > 1 {
-		second, _, _ = strings.Cut(got[1], "│")
+	if got := rows(m); len(got) > 2 {
+		second, _, _ = strings.Cut(got[2], "│")
 	}
 	if !strings.Contains(second, "project-03") {
 		t.Fatalf("second row = %q, want project-03 under project-00 once its agent is gone", second)

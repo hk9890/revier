@@ -607,7 +607,7 @@ func TestThePointerBelowTheLastRowLightsNothing(t *testing.T) {
 	_, _, c, projects := world(t, 3)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 30) // room under the rows
 	_, mc := margins(m)
-	below := rowTop(m) + 3 // three rows of one line each
+	below := rowTop(m) + 3*2 // three rows of two lines each
 
 	plain := drawn(m)
 	if m = motion(m, mc+6, below); drawn(m) != plain {

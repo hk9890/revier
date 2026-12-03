@@ -31,14 +31,14 @@ func TestAltRListsTheMachinesAndEnterListsTheHostsProjects(t *testing.T) {
 	if last := remote.Asked[len(remote.Asked)-1]; len(last) != 0 {
 		t.Errorf("asked %v, want the dialog's ask to be for every project", remote.Asked)
 	}
-	// A line a project, as on the surface: the name, with the link mark in
-	// the folder column in front of it, and the path.
+	// Two lines a project, as on the surface: the name, with the link mark
+	// in the folder column in front of it, and the path.
 	linked := theme.Default().Glyphs.Linked
 	r := rows(m)
-	if len(r) < 2 || !strings.Contains(r[0], linked+" alpha") || strings.Contains(r[0], "linked as") {
+	if len(r) < 4 || !strings.Contains(r[0], linked+" alpha") || strings.Contains(r[1], "linked as") {
 		t.Errorf("rows = %q, want alpha marked as linked with the link glyph alone", r)
 	}
-	if !strings.Contains(r[1], "beta") || strings.Contains(r[1], linked) {
+	if !strings.Contains(r[2], "beta") || strings.Contains(r[2]+r[3], linked) {
 		t.Errorf("rows = %q, want beta unlinked", r)
 	}
 	// The pane names the link, its label apart from the name.
@@ -293,8 +293,7 @@ func TestAHostsPathIsWrittenAgainstItsHome(t *testing.T) {
 	remote.Views = []revier.ProjectView{{Project: revier.Project{Name: "delta", Path: "/home/someone/dev/delta"}, PathExists: true}}
 	m = step(m, "alt+r")
 	m = step(m, "enter")
-	// The row shows the directory the checkout is in, named after it.
-	if r := rows(m); len(r) < 1 || !strings.Contains(r[0], "~/dev") {
+	if r := rows(m); len(r) < 2 || !strings.Contains(r[1], "~/dev/delta") {
 		t.Errorf("rows = %q, want the path under ~", r)
 	}
 }

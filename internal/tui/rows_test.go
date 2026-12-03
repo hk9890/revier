@@ -26,7 +26,7 @@ func TestRunningProjectsSortAboveStoppedOnes(t *testing.T) {
 
 	r := rows(m)
 	for i, want := range []string{"project-03", "project-01", "project-00", "project-02"} {
-		if line := r[i]; !strings.Contains(line, want) {
+		if line := r[2*i]; !strings.Contains(line, want) {
 			t.Errorf("row %d = %q, want %s", i, line, want)
 		}
 	}
@@ -268,22 +268,17 @@ func TestAMissingCheckoutShowsTheMissingFolder(t *testing.T) {
 
 	r := rows(m)
 	for i, missing := range []bool{true, false, true} {
-		if got := strings.Contains(r[i], g.NoFolder); got != missing {
-			t.Errorf("row %d = %q: missing-folder glyph = %v, want %v", i, r[i], got, missing)
+		if got := strings.Contains(r[2*i], g.NoFolder); got != missing {
+			t.Errorf("row %d = %q: missing-folder glyph = %v, want %v", i, r[2*i], got, missing)
 		}
-		// A checkout that is here is the usual case, and its column is blank.
-		if strings.Contains(r[i], g.Folder) {
-			t.Errorf("row %d = %q, want no folder glyph", i, r[i])
-		}
-		if path := r[i]; strings.Contains(path, "not cloned") || strings.Contains(path, "not on this machine") {
+		if path := r[2*i+1]; strings.Contains(path, "not cloned") || strings.Contains(path, "not on this machine") {
 			t.Errorf("row %d = %q, want no note", i, path)
 		}
 	}
 }
 
 // On a narrow row the path of a missing checkout is whole: the project column
-// gives way last. A row of one line shows the directory the checkout is in,
-// which is named after the project.
+// gives way last.
 func TestAMissingCheckoutKeepsItsPathOnANarrowRow(t *testing.T) {
 	long := "/nowhere/" + strings.Repeat("deeply-nested/", 2) + "cloneable"
 	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": long},
@@ -291,8 +286,8 @@ func TestAMissingCheckoutKeepsItsPathOnANarrowRow(t *testing.T) {
 	// Room for the path, its indent and a gap.
 	m := resize(refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, stateWith(t, nil), nil), 58, 20)
 
-	path := rows(m)[0]
-	if !strings.Contains(path, "/nowhere/deeply-nested/deeply-nested") || strings.Contains(path, "not") {
+	path := rows(m)[1]
+	if !strings.Contains(path, long) || strings.Contains(path, "not") {
 		t.Errorf("path line = %q, want the path whole and no note", path)
 	}
 }
@@ -322,10 +317,9 @@ func TestALongPathKeepsItsStartAndItsEnd(t *testing.T) {
 	c, projects := longWorld(t, path)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
 
-	// The row is one line: the name, and the path beside it.
-	row := rows(m)[0]
-	if !strings.Contains(row, "long") || !strings.Contains(row, " /p/…/deeply-nested/") || !strings.Contains(row, "/deeply-nested/checkout") {
-		t.Errorf("row = %q, want its first directory, an ellipsis, and its last directories whole", row)
+	second := strings.TrimSpace(strings.TrimLeft(rows(m)[1], theme.Default().Glyphs.Cursor))
+	if !strings.HasPrefix(second, "/p/…/deeply-nested/") || !strings.HasSuffix(second, "/deeply-nested/checkout") {
+		t.Errorf("path line = %q, want its first directory, an ellipsis, and its last directories whole", second)
 	}
 }
 
@@ -395,7 +389,7 @@ func TestAWideTerminalFillsTheWidthWithAGrid(t *testing.T) {
 		t.Errorf("the surface is %d wide, want the whole terminal but the margin:\n%s", widest, drawn(m))
 	}
 	r := rows(m)
-	first, second := r[0], r[1]
+	first, second := r[0], r[2]
 	// Cells, not bytes: the bar and the glyphs are several bytes each.
 	col := func(row, s string) int {
 		i := strings.Index(row, s)
@@ -481,7 +475,7 @@ func TestAClickSelectsTheRowUnderIt(t *testing.T) {
 		_, mc := margins(m)
 		x := mc + 5
 
-		m = clickAt(m, x, rowTop(m)+2)
+		m = clickAt(m, x, tc.top+2*2)
 		if row := selectedRow(t, m); !strings.Contains(row, "project-01") {
 			t.Errorf("%dx%d: selected %q after a click on the third row, want project-01", tc.w, tc.h, row)
 		}
@@ -502,11 +496,11 @@ func TestADoubleClickOpensTheRow(t *testing.T) {
 	}
 	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
 
-	m = clickAt(m, 5, rowTop(m)) // project-02
+	m = clickAt(m, 5, 5) // project-02
 	*now = now.Add(100 * time.Millisecond)
-	m = clickAt(m, 5, rowTop(m)+1) // project-00: a second choice, not a double click
+	m = clickAt(m, 5, 7) // project-00: a second choice, not a double click
 	*now = now.Add(399 * time.Millisecond)
-	next, cmd := m.Update(tea.MouseClickMsg{X: 5, Y: rowTop(m) + 1, Button: tea.MouseLeft})
+	next, cmd := m.Update(tea.MouseClickMsg{X: 5, Y: 7, Button: tea.MouseLeft})
 	m = next.(tui.Model)
 	if cmd == nil {
 		t.Fatal("a double click on a row returned no command")
@@ -529,9 +523,9 @@ func TestASecondClickAfterTheWindowOpensNothing(t *testing.T) {
 	}
 	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
 
-	m = clickAt(m, 5, rowTop(m)+1) // project-00, which is stopped: opening it would show
+	m = clickAt(m, 5, 7) // project-00, which is stopped: opening it would show
 	*now = now.Add(400 * time.Millisecond)
-	next, cmd := m.Update(tea.MouseClickMsg{X: 5, Y: rowTop(m) + 1, Button: tea.MouseLeft})
+	next, cmd := m.Update(tea.MouseClickMsg{X: 5, Y: 7, Button: tea.MouseLeft})
 	m = next.(tui.Model)
 	if cmd != nil {
 		cmd()
@@ -551,14 +545,14 @@ func TestASecondClickOnARowARefreshMovedOpensNothing(t *testing.T) {
 	}
 	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
 
-	m = clickAt(m, 5, rowTop(m)+1) // project-00
+	m = clickAt(m, 5, 7) // project-00
 	rt.Add("session:project-01", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
 	m = survey(m) // project-01 needs you too: 01, 02, 00
 	if row := selectedRow(t, m); !strings.Contains(row, "project-00") {
 		t.Fatalf("selected %q after the refresh, want project-00 kept", row)
 	}
 	*now = now.Add(100 * time.Millisecond)
-	m, cmd := clickCell(m, 5, rowTop(m)+1)
+	m, cmd := clickCell(m, 5, 7)
 	runAll(cmd)
 	if len(rt.Opened) != 0 || len(rt.Focuses) != 0 {
 		t.Errorf("opened %v, focused %v: one click on project-02 went to it", rt.Opened, rt.Focuses)
@@ -578,14 +572,14 @@ func TestAClickOnTheRowARefreshMovedTheLastProjectToOpensNothing(t *testing.T) {
 	}
 	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
 
-	m = clickAt(m, 5, rowTop(m)+1) // project-00
+	m = clickAt(m, 5, 7) // project-00
 	rt.Add("session:project-00", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
 	m = survey(m) // project-00 needs you too: 00, 02, 01
 	if at := rowOf(t, m, "project-00"); at != 0 {
 		t.Fatalf("project-00 is row %d after the refresh, want the first: the test needs it moved", at)
 	}
 	*now = now.Add(100 * time.Millisecond)
-	m, cmd := clickCell(m, 5, rowTop(m))
+	m, cmd := clickCell(m, 5, 5)
 	runAll(cmd)
 	if len(rt.Opened) != 0 || len(rt.Focuses) != 0 {
 		t.Errorf("opened %v, focused %v: one click on the first row went to project-00", rt.Opened, rt.Focuses)

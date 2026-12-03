@@ -35,14 +35,14 @@ type Theme struct {
 
 	Header      lipgloss.Style // the name a dialog gives itself
 	Heading     lipgloss.Style // a section title in the detail pane
-	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the pane's quiet marks: a target's kind and its tree
+	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, and a checkout's folder
 	Match       lipgloss.Style // the letters of a name the filter matched
 	Accent      lipgloss.Style // the filter mark and the text cursor
 	Cursor      lipgloss.Style // the selected row
 	Hover       lipgloss.Style // the row or button under the pointer
-	ProjectName lipgloss.Style // a project or target name
+	ProjectName lipgloss.Style // a project or target name, a session's name, a log line's message, and what a key does in a hint
 	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, and a step that changes nothing or is only planned
-	Path        lipgloss.Style // a project path, and a closed project's hollow mark
+	Path        lipgloss.Style // a project path, a closed project's hollow mark, a session's ID, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, and a step that left something as it was
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), and the mark of the row a section keeps
@@ -102,12 +102,9 @@ type Glyphs struct {
 	Skip  string
 
 	// Folder and NoFolder are an icon column in front of the name: whether
-	// the project's directory is on this machine. A set has both or
+	// the project's directory is on this machine. A set draws both or
 	// neither. A set without them does not mark a missing directory on the
-	// row, and gives the name the room; the pane says it. Folder says the
-	// column is there: a row whose directory is here leaves it blank, since a
-	// mark on almost every row says nothing, and NoFolder, Linked and Builtin
-	// stand alone in it.
+	// row, and gives the name the room; the pane says it.
 	Folder   string
 	NoFolder string
 	// Remote stands in front of a machine on the remote screen. A set that
@@ -153,7 +150,7 @@ type Glyphs struct {
 var glyphSets = map[string]Glyphs{
 	"unicode": {
 		Running: "\u25cf", Stopped: "\u25cb", Cursor: "\u258c", Kept: "\u258f",
-		NeedsYou: "\u25c6", Working: "\u28fe", Idle: "\u25c7", Unknown: "?",
+		NeedsYou: "\u25c6", Working: "\u280b", Idle: "\u25c7", Unknown: "?",
 		Start: "\u25b6", Keep: "\u2713", Skip: "\u2715", Linked: "\u21c4",
 		Window: "\u25a1", Container: "\u25a3", Branch: "\u251c", LastBranch: "\u2514",
 		Cache: "\u26c1",
@@ -164,7 +161,7 @@ var glyphSets = map[string]Glyphs{
 		Cursor:     "\u258c", // a half block, as in the unicode set
 		Kept:       "\u258f", // a one-eighth block, as in the unicode set
 		NeedsYou:   "\uf0f3", // nf-fa-bell
-		Working:    "\u28fe", // braille, the first spinner frame
+		Working:    "\u280b", // braille, the first spinner frame
 		Idle:       "\uf04c", // nf-fa-pause
 		Unknown:    "\uf128", // nf-fa-question
 		Start:      "\uf04b", // nf-fa-play
@@ -191,16 +188,15 @@ var glyphSets = map[string]Glyphs{
 
 // spinners are the frames per glyph set. Nerd takes the braille frames too:
 // the font's spinner icons are rotations of one picture, not a sequence. The
-// frames fill the cell with one dot missing, which goes round: frames of three
-// dots sat in the top of the cell beside the solid bell and pause, read as
-// punctuation, and moved up and down as they turned.
+// frames are a few dots that travel round the cell: frames that filled it
+// with one dot missing moved too little to read as turning.
 var spinners = map[string][]string{
 	"unicode": brailleFrames,
 	"nerd":    brailleFrames,
 	"ascii":   {"|", "/", "-", "\\"},
 }
 
-var brailleFrames = []string{"\u28fe", "\u28fd", "\u28fb", "\u28bf", "\u287f", "\u28df", "\u28ef", "\u28f7"}
+var brailleFrames = []string{"\u280b", "\u2819", "\u2839", "\u2838", "\u283c", "\u2834", "\u2826", "\u2827", "\u2807", "\u280f"}
 
 var flavors = map[string]catppuccin.Flavor{
 	"catppuccin-mocha":     catppuccin.Mocha,

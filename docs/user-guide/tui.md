@@ -32,12 +32,8 @@ line, and in the pane.
 ### The project list
 
 Each project shows its name, its path, a mark when it is open, and its agents
-counted by [state](concepts.md#agents). Where the list is wide enough, a
-project takes one line, with its path beside its name; when the folder is named
-after the project, the line shows the folder it is in, such as `~/dev`. A
-narrow list puts the path under the name. A mark in front of the name says
-when the folder is missing, or the project is a link. Projects with an agent
-that needs you are on top. Open projects come next, then all others. A project
+counted by [state](concepts.md#agents). The path is on the line under the
+name. Projects with an agent that needs you are on top. Open projects come next, then all others. A project
 on another machine shows its link name, for example `far@buildbox`; see
 [links.md](links.md).
 

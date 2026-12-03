@@ -36,13 +36,12 @@ func TestProjectsNeedingAttentionSortFirst(t *testing.T) {
 	if !strings.Contains(first, "project-03") || !strings.Contains(first, theme.Default().Glyphs.NeedsYou+" 1") {
 		t.Fatalf("first row = %q, want project-03 needing you", first)
 	}
-	// A row is one line on a terminal this wide: the name, then the
-	// directory the checkout is in.
-	if !strings.Contains(first, " /p") {
-		t.Errorf("first row = %q, want the directory of the first row's checkout", first)
+	// Rows are two lines: the name, then the path under it.
+	if path := rows(m)[1]; !strings.Contains(path, "/p/project-03") {
+		t.Errorf("second line = %q, want the path of the first row", path)
 	}
-	if second := rows(m)[1]; !strings.Contains(second, "project-00") {
-		t.Errorf("second row = %q, want config order to resume", second)
+	if second := rows(m)[2]; !strings.Contains(second, "project-00") {
+		t.Errorf("third line = %q, want config order to resume", second)
 	}
 }
 
@@ -1081,17 +1080,13 @@ func TestEveryRowsCountStandsUnderItsTotal(t *testing.T) {
 	}
 }
 
-// A row is one line where its path fits beside its name, and two where it
-// does not; a name cut to its column ends in a mark, since a cut with none
-// reads as the whole name.
-func TestARowIsOneLineWhereThePathFitsBesideItsName(t *testing.T) {
+// A name cut to its column ends in a mark: a cut with none reads as the whole
+// name, and a wrong name is how the wrong editor opens.
+func TestACutNameEndsInAMark(t *testing.T) {
 	_, _, c, projects := longNamedWorld(t)
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)
-	if wide := rows(resize(m, 80, 20)); !strings.Contains(wide[0], longName) || !strings.Contains(wide[0], " /p") || strings.TrimSpace(wide[1]) != "" {
-		t.Errorf("80 columns: rows = %q, want the name and its path on one line", wide[:2])
-	}
-	if narrow := rows(resize(m, 50, 20)); !strings.Contains(narrow[0], longName) || strings.Contains(narrow[0], "/p") || !strings.Contains(narrow[1], "/p/x") {
-		t.Errorf("50 columns: rows = %q, want the path under the name", narrow[:2])
+	if whole := rows(resize(m, 80, 20))[0]; !strings.Contains(whole, longName) {
+		t.Errorf("80 columns: row = %q, want the whole name", whole)
 	}
 	if cut := rows(resize(m, 35, 20))[0]; strings.Contains(cut, longName) || !strings.Contains(cut, "…") {
 		t.Errorf("35 columns: row = %q, want the name cut with a mark", cut)
@@ -1501,14 +1496,14 @@ func TestDetailPaneWrapsALongPathAndActivity(t *testing.T) {
 }
 
 // On a terminal too narrow for a pane the list does not wrap either: a long
-// path leaves every row one line high, cut beside its name.
+// path leaves every row two lines high.
 func TestANarrowListCutsRatherThanWrapping(t *testing.T) {
 	c, projects := longWorld(t, "/p/"+strings.Repeat("deeply-nested/", 10)+"checkout")
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 76, 20)
 
 	r := rows(m)
-	if !strings.Contains(r[0], "long") || !strings.Contains(r[0], "/p/…/deeply") || !strings.Contains(r[1], "short") {
-		t.Errorf("want the long row on one line and the next project on the second:\n%s", drawn(m))
+	if !strings.Contains(r[0], "long") || !strings.Contains(r[1], "/p/…/deeply") || !strings.Contains(r[2], "short") {
+		t.Errorf("want the long row on two lines and the next project on the third:\n%s", drawn(m))
 	}
 	for i, line := range strings.Split(drawn(m), "\n") {
 		if w := lipgloss.Width(line); w > 76 {
@@ -1614,7 +1609,7 @@ func TestEveryStatesCountFitsBesideALongPath(t *testing.T) {
 			t.Errorf("rule = %q, want the total %q on it", head, count)
 		}
 	}
-	if path := row; !strings.Contains(path, "/p/…") || !strings.Contains(path, "/checkout") {
+	if path := rows(shown)[1]; !strings.Contains(path, "/p/…") || !strings.Contains(path, "/checkout") {
 		t.Errorf("path line = %q, want the path cut between directories", path)
 	}
 }
@@ -1858,7 +1853,7 @@ func visibleProjects(m tui.Model) []string {
 // near the bottom drawn on the last line alone says nothing about what else
 // is waiting.
 func TestTheStartingProjectOpensWithTheRowsAboveItInView(t *testing.T) {
-	_, _, c, projects := world(t, 120)
+	_, _, c, projects := world(t, 60)
 	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 60)
 	m = survey(m)
 
@@ -1866,7 +1861,7 @@ func TestTheStartingProjectOpensWithTheRowsAboveItInView(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatalf("no project rows on the screen:\n%s", drawn(m))
 	}
-	// project-119 holds the agent that needs the user, so it sorts first and
+	// project-59 holds the agent that needs the user, so it sorts first and
 	// every other project keeps its file order under it: ten rows above
 	// project-40 is project-30.
 	if rows[0] != "project-30" {
@@ -1881,7 +1876,7 @@ func TestTheStartingProjectOpensWithTheRowsAboveItInView(t *testing.T) {
 // same way: it is the same start, found later. Here it is the last project,
 // as no window is focused.
 func TestTheLookedUpStartOpensWithTheRowsAboveItInView(t *testing.T) {
-	_, _, c, projects := world(t, 120)
+	_, _, c, projects := world(t, 60)
 	root := t.TempDir()
 	if err := (&state.State{Current: "project-40"}).Save(root); err != nil {
 		t.Fatal(err)
@@ -1917,8 +1912,8 @@ func TestASmallScreenPutsTheStartingProjectOnTheLastRow(t *testing.T) {
 // starting project, so the frame that has rows again scrolls by the least
 // that keeps the cursor in view, as every other scroll does.
 func TestARefreshUnderAQueryThatMatchesNothingDoesNotPlaceTheListLater(t *testing.T) {
-	_, _, c, projects := world(t, 120)
-	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 30)
+	_, _, c, projects := world(t, 60)
+	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 60)
 	m = survey(m)
 
 	for range 3 {

@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"io"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -88,69 +87,27 @@ func newProjectList(th theme.Theme) list.Model {
 // left for the pane: its selected row keeps a faint bar, to say which project
 // the pane shows, and no band, because one band on the screen says where
 // Enter acts. column is the width of the project column, measured over every
-// row once for the draw (measured); zero measures it on each ask. oneLine is
-// a list wide enough to put each row's path beside its name, and nameCol the
-// name's share of the project column then (fitsOneLine).
+// row once for the draw (measured); zero measures it on each ask.
 type projectDelegate struct {
-	theme   theme.Theme
-	hover   int
-	rest    bool
-	column  int
-	oneLine bool
-	nameCol int
+	theme  theme.Theme
+	hover  int
+	rest   bool
+	column int
 }
 
-// measured is the delegate with the list's layout measured once: every row
-// asks for it, and measuring it reads every row.
+// measured is the delegate with the project column of the list measured
+// once: every row asks for it, and measuring it reads every row.
 func (d projectDelegate) measured(m list.Model) projectDelegate {
-	d.oneLine, d.nameCol = d.fitsOneLine(m)
 	d.column = d.projectColumn(m)
 	return d
 }
 
-// Height is one line where the path fits beside the name, and two where it
-// goes under it. The path is what tells two checkouts of the same name apart,
-// so a row keeps it either way; a list of ninety projects on two lines each
-// showed a third of them.
-func (d projectDelegate) Height() int {
-	if d.oneLine {
-		return 1
-	}
-	return 2
-}
+// Height is two: the name line and the path under it. The path is what tells
+// two checkouts of the same name apart (os_list_json.py:476 renders the same
+// two lines). One line, with the path beside the name, fitted twice the rows
+// and read as a busy table where two lines read as one block a project.
+func (d projectDelegate) Height() int { return 2 }
 
-// minPathCell is the least a path beside a name has: what ~/dev/github takes.
-const minPathCell = 12
-
-// fitsOneLine reports whether a row of the list has the room for its name,
-// a path beside it and every state's count, and the width the names take
-// then. It reads names alone, not the counts, so a survey does not change
-// the height of every row; and it keeps the room of all four counts, since
-// a row short of a state's slot draws its worst state alone in the first
-// slot, where it stands under another state's total.
-func (d projectDelegate) fitsOneLine(m list.Model) (bool, int) {
-	name := 0
-	for _, item := range m.VisibleItems() {
-		if it, ok := item.(tableRow); ok {
-			name = max(name, min(lipgloss.Width(it.rowView().Project.Label()), maxNameWidth))
-		}
-	}
-	slot := statusGlyphWidth(d.theme) + 1 + countWidth
-	every := len(statusOrder)*(slot+gridGap) - gridGap
-	room := m.Width() - rowIndent(d.theme) - gridGap - every - 1
-	return name > 0 && name+gridGap+minPathCell <= room, name
-}
-
-// pathCell is the path a one-line row shows beside its name: the directory
-// it is in where the checkout is named after the project, as most are, so a
-// column of them reads as where the checkouts live; else the whole path.
-func pathCell(it tableRow) string {
-	path := it.rowPath()
-	if filepath.Base(path) == string(it.rowView().Project.Name) {
-		return filepath.Dir(path)
-	}
-	return path
-}
 func (d projectDelegate) Spacing() int                        { return 0 }
 func (d projectDelegate) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
 
@@ -198,12 +155,13 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	gap := style(th.Path).Render(" ")
 	prefix := bar + gap + style(markStyle).Render(mark) + gap
 	if th.Glyphs.Folder != "" {
-		// The column says where the checkout is when that is not the usual
-		// place: not here, or on a host through a link; or that there is
-		// none, revier's own project. A checkout here is the usual, and
-		// leaves the column blank. A host's project that a link here names
-		// already is marked as the link is.
-		folder, folderStyle := strings.Repeat(" ", lipgloss.Width(th.Glyphs.Folder)), th.Count
+		// The column says where the checkout is: here, not here, or on a
+		// host through a link; or that there is none, revier's own project.
+		// A host's project that a link here names already is marked as the
+		// link is. Every row draws it: a blank on the rows here and a mark
+		// on the others read as a column with gaps, not as the others
+		// standing out.
+		folder, folderStyle := th.Glyphs.Folder, th.Count
 		switch {
 		case linked || v.Project.Remote != nil:
 			folder, folderStyle = th.Glyphs.Linked, th.Remote
@@ -257,21 +215,6 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	note := ""
 	if linked && th.Glyphs.Folder == "" {
 		note = style(th.Remote).Render(th.Glyphs.Linked)
-	}
-
-	if d.oneLine {
-		pathW := projectCol - d.nameCol - gridGap
-		if note != "" {
-			pathW -= 2
-			note = style(th.Path).Render(" ") + note
-		}
-		row := prefix + cell(nameIn(d.nameCol), d.nameCol+gridGap) + style(th.Path).Render(elide(pathCell(it), pathW)) + note
-		if agentCol > 0 {
-			row = cell(row, indent+projectCol+gridGap) + d.agent(v, agentCol, style)
-		}
-		// The list renders into a strings.Builder, which cannot fail.
-		_, _ = fmt.Fprint(w, fill(row, width, style))
-		return
 	}
 
 	first := prefix + cell(nameIn(projectCol), projectCol+gridGap) + d.agent(v, agentCol, style)
@@ -351,11 +294,8 @@ func rowIndent(th theme.Theme) int {
 // cut in the middle, which keeps the directory that tells two checkouts
 // apart. A name is not cut for them, and a path keeps minProjectWidth: below
 // that the counts give way first, as they did.
-//
-// On one line the column is the name's share and the path's beside it, and
-// the path gives way to the counts down to minPathCell.
 func (d projectDelegate) projectColumn(m list.Model) int {
-	col, name, short, counts := 0, 0, 0, 0
+	col, name, counts := 0, 0, 0
 	for _, item := range m.VisibleItems() {
 		it, ok := item.(tableRow)
 		if !ok {
@@ -363,15 +303,11 @@ func (d projectDelegate) projectColumn(m list.Model) int {
 		}
 		n := min(lipgloss.Width(it.rowView().Project.Label()), maxNameWidth)
 		col, name = max(col, n, lipgloss.Width(it.rowPath())), max(name, n)
-		short = max(short, lipgloss.Width(pathCell(it)))
 		if !it.rowUnsurveyed() {
 			counts = max(counts, countsWidth(d.theme, it.rowView()))
 		}
 	}
 	col, floor := min(col, maxProjectWidth), max(name, minProjectWidth)
-	if d.oneLine {
-		col, floor = d.nameCol+gridGap+min(short, maxProjectWidth), d.nameCol+gridGap+minPathCell
-	}
 	if counts == 0 {
 		return col
 	}

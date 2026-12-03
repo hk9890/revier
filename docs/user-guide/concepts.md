@@ -139,7 +139,7 @@ reads its state:
 | State | In the TUI | Glyph: nerd, unicode, ascii | Means |
 |---|---|---|---|
 | `attention` | needs you, red | bell, `◆`, `!` | The agent asked a question or a permission, and waits for you. |
-| `running` | working, green | spinner, `⣾`, `\|` | The agent is in a turn. |
+| `running` | working, green | spinner, `⠋`, `\|` | The agent is in a turn. |
 | `idle` | idle, sky blue | pause, `◇`, `.` | The agent finished its turn and waits for a prompt. |
 | `unknown` | unknown, gray | question mark, `?`, `?` | A probe knows the agent but cannot read its state. |
 
