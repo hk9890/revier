@@ -241,7 +241,7 @@ func selectHost[H probed](ctx context.Context, kind string, want, defaults []str
 				return none, fmt.Errorf("hosts.%s: %w", kind, unknownHost(kind, name, slices.Sorted(maps.Keys(adapters))))
 			}
 			if err := h.Probe(ctx); err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", name, err))
+				errs = append(errs, probeErr(name, err))
 				continue
 			}
 			return h, nil
@@ -254,6 +254,15 @@ func selectHost[H probed](ctx context.Context, kind string, want, defaults []str
 		}
 	}
 	return none, nil
+}
+
+// probeErr is a host's probe error with the host's name before it, unless the
+// error starts with that name already, as every error of the hc host does.
+func probeErr(name string, err error) error {
+	if s := err.Error(); strings.HasPrefix(s, name+":") || strings.HasPrefix(s, name+" ") {
+		return err
+	}
+	return fmt.Errorf("%s: %w", name, err)
 }
 
 // keyBinders are the desktops whose keyboard shortcuts revier can read. This

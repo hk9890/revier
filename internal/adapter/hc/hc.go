@@ -90,20 +90,19 @@ func (h *Host) Probe(ctx context.Context) error {
 // Program is the hc binary on PATH: herdr-core, else an hc that is a link to
 // a file named herdr-core, as hc's install makes. Any other hc is not
 // herdr-core: hc is also the name of Holochain's CLI. It is found by its name
-// and its link, never by running it. Its error names herdr-core and not hc:
-// the host selection, which tries several hosts, names each one itself.
+// and its link, never by running it.
 func Program() (string, error) {
 	if _, err := exec.LookPath("herdr-core"); err == nil {
 		return "herdr-core", nil
 	}
 	path, err := exec.LookPath("hc")
 	if err != nil {
-		return "", errors.New("herdr-core not found on PATH")
+		return "", errors.New("hc: herdr-core not found on PATH")
 	}
 	if target, err := filepath.EvalSymlinks(path); err == nil && filepath.Base(target) == "herdr-core" {
 		return "hc", nil
 	}
-	return "", errors.New("herdr-core not found (an hc on PATH is not herdr-core)")
+	return "", errors.New("hc: herdr-core not found (an hc on PATH is not herdr-core)")
 }
 
 // Instances lists every live terminal of this machine's core, and each

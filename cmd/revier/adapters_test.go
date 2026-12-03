@@ -49,6 +49,23 @@ func TestSelectRuntimeReportsEveryFailure(t *testing.T) {
 	}
 }
 
+// A probe error that names its host already, as every error of the hc host
+// does, is not given the name a second time: "hc: hc: herdr-core not found".
+// One that does not is given it.
+func TestSelectRuntimeNamesEachHostOnce(t *testing.T) {
+	hc := hosttest.NewRuntime("hc")
+	hc.ProbeErr = errors.New("hc: dial unix /run/hc.sock: connect: permission denied")
+	kit := hosttest.NewRuntime("kitty")
+	kit.ProbeErr = errors.New("not on PATH")
+	adapters := map[string]revier.Runtime{"hc": hc, "kitty": kit}
+
+	_, err := selectHost(t.Context(), "runtime", []string{"hc", "kitty"}, defaultRuntimeOrder, adapters)
+	want := "no configured runtime host is usable: hc: dial unix /run/hc.sock: connect: permission denied\nkitty: not on PATH"
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %q, want %q", err, want)
+	}
+}
+
 func TestSelectRuntimeRejectsAnUnknownName(t *testing.T) {
 	_, err := selectHost(context.Background(), "runtime", []string{"nosuch"}, defaultRuntimeOrder, map[string]revier.Runtime{})
 	if err == nil || !strings.Contains(err.Error(), "nosuch") {
