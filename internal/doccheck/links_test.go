@@ -275,8 +275,8 @@ func headingSlugs(lines []string) map[string]bool {
 }
 
 // slugify follows GitHub: a link keeps its text, letters go lower case,
-// every character but a letter, digit, underscore, hyphen or space goes, and
-// each space becomes a hyphen.
+// every character but a letter, mark, digit, underscore, hyphen or space
+// goes, and each space becomes a hyphen.
 func slugify(heading string) string {
 	heading = inlineLink.ReplaceAllString(heading, "$1")
 	var b strings.Builder
