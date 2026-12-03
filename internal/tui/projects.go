@@ -201,8 +201,8 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 		first = prefix + highlight(nameText, m.MatchesForItem(index), style(name), style(th.Match))
 	}
 
-	// A missing path stays grey: a third of the rows in maroon from end to
-	// end read as a list of errors.
+	// A missing path stays grey: a third of the rows in PathMissing's colour
+	// from end to end read as a list of errors.
 	// A set with no folder column marks a linked row beside the counts.
 	note := ""
 	if linked && th.Glyphs.Folder == "" {
