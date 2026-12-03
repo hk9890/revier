@@ -1814,9 +1814,14 @@ func (p probeCache) walk(probe string) *probeWalk {
 	return w
 }
 
-// logCuts writes the line of each probe the survey read, as read describes.
-// A probe that read nothing and was not cut says nothing about a cut: it
-// must not write the "probe: recovered" of one.
+// logCuts writes, at the end of a survey, the line of each probe it read. A
+// survey whose ctx cut a read of the probe writes one Warn "probe" for the
+// probe, once per different err, with err errProbeCut, probe, and cut, the
+// error of the read the deadline ended; read, failed and unread count the
+// probe's agents that were read, whose read failed, and that were not read.
+// Its "probe: recovered", with the same fields, comes at the next survey that
+// reads that probe with no cut. A probe that read nothing and was not cut
+// says nothing about a cut: it must not write the "probe: recovered" of one.
 func (p probeCache) logCuts() {
 	for name, w := range p.walked {
 		if w.cut == "" && w.read+w.failed == 0 {
@@ -2056,28 +2061,23 @@ func (c *Core) probeFor(panel revier.Panel) (revier.AgentProbe, bool) {
 	return nil, false
 }
 
-// read runs a probe over a panel. A probe that fails reports unknown rather
-// than failing the survey: one broken harness must not blank the dashboard.
-//
-// A failure is one Warn "probe" per probe, panel and different err, with
-// probe, ref, panel and err; the first success after it writes
-// "probe: recovered". A panel id is unique only within its
-// instance - a kitty window id within one kitty process - so the instance
-// names the panel too.
-//
-// A survey's read that its ctx cut writes no such line. The survey writes one
-// Warn "probe" for the probe instead, with err errProbeCut, probe, and cut,
-// the error of the read the deadline ended; read, failed and unread count the
-// probe's agents that were read, whose read failed, and that were not read.
-// Its "probe: recovered" comes at the next survey that reads that probe with
-// no cut.
+// read runs a probe over a panel and logs the read, as logRead says. A
+// survey's read that its ctx cut is logged by logCuts instead.
 func (c *Core) read(ctx context.Context, probe revier.AgentProbe, ref revier.TargetRef, panel revier.Panel) revier.AgentState {
 	state, err := probe.Inspect(ctx, panel)
 	return logRead(probe, ref, panel, state, err)
 }
 
-// logRead logs a read of a panel as read describes, and is the state it
-// reports.
+// logRead is the state a read of a panel reports. A probe that fails reports
+// unknown rather than failing the survey: one broken harness must not blank
+// the dashboard.
+//
+// A failure is one Warn "probe" per probe, panel and different err, with
+// probe, ref, panel and err; the first success after it writes
+// "probe: recovered". A panel id is unique only within its
+// instance - a kitty window id within one kitty process - so the instance
+// names the panel too. A survey's read that its ctx cut writes no such line:
+// logCuts writes one for its probe.
 func logRead(probe revier.AgentProbe, ref revier.TargetRef, panel revier.Panel, state revier.AgentState, err error) revier.AgentState {
 	logging.Repeat("probe\x00"+probe.Name()+"\x00"+key(ref)+"\x00"+string(panel.ID), "probe", err, "probe", probe.Name(), "ref", ref, "panel", panel.ID)
 	if err != nil {
