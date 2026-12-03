@@ -1,11 +1,9 @@
 package core_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -118,15 +116,6 @@ func saidBy(p *listingProbe, n int) {
 	for i := 1; i <= n; i++ {
 		p.Said[revier.PanelID(fmt.Sprint(i))] = revier.AgentDetail{Message: fmt.Sprintf("agent %d said this", i)}
 	}
-}
-
-func captureLog(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	return &logged
 }
 
 // A read that fails with the ctx's end cuts its probe: the probe is not asked

@@ -267,7 +267,7 @@ func (h *Host) kittenIn(ctx context.Context, socket, stdin string, args ...strin
 		c.Stdin = strings.NewReader(stdin)
 	}
 	if err := procgroup.Run(c); err != nil {
-		return nil, fmt.Errorf("kitten @ --to %s %s: %w: %s", socket, strings.Join(args, " "), err, strings.TrimSpace(errb.String()))
+		return nil, fmt.Errorf("kitten @ --to %s %s: %w", socket, strings.Join(args, " "), procgroup.Failed(err, errb.Bytes()))
 	}
 	return out.Bytes(), nil
 }

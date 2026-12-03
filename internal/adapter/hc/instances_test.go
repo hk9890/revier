@@ -126,7 +126,7 @@ func TestProbeTakesHerdrCoreAlone(t *testing.T) {
 	}
 	other := fakeBin(t, "hc")
 	t.Setenv("PATH", other)
-	if err := (&hc.Host{Socket: sock}).Probe(t.Context()); err == nil || !strings.Contains(err.Error(), "herdr-core not found (an hc on PATH is not herdr-core)") {
+	if err := (&hc.Host{Socket: sock}).Probe(t.Context()); err == nil || err.Error() != "hc: herdr-core not found (an hc on PATH is not herdr-core)" {
 		t.Errorf("Probe with another hc = %v, want it refused", err)
 	}
 	if _, err := (&hc.Host{}).AttachCommand(home); err == nil {

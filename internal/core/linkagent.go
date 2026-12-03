@@ -406,7 +406,7 @@ func (c *Core) NameConversations(ctx context.Context, r Report) {
 // surveyed is the conversation the survey's read of the agent named, with the
 // directory the probe gave, where it named both.
 func (r Report) surveyed(a revier.AgentView) (revier.Conversation, bool) {
-	for _, read := range r.read[key(a.Ref)] {
+	for _, read := range r.read.agents[key(a.Ref)] {
 		if read.Panel == a.Panel && read.State.Session != "" && read.State.Dir != "" {
 			return revier.Conversation{ID: read.State.Session, Dir: read.State.Dir}, true
 		}

@@ -130,7 +130,6 @@ type restoredMsg struct {
 	restored   core.Restored
 	notReached int
 	back       error
-	err        error
 }
 
 func newSessionList(th theme.Theme) list.Model { return plainList(sessionDelegate{theme: th}) }
@@ -228,9 +227,6 @@ func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 	// listed it minimized then is no hide by the desktop.
 	m.look++
 	w := m.sessions.walk
-	if msg.err != nil {
-		return m, w.curtain.finish(m.core, failedEnd("Restore", w.cancelled, msg.err), m.curtainLift, w.curtain.back(m.core, m.popup))
-	}
 	if msg.current != "" {
 		m.selectName(msg.current)
 	}
@@ -427,11 +423,8 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 		defer w.cancel()
 		run.open(c, argv)
 		ctx, cancel := context.WithTimeout(cancelled, localHostWait)
-		report, err := c.Survey(ctx, projects)
+		report := c.SurveyToRestore(ctx, projects, s)
 		cancel()
-		if err != nil {
-			return restoredMsg{id: s.ID, err: err}
-		}
 		plan := c.RestorePlan(s, report)
 		run.plan(restoreRows(plan))
 		// No deadline over the whole walk: each step bounds its own.
@@ -450,12 +443,6 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 // or a failure to return to the saved project is the footer's.
 func (sc *sessionsScreen) restored(msg restoredMsg) error {
 	sc.restoring = ""
-	switch {
-	case msg.err != nil && sc.walk.cancelled:
-		return fmt.Errorf("the restore of %s was cancelled; nothing opened", msg.id)
-	case msg.err != nil:
-		return fail("restore", "", msg.err)
-	}
 	if msg.notReached > 0 {
 		return fmt.Errorf("the restore of %s was cancelled: %s not reached", msg.id, core.Count(msg.notReached, "target"))
 	}

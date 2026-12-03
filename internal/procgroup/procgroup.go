@@ -20,8 +20,10 @@ package procgroup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -36,6 +38,17 @@ var groups = struct {
 	running map[int]bool
 	ended   bool
 }{running: map[int]bool{}}
+
+// Failed is the error of a command that failed with err, followed by what the
+// command wrote to stderr where it wrote anything. A command that failed
+// silently ends at err, not at a ": " with nothing after it.
+func Failed(err error, stderr []byte) error {
+	said := strings.TrimSpace(string(stderr))
+	if said == "" {
+		return err
+	}
+	return fmt.Errorf("%w: %s", err, said)
+}
 
 // CommandContext is exec.CommandContext for Run: when ctx ends, it kills the
 // whole process group, not only the command, and stops waiting for the output

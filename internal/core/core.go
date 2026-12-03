@@ -546,9 +546,13 @@ func (c *Core) ProjectOfFocused(ctx context.Context, projects []Project) (Projec
 // find returns the first instance of the host that satisfies the match. The
 // match was compiled at load, so this is a scan and nothing else.
 func find(s snapshot, h revier.Host, m revier.CompiledMatch) (revier.Instance, bool) {
-	for _, i := range s[h.Name()] {
-		if m.Matches(i) {
-			return i, true
+	// Indexed rather than ranged by value: this is the survey's hottest loop,
+	// and a copy of each instance into a loop variable is a measurable part of
+	// BenchmarkSurvey360.
+	instances := s[h.Name()]
+	for k := range instances {
+		if m.Matches(instances[k]) {
+			return instances[k], true
 		}
 	}
 	return revier.Instance{}, false
@@ -1572,7 +1576,7 @@ func (c *Core) lay(r *Report, answers RemoteAnswers) {
 // context.
 func (c *Core) Unsurveyed(projects []Project) []revier.ProjectView {
 	views := make([]revier.ProjectView, 0, len(projects))
-	probed := probeCache{}
+	probed := newProbeCache()
 	for _, p := range projects {
 		views = append(views, c.view(context.Background(), nil, nil, p, nil, nil, probed))
 	}
@@ -1588,7 +1592,7 @@ func (c *Core) listed(ctx context.Context, projects []Project, st *state.State, 
 	if len(failed) > 0 {
 		r.Failed = failed
 	}
-	probed := probeCache{}
+	probed := newProbeCache()
 	for _, p := range projects {
 		v := c.view(ctx, snap, failed, p, bound[p.Name], attached[p.Name], probed)
 		// view labelled each agent it probed. A link's agents are its host's,
@@ -1599,6 +1603,7 @@ func (c *Core) listed(ctx context.Context, projects []Project, st *state.State, 
 		}
 		r.Views = append(r.Views, v)
 	}
+	probed.reads.log()
 	r.read = probed
 	for _, h := range c.hosts() {
 		if failed[h.Name()] != nil {
@@ -1793,17 +1798,138 @@ func sameDir(a, b string) bool {
 // One terminal can be a target of one project and an attachment of another,
 // and both views list its agents; reading it once per survey rather than once
 // per view is what keeps the probe cost the instance count and not the
-// project count.
-type probeCache map[string][]revier.AgentView
+// project count. reads is what the survey read through each probe.
+type probeCache struct {
+	agents map[string][]revier.AgentView
+	reads  probeReads
+}
+
+func newProbeCache() probeCache {
+	return probeCache{agents: map[string][]revier.AgentView{}, reads: probeReads{}}
+}
+
+// probeReads is what one walk over panels read through each probe, by name:
+// a survey's, or the walk that resolves an agent's address.
+type probeReads map[string]*probeRun
+
+// probeRun is what one walk read through one probe: how many agents were
+// read and left unread after a cut, the error of the cut read, and each read
+// that failed for a cause of its own, logged when the walk ends.
+type probeRun struct {
+	read, unread int
+	cut          string
+	failures     []failedRead
+}
+
+// failedRead is a read of one panel that failed for a cause other than a cut.
+type failedRead struct {
+	ref   revier.TargetRef
+	panel revier.PanelID
+	err   error
+}
+
+// read runs the probe over the panel and is what it reports: unknown for a
+// read that failed or that a cut left out.
+//
+// A read whose error is the ctx's end cuts its probe for the rest of the
+// walk: the probe is not asked again, and its agents not yet read are
+// unknown. A read that fails for another cause is kept for log. A read that
+// succeeds is logged at once, as logRead says, so a panel whose read failed
+// before writes its "probe: recovered".
+func (rs probeReads) read(ctx context.Context, probe revier.AgentProbe, ref revier.TargetRef, panel revier.Panel) revier.AgentState {
+	unknown := revier.AgentState{Harness: probe.Name(), Status: revier.StatusUnknown}
+	w := rs[probe.Name()]
+	if w == nil {
+		w = &probeRun{}
+		rs[probe.Name()] = w
+	}
+	if w.cut != "" {
+		w.unread++
+		return unknown
+	}
+	state, err := probe.Inspect(ctx, panel)
+	switch {
+	case ctx.Err() != nil && errors.Is(err, ctx.Err()):
+		w.cut = err.Error()
+		w.unread++
+		return unknown
+	case err != nil:
+		w.failures = append(w.failures, failedRead{ref: ref, panel: panel.ID, err: err})
+		return unknown
+	}
+	w.read++
+	return logRead(probe.Name(), ref, panel, state, nil)
+}
+
+// log writes, when the walk ends, what each probe's reads came to. A probe
+// can read every panel through one shared source, as the claude probe reads
+// its listing: a cut or a failure of that source fails every read at once,
+// and a line per panel would say one thing as many times.
+//
+// The probe's line is a Warn "probe", once per different err, written for
+// either of two walks:
+//   - one whose ctx cut a read of the probe, with err errProbeCut;
+//   - one in which every read of the probe failed, more than one, all with
+//     the same err, with that err.
+//
+// Its fields are probe; read, failed and unread, how many of the probe's
+// agents were read, whose read failed, and were not read; and cut, the error
+// of the read the ctx's end cut. Its "probe: recovered", with the same fields,
+// comes at the next walk that reads an agent through the probe with neither.
+// A walk in which no read succeeded writes no "probe: recovered".
+//
+// Every other failed read is the line of its own panel, as logRead says: a
+// probe that runs a command per panel can fail on two panels with one text
+// for two causes, and only the panel says which agent failed.
+func (rs probeReads) log() {
+	for name, w := range rs {
+		var errs []error
+		if w.cut != "" {
+			errs = append(errs, errProbeCut)
+		}
+		if shared := w.shared(); shared != nil {
+			errs = append(errs, shared)
+		} else {
+			for _, f := range w.failures {
+				logRead(name, f.ref, revier.Panel{ID: f.panel}, revier.AgentState{}, f.err)
+			}
+		}
+		if len(errs) == 0 && w.read > 0 {
+			errs = append(errs, nil)
+		}
+		for _, err := range errs {
+			logging.Repeat("probe\x00walk\x00"+name, "probe", err, "probe", name, "read", w.read, "failed", len(w.failures), "unread", w.unread, "cut", w.cut)
+		}
+	}
+}
+
+// shared is the err every read of the walk failed with, where no read
+// succeeded and more than one failed, all with the same err; else nil.
+func (w *probeRun) shared() error {
+	if w.read > 0 || len(w.failures) < 2 {
+		return nil
+	}
+	for _, f := range w.failures[1:] {
+		if f.err.Error() != w.failures[0].err.Error() {
+			return nil
+		}
+	}
+	return w.failures[0].err
+}
+
+// errProbeCut is the err of the line for a probe a walk's ctx cut, by its
+// deadline or a cancel: one text whatever the read that was cut said, so an
+// outage writes one line.
+var errProbeCut = errors.New("the walk ended before the probe answered: its agents not yet read are unknown")
 
 // agentsOf is the instance's agents, probed on the first view that asks.
 func (c *Core) agentsOf(ctx context.Context, probed probeCache, inst revier.Instance) []revier.AgentView {
 	k := key(inst.Ref)
-	if agents, ok := probed[k]; ok {
+	if agents, ok := probed.agents[k]; ok {
 		return agents
 	}
-	agents := c.inspect(ctx, inst)
-	probed[k] = agents
+	agents := c.inspect(ctx, probed, inst)
+	probed.agents[k] = agents
 	return agents
 }
 
@@ -1970,11 +2096,12 @@ func key(ref revier.TargetRef) string { return ref.Host + "\x00" + ref.ID }
 // host says shell or tool and names no harness (decisions/0119). A shell
 // in the foreground is the one thing that overrules a probe, as it does for
 // `revier agent`: the marker a harness leaves outlives it in a --hold window.
-func (c *Core) inspect(ctx context.Context, inst revier.Instance) []revier.AgentView {
+// Each read is one of the survey's walk, as probeReads.read says.
+func (c *Core) inspect(ctx context.Context, probed probeCache, inst revier.Instance) []revier.AgentView {
 	var out []revier.AgentView
 	for _, panel := range inst.Panels {
 		if probe, ok := c.agentProbe(panel); ok {
-			out = append(out, revier.AgentView{Panel: panel.ID, Ref: inst.Ref, State: c.read(ctx, probe, inst.Ref, panel)})
+			out = append(out, revier.AgentView{Panel: panel.ID, Ref: inst.Ref, State: probed.reads.read(ctx, probe, inst.Ref, panel)})
 		}
 	}
 	return out
@@ -1990,19 +2117,29 @@ func (c *Core) probeFor(panel revier.Panel) (revier.AgentProbe, bool) {
 	return nil, false
 }
 
-// read runs a probe over a panel. A probe that fails reports unknown rather
-// than failing the survey: one broken harness must not blank the dashboard.
+// read runs a probe over one agent's panel, the only read of its walk, and
+// logs it as logRead says, a read its ctx cut included. A walk over several
+// panels reads through probeReads.
+func (c *Core) read(ctx context.Context, probe revier.AgentProbe, ref revier.TargetRef, panel revier.Panel) revier.AgentState {
+	state, err := probe.Inspect(ctx, panel)
+	return logRead(probe.Name(), ref, panel, state, err)
+}
+
+// logRead is the state a read of a panel through the probe named reports. A
+// probe that fails reports unknown rather than failing the survey: one broken
+// harness must not blank the dashboard.
 //
 // A failure is one Warn "probe" per probe, panel and different err, with
 // probe, ref, panel and err; the first success after it writes
 // "probe: recovered". A panel id is unique only within its
 // instance - a kitty window id within one kitty process - so the instance
-// names the panel too.
-func (c *Core) read(ctx context.Context, probe revier.AgentProbe, ref revier.TargetRef, panel revier.Panel) revier.AgentState {
-	state, err := probe.Inspect(ctx, panel)
-	logging.Repeat("probe\x00"+probe.Name()+"\x00"+key(ref)+"\x00"+string(panel.ID), "probe", err, "probe", probe.Name(), "ref", ref, "panel", panel.ID)
+// names the panel too. In a walk over several panels, a read its ctx cut,
+// and a failure every read of the walk shares, write no such line:
+// probeReads.log writes one for the probe.
+func logRead(probe string, ref revier.TargetRef, panel revier.Panel, state revier.AgentState, err error) revier.AgentState {
+	logging.Repeat("probe\x00"+probe+"\x00"+key(ref)+"\x00"+string(panel.ID), "probe", err, "probe", probe, "ref", ref, "panel", panel.ID)
 	if err != nil {
-		return revier.AgentState{Harness: probe.Name(), Status: revier.StatusUnknown}
+		return revier.AgentState{Harness: probe, Status: revier.StatusUnknown}
 	}
 	return state
 }

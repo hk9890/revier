@@ -99,15 +99,17 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 		ref = pos[0]
 	}
 	// A session asked for by id or name is found without a survey, so one
-	// that names nothing fails before any host is asked.
+	// that names nothing fails before any host is asked, and the survey asks
+	// only the hosts of its links. Without a ref, the survey saves what a
+	// surface last saw and picks the newest session, so it asks every host.
 	var s session.Session
+	var report core.Report
 	if ref != "" {
 		if s, err = session.Load(a.stateRoot, ref); err != nil {
 			return err
 		}
-	}
-	report, err := a.core.Survey(ctx, a.projects)
-	if err != nil {
+		report = a.core.SurveyToRestore(ctx, a.projects, s)
+	} else if report, err = a.core.Survey(ctx, a.projects); err != nil {
 		return err
 	}
 	// After an end with no shutdown, what a surface last saw is saved first,

@@ -254,7 +254,7 @@ func runStatus(key statusKey, s core.Status, env []string) tea.Cmd {
 		case ctx.Err() != nil:
 			err = fmt.Errorf("timed out after %s", statusTimeout)
 		default:
-			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(errb.String()))
+			err = procgroup.Failed(err, errb.Bytes())
 		}
 		logging.Poll(strings.TrimSpace("status "+string(key.at)+" "+string(key.project)), "status", start, err,
 			"at", key.at, "project", key.project)
