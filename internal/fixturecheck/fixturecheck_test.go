@@ -22,7 +22,9 @@ var homePath = regexp.MustCompile(`/home/([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)`)
 func TestNoRealHomePathOrUserName(t *testing.T) {
 	root := gitOutput(t, "", "rev-parse", "--show-toplevel")
 	atName := ownerAtHost(t, root)
-	for _, name := range strings.Split(strings.TrimSuffix(gitOutput(t, root, "ls-files", "-z"), "\x00"), "\x00") {
+	names := strings.Split(strings.TrimSuffix(gitOutput(t, root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"), "\x00"), "\x00")
+	keyCacheOnFileList(root, names)
+	for _, name := range names {
 		data, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil || bytes.IndexByte(data, 0) >= 0 {
 			continue
@@ -36,6 +38,21 @@ func TestNoRealHomePathOrUserName(t *testing.T) {
 			if atName != nil && atName.MatchString(line) {
 				t.Errorf("%s:%d: the owner's user name is in a user@host string: use user@", name, i+1)
 			}
+		}
+	}
+}
+
+// keyCacheOnFileList makes the file list part of the go test cache key: the
+// cache sees only what the test opens or stats, not what git lists. A
+// directory's mtime changes with each file created in it. The git index would
+// not do: in a linked worktree it is outside the module, and the cache ignores
+// such a file.
+func keyCacheOnFileList(root string, names []string) {
+	seen := map[string]bool{}
+	for _, name := range names {
+		for dir := filepath.Dir(name); !seen[dir]; dir = filepath.Dir(dir) {
+			seen[dir] = true
+			_, _ = os.Stat(filepath.Join(root, dir))
 		}
 	}
 }
