@@ -17,13 +17,14 @@ import (
 // claude probe reads its listing. With slow set, the source outlasts the
 // walk's ctx: the first read is killed at the deadline, and every later one
 // fails at once, each with an error that wraps the ctx's. With broken set,
-// the source fails, and every read with it. The panel named alone fails
-// for a cause of its own.
+// the source fails, and every read with it. With split set, the reads of
+// each panel id fail with an err of their own, which the same panel id of
+// every instance shares. The panel named alone fails for a cause of its own.
 type sharedListingProbe struct {
 	hosttest.FakeProbe
-	slow, broken bool
-	alone        revier.PanelID
-	asked        int
+	slow, broken, split bool
+	alone               revier.PanelID
+	asked               int
 }
 
 func (p *sharedListingProbe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentState, error) {
@@ -31,6 +32,8 @@ func (p *sharedListingProbe) Inspect(ctx context.Context, panel revier.Panel) (r
 	switch {
 	case p.broken:
 		return revier.AgentState{}, errors.New("claude agents --json: exit status 1")
+	case p.split:
+		return revier.AgentState{}, errors.New("source " + string(panel.ID) + " failed")
 	case p.slow && p.asked == 1:
 		<-ctx.Done()
 		return revier.AgentState{}, fmt.Errorf("%w: claude agents --json: signal: killed", ctx.Err())
@@ -132,6 +135,24 @@ func TestASurveyLogsAFailureEveryReadSharesOncePerProbe(t *testing.T) {
 	if n := strings.Count(logged.String(), `"msg":"probe: recovered"`); n != 1 ||
 		!strings.Contains(logged.String(), `"msg":"probe: recovered","probe":"claude","read":4,"failed":0,"unread":0`) {
 		t.Errorf("a survey that read the probe wrote %d recovered lines, want one for the probe:\n%s", n, logged.String())
+	}
+}
+
+// Each err that more than one read of a walk shares is a WARN for the probe
+// of its own: a second one is not lost behind the first.
+func TestASurveyLogsEachSharedFailureOnce(t *testing.T) {
+	logged := captureLog(t)
+	c, probe, projects := twoProjects(t)
+
+	probe.split = true
+	surveyed(t, t.Context(), c, projects)
+	for _, want := range []string{"source 1 failed", "source 2 failed"} {
+		if n := strings.Count(logged.String(), `"failed":4,"unread":0,"cut":"","err":"`+want+`"`); n != 1 {
+			t.Errorf("logged %q %d times for the probe, want once:\n%s", want, n, logged.String())
+		}
+	}
+	if n := strings.Count(logged.String(), `"level":"WARN"`); n != 2 {
+		t.Errorf("logged %d WARNs, want one per shared err:\n%s", n, logged.String())
 	}
 }
 

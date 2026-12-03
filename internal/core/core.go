@@ -547,9 +547,8 @@ func (c *Core) ProjectOfFocused(ctx context.Context, projects []Project) (Projec
 // match was compiled at load, so this is a scan and nothing else.
 func find(s snapshot, h revier.Host, m revier.CompiledMatch) (revier.Instance, bool) {
 	// Indexed rather than ranged by value: this is the survey's hottest loop,
-	// and with a copy of each instance into a loop variable its time in
-	// BenchmarkSurvey360 rose by a fifth on a change to the survey's other
-	// functions alone.
+	// and a copy of each instance into a loop variable is a measurable part of
+	// BenchmarkSurvey360.
 	instances := s[h.Name()]
 	for k := range instances {
 		if m.Matches(instances[k]) {
@@ -1867,14 +1866,14 @@ func (rs probeReads) read(ctx context.Context, probe revier.AgentProbe, ref revi
 // its listing: a cut or a failure of that source fails every read at once,
 // and a line per panel would say one thing as many times.
 //
-// A walk whose ctx cut a read of the probe, or in which more than one read
-// failed with the same err, writes one Warn "probe" for the probe, once per
-// different err: err is errProbeCut for a cut, else that shared err. Its
-// fields are probe; read, failed and unread, how many of the probe's agents
-// were read, whose read failed, and were not read; and cut, the error of the
-// read the ctx's end cut. Its "probe: recovered", with the same fields, comes
-// at the next walk that reads an agent through the probe with neither. A
-// walk in which no read succeeded writes no "probe: recovered".
+// A walk whose ctx cut a read of the probe writes a Warn "probe" for the
+// probe with err errProbeCut, and one more for each err that more than one
+// read of the walk failed with, each once per different err. Their fields are
+// probe; read, failed and unread, how many of the probe's agents were read,
+// whose read failed, and were not read; and cut, the error of the read the
+// ctx's end cut. Their "probe: recovered", with the same fields, comes at the
+// next walk that reads an agent through the probe with neither. A walk in
+// which no read succeeded writes no "probe: recovered".
 //
 // A read that failed with an err no other read of the walk shares is a line
 // of its own panel, as logRead says.
@@ -1884,23 +1883,25 @@ func (rs probeReads) log() {
 		for _, f := range w.failures {
 			texts[f.err.Error()]++
 		}
-		var shared error
+		var shared []error
+		if w.cut != "" {
+			shared = append(shared, errProbeCut)
+		}
 		for _, f := range w.failures {
-			switch {
-			case texts[f.err.Error()] == 1:
+			switch n := texts[f.err.Error()]; {
+			case n == 1:
 				logRead(name, f.ref, revier.Panel{ID: f.panel}, revier.AgentState{}, f.err)
-			case shared == nil:
-				shared = f.err
+			case n > 1:
+				shared = append(shared, f.err)
+				texts[f.err.Error()] = 0 // its line is written once
 			}
 		}
-		err := shared
-		if w.cut != "" {
-			err = errProbeCut
+		if len(shared) == 0 && w.read > 0 {
+			shared = append(shared, nil)
 		}
-		if err == nil && w.read == 0 {
-			continue
+		for _, err := range shared {
+			logging.Repeat("probe\x00walk\x00"+name, "probe", err, "probe", name, "read", w.read, "failed", len(w.failures), "unread", w.unread, "cut", w.cut)
 		}
-		logging.Repeat("probe\x00walk\x00"+name, "probe", err, "probe", name, "read", w.read, "failed", len(w.failures), "unread", w.unread, "cut", w.cut)
 	}
 }
 
