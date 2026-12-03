@@ -1,13 +1,12 @@
 package testcheck_test
 
 import (
-	"errors"
 	"fmt"
 	"go/build/constraint"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -19,75 +18,170 @@ const backgroundBaseline = 867
 // background is split so that this file does not count itself.
 const background = "context." + "Background()"
 
+// repositoryRoot is the module root, seen from this package's directory,
+// where go test runs the test.
+const repositoryRoot = "../.."
+
 // layers pairs each tagged layer's file suffix with its build tag.
 var layers = []struct{ suffix, tag string }{
 	{"live_test.go", "live"},
 	{"integration_test.go", "integration"},
 }
 
+// TestConventions walks the tree in process, not through git: go test
+// caches a result by the files and directories the test opens, so a new
+// test file anywhere in the tree runs the check again.
 func TestConventions(t *testing.T) {
-	out, err := exec.CommandContext(t.Context(), "git", "rev-parse", "--show-toplevel").Output()
-	if err != nil {
-		t.Fatalf("git rev-parse --show-toplevel: %v", err)
-	}
-	for _, failure := range conventionFailures(t, strings.TrimSpace(string(out))) {
+	for _, failure := range conventionFailures(repositoryRoot, backgroundBaseline) {
 		t.Error(failure)
 	}
 }
 
 func TestConventionsFailWhenNoTestFileMatches(t *testing.T) {
-	dir := t.TempDir()
-	if out, err := exec.CommandContext(t.Context(), "git", "init", "-q", dir).CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v: %s", err, out)
-	}
-	failures := conventionFailures(t, dir)
+	failures := conventionFailures(t.TempDir(), backgroundBaseline)
 	if len(failures) != 1 || !strings.Contains(failures[0], "no test file") {
 		t.Errorf("failures = %q, want one that says no test file matches", failures)
 	}
 }
 
-// conventionFailures checks the test files under root that git tracks or
-// would track, and returns one message per broken convention.
-func conventionFailures(t *testing.T, root string) []string {
-	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*_test.go")
-	cmd.Dir = root
-	out, err := cmd.Output()
-	if err != nil {
-		return []string{fmt.Sprintf("git ls-files in %s: %v", root, err)}
+func TestConventionsFailAboveTheBaseline(t *testing.T) {
+	dir := t.TempDir()
+	content := "package x_test\n\nvar _ = " + background + "\nvar _ = " + background + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "x_test.go"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	names := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
-	if names[0] == "" {
-		return []string{fmt.Sprintf("no test file matches *_test.go under %s", root)}
+	if failures := conventionFailures(dir, 2); len(failures) != 0 {
+		t.Errorf("at the baseline: failures = %q, want none", failures)
 	}
-	var failures []string
-	count := 0
-	for _, name := range names {
-		file, err := readTestFile(filepath.Join(root, name))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
+	failures := conventionFailures(dir, 1)
+	if len(failures) != 1 || !strings.Contains(failures[0], "t.Context()") {
+		t.Errorf("above the baseline: failures = %q, want one that names t.Context()", failures)
+	}
+}
+
+func TestConventionsSkipWhatGoTestSkips(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
 		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a_test.go", "package a_test\n")
+	for _, skipped := range []string{".hidden", "_under", "testdata", "nested"} {
+		write(filepath.Join(skipped, "x_live_test.go"), "package x_test\n")
+	}
+	write(filepath.Join("nested", "go.mod"), "module nested\n")
+	if failures := conventionFailures(dir, 0); len(failures) != 0 {
+		t.Errorf("failures = %q, want none", failures)
+	}
+}
+
+func TestLayerFailures(t *testing.T) {
+	cases := []struct {
+		name, buildLine string
+		want            []string
+	}{
+		{"a_live_test.go", "//go:build live", nil},
+		{"live_test.go", "//go:build live", nil},
+		{"a_live_test.go", "//go:build live && !race", nil},
+		{"a_integration_test.go", "//go:build integration", nil},
+		{"a_test.go", "", nil},
+		{"a_test.go", "//go:build !race", nil},
+		{"alive_test.go", "", nil},
+		{"a_test.go", "//go:build !live", nil},
+		{"a_live_test.go", "", []string{"does not carry //go:build live"}},
+		{"a_live_test.go", "//go:build integration", []string{
+			"does not carry //go:build live", "carries //go:build integration but"}},
+		{"a_test.go", "//go:build live", []string{"carries //go:build live but"}},
+		{"a_live_test.go", "//go:build live || linux", []string{"does not carry //go:build live"}},
+	}
+	for _, c := range cases {
+		var expr constraint.Expr
+		if c.buildLine != "" {
+			var err error
+			if expr, err = constraint.Parse(c.buildLine); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got := layerFailures(c.name, expr)
+		matches := len(got) == len(c.want)
+		for i := 0; matches && i < len(got); i++ {
+			matches = strings.Contains(got[i], c.want[i])
+		}
+		if !matches {
+			t.Errorf("layerFailures(%q, %q) = %q, want %q", c.name, c.buildLine, got, c.want)
+		}
+	}
+}
+
+// conventionFailures checks the test files under root that go test would
+// build, and returns one message per broken convention.
+func conventionFailures(root string, baseline int) []string {
+	var failures []string
+	files, count := 0, 0
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			if path != root && ignoredByGo(path, entry.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		name, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		files++
+		file, err := readTestFile(path)
 		if err != nil {
 			failures = append(failures, fmt.Sprintf("%s: %v", name, err))
-			continue
+			return nil
 		}
 		failures = append(failures, layerFailures(name, file.buildTag)...)
 		count += file.backgroundLines
+		return nil
+	})
+	if err != nil {
+		return append(failures, fmt.Sprintf("walk %s: %v", root, err))
 	}
-	if count > backgroundBaseline {
+	if files == 0 {
+		return append(failures, fmt.Sprintf("no test file matches *_test.go under %s", root))
+	}
+	if count > baseline {
 		failures = append(failures, fmt.Sprintf(
-			"%d lines of test files call %s, above the baseline of %d: give a new test the context t.Context() returns "+
-				"(docs/TESTING.md#conventions); when the count falls, lower backgroundBaseline to it",
-			count, background, backgroundBaseline))
+			"%d lines of test files call %s, above the baseline of %d: give a new test the context t.Context() returns, "+
+				"and a t.Cleanup function a context of its own (docs/TESTING.md#conventions); "+
+				"when the count falls, lower backgroundBaseline to it",
+			count, background, baseline))
 	}
 	return failures
 }
 
+// ignoredByGo reports whether go test ./... at the root skips a directory:
+// by its name, or because it holds a module of its own.
+func ignoredByGo(path, name string) bool {
+	if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata" {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(path, "go.mod"))
+	return err == nil
+}
+
 func layerFailures(name string, buildTag constraint.Expr) []string {
+	base := filepath.Base(name)
 	var failures []string
 	for _, layer := range layers {
-		named := strings.HasSuffix(name, layer.suffix)
-		tagged := buildTag != nil && !buildTag.Eval(func(tag string) bool { return tag != layer.tag })
+		named := base == layer.suffix || strings.HasSuffix(base, "_"+layer.suffix)
+		tagged := requires(buildTag, layer.tag)
 		switch {
 		case named && !tagged:
 			failures = append(failures, fmt.Sprintf(
@@ -98,6 +192,31 @@ func layerFailures(name string, buildTag constraint.Expr) []string {
 		}
 	}
 	return failures
+}
+
+// requires reports whether a build expression holds only when tag is set:
+// it tries every setting of the expression's other tags with tag unset.
+func requires(expr constraint.Expr, tag string) bool {
+	if expr == nil {
+		return false
+	}
+	var others []string
+	expr.Eval(func(name string) bool {
+		if name != tag && !slices.Contains(others, name) {
+			others = append(others, name)
+		}
+		return false
+	})
+	for set := range 1 << len(others) {
+		holds := expr.Eval(func(name string) bool {
+			i := slices.Index(others, name)
+			return i >= 0 && set&(1<<i) != 0
+		})
+		if holds {
+			return false
+		}
+	}
+	return true
 }
 
 type testFile struct {
