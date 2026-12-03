@@ -27,7 +27,7 @@ func TestHostsAreTheDestinationsInFileOrder(t *testing.T) {
 Host buildbox
     HostName 10.0.0.7
 Host *.example.com
-    User hans
+    User user
 Host lab1 lab2
 Host=buildbox
 Host !private
