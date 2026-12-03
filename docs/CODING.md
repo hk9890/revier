@@ -43,6 +43,11 @@ means.
 Concretely, an adapter never: compiles a `Match`, reads `Target`, `Project`, or
 `Prefer`, or expands a `{{ }}` template. A `Realization` arrives rendered.
 
+Keep the imports one way, as `depguard` in `.golangci.yml` enforces outside
+test files: `internal/adapter` imports no `internal/core`, `internal/config`,
+`internal/app` or `internal/tui`; `pkg/` imports no `internal/` package;
+`internal/core` imports no `internal/adapter`.
+
 ## Two invariants
 
 **`Open` must produce an instance that the same realization's `Match` finds.**

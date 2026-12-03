@@ -16,3 +16,37 @@ linters:
     - ineffassign
     - unused
     - govet
+    - depguard
+
+  settings:
+    depguard:
+      # The import order of docs/CODING.md#adapters-hold-no-policy. Test files
+      # are exempt: a live or integration test of an adapter runs the core.
+      rules:
+        adapter:
+          files:
+            - "**/internal/adapter/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/hk9890/revier/internal/core
+              desc: an adapter holds no policy (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/config
+              desc: an adapter holds no policy (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/app
+              desc: an adapter holds no policy (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/tui
+              desc: an adapter holds no policy (docs/CODING.md#adapters-hold-no-policy)
+        ports:
+          files:
+            - "**/pkg/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/hk9890/revier/internal
+              desc: an out-of-tree adapter imports pkg/revier, which can import no internal package (docs/CODING.md#adapters-hold-no-policy)
+        core:
+          files:
+            - "**/internal/core/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/hk9890/revier/internal/adapter
+              desc: the core speaks to a tool only through a port (docs/CODING.md#adapters-hold-no-policy)
