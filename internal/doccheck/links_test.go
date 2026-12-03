@@ -28,6 +28,11 @@ func TestMarkdownLinks(t *testing.T) {
 	root := checkoutRoot(t)
 	files := filesOnDisk(root, git(t, root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"))
 	paths := withDirectories(files)
+	// go test caches a pass against what the test opens, not git's listing:
+	// reading each directory lets a new file in it run the test again.
+	for p := range paths {
+		_, _ = os.ReadDir(filepath.Join(root, p))
+	}
 	var docs []string
 	for _, file := range files {
 		if strings.HasSuffix(file, ".md") {
