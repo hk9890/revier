@@ -48,7 +48,7 @@ type Theme struct {
 	Label       lipgloss.Style // the label column in front of a value: Status, Path, a setting's name
 	Remote      lipgloss.Style // anything living on another machine
 	Open        lipgloss.Style // a project or target that is up: plain, so colour is left to the agents
-	Running     lipgloss.Style // an agent in a turn
+	Running     lipgloss.Style // an agent in a turn, and a step or a check that went well
 	Idle        lipgloss.Style // an agent at rest
 	Attention   lipgloss.Style // an agent waiting for the user, errors, and a cache in its last 5 minutes
 	Warning     lipgloss.Style // a status its command says is near a limit, and a cache in its last 20 minutes

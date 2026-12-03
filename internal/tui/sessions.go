@@ -583,7 +583,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	if s.Current != "" {
 		line("Ends on", string(s.Current), th.ProjectName)
 	}
-	line("File", config.ContractHome(filepath.Join(session.Dir(sf.stateRoot), s.ID+".toml")), th.Path)
+	b.WriteString(pathLine(th, "File", config.ContractHome(filepath.Join(session.Dir(sf.stateRoot), s.ID+".toml")), w, th.Path))
 	line("Holds", sessionCounts(s), th.Path)
 
 	out := sc.outcome
@@ -639,7 +639,7 @@ func restoreSteps(sf surface, b *strings.Builder, steps core.Restored, w int, su
 		mark, markStyle := th.Glyphs.Stopped+" stopped", th.Count
 		switch {
 		case !tv.Ref.IsZero():
-			mark, markStyle = th.Glyphs.Running+" running", th.Running
+			mark, markStyle = th.Glyphs.Running+" running", th.Open
 		case r.Action == core.RestoreNoHost:
 			mark = "no host here"
 		case r.Action == core.RestoreRefused:
