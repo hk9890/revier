@@ -75,6 +75,8 @@ func TestConventionsSkipWhatGoTestSkips(t *testing.T) {
 		write(filepath.Join(skipped, "x_live_test.go"), "package x_test\n")
 	}
 	write(filepath.Join("nested", "go.mod"), "module nested\n")
+	write(".x_live_test.go", "package x_test\n")
+	write("_x_live_test.go", "package x_test\n")
 	if failures := conventionFailures(dir, 0); len(failures) != 0 {
 		t.Errorf("failures = %q, want none", failures)
 	}
@@ -133,7 +135,7 @@ func conventionFailures(root string, baseline int) []string {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, "_test.go") {
+		if name := entry.Name(); !strings.HasSuffix(name, "_test.go") || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
 			return nil
 		}
 		name, err := filepath.Rel(root, path)
