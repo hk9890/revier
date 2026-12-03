@@ -338,6 +338,8 @@ func TestElideCutsInsideANameOnlyWhenNoWholeOneFits(t *testing.T) {
 		{"/tmp/claude-1000/s/4922/scratchpad/scratch/work/infra", "/tmp/…/scratch/work/infra"},
 		{"~/dev/projects/revier/.claude/worktrees/tui-lookmax", "~/…/worktrees/tui-lookmax"},
 		{"/srv/a-very-long-directory-name-that-will-not-fit", "/srv/a-v…that-will-not-fit"},
+		// A trailing slash keeps the checkout's own name.
+		{"/home/u/dev/projects/checkouts/revier/", "/home/…/checkouts/revier"},
 		{"short/enough", "short/enough"},
 	} {
 		if got := elide(c.path, 26); got != c.want {
@@ -356,6 +358,9 @@ func TestWrapPathBreaksAfterASlash(t *testing.T) {
 		{"/tmp/claude-1000/s/49228/scratch/work/infra", []string{"/tmp/claude-1000/s/", "49228/scratch/work/", "infra"}},
 		{"~/short", []string{"~/short"}},
 		{"/a/abcdefghijklmnopqrstuvwxyz/b", []string{"/a/", "abcdefghijklmnopqrst", "uvwxyz/b"}},
+		// A name of wide characters is cut by the columns it takes, between
+		// two characters.
+		{"/a/日本語のプロジェクト名です", []string{"/a/", "日本語のプロジェクト", "名です"}},
 	} {
 		if got := wrapPath(c.path, 20); !slices.Equal(got, c.want) {
 			t.Errorf("wrapPath(%q, 20) = %q, want %q", c.path, got, c.want)

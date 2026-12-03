@@ -332,6 +332,11 @@ func (m Model) rule(width int) string {
 // says about the path.
 func pathNote(th theme.Theme, before, path, after string, width int) string {
 	room := width - 1 - lipgloss.Width(before) - lipgloss.Width(after)
+	if room < 4 {
+		// Too narrow to keep the words and a path whole: the line is cut at
+		// its end, which keeps the start of the path.
+		return clipTo(" "+th.Meta.Render(before+path+after), width)
+	}
 	return " " + th.Meta.Render(before+elide(path, room)+after)
 }
 
@@ -662,8 +667,8 @@ func wrapPath(path string, width int) []string {
 			if line != "" {
 				lines, line = append(lines, line), ""
 			}
-			r := []rune(seg)
-			lines, seg = append(lines, string(r[:width])), string(r[width:])
+			head, rest := cutAtWidth(seg, width)
+			lines, seg = append(lines, head), rest
 		}
 		if lipgloss.Width(line+seg) > width {
 			lines, line = append(lines, line), ""
@@ -674,6 +679,22 @@ func wrapPath(path string, width int) []string {
 		lines = append(lines, line)
 	}
 	return lines
+}
+
+// cutAtWidth splits text where it is width columns wide, between two
+// characters: a wide character that would cross the line goes to the rest.
+// The first character stays in the head whatever its width, so a loop that
+// cuts the rest again ends.
+func cutAtWidth(s string, width int) (head, rest string) {
+	cols := 0
+	for i, r := range s {
+		w := lipgloss.Width(string(r))
+		if cols+w > width && i > 0 {
+			return s[:i], s[i:]
+		}
+		cols += w
+	}
+	return s, ""
 }
 
 // ellipsis cuts text to a width, keeping the start and marking the cut: an
@@ -715,7 +736,8 @@ func elide(s string, width int) string {
 // most of its last directories that fit beside it and the mark, with the
 // slash before them.
 func elideDirs(s string, width int) (first, last string, ok bool) {
-	parts := strings.Split(s, "/")
+	// A trailing slash would make the empty name after it the tail kept.
+	parts := strings.Split(strings.TrimSuffix(s, "/"), "/")
 	n := 1
 	if parts[0] == "" && len(parts) > 2 {
 		n = 2

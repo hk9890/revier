@@ -260,7 +260,13 @@ func Lookup(name, glyphs string) (Theme, error) {
 // The first step is the one nearest a WCAG AA contrast on the flavour's base.
 // A light flavour's greys are paler than its text, so its ladder starts two
 // steps further up, and its accents are taken towards its text: a pale green
-// on a pale ground does not read.
+// on a pale ground does not read. That leaves it fewer steps, so its label
+// and open mark share the dim name's.
+//
+// A terminal of 16 or 256 colours can show two of these as one. An accent
+// that falls on a grey keeps the flavour's own colour, a grey that falls on
+// an accent is not lifted, and a stale status that falls on a key hint is
+// drawn faint, so each still reads as what it is.
 //
 // A missing path is yellow, not red: on a machine that has a third of the
 // checkouts, red on every third row drowned out the red that means an agent
@@ -273,23 +279,38 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	}
 	accent := fg
 	ladder := []catppuccin.Color{f.Overlay0(), f.Overlay1(), f.Overlay2(), f.Subtext0(), f.Subtext1(), f.Text()}
+	grey := func(col color.Color) bool {
+		for _, g := range ladder {
+			if sameColor(col, c(g)) {
+				return true
+			}
+		}
+		return false
+	}
 	first := 1
 	if f.Name() == "latte" {
 		first = 3
 		text, _ := colorful.Hex(f.Text().Hex)
 		accent = func(col catppuccin.Color) lipgloss.Style {
 			a, _ := colorful.Hex(col.Hex)
-			return lipgloss.NewStyle().Foreground(inProfile(a.BlendLab(text, 0.4).Hex(), p))
+			if deep := inProfile(a.BlendLab(text, 0.4).Hex(), p); !grey(deep) {
+				return lipgloss.NewStyle().Foreground(deep)
+			}
+			return fg(col)
 		}
 	}
 	step := func(i int) catppuccin.Color { return ladder[min(i, len(ladder)-1)] }
+	stale := fg(step(first - 1))
+	if sameColor(c(step(first-1)), c(step(first))) {
+		stale = fg(step(first)).Faint(true)
+	}
 	// A label is a step under the value beside it, which is the text colour.
 	label := step(min(first+2, len(ladder)-2))
 	lifts := []lift{
 		{from: c(step(first)), to: c(step(first + 2))},
 		{from: c(step(first + 1)), to: c(step(first + 3))},
 	}
-	return Theme{
+	t := Theme{
 		Name:        name,
 		Glyphs:      g,
 		Header:      fg(f.Text()).Bold(true),
@@ -313,10 +334,25 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		Warning:     accent(f.Yellow()),
 		Border:      fg(f.Surface1()),
 		Help:        fg(step(first)),
-		Stale:       fg(step(first - 1)),
+		Stale:       stale,
 		Frame:       fg(f.Text()),
-		lifts:       lifts,
 	}
+	for _, l := range lifts {
+		if !t.coloured(l.from) {
+			t.lifts = append(t.lifts, l)
+		}
+	}
+	return t
+}
+
+// coloured reports a colour one of the accent roles draws in.
+func (t Theme) coloured(col color.Color) bool {
+	for _, s := range []lipgloss.Style{t.Heading, t.Match, t.Accent, t.PathMissing, t.Remote, t.Running, t.Idle, t.Attention, t.Warning} {
+		if sameColor(s.GetForeground(), col) {
+			return true
+		}
+	}
+	return false
 }
 
 // UnknownError is a configuration error that names what is valid, because a

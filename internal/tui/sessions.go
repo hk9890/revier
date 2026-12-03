@@ -476,8 +476,9 @@ func (sc *sessionsScreen) help(k keyMap) []key.Binding {
 	if sc.naming {
 		return []key.Binding{helpKey("enter", "save"), helpKey("esc", "back"), k.Quit}
 	}
-	// Save and shutdown are buttons on the bar, each with its key.
-	return []key.Binding{helpKey("enter", "restore"), helpKey("esc", "back"), k.Quit}
+	// Save and shutdown are buttons on the bar too, but a narrow bar folds
+	// them behind its burger.
+	return []key.Binding{helpKey("enter", "restore"), helpKey(sessionsBarKey, "save"), helpKey(shutdownBarKey, "shutdown"), helpKey("esc", "back"), k.Quit}
 }
 
 // subtitle is the line over the rule: where the sessions are, or the name

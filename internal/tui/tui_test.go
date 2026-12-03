@@ -1535,9 +1535,13 @@ func TestEveryStatesCountFitsBesideALongPath(t *testing.T) {
 		[]revier.Status{revier.StatusAttention, revier.StatusRunning, revier.StatusIdle, revier.StatusUnknown})
 	shown := resize(m, 130, 38)
 	row := rows(shown)[0]
+	head := ruleLine(shown)
 	for _, count := range []string{g.NeedsYou + " 1", g.Working + " 1", g.Idle + " 1", g.Unknown + " 1"} {
 		if !strings.Contains(row, count) {
 			t.Errorf("row = %q, want %q in it", row, count)
+		}
+		if !strings.Contains(head, count) {
+			t.Errorf("rule = %q, want the total %q on it", head, count)
 		}
 	}
 	if path := rows(shown)[1]; !strings.Contains(path, "/p/…") || !strings.Contains(path, "/checkout") {

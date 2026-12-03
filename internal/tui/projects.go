@@ -309,7 +309,8 @@ func (d projectDelegate) projectColumn(m list.Model) int {
 const minProjectWidth = 16
 
 // countsWidth is the columns a row's agent counts take with each in its
-// state's slot, up to the end of the last one.
+// state's slot, up to the end of the last slot: the rule's total over a
+// one-digit count can have two digits.
 func countsWidth(th theme.Theme, v revier.ProjectView) int {
 	counts := map[revier.Status]int{}
 	for _, a := range v.Agents {
@@ -320,7 +321,7 @@ func countsWidth(th theme.Theme, v revier.ProjectView) int {
 		return 0
 	}
 	last := pieces[len(pieces)-1]
-	return last.at + lipgloss.Width(last.text)
+	return last.at + max(lipgloss.Width(last.text), statusGlyphWidth(th)+1+countWidth)
 }
 
 // statusGlyphWidth is the widest of the states' glyphs: a slot holds any.

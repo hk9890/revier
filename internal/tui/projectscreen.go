@@ -530,7 +530,7 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 			info("Path there", ps.text.Path)
 		}
 		if ps.text.GitURL != "" {
-			info("git url there", ps.text.GitURL)
+			info("Git URL there", ps.text.GitURL)
 		}
 	}
 
@@ -584,7 +584,8 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 // value and a note, lit across the width when the cursor is on it. isKey is
 // a label column that holds a key or the "+" of an add row rather than a
 // name, which is drawn as every key hint is. An empty value says none, so the
-// note after it does not read as the value.
+// note after it does not read as the value; a row with no note, a tag, shows
+// its value as it is, since a tag's value can be the word none.
 func settingLine(th theme.Theme, sel bool, label, value, note string, w int, isKey bool) string {
 	style := func(s lipgloss.Style) lipgloss.Style {
 		if sel {
@@ -600,7 +601,7 @@ func settingLine(th theme.Theme, sel bool, label, value, note string, w int, isK
 		labelStyle = th.Header
 	}
 	valueText := style(th.ProjectName).Render(value)
-	if value == "" {
+	if value == "" && note != "" {
 		valueText = style(th.NameDim).Render("none")
 	}
 	line := cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
