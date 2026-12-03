@@ -427,11 +427,8 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 		defer w.cancel()
 		run.open(c, argv)
 		ctx, cancel := context.WithTimeout(cancelled, localHostWait)
-		report, err := c.Survey(ctx, projects)
+		report := c.SurveyToRestore(ctx, projects, s)
 		cancel()
-		if err != nil {
-			return restoredMsg{id: s.ID, err: err}
-		}
 		plan := c.RestorePlan(s, report)
 		run.plan(restoreRows(plan))
 		// No deadline over the whole walk: each step bounds its own.

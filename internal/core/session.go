@@ -525,6 +525,20 @@ func unfiled(probe revier.AgentProbe, named revier.Conversation) bool {
 	return ok && named.ID != "" && !holder.Holds(named.ID, named.Dir)
 }
 
+// SurveyToRestore is the survey a restore of s draws its plan from: this
+// machine listed, then only the hosts of the links s records asked. The plan
+// reads no other project, so a linked host that is asleep or gone costs a
+// restore that holds none of its links nothing, where the curtain would wait
+// for it.
+func (c *Core) SurveyToRestore(ctx context.Context, projects []Project, s session.Session) Report {
+	recorded := make(map[revier.ProjectName]bool, len(s.Projects))
+	for _, p := range s.Projects {
+		recorded[p.Name] = true
+	}
+	r, _ := c.surveyAsking(ctx, projects, func(v revier.ProjectView) bool { return recorded[v.Project.Name] })
+	return r
+}
+
 // RestorePlan decides what each recorded target means on this machine now. It
 // is the whole of restore's policy; the caller walks the plan and presses
 // every RestoreLaunch, in order.
