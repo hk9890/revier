@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-// backgroundBaseline is the count of lines in test files that call
-// context.Background. Lower it when a change removes some; never raise it.
+// backgroundBaseline is the count of context.Background calls in test
+// files. Lower it when a change removes some; never raise it.
 const backgroundBaseline = 867
 
 // background is split so that this file does not count itself.
@@ -46,7 +46,7 @@ func TestConventionsFailWhenNoTestFileMatches(t *testing.T) {
 
 func TestConventionsFailAboveTheBaseline(t *testing.T) {
 	dir := t.TempDir()
-	content := "package x_test\n\nvar _ = " + background + "\nvar _ = " + background + "\n"
+	content := "package x_test\n\nvar _, _ = " + background + ", " + background + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "x_test.go"), []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func conventionFailures(root string, baseline int) []string {
 			return nil
 		}
 		failures = append(failures, layerFailures(name, file.buildTag)...)
-		count += file.backgroundLines
+		count += file.backgroundCalls
 		return nil
 	})
 	if err != nil {
@@ -158,10 +158,10 @@ func conventionFailures(root string, baseline int) []string {
 	}
 	if count > baseline {
 		failures = append(failures, fmt.Sprintf(
-			"%d lines of test files call %s, above the baseline of %d: give a new test the context t.Context() returns, "+
+			"test files call %s %d times, above the baseline of %d: give a new test the context t.Context() returns, "+
 				"and a t.Cleanup function a context of its own (docs/TESTING.md#conventions); "+
 				"when the count falls, lower backgroundBaseline to it",
-			count, background, baseline))
+			background, count, baseline))
 	}
 	return failures
 }
@@ -221,7 +221,7 @@ func requires(expr constraint.Expr, tag string) bool {
 
 type testFile struct {
 	buildTag        constraint.Expr
-	backgroundLines int
+	backgroundCalls int
 }
 
 func readTestFile(path string) (testFile, error) {
@@ -241,9 +241,7 @@ func readTestFile(path string) (testFile, error) {
 				return testFile{}, err
 			}
 		}
-		if strings.Contains(line, background) {
-			file.backgroundLines++
-		}
+		file.backgroundCalls += strings.Count(line, background)
 	}
 	return file, nil
 }
