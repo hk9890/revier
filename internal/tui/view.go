@@ -549,7 +549,7 @@ func (m Model) footer() string {
 		}
 		// On the logs screen the key closes it, and the screen read the log
 		// before this error was logged: the footer names no key.
-		text, key := shortParts(err, m.dialog != dialogLogs)
+		text, key := short(err, m.dialog != dialogLogs)
 		line := style.Render(" " + text)
 		if key != "" {
 			// The key is drawn as every key is; the words stay the error's.
@@ -777,16 +777,31 @@ func elide(s string, width int) string {
 	if width < 4 {
 		return ""
 	}
-	r := []rune(s)
-	if len(r) <= width {
+	if lipgloss.Width(s) <= width {
 		return s
 	}
 	if first, last, ok := elideDirs(s, width); ok {
 		return first + "…" + last
 	}
-	head := width / 3
-	tail := width - head - 1
-	return string(r[:head]) + "…" + string(r[len(r)-tail:])
+	// Cells, not runes: a name of wide characters takes two a character.
+	head, _ := cutAtWidth(s, width/3)
+	return head + "…" + tailAtWidth(s, width-lipgloss.Width(head)-1)
+}
+
+// tailAtWidth is the end of text no wider than width, cut between two
+// characters.
+func tailAtWidth(s string, width int) string {
+	r := []rune(s)
+	cols, i := 0, len(r)
+	for i > 0 {
+		w := lipgloss.Width(string(r[i-1]))
+		if cols+w > width {
+			break
+		}
+		cols += w
+		i--
+	}
+	return string(r[i:])
 }
 
 // elideDirs is a path's first directory, with the slash after it, and the

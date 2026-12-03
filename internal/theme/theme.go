@@ -33,9 +33,9 @@ type Theme struct {
 	// count that moves draws the eye to a number that needs nothing.
 	Spinner []string
 
-	Header      lipgloss.Style // the name a dialog gives itself
+	Header      lipgloss.Style // the name a dialog gives itself, and the label of the setting the cursor is on
 	Heading     lipgloss.Style // a section title in the detail pane
-	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, and a checkout's folder
+	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, a checkout's folder, and how long ago an agent spoke
 	Match       lipgloss.Style // the letters of a name the filter matched
 	Accent      lipgloss.Style // the filter mark and the text cursor
 	Cursor      lipgloss.Style // the selected row
@@ -43,7 +43,7 @@ type Theme struct {
 	ProjectName lipgloss.Style // a project or target name, a session's name, a log line's message, and what a key does in a hint
 	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, and a step that changes nothing or is only planned
 	Path        lipgloss.Style // a project path, a closed project's hollow mark, a session's ID, and the dot between two key hints
-	PathMissing lipgloss.Style // a path whose directory does not exist, and a step that left something as it was
+	PathMissing lipgloss.Style // a path whose directory does not exist, a step that left something as it was, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), and the mark of the row a section keeps
 	Remote      lipgloss.Style // anything living on another machine
@@ -51,7 +51,7 @@ type Theme struct {
 	Running     lipgloss.Style // an agent in a turn, and a step or a check that went well
 	Idle        lipgloss.Style // an agent at rest
 	Attention   lipgloss.Style // an agent waiting for the user, errors, and a cache in its last 5 minutes
-	Warning     lipgloss.Style // a status its command says is near a limit, and a cache in its last 20 minutes
+	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, and the mark of a warning line in the logs
 	Border      lipgloss.Style // pane separators
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key
 	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint
@@ -77,7 +77,7 @@ type lift struct{ from, to color.Color }
 // machine until sessions over a network exist, and a mark that is the same on
 // every row says nothing.
 type Glyphs struct {
-	Running string // the project is open
+	Running string // the project is open; the logs mark a line's level with it too
 	Stopped string // it is not
 	Cursor  string // the bar down the left of the selected row
 	// Kept stands in the cursor's column on the row a section keeps while
@@ -340,7 +340,7 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		Frame:       fg(f.Text()),
 	}
 	for _, l := range lifts {
-		if !t.coloured(l.from) {
+		if !t.coloured(l.from) && !t.coloured(l.to) {
 			t.lifts = append(t.lifts, l)
 		}
 	}
@@ -391,6 +391,12 @@ func (t Theme) OnSelection(s lipgloss.Style) lipgloss.Style {
 			s = s.Foreground(l.to)
 			break
 		}
+	}
+	// A terminal of 16 colours can show a grey as the band's own colour,
+	// latte's in the blue of its cursor band: the text takes the name's
+	// colour there, which the band is made to show.
+	if sameColor(s.GetForeground(), t.Cursor.GetBackground()) {
+		s = s.Foreground(t.ProjectName.GetForeground())
 	}
 	return s.Background(t.Cursor.GetBackground())
 }

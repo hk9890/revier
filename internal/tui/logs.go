@@ -44,7 +44,8 @@ func (i logItem) FilterValue() string { return i.line.Msg }
 
 // logDelegate draws a line as its time, its message, its project and the
 // first line of its error, each column as wide as the widest on the screen.
-// An ERROR's message is in the colour of an error, a WARN's in a warning's.
+// A mark in front of the message carries the level: an ERROR's in the colour
+// of an error, a WARN's in a warning's.
 type logDelegate struct {
 	theme     theme.Theme
 	today     time.Time // the day a line's time is given without its date

@@ -341,8 +341,10 @@ func TestElideCutsInsideANameOnlyWhenNoWholeOneFits(t *testing.T) {
 		// A trailing slash keeps the checkout's own name.
 		{"/home/u/dev/projects/checkouts/revier/", "/home/…/checkouts/revier"},
 		{"short/enough", "short/enough"},
+		// A name of wide characters is measured and cut in cells.
+		{"/srv/プロジェクト/ウェブサイトのコード", "/srv/プ…ェブサイトのコード"},
 	} {
-		if got := elide(c.path, 26); got != c.want {
+		if got := elide(c.path, 26); got != c.want || lipgloss.Width(got) > 26 {
 			t.Errorf("elide(%q, 26) = %q, want %q", c.path, got, c.want)
 		}
 	}

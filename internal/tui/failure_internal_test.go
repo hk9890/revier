@@ -14,16 +14,16 @@ import (
 func TestAFailedReturnHomeIsNotAFailedRestore(t *testing.T) {
 	var sc sessionsScreen
 	err := sc.restored(restoredMsg{id: "work", current: "alpha", back: errors.New("could not return to alpha: boom")})
-	if got, want := short(err, true), "return home failed: alpha (alt+l for details)"; got != want {
-		t.Errorf("footer = %q, want %q", got, want)
+	if text, key := short(err, true); text != "return home failed: alpha" || key != logsKey {
+		t.Errorf("footer = %q and key %q, want the return, the project and %q", text, key, logsKey)
 	}
 }
 
 // The footer is one line also for an action whose name has a line break.
 func TestAFailedOperationIsOneLine(t *testing.T) {
 	err := fail("action sync\nall", "alpha", errors.New("exit status 1"))
-	if got, want := short(err, false), "action sync; all failed: alpha"; got != want {
-		t.Errorf("footer = %q, want %q", got, want)
+	if got, _ := short(err, false); got != "action sync; all failed: alpha" {
+		t.Errorf("footer = %q, want %q", got, "action sync; all failed: alpha")
 	}
 }
 

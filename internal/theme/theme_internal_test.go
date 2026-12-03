@@ -196,8 +196,21 @@ func TestTheSelectedRowLiftsADimGrey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256} {
+		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256, colorprofile.ANSI} {
 			in := th.In(p)
+			// In 16 colours a grey and its lift can be one colour, but no
+			// text on the band is drawn in the band's own colour.
+			for role, s := range map[string]lipgloss.Style{
+				"Path": in.Path, "NameDim": in.NameDim, "Count": in.Count, "Help": in.Help,
+				"Label": in.Label, "Open": in.Open, "Meta": in.Meta, "ProjectName": in.ProjectName,
+			} {
+				if got := in.OnSelection(s).GetForeground(); sameColor(got, in.Cursor.GetBackground()) {
+					t.Errorf("%s in %v: %s on the selection is the band's colour %v", name, p, role, got)
+				}
+			}
+			if p == colorprofile.ANSI {
+				continue
+			}
 			for role, s := range map[string]lipgloss.Style{"Path": in.Path, "NameDim": in.NameDim} {
 				if got := in.OnSelection(s).GetForeground(); sameColor(got, s.GetForeground()) {
 					t.Errorf("%s in %v: %s on the selection keeps its colour %v", name, p, role, got)

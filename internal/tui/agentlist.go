@@ -767,8 +767,14 @@ func (al *agentList) pane(sf surface, mi *mirror, now time.Time, rows int) strin
 	if !ok {
 		return ""
 	}
-	facts := agentFacts(sf.spun, it, now, sf.pane) + heading(sf.theme, "Screen", sf.pane)
-	return facts + mi.view(sf.theme, it.key(), sf.pane, rows-strings.Count(facts, "\n"))
+	facts := agentFacts(sf.spun, it, now, sf.pane)
+	// The heading comes with a row for the screen under it, as the project
+	// pane's does (agentScreen).
+	room := rows - strings.Count(facts, "\n") - 2
+	if room < 1 {
+		return facts
+	}
+	return facts + heading(sf.theme, "Screen", sf.pane) + mi.view(sf.theme, it.key(), sf.pane, room)
 }
 
 // agentFacts is the head of the agent list's pane, laid out as a project's
