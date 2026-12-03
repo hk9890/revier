@@ -169,6 +169,10 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 	}
 
 	var found []Agent
+	// One walk over the panels: a cut, or a failure their probe's shared
+	// source gives every panel, is one line, as probeReads.log says.
+	reads := probeReads{}
+	defer reads.log()
 	for _, h := range scope {
 		for _, panel := range h.inst.Panels {
 			if a.byPanel && panel.ID != a.panel {
@@ -181,7 +185,7 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 				}
 				continue
 			}
-			found = append(found, Agent{Ref: h.inst.Ref, Panel: panel, State: c.read(ctx, probe, h.inst.Ref, panel), target: h.target})
+			found = append(found, Agent{Ref: h.inst.Ref, Panel: panel, State: reads.read(ctx, probe, h.inst.Ref, panel), target: h.target})
 		}
 	}
 	switch {
