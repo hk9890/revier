@@ -205,8 +205,8 @@ func TestAConfiguredViewIsTriedInOrder(t *testing.T) {
 	}
 
 	kittyOnPath(t, false)
-	if _, err := selectView(ctx, []string{"kitty"}, hcRT); err == nil || !strings.Contains(err.Error(), "no display") {
-		t.Errorf("kitty over hc with no display: err = %v, want the kitty view refused for it", err)
+	if _, err := selectView(ctx, []string{"kitty"}, hcRT); err == nil || !strings.Contains(err.Error(), "no display") || strings.Contains(err.Error(), "kitty: kitty:") {
+		t.Errorf("kitty over hc with no display: err = %v, want the kitty view refused for it, named once", err)
 	}
 	if view, err := selectView(ctx, []string{"kitty", hostNone}, hcRT); view != nil || err != nil {
 		t.Errorf("kitty, none over hc with no display: view %v, %v; want none", view, err)

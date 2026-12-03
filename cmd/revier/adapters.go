@@ -160,7 +160,7 @@ func showWith(ctx context.Context, name string, rt revier.Runtime) (revier.View,
 	}
 	view := &kitty.View{Runtime: attachable}
 	if err := view.Probe(ctx); err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+		return nil, probeErr(name, err)
 	}
 	return view, nil
 }

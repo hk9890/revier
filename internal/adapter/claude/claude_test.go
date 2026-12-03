@@ -864,6 +864,33 @@ func TestInspectLogsAnUnknownStatusOnce(t *testing.T) {
 	}
 }
 
+// A session whose unknown status turns empty has not recovered: it is still
+// unknown, and only its next known status writes the recovered line.
+func TestAnEmptyStatusAfterAnUnknownOneIsNoRecovery(t *testing.T) {
+	var out bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	now := time.Now()
+	p := &claude.Probe{SessionsDir: t.TempDir()}
+	p.SetNow(func() time.Time { return now })
+	panel := revier.Panel{ID: "1", PID: 9300}
+	for _, status := range []string{"weird", "", "idle"} {
+		p.SetAgents(agents(fmt.Sprintf(`[{"pid":9300,"sessionId":"turning","status":%q}]`, status), nil))
+		if _, err := p.Inspect(t.Context(), panel); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(claude.MaxAge + time.Second)
+		if status == "" && strings.Contains(out.String(), "recovered") {
+			t.Fatalf("an empty status after an unknown one wrote: %s", out.String())
+		}
+	}
+	if !strings.Contains(out.String(), "probe: recovered") {
+		t.Errorf("a known status after the unknown one wrote no recovered line: %s", out.String())
+	}
+}
+
 // A session Claude Code lists before it gives it a status, with an empty
 // status or none, is unknown and logs nothing, nor does its first status: it
 // is how every agent starts, not a status revier does not know.

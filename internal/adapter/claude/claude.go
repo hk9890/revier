@@ -142,13 +142,18 @@ const maxLoggedStatus = 48
 // Inspect still returns no error, so the state keeps the session's directory,
 // id and name.
 //
-// A session with no status yet is unknown and writes no Warn: Claude Code
-// lists a session as it starts and gives it a status about a second later,
-// so every agent a restore or `revier agent new` starts passes through it.
-// The Warn is for a status name Claude Code adds, which an empty one is not.
+// A session with no status yet is unknown and writes nothing, neither a Warn
+// nor a "probe: recovered": Claude Code lists a session as it starts and
+// gives it a status about a second later, so every agent a restore or
+// `revier agent new` starts passes through it. The Warn is for a status name
+// Claude Code adds, which an empty one is not, and the session is not known
+// again until it has a status.
 func logStatus(panel revier.Panel, s listedSession, status revier.Status) {
+	if s.Status == "" {
+		return
+	}
 	var err error
-	if status == revier.StatusUnknown && s.Status != "" {
+	if status == revier.StatusUnknown {
 		quoted := []rune(strconv.Quote(s.Status))
 		err = fmt.Errorf("claude agents --json: unrecognised status %s", string(quoted[:min(len(quoted), maxLoggedStatus)]))
 	}

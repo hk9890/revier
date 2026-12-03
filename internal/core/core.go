@@ -1821,7 +1821,7 @@ type probeRun struct {
 	failures     []failedRead
 }
 
-// failedRead is a read of one panel that failed for a cause of its own.
+// failedRead is a read of one panel that failed for a cause other than a cut.
 type failedRead struct {
 	ref   revier.TargetRef
 	panel revier.PanelID
@@ -1866,43 +1866,55 @@ func (rs probeReads) read(ctx context.Context, probe revier.AgentProbe, ref revi
 // its listing: a cut or a failure of that source fails every read at once,
 // and a line per panel would say one thing as many times.
 //
-// A walk whose ctx cut a read of the probe writes a Warn "probe" for the
-// probe with err errProbeCut, and one more for each err that more than one
-// read of the walk failed with, each once per different err. Their fields are
-// probe; read, failed and unread, how many of the probe's agents were read,
-// whose read failed, and were not read; and cut, the error of the read the
-// ctx's end cut. Their "probe: recovered", with the same fields, comes at the
-// next walk that reads an agent through the probe with neither. A walk in
-// which no read succeeded writes no "probe: recovered".
+// The probe's line is a Warn "probe", once per different err, written for
+// either of two walks:
+//   - one whose ctx cut a read of the probe, with err errProbeCut;
+//   - one in which every read of the probe failed, more than one, all with
+//     the same err, with that err.
 //
-// A read that failed with an err no other read of the walk shares is a line
-// of its own panel, as logRead says.
+// Its fields are probe; read, failed and unread, how many of the probe's
+// agents were read, whose read failed, and were not read; and cut, the error
+// of the read the ctx's end cut. Its "probe: recovered", with the same fields,
+// comes at the next walk that reads an agent through the probe with neither.
+// A walk in which no read succeeded writes no "probe: recovered".
+//
+// Every other failed read is the line of its own panel, as logRead says: a
+// probe that runs a command per panel can fail on two panels with one text
+// for two causes, and only the panel says which agent failed.
 func (rs probeReads) log() {
 	for name, w := range rs {
-		texts := map[string]int{}
-		for _, f := range w.failures {
-			texts[f.err.Error()]++
-		}
-		var shared []error
+		var errs []error
 		if w.cut != "" {
-			shared = append(shared, errProbeCut)
+			errs = append(errs, errProbeCut)
 		}
-		for _, f := range w.failures {
-			switch n := texts[f.err.Error()]; {
-			case n == 1:
+		if shared := w.shared(); shared != nil {
+			errs = append(errs, shared)
+		} else {
+			for _, f := range w.failures {
 				logRead(name, f.ref, revier.Panel{ID: f.panel}, revier.AgentState{}, f.err)
-			case n > 1:
-				shared = append(shared, f.err)
-				texts[f.err.Error()] = 0 // its line is written once
 			}
 		}
-		if len(shared) == 0 && w.read > 0 {
-			shared = append(shared, nil)
+		if len(errs) == 0 && w.read > 0 {
+			errs = append(errs, nil)
 		}
-		for _, err := range shared {
+		for _, err := range errs {
 			logging.Repeat("probe\x00walk\x00"+name, "probe", err, "probe", name, "read", w.read, "failed", len(w.failures), "unread", w.unread, "cut", w.cut)
 		}
 	}
+}
+
+// shared is the err every read of the walk failed with, where no read
+// succeeded and more than one failed, all with the same err; else nil.
+func (w *probeRun) shared() error {
+	if w.read > 0 || len(w.failures) < 2 {
+		return nil
+	}
+	for _, f := range w.failures[1:] {
+		if f.err.Error() != w.failures[0].err.Error() {
+			return nil
+		}
+	}
+	return w.failures[0].err
 }
 
 // errProbeCut is the err of the line for a probe a walk's ctx cut, by its
@@ -2122,7 +2134,7 @@ func (c *Core) read(ctx context.Context, probe revier.AgentProbe, ref revier.Tar
 // "probe: recovered". A panel id is unique only within its
 // instance - a kitty window id within one kitty process - so the instance
 // names the panel too. In a walk over several panels, a read its ctx cut,
-// and a failure other reads of the walk share, write no such line:
+// and a failure every read of the walk shares, write no such line:
 // probeReads.log writes one for the probe.
 func logRead(probe string, ref revier.TargetRef, panel revier.Panel, state revier.AgentState, err error) revier.AgentState {
 	logging.Repeat("probe\x00"+probe+"\x00"+key(ref)+"\x00"+string(panel.ID), "probe", err, "probe", probe, "ref", ref, "panel", panel.ID)
