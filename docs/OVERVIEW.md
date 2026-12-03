@@ -28,6 +28,7 @@ A findability map: where things live, and how to search for them.
 | `internal/sshconfig/` | The hosts `~/.ssh/config` names, and this machine's `HostName`. |
 | `internal/hosttest/` | The fakes of every port that layers L2 and L4 run against. |
 | `internal/testenv/` | The scratch directories and PATH a test binary runs in. |
+| `internal/fixturecheck/` | The gate that keeps a real home path and user name out of tracked files. |
 | `internal/popupswitch/` | The popup's socket, and the second press that switches its list. |
 | `internal/curtain/` | The socket between a shutdown or a restore and its curtains. |
 | `internal/tui/` | The TUI surface. |

@@ -63,7 +63,7 @@ func desktop() record.Seen {
 			{Project: "taskmgr", Target: "browser", Host: "gnome", Ref: "0x1a"},
 		},
 		Agents: []record.Agent{
-			{Project: "revier", Host: "kitty", Ref: "3", Panel: "7", Harness: "claude", Session: "s1", Dir: "/home/hans/dev/github/revier"},
+			{Project: "revier", Host: "kitty", Ref: "3", Panel: "7", Harness: "claude", Session: "s1", Dir: "/home/user/dev/github/revier"},
 		},
 	}
 }
