@@ -34,6 +34,7 @@ A findability map: where things live, and how to search for them.
 | `internal/curtain/` | The socket between a shutdown or a restore and its curtains. |
 | `internal/tui/` | The TUI surface. |
 | `internal/theme/` | Every colour and glyph of the TUI, named by role. |
+| `internal/doccheck/` | The test of every Markdown file's links, anchors and record citations. |
 | `internal/build/` | The version, commit and date stamped in at build. |
 | `cmd/revier/` | The CLI entry point, and the wiring of every adapter. |
 | `scripts/drive/` | Manual headless driver, on an hc core of its own. |
