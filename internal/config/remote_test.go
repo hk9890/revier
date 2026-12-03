@@ -869,7 +869,7 @@ func TestHostIsValidatedAtLoad(t *testing.T) {
 			t.Errorf("%s: err = %v, want one naming remote.host and %q", tc.name, err, tc.want)
 		}
 	}
-	for _, host := range []string{"buildbox", "hans@build.example.com", "10.0.0.7"} {
+	for _, host := range []string{"buildbox", "user@build.example.com", "10.0.0.7"} {
 		body := strings.Replace(link, `host = "buildbox"`, `host = "`+host+`"`, 1)
 		if err := loadErr(write(t, t.TempDir(), "ok.toml", body), nil); err != nil {
 			t.Errorf("%s: %v", host, err)

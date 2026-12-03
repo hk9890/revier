@@ -716,7 +716,7 @@ func TestResumeCommandDoesNotEditTheSpec(t *testing.T) {
 // The brief is added to Claude Code's own system prompt, never put in its
 // place, and every directory is allowed by a flag of its own.
 func TestAssistArgv(t *testing.T) {
-	got := claude.Assist{Brief: "the brief", Subject: "hans's", Dirs: []string{"/cfg", "/more"}}.Argv()
+	got := claude.Assist{Brief: "the brief", Subject: "user's", Dirs: []string{"/cfg", "/more"}}.Argv()
 	if len(got) != 9 || got[3] != "--settings" {
 		t.Fatalf("Argv = %q, want the settings after the brief", got)
 	}
@@ -742,7 +742,7 @@ func TestAssistArgv(t *testing.T) {
 	}
 	// A shell runs the command, so the project's name is one word of it
 	// whatever it holds.
-	if s := settings.StatusLine.Command; !strings.Contains(s, `hans'\''s`) {
+	if s := settings.StatusLine.Command; !strings.Contains(s, `user'\''s`) {
 		t.Errorf("status line command = %q, want the subject quoted for the shell", s)
 	}
 }
