@@ -95,7 +95,9 @@ the one agent new --no-focus prints before its harness has started, wait
 waits for the harness to start, within --timeout. prompt types one line and
 submits it, and returns once an idle agent has started on it, so
   revier agent prompt demo "..." && revier agent wait demo --until stopped
-waits for that turn. An agent still idle after the text was delivered gets a
+waits for that turn. Claude Code reports a turn that started a background
+task running until the task ends, so such a wait needs a --timeout. An
+agent still idle after the text was delivered gets a
 warning and exit status 7: the text is in the panel, so check the panel
 before you prompt again. It refuses a panel that is not an agent's, an agent
 waiting for an answer, where the Enter would pick an option in its dialog,

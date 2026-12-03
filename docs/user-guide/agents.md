@@ -45,7 +45,10 @@ the agent list.
   exits [`7`](cli.md#exit-codes), so a `prompt && wait` chain stops there.
   When the agent exits instead, it says so and exits `1`.
 - `wait --until` takes `idle`, `running`, `attention`, or `stopped` (idle or
-  attention: the turn stopped, the agent did not exit). A `--timeout` that
+  attention: the turn stopped, the agent did not exit). Claude Code reports
+  `running` while a background task its turn started still runs, so
+  `stopped` waits for that task to end too: give such a wait a `--timeout`,
+  and read the screen when it runs out. A `--timeout` that
   runs out has its own [exit code](cli.md#exit-codes), so a script can tell a
   timeout from a failure. On a panel address that is not an agent's yet, such
   as the one `agent new --no-focus` prints, `wait` first waits for an agent to
