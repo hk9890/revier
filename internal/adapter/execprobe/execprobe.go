@@ -12,7 +12,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/hk9890/revier/internal/procgroup"
@@ -71,7 +70,7 @@ func (p *Probe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentSt
 		if bounded.Err() != nil {
 			return revier.AgentState{}, fmt.Errorf("probe %s: timed out after %s", p.name, p.wait)
 		}
-		return revier.AgentState{}, fmt.Errorf("probe %s: %w: %s", p.name, err, strings.TrimSpace(errb.String()))
+		return revier.AgentState{}, fmt.Errorf("probe %s: %w", p.name, procgroup.Failed(err, errb.Bytes()))
 	}
 	var state revier.AgentState
 	if err := json.Unmarshal(out.Bytes(), &state); err != nil {

@@ -22,6 +22,7 @@ import (
 
 	"github.com/hk9890/revier/internal/adapter/proc"
 	"github.com/hk9890/revier/internal/panelstart"
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/userunit"
 	"github.com/hk9890/revier/pkg/revier"
@@ -349,7 +350,7 @@ func (h *Host) startCore(ctx context.Context) (*session, error) {
 	}
 	if err := userunit.Start(ctx, service, []string{path, "server", "start"}, detached); err != nil {
 		said, _ := io.ReadAll(io.NewSectionReader(stderr, 0, 64<<10))
-		return nil, fmt.Errorf("hc: %s server start: %w: %s", bin, err, strings.TrimSpace(string(said)))
+		return nil, fmt.Errorf("hc: %s server start: %w", bin, procgroup.Failed(err, said))
 	}
 	s, err := h.waitCore(ctx)
 	if errors.Is(err, errNoServer) {

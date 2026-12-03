@@ -369,10 +369,7 @@ func claudeAgents(ctx context.Context) ([]byte, error) {
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	if err := procgroup.Run(cmd); err != nil {
-		if said := strings.TrimSpace(stderr.String()); said != "" {
-			return nil, fmt.Errorf("claude agents --json: %w: %s", err, said)
-		}
-		return nil, fmt.Errorf("claude agents --json: %w", err)
+		return nil, fmt.Errorf("claude agents --json: %w", procgroup.Failed(err, stderr.Bytes()))
 	}
 	return out.Bytes(), nil
 }

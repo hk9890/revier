@@ -156,7 +156,7 @@ func execRun(ctx context.Context, bin string, args ...string) ([]byte, error) {
 	// Wait reports that bounded wait as ErrWaitDelay only for a command that
 	// exited 0: its change was applied, so the call succeeded.
 	if err := procgroup.Run(c); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
-		return out.Bytes(), fmt.Errorf("%s %s: %w: %s", bin, strings.Join(args, " "), err, strings.TrimSpace(errb.String()))
+		return out.Bytes(), fmt.Errorf("%s %s: %w", bin, strings.Join(args, " "), procgroup.Failed(err, errb.Bytes()))
 	}
 	return out.Bytes(), nil
 }
