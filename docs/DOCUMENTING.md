@@ -68,8 +68,10 @@ The standard owns the record's format, its three tests and its lifecycle.
   and in a Go comment as [REVIEWING.md](REVIEWING.md#quality-rules) says.
 - Write a `CHANGELOG.md` section as
   [RELEASING.md](RELEASING.md#what-goes-in-the-changelog-section) says.
-- No check runs on Markdown: `mise run quality` and CI test only Go. Check
-  links and anchors by hand.
+- `mise run test` checks every tracked Markdown file with
+  `TestMarkdownLinks` in `internal/doccheck`: each relative link target and
+  `#anchor` exists, each `decisions/NNNN` names a record, and no link in
+  `docs/user-guide/` leaves it. It fails with `file:line` and the target.
 
 ## README scope
 
