@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
+	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -526,16 +528,32 @@ func unfiled(probe revier.AgentProbe, named revier.Conversation) bool {
 }
 
 // SurveyToRestore is the survey a restore of s draws its plan from: this
-// machine listed, then only the hosts of the links s records asked. The plan
-// reads no other project, so a linked host that is asleep or gone costs a
-// restore that holds none of its links nothing, where the curtain would wait
-// for it.
+// machine listed, and only the hosts of the links s records asked, while it
+// lists, as Survey asks them. The plan reads no other project, so a linked
+// host that is asleep or gone costs a restore that holds none of its links
+// nothing, where the curtain would wait for it.
 func (c *Core) SurveyToRestore(ctx context.Context, projects []Project, s session.Session) Report {
+	start := time.Now()
 	recorded := make(map[revier.ProjectName]bool, len(s.Projects))
 	for _, p := range s.Projects {
 		recorded[p.Name] = true
 	}
-	r, _ := c.surveyAsking(ctx, projects, func(v revier.ProjectView) bool { return recorded[v.Project.Name] })
+	var links []Project
+	for _, p := range projects {
+		if p.Remote != nil && recorded[p.Name] {
+			links = append(links, p)
+		}
+	}
+	remote := make(chan RemoteAnswers, 1)
+	go func() { remote <- c.AskRemotes(ctx, links) }()
+	st := c.state()
+	r := c.listed(ctx, projects, st, st.Attached)
+	answers := <-remote
+	c.lay(&r, answers)
+	// Logs "restore survey" at Info when the plan's survey ends: id, the
+	// session restored; asked, the linked hosts waited for; unanswered, why a
+	// host gave no answer for a link; and duration_ms.
+	logging.Op("restore survey", start, nil, "id", s.ID, "asked", answers.hosts(), "unanswered", answers.failures())
 	return r
 }
 
