@@ -40,11 +40,7 @@ func TestOpenTabThenInstancesListEachTabInOrder(t *testing.T) {
 	if panels[1].ID != firsts[0] || panels[3].ID != firsts[1] {
 		t.Errorf("OpenTab = %v, panels = %+v; want each tab's first panel after the tab before it", firsts, panels)
 	}
-	tabs := map[string]int{}
-	for _, p := range panels {
-		tabs[p.Tab]++
-	}
-	if len(tabs) != 3 || panels[1].Tab != panels[2].Tab || panels[3].Tab != panels[4].Tab || panels[0].Vars["revier_target"] != "tickets" || panels[4].Vars["revier_target"] != "agent" {
+	if tabCount(panels) != 3 || panels[1].Tab != panels[2].Tab || panels[3].Tab != panels[4].Tab || panels[0].Vars["revier_target"] != "tickets" || panels[4].Vars["revier_target"] != "agent" {
 		t.Errorf("panels = %+v; want three tabs, the first under its own mark and two agent tabs", panels)
 	}
 }

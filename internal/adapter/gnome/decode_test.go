@@ -52,7 +52,7 @@ func TestDecodeReportsAMinimizedWindow(t *testing.T) {
 		{"id": 1, "title": "revier", "wm_class": "revier-popup", "is_hidden": true, "is_minimized": true, "workspace_index": 0},
 		{"id": 2, "title": "session:revier", "wm_class": "kitty", "is_hidden": false, "is_minimized": false, "workspace_index": 0}
 	]`
-	got, err := (&gnome.Host{}).Decode([]byte(raw), func() (int, bool) { return 0, true })
+	got, err := (&gnome.Host{}).Decode([]byte(raw), onWorkspace(0))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestDecodeKeepsOnlyNormalWindows(t *testing.T) {
 		{"id": 2, "title": "Trust Project", "wm_class": "jetbrains-idea", "window_type_name": "dialog"},
 		{"id": 3, "title": "revier", "wm_class": "jetbrains-idea", "window_type_name": "normal"}
 	]`
-	got, err := (&gnome.Host{}).Decode([]byte(raw), func() (int, bool) { return 0, true })
+	got, err := (&gnome.Host{}).Decode([]byte(raw), onWorkspace(0))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}

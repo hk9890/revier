@@ -34,9 +34,13 @@ func fixture(t *testing.T) []byte {
 // given, recording each call.
 func host(t *testing.T, sockets ...string) (*kitty.Host, *recorder) {
 	t.Helper()
+	return hostWith(fixture(t), sockets...)
+}
+
+// hostWith is host with raw as the answer to ls.
+func hostWith(raw []byte, sockets ...string) (*kitty.Host, *recorder) {
 	h := newHost()
 	rec := &recorder{}
-	raw := fixture(t)
 	h.SetSockets(func() []string { return sockets })
 	h.SetRunner(func(_ context.Context, socket, _ string, args ...string) ([]byte, error) {
 		rec.add(socket, args)
@@ -139,28 +143,34 @@ func TestPanelsCarryWhatTheProbeReads(t *testing.T) {
 	}
 }
 
-// A harness this adapter was not written with - one a probe declared in
-// config exists for - stays the panel's command while it runs a tool, behind
-// the run-shell wrapper and a login shell, so its probe keeps claiming it.
-// The adapter names no harness: which program is an agent is the probe's.
-func TestADeclaredHarnessRunningAToolIsStillTheCommand(t *testing.T) {
+// panelOf is the one panel of a kitty that lists one window, of pid, with fg
+// as its foreground processes.
+func panelOf(t *testing.T, pid int, fg ...map[string]any) revier.Panel {
+	t.Helper()
 	h := newHost()
 	h.SetSockets(func() []string { return []string{"unix:@kitty-4000"} })
 	h.SetRunner(func(context.Context, string, string, ...string) ([]byte, error) {
 		return json.Marshal([]map[string]any{{"id": 1, "wm_name": "session:demo",
-			"tabs": []map[string]any{{"windows": []map[string]any{{"id": 1, "pid": 6001,
-				"foreground_processes": []map[string]any{
-					{"pid": 6001, "cmdline": []string{"/opt/kitty/bin/kitten", "run-shell", "--shell=/usr/bin/zsh", "/usr/bin/sh", "-lc", "myagent"}},
-					{"pid": 6002, "cmdline": []string{"/usr/bin/sh", "-lc", "myagent"}},
-					{"pid": 6003, "cmdline": []string{"/usr/local/bin/myagent", "--resume"}},
-					{"pid": 6004, "cmdline": []string{"rg", "TODO"}},
-				}}}}}}})
+			"tabs": []map[string]any{{"windows": []map[string]any{{"id": 1, "pid": pid, "foreground_processes": fg}}}}}})
 	})
 	got, err := h.Instances(context.Background())
 	if err != nil {
 		t.Fatalf("Instances: %v", err)
 	}
-	panel := got[0].Panels[0]
+	return got[0].Panels[0]
+}
+
+// A harness this adapter was not written with - one a probe declared in
+// config exists for - stays the panel's command while it runs a tool, behind
+// the run-shell wrapper and a login shell, so its probe keeps claiming it.
+// The adapter names no harness: which program is an agent is the probe's.
+func TestADeclaredHarnessRunningAToolIsStillTheCommand(t *testing.T) {
+	panel := panelOf(t, 6001,
+		map[string]any{"pid": 6001, "cmdline": []string{"/opt/kitty/bin/kitten", "run-shell", "--shell=/usr/bin/zsh", "/usr/bin/sh", "-lc", "myagent"}},
+		map[string]any{"pid": 6002, "cmdline": []string{"/usr/bin/sh", "-lc", "myagent"}},
+		map[string]any{"pid": 6003, "cmdline": []string{"/usr/local/bin/myagent", "--resume"}},
+		map[string]any{"pid": 6004, "cmdline": []string{"rg", "TODO"}},
+	)
 	if !panel.Runs("myagent") || panel.PID != 6003 {
 		t.Errorf("panel command = %v, pid %d: want myagent's, 6003, not the rg it runs", panel.Command, panel.PID)
 	}
@@ -174,10 +184,6 @@ func TestADeclaredHarnessRunningAToolIsStillTheCommand(t *testing.T) {
 // its lower pid. The agent is still the panel's command; taking wl-copy hid it
 // from every probe, so it was neither shown nor saved.
 func TestAProcessDetachedFromTheWindowIsNotTheCommand(t *testing.T) {
-	windows := func(fg []map[string]any) ([]byte, error) {
-		return json.Marshal([]map[string]any{{"id": 1, "wm_name": "session:demo",
-			"tabs": []map[string]any{{"windows": []map[string]any{{"id": 38, "pid": 7001, "foreground_processes": fg}}}}}})
-	}
 	wlCopy := map[string]any{"pid": 7003, "cmdline": []string{"wl-copy", "--type", "text/plain"}}
 	wrapper := map[string]any{"pid": 7001, "cmdline": []string{"/opt/kitty/bin/kitten", "run-shell", "--shell=/usr/bin/zsh"}}
 	agent := map[string]any{"pid": 7002, "cmdline": []string{"claude"}}
@@ -198,38 +204,32 @@ func TestAProcessDetachedFromTheWindowIsNotTheCommand(t *testing.T) {
 		{"behind a login shell", []map[string]any{login, agent, wlCopy}, revier.PanelTool, "claude", 7002},
 	}
 	for _, tc := range cases {
-		h := newHost()
-		h.SetSockets(func() []string { return []string{"unix:@kitty-4000"} })
-		h.SetRunner(func(context.Context, string, string, ...string) ([]byte, error) { return windows(tc.fg) })
-		got, err := h.Instances(context.Background())
-		if err != nil {
-			t.Fatalf("%s: Instances: %v", tc.name, err)
-		}
-		panel := got[0].Panels[0]
+		panel := panelOf(t, 7001, tc.fg...)
 		if panel.Kind != tc.kind || len(panel.Command) == 0 || panel.Command[0] != tc.cmd || panel.PID != tc.pid {
 			t.Errorf("%s: panel = %s %v pid %d, want %s %s pid %d", tc.name, panel.Kind, panel.Command, panel.PID, tc.kind, tc.cmd, tc.pid)
 		}
 	}
 }
 
+// launched is the joined arguments of every launch, in order.
+func launched(rec *recorder) []string {
+	var out []string
+	for _, c := range rec.all() {
+		if c.args[0] == "launch" {
+			out = append(out, strings.Join(c.args, " "))
+		}
+	}
+	return out
+}
+
 // A process whose parents cannot be read - gone between the listing and the
 // read - keeps kitty's order, after every process placed in the window's tree.
 func TestAProcessWithUnreadableParentsComesAfterThePlacedOnes(t *testing.T) {
-	h := newHost()
-	h.SetSockets(func() []string { return []string{"unix:@kitty-4000"} })
-	h.SetRunner(func(context.Context, string, string, ...string) ([]byte, error) {
-		return json.Marshal([]map[string]any{{"id": 1, "wm_name": "session:demo",
-			"tabs": []map[string]any{{"windows": []map[string]any{{"id": 1, "pid": 7001,
-				"foreground_processes": []map[string]any{
-					{"pid": 9999, "cmdline": []string{"gone"}},
-					{"pid": 7002, "cmdline": []string{"claude"}},
-				}}}}}}})
-	})
-	got, err := h.Instances(context.Background())
-	if err != nil {
-		t.Fatalf("Instances: %v", err)
-	}
-	if panel := got[0].Panels[0]; !panel.Runs("claude") {
+	panel := panelOf(t, 7001,
+		map[string]any{"pid": 9999, "cmdline": []string{"gone"}},
+		map[string]any{"pid": 7002, "cmdline": []string{"claude"}},
+	)
+	if !panel.Runs("claude") {
 		t.Errorf("panel command = %v, want claude, which is placed in the tree", panel.Command)
 	}
 }
@@ -237,21 +237,11 @@ func TestAProcessWithUnreadableParentsComesAfterThePlacedOnes(t *testing.T) {
 // A panel whose group holds only the wrapper and shells has no program of its
 // own running: it is a shell, and a probe's marker left in it is stale.
 func TestAPanelOfOnlyShellsIsAShell(t *testing.T) {
-	h := newHost()
-	h.SetSockets(func() []string { return []string{"unix:@kitty-4000"} })
-	h.SetRunner(func(context.Context, string, string, ...string) ([]byte, error) {
-		return json.Marshal([]map[string]any{{"id": 1, "wm_name": "session:demo",
-			"tabs": []map[string]any{{"windows": []map[string]any{{"id": 1, "pid": 6001,
-				"foreground_processes": []map[string]any{
-					{"pid": 6001, "cmdline": []string{"/opt/kitty/bin/kitten", "run-shell", "--shell=/usr/bin/zsh"}},
-					{"pid": 6002, "cmdline": []string{"/usr/bin/zsh", "-i"}},
-				}}}}}}})
-	})
-	got, err := h.Instances(context.Background())
-	if err != nil {
-		t.Fatalf("Instances: %v", err)
-	}
-	if panel := got[0].Panels[0]; panel.Kind != revier.PanelShell {
+	panel := panelOf(t, 6001,
+		map[string]any{"pid": 6001, "cmdline": []string{"/opt/kitty/bin/kitten", "run-shell", "--shell=/usr/bin/zsh"}},
+		map[string]any{"pid": 6002, "cmdline": []string{"/usr/bin/zsh", "-i"}},
+	)
+	if panel.Kind != revier.PanelShell {
 		t.Errorf("panel = %+v, want a shell", panel)
 	}
 }
@@ -281,7 +271,8 @@ func TestInstancesIssueOneCallPerSocket(t *testing.T) {
 // A socket that does not answer is a kitty on its way out; the others still
 // report.
 func TestInstancesSkipASocketThatDoesNotAnswer(t *testing.T) {
-	h, _ := host(t, "unix:@kitty-4000", "unix:@kitty-dead")
+	h := newHost()
+	h.SetSockets(func() []string { return []string{"unix:@kitty-4000", "unix:@kitty-dead"} })
 	raw := fixture(t)
 	h.SetRunner(func(_ context.Context, socket, _ string, args ...string) ([]byte, error) {
 		if socket == "unix:@kitty-dead" {
@@ -377,12 +368,7 @@ func TestOpenTabMarksEveryWindowOfTheTab(t *testing.T) {
 	}, map[string]string{"revier_target": "agent", "revier_home": "home"}); err != nil {
 		t.Fatalf("OpenTab: %v", err)
 	}
-	var launches []string
-	for _, c := range rec.all() {
-		if c.args[0] == "launch" {
-			launches = append(launches, strings.Join(c.args, " "))
-		}
-	}
+	launches := launched(rec)
 	want := []string{
 		"launch --type=tab --location=last --match window_id:4 --hold --var revier_home=home --var revier_target=agent --var REVIER_KITTY_OPEN=M --keep-focus claude",
 		"launch --type=window --match window_id:9 --var revier_home=home --var revier_target=agent --var REVIER_KITTY_OPEN=M --keep-focus",
@@ -403,12 +389,7 @@ func TestOpenTabOfAPlainShellDoesNotHold(t *testing.T) {
 	}, nil); err != nil {
 		t.Fatalf("OpenTab: %v", err)
 	}
-	var launches []string
-	for _, c := range rec.all() {
-		if c.args[0] == "launch" {
-			launches = append(launches, strings.Join(c.args, " "))
-		}
-	}
+	launches := launched(rec)
 	want := []string{"launch --type=tab --location=last --match window_id:4 --var REVIER_KITTY_OPEN=M --keep-focus --cwd /home/user"}
 	if !slices.Equal(launches, want) {
 		t.Errorf("launches =\n%s\nwant\n%s", strings.Join(launches, "\n"), strings.Join(want, "\n"))
@@ -472,12 +453,7 @@ func TestOpenTabOfAnAgentOutsideAWorkspaceRunsItInTheDirectory(t *testing.T) {
 	}, nil); err != nil {
 		t.Fatalf("OpenTab: %v", err)
 	}
-	var launches []string
-	for _, c := range rec.all() {
-		if c.args[0] == "launch" {
-			launches = append(launches, strings.Join(c.args, " "))
-		}
-	}
+	launches := launched(rec)
 	want := []string{"launch --type=tab --location=last --match window_id:4 --hold --var REVIER_KITTY_OPEN=M --keep-focus --cwd /home/user claude"}
 	if !slices.Equal(launches, want) {
 		t.Errorf("launches =\n%s\nwant\n%s", strings.Join(launches, "\n"), strings.Join(want, "\n"))
@@ -488,17 +464,8 @@ func TestOpenTabOfAnAgentOutsideAWorkspaceRunsItInTheDirectory(t *testing.T) {
 // --keep-focus would have kitty ask the desktop to focus its last OS window:
 // the tab opens without it.
 func TestOpenTabAsksForNoFocusWhileKittyHoldsNoKeyboard(t *testing.T) {
-	h := newHost()
-	rec := &recorder{}
 	unfocused := []byte(strings.ReplaceAll(string(fixture(t)), `"is_focused": true`, `"is_focused": false`))
-	h.SetSockets(func() []string { return []string{"unix:@kitty-4000"} })
-	h.SetRunner(func(_ context.Context, socket, _ string, args ...string) ([]byte, error) {
-		rec.add(socket, args)
-		if args[0] == "ls" {
-			return unfocused, nil
-		}
-		return []byte("9\n"), nil
-	})
+	h, rec := hostWith(unfocused, "unix:@kitty-4000")
 	_, err := h.OpenTab(context.Background(), revier.TargetRef{Host: "kitty", ID: "@kitty-4000/2"}, revier.Realization{
 		Panels: []revier.PanelSpec{
 			{Kind: revier.PanelAgent, Command: []string{"claude"}},

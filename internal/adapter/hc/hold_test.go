@@ -13,9 +13,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// code is a pointer to n, for a terminal's exit code or signal.
-func code(n int) *int { return &n }
-
 // revierTerminal is a terminal of revier's instance 0123456789abcdef.
 func revierTerminal(address, state, reason string) *fakeTerminal {
 	return &fakeTerminal{
@@ -33,9 +30,9 @@ func TestAWindowHoldsATerminalWhoseProgramEnded(t *testing.T) {
 		exit, sig  *int
 		wantEnding string
 	}{
-		{"an exit code", code(3), nil, "[claude exited with code 3; press Enter to close]"},
-		{"exit 0", code(0), nil, "[claude exited with code 0; press Enter to close]"},
-		{"a signal", nil, code(11), "[claude ended on signal 11; press Enter to close]"},
+		{"an exit code", new(3), nil, "[claude exited with code 3; press Enter to close]"},
+		{"exit 0", new(0), nil, "[claude exited with code 0; press Enter to close]"},
+		{"a signal", nil, new(11), "[claude ended on signal 11; press Enter to close]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, sock := newCore(t)
@@ -70,7 +67,7 @@ func TestAWindowWhoseReadFailsStillShowsTheEnd(t *testing.T) {
 	c, sock := newCore(t)
 	c.readErr = map[string]any{"code": -32000, "message": "busy", "data": map[string]string{"kind": "busy"}}
 	term := revierTerminal("t1", "finished", "exited")
-	term.ExitCode = code(1)
+	term.ExitCode = new(1)
 	c.terminals = []*fakeTerminal{term}
 	var out bytes.Buffer
 	if held, err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", strings.NewReader("\n"), &out); err != nil || !held {

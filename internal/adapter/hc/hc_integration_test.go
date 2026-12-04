@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"net"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -76,12 +75,7 @@ func serveRecorded(t *testing.T, answers map[string]string) (sock string, asked 
 		}
 		recorded[method] = msg
 	}
-	dir, err := os.MkdirTemp("", "rvhc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	sock = filepath.Join(dir, "s.sock")
+	sock = socketFile(t)
 	l, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatalf("listen: %v", err)

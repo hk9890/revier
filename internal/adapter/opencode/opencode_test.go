@@ -17,7 +17,7 @@ func TestMatch(t *testing.T) {
 	}{
 		{"foreground command", revier.Panel{Command: []string{"opencode"}}, true},
 		{"absolute path", revier.Panel{Command: []string{"/home/user/.local/bin/opencode", "--continue"}}, true},
-		{"a claude pane is not opencode", revier.Panel{Command: []string{"claude"}, Vars: map[string]string{"CS_TAB": "1"}}, false},
+		{"a claude pane is not opencode", revier.Panel{Command: []string{"claude"}}, false},
 		{"a shell", revier.Panel{Command: []string{"zsh"}}, false},
 		{"empty", revier.Panel{}, false},
 	}

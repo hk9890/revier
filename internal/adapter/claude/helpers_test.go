@@ -50,3 +50,14 @@ func writeTranscript(t *testing.T, root, dir, session string, lines ...string) {
 		t.Fatal(err)
 	}
 }
+
+// counted answers from a listing the test can change, and counts the runs.
+type counted struct {
+	out  string
+	runs int
+}
+
+func (c *counted) agents(context.Context) ([]byte, error) {
+	c.runs++
+	return []byte(c.out), nil
+}

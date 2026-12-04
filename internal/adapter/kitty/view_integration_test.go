@@ -22,29 +22,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// workspace is the socket of the workspace kitty the fixture lists.
-const workspace = "unix:/run/user/1000/revier-kitty-6000"
-
-// demo is the hc instance the fixture shows: a tickets tab of t1, and an
-// agent tab of t2 and t3.
-var demo = revier.Instance{
-	Ref:   revier.TargetRef{Host: "hc", ID: "core1/0a1b2c3d4e5f6a7b", Title: "session:demo"},
-	Title: "session:demo",
-	Panels: []revier.Panel{
-		{ID: "t1", Tab: "a"}, {ID: "t2", Tab: "b"}, {ID: "t3", Tab: "b"},
-	},
-}
-
-// attaching is the hc runtime as the view sees it: its name, and the attach
-// of a terminal by its address.
-type attaching struct{}
-
-func (attaching) Name() string { return "hc" }
-
-func (attaching) AttachPanel(panel revier.PanelID) ([]string, error) {
-	return []string{"env", "HC_SOCKET=/s.sock", "/bin/hc", "attach", panel.String()}, nil
-}
-
 // viewOn is a view whose workspace kitty answers ls with the file and every
 // launch with the next window id from 10, recording each call.
 func viewOn(t *testing.T, file string) (*kitty.View, *recorder) {
@@ -86,13 +63,21 @@ func viewOn(t *testing.T, file string) (*kitty.View, *recorder) {
 // alone.
 func hiddenOnly(t *testing.T) string {
 	t.Helper()
-	path := t.TempDir() + "/ls.json"
+	return editedListing(t, func(raw string) string {
+		return raw[:strings.Index(raw, "\n  },\n  {")] + "\n  }\n]\n"
+	})
+}
+
+// editedListing writes the recorded listing, changed by edit, to a file of
+// the test's own, and returns its path.
+func editedListing(t *testing.T, edit func(string) string) string {
+	t.Helper()
 	raw, err := os.ReadFile("testdata/ls-hc-view.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	end := strings.Index(string(raw), "\n  },\n  {")
-	if err := os.WriteFile(path, []byte(string(raw[:end])+"\n  }\n]\n"), 0o644); err != nil {
+	path := t.TempDir() + "/ls.json"
+	if err := os.WriteFile(path, []byte(edit(string(raw))), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -161,20 +146,13 @@ func TestAViewWindowsTitleSurvivesTheRoundTrip(t *testing.T) {
 		t.Fatalf("first launch = %q, want the title %q as one argument", got, title)
 	}
 
-	raw, err := os.ReadFile("testdata/ls-hc-view.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	quoted, err := json.Marshal(title)
 	if err != nil {
 		t.Fatal(err)
 	}
-	listing := strings.Replace(string(raw), `"wm_name": "session:demo"`, `"wm_name": `+string(quoted), 1)
-	path := t.TempDir() + "/ls.json"
-	if err := os.WriteFile(path, []byte(listing), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	v, _ = viewOn(t, path)
+	v, _ = viewOn(t, editedListing(t, func(raw string) string {
+		return strings.Replace(raw, `"wm_name": "session:demo"`, `"wm_name": `+string(quoted), 1)
+	}))
 	if ref, err := v.Focused(t.Context()); err != nil || ref.Title != title {
 		t.Errorf("Focused = %+v, %v; want the title %q", ref, err, title)
 	}
@@ -334,13 +312,7 @@ func TestOpenBesideDropsARemovedDirectory(t *testing.T) {
 // beside the workspace, moved to dir.
 func withDir(t *testing.T, dir string) string {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/ls-hc-view.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := t.TempDir() + "/ls.json"
-	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(raw), "/home/user/dev/demo", dir)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	return editedListing(t, func(raw string) string {
+		return strings.ReplaceAll(raw, "/home/user/dev/demo", dir)
+	})
 }

@@ -105,8 +105,7 @@ func fishWords(line, shell string) ([]string, error) {
 // once as sshd hands it to the login shell, once as $SHELL -lc. Each name
 // still reaches revier there as the one word it was.
 func TestAnAwkwardNameReachesTheHostAsOneWordUnderFish(t *testing.T) {
-	names := []string{"it's far", "back`tick", `back\slash`, `trail\`, `say "hi"`, "$HOME", "a  b", `'\''`}
-	args := append([]string{"revier", "list", "--json"}, names...)
+	args := append([]string{"revier", "list", "--json"}, awkward...)
 	words := make([]string, len(args))
 	for i, a := range args {
 		words[i] = shell.Quote(a)

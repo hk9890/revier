@@ -43,14 +43,6 @@ func ids(panels []revier.Panel) []revier.PanelID {
 	return out
 }
 
-func tabCount(panels []revier.Panel) int {
-	tabs := map[string]bool{}
-	for _, p := range panels {
-		tabs[p.Tab] = true
-	}
-	return len(tabs)
-}
-
 // The workspace opens on hc as tabs in its order, the view draws them all
 // and makes the active tab current, a tab inside home opens after them, a
 // second press on it goes home, and two agent tabs stay two.
