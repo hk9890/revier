@@ -140,7 +140,7 @@ func TestAReturnHomeFromATabThatCannotBeFocusedIsAFailure(t *testing.T) {
 	if res.Target != "" || !res.Ref.IsZero() {
 		t.Errorf("result = %+v, want nothing: the press did not land on home", res)
 	}
-	if last := rt.PanelFocuses[len(rt.PanelFocuses)-1]; last != "1" {
+	if last := lastPanelFocus(t, rt); last != "1" {
 		t.Errorf("last panel focus = %s, want the workspace's own panel asked for", last)
 	}
 }

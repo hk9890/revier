@@ -312,7 +312,7 @@ func TestAShellTabOfALinkIsTheSSHPanel(t *testing.T) {
 
 // twoWorkspaces is agentProject and a second project, each with its home
 // open, holding the given panels.
-func twoWorkspaces(t *testing.T, revierPanels, otherPanels []revier.Panel) (*core.Core, *hosttest.FakeRuntime, []core.Project, revier.TargetRef, revier.TargetRef) {
+func twoWorkspaces(t *testing.T, revierPanels, otherPanels []revier.Panel) (*core.Core, *hosttest.FakeRuntime, []core.Project, revier.TargetRef) {
 	t.Helper()
 	rt := hosttest.NewRuntime("rt")
 	c := &core.Core{Runtime: rt, View: rt}
@@ -320,15 +320,15 @@ func twoWorkspaces(t *testing.T, revierPanels, otherPanels []revier.Panel) (*cor
 	other.Name, other.Path = "other", "/home/user/dev/other"
 	other.Targets[0].Runtime.Name, other.Targets[0].Runtime.Match.Title = "session:other", "^session:other$"
 	projects := []core.Project{prepared(t, agentProject()), prepared(t, other)}
-	a := rt.Add("session:revier", "", revierPanels...)
+	rt.Add("session:revier", "", revierPanels...)
 	b := rt.Add("session:other", "", otherPanels...)
-	return c, rt, projects, a, b
+	return c, rt, projects, b
 }
 
 // The key knows only the window it was pressed in. The workspace holding that
 // panel is found, with its project and target.
 func TestPanelOwnerFindsTheWorkspaceHoldingAPanel(t *testing.T) {
-	c, _, projects, _, other := twoWorkspaces(t, []revier.Panel{{ID: "1"}, {ID: "2"}}, []revier.Panel{{ID: "7"}})
+	c, _, projects, other := twoWorkspaces(t, []revier.Panel{{ID: "1"}, {ID: "2"}}, []revier.Panel{{ID: "7"}})
 
 	w, err := c.PanelOwner(context.Background(), projects, "7")
 	if err != nil {
@@ -367,7 +367,7 @@ func TestPanelOwnerTakesTheTargetThatDeclaresAnAgent(t *testing.T) {
 // Two workspaces holding one id - one per kitty process - on a runtime that
 // cannot say which the id means are refused rather than guessed at.
 func TestPanelOwnerRefusesAnIDTwoWorkspacesHold(t *testing.T) {
-	c, _, projects, _, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, []revier.Panel{{ID: "1"}})
+	c, _, projects, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, []revier.Panel{{ID: "1"}})
 
 	if _, err := c.PanelOwner(context.Background(), projects, "1"); !errors.Is(err, core.ErrAmbiguous) {
 		t.Errorf("err = %v, want ErrAmbiguous", err)
@@ -388,7 +388,7 @@ func (f finding) FindPanel(_ context.Context, _ []revier.Instance, panel revier.
 // The id a terminal key passes is the view's, so the view's finder maps it:
 // a finder on the runtime alone is not asked.
 func TestPanelOwnerAsksTheViewWhichInstanceAnIDMeans(t *testing.T) {
-	_, rt, projects, _, other := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, []revier.Panel{{ID: "1"}})
+	_, rt, projects, other := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, []revier.Panel{{ID: "1"}})
 
 	c := &core.Core{Runtime: rt, View: finding{hosttest.NewRuntime("rt"), other}}
 	if w, err := c.PanelOwner(t.Context(), projects, "1"); err != nil || w.Ref != other {
@@ -403,7 +403,7 @@ func TestPanelOwnerAsksTheViewWhichInstanceAnIDMeans(t *testing.T) {
 // A runtime that says which instance an id means decides between two
 // workspaces holding it; one that finds nothing is named.
 func TestPanelOwnerTakesTheInstanceTheRuntimeFinds(t *testing.T) {
-	_, rt, projects, _, other := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, []revier.Panel{{ID: "1"}})
+	_, rt, projects, other := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, []revier.Panel{{ID: "1"}})
 
 	c := &core.Core{Runtime: finding{rt, other}, View: finding{rt, other}}
 	if w, err := c.PanelOwner(context.Background(), projects, "1"); err != nil || w.Project.Name != "other" || w.Ref != other {
@@ -413,7 +413,8 @@ func TestPanelOwnerTakesTheInstanceTheRuntimeFinds(t *testing.T) {
 	if _, err := c.PanelOwner(context.Background(), projects, "1"); !errors.Is(err, core.ErrNoPanel) {
 		t.Errorf("nothing found: err = %v, want ErrNoPanel", err)
 	}
-	c = &core.Core{Runtime: finding{rt, rt.Add("a kitty window of no project", "")}, View: finding{rt, rt.Add("a kitty window of no project", "")}}
+	loose := rt.Add("a kitty window of no project", "")
+	c = &core.Core{Runtime: finding{rt, loose}, View: finding{rt, loose}}
 	if _, err := c.PanelOwner(context.Background(), projects, "1"); !errors.Is(err, core.ErrNoWorkspace) {
 		t.Errorf("found in no workspace: err = %v, want ErrNoWorkspace", err)
 	}
@@ -426,7 +427,7 @@ func tabAtPanel(c *core.Core, projects []core.Project, panel revier.PanelID, dir
 
 // A key pressed in a workspace opens its tab there, and nothing beside it.
 func TestPlaceTabAtAPanelInAWorkspaceOpensThere(t *testing.T) {
-	c, rt, projects, _, other := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, []revier.Panel{{ID: "7"}})
+	c, rt, projects, other := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, []revier.Panel{{ID: "7"}})
 
 	placed, err := tabAtPanel(c, projects, "7", "", core.OutsideTab)
 	if err != nil || placed.Outside {
@@ -441,7 +442,7 @@ func TestPlaceTabAtAPanelInAWorkspaceOpensThere(t *testing.T) {
 // refused: with outside "tab" it opens a plain tab of the runtime's own shell
 // beside the window, in --dir, and goes to it.
 func TestPlaceTabOutsideAWorkspaceOpensAPlainTab(t *testing.T) {
-	c, rt, projects, _, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, nil)
+	c, rt, projects, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, nil)
 	loose := rt.Add("a kitty window of no project", "", revier.Panel{ID: "9"})
 
 	notes := t.TempDir()
@@ -469,7 +470,7 @@ func TestPlaceTabOutsideAWorkspaceOpensAPlainTab(t *testing.T) {
 
 // With outside "none" the key does nothing there, and that is no failure.
 func TestPlaceTabOutsideAWorkspaceWithNoneDoesNothing(t *testing.T) {
-	c, rt, projects, _, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, nil)
+	c, rt, projects, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, nil)
 	rt.Add("a kitty window of no project", "", revier.Panel{ID: "9"})
 
 	if placed, err := tabAtPanel(c, projects, "9", "", core.OutsideNone); err != nil || !placed.Outside {
@@ -491,7 +492,7 @@ var outsideAgents = []core.NamedAgent{
 // project with outside "agent", and returns the one tab it opened, in dir.
 func keyOutside(t *testing.T, kind revier.PanelKind, agent string, agents []core.NamedAgent) (revier.PanelSpec, error) {
 	t.Helper()
-	c, rt, projects, _, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, nil)
+	c, rt, projects, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, nil)
 	loose := rt.Add("a kitty window of no project", "", revier.Panel{ID: "9"})
 	dir := t.TempDir()
 	placed, err := c.PlaceTab(context.Background(), projects, core.TabRequest{Kind: kind, Panel: "9", Dir: dir, Outside: core.OutsideKey{Outside: core.OutsideAgent, Agent: agent, Agents: agents}})
@@ -590,7 +591,7 @@ func TestOutsideKeyRefusalIsTheRefusalOfThePress(t *testing.T) {
 // key's own fallback runs: a panel the runtime does not hold, a plain tab
 // that does not open, and no runtime at all.
 func TestPlaceTabAtAPanelReturnsEveryOtherFailure(t *testing.T) {
-	c, rt, projects, _, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, nil)
+	c, rt, projects, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, nil)
 	if _, err := tabAtPanel(c, projects, "42", "", core.OutsideTab); !errors.Is(err, core.ErrNoPanel) {
 		t.Errorf("unknown panel: err = %v, want ErrNoPanel", err)
 	}
@@ -611,7 +612,7 @@ func TestPlaceTabAtAPanelReturnsEveryOtherFailure(t *testing.T) {
 
 // An id no workspace holds is named.
 func TestPanelOwnerNamesAnUnknownPanel(t *testing.T) {
-	c, _, projects, _, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, nil)
+	c, _, projects, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, nil)
 
 	_, err := c.PanelOwner(context.Background(), projects, "42")
 	if !errors.Is(err, core.ErrNoPanel) || !strings.Contains(err.Error(), "42") {

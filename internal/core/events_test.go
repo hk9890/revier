@@ -17,9 +17,8 @@ import (
 
 func TestAPressThatLaunchesIsAGoEventThatSaysSo(t *testing.T) {
 	recorded := recording(t)
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm"), Ledger: &ledger{}}
 
-	c.Ledger = &ledger{}
 	if _, _, err := c.ActivateWaiting(context.Background(), prepared(t, project()), "home", nil); err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
 	}
@@ -34,14 +33,12 @@ func TestAPressThatLaunchesIsAGoEventThatSaysSo(t *testing.T) {
 // an editor that takes its time must not stand behind a press made while it
 // came up.
 func TestAGoEventCarriesTheTimeOfThePress(t *testing.T) {
-	defer func(w time.Duration) { core.BindWait = w }(core.BindWait)
-	core.BindWait = 50 * time.Millisecond
+	shortBindWait(t)
 	root := t.TempDir()
 	events.Setup(root)
 	t.Cleanup(func() { events.Setup("") })
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm")}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: &ledger{}}
 
-	c.Ledger = &ledger{}
 	if _, _, err := c.ActivateWaiting(context.Background(), prepared(t, project()), "editor", nil); err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
 	}
@@ -63,7 +60,7 @@ func TestAToggleBackIsOneEventOfWhereItLanded(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty")
 	diff := rt.Add("diff:revier", "kitty")
-	c := &core.Core{Runtime: rt, View: rt}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &ledger{}}
 	p := prepared(t, revier.Project{Name: "revier", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "home", Launch: []string{"x"}, Match: revier.Match{Title: "^session:revier$"}}},
@@ -72,7 +69,6 @@ func TestAToggleBackIsOneEventOfWhereItLanded(t *testing.T) {
 	}})
 	rt.SetFocus(diff)
 
-	c.Ledger = &ledger{}
 	if _, _, err := c.ActivateWaiting(context.Background(), p, "diff", nil); err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
 	}
@@ -109,12 +105,10 @@ func TestAPressThatFailsOrOnlyWaitsIsNoEvent(t *testing.T) {
 func TestAPressOfATabIsAnEventOfTheTab(t *testing.T) {
 	recorded := recording(t)
 	rt, wm, _ := tabHosts(t)
-	c := &core.Core{Runtime: rt, View: rt, Window: wm}
+	c := &core.Core{Runtime: rt, View: rt, Window: wm, Ledger: &ledger{}}
 	p := prepared(t, tabProject())
-	l := &ledger{}
 
 	for range 2 {
-		c.Ledger = l
 		if _, _, err := c.ActivateWaiting(context.Background(), p, "tickets", nil); err != nil {
 			t.Fatalf("ActivateWaiting: %v", err)
 		}

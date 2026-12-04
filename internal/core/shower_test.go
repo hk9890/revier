@@ -1,7 +1,6 @@
 package core_test
 
 import (
-	"context"
 	"slices"
 	"testing"
 
@@ -10,21 +9,6 @@ import (
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/pkg/revier"
 )
-
-// viewedProject is a workspace home of the tabs tickets and agent, with agent
-// active, as the user's config.toml describes one: a tickets tab running a
-// tool, and an agent tab of an agent and a shell.
-func viewedProject() revier.Project {
-	return revier.Project{Name: "revier", Path: "/p", Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{
-			Name: "session:revier", Match: revier.Match{Title: "^session:revier$"},
-			Tabs: []revier.TargetName{"tickets", "agent"}, Active: "agent"}},
-		{Name: "tickets", Runtime: &revier.Realization{Inside: "home", Launch: []string{"taskmgr-ui"}}},
-		{Name: "agent", Runtime: &revier.Realization{Inside: "home", Panels: []revier.PanelSpec{
-			{Kind: revier.PanelAgent, Command: []string{"claude"}}, {Kind: revier.PanelShell},
-		}}},
-	}}
-}
 
 // viewed is a runtime that draws nothing, as hc, and a view that draws it in
 // windows of its own, as kitty over hc.
@@ -341,32 +325,6 @@ func TestAKeyInAViewWindowOfNoWorkspaceOpensTheViewsTab(t *testing.T) {
 	if len(view.Beside) != 1 || view.Beside[0].Panel != "7" {
 		t.Errorf("beside = %+v, want a tab beside window 7", view.Beside)
 	}
-}
-
-// osWindowView is FakeView whose windows are OS windows the window host wm
-// lists by the instance's title, as the kitty view's are under GNOME.
-type osWindowView struct {
-	*hosttest.FakeView
-	wm      *hosttest.Fake
-	windows map[string]revier.TargetRef
-}
-
-func (v *osWindowView) Capabilities() revier.Capabilities {
-	return revier.Capabilities{OSWindows: true}
-}
-
-func (v *osWindowView) Show(ctx context.Context, inst revier.Instance, open bool) (bool, error) {
-	opened, err := v.FakeView.Show(ctx, inst, open)
-	if opened {
-		v.windows[inst.Ref.ID] = v.wm.AddInstance(revier.Instance{Title: inst.Title, Class: "kitty"})
-	}
-	return opened, err
-}
-
-func (v *osWindowView) closeWindow(ref revier.TargetRef) {
-	v.CloseWindow(ref)
-	v.wm.Remove(v.windows[ref.ID])
-	delete(v.windows, ref.ID)
 }
 
 // A view window that opens again over a live workspace is a window revier

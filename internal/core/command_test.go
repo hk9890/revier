@@ -76,15 +76,6 @@ func commandDesktop(l *ledger) (*core.Core, *hosttest.Fake, *run, revier.TargetR
 	return &core.Core{Runtime: rt, View: rt, Window: wm, Run: r.Run, Ledger: l}, wm, r, chrome
 }
 
-// longBindWait makes a press that waits for a window wait an hour, so a
-// press that returns at once is shown to wait for none.
-func longBindWait(t *testing.T) {
-	t.Helper()
-	was := core.BindWait
-	core.BindWait = time.Hour
-	t.Cleanup(func() { core.BindWait = was })
-}
-
 // A press runs the rendered argv in the project's directory, and returns at
 // once. It records the run and the project, writes no launch, and leaves
 // another target's pending launch as it was.

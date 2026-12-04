@@ -3,7 +3,6 @@ package core_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -372,12 +371,7 @@ func TestToggleBackIgnoresOtherHostsIDs(t *testing.T) {
 	wm.SetFocus(wmRef)
 
 	c := &core.Core{Runtime: rt, View: rt, Window: wm}
-	p := revier.Project{Name: "revier", Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{
-			Name: "home", Launch: []string{"x"}, Match: revier.Match{Title: "^session:revier$"}}},
-		{Name: "diff", Key: "ctrl-shift-d", Runtime: &revier.Realization{
-			Name: "diff", Launch: []string{"x"}, Match: revier.Match{Title: "^diff:revier$"}}},
-	}}
+	p := osWindowProject()
 
 	res, err := press(context.Background(), c, prepared(t, p), "diff")
 	if err != nil {
@@ -400,12 +394,7 @@ func TestToggleBackWorksOnRuntimeWhenItIsTheAuthority(t *testing.T) {
 	rt.SetFocus(diffRef)
 
 	c := &core.Core{Runtime: rt, View: rt}
-	p := revier.Project{Name: "revier", Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{
-			Name: "home", Launch: []string{"x"}, Match: revier.Match{Title: "^session:revier$"}}},
-		{Name: "diff", Key: "ctrl-shift-d", Runtime: &revier.Realization{
-			Name: "diff", Launch: []string{"x"}, Match: revier.Match{Title: "^diff:revier$"}}},
-	}}
+	p := osWindowProject()
 
 	res, err := press(context.Background(), c, prepared(t, p), "diff")
 	if err != nil {
@@ -426,12 +415,7 @@ func TestAToggleBackNamesHomeAsWhereItLanded(t *testing.T) {
 	diffRef := rt.Add("diff:revier", "kitty")
 	// The ledger records where each press landed.
 	c := &core.Core{Runtime: rt, View: rt, Ledger: &ledger{}}
-	p := prepared(t, revier.Project{Name: "revier", Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{
-			Name: "home", Launch: []string{"x"}, Match: revier.Match{Title: "^session:revier$"}}},
-		{Name: "diff", Key: "ctrl-shift-d", Runtime: &revier.Realization{
-			Name: "diff", Launch: []string{"x"}, Match: revier.Match{Title: "^diff:revier$"}}},
-	}})
+	p := prepared(t, osWindowProject())
 	pressDiff := func() core.Result {
 		t.Helper()
 		res, err := press(context.Background(), c, p, "diff")
@@ -777,16 +761,12 @@ func TestClaimBounds(t *testing.T) {
 			wm.AddInstance(inst)
 		}
 		c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &ledger{st: state.State{Launch: &l}}}
-		survey := func() core.Report {
-			r := c.Survey(context.Background(), projects)
-			return r
-		}
-		c.Settle(survey(), projects, now)
+		c.Settle(survey(t, c, projects, nil), projects, now)
 		var refs []revier.TargetRef
 		for _, inst := range appear {
 			refs = append(refs, wm.AddInstance(inst))
 		}
-		return c.Settle(survey(), projects, now), refs
+		return c.Settle(survey(t, c, projects, nil), projects, now), refs
 	}
 	claimed := func(st *state.State) bool {
 		return len(st.Bound["revier"]) > 0 || len(st.Attached["revier"]) > 0
@@ -850,17 +830,13 @@ func TestClaimSkipsAWindowAnotherProjectHolds(t *testing.T) {
 		wm.Add("old", "x")
 		led := &ledger{st: state.State{Launch: &l}}
 		c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: led}
-		survey := func() core.Report {
-			r := c.Survey(context.Background(), projects)
-			return r
-		}
-		c.Settle(survey(), projects, now)
+		c.Settle(survey(t, c, projects, nil), projects, now)
 		var refs []revier.TargetRef
 		for _, inst := range appear {
 			refs = append(refs, wm.AddInstance(inst))
 		}
 		hold(&led.st, holder, refs[0])
-		return c.Settle(survey(), projects, now), refs
+		return c.Settle(survey(t, c, projects, nil), projects, now), refs
 	}
 	code := revier.Instance{Title: "", Class: "code"}
 	stray := revier.Instance{Title: "Pull requests", Class: "chromium"}
@@ -902,8 +878,7 @@ func TestAnActionsClaimSkipsAWindowItsProjectBound(t *testing.T) {
 			led := &ledger{st: state.State{Launch: &state.Launch{Project: "revier", At: now.Add(-time.Second)}}}
 			c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: led}
 			settle := func() *state.State {
-				r := c.Survey(t.Context(), projects)
-				return c.Settle(r, projects, now)
+				return c.Settle(survey(t, c, projects, nil), projects, now)
 			}
 			settle()
 			editor := wm.AddInstance(revier.Instance{Title: "", Class: "code"})
@@ -972,7 +947,6 @@ func unnamedRuntime(t *testing.T, pid int) *hosttest.FakeRuntime {
 	rt := hosttest.NewRuntime("rt")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	rt.AddInstance(revier.Instance{
-		Ref:    revier.TargetRef{Host: "rt", ID: "1"},
 		PID:    pid,
 		Panels: []revier.Panel{{ID: "1", Kind: revier.PanelTool, Title: "claude"}},
 	})
@@ -986,7 +960,6 @@ func TestAnUnnamedRuntimeWindowTakesTheWindowManagersTitle(t *testing.T) {
 	rt := unnamedRuntime(t, 4242)
 	wm := hosttest.New("wm")
 	wm.AddInstance(revier.Instance{
-		Ref:   revier.TargetRef{Host: "wm", ID: "w1"},
 		Title: "session:revier", Class: "kitty", PID: 4242,
 	})
 	c := &core.Core{Runtime: rt, View: rt, Window: wm, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
@@ -1010,7 +983,6 @@ func TestGoRaisesAnUnnamedWindowInsteadOfOpeningASecond(t *testing.T) {
 	rt := unnamedRuntime(t, 4242)
 	wm := hosttest.New("wm")
 	wm.AddInstance(revier.Instance{
-		Ref:   revier.TargetRef{Host: "wm", ID: "w1"},
 		Title: "session:revier", Class: "kitty", PID: 4242,
 	})
 	c := &core.Core{Runtime: rt, View: rt, Window: wm}
@@ -1033,13 +1005,12 @@ func TestGoRaisesAnUnnamedWindowInsteadOfOpeningASecond(t *testing.T) {
 func TestTwoWindowsOfOneProcessAreLeftUnidentified(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
-	for _, id := range []string{"1", "2"} {
-		rt.AddInstance(revier.Instance{Ref: revier.TargetRef{Host: "rt", ID: id}, PID: 4242})
+	for range 2 {
+		rt.AddInstance(revier.Instance{PID: 4242})
 	}
 	wm := hosttest.New("wm")
-	for i, title := range []string{"session:revier", "session:setup"} {
+	for _, title := range []string{"session:revier", "session:setup"} {
 		wm.AddInstance(revier.Instance{
-			Ref:   revier.TargetRef{Host: "wm", ID: fmt.Sprintf("w%d", i)},
 			Title: title, Class: "kitty", PID: 4242,
 		})
 	}
@@ -1057,13 +1028,11 @@ func TestTwoWindowsOfOneProcessAreLeftUnidentified(t *testing.T) {
 func TestANamedSiblingWindowDoesNotHideTheUnnamedOne(t *testing.T) {
 	rt := unnamedRuntime(t, 4242)
 	rt.AddInstance(revier.Instance{
-		Ref:   revier.TargetRef{Host: "rt", ID: "2", Title: "tickets:revier"},
 		Title: "tickets:revier", PID: 4242,
 	})
 	wm := hosttest.New("wm")
 	for _, title := range []string{"tickets:revier", "session:revier"} {
 		wm.AddInstance(revier.Instance{
-			Ref:   revier.TargetRef{Host: "wm", ID: title},
 			Title: title, Class: "kitty", PID: 4242,
 		})
 	}
@@ -1091,7 +1060,6 @@ func TestAnUnlistedNamedSiblingLeavesTheUnnamedOneUnidentified(t *testing.T) {
 			wm := hosttest.New("wm")
 			for n := range named {
 				rt.AddInstance(revier.Instance{
-					Ref:   revier.TargetRef{Host: "rt", ID: fmt.Sprint(n + 2), Title: "tickets:revier"},
 					Title: "tickets:revier", PID: 4242,
 				})
 				if n > 0 {
@@ -1111,8 +1079,8 @@ func TestAnUnlistedNamedSiblingLeavesTheUnnamedOneUnidentified(t *testing.T) {
 	}
 }
 
-// With no window host there is nothing to ask, and the behaviour is what it
-// was: an unnamed window stays unidentified.
+// With no window host there is nothing to ask: an unnamed window stays
+// unidentified.
 func TestWithNoWindowHostAnUnnamedWindowStaysUnidentified(t *testing.T) {
 	c := &core.Core{Runtime: unnamedRuntime(t, 4242)}
 
@@ -1126,10 +1094,9 @@ func TestWithNoWindowHostAnUnnamedWindowStaysUnidentified(t *testing.T) {
 // have no window manager title.
 func TestARuntimeWithoutOSWindowsIsNotIdentified(t *testing.T) {
 	rt := hosttest.NewRuntime("rt") // no OSWindows capability
-	rt.AddInstance(revier.Instance{Ref: revier.TargetRef{Host: "rt", ID: "1"}, PID: 4242})
+	rt.AddInstance(revier.Instance{PID: 4242})
 	wm := hosttest.New("wm")
 	wm.AddInstance(revier.Instance{
-		Ref:   revier.TargetRef{Host: "wm", ID: "w1"},
 		Title: "session:revier", Class: "kitty", PID: 4242,
 	})
 	c := &core.Core{Runtime: rt, View: rt, Window: wm}
@@ -1171,7 +1138,6 @@ func TestProjectOfFocusedUsesTheDeclaredRules(t *testing.T) {
 func TestProjectOfFocusedMatchesARuntimeRuleOnAWindow(t *testing.T) {
 	wm := hosttest.New("wm")
 	session := wm.AddInstance(revier.Instance{
-		Ref:   revier.TargetRef{Host: "wm", ID: "w1"},
 		Title: "session:revier", Class: "kitty", PID: 4242,
 	})
 	wm.SetFocus(session)
@@ -1319,18 +1285,7 @@ func TestATerminalsNewWindowIsPlacedWhileAnotherHostCannotList(t *testing.T) {
 // one is: the workspace kitty is never the window the key was pressed in, and
 // GNOME refuses that kitty the focus.
 func TestATerminalsNewWindowIsRaisedThroughTheWindowHost(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
-	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
-	wm := hosttest.New("wm")
-	var osw revier.TargetRef
-	rt.OnOpen = func(revier.Realization) {
-		osw = wm.AddInstance(revier.Instance{Title: "session:revier", Class: "kitty", PID: 1001})
-	}
-	c := &core.Core{Runtime: rt, View: rt, Window: wm}
-
-	if _, err := press(context.Background(), c, prepared(t, project()), "home"); err != nil {
-		t.Fatalf("Go: %v", err)
-	}
+	wm, osw := openPlaced(t, project(), "home", "")
 	if !slices.Equal(wm.Focuses, []revier.TargetRef{osw}) {
 		t.Errorf("window host focuses = %v, want the new OS window %v", wm.Focuses, osw)
 	}

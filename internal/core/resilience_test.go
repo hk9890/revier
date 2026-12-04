@@ -54,7 +54,6 @@ func TestSurveyReportsARefusedTargetWithItsReason(t *testing.T) {
 	if !strings.Contains(web.Reason, "absent") {
 		t.Errorf("Reason = %q, want the template key that is missing", web.Reason)
 	}
-	// The others are untouched: this is the whole point of the change.
 	if !by["editor"].Available || !by["diff"].Available {
 		t.Errorf("the sound targets should still resolve: %+v", v.Targets)
 	}

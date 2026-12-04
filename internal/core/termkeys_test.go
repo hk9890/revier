@@ -274,8 +274,7 @@ func TestALinkToNothingRefusesTheRunAndWritesNeitherFile(t *testing.T) {
 		{revier.TermKeyState{FileDangling: "/k/revier.conf", ConfigExists: true}, "/k/revier.conf is a link to nothing"},
 		{revier.TermKeyState{FileDangling: "/k", ConfigDangling: "/k"}, "/k is a link to nothing"},
 	} {
-		state := tc.state
-		w := hosttest.NewTermWriter(state)
+		w := hosttest.NewTermWriter(tc.state)
 		c := &core.Core{TermKeys: w}
 		for _, planFor := range []func(context.Context, []core.TermKey, []core.Project, core.Chord) (core.TermKeyPlan, error){
 			c.PlanInstallTermKeys, c.PlanUninstallTermKeys,
@@ -285,14 +284,14 @@ func TestALinkToNothingRefusesTheRunAndWritesNeitherFile(t *testing.T) {
 				t.Fatal(err)
 			}
 			if plan.Refused != tc.want {
-				t.Errorf("%+v: refused %q, want %q", state, plan.Refused, tc.want)
+				t.Errorf("%+v: refused %q, want %q", tc.state, plan.Refused, tc.want)
 			}
 			if plan = c.ApplyTermKeys(context.Background(), plan); plan.Done || plan.Err != plan.Refused {
-				t.Errorf("%+v: done %v, err %q; want the refusal", state, plan.Done, plan.Err)
+				t.Errorf("%+v: done %v, err %q; want the refusal", tc.state, plan.Done, plan.Err)
 			}
 		}
 		if len(w.Calls) != 0 {
-			t.Errorf("%+v: calls = %v, want none", state, w.Calls)
+			t.Errorf("%+v: calls = %v, want none", tc.state, w.Calls)
 		}
 	}
 }

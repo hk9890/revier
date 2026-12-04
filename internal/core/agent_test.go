@@ -555,17 +555,6 @@ func TestTheAgentOfARefusedTabIsAddressedAsTheSurveyLabelsIt(t *testing.T) {
 	}
 }
 
-// goneAfterEnter is a runtime whose agent exits on the Enter of a prompt.
-type goneAfterEnter struct{ *hosttest.FakeRuntime }
-
-func (g goneAfterEnter) SendText(ctx context.Context, ref revier.TargetRef, panel revier.PanelID, text string) error {
-	err := g.FakeRuntime.SendText(ctx, ref, panel, text)
-	if text == "\r" {
-		g.Remove(ref)
-	}
-	return err
-}
-
 // An agent that exits on the prompt is gone, not still idle: the watch ends at
 // once and says so.
 func TestPromptReportsAnAgentThatExits(t *testing.T) {
@@ -574,7 +563,11 @@ func TestPromptReportsAnAgentThatExits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Runtime = goneAfterEnter{rt}
+	rt.OnSend = func(_ revier.PanelID, text string) {
+		if text == "\r" {
+			rt.Remove(a.Ref)
+		}
+	}
 
 	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrAgentGone) {
 		t.Fatalf("err = %v, want ErrAgentGone", err)

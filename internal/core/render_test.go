@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -146,10 +147,8 @@ func TestRenderArgv(t *testing.T) {
 		t.Fatalf("RenderArgv: %v", err)
 	}
 	want := []string{"wl-copy", "/p", "revier", "https://example.invalid", "plain"}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("argv[%d] = %q, want %q", i, got[i], want[i])
-		}
+	if !slices.Equal(got, want) {
+		t.Errorf("argv = %q, want %q", got, want)
 	}
 	if _, err := core.RenderArgv(p, []string{"{{.Vars.absent}}"}); err == nil {
 		t.Error("a missing key must be an error, not an empty argument")

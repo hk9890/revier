@@ -392,12 +392,11 @@ func tabPanels(rt *hosttest.FakeRuntime) [][]revier.PanelSpec {
 // project's shell, both in the agent's directory. The panel that was current
 // when the workspace opened is current again after them.
 func TestRestoreOpensTheAgentsPastTheLayoutAsAgentTabs(t *testing.T) {
-	c := &core.Core{Probes: []revier.AgentProbe{resumable()}}
 	root, worktree := t.TempDir(), t.TempDir()
+	project := "/home/user/dev/github/revier"
 
 	rt := hosttest.NewRuntime("rt")
-	c.Runtime = rt
-	c.View = rt
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	res, err := pressResuming(context.Background(), c, prepared(t, agentProject()), "home", []core.Resume{
 		{Harness: "claude", Session: "declared", Dir: root},
 		{Harness: "claude", Session: "by-hand", Dir: worktree},
@@ -407,14 +406,13 @@ func TestRestoreOpensTheAgentsPastTheLayoutAsAgentTabs(t *testing.T) {
 		t.Fatalf("ActivateWaiting: %v", err)
 	}
 	samePanels(t, "opened", rt.Opened[0].Panels, []revier.PanelSpec{
-		{Kind: revier.PanelShell, Command: []string{"zsh"}, Dir: "/home/user/dev/github/revier"},
+		{Kind: revier.PanelShell, Command: []string{"zsh"}, Dir: project},
 		{Kind: revier.PanelAgent, Title: "Claude Code", Command: []string{"claude", "--model", "opus", "--resume", "declared"}, Dir: root},
 	})
 	tabs := tabPanels(rt)
 	if len(tabs) != 2 {
 		t.Fatalf("tabs = %+v, want an agent tab for each agent past the layout", tabs)
 	}
-	project := "/home/user/dev/github/revier"
 	samePanels(t, "first tab", tabs[0], []revier.PanelSpec{
 		{Kind: revier.PanelAgent, Title: "Claude Code", Command: []string{"claude", "--model", "opus", "--resume", "by-hand"}, Dir: worktree},
 		{Kind: revier.PanelShell, Command: []string{"zsh"}, Dir: worktree},
@@ -516,10 +514,8 @@ func TestRestoreOpensTheTabAgentNewOpens(t *testing.T) {
 	c := &core.Core{Probes: []revier.AgentProbe{resumable()}}
 	restoredTab := tabPanels(restored(t, c, agentProject(), []core.Resume{{Harness: "claude"}, r}))[0]
 
-	rt := hosttest.NewRuntime("rt")
-	c = &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
-	rt.Add("session:revier", "")
-	if _, err := newAgent(t, c, prepared(t, agentProject()), "home", core.Resume{Session: "by-hand", Dir: worktree}); err != nil {
+	c, rt, p, _ := openWorkspace(t)
+	if _, err := newAgent(t, c, p, "home", core.Resume{Session: "by-hand", Dir: worktree}); err != nil {
 		t.Fatalf("NewAgent: %v", err)
 	}
 	samePanels(t, "agent new tab", tabPanels(rt)[0], restoredTab)
@@ -745,24 +741,6 @@ func TestRestoreDropsANamedAgentItsProjectNoLongerDeclares(t *testing.T) {
 	if note, want := core.AgentsNote("opened", unknown, two, nil), `opened, 3 agents not restored: the project no longer declares the named agents "review", "old"`; note != want {
 		t.Errorf("note = %q, want %q", note, want)
 	}
-}
-
-// wrapped is the agentProject as a machine that wraps every command in a
-// login shell declares it: the default agent panel runs the named agent
-// claude, and both named agents are zsh wrappers, which no probe reads.
-func wrapped(t *testing.T) core.Project {
-	t.Helper()
-	proj := agentProject()
-	proj.Targets[3].Runtime.Panels[1] = revier.PanelSpec{
-		Kind: revier.PanelAgent, Title: "Claude Code", Agent: "claude",
-		Command: []string{"zsh", "-ilc", `exec agent.sh "$@"`, "zsh"},
-	}
-	p := prepared(t, proj)
-	p.Agents = []core.NamedAgent{
-		{Name: "claude", Command: []string{"zsh", "-ilc", `exec agent.sh "$@"`, "zsh"}},
-		{Name: "dtop", Command: []string{"zsh", "-ilc", `exec dtop "$@"`, "zsh"}},
-	}
-	return p
 }
 
 // A program started by hand in a panel carries no mark, so a save records it

@@ -30,15 +30,6 @@ func marks(t *testing.T, rt *hosttest.FakeRuntime) []string {
 	return out
 }
 
-// lastPanelFocus is the panel the runtime was last asked to make current.
-func lastPanelFocus(t *testing.T, rt *hosttest.FakeRuntime) revier.PanelID {
-	t.Helper()
-	if len(rt.PanelFocuses) == 0 {
-		t.Fatal("no panel was focused")
-	}
-	return rt.PanelFocuses[len(rt.PanelFocuses)-1]
-}
-
 // The order of the tabs is the order they are opened in: the first entry
 // opens the instance under the workspace's name, and the second is the tab
 // after it. The active tab has the focus and the home mark.

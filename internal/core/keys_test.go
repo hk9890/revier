@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,11 +15,7 @@ import (
 // A desktop before revier installs a key: another program holds all three
 // chords, and none of them is revier's.
 func TestEveryWantedChordIsReportedTaken(t *testing.T) {
-	binder := hosttest.NewKeys("gnome",
-		hosttest.Custom("<Alt>space", `sh -lc "$HOME/setup/scripts/sessions/os-fzf-popup.sh"`, "start-session-selector"),
-		hosttest.Custom("<Shift><Control>u", `sh -lc "$HOME/setup/scripts/sessions/os-to-session.sh"`, "to-session-terminal"),
-		hosttest.Custom("<Shift><Control>o", `sh -lc "$HOME/setup/scripts/sessions/os-to-editor.sh"`, "to-editor-window"),
-	)
+	binder := theShellTool()
 	report := keysOf(t, binder, keyProject(t, "revier"))
 
 	if report.Desktop != "gnome" {
@@ -142,7 +139,6 @@ func TestAChordNobodyHoldsIsFree(t *testing.T) {
 }
 
 // A target one project declares is still a target revier wants a key for.
-// This is the `web` case on this machine: one project of eighty-nine has it.
 func TestAChordOneProjectDeclaresIsStillWanted(t *testing.T) {
 	only := prepared(t, revier.Project{
 		Name: "setup", Path: "/home/user/setup",
@@ -168,8 +164,8 @@ func TestAChordOneProjectDeclaresIsStillWanted(t *testing.T) {
 	}
 	// The chord two projects share names both, in configuration order.
 	home := row(t, report, "ctrl+shift+u")
-	if len(home.Projects) != 2 {
-		t.Errorf("home asked for by %v, want both projects", home.Projects)
+	if want := []revier.ProjectName{"revier", "setup"}; !slices.Equal(home.Projects, want) {
+		t.Errorf("home asked for by %v, want %v", home.Projects, want)
 	}
 }
 
@@ -208,15 +204,7 @@ func TestARefusedTargetWantsNoChord(t *testing.T) {
 // the disagreement, and refusing would make a diagnostic command fail exactly
 // when it is needed.
 func TestProjectsThatDisagreeProduceTwoMarkedRows(t *testing.T) {
-	other := prepared(t, revier.Project{
-		Name: "setup", Path: "/home/user/setup",
-		Targets: []revier.Target{
-			{
-				Name: "editor", Key: "ctrl-shift-e",
-				Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}},
-			},
-		},
-	})
+	other := editorWanting(t, "setup", "ctrl-shift-e")
 	report := keysOf(t, hosttest.NewKeys("gnome"), keyProject(t, "revier"), other)
 
 	var editors []core.KeyRow

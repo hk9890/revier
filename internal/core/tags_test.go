@@ -1,7 +1,7 @@
 package core_test
 
 import (
-	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -77,14 +77,7 @@ func TestTagsInUseIsEachTagByKeyThenValueWithItsProjects(t *testing.T) {
 		{Tag: core.Tag{Key: "type", Value: "private"}, Projects: []revier.ProjectName{"blog"}},
 		{Tag: core.Tag{Key: "type", Value: "work"}, Projects: []revier.ProjectName{"shop"}},
 	}
-	if !slices.EqualFunc(got, want, func(a, b core.TagUse) bool { return a.Tag == b.Tag && slices.Equal(a.Projects, b.Projects) }) {
-		show := func(uses []core.TagUse) []string {
-			var out []string
-			for _, u := range uses {
-				out = append(out, fmt.Sprint(u.Tag, u.Projects))
-			}
-			return out
-		}
-		t.Errorf("TagsInUse = %v, want %v", show(got), show(want))
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("TagsInUse = %+v, want %+v", got, want)
 	}
 }
