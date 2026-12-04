@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -110,9 +109,7 @@ func cmdState(out io.Writer, args []string) error {
 		st.State = record.Replay(lines, when)
 	}
 	if *asJSON {
-		enc := json.NewEncoder(out)
-		enc.SetIndent("", "  ")
-		return enc.Encode(st)
+		return printJSON(out, st)
 	}
 	printState(out, st)
 	return nil
@@ -211,7 +208,7 @@ func printMachine(w func(string, ...any), m record.Machine) {
 	for _, a := range m.Agents {
 		agents[a.Project] = append(agents[a.Project], a)
 	}
-	projects := slices.Sorted(maps.Keys(targets))
+	projects := slices.Collect(maps.Keys(targets))
 	for p := range agents {
 		if !slices.Contains(projects, p) {
 			projects = append(projects, p)

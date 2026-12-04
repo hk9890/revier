@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"slices"
 	"text/tabwriter"
 
 	usecase "github.com/hk9890/revier/internal/app"
@@ -89,18 +90,11 @@ func (a *app) link(ctx context.Context, host string, project, name revier.Projec
 		return core.Project{}, err
 	}
 	views = config.Linkable(views)
-	var on revier.Project
-	found := false
-	for _, v := range views {
-		if v.Project.Name == project {
-			on, found = v.Project, true
-			break
-		}
-	}
-	if !found {
+	i := slices.IndexFunc(views, func(v revier.ProjectView) bool { return v.Project.Name == project })
+	if i < 0 {
 		return core.Project{}, fmt.Errorf("%s has no project named %q; `revier link %s` lists what it has", host, project, host)
 	}
-	p, err := usecase.LinkProject(a.cfgRoot, a.core.Ledger, name, host, on)
+	p, err := usecase.LinkProject(a.cfgRoot, a.core.Ledger, name, host, views[i].Project)
 	if err != nil {
 		return core.Project{}, err
 	}

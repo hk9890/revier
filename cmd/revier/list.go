@@ -116,8 +116,7 @@ func cmdList(ctx context.Context, a *app, args []string) error {
 		// user's, so a list of it alone still says where to add one, under
 		// its row.
 		if err == nil && !slices.ContainsFunc(a.projects, func(p core.Project) bool { return p.File != "" }) {
-			root, _ := configRootForMessage()
-			_, _ = fmt.Fprintf(a.out, "no projects. add one under %s/<name>.toml\n", config.ProjectsDir(root))
+			_, _ = fmt.Fprintf(a.out, "no projects. add one under %s/<name>.toml\n", config.ProjectsDir(a.cfgRoot))
 		}
 	}
 	if err != nil {

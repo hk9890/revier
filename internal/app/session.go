@@ -118,11 +118,6 @@ func logSaved(stored session.Session, path string, gaps core.SessionGaps) {
 	}
 }
 
-// SaveSeen keeps s as what the surface last saw.
-func SaveSeen(stateRoot string, s session.Session) error {
-	return session.SaveSeen(stateRoot, s)
-}
-
 // Unclean reports whether revier ended without a shutdown and lost
 // something, and returns what a surface last saw when it did. It writes
 // nothing, so a dry run asks it. r is a survey in which every host here

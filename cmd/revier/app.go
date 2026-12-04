@@ -210,7 +210,3 @@ func (a *app) commit(p revier.ProjectName, apply func(s *state.State)) {
 func (a *app) goTarget(ctx context.Context, p core.Project, name revier.TargetName) (revier.TargetRef, core.Result, error) {
 	return a.core.ActivateWaiting(ctx, p, name, nil)
 }
-
-// configRootForMessage is the config root, for a message that has nowhere to
-// report an error to.
-func configRootForMessage() (string, error) { return config.Root() }

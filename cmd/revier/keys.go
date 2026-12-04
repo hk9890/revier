@@ -3,7 +3,8 @@ package main
 import (
 	"fmt"
 	"io"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -58,7 +59,7 @@ func printConflicts(w io.Writer, rows []core.KeyRow) {
 		byChord[r.Chord] = append(byChord[r.Chord], r)
 	}
 
-	for _, target := range sorted(byTarget) {
+	for _, target := range slices.Sorted(maps.Keys(byTarget)) {
 		group := byTarget[target]
 		if len(group) < 2 {
 			continue
@@ -68,7 +69,7 @@ func printConflicts(w io.Writer, rows []core.KeyRow) {
 			_, _ = fmt.Fprintf(w, "  %s asked for by: %s\n", r.Chord, names(r.Projects))
 		}
 	}
-	for _, chord := range sorted(byChord) {
+	for _, chord := range slices.Sorted(maps.Keys(byChord)) {
 		group := byChord[chord]
 		if len(group) < 2 {
 			continue
@@ -78,15 +79,6 @@ func printConflicts(w io.Writer, rows []core.KeyRow) {
 			_, _ = fmt.Fprintf(w, "  %s asked for by: %s\n", r.Target, names(r.Projects))
 		}
 	}
-}
-
-func sorted[K ~string, V any](m map[K]V) []K {
-	out := make([]K, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out
 }
 
 func dash(s string) string {
