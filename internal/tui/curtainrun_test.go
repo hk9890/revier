@@ -2,12 +2,15 @@ package tui_test
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/curtain"
@@ -141,27 +144,18 @@ func covered(ops []string) int {
 // sends each step to the curtains, and lifts them once it went well.
 func TestAFullShutdownFromThePopupRunsUnderACurtain(t *testing.T) {
 	rt, wm, c, projects, curtains := curtained(t, 2)
-	root := stateWith(t, nil)
-	m := underCurtain(t, resize(refreshed(t, c, projects, root, nil), 150, 30), curtains)
-	m, _ = press(m, "alt+q")
-	m, cmd := press(m, "enter")
-	m = run(m, cmd)
-
 	coversAtClose := -1
-	var seen *watcher
-	rt.OnClose = func(revier.TargetRef) {
+	l, dialed := fullShutdownUnder(t, rt, c, projects, curtains, func(w *watcher) {
 		coversAtClose = covered(wm.Ops())
-		seen = mainOf(t, curtains)
-		seen.waitFor(t, "the close running", func(st curtain.State) bool {
+		w.waitFor(t, "the close running", func(st curtain.State) bool {
 			return st.Mode == "shutdown" && slices.ContainsFunc(st.Rows, func(r curtain.Row) bool {
 				return r.Project == "project-01" && r.Label == "home" && r.State == curtain.RowRunning
 			})
 		})
-	}
-	m, cmd = press(m, "enter")
-	l := loopOf(t, m, cmd)
+	})
 	l.until("the shutdown's result", func(m tui.Model) bool { return strings.Contains(strings.Join(rows(m), "\n"), "Shutdown complete") })
 
+	seen := dialed()
 	if seen == nil {
 		t.Fatal("the shutdown closed nothing")
 	}
@@ -314,7 +308,7 @@ func TestAHideOnTheCurtainHidesThemAndTheWalkGoesOn(t *testing.T) {
 		deadline := time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
 			refs := curtainRefs(t, wm)
-			if len(refs) == 2 && !slices.Contains(mapValues(refs), false) {
+			if len(refs) == 2 && !slices.Contains(slices.Collect(maps.Values(refs)), false) {
 				return
 			}
 			time.Sleep(5 * time.Millisecond)
@@ -333,14 +327,6 @@ func TestAHideOnTheCurtainHidesThemAndTheWalkGoesOn(t *testing.T) {
 // faulted reports a footer that says a walk did not go well.
 func faulted(foot string) bool {
 	return strings.Contains(foot, "failed") || strings.Contains(foot, "cancelled") || strings.Contains(foot, "did not open")
-}
-
-func mapValues(m map[string]bool) []bool {
-	var out []bool
-	for _, v := range m {
-		out = append(out, v)
-	}
-	return out
 }
 
 // A popup with no curtain's launch opens no curtain.
@@ -568,4 +554,69 @@ func TestAQuitFromTheCurtainRemovesItsSocket(t *testing.T) {
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("stat %s = %v, want the socket removed", path, err)
 	}
+}
+
+// loop runs a model as a bubbletea program does: each command in a goroutine
+// of its own, and each message it answers fed to Update in turn. A walk under
+// a curtain waits on the curtain's socket beside the walk, which the batch
+// helpers, running a batch in order, would wait on forever.
+type loop struct {
+	t    *testing.T
+	m    tui.Model
+	msgs chan tea.Msg
+	done chan struct{}
+	quit bool
+}
+
+func loopOf(t *testing.T, m tui.Model, cmd tea.Cmd) *loop {
+	t.Helper()
+	l := &loop{t: t, m: m, msgs: make(chan tea.Msg), done: make(chan struct{})}
+	t.Cleanup(func() { close(l.done) })
+	l.exec(cmd)
+	return l
+}
+
+func (l *loop) exec(cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	go func() {
+		select {
+		case l.msgs <- cmd():
+		case <-l.done:
+		}
+	}()
+}
+
+// until feeds messages until cond holds, and fails the test after a while.
+func (l *loop) until(what string, cond func(tui.Model) bool) {
+	l.t.Helper()
+	deadline := time.After(5 * time.Second)
+	for !cond(l.m) {
+		select {
+		case msg := <-l.msgs:
+			l.feed(msg)
+		case <-time.After(10 * time.Millisecond):
+		case <-deadline:
+			l.t.Fatalf("waited 5s for %s", what)
+		}
+	}
+}
+
+func (l *loop) feed(msg tea.Msg) {
+	switch msg := msg.(type) {
+	case nil:
+		return
+	case tea.BatchMsg:
+		for _, c := range msg {
+			l.exec(c)
+		}
+		return
+	case tea.QuitMsg:
+		l.quit = true
+		return
+	}
+	next, cmd := l.m.Update(msg)
+	l.m = next.(tui.Model)
+	l.exec(cmd)
 }

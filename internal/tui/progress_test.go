@@ -48,9 +48,8 @@ func walkInBackground(t *testing.T, cmd tea.Cmd) (answer <-chan tea.Msg, reports
 	return out, batch[len(batch)-1]
 }
 
-// readReports feeds n reports of a walk to the model, and returns the wait
-// for the next.
-func readReports(t *testing.T, m tui.Model, wait tea.Cmd, n int) (tui.Model, tea.Cmd) {
+// readReports feeds n reports of a walk to the model.
+func readReports(t *testing.T, m tui.Model, wait tea.Cmd, n int) tui.Model {
 	t.Helper()
 	for range n {
 		if wait == nil {
@@ -58,7 +57,7 @@ func readReports(t *testing.T, m tui.Model, wait tea.Cmd, n int) (tui.Model, tea
 		}
 		m, wait = update(m, wait())
 	}
-	return m, wait
+	return m
 }
 
 var ctrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
@@ -84,7 +83,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Error("no shutdown on record when the first close ran, want it written after the save")
 	}
 	// The recheck, the save, and the editor's close begun.
-	m, _ = readReports(t, m, wait, 3)
+	m = readReports(t, m, wait, 3)
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "closing 1 of 2: editor") {
 		t.Errorf("rows = %q, want the step that runs named", body)
 	}
@@ -272,7 +271,7 @@ func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Errorf("pane = %q, want the survey before the walk said", p)
 	}
 	<-home.entered
-	m, _ = readReports(t, m, wait, 1)
+	m = readReports(t, m, wait, 1)
 	if p := pane(m); !strings.Contains(p, "Restoring") || !strings.Contains(p, "opening 1 of 2: home") {
 		t.Errorf("pane = %q, want the target that opens named", p)
 	}
@@ -325,7 +324,7 @@ func TestARestoreCancelledOnItsLastTargetCancelsTheReturnHomeAlone(t *testing.T)
 	answer, wait := walkInBackground(t, cmd)
 	<-editor.entered
 	// home before and after, and the editor begun.
-	m, _ = readReports(t, m, wait, 3)
+	m = readReports(t, m, wait, 3)
 	m, _ = send(m, ctrlC)
 	close(editor.release)
 	m, _ = update(m, <-answer)
@@ -350,7 +349,7 @@ func TestACancelledShutdownCountsTheStepsNotReachedAsOpen(t *testing.T) {
 	m, cmd := press(m, "enter")
 	answer, wait := walkInBackground(t, cmd)
 	<-editor.entered
-	m, _ = readReports(t, m, wait, 3)
+	m = readReports(t, m, wait, 3)
 	m, _ = send(m, ctrlC)
 	close(editor.release)
 	m, _ = update(m, <-answer)
@@ -378,7 +377,7 @@ func TestAShutdownWaitingForWhatItClosedSaysSo(t *testing.T) {
 	m, cmd := press(m, "enter")
 	answer, wait := walkInBackground(t, cmd)
 	// The recheck, the save, two steps before and after, and the wait.
-	m, _ = readReports(t, m, wait, 7)
+	m = readReports(t, m, wait, 7)
 	if sub := lines(m)[2]; !strings.Contains(sub, "Shutting down: wait until it ends") {
 		t.Errorf("subtitle = %q, want it said to wait until the shutdown ends", sub)
 	}
@@ -414,7 +413,7 @@ func TestAShutdownCancelledDuringItsLastCloseQuitsAsAFullOne(t *testing.T) {
 	answer, wait := walkInBackground(t, cmd)
 	<-home.entered
 	// The recheck, the save, the editor before and after, and the home begun.
-	m, _ = readReports(t, m, wait, 5)
+	m = readReports(t, m, wait, 5)
 	m, _ = send(m, ctrlC)
 	close(home.release)
 	m, quit := update(m, <-answer)
@@ -497,7 +496,7 @@ func TestARestoreInProgressClaimsNoStateItHasNotRead(t *testing.T) {
 	answer, wait := walkInBackground(t, cmd)
 	<-editor.entered
 	// home before and after, and the editor begun.
-	m, _ = readReports(t, m, wait, 3)
+	m = readReports(t, m, wait, 3)
 	p := pane(m)
 	if !strings.Contains(p, "opened") || !strings.Contains(p, "claude") {
 		t.Errorf("pane = %q, want home opened and its agent named", p)

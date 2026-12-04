@@ -276,9 +276,7 @@ func TestRefreshIssuesOneInstancesCallPerHost(t *testing.T) {
 // the same run-or-raise `revier go home` does, and does not stop at the list.
 func TestEnterOnAProjectOpensItsHome(t *testing.T) {
 	rt, wm, c, projects := world(t, 2)
-	for i := range projects {
-		projects[i].Path = t.TempDir() // Enter opens only a directory that is there
-	}
+	checkedOut(t, projects)
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)
 	m, _ = press(m, "0")
 	m, _ = press(m, "0") // project-00, whose home is not running
@@ -499,7 +497,7 @@ func TestASecondClickOnATargetAfterTheWindowRunsNothing(t *testing.T) {
 // Enter on a target is core.ActivateWaiting: the same run-or-raise the CLI does, and the
 // next refresh shows the result.
 func TestEnterOnATargetRunsGo(t *testing.T) {
-	rt, wm, c, projects := world(t, 2)
+	_, wm, c, projects := world(t, 2)
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)
 	m, _ = press(m, "alt+t") // project-01, the running one, is first
 	m, _ = press(m, "down")  // editor
@@ -518,7 +516,6 @@ func TestEnterOnATargetRunsGo(t *testing.T) {
 	if view := drawn(m); !strings.Contains(view, "editor") || !strings.Contains(view, "running") {
 		t.Errorf("after Go the editor should show running:\n%s", view)
 	}
-	_ = rt
 }
 
 // Typing narrows the list by name; backspace widens it; esc clears it.
@@ -568,8 +565,7 @@ func TestSurveyErrorIsShownNotFatal(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)
 	rt.InstancesErr = fmt.Errorf("kitty went away")
-	next, _ := m.Update(m.Survey()())
-	m = next.(tui.Model)
+	m, _ = update(m, m.Survey()())
 	if view := drawn(m); !strings.Contains(view, "kitty went away") || !strings.Contains(view, "project-00") {
 		t.Errorf("want the error in the footer and the rows kept:\n%s", view)
 	}
@@ -683,8 +679,7 @@ func TestPollingBindsALaunchedTargetByClass(t *testing.T) {
 	st.Launch = &state.Launch{Project: "project-00", Target: "editor", At: time.Now().Add(-20 * time.Second)}
 	_ = st.Save(root)
 	// The editor's class, a title the rule does not match yet.
-	unsettled := wm.AddInstance(revier.Instance{Title: "", Class: "code-project-00"})
-	unsettled.Title = ""
+	unsettled := wm.AddInstance(revier.Instance{Class: "code-project-00"})
 	m = survey(m)
 
 	got, _ := state.Load(root)
@@ -1004,9 +999,8 @@ func TestFooterNamesTheHighlightedProjectsTargetKeys(t *testing.T) {
 }
 
 // Every key hint is drawn in the help colour: a target's key on its pane row,
-// the footer's keys and the help screen's key column. They were two colours,
-// and a key that changes colour by where it stands reads as two kinds of
-// thing.
+// the footer's keys and the help screen's key column. A key that changes
+// colour by where it stands reads as two kinds of thing.
 func TestEveryKeyHintIsTheHelpColour(t *testing.T) {
 	inColour(t)
 
@@ -1083,7 +1077,7 @@ func TestEveryRowsCountStandsUnderItsTotal(t *testing.T) {
 // A name cut to its column ends in a mark: a cut with none reads as the whole
 // name, and a wrong name is how the wrong editor opens.
 func TestACutNameEndsInAMark(t *testing.T) {
-	_, _, c, projects := longNamedWorld(t)
+	c, projects := longNamedWorld(t)
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)
 	if whole := rows(resize(m, 80, 20))[0]; !strings.Contains(whole, longName) {
 		t.Errorf("80 columns: row = %q, want the whole name", whole)
@@ -1314,21 +1308,19 @@ func TestEscHidesThePopupAndTheRaiseSurveysAgain(t *testing.T) {
 		t.Fatalf("after esc: cmd %v, hidden %v; want the popup hidden and no quit", cmd, wm.Hidden)
 	}
 	// The survey that was running answers: the chain ends there.
-	next, cmd := m.Update(m.Survey()())
-	if schedules(next.(tui.Model), cmd) {
+	m, cmd = update(m, m.Survey()())
+	if schedules(m, cmd) {
 		t.Error("a survey answered while hidden scheduled the next one")
 	}
-	m = next.(tui.Model)
 	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(config.ProjectsDir(root), "written-while-hidden.toml"), []byte("path = \"/p/written\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if next, cmd = m.Update(tea.FocusMsg{}); cmd == nil {
+	if m, cmd = update(m, tea.FocusMsg{}); cmd == nil {
 		t.Fatal("the raise read nothing")
 	}
-	m = next.(tui.Model)
 	// The raise also asks what the agents said: the reload answers beside it.
 	if m, cmd = deliver(m, cmd); cmd == nil {
 		t.Fatal("the raise started no survey")
@@ -1354,14 +1346,7 @@ func TestEscHidesThePopupAndTheRaiseSurveysAgain(t *testing.T) {
 // and the surveys resume. The messages are the ones bubbletea itself makes of
 // those bytes, so its next version cannot change them unseen.
 func TestAFocusReportWithAMouseReportBehindItIsTheRaise(t *testing.T) {
-	var read []tea.Msg
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	program := tea.NewProgram(recorder{&read}, tea.WithContext(ctx), tea.WithoutSignalHandler(),
-		tea.WithInput(strings.NewReader("\x1b[I\x1b[<35;10;10M")), tea.WithOutput(io.Discard))
-	if _, err := program.Run(); err != nil {
-		t.Fatalf("bubbletea read no mouse report behind the focus report: %v", err)
-	}
+	read := readInput(t, strings.NewReader("\x1b[I\x1b[<35;10;10M"), "mouse report behind the focus report")
 
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, wm, c, projects := world(t, 3)
@@ -1370,18 +1355,16 @@ func TestAFocusReportWithAMouseReportBehindItIsTheRaise(t *testing.T) {
 	m, hide := press(m, "esc")
 	m = run(m, hide)
 	// The survey that was running answers: the chain ends there.
-	next, cmd := m.Update(m.Survey()())
-	if schedules(next.(tui.Model), cmd) {
+	m, cmd := update(m, m.Survey()())
+	if schedules(m, cmd) {
 		t.Fatal("a survey answered while hidden scheduled the next one")
 	}
-	m = next.(tui.Model)
 
 	var reload tea.Cmd
 	for _, msg := range read {
-		if next, cmd = m.Update(msg); cmd != nil && reload == nil {
+		if m, cmd = update(m, msg); cmd != nil && reload == nil {
 			reload = cmd
 		}
-		m = next.(tui.Model)
 	}
 	if reload == nil {
 		t.Fatalf("the raise read nothing; bubbletea handed over %#v", read)
@@ -1402,10 +1385,9 @@ func TestTheSpinnerStopsWhileThePopupIsHidden(t *testing.T) {
 	wm.Add("revier", core.PopupClass)
 	c.Probes[0].(*hosttest.FakeProbe).State.Status = revier.StatusRunning
 	m := survey(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup())
-	if next, cmd := m.Update(tui.Spin()); cmd == nil {
+	m, cmd := update(m, tui.Spin())
+	if cmd == nil {
 		t.Fatal("a working agent on a shown surface scheduled no spin")
-	} else {
-		m = next.(tui.Model)
 	}
 
 	m, hide := press(m, "esc")
@@ -1738,9 +1720,8 @@ func TestTheWheelOverThePaneScrollsThePane(t *testing.T) {
 	}
 }
 
-// topRow is the name of the first project on screen, and selectedName the one
-// under the cursor. Both read the rendered surface, so they see what the
-// viewport actually shows.
+// topRow is the name of the first project row on screen, read off the
+// rendered surface.
 func topRow(t *testing.T, m tui.Model) string {
 	t.Helper()
 	for _, line := range rows(m) {
@@ -1793,7 +1774,7 @@ func TestTheListScrollsByOneRowNotByAPage(t *testing.T) {
 
 	// Consecutive presses may move the top row by one project or by none.
 	// A page flip moves it by a screenful.
-	full := projectOrder(t, m)
+	full := projectOrder()
 	for i := 1; i < len(seen); i++ {
 		step := full[seen[i]] - full[seen[i-1]]
 		if step < 0 || step > 1 {
@@ -1806,17 +1787,10 @@ func TestTheListScrollsByOneRowNotByAPage(t *testing.T) {
 	}
 }
 
-// projectOrder is every project by its place in the list, taken from the
-// model rather than from the screen, so it covers rows that scrolled away.
-func projectOrder(t *testing.T, m tui.Model) map[string]int {
-	t.Helper()
-	out := map[string]int{}
-	for i := range 12 {
-		out[fmt.Sprintf("project-%02d", i)] = 0
-	}
-	// The surface sorts attention first, then config order. world gives the
-	// last project the attention, so it leads and the rest follow in order.
-	out["project-11"] = 0
+// projectOrder is the place of every project in world's list: project-11 has
+// the attention and leads, the rest follow in config order.
+func projectOrder() map[string]int {
+	out := map[string]int{"project-11": 0}
 	for i := range 11 {
 		out[fmt.Sprintf("project-%02d", i)] = i + 1
 	}
@@ -1974,15 +1948,7 @@ func TestAMouseReportCutByAReadTypesNothing(t *testing.T) {
 	empty := query(m)
 
 	for _, tail := range []string{"<35;31;40M", "<35;107;28M", "<0;12;7m"} {
-		var read []tea.Msg
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		program := tea.NewProgram(recorder{&read}, tea.WithContext(ctx), tea.WithoutSignalHandler(),
-			tea.WithInput(&reads{"\x1b[", tail}), tea.WithOutput(io.Discard))
-		_, err := program.Run()
-		cancel()
-		if err != nil {
-			t.Fatalf("bubbletea read no mouse report out of %q cut after its first two bytes: %v", tail, err)
-		}
+		read := readInput(t, &reads{"\x1b[", tail}, fmt.Sprintf("mouse report out of %q cut after its first two bytes", tail))
 		for _, msg := range read {
 			m, _ = update(m, msg)
 		}
@@ -2004,14 +1970,7 @@ func TestAConsoleFunctionKeyTypesNothing(t *testing.T) {
 	_, _, c, projects := world(t, 3)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
 
-	var read []tea.Msg
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	program := tea.NewProgram(recorder{&read}, tea.WithContext(ctx), tea.WithoutSignalHandler(),
-		tea.WithInput(&reads{"\x1b[[A", "\x1b[[E", "B", "\x1b[<35;1;1M"}), tea.WithOutput(io.Discard))
-	if _, err := program.Run(); err != nil {
-		t.Fatal(err)
-	}
+	read := readInput(t, &reads{"\x1b[[A", "\x1b[[E", "B", "\x1b[<35;1;1M"}, "console function keys")
 	for _, msg := range read {
 		m, _ = update(m, msg)
 	}

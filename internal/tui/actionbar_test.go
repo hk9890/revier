@@ -172,7 +172,7 @@ func TestTheNewProjectScreenNamesItsOwnHomeAndTheSharedTargets(t *testing.T) {
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "~/dev/widget")
 
-	body := strings.Join(lines(m), "\n")
+	body := screen(m)
 	if !strings.Contains(body, "its own home and shared targets: browser") {
 		t.Errorf("screen = %q, want its own home and the shared targets named", body)
 	}
@@ -198,7 +198,7 @@ func TestTheNewProjectScreenNamesTheSharedTargetsWhenOneIsHome(t *testing.T) {
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "~/dev/widget")
 
-	body := strings.Join(lines(m), "\n")
+	body := screen(m)
 	if !strings.Contains(body, "with the shared targets: home") || strings.Contains(body, "its own home") {
 		t.Errorf("screen = %q, want the shared targets alone named", body)
 	}
@@ -222,7 +222,7 @@ func TestAnAltChordTypesNothing(t *testing.T) {
 	if head := barLine(m); !strings.Contains(head, "Add a project") {
 		t.Fatalf("top line = %q, want the new-project screen still up", head)
 	}
-	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "❯ /tmp/w\n") {
+	if body := screen(m); !strings.Contains(body, "❯ /tmp/w\n") {
 		t.Errorf("screen = %q, want the path as typed and no letter of an alt chord", body)
 	}
 }
@@ -240,7 +240,7 @@ func TestAMissingFullPathIsCreatedAfterAsking(t *testing.T) {
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, dir)
 	m, _ = press(m, "enter")
-	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "is not there") {
+	if body := screen(m); !strings.Contains(body, "is not there") {
 		t.Fatalf("screen = %q, want the folder asked about", body)
 	}
 	m, _ = press(m, "esc")
@@ -278,7 +278,7 @@ func TestANameIsAddedInTheChosenFolder(t *testing.T) {
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "widget")
 	m, _ = press(m, "enter")
-	body := strings.Join(lines(m), "\n")
+	body := screen(m)
 	if p, h := strings.Index(body, "/p/widget"), strings.Index(body, "~/widget  (already there)"); p < 0 || h < p {
 		t.Fatalf("screen = %q, want /p, where both projects live, over ~", body)
 	}
@@ -306,11 +306,11 @@ func TestANameInAMissingFolderIsAsked(t *testing.T) {
 	m = typeInto(m, "widget")
 	m, _ = press(m, "enter")
 	m, _ = press(m, "enter")
-	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "is not there") || !strings.Contains(body, "   /p/widget\n") {
+	if body := screen(m); !strings.Contains(body, "is not there") || !strings.Contains(body, "   /p/widget\n") {
 		t.Fatalf("screen = %q, want the folder asked about", body)
 	}
 	m, _ = press(m, "esc")
-	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "~/widget") {
+	if body := screen(m); !strings.Contains(body, "~/widget") {
 		t.Errorf("screen = %q, want the folders back", body)
 	}
 }
@@ -330,18 +330,18 @@ func TestTabCompletesADirectory(t *testing.T) {
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, base+"/")
-	body := strings.Join(lines(m), "\n")
+	body := screen(m)
 	if !strings.Contains(body, base+"/beta") || strings.Contains(body, ".hidden") {
 		t.Errorf("screen = %q, want the subdirectories without the hidden one", body)
 	}
 	m = typeInto(m, "a")
 	m, _ = press(m, "tab")
-	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "❯ "+base+"/alp\n") {
+	if body := screen(m); !strings.Contains(body, "❯ "+base+"/alp\n") {
 		t.Fatalf("screen = %q, want the shared part completed", body)
 	}
 	m, _ = press(m, "down")
 	m, _ = press(m, "tab")
-	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "❯ "+base+"/alpha/\n") {
+	if body := screen(m); !strings.Contains(body, "❯ "+base+"/alpha/\n") {
 		t.Errorf("screen = %q, want the chosen directory taken", body)
 	}
 }
@@ -359,12 +359,12 @@ func TestACloneURLWritesTheProjectAndClones(t *testing.T) {
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "git@github.com:owner/widget.git")
 	m, _ = press(m, "enter")
-	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "/p/widget") || !strings.Contains(body, "~/widget") {
+	if body := screen(m); !strings.Contains(body, "/p/widget") || !strings.Contains(body, "~/widget") {
 		t.Fatalf("screen = %q, want each folder with the clone's directory in it", body)
 	}
 	m, _ = press(m, "down")
 	m, cmd := press(m, "enter")
-	if body := strings.Join(lines(m), "\n"); cmd != nil || !strings.Contains(body, "is not there") {
+	if body := screen(m); cmd != nil || !strings.Contains(body, "is not there") {
 		t.Fatalf("screen = %q, want the clone asked about first", body)
 	}
 	m, cmd = press(m, "enter")
@@ -479,15 +479,15 @@ func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 	if head := barLine(m); !strings.Contains(head, "Help") {
 		t.Fatalf("top line = %q after alt+h, want the help screen", head)
 	}
-	screen := strings.Join(lines(m), "\n")
+	help := screen(m)
 	for _, want := range []string{
 		"alt+n", "alt+r", "alt+s", "alt+q", "alt+c", "alt+h", "alt+e", "alt+d", "ctrl+w", "ctrl+c",
 		"ctrl+y", "sync",
 		"ctrl+shift+u", "go to home",
 		"alt+space", "open revier", "switch between the projects and the agents",
 	} {
-		if !strings.Contains(screen, want) {
-			t.Errorf("help screen does not name %q:\n%s", want, screen)
+		if !strings.Contains(help, want) {
+			t.Errorf("help screen does not name %q:\n%s", want, help)
 		}
 	}
 
@@ -690,9 +690,9 @@ func TestTheBarCarriesTheVersionAtItsRightEdge(t *testing.T) {
 	}
 }
 
-// A terminal of 130 columns holds every button and the version: the bar
-// folded its last button into the burger there, and dropped the version. The
-// shutdown's button is the sessions screen's, so the surface's bar has none.
+// A terminal of 130 columns holds every button and the version, with no
+// burger. The shutdown's button is the sessions screen's, so the surface's
+// bar has none.
 func TestThe130ColumnBarHoldsEveryButton(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	bar := barLine(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 130, 38))

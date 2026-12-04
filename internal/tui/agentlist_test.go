@@ -156,7 +156,7 @@ func TestAnAgentInAWorktreeNamesItBesideItsProject(t *testing.T) {
 	m, _, _ := listedWorld(t, 140, 20,
 		listed{project: "alpha", status: revier.StatusIdle, on: "one", dir: "/p/alpha"},
 		listed{project: "alpha", status: revier.StatusIdle, on: "two", dir: "/p/alpha/.claude/worktrees/delete-key"})
-	body := strings.Join(lines(m), "\n")
+	body := screen(m)
 	if !strings.Contains(body, "alpha · delete-key") {
 		t.Errorf("no row names the worktree:\n%s", body)
 	}
@@ -429,9 +429,7 @@ func TestTypingFiltersTheAgentList(t *testing.T) {
 	m, _, _ := listedWorld(t, 140, 30,
 		listed{project: "alpha", status: revier.StatusIdle, on: "review the parser"},
 		listed{project: "beta", status: revier.StatusIdle, on: "fix the build"})
-	for _, r := range "build" {
-		m, _ = press(m, string(r))
-	}
+	m = typeInto(m, "build")
 	if rows := listedRows(m); len(rows) != 1 || !strings.Contains(rows[0], "fix the build") {
 		t.Errorf("rows = %q, want the agent the query matches", rows)
 	}
@@ -442,9 +440,7 @@ func TestTypingFiltersTheAgentList(t *testing.T) {
 	if cmd != nil || len(listedRows(m)) != 2 {
 		t.Errorf("after esc: %d rows, command %v; want the query cleared and nothing else", len(listedRows(m)), cmd)
 	}
-	for _, r := range "beta" {
-		m, _ = press(m, string(r))
-	}
+	m = typeInto(m, "beta")
 	if rows := listedRows(m); len(rows) != 1 || !strings.Contains(rows[0], "fix the build") {
 		t.Errorf("rows = %q, want the agent of the project the query names", rows)
 	}

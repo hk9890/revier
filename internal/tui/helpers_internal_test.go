@@ -1,10 +1,32 @@
 package tui
 
 import (
+	"os"
+	"testing"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/curtain"
 )
+
+// curtainServer is a curtain server on a real socket. The runtime directory
+// is the test's own and short enough for a socket path.
+func curtainServer(t *testing.T) *curtain.Server {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "rc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	s, err := curtain.Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	return s
+}
 
 // bare is a model built field by field, as a test that needs only a few of
 // them builds it, with the screens New would give it: Model holds them by

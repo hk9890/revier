@@ -2,7 +2,6 @@ package tui_test
 
 import (
 	"context"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -57,8 +56,8 @@ func TestEnterOnACommandTargetRunsItsCommand(t *testing.T) {
 	}
 }
 
-// A session that held a target that runs a command now plans to skip it,
-// says why, and does not call it stopped.
+// A session that held a target that runs a command plans to skip it, says
+// why, and does not call it stopped.
 func TestTheRestorePlanSkipsACommandTarget(t *testing.T) {
 	c, projects, runs := commandWorld()
 	root := stateWith(t, nil)
@@ -101,17 +100,21 @@ func TestTheConfigScreenAddsACommandTarget(t *testing.T) {
 	}
 }
 
+// asCommand empties the window's fields of the editor target open in the form
+// and gives its command the run repo-web.
+func asCommand(m tui.Model) tui.Model {
+	m = clearField(downs(m, 13))             // the window's command
+	m = clearField(downs(m, 2))              // its match class
+	return typeInto(downs(m, 2), "repo-web") // the command's run
+}
+
 // A window target becomes a command target when its window's fields are
 // emptied and a run is given: the window's table goes, its comment stays, and
 // the command's table comes.
 func TestTheConfigScreenMakesAWindowTargetACommand(t *testing.T) {
 	m, root := targetsSurface(t)
 	m, _ = press(onTargetRow(m, 1), "enter")
-	m = clearField(downs(m, 13)) // the window's command
-	m = clearField(downs(m, 2))  // its match class
-	m = downs(m, 2)              // the command's run
-	m = typeInto(m, "repo-web")
-	m, _ = press(m, "enter")
+	m, _ = press(asCommand(m), "enter")
 
 	want := strings.Replace(sharedTargets, `  [target.window]
   launch = ["idea", "{{.Path}}"] # IntelliJ
@@ -132,8 +135,7 @@ func TestTheConfigScreenMakesAWindowTargetACommand(t *testing.T) {
 // written in place.
 func TestTheConfigScreenChangesACommandTarget(t *testing.T) {
 	const web = "\n[[target]]\nname = \"web\"\n  [target.command]\n  run = [\"repo-web\", \"{{.Name}}\"]\n  timeout = \"5s\"\n"
-	m, file, _ := projectSurfaceOver(t, sharedTargets+web, "path = \"/tmp/demo\"\n", hosttest.NewRuntime("rt"))
-	root := filepath.Dir(filepath.Dir(file))
+	m, root := targetsSurfaceOver(t, sharedTargets+web)
 	m, _ = press(onTargetRow(m, 3), "enter")
 	if !strings.Contains(screen(m), "repo-web {{.Name}}") {
 		t.Errorf("the form does not show the run:\n%s", screen(m))
@@ -161,9 +163,7 @@ func TestTheConfigScreenRefusesACommandItCannotWrite(t *testing.T) {
 			return typeInto(downs(m, 17), "repo-web")
 		}, "not both"},
 		{"home", func(m tui.Model) tui.Model {
-			m = clearField(downs(m, 13))
-			m = clearField(downs(m, 2))
-			m = typeInto(downs(m, 2), "repo-web")
+			m = asCommand(m)
 			for range 15 { // up to home
 				m, _ = press(m, "up")
 			}
@@ -171,16 +171,10 @@ func TestTheConfigScreenRefusesACommandItCannotWrite(t *testing.T) {
 			return m
 		}, "is no home"},
 		{"no duration", func(m tui.Model) tui.Model {
-			m = clearField(downs(m, 13))
-			m = clearField(downs(m, 2))
-			m = typeInto(downs(m, 2), "repo-web")
-			return typeInto(downs(m, 1), "soon")
+			return typeInto(downs(asCommand(m), 1), "soon")
 		}, "is no duration"},
 		{"too long", func(m tui.Model) tui.Model {
-			m = clearField(downs(m, 13))
-			m = clearField(downs(m, 2))
-			m = typeInto(downs(m, 2), "repo-web")
-			return typeInto(downs(m, 1), "1m")
+			return typeInto(downs(asCommand(m), 1), "1m")
 		}, "longer than"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

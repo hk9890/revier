@@ -26,8 +26,7 @@ func mouseAt(m tui.Model, x, y int, action leftAction) (tui.Model, tea.Cmd) {
 	msg := map[leftAction]tea.Msg{
 		leftPress: tea.MouseClickMsg(at), leftMotion: tea.MouseMotionMsg(at), leftRelease: tea.MouseReleaseMsg(at),
 	}[action]
-	next, cmd := m.Update(msg)
-	return next.(tui.Model), cmd
+	return update(m, msg)
 }
 
 // dragged is the left button pressed on one cell and moved to another, not
@@ -47,8 +46,7 @@ func TestADragFreezesTheScreenUntilRelease(t *testing.T) {
 	plain := ansi.Strip(drawn(m))
 
 	m = dragged(m, 4, top, 12, top+1)
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	m = next.(tui.Model)
+	m = resize(m, 100, 30)
 	if got := ansi.Strip(drawn(m)); got != plain {
 		t.Errorf("the screen changed during a drag:\n%s\nwant:\n%s", got, plain)
 	}
@@ -146,8 +144,7 @@ func TestAPointerBackWithNoButtonSelectsNothing(t *testing.T) {
 	top := rowTop(m)
 
 	m, _ = mouseAt(m, 4, top, leftPress)
-	next, _ := m.Update(tea.MouseMotionMsg{X: 30, Y: top + 2})
-	m = next.(tui.Model)
+	m = motion(m, 30, top+2)
 	if strings.Contains(m.View().Content, "\x1b[0;7m") {
 		t.Error("the pointer moving with no button held drew a box")
 	}
@@ -190,8 +187,8 @@ func TestOtherButtonsLeaveADragStanding(t *testing.T) {
 		tea.MouseReleaseMsg{X: 12, Y: top + 1, Button: tea.MouseRight},
 		tea.MouseWheelMsg{X: 12, Y: top + 1, Button: tea.MouseWheelDown},
 	} {
-		next, cmd := m.Update(msg)
-		m = next.(tui.Model)
+		var cmd tea.Cmd
+		m, cmd = update(m, msg)
 		if cmd != nil || drawn(m) != frozen {
 			t.Errorf("%v during a drag changed it", msg)
 		}

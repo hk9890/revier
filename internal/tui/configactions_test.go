@@ -125,7 +125,22 @@ name = "build"
 run = ["make"]
 `
 
+// lintConfig is an action that config.toml gets above syncBuildConfig.
+const lintConfig = "[[action]]\nkey = \"ctrl+l\"\nname = \"lint\"\nrun = [\"lint\"]\n\n"
+
+// buildConfig is syncBuildConfig with its first action gone.
+const buildConfig = "[[action]]\nkey = \"ctrl+b\"\nname = \"build\"\nrun = [\"make\"]\n"
+
 var buildAction = config.Action{Key: "ctrl+b", Name: "build", Run: []string{"make"}}
+
+// syncBuildSurface is the surface over a configuration root whose config.toml
+// holds syncBuildConfig, and that root.
+func syncBuildSurface(t *testing.T) (tui.Model, string) {
+	t.Helper()
+	root := configRoot(t, syncBuildConfig)
+	_, _, c, projects := world(t, 1)
+	return resize(refreshed(t, c, projects, stateWith(t, nil), []config.Action{syncAction, buildAction}), 120, 30), root
+}
 
 // renamedBuild is the action form, open on build, given a new name and key
 // and saved.
@@ -142,16 +157,13 @@ func renamedBuild(m tui.Model) tui.Model {
 // an action above it while the surface was away: the action now at the
 // form's old place is not overwritten.
 func TestTheActionFormSavesToItsActionAfterOneIsAddedAbove(t *testing.T) {
-	root := configRoot(t, syncBuildConfig)
-	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), []config.Action{syncAction, buildAction}), 120, 30)
+	m, root := syncBuildSurface(t)
 
 	m, _ = press(onActionRow(m, 1), "enter")
-	lint := "[[action]]\nkey = \"ctrl+l\"\nname = \"lint\"\nrun = [\"lint\"]\n\n"
-	m = rewritten(t, m, root, lint+syncBuildConfig)
+	m = rewritten(t, m, root, lintConfig+syncBuildConfig)
 	renamedBuild(m)
 
-	want := lint + strings.Replace(strings.Replace(syncBuildConfig, `"ctrl+b"`, `"alt+y"`, 1), `"build"`, `"compile"`, 1)
+	want := lintConfig + strings.Replace(strings.Replace(syncBuildConfig, `"ctrl+b"`, `"alt+y"`, 1), `"build"`, `"compile"`, 1)
 	if got := fileText(t, config.File(root)); got != want {
 		t.Errorf("config.toml =\n%s\nwant\n%s", got, want)
 	}
@@ -160,13 +172,10 @@ func TestTheActionFormSavesToItsActionAfterOneIsAddedAbove(t *testing.T) {
 // The form saves to the action it was opened on when the list shrank to the
 // form's old place: the edit is not added as a second action.
 func TestTheActionFormSavesToItsActionAfterOneAboveIsRemoved(t *testing.T) {
-	root := configRoot(t, syncBuildConfig)
-	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), []config.Action{syncAction, buildAction}), 120, 30)
+	m, root := syncBuildSurface(t)
 
 	m, _ = press(onActionRow(m, 1), "enter")
-	build := "[[action]]\nkey = \"ctrl+b\"\nname = \"build\"\nrun = [\"make\"]\n"
-	m = rewritten(t, m, root, build)
+	m = rewritten(t, m, root, buildConfig)
 	renamedBuild(m)
 
 	if got, want := fileText(t, config.File(root)), "[[action]]\nkey = \"alt+y\"\nname = \"compile\"\nrun = [\"make\"]\n"; got != want {
@@ -177,9 +186,7 @@ func TestTheActionFormSavesToItsActionAfterOneAboveIsRemoved(t *testing.T) {
 // An action that left config.toml while its form was open is not written:
 // the footer says so, and the form stays with what was typed.
 func TestTheActionFormRefusesAnActionThatIsGone(t *testing.T) {
-	root := configRoot(t, syncBuildConfig)
-	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), []config.Action{syncAction, buildAction}), 120, 30)
+	m, root := syncBuildSurface(t)
 
 	m, _ = press(onActionRow(m, 1), "enter")
 	m = rewritten(t, m, root, "")
@@ -200,19 +207,16 @@ func TestTheActionFormRefusesAnActionThatIsGone(t *testing.T) {
 // config.toml got an action above it while the question waited: the action
 // now under the cursor is not deleted.
 func TestTheDeleteQuestionDeletesItsActionAfterOneIsAddedAbove(t *testing.T) {
-	root := configRoot(t, syncBuildConfig)
-	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), []config.Action{syncAction, buildAction}), 120, 30)
+	m, root := syncBuildSurface(t)
 
 	m, _ = press(onActionRow(m, 1), "alt+d")
-	lint := "[[action]]\nkey = \"ctrl+l\"\nname = \"lint\"\nrun = [\"lint\"]\n\n"
-	m = rewritten(t, m, root, lint+syncBuildConfig)
+	m = rewritten(t, m, root, lintConfig+syncBuildConfig)
 	if f := footer(m); !strings.Contains(f, `delete action "build"`) {
 		t.Errorf("footer = %q, want the question about build", f)
 	}
 	press(m, "y")
 
-	want := lint + "[[action]]\nkey = \"ctrl+g\"\nname = \"sync\"\nrun = [\"git\", \"pull\"]\n"
+	want := lintConfig + "[[action]]\nkey = \"ctrl+g\"\nname = \"sync\"\nrun = [\"git\", \"pull\"]\n"
 	if got := fileText(t, config.File(root)); got != want {
 		t.Errorf("config.toml =\n%s\nwant\n%s", got, want)
 	}
@@ -221,16 +225,13 @@ func TestTheDeleteQuestionDeletesItsActionAfterOneIsAddedAbove(t *testing.T) {
 // An action that left config.toml while the question waited is not
 // deleted, nor is the one now in its place: the footer says it is gone.
 func TestTheDeleteQuestionRefusesAnActionThatIsGone(t *testing.T) {
-	root := configRoot(t, syncBuildConfig)
-	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), []config.Action{syncAction, buildAction}), 120, 30)
+	m, root := syncBuildSurface(t)
 
 	m, _ = press(onActionRow(m, 0), "alt+d")
-	build := "[[action]]\nkey = \"ctrl+b\"\nname = \"build\"\nrun = [\"make\"]\n"
-	m = rewritten(t, m, root, build)
+	m = rewritten(t, m, root, buildConfig)
 	m, _ = press(m, "y")
 
-	if got := fileText(t, config.File(root)); got != build {
+	if got := fileText(t, config.File(root)); got != buildConfig {
 		t.Errorf("config.toml = %q, want it untouched", got)
 	}
 	if f := footer(m); !strings.Contains(f, `action "sync" is no longer in config.toml`) {

@@ -267,7 +267,7 @@ func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 	if plan := pane(m); !strings.Contains(plan, "Shutdown plan") || !strings.Contains(plan, "editing") {
 		t.Errorf("pane = %q, want the plan with the agent's current activity", plan)
 	}
-	if foot := strings.Join(lines(m), "\n"); !strings.Contains(foot, "an agent turned busy since the plan was shown") {
+	if foot := screen(m); !strings.Contains(foot, "an agent turned busy since the plan was shown") {
 		t.Errorf("screen = %q, want the reason nothing closed", foot)
 	}
 	// The cursor is off the close it refused, so the Enter that forces it is

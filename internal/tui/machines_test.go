@@ -19,11 +19,7 @@ import (
 // configuration of sshHosts, where each host is the fake remote of its name.
 func machinesWorld(t *testing.T, text, sshHosts string, remotes map[string]*hosttest.FakeRemote) (tui.Model, string) {
 	t.Helper()
-	root := t.TempDir()
-	t.Setenv("REVIER_CONFIG_HOME", root)
-	if err := os.WriteFile(config.File(root), []byte(text), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	root := configRoot(t, text)
 	sshConfig := filepath.Join(t.TempDir(), "config")
 	if err := os.WriteFile(sshConfig, []byte(sshHosts), 0o600); err != nil {
 		t.Fatal(err)
@@ -91,11 +87,8 @@ func TestNewAddsAHostFromTheSshConfiguration(t *testing.T) {
 	}
 
 	m = step(m, "enter")
-	got, err := os.ReadFile(config.File(root))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(got), "# my machines") || !strings.Contains(string(got), "host = \"router\"") {
+	got := fileText(t, config.File(root))
+	if !strings.Contains(got, "# my machines") || !strings.Contains(got, "host = \"router\"") {
 		t.Errorf("config.toml =\n%s\nwant router added and the comment kept", got)
 	}
 	r = rows(m)
@@ -132,11 +125,8 @@ func TestRemoveTakesAMachineWithNoLinkOffAtOnce(t *testing.T) {
 	if body := screen(m); strings.Contains(body, "farbox") || !strings.Contains(body, "buildbox") {
 		t.Errorf("screen =\n%s\nwant farbox off the list", body)
 	}
-	got, err := os.ReadFile(config.File(root))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(got), `"farbox"`) || !strings.Contains(string(got), "# my machines") || !strings.Contains(string(got), "# the far one") {
+	got := fileText(t, config.File(root))
+	if strings.Contains(got, `"farbox"`) || !strings.Contains(got, "# my machines") || !strings.Contains(got, "# the far one") {
 		t.Errorf("config.toml =\n%s\nwant farbox gone and the comments kept", got)
 	}
 }

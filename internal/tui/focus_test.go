@@ -1,10 +1,8 @@
 package tui_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"testing"
 	"time"
@@ -124,7 +122,7 @@ func TestALaunchComingUpKeepsTheRefresh(t *testing.T) {
 	_, wm, c, projects := world(t, 2)
 	wm.Add("revier", core.PopupClass)
 	root := stateWith(t, nil)
-	m := tui.NewWithoutWaits(c, projects, root, &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
+	m := popupOf(c, projects, root)
 	m = survey(m)
 	st, _ := state.Load(root)
 	st.Launch = &state.Launch{Project: "project-00", At: time.Now()}
@@ -206,7 +204,7 @@ func TestTheRaiseDropsTheSlowTickThatWasOut(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, wm, c, projects := world(t, 3)
 	wm.Add("revier", core.PopupClass)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
+	m := popupOf(c, projects, stateWith(t, nil))
 	m = survey(m)
 	m, _ = update(m, tea.BlurMsg{})
 	m, _ = update(m, m.Survey()())
@@ -271,14 +269,7 @@ func TestTheFocusRegainedReadsTheMirrorAtOnce(t *testing.T) {
 // the same, as a focus report is. The messages are the ones bubbletea itself
 // makes of those bytes, so its next version cannot change them unseen.
 func TestABlurReportWithAMouseReportBehindItIsTheBlur(t *testing.T) {
-	var read []tea.Msg
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	program := tea.NewProgram(recorder{&read}, tea.WithContext(ctx), tea.WithoutSignalHandler(),
-		tea.WithInput(strings.NewReader("\x1b[O\x1b[<35;10;10M")), tea.WithOutput(io.Discard))
-	if _, err := program.Run(); err != nil {
-		t.Fatalf("bubbletea read no mouse report behind the blur report: %v", err)
-	}
+	read := readInput(t, strings.NewReader("\x1b[O\x1b[<35;10;10M"), "mouse report behind the blur report")
 
 	_, _, c, projects := world(t, 3)
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)
@@ -296,7 +287,7 @@ func TestABlurReportWithAMouseReportBehindItIsTheBlur(t *testing.T) {
 func TestAGoFromThePopupHidesIt(t *testing.T) {
 	_, wm, c, projects := world(t, 2)
 	popup := wm.Add("revier", core.PopupClass)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
+	m := popupOf(c, projects, stateWith(t, nil))
 	m = survey(m)
 	m, _ = press(m, "alt+t")
 	m, _ = press(m, "down") // editor
@@ -319,11 +310,10 @@ func TestAGoFromThePopupHidesIt(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("enter on a target returned no command")
 	}
-	m = run(m, cmd)
+	run(m, cmd)
 	if len(wm.Hidden) != 0 {
 		t.Errorf("hidden = %v after a failed go, want the popup on the screen", wm.Hidden)
 	}
-	_ = m
 }
 
 // A go that lands after the popup hid and was raised again leaves it on the
@@ -332,7 +322,7 @@ func TestAGoFromThePopupHidesIt(t *testing.T) {
 func TestALateGoDoesNotHideAPopupRaisedSinceThePress(t *testing.T) {
 	_, wm, c, projects := world(t, 2)
 	wm.Add("revier", core.PopupClass)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
+	m := popupOf(c, projects, stateWith(t, nil))
 	m = survey(m)
 	m, _ = press(m, "alt+t")
 	m, _ = press(m, "down") // editor
@@ -353,7 +343,7 @@ func TestALateGoDoesNotHideAPopupPressedSinceThePress(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
 	c.Window.(*hosttest.Fake).Add("revier", core.PopupClass)
 	projects, _ := onDisk(t, []string{"alpha", "beta"}, nil, nil)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
+	m := popupOf(c, projects, stateWith(t, nil))
 	m = survey(m)
 	m, slow := press(m, "enter")
 	if slow == nil {
@@ -380,7 +370,7 @@ func TestALateGoDoesNotHideAPopupScrolledOrRefocusedSinceThePress(t *testing.T) 
 		t.Run(name, func(t *testing.T) {
 			_, wm, c, projects := world(t, 2)
 			wm.Add("revier", core.PopupClass)
-			m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
+			m := popupOf(c, projects, stateWith(t, nil))
 			m = survey(m)
 			m, slow := press(m, "enter")
 			if slow == nil {
@@ -400,7 +390,7 @@ func TestALateGoDoesNotHideAPopupScrolledOrRefocusedSinceThePress(t *testing.T) 
 // quits instead.
 func TestAGoFromAPopupThatCannotHideStays(t *testing.T) {
 	_, _, c, projects := world(t, 2) // no popup window: the hide fails
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
+	m := popupOf(c, projects, stateWith(t, nil))
 	m = survey(m)
 	m, _ = press(m, "alt+t")
 	m, _ = press(m, "down")
@@ -435,11 +425,10 @@ func TestAGoOutsideThePopupHidesNothing(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("enter on a target returned no command")
 	}
-	m = run(m, cmd)
+	run(m, cmd)
 	if len(wm.Hidden) != 0 {
 		t.Errorf("hidden = %v after a go outside the popup, want nothing", wm.Hidden)
 	}
-	_ = m
 }
 
 // agentsPopup is the popup with the agent list in view and the focus, the
@@ -450,8 +439,7 @@ func agentsPopup(t *testing.T, minimized bool) (tui.Model, *hosttest.Fake, *core
 	t.Helper()
 	_, wm, c, projects := world(t, 3)
 	wm.AddInstance(revier.Instance{Title: "revier", Class: core.PopupClass, Minimized: minimized})
-	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").
-		WithPopup().StaticCursors())
+	m, _ := clocked(popupOf(c, projects, stateWith(t, nil)))
 	m = switched(survey(m))
 	if q := query(m); !strings.Contains(q, "filter agents") {
 		t.Fatalf("query line = %q, want the agent list", q)
@@ -459,11 +447,17 @@ func agentsPopup(t *testing.T, minimized bool) (tui.Model, *hosttest.Fake, *core
 	return m, wm, c
 }
 
+// popupOf is the popup over projects and the state record under root, not yet
+// surveyed: a popup's survey can take a minimized window as a hide.
+func popupOf(c *core.Core, projects []core.Project, root string) tui.Model {
+	return tui.NewWithoutWaits(c, projects, root, &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
+}
+
 // raisedByKey is the press of the popup's key, `revier popup`, and the focus
 // its raise gives the popup.
 func raisedByKey(t *testing.T, m tui.Model, c *core.Core) tui.Model {
 	t.Helper()
-	if _, err := c.Popup(context.Background(), nil); err != nil {
+	if _, err := c.Popup(t.Context(), nil); err != nil {
 		t.Fatalf("Popup: %v", err)
 	}
 	m, _ = update(m, tea.FocusMsg{})
@@ -524,8 +518,7 @@ func overlaidPopup(t *testing.T, over func(tui.Model) tui.Model) (tui.Model, *co
 	t.Helper()
 	_, wm, c, projects := world(t, 3)
 	wm.AddInstance(revier.Instance{Title: "revier", Class: core.PopupClass, Minimized: true})
-	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").
-		WithPopup().StaticCursors())
+	m, _ := clocked(popupOf(c, projects, stateWith(t, nil)))
 	m, _ = update(over(survey(m)), tea.BlurMsg{})
 	return m, c
 }
@@ -540,8 +533,7 @@ func TestADesktopHideClearsWhatEscClears(t *testing.T) {
 	}
 	_, wm, c, projects := world(t, 3)
 	wm.Add("revier", core.PopupClass)
-	escaped, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").
-		WithPopup().StaticCursors())
+	escaped, _ := clocked(popupOf(c, projects, stateWith(t, nil)))
 	escaped = escapedAndRaised(t, over(survey(escaped)), c)
 
 	overlaid, oc := overlaidPopup(t, over)
@@ -623,7 +615,7 @@ func TestTheSlowRefreshFindsAHideByTheDesktop(t *testing.T) {
 		t.Fatal("a popup on the screen stopped surveying")
 	}
 
-	listed, _ := wm.Instances(context.Background())
+	listed, _ := wm.Instances(t.Context())
 	wm.Remove(listed[0].Ref)
 	wm.AddInstance(revier.Instance{Title: "revier", Class: core.PopupClass, Minimized: true})
 	calls := wm.InstancesCalls
@@ -679,8 +671,7 @@ func TestAPopupThatAsksIsNotTakenAsHidden(t *testing.T) {
 	wm.AddInstance(revier.Instance{Title: "revier", Class: core.PopupClass, Minimized: true})
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
 	projects, _ := onDisk(t, []string{"alpha", "beta"}, nil, nil)
-	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").
-		WithPopup().StaticCursors())
+	m, _ := clocked(popupOf(c, projects, stateWith(t, nil)))
 	m = survey(m)
 	m, _ = press(m, "alt+d")
 	m, _ = update(m, tea.BlurMsg{})

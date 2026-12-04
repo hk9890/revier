@@ -106,11 +106,7 @@ func TestARestoreFromTheStartDialogEndsOnTheListAndRaisesTheSurface(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := &state.State{}
-	st.MarkShutDown(time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
-	if err := st.Save(root); err != nil {
-		t.Fatal(err)
-	}
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 
 	m, cmd := press(m, "enter")
@@ -186,11 +182,7 @@ func TestAShutdownThatSavedNoSessionOffersNone(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	root := t.TempDir()
 	saved(t, root, "", 10, session.Project{Name: "project-00", Targets: []session.Target{{Name: "home"}}})
-	st := &state.State{}
-	st.MarkShutDown(time.Now(), "")
-	if err := st.Save(root); err != nil {
-		t.Fatal(err)
-	}
+	shutDownAt(t, root, time.Now(), "")
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	if p := pane(m); !strings.Contains(p, "No session was saved.") {
 		t.Errorf("pane = %q, want no session named", p)
@@ -226,11 +218,7 @@ func TestAVisibleSurfaceOffersTheRestoreOfAShutdownRunElsewhere(t *testing.T) {
 	root := stateWith(t, nil)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+h")
-	st := &state.State{}
-	st.MarkShutDown(time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
-	if err := st.Save(root); err != nil {
-		t.Fatal(err)
-	}
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
 	offered := func(m tui.Model) bool {
 		return strings.Contains(lines(m)[2], "revier was shut down at 2026-09-15 18:30.")
 	}
@@ -252,11 +240,7 @@ func TestAnAgentQueryHoldsTheStartDialogBack(t *testing.T) {
 	root := stateWith(t, nil)
 	m := switched(resize(refreshed(t, c, projects, root, nil), 150, 30))
 	m, _ = press(m, "n")
-	st := &state.State{}
-	st.MarkShutDown(time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
-	if err := st.Save(root); err != nil {
-		t.Fatal(err)
-	}
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
 
 	if m = survey(m); strings.Contains(lines(m)[2], "revier was shut down") {
 		t.Errorf("subtitle = %q over the agent query, want the query kept", lines(m)[2])
@@ -268,11 +252,7 @@ func TestAnAgentQueryHoldsTheStartDialogBack(t *testing.T) {
 func TestTheStartDialogFollowsALaterShutdown(t *testing.T) {
 	m, _, root, _ := shutDownWorld(t)
 	later := saved(t, root, "", 20, session.Project{Name: "project-01", Targets: []session.Target{{Name: "home"}}})
-	st := &state.State{}
-	st.MarkShutDown(time.Date(2026, 9, 16, 9, 15, 0, 0, time.Local), later.ID)
-	if err := st.Save(root); err != nil {
-		t.Fatal(err)
-	}
+	shutDownAt(t, root, time.Date(2026, 9, 16, 9, 15, 0, 0, time.Local), later.ID)
 
 	if m = survey(m); !strings.Contains(lines(m)[2], "revier was shut down at 2026-09-16 09:15.") {
 		t.Errorf("subtitle = %q, want the later shutdown", lines(m)[2])
@@ -301,11 +281,7 @@ func TestARaisedPopupOffersTheRestoreOfAShutdownRecordedWhileHidden(t *testing.T
 	_, _, c, projects := world(t, 2)
 	root := stateWith(t, nil)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
-	st := &state.State{}
-	st.MarkShutDown(time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
-	if err := st.Save(root); err != nil {
-		t.Fatal(err)
-	}
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
 
 	m = m.Raised()
 	if sub := lines(m)[2]; !strings.Contains(sub, "revier was shut down at 2026-09-15 18:30.") {
@@ -324,11 +300,7 @@ func TestARaiseDropsADeleteAskedBeforeTheHide(t *testing.T) {
 	if f := footer(m); !strings.Contains(f, "y delete") {
 		t.Fatalf("footer = %q, want the delete question", f)
 	}
-	st := &state.State{}
-	st.MarkShutDown(time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
-	if err := st.Save(root); err != nil {
-		t.Fatal(err)
-	}
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
 
 	m = m.Raised()
 	if sub := lines(m)[2]; !strings.Contains(sub, "revier was shut down") {
@@ -386,11 +358,7 @@ func TestTheStartDialogOffersWhatWasLastSeenAfterAnUncleanEnd(t *testing.T) {
 func TestAFullShutdownStillOpensItsOwnDialog(t *testing.T) {
 	root := t.TempDir()
 	uncleanEnd(t, root)
-	st := &state.State{}
-	st.MarkShutDown(time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
-	if err := st.Save(root); err != nil {
-		t.Fatal(err)
-	}
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
 	m, _ := seenWorld(t, root)
 	m = seenSurvey(m)
 
@@ -440,11 +408,7 @@ func TestAShutdownRecordedWhileTheUncleanDialogWaitsTakesItsPlace(t *testing.T) 
 	m, _ = press(m, "x")
 	m = seenSurvey(seenSurvey(m))
 
-	st := &state.State{}
-	st.MarkShutDown(time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
-	if err := st.Save(root); err != nil {
-		t.Fatal(err)
-	}
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
 	m, _ = press(m, "backspace")
 	m = seenSurvey(m)
 	if sub := lines(m)[2]; !strings.Contains(sub, "revier was shut down at 2026-09-15 18:30.") {

@@ -25,6 +25,15 @@ func fileWorld(t *testing.T, names ...string) (*hosttest.FakeRuntime, tui.Model,
 	return rt, resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20), dir
 }
 
+// runningAlpha is fileWorld of the project alpha, whose session runs.
+func runningAlpha(t *testing.T) (*hosttest.FakeRuntime, tui.Model, string) {
+	t.Helper()
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:alpha", "sh")
+	projects, dir := onDisk(t, []string{"alpha"}, nil, nil)
+	return rt, resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 120, 20), dir
+}
+
 // Delete asks first and names the file it will remove; "y" removes the file
 // and the row.
 func TestDeleteAsksAndThenRemovesTheFile(t *testing.T) {
@@ -55,8 +64,7 @@ func TestDeleteAsksAndThenRemovesTheFile(t *testing.T) {
 }
 
 // The cursor stays where it was: on the row that moves up into the deleted
-// one's place, not at the top of the list, which is where restoring the
-// selection by a name no longer on the list used to leave it.
+// one's place, not at the top of the list.
 func TestDeleteLeavesTheCursorOnTheRowThatTookThePlace(t *testing.T) {
 	_, m, _ := fileWorld(t, "alpha", "bravo", "charlie", "delta")
 
@@ -115,10 +123,7 @@ func TestDeleteDeclinedKeepsTheFileAndDoesNothingElse(t *testing.T) {
 // names the delete, and its file goes once everything closed: no window
 // outlives the only entry that can reach it.
 func TestDeleteClosesARunningProjectFirst(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	rt.Add("session:alpha", "sh")
-	projects, dir := onDisk(t, []string{"alpha"}, nil, nil)
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 120, 20)
+	rt, m, dir := runningAlpha(t)
 
 	m, cmd := press(m, "alt+d")
 	m = run(m, cmd)
@@ -167,10 +172,7 @@ func TestDeleteClosesAnAttachedWindowFirst(t *testing.T) {
 
 // Esc on the confirm keeps both the project's windows and its file.
 func TestDeleteDeclinedOnTheConfirmClosesNothing(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	rt.Add("session:alpha", "sh")
-	projects, dir := onDisk(t, []string{"alpha"}, nil, nil)
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 120, 20)
+	rt, m, dir := runningAlpha(t)
 
 	m, cmd := press(m, "alt+d")
 	m = run(m, cmd)
@@ -190,10 +192,7 @@ func TestDeleteDeclinedOnTheConfirmClosesNothing(t *testing.T) {
 // hide, as it drops a delete question: the first key on the raised popup
 // closes and deletes nothing.
 func TestARaiseDropsACloseAndDeleteAskedBeforeTheHide(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	rt.Add("session:alpha", "sh")
-	projects, dir := onDisk(t, []string{"alpha"}, nil, nil)
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 120, 20)
+	rt, m, dir := runningAlpha(t)
 	m, cmd := press(m, "alt+d")
 	m = run(m, cmd)
 	if sub := lines(m)[2]; !strings.Contains(sub, "Close and delete alpha?") {
@@ -219,10 +218,7 @@ func TestARaiseDropsACloseAndDeleteAskedBeforeTheHide(t *testing.T) {
 // The plan of a close and delete asked before the hide asks nothing when it
 // lands after the raise: its press is no longer the last.
 func TestARaiseDropsACloseAndDeletePlannedBeforeTheHide(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	rt.Add("session:alpha", "sh")
-	projects, _ := onDisk(t, []string{"alpha"}, nil, nil)
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 120, 20)
+	_, m, _ := runningAlpha(t)
 	m, plan := press(m, "alt+d")
 
 	m = run(m.Raised(), plan)
