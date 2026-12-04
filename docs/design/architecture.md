@@ -21,7 +21,7 @@ implementation pays its bootstrap there.
                                │
   ┌─────────┬─────────┬────────┴───┬────────────┬──────────┬──────────┬──────────┐
   │         │         │            │            │          │          │          │
-  Runtime   View      WindowHost   AgentProbe   Remote     KeyBinder  TermKeys   WindowRules
+  Runtime   View      Window host  AgentProbe   Remote     KeyBinder  TermKeys   WindowRules
   │         │         │            │            │          │          │          │
   kitty     kitty     gnome        claude       ssh        gnome      kitty      gnome
   hc                  hyprland*    opencode
