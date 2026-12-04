@@ -129,9 +129,9 @@ func TestEveryAdapterIsInItsDefaultOrder(t *testing.T) {
 }
 
 // A runtime that draws its own instances is its own view, and with no list
-// it is the one chosen: kitty shows itself as before. hc draws
-// nothing, so with no list it is shown by kitty where kitty and a display
-// are, and by no view where they are not, as over ssh.
+// it is the one chosen: kitty shows itself. hc draws nothing, so with no
+// list it is shown by kitty where kitty and a display are, and by no view
+// where they are not, as over ssh.
 func TestTheDefaultViewIsTheRuntimesOwn(t *testing.T) {
 	kittyOnPath(t, false)
 	for name, rt := range runtimeAdapters() {
@@ -193,12 +193,8 @@ func TestAConfiguredViewIsTriedInOrder(t *testing.T) {
 		t.Errorf("kitty, none over hc with no display: view %v, %v; want none", view, err)
 	}
 	kittyOnPath(t, true)
-	if view, err := selectView(ctx, []string{"kitty"}, hcRT); err != nil || !is[*kitty.View](view) {
+	view, err := selectView(ctx, []string{"kitty"}, hcRT)
+	if _, ok := view.(*kitty.View); err != nil || !ok {
 		t.Errorf("kitty over hc with a display: view %v, %v; want the kitty view", view, err)
 	}
-}
-
-func is[T any](v any) bool {
-	_, ok := v.(T)
-	return ok
 }

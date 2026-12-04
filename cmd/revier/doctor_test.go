@@ -28,19 +28,13 @@ func soundAt(path string) string {
 	return strings.Replace(sound, `path = "/tmp/sound"`, `path = "`+path+`"`, 1)
 }
 
-// doctorRoot writes a configuration root and points revier at it.
-func doctorRoot(t *testing.T, files map[string]string) {
-	t.Helper()
-	configRoot(t, "", files)
-}
-
 // doctor reports each problem under the file that holds it, and ends non-zero
-// so a script can act on it. It is the one place the reasons are read in full,
-// now that no other command refuses to run over them (decisions/0085).
+// so a script can act on it. It is the one place the reasons are read in full:
+// no other command refuses to run over them (decisions/0085).
 func TestDoctorReportsEachProblemUnderItsFile(t *testing.T) {
 	// Each project has a directory of its own, so no warning is mixed in
 	// with the problems.
-	doctorRoot(t, map[string]string{
+	configRoot(t, "", map[string]string{
 		"sound.toml":    sound,
 		"nohome.toml":   strings.Replace(soundAt("/tmp/nohome"), "home = true\n", "", 1),
 		"bad.toml":      "path = \"/p\"\nthis is not toml\n",
@@ -81,7 +75,7 @@ func TestDoctorReportsEachProblemUnderItsFile(t *testing.T) {
 
 // With nothing wrong, doctor ends clean, so it can gate a script.
 func TestDoctorEndsCleanWhenEverythingLoads(t *testing.T) {
-	doctorRoot(t, map[string]string{"sound.toml": sound})
+	configRoot(t, "", map[string]string{"sound.toml": sound})
 
 	var out strings.Builder
 	if err := cmdDoctor(&out, nil); err != nil {
@@ -101,13 +95,13 @@ func TestDoctorNamesTheLinksToThisMachineItSkipped(t *testing.T) {
 		t.Skip("no hostname:", err)
 	}
 	t.Setenv("REVIER_SSH_CONFIG", filepath.Join(t.TempDir(), "none"))
-	doctorRoot(t, map[string]string{"sound.toml": sound, "self.toml": "[remote]\nhost = \"" + machine + "\"\n"})
+	root := configRoot(t, "", map[string]string{"sound.toml": sound, "self.toml": "[remote]\nhost = \"" + machine + "\"\n"})
 
 	var out strings.Builder
 	if err := cmdDoctor(&out, nil); err != nil {
 		t.Fatalf("cmdDoctor: %v", err)
 	}
-	self := filepath.Join(os.Getenv("REVIER_CONFIG_HOME"), "projects", "self.toml")
+	self := filepath.Join(root, "projects", "self.toml")
 	for _, want := range []string{"1 project, 0 files with problems", "skipped 1 link to this machine:\n  " + self + "\n"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("report should contain %q:\n%s", want, out.String())
@@ -119,11 +113,10 @@ func TestDoctorNamesTheLinksToThisMachineItSkipped(t *testing.T) {
 // no problem; doctor names it, and not a link to a machine on the list.
 func TestDoctorNamesTheLinksToAMachineNotOnTheList(t *testing.T) {
 	t.Setenv("REVIER_SSH_CONFIG", filepath.Join(t.TempDir(), "none"))
-	doctorRoot(t, map[string]string{
+	root := configRoot(t, "", map[string]string{
 		"far.toml":  "[remote]\nhost = \"farbox\"\nproject = \"far\"\n",
 		"near.toml": "[remote]\nhost = \"buildbox\"\nproject = \"near\"\n",
 	})
-	root := os.Getenv("REVIER_CONFIG_HOME")
 	if err := config.AddMachine(root, "buildbox"); err != nil {
 		t.Fatal(err)
 	}
@@ -144,8 +137,7 @@ func TestDoctorNamesTheLinksToAMachineNotOnTheList(t *testing.T) {
 // A mistake in config.toml is reported under that file, as a project's is
 // under its own, and costs only what it names: the projects still load.
 func TestDoctorReportsConfigProblemsUnderTheirFile(t *testing.T) {
-	doctorRoot(t, map[string]string{"sound.toml": sound})
-	root := os.Getenv("REVIER_CONFIG_HOME")
+	root := configRoot(t, "", map[string]string{"sound.toml": sound})
 	if err := os.WriteFile(config.File(root), []byte("[[action]]\nkey = \"y\"\nname = \"sync\"\nrun = [\"true\"]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +157,7 @@ func TestDoctorReportsConfigProblemsUnderTheirFile(t *testing.T) {
 // so is a pane status a project changes that still runs nothing: doctor is
 // where both are read (decisions/0085).
 func TestDoctorReportsStatusProblemsUnderTheirFile(t *testing.T) {
-	doctorRoot(t, map[string]string{
+	root := configRoot(t, "", map[string]string{
 		"sound.toml": sound,
 		"tables.toml": soundAt("/tmp/tables") + `
 [[status]]
@@ -177,7 +169,6 @@ at = "project-line"
 every = "10s"
 `,
 	})
-	root := os.Getenv("REVIER_CONFIG_HOME")
 	twoTables := "[[status]]\nat = \"rule-right\"\nrun = [\"date\"]\n\n[[status]]\nat = \"rule-right\"\nrun = [\"uptime\"]\n"
 	if err := os.WriteFile(config.File(root), []byte(twoTables), 0o644); err != nil {
 		t.Fatal(err)
@@ -223,7 +214,7 @@ every = "10s"
 // A refused [[agent]] table, or a key in a project file, is reported under
 // the file that writes it.
 func TestDoctorReportsAgentProblemsUnderTheirFile(t *testing.T) {
-	doctorRoot(t, map[string]string{"agents.toml": sound + `
+	configRoot(t, "", map[string]string{"agents.toml": sound + `
 [[agent]]
 name = "dtop"
 command = ["dtop"]
@@ -257,8 +248,7 @@ name = "review"
 command = ["review", "{{.Name}}"]
 key = "ctrl+shift+y"
 `
-	doctorRoot(t, map[string]string{"sound.toml": sound})
-	root := os.Getenv("REVIER_CONFIG_HOME")
+	root := configRoot(t, "", map[string]string{"sound.toml": sound})
 	write := func(outside string) {
 		t.Helper()
 		if err := os.WriteFile(config.File(root), []byte("[terminal]\noutside = \""+outside+"\"\n"+agents), 0o644); err != nil {
@@ -313,7 +303,7 @@ key = "ctrl+alt+r"
 // move, and a local target keeps the local advice.
 func TestDoctorAdvisesALinkTargetTheRemoteTable(t *testing.T) {
 	t.Setenv("REVIER_SSH_CONFIG", filepath.Join(t.TempDir(), "none"))
-	doctorRoot(t, map[string]string{
+	root := configRoot(t, "", map[string]string{
 		"far.toml":  "path = \"/x\"\n[remote]\nhost = \"buildbox\"\n\n[[target]]\nname = \"ed\"\n  [target.window]\n  launch = [\"code\"]\n  match = { class = \"^code$\" }\n",
 		"near.toml": sound + "\n[[target]]\nname = \"ed\"\n",
 	})
@@ -322,8 +312,7 @@ func TestDoctorAdvisesALinkTargetTheRemoteTable(t *testing.T) {
 	if err := cmdDoctor(&out, nil); err != (problemsFound{files: 2}) {
 		t.Fatalf("err = %v, want two files with problems", err)
 	}
-	root := filepath.Join(os.Getenv("REVIER_CONFIG_HOME"), "projects")
-	ofFar, ofNear, ok := strings.Cut(out.String(), filepath.Join(root, "near.toml"))
+	ofFar, ofNear, ok := strings.Cut(out.String(), filepath.Join(root, "projects", "near.toml"))
 	if !ok {
 		t.Fatalf("report should name near.toml:\n%s", out.String())
 	}
@@ -365,14 +354,13 @@ func TestDoctorReportsAnUnknownHostName(t *testing.T) {
 // A value of the wrong type is valid TOML, so its advice is about the type,
 // and only a syntax error is told the file is not valid TOML.
 func TestDoctorTellsATypeMismatchFromASyntaxError(t *testing.T) {
-	doctorRoot(t, map[string]string{"typed.toml": "path = 5\n", "syntax.toml": "path = \n"})
+	root := configRoot(t, "", map[string]string{"typed.toml": "path = 5\n", "syntax.toml": "path = \n"})
 
 	var out strings.Builder
 	if err := cmdDoctor(&out, nil); !errors.As(err, new(problemsFound)) {
 		t.Fatalf("err = %v, want the silent non-zero end", err)
 	}
-	root := filepath.Join(os.Getenv("REVIER_CONFIG_HOME"), "projects")
-	ofSyntax, ofTyped, ok := strings.Cut(out.String(), filepath.Join(root, "typed.toml"))
+	ofSyntax, ofTyped, ok := strings.Cut(out.String(), filepath.Join(root, "projects", "typed.toml"))
 	if !ok {
 		t.Fatalf("report should name typed.toml:\n%s", out.String())
 	}
@@ -387,7 +375,7 @@ func TestDoctorTellsATypeMismatchFromASyntaxError(t *testing.T) {
 // A project name that is refused is fixed by a rename, and the fix names the
 // project so that it copies into a shell as one word.
 func TestDoctorAdvisesARenameForARefusedName(t *testing.T) {
-	doctorRoot(t, map[string]string{
+	configRoot(t, "", map[string]string{
 		"a:b.toml":        soundAt("/tmp/ab"),
 		"with space.toml": soundAt("/tmp/withspace"),
 		"-x y.toml":       soundAt("/tmp/xy"),
@@ -449,7 +437,7 @@ func TestDoctorWarnsWhenLocalProjectsShareADirectory(t *testing.T) {
 	if err := os.Mkdir(lib, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	doctorRoot(t, map[string]string{
+	root := configRoot(t, "", map[string]string{
 		"app.toml":     soundAt(dir),
 		"tilde.toml":   soundAt("~/dev/app/"),
 		"alias.toml":   soundAt(alias),
@@ -466,7 +454,7 @@ func TestDoctorWarnsWhenLocalProjectsShareADirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	projects := filepath.Join(os.Getenv("REVIER_CONFIG_HOME"), "projects")
+	projects := filepath.Join(root, "projects")
 
 	var out strings.Builder
 	if err := cmdDoctor(&out, nil); err != nil {
@@ -504,13 +492,13 @@ func TestDoctorWarnsWhenLocalProjectsShareADirectory(t *testing.T) {
 // link's path is the one on its host.
 func TestDoctorWarnsWhenLinksShareARemoteProject(t *testing.T) {
 	t.Setenv("REVIER_SSH_CONFIG", filepath.Join(t.TempDir(), "none"))
-	doctorRoot(t, map[string]string{
+	root := configRoot(t, "", map[string]string{
 		"far.toml":       "path = \"/tmp/sound\"\n[remote]\nhost = \"farbox\"\nproject = \"far\"\n",
 		"alias.toml":     "[remote]\nhost = \"farbox\"\nproject = \"far\"\n",
 		"elsewhere.toml": "[remote]\nhost = \"nearbox\"\nproject = \"far\"\n",
 		"sound.toml":     sound,
 	})
-	projects := filepath.Join(os.Getenv("REVIER_CONFIG_HOME"), "projects")
+	projects := filepath.Join(root, "projects")
 
 	var out strings.Builder
 	if err := cmdDoctor(&out, nil); err != nil {
@@ -583,7 +571,7 @@ func TestDoctorNamesTheAttachOnlyForARuntimeThatAttaches(t *testing.T) {
 // longer raises. Doctor names it, and the exit status stays what it was.
 func TestDoctorNotesAFileThatReplacesTheAssistant(t *testing.T) {
 	file := string(config.Assistant) + ".toml"
-	doctorRoot(t, map[string]string{"sound.toml": sound, file: soundAt("/tmp/own-assistant")})
+	configRoot(t, "", map[string]string{"sound.toml": sound, file: soundAt("/tmp/own-assistant")})
 
 	var out strings.Builder
 	if err := cmdDoctor(&out, nil); err != nil {
@@ -593,7 +581,7 @@ func TestDoctorNotesAFileThatReplacesTheAssistant(t *testing.T) {
 		t.Errorf("report should name the file:\n%s", out.String())
 	}
 
-	doctorRoot(t, map[string]string{"sound.toml": sound})
+	configRoot(t, "", map[string]string{"sound.toml": sound})
 	out.Reset()
 	if err := cmdDoctor(&out, nil); err != nil {
 		t.Fatalf("err = %v, want no problem", err)

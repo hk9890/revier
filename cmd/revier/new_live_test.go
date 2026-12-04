@@ -32,18 +32,6 @@ func fileScratch(t *testing.T) (root, workdir string) {
 	return os.Getenv("REVIER_CONFIG_HOME"), workdir
 }
 
-func chdir(t *testing.T, dir string) {
-	t.Helper()
-	cwd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(cwd) })
-}
-
 func gitIn(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	c := exec.Command("git", args...)
@@ -74,7 +62,7 @@ func TestNewWritesAProjectForTheDirectory(t *testing.T) {
 	root, _ := fileScratch(t)
 	dir := filepath.Join(t.TempDir(), "fresh")
 	gitIn(t, "", "clone", "-q", bareRepo(t), dir)
-	chdir(t, dir)
+	t.Chdir(dir)
 
 	out := capture(t, "new")
 	file := filepath.Join(root, "projects", "fresh.toml")
@@ -91,7 +79,7 @@ func TestNewWritesAProjectForTheDirectory(t *testing.T) {
 // over it.
 func TestNewRefusesADirectoryThatIsAlreadyAProject(t *testing.T) {
 	_, workdir := fileScratch(t)
-	chdir(t, workdir)
+	t.Chdir(workdir)
 	err := run(io.Discard, []string{"new", "again"})
 	if err == nil || !strings.Contains(err.Error(), `already project "demo"`) {
 		t.Fatalf("err = %v, want a refusal naming the project", err)
@@ -103,7 +91,7 @@ func TestNewRefusesADirectoryThatIsAlreadyAProject(t *testing.T) {
 func TestOpenAnUnknownNameCreatesTheProjectAndOpensIt(t *testing.T) {
 	root, _ := fileScratch(t)
 	dir := t.TempDir()
-	chdir(t, dir)
+	t.Chdir(dir)
 
 	out := capture(t, "open", "brandnew")
 	if _, err := os.Stat(filepath.Join(root, "projects", "brandnew.toml")); err != nil {
@@ -126,7 +114,7 @@ func TestNewSaysWhenTheProjectNameDiffersFromTheDirectory(t *testing.T) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	chdir(t, dir)
+	t.Chdir(dir)
 	out := capture(t, "new")
 	file := filepath.Join(root, "projects", "sp_ace.toml")
 	if !strings.Contains(out, `"sp ace"`) || !strings.Contains(out, "project name sp_ace") || !strings.Contains(out, "created "+file) {
@@ -137,7 +125,7 @@ func TestNewSaysWhenTheProjectNameDiffersFromTheDirectory(t *testing.T) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	chdir(t, dir)
+	t.Chdir(dir)
 	out = capture(t, "new")
 	if want := "created " + filepath.Join(root, "projects", "shop.toml") + "\n"; out != want {
 		t.Errorf("new printed %q, want only %q", out, want)
@@ -151,7 +139,7 @@ func TestNewSaysWhenTheProjectNameDiffersFromTheDirectory(t *testing.T) {
 func TestAFailedOpenKeepsTheProjectItCreatedAndSaysSo(t *testing.T) {
 	root, _ := fileScratch(t)
 	onPath(t, "claude", "exit 1")
-	chdir(t, t.TempDir())
+	t.Chdir(t.TempDir())
 
 	err := run(io.Discard, []string{"open", "typo-name"})
 	file := filepath.Join(root, "projects", "typo-name.toml")
@@ -176,7 +164,7 @@ func TestOpenClonesAMissingDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(config.ProjectsDir(root), "gone.toml"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	chdir(t, workdir)
+	t.Chdir(workdir)
 
 	out := capture(t, "open", "gone")
 	if _, err := os.Stat(filepath.Join(path, "README")); err != nil {

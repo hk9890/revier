@@ -4,6 +4,7 @@ package procgroup
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,14 +39,7 @@ func TestKillAllEndsTheGroupsThatRunAndRefusesNewOnes(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("KillAll did not end the command")
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for alive(child) {
-		if time.Now().After(deadline) {
-			_ = syscall.Kill(child, syscall.SIGKILL)
-			t.Fatalf("the command's child %d outlived KillAll", child)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitEnded(t, child, fmt.Sprintf("the command's child %d outlived KillAll", child))
 	if err := Run(exec.Command("true")); !errors.Is(err, ErrEnded) {
 		t.Errorf("Run after KillAll = %v, want ErrEnded", err)
 	}
@@ -83,14 +77,7 @@ func TestRunEndsTheCommandWhenRevierIsKilled(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = stand.Wait()
-	deadline := time.Now().Add(5 * time.Second)
-	for alive(child) {
-		if time.Now().After(deadline) {
-			_ = syscall.Kill(child, syscall.SIGKILL)
-			t.Fatalf("the command %d outlived the revier that was killed", child)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitEnded(t, child, fmt.Sprintf("the command %d outlived the revier that was killed", child))
 }
 
 // waitForPid is the pid the command wrote to path, once it has.
@@ -106,6 +93,20 @@ func waitForPid(t *testing.T, path string) int {
 	}
 	t.Fatal("the command did not start its child")
 	return 0
+}
+
+// waitEnded waits until pid has ended. If it has not ended in time, it kills
+// pid and fails the test with failure.
+func waitEnded(t *testing.T, pid int, failure string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for alive(pid) {
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatal(failure)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // alive reports a process that runs: a zombie waiting for its new parent to

@@ -170,6 +170,16 @@ func eachScratch(t *testing.T, dirs map[string]string, create ...string) string 
 	return state
 }
 
+// tagScratch is a configuration with the projects alpha and beta, each in a
+// directory of its own that exists, and returns alpha's directory.
+func tagScratch(t *testing.T) string {
+	t.Helper()
+	work := t.TempDir()
+	alpha := filepath.Join(work, "alpha")
+	eachScratch(t, map[string]string{"alpha": alpha, "beta": filepath.Join(work, "beta")}, "alpha", "beta")
+	return alpha
+}
+
 // recordingTo makes root the state root of this process, as openLog does for a
 // real one, and stops the recording when the test ends.
 func recordingTo(t *testing.T, root string) {
@@ -282,6 +292,20 @@ func demoDesktop(t *testing.T, st *state.State, open ...string) (*app, *hosttest
 	return a, rt
 }
 
+// agentTabApp is the app over a demo project whose home is open on the
+// runtime and opens an agent tab, with an empty state under stateRoot.
+func agentTabApp(t *testing.T, stateRoot string) *app {
+	t.Helper()
+	rt := hosttest.NewRuntime("hc")
+	rt.Add("home", "", revier.Panel{ID: "%1", Kind: revier.PanelTool})
+	p := core.PrepareProject(revier.Project{Name: "demo", Path: t.TempDir(), Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "home", Match: revier.Match{Title: "^home$"}, Tabs: []revier.TargetName{"agent"}}},
+		{Name: "agent", Runtime: &revier.Realization{Inside: "home", Panels: []revier.PanelSpec{{Kind: revier.PanelAgent}}}},
+	}})
+	return withState(t, &app{cfg: &config.Config{}, projects: []core.Project{p}, stateRoot: stateRoot, core: &core.Core{Runtime: rt, View: rt}}, &state.State{})
+}
+
 // termApp is an app over a config.toml of text, its kitty directory a fresh
 // one that holds kittyConf.
 func termApp(t *testing.T, text, kittyConf string) (*app, string) {
@@ -304,6 +328,15 @@ func termApp(t *testing.T, text, kittyConf string) (*app, string) {
 		t.Fatal(err)
 	}
 	return &app{cfg: cfg, core: &core.Core{}, out: &bytes.Buffer{}, stores: fakeStores()}, dir
+}
+
+// runSetup runs `revier setup` with args on a and returns what it wrote.
+func runSetup(t *testing.T, a *app, args ...string) (string, error) {
+	t.Helper()
+	var b bytes.Buffer
+	a.out = &b
+	err := cmdSetup(t.Context(), a, args)
+	return b.String(), err
 }
 
 // fakeStores gives `revier setup` the kitty configuration a test points

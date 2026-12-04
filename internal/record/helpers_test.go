@@ -68,7 +68,6 @@ func desktop() record.Seen {
 	}
 }
 
-// kinds is the kind of each line, in order.
 func kinds(lines []record.Line) []string {
 	out := make([]string, len(lines))
 	for i, l := range lines {

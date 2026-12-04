@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -13,14 +12,6 @@ import (
 	"github.com/hk9890/revier/internal/core"
 )
 
-func runTerm(t *testing.T, a *app, args ...string) (string, error) {
-	t.Helper()
-	var b bytes.Buffer
-	a.out = &b
-	err := cmdSetup(context.Background(), a, args)
-	return b.String(), err
-}
-
 // A dry run says what install would do and writes nothing; the run writes
 // it, and status then reports every key written and the user's own map that
 // wins over one.
@@ -28,7 +19,7 @@ func TestTermInstallDryRunThenRunThenStatus(t *testing.T) {
 	a, dir := termApp(t, "[[agent]]\nname = \"dtop\"\ncommand = [\"dtop\"]\nkey = \"ctrl+shift+d\"\n",
 		"map ctrl+shift+t new_tab\n")
 
-	out, err := runTerm(t, a, "install", "-n")
+	out, err := runSetup(t, a, "install", "-n")
 	if err != nil {
 		t.Fatalf("dry run: %v", err)
 	}
@@ -41,7 +32,7 @@ func TestTermInstallDryRunThenRunThenStatus(t *testing.T) {
 		t.Fatalf("the dry run wrote revier.conf: %v", err)
 	}
 
-	out, err = runTerm(t, a, "install")
+	out, err = runSetup(t, a, "install")
 	if err != nil {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
@@ -49,7 +40,7 @@ func TestTermInstallDryRunThenRunThenStatus(t *testing.T) {
 		t.Errorf("install output:\n%s", out)
 	}
 
-	out, err = runTerm(t, a, "status")
+	out, err = runSetup(t, a, "status")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +50,7 @@ func TestTermInstallDryRunThenRunThenStatus(t *testing.T) {
 		}
 	}
 
-	out, err = runTerm(t, a, "uninstall", "--json")
+	out, err = runSetup(t, a, "uninstall", "--json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +70,7 @@ func TestTermInstallDryRunThenRunThenStatus(t *testing.T) {
 // written, and the run says it is incomplete.
 func TestTermInstallOfAKeyTheDesktopHoldsIsIncomplete(t *testing.T) {
 	a, dir := termApp(t, "[terminal]\nshell_key = \"alt+space\"\n", "")
-	out, err := runTerm(t, a, "install")
+	out, err := runSetup(t, a, "install")
 	if !errors.Is(err, errSetupIncomplete) {
 		t.Errorf("err = %v, want errSetupIncomplete", err)
 	}
@@ -118,15 +109,15 @@ func TestTermInstallOnALinkToNothingWritesNothing(t *testing.T) {
 			}
 			want := path + " is a link to nothing"
 
-			out, err := runTerm(t, a, "status")
+			out, err := runSetup(t, a, "status")
 			if err != nil || !strings.Contains(out, "kitty.conf: "+tc.status(path)) {
 				t.Errorf("status: %v\n%s", err, out)
 			}
-			out, err = runTerm(t, a, "install", "-n")
+			out, err = runSetup(t, a, "install", "-n")
 			if !errors.Is(err, errSetupIncomplete) || !strings.Contains(out, "install would be refused: "+want) || strings.Contains(terminalPart(out), "would be created") {
 				t.Errorf("dry run: %v\n%s", err, out)
 			}
-			out, err = runTerm(t, a, "install")
+			out, err = runSetup(t, a, "install")
 			if !errors.Is(err, errSetupIncomplete) || !strings.Contains(out, "refused: "+want) {
 				t.Errorf("install: %v\n%s", err, out)
 			}
@@ -172,20 +163,20 @@ func TestTermPlanOfAHalfRunSaysWhatDidNotRun(t *testing.T) {
 // by install as status reports it.
 func TestTermInstallWarnsOfALateInclude(t *testing.T) {
 	a, _ := termApp(t, "", "map ctrl+shift+t new_tab\ninclude revier.conf\n")
-	out, err := runTerm(t, a, "install")
+	out, err := runSetup(t, a, "install")
 	if err != nil || !strings.Contains(out, "! ") || !strings.Contains(out, "Move the include to the top") {
 		t.Errorf("install: %v\n%s", err, out)
 	}
 }
 
-// A second install writes nothing and marks every key as the desktop keys are marked
-// one that is already right.
+// A second install writes nothing and marks every key as already right, as it
+// marks the desktop keys.
 func TestASecondTermInstallMarksTheKeysOK(t *testing.T) {
 	a, _ := termApp(t, "", "")
-	if out, err := runTerm(t, a, "install"); err != nil || !strings.Contains(out, "> ctrl+shift+t") {
+	if out, err := runSetup(t, a, "install"); err != nil || !strings.Contains(out, "> ctrl+shift+t") {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
-	out, err := runTerm(t, a, "install")
+	out, err := runSetup(t, a, "install")
 	if err != nil || strings.Contains(out, ">") || !strings.Contains(out, "+ ctrl+shift+t  shell  ok") {
 		t.Errorf("second install: %v\n%s", err, out)
 	}

@@ -118,9 +118,8 @@ func TestUnknownTargetIsAnError(t *testing.T) {
 	}
 }
 
-// flag.Parse stops at the first positional, so `go <target> -p <project>` used
-// to leave -p unparsed and silently act on the resolved project instead. Two
-// projects exist here, so acting on the wrong one is visible.
+// flag.Parse stops at the first positional, so -p after <target> must still be
+// parsed. Two projects exist here, so acting on the wrong one is visible.
 func TestProjectFlagAfterPositionalIsHonoured(t *testing.T) {
 	scratch(t)
 	capture(t, "open", "demo")
@@ -182,8 +181,8 @@ func TestRunUnknownActionIsAnError(t *testing.T) {
 // instead (`go --picker`). No window host probes here, so nothing can be
 // resolved from focus, which is the case under test.
 func TestNoProjectAnywhereHasItsOwnOutcome(t *testing.T) {
-	// The working directory is this package, which no project claims; state
-	// is fresh, and no window host probes here.
+	// The working directory is this package, which no project claims, and
+	// state is fresh.
 	scratch(t)
 	err := run(io.Discard, []string{"go", "home"})
 	if err == nil {

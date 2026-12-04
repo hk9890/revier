@@ -15,8 +15,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// `revier list a b` is those projects alone, in the order asked, which is
-// how a revier on another machine is asked about the projects there.
+// `revier list <name>` is that project alone, which is how a revier on
+// another machine is asked about the projects there.
 func TestListNamedProjectsIsThoseAlone(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc")}
 	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{demoProject(t), remoteProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})

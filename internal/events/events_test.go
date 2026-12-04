@@ -84,47 +84,35 @@ func TestNoFileIsNoEvents(t *testing.T) {
 	}
 }
 
-// The file is appended to by every process for years: a line cut short by a
-// full disk must not hide the events around it.
+// A line that is not an event costs that line alone, not the events around it.
 func TestALineThatIsNotAnEventIsSkipped(t *testing.T) {
-	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
-	root := scratch(t, &at)
-	events.Record(revier.Event{Kind: revier.EventGo, Project: "a"})
-	f, err := os.OpenFile(events.Path(root), os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.WriteString("{\"time\":\"2026-10\n\n"); err != nil {
-		t.Fatal(err)
-	}
-	_ = f.Close()
-	events.Record(revier.Event{Kind: revier.EventGo, Project: "b"})
+	for name, junk := range map[string]string{
+		// The file is appended to by every process for years: a line cut
+		// short by a full disk must not hide the events around it.
+		"torn": "{\"time\":\"2026-10\n\n",
+		// A line is skipped whatever its length: megabytes of what is no
+		// event cost that line, not the read.
+		"longer than any buffer": strings.Repeat("x", 2<<20) + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
+			root := scratch(t, &at)
+			events.Record(revier.Event{Kind: revier.EventGo, Project: "a"})
+			f, err := os.OpenFile(events.Path(root), os.O_WRONLY|os.O_APPEND, 0o644)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.WriteString(junk); err != nil {
+				t.Fatal(err)
+			}
+			_ = f.Close()
+			events.Record(revier.Event{Kind: revier.EventGo, Project: "b"})
 
-	got := read(t, root, time.Time{})
-	if len(got) != 2 || got[0].Project != "a" || got[1].Project != "b" {
-		t.Errorf("events = %+v, want a and b", got)
-	}
-}
-
-// A line is skipped whatever its length: megabytes of what is no event cost
-// that line, not the read.
-func TestALineOfAnyLengthThatIsNotAnEventIsSkipped(t *testing.T) {
-	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
-	root := scratch(t, &at)
-	events.Record(revier.Event{Kind: revier.EventGo, Project: "a"})
-	f, err := os.OpenFile(events.Path(root), os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.WriteString(strings.Repeat("x", 2<<20) + "\n"); err != nil {
-		t.Fatal(err)
-	}
-	_ = f.Close()
-	events.Record(revier.Event{Kind: revier.EventGo, Project: "b"})
-
-	got := read(t, root, time.Time{})
-	if len(got) != 2 || got[0].Project != "a" || got[1].Project != "b" {
-		t.Errorf("events = %+v, want a and b", got)
+			got := read(t, root, time.Time{})
+			if len(got) != 2 || got[0].Project != "a" || got[1].Project != "b" {
+				t.Errorf("events = %+v, want a and b", got)
+			}
+		})
 	}
 }
 
