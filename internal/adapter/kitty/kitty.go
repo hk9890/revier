@@ -306,11 +306,6 @@ func (h *Host) launch(ctx context.Context, socket string, args ...string) (int, 
 // A command started outside kitty, or from a kitty that has exited, names no
 // process that answers; then the id must be held in exactly one kitty.
 func (h *Host) FindPanel(_ context.Context, instances []revier.Instance, panel revier.PanelID) (revier.TargetRef, revier.PanelID, error) {
-	ref, err := h.findPanel(instances, panel)
-	return ref, panel, err
-}
-
-func (h *Host) findPanel(instances []revier.Instance, panel revier.PanelID) (revier.TargetRef, error) {
 	own := "unix:" + strings.TrimPrefix(h.here(), "unix:")
 	var mine []revier.Instance
 	for _, inst := range instances {
@@ -331,11 +326,11 @@ func (h *Host) findPanel(instances []revier.Instance, panel revier.PanelID) (rev
 	}
 	switch len(found) {
 	case 0:
-		return revier.TargetRef{}, nil
+		return revier.TargetRef{}, panel, nil
 	case 1:
-		return found[0], nil
+		return found[0], panel, nil
 	}
-	return revier.TargetRef{}, fmt.Errorf("kitty: window %s is in %d kitty processes; run the command from inside the kitty you mean", panel, len(found))
+	return revier.TargetRef{}, panel, fmt.Errorf("kitty: window %s is in %d kitty processes; run the command from inside the kitty you mean", panel, len(found))
 }
 
 // here is the control socket of the kitty this process was started from.
@@ -773,16 +768,13 @@ func markArgs(mark string) []string { return []string{"--var", openVar + "=" + m
 // build opens the OS window with its first panel, titles that panel's window,
 // launches every later panel into the OS window, and returns the OS window.
 func (h *Host) build(ctx context.Context, socket string, r revier.Realization, mark string) (revier.TargetRef, error) {
-	panels := r.PanelSpecs()
-	first, err := h.openFirst(ctx, socket, r, panels[0], mark)
-	if err != nil {
-		return revier.TargetRef{}, err
-	}
-	if err := h.title(ctx, socket, first, panels[0].Title); err != nil {
-		return revier.TargetRef{}, err
-	}
-	for _, p := range panels[1:] {
-		args := slices.Concat([]string{"--type=window", "--match", "window_id:" + strconv.Itoa(first)}, holdArgs(p), varArgs(r.Vars), markArgs(mark))
+	first := 0
+	for i, p := range r.PanelSpecs() {
+		args := []string{"--type=os-window", "--os-window-name", r.Name, "--os-window-title", r.Name}
+		if i > 0 {
+			args = []string{"--type=window", "--match", "window_id:" + strconv.Itoa(first)}
+		}
+		args = slices.Concat(args, holdArgs(p), varArgs(r.Vars), markArgs(mark))
 		if p.Dir != "" {
 			args = append(args, "--cwd", p.Dir)
 		}
@@ -793,6 +785,9 @@ func (h *Host) build(ctx context.Context, socket string, r revier.Realization, m
 		}
 		if err := h.title(ctx, socket, id, p.Title); err != nil {
 			return revier.TargetRef{}, err
+		}
+		if i == 0 {
+			first = id
 		}
 	}
 	// The launch reports a window id; the instance is the OS window around it.
@@ -843,18 +838,6 @@ func (h *Host) title(ctx context.Context, socket string, id int, title string) e
 	}
 	_, err := h.kitten(ctx, socket, "set-window-title", "--temporary", "--match", "id:"+strconv.Itoa(id), title)
 	return err
-}
-
-// openFirst opens the OS window with its first panel in the workspace kitty
-// on socket, and returns the id of that panel's window.
-func (h *Host) openFirst(ctx context.Context, socket string, r revier.Realization, p revier.PanelSpec, mark string) (int, error) {
-	args := slices.Concat([]string{"--type=os-window",
-		"--os-window-name", r.Name, "--os-window-title", r.Name}, holdArgs(p), varArgs(r.Vars), markArgs(mark))
-	if p.Dir != "" {
-		args = append(args, "--cwd", p.Dir)
-	}
-	args = append(args, p.Command...)
-	return h.launch(ctx, socket, args...)
 }
 
 // workspaceKitty is the socket of the workspace kitty, started when none

@@ -22,7 +22,7 @@ func (h *Host) SetRunner(fn func(ctx context.Context, args ...string) ([]byte, e
 
 // ReadOnly exposes the guard that stands between Keys and the two tools'
 // write subcommands, and WriterAllows the wider one Writer runs under.
-func ReadOnly(bin string, args []string) error { return readOnly(bin, args) }
+func ReadOnly(bin string, args []string) error { return allowed(readCommands, bin, args) }
 
 func WriterAllows(bin string, args []string) error { return allowed(writeCommands, bin, args) }
 

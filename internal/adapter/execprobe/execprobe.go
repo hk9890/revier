@@ -38,13 +38,6 @@ func New(name, exec string) *Probe {
 	return &Probe{name: name, exec: exec, wait: DefaultWait}
 }
 
-// WithWait returns the probe with a different bound, for tests.
-func (p *Probe) WithWait(d time.Duration) *Probe {
-	out := *p
-	out.wait = d
-	return &out
-}
-
 func (p *Probe) Name() string { return p.name }
 
 // Match claims a panel whose foreground command is the harness name.

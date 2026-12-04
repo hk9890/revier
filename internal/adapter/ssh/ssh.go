@@ -173,13 +173,8 @@ const waitDelay = time.Second
 // as its terminal does. It is not in batch mode: a panel can answer a
 // prompt.
 func (r *Remote) PanelCommand(project revier.ProjectName, kind revier.PanelKind, agent string) []string {
-	return PanelCommand(r.host, project, string(kind), agent)
-}
-
-// PanelCommand is Remote.PanelCommand for a host, the form the tests pin.
-func PanelCommand(host string, project revier.ProjectName, kind, agent string) []string {
 	const tag = "\x00"
-	there := "revier " + kind + " exec -p " + shell.Quote(string(project))
+	there := "revier " + string(kind) + " exec -p " + shell.Quote(string(project))
 	if agent != "" {
 		there += " --agent " + shell.Quote(agent)
 	}
@@ -188,7 +183,7 @@ func PanelCommand(host string, project revier.ProjectName, kind, agent string) [
 	for _, f := range connection() {
 		words = append(words, shell.Quote(f))
 	}
-	script := strings.Join(words, " ") + " -- " + shell.Quote(host) + ` "` + doubleQuoted(login(there)) + `"`
+	script := strings.Join(words, " ") + " -- " + shell.Quote(r.host) + ` "` + doubleQuoted(login(there)) + `"`
 	return []string{"sh", "-c", strings.ReplaceAll(script, tag, `$(uname -n).$$ $*`), "sh"}
 }
 

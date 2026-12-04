@@ -244,7 +244,7 @@ func (c *Core) rereadLink(ctx context.Context, a Agent) (revier.AgentState, erro
 
 // plainWord is an argument that crosses the shells between a link's panel and
 // `revier agent exec` on the host as itself, with no quoting
-// (ssh.PanelCommand).
+// (ssh.Remote.PanelCommand).
 var plainWord = regexp.MustCompile(`^[A-Za-z0-9._/:=@+~-]+$`)
 
 // startLinkAgent points a link's agent panel at a recorded conversation. The

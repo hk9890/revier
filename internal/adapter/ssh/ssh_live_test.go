@@ -44,7 +44,7 @@ func TestAReadCommandKeepsTheProfileOutOfItsStdoutInAShell(t *testing.T) {
 // through three shells with a name that needs quoting still one word, and
 // the pid in the tag is the shell's own. Trailing arguments pass through.
 func TestAPanelCommandTagsWhatItStartsWithItsOwnPid(t *testing.T) {
-	line := onTheHost(t, ssh.PanelCommand("buildbox", "it's far", "agent", ""))
+	line := onTheHost(t, ssh.New("buildbox").PanelCommand("it's far", "agent", ""))
 	host, _ := os.Hostname()
 	want := regexp.MustCompile(`^-lc revier agent exec -p 'it'\\''s far' --tag ` + regexp.QuoteMeta(host) + `\.\d+ --resume abc-123\n$`)
 	if !want.Match(line) {
@@ -218,7 +218,7 @@ func TestAnAwkwardNameReachesTheHostAsOneWordInEveryLoginShell(t *testing.T) {
 					t.Errorf("run: on the host revier got %q, want %q", got, want)
 				}
 
-				argv = ssh.PanelCommand("buildbox", revier.ProjectName(name), "agent", name)
+				argv = ssh.New("buildbox").PanelCommand(revier.ProjectName(name), "agent", name)
 				if err := exec.Command(argv[0], append(argv[1:], "--resume", "abc-123")...).Run(); err != nil {
 					t.Errorf("PanelCommand %q: %v", name, err)
 					continue

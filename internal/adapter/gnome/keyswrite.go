@@ -140,11 +140,11 @@ func (w *Writer) setEnabled(ctx context.Context, path string, want bool) error {
 		}
 		out = append(out, p)
 	}
-	switch {
-	case want && !found:
+	if want == found {
+		return nil
+	}
+	if want {
 		out = append(out, path)
-	case want && found, !want && !found:
-		return nil // already as it should be
 	}
 
 	_, err = w.write(ctx, gsettings, "set", customSchema, "custom-keybindings", gvariantArray(out))

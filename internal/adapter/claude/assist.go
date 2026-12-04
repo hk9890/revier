@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -135,18 +134,17 @@ func hasUserTurn(path string) bool {
 // cost is one shared conversation, and a broken listing is no reason to
 // start no agent.
 func InUse(ctx context.Context, dir string) bool {
-	out, err := claudeAgents(ctx)
+	listed, err := (&Probe{}).list(ctx)
 	if err != nil {
 		return false
 	}
-	var listed []listedSession
-	if err := json.Unmarshal(out, &listed); err != nil {
-		return false
-	}
 	dir = realDir(dir)
-	return slices.ContainsFunc(listed, func(s listedSession) bool {
-		return s.PID != 0 && s.Cwd != "" && realDir(s.Cwd) == dir
-	})
+	for _, s := range listed {
+		if s.Cwd != "" && realDir(s.Cwd) == dir {
+			return true
+		}
+	}
+	return false
 }
 
 // realDir is dir as the kernel names it: Claude Code files and lists a

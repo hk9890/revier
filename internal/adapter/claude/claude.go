@@ -35,6 +35,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/procgroup"
@@ -116,12 +117,12 @@ func (p *Probe) Match(panel revier.Panel) bool {
 // with no session in it is unknown: Claude is running there, but revier
 // cannot see what it does.
 func (p *Probe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentState, error) {
-	listed, err := p.listing(ctx)
+	listed, _, err := p.load(ctx)
 	if err != nil {
 		return revier.AgentState{}, err
 	}
 	state := revier.AgentState{Harness: "claude", Activity: Activity(panel.Title)}
-	if s, ok := listed[panel.PID]; ok && panel.PID != 0 {
+	if s, ok := listed[panel.PID]; ok {
 		state.Status, state.Dir, state.Session, state.Name = Status(s.Status), s.Cwd, revier.SessionID(s.SessionID), s.Name
 		logStatus(panel, s, state.Status)
 	}
@@ -175,7 +176,7 @@ func Status(listed string) revier.Status {
 	return revier.StatusUnknown
 }
 
-// listing returns the last listing, running the command again when the
+// load returns the last listing, running the command again when the
 // sessions directory changed or the listing is MaxAge old. The directory is
 // read before the command runs, so a change made while it runs is seen by the
 // next call.
@@ -185,13 +186,9 @@ func Status(listed string) revier.Status {
 // agent until MaxAge. Its error wraps the context's, so the caller can tell
 // a run it cut from a run that failed: the command killed at the deadline
 // says only "signal: killed".
-func (p *Probe) listing(ctx context.Context) (map[int]listedSession, error) {
-	listed, _, err := p.load(ctx)
-	return listed, err
-}
-
-// load is listing, and says whether the answer comes from a run this call
-// made rather than from the last one kept.
+//
+// ran says whether the answer comes from a run this call made rather than
+// from the last one kept.
 func (p *Probe) load(ctx context.Context) (listed map[int]listedSession, ran bool, err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -331,7 +328,7 @@ func (p *Probe) Sessions(ctx context.Context, panels []revier.Panel) ([]revier.C
 	}
 	out := make([]revier.Conversation, len(panels))
 	for i, panel := range panels {
-		if s, ok := listed[panel.PID]; ok && panel.PID != 0 {
+		if s, ok := listed[panel.PID]; ok {
 			out[i] = revier.Conversation{ID: revier.SessionID(s.SessionID), Dir: s.Cwd}
 		}
 	}
@@ -421,30 +418,19 @@ func withoutConversation(argv []string) []string {
 	return out
 }
 
-// leading returns the first rune of a title, or 0 when it is empty.
-func leading(title string) rune {
-	for _, r := range title {
-		return r
-	}
-	return 0
-}
-
 // IsSpinner reports the glyphs Claude shows only while it is working: the
 // braille-pattern block, and the half-filled circles U+25D0..U+25D3.
 func IsSpinner(r rune) bool {
 	return (r >= 0x2800 && r <= 0x28FF) || (r >= 0x25D0 && r <= 0x25D3)
 }
 
-// IsStateGlyph reports any leading state marker, working or at rest.
-func IsStateGlyph(r rune) bool { return IsSpinner(r) || r == glyphAtRest }
-
 // Activity strips a leading state glyph and the space after it, leaving the
 // summary Claude wrote. The glyph is rendered separately, so leaving it in
 // would show the state twice. Claude's default title is no summary at all,
 // and reads as none: shown, it put "Claude Code" on every idle agent's row.
 func Activity(title string) string {
-	if r := leading(title); IsStateGlyph(r) {
-		title = strings.TrimLeft(strings.TrimPrefix(title, string(r)), " ")
+	if r, size := utf8.DecodeRuneInString(title); IsSpinner(r) || r == glyphAtRest {
+		title = strings.TrimLeft(title[size:], " ")
 	}
 	if title == defaultTitle {
 		return ""
