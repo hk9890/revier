@@ -121,15 +121,7 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	sel := cur && !d.rest
 	over := index == d.hover && !sel
 
-	style := func(s lipgloss.Style) lipgloss.Style {
-		switch {
-		case sel:
-			return th.OnSelection(s)
-		case over:
-			return th.OnHover(s)
-		}
-		return s
-	}
+	style := rowStyle(th, sel, over)
 
 	v, path, linked := it.rowView(), it.rowPath(), it.rowLinked()
 	width := m.Width()
@@ -217,7 +209,7 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 		note = style(th.Remote).Render(th.Glyphs.Linked)
 	}
 
-	first := prefix + cell(nameIn(projectCol), projectCol+gridGap) + d.agent(v, agentCol, style)
+	first := prefix + cell(nameIn(projectCol), projectCol+gridGap) + agentColumn(th, statusCounts(v), agentCol, style)
 	if agentCol == 0 {
 		first = prefix + nameIn(projectCol)
 	}
@@ -324,11 +316,7 @@ const minProjectWidth = 16
 // state's slot, up to the end of the last slot: the rule's total over a
 // one-digit count can have two digits.
 func countsWidth(th theme.Theme, v revier.ProjectView) int {
-	counts := map[revier.Status]int{}
-	for _, a := range v.Agents {
-		counts[a.State.Status]++
-	}
-	pieces := agentPieces(th, counts, maxAgentWidth)
+	pieces := agentPieces(th, statusCounts(v), maxAgentWidth)
 	if len(pieces) == 0 {
 		return 0
 	}
@@ -369,15 +357,27 @@ func highlight(text string, matches []int, plain, match lipgloss.Style) string {
 	return b.String()
 }
 
-// agent is the project's agents counted by state: the table's second column,
-// and the part that answers "which of these needs me". What each agent is
-// doing is the pane's. How the counts are laid out is agentPieces'.
-func (d projectDelegate) agent(v revier.ProjectView, room int, style func(lipgloss.Style) lipgloss.Style) string {
+// rowStyle is how a row draws a style: on the selection's background when
+// the row is selected, else on the hover background when the pointer is on it.
+func rowStyle(th theme.Theme, sel, over bool) func(lipgloss.Style) lipgloss.Style {
+	return func(s lipgloss.Style) lipgloss.Style {
+		switch {
+		case sel:
+			return th.OnSelection(s)
+		case over:
+			return th.OnHover(s)
+		}
+		return s
+	}
+}
+
+// statusCounts is the project's agents counted by state.
+func statusCounts(v revier.ProjectView) map[revier.Status]int {
 	counts := map[revier.Status]int{}
 	for _, a := range v.Agents {
 		counts[a.State.Status]++
 	}
-	return agentColumn(d.theme, counts, room, style)
+	return counts
 }
 
 // agentPiece is one state's count and the column it sits in, measured from
@@ -448,7 +448,11 @@ func agentPieces(th theme.Theme, counts map[revier.Status]int, room int) []agent
 	return nil
 }
 
-// agentColumn draws the pieces as a row draws them: the space between two
+// agentColumn is the table's second column, and the part that answers "which
+// of these needs me". What each agent is doing is the pane's. How the counts
+// are laid out is agentPieces'.
+//
+// It draws the pieces as a row draws them: the space between two
 // counts is the row's background, as every other gap in a row is. A count
 // with more digits than its slot holds takes the space before the next one
 // rather than pushing it out of its column.

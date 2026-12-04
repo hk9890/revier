@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -266,10 +267,10 @@ func (cs *configScreen) change(step int) (configResult, tea.Cmd) {
 	ui := cs.ui
 	switch configRow(cs.row) {
 	case rowTheme:
-		ui.Theme = cycle(theme.Themes(), orDefault(ui.Theme, theme.DefaultTheme), step)
+		ui.Theme = cycle(theme.Themes(), cmp.Or(ui.Theme, theme.DefaultTheme), step)
 		return cs.setUI(ui, "theme", ui.Theme), nil
 	case rowGlyphs:
-		ui.Glyphs = cycle(theme.GlyphSets(), orDefault(ui.Glyphs, theme.DefaultGlyphs), step)
+		ui.Glyphs = cycle(theme.GlyphSets(), cmp.Or(ui.Glyphs, theme.DefaultGlyphs), step)
 		return cs.setUI(ui, "glyphs", ui.Glyphs), nil
 	case rowRuntime:
 		cmd, err := cs.switchRuntime(step)
@@ -425,13 +426,6 @@ func cycle(values []string, current string, step int) string {
 	return values[0]
 }
 
-func orDefault(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
-}
-
 // configLabelWidth is the column the values start in.
 const configLabelWidth = 14
 
@@ -468,9 +462,9 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 		first = strings.TrimPrefix(first, "\n")
 	}
 	b.WriteString(first)
-	row(int(rowTheme), "Theme", "‹ "+orDefault(cs.ui.Theme, theme.DefaultTheme)+" ›", "", false)
-	row(int(rowGlyphs), "Glyphs", "‹ "+orDefault(cs.ui.Glyphs, theme.DefaultGlyphs)+" ›", "", false)
-	trigger := orDefault(cs.ui.TriggerKey, config.DefaultTriggerKey)
+	row(int(rowTheme), "Theme", "‹ "+cmp.Or(cs.ui.Theme, theme.DefaultTheme)+" ›", "", false)
+	row(int(rowGlyphs), "Glyphs", "‹ "+cmp.Or(cs.ui.Glyphs, theme.DefaultGlyphs)+" ›", "", false)
+	trigger := cmp.Or(cs.ui.TriggerKey, config.DefaultTriggerKey)
 	if cs.chord.Focused() {
 		trigger = inputView(cs.chord)
 	}

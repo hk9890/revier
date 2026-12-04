@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -303,7 +302,7 @@ func (ps *projectScreen) saveEdit(sf surface, typed string) projectResult {
 
 // writeTags sets and removes tags in the project file, as revier tag does.
 func (ps *projectScreen) writeTags(sf surface, set []core.Tag, remove []string) projectResult {
-	p, _ := projectNamed(sf.projects, ps.name)
+	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.WriteTags(p.File, set, remove, sf.usable)
 	if err != nil {
 		return projectResult{err: err}
@@ -320,7 +319,7 @@ func (ps *projectScreen) saveField(sf surface, f projectField, value string) pro
 	if value == ps.value(f) {
 		return projectResult{}
 	}
-	p, _ := projectNamed(sf.projects, ps.name)
+	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.SetProjectValue(p.File, projectFieldKeys[f], value, sf.usable)
 	if err != nil {
 		return projectResult{err: err}
@@ -336,7 +335,7 @@ func (ps *projectScreen) rename(sf surface, to revier.ProjectName) projectResult
 	if to == from {
 		return projectResult{}
 	}
-	p, ok := projectNamed(sf.projects, from)
+	p, ok := core.ProjectNamed(sf.projects, from)
 	if !ok {
 		return projectResult{err: fmt.Errorf("no project named %q to rename", from)}
 	}
@@ -393,7 +392,7 @@ func (ps *projectScreen) openTargetForm(th theme.Theme, i int) tea.Cmd {
 
 // saveTarget writes the form's target to the project file.
 func (ps *projectScreen) saveTarget(sf surface, edit config.TargetEdit) projectResult {
-	p, _ := projectNamed(sf.projects, ps.name)
+	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.SaveProjectTarget(p.File, ps.tform.was, edit, sf.usable)
 	if err != nil {
 		return projectResult{err: err}
@@ -429,7 +428,7 @@ func (ps *projectScreen) drop(sf surface, msg keyPress) projectResult {
 	if !ok {
 		return projectResult{err: sf.err}
 	}
-	p, _ := projectNamed(sf.projects, ps.name)
+	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.RemoveProjectTarget(p.File, ps.text.Targets[i].Target.Name, sf.usable)
 	if err != nil {
 		return projectResult{err: err}
@@ -569,12 +568,7 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 
 	if len(ps.text.Vars) > 0 {
 		b.WriteString(screenHeading(th, "Vars", w))
-		names := make([]string, 0, len(ps.text.Vars))
-		for name := range ps.text.Vars {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		for _, name := range names {
+		for _, name := range slices.Sorted(maps.Keys(ps.text.Vars)) {
 			info(name, ps.text.Vars[name])
 		}
 	}

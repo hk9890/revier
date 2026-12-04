@@ -590,10 +590,12 @@ func escapeAt(s string) (string, int) {
 // terminal reports keys - is no SGR, and is dropped with the rest.
 func sgrParams(seq string) ([]string, bool) {
 	body, ok := strings.CutPrefix(seq, "\x1b[")
-	if !ok || !strings.HasSuffix(body, "m") {
+	if ok {
+		body, ok = strings.CutSuffix(body, "m")
+	}
+	if !ok {
 		return nil, false
 	}
-	body = strings.TrimSuffix(body, "m")
 	for _, r := range body {
 		if (r < '0' || r > '9') && r != ';' && r != ':' {
 			return nil, false

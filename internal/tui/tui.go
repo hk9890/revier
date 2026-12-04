@@ -273,7 +273,7 @@ func New(c *core.Core, projects []core.Project, stateRoot string, cfg *config.Co
 		ainput: newPrompt(th, agentPlaceholder), afield: -1,
 		agents: new(newAgentScreen(th)),
 		create: new(newCreateScreen(th)),
-		body:   newBody(),
+		body:   viewport.New(),
 		config: new(newConfigScreen(th, cfg)),
 		status: newStatuses(cfg.Statuses()),
 		proj:   new(newProjectScreen(th)),
@@ -1466,7 +1466,7 @@ func (m Model) selected() (revier.ProjectView, bool) {
 }
 
 func (m Model) project(name revier.ProjectName) (core.Project, bool) {
-	return projectNamed(m.projects, name)
+	return core.ProjectNamed(m.projects, name)
 }
 
 // targetRow is one row of the pane's Targets section: a declared target, or an

@@ -470,7 +470,7 @@ func (m curtainModel) projectRows() (rows []string, first []bool) {
 		if state == curtain.RowWaiting || state == curtain.RowSkipped {
 			name = th.NameDim
 		}
-		rows = append(rows, m.icon(state)+"  "+name.Render(project+strings.Repeat(" ", nameWidth-lipgloss.Width(project)))+
+		rows = append(rows, m.icon(state)+"  "+name.Render(pad(project, nameWidth))+
 			"   "+strings.Join(parts, "  "))
 		first = append(first, state == curtain.RowRunning || state == curtain.RowFailed)
 	}

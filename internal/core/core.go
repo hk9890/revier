@@ -1733,7 +1733,7 @@ func classMatch(pattern string) (revier.CompiledMatch, bool) {
 // Bindable reports whether the late launch l is of a window target of one
 // of projects: one whose window this process can bind.
 func Bindable(projects []Project, l state.Launch) bool {
-	p, ok := projectNamed(projects, l.Project)
+	p, ok := ProjectNamed(projects, l.Project)
 	if !ok {
 		return false
 	}

@@ -190,7 +190,7 @@ func (c *Core) settle(st *state.State, r Report, prev []revier.Instance, surveye
 	if !surveyed || l == nil {
 		return changed
 	}
-	p, ok := projectNamed(projects, l.Project)
+	p, ok := ProjectNamed(projects, l.Project)
 	if !ok {
 		return changed
 	}
@@ -289,7 +289,7 @@ func (c *Core) claimLate(st *state.State, r Report, projects []Project, now time
 // and no other target's window rule matches it. Its own rule is asked first,
 // so the rules of every project are asked only of the few windows it takes.
 func (c *Core) awaits(l state.Launch, w revier.Instance, st *state.State, projects []Project) bool {
-	p, ok := projectNamed(projects, l.Project)
+	p, ok := ProjectNamed(projects, l.Project)
 	if !ok {
 		return false
 	}

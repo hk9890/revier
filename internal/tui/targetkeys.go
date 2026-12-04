@@ -98,9 +98,6 @@ func keyLabel(key string) string {
 // does a key typed as text: filtering is the primary way through ninety
 // projects, and a target bound to `o` must not swallow the `o` of `opencode`.
 func chordName(key string) (core.Chord, bool) {
-	if key == "" {
-		return "", false
-	}
 	c, err := core.ParseChord(key)
 	if err != nil {
 		return "", false
@@ -176,7 +173,7 @@ func (m Model) ownTarget(p core.Project, c core.Chord, fallback revier.TargetNam
 	switch {
 	case outright != "":
 		return outright
-	case folded != "" && !m.declares(c):
+	case folded != "" && !m.tdeclared[c]:
 		return folded
 	}
 	return fallback
@@ -210,9 +207,6 @@ func chordTarget(p core.Project, c core.Chord, unfolds bool) (outright, folded r
 func (m *Model) setKeys() {
 	m.tkeys, m.tdeclared = targetKeys(m.projects, m.keys, m.unfolds)
 }
-
-// declares reports a target of any project that declares c outright.
-func (m Model) declares(c core.Chord) bool { return m.tdeclared[c] }
 
 // targetKeysOf is the highlighted project's own chords, for the footer. They
 // are the keys that will do something on this row, so a desktop-only key is

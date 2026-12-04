@@ -609,13 +609,7 @@ func restoreSteps(sf surface, b *strings.Builder, steps core.Restored, w int, su
 	th := sf.spun
 	var project revier.ProjectName
 	for _, r := range steps {
-		if r.Project != project {
-			if project != "" {
-				b.WriteString("\n")
-			}
-			project = r.Project
-			b.WriteString(th.ProjectName.Bold(true).Render(clipTo(string(r.Project), w)) + "\n")
-		}
+		project = projectLine(b, th.ProjectName, project, r.Project, w)
 		var tv revier.TargetView
 		if surveyed {
 			tv, _ = targetView(sf.views, r.Project, r.Target)
@@ -672,7 +666,7 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 		if text == "" {
 			text = "no conversation recorded"
 		}
-		if p, ok := projectNamed(projects, r.Project); ok && a.Dir != "" && a.Dir != p.Path {
+		if p, ok := core.ProjectNamed(projects, r.Project); ok && a.Dir != "" && a.Dir != p.Path {
 			text += " in " + config.ContractHome(a.Dir)
 		}
 	}

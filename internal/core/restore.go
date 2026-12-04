@@ -89,7 +89,7 @@ func (c *Core) RestorePreview(s session.Session, r Report, projects []Project) R
 	for _, step := range c.RestorePlan(s, r) {
 		res := RestoreResult{RestoreStep: step, dry: true}
 		if step.Action == RestoreLaunch {
-			if p, ok := projectNamed(projects, step.Project); ok {
+			if p, ok := ProjectNamed(projects, step.Project); ok {
 				res.Agents, res.As = c.wouldResume(p, step.Target, step.Resumes)
 			} else {
 				res.Action = RestoreNoProject
@@ -139,7 +139,7 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 			break
 		}
 		res := RestoreResult{RestoreStep: step}
-		p, loaded := projectNamed(projects, step.Project)
+		p, loaded := ProjectNamed(projects, step.Project)
 		// The plan was built from a survey of these projects, so a project it
 		// knew cannot be missing here. Reported rather than asserted.
 		if step.Action == RestoreLaunch && !loaded {
@@ -169,7 +169,7 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 	if cancelled {
 		slog.Info("session restore cancelled", "id", s.ID, "walked", len(out), "steps", len(plan))
 	}
-	if p, ok := projectNamed(projects, s.Current); ok {
+	if p, ok := ProjectNamed(projects, s.Current); ok {
 		home, has := p.Home()
 		// Whether home is there to return to is read on the caller's
 		// context, so a cancel during that read cancels the return, and with
@@ -503,7 +503,8 @@ func recorded(s session.Session, p revier.ProjectName, t revier.TargetName) bool
 	return false
 }
 
-func projectNamed(projects []Project, name revier.ProjectName) (Project, bool) {
+// ProjectNamed is the project of that name among projects.
+func ProjectNamed(projects []Project, name revier.ProjectName) (Project, bool) {
 	for _, p := range projects {
 		if p.Name == name {
 			return p, true

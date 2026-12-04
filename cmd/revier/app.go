@@ -166,12 +166,7 @@ func warnProblems(cfg *config.Config, projects []core.Project) {
 }
 
 func (a *app) project(name revier.ProjectName) (core.Project, bool) {
-	for _, p := range a.projects {
-		if p.Name == name {
-			return p, true
-		}
-	}
-	return core.Project{}, false
+	return core.ProjectNamed(a.projects, name)
 }
 
 // resolveProject is the project a command acts on: the one -p names, else

@@ -136,7 +136,8 @@ func legacyKey(k tea.KeyPressMsg) (tea.KeyPressMsg, bool) {
 	case unicode.IsPrint(code) || code == tea.KeyExtended:
 		return printableKey(k, code, shift, alt), true
 	}
-	return specialKey(code, mod)
+	read, ok := legacySequences[code][mod]
+	return read, ok
 }
 
 // letterKey folds a letter. With ctrl, a legacy terminal sends a control
@@ -183,14 +184,6 @@ func printableKey(k tea.KeyPressMsg, code rune, shift bool, alt tea.KeyMod) tea.
 		}
 	}
 	return pressOf(code, alt)
-}
-
-// specialKey folds a key that a legacy terminal sends as an escape sequence,
-// with each modifier held as a parameter of it. legacySequences holds every
-// combination the surface reads a key from.
-func specialKey(code rune, mod tea.KeyMod) (tea.KeyPressMsg, bool) {
-	read, ok := legacySequences[code][mod]
-	return read, ok
 }
 
 func pressOf(code rune, mod tea.KeyMod) tea.KeyPressMsg {

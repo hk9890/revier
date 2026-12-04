@@ -18,6 +18,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -190,7 +191,7 @@ func (i agentItem) usage(th theme.Theme, style func(lipgloss.Style) lipgloss.Sty
 // directory only when it is not.
 func (i agentItem) worktree() string {
 	if dir := i.agent.State.Dir; dir != "" {
-		return printable(filepath.Base(dir))
+		return plain.Line(filepath.Base(dir))
 	}
 	return ""
 }
@@ -202,7 +203,7 @@ func (i agentItem) where(inPane bool) string {
 	if inPane {
 		return wt
 	}
-	out := printable(i.project.Label())
+	out := plain.Line(i.project.Label())
 	if wt != "" {
 		out += " · " + wt
 	}
@@ -213,7 +214,7 @@ func (i agentItem) where(inPane bool) string {
 // messages address, or nothing. The pane shows it; the row leaves it out, as
 // it repeats the project.
 func (i agentItem) name() string {
-	return printable(i.agent.State.Name)
+	return plain.Line(i.agent.State.Name)
 }
 
 // filterValue is what a query over the rows matches: what the agent is on,
@@ -296,15 +297,7 @@ func (d agentDelegate) Render(w io.Writer, m list.Model, index int, item list.It
 func agentLines(th theme.Theme, it agentItem, matches []int, width int, cur, over, cursor, inPane bool) string {
 	sel := cur && cursor
 	over = over && !sel
-	style := func(s lipgloss.Style) lipgloss.Style {
-		switch {
-		case sel:
-			return th.OnSelection(s)
-		case over:
-			return th.OnHover(s)
-		}
-		return s
-	}
+	style := rowStyle(th, sel, over)
 	space := func(n int) string { return style(th.Path).Render(strings.Repeat(" ", max(n, 0))) }
 	cell := func(s string, w int) string { return s + space(w-lipgloss.Width(s)) }
 
@@ -374,7 +367,7 @@ func agentLines(th theme.Theme, it agentItem, matches []int, width int, cur, ove
 	// the list's second lines are read down for.
 	text := ellipsis(where, room)
 	cut := 0
-	if project := printable(it.project.Label()); !inPane {
+	if project := plain.Line(it.project.Label()); !inPane {
 		cut = len(text)
 		if strings.HasPrefix(text, project) {
 			cut = len(project)
@@ -736,7 +729,7 @@ func (al *agentList) goSelected(sf surface) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	p, ok := projectNamed(sf.projects, it.project.Name)
+	p, ok := core.ProjectNamed(sf.projects, it.project.Name)
 	if !ok {
 		return nil
 	}
@@ -803,7 +796,7 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 		line("Host", it.project.Remote.Host, th.Path)
 	}
 	if it.agent.Target != "" {
-		line("Address", printable(core.Address(it.project.Name, it.agent.Target, it.agent.Panel)), th.Path)
+		line("Address", plain.Line(core.Address(it.project.Name, it.agent.Target, it.agent.Panel)), th.Path)
 	}
 	path := it.project.Path
 	if it.agent.State.Dir != "" {
