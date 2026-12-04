@@ -1,7 +1,6 @@
 package config_test
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -285,24 +284,14 @@ func TestSetProjectValue(t *testing.T) {
 // remote part, and an edit of one is written under [target.remote]
 // (decisions/0082).
 func TestProjectScreenWritesALinksOverrideUnderRemote(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", sharedConfig+`
+	root := projectsRoot(t, sharedConfig+`
 [[target]]
 name = "remote-editor"
   [target.remote.window]
   launch = ["code", "--remote", "ssh-remote+{{.Remote.Host}}", "{{.Path}}"]
   match = { class = "^Code$" }
-`)
-	dir := config.ProjectsDir(root)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	file := write(t, dir, "far.toml", "path = \"/srv/far\"\n"+link)
-	cfg, _, err := config.Load(root)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	shared := cfg.Targets
+`, map[string]string{"far.toml": "path = \"/srv/far\"\n" + link})
+	file, shared := config.ProjectFile(root, "far"), sharedOf(t, root)
 
 	text, err := config.ReadProject(file, config.Inherited{Targets: shared})
 	if err != nil {

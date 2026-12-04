@@ -18,10 +18,9 @@ func named(projects []core.Project, name string) (core.Project, bool) {
 	return core.Project{}, false
 }
 
-// Rule one. One project file that cannot be read costs that project and
-// nothing else: every other file loads, and every command that needs them
-// still runs. The whole set used to be refused, which took the surface, the
-// keybindings and `revier popup` down with one bad file (decisions/0085).
+// One project file that cannot be read costs that project and nothing else:
+// every other file loads, and every command that needs them still runs
+// (decisions/0085).
 func TestOneBadFileDoesNotCostTheOthers(t *testing.T) {
 	root := projectsRoot(t, "", map[string]string{
 		"good.toml":   valid,
@@ -57,9 +56,8 @@ func TestOneBadFileDoesNotCostTheOthers(t *testing.T) {
 	}
 }
 
-// Rule two. One target the project refuses costs that target and nothing
-// else: the project loads, its other targets resolve, and the refused one
-// carries why.
+// One target the project refuses costs that target and nothing else: the
+// project loads, its other targets resolve, and the refused one carries why.
 func TestOneBadTargetDoesNotCostTheProject(t *testing.T) {
 	body := valid + `
 [[target]]
@@ -93,9 +91,9 @@ name = "web"
 	}
 }
 
-// Rule three. A key nothing reads is not a refusal. The decoder ignores it,
-// and the project it is written in loads whole, because a typo in a field
-// that changes no behaviour must not cost a target that works.
+// A key nothing reads is not a refusal. The decoder ignores it, and the
+// project it is written in loads whole, because a typo in a field that
+// changes no behaviour must not cost a target that works.
 func TestAnUnknownKeyIsIgnored(t *testing.T) {
 	body := valid + "\nnot_a_key = \"whatever\"\n"
 	root := projectsRoot(t, "", map[string]string{"demo.toml": body})
@@ -145,8 +143,6 @@ func TestASharedTargetEditIsRefusedForWhatItBreaks(t *testing.T) {
 }
 
 // A project that is already broken cannot veto an edit to the shared targets.
-// Under the old rule one unfixed file locked the config screen against every
-// other edit, which is the failure this whole change is about.
 func TestAnAlreadyBrokenProjectDoesNotVetoASharedEdit(t *testing.T) {
 	shared := "[[target]]\nname = \"editor\"\n  [target.window]\n  launch = [\"idea\"]\n  match = { class = \"^idea$\" }\n"
 	root := projectsRoot(t, shared, map[string]string{

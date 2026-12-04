@@ -115,8 +115,8 @@ func TestAPageLinkIsNotRecorded(t *testing.T) {
 	if _, err := config.SetProjectValue(p.File, "git_url", u, config.Inherited{}); err == nil || !strings.Contains(err.Error(), "not written") {
 		t.Errorf("SetProjectValue: err = %v, want the page refused", err)
 	}
-	if b, _ := os.ReadFile(p.File); strings.Contains(string(b), "tree/main") {
-		t.Errorf("file = %s, want the page link not written", b)
+	if got := read(t, p.File); strings.Contains(got, "tree/main") {
+		t.Errorf("file = %s, want the page link not written", got)
 	}
 }
 
@@ -171,8 +171,8 @@ func TestCreateNeverOverwrites(t *testing.T) {
 	if _, err := config.Create(root, "demo", t.TempDir(), ""); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("err = %v, want a refusal", err)
 	}
-	if b, _ := os.ReadFile(file); string(b) != "# edited\n" {
-		t.Errorf("file = %q, the edit was overwritten", b)
+	if got := read(t, file); got != "# edited\n" {
+		t.Errorf("file = %q, the edit was overwritten", got)
 	}
 }
 
@@ -200,9 +200,8 @@ func TestCreateWritesThePathRelativeToHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	b, _ := os.ReadFile(p.File)
-	if !strings.Contains(string(b), `path = "~/dev/demo"`) {
-		t.Errorf("file = %s, want the path relative to home", b)
+	if got := read(t, p.File); !strings.Contains(got, `path = "~/dev/demo"`) {
+		t.Errorf("file = %s, want the path relative to home", got)
 	}
 	if p.Path != filepath.Join(home, "dev", "demo") {
 		t.Errorf("loaded path = %q, want it expanded again", p.Path)

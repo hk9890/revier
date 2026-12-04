@@ -515,8 +515,7 @@ func TestLoadMissingRootIsEmptyNotAnError(t *testing.T) {
 }
 
 func TestLoadReadsConfigAndProjects(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", `
+	root := projectsRoot(t, `
 [hosts]
 runtime = ["hc"]
 window = ["gnome"]
@@ -525,11 +524,7 @@ window = ["gnome"]
 key = "ctrl-y"
 name = "copy path"
 run = ["wl-copy", "{{.Path}}"]
-`)
-	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write(t, config.ProjectsDir(root), "revier.toml", valid)
+`, map[string]string{"revier.toml": valid})
 
 	cfg, projects, err := config.Load(root)
 	if err != nil {
@@ -755,18 +750,8 @@ func TestValidateRejectsAShortPlacementBesideABadMatch(t *testing.T) {
 func TestLoadProjectRefusesAShortPlacementBesideABadMatch(t *testing.T) {
 	body := strings.Replace(valid, `match = { class = "^code$" }`, `match = { class = "^code$", title = "(" }`+"\n  place = \"10 20\"", 1)
 	p := config.LoadProject(write(t, t.TempDir(), "revier.toml", body), config.Inherited{})
-	found := false
-	for i, target := range p.Targets {
-		if target.Name != "editor" {
-			continue
-		}
-		found = true
-		if err := p.TargetErr(i); err == nil || !strings.Contains(err.Error(), "four tokens") {
-			t.Errorf("target %q: err = %v, want the placement refused", target.Name, err)
-		}
-	}
-	if !found {
-		t.Fatal("no target editor; the fixture changed")
+	if err := refusalOf(p, "editor"); err == nil || !strings.Contains(err.Error(), "four tokens") {
+		t.Errorf("target editor: err = %v, want the placement refused", err)
 	}
 }
 
@@ -969,12 +954,7 @@ func TestLoadRefusesAnActionThatRunsNothing(t *testing.T) {
 // A mistake in one action costs that action and nothing else: the sound
 // action beside it is not refused, and every project still loads.
 func TestABrokenActionCostsOnlyItself(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", "[[action]]\nkey = \"y\"\nname = \"bad\"\nrun = [\"true\"]\n\n[[action]]\nkey = \"ctrl-y\"\nname = \"sync\"\nrun = [\"true\"]\n")
-	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write(t, config.ProjectsDir(root), "revier.toml", valid)
+	root := projectsRoot(t, "[[action]]\nkey = \"y\"\nname = \"bad\"\nrun = [\"true\"]\n\n[[action]]\nkey = \"ctrl-y\"\nname = \"sync\"\nrun = [\"true\"]\n", map[string]string{"revier.toml": valid})
 	cfg, projects, err := config.Load(root)
 	if err != nil {
 		t.Fatalf("Load: %v", err)

@@ -29,15 +29,15 @@ func TestSetReadsPastAMultiLineString(t *testing.T) {
 	}
 }
 
-// The probe the review ran: a [tags] table with a """ value that holds a
-// header line takes a new value for the key after it.
+// A [tags] table with a """ value that holds a header line takes a new value
+// for the key after it.
 func TestWriteTagsReadsPastAMultiLineValue(t *testing.T) {
 	text := taggedHome + "\n[tags]\nnote = \"\"\"\n[x]\n\"\"\"\ntype = \"work\"\n"
 	file := tagFile(t, text)
 	if _, err := config.WriteTags(file, []core.Tag{{Key: "type", Value: "private"}}, nil, config.Inherited{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readTagFile(t, file); got != strings.Replace(text, `type = "work"`, `type = "private"`, 1) {
+	if got := read(t, file); got != strings.Replace(text, `type = "work"`, `type = "private"`, 1) {
 		t.Errorf("file =\n%s", got)
 	}
 }
@@ -49,7 +49,7 @@ func TestWriteTagsRemovesAMultiLineValueWithoutItsText(t *testing.T) {
 	if _, err := config.WriteTags(file, nil, []string{"note"}, config.Inherited{}); err != nil {
 		t.Fatal(err)
 	}
-	got := readTagFile(t, file)
+	got := read(t, file)
 	if strings.Contains(got, "not a comment") || strings.Contains(got, "line\n") || !strings.Contains(got, "# kept") {
 		t.Errorf("file =\n%s\nwant the value gone and the comment after it kept", got)
 	}

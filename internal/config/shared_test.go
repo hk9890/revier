@@ -145,12 +145,7 @@ func TestLoadRefusesABrokenSharedTarget(t *testing.T) {
 		"[[target]]\nname = \"a\"\n[[target]]\nname = \"a\"\n":        `"a" declared twice`,
 		"[[target]]\nname = \"a\"\n  [target.window]\n  launch = 5\n": `target "a"`,
 	} {
-		root := t.TempDir()
-		write(t, root, "config.toml", body+sharedConfig)
-		if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		write(t, config.ProjectsDir(root), "app.toml", "path = \"/tmp/app\"\n")
+		root := projectsRoot(t, body+sharedConfig, map[string]string{"app.toml": "path = \"/tmp/app\"\n"})
 		cfg, projects, err := config.Load(root)
 		if err != nil {
 			t.Errorf("Load(%q) = %v, want the target refused alone", body, err)
@@ -171,12 +166,8 @@ func TestLoadRefusesABrokenSharedTarget(t *testing.T) {
 // A project the merge leaves incomplete keeps its place in the set, and the
 // target the merge left incomplete is the one that is refused.
 func TestAProjectIncompleteAfterTheMergeIsRefused(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", "[[target]]\nname = \"editor\"\n  [target.window]\n  launch = [\"idea\"]\n")
-	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	file := write(t, config.ProjectsDir(root), "demo.toml", "path = \"/tmp/demo\"\n")
+	root := projectsRoot(t, "[[target]]\nname = \"editor\"\n  [target.window]\n  launch = [\"idea\"]\n", map[string]string{"demo.toml": "path = \"/tmp/demo\"\n"})
+	file := config.ProjectFile(root, "demo")
 	_, projects, err := config.Load(root)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -193,12 +184,7 @@ func TestAProjectIncompleteAfterTheMergeIsRefused(t *testing.T) {
 // A value of the wrong type in the project file itself is reported against
 // the file's own line, not as a failure of the merge.
 func TestAWrongTypeInTheProjectFileIsReportedAtItsLine(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", sharedConfig)
-	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write(t, config.ProjectsDir(root), "demo.toml", "path = \"/tmp/demo\"\n\n[[target]]\nname = \"home\"\nhome = \"yes\"\n")
+	root := projectsRoot(t, sharedConfig, map[string]string{"demo.toml": "path = \"/tmp/demo\"\n\n[[target]]\nname = \"home\"\nhome = \"yes\"\n"})
 	_, projects, err := config.Load(root)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -216,8 +202,7 @@ func TestAWrongTypeInTheProjectFileIsReportedAtItsLine(t *testing.T) {
 
 // With shared targets, a new project file holds the project alone.
 func TestCreateWritesNoTargetsWhenTheyAreShared(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", sharedConfig)
+	root := writeConfig(t, sharedConfig)
 	p, err := config.Create(root, "demo", t.TempDir(), "")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -238,8 +223,7 @@ func TestCreateWritesNoTargetsWhenTheyAreShared(t *testing.T) {
 // template's home and its agent tab alone, as a project with no home does not
 // load.
 func TestCreateWritesItsOwnHomeWhenNoSharedTargetIsHome(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", `
+	root := writeConfig(t, `
 [[target]]
 name = "browser"
   [target.window]
@@ -268,25 +252,20 @@ name = "browser"
 // A project turns a shared standalone target into a tab with one line. The
 // shared match and name it keeps are not used, and do not refuse the load.
 func TestAProjectMakesASharedTargetATab(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", sharedConfig+`
+	root := projectsRoot(t, sharedConfig+`
 [[target]]
 name = "tickets"
   [target.runtime]
   name = "tickets:{{.Name}}"
   launch = ["taskmgr-ui"]
   match = { title = "^tickets:{{.Name}}$" }
-`)
-	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write(t, config.ProjectsDir(root), "revier.toml", `
+`, map[string]string{"revier.toml": `
 path = "/p"
 [[target]]
 name = "tickets"
   [target.runtime]
   inside = "home"
-`)
+`})
 	_, loaded, err := config.Load(root)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
