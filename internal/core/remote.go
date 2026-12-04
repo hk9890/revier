@@ -350,13 +350,13 @@ func dropDoubles(v *revier.ProjectView, at int) {
 	}
 	held := make(map[string]int, at)
 	for i, a := range v.Agents[:at] {
-		held[key(a.Ref)+"\x00"+string(a.Panel)] = i
+		held[panelKey(a.Ref, a.Panel)] = i
 	}
 	// A copy: the agents read here are the listing's, which Lay leaves as
 	// they were.
 	kept := slices.Clone(v.Agents[:at])
 	for _, a := range v.Agents[at:] {
-		i, double := held[key(a.Ref)+"\x00"+string(a.Panel)]
+		i, double := held[panelKey(a.Ref, a.Panel)]
 		if !double {
 			kept = append(kept, a)
 		} else if kept[i].Target == "" {

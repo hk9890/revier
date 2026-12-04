@@ -333,11 +333,9 @@ func classify(want KeyRow, holders []revier.Binding) KeyRow {
 			return want
 		}
 	}
-	for _, b := range holders {
-		if b.Source == revier.BindingBuiltin {
-			want.Status, want.HeldBy = KeyBuiltin, b.Where+" "+b.Label
-			return want
-		}
+	if names := builtinNames(holders); len(names) > 0 {
+		want.Status, want.HeldBy = KeyBuiltin, names[0]
+		return want
 	}
 	want.Status = KeyFree
 	return want

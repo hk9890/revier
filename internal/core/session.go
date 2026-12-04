@@ -197,7 +197,7 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 	r := c.Lay(local, answers)
 	tagged := make(map[string]revier.PanelID, len(r.tags))
 	for tag, at := range r.tags {
-		tagged[key(at.ref)+"\x00"+string(at.panel.ID)] = tag
+		tagged[panelKey(at.ref, at.panel.ID)] = tag
 	}
 	there := map[revier.ProjectName]map[revier.PanelID]session.Agent{}
 	kept := map[revier.ProjectName]session.Project{}
@@ -209,7 +209,7 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 				if held.ID != "" && held.Dir == "" {
 					held.Dir = v.Project.Path
 				}
-				conversations[key(a.Ref)+"\x00"+string(a.Panel)] = held
+				conversations[panelKey(a.Ref, a.Panel)] = held
 			}
 			continue
 		}
@@ -224,7 +224,7 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 		}
 		agents := map[revier.PanelID]session.Agent{}
 		for _, a := range v.Agents {
-			if tag, ok := tagged[key(a.Ref)+"\x00"+string(a.Panel)]; ok {
+			if tag, ok := tagged[panelKey(a.Ref, a.Panel)]; ok {
 				agents[tag] = session.Agent{Harness: a.State.Harness, Session: a.State.Session, Dir: a.State.Dir}
 			}
 		}
@@ -233,7 +233,7 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 	s, _ := c.sessionOf(r, there, false, func(agents []agentPanel) ([]revier.Conversation, []error) {
 		out := make([]revier.Conversation, len(agents))
 		for i, a := range agents {
-			out[i] = conversations[key(a.ref)+"\x00"+string(a.panel.ID)]
+			out[i] = conversations[panelKey(a.ref, a.panel.ID)]
 		}
 		return out, nil
 	})

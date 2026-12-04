@@ -144,14 +144,29 @@ func ParseChord(s string) (Chord, error) {
 	if err != nil {
 		return "", fmt.Errorf("key %q: %w", s, err)
 	}
+	return joinChord(seen, canon), nil
+}
+
+// joinChord is the chord of key with the held modifiers, in modOrder.
+func joinChord(held map[string]bool, key string) Chord {
 	var out []string
 	for _, m := range modOrder {
-		if seen[m] {
+		if held[m] {
 			out = append(out, m)
 		}
 	}
-	out = append(out, canon)
-	return Chord(strings.Join(out, "+")), nil
+	return Chord(strings.Join(append(out, key), "+"))
+}
+
+// split is the key of c and the modifiers it holds.
+func (c Chord) split() (key string, held map[string]bool) {
+	// Split never returns nothing, so the last field is always the key.
+	parts := strings.Split(string(c), "+")
+	held = map[string]bool{}
+	for _, m := range parts[:len(parts)-1] {
+		held[m] = true
+	}
+	return parts[len(parts)-1], held
 }
 
 // keysymName is the shape of every keysym name, lowercased.
@@ -205,14 +220,7 @@ func splitAngle(raw string) (mods []string, key string, err error) {
 // through ParseChord. A conversion proved in one direction only is a
 // conversion nobody has checked, which is why both are tested.
 func (c Chord) GNOME() string {
-	// Split never returns nothing, so the last field is always the key.
-	parts := strings.Split(string(c), "+")
-	key, mods := parts[len(parts)-1], parts[:len(parts)-1]
-
-	held := map[string]bool{}
-	for _, m := range mods {
-		held[m] = true
-	}
+	key, held := c.split()
 	var out strings.Builder
 	for _, m := range []string{"shift", "ctrl", "alt", "super"} {
 		if held[m] {
@@ -231,12 +239,7 @@ func (c Chord) GNOME() string {
 // was made. The TUI binds no super chord, so the second return is false for
 // one.
 func (c Chord) Terminal(disambiguates bool) (Chord, bool) {
-	parts := strings.Split(string(c), "+")
-	key, mods := parts[len(parts)-1], parts[:len(parts)-1]
-	held := map[string]bool{}
-	for _, m := range mods {
-		held[m] = true
-	}
+	key, held := c.split()
 	if held["super"] {
 		return "", false
 	}
@@ -254,13 +257,7 @@ func (c Chord) Terminal(disambiguates bool) (Chord, bool) {
 			key = "enter"
 		}
 	}
-	var out []string
-	for _, m := range modOrder {
-		if held[m] {
-			out = append(out, m)
-		}
-	}
-	return Chord(strings.Join(append(out, key), "+")), true
+	return joinChord(held, key), true
 }
 
 // Typed reports whether a terminal delivers the chord as text: one character,
@@ -268,10 +265,7 @@ func (c Chord) Terminal(disambiguates bool) (Chord, bool) {
 // character and cannot also be a command. + and - are such characters,
 // though a chord spells them by name.
 func (c Chord) Typed() bool {
-	key, found := strings.CutPrefix(string(c), "shift+")
-	if !found {
-		key = string(c)
-	}
+	key, _ := strings.CutPrefix(string(c), "shift+")
 	return key == "plus" || key == "minus" || !strings.Contains(key, "+") && len([]rune(key)) == 1
 }
 

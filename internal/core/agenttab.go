@@ -218,8 +218,8 @@ func chosenAs(recorded, chosen []Resume) []string {
 // runs the recorded harness: a save records the name of the probe that
 // claimed the panel. With no probe to say, the name says.
 func (c *Core) runsHarness(spec revier.PanelSpec, name, recorded string) bool {
-	if probe, ok := c.probeFor(revier.Panel{Kind: spec.Kind, Title: spec.Title, Command: spec.Command}); ok {
-		return probe.Name() == recorded
+	if harness := c.harnessOf(spec); harness != "" {
+		return harness == recorded
 	}
 	return name == recorded
 }
@@ -437,7 +437,7 @@ func (c *Core) PanelOwner(ctx context.Context, projects []Project, panel revier.
 // that is none of them, and every id with no finder, is the runtime's, held
 // by at most one instance.
 func (c *Core) findPanel(ctx context.Context, instances []revier.Instance, panel revier.PanelID) (ref revier.TargetRef, own revier.PanelID, viewed bool, err error) {
-	if finder, ok := c.finder(); ok {
+	if finder, ok := c.View.(revier.PanelFinder); ok {
 		ref, own, err = finder.FindPanel(ctx, instances, panel)
 		if err == nil {
 			return ref, own, true, nil

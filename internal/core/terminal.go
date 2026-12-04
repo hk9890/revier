@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"slices"
 
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -155,11 +154,11 @@ func (c *Core) show(ctx context.Context, ref revier.TargetRef, open bool) (bool,
 	if err != nil {
 		return false, fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
 	}
-	i := slices.IndexFunc(instances, func(in revier.Instance) bool { return key(in.Ref) == key(ref) })
-	if i < 0 {
+	inst, ok := instanceIn(instances, ref)
+	if !ok {
 		return false, fmt.Errorf("%s: %s is not listed to show", c.Runtime.Name(), ref.ID)
 	}
-	return shower.Show(ctx, instances[i], open)
+	return shower.Show(ctx, inst, open)
 }
 
 // showListed is show for an instance a listing of this press holds already,
@@ -260,11 +259,4 @@ func (c *Core) placeOf(p Project, name revier.TargetName) string {
 		return ""
 	}
 	return real.Place
-}
-
-// finder is the view's map from the panel id a terminal key passes to the
-// instance that holds it, and false when the view's ids are the runtime's.
-func (c *Core) finder() (revier.PanelFinder, bool) {
-	f, ok := c.View.(revier.PanelFinder)
-	return f, ok
 }

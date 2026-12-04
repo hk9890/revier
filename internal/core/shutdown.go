@@ -175,12 +175,12 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 		local := c.agentsHere(v)
 		if scope == ShutdownAgents {
 			for _, a := range local {
-				if seen[key(a.Ref)+"\x00"+string(a.Panel)] || seen[key(a.Ref)] {
+				if seen[panelKey(a.Ref, a.Panel)] || seen[key(a.Ref)] {
 					continue
 				}
 				panels := agentPanels(instances[key(a.Ref)], a.Panel)
 				for _, p := range panels {
-					seen[key(a.Ref)+"\x00"+string(p)] = true
+					seen[panelKey(a.Ref, p)] = true
 				}
 				plan = append(plan, c.closeStep(CloseStep{Project: v.Project.Name, Ref: a.Ref, Panel: a.Panel, Panels: panels, Agents: agentsIn(local, a.Ref, panels)}))
 			}
@@ -296,8 +296,8 @@ func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []C
 		}
 		step.Ref, step.Panel = local[j].Ref, row.Panel
 		panels = []revier.PanelID{row.Panel}
-		if k := slices.IndexFunc(r.Instances, func(inst revier.Instance) bool { return key(inst.Ref) == key(step.Ref) }); k >= 0 {
-			panels = agentPanels(r.Instances[k], row.Panel)
+		if inst, ok := instanceIn(r.Instances, step.Ref); ok {
+			panels = agentPanels(inst, row.Panel)
 		}
 		step.Panels = panels
 	case !row.Attached.IsZero():
@@ -315,16 +315,16 @@ func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []C
 		}
 		step.Target, step.Ref = row.Target, v.Targets[j].Ref
 		if t, ok := v.Project.Target(row.Target); ok && tabTarget(t) {
-			k := slices.IndexFunc(r.Instances, func(inst revier.Instance) bool { return key(inst.Ref) == key(step.Ref) })
-			if k < 0 {
+			inst, ok := instanceIn(r.Instances, step.Ref)
+			if !ok {
 				return nil
 			}
-			panel, open := tabOf(r.Instances[k], row.Target)
+			panel, open := tabOf(inst, row.Target)
 			if !open {
 				return nil
 			}
 			step.Panel = panel
-			panels = tabAt(r.Instances[k], panel)
+			panels = tabAt(inst, panel)
 			step.Panels = panels
 		}
 	}
@@ -363,8 +363,8 @@ func ClosesTab(instances []revier.Instance, s CloseStep) bool {
 	if s.Panel == "" || s.Target != "" {
 		return false
 	}
-	i := slices.IndexFunc(instances, func(in revier.Instance) bool { return key(in.Ref) == key(s.Ref) })
-	return i >= 0 && addedTab(instances[i], s.Panel)
+	inst, ok := instanceIn(instances, s.Ref)
+	return ok && addedTab(inst, s.Panel)
 }
 
 // agentsIn are the agents in an instance, or in the given panels of it when
@@ -851,14 +851,14 @@ func (c *Core) panelsOf(instances []revier.Instance, s CloseStep) []revier.Panel
 	if s.Panel == "" {
 		return nil
 	}
-	i := slices.IndexFunc(instances, func(in revier.Instance) bool { return key(in.Ref) == key(s.Ref) })
-	if i < 0 {
+	inst, ok := instanceIn(instances, s.Ref)
+	if !ok {
 		return s.Panels
 	}
 	if s.Target != "" {
-		return tabAt(instances[i], s.Panel)
+		return tabAt(inst, s.Panel)
 	}
-	return agentPanels(instances[i], s.Panel)
+	return agentPanels(inst, s.Panel)
 }
 
 // awaitClosed marks every closed step that is still listed once wait has

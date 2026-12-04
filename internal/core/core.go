@@ -257,26 +257,20 @@ func noHostReason(t revier.Target) string {
 // resolve is Resolve plus which side of the host split answered, so the caller
 // can pick the compiled match that belongs to the winning realization.
 func (c *Core) resolve(t revier.Target) (revier.Host, revier.Realization, revier.HostKind, error) {
-	window, hasWindow := revier.Host(nil), false
-	if c.Window != nil && t.Window != nil {
-		window, hasWindow = c.Window, true
-	}
-	runtime, hasRuntime := revier.Host(nil), false
-	if c.Runtime != nil && t.Runtime != nil {
-		runtime, hasRuntime = c.terminal(), true
-	}
+	hasWindow := c.Window != nil && t.Window != nil
+	hasRuntime := c.Runtime != nil && t.Runtime != nil
 
 	switch {
 	case t.Prefer == revier.HostRuntime && hasRuntime:
-		return runtime, *t.Runtime, revier.HostRuntime, nil
+		return c.terminal(), *t.Runtime, revier.HostRuntime, nil
 	case t.Prefer == revier.HostWindow && hasWindow:
-		return window, *t.Window, revier.HostWindow, nil
+		return c.Window, *t.Window, revier.HostWindow, nil
 	case hasWindow:
 		// The default rule. A separate window is what a desktop user expects;
 		// `prefer = "runtime"` on the target overrides it.
-		return window, *t.Window, revier.HostWindow, nil
+		return c.Window, *t.Window, revier.HostWindow, nil
 	case hasRuntime:
-		return runtime, *t.Runtime, revier.HostRuntime, nil
+		return c.terminal(), *t.Runtime, revier.HostRuntime, nil
 	}
 	return nil, revier.Realization{}, "", ErrNoHost
 }
@@ -326,13 +320,10 @@ func (c *Core) linkPanels(p Project, real revier.Realization) (revier.Realizatio
 	if p.Remote == nil {
 		return real, nil
 	}
-	fill := false
-	for _, spec := range real.Panels {
-		if len(spec.Command) == 0 && (spec.Kind == revier.PanelAgent || spec.Kind == revier.PanelShell) {
-			fill = true
-		}
+	needs := func(spec revier.PanelSpec) bool {
+		return len(spec.Command) == 0 && (spec.Kind == revier.PanelAgent || spec.Kind == revier.PanelShell)
 	}
-	if !fill {
+	if !slices.ContainsFunc(real.Panels, needs) {
 		return real, nil
 	}
 	remote, err := c.remote(p.Remote.Host)
@@ -341,7 +332,7 @@ func (c *Core) linkPanels(p Project, real revier.Realization) (revier.Realizatio
 	}
 	real.Panels = slices.Clone(real.Panels)
 	for i, spec := range real.Panels {
-		if len(spec.Command) == 0 && (spec.Kind == revier.PanelAgent || spec.Kind == revier.PanelShell) {
+		if needs(spec) {
 			real.Panels[i].Command = remote.PanelCommand(p.Remote.Project, spec.Kind, "")
 		}
 	}
@@ -569,6 +560,15 @@ func byRef(s snapshot, ref revier.TargetRef) (revier.Instance, bool) {
 		}
 	}
 	return revier.Instance{}, false
+}
+
+// instanceIn returns the instance a ref points at, if instances holds it.
+func instanceIn(instances []revier.Instance, ref revier.TargetRef) (revier.Instance, bool) {
+	i := slices.IndexFunc(instances, func(in revier.Instance) bool { return key(in.Ref) == key(ref) })
+	if i < 0 {
+		return revier.Instance{}, false
+	}
+	return instances[i], true
 }
 
 // Bindings is where a project's targets last landed, by instance id: the
@@ -1246,11 +1246,11 @@ func (c *Core) Attachment(ctx context.Context, ref revier.TargetRef) []revier.Ta
 // attachment is Attachment against a listing already taken.
 func (c *Core) attachment(instances []revier.Instance, ref revier.TargetRef) []revier.TargetRef {
 	refs := []revier.TargetRef{ref}
-	i := slices.IndexFunc(instances, func(in revier.Instance) bool { return key(in.Ref) == key(ref) })
-	if i < 0 {
+	inst, ok := instanceIn(instances, ref)
+	if !ok {
 		return refs
 	}
-	if rt, ok := c.runtimeOf(instances, instances[i]); ok {
+	if rt, ok := c.runtimeOf(instances, inst); ok {
 		refs = append(refs, rt.Ref)
 	}
 	return refs
@@ -1531,8 +1531,7 @@ func (c *Core) SurveyLocal(ctx context.Context, projects []Project) (r Report) {
 // projects. The report is left as it was, so answers that arrive later are
 // laid over the same listing again.
 func (c *Core) Lay(r Report, answers RemoteAnswers) Report {
-	views := make([]revier.ProjectView, len(r.Views))
-	copy(views, r.Views)
+	views := slices.Clone(r.Views)
 	for i := range views {
 		// An agent appended into room the listing left would be written into
 		// the listing's own slice.
@@ -2090,6 +2089,11 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 
 // key is the identity of a ref within one survey.
 func key(ref revier.TargetRef) string { return ref.Host + "\x00" + ref.ID }
+
+// panelKey is the identity of a panel of a ref within one survey.
+func panelKey(ref revier.TargetRef, panel revier.PanelID) string {
+	return key(ref) + "\x00" + string(panel)
+}
 
 // inspect runs the first matching probe over every panel of an instance. A
 // probe's Match decides what an agent panel is, not the host's PanelKind: a

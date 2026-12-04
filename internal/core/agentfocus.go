@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/hk9890/revier/internal/logging"
@@ -68,7 +67,7 @@ func (c *Core) focusAgent(ctx context.Context, ref revier.TargetRef, panel revie
 // calls the panel.
 func (c *Core) focusPanel(ctx context.Context, snap snapshot, failed hostErrs, ref revier.TargetRef, panel revier.PanelID, name revier.TargetName) error {
 	inst, ok := byRef(snap, ref)
-	if !ok || !slices.ContainsFunc(inst.Panels, func(p revier.Panel) bool { return p.ID == panel }) {
+	if !ok || !holdsPanel(inst, panel) {
 		return fmt.Errorf("%s: %w", name, ErrAgentGone)
 	}
 	osw, err := c.raisableShown(ctx, snap, failed, inst, name, "")

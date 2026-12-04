@@ -62,6 +62,14 @@ func (r RestoreResult) as(i int) string {
 	return ""
 }
 
+// outcome is what came of the recorded agent at i, "none" when nothing did.
+func (r RestoreResult) outcome(i int) string {
+	if i < len(r.Agents) {
+		return r.Agents[i].String()
+	}
+	return "none"
+}
+
 // Restored is every step of one restore, in the order it walked them.
 type Restored []RestoreResult
 
@@ -255,11 +263,7 @@ func (c *Core) showRunning(ctx context.Context, p Project, name revier.TargetNam
 func stepLine(r RestoreResult) record.Line {
 	l := record.Line{Kind: record.KindRestoreStep, Project: r.Project, Target: r.Target, Host: r.Ref.Host, Ref: r.Ref.ID}.Failed(r.Err)
 	for i, a := range r.Resumes {
-		outcome := "none"
-		if i < len(r.Agents) {
-			outcome = r.Agents[i].String()
-		}
-		l.Agents = append(l.Agents, record.Outcome{Harness: a.Harness, Session: a.Session, Dir: a.Dir, Agent: a.Agent, As: r.as(i), Outcome: outcome})
+		l.Agents = append(l.Agents, record.Outcome{Harness: a.Harness, Session: a.Session, Dir: a.Dir, Agent: a.Agent, As: r.as(i), Outcome: r.outcome(i)})
 	}
 	return l
 }
@@ -376,12 +380,8 @@ func logAgents(r RestoreResult) {
 		return
 	}
 	for i, a := range r.Resumes {
-		outcome := "none"
-		if i < len(r.Agents) {
-			outcome = r.Agents[i].String()
-		}
 		slog.Info("restore agent", "project", r.Project, "target", r.Target, "dry_run", r.dry,
-			"harness", a.Harness, "agent", a.Agent, "as", r.as(i), "session", a.Session, "dir", a.Dir, "outcome", outcome)
+			"harness", a.Harness, "agent", a.Agent, "as", r.as(i), "session", a.Session, "dir", a.Dir, "outcome", r.outcome(i))
 	}
 }
 

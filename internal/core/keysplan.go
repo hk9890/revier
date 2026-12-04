@@ -254,10 +254,7 @@ func conflicts(report KeyReport) error {
 }
 
 func joinAnd(in []string) string {
-	switch len(in) {
-	case 0:
-		return ""
-	case 1:
+	if len(in) == 1 {
 		return in[0]
 	}
 	out := in[0]
@@ -491,7 +488,7 @@ func applyStep(ctx context.Context, w revier.KeyWriter, s KeyStep) error {
 			return fmt.Errorf("remove %s: %w", b.Label, err)
 		}
 	}
-	if s.Action == KeyRemove || s.Action == KeyAbsent {
+	if s.Action == KeyRemove {
 		return nil
 	}
 	if err := w.Bind(ctx, s.Write); err != nil {
