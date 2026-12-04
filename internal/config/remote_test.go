@@ -867,7 +867,7 @@ func TestHostIsValidatedAtLoad(t *testing.T) {
 	}
 }
 
-// loadErr is every reason a file did not load whole, joined (decisions/0085).
+// loadErr is every reason a file did not load whole, joined.
 func loadErr(path string) error {
 	return errors.Join(config.Problems(config.LoadProject(path, config.Inherited{}))...)
 }
