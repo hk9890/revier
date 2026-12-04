@@ -3,9 +3,7 @@
 //
 // GNOME is the hardest of the compositors to support and the reason wctl
 // exists: it exposes no window list to an outside process, so the extension
-// supplies one. That also makes it the only adapter whose tests need a live
-// logged-in session - wctl talks to a running Shell - which is why
-// docs/TESTING.md confines the manual layer to this package.
+// supplies one.
 //
 // wctl reports no events, so claim-on-appear diffs successive Instances calls
 // on the refresh the TUI already runs. `wctl wait` is no

@@ -283,7 +283,7 @@ func (o RestoreOpts) report(p Progress) {
 	}
 }
 
-// restoreLaunch is one step of a restore, walked by ActivateWaiting. It has
+// restoreLaunch is one step of a restore, walked by activateWaiting. It has
 // the deadline a keypress and the bind after it have, so a host that never
 // answers costs the restore one step and not the rest of the walk. raise is
 // whether a window it binds or a terminal window it opens is raised: only the

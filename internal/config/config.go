@@ -380,7 +380,7 @@ func validateActions(actions []Action) []error {
 }
 
 // LoadProjects reads every *.toml in dir, sorted by name so ordering is stable
-// across machines. shared are config.toml's shared targets.
+// across machines. inh is what config.toml gives every project file.
 func LoadProjects(dir string, inh Inherited) ([]core.Project, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -408,8 +408,8 @@ func LoadProjects(dir string, inh Inherited) ([]core.Project, error) {
 // LoadProject reads, validates, and prepares one project file. It always
 // returns a project: one whose file could not be read or parsed, or which a
 // project-wide rule refused, comes back carrying the reason in Invalid, and
-// one whose targets were refused carries a reason on each. shared are
-// config.toml's shared targets, merged in before anything is checked.
+// one whose targets were refused carries a reason on each. inh is what
+// config.toml gives every project file, merged in before anything is checked.
 //
 // Nothing here returns an error, because there is no caller a project file's
 // own mistake should stop. The surface lists what loaded and says what did

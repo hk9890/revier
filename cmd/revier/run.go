@@ -67,8 +67,8 @@ var errActionFailed = errors.New("the action failed")
 // writes and exec drains, so Run ends only once every process holding it has
 // closed it.
 // No shell: the argv is a list, so there is nothing to quote and nothing to
-// inject into. No context either: the command's 30s deadline is for host
-// calls, and an action - an editor, a long pull - runs as long as it runs.
+// inject into. No context either: the command's deadline (commandWait) is for
+// host calls, and an action - an editor, a long pull - runs as long as it runs.
 func runAction(out io.Writer, argv []string, dir string) error {
 	c := exec.Command(argv[0], argv[1:]...)
 	c.Dir = dir

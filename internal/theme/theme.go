@@ -72,10 +72,6 @@ type lift struct{ from, to color.Color }
 // open; the agent glyphs, each with its count, say what its agents are doing.
 // A "!" in the mark column for an agent that wanted the user read as
 // punctuation, and said again what the right-hand side said.
-//
-// There is no glyph for where a project lives. Every project is on this
-// machine until sessions over a network exist, and a mark that is the same on
-// every row says nothing.
 type Glyphs struct {
 	Running string // the project is open; the logs mark a line's level with it too
 	Stopped string // it is not

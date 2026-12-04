@@ -823,14 +823,11 @@ func holdArgs(p revier.PanelSpec) []string {
 	return []string{"--hold"}
 }
 
-// varNames are the variable names in a fixed order, so a launch's arguments
-// and a set-user-vars call are the same from one run to the next.
-func varNames(vars map[string]string) []string { return slices.Sorted(maps.Keys(vars)) }
-
-// varArgs are the launch options that give a new window its user vars.
+// varArgs are the launch options that give a new window its user vars, in name
+// order, so a launch's arguments are the same from one run to the next.
 func varArgs(vars map[string]string) []string {
 	var args []string
-	for _, name := range varNames(vars) {
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
 		args = append(args, "--var", name+"="+vars[name])
 	}
 	return args
