@@ -11,12 +11,9 @@
 // The host lists and does nothing else. What it lists is shown in a terminal
 // elsewhere, so there is nothing here to open or to focus.
 //
-// The package is also the one reader of a process's parent and terminal on
-// this machine: Parent, which the kitty host walks a window's processes with,
-// PeerPID and ServerPATH, the hc core behind its socket and the PATH it
-// starts a program with, RunsUnder, the panels a shutdown closes last, and AgentSessionVars,
-// TerminalVars, CommandVars, WithoutAgentSession, Without and Cleared, what
-// the hc host keeps from the programs its core starts.
+// The package is also the one reader of a process's parent, environment and
+// peer on this machine, for the kitty and hc hosts and the order of a
+// shutdown.
 package proc
 
 import (

@@ -82,9 +82,7 @@ func Origin(dir string) string {
 //
 // Every clone logs "clone" with project, git_url, path and duration_ms.
 // Every failure logs it at Error with err, also a refusal before git runs. A
-// directory that is there logs nothing. The TUI's footer names a
-// failed clone alone and leaves why to the log; its
-// detail pane says why.
+// directory that is there logs nothing.
 func Ensure(p revier.Project, out io.Writer) (bool, error) {
 	start := time.Now()
 	cloned, err := ensure(p, out)

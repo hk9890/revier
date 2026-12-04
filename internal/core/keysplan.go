@@ -10,9 +10,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// ErrKeyConflict means the projects disagree about a key, so no plan can be
-// made. `revier setup status` reports a disagreement and carries on, because it
-// is a diagnostic; installing one is a coin flip, so this refuses.
+// ErrKeyConflict means the projects disagree about a key, so no install plan
+// can be made.
 var ErrKeyConflict = errors.New("the projects disagree about a key")
 
 // ErrNoKeyWriter means the desktop can be read but not written.

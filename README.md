@@ -155,8 +155,6 @@ mise install
 mise run build     # ./bin/revier
 ```
 
-Installing revier is [Install](#install) above.
-
 To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License

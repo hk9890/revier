@@ -575,9 +575,8 @@ func isRule(s string) bool {
 // two-character escape.
 var escapeSeq = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)?|[@-Z\\\\-_])")
 
-// escapeAt is the escape sequence a text starts with, and its length: a CSI
-// with its parameters, an OSC up to its terminator, or a two-character
-// escape. An escape cut short by the end of the text is the rest of it.
+// escapeAt is the escape sequence (escapeSeq) a text starts with, and its
+// length. An escape cut short by the end of the text is the rest of it.
 func escapeAt(s string) (string, int) {
 	if loc := escapeSeq.FindStringIndex(s); loc != nil && loc[0] == 0 {
 		return s[:loc[1]], loc[1]

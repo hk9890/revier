@@ -224,9 +224,8 @@ func (a *app) table(views []revier.ProjectView) error {
 	}
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "PROJECT\tSTATE\tAGENT\tTARGETS")
-	// The table is read by a person at this machine, and the JSON above by
-	// the revier on another: the table says only what a panel here shows, and
-	// the JSON says everything the survey found.
+	// Only what a panel here shows (core.Shown); the JSON that cmdList
+	// prints carries every view.
 	for _, v := range a.core.Shown(views) {
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
 			v.Project.Label(), runState(v), agentSummary(v), targetSummary(v))

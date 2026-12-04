@@ -47,16 +47,17 @@ in full.
 | `revier version` | The installed version. |
 
 `revier agent exec` and `revier shell exec` are what a link's panels run on the
-host, and `revier _hc-attach` is what a kitty window over hc runs. You do not
-run them by hand.
+host, `revier _hc-attach` is what a kitty window over hc runs, and
+`revier _curtain` is what a curtain window runs. You do not run them by hand.
 
 [Agents](agents.md) and [Projects](projects.md) show these commands in use.
 
 ## Output
 
 Commands print tables for a person. `revier list`, `revier session list`,
-`revier state`, `revier agent wait`, the `revier setup` commands take `--json` for a script. `revier events` always
-prints JSON. Warnings and errors go to stderr, so stdout stays clean.
+`revier state`, `revier tags`, `revier agent wait` and the `revier setup`
+commands take `--json` for a script. `revier events` always prints JSON.
+Warnings and errors go to stderr, so stdout stays clean.
 
 The TARGETS column of `revier list` marks each target: `*` open, `x` no host
 on this machine can open it, `!` its configuration is refused (`revier

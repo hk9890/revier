@@ -622,20 +622,14 @@ func (r *BusyRefusal) Unwrap() error { return ErrAgentBusy }
 // every step it closed is gone or wait has passed. One step's failure is not
 // the shutdown's: the others still close, and the one that did not is named.
 //
-// Every plan was made from a survey that has aged since - by a confirm the
-// user read, by a session saved before the close - so the agents are read
-// again here, the one place every close goes through, and that happens
-// whether or not the close is forced. Forcing says not to
-// refuse a busy agent; it does not say to work from an older listing.
-//
-// A busy agent then closes nothing at all unless forced. A step the recheck
-// could not read closes nothing either, and that one is its own refusal: the
-// rest of the plan still closes.
-//
-// That recheck's survey is the freshest one there is, so the order c.Self
-// asks for and the session opts.Before saves are both taken from it: a
-// refused close saves nothing, and a saved session holds what is open now
-// rather than what was open when the plan was drawn.
+// Every plan was made from a survey that has aged since, by a confirm the
+// user read, so the agents are read again here, the one place every close
+// goes through, forced or not. The order c.Self asks for and the session
+// opts.Before saves come from that survey (see ShutdownOpts.Force,
+// ShutdownOpts.Before). A busy agent then closes
+// nothing at all unless forced. A step the recheck could not read closes
+// nothing either, and that one is its own refusal: the rest of the plan
+// still closes.
 //
 // The closes and the wait after them then each run on a budget of their own,
 // counted from where each starts, so however long the recheck took, the save
@@ -834,9 +828,7 @@ func (c *Core) rechecked(r Report, plan []CloseStep) []CloseStep {
 			// The panels are read again with the agents. A step that closes
 			// a tab means that tab, not the panels it held when the plan was
 			// drawn: a panel added to it since closes with it, and an agent
-			// working in that panel refuses the close like any other. This adds
-			// and drops no step: the plan the user confirmed is the plan that
-			// runs.
+			// working in that panel refuses the close like any other.
 			step.Panels = c.panelsOf(r.Instances, step)
 			step.Agents = agentsIn(local, step.Ref, step.panels())
 		}

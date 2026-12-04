@@ -13,9 +13,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// The cursor follows its project while the project is open, and keeps its
-// place once the project closes.
-
 // openWorld is world with the named projects' workspaces running too, and the
 // surface over it. The rows are the last project, which needs the user, then
 // the open ones, then the stopped ones, each group in file order.

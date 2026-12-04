@@ -79,7 +79,7 @@ host maintained for nobody.
     writes kitty's configuration.
   - Give a package whose code reaches `kitty.ConfigDir` the `TestMain` above.
   - Give `revier setup` in a `cmd/revier` test fake stores through
-    `app.stores`, as `termOnly` in its `helpers_test.go` does: the default
+    `app.stores`, as `fakeStores` in its `helpers_test.go` does: the default
     probes this machine and writes its desktop keys.
 - Call `testenv.NoTools(t)` in a test that must start no tool, such as git or
   mise, rather than setting PATH inline.

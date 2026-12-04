@@ -35,9 +35,9 @@ A new terminal runtime, terminal view or compositor is a Go adapter behind
 one of the three ports that run and show programs
 ([architecture.md](architecture.md#ports)): a runtime lists and starts
 terminals, a view shows and focuses them, and a window host lists, opens and
-raises OS windows. Each holds no policy, and reports whether it can work where
-it runs, which keeps automatic selection correct on a machine that has
-several. What an adapter must never decide is in
+raises OS windows. Each reports whether it can work where it runs
+([architecture.md](architecture.md#adapter-selection)). What an adapter must
+never decide is in
 [CODING.md](../CODING.md#adapters-hold-no-policy).
 
 ## What is not extensible, on purpose

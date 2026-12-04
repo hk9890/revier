@@ -25,9 +25,8 @@ Change the agent panel's `command` (see
     command = ["claude", "--model", "opus"]
 ```
 
-On restore, revier adds `--resume <id>` to this command and keeps your flags.
-A wrapper command must pass its arguments on, as [Panels](../configuration.md#panels)
-shows, or the agent starts a new conversation.
+On restore, revier adds `--resume <id>` and keeps your flags; see
+[Resume an agent](../agents.md#resume-an-agent).
 
 ## Read what it said
 

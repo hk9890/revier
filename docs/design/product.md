@@ -23,7 +23,7 @@ territory. revier is how you walk it.
 | **Target** | A named thing you reach with a key: the workspace, an editor, a diff viewer, a page |
 | **Home** | The project's workspace target — the terminal you live in and return to |
 | **Panel** | One terminal of a runtime target: an agent, a shell, a tool |
-| **Tab** | The panels of one instance that share a tab mark. The runtime keeps the mark, so a view that opens again draws the same tabs |
+| **Tab** | The panels of one instance that share a tab mark |
 | **Agent** | A program an agent panel runs. The layout's first agent panel is the project's default agent; a named agent is declared once and opened by its name |
 | **Agent state** | What an agent panel is doing: idle, running, waiting for you, or unknown |
 | **Session** | A recorded set: which projects were open, which of their targets, and each agent's conversation, directory and named agent |

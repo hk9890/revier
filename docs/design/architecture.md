@@ -21,7 +21,7 @@ implementation pays its bootstrap there.
                                │
   ┌─────────┬─────────┬────────┴───┬────────────┬──────────┬──────────┬──────────┐
   │         │         │            │            │          │          │          │
-  Runtime   View      Window       AgentProbe   Remote     KeyBinder  TermKeys   WindowRules
+  Runtime   View      WindowHost   AgentProbe   Remote     KeyBinder  TermKeys   WindowRules
   │         │         │            │            │          │          │          │
   kitty     kitty     gnome        claude       ssh        gnome      kitty      gnome
   hc                  hyprland*    opencode
@@ -129,7 +129,7 @@ pressed in. It is not the **View** either: the view is the terminal's remote
 control, this is its configuration file.
 
 **WindowRules** reads and writes the window host's placement rules, of which
-revier owns one file whole, the popup's. It is not the window **Host**:
+revier owns one file whole, the popup's. It is not the **Window host**:
 the host acts on a window that exists, a rule on a window before it is drawn.
 
 Four things that look like ports and are not:

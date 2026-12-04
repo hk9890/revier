@@ -296,12 +296,9 @@ func (p *Probe) list(ctx context.Context) (map[int]listedSession, error) {
 	return byPID, nil
 }
 
-// Sessions names the conversation each pane holds, from the listing of
-// `claude agents --json` that Inspect reads: Claude Code's scripting
-// interface, which lists every active interactive session with the pid of its
-// process. A pane is matched by that pid and nothing else, so two agents in
-// one repository are told apart - the case this feature exists for, and the
-// one a guess from the newest transcript under ~/.claude/projects gets wrong.
+// Sessions names the conversation each pane holds, by pid, from the listing
+// Inspect reads: a guess from the newest transcript under ~/.claude/projects
+// would mix up two agents in one repository.
 //
 // The pid is the Claude process itself. kitty and hc report the foreground
 // process, which is Claude when it is the panel's command - as revier
@@ -316,8 +313,7 @@ func (p *Probe) list(ctx context.Context) (map[int]listedSession, error) {
 // transcript only at the first prompt: it may be prompted after the save, and
 // the restore asks Holds whether there is a conversation to resume.
 //
-// The listing is run again by the rule Inspect keeps:
-// when a session file changed, or the last run is MaxAge old. The session
+// The listing is run again by the rule in the package doc. The session
 // file holds the sessionId and the cwd the listing gives, so a save records
 // what holds now, or what held MaxAge ago where Claude Code did not rewrite
 // the file.

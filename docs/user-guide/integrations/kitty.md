@@ -85,7 +85,9 @@ leaves it empty when `kitty.conf` itself is a link.
   stays a link.
 - A map of your own below the include wins: for example a
   `map --when-focus-on var:in_tmux ctrl+shift+t ...` for windows that run
-  tmux. `revier setup status` names each such map by its line.
+  tmux, or an old map of yours that runs `revier agent new` or `revier shell
+  new`: delete that one. `revier setup status` names each such map by its
+  line.
 - Which terminal keys revier refuses or leaves out is in
   [`[terminal]`](../configuration.md#terminal).
 - A shell tab starts in the directory of the window you pressed the key in.
@@ -95,11 +97,6 @@ leaves it empty when `kitty.conf` itself is a link.
   [`[terminal]`](../configuration.md#terminal) sets what a key does. When
   revier itself fails, for example on an agent whose command uses a
   template, kitty's own new tab opens.
-
-**You wrote these maps by hand before.** Delete your own `map ctrl+shift+z`
-and `map ctrl+shift+t` lines that run `revier agent new` or `revier shell new`
-from `kitty.conf`: they come after the include and win over revier's. `revier
-setup status` names them as `shadowed by kitty.conf:<line>`.
 
 ## What does not work
 
