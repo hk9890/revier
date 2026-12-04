@@ -1,6 +1,7 @@
 package fsutil_test
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -100,4 +101,36 @@ func TestWriteThroughRefusesADanglingDirectory(t *testing.T) {
 	if link, err := fsutil.DanglingLink(filepath.Join(root, "new", "file")); err != nil || link != "" {
 		t.Errorf("DanglingLink of a new path = %q, %v; want none", link, err)
 	}
+}
+
+// A socket file that a killed process left is taken over; a socket that a
+// process still answers on is not, and its listener goes on accepting.
+func TestListenPrivateTakesOverAStaleSocketAndNoLiveOne(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.sock")
+	stale, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale.SetUnlinkOnClose(false)
+	_ = stale.Close()
+	ln, err := fsutil.ListenPrivate(path)
+	if err != nil {
+		t.Fatalf("ListenPrivate over a stale socket: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+
+	if second, err := fsutil.ListenPrivate(path); err == nil {
+		_ = second.Close()
+		t.Fatal("a second ListenPrivate took over a live socket")
+	}
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatalf("Dial after the refused ListenPrivate: %v", err)
+	}
+	_ = conn.Close()
+	accepted, err := ln.Accept()
+	if err != nil {
+		t.Fatalf("Accept: %v", err)
+	}
+	_ = accepted.Close()
 }

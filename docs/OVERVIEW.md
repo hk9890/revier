@@ -20,7 +20,7 @@ A findability map: where things live, and how to search for them.
 | `internal/procgroup/` | The process group of each host command, and its end. |
 | `internal/plain/` | Text with its escape sequences and control characters taken off. |
 | `internal/shell/` | Quoting for a POSIX shell and for fish. |
-| `internal/fsutil/` | Atomic and through-link file writes, and `RealPath`. |
+| `internal/fsutil/` | Atomic and through-link file writes, the JSON line append, the private socket listen, and `RealPath`. |
 | `internal/logging/` | The daily log file, operation timing, and the logs screen's reader. |
 | `internal/events/` | The event file `revier events` prints. |
 | `internal/record/` | The state record `revier state` replays. |

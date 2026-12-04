@@ -16,8 +16,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/hk9890/revier/internal/fsutil"
 )
 
 // message is what a press writes, and what the surface switches on.
@@ -49,22 +50,8 @@ func Path() (string, error) {
 // killed is taken over; one a surface still answers on is not, and Listen
 // fails, so two popups never take each other's presses.
 func Listen(path string) (*net.UnixListener, error) {
-	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	if err != nil && errors.Is(err, syscall.EADDRINUSE) {
-		if live, dialErr := net.DialTimeout("unix", path, readWait); dialErr == nil {
-			_ = live.Close()
-			return nil, fmt.Errorf("popup switch: %s: a surface listens on it already", path)
-		}
-		if rmErr := os.Remove(path); rmErr != nil {
-			return nil, fmt.Errorf("popup switch: remove the stale %s: %w", path, rmErr)
-		}
-		ln, err = net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	}
+	ln, err := fsutil.ListenPrivate(path)
 	if err != nil {
-		return nil, fmt.Errorf("popup switch: %w", err)
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		_ = ln.Close()
 		return nil, fmt.Errorf("popup switch: %w", err)
 	}
 	return ln, nil

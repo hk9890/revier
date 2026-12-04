@@ -1,16 +1,21 @@
 // Package fsutil holds the file-system idioms revier shares: the atomic write,
-// the write through a link, and RealPath, the path behind every link.
+// the write through a link, the append of one JSON line, the listen on a
+// private socket file, and RealPath, the path behind every link.
 //
 // The popup's window rules do not use WriteFile: gnome's RuleWriter.WriteOwn
 // writes its own temporary file, has wctl check it, and renames it in place.
 package fsutil
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
+	"syscall"
+	"time"
 )
 
 // WriteFile writes data to path whole or not at all: it goes to a temporary
@@ -58,6 +63,54 @@ func WriteThrough(path string, data []byte) (string, error) {
 		mode = info.Mode().Perm()
 	}
 	return real, WriteFile(real, data, mode)
+}
+
+// AppendJSONLine appends v to path as one JSON line, in one write: O_APPEND
+// keeps the lines of concurrent processes whole on a local file system. It
+// makes the directory and the file when they are missing.
+func AppendJSONLine(path string, v any) error {
+	line, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append(line, '\n'))
+	return errors.Join(err, f.Close())
+}
+
+// staleDialWait bounds the dial that tells a live socket from a stale file.
+const staleDialWait = time.Second
+
+// ListenPrivate binds a Unix socket at path, readable and writable by the user
+// alone. Closing the listener removes the file. A file that a killed process
+// left is taken over; a socket that a process still answers on is not, and
+// ListenPrivate fails.
+func ListenPrivate(path string) (*net.UnixListener, error) {
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil && errors.Is(err, syscall.EADDRINUSE) {
+		if live, dialErr := net.DialTimeout("unix", path, staleDialWait); dialErr == nil {
+			_ = live.Close()
+			return nil, fmt.Errorf("%s: a surface listens on it already", path)
+		}
+		if rmErr := os.Remove(path); rmErr != nil {
+			return nil, fmt.Errorf("remove the stale %s: %w", path, rmErr)
+		}
+		ln, err = net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		_ = ln.Close()
+		return nil, err
+	}
+	return ln, nil
 }
 
 // Resolve is the file path names, every link on the way followed: the file
