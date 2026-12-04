@@ -6,6 +6,54 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.33.0
+
+- **The TUI uses colour for agent state.** An open project, a running target,
+  labels and notes no longer carry green or blue, so a red bell stands out.
+  Blue is the heading of a section. The project pane shows an agent's screen in
+  the agent's own colours; before, it was the dimmest text on the screen. Dim
+  text is easier to read, also on the selected row, and the light
+  `catppuccin-latte` theme uses darker accents.
+- **Only the section with the focus lights its row,** so the screen shows where
+  Enter acts. The other section keeps a thin mark on the project or agent that
+  the pane shows.
+- **The project list says more with less ink.** The digits of a count are grey
+  and its glyph has the colour of the state, except for an agent that needs
+  you. A name that is cut ends in a mark. A path is
+  cut between directories, not inside a name. The rule shows the number of
+  rows, or of matches under a query, and the agent column has room for every
+  state, so its totals match the agents. After a key press, the row under the
+  mouse pointer is not lit until the pointer moves.
+- **The other screens follow the same look.** The bar holds every button at
+  130 columns. The footer ends in quit and keeps it when it must cut keys. The
+  logs screen marks the level of a line with a dot. The shutdown plan shows a
+  planned close in grey, not as a warning, under section headings. Settings
+  screens say none for an empty value.
+- **An agent row that shows the agent's last message is bright and has no
+  Markdown marks.** Before, it was grey, as an agent that does not run, and
+  showed marks such as `**`.
+- **The curtain's summary names every step that did not go well, with its
+  whole reason, and keeps Close on the screen.** Before, a long reason could
+  hide another step or the button. A window that a restore could not open was
+  shown as done; it is now skipped, with why, and the summary stays up until
+  you close it. A shutdown with problems no longer ends on an empty list.
+- **A restore no longer waits for a host that holds none of its links.** With
+  the other machine asleep or off the network, a restore stood behind its
+  curtain for 5 to 11 seconds. It now asks only the hosts of the links that
+  the session records, and asks them while it lists this machine. A restore
+  with no session named still asks every host.
+- **A survey that runs out of time, or a `claude` listing that fails for every
+  agent, writes one warning for the probe, not one per agent.** Before, it
+  wrote one warning and one recovered line per agent, up to 49 of each, and
+  filled the logs screen. `revier agent` writes one warning in the same case
+  when it looks up an agent. A failure of one agent alone still names that
+  agent. A Claude
+  session that starts no longer writes a warning about an unknown status.
+- **Error messages name a host once and do not end in `: `.** Before, an
+  error could read `hc: hc: herdr-core not found on PATH` or
+  `kitty: kitty: no display`, and a command that failed with no error output
+  left a trailing `: `.
+
 ## v0.32.1
 
 - **Action required: revier refuses a change that would declare a table twice
