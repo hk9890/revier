@@ -35,16 +35,19 @@ Each section is also the text of its release on the
 - **The curtain's summary names every step that did not go well, with its
   whole reason, and keeps Close on the screen.** Before, a long reason could
   hide another step or the button. A window that a restore could not open was
-  shown as done; it is now skipped, with why. A shutdown with problems no
-  longer ends on an empty list.
+  shown as done; it is now skipped, with why, and the summary stays up until
+  you close it. A shutdown with problems no longer ends on an empty list.
 - **A restore no longer waits for a host that holds none of its links.** With
   the other machine asleep or off the network, a restore stood behind its
   curtain for 5 to 11 seconds. It now asks only the hosts of the links that
   the session records, and asks them while it lists this machine. A restore
   with no session named still asks every host.
-- **A survey that runs out of time or a failed `claude` listing writes one
-  warning per probe.** Before, it wrote one warning per agent and one recovered
-  line per agent, up to 49 of each, and filled the logs screen. A Claude
+- **A survey that runs out of time, or a `claude` listing that fails for every
+  agent, writes one warning for the probe, not one per agent.** Before, it
+  wrote one warning and one recovered line per agent, up to 49 of each, and
+  filled the logs screen. `revier agent` writes one warning in the same case
+  when it looks up an agent. A failure of one agent alone still names that
+  agent. A Claude
   session that starts no longer writes a warning about an unknown status.
 - **Error messages name a host once and do not end in `: `.** Before, an
   error could read `hc: hc: herdr-core not found on PATH` or
