@@ -44,8 +44,6 @@ func cmdTUI(ctx context.Context, a *app) error {
 		WithRuntimes(slices.Concat(defaultRuntimeOrder, optInRuntimes, []string{hostNone}), func(ctx context.Context, want []string) (revier.Runtime, revier.View, error) {
 			return selectTerminal(ctx, a.cfg, want)
 		})
-	// The surface's view asks for the terminal modes it runs in: the
-	// alternate screen, and pointer and focus reports (tui.Model.View).
 	if popup {
 		m = m.WithPopup()
 		// A full shutdown or a restore from the popup runs under a curtain

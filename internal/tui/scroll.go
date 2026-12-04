@@ -18,8 +18,7 @@ import (
 // rather than one screen of them: ninety projects is a hundred and eighty
 // lines, which is a rounding error next to the survey that produced them.
 func (m *Model) syncBody() {
-	// The new-project and config screens have no list rows: the body is
-	// their own text.
+	// A screen with no list rows draws its own text in the body.
 	switch m.dialog {
 	case dialogNew:
 		// It has no pane beside it, so it is wider than the list it

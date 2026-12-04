@@ -14,8 +14,8 @@ import (
 // read-only guard Keys carries stays true. `revier setup status` is handed a
 // Keys and cannot reach a write from it whatever a later change does here.
 //
-// Writer embeds Keys, so it reads with the same read-only guard and writes
-// only through its own.
+// Writer embeds Keys for Probe and List; every command of its own goes through
+// writeCommands.
 type Writer struct{ Keys }
 
 // writeCommands is every command Writer may run. dconf reset and gsettings set

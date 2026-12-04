@@ -249,7 +249,8 @@ func printMachine(w func(string, ...any), m record.Machine) {
 }
 
 // unknownMark says that what a line prints is last seen, of a host that did
-// not list or a link with no answer.
+// not list. A link with no answer, and a machine unknown or stale, are marked
+// on their own line, so it adds nothing there.
 func unknownMark(m record.Machine, host string, project revier.ProjectName) string {
 	if m.Unknown != "" || !m.StaleSince.IsZero() || m.UnknownLinks[project] != "" {
 		return ""

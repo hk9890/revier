@@ -284,7 +284,7 @@ func editedProject(file string, inh Inherited, change func([]string, projectFile
 		return core.Project{}, nil, fmt.Errorf("%s: %w", file, err)
 	}
 	text := []byte(strings.Join(lines, "\n"))
-	// Loading no longer refuses a project, so the edit is what refuses: an
+	// Loading refuses no project, so the edit is what refuses: an
 	// edit the surface makes is refused for what it breaks, where a file the
 	// user wrote by hand is loaded as it is and reports what is wrong with
 	// it. What was wrong before the edit is not this edit's to refuse: a file

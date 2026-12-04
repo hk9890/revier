@@ -603,7 +603,7 @@ func (c *Core) locate(snap snapshot, p Project, i int, host revier.Host, m revie
 // Only the class is re-checked, never the title. The whole point of a binding
 // is to survive a title the rule no longer matches (decisions/0190): an
 // editor window is bound while its title still says the file it opened with.
-// A target that declares no class is trusted as before, and so is a runtime
+// A target that declares no class is trusted, and so is a runtime
 // binding: a runtime id is never handed back out, because the kitty and hc
 // hosts put the process or the core that assigned it into it.
 func (c *Core) bindingHolds(p Project, i int, host revier.Host, inst revier.Instance) bool {
@@ -1009,9 +1009,8 @@ var errNoNewWindow = errors.New("no new window appeared")
 
 // awaitNew asks the window host every poll, for at most wait, for the windows
 // not listed in before, and hands them to pick. pick returns the window it
-// settles on and found, or stop to end the wait without one. bindWindow and
-// Popup both wait for the window a detached launch produces, and share this so
-// the two waits cannot drift apart.
+// settles on and found, or stop to end the wait without one. bind, Popup and
+// awaitCurtains share this, so their waits cannot drift apart.
 func (c *Core) awaitNew(ctx context.Context, before []revier.Instance, wait, poll time.Duration,
 	pick func(fresh []revier.Instance) (w revier.Instance, found, stop bool),
 ) (revier.Instance, bool, error) {

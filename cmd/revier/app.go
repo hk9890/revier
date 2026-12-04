@@ -28,7 +28,7 @@ type app struct {
 	core      *core.Core
 	// out is where a command's own output goes: stdout, or a buffer under
 	// test, so a test reads what was printed without swapping the process's
-	// stdout. Warnings go to stderr as before.
+	// stdout. Warnings go to stderr.
 	out io.Writer
 	// stores picks the stores `revier setup` reads and writes. Nil probes
 	// this machine; a test sets fakes, so no run of it reaches the user's

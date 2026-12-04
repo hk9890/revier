@@ -258,7 +258,7 @@ func (c *Core) RaisePopup(ctx context.Context) error {
 // HidePopup takes the open popup off the screen and keeps it, for the next
 // press to raise with everything it holds. It is
 // ErrNoPopupHost where the window host cannot hide, and an error when no
-// popup is open; the surface exits on either, as it did before.
+// popup is open; the surface exits on either.
 func (c *Core) HidePopup(ctx context.Context) error {
 	hider, ok := c.Window.(revier.Hider)
 	if !ok {

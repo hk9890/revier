@@ -392,8 +392,8 @@ func screenHeading(th theme.Theme, title string, w int) string {
 
 // detailRow is one row of the Targets section: a target - its name, whether
 // it is up, and its key in the spelling the footer uses - or an attached
-// instance, which has a title and no key. A stopped target says "stopped",
-// where it said "-", which read as a value that failed to load. The row under
+// instance, which has a title and no key. A stopped target says "stopped"
+// rather than "-", which would read as a value that failed to load. The row under
 // the pane's cursor carries the list's bar and selection background across its
 // width, so the two cursors read as one; the row under the pointer carries the
 // hover background, because a click reaches it.

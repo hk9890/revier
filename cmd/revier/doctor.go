@@ -23,11 +23,9 @@ import (
 // about each problem. It also warns about project files that name one
 // checkout, which split its work across two names.
 //
-// It exists because loading stopped refusing. A refusal used to be unmissable:
-// it was printed by whichever command the user ran next, and nothing ran until
-// the file was fixed. Now a bad file costs only itself, which is the point, so
-// there has to be one place that answers "what is wrong with my configuration"
-// in full (decisions/0085).
+// Loading does not refuse a bad file: a bad file costs only itself, so doctor
+// is the one place that answers "what is wrong with my configuration" in full
+// (decisions/0085).
 func cmdDoctor(out io.Writer, args []string) error {
 	if len(args) != 0 {
 		return fmt.Errorf("usage: revier doctor")
@@ -220,7 +218,8 @@ func outsideProblems(cfg *config.Config, projects []core.Project) []error {
 // which is the column: the opening up to the name it quotes, as in `action
 // "c"`, or else up to the first colon. Some refusals put a colon after the
 // name and some do not, `action "c": key ...` and `action "c" runs nothing`,
-// so a cut at the colon alone took the whole of the second as the column.
+// so a cut at the colon alone would take the whole of the second as the
+// column.
 func subject(msg string) string {
 	kind, rest, _ := strings.Cut(msg, " ")
 	if name, err := strconv.QuotedPrefix(rest); err == nil {
@@ -277,8 +276,7 @@ func trimPath(line string) string {
 // advise is what to do about a problem. It matches on the message rather than
 // on a typed error because these are the few refusals a user actually meets,
 // and each one already says precisely what is wrong; the advice only says
-// which edit answers it. A problem with no entry prints its message alone,
-// which is what every command printed before this one existed.
+// which edit answers it. A problem with no entry prints its message alone.
 func advise(msg string) string {
 	switch {
 	case strings.Contains(msg, `contains ":", which separates`),

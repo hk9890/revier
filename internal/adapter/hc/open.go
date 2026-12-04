@@ -40,8 +40,9 @@ import (
 // under the agent's labels. A panel's own command ends
 // to a finished terminal, so the window that shows it can show what it left,
 // as the kitty runtime holds it; a shell is removed when it exits.
-// Instances lists live terminals alone, so an instance whose terminals all
-// ended is never seen to be closed: sweep removes what no window took.
+// Instances lists live terminals and held ones alone, so an instance whose
+// terminals all ended unheld is never seen to be closed: sweep removes what no
+// window took.
 //
 // An instance that fails is closed whole: left open, it would be matched.
 func (h *Host) Open(ctx context.Context, r revier.Realization) (revier.TargetRef, error) {

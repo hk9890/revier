@@ -176,8 +176,9 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// a path is cut in the middle to fit.
 	//
 	// The agent column keeps the room for every state's count before a path
-	// gets more (projectColumn): a column shrunk to the worst state alone hid
-	// the other agents, and the totals over it counted one state of four.
+	// gets more (projectColumn): a column sized to the worst state alone would
+	// hide the other agents, and the totals over it would count one state of
+	// four.
 	// Below that the agent column shrinks, to one glyph, and then goes. Where
 	// it starts is agentGeometry's to say, so the rule's totals stand in the
 	// same columns as these counts.
@@ -285,7 +286,7 @@ func rowIndent(th theme.Theme) int {
 // the rows' counts take in their slots: a path wider than what is left is
 // cut in the middle, which keeps the directory that tells two checkouts
 // apart. A name is not cut for them, and a path keeps minProjectWidth: below
-// that the counts give way first, as they did.
+// that the counts give way first.
 func (d projectDelegate) projectColumn(m list.Model) int {
 	col, name, counts := 0, 0, 0
 	for _, item := range m.VisibleItems() {

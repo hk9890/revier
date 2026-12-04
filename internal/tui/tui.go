@@ -371,9 +371,8 @@ type reloadedMsg struct {
 	assisted bool // read after the assistant, whose user is back to read the result
 }
 
-// reloadFiles reads the configuration again. Every press used to load it,
-// since the popup exited on Esc; a popup that hides must read it on the
-// raise, or a project added from a terminal is missing until it quits.
+// reloadFiles reads the configuration again. A popup that hides must read it
+// on the raise, or a project added from a terminal is missing until it quits.
 func reloadFiles() tea.Msg { return readFiles() }
 
 // readFiles is one read of config.toml and every project file.

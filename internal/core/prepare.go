@@ -154,8 +154,8 @@ func Prepare(projects []revier.Project) []Project {
 // match that constrains nothing are all failures of one target. Each is
 // recorded against that target, which then reports itself unavailable with
 // the reason; the project's other targets are prepared and work. Refusing the
-// whole project - or, as it once did, the whole configuration - costs the user
-// every target that was written correctly (decisions/0085).
+// whole project costs the user every target that was written correctly
+// (decisions/0085).
 func PrepareProject(p revier.Project) Project {
 	rendered, errs := Render(p)
 	compiled := make([]compiledTarget, len(rendered.Targets))
