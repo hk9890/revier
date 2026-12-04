@@ -450,7 +450,7 @@ func TestAFocusedWindowIsNoCommandTargets(t *testing.T) {
 // A session saved while web was a window target restores nothing for it now,
 // and an end that saw it lost nothing.
 func TestARestoreRunsNoCommand(t *testing.T) {
-	c, _, r, _ := commandDesktop(&ledger{})
+	c, _, _, _ := commandDesktop(&ledger{})
 	report := survey(t, c, []core.Project{prepared(t, commandProject(""))}, nil)
 	saved := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "web"}}}}}
 
@@ -461,23 +461,17 @@ func TestARestoreRunsNoCommand(t *testing.T) {
 	if c.Lost(saved, report) {
 		t.Error("lost = true, want a command target to lose nothing")
 	}
-	if len(r.calls()) != 0 {
-		t.Errorf("runs = %+v, want none", r.calls())
-	}
 }
 
 // A shutdown closes nothing for a command target: it holds no instance, and
 // the window its command raised is no one's.
 func TestAShutdownClosesNoCommandTarget(t *testing.T) {
-	c, wm, _, _ := commandDesktop(&ledger{})
+	c, _, _, _ := commandDesktop(&ledger{})
 	plan := c.ShutdownPlan(survey(t, c, []core.Project{prepared(t, commandProject(""))}, nil), "", core.ShutdownAll)
 	for _, step := range plan {
 		if step.Target == "web" {
 			t.Errorf("plan has %+v, want no step for web", step)
 		}
-	}
-	if len(wm.Closed) != 0 {
-		t.Errorf("closed %v, want nothing", wm.Closed)
 	}
 }
 

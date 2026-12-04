@@ -137,10 +137,6 @@ func TestASharedTargetEditIsRefusedForWhatItBreaks(t *testing.T) {
 	shared := "[[target]]\nname = \"home\"\nhome = true\n  [target.runtime]\n  name = \"home\"\n  launch = [\"sh\"]\n  match = { title = \"^{{.Name}}$\" }\n"
 	root := projectsRoot(t, shared, map[string]string{"demo.toml": "path = \"/tmp/demo\"\n"})
 
-	_, _, err := config.Load(root)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
 	if _, err := config.RemoveTarget(root, 0, sharedOf(t, root)); err == nil {
 		t.Fatal("removing the only home target was written, and demo has nothing to open")
 	} else if !strings.Contains(err.Error(), "it would break") {

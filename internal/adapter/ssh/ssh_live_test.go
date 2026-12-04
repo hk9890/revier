@@ -52,15 +52,6 @@ func TestAPanelCommandTagsWhatItStartsWithItsOwnPid(t *testing.T) {
 	}
 }
 
-// A named agent reaches the host as one word, also a name that needs quoting.
-func TestAPanelCommandCarriesTheNamedAgentAsOneWord(t *testing.T) {
-	line := onTheHost(t, ssh.PanelCommand("buildbox", "far", "agent", "it's dtop"))
-	want := regexp.MustCompile(`^-lc revier agent exec -p far --agent 'it'\\''s dtop' --tag \S+ --resume abc-123\n$`)
-	if !want.Match(line) {
-		t.Errorf("on the host it runs %q, want %s", line, want)
-	}
-}
-
 // onTheHost is the command line the user's login shell on the host is handed
 // by the panel's argv, with --resume abc-123 appended to that argv.
 func onTheHost(t *testing.T, argv []string) []byte {

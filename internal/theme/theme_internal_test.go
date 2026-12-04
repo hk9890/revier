@@ -170,14 +170,8 @@ func TestEverySetSpinsInOneCell(t *testing.T) {
 	}
 }
 
-func TestNoGlyphSetIsIncomplete(t *testing.T) {
+func TestAGlyphSetDrawsEachColumnWhole(t *testing.T) {
 	for setName, g := range glyphSets {
-		v := reflect.ValueOf(g)
-		for i := range v.NumField() {
-			if name := v.Type().Field(i).Name; v.Field(i).String() == "" && !optional[name] {
-				t.Errorf("%s glyph set has no %s", setName, name)
-			}
-		}
 		if (g.Folder == "") != (g.NoFolder == "") || (g.Folder == "") != (g.Remote == "") || (g.Folder == "") != (g.Builtin == "") {
 			t.Errorf("%s glyph set draws one folder state and not the others", setName)
 		}

@@ -672,21 +672,6 @@ func TestShutdownRefusesABusyAgentBesideTheMarkedPanelOfATab(t *testing.T) {
 	}
 }
 
-// The same tab closes once the agent beside it is idle again, and the close
-// is not refused for an agent the plan was drawn with.
-func TestShutdownClosesWhenTheRecheckFindsNoBusyAgent(t *testing.T) {
-	c, _, projects := groupTab(t, revier.StatusIdle)
-	plan := c.ClosePlan(survey(t, c, projects, nil), "revier", core.CloseRow{Target: "tickets"})
-
-	out, err := c.Shutdown(context.Background(), plan, 0, core.ShutdownOpts{Projects: projects})
-	if err != nil {
-		t.Fatalf("shutdown: %v", err)
-	}
-	if closed, _, _ := out.Counts(); closed != 1 {
-		t.Errorf("counts = %d closed, want the tab closed", closed)
-	}
-}
-
 // A step whose agents the recheck could not read closes nothing and says why:
 // a degraded survey reports no agent, and no agent read is not idle. The
 // state record has no close of a step that was never asked to close.

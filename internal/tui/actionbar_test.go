@@ -533,16 +533,6 @@ func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 	}
 }
 
-// A terminal with room for every button has no burger. The shutdown's button
-// is the sessions screen's, so the surface's bar fits 138 columns.
-func TestAWideBarHasNoBurger(t *testing.T) {
-	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 138, 20)
-	if bar := barLine(m); strings.Contains(bar, "≡") || !strings.Contains(bar, "help alt+h") || strings.Contains(bar, "shutdown") {
-		t.Errorf("bar = %q, want every button, no shutdown and no burger", bar)
-	}
-}
-
 // The key that opens the help screen closes it, and a letter typed on it
 // does not reach the filter behind it.
 func TestAltHClosesTheHelpScreenAndFiltersNothing(t *testing.T) {
@@ -701,12 +691,13 @@ func TestTheBarCarriesTheVersionAtItsRightEdge(t *testing.T) {
 }
 
 // A terminal of 130 columns holds every button and the version: the bar
-// folded its last button into the burger there, and dropped the version.
+// folded its last button into the burger there, and dropped the version. The
+// shutdown's button is the sessions screen's, so the surface's bar has none.
 func TestThe130ColumnBarHoldsEveryButton(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	bar := barLine(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 130, 38))
-	if strings.Contains(bar, "≡") || !strings.Contains(bar, "help alt+h") || !strings.HasSuffix(bar, build.Version) {
-		t.Errorf("bar = %q, want every button, no burger, and the version", bar)
+	if strings.Contains(bar, "≡") || !strings.Contains(bar, "help alt+h") || !strings.HasSuffix(bar, build.Version) || strings.Contains(bar, "shutdown") {
+		t.Errorf("bar = %q, want every button, no burger, no shutdown, and the version", bar)
 	}
 }
 

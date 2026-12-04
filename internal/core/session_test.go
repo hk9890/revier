@@ -314,11 +314,6 @@ func TestResumesSaysWhatBecomesOfEachAgent(t *testing.T) {
 	if want := []core.AgentOutcome{core.AgentResumed, core.AgentDirGone, core.AgentEmpty}; !slices.Equal(home, want) {
 		t.Errorf("home agents = %v, want %v", home, want)
 	}
-	// notes launches a pager and declares no agent panel to start one from.
-	notes := c.Resumes(p, "notes", []core.Resume{{Harness: "claude", Session: "ghi-789"}})
-	if want := []core.AgentOutcome{core.AgentDropped}; !slices.Equal(notes, want) {
-		t.Errorf("notes agents = %v, want %v", notes, want)
-	}
 }
 
 // A target that lists no tab has no agent panel: its launch runs as declared

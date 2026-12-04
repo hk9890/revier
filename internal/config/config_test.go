@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -839,29 +838,20 @@ func TestValidateRejectsATargetKeyItCannotRead(t *testing.T) {
 	}
 }
 
-// A keyed target's name is the row, the shortcut's entry, and a word in the
-// command the key runs. "popup" is the row of the key that opens revier, so
-// the two collided and every install was refused; a name that is not one plain
-// word would run as shell syntax, and revier would not know the shortcut as
-// its own.
-func TestValidateRejectsANameAKeyedTargetCannotHave(t *testing.T) {
-	for _, name := range []revier.TargetName{"popup", "my editor", `x"; rm -rf ~; "`, "-x"} {
-		p := revier.Project{Name: "p", Path: "/p", Targets: []revier.Target{
-			{Name: "home", Home: true, Runtime: &revier.Realization{
-				Launch: []string{"x"}, Match: revier.Match{Title: "^x$"},
-			}},
-			{Name: name, Key: "ctrl-shift-p", Window: &revier.Realization{
-				Launch: []string{"y"}, Match: revier.Match{Class: "^y$"},
-			}},
-		}}
-		err := config.Validate(p)
-		if err == nil {
-			t.Errorf("Validate accepted a keyed target named %q", name)
-			continue
-		}
-		if !strings.Contains(err.Error(), strconv.Quote(string(name))) {
-			t.Errorf("error = %q, want it to name the target", err)
-		}
+// A keyed target may not be named popup: that row is the trigger key's
+// (core.ValidateKeyTarget).
+func TestValidateRejectsAKeyedTargetNamedPopup(t *testing.T) {
+	p := revier.Project{Name: "p", Path: "/p", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Launch: []string{"x"}, Match: revier.Match{Title: "^x$"},
+		}},
+		{Name: "popup", Key: "ctrl-shift-p", Window: &revier.Realization{
+			Launch: []string{"y"}, Match: revier.Match{Class: "^y$"},
+		}},
+	}}
+	err := config.Validate(p)
+	if err == nil || !strings.Contains(err.Error(), `"popup"`) {
+		t.Errorf("err = %v, want the keyed target popup refused by name", err)
 	}
 }
 

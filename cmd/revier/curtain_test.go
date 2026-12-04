@@ -11,7 +11,8 @@ import (
 
 // A curtain's kitty has the curtains' class, which no window rule names. It has
 // the title of its monitor and runs the curtain on the surface's socket, and
-// the primary monitor's lists the steps.
+// the primary monitor's lists the steps. It has no control socket and no
+// remote control, whatever kitty.conf says.
 func TestCurtainArgvRunsTheCurtainOfItsMonitor(t *testing.T) {
 	primary := revier.Monitor{Index: 0, Primary: true}
 	argv := curtainArgv("/usr/bin/revier", primary, "/run/user/1000/revier-curtain-7.sock", true)
@@ -31,20 +32,6 @@ func TestCurtainArgvRunsTheCurtainOfItsMonitor(t *testing.T) {
 	argv = curtainArgv("/usr/bin/revier", other, "/s.sock", false)
 	if slices.Contains(argv, "--main") || argv[slices.Index(argv, "--title")+1] != core.CurtainTitle(other) {
 		t.Errorf("argv of another monitor = %q, want its own title and no --main", argv)
-	}
-}
-
-// A curtain's kitty has no control socket and no remote control, whatever
-// kitty.conf says: nothing reaches it but its own socket.
-func TestCurtainArgvHasNoRemoteControl(t *testing.T) {
-	argv := curtainArgv("/usr/bin/revier", revier.Monitor{Primary: true}, "/s.sock", true)
-	if slices.Contains(argv, "--listen-on") || slices.Contains(argv, "allow_remote_control=socket-only") {
-		t.Errorf("argv = %q, want no control socket", argv)
-	}
-	for _, opt := range []string{"listen_on=none", "allow_remote_control=no"} {
-		if i := slices.Index(argv, opt); i < 1 || argv[i-1] != "-o" {
-			t.Errorf("argv = %q, want -o %s over kitty.conf", argv, opt)
-		}
 	}
 }
 

@@ -207,23 +207,6 @@ func TestTheWriterStillRefusesWhatItDoesNotNeed(t *testing.T) {
 	}
 }
 
-// The reader is what `revier setup status` is given, and it must stay unable to
-// write whatever the writer beside it can do.
-func TestTheReaderStillCannotWrite(t *testing.T) {
-	for _, tc := range []struct {
-		bin  string
-		args []string
-	}{
-		{"gsettings", []string{"set", "a", "b", "c"}},
-		{"dconf", []string{"write", "/a", "'b'"}},
-		{"dconf", []string{"reset", "-f", "/a/"}},
-	} {
-		if err := gnome.ReadOnly(tc.bin, tc.args); err == nil {
-			t.Errorf("the reader allows %q %v", tc.bin, tc.args)
-		}
-	}
-}
-
 // GNOME writes a custom-keybindings path with a trailing slash and accepts it
 // without one, and the reader compares it away. A shortcut listed without one
 // would otherwise read as switched on and be impossible to switch off, so

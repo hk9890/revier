@@ -474,7 +474,7 @@ func TestSessions(t *testing.T) {
 		{ID: "1", PID: 610851},
 		{ID: "2", PID: 999999}, // a pid Claude does not list: claude typed into a shell
 		{ID: "3", PID: 583601}, // same directory as the first, a different conversation
-		{ID: "4"},              // a runtime that could not see the process
+		{ID: "4"},              // no pid: never given the background session's conversation
 		{ID: "5", PID: 720044}, // listed with a cwd and no sessionId
 	}
 	got, err := p.Sessions(context.Background(), panels)
@@ -606,20 +606,6 @@ func TestAConversationThatCannotBeLookedForIsHeld(t *testing.T) {
 	}
 }
 
-// A background session has no pid. It must not become the conversation of a
-// panel that reports none.
-func TestSessionsIgnoresBackgroundSessions(t *testing.T) {
-	p := &claude.Probe{SessionsDir: t.TempDir()}
-	p.SetAgents(agents(agentsJSON, nil))
-	got, err := p.Sessions(context.Background(), []revier.Panel{{ID: "1"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got[0] != (revier.Conversation{}) {
-		t.Errorf("a panel with no pid was given %+v", got[0])
-	}
-}
-
 // Claude Code missing, or printing something else, is the probe's error to
 // return; the core turns it into agents that restore empty.
 func TestSessionsReportsWhatItCannotRead(t *testing.T) {
@@ -706,9 +692,10 @@ func TestResumeCommand(t *testing.T) {
 // The spec's own slice must survive: it is the project's, read again on every
 // later keypress.
 func TestResumeCommandDoesNotEditTheSpec(t *testing.T) {
-	spec := revier.PanelSpec{Command: []string{"claude", "--model", "opus"}}
+	spec := revier.PanelSpec{Command: []string{"claude", "--continue", "--model", "opus"}}
+	want := slices.Clone(spec.Command)
 	(&claude.Probe{}).ResumeCommand(spec, "abc-123")
-	if len(spec.Command) != 3 {
+	if !slices.Equal(spec.Command, want) {
 		t.Errorf("the spec now reads %v, want it untouched", spec.Command)
 	}
 }

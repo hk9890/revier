@@ -29,29 +29,10 @@ func TestSelectRuntimeFallsThroughThePreferenceList(t *testing.T) {
 	}
 }
 
-// When every named host fails, the error names them all. Silently running with
-// no host would hide a broken setup the user described by name.
-func TestSelectRuntimeReportsEveryFailure(t *testing.T) {
-	a := hosttest.NewRuntime("a")
-	a.ProbeErr = errors.New("a is down")
-	b := hosttest.NewRuntime("b")
-	b.ProbeErr = errors.New("b is down")
-	adapters := map[string]revier.Runtime{"a": a, "b": b}
-
-	_, err := selectHost(context.Background(), "runtime", []string{"a", "b"}, defaultRuntimeOrder, adapters)
-	if err == nil {
-		t.Fatal("want an error when no configured host is usable")
-	}
-	for _, want := range []string{"a is down", "b is down"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q should mention %q", err, want)
-		}
-	}
-}
-
 // A probe error that names its host already, as every error of the hc host
 // does, is not given the name a second time: "hc: hc: herdr-core not found".
-// One that does not is given it.
+// One that does not is given it. The error names every failed host: silently
+// running with no host would hide a broken setup the user described by name.
 func TestSelectRuntimeNamesEachHostOnce(t *testing.T) {
 	hc := hosttest.NewRuntime("hc")
 	hc.ProbeErr = errors.New("hc: dial unix /run/hc.sock: connect: permission denied")

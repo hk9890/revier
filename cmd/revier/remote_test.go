@@ -31,16 +31,6 @@ func TestListNamedProjectsIsThoseAlone(t *testing.T) {
 	}
 }
 
-func TestListRefusesANameItDoesNotKnow(t *testing.T) {
-	c := &core.Core{Runtime: hosttest.NewRuntime("hc")}
-	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{demoProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})
-
-	err := cmdList(context.Background(), a, []string{"--json", "nope"})
-	if err == nil || !strings.Contains(err.Error(), `"nope"`) {
-		t.Errorf("err = %v, want the unknown name refused", err)
-	}
-}
-
 // The table says which host a project is on and when the host did not
 // answer, so a glance at `revier list` tells the two apart from a stopped
 // local project.

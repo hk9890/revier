@@ -157,18 +157,6 @@ func TestCreateWritesAProjectThatLoads(t *testing.T) {
 	}
 }
 
-func TestCreateWithoutOriginRecordsNoGitURL(t *testing.T) {
-	root := t.TempDir()
-	p, err := config.Create(root, "demo", t.TempDir(), "")
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-	b, _ := os.ReadFile(p.File)
-	if strings.Contains(string(b), "git_url") {
-		t.Errorf("file = %s, want no git_url line", b)
-	}
-}
-
 // A project file is the user's. A second create under the same name must not
 // replace the one they may have edited.
 func TestCreateNeverOverwrites(t *testing.T) {

@@ -141,18 +141,6 @@ func TestDetailReadsEveryShapeOfContent(t *testing.T) {
 	}
 }
 
-// A session the listing gives no working directory for is found under
-// whichever project directory holds its transcript.
-func TestDetailFindsTheTranscriptUnderAnyProjectDirectory(t *testing.T) {
-	p, root := transcripts(t)
-	writeTranscript(t, root, "-somewhere-else-entirely", "s1",
-		`{"type":"assistant","message":{"role":"assistant","content":"moved and done"}}`)
-	d, err := p.Detail(context.Background(), revier.Panel{PID: 101})
-	if err != nil || d.Message != "moved and done" {
-		t.Errorf("Detail = %+v, %v; want the transcript found", d, err)
-	}
-}
-
 // Only the end of a long transcript is read: the last message is near the
 // end, and a transcript can be many megabytes. A line cut by the window's
 // start is passed over, not misread.

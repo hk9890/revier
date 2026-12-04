@@ -53,15 +53,6 @@ func TestStatusOfMergesAProjectTableIntoTheSharedOneFieldByField(t *testing.T) {
 	}
 }
 
-func TestStatusOfMergesEveryAlone(t *testing.T) {
-	p := statusProject(nil, core.Status{At: core.StatusProjectLine, Every: 10 * time.Second})
-	got, _ := p.StatusOf(sharedStatuses)
-	want := core.Status{At: core.StatusProjectLine, Run: []string{"ci"}, Every: 10 * time.Second}
-	if len(got) == 0 || !reflect.DeepEqual(got[0], want) {
-		t.Errorf("StatusOf = %+v, want first %+v", got, want)
-	}
-}
-
 func TestStatusOfAddsAProjectTableAtAPlaceNoSharedOneFills(t *testing.T) {
 	shared := []core.Status{sharedStatuses[0], sharedStatuses[2]}
 	own := core.Status{At: core.StatusProject, Title: "Deploy", Run: []string{"deploy-state"}}

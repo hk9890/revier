@@ -124,10 +124,11 @@ func TestSurveyTakesAHostsOwnUnreachableWord(t *testing.T) {
 // then says.
 func TestSurveyDoesNotProbeTheLocalPaneOfARemoteProject(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
-	rt.Add("session:demo", "kitty")
+	rt.Add("session:demo", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
 	remote := hosttest.NewRemote("buildbox")
 	remote.Err = errors.New("buildbox: connection refused")
-	c := &core.Core{Runtime: rt, View: rt, Remotes: map[string]revier.Remote{"buildbox": remote}}
+	probe := &hosttest.FakeProbe{Harness: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}}
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}, Remotes: map[string]revier.Remote{"buildbox": remote}}
 
 	report := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
 	v := report.Views[0]
