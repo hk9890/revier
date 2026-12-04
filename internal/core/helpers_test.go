@@ -255,10 +255,7 @@ func attachedAfterAction(t *testing.T, c *core.Core, wm *hosttest.Fake, p core.P
 	projects := []core.Project{p}
 	c.Ledger = &ledger{st: state.State{Launch: &state.Launch{Project: p.Name, At: now}}}
 	for range 2 {
-		r, err := c.Survey(context.Background(), projects)
-		if err != nil {
-			t.Fatal(err)
-		}
+		r := c.Survey(context.Background(), projects)
 		c.Settle(r, projects, now)
 		if appear.Class != "" {
 			wm.AddInstance(appear)
@@ -491,11 +488,7 @@ func survey(t *testing.T, c *core.Core, projects []core.Project, attached map[re
 	if attached != nil {
 		c.Ledger = attachments(attached)
 	}
-	r, err := c.Survey(context.Background(), projects)
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
-	return r
+	return c.Survey(context.Background(), projects)
 }
 
 // tabProject has a workspace that lists its agent tab, and a ticket viewer

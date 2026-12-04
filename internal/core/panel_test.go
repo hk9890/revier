@@ -273,10 +273,7 @@ func TestATabOnARuntimeWithoutTabsIsAnError(t *testing.T) {
 		t.Errorf("opened %d, want none: a window the user did not ask for is not the fallback", len(rt.Opened))
 	}
 
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	if tv := report.Views[0].Targets[1]; tv.Available {
 		t.Errorf("tickets = %+v, want unavailable", tv)
 	}
@@ -291,10 +288,7 @@ func TestTheSurveyReportsAnOpenTabOnce(t *testing.T) {
 	}}}
 	p := prepared(t, tabProject())
 
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	if tv := report.Views[0].Targets[1]; !tv.Available || !tv.Ref.IsZero() {
 		t.Errorf("tickets before = %+v, want available and not open", tv)
 	}
@@ -302,10 +296,7 @@ func TestTheSurveyReportsAnOpenTabOnce(t *testing.T) {
 	if _, err := press(context.Background(), c, p, "tickets"); err != nil {
 		t.Fatalf("Go: %v", err)
 	}
-	report, err = c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report = c.Survey(context.Background(), []core.Project{p})
 	v := report.Views[0]
 	if v.Targets[1].Ref != v.Home {
 		t.Errorf("tickets ref = %v, want the workspace %v", v.Targets[1].Ref, v.Home)
@@ -328,10 +319,7 @@ func TestASessionRecordsATabAfterItsInstance(t *testing.T) {
 	)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, proj)})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, proj)})
 	s, _ := c.Session(context.Background(), report)
 	targets := s.Projects[0].Targets
 	if len(targets) != 2 || targets[0].Name != "home" || targets[1].Name != "tickets" {
@@ -428,10 +416,7 @@ func TestAnAgentInATabNoTargetRecordsStaysWithItsInstance(t *testing.T) {
 	rt.Add("session:revier", "kitty", agent("1", "abc-123", ""), stale)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, tabProject())})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, tabProject())})
 	s, _ := c.Session(context.Background(), report)
 	if home := s.Projects[0].Targets[0]; len(home.Agents) != 2 || home.Agents[1].Session != "old-7" {
 		t.Errorf("home = %+v, want both agents of its instance", home)
@@ -469,10 +454,7 @@ func TestATabTargetsAgentIsRecordedOnceAndNotResumed(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	p := prepared(t, tabProject())
 
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	s, gaps := c.Session(context.Background(), report)
 	targets := s.Projects[0].Targets
 	if len(targets) != 2 || len(targets[0].Agents) != 1 || targets[0].Agents[0].Session != "abc-123" {

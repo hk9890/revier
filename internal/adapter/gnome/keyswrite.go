@@ -22,8 +22,8 @@ type Writer struct{ Keys }
 // are here, and nothing else is: `dconf load` would rewrite a whole tree from
 // one file, which is more than any operation on this type asks for.
 var writeCommands = map[string][]string{
-	"gsettings": {"get", "list-recursively", "set"},
-	"dconf":     {"dump", "read", "list", "write", "reset"},
+	"gsettings": {"get", "set"},
+	"dconf":     {"write", "reset"},
 }
 
 func (w *Writer) write(ctx context.Context, bin string, args ...string) ([]byte, error) {

@@ -100,9 +100,6 @@ func cmdSetup(ctx context.Context, a *app, args []string) error {
 		sub, args = args[0], args[1:]
 	}
 	switch sub {
-	case "", "help", "--help", "-h":
-		_, _ = fmt.Fprint(a.out, setupUsage)
-		return nil
 	case "status", "install", "uninstall":
 	default:
 		fmt.Fprint(os.Stderr, setupUsage)

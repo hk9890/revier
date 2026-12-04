@@ -142,10 +142,7 @@ func TestAClosedViewEndsNoTerminalAndComesBackOverThem(t *testing.T) {
 	}
 
 	view.CloseWindow(res.Ref)
-	report, err := cr.Survey(c, projects)
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := cr.Survey(c, projects)
 	s := session.Session{Projects: []session.Project{{Name: "demo", Targets: []session.Target{{Name: "home"}}}}}
 	out, back := cr.Restore(c, s, report, projects, core.RestoreOpts{})
 	if back != nil || len(out) != 1 || out[0].Action != core.RestoreRunning {
@@ -155,10 +152,7 @@ func TestAClosedViewEndsNoTerminalAndComesBackOverThem(t *testing.T) {
 		t.Errorf("terminals %v, view windows %d; want the same terminals and the view again", got, len(view.Opened))
 	}
 
-	report, err = cr.Survey(c, projects)
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report = cr.Survey(c, projects)
 	plan := cr.ShutdownPlan(report, "", core.ShutdownAll)
 	if _, err := cr.Shutdown(c, plan, 5*time.Second, core.ShutdownOpts{Projects: projects, Force: true}); err != nil {
 		t.Fatalf("Shutdown: %v", err)

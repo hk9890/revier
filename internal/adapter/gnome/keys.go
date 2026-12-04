@@ -104,7 +104,7 @@ func (k *Keys) List(ctx context.Context) ([]revier.Binding, error) {
 // and checked, rather than trusted to the call sites.
 var readCommands = map[string][]string{
 	"gsettings": {"get", "list-recursively"},
-	"dconf":     {"dump", "read", "list"},
+	"dconf":     {"dump"},
 }
 
 func (k *Keys) exec(ctx context.Context, bin string, args ...string) ([]byte, error) {

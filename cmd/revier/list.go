@@ -74,10 +74,7 @@ func cmdList(ctx context.Context, a *app, args []string) error {
 		}
 	}
 
-	report, err := a.core.Survey(ctx, projects)
-	if err != nil {
-		return err
-	}
+	report := a.core.Survey(ctx, projects)
 	if err := report.HostErr(); err != nil {
 		fmt.Fprintf(os.Stderr, "revier: warning: %v\n", err)
 	}

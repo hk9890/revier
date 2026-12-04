@@ -92,8 +92,14 @@ func TestInstallWithoutForceStillTakesTheFreeKeys(t *testing.T) {
 	if len(held) != 1 || held[0].Command != `sh -lc "revier go web --picker"` {
 		t.Errorf("ctrl+shift+i is held by %+v, want revier's own shortcut", held)
 	}
-	if done.Installed() != 1 {
-		t.Errorf("installed %d keys, want 1", done.Installed())
+	installed := 0
+	for _, s := range done.Steps {
+		if s.Action == core.KeyOK || s.Done {
+			installed++
+		}
+	}
+	if installed != 1 {
+		t.Errorf("installed %d keys, want 1", installed)
 	}
 }
 

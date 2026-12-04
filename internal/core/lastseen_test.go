@@ -35,10 +35,7 @@ func TestSeenRecordsWhatSessionRecordsWithoutAskingAProbe(t *testing.T) {
 	}}}
 	p := prepared(t, tabProject())
 	p.Agents = []core.NamedAgent{{Name: "dtop", Command: []string{"dtop"}}}
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 
 	seen, ok := c.Seen(report, core.RemoteAnswers{}, session.Session{})
 	if !ok {
@@ -60,10 +57,7 @@ func TestSeenRecordsWhatSessionRecordsWithoutAskingAProbe(t *testing.T) {
 // from that survey.
 func TestSeenTakesNothingWhileAHostHereCannotList(t *testing.T) {
 	c, projects := degraded(t, "wm")
-	report, err := c.Survey(context.Background(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), projects)
 	if s, ok := c.Seen(report, core.RemoteAnswers{}, session.Session{}); ok {
 		t.Errorf("Seen = %+v, want nothing while wm cannot list", s)
 	}
@@ -76,10 +70,7 @@ func TestSeenKeepsALinkAsLastSeenWhileItsHostDoesNotAnswer(t *testing.T) {
 	answering.State.Session, answering.State.Dir = "abc-123", "/srv/far/wt"
 	c, _, remote, _ := linked(t, answering)
 	projects := []core.Project{linkProject(t)}
-	local, err := c.SurveyLocal(context.Background(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	local := c.SurveyLocal(context.Background(), projects)
 	prev, ok := c.Seen(local, c.AskRemotes(context.Background(), projects), session.Session{})
 	want := []session.Agent{{Harness: "claude", Session: "abc-123", Dir: "/srv/far/wt"}}
 	if !ok || len(prev.Projects) != 1 || !slices.Equal(prev.Projects[0].Targets[0].Agents, want) {
@@ -101,10 +92,7 @@ func TestSeenKeepsALinkNeverAnsweredWithoutItsAgents(t *testing.T) {
 	c, _, remote, _ := linked(t, hostAgent("box.4242", revier.StatusIdle))
 	remote.Err = errors.New("buildbox: connection refused")
 	projects := []core.Project{linkProject(t)}
-	local, err := c.SurveyLocal(context.Background(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	local := c.SurveyLocal(context.Background(), projects)
 	for _, answers := range []core.RemoteAnswers{{}, c.AskRemotes(context.Background(), projects)} {
 		s, ok := c.Seen(local, answers, session.Session{})
 		if !ok || len(s.Projects) != 1 || s.Targets() == 0 || s.Agents() != 0 {

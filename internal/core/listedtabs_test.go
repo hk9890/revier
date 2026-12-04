@@ -339,10 +339,7 @@ func TestATabThatCreatedTheWorkspaceStartsAtItsFirstPanelWhenThatLostItsMark(t *
 // press on it would leave it current in place of the active tab.
 func TestARestorePlanHasNoStepForAListedTab(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("kitty")}
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, listedTabsProject("agent"))})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, listedTabsProject("agent"))})
 	s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{
 		{Name: "home"}, {Name: "tickets"},
 	}}}}
@@ -368,10 +365,7 @@ func TestASaveRecordsNoStepForAListedTab(t *testing.T) {
 		}
 	}
 
-	r, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	r := c.Survey(context.Background(), []core.Project{p})
 	s, _ := c.Session(context.Background(), r)
 	if len(s.Projects) != 1 {
 		t.Fatalf("session = %+v, want one project", s.Projects)

@@ -419,22 +419,6 @@ func PeerPID(conn *net.UnixConn) (int, error) {
 	return int(cred.Pid), nil
 }
 
-// Dir is the working directory of the first of pids that /proc shows one
-// for, or "" where it shows none: the foreground process's, else the
-// panel's own, since /proc hides the directory of a process another user
-// runs, such as sudo.
-func Dir(pids ...int) string { return DirIn("/proc", pids...) }
-
-// DirIn is Dir from the /proc tree at root, which a test replaces.
-func DirIn(root string, pids ...int) string {
-	for _, pid := range pids {
-		if dir, err := os.Readlink(filepath.Join(root, strconv.Itoa(pid), "cwd")); err == nil {
-			return dir
-		}
-	}
-	return ""
-}
-
 // RunsUnder reports a panel the calling process runs under: the panel's
 // process is this process or one of its ancestors. The ancestors are read on
 // the first ask, so a command that closes nothing reads none.

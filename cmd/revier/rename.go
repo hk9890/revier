@@ -38,10 +38,7 @@ func cmdRename(ctx context.Context, a *app, args []string) error {
 	}
 	// The hosts here alone: what a link's host says is never what the guard
 	// reads, and an unreachable one would hold the rename up for nothing.
-	report, err := a.core.SurveyLocal(ctx, []core.Project{p})
-	if err != nil {
-		return err
-	}
+	report := a.core.SurveyLocal(ctx, []core.Project{p})
 	// The first settle of this process: no window is new to it, so it claims
 	// nothing and expires nothing for the launch on record, and it prunes the
 	// refs to windows that are gone, which the guard would otherwise read as

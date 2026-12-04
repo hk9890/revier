@@ -138,9 +138,7 @@ func TestSurveyProbesAttachedTerminalsWithoutAPerProjectCost(t *testing.T) {
 			)}
 		}
 		c.Ledger = attachments(attached)
-		if _, err := c.Survey(context.Background(), projects); err != nil {
-			t.Fatal(err)
-		}
+		c.Survey(context.Background(), projects)
 		if rt.InstancesCalls != 1 || probe.Reads() != tc.attachedTo {
 			t.Errorf("%d projects, %d attached: %d listings, %d probe reads; want 1 listing and %d reads",
 				tc.projects, tc.attachedTo, rt.InstancesCalls, probe.Reads(), tc.attachedTo)
@@ -161,10 +159,7 @@ func TestSurveyReadsATerminalAttachedToTwoProjectsOnce(t *testing.T) {
 	}
 
 	c.Ledger = attachments(attached)
-	report, err := c.Survey(context.Background(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), projects)
 	if probe.Reads() != 1 {
 		t.Errorf("probe reads = %d, want one for the one terminal", probe.Reads())
 	}

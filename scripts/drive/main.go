@@ -67,8 +67,7 @@ func main() {
 
 	switch os.Args[1] {
 	case "survey":
-		report, err := c.Survey(ctx, []core.Project{project})
-		fatal(err)
+		report := c.Survey(ctx, []core.Project{project})
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		fatal(enc.Encode(report.Views))

@@ -57,7 +57,7 @@ func newApp(ctx context.Context, out io.Writer) (*app, error) {
 	}
 	// No keybinder: probing the desktop costs a process, and only
 	// `revier setup` reads one. cmdSetup selects it when it is needed.
-	c := newCore(cfg, rt, view, win, nil)
+	c := newCore(cfg, rt, view, win)
 	c.Ledger = ledger.File{Root: stateRoot, Failed: warnState}
 	return &app{
 		cfg: cfg, cfgRoot: cfgRoot, projects: projects, assistant: assistant,
@@ -199,21 +199,12 @@ func workingDir() string {
 
 // commit records the project a command acted on, so the next keybinding
 // pressed away from a terminal still knows where it is, plus whatever else
-// the command learned.
+// the command learned. The TUI writes claims to the state while a command
+// runs, and a launch can take seconds waiting for a socket, so the change
+// goes through the core's ledger to what is on disk now.
 func (a *app) commit(p revier.ProjectName, apply func(s *state.State)) {
-	a.update(func(s *state.State) {
-		s.Current = p
-		if apply != nil {
-			apply(s)
-		}
-	})
-}
-
-// update applies a change to the state through the core's ledger. The TUI
-// writes claims to it while a command runs, and a launch can take seconds
-// waiting for a socket, so the change goes to what is on disk now.
-func (a *app) update(apply func(s *state.State)) {
 	a.core.Ledger.Update(func(s *state.State) bool {
+		s.Current = p
 		apply(s)
 		return true
 	})

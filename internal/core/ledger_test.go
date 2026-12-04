@@ -126,10 +126,7 @@ func settling(t *testing.T, c *core.Core, l *ledger, now time.Time) func() *stat
 	projects := []core.Project{prepared(t, project())}
 	return func() *state.State {
 		t.Helper()
-		r, err := c.Survey(context.Background(), projects)
-		if err != nil {
-			t.Fatal(err)
-		}
+		r := c.Survey(context.Background(), projects)
 		return c.Settle(r, projects, now)
 	}
 }
@@ -200,10 +197,7 @@ func TestSettleKeepsARefWrittenSinceTheSurveyStarted(t *testing.T) {
 	l := &ledger{}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm"), Ledger: l}
 	projects := []core.Project{prepared(t, project())}
-	r, err := c.Survey(context.Background(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := c.Survey(context.Background(), projects)
 	late := revier.TargetRef{Host: "wm", ID: "7"}
 	l.Update(func(st *state.State) bool { st.Bind("revier", "editor", late); return true })
 

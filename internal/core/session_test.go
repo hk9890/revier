@@ -28,10 +28,7 @@ func TestSessionRecordsOnlyWhatIsOpen(t *testing.T) {
 	)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}, Ledger: &ledger{st: state.State{Current: "revier"}}}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
 	s, _ := c.Session(context.Background(), report)
 
 	if s.Current != "revier" {
@@ -66,10 +63,7 @@ func TestSessionRecordsEveryAgentInOrder(t *testing.T) {
 		agent("4", "third", "/a/.claude/worktrees/tui"),
 	)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
 	s, gaps := c.Session(context.Background(), report)
 
 	want := []session.Agent{
@@ -95,10 +89,7 @@ func TestSessionRecordsNoAgentWithAShellInTheForeground(t *testing.T) {
 		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "codex"},
 	)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{&hosttest.FakeProbe{Harness: "any"}}}
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
 	s, _ := c.Session(context.Background(), report)
 	if got := s.Projects[0].Targets[0].Agents; len(got) != 1 {
 		t.Errorf("agents = %+v, want the tool's alone", got)
@@ -117,10 +108,7 @@ func TestSessionRecordsTheProbeThatClaimedTheAgent(t *testing.T) {
 	)
 	probe := &hosttest.FakeProbe{Harness: "agents", State: revier.AgentState{Harness: "codex", Status: revier.StatusIdle}}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, tabProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, tabProject())})
 	s, _ := c.Session(context.Background(), report)
 	targets := s.Projects[0].Targets
 	if len(targets) != 2 {
@@ -141,10 +129,7 @@ func TestSessionRecordsAResumableProbeByItsName(t *testing.T) {
 	probe := resumable()
 	probe.State = revier.AgentState{Harness: "claude-code", Status: revier.StatusIdle}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
 	s, _ := c.Session(context.Background(), report)
 	want := []session.Agent{{Harness: "claude", Session: "first", Dir: "/a"}}
 	if got := s.Projects[0].Targets[0].Agents; !slices.Equal(got, want) {
@@ -156,10 +141,7 @@ func TestSessionRecordsAResumableProbeByItsName(t *testing.T) {
 // workspace the save did not have.
 func TestSessionLeavesOutAProjectWithNothingOpen(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt")}
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
 	if s, _ := c.Session(context.Background(), report); len(s.Projects) != 0 {
 		t.Errorf("Projects = %+v, want none", s.Projects)
 	}
@@ -176,10 +158,7 @@ func TestSessionLeavesOutAttachedInstances(t *testing.T) {
 
 	attached := map[revier.ProjectName][]revier.TargetRef{"revier": {stray}}
 	c.Ledger = attachments(attached)
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
 	s, gaps := c.Session(context.Background(), report)
 	if gaps.Attached != 1 {
 		t.Errorf("gaps.Attached = %d, want the one attachment counted as left out", gaps.Attached)
@@ -204,10 +183,7 @@ func TestSessionRecordsNoConversationWithoutAResumableProbe(t *testing.T) {
 	noConversation := []session.Agent{{Harness: "claude"}}
 
 	plain := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{&hosttest.FakeProbe{Harness: "claude", Marker: "claude"}}}
-	report, err := plain.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := plain.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
 	s, gaps := plain.Session(context.Background(), report)
 	if got := s.Projects[0].Targets[0].Agents; !slices.Equal(got, noConversation) {
 		t.Errorf("agents = %+v, want the agent with no conversation from a probe that cannot name one", got)
@@ -219,10 +195,7 @@ func TestSessionRecordsNoConversationWithoutAResumableProbe(t *testing.T) {
 	failing := resumable()
 	failing.SessionErr = errors.New("the harness did not answer")
 	broken := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{failing}}
-	report, err = broken.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report = broken.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
 	s, gaps = broken.Session(context.Background(), report)
 	if got := s.Projects[0].Targets[0].Agents; !slices.Equal(got, noConversation) {
 		t.Errorf("agents = %+v, want the agent with no conversation when the probe failed", got)
@@ -255,10 +228,7 @@ func TestSessionAsksEachProbeOnceForTheWholeSave(t *testing.T) {
 	probe := resumable()
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, agentProject()), prepared(t, other)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, agentProject()), prepared(t, other)})
 	s, gaps := c.Session(context.Background(), report)
 
 	if probe.Calls != 1 {
@@ -289,10 +259,7 @@ func TestRestorePlanClassifiesEveryRecordedTarget(t *testing.T) {
 	rt.Add("session:revier", "kitty")      // home is up; notes is not
 	c := &core.Core{Runtime: rt, View: rt} // no window host, so editor has none
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
 	s := session.Session{Projects: []session.Project{
 		{Name: "revier", Targets: []session.Target{
 			{Name: "home"}, {Name: "notes"}, {Name: "editor"}, {Name: "gone"},
@@ -322,10 +289,7 @@ func TestRestorePlanClassifiesEveryRecordedTarget(t *testing.T) {
 // that appears after it, so the caller has to walk the plan one at a time.
 func TestRestorePlanKeepsTheFileOrder(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt")}
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
 	s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{
 		{Name: "notes"}, {Name: "home"},
 	}}}}
@@ -676,10 +640,7 @@ func TestRestorePlanNamesARefusedTarget(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt")}
 	p := prepared(t, agentProject())
 	p.Refuse(1, errors.New("launch renders empty"))
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "notes"}}}}}
 
 	if plan := c.RestorePlan(s, report); len(plan) != 1 || plan[0].Action != core.RestoreRefused {
@@ -695,10 +656,7 @@ func TestSessionRecordsTheAgentsOfASharedInstanceOnce(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	proj := agentProject()
 	proj.Targets[1].Runtime.Match = revier.Match{Title: "^session:revier$"}
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, proj)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, proj)})
 	s, _ := c.Session(context.Background(), report)
 
 	if got := s.Conversations(); got != 1 {
@@ -722,10 +680,7 @@ func TestSessionRecordsTheNamedAgentEachPanelRuns(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty", agent("1", "abc-123", "/a"), marked)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
-	report, err := c.Survey(context.Background(), []core.Project{named(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{named(t)})
 	s, _ := c.Session(context.Background(), report)
 
 	want := []session.Agent{{Harness: "claude", Session: "abc-123", Dir: "/a"}, {Harness: "claude", Name: "dtop"}}
@@ -826,10 +781,7 @@ func TestRestoreOpensTheAgentThatRunsARecordedHarness(t *testing.T) {
 	dir := t.TempDir()
 	rt.Add("session:revier", "kitty", agent("1", "abc-123", dir), dtop)
 	saver := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable(), &hosttest.FakeProbe{Harness: "dtop", Marker: "dtop"}}}
-	report, err := saver.Survey(t.Context(), []core.Project{wrapped(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := saver.Survey(t.Context(), []core.Project{wrapped(t)})
 	s, _ := saver.Session(t.Context(), report)
 	if got, want := s.Projects[0].Targets[0].Agents, []session.Agent{{Harness: "claude", Session: "abc-123", Dir: dir}, {Harness: "dtop"}}; !slices.Equal(got, want) {
 		t.Fatalf("agents = %+v, want %+v", got, want)
@@ -924,10 +876,7 @@ func TestASaveMarksAnAgentNeverPromptedUnfiled(t *testing.T) {
 	probe := resumable()
 	probe.Gone = []revier.SessionID{"never-prompted"}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
-	report, err := c.Survey(t.Context(), []core.Project{prepared(t, agentProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(t.Context(), []core.Project{prepared(t, agentProject())})
 
 	s, _ := c.Session(t.Context(), report)
 	want := []session.Agent{{Harness: "claude", Session: "abc-123", Dir: dir}, {Harness: "claude", Session: "never-prompted", Dir: dir, Unfiled: true}}
@@ -977,10 +926,7 @@ func TestRestoreKeepsTheDefaultForAHarnessItsProbeReportedUnderAnotherName(t *te
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty", first, second)
 	saver := &core.Core{Runtime: rt, View: rt, Probes: probes()}
-	report, err := saver.Survey(t.Context(), []core.Project{prepared(t, proj)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := saver.Survey(t.Context(), []core.Project{prepared(t, proj)})
 	s, _ := saver.Session(t.Context(), report)
 	if got, want := s.Projects[0].Targets[0].Agents, []session.Agent{{Harness: "aider"}, {Harness: "aider"}}; !slices.Equal(got, want) {
 		t.Fatalf("agents = %+v, want %+v", got, want)
@@ -1020,10 +966,7 @@ func TestAnUnnamedAgentOfAProbeThatReportsAnotherNameComesBackAsItsNamedAgent(t 
 	saver := &core.Core{Runtime: rt, View: rt, Probes: probes()}
 	project := prepared(t, proj)
 	project.Agents = []core.NamedAgent{{Name: "aider", Command: []string{"aider"}}}
-	report, err := saver.Survey(t.Context(), []core.Project{project})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := saver.Survey(t.Context(), []core.Project{project})
 	s, _ := saver.Session(t.Context(), report)
 	plan := saver.RestorePlan(s, report)
 

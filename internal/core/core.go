@@ -1420,12 +1420,12 @@ func (r Report) HostErr() error { return hostErrs(r.Failed).err() }
 // instances and duration_ms, and the fields surveyLine adds. It names the
 // linked hosts as a close's survey does: a slow survey is most often a host
 // elsewhere, whose own Warn may be another survey's.
-func (c *Core) Survey(ctx context.Context, projects []Project) (r Report, err error) {
+func (c *Core) Survey(ctx context.Context, projects []Project) (r Report) {
 	start := time.Now()
 	var answers RemoteAnswers
 	var local time.Duration
 	defer func() {
-		logging.PollAt("survey", "survey", slowSurvey(answers, local), start, err, surveyLine(len(projects), r, answers, local)...)
+		logging.PollAt("survey", "survey", slowSurvey(answers, local), start, nil, surveyLine(len(projects), r, answers, local)...)
 	}()
 	// The remote hosts are asked while the local ones are listed and the
 	// local agents probed: a round trip to another machine is the slow part,
@@ -1437,7 +1437,7 @@ func (c *Core) Survey(ctx context.Context, projects []Project) (r Report, err er
 	local = time.Since(start)
 	answers = <-remote
 	c.lay(&r, answers)
-	return r, nil
+	return r
 }
 
 // slowSurvey is the time at which a survey is slow, given how long its
@@ -1519,12 +1519,12 @@ func (c *Core) surveyAsking(ctx context.Context, projects []Project, ask func(re
 //
 // The TUI surveys every refresh, so it logs "survey" as Survey describes,
 // slow at 500 ms (logging.Poll), and with no asked, unanswered or local_ms.
-func (c *Core) SurveyLocal(ctx context.Context, projects []Project) (r Report, err error) {
+func (c *Core) SurveyLocal(ctx context.Context, projects []Project) (r Report) {
 	start := time.Now()
 	defer func() {
-		logging.Poll("local survey", "survey", start, err, "projects", len(projects), "hosts", r.Hosts, "instances", len(r.Instances))
+		logging.Poll("local survey", "survey", start, nil, "projects", len(projects), "hosts", r.Hosts, "instances", len(r.Instances))
 	}()
-	return c.listed(ctx, projects, c.state(), nil), nil
+	return c.listed(ctx, projects, c.state(), nil)
 }
 
 // Lay returns the report with what the linked hosts said laid over their

@@ -24,9 +24,9 @@ func dirOf(t *testing.T, path, dir string) string {
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})
-	report, err := c.Survey(context.Background(), projects)
-	if err != nil || len(report.Views) != 1 || len(report.Views[0].Agents) != 1 {
-		t.Fatalf("Survey = %+v, %v; want one project with one agent", report.Views, err)
+	report := c.Survey(context.Background(), projects)
+	if len(report.Views) != 1 || len(report.Views[0].Agents) != 1 {
+		t.Fatalf("Survey = %+v; want one project with one agent", report.Views)
 	}
 	return report.Views[0].Agents[0].State.Dir
 }

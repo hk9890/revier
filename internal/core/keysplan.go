@@ -102,17 +102,6 @@ func (p KeyPlan) Blocked() int {
 	return n
 }
 
-// Installed counts the chords revier holds, or would hold once the plan runs.
-func (p KeyPlan) Installed() int {
-	n := 0
-	for _, s := range p.Steps {
-		if s.Action == KeyOK || s.Done {
-			n++
-		}
-	}
-	return n
-}
-
 // bindingID is the name revier gives a shortcut it owns. It is stable across
 // runs and unlike anything a desktop allocates for itself - GNOME numbers its
 // own entries - so the two never claim the same storage.

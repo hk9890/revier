@@ -32,10 +32,7 @@ func TestSurveyTakesARemoteProjectsAgentsFromItsHost(t *testing.T) {
 	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusAttention))
 	c := &core.Core{Runtime: rt, View: rt, Remotes: map[string]revier.Remote{"buildbox": remote}}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
 	v := report.Views[0]
 	if !v.Attention() {
 		t.Errorf("agents = %+v, want the host's attention", v.Agents)
@@ -60,18 +57,12 @@ func TestSurveyKeepsALinksOwnReasonBesideTheHosts(t *testing.T) {
 	p := prepared(t, remoteProject("demo"))
 	p.Invalid = errors.New(`demo.toml: git_url: "x y" contains whitespace`)
 
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	if got := report.Views[0].Invalid; !strings.Contains(got, "whitespace") {
 		t.Errorf("Invalid = %q, want this side's reason kept", got)
 	}
 	remote.Views[0].Invalid = "demo.toml: no target is marked home"
-	report, err = c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report = c.Survey(context.Background(), []core.Project{p})
 	if got := report.Views[0].Invalid; !strings.Contains(got, "whitespace") || !strings.Contains(got, "marked home") {
 		t.Errorf("Invalid = %q, want both machines' reasons", got)
 	}
@@ -83,10 +74,7 @@ func TestSurveyKeepsRunningLocalForARemoteProject(t *testing.T) {
 	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusRunning))
 	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{"buildbox": remote}}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
 	v := report.Views[0]
 	if v.Running {
 		t.Error("no pane here is on the project, so it is not running here")
@@ -102,10 +90,7 @@ func TestSurveyMarksTheProjectsOfAHostThatDidNotAnswer(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{"buildbox": remote}}
 	projects := []core.Project{prepared(t, remoteProject("demo")), prepared(t, project())}
 
-	report, err := c.Survey(context.Background(), projects)
-	if err != nil {
-		t.Fatalf("Survey: a host that is down must not fail the survey: %v", err)
-	}
+	report := c.Survey(context.Background(), projects)
 	v := report.Views[0]
 	if !strings.Contains(v.Unreachable, "connection refused") {
 		t.Errorf("unreachable = %q, want the failure", v.Unreachable)
@@ -128,10 +113,7 @@ func TestSurveyTakesAHostsOwnUnreachableWord(t *testing.T) {
 	remote := hosttest.NewRemote("buildbox", said)
 	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{"buildbox": remote}}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
 	if u := report.Views[0].Unreachable; !strings.Contains(u, "farbox") {
 		t.Errorf("unreachable = %q, want the host's own failure", u)
 	}
@@ -147,10 +129,7 @@ func TestSurveyDoesNotProbeTheLocalPaneOfARemoteProject(t *testing.T) {
 	remote.Err = errors.New("buildbox: connection refused")
 	c := &core.Core{Runtime: rt, View: rt, Remotes: map[string]revier.Remote{"buildbox": remote}}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
 	v := report.Views[0]
 	if !v.Running || len(v.Agents) != 0 {
 		t.Errorf("running = %v, agents = %+v: want the pane counted as the window and nothing as an agent", v.Running, v.Agents)
@@ -165,10 +144,7 @@ func TestSurveyAsksByTheHostsNameAndAnswersByTheLinks(t *testing.T) {
 	link := remoteProject("build")
 	link.Remote.Project = "far"
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, link)})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, link)})
 	if want := []revier.ProjectName{"far"}; len(remote.Asked) != 1 || !slices.Equal(remote.Asked[0], want) {
 		t.Errorf("asked %v, want %v: the host's name", remote.Asked, want)
 	}
@@ -183,9 +159,7 @@ func TestSurveyAsksAHostOnceForAllItsProjects(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{"buildbox": remote}}
 	projects := []core.Project{prepared(t, remoteProject("one")), prepared(t, project()), prepared(t, remoteProject("two"))}
 
-	if _, err := c.Survey(context.Background(), projects); err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	c.Survey(context.Background(), projects)
 	want := []revier.ProjectName{"one", "two"}
 	if len(remote.Asked) != 1 || !slices.Equal(remote.Asked[0], want) {
 		t.Errorf("asked %v, want one call for %v", remote.Asked, want)
@@ -276,10 +250,7 @@ func TestSurveyProbesTheLocalAgentsWhileAHostAnswers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	report, err := c.Survey(ctx, []core.Project{prepared(t, project()), prepared(t, remoteProject("demo"))})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(ctx, []core.Project{prepared(t, project()), prepared(t, remoteProject("demo"))})
 	if u := report.Views[1].Unreachable; u != "" {
 		t.Errorf("unreachable = %q: the host answered, once the local probe had run", u)
 	}
@@ -292,10 +263,7 @@ func TestSurveyReportsAProjectItsHostDidNotList(t *testing.T) {
 	remote := hosttest.NewRemote("buildbox", answer("other", revier.StatusIdle))
 	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{"buildbox": remote}}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
 	if u := report.Views[0].Unreachable; !strings.Contains(u, "demo") || !strings.Contains(u, "buildbox") {
 		t.Errorf("unreachable = %q, want the host and the project it left out", u)
 	}
@@ -337,9 +305,7 @@ func TestARemoteIsMadeOnDemandAndKept(t *testing.T) {
 	if err != nil || len(views) != 1 || views[0].Project.Name != "far" {
 		t.Fatalf("ProjectsOn = %+v, %v; want the host's one project", views, err)
 	}
-	if _, err := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("far"))}); err != nil {
-		t.Fatal(err)
-	}
+	c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("far"))})
 	if made != 1 {
 		t.Errorf("made %d remotes for one host, want 1", made)
 	}
@@ -347,10 +313,7 @@ func TestARemoteIsMadeOnDemandAndKept(t *testing.T) {
 
 func TestSurveyReportsAHostNothingIsWiredFor(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("kitty")}
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
 	if u := report.Views[0].Unreachable; !strings.Contains(u, "buildbox") {
 		t.Errorf("unreachable = %q, want the host named", u)
 	}
@@ -380,10 +343,7 @@ func TestSurveyLocalAsksNoHostAndLayPutsItsAnswerOver(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt, Remotes: map[string]revier.Remote{"buildbox": remote}}
 	projects := []core.Project{prepared(t, remoteProject("demo"))}
 
-	local, err := c.SurveyLocal(context.Background(), projects)
-	if err != nil {
-		t.Fatalf("SurveyLocal: %v", err)
-	}
+	local := c.SurveyLocal(context.Background(), projects)
 	if len(remote.Asked) != 0 {
 		t.Fatalf("the host was asked %d times, want none", len(remote.Asked))
 	}
@@ -423,10 +383,7 @@ func TestAnAnswerIsForTheLinkThatWasAsked(t *testing.T) {
 	if answers.Has(moved) {
 		t.Error("a link pointed at another project has the old one's answer")
 	}
-	local, err := c.SurveyLocal(context.Background(), []core.Project{prepared(t, moved)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	local := c.SurveyLocal(context.Background(), []core.Project{prepared(t, moved)})
 	if v := c.Lay(local, answers).Views[0]; v.PathExists || len(v.Agents) != 0 {
 		t.Errorf("view = %+v, want nothing laid over a link the answer is not for", v)
 	}
@@ -447,10 +404,7 @@ func TestAnAnswerOfOneHostLeavesTheOthersStanding(t *testing.T) {
 	nearbox.Err = errors.New("buildbox: connection refused")
 	all = all.With([]string{"buildbox"}, c.AskRemotes(context.Background(), projects[:1]))
 
-	local, err := c.SurveyLocal(context.Background(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	local := c.SurveyLocal(context.Background(), projects)
 	views := c.Lay(local, all).Views
 	if !strings.Contains(views[0].Unreachable, "connection refused") {
 		t.Errorf("near = %+v, want what buildbox said last", views[0])

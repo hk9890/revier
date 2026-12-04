@@ -68,10 +68,7 @@ func twoProjects(t *testing.T, probe string) (*core.Core, *sharedListingProbe, [
 
 func surveyed(t *testing.T, ctx context.Context, c *core.Core, projects []core.Project) core.Report {
 	t.Helper()
-	r, err := c.Survey(ctx, projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := c.Survey(ctx, projects)
 	return r
 }
 

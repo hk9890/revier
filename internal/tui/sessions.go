@@ -308,7 +308,7 @@ func (sc *sessionsScreen) key(sf surface, msg keyPress) (sessionsResult, tea.Cmd
 	case key.Matches(msg, sf.keys.Down):
 		sc.list.CursorDown()
 	case key.Matches(msg, sf.keys.Enter):
-		cmd, res.err = sc.restore(sf)
+		cmd = sc.restore(sf)
 	case msg.String() == sessionsBarKey:
 		cmd, res.err = sc.openName()
 	}
@@ -360,10 +360,7 @@ func (sc *sessionsScreen) save(sf surface) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), saveWait)
 		defer cancel()
-		report, err := c.Survey(ctx, projects)
-		if err != nil {
-			return savedMsg{err: err}
-		}
+		report := c.Survey(ctx, projects)
 		stored, _, gaps, err := app.SaveSession(ctx, c, root, report, name, time.Now())
 		if err != nil {
 			return savedMsg{err: err}
@@ -396,10 +393,10 @@ func (sc *sessionsScreen) saved(root string, th theme.Theme, msg savedMsg) error
 // `revier session restore` does, off the terminal. The restore walks one
 // target at a time and waits for each window, so it can take a while; the
 // surface holds every press but ctrl+c, its cancel, until it is done.
-func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
+func (sc *sessionsScreen) restore(sf surface) tea.Cmd {
 	it, ok := sc.list.SelectedItem().(sessionItem)
 	if !ok {
-		return nil, nil
+		return nil
 	}
 	sc.restoring = it.session.ID
 	// A restore is an open, so the shutdown on record ends as it starts: a
@@ -436,7 +433,7 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 		run.refocus(c)
 		return restoredMsg{id: s.ID, current: s.Current, restored: out, notReached: len(plan) - len(out), back: back}
 	}
-	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run)), nil
+	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run))
 }
 
 // restored takes a restore's answer: a cancel, a target that did not open,
@@ -637,7 +634,7 @@ func restoreSteps(sf surface, b *strings.Builder, steps core.Restored, w int, su
 			mark = ""
 		}
 		op, reason := targetOp(th, r)
-		b.WriteString(planRow(th, op, th.ProjectName.Render(string(r.Target)), markStyle.Render(mark),
+		b.WriteString(planRow(op, th.ProjectName.Render(string(r.Target)), markStyle.Render(mark),
 			reason, th.PathMissing, w) + "\n")
 		var live []revier.AgentView
 		if surveyed {
@@ -661,7 +658,7 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 	}
 	if i < len(live) {
 		s := live[i].State
-		return planRow(th, op, th.ProjectName.Render(harness),
+		return planRow(op, th.ProjectName.Render(harness),
 			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, w)
 	}
 	// A restore keeps a running target as it is, so an agent that no longer
@@ -683,12 +680,12 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 	if surveyed {
 		state = th.Count.Render(th.Glyphs.Stopped + " stopped")
 	}
-	return planRow(th, op, th.ProjectName.Render(harness), state, text, style, w)
+	return planRow(op, th.ProjectName.Render(harness), state, text, style, w)
 }
 
 // planRow is a row of the Targets or Agents section behind an operation: the
 // operation, the name, the state, and the rest wrapped under itself.
-func planRow(th theme.Theme, op, name, state, rest string, restStyle lipgloss.Style, w int) string {
+func planRow(op, name, state, rest string, restStyle lipgloss.Style, w int) string {
 	lead := " " + gridCell(op, planOpWidth, lipgloss.NewStyle())
 	head := clipTo(gridHead(lead, name, state, lipgloss.NewStyle()), w)
 	parts := wrap(rest, w-lipgloss.Width(head))

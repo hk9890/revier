@@ -649,7 +649,7 @@ func (m Model) shutdownDetail() string {
 			case !confirmed:
 				op = keepOp(th, "waiting")
 			}
-			b.WriteString(planRow(th, op, th.ProjectName.Render(r.Name()), "", rest, th.PathMissing, w) + "\n")
+			b.WriteString(planRow(op, th.ProjectName.Render(r.Name()), "", rest, th.PathMissing, w) + "\n")
 		}
 		return project
 	}
@@ -663,7 +663,7 @@ func (m Model) shutdownDetail() string {
 		p := s.walk.last
 		if p.Phase == core.PhaseClose && !p.Done {
 			m.shutProjectLine(&b, project, p.Closed.Project, w)
-			b.WriteString(planRow(th, keepOp(th, "closing"), th.ProjectName.Render(p.Label), "", "", th.Path, w) + "\n")
+			b.WriteString(planRow(keepOp(th, "closing"), th.ProjectName.Render(p.Label), "", "", th.Path, w) + "\n")
 			left--
 		}
 		switch {
@@ -680,7 +680,7 @@ func (m Model) shutdownDetail() string {
 		}
 		for _, step := range s.unreached() {
 			project = m.shutProjectLine(&b, project, step.Project, w)
-			b.WriteString(planRow(th, skipOp(th, "open"), th.ProjectName.Render(step.Name()), "", "not reached", th.PathMissing, w) + "\n")
+			b.WriteString(planRow(skipOp(th, "open"), th.ProjectName.Render(step.Name()), "", "not reached", th.PathMissing, w) + "\n")
 		}
 	case s.step == shutConfirm && s.planned:
 		header := "Shutdown plan"
@@ -704,10 +704,10 @@ func (m Model) shutdownDetail() string {
 			case step.Action == core.CloseUnsupported:
 				op, rest = keepOp(th, "keep"), "its host cannot close it"
 			}
-			b.WriteString(planRow(th, op, th.ProjectName.Render(step.Name()), "", rest, th.PathMissing, w) + "\n")
+			b.WriteString(planRow(op, th.ProjectName.Render(step.Name()), "", rest, th.PathMissing, w) + "\n")
 			for _, a := range step.Agents {
 				state := statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status))
-				b.WriteString(planRow(th, "", th.ProjectName.Render(a.State.Harness), state, a.State.Activity, th.Path, w) + "\n")
+				b.WriteString(planRow("", th.ProjectName.Render(a.State.Harness), state, a.State.Activity, th.Path, w) + "\n")
 			}
 		}
 		switch {

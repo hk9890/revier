@@ -564,21 +564,6 @@ func nameOf(path string) revier.ProjectName {
 	return revier.ProjectName(strings.TrimSuffix(filepath.Base(path), ".toml"))
 }
 
-// Validate is every structural rule at once: the project-wide ones and every
-// target's, joined. It answers "is this project whole", of a project that is
-// not yet prepared.
-//
-// Nothing in revier asks that question any more. Loading asks each rule the
-// narrower one - does this refuse the project or one target - through
-// validateProject and validateTargets, and a write path asks Problems of the
-// prepared project, which also covers the templates and patterns Validate
-// cannot see. This is kept as the one entry point the rules are pinned
-// through.
-func Validate(p revier.Project) error {
-	errs := []error{validateProject(p)}
-	return errors.Join(append(errs, validateTargets(p, core.PrepareProject(p))...)...)
-}
-
 // validateProject holds the rules that refuse the project as a whole: there is
 // nowhere to run, no way to address it, or nothing to open. A project they
 // refuse is still loaded and listed, carrying the reason (decisions/0085).

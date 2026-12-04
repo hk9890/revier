@@ -112,9 +112,7 @@ func (m Model) resumeRestore() (tea.Model, tea.Cmd) {
 	if m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID); m.err != nil {
 		return m, nil
 	}
-	cmd, err := m.sessions.restore(m.surface())
-	m.err = err
-	return m, cmd
+	return m, m.sessions.restore(m.surface())
 }
 
 // resumePick is the sessions screen, with the cursor on the session the

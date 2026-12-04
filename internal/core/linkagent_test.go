@@ -342,10 +342,7 @@ func TestTheHostsOwnAgentIsNotTakenForOneHere(t *testing.T) {
 	if _, err := c.Agent(context.Background(), p, ""); !errors.Is(err, core.ErrAgentElsewhere) {
 		t.Errorf("Agent err = %v, want ErrAgentElsewhere", err)
 	}
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	if plan := c.ShutdownPlan(report, "", core.ShutdownAgents); len(plan) != 0 {
 		t.Errorf("plan = %+v, want nothing closed here for the host's own agent", plan)
 	}
@@ -357,10 +354,7 @@ func TestTheHostsOwnAgentIsNotTakenForOneHere(t *testing.T) {
 func TestAShutdownClosesThePanelsThatShowALinksAgents(t *testing.T) {
 	c, _, _, pane := linked(t, hostAgent("box.4242", revier.StatusRunning), hostAgent("laptop.77", revier.StatusIdle))
 	projects := []core.Project{linkProject(t)}
-	report, err := c.Survey(context.Background(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), projects)
 	plan := c.ShutdownPlan(report, "", core.ShutdownAgents)
 	if len(plan) != 1 || plan[0].Ref != pane || plan[0].Panel != "9" || !plan[0].Busy() {
 		t.Errorf("plan = %+v, want panel 9 of %v alone, busy", plan, pane)
@@ -376,10 +370,7 @@ func TestASaveRecordsALinksConversationsFromItsHost(t *testing.T) {
 	first.Conversation = &revier.Conversation{ID: "abc-123", Dir: "/srv/far/wt"}
 	remote.Named = []revier.ProjectView{{Project: revier.Project{Name: "far-there"}, Agents: []revier.AgentView{second, first}}}
 
-	report, err := c.Survey(context.Background(), []core.Project{linkProject(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{linkProject(t)})
 	s, gaps := c.Session(context.Background(), report)
 	if len(s.Projects) != 1 || len(s.Projects[0].Targets) == 0 {
 		t.Fatalf("session = %+v, want the link's home", s)
@@ -403,10 +394,7 @@ func TestASaveRecordsALinksConversationsFromItsHost(t *testing.T) {
 // for a host that does not answer, and records the link's agents by nothing.
 func TestASaveSaysALinkItsHostDidNotList(t *testing.T) {
 	c, _, remote, _ := linked(t, hostAgent("box.4242", revier.StatusIdle))
-	report, err := c.Survey(context.Background(), []core.Project{linkProject(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{linkProject(t)})
 	remote.Named = nil
 
 	s, gaps := c.Session(context.Background(), report)
@@ -423,10 +411,7 @@ func TestNameConversationsFillsInWhatEachAgentHolds(t *testing.T) {
 	served := hosttest.New("proc")
 	served.Add("session:revier", "", revier.Panel{ID: "box.4242", Kind: revier.PanelTool, Title: "claude", Vars: map[string]string{"session": "abc-123", "dir": "/srv/wt"}})
 	c := &core.Core{Served: served, Probes: []revier.AgentProbe{resumable()}}
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, project())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
 	c.NameConversations(context.Background(), report)
 	got := report.Views[0].Agents[0].Conversation
 	if got == nil || got.ID != "abc-123" || got.Dir != "/srv/wt" {
@@ -444,10 +429,7 @@ func TestNameConversationsTakesWhatTheSurveyRead(t *testing.T) {
 	served.Add("session:revier", "", agent("box.1", "abc-123", proj.Path), agent("box.2", "def-456", "/srv/wt"))
 	probe := resumable()
 	c := &core.Core{Served: served, Probes: []revier.AgentProbe{probe}}
-	report, err := c.Survey(t.Context(), []core.Project{prepared(t, proj)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(t.Context(), []core.Project{prepared(t, proj)})
 	c.NameConversations(t.Context(), report)
 	got := conversationsByPanel(report)
 	if c := got["box.1"]; c == nil || c.ID != "abc-123" || c.Dir != proj.Path {
@@ -471,10 +453,7 @@ func TestNameConversationsAsksTheProbeForWhatTheSurveyCouldNotName(t *testing.T)
 	served.Add("session:revier", "", agent("box.1", "abc-123", proj.Path), agent("box.2", "", "/srv/wt"), agent("box.3", "ghi-789", ""))
 	probe := resumable()
 	c := &core.Core{Served: served, Probes: []revier.AgentProbe{probe}}
-	report, err := c.Survey(t.Context(), []core.Project{prepared(t, proj)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(t.Context(), []core.Project{prepared(t, proj)})
 	c.NameConversations(t.Context(), report)
 	if want := []revier.PanelID{"box.2", "box.3"}; !slices.Equal(probe.Asked, want) {
 		t.Errorf("Sessions asked about %v, want %v", probe.Asked, want)
@@ -502,10 +481,7 @@ func TestNameConversationsKeepsTheDirectoryTheProbeGaveForALinkedProject(t *test
 	served := hosttest.New("proc")
 	served.Add("session:revier", "", agent("box.1", "abc-123", real))
 	c := &core.Core{Served: served, Probes: []revier.AgentProbe{resumable()}}
-	report, err := c.Survey(t.Context(), []core.Project{prepared(t, proj)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(t.Context(), []core.Project{prepared(t, proj)})
 	if dir := report.Views[0].Agents[0].State.Dir; dir != "" {
 		t.Fatalf("view's directory = %q, want it left out as the project's own", dir)
 	}
@@ -532,10 +508,7 @@ func TestAShutdownLeavesAServedAgentToItsTerminal(t *testing.T) {
 	served.Add("session:revier", "", revier.Panel{ID: "box.4242", Kind: revier.PanelTool, Title: "agent", PID: 7})
 	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "agent", State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Served: served, Probes: []revier.AgentProbe{probe}}
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, project())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
 	if len(report.Views[0].Agents) != 1 {
 		t.Fatalf("agents = %+v, want the served one surveyed", report.Views[0].Agents)
 	}
@@ -551,10 +524,7 @@ func TestTwoLinksToOneProjectEachKeepTheirAgents(t *testing.T) {
 	c, _, _, pane := linked(t, hostAgent("box.4242", revier.StatusIdle))
 	alt := linkProject(t)
 	alt.Name = "far-alt"
-	report, err := c.Survey(context.Background(), []core.Project{linkProject(t), alt})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{linkProject(t), alt})
 	for _, v := range report.Views {
 		if len(v.Agents) != 1 || v.Agents[0].Ref != pane || v.Agents[0].Panel != "9" {
 			t.Errorf("%s: agents = %+v, want the one in panel 9 of %v", v.Project.Name, v.Agents, pane)
@@ -652,10 +622,7 @@ func TestALinkKeepsTheAgentInAnAttachedTerminal(t *testing.T) {
 	p := linkProject(t)
 
 	c.Ledger = attachments(map[revier.ProjectName][]revier.TargetRef{p.Name: {term}})
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	agents := report.Views[0].Agents
 	if len(agents) != 2 {
 		t.Fatalf("agents = %+v, want the attached terminal's and the host's", agents)
@@ -684,10 +651,7 @@ func TestALinkListsAnAgentBothSidesReportOnce(t *testing.T) {
 	p := linkProject(t)
 
 	c.Ledger = attachments(map[revier.ProjectName][]revier.TargetRef{p.Name: {pane}})
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	agents := report.Views[0].Agents
 	if len(agents) != 1 {
 		t.Fatalf("agents = %+v, want the one agent, read here and named by the host", agents)
@@ -820,10 +784,7 @@ func TestARestoreOfALinkAsksTheHostForItsNamedAgent(t *testing.T) {
 		revier.Panel{ID: "9", Kind: revier.PanelTool, PID: 4242},
 		revier.Panel{ID: "10", Kind: revier.PanelTool, PID: 4250, Vars: map[string]string{revier.PanelAgentVar: "dtop"}})
 	c := &core.Core{Runtime: rt, View: rt, Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
-	report, err := c.Survey(context.Background(), []core.Project{linkProject(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{linkProject(t)})
 	s, _ := c.Session(context.Background(), report)
 	agents := s.Projects[0].Targets[0].Agents
 	if len(agents) != 2 || agents[0].Name != "" || agents[1].Name != "dtop" {
@@ -870,10 +831,7 @@ func TestALinksAgentReadHereAloneHasNoAddress(t *testing.T) {
 	p := linkProject(t)
 	c.Ledger = attachments(map[revier.ProjectName][]revier.TargetRef{p.Name: {pane}})
 
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	if agents := report.Views[0].Agents; len(agents) != 1 || agents[0].Panel != "9" || agents[0].Target != "" {
 		t.Errorf("agents = %+v, want panel 9 with no target", agents)
 	}
