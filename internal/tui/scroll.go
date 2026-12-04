@@ -23,6 +23,9 @@ func (m *Model) syncBody() {
 	// their own text.
 	switch m.dialog {
 	case dialogNew:
+		// It has no pane beside it, so it is wider than the list it
+		// stands over.
+		m.body.SetWidth(m.listWidth())
 		text, at := m.create.screen(m.surface())
 		m.body.SetContent(text)
 		m.body.SetYOffset(0)
@@ -83,7 +86,13 @@ func (m *Model) syncBody() {
 	if m.over.kind == hoverRow {
 		row = m.over.index
 	}
-	m.plist.SetDelegate(projectDelegate{theme: m.spun(), hover: row}.measured(m.plist))
+	// The project column is measured against the width the rows are drawn
+	// in, so each table has it before it is measured. The body takes it
+	// back too from a screen with no pane, which was wider.
+	m.body.SetWidth(m.listWidth())
+	m.plist.SetWidth(m.listWidth())
+	m.link.remote.SetWidth(m.listWidth())
+	m.plist.SetDelegate(projectDelegate{theme: m.spun(), hover: row, rest: m.focus != focusList}.measured(m.plist))
 	m.link.light(m.spun(), row)
 	m.agents.list.SetDelegate(agentDelegate{theme: m.spun(), hover: row})
 	l, itemHeight := m.bodyList(), m.itemHeight()

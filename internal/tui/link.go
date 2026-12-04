@@ -924,20 +924,19 @@ func (s *linkScreen) light(th theme.Theme, row int) {
 }
 
 // nameScreen is what stands in the list's place while the link is named:
-// what Enter writes, or why it writes nothing. The reason is wrapped where
-// every other line is clipped: it is a sentence, and what the name breaks
-// comes at its end.
+// what Enter writes, or why it writes nothing. Each line wraps (sayIn): the
+// reason is a sentence, and what the name breaks comes at its end.
 func (s *linkScreen) nameScreen(sf surface) string {
 	th, w := sf.theme, sf.list
 	say := func(st lipgloss.Style, text string) string {
-		return st.PaddingLeft(2).Width(w).Render(clipTo(text, w-2))
+		return sayIn(st, text, w)
 	}
 	it, ok := s.remote.SelectedItem().(remoteItem)
 	if !ok {
 		return ""
 	}
 	if err := s.nameFault(sf.projects); err != nil {
-		return th.Attention.PaddingLeft(2).Width(w).Render(err.Error()) + "\n" +
+		return sayIn(th.Attention, err.Error(), w) + "\n" +
 			say(th.Meta, "Enter writes nothing until the name changes")
 	}
 	root, err := config.Root()
@@ -963,7 +962,7 @@ func newLinkNameInput(th theme.Theme) textinput.Model {
 func (s *linkScreen) detail(sf surface) string {
 	th, w := sf.theme, sf.pane
 	line := func(label, value string, style lipgloss.Style) string {
-		return hang(th.Meta.Render(pad(label, detailLabelWidth)), value, w, style) + "\n"
+		return hang(th.Label.Render(pad(label, detailLabelWidth)), value, w, style) + "\n"
 	}
 	switch s.step {
 	case linkHosts:
@@ -977,11 +976,11 @@ func (s *linkScreen) detail(sf surface) string {
 	}
 	v := it.view
 	out := th.Header.Render(clipTo(string(v.Project.Name)+"@"+s.host, w)) + "\n"
-	out += line("Path", v.Project.Path, th.Path)
-	status, style := "stopped", th.NameDim
+	out += pathLine(th, "Path", v.Project.Path, w, th.Path)
+	status, style := th.Glyphs.Stopped+" stopped", th.NameDim
 	switch {
 	case v.Held():
-		status, style = "running", th.Running
+		status, style = th.Glyphs.Running+" running", th.Open
 	case !v.PathExists:
 		status, style = "not cloned", th.PathMissing
 	}

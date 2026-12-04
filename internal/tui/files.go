@@ -406,7 +406,7 @@ func (m Model) deletePrompt() string {
 		verb, question = "delete", fmt.Sprintf("delete target %q of %s", m.ctarget, m.confirm)
 	}
 	return m.theme.Attention.Render(fmt.Sprintf(" %s? %s  ", question, m.dropNote(m.confirm, m.ctarget))) +
-		m.theme.Help.Render("y: "+verb+" · any other key: keep")
+		keyHints(*m.theme, keyHint{"y", verb}, keyHint{"any other key", "keep"})
 }
 
 // deleteVerb is what deleting the project is: for a link, unlinking.

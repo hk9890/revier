@@ -20,6 +20,7 @@ import (
 	"charm.land/lipgloss/v2"
 	catppuccin "github.com/catppuccin/go"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/lucasb-eyer/go-colorful"
 )
 
 // Theme is a resolved palette and glyph set. Every field is ready to render
@@ -32,27 +33,38 @@ type Theme struct {
 	// count that moves draws the eye to a number that needs nothing.
 	Spinner []string
 
-	Header      lipgloss.Style // the name a dialog gives itself
+	Header      lipgloss.Style // the name a dialog gives itself, and the label of the setting the cursor is on
 	Heading     lipgloss.Style // a section title in the detail pane
-	Count       lipgloss.Style // a count that is zero, and so says nothing is wrong
+	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, a checkout's folder, and how long ago an agent spoke
 	Match       lipgloss.Style // the letters of a name the filter matched
 	Accent      lipgloss.Style // the filter mark and the text cursor
 	Cursor      lipgloss.Style // the selected row
 	Hover       lipgloss.Style // the row or button under the pointer
-	ProjectName lipgloss.Style // a project or target name
-	NameDim     lipgloss.Style // the same name, for something not running
-	Path        lipgloss.Style // a project path
-	PathMissing lipgloss.Style // a path whose directory does not exist
-	Meta        lipgloss.Style // host, store, mode - the second-line columns
+	ProjectName lipgloss.Style // a project or target name, a session's name, a log line's message, and what a key does in a hint
+	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, and a step that changes nothing or is only planned
+	Path        lipgloss.Style // a project path, a closed project's hollow mark, a session's ID, and the dot between two key hints
+	PathMissing lipgloss.Style // a path whose directory does not exist, a step that left something as it was, and the line that says a folder is not there
+	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does
+	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), and the mark of the row a section keeps
 	Remote      lipgloss.Style // anything living on another machine
-	Running     lipgloss.Style // an agent or target that is up
+	Open        lipgloss.Style // a project or target that is up: plain, so colour is left to the agents
+	Running     lipgloss.Style // an agent in a turn, and a step or a check that went well
 	Idle        lipgloss.Style // an agent at rest
 	Attention   lipgloss.Style // an agent waiting for the user, errors, and a cache in its last 5 minutes
-	Warning     lipgloss.Style // a status its command says is near a limit, and a cache in its last 20 minutes
+	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, and the mark of a warning line in the logs
 	Border      lipgloss.Style // pane separators
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key
+	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint
 	Frame       lipgloss.Style // the block the whole surface is rendered in
+
+	// lifts are the dim greys as the selected row draws them, each two steps
+	// up its ladder: on the band they would be the hardest text on the
+	// screen to read, and the selected row is the one being read.
+	lifts []lift
 }
+
+// lift is one dim grey and the one the selected row draws it in.
+type lift struct{ from, to color.Color }
 
 // Glyphs is the marker set. Every glyph is one cell wide, whatever the set.
 //
@@ -65,9 +77,13 @@ type Theme struct {
 // machine until sessions over a network exist, and a mark that is the same on
 // every row says nothing.
 type Glyphs struct {
-	Running string // the project is open
+	Running string // the project is open; the logs mark a line's level with it too
 	Stopped string // it is not
 	Cursor  string // the bar down the left of the selected row
+	// Kept stands in the cursor's column on the row a section keeps while
+	// the focus is in another section: thinner than the cursor, so the two
+	// differ where a terminal draws no colour.
+	Kept string
 
 	// What an agent is doing. The agent list's pane puts each beside the
 	// state in words; a project's row puts it in front of a count, and an
@@ -133,16 +149,17 @@ type Glyphs struct {
 // every set: the rows animate it, and the header shows it still.
 var glyphSets = map[string]Glyphs{
 	"unicode": {
-		Running: "\u25cf", Stopped: "\u25cb", Cursor: "\u258c",
+		Running: "\u25cf", Stopped: "\u25cb", Cursor: "\u258c", Kept: "\u258f",
 		NeedsYou: "\u25c6", Working: "\u280b", Idle: "\u25c7", Unknown: "?",
 		Start: "\u25b6", Keep: "\u2713", Skip: "\u2715", Linked: "\u21c4",
 		Window: "\u25a1", Container: "\u25a3", Branch: "\u251c", LastBranch: "\u2514",
 		Cache: "\u26c1",
 	},
 	"nerd": {
-		Running:    "\uf111", // nf-fa-circle
-		Stopped:    "\uf10c", // nf-fa-circle_o
+		Running:    "\u25cf", // a circle, as in the unicode set: the icon font's is larger than the text
+		Stopped:    "\u25cb", // the same circle, hollow
 		Cursor:     "\u258c", // a half block, as in the unicode set
+		Kept:       "\u258f", // a one-eighth block, as in the unicode set
 		NeedsYou:   "\uf0f3", // nf-fa-bell
 		Working:    "\u280b", // braille, the first spinner frame
 		Idle:       "\uf04c", // nf-fa-pause
@@ -162,7 +179,7 @@ var glyphSets = map[string]Glyphs{
 		Cache:      "\uf472", // nf-oct-database
 	},
 	"ascii": {
-		Running: "*", Stopped: "-", Cursor: ">",
+		Running: "*", Stopped: "-", Cursor: ">", Kept: ":",
 		NeedsYou: "!", Working: "|", Idle: ".", Unknown: "?",
 		Start: "+", Keep: "=", Skip: "x", Linked: "~",
 		Branch: "|", LastBranch: "`", Cache: "c",
@@ -170,7 +187,9 @@ var glyphSets = map[string]Glyphs{
 }
 
 // spinners are the frames per glyph set. Nerd takes the braille frames too:
-// the font's spinner icons are rotations of one picture, not a sequence.
+// the font's spinner icons are rotations of one picture, not a sequence. The
+// frames are a few dots that travel round the cell: frames that filled it
+// with one dot missing moved too little to read as turning.
 var spinners = map[string][]string{
 	"unicode": brailleFrames,
 	"nerd":    brailleFrames,
@@ -229,46 +248,113 @@ func Lookup(name, glyphs string) (Theme, error) {
 	return t, nil
 }
 
-// fromFlavor maps a Catppuccin flavour onto the roles. The mapping follows the
-// shell picker's, so revier looks like the tool it replaces: green for
-// running, blue for the metadata columns, mauve for anything remote
-// (os_list_json.py:54). Each colour is the one a terminal with profile p shows.
+// fromFlavor maps a Catppuccin flavour onto the roles. Each colour is the one a
+// terminal with profile p shows.
 //
-// Three departures from it. A path is a step dimmer than a stopped name, so the
-// names are what the eye lands on. A missing path is maroon, not red: on a
-// machine that has a third of the checkouts, red on every third row drowned
-// out the red that means an agent wants you. And the counts on the rule are
-// quiet, where the header they came from was red throughout, so the one red
-// count among them is the one that needs reading.
+// Colour says what an agent does and little else: red for one that needs
+// you, green for one in a turn, sky for one at rest. A project that is open
+// and a target that is up are plain text, so those three colours are what the
+// eye finds on a screen of ninety rows. Blue is a section's heading; mauve is
+// the cursor and anything remote.
+//
+// Everything else is a step on one ladder of greys: a path and a key hint,
+// then a dim name and a note, then a label and an open mark, then a name.
+// The first step is the one nearest a WCAG AA contrast on the flavour's base.
+// A light flavour's greys are paler than its text, so its ladder starts two
+// steps further up, and its accents are taken towards its text: a pale green
+// on a pale ground does not read. That leaves it fewer steps, so its label
+// and open mark share the dim name's.
+//
+// A terminal of 16 or 256 colours can show two of these as one. An accent
+// that falls on a grey keeps the flavour's own colour, a grey that falls on
+// an accent is not lifted, and a stale status that falls on a key hint is
+// drawn faint, so each still reads as what it is.
+//
+// A missing path is yellow, not red: on a machine that has a third of the
+// checkouts, red on every third row drowned out the red that means an agent
+// wants you. And the counts on the rule are quiet, so the one red count among
+// them is the one that needs reading.
 func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profile) Theme {
 	c := func(col catppuccin.Color) color.Color { return inProfile(col.Hex, p) }
 	fg := func(col catppuccin.Color) lipgloss.Style {
 		return lipgloss.NewStyle().Foreground(c(col))
 	}
-	return Theme{
+	accent := fg
+	ladder := []catppuccin.Color{f.Overlay0(), f.Overlay1(), f.Overlay2(), f.Subtext0(), f.Subtext1(), f.Text()}
+	grey := func(col color.Color) bool {
+		for _, g := range ladder {
+			if sameColor(col, c(g)) {
+				return true
+			}
+		}
+		return false
+	}
+	first := 1
+	if f.Name() == "latte" {
+		first = 3
+		text, _ := colorful.Hex(f.Text().Hex)
+		accent = func(col catppuccin.Color) lipgloss.Style {
+			a, _ := colorful.Hex(col.Hex)
+			if deep := inProfile(a.BlendLab(text, 0.4).Hex(), p); !grey(deep) {
+				return lipgloss.NewStyle().Foreground(deep)
+			}
+			return fg(col)
+		}
+	}
+	step := func(i int) catppuccin.Color { return ladder[min(i, len(ladder)-1)] }
+	stale := fg(step(first - 1))
+	if sameColor(c(step(first-1)), c(step(first))) {
+		stale = fg(step(first)).Faint(true)
+	}
+	// A label is a step under the value beside it, which is the text colour.
+	label := step(min(first+2, len(ladder)-2))
+	lifts := []lift{
+		{from: c(step(first)), to: c(step(first + 2))},
+		{from: c(step(first + 1)), to: c(step(first + 3))},
+	}
+	t := Theme{
 		Name:        name,
 		Glyphs:      g,
 		Header:      fg(f.Text()).Bold(true),
 		Heading:     fg(f.Blue()).Bold(true),
-		Count:       fg(f.Overlay0()),
-		Match:       fg(f.Peach()).Bold(true),
+		Count:       fg(step(first)),
+		Match:       accent(f.Peach()).Bold(true),
 		Accent:      fg(f.Mauve()),
 		Cursor:      lipgloss.NewStyle().Foreground(c(f.Mauve())).Background(c(f.Surface1())).Bold(true),
 		Hover:       lipgloss.NewStyle().Background(c(f.Surface0())),
 		ProjectName: fg(f.Text()),
-		NameDim:     fg(f.Overlay1()),
-		Path:        fg(f.Overlay0()),
-		PathMissing: fg(f.Maroon()),
-		Meta:        fg(f.Blue()),
+		NameDim:     fg(step(first + 1)),
+		Path:        fg(step(first)),
+		PathMissing: accent(f.Yellow()),
+		Meta:        fg(step(first + 1)),
+		Label:       fg(label),
 		Remote:      fg(f.Mauve()),
-		Running:     fg(f.Green()),
-		Idle:        fg(f.Sky()),
+		Open:        fg(label),
+		Running:     accent(f.Green()),
+		Idle:        accent(f.Sky()),
 		Attention:   fg(f.Red()).Bold(true),
-		Warning:     fg(f.Yellow()),
+		Warning:     accent(f.Yellow()),
 		Border:      fg(f.Surface1()),
-		Help:        fg(f.Overlay0()),
+		Help:        fg(step(first)),
+		Stale:       stale,
 		Frame:       fg(f.Text()),
 	}
+	for _, l := range lifts {
+		if !t.coloured(l.from) && !t.coloured(l.to) {
+			t.lifts = append(t.lifts, l)
+		}
+	}
+	return t
+}
+
+// coloured reports a colour one of the accent roles draws in.
+func (t Theme) coloured(col color.Color) bool {
+	for _, s := range []lipgloss.Style{t.Heading, t.Match, t.Accent, t.PathMissing, t.Remote, t.Running, t.Idle, t.Attention, t.Warning} {
+		if sameColor(s.GetForeground(), col) {
+			return true
+		}
+	}
+	return false
 }
 
 // UnknownError is a configuration error that names what is valid, because a
@@ -298,15 +384,36 @@ func join(ss []string) string { return strings.Join(ss, ", ") }
 
 // OnSelection is a style as it renders inside the selected row: the row's
 // background, applied to every segment, so the highlight is continuous rather
-// than one band per styled run.
+// than one band per styled run. A dim grey is drawn lifted there (lifts).
 func (t Theme) OnSelection(s lipgloss.Style) lipgloss.Style {
+	for _, l := range t.lifts {
+		if sameColor(s.GetForeground(), l.from) {
+			s = s.Foreground(l.to)
+			break
+		}
+	}
+	// A terminal of 16 colours can show a grey as the band's own colour,
+	// latte's in the blue of its cursor band: the text takes the name's
+	// colour there, which the band is made to show.
+	if sameColor(s.GetForeground(), t.Cursor.GetBackground()) {
+		s = s.Foreground(t.ProjectName.GetForeground())
+	}
 	return s.Background(t.Cursor.GetBackground())
 }
 
+// sameColor compares two colours by value: the same palette colour can come
+// as two types.
+func sameColor(a, b color.Color) bool {
+	ar, ag, ab, aa := a.RGBA()
+	br, bg, bb, ba := b.RGBA()
+	return ar == br && ag == bg && ab == bb && aa == ba
+}
+
 // OnHover is a style as it renders inside the row or button the pointer is
-// on. It is a step below the selection: two rows can be lit at once - the
-// one the keys act on and the one the pointer is over - and which of them
-// Enter means has to be readable at a glance.
+// on. It is a step below the selection: while the pointer moves, two rows can
+// be lit at once - the one the keys act on and the one the pointer is over -
+// and which of them Enter means has to be readable at a glance. A key press
+// puts the pointer out until it moves again.
 func (t Theme) OnHover(s lipgloss.Style) lipgloss.Style {
 	return s.Background(t.Hover.GetBackground())
 }

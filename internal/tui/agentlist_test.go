@@ -129,8 +129,11 @@ func TestTheProjectPaneDrawsAnAgentAsTheAgentListDoes(t *testing.T) {
 			at: time.Now().Add(-4 * time.Minute), name: "alpha-a0", dir: "/p/alpha/.claude/worktrees/delete-key", tokens: 62_074})
 	rows := strings.Split(pane(m.Said()), "\n")
 	var first, second string
+	// The pane's agent row is the one the pane keeps, marked as kept: the
+	// focus is on the list.
+	kept := func(r string) string { return strings.TrimSpace(strings.TrimPrefix(r, theme.Default().Glyphs.Kept)) }
 	if i := slices.IndexFunc(rows, func(r string) bool { return strings.Contains(r, "Taskmgr tickets") }); i >= 0 && i+1 < len(rows) {
-		first, second = rows[i], rows[i+1]
+		first, second = kept(rows[i]), kept(rows[i+1])
 	}
 	if !strings.HasPrefix(first, theme.Default().Glyphs.Idle+" Taskmgr tickets") || strings.Contains(first, "idle") || !strings.HasSuffix(first, "4m") || strings.Contains(first, "claude") {
 		t.Errorf("first line = %q, want the state's glyph, the summary and the age, and no harness", first)
@@ -518,7 +521,7 @@ func TestTheAgentListsRuleTotalsItsRowsByState(t *testing.T) {
 		listed{project: "alpha", status: revier.StatusIdle, on: "two"},
 		listed{project: "beta", status: revier.StatusIdle, on: "three"})
 	rule, _, _ := strings.Cut(ruleLine(m), "│")
-	if !strings.Contains(rule, "3/3") {
+	if !strings.Contains(rule, " 3 ") {
 		t.Errorf("rule = %q, want the count of the agents", rule)
 	}
 	for _, want := range []string{" 1", " 2"} {

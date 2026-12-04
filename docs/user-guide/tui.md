@@ -32,10 +32,14 @@ line, and in the pane.
 ### The project list
 
 Each project shows its name, its path, a mark when it is open, and its agents
-counted by [state](concepts.md#agents). Projects with an agent that needs you
-are on top. Open projects come next, then all others. A project on another
-machine shows its link name, for example `far@buildbox`; see
+counted by [state](concepts.md#agents). The path is on the line under the
+name. Projects with an agent that needs you are on top. Open projects come next, then all others. A project
+on another machine shows its link name, for example `far@buildbox`; see
 [links.md](links.md).
+
+The line over the list says how many projects there are, or while you type,
+how many match out of all of them. Its right side totals the agents by state,
+each over the column the rows count that state in.
 
 ### The pane
 
@@ -69,6 +73,10 @@ until a clone succeeds or you change `git_url` or `path`.
 | unknown | the host did not answer; a press is refused until it does |
 
 ## Move and act
+
+The row the keys act on has a bar and a band across it. The project list and
+the Agents each keep their row while the cursor is in another section: a thin
+bar marks it, so you see which project and which agent the pane shows.
 
 Type to filter the project list or the Agents, where the cursor is. The
 Targets have no filter. The match is fuzzy. The TUI has no single-letter

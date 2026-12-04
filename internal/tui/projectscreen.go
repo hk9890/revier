@@ -457,7 +457,7 @@ func (ps *projectScreen) dropPrompt(th theme.Theme) string {
 		}
 	}
 	return th.Attention.Render(" "+question+"  ") +
-		th.Help.Render("y: delete · any other key: keep")
+		keyHints(th, keyHint{"y", "delete"}, keyHint{"any other key", "keep"})
 }
 
 // help is the footer on the project screen.
@@ -497,20 +497,21 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 	w := sf.list
 	var b strings.Builder
 	at := 0
-	row := func(r int, label, value, note string) {
+	row := func(r int, label, value, note string, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
 		sel := ps.row == r && !ps.tform.open
 		if sel {
 			at = strings.Count(b.String(), "\n")
 		}
-		b.WriteString(settingLine(th, sel, label, value, note, w) + "\n")
+		b.WriteString(settingLine(th, sel, label, value, note, w, isKey) + "\n")
 	}
 	info := func(label, value string) {
-		b.WriteString(clipTo(th.Path.Render("  ")+th.Meta.Render(pad(label, configLabelWidth))+th.NameDim.Render(value), w) + "\n")
+		b.WriteString(clipTo(th.Path.Render("  ")+th.Label.Render(pad(label, configLabelWidth))+th.NameDim.Render(value), w) + "\n")
 	}
 
-	b.WriteString(heading(th, "Project", w))
-	labels := map[projectField]string{projName: "name", projPath: "path", projGitURL: "git url"}
+	// The first section's air is the blank line over the screen.
+	b.WriteString(strings.TrimPrefix(screenHeading(th, "Project", w), "\n"))
+	labels := map[projectField]string{projName: "Name", projPath: "Path", projGitURL: "Git URL"}
 	notes := map[projectField]string{
 		projName:   "the file's name; renaming moves the file",
 		projPath:   "the directory",
@@ -521,20 +522,20 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		if ps.edit.Focused() && ps.row == r {
 			value = inputView(ps.edit)
 		}
-		row(r, labels[f], value, notes[f])
+		row(r, labels[f], value, notes[f], false)
 	}
 	if l := ps.text.Remote; l != nil {
-		info("host", l.Host)
-		info("name there", string(l.Project))
+		info("Host", l.Host)
+		info("Name there", string(l.Project))
 		if ps.text.Path != "" {
-			info("path there", ps.text.Path)
+			info("Path there", ps.text.Path)
 		}
 		if ps.text.GitURL != "" {
-			info("git url there", ps.text.GitURL)
+			info("Git URL there", ps.text.GitURL)
 		}
 	}
 
-	b.WriteString(heading(th, "Targets", w))
+	b.WriteString(screenHeading(th, "Targets", w))
 	base := len(ps.fields())
 	form := func() {
 		lines, line := ps.tform.lines(th, w)
@@ -542,17 +543,17 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		b.WriteString(strings.Join(lines, "\n") + "\n")
 	}
 	for i, pt := range ps.text.Targets {
-		row(base+i, keyLabel(pt.Target.Key), string(pt.Target.Name), sourceNote(pt.Source)+" · "+describeTarget(pt.Target))
+		row(base+i, keyLabel(pt.Target.Key), string(pt.Target.Name), sourceNote(pt.Source)+" · "+describeTarget(pt.Target), true)
 		if ps.tform.open && ps.formAt == i {
 			form()
 		}
 	}
-	row(ps.addTargetRow(), "+", "add a target", "this project only")
+	row(ps.addTargetRow(), "+", "add a target", "this project only", true)
 	if ps.tform.open && ps.formAt == len(ps.text.Targets) {
 		form()
 	}
 
-	b.WriteString(heading(th, "Tags", w))
+	b.WriteString(screenHeading(th, "Tags", w))
 	typed := func(r int, value string) string {
 		if ps.edit.Focused() && ps.row == r {
 			return inputView(ps.edit)
@@ -562,12 +563,12 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 	for i, tag := range ps.tagKeys() {
 		r := ps.addTargetRow() + 1 + i
 		// A key as wide as the label column would run into its value.
-		row(r, ellipsis(plain.Line(tag), configLabelWidth-1), typed(r, plain.Line(ps.text.Tags[tag])), "")
+		row(r, ellipsis(plain.Line(tag), configLabelWidth-1), typed(r, plain.Line(ps.text.Tags[tag])), "", false)
 	}
-	row(ps.addTagRow(), "+", typed(ps.addTagRow(), "add a tag"), "type key=value")
+	row(ps.addTagRow(), "+", typed(ps.addTagRow(), "add a tag"), "type key=value", true)
 
 	if len(ps.text.Vars) > 0 {
-		b.WriteString(heading(th, "Vars", w))
+		b.WriteString(screenHeading(th, "Vars", w))
 		names := make([]string, 0, len(ps.text.Vars))
 		for name := range ps.text.Vars {
 			names = append(names, name)
@@ -581,15 +582,30 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 }
 
 // settingLine is one row of a settings screen: the cursor, the label, the
-// value and a note, lit across the width when the cursor is on it.
-func settingLine(th theme.Theme, sel bool, label, value, note string, w int) string {
+// value and a note, lit across the width when the cursor is on it. isKey is
+// a label column that holds a key or the "+" of an add row rather than a
+// name, which is drawn as every key hint is. An empty value says none, so the
+// note after it does not read as the value; a row with no note, a tag, shows
+// its value as it is, since a tag's value can be the word none.
+func settingLine(th theme.Theme, sel bool, label, value, note string, w int, isKey bool) string {
 	style := func(s lipgloss.Style) lipgloss.Style {
 		if sel {
 			return th.OnSelection(s)
 		}
 		return s
 	}
-	line := cursor(th, sel) + style(th.Meta).Render(pad(label, configLabelWidth)) + style(th.ProjectName).Render(value)
+	labelStyle := th.Label
+	if isKey {
+		labelStyle = th.Help
+	}
+	if sel {
+		labelStyle = th.Header
+	}
+	valueText := style(th.ProjectName).Render(value)
+	if value == "" && note != "" {
+		valueText = style(th.NameDim).Render("none")
+	}
+	line := cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
 	if note != "" {
 		line += style(th.Path).Render("  " + note)
 	}
@@ -607,7 +623,7 @@ func (m Model) nameButton(name revier.ProjectName, w int) string {
 		label, keys = th.OnHover(label), th.OnHover(keys)
 	}
 	text, hint := m.nameButtonText(name)
-	return clipTo(th.Meta.Render(pad("Project", nameButtonStart))+label.Render(text)+keys.Render(hint), w)
+	return clipTo(th.Label.Render(pad("Project", nameButtonStart))+label.Render(text)+keys.Render(hint), w)
 }
 
 // nameButtonText is the button's two runs, the name and the key hint after

@@ -89,3 +89,9 @@ project loaded and listed, so every reason stays readable in the surface and in
 Add a rule about one `[[status]]` table to `config.validateStatuses`. It refuses
 that table alone, and only `revier doctor` reports it: the surface leaves the
 table out and says nothing, because a status is not how a project is reached.
+
+## TUI colour
+
+Draw with the `internal/theme` role whose field comment names what you draw.
+Where no comment names it, add it to a role's comment or add a role: a
+colour borrowed from another role drifts when that role changes.

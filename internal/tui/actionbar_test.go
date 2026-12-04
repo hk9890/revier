@@ -75,7 +75,7 @@ func TestAltNOpensAndEscapesTheNewProjectScreen(t *testing.T) {
 		t.Fatalf("top line = %q after alt+n, want the new-project screen", head)
 	}
 	m, _ = press(m, "esc")
-	if r := ruleLine(m); !strings.Contains(r, "2/2") {
+	if r := ruleLine(m); !strings.Contains(r, " 2 ") {
 		t.Errorf("rule = %q after esc, want the surface back", r)
 	}
 }
@@ -222,7 +222,7 @@ func TestAnAltChordTypesNothing(t *testing.T) {
 	if head := barLine(m); !strings.Contains(head, "Add a project") {
 		t.Fatalf("top line = %q, want the new-project screen still up", head)
 	}
-	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "❯ /tmp/w ") {
+	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "❯ /tmp/w\n") {
 		t.Errorf("screen = %q, want the path as typed and no letter of an alt chord", body)
 	}
 }
@@ -306,7 +306,7 @@ func TestANameInAMissingFolderIsAsked(t *testing.T) {
 	m = typeInto(m, "widget")
 	m, _ = press(m, "enter")
 	m, _ = press(m, "enter")
-	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "is not there") || !strings.Contains(body, "    /p/widget ") {
+	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "is not there") || !strings.Contains(body, "   /p/widget\n") {
 		t.Fatalf("screen = %q, want the folder asked about", body)
 	}
 	m, _ = press(m, "esc")
@@ -336,12 +336,12 @@ func TestTabCompletesADirectory(t *testing.T) {
 	}
 	m = typeInto(m, "a")
 	m, _ = press(m, "tab")
-	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "❯ "+base+"/alp ") {
+	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "❯ "+base+"/alp\n") {
 		t.Fatalf("screen = %q, want the shared part completed", body)
 	}
 	m, _ = press(m, "down")
 	m, _ = press(m, "tab")
-	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "❯ "+base+"/alpha/ ") {
+	if body := strings.Join(lines(m), "\n"); !strings.Contains(body, "❯ "+base+"/alpha/\n") {
 		t.Errorf("screen = %q, want the chosen directory taken", body)
 	}
 }
@@ -476,7 +476,7 @@ func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), actions), 120, 100)
 
 	m, _ = press(m, "alt+h")
-	if head := barLine(m); !strings.Contains(head, "Keyboard shortcuts") {
+	if head := barLine(m); !strings.Contains(head, "Help") {
 		t.Fatalf("top line = %q after alt+h, want the help screen", head)
 	}
 	screen := strings.Join(lines(m), "\n")
@@ -492,7 +492,7 @@ func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 	}
 
 	m, _ = press(m, "esc")
-	if r := ruleLine(m); !strings.Contains(r, "2/2") {
+	if r := ruleLine(m); !strings.Contains(r, " 2 ") {
 		t.Errorf("rule = %q after esc, want the surface back", r)
 	}
 }
@@ -524,7 +524,7 @@ func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 	}
 
 	m = clickAt(m, column(bar, "help"), mr)
-	if head := barLine(m); !strings.Contains(head, "Keyboard shortcuts") {
+	if head := barLine(m); !strings.Contains(head, "Help") {
 		t.Fatalf("top line = %q after a click on help, want its screen", head)
 	}
 	m, _ = press(m, "esc")
@@ -619,10 +619,10 @@ func TestThePointerBelowTheLastRowLightsNothing(t *testing.T) {
 	}
 }
 
-// The light follows what is under the pointer, not the index it was on: after
-// the keyboard scrolls the list, the surface is the one a fresh move of the
-// pointer to the same cell draws.
-func TestThePointerLightStaysOnWhatIsUnderIt(t *testing.T) {
+// A key press puts the pointer's light out: one band says where the keys act,
+// and a pointer resting over the window lit a row the keys know nothing of.
+// The next move of the pointer lights what is under it, after a scroll too.
+func TestAKeyPressPutsThePointerLightOut(t *testing.T) {
 	inColour(t)
 
 	_, _, c, projects := world(t, 12)
@@ -630,12 +630,16 @@ func TestThePointerLightStaysOnWhatIsUnderIt(t *testing.T) {
 	_, mc := margins(m)
 	x, y := mc+6, rowTop(m)
 
-	got := motion(m, x, y)
+	got, keys := motion(m, x, y), m
 	for range 11 {
 		got, _ = press(got, "down")
+		keys, _ = press(keys, "down")
 	}
-	if want := motion(got, x, y); drawn(got) != drawn(want) {
-		t.Errorf("after a scroll the light is not on the row under the pointer:\n%s\nwant:\n%s", drawn(got), drawn(want))
+	if drawn(got) != drawn(keys) {
+		t.Errorf("after the keys the pointer's light is still on:\n%s\nwant:\n%s", drawn(got), drawn(keys))
+	}
+	if lit := motion(got, x, y); drawn(lit) == drawn(got) {
+		t.Errorf("a move of the pointer after the keys lights nothing:\n%s", drawn(lit))
 	}
 }
 
@@ -696,6 +700,34 @@ func TestTheBarCarriesTheVersionAtItsRightEdge(t *testing.T) {
 	}
 }
 
+// A terminal of 130 columns holds every button and the version: the bar
+// folded its last button into the burger there, and dropped the version.
+func TestThe130ColumnBarHoldsEveryButton(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	bar := barLine(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 130, 38))
+	if strings.Contains(bar, "≡") || !strings.Contains(bar, "help alt+h") || !strings.HasSuffix(bar, build.Version) {
+		t.Errorf("bar = %q, want every button, no burger, and the version", bar)
+	}
+}
+
+// The footer says the keys the screen has and leaves out what the query line
+// says, that typing filters; quit is the last of them, since a narrow footer
+// cuts its end and every terminal program quits on ctrl+c.
+func TestTheFooterEndsInQuitAndLeavesTheFilterToTheQuery(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 300, 38)
+	agents, _ := press(m, "alt+space")
+	for _, f := range []string{footer(m), footer(agents)} {
+		if strings.Contains(f, "filter") || !strings.HasSuffix(f, "ctrl+c quit") {
+			t.Errorf("footer = %q, want no filter key and quit last", f)
+		}
+	}
+	// A footer too narrow for its keys cuts before the last one, and says so.
+	if f := footer(resize(m, 60, 20)); !strings.HasSuffix(f, "ctrl+c quit") || !strings.Contains(f, "…") {
+		t.Errorf("narrow footer = %q, want a cut marked and quit last", f)
+	}
+}
+
 // A terminal with no room for both drops the version. The buttons are what
 // the line is for, and they do not move for it.
 func TestANarrowBarDropsTheVersion(t *testing.T) {
@@ -704,9 +736,9 @@ func TestANarrowBarDropsTheVersion(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)
 	wide := resize(m, 160, 20)
-	// The buttons that fit in 58 columns, and the burger after them, end
+	// The buttons that fit in 52 columns, and the burger after them, end
 	// three columns short of the edge: less than the version and its air.
-	narrow := resize(m, 58, 20)
+	narrow := resize(m, 52, 20)
 	dim := theme.Default().Help.Render(build.Version)
 
 	if !strings.Contains(barLine(wide), dim) {

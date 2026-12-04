@@ -229,7 +229,7 @@ func (cs *configScreen) dropPrompt(sf surface) string {
 		question = fmt.Sprintf("delete target %q from every project?", t.Name)
 	}
 	return sf.theme.Attention.Render(" "+question+"  ") +
-		sf.theme.Help.Render("y: delete · any other key: keep")
+		keyHints(sf.theme, keyHint{"y", "delete"}, keyHint{"any other key", "keep"})
 }
 
 // setActions binds a new set of actions: their keys, the footer, and the
@@ -247,7 +247,7 @@ func (f actionForm) lines(th theme.Theme, w int) ([]string, int) {
 	notes := [actionFields]string{"", "{{.Path}} is the project's directory", "ctrl or alt and a key"}
 	out := make([]string, actionFields)
 	for j, in := range f.fields {
-		line := cursor(th, j == f.field) + th.Meta.Render(pad(labels[j], configLabelWidth)) + inputView(in)
+		line := cursor(th, j == f.field) + th.Label.Render(pad(labels[j], configLabelWidth)) + inputView(in)
 		if notes[j] != "" {
 			line += th.Path.Render("  " + notes[j])
 		}

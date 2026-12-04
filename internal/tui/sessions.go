@@ -93,11 +93,11 @@ func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.
 		return style(st).Render(pad(ellipsis(text, width), width+2))
 	}
 	name, named := sessionLabel(s)
-	nameStyle := th.Remote
+	nameStyle := th.ProjectName
 	if !named {
 		nameStyle = th.NameDim
 	}
-	row := cursor(th, sel) + cell(s.ID, d.idWidth, th.ProjectName) +
+	row := cursor(th, sel) + cell(s.ID, d.idWidth, th.Path) +
 		cell(name, d.nameWidth, nameStyle)
 	_, _ = fmt.Fprint(w, fill(clipTo(row, m.Width()), m.Width(), style))
 }
@@ -463,6 +463,8 @@ func (sc *sessionsScreen) help(k keyMap) []key.Binding {
 	if sc.naming {
 		return []key.Binding{helpKey("enter", "save"), helpKey("esc", "back"), k.Quit}
 	}
+	// Save and shutdown are buttons on the bar too, but a narrow bar folds
+	// them behind its burger.
 	return []key.Binding{helpKey("enter", "restore"), helpKey(sessionsBarKey, "save"), helpKey(shutdownBarKey, "shutdown"), helpKey("esc", "back"), k.Quit}
 }
 
@@ -472,7 +474,7 @@ func (sc *sessionsScreen) subtitle(sf surface) string {
 	if sc.naming {
 		return " " + inputView(sc.name)
 	}
-	return " " + sf.theme.Meta.Render("saved in "+config.ContractHome(session.Dir(sf.stateRoot))+", newest first")
+	return pathNote(sf.theme, "saved in ", config.ContractHome(session.Dir(sf.stateRoot)), ", newest first", sf.list-1)
 }
 
 // toldLedger is a ledger that tells written of each write, so the surface
@@ -528,7 +530,7 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 	th := sf.theme
 	w := sf.list
 	say := func(s lipgloss.Style, text string) string {
-		return s.PaddingLeft(2).Width(w).Render(clipTo(text, w-2))
+		return sayIn(s, text, w)
 	}
 	running := 0
 	for _, v := range sf.views {
@@ -553,7 +555,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	w := sf.pane
 	var b strings.Builder
 	line := func(label, value string, style lipgloss.Style) {
-		b.WriteString(hang(th.Meta.Render(pad(label, detailLabelWidth)), value, w, style) + "\n")
+		b.WriteString(hang(th.Label.Render(pad(label, detailLabelWidth)), value, w, style) + "\n")
 	}
 	say := func(style lipgloss.Style, text string) {
 		b.WriteString(hang("", text, w, style) + "\n")
@@ -568,7 +570,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	if s.Current != "" {
 		line("Ends on", string(s.Current), th.ProjectName)
 	}
-	line("File", config.ContractHome(filepath.Join(session.Dir(sf.stateRoot), s.ID+".toml")), th.Path)
+	b.WriteString(pathLine(th, "File", config.ContractHome(filepath.Join(session.Dir(sf.stateRoot), s.ID+".toml")), w, th.Path))
 	line("Holds", sessionCounts(s), th.Path)
 
 	out := sc.outcome
@@ -624,7 +626,7 @@ func restoreSteps(sf surface, b *strings.Builder, steps core.Restored, w int, su
 		mark, markStyle := th.Glyphs.Stopped+" stopped", th.Count
 		switch {
 		case !tv.Ref.IsZero():
-			mark, markStyle = th.Glyphs.Running+" running", th.Running
+			mark, markStyle = th.Glyphs.Running+" running", th.Open
 		case r.Action == core.RestoreNoHost:
 			mark = "no host here"
 		case r.Action == core.RestoreRefused:
@@ -782,6 +784,13 @@ func keepOp(th theme.Theme, word string) string {
 }
 func skipOp(th theme.Theme, word string) string {
 	return th.PathMissing.Render(th.Glyphs.Skip + " " + word)
+}
+
+// planOp is a close a plan holds: the step the user asked for, in the grey of
+// a step not taken yet. In the yellow of skipOp a plan read as a list of
+// warnings, and the one close that will not happen did not stand out.
+func planOp(th theme.Theme, word string) string {
+	return th.NameDim.Render(th.Glyphs.Skip + " " + word)
 }
 
 // targetView is the survey's view of one target of a project.

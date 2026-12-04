@@ -569,7 +569,7 @@ func TestADesktopHideOverAScreenLeavesIt(t *testing.T) {
 		t.Error("a popup over a screen took the desktop's hide in its survey")
 	}
 	m = raisedByKey(t, m, c)
-	if head := barLine(m); !strings.Contains(head, "Keyboard shortcuts") {
+	if head := barLine(m); !strings.Contains(head, "Help") {
 		t.Errorf("top line = %q after the raise, want the help screen still open", head)
 	}
 }

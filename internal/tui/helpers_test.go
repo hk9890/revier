@@ -256,8 +256,17 @@ func paneCell(t *testing.T, m tui.Model, text string) (x, y int) {
 // delegate renders into it.
 func selectedRow(t *testing.T, m tui.Model) string {
 	t.Helper()
+	g := theme.Default().Glyphs
 	for _, line := range lines(m) {
-		if strings.Contains(line, theme.Default().Glyphs.Cursor) {
+		// The list's part: a pane right of the border has a cursor of its own.
+		list, _, _ := strings.Cut(line, "│")
+		if strings.Contains(list, g.Cursor) || strings.Contains(list, g.Kept) {
+			return strings.TrimSpace(line)
+		}
+	}
+	// A terminal too narrow to split shows the pane in the list's place.
+	for _, line := range lines(m) {
+		if strings.Contains(line, g.Cursor) {
 			return strings.TrimSpace(line)
 		}
 	}

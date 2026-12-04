@@ -48,7 +48,7 @@ func TestClearingTheFilterRestoresTheCursor(t *testing.T) {
 		t.Fatalf("selected %q while typing, want the best match", row)
 	}
 	m, _ = press(m, "esc")
-	if rule := ruleLine(m); !strings.Contains(rule, " 12/12 ") {
+	if rule := ruleLine(m); !strings.Contains(rule, " 12 ") {
 		t.Fatalf("rule = %q, want the filter cleared", rule)
 	}
 	if after := selectedRow(t, m); after != before {
@@ -78,7 +78,7 @@ func TestEnterClearsTheQueryAndKeepsTheSelection(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("enter on a project returned no command")
 	}
-	if rule := ruleLine(m); !strings.Contains(rule, " 12/12 ") {
+	if rule := ruleLine(m); !strings.Contains(rule, " 12 ") {
 		t.Errorf("rule = %q, want the query cleared", rule)
 	}
 	if q := query(m); strings.Contains(q, "project-07") {
@@ -133,14 +133,14 @@ func TestADoubleClickClearsTheQuery(t *testing.T) {
 	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
 	m, _ = press(m, "0")
 	m, _ = press(m, "0")
-	m = clickAt(m, 5, 5) // project-00, the only match
+	m = clickAt(m, 5, rowTop(m)) // project-00, the only match
 	*now = now.Add(399 * time.Millisecond)
-	next, cmd := m.Update(tea.MouseClickMsg{X: 5, Y: 5, Button: tea.MouseLeft})
+	next, cmd := m.Update(tea.MouseClickMsg{X: 5, Y: rowTop(m), Button: tea.MouseLeft})
 	m = next.(tui.Model)
 	if cmd == nil {
 		t.Fatal("a double click on a row returned no command")
 	}
-	if rule := ruleLine(m); !strings.Contains(rule, " 3/3 ") {
+	if rule := ruleLine(m); !strings.Contains(rule, " 3 ") {
 		t.Errorf("rule = %q, want the query cleared", rule)
 	}
 	if row := selectedRow(t, m); !strings.Contains(row, "project-00") {
@@ -156,7 +156,7 @@ func TestATargetKeyClearsTheQuery(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("ctrl+shift+o ran nothing")
 	}
-	assertSearchEnded(t, m, "00", " 3/3 ", "project-00")
+	assertSearchEnded(t, m, "00", " 3 ", "project-00")
 }
 
 // A double click on a pane target runs it, so it ends the search, and the
@@ -170,7 +170,7 @@ func TestADoubleClickOnAPaneTargetClearsTheQuery(t *testing.T) {
 	if cmd == nil {
 		t.Fatalf("the double click ran nothing:\n%s", drawn(m))
 	}
-	assertSearchEnded(t, m, "00", " 3/3 ", "project-00")
+	assertSearchEnded(t, m, "00", " 3 ", "project-00")
 	if row := paneCursor(m); !strings.Contains(row, "editor") {
 		t.Errorf("pane cursor = %q, want it on the row clicked", row)
 	}
@@ -185,7 +185,7 @@ func TestAnActionClearsTheQuery(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("ctrl+y ran no action")
 	}
-	assertSearchEnded(t, m, "00", " 3/3 ", "project-00")
+	assertSearchEnded(t, m, "00", " 3 ", "project-00")
 }
 
 // Enter that has nothing to run leaves the search as it is: a project with
@@ -237,7 +237,7 @@ func TestAFailedLaunchSaysSoInTheFooter(t *testing.T) {
 	if f := footer(m); !strings.Contains(f, "go failed: project-00") {
 		t.Errorf("footer = %q, want the launch failure said", f)
 	}
-	assertSearchEnded(t, m, "00", " 3/3 ", "project-00")
+	assertSearchEnded(t, m, "00", " 3 ", "project-00")
 }
 
 // assertSearchEnded checks that the typed query is gone, every project is listed
@@ -309,16 +309,17 @@ func TestANarrowRowKeepsTheCountAndNoActivity(t *testing.T) {
 	}
 }
 
-// A long path is cut in the middle, so both the root it lives under and the
-// checkout it is stay on the row.
+// A long path is cut in the middle, between two directories, so both the root
+// it lives under and the checkout it is stay on the row, and no directory's
+// name is cut.
 func TestALongPathKeepsItsStartAndItsEnd(t *testing.T) {
 	path := "/p/" + strings.Repeat("deeply-nested/", 10) + "checkout"
 	c, projects := longWorld(t, path)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
 
-	second := rows(m)[1]
-	if !strings.Contains(second, "/p/deeply") || !strings.Contains(second, "…") || !strings.Contains(second, "/checkout") {
-		t.Errorf("path line = %q, want its start, an ellipsis, and its end", second)
+	second := strings.TrimSpace(strings.TrimLeft(rows(m)[1], theme.Default().Glyphs.Cursor))
+	if !strings.HasPrefix(second, "/p/…/deeply-nested/") || !strings.HasSuffix(second, "/deeply-nested/checkout") {
+		t.Errorf("path line = %q, want its first directory, an ellipsis, and its last directories whole", second)
 	}
 }
 
@@ -508,7 +509,7 @@ func TestADoubleClickOpensTheRow(t *testing.T) {
 	if len(rt.Opened) != 1 || rt.Opened[0].Name != "session:project-00" {
 		t.Fatalf("runtime Opened = %v, want project-00's home", rt.Opened)
 	}
-	if !strings.Contains(ruleLine(m), " 3/3 ") {
+	if !strings.Contains(ruleLine(m), " 3 ") {
 		t.Errorf("a double click must not leave the list:\n%s", drawn(m))
 	}
 }

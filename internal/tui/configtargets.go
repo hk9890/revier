@@ -665,7 +665,7 @@ func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
 		case rowAddPanel:
 			value = style(th.ProjectName).Render("add a panel")
 		}
-		line := "  " + cursor(th, sel && !f.panel.open) + style(th.Meta).Render(pad(row.label, configLabelWidth)) + value
+		line := "  " + cursor(th, sel && !f.panel.open) + style(th.Label).Render(pad(row.label, configLabelWidth)) + value
 		if note := f.note(row); note != "" {
 			line += style(th.Path).Render("  " + note)
 		}
@@ -724,7 +724,7 @@ func (p panelForm) lines(th theme.Theme, w int) ([]string, int) {
 	labels := []string{"kind", "title", "command", "agent"}
 	out := make([]string, panelFields)
 	for j := range out {
-		out[j] = clipTo("    "+cursor(th, j == p.field)+th.Meta.Render(pad(labels[j], configLabelWidth))+values[j], w)
+		out[j] = clipTo("    "+cursor(th, j == p.field)+th.Label.Render(pad(labels[j], configLabelWidth))+values[j], w)
 	}
 	return out, p.field
 }

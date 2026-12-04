@@ -96,7 +96,7 @@ func TestAltLListsTheLogNewestFirstAndEscGoesBack(t *testing.T) {
 		t.Errorf("rows show an INFO line or more than an error's first line:\n%s", body)
 	}
 	m, _ = press(m, "esc")
-	if rule := ruleLine(m); !strings.Contains(rule, "2/2") {
+	if rule := ruleLine(m); !strings.Contains(rule, " 2 ") {
 		t.Errorf("rule = %q after esc, want the project list", rule)
 	}
 }

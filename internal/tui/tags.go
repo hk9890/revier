@@ -23,7 +23,7 @@ func tagsRow(th theme.Theme, tags []core.Tag, w int, open, hover bool) (string, 
 	if hover {
 		style, meta = th.OnHover(style), th.OnHover(meta)
 	}
-	head := th.Meta.Render(pad("Tags", detailLabelWidth))
+	head := th.Label.Render(pad("Tags", detailLabelWidth))
 	room := w - detailLabelWidth
 	indent := "\n" + strings.Repeat(" ", detailLabelWidth)
 	if open {

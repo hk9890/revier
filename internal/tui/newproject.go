@@ -530,7 +530,7 @@ func (s *createScreen) help(k keyMap) []key.Binding {
 func (s *createScreen) screen(sf surface) (text string, at int) {
 	th, w := sf.theme, sf.list
 	say := func(st lipgloss.Style, text string) string {
-		return st.PaddingLeft(2).Width(w).Render(clipTo(text, w-2))
+		return sayIn(st, text, w)
 	}
 	file := func(name revier.ProjectName) string {
 		root, err := config.Root()
@@ -550,7 +550,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			verb = "Enter clones " + typed + " into it and writes"
 		}
 		lines = []string{
-			say(th.Attention, "This folder is not there:"),
+			say(th.PathMissing, "This folder is not there:"),
 			say(th.Path, config.ContractHome(s.dir)),
 			say(th.NameDim, verb),
 			file(config.NameFor(s.dir)),
@@ -587,8 +587,9 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		name := config.NameFor(s.newName())
 		lines = []string{say(th.NameDim, verb), file(name), say(th.Meta, newTargets(sf, name))}
 	}
-	lines = append(lines, "")
-	return strings.Join(append(lines, choiceRows(th, rows, s.row, w)), "\n"), len(lines) + max(s.row, 0)
+	// A line said wraps, so the chosen row is found by the lines drawn.
+	head := strings.Join(append(lines, ""), "\n")
+	return head + "\n" + choiceRows(th, rows, s.row, w), strings.Count(head, "\n") + 1 + max(s.row, 0)
 }
 
 // newTargets says what the written project will run. With shared targets in

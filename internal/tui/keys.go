@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 
@@ -130,6 +132,10 @@ func (k keyMap) own() []key.Binding {
 // the label comes from the focus and not from the binding. With no row under
 // the cursor, enter, tab and the actions are left out: there is no row to act
 // on and no section to step to, so each would answer nothing.
+//
+// Typing filters, which the query line says by its placeholder, so the footer
+// does not. Quit is the caller's to add, last: every terminal program quits on
+// ctrl+c, and a narrow footer cuts its end.
 func (k keyMap) helpFor(f focus, row bool) []key.Binding {
 	enter, esc, tab := "open", "clear/quit", "next section"
 	switch f {
@@ -144,10 +150,7 @@ func (k keyMap) helpFor(f focus, row bool) []key.Binding {
 	if row {
 		out = append(out, helpKey("enter", enter), helpKey("tab", tab))
 	}
-	if f != focusTargets {
-		out = append(out, helpKey("type", "filter"))
-	}
-	out = append(out, helpKey("esc", esc), k.Quit)
+	out = append(out, helpKey("esc", esc))
 	if !row {
 		return out
 	}
@@ -233,11 +236,37 @@ func helpKey(k, desc string) key.Binding {
 	return key.NewBinding(key.WithKeys(k), key.WithHelp(k, desc))
 }
 
+// keyHint is a key and what it does, for a line the footer's help does not
+// draw: a question's answers, the curtain's keys. A hint with no key is a
+// note between them.
+type keyHint struct{ key, does string }
+
+// keyHints draws hints as the footer draws its keys: the key in the key
+// colour, what it does in the text colour, a dot between two. A key is one
+// colour wherever it stands.
+func keyHints(th theme.Theme, hints ...keyHint) string {
+	var b strings.Builder
+	for i, h := range hints {
+		if i > 0 {
+			b.WriteString(th.Path.Render(" " + barSeparator + " "))
+		}
+		if h.key != "" {
+			b.WriteString(th.Help.Render(h.key))
+			if h.does != "" {
+				b.WriteString(" ")
+			}
+		}
+		b.WriteString(th.ProjectName.Render(h.does))
+	}
+	return b.String()
+}
+
 func newHelp(th theme.Theme) help.Model {
 	h := help.New()
 	h.Styles.ShortKey = th.Help
 	h.Styles.ShortDesc = th.ProjectName
-	h.Styles.ShortSeparator = th.Border
+	h.ShortSeparator = " " + barSeparator + " "
+	h.Styles.ShortSeparator = th.Path
 	h.Styles.Ellipsis = th.Help
 	return h
 }

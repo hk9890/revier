@@ -14,6 +14,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -76,7 +77,7 @@ func TestTheFrameBeforeTheFirstSurveyListsTheProjects(t *testing.T) {
 		t.Errorf("first frame's pane says what runs before any host answered:\n%s", p)
 	}
 	m = survey(m)
-	if strings.Contains(ruleLine(m), "surveying") || !strings.Contains(ruleLine(m), "90/90") {
+	if strings.Contains(ruleLine(m), "surveying") || !strings.Contains(ruleLine(m), " 90 ") {
 		t.Errorf("after the survey the counts should be real:\n%s", drawn(m))
 	}
 	if body := listColumn(m); !strings.Contains(body, glyphs.Running) {
@@ -96,7 +97,7 @@ func TestTheRuleCountsEveryAgentByState(t *testing.T) {
 
 	glyphs := theme.Default().Glyphs
 	head := ruleLine(m)
-	if !strings.Contains(head, "4/4") || !strings.Contains(head, glyphs.NeedsYou+" 1") {
+	if !strings.Contains(head, " 4 ") || !strings.Contains(head, glyphs.NeedsYou+" 1") {
 		t.Fatalf("rule = %q, want the row count and one agent needing you", head)
 	}
 	// The total stands over the column the rows count that state in, so the
@@ -292,7 +293,7 @@ func TestEnterOnAProjectOpensItsHome(t *testing.T) {
 	if len(wm.Opened) != 0 {
 		t.Errorf("window Opened = %v, want nothing but home", wm.Opened)
 	}
-	if !strings.Contains(ruleLine(m), "/2 ") {
+	if !strings.Contains(ruleLine(m), " 2 ") {
 		t.Errorf("enter must not leave the list:\n%s", drawn(m))
 	}
 }
@@ -323,7 +324,7 @@ func TestAltTMovesTheCursorOntoTheTargetsAndEscReturns(t *testing.T) {
 	m, _ = press(m, "alt+t")
 	view := drawn(m)
 	// The key in the spelling the footer uses, not the configuration's.
-	for _, want := range []string{"3/3", "project-00", "ctrl+shift+o"} {
+	for _, want := range []string{" 3 ", "project-00", "ctrl+shift+o"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("after alt+t the surface lacks %q:\n%s", want, view)
 		}
@@ -422,7 +423,7 @@ func TestOnANarrowTerminalThePaneStandsInForTheList(t *testing.T) {
 	if !strings.Contains(body, "Targets") || !strings.Contains(body, "ctrl+shift+o") {
 		t.Errorf("the pane is not on screen:\n%s", drawn(m))
 	}
-	if !strings.Contains(ruleLine(m), " 3/3 ") {
+	if !strings.Contains(ruleLine(m), " 3 ") {
 		t.Errorf("rule = %q, want the list still under it", ruleLine(m))
 	}
 	m, _ = press(m, "esc")
@@ -1024,8 +1025,72 @@ func TestEveryKeyHintIsTheHelpColour(t *testing.T) {
 	}
 	colour("the pane", pane(m), "ctrl+shift+o")
 	colour("the footer", footer(m), "ctrl+shift+o")
+	filed, _ := onDisk(t, []string{"alpha"}, nil, nil)
+	asked, _ := press(resize(refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, filed, stateWith(t, nil), nil), 150, 30), "alt+d")
+	colour("the delete question", footer(asked), "any other key")
 	m, _ = press(m, "alt+h")
 	colour("the help screen", screen(m), "alt+e")
+}
+
+// The digits of a count are grey and the glyph carries its state's colour,
+// but for an agent that needs you, whose count is as red as its bell: with
+// many agents at rest the digits in sky were half the colour on the screen.
+// Two totals in slots side by side have no line between them, which read
+// as a range.
+func TestACountsDigitsAreGreyButANeedsYouCount(t *testing.T) {
+	inColour(t)
+	th := theme.Default()
+	m := resize(countedWorld(t, "/p/duo", []revier.Status{revier.StatusAttention, revier.StatusRunning}), 130, 38)
+	head := ruleLine(m)
+	for _, want := range []string{
+		th.Attention.Render(th.Glyphs.NeedsYou) + th.Attention.Render(" 1"),
+		th.Running.Render(th.Glyphs.Working) + th.Count.Render(" 1"),
+	} {
+		if !strings.Contains(head, want) {
+			t.Errorf("rule = %q, want %q in it", head, want)
+		}
+	}
+	if plain := ansi.Strip(head); strings.Contains(plain, th.Glyphs.NeedsYou+" 1 ─") {
+		t.Errorf("rule = %q, want no line between two totals side by side", plain)
+	}
+}
+
+// Each state's count stands in its own column on every row and under its
+// total on the rule, whatever the width: a one-line row short of a state's
+// slot drew its worst state in the first slot, under the needs-you total.
+func TestEveryRowsCountStandsUnderItsTotal(t *testing.T) {
+	g := theme.Default().Glyphs
+	m, _, _ := listedSurface(t, 120, 30,
+		listed{project: "alpha", status: revier.StatusAttention, on: "a"},
+		listed{project: "bravo", status: revier.StatusRunning, on: "b"},
+		listed{project: "charlie-with-a-long-name", status: revier.StatusIdle, on: "c"},
+		listed{project: "delta", status: revier.StatusUnknown, on: "d"})
+	for w := 80; w <= 200; w++ {
+		shown := resize(m, w, 30)
+		head := ruleLine(shown)
+		for _, glyph := range []string{g.NeedsYou, g.Working, g.Idle, g.Unknown} {
+			over := strings.Index(head, glyph)
+			for _, row := range rows(shown) {
+				list, _, _ := strings.Cut(row, "│")
+				if at := strings.Index(list, glyph); at >= 0 && (over < 0 || lipgloss.Width(list[:at]) != lipgloss.Width(head[:over])) {
+					t.Fatalf("%d columns: %q counted in a column with no total over it:\n%s\n%s", w, glyph, head, list)
+				}
+			}
+		}
+	}
+}
+
+// A name cut to its column ends in a mark: a cut with none reads as the whole
+// name, and a wrong name is how the wrong editor opens.
+func TestACutNameEndsInAMark(t *testing.T) {
+	_, _, c, projects := longNamedWorld(t)
+	m := refreshed(t, c, projects, stateWith(t, nil), nil)
+	if whole := rows(resize(m, 80, 20))[0]; !strings.Contains(whole, longName) {
+		t.Errorf("80 columns: row = %q, want the whole name", whole)
+	}
+	if cut := rows(resize(m, 35, 20))[0]; strings.Contains(cut, longName) || !strings.Contains(cut, "…") {
+		t.Errorf("35 columns: row = %q, want the name cut with a mark", cut)
+	}
 }
 
 // ctrl+shift+u is folded to ctrl+u, as a legacy terminal sends it, where the
@@ -1398,7 +1463,9 @@ func TestDetailPaneWrapsALongPathAndActivity(t *testing.T) {
 	if strings.Contains(body, "…") {
 		t.Errorf("pane cut a field with an ellipsis:\n%s", body)
 	}
-	joined := strings.Join(strings.Fields(body), "")
+	// The agent's row is the one the pane keeps, so its lines carry the
+	// kept mark.
+	joined := strings.Join(strings.Fields(strings.ReplaceAll(body, theme.Default().Glyphs.Kept, "")), "")
 	if !strings.Contains(joined, path) {
 		t.Errorf("pane lost part of the path %s:\n%s", path, body)
 	}
@@ -1412,12 +1479,12 @@ func TestDetailPaneWrapsALongPathAndActivity(t *testing.T) {
 		if !ok {
 			continue
 		}
-		text := strings.TrimLeft(right, " ")
+		text := strings.TrimLeft(strings.ReplaceAll(right, theme.Default().Glyphs.Kept, " "), " ")
 		if !strings.HasPrefix(text, "and-another") && !strings.HasPrefix(text, "wraps it") {
 			continue
 		}
 		// One column is the pane's padding; the label column is wider.
-		if indent := len(right) - len(text); indent <= 1 {
+		if indent := lipgloss.Width(right) - lipgloss.Width(text); indent <= 1 {
 			t.Errorf("continuation %q starts at the label column", text)
 		}
 	}
@@ -1435,7 +1502,7 @@ func TestANarrowListCutsRatherThanWrapping(t *testing.T) {
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 76, 20)
 
 	r := rows(m)
-	if !strings.Contains(r[0], "long") || !strings.Contains(r[1], "/p/deeply") || !strings.Contains(r[2], "short") {
+	if !strings.Contains(r[0], "long") || !strings.Contains(r[1], "/p/…/deeply") || !strings.Contains(r[2], "short") {
 		t.Errorf("want the long row on two lines and the next project on the third:\n%s", drawn(m))
 	}
 	for i, line := range strings.Split(drawn(m), "\n") {
@@ -1521,6 +1588,45 @@ func TestANarrowRowKeepsTheWorstCount(t *testing.T) {
 		if got := strings.Contains(row, g.Working+" 1") && strings.Contains(row, g.Idle+" 1"); got != tc.all {
 			t.Errorf("%d columns: row = %q, other counts shown = %v, want %v", tc.width, row, got, tc.all)
 		}
+	}
+}
+
+// A long path gives way to the counts: every state's count keeps its slot
+// beside it, where the column shrank to the worst state alone and hid the
+// other agents.
+func TestEveryStatesCountFitsBesideALongPath(t *testing.T) {
+	g := theme.Default().Glyphs
+	m := countedWorld(t, "/p/"+strings.Repeat("deeply-nested/", 4)+"checkout",
+		[]revier.Status{revier.StatusAttention, revier.StatusRunning, revier.StatusIdle, revier.StatusUnknown})
+	shown := resize(m, 130, 38)
+	row := rows(shown)[0]
+	head := ruleLine(shown)
+	for _, count := range []string{g.NeedsYou + " 1", g.Working + " 1", g.Idle + " 1", g.Unknown + " 1"} {
+		if !strings.Contains(row, count) {
+			t.Errorf("row = %q, want %q in it", row, count)
+		}
+		if !strings.Contains(head, count) {
+			t.Errorf("rule = %q, want the total %q on it", head, count)
+		}
+	}
+	if path := rows(shown)[1]; !strings.Contains(path, "/p/…") || !strings.Contains(path, "/checkout") {
+		t.Errorf("path line = %q, want the path cut between directories", path)
+	}
+}
+
+// Colour on a row is for agent state: an open project's mark is plain, not
+// the green of an agent in a turn.
+func TestAnOpenProjectsMarkIsNotAnAgentsColour(t *testing.T) {
+	inColour(t)
+	th := theme.Default()
+	m := resize(countedWorld(t, "/p/duo", []revier.Status{revier.StatusIdle}), 130, 38)
+	before, _, ok := strings.Cut(rows(m)[0], th.Glyphs.Running)
+	if !ok {
+		t.Fatalf("row = %q, want the open mark", rows(m)[0])
+	}
+	want, _, _ := strings.Cut(th.OnSelection(th.Open).Render("x"), "x")
+	if got := before[strings.LastIndex(before, "\x1b["):]; got != want {
+		t.Errorf("the open mark is drawn with %q, want the open colour %q", got, want)
 	}
 }
 
@@ -1788,7 +1894,7 @@ func TestTheLookedUpStartOpensWithTheRowsAboveItInView(t *testing.T) {
 // A screen with no room for the rows above the start keeps the start itself:
 // it is the last row in view, with as many of the others as fit.
 func TestASmallScreenPutsTheStartingProjectOnTheLastRow(t *testing.T) {
-	_, _, c, projects := world(t, 60)
+	_, _, c, projects := world(t, 120)
 	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 16)
 	m = survey(m)
 

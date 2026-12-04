@@ -139,8 +139,8 @@ func TestStatusFitColoursByLevel(t *testing.T) {
 	}
 	stale := statusResult{segments: segs, stale: true}.fit(th, 100)
 	for _, s := range segs {
-		if !strings.Contains(stale, th.Help.Faint(true).Render(s.Text)) {
-			t.Errorf("stale fit = %q, want %q drawn faint", stale, s.Text)
+		if !strings.Contains(stale, th.Stale.Render(s.Text)) {
+			t.Errorf("stale fit = %q, want %q drawn stale", stale, s.Text)
 		}
 	}
 }

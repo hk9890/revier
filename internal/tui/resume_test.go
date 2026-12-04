@@ -321,7 +321,7 @@ func TestARaiseDropsADeleteAskedBeforeTheHide(t *testing.T) {
 	root := stateWith(t, nil)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+d")
-	if f := footer(m); !strings.Contains(f, "y: delete") {
+	if f := footer(m); !strings.Contains(f, "y delete") {
 		t.Fatalf("footer = %q, want the delete question", f)
 	}
 	st := &state.State{}
@@ -334,7 +334,7 @@ func TestARaiseDropsADeleteAskedBeforeTheHide(t *testing.T) {
 	if sub := lines(m)[2]; !strings.Contains(sub, "revier was shut down") {
 		t.Fatalf("subtitle = %q after the raise, want the start dialog", sub)
 	}
-	if f := footer(m); strings.Contains(f, "y: delete") {
+	if f := footer(m); strings.Contains(f, "y delete") {
 		t.Errorf("footer = %q after the raise, want no delete question", f)
 	}
 	m, _ = press(m, "esc")

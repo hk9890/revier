@@ -44,7 +44,8 @@ func (i logItem) FilterValue() string { return i.line.Msg }
 
 // logDelegate draws a line as its time, its message, its project and the
 // first line of its error, each column as wide as the widest on the screen.
-// An ERROR's message is in the colour of an error, a WARN's in a warning's.
+// A mark in front of the message carries the level: an ERROR's in the colour
+// of an error, a WARN's in a warning's.
 type logDelegate struct {
 	theme     theme.Theme
 	today     time.Time // the day a line's time is given without its date
@@ -73,12 +74,16 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 	cell := func(text string, width int, st lipgloss.Style) string {
 		return style(st).Render(pad(ellipsis(text, width), width+2))
 	}
+	// The level is a mark in its colour, and the message is text: a column
+	// of messages all in yellow read as one warning, and the red of an error
+	// among them was a step away from it.
 	level := th.Warning
 	if l.Level == "ERROR" {
 		level = th.Attention
 	}
 	row := cursor(th, sel) + cell(logTime(l.Time, d.today), d.timeWidth, th.Path) +
-		cell(firstLine(l.Msg), d.msgWidth, level)
+		style(level).Render(th.Glyphs.Running) + style(th.Path).Render(" ") +
+		cell(firstLine(l.Msg), d.msgWidth, th.ProjectName)
 	if d.projWidth > 0 {
 		row += cell(firstLine(l.Project), d.projWidth, th.ProjectName)
 	}
@@ -244,7 +249,7 @@ func (sc *logsScreen) full(sf surface) string {
 	var b strings.Builder
 	b.WriteString(" " + level.Render(clipTo(it.line.Level+" "+firstLine(it.line.Msg), w-1)) + "\n\n")
 	for _, f := range fields {
-		head := " " + th.Meta.Render(pad(plainText(f.Key), label+2))
+		head := " " + th.Label.Render(pad(plainText(f.Key), label+2))
 		b.WriteString(hang(head, plainText(f.Value), w, th.ProjectName) + "\n")
 	}
 	return b.String()
@@ -261,7 +266,7 @@ func (sc *logsScreen) help(k keyMap) []key.Binding {
 // subtitle is the line over the rule: what the rows are, and where they are
 // read from.
 func (sc *logsScreen) subtitle(sf surface) string {
-	return " " + sf.theme.Meta.Render("warnings and errors of this machine, newest first, from "+config.ContractHome(logging.Dir(sf.stateRoot)))
+	return pathNote(sf.theme, "warnings and errors of this machine, newest first, from ", config.ContractHome(logging.Dir(sf.stateRoot)), "", sf.list-1)
 }
 
 // count is the rule's: the lines listed, and the lines of the log that could
