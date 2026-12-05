@@ -37,8 +37,14 @@ const (
 	maxLogProject = 20
 )
 
-// minLogErr is the least room the error column is drawn in.
-const minLogErr = 6
+// minLogErr is the least room the error column is drawn in, and
+// minLogProject the least the project column is cut to before it is left
+// out: a row too narrow for both gives the message what the project cannot
+// use.
+const (
+	minLogErr     = 6
+	minLogProject = 8
+)
 
 // logPathFields are the fields whose value is a path or a URL: the reading
 // view wraps them after their slashes, as the pane wraps a path.
@@ -51,6 +57,8 @@ func (i logItem) FilterValue() string { return i.line.Msg }
 
 // logDelegate draws a line as its time, its message, its project and the
 // first line of its error, each column as wide as the widest on the screen.
+// A row too narrow for them cuts the message and the project to share the
+// room, as columns, and leaves out the error.
 // A mark in front of the message carries the level: an ERROR's in the colour
 // of an error, a WARN's in a warning's.
 type logDelegate struct {
@@ -89,17 +97,38 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 		level = th.Attention
 	}
 	row := cursor(th, sel) + cell(logTime(l.Time, d.today), d.timeWidth, th.Path) +
-		style(level).Render(th.Glyphs.Running) + style(th.Path).Render(" ") +
-		cell(firstLine(l.Msg), d.msgWidth, th.ProjectName)
-	if d.projWidth > 0 {
-		row += cell(firstLine(l.Project), d.projWidth, th.ProjectName)
+		style(level).Render(th.Glyphs.Running) + style(th.Path).Render(" ")
+	msgWidth, projWidth := d.columns(m.Width() - lipgloss.Width(row))
+	row += cell(firstLine(l.Msg), msgWidth, th.ProjectName)
+	if projWidth > 0 {
+		row += cell(firstLine(l.Project), projWidth, th.ProjectName)
 	}
 	// An error with too little room to say a word of it is left out: a
 	// column of marks alone says nothing on any row.
 	if m.Width()-lipgloss.Width(row) >= minLogErr {
 		row += style(th.NameDim).Render(firstLine(l.Err))
 	}
-	_, _ = fmt.Fprint(w, fill(ellipsis(row, m.Width()), m.Width(), style))
+	_, _ = fmt.Fprint(w, fill(cutLine(row, m.Width()), m.Width(), style))
+}
+
+// columns are the widths of the message and the project column in the room
+// after the time and the mark, each with its gap of two. The project keeps
+// its width while the message has its own, then is cut down to
+// minLogProject, then the message is cut; where the message would be cut
+// below the project's least, the project is left out.
+func (d logDelegate) columns(room int) (msg, proj int) {
+	msg = min(d.msgWidth, room-2)
+	if d.projWidth == 0 {
+		return msg, 0
+	}
+	proj = min(d.projWidth, max(room-msg-4, minLogProject))
+	if left := room - proj - 4; left < msg {
+		msg = left
+	}
+	if msg < min(d.msgWidth, minLogProject) {
+		return min(d.msgWidth, room-2), 0
+	}
+	return msg, proj
 }
 
 // logTime is a line's time as a row gives it: the clock alone on the day it

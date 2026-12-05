@@ -596,8 +596,13 @@ func (ps *projectScreen) screen(sf surface, hover int) (string, int) {
 		at = strings.Count(b.String(), "\n") + line
 		b.WriteString(strings.Join(lines, "\n") + "\n")
 	}
+	targets := make([]revier.Target, len(ps.text.Targets))
 	for i, pt := range ps.text.Targets {
-		row(base+i, keyLabel(pt.Target.Key), string(pt.Target.Name), sourceNote(pt.Source)+" · "+describeTarget(pt.Target), true)
+		targets[i] = pt.Target
+	}
+	names := targetNames(targets)
+	for i, pt := range ps.text.Targets {
+		row(base+i, keyLabel(pt.Target.Key), names[i], sourceNote(pt.Source)+" · "+describeTarget(pt.Target), true)
 		if ps.tform.open && ps.formAt == i {
 			form()
 		}
@@ -693,19 +698,22 @@ func pathSetting(th theme.Theme, path, note string, w int) (string, string) {
 	return path, note
 }
 
-// typedSetting is the value of a settings row typed in place, and the note
-// that keeps its place beside it: none when the value needs the room.
+// typedSetting is the value of a settings row typed in place, with the note
+// that keeps its place beside it after typedGap: none when the value needs
+// the room. The note is in the value, so settingLine adds no gap of its own.
 func typedSetting(th theme.Theme, in textinput.Model, note string, w int) (string, string) {
 	width, keep := typedWidth(w-lipgloss.Width(cursor(th, true))-configLabelWidth, note)
-	if !keep {
-		note = ""
-	}
 	// A field that offers suggestions keeps its width: the one offered is
 	// drawn in it, after the text.
 	if !in.ShowSuggestions {
 		width = fitted(in, width)
 	}
-	return typedView(in, width, rowStyle(th, true, false)), note
+	style := rowStyle(th, true, false)
+	value := typedView(in, width, style)
+	if keep {
+		value += style(th.Path).Render(typedGap + note)
+	}
+	return value, ""
 }
 
 // nameButton is the project's name at the top of the pane, drawn as a bar

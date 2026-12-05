@@ -304,6 +304,18 @@ func TestALongPathKeepsItsStartAndItsEnd(t *testing.T) {
 	}
 }
 
+// The path line holds the path alone, so it is cut to the row's edge and not
+// to the name column: cut to that, it lost directories as the first agent's
+// count came and got them back as the last went.
+func TestThePathLineKeepsItsCutAsAgentsComeAndGo(t *testing.T) {
+	path := "/p/" + strings.Repeat("deeply-nested/", 6) + "checkout"
+	without := rows(countedWorld(t, path, nil))[1]
+	with := rows(countedWorld(t, path, []revier.Status{revier.StatusIdle}))[1]
+	if strings.TrimSpace(with) != strings.TrimSpace(without) || !strings.Contains(with, "…") {
+		t.Errorf("path line = %q with an agent, %q without, want them alike and cut", with, without)
+	}
+}
+
 // Each column means one thing: the mark says the project is open, and the
 // agents are counted by state on the right. The pane's agent row says the
 // state by its glyph too.

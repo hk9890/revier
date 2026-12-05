@@ -179,8 +179,9 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// checkout that is missing, are the pane's to say. The agent column has a
 	// fixed width and sits at the right edge, with its text left-aligned
 	// inside it, so the counts line up in one column whatever the names and
-	// paths beside them do. Nothing from the project column crosses into it:
-	// a path is cut in the middle to fit.
+	// paths beside them do. Nothing from the project column crosses into it.
+	// The path under the name has the line to itself, and is cut in the
+	// middle to the row's edge.
 	//
 	// The agent column keeps the room for every state's count before a path
 	// gets more (projectColumn): a column sized to the worst state alone would
@@ -221,17 +222,24 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	if agentCol == 0 {
 		first = prefix + nameIn(projectCol)
 	}
+	// The path line holds nothing else but a note, so the path has the row's
+	// room to the edge: cut to the name column, it lost its middle as the
+	// agent column came and got it back as the column went.
 	// A file that did not load has no path, and the pane that says why is
 	// off the screen on a narrow terminal: the line says it, and where the
 	// reason is.
-	under := style(th.Path).Render(elide(path, projectCol))
-	if path == "" && v.Invalid != "" {
-		under = style(th.PathMissing).Render(ellipsis(invalidNote, projectCol))
+	pathCol := width - indent
+	if note != "" && agentCol > 0 {
+		pathCol = projectCol
 	}
-	second := bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) +
-		cell(under, projectCol+gridGap) + note
-	if agentCol == 0 {
-		second = bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) + under
+	under := style(th.Path).Render(elide(path, pathCol))
+	if path == "" && v.Invalid != "" {
+		under = style(th.PathMissing).Render(ellipsis(invalidNote, pathCol))
+	}
+	second := bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) + under
+	if note != "" && agentCol > 0 {
+		second = bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) +
+			cell(under, projectCol+gridGap) + note
 	}
 
 	// The list renders into a strings.Builder, which cannot fail.

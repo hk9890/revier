@@ -73,7 +73,7 @@ func TestALogRowCutAtTheEdgeEndsInAMark(t *testing.T) {
 	l.SetWidth(30)
 	var b strings.Builder
 	d.Render(&b, l, 1, logItem{line: logging.Line{Level: "WARN", Msg: "go", Project: "an-extremely-long-name", Err: "it failed"}})
-	if row := strings.TrimRight(ansi.Strip(b.String()), " "); !strings.HasSuffix(row, "an-extremely-long…") {
+	if row := strings.TrimRight(ansi.Strip(b.String()), " "); !strings.HasSuffix(row, "an-extremely-lo…") {
 		t.Errorf("row = %q, want it cut at the edge with a mark", row)
 	}
 }

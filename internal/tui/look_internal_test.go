@@ -164,6 +164,31 @@ func TestTheLogsErrorColumnGoesWhereItHasNoRoom(t *testing.T) {
 	}
 }
 
+// A narrow log row cuts its message and its project to share the room, in
+// columns, and ends in no mark where it cut only blanks: a lone mark at the
+// edge read as text cut away.
+func TestANarrowLogRowKeepsItsMessageAndProject(t *testing.T) {
+	d := logDelegate{theme: theme.Default(), timeWidth: 8, msgWidth: 28, projWidth: 20}
+	l := plainList(d)
+	l.SetSize(38, 5)
+	render := func(line logging.Line) string {
+		var b strings.Builder
+		d.Render(&b, l, 1, logItem{line: line})
+		return ansi.Strip(b.String())
+	}
+	long := render(logging.Line{Level: "WARN", Msg: "config problem in a long sentence", Project: "filler-30-and-more", Err: "bad"})
+	short := render(logging.Line{Level: "WARN", Msg: "clone", Project: "twins", Err: "bad"})
+	if !strings.Contains(long, "config prob…") || !strings.Contains(long, "filler-…") {
+		t.Errorf("row = %q, want the message and the project both cut to their columns", long)
+	}
+	if lipgloss.Width(long[:strings.Index(long, "filler")]) != lipgloss.Width(short[:strings.Index(short, "twins")]) {
+		t.Errorf("rows %q and %q, want the project in one column", long, short)
+	}
+	if strings.Contains(short, "…") || lipgloss.Width(short) != 38 {
+		t.Errorf("row = %q, want it whole, 38 wide and with no mark", short)
+	}
+}
+
 // An agent that says nothing it is on is named by its harness, as dim in the
 // pane's heading as on its row.
 func TestTheAgentPaneDimsAHarnessName(t *testing.T) {

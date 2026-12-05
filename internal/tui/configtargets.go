@@ -369,7 +369,10 @@ func formLine(th theme.Theme, lead string, sel bool, label string, in *textinput
 	}
 	line := head + value
 	if note != "" {
-		if lipgloss.Width(value) > 0 {
+		switch {
+		case in != nil && in.Focused():
+			line += style(th.Path).Render(typedGap)
+		case lipgloss.Width(value) > 0:
 			line += style(th.Path).Render("  ")
 		}
 		line += style(th.Path).Render(note)
@@ -620,6 +623,20 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 		return res, cmd
 	}
 	return res, nil
+}
+
+// targetNames is each target's name as its row on either screen shows it:
+// padded to the widest, so the notes after the names stand in one column.
+func targetNames(targets []revier.Target) []string {
+	width := 0
+	for _, t := range targets {
+		width = max(width, lipgloss.Width(string(t.Name)))
+	}
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		names[i] = pad(string(t.Name), width)
+	}
+	return names
 }
 
 // describeTarget is a target's row note, on either screen: where it opens. A

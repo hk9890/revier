@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -196,5 +197,24 @@ func TestATagSuggestionUnderTheLastRowIsInView(t *testing.T) {
 	m = typeInto(m, "ty")
 	if !strings.Contains(screen(m), "tab type=") {
 		t.Errorf("the suggestion is not in view:\n%s", screen(m))
+	}
+}
+
+// The project screen's target rows pad each name to the widest, so the notes
+// after them stand in one column: home's note stood a column left of agent's.
+func TestTheProjectScreensTargetNotesLineUp(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	file := regexp.MustCompile(`\S+\.toml`)
+	at := map[int]bool{}
+	for _, line := range strings.Split(screen(m), "\n") {
+		loc := file.FindStringIndex(line)
+		if loc == nil || !strings.Contains(line, " · ") {
+			continue
+		}
+		at[lipgloss.Width(line[:loc[0]])] = true
+	}
+	if len(at) != 1 {
+		t.Errorf("the target notes start at columns %v, want one:\n%s", at, screen(m))
 	}
 }

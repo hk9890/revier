@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
@@ -91,6 +93,40 @@ func TestASelectedFormRowIsOneBand(t *testing.T) {
 	}
 }
 
+// A field typed into that shows its placeholder is on the band to its last
+// cell, and its note stays in the column it has while the field is not
+// typed into: the pad after the placeholder had no background, and the
+// cursor's cell pushed the note a column on.
+func TestAFocusedPlaceholderIsOnTheBandAndKeepsItsNote(t *testing.T) {
+	th := theme.Default()
+	in := formInput(th, "git pull")
+	blurred := formLine(th, "", true, "command", &in, "", "a note", 60)
+	in.Focus()
+	focused := formLine(th, "", true, "command", &in, "", "a note", 60)
+	if a, b := strings.Index(ansi.Strip(blurred), "a note"), strings.Index(ansi.Strip(focused), "a note"); a != b {
+		t.Errorf("the note is at %d typed into, at %d not:\n%q\n%q", b, a, ansi.Strip(focused), ansi.Strip(blurred))
+	}
+	buf := uv.NewScreenBuffer(60, 1)
+	uv.NewStyledString(focused).Draw(buf, buf.Bounds())
+	band := th.OnSelection(th.Path).GetBackground()
+	field := lipgloss.Width(cursor(th, true)) + configLabelWidth // the text cursor's cell, in its own colour
+	for x := lipgloss.Width(cursor(th, true)); x < 60; x++ {
+		if c := buf.CellAt(x, 0); x != field && (c == nil || !sameColor(c.Style.Bg, band)) {
+			t.Errorf("cell %d of %q is off the band", x, ansi.Strip(focused))
+		}
+	}
+}
+
+// sameColor reports whether two colours are one, by their RGBA.
+func sameColor(a, b color.Color) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	r1, g1, b1, a1 := a.RGBA()
+	r2, g2, b2, a2 := b.RGBA()
+	return r1 == r2 && g1 == g2 && b1 == b2 && a1 == a2
+}
+
 // A note stands two columns after a field's value, and in the value's place
 // when the field is empty; a panel with no title has no gap for one.
 func TestATargetFormsNotesLineUp(t *testing.T) {
@@ -170,7 +206,8 @@ func TestAPathRowIsCutInItsMiddle(t *testing.T) {
 }
 
 // A value typed on a settings row takes the columns its text takes, so the
-// note stands after it as on the other rows, at any width.
+// note stands two columns after it as on the other rows, the cursor's cell
+// one of them, at any width.
 func TestATypedSettingKeepsItsNoteBesideIt(t *testing.T) {
 	th := theme.Default()
 	in := newFieldInput(th)
@@ -179,7 +216,7 @@ func TestATypedSettingKeepsItsNoteBesideIt(t *testing.T) {
 	for _, w := range []int{120, 200} {
 		value, note := typedSetting(th, in, "4 projects", w)
 		line := ansi.Strip(settingLine(th, true, false, "type", value, note, w, false))
-		if !strings.Contains(line, "Who the work is for.   4 projects") {
+		if !strings.Contains(line, "Who the work is for.  4 projects") {
 			t.Errorf("at %d, row = %q, want the note after the text and its cursor", w, line)
 		}
 	}

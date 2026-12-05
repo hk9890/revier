@@ -568,8 +568,9 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 	if cs.tform.open {
 		tat, _ = cs.tform.sharedAt(sf.targets)
 	}
+	names := targetNames(sf.targets)
 	for i, t := range sf.targets {
-		row(int(configRows)+i, keyLabel(t.Key), string(t.Name), describeTarget(t), true)
+		row(int(configRows)+i, keyLabel(t.Key), names[i], describeTarget(t), true)
 		if tat == i {
 			tform()
 		}

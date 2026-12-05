@@ -44,7 +44,8 @@ func styleField(in *textinput.Model, th theme.Theme) {
 
 // inputView is a text field as the surface draws it. An empty field shows its
 // placeholder: whole in a field with no width, and in one with a width cut
-// with an ellipsis to the room its text and cursor take, and padded to it.
+// with an ellipsis to the room its text and cursor take, and padded to it
+// in the placeholder's style, so a band behind the field has no hole.
 // textinput draws a field with no width with the placeholder's first
 // character only, and cuts one with a width with no mark, so it is handed a
 // placeholder that needs neither.
@@ -62,7 +63,11 @@ func inputView(in textinput.Model) string {
 	}
 	in.Placeholder = first + rest
 	in.SetWidth(max(lipgloss.Width(in.Placeholder)-1, 0))
-	return in.View() + strings.Repeat(" ", pad)
+	st := in.Styles().Blurred
+	if in.Focused() {
+		st = in.Styles().Focused
+	}
+	return in.View() + st.Placeholder.Render(strings.Repeat(" ", pad))
 }
 
 // minTyped is the fewest columns a value typed in place on a row keeps: a
@@ -95,7 +100,9 @@ func fitted(in textinput.Model, width int) int {
 }
 
 // typedView is a field typed in place on a selected row: width columns, its
-// cursor's cell included, on the row's background. The field is given its
+// cursor's cell included, on the row's background. The cursor's cell after
+// the text is one of the two blanks before a note, so the note stands where
+// it stands on the row not typed into (typedGap). The field is given its
 // width here, at each draw, and not when it is opened: a terminal resized
 // while it is typed redraws it at the new width. Its text scrolls so the
 // cursor stays in view, the end shown while the cursor is in the last
@@ -109,6 +116,10 @@ func typedView(in textinput.Model, width int, style func(lipgloss.Style) lipglos
 	in.SetStyles(st)
 	return inputView(in)
 }
+
+// typedGap is the blank between a field typed in place and its note: one,
+// as the field's last cell is its cursor's.
+const typedGap = " "
 
 // refit gives a field a width and scrolls its text under its cursor at
 // once, the end shown while the cursor is in the last width of it: a field
