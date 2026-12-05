@@ -54,7 +54,7 @@ func (m Model) handOverAssist() (tea.Model, tea.Cmd) {
 	var said bytes.Buffer
 	cmd := exec.Command(self, m.assistArgs()...)
 	cmd.Stderr = &said
-	return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
+	return m, execProcess(cmd, func(err error) tea.Msg {
 		return assistedMsg{err: assistErr(err, said.String())}
 	})
 }

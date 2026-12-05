@@ -1771,7 +1771,7 @@ func (m Model) action(msg keyPress) (tea.Cmd, bool) {
 		}
 		cmd := exec.Command(run.Argv[0], run.Argv[1:]...)
 		cmd.Dir = run.Dir
-		return tea.ExecProcess(cmd, func(err error) tea.Msg {
+		return execProcess(cmd, func(err error) tea.Msg {
 			run.Done(err)
 			return actedMsg{err: fail("action "+act.Name, p.Name, err)}
 		}), true
