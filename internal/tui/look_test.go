@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -66,6 +68,57 @@ func TestNoProjectsWrapsTheDirectoryAfterItsSlashes(t *testing.T) {
 		if strings.HasSuffix(strings.TrimRight(line, " "), "-") {
 			t.Errorf("line %q ends at a hyphen:\n%s", line, s)
 		}
+	}
+}
+
+// Where to add a project runs past a short terminal's body under the
+// built-in's row: ↓ and the wheel scroll it to its end, and ↑ back to the
+// row.
+func TestTheHintWhereToAddAProjectScrolls(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "a-configuration-directory", "deep-enough-to-wrap")
+	t.Setenv("REVIER_CONFIG_HOME", root)
+	_, _, c, _ := world(t, 1)
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"})
+	for _, width := range []int{40, 60, 80, 120} {
+		m := resize(refreshed(t, c, nil, stateWith(t, nil), nil).WithAssistant(builtin), width, 10)
+		for range 10 {
+			m, _ = press(m, "down")
+		}
+		if s := screen(m); !strings.Contains(s, "<name>.toml") {
+			t.Errorf("at %d, ↓ did not bring the end of the hint into view:\n%s", width, s)
+		}
+		for range 10 {
+			m, _ = press(m, "up")
+		}
+		if s := screen(m); !strings.Contains(s, string(config.Assistant)) {
+			t.Errorf("at %d, ↑ did not bring the built-in's row back:\n%s", width, s)
+		}
+		for range 10 {
+			m = wheel(m, 2, tea.MouseWheelDown)
+		}
+		if s := screen(m); !strings.Contains(s, "<name>.toml") {
+			t.Errorf("at %d, the wheel did not bring the end of the hint into view:\n%s", width, s)
+		}
+	}
+}
+
+// A terminal narrower than twenty columns wraps a sentence to its own width:
+// wrapped for twenty and cut at the edge, it lost words. The pane of a
+// project draws at every width down to one column.
+func TestANarrowTerminalWrapsToItsWidth(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	_, _, c, projects := world(t, 1)
+	for _, width := range []int{12, 16, 19} {
+		m := resize(refreshed(t, c, nil, stateWith(t, nil), nil), width, 30)
+		if s := strings.Join(strings.Fields(screen(m)), " "); !strings.Contains(s, "No projects configured. Add one as") {
+			t.Errorf("at %d, the sentence lost words:\n%s", width, screen(m))
+		}
+		fits(t, m, width)
+	}
+	for width := 1; width < 20; width++ {
+		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, 12)
+		m, _ = press(m, "alt+t")
+		fits(t, m, width)
 	}
 }
 

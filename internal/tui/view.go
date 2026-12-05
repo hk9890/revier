@@ -51,13 +51,14 @@ func (m Model) margins() (rows, cols int) {
 
 // inner is the size available inside the margin. The surface takes the whole
 // terminal: the rows are a grid, and the pane takes the
-// width the list does not.
+// width the list does not. The width is the terminal's, however narrow:
+// text wrapped for a wider one was cut at the terminal's edge, words lost.
 func (m Model) inner() (w, h int) {
 	mr, mc := m.margins()
 	w = m.width - 2*mc
 	h = m.height - 2*mr - chromeHeight
-	if w < 20 {
-		w = 20
+	if w < 1 {
+		w = 1
 	}
 	if h < 2 {
 		h = 2
@@ -550,6 +551,14 @@ func (m Model) noProjects() string {
 		lines = append(lines, say(th.Path, part))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// hint reports the list saying where to add a project: there is none, or the
+// built-in alone. The hint is text with no row to move to, and a path in it
+// runs past a short terminal's body, so the keys that move the list's cursor
+// and the wheel scroll it.
+func (m Model) hint() bool {
+	return m.dialog == dialogNone && !m.agents.shown && (len(m.projects) == 0 || m.onlyAssistant())
 }
 
 // onlyAssistant reports the built-in the one project there is.

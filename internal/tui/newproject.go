@@ -82,14 +82,31 @@ func (m Model) openCreate() (tea.Model, tea.Cmd) {
 	cmd := m.create.open()
 	m.toList()
 	m.dialog = dialogNew
+	m.body.SetYOffset(0)
 	return m, cmd
 }
 
 // createKey is every press on the new-project screen, and what it left for
 // the surface: the screen closed, or a project that is a row the moment it
-// lands, and is cloned when its folder is to come from a repository.
+// lands, and is cloned when its folder is to come from a repository. A step
+// with no row to choose is text, which ↑ and ↓ scroll: on a short terminal
+// it runs past the body. Each step is read from its top.
 func (m Model) createKey(msg keyPress) (tea.Model, tea.Cmd) {
+	if !m.create.choosing() {
+		switch {
+		case key.Matches(msg, m.keys.Up):
+			m.body.ScrollUp(1)
+			return m, nil
+		case key.Matches(msg, m.keys.Down):
+			m.body.ScrollDown(1)
+			return m, nil
+		}
+	}
+	step := m.create.step
 	res, cmd := m.create.key(m.surface(), msg)
+	if m.create.step != step {
+		m.body.SetYOffset(0)
+	}
 	m.err = res.err
 	if res.closed {
 		m.dialog = dialogNone
@@ -203,6 +220,12 @@ func (s *createScreen) rootKey(sf surface, msg keyPress) (createResult, tea.Cmd)
 		s.row = max(s.row-1, 0)
 	}
 	return res, nil
+}
+
+// choosing reports a step with rows to choose from, which ↑ and ↓ move
+// through.
+func (s *createScreen) choosing() bool {
+	return s.step != newMkdir && len(s.rows) > 0
 }
 
 // mkdirKey is the question whether to create the folder. Esc goes back to
@@ -543,7 +566,9 @@ func (s *createScreen) help(k keyMap, projects []core.Project) []key.Binding {
 	case s.step == newMkdir && isCloneURL(typed):
 		return []key.Binding{helpKey("enter", "clone"), back, k.Quit}
 	case s.step == newMkdir:
-		return []key.Binding{helpKey("enter", "create the folder"), back, k.Quit}
+		// One word, so a 40-column footer keeps esc: the screen says what
+		// is created.
+		return []key.Binding{helpKey("enter", "create"), back, k.Quit}
 	case s.step == newRoot:
 		return []key.Binding{helpKey("enter", "add the project"), helpKey("↑↓", "choose"), back, k.Quit}
 	case isFullPath(typed):
@@ -570,7 +595,8 @@ func (s *createScreen) pathFault(projects []core.Project) error {
 
 // screen is what stands in the list's place while the screen is up: what the
 // step is for, what Enter will write, and the rows to choose from. at is the
-// line of the chosen row, for the body to keep in view.
+// line of the chosen row, for the body to keep in view, and -1 with no row
+// chosen: the offset is then the reader's.
 func (s *createScreen) screen(sf surface) (text string, at int) {
 	th, w := sf.theme, sf.list
 	say := func(st lipgloss.Style, text string) string {
@@ -647,12 +673,11 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			lines = refused(err)
 		}
 	}
-	// A line said wraps, so the chosen row is found by the lines drawn. With
-	// no chosen row drawn, the top stays in view.
+	// A line said wraps, so the chosen row is found by the lines drawn.
 	head := strings.Join(append(lines, ""), "\n")
 	text = head + "\n" + choiceRows(th, rows, s.row, w)
 	if s.row < 0 || s.row >= len(rows) {
-		return text, 0
+		return text, -1
 	}
 	return text, strings.Count(head, "\n") + 1 + s.row
 }

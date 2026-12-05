@@ -252,7 +252,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// level with the list's rule, so the two columns read as one head.
 	b.WriteString(m.nameLine(v.Project.Name, w))
 	b.WriteString("\n")
-	b.WriteString(th.Border.Render(strings.Repeat("─", w)))
+	b.WriteString(th.Border.Render(strings.Repeat("─", max(w, 0))))
 	b.WriteString("\n")
 
 	// Before the first survey the view is the files' alone, and says nothing

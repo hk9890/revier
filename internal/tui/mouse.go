@@ -81,8 +81,8 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	// The help screen, a log line read in full and the filter screen have
 	// more lines than a short terminal holds, and no list rows: the wheel
 	// scrolls them. A click does nothing there but on a filter screen's tag
-	// (clickAction).
-	if m.dialog == dialogHelp || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogFilter {
+	// (clickAction). So does a step of the new-project screen with no rows.
+	if m.dialog == dialogHelp || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogFilter || m.dialog == dialogNew && !m.create.choosing() {
 		switch mouse.Button {
 		case tea.MouseWheelUp:
 			m.body.ScrollUp(1)
@@ -116,9 +116,17 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	switch mouse.Button {
 	case tea.MouseWheelUp:
-		m.bodyList().CursorUp()
+		if m.hint() {
+			m.body.ScrollUp(1)
+		} else {
+			m.bodyList().CursorUp()
+		}
 	case tea.MouseWheelDown:
-		m.bodyList().CursorDown()
+		if m.hint() {
+			m.body.ScrollDown(1)
+		} else {
+			m.bodyList().CursorDown()
+		}
 	case tea.MouseLeft:
 		index, ok := m.rowAt(mouse.X, mouse.Y)
 		if !ok {

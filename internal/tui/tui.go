@@ -1547,6 +1547,10 @@ func (m *Model) moveCursor(by int) {
 	case focusAgents:
 		m.pickAgent(m.acursor + by)
 	case focusList:
+		if m.hint() {
+			m.body.SetYOffset(m.body.YOffset() + by)
+			return
+		}
 		moveRow(&m.plist, by)
 	}
 }

@@ -218,3 +218,65 @@ func TestTheProjectScreensTargetNotesLineUp(t *testing.T) {
 		t.Errorf("the target notes start at columns %v, want one:\n%s", at, screen(m))
 	}
 }
+
+// A tag with no description keeps its count whole as a described one does:
+// its none is cut to the room a description has.
+func TestAnUndescribedTagRowKeepsItsCount(t *testing.T) {
+	for _, width := range []int{30, 40, 60, 80, 120} {
+		m, _ := taggedWorld(t, "")
+		m = resize(m, width, 60)
+		m, _ = press(m, "alt+c")
+		found := false
+		for _, l := range lines(m) {
+			if strings.HasPrefix(strings.TrimSpace(l), "go ") {
+				found = true
+				if !strings.HasSuffix(l, "1 project") {
+					t.Errorf("at %d, tag row %q does not end in its whole count", width, l)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("at %d, no go row:\n%s", width, screen(m))
+		}
+		fits(t, m, width)
+	}
+}
+
+// A long target name pads the short ones only as far as a third of the row,
+// so a short name keeps its note on a narrow row; where the row has room
+// for the long name the notes still line up.
+func TestALongTargetNameLeavesTheShortOnesTheirNote(t *testing.T) {
+	const shared = `[[target]]
+name = "w"
+  [target.command]
+  run = ["true"]
+
+[[target]]
+name = "web-of-the-shop-pulls"
+  [target.command]
+  run = ["true"]
+`
+	for _, width := range []int{40, 60, 80, 120} {
+		m, _ := targetsSurfaceOver(t, shared)
+		m = resize(m, width, 40)
+		m, _ = press(m, "alt+c")
+		at := map[int]bool{}
+		for _, l := range lines(m) {
+			name := strings.Fields(l)
+			if len(name) == 0 || name[0] != "w" && name[0] != "web-of-the-shop-pulls" {
+				continue
+			}
+			if name[0] == "w" && !strings.HasSuffix(l, "command: true") {
+				t.Errorf("at %d, row %q lost its note", width, l)
+			}
+			at[strings.Index(l, "command")] = true
+		}
+		if len(at) == 0 {
+			t.Fatalf("at %d, no target rows:\n%s", width, screen(m))
+		}
+		if width >= 80 && len(at) != 1 {
+			t.Errorf("at %d, the target notes start at columns %v, want one:\n%s", width, at, screen(m))
+		}
+		fits(t, m, width)
+	}
+}

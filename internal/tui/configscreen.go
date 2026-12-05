@@ -568,7 +568,7 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 	if cs.tform.open {
 		tat, _ = cs.tform.sharedAt(sf.targets)
 	}
-	names := targetNames(sf.targets)
+	names := targetNames(sf.targets, w)
 	for i, t := range sf.targets {
 		row(int(configRows)+i, keyLabel(t.Key), names[i], describeTarget(t), true)
 		if tat == i {
@@ -598,7 +598,7 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 	} else {
 		row(cs.addRow(sf), "+", "add an action", "run in the selected project, bound to a key", true)
 	}
-	cs.tagsScreen(sf, &b, heading, row)
+	cs.tagsScreen(sf, &b, heading, row, hover)
 	return b.String(), top, at
 }
 

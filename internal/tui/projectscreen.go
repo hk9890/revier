@@ -600,7 +600,7 @@ func (ps *projectScreen) screen(sf surface, hover int) (string, int) {
 	for i, pt := range ps.text.Targets {
 		targets[i] = pt.Target
 	}
-	names := targetNames(targets)
+	names := targetNames(targets, w)
 	for i, pt := range ps.text.Targets {
 		row(base+i, keyLabel(pt.Target.Key), names[i], sourceNote(pt.Source)+" · "+describeTarget(pt.Target), true)
 		if ps.tform.open && ps.formAt == i {
@@ -659,6 +659,9 @@ func (ps *projectScreen) rowAt(line int) (int, bool) {
 	return r, ok
 }
 
+// unset is what a settings row with an empty value shows.
+const unset = "none"
+
 // settingLine is one row of a settings screen: the cursor, the label, the
 // value and a note, lit across the width when the cursor is on it, and a step
 // below that when the pointer is (over). isKey is
@@ -677,7 +680,7 @@ func settingLine(th theme.Theme, sel, over bool, label, value, note string, w in
 	}
 	valueText := style(th.ProjectName).Render(value)
 	if value == "" && note != "" {
-		valueText = style(th.NameDim).Render("none")
+		valueText = style(th.NameDim).Render(unset)
 	}
 	line := cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
 	if note != "" {

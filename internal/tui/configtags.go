@@ -108,8 +108,8 @@ func (cs *configScreen) setFilter(typed string) error {
 }
 
 // tagsScreen is the Tags section, drawn with row as the screen's other
-// sections are.
-func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading func(string), row func(r int, label, value, note string, isKey bool)) {
+// sections are. hover is the row under the pointer.
+func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading func(string), row func(r int, label, value, note string, isKey bool), hover int) {
 	th, w := sf.theme, sf.list
 	heading(screenHeading(th, "Tags", w))
 	typed := func(r int, value, note string) (string, string) {
@@ -132,9 +132,15 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading func(
 		}
 		// The description is cut and not the count: a row's count is what
 		// tells it from the next, and a cut description says it goes on.
+		// The none of a row with no description is cut to the same room.
 		count := core.Count(r.count, "project")
 		room := w - lipgloss.Width(cursor(th, true)) - configLabelWidth - lipgloss.Width(count) - 2
-		value, note := typed(at, ellipsis(plain.Line(r.description), room), count)
+		described := ellipsis(plain.Line(r.description), room)
+		if r.description == "" {
+			style := rowStyle(th, cs.row == at && !cs.tform.open, at == hover)
+			described = style(th.NameDim).Render(ellipsis(unset, room))
+		}
+		value, note := typed(at, described, count)
 		row(at, ellipsis(label, configLabelWidth-1), value, note, false)
 	}
 }

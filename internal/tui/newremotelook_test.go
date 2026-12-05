@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/hosttest"
@@ -327,5 +328,43 @@ func TestAResizeKeepsTheCursorOfAFieldInView(t *testing.T) {
 	m = resize(m, 40, 20)
 	if q := query(m); !strings.Contains(q, "-end") || lipgloss.Width(q) > 40 {
 		t.Errorf("link name field = %q after the resize, want its end in view", q)
+	}
+}
+
+// The question whether to create a folder runs past a short terminal's body:
+// ↓ and the wheel scroll it to the project file Enter writes, ↑ back to its
+// top, and the footer keeps esc.
+func TestTheCreateQuestionScrollsToItsLastLine(t *testing.T) {
+	const name = "brand-new-folder-with-a-long-name"
+	file := name + ".toml"
+	for _, width := range []int{40, 60, 80, 120} {
+		m := newScreen(t, 1, width)
+		m = typeInto(m, filepath.Join(t.TempDir(), "a-folder-to-make-the-path-long", name))
+		m = step(resize(m, width, 10), "enter")
+		if s := screen(m); !strings.Contains(s, "This folder is not there") {
+			t.Fatalf("at %d, no question about the folder:\n%s", width, s)
+		}
+		if f := footer(m); !strings.Contains(f, "esc back") {
+			t.Errorf("at %d, footer = %q, want esc kept", width, f)
+		}
+		for range 10 {
+			m = step(m, "down")
+		}
+		if s := screen(m); !strings.Contains(s, file) {
+			t.Errorf("at %d, ↓ did not bring the project file into view:\n%s", width, s)
+		}
+		for range 10 {
+			m = step(m, "up")
+		}
+		if s := screen(m); !strings.Contains(s, "This folder is not there") {
+			t.Errorf("at %d, ↑ did not bring the question back:\n%s", width, s)
+		}
+		for range 10 {
+			m = wheel(m, 2, tea.MouseWheelDown)
+		}
+		if s := screen(m); !strings.Contains(s, file) {
+			t.Errorf("at %d, the wheel did not bring the project file into view:\n%s", width, s)
+		}
+		fits(t, m, width)
 	}
 }

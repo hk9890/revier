@@ -30,8 +30,10 @@ func (m *Model) syncBody() {
 	case dialogNew:
 		text, at := m.create.screen(m.surface())
 		m.body.SetContent(text)
-		m.body.SetYOffset(0)
-		m.follow(at, 1)
+		if at >= 0 {
+			m.body.SetYOffset(0)
+			m.follow(at, 1)
+		}
 		return
 	case dialogLink:
 		if m.link.list() == nil {
@@ -114,15 +116,20 @@ func (m *Model) syncBody() {
 	n := len(l.VisibleItems())
 	if n < 1 {
 		m.body.SetContent(m.empty())
-		m.body.SetYOffset(0)
+		if !m.hint() {
+			m.body.SetYOffset(0)
+		}
 		return
 	}
 	l.SetSize(m.listWidth(), n*itemHeight)
 	if l == &m.plist && m.onlyAssistant() {
+		// The one row is the top line, and the hint under it is the
+		// reader's to scroll.
 		m.body.SetContent(l.View() + "\n\n" + m.noProjects())
-	} else {
-		m.body.SetContent(wholeRows(l.View(), m.body.Height(), itemHeight))
+		m.placing = false
+		return
 	}
+	m.body.SetContent(wholeRows(l.View(), m.body.Height(), itemHeight))
 	// Each list places itself around a row it chose. A dialog's rows
 	// standing over a list are neither placed nor allowed to spend its
 	// placement.
