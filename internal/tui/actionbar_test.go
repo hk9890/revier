@@ -533,6 +533,55 @@ func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 	}
 }
 
+// A terminal too narrow for the rest of the buttons on one more line turns
+// through as many pages as they need. Every button is whole on one of them,
+// and the burger on the last turns the bar back to the first.
+func TestAVeryNarrowBarTurnsThroughEveryButtonWhole(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	for _, width := range []int{30, 40, 50, 60} {
+		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, 20)
+		mr, _ := margins(m)
+		first := barLine(m)
+
+		var seen strings.Builder
+		bar := first
+		for range 10 {
+			seen.WriteString(bar)
+			m = clickAt(m, column(bar, "≡"), mr)
+			bar = barLine(m)
+			if bar == first {
+				break
+			}
+		}
+		if bar != first {
+			t.Fatalf("at %d columns the burger never turned the bar back to %q", width, first)
+		}
+		for _, want := range []string{"agents alt+space", "new alt+n", "remote alt+r", "sessions alt+s", "config alt+c", "logs alt+l", "assist alt+a", "help alt+h"} {
+			if !strings.Contains(seen.String(), want) {
+				t.Errorf("at %d columns no page shows %q whole: %q", width, want, seen.String())
+			}
+		}
+	}
+}
+
+// Esc on a later page of the bar turns it back to the first, as it closes
+// an open menu, and does not leave the surface.
+func TestEscTurnsTheBarBackToItsFirstPage(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
+	mr, _ := margins(m)
+	first := barLine(m)
+
+	m = clickAt(m, column(first, "≡"), mr)
+	m, cmd := press(m, "esc")
+	if bar := barLine(m); bar != first {
+		t.Errorf("bar = %q after esc, want the first page %q", bar, first)
+	}
+	if cmd != nil {
+		t.Error("esc on a later page of the bar returned a command, want the surface to stay")
+	}
+}
+
 // The key that opens the help screen closes it, and a letter typed on it
 // does not reach the filter behind it.
 func TestAltHClosesTheHelpScreenAndFiltersNothing(t *testing.T) {

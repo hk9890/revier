@@ -176,11 +176,11 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		if m.over.index >= len(cells) {
 			return m, nil
 		}
-		// A button of the bar's second page runs from it, and the bar it
+		// A button of a later page of the bar runs from it, and the bar it
 		// leaves behind is the first again.
 		action := cells[m.over.index].action
 		if action.label != burgerLabel {
-			m.barMore = false
+			m.barTurn = 0
 		}
 		return action.run(m)
 	// A pane row is a project row's equal: one click puts the cursor on it,

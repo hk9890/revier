@@ -231,7 +231,7 @@ type Model struct {
 	aforced      bool                             // aanswered came from partialAnswers partial answers, so the pane's choice among equals is not kept
 	apartial     int                              // the partial answers in a row for the project under the cursor
 	mirror       mirror                           // the screen of the agent the pane shows, beside either list (mirror.go)
-	barMore      bool                             // the bar shows the buttons a narrow terminal has no room for beside the first ones
+	barTurn      int                              // the page of the bar in view, where a narrow terminal splits its buttons into pages
 	press        *press                           // where the left button went down, while it is down
 	sel          selection                        // the box a drag is selecting
 	copied       int                              // the characters the last selection copied, shown until the next press
@@ -922,6 +922,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		// Another width splits the buttons into other pages.
+		m.barTurn = 0
 		m.layout()
 		return m, nil
 	case detailsMsg:
@@ -1442,6 +1444,8 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.switchList()
 	case key.Matches(msg, m.keys.Back):
 		switch {
+		case m.barTurn != 0:
+			m.barTurn = 0
 		case m.field() != nil && m.field().Value() != "":
 			m.query(m.focus, "")
 		case m.focus != focusList:

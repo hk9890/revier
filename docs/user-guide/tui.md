@@ -15,8 +15,9 @@ the `revier list` table and exits.
 
 - **The top line** has a button for each thing that is not about one project:
   agents, new, remote, sessions, config, logs, assist and help. Each
-  button shows its key. In a narrow terminal the last buttons fold into `≡`;
-  their keys still work.
+  button shows its key. In a narrow terminal the last buttons fold into `≡`,
+  which turns the line to the next page of buttons, and from the last page
+  back to the first; their keys still work.
 - **The query line** filters the rows under it. At its right, the filter
   button shows the tag filter in force; see [Filter by tags](#filter-by-tags).
 - **The project list** is on the left. **The pane** on the right shows the
@@ -96,7 +97,7 @@ tags: to select by tags, use the filter.
 | del | Close the row: the project, the target or the agent. It asks first when this closes a whole project, a target that holds an agent, or an agent that works or waits for you. |
 | alt+del, alt+d | Delete the project file, or the target's entry in it. On a link, delete the link file alone: nothing on the host changes. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. An agent is in no file. |
 | alt+space | Switch between the project list and the [agent list](#the-agent-list) |
-| Esc | Clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
+| Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
 | ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. |
 
 While a shutdown, a close or a restore runs, the TUI shows each step as it

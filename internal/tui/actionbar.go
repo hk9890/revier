@@ -92,31 +92,52 @@ func (m Model) barLead() string {
 const burgerLabel = "≡"
 
 // barPage is the buttons on the bar now. A terminal wide enough has them
-// all. A narrower one has the first of them and the burger, which turns the
-// bar to the rest: a button cut at the edge cannot be pressed, and a line cut
-// in the middle of a label reads as broken. The burger has no key, because it
-// only leads to buttons that have theirs.
+// all. A narrower one splits them into pages, each as many whole buttons as
+// fit beside the burger, which turns the bar to the next page and from the
+// last back to the first: a button cut at the edge cannot be pressed, and a
+// line cut in the middle of a label reads as broken. The first page ends in
+// the burger; every other page starts with it, where the pointer that turned
+// the bar still is. The burger has no key, because it only leads to buttons
+// that have theirs.
 func (m Model) barPage() []barAction {
+	pages := m.barPages()
+	if len(pages) == 1 {
+		return pages[0]
+	}
+	burger := barAction{label: burgerLabel, run: Model.turnBar}
+	turn := m.barTurn % len(pages)
+	if turn == 0 {
+		return append(pages[0], burger)
+	}
+	return append([]barAction{burger}, pages[turn]...)
+}
+
+// barPages is the buttons split into the pages of a bar too narrow for all of
+// them, or one page with all of them. A page holds at least one button, so a
+// terminal narrower than one button and the burger still reaches every page.
+func (m Model) barPages() [][]barAction {
 	all := m.buttons()
 	w, _ := m.inner()
 	room := w - lipgloss.Width(m.barLead())
 	if barWidth(all) <= room {
-		return all
+		return [][]barAction{all}
 	}
-	burger := barAction{label: burgerLabel, run: Model.turnBar}
-	n := 0
-	for n < len(all) && barWidth(all[:n+1])+lipgloss.Width(barSeparator)+barWidth([]barAction{burger}) <= room {
-		n++
+	burger := barAction{label: burgerLabel}
+	var pages [][]barAction
+	for len(all) > 0 {
+		n := 1
+		for n < len(all) && barWidth(append(slices.Clone(all[:n+1]), burger)) <= room {
+			n++
+		}
+		pages = append(pages, slices.Clone(all[:n]))
+		all = all[n:]
 	}
-	if m.barMore {
-		return append([]barAction{burger}, all[n:]...)
-	}
-	return append(slices.Clone(all[:n]), burger)
+	return pages
 }
 
-// turnBar is the burger: the bar shows its other buttons.
+// turnBar is the burger: the bar shows its next page.
 func (m Model) turnBar() (tea.Model, tea.Cmd) {
-	m.barMore = !m.barMore
+	m.barTurn = (m.barTurn + 1) % len(m.barPages())
 	return m, nil
 }
 
