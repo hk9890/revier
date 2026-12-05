@@ -31,13 +31,6 @@ type resumeScreen struct {
 	unclean bool
 }
 
-// openUnclean puts the dialog up over the surface for an end with no
-// shutdown, offering s.
-func (m *Model) openUnclean(s session.Session) {
-	m.resume = resumeScreen{at: s.At, session: s, unclean: true}
-	m.dialog = dialogResume
-}
-
 // said is what a choice's log line adds after an end with no shutdown:
 // unclean true. Each choice on the start dialog writes one line:
 // "start dialog: restore", with the id of the session it restores,

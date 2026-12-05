@@ -3,6 +3,7 @@ package tui_test
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -172,5 +173,29 @@ func TestALinkedHostsAnswerDoesNotConfirmAShrink(t *testing.T) {
 	round()
 	if s, _ := seenOnDisk(t, root); len(s.Projects) != 1 {
 		t.Errorf("seen = %+v after a second survey here, want project-01 alone", s)
+	}
+}
+
+// A `revier shutdown` run elsewhere takes what was last seen off the disk.
+// Once the user starts fresh and opens the same set again, the surface writes
+// it again: a kill then still leaves a restore point.
+func TestTheSurfaceWritesTheSameSetAgainAfterAShutdownElsewhere(t *testing.T) {
+	root := t.TempDir()
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+	if _, ok := seenOnDisk(t, root); !ok {
+		t.Fatal("nothing written, want project-01's home")
+	}
+
+	shutDownAt(t, root, time.Now(), "")
+	forget(t, root)
+	m = seenSurvey(m)
+	if sub := lines(m)[2]; !strings.Contains(sub, "revier was shut down") {
+		t.Fatalf("subtitle = %q, want the dialog of the shutdown", sub)
+	}
+	m, _ = press(m, "esc")
+	seenSurvey(m)
+	if s, ok := seenOnDisk(t, root); !ok || len(s.Projects) != 1 {
+		t.Errorf("seen = %+v, %v after Start fresh, want project-01's home written again", s, ok)
 	}
 }

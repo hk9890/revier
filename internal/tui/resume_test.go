@@ -353,6 +353,23 @@ func TestTheStartDialogOffersWhatWasLastSeenAfterAnUncleanEnd(t *testing.T) {
 	}
 }
 
+// When the newest save holds what was last seen, the dialog offers that save
+// and still gives the time what was last seen last changed, not the save's.
+func TestTheDialogAfterAnUncleanEndGivesWhenTheSetLastChanged(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	held := saved(t, root, "", 10, homeOf("project-00"))
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+
+	if sub := lines(m)[2]; !strings.Contains(sub, "revier ended without a shutdown; last changed 2026-09-15 18:20.") {
+		t.Errorf("subtitle = %q, want the time what was last seen last changed", sub)
+	}
+	if p := pane(m); !strings.Contains(p, held.ID) {
+		t.Errorf("pane = %q, want the save %s offered", p, held.ID)
+	}
+}
+
 // After a full shutdown its own dialog comes up as before, and what was last
 // seen is not saved as a session.
 func TestAFullShutdownStillOpensItsOwnDialog(t *testing.T) {

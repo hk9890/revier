@@ -212,7 +212,7 @@ type Model struct {
 	shrink       session.Session                  // a survey that holds less than seen, written when the next survey agrees
 	checking     bool                             // the check for an end with no shutdown is out
 	recovered    bool                             // that check has answered, so what the surface sees is written
-	uncleanOffer *session.Session                 // what that check offers, until the surface is plain to show it
+	uncleanOffer *resumeScreen                    // the dialog that check offers, until the surface is plain to show it
 	onRecord     bool                             // a full shutdown is on record, from state: what is seen is not written
 	input        textinput.Model                  // the filter query, with its own cursor
 	over         hovered                          // what the pointer is on
@@ -1280,7 +1280,12 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 func (m *Model) keep(st *state.State) {
 	m.attached, m.bound, m.pending, m.late = st.Attached, st.Bound, st.Launch, st.Late
 	m.onRecord = st.ShutDown != nil
-	if sd := st.ShutDown; sd != nil && m.uncleanOffer != nil && sd.At.After(m.uncleanOffer.At) {
+	if m.onRecord {
+		// The shutdown took what was last seen off the disk, so the next
+		// survey after it ends writes again, also when it sees the same set.
+		m.seen, m.shrink = session.Session{}, session.Session{}
+	}
+	if sd := st.ShutDown; sd != nil && m.uncleanOffer != nil && sd.At.After(m.uncleanOffer.at) {
 		m.uncleanOffer = nil
 	}
 	switch sd := st.ShutDown; {

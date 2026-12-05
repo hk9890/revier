@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/app"
@@ -17,9 +19,10 @@ import (
 // state record takes the place of this file.
 
 // recoveredMsg is the check for an end with no shutdown, answered: the
-// session to offer when ok.
+// session to offer when ok, and when what was last seen last changed.
 type recoveredMsg struct {
 	offer session.Session
+	at    time.Time
 	ok    bool
 	err   error
 }
@@ -93,8 +96,8 @@ func (m *Model) keepSeen(surveyed bool) tea.Cmd {
 func (m Model) recover() tea.Cmd {
 	c, root, r := m.core, m.stateRoot, m.local
 	return func() tea.Msg {
-		offer, ok, err := app.Recover(c, root, r)
-		return recoveredMsg{offer: offer, ok: ok, err: err}
+		offer, at, ok, err := app.Recover(c, root, r)
+		return recoveredMsg{offer: offer, at: at, ok: ok, err: err}
 	}
 }
 
@@ -115,7 +118,7 @@ func (m *Model) takeRecovered(msg recoveredMsg) {
 	}
 	m.recovered, m.seen = true, session.Session{}
 	if msg.ok {
-		m.uncleanOffer = &msg.offer
+		m.uncleanOffer = &resumeScreen{at: msg.at, session: msg.offer, unclean: true}
 		m.offerUnclean()
 	}
 }
@@ -125,7 +128,7 @@ func (m *Model) takeRecovered(msg recoveredMsg) {
 // holds it back, not away: the next state read offers it again.
 func (m *Model) offerUnclean() {
 	if m.uncleanOffer != nil && m.plain() {
-		m.openUnclean(*m.uncleanOffer)
+		m.resume, m.dialog = *m.uncleanOffer, dialogResume
 		m.uncleanOffer = nil
 	}
 }
