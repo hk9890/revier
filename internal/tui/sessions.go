@@ -529,21 +529,31 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 	say := func(s lipgloss.Style, text string) string {
 		return sayIn(s, text, w)
 	}
-	running := 0
+	return say(th.NameDim, "Enter saves the projects open now") + "\n" +
+		say(th.Meta, core.Count(len(openHere(sf)), "project")+" open at the last survey") + "\n" +
+		say(th.Meta, "a restore finds the session by its name too")
+}
+
+// openHere is the projects a save records: those open at the last survey.
+func openHere(sf surface) []revier.ProjectName {
+	var open []revier.ProjectName
 	for _, v := range sf.views {
 		if heldHere(sf.settled.Attached, v) {
-			running++
+			open = append(open, v.Project.Name)
 		}
 	}
-	return say(th.NameDim, "Enter saves the projects open now") + "\n" +
-		say(th.Meta, core.Count(running, "project")+" open at the last survey") + "\n" +
-		say(th.Meta, "a restore finds the session by its name too")
+	return open
 }
 
 // detail is the pane on the screen: what the session under the cursor
 // holds, what the save that wrote it could not record, and what restoring it
-// would do here now, or the restore of it that runs.
+// would do here now, or the restore of it that runs. While the name is typed
+// the list of sessions is out of view, and the pane names the projects Enter
+// saves instead.
 func (sc *sessionsScreen) detail(sf surface) string {
+	if sc.naming {
+		return sc.savePlan(sf)
+	}
 	it, ok := sc.list.SelectedItem().(sessionItem)
 	if !ok {
 		return ""
@@ -595,6 +605,23 @@ func (sc *sessionsScreen) detail(sf surface) string {
 		restoreSteps(sf, &b, sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects), w, true)
 		say(th.Meta, "\nEnter: restore")
 	}
+	return b.String()
+}
+
+// savePlan is the pane of the name step: the projects Enter saves.
+func (sc *sessionsScreen) savePlan(sf surface) string {
+	th, w := sf.theme, sf.pane
+	var b strings.Builder
+	b.WriteString(th.Header.Render(ellipsis("New session", w)) + "\n")
+	b.WriteString(heading(th, "Saves", w))
+	open := openHere(sf)
+	if len(open) == 0 {
+		b.WriteString(hang("", "nothing is open", w, th.Meta) + "\n")
+	}
+	for _, name := range open {
+		b.WriteString(hang("", ellipsis(string(name), w), w, th.ProjectName) + "\n")
+	}
+	b.WriteString(hang("", "\nEnter: save", w, th.Meta) + "\n")
 	return b.String()
 }
 

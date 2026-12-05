@@ -397,3 +397,26 @@ func TestOneClickOnTheSaveButtonAsksForTheName(t *testing.T) {
 		t.Errorf("top line = %q after a click on save, want the name step", bar)
 	}
 }
+
+// While the name is typed, the pane names the projects Enter saves, and no
+// longer the restore plan of a session the name step hides.
+func TestTheNameStepPaneNamesWhatEnterSaves(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := stateWith(t, nil)
+	saved(t, root, "work", 10, homeOf("project-00"))
+	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m, _ = press(m, "alt+s")
+	m, _ = press(m, "alt+s")
+
+	body := pane(m)
+	for _, want := range []string{"Saves", "project-01", "Enter: save"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("pane = %q, want %q", body, want)
+		}
+	}
+	for _, gone := range []string{"Restore plan", "Enter: restore", "project-00"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("pane = %q, want no %q", body, gone)
+		}
+	}
+}
