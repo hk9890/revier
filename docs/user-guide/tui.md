@@ -17,7 +17,8 @@ the `revier list` table and exits.
   agents, new, remote, sessions, config, logs, assist and help. Each
   button shows its key. In a narrow terminal the last buttons fold into `≡`;
   their keys still work.
-- **The query line** filters the rows under it.
+- **The query line** filters the rows under it. At its right, the filter
+  button shows the tag filter in force; see [Filter by tags](#filter-by-tags).
 - **The project list** is on the left. **The pane** on the right shows the
   project under the cursor.
 - **The footer** shows the keys for where the cursor is. An error replaces
@@ -55,7 +56,8 @@ Under it the pane shows the project's status, path, git URL and
 
 The tags take one line. When they do not fit, the line ends in how many more
 there are, or a tag too long for the line ends in …: click it to show every
-tag whole, and click it again to close it.
+tag whole, with the description [`tags.md`](configuration.md#tagsmd) gives
+it, and click it again to close it.
 
 When a file does not load or a host does not answer, the pane gives the
 reason. When the project directory is missing and the project has a
@@ -80,7 +82,8 @@ bar marks it, so you see which project and which agent the pane shows.
 
 Type to filter the project list or the Agents, where the cursor is. The
 Targets have no filter. The match is fuzzy. The TUI has no single-letter
-keys, so every letter goes to the query.
+keys, so every letter goes to the query. The query matches names, not
+tags: to select by tags, use the filter.
 
 | Key | Does |
 |---|---|
@@ -123,9 +126,33 @@ scrolls the pane or an agent's terminal. A drag copies the text of a box to the
 clipboard (OSC 52, works over ssh). Use shift+drag for the terminal's own
 selection.
 
+## Filter by tags
+
+The filter shows only the projects whose tags match an expression, such as
+`type=work and not kind=poc`, and the agent list (alt+space) shows only the
+agents of those projects. The TUI starts with your default filter, if you
+set one, and the filter button at the right of the query line shows the
+filter in force.
+
+Click the button, or press the filter screen's key (see [Screens](#screens)),
+to change it:
+
+- Type an expression. The screen shows an error at the place it stops, and
+  how many projects match, as you type.
+- The screen lists the keys and values in use or described, with their
+  descriptions. Pick one to insert it.
+- Enter applies the filter, and alt+s saves it as the default filter. Esc
+  leaves the filter as it was.
+
+A project with an agent that waits for you always shows, and so does that
+agent on the agent list, so that the filter never hides what needs you. Its
+name is in italics. The language
+is in [Filter expressions](configuration.md#filter-expressions).
+
 ## The agent list
 
-Press alt+space to see every agent of every open project. In the popup, press
+Press alt+space to see every agent of every open project the
+[filter](#filter-by-tags) shows. In the popup, press
 the trigger key instead. In a terminal of your own, the trigger key opens the
 popup; where the trigger key is alt+space, click `agents` in the top line.
 Working agents are on top, then the agents that wait for you, then those in
@@ -222,10 +249,11 @@ Each screen takes the place of the list. Esc goes back one step.
 |---|---|---|
 | alt+n | new | Add a project. Type a path, a name, or a git URL to clone. |
 | alt+r | remote | The machines you added, each with its revier version. Pick a machine, a project, a name to link a project there. On the screen, alt+n adds a machine from `~/.ssh/config` and alt+d removes one. See [links.md](links.md). |
-| alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. |
+| alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
 | alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s, or shut down with alt+q. The cursor starts on the session `revier session restore` opens. Its top line has the save and shutdown buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+q | shutdown | Close every project or one. It shows the plan and saves the session first. It belongs to the sessions screen; alt+q opens it from the project list too, and Esc goes back to where you opened it. |
-| alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. |
+| alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. Its Tags section sets the default filter, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. |
+| alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
 | alt+h | help | Every key the TUI knows, including your target keys and actions |
 | alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first. When the footer shows an error, the cursor starts on the newest line the TUI wrote by the time of that error, which is usually the error's own. Enter, or a click, shows every field of a line. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. A linked project's operations are in the log of its host. |

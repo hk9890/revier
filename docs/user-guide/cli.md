@@ -20,7 +20,8 @@ in full.
 | `revier popup` | The TUI in a kitty window of its own. |
 | `revier list` | Print every project, its state, agents and targets. |
 | `revier tag` | Set, remove or print the tags of a project, or of every project `-t` or `--match` selects. See [Tag projects](projects.md#tag-projects). |
-| `revier tags` | Print every tag the project files carry, and the projects that carry each. |
+| `revier tags` | Print every tag in use or described in [`tags.md`](configuration.md#tagsmd), the projects that carry each, and its description. |
+| `revier tags doc` | Print `tags.md`. |
 | `revier new` | Write a project file for the current directory. |
 | `revier rename <old> <new>` | Give a closed project a new name. See [Projects](projects.md). |
 | `revier open` | Run-or-raise the project's workspace. |
@@ -57,7 +58,9 @@ host, `revier _hc-attach` is what a kitty window over hc runs, and
 Commands print tables for a person. `revier list`, `revier session list`,
 `revier state`, `revier tags`, `revier agent wait` and the `revier setup`
 commands take `--json` for a script. `revier events` always prints JSON.
-Warnings and errors go to stderr, so stdout stays clean.
+Warnings and errors go to stderr, so stdout stays clean. When a tag filter
+selects the projects of `revier list` or `revier each`, one line on stderr
+names it, so a script or an agent knows the list is partial.
 
 The TARGETS column of `revier list` marks each target: `*` open, `x` no host
 on this machine can open it, `!` its configuration is refused (`revier

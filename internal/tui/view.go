@@ -13,6 +13,7 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/logging"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -73,9 +74,12 @@ func (m *Model) layout() {
 	if m.paneWidth() > 0 {
 		query = m.listWidth()
 	}
-	m.input.SetWidth(query - lipgloss.Width(promptMark) - 2)
-	m.link.query.SetWidth(m.input.Width())
+	m.link.query.SetWidth(query - lipgloss.Width(promptMark) - 2)
+	// The two lists' queries end where the filter button starts.
+	button := lipgloss.Width(m.filterButton(m.filterButtonRoom())) + 1
+	m.input.SetWidth(max(query-lipgloss.Width(promptMark)-2-button, 1))
 	m.agents.query.SetWidth(m.input.Width())
+	m.fscreen.input.SetWidth(w - lipgloss.Width(promptMark) - 2)
 	// The lists are sized by syncBody, which gives them room for every row
 	// they hold; this viewport is the part of that the screen shows.
 	m.body.SetWidth(m.listWidth())
@@ -124,9 +128,9 @@ func (m Model) draw() string {
 	// rule can be a column short of a total the rows have the room for; it
 	// leaves that total off and keeps the rest. The line over the rule stops
 	// where the rule does, so its text does not run into the border either.
-	list, rule := m.listWidth(), m.listWidth()-1
+	list, rule := m.listWidth(), m.headWidth()
 	if m.paneWidth() == 0 {
-		list, rule = w, w
+		list = w
 	}
 	// A screen of sections under headings with rules of their own has no
 	// rule under its subtitle: two rules a line apart read as a box with
@@ -182,10 +186,23 @@ func (m Model) top() string {
 		name = "Welcome back"
 	case dialogLogs:
 		name = "Logs"
+	case dialogFilter:
+		name = "Filter the projects by their tags"
 	default:
 		return m.bar()
 	}
 	return " " + m.theme.Header.Render(name)
+}
+
+// headWidth is the columns of the query line and the rule under it: the
+// list's, a column short of the pane's border, or the whole width where no
+// pane stands beside the list.
+func (m Model) headWidth() int {
+	if m.paneWidth() == 0 {
+		w, _ := m.inner()
+		return w
+	}
+	return m.listWidth() - 1
 }
 
 // topLine is the whole first line: what the surface or the dialog puts there,
@@ -271,11 +288,13 @@ func (m Model) subtitle() string {
 		return " " + m.theme.Meta.Render(m.resumeTitle())
 	case dialogLogs:
 		return m.logs.subtitle(m.surface())
+	case dialogFilter:
+		return " " + inputView(m.fscreen.input)
 	}
 	if m.agents.shown {
-		return " " + m.fieldView(m.agents.query, focusList)
+		return " " + m.withFilterButton(m.fieldView(m.agents.query, focusList))
 	}
-	return " " + m.fieldView(m.input, focusList)
+	return " " + m.withFilterButton(m.fieldView(m.input, focusList))
 }
 
 // rule separates the query from the rows it filters, and says how many of
@@ -372,21 +391,27 @@ func (m Model) ruleCount() string {
 		return th.NameDim.Render(core.Count(len(m.sessions.list.Items()), "session"))
 	case m.dialog == dialogLogs:
 		return th.NameDim.Render(m.logs.count())
+	case m.dialog == dialogFilter:
+		return th.NameDim.Render(m.filterCount())
 	case m.dialog == dialogNew, m.dialog == dialogConfig, m.dialog == dialogProject, m.dialog == dialogHelp, m.dialog == dialogSessions, m.dialog == dialogShutdown,
 		m.dialog == dialogResume:
 		return ""
 	case !m.ready():
 		return th.NameDim.Render("surveying")
 	case m.agents.shown:
-		return th.NameDim.Render(rowCount(m.agents.filter, len(m.agents.list.VisibleItems()), len(m.agents.list.Items())))
+		all := 0
+		for _, v := range m.views {
+			all += len(v.Agents)
+		}
+		return th.NameDim.Render(rowCount(m.agents.filter != "" || !m.tagFilter.Empty(), len(m.agents.list.VisibleItems()), all))
 	}
-	return th.NameDim.Render(rowCount(m.filter, len(m.plist.VisibleItems()), len(m.views)))
+	return th.NameDim.Render(rowCount(m.filter != "" || !m.tagFilter.Empty(), len(m.plist.VisibleItems()), len(m.views)))
 }
 
-// rowCount is the rule's count: all the rows, or under a query the rows it
-// left out of all of them.
-func rowCount(query string, shown, all int) string {
-	if query == "" {
+// rowCount is the rule's count: all the rows, or where a query or the tag
+// filter narrows them, the rows left out of all of them.
+func rowCount(narrowed bool, shown, all int) string {
+	if !narrowed {
 		return fmt.Sprint(all)
 	}
 	return fmt.Sprintf("%d/%d", shown, all)
@@ -462,10 +487,14 @@ func (m Model) empty() string {
 		return ""
 	case m.agents.shown && m.agents.filter != "":
 		return say(th.NameDim, fmt.Sprintf("No agent matches %q.", m.agents.filter))
+	case m.agents.shown && !m.tagFilter.Empty():
+		return say(th.NameDim, fmt.Sprintf("No agent runs in an open project the filter %s selects.", plain.Line(m.tagFilter.String())))
 	case m.agents.shown:
 		return say(th.NameDim, "No agent runs in an open project.")
 	case len(m.projects) == 0:
 		return m.noProjects()
+	case m.filter == "" && !m.tagFilter.Empty():
+		return say(th.NameDim, fmt.Sprintf("No project holds the filter %s. %s changes it.", plain.Line(m.tagFilter.String()), filterKey))
 	default:
 		return say(th.NameDim, fmt.Sprintf("No project matches %q.", m.filter))
 	}
@@ -588,6 +617,9 @@ func (m Model) footer() string {
 	if m.dialog == dialogLogs {
 		return " " + m.keyLine(m.logs.help(m.keys))
 	}
+	if m.dialog == dialogFilter {
+		return " " + m.keyLine(m.fscreen.help(m.keys))
+	}
 	if m.dialog == dialogShutdown && m.shut.quitting {
 		return " " + m.keyLine([]key.Binding{helpKey("any key", "quit")})
 	}
@@ -612,7 +644,7 @@ func (m Model) footer() string {
 	}
 	// Last, so a narrow footer cuts the file keys and not the row's own
 	// target keys: those change from row to row, and these never do.
-	keys = append(keys, m.keys.Close, m.keys.Edit, m.keys.Delete, m.keys.Quit)
+	keys = append(keys, m.keys.Close, m.keys.Edit, m.keys.Delete, m.keys.Filter, m.keys.Quit)
 	return " " + m.keyLine(keys)
 }
 

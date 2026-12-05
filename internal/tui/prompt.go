@@ -36,6 +36,7 @@ func styleField(in *textinput.Model, th theme.Theme) {
 		state.Prompt = th.Accent
 		state.Text = th.ProjectName
 		state.Placeholder = th.NameDim
+		state.Suggestion = th.NameDim
 	}
 	st.Cursor.Color = th.Accent.GetForeground()
 	in.SetStyles(st)

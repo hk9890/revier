@@ -35,6 +35,7 @@ type keyMap struct {
 	Switch   key.Binding
 	Shutdown key.Binding
 	Logs     key.Binding
+	Filter   key.Binding
 
 	// actions are the configured action keys, in configuration order.
 	actions []key.Binding
@@ -81,6 +82,9 @@ func newKeyMap(actions []config.Action) keyMap {
 		Shutdown: key.NewBinding(key.WithKeys(shutdownBarKey), key.WithHelp(shutdownBarKey, "shutdown")),
 		// The log is read from every screen, so its key is on no bar.
 		Logs: key.NewBinding(key.WithKeys(logsKey), key.WithHelp(logsKey, "logs")),
+		// The filter narrows both lists, so its key is the surface's, beside
+		// the button at the end of the query line.
+		Filter: key.NewBinding(key.WithKeys(filterKey), key.WithHelp(filterKey, "filter")),
 	}
 	for _, act := range actions {
 		if act.Refused != nil {
@@ -124,7 +128,7 @@ func (k keyMap) claims(c core.Chord) bool {
 
 // own is every binding of the surface's own, the action bar's aside.
 func (k keyMap) own() []key.Binding {
-	return []key.Binding{k.Up, k.Down, k.Home, k.End, k.PageUp, k.PageDown, k.Enter, k.Next, k.Prev, k.Back, k.Quit, k.Edit, k.Close, k.Delete, k.Targets, k.Switch, k.Shutdown}
+	return []key.Binding{k.Up, k.Down, k.Home, k.End, k.PageUp, k.PageDown, k.Enter, k.Next, k.Prev, k.Back, k.Quit, k.Edit, k.Close, k.Delete, k.Targets, k.Switch, k.Shutdown, k.Filter}
 }
 
 // helpFor is the footer for a focus. Enter means something different in each
@@ -185,6 +189,7 @@ const (
 	configOnFormPanel // the target form's cursor is on a panel
 	configOnFormHome  // the target form's cursor is on the home flag
 	configInTargetForm
+	configOnText // a row whose value Enter types in place
 )
 
 // helpForConfig is the footer on the config screen.
@@ -201,6 +206,8 @@ func (k keyMap) helpForConfig(h configHelp) []key.Binding {
 		}
 	case configOnAdd:
 		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "add"), helpKey("esc", "back"), k.Quit}
+	case configOnText:
+		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "edit"), helpKey("esc", "back"), k.Quit}
 	case configInTargetForm:
 		return []key.Binding{helpKey("enter", "save"), helpKey("↑↓", "move"), helpKey("esc", "cancel"), k.Quit}
 	case configOnFormHome:

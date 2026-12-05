@@ -16,6 +16,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/runlog"
 	"github.com/hk9890/revier/internal/shell"
 	"github.com/hk9890/revier/internal/state"
@@ -25,7 +26,7 @@ import (
 const eachUsage = `revier each - run one command in every project's directory
 
 usage:
-  revier each [-t key=value].. [--filter '<sh>'] [-n] -- <cmd> [args...]
+  revier each [-t key=value].. [--filter '<expr>'] [--default-filter] [--test '<sh>'] [-n] -- <cmd> [args...]
   revier each log                          past runs, newest first
   revier each log <run>                    how each project ended
   revier each log <run> <project>          what the command printed there
@@ -33,13 +34,21 @@ usage:
   -t, --tag key=value
                    only the projects that carry the tag; given again, only
                    those that carry every one. 'revier tags' lists them.
-  --filter '<sh>'  a shell test run in each directory; the command runs only
+  --filter '<expr>'
+                   only the projects a tag expression selects:
+                   'type=work and (lang=go or lang=rust) and not kind=poc'.
+                   key!=value also holds where the key is missing, and a key
+                   alone where it is there with any value.
+  --default-filter also apply [filter] default of config.toml
+  --test '<sh>'    a shell test run in each directory; the command runs only
                    where it exits 0. 'test -d .git' selects the repositories.
   -n, --dry-run    print the selection and run nothing
 
-A project whose directory does not exist is skipped, and so is one whose
-directory an earlier project has. Projects run one at a time, and each one's
-output goes to a file under the state directory rather than to the terminal.
+-t, --filter and --default-filter hold together, and a run they select from
+names its filter in one line on stderr. A project whose directory does not
+exist is skipped, and so is one whose directory an earlier project has.
+Projects run one at a time, and each one's output goes to a file under the
+state directory rather than to the terminal.
 `
 
 // errEachFailed means the command failed in at least one project. The summary
@@ -74,12 +83,12 @@ func cmdEach(w io.Writer, args []string) error {
 	argv := args[sep+1:]
 
 	fs := flag.NewFlagSet("each", flag.ContinueOnError)
-	filter := fs.String("filter", "", "a shell test; run only where it exits 0")
+	test := fs.String("test", "", "a shell test; run only where it exits 0")
 	var dry bool
 	fs.BoolVar(&dry, "dry-run", false, "print the selection and run nothing")
 	fs.BoolVar(&dry, "n", false, "print the selection and run nothing (shorthand)")
-	var tags tagFlags
-	tags.register(fs)
+	var sel selection
+	sel.register(fs)
 	pos, err := parseArgs(fs, args[:sep])
 	if err != nil {
 		return err
@@ -97,17 +106,15 @@ func cmdEach(w io.Writer, args []string) error {
 		return err
 	}
 	warnProblems(cfg, projects)
-	// A project without the tags is not left out of the run, as a filtered
-	// one is: it was never in it, so it has no line.
-	if len(tags) > 0 {
-		projects = core.WithTags(projects, tags)
-		if len(projects) == 0 {
-			return fmt.Errorf("each: no project has the tags %s", tags.String())
-		}
+	// A project the tag filter leaves out is not skipped, as one that fails
+	// the --test is: it was never in the run, so it has no line.
+	projects, tagFilter, err := sel.apply(cfgRoot, cfg, projects)
+	if err != nil {
+		return fmt.Errorf("each: %w", err)
 	}
 	var keep func(string) bool
-	if *filter != "" {
-		keep = shellTest(*filter)
+	if *test != "" {
+		keep = shellTest(*test)
 	}
 	picks := core.Select(projects, directory, keep)
 	width := nameWidth(picks)
@@ -132,7 +139,7 @@ func cmdEach(w io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	r, err := runlog.Start(stateRoot, argv, *filter, tags.words(), time.Now())
+	r, err := runlog.Start(stateRoot, argv, *test, tagFilter.String(), time.Now())
 	if err != nil {
 		return err
 	}
@@ -174,7 +181,7 @@ func directory(path string) (string, bool) {
 	return real, err == nil && info.IsDir()
 }
 
-// shellTest is the --filter: the snippet run by sh in the directory, keeping it
+// shellTest is the --test: the snippet run by sh in the directory, keeping it
 // on exit 0. What it prints is not kept; it is a question, not a command.
 func shellTest(test string) func(dir string) bool {
 	return func(dir string) bool {
@@ -381,17 +388,22 @@ func cmdEachLog(w io.Writer, args []string) error {
 	}
 }
 
-// runCommand is how a run is named in a listing: what it ran, the tags and
-// the filter that chose where, and whether it got to the end. Each word is quoted as a shell
-// reads it back, and the command always follows "--", so the line pasted
-// after `revier each` runs the same command again.
+// runCommand is how a run is named in a listing: what it ran, the tag filter
+// and the shell test that chose where, and whether it got to the end. Each
+// word is quoted as a shell reads it back, and the command always follows
+// "--", so the line pasted after `revier each` runs the same command again.
+// The tag filter is the one the run applied, a default included, so the line
+// asks for no --default-filter that may have changed since.
 func runCommand(r runlog.Run) string {
 	var words []string
 	for _, t := range r.Tags {
 		words = append(words, "-t", shell.Quote(t))
 	}
+	if r.TagFilter != "" {
+		words = append(words, "--filter", plain.Line(shell.Quote(r.TagFilter)))
+	}
 	if r.Filter != "" {
-		words = append(words, "--filter", shell.Quote(r.Filter))
+		words = append(words, "--test", shell.Quote(r.Filter))
 	}
 	words = append(words, "--")
 	for _, w := range r.Argv {

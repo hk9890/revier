@@ -279,7 +279,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	m.tagspan = lineSpan{}
 	if tags := core.SortedTags(v.Project.Tags); len(tags) > 0 {
 		start := strings.Count(b.String(), "\n")
-		row, toggles := tagsRow(th, tags, w, m.tagsOpen, m.over.kind == hoverTags)
+		row, toggles := tagsRow(th, tags, m.tagDoc, w, m.tagsOpen, m.over.kind == hoverTags)
 		b.WriteString(row)
 		if toggles {
 			m.tagspan = lineSpan{start: start, end: strings.Count(b.String(), "\n")}

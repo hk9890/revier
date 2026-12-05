@@ -28,6 +28,10 @@ type projectItem struct {
 	held bool
 	// builtin is the project revier builds in, which no file declares.
 	builtin bool
+	// outside is a project the tag filter hides, listed because an agent
+	// there waits for the user, or because the surface wrote it or starts
+	// on it.
+	outside bool
 }
 
 // FilterValue is what the fuzzy filter matches. Only the name: a path or an
@@ -137,6 +141,9 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// A row linked already is one Enter has nothing to do on.
 	if linked {
 		name = th.NameDim
+	}
+	if p, ok := it.(projectItem); ok && p.outside {
+		name = th.Outside
 	}
 	if cur {
 		name = name.Bold(true)
@@ -519,12 +526,12 @@ func statusStyle(th theme.Theme, s revier.Status) lipgloss.Style {
 	}
 }
 
-// reload puts the current survey into the project list, keeping the filter and
-// the selected project across the refresh. Selection is restored by name:
-// attention sorting moves rows, so holding the index would move the cursor to
-// a different project while the user was reading it. A project that closed is
-// the exception: its row goes down among the stopped ones, and the cursor
-// keeps its place.
+// reload puts the current survey into the project list, as the tag filter
+// shows it, keeping the query and the selected project across the refresh.
+// Selection is restored by name: attention sorting moves rows, so holding the
+// index would move the cursor to a different project while the user was
+// reading it. A project that closed is the exception: its row goes down among
+// the stopped ones, and the cursor keeps its place.
 func (m *Model) reload() {
 	was, hadSelection := m.plist.SelectedItem().(projectItem)
 	at := m.plist.Index()
@@ -533,7 +540,11 @@ func (m *Model) reload() {
 	groups := make([]int, 0, len(m.views))
 	builtin := m.isAssistant(m.assistant.Name)
 	for _, v := range m.views {
-		items = append(items, projectItem{view: v, unsurveyed: !m.surveyed, held: m.heldHere(v), builtin: builtin && v.Project.Name == m.assistant.Name})
+		show, outside := m.shows(v)
+		if !show {
+			continue
+		}
+		items = append(items, projectItem{view: v, unsurveyed: !m.surveyed, held: m.heldHere(v), builtin: builtin && v.Project.Name == m.assistant.Name, outside: outside})
 		groups = append(groups, m.need(v))
 	}
 	m.plist.Filter = ranked(func(i int) int { return groups[i] })

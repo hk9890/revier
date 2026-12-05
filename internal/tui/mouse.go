@@ -78,10 +78,11 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if mouse.Button == tea.MouseLeft {
 		m.press = &press{at: *m.cell, over: m.over}
 	}
-	// The help screen and a log line read in full have no rows, and more
-	// lines than a short terminal holds: the wheel scrolls them, and a click
-	// does nothing.
-	if m.dialog == dialogHelp || m.dialog == dialogLogs && m.logs.reading {
+	// The help screen, a log line read in full and the filter screen have
+	// more lines than a short terminal holds, and no list rows: the wheel
+	// scrolls them. A click does nothing there but on a filter screen's tag
+	// (clickAction).
+	if m.dialog == dialogHelp || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogFilter {
 		switch mouse.Button {
 		case tea.MouseWheelUp:
 			m.body.ScrollUp(1)
@@ -156,8 +157,14 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 	if m.over != p.over {
 		return m, nil
 	}
-	if m.over.kind == hoverFooter {
+	switch m.over.kind {
+	case hoverFooter:
 		return m.openLogs()
+	case hoverTagRow:
+		if rows := m.surface().catalog(); m.over.index < len(rows) {
+			m.fscreen.add(rows[m.over.index])
+		}
+		return m, nil
 	}
 	if !m.hasRows() {
 		return m, nil
@@ -198,6 +205,8 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		return m.focusOn(focus(m.over.index)), nil
 	case hoverName:
 		return m.openProject()
+	case hoverFilter:
+		return m.openFilter()
 	case hoverTags:
 		m.tagsOpen = !m.tagsOpen
 		return m, nil
