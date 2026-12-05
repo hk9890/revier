@@ -87,6 +87,26 @@ func TestTheSessionsScreenShowsWhyAnUnnamedSessionWasSaved(t *testing.T) {
 	}
 }
 
+// A long session name takes the room its row has: the column stopped at 24
+// cells with thirty free after it.
+func TestALongSessionNameTakesTheRoomItsRowHas(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := stateWith(t, nil)
+	const name = "a-very-long-session-name-to-check"
+	if _, _, err := session.Save(root, session.Session{
+		Name: name, At: time.Date(2026, 9, 15, 18, 0, 0, 0, time.Local), Projects: []session.Project{homeOf("project-00")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, width := range []int{80, 120} {
+		m := resize(refreshed(t, c, projects, root, nil), width, 30)
+		m, _ = press(m, "alt+s")
+		if row := rows(m)[0]; !strings.Contains(row, name) {
+			t.Errorf("at %d, row = %q, want the name whole", width, row)
+		}
+	}
+}
+
 // With nothing saved the screen says how to save.
 func TestTheSessionsScreenWithNoneSaysHowToSave(t *testing.T) {
 	_, _, c, projects := world(t, 2)

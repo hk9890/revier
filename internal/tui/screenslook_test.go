@@ -198,6 +198,11 @@ func TestATagSuggestionUnderTheLastRowIsInView(t *testing.T) {
 	if !strings.Contains(screen(m), "tab type=") {
 		t.Errorf("the suggestion is not in view:\n%s", screen(m))
 	}
+	// type= and type=work start with ty: one other is offered, said in the
+	// singular.
+	if s := screen(m); !strings.Contains(s, "↑↓ 1 other") || strings.Contains(s, "1 others") {
+		t.Errorf("the suggestion does not count the one other in the singular:\n%s", s)
+	}
 }
 
 // The project screen's target rows pad each name to the widest, so the notes
@@ -242,9 +247,10 @@ func TestAnUndescribedTagRowKeepsItsCount(t *testing.T) {
 	}
 }
 
-// A long target name pads the short ones only as far as a third of the row,
-// so a short name keeps its note on a narrow row; where the row has room
-// for the long name the notes still line up.
+// A long target name pads the short ones only as far as a third of the row
+// where the whole pad would cut a short one's note, so a short name keeps its
+// note on a narrow row; where every row has room for the pad the notes line
+// up, a name longer than a third of the row included.
 func TestALongTargetNameLeavesTheShortOnesTheirNote(t *testing.T) {
 	const shared = `[[target]]
 name = "w"
@@ -252,7 +258,7 @@ name = "w"
   run = ["true"]
 
 [[target]]
-name = "web-of-the-shop-pulls"
+name = "web-of-the-shop-pulls-and-merges"
   [target.command]
   run = ["true"]
 `
@@ -263,7 +269,7 @@ name = "web-of-the-shop-pulls"
 		at := map[int]bool{}
 		for _, l := range lines(m) {
 			name := strings.Fields(l)
-			if len(name) == 0 || name[0] != "w" && name[0] != "web-of-the-shop-pulls" {
+			if len(name) == 0 || name[0] != "w" && name[0] != "web-of-the-shop-pulls-and-merges" {
 				continue
 			}
 			if name[0] == "w" && !strings.HasSuffix(l, "command: true") {

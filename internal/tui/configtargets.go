@@ -345,7 +345,7 @@ func formInput(th theme.Theme, placeholder string) textinput.Model {
 // cursor is in is typed in place, as wide as the row leaves it; the note
 // gives way when the field needs the room. Another field shows its text, or
 // its placeholder, with its note two columns after it, or in its place
-// when it is empty.
+// when it is empty. A note the row would cut to a fragment is left out.
 func formLine(th theme.Theme, lead string, sel bool, label string, in *textinput.Model, value, note string, w int) string {
 	style := rowStyle(th, sel, false)
 	labelStyle := th.Label
@@ -368,6 +368,9 @@ func formLine(th theme.Theme, lead string, sel bool, label string, in *textinput
 		}
 	}
 	line := head + value
+	if note != "" && (in == nil || !in.Focused()) && fragment(note, w-lipgloss.Width(line)-2) {
+		note = ""
+	}
 	if note != "" {
 		switch {
 		case in != nil && in.Focused():
@@ -626,16 +629,23 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 }
 
 // targetNames is each target's name as its row on either screen shows it, w
-// wide: padded to the widest, so the notes after the names stand in one
-// column. The pad stops at a third of what the label column leaves: one long
-// name padded every short one's note off a narrow row, and a name wider than
-// that puts its own note after it.
-func targetNames(targets []revier.Target, w int) []string {
+// wide, before its note: padded to the widest, so the notes after the names
+// stand in one column. Where that pad would cut the note of a shorter name,
+// the pad stops at a third of what the label column leaves: one
+// long name padded every short one's note off a narrow row, and a name wider
+// than that puts its own note after it.
+func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int) []string {
 	width := 0
 	for _, t := range targets {
 		width = max(width, lipgloss.Width(string(t.Name)))
 	}
-	width = min(width, (w-configLabelWidth)/3)
+	room := w - lipgloss.Width(cursor(th, false)) - configLabelWidth - 2
+	for i, t := range targets {
+		if lipgloss.Width(string(t.Name)) < width && width+lipgloss.Width(notes[i]) > room {
+			width = min(width, (w-configLabelWidth)/3)
+			break
+		}
+	}
 	names := make([]string, len(targets))
 	for i, t := range targets {
 		names[i] = pad(string(t.Name), width)

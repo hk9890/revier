@@ -300,10 +300,14 @@ func (sc *logsScreen) full(sf surface) string {
 }
 
 // help is the footer of the screen. An empty screen has no line to move to
-// or open.
-func (sc *logsScreen) help(k keyMap) []key.Binding {
+// or open, and a line read in full that fits has nothing to scroll.
+func (sc *logsScreen) help(k keyMap, scrolls bool) []key.Binding {
 	if sc.reading {
-		return []key.Binding{helpKey("↑↓", "scroll"), helpKey("esc", "back"), helpKey(logsKey, "close"), k.Quit}
+		keys := []key.Binding{helpKey("esc", "back"), helpKey(logsKey, "close"), k.Quit}
+		if scrolls {
+			keys = append([]key.Binding{helpKey("↑↓", "scroll")}, keys...)
+		}
+		return keys
 	}
 	if len(sc.list.Items()) == 0 {
 		return []key.Binding{helpKey("esc", "back"), helpKey(logsKey, "close"), k.Quit}

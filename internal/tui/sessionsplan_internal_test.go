@@ -88,7 +88,7 @@ func TestNamedFewCountsPastTwo(t *testing.T) {
 func TestANarrowSessionRowMarksItsCutName(t *testing.T) {
 	th := theme.Default()
 	s := session.Session{ID: "2026-12-05T15-55-12", Name: "a-very-long-session-name"}
-	d := sessionDelegate{theme: th, idWidth: len(s.ID), nameWidth: maxSessionName}
+	d := sessionDelegate{theme: th, idWidth: len(s.ID), nameWidth: lipgloss.Width(s.Name)}
 	l := list.New([]list.Item{sessionItem{session: s}}, d, 40, 5)
 	var b strings.Builder
 	d.Render(&b, l, 1, sessionItem{session: s})

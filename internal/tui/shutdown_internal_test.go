@@ -277,6 +277,25 @@ func TestACancelledCloseOfALongProjectSaysItsResultWhole(t *testing.T) {
 	}
 }
 
+// A close whose name at its floor still leaves the sentence wider than the
+// line ends the line with a mark, not at the terminal's edge.
+func TestACompleteCloseTooWideForTheLineEndsInAMark(t *testing.T) {
+	long := revier.ProjectName("stub-project-with-a-default-zzz")
+	step := core.CloseStep{Project: long, Target: "sh", Ref: revier.TargetRef{Host: "rt", ID: "1"}}
+	for _, width := range []int{40, 60, 80, 120} {
+		m := shutdownOver(t, shutdown{step: shutConfirm, one: true, running: true, project: long,
+			pick: core.CloseRow{Target: "sh"}, label: "sh", plan: []core.CloseStep{step}}, width, 30)
+		next, _ := m.closed(shutdownMsg{closed: core.Closed{{CloseStep: step}}}, false)
+		foot := ansi.Strip(next.(Model).footer())
+		if lipgloss.Width(foot) > width {
+			t.Errorf("at %d, footer = %q is %d wide", width, foot, lipgloss.Width(foot))
+		}
+		if !strings.HasPrefix(foot, " sh of stub") || !strings.HasSuffix(foot, "complete") && !strings.HasSuffix(foot, "…") {
+			t.Errorf("at %d, footer = %q, want the close's sentence whole or ending in a mark", width, foot)
+		}
+	}
+}
+
 // The step a close walks turns with the spinner while no agent works: the
 // spinner stopped with no agent in a turn, and the walk stood on one frame
 // from its first step to its last. Once the walk ends, the spinner stops.

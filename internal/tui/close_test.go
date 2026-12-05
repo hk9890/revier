@@ -152,6 +152,18 @@ func TestDelClosesATargetWithoutAnAgentAtOnce(t *testing.T) {
 	}
 }
 
+// The dialog del opens is titled for the close it asks about, not for a
+// shutdown.
+func TestTheCloseDialogIsTitledClose(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 24)
+	m, cmd := press(m, "delete")
+	m = run(m, cmd)
+	if bar := barLine(m); !strings.Contains(bar, "Close") || strings.Contains(bar, "Shutdown") {
+		t.Errorf("top line = %q, want the dialog titled Close", bar)
+	}
+}
+
 // del on a target that holds an agent asks first: the conversation ends with
 // it.
 func TestDelOnATargetWithAnAgentAsks(t *testing.T) {

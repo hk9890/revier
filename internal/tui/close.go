@@ -285,7 +285,8 @@ func (s shutdown) title() string {
 
 // titleIn is the title in width cells, the project's name cut in its middle
 // where the whole does not fit. The name keeps minTitleName cells: with less
-// it names nothing, and the footer cuts the line's end instead.
+// it names nothing, and the footer cuts the line's end instead, with an
+// ellipsis.
 func (s shutdown) titleIn(width int) string {
 	const minTitleName = 12
 	label := ""

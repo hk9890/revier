@@ -64,9 +64,6 @@ func (d sessionDelegate) Height() int                         { return 1 }
 func (d sessionDelegate) Spacing() int                        { return 0 }
 func (d sessionDelegate) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
 
-// maxSessionName is the widest the name column grows; a longer name is cut.
-const maxSessionName = 24
-
 // sessionLabel is what the name column shows: the name, or else why the
 // session was saved. named reports the name.
 func sessionLabel(s session.Session) (text string, named bool) {
@@ -287,7 +284,6 @@ func (sc *sessionsScreen) load(root string, th theme.Theme, id string) error {
 		d.idWidth = max(d.idWidth, len(s.ID))
 		d.nameWidth = max(d.nameWidth, lipgloss.Width(label))
 	}
-	d.nameWidth = min(d.nameWidth, maxSessionName)
 	sc.list.SetDelegate(d)
 	_ = sc.list.SetItems(items)
 	sc.list.Select(at)

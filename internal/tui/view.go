@@ -192,6 +192,9 @@ func (m Model) top() string {
 		name = "Save the projects open now"
 	case dialogShutdown:
 		name = "Shutdown"
+		if m.shut.one {
+			name = "Close"
+		}
 	case dialogResume:
 		name = "Welcome back"
 	case dialogLogs:
@@ -600,6 +603,12 @@ func (m Model) footerErr() (time.Time, error) {
 	return time.Time{}, m.surveyErr
 }
 
+// bodyScrolls reports a text in the body longer than the body shows: only
+// then do the scroll keys move it.
+func (m Model) bodyScrolls() bool {
+	return m.body.TotalLineCount() > m.body.Height()
+}
+
 // footer is the key legend, or the last failure. An error replaces the legend
 // rather than being added to it: a survey that failed is the only thing worth
 // reading on that line. A prompt is the exception: no error hides it. A click
@@ -641,7 +650,9 @@ func (m Model) footer() string {
 		return m.sessions.progressLine(*m.theme, m.help.Width())
 	}
 	if m.closeDone != "" {
-		return m.theme.NameDim.Render(" " + m.closeDone)
+		// A name at its floor can leave the sentence wider than the line:
+		// its end is cut with the mark, not at the terminal's edge.
+		return m.theme.NameDim.Render(" " + ellipsis(m.closeDone, m.help.Width()-1))
 	}
 	if m.cloning != "" {
 		return m.theme.NameDim.Render(" " + ellipsis("cloning "+string(m.cloning)+"…", m.help.Width()-1))
@@ -669,7 +680,7 @@ func (m Model) footer() string {
 		return " " + m.keyLine(m.sessions.help(m.keys))
 	}
 	if m.dialog == dialogLogs {
-		return " " + m.keyLine(m.logs.help(m.keys))
+		return " " + m.keyLine(m.logs.help(m.keys, m.bodyScrolls()))
 	}
 	if m.dialog == dialogFilter {
 		return " " + m.keyLine(m.fscreen.help(m.keys))
@@ -678,7 +689,7 @@ func (m Model) footer() string {
 		return " " + m.keyLine([]key.Binding{helpKey("any key", "quit")})
 	}
 	if m.dialog != dialogNone {
-		return " " + m.keyLine(m.keys.helpForDialog(m.dialog, m.shut.step))
+		return " " + m.keyLine(m.keys.helpForDialog(m.dialog, m.shut.step, m.bodyScrolls()))
 	}
 	if m.agents.shown {
 		return " " + m.keyLine(m.agents.help(m.keys, !m.tagFilter.Empty()))

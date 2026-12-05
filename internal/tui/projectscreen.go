@@ -292,7 +292,7 @@ func (ps *projectScreen) suggestion(th theme.Theme, w int) string {
 	}
 	hints := []keyHint{{"tab", plain.Line(word)}}
 	if n := len(ps.edit.MatchedSuggestions()); n > 1 {
-		hints = append(hints, keyHint{"↑↓", fmt.Sprintf("%d others", n-1)})
+		hints = append(hints, keyHint{"↑↓", core.Count(n-1, "other")})
 	}
 	line := strings.Repeat(" ", 2+configLabelWidth) + keyHints(th, hints...)
 	if meaning := ps.hints[word]; meaning != "" {
@@ -597,12 +597,14 @@ func (ps *projectScreen) screen(sf surface, hover int) (string, int) {
 		b.WriteString(strings.Join(lines, "\n") + "\n")
 	}
 	targets := make([]revier.Target, len(ps.text.Targets))
+	targetNotes := make([]string, len(ps.text.Targets))
 	for i, pt := range ps.text.Targets {
 		targets[i] = pt.Target
+		targetNotes[i] = sourceNote(pt.Source) + " · " + describeTarget(pt.Target)
 	}
-	names := targetNames(targets, w)
+	names := targetNames(th, targets, targetNotes, w)
 	for i, pt := range ps.text.Targets {
-		row(base+i, keyLabel(pt.Target.Key), names[i], sourceNote(pt.Source)+" · "+describeTarget(pt.Target), true)
+		row(base+i, keyLabel(pt.Target.Key), names[i], targetNotes[i], true)
 		if ps.tform.open && ps.formAt == i {
 			form()
 		}
@@ -668,7 +670,8 @@ const unset = "none"
 // a label column that holds a key or the "+" of an add row rather than a
 // name, which is drawn as every key hint is. An empty value says none, so the
 // note after it does not read as the value; a row with no note, a tag, shows
-// its value as it is, since a tag's value can be the word none.
+// its value as it is, since a tag's value can be the word none. A note the
+// row would cut to a fragment is left out.
 func settingLine(th theme.Theme, sel, over bool, label, value, note string, w int, isKey bool) string {
 	style := rowStyle(th, sel, over)
 	labelStyle := th.Label
@@ -683,10 +686,20 @@ func settingLine(th theme.Theme, sel, over bool, label, value, note string, w in
 		valueText = style(th.NameDim).Render(unset)
 	}
 	line := cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
-	if note != "" {
+	if note != "" && !fragment(note, w-lipgloss.Width(line)-2) {
 		line += style(th.Path).Render("  " + note)
 	}
 	return fill(ellipsis(line, w), w, style)
+}
+
+// minNote is the fewest cells of a cut note a row shows, its ellipsis
+// included.
+const minNote = 6
+
+// fragment reports a note that room cells would cut to fewer than minNote: a
+// letter or two of it names nothing, so the row drops it.
+func fragment(note string, room int) bool {
+	return room < min(lipgloss.Width(note), minNote)
 }
 
 // pathSetting is the value and note of a settings row that shows a path:

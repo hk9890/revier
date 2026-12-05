@@ -72,6 +72,35 @@ func textCell(t *testing.T, m tui.Model, text string) (x, y int) {
 	return 0, 0
 }
 
+// A line read in full offers the scroll keys only while it is longer than
+// the screen: a whole one has nothing to scroll. The help screen does the
+// same.
+func TestTheScrollKeysAreOfferedOnlyWhereTheTextGoesOn(t *testing.T) {
+	for _, tc := range []struct {
+		height int
+		scroll bool
+	}{{40, false}, {8, true}} {
+		m, _ := logged(t)
+		m = resize(m, 120, tc.height)
+		m, _ = press(m, "alt+l")
+		m, _ = press(m, "enter")
+		if got := strings.Contains(footer(m), "scroll"); got != tc.scroll {
+			t.Errorf("at %d rows, footer = %q; want scroll offered %v", tc.height, footer(m), tc.scroll)
+		}
+	}
+	for _, tc := range []struct {
+		height int
+		scroll bool
+	}{{200, false}, {24, true}} {
+		m, _ := logged(t)
+		m = resize(m, 120, tc.height)
+		m, _ = press(m, "alt+h")
+		if got := strings.Contains(footer(m), "scroll"); got != tc.scroll {
+			t.Errorf("help at %d rows, footer = %q; want scroll offered %v", tc.height, footer(m), tc.scroll)
+		}
+	}
+}
+
 // alt+l lists the warnings and errors of the log, newest first, and Esc goes
 // back to the surface it stood over.
 func TestAltLListsTheLogNewestFirstAndEscGoesBack(t *testing.T) {
