@@ -228,47 +228,29 @@ The agent's pid for the session file is the process whose environment carries
 
 ## Drive the TUI without a screen
 
-Call the Skill tool with `tui-dev:tui-drive` to start, drive, screenshot and
-record the TUI. **Local delta**, its launch contract:
+Call the Skill tool with `tui-dev:tui-drive`. **Local delta**, its launch
+contract:
 
-- Build with `mise run build`, and start the `./bin/revier` it writes, from
-  the worktree root.
-- Run the setup lines of the
-  [scratch configuration recipe](#drive-the-cli-against-a-scratch-configuration)
-  first, then `hcp hc ls` in the same file: the private core starts there,
-  with the scratch environment. A core the TUI starts keeps tui-test's
-  environment, and runs every panel with it.
-- Run [Clean up](#clean-up) first when a recipe ran `shutdown`: the TUI then
-  opens on `Welcome back`, not on the ready text.
-- tui-test gives the app only its `--env` values. Give one for each variable
-  `hcp` sets and each variable `hako-private/scratch.sh` exports.
-- Write every value out, `$PATH` included: the worktree check refuses a start
-  line that holds a variable.
-- Start it with `--no-sandbox`: in the sandbox the private hc core cannot
-  start a program, so Enter on a target fails with `spawn_failed`.
-- Ready text: `filter projects`, then wait for `surveying` to go. Until it
-  goes, the rows show no agent state.
-- Size: the default 120 by 40 shows the list and the pane. The pane puts the
-  agent's screen beside its facts only in a much wider terminal;
-  `internal/tui/detail.go` sets the widths.
+- Start the private core first: the setup lines of the
+  [scratch configuration recipe](#drive-the-cli-against-a-scratch-configuration),
+  then `hcp hc ls`. A core the TUI starts runs each panel in tui-test's
+  environment.
+- Give an `--env` for each variable `hcp` sets and `hako-private/scratch.sh`
+  exports: the app gets no other.
+- Start with `--no-sandbox`: in the sandbox hc cannot start a panel's program.
+- Ready text: `filter projects`, then wait for `surveying` to go.
 
-Enter on a project runs its home target, so press it only on a scratch project
-whose panels are harmless, such as the demo's.
+Press Enter on a project only where its panels are harmless, such as the
+demo's: Enter runs its home target.
 
-To see the agent line change without a keypress, write the agent terminal's
-session file while the TUI runs, then read the screen again after a refresh.
-Add the setup lines of the agent monitor recipe to `hako-private/scratch.sh`
-before the start, so its `CLAUDE_CONFIG_DIR` and `PATH` reach the TUI. Press
-Enter on demo to open its workspace, then:
+To see the agent line change, add the agent monitor recipe's setup lines to
+`hako-private/scratch.sh` before the start, and press Enter on demo. Then:
 
 ```bash
 agentpane     # sets $pid: a new bash starts without it
 st waiting    # the agent's mark in its project row turns to attention
 st busy       # the mark turns to a spinner
 ```
-
-In the project list only the mark changes: check it with `cells`, or compare
-a `text` before and after.
 
 ## Drive the core without any configuration
 
