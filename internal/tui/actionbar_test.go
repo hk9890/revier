@@ -883,3 +883,35 @@ func TestTheVersionGivesWayBeforeItTouchesTheTitle(t *testing.T) {
 		t.Errorf("bar = %q, want no version where one column of air is all there is", bar)
 	}
 }
+
+// A page turned on one list or screen is not a page of the next: the agent
+// list and a screen opened by its key start on their first page, and Esc
+// there does what it does on the first page.
+func TestAnotherListOrScreenStartsOnTheFirstPageOfItsBar(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	turned := func() tui.Model {
+		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
+		mr, _ := margins(m)
+		first := barLine(m)
+		m = clickAt(m, column(first, "≡"), mr)
+		if barLine(m) == first {
+			t.Fatal("the burger did not turn the bar")
+		}
+		return m
+	}
+	agentsFirst := barLine(switched(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)))
+
+	m := switched(turned())
+	if bar := barLine(m); bar != agentsFirst {
+		t.Errorf("bar = %q on the agent list, want its first page %q", bar, agentsFirst)
+	}
+	if _, cmd := press(m, "esc"); cmd == nil {
+		t.Error("esc on the agent list's first page did not leave")
+	}
+
+	m, _ = press(turned(), "alt+h")
+	m, _ = press(m, "esc")
+	if bar := barLine(m); !strings.Contains(bar, "new alt+n") {
+		t.Errorf("bar = %q after the help screen, want the first page", bar)
+	}
+}

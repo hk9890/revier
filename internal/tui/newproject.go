@@ -115,8 +115,7 @@ func (m Model) createKey(msg keyPress) (tea.Model, tea.Cmd) {
 		// Provisional, until the survey answers: nothing of it is running.
 		m.addProject(c.project, revier.ProjectView{Project: c.project.Project, PathExists: c.exists})
 		if c.clone {
-			home, _ := c.project.Home()
-			return m.clone(c.project, home.Name)
+			return m.clone(c.project)
 		}
 	}
 	return m, cmd

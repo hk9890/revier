@@ -5,13 +5,18 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/checkout"
@@ -30,7 +35,7 @@ func cloning(t *testing.T, path, url string) (Model, func() clonedMsg) {
 	t.Setenv("MISE_STATE_DIR", t.TempDir())
 	m := onTerminal(t, nil, t.TempDir(), 120, 30)
 	m.core.Ledger = ledger.File{}
-	m, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: path, GitURL: url}}, "home")
+	m, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: path, GitURL: url}})
 	return m, func() clonedMsg { return cmd().(clonedMsg) }
 }
 
@@ -46,7 +51,7 @@ func TestACloneRunsUnderTheSurfaceAndTheFooterNamesIt(t *testing.T) {
 	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "cloning demo") {
 		t.Errorf("footer = %q, want the clone named", foot)
 	}
-	if again, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: path, GitURL: repo}}, "home"); cmd != nil || again.err == nil {
+	if again, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: path, GitURL: repo}}); cmd != nil || again.err == nil {
 		t.Errorf("second clone: cmd %v, err %v, want it refused", cmd != nil, again.err)
 	}
 	if msg := run(); msg.err != nil {
@@ -64,5 +69,44 @@ func TestACloneFailureCarriesGitsReason(t *testing.T) {
 	var ce *checkout.CloneError
 	if err := run().err; !errors.As(err, &ce) || !strings.Contains(ce.Reason, "fatal:") {
 		t.Fatalf("err = %v, want git's own reason in it", err)
+	}
+}
+
+// A clone ends with the surface: the context WithLife gives ends git, and
+// the clone returns, so a quit leaves no git cloning on.
+func TestTheCloneEndsWithTheSurface(t *testing.T) {
+	bin, dir := t.TempDir(), t.TempDir()
+	pidFile := filepath.Join(dir, "pid")
+	script := "#!/bin/sh\necho $$ > " + pidFile + ".tmp && mv " + pidFile + ".tmp " + pidFile + "\nexec sleep 600\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	life, end := context.WithCancel(t.Context())
+	defer end()
+	m := onTerminal(t, nil, t.TempDir(), 120, 30).WithLife(life)
+	m.core.Ledger = ledger.File{}
+	_, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: filepath.Join(dir, "demo"), GitURL: filepath.Join(dir, "origin.git")}})
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+
+	var pid int
+	for deadline := time.Now().Add(10 * time.Second); pid == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if b, err := os.ReadFile(pidFile); err == nil {
+			pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+		}
+	}
+	if pid == 0 {
+		t.Fatal("the git on PATH never started")
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	end()
+	select {
+	case msg := <-done:
+		if msg.(clonedMsg).err == nil {
+			t.Error("the clone the surface ended reported no error")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the clone did not end with the surface")
 	}
 }

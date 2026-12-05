@@ -26,10 +26,10 @@ import (
 // applies it at once.
 
 // clonedMsg follows the clone Enter started for a project whose directory is
-// missing; the home target opens once it succeeds.
+// missing; the home target opens once it succeeds. project is the project as
+// the clone started.
 type clonedMsg struct {
 	project core.Project
-	home    revier.TargetName
 	err     error
 }
 
@@ -459,17 +459,25 @@ func (m Model) dropNote(name revier.ProjectName, target revier.TargetName) (does
 // surface draws on. A failure carries git's reason in its error, and the log
 // has every clone (checkout.Ensure). One clone runs at a time: a second Enter
 // on the same project would clone into the folder the first is filling.
-func (m Model) clone(p core.Project, home revier.TargetName) (Model, tea.Cmd) {
+//
+// git ends when the surface does (WithLife).
+func (m Model) clone(p core.Project) (Model, tea.Cmd) {
 	if m.cloning != "" {
-		m.err = fmt.Errorf("%s is still cloning; try again once it is done", m.cloning)
+		m.err = stillCloning(m.cloning)
 		return m, nil
 	}
 	m.cloning = p.Name
-	ledger := m.core.Ledger
+	ctx, ledger := m.life, m.core.Ledger
 	return m, func() tea.Msg {
-		_, err := app.Clone(ledger, p.Project, io.Discard)
-		return clonedMsg{project: p, home: home, err: err}
+		_, err := app.Clone(ctx, ledger, p.Project, io.Discard)
+		return clonedMsg{project: p, err: err}
 	}
+}
+
+// stillCloning is the refusal of a press that needs the clone that runs to
+// be done.
+func stillCloning(name revier.ProjectName) error {
+	return fmt.Errorf("%s is still cloning; try again once it is done", name)
 }
 
 // cloneFail is a clone that failed: the URL and the path it was for, why,
@@ -481,6 +489,12 @@ type cloneFail struct {
 
 // cloned is the end of a clone. A failure is named in the footer. Its reason is
 // kept for the detail pane, which otherwise keeps offering the same Enter.
+//
+// A clone that succeeds opens the home target of the project as it is now:
+// the file may have changed or gone while git ran. It opens nothing while a
+// shutdown, a close or a restore runs, which would close it again or count
+// it wrong, nor when the project is gone or no longer opens here; the footer
+// says the clone is done, and Enter opens it.
 func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 	m.cloning = ""
 	m.cloneFailed = maps.Clone(m.cloneFailed)
@@ -498,7 +512,23 @@ func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	delete(m.cloneFailed, msg.project.Name)
-	return m, m.goTarget(msg.project, msg.home)
+	p, ok := m.project(msg.project.Name)
+	if !ok {
+		m.said = string(msg.project.Name) + " is cloned; its project file is gone, so nothing opens"
+		return m, nil
+	}
+	if m.walking() {
+		m.said = string(p.Name) + " is cloned; Enter opens it"
+		return m, nil
+	}
+	home, _ := p.Home()
+	// The clone made the directory, so only a file that changed since can
+	// make this anything but a go: a path that moved, a home that went.
+	if open, err := core.Open(p, func() (bool, error) { return false, nil }); err != nil || open != core.OpenGo {
+		m.said = string(p.Name) + " is cloned; Enter opens it"
+		return m, nil
+	}
+	return m, m.goTarget(p, home.Name)
 }
 
 // lastClone is the last clone of p that failed, when it was for the git_url

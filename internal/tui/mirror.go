@@ -60,6 +60,7 @@ type mirror struct {
 	ticking  bool            // whether a tick is out, so a switch starts no second one
 	gen      int             // the number of the tick that is out; an older one is dropped
 	held     bool            // reads wait for the survey a raise asked for: the last one is from before the hide
+	masked   bool            // the screen is drawn as mirrorCell, for the mask a drag tells the agent's text by (selection.go)
 	gone     map[string]bool // the panels a read found closed, each logged once
 
 	// The lines text was last set as, and the width they were set at: the
@@ -303,7 +304,11 @@ func (mi *mirror) view(th theme.Theme, key listedKey, w, rows int) string {
 		return note("The screen of this agent could not be read.")
 	}
 	end := len(lines) - min(mi.off, max(len(lines)-rows, 0))
-	return strings.Join(lines[max(end-rows, 0):end], "\n")
+	shown := lines[max(end-rows, 0):end]
+	if mi.masked {
+		shown = masked(shown)
+	}
+	return strings.Join(shown, "\n")
 }
 
 // sgrReset closes a line that carries a style, so the style ends with it.

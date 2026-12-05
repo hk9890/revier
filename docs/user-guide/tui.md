@@ -71,7 +71,9 @@ that the file does not load; press Enter on it, then alt+l, to read the
 reason on the logs screen. When the project directory is missing and the project has a
 `git_url`, Enter clones it. While git clones, the footer says
 `cloning <project>…`, and the pane says the project opens once the clone is
-done; until then, Enter is refused. The TUI does not show git's output, and git cannot ask
+done; until then, Enter is refused. A clone that ends during a shutdown, a
+close or a restore opens nothing, and the footer says that the clone is
+done. When you quit the TUI, git stops and removes what it cloned. The TUI does not show git's output, and git cannot ask
 for a password or a host key there. For a repository that needs one, use a
 credential helper or an ssh agent, or run `revier open <project>` in a
 terminal. When the clone fails, the pane gives git's reason until a clone
@@ -137,8 +139,9 @@ while something in it runs: close it first.
 **Mouse.** A click selects, a double click acts as Enter. A click on the
 error in the footer opens the logs screen, as alt+l does. The wheel
 scrolls the pane or an agent's terminal. A drag copies the text of a box to the
-clipboard (OSC 52, works over ssh), without the rules and the empty lines at
-its top and bottom. Use shift+drag for the terminal's own
+clipboard (OSC 52, works over ssh), without the TUI's own rules and the empty
+lines at its top and bottom. An agent's terminal is copied as it shows,
+borders and rules included. Use shift+drag for the terminal's own
 selection.
 
 ## Filter by tags

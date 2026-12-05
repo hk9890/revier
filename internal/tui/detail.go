@@ -325,13 +325,17 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// so Enter is the same answer there.
 	// A file that did not load has no path to be missing and nothing to
 	// clone into: what is wrong with it is the reason printed above.
-	if !v.PathExists && !m.heldHere(v) && v.Unreachable == "" && v.Invalid == "" && answered {
+	// git makes the directory as it starts, so a clone that runs is said
+	// also once a survey finds the directory there.
+	if m.cloning == v.Project.Name || !v.PathExists && !m.heldHere(v) && v.Unreachable == "" && v.Invalid == "" && answered {
 		where, clone := "this machine", "Enter: clone and open"
 		if v.Project.Remote != nil {
 			where, clone = v.Project.Remote.Host, "Enter: clone there and open"
 		}
-		b.WriteString(th.PathMissing.Render(clipTo("Directory is not on "+where, w)))
-		b.WriteString("\n")
+		if !v.PathExists {
+			b.WriteString(th.PathMissing.Render(clipTo("Directory is not on "+where, w)))
+			b.WriteString("\n")
+		}
 		// What Enter does about it. After a clone that failed, why it failed
 		// is said in full, for the same reason as a file that did not load;
 		// Enter is offered again only when git ran, since a refusal before it

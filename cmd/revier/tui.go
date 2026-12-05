@@ -36,10 +36,14 @@ func cmdTUI(ctx context.Context, a *app) error {
 		return err
 	}
 	start, popup := tuiStart(a)
+	// A clone the surface started ends with it.
+	life, end := context.WithCancel(context.WithoutCancel(ctx))
+	defer end()
 	// The surface owns the terminal, so a state write that fails is in the
 	// log and not on stderr.
 	m := tui.New(a.core.WithLedger(ledger.File{Root: a.stateRoot}), a.projects, a.stateRoot, a.cfg, time.Second, th, start).
 		WithAssistant(a.assistant).
+		WithLife(life).
 		WithHungEnd(procgroup.KillAll).
 		WithRuntimes(slices.Concat(defaultRuntimeOrder, optInRuntimes, []string{hostNone}), func(ctx context.Context, want []string) (revier.Runtime, revier.View, error) {
 			return selectTerminal(ctx, a.cfg, want)

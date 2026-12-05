@@ -25,7 +25,7 @@ func TestEnsureRefusesToCloneALink(t *testing.T) {
 		GitURL: "git@github.com:example/far.git",
 		Remote: &revier.Link{Host: "buildbox", Project: "far"},
 	}
-	cloned, err := checkout.Ensure(p, io.Discard)
+	cloned, err := checkout.Ensure(t.Context(), p, io.Discard)
 	if cloned {
 		t.Error("cloned a link")
 	}
@@ -39,7 +39,7 @@ func TestEnsureRefusesToCloneALink(t *testing.T) {
 func TestEnsureRefusesAPageLink(t *testing.T) {
 	testenv.NoTools(t)
 	path := filepath.Join(t.TempDir(), "x", "demo")
-	_, err := checkout.Ensure(revier.Project{Name: "demo", Path: path, GitURL: "https://github.com/o/r/tree/main/demo"}, io.Discard)
+	_, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: path, GitURL: "https://github.com/o/r/tree/main/demo"}, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "git_url") || !strings.Contains(err.Error(), "its repository is https://github.com/o/r") {
 		t.Fatalf("err = %v, want the page refused, naming the repository", err)
 	}
@@ -51,7 +51,7 @@ func TestEnsureRefusesAPageLink(t *testing.T) {
 // A directory that is there is left alone: no clone, no output.
 func TestEnsureLeavesAnExistingDirectoryAlone(t *testing.T) {
 	var out bytes.Buffer
-	cloned, err := checkout.Ensure(revier.Project{Name: "demo", Path: t.TempDir(), GitURL: "/nowhere.git"}, &out)
+	cloned, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: t.TempDir(), GitURL: "/nowhere.git"}, &out)
 	if err != nil || cloned || out.Len() > 0 {
 		t.Fatalf("Ensure = %v, %v, %q; want nothing done", cloned, err, out.String())
 	}
@@ -61,7 +61,7 @@ func TestEnsureLeavesAnExistingDirectoryAlone(t *testing.T) {
 // is missing.
 func TestEnsureWithoutGitURLNamesTheField(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "gone")
-	_, err := checkout.Ensure(revier.Project{Name: "demo", Path: path}, &bytes.Buffer{})
+	_, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: path}, &bytes.Buffer{})
 	if !errors.Is(err, checkout.ErrNoGitURL) || !strings.Contains(err.Error(), "git_url") {
 		t.Fatalf("err = %v, want ErrNoGitURL naming git_url", err)
 	}
@@ -82,7 +82,7 @@ func TestEnsureLogsAFailureBeforeGitRuns(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := checkout.Ensure(revier.Project{Name: "demo", Path: file, GitURL: "/nowhere.git"}, io.Discard)
+	_, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: file, GitURL: "/nowhere.git"}, io.Discard)
 	if err == nil {
 		t.Fatal("Ensure over a file cloned nothing and reported no error")
 	}

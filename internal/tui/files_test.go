@@ -13,6 +13,7 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -330,6 +331,7 @@ func TestDetailPaneSaysAPageLinkCannotBeCloned(t *testing.T) {
 // surface stays on the screen while the clone runs, and its footer names it:
 // handed the terminal, git wrote over the surface.
 func TestEnterOnAMissingDirectoryClonesBeforeLaunching(t *testing.T) {
+	testenv.NoTools(t)
 	rt := hosttest.NewRuntime("rt")
 	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"},
 		map[string]string{"cloneable": "/srv/git/a.git"})
@@ -346,7 +348,7 @@ func TestEnterOnAMissingDirectoryClonesBeforeLaunching(t *testing.T) {
 	if body := pane(m); strings.Contains(body, "Enter: clone") || !strings.Contains(body, "Cloning; it opens once the clone is done") {
 		t.Errorf("pane = %q, want the clone said running and no Enter offered", body)
 	}
-	cmd() // the clone, which fails before git runs: /nowhere cannot be made
+	cmd() // the clone, which fails: /nowhere cannot be made, and no git is on PATH
 	if len(rt.Opened) != 0 {
 		t.Errorf("runtime Opened = %v before the clone", rt.Opened)
 	}
@@ -427,5 +429,121 @@ func TestCtrlCQuitsAtADeleteQuestion(t *testing.T) {
 				t.Error("ctrl+c at the question did not quit")
 			}
 		})
+	}
+}
+
+// git makes the directory as the clone starts, so a survey during the clone
+// finds it there. A second Enter is still refused, and opens nothing in a
+// checkout that is half there, and the pane still says the clone runs.
+func TestASecondEnterDuringTheCloneOpensNothing(t *testing.T) {
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	path := filepath.Join(t.TempDir(), "a")
+	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": path},
+		map[string]string{"cloneable": "/srv/git/a.git"})
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 160, 20)
+
+	m, cmd := press(m, "enter")
+	if cmd == nil {
+		t.Fatal("want the clone command")
+	}
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m = survey(m)
+	if body := pane(m); !strings.Contains(body, "Cloning; it opens once the clone is done") {
+		t.Errorf("pane = %q with the directory there, want the clone said running", body)
+	}
+	m, cmd = press(m, "enter")
+	runAll(cmd)
+	if len(rt.Opened) != 0 {
+		t.Errorf("runtime Opened = %v during the clone, want nothing opened", rt.Opened)
+	}
+	if foot := footer(m); !strings.Contains(foot, "still cloning") {
+		t.Errorf("footer = %q, want the second Enter refused", foot)
+	}
+}
+
+// A clone that ends while a shutdown runs opens nothing: the walk would
+// close it again, or count it wrong. Once the walk is done, the footer says
+// the clone is.
+func TestACloneThatEndsDuringAShutdownOpensNothing(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	for i := range projects {
+		projects[i].Path = t.TempDir()
+	}
+	m := fullShutdownPlanned(t, c, projects, stateWith(t, nil))
+	m, walk := press(m, "enter")
+	opened := len(rt.Opened)
+
+	m, cmd := m.Cloned(projects[0], nil)
+	runAll(cmd)
+	if len(rt.Opened) != opened {
+		t.Errorf("runtime Opened = %v, want nothing opened during the shutdown", rt.Opened[opened:])
+	}
+	m, _ = deliver(m, walk)
+	if foot := footer(m); !strings.Contains(foot, "project-00 is cloned; Enter opens it") {
+		t.Errorf("footer = %q after the walk, want the clone said done", foot)
+	}
+}
+
+// A clone of a project whose file went while git ran opens nothing, and the
+// footer says why.
+func TestACloneOfAProjectThatWentOpensNothing(t *testing.T) {
+	rt, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 160, 20)
+	gone := core.Project{Project: revier.Project{Name: "gone", Path: t.TempDir(), Targets: projects[0].Targets}}
+
+	m, cmd := m.Cloned(gone, nil)
+	runAll(cmd)
+	if len(rt.Opened) != 0 {
+		t.Errorf("runtime Opened = %v, want nothing opened for a project that went", rt.Opened)
+	}
+	if foot := footer(m); !strings.Contains(foot, "gone is cloned; its project file is gone") {
+		t.Errorf("footer = %q, want the clone said done and why nothing opens", foot)
+	}
+}
+
+// A screen opened while a clone runs keeps its key legend: the clone is said
+// on the surface it started from.
+func TestAScreenOverARunningCloneKeepsItsKeys(t *testing.T) {
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"},
+		map[string]string{"cloneable": "/srv/git/a.git"})
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 160, 20)
+
+	m, _ = press(m, "enter")
+	m, _ = press(m, "alt+c")
+	if foot := footer(m); strings.Contains(foot, "cloning") || !strings.Contains(foot, "esc") {
+		t.Errorf("footer = %q on the config screen, want its keys", foot)
+	}
+	m, _ = press(m, "esc")
+	if foot := footer(m); !strings.Contains(foot, "cloning cloneable") {
+		t.Errorf("footer = %q back on the surface, want the clone named", foot)
+	}
+}
+
+// A clone that ends while a close runs opens nothing, and the footer says
+// so after the close's own word, which does not take its place.
+func TestACloneThatEndsDuringACloseIsSaidAfterIt(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	for i := range projects {
+		projects[i].Path = t.TempDir()
+	}
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m, cmd := press(m, "delete")
+	m = run(m, cmd)
+	m, walk := press(m, "enter")
+	opened := len(rt.Opened)
+
+	m, cmd = m.Cloned(projects[0], nil)
+	runAll(cmd)
+	if len(rt.Opened) != opened {
+		t.Errorf("runtime Opened = %v, want nothing opened during the close", rt.Opened[opened:])
+	}
+	m = run(m, walk)
+	if foot := footer(m); !strings.Contains(foot, "the close is complete; project-00 is cloned; Enter opens it") {
+		t.Errorf("footer = %q after the close, want its word and the clone said done", foot)
 	}
 }

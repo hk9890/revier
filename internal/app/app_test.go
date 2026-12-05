@@ -369,7 +369,7 @@ func TestAnActionThatRunsNothingWritesNoLaunch(t *testing.T) {
 func TestCloneRecordsWhatItDidNot(t *testing.T) {
 	l := &ledger{}
 	missing := revier.Project{Name: "gone", Path: filepath.Join(t.TempDir(), "gone")}
-	_, err := app.Clone(l, missing, io.Discard)
+	_, err := app.Clone(t.Context(), l, missing, io.Discard)
 	if err == nil {
 		t.Fatal("a clone with no git_url succeeded")
 	}
@@ -378,7 +378,7 @@ func TestCloneRecordsWhatItDidNot(t *testing.T) {
 	}
 
 	l = &ledger{}
-	if cloned, err := app.Clone(l, revier.Project{Name: "here", Path: t.TempDir()}, io.Discard); cloned || err != nil || len(l.notes) != 0 {
+	if cloned, err := app.Clone(t.Context(), l, revier.Project{Name: "here", Path: t.TempDir()}, io.Discard); cloned || err != nil || len(l.notes) != 0 {
 		t.Errorf("Clone of a directory that is there = %v, %v, notes %+v; want nothing done", cloned, err, l.notes)
 	}
 }

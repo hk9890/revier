@@ -153,6 +153,13 @@ func (m Model) barPages() [][]barAction {
 	return pages
 }
 
+// barTurned reports a page of the bar on screen other than the first, which
+// Esc turns back before it does anything else.
+func (m Model) barTurned() bool {
+	pages := m.barPages()
+	return len(pages) > 1 && m.barTurn%len(pages) != 0
+}
+
 // turnBar is the burger: the bar shows its next page.
 func (m Model) turnBar() (tea.Model, tea.Cmd) {
 	m.barTurn = (m.barTurn + 1) % len(m.barPages())

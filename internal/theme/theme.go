@@ -42,7 +42,7 @@ type Theme struct {
 	Cursor      lipgloss.Style // the selected row
 	Hover       lipgloss.Style // the row or button under the pointer
 	ProjectName lipgloss.Style // a project or target name, a session's name, a log line's message, what a key does in a hint, the filter button's label, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
-	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a text field's placeholder and suggestion, and the hint where a list is empty
+	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs or waits for, a text field's placeholder and suggestion, the hint where a list is empty, and a note the footer shows in place of its keys
 	Path        lipgloss.Style // a project path, a closed project's hollow mark, a session's ID, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, and what tags.md says a tag means

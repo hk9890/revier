@@ -208,6 +208,7 @@ type Model struct {
 	failed       map[string]int                   // the rounds in a row each linked host gave no answer to
 	cloneFailed  map[revier.ProjectName]cloneFail // the last clone of each project that failed, until one succeeds
 	cloning      revier.ProjectName               // the project a clone runs for, which the footer names until it ends
+	life         context.Context                  // ends when the surface does, and the clone that runs with it
 	onTop        bool                             // the cursor is on the top row by nobody's choice, and stays on it until every linked host has answered
 	seen         session.Session                  // what the surface last wrote as what it saw (seen.go)
 	shrink       session.Session                  // a survey that holds less than seen, written when the next survey agrees
@@ -236,7 +237,7 @@ type Model struct {
 	press        *press                           // where the left button went down, while it is down
 	sel          selection                        // the box a drag is selecting
 	copied       int                              // the characters the last selection copied, shown until the next press
-	closeDone    string                           // what the last close del asked for closed, shown until the next press
+	said         string                           // what the last close del asked for came to, or that a clone that opened nothing is done; shown until the next press
 	// tdeclared is every chord a target of any project declares as itself.
 	// It comes from targetKeys with the vocabulary, because the footer asks
 	// it for every target of every row it draws.
@@ -274,7 +275,7 @@ func New(c *core.Core, projects []core.Project, stateRoot string, cfg *config.Co
 	keys := newKeyMap(actions)
 	m := Model{
 		core: c, stateRoot: stateRoot, actions: actions,
-		refresh: refresh, now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift,
+		life: context.Background(), refresh: refresh, now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift,
 		theme: &th, width: 80, height: 24,
 		plist: newProjectList(th),
 		link:  new(newLinkScreen(th)), sessions: new(newSessionsScreen(th)),
@@ -348,6 +349,14 @@ func (m Model) WithPopup() Model {
 // pressed in the surface. The caller closes ln once the surface has ended.
 func (m Model) WithSwitchSocket(ln net.Listener) Model {
 	m.switchSocket = ln
+	return m
+}
+
+// WithLife ties the clone that runs to ctx: the caller cancels it once the
+// surface ends, on any quit or signal, and git ends with it rather than
+// clone on into a directory nothing records.
+func (m Model) WithLife(ctx context.Context) Model {
+	m.life = ctx
 	return m
 }
 
@@ -576,7 +585,7 @@ func (m *Model) hideTaken() {
 // stays, to be read: a go may fail once its window took the focus and the
 // desktop hid the popup.
 func (m *Model) clearForRaise() {
-	m.copied, m.closeDone = 0, ""
+	m.copied, m.said = 0, ""
 	if m.afilter != "" {
 		m.query(focusAgents, "")
 	}
@@ -826,10 +835,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		msg = keyPress{KeyPressMsg: folded, exact: exact}
 	}
+	// The agent list's flag is read before the update changes it: the screen
+	// is held by pointer, so m and the model after share it.
+	dialog, agents := m.dialog, m.agents.shown
 	next, cmd := m.update(msg)
 	mm, ok := next.(Model)
 	if !ok {
 		return next, cmd
+	}
+	// Another screen or list has other buttons: a page turned on one is no
+	// page of the next.
+	if mm.dialog != dialog || mm.agents.shown != agents {
+		mm.barTurn = 0
 	}
 	if follow := mm.followSelection(); follow != nil {
 		cmd = tea.Batch(cmd, follow)
@@ -1249,7 +1266,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
-	m.copied, m.closeDone = 0, ""
+	m.copied, m.said = 0, ""
 	if m.walking() {
 		return m.lockedKey(msg)
 	}
@@ -1445,7 +1462,7 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.switchList()
 	case key.Matches(msg, m.keys.Back):
 		switch {
-		case m.barTurn != 0:
+		case m.barTurned():
 			m.barTurn = 0
 		case m.field() != nil && m.field().Value() != "":
 			m.query(m.focus, "")
@@ -1657,8 +1674,14 @@ func opened(m Model, cmd tea.Cmd) (Model, tea.Cmd) {
 // cursor, or brings the agent under it to the front.
 //
 // A project whose directory is not on this machine is cloned first, when its
-// file says from where, as `revier open` does.
+// file says from where, as `revier open` does. Nothing of a project whose
+// clone runs opens: git makes the directory at once, and a target would start
+// in a checkout that is half there.
 func (m Model) act() (Model, tea.Cmd) {
+	if v, ok := m.selected(); ok && v.Project.Name == m.cloning {
+		m.err = stillCloning(m.cloning)
+		return m, nil
+	}
 	switch m.focus {
 	case focusTargets:
 		return m, m.goRow(m.tcursor)
@@ -1699,7 +1722,7 @@ func (m Model) act() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if open == core.OpenClone {
-		return m.clone(p, home.Name)
+		return m.clone(p)
 	}
 	return m, m.goTarget(p, home.Name)
 }

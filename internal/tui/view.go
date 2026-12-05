@@ -649,12 +649,14 @@ func (m Model) footer() string {
 	if m.sessions.saving {
 		return m.sessions.progressLine(*m.theme, m.help.Width())
 	}
-	if m.closeDone != "" {
+	if m.said != "" {
 		// A name at its floor can leave the sentence wider than the line:
 		// its end is cut with the mark, not at the terminal's edge.
-		return m.theme.NameDim.Render(" " + ellipsis(m.closeDone, m.help.Width()-1))
+		return m.theme.NameDim.Render(" " + ellipsis(m.said, m.help.Width()-1))
 	}
-	if m.cloning != "" {
+	// The clone is said on the surface it started from. A screen over it
+	// keeps its keys, which the clone takes nothing of.
+	if m.cloning != "" && m.dialog == dialogNone {
 		return m.theme.NameDim.Render(" " + ellipsis("cloning "+string(m.cloning)+"…", m.help.Width()-1))
 	}
 	if m.copied > 0 {

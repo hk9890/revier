@@ -254,7 +254,13 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		m.err = err
 		return m, nil
 	default:
-		m.closeDone = m.closeSays(one, "the close is complete")
+		// A clone that ended during the close said so: it stays said, after
+		// the close's own word.
+		said := m.closeSays(one, "the close is complete")
+		if m.said != "" {
+			said += "; " + m.said
+		}
+		m.said = said
 		return m, nil
 	}
 	if one.drop {

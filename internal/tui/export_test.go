@@ -163,10 +163,12 @@ func (m Model) Acted(err error) (Model, tea.Cmd) {
 // Cloned is the model once the clone of p has ended with err, and the
 // command that follows.
 func (m Model) Cloned(p core.Project, err error) (Model, tea.Cmd) {
-	home, _ := p.Home()
-	next, cmd := m.Update(clonedMsg{project: p, home: home.Name, err: err})
+	next, cmd := m.Update(clonedMsg{project: p, err: err})
 	return next.(Model), cmd
 }
+
+// Selected is the text the selection a drag stands over would copy.
+func (m Model) Selected() string { return m.sel.text() }
 
 // GoAgentRow exposes what Enter on, or a click of, row i of the Agents
 // section runs, so a test can name a row that is no longer there: a press

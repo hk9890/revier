@@ -72,7 +72,7 @@ func (a *app) openProject(ctx context.Context, name string, attach bool) error {
 		return err
 	}
 	if open == core.OpenClone {
-		if _, err := usecase.Clone(a.core.Ledger, p.Project, os.Stderr); err != nil {
+		if _, err := usecase.Clone(context.WithoutCancel(ctx), a.core.Ledger, p.Project, os.Stderr); err != nil {
 			return err
 		}
 		// The clone ran without a deadline. The host calls still need one,
