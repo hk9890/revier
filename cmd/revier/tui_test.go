@@ -194,7 +194,6 @@ func (c holds) Run() error {
 // The surface whose terminal closed ends, with its line in the log, when the
 // command that held the terminal goes on.
 func TestASignalEndsTheSurfaceUnderACommandThatGoesOn(t *testing.T) {
-	t.Skip("bubbletea v2.2.0: Kill races with the event loop during Exec, and -race fails: https://github.com/charmbracelet/bubbletea/issues/1923")
 	release := make(chan struct{})
 	defer close(release)
 	// The program reads its input again when the command ends, so it has one.
@@ -208,6 +207,42 @@ func TestASignalEndsTheSurfaceUnderACommandThatGoesOn(t *testing.T) {
 	}()
 	first := tea.Exec(holds{t: t, release: release}, func(error) tea.Msg { return nil })
 	wantSignal(t, runSurface(program{first: first}, tea.WithInput(in), tea.WithOutput(io.Discard)), syscall.SIGHUP)
+}
+
+// endsOn is a command that holds the terminal and ends on the signal that
+// ends the surface, as an action does when the process group is terminated.
+type endsOn struct {
+	t   *testing.T
+	sig syscall.Signal
+}
+
+func (endsOn) SetStdin(io.Reader)  {}
+func (endsOn) SetStdout(io.Writer) {}
+func (endsOn) SetStderr(io.Writer) {}
+func (c endsOn) Run() error {
+	signalled(c.t, c.sig)
+	return nil
+}
+
+// The surface whose command ended on the same signal takes the terminal
+// back and then quits through its event loop, before quitWait runs out.
+// Under -race, a surface that ends the program from the signal's goroutine
+// races with the event loop taking the terminal back.
+func TestASignalEndsTheSurfaceAfterTheCommandItEnded(t *testing.T) {
+	in, out, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = in.Close()
+		_ = out.Close()
+	}()
+	first := tea.Exec(endsOn{t: t, sig: syscall.SIGTERM}, func(error) tea.Msg { return nil })
+	start := time.Now()
+	wantSignal(t, runSurface(program{first: first}, tea.WithInput(in), tea.WithOutput(io.Discard)), syscall.SIGTERM)
+	if took := time.Since(start); took >= quitWait {
+		t.Errorf("runSurface took %v, want it to quit before quitWait (%v)", took, quitWait)
+	}
 }
 
 // boundedRuntime records whether the survey listed it under a deadline.

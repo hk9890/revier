@@ -101,10 +101,11 @@ type signalEnd struct{ sig syscall.Signal }
 
 func (e signalEnd) Error() string { return "ended by signal: " + e.sig.String() }
 
-// killWait is how long a surface that a signal ended has to give the
-// terminal back. A command that holds the terminal and outlives the signal
-// would hold the surface with it.
-const killWait = time.Second
+// quitWait is how long a surface that a signal ended has to quit and give
+// the terminal back. A command that holds the terminal and outlives the
+// signal would hold the surface with it; the surface then ends with the
+// terminal still released to that command.
+const quitWait = time.Second
 
 // runSurface runs the surface until it quits or a signal ends it, and names
 // the signal. The program runs without bubbletea's own handler, which does
@@ -114,6 +115,12 @@ const killWait = time.Second
 // An interrupt ends nothing. The surface reads ctrl+c as a key, so the
 // terminal sends an interrupt only while an action, a clone or the assistant
 // holds it, and that one is for the command.
+//
+// A signal quits the program through its event loop, and never through
+// Kill. Kill restores the terminal from this goroutine while the event loop
+// may be giving the terminal to a command or taking it back: the two race,
+// and a command that ends on the same signal takes the terminal back into
+// raw mode after Kill restored it, so the shell is left in raw mode.
 func runSurface(m tea.Model, opts ...tea.ProgramOption) error {
 	p := tea.NewProgram(m, append(opts, tea.WithoutSignalHandler())...)
 	signals := make(chan os.Signal, 1)
@@ -132,10 +139,11 @@ func runSurface(m tea.Model, opts ...tea.ProgramOption) error {
 			if sig == syscall.SIGINT {
 				continue
 			}
-			p.Kill()
+			// Send blocks while a command holds the terminal.
+			go p.Send(tea.Quit())
 			select {
 			case <-quit:
-			case <-time.After(killWait):
+			case <-time.After(quitWait):
 			}
 			return signalEnd{sig.(syscall.Signal)}
 		}
