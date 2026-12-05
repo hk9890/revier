@@ -228,29 +228,44 @@ The agent's pid for the session file is the process whose environment carries
 
 ## Drive the TUI without a screen
 
-The TUI needs a terminal, and an hc terminal is one. Run it on the private
-core against the scratch configuration above and read the screen back:
+Call the Skill tool with `tui-dev:tui-drive` to start, drive, screenshot and
+record the TUI. **Local delta**, its launch contract:
 
-```bash
-hcp hc run --bg --name tui ./bin/revier         # the TUI, in a terminal of the private core
-hcp hc read tui                                 # the rows, as rendered
-hcp hc keys tui d e m alt+t                     # type to filter, alt+t moves the cursor onto the targets
-for k in back clear quit; do hcp hc keys tui esc; sleep 0.3; done   # one at a time: two quick Escapes read as alt+Escape
-hcp hc kill tui; hcp hc rm tui
-```
+- Run the setup lines of the
+  [scratch configuration recipe](#drive-the-cli-against-a-scratch-configuration)
+  first, and print `$S` and `$C`: each `--env` writes their values out.
+- Start command: `./bin/revier` from the worktree root, after `env` with the
+  `-u` options of `hcp`.
+- Give an `--env` for each variable `hcp` sets, and for `REVIER_CONFIG_HOME`
+  and `REVIER_STATE_HOME`.
+- Start it with `--no-sandbox`: in the sandbox the private hc core cannot
+  start a program, so Enter on a target fails with `spawn_failed`.
+- Write the start line, every value written out, to a file under
+  `hako-private/` and run it with `bash`, as the recipes run: the worktree
+  check refuses it inline.
+- Ready text: `filter projects`, then wait for `surveying` to go. Until it
+  goes, the rows show no agent state.
+- Size: the default 120 by 40 shows the list and the pane. The pane puts the
+  agent's screen beside its facts only in a much wider terminal;
+  `internal/tui/detail.go` sets the widths.
 
 Enter on a project runs its home target, so press it only on a scratch project
 whose panels are harmless, such as the demo's.
 
 To see the agent line change without a keypress, write the agent terminal's
 session file while the TUI runs, then read the screen again after a refresh.
-Start the TUI with the fake `claude` and `CLAUDE_CONFIG_DIR` from the agent
-monitor recipe in its environment:
+Run the setup lines of the agent monitor recipe first, and start the TUI with
+`--env CLAUDE_CONFIG_DIR=$S/claude` and `--env PATH=$S/bin:$PATH`, values
+written out:
 
 ```bash
 agentpane     # sets $pid: a new bash starts without it
-st waiting    # the row moves to the top as attention
+st waiting    # the agent's mark in its project row and in Agents turns to attention
+st busy       # the mark turns to a spinner
 ```
+
+The words on the screen do not change: check the mark with `cells`, or
+compare a `text` before and after.
 
 ## Drive the core without any configuration
 
