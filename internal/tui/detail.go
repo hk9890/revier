@@ -279,7 +279,11 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	if !v.PathExists && v.Unreachable == "" && answered {
 		pathStyle = th.PathMissing
 	}
-	b.WriteString(pathLine(th, "Path", config.ContractHome(v.Project.Path), w, pathStyle))
+	// A file that did not parse has no path, and an empty Path row would
+	// read as if the reason under it were the path.
+	if v.Project.Path != "" {
+		b.WriteString(pathLine(th, "Path", config.ContractHome(v.Project.Path), w, pathStyle))
+	}
 	if v.Project.GitURL != "" {
 		line("Git URL", v.Project.GitURL, th.Path)
 	}

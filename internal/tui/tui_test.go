@@ -1797,10 +1797,11 @@ func projectOrder() map[string]int {
 	return out
 }
 
-// visibleProjects is every project row on the screen, in the order the list
-// shows them: the names alone, without the mark, the path line or the counts.
+// visibleProjects is every project row wholly on the screen, in the order
+// the list shows them: the names alone, without the mark, the path line or
+// the counts. A name whose path line is cut off at the bottom is not counted.
 func visibleProjects(m tui.Model) []string {
-	var out []string
+	var list []string
 	body := rows(m)
 	if len(body) > 0 {
 		// The footer is the last line rows keeps, and it names a project
@@ -1810,11 +1811,13 @@ func visibleProjects(m tui.Model) []string {
 	for _, line := range body {
 		// The detail pane names the project it holds, so only what is left
 		// of the border is the list.
-		if left, _, ok := strings.Cut(line, "│"); ok {
-			line = left
-		}
+		left, _, _ := strings.Cut(line, "│")
+		list = append(list, left)
+	}
+	var out []string
+	for i, line := range list {
 		for _, f := range strings.Fields(line) {
-			if strings.HasPrefix(f, "project-") {
+			if strings.HasPrefix(f, "project-") && i+1 < len(list) && strings.Contains(list[i+1], "/p/"+f) {
 				out = append(out, f)
 			}
 		}
@@ -1878,6 +1881,46 @@ func TestASmallScreenPutsTheStartingProjectOnTheLastRow(t *testing.T) {
 	}
 	if last := rows[len(rows)-1]; last != "project-40" {
 		t.Errorf("last row = %q, want the start project-40 on it:\n%s", last, drawn(m))
+	}
+}
+
+// The list scrolls by whole rows: on a body of either height, after End and
+// after a start far down the list, the first line of the list is a project's
+// name, never a path line whose name is scrolled out of view.
+func TestTheListScrollsByWholeRows(t *testing.T) {
+	_, _, c, projects := world(t, 40)
+	for _, height := range []int{15, 16} {
+		m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-38"), 120, height)
+		m = survey(m)
+		started := rows(m)[0]
+		m, _ = press(m, "end")
+		ended := rows(m)[0]
+		for when, first := range map[string]string{"at the start": started, "after End": ended} {
+			if left, _, _ := strings.Cut(first, "│"); strings.Contains(left, "/p/") || !strings.Contains(left, "project-") {
+				t.Errorf("height %d, %s: first list line = %q, want a project's name:\n%s", height, when, left, drawn(m))
+			}
+		}
+	}
+}
+
+// A project file that did not parse has no path: its pane leaves the Path row
+// out rather than show the label over the reason, which would read as the
+// path.
+func TestAnUnparsedProjectsPaneHasNoPathRow(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	projects = append(projects, core.Project{Project: revier.Project{Name: "broken"},
+		Invalid: errors.New("/cfg/projects/broken.toml: toml: line 3: expected '.' or ']'")})
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m = typeInto(m, "broken")
+
+	body := pane(m)
+	if !strings.Contains(body, "invalid") || !strings.Contains(body, "toml: line 3") {
+		t.Fatalf("pane = %q, want the project's status and reason", body)
+	}
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "Path") {
+			t.Errorf("pane line %q, want no Path row:\n%s", line, body)
+		}
 	}
 }
 

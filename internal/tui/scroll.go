@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/list"
 )
 
@@ -11,8 +13,8 @@ import (
 //
 // The list keeps what it is good at - the filter, which item is
 // selected - and is given room for every row it holds, so it renders one page.
-// A viewport clips that page to the screen and scrolls it by one line at a
-// time.
+// A viewport clips that page to the screen and scrolls it by whole rows, so
+// the first line in view is always the first line of a row.
 //
 // The cost is that the delegate renders every visible item on every frame
 // rather than one screen of them: ninety projects is a hundred and eighty
@@ -51,13 +53,13 @@ func (m *Model) syncBody() {
 		return
 	case dialogConfig:
 		m.body.SetWidth(m.listWidth())
-		text, at := m.config.screen(m.surface())
+		text, at := m.config.screen(m.surface(), m.hoveredSetting())
 		m.body.SetContent(text)
 		m.follow(at, 1)
 		return
 	case dialogProject:
 		m.body.SetWidth(m.listWidth())
-		text, at := m.proj.screen(m.surface())
+		text, at := m.proj.screen(m.surface(), m.hoveredSetting())
 		m.body.SetContent(text)
 		m.follow(at, 1)
 		return
@@ -117,7 +119,7 @@ func (m *Model) syncBody() {
 	if l == &m.plist && m.onlyAssistant() {
 		m.body.SetContent(l.View() + "\n\n" + m.noProjects())
 	} else {
-		m.body.SetContent(l.View())
+		m.body.SetContent(wholeRows(l.View(), m.body.Height(), itemHeight))
 	}
 	// Each list places itself around a row it chose. A dialog's rows
 	// standing over a list are neither placed nor allowed to spend its
@@ -161,17 +163,34 @@ func (m Model) itemHeight() int {
 	return projectDelegate{}.Height()
 }
 
-// follow keeps the selected row on the screen, scrolling by the least that
-// does it. Centring instead would move the whole list under a cursor that only
-// stepped one row.
-func (m *Model) follow(top, height int) {
-	bottom := top + height
-	switch {
-	case top < m.body.YOffset():
-		m.body.SetYOffset(top)
-	case bottom > m.body.YOffset()+m.body.Height():
-		m.body.SetYOffset(bottom - m.body.Height())
+// wholeRows pads the rows with blank lines until the last scroll offset is a
+// whole number of rows: a body whose height is not, scrolled to its end,
+// would start inside a row and show a path line with no name over it.
+func wholeRows(rows string, height, rowHeight int) string {
+	over := strings.Count(rows, "\n") + 1 - height
+	if over <= 0 {
+		return rows
 	}
+	return rows + strings.Repeat("\n", rowUp(over, rowHeight)-over)
+}
+
+// rowUp is a line offset rounded up to the start of the next row.
+func rowUp(offset, rowHeight int) int {
+	return (offset + rowHeight - 1) / rowHeight * rowHeight
+}
+
+// follow keeps the selected row on the screen, scrolling by the least that
+// does it, in whole rows. Centring instead would move the whole list under a
+// cursor that only stepped one row.
+func (m *Model) follow(top, height int) {
+	offset := m.body.YOffset()
+	switch {
+	case top < offset:
+		offset = top
+	case top+height > offset+m.body.Height():
+		offset = top + height - m.body.Height()
+	}
+	m.body.SetYOffset(rowUp(offset, height))
 }
 
 // startContext is how many rows above the one the surface opens on it keeps
@@ -185,7 +204,7 @@ const startContext = 10
 // then the row is the last one in view, because a row the user was taken to
 // and cannot see is worse than no context at all.
 func (m *Model) place(top, height int) {
-	m.body.SetYOffset(max(top-startContext*height, top+height-m.body.Height(), 0))
+	m.body.SetYOffset(rowUp(max(top-startContext*height, top+height-m.body.Height(), 0), height))
 }
 
 // listWidth is the room the list has once the detail pane has taken its

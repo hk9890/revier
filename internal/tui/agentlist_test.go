@@ -384,7 +384,7 @@ func TestTheAgentListPlacesTheRowItOpensOn(t *testing.T) {
 		t.Fatalf("selected = %q, want the agent that stopped last", row)
 	}
 	rows := strings.Join(listedRows(m), "\n")
-	for _, want := range []string{"q2", "q3"} {
+	for _, want := range []string{"rest-b", "rest-c"} {
 		if !strings.Contains(rows, want) {
 			t.Errorf("rows in view = %q, want %s, the other agents at rest, under the row the list opened on", rows, want)
 		}
