@@ -40,8 +40,7 @@ every `./bin/revier` through `hcp`. revier starts a core as the unit
 `revier-hc-<socket hash>` of the user's service manager; under `hcp` it reaches no manager
 and starts the core detached. `REVIER_SSH_CONFIG` points the remote screen's
 "new" (alt+r, then alt+n) and the check for this machine at a scratch ssh
-configuration instead of `~/.ssh/config`; set it whenever a recipe reaches
-the remote screen.
+configuration instead of `~/.ssh/config`.
 
 Run each recipe as a file, because a Bash call keeps no variable and no
 function, and the worktree check refuses most commands after a `.`:
@@ -76,7 +75,7 @@ name = "agent"
     [[target.runtime.panels]]
     kind = "shell"
 EOF
-export REVIER_CONFIG_HOME=$S REVIER_STATE_HOME=$S/state
+export REVIER_CONFIG_HOME=$S REVIER_STATE_HOME=$S/state REVIER_SSH_CONFIG=$S/ssh_config
 tabs() { for a in $(hcp hc ls --json | jq -r '.terminals[].address'); do hcp hc get "$a" --json | jq -c '{address, tab: .labels["revier.tab"], place: .labels["revier.tabplace"], argv: .foreground.argv}'; done; }
 # end of the setup lines
 
@@ -228,28 +227,28 @@ The agent's pid for the session file is the process whose environment carries
 
 ## Drive the TUI without a screen
 
-The TUI needs a terminal, and an hc terminal is one. Run it on the private
-core against the scratch configuration above and read the screen back:
+Call the Skill tool with `tui-dev:tui-drive`. **Local delta**, its launch
+contract:
 
-```bash
-hcp hc run --bg --name tui ./bin/revier         # the TUI, in a terminal of the private core
-hcp hc read tui                                 # the rows, as rendered
-hcp hc keys tui d e m alt+t                     # type to filter, alt+t moves the cursor onto the targets
-for k in back clear quit; do hcp hc keys tui esc; sleep 0.3; done   # one at a time: two quick Escapes read as alt+Escape
-hcp hc kill tui; hcp hc rm tui
-```
+- Start the private core first: the setup lines of the
+  [scratch configuration recipe](#drive-the-cli-against-a-scratch-configuration),
+  then `hcp hc ls`. A core the TUI starts runs each panel in tui-test's
+  environment.
+- Give an `--env` for each variable `hcp` sets and `hako-private/scratch.sh`
+  exports: the app gets no other.
+- Start with `--no-sandbox`: in the sandbox hc cannot start a panel's program.
+- Ready text: `filter projects`, then wait for `surveying` to go.
 
-Enter on a project runs its home target, so press it only on a scratch project
-whose panels are harmless, such as the demo's.
+Press Enter on a project only where its panels are harmless, such as the
+demo's: Enter runs its home target. On `revier-config-assistant` it starts Claude.
 
-To see the agent line change without a keypress, write the agent terminal's
-session file while the TUI runs, then read the screen again after a refresh.
-Start the TUI with the fake `claude` and `CLAUDE_CONFIG_DIR` from the agent
-monitor recipe in its environment:
+To see the agent line change, add the agent monitor recipe's setup lines to
+`hako-private/scratch.sh` before the start, and press Enter on demo. Then:
 
 ```bash
 agentpane     # sets $pid: a new bash starts without it
-st waiting    # the row moves to the top as attention
+st waiting    # the agent's mark in its project row turns to attention
+st busy       # the mark turns to a spinner
 ```
 
 ## Drive the core without any configuration
