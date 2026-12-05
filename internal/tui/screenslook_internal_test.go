@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"image/color"
 	"strings"
 	"testing"
 
@@ -115,16 +114,6 @@ func TestAFocusedPlaceholderIsOnTheBandAndKeepsItsNote(t *testing.T) {
 			t.Errorf("cell %d of %q is off the band", x, ansi.Strip(focused))
 		}
 	}
-}
-
-// sameColor reports whether two colours are one, by their RGBA.
-func sameColor(a, b color.Color) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	r1, g1, b1, a1 := a.RGBA()
-	r2, g2, b2, a2 := b.RGBA()
-	return r1 == r2 && g1 == g2 && b1 == b2 && a1 == a2
 }
 
 // A note stands two columns after a field's value, and in the value's place

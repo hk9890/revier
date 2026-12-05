@@ -12,17 +12,6 @@ import (
 	"github.com/hk9890/revier/internal/tui"
 )
 
-// fits reports a line wider than the terminal, which the terminal would cut
-// with no mark.
-func fits(t *testing.T, m tui.Model, w int) {
-	t.Helper()
-	for i, l := range lines(m) {
-		if lipgloss.Width(l) > w {
-			t.Errorf("line %d is %d wide, over %d: %q", i, lipgloss.Width(l), w, l)
-		}
-	}
-}
-
 // A field of a form typed past the row's end scrolls under its cursor: what
 // is typed shows, at the end of the row, and no line runs past the screen.
 func TestAFormFieldTypedPastTheRowScrolls(t *testing.T) {
