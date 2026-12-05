@@ -160,8 +160,8 @@ func (m Model) Acted(err error) (Model, tea.Cmd) {
 	return next.(Model), cmd
 }
 
-// Cloned is the model once the clone of p the surface handed the terminal to
-// has exited with err, and the command that follows.
+// Cloned is the model once the clone of p has ended with err, and the
+// command that follows.
 func (m Model) Cloned(p core.Project, err error) (Model, tea.Cmd) {
 	home, _ := p.Home()
 	next, cmd := m.Update(clonedMsg{project: p, home: home.Name, err: err})

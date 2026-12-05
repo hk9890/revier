@@ -207,6 +207,7 @@ type Model struct {
 	rounds       map[string]time.Time             // when each linked host was last asked; one not in it is asked at the next survey
 	failed       map[string]int                   // the rounds in a row each linked host gave no answer to
 	cloneFailed  map[revier.ProjectName]cloneFail // the last clone of each project that failed, until one succeeds
+	cloning      revier.ProjectName               // the project a clone runs for, which the footer names until it ends
 	onTop        bool                             // the cursor is on the top row by nobody's choice, and stays on it until every linked host has answered
 	seen         session.Session                  // what the surface last wrote as what it saw (seen.go)
 	shrink       session.Session                  // a survey that holds less than seen, written when the next survey agrees
@@ -1694,7 +1695,7 @@ func (m Model) act() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if open == core.OpenClone {
-		return m, m.clone(p, home.Name)
+		return m.clone(p, home.Name)
 	}
 	return m, m.goTarget(p, home.Name)
 }

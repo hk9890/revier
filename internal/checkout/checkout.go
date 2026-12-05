@@ -5,8 +5,9 @@
 // project file travels between machines and its checkout does not.
 //
 // Cloning is the only write revier makes outside its own configuration and
-// state. It runs in the foreground with git's output on the terminal, and only
-// on an explicit open - never as a side effect of a survey.
+// state. It runs only on an explicit open - never as a side effect of a
+// survey. git's output goes to the writer the caller gives: the CLI's
+// terminal, or nowhere for the TUI, which draws on its terminal itself.
 package checkout
 
 import (
@@ -15,10 +16,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/term"
@@ -75,7 +78,10 @@ func Origin(dir string) string {
 // Ensure makes the project's directory exist. It does nothing when it does,
 // and clones GitURL into it when it does not; it reports whether it cloned.
 // git's own output goes to out, because a clone takes as long as it takes and
-// the user has to see why nothing has opened yet.
+// the user has to see why nothing has opened yet. git asks for a password or
+// a host key only on a terminal behind out: with none, it runs with no
+// terminal at all and fails where it would ask, as it would write the question
+// over a screen it does not own and wait for an answer that never comes.
 //
 // No deadline: the clone of a large repository outlasts any timeout a keypress
 // command sets for its host calls.
@@ -125,12 +131,18 @@ func ensure(p revier.Project, out io.Writer) (bool, error) {
 	// git draws its progress only on a terminal, and out reaches it through
 	// the pipe that keeps what it said: a terminal behind out gets it anyway.
 	args := []string{"clone"}
-	if f, ok := out.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+	f, ok := out.(*os.File)
+	onTerminal := ok && term.IsTerminal(int(f.Fd()))
+	if onTerminal {
 		args = append(args, "--progress")
 	}
 	// "--" because a URL is data: one starting with a dash must not reach git
 	// as an option.
 	c := exec.Command("git", append(args, "--", p.GitURL, p.Path)...)
+	if !onTerminal {
+		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	}
 	// One writer for both streams, so exec copies them in one goroutine and
 	// out is never written from two.
 	var said bytes.Buffer
@@ -188,13 +200,17 @@ func gitCause(said string) (string, bool) {
 // Trust runs `mise trust` on dir, so the tools a checkout pins are active in
 // the first shell that opens there instead of behind a prompt. It cannot fail
 // the command it is part of: without mise there is nothing to trust, and a
-// refusal is printed as a warning.
+// refusal is printed to out as a warning.
+//
+// A refusal logs "mise trust" at Warn with dir, err and out, what mise said:
+// out may be nowhere, as the TUI's is.
 func Trust(dir string, out io.Writer) {
 	if _, err := exec.LookPath("mise"); err != nil {
 		return
 	}
 	msg, err := exec.Command("mise", "trust", dir).CombinedOutput()
 	if err != nil {
+		slog.Warn("mise trust", "dir", dir, "err", err, "out", strings.TrimSpace(string(msg)))
 		_, _ = fmt.Fprintf(out, "revier: warning: mise trust %s: %v\n%s", dir, err, msg)
 	}
 }

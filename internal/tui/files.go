@@ -453,13 +453,23 @@ func (m Model) dropNote(name revier.ProjectName, target revier.TargetName) (does
 	return "removes", file, ""
 }
 
-// clone runs the clone of a project whose directory is missing, with the
-// terminal handed over so git's progress is on screen, and opens the home
-// target once it is done.
-func (m Model) clone(p core.Project, home revier.TargetName) tea.Cmd {
-	return tea.Exec(&cloneCmd{ledger: m.core.Ledger, project: p.Project}, func(err error) tea.Msg {
+// clone runs the clone of a project whose directory is missing, and opens
+// the home target once it is done. The surface stays up while it runs and the
+// footer names it: what git and revier say goes nowhere near the screen the
+// surface draws on. A failure carries git's reason in its error, and the log
+// has every clone (checkout.Ensure). One clone runs at a time: a second Enter
+// on the same project would clone into the folder the first is filling.
+func (m Model) clone(p core.Project, home revier.TargetName) (Model, tea.Cmd) {
+	if m.cloning != "" {
+		m.err = fmt.Errorf("%s is still cloning; try again once it is done", m.cloning)
+		return m, nil
+	}
+	m.cloning = p.Name
+	ledger := m.core.Ledger
+	return m, func() tea.Msg {
+		_, err := app.Clone(ledger, p.Project, io.Discard)
 		return clonedMsg{project: p, home: home, err: err}
-	})
+	}
 }
 
 // cloneFail is a clone that failed: the URL and the path it was for, why,
@@ -472,6 +482,7 @@ type cloneFail struct {
 // cloned is the end of a clone. A failure is named in the footer. Its reason is
 // kept for the detail pane, which otherwise keeps offering the same Enter.
 func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
+	m.cloning = ""
 	m.cloneFailed = maps.Clone(m.cloneFailed)
 	if msg.err != nil {
 		if m.cloneFailed == nil {
@@ -498,25 +509,4 @@ func (m Model) lastClone(p revier.Project) (cloneFail, bool) {
 		return cloneFail{}, false
 	}
 	return f, true
-}
-
-// cloneCmd is app.Clone as something bubbletea can hand the terminal to. The
-// screen returns to the list the moment git exits; the footer names the
-// failed clone, and the detail pane says why.
-type cloneCmd struct {
-	ledger  core.Ledger
-	project revier.Project
-	out     io.Writer
-}
-
-func (c *cloneCmd) SetStdin(io.Reader)    {}
-func (c *cloneCmd) SetStdout(w io.Writer) { c.out = w }
-func (c *cloneCmd) SetStderr(io.Writer)   {}
-func (c *cloneCmd) Run() error {
-	out := c.out
-	if out == nil {
-		out = io.Discard
-	}
-	_, err := app.Clone(c.ledger, c.project, out)
-	return err
 }

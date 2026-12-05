@@ -99,7 +99,7 @@ func (m Model) createKey(msg keyPress) (tea.Model, tea.Cmd) {
 		m.addProject(c.project, revier.ProjectView{Project: c.project.Project, PathExists: c.exists})
 		if c.clone {
 			home, _ := c.project.Home()
-			cmd = m.clone(c.project, home.Name)
+			return m.clone(c.project, home.Name)
 		}
 	}
 	return m, cmd

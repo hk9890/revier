@@ -326,18 +326,23 @@ func TestDetailPaneSaysAPageLinkCannotBeCloned(t *testing.T) {
 }
 
 // Enter on a project whose directory is missing clones before anything
-// launches: nothing may open into a directory that is not there yet.
+// launches: nothing may open into a directory that is not there yet. The
+// surface stays on the screen while the clone runs, and its footer names it:
+// handed the terminal, git wrote over the surface.
 func TestEnterOnAMissingDirectoryClonesBeforeLaunching(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"},
 		map[string]string{"cloneable": "/srv/git/a.git"})
 	m := refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil)
 
-	_, cmd := press(m, "enter")
+	m, cmd := press(m, "enter")
 	if cmd == nil {
 		t.Fatal("want the clone command")
 	}
-	cmd() // hands back the request for the terminal; the clone runs when the program grants it
+	if foot := footer(m); !strings.Contains(foot, "cloning cloneable") || !strings.Contains(screen(m), "cloneable") {
+		t.Errorf("footer = %q, want the surface up and the clone named", foot)
+	}
+	cmd() // the clone, which fails before git runs: /nowhere cannot be made
 	if len(rt.Opened) != 0 {
 		t.Errorf("runtime Opened = %v before the clone", rt.Opened)
 	}

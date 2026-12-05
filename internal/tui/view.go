@@ -634,6 +634,9 @@ func (m Model) footer() string {
 	if m.closeDone != "" {
 		return m.theme.NameDim.Render(" " + m.closeDone)
 	}
+	if m.cloning != "" {
+		return m.theme.NameDim.Render(" " + ellipsis("cloning "+string(m.cloning)+"…", m.help.Width()-1))
+	}
 	if m.copied > 0 {
 		unit := "characters"
 		if m.copied == 1 {
