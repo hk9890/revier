@@ -69,6 +69,9 @@ func (m Model) buttons() []barAction {
 		return append([]barAction{m.switchButton()}, barActions...)
 	case m.dialog == dialogSessions && !m.sessions.naming:
 		return sessionActions
+	case m.dialog == dialogLink && m.link.hasBar() && len(m.link.hosts.Items()) == 0:
+		// No machine to remove: "new" alone.
+		return remoteActions[:1]
 	case m.dialog == dialogLink && m.link.hasBar():
 		return remoteActions
 	}

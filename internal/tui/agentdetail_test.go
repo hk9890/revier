@@ -114,6 +114,30 @@ func TestEnterGoesToTheAgentDrawnUnderThePaneCursor(t *testing.T) {
 	}
 }
 
+// An agents query that matches nothing says so, as the other lists do, and
+// the footer offers no key that acts on an agent row: there is none.
+func TestAnAgentsQueryThatMatchesNothingSaysSo(t *testing.T) {
+	m, _, _ := shownWorld(t, 400, 30,
+		shownAgent{status: revier.StatusIdle, screen: "resting"})
+	m, _ = press(m, "tab")
+	if got := footer(m); !strings.Contains(got, "enter go to agent") || !strings.Contains(got, "del close") {
+		t.Fatalf("footer = %q on an agent row, want enter and del", got)
+	}
+	m = typeInto(m, "qqq")
+	if body := pane(m); !strings.Contains(body, `No agent matches "qqq".`) {
+		t.Errorf("pane = %q, want the query said to match no agent", body)
+	}
+	got := footer(m)
+	for _, k := range []string{"enter", "del close"} {
+		if strings.Contains(got, k) {
+			t.Errorf("footer = %q with no agent row, want no %q", got, k)
+		}
+	}
+	if !strings.Contains(got, "tab") {
+		t.Errorf("footer = %q in the agents, want tab back to the list", got)
+	}
+}
+
 // Among agents in one state, the one that spoke last is mirrored.
 func TestAmongEqualsTheAgentThatSpokeLastIsMirrored(t *testing.T) {
 	now := time.Now()

@@ -362,7 +362,7 @@ func TestAltRLeavesThisMachineOut(t *testing.T) {
 }
 
 // With no machines declared the screen opens, with no error, and says how to
-// add one.
+// add one. The footer offers no key that acts on a machine: there is none.
 func TestAltRWithNoMachinesSaysHowToAddOne(t *testing.T) {
 	m, _, root := linkWorld(t, nil)
 	if err := os.WriteFile(config.File(root), nil, 0o644); err != nil {
@@ -372,8 +372,25 @@ func TestAltRWithNoMachinesSaysHowToAddOne(t *testing.T) {
 	if body := screen(m); !strings.Contains(body, "No machines on the list. alt+n adds one") {
 		t.Errorf("screen =\n%s\nwant how to add a machine", body)
 	}
-	if f := footer(m); strings.Contains(f, "no ") {
+	f := footer(m)
+	if strings.Contains(f, "no ") {
 		t.Errorf("footer = %q, want no error", f)
+	}
+	if strings.Contains(f, "enter") || strings.Contains(f, "alt+d") || !strings.Contains(f, "alt+n") {
+		t.Errorf("footer = %q on no machines, want alt+n and no enter or alt+d", f)
+	}
+	if h := barLine(m); strings.Contains(h, "remove") || !strings.Contains(h, "new alt+n") {
+		t.Errorf("header = %q on no machines, want new and no remove", h)
+	}
+}
+
+// One project on a machine is counted as one, not as projects.
+func TestTheRemoteRuleCountsOneProject(t *testing.T) {
+	m, _, _ := linkWorld(t, nil, "alpha")
+	m = step(m, "alt+r")
+	m = step(m, "enter")
+	if rule := ruleLine(m); !strings.Contains(rule, "1 project ") {
+		t.Errorf("rule = %q, want 1 project", rule)
 	}
 }
 

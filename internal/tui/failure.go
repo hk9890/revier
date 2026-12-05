@@ -34,17 +34,18 @@ func fail(what string, project revier.ProjectName, err error) error {
 
 // refused reports an error that is a refusal and not a failure: a target with
 // no host here or no such target, a project with no home, a tab no runtime
-// opens, an agent no panel here shows, and a target or a project its file
-// refused.
-// Its own text says why, and is short, so the footer keeps it.
+// opens, an agent no panel here shows, and a target its file refused.
+// Its own text says why, and is short, so the footer keeps it. A project its
+// file refused is not one: that text starts with the file's whole path, so
+// the footer names the press that failed and the pane says why.
 func refused(p core.Project, err error) bool {
+	if p.Invalid != nil && errors.Is(err, p.Invalid) {
+		return false
+	}
 	for _, why := range []error{core.ErrNoHost, core.ErrNoTarget, core.ErrNoHome, core.ErrNoTabs, core.ErrUnraisable, core.ErrAgentElsewhere, core.ErrAgentGone, core.ErrNoAgent} {
 		if errors.Is(err, why) {
 			return true
 		}
-	}
-	if p.Invalid != nil && errors.Is(err, p.Invalid) {
-		return true
 	}
 	for i := range p.Targets {
 		if why := p.TargetErr(i); why != nil && errors.Is(err, why) {

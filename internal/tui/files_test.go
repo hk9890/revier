@@ -63,6 +63,19 @@ func TestDeleteAsksAndThenRemovesTheFile(t *testing.T) {
 	}
 }
 
+// On a narrow terminal the delete question keeps the key it asks for: the
+// file's path gives way in the middle, and its name stays.
+func TestANarrowDeleteQuestionKeepsItsKeys(t *testing.T) {
+	_, m, _ := fileWorld(t, "alpha")
+	m, _ = press(resize(m, 80, 20), "alt+d")
+	f := footer(m)
+	for _, want := range []string{"delete alpha?", "…", "alpha.toml", "y delete", "any other key keep"} {
+		if !strings.Contains(f, want) {
+			t.Errorf("footer = %q, want %q", f, want)
+		}
+	}
+}
+
 // The cursor stays where it was: on the row that moves up into the deleted
 // one's place, not at the top of the list.
 func TestDeleteLeavesTheCursorOnTheRowThatTookThePlace(t *testing.T) {

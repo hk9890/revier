@@ -1684,6 +1684,10 @@ func (m Model) act() (Model, tea.Cmd) {
 	})
 	if err != nil {
 		m.err = err
+		// The file's refusal starts with its whole path: the pane says why.
+		if p.Invalid != nil && errors.Is(err, p.Invalid) {
+			m.err = fail("open", p.Name, err)
+		}
 		if errors.Is(err, core.ErrNoHome) {
 			return m.focusOn(focusTargets), nil
 		}

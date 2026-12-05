@@ -11,6 +11,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/checkout"
@@ -394,15 +395,20 @@ func (m *Model) known(views []revier.ProjectView) []revier.ProjectView {
 }
 
 // deletePrompt is the footer while a delete waits for its answer. It names
-// the file, because the file is what goes or changes.
+// the file, because the file is what goes or changes. The keys it asks for
+// stay on the line: where the note does not fit, its path gives way in the
+// middle.
 func (m Model) deletePrompt() string {
 	verb := m.deleteVerb(m.confirm)
 	question := verb + " " + string(m.confirm)
 	if m.ctarget != "" {
 		verb, question = "delete", fmt.Sprintf("delete target %q of %s", m.ctarget, m.confirm)
 	}
-	return m.theme.Attention.Render(fmt.Sprintf(" %s? %s  ", question, m.dropNote(m.confirm, m.ctarget))) +
-		keyHints(*m.theme, keyHint{"y", verb}, keyHint{"any other key", "keep"})
+	head := " " + question + "? "
+	hints := keyHints(*m.theme, keyHint{"y", verb}, keyHint{"any other key", "keep"})
+	room := m.help.Width() - lipgloss.Width(head) - lipgloss.Width(hints) - 2
+	note := elide(m.dropNote(m.confirm, m.ctarget), room)
+	return m.theme.Attention.Render(head+note+"  ") + hints
 }
 
 // deleteVerb is what deleting the project is: for a link, unlinking.

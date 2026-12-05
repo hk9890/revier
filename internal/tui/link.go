@@ -869,9 +869,9 @@ func (s *linkScreen) count(th theme.Theme) string {
 	case s.step == linkAdding:
 		return th.NameDim.Render(core.Count(len(s.adding.Items()), "host"))
 	case s.step == linkRemote && s.filter != "":
-		return th.NameDim.Render(fmt.Sprintf("%d/%d projects", len(s.remote.VisibleItems()), len(s.remote.Items())))
+		return th.NameDim.Render(fmt.Sprintf("%d/%s", len(s.remote.VisibleItems()), core.Count(len(s.remote.Items()), "project")))
 	case s.step == linkRemote:
-		return th.NameDim.Render(fmt.Sprintf("%d projects", len(s.remote.Items())))
+		return th.NameDim.Render(core.Count(len(s.remote.Items()), "project"))
 	}
 	return ""
 }
@@ -889,11 +889,13 @@ func (s *linkScreen) empty() string {
 }
 
 // help is the footer. Its list steps take the same keys and mean different
-// things by them.
+// things by them. An empty list of machines has no row for enter or alt+d.
 func (s *linkScreen) help(k keyMap) []key.Binding {
 	switch {
 	case s.removing != "":
 		return []key.Binding{helpKey("enter", "take it off"), helpKey("esc", "keep it"), k.Quit}
+	case s.step == linkHosts && len(s.hosts.Items()) == 0:
+		return []key.Binding{helpKey(addMachineKey, "new"), helpKey("esc", "back"), k.Quit}
 	case s.step == linkHosts:
 		return []key.Binding{helpKey("enter", "list its projects"), helpKey(addMachineKey, "new"), helpKey("alt+d", "remove"), helpKey("esc", "back"), k.Quit}
 	case s.step == linkAdding:

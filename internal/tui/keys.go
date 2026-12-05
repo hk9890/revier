@@ -133,14 +133,14 @@ func (k keyMap) own() []key.Binding {
 
 // helpFor is the footer for a focus. Enter means something different in each
 // section - a project opens, a target runs, an agent comes to the front - so
-// the label comes from the focus and not from the binding. With no row under
-// the cursor, enter, tab and the actions are left out: there is no row to act
-// on and no section to step to, so each would answer nothing.
+// the label comes from the focus and not from the binding. Enter is left out
+// with no row under the cursor, and tab with no section to step to: each
+// would answer nothing.
 //
 // Typing filters, which the query line says by its placeholder, so the footer
-// does not. Quit is the caller's to add, last: every terminal program quits on
-// ctrl+c, and a narrow footer cuts its end.
-func (k keyMap) helpFor(f focus, row bool) []key.Binding {
+// does not. The actions and quit are the caller's to add: quit last, since
+// every terminal program quits on ctrl+c, and a narrow footer cuts its end.
+func (k keyMap) helpFor(f focus, row, step bool) []key.Binding {
 	enter, esc, tab := "open", "clear/quit", "next section"
 	switch f {
 	case focusTargets:
@@ -152,13 +152,12 @@ func (k keyMap) helpFor(f focus, row bool) []key.Binding {
 	}
 	var out []key.Binding
 	if row {
-		out = append(out, helpKey("enter", enter), helpKey("tab", tab))
+		out = append(out, helpKey("enter", enter))
 	}
-	out = append(out, helpKey("esc", esc))
-	if !row {
-		return out
+	if step {
+		out = append(out, helpKey("tab", tab))
 	}
-	return append(out, k.actions...)
+	return append(out, helpKey("esc", esc))
 }
 
 // helpForDialog is the footer while a screen with no footer of its own is

@@ -575,7 +575,13 @@ func (m Model) footer() string {
 		// On the logs screen the key closes it, and the screen read the log
 		// before this error was logged: the footer names no key.
 		text, key := short(err, m.dialog != dialogLogs)
-		line := style.Render(" " + text)
+		room := m.help.Width()
+		if key != "" {
+			room -= lipgloss.Width(" (" + key + " for details)")
+		}
+		// A refusal too long for the line is cut where the line ends, and
+		// the mark says it goes on: the logs screen shows it whole.
+		line := style.Render(" " + ellipsis(text, room))
 		if key != "" {
 			// The key is drawn as every key is; the words stay the error's.
 			help := m.theme.Help
@@ -634,9 +640,15 @@ func (m Model) footer() string {
 		// A filter that matches no project leaves no row for enter, the
 		// actions, the target keys or the file keys to act on, and no
 		// section for tab to step to.
-		return " " + m.keyLine(append(m.keys.helpFor(m.focus, false), m.keys.Quit))
+		return " " + m.keyLine(append(m.keys.helpFor(m.focus, false, false), m.keys.Quit))
 	}
-	keys := append(m.keys.helpFor(m.focus, true), m.keys.targetHelp(m.targetKeysOf(v))...)
+	// An agents query that matches nothing leaves no agent for enter or del
+	// to act on, and a project with no agents has no section for tab to step
+	// to: its targets are reached by alt+t.
+	row := m.focus != focusAgents || len(m.agentRows()) > 0
+	step := m.focus == focusTargets || len(v.Agents) > 0
+	keys := append(m.keys.helpFor(m.focus, row, step), m.keys.actions...)
+	keys = append(keys, m.keys.targetHelp(m.targetKeysOf(v))...)
 	// alt+t is offered only where it does something: a project with no target
 	// row has no Targets section to reach.
 	if len(m.targetRows()) > 0 {
@@ -644,7 +656,10 @@ func (m Model) footer() string {
 	}
 	// Last, so a narrow footer cuts the file keys and not the row's own
 	// target keys: those change from row to row, and these never do.
-	keys = append(keys, m.keys.Close, m.keys.Edit, m.keys.Delete, m.keys.Filter, m.keys.Quit)
+	if row {
+		keys = append(keys, m.keys.Close)
+	}
+	keys = append(keys, m.keys.Edit, m.keys.Delete, m.keys.Filter, m.keys.Quit)
 	return " " + m.keyLine(keys)
 }
 

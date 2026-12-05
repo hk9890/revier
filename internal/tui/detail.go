@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -359,7 +360,11 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		b.WriteString(heading(*m.theme, "Agents", w))
 		m.afield = lineNow()
 		b.WriteString(m.fieldView(m.ainput, focusAgents) + "\n")
-		for i, row := range m.agentRows() {
+		rows := m.agentRows()
+		if len(rows) == 0 {
+			b.WriteString(sayIn(m.theme.NameDim, fmt.Sprintf("No agent matches %q.", m.afilter), w) + "\n")
+		}
+		for i, row := range rows {
 			start := lineNow()
 			b.WriteString(agentLines(m.spun(), row.agentItem, row.matches, w, i == m.acursor, m.over.is(hoverAgent, i), m.focus == focusAgents, true))
 			b.WriteString("\n")

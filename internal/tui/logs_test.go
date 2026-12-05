@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/tui"
@@ -252,6 +253,39 @@ func TestARefusedGoSaysWhyInTheFooter(t *testing.T) {
 	}
 	if f := footer(run(m, cmd)); !strings.Contains(f, "no host can realize this target") || strings.Contains(f, "failed") {
 		t.Errorf("footer = %q, want the refusal's own words", f)
+	}
+}
+
+// A refusal longer than the footer is cut where the line ends, and the mark
+// says it goes on: a cut with no mark reads as the whole reason.
+func TestALongRefusalEndsInAnEllipsis(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	c.Window = nil
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m, _ = press(m, "alt+t")
+	m, _ = press(m, "down")
+	m, cmd := press(m, "enter")
+	m = resize(run(m, cmd), 30, 30)
+	if f := strings.TrimRight(footer(m), " "); !strings.HasSuffix(f, "…") {
+		t.Errorf("footer = %q, want the cut refusal to end in an ellipsis", f)
+	}
+}
+
+// A press on a project whose file does not parse names the press and the
+// project, and offers the logs: the error starts with the file's whole path,
+// so as a refusal the footer showed the path and cut the reason.
+func TestAPressOnAnUnparsableProjectNamesTheFailure(t *testing.T) {
+	m, _, _ := projectSurface(t, "path = \"/tmp/demo\"\n[[target\nname = \"x\"\n", hosttest.NewRuntime("rt"))
+	got, cmd := press(m, "enter")
+	if cmd != nil {
+		got = run(got, cmd)
+	}
+	if f := footer(got); !strings.Contains(f, "failed: demo") || !strings.Contains(f, "alt+l for details") {
+		t.Errorf("footer after enter = %q, want the failure named with the logs key", f)
+	}
+	got, _ = press(m, "alt+e")
+	if f := footer(got); !strings.Contains(f, "edit failed: demo") || !strings.Contains(f, "alt+l for details") {
+		t.Errorf("footer after alt+e = %q, want the failure named with the logs key", f)
 	}
 }
 

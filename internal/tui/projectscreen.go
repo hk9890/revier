@@ -82,7 +82,7 @@ func (m Model) openProject() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if err := m.proj.open(p, m.usable); err != nil {
-		m.err = err
+		m.err = fail("edit", p.Name, err)
 		return m, nil
 	}
 	m.err = nil
