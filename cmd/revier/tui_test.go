@@ -194,6 +194,7 @@ func (c holds) Run() error {
 // The surface whose terminal closed ends, with its line in the log, when the
 // command that held the terminal goes on.
 func TestASignalEndsTheSurfaceUnderACommandThatGoesOn(t *testing.T) {
+	t.Skip("bubbletea v2.2.0: Kill races with the event loop during Exec, and -race fails: https://github.com/charmbracelet/bubbletea/issues/1923")
 	release := make(chan struct{})
 	defer close(release)
 	// The program reads its input again when the command ends, so it has one.
