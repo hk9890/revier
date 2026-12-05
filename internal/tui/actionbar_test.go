@@ -703,15 +703,19 @@ func TestThe130ColumnBarHoldsEveryButton(t *testing.T) {
 
 // The footer says the keys the screen has and leaves out what the query line
 // says, that typing filters; quit is the last of them, since a narrow footer
-// cuts its end and every terminal program quits on ctrl+c.
+// cuts its end and every terminal program quits on ctrl+c. The tag filter has
+// a key of its own, which the footer of the project list names.
 func TestTheFooterEndsInQuitAndLeavesTheFilterToTheQuery(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 300, 38)
 	agents, _ := press(m, "alt+space")
 	for _, f := range []string{footer(m), footer(agents)} {
-		if strings.Contains(f, "filter") || !strings.HasSuffix(f, "ctrl+c quit") {
-			t.Errorf("footer = %q, want no filter key and quit last", f)
+		if strings.Contains(f, "type") || !strings.HasSuffix(f, "ctrl+c quit") {
+			t.Errorf("footer = %q, want no typing key and quit last", f)
 		}
+	}
+	if f := footer(m); !strings.Contains(f, "alt+f filter") {
+		t.Errorf("footer = %q, want the filter key", f)
 	}
 	// A footer too narrow for its keys cuts before the last one, and says so.
 	if f := footer(resize(m, 60, 20)); !strings.HasSuffix(f, "ctrl+c quit") || !strings.Contains(f, "…") {

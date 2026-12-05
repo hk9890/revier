@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -23,7 +24,7 @@ import (
 // (config.Set), and applied the moment it is written: the theme and the
 // glyphs repaint the surface, and a runtime host is swapped in for the next
 // survey. The window host is shown and not offered: which one a machine has
-// is its desktop's, not a choice.
+// is its desktop's, not a choice. The Tags section is configtags.go's.
 
 // configRow is a row of the screen the cursor can be on.
 type configRow int
@@ -68,6 +69,9 @@ type configScreen struct {
 	aform     actionForm      // the action being added or changed, while its form is up
 	tform     targetForm      // the shared target being added or changed, while its form is up
 	drop      dropQuestion    // the target or action the delete question waits on a y for
+	filter    string          // [filter] default as config.toml holds it
+	text      textinput.Model // the default filter or a tag's description, while it is typed
+	described *catalogRow     // the tag whose description text holds; nil for the default filter
 }
 
 // dropQuestion is the shared target or action a delete question was asked
@@ -80,7 +84,9 @@ type dropQuestion struct {
 }
 
 func newConfigScreen(th theme.Theme, cfg *config.Config) configScreen {
-	return configScreen{ui: cfg.UI, runtime: cfg.Hosts.Runtime, chord: newChordInput(th)}
+	text := newFieldInput(th)
+	text.CharLimit = 0
+	return configScreen{ui: cfg.UI, runtime: cfg.Hosts.Runtime, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
 }
 
 // configResult is what a press on the screen leaves for the surface. The
@@ -91,6 +97,7 @@ type configResult struct {
 	theme   *theme.Theme           // [ui] changed: the theme to repaint in
 	actions *[]config.Action       // the actions changed: the ones to bind
 	targets *config.TargetsWritten // the shared targets changed: they, and the projects loaded with them
+	tags    bool                   // tags.md written: the surface reads it again
 }
 
 // WithRuntimes gives the config screen the runtime hosts it offers and the
@@ -135,6 +142,9 @@ func (m Model) configKey(msg keyPress) (tea.Model, tea.Cmd) {
 		// The screen took the pane's width; the list gets its own back.
 		m.layout()
 	}
+	if res.tags {
+		m.tagDoc, m.tagDocErr = readTagDoc()
+	}
 	return m, cmd
 }
 
@@ -161,7 +171,7 @@ func (m *Model) applyTheme(th theme.Theme) {
 	m.link.restyle(th)
 	m.help = newHelp(th)
 	m.detail.Style = newDetail(th).Style
-	for _, in := range []*textinput.Model{&m.input, &m.ainput, &m.agents.query, &m.create.path, &m.sessions.name, &m.config.chord, &m.proj.edit} {
+	for _, in := range []*textinput.Model{&m.input, &m.ainput, &m.agents.query, &m.create.path, &m.sessions.name, &m.config.chord, &m.config.text, &m.proj.edit, &m.fscreen.input} {
 		styleField(in, th)
 	}
 	m.layout()
@@ -184,6 +194,8 @@ func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
 	switch {
 	case cs.chord.Focused():
 		return cs.chordKey(sf, msg)
+	case cs.text.Focused():
+		return cs.textKey(sf, msg)
 	case cs.aform.open:
 		return cs.actionFormKey(sf, msg)
 	case cs.tform.open:
@@ -202,6 +214,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
 	var res configResult
 	a, onAction := cs.actionRow(sf)
 	t, onTarget := cs.targetRow(sf)
+	tag, onTag := cs.tagRow(sf)
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
@@ -210,7 +223,19 @@ func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Up):
 		cs.row = max(cs.row-1, 0)
 	case key.Matches(msg, sf.keys.Down):
-		cs.row = min(cs.row+1, cs.addRow(sf))
+		cs.row = min(cs.row+1, cs.lastRow(sf))
+	case cs.row == cs.filterRow(sf) && key.Matches(msg, sf.keys.Enter):
+		return res, cs.startText(sf, cs.filter, nil)
+	case onTag && key.Matches(msg, sf.keys.Enter):
+		cmd := cs.startText(sf, tag.description, &tag)
+		// The input turns a newline into a space, so writing what it holds
+		// would lose them.
+		if cs.text.Value() != tag.description {
+			cs.text.Blur()
+			res.err = fmt.Errorf("the description of %s holds a newline or a tab; change it in tags.md", tag.word())
+			return res, nil
+		}
+		return res, cmd
 	case onAction && key.Matches(msg, sf.keys.Delete):
 		cs.drop = dropQuestion{open: true, action: sf.actions[a]}
 	case onTarget && key.Matches(msg, sf.keys.Delete):
@@ -359,9 +384,12 @@ func (cs *configScreen) runtimeChoice() string {
 func (cs *configScreen) helpKind(sf surface) configHelp {
 	_, onAction := cs.actionRow(sf)
 	_, onTarget := cs.targetRow(sf)
+	_, onTag := cs.tagRow(sf)
 	switch {
-	case cs.chord.Focused():
+	case cs.chord.Focused(), cs.text.Focused():
 		return configTyping
+	case onTag, cs.row == cs.filterRow(sf):
+		return configOnText
 	case cs.aform.open:
 		return configInForm
 	case cs.tform.open:
@@ -389,7 +417,8 @@ func (cs *configScreen) write(write func(root string) error) error {
 	return nil
 }
 
-// readProblems takes the problems of config.toml as the file holds it now.
+// readProblems takes the problems of config.toml as the file holds it now,
+// and its default filter.
 // A file that does not decode, or a configuration root that does not
 // resolve, has that as its one problem.
 func (cs *configScreen) readProblems() {
@@ -403,6 +432,7 @@ func (cs *configScreen) readProblems() {
 		return
 	}
 	cs.problems = cfg.Problems
+	cs.filter = cfg.Filter.Default
 }
 
 func withConfigRoot(write func(root string) error) error {
@@ -524,6 +554,7 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 	} else {
 		row(cs.addRow(sf), "+", "add an action", "run in the selected project, bound to a key", true)
 	}
+	cs.tagsScreen(sf, &b, row)
 	return b.String(), at
 }
 

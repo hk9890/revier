@@ -13,7 +13,7 @@ const (
 	// SkipDuplicate: an earlier project has the same directory. Running the
 	// command there twice is at best wasted and at worst a second commit.
 	SkipDuplicate Skip = "duplicate"
-	// SkipFiltered: the --filter test failed in the project's directory.
+	// SkipFiltered: the --test shell test failed in the project's directory.
 	SkipFiltered Skip = "filtered"
 	// SkipRemote: the project lives on another machine (decisions/0040),
 	// and its path is in that machine's terms.
@@ -33,7 +33,7 @@ type Pick struct {
 //
 // resolve reports a path's real directory, or false when there is none; two
 // paths that resolve alike are one directory, and the first project to claim
-// it runs. keep is the user's filter and may be nil. It is asked last, and
+// it runs. keep is the user's --test shell test and may be nil. It is asked last, and
 // only about a directory that exists and nobody else has claimed, because it
 // runs a process in that directory.
 func Select(projects []Project, resolve func(path string) (string, bool), keep func(dir string) bool) []Pick {

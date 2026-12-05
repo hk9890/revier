@@ -7,16 +7,6 @@ import (
 	"github.com/hk9890/revier/internal/hosttest"
 )
 
-const manyTagsProject = demoProject + `
-[tags]
-alpha = "first-value-of-many"
-bravo = "second-value-of-many"
-charlie = "third-value-of-many"
-delta = "fourth-value-of-many"
-echo = "fifth-value-of-many"
-foxtrot = "sixth-value-of-many"
-`
-
 // The tags row is one line, by key, that ends in how many more there are;
 // a click opens it to one tag a line, and a second click closes it.
 func TestAClickOpensAndClosesTheTagsRow(t *testing.T) {

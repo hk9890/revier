@@ -157,7 +157,14 @@ the list of projects is revier's.
 - JSON output
 - Tags: the user's own key and value on a project, which a listing and a
   command run in every project select by. They are free text with no schema,
-  because the classes a user sorts projects into are the user's, not revier's
+  because the classes a user sorts projects into are the user's, not revier's.
+  The user describes them in a text of their own, which tells an agent what
+  each tag means and refuses none (decisions/0202). A filter is a boolean
+  expression over whole tags (decisions/0204). The surface starts with the
+  user's default filter, a command applies it only when asked and says when a
+  list is partial (decisions/0203). On the surface, a project with an agent
+  that waits for the user shows through any filter, because reaching that
+  agent is the job; a command makes no such exception
 - Projects on another machine, surveyed by the revier installed there
   (decisions/0040)
 - Saved sessions and shutdown

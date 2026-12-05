@@ -62,6 +62,7 @@ type agentItem struct {
 	tokens  string       // how many tokens its conversation holds, as the row says it
 	cache   string       // how long until its prompt cache goes cold, as the row says it
 	urgency cacheUrgency // how near the cache is to going cold: the colour of its minutes
+	outside bool         // its project is one the tag filter hides, listed because the agent waits for the user
 }
 
 // cacheUrgency is how near a warm cache is to going cold. A cold cache, and
@@ -373,8 +374,12 @@ func agentLines(th theme.Theme, it agentItem, matches []int, width int, cur, ove
 			cut = len(project)
 		}
 	}
+	project := th.NameDim
+	if it.outside {
+		project = th.Outside
+	}
 	second := bar + space(indent-1) +
-		highlight(text[:cut], within(matches, from, cut), style(th.NameDim), style(th.Match)) +
+		highlight(text[:cut], within(matches, from, cut), style(project), style(th.Match)) +
 		lit(text[cut:], from+cut)
 	second += space(width-lipgloss.Width(second)-lipgloss.Width(right)) + right
 
@@ -476,13 +481,20 @@ func latestFirst(a, b time.Time) int {
 	return b.Compare(a)
 }
 
-// agentItems is every agent on the surface as the agent list orders them
+// agentItems is every agent of the projects the filter selects, and every
+// agent that waits for the user in the others, as the agent list orders them
 // (listedOrder).
-func agentItems(views []revier.ProjectView, details map[agentKey]revier.AgentDetail, now time.Time) []list.Item {
+func agentItems(views []revier.ProjectView, filter core.Filter, details map[agentKey]revier.AgentDetail, now time.Time) []list.Item {
 	var items []agentItem
 	for _, v := range views {
+		outside := !filter.Holds(v.Project.Tags)
 		for _, a := range v.Agents {
-			items = append(items, newAgentItem(a, v.Project, details[keyOf(a)], now))
+			if outside && a.State.Status != revier.StatusAttention {
+				continue
+			}
+			it := newAgentItem(a, v.Project, details[keyOf(a)], now)
+			it.outside = outside
+			items = append(items, it)
 		}
 	}
 	slices.SortStableFunc(items, listedOrder(now))
@@ -518,7 +530,7 @@ func shortAgo(now, t time.Time) string {
 // project that closed does.
 func (m *Model) reloadAgents() {
 	if m.agents.shown {
-		m.agents.reload(agentItems(m.views, m.adetails, m.now()))
+		m.agents.reload(agentItems(m.views, m.tagFilter, m.adetails, m.now()))
 	}
 }
 
@@ -810,7 +822,7 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 	// push the mirror off a pane that does not scroll; the project pane opens
 	// it.
 	if tags := core.SortedTags(it.project.Tags); len(tags) > 0 {
-		row, _ := tagsRow(th, tags, w, false, false)
+		row, _ := tagsRow(th, tags, core.TagDoc{}, w, false, false)
 		b.WriteString(row)
 	}
 	line("Harness", harnessOf(it.agent), th.Path)

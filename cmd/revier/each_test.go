@@ -91,8 +91,9 @@ func TestTheSummaryNamesWhatNeedsTheUser(t *testing.T) {
 	}
 }
 
-// The COMMAND column is what a shell reads back as the same argv and filter,
-// so a word with a space is one word and a quote in the filter survives.
+// The COMMAND column is what a shell reads back as the same argv, tag filter
+// and shell test, so a word with a space is one word and a quote in either
+// survives.
 func TestARunIsNamedAsAShellReadsItBack(t *testing.T) {
 	done := time.Date(2026, 10, 16, 21, 57, 44, 0, time.UTC)
 	for _, c := range []struct {
@@ -100,11 +101,12 @@ func TestARunIsNamedAsAShellReadsItBack(t *testing.T) {
 		want string
 	}{
 		{runlog.Run{Argv: []string{"sh", "-c", "echo a b; true"}, Finished: done}, `-- sh -c 'echo a b; true'`},
-		{runlog.Run{Argv: []string{"git", "status"}, Filter: `grep -q "it's" TODO`, Finished: done}, `--filter 'grep -q "it'\''s" TODO' -- git status`},
+		{runlog.Run{Argv: []string{"git", "status"}, Filter: `grep -q "it's" TODO`, Finished: done}, `--test 'grep -q "it'\''s" TODO' -- git status`},
+		{runlog.Run{Argv: []string{"git", "status"}, TagFilter: `type=work and not note="a b"`, Finished: done}, `--filter 'type=work and not note="a b"' -- git status`},
 		{runlog.Run{Argv: []string{"echo", ""}, Finished: done}, `-- echo ''`},
 	} {
 		if got := runCommand(c.run); got != c.want {
-			t.Errorf("runCommand(%q, filter %q) = %s, want %s", c.run.Argv, c.run.Filter, got, c.want)
+			t.Errorf("runCommand(%+v) = %s, want %s", c.run, got, c.want)
 		}
 	}
 }

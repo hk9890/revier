@@ -95,7 +95,7 @@ func (m Model) helpSections() []helpSection {
 			{key: "esc", desc: "clear the filter, or back to the projects"},
 		}},
 		{title: "Selected project", entries: []helpEntry{
-			{key: k.Edit.Help().Key, desc: "open the project screen: its file's values, targets and tags"},
+			{key: k.Edit.Help().Key, desc: "open the project screen: its file's values, targets and tags; a tag typed there is offered from the tags in use and in tags.md, and tab takes it"},
 			{key: k.Close.Help().Key, desc: "close what is open of it, after a confirm"},
 			{key: k.Delete.Help().Key + " / alt+d", desc: "delete its project file, closing it first; for a link, unlink it and change nothing on its host"},
 		}},
@@ -106,6 +106,13 @@ func (m Model) helpSections() []helpSection {
 			{key: "type", desc: "filter the agents, by what each is on and by its project"},
 			{key: "wheel", desc: "over the agent's screen, scroll back through it"},
 			{key: "esc", desc: "clear the filter, or " + m.leaveWord()},
+		}},
+		{title: "Tag filter", entries: []helpEntry{
+			{key: k.Filter.Help().Key, desc: "narrow both lists by tags, such as type=work and not lang=go; a click on filter at the end of the query line does the same. A project with an agent that waits for you is listed anyway, its name in italics"},
+			{key: "↑↓", desc: "move through the tags, each with how many projects carry it and what tags.md says it means"},
+			{key: "enter", desc: "on a tag, add it to the expression; in the expression, apply it"},
+			{key: saveFilterKey, desc: "apply the expression and save it as the filter revier starts with"},
+			{key: "esc", desc: "back, with the filter as it was"},
 		}},
 		{title: "Top bar", entries: barHelpEntries()},
 		{title: "Remote machines", entries: []helpEntry{
@@ -159,7 +166,7 @@ func barHelpEntries() []helpEntry {
 		"new":      "add a project on this machine",
 		"remote":   "the machines you added: whether each runs revier, and its projects to link",
 		"sessions": "save, restore and shut down the set of open projects",
-		"config":   "change the configuration",
+		"config":   "change the configuration, the filter revier starts with, and what each tag means",
 		"assist":   "raise revier-config-assistant, the coding agent briefed to configure revier",
 		"logs":     "the warnings and errors of the log",
 		"help":     "show this screen",

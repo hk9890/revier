@@ -37,6 +37,10 @@ func NewWithoutWaits(c *core.Core, projects []core.Project, stateRoot string, cf
 // test delivers its answer at a moment of its choosing.
 func (m Model) LookupStart() tea.Cmd { return m.lookupStart() }
 
+// Started is the lookup's answer that the surface starts on the project
+// called name.
+func Started(name revier.ProjectName) tea.Msg { return startMsg{name: name, ok: true} }
+
 // Spin is one tick of the working spinner.
 func Spin() tea.Msg { return spinMsg{} }
 
@@ -130,7 +134,7 @@ func (m Model) Raised() Model {
 // command that sleeps half a second before it answers, and a test that runs
 // the command a focus returns would otherwise wait it out.
 func (m Model) StaticCursors() Model {
-	for _, in := range []*textinput.Model{&m.input, &m.ainput, &m.agents.query, &m.create.path, &m.link.name, &m.link.query, &m.sessions.name, &m.config.chord, &m.proj.edit} {
+	for _, in := range []*textinput.Model{&m.input, &m.ainput, &m.agents.query, &m.create.path, &m.link.name, &m.link.query, &m.sessions.name, &m.config.chord, &m.config.text, &m.proj.edit, &m.fscreen.input} {
 		st := in.Styles()
 		st.Cursor.Blink = false
 		in.SetStyles(st)

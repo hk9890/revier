@@ -46,7 +46,7 @@ func TestClosedTagsShowWhatFitsAndCountTheRest(t *testing.T) {
 // A pane with no room for any tag shows the count alone, within the room.
 func TestATagsRowWithNoRoomForATagIsTheCountAlone(t *testing.T) {
 	tags := tagList("a", "1", "b", "2", "c", "3", "d", "4", "e", "5", "f", "6")
-	row, _ := tagsRow(theme.Default(), tags, detailLabelWidth+5, false, false)
+	row, _ := tagsRow(theme.Default(), tags, core.TagDoc{}, detailLabelWidth+5, false, false)
 	if got := strings.TrimSuffix(plain.Text(row), "\n"); got != pad("Tags", detailLabelWidth)+"+6 mo" {
 		t.Errorf("row = %q, want the label and the count cut to the room", got)
 	}
@@ -57,12 +57,22 @@ func TestATagsRowWithNoRoomForATagIsTheCountAlone(t *testing.T) {
 func TestACutTagOpensAndWrapsWhole(t *testing.T) {
 	th := theme.Default()
 	tags := tagList("repo", "https://github.com/org/a-long-repository-name")
-	_, toggles := tagsRow(th, tags, 30, false, false)
+	_, toggles := tagsRow(th, tags, core.TagDoc{}, 30, false, false)
 	if !toggles {
 		t.Error("a row that cut its one tag does not open")
 	}
-	open, _ := tagsRow(th, tags, 30, true, false)
+	open, _ := tagsRow(th, tags, core.TagDoc{}, 30, true, false)
 	if got := strings.Join(strings.Fields(plain.Text(open)), ""); !strings.Contains(got, "repo=https://github.com/org/a-long-repository-name") {
 		t.Errorf("the open row does not hold the whole tag:\n%s", open)
+	}
+}
+
+// A tag tags.md does not describe takes one line of the open row, with no
+// blank line under it.
+func TestAnOpenRowWithNoDescriptionsIsOneLineATag(t *testing.T) {
+	tags := tagList("type", "work", "lang", "go", "owner", "me")
+	open, _ := tagsRow(theme.Default(), tags, core.TagDoc{}, 40, true, false)
+	if got := strings.Count(open, "\n"); got != len(tags) {
+		t.Errorf("the open row has %d lines, want %d:\n%s", got, len(tags), plain.Text(open))
 	}
 }

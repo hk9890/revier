@@ -20,6 +20,8 @@ const (
 	hoverName             // the project's name at the top of the pane
 	hoverTags             // the pane's tags row, while a click opens or closes it
 	hoverFooter           // the error in the footer
+	hoverFilter           // the filter button at the end of the query line
+	hoverTagRow           // a row of the filter screen's catalog; index is the row
 )
 
 type hovered struct {
@@ -42,6 +44,17 @@ func (m Model) hoverAt(x, y int) hovered {
 	}
 	if m.footerAt(x, y) {
 		return hovered{kind: hoverFooter}
+	}
+	if m.overFilterButton(x, y) {
+		return hovered{kind: hoverFilter}
+	}
+	if m.dialog == dialogFilter {
+		if line, ok := m.bodyLine(y); ok {
+			if i, ok := m.fscreen.rowAt(line + m.body.YOffset()); ok {
+				return hovered{kind: hoverTagRow, index: i}
+			}
+		}
+		return hovered{}
 	}
 	// The project query is over the list's column, or, where the pane stands
 	// in the list's place, over the whole width the pane then covers.

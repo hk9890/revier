@@ -5,7 +5,7 @@ walk-through, read [projects.md](projects.md).
 
 ## Files
 
-revier reads `config.toml` and `projects/*.toml` from one directory:
+revier reads `config.toml`, `tags.md` and `projects/*.toml` from one directory:
 
 | Directory | When |
 |---|---|
@@ -14,6 +14,7 @@ revier reads `config.toml` and `projects/*.toml` from one directory:
 | `~/.config/revier` | otherwise |
 
 - `config.toml` holds global settings and shared tables. It is optional.
+- `tags.md` describes your [tags](#tagsmd). It is optional.
 - `projects/<name>.toml` is one project. The file name is the project's name.
   revier ignores subdirectories of `projects/`.
 - A link file is a project file with a `[remote]` table: a project on another
@@ -30,7 +31,7 @@ Which file can hold which table:
 | `[[status]]` at `rule-left`, `rule-right` | yes | no | no |
 | `[[status]]` at `project-line`, `project` | yes, shared with local projects only | yes | yes |
 | `[[agent]]` | yes, shared with local projects only | yes, without `key` | no |
-| `[ui]`, `[terminal]`, `[hosts]`, `[[action]]`, `[[probe]]`, `[[machine]]` | yes | no | no |
+| `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[action]]`, `[[probe]]`, `[[machine]]` | yes | no | no |
 
 - revier ignores an unknown key, and a table in a file that does not take it.
   `revier doctor` reports only a `[[status]]` at a rule place, a target
@@ -59,7 +60,7 @@ board = "https://github.com/example/shop/projects/1"
 | `path` | string | required | The project's directory, written in full or from `~`, your home directory. revier refuses a relative path. |
 | `git_url` | string | none | The repository `path` is a clone of. When `path` is missing, opening the project clones it. No whitespace, no shell metacharacters, no user or token in an `http(s)` URL, and no link to a page of the repository, such as `.../tree/main`. |
 | `[vars]` | table of strings | none | Your own values for [templates](#templates): `{{.Vars.board}}`. |
-| `[tags]` | table of strings | none | Your own marks on the project, such as `type = "work"`. `revier tag` and the project screen (alt+e) write them, `revier list -t type=work` and `revier each -t type=work` select by them, and `revier tags` lists them. A link's tags are those in its file on this machine. revier leaves out a tag whose value is not a string, or whose key is empty or holds `=`, and `revier doctor` names it; the rest of the project loads. |
+| `[tags]` | table of strings | none | Your own marks on the project, such as `type = "work"`. `revier tag` and the project screen (alt+e) write them, `revier list -t type=work` and `revier each -t type=work` select by them, as does a [filter](#filter-expressions), and `revier tags` lists them. [`tags.md`](#tagsmd) says what they mean. A link's tags are those in its file on this machine. revier leaves out a tag whose value is not a string, or whose key is empty or holds `=`, and `revier doctor` names it; the rest of the project loads. |
 | `[[target]]` | array of tables | none | The project's [targets](#targets). |
 | `[[status]]` | array of tables | none | Statuses in this project's pane. See [extending/status.md](extending/status.md). |
 
@@ -535,6 +536,99 @@ nothing to show, and revier ignores `view`.
   opens, raises or lists stops with an error.
 - `revier doctor` reports every unknown name, wherever it is in the list; it
   does not check whether a host works.
+
+## `tags.md`
+
+What your tags mean, for you and for an agent that tags or filters projects.
+`revier tags` shows each description beside the tag, and `revier tags --json`
+gives them to a script.
+
+```markdown
+---
+kind:
+  description: What the project is.
+  values:
+    app: A program people run.
+    lib: Code that other projects import.
+    poc: A trial. Delete it or change its kind within a month.
+lang:
+  description: The main language of the code, in lower case.
+type:
+  description: Who the work is for.
+  values:
+    work: For the employer.
+    private: My own.
+visibility:
+  description: Who can read the repository.
+  values:
+    public: Anyone.
+    internal: The employer only.
+---
+
+Every project has `type` and `visibility`. A `work` project is never `public`.
+```
+
+- The frontmatter, between two lines `---` at the top, has one entry per tag
+  key. Each has an optional `description` and optional `values`, a table of
+  value and its description. A key is not empty, holds no `=`, and is
+  described once; the same holds for a value under its key.
+- The text after the frontmatter is yours: write the rules that join the
+  tags. A file with no frontmatter is all text.
+- It is not a schema. revier refuses no tag for it: a tag it does not describe
+  works and lists as before, and a key or value it describes lists with no
+  project.
+- `revier tag --describe`, the config screen (alt+c) and
+  `revier tags doc --write` write the file. The first two write one
+  description and keep the rest of the file, comments included.
+  `revier tags doc --write` replaces the file with its input, refuses text
+  that does not parse, and keeps the old file as `tags.md.bak`.
+  `revier tags doc` prints the file.
+- A file that does not parse costs only the descriptions: every tag still
+  selects, and `revier doctor` names the error.
+
+## Filter expressions
+
+A filter selects projects by their tags. `revier list --filter`,
+`revier each --filter`, the TUI's filter and [`[filter]`](#filter) take one.
+
+```
+type=work and (lang=go or lang=rust) and not kind=poc
+```
+
+| Write | Selects a project that |
+|---|---|
+| `key=value` | has the tag with that value, whole and in the same case |
+| `key!=value` | does not have that value, a project without the key included |
+| `key` | has the key, with any value |
+| `not a` | `a` does not select |
+| `a and b` | both select |
+| `a or b` | either selects |
+| `( a )` | groups |
+
+- `not` binds closest, then `and`, then `or`: `a or b and not c` is
+  `a or (b and (not c))`.
+- Put a key or value in double quotes when it holds a space, a bracket, `=`,
+  `!=` or a quote, or is one of the words `and`, `or` and `not`. Inside the
+  quotes, write `\"` for `"` and `\\` for `\`: `lang="c and c++"`. Write an
+  empty value as `""`.
+- An expression of only blanks selects every project.
+
+## `[filter]`
+
+Only in `config.toml`.
+
+```toml
+[filter]
+default = "type=work and not kind=poc"
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `default` | none | A [filter expression](#filter-expressions). The TUI starts with it. A command applies it only with `--default-filter`, joined with its own `--filter` and `-t` by `and`. |
+
+- A `default` that does not parse filters nothing in the TUI, and
+  `revier doctor` names it. `--default-filter` fails when `default` is
+  missing or does not parse.
 
 ## Statuses and probes
 

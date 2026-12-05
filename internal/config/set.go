@@ -318,8 +318,8 @@ func valueScan(lines []string, i, col int) (int, int, []string) {
 // leaves the old file, not half of the new one. A symlink is written through,
 // so a config.toml linked in from a dotfiles repository stays linked, and the
 // file keeps its permissions. A write that succeeds logs "config written" at
-// INFO with path, the file written through any link: config.toml or a
-// project's file.
+// INFO with path, the file written through any link: config.toml, a
+// project's file, or tags.md.
 //
 // A file whose every line ends in CRLF keeps that: the line editor splits at
 // "\n", so a line it adds ends in "\n" alone, and the file would come out

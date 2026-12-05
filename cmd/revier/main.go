@@ -35,11 +35,16 @@ const usage = `revier - a project-grouped control surface for running agents
 
 usage:
   revier                        the TUI: every project, its agent state, its targets
-  revier list [--json [--conversations] | --agents [--json]] [[-t key=value].. [--match <word>] | name..]
+  revier list [--json [--conversations] | --agents [--json]] [[-t key=value].. [--filter <expr>] [--default-filter] [--match <word>] | name..]
                                 what the TUI shows, printed once, or for the
                                 named projects, exiting 1 after them when a
                                 name is no project's; -t lists the projects
-                                that carry every tag given; --match lists the
+                                that carry every tag given; --filter lists
+                                the projects a tag expression selects, as
+                                'type=work and not lang=go'; --default-filter
+                                adds [filter] default of config.toml, which
+                                list applies only when asked; a filtered list
+                                names its filter on stderr; --match lists the
                                 projects whose name, directory, repository,
                                 name on a link's host or agent activity holds
                                 the word, or whose agent has the word as the
@@ -131,15 +136,20 @@ usage:
                                 closes only the agents, --targets only what holds
                                 no agent; refuses while an agent is busy unless
                                 --force
-  revier each [-t key=value].. [--filter '<sh>'] [-n] -- <cmd>
+  revier each [-t key=value].. [--filter <expr>] [--default-filter] [--test '<sh>'] [-n] -- <cmd>
                                 run one command in every project's directory;
                                 -t only in the projects that carry every tag
-                                given; --filter only where a shell test exits 0
+                                given; --filter and --default-filter as for
+                                list; --test only where a shell test exits 0
   revier each log [run [project]]
                                 past runs of it, one run's results, or what
                                 the command printed in one project
-  revier tags [--json]          every tag the project files carry, and the
-                                projects that carry each
+  revier tags [--json]          every tag key and value the project files carry
+                                or tags.md describes, the projects that carry
+                                each, and its description
+  revier tags doc [--write]     print tags.md, the text beside config.toml
+                                about the tags; --write replaces it with
+                                stdin, and refuses a text that does not parse
   revier tag [-p name | [-t key=value].. [--match <word>]] [key=value].. [--remove key]..
                                 set and remove tags of this directory's
                                 project, of the named one, or of every project
@@ -147,6 +157,9 @@ usage:
                                 directory, repository or name on a link's
                                 host, not by its agents; with nothing to
                                 write, print the tags
+  revier tag --describe <key>[=<value>] <text>
+                                write what a tag key, or one value of it,
+                                means to tags.md; "" removes it
   revier events [--days n] [--local]
                                 what revier did in each project in the last n
                                 days (7), one JSON line per event, with what

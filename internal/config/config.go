@@ -60,6 +60,9 @@ type Config struct {
 	Terminal Terminal `toml:"terminal"`
 	// Machines are the machines the remote screen lists (machines.go).
 	Machines []RemoteMachine `toml:"machine"`
+	// Filter is the tag filter the TUI starts with, and that a listing
+	// applies when it is asked to.
+	Filter FilterTable `toml:"filter"`
 
 	// Problems is what config.toml declares that nothing can use, each with
 	// its reason: an action the TUI could never run, a shared target no
@@ -79,7 +82,20 @@ type Config struct {
 	statuses []core.Status  // Status without the tables a rule refused
 	termKeys []core.TermKey // the terminal keys no rule refused
 	machines []string       // the hosts of the machines no rule refused
+	filter   core.Filter    // Filter.Default parsed; empty where it does not parse
 }
+
+// FilterTable is [filter] of config.toml.
+type FilterTable struct {
+	// Default is a tag expression (core.Filter). One that does not parse
+	// is one of Problems and filters nothing, so every project stays
+	// reachable while the user mends it.
+	Default string `toml:"default"`
+}
+
+// DefaultFilter is [filter] default, parsed: empty where it is not set or
+// does not parse.
+func (c *Config) DefaultFilter() core.Filter { return c.filter }
 
 // UI is how the TUI looks. Both names are resolved at load: a typo is one of
 // Problems, and the default is drawn in its place.
@@ -307,6 +323,11 @@ func parse(data []byte) (*Config, error) {
 	statuses, errs := validateStatuses(cfg.Status, false)
 	cfg.statuses = statuses
 	cfg.Problems = append(cfg.Problems, errs...)
+	if f, err := core.ParseFilter(cfg.Filter.Default); err != nil {
+		cfg.Problems = append(cfg.Problems, fmt.Errorf("filter.default: %w", err))
+	} else {
+		cfg.filter = f
+	}
 	for i, err := range validateMachines(cfg.Machines) {
 		if err != nil {
 			cfg.Problems = append(cfg.Problems, err)
@@ -335,12 +356,13 @@ func (c *Config) TriggerKey() (core.Chord, error) {
 // SurfaceKeys are the chords the TUI answers to itself, ahead of any action:
 // moving, opening, stepping through sections, going to the targets, switching
 // between the projects and the agents, going back, quitting, editing, closing
-// and deleting, opening the log, and the action bar's buttons. Typed text is not here: an
-// action is refused that key already.
+// and deleting, opening the log, opening the filter screen, and the action
+// bar's buttons. Typed text is not here: an action is refused that key
+// already.
 var SurfaceKeys = []core.Chord{
 	"up", "down", "ctrl+p", "ctrl+n", "home", "end", "pgup", "pgdown",
 	"enter", "tab", "shift+tab", "alt+t", "alt+space", "esc", "ctrl+c",
-	"alt+e", "delete", "alt+delete", "alt+d", "alt+l",
+	"alt+e", "delete", "alt+delete", "alt+d", "alt+l", "alt+f",
 	"alt+n", "alt+r", "alt+s", "alt+q", "alt+c", "alt+a", "alt+h",
 }
 

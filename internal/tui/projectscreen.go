@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -58,6 +59,7 @@ type projectScreen struct {
 	tform    targetForm         // the target being added or changed, while its form is up
 	formAt   int                // the target the form changes, or one past the last for a new one
 	dropping bool               // whether the tag or target under the cursor waits on a y to be deleted
+	hints    map[string]string  // what each tag edit suggests means, as tags.md says it
 }
 
 func newProjectScreen(th theme.Theme) projectScreen {
@@ -246,7 +248,59 @@ func (ps *projectScreen) startEdit(sf surface, value string) tea.Cmd {
 	ps.edit.SetWidth(max(sf.list-lipgloss.Width(cursor(sf.theme, true))-configLabelWidth-1, 8))
 	ps.edit.SetValue(value)
 	ps.edit.CursorEnd()
+	ps.suggest(sf)
 	return ps.edit.Focus()
+}
+
+// suggest offers the tags the projects carry and tags.md describes while a
+// tag is typed: the values of its key on a tag's row, and each key= and
+// key=value on the row that adds one. The input shows the first that starts
+// with what is typed, up and down step through the others, and tab takes
+// it. A field's row offers none.
+func (ps *projectScreen) suggest(sf surface) {
+	tag, onTag := ps.tagRow()
+	adding := ps.row == ps.addTagRow()
+	ps.hints = map[string]string{}
+	var words []string
+	offer := func(word, meaning string) {
+		words = append(words, word)
+		ps.hints[word] = meaning
+	}
+	if onTag || adding {
+		for _, k := range core.TagCatalog(sf.projects, sf.tagDoc) {
+			if adding {
+				offer(k.Key+"=", k.Description)
+			}
+			for _, v := range k.Values {
+				switch {
+				case adding:
+					offer(k.Key+"="+v.Value, cmp.Or(v.Description, k.Description))
+				case k.Key == tag:
+					offer(v.Value, cmp.Or(v.Description, k.Description))
+				}
+			}
+		}
+	}
+	ps.edit.ShowSuggestions = len(words) > 0
+	ps.edit.SetSuggestions(words)
+}
+
+// suggestion is the line under a tag typed: the tag tab takes, what it
+// means, and whether up and down offer others.
+func (ps *projectScreen) suggestion(th theme.Theme, w int) string {
+	word := ps.edit.CurrentSuggestion()
+	if word == "" {
+		return ""
+	}
+	hints := []keyHint{{"tab", plain.Line(word)}}
+	if n := len(ps.edit.MatchedSuggestions()); n > 1 {
+		hints = append(hints, keyHint{"↑↓", fmt.Sprintf("%d others", n-1)})
+	}
+	line := strings.Repeat(" ", 2+configLabelWidth) + keyHints(th, hints...)
+	if meaning := ps.hints[word]; meaning != "" {
+		line += th.Meta.Render("  " + plain.Line(meaning))
+	}
+	return clipTo(line, w) + "\n"
 }
 
 // editKey is a press while a field is typed. Enter writes it, Esc leaves it
@@ -559,12 +613,19 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		}
 		return value
 	}
+	suggested := func(r int) {
+		if ps.edit.Focused() && ps.row == r {
+			b.WriteString(ps.suggestion(th, w))
+		}
+	}
 	for i, tag := range ps.tagKeys() {
 		r := ps.addTargetRow() + 1 + i
 		// A key as wide as the label column would run into its value.
 		row(r, ellipsis(plain.Line(tag), configLabelWidth-1), typed(r, plain.Line(ps.text.Tags[tag])), "", false)
+		suggested(r)
 	}
 	row(ps.addTagRow(), "+", typed(ps.addTagRow(), "add a tag"), "type key=value", true)
+	suggested(ps.addTagRow())
 
 	if len(ps.text.Vars) > 0 {
 		b.WriteString(screenHeading(th, "Vars", w))

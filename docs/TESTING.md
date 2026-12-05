@@ -53,8 +53,9 @@ host maintained for nobody.
   `_internal_live_test.go` when it is live. Two exceptions: `export_test.go` is
   in the package and has no suffix, and no test file in `cmd/revier` has the
   suffix: all of them are in `package main`.
-- Put a helper or a fake that more than one test file uses, or that a helper
-  there uses, in the `helpers_test.go` of the package.
+- Put a helper, a fake or a constant that more than one test file uses, or
+  that a helper there uses, in the `helpers_test.go` of the package. A
+  constant is, for example, the text of a project file.
   - Use `helpers_internal_test.go` when in-package test files use it.
   - Use `export_test.go` when the external test package needs something from
     inside the package.

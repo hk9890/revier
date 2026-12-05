@@ -1058,3 +1058,14 @@ func step(m tui.Model, key string) tui.Model {
 	}
 	return run(m, cmd)
 }
+
+// manyTagsProject is the demo project with more tags than fit on one line.
+const manyTagsProject = demoProject + `
+[tags]
+alpha = "first-value-of-many"
+bravo = "second-value-of-many"
+charlie = "third-value-of-many"
+delta = "fourth-value-of-many"
+echo = "fifth-value-of-many"
+foxtrot = "sixth-value-of-many"
+`

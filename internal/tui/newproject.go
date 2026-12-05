@@ -113,6 +113,7 @@ func (m *Model) addProject(p core.Project, view revier.ProjectView) {
 	m.local.Views = withoutView(m.local.Views, p.Name)
 	m.views = m.sorted(append(withoutView(m.views, p.Name), view))
 	m.dialog = dialogNone
+	m.keepListed(p.Name)
 	m.reload()
 	m.selectName(p.Name)
 }
