@@ -408,3 +408,34 @@ func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 		t.Errorf("instances = %+v, want none", left)
 	}
 }
+
+// The confirm asks about the choice in a sentence of its own, and the footer
+// says what Enter does on each step: next on a choice, confirm on the plan,
+// and on the result nothing, since nothing is left to choose.
+func TestTheShutdownWizardAsksInWordsAndItsFooterFollowsTheStep(t *testing.T) {
+	_, wm, c, projects := world(t, 2)
+	wm.Add("editor", "code-project-01")
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+
+	m, _ = press(m, "alt+q")
+	if foot := footer(m); !strings.Contains(foot, "enter next") {
+		t.Errorf("footer = %q on the first step, want enter next", foot)
+	}
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "down")
+	m, cmd := press(m, "enter")
+	m = run(m, cmd)
+	if sub := lines(m)[2]; !strings.Contains(sub, "Close the agents of project-01?") {
+		t.Errorf("subtitle = %q, want the choice asked in words", sub)
+	}
+	if foot := footer(m); !strings.Contains(foot, "enter confirm") {
+		t.Errorf("footer = %q on the confirm, want enter confirm", foot)
+	}
+
+	m = run(press(m, "enter"))
+	if foot := footer(m); strings.Contains(foot, "enter") || strings.Contains(foot, "choose") || !strings.Contains(foot, "esc back") {
+		t.Errorf("footer = %q on the result, want esc back alone before quit", foot)
+	}
+}

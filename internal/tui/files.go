@@ -397,18 +397,33 @@ func (m *Model) known(views []revier.ProjectView) []revier.ProjectView {
 // deletePrompt is the footer while a delete waits for its answer. It names
 // the file, because the file is what goes or changes. The keys it asks for
 // stay on the line: where the note does not fit, its path gives way in the
-// middle.
+// middle, and its words stay whole. Where even they do not fit the note goes,
+// and then the hints take their short form, and last the question is cut.
 func (m Model) deletePrompt() string {
+	th, width := *m.theme, m.help.Width()
 	verb := m.deleteVerb(m.confirm)
 	question := verb + " " + string(m.confirm)
 	if m.ctarget != "" {
 		verb, question = "delete", fmt.Sprintf("delete target %q of %s", m.ctarget, m.confirm)
 	}
 	head := " " + question + "? "
-	hints := keyHints(*m.theme, keyHint{"y", verb}, keyHint{"any other key", "keep"})
-	room := m.help.Width() - lipgloss.Width(head) - lipgloss.Width(hints) - 2
-	note := elide(m.dropNote(m.confirm, m.ctarget), room)
-	return m.theme.Attention.Render(head+note+"  ") + hints
+	hints := keyHints(th, keyHint{"y", verb}, keyHint{"any other key", "keep"})
+	does, file, tail := m.dropNote(m.confirm, m.ctarget)
+	if tail != "" {
+		tail = "; " + tail
+	}
+	room := width - lipgloss.Width(head+does+" "+tail+"  "+hints)
+	// elide needs four cells, and a path cut to fewer says nothing.
+	if file != "" && room >= min(lipgloss.Width(file), 8) {
+		return th.Attention.Render(head+does+" "+elide(file, room)+tail+"  ") + hints
+	}
+	if lipgloss.Width(head+hints) > width {
+		hints = keyHints(th, keyHint{"y", verb}, keyHint{"", "else keep"})
+	}
+	if over := lipgloss.Width(head+hints) - width; over > 0 {
+		head = " " + ellipsis(question+"?", lipgloss.Width(question)+1-over) + " "
+	}
+	return th.Attention.Render(head) + hints
 }
 
 // deleteVerb is what deleting the project is: for a link, unlinking.
@@ -420,21 +435,22 @@ func (m Model) deleteVerb(name revier.ProjectName) string {
 }
 
 // dropNote says what deleting the project, or its target when one is named,
-// changes on disk. Unlinking says what it leaves as well: the project on the
-// host is not touched.
-func (m Model) dropNote(name revier.ProjectName, target revier.TargetName) string {
+// changes on disk: what it does to the file, the file, and for a link what
+// it leaves, since the project on the host is not touched. The parts are
+// apart, so a line too narrow cuts the path and keeps the words.
+func (m Model) dropNote(name revier.ProjectName, target revier.TargetName) (does, file, tail string) {
 	p, ok := m.project(name)
 	if !ok {
-		return ""
+		return "", "", ""
 	}
-	file := config.ContractHome(p.File)
+	file = config.ContractHome(p.File)
 	switch {
 	case target != "":
-		return "removes it from " + file
+		return "removes it from", file, ""
 	case p.Remote != nil:
-		return "removes " + file + "; nothing on " + p.Remote.Host + " changes"
+		return "removes", file, "nothing on " + p.Remote.Host + " changes"
 	}
-	return "removes " + file
+	return "removes", file, ""
 }
 
 // clone runs the clone of a project whose directory is missing, with the

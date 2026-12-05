@@ -167,9 +167,10 @@ func TestAPlannedResumeShowsItsConversation(t *testing.T) {
 	want := g.Start + " resume"
 	for _, line := range strings.Split(body, "\n") {
 		if strings.Contains(line, want) && strings.Contains(line, "claude") {
-			// The directory wraps under the text, as an activity line does.
+			// Too long for the row, the conversation and its directory go on
+			// lines of their own under it.
 			flat := strings.Join(strings.Fields(body), "")
-			if !strings.Contains(line, "3f2a9c1e-77b0 in") || !strings.Contains(flat, strings.ReplaceAll(worktree, " ", "")) {
+			if !strings.Contains(flat, "3f2a9c1e-77b0in"+strings.ReplaceAll(worktree, " ", "")) {
 				t.Errorf("agent row = %q, want its conversation and its directory", line)
 			}
 			return

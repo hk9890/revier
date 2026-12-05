@@ -546,9 +546,9 @@ func (m Model) onlyAssistant() bool {
 func (m Model) footerPrompt() (string, bool) {
 	switch {
 	case m.sessions.restoring != "":
-		return m.sessions.progressLine(*m.theme), true
+		return m.sessions.progressLine(*m.theme, m.help.Width()), true
 	case m.shut.running:
-		return m.theme.Meta.Render(" " + m.shut.walk.line()), true
+		return m.theme.Meta.Render(" " + m.shut.walk.line("", m.help.Width()-1)), true
 	case m.confirm != "":
 		return m.deletePrompt(), true
 	case m.dialog == dialogConfig && m.config.drop.open:
@@ -613,7 +613,7 @@ func (m Model) footer() string {
 		return line + style.Render(" ")
 	}
 	if m.sessions.saving {
-		return m.sessions.progressLine(*m.theme)
+		return m.sessions.progressLine(*m.theme, m.help.Width())
 	}
 	if m.closeDone != "" {
 		return m.theme.NameDim.Render(" " + m.closeDone)
@@ -650,7 +650,7 @@ func (m Model) footer() string {
 		return " " + m.keyLine([]key.Binding{helpKey("any key", "quit")})
 	}
 	if m.dialog != dialogNone {
-		return " " + m.keyLine(m.keys.helpForDialog(m.dialog))
+		return " " + m.keyLine(m.keys.helpForDialog(m.dialog, m.shut.step))
 	}
 	if m.agents.shown {
 		return " " + m.keyLine(m.agents.help(m.keys, !m.tagFilter.Empty()))

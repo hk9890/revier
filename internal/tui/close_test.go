@@ -39,7 +39,7 @@ func TestDelClosesAProjectAfterAConfirm(t *testing.T) {
 	}
 
 	m, cmd = press(m, "enter")
-	if sub := lines(m)[2]; !strings.Contains(sub, "Shutting down: wait until it ends") {
+	if sub := lines(m)[2]; !strings.Contains(sub, "Closing project-01: wait until it ends") {
 		t.Errorf("subtitle = %q while the close runs, want it said to wait", sub)
 	}
 	m = run(m, cmd)

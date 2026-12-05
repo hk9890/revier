@@ -17,6 +17,7 @@ type failed struct {
 	what    string
 	project revier.ProjectName
 	err     error
+	said    bool // the error's own text is short and fit for the footer
 }
 
 func (f *failed) Error() string { return f.err.Error() }
@@ -30,6 +31,13 @@ func fail(what string, project revier.ProjectName, err error) error {
 		return nil
 	}
 	return &failed{what: what, project: project, err: err}
+}
+
+// failSaid is a failure whose own text the footer shows, worded for it, with
+// the key to the logs screen that holds why: a restore names the targets that
+// did not open.
+func failSaid(err error) error {
+	return &failed{err: err, said: true}
 }
 
 // refused reports an error that is a refusal and not a failure: a target with
@@ -65,7 +73,9 @@ func refused(p core.Project, err error) bool {
 func short(err error, withKey bool) (text, key string) {
 	text = err.Error()
 	if f, ok := err.(*failed); ok {
-		text = f.what + " failed"
+		if !f.said {
+			text = f.what + " failed"
+		}
 		if f.project != "" {
 			text += ": " + string(f.project)
 		}

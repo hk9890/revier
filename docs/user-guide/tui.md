@@ -116,7 +116,8 @@ While a shutdown or a close runs, its title says to wait until it ends. After
 the last step it waits for what it closed to go: each such step shows
 `waiting` until then. A shutdown in which nothing failed, stayed open or was
 cancelled ends on `Shutdown complete`, and you can leave. A close with del
-says in the footer when it is complete.
+says in the footer when it is complete. A ctrl+c during that wait ends the
+wait only: the result says so, and what was still open can still close.
 
 A restore ends on the project list, with the cursor on the project the
 session was left on. The footer names what did not open, or how many targets
@@ -296,6 +297,7 @@ When revier ended without a shutdown, for example because its terminal was
 killed, the next start of the TUI, or of the popup, saves what it last saw
 open as a `last seen` session, if something of it is not open now. It then
 opens on a dialog: `revier ended without a shutdown; last changed 18:30.`
+On a narrow terminal it reads `Ended without shutdown · 18:30`.
 If you already typed a query or opened a screen, the dialog waits until you
 are back on the plain project list. The pane shows what that session holds.
 The choices are those of the dialog after a full shutdown. A restore or save

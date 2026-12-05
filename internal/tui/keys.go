@@ -161,12 +161,20 @@ func (k keyMap) helpFor(f focus, row, step bool) []key.Binding {
 }
 
 // helpForDialog is the footer while a screen with no footer of its own is
-// up. None of the surface's own keys act under it.
-func (k keyMap) helpForDialog(d dialog) []key.Binding {
+// up. None of the surface's own keys act under it. step is the shutdown
+// wizard's: on its confirm Enter runs the close, and on its result nothing is
+// left to choose.
+func (k keyMap) helpForDialog(d dialog, step shutStep) []key.Binding {
 	switch d {
 	case dialogHelp:
 		return []key.Binding{helpKey("↑↓", "scroll"), helpKey("esc", "back"), k.Quit}
 	case dialogShutdown:
+		switch step {
+		case shutConfirm:
+			return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm"), helpKey("esc", "back"), k.Quit}
+		case shutDone:
+			return []key.Binding{helpKey("esc", "back"), k.Quit}
+		}
 		return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "next"), helpKey("esc", "back"), k.Quit}
 	case dialogResume:
 		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "choose"), helpKey("esc", "start fresh"), k.Quit}

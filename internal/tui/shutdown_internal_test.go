@@ -1,0 +1,135 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/pkg/revier"
+)
+
+// shutdownOver is a model on the shutdown screen with s up, w by h cells.
+func shutdownOver(t *testing.T, s shutdown, w, h int) Model {
+	t.Helper()
+	m := onTerminal(t, nil, t.TempDir(), w, h)
+	m.dialog, m.shut = dialogShutdown, s
+	return m
+}
+
+var homeStep = core.CloseStep{Project: "demo", Target: "home", Ref: revier.TargetRef{Host: "rt", ID: "1"}}
+
+// A step the walk asked to close and still waits for, and the step that
+// runs, draw the spinner's frame and not the check a done step has; a step
+// the wait confirmed closed draws the check in the colour of a step that
+// went well. The start glyph, which a restore plan draws for an open, is on
+// none of them.
+func TestAStepNotClosedYetDrawsNoCheck(t *testing.T) {
+	m := shutdownOver(t, shutdown{
+		step: shutConfirm, running: true, plan: []core.CloseStep{homeStep, homeStep},
+		walk: walk{closed: core.Closed{{CloseStep: homeStep}}, last: core.Progress{Phase: core.PhaseClose, Label: "editor"}},
+	}, 120, 40)
+	g := m.theme.Glyphs
+	p := ansi.Strip(m.shutdownDetail())
+	if strings.Contains(p, g.Keep) || strings.Contains(p, g.Start) {
+		t.Errorf("pane = %q, want no step marked done or started while it runs", p)
+	}
+	if !strings.Contains(p, g.Working+" waiting") || !strings.Contains(p, g.Working+" closing") {
+		t.Errorf("pane = %q, want the step waited for and the one that runs in the spinner's frame", p)
+	}
+
+	m.shut.running, m.shut.step, m.shut.closed = false, shutDone, core.Closed{{CloseStep: homeStep}}
+	done := m.shutdownDetail()
+	if !strings.Contains(done, m.theme.Running.Render(g.Keep+" closed")) {
+		t.Errorf("pane = %q, want the step closed drawn with the check", done)
+	}
+}
+
+// While a close runs, the list's column says what it does and leaves the
+// key that stops it to the footer: the two said it twice, and the column
+// wrapped its last word alone.
+func TestARunningCloseSaysItsKeyOnlyInTheFooter(t *testing.T) {
+	m := shutdownOver(t, shutdown{step: shutConfirm, running: true, plan: []core.CloseStep{homeStep},
+		walk: walk{last: core.Progress{Phase: core.PhaseClose, N: 1, Of: 1, Label: "home"}}}, 120, 40)
+	if rows := ansi.Strip(m.shutdownScreen()); strings.Contains(rows, "ctrl+c") || !strings.Contains(rows, "closing 1 of 1: home") {
+		t.Errorf("rows = %q, want what runs and no key", rows)
+	}
+	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "ctrl+c cancels") {
+		t.Errorf("footer = %q, want the cancel key", foot)
+	}
+}
+
+// A shutdown whose cancel ended only the wait shows its result in the
+// colour of what went wrong, not in that of a shutdown complete, and says
+// the cancel ended the wait.
+func TestAShutdownCancelledWhileWaitingSaysSo(t *testing.T) {
+	m := shutdownOver(t, shutdown{step: shutConfirm, running: true, plan: []core.CloseStep{homeStep},
+		walk: walk{cancelled: true}}, 120, 40)
+	next, _ := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
+	m = next.(Model)
+	rows := m.shutdownScreen()
+	if !strings.Contains(rows, m.theme.Attention.Render("closed 0, 1 still open")) {
+		t.Errorf("rows = %q, want the result in the attention colour", rows)
+	}
+	if !strings.Contains(ansi.Strip(rows), "cancelled while waiting; they may still close") {
+		t.Errorf("rows = %q, want the cancel of the wait said", ansi.Strip(rows))
+	}
+}
+
+// A del whose cancel ended only the wait names what it closed and says the
+// cancel, rather than a bare count of steps still open.
+func TestADelCancelledWhileWaitingNamesItAndTheCancel(t *testing.T) {
+	m := onTerminal(t, nil, t.TempDir(), 120, 40)
+	m.shut = shutdown{step: shutConfirm, running: true, one: true, project: "demo", plan: []core.CloseStep{homeStep},
+		walk: walk{cancelled: true}}
+	next, _ := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
+	if err := next.(Model).err; err == nil || err.Error() != "demo: close cancelled while waiting; the next survey shows what closed" {
+		t.Errorf("err = %v, want the project and the cancel of the wait named", err)
+	}
+
+	m.shut.walk.cancelled = false
+	next, _ = m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
+	if err := next.(Model).err; err == nil || err.Error() != "demo: 1 step still open" {
+		t.Errorf("err = %v, want the project named", err)
+	}
+}
+
+// A close of one agent's own panel names the agent once, with its state on
+// the step's row.
+func TestAClosePlanOfAnAgentNamesItOnce(t *testing.T) {
+	agent := revier.AgentView{Panel: "2", State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning, Activity: "editing"}}
+	step := core.CloseStep{Project: "demo", Ref: homeStep.Ref, Panel: "2", Agents: []revier.AgentView{agent}}
+	m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, one: true, project: "demo",
+		pick: core.CloseRow{Agent: homeStep.Ref, Panel: "2"}, label: "claude", plan: []core.CloseStep{step}}, 120, 40)
+	p := ansi.Strip(m.shutdownDetail())
+	if n := strings.Count(p, "claude"); n != 1 {
+		t.Errorf("pane names claude %d times, want once:\n%s", n, p)
+	}
+	if !strings.Contains(p, "working") || !strings.Contains(p, "editing") {
+		t.Errorf("pane = %q, want the agent's state and activity on its row", p)
+	}
+}
+
+// The plan's note puts the sessions directory on lines of its own, broken
+// after its slashes: in the sentence it broke at a hyphen in a name.
+func TestAClosePlanPutsThePathOnItsOwnLine(t *testing.T) {
+	m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, project: "demo", plan: []core.CloseStep{homeStep}}, 120, 40)
+	root := "/tmp/a/worktrees/tui-fixes-lookmax/hako-private/state"
+	m.stateRoot = root
+	p := strings.Split(ansi.Strip(m.shutdownDetail()), "\n")
+	for i, line := range p {
+		if strings.Contains(line, "the session is saved first when it changed, in") {
+			if i+1 >= len(p) || !strings.HasPrefix(p[i+1], "/tmp/a/") {
+				t.Errorf("pane = %q, want the path on the line after the note", p)
+			}
+			for _, l := range p[i+1:] {
+				if strings.HasSuffix(strings.TrimSpace(l), "-") {
+					t.Errorf("pane line %q breaks at a hyphen", l)
+				}
+			}
+			return
+		}
+	}
+	t.Errorf("pane = %q, want the save note", p)
+}

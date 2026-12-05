@@ -3,11 +3,15 @@ package tui
 import (
 	"os"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/curtain"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/theme"
 )
 
 // curtainServer is a curtain server on a real socket. The runtime directory
@@ -34,6 +38,15 @@ func curtainServer(t *testing.T) *curtain.Server {
 func bare(m Model) Model {
 	m.link, m.sessions, m.config, m.proj, m.agents, m.create, m.logs = &linkScreen{}, &sessionsScreen{}, &configScreen{}, &projectScreen{}, &agentList{}, &createScreen{}, &logsScreen{}
 	return m
+}
+
+// onTerminal is a model over projects, with its state under root, on a terminal
+// of w by h cells.
+func onTerminal(t *testing.T, projects []core.Project, root string, w, h int) Model {
+	t.Helper()
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, root, &config.Config{}, time.Second, theme.Default(), "")
+	next, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	return next.(Model)
 }
 
 // fold is a press as it reaches the screens: folded as Update folds it.

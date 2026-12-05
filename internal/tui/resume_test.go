@@ -123,7 +123,7 @@ func TestARestoreFromTheStartDialogEndsOnTheListAndRaisesTheSurface(t *testing.T
 }
 
 // A restore whose targets do not open still ends on the project list, and
-// the footer says how many did not open.
+// the footer names what did not open.
 func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 	m, rt, _, s := shutDownWorld(t)
 	rt.OpenErr = errors.New("kitty refused")
@@ -134,7 +134,7 @@ func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
 		t.Errorf("bar = %q, want the project list once the restore ended", bar)
 	}
-	if foot := footer(m); !strings.Contains(foot, "the restore of "+s.ID+": 1 target did not open") {
+	if foot := footer(m); !strings.Contains(foot, "the restore of "+s.ID+": project-00:home did not open (alt+l for details)") {
 		t.Errorf("footer = %q, want the target that did not open said", foot)
 	}
 }
@@ -248,7 +248,8 @@ func TestAnAgentQueryHoldsTheStartDialogBack(t *testing.T) {
 }
 
 // A start dialog up for one shutdown is put up again for a later one, so it
-// offers the session the shutdown on record saved.
+// offers the session the shutdown on record saved, its id and what it holds
+// each on a label row, as the sessions screen's pane writes them.
 func TestTheStartDialogFollowsALaterShutdown(t *testing.T) {
 	m, _, root, _ := shutDownWorld(t)
 	later := saved(t, root, "", 20, session.Project{Name: "project-01", Targets: []session.Target{{Name: "home"}}})
@@ -257,7 +258,7 @@ func TestTheStartDialogFollowsALaterShutdown(t *testing.T) {
 	if m = survey(m); !strings.Contains(lines(m)[2], "revier was shut down at 2026-09-16 09:15.") {
 		t.Errorf("subtitle = %q, want the later shutdown", lines(m)[2])
 	}
-	if p := pane(m); !strings.Contains(p, "session "+later.ID) {
+	if p := pane(m); !strings.Contains(p, "ID       "+later.ID) || !strings.Contains(p, "Holds    1 project · 1 target · 0 agents") {
 		t.Errorf("pane = %q, want the session the later shutdown saved", p)
 	}
 }

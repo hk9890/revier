@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -224,14 +223,17 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	_, open, failed := msg.closed.Counts()
 	var err error
 	switch {
-	// A cancel that came after the last step was walked left no step
-	// unreached; it can only have ended the wait, and the counts say so.
 	case one.walk.cancelled && len(one.unreached()) > 0:
-		err = errors.New(one.notReached())
+		err = fmt.Errorf("%s: %s", one.title(), one.notReached())
 	case failed > 0:
-		err = fmt.Errorf("%s did not close", core.Count(failed, "step"))
+		err = fmt.Errorf("%s: %s did not close", one.title(), core.Count(failed, "step"))
+	// A cancel that came after the last step was walked left no step
+	// unreached: it ended only the wait, so what was still listed open may
+	// yet close, and the next survey says.
+	case one.walk.cancelled && open > 0:
+		err = fmt.Errorf("%s: close cancelled while waiting; the next survey shows what closed", one.title())
 	case open > 0:
-		err = fmt.Errorf("%s still open", core.Count(open, "step"))
+		err = fmt.Errorf("%s: %s still open", one.title(), core.Count(open, "step"))
 	case one.drop:
 		if one.pick.Target != "" {
 			err = m.removeTarget(one.project, one.pick.Target)

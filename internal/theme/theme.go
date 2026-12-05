@@ -94,7 +94,7 @@ type Glyphs struct {
 
 	// What a session restore does with a target or an agent: start it, keep
 	// the one already open, or skip it. Each stands beside the operation in
-	// words.
+	// words. A close marks a step it made with Keep: done, nothing left to do.
 	Start string
 	Keep  string
 	Skip  string
