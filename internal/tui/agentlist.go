@@ -653,7 +653,7 @@ func (m Model) agentsKey(msg keyPress) (tea.Model, tea.Cmd) {
 		return m, m.leave()
 	case res.close != nil:
 		a := res.close.agent
-		return m.closeRow(res.close.project.Name, core.CloseRow{Agent: a.Ref, Panel: a.Panel}, harnessOf(a), false)
+		return m.closeRow(res.close.project.Name, core.CloseRow{Agent: a.Ref, Panel: a.Panel}, agentLabel(*res.close), false)
 	case !res.rest:
 		return m, cmd
 	}

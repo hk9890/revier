@@ -35,7 +35,7 @@ func TestAltQFullShutdownSavesThenClosesEverything(t *testing.T) {
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
 	// The world's agent waits for an answer, so the confirm says so.
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 busy agent") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 agent waiting for you") {
 		t.Errorf("rows = %q, want the busy agent named on the confirm", body)
 	}
 	if plan := pane(m); !strings.Contains(plan, "Shutdown plan") || !strings.Contains(plan, "project-01") || !strings.Contains(plan, "home") {
@@ -248,7 +248,7 @@ func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusIdle}
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
-	if body := strings.Join(rows(m), "\n"); strings.Contains(body, "busy agent") {
+	if body := strings.Join(rows(m), "\n"); strings.Contains(body, "anyway") {
 		t.Fatalf("rows = %q, want a plan with no busy agent", body)
 	}
 
@@ -261,7 +261,7 @@ func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 	if all, _ := session.List(root); len(all) != 0 {
 		t.Errorf("sessions = %d, want no save for a shutdown that closed nothing", len(all))
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 busy agent") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 agent working") {
 		t.Errorf("rows = %q, want the plan again with the agent busy", body)
 	}
 	if plan := pane(m); !strings.Contains(plan, "Shutdown plan") || !strings.Contains(plan, "editing") {
@@ -318,7 +318,7 @@ func TestTheForcedConfirmSavesWhatIsOpenAtTheConfirm(t *testing.T) {
 	editor := wm.Add("editor", "code-project-00")
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 busy agent") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 agent waiting for you") {
 		t.Fatalf("rows = %q, want the busy agent named, so the confirm is the force", body)
 	}
 
@@ -394,7 +394,7 @@ func TestConfirmWithUnchangedAgentsCloses(t *testing.T) {
 func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	m := fullShutdownPlanned(t, c, projects, stateWith(t, nil))
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 busy agent") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 agent waiting for you") {
 		t.Fatalf("rows = %q, want the forced confirm", body)
 	}
 

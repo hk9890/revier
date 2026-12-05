@@ -70,10 +70,24 @@ func (m Model) askClose() (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		a := rows[m.acursor].agent
-		return m.closeRow(name, core.CloseRow{Agent: a.Ref, Panel: a.Panel}, harnessOf(a), false)
+		return m.closeRow(name, core.CloseRow{Agent: a.Ref, Panel: a.Panel}, agentLabel(rows[m.acursor].agentItem), false)
 	}
 	return m.closeRow(name, core.CloseRow{}, string(name), false)
 }
+
+// agentLabel names an agent in the question a close asks: its harness, and
+// what it is on when the row says it, since the agents of one project
+// mostly share their harness.
+func agentLabel(it agentItem) string {
+	if !it.says {
+		return harnessOf(it.agent)
+	}
+	return fmt.Sprintf("%s %q", harnessOf(it.agent), ellipsis(it.text, agentLabelWidth))
+}
+
+// agentLabelWidth is the most cells of what an agent is on that its close's
+// question quotes, so the project the question ends in stays on the line.
+const agentLabelWidth = 24
 
 // closeRow surveys and plans the close of the project, or of one row of it
 // when row is set. drop deletes what the configuration holds of it once it

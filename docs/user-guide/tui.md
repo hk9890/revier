@@ -52,8 +52,9 @@ Under it the pane shows the project's status, path, git URL and
 - **Targets**: each target, its key and its state, then each window you
   attached with `revier attach`.
 - **Agents**: each agent as the [agent list](#the-agent-list) shows it,
-  without the project. Under the list is the terminal of the selected agent,
-  as it is now.
+  without the project. What the agent does wraps to as many lines as it
+  needs, and the second line is left out when it would be empty. Under the
+  list is the terminal of the selected agent, as it is now.
 
 The tags take one line. When they do not fit, the line ends in how many more
 there are, or a tag too long for the line ends in …: click it to show every
@@ -187,7 +188,6 @@ Each agent takes two lines:
   For an agent in state `unknown`, it adds that alt+l shows why if a probe
   failed. A harness that reports no state, such as opencode, is `unknown`
   with nothing in the log.
-  The project pane's Agents rows are the same rows.
 - The second line: the project, then the worktree the agent works in, if it
   works in one. At the right, for a Claude Code agent: how many tokens its
   conversation holds, and the minutes until its prompt cache goes cold. The

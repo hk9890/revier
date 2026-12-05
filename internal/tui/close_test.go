@@ -34,7 +34,7 @@ func TestDelClosesAProjectAfterAConfirm(t *testing.T) {
 	if sub := lines(m)[2]; !strings.Contains(sub, "Close project-01?") {
 		t.Fatalf("subtitle = %q, want the confirm", sub)
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Close anyway: 1 busy agent") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Close anyway: 1 agent waiting for you") {
 		t.Errorf("rows = %q, want the busy agent named", body)
 	}
 
@@ -178,7 +178,7 @@ func TestDelClosesAnAgentsTab(t *testing.T) {
 		m, cmd := press(m, "delete")
 		m, cmd = deliver(m, cmd)
 		if status == revier.StatusAttention {
-			if sub := lines(m)[2]; !strings.Contains(sub, "Close claude of project-01?") {
+			if sub := lines(m)[2]; !strings.Contains(sub, `Close claude "needs a decision" of project-01?`) {
 				t.Fatalf("subtitle = %q, want the confirm for the busy agent", sub)
 			}
 			m, cmd = press(m, "enter")
@@ -209,10 +209,10 @@ func TestDelOnAnAgentThatTurnedBusyAsksFirst(t *testing.T) {
 	if len(rt.ClosedPanels) != 0 {
 		t.Fatalf("panels closed = %v, want none: the agent turned busy", rt.ClosedPanels)
 	}
-	if sub := lines(m)[2]; !strings.Contains(sub, "Close claude of project-01?") {
+	if sub := lines(m)[2]; !strings.Contains(sub, `Close claude "needs a decision" of project-01?`) {
 		t.Errorf("subtitle = %q, want the confirm for the agent that turned busy", sub)
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Close anyway: 1 busy agent") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Close anyway: 1 agent working") {
 		t.Errorf("rows = %q, want the busy agent named", body)
 	}
 

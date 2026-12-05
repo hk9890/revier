@@ -585,7 +585,7 @@ func (m Model) shutdownScreen() string {
 			run = m.closeVerb()
 		}
 		if busy := core.Busy(s.plan); len(busy) > 0 {
-			run += " anyway: " + core.Count(busyAgents(busy), "busy agent")
+			run += " anyway: " + busyAgents(busy)
 		}
 		rows = []string{run, "Cancel"}
 	case shutDone:
@@ -614,12 +614,27 @@ func (m Model) shutdownScreen() string {
 	return choiceRows(th, rows, s.row, w)
 }
 
-func busyAgents(steps []core.CloseStep) int {
-	n := 0
+// busyAgents counts the agents a close would end in the pane's state words,
+// as "1 agent working, 2 agents waiting for you".
+func busyAgents(steps []core.CloseStep) string {
+	working, waiting := 0, 0
 	for _, s := range steps {
-		n += len(s.BusyAgents())
+		for _, a := range s.BusyAgents() {
+			if a.State.Status == revier.StatusRunning {
+				working++
+			} else {
+				waiting++
+			}
+		}
 	}
-	return n
+	var says []string
+	if working > 0 {
+		says = append(says, core.Count(working, "agent")+" working")
+	}
+	if waiting > 0 {
+		says = append(says, core.Count(waiting, "agent")+" waiting for you")
+	}
+	return strings.Join(says, ", ")
 }
 
 // shutdownDetail is the pane: the plan to confirm, or what the shutdown came
