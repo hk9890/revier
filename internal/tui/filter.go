@@ -137,9 +137,11 @@ func (m Model) filterKey(msg keyPress) (tea.Model, tea.Cmd) {
 		fs.row = -1
 		fs.input, cmd = fs.input.Update(msg.input())
 	}
-	// A key that leaves the cursor in the input shows the body from its top,
-	// where an expression that does not parse is said. The wheel scrolls the
-	// body without a key, and the body stays where the wheel left it.
+	// A key that leaves the cursor in the input shows the body from its top.
+	// The body is not scrolled to a problem under the catalog: on a short
+	// screen that moved the catalog away on each key, and Enter says the
+	// problem in the footer. The wheel scrolls the body without a key, and
+	// the body stays where the wheel left it.
 	if fs.row < 0 {
 		m.body.SetYOffset(0)
 	}
@@ -227,20 +229,22 @@ func (m Model) filterCount() string {
 // screen stands in the list's place while the screen is up, and the line the
 // cursor is on, -1 while it is in the input. hover is the catalog row under
 // the pointer, or -1.
+//
+// The problem of an expression that does not parse is said under the
+// catalog, so the catalog stays where it is while one is typed, and stands
+// right under the count: lines kept over it for a problem were an empty gap
+// that hid the catalog on a short screen.
 func (fs *filterScreen) screen(sf surface, hover int) (string, int) {
 	th, w := sf.theme, sf.list
 	var b strings.Builder
-	// The lines of a problem are kept whether the expression parses or not,
-	// so the catalog under them stays where it is while one is typed.
-	problem := make([]string, filterProblemLines)
-	if _, err := core.ParseFilter(fs.input.Value()); err != nil {
-		copy(problem, filterProblem(th, fs.input.Value(), err, w))
-	}
-	b.WriteString(strings.Join(problem, "\n") + "\n")
 	if sf.tagDocErr != nil {
 		b.WriteString(hang("  ", sf.tagDocErr.Error(), w, th.Attention) + "\n")
 	}
-	b.WriteString(screenHeading(th, "Tags", w))
+	heading := screenHeading(th, "Tags", w)
+	if b.Len() == 0 {
+		heading = strings.TrimPrefix(heading, "\n")
+	}
+	b.WriteString(heading)
 	rows := sf.catalog()
 	if len(rows) == 0 {
 		b.WriteString(sayIn(th.NameDim, "No project has a tag. Add one on the project screen, "+sf.keys.Edit.Help().Key+".", w) + "\n")
@@ -255,6 +259,9 @@ func (fs *filterScreen) screen(sf surface, hover int) (string, int) {
 			at = line
 		}
 		b.WriteString(catalogLine(th, r, i == fs.row, i == hover && i != fs.row, label, w) + "\n")
+	}
+	if _, err := core.ParseFilter(fs.input.Value()); err != nil {
+		b.WriteString("\n" + strings.Join(filterProblem(th, fs.input.Value(), err, w), "\n") + "\n")
 	}
 	return b.String(), at
 }
@@ -315,9 +322,9 @@ func catalogLine(th theme.Theme, r catalogRow, sel, over bool, label, w int) str
 	return fill(ellipsis(line, w), w, style)
 }
 
-// filterProblemLines is how many lines the filter screen keeps over its
-// catalog for an expression that does not parse: the expression, and the
-// mark with what is wrong, wrapped once.
+// filterProblemLines is the most lines the filter screen says an expression
+// that does not parse in, under its catalog: the expression, and the mark
+// with what is wrong, wrapped once.
 const filterProblemLines = 3
 
 // filterProblem is where an expression stops parsing, in filterProblemLines

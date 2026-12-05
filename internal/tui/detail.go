@@ -305,16 +305,18 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		}
 	}
 	// A host that did not answer is said here, in full: the row says nothing
-	// about it, and this is where the reason is read.
+	// about it, and this is where the reason is read. A reason stands in the
+	// value column, under the values of the rows over it.
+	valueIndent := strings.Repeat(" ", detailLabelWidth)
 	if v.Unreachable != "" {
-		b.WriteString(hang("", v.Unreachable, w, th.PathMissing))
+		b.WriteString(hang(valueIndent, v.Unreachable, w, th.PathMissing))
 		b.WriteString("\n")
 	}
 	// A file that did not load is read here for the same reason. The pane is
 	// the only place with room for it, and the project is listed precisely so
 	// that there is somewhere to read it.
 	if v.Invalid != "" {
-		b.WriteString(hang("", v.Invalid, w, th.PathMissing))
+		b.WriteString(hang(valueIndent, v.Invalid, w, th.PathMissing))
 		b.WriteString("\n")
 	}
 	// Only worth saying when it is the reason nothing can start. A running

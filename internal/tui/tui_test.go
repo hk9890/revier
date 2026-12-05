@@ -1044,7 +1044,7 @@ func TestACountsDigitsAreGreyButANeedsYouCount(t *testing.T) {
 			t.Errorf("rule = %q, want %q in it", head, want)
 		}
 	}
-	if plain := ansi.Strip(head); strings.Contains(plain, th.Glyphs.NeedsYou+" 1 ─") {
+	if plain := ansi.Strip(head); strings.Contains(plain, th.Glyphs.Working+" 1 ─") {
 		t.Errorf("rule = %q, want no line between two totals side by side", plain)
 	}
 }
@@ -1500,7 +1500,7 @@ func TestANarrowListCutsRatherThanWrapping(t *testing.T) {
 }
 
 // A project's agents are counted by state, the state closest to needing you
-// first, and a state with no agent is not shown.
+// nearest the edge, and a state with no agent is not shown.
 func TestTheRowCountsItsAgentsByState(t *testing.T) {
 	g := theme.Default().Glyphs
 	for _, tc := range []struct {
@@ -1510,11 +1510,11 @@ func TestTheRowCountsItsAgentsByState(t *testing.T) {
 	}{
 		{
 			statuses: []revier.Status{revier.StatusUnknown, revier.StatusIdle, revier.StatusRunning, revier.StatusAttention, revier.StatusIdle},
-			want:     []string{g.NeedsYou + " 1", g.Working + " 1", g.Idle + " 2", g.Unknown + " 1"},
+			want:     []string{g.Unknown + " 1", g.Idle + " 2", g.Working + " 1", g.NeedsYou + " 1"},
 		},
 		{
 			statuses: []revier.Status{revier.StatusIdle, revier.StatusAttention, revier.StatusIdle},
-			want:     []string{g.NeedsYou + " 1", g.Idle + " 2"},
+			want:     []string{g.Idle + " 2", g.NeedsYou + " 1"},
 			absent:   []string{g.Working, g.Unknown},
 		},
 	} {
@@ -1562,7 +1562,7 @@ func TestANarrowRowKeepsTheWorstCount(t *testing.T) {
 	for _, tc := range []struct {
 		width int
 		all   bool
-	}{{29, true}, {28, false}} {
+	}{{37, true}, {36, false}} {
 		row := rows(resize(m, tc.width, 20))[0]
 		if !strings.Contains(row, g.NeedsYou+" 1") {
 			t.Errorf("%d columns: row = %q, want the needs-you count", tc.width, row)

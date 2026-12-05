@@ -112,18 +112,11 @@ func (m Model) barPage() []barAction {
 	return append(pages[m.barTurn%len(pages)], burger)
 }
 
-// burgerAt is the column the burger starts in on every page: the farthest
-// right a page's buttons put it. A page whose buttons alone are wider than
-// the bar, on a terminal narrower than one button and the burger, puts it
-// after them instead.
+// burgerAt is the column the burger starts in on every page: the bar's right
+// edge. A page whose buttons alone are wider than the bar, on a terminal
+// narrower than one button and the burger, puts it after them instead.
 func (m Model) burgerAt() int {
-	at := 0
-	for _, page := range m.barPages() {
-		if end := lipgloss.Width(m.barLead()) + barWidth(page) + lipgloss.Width(barSeparator); end+burgerWidth() <= m.barRoom() {
-			at = max(at, end)
-		}
-	}
-	return at
+	return m.barRoom() - burgerWidth()
 }
 
 // burgerWidth is the columns the burger takes.
@@ -216,10 +209,12 @@ func (m Model) bar() string {
 	b.WriteString(m.barLead())
 	at := lipgloss.Width(m.barLead())
 	for i, c := range m.barCells() {
-		if i > 0 {
-			// The burger stands in its own column: the gap before it is
-			// blank, and the separator stays beside it.
-			b.WriteString(strings.Repeat(" ", max(c.x0-lipgloss.Width(barSeparator)-at, 0)))
+		switch {
+		case c.action.label == burgerLabel:
+			// The burger stands apart at the right edge: the gap before it
+			// is blank, as a separator padded to reach it read as a cut.
+			b.WriteString(strings.Repeat(" ", max(c.x0-at, 0)))
+		case i > 0:
 			b.WriteString(th.Path.Render(barSeparator))
 		}
 		at = c.x1

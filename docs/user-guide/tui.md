@@ -17,7 +17,7 @@ the `revier list` table and exits.
   agents, new, remote, sessions, config, logs, assist and help. Each
   button shows its key. In a narrow terminal the last buttons fold into `≡`,
   which turns the line to the next page of buttons, and from the last page
-  back to the first. `≡` stays in the same place on every page, so you can
+  back to the first. `≡` stays at the right end of the line on every page, so you can
   click it again to turn the next page. The keys of the folded buttons still
   work.
 - **The query line** filters the rows under it. At its right, the filter
@@ -36,8 +36,10 @@ line, and in the pane.
 ### The project list
 
 Each project shows its name, its path, a mark when it is open, and its agents
-counted by [state](concepts.md#agents). The path is on the line under the
-name. Projects with an agent that needs you are on top. Open projects come next, then all others. A project
+counted by [state](concepts.md#agents). The counts stand at the right of the
+row, the count of agents that need you last. A narrow list keeps only the
+count of the state closest to needing you, and cuts the name for it. The
+path is on the line under the name. Projects with an agent that needs you are on top. Open projects come next, then all others. A project
 on another machine shows its link name, for example `far@buildbox`; see
 [links.md](links.md).
 
@@ -150,8 +152,9 @@ filter in force.
 Click the button, or press the filter screen's key (see [Screens](#screens)),
 to change it:
 
-- Type an expression. The screen shows an error at the place it stops, and
-  how many projects match, as you type.
+- Type an expression. The screen shows how many projects match as you type,
+  and under the list of keys an error at the place the expression stops. On
+  a short terminal, Enter shows the error at the bottom.
 - The screen lists the keys and values in use or described, with their
   descriptions. Pick one to insert it.
 - Enter applies the filter, and alt+s saves it as the default filter. Esc

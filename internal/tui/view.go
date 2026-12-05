@@ -708,7 +708,10 @@ func (m Model) footer() string {
 	}
 	// Last, so a narrow footer cuts the file keys and not the row's own
 	// target keys: those change from row to row, and these never do.
-	if row {
+	// del on a project with nothing open here only says so: it is offered
+	// where it closes something, and alt+del, which acts there, stays.
+	// Before the first survey what is open is not known.
+	if row && (m.focus != focusList || !m.surveyed || m.openHere(v)) {
 		keys = append(keys, m.keys.Close)
 	}
 	keys = append(keys, m.keys.Edit, m.keys.Delete, m.keys.Filter, m.keys.Quit)

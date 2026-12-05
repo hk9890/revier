@@ -409,31 +409,30 @@ func TestTheListStopsAtItsTableWidth(t *testing.T) {
 	}
 }
 
-// The agent column gives way in steps as the list narrows, and the project
-// column only after it: the count goes first, then the glyph, and only then
-// is the name cut.
-func TestTheAgentColumnGivesWayBeforeTheProjectColumn(t *testing.T) {
+// A row keeps its needs-you count at every width, and the name is cut for
+// it: the count is what says the project needs you, and a row that dropped
+// it said nothing of that.
+func TestANarrowRowKeepsItsNeedsYouCountAndCutsTheName(t *testing.T) {
 	g := theme.Default().Glyphs
 	for _, tc := range []struct {
-		width               int
-		count, glyph, whole bool
+		width int
+		whole bool
 	}{
-		{41, true, true, true},    // room for everything
-		{40, false, true, true},   // the count goes
-		{38, false, false, true},  // the glyph goes, the name is whole
-		{35, false, false, false}, // only now is the name cut
+		{45, true},  // room for the name and the count
+		{40, false}, // the name is cut, the count stays
+		{30, false},
 	} {
 		c, projects := longNamedWorld(t)
 		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), tc.width, 20)
 		first := rows(m)[0]
-		if got := strings.Contains(first, g.NeedsYou+" 1"); got != tc.count {
-			t.Errorf("%d columns: count shown = %v, want %v: %q", tc.width, got, tc.count, first)
-		}
-		if got := strings.Contains(first, g.NeedsYou); got != tc.glyph {
-			t.Errorf("%d columns: glyph shown = %v, want %v: %q", tc.width, got, tc.glyph, first)
+		if !strings.Contains(first, g.NeedsYou+" 1") {
+			t.Errorf("%d columns: row = %q, want the needs-you count", tc.width, first)
 		}
 		if got := strings.Contains(first, longName); got != tc.whole {
 			t.Errorf("%d columns: whole name shown = %v, want %v: %q", tc.width, got, tc.whole, first)
+		}
+		if !tc.whole && !strings.Contains(first, "…") {
+			t.Errorf("%d columns: row = %q, want the cut name marked", tc.width, first)
 		}
 	}
 }
