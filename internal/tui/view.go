@@ -13,6 +13,7 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/logging"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -391,7 +392,7 @@ func (m Model) ruleCount() string {
 	case m.dialog == dialogLogs:
 		return th.NameDim.Render(m.logs.count())
 	case m.dialog == dialogFilter:
-		return th.NameDim.Render(m.fscreen.count(m.surface()))
+		return th.NameDim.Render(m.filterCount())
 	case m.dialog == dialogNew, m.dialog == dialogConfig, m.dialog == dialogProject, m.dialog == dialogHelp, m.dialog == dialogSessions, m.dialog == dialogShutdown,
 		m.dialog == dialogResume:
 		return ""
@@ -487,13 +488,13 @@ func (m Model) empty() string {
 	case m.agents.shown && m.agents.filter != "":
 		return say(th.NameDim, fmt.Sprintf("No agent matches %q.", m.agents.filter))
 	case m.agents.shown && !m.tagFilter.Empty():
-		return say(th.NameDim, fmt.Sprintf("No agent runs in an open project the filter %s selects.", m.tagFilter))
+		return say(th.NameDim, fmt.Sprintf("No agent runs in an open project the filter %s selects.", plain.Line(m.tagFilter.String())))
 	case m.agents.shown:
 		return say(th.NameDim, "No agent runs in an open project.")
 	case len(m.projects) == 0:
 		return m.noProjects()
 	case m.filter == "" && !m.tagFilter.Empty():
-		return say(th.NameDim, fmt.Sprintf("No project holds the filter %s. %s changes it.", m.tagFilter, filterKey))
+		return say(th.NameDim, fmt.Sprintf("No project holds the filter %s. %s changes it.", plain.Line(m.tagFilter.String()), filterKey))
 	default:
 		return say(th.NameDim, fmt.Sprintf("No project matches %q.", m.filter))
 	}

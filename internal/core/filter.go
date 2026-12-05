@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -17,8 +18,8 @@ import (
 // same case. key!=value holds where it does not, a project without the key
 // included. A key alone holds where the project has it, with any value. not
 // binds closest, then and, then or. A word that holds a space, a bracket, an
-// "=", a quote or is one of and, or and not is written in double quotes, in
-// which \" and \\ stand for themselves.
+// "=", a "!", a quote or is one of and, or and not is written in double
+// quotes, in which \" and \\ stand for themselves.
 //
 // The zero Filter is empty and holds for every project.
 type Filter struct {
@@ -26,34 +27,49 @@ type Filter struct {
 	root filterNode
 }
 
-// FilterError is an expression that does not parse, and the byte where it
-// stops.
+// FilterError is an expression that does not parse, and where it stops: Pos
+// is the byte in the expression without its leading blanks, Column the
+// character in the expression as given, counted from 1.
 type FilterError struct {
-	Pos int
-	Msg string
+	Pos    int
+	Column int
+	Msg    string
 }
 
-func (e *FilterError) Error() string { return fmt.Sprintf("filter: at %d: %s", e.Pos+1, e.Msg) }
+func (e *FilterError) Error() string { return fmt.Sprintf("filter: at %d: %s", e.Column, e.Msg) }
 
 // ParseFilter reads an expression. Only blanks is the empty Filter.
-func ParseFilter(text string) (Filter, error) {
-	text = strings.TrimSpace(text)
+func ParseFilter(given string) (Filter, error) {
+	text := strings.TrimSpace(given)
 	if text == "" {
 		return Filter{}, nil
 	}
-	toks, err := lexFilter(text)
+	root, err := parseFilter(text)
 	if err != nil {
+		var fe *FilterError
+		if errors.As(err, &fe) {
+			lead := len(given) - len(strings.TrimLeftFunc(given, unicode.IsSpace))
+			fe.Column = utf8.RuneCountInString(given[:lead+fe.Pos]) + 1
+		}
 		return Filter{}, err
-	}
-	p := filterParser{toks: toks, end: len(text)}
-	root, err := p.or()
-	if err != nil {
-		return Filter{}, err
-	}
-	if t := p.peek(); t.kind != tokEnd {
-		return Filter{}, &FilterError{Pos: t.pos, Msg: "expected and, or or the end, found " + t.show()}
 	}
 	return Filter{text: text, root: root}, nil
+}
+
+func parseFilter(text string) (filterNode, error) {
+	toks, err := lexFilter(text)
+	if err != nil {
+		return nil, err
+	}
+	p := filterParser{toks: toks}
+	root, err := p.or()
+	if err != nil {
+		return nil, err
+	}
+	if t := p.peek(); t.kind != tokEnd {
+		return nil, &FilterError{Pos: t.pos, Msg: "expected and, or or the end, found " + t.show()}
+	}
+	return root, nil
 }
 
 // TagsFilter is the expression every one of tags holds in, the one a -t
@@ -125,12 +141,7 @@ func plainFilterWord(s string) bool {
 	if s == "" || filterKeyword(s) != "" {
 		return false
 	}
-	for i, r := range s {
-		if !wordRune(r) || (r == '!' && strings.HasPrefix(s[i:], "!=")) {
-			return false
-		}
-	}
-	return true
+	return !strings.ContainsRune(s, '!') && !strings.ContainsFunc(s, func(r rune) bool { return !wordRune(r) })
 }
 
 type filterNode interface {
@@ -300,7 +311,6 @@ func quotedWord(text string, start int) (string, int, error) {
 type filterParser struct {
 	toks []filterToken
 	at   int
-	end  int
 }
 
 func (p *filterParser) peek() filterToken { return p.toks[p.at] }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/runlog"
 	"github.com/hk9890/revier/internal/shell"
 	"github.com/hk9890/revier/internal/state"
@@ -399,7 +400,7 @@ func runCommand(r runlog.Run) string {
 		words = append(words, "-t", shell.Quote(t))
 	}
 	if r.TagFilter != "" {
-		words = append(words, "--filter", shell.Quote(r.TagFilter))
+		words = append(words, "--filter", plain.Line(shell.Quote(r.TagFilter)))
 	}
 	if r.Filter != "" {
 		words = append(words, "--test", shell.Quote(r.Filter))

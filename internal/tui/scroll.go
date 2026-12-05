@@ -69,7 +69,9 @@ func (m *Model) syncBody() {
 		}
 		text, at := m.fscreen.screen(m.surface(), hover)
 		m.body.SetContent(text)
-		m.follow(at, 1)
+		if at >= 0 {
+			m.follow(at, 1)
+		}
 		return
 	}
 	// The help screen and a log line read in full scroll themselves: the

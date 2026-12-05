@@ -29,7 +29,8 @@ type projectItem struct {
 	// builtin is the project revier builds in, which no file declares.
 	builtin bool
 	// outside is a project the tag filter hides, listed because an agent
-	// there waits for the user.
+	// there waits for the user, or because the surface wrote it or starts
+	// on it.
 	outside bool
 }
 

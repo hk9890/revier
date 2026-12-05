@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -29,7 +30,9 @@ import (
 // A project with an agent that waits for the user shows whatever the filter
 // says, and so does that agent on the agent list: the filter sorts the work,
 // and an agent that asks for the user is never sorted out of sight. Its row
-// says it stands outside the filter.
+// says it stands outside the filter. So does the row of a project the
+// surface just wrote, on the new-project or the project screen, and of the
+// one it starts on, until the filter changes: the cursor goes to that row.
 
 // filterKey is the key that opens the filter screen, and closes it.
 const filterKey = "alt+f"
@@ -37,14 +40,28 @@ const filterKey = "alt+f"
 // saveFilterKey saves the expression on the filter screen as the default.
 const saveFilterKey = "alt+s"
 
-// shows reports whether a project's row stands on the lists under the
-// filter, and whether it stands outside the filter: it holds for the
-// project, or an agent there waits for the user.
+// shows reports whether a project's row stands on the project list under
+// the filter, and whether it stands outside the filter.
 func (m Model) shows(v revier.ProjectView) (show, outside bool) {
-	if m.tagFilter.Holds(v.Project.Tags) {
+	return showsUnder(m.tagFilter, m.kept, v)
+}
+
+// showsUnder is shows under the filter f, with kept the projects listed
+// whatever f says. The row shows when f holds for the project, an agent
+// there waits for the user, or kept names it.
+func showsUnder(f core.Filter, kept []revier.ProjectName, v revier.ProjectView) (show, outside bool) {
+	if f.Holds(v.Project.Tags) {
 		return true, false
 	}
-	return v.Attention(), true
+	return v.Attention() || slices.Contains(kept, v.Project.Name), true
+}
+
+// keepListed lists the project called name whatever the filter says, until
+// the filter changes.
+func (m *Model) keepListed(name revier.ProjectName) {
+	if !slices.Contains(m.kept, name) {
+		m.kept = append(m.kept, name)
+	}
 }
 
 // readTagDoc is tags.md under the configuration root. A file that is not
@@ -98,11 +115,13 @@ func (m Model) filterKey(msg keyPress) (tea.Model, tea.Cmd) {
 	fs := m.fscreen
 	rows := m.surface().catalog()
 	m.err = nil
+	var cmd tea.Cmd
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
 	case key.Matches(msg, m.keys.Back, m.keys.Filter):
 		m.closeFilter()
+		return m, nil
 	case key.Matches(msg, m.keys.Up):
 		fs.row = max(fs.row-1, -1)
 	case key.Matches(msg, m.keys.Down):
@@ -116,11 +135,15 @@ func (m Model) filterKey(msg keyPress) (tea.Model, tea.Cmd) {
 	case altRune(msg):
 	default:
 		fs.row = -1
-		in, cmd := fs.input.Update(msg.input())
-		fs.input = in
-		return m, cmd
+		fs.input, cmd = fs.input.Update(msg.input())
 	}
-	return m, nil
+	// A key that leaves the cursor in the input shows the body from its top,
+	// where an expression that does not parse is said. The wheel scrolls the
+	// body without a key, and the body stays where the wheel left it.
+	if fs.row < 0 {
+		m.body.SetYOffset(0)
+	}
+	return m, cmd
 }
 
 // add joins a catalog row to the expression with and, and puts the cursor
@@ -150,6 +173,9 @@ func (m Model) applyFilter(save bool) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	if f.String() != m.tagFilter.String() {
+		m.kept = nil
+	}
 	m.tagFilter = f
 	m.closeFilter()
 	m.reload()
@@ -175,18 +201,32 @@ func (fs *filterScreen) help(k keyMap) []key.Binding {
 	}
 }
 
-// count is the rule's line on the screen: how many projects the expression
-// holds for, while it parses.
-func (fs *filterScreen) count(sf surface) string {
-	f, err := core.ParseFilter(fs.input.Value())
+// filterCount is the rule's line on the filter screen: how many projects the
+// list would show under the expression, while it parses. The kept projects
+// count only while the expression is the filter in use: applying another
+// one drops them.
+func (m Model) filterCount() string {
+	all := core.Count(len(m.views), "project")
+	f, err := core.ParseFilter(m.fscreen.input.Value())
 	if err != nil {
-		return core.Count(len(sf.projects), "project")
+		return all
 	}
-	return fmt.Sprintf("%d of %s", len(core.Filtered(sf.projects, f)), core.Count(len(sf.projects), "project"))
+	kept := m.kept
+	if f.String() != m.tagFilter.String() {
+		kept = nil
+	}
+	n := 0
+	for _, v := range m.views {
+		if show, _ := showsUnder(f, kept, v); show {
+			n++
+		}
+	}
+	return fmt.Sprintf("%d of %s", n, all)
 }
 
 // screen stands in the list's place while the screen is up, and the line the
-// cursor is on. hover is the catalog row under the pointer, or -1.
+// cursor is on, -1 while it is in the input. hover is the catalog row under
+// the pointer, or -1.
 func (fs *filterScreen) screen(sf surface, hover int) (string, int) {
 	th, w := sf.theme, sf.list
 	var b strings.Builder
@@ -205,7 +245,7 @@ func (fs *filterScreen) screen(sf surface, hover int) (string, int) {
 	if len(rows) == 0 {
 		b.WriteString(sayIn(th.NameDim, "No project has a tag. Add one on the project screen, "+sf.keys.Edit.Help().Key+".", w) + "\n")
 	}
-	at := 0
+	at := -1
 	fs.lines = fs.lines[:0]
 	for i, r := range rows {
 		line := strings.Count(b.String(), "\n")
@@ -260,8 +300,8 @@ func filterProblem(th theme.Theme, text string, err error, w int) string {
 		return hang("  ", err.Error(), w, th.Attention) + "\n"
 	}
 	body := strings.TrimLeftFunc(text, unicode.IsSpace)
-	col := lipgloss.Width(text[:len(text)-len(body)]) + lipgloss.Width(body[:min(fe.Pos, len(body))])
-	return clipTo(" "+th.ProjectName.Render(text), w) + "\n" +
+	col := lipgloss.Width(plain.Line(text[:len(text)-len(body)+min(fe.Pos, len(body))]))
+	return clipTo(" "+th.ProjectName.Render(plain.Line(text)), w) + "\n" +
 		clipTo(" "+strings.Repeat(" ", col)+th.Attention.Render("^ "+fe.Msg), w) + "\n"
 }
 
@@ -278,7 +318,7 @@ func (m Model) filterButton(room int) string {
 		return label.Render(" filter ")
 	}
 	head := " filter: "
-	return label.Render(head) + expr.Render(ellipsis(m.tagFilter.String(), max(room-len(head)-1, 1))) + label.Render(" ")
+	return label.Render(head) + expr.Render(ellipsis(plain.Line(m.tagFilter.String()), max(room-len(head)-1, 1))) + label.Render(" ")
 }
 
 // filterButtonRoom is the most of the query line the filter button takes: a

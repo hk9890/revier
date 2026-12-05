@@ -244,6 +244,9 @@ type Model struct {
 	targets []revier.Target // the shared targets, typed, as config.toml holds them
 
 	tagFilter core.Filter // what the lists are narrowed by: [filter] default at the start, until the filter screen changes it
+	// kept is the projects the project list shows whatever tagFilter says,
+	// until it changes: the ones the surface wrote, and the one it starts on.
+	kept      []revier.ProjectName
 	tagDoc    core.TagDoc // tags.md as it was read last
 	tagDocErr error       // why tags.md did not read; nil where it did, or where there is none
 
@@ -312,6 +315,9 @@ func New(c *core.Core, projects []core.Project, stateRoot string, cfg *config.Co
 	// what the surface is opened for. The first survey lays
 	// the marks and the counts over the same rows.
 	m.views = c.Unsurveyed(projects)
+	if start != "" {
+		m.keepListed(start)
+	}
 	m.reload()
 	return m
 }
@@ -1034,6 +1040,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the time the lookup took means they are already somewhere.
 		if msg.ok && m.start == "" && m.filter == "" && m.dialog == dialogNone && m.focus == focusList && m.plist.Index() == 0 {
 			m.start, m.onTop = msg.name, false
+			m.keepListed(msg.name)
+			m.reload()
 			m.placing = m.selectName(msg.name)
 		}
 		return m, nil

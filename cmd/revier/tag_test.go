@@ -145,6 +145,11 @@ func TestTagDescribeWritesAKeyAndAValue(t *testing.T) {
 	if key, _ := tagDocOf(t).Key("type"); key.Value("work") != "" || key.Description != "Who the work is for." {
 		t.Errorf("after the removal tags.md = %+v", key)
 	}
+
+	out, err = tagRun(t, "--describe", "type=work", "")
+	if err != nil || out != "type=work: there was no description\n" {
+		t.Fatalf("revier tag --describe type=work \"\" again = %q, %v", out, err)
+	}
 }
 
 // tagDocOf is tags.md of the configuration root the test set.

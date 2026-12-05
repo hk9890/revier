@@ -37,6 +37,13 @@ Select type=work for the employer's projects.
 // configuration root too.
 func taggedWorld(t *testing.T, filter string) (tui.Model, string) {
 	t.Helper()
+	return taggedWorldAt(t, filter, "")
+}
+
+// taggedWorldAt is taggedWorld started on the project called start, as from
+// its directory.
+func taggedWorldAt(t *testing.T, filter string, start revier.ProjectName) (tui.Model, string) {
+	t.Helper()
 	text := sharedTargets
 	if filter != "" {
 		text += "\n[filter]\ndefault = \"" + filter + "\"\n"
@@ -71,7 +78,7 @@ func taggedWorld(t *testing.T, filter string) (tui.Model, string) {
 		&hosttest.FakeProbe{Harness: "claude", Marker: "asking", State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention, Activity: "needs a decision"}},
 		&hosttest.FakeProbe{Harness: "claude", Marker: "resting", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Activity: "done for now"}},
 	}}
-	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), "").StaticCursors())
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), start).StaticCursors())
 	return resize(survey(m), 140, 40), root
 }
 
@@ -137,7 +144,7 @@ func TestTheFilterKeyOpensTheFilterScreen(t *testing.T) {
 	m, _ := taggedWorld(t, "type=work")
 	m, _ = press(m, "alt+f")
 	s := screen(m)
-	for _, want := range []string{"Filter the projects by their tags", "❯ type=work", "2 of 4 projects",
+	for _, want := range []string{"Filter the projects by their tags", "❯ type=work", "3 of 4 projects",
 		"type", "Who the work is for.", "work", "2 projects", "For the employer.", "rust", "1 project"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the filter screen does not show %q:\n%s", want, s)
@@ -161,13 +168,15 @@ func TestAClickOnTheFilterButtonOpensTheFilterScreen(t *testing.T) {
 	}
 }
 
-// The count follows each key typed, and an expression that does not parse
-// is pointed at where it stops, and is not applied.
+// The count follows each key typed, and counts the rows the list would
+// show: alpha, which lang=go holds for, and gamma, whose agent waits. An
+// expression that does not parse is pointed at where it stops, and is not
+// applied.
 func TestTheFilterScreenCountsAndPointsAtAnError(t *testing.T) {
 	m, _ := taggedWorld(t, "")
 	m = typeInto(filterScreen(m), "lang=go")
-	if r := ruleLine(m); !strings.Contains(r, "1 of 4 projects") {
-		t.Errorf("rule = %q, want lang=go counted", r)
+	if r := ruleLine(m); !strings.Contains(r, "2 of 4 projects") {
+		t.Errorf("rule = %q, want alpha and gamma counted under lang=go", r)
 	}
 	m = typeInto(m, " and (")
 	l := lines(m)

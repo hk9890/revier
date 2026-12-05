@@ -37,6 +37,10 @@ func NewWithoutWaits(c *core.Core, projects []core.Project, stateRoot string, cf
 // test delivers its answer at a moment of its choosing.
 func (m Model) LookupStart() tea.Cmd { return m.lookupStart() }
 
+// Started is the lookup's answer that the surface starts on the project
+// called name.
+func Started(name revier.ProjectName) tea.Msg { return startMsg{name: name, ok: true} }
+
 // Spin is one tick of the working spinner.
 func Spin() tea.Msg { return spinMsg{} }
 

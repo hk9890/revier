@@ -67,6 +67,7 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	// put the project back as it was before its file was written.
 	m.projects, m.views, m.local.Views = projects, rewritten(views, name, p), rewritten(local, name, p)
 	m.setKeys()
+	m.keepListed(p.Name)
 	m.reloadViews()
 	m.selectName(p.Name)
 }

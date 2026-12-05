@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -102,6 +103,7 @@ func (s selection) apply(root string, cfg *config.Config, projects []core.Projec
 	if err != nil || f.Empty() {
 		return projects, f, err
 	}
+	name = plain.Line(name)
 	fmt.Fprintf(os.Stderr, "revier: filter: %s\n", name)
 	picks := core.Filtered(projects, f)
 	if len(picks) == 0 {
@@ -259,7 +261,8 @@ func cmdTagsDoc(w io.Writer, args []string) error {
 }
 
 // writeTagDoc replaces tags.md with the text on stdin, and says where the
-// file it replaced is kept.
+// file it replaced is kept. A blank stdin is refused: it is more often a
+// command that printed nothing than a wish to empty the file.
 func writeTagDoc(w io.Writer, root string) error {
 	if term.IsTerminal(int(os.Stdin.Fd())) {
 		return errors.New("tags doc --write reads the new text of tags.md from stdin: pipe it in, as revier tags doc --write < tags.md")
@@ -268,12 +271,16 @@ func writeTagDoc(w io.Writer, root string) error {
 	if err != nil {
 		return err
 	}
-	_, statErr := os.Stat(config.TagDocFile(root))
-	if err := config.WriteTagDoc(root, data); err != nil {
+	if old, err := os.ReadFile(config.TagDocFile(root)); err == nil && bytes.Equal(old, data) {
+		_, _ = fmt.Fprintf(w, "%s already holds this text; nothing is written\n", config.TagDocFile(root))
+		return nil
+	}
+	backedUp, err := config.WriteTagDoc(root, data)
+	if err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(w, "wrote %s\n", config.TagDocFile(root))
-	if statErr == nil {
+	if backedUp {
 		_, _ = fmt.Fprintf(w, "kept the previous one as %s\n", config.TagDocBackup(root))
 	}
 	return nil
@@ -432,12 +439,17 @@ func describeTag(w io.Writer, what, text string) error {
 	if isValue {
 		valuePtr = &value
 	}
-	if err := config.DescribeTag(root, key, valuePtr, text); err != nil {
+	changed, err := config.DescribeTag(root, key, valuePtr, text)
+	if err != nil {
 		return err
 	}
 	text = strings.TrimSpace(text)
-	if text == "" {
+	switch {
+	case text == "" && changed:
 		_, _ = fmt.Fprintf(w, "%s: description removed\n", plain.Line(what))
+		return nil
+	case text == "":
+		_, _ = fmt.Fprintf(w, "%s: there was no description\n", plain.Line(what))
 		return nil
 	}
 	_, _ = fmt.Fprintf(w, "%s: %s\n", plain.Line(what), plain.Line(text))

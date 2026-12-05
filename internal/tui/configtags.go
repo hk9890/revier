@@ -14,9 +14,10 @@ import (
 
 // The config screen's Tags section: the filter revier starts with, written to
 // config.toml, and every tag the projects carry or tags.md describes, each
-// with what it means, written to tags.md (decisions/0081). A tags.md that does
-// not parse is said there, and nothing is written to it from the screen until
-// it is mended.
+// with what it means, written to tags.md. The descriptions are edited on this
+// screen, not in an editor (decisions/0081). A tags.md that does not parse is
+// said there, and nothing is written to it from the screen until it is
+// mended.
 
 // filterRow is the row of the default filter, after the actions.
 func (cs *configScreen) filterRow(sf surface) int { return cs.addRow(sf) + 1 }
@@ -71,7 +72,10 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (configResult, tea.Cmd
 			if r.isValue {
 				value = &r.value
 			}
-			res.err = withConfigRoot(func(root string) error { return config.DescribeTag(root, r.key, value, typed) })
+			res.err = withConfigRoot(func(root string) error {
+				_, err := config.DescribeTag(root, r.key, value, typed)
+				return err
+			})
 			res.tags = res.err == nil
 		} else {
 			res.err = cs.set("filter", "default", typed)
@@ -99,7 +103,7 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, row func(r in
 		}
 		return value
 	}
-	row(cs.filterRow(sf), "Filter", typed(cs.filterRow(sf), cs.filter), "the tag filter revier starts with", false)
+	row(cs.filterRow(sf), "Filter", typed(cs.filterRow(sf), plain.Line(cs.filter)), "the tag filter revier starts with", false)
 	if sf.tagDocErr != nil {
 		b.WriteString(hang("  ", sf.tagDocErr.Error(), w, th.Attention) + "\n")
 		return

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/core"
@@ -86,10 +87,35 @@ func TestAFilterThatDoesNotParseSaysWhere(t *testing.T) {
 	}
 }
 
+// The column counts characters from the start of the text as given, leading
+// blanks included, while Pos stays the byte without them.
+func TestAFilterErrorColumnCountsCharactersOfTheGivenText(t *testing.T) {
+	for _, c := range []struct {
+		expr      string
+		pos, col  int
+		errorText string
+	}{
+		{"type=", 5, 6, "filter: at 6: "},
+		{"  type=", 5, 8, "filter: at 8: "},
+		{"é=ü and", 9, 8, "filter: at 8: "},
+		{" \té=ü )", 6, 7, "filter: at 7: "},
+	} {
+		_, err := core.ParseFilter(c.expr)
+		var fe *core.FilterError
+		if !errors.As(err, &fe) {
+			t.Errorf("ParseFilter(%q) = %v, want a FilterError", c.expr, err)
+			continue
+		}
+		if fe.Pos != c.pos || fe.Column != c.col || !strings.HasPrefix(err.Error(), c.errorText) {
+			t.Errorf("ParseFilter(%q): Pos %d, Column %d, %q; want Pos %d, Column %d, %q…", c.expr, fe.Pos, fe.Column, err, c.pos, c.col, c.errorText)
+		}
+	}
+}
+
 // A word in quotes is read back as it was, whatever it holds, so any key and
 // value a project file can carry can be named.
 func TestQuotedWordsRoundTrip(t *testing.T) {
-	for _, w := range []string{"work", "a b", `say "hi"`, `back\slash`, "and", "or", "not", "x(y)", "a!=b", "", "é ü", "x!y"} {
+	for _, w := range []string{"work", "a b", `say "hi"`, `back\slash`, "and", "or", "not", "x(y)", "a!=b", "", "é ü", "x!y", "a!", "!"} {
 		tags := map[string]string{w: w}
 		f, err := core.ParseFilter(core.QuoteFilterWord(w) + "=" + core.QuoteFilterWord(w))
 		if err != nil {
@@ -98,6 +124,9 @@ func TestQuotedWordsRoundTrip(t *testing.T) {
 		}
 		if !f.Holds(tags) {
 			t.Errorf("%q: the quoted word does not select itself (%s)", w, f)
+		}
+		if g := core.TagsFilter([]core.Tag{{Key: w, Value: "b"}}); !g.Holds(map[string]string{w: "b"}) || g.Holds(map[string]string{w: "c"}) {
+			t.Errorf("%q: TagsFilter %s does not select the key with value b, and only it", w, g)
 		}
 	}
 }

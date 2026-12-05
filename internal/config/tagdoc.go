@@ -112,8 +112,13 @@ func keyDoc(key string, v *yaml.Node) (core.TagKeyDoc, error) {
 	if v.Kind != yaml.MappingNode {
 		return kd, fmt.Errorf("line %d: tag %q: write description: and values: under it", v.Line, key)
 	}
+	seen := map[string]bool{}
 	for i := 0; i+1 < len(v.Content); i += 2 {
 		f, fv := v.Content[i], v.Content[i+1]
+		if seen[f.Value] {
+			return kd, fmt.Errorf("line %d: tag %q: %q is written twice", f.Line, key, f.Value)
+		}
+		seen[f.Value] = true
 		switch f.Value {
 		case "description":
 			s, err := docText(fv, fmt.Sprintf("tag %q: description", key))
@@ -223,22 +228,30 @@ func splitFrontmatter(text string) (front, body string, has bool, err error) {
 }
 
 // WriteTagDoc replaces tags.md with data, whole, once it parses: a text that
-// does not is refused and the file stays as it was. The file it replaces is
-// kept as tags.md.bak.
-func WriteTagDoc(root string, data []byte) error {
+// does not, or that is blank, is refused and the file stays as it was. A file
+// that has text and is replaced by another is kept as tags.md.bak, and the
+// result reports whether it was. A text equal to the file writes nothing.
+func WriteTagDoc(root string, data []byte) (backedUp bool, err error) {
+	if strings.TrimSpace(string(data)) == "" {
+		return false, fmt.Errorf("%s: the new text is blank; nothing is written", TagDocFile(root))
+	}
 	if _, err := ParseTagDoc(data); err != nil {
-		return fmt.Errorf("%s: %w; nothing is written", TagDocFile(root), err)
+		return false, fmt.Errorf("%s: %w; nothing is written", TagDocFile(root), err)
 	}
 	old, err := os.ReadFile(TagDocFile(root))
-	switch {
-	case err == nil:
-		if _, err := fsutil.WriteThrough(TagDocBackup(root), old); err != nil {
-			return fmt.Errorf("%s: %w", TagDocBackup(root), err)
-		}
-	case !os.IsNotExist(err):
-		return err
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
 	}
-	return replaceFile(TagDocFile(root), data)
+	if bytes.Equal(old, data) {
+		return false, nil
+	}
+	if strings.TrimSpace(string(old)) != "" {
+		if _, err := fsutil.WriteThrough(TagDocBackup(root), old); err != nil {
+			return false, fmt.Errorf("%s: %w", TagDocBackup(root), err)
+		}
+		backedUp = true
+	}
+	return backedUp, replaceFile(TagDocFile(root), data)
 }
 
 // DescribeTag sets the description of a tag key, or of one value of it where
@@ -246,36 +259,39 @@ func WriteTagDoc(root string, data []byte) error {
 // line's text, comments included. An empty description removes the one
 // there is, and a key left with nothing to say is removed. A file that is not
 // there is made. The frontmatter is written again by the YAML encoder, so a
-// long folded text in it may be wrapped differently.
-func DescribeTag(root, key string, value *string, description string) error {
+// long folded text in it may be wrapped differently. The result reports
+// whether tags.md changed: a description set to the text it has, or removed
+// where there is none, writes nothing.
+func DescribeTag(root, key string, value *string, description string) (bool, error) {
 	if key == "" || strings.Contains(key, "=") {
-		return fmt.Errorf("tag key %q: a key is not empty and holds no \"=\"", key)
+		return false, fmt.Errorf("tag key %q: a key is not empty and holds no \"=\"", key)
 	}
 	path := TagDocFile(root)
 	old, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
-		return err
+		return false, err
 	}
 	front, body, has, err := splitFrontmatter(string(old))
 	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return false, fmt.Errorf("%s: %w", path, err)
 	}
 	if _, err := ParseTagDoc(old); err != nil {
-		return fmt.Errorf("%s: %w; mend it before a description is written", path, err)
+		return false, fmt.Errorf("%s: %w; mend it before a description is written", path, err)
 	}
 	doc, err := frontDocument(front)
 	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return false, fmt.Errorf("%s: %w", path, err)
 	}
-	description = strings.TrimSpace(description)
-	describe(doc.Content[0], key, value, description)
+	if !describe(doc.Content[0], key, value, strings.TrimSpace(description)) {
+		return false, nil
+	}
 
 	var y bytes.Buffer
 	enc := yaml.NewEncoder(&y)
 	enc.SetIndent(2)
 	if len(doc.Content[0].Content) > 0 {
 		if err := enc.Encode(&doc); err != nil {
-			return err
+			return false, err
 		}
 	}
 	text := "---\n" + y.String() + "---\n"
@@ -286,12 +302,12 @@ func DescribeTag(root, key string, value *string, description string) error {
 		text += "\n" + body
 	}
 	if _, err := ParseTagDoc([]byte(text)); err != nil {
-		return fmt.Errorf("%s: the description does not write back: %w", path, err)
+		return false, fmt.Errorf("%s: the description does not write back: %w", path, err)
 	}
 	if string(old) == text {
-		return nil
+		return false, nil
 	}
-	return replaceFile(path, []byte(text))
+	return true, replaceFile(path, []byte(text))
 }
 
 // frontDocument is the frontmatter as a YAML document whose content is one
@@ -308,26 +324,30 @@ func frontDocument(front string) (yaml.Node, error) {
 }
 
 // describe sets or, for an empty description, removes the description of a
-// key or of one of its values, in the mapping of every key.
-func describe(keys *yaml.Node, key string, value *string, description string) {
+// key or of one of its values, in the mapping of every key, and reports
+// whether that changed the mapping.
+func describe(keys *yaml.Node, key string, value *string, description string) bool {
 	kv := child(keys, key)
-	if kv == nil {
+	if kv == nil || nullNode(kv) {
 		if description == "" {
-			return
+			return false
 		}
-		kv = &yaml.Node{Kind: yaml.MappingNode}
-		keys.Content = append(keys.Content, scalar(key), kv)
-	}
-	if nullNode(kv) {
-		*kv = yaml.Node{Kind: yaml.MappingNode}
+		if kv == nil {
+			kv = &yaml.Node{Kind: yaml.MappingNode}
+			keys.Content = append(keys.Content, scalar(key), kv)
+		} else {
+			*kv = yaml.Node{Kind: yaml.MappingNode}
+		}
 	}
 	if value == nil {
-		setField(kv, "description", description)
+		if !setField(kv, "description", description) {
+			return false
+		}
 	} else {
 		values := child(kv, "values")
 		if values == nil || nullNode(values) {
 			if description == "" {
-				return
+				return false
 			}
 			if values == nil {
 				values = &yaml.Node{Kind: yaml.MappingNode}
@@ -336,7 +356,9 @@ func describe(keys *yaml.Node, key string, value *string, description string) {
 				*values = yaml.Node{Kind: yaml.MappingNode}
 			}
 		}
-		setField(values, *value, description)
+		if !setField(values, *value, description) {
+			return false
+		}
 		if len(values.Content) == 0 {
 			dropField(kv, "values")
 		}
@@ -344,6 +366,7 @@ func describe(keys *yaml.Node, key string, value *string, description string) {
 	if len(kv.Content) == 0 {
 		dropField(keys, key)
 	}
+	return true
 }
 
 func child(m *yaml.Node, name string) *yaml.Node {
@@ -356,26 +379,32 @@ func child(m *yaml.Node, name string) *yaml.Node {
 }
 
 // setField puts text under name in a mapping, in place where name is there,
-// and removes name for no text.
-func setField(m *yaml.Node, name, text string) {
+// and removes name for no text. It reports whether that changed the mapping.
+func setField(m *yaml.Node, name, text string) bool {
 	if text == "" {
-		dropField(m, name)
-		return
+		return dropField(m, name)
 	}
-	if v := child(m, name); v != nil {
+	v := child(m, name)
+	switch {
+	case v == nil:
+		m.Content = append(m.Content, scalar(name), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text})
+	case v.Kind == yaml.ScalarNode && !nullNode(v) && strings.TrimSpace(v.Value) == text:
+		return false
+	default:
 		*v = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text, LineComment: v.LineComment, HeadComment: v.HeadComment}
-		return
 	}
-	m.Content = append(m.Content, scalar(name), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text})
+	return true
 }
 
-func dropField(m *yaml.Node, name string) {
+// dropField removes name from a mapping, and reports whether it was there.
+func dropField(m *yaml.Node, name string) bool {
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == name {
 			m.Content = append(m.Content[:i], m.Content[i+2:]...)
-			return
+			return true
 		}
 	}
+	return false
 }
 
 func scalar(s string) *yaml.Node {

@@ -1,0 +1,172 @@
+package tui_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/internal/tui"
+)
+
+// keptOutside fails the test unless the project list shows the project
+// called name, with the cursor on it and its name marked as outside the
+// filter.
+func keptOutside(t *testing.T, m tui.Model, name string) {
+	t.Helper()
+	if row := selectedRow(t, m); !strings.Contains(row, name) {
+		t.Errorf("selected %q, want %s:\n%s", row, name, screen(m))
+	}
+	th := theme.Default()
+	if !strings.Contains(listColumn(m), th.OnSelection(th.Outside.Bold(true)).Render(name)) {
+		t.Errorf("%s is not marked as outside the filter:\n%q", name, listColumn(m))
+	}
+}
+
+// selectListed moves the project list's cursor down to the row of the
+// project called name.
+func selectListed(t *testing.T, m tui.Model, name string) tui.Model {
+	t.Helper()
+	for range 10 {
+		if strings.Contains(selectedRow(t, m), name) {
+			return m
+		}
+		m, _ = press(m, "down")
+	}
+	t.Fatalf("no row of the list shows %s:\n%s", name, screen(m))
+	return m
+}
+
+// A project written on the new-project screen stays on the list under a
+// filter that does not hold for it, until the filter changes.
+func TestANewProjectStaysListedOutsideTheFilter(t *testing.T) {
+	inColour(t)
+	m, _ := taggedWorld(t, "type=work")
+	testenv.NoTools(t)
+	dir := filepath.Join(t.TempDir(), "widget")
+	m, _ = press(m, "alt+n")
+	m, _ = press(typeInto(m, dir), "enter") // asks to make the folder
+	m, _ = press(m, "enter")
+	keptOutside(t, m, "widget")
+
+	m, _ = press(typeInto(filterScreen(m), "lang=go"), "enter")
+	if listedName(m, "widget") {
+		t.Errorf("widget is still listed under a new filter:\n%s", screen(m))
+	}
+}
+
+// A tag edit on the project screen that the filter no longer holds for
+// leaves the project on the list, and the filter screen counts it while the
+// expression is the filter in use.
+func TestATagEditKeepsTheProjectListedOutsideTheFilter(t *testing.T) {
+	inColour(t)
+	m, _ := taggedWorld(t, "type=work")
+	m = selectListed(t, m, "alpha")
+	m, _ = press(m, "alt+e")
+	m = configOn(t, m, "type")
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(clearField(m), "private"), "enter")
+	m, _ = press(m, "esc")
+	keptOutside(t, m, "alpha")
+
+	m, _ = press(m, "alt+f")
+	if r := ruleLine(m); !strings.Contains(r, "3 of 4 projects") {
+		t.Errorf("rule = %q, want alpha, beta and gamma counted under the filter in use", r)
+	}
+	m = typeInto(clearField(m), "lang=rust")
+	if r := ruleLine(m); !strings.Contains(r, "2 of 4 projects") {
+		t.Errorf("rule = %q, want beta and gamma counted under another filter", r)
+	}
+}
+
+// The project the surface starts on is listed whatever the filter says:
+// the one of the working directory, and the one the lookup answers.
+func TestTheStartingProjectIsListedOutsideTheFilter(t *testing.T) {
+	inColour(t)
+	m, _ := taggedWorldAt(t, "type=work", "delta")
+	keptOutside(t, m, "delta")
+
+	m, _ = taggedWorld(t, "type=work")
+	m, _ = update(m, tui.Started("delta"))
+	keptOutside(t, m, "delta")
+}
+
+// A tab in the filter is drawn as a space wherever the filter is drawn: the
+// button, the config screen's Filter row, the filter screen's echo of an
+// expression that does not parse, and the message of an empty list.
+func TestATabInTheFilterIsDrawnAsASpace(t *testing.T) {
+	m, _ := taggedWorld(t, `type=work\tand lang=go`)
+	if q := query(m); !strings.Contains(q, "filter: type=work a") || strings.Contains(q, "\t") {
+		t.Errorf("query line = %q, want the tab drawn as a space", q)
+	}
+
+	c, _ := press(m, "alt+c")
+	c = configOn(t, c, "Filter")
+	if row := selectedRow(t, c); !strings.Contains(row, "type=work and lang=go") {
+		t.Errorf("Filter row = %q, want the tab drawn as a space", row)
+	}
+
+	m, _ = press(m, "alt+f")
+	m = typeInto(m, " and (")
+	l := lines(m)
+	at := -1
+	for i := 1; i < len(l); i++ {
+		if strings.Contains(l[i], "^ expected a tag key") {
+			at = i
+		}
+	}
+	if at < 0 || !strings.HasSuffix(l[at-1], " type=work and lang=go and (") {
+		t.Fatalf("the screen does not echo the expression with the tab as a space:\n%s", screen(m))
+	}
+	if mark, end := column(l[at], "^"), column(l[at-1], "(")+1; mark != end {
+		t.Errorf("the mark stands in column %d, want %d, where the expression ends:\n%s", mark, end, screen(m))
+	}
+
+	root := configRoot(t, sharedTargets+"\n[filter]\ndefault = \"type=work\\tand lang=go\"\n")
+	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.ProjectFile(root, "solo"), []byte("path = \"/tmp/solo\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, projects, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := hosttest.NewRuntime("rt")
+	empty := resize(survey(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), "")), 140, 40)
+	if s := screen(empty); !strings.Contains(s, "No project holds the filter type=work and lang=go.") {
+		t.Errorf("the empty list does not name the filter with the tab as a space:\n%s", s)
+	}
+}
+
+// The wheel scrolls the filter screen's body, which is taller than a short
+// terminal, and a key typed shows it from the top again.
+func TestTheWheelScrollsTheFilterScreen(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m = resize(filterScreen(m), 140, 10)
+	heading := func(m tui.Model) bool { return strings.Contains(screen(m), "Tags ─") }
+	if !heading(m) {
+		t.Fatalf("the filter screen does not open on its top:\n%s", screen(m))
+	}
+	m = wheel(m, 5, tea.MouseWheelDown)
+	if heading(m) {
+		t.Errorf("a notch down left the top of the screen in view:\n%s", screen(m))
+	}
+	m = wheel(m, 5, tea.MouseWheelUp)
+	if !heading(m) {
+		t.Errorf("a notch back up does not show the top again:\n%s", screen(m))
+	}
+	m = typeInto(wheel(m, 5, tea.MouseWheelDown), "l")
+	if !heading(m) {
+		t.Errorf("a key typed does not show the top again:\n%s", screen(m))
+	}
+}

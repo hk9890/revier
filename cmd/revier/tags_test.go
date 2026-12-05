@@ -50,6 +50,37 @@ func TestListTagIsTheProjectsThatCarryEveryTag(t *testing.T) {
 	}
 }
 
+// A key that ends in "!" is quoted in the filter -t builds, so a=b is not
+// read as a != b.
+func TestListTagWithAKeyEndingInBangSelectsThatKey(t *testing.T) {
+	a := listApp(t)
+	for i := range a.projects {
+		switch a.projects[i].Name {
+		case "tm":
+			a.projects[i].Tags = map[string]string{"a!": "b"}
+		case "demo":
+			a.projects[i].Tags = map[string]string{"a": "c"}
+		}
+	}
+	out := output(t, a, func() error { return cmdList(t.Context(), a, []string{"-t", "a!=b"}) })
+	if !strings.Contains(out, "\ntm ") || strings.Contains(out, "demo") {
+		t.Errorf("list -t a!=b = %q, want tm alone", out)
+	}
+}
+
+// The filter is named on stderr without the escapes its text holds.
+func TestListFilterIsNamedWithoutEscapes(t *testing.T) {
+	a := taggedApp(t)
+	a.out = new(strings.Builder)
+	stderr, err := stderrOf(t, func() error { return cmdList(t.Context(), a, []string{"--filter", "type=\"work\x1b[2J\""}) })
+	if err == nil || strings.Contains(err.Error(), "\x1b") {
+		t.Errorf("err = %v, want no project matched, without the escape", err)
+	}
+	if strings.Contains(stderr, "\x1b") || !strings.Contains(stderr, "revier: filter: ") {
+		t.Errorf("stderr = %q, want the filter named without the escape", stderr)
+	}
+}
+
 func TestListTagThatNoProjectCarriesFails(t *testing.T) {
 	a := taggedApp(t)
 	err := cmdList(t.Context(), a, []string{"-t", "type=work", "-t", "language=ts"})
@@ -312,6 +343,31 @@ func TestTagsDocWriteReplacesTheFileAndKeepsTheOld(t *testing.T) {
 	}
 }
 
+// A blank stdin, as from a command that printed nothing, does not empty
+// tags.md, and the same text again does not put the file into the backup.
+func TestTagsDocWriteRefusesABlankTextAndKeepsTheBackup(t *testing.T) {
+	root := taggedWithDoc(t, tagDocText)
+	withStdin(t, "\n")
+	var out strings.Builder
+	if err := cmdTags(&out, []string{"doc", "--write"}); err == nil || !strings.Contains(err.Error(), "blank") {
+		t.Errorf("err = %v, want the blank text refused", err)
+	}
+	if data, _ := os.ReadFile(config.TagDocFile(root)); string(data) != tagDocText {
+		t.Errorf("tags.md = %q, want it as it was", data)
+	}
+
+	next := "All tags are lower case.\n"
+	for range 2 {
+		withStdin(t, next)
+		if err := cmdTags(&out, []string{"doc", "--write"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if data, _ := os.ReadFile(config.TagDocBackup(root)); string(data) != tagDocText {
+		t.Errorf("tags.md.bak = %q, want the file the change replaced", data)
+	}
+}
+
 func TestTagsDocWriteRefusesATextThatDoesNotParse(t *testing.T) {
 	root := taggedWithDoc(t, tagDocText)
 	withStdin(t, "---\ntype: [\n---\n")
@@ -362,5 +418,12 @@ func TestARunWithTagsIsNamedAsAShellReadsItBack(t *testing.T) {
 	want := `-t type=work -t 'note=a b' --test 'test -d .git' -- git pull  (unfinished)`
 	if got := runCommand(r); got != want {
 		t.Errorf("runCommand = %s, want %s", got, want)
+	}
+}
+
+func TestARunNamesItsTagFilterWithoutEscapes(t *testing.T) {
+	r := runlog.Run{Argv: []string{"ls"}, TagFilter: "type=\"work\x1b[2J\""}
+	if got := runCommand(r); strings.Contains(got, "\x1b") || !strings.Contains(got, "--filter ") {
+		t.Errorf("runCommand = %q, want the tag filter without the escape", got)
 	}
 }

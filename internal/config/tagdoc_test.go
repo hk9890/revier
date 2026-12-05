@@ -72,6 +72,8 @@ func TestATagDocThatDoesNotParseSaysWhy(t *testing.T) {
 		"---\n\"a=b\":\n  description: x\n---\n":                       `holds "="`,
 		"---\ntype:\n  description: x\ntype:\n  description: y\n---\n": "",
 		"---\ntype: [\n---\n":                                          "frontmatter",
+		"---\ntype:\n  description: x\n  description: y\n---\n":        `"description" is written twice`,
+		"---\ntype:\n  values:\n    a: x\n  values:\n    b: y\n---\n":  `"values" is written twice`,
 	} {
 		_, err := config.ParseTagDoc([]byte(text))
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -89,20 +91,20 @@ func TestReadTagDocOfNoFileIsTheEmptyDoc(t *testing.T) {
 
 func TestWriteTagDocRefusesATextThatDoesNotParseAndKeepsABackup(t *testing.T) {
 	root := t.TempDir()
-	if err := config.WriteTagDoc(root, []byte(tagDocText)); err != nil {
+	if _, err := config.WriteTagDoc(root, []byte(tagDocText)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(config.TagDocBackup(root)); !os.IsNotExist(err) {
 		t.Errorf("the first write left a backup: %v", err)
 	}
-	if err := config.WriteTagDoc(root, []byte("---\ntype: [\n")); err == nil {
+	if _, err := config.WriteTagDoc(root, []byte("---\ntype: [\n")); err == nil {
 		t.Fatal("a text that does not parse is written")
 	}
 	if got := read(t, config.TagDocFile(root)); got != tagDocText {
 		t.Errorf("a refused write changed the file:\n%s", got)
 	}
 	next := "---\nkind:\n  description: What it is.\n---\n"
-	if err := config.WriteTagDoc(root, []byte(next)); err != nil {
+	if _, err := config.WriteTagDoc(root, []byte(next)); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, config.TagDocFile(root)); got != next {
@@ -113,6 +115,95 @@ func TestWriteTagDocRefusesATextThatDoesNotParseAndKeepsABackup(t *testing.T) {
 	}
 }
 
+// A blank text would empty tags.md, and a text equal to it would put the
+// file itself into tags.md.bak: neither is written, and the backup keeps the
+// file that the last real change replaced.
+func TestWriteTagDocRefusesABlankTextAndKeepsTheBackupOfARealChange(t *testing.T) {
+	root := t.TempDir()
+	if _, err := config.WriteTagDoc(root, []byte(" \n\t\n")); err == nil {
+		t.Error("a blank text is written")
+	}
+	if _, err := os.Stat(config.TagDocFile(root)); !os.IsNotExist(err) {
+		t.Errorf("a refused blank text made tags.md: %v", err)
+	}
+	if err := os.WriteFile(config.TagDocFile(root), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if backedUp, err := config.WriteTagDoc(root, []byte(tagDocText)); err != nil || backedUp {
+		t.Fatalf("replacing an empty tags.md = %v, %v; want no backup", backedUp, err)
+	}
+	if _, err := os.Stat(config.TagDocBackup(root)); !os.IsNotExist(err) {
+		t.Errorf("an empty tags.md is kept as a backup: %v", err)
+	}
+	next := "---\nkind:\n  description: What it is.\n---\n"
+	if backedUp, err := config.WriteTagDoc(root, []byte(next)); err != nil || !backedUp {
+		t.Fatalf("a changed tags.md = %v, %v; want a backup", backedUp, err)
+	}
+	if backedUp, err := config.WriteTagDoc(root, []byte(next)); err != nil || backedUp {
+		t.Fatalf("the same text again = %v, %v; want no backup", backedUp, err)
+	}
+	if _, err := config.WriteTagDoc(root, []byte("")); err == nil {
+		t.Error("an empty text is written")
+	}
+	if got := read(t, config.TagDocFile(root)); got != next {
+		t.Errorf("tags.md =\n%s\nwant\n%s", got, next)
+	}
+	if got := read(t, config.TagDocBackup(root)); got != tagDocText {
+		t.Errorf("tags.md.bak =\n%s\nwant the file the change replaced", got)
+	}
+}
+
+// Removing a description that is not there, or setting the one there is,
+// changes nothing and writes nothing: no file is made, and a body without
+// frontmatter gets none.
+func TestDescribeTagThatChangesNothingWritesNothing(t *testing.T) {
+	root := t.TempDir()
+	if changed, err := config.DescribeTag(root, "type", nil, ""); err != nil || changed {
+		t.Errorf("removing from no tags.md = %v, %v; want no change", changed, err)
+	}
+	if _, err := os.Stat(config.TagDocFile(root)); !os.IsNotExist(err) {
+		t.Errorf("removing from no tags.md made one: %v", err)
+	}
+
+	body := "# Tags\n\nRules.\n"
+	if err := os.WriteFile(config.TagDocFile(root), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []*string{nil, ptr("work")} {
+		if changed, err := config.DescribeTag(root, "type", value, " "); err != nil || changed {
+			t.Errorf("removing %v from a body = %v, %v; want no change", value, changed, err)
+		}
+	}
+	if got := read(t, config.TagDocFile(root)); got != body {
+		t.Errorf("tags.md =\n%s\nwant it unchanged", got)
+	}
+
+	if err := os.WriteFile(config.TagDocFile(root), []byte(tagDocText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		key, text string
+		value     *string
+	}{
+		{"type", "Who the work is for.", nil},
+		{"type", "", ptr("oss")},
+		{"lang", "", ptr("go")},
+		{"owner", "", nil},
+		{"none", "", nil},
+		{"type", "For the employer.", ptr("work")},
+	} {
+		if changed, err := config.DescribeTag(root, step.key, step.value, step.text); err != nil || changed {
+			t.Errorf("DescribeTag(%q, %v, %q) = %v, %v; want no change", step.key, step.value, step.text, changed, err)
+		}
+	}
+	if got := read(t, config.TagDocFile(root)); got != tagDocText {
+		t.Errorf("tags.md =\n%s\nwant it unchanged", got)
+	}
+	if changed, err := config.DescribeTag(root, "lang", nil, ""); err != nil || !changed {
+		t.Errorf("removing a description = %v, %v; want a change", changed, err)
+	}
+}
+
 func ptr(s string) *string { return &s }
 
 func TestDescribeTagChangesOneDescriptionAndKeepsTheRest(t *testing.T) {
@@ -120,16 +211,16 @@ func TestDescribeTagChangesOneDescriptionAndKeepsTheRest(t *testing.T) {
 	if err := os.WriteFile(config.TagDocFile(root), []byte(tagDocText), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := config.DescribeTag(root, "type", ptr("oss"), "A third party's project."); err != nil {
+	if _, err := config.DescribeTag(root, "type", ptr("oss"), "A third party's project."); err != nil {
 		t.Fatal(err)
 	}
-	if err := config.DescribeTag(root, "lang", nil, "The language most of the code is in."); err != nil {
+	if _, err := config.DescribeTag(root, "lang", nil, "The language most of the code is in."); err != nil {
 		t.Fatal(err)
 	}
-	if err := config.DescribeTag(root, "owner", nil, "Who owns the repository."); err != nil {
+	if _, err := config.DescribeTag(root, "owner", nil, "Who owns the repository."); err != nil {
 		t.Fatal(err)
 	}
-	if err := config.DescribeTag(root, "kind", ptr("cli"), "A command-line tool."); err != nil {
+	if _, err := config.DescribeTag(root, "kind", ptr("cli"), "A command-line tool."); err != nil {
 		t.Fatal(err)
 	}
 	want := `---
@@ -168,7 +259,7 @@ func TestDescribeTagWithNoTextRemovesItAndAnEmptyKey(t *testing.T) {
 		key   string
 		value *string
 	}{{"type", ptr("work")}, {"kind", nil}, {"lang", nil}, {"type", ptr("none")}} {
-		if err := config.DescribeTag(root, step.key, step.value, ""); err != nil {
+		if _, err := config.DescribeTag(root, step.key, step.value, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -179,7 +270,7 @@ func TestDescribeTagWithNoTextRemovesItAndAnEmptyKey(t *testing.T) {
 
 func TestDescribeTagMakesTheFileAndKeepsABodyWithoutFrontmatter(t *testing.T) {
 	root := t.TempDir()
-	if err := config.DescribeTag(root, "type", nil, "Who the work is for."); err != nil {
+	if _, err := config.DescribeTag(root, "type", nil, "Who the work is for."); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := read(t, config.TagDocFile(root)), "---\ntype:\n  description: Who the work is for.\n---\n"; got != want {
@@ -190,7 +281,7 @@ func TestDescribeTagMakesTheFileAndKeepsABodyWithoutFrontmatter(t *testing.T) {
 	if err := os.WriteFile(config.TagDocFile(other), []byte("# Tags\n\nRules.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := config.DescribeTag(other, "type", ptr("work"), "For: the employer"); err != nil {
+	if _, err := config.DescribeTag(other, "type", ptr("work"), "For: the employer"); err != nil {
 		t.Fatal(err)
 	}
 	got := read(t, config.TagDocFile(other))
@@ -209,14 +300,14 @@ func TestDescribeTagRefusesAFileThatDoesNotParseAndABadKey(t *testing.T) {
 	if err := os.WriteFile(config.TagDocFile(root), []byte(broken), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := config.DescribeTag(root, "type", nil, "x"); err == nil {
+	if _, err := config.DescribeTag(root, "type", nil, "x"); err == nil {
 		t.Error("a description is written into a file that does not parse")
 	}
 	if got := read(t, config.TagDocFile(root)); got != broken {
 		t.Errorf("the file changed:\n%s", got)
 	}
 	for _, key := range []string{"", "a=b"} {
-		if err := config.DescribeTag(t.TempDir(), key, nil, "x"); err == nil {
+		if _, err := config.DescribeTag(t.TempDir(), key, nil, "x"); err == nil {
 			t.Errorf("key %q is described", key)
 		}
 	}
