@@ -18,6 +18,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -205,8 +206,12 @@ func TestASignalEndsTheSurfaceUnderACommandThatGoesOn(t *testing.T) {
 		_ = in.Close()
 		_ = out.Close()
 	}()
-	first := tea.Exec(holds{t: t, release: release}, func(error) tea.Msg { return nil })
+	first := tui.Exec(holds{t: t, release: release}, func(error) tea.Msg { return nil })
+	start := time.Now()
 	wantSignal(t, runSurface(program{first: first}, tea.WithInput(in), tea.WithOutput(io.Discard)), syscall.SIGHUP)
+	if took := time.Since(start); took >= 2*quitWait {
+		t.Errorf("runSurface took %v, want it to end after one quitWait (%v): the command holds the terminal, so nothing is killed", took, quitWait)
+	}
 }
 
 // endsOn is a command that holds the terminal and ends on the signal that
@@ -237,11 +242,44 @@ func TestASignalEndsTheSurfaceAfterTheCommandItEnded(t *testing.T) {
 		_ = in.Close()
 		_ = out.Close()
 	}()
-	first := tea.Exec(endsOn{t: t, sig: syscall.SIGTERM}, func(error) tea.Msg { return nil })
+	first := tui.Exec(endsOn{t: t, sig: syscall.SIGTERM}, func(error) tea.Msg { return nil })
 	start := time.Now()
 	wantSignal(t, runSurface(program{first: first}, tea.WithInput(in), tea.WithOutput(io.Discard)), syscall.SIGTERM)
 	if took := time.Since(start); took >= quitWait {
 		t.Errorf("runSurface took %v, want it to quit before quitWait (%v)", took, quitWait)
+	}
+}
+
+// busyMsg keeps the surface's Update busy past quitWait.
+type busyMsg struct{}
+
+// busy is a surface that is signalled, then busy in Update past quitWait.
+type busy struct{ t *testing.T }
+
+func (b busy) Init() tea.Cmd {
+	return func() tea.Msg {
+		signalled(b.t, syscall.SIGTERM)
+		return busyMsg{}
+	}
+}
+
+func (b busy) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(busyMsg); ok {
+		time.Sleep(quitWait * 3 / 2)
+	}
+	return b, nil
+}
+
+func (busy) View() tea.View { return tea.NewView("") }
+
+// A surface that holds the terminal itself gets past quitWait to quit
+// through its event loop and give the terminal back, and is not killed: a
+// kill comes after a second quitWait.
+func TestASignalWaitsPastQuitWaitForABusySurface(t *testing.T) {
+	start := time.Now()
+	wantSignal(t, runSurface(busy{t: t}, tea.WithInput(nil), tea.WithOutput(io.Discard)), syscall.SIGTERM)
+	if took := time.Since(start); took < quitWait*3/2 || took >= 2*quitWait {
+		t.Errorf("runSurface took %v, want the busy Update's %v and less than two quitWaits", took, quitWait*3/2)
 	}
 }
 

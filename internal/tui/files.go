@@ -435,7 +435,7 @@ func (m Model) dropNote(name revier.ProjectName, target revier.TargetName) strin
 // terminal handed over so git's progress is on screen, and opens the home
 // target once it is done.
 func (m Model) clone(p core.Project, home revier.TargetName) tea.Cmd {
-	return tea.Exec(&cloneCmd{ledger: m.core.Ledger, project: p.Project}, func(err error) tea.Msg {
+	return Exec(&cloneCmd{ledger: m.core.Ledger, project: p.Project}, func(err error) tea.Msg {
 		return clonedMsg{project: p, home: home, err: err}
 	})
 }
