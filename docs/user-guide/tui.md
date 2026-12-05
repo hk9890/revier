@@ -143,7 +143,6 @@ to change it:
   descriptions. Pick one to insert it.
 - Enter applies the filter, and alt+s saves it as the default filter. Esc
   leaves the filter as it was.
-- An empty expression shows every project.
 
 A project with an agent that waits for you always shows, and so does that
 agent on the agent list, so that the filter never hides what needs you. Its

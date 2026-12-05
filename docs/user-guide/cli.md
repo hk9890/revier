@@ -18,10 +18,10 @@ in full.
 |---|---|
 | `revier` | The TUI. See [The TUI](tui.md). |
 | `revier popup` | The TUI in a kitty window of its own. |
-| `revier list` | Print every project, its state, agents and targets. `--filter` selects by [tags](projects.md#select-by-tags). |
-| `revier tag` | Set, remove or print the tags of a project, or of every project `-t` or `--match` selects. `--describe` sets what a tag means. See [Tag projects](projects.md#tag-projects). |
+| `revier list` | Print every project, its state, agents and targets. |
+| `revier tag` | Set, remove or print the tags of a project, or of every project `-t` or `--match` selects. See [Tag projects](projects.md#tag-projects). |
 | `revier tags` | Print every tag in use or described in [`tags.md`](configuration.md#tagsmd), the projects that carry each, and its description. |
-| `revier tags doc` | Print `tags.md`; with `--write`, replace it with stdin. |
+| `revier tags doc` | Print `tags.md`. |
 | `revier new` | Write a project file for the current directory. |
 | `revier rename <old> <new>` | Give a closed project a new name. See [Projects](projects.md). |
 | `revier open` | Run-or-raise the project's workspace. |
@@ -29,7 +29,7 @@ in full.
 | `revier attach` | Bind the focused window to the project. |
 | `revier link` | List the machines you added, list a host's projects, or link one. See [Projects on another machine](links.md). |
 | `revier run <action>` | Run an `[[action]]` in the project. |
-| `revier each -- <cmd>` | Run a command in every project's directory. `--filter` selects by [tags](projects.md#select-by-tags). `revier each log` shows past runs. |
+| `revier each -- <cmd>` | Run a command in every project's directory. `revier each log` shows past runs. |
 | `revier agent new` / `revier shell new` | Add an agent tab, of the default agent or a named one, or a shell tab to an open workspace. |
 | `revier agent prompt` | Type one line into an agent and submit it. |
 | `revier agent wait` | Wait for an agent to reach a state. |

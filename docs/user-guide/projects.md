@@ -147,8 +147,8 @@ Every project has `type` and `visibility`.
 
 To write the whole file at once, pipe it to `revier tags doc --write`; it
 refuses a file that does not parse. `revier tags` shows each description
-beside its tag, and an agent reads them with `revier tags --json`. A
-description never refuses a tag. The format is in
+beside its tag, and an agent reads them with `revier tags --json`. The
+format is in
 [`tags.md`](configuration.md#tagsmd).
 
 ### Select by tags
@@ -174,8 +174,7 @@ To filter the TUI from its start, set a default filter. Save it from the
 default = "type=work and not kind=poc"
 ```
 
-`revier list` and `revier each` apply it only with `--default-filter`, so a
-script or an agent sees every project unless it asks.
+How the commands use it is in [`[filter]`](configuration.md#filter).
 
 The TUI shows the tags in the project's pane; click the row to see every tag
 and its description when they do not fit on one line. The fields are in
