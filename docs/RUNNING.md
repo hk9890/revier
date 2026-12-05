@@ -40,8 +40,7 @@ every `./bin/revier` through `hcp`. revier starts a core as the unit
 `revier-hc-<socket hash>` of the user's service manager; under `hcp` it reaches no manager
 and starts the core detached. `REVIER_SSH_CONFIG` points the remote screen's
 "new" (alt+r, then alt+n) and the check for this machine at a scratch ssh
-configuration instead of `~/.ssh/config`; set it whenever a recipe reaches
-the remote screen.
+configuration instead of `~/.ssh/config`.
 
 Run each recipe as a file, because a Bash call keeps no variable and no
 function, and the worktree check refuses most commands after a `.`:
@@ -76,7 +75,7 @@ name = "agent"
     [[target.runtime.panels]]
     kind = "shell"
 EOF
-export REVIER_CONFIG_HOME=$S REVIER_STATE_HOME=$S/state
+export REVIER_CONFIG_HOME=$S REVIER_STATE_HOME=$S/state REVIER_SSH_CONFIG=$S/ssh_config
 tabs() { for a in $(hcp hc ls --json | jq -r '.terminals[].address'); do hcp hc get "$a" --json | jq -c '{address, tab: .labels["revier.tab"], place: .labels["revier.tabplace"], argv: .foreground.argv}'; done; }
 # end of the setup lines
 
@@ -241,7 +240,7 @@ contract:
 - Ready text: `filter projects`, then wait for `surveying` to go.
 
 Press Enter on a project only where its panels are harmless, such as the
-demo's: Enter runs its home target.
+demo's: Enter runs its home target. On `revier-config-assistant` it starts Claude.
 
 To see the agent line change, add the agent monitor recipe's setup lines to
 `hako-private/scratch.sh` before the start, and press Enter on demo. Then:
