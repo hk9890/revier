@@ -406,6 +406,57 @@ func TestAPageLinkIsRefusedAsACloneURL(t *testing.T) {
 	}
 }
 
+// A file:// URL is a clone URL, as git takes it: it goes on to choose the
+// folder the repository is cloned into, under the repository's name, and is
+// not refused as a project name with a / in it.
+func TestAFileURLIsCloned(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("REVIER_CONFIG_HOME", root)
+	t.Setenv("HOME", t.TempDir())
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+
+	m, _ = press(m, "alt+n")
+	m = typeInto(m, "file:///srv/git/widget.git")
+	if body := screen(m); !strings.Contains(body, "Enter chooses the folder to clone widget into") {
+		t.Fatalf("screen = %q, want the clone of widget previewed", body)
+	}
+	m, _ = press(m, "enter")
+	if body := screen(m); !strings.Contains(body, "~/widget") {
+		t.Errorf("screen = %q, footer = %q, want the folders to clone into", body, footer(m))
+	}
+}
+
+// What Enter refuses is said in the preview, before Enter: a folder that is
+// already a project, and a name that cannot be one.
+func TestTheNewProjectPreviewSaysWhatEnterRefuses(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+
+	m, _ = press(m, "alt+n")
+	for _, field := range []string{"/p/project-00", "dev/widget", "project-00"} {
+		m = typeInto(clearField(m), field)
+		body := screen(m)
+		if !strings.Contains(body, "Enter writes nothing") || strings.Contains(body, "Enter writes\n") {
+			t.Errorf("screen for %q = %q, want the refusal before Enter", field, body)
+		}
+	}
+}
+
+// A low terminal shows the screen's help from its first line: with no row
+// chosen there is nothing below it to scroll to.
+func TestTheNewProjectHelpStartsAtItsFirstLineInALowTerminal(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 40, 10)
+
+	m, _ = press(m, "alt+n")
+	if body := screen(m); !strings.Contains(body, "A full path, starting with / or ~") {
+		t.Errorf("screen = %q, want the help from its first line", body)
+	}
+}
+
 // A clone URL whose folder is already there adds that folder, clones
 // nothing, and says the URL, which is not the folder's origin, is ignored.
 func TestACloneURLAddsAnExistingFolder(t *testing.T) {

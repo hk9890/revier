@@ -8,6 +8,7 @@ func TestIsCloneURL(t *testing.T) {
 		"http://example.com/repo.git":   true,
 		"ssh://git@host/owner/repo.git": true,
 		"git@github.com:owner/repo.git": true,
+		"file:///srv/git/repo.git":      true,
 		"~/dev/github/repo":             false,
 		"/home/me/dev/repo":             false,
 		"dev/repo":                      false,

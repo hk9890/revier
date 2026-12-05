@@ -243,13 +243,12 @@ Press Enter on a project only where its panels are harmless, such as the
 demo's: Enter runs its home target. On `revier-config-assistant` it starts Claude.
 
 To see the agent line change, add the agent monitor recipe's setup lines to
-`hako-private/scratch.sh` before the start, and press Enter on demo. Then:
+`hako-private/scratch.sh` before the start, press Enter on demo, then run
+`agentpane` and `st waiting`: the demo row's mark turns to attention.
 
-```bash
-agentpane     # sets $pid: a new bash starts without it
-st waiting    # the agent's mark in its project row turns to attention
-st busy       # the mark turns to a spinner
-```
+To drive a clone, run `git init --bare $S/origin.git`, press alt+n, type
+`file://$S/origin.git`, and choose the folder that holds `$S`, never `~`.
+The clone lands there as `origin`, which Clean up removes.
 
 ## Drive the core without any configuration
 
@@ -398,5 +397,5 @@ Run this after `. hako-private/scratch.sh`, once the last recipe that uses
 
 ```bash
 hcp hc server stop    # the private core only; ends every terminal it runs
-rm -rf "$S" "$C"      # $H is inside $S
+rm -rf "$S/../origin" "$S" "$C"    # origin is the TUI's clone; $H is inside $S
 ```

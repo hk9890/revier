@@ -292,16 +292,8 @@ func (s *createScreen) submitField(sf surface) createResult {
 			return createResult{err: fmt.Errorf("%s is not a full path", typed)}
 		}
 		return s.addOrAsk(sf, filepath.Clean(dir))
-	case isCloneURL(typed):
-		if err := config.ValidateCloneURL(typed); err != nil {
-			return createResult{err: fmt.Errorf("clone URL: %w", err)}
-		}
 	}
-	name := s.newName()
-	if err := config.ValidateName(revier.ProjectName(name)); err != nil {
-		return createResult{err: err}
-	}
-	if err := nameFree(sf.projects, config.NameFor(name)); err != nil {
+	if err := s.nameFault(sf.projects); err != nil {
 		return createResult{err: err}
 	}
 	s.step = newRoot
@@ -309,6 +301,21 @@ func (s *createScreen) submitField(sf surface) createResult {
 	s.row = 0
 	s.path.Blur()
 	return createResult{}
+}
+
+// nameFault is why Enter refuses the name or the clone URL in the field, nil
+// when it goes on to choose its folder.
+func (s *createScreen) nameFault(projects []core.Project) error {
+	if typed := s.typed(); isCloneURL(typed) {
+		if err := config.ValidateCloneURL(typed); err != nil {
+			return fmt.Errorf("clone URL: %w", err)
+		}
+	}
+	name := s.newName()
+	if err := config.ValidateName(revier.ProjectName(name)); err != nil {
+		return err
+	}
+	return nameFree(projects, config.NameFor(name))
 }
 
 // addOrAsk adds dir when it is a folder, and asks to create it, or to clone
@@ -493,7 +500,7 @@ var scpURL = regexp.MustCompile(`^[\w.-]+@[\w.-]+:\S`)
 // isCloneURL reports whether the field holds a URL to clone rather than a
 // name.
 func isCloneURL(s string) bool {
-	for _, scheme := range []string{"https://", "http://", "ssh://", "git://"} {
+	for _, scheme := range []string{"https://", "http://", "ssh://", "git://", "file://"} {
 		if strings.HasPrefix(s, scheme) {
 			return true
 		}
@@ -531,6 +538,9 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			return say(th.Attention, err.Error())
 		}
 		return say(th.Path, config.ContractHome(config.ProjectFile(root, name)))
+	}
+	refused := func(err error) []string {
+		return []string{say(th.Attention, err.Error()), say(th.Meta, "Enter writes nothing until the field changes")}
 	}
 	typed := s.typed()
 	rows := s.rows
@@ -570,8 +580,12 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			say(th.Meta, "A folder that is not there is created after asking."),
 		}
 	case isFullPath(typed):
-		name := config.NameFor(config.ExpandHome(s.fieldPath()))
+		dir := filepath.Clean(config.ExpandHome(s.fieldPath()))
+		name := config.NameFor(dir)
 		lines = []string{say(th.NameDim, "Enter writes"), file(name), say(th.Meta, newTargets(sf, name))}
+		if err := config.CanCreate(sf.projects, name, dir); err != nil && filepath.IsAbs(dir) {
+			lines = refused(err)
+		}
 	default:
 		verb := "Enter chooses the folder for " + s.newName()
 		if isCloneURL(typed) {
@@ -579,10 +593,18 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		}
 		name := config.NameFor(s.newName())
 		lines = []string{say(th.NameDim, verb), file(name), say(th.Meta, newTargets(sf, name))}
+		if err := s.nameFault(sf.projects); err != nil {
+			lines = refused(err)
+		}
 	}
-	// A line said wraps, so the chosen row is found by the lines drawn.
+	// A line said wraps, so the chosen row is found by the lines drawn. With
+	// no chosen row drawn, the top stays in view.
 	head := strings.Join(append(lines, ""), "\n")
-	return head + "\n" + choiceRows(th, rows, s.row, w), strings.Count(head, "\n") + 1 + max(s.row, 0)
+	text = head + "\n" + choiceRows(th, rows, s.row, w)
+	if s.row < 0 || s.row >= len(rows) {
+		return text, 0
+	}
+	return text, strings.Count(head, "\n") + 1 + s.row
 }
 
 // newTargets says what the written project will run. With shared targets in
