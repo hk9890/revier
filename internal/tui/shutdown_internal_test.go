@@ -133,3 +133,26 @@ func TestAClosePlanPutsThePathOnItsOwnLine(t *testing.T) {
 	}
 	t.Errorf("pane = %q, want the save note", p)
 }
+
+// The agents a shutdown would end are counted on a line of their own over
+// the choices, whole at every width: in the choice's label the list's column
+// cut the count before its last word.
+func TestTheBusyAgentsAreCountedWholeOverTheChoices(t *testing.T) {
+	step := homeStep
+	step.Agents = []revier.AgentView{
+		{State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}},
+		{State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention}},
+	}
+	for _, width := range []int{40, 80, 120} {
+		m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, plan: []core.CloseStep{step}}, width, 40)
+		rows := ansi.Strip(m.shutdownScreen())
+		if said := strings.Join(strings.Fields(rows), " "); !strings.Contains(said, "1 agent working, 1 agent waiting for you") || !strings.Contains(said, "Shut down anyway") {
+			t.Errorf("at %d columns rows = %q, want the count whole and the choice", width, rows)
+		}
+		for _, line := range strings.Split(rows, "\n") {
+			if strings.Contains(line, "…") || ansi.StringWidth(line) > m.listWidth() {
+				t.Errorf("at %d columns line %q is cut, want it within the list's %d columns", width, line, m.listWidth())
+			}
+		}
+	}
+}

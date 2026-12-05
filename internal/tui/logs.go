@@ -258,7 +258,7 @@ func (sc *logsScreen) full(sf surface) string {
 		level = th.Attention
 	}
 	var b strings.Builder
-	b.WriteString(" " + level.Render(clipTo(it.line.Level+" "+firstLine(it.line.Msg), w-1)) + "\n\n")
+	b.WriteString(" " + level.Render(cutLine(it.line.Level+" "+firstLine(it.line.Msg), w-1)) + "\n\n")
 	for _, f := range fields {
 		head := " " + th.Label.Render(pad(plainText(f.Key), label+2))
 		if logPathFields[f.Key] {

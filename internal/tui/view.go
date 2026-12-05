@@ -76,17 +76,17 @@ func (m *Model) layout() {
 	if m.paneWidth() > 0 {
 		query = m.listWidth()
 	}
-	m.link.query.SetWidth(query - lipgloss.Width(promptMark) - 2)
-	m.link.name.SetWidth(m.link.query.Width())
-	m.sessions.name.SetWidth(m.link.query.Width())
+	refit(&m.link.query, query-lipgloss.Width(promptMark)-2)
+	refit(&m.link.name, m.link.query.Width())
+	refit(&m.sessions.name, m.link.query.Width())
 	// The two lists' queries end where the filter button starts, in the
 	// line withFilterButton draws them in: typed into, the field must leave
 	// the button its place, or the button moves a column with the focus.
 	button := lipgloss.Width(m.filterButton(m.filterButtonRoom())) + 1
-	m.input.SetWidth(max(m.headWidth()-lipgloss.Width(promptMark)-2-button, 1))
-	m.agents.query.SetWidth(m.input.Width())
-	m.fscreen.input.SetWidth(w - lipgloss.Width(promptMark) - 2)
-	m.create.path.SetWidth(m.fscreen.input.Width())
+	refit(&m.input, max(m.headWidth()-lipgloss.Width(promptMark)-2-button, 1))
+	refit(&m.agents.query, m.input.Width())
+	refit(&m.fscreen.input, w-lipgloss.Width(promptMark)-2)
+	refit(&m.create.path, m.fscreen.input.Width())
 	// The lists are sized by syncBody, which gives them room for every row
 	// they hold; this viewport is the part of that the screen shows.
 	m.body.SetWidth(m.listWidth())
@@ -220,7 +220,7 @@ func (m Model) headWidth() int {
 // where nothing else claims columns and takes the dim of a key hint. Where
 // the left side leaves it no room it is left off; nothing else moves for it.
 func (m Model) topLine(width int) string {
-	left := clipTo(m.top(), width)
+	left := cutLine(m.top(), width)
 	version := m.theme.Help.Render(build.Version)
 	gap := width - lipgloss.Width(left) - lipgloss.Width(version)
 	if gap < 2 {
@@ -523,9 +523,14 @@ const filterChanges = filterKey + " changes it."
 
 // sayIn is a sentence of a screen in the list's place, w wide: it starts in
 // the gutter column every line starts in, and wraps, since a sentence cut at
-// the edge reads as a different one.
+// the edge reads as a different one. It wraps as wrap does, so a path in the
+// sentence breaks after a slash and not at a hyphen in a directory's name.
 func sayIn(st lipgloss.Style, text string, w int) string {
-	return st.PaddingLeft(1).Width(w).Render(text)
+	lines := wrap(text, w-1)
+	for i, line := range lines {
+		lines[i] = st.PaddingLeft(1).Width(w).Render(line)
+	}
+	return strings.Join(lines, "\n")
 }
 
 // noProjects says where to add a project. It stands in place of the rows

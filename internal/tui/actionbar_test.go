@@ -622,20 +622,29 @@ func TestAVeryNarrowBarTurnsThroughEveryButtonWhole(t *testing.T) {
 }
 
 // Esc on a later page of the bar turns it back to the first, as it closes
-// an open menu, and does not leave the surface.
+// an open menu, and does not leave the surface: on the project list, and on
+// the agent list, where Esc with no query leaves at once.
 func TestEscTurnsTheBarBackToItsFirstPage(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
-	mr, _ := margins(m)
-	first := barLine(m)
+	for _, agents := range []bool{false, true} {
+		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
+		if agents {
+			m = switched(m)
+		}
+		mr, _ := margins(m)
+		first := barLine(m)
 
-	m = clickAt(m, column(first, "≡"), mr)
-	m, cmd := press(m, "esc")
-	if bar := barLine(m); bar != first {
-		t.Errorf("bar = %q after esc, want the first page %q", bar, first)
-	}
-	if cmd != nil {
-		t.Error("esc on a later page of the bar returned a command, want the surface to stay")
+		m = clickAt(m, column(first, "≡"), mr)
+		if barLine(m) == first {
+			t.Fatalf("agents %v: the burger did not turn the bar", agents)
+		}
+		m, cmd := press(m, "esc")
+		if bar := barLine(m); bar != first {
+			t.Errorf("agents %v: bar = %q after esc, want the first page %q", agents, bar, first)
+		}
+		if cmd != nil {
+			t.Errorf("agents %v: esc on a later page of the bar returned a command, want the surface to stay", agents)
+		}
 	}
 }
 

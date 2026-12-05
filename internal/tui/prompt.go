@@ -101,16 +101,24 @@ func fitted(in textinput.Model, width int) int {
 // cursor stays in view, the end shown while the cursor is in the last
 // width of it.
 func typedView(in textinput.Model, width int, style func(lipgloss.Style) lipgloss.Style) string {
-	pos := in.Position()
-	in.SetWidth(max(width-1, 0))
-	in.CursorEnd()
-	in.SetCursor(pos)
+	refit(&in, max(width-1, 0))
 	st := in.Styles()
 	st.Focused.Text = style(st.Focused.Text)
 	st.Focused.Placeholder = style(st.Focused.Placeholder)
 	st.Focused.Suggestion = style(st.Focused.Suggestion)
 	in.SetStyles(st)
 	return inputView(in)
+}
+
+// refit gives a field a width and scrolls its text under its cursor at
+// once, the end shown while the cursor is in the last width of it: a field
+// given its width alone scrolls only at the next key, so after a resize its
+// cursor stood off the line.
+func refit(in *textinput.Model, width int) {
+	pos := in.Position()
+	in.SetWidth(width)
+	in.CursorEnd()
+	in.SetCursor(pos)
 }
 
 // What the query line says when it is empty: which rows a keystroke filters.

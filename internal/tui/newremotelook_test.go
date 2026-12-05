@@ -252,3 +252,80 @@ func TestTheHostsProjectPaneWritesItsHomeAsTilde(t *testing.T) {
 		t.Errorf("pane = %q, want the path under ~", p)
 	}
 }
+
+// brokenAtAHyphen is the first line of the list's column that ends in a
+// hyphen: a path broken there reads as two names.
+func brokenAtAHyphen(m tui.Model) string {
+	for _, r := range rows(m) {
+		left, _, _ := strings.Cut(r, "│")
+		if strings.HasSuffix(strings.TrimSpace(left), "-") {
+			return left
+		}
+	}
+	return ""
+}
+
+// A path the new-project screen says, in a refusal or as the file Enter
+// writes, breaks after a slash at every width, never at a hyphen in a
+// directory's name.
+func TestTheNewScreensPathsBreakAfterASlash(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	testenv.NoTools(t)
+	_, _, c, projects := world(t, 1)
+	projects[0].File = "/cfg/a-folder-with-hyphens/another-hyphenated-folder/project-00.toml"
+	for width := 40; width <= 120; width++ {
+		for _, typed := range []string{"project-00", "a-project-with-a-name"} {
+			m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, 20)
+			m, _ = press(m, "alt+n")
+			m = typeInto(m, typed)
+			if line := brokenAtAHyphen(m); line != "" {
+				t.Fatalf("at %d columns, %q: line %q breaks at a hyphen:\n%s", width, typed, line, screen(m))
+			}
+		}
+	}
+}
+
+// The file a link's name writes breaks after a slash on a narrow screen,
+// and the title that names the link marks its cut.
+func TestTheLinkNameStepKeepsItsPathAndMarksItsTitle(t *testing.T) {
+	m, _, _ := linkWorld(t, nil, "a-project-with-a-rather-long-name")
+	m = step(m, "alt+r")
+	m = step(m, "enter")
+	m = step(m, "enter")
+	// A file name wider than the line is cut where the line ends, wherever
+	// that is: the name typed fits it.
+	m = typeInto(clearField(m), "my-link-name")
+	for width := 40; width <= 80; width++ {
+		m = resize(m, width, 20)
+		if line := brokenAtAHyphen(m); line != "" {
+			t.Fatalf("at %d columns line %q breaks at a hyphen:\n%s", width, line, screen(m))
+		}
+	}
+	m = resize(m, 40, 20)
+	if bar := strings.TrimSpace(barLine(m)); !strings.HasPrefix(bar, "Name the link") || !strings.HasSuffix(bar, "…") {
+		t.Errorf("title = %q, want it cut with …", bar)
+	}
+}
+
+// A field typed wider than a narrower screen scrolls under its cursor at the
+// resize, as the forms' fields do, and not at the next key.
+func TestAResizeKeepsTheCursorOfAFieldInView(t *testing.T) {
+	long := strings.Repeat("folder-", 10) + "end"
+	m := newScreen(t, 1, 120)
+	m = typeInto(m, "/tmp/"+long)
+	m = resize(m, 40, 20)
+	if q := query(m); !strings.Contains(q, "-end") || lipgloss.Width(q) > 40 {
+		t.Errorf("path field = %q after the resize, want its end in view", q)
+	}
+
+	m, _, _ = linkWorld(t, nil, "alpha")
+	m = resize(m, 120, 20)
+	m = step(m, "alt+r")
+	m = step(m, "enter")
+	m = step(m, "enter")
+	m = typeInto(m, long)
+	m = resize(m, 40, 20)
+	if q := query(m); !strings.Contains(q, "-end") || lipgloss.Width(q) > 40 {
+		t.Errorf("link name field = %q after the resize, want its end in view", q)
+	}
+}

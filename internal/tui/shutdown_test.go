@@ -9,14 +9,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/session"
-	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
 // The shutdown's button is on the sessions screen, not on the surface's bar,
 // and its key opens the wizard from the surface. A full shutdown plans every
-// project, names the busy agent on the button that confirms, saves the
+// project, names the busy agent over the button that confirms, saves the
 // session as a shutdown's, records the shutdown, closes everything, says what
 // came of it, and quits on the next key.
 func TestAltQFullShutdownSavesThenClosesEverything(t *testing.T) {
@@ -35,7 +34,7 @@ func TestAltQFullShutdownSavesThenClosesEverything(t *testing.T) {
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
 	// The world's agent waits for an answer, so the confirm says so.
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 agent waiting for you") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent waiting for you") || !strings.Contains(body, "Shut down anyway") {
 		t.Errorf("rows = %q, want the busy agent named on the confirm", body)
 	}
 	if plan := pane(m); !strings.Contains(plan, "Shutdown plan") || !strings.Contains(plan, "project-01") || !strings.Contains(plan, "home") {
@@ -261,7 +260,7 @@ func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 	if all, _ := session.List(root); len(all) != 0 {
 		t.Errorf("sessions = %d, want no save for a shutdown that closed nothing", len(all))
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 agent working") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent working") || !strings.Contains(body, "Shut down anyway") {
 		t.Errorf("rows = %q, want the plan again with the agent busy", body)
 	}
 	if plan := pane(m); !strings.Contains(plan, "Shutdown plan") || !strings.Contains(plan, "editing") {
@@ -272,7 +271,7 @@ func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 	}
 	// The cursor is off the close it refused, so the Enter that forces it is
 	// aimed and not the second half of a double press.
-	if row := rows(m)[1]; !strings.Contains(row, theme.Default().Glyphs.Cursor) || !strings.Contains(row, "Cancel") {
+	if row := selectedRow(t, m); !strings.Contains(row, "Cancel") {
 		t.Errorf("row under the cursor = %q, want Cancel", row)
 	}
 
@@ -318,7 +317,7 @@ func TestTheForcedConfirmSavesWhatIsOpenAtTheConfirm(t *testing.T) {
 	editor := wm.Add("editor", "code-project-00")
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 agent waiting for you") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent waiting for you") || !strings.Contains(body, "Shut down anyway") {
 		t.Fatalf("rows = %q, want the busy agent named, so the confirm is the force", body)
 	}
 
@@ -394,7 +393,7 @@ func TestConfirmWithUnchangedAgentsCloses(t *testing.T) {
 func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	m := fullShutdownPlanned(t, c, projects, stateWith(t, nil))
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 agent waiting for you") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent waiting for you") || !strings.Contains(body, "Shut down anyway") {
 		t.Fatalf("rows = %q, want the forced confirm", body)
 	}
 

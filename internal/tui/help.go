@@ -82,7 +82,7 @@ func (m Model) helpSections() []helpSection {
 			{key: "pgup / pgdown", desc: "a page up / down"},
 			{key: "enter", desc: "open the project"},
 			{key: "type", desc: "filter the projects"},
-			{key: "esc", desc: "clear the filter, or " + m.leaveWord()},
+			{key: "esc", desc: barBack + "clear the filter, or " + m.leaveWord()},
 			{key: k.Quit.Help().Key, desc: "quit"},
 		}},
 		{title: "Sections", entries: []helpEntry{
@@ -94,13 +94,13 @@ func (m Model) helpSections() []helpSection {
 			{key: "enter", desc: "go to the target"},
 			{key: k.Close.Help().Key, desc: "close the target or the attached window; asks first when it holds an agent"},
 			{key: k.Delete.Help().Key, desc: "delete the target from the project file, closing it first; not a target of config.toml"},
-			{key: "esc", desc: "back to the projects"},
+			{key: "esc", desc: barBack + "back to the projects"},
 		}},
 		{title: "Agents", entries: []helpEntry{
 			{key: "enter", desc: "go to the agent's tab"},
 			{key: k.Close.Help().Key, desc: "close the agent's tab; asks first when it works or waits for you"},
 			{key: "type", desc: "filter the agents"},
-			{key: "esc", desc: "clear the filter, or back to the projects"},
+			{key: "esc", desc: barBack + "clear the filter, or back to the projects"},
 		}},
 		{title: "Selected project", entries: []helpEntry{
 			{key: k.Edit.Help().Key, desc: "open the project screen: its file's values, targets and tags; a tag typed there is offered from the tags in use and in tags.md, and tab takes it"},
@@ -113,7 +113,7 @@ func (m Model) helpSections() []helpSection {
 			{key: k.Close.Help().Key, desc: "close the agent's tab; asks first when it works or waits for you"},
 			{key: "type", desc: "filter the agents, by what each is on and by its project"},
 			{key: "wheel", desc: "over the agent's screen, scroll back through it"},
-			{key: "esc", desc: "clear the filter, or " + m.leaveWord()},
+			{key: "esc", desc: barBack + "clear the filter, or " + m.leaveWord()},
 		}},
 		{title: "Tag filter", entries: []helpEntry{
 			{key: k.Filter.Help().Key, desc: "narrow both lists by tags, such as type=work and not lang=go; a click on filter at the end of the query line does the same. A project with an agent that waits for you is listed anyway, its name in italics"},
@@ -168,6 +168,11 @@ func (m Model) helpSections() []helpSection {
 	}
 	return append(sections, helpSection{title: "Desktop", entries: m.desktopHelpEntries()})
 }
+
+// barBack is what Esc does first on the surface: a later page of a narrow
+// top line reads as an open menu, so Esc closes it before it does anything
+// else.
+const barBack = "on a later page of the top line, back to its first page; then "
 
 func barHelpEntries() []helpEntry {
 	descs := map[string]string{

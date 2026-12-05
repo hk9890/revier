@@ -594,8 +594,11 @@ func (m Model) shutdownScreen() string {
 		if s.one {
 			run = m.closeVerb()
 		}
+		// The agents a close ends are said on a line of their own over the
+		// choices, where it wraps: in the choice's label a narrow list cut
+		// the count before its last words.
 		if busy := core.Busy(s.plan); len(busy) > 0 {
-			run += " anyway: " + busyAgents(busy)
+			return say(th.Attention, busyAgents(busy)) + "\n" + choiceRows(th, []string{run + " anyway", "Cancel"}, s.row, w)
 		}
 		rows = []string{run, "Cancel"}
 	case shutDone:

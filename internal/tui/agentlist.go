@@ -647,6 +647,12 @@ func (m Model) switchKey() string {
 // row to act on here.
 func (m Model) agentsKey(msg keyPress) (tea.Model, tea.Cmd) {
 	m.err = nil
+	// Esc turns a later page of the top line back first, as on the project
+	// list: with no query it would hide or quit the surface at once.
+	if key.Matches(msg, m.keys.Back) && m.barTurn != 0 {
+		m.barTurn = 0
+		return m, nil
+	}
 	res, cmd := m.agents.key(m.surface(), msg)
 	switch {
 	case res.leave:

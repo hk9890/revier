@@ -34,7 +34,7 @@ func TestDelClosesAProjectAfterAConfirm(t *testing.T) {
 	if sub := lines(m)[2]; !strings.Contains(sub, "Close project-01?") {
 		t.Fatalf("subtitle = %q, want the confirm", sub)
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Close anyway: 1 agent waiting for you") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent waiting for you") || !strings.Contains(body, "Close anyway") {
 		t.Errorf("rows = %q, want the busy agent named", body)
 	}
 
@@ -212,7 +212,7 @@ func TestDelOnAnAgentThatTurnedBusyAsksFirst(t *testing.T) {
 	if sub := lines(m)[2]; !strings.Contains(sub, `Close claude "needs a decision" of project-01?`) {
 		t.Errorf("subtitle = %q, want the confirm for the agent that turned busy", sub)
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Close anyway: 1 agent working") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent working") || !strings.Contains(body, "Close anyway") {
 		t.Errorf("rows = %q, want the busy agent named", body)
 	}
 
