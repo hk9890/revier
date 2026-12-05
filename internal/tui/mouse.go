@@ -165,6 +165,8 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 			m.fscreen.add(rows[m.over.index])
 		}
 		return m, nil
+	case hoverSetting:
+		return m.clickSetting(m.over.index)
 	}
 	if !m.hasRows() {
 		return m, nil
@@ -212,6 +214,42 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m, nil
+}
+
+// clickSetting puts the cursor of the config or the project screen on a
+// row, and a second click on the same row runs it as Enter does.
+func (m Model) clickSetting(row int) (tea.Model, tea.Cmd) {
+	m.err = nil
+	if m.dialog == dialogConfig {
+		m.config.row = row
+	} else {
+		m.proj.row = row
+	}
+	last := m.last
+	m.last = click{index: row, row: m.dialog, at: m.now()}
+	if last.index != row || last.row != m.last.row || m.last.at.Sub(last.at) >= doubleClick {
+		return m, nil
+	}
+	m.last = click{}
+	return m.key(pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
+}
+
+// settingAt is the row of the config or the project screen drawn on a body
+// line, if one is and it takes a click.
+func (m Model) settingAt(line int) (int, bool) {
+	if m.dialog == dialogConfig {
+		return m.config.rowAt(line)
+	}
+	return m.proj.rowAt(line)
+}
+
+// hoveredSetting is the row of the config or the project screen under the
+// pointer, -1 for none.
+func (m Model) hoveredSetting() int {
+	if m.over.kind != hoverSetting {
+		return -1
+	}
+	return m.over.index
 }
 
 // paneClick is the last click on a pane row, for telling a double click: the

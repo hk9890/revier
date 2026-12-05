@@ -72,6 +72,7 @@ type configScreen struct {
 	filter    string          // [filter] default as config.toml holds it
 	text      textinput.Model // the default filter or a tag's description, while it is typed
 	described *catalogRow     // the tag whose description text holds; nil for the default filter
+	lines     map[int]int     // the row drawn on each body line, for a click
 }
 
 // dropQuestion is the shared target or action a delete question was asked
@@ -460,19 +461,23 @@ func cycle(values []string, current string, step int) string {
 const configLabelWidth = 14
 
 // screen stands in the list's place while the screen is up, and the line the
-// cursor is on, which the body keeps in view.
-func (cs *configScreen) screen(sf surface) (string, int) {
+// cursor is on, which the body keeps in view. hover is the row under the
+// pointer, -1 for none.
+func (cs *configScreen) screen(sf surface, hover int) (string, int) {
 	th := sf.theme
 	w := sf.list
 	var b strings.Builder
 	at := 0
+	cs.lines = map[int]int{}
 	row := func(r int, label, value, note string, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
 		sel := cs.row == r && !cs.tform.open
+		line := strings.Count(b.String(), "\n")
+		cs.lines[line] = r
 		if sel {
-			at = strings.Count(b.String(), "\n")
+			at = line
 		}
-		b.WriteString(settingLine(th, sel, label, value, note, w, isKey) + "\n")
+		b.WriteString(settingLine(th, sel, r == hover, label, value, note, w, isKey) + "\n")
 	}
 	info := func(label, value, note string) {
 		line := th.Path.Render("  ") + th.Label.Render(pad(label, configLabelWidth)) + th.NameDim.Render(value) + th.Path.Render("  "+note)
@@ -556,6 +561,16 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 	}
 	cs.tagsScreen(sf, &b, row)
 	return b.String(), at
+}
+
+// rowAt is the row drawn on a body line. A form, a value being typed and a
+// delete question hold the screen, so no row takes a click while one is up.
+func (cs *configScreen) rowAt(line int) (int, bool) {
+	if cs.chord.Focused() || cs.text.Focused() || cs.aform.open || cs.tform.open || cs.drop.open {
+		return 0, false
+	}
+	r, ok := cs.lines[line]
+	return r, ok
 }
 
 // hostName is a host's name, or "none" for no host.

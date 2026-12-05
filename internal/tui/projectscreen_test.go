@@ -98,6 +98,25 @@ func TestTheProjectScreenOpensBesideARefusedSharedTarget(t *testing.T) {
 	}
 }
 
+// A click on a row of the project screen puts the cursor on it, and a second
+// click on the same row acts as Enter: on add a tag, the field to type it in.
+func TestAClickSelectsAProjectRowAndASecondActsAsEnter(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = clocked(m)
+	m, _ = press(m, "alt+e")
+
+	x, y := cellOf(t, m, "add a tag")
+	m = clickAt(m, x, y)
+	if line := cursorOn(m); !strings.Contains(line, "add a tag") {
+		t.Fatalf("cursor on %q after a click on add a tag, want that row", line)
+	}
+	m = clickAt(m, x, y)
+	m = typeInto(m, "lang=go")
+	if !strings.Contains(screen(m), "lang=go") {
+		t.Errorf("a double click on add a tag did not open its field:\n%s", screen(m))
+	}
+}
+
 // The name over the pane is a button: it carries its key, and a click opens
 // the screen.
 func TestTheNameInThePaneOpensTheProjectScreen(t *testing.T) {

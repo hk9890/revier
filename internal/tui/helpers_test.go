@@ -843,6 +843,29 @@ func clickAt(m tui.Model, x, y int) tui.Model {
 	return m
 }
 
+// cellOf is the terminal cell where text is first drawn on the surface.
+func cellOf(t *testing.T, m tui.Model, text string) (x, y int) {
+	t.Helper()
+	mr, _ := margins(m)
+	for i, line := range lines(m) {
+		if col := column(line, text); col >= 0 {
+			return col, mr + i
+		}
+	}
+	t.Fatalf("no line holds %q:\n%s", text, screen(m))
+	return 0, 0
+}
+
+// cursorOn is the line of the surface the cursor bar is on.
+func cursorOn(m tui.Model) string {
+	for _, line := range lines(m) {
+		if strings.Contains(line, "▌") {
+			return line
+		}
+	}
+	return ""
+}
+
 // margins reads the frame's margin off the rendered surface: the rows above
 // its top border and the columns left of it.
 func margins(m tui.Model) (rows, cols int) {

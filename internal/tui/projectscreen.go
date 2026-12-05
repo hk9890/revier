@@ -60,6 +60,7 @@ type projectScreen struct {
 	formAt   int                // the target the form changes, or one past the last for a new one
 	dropping bool               // whether the tag or target under the cursor waits on a y to be deleted
 	hints    map[string]string  // what each tag edit suggests means, as tags.md says it
+	lines    map[int]int        // the row drawn on each body line, for a click
 }
 
 func newProjectScreen(th theme.Theme) projectScreen {
@@ -545,18 +546,21 @@ func sourceNote(s config.Source) string {
 
 // screen stands in the list's place while the screen is up, and the line the
 // cursor is on, which the body keeps in view.
-func (ps *projectScreen) screen(sf surface) (string, int) {
+func (ps *projectScreen) screen(sf surface, hover int) (string, int) {
 	th := sf.theme
 	w := sf.list
 	var b strings.Builder
 	at := 0
+	ps.lines = map[int]int{}
 	row := func(r int, label, value, note string, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
 		sel := ps.row == r && !ps.tform.open
+		line := strings.Count(b.String(), "\n")
+		ps.lines[line] = r
 		if sel {
-			at = strings.Count(b.String(), "\n")
+			at = line
 		}
-		b.WriteString(settingLine(th, sel, label, value, note, w, isKey) + "\n")
+		b.WriteString(settingLine(th, sel, r == hover, label, value, note, w, isKey) + "\n")
 	}
 	info := func(label, value string) {
 		b.WriteString(ellipsis(th.Path.Render("  ")+th.Label.Render(pad(label, configLabelWidth))+th.NameDim.Render(value), w) + "\n")
@@ -636,19 +640,25 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 	return b.String(), at
 }
 
+// rowAt is the row drawn on a body line. A form, a value being typed and a
+// delete question hold the screen, so no row takes a click while one is up.
+func (ps *projectScreen) rowAt(line int) (int, bool) {
+	if ps.edit.Focused() || ps.tform.open || ps.dropping {
+		return 0, false
+	}
+	r, ok := ps.lines[line]
+	return r, ok
+}
+
 // settingLine is one row of a settings screen: the cursor, the label, the
-// value and a note, lit across the width when the cursor is on it. isKey is
+// value and a note, lit across the width when the cursor is on it, and a step
+// below that when the pointer is (over). isKey is
 // a label column that holds a key or the "+" of an add row rather than a
 // name, which is drawn as every key hint is. An empty value says none, so the
 // note after it does not read as the value; a row with no note, a tag, shows
 // its value as it is, since a tag's value can be the word none.
-func settingLine(th theme.Theme, sel bool, label, value, note string, w int, isKey bool) string {
-	style := func(s lipgloss.Style) lipgloss.Style {
-		if sel {
-			return th.OnSelection(s)
-		}
-		return s
-	}
+func settingLine(th theme.Theme, sel, over bool, label, value, note string, w int, isKey bool) string {
+	style := rowStyle(th, sel, over)
 	labelStyle := th.Label
 	if isKey {
 		labelStyle = th.Help
