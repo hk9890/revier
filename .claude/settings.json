@@ -1,13 +1,14 @@
 {
+  "enabledPlugins": {
+    "werft@claude-dev-tools": true,
+    "tui-dev@claude-dev-tools": true
+  },
   "extraKnownMarketplaces": {
     "claude-dev-tools": {
       "source": {
-        "source": "git",
-        "url": "https://github.com/hk9890/claude-dev-tools.git"
+        "source": "github",
+        "repo": "hk9890/claude-dev-tools"
       }
     }
-  },
-  "enabledPlugins": {
-    "werft@claude-dev-tools": true
   }
 }
