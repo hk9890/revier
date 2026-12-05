@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/theme"
@@ -61,5 +62,18 @@ func TestTheLogsScreenReadsALineWithNoRootModel(t *testing.T) {
 	}
 	if res, _ := sc.key(sf, esc); !res.closed {
 		t.Error("esc on the lines did not close the screen")
+	}
+}
+
+// A row too long for the screen is cut with a mark, so a project or an error
+// cut at the edge does not read as whole.
+func TestALogRowCutAtTheEdgeEndsInAMark(t *testing.T) {
+	d := logDelegate{theme: theme.Default(), timeWidth: 2, msgWidth: 2, projWidth: 30}
+	l := plainList(d)
+	l.SetWidth(30)
+	var b strings.Builder
+	d.Render(&b, l, 1, logItem{line: logging.Line{Level: "WARN", Msg: "go", Project: "an-extremely-long-name", Err: "it failed"}})
+	if row := strings.TrimRight(ansi.Strip(b.String()), " "); !strings.HasSuffix(row, "an-extremely-long…") {
+		t.Errorf("row = %q, want it cut at the edge with a mark", row)
 	}
 }

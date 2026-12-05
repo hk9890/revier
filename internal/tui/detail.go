@@ -184,14 +184,13 @@ func (m *Model) detailContent(v revier.ProjectView) string {
 	if m.apending {
 		key = listedKey{}
 	}
+	facts := m.facts(v, m.factsWidth())
 	if !m.besideFacts() {
-		facts := m.facts(v, w)
 		if !mirrored {
 			return facts
 		}
 		return facts + m.agentScreen(key, w, m.detail.Height()-strings.Count(facts, "\n"))
 	}
-	facts := m.facts(v, maxFactsWidth)
 	if !mirrored {
 		return facts
 	}
@@ -207,6 +206,15 @@ func (m *Model) detailContent(v revier.ProjectView) string {
 // the facts, and not under them.
 func (m Model) besideFacts() bool {
 	return !m.agents.shown && m.paneCols() >= widePaneWidth
+}
+
+// factsWidth is the width of the project pane's facts: the pane's, or beside
+// the mirror the facts' own.
+func (m Model) factsWidth() int {
+	if m.besideFacts() {
+		return maxFactsWidth
+	}
+	return m.paneCols() - paneChrome
 }
 
 // agentScreen is the project pane's part below the facts: the mirror of the
@@ -509,7 +517,7 @@ func gridHead(lead, name, state string, space lipgloss.Style) string {
 }
 
 func gridCell(s string, width int, space lipgloss.Style) string {
-	s = clipTo(s, width-1)
+	s = ellipsis(s, width-1)
 	return s + space.Render(strings.Repeat(" ", width-lipgloss.Width(s)))
 }
 

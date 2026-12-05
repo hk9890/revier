@@ -88,7 +88,7 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 		row += cell(firstLine(l.Project), d.projWidth, th.ProjectName)
 	}
 	row += style(th.NameDim).Render(firstLine(l.Err))
-	_, _ = fmt.Fprint(w, fill(clipTo(row, m.Width()), m.Width(), style))
+	_, _ = fmt.Fprint(w, fill(ellipsis(row, m.Width()), m.Width(), style))
 }
 
 // logTime is a line's time as a row gives it: the clock alone on the day it

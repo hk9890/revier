@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
@@ -50,5 +51,24 @@ func TestTheSessionsScreenListsAndNamesWithNoRootModel(t *testing.T) {
 	}
 	if res, _ := sc.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); !res.closed {
 		t.Errorf("result = %+v, want Esc on the sessions to close the screen", res)
+	}
+}
+
+// A session name too long for the pane's title is cut with a mark, as its
+// row in the list is.
+func TestTheSessionsPaneMarksACutName(t *testing.T) {
+	root := t.TempDir()
+	if _, _, err := session.Save(root, session.Session{Name: "a-rather-long-session-name-for-checking-the-title", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	th := theme.Default()
+	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), stateRoot: root, list: 60, pane: 20}
+	sc := newSessionsScreen(th)
+	if err := sc.open(root, th, ""); err != nil {
+		t.Fatal(err)
+	}
+	title, _, _ := strings.Cut(ansi.Strip(sc.detail(sf)), "\n")
+	if title != "a-rather-long-sessi…" {
+		t.Errorf("title = %q, want the name cut to the pane with a mark", title)
 	}
 }

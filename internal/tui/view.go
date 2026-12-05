@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
@@ -362,8 +363,8 @@ func pathNote(th theme.Theme, before, path, after string, width int) string {
 	room := width - 1 - lipgloss.Width(before) - lipgloss.Width(after)
 	if room < 4 {
 		// Too narrow to keep the words and a path whole: the line is cut at
-		// its end, which keeps the start of the path.
-		return clipTo(" "+th.Meta.Render(before+path+after), width)
+		// its end, which keeps the start of the path, and marked.
+		return ellipsis(" "+th.Meta.Render(before+path+after), width)
 	}
 	return " " + th.Meta.Render(before+elide(path, room)+after)
 }
@@ -799,15 +800,14 @@ func cutAtWidth(s string, width int) (head, rest string) {
 
 // ellipsis cuts text to a width, keeping the start and marking the cut: an
 // activity line reads from its first word, and a cut with no mark reads as
-// the whole sentence.
+// the whole sentence. It is ANSI-aware, as clipTo is, and the mark takes the
+// style of the text it ends, so a name cut on a selected row keeps the row's
+// background and the name's colour up to its last cell.
 func ellipsis(s string, width int) string {
 	if width < 1 {
 		return ""
 	}
-	if lipgloss.Width(s) <= width {
-		return s
-	}
-	return clipTo(s, width-1) + "…"
+	return ansi.Truncate(s, width, "…")
 }
 
 // elide cuts a path in the middle: the start says where checkouts live, the

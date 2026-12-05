@@ -792,7 +792,7 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 		b.WriteString("\n")
 	}
 
-	b.WriteString(clipTo(th.Label.Render(pad("Agent", detailLabelWidth))+th.Header.Render(it.text), w))
+	b.WriteString(ellipsis(th.Label.Render(pad("Agent", detailLabelWidth))+th.Header.Render(it.text), w))
 	b.WriteString("\n")
 	b.WriteString(th.Border.Render(strings.Repeat("─", w)))
 	b.WriteString("\n")

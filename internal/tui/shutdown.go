@@ -720,7 +720,7 @@ func projectLine(b *strings.Builder, style lipgloss.Style, last, project revier.
 		if last != "" {
 			b.WriteString("\n")
 		}
-		b.WriteString(style.Bold(true).Render(clipTo(string(project), w)) + "\n")
+		b.WriteString(style.Bold(true).Render(ellipsis(string(project), w)) + "\n")
 	}
 	return project
 }

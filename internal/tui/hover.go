@@ -104,7 +104,7 @@ func (m Model) paneAt(x, y int) hovered {
 	if m.besideFacts() && m.overMirror(x) {
 		return hovered{}
 	}
-	if cx := x - mc - m.listWidth() - paneChrome - nameButtonStart; line == 0 && cx >= 0 && cx < m.nameButtonWidth(v.Project.Name) {
+	if cx := x - mc - m.listWidth() - paneChrome - nameButtonStart; line == 0 && cx >= 0 && cx < m.nameButtonWidth(v.Project.Name, m.factsWidth()) {
 		return hovered{kind: hoverName}
 	}
 	if line >= m.tagspan.start && line < m.tagspan.end {

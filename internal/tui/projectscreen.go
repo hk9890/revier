@@ -300,7 +300,7 @@ func (ps *projectScreen) suggestion(th theme.Theme, w int) string {
 	if meaning := ps.hints[word]; meaning != "" {
 		line += th.Meta.Render("  " + plain.Line(meaning))
 	}
-	return clipTo(line, w) + "\n"
+	return ellipsis(line, w) + "\n"
 }
 
 // editKey is a press while a field is typed. Enter writes it, Esc leaves it
@@ -559,7 +559,7 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		b.WriteString(settingLine(th, sel, label, value, note, w, isKey) + "\n")
 	}
 	info := func(label, value string) {
-		b.WriteString(clipTo(th.Path.Render("  ")+th.Label.Render(pad(label, configLabelWidth))+th.NameDim.Render(value), w) + "\n")
+		b.WriteString(ellipsis(th.Path.Render("  ")+th.Label.Render(pad(label, configLabelWidth))+th.NameDim.Render(value), w) + "\n")
 	}
 
 	// The first section's air is the blank line over the screen.
@@ -664,7 +664,7 @@ func settingLine(th theme.Theme, sel bool, label, value, note string, w int, isK
 	if note != "" {
 		line += style(th.Path).Render("  " + note)
 	}
-	return fill(clipTo(line, w), w, style)
+	return fill(ellipsis(line, w), w, style)
 }
 
 // nameButton is the project's name at the top of the pane, drawn as a bar
@@ -677,20 +677,24 @@ func (m Model) nameButton(name revier.ProjectName, w int) string {
 	if m.over.kind == hoverName {
 		label, keys = th.OnHover(label), th.OnHover(keys)
 	}
-	text, hint := m.nameButtonText(name)
+	text, hint := m.nameButtonText(name, w)
 	return clipTo(th.Label.Render(pad("Project", nameButtonStart))+label.Render(text)+keys.Render(hint), w)
 }
 
 // nameButtonText is the button's two runs, the name and the key hint after
-// it. The width the pointer is matched against is read off the same text,
-// so the two cannot disagree. The built-in has no file to edit, and says so
-// where the key would stand.
-func (m Model) nameButtonText(name revier.ProjectName) (text, hint string) {
-	if m.isAssistant(name) {
-		return " " + string(name) + " ", "built in, in no file "
-	}
+// it, in a line w wide. A name too long for the line is cut and marked, so
+// the hint keeps its place: a name cut with no mark reads as the whole name.
+// The width the pointer is matched against is read off the same text, so the
+// two cannot disagree. The built-in has no file to edit, and says so where
+// the key would stand.
+func (m Model) nameButtonText(name revier.ProjectName, w int) (text, hint string) {
 	edit := m.keys.Edit.Help()
-	return " " + string(name) + " ", edit.Desc + " " + edit.Key + " "
+	hint = edit.Desc + " " + edit.Key + " "
+	if m.isAssistant(name) {
+		hint = "built in, in no file "
+	}
+	room := w - nameButtonStart - lipgloss.Width(hint) - 2 // the spaces around the name
+	return " " + ellipsis(string(name), room) + " ", hint
 }
 
 // nameButtonStart is the column the button starts on: the label column less
@@ -698,8 +702,8 @@ func (m Model) nameButtonText(name revier.ProjectName) (text, hint string) {
 // under it.
 const nameButtonStart = detailLabelWidth - 1
 
-// nameButtonWidth is the columns the button takes.
-func (m Model) nameButtonWidth(name revier.ProjectName) int {
-	text, hint := m.nameButtonText(name)
+// nameButtonWidth is the columns the button takes in a line w wide.
+func (m Model) nameButtonWidth(name revier.ProjectName, w int) int {
+	text, hint := m.nameButtonText(name, w)
 	return lipgloss.Width(text + hint)
 }

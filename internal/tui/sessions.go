@@ -561,7 +561,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	if s.Name != "" {
 		title = s.Name
 	}
-	b.WriteString(th.Header.Render(clipTo(title, w)) + "\n")
+	b.WriteString(th.Header.Render(ellipsis(title, w)) + "\n")
 	line("Saved", s.At.Local().Format("2006-01-02 15:04"), th.Path)
 	line("ID", s.ID, th.Path)
 	if s.Current != "" {
