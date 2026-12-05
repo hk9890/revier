@@ -230,30 +230,31 @@ func (m Model) filterCount() string {
 func (fs *filterScreen) screen(sf surface, hover int) (string, int) {
 	th, w := sf.theme, sf.list
 	var b strings.Builder
+	// The lines of a problem are kept whether the expression parses or not,
+	// so the catalog under them stays where it is while one is typed.
+	problem := make([]string, filterProblemLines)
 	if _, err := core.ParseFilter(fs.input.Value()); err != nil {
-		b.WriteString(filterProblem(th, fs.input.Value(), err, w))
+		copy(problem, filterProblem(th, fs.input.Value(), err, w))
 	}
+	b.WriteString(strings.Join(problem, "\n") + "\n")
 	if sf.tagDocErr != nil {
 		b.WriteString(hang("  ", sf.tagDocErr.Error(), w, th.Attention) + "\n")
 	}
-	heading := screenHeading(th, "Tags", w)
-	if b.Len() == 0 {
-		heading = strings.TrimPrefix(heading, "\n")
-	}
-	b.WriteString(heading)
+	b.WriteString(screenHeading(th, "Tags", w))
 	rows := sf.catalog()
 	if len(rows) == 0 {
 		b.WriteString(sayIn(th.NameDim, "No project has a tag. Add one on the project screen, "+sf.keys.Edit.Help().Key+".", w) + "\n")
 	}
 	at := -1
 	fs.lines = fs.lines[:0]
+	label := catalogLabelWidth(rows, w)
 	for i, r := range rows {
 		line := strings.Count(b.String(), "\n")
 		fs.lines = append(fs.lines, line)
 		if i == fs.row {
 			at = line
 		}
-		b.WriteString(catalogLine(th, r, i == fs.row, i == hover && i != fs.row, w) + "\n")
+		b.WriteString(catalogLine(th, r, i == fs.row, i == hover && i != fs.row, label, w) + "\n")
 	}
 	return b.String(), at
 }
@@ -268,41 +269,88 @@ func (fs *filterScreen) rowAt(line int) (int, bool) {
 	return 0, false
 }
 
-// The columns of a catalog row: the key, or a value under it, then how many
-// projects carry it, then what tags.md says it means.
-const (
-	catalogTagWidth   = 24
-	catalogCountWidth = 13
-)
+// catalogCountWidth is the column a catalog row's count takes: the widest,
+// "999 projects", and the air after it.
+const catalogCountWidth = 14
 
-// catalogLine is one row of the catalog on the filter screen.
-func catalogLine(th theme.Theme, r catalogRow, sel, over bool, w int) string {
+// catalogLabelWidth is the column a catalog row's key or value takes in a
+// line w wide: the widest of them, with the air after it, and a third of the
+// line at most, so the counts and what the tags mean keep the rest.
+func catalogLabelWidth(rows []catalogRow, w int) int {
+	widest := 0
+	for _, r := range rows {
+		widest = max(widest, lipgloss.Width(catalogLabel(r)))
+	}
+	return min(widest+2, max(w/3, 8))
+}
+
+// catalogLabel is a catalog row's key, or its value under the key.
+func catalogLabel(r catalogRow) string {
+	if r.isValue {
+		return "  " + plain.Line(r.value)
+	}
+	return plain.Line(r.key)
+}
+
+// catalogNarrow is the width under which a catalog row says no meaning: the
+// key and the count leave a meaning too few columns to be read.
+const catalogNarrow = 50
+
+// catalogLine is one row of the catalog on the filter screen: the key, or a
+// value under it, label columns wide, then how many projects carry it, then
+// what tags.md says it means.
+func catalogLine(th theme.Theme, r catalogRow, sel, over bool, label, w int) string {
 	style := rowStyle(th, sel, over)
 	lead := style(th.Path).Render("  ")
 	if sel {
 		lead = cursor(th, true)
 	}
-	label := plain.Line(r.key)
-	if r.isValue {
-		label = "  " + plain.Line(r.value)
+	line := lead + style(th.ProjectName).Render(pad(ellipsis(catalogLabel(r), label-2), label))
+	if w < catalogNarrow {
+		line += style(th.Count).Render(core.Count(r.count, "project"))
+	} else {
+		line += style(th.Count).Render(pad(core.Count(r.count, "project"), catalogCountWidth)) +
+			style(th.Meta).Render(plain.Line(r.description))
 	}
-	line := lead + style(th.ProjectName).Render(pad(ellipsis(label, catalogTagWidth-1), catalogTagWidth)) +
-		style(th.Count).Render(pad(core.Count(r.count, "project"), catalogCountWidth)) +
-		style(th.Meta).Render(plain.Line(r.description))
-	return fill(clipTo(line, w), w, style)
+	return fill(ellipsis(line, w), w, style)
 }
 
-// filterProblem is where an expression stops parsing: the expression, and
-// under it a mark at that place and what is wrong there.
-func filterProblem(th theme.Theme, text string, err error, w int) string {
+// filterProblemLines is how many lines the filter screen keeps over its
+// catalog for an expression that does not parse: the expression, and the
+// mark with what is wrong, wrapped once.
+const filterProblemLines = 3
+
+// filterProblem is where an expression stops parsing, in filterProblemLines
+// lines at most: the expression, and under it a mark at that place and what
+// is wrong there, wrapped under itself. A mark too far right for the words to
+// be read after it stands on its own line, and they go under it from the
+// margin.
+func filterProblem(th theme.Theme, text string, err error, w int) []string {
 	var fe *core.FilterError
 	if !errors.As(err, &fe) {
-		return hang("  ", err.Error(), w, th.Attention) + "\n"
+		return capLines(strings.Split(hang("  ", err.Error(), w, th.Attention), "\n"), filterProblemLines, w)
 	}
 	body := strings.TrimLeftFunc(text, unicode.IsSpace)
 	col := lipgloss.Width(plain.Line(text[:len(text)-len(body)+min(fe.Pos, len(body))]))
-	return clipTo(" "+th.ProjectName.Render(plain.Line(text)), w) + "\n" +
-		clipTo(" "+strings.Repeat(" ", col)+th.Attention.Render("^ "+fe.Msg), w) + "\n"
+	echo := ellipsis(" "+th.ProjectName.Render(plain.Line(text)), w)
+	mark := " " + strings.Repeat(" ", col)
+	if w-lipgloss.Width(mark)-2 < minTyped {
+		lines := []string{echo, clipTo(mark+th.Attention.Render("^"), w)}
+		return capLines(append(lines, strings.Split(hang("  ", fe.Msg, w, th.Attention), "\n")...), filterProblemLines, w)
+	}
+	lines := strings.Split(hang(mark+th.Attention.Render("^ "), fe.Msg, w, th.Attention), "\n")
+	return capLines(append([]string{echo}, lines...), filterProblemLines, w)
+}
+
+// capLines is the first n of lines, the last of them marked when more were
+// cut.
+func capLines(lines []string, n, w int) []string {
+	if len(lines) <= n {
+		return lines
+	}
+	lines = lines[:n]
+	lines[n-1] = ellipsis(lines[n-1]+"…", w)
+	return lines
 }
 
 // filterButton is the button at the end of the query line that opens the

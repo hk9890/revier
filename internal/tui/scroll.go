@@ -55,9 +55,9 @@ func (m *Model) syncBody() {
 		return
 	case dialogConfig:
 		m.body.SetWidth(m.listWidth())
-		text, at := m.config.screen(m.surface(), m.hoveredSetting())
+		text, top, at := m.config.screen(m.surface(), m.hoveredSetting())
 		m.body.SetContent(text)
-		m.follow(at, 1)
+		m.scrollConfig(top, at)
 		return
 	case dialogProject:
 		m.body.SetWidth(m.listWidth())

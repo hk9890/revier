@@ -167,7 +167,7 @@ func (k keyMap) helpFor(f focus, row, step bool) []key.Binding {
 func (k keyMap) helpForDialog(d dialog, step shutStep) []key.Binding {
 	switch d {
 	case dialogHelp:
-		return []key.Binding{helpKey("↑↓", "scroll"), helpKey("esc", "back"), k.Quit}
+		return []key.Binding{helpKey("↑↓", "scroll"), helpKey("pgup/pgdown", "page"), helpKey("home/end", "top/bottom"), helpKey("esc", "back"), k.Quit}
 	case dialogShutdown:
 		switch step {
 		case shutConfirm:
@@ -187,25 +187,38 @@ func (k keyMap) helpForDialog(d dialog, step shutStep) []key.Binding {
 type configHelp int
 
 const (
-	configOnSetting configHelp = iota
-	configTyping               // the trigger key is typed
-	configInForm               // an action's form is up
+	configOnSetting configHelp = iota // a row whose value left, right and Enter step
+	configTyping                      // the trigger key is typed
+	configInForm                      // an action's form is up
 	configOnAction
 	configOnAdd
 	configInPanelForm // a panel of a target's form is up
 	configOnFormPanel // the target form's cursor is on a panel
 	configOnFormHome  // the target form's cursor is on the home flag
+	configOnFormAdd   // the target form's cursor is on the row that adds a panel
 	configInTargetForm
 	configOnText // a row whose value Enter types in place
 )
 
-// helpForConfig is the footer on the config screen.
+// helpForConfig is the footer on the config screen. Every form says the
+// same keys in the same order: tab and the arrows both step to the next
+// field, Enter saves the form, Esc leaves it as it was.
 func (k keyMap) helpForConfig(h configHelp) []key.Binding {
+	field := helpKey("tab/↑↓", "move")
+	cancel := helpKey("esc", "cancel")
 	switch h {
 	case configTyping:
-		return []key.Binding{helpKey("enter", "save"), helpKey("esc", "cancel"), k.Quit}
-	case configInForm:
-		return []key.Binding{helpKey("enter", "save"), helpKey("tab", "next field"), helpKey("esc", "cancel"), k.Quit}
+		return []key.Binding{helpKey("enter", "save"), cancel, k.Quit}
+	case configInForm, configInTargetForm:
+		return []key.Binding{field, helpKey("enter", "save"), cancel, k.Quit}
+	case configOnFormHome:
+		return []key.Binding{field, helpKey("←→", "change"), helpKey("enter", "save"), cancel, k.Quit}
+	case configOnFormPanel:
+		return []key.Binding{field, helpKey("enter", "edit"), helpKey(k.Delete.Help().Key, "delete"), cancel, k.Quit}
+	case configOnFormAdd:
+		return []key.Binding{field, helpKey("enter", "add"), cancel, k.Quit}
+	case configInPanelForm:
+		return []key.Binding{field, helpKey("←→", "kind"), helpKey("enter", "keep"), cancel, k.Quit}
 	case configOnAction:
 		return []key.Binding{
 			helpKey("↑↓", "move"), helpKey("enter", "edit"), helpKey(k.Delete.Help().Key, "delete"),
@@ -215,22 +228,8 @@ func (k keyMap) helpForConfig(h configHelp) []key.Binding {
 		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "add"), helpKey("esc", "back"), k.Quit}
 	case configOnText:
 		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "edit"), helpKey("esc", "back"), k.Quit}
-	case configInTargetForm:
-		return []key.Binding{helpKey("enter", "save"), helpKey("↑↓", "move"), helpKey("esc", "cancel"), k.Quit}
-	case configOnFormHome:
-		return []key.Binding{helpKey("←→", "change"), helpKey("enter", "save"), helpKey("↑↓", "move"), helpKey("esc", "cancel"), k.Quit}
-	case configOnFormPanel:
-		return []key.Binding{
-			helpKey("enter", "edit"), helpKey(k.Delete.Help().Key, "delete"), helpKey("↑↓", "move"),
-			helpKey("esc", "cancel"), k.Quit,
-		}
-	case configInPanelForm:
-		return []key.Binding{helpKey("enter", "keep"), helpKey("←→", "kind"), helpKey("tab", "next field"), helpKey("esc", "cancel"), k.Quit}
 	}
-	return []key.Binding{
-		helpKey("↑↓", "move"), helpKey("←→", "change"), helpKey("enter", "change/edit"),
-		helpKey("esc", "back"), k.Quit,
-	}
+	return []key.Binding{helpKey("↑↓", "move"), helpKey("←→/enter", "change"), helpKey("esc", "back"), k.Quit}
 }
 
 // targetHelp is the highlighted project's own target keys. They come from the

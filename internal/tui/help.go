@@ -54,6 +54,14 @@ func (m Model) helpScreenKey(msg keyPress) (tea.Model, tea.Cmd) {
 		m.body.ScrollUp(1)
 	case key.Matches(msg, m.keys.Down):
 		m.body.ScrollDown(1)
+	case key.Matches(msg, m.keys.PageUp):
+		m.body.PageUp()
+	case key.Matches(msg, m.keys.PageDown):
+		m.body.PageDown()
+	case key.Matches(msg, m.keys.Home):
+		m.body.GotoTop()
+	case key.Matches(msg, m.keys.End):
+		m.body.GotoBottom()
 	}
 	return m, nil
 }
@@ -250,8 +258,7 @@ func (m Model) helpScreen() string {
 		for _, e := range s.entries {
 			keyWidth = max(keyWidth, lipgloss.Width(e.key))
 		}
-		rule := max(w-lipgloss.Width(s.title)-3, 0)
-		lines = append(lines, clipTo(" "+th.Heading.Render(s.title)+" "+th.Border.Render(strings.Repeat("─", rule)), w))
+		lines = append(lines, strings.TrimSuffix(strings.TrimPrefix(screenHeading(th, s.title, w), "\n"), "\n"))
 		for _, e := range s.entries {
 			lines = append(lines, hang("  "+th.Help.Render(pad(e.key, keyWidth))+"  ", e.desc, w, th.ProjectName))
 		}

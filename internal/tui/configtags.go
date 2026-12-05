@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -47,7 +49,6 @@ func (cs *configScreen) lastRow(sf surface) int {
 // described, in place on the cursor's row.
 func (cs *configScreen) startText(sf surface, value string, described *catalogRow) tea.Cmd {
 	cs.described = described
-	cs.text.SetWidth(max(sf.list-lipgloss.Width(cursor(sf.theme, true))-configLabelWidth-1, 8))
 	cs.text.SetValue(value)
 	cs.text.CursorEnd()
 	return cs.text.Focus()
@@ -78,7 +79,7 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (configResult, tea.Cmd
 			})
 			res.tags = res.err == nil
 		} else {
-			res.err = cs.set("filter", "default", typed)
+			res.err = cs.setFilter(typed)
 		}
 		if res.err == nil {
 			cs.text.Blur()
@@ -92,18 +93,33 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (configResult, tea.Cmd
 	return res, cmd
 }
 
+// setFilter writes the default filter, once it parses. One that does not is
+// refused here, where its place in what was typed can be said as the row
+// names it, rather than under config.toml's key with the parser's own words
+// in front.
+func (cs *configScreen) setFilter(typed string) error {
+	if _, err := core.ParseFilter(typed); err != nil {
+		if fe, ok := errors.AsType[*core.FilterError](err); ok {
+			return fmt.Errorf("default filter: at %d: %s", fe.Column, fe.Msg)
+		}
+		return fmt.Errorf("default filter: %w", err)
+	}
+	return cs.set("filter", "default", typed)
+}
+
 // tagsScreen is the Tags section, drawn with row as the screen's other
 // sections are.
-func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, row func(r int, label, value, note string, isKey bool)) {
+func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading func(string), row func(r int, label, value, note string, isKey bool)) {
 	th, w := sf.theme, sf.list
-	b.WriteString(screenHeading(th, "Tags", w))
-	typed := func(r int, value string) string {
+	heading(screenHeading(th, "Tags", w))
+	typed := func(r int, value, note string) (string, string) {
 		if cs.text.Focused() && cs.row == r {
-			return inputView(cs.text)
+			return typedSetting(th, cs.text, note, w)
 		}
-		return value
+		return value, note
 	}
-	row(cs.filterRow(sf), "Filter", typed(cs.filterRow(sf), plain.Line(cs.filter)), "the tag filter revier starts with", false)
+	value, note := typed(cs.filterRow(sf), plain.Line(cs.filter), "the tag filter revier starts with")
+	row(cs.filterRow(sf), "Filter", value, note, false)
 	if sf.tagDocErr != nil {
 		b.WriteString(hang("  ", sf.tagDocErr.Error(), w, th.Attention) + "\n")
 		return
@@ -114,6 +130,11 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, row func(r in
 		if r.isValue {
 			label = "  " + plain.Line(r.value)
 		}
-		row(at, ellipsis(label, configLabelWidth-1), typed(at, plain.Line(r.description)), core.Count(r.count, "project"), false)
+		// The description is cut and not the count: a row's count is what
+		// tells it from the next, and a cut description says it goes on.
+		count := core.Count(r.count, "project")
+		room := w - lipgloss.Width(cursor(th, true)) - configLabelWidth - lipgloss.Width(count) - 2
+		value, note := typed(at, ellipsis(plain.Line(r.description), room), count)
+		row(at, ellipsis(label, configLabelWidth-1), value, note, false)
 	}
 }

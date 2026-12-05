@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -78,9 +79,11 @@ func (m *Model) layout() {
 	m.link.query.SetWidth(query - lipgloss.Width(promptMark) - 2)
 	m.link.name.SetWidth(m.link.query.Width())
 	m.sessions.name.SetWidth(m.link.query.Width())
-	// The two lists' queries end where the filter button starts.
+	// The two lists' queries end where the filter button starts, in the
+	// line withFilterButton draws them in: typed into, the field must leave
+	// the button its place, or the button moves a column with the focus.
 	button := lipgloss.Width(m.filterButton(m.filterButtonRoom())) + 1
-	m.input.SetWidth(max(query-lipgloss.Width(promptMark)-2-button, 1))
+	m.input.SetWidth(max(m.headWidth()-lipgloss.Width(promptMark)-2-button, 1))
 	m.agents.query.SetWidth(m.input.Width())
 	m.fscreen.input.SetWidth(w - lipgloss.Width(promptMark) - 2)
 	m.create.path.SetWidth(m.fscreen.input.Width())
@@ -363,7 +366,8 @@ func (m Model) rule(width int) string {
 
 // pathNote is a subtitle that names a path: the path is cut to leave the
 // words around it whole in width, since a cut at the end took what the line
-// says about the path.
+// says about the path. The file's name is what a subtitle names, so it is
+// kept whole where the directories before it have no room beside it.
 func pathNote(th theme.Theme, before, path, after string, width int) string {
 	room := width - 1 - lipgloss.Width(before) - lipgloss.Width(after)
 	if room < 4 {
@@ -371,7 +375,11 @@ func pathNote(th theme.Theme, before, path, after string, width int) string {
 		// its end, which keeps the start of the path, and marked.
 		return ellipsis(" "+th.Meta.Render(before+path+after), width)
 	}
-	return " " + th.Meta.Render(before+elide(path, room)+after)
+	cut := elide(path, room)
+	if base := "/" + filepath.Base(path); cut != path && !strings.HasSuffix(cut, base) && lipgloss.Width(base) < room {
+		cut = "…" + base
+	}
+	return " " + th.Meta.Render(before+cut+after)
 }
 
 // pad0 puts a space on each side of a rule's head, so its text does not touch
@@ -555,9 +563,9 @@ func (m Model) footerPrompt() (string, bool) {
 	case m.confirm != "":
 		return m.deletePrompt(), true
 	case m.dialog == dialogConfig && m.config.drop.open:
-		return m.config.dropPrompt(m.surface()), true
+		return m.config.dropPrompt(m.surface(), m.help.Width()), true
 	case m.dialog == dialogProject && m.proj.dropping:
-		return m.proj.dropPrompt(*m.theme), true
+		return m.proj.dropPrompt(*m.theme, m.help.Width()), true
 	case m.link.asking != "":
 		return m.link.askingLine(*m.theme), true
 	}

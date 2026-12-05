@@ -153,7 +153,17 @@ func TestATabInTheFilterIsDrawnAsASpace(t *testing.T) {
 func TestTheWheelScrollsTheFilterScreen(t *testing.T) {
 	m, _ := taggedWorld(t, "")
 	m = resize(filterScreen(m), 140, 10)
-	heading := func(m tui.Model) bool { return strings.Contains(screen(m), "Tags ─") }
+	// The top is the lines kept for a problem and the heading's blank line,
+	// so the heading stands fifth under the count's rule.
+	heading := func(m tui.Model) bool {
+		ls := lines(m)
+		for i, l := range ls {
+			if strings.Contains(l, "projects ─") {
+				return i+5 < len(ls) && strings.Contains(ls[i+5], "Tags ─")
+			}
+		}
+		return false
+	}
 	if !heading(m) {
 		t.Fatalf("the filter screen does not open on its top:\n%s", screen(m))
 	}

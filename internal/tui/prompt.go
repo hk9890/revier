@@ -65,6 +65,54 @@ func inputView(in textinput.Model) string {
 	return in.View() + strings.Repeat(" ", pad)
 }
 
+// minTyped is the fewest columns a value typed in place on a row keeps: a
+// note that would leave it fewer gives way while the value is typed.
+const minTyped = 20
+
+// typedWidth is the columns a value typed in place takes of a row's room,
+// its cursor's cell included, and whether the row's note keeps its place
+// beside it. A field with no width scrolls nothing: its text runs past the
+// row's end, and the cursor with it, typed blind.
+func typedWidth(room int, note string) (int, bool) {
+	if note != "" {
+		if rest := room - lipgloss.Width(note) - 2; rest >= minTyped {
+			return rest, true
+		}
+	}
+	return max(room, 2), false
+}
+
+// fitted is the columns a field typed in place takes of width: as many as
+// its text, or its placeholder, and its cursor, so a note after it stands
+// where it stands on the rows not typed into; all of width once the text
+// fills it, and it scrolls.
+func fitted(in textinput.Model, width int) int {
+	text := in.Value()
+	if text == "" {
+		text = in.Placeholder
+	}
+	return min(lipgloss.Width(text)+1, width)
+}
+
+// typedView is a field typed in place on a selected row: width columns, its
+// cursor's cell included, on the row's background. The field is given its
+// width here, at each draw, and not when it is opened: a terminal resized
+// while it is typed redraws it at the new width. Its text scrolls so the
+// cursor stays in view, the end shown while the cursor is in the last
+// width of it.
+func typedView(in textinput.Model, width int, style func(lipgloss.Style) lipgloss.Style) string {
+	pos := in.Position()
+	in.SetWidth(max(width-1, 0))
+	in.CursorEnd()
+	in.SetCursor(pos)
+	st := in.Styles()
+	st.Focused.Text = style(st.Focused.Text)
+	st.Focused.Placeholder = style(st.Focused.Placeholder)
+	st.Focused.Suggestion = style(st.Focused.Suggestion)
+	in.SetStyles(st)
+	return inputView(in)
+}
+
 // What the query line says when it is empty: which rows a keystroke filters.
 const (
 	projectPlaceholder = "filter projects"

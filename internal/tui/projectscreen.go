@@ -244,9 +244,6 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (projectResult, tea.Cmd) 
 // startEdit types a value in place on the cursor's row: a field's, a tag's,
 // or the key=value of a new tag.
 func (ps *projectScreen) startEdit(sf surface, value string) tea.Cmd {
-	// As wide as the row leaves it, so a long path scrolls under the
-	// cursor instead of running off the right edge, typed blind.
-	ps.edit.SetWidth(max(sf.list-lipgloss.Width(cursor(sf.theme, true))-configLabelWidth-1, 8))
 	ps.edit.SetValue(value)
 	ps.edit.CursorEnd()
 	ps.suggest(sf)
@@ -497,21 +494,18 @@ func (ps *projectScreen) drop(sf surface, msg keyPress) projectResult {
 	return res
 }
 
-// dropPrompt is the delete question for the tag or target under the cursor.
-func (ps *projectScreen) dropPrompt(th theme.Theme) string {
-	question := ""
-	if tag, ok := ps.tagRow(); ok {
-		question = fmt.Sprintf("delete tag %q?", tag)
-	}
+// dropPrompt is the delete question for the tag or target under the cursor,
+// w columns wide.
+func (ps *projectScreen) dropPrompt(th theme.Theme, w int) string {
 	if i, ok := ps.targetRow(); ok {
 		pt := ps.text.Targets[i]
-		question = fmt.Sprintf("delete target %q?", pt.Target.Name)
 		if pt.Source == config.Overridden {
-			question = fmt.Sprintf("drop this project's changes to target %q?", pt.Target.Name)
+			return dropLine(th, "drop this project's changes to target ", string(pt.Target.Name), "?", w)
 		}
+		return dropLine(th, "delete target ", string(pt.Target.Name), "?", w)
 	}
-	return th.Attention.Render(" "+question+"  ") +
-		keyHints(th, keyHint{"y", "delete"}, keyHint{"any other key", "keep"})
+	tag, _ := ps.tagRow()
+	return dropLine(th, "delete tag ", tag, "?", w)
 }
 
 // help is the footer on the project screen.
@@ -575,11 +569,14 @@ func (ps *projectScreen) screen(sf surface, hover int) (string, int) {
 		projGitURL: "where Enter clones a missing directory from",
 	}
 	for r, f := range ps.fields() {
-		value := ps.value(f)
-		if ps.edit.Focused() && ps.row == r {
-			value = inputView(ps.edit)
+		value, note := ps.value(f), notes[f]
+		switch {
+		case ps.edit.Focused() && ps.row == r:
+			value, note = typedSetting(th, ps.edit, note, w)
+		case f == projPath:
+			value, note = pathSetting(th, value, note, w)
 		}
-		row(r, labels[f], value, notes[f], false)
+		row(r, labels[f], value, note, false)
 	}
 	if l := ps.text.Remote; l != nil {
 		info("Host", l.Host)
@@ -611,24 +608,31 @@ func (ps *projectScreen) screen(sf surface, hover int) (string, int) {
 	}
 
 	b.WriteString(screenHeading(th, "Tags", w))
-	typed := func(r int, value string) string {
+	typed := func(r int, value, note string) (string, string) {
 		if ps.edit.Focused() && ps.row == r {
-			return inputView(ps.edit)
+			return typedSetting(th, ps.edit, note, w)
 		}
-		return value
+		return value, note
 	}
+	// The line under a tag typed is the one the body keeps in view, so the
+	// row's suggestion is not drawn under the screen's last line.
 	suggested := func(r int) {
 		if ps.edit.Focused() && ps.row == r {
-			b.WriteString(ps.suggestion(th, w))
+			if line := ps.suggestion(th, w); line != "" {
+				at = strings.Count(b.String(), "\n")
+				b.WriteString(line)
+			}
 		}
 	}
 	for i, tag := range ps.tagKeys() {
 		r := ps.addTargetRow() + 1 + i
+		value, note := typed(r, plain.Line(ps.text.Tags[tag]), "")
 		// A key as wide as the label column would run into its value.
-		row(r, ellipsis(plain.Line(tag), configLabelWidth-1), typed(r, plain.Line(ps.text.Tags[tag])), "", false)
+		row(r, ellipsis(plain.Line(tag), configLabelWidth-1), value, note, false)
 		suggested(r)
 	}
-	row(ps.addTagRow(), "+", typed(ps.addTagRow(), "add a tag"), "type key=value", true)
+	value, note := typed(ps.addTagRow(), "add a tag", "type key=value")
+	row(ps.addTagRow(), "+", value, note, true)
 	suggested(ps.addTagRow())
 
 	if len(ps.text.Vars) > 0 {
@@ -675,6 +679,33 @@ func settingLine(th theme.Theme, sel, over bool, label, value, note string, w in
 		line += style(th.Path).Render("  " + note)
 	}
 	return fill(ellipsis(line, w), w, style)
+}
+
+// pathSetting is the value and note of a settings row that shows a path:
+// the path with the home folded and its middle cut, as the list shows it,
+// and its note only when the note fits whole beside it.
+func pathSetting(th theme.Theme, path, note string, w int) (string, string) {
+	room := w - lipgloss.Width(cursor(th, true)) - configLabelWidth
+	path = elide(config.ContractHome(path), room)
+	if lipgloss.Width(path)+2+lipgloss.Width(note) > room {
+		note = ""
+	}
+	return path, note
+}
+
+// typedSetting is the value of a settings row typed in place, and the note
+// that keeps its place beside it: none when the value needs the room.
+func typedSetting(th theme.Theme, in textinput.Model, note string, w int) (string, string) {
+	width, keep := typedWidth(w-lipgloss.Width(cursor(th, true))-configLabelWidth, note)
+	if !keep {
+		note = ""
+	}
+	// A field that offers suggestions keeps its width: the one offered is
+	// drawn in it, after the text.
+	if !in.ShowSuggestions {
+		width = fitted(in, width)
+	}
+	return typedView(in, width, rowStyle(th, true, false)), note
 }
 
 // nameButton is the project's name at the top of the pane, drawn as a bar
