@@ -68,7 +68,8 @@ reason. In a terminal too narrow for the pane, the project's second line says
 that the file does not load; press Enter on it, then alt+l, to read the
 reason on the logs screen. When the project directory is missing and the project has a
 `git_url`, Enter clones it. While git clones, the footer says
-`cloning <project>…`. The TUI does not show git's output, and git cannot ask
+`cloning <project>…`, and the pane says the project opens once the clone is
+done; until then, Enter is refused. The TUI does not show git's output, and git cannot ask
 for a password or a host key there. For a repository that needs one, use a
 credential helper or an ssh agent, or run `revier open <project>` in a
 terminal. When the clone fails, the pane gives git's reason until a clone

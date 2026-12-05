@@ -1,13 +1,16 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/pkg/revier"
@@ -221,20 +224,21 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	}
 	one.closed = msg.closed
 	_, open, failed := msg.closed.Counts()
-	var err error
+	var rest string
 	switch {
 	case one.walk.cancelled && len(one.unreached()) > 0:
-		err = fmt.Errorf("%s: %s", one.title(), one.notReached())
+		rest = one.notReached()
 	case failed > 0:
-		err = fmt.Errorf("%s: %s did not close", one.title(), core.Count(failed, "step"))
+		rest = core.Count(failed, "step") + " did not close"
 	// A cancel that came after the last step was walked left no step
 	// unreached: it ended only the wait, so what was still listed open may
 	// yet close, and the next survey says.
 	case one.walk.cancelled && open > 0:
-		err = fmt.Errorf("%s: close cancelled while waiting; the next survey shows what closed", one.title())
+		rest = "close cancelled while waiting; the next survey shows what closed"
 	case open > 0:
-		err = fmt.Errorf("%s: %s still open", one.title(), core.Count(open, "step"))
+		rest = core.Count(open, "step") + " still open"
 	case one.drop:
+		var err error
 		if one.pick.Target != "" {
 			err = m.removeTarget(one.project, one.pick.Target)
 		} else {
@@ -249,15 +253,23 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		}
 		m.err = err
 		return m, nil
+	default:
+		m.closeDone = m.closeSays(one, "the close is complete")
+		return m, nil
 	}
-	if err != nil && one.drop {
-		err = fmt.Errorf("%w; nothing deleted", err)
+	if one.drop {
+		rest += "; nothing deleted"
 	}
-	if err == nil {
-		m.closeDone = one.title() + ": the close is complete"
-	}
-	m.err = err
+	m.err = errors.New(m.closeSays(one, rest))
 	return m, nil
+}
+
+// closeSays is what a close came to, after what it closed, for the footer.
+// The project's name gives way from its middle so that the sentence stays
+// whole: cut from its end, the line lost what the close came to.
+func (m Model) closeSays(one shutdown, rest string) string {
+	rest = ": " + rest
+	return one.titleIn(m.help.Width()-1-lipgloss.Width(rest)) + rest
 }
 
 // closeTitle is the question the confirm step asks for a close del or
@@ -268,10 +280,19 @@ func (m Model) closeTitle() string {
 
 // title names what a close del or alt+del asked for closes.
 func (s shutdown) title() string {
+	return s.titleIn(math.MaxInt)
+}
+
+// titleIn is the title in width cells, the project's name cut in its middle
+// where the whole does not fit. The name keeps minTitleName cells: with less
+// it names nothing, and the footer cuts the line's end instead.
+func (s shutdown) titleIn(width int) string {
+	const minTitleName = 12
+	label := ""
 	if s.pick != (core.CloseRow{}) {
-		return s.label + " of " + string(s.project)
+		label = s.label + " of "
 	}
-	return string(s.project)
+	return label + elide(string(s.project), max(width-lipgloss.Width(label), minTitleName))
 }
 
 // closeVerb is what the confirm step's first row does.

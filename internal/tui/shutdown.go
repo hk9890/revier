@@ -389,7 +389,8 @@ func (m Model) shutRun(confirmed bool) (tea.Model, tea.Cmd) {
 	}
 	// The close goes first in the batch: run in order, as the tests run a
 	// batch, the wait would otherwise block on a channel nothing writes yet.
-	return m, tea.Batch(closing, waitProgress(progress), waitCurtain(run))
+	spin := m.startSpin()
+	return m, tea.Batch(closing, spin, waitProgress(progress), waitCurtain(run))
 }
 
 // closeAnswer is what a close came to, as the wizard reads it: the refusal

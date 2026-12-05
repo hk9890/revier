@@ -7,6 +7,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
 )
@@ -69,11 +70,14 @@ func (w walk) line(lead string, width int) string {
 	if whole := lead + does + "… " + keys; lipgloss.Width(whole) <= width {
 		return whole
 	}
-	room := width - lipgloss.Width(" "+keys)
-	if room < 2 {
+	// The mark that ends a cut is also what parts the step from the key, so
+	// it stands where the cut text fills its room exactly too.
+	sep := "… "
+	room := width - lipgloss.Width(sep+keys)
+	if room < 1 {
 		return ellipsis(keys, width)
 	}
-	return ellipsis(lead+does, room) + " " + keys
+	return ansi.Truncate(lead+does, room, "") + sep + keys
 }
 
 // now says what the walk does now.

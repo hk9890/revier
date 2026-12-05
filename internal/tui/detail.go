@@ -341,6 +341,9 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 			unclonable = config.ValidateCloneURL(v.Project.GitURL)
 		}
 		switch {
+		// Enter is refused while the clone runs, so the pane offers none.
+		case m.cloning == v.Project.Name:
+			b.WriteString(hang("", "Cloning; it opens once the clone is done", w, th.Meta))
 		case cloneFailed && last.ran:
 			b.WriteString(hang("", "Clone failed: "+last.why, w, th.PathMissing))
 			b.WriteString("\n")

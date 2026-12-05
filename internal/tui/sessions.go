@@ -864,14 +864,18 @@ func planRow(op, name, state, rest string, restStyle lipgloss.Style, w int) stri
 }
 
 // foldedRow is a project folded to one line: the operation, the project's
-// name whole, and what it holds, cut to the line. A name the name column
-// holds keeps the column, so the rows line up; a longer one pushes what it
-// holds right. Cut to the column, projects that share a prefix read as one.
+// name whole, and what it holds, cut to what the name leaves. A name the
+// name column holds keeps the column, so the rows line up; a longer one
+// pushes what it holds right. Cut from its end, projects that share a prefix
+// read as one, so a name wider than the line alone is cut in its middle and
+// keeps the end that tells it apart.
 func foldedRow(th theme.Theme, op string, project revier.ProjectName, holds string, w int) string {
-	name := th.ProjectName.Bold(true).Render(string(project))
-	gap := max(detailNameWidth-lipgloss.Width(name), 2)
-	head := " " + gridCell(op, planOpWidth, lipgloss.NewStyle()) + name + strings.Repeat(" ", gap)
-	return ellipsis(head+th.NameDim.Render(holds), w) + "\n"
+	const minGap = 2
+	head := " " + gridCell(op, planOpWidth, lipgloss.NewStyle())
+	name := elide(string(project), w-lipgloss.Width(head)-minGap)
+	gap := max(min(detailNameWidth, w-lipgloss.Width(head))-lipgloss.Width(name), minGap)
+	head += th.ProjectName.Bold(true).Render(name) + strings.Repeat(" ", gap)
+	return head + th.NameDim.Render(ellipsis(holds, w-lipgloss.Width(head))) + "\n"
 }
 
 // planRestIndent puts a rest on its own lines under the operation's word,

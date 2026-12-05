@@ -616,7 +616,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			if _, err := os.Stat(dir); err == nil {
 				there = "  (already there)"
 			}
-			rows[i] = elide(config.ContractHome(dir), w-2-lipgloss.Width(there)) + there
+			rows[i] = elide(config.ContractHome(dir), w-choiceChrome-lipgloss.Width(there)) + there
 		}
 	case typed == "":
 		lines = []string{
@@ -634,7 +634,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		// A row is a path: the end tells two of them apart.
 		rows = make([]string, len(s.rows))
 		for i, r := range s.rows {
-			rows[i] = elide(r, w-2)
+			rows[i] = elide(r, w-choiceChrome)
 		}
 	default:
 		verb := "Enter chooses the folder for " + s.newName()
@@ -678,7 +678,9 @@ func newTargets(sf surface, name revier.ProjectName) string {
 // choiceRows draws rows to choose from, with the chosen one marked as the
 // list marks its selection. A row too wide ends in an ellipsis; a caller
 // whose rows are paths elides them first, since a path's end is what tells
-// two apart.
+// two apart. The band of the chosen row runs to the pane's border, as the
+// list's does, and its text stops a cell short of it, so a cut row does not
+// run into the border.
 func choiceRows(th theme.Theme, rows []string, chosen, w int) string {
 	var b strings.Builder
 	for i, r := range rows {
@@ -687,7 +689,7 @@ func choiceRows(th theme.Theme, rows []string, chosen, w int) string {
 		if sel {
 			style = th.OnSelection(style)
 		}
-		b.WriteString(fill(cursor(th, sel)+style.Render(ellipsis(r, w-2)), w, func(st lipgloss.Style) lipgloss.Style {
+		b.WriteString(fill(cursor(th, sel)+style.Render(ellipsis(r, w-choiceChrome)), w, func(st lipgloss.Style) lipgloss.Style {
 			if sel {
 				return th.OnSelection(st)
 			}
@@ -696,3 +698,7 @@ func choiceRows(th theme.Theme, rows []string, chosen, w int) string {
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
+
+// choiceChrome is what a row of choiceRows takes besides its text: the
+// cursor's two cells, and one of air before the pane's border.
+const choiceChrome = 3

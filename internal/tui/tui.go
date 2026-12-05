@@ -1021,8 +1021,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The spinner stops when nothing works, so an idle surface does not
 		// redraw, and while hidden or without the focus, where nobody watches
 		// it; the next survey that finds a working agent where somebody
-		// watches starts it again.
-		if m.hidden || m.blurred || !m.anyWorking() {
+		// watches, or the next close walk, starts it again.
+		if m.hidden || m.blurred || !m.anySpins() {
 			m.spinning = false
 			return m, nil
 		}
@@ -1793,9 +1793,15 @@ func (m Model) action(msg keyPress) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// anyWorking reports an agent in a turn anywhere on the surface: every row
-// that counts one draws the spinner, and so does the pane.
-func (m Model) anyWorking() bool {
+// anySpins reports a spinner on the surface: an agent in a turn anywhere,
+// which every row that counts one draws, and so does the pane, or a close
+// walk that runs, whose pane draws it on the step it runs or waits for.
+// A walk ends no survey, so without it a walk where no agent works stood on
+// one frame from its first step to its last.
+func (m Model) anySpins() bool {
+	if m.shut.running {
+		return true
+	}
 	for _, v := range m.views {
 		if working(v) {
 			return true
@@ -1815,10 +1821,14 @@ func working(v revier.ProjectView) bool {
 }
 
 // redrawSpin redraws what a spinner frame changes, and nothing else: the rows while
-// one on the screen has a working agent, and the pane while its project has
-// one. A frame comes eight times a second, and a working agent behind the
+// one on the screen has a working agent, the pane while its project has
+// one, and the shutdown pane alone while a close walk runs. A frame comes eight times a second, and a working agent behind the
 // filter or a dialog would otherwise rebuild the whole surface for no glyph.
 func (m *Model) redrawSpin() {
+	if m.shut.running && m.dialog == dialogShutdown {
+		m.syncDetail()
+		return
+	}
 	// Every working agent on the agent list is a row with the spinner, and
 	// the pane's head carries it for the one under the cursor.
 	if m.agents.shown && m.dialog == dialogNone {
@@ -1846,9 +1856,10 @@ func (m *Model) redrawSpin() {
 	}
 }
 
-// startSpin starts the spinner when an agent works where somebody watches.
+// startSpin starts the spinner when an agent works, or a close walk runs,
+// where somebody watches.
 func (m *Model) startSpin() tea.Cmd {
-	if m.spinning || m.hidden || m.blurred || !m.anyWorking() {
+	if m.spinning || m.hidden || m.blurred || !m.anySpins() {
 		return nil
 	}
 	m.spinning = true

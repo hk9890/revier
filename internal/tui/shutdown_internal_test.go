@@ -6,9 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -200,5 +203,101 @@ func TestAShutdownOfManyProjectsFitsThePane(t *testing.T) {
 		if !strings.Contains(got, string(step.Project)) {
 			t.Errorf("result:\n%s\nwant %s named", got, step.Project)
 		}
+	}
+}
+
+// A project folded to one row keeps the end of its name, which tells it from
+// the projects that share its start: cut to the line from its end, four
+// projects with a 43-letter prefix folded to four identical rows. What it
+// holds gives way first, and the row stays in the pane at every width.
+func TestAFoldedRowKeepsTheEndThatTellsTheProjectApart(t *testing.T) {
+	th := theme.Default()
+	for _, w := range []int{36, 56, 76, 116} {
+		for i := range 4 {
+			name := revier.ProjectName(fmt.Sprintf("shell-only-project-with-a-rather-long-name-%d", i))
+			row := strings.TrimSuffix(foldedRow(th, runOp(th, "close"), name, "editor, tests", w), "\n")
+			if got := lipgloss.Width(row); got > w {
+				t.Errorf("row at %d = %q is %d wide", w, ansi.Strip(row), got)
+			}
+			if plain := ansi.Strip(row); !strings.Contains(plain, fmt.Sprintf("name-%d", i)) {
+				t.Errorf("row at %d = %q, want the end of the name kept", w, plain)
+			}
+		}
+	}
+	short := ansi.Strip(foldedRow(th, runOp(th, "close"), "demo", "editor, tests", 56))
+	if !strings.Contains(short, "demo") || !strings.Contains(short, "editor, tests") {
+		t.Errorf("row = %q, want a short name and what it holds whole", short)
+	}
+}
+
+// A choice row cut to the list's column ends a cell short of the pane's
+// border, as the rule over it does, and its band still runs to the border, as
+// the list's does: the cut name of the chosen project ran into the border.
+func TestAChosenLongProjectEndsACellShortOfTheBorder(t *testing.T) {
+	long := revier.ProjectName("a-project-with-a-really-quite-long-name-for-the-close-dialog")
+	for _, cols := range []int{40, 60, 80, 120} {
+		m := shutdownOver(t, shutdown{step: shutProject}, cols, 30)
+		m.views = []revier.ProjectView{{Project: revier.Project{Name: long},
+			Targets: []revier.TargetView{{Ref: revier.TargetRef{Host: "rt", ID: "1"}}}}}
+		row, _, _ := strings.Cut(m.shutdownScreen(), "\n")
+		w := m.listWidth()
+		buf := uv.NewScreenBuffer(w, 1)
+		uv.NewStyledString(row).Draw(buf, buf.Bounds())
+		last := buf.CellAt(w-1, 0)
+		if last == nil || last.Content != " " || !sameColor(last.Style.Bg, m.theme.Cursor.GetBackground()) {
+			t.Errorf("at %d columns the row %q ends in %v, want a blank on the band", cols, ansi.Strip(row), last)
+		}
+		if strings.Contains(ansi.Strip(row), string(long)) {
+			continue // the list holds the name whole
+		}
+		if before := buf.CellAt(w-2, 0); before == nil || before.Content != "…" {
+			t.Errorf("at %d columns the row %q, want the cut marked a cell short of the border", cols, ansi.Strip(row))
+		}
+	}
+}
+
+// A close cancelled while it waited says so in the footer whole, after the
+// target and its project's name cut in the middle: cut from its end, the
+// line lost what the close came to.
+func TestACancelledCloseOfALongProjectSaysItsResultWhole(t *testing.T) {
+	long := revier.ProjectName("a-project-with-a-really-quite-long-name-for-the-close-dialog")
+	step := core.CloseStep{Project: long, Target: "viewer", Ref: revier.TargetRef{Host: "rt", ID: "1"}}
+	m := shutdownOver(t, shutdown{step: shutConfirm, one: true, running: true, project: long,
+		pick: core.CloseRow{Target: "viewer"}, label: "viewer", plan: []core.CloseStep{step},
+		walk: walk{cancelled: true}}, 120, 30)
+	next, _ := m.closed(shutdownMsg{closed: core.Closed{{CloseStep: step, Open: true}}}, false)
+	foot := ansi.Strip(next.(Model).footer())
+	for _, want := range []string{"viewer of a-project", "close-dialog: close cancelled while waiting; the next survey shows what closed"} {
+		if !strings.Contains(foot, want) {
+			t.Errorf("footer = %q, want %q", foot, want)
+		}
+	}
+	if w := lipgloss.Width(foot); w > 120 {
+		t.Errorf("footer = %q is %d wide", foot, w)
+	}
+}
+
+// The step a close walks turns with the spinner while no agent works: the
+// spinner stopped with no agent in a turn, and the walk stood on one frame
+// from its first step to its last. Once the walk ends, the spinner stops.
+func TestACloseWalkSpinsWithNoAgentWorking(t *testing.T) {
+	m := shutdownOver(t, shutdown{step: shutConfirm, running: true, plan: []core.CloseStep{homeStep},
+		walk: walk{last: core.Progress{Phase: core.PhaseClose, N: 1, Of: 1, Label: "home"}}}, 120, 30)
+	if m.startSpin() == nil {
+		t.Fatal("a close walk started no spinner")
+	}
+	m.syncDetail()
+	before := m.detail.View()
+	next, cmd := m.Update(spinMsg{})
+	if cmd == nil {
+		t.Error("a spin while the walk runs scheduled no next frame")
+	}
+	if after := next.(Model).detail.View(); after == before {
+		t.Errorf("pane %q stood still at a spin", ansi.Strip(after))
+	}
+	m = next.(Model)
+	m.shut.running = false
+	if _, cmd := m.Update(spinMsg{}); cmd != nil {
+		t.Error("a spin after the walk ended scheduled another frame")
 	}
 }

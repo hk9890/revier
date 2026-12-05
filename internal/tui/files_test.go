@@ -333,7 +333,7 @@ func TestEnterOnAMissingDirectoryClonesBeforeLaunching(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"},
 		map[string]string{"cloneable": "/srv/git/a.git"})
-	m := refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 160, 20)
 
 	m, cmd := press(m, "enter")
 	if cmd == nil {
@@ -341,6 +341,10 @@ func TestEnterOnAMissingDirectoryClonesBeforeLaunching(t *testing.T) {
 	}
 	if foot := footer(m); !strings.Contains(foot, "cloning cloneable") || !strings.Contains(screen(m), "cloneable") {
 		t.Errorf("footer = %q, want the surface up and the clone named", foot)
+	}
+	// Enter is refused while the clone runs, so the pane offers it no more.
+	if body := pane(m); strings.Contains(body, "Enter: clone") || !strings.Contains(body, "Cloning; it opens once the clone is done") {
+		t.Errorf("pane = %q, want the clone said running and no Enter offered", body)
 	}
 	cmd() // the clone, which fails before git runs: /nowhere cannot be made
 	if len(rt.Opened) != 0 {

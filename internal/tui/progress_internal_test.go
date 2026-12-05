@@ -35,3 +35,17 @@ func TestANarrowWalkLineKeepsItsKeyWhole(t *testing.T) {
 		t.Errorf("line = %q, want the step's name cut first and the key whole", line)
 	}
 }
+
+// A walk line one cell too long for the footer, whose step fills what the key
+// leaves exactly, still parts the step from the key: with no cut to mark,
+// "closing 6 of 20: viewer ctrl+c cancels" read the key as part of the step.
+func TestAWalkLineThatFitsExactlyKeepsItsSeparator(t *testing.T) {
+	w := walk{last: core.Progress{Phase: core.PhaseClose, N: 6, Of: 20, Label: "viewer"}}
+	does := "closing 6 of 20: viewer"
+	for _, width := range []int{len(does + " ctrl+c cancels"), len(does + "… ctrl+c cancels"), 30, 39, 59, 79, 119} {
+		line := w.line("", width)
+		if !strings.Contains(line, "… ctrl+c cancels") || len([]rune(line)) > width {
+			t.Errorf("line at %d = %q, want the step parted from the key by the mark, in %d cells", width, line, width)
+		}
+	}
+}
