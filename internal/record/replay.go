@@ -347,8 +347,11 @@ func (c *comparison) differences(s session.Session) []Difference {
 	}
 
 	open := map[revier.ProjectName]map[revier.TargetName]bool{}
-	var unsaved []Agent
-	var unsavedAt []string
+	type unsavedAgent struct {
+		m Machine
+		a Agent
+	}
+	var unsaved []unsavedAgent
 	for _, m := range c.state.Machines {
 		for _, t := range m.Targets {
 			switch {
@@ -371,13 +374,13 @@ func (c *comparison) differences(s session.Session) []Difference {
 			}) {
 				continue
 			}
-			unsaved, unsavedAt = append(unsaved, a), append(unsavedAt, m.Machine)
+			unsaved = append(unsaved, unsavedAgent{m, a})
 		}
 	}
 	// An agent recorded with no conversation holds the place of one the
 	// survey saw with the same harness.
-	for i, a := range unsaved {
-		m := c.machine(unsavedAt[i])
+	for _, u := range unsaved {
+		m, a := u.m, u.a
 		if claim(agents[a.Project], func(sa *savedAgent) bool { return sa.Harness == a.Harness && sa.Session == "" }) {
 			if a.Session != "" {
 				c.add(m.Machine, nil, &a, "state", NoConversation)
@@ -391,13 +394,13 @@ func (c *comparison) differences(s session.Session) []Difference {
 		m := c.machineOf(p.Name)
 		for _, t := range p.Targets {
 			if !open[p.Name][t.Name] {
-				c.add(m.Machine, &Target{Project: p.Name, Target: t.Name}, nil, "session", c.whySaved(m, p.Name))
+				c.add(m.Machine, &Target{Project: p.Name, Target: t.Name}, nil, "session", whySaved(m, p.Name))
 			}
 		}
 		for _, sa := range agents[p.Name] {
 			if !sa.matched {
 				a := Agent{Project: p.Name, Harness: sa.Harness, Session: sa.Session, Dir: sa.Dir, Agent: sa.Name}
-				c.add(m.Machine, nil, &a, "session", c.whySaved(m, p.Name))
+				c.add(m.Machine, nil, &a, "session", whySaved(m, p.Name))
 			}
 		}
 	}
@@ -440,7 +443,7 @@ func (c *comparison) why(m Machine, host string, project revier.ProjectName, noC
 // whySaved is the class of what the save holds of project and the state
 // does not. The save does not name the host of a target, so any host of m
 // the record does not know explains it.
-func (c *comparison) whySaved(m Machine, project revier.ProjectName) string {
+func whySaved(m Machine, project revier.ProjectName) string {
 	if m.unknown("", project) != "" || slices.ContainsFunc(m.Hosts, func(h HostState) bool { return h.Unknown != "" }) {
 		return HostUnknown
 	}

@@ -95,8 +95,8 @@ func TestDetailReadsATranscriptUnderTheWorkingDirectoryWithoutWaiting(t *testing
 func TestDetailForgetsASessionTheListingNoLongerHolds(t *testing.T) {
 	root := t.TempDir()
 	p := &claude.Probe{SessionsDir: filepath.Join(root, "sessions")}
-	live := `[{"pid": 101, "sessionId": "s1", "status": "idle"}]`
-	p.SetAgents(func(context.Context) ([]byte, error) { return []byte(live), nil })
+	src := &counted{out: `[{"pid": 101, "sessionId": "s1", "status": "idle"}]`}
+	p.SetAgents(src.agents)
 	now := time.Now()
 	p.SetNow(func() time.Time { return now })
 	writeTranscript(t, root, "-demo", "s1", said("the last word"))
@@ -111,7 +111,7 @@ func TestDetailForgetsASessionTheListingNoLongerHolds(t *testing.T) {
 		t.Fatalf("the probe keeps %d reads, want the live session's", reads)
 	}
 
-	live = `[]`
+	src.out = `[]`
 	now = now.Add(claude.MaxAge)
 	if _, err := p.Inspect(t.Context(), revier.Panel{PID: 101}); err != nil {
 		t.Fatal(err)

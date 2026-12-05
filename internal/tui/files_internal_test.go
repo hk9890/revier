@@ -24,27 +24,21 @@ home = true
   match = { title = "^home$" }
 `
 
-func editableModel(t *testing.T) (Model, string) {
-	t.Helper()
+// A survey still running holds the project list it started with, on another
+// goroutine. A written project goes into a new list; written into that one, it
+// would race the survey reading it.
+func TestAWrittenProjectLeavesTheListARunningSurveyHolds(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "alpha.toml")
 	if err := os.WriteFile(file, []byte(editable), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	p := config.LoadProject(file, config.Inherited{})
 	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, []core.Project{p}, t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
-	return m, file
-}
-
-// A survey still running holds the project list it started with, on another
-// goroutine. A written project goes into a new list; written into that one, it
-// would race the survey reading it.
-func TestAWrittenProjectLeavesTheListARunningSurveyHolds(t *testing.T) {
-	m, file := editableModel(t)
 	held := m.projects // what a running Survey command captured
 	if err := os.WriteFile(file, []byte(strings.Replace(editable, "/p/alpha", "/p/moved", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p := config.LoadProject(file, config.Inherited{})
+	p = config.LoadProject(file, config.Inherited{})
 	m.replaceProject("alpha", p)
 	if got := held[0].Path; got != "/p/alpha" {
 		t.Errorf("the running survey's list changed under it: path = %q", got)

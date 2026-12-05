@@ -197,7 +197,7 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 	r := c.Lay(local, answers)
 	tagged := make(map[string]revier.PanelID, len(r.tags))
 	for tag, at := range r.tags {
-		tagged[key(at.ref)+"\x00"+string(at.panel.ID)] = tag
+		tagged[panelKey(at.ref, at.panel.ID)] = tag
 	}
 	there := map[revier.ProjectName]map[revier.PanelID]session.Agent{}
 	kept := map[revier.ProjectName]session.Project{}
@@ -209,7 +209,7 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 				if held.ID != "" && held.Dir == "" {
 					held.Dir = v.Project.Path
 				}
-				conversations[key(a.Ref)+"\x00"+string(a.Panel)] = held
+				conversations[panelKey(a.Ref, a.Panel)] = held
 			}
 			continue
 		}
@@ -224,7 +224,7 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 		}
 		agents := map[revier.PanelID]session.Agent{}
 		for _, a := range v.Agents {
-			if tag, ok := tagged[key(a.Ref)+"\x00"+string(a.Panel)]; ok {
+			if tag, ok := tagged[panelKey(a.Ref, a.Panel)]; ok {
 				agents[tag] = session.Agent{Harness: a.State.Harness, Session: a.State.Session, Dir: a.State.Dir}
 			}
 		}
@@ -233,7 +233,7 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 	s, _ := c.sessionOf(r, there, false, func(agents []agentPanel) ([]revier.Conversation, []error) {
 		out := make([]revier.Conversation, len(agents))
 		for i, a := range agents {
-			out[i] = conversations[key(a.ref)+"\x00"+string(a.panel.ID)]
+			out[i] = conversations[panelKey(a.ref, a.panel.ID)]
 		}
 		return out, nil
 	})
@@ -626,19 +626,14 @@ func resumesOf(t session.Target) []Resume {
 	return out
 }
 
-// Resumes is what a launch of the target would do with a step's recorded
+// wouldResume is what a launch of the target would do with a step's recorded
 // agents now, for a dry run that says what a restore would do. It lays them
 // over the tabs the target lists, as a launch does, and builds the agent tabs
 // a launch would add, so the two cannot disagree. A target that lists no tab
 // has no agent panel, and every agent is past its layout. A target the launch
-// refuses starts no agent, and has no outcome.
-func (c *Core) Resumes(p Project, name revier.TargetName, resumes []Resume) []AgentOutcome {
-	outcomes, _ := c.wouldResume(p, name, resumes)
-	return outcomes
-}
-
-// wouldResume is Resumes, with the named agent each agent recorded with no
-// name would come back as, parallel to the outcomes, as Result.As is.
+// refuses starts no agent, and has no outcome. The second result is the named
+// agent each agent recorded with no name would come back as, parallel to the
+// outcomes, as Result.As is.
 func (c *Core) wouldResume(p Project, name revier.TargetName, resumes []Resume) ([]AgentOutcome, []string) {
 	i, ok := p.index(name)
 	if !ok {

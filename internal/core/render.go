@@ -148,10 +148,9 @@ func expandArgv(p revier.Project, argv []string) ([]string, error) {
 	return out, nil
 }
 
-// RenderArgv expands an argv list against a project, for a configured action.
-// It is the one templating route out of this package: an action's run argv
-// and a realization's launch argv are rendered by the same rules, so a user
-// learns one template language.
+// RenderArgv expands an argv list against a project, for a configured action
+// or an agent's command. It uses the rules that render a realization's launch
+// argv, so a user learns one template language.
 func RenderArgv(p revier.Project, argv []string) ([]string, error) {
 	out, err := expandArgv(p, argv)
 	if err != nil {

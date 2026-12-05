@@ -87,8 +87,6 @@ func TestAltEOpensTheProjectScreen(t *testing.T) {
 	}
 }
 
-// The name over the pane is a button: it carries its key, and a click opens
-// the screen.
 // A shared target config.toml refuses reaches no project, and costs the
 // screen nothing: the project opens with the targets it has.
 func TestTheProjectScreenOpensBesideARefusedSharedTarget(t *testing.T) {
@@ -100,6 +98,8 @@ func TestTheProjectScreenOpensBesideARefusedSharedTarget(t *testing.T) {
 	}
 }
 
+// The name over the pane is a button: it carries its key, and a click opens
+// the screen.
 func TestTheNameInThePaneOpensTheProjectScreen(t *testing.T) {
 	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
 	x, y := paneCell(t, m, "demo edit alt+e")

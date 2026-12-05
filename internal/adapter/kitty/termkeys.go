@@ -117,7 +117,7 @@ func (TermKeyWriter) Write(_ context.Context, bindings []revier.TermBinding) err
 	if err != nil {
 		return err
 	}
-	if old == nil || string(old) != data {
+	if string(old) != data {
 		if err := writeThrough(file, data); err != nil {
 			return err
 		}

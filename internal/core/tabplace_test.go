@@ -16,19 +16,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// placeProject is a project in a directory of its own whose home workspace,
-// the runtime instance titled with its name, lists the tab agent: an agent
-// panel beside a shell.
-func placeProject(t *testing.T, name revier.ProjectName) core.Project {
-	t.Helper()
-	return prepared(t, revier.Project{Name: name, Path: t.TempDir(), Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{
-			Name: string(name), Match: revier.Match{Title: "^" + string(name) + "$"}, Tabs: []revier.TargetName{"agent"}}},
-		{Name: "agent", Runtime: &revier.Realization{
-			Inside: "home", Panels: []revier.PanelSpec{{Kind: revier.PanelAgent}, {Kind: revier.PanelShell}}}},
-	}})
-}
-
 // mkdir is a new directory at path.
 func mkdir(t *testing.T, path string) string {
 	t.Helper()
@@ -45,6 +32,15 @@ func tabDirs(rt *hosttest.FakeRuntime) []string {
 		dirs = append(dirs, tab.Real.Dir)
 	}
 	return dirs
+}
+
+// tabRefs is the instance each tab the runtime opened went into, in order.
+func tabRefs(rt *hosttest.FakeRuntime) []revier.TargetRef {
+	var refs []revier.TargetRef
+	for _, tab := range rt.Tabs {
+		refs = append(refs, tab.Ref)
+	}
+	return refs
 }
 
 // placeTab runs PlaceTab and fails the test on an error.
@@ -113,10 +109,7 @@ func TestPlaceTabOpensInTheProjectOfItsDirectory(t *testing.T) {
 
 	placeTab(t, c, projects, core.TabRequest{Kind: revier.PanelShell, Dir: demo.Path, Cwd: t.TempDir()})
 	placeTab(t, c, projects, core.TabRequest{Kind: revier.PanelShell, Cwd: demo.Path})
-	var refs []revier.TargetRef
-	for _, tab := range rt.Tabs {
-		refs = append(refs, tab.Ref)
-	}
+	refs := tabRefs(rt)
 	if want := []revier.TargetRef{home, home}; !slices.Equal(refs, want) {
 		t.Errorf("tabs in %v, want %v", refs, want)
 	}
@@ -141,10 +134,7 @@ func TestPlaceTabTakesTheTargetAfterTheColonElseTheKindsTarget(t *testing.T) {
 	placeTab(t, c, projects, core.TabRequest{Kind: revier.PanelAgent, Project: "demo"})
 	placeTab(t, c, projects, core.TabRequest{Kind: revier.PanelShell, Project: "demo"})
 	placeTab(t, c, projects, core.TabRequest{Kind: revier.PanelShell, Project: "demo", Target: "side"})
-	var refs []revier.TargetRef
-	for _, tab := range rt.Tabs {
-		refs = append(refs, tab.Ref)
-	}
+	refs := tabRefs(rt)
 	if want := []revier.TargetRef{home, home, side}; !slices.Equal(refs, want) {
 		t.Errorf("tabs in %v, want %v", refs, want)
 	}

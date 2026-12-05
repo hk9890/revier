@@ -19,6 +19,19 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
+// withOther is projects with a second project "other" added, its own
+// workspace open on rt.
+func withOther(t *testing.T, rt *hosttest.FakeRuntime, projects []core.Project) []core.Project {
+	t.Helper()
+	other := agentProject()
+	other.Name = "other"
+	other.Targets[0].Runtime.Name = "session:other"
+	other.Targets[0].Runtime.Match = revier.Match{Title: "^session:other$"}
+	other.Targets = other.Targets[:1]
+	rt.Add("session:other", "kitty")
+	return append(projects, prepared(t, other))
+}
+
 func stepNames(plan []core.CloseStep) []string {
 	var out []string
 	for _, s := range plan {
@@ -97,13 +110,7 @@ func TestShutdownPlanMarksABusyAgent(t *testing.T) {
 // A project shutdown closes that project's targets and nothing of another's.
 func TestShutdownOfOneProjectLeavesTheOthers(t *testing.T) {
 	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
-	other := agentProject()
-	other.Name = "other"
-	other.Targets[0].Runtime.Name = "session:other"
-	other.Targets[0].Runtime.Match = revier.Match{Title: "^session:other$"}
-	other.Targets = other.Targets[:1]
-	rt.Add("session:other", "kitty")
-	projects = append(projects, prepared(t, other))
+	projects = withOther(t, rt, projects)
 
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "other", core.ShutdownAll)
 	if len(plan) != 1 || plan[0].Project != "other" {
@@ -545,9 +552,10 @@ func agentOn(t *testing.T, r core.Report, panel revier.PanelID) revier.AgentView
 // closed by.
 func TestClosePlanClosesAnAddedAgentWithItsTab(t *testing.T) {
 	c, rt, projects := addedTab(t)
-	a := agentOn(t, survey(t, c, projects, nil), "3")
+	report := survey(t, c, projects, nil)
+	a := agentOn(t, report, "3")
 
-	plan := c.ClosePlan(survey(t, c, projects, nil), "revier", core.CloseRow{Agent: a.Ref, Panel: a.Panel})
+	plan := c.ClosePlan(report, "revier", core.CloseRow{Agent: a.Ref, Panel: a.Panel})
 	if len(plan) != 1 || plan[0].Action != core.ClosePanel || !slices.Equal(plan[0].Panels, []revier.PanelID{"3", "4"}) {
 		t.Fatalf("plan = %+v, want the agent tab whole", plan)
 	}
@@ -672,21 +680,6 @@ func TestShutdownRefusesABusyAgentBesideTheMarkedPanelOfATab(t *testing.T) {
 	}
 }
 
-// The same tab closes once the agent beside it is idle again, and the close
-// is not refused for an agent the plan was drawn with.
-func TestShutdownClosesWhenTheRecheckFindsNoBusyAgent(t *testing.T) {
-	c, _, projects := groupTab(t, revier.StatusIdle)
-	plan := c.ClosePlan(survey(t, c, projects, nil), "revier", core.CloseRow{Target: "tickets"})
-
-	out, err := c.Shutdown(context.Background(), plan, 0, core.ShutdownOpts{Projects: projects})
-	if err != nil {
-		t.Fatalf("shutdown: %v", err)
-	}
-	if closed, _, _ := out.Counts(); closed != 1 {
-		t.Errorf("counts = %d closed, want the tab closed", closed)
-	}
-}
-
 // A step whose agents the recheck could not read closes nothing and says why:
 // a degraded survey reports no agent, and no agent read is not idle. The
 // state record has no close of a step that was never asked to close.
@@ -718,13 +711,7 @@ func TestShutdownLeavesOpenAStepTheRecheckCannotRead(t *testing.T) {
 // every other project's: a refusal disables the smallest thing that is wrong.
 func TestShutdownClosesTheProjectsTheRecheckCouldRead(t *testing.T) {
 	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
-	other := agentProject()
-	other.Name = "other"
-	other.Targets[0].Runtime.Name = "session:other"
-	other.Targets[0].Runtime.Match = revier.Match{Title: "^session:other$"}
-	other.Targets = other.Targets[:1]
-	rt.Add("session:other", "kitty")
-	projects = append(projects, prepared(t, other))
+	projects = withOther(t, rt, projects)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 
 	// Only "other" is surveyed again, so every step of "revier" is unread.
@@ -1035,8 +1022,9 @@ func TestAnAgentClosesAloneWhenTheInstanceNamesNoOwnPanel(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
 	projects := []core.Project{prepared(t, tabProject())}
 
-	a := agentOn(t, survey(t, c, projects, nil), "2")
-	plan := c.ClosePlan(survey(t, c, projects, nil), "revier", core.CloseRow{Agent: a.Ref, Panel: a.Panel})
+	report := survey(t, c, projects, nil)
+	a := agentOn(t, report, "2")
+	plan := c.ClosePlan(report, "revier", core.CloseRow{Agent: a.Ref, Panel: a.Panel})
 	if len(plan) != 1 || !slices.Equal(plan[0].Panels, []revier.PanelID{"2"}) {
 		t.Fatalf("plan = %+v, want the agent's panel alone", plan)
 	}

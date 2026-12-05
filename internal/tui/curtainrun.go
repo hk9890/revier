@@ -40,7 +40,7 @@ type curtainArgv func(m revier.Monitor, socket string, main bool) []string
 // WithCurtain gives the surface the launch of a curtain, so a full shutdown
 // or a restore runs under one on every monitor. Without
 // it no curtain opens.
-func (m Model) WithCurtain(argv func(m revier.Monitor, socket string, main bool) []string) Model {
+func (m Model) WithCurtain(argv curtainArgv) Model {
 	m.curtain = argv
 	return m
 }
@@ -471,12 +471,12 @@ func restoreEnd(msg restoredMsg, cancelled bool) curtain.End {
 	return curtain.End{OK: true, Title: "Restore done", Summary: summary}
 }
 
-// failedEnd is the end of a walk that stopped on an error before its steps.
-func failedEnd(mode string, cancelled bool, err error) curtain.End {
+// failedEnd is the end of a shutdown that stopped on an error before its steps.
+func failedEnd(cancelled bool, err error) curtain.End {
 	if cancelled {
-		return curtain.End{Title: mode + " cancelled", Summary: err.Error()}
+		return curtain.End{Title: "Shutdown cancelled", Summary: err.Error()}
 	}
-	return curtain.End{Title: mode + " failed", Summary: err.Error()}
+	return curtain.End{Title: "Shutdown failed", Summary: err.Error()}
 }
 
 // tally is a count of steps and what came of them.

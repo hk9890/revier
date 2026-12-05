@@ -175,12 +175,12 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 		local := c.agentsHere(v)
 		if scope == ShutdownAgents {
 			for _, a := range local {
-				if seen[key(a.Ref)+"\x00"+string(a.Panel)] || seen[key(a.Ref)] {
+				if seen[panelKey(a.Ref, a.Panel)] || seen[key(a.Ref)] {
 					continue
 				}
 				panels := agentPanels(instances[key(a.Ref)], a.Panel)
 				for _, p := range panels {
-					seen[key(a.Ref)+"\x00"+string(p)] = true
+					seen[panelKey(a.Ref, p)] = true
 				}
 				plan = append(plan, c.closeStep(CloseStep{Project: v.Project.Name, Ref: a.Ref, Panel: a.Panel, Panels: panels, Agents: agentsIn(local, a.Ref, panels)}))
 			}
@@ -296,8 +296,8 @@ func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []C
 		}
 		step.Ref, step.Panel = local[j].Ref, row.Panel
 		panels = []revier.PanelID{row.Panel}
-		if k := slices.IndexFunc(r.Instances, func(inst revier.Instance) bool { return key(inst.Ref) == key(step.Ref) }); k >= 0 {
-			panels = agentPanels(r.Instances[k], row.Panel)
+		if inst, ok := instanceIn(r.Instances, step.Ref); ok {
+			panels = agentPanels(inst, row.Panel)
 		}
 		step.Panels = panels
 	case !row.Attached.IsZero():
@@ -315,16 +315,16 @@ func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []C
 		}
 		step.Target, step.Ref = row.Target, v.Targets[j].Ref
 		if t, ok := v.Project.Target(row.Target); ok && tabTarget(t) {
-			k := slices.IndexFunc(r.Instances, func(inst revier.Instance) bool { return key(inst.Ref) == key(step.Ref) })
-			if k < 0 {
+			inst, ok := instanceIn(r.Instances, step.Ref)
+			if !ok {
 				return nil
 			}
-			panel, open := tabOf(r.Instances[k], row.Target)
+			panel, open := tabOf(inst, row.Target)
 			if !open {
 				return nil
 			}
 			step.Panel = panel
-			panels = tabAt(r.Instances[k], panel)
+			panels = tabAt(inst, panel)
 			step.Panels = panels
 		}
 	}
@@ -363,8 +363,8 @@ func ClosesTab(instances []revier.Instance, s CloseStep) bool {
 	if s.Panel == "" || s.Target != "" {
 		return false
 	}
-	i := slices.IndexFunc(instances, func(in revier.Instance) bool { return key(in.Ref) == key(s.Ref) })
-	return i >= 0 && addedTab(instances[i], s.Panel)
+	inst, ok := instanceIn(instances, s.Ref)
+	return ok && addedTab(inst, s.Panel)
 }
 
 // agentsIn are the agents in an instance, or in the given panels of it when
@@ -622,20 +622,14 @@ func (r *BusyRefusal) Unwrap() error { return ErrAgentBusy }
 // every step it closed is gone or wait has passed. One step's failure is not
 // the shutdown's: the others still close, and the one that did not is named.
 //
-// Every plan was made from a survey that has aged since - by a confirm the
-// user read, by a session saved before the close - so the agents are read
-// again here, the one place every close goes through, and that happens
-// whether or not the close is forced. Forcing says not to
-// refuse a busy agent; it does not say to work from an older listing.
-//
-// A busy agent then closes nothing at all unless forced. A step the recheck
-// could not read closes nothing either, and that one is its own refusal: the
-// rest of the plan still closes.
-//
-// That recheck's survey is the freshest one there is, so the order c.Self
-// asks for and the session opts.Before saves are both taken from it: a
-// refused close saves nothing, and a saved session holds what is open now
-// rather than what was open when the plan was drawn.
+// Every plan was made from a survey that has aged since, by a confirm the
+// user read, so the agents are read again here, the one place every close
+// goes through, forced or not. The order c.Self asks for and the session
+// opts.Before saves come from that survey (see ShutdownOpts.Force,
+// ShutdownOpts.Before). A busy agent then closes
+// nothing at all unless forced. A step the recheck could not read closes
+// nothing either, and that one is its own refusal: the rest of the plan
+// still closes.
 //
 // The closes and the wait after them then each run on a budget of their own,
 // counted from where each starts, so however long the recheck took, the save
@@ -834,9 +828,7 @@ func (c *Core) rechecked(r Report, plan []CloseStep) []CloseStep {
 			// The panels are read again with the agents. A step that closes
 			// a tab means that tab, not the panels it held when the plan was
 			// drawn: a panel added to it since closes with it, and an agent
-			// working in that panel refuses the close like any other. This adds
-			// and drops no step: the plan the user confirmed is the plan that
-			// runs.
+			// working in that panel refuses the close like any other.
 			step.Panels = c.panelsOf(r.Instances, step)
 			step.Agents = agentsIn(local, step.Ref, step.panels())
 		}
@@ -859,14 +851,14 @@ func (c *Core) panelsOf(instances []revier.Instance, s CloseStep) []revier.Panel
 	if s.Panel == "" {
 		return nil
 	}
-	i := slices.IndexFunc(instances, func(in revier.Instance) bool { return key(in.Ref) == key(s.Ref) })
-	if i < 0 {
+	inst, ok := instanceIn(instances, s.Ref)
+	if !ok {
 		return s.Panels
 	}
 	if s.Target != "" {
-		return tabAt(instances[i], s.Panel)
+		return tabAt(inst, s.Panel)
 	}
-	return agentPanels(instances[i], s.Panel)
+	return agentPanels(inst, s.Panel)
 }
 
 // awaitClosed marks every closed step that is still listed once wait has

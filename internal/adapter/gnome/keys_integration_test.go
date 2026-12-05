@@ -162,7 +162,7 @@ func TestListRunsNothingThatWrites(t *testing.T) {
 		fields := strings.Fields(call)
 		verb := fields[1]
 		switch verb {
-		case "get", "list-recursively", "dump", "read", "list":
+		case "get", "list-recursively", "dump":
 		default:
 			t.Errorf("List ran %q; %q is not a read", call, verb)
 		}

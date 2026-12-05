@@ -14,16 +14,16 @@ import (
 // read-only guard Keys carries stays true. `revier setup status` is handed a
 // Keys and cannot reach a write from it whatever a later change does here.
 //
-// Writer embeds Keys, so it reads with the same read-only guard and writes
-// only through its own.
+// Writer embeds Keys for Probe and List; every command of its own goes through
+// writeCommands.
 type Writer struct{ Keys }
 
 // writeCommands is every command Writer may run. dconf reset and gsettings set
 // are here, and nothing else is: `dconf load` would rewrite a whole tree from
 // one file, which is more than any operation on this type asks for.
 var writeCommands = map[string][]string{
-	"gsettings": {"get", "list-recursively", "set"},
-	"dconf":     {"dump", "read", "list", "write", "reset"},
+	"gsettings": {"get", "set"},
+	"dconf":     {"write", "reset"},
 }
 
 func (w *Writer) write(ctx context.Context, bin string, args ...string) ([]byte, error) {
@@ -140,11 +140,11 @@ func (w *Writer) setEnabled(ctx context.Context, path string, want bool) error {
 		}
 		out = append(out, p)
 	}
-	switch {
-	case want && !found:
+	if want == found {
+		return nil
+	}
+	if want {
 		out = append(out, path)
-	case want && found, !want && !found:
-		return nil // already as it should be
 	}
 
 	_, err = w.write(ctx, gsettings, "set", customSchema, "custom-keybindings", gvariantArray(out))

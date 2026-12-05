@@ -71,6 +71,7 @@ func ReadProject(file string, inh Inherited) (ProjectText, error) {
 	if err != nil {
 		return ProjectText{}, err
 	}
+	targets := merged.Targets
 	if own.Remote != nil {
 		p := merged
 		p.Name = nameOf(file)
@@ -78,24 +79,9 @@ func ReadProject(file string, inh Inherited) (ProjectText, error) {
 		p.Remote = &remote
 		link(&p)
 		out.Remote = p.Remote
-		for _, t := range p.Targets {
-			pt := ProjectTarget{Target: t, Source: FromProject}
-			if s := findTarget(sharedTargets, t.Name); s >= 0 {
-				pt.Shared = &sharedTargets[s]
-				pt.Source = FromShared
-				if findTarget(own.Targets, t.Name) >= 0 {
-					pt.Source = Overridden
-				}
-			} else if findTarget(own.Targets, t.Name) < 0 {
-				// The home or the agent tab onto the host, which neither
-				// the file nor config.toml declares.
-				pt.Source = Derived
-			}
-			out.Targets = append(out.Targets, pt)
-		}
-		return out, nil
+		targets = p.Targets
 	}
-	for _, t := range merged.Targets {
+	for _, t := range targets {
 		pt := ProjectTarget{Target: t, Source: FromProject}
 		if s := findTarget(sharedTargets, t.Name); s >= 0 {
 			pt.Shared = &sharedTargets[s]
@@ -103,6 +89,10 @@ func ReadProject(file string, inh Inherited) (ProjectText, error) {
 			if findTarget(own.Targets, t.Name) >= 0 {
 				pt.Source = Overridden
 			}
+		} else if findTarget(own.Targets, t.Name) < 0 {
+			// The home or the agent tab onto the host, which neither
+			// the file nor config.toml declares.
+			pt.Source = Derived
 		}
 		out.Targets = append(out.Targets, pt)
 	}
@@ -184,7 +174,7 @@ func SaveProjectTarget(file string, was revier.TargetName, e TargetEdit, inh Inh
 			}
 			i = len(f.targets)
 			lines = appendTarget(lines, t.Name)
-			return applyTarget(lines, i, revier.Target{Name: t.Name}, map[string]any{}, f.base(), TargetEdit{Target: own, PanelFrom: newPanels(panelCount(own))})
+			return applyTarget(lines, i, revier.Target{Name: t.Name}, map[string]any{}, f.base(), TargetEdit{Target: own, PanelFrom: from})
 		}
 		if bare {
 			e := targetEntries(lines)[i]
@@ -294,7 +284,7 @@ func editedProject(file string, inh Inherited, change func([]string, projectFile
 		return core.Project{}, nil, fmt.Errorf("%s: %w", file, err)
 	}
 	text := []byte(strings.Join(lines, "\n"))
-	// Loading no longer refuses a project, so the edit is what refuses: an
+	// Loading refuses no project, so the edit is what refuses: an
 	// edit the surface makes is refused for what it breaks, where a file the
 	// user wrote by hand is loaded as it is and reports what is wrong with
 	// it. What was wrong before the edit is not this edit's to refuse: a file

@@ -106,9 +106,8 @@ func (h *Host) hold(ctx context.Context, panel revier.PanelID, in io.Reader, out
 		return false, err
 	}
 	defer s.close()
-	address := map[string]any{"terminal": panel.String()}
 	var t terminal
-	err = s.call("terminal.get", address, &t)
+	err = s.call("terminal.get", map[string]any{"terminal": panel.String()}, &t)
 	if isNotFound(err) {
 		return false, nil
 	}

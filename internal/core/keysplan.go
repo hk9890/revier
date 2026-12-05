@@ -10,9 +10,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// ErrKeyConflict means the projects disagree about a key, so no plan can be
-// made. `revier setup status` reports a disagreement and carries on, because it
-// is a diagnostic; installing one is a coin flip, so this refuses.
+// ErrKeyConflict means the projects disagree about a key, so no install plan
+// can be made.
 var ErrKeyConflict = errors.New("the projects disagree about a key")
 
 // ErrNoKeyWriter means the desktop can be read but not written.
@@ -97,17 +96,6 @@ func (p KeyPlan) Blocked() int {
 	n := 0
 	for _, s := range p.Steps {
 		if s.Action.Blocked() {
-			n++
-		}
-	}
-	return n
-}
-
-// Installed counts the chords revier holds, or would hold once the plan runs.
-func (p KeyPlan) Installed() int {
-	n := 0
-	for _, s := range p.Steps {
-		if s.Action == KeyOK || s.Done {
 			n++
 		}
 	}
@@ -266,10 +254,7 @@ func conflicts(report KeyReport) error {
 }
 
 func joinAnd(in []string) string {
-	switch len(in) {
-	case 0:
-		return ""
-	case 1:
+	if len(in) == 1 {
 		return in[0]
 	}
 	out := in[0]
@@ -503,7 +488,7 @@ func applyStep(ctx context.Context, w revier.KeyWriter, s KeyStep) error {
 			return fmt.Errorf("remove %s: %w", b.Label, err)
 		}
 	}
-	if s.Action == KeyRemove || s.Action == KeyAbsent {
+	if s.Action == KeyRemove {
 		return nil
 	}
 	if err := w.Bind(ctx, s.Write); err != nil {

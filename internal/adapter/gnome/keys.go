@@ -104,11 +104,11 @@ func (k *Keys) List(ctx context.Context) ([]revier.Binding, error) {
 // and checked, rather than trusted to the call sites.
 var readCommands = map[string][]string{
 	"gsettings": {"get", "list-recursively"},
-	"dconf":     {"dump", "read", "list"},
+	"dconf":     {"dump"},
 }
 
 func (k *Keys) exec(ctx context.Context, bin string, args ...string) ([]byte, error) {
-	if err := readOnly(bin, args); err != nil {
+	if err := allowed(readCommands, bin, args); err != nil {
 		return nil, err
 	}
 	run := k.run
@@ -117,9 +117,6 @@ func (k *Keys) exec(ctx context.Context, bin string, args ...string) ([]byte, er
 	}
 	return run(ctx, bin, args...)
 }
-
-// readOnly refuses anything that is not one of the read subcommands.
-func readOnly(bin string, args []string) error { return allowed(readCommands, bin, args) }
 
 // allowed refuses a command that is not in the set its caller may run. The
 // binary is matched on its base name, so one named by its path is held to

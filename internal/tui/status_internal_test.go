@@ -55,9 +55,10 @@ func plainLines(m Model) []string {
 // ruleOf is the thin rule under the action bar, as the screen shows it.
 func ruleOf(t *testing.T, m Model) string {
 	t.Helper()
-	for i, line := range plainLines(m) {
+	lines := plainLines(m)
+	for i, line := range lines {
 		if strings.TrimSpace(line) != "" {
-			return plainLines(m)[i+1]
+			return lines[i+1]
 		}
 	}
 	t.Fatal("the surface draws nothing")
@@ -203,7 +204,7 @@ func TestStatusChangedByAReloadDropsItsAnswer(t *testing.T) {
 func TestStatusFailureOfAnOldRunLeavesTheNewAnswer(t *testing.T) {
 	m := forgetRuns(statusSurface(t, everyPlace, 90, 30))
 	m = answer(m, ruleLeft, nil, segment{Text: "new"})
-	next, _ := m.Update(statusMsg{key: ruleLeft, ran: core.Status{At: core.StatusRuleLeft, Run: []string{"old"}}, err: errors.New("exit status 1")})
+	next, _ := m.Update(statusMsg{key: ruleLeft, ran: core.Status{At: core.StatusRuleLeft, Run: []string{"old"}}, err: errFailed})
 	m = next.(Model)
 	if got := m.statusAt(core.StatusRuleLeft, ""); got.stale {
 		t.Errorf("rule-left = %+v, want fresh", got)

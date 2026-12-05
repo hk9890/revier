@@ -64,7 +64,7 @@ func cmdPopup(ctx context.Context, a *app) error {
 // listenOn is the control socket of this kitty, a file only the user can
 // reach, in place of the one `listen_on` in kitty.conf names, and remote
 // control is on for that socket alone. With none, kitty.conf decides both: a
-// socket it names may be one every user can reach. revier no longer reaches
+// socket it names may be one every user can reach. revier does not reach
 // the popup through it: the switch of its list comes over the surface's own
 // socket, and the raise after a restore by its class.
 func popupArgv(self string, start revier.ProjectName, listenOn string) []string {

@@ -230,8 +230,7 @@ home = true
 // A shared target reaches a link through its remote part alone. One with no
 // remote part is a local target, and no link has it (decisions/0082).
 func TestSharedTargetsReachALinkThroughTheirRemotePart(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", `
+	root := projectsRoot(t, `
 [[target]]
 name = "home"
 home = true
@@ -259,12 +258,10 @@ name = "tickets"
   [target.runtime]
   inside = "home"
   launch = ["tickets"]
-`)
-	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write(t, config.ProjectsDir(root), "far.toml", "path = \"/srv/far\"\n"+link)
-	write(t, config.ProjectsDir(root), "near.toml", "path = \"/srv/near\"\n")
+`, map[string]string{
+		"far.toml":  "path = \"/srv/far\"\n" + link,
+		"near.toml": "path = \"/srv/near\"\n",
+	})
 	_, loaded, err := config.Load(root)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -347,19 +344,14 @@ name = "pages"
 // link's, and a local project is not left holding a target with nothing to
 // open.
 func TestASharedTargetWithNoLocalPartIsNotALocalProjectsTarget(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", `
+	root := projectsRoot(t, `
 [[target]]
 name = "shell"
   [target.remote.runtime]
   name = "far"
   launch = ["ssh", "buildbox"]
   match = { title = "^far$" }
-`)
-	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write(t, config.ProjectsDir(root), "near.toml", `
+`, map[string]string{"near.toml": `
 path = "/srv/near"
 [[target]]
 name = "home"
@@ -368,7 +360,7 @@ home = true
   name = "session:near"
   launch = ["kitty"]
   match = { title = "^session:near$" }
-`)
+`})
 	_, loaded, err := config.Load(root)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -387,7 +379,7 @@ func TestALinkTargetWithNoRealizationIsRefused(t *testing.T) {
 name = "editor"
 key = "ctrl-o"
 `
-	err := loadErr(write(t, t.TempDir(), "far.toml", body), nil)
+	err := loadErr(write(t, t.TempDir(), "far.toml", body))
 	if err == nil || !strings.Contains(err.Error(), "declares no realization") {
 		t.Errorf("err = %v, want the link's own editor refused for declaring no realization", err)
 	}
@@ -462,8 +454,7 @@ name = "agent"
 // them is lifted onto the target for a link alone, and would change what the
 // name and the key mean there.
 func TestARemoteTableHoldsOnlyRealizations(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", `
+	root := writeConfig(t, `
 [[target]]
 name = "editor"
   [target.window]
@@ -489,7 +480,7 @@ name = "editor"
     launch = ["code"]
     match = { class = "^Code$" }
 `
-	if err := loadErr(write(t, t.TempDir(), "far.toml", body), nil); err == nil ||
+	if err := loadErr(write(t, t.TempDir(), "far.toml", body)); err == nil ||
 		!strings.Contains(err.Error(), "[target.remote] holds") {
 		t.Errorf("err = %v, want \"home\" under [target.remote] refused in a link file too", err)
 	}
@@ -499,8 +490,7 @@ name = "editor"
 // hands back is the one the next start reads, and a shared target that would
 // refuse the link is caught before the file stays.
 func TestCreateLinkGivesTheLinkItsSharedRemoteTargets(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", `
+	root := writeConfig(t, `
 [[target]]
 name = "editor"
 key = "ctrl-o"
@@ -829,7 +819,7 @@ func TestALinkKeepsTheHostsGitURL(t *testing.T) {
 		t.Errorf("git_url = %q, want the host's", p.GitURL)
 	}
 	bad := "path = \"/srv/far\"\ngit_url = \"git@github.com:$(id).git\"\n" + link
-	if err := loadErr(write(t, t.TempDir(), "bad.toml", bad), nil); err == nil {
+	if err := loadErr(write(t, t.TempDir(), "bad.toml", bad)); err == nil {
 		t.Error("a git_url a link records is validated as any other")
 	}
 }
@@ -864,22 +854,20 @@ func TestHostIsValidatedAtLoad(t *testing.T) {
 		{"whitespace", "build box", "whitespace"},
 	} {
 		body := strings.Replace(link, `host = "buildbox"`, `host = "`+tc.host+`"`, 1)
-		err := loadErr(write(t, t.TempDir(), tc.name+".toml", body), nil)
+		err := loadErr(write(t, t.TempDir(), tc.name+".toml", body))
 		if err == nil || !strings.Contains(err.Error(), "remote.host:") || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want one naming remote.host and %q", tc.name, err, tc.want)
 		}
 	}
 	for _, host := range []string{"buildbox", "user@build.example.com", "10.0.0.7"} {
 		body := strings.Replace(link, `host = "buildbox"`, `host = "`+host+`"`, 1)
-		if err := loadErr(write(t, t.TempDir(), "ok.toml", body), nil); err != nil {
+		if err := loadErr(write(t, t.TempDir(), "ok.toml", body)); err != nil {
 			t.Errorf("%s: %v", host, err)
 		}
 	}
 }
 
-// loadErr is every reason a file did not load whole, joined: what LoadProject
-// returned as its error before a project file's mistake stopped costing the
-// project, or the set, more than the part that is wrong (decisions/0085).
-func loadErr(path string, shared []map[string]any) error {
-	return errors.Join(config.Problems(config.LoadProject(path, config.Inherited{Targets: shared}))...)
+// loadErr is every reason a file did not load whole, joined.
+func loadErr(path string) error {
+	return errors.Join(config.Problems(config.LoadProject(path, config.Inherited{}))...)
 }

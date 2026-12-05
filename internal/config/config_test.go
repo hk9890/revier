@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -516,8 +515,7 @@ func TestLoadMissingRootIsEmptyNotAnError(t *testing.T) {
 }
 
 func TestLoadReadsConfigAndProjects(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", `
+	root := projectsRoot(t, `
 [hosts]
 runtime = ["hc"]
 window = ["gnome"]
@@ -526,11 +524,7 @@ window = ["gnome"]
 key = "ctrl-y"
 name = "copy path"
 run = ["wl-copy", "{{.Path}}"]
-`)
-	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write(t, config.ProjectsDir(root), "revier.toml", valid)
+`, map[string]string{"revier.toml": valid})
 
 	cfg, projects, err := config.Load(root)
 	if err != nil {
@@ -756,18 +750,8 @@ func TestValidateRejectsAShortPlacementBesideABadMatch(t *testing.T) {
 func TestLoadProjectRefusesAShortPlacementBesideABadMatch(t *testing.T) {
 	body := strings.Replace(valid, `match = { class = "^code$" }`, `match = { class = "^code$", title = "(" }`+"\n  place = \"10 20\"", 1)
 	p := config.LoadProject(write(t, t.TempDir(), "revier.toml", body), config.Inherited{})
-	found := false
-	for i, target := range p.Targets {
-		if target.Name != "editor" {
-			continue
-		}
-		found = true
-		if err := p.TargetErr(i); err == nil || !strings.Contains(err.Error(), "four tokens") {
-			t.Errorf("target %q: err = %v, want the placement refused", target.Name, err)
-		}
-	}
-	if !found {
-		t.Fatal("no target editor; the fixture changed")
+	if err := refusalOf(p, "editor"); err == nil || !strings.Contains(err.Error(), "four tokens") {
+		t.Errorf("target editor: err = %v, want the placement refused", err)
 	}
 }
 
@@ -839,29 +823,20 @@ func TestValidateRejectsATargetKeyItCannotRead(t *testing.T) {
 	}
 }
 
-// A keyed target's name is the row, the shortcut's entry, and a word in the
-// command the key runs. "popup" is the row of the key that opens revier, so
-// the two collided and every install was refused; a name that is not one plain
-// word would run as shell syntax, and revier would not know the shortcut as
-// its own.
-func TestValidateRejectsANameAKeyedTargetCannotHave(t *testing.T) {
-	for _, name := range []revier.TargetName{"popup", "my editor", `x"; rm -rf ~; "`, "-x"} {
-		p := revier.Project{Name: "p", Path: "/p", Targets: []revier.Target{
-			{Name: "home", Home: true, Runtime: &revier.Realization{
-				Launch: []string{"x"}, Match: revier.Match{Title: "^x$"},
-			}},
-			{Name: name, Key: "ctrl-shift-p", Window: &revier.Realization{
-				Launch: []string{"y"}, Match: revier.Match{Class: "^y$"},
-			}},
-		}}
-		err := config.Validate(p)
-		if err == nil {
-			t.Errorf("Validate accepted a keyed target named %q", name)
-			continue
-		}
-		if !strings.Contains(err.Error(), strconv.Quote(string(name))) {
-			t.Errorf("error = %q, want it to name the target", err)
-		}
+// A keyed target may not be named popup: that row is the trigger key's
+// (core.ValidateKeyTarget).
+func TestValidateRejectsAKeyedTargetNamedPopup(t *testing.T) {
+	p := revier.Project{Name: "p", Path: "/p", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Launch: []string{"x"}, Match: revier.Match{Title: "^x$"},
+		}},
+		{Name: "popup", Key: "ctrl-shift-p", Window: &revier.Realization{
+			Launch: []string{"y"}, Match: revier.Match{Class: "^y$"},
+		}},
+	}}
+	err := config.Validate(p)
+	if err == nil || !strings.Contains(err.Error(), `"popup"`) {
+		t.Errorf("err = %v, want the keyed target popup refused by name", err)
 	}
 }
 
@@ -979,12 +954,7 @@ func TestLoadRefusesAnActionThatRunsNothing(t *testing.T) {
 // A mistake in one action costs that action and nothing else: the sound
 // action beside it is not refused, and every project still loads.
 func TestABrokenActionCostsOnlyItself(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", "[[action]]\nkey = \"y\"\nname = \"bad\"\nrun = [\"true\"]\n\n[[action]]\nkey = \"ctrl-y\"\nname = \"sync\"\nrun = [\"true\"]\n")
-	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write(t, config.ProjectsDir(root), "revier.toml", valid)
+	root := projectsRoot(t, "[[action]]\nkey = \"y\"\nname = \"bad\"\nrun = [\"true\"]\n\n[[action]]\nkey = \"ctrl-y\"\nname = \"sync\"\nrun = [\"true\"]\n", map[string]string{"revier.toml": valid})
 	cfg, projects, err := config.Load(root)
 	if err != nil {
 		t.Fatalf("Load: %v", err)

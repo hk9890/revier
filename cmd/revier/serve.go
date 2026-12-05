@@ -36,13 +36,14 @@ func serve(project, tag string, what func(*core.Core, core.Project) (core.Served
 	if p := projects[i]; p.Invalid != nil {
 		return p.Invalid
 	}
-	s, err := what(newCore(cfg, nil, nil, nil, nil), projects[i])
+	s, err := what(newCore(cfg, nil, nil, nil), projects[i])
 	if err != nil {
 		return err
 	}
 	if s.Dir != "" {
 		if err := os.Chdir(s.Dir); err != nil {
-			fmt.Fprintf(os.Stderr, "revier: warning: %v; starting in %s\n", err, mustGetwd())
+			dir, _ := os.Getwd()
+			fmt.Fprintf(os.Stderr, "revier: warning: %v; starting in %s\n", err, dir)
 		}
 	}
 	path, err := exec.LookPath(s.Argv[0])
@@ -54,9 +55,4 @@ func serve(project, tag string, what func(*core.Core, core.Project) (core.Served
 		env = append(env, proc.TagVar+"="+tag, proc.WorkspaceVar+"="+s.Workspace, proc.AgentVar+"="+s.Agent)
 	}
 	return syscall.Exec(path, s.Argv, env)
-}
-
-func mustGetwd() string {
-	dir, _ := os.Getwd()
-	return dir
 }

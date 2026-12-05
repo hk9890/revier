@@ -213,7 +213,6 @@ func TestALaunchWhoseFocusFailsIsPlacedAndReportsIt(t *testing.T) {
 	raw.Targets[1].Window.Place = strings.Join(placeAt, " ")
 	wm := &countingPlacer{Fake: hosttest.New("wm")}
 	wm.FocusErr = errors.New("focus refused")
-	wm.PlaceErr = nil
 	c := &core.Core{Window: wm}
 
 	res, err := press(t.Context(), c, prepared(t, raw), "editor")

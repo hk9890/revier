@@ -21,11 +21,8 @@ func TestRenameMovesAProjectInEverySession(t *testing.T) {
 	root := t.TempDir()
 	other := sample(11, "other")
 	other.Current, other.Projects[0].Name = "setup", "setup"
-	for _, s := range []session.Session{sample(12, "before-reboot"), other} {
-		if _, _, err := session.Save(root, s); err != nil {
-			t.Fatalf("Save: %v", err)
-		}
-	}
+	mustSave(t, root, sample(12, "before-reboot"))
+	mustSave(t, root, other)
 	if err := session.Rename(root, "revier", "rv"); err != nil {
 		t.Fatalf("Rename: %v", err)
 	}
@@ -48,9 +45,7 @@ func TestRenameMovesAProjectInEverySession(t *testing.T) {
 
 func TestSaveThenLoadRoundTrip(t *testing.T) {
 	root := t.TempDir()
-	if _, _, err := session.Save(root, sample(12, "before-reboot")); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
+	mustSave(t, root, sample(12, "before-reboot"))
 	got, err := session.Load(root, "")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -331,9 +326,7 @@ func TestLoadFromEmptyStore(t *testing.T) {
 func TestListSkipsAFileThatDoesNotParse(t *testing.T) {
 	root := t.TempDir()
 	mustSave(t, root, sample(12, "good"))
-	if err := os.WriteFile(filepath.Join(session.Dir(root), "broken.toml"), []byte("this is not ] toml"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeStored(t, root, "broken.toml", "this is not ] toml")
 	all, err := session.List(root)
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -348,9 +341,6 @@ func TestListSkipsAFileThatDoesNotParse(t *testing.T) {
 // the table adds nothing to it.
 func TestListKeepsASessionWithATableItDoesNotRead(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(session.Dir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	const body = `id = "2026-09-01T10-00-00"
 at = 2026-09-01T10:00:00Z
 
@@ -365,9 +355,7 @@ index = 1
 harness = "claude"
 session = "first"
 `
-	if err := os.WriteFile(filepath.Join(session.Dir(root), "2026-09-01T10-00-00.toml"), []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeStored(t, root, "2026-09-01T10-00-00.toml", body)
 	all, err := session.List(root)
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -381,13 +369,8 @@ session = "first"
 // left empty: neither the list nor a restore takes it for a session.
 func TestAnEmptyFileIsNoSession(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(session.Dir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	empty := session.NewID(at(13))
-	if err := os.WriteFile(filepath.Join(session.Dir(root), empty+".toml"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeStored(t, root, empty+".toml", "")
 	if all, err := session.List(root); err != nil || len(all) != 0 {
 		t.Errorf("List = %+v, %v, want none", all, err)
 	}
@@ -460,13 +443,8 @@ func TestSameAsIgnoresTheReason(t *testing.T) {
 // "unknown": it may have been a save by hand, so it must not claim shutdown.
 func TestAFileWithNoReasonReadsUnknown(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(session.Dir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	old := "id = \"2026-09-12T14-33-05\"\nat = 2026-09-12T14:33:05Z\n\n[[project]]\nname = \"revier\"\n\n[[project.target]]\nname = \"home\"\n"
-	if err := os.WriteFile(filepath.Join(session.Dir(root), "2026-09-12T14-33-05.toml"), []byte(old), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeStored(t, root, "2026-09-12T14-33-05.toml", old)
 	got, err := session.Load(root, "")
 	if err != nil {
 		t.Fatal(err)
@@ -480,13 +458,8 @@ func TestAFileWithNoReasonReadsUnknown(t *testing.T) {
 // its agents reads as the default agent: the one every agent then was.
 func TestAnAgentOfAFileWithNoNameIsTheDefaultAgent(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(session.Dir(root), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	old := "id = \"2026-09-12T14-33-05\"\nat = 2026-09-12T14:33:05Z\n\n[[project]]\nname = \"revier\"\n\n[[project.target]]\nname = \"home\"\n\n[[project.target.agent]]\nharness = \"claude\"\nsession = \"abc-123\"\n"
-	if err := os.WriteFile(filepath.Join(session.Dir(root), "2026-09-12T14-33-05.toml"), []byte(old), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeStored(t, root, "2026-09-12T14-33-05.toml", old)
 	got, err := session.Load(root, "")
 	if err != nil {
 		t.Fatal(err)
@@ -494,5 +467,17 @@ func TestAnAgentOfAFileWithNoNameIsTheDefaultAgent(t *testing.T) {
 	want := []session.Agent{{Harness: "claude", Session: "abc-123"}}
 	if agents := got.Projects[0].Targets[0].Agents; !slices.Equal(agents, want) {
 		t.Errorf("agents = %+v, want %+v, no name", agents, want)
+	}
+}
+
+// writeStored puts a file named name with body in the session store under
+// root, as another version or a hand edit leaves one.
+func writeStored(t *testing.T, root, name, body string) {
+	t.Helper()
+	if err := os.MkdirAll(session.Dir(root), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(session.Dir(root), name), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

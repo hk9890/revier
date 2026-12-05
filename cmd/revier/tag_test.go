@@ -9,16 +9,6 @@ import (
 	"github.com/hk9890/revier/internal/config"
 )
 
-// tagScratch is a configuration with the projects alpha and beta, each in a
-// directory of its own that exists, and returns alpha's directory.
-func tagScratch(t *testing.T) string {
-	t.Helper()
-	work := t.TempDir()
-	alpha := filepath.Join(work, "alpha")
-	eachScratch(t, map[string]string{"alpha": alpha, "beta": filepath.Join(work, "beta")}, "alpha", "beta")
-	return alpha
-}
-
 func projectFileText(t *testing.T, name string) string {
 	t.Helper()
 	root, err := config.Root()

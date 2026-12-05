@@ -4,8 +4,6 @@
 package core_test
 
 import (
-	"bytes"
-	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -39,32 +37,12 @@ func ideaProject(t *testing.T, name revier.ProjectName) core.Project {
 	})
 }
 
-// logged captures every log line of the test, as JSON.
-func logged(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var out bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	return &out
-}
-
-// settleAt surveys the projects and settles the survey at now.
-func settleAt(t *testing.T, c *core.Core, projects []core.Project, now time.Time) *state.State {
-	t.Helper()
-	r, err := c.Survey(t.Context(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c.Settle(r, projects, now)
-}
-
 // A launch that another replaces before its window came is set aside, and
 // the window its own title marks is bound to it when it comes, while the
 // launch that replaced it waits on: then that one's window is claimed too.
 func TestAReplacedLaunchIsBoundToItsWindowWhenItComes(t *testing.T) {
 	shortBindWait(t)
-	out := logged(t)
+	out := captureLog(t)
 	wm := hosttest.NewLateWindows("wm")
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &ledger{}}
 	a, b := ideaProject(t, "a"), ideaProject(t, "b")
@@ -200,7 +178,7 @@ func TestAWindowBoundAfterItsLaunchsWaitIsNotPlaced(t *testing.T) {
 // A target's launch past its window is set aside, not lost, and a late
 // launch past LateWindow ends with its line: its window never came.
 func TestALaunchPastItsWindowIsLateThenEnds(t *testing.T) {
-	out := logged(t)
+	out := captureLog(t)
 	now := time.Now()
 	launched := now.Add(-state.BindWindow - time.Second)
 	l := &ledger{st: state.State{Launch: &state.Launch{Project: "revier", Target: "editor", At: launched}}}
@@ -226,7 +204,7 @@ func TestALaunchPastItsWindowIsLateThenEnds(t *testing.T) {
 // A target's launch hours old was never late: it is past LateWindow as well,
 // and ends as a launch past its window, not set aside.
 func TestALaunchHoursOldIsNotSetAside(t *testing.T) {
-	out := logged(t)
+	out := captureLog(t)
 	now := time.Now()
 	l := &ledger{st: state.State{Launch: &state.Launch{Project: "revier", Target: "editor", At: now.Add(-3 * time.Hour)}}}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
@@ -298,7 +276,7 @@ func TestABindTakesNoHeldWindowOfItsOwnProjectByClass(t *testing.T) {
 
 // A late launch of a project this process does not know - deleted, or of
 // another configuration - is never bound here, so it holds back no window
-// of its class: a bind and a claim take one by class as before.
+// of its class: a bind and a claim take one by class.
 func TestALateLaunchOfAnUnknownProjectHoldsBackNoWindow(t *testing.T) {
 	shortBindWait(t)
 	now := time.Now()
@@ -346,7 +324,7 @@ func TestAColdRestoreBindsEachEditorWhenItsWindowComes(t *testing.T) {
 	// A step's deadline is twice its wait, which must outlast one poll.
 	defer func(w time.Duration) { core.BindWait = w }(core.BindWait)
 	core.BindWait = 2 * core.BindPoll
-	out := logged(t)
+	out := captureLog(t)
 	wm := hosttest.NewLateWindows("wm")
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
 	projects := []core.Project{ideaProject(t, "a"), ideaProject(t, "b"), ideaProject(t, "c")}
@@ -378,10 +356,10 @@ func TestAColdRestoreBindsEachEditorWhenItsWindowComes(t *testing.T) {
 	}
 }
 
-// A restore over a warm editor binds each window in its wait, as before:
+// A restore over a warm editor binds each window in its wait:
 // nothing is pending, late or set aside.
 func TestAWarmRestoreLeavesNothingLate(t *testing.T) {
-	out := logged(t)
+	out := captureLog(t)
 	wm := hosttest.New("wm")
 	wm.Detached = true
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}

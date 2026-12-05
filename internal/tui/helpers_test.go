@@ -2,8 +2,10 @@
 package tui_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -325,6 +327,25 @@ func longWorld(t *testing.T, path string) (*core.Core, []core.Project) {
 	return c, projects
 }
 
+const longName = "a-project-name-of-thirty-chars"
+
+// longNamedWorld is one running project with a thirty-character name whose
+// agent needs the human.
+func longNamedWorld(t *testing.T) (*core.Core, []core.Project) {
+	t.Helper()
+	rt := hosttest.NewRuntime("rt")
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
+		Harness: "claude", Marker: "claude",
+		State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention, Activity: "needs a decision"},
+	}}}
+	projects := core.Prepare([]revier.Project{{Name: longName, Path: "/p/x", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "session:x", Launch: []string{"x"}, Match: revier.Match{Title: "^session:x$"}}},
+	}}})
+	rt.Add("session:x", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
+	return c, projects
+}
+
 // wheel is one notch of the mouse wheel at a column.
 func wheel(m tui.Model, x int, b tea.MouseButton) tui.Model {
 	next, _ := m.Update(tea.MouseWheelMsg{X: x, Y: 5, Button: b})
@@ -391,6 +412,21 @@ func schedules(m tui.Model, cmd tea.Cmd) bool {
 	}
 	_, next := deliver(m, cmd)
 	return next != nil
+}
+
+// readInput is the messages a bubbletea program makes of the input in, read up
+// to the mouse report that ends it. what names that input when the read fails.
+func readInput(t *testing.T, in io.Reader, what string) []tea.Msg {
+	t.Helper()
+	var read []tea.Msg
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	program := tea.NewProgram(recorder{&read}, tea.WithContext(ctx), tea.WithoutSignalHandler(),
+		tea.WithInput(in), tea.WithOutput(io.Discard))
+	if _, err := program.Run(); err != nil {
+		t.Fatalf("bubbletea read no %s: %v", what, err)
+	}
+	return read
 }
 
 // recorder keeps what a bubbletea program's input reader hands to Update, and
@@ -908,7 +944,13 @@ func seenOnDisk(t *testing.T, root string) (session.Session, bool) {
 // root.
 func targetsSurface(t *testing.T) (tui.Model, string) {
 	t.Helper()
-	m, file, _ := projectSurfaceOver(t, sharedTargets, "path = \"/tmp/demo\"\n", hosttest.NewRuntime("rt"))
+	return targetsSurfaceOver(t, sharedTargets)
+}
+
+// targetsSurfaceOver is targetsSurface with shared as config.toml.
+func targetsSurfaceOver(t *testing.T, shared string) (tui.Model, string) {
+	t.Helper()
+	m, file, _ := projectSurfaceOver(t, shared, "path = \"/tmp/demo\"\n", hosttest.NewRuntime("rt"))
 	return m, filepath.Dir(filepath.Dir(file))
 }
 
@@ -983,12 +1025,28 @@ func shutDownWorld(t *testing.T) (m tui.Model, rt *hosttest.FakeRuntime, root st
 	s = saved(t, root, "", 10, session.Project{Name: "project-00", Targets: []session.Target{
 		{Name: "home", Agents: []session.Agent{{Harness: "claude"}}},
 	}})
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
+	return resize(refreshed(t, c, projects, root, nil), 150, 30), rt, root, s
+}
+
+// checkedOut gives each project a directory that is there: Enter opens only
+// such a directory.
+func checkedOut(t *testing.T, projects []core.Project) {
+	t.Helper()
+	for i := range projects {
+		projects[i].Path = t.TempDir()
+	}
+}
+
+// shutDownAt writes a full shutdown at a time, naming a session, to the state
+// record under root.
+func shutDownAt(t *testing.T, root string, at time.Time, id string) {
+	t.Helper()
 	st := &state.State{}
-	st.MarkShutDown(time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
+	st.MarkShutDown(at, id)
 	if err := st.Save(root); err != nil {
 		t.Fatal(err)
 	}
-	return resize(refreshed(t, c, projects, root, nil), 150, 30), rt, root, s
 }
 
 // step presses a key and delivers the command it returns, when it returns
@@ -999,69 +1057,4 @@ func step(m tui.Model, key string) tui.Model {
 		return m
 	}
 	return run(m, cmd)
-}
-
-// loop runs a model as a bubbletea program does: each command in a goroutine
-// of its own, and each message it answers fed to Update in turn. A walk under
-// a curtain waits on the curtain's socket beside the walk, which the batch
-// helpers, running a batch in order, would wait on forever.
-type loop struct {
-	t    *testing.T
-	m    tui.Model
-	msgs chan tea.Msg
-	done chan struct{}
-	quit bool
-}
-
-func loopOf(t *testing.T, m tui.Model, cmd tea.Cmd) *loop {
-	t.Helper()
-	l := &loop{t: t, m: m, msgs: make(chan tea.Msg), done: make(chan struct{})}
-	t.Cleanup(func() { close(l.done) })
-	l.exec(cmd)
-	return l
-}
-
-func (l *loop) exec(cmd tea.Cmd) {
-	if cmd == nil {
-		return
-	}
-	go func() {
-		select {
-		case l.msgs <- cmd():
-		case <-l.done:
-		}
-	}()
-}
-
-// until feeds messages until cond holds, and fails the test after a while.
-func (l *loop) until(what string, cond func(tui.Model) bool) {
-	l.t.Helper()
-	deadline := time.After(5 * time.Second)
-	for !cond(l.m) {
-		select {
-		case msg := <-l.msgs:
-			l.feed(msg)
-		case <-time.After(10 * time.Millisecond):
-		case <-deadline:
-			l.t.Fatalf("waited 5s for %s", what)
-		}
-	}
-}
-
-func (l *loop) feed(msg tea.Msg) {
-	switch msg := msg.(type) {
-	case nil:
-		return
-	case tea.BatchMsg:
-		for _, c := range msg {
-			l.exec(c)
-		}
-		return
-	case tea.QuitMsg:
-		l.quit = true
-		return
-	}
-	next, cmd := l.m.Update(msg)
-	l.m = next.(tui.Model)
-	l.exec(cmd)
 }

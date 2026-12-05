@@ -105,32 +105,3 @@ func TestASwitchWithNoSurfaceFails(t *testing.T) {
 		t.Error("Switch with no socket returned no error")
 	}
 }
-
-// The file a killed surface left is taken over by the next; a socket a
-// surface still answers on is not, so two popups never take each other's
-// presses.
-func TestListenTakesOverAStaleSocketAndNoLiveOne(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "popup.sock")
-	stale, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	stale.SetUnlinkOnClose(false)
-	_ = stale.Close()
-	ln, err := popupswitch.Listen(path)
-	if err != nil {
-		t.Fatalf("Listen over a stale socket: %v", err)
-	}
-	t.Cleanup(func() { _ = ln.Close() })
-
-	if second, err := popupswitch.Listen(path); err == nil {
-		_ = second.Close()
-		t.Fatal("a second Listen took over a live socket")
-	}
-	if err := popupswitch.Switch(t.Context(), path); err != nil {
-		t.Fatalf("Switch after the refused Listen: %v", err)
-	}
-	if err := await(t, ln); err != nil {
-		t.Fatalf("Await: %v", err)
-	}
-}

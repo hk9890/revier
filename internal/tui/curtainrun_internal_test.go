@@ -2,7 +2,6 @@ package tui
 
 import (
 	"errors"
-	"os"
 	"slices"
 	"testing"
 
@@ -96,18 +95,7 @@ func TestAnInstanceNoStepClosesGetsARow(t *testing.T) {
 // A walk cancelled before its last steps ends with the bar at the steps it
 // walked: the steps it did not reach are in the rows, not in the count.
 func TestACancelledWalkCountsOnlyTheStepsItWalked(t *testing.T) {
-	dir, err := os.MkdirTemp("", "rc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv("XDG_RUNTIME_DIR", dir)
-	srv, err := curtain.Listen()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer srv.Close()
-	r := &curtainRun{srv: srv, state: curtain.State{Mode: "restore", Rows: []curtain.Row{
+	r := &curtainRun{srv: curtainServer(t), state: curtain.State{Mode: "restore", Rows: []curtain.Row{
 		{Project: "alpha", Label: "home", State: curtain.RowDone},
 		{Project: "bravo", Label: "home", State: curtain.RowRunning},
 		{Project: "charlie", Label: "home", State: curtain.RowWaiting},

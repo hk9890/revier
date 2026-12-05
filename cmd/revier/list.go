@@ -74,10 +74,7 @@ func cmdList(ctx context.Context, a *app, args []string) error {
 		}
 	}
 
-	report, err := a.core.Survey(ctx, projects)
-	if err != nil {
-		return err
-	}
+	report := a.core.Survey(ctx, projects)
 	if err := report.HostErr(); err != nil {
 		fmt.Fprintf(os.Stderr, "revier: warning: %v\n", err)
 	}
@@ -119,8 +116,7 @@ func cmdList(ctx context.Context, a *app, args []string) error {
 		// user's, so a list of it alone still says where to add one, under
 		// its row.
 		if err == nil && !slices.ContainsFunc(a.projects, func(p core.Project) bool { return p.File != "" }) {
-			root, _ := configRootForMessage()
-			_, _ = fmt.Fprintf(a.out, "no projects. add one under %s/<name>.toml\n", config.ProjectsDir(root))
+			_, _ = fmt.Fprintf(a.out, "no projects. add one under %s/<name>.toml\n", config.ProjectsDir(a.cfgRoot))
 		}
 	}
 	if err != nil {
@@ -224,9 +220,8 @@ func (a *app) table(views []revier.ProjectView) error {
 	}
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "PROJECT\tSTATE\tAGENT\tTARGETS")
-	// The table is read by a person at this machine, and the JSON above by
-	// the revier on another: the table says only what a panel here shows, and
-	// the JSON says everything the survey found.
+	// Only what a panel here shows (core.Shown); the JSON that cmdList
+	// prints carries every view.
 	for _, v := range a.core.Shown(views) {
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
 			v.Project.Label(), runState(v), agentSummary(v), targetSummary(v))

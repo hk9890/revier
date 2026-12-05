@@ -475,3 +475,25 @@ func matched(t *testing.T, m revier.Match, instances []revier.Instance, ref revi
 	}
 	return slices.ContainsFunc(instances, func(in revier.Instance) bool { return in.Ref == ref && compiled.Matches(in) })
 }
+
+func ctx(t *testing.T) context.Context {
+	c, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	t.Cleanup(cancel)
+	return c
+}
+
+// listing is the instance's panels as hc lists them, in its order.
+func listing(t *testing.T, h *hc.Host, ref revier.TargetRef) []revier.Panel {
+	t.Helper()
+	instances, err := h.Instances(ctx(t))
+	if err != nil {
+		t.Fatalf("Instances: %v", err)
+	}
+	for _, in := range instances {
+		if in.Ref == ref {
+			return in.Panels
+		}
+	}
+	t.Fatalf("no instance %s: %+v", ref.ID, instances)
+	return nil
+}

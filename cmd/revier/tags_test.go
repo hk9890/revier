@@ -121,9 +121,7 @@ func TestTagsWithNoneSaysWhereToAddThem(t *testing.T) {
 // A project without the tag is not in the run at all: no line, not even a
 // skipped one.
 func TestEachTagRunsOnlyWhereEveryTagIs(t *testing.T) {
-	work := t.TempDir()
-	alpha, beta := filepath.Join(work, "alpha"), filepath.Join(work, "beta")
-	eachScratch(t, map[string]string{"alpha": alpha, "beta": beta}, "alpha", "beta")
+	tagScratch(t)
 	appendFile(t, "alpha", "[tags]\ntype = \"work\"\n")
 
 	var out strings.Builder

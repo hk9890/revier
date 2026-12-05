@@ -42,8 +42,10 @@ func TestEachLineGoesToTheFileOfItsDay(t *testing.T) {
 	}
 }
 
-func TestWithoutSetupNothingIsRecorded(t *testing.T) {
+func TestAfterSetupWithNoRootNothingIsRecorded(t *testing.T) {
 	root := t.TempDir()
+	record.Setup(root, "tui")
+	record.Setup("", "")
 
 	record.Write(record.Line{Kind: record.KindGo, By: record.ByDid})
 	record.Saw(desktop())

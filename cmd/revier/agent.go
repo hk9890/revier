@@ -507,10 +507,7 @@ func cmdAgentNew(out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	if *noFocus {
-		return a.addAgent(ctx, *project, *panel, *dir, r)
-	}
-	return a.newAgent(ctx, *project, *panel, *dir, r)
+	return a.agentTab(ctx, *project, *panel, *dir, r, *noFocus)
 }
 
 // newAgent opens the agent tab where the core places it, and goes to it.
@@ -518,16 +515,11 @@ func (a *app) newAgent(ctx context.Context, project, panel, dir string, r core.R
 	return a.agentTab(ctx, project, panel, dir, r, false)
 }
 
-// addAgent opens the agent tab where the core places it, leaves the focus
-// where it is, and prints the address the new agent answers to: the caller is
-// a script, which has nothing else to find it by.
-func (a *app) addAgent(ctx context.Context, project, panel, dir string, r core.Resume) error {
-	return a.agentTab(ctx, project, panel, dir, r, true)
-}
-
 // agentTab opens an agent tab, started as r says, where the core places it.
-// A --panel no workspace holds resumes nothing, and says so as a workspace's
-// tab does.
+// With noFocus, it leaves the focus where it is and prints the address the new
+// agent answers to: the caller is a script, which has nothing else to find it
+// by. A --panel no workspace holds resumes nothing, and says so as a
+// workspace's tab does.
 func (a *app) agentTab(ctx context.Context, project, panel, dir string, r core.Resume, noFocus bool) error {
 	req, err := tabRequest(revier.PanelAgent, project, panel, dir)
 	if err != nil {

@@ -70,7 +70,7 @@ search its comment for the same quoted text, without the closing quote.
 
 - `$STATE/record/YYYY-MM-DD.jsonl` holds one JSON line per thing revier did,
   `by` `did`, with `err` when it failed, and what a survey saw, `by` `saw`. It
-  is never pruned (decisions/0151).
+  is never pruned.
 - `kind` names what a line is.
   `go doc ./internal/record KindSnapshot` prints every kind a survey writes,
   each with when it is written. `go doc ./internal/record KindGo` prints every

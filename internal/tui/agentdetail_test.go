@@ -138,7 +138,7 @@ func TestAmongWorkingAgentsTheOneThatSpokeLastIsMirrored(t *testing.T) {
 }
 
 // The pane keeps the agent it chose while no other is more worth a look: an
-// equal that speaks does not take the mirror, and the scroll in it.
+// equal that speaks does not take the mirror.
 func TestAnAgentThatSpeaksDoesNotTakeTheMirrorFromItsEqual(t *testing.T) {
 	now := time.Now()
 	m, _, fakes := shownWorld(t, 140, 30,
@@ -316,11 +316,7 @@ func TestAnotherProjectUnderTheCursorIsMirroredAnew(t *testing.T) {
 // A screen longer than the rows the pane leaves under the facts shows its
 // end, and the pane follows the panel as it writes on.
 func TestTheProjectPaneShowsTheEndOfTheScreenAndFollowsIt(t *testing.T) {
-	var screen []string
-	for i := range 40 {
-		screen = append(screen, fmt.Sprintf("line %02d", i))
-	}
-	m, rt, _ := shownWorld(t, 140, 30, shownAgent{status: revier.StatusIdle, screen: strings.Join(screen, "\n")})
+	m, rt, _ := shownWorld(t, 140, 30, shownAgent{status: revier.StatusIdle, screen: strings.Join(numbered("line", 40), "\n")})
 	if body := pane(m); !strings.Contains(body, "line 39") || strings.Contains(body, "line 00") {
 		t.Fatalf("pane does not show the end of the screen:\n%s", body)
 	}
@@ -337,10 +333,7 @@ func TestTheProjectPaneShowsTheEndOfTheScreenAndFollowsIt(t *testing.T) {
 // The wheel over the project pane scrolls the mirror into the panel's
 // scrollback, as it does beside the agent list, and the facts above it stay.
 func TestTheWheelOverTheProjectPaneScrollsTheMirror(t *testing.T) {
-	var screen []string
-	for i := range 80 {
-		screen = append(screen, fmt.Sprintf("row %02d", i))
-	}
+	screen := numbered("row", 80)
 	m, rt, _ := shownWorld(t, 140, 30, shownAgent{status: revier.StatusIdle, screen: strings.Join(screen[60:], "\n")})
 	rt.Screens["1"] = strings.Join(screen, "\n")
 	border := paneBorder(t, m)
@@ -364,11 +357,7 @@ func TestTheWheelOverTheProjectPaneScrollsTheMirror(t *testing.T) {
 // A wide pane puts the mirror beside the facts, level with the name, where
 // it has the pane's whole height; a narrower one puts it under them.
 func TestAWidePaneLaysTheMirrorBesideTheFacts(t *testing.T) {
-	var screen []string
-	for i := range 60 {
-		screen = append(screen, fmt.Sprintf("line %02d", i))
-	}
-	agent := shownAgent{status: revier.StatusIdle, screen: strings.Join(screen, "\n")}
+	agent := shownAgent{status: revier.StatusIdle, screen: strings.Join(numbered("line", 60), "\n")}
 
 	wide, _, _ := shownWorld(t, 300, 40, agent)
 	top := strings.Split(pane(wide), "\n")[0]
@@ -522,11 +511,7 @@ func TestAPaneThatFitsAgainStandsAtItsTop(t *testing.T) {
 // click on its text is a click on the mirror, not on the row it is level
 // with.
 func TestAClickOnTheMirrorBesideARowRunsNothing(t *testing.T) {
-	var screen []string
-	for i := range 30 {
-		screen = append(screen, fmt.Sprintf("line %02d", i))
-	}
-	m, rt, _ := shownWorld(t, 300, 40, shownAgent{status: revier.StatusIdle, screen: strings.Join(screen, "\n")})
+	m, rt, _ := shownWorld(t, 300, 40, shownAgent{status: revier.StatusIdle, screen: strings.Join(numbered("line", 30), "\n")})
 	_, y := paneCell(t, m, "agent-0 task")
 	raw := strings.Split(drawn(m), "\n")[y]
 	parts := strings.Split(raw, "│")
@@ -607,4 +592,13 @@ func TestTheFirstCompleteAnswerReplacesAForcedChoice(t *testing.T) {
 	if body := pane(m); !strings.Contains(body, "the newer screen") || strings.Contains(body, "the older screen") {
 		t.Errorf("pane = %q, want the agent that spoke last", body)
 	}
+}
+
+// numbered is n lines of an agent's screen, each the prefix and its number.
+func numbered(prefix string, n int) []string {
+	var out []string
+	for i := range n {
+		out = append(out, fmt.Sprintf("%s %02d", prefix, i))
+	}
+	return out
 }

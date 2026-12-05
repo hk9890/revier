@@ -52,8 +52,7 @@ func TestAgentNewOpensATabInTheWorkspace(t *testing.T) {
 func TestANewAgentAndANewShellAreEvents(t *testing.T) {
 	work(t)
 	root := os.Getenv("REVIER_STATE_HOME")
-	events.Setup(root)
-	t.Cleanup(func() { events.Setup("") })
+	recordingTo(t, root)
 	dir := t.TempDir()
 
 	fileConversation(t, "abc-123")
@@ -85,8 +84,7 @@ func TestANewAgentAndANewShellAreEvents(t *testing.T) {
 func TestAnAgentFocusIsAGoAgentEvent(t *testing.T) {
 	work(t)
 	root := os.Getenv("REVIER_STATE_HOME")
-	events.Setup(root)
-	t.Cleanup(func() { events.Setup("") })
+	recordingTo(t, root)
 
 	if err := run(io.Discard, []string{"agent", "focus", "work"}); err != nil {
 		t.Fatalf("agent focus: %v", err)

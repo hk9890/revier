@@ -18,7 +18,7 @@ func TestWriteTagsAddsTheTableAndKeepsTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "# my project\n" + taggedHome + "\n[tags]\ntype = \"work\"\nnote = \"a \\\"b\\\"\\nc\"\n"
-	if got := readTagFile(t, file); got != want {
+	if got := read(t, file); got != want {
 		t.Errorf("file =\n%s\nwant\n%s", got, want)
 	}
 	if p.Tags["note"] != "a \"b\"\nc" {
@@ -34,7 +34,7 @@ func TestWriteTagsReplacesInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := taggedHome + "\n[tags]\ntype = \"private\" # who pays\nyear = \"2024\"\n"
-	if got := readTagFile(t, file); got != want {
+	if got := read(t, file); got != want {
 		t.Errorf("file =\n%s\nwant\n%s", got, want)
 	}
 }
@@ -50,7 +50,7 @@ func TestWriteTagsRemovesTheTableWithTheLastTag(t *testing.T) {
 	if len(p.Tags) != 0 {
 		t.Errorf("Tags = %v, want none", p.Tags)
 	}
-	if got := readTagFile(t, file); strings.Contains(got, "[tags]") || !strings.Contains(got, "# mine") {
+	if got := read(t, file); strings.Contains(got, "[tags]") || !strings.Contains(got, "# mine") {
 		t.Errorf("file =\n%s\nwant no [tags] table and its comment kept", got)
 	}
 }
@@ -64,7 +64,7 @@ func TestWriteTagsKeepsATableAKeyItCannotReadStillHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := readTagFile(t, file); !strings.Contains(got, "[tags]\n\"a=b\" = \"c\"\n") {
+	if got := read(t, file); !strings.Contains(got, "[tags]\n\"a=b\" = \"c\"\n") {
 		t.Errorf("file =\n%s\nwant [tags] kept over the quoted key", got)
 	}
 	if len(p.TagRefused) != 1 {
@@ -94,7 +94,7 @@ func TestWriteTagsAddThenRemoveLeavesTheFileAsItWas(t *testing.T) {
 	if _, err := config.WriteTags(file, nil, []string{"type"}, config.Inherited{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readTagFile(t, file); got != taggedHome {
+	if got := read(t, file); got != taggedHome {
 		t.Errorf("file =\n%q\nwant\n%q", got, taggedHome)
 	}
 }
@@ -128,7 +128,7 @@ func TestWriteTagsRefusesWhatItCannotWriteAgain(t *testing.T) {
 	if _, err := config.WriteTags(file, []core.Tag{{Key: "type", Value: "private"}}, nil, config.Inherited{}); err == nil {
 		t.Error("a write over an inline [tags]: want an error")
 	}
-	if got := readTagFile(t, file); got != inline {
+	if got := read(t, file); got != inline {
 		t.Errorf("a refused write changed the file:\n%s", got)
 	}
 	if _, err := config.WriteTags(file, []core.Tag{{Key: "a b", Value: "c"}}, nil, config.Inherited{}); err == nil {
@@ -155,7 +155,7 @@ func TestWriteTagsAddsNoSecondTable(t *testing.T) {
 		if _, err := config.WriteTags(file, []core.Tag{{Key: "added", Value: "x"}}, nil, config.Inherited{}); err == nil {
 			t.Errorf("%s: want an error", name)
 		}
-		if got := readTagFile(t, file); got != text {
+		if got := read(t, file); got != text {
 			t.Errorf("%s: a refused write changed the file:\n%s", name, got)
 		}
 	}
@@ -185,7 +185,7 @@ func TestWriteTagsTakesWhatDeclaresTheTagsOnce(t *testing.T) {
 		if _, err := config.WriteTags(file, set, c.remove, config.Inherited{}); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
-		if got := readTagFile(t, file); got != c.want {
+		if got := read(t, file); got != c.want {
 			t.Errorf("%s: file =\n%s\nwant\n%s", name, got, c.want)
 		}
 	}
@@ -205,7 +205,7 @@ func TestWriteTagsChangesNothingElse(t *testing.T) {
 		if _, err := config.WriteTags(file, nil, []string{c.remove}, config.Inherited{}); err == nil {
 			t.Errorf("%s: want an error", name)
 		}
-		if got := readTagFile(t, file); got != text {
+		if got := read(t, file); got != text {
 			t.Errorf("%s: a refused write changed the file:\n%s", name, got)
 		}
 	}
@@ -215,7 +215,7 @@ func TestWriteTagsChangesNothingElse(t *testing.T) {
 	if _, err := config.WriteTags(file, nil, []string{"type"}, config.Inherited{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := readTagFile(t, file), strings.TrimSuffix(text, "type = \"work\"\n"); got != want {
+	if got, want := read(t, file), strings.TrimSuffix(text, "type = \"work\"\n"); got != want {
 		t.Errorf("file =\n%s\nwant\n%s", got, want)
 	}
 }

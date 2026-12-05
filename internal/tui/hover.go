@@ -88,7 +88,7 @@ func (m Model) paneAt(x, y int) hovered {
 	// rows: a cell right of the facts is the mirror, and runs nothing. The
 	// name button is cut where the facts end, so a cell there is not it
 	// either.
-	if m.paneCols() >= widePaneWidth && x-mc-m.listWidth()-paneChrome >= maxFactsWidth {
+	if m.besideFacts() && m.overMirror(x) {
 		return hovered{}
 	}
 	if cx := x - mc - m.listWidth() - paneChrome - nameButtonStart; line == 0 && cx >= 0 && cx < m.nameButtonWidth(v.Project.Name) {

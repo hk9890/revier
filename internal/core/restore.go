@@ -62,6 +62,14 @@ func (r RestoreResult) as(i int) string {
 	return ""
 }
 
+// outcome is what came of the recorded agent at i, "none" when nothing did.
+func (r RestoreResult) outcome(i int) string {
+	if i < len(r.Agents) {
+		return r.Agents[i].String()
+	}
+	return "none"
+}
+
 // Restored is every step of one restore, in the order it walked them.
 type Restored []RestoreResult
 
@@ -89,7 +97,7 @@ func (c *Core) RestorePreview(s session.Session, r Report, projects []Project) R
 	for _, step := range c.RestorePlan(s, r) {
 		res := RestoreResult{RestoreStep: step, dry: true}
 		if step.Action == RestoreLaunch {
-			if p, ok := projectNamed(projects, step.Project); ok {
+			if p, ok := ProjectNamed(projects, step.Project); ok {
 				res.Agents, res.As = c.wouldResume(p, step.Target, step.Resumes)
 			} else {
 				res.Action = RestoreNoProject
@@ -139,7 +147,7 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 			break
 		}
 		res := RestoreResult{RestoreStep: step}
-		p, loaded := projectNamed(projects, step.Project)
+		p, loaded := ProjectNamed(projects, step.Project)
 		// The plan was built from a survey of these projects, so a project it
 		// knew cannot be missing here. Reported rather than asserted.
 		if step.Action == RestoreLaunch && !loaded {
@@ -169,7 +177,7 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 	if cancelled {
 		slog.Info("session restore cancelled", "id", s.ID, "walked", len(out), "steps", len(plan))
 	}
-	if p, ok := projectNamed(projects, s.Current); ok {
+	if p, ok := ProjectNamed(projects, s.Current); ok {
 		home, has := p.Home()
 		// Whether home is there to return to is read on the caller's
 		// context, so a cancel during that read cancels the return, and with
@@ -255,11 +263,7 @@ func (c *Core) showRunning(ctx context.Context, p Project, name revier.TargetNam
 func stepLine(r RestoreResult) record.Line {
 	l := record.Line{Kind: record.KindRestoreStep, Project: r.Project, Target: r.Target, Host: r.Ref.Host, Ref: r.Ref.ID}.Failed(r.Err)
 	for i, a := range r.Resumes {
-		outcome := "none"
-		if i < len(r.Agents) {
-			outcome = r.Agents[i].String()
-		}
-		l.Agents = append(l.Agents, record.Outcome{Harness: a.Harness, Session: a.Session, Dir: a.Dir, Agent: a.Agent, As: r.as(i), Outcome: outcome})
+		l.Agents = append(l.Agents, record.Outcome{Harness: a.Harness, Session: a.Session, Dir: a.Dir, Agent: a.Agent, As: r.as(i), Outcome: r.outcome(i)})
 	}
 	return l
 }
@@ -283,7 +287,7 @@ func (o RestoreOpts) report(p Progress) {
 	}
 }
 
-// restoreLaunch is one step of a restore, walked by ActivateWaiting. It has
+// restoreLaunch is one step of a restore, walked by activateWaiting. It has
 // the deadline a keypress and the bind after it have, so a host that never
 // answers costs the restore one step and not the rest of the walk. raise is
 // whether a window it binds or a terminal window it opens is raised: only the
@@ -376,12 +380,8 @@ func logAgents(r RestoreResult) {
 		return
 	}
 	for i, a := range r.Resumes {
-		outcome := "none"
-		if i < len(r.Agents) {
-			outcome = r.Agents[i].String()
-		}
 		slog.Info("restore agent", "project", r.Project, "target", r.Target, "dry_run", r.dry,
-			"harness", a.Harness, "agent", a.Agent, "as", r.as(i), "session", a.Session, "dir", a.Dir, "outcome", outcome)
+			"harness", a.Harness, "agent", a.Agent, "as", r.as(i), "session", a.Session, "dir", a.Dir, "outcome", r.outcome(i))
 	}
 }
 
@@ -503,7 +503,8 @@ func recorded(s session.Session, p revier.ProjectName, t revier.TargetName) bool
 	return false
 }
 
-func projectNamed(projects []Project, name revier.ProjectName) (Project, bool) {
+// ProjectNamed is the project of that name among projects.
+func ProjectNamed(projects []Project, name revier.ProjectName) (Project, bool) {
 	for _, p := range projects {
 		if p.Name == name {
 			return p, true

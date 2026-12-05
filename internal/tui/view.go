@@ -450,9 +450,7 @@ func (m Model) ready() bool {
 // scratch REVIER_CONFIG_HOME is longer than the list is wide.
 func (m Model) empty() string {
 	th := *m.theme
-	say := func(s lipgloss.Style, text string) string {
-		return s.PaddingLeft(1).Width(m.listWidth()).Render(text)
-	}
+	say := func(s lipgloss.Style, text string) string { return sayIn(s, text, m.listWidth()) }
 	switch {
 	case m.dialog == dialogSessions:
 		return say(th.NameDim, "No saved sessions. "+sessionsBarKey+" saves the projects open now.")
@@ -485,9 +483,7 @@ func sayIn(st lipgloss.Style, text string, w int) string {
 // the assistant is no project of the user's.
 func (m Model) noProjects() string {
 	th := *m.theme
-	say := func(s lipgloss.Style, text string) string {
-		return s.PaddingLeft(1).Width(m.listWidth()).Render(text)
-	}
+	say := func(s lipgloss.Style, text string) string { return sayIn(s, text, m.listWidth()) }
 	where := "projects/<name>.toml under the configuration directory"
 	if root, err := config.Root(); err == nil {
 		where = config.ContractHome(config.ProjectsDir(root)) + "/<name>.toml"

@@ -3,9 +3,7 @@
 //
 // GNOME is the hardest of the compositors to support and the reason wctl
 // exists: it exposes no window list to an outside process, so the extension
-// supplies one. That also makes it the only adapter whose tests need a live
-// logged-in session - wctl talks to a running Shell - which is why
-// docs/TESTING.md confines the manual layer to this package.
+// supplies one.
 //
 // wctl reports no events, so claim-on-appear diffs successive Instances calls
 // on the refresh the TUI already runs. `wctl wait` is no
@@ -154,15 +152,15 @@ func wctlVersion(ctx context.Context, run func(context.Context, ...string) ([]by
 		if err != nil {
 			return doc, fmt.Errorf("wctl is present but not answering: %w", err)
 		}
-		return doc, fmt.Errorf("wctl version --json names no version: revier needs wctl %s or later", minWctlText())
+		return doc, fmt.Errorf("wctl version --json names no version: revier needs wctl %s or later", versionText(minWctl))
 	}
 	if !atLeast(doc.Wctl, minWctl) {
-		return doc, fmt.Errorf("wctl %s is older than %s, the oldest revier drives", doc.Wctl, minWctlText())
+		return doc, fmt.Errorf("wctl %s is older than %s, the oldest revier drives", doc.Wctl, versionText(minWctl))
 	}
 	return doc, nil
 }
 
-func minWctlText() string { return fmt.Sprintf("%d.%d.%d", minWctl[0], minWctl[1], minWctl[2]) }
+func versionText(v [3]int) string { return fmt.Sprintf("%d.%d.%d", v[0], v[1], v[2]) }
 
 // atLeast reports whether a version such as "0.16.0" is oldest or later. A
 // pre-release or build suffix is ignored, and a version that does not parse
@@ -280,7 +278,6 @@ func (h *Host) Open(ctx context.Context, r revier.Realization) (revier.TargetRef
 	// its own, so the hangup of the terminal revier runs in does not reach it.
 	c := exec.Command(r.Launch[0], r.Launch[1:]...)
 	c.Dir = r.Dir
-	c.Stdin, c.Stdout, c.Stderr = nil, nil, nil
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Start(); err != nil {
 		return revier.TargetRef{}, fmt.Errorf("gnome: launch %s: %w", r.Launch[0], err)
@@ -389,13 +386,9 @@ func (h *Host) Focused(ctx context.Context) (revier.TargetRef, error) {
 	return h.decodeFocused(raw)
 }
 
-// noFocus is what wctl 0.16 and older print when no window has the focus:
-// plain text with exit 0, with --json too. wctl 0.17 prints null.
-const noFocus = "No window focused"
-
 func (h *Host) decodeFocused(raw []byte) (revier.TargetRef, error) {
 	trimmed := bytes.TrimSpace(raw)
-	if bytes.Equal(trimmed, []byte("null")) || bytes.Equal(trimmed, []byte(noFocus)) {
+	if bytes.Equal(trimmed, []byte("null")) {
 		// Nothing focused is a normal desktop state, not a failure.
 		return revier.TargetRef{}, nil
 	}

@@ -246,6 +246,15 @@ func shortBindWait(t *testing.T) {
 	t.Cleanup(func() { core.BindWait = was })
 }
 
+// longBindWait makes a press that waits for a window wait an hour, so a
+// press that returns at once is shown to wait for none.
+func longBindWait(t *testing.T) {
+	t.Helper()
+	was := core.BindWait
+	core.BindWait = time.Hour
+	t.Cleanup(func() { core.BindWait = was })
+}
+
 // attachedAfterAction is what the project has attached once an action of it
 // launched and one window appeared on wm, the core's window host: a first
 // settle of the windows there before, then one with the new window.
@@ -255,10 +264,7 @@ func attachedAfterAction(t *testing.T, c *core.Core, wm *hosttest.Fake, p core.P
 	projects := []core.Project{p}
 	c.Ledger = &ledger{st: state.State{Launch: &state.Launch{Project: p.Name, At: now}}}
 	for range 2 {
-		r, err := c.Survey(context.Background(), projects)
-		if err != nil {
-			t.Fatal(err)
-		}
+		r := c.Survey(context.Background(), projects)
 		c.Settle(r, projects, now)
 		if appear.Class != "" {
 			wm.AddInstance(appear)
@@ -387,13 +393,12 @@ func agentsOf(t *testing.T, c *core.Core, p core.Project) []revier.AgentView {
 	return survey(t, c, []core.Project{p}, nil).Views[0].Agents
 }
 
-// openWorkspace is agentProject with its home open on a fresh runtime, holding
-// the given live panels.
-func openWorkspace(t *testing.T, panels ...revier.Panel) (*core.Core, *hosttest.FakeRuntime, core.Project, revier.TargetRef) {
+// openWorkspace is agentProject with its home open on a fresh runtime.
+func openWorkspace(t *testing.T) (*core.Core, *hosttest.FakeRuntime, core.Project, revier.TargetRef) {
 	t.Helper()
 	rt := hosttest.NewRuntime("rt")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
-	ref := rt.Add("session:revier", "", panels...)
+	ref := rt.Add("session:revier", "")
 	return c, rt, prepared(t, agentProject()), ref
 }
 
@@ -491,11 +496,7 @@ func survey(t *testing.T, c *core.Core, projects []core.Project, attached map[re
 	if attached != nil {
 		c.Ledger = attachments(attached)
 	}
-	r, err := c.Survey(context.Background(), projects)
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
-	return r
+	return c.Survey(context.Background(), projects)
 }
 
 // tabProject has a workspace that lists its agent tab, and a ticket viewer
@@ -526,21 +527,6 @@ func tabHosts(t *testing.T) (*hosttest.FakeRuntime, *hosttest.Fake, revier.Targe
 
 func popupArgv(context.Context) []string {
 	return []string{"kitty", "--class", core.PopupClass, "-e", "revier"}
-}
-
-// surfaceTerminal is a window host and a runtime that pair one window with
-// one terminal, as kitty and GNOME do: the terminal's panels are the given
-// ones, and the second is the current one.
-func surfaceTerminal(panels ...revier.Panel) (*hosttest.Fake, *hosttest.FakeRuntime, revier.TargetRef, revier.TargetRef) {
-	wm := hosttest.New("wm")
-	rt := hosttest.NewRuntime("rt")
-	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
-	window := wm.AddInstance(revier.Instance{Title: "work", Class: "kitty", PID: 4000})
-	terminal := rt.AddInstance(revier.Instance{Title: "work", Class: "kitty", PID: 4000, Panels: panels})
-	wm.SetFocus(window)
-	_ = rt.FocusPanel(context.Background(), terminal, panels[len(panels)-1].ID)
-	rt.PanelFocuses = nil
-	return wm, rt, window, terminal
 }
 
 // recording gives the test an event file of its own, and returns what is in
@@ -616,6 +602,31 @@ func keyProject(t *testing.T, name revier.ProjectName) core.Project {
 		},
 	})
 }
+
+// editorWanting is a project whose one target, an editor window, wants the
+// key given.
+func editorWanting(t *testing.T, name revier.ProjectName, key string) core.Project {
+	t.Helper()
+	return prepared(t, revier.Project{Name: name, Path: "/home/user/" + string(name), Targets: []revier.Target{
+		{Name: "editor", Key: key, Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}}},
+	}})
+}
+
+// theShellTool is a desktop before revier installs a key: three custom
+// shortcuts another program wrote, none of them revier's.
+func theShellTool() *hosttest.FakeWriter {
+	return hosttest.NewWriter("gnome",
+		hosttest.Custom("<Alt>space", sessionSelector, "start-session-selector"),
+		hosttest.Custom("<Shift><Control>u", sessionTerminal, "to-session-terminal"),
+		hosttest.Custom("<Shift><Control>o", sessionEditor, "to-editor-window"),
+	)
+}
+
+const (
+	sessionSelector = `sh -lc "$HOME/setup/scripts/sessions/os-fzf-popup.sh"`
+	sessionTerminal = `sh -lc "$HOME/setup/scripts/sessions/os-to-session.sh"`
+	sessionEditor   = `sh -lc "$HOME/setup/scripts/sessions/os-to-editor.sh"`
+)
 
 func benchProjects(n int) []revier.Project {
 	out := make([]revier.Project, n)
@@ -741,4 +752,104 @@ func marked(panel revier.Panel, tab string, target revier.TargetName) revier.Pan
 	}
 	panel.Vars[core.PanelTargetVar] = string(target)
 	return panel
+}
+
+// lastPanelFocus is the panel the runtime was last asked to make current.
+func lastPanelFocus(t *testing.T, rt *hosttest.FakeRuntime) revier.PanelID {
+	t.Helper()
+	if len(rt.PanelFocuses) == 0 {
+		t.Fatal("no panel was focused")
+	}
+	return rt.PanelFocuses[len(rt.PanelFocuses)-1]
+}
+
+// viewedProject is a workspace home of the tabs tickets and agent, with agent
+// active, as the user's config.toml describes one: a tickets tab running a
+// tool, and an agent tab of an agent and a shell.
+func viewedProject() revier.Project {
+	return revier.Project{Name: "revier", Path: "/p", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "session:revier", Match: revier.Match{Title: "^session:revier$"},
+			Tabs: []revier.TargetName{"tickets", "agent"}, Active: "agent"}},
+		{Name: "tickets", Runtime: &revier.Realization{Inside: "home", Launch: []string{"taskmgr-ui"}}},
+		{Name: "agent", Runtime: &revier.Realization{Inside: "home", Panels: []revier.PanelSpec{
+			{Kind: revier.PanelAgent, Command: []string{"claude"}}, {Kind: revier.PanelShell},
+		}}},
+	}}
+}
+
+// osWindowView is FakeView whose windows are OS windows the window host wm
+// lists by the instance's title, as the kitty view's are under GNOME.
+type osWindowView struct {
+	*hosttest.FakeView
+	wm      *hosttest.Fake
+	windows map[string]revier.TargetRef
+}
+
+func (v *osWindowView) Capabilities() revier.Capabilities {
+	return revier.Capabilities{OSWindows: true}
+}
+
+func (v *osWindowView) Show(ctx context.Context, inst revier.Instance, open bool) (bool, error) {
+	opened, err := v.FakeView.Show(ctx, inst, open)
+	if opened {
+		v.windows[inst.Ref.ID] = v.wm.AddInstance(revier.Instance{Title: inst.Title, Class: "kitty"})
+	}
+	return opened, err
+}
+
+func (v *osWindowView) closeWindow(ref revier.TargetRef) {
+	v.CloseWindow(ref)
+	v.wm.Remove(v.windows[ref.ID])
+	delete(v.windows, ref.ID)
+}
+
+// wrapped is the agentProject as a machine that wraps every command in a
+// login shell declares it: the default agent panel runs the named agent
+// claude, and both named agents are zsh wrappers, which no probe reads.
+func wrapped(t *testing.T) core.Project {
+	t.Helper()
+	proj := agentProject()
+	proj.Targets[3].Runtime.Panels[1] = revier.PanelSpec{
+		Kind: revier.PanelAgent, Title: "Claude Code", Agent: "claude",
+		Command: []string{"zsh", "-ilc", `exec agent.sh "$@"`, "zsh"},
+	}
+	p := prepared(t, proj)
+	p.Agents = []core.NamedAgent{
+		{Name: "claude", Command: []string{"zsh", "-ilc", `exec agent.sh "$@"`, "zsh"}},
+		{Name: "dtop", Command: []string{"zsh", "-ilc", `exec dtop "$@"`, "zsh"}},
+	}
+	return p
+}
+
+// placeProject is a project in a directory of its own whose home workspace,
+// the runtime instance titled with its name, lists the tab agent: an agent
+// panel beside a shell.
+func placeProject(t *testing.T, name revier.ProjectName) core.Project {
+	t.Helper()
+	return prepared(t, revier.Project{Name: name, Path: t.TempDir(), Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: string(name), Match: revier.Match{Title: "^" + string(name) + "$"}, Tabs: []revier.TargetName{"agent"}}},
+		{Name: "agent", Runtime: &revier.Realization{
+			Inside: "home", Panels: []revier.PanelSpec{{Kind: revier.PanelAgent}, {Kind: revier.PanelShell}}}},
+	}})
+}
+
+// settleAt surveys the projects and settles the survey at now.
+func settleAt(t *testing.T, c *core.Core, projects []core.Project, now time.Time) *state.State {
+	t.Helper()
+	r := c.Survey(t.Context(), projects)
+	return c.Settle(r, projects, now)
+}
+
+// settling is a core on a ledger, and a function that surveys and settles
+// once at now and returns the state after it.
+func settling(t *testing.T, c *core.Core, l *ledger, now time.Time) func() *state.State {
+	t.Helper()
+	c.Ledger = l
+	projects := []core.Project{prepared(t, project())}
+	return func() *state.State {
+		t.Helper()
+		return settleAt(t, c, projects, now)
+	}
 }

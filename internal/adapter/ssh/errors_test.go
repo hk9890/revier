@@ -39,7 +39,7 @@ func TestClassifyNamesTheCauseAndTheRemedy(t *testing.T) {
 			if !strings.HasPrefix(got, "router: ") || !strings.Contains(got, tc.want) {
 				t.Errorf("classify = %q, want the host and %q", got, tc.want)
 			}
-			if strings.Contains(got, "revier list --json") && tc.name != "git host" {
+			if strings.Contains(got, "revier list --json") {
 				t.Errorf("classify = %q, want no command in a known failure", got)
 			}
 		})

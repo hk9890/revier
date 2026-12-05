@@ -6,7 +6,6 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -28,16 +27,13 @@ func TestDoctorSaysTheHcCoreEndsAtTheLastLogout(t *testing.T) {
 		{"kitty", "no", false},
 	} {
 		kittyOnPath(t, true)
-		bin := os.Getenv("PATH")
 		for name, body := range map[string]string{
 			"herdr-core":  "exit 1",
 			"systemd-run": "exit 0",
 			"systemctl":   "exit 0",
 			"loginctl":    "echo " + c.linger,
 		} {
-			if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-				t.Fatal(err)
-			}
+			onPath(t, name, body)
 		}
 		configRoot(t, "[hosts]\nruntime = [\""+c.runtime+"\"]\nwindow = [\"none\"]\n", map[string]string{"sound.toml": sound})
 		var out strings.Builder

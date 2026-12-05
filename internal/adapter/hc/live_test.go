@@ -5,6 +5,7 @@
 package hc_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -212,14 +213,7 @@ func TestTheCoreOpenStartsHasNoneOfTheTerminalsOwnEnvironment(t *testing.T) {
 // an environment of its own, as the manager does, and only that.
 func TestTheCoreStartsAsAServiceWithTheManagersEnvironment(t *testing.T) {
 	h := world(t)
-	name, err := hc.Program()
-	if err != nil {
-		t.Fatal(err)
-	}
-	bin, err := exec.LookPath(name)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bin := hcPath(t)
 	fake, argv := t.TempDir(), filepath.Join(t.TempDir(), "argv")
 	var manager []string
 	for _, v := range []string{"PATH", "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "SHELL"} {
@@ -334,14 +328,7 @@ grep -qx "$unit" '` + units + `'
 // core's PATH alone opens.
 func TestAProgramOnTheStartedCoresPATHAloneOpens(t *testing.T) {
 	h := world(t)
-	name, err := hc.Program()
-	if err != nil {
-		t.Fatal(err)
-	}
-	bin, err := exec.LookPath(name)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bin := hcPath(t)
 	coreOnly, wrapper := t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(coreOnly, "coreonly"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
 		t.Fatal(err)
@@ -432,12 +419,7 @@ func TestClosePanelThenClose(t *testing.T) {
 	if got, err := h.Instances(c); err != nil || len(got) != 0 {
 		t.Errorf("after Close = %+v, %v; want none", got, err)
 	}
-	var list struct {
-		Terminals []any `json:"terminals"`
-	}
-	if err := h.Request(c, "terminal.list", map[string]bool{"all": true}, &list); err != nil || len(list.Terminals) != 0 {
-		t.Errorf("records left = %+v, %v; want none", list.Terminals, err)
-	}
+	noRecords(t, c, h)
 }
 
 // A panel's command that ends leaves its terminal finished, for the window
@@ -501,6 +483,12 @@ func TestCloseOfAnInstanceWithAnEndedPanelLeavesNoRecord(t *testing.T) {
 	if err := h.Close(c, ref); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
+	noRecords(t, c, h)
+}
+
+// noRecords checks that the core keeps no terminal record, live or finished.
+func noRecords(t *testing.T, c context.Context, h *hc.Host) {
+	t.Helper()
 	var list struct {
 		Terminals []any `json:"terminals"`
 	}
@@ -536,12 +524,7 @@ func TestAPanelThatDoesNotStartFailsTheOpenAndLeavesNothing(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "is not on PATH") {
 		t.Errorf("Open = %v, want the program named as not on PATH", err)
 	}
-	var list struct {
-		Terminals []any `json:"terminals"`
-	}
-	if err := h.Request(c, "terminal.list", map[string]bool{"all": true}, &list); err != nil || len(list.Terminals) != 0 {
-		t.Errorf("records left = %+v, %v; want none", list.Terminals, err)
-	}
+	noRecords(t, c, h)
 }
 
 // The attach names a terminal the core knows by that name.

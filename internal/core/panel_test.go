@@ -114,7 +114,7 @@ func TestAPressOnTheCurrentTabReturnsToHome(t *testing.T) {
 	if res.Target != "home" {
 		t.Errorf("target = %s, want home", res.Target)
 	}
-	if last := rt.PanelFocuses[len(rt.PanelFocuses)-1]; last != "1" {
+	if last := lastPanelFocus(t, rt); last != "1" {
 		t.Errorf("last panel focus = %s, want the workspace's own panel", last)
 	}
 	if len(rt.Tabs) != 1 {
@@ -141,7 +141,7 @@ func TestAReturnHomeLandsInTheFirstPanelOfTheMarkedTab(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Go: %v", err)
 	}
-	if last := rt.PanelFocuses[len(rt.PanelFocuses)-1]; res.Target != "home" || last != "agent" {
+	if last := lastPanelFocus(t, rt); res.Target != "home" || last != "agent" {
 		t.Errorf("result = %+v with panel %s focused, want home at its agent panel", res, last)
 	}
 }
@@ -187,7 +187,7 @@ func TestTheMarkSetOnOpenIsWhereAReturnHomeLands(t *testing.T) {
 			t.Fatalf("Go(tickets): %v", err)
 		}
 	}
-	if last := rt.PanelFocuses[len(rt.PanelFocuses)-1]; last != marked {
+	if last := lastPanelFocus(t, rt); last != marked {
 		t.Errorf("last panel focus = %s, want the marked panel %s", last, marked)
 	}
 }
@@ -247,7 +247,7 @@ func TestAReturnHomeLandsInTheMarkedPanel(t *testing.T) {
 			if res.Target != "home" {
 				t.Fatalf("target = %s, want the press on the current tab to go home", res.Target)
 			}
-			if last := rt.PanelFocuses[len(rt.PanelFocuses)-1]; last != tc.want {
+			if last := lastPanelFocus(t, rt); last != tc.want {
 				t.Errorf("last panel focus = %s, want %s", last, tc.want)
 			}
 		})
@@ -273,10 +273,7 @@ func TestATabOnARuntimeWithoutTabsIsAnError(t *testing.T) {
 		t.Errorf("opened %d, want none: a window the user did not ask for is not the fallback", len(rt.Opened))
 	}
 
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	if tv := report.Views[0].Targets[1]; tv.Available {
 		t.Errorf("tickets = %+v, want unavailable", tv)
 	}
@@ -291,10 +288,7 @@ func TestTheSurveyReportsAnOpenTabOnce(t *testing.T) {
 	}}}
 	p := prepared(t, tabProject())
 
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	if tv := report.Views[0].Targets[1]; !tv.Available || !tv.Ref.IsZero() {
 		t.Errorf("tickets before = %+v, want available and not open", tv)
 	}
@@ -302,10 +296,7 @@ func TestTheSurveyReportsAnOpenTabOnce(t *testing.T) {
 	if _, err := press(context.Background(), c, p, "tickets"); err != nil {
 		t.Fatalf("Go: %v", err)
 	}
-	report, err = c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report = c.Survey(context.Background(), []core.Project{p})
 	v := report.Views[0]
 	if v.Targets[1].Ref != v.Home {
 		t.Errorf("tickets ref = %v, want the workspace %v", v.Targets[1].Ref, v.Home)
@@ -328,10 +319,7 @@ func TestASessionRecordsATabAfterItsInstance(t *testing.T) {
 	)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, proj)})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, proj)})
 	s, _ := c.Session(context.Background(), report)
 	targets := s.Projects[0].Targets
 	if len(targets) != 2 || targets[0].Name != "home" || targets[1].Name != "tickets" {
@@ -365,13 +353,9 @@ func TestAnAgentAddressedByATabIsTheTabsPanel(t *testing.T) {
 // agent of that tab alone, whichever of its panels the agent is, while the
 // workspace around it also holds the agent of an agent tab and names two.
 func TestAnAgentAddressedByAPanelTabIsThatTabsAgent(t *testing.T) {
-	inTab := func(p revier.Panel) revier.Panel {
-		p.Vars = map[string]string{core.PanelTargetVar: "agent"}
-		return p
-	}
 	for name, tab := range map[string][]revier.Panel{
-		"the agent declared first": {inTab(agentPanel("1", "idle")), inTab(shellPanel("2"))},
-		"the shell declared first": {inTab(shellPanel("2")), inTab(agentPanel("1", "idle"))},
+		"the agent declared first": {marked(agentPanel("1", "idle"), "", "agent"), marked(shellPanel("2"), "", "agent")},
+		"the shell declared first": {marked(shellPanel("2"), "", "agent"), marked(agentPanel("1", "idle"), "", "agent")},
 	} {
 		rt := hosttest.NewRuntime("kitty")
 		rt.Add("session:revier", "kitty", append(tab, agentPanel("3", "busy"), shellPanel("4"))...)
@@ -404,11 +388,9 @@ func TestAnAgentAddressedByAPanelTabIsFoundWithoutItsMark(t *testing.T) {
 		p.Tab = tab
 		return p
 	}
-	marked := shellPanel("2")
-	marked.Vars = map[string]string{core.PanelTargetVar: "agent"}
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("session:revier", "kitty",
-		inRuntimeTab(agentPanel("1", "idle"), "7"), inRuntimeTab(marked, "7"),
+		inRuntimeTab(agentPanel("1", "idle"), "7"), marked(shellPanel("2"), "7", "agent"),
 		inRuntimeTab(agentPanel("3", "busy"), "8"), inRuntimeTab(shellPanel("4"), "8"))
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
 
@@ -428,10 +410,7 @@ func TestAnAgentInATabNoTargetRecordsStaysWithItsInstance(t *testing.T) {
 	rt.Add("session:revier", "kitty", agent("1", "abc-123", ""), stale)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, tabProject())})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, tabProject())})
 	s, _ := c.Session(context.Background(), report)
 	if home := s.Projects[0].Targets[0]; len(home.Agents) != 2 || home.Agents[1].Session != "old-7" {
 		t.Errorf("home = %+v, want both agents of its instance", home)
@@ -469,10 +448,7 @@ func TestATabTargetsAgentIsRecordedOnceAndNotResumed(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	p := prepared(t, tabProject())
 
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	s, gaps := c.Session(context.Background(), report)
 	targets := s.Projects[0].Targets
 	if len(targets) != 2 || len(targets[0].Agents) != 1 || targets[0].Agents[0].Session != "abc-123" {
@@ -516,12 +492,8 @@ func TestATabTargetsAgentIsRecordedOnceAndNotResumed(t *testing.T) {
 // address the survey gives names its agent back, the tab's and the
 // workspace's.
 func TestATabsAgentIsAddressedThroughTheTab(t *testing.T) {
-	inTab := func(p revier.Panel) revier.Panel {
-		p.Vars = map[string]string{core.PanelTargetVar: "agent"}
-		return p
-	}
 	rt := hosttest.NewRuntime("kitty")
-	rt.Add("session:revier", "kitty", inTab(agentPanel("1", "idle")), inTab(shellPanel("2")), agentPanel("3", "busy"))
+	rt.Add("session:revier", "kitty", marked(agentPanel("1", "idle"), "", "agent"), marked(shellPanel("2"), "", "agent"), agentPanel("3", "busy"))
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
 	p := prepared(t, listedTabsProject(""))
 

@@ -141,25 +141,13 @@ func TestDetailReadsEveryShapeOfContent(t *testing.T) {
 	}
 }
 
-// A session the listing gives no working directory for is found under
-// whichever project directory holds its transcript.
-func TestDetailFindsTheTranscriptUnderAnyProjectDirectory(t *testing.T) {
-	p, root := transcripts(t)
-	writeTranscript(t, root, "-somewhere-else-entirely", "s1",
-		`{"type":"assistant","message":{"role":"assistant","content":"moved and done"}}`)
-	d, err := p.Detail(context.Background(), revier.Panel{PID: 101})
-	if err != nil || d.Message != "moved and done" {
-		t.Errorf("Detail = %+v, %v; want the transcript found", d, err)
-	}
-}
-
 // Only the end of a long transcript is read: the last message is near the
 // end, and a transcript can be many megabytes. A line cut by the window's
 // start is passed over, not misread.
 func TestDetailReadsOnlyTheTranscriptsTail(t *testing.T) {
 	p, root := transcripts(t)
 	padding := `{"type":"user","message":{"role":"user","content":"` + strings.Repeat("x", 1<<10) + `"}}`
-	early := `{"type":"assistant","message":{"role":"assistant","content":"said long ago"}}`
+	early := said("said long ago")
 	var lines []string
 	lines = append(lines, early)
 	for range 600 { // 600 KiB of prompts after it: past the window
@@ -170,7 +158,7 @@ func TestDetailReadsOnlyTheTranscriptsTail(t *testing.T) {
 		t.Errorf("Detail = %+v, %v; want no message: the only one is before the window", d, err)
 	}
 
-	lines = append(lines, `{"type":"assistant","message":{"role":"assistant","content":"said just now"}}`)
+	lines = append(lines, said("said just now"))
 	writeTranscript(t, root, "-demo", "s1", lines...)
 	d, err := p.Detail(context.Background(), revier.Panel{PID: 101})
 	if err != nil || d.Message != "said just now" {

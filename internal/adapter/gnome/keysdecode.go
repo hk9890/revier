@@ -188,8 +188,6 @@ func gvariantString(s string) string {
 	for i := 0; i < len(body); i++ {
 		if body[i] == '\\' && i+1 < len(body) {
 			i++
-			out.WriteByte(body[i])
-			continue
 		}
 		out.WriteByte(body[i])
 	}

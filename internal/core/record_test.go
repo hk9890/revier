@@ -32,10 +32,7 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 	var saw []record.Line
 	step := func(what string) {
 		t.Helper()
-		r, err := c.Survey(ctx, projects)
-		if err != nil {
-			t.Fatal(err)
-		}
+		r := c.Survey(ctx, projects)
 		c.Settle(r, projects, time.Now())
 		seen := c.SeenHere(r, l.State().Attached)
 		at := time.Now()
@@ -63,10 +60,7 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 
 	editor := landed(t, c, "editor")
 	wm.SetInstancesErr(errors.New("wctl list: timeout"))
-	r, err := c.Survey(ctx, projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := c.Survey(ctx, projects)
 	at := time.Now()
 	saw = append(saw, observer.Saw(c.SeenHere(r, nil), at)...)
 	got := machineHere(t, record.Replay(append(slices.Clone(saw), l.noted()...), at))
@@ -141,10 +135,7 @@ func TestSeenThereLeavesOutAHostNotAsked(t *testing.T) {
 	if len(got) != 1 || got[0].Machine != "buildbox" {
 		t.Errorf("SeenThere = %+v, want buildbox alone", got)
 	}
-	local, err := c.SurveyLocal(ctx, projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	local := c.SurveyLocal(ctx, projects)
 	if got := c.SeenThere(local); len(got) != 0 {
 		t.Errorf("SeenThere of a survey that asked no host = %+v, want none", got)
 	}

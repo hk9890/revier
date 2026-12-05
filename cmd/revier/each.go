@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -65,13 +66,7 @@ func cmdEach(w io.Writer, args []string) error {
 
 	// The command follows `--`, always. A command's own flags then cannot be
 	// read as revier's, and `revier each log` cannot be read as a command.
-	sep := -1
-	for i, a := range args {
-		if a == "--" {
-			sep = i
-			break
-		}
-	}
+	sep := slices.Index(args, "--")
 	if sep < 0 || sep == len(args)-1 {
 		fmt.Fprint(os.Stderr, eachUsage)
 		return errors.New("each: the command goes after --")

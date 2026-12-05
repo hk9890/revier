@@ -2,7 +2,6 @@ package tui
 
 import (
 	"charm.land/bubbles/v2/list"
-	"charm.land/bubbles/v2/viewport"
 )
 
 // The list component pages: its cursor walks to the bottom of a page and the
@@ -19,8 +18,7 @@ import (
 // rather than one screen of them: ninety projects is a hundred and eighty
 // lines, which is a rounding error next to the survey that produced them.
 func (m *Model) syncBody() {
-	// The new-project and config screens have no list rows: the body is
-	// their own text.
+	// A screen with no list rows draws its own text in the body.
 	switch m.dialog {
 	case dialogNew:
 		// It has no pane beside it, so it is wider than the list it
@@ -177,8 +175,6 @@ const startContext = 10
 func (m *Model) place(top, height int) {
 	m.body.SetYOffset(max(top-startContext*height, top+height-m.body.Height(), 0))
 }
-
-func newBody() viewport.Model { return viewport.New() }
 
 // listWidth is the room the list has once the detail pane has taken its
 // share: none, while the pane stands in the list's place.

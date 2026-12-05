@@ -43,10 +43,7 @@ func TestSurveyReportsARefusedTargetWithItsReason(t *testing.T) {
 	win := hosttest.New("win")
 	c := &core.Core{Runtime: rt, View: rt, Window: win}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, refusing())})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, refusing())})
 	v := report.Views[0]
 	by := viewByName(v)
 
@@ -57,7 +54,6 @@ func TestSurveyReportsARefusedTargetWithItsReason(t *testing.T) {
 	if !strings.Contains(web.Reason, "absent") {
 		t.Errorf("Reason = %q, want the template key that is missing", web.Reason)
 	}
-	// The others are untouched: this is the whole point of the change.
 	if !by["editor"].Available || !by["diff"].Available {
 		t.Errorf("the sound targets should still resolve: %+v", v.Targets)
 	}
@@ -73,10 +69,7 @@ func TestAMissingHostIsNotAReason(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	c := &core.Core{Runtime: rt, View: rt} // no window host
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, project())})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
 	editor := viewByName(report.Views[0])["editor"]
 	if editor.Available {
 		t.Fatal("editor is window-only and no window host is configured")
@@ -115,10 +108,7 @@ func TestSurveyListsAnInvalidProject(t *testing.T) {
 	p := core.PrepareProject(revier.Project{Name: "broken"})
 	p.Invalid = errors.New("demo.toml: expected a key at line 2")
 
-	report, err := c.Survey(context.Background(), []core.Project{p})
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := c.Survey(context.Background(), []core.Project{p})
 	if len(report.Views) != 1 {
 		t.Fatalf("%d views, want the invalid project listed", len(report.Views))
 	}

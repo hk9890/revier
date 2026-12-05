@@ -5,13 +5,10 @@
 package main
 
 import (
-	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
-
-	"github.com/hk9890/revier/internal/adapter/hc"
 )
 
 // Three processes open one closed project at once, and one instance runs.
@@ -28,7 +25,6 @@ func TestConcurrentOpensOfAClosedProjectLaunchOneInstance(t *testing.T) {
 	for i := range 3 {
 		wg.Go(func() {
 			cmd := exec.Command(bin, "open", "demo")
-			cmd.Env = os.Environ()
 			outs[i], errs[i] = cmd.CombinedOutput()
 		})
 	}
@@ -39,17 +35,14 @@ func TestConcurrentOpensOfAClosedProjectLaunchOneInstance(t *testing.T) {
 		}
 	}
 
-	instances, err := (&hc.Host{Socket: liveSocket}).Instances(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	listed := instances(t)
 	homes := 0
-	for _, inst := range instances {
+	for _, inst := range listed {
 		if inst.Title == "home" {
 			homes++
 		}
 	}
 	if homes != 1 {
-		t.Errorf("%d home instances of %d listed, want one: %+v", homes, len(instances), instances)
+		t.Errorf("%d home instances of %d listed, want one: %+v", homes, len(listed), listed)
 	}
 }

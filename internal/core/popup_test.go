@@ -135,7 +135,7 @@ func TestHidePopupHidesTheOpenPopup(t *testing.T) {
 }
 
 // Without a window host that can hide, or with no popup open, the hide is
-// refused, and the surface exits the way it did before hiding existed.
+// refused, and the surface exits.
 func TestHidePopupIsRefusedWithNothingToHide(t *testing.T) {
 	if err := (&core.Core{}).HidePopup(context.Background()); !errors.Is(err, core.ErrNoPopupHost) {
 		t.Errorf("no window host: err = %v, want ErrNoPopupHost", err)
@@ -441,4 +441,19 @@ func TestPopupDoesNotLaunchWithoutTheWorkarea(t *testing.T) {
 	if len(wm.Opened) != 0 {
 		t.Errorf("opened = %v, want nothing", wm.Opened)
 	}
+}
+
+// surfaceTerminal is a window host and a runtime that pair one window with
+// one terminal, as kitty and GNOME do: the terminal's panels are the given
+// ones, and the second is the current one.
+func surfaceTerminal(panels ...revier.Panel) (*hosttest.Fake, *hosttest.FakeRuntime, revier.TargetRef, revier.TargetRef) {
+	wm := hosttest.New("wm")
+	rt := hosttest.NewRuntime("rt")
+	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
+	window := wm.AddInstance(revier.Instance{Title: "work", Class: "kitty", PID: 4000})
+	terminal := rt.AddInstance(revier.Instance{Title: "work", Class: "kitty", PID: 4000, Panels: panels})
+	wm.SetFocus(window)
+	_ = rt.FocusPanel(context.Background(), terminal, panels[len(panels)-1].ID)
+	rt.PanelFocuses = nil
+	return wm, rt, window, terminal
 }

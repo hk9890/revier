@@ -102,7 +102,7 @@ func TestListOfKnownAndUnknownNamesListsTheKnown(t *testing.T) {
 	var out bytes.Buffer
 	a.out = &out
 	_, err := stderrOf(t, func() error { return cmdList(ctx, a, []string{"--json", "zzzz-no-such-project"}) })
-	if !errors.Is(err, errNoProjectNamed) || out.Len() != 0 {
+	if !errors.Is(err, errNoProjectNamed) || !strings.Contains(err.Error(), `"zzzz-no-such-project"`) || out.Len() != 0 {
 		t.Errorf("list of an unknown name alone: err = %v, stdout = %q; want the failure and nothing", err, out.String())
 	}
 }

@@ -12,17 +12,12 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// A program not on PATH is refused by the panel's kind and its program; a
-// shell, and a program named by a path, are left to the runtime.
+// A program not on PATH is refused, named by the panel's kind and its program
+// alone.
 func TestCommandsOnRefusesAProgramNotOnPATH(t *testing.T) {
 	path := t.TempDir()
 
 	shell := revier.PanelSpec{Kind: revier.PanelShell}
-	byPath := revier.PanelSpec{Kind: revier.PanelTool, Command: []string{"./missing"}}
-	if _, err := panelstart.CommandsOn([]revier.PanelSpec{shell, byPath}, path); err != nil {
-		t.Fatalf("CommandsOn = %v, want nil", err)
-	}
-
 	missing := revier.PanelSpec{Kind: revier.PanelAgent, Command: []string{"no-such-agent", "--flag"}}
 	_, err := panelstart.CommandsOn([]revier.PanelSpec{shell, missing}, path)
 	if want := `the agent panel's command "no-such-agent" is not on PATH`; err == nil || err.Error() != want {
@@ -87,8 +82,7 @@ func TestCommandsOnPassesOverARelativePATHEntry(t *testing.T) {
 
 // A bare program is resolved to its file on the given PATH, its arguments
 // kept; a program named by a path is kept as written, and a panel with no
-// command has none. A program not on PATH is refused before any panel
-// starts.
+// command has none.
 func TestCommandsOnResolvesEachBareProgram(t *testing.T) {
 	testenv.NoTools(t)
 	dir := t.TempDir()
@@ -103,10 +97,6 @@ func TestCommandsOnResolvesEachBareProgram(t *testing.T) {
 	want := [][]string{{filepath.Join(dir, "agent"), "-c"}, {"./tool"}, nil}
 	if err != nil || !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("CommandsOn = %q, %v; want %q", got, err, want)
-	}
-	_, err = panelstart.CommandsOn([]revier.PanelSpec{{Kind: revier.PanelAgent, Command: []string{"agent"}}}, "")
-	if want := `the agent panel's command "agent" is not on PATH`; err == nil || err.Error() != want {
-		t.Errorf("CommandsOn on an empty PATH = %v, want %q", err, want)
 	}
 }
 

@@ -113,7 +113,6 @@ func cmdTag(w io.Writer, args []string) error {
 	// An empty word is refused: read as no --match, a script's empty
 	// variable would tag the project the directory resolves to.
 	var word string
-	match := &word
 	fs.Func("match", "every project whose name, directory, repository or name on a link's host holds this word", func(value string) error {
 		if value == "" {
 			return errors.New("it names no word")
@@ -150,7 +149,7 @@ func cmdTag(w io.Writer, args []string) error {
 		}
 		set = append(set, t)
 	}
-	selects := len(selector) > 0 || *match != ""
+	selects := len(selector) > 0 || word != ""
 	if *project != "" && selects {
 		return errors.New("usage: revier tag -p <name> takes no -t and no --match")
 	}
@@ -164,7 +163,7 @@ func cmdTag(w io.Writer, args []string) error {
 		return err
 	}
 	warnProblems(cfg, projects)
-	picks, err := tagPicks(projects, *project, selector, *match, selects)
+	picks, err := tagPicks(projects, *project, selector, word, selects)
 	if err != nil {
 		return err
 	}

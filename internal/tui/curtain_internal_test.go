@@ -3,7 +3,6 @@ package tui
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -19,29 +18,16 @@ import (
 )
 
 // curtainOn is a curtain on a real socket, sized as a monitor, and the
-// server at the other end. The runtime directory is the test's own and short
-// enough for a socket path.
+// server at the other end.
 func curtainOn(t *testing.T, main bool) (curtainModel, *curtain.Server) {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "rc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv("XDG_RUNTIME_DIR", dir)
-	s, err := curtain.Listen()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(s.Close)
+	s := curtainServer(t)
 	c, err := curtain.Dial(s.Path())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(c.Close)
-	m := NewCurtain(c, main, theme.Default()).(curtainModel)
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
-	return next.(curtainModel), s
+	return sized(NewCurtain(c, main, theme.Default()).(curtainModel), 160, 40), s
 }
 
 // shown is the curtain after it took st as the surface sent it.

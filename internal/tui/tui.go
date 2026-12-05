@@ -273,7 +273,7 @@ func New(c *core.Core, projects []core.Project, stateRoot string, cfg *config.Co
 		ainput: newPrompt(th, agentPlaceholder), afield: -1,
 		agents: new(newAgentScreen(th)),
 		create: new(newCreateScreen(th)),
-		body:   newBody(),
+		body:   viewport.New(),
 		config: new(newConfigScreen(th, cfg)),
 		status: newStatuses(cfg.Statuses()),
 		proj:   new(newProjectScreen(th)),
@@ -371,9 +371,8 @@ type reloadedMsg struct {
 	assisted bool // read after the assistant, whose user is back to read the result
 }
 
-// reloadFiles reads the configuration again. Every press used to load it,
-// since the popup exited on Esc; a popup that hides must read it on the
-// raise, or a project added from a terminal is missing until it quits.
+// reloadFiles reads the configuration again. A popup that hides must read it
+// on the raise, or a project added from a terminal is missing until it quits.
 func reloadFiles() tea.Msg { return readFiles() }
 
 // readFiles is one read of config.toml and every project file.
@@ -435,7 +434,6 @@ func (m *Model) reloadViews() {
 // surveyMsg is one survey's answer.
 type surveyMsg struct {
 	report core.Report
-	err    error
 	look   int // Model.look when the survey started
 }
 
@@ -620,15 +618,13 @@ func (m Model) Survey() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
 		defer cancel()
-		report, err := c.SurveyLocal(ctx, projects)
-		if err == nil {
-			// The agents here. A link's are recorded when its host answers.
-			// The surface is the one caller, so no "agent session" event is
-			// written while none runs, or while a hidden popup surveys
-			// nothing.
-			events.Sessions(report.Views)
-		}
-		return surveyMsg{report: report, err: err, look: look}
+		report := c.SurveyLocal(ctx, projects)
+		// The agents here. A link's are recorded when its host answers.
+		// The surface is the one caller, so no "agent session" event is
+		// written while none runs, or while a hidden popup surveys
+		// nothing.
+		events.Sessions(report.Views)
+		return surveyMsg{report: report, look: look}
 	}
 }
 
@@ -894,8 +890,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // loggedAlready reports a message whose error the operation behind it has
 // logged: a press, a bind, a focus, an action, a clone, or a close that found
 // nothing to close. Every other error set on m.err - a form refused, a file
-// that did not load - is logged by Update. A failed survey is shown from
-// m.surveyErr and logged by core.SurveyLocal.
+// that did not load - is logged by Update. A host that failed a survey is
+// shown from m.surveyErr.
 func loggedAlready(msg tea.Msg) bool {
 	switch msg.(type) {
 	case actedMsg, restoredMsg, savedMsg, shutdownMsg, clonedMsg, closePlannedMsg:
@@ -930,24 +926,20 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, mirrorTick(m.mirrorEvery(), m.mirror.gen)
 	case surveyMsg:
 		m.surveying, m.mirror.held = false, false
-		m.surveyErr = msg.err
-		var seen tea.Cmd
-		if msg.err == nil {
-			// A host that could not list degraded the survey rather than
-			// failing it: the view stands, and the footer says which host.
-			m.surveyErr = msg.report.HostErr()
-			// What the survey settles in state - prune, claim, expire - is
-			// the core's, on the state on disk: the launch may have been
-			// written by another process.
-			m.keep(m.core.Settle(msg.report, m.projects, time.Now()))
-			m.local, m.surveyed = msg.report, true
-			m.show()
-			seen = m.observe(nil)
-			// The desktop hid the popup while it had no focus: it stops
-			// surveying, as after Esc.
-			if msg.look == m.look && m.blurred && m.takesHide() && msg.report.PopupMinimized() {
-				m.hiddenByDesktop()
-			}
+		// A host that could not list degraded the survey rather than
+		// failing it: the view stands, and the footer says which host.
+		m.surveyErr = msg.report.HostErr()
+		// What the survey settles in state - prune, claim, expire - is
+		// the core's, on the state on disk: the launch may have been
+		// written by another process.
+		m.keep(m.core.Settle(msg.report, m.projects, time.Now()))
+		m.local, m.surveyed = msg.report, true
+		m.show()
+		seen := m.observe(nil)
+		// The desktop hid the popup while it had no focus: it stops
+		// surveying, as after Esc.
+		if msg.look == m.look && m.blurred && m.takesHide() && msg.report.PopupMinimized() {
+			m.hiddenByDesktop()
 		}
 		// Hidden, nobody reads the answer, and the chain ends here, and with
 		// it the rounds of the linked hosts that a survey starts: a round
@@ -1473,7 +1465,7 @@ func (m Model) selected() (revier.ProjectView, bool) {
 }
 
 func (m Model) project(name revier.ProjectName) (core.Project, bool) {
-	return projectNamed(m.projects, name)
+	return core.ProjectNamed(m.projects, name)
 }
 
 // targetRow is one row of the pane's Targets section: a declared target, or an

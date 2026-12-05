@@ -356,8 +356,7 @@ type Resumable interface {
 // probes on this machine asks it too, and marks a conversation it does not
 // keep, as one never prompted, so a restore that still finds it not kept does
 // not say it is gone. What a surface last saw asks no probe and marks none.
-// A Resumable probe that is
-// no Holder has every conversation resumed, as it did before Holder existed.
+// A Resumable probe that is no Holder has every conversation resumed.
 type Holder interface {
 	// Holds reports whether the harness still keeps the conversation, the
 	// agent having worked in dir, so a resume of it opens it.

@@ -92,12 +92,6 @@ func stop(h *hc.Host) {
 	}
 }
 
-func ctx(t *testing.T) context.Context {
-	c, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	t.Cleanup(cancel)
-	return c
-}
-
 // waitFor polls the listing until ok accepts it: hc reads a terminal's
 // foreground process about twice a second.
 func waitFor(t *testing.T, h *hc.Host, ok func([]revier.Instance) bool) []revier.Instance {
@@ -122,22 +116,6 @@ func waitFor(t *testing.T, h *hc.Host, ok func([]revier.Instance) bool) []revier
 func press(ctx context.Context, c *core.Core, p core.Project, name revier.TargetName) (core.Result, error) {
 	_, res, err := c.ActivateWaiting(ctx, p, name, nil)
 	return res, err
-}
-
-// listing is the instance's panels as hc lists them, in its order.
-func listing(t *testing.T, h *hc.Host, ref revier.TargetRef) []revier.Panel {
-	t.Helper()
-	instances, err := h.Instances(ctx(t))
-	if err != nil {
-		t.Fatalf("Instances: %v", err)
-	}
-	for _, in := range instances {
-		if in.Ref == ref {
-			return in.Panels
-		}
-	}
-	t.Fatalf("no instance %s: %+v", ref.ID, instances)
-	return nil
 }
 
 // waitForRecords waits until the states of the instance's records, live or
@@ -178,4 +156,25 @@ func windowCmd(script string, argv []string) *exec.Cmd {
 		quoted[i] = shell.Quote(a)
 	}
 	return exec.Command(script, "-qec", strings.Join(quoted, " "), "/dev/null")
+}
+
+func tabCount(panels []revier.Panel) int {
+	tabs := map[string]bool{}
+	for _, p := range panels {
+		tabs[p.Tab] = true
+	}
+	return len(tabs)
+}
+
+// hcPath is the hc binary a window names by its path.
+func hcPath(t *testing.T) string {
+	t.Helper()
+	bin, err := hc.Program()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bin, err = exec.LookPath(bin); err != nil {
+		t.Fatal(err)
+	}
+	return bin
 }

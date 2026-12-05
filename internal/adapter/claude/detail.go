@@ -59,7 +59,7 @@ func (p *Probe) Detail(_ context.Context, panel revier.Panel) (revier.AgentDetai
 		return revier.AgentDetail{}, fmt.Errorf("%w: %w", revier.ErrDetailPending, kept.err)
 	}
 	s, ok := kept.sessions[panel.PID]
-	if !ok || panel.PID == 0 || s.SessionID == "" {
+	if !ok || s.SessionID == "" {
 		return revier.AgentDetail{}, fmt.Errorf("%w: pid %d is in no listed session", revier.ErrNoDetail, panel.PID)
 	}
 	path, info, err := p.transcript(s)

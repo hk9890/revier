@@ -45,13 +45,3 @@ func (m Model) surface() surface {
 		curtain: m.curtain,
 	}
 }
-
-// projectNamed is the project of that name among projects.
-func projectNamed(projects []core.Project, name revier.ProjectName) (core.Project, bool) {
-	for _, p := range projects {
-		if p.Name == name {
-			return p, true
-		}
-	}
-	return core.Project{}, false
-}

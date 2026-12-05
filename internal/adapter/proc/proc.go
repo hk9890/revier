@@ -11,12 +11,9 @@
 // The host lists and does nothing else. What it lists is shown in a terminal
 // elsewhere, so there is nothing here to open or to focus.
 //
-// The package is also the one reader of a process's parent and terminal on
-// this machine: Parent, which the kitty host walks a window's processes with,
-// PeerPID and ServerPATH, the hc core behind its socket and the PATH it
-// starts a program with, RunsUnder, the panels a shutdown closes last, and AgentSessionVars,
-// TerminalVars, CommandVars, WithoutAgentSession, Without and Cleared, what
-// the hc host keeps from the programs its core starts.
+// The package is also the one reader of a process's parent, environment and
+// peer on this machine, for the kitty and hc hosts and the order of a
+// shutdown.
 package proc
 
 import (
@@ -420,22 +417,6 @@ func PeerPID(conn *net.UnixConn) (int, error) {
 		return 0, credErr
 	}
 	return int(cred.Pid), nil
-}
-
-// Dir is the working directory of the first of pids that /proc shows one
-// for, or "" where it shows none: the foreground process's, else the
-// panel's own, since /proc hides the directory of a process another user
-// runs, such as sudo.
-func Dir(pids ...int) string { return DirIn("/proc", pids...) }
-
-// DirIn is Dir from the /proc tree at root, which a test replaces.
-func DirIn(root string, pids ...int) string {
-	for _, pid := range pids {
-		if dir, err := os.Readlink(filepath.Join(root, strconv.Itoa(pid), "cwd")); err == nil {
-			return dir
-		}
-	}
-	return ""
 }
 
 // RunsUnder reports a panel the calling process runs under: the panel's

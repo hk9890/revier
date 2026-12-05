@@ -21,7 +21,7 @@ func TestAWriteKeepsCRLFLineEnds(t *testing.T) {
 	if _, err := config.SetProjectValue(file, "git_url", "git@github.com:o/demo.git", config.Inherited{}); err != nil {
 		t.Fatal(err)
 	}
-	got := readTagFile(t, file)
+	got := read(t, file)
 	if strings.Count(got, "\n") != strings.Count(got, "\r\n") {
 		t.Errorf("file has a line end that is not CRLF:\n%q", got)
 	}
@@ -50,7 +50,7 @@ func TestAWriteLeavesAMixedFileMixed(t *testing.T) {
 	if _, err := config.WriteTags(file, []core.Tag{{Key: "type", Value: "private"}}, nil, config.Inherited{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := readTagFile(t, file), taggedHome+"\n[tags]\r\ntype = \"private\"\r\n"; got != want {
+	if got, want := read(t, file), taggedHome+"\n[tags]\r\ntype = \"private\"\r\n"; got != want {
 		t.Errorf("file = %q, want %q", got, want)
 	}
 }
@@ -62,7 +62,7 @@ func TestARenameKeepsCRLFLineEnds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := readTagFile(t, p.File), crlf("[remote]\nhost = \"box\"\nproject = \"far\"\n"); got != want {
+	if got, want := read(t, p.File), crlf("[remote]\nhost = \"box\"\nproject = \"far\"\n"); got != want {
 		t.Errorf("file = %q, want %q", got, want)
 	}
 }

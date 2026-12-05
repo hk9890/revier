@@ -37,13 +37,11 @@ var barActions = []barAction{
 	{label: "help", key: helpBarKey, run: Model.openHelp},
 }
 
-// barCell is a button's place on the bar: the text as it is drawn, and the
-// columns it covers, counted from the frame's content. Render and the hit
-// test both read it, so a button is never drawn somewhere the pointer does
-// not find it.
+// barCell is a button's place on the bar: the columns it covers, counted
+// from the frame's content. Render and the hit test both read it, so a button
+// is never drawn somewhere the pointer does not find it.
 type barCell struct {
 	action barAction
-	text   string
 	x0, x1 int
 }
 
@@ -153,7 +151,7 @@ func (m Model) barCells() []barCell {
 	for _, a := range buttons {
 		label, key := barText(a)
 		w := lipgloss.Width(label + key)
-		out = append(out, barCell{action: a, text: label + key, x0: x, x1: x + w})
+		out = append(out, barCell{action: a, x0: x, x1: x + w})
 		x += w + lipgloss.Width(barSeparator)
 	}
 	return out

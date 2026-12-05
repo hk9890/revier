@@ -161,7 +161,8 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 		}
 	}
 	opened := false
-	for _, tab := range tabsOf(inst.Panels) {
+	tabs := tabsOf(inst.Panels)
+	for _, tab := range tabs {
 		in := 0
 		for _, p := range tab {
 			if id, ok := at.panels[p.ID]; ok {
@@ -203,7 +204,7 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 			at.panels[p.ID] = id
 		}
 	}
-	if opened && len(tabsOf(inst.Panels)) > 1 {
+	if opened && len(tabs) > 1 {
 		// Each tab launched took the keyboard, so the last is current: a new
 		// window ends on its first, as a workspace the kitty runtime opens.
 		if _, err := v.kitty.kitten(ctx, socket, "focus-window", "--match", "id:"+strconv.Itoa(anchor)); err != nil {

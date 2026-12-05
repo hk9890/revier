@@ -51,7 +51,7 @@ type Ask struct {
 // No project found writes no "resolve" line.
 func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Project, error) {
 	if ask.Name != "" {
-		p, ok := projectNamed(projects, ask.Name)
+		p, ok := ProjectNamed(projects, ask.Name)
 		if !ok {
 			return Project{}, fmt.Errorf("no project named %q", ask.Name)
 		}
@@ -78,7 +78,7 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 		return p, nil
 	}
 	if current := c.state().Current; current != "" {
-		if p, ok := projectNamed(projects, current); ok {
+		if p, ok := ProjectNamed(projects, current); ok {
 			slog.Info("resolve", "project", p.Name, "by", "last project")
 			return p, nil
 		}

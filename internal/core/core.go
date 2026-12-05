@@ -257,26 +257,20 @@ func noHostReason(t revier.Target) string {
 // resolve is Resolve plus which side of the host split answered, so the caller
 // can pick the compiled match that belongs to the winning realization.
 func (c *Core) resolve(t revier.Target) (revier.Host, revier.Realization, revier.HostKind, error) {
-	window, hasWindow := revier.Host(nil), false
-	if c.Window != nil && t.Window != nil {
-		window, hasWindow = c.Window, true
-	}
-	runtime, hasRuntime := revier.Host(nil), false
-	if c.Runtime != nil && t.Runtime != nil {
-		runtime, hasRuntime = c.terminal(), true
-	}
+	hasWindow := c.Window != nil && t.Window != nil
+	hasRuntime := c.Runtime != nil && t.Runtime != nil
 
 	switch {
 	case t.Prefer == revier.HostRuntime && hasRuntime:
-		return runtime, *t.Runtime, revier.HostRuntime, nil
+		return c.terminal(), *t.Runtime, revier.HostRuntime, nil
 	case t.Prefer == revier.HostWindow && hasWindow:
-		return window, *t.Window, revier.HostWindow, nil
+		return c.Window, *t.Window, revier.HostWindow, nil
 	case hasWindow:
 		// The default rule. A separate window is what a desktop user expects;
 		// `prefer = "runtime"` on the target overrides it.
-		return window, *t.Window, revier.HostWindow, nil
+		return c.Window, *t.Window, revier.HostWindow, nil
 	case hasRuntime:
-		return runtime, *t.Runtime, revier.HostRuntime, nil
+		return c.terminal(), *t.Runtime, revier.HostRuntime, nil
 	}
 	return nil, revier.Realization{}, "", ErrNoHost
 }
@@ -326,13 +320,10 @@ func (c *Core) linkPanels(p Project, real revier.Realization) (revier.Realizatio
 	if p.Remote == nil {
 		return real, nil
 	}
-	fill := false
-	for _, spec := range real.Panels {
-		if len(spec.Command) == 0 && (spec.Kind == revier.PanelAgent || spec.Kind == revier.PanelShell) {
-			fill = true
-		}
+	needs := func(spec revier.PanelSpec) bool {
+		return len(spec.Command) == 0 && (spec.Kind == revier.PanelAgent || spec.Kind == revier.PanelShell)
 	}
-	if !fill {
+	if !slices.ContainsFunc(real.Panels, needs) {
 		return real, nil
 	}
 	remote, err := c.remote(p.Remote.Host)
@@ -341,7 +332,7 @@ func (c *Core) linkPanels(p Project, real revier.Realization) (revier.Realizatio
 	}
 	real.Panels = slices.Clone(real.Panels)
 	for i, spec := range real.Panels {
-		if len(spec.Command) == 0 && (spec.Kind == revier.PanelAgent || spec.Kind == revier.PanelShell) {
+		if needs(spec) {
 			real.Panels[i].Command = remote.PanelCommand(p.Remote.Project, spec.Kind, "")
 		}
 	}
@@ -571,6 +562,15 @@ func byRef(s snapshot, ref revier.TargetRef) (revier.Instance, bool) {
 	return revier.Instance{}, false
 }
 
+// instanceIn returns the instance a ref points at, if instances holds it.
+func instanceIn(instances []revier.Instance, ref revier.TargetRef) (revier.Instance, bool) {
+	i := slices.IndexFunc(instances, func(in revier.Instance) bool { return key(in.Ref) == key(ref) })
+	if i < 0 {
+		return revier.Instance{}, false
+	}
+	return instances[i], true
+}
+
 // Bindings is where a project's targets last landed, by instance id: the
 // state a caller keeps between keypresses. A bound instance that is still
 // listed is the target, whatever its title says now; the rule is consulted
@@ -603,7 +603,7 @@ func (c *Core) locate(snap snapshot, p Project, i int, host revier.Host, m revie
 // Only the class is re-checked, never the title. The whole point of a binding
 // is to survive a title the rule no longer matches (decisions/0190): an
 // editor window is bound while its title still says the file it opened with.
-// A target that declares no class is trusted as before, and so is a runtime
+// A target that declares no class is trusted, and so is a runtime
 // binding: a runtime id is never handed back out, because the kitty and hc
 // hosts put the process or the core that assigned it into it.
 func (c *Core) bindingHolds(p Project, i int, host revier.Host, inst revier.Instance) bool {
@@ -1009,9 +1009,8 @@ var errNoNewWindow = errors.New("no new window appeared")
 
 // awaitNew asks the window host every poll, for at most wait, for the windows
 // not listed in before, and hands them to pick. pick returns the window it
-// settles on and found, or stop to end the wait without one. bindWindow and
-// Popup both wait for the window a detached launch produces, and share this so
-// the two waits cannot drift apart.
+// settles on and found, or stop to end the wait without one. bind, Popup and
+// awaitCurtains share this, so their waits cannot drift apart.
 func (c *Core) awaitNew(ctx context.Context, before []revier.Instance, wait, poll time.Duration,
 	pick func(fresh []revier.Instance) (w revier.Instance, found, stop bool),
 ) (revier.Instance, bool, error) {
@@ -1246,11 +1245,11 @@ func (c *Core) Attachment(ctx context.Context, ref revier.TargetRef) []revier.Ta
 // attachment is Attachment against a listing already taken.
 func (c *Core) attachment(instances []revier.Instance, ref revier.TargetRef) []revier.TargetRef {
 	refs := []revier.TargetRef{ref}
-	i := slices.IndexFunc(instances, func(in revier.Instance) bool { return key(in.Ref) == key(ref) })
-	if i < 0 {
+	inst, ok := instanceIn(instances, ref)
+	if !ok {
 		return refs
 	}
-	if rt, ok := c.runtimeOf(instances, instances[i]); ok {
+	if rt, ok := c.runtimeOf(instances, inst); ok {
 		refs = append(refs, rt.Ref)
 	}
 	return refs
@@ -1420,12 +1419,12 @@ func (r Report) HostErr() error { return hostErrs(r.Failed).err() }
 // instances and duration_ms, and the fields surveyLine adds. It names the
 // linked hosts as a close's survey does: a slow survey is most often a host
 // elsewhere, whose own Warn may be another survey's.
-func (c *Core) Survey(ctx context.Context, projects []Project) (r Report, err error) {
+func (c *Core) Survey(ctx context.Context, projects []Project) (r Report) {
 	start := time.Now()
 	var answers RemoteAnswers
 	var local time.Duration
 	defer func() {
-		logging.PollAt("survey", "survey", slowSurvey(answers, local), start, err, surveyLine(len(projects), r, answers, local)...)
+		logging.PollAt("survey", "survey", slowSurvey(answers, local), start, nil, surveyLine(len(projects), r, answers, local)...)
 	}()
 	// The remote hosts are asked while the local ones are listed and the
 	// local agents probed: a round trip to another machine is the slow part,
@@ -1437,7 +1436,7 @@ func (c *Core) Survey(ctx context.Context, projects []Project) (r Report, err er
 	local = time.Since(start)
 	answers = <-remote
 	c.lay(&r, answers)
-	return r, nil
+	return r
 }
 
 // slowSurvey is the time at which a survey is slow, given how long its
@@ -1519,20 +1518,19 @@ func (c *Core) surveyAsking(ctx context.Context, projects []Project, ask func(re
 //
 // The TUI surveys every refresh, so it logs "survey" as Survey describes,
 // slow at 500 ms (logging.Poll), and with no asked, unanswered or local_ms.
-func (c *Core) SurveyLocal(ctx context.Context, projects []Project) (r Report, err error) {
+func (c *Core) SurveyLocal(ctx context.Context, projects []Project) (r Report) {
 	start := time.Now()
 	defer func() {
-		logging.Poll("local survey", "survey", start, err, "projects", len(projects), "hosts", r.Hosts, "instances", len(r.Instances))
+		logging.Poll("local survey", "survey", start, nil, "projects", len(projects), "hosts", r.Hosts, "instances", len(r.Instances))
 	}()
-	return c.listed(ctx, projects, c.state(), nil), nil
+	return c.listed(ctx, projects, c.state(), nil)
 }
 
 // Lay returns the report with what the linked hosts said laid over their
 // projects. The report is left as it was, so answers that arrive later are
 // laid over the same listing again.
 func (c *Core) Lay(r Report, answers RemoteAnswers) Report {
-	views := make([]revier.ProjectView, len(r.Views))
-	copy(views, r.Views)
+	views := slices.Clone(r.Views)
 	for i := range views {
 		// An agent appended into room the listing left would be written into
 		// the listing's own slice.
@@ -1733,7 +1731,7 @@ func classMatch(pattern string) (revier.CompiledMatch, bool) {
 // Bindable reports whether the late launch l is of a window target of one
 // of projects: one whose window this process can bind.
 func Bindable(projects []Project, l state.Launch) bool {
-	p, ok := projectNamed(projects, l.Project)
+	p, ok := ProjectNamed(projects, l.Project)
 	if !ok {
 		return false
 	}
@@ -2090,6 +2088,11 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 
 // key is the identity of a ref within one survey.
 func key(ref revier.TargetRef) string { return ref.Host + "\x00" + ref.ID }
+
+// panelKey is the identity of a panel of a ref within one survey.
+func panelKey(ref revier.TargetRef, panel revier.PanelID) string {
+	return key(ref) + "\x00" + string(panel)
+}
 
 // inspect runs the first matching probe over every panel of an instance. A
 // probe's Match decides what an agent panel is, not the host's PanelKind: a

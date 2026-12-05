@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -62,29 +63,11 @@ func record(e revier.Event) {
 	if e.Time.IsZero() {
 		e.Time = now()
 	}
-	if err := appendLine(file, e); err != nil {
+	if err := fsutil.AppendJSONLine(file, e); err != nil {
 		// Logs "event" at WARN with event, project and err, one line for
 		// each event that cannot be appended.
 		slog.Warn("event", "event", e.Kind, "project", e.Project, "err", err)
 	}
-}
-
-// appendLine writes the event as one write of one line: O_APPEND keeps the
-// lines of concurrent processes whole.
-func appendLine(path string, e revier.Event) error {
-	line, err := json.Marshal(e)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(append(line, '\n'))
-	return errors.Join(err, f.Close())
 }
 
 // sighting is one conversation seen in one project.

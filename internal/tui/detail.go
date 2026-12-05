@@ -373,10 +373,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 // rule to the pane's edge, so the sections read as blocks rather than as a
 // list of lines that happens to change colour.
 func heading(th theme.Theme, title string, w int) string {
-	rule := w - lipgloss.Width(title) - 1
-	if rule < 0 {
-		rule = 0
-	}
+	rule := max(w-lipgloss.Width(title)-1, 0)
 	return "\n" + th.Heading.Render(title) + " " + th.Border.Render(strings.Repeat("─", rule)) + "\n"
 }
 
@@ -395,22 +392,14 @@ func screenHeading(th theme.Theme, title string, w int) string {
 
 // detailRow is one row of the Targets section: a target - its name, whether
 // it is up, and its key in the spelling the footer uses - or an attached
-// instance, which has a title and no key. A stopped target says "stopped",
-// where it said "-", which read as a value that failed to load. The row under
+// instance, which has a title and no key. A stopped target says "stopped"
+// rather than "-", which would read as a value that failed to load. The row under
 // the pane's cursor carries the list's bar and selection background across its
 // width, so the two cursors read as one; the row under the pointer carries the
 // hover background, because a click reaches it.
 func (m Model) detailRow(row targetRow, w int, sel, over bool) string {
 	th := *m.theme
-	style := func(s lipgloss.Style) lipgloss.Style {
-		switch {
-		case sel:
-			return th.OnSelection(s)
-		case over:
-			return th.OnHover(s)
-		}
-		return s
-	}
+	style := rowStyle(th, sel, over)
 	bar := style(th.Path).Render(" ")
 	if sel {
 		bar = th.Cursor.Render(th.Glyphs.Cursor)
@@ -456,19 +445,19 @@ func (m Model) detailRow(row targetRow, w int, sel, over bool) string {
 // blank in front of a window or container, so their names stay in line with
 // the tabs'.
 func kindMark(th theme.Theme, row targetRow, style func(lipgloss.Style) lipgloss.Style) string {
-	glyph, glyphStyle := th.Glyphs.Window, th.Count
+	glyph := th.Glyphs.Window
 	switch {
 	case row.kind == kindContainer:
 		glyph = th.Glyphs.Container
 	case row.kind == kindTab && row.last:
-		glyph, glyphStyle = th.Glyphs.LastBranch, th.Count
+		glyph = th.Glyphs.LastBranch
 	case row.kind == kindTab:
-		glyph, glyphStyle = th.Glyphs.Branch, th.Count
+		glyph = th.Glyphs.Branch
 	}
 	if glyph == "" {
 		glyph = " "
 	}
-	return style(glyphStyle).Render(glyph) + style(lipgloss.NewStyle()).Render(" ")
+	return style(th.Count).Render(glyph) + style(lipgloss.NewStyle()).Render(" ")
 }
 
 // detailAgent is one row of the remote screen's Agents: an agent on the host,

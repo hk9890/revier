@@ -380,7 +380,7 @@ func validateActions(actions []Action) []error {
 }
 
 // LoadProjects reads every *.toml in dir, sorted by name so ordering is stable
-// across machines. shared are config.toml's shared targets.
+// across machines. inh is what config.toml gives every project file.
 func LoadProjects(dir string, inh Inherited) ([]core.Project, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -408,8 +408,8 @@ func LoadProjects(dir string, inh Inherited) ([]core.Project, error) {
 // LoadProject reads, validates, and prepares one project file. It always
 // returns a project: one whose file could not be read or parsed, or which a
 // project-wide rule refused, comes back carrying the reason in Invalid, and
-// one whose targets were refused carries a reason on each. shared are
-// config.toml's shared targets, merged in before anything is checked.
+// one whose targets were refused carries a reason on each. inh is what
+// config.toml gives every project file, merged in before anything is checked.
 //
 // Nothing here returns an error, because there is no caller a project file's
 // own mistake should stop. The surface lists what loaded and says what did
@@ -562,21 +562,6 @@ func newProblems(before, after core.Project) []error {
 // its extension.
 func nameOf(path string) revier.ProjectName {
 	return revier.ProjectName(strings.TrimSuffix(filepath.Base(path), ".toml"))
-}
-
-// Validate is every structural rule at once: the project-wide ones and every
-// target's, joined. It answers "is this project whole", of a project that is
-// not yet prepared.
-//
-// Nothing in revier asks that question any more. Loading asks each rule the
-// narrower one - does this refuse the project or one target - through
-// validateProject and validateTargets, and a write path asks Problems of the
-// prepared project, which also covers the templates and patterns Validate
-// cannot see. This is kept as the one entry point the rules are pinned
-// through.
-func Validate(p revier.Project) error {
-	errs := []error{validateProject(p)}
-	return errors.Join(append(errs, validateTargets(p, core.PrepareProject(p))...)...)
 }
 
 // validateProject holds the rules that refuse the project as a whole: there is

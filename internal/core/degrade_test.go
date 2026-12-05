@@ -31,10 +31,7 @@ func TestASurveyDegradesToTheHostsThatAnswered(t *testing.T) {
 	} {
 		t.Run(tc.failing, func(t *testing.T) {
 			c, projects := degraded(t, tc.failing)
-			report, err := c.Survey(context.Background(), projects)
-			if err != nil {
-				t.Fatalf("Survey: %v, want the view over the hosts that answered", err)
-			}
+			report := c.Survey(context.Background(), projects)
 			if !slices.Equal(report.Hosts, tc.hosts) {
 				t.Errorf("hosts = %v, want %v: the failed host did not answer", report.Hosts, tc.hosts)
 			}
@@ -101,10 +98,7 @@ func TestATabOfARuntimeThatCannotListIsUnknown(t *testing.T) {
 	rt.InstancesErr = errors.New("went away")
 	c := &core.Core{Runtime: rt, View: rt}
 
-	report, err := c.Survey(context.Background(), []core.Project{prepared(t, tabProject())})
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, tabProject())})
 	tv := report.Views[0].Targets[1]
 	if tv.Name != "tickets" || tv.Unknown == "" || !tv.Available {
 		t.Errorf("tickets = %+v, want unknown with the reason", tv)

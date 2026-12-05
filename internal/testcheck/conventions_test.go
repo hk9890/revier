@@ -13,7 +13,7 @@ import (
 
 // backgroundBaseline is the count of context.Background calls in test
 // files. Lower it when a change removes some; never raise it.
-const backgroundBaseline = 867
+const backgroundBaseline = 851
 
 // background is split so that this file does not count itself.
 const background = "context." + "Background()"

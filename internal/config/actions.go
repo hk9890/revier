@@ -59,7 +59,7 @@ func ReplaceAction(root string, i int, was, act Action) error {
 			}
 			// Each put can move the lines after it, so the entry is found
 			// again for the next one.
-			lines = putKey(lines, actionTables(lines)[i], v.key, v.literal)
+			lines = putKey(lines, entriesOf(lines, "action")[i], v.key, v.literal)
 		}
 		want := slices.Clone(have)
 		want[i] = act
@@ -124,11 +124,8 @@ func editEntries[T any](root, name string, of func(*Config) []T, same func(a, b 
 	return replaceFile(path, []byte(text))
 }
 
-// actionTables is every [[action]] entry of a file, in file order, which is
-// the order Load reads them in.
-func actionTables(lines []string) []table { return entriesOf(lines, "action") }
-
-// entriesOf is every [[name]] entry of a file, in file order.
+// entriesOf is every [[name]] entry of a file, in file order, which is the
+// order Load reads them in.
 func entriesOf(lines []string, name string) []table {
 	var out []table
 	for _, t := range tables(lines) {

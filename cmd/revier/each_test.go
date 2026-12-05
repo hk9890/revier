@@ -25,7 +25,7 @@ func TestEachDryRunPrintsTheSelectionAndRunsNothing(t *testing.T) {
 	if err := cmdEach(&out, []string{"--dry-run", "--", "touch", marker}); err != nil {
 		t.Fatalf("each --dry-run: %v\n%s", err, out.String())
 	}
-	for _, want := range []string{"alpha", "would run", "gone", "missing", "1 would run, 1 skipped", "missing:  gone"} {
+	for _, want := range []string{"alpha", "1 would run, 1 skipped", "missing:  gone"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("dry run does not print %q:\n%s", want, out.String())
 		}

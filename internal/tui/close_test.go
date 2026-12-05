@@ -171,7 +171,7 @@ func TestDelOnATargetWithAnAgentAsks(t *testing.T) {
 func TestDelClosesAnAgentsTab(t *testing.T) {
 	for _, status := range []revier.Status{revier.StatusAttention, revier.StatusIdle} {
 		rt, _, c, projects := world(t, 2)
-		c.Probes[0].(*hosttest.FakeProbe).State.Status = status
+		probeOf(c).State.Status = status
 		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
 
 		m, _ = press(m, "tab")

@@ -98,20 +98,8 @@ func TestConfigWithNoStatusHasNone(t *testing.T) {
 	}
 }
 
-func loadStatusProject(t *testing.T, body string) core.Project {
-	t.Helper()
-	_, projects, err := config.Load(projectsRoot(t, "", map[string]string{"revier.toml": body}))
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if len(projects) != 1 {
-		t.Fatalf("projects = %d, want 1", len(projects))
-	}
-	return projects[0]
-}
-
 func TestProjectStatusKeepsTheGoodTablesAndRefusesTheRest(t *testing.T) {
-	p := loadStatusProject(t, valid+`
+	_, p := loadOne(t, "", valid+`
 [[status]]
 at = "project-line"
 every = "10s"
@@ -162,14 +150,14 @@ func TestProjectEditAboveABrokenStatusIsWritten(t *testing.T) {
 }
 
 func TestProjectStatusRefusesRuleRight(t *testing.T) {
-	p := loadStatusProject(t, valid+"\n[[status]]\nat = \"rule-right\"\nrun = [\"x\"]\n")
+	_, p := loadOne(t, "", valid+"\n[[status]]\nat = \"rule-right\"\nrun = [\"x\"]\n")
 	if len(p.Status) != 0 || len(p.StatusRefused) != 1 {
 		t.Errorf("Status = %+v, StatusRefused = %v; want the table refused", p.Status, p.StatusRefused)
 	}
 }
 
 func TestProjectStatusOfALinkIsRead(t *testing.T) {
-	p := loadStatusProject(t, link+"\n[[status]]\nat = \"project\"\nrun = [\"remote-info\"]\n")
+	_, p := loadOne(t, "", link+"\n[[status]]\nat = \"project\"\nrun = [\"remote-info\"]\n")
 	want := []core.Status{{At: core.StatusProject, Run: []string{"remote-info"}}}
 	if !reflect.DeepEqual(p.Status, want) {
 		t.Errorf("Status = %+v, want %+v", p.Status, want)

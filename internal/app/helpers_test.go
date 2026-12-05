@@ -66,9 +66,5 @@ func desktop(t *testing.T) (*core.Core, *hosttest.FakeRuntime, core.Report, []co
 
 func surveyed(t *testing.T, c *core.Core, projects []core.Project) core.Report {
 	t.Helper()
-	r, err := c.Survey(context.Background(), projects)
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
-	return r
+	return c.Survey(context.Background(), projects)
 }

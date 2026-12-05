@@ -67,9 +67,7 @@ func TestClearingTheFilterRestoresTheCursor(t *testing.T) {
 // going back as Esc puts it.
 func TestEnterClearsTheQueryAndKeepsTheSelection(t *testing.T) {
 	_, _, c, projects := world(t, 12)
-	for i := range projects {
-		projects[i].Path = t.TempDir() // Enter opens only a directory that is there
-	}
+	checkedOut(t, projects)
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)
 	for _, r := range "project-07" {
 		m, _ = press(m, string(r))
@@ -78,15 +76,7 @@ func TestEnterClearsTheQueryAndKeepsTheSelection(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("enter on a project returned no command")
 	}
-	if rule := ruleLine(m); !strings.Contains(rule, " 12 ") {
-		t.Errorf("rule = %q, want the query cleared", rule)
-	}
-	if q := query(m); strings.Contains(q, "project-07") {
-		t.Errorf("query = %q, want the field empty", q)
-	}
-	if row := selectedRow(t, m); !strings.Contains(row, "project-07") {
-		t.Errorf("selected %q after enter, want project-07, the project the search found", row)
-	}
+	assertSearchEnded(t, m, "project-07", " 12 ", "project-07")
 }
 
 // Enter in the pane leaves the cursor on the target it ran.
@@ -127,9 +117,7 @@ func TestTypingOnTheTargetsFiltersNothing(t *testing.T) {
 // does.
 func TestADoubleClickClearsTheQuery(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	for i := range projects {
-		projects[i].Path = t.TempDir() // Enter opens only a directory that is there
-	}
+	checkedOut(t, projects)
 	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
 	m, _ = press(m, "0")
 	m, _ = press(m, "0")
@@ -140,12 +128,7 @@ func TestADoubleClickClearsTheQuery(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("a double click on a row returned no command")
 	}
-	if rule := ruleLine(m); !strings.Contains(rule, " 3 ") {
-		t.Errorf("rule = %q, want the query cleared", rule)
-	}
-	if row := selectedRow(t, m); !strings.Contains(row, "project-00") {
-		t.Errorf("selected %q after the double click, want project-00", row)
-	}
+	assertSearchEnded(t, m, "00", " 3 ", "project-00")
 }
 
 // A target key opens what it names, so it ends the search as Enter does.
@@ -224,9 +207,7 @@ func TestEnterThatRunsNothingKeepsTheQuery(t *testing.T) {
 // focus away. The log keeps why.
 func TestAFailedLaunchSaysSoInTheFooter(t *testing.T) {
 	rt, _, c, projects := world(t, 3)
-	for i := range projects {
-		projects[i].Path = t.TempDir() // Enter opens only a directory that is there
-	}
+	checkedOut(t, projects)
 	rt.OpenErr = errors.New("kitty is not running")
 	m := typeInto(refreshed(t, c, projects, stateWith(t, nil), nil), "00")
 	m, cmd := press(m, "enter")
@@ -430,7 +411,7 @@ func TestTheAgentColumnGivesWayBeforeTheProjectColumn(t *testing.T) {
 		{38, false, false, true},  // the glyph goes, the name is whole
 		{35, false, false, false}, // only now is the name cut
 	} {
-		_, _, c, projects := longNamedWorld(t)
+		c, projects := longNamedWorld(t)
 		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), tc.width, 20)
 		first := rows(m)[0]
 		if got := strings.Contains(first, g.NeedsYou+" 1"); got != tc.count {
@@ -443,25 +424,6 @@ func TestTheAgentColumnGivesWayBeforeTheProjectColumn(t *testing.T) {
 			t.Errorf("%d columns: whole name shown = %v, want %v: %q", tc.width, got, tc.whole, first)
 		}
 	}
-}
-
-const longName = "a-project-name-of-thirty-chars"
-
-// longNamedWorld is one running project with a thirty-character name whose
-// agent needs the human.
-func longNamedWorld(t *testing.T) (*hosttest.FakeRuntime, *hosttest.Fake, *core.Core, []core.Project) {
-	t.Helper()
-	rt := hosttest.NewRuntime("rt")
-	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
-		Harness: "claude", Marker: "claude",
-		State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention, Activity: "needs a decision"},
-	}}}
-	projects := core.Prepare([]revier.Project{{Name: longName, Path: "/p/x", Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{
-			Name: "session:x", Launch: []string{"x"}, Match: revier.Match{Title: "^session:x$"}}},
-	}}})
-	rt.Add("session:x", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
-	return rt, nil, c, projects
 }
 
 // A click on a row selects it, with or without the margin around the frame.
@@ -491,9 +453,7 @@ func TestAClickSelectsTheRowUnderIt(t *testing.T) {
 // are two choices.
 func TestADoubleClickOpensTheRow(t *testing.T) {
 	rt, _, c, projects := world(t, 3) // project-02, then 00, 01
-	for i := range projects {
-		projects[i].Path = t.TempDir() // Enter opens only a directory that is there
-	}
+	checkedOut(t, projects)
 	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
 
 	m = clickAt(m, 5, 5) // project-02
@@ -518,9 +478,7 @@ func TestADoubleClickOpensTheRow(t *testing.T) {
 // opening: the window closes at the desktop's own bound (mouse.go).
 func TestASecondClickAfterTheWindowOpensNothing(t *testing.T) {
 	rt, _, c, projects := world(t, 3)
-	for i := range projects {
-		projects[i].Path = t.TempDir()
-	}
+	checkedOut(t, projects)
 	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
 
 	m = clickAt(m, 5, 7) // project-00, which is stopped: opening it would show
@@ -540,9 +498,7 @@ func TestASecondClickAfterTheWindowOpensNothing(t *testing.T) {
 // another project into that row: the second row was clicked once.
 func TestASecondClickOnARowARefreshMovedOpensNothing(t *testing.T) {
 	rt, _, c, projects := world(t, 3) // project-02, which needs you, then 00, 01
-	for i := range projects {
-		projects[i].Path = t.TempDir()
-	}
+	checkedOut(t, projects)
 	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
 
 	m = clickAt(m, 5, 7) // project-00
@@ -567,9 +523,7 @@ func TestASecondClickOnARowARefreshMovedOpensNothing(t *testing.T) {
 // clicks on one place too.
 func TestAClickOnTheRowARefreshMovedTheLastProjectToOpensNothing(t *testing.T) {
 	rt, _, c, projects := world(t, 3) // project-02, which needs you, then 00, 01
-	for i := range projects {
-		projects[i].Path = t.TempDir()
-	}
+	checkedOut(t, projects)
 	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
 
 	m = clickAt(m, 5, 7) // project-00
@@ -589,7 +543,7 @@ func TestAClickOnTheRowARefreshMovedTheLastProjectToOpensNothing(t *testing.T) {
 	}
 }
 
-// A target with nothing up says "stopped", where it said "-".
+// A target with nothing up says "stopped".
 func TestAStoppedTargetSaysStopped(t *testing.T) {
 	_, _, c, projects := world(t, 1)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 20)

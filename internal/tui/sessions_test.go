@@ -9,7 +9,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -53,15 +52,8 @@ func TestAltSListsTheSavedSessionsNewestFirst(t *testing.T) {
 	// The name is a column: it starts in one place on every row. A session
 	// with no name and no reason, as a file from before reasons were saved
 	// is, reads unknown there.
-	column := func(row, name string) int {
-		at := strings.Index(row, name)
-		if at < 0 {
-			t.Fatalf("row = %q, want %q in it", row, name)
-		}
-		return lipgloss.Width(row[:at])
-	}
-	if a, b := column(body[0], "unknown"), column(body[1], "before-reboot"); a != b {
-		t.Errorf("rows = %q, want the names aligned, at %d and %d", body[:2], a, b)
+	if a, b := column(body[0], "unknown"), column(body[1], "before-reboot"); a < 0 || a != b {
+		t.Errorf("rows = %q, want both names, aligned, at %d and %d", body[:2], a, b)
 	}
 	if holds := pane(m); !strings.Contains(holds, "1 project · 1 target · 2 agents") {
 		t.Errorf("pane = %q, want the counts of the session under the cursor", holds)

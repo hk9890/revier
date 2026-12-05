@@ -287,12 +287,11 @@ func TestTheMatchedLettersAreLitOnTheSecondLine(t *testing.T) {
 	if ranks := ranked(ungrouped)("c0", []string{it.filterValue(false)}); len(ranks) != 0 {
 		t.Errorf("the query c0 matched %v, want the name not matched", ranks)
 	}
-	for query, want := range map[string]string{"delete": "DELETE-key"} {
-		for _, inPane := range []bool{false, true} {
-			matches := ranked(ungrouped)(query, []string{it.filterValue(inPane)})[0].MatchedIndexes
-			if got := ansi.Strip(agentLines(m.spun(), it, matches, 80, false, false, false, inPane)); !strings.Contains(got, want) {
-				t.Errorf("%s, in pane %v: agent row = %q, want %q", query, inPane, got, want)
-			}
+	query, want := "delete", "DELETE-key"
+	for _, inPane := range []bool{false, true} {
+		matches := ranked(ungrouped)(query, []string{it.filterValue(inPane)})[0].MatchedIndexes
+		if got := ansi.Strip(agentLines(m.spun(), it, matches, 80, false, false, false, inPane)); !strings.Contains(got, want) {
+			t.Errorf("%s, in pane %v: agent row = %q, want %q", query, inPane, got, want)
 		}
 	}
 }

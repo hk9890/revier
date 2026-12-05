@@ -1,7 +1,6 @@
 package tui_test
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -24,6 +23,14 @@ import (
 func surveyedHere(m tui.Model) (tui.Model, tea.Cmd) {
 	next, cmd := m.Update(m.Survey()())
 	return next.(tui.Model), cmd
+}
+
+// surveyedRound is a survey of this machine with the commands it returns
+// delivered: the round to a linked host that it starts, when it starts one.
+func surveyedRound(m tui.Model) tui.Model {
+	m, cmd := surveyedHere(m)
+	m, _ = deliver(m, cmd)
+	return m
 }
 
 // besideALink is the world of three projects, the last one open, beside a
@@ -64,7 +71,7 @@ func TestARowHereChangesBeforeALinkedHostAnswers(t *testing.T) {
 		t.Fatalf("row = %q, want project-02 open", row)
 	}
 
-	open, err := rt.Instances(context.Background())
+	open, err := rt.Instances(t.Context())
 	if err != nil || len(open) != 1 {
 		t.Fatalf("instances = %v, %v; want the one workspace", open, err)
 	}
@@ -99,16 +106,16 @@ func TestALinkSaysSurveyingUntilItsHostAnswers(t *testing.T) {
 	}
 }
 
-// A project written on the project screen stays as written when a linked host
-// answers: the answer is laid over the last survey of this machine, which
-// takes the change as the rows do.
-func TestAHostsAnswerKeepsAProjectAsItWasJustWritten(t *testing.T) {
+// farLinked is the surveyed surface over sharedTargets and the project files
+// named in files, beside buildbox, which says far is idle.
+func farLinked(t *testing.T, files map[string]string) tui.Model {
+	t.Helper()
 	root := configRoot(t, sharedTargets)
 	dir := config.ProjectsDir(root)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"demo.toml": demoProject, "far.toml": remoteFile} {
+	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -120,7 +127,14 @@ func TestAHostsAnswerKeepsAProjectAsItWasJustWritten(t *testing.T) {
 	remote := hosttest.NewRemote("buildbox", hostSays("far", revier.StatusIdle))
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Remotes: map[string]revier.Remote{"buildbox": remote}}
 	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), "").StaticCursors()
-	m = resize(survey(m), 140, 60)
+	return resize(survey(m), 140, 60)
+}
+
+// A project written on the project screen stays as written when a linked host
+// answers: the answer is laid over the last survey of this machine, which
+// takes the change as the rows do.
+func TestAHostsAnswerKeepsAProjectAsItWasJustWritten(t *testing.T) {
+	m := farLinked(t, map[string]string{"demo.toml": demoProject, "far.toml": remoteFile})
 	asked := m.AskRemotes() // a round that answers after the file is written
 
 	m, _ = press(m, "alt+e")
@@ -140,22 +154,7 @@ func TestAHostsAnswerKeepsAProjectAsItWasJustWritten(t *testing.T) {
 // next survey of this machine lays it over the row under the new name, and
 // the pane does not go back to waiting for the host.
 func TestARenamedLinkKeepsWhatItsHostSaid(t *testing.T) {
-	root := configRoot(t, sharedTargets)
-	dir := config.ProjectsDir(root)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "far.toml"), []byte(remoteFile), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cfg, projects, err := config.Load(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	remote := hosttest.NewRemote("buildbox", hostSays("far", revier.StatusIdle))
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Remotes: map[string]revier.Remote{"buildbox": remote}}
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), "").StaticCursors()
-	m = resize(survey(m), 140, 60)
+	m := farLinked(t, map[string]string{"far.toml": remoteFile})
 
 	m, _ = press(m, "alt+e")
 	m, _ = press(m, "enter")
@@ -199,35 +198,29 @@ func TestTheLinkedHostsAreAskedOneRoundAtATime(t *testing.T) {
 func TestALinkedHostIsAskedOnceAGap(t *testing.T) {
 	m, _, remote := besideALink(t)
 	m, now := clocked(m)
-	round := func() {
-		t.Helper()
-		var cmd tea.Cmd
-		m, cmd = surveyedHere(m)
-		m, _ = deliver(m, cmd)
-	}
 
-	round()
+	m = surveyedRound(m)
 	*now = now.Add(4 * time.Second)
-	round()
+	m = surveyedRound(m)
 	if len(remote.Asked) != 1 {
 		t.Fatalf("the host was asked %d times within its gap, want once", len(remote.Asked))
 	}
 	*now = now.Add(time.Second)
-	round()
+	m = surveyedRound(m)
 	if len(remote.Asked) != 2 {
 		t.Fatalf("the host was asked %d times after its gap, want twice", len(remote.Asked))
 	}
 
 	remote.Err = errors.New("buildbox: no answer")
 	*now = now.Add(5 * time.Second)
-	round() // the third round fails
+	m = surveyedRound(m) // the third round fails
 	*now = now.Add(5 * time.Second)
-	round()
+	m = surveyedRound(m)
 	if len(remote.Asked) != 3 {
 		t.Fatalf("the host was asked %d times five seconds after a failed round, want no fourth", len(remote.Asked))
 	}
 	*now = now.Add(5 * time.Second)
-	round()
+	surveyedRound(m)
 	if len(remote.Asked) != 4 {
 		t.Errorf("the host was asked %d times ten seconds after a failed round, want a fourth", len(remote.Asked))
 	}
@@ -238,32 +231,25 @@ func TestALinkedHostIsAskedOnceAGap(t *testing.T) {
 func TestAHostThatGivesNoAnswerIsAskedOnceAMinuteAtMost(t *testing.T) {
 	m, _, remote := besideALink(t)
 	remote.Err = errors.New("buildbox: no answer")
-	now := time.Now()
-	m = m.WithClock(func() time.Time { return now })
-	round := func() {
-		t.Helper()
-		var cmd tea.Cmd
-		m, cmd = surveyedHere(m)
-		m, _ = deliver(m, cmd)
-	}
+	m, now := clocked(m)
 	// waits checks that the host is not asked a second before gap has passed
 	// since its last round, and is asked once it has.
 	waits := func(gap time.Duration) {
 		t.Helper()
 		asked := len(remote.Asked)
-		now = now.Add(gap - time.Second)
-		round()
+		*now = now.Add(gap - time.Second)
+		m = surveyedRound(m)
 		if len(remote.Asked) != asked {
 			t.Fatalf("the host was asked %s after its last round, want it to wait %s", gap-time.Second, gap)
 		}
-		now = now.Add(time.Second)
-		round()
+		*now = now.Add(time.Second)
+		m = surveyedRound(m)
 		if len(remote.Asked) != asked+1 {
 			t.Fatalf("the host was not asked %s after its last round", gap)
 		}
 	}
 
-	round() // the first round fails
+	m = surveyedRound(m) // the first round fails
 	for _, gap := range []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second, time.Minute, time.Minute} {
 		waits(gap)
 	}

@@ -11,8 +11,6 @@ import (
 // sets up and reads back, so layer L2 drives `revier setup` with no files.
 type FakeTermKeys struct {
 	State revier.TermKeyState
-	// ReadErr makes Read fail, for the error path.
-	ReadErr error
 }
 
 // NewTermKeys returns a fake terminal holding state.
@@ -23,7 +21,7 @@ func NewTermKeys(state revier.TermKeyState) *FakeTermKeys {
 func (f *FakeTermKeys) Name() string { return "fake-terminal" }
 
 func (f *FakeTermKeys) Read(context.Context) (revier.TermKeyState, error) {
-	return f.State, f.ReadErr
+	return f.State, nil
 }
 
 // FakeTermWriter is a FakeTermKeys that changes what it holds as a terminal

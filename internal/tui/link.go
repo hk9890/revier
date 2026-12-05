@@ -152,10 +152,6 @@ type askedMsg struct {
 
 func newHostList(th theme.Theme) list.Model { return plainList(hostDelegate{theme: th}) }
 
-// newRemoteList is a host's projects, drawn and filtered as the projects here
-// are: a host can have as many.
-func newRemoteList(th theme.Theme) list.Model { return newProjectList(th) }
-
 // plainList is a list with nothing of its own on screen and no filter: its
 // rows are few and each of them is a choice.
 func plainList(d list.ItemDelegate) list.Model {
@@ -231,7 +227,7 @@ type linkScreen struct {
 	adding   list.Model              // the ssh hosts "new" offers
 	removing string                  // the machine a remove asks about, while it does
 	links    int                     // how many links name that machine
-	remote   list.Model              // a host's projects, the second
+	remote   list.Model              // a host's projects, the second step: a project list, since a host can have as many
 	host     string                  // the host the second step shows
 	filter   string                  // the query over the host's projects
 	before   revier.ProjectName      // the host's project the cursor was on when its query began
@@ -243,7 +239,7 @@ type linkScreen struct {
 
 func newLinkScreen(th theme.Theme) linkScreen {
 	return linkScreen{
-		hosts: newHostList(th), adding: newHostList(th), remote: newRemoteList(th),
+		hosts: newHostList(th), adding: newHostList(th), remote: newProjectList(th),
 		query: newPrompt(th, ""), name: newLinkNameInput(th),
 	}
 }
@@ -778,7 +774,7 @@ func (s *linkScreen) nameFault(projects []core.Project) error {
 	if err := config.CanAddress(name); err != nil {
 		return err
 	}
-	if p, ok := projectNamed(projects, name); ok && !config.IsBuiltin(p) {
+	if p, ok := core.ProjectNamed(projects, name); ok && !config.IsBuiltin(p) {
 		return fmt.Errorf("a project named %q exists here: %s", name, config.ContractHome(p.File))
 	}
 	return nil
@@ -936,7 +932,7 @@ func (s *linkScreen) nameScreen(sf surface) string {
 		return ""
 	}
 	if err := s.nameFault(sf.projects); err != nil {
-		return sayIn(th.Attention, err.Error(), w) + "\n" +
+		return say(th.Attention, err.Error()) + "\n" +
 			say(th.Meta, "Enter writes nothing until the name changes")
 	}
 	root, err := config.Root()

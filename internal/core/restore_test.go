@@ -181,10 +181,7 @@ func TestRestorePreviewOpensNothing(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	projects := []core.Project{prepared(t, agentProject())}
-	report, err := c.Survey(context.Background(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), projects)
 	s := session.Session{Current: "revier", Projects: []session.Project{{Name: "revier", Targets: []session.Target{
 		{Name: "home", Agents: []session.Agent{{Harness: "claude", Session: "abc-123"}}},
 	}}}}

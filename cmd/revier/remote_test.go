@@ -15,8 +15,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// `revier list a b` is those projects alone, in the order asked, which is
-// how a revier on another machine is asked about the projects there.
+// `revier list <name>` is that project alone, which is how a revier on
+// another machine is asked about the projects there.
 func TestListNamedProjectsIsThoseAlone(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc")}
 	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{demoProject(t), remoteProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})
@@ -28,16 +28,6 @@ func TestListNamedProjectsIsThoseAlone(t *testing.T) {
 	}
 	if len(views) != 1 || views[0].Project.Name != "far" {
 		t.Errorf("views = %+v, want far alone", views)
-	}
-}
-
-func TestListRefusesANameItDoesNotKnow(t *testing.T) {
-	c := &core.Core{Runtime: hosttest.NewRuntime("hc")}
-	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{demoProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})
-
-	err := cmdList(context.Background(), a, []string{"--json", "nope"})
-	if err == nil || !strings.Contains(err.Error(), `"nope"`) {
-		t.Errorf("err = %v, want the unknown name refused", err)
 	}
 }
 

@@ -88,11 +88,10 @@ func (m Model) underCursor() (revier.ProjectName, bool) {
 	return m.selectedName()
 }
 
-// assistErr is what the log keeps for how `revier assist` ended, while the
-// footer names the failure alone: the reason the command gave, which is the last line it said when that line is
-// its failure line. A command that ended without one - killed, or failed
-// after a warning alone - is named, since a bare exit status says nothing
-// about what ended.
+// assistErr is how `revier assist` ended: the reason on the command's last
+// line when that line is its "revier: " failure line (a "revier: warning: "
+// line is not one), and otherwise the exit status, named, as a bare status
+// says nothing about what ended.
 func assistErr(err error, said string) error {
 	if err == nil {
 		return nil

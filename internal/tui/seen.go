@@ -79,7 +79,7 @@ func (m *Model) keepSeen(surveyed bool) tea.Cmd {
 	m.seen = s
 	root := m.stateRoot
 	return func() tea.Msg {
-		err := app.SaveSeen(root, s)
+		err := session.SaveSeen(root, s)
 		// A write that fails writes one WARN "session seen" with err and path,
 		// $STATE/seen.toml. A run of failures writes one line per distinct err, and
 		// the next write that succeeds writes "session seen: recovered".

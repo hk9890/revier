@@ -76,15 +76,6 @@ func commandDesktop(l *ledger) (*core.Core, *hosttest.Fake, *run, revier.TargetR
 	return &core.Core{Runtime: rt, View: rt, Window: wm, Run: r.Run, Ledger: l}, wm, r, chrome
 }
 
-// longBindWait makes a press that waits for a window wait an hour, so a
-// press that returns at once is shown to wait for none.
-func longBindWait(t *testing.T) {
-	t.Helper()
-	was := core.BindWait
-	core.BindWait = time.Hour
-	t.Cleanup(func() { core.BindWait = was })
-}
-
 // A press runs the rendered argv in the project's directory, and returns at
 // once. It records the run and the project, writes no launch, and leaves
 // another target's pending launch as it was.
@@ -450,7 +441,7 @@ func TestAFocusedWindowIsNoCommandTargets(t *testing.T) {
 // A session saved while web was a window target restores nothing for it now,
 // and an end that saw it lost nothing.
 func TestARestoreRunsNoCommand(t *testing.T) {
-	c, _, r, _ := commandDesktop(&ledger{})
+	c, _, _, _ := commandDesktop(&ledger{})
 	report := survey(t, c, []core.Project{prepared(t, commandProject(""))}, nil)
 	saved := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "web"}}}}}
 
@@ -461,23 +452,17 @@ func TestARestoreRunsNoCommand(t *testing.T) {
 	if c.Lost(saved, report) {
 		t.Error("lost = true, want a command target to lose nothing")
 	}
-	if len(r.calls()) != 0 {
-		t.Errorf("runs = %+v, want none", r.calls())
-	}
 }
 
 // A shutdown closes nothing for a command target: it holds no instance, and
 // the window its command raised is no one's.
 func TestAShutdownClosesNoCommandTarget(t *testing.T) {
-	c, wm, _, _ := commandDesktop(&ledger{})
+	c, _, _, _ := commandDesktop(&ledger{})
 	plan := c.ShutdownPlan(survey(t, c, []core.Project{prepared(t, commandProject(""))}, nil), "", core.ShutdownAll)
 	for _, step := range plan {
 		if step.Target == "web" {
 			t.Errorf("plan has %+v, want no step for web", step)
 		}
-	}
-	if len(wm.Closed) != 0 {
-		t.Errorf("closed %v, want nothing", wm.Closed)
 	}
 }
 

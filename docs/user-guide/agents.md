@@ -1,9 +1,7 @@
 # Agents
 
 An agent is a panel in a workspace that runs a coding agent, such as Claude
-Code. This page shows how to drive an agent from a script, open more agent
-tabs, end an agent, resume an agent on its conversation, and let an agent
-configure revier.
+Code.
 
 ## What revier sees
 
@@ -117,8 +115,8 @@ a conversation. revier adds the harness's resume flag, for Claude Code
 `--resume <id>`, to the end of the agent panel's `command`. Today only Claude
 Code can resume.
 
-When your `command` wraps the agent in a shell, pass the arguments on, or the
-agent starts with no conversation ([Panels](configuration.md#panels)):
+For a `command` that wraps the agent in a shell, see
+[Panels](configuration.md#panels):
 
 ```toml
 # Right: the resume flag reaches my-agent as "$@".
@@ -133,8 +131,9 @@ in this order:
 
 - **The directory the agent worked in is gone.** It starts fresh in the
   project, whatever became of its conversation.
-- **It cannot resume there.** It starts fresh when it ran in a tab target, or
-  when the panel it starts in now runs another harness.
+- **It cannot resume there.** It starts fresh when it ran in a tab that runs
+  a `launch` or that its outer target does not list in `tabs`, or when the
+  panel it starts in now runs another harness.
 - **Claude Code no longer has the conversation.** It starts fresh in its
   directory: an agent that never got a prompt has none, and Claude Code
   deletes old ones after `cleanupPeriodDays`, 30 days by default.

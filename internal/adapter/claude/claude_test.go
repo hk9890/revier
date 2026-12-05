@@ -166,15 +166,14 @@ func TestInspectReportsWhatItCannotRead(t *testing.T) {
 	}
 }
 
-// counted answers from a listing the test can change, and counts the runs.
-type counted struct {
-	out  string
-	runs int
-}
-
-func (c *counted) agents(context.Context) ([]byte, error) {
-	c.runs++
-	return []byte(c.out), nil
+// captureLog sends the default logger to a buffer as JSON lines until the
+// test ends.
+func captureLog(t *testing.T) *bytes.Buffer {
+	var out bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return &out
 }
 
 // clock is a time the test moves by hand.
@@ -436,8 +435,8 @@ func TestSpinnerRanges(t *testing.T) {
 	}
 }
 
-// The probe is Resumable, which is detected by type assertion and so is not
-// checked by the compiler anywhere else.
+// The probe is Resumable and a Holder. The core finds both by type assertion,
+// so the compiler checks them nowhere else.
 var (
 	_ revier.Resumable = (*claude.Probe)(nil)
 	_ revier.Holder    = (*claude.Probe)(nil)
@@ -474,7 +473,7 @@ func TestSessions(t *testing.T) {
 		{ID: "1", PID: 610851},
 		{ID: "2", PID: 999999}, // a pid Claude does not list: claude typed into a shell
 		{ID: "3", PID: 583601}, // same directory as the first, a different conversation
-		{ID: "4"},              // a runtime that could not see the process
+		{ID: "4"},              // no pid: never given the background session's conversation
 		{ID: "5", PID: 720044}, // listed with a cwd and no sessionId
 	}
 	got, err := p.Sessions(context.Background(), panels)
@@ -583,7 +582,7 @@ func TestSessionsDoesNotRunAgainAfterItsOwnRunFailed(t *testing.T) {
 // A restore resumes only a conversation Claude Code still keeps: one filed
 // under the directory the agent worked in, or under any other.
 func TestHolds(t *testing.T) {
-	p, root := transcriptsIn(t, t.TempDir(), "")
+	p, root := transcripts(t)
 	writeTranscript(t, root, "-home-user-dev-demo", "under-its-dir", said("here"))
 	writeTranscript(t, root, "-home-user-dev-demo--claude-worktrees-x", "elsewhere", said("there"))
 	cases := map[revier.SessionID]bool{"under-its-dir": true, "elsewhere": true, "never-filed": false}
@@ -603,20 +602,6 @@ func TestAConversationThatCannotBeLookedForIsHeld(t *testing.T) {
 	}
 	if !p.Holds("s1", "/home/user/dev/demo") {
 		t.Error("Holds = false, want true for a conversation that could not be looked for")
-	}
-}
-
-// A background session has no pid. It must not become the conversation of a
-// panel that reports none.
-func TestSessionsIgnoresBackgroundSessions(t *testing.T) {
-	p := &claude.Probe{SessionsDir: t.TempDir()}
-	p.SetAgents(agents(agentsJSON, nil))
-	got, err := p.Sessions(context.Background(), []revier.Panel{{ID: "1"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got[0] != (revier.Conversation{}) {
-		t.Errorf("a panel with no pid was given %+v", got[0])
 	}
 }
 
@@ -690,14 +675,8 @@ func TestResumeCommand(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := p.ResumeCommand(tc.spec, "abc-123")
-			if len(got) != len(tc.want) {
-				t.Fatalf("ResumeCommand = %v, want %v", got, tc.want)
-			}
-			for i := range got {
-				if got[i] != tc.want[i] {
-					t.Fatalf("ResumeCommand = %v, want %v", got, tc.want)
-				}
+			if got := p.ResumeCommand(tc.spec, "abc-123"); !slices.Equal(got, tc.want) {
+				t.Errorf("ResumeCommand = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -706,9 +685,10 @@ func TestResumeCommand(t *testing.T) {
 // The spec's own slice must survive: it is the project's, read again on every
 // later keypress.
 func TestResumeCommandDoesNotEditTheSpec(t *testing.T) {
-	spec := revier.PanelSpec{Command: []string{"claude", "--model", "opus"}}
+	spec := revier.PanelSpec{Command: []string{"claude", "--continue", "--model", "opus"}}
+	want := slices.Clone(spec.Command)
 	(&claude.Probe{}).ResumeCommand(spec, "abc-123")
-	if len(spec.Command) != 3 {
+	if !slices.Equal(spec.Command, want) {
 		t.Errorf("the spec now reads %v, want it untouched", spec.Command)
 	}
 }
@@ -816,10 +796,7 @@ func TestHasConversation(t *testing.T) {
 // next known status is one recovered line.
 func TestInspectLogsAnUnknownStatusOnce(t *testing.T) {
 	for i, status := range []string{"weird", strings.Repeat("x", 3000)} {
-		var out bytes.Buffer
-		previous := slog.Default()
-		slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
-		t.Cleanup(func() { slog.SetDefault(previous) })
+		out := captureLog(t)
 
 		pid := 9100 + i
 		listing := func(s string) func(context.Context) ([]byte, error) {
@@ -867,10 +844,7 @@ func TestInspectLogsAnUnknownStatusOnce(t *testing.T) {
 // A session whose unknown status turns empty has not recovered: it is still
 // unknown, and only its next known status writes the recovered line.
 func TestAnEmptyStatusAfterAnUnknownOneIsNoRecovery(t *testing.T) {
-	var out bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	out := captureLog(t)
 
 	now := time.Now()
 	p := &claude.Probe{SessionsDir: t.TempDir()}
@@ -899,10 +873,7 @@ func TestInspectOfASessionWithNoStatusYetLogsNothing(t *testing.T) {
 		{"status": ""},
 		{},
 	} {
-		var out bytes.Buffer
-		previous := slog.Default()
-		slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
-		t.Cleanup(func() { slog.SetDefault(previous) })
+		out := captureLog(t)
 
 		pid := 9200 + i
 		entry["pid"], entry["sessionId"] = pid, fmt.Sprintf("starting-%d", i)

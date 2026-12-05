@@ -19,7 +19,7 @@ func lastSeen(t *testing.T, root string) session.Session {
 	s := session.Session{At: seenAt, Current: "demo", Projects: []session.Project{{Name: "demo", Targets: []session.Target{
 		{Name: "home", Agents: []session.Agent{{Harness: "claude", Session: "abc-123", Dir: "/src/demo"}}}, {Name: "notes"},
 	}}}}
-	if err := app.SaveSeen(root, s); err != nil {
+	if err := session.SaveSeen(root, s); err != nil {
 		t.Fatal(err)
 	}
 	return s

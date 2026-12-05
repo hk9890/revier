@@ -19,7 +19,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// agent new takes one name at most.
 func TestAgentNewTakesOneName(t *testing.T) {
 	err := cmdAgentNew(io.Discard, []string{"dtop", "review"})
 	if err == nil || !strings.Contains(err.Error(), "usage: revier agent new [<name>]") {

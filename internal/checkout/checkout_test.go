@@ -2,6 +2,7 @@ package checkout_test
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -44,6 +45,28 @@ func TestEnsureRefusesAPageLink(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
 		t.Error("nothing may be created for a URL that cannot be cloned")
+	}
+}
+
+// A directory that is there is left alone: no clone, no output.
+func TestEnsureLeavesAnExistingDirectoryAlone(t *testing.T) {
+	var out bytes.Buffer
+	cloned, err := checkout.Ensure(revier.Project{Name: "demo", Path: t.TempDir(), GitURL: "/nowhere.git"}, &out)
+	if err != nil || cloned || out.Len() > 0 {
+		t.Fatalf("Ensure = %v, %v, %q; want nothing done", cloned, err, out.String())
+	}
+}
+
+// With no git_url there is nothing to clone, and the error says which field
+// is missing.
+func TestEnsureWithoutGitURLNamesTheField(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gone")
+	_, err := checkout.Ensure(revier.Project{Name: "demo", Path: path}, &bytes.Buffer{})
+	if !errors.Is(err, checkout.ErrNoGitURL) || !strings.Contains(err.Error(), "git_url") {
+		t.Fatalf("err = %v, want ErrNoGitURL naming git_url", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Error("nothing may be created when there is nothing to clone")
 	}
 }
 

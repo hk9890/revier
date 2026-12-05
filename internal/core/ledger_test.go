@@ -3,9 +3,7 @@
 package core_test
 
 import (
-	"bytes"
 	"context"
-	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -21,8 +19,7 @@ import (
 // window, so a second press finds it and does not launch again, and lands
 // where the window then is.
 func TestActivateWaitingWritesTheLaunchThenTheLanding(t *testing.T) {
-	defer func(w time.Duration) { core.BindWait = w }(core.BindWait)
-	core.BindWait = 20 * time.Millisecond
+	shortBindWait(t)
 	wm := hosttest.NewLateWindows("wm")
 	l := &ledger{}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: l}
@@ -46,10 +43,7 @@ func TestActivateWaitingWritesTheLaunchThenTheLanding(t *testing.T) {
 // that one aside: its window is bound as a late launch's when it comes.
 func TestALaunchOverAPendingOneOfAnotherTargetSaysItSetItAside(t *testing.T) {
 	shortBindWait(t)
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := captureLog(t)
 	l := &ledger{st: state.State{Launch: &state.Launch{Project: "other", Target: "editor", At: time.Now()}}}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: l}
 
@@ -69,10 +63,7 @@ func TestALaunchOverAPendingOneOfAnotherTargetSaysItSetItAside(t *testing.T) {
 // says which window is its.
 func TestALaunchOverAPendingActionSaysItReplacedIt(t *testing.T) {
 	shortBindWait(t)
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := captureLog(t)
 	l := &ledger{st: state.State{Launch: &state.Launch{Project: "other", At: time.Now()}}}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: l}
 
@@ -118,22 +109,6 @@ func TestAnActivationSeesWhatASecondLedgerUserWrote(t *testing.T) {
 	}
 }
 
-// settling is a core on a ledger, and a function that surveys and settles
-// once at now and returns the state after it.
-func settling(t *testing.T, c *core.Core, l *ledger, now time.Time) func() *state.State {
-	t.Helper()
-	c.Ledger = l
-	projects := []core.Project{prepared(t, project())}
-	return func() *state.State {
-		t.Helper()
-		r, err := c.Survey(context.Background(), projects)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return c.Settle(r, projects, now)
-	}
-}
-
 // A survey settles state in one write: a gone ref is pruned, the window that
 // appeared after an action's launch is claimed, and a launch past its window
 // expires. This is claim-on-appear with no surface: the core keeps the
@@ -176,10 +151,7 @@ func TestSettlePrunesClaimsAndExpires(t *testing.T) {
 // A binding a survey drops is a line: a later open of its target otherwise
 // has nothing that says why its window was not raised.
 func TestSettleLogsTheBindingItDrops(t *testing.T) {
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := captureLog(t)
 	gone := revier.TargetRef{Host: "wm", ID: "99"}
 	l := &ledger{}
 	l.st.Bind("revier", "editor", gone)
@@ -200,10 +172,7 @@ func TestSettleKeepsARefWrittenSinceTheSurveyStarted(t *testing.T) {
 	l := &ledger{}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm"), Ledger: l}
 	projects := []core.Project{prepared(t, project())}
-	r, err := c.Survey(context.Background(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := c.Survey(context.Background(), projects)
 	late := revier.TargetRef{Host: "wm", ID: "7"}
 	l.Update(func(st *state.State) bool { st.Bind("revier", "editor", late); return true })
 

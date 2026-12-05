@@ -46,9 +46,7 @@ func TestTheFooterOffersTheTargetsKeyOnlyWhereThereAreTargets(t *testing.T) {
 		t.Errorf("footer = %q, want alt+t for a project with targets", footer(m))
 	}
 
-	for _, r := range "zzz" {
-		m, _ = press(m, string(r))
-	}
+	m = typeInto(m, "zzz")
 	if strings.Contains(footer(m), "alt+t") {
 		t.Errorf("footer = %q with no project selected, want no alt+t", footer(m))
 	}

@@ -150,14 +150,8 @@ type TermKeyReport struct {
 //
 // It reads. Nothing here changes the terminal's configuration.
 func (c *Core) TermKeyReport(ctx context.Context, keys []TermKey, projects []Project, trigger Chord) (TermKeyReport, error) {
-	if c.TermKeys == nil {
-		return TermKeyReport{}, ErrNoTermKeys
-	}
-	state, err := c.TermKeys.Read(ctx)
-	if err != nil {
-		return TermKeyReport{}, err
-	}
-	return termReport(c.TermKeys.Name(), state, wantedTermRows(keys, projects, trigger)), nil
+	report, _, err := c.termState(ctx, keys, projects, trigger)
+	return report, err
 }
 
 // wantedTermRows is one row per key, in config.toml's order, with the ones a

@@ -7,9 +7,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// FakeKeys is an in-memory KeyBinder. The desktop's shortcut store is the one
-// thing `revier setup status` reads, so a fake of it drives the whole command
-// with no desktop, which is what layer L2 needs.
+// FakeKeys is an in-memory KeyBinder: the desktop's shortcut store, so layer L2
+// drives `revier setup` with no desktop.
 type FakeKeys struct {
 	name     string
 	Bindings []revier.Binding

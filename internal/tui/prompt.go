@@ -16,9 +16,9 @@ import (
 // font, so it is an angle bracket and not a Nerd Font glyph.
 const promptMark = "❯ "
 
-// newPrompt is the filter input. It owns the query text: the surface used to
-// edit a string by hand, which meant no cursor, no word deletion and nowhere
-// on screen that said "type here".
+// newPrompt is a query field: the prompt mark, the theme's colours and a
+// placeholder. A text field gives the query a cursor, word deletion and a
+// placeholder that says where to type.
 func newPrompt(th theme.Theme, placeholder string) textinput.Model {
 	in := textinput.New()
 	in.Prompt = promptMark
@@ -70,7 +70,7 @@ const (
 	agentPlaceholder   = "filter agents"
 )
 
-// promptKeys are the keys the input gets. Everything else is the surface's:
+// promptKey reports a key the input gets. Everything else is the surface's:
 // up, down, home, end and the page keys move the list, enter activates, esc
 // goes back. Without this split the input would swallow the keys that drive
 // the list.

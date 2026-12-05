@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -245,7 +246,7 @@ func (m *Model) shutBack() {
 	case shutProject:
 		*s = shutdown{step: shutKind, row: 1, back: s.back}
 	case shutScope:
-		s.step, s.row = shutProject, indexOf(m.openProjects(), s.project)
+		s.step, s.row = shutProject, max(slices.Index(m.openProjects(), s.project), 0)
 	case shutConfirm:
 		if s.whole {
 			*s = shutdown{step: shutKind, back: s.back}
@@ -253,15 +254,6 @@ func (m *Model) shutBack() {
 		}
 		s.step, s.row, s.planned, s.plan = shutScope, int(s.scope), false, nil
 	}
-}
-
-func indexOf(names []revier.ProjectName, name revier.ProjectName) int {
-	for i, n := range names {
-		if n == name {
-			return i
-		}
-	}
-	return 0
 }
 
 // shutEnter takes the row under the cursor.
@@ -453,7 +445,7 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 		if !cancelled {
 			m.err = fail("shutdown", "", msg.err)
 		}
-		return m, s.walk.curtain.finish(m.core, failedEnd("Shutdown", cancelled, msg.err), m.curtainLift, s.walk.curtain.back(m.core, m.popup))
+		return m, s.walk.curtain.finish(m.core, failedEnd(cancelled, msg.err), m.curtainLift, s.walk.curtain.back(m.core, m.popup))
 	}
 	s.step, s.row, s.saved, s.closed = shutDone, 0, msg.saved, msg.closed
 	// A cancel that came after the last step was walked left no step
@@ -641,7 +633,7 @@ func (m Model) shutdownDetail() string {
 	closedRows := func(closed core.Closed, confirmed bool) revier.ProjectName {
 		var project revier.ProjectName
 		for _, r := range closed {
-			project = m.shutProjectLine(&b, project, r.Project, w)
+			project = projectLine(&b, th.ProjectName, project, r.Project, w)
 			op, rest := startOp(th, "closed"), ""
 			switch {
 			case r.Err != nil || r.Open || r.Action.Leaves():
@@ -649,7 +641,7 @@ func (m Model) shutdownDetail() string {
 			case !confirmed:
 				op = keepOp(th, "waiting")
 			}
-			b.WriteString(planRow(th, op, th.ProjectName.Render(r.Name()), "", rest, th.PathMissing, w) + "\n")
+			b.WriteString(planRow(op, th.ProjectName.Render(r.Name()), "", rest, th.PathMissing, w) + "\n")
 		}
 		return project
 	}
@@ -662,8 +654,8 @@ func (m Model) shutdownDetail() string {
 		left := len(s.plan) - len(s.walk.closed)
 		p := s.walk.last
 		if p.Phase == core.PhaseClose && !p.Done {
-			m.shutProjectLine(&b, project, p.Closed.Project, w)
-			b.WriteString(planRow(th, keepOp(th, "closing"), th.ProjectName.Render(p.Label), "", "", th.Path, w) + "\n")
+			projectLine(&b, th.ProjectName, project, p.Closed.Project, w)
+			b.WriteString(planRow(keepOp(th, "closing"), th.ProjectName.Render(p.Label), "", "", th.Path, w) + "\n")
 			left--
 		}
 		switch {
@@ -679,8 +671,8 @@ func (m Model) shutdownDetail() string {
 			break
 		}
 		for _, step := range s.unreached() {
-			project = m.shutProjectLine(&b, project, step.Project, w)
-			b.WriteString(planRow(th, skipOp(th, "open"), th.ProjectName.Render(step.Name()), "", "not reached", th.PathMissing, w) + "\n")
+			project = projectLine(&b, th.ProjectName, project, step.Project, w)
+			b.WriteString(planRow(skipOp(th, "open"), th.ProjectName.Render(step.Name()), "", "not reached", th.PathMissing, w) + "\n")
 		}
 	case s.step == shutConfirm && s.planned:
 		header := "Shutdown plan"
@@ -693,7 +685,7 @@ func (m Model) shutdownDetail() string {
 		}
 		var project revier.ProjectName
 		for _, step := range s.plan {
-			project = m.shutProjectLine(&b, project, step.Project, w)
+			project = projectLine(&b, th.ProjectName, project, step.Project, w)
 			op, rest := planOp(th, "close"), ""
 			// A plan the busy guard handed back carries the steps its survey
 			// could not read, and those close nothing: the row says so rather
@@ -704,10 +696,10 @@ func (m Model) shutdownDetail() string {
 			case step.Action == core.CloseUnsupported:
 				op, rest = keepOp(th, "keep"), "its host cannot close it"
 			}
-			b.WriteString(planRow(th, op, th.ProjectName.Render(step.Name()), "", rest, th.PathMissing, w) + "\n")
+			b.WriteString(planRow(op, th.ProjectName.Render(step.Name()), "", rest, th.PathMissing, w) + "\n")
 			for _, a := range step.Agents {
 				state := statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status))
-				b.WriteString(planRow(th, "", th.ProjectName.Render(a.State.Harness), state, a.State.Activity, th.Path, w) + "\n")
+				b.WriteString(planRow("", th.ProjectName.Render(a.State.Harness), state, a.State.Activity, th.Path, w) + "\n")
 			}
 		}
 		switch {
@@ -722,13 +714,13 @@ func (m Model) shutdownDetail() string {
 	return b.String()
 }
 
-// shutProjectLine writes a project's name over its first step.
-func (m Model) shutProjectLine(b *strings.Builder, last, project revier.ProjectName, w int) revier.ProjectName {
+// projectLine writes a project's name over its first step.
+func projectLine(b *strings.Builder, style lipgloss.Style, last, project revier.ProjectName, w int) revier.ProjectName {
 	if project != last {
 		if last != "" {
 			b.WriteString("\n")
 		}
-		b.WriteString(m.theme.ProjectName.Bold(true).Render(clipTo(string(project), w)) + "\n")
+		b.WriteString(style.Bold(true).Render(clipTo(string(project), w)) + "\n")
 	}
 	return project
 }

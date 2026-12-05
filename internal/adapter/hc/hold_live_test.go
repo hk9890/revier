@@ -42,19 +42,6 @@ func endedPanel(t *testing.T, h *hc.Host) (revier.TargetRef, revier.PanelID) {
 	return ref, panel
 }
 
-// hcPath is the hc binary a window names by its path.
-func hcPath(t *testing.T) string {
-	t.Helper()
-	bin, err := hc.Program()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bin, err = exec.LookPath(bin); err != nil {
-		t.Fatal(err)
-	}
-	return bin
-}
-
 // A window whose command ended shows what it left and its exit code, though
 // the program ended before hc's attach could show it, and removes the
 // terminal on Enter.

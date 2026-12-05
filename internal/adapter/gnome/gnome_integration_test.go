@@ -71,9 +71,6 @@ func TestDecodedInstancesMatchRealizations(t *testing.T) {
 	}
 }
 
-// onWorkspace is an active-workspace answer for Decode.
-func onWorkspace(n int) func() (int, bool) { return func() (int, bool) { return n, true } }
-
 func TestDecodeFocused(t *testing.T) {
 	ref, err := (&gnome.Host{}).DecodeFocused(read(t, "focused.json"))
 	if err != nil {

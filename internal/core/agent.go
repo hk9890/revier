@@ -323,7 +323,7 @@ func (c *Core) tabPlaces(snap snapshot, p Project, bound Bindings) places {
 func (pl places) addTab(tab []held) {
 	for _, h := range tab {
 		for _, panel := range h.inst.Panels {
-			k := key(h.inst.Ref) + "\x00" + string(panel.ID)
+			k := panelKey(h.inst.Ref, panel.ID)
 			if _, ok := pl.tabs[k]; !ok {
 				pl.tabs[k] = h.target
 			}
@@ -334,7 +334,7 @@ func (pl places) addTab(tab []held) {
 // of is the target the panel of the instance ref is addressed through, empty
 // for one no target holds.
 func (pl places) of(ref revier.TargetRef, panel revier.PanelID) revier.TargetName {
-	if t, ok := pl.tabs[key(ref)+"\x00"+string(panel)]; ok {
+	if t, ok := pl.tabs[panelKey(ref, panel)]; ok {
 		return t
 	}
 	return pl.refs[key(ref)]
@@ -723,7 +723,7 @@ func (c *Core) Details(ctx context.Context, agents []revier.AgentView) (details 
 	// one project, on a surface that asks every refresh.
 	wanted := make(map[string][]int, len(agents))
 	for i, a := range agents {
-		at := key(a.Ref) + "\x00" + string(a.Panel)
+		at := panelKey(a.Ref, a.Panel)
 		wanted[at] = append(wanted[at], i)
 	}
 	out := make([]revier.AgentDetail, len(agents))
@@ -732,7 +732,7 @@ func (c *Core) Details(ctx context.Context, agents []revier.AgentView) (details 
 	for _, instances := range seen {
 		for _, inst := range instances {
 			for _, panel := range inst.Panels {
-				at, ok := wanted[key(inst.Ref)+"\x00"+string(panel.ID)]
+				at, ok := wanted[panelKey(inst.Ref, panel.ID)]
 				if !ok {
 					continue
 				}

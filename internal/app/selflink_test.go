@@ -2,7 +2,6 @@ package app_test
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -18,7 +17,6 @@ func TestLinkProjectRefusesThisMachine(t *testing.T) {
 	if err != nil {
 		t.Skip("no hostname:", err)
 	}
-	t.Setenv("REVIER_SSH_CONFIG", filepath.Join(t.TempDir(), "none"))
 	root := t.TempDir()
 	_, err = app.LinkProject(root, &ledger{}, "", machine, revier.Project{Name: "far", Path: "/srv/far"})
 	if err == nil || !strings.Contains(err.Error(), "is this machine") {

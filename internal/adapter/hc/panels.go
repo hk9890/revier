@@ -50,22 +50,18 @@ func (h *Host) ClosePanel(ctx context.Context, r revier.TargetRef, panel revier.
 	return s.end(panel.String())
 }
 
-// errNotInInstance is a panel that is no terminal of the instance.
-var errNotInInstance = errors.New("not in the instance")
-
 // holds refuses a panel that is not a terminal of the ref's instance, live or
-// finished, with errNotInInstance. A terminal hc no longer holds, as one a
-// close, a window or a sweep removed, or a shell that exited, is a panel
-// that is gone: the
-// error wraps revier.ErrPanelGone, which a read reports as such, a close takes
-// as done, and a send fails on.
+// finished. A terminal hc no longer holds, as one a close, a window or a sweep
+// removed, or a shell that exited, is a panel that is gone: the error wraps
+// revier.ErrPanelGone, which a read reports as such, a close takes as done,
+// and a send fails on.
 func (s *session) holds(ref ref, r revier.TargetRef, panel revier.PanelID) error {
 	address := panel.String()
 	if ref.byHand() {
 		if address == ref.key {
 			return nil
 		}
-		return fmt.Errorf("hc: panel %s: %w %s", address, errNotInInstance, r.ID)
+		return fmt.Errorf("hc: panel %s: not in the instance %s", address, r.ID)
 	}
 	var t terminal
 	err := s.call("terminal.get", map[string]string{"terminal": address}, &t)
@@ -76,7 +72,7 @@ func (s *session) holds(ref ref, r revier.TargetRef, panel revier.PanelID) error
 		return err
 	}
 	if t.Labels[instanceLabel] != ref.key {
-		return fmt.Errorf("hc: panel %s: %w %s", address, errNotInInstance, r.ID)
+		return fmt.Errorf("hc: panel %s: not in the instance %s", address, r.ID)
 	}
 	return nil
 }

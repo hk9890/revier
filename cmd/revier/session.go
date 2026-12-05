@@ -56,10 +56,7 @@ func cmdSessionSave(ctx context.Context, a *app, args []string) error {
 	if len(pos) > 0 {
 		return errors.New("usage: revier session save [--name <label>]")
 	}
-	report, err := a.core.Survey(ctx, a.projects)
-	if err != nil {
-		return err
-	}
+	report := a.core.Survey(ctx, a.projects)
 	stored, path, gaps, err := usecase.SaveSession(ctx, a.core, a.stateRoot, report, *name, time.Now())
 	if errors.Is(err, usecase.ErrNothingOpen) {
 		_, _ = fmt.Fprintln(a.out, err)
@@ -109,8 +106,8 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 			return err
 		}
 		report = a.core.SurveyToRestore(ctx, a.projects, s)
-	} else if report, err = a.core.Survey(ctx, a.projects); err != nil {
-		return err
+	} else {
+		report = a.core.Survey(ctx, a.projects)
 	}
 	// After an end with no shutdown, what a surface last saw is saved first,
 	// so a plain restore opens it when it is the newest save. A dry run saves

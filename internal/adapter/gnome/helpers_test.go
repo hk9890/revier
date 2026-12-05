@@ -19,31 +19,27 @@ type wctl struct {
 	reply func(args string) ([]byte, error)
 }
 
+// run records the call and answers it.
+func (w *wctl) run(_ context.Context, args ...string) ([]byte, error) {
+	joined := strings.Join(args, " ")
+	w.calls = append(w.calls, joined)
+	if w.reply == nil {
+		return nil, nil
+	}
+	return w.reply(joined)
+}
+
 // host is a GNOME host that runs w in place of wctl.
 func (w *wctl) host() *gnome.Host {
 	h := &gnome.Host{}
-	h.SetRunner(func(_ context.Context, args ...string) ([]byte, error) {
-		joined := strings.Join(args, " ")
-		w.calls = append(w.calls, joined)
-		if w.reply == nil {
-			return nil, nil
-		}
-		return w.reply(joined)
-	})
+	h.SetRunner(w.run)
 	return h
 }
 
 // rules is a rules writer that runs w in place of wctl.
 func (w *wctl) rules() *gnome.RuleWriter {
 	r := &gnome.RuleWriter{}
-	r.SetRunner(func(_ context.Context, args ...string) ([]byte, error) {
-		joined := strings.Join(args, " ")
-		w.calls = append(w.calls, joined)
-		if w.reply == nil {
-			return nil, nil
-		}
-		return w.reply(joined)
-	})
+	r.SetRunner(w.run)
 	return r
 }
 
@@ -78,3 +74,6 @@ func versionReply(doc string, code int) func(string) ([]byte, error) {
 		return []byte(doc), nil
 	}
 }
+
+// onWorkspace is an active-workspace answer for Decode.
+func onWorkspace(n int) func() (int, bool) { return func() (int, bool) { return n, true } }

@@ -20,8 +20,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
+
+	"github.com/hk9890/revier/internal/fsutil"
 )
 
 // RowState is how far the walk came with one step.
@@ -88,7 +89,7 @@ const (
 	Gone Command = "gone"
 )
 
-// dialWait bounds the dial that tells a live socket from a stale file.
+// dialWait bounds the dial of a curtain to the server.
 const dialWait = time.Second
 
 // ErrNoRuntimeDir means the environment names no directory that is the
@@ -139,22 +140,8 @@ func Listen() (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	if err != nil && errors.Is(err, syscall.EADDRINUSE) {
-		if live, dialErr := net.DialTimeout("unix", path, dialWait); dialErr == nil {
-			_ = live.Close()
-			return nil, fmt.Errorf("curtain: %s: a surface listens on it already", path)
-		}
-		if rmErr := os.Remove(path); rmErr != nil {
-			return nil, fmt.Errorf("curtain: remove the stale %s: %w", path, rmErr)
-		}
-		ln, err = net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	}
+	ln, err := fsutil.ListenPrivate(path)
 	if err != nil {
-		return nil, fmt.Errorf("curtain: %w", err)
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		_ = ln.Close()
 		return nil, fmt.Errorf("curtain: %w", err)
 	}
 	s := &Server{

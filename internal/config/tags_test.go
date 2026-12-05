@@ -40,7 +40,7 @@ active = true
 	}
 }
 
-// A link's tags load from its own file, with the shared targets merged.
+// A link's tags load from its own file.
 func TestALinkKeepsItsTags(t *testing.T) {
 	_, p := loadOne(t, "", "[remote]\nhost = \"far\"\n[tags]\ntype = \"work\"\n")
 	if p.Tags["type"] != "work" || len(config.Problems(p)) != 0 {

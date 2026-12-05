@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/pkg/revier"
@@ -285,26 +286,8 @@ func write(lines []Line) {
 		// once per distinct err of a run of failures, and the next append that
 		// succeeds logs "record: recovered" at INFO (logging.Repeat). The
 		// operation goes on.
-		logging.Repeat("record", "record", appendLine(filepath.Join(dir, day(l.Time)+".jsonl"), l), "kind", l.Kind)
+		logging.Repeat("record", "record", fsutil.AppendJSONLine(filepath.Join(dir, day(l.Time)+".jsonl"), l), "kind", l.Kind)
 	}
-}
-
-// appendLine writes the line as one write: O_APPEND keeps the lines of
-// concurrent processes whole on a local file system.
-func appendLine(path string, l Line) error {
-	data, err := json.Marshal(l)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(append(data, '\n'))
-	return errors.Join(err, f.Close())
 }
 
 // Read returns what a replay at at needs, sorted by time: the lines of at's

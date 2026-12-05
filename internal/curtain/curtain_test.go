@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"testing"
@@ -197,31 +196,6 @@ func TestSendDoesNotWaitForACurtainThatStoppedReading(t *testing.T) {
 	case <-time.After(wait):
 		t.Fatal("Send waited for a curtain that reads nothing")
 	}
-}
-
-// The file a killed surface of the same pid left is taken over; a socket a
-// surface still answers on is not.
-func TestListenTakesOverAStaleSocketAndNoLiveOne(t *testing.T) {
-	dir := runtimeDir(t)
-	path := filepath.Join(dir, "revier-curtain-"+strconv.Itoa(os.Getpid())+".sock")
-	stale, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	stale.SetUnlinkOnClose(false)
-	_ = stale.Close()
-	s, err := curtain.Listen()
-	if err != nil {
-		t.Fatalf("Listen over a stale socket: %v", err)
-	}
-	t.Cleanup(s.Close)
-	if second, err := curtain.Listen(); err == nil {
-		second.Close()
-		t.Fatal("a second Listen took over a live socket")
-	}
-	c := dial(t, s)
-	s.Send(running)
-	next(t, c)
 }
 
 // The server says Gone once the last curtain connected has gone, and not

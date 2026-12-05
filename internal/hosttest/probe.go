@@ -92,7 +92,8 @@ type FakeResumableProbe struct {
 	Gone []revier.SessionID
 }
 
-// NewResumableProbe returns a probe that claims every panel of the harness.
+// NewResumableProbe returns a probe that claims every panel whose title
+// contains marker.
 func NewResumableProbe(harness, marker string) *FakeResumableProbe {
 	return &FakeResumableProbe{
 		FakeProbe: &FakeProbe{Harness: harness, Marker: marker},
@@ -148,8 +149,8 @@ type FakeDetailedProbe struct {
 	calls int
 }
 
-// NewDetailedProbe returns a probe that claims every panel of the harness and
-// has said nothing yet.
+// NewDetailedProbe returns a probe that claims every panel whose title contains
+// marker, and has said nothing yet.
 func NewDetailedProbe(harness, marker string) *FakeDetailedProbe {
 	return &FakeDetailedProbe{
 		FakeProbe: &FakeProbe{Harness: harness, Marker: marker},

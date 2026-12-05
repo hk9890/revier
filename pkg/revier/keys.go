@@ -3,9 +3,9 @@ package revier
 import "context"
 
 // BindingSource says where the desktop keeps a shortcut, because the two
-// places behave differently. A custom binding is one a user added and revier
-// may one day claim; a built-in belongs to the desktop itself and holding a
-// chord there is a conflict revier reports rather than resolves.
+// places behave differently: a custom binding is an entry, which revier can
+// own, write and remove; a built-in is a desktop setting, which revier can only
+// clear.
 type BindingSource string
 
 const (

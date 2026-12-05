@@ -138,9 +138,7 @@ func TestSurveyProbesAttachedTerminalsWithoutAPerProjectCost(t *testing.T) {
 			)}
 		}
 		c.Ledger = attachments(attached)
-		if _, err := c.Survey(context.Background(), projects); err != nil {
-			t.Fatal(err)
-		}
+		c.Survey(context.Background(), projects)
 		if rt.InstancesCalls != 1 || probe.Reads() != tc.attachedTo {
 			t.Errorf("%d projects, %d attached: %d listings, %d probe reads; want 1 listing and %d reads",
 				tc.projects, tc.attachedTo, rt.InstancesCalls, probe.Reads(), tc.attachedTo)
@@ -161,10 +159,7 @@ func TestSurveyReadsATerminalAttachedToTwoProjectsOnce(t *testing.T) {
 	}
 
 	c.Ledger = attachments(attached)
-	report, err := c.Survey(context.Background(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := c.Survey(context.Background(), projects)
 	if probe.Reads() != 1 {
 		t.Errorf("probe reads = %d, want one for the one terminal", probe.Reads())
 	}
@@ -193,9 +188,8 @@ func TestShutdownAgentsEndsAnAgentInAnAttachedTerminal(t *testing.T) {
 	}
 }
 
-// The picker focuses an attached instance by its ref alone, and an
-// attachment is now a terminal as well as a window: the OS window it lives in
-// is raised with it, because kitty on Wayland cannot raise its own.
+// The picker focuses an attached terminal by its ref alone: the OS window it
+// lives in is raised with it, because kitty on Wayland cannot raise its own.
 func TestFocusingAnAttachedTerminalRaisesItsWindow(t *testing.T) {
 	c, rt, wm, _ := openDesktop(t, revier.StatusIdle)
 	term, _ := attachScratch(t, c, rt, wm)

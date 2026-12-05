@@ -52,7 +52,7 @@ func TestDecodeReportsAMinimizedWindow(t *testing.T) {
 		{"id": 1, "title": "revier", "wm_class": "revier-popup", "is_hidden": true, "is_minimized": true, "workspace_index": 0},
 		{"id": 2, "title": "session:revier", "wm_class": "kitty", "is_hidden": false, "is_minimized": false, "workspace_index": 0}
 	]`
-	got, err := (&gnome.Host{}).Decode([]byte(raw), func() (int, bool) { return 0, true })
+	got, err := (&gnome.Host{}).Decode([]byte(raw), onWorkspace(0))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestDecodeKeepsOnlyNormalWindows(t *testing.T) {
 		{"id": 2, "title": "Trust Project", "wm_class": "jetbrains-idea", "window_type_name": "dialog"},
 		{"id": 3, "title": "revier", "wm_class": "jetbrains-idea", "window_type_name": "normal"}
 	]`
-	got, err := (&gnome.Host{}).Decode([]byte(raw), func() (int, bool) { return 0, true })
+	got, err := (&gnome.Host{}).Decode([]byte(raw), onWorkspace(0))
 	if err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
@@ -120,18 +120,16 @@ func TestDecodeKeepsOnlyNormalWindows(t *testing.T) {
 // Nothing focused is a normal desktop state, so it must not error: the survey
 // still has to render.
 func TestDecodeFocusedNoFocus(t *testing.T) {
-	for _, raw := range []string{"null\n", "No window focused\n"} {
-		ref, err := (&gnome.Host{}).DecodeFocused([]byte(raw))
-		if err != nil {
-			t.Errorf("DecodeFocused(%q) errored: %v", raw, err)
-		}
-		if !ref.IsZero() {
-			t.Errorf("DecodeFocused(%q) = %+v, want zero", raw, ref)
-		}
+	ref, err := (&gnome.Host{}).DecodeFocused([]byte("null\n"))
+	if err != nil {
+		t.Errorf("DecodeFocused(null) errored: %v", err)
+	}
+	if !ref.IsZero() {
+		t.Errorf("DecodeFocused(null) = %+v, want zero", ref)
 	}
 }
 
-// Only the two answers wctl prints for no focus are a normal state: any other
+// Only null, which wctl prints for no focus, is a normal state: any other
 // output that is not one window is a wctl that misbehaved.
 func TestDecodeFocusedRejectsOtherOutput(t *testing.T) {
 	for _, raw := range []string{"Error: extension not enabled\n", "", "[]", `[{"id":7,"title":"x"}]`, `{"title":"x"}`} {

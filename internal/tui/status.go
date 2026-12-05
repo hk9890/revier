@@ -295,7 +295,8 @@ func parseStatus(out []byte) []segment {
 	}
 	kept := segs[:0]
 	for _, s := range segs {
-		s.Text = printable(s.Text)
+		// The command's colours are not the theme's.
+		s.Text = plain.Line(s.Text)
 		if s.Text != "" {
 			kept = append(kept, s)
 		}
@@ -373,8 +374,3 @@ func (r statusResult) style(th theme.Theme, level string) lipgloss.Style {
 	}
 	return th.Help
 }
-
-// printable is plain.Text on one line: a tab is a space, and a newline goes.
-// The command's colours are not the theme's, and a byte the width cannot
-// measure breaks the frame.
-func printable(s string) string { return plain.Line(s) }

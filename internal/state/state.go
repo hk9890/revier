@@ -473,11 +473,8 @@ func (s *State) Prune(hosts []string, instances []revier.Instance, before *State
 }
 
 // HeldByAnother reports whether a binding or an attachment of a project other
-// than p holds ref. A nil state holds none.
+// than p holds ref.
 func (s *State) HeldByAnother(p revier.ProjectName, ref revier.TargetRef) bool {
-	if s == nil {
-		return false
-	}
 	for project, targets := range s.Bound {
 		for _, bound := range targets {
 			if project != p && key(bound) == key(ref) {

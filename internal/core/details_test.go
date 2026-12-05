@@ -29,10 +29,7 @@ func detailWorld(t *testing.T, probe revier.AgentProbe, n int) (*core.Core, *hos
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
-	r, err := c.Survey(t.Context(), projects)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := c.Survey(t.Context(), projects)
 	if len(r.Views) != 1 || len(r.Views[0].Agents) != n {
 		t.Fatalf("survey found %+v, want one project with %d agents", r.Views, n)
 	}

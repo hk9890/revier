@@ -38,13 +38,9 @@ func TestAnIncompleteKeysInstallEndsWithStatusFourAndNoMoreWords(t *testing.T) {
 // An argument a command takes no place for is refused, not dropped: `revier
 // new my project` would otherwise write a project called my.
 func TestAnExtraArgumentIsRefused(t *testing.T) {
-	root := t.TempDir()
 	// No host is probed: the scratch config names none, so nothing here can
 	// reach the desktop this runs on.
-	if err := os.WriteFile(config.File(root), []byte("[hosts]\nruntime = [\"none\"]\nwindow = [\"none\"]\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("REVIER_CONFIG_HOME", root)
+	root := configRoot(t, "[hosts]\nruntime = [\"none\"]\nwindow = [\"none\"]\n", nil)
 	t.Setenv("REVIER_STATE_HOME", filepath.Join(root, "state"))
 	t.Chdir(t.TempDir())
 

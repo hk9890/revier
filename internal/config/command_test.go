@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/config"
-	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -20,21 +19,10 @@ key = "ctrl-shift-i"
   run = ["repo-web", "{{.Name}}", "{{.Vars.url}}"]
 `
 
-// loadDemo is the one project a configuration root with no config.toml and
-// the project file body loads to.
-func loadDemo(t *testing.T, body string) core.Project {
-	t.Helper()
-	_, loaded, err := config.Load(projectsRoot(t, "", map[string]string{"demo.toml": body}))
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	return loaded[0]
-}
-
 // A command target loads with its run argv rendered, and no timeout is the
 // default.
 func TestACommandTargetLoads(t *testing.T) {
-	p := loadDemo(t, valid+web)
+	_, p := loadOne(t, "", valid+web)
 	if probs := config.Problems(p); len(probs) > 0 {
 		t.Fatalf("Problems = %v, want none", probs)
 	}
@@ -69,7 +57,7 @@ func TestACommandTargetIsRefusedAlone(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := loadDemo(t, valid+tc.body)
+			_, p := loadOne(t, "", valid+tc.body)
 			if p.Invalid != nil {
 				t.Fatalf("project refused: %v, want the target alone", p.Invalid)
 			}
@@ -91,7 +79,7 @@ func TestACommandTargetIsRefusedAlone(t *testing.T) {
 func TestACommandTargetMarkedHomeTakesNoHomesPlace(t *testing.T) {
 	homeWeb := strings.Replace(web, "key = ", "home = true\nkey = ", 1)
 	first := "\n[[target]]\nname = \"home\""
-	p := loadDemo(t, strings.Replace(valid, first, homeWeb+first, 1))
+	_, p := loadOne(t, "", strings.Replace(valid, first, homeWeb+first, 1))
 	if err := refusalOf(p, "web"); err == nil || !strings.Contains(err.Error(), "runs a command and is home") {
 		t.Errorf("web refused for %v, want it refused as home", err)
 	}
@@ -107,7 +95,7 @@ func TestACommandTargetMarkedHomeTakesNoHomesPlace(t *testing.T) {
 // as a project with none.
 func TestAProjectWhoseOnlyHomeIsACommandHasNoHome(t *testing.T) {
 	homeWeb := strings.Replace(web, "key = ", "home = true\nkey = ", 1)
-	p := loadDemo(t, "path = \"/home/user/dev/github/revier\"\n"+homeWeb)
+	_, p := loadOne(t, "", "path = \"/home/user/dev/github/revier\"\n"+homeWeb)
 	if p.Invalid == nil || !strings.Contains(p.Invalid.Error(), "no target is marked home") {
 		t.Errorf("project refused for %v, want no home", p.Invalid)
 	}
@@ -115,7 +103,7 @@ func TestAProjectWhoseOnlyHomeIsACommandHasNoHome(t *testing.T) {
 
 // An empty run list refuses the target as a missing one does.
 func TestACommandTargetWithAnEmptyRunIsRefused(t *testing.T) {
-	p := loadDemo(t, valid+"\n[[target]]\nname = \"web\"\n  [target.command]\n  run = []\n")
+	_, p := loadOne(t, "", valid+"\n[[target]]\nname = \"web\"\n  [target.command]\n  run = []\n")
 	if err := refusalOf(p, "web"); err == nil || !strings.Contains(err.Error(), "has no run argv") {
 		t.Errorf("web refused for %v, want no run argv", err)
 	}
@@ -123,7 +111,7 @@ func TestACommandTargetWithAnEmptyRunIsRefused(t *testing.T) {
 
 // A run argument that renders empty refuses the target in that project.
 func TestACommandArgumentThatRendersEmptyIsRefused(t *testing.T) {
-	p := loadDemo(t, strings.Replace(valid, `url = "https://example.invalid/pulls"`, `url = ""`, 1)+web)
+	_, p := loadOne(t, "", strings.Replace(valid, `url = "https://example.invalid/pulls"`, `url = ""`, 1)+web)
 	if err := refusalOf(p, "web"); err == nil || !strings.Contains(err.Error(), "renders to an empty argument") {
 		t.Errorf("web refused for %v, want the empty argument", err)
 	}
@@ -181,7 +169,7 @@ func TestALinksCommandIsRefused(t *testing.T) {
 		"remote command": "\n[[target]]\nname = \"web\"\n  [target.remote.command]\n  run = [\"x\"]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := loadDemo(t, link+body)
+			_, p := loadOne(t, "", link+body)
 			if err := refusalOf(p, "web"); err == nil || !strings.Contains(err.Error(), "a link runs no command target") {
 				t.Errorf("web refused for %v, want a link's refusal", err)
 			}
@@ -221,12 +209,8 @@ key = "ctrl-shift-i"
 
 // A project writes the part of a shared command it changes, and no more.
 func TestAProjectOverridesASharedCommandsTimeout(t *testing.T) {
-	root := projectsRoot(t, commandConfig, map[string]string{"demo.toml": "path = \"/tmp/demo\"\n"})
-	cfg, _, err := config.Load(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	file, inh := config.ProjectFile(root, "demo"), config.Inherited{Targets: cfg.Targets}
+	root, shared := targetsRoot(t, commandConfig)
+	file, inh := config.ProjectFile(root, "demo"), config.Inherited{Targets: shared}
 	text, err := config.ReadProject(file, inh)
 	if err != nil {
 		t.Fatal(err)

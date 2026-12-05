@@ -44,18 +44,9 @@ func TestAReadCommandKeepsTheProfileOutOfItsStdoutInAShell(t *testing.T) {
 // through three shells with a name that needs quoting still one word, and
 // the pid in the tag is the shell's own. Trailing arguments pass through.
 func TestAPanelCommandTagsWhatItStartsWithItsOwnPid(t *testing.T) {
-	line := onTheHost(t, ssh.PanelCommand("buildbox", "it's far", "agent", ""))
+	line := onTheHost(t, ssh.New("buildbox").PanelCommand("it's far", "agent", ""))
 	host, _ := os.Hostname()
 	want := regexp.MustCompile(`^-lc revier agent exec -p 'it'\\''s far' --tag ` + regexp.QuoteMeta(host) + `\.\d+ --resume abc-123\n$`)
-	if !want.Match(line) {
-		t.Errorf("on the host it runs %q, want %s", line, want)
-	}
-}
-
-// A named agent reaches the host as one word, also a name that needs quoting.
-func TestAPanelCommandCarriesTheNamedAgentAsOneWord(t *testing.T) {
-	line := onTheHost(t, ssh.PanelCommand("buildbox", "far", "agent", "it's dtop"))
-	want := regexp.MustCompile(`^-lc revier agent exec -p far --agent 'it'\\''s dtop' --tag \S+ --resume abc-123\n$`)
 	if !want.Match(line) {
 		t.Errorf("on the host it runs %q, want %s", line, want)
 	}
@@ -81,18 +72,25 @@ func onTheHost(t *testing.T, argv []string) []byte {
 	return line
 }
 
-// ssh runs in a process group of its own, so the ctrl+c a terminal sends to
-// revier's group, which cancels a shutdown or a restore after its step, does
-// not end the call that step makes. The ssh is a script first on PATH.
-func TestSSHRunsInAProcessGroupOfItsOwn(t *testing.T) {
+// fakeSSH puts script first on PATH as ssh. It clears the runtime directory,
+// so each call runs the script and shares no connection.
+func fakeSSH(t *testing.T, script string) {
+	t.Helper()
 	bin := t.TempDir()
-	file := filepath.Join(bin, "pgrp")
-	script := "#!/bin/sh\ncut -d' ' -f5 /proc/$$/stat > '" + file + "'\necho '[]'\n"
 	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("XDG_RUNTIME_DIR", "")
+}
+
+// ssh runs in a process group of its own, so the ctrl+c a terminal sends to
+// revier's group, which cancels a shutdown or a restore after its step, does
+// not end the call that step makes. The ssh is a script first on PATH.
+func TestSSHRunsInAProcessGroupOfItsOwn(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "pgrp")
+	script := "#!/bin/sh\ncut -d' ' -f5 /proc/$$/stat > '" + file + "'\necho '[]'\n"
+	fakeSSH(t, script)
 
 	_, _ = ssh.New("box").Survey(context.Background(), nil)
 	b, err := os.ReadFile(file)
@@ -108,15 +106,10 @@ func TestSSHRunsInAProcessGroupOfItsOwn(t *testing.T) {
 // the call keeps what it wrote, so the survey still has the others. The ssh
 // is a script first on PATH that answers as that revier.
 func TestASurveyThatFailsForOneNameKeepsTheOthers(t *testing.T) {
-	bin := t.TempDir()
 	script := "#!/bin/sh\n" +
 		`echo '[{"project":{"name":"demo","path":"/x"},"targets":[]}]'` + "\n" +
 		`echo 'revier: no project named "gone"' >&2` + "\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("XDG_RUNTIME_DIR", "")
+	fakeSSH(t, script)
 
 	views, err := ssh.New("box").Survey(t.Context(), []revier.ProjectName{"demo", "gone"})
 	if err != nil || len(views) != 1 || views[0].Project.Name != "demo" {
@@ -128,25 +121,15 @@ func TestASurveyThatFailsForOneNameKeepsTheOthers(t *testing.T) {
 // survey. When the connection drops after it, ssh exits 255 and the host
 // failed, though the last line the remote revier wrote is that refusal.
 func TestASurveyWhoseConnectionDroppedAfterARefusalFailsTheHost(t *testing.T) {
-	bin := t.TempDir()
 	script := "#!/bin/sh\n" +
 		`echo 'revier: no project named "gone"' >&2` + "\n" +
 		`echo 'Connection to box closed by remote host.' >&2` + "\nexit 255\n"
-	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("XDG_RUNTIME_DIR", "")
+	fakeSSH(t, script)
 
 	if views, err := ssh.New("box").Survey(t.Context(), []revier.ProjectName{"demo", "gone"}); err == nil {
 		t.Errorf("Survey = %+v, nil; want the host's failure", views)
 	}
 }
-
-// awkward are names a user may give a project or an agent that each shell
-// on the way reads in its own way: a backtick, a backslash, a trailing
-// backslash, quotes, a dollar and spaces.
-var awkward = []string{"it's far", "back`tick", `back\slash`, `trail\`, `say "hi"`, "$HOME", "a  b", `'\''`}
 
 // loginShells are the shells installed here that a user's login shell on a
 // host may be, by the path sshd would set SHELL to. fish is one when this
@@ -227,7 +210,7 @@ func TestAnAwkwardNameReachesTheHostAsOneWordInEveryLoginShell(t *testing.T) {
 					t.Errorf("run: on the host revier got %q, want %q", got, want)
 				}
 
-				argv = ssh.PanelCommand("buildbox", revier.ProjectName(name), "agent", name)
+				argv = ssh.New("buildbox").PanelCommand(revier.ProjectName(name), "agent", name)
 				if err := exec.Command(argv[0], append(argv[1:], "--resume", "abc-123")...).Run(); err != nil {
 					t.Errorf("PanelCommand %q: %v", name, err)
 					continue

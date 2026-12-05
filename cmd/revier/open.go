@@ -35,8 +35,8 @@ func cmdOpen(ctx context.Context, a *app, args []string) error {
 		}
 	}
 	// A name revier does not know, typed in a directory, is a project being
-	// started: the file is written and the workspace opened in one command, as
-	// `os open` does. An open that then fails keeps the file, and its error
+	// started: the file is written and the workspace opened in one command.
+	// An open that then fails keeps the file, and its error
 	// says so. Removing the file would also have to undo
 	// the mise trust, without untrusting a directory the user trusted before.
 	// Without a name there is nothing to call it, and the usual resolution

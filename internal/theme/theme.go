@@ -13,7 +13,8 @@ package theme
 
 import (
 	"image/color"
-	"sort"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -72,10 +73,6 @@ type lift struct{ from, to color.Color }
 // open; the agent glyphs, each with its count, say what its agents are doing.
 // A "!" in the mark column for an agent that wanted the user read as
 // punctuation, and said again what the right-hand side said.
-//
-// There is no glyph for where a project lives. Every project is on this
-// machine until sessions over a network exist, and a mark that is the same on
-// every row says nothing.
 type Glyphs struct {
 	Running string // the project is open; the logs mark a line's level with it too
 	Stopped string // it is not
@@ -212,8 +209,8 @@ const (
 )
 
 // Themes and GlyphSets report the valid names, sorted, for an error message.
-func Themes() []string    { return sortedKeys(flavors) }
-func GlyphSets() []string { return sortedKeys(glyphSets) }
+func Themes() []string    { return slices.Sorted(maps.Keys(flavors)) }
+func GlyphSets() []string { return slices.Sorted(maps.Keys(glyphSets)) }
 
 // Default is the theme with no configuration.
 func Default() Theme {
@@ -366,21 +363,8 @@ type UnknownError struct {
 }
 
 func (e *UnknownError) Error() string {
-	return "unknown " + e.Kind + " " + quote(e.Name) + "; valid: " + join(e.Valid)
+	return "unknown " + e.Kind + " " + strconv.Quote(e.Name) + "; valid: " + strings.Join(e.Valid, ", ")
 }
-
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
-func quote(s string) string { return strconv.Quote(s) }
-
-func join(ss []string) string { return strings.Join(ss, ", ") }
 
 // OnSelection is a style as it renders inside the selected row: the row's
 // background, applied to every segment, so the highlight is continuous rather

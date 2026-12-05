@@ -39,8 +39,8 @@ func writeLog(t *testing.T, root string, day time.Time, lines ...string) {
 	}
 }
 
-// logged is a surface of two projects over a log of three lines this
-// process wrote around the hand of the clock, and one another process wrote:
+// logged is a surface of two projects over a log of four lines this process
+// wrote around the hand of the clock, and one another process wrote:
 // the line of an error the footer shows at the hand is "the failure".
 func logged(t *testing.T) (tui.Model, []core.Project) {
 	t.Helper()

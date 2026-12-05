@@ -135,7 +135,7 @@ type Fake struct {
 
 // New returns a fake host with the given name.
 func New(name string) *Fake {
-	return &Fake{name: name}
+	return &Fake{name: name, current: map[string]revier.PanelID{}}
 }
 
 // NewRuntime returns a fake that satisfies revier.Runtime and revier.View: a
@@ -224,9 +224,6 @@ func (f *FakeRuntime) Open(ctx context.Context, r revier.Realization) (revier.Ta
 			})
 		}
 		f.instances[i].Panels = panels
-		if f.current == nil {
-			f.current = map[string]revier.PanelID{}
-		}
 		f.current[ref.ID] = panels[0].ID
 	}
 	return ref, nil
@@ -287,9 +284,6 @@ func (f *FakeRuntime) FocusPanel(_ context.Context, ref revier.TargetRef, panel 
 	f.PanelFocuses = append(f.PanelFocuses, panel)
 	if f.FocusPanelErr != nil {
 		return f.FocusPanelErr
-	}
-	if f.current == nil {
-		f.current = map[string]revier.PanelID{}
 	}
 	f.current[ref.ID] = panel
 	return nil

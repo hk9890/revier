@@ -19,7 +19,7 @@ func benchCore(n int) *core.Core {
 	wm := hosttest.New("wm")
 	for i := 0; i < n; i++ {
 		rt.Add(fmt.Sprintf("project-%03d", i), "kitty",
-			revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "⠧ Working", Vars: map[string]string{"CS_TAB": "1"}},
+			revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "⠧ Working"},
 			revier.Panel{ID: "2", Kind: revier.PanelShell, Title: "zsh"},
 		)
 	}
@@ -39,9 +39,7 @@ func benchmarkSurvey(b *testing.B, n int) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := c.Survey(ctx, projects); err != nil {
-			b.Fatal(err)
-		}
+		c.Survey(ctx, projects)
 	}
 }
 
@@ -50,10 +48,7 @@ func benchmarkSurvey(b *testing.B, n int) {
 func BenchmarkSeen90(b *testing.B) {
 	c := benchCore(90)
 	c.Probes = []revier.AgentProbe{hosttest.NewResumableProbe("claude", "Working")}
-	r, err := c.Survey(context.Background(), core.Prepare(benchProjects(90)))
-	if err != nil {
-		b.Fatal(err)
-	}
+	r := c.Survey(context.Background(), core.Prepare(benchProjects(90)))
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

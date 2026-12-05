@@ -575,9 +575,8 @@ func isRule(s string) bool {
 // two-character escape.
 var escapeSeq = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)?|[@-Z\\\\-_])")
 
-// escapeAt is the escape sequence a text starts with, and its length: a CSI
-// with its parameters, an OSC up to its terminator, or a two-character
-// escape. An escape cut short by the end of the text is the rest of it.
+// escapeAt is the escape sequence (escapeSeq) a text starts with, and its
+// length. An escape cut short by the end of the text is the rest of it.
 func escapeAt(s string) (string, int) {
 	if loc := escapeSeq.FindStringIndex(s); loc != nil && loc[0] == 0 {
 		return s[:loc[1]], loc[1]
@@ -591,10 +590,12 @@ func escapeAt(s string) (string, int) {
 // terminal reports keys - is no SGR, and is dropped with the rest.
 func sgrParams(seq string) ([]string, bool) {
 	body, ok := strings.CutPrefix(seq, "\x1b[")
-	if !ok || !strings.HasSuffix(body, "m") {
+	if ok {
+		body, ok = strings.CutSuffix(body, "m")
+	}
+	if !ok {
 		return nil, false
 	}
-	body = strings.TrimSuffix(body, "m")
 	for _, r := range body {
 		if (r < '0' || r > '9') && r != ';' && r != ':' {
 			return nil, false

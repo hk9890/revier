@@ -45,16 +45,6 @@ const (
 	newMkdir                // asking to create a folder that is not there
 )
 
-// newPathInput is the directory field.
-func newPathInput(th theme.Theme) textinput.Model {
-	in := textinput.New()
-	in.Prompt = promptMark
-	styleField(&in, th)
-	in.Placeholder = "~/dev/example, a name, or a git clone URL"
-	in.CharLimit = 512
-	return in
-}
-
 // createScreen is the new-project screen while it is up.
 type createScreen struct {
 	step newStep
@@ -65,7 +55,9 @@ type createScreen struct {
 }
 
 func newCreateScreen(th theme.Theme) createScreen {
-	return createScreen{path: newPathInput(th), row: -1}
+	in := newPrompt(th, "~/dev/example, a name, or a git clone URL")
+	in.CharLimit = 512
+	return createScreen{path: in, row: -1}
 }
 
 // created is a project the screen wrote.
@@ -377,7 +369,7 @@ func sameRepo(url string) string {
 }
 
 func nameFree(projects []core.Project, name revier.ProjectName) error {
-	if p, ok := projectNamed(projects, name); ok && !config.IsBuiltin(p) {
+	if p, ok := core.ProjectNamed(projects, name); ok && !config.IsBuiltin(p) {
 		return fmt.Errorf("project %q already exists: %s", name, config.ContractHome(p.File))
 	}
 	return nil

@@ -14,22 +14,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// tabsOf is the tab of each panel of the instance, in the listing's order.
-func tabsOf(t *testing.T, h *hc.Host, ref revier.TargetRef) []revier.Panel {
-	t.Helper()
-	instances, err := h.Instances(t.Context())
-	if err != nil {
-		t.Fatalf("Instances: %v", err)
-	}
-	for _, in := range instances {
-		if in.Ref == ref {
-			return in.Panels
-		}
-	}
-	t.Fatalf("no instance %s in %+v", ref.ID, instances)
-	return nil
-}
-
 // A tab is the terminals that share the instance's labels and a token of
 // their own, after every tab the instance holds. Two tabs of the same vars,
 // as two agent tabs, are two tabs, and the listing keeps their order and the
@@ -77,7 +61,7 @@ func TestOpenTabStartsALastTabOfItsOwnToken(t *testing.T) {
 		t.Errorf("tab argv = %v, want the agent's command with sh by its path", argv)
 	}
 
-	panels := tabsOf(t, h, ref)
+	panels := listing(t, h, ref)
 	var ids, tabs []string
 	for _, p := range panels {
 		ids, tabs = append(ids, p.ID.String()), append(tabs, p.Tab)
@@ -107,7 +91,7 @@ func TestInstancesOrderThePanelsByTabThenPlace(t *testing.T) {
 	c.add(&fakeTerminal{Address: "t8", State: "live", Labels: labels("b", "2", "0")})
 	c.add(&fakeTerminal{Address: "t3", State: "live", Labels: labels("c", "10", "0")})
 	c.add(&fakeTerminal{Address: "t5", State: "live", Labels: labels("a", "0", "0")})
-	panels := tabsOf(t, &hc.Host{Socket: sock}, home)
+	panels := listing(t, &hc.Host{Socket: sock}, home)
 	var got []string
 	for _, p := range panels {
 		got = append(got, p.ID.String()+":"+p.Tab)

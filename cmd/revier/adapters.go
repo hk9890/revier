@@ -334,8 +334,8 @@ func popupRules(win revier.WindowController) revier.WindowRules {
 	return rules
 }
 
-func newCore(cfg *config.Config, rt revier.Runtime, view revier.View, win revier.WindowController, keys revier.KeyBinder) *core.Core {
-	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, SwitchPopup: switchPopup, Probes: probes(cfg), KeyBinder: keys, NewRemote: sshRemote}
+func newCore(cfg *config.Config, rt revier.Runtime, view revier.View, win revier.WindowController) *core.Core {
+	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, SwitchPopup: switchPopup, Probes: probes(cfg), NewRemote: sshRemote}
 }
 
 // switchPopup tells the popup's surface to switch its list, over the socket

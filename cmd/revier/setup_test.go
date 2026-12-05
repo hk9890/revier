@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -31,14 +30,6 @@ func rulesApp(t *testing.T, rules ...revier.WindowRule) (*app, *hosttest.FakeWin
 		return s
 	}
 	return a, w
-}
-
-func runSetup(t *testing.T, a *app, args ...string) (string, error) {
-	t.Helper()
-	var b bytes.Buffer
-	a.out = &b
-	err := cmdSetup(t.Context(), a, args)
-	return b.String(), err
 }
 
 var userPopupRule = revier.WindowRule{

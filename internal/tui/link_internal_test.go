@@ -19,19 +19,10 @@ import (
 // A machine whose check has not answered says so, and holds no other row: the
 // cursor moves past it, and Enter asks a machine whatever its check says.
 func TestAMachineStillCheckedHoldsNoOtherRow(t *testing.T) {
-	root := t.TempDir()
-	t.Setenv("REVIER_CONFIG_HOME", root)
-	for _, host := range []string{"buildbox", "farbox"} {
-		if err := config.AddMachine(root, host); err != nil {
-			t.Fatal(err)
-		}
-	}
-	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{}, list: 60, pane: 40, page: 5}
-	s := newLinkScreen(th)
-	checks, err := s.open(sf.core)
-	if err != nil || checks == nil {
-		t.Fatalf("open = %v, %v; want the machines asked", checks, err)
+	s, sf := machinesScreen(t)
+	th := sf.theme
+	if len(s.checks) != 2 {
+		t.Fatalf("checks = %v, want the machines asked", s.checks)
 	}
 	s.checked(checkedMsg{host: "farbox", ask: s.checks["farbox"].ask, version: "0.21.0"})
 

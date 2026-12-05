@@ -76,7 +76,7 @@ func (r *Rules) Probe(ctx context.Context) error {
 
 func rulesWctl(doc versionDoc) error {
 	if !atLeast(doc.Wctl, minRulesWctl) {
-		return fmt.Errorf("wctl %s does not write rules.d, where revier keeps its rules: upgrade it to %d.%d.%d", doc.Wctl, minRulesWctl[0], minRulesWctl[1], minRulesWctl[2])
+		return fmt.Errorf("wctl %s does not write rules.d, where revier keeps its rules: upgrade it to %s", doc.Wctl, versionText(minRulesWctl))
 	}
 	return nil
 }

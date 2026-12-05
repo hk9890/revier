@@ -151,7 +151,9 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 	// Before the first survey the view is the files' alone, and says nothing
 	// about what is open.
 	if m.surveyed && m.openHere(v) {
-		if err := m.refuseUnsettled(v, "deleting"); err != nil {
+		// A close cannot reach what of the project runs unknown, so a delete
+		// that closes first is refused for it too.
+		if err := core.RefuseUnsettled(v, m.settled(), "deleting"); err != nil {
 			m.err = err
 			return m, nil
 		}
@@ -317,13 +319,6 @@ func (m Model) refuseRunning(v revier.ProjectView, doing string) error {
 // settled is what the surface knows of what runs here beside its views.
 func (m Model) settled() core.Settled {
 	return core.Settled{Surveyed: m.surveyed, Bound: m.bound, Attached: m.attached, Launch: m.pending, Late: m.late}
-}
-
-// refuseUnsettled refuses the change while what of the project runs is not
-// known, as core.RefuseUnsettled says. A close cannot reach it, so a delete
-// that closes first is refused for it too.
-func (m Model) refuseUnsettled(v revier.ProjectView, doing string) error {
-	return core.RefuseUnsettled(v, m.settled(), doing)
 }
 
 // refuseStartedTarget refuses deleting the entry of a target that runs, or

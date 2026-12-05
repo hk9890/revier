@@ -43,14 +43,6 @@ func ids(panels []revier.Panel) []revier.PanelID {
 	return out
 }
 
-func tabCount(panels []revier.Panel) int {
-	tabs := map[string]bool{}
-	for _, p := range panels {
-		tabs[p.Tab] = true
-	}
-	return len(tabs)
-}
-
 // The workspace opens on hc as tabs in its order, the view draws them all
 // and makes the active tab current, a tab inside home opens after them, a
 // second press on it goes home, and two agent tabs stay two.
@@ -142,10 +134,7 @@ func TestAClosedViewEndsNoTerminalAndComesBackOverThem(t *testing.T) {
 	}
 
 	view.CloseWindow(res.Ref)
-	report, err := cr.Survey(c, projects)
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report := cr.Survey(c, projects)
 	s := session.Session{Projects: []session.Project{{Name: "demo", Targets: []session.Target{{Name: "home"}}}}}
 	out, back := cr.Restore(c, s, report, projects, core.RestoreOpts{})
 	if back != nil || len(out) != 1 || out[0].Action != core.RestoreRunning {
@@ -155,10 +144,7 @@ func TestAClosedViewEndsNoTerminalAndComesBackOverThem(t *testing.T) {
 		t.Errorf("terminals %v, view windows %d; want the same terminals and the view again", got, len(view.Opened))
 	}
 
-	report, err = cr.Survey(c, projects)
-	if err != nil {
-		t.Fatalf("Survey: %v", err)
-	}
+	report = cr.Survey(c, projects)
 	plan := cr.ShutdownPlan(report, "", core.ShutdownAll)
 	if _, err := cr.Shutdown(c, plan, 5*time.Second, core.ShutdownOpts{Projects: projects, Force: true}); err != nil {
 		t.Fatalf("Shutdown: %v", err)

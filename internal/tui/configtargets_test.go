@@ -1,12 +1,10 @@
 package tui_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/config"
-	"github.com/hk9890/revier/internal/hosttest"
 )
 
 // The screen lists every shared target with its key and where it opens: a
@@ -90,8 +88,7 @@ func TestTheConfigScreenEditsPanels(t *testing.T) {
 // the name.
 func TestTheConfigScreenNamesAPanelsAgent(t *testing.T) {
 	const agent = "[[agent]]\nname = \"claude\"\ncommand = [\"claude\"]\n"
-	m, file, _ := projectSurfaceOver(t, agent+sharedTargets, "path = \"/tmp/demo\"\n", hosttest.NewRuntime("rt"))
-	root := filepath.Dir(filepath.Dir(file))
+	m, root := targetsSurfaceOver(t, agent+sharedTargets)
 	m, _ = press(onTargetRow(m, 2), "enter")
 	m = downs(m, 11) // the agent panel
 	m, _ = press(m, "enter")
@@ -201,13 +198,8 @@ name = "logs"
     kind = "tool"
     command = ["tail"]
 `
-	m, file, _ := projectSurfaceOver(t, oldForm, "path = \"/tmp/demo\"\n", hosttest.NewRuntime("rt"))
-	root := filepath.Dir(filepath.Dir(file))
-	_, before, err := config.Load(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if probs := config.Problems(before[0]); len(probs) != 1 || !strings.Contains(probs[0].Error(), `target "logs" runtime realization declares panels; only a tab has them`) {
+	m, root := targetsSurfaceOver(t, oldForm)
+	if probs := problems(t, root); len(probs) != 1 || !strings.Contains(probs[0].Error(), `target "logs" runtime realization declares panels; only a tab has them`) {
 		t.Fatalf("Problems = %v, want logs refused for its panels", probs)
 	}
 
@@ -219,11 +211,7 @@ name = "logs"
 	if got := fileText(t, config.File(root)); !strings.Contains(got, "  inside = \"home\"\n    [[target.runtime.panels]]\n    kind = \"tool\"") {
 		t.Errorf("config.toml =\n%s\nwant logs inside home, its panel kept", got)
 	}
-	_, after, err := config.Load(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if probs := config.Problems(after[0]); len(probs) > 0 {
+	if probs := problems(t, root); len(probs) > 0 {
 		t.Errorf("Problems = %v, want none", probs)
 	}
 	if !strings.Contains(screen(m), "tab of home, 1 panel") {
@@ -242,8 +230,7 @@ name = "agent"
     kind = "agent"
     command = ["claude"]
 `
-	m, file, _ := projectSurfaceOver(t, tabAlone, "path = \"/tmp/demo\"\n", hosttest.NewRuntime("rt"))
-	root := filepath.Dir(filepath.Dir(file))
+	m, root := targetsSurfaceOver(t, tabAlone)
 
 	m, _ = press(onTargetRow(m, 1), "enter")
 	m = typeInto(m, "home")
@@ -261,11 +248,7 @@ name = "agent"
 	if got := fileText(t, config.File(root)); got != want {
 		t.Fatalf("config.toml =\n%s\nwant\n%s", got, want)
 	}
-	_, projects, err := config.Load(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if probs := config.Problems(projects[0]); len(probs) > 0 {
+	if probs := problems(t, root); len(probs) > 0 {
 		t.Errorf("Problems = %v, want none", probs)
 	}
 	if !strings.Contains(screen(m), "runtime, tabs: agent · home") {
@@ -283,8 +266,7 @@ name = "notes"
   inside = "home"
   launch = ["vi", "notes.md"]
 `
-	m, file, _ := projectSurfaceOver(t, withNotes, "path = \"/tmp/demo\"\n", hosttest.NewRuntime("rt"))
-	root := filepath.Dir(filepath.Dir(file))
+	m, root := targetsSurfaceOver(t, withNotes)
 
 	m, _ = press(onTargetRow(m, 0), "enter")
 	for _, want := range []string{"the tabs it opens with, in order", "the tab that has the focus"} {
@@ -466,4 +448,14 @@ func TestTheDeleteQuestionRefusesATargetThatIsGone(t *testing.T) {
 	if f := footer(m); !strings.Contains(f, `target "editor" is no longer in config.toml`) {
 		t.Errorf("footer = %q, want it to say the target is gone", f)
 	}
+}
+
+// problems is what config.Problems says of the first project under root.
+func problems(t *testing.T, root string) []error {
+	t.Helper()
+	_, projects, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return config.Problems(projects[0])
 }

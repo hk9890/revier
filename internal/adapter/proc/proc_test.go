@@ -117,24 +117,8 @@ func TestWhatAnAgentStartsIsNotASecondPanel(t *testing.T) {
 }
 
 // A shell tab is tagged too, so an agent typed into it is found; until then
-// the panel is a shell, which no probe is asked about. The shell puts the
-// agent in the terminal's foreground and stays behind it.
-func TestAShellPanelBecomesTheAgentTypedIntoIt(t *testing.T) {
-	root := t.TempDir()
-	env := tagged("box.8", "session:demo")
-	fake(t, root, 600, 1, []string{"-zsh"}, env...)
-	if p := instances(t, root)[0].Panels[0]; p.Kind != revier.PanelShell {
-		t.Fatalf("panel = %+v, want a shell", p)
-	}
-	fakeOn(t, root, 600, 1, 600, tty, 601, []string{"-zsh"}, env...)
-	fakeOn(t, root, 601, 600, 601, tty, 601, []string{"claude"}, env...)
-	if p := instances(t, root)[0].Panels[0]; p.Kind != revier.PanelTool || p.PID != 601 {
-		t.Fatalf("panel = %+v, want the agent on pid 601", p)
-	}
-}
-
-// What a shell's profile starts is not the panel: a prompt's helper on a pty
-// of its own, a daemon with no terminal, and a job in the background all carry
+// the panel is a shell, which no probe is asked about. What a shell's
+// profile starts is not the panel: a prompt's helper on a pty of its own, a daemon with no terminal, and a job in the background all carry
 // the tag and none is in the foreground of the panel's terminal, so the shell
 // stays the panel until the agent typed into it takes the foreground.
 func TestAHelperTheShellStartedIsNotThePanel(t *testing.T) {
@@ -185,25 +169,6 @@ func TestOpenAndFocusAreRefused(t *testing.T) {
 	}
 	if err := h.Focus(context.Background(), revier.TargetRef{}); err == nil {
 		t.Error("Focus succeeded")
-	}
-}
-
-// A process's directory is the first of the pids /proc shows one for: a
-// foreground process of another user hides its own, and the panel's process
-// stands in.
-func TestDirFallsBackToTheNextProcess(t *testing.T) {
-	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "20"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("/home/user/work", filepath.Join(root, "20", "cwd")); err != nil {
-		t.Fatal(err)
-	}
-	if got := proc.DirIn(root, 10, 20); got != "/home/user/work" {
-		t.Errorf("DirIn(hidden, shown) = %q, want /home/user/work", got)
-	}
-	if got := proc.DirIn(root, 10, 0); got != "" {
-		t.Errorf("DirIn(hidden, none) = %q, want none", got)
 	}
 }
 

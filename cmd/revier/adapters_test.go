@@ -29,29 +29,10 @@ func TestSelectRuntimeFallsThroughThePreferenceList(t *testing.T) {
 	}
 }
 
-// When every named host fails, the error names them all. Silently running with
-// no host would hide a broken setup the user described by name.
-func TestSelectRuntimeReportsEveryFailure(t *testing.T) {
-	a := hosttest.NewRuntime("a")
-	a.ProbeErr = errors.New("a is down")
-	b := hosttest.NewRuntime("b")
-	b.ProbeErr = errors.New("b is down")
-	adapters := map[string]revier.Runtime{"a": a, "b": b}
-
-	_, err := selectHost(context.Background(), "runtime", []string{"a", "b"}, defaultRuntimeOrder, adapters)
-	if err == nil {
-		t.Fatal("want an error when no configured host is usable")
-	}
-	for _, want := range []string{"a is down", "b is down"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q should mention %q", err, want)
-		}
-	}
-}
-
 // A probe error that names its host already, as every error of the hc host
 // does, is not given the name a second time: "hc: hc: herdr-core not found".
-// One that does not is given it.
+// One that does not is given it. The error names every failed host: silently
+// running with no host would hide a broken setup the user described by name.
 func TestSelectRuntimeNamesEachHostOnce(t *testing.T) {
 	hc := hosttest.NewRuntime("hc")
 	hc.ProbeErr = errors.New("hc: dial unix /run/hc.sock: connect: permission denied")
@@ -148,9 +129,9 @@ func TestEveryAdapterIsInItsDefaultOrder(t *testing.T) {
 }
 
 // A runtime that draws its own instances is its own view, and with no list
-// it is the one chosen: kitty shows itself as before. hc draws
-// nothing, so with no list it is shown by kitty where kitty and a display
-// are, and by no view where they are not, as over ssh.
+// it is the one chosen: kitty shows itself. hc draws nothing, so with no
+// list it is shown by kitty where kitty and a display are, and by no view
+// where they are not, as over ssh.
 func TestTheDefaultViewIsTheRuntimesOwn(t *testing.T) {
 	kittyOnPath(t, false)
 	for name, rt := range runtimeAdapters() {
@@ -212,12 +193,8 @@ func TestAConfiguredViewIsTriedInOrder(t *testing.T) {
 		t.Errorf("kitty, none over hc with no display: view %v, %v; want none", view, err)
 	}
 	kittyOnPath(t, true)
-	if view, err := selectView(ctx, []string{"kitty"}, hcRT); err != nil || !is[*kitty.View](view) {
+	view, err := selectView(ctx, []string{"kitty"}, hcRT)
+	if _, ok := view.(*kitty.View); err != nil || !ok {
 		t.Errorf("kitty over hc with a display: view %v, %v; want the kitty view", view, err)
 	}
-}
-
-func is[T any](v any) bool {
-	_, ok := v.(T)
-	return ok
 }

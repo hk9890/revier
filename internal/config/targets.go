@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -365,9 +366,7 @@ func putMatch(lines []string, i int, path string, raw map[string]any, m revier.M
 		return lines, nil
 	}
 	merged := map[string]any{}
-	for k, v := range raw {
-		merged[k] = v
-	}
+	maps.Copy(merged, raw)
 	for k, v := range values {
 		if isEmpty(v) || v == int64(0) {
 			delete(merged, k)
@@ -390,10 +389,7 @@ func putMatch(lines []string, i int, path string, raw map[string]any, m revier.M
 
 // inlineTable writes a table on one line, class and title first.
 func inlineTable(t map[string]any) (string, error) {
-	keys := make([]string, 0, len(t))
-	for k := range t {
-		keys = append(keys, k)
-	}
+	keys := slices.Collect(maps.Keys(t))
 	rank := map[string]int{"class": 0, "title": 1, "pid": 2}
 	sort.Slice(keys, func(a, b int) bool {
 		ra, oka := rank[keys[a]]
