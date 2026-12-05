@@ -6,6 +6,47 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.34.0
+
+- **Action required: the shell test of `revier each` is now `--test '<sh>'`.**
+  `--filter` now takes a tag expression. A script that runs
+  `revier each --filter '<sh>'` must use `--test` instead.
+- **Action required: `revier tags --json` prints one object, not a list.** It
+  holds the path of `tags.md`, each key with its description and values, and
+  the text of `tags.md`. Each value has its description and its projects.
+  Change a script that reads the old list of tags.
+- **Action required: alt+f opens the TUI's filter screen.** An action or a
+  target bound to alt+f no longer runs from the TUI, and `revier doctor` names
+  such an action. Bind it to another key. In the query line, alt+f no longer
+  moves a word forward.
+- **You can write down what your tags mean.** `tags.md` beside `config.toml`
+  holds a description of each tag key and value, and a text about the tags
+  together. `revier tags` shows the descriptions, and `revier tags --json` gives
+  them to an agent. `revier tag --describe <key>[=<value>] <text>` sets one
+  description. `revier tags doc` prints the file, and `revier tags doc --write`
+  replaces it with stdin and keeps the old file as `tags.md.bak`. The file
+  refuses no tag. `revier doctor` names a `tags.md` that does not parse.
+- **A tag expression selects projects.** `revier list --filter` and
+  `revier each --filter` take an expression such as
+  `type=work and (lang=go or lang=rust) and not kind=poc`. `-t key=value`
+  still works and joins it with `and`. A filtered listing names its filter on
+  stderr.
+- **A default filter.** `[filter] default` in `config.toml` is the filter the
+  TUI starts with. `revier list` and `revier each` apply it only with
+  `--default-filter`.
+- **The TUI filters by tags.** A button at the right of the query line shows
+  the filter, and alt+f opens the filter screen. The screen shows a parse error
+  and the match count as you type, and lists every tag with its description.
+  Enter applies the filter, and alt+s saves it as the default. The filter
+  narrows the project list and the agent list. A project still shows when one
+  of its agents waits for you, and when you just added, edited or started on
+  it.
+- **The config screen (alt+c) has a Tags section.** It shows the default
+  filter, and each tag key and value with its count and description, and you
+  can edit them there. The project screen (alt+e) suggests known keys and
+  values as you type a tag, and the open tags row in the project pane shows
+  what each tag means.
+
 ## v0.33.0
 
 - **The TUI uses colour for agent state.** An open project, a running target,
