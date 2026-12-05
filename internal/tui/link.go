@@ -185,19 +185,30 @@ func (d hostDelegate) Render(w io.Writer, m list.Model, index int, item list.Ite
 		}
 		return s
 	}
-	row := cursor(th, sel) + th.Remote.Render(th.Glyphs.Remote) + " " + style(th.ProjectName).Render(it.host)
-	if it.check != nil {
-		// The states stand in one column, after the widest host.
-		width := 0
-		for _, other := range m.Items() {
-			if o, ok := other.(hostItem); ok {
-				width = max(width, lipgloss.Width(o.host))
-			}
-		}
-		text, st := it.check.state(th)
-		row += style(th.Path).Render(strings.Repeat(" ", width-lipgloss.Width(it.host)+2)) + style(st).Render(text)
+	head := cursor(th, sel) + th.Remote.Render(th.Glyphs.Remote) + " "
+	// One blank cell before the divider; a name longer than its room ends in
+	// an ellipsis.
+	room := m.Width() - lipgloss.Width(head) - 1
+	if it.check == nil {
+		_, _ = fmt.Fprint(w, fill(head+style(th.ProjectName).Render(ellipsis(it.host, room)), m.Width(), style))
+		return
 	}
-	_, _ = fmt.Fprint(w, fill(clipTo(row, m.Width()), m.Width(), style))
+	// The states stand in one column, after the widest host, and stay whole:
+	// a long host name is cut so that every machine's state still shows. The
+	// name keeps half the room at least, and a state wider than the rest
+	// ends in an ellipsis: a row with no name says nothing.
+	hosts, states := 0, 0
+	for _, other := range m.Items() {
+		if o, ok := other.(hostItem); ok && o.check != nil {
+			text, _ := o.check.state(th)
+			hosts, states = max(hosts, lipgloss.Width(o.host)), max(states, lipgloss.Width(text))
+		}
+	}
+	col := max(min(hosts, max(room-2-states, room/2)), 1)
+	host := ellipsis(it.host, col)
+	text, st := it.check.state(th)
+	row := head + style(th.ProjectName).Render(host) + style(th.Path).Render(strings.Repeat(" ", col-lipgloss.Width(host)+2)) + style(st).Render(text)
+	_, _ = fmt.Fprint(w, fill(ellipsis(row, m.Width()-1), m.Width(), style))
 }
 
 // cursor is the bar down the left of a row, lit on the selected one.
@@ -226,6 +237,7 @@ type linkScreen struct {
 	asks     int                     // the version asks made so far, which numbers each one
 	adding   list.Model              // the ssh hosts "new" offers
 	removing string                  // the machine a remove asks about, while it does
+	noAdd    error                   // why "new" had no ssh host to offer, said in place of an empty list of machines
 	links    int                     // how many links name that machine
 	remote   list.Model              // a host's projects, the second step: a project list, since a host can have as many
 	host     string                  // the host the second step shows
@@ -270,9 +282,15 @@ func (m Model) openLink() (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// addMachine is the remote screen's "new".
+// addMachine is the remote screen's "new". With no machine on the list, why
+// it opened nothing stands in the list's place, where it has the room to say
+// the file to fix; the footer keeps its keys.
 func (m Model) addMachine() (tea.Model, tea.Cmd) {
-	m.err = m.link.openAdd()
+	err := m.link.openAdd()
+	m.link.noAdd, m.err = nil, err
+	if err != nil && len(m.link.hosts.Items()) == 0 {
+		m.link.noAdd, m.err = err, nil
+	}
 	return m, nil
 }
 
@@ -349,7 +367,7 @@ func (s *linkScreen) open(c *core.Core) (tea.Cmd, error) {
 	// A link written last time left its query behind; Esc here would clear
 	// it instead of closing the dialog.
 	s.setFilter("")
-	s.step, s.removing = linkHosts, ""
+	s.step, s.removing, s.noAdd = linkHosts, "", nil
 	return cmd, nil
 }
 
@@ -774,10 +792,7 @@ func (s *linkScreen) nameFault(projects []core.Project) error {
 	if err := config.CanAddress(name); err != nil {
 		return err
 	}
-	if p, ok := core.ProjectNamed(projects, name); ok && !config.IsBuiltin(p) {
-		return fmt.Errorf("a project named %q exists here: %s", name, config.ContractHome(p.File))
-	}
-	return nil
+	return nameFree(projects, name)
 }
 
 func (s *linkScreen) nameValue() revier.ProjectName {
@@ -841,7 +856,9 @@ func (s *linkScreen) subtitle(th theme.Theme) string {
 		if s.links == 1 {
 			stay = "stays"
 		}
-		return " " + th.Attention.Render(fmt.Sprintf("Take %s off the list? %s to it %s here.", s.removing, core.Count(s.links, "link"), stay))
+		// The count comes first: a narrow line cuts the end, and the
+		// footer already says that Enter takes it off.
+		return " " + th.Attention.Render(fmt.Sprintf("%s to %s %s here. Take it off the list?", core.Count(s.links, "link"), s.removing, stay))
 	}
 	switch s.step {
 	case linkRemote:
@@ -876,21 +893,31 @@ func (s *linkScreen) count(th theme.Theme) string {
 	return ""
 }
 
-// empty is what stands in place of rows: how to add a machine where there is
-// none, or that the query left none.
-func (s *linkScreen) empty() string {
+// empty is what stands in place of rows, w wide: how to add a machine where
+// there is none, or why "new" could not, or that the query left none. The
+// reason names a file, and breaks after its slashes.
+func (s *linkScreen) empty(th theme.Theme, w int) string {
 	switch {
+	case s.step == linkHosts && len(s.hosts.Items()) == 0 && s.noAdd != nil:
+		out := sayIn(th.NameDim, "No machines on the list.", w)
+		for _, line := range wrap(s.noAdd.Error(), w-1) {
+			out += "\n" + sayIn(th.Attention, line, w)
+		}
+		return out
 	case s.step == linkHosts && len(s.hosts.Items()) == 0:
-		return "No machines on the list. " + addMachineKey + " adds one from the ssh configuration."
+		return sayIn(th.NameDim, "No machines on the list. "+addMachineKey+" adds one from the ssh configuration.", w)
 	case s.step == linkRemote && s.filter != "":
-		return fmt.Sprintf("No project on %s matches %q.", s.host, s.filter)
+		return sayIn(th.NameDim, fmt.Sprintf("No project on %s matches %q.", s.host, s.filter), w)
 	}
 	return ""
 }
 
 // help is the footer. Its list steps take the same keys and mean different
-// things by them. An empty list of machines has no row for enter or alt+d.
-func (s *linkScreen) help(k keyMap) []key.Binding {
+// things by them. It offers enter only where Enter acts: an empty list of
+// machines has no row for enter or alt+d, a query that left no project or a
+// project already linked has none to name, and a name the screen refuses is
+// not written. projects are the ones here, which the name is checked against.
+func (s *linkScreen) help(k keyMap, projects []core.Project) []key.Binding {
 	switch {
 	case s.removing != "":
 		return []key.Binding{helpKey("enter", "take it off"), helpKey("esc", "keep it"), k.Quit}
@@ -901,7 +928,13 @@ func (s *linkScreen) help(k keyMap) []key.Binding {
 	case s.step == linkAdding:
 		return []key.Binding{helpKey("enter", "add it"), helpKey("esc", "back"), k.Quit}
 	case s.step == linkRemote:
-		return []key.Binding{helpKey("enter", "name the link"), helpKey("type", "filter"), helpKey("esc", "clear/back"), k.Quit}
+		keys := []key.Binding{helpKey("type", "filter"), helpKey("esc", "clear/back"), k.Quit}
+		if it, ok := s.remote.SelectedItem().(remoteItem); !ok || it.linked != "" {
+			return keys
+		}
+		return append([]key.Binding{helpKey("enter", "name the link")}, keys...)
+	case s.nameFault(projects) != nil:
+		return []key.Binding{helpKey("esc", "back"), k.Quit}
 	}
 	return []key.Binding{helpKey("enter", "link"), helpKey("esc", "back"), k.Quit}
 }
@@ -973,8 +1006,8 @@ func (s *linkScreen) detail(sf surface) string {
 		return ""
 	}
 	v := it.view
-	out := th.Header.Render(clipTo(string(v.Project.Name)+"@"+s.host, w)) + "\n"
-	out += pathLine(th, "Path", v.Project.Path, w, th.Path)
+	out := th.Header.Render(ellipsis(string(v.Project.Name)+"@"+s.host, w)) + "\n"
+	out += pathLine(th, "Path", remoteHome(v.Project.Path), w, th.Path)
 	status, style := th.Glyphs.Stopped+" stopped", th.NameDim
 	switch {
 	case v.Held():
@@ -986,7 +1019,7 @@ func (s *linkScreen) detail(sf surface) string {
 	if it.linked != "" {
 		out += line("Link", string(it.linked), th.Remote)
 	} else if s.step == linkRemote {
-		out += th.Meta.Render(clipTo("Enter: name a link to it here", w)) + "\n"
+		out += th.Meta.Render(ellipsis("Enter: name a link to it here", w)) + "\n"
 	}
 	if len(v.Agents) > 0 {
 		out += heading(th, "Agents", w)
@@ -998,22 +1031,26 @@ func (s *linkScreen) detail(sf surface) string {
 }
 
 // machineDetail is the pane on the machines: what the machine under the
-// cursor answered, and why where it gave no version, and how many links
-// here name it.
+// cursor answered, and why where it gave no version, how many links here
+// name it, and what Enter does: while a remove asks, it takes the machine off.
 func (s *linkScreen) machineDetail(sf surface, line func(label, value string, style lipgloss.Style) string) string {
 	it, ok := s.hosts.SelectedItem().(hostItem)
 	if !ok || it.check == nil {
 		return ""
 	}
 	th, w := sf.theme, sf.pane
-	out := th.Header.Render(clipTo(it.host, w)) + "\n"
+	out := th.Header.Render(ellipsis(it.host, w)) + "\n"
 	state, style := it.check.state(th)
 	out += line("Status", state, style)
 	if it.check.err != nil {
 		out += line("Reason", it.check.err.Error(), th.Meta)
 	}
 	out += line("Links", core.Count(linksTo(sf.projects, it.host), "link")+" here", th.NameDim)
-	return out + th.Meta.Render(clipTo("Enter: list its projects", w)) + "\n"
+	enter := "Enter: list its projects"
+	if s.removing != "" {
+		enter = "Enter: take it off the list"
+	}
+	return out + th.Meta.Render(ellipsis(enter, w)) + "\n"
 }
 
 // askingLine is the footer while an ask is out.

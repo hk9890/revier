@@ -76,11 +76,14 @@ func (m *Model) layout() {
 		query = m.listWidth()
 	}
 	m.link.query.SetWidth(query - lipgloss.Width(promptMark) - 2)
+	m.link.name.SetWidth(m.link.query.Width())
+	m.sessions.name.SetWidth(m.link.query.Width())
 	// The two lists' queries end where the filter button starts.
 	button := lipgloss.Width(m.filterButton(m.filterButtonRoom())) + 1
 	m.input.SetWidth(max(query-lipgloss.Width(promptMark)-2-button, 1))
 	m.agents.query.SetWidth(m.input.Width())
 	m.fscreen.input.SetWidth(w - lipgloss.Width(promptMark) - 2)
+	m.create.path.SetWidth(m.fscreen.input.Width())
 	// The lists are sized by syncBody, which gives them room for every row
 	// they hold; this viewport is the part of that the screen shows.
 	m.body.SetWidth(m.listWidth())
@@ -486,8 +489,8 @@ func (m Model) empty() string {
 		return say(th.NameDim, "No saved sessions. "+sessionsBarKey+" saves the projects open now.")
 	case m.dialog == dialogLogs:
 		return say(th.NameDim, fmt.Sprintf("Nothing went wrong on this machine in the last %d days.", logging.Keep))
-	case m.dialog == dialogLink && m.link.empty() != "":
-		return say(th.NameDim, m.link.empty())
+	case m.dialog == dialogLink && m.link.empty(th, m.listWidth()) != "":
+		return m.link.empty(th, m.listWidth())
 	case m.dialog != dialogNone:
 		return ""
 	case m.agents.shown && m.agents.filter != "":
@@ -632,10 +635,10 @@ func (m Model) footer() string {
 		return " " + m.keyLine(m.proj.help(m.keys))
 	}
 	if m.dialog == dialogNew {
-		return " " + m.keyLine(m.create.help(m.keys))
+		return " " + m.keyLine(m.create.help(m.keys, m.projects))
 	}
 	if m.dialog == dialogLink {
-		return " " + m.keyLine(m.link.help(m.keys))
+		return " " + m.keyLine(m.link.help(m.keys, m.projects))
 	}
 	if m.dialog == dialogSessions {
 		return " " + m.keyLine(m.sessions.help(m.keys))

@@ -40,6 +40,23 @@ func TestCanCreateRefusesOnlyWhatALocalProjectHolds(t *testing.T) {
 	}
 }
 
+// A refusal writes the directory and the file under the home directory with
+// ~, as every other path on the screens is written.
+func TestCanCreateWritesTheHomeAsTilde(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "dev", "app")
+	local := core.PrepareProject(revier.Project{Name: "app", Path: dir})
+	local.File = filepath.Join(home, "cfg", "app.toml")
+
+	if err := config.CanCreate([]core.Project{local}, "other", dir); err == nil || !strings.Contains(err.Error(), `~/dev/app is already project "app"`) {
+		t.Errorf("a local project's directory: err = %v, want it under ~", err)
+	}
+	if err := config.CanCreate([]core.Project{local}, "app", filepath.Join(home, "x")); err == nil || !strings.Contains(err.Error(), "~/cfg/app.toml") {
+		t.Errorf("a taken name: err = %v, want its file under ~", err)
+	}
+}
+
 // The file `revier new` writes has its panels on a tab target, the one place
 // a file has them: home lists the tab, whose first entry
 // has the focus with no active line.

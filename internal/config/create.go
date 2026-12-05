@@ -69,12 +69,12 @@ func CanCreate(projects []core.Project, name revier.ProjectName, dir string) err
 	}
 	for _, p := range projects {
 		if p.Remote == nil && filepath.Clean(p.Path) == dir {
-			return fmt.Errorf("%s is already project %q", dir, p.Name)
+			return fmt.Errorf("%s is already project %q", ContractHome(dir), p.Name)
 		}
 		// A file of another name can declare this project name, and the load
 		// refuses two projects under one name.
 		if p.Name == name && !IsBuiltin(p) {
-			return fmt.Errorf("project %q already exists: %s", name, p.File)
+			return fmt.Errorf("project %q already exists: %s", name, ContractHome(p.File))
 		}
 	}
 	return nil

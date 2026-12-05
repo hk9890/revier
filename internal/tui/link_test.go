@@ -112,11 +112,11 @@ func TestATakenLinkNameIsSaidWhileTypedAndNotWritten(t *testing.T) {
 	if q := query(m); !strings.Contains(q, "alph") || strings.Contains(q, "rs-") {
 		t.Fatalf("field = %q, want the offered name replaced", q)
 	}
-	if body := strings.Join(rows(m), "\n"); strings.Contains(body, "exists here") {
+	if body := strings.Join(rows(m), "\n"); strings.Contains(body, "already exists") {
 		t.Errorf("rows = %q, want a free name not warned about", rows(m))
 	}
 	m, _ = press(m, "a")
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, `"alpha" exists here`) {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, `"alpha" already exists`) {
 		t.Errorf("rows = %q, want the taken name said", rows(m))
 	}
 
@@ -130,7 +130,7 @@ func TestATakenLinkNameIsSaidWhileTypedAndNotWritten(t *testing.T) {
 	}
 
 	m, _ = press(m, "esc")
-	if f := footer(m); strings.Contains(f, "exists here") {
+	if f := footer(m); strings.Contains(f, "already exists") {
 		t.Errorf("footer = %q, want the refusal left with the name step", f)
 	}
 }

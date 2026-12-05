@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -106,12 +107,29 @@ func (m Model) createKey(msg keyPress) (tea.Model, tea.Cmd) {
 
 // addProject puts a project just written in as the selected row, at once, as the
 // next survey will show it, rather than a refresh later. The screen that
-// wrote it closes. A file of the built-in's name takes its place.
+// wrote it closes. A file of the built-in's name takes its place. It goes
+// where the next start puts it: among the files by file name, before the
+// built-in, and its row among the rows that need the user as much.
 func (m *Model) addProject(p core.Project, view revier.ProjectView) {
-	m.projects = append(without(m.projects, p.Name), p)
+	rest := without(m.projects, p.Name)
+	at := slices.IndexFunc(rest, func(o core.Project) bool {
+		return config.IsBuiltin(o) || filepath.Base(o.File) > filepath.Base(p.File)
+	})
+	if at < 0 {
+		at = len(rest)
+	}
+	m.projects = slices.Insert(rest, at, p)
 	m.setKeys()
 	m.local.Views = withoutView(m.local.Views, p.Name)
-	m.views = m.sorted(append(withoutView(m.views, p.Name), view))
+	views := append(withoutView(m.views, p.Name), view)
+	place := func(v revier.ProjectView) int {
+		if i := slices.IndexFunc(m.projects, func(o core.Project) bool { return o.Name == v.Project.Name }); i >= 0 {
+			return i
+		}
+		return len(m.projects)
+	}
+	slices.SortStableFunc(views, func(a, b revier.ProjectView) int { return cmp.Compare(place(a), place(b)) })
+	m.views = m.sorted(views)
 	m.dialog = dialogNone
 	m.keepListed(p.Name)
 	m.reload()
@@ -306,12 +324,17 @@ func (s *createScreen) submitField(sf surface) createResult {
 // nameFault is why Enter refuses the name or the clone URL in the field, nil
 // when it goes on to choose its folder.
 func (s *createScreen) nameFault(projects []core.Project) error {
+	name := s.newName()
 	if typed := s.typed(); isCloneURL(typed) {
 		if err := config.ValidateCloneURL(typed); err != nil {
 			return fmt.Errorf("clone URL: %w", err)
 		}
+		if name == "" {
+			return errors.New("the clone URL names no repository")
+		}
+	} else if strings.Contains(name, "/") {
+		return fmt.Errorf("%s is no name, and a path starts with / or ~", name)
 	}
-	name := s.newName()
 	if err := config.ValidateName(revier.ProjectName(name)); err != nil {
 		return err
 	}
@@ -376,6 +399,8 @@ func sameRepo(url string) string {
 	return strings.ToLower(host) + "/" + strings.TrimSuffix(strings.Trim(path, "/"), ".git")
 }
 
+// nameFree is why name is taken by a project here, or nil. The built-in
+// gives its name to a file.
 func nameFree(projects []core.Project, name revier.ProjectName) error {
 	if p, ok := core.ProjectNamed(projects, name); ok && !config.IsBuiltin(p) {
 		return fmt.Errorf("project %q already exists: %s", name, config.ContractHome(p.File))
@@ -416,13 +441,14 @@ func (s *createScreen) rootTarget(i int) string {
 }
 
 // projectRoots is the folders the local projects live in, the one holding
-// the most first, with the home directory always among them. They are
+// the most first, with the home directory always among them. The built-in
+// assistant lives in revier's state folder, which is no place for a project. They are
 // written as the field takes them, with the home directory as ~.
 func projectRoots(projects []core.Project) []string {
 	home, _ := os.UserHomeDir()
 	count := map[string]int{"~": 0}
 	for _, p := range projects {
-		if p.Remote != nil || p.Path == "" {
+		if p.Remote != nil || p.Path == "" || config.IsBuiltin(p) {
 			continue
 		}
 		parent := filepath.Dir(config.ExpandHome(p.Path))
@@ -508,20 +534,38 @@ func isCloneURL(s string) bool {
 	return scpURL.MatchString(s)
 }
 
-// help is the footer of the step the screen is at.
-func (s *createScreen) help(k keyMap) []key.Binding {
+// help is the footer of the step the screen is at. It offers enter only
+// where Enter acts: a field the screen refuses has no enter.
+func (s *createScreen) help(k keyMap, projects []core.Project) []key.Binding {
 	back := helpKey("esc", "back")
+	typed := s.typed()
 	switch {
-	case s.step == newMkdir && isCloneURL(s.typed()):
+	case s.step == newMkdir && isCloneURL(typed):
 		return []key.Binding{helpKey("enter", "clone"), back, k.Quit}
 	case s.step == newMkdir:
 		return []key.Binding{helpKey("enter", "create the folder"), back, k.Quit}
 	case s.step == newRoot:
 		return []key.Binding{helpKey("enter", "add the project"), helpKey("↑↓", "choose"), back, k.Quit}
-	case isFullPath(s.typed()):
-		return []key.Binding{helpKey("enter", "add the project"), helpKey("tab", "complete"), helpKey("↑↓", "choose"), back, k.Quit}
+	case isFullPath(typed):
+		keys := []key.Binding{helpKey("tab", "complete"), helpKey("↑↓", "choose"), back, k.Quit}
+		if s.pathFault(projects) != nil {
+			return keys
+		}
+		return append([]key.Binding{helpKey("enter", "add the project")}, keys...)
+	case typed == "" || s.nameFault(projects) != nil:
+		return []key.Binding{back, k.Quit}
 	}
 	return []key.Binding{helpKey("enter", "choose its folder"), back, k.Quit}
+}
+
+// pathFault is why Enter refuses the full path in the field, or in the row
+// chosen under it, nil when it adds it.
+func (s *createScreen) pathFault(projects []core.Project) error {
+	dir := filepath.Clean(config.ExpandHome(s.fieldPath()))
+	if !filepath.IsAbs(dir) {
+		return fmt.Errorf("%s is not a full path", s.fieldPath())
+	}
+	return config.CanCreate(projects, config.NameFor(dir), dir)
 }
 
 // screen is what stands in the list's place while the screen is up: what the
@@ -568,10 +612,11 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		rows = make([]string, len(s.rows))
 		for i := range s.rows {
 			dir := s.rootTarget(i)
-			rows[i] = config.ContractHome(dir)
+			there := ""
 			if _, err := os.Stat(dir); err == nil {
-				rows[i] += "  (already there)"
+				there = "  (already there)"
 			}
+			rows[i] = elide(config.ContractHome(dir), w-2-lipgloss.Width(there)) + there
 		}
 	case typed == "":
 		lines = []string{
@@ -585,6 +630,11 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		lines = []string{say(th.NameDim, "Enter writes"), file(name), say(th.Meta, newTargets(sf, name))}
 		if err := config.CanCreate(sf.projects, name, dir); err != nil && filepath.IsAbs(dir) {
 			lines = refused(err)
+		}
+		// A row is a path: the end tells two of them apart.
+		rows = make([]string, len(s.rows))
+		for i, r := range s.rows {
+			rows[i] = elide(r, w-2)
 		}
 	default:
 		verb := "Enter chooses the folder for " + s.newName()
@@ -626,7 +676,9 @@ func newTargets(sf surface, name revier.ProjectName) string {
 }
 
 // choiceRows draws rows to choose from, with the chosen one marked as the
-// list marks its selection.
+// list marks its selection. A row too wide ends in an ellipsis; a caller
+// whose rows are paths elides them first, since a path's end is what tells
+// two apart.
 func choiceRows(th theme.Theme, rows []string, chosen, w int) string {
 	var b strings.Builder
 	for i, r := range rows {
@@ -635,7 +687,7 @@ func choiceRows(th theme.Theme, rows []string, chosen, w int) string {
 		if sel {
 			style = th.OnSelection(style)
 		}
-		b.WriteString(fill(cursor(th, sel)+style.Render(clipTo(r, w-2)), w, func(st lipgloss.Style) lipgloss.Style {
+		b.WriteString(fill(cursor(th, sel)+style.Render(ellipsis(r, w-2)), w, func(st lipgloss.Style) lipgloss.Style {
 			if sel {
 				return th.OnSelection(st)
 			}

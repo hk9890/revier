@@ -174,7 +174,7 @@ func TestARemoveQuestionHoldsTheRowsStill(t *testing.T) {
 	if !cfg.Declares("buildbox") {
 		t.Error("a double click under the question took buildbox off the list")
 	}
-	if body := screen(m); !strings.Contains(body, "Take buildbox off the list?") {
+	if body := screen(m); !strings.Contains(body, "1 link to buildbox stays here. Take it off the list?") {
 		t.Errorf("screen =\n%s\nwant the question still up", body)
 	}
 }
@@ -185,7 +185,7 @@ func TestRemoveAsksFirstForAMachineALinkNames(t *testing.T) {
 	m, _, root := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha")
 	m = step(m, "alt+r")
 	m = step(m, "alt+d")
-	if body := screen(m); !strings.Contains(body, "Take buildbox off the list? 1 link to it stays here.") {
+	if body := screen(m); !strings.Contains(body, "1 link to buildbox stays here. Take it off the list?") {
 		t.Fatalf("screen =\n%s\nwant the question, and the link said to stay", body)
 	}
 	m = step(m, "esc")

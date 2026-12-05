@@ -1,0 +1,254 @@
+package tui_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"charm.land/lipgloss/v2"
+
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/internal/tui"
+	"github.com/hk9890/revier/pkg/revier"
+)
+
+// The rendered cells of the new-project and remote screens: what stays
+// readable when the text is wider than its room, and what the footer offers.
+
+// newScreen is the surface over n projects in files, width columns wide,
+// with a scratch configuration root, on the new-project screen.
+func newScreen(t *testing.T, n, width int) tui.Model {
+	t.Helper()
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	testenv.NoTools(t)
+	_, _, c, projects := world(t, n)
+	inFiles(projects)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, 20)
+	m, _ = press(m, "alt+n")
+	return m
+}
+
+// oneLine is the screen with every run of blanks and line breaks as one
+// space, so a sentence wrapped at its spaces reads whole.
+func oneLine(m tui.Model) string { return strings.Join(strings.Fields(screen(m)), " ") }
+
+// A path wider than the field scrolls to the cursor: the end typed last is
+// in view, and the line is no wider than the screen.
+func TestATypedPathWiderThanTheFieldShowsItsEnd(t *testing.T) {
+	m := newScreen(t, 1, 60)
+	typed := "/tmp/" + strings.Repeat("folder-", 10) + "end"
+	m = typeInto(m, typed)
+	q := query(m)
+	if !strings.Contains(q, "folder-end") || strings.Contains(q, "/tmp/") {
+		t.Errorf("field = %q, want its end in view and its start scrolled off", q)
+	}
+	if w := lipgloss.Width(q); w > 60 {
+		t.Errorf("field is %d columns, want no more than the screen's 60", w)
+	}
+}
+
+// Folders under the field keep their last parts whole and mark the cut in
+// the middle, so two that start alike stay apart.
+func TestPathRowsKeepTheirEndWhole(t *testing.T) {
+	m := newScreen(t, 1, 60)
+	base := filepath.Join(t.TempDir(), "a-rather-long-folder-name", "and-another-long-one")
+	for _, d := range []string{"alpha", "alphabet"} {
+		if err := os.MkdirAll(filepath.Join(base, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m = typeInto(m, base+"/al")
+	var ends []string
+	for _, r := range rows(m) {
+		r = strings.TrimSpace(r)
+		if strings.Contains(r, "…") && (strings.HasSuffix(r, "/alpha") || strings.HasSuffix(r, "/alphabet")) {
+			ends = append(ends, r)
+		}
+	}
+	if len(ends) != 2 {
+		t.Errorf("rows = %q, want both folders elided in the middle and whole at the end", rows(m))
+	}
+}
+
+// A name, a clone URL or a path the screen refuses says why in its own
+// words, and the footer offers no Enter that would do nothing.
+func TestARefusedFieldSaysWhyAndOffersNoEnter(t *testing.T) {
+	for typed, want := range map[string]string{
+		"project-00":         `project "project-00" already exists`,
+		"file://":            "the clone URL names no repository",
+		"sub/dir":            "a path starts with / or ~",
+		"/p/project-00/":     `already project "project-00"`,
+		"https://example/x/": "",
+	} {
+		m := newScreen(t, 1, 120)
+		m = typeInto(m, typed)
+		if want == "" {
+			if f := footer(m); !strings.Contains(f, "enter") {
+				t.Errorf("%q: footer = %q, want enter offered where it acts", typed, f)
+			}
+			continue
+		}
+		if !strings.Contains(oneLine(m), want) {
+			t.Errorf("%q: screen =\n%s\nwant %q", typed, screen(m), want)
+		}
+		if f := footer(m); strings.Contains(f, "enter") {
+			t.Errorf("%q: footer = %q, want no enter while it is refused", typed, f)
+		}
+	}
+}
+
+// A project the screen writes takes the place the next start gives it,
+// among the files by name, not the end of the list.
+func TestANewProjectTakesItsPlaceAmongTheFiles(t *testing.T) {
+	m := newScreen(t, 3, 120)
+	dir := filepath.Join(t.TempDir(), "project-005")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m = typeInto(m, dir)
+	m, _ = press(m, "enter")
+	var order []string
+	for _, r := range rows(m) {
+		left, _, _ := strings.Cut(r, "│")
+		for _, field := range strings.Fields(left) {
+			if strings.HasPrefix(field, "project-") {
+				order = append(order, field)
+			}
+		}
+	}
+	// project-02 waits for the user, so it leads; the rest are in file order.
+	want := []string{"project-02", "project-00", "project-005", "project-01"}
+	if strings.Join(order, " ") != strings.Join(want, " ") {
+		t.Errorf("rows in order %q, want %q:\n%s", order, want, screen(m))
+	}
+}
+
+const longHost = "a-very-long-host-name-for-the-build-farm.internal.example.com"
+
+// A host name longer than its column is cut with an ellipsis, so every
+// machine's state still shows whole; the pane's header marks its cut too.
+func TestALongHostNameLeavesEveryStateWhole(t *testing.T) {
+	text := "[[machine]]\nhost = \"buildbox\"\n\n[[machine]]\nhost = \"" + longHost + "\"\n"
+	m, _ := machinesWorld(t, text, "", nil)
+	m = step(m, "alt+r")
+	for _, width := range []int{40, 80, 120} {
+		m = resize(m, width, 20)
+		r := rows(m)
+		if len(r) < 2 || !strings.Contains(r[0], "revier 0.21.0") || !strings.Contains(r[1], "revier 0.21.0") || !strings.Contains(r[1], "…") {
+			t.Errorf("at %d columns rows = %q, want each state whole and the long name cut with …", width, r)
+		}
+	}
+	m = step(m, "down")
+	if head := strings.SplitN(pane(m), "\n", 2)[0]; !strings.HasSuffix(strings.TrimSpace(head), "…") {
+		t.Errorf("pane header = %q, want the cut marked", head)
+	}
+}
+
+// A state as wide as the row leaves the name half the room: a row with no
+// name says nothing, and the state's cut is marked.
+func TestAWideStateLeavesTheNameHalfTheRow(t *testing.T) {
+	dev := hosttest.NewRemote(longHost)
+	dev.Revier = "v0.34.0-11-g6ddf300e-dirty"
+	m, _ := machinesWorld(t, "[[machine]]\nhost = \""+longHost+"\"\n", "", map[string]*hosttest.FakeRemote{longHost: dev})
+	m = resize(m, 40, 10)
+	m = step(m, "alt+r")
+	if r := rows(m); len(r) < 1 || !strings.Contains(r[0], "a-very-long") || !strings.Contains(r[0], "revier v0.3") || !strings.HasSuffix(strings.TrimSpace(r[0]), "…") {
+		t.Errorf("rows = %q, want the name kept and the state cut with …", r)
+	}
+	m = resize(m, 120, 20)
+	if r := rows(m); len(r) < 1 || !strings.Contains(r[0], "│") || !strings.HasSuffix(strings.Split(r[0], "│")[0], " ") {
+		t.Errorf("rows = %q, want a blank cell before the pane's border", r)
+	}
+}
+
+// A long ssh host on the add step is cut with an ellipsis, and leaves a blank
+// cell before the pane's border.
+func TestALongSshHostIsCutBeforeTheBorder(t *testing.T) {
+	m, _ := machinesWorld(t, "", "Host "+longHost+"\n", nil)
+	m = resize(m, 120, 20)
+	m = step(m, "alt+r")
+	m = step(m, "alt+n")
+	for _, r := range rows(m) {
+		left, _, ok := strings.Cut(r, "│")
+		if !ok || !strings.Contains(left, "a-very-long") {
+			continue
+		}
+		if !strings.Contains(left, "…") || !strings.HasSuffix(left, " ") {
+			t.Errorf("row = %q, want the name cut with … and a blank before the border", left)
+		}
+		return
+	}
+	t.Errorf("rows = %q, want the long host listed", rows(m))
+}
+
+// While the remove question is up the pane says what Enter does then, and a
+// narrow line keeps the count of links that stay.
+func TestTheRemoveQuestionSaysWhatEnterDoes(t *testing.T) {
+	m, _, _ := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha")
+	m = resize(m, 120, 20)
+	m = step(m, "alt+r")
+	m = step(m, "alt+d")
+	if p := pane(m); !strings.Contains(p, "Enter: take it off the list") || strings.Contains(p, "list its projects") {
+		t.Errorf("pane = %q, want Enter said to take the machine off", p)
+	}
+	m = resize(m, 40, 10)
+	if s := screen(m); !strings.Contains(s, "1 link to") {
+		t.Errorf("screen =\n%s\nwant the count of links kept on a narrow line", s)
+	}
+}
+
+// With no host in the ssh configuration "new" says so in the list's place,
+// whole, and the footer keeps its keys.
+func TestNewWithNoSshHostSaysWhyInTheList(t *testing.T) {
+	m, _ := machinesWorld(t, "", "", nil)
+	m = step(m, "alt+r")
+	m = step(m, "alt+n")
+	if s := oneLine(m); !strings.Contains(s, "add a Host entry there first") || strings.Contains(s, "adds one from") {
+		t.Errorf("screen =\n%s\nwant why new offers nothing, whole", screen(m))
+	}
+	if f := footer(m); !strings.Contains(f, "alt+n new") || strings.Contains(f, "no hosts") {
+		t.Errorf("footer = %q, want the keys kept", f)
+	}
+}
+
+// The remote screen's footer offers Enter only where it acts: not on a
+// project already linked, not on a query that left none, not on a name that
+// is taken.
+func TestTheRemoteFooterOffersNoRefusedEnter(t *testing.T) {
+	m, _, _ := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha", "beta")
+	m = step(m, "alt+r")
+	m = step(m, "enter")
+	if f := footer(m); strings.Contains(f, "name the link") {
+		t.Errorf("footer = %q on a linked project, want no enter", f)
+	}
+	m = step(m, "down")
+	if f := footer(m); !strings.Contains(f, "name the link") {
+		t.Errorf("footer = %q on a free project, want enter", f)
+	}
+	m = typeInto(m, "zzz")
+	if f := footer(m); strings.Contains(f, "name the link") {
+		t.Errorf("footer = %q with no project left, want no enter", f)
+	}
+	m = step(m, "esc")
+	m = step(m, "down")
+	m = step(m, "enter")
+	m = typeInto(m, "alpha")
+	if f := footer(m); strings.Contains(f, "enter") {
+		t.Errorf("footer = %q on a taken name, want no enter", f)
+	}
+}
+
+// A host's project in the pane is written against the host's home, as its
+// row is.
+func TestTheHostsProjectPaneWritesItsHomeAsTilde(t *testing.T) {
+	m, remote, _ := linkWorld(t, nil)
+	remote.Views = []revier.ProjectView{{Project: revier.Project{Name: "delta", Path: "/home/someone/dev/delta"}, PathExists: true}}
+	m = resize(m, 120, 20)
+	m = step(m, "alt+r")
+	m = step(m, "enter")
+	if p := pane(m); !strings.Contains(p, "~/dev/delta") || strings.Contains(p, "/home/someone") {
+		t.Errorf("pane = %q, want the path under ~", p)
+	}
+}
