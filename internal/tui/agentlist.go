@@ -792,8 +792,14 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 		b.WriteString("\n")
 	}
 
-	b.WriteString(ellipsis(th.Label.Render(pad("Agent", detailLabelWidth))+th.Header.Render(it.text), w))
-	b.WriteString("\n")
+	// What the agent is on is said whole, wrapped under itself: the row cuts
+	// it, and this is where it is read. A harness's name says nothing it is
+	// on, and is as dim here as on the row.
+	what := th.Header
+	if !it.says {
+		what = th.NameDim
+	}
+	line("Agent", it.text, what)
 	b.WriteString(th.Border.Render(strings.Repeat("─", w)))
 	b.WriteString("\n")
 
@@ -816,7 +822,7 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 	}
 	b.WriteString(pathLine(th, "Path", config.ContractHome(path), w, th.Path))
 	if it.project.GitURL != "" {
-		line("Git URL", it.project.GitURL, th.Path)
+		b.WriteString(pathLine(th, "Git URL", it.project.GitURL, w, th.Path))
 	}
 	// The row stays closed, as the project pane's does, so many tags cannot
 	// push the mirror off a pane that does not scroll; the project pane opens
@@ -858,8 +864,17 @@ func (al *agentList) totals() map[revier.Status]int {
 	return counts
 }
 
-// help is the footer on the agent list.
-func (al *agentList) help(k keyMap) []key.Binding {
+// help is the footer on the agent list. An empty list has no agent for
+// enter or del to act on; where the tag filter is why it is empty, the key
+// that changes it stays.
+func (al *agentList) help(k keyMap, filtered bool) []key.Binding {
+	if len(al.list.VisibleItems()) == 0 {
+		keys := []key.Binding{helpKey("esc", "clear/quit")}
+		if filtered {
+			keys = append(keys, k.Filter)
+		}
+		return append(keys, k.Quit)
+	}
 	return []key.Binding{
 		helpKey("enter", "go to agent"),
 		helpKey("esc", "clear/quit"),

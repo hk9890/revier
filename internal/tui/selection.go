@@ -31,16 +31,31 @@ func (s selection) box() (left, top, right, bottom int) {
 }
 
 // text is what the box holds, one line per row, without colour and without
-// the spaces a row is padded with.
+// the spaces a row is padded with. The surface's own drawing is left out
+// too: the rule a heading runs to the edge with, and the empty lines at the
+// box's top and bottom. They are frame, not text, and a copy that pasted
+// them was to be cleaned by hand.
 func (s selection) text() string {
 	left, top, right, bottom := s.box()
 	lines := strings.Split(s.screen, "\n")
 	var out []string
 	for y := top; y <= bottom && y < len(lines); y++ {
 		cut := ansi.Cut(ansi.Strip(lines[y]), left, right+1)
-		out = append(out, strings.TrimRight(cut, " "))
+		out = append(out, strings.TrimRightFunc(cut, framing))
+	}
+	for len(out) > 0 && out[0] == "" {
+		out = out[1:]
+	}
+	for len(out) > 0 && out[len(out)-1] == "" {
+		out = out[:len(out)-1]
 	}
 	return strings.Join(out, "\n")
+}
+
+// framing reports a space or a box-drawing character: what the end of a
+// line holds after its text, a rule or the padding.
+func framing(r rune) bool {
+	return r == ' ' || r >= 0x2500 && r <= 0x257f
 }
 
 // view is the frozen screen with the box in reverse video. The styles of a

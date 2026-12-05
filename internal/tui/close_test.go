@@ -421,6 +421,7 @@ func TestAltDelRefusesTheHomeTargetBeforeClosingIt(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:alpha", "sh")
 	m, file := notesProject(t, rt)
+	m = resize(m, 160, 20) // room for the whole refusal in the footer
 	before := fileText(t, file)
 
 	m, _ = press(m, "alt+t")

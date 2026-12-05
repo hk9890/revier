@@ -548,13 +548,18 @@ func TestTheAgentPaneNamesTheAgentAndItsProject(t *testing.T) {
 	}
 }
 
-// An activity too long for the pane's title is cut with a mark, as the row
-// cuts it: a cut with none reads as the whole sentence.
-func TestTheAgentPaneMarksACutActivity(t *testing.T) {
+// An activity too long for the pane's title wraps under itself, whole: the
+// row cuts it, and the pane is where it is read.
+func TestTheAgentPaneWrapsALongActivityWhole(t *testing.T) {
 	m, _, _ := listedWorld(t, 120, 30, listed{project: "alpha", status: revier.StatusIdle, on: longActivity})
-	title, _, _ := strings.Cut(pane(m), "\n")
-	if !strings.HasPrefix(title, "Agent    Reading") || !strings.HasSuffix(title, "…") {
-		t.Errorf("pane title = %q, want the activity cut with a mark", title)
+	head, _, _ := strings.Cut(pane(m), "─")
+	if !strings.HasPrefix(head, "Agent    Reading") || strings.Contains(head, "…") || strings.Count(strings.TrimSpace(head), "\n") < 1 {
+		t.Fatalf("pane title = %q, want the activity on more than one line, uncut", head)
+	}
+	// Without its breaks and indent, what the lines say is the activity.
+	solid := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	if !strings.Contains(solid(head), solid(longActivity)) {
+		t.Errorf("pane title = %q, want all of %q", head, longActivity)
 	}
 }
 

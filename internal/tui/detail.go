@@ -48,12 +48,15 @@ func (m Model) paneWidth() int {
 // paneCols is the columns the pane renders in: its share beside the list,
 // or, on a terminal too narrow to split, the whole width while the cursor is
 // on it, where it stands in the list's place. Zero is a pane not on screen:
-// a screen with no pane has none, also over a cursor the pane keeps.
+// a screen with no pane has none, also over a cursor the pane keeps. A dialog
+// over the surface keeps the list's place on a narrow terminal, whatever the
+// cursor was on when it opened: its rows are what Enter acts on, and a
+// close's question in the pane's place hid the choices it asks between.
 func (m Model) paneCols() int {
 	if pane := m.paneWidth(); pane > 0 {
 		return pane
 	}
-	if m.focus != focusList && m.dialog.hasPane() {
+	if m.focus != focusList && m.dialog == dialogNone {
 		w, _ := m.inner()
 		return w
 	}
@@ -61,7 +64,9 @@ func (m Model) paneCols() int {
 }
 
 // paneChrome is the border column and the padding column the pane's frame
-// takes from what it holds.
+// takes from what it holds. In the list's place the pane has no border, since
+// nothing stands left of it to set it off from, and the border's column is
+// blank: the pane's content starts in the same column as beside the list.
 const paneChrome = 2
 
 // paneRise is the rows the pane beside the list starts above the list's rows:
@@ -284,8 +289,9 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	if v.Project.Path != "" {
 		b.WriteString(pathLine(th, "Path", config.ContractHome(v.Project.Path), w, pathStyle))
 	}
+	// A URL is a path to the reader: it wraps after its slashes too.
 	if v.Project.GitURL != "" {
-		line("Git URL", v.Project.GitURL, th.Path)
+		b.WriteString(pathLine(th, "Git URL", v.Project.GitURL, w, th.Path))
 	}
 	// The tags row is one line until a click opens it: a project can carry
 	// many, and the rows under it are what the pane is read for.
@@ -360,6 +366,14 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	m.ainput.SetWidth(w - lipgloss.Width(promptMark) - 1)
 	b.WriteString(heading(*m.theme, "Targets", w))
 	m.tlines = m.tlines[:0]
+	// A heading over nothing reads as a section that failed to draw.
+	if len(m.targetRows()) == 0 {
+		none := "No targets."
+		if v.Invalid != "" {
+			none = "No targets: the file did not load."
+		}
+		b.WriteString(hang("", none, w, th.NameDim) + "\n")
+	}
 	for i, row := range m.targetRows() {
 		m.tlines = append(m.tlines, lineNow())
 		b.WriteString(m.detailRow(row, w, m.focus == focusTargets && i == m.tcursor, m.over.is(hoverTarget, i)))

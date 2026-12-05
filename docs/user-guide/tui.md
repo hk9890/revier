@@ -17,7 +17,9 @@ the `revier list` table and exits.
   agents, new, remote, sessions, config, logs, assist and help. Each
   button shows its key. In a narrow terminal the last buttons fold into `≡`,
   which turns the line to the next page of buttons, and from the last page
-  back to the first; their keys still work.
+  back to the first. `≡` stays in the same place on every page, so you can
+  click it again to turn the next page. The keys of the folded buttons still
+  work.
 - **The query line** filters the rows under it. At its right, the filter
   button shows the tag filter in force; see [Filter by tags](#filter-by-tags).
 - **The project list** is on the left. **The pane** on the right shows the
@@ -62,7 +64,9 @@ tag whole, with the description [`tags.md`](configuration.md#tagsmd) gives
 it, and click it again to close it.
 
 When a file does not load or a host does not answer, the pane gives the
-reason. When the project directory is missing and the project has a
+reason. In a terminal too narrow for the pane, the project's second line says
+that the file does not load; press Enter on it, then alt+l, to read the
+reason on the logs screen. When the project directory is missing and the project has a
 `git_url`, Enter clones it. When the clone fails, the pane gives git's reason
 until a clone succeeds or you change `git_url` or `path`.
 
@@ -125,7 +129,8 @@ while something in it runs: close it first.
 **Mouse.** A click selects, a double click acts as Enter. A click on the
 error in the footer opens the logs screen, as alt+l does. The wheel
 scrolls the pane or an agent's terminal. A drag copies the text of a box to the
-clipboard (OSC 52, works over ssh). Use shift+drag for the terminal's own
+clipboard (OSC 52, works over ssh), without the rules and the empty lines at
+its top and bottom. Use shift+drag for the terminal's own
 selection.
 
 ## Filter by tags

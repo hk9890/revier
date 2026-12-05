@@ -37,6 +37,13 @@ const (
 	maxLogProject = 20
 )
 
+// minLogErr is the least room the error column is drawn in.
+const minLogErr = 6
+
+// logPathFields are the fields whose value is a path or a URL: the reading
+// view wraps them after their slashes, as the pane wraps a path.
+var logPathFields = map[string]bool{"path": true, "git_url": true, "file": true, "dir": true}
+
 // logItem is one row of the screen.
 type logItem struct{ line logging.Line }
 
@@ -87,7 +94,11 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 	if d.projWidth > 0 {
 		row += cell(firstLine(l.Project), d.projWidth, th.ProjectName)
 	}
-	row += style(th.NameDim).Render(firstLine(l.Err))
+	// An error with too little room to say a word of it is left out: a
+	// column of marks alone says nothing on any row.
+	if m.Width()-lipgloss.Width(row) >= minLogErr {
+		row += style(th.NameDim).Render(firstLine(l.Err))
+	}
 	_, _ = fmt.Fprint(w, fill(ellipsis(row, m.Width()), m.Width(), style))
 }
 
@@ -250,15 +261,23 @@ func (sc *logsScreen) full(sf surface) string {
 	b.WriteString(" " + level.Render(clipTo(it.line.Level+" "+firstLine(it.line.Msg), w-1)) + "\n\n")
 	for _, f := range fields {
 		head := " " + th.Label.Render(pad(plainText(f.Key), label+2))
+		if logPathFields[f.Key] {
+			b.WriteString(hangLines(head, wrapPath(plainText(f.Value), w-lipgloss.Width(head)), th.ProjectName) + "\n")
+			continue
+		}
 		b.WriteString(hang(head, plainText(f.Value), w, th.ProjectName) + "\n")
 	}
 	return b.String()
 }
 
-// help is the footer of the screen.
+// help is the footer of the screen. An empty screen has no line to move to
+// or open.
 func (sc *logsScreen) help(k keyMap) []key.Binding {
 	if sc.reading {
 		return []key.Binding{helpKey("↑↓", "scroll"), helpKey("esc", "back"), helpKey(logsKey, "close"), k.Quit}
+	}
+	if len(sc.list.Items()) == 0 {
+		return []key.Binding{helpKey("esc", "back"), helpKey(logsKey, "close"), k.Quit}
 	}
 	return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "open"), helpKey("esc", "back"), helpKey(logsKey, "close"), k.Quit}
 }

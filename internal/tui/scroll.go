@@ -20,12 +20,14 @@ import (
 // rather than one screen of them: ninety projects is a hundred and eighty
 // lines, which is a rounding error next to the survey that produced them.
 func (m *Model) syncBody() {
+	// The list's width changes with the screen in view, not only with the
+	// terminal: a screen with no pane is wider than the list it stands over,
+	// and a dialog opened from the pane of a narrow terminal takes the place
+	// the pane had.
+	m.body.SetWidth(m.listWidth())
 	// A screen with no list rows draws its own text in the body.
 	switch m.dialog {
 	case dialogNew:
-		// It has no pane beside it, so it is wider than the list it
-		// stands over.
-		m.body.SetWidth(m.listWidth())
 		text, at := m.create.screen(m.surface())
 		m.body.SetContent(text)
 		m.body.SetYOffset(0)

@@ -1,0 +1,188 @@
+package tui
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"charm.land/bubbles/v2/list"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/logging"
+	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
+)
+
+// wrap breaks at spaces, and a path in the text only after a slash: a break
+// at a hyphen inside a directory's name read as two names.
+func TestWrapBreaksAPathOnlyAfterASlash(t *testing.T) {
+	text := "Clone failed: fatal: '/home/u/dev/tui-fixes-lookmax/hako-private/lookmax-surface/origin.git' does not exist"
+	got := wrap(text, 40)
+	want := []string{
+		"Clone failed: fatal: '/home/u/dev/",
+		"tui-fixes-lookmax/hako-private/",
+		"lookmax-surface/origin.git' does not",
+		"exist",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("wrap = %q, want %q", got, want)
+	}
+}
+
+// A word with no space and no slash wider than the line is cut where the
+// line ends, in pieces the width of the line: a time cut at its hyphen left
+// most of the line empty and took three lines for one value.
+func TestWrapCutsAWordWiderThanTheLineAtItsEnd(t *testing.T) {
+	got := wrap("2026-12-05T15:59:30.161075547+01:00", 20)
+	want := []string{"2026-12-05T15:59:30.", "161075547+01:00"}
+	if !slices.Equal(got, want) {
+		t.Errorf("wrap = %q, want %q", got, want)
+	}
+}
+
+// Each line wrap gives is a run of the text, so a filter match found in the
+// text is found in the line; a break keeps the spaces of the text inside a
+// line, and the text's own line breaks.
+func TestWrapKeepsEachLineARunOfTheText(t *testing.T) {
+	got := wrap("one  two three\nfour", 9)
+	want := []string{"one  two", "three", "four"}
+	if !slices.Equal(got, want) {
+		t.Errorf("wrap = %q, want %q", got, want)
+	}
+}
+
+// A drag copies text, not frame: the rule a heading runs to the edge with
+// and the empty lines at the box's top and bottom stay behind.
+func TestACopyLeavesTheRulesAndTheEmptyEdgeLines(t *testing.T) {
+	s := selection{
+		screen: "\n CI ────────────\n build passing on main\n\n",
+		from:   pointerCell{x: 0, y: 0},
+		to:     pointerCell{x: 30, y: 3},
+	}
+	if got, want := s.text(), " CI\n build passing on main"; got != want {
+		t.Errorf("copied %q, want %q", got, want)
+	}
+}
+
+// An open tags row under the pointer is one band: every line as wide as the
+// pane, the indent under the label included, as a hovered row of the list is.
+func TestAHoveredOpenTagsRowIsOneBand(t *testing.T) {
+	th := theme.Default()
+	tags := tagList("repo", "https://github.com/org/a-long-name-that-wraps-the-line", "type", "home")
+	row, _ := tagsRow(th, tags, core.TagDoc{}, 40, true, true)
+	lines := strings.Split(strings.TrimSuffix(row, "\n"), "\n")
+	if len(lines) < 3 {
+		t.Fatalf("open row = %q, want a tag wrapped and a second tag", lines)
+	}
+	band := th.OnHover(lipgloss.NewStyle()).Render(strings.Repeat(" ", detailLabelWidth))
+	for i, line := range lines {
+		if w := lipgloss.Width(line); w != 40 {
+			t.Errorf("line %d = %q is %d wide, want 40", i, ansi.Strip(line), w)
+		}
+		if i > 0 && !strings.HasPrefix(line, band) {
+			t.Errorf("line %d = %q, want its indent in the band", i, line)
+		}
+	}
+}
+
+// The project column is the same whatever state the agents are in: a column
+// sized to the states of the moment moved the counts and cut the paths anew
+// each time one agent changed state.
+func TestTheProjectColumnDoesNotChangeWithAnAgentsState(t *testing.T) {
+	th := theme.Default()
+	path := "/home/u/dev/github/revier/.claude/worktrees/tui-fixes-lookmax/hako-private/lookmax-surface/s"
+	widths := map[revier.Status]int{}
+	for _, status := range statusOrder {
+		l := newProjectList(th)
+		l.SetSize(100, 10)
+		view := revier.ProjectView{
+			Project: revier.Project{Name: "a-long-project-name-for-the-list", Path: path},
+			Agents:  []revier.AgentView{{State: revier.AgentState{Status: status}}},
+		}
+		_ = l.SetItems([]list.Item{projectItem{view: view}})
+		widths[status] = projectDelegate{theme: th}.projectColumn(l)
+	}
+	for _, status := range statusOrder {
+		if widths[status] != widths[revier.StatusAttention] {
+			t.Errorf("project column = %v by state, want one width", widths)
+			break
+		}
+	}
+}
+
+// The footer's error has a space of its own style after it, as before it, so
+// the band under the pointer has the air a button has; it is there unhovered
+// too, so the line keeps its width.
+func TestTheFootersErrorEndsInASpaceOfItsStyle(t *testing.T) {
+	m := spinModel(revier.StatusIdle)
+	m.width, m.height = 120, 40
+	m.layout()
+	m.err = errors.New("boom")
+	plain := m.footer()
+	if !strings.HasSuffix(plain, m.theme.Attention.Render(" ")) {
+		t.Errorf("footer = %q, want it to end in a space of the error's style", plain)
+	}
+	m.over = hovered{kind: hoverFooter}
+	if got := m.footer(); lipgloss.Width(got) != lipgloss.Width(plain) || !strings.HasSuffix(got, m.theme.OnHover(m.theme.Attention).Render(" ")) {
+		t.Errorf("hovered footer = %q, want the same width and the band to its last space", got)
+	}
+}
+
+// The rule's working total turns with the spinner, as the rows' counts do.
+func TestTheRulesWorkingTotalSpins(t *testing.T) {
+	m := spinModel(revier.StatusRunning)
+	m.width, m.height, m.surveyed = 120, 40, true
+	m.views[0].Project.Name = "alpha"
+	m.reload()
+	m.layout()
+	m.syncBody()
+	before := m.rule(m.headWidth())
+	if !strings.Contains(before, m.spun().Glyphs.Working) {
+		t.Fatalf("rule = %q, want the spinner's frame %q in it", before, m.spun().Glyphs.Working)
+	}
+	m.frame++
+	if after := m.rule(m.headWidth()); after == before || !strings.Contains(after, m.spun().Glyphs.Working) {
+		t.Errorf("rule = %q after a frame, want the next frame %q", after, m.spun().Glyphs.Working)
+	}
+}
+
+// The log's error column is left out where it has no room for a word: a
+// column of marks alone says nothing.
+func TestTheLogsErrorColumnGoesWhereItHasNoRoom(t *testing.T) {
+	th := theme.Default()
+	d := logDelegate{theme: th, timeWidth: 8, msgWidth: 12}
+	l := plainList(d)
+	l.SetSize(30, 5)
+	var b strings.Builder
+	d.Render(&b, l, 0, logItem{line: logging.Line{Level: "ERROR", Msg: "clone", Err: "fatal: repository not found"}})
+	if got := ansi.Strip(b.String()); strings.Contains(got, "…") {
+		t.Errorf("row = %q, want no error column", got)
+	}
+}
+
+// An agent that says nothing it is on is named by its harness, as dim in the
+// pane's heading as on its row.
+func TestTheAgentPaneDimsAHarnessName(t *testing.T) {
+	th := theme.Default()
+	it := agentItem{text: "claude", says: false, agent: revier.AgentView{State: revier.AgentState{Status: revier.StatusUnknown}}}
+	head, _, _ := strings.Cut(agentFacts(th, it, time.Now(), 60), "\n")
+	if !strings.Contains(head, th.NameDim.Render("claude")) {
+		t.Errorf("heading = %q, want the harness in the dim of its row", head)
+	}
+}
+
+// A subtitle too long for its line ends in a mark: one cut with none reads as
+// the whole sentence. A line wider by its trailing blanks alone loses them
+// with no mark.
+func TestALongSubtitleEndsInAMark(t *testing.T) {
+	if got := cutLine(" Shut down All: its targets and agents on this machine", 40); got != " Shut down All: its targets and agents …" {
+		t.Errorf("cut = %q, want it marked", got)
+	}
+	if got := cutLine(" query    ", 8); got != " query  " {
+		t.Errorf("cut = %q, want the blanks dropped unmarked", got)
+	}
+}

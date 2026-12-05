@@ -550,8 +550,8 @@ func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 
 // A terminal too narrow for every button ends its bar in the burger, with
 // every button before it whole. A click on the burger turns the bar to the
-// rest, a click on one of those opens its screen, and the bar it comes back
-// to is the first again.
+// rest, with the burger in the same column, a click on one of those opens its
+// screen, and the bar it comes back to is the first again.
 func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
@@ -565,13 +565,14 @@ func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 		t.Errorf("bar = %q, want the buttons with no room behind the burger", bar)
 	}
 
-	m = clickAt(m, column(bar, "≡"), mr)
+	burger := column(bar, "≡")
+	m = clickAt(m, burger, mr)
 	bar = barLine(m)
 	if !strings.Contains(bar, "help alt+h") || !strings.Contains(bar, "config alt+c") || strings.Contains(bar, "new alt+n") {
 		t.Fatalf("bar = %q after the burger, want the remaining buttons", bar)
 	}
-	if column(bar, "≡") > column(bar, "config") {
-		t.Errorf("bar = %q, want the burger first on the second page, where the pointer is", bar)
+	if column(bar, "≡") != burger {
+		t.Errorf("bar = %q, want the burger in column %d, where the pointer is", bar, burger)
 	}
 
 	m = clickAt(m, column(bar, "help"), mr)
@@ -594,11 +595,16 @@ func TestAVeryNarrowBarTurnsThroughEveryButtonWhole(t *testing.T) {
 		mr, _ := margins(m)
 		first := barLine(m)
 
+		// Every click lands where the first burger was: the burger keeps
+		// its column, so a click there only ever turns the page.
 		var seen strings.Builder
-		bar := first
+		bar, burger := first, column(first, "≡")
 		for range 10 {
 			seen.WriteString(bar)
-			m = clickAt(m, column(bar, "≡"), mr)
+			if column(bar, "≡") != burger {
+				t.Fatalf("at %d columns bar = %q, want the burger in column %d", width, bar, burger)
+			}
+			m = clickAt(m, burger, mr)
 			bar = barLine(m)
 			if bar == first {
 				break

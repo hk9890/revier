@@ -140,13 +140,15 @@ func (m Model) draw() string {
 	if m.dialog == dialogConfig || m.dialog == dialogProject || m.dialog == dialogHelp {
 		under = ""
 	}
-	head := clipTo(m.subtitle(), rule) + "\n" + under
+	head := cutLine(m.subtitle(), rule) + "\n" + under
 	switch {
 	case m.paneWidth() > 0:
 		left := lipgloss.NewStyle().Width(list).Render(head) + "\n" + m.body.View()
 		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, left, m.detail.View()))
 	case m.paneCols() > 0:
-		b.WriteString(head + "\n" + m.detail.View())
+		pane := m.detail
+		pane.Style = lipgloss.NewStyle().PaddingLeft(paneChrome)
+		b.WriteString(head + "\n" + pane.View())
 	default:
 		b.WriteString(head + "\n" + m.body.View())
 	}
@@ -346,7 +348,7 @@ func (m Model) rule(width int) string {
 		// it does not mean. The totals left of it keep theirs; where the
 		// first one is already short of room the rule is the count alone,
 		// which is what line(width) then draws.
-		start, text := at+p.at, p.render(*m.theme, func(s lipgloss.Style) lipgloss.Style { return s })
+		start, text := at+p.at, p.render(m.spun(), func(s lipgloss.Style) lipgloss.Style { return s })
 		if start <= col || start+lipgloss.Width(text) > width {
 			break
 		}
@@ -423,17 +425,19 @@ func rowCount(narrowed bool, shown, all int) string {
 // slots, in the same order, giving way in the same steps - so a state's total
 // sits over that state's counts. It counts what the rule counts: the rows the
 // filter left, not the ones it hid. Before the first survey there is nothing
-// to total.
+// to total. The working total spins as the rows' counts do: the rule is
+// drawn on every frame, so the spinner's tick turns it with them.
 func (m Model) ruleTotals() (int, []agentPiece) {
 	if m.dialog != dialogNone || !m.ready() {
 		return 0, nil
 	}
+	th := m.spun()
 	// The agent list has no column of counts for the totals to stand over,
 	// so they stand at the rule's right end, where its rows' ages are, side
 	// by side: an empty slot there stands over nothing. The rule stops a
 	// column short of the pane's border.
 	if m.agents.shown {
-		pieces, at := agentPieces(*m.theme, m.agents.totals(), maxAgentWidth), 0
+		pieces, at := agentPieces(th, m.agents.totals(), maxAgentWidth), 0
 		for i := range pieces {
 			if i > 0 {
 				at += gridGap
@@ -453,8 +457,8 @@ func (m Model) ruleTotals() (int, []agentPiece) {
 			counts[a.State.Status]++
 		}
 	}
-	start, room := projectDelegate{theme: *m.theme}.agentGeometry(m.plist)
-	return start, agentPieces(*m.theme, counts, room)
+	start, room := projectDelegate{theme: th}.agentGeometry(m.plist)
+	return start, agentPieces(th, counts, room)
 }
 
 // ready reports whether the survey's numbers can be shown. bubbletea paints
@@ -489,17 +493,22 @@ func (m Model) empty() string {
 	case m.agents.shown && m.agents.filter != "":
 		return say(th.NameDim, fmt.Sprintf("No agent matches %q.", m.agents.filter))
 	case m.agents.shown && !m.tagFilter.Empty():
-		return say(th.NameDim, fmt.Sprintf("No agent runs in an open project the filter %s selects.", plain.Line(m.tagFilter.String())))
+		return say(th.NameDim, fmt.Sprintf("No agent runs under the filter %s.", plain.Line(m.tagFilter.String()))) + "\n" + say(th.NameDim, filterChanges)
 	case m.agents.shown:
 		return say(th.NameDim, "No agent runs in an open project.")
 	case len(m.projects) == 0:
 		return m.noProjects()
 	case m.filter == "" && !m.tagFilter.Empty():
-		return say(th.NameDim, fmt.Sprintf("No project holds the filter %s. %s changes it.", plain.Line(m.tagFilter.String()), filterKey))
+		return say(th.NameDim, fmt.Sprintf("No project holds the filter %s.", plain.Line(m.tagFilter.String()))) + "\n" + say(th.NameDim, filterChanges)
 	default:
 		return say(th.NameDim, fmt.Sprintf("No project matches %q.", m.filter))
 	}
 }
+
+// filterChanges names the key that changes the tag filter, on a line of its
+// own under the sentence that says the filter emptied the list: at the end
+// of that sentence its last word was left alone on a line.
+const filterChanges = filterKey + " changes it."
 
 // sayIn is a sentence of a screen in the list's place, w wide: it starts in
 // the gutter column every line starts in, and wraps, since a sentence cut at
@@ -518,7 +527,13 @@ func (m Model) noProjects() string {
 	if root, err := config.Root(); err == nil {
 		where = config.ContractHome(config.ProjectsDir(root)) + "/<name>.toml"
 	}
-	return say(th.NameDim, "No projects configured. Add one as") + "\n" + say(th.Path, where)
+	// The directory wraps after its slashes, as a path in the pane does: a
+	// break at a hyphen in a directory's name read as two names.
+	lines := []string{say(th.NameDim, "No projects configured. Add one as")}
+	for _, part := range wrapPath(where, m.listWidth()-1) {
+		lines = append(lines, say(th.Path, part))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // onlyAssistant reports the built-in the one project there is.
@@ -576,7 +591,11 @@ func (m Model) footer() string {
 		// On the logs screen the key closes it, and the screen read the log
 		// before this error was logged: the footer names no key.
 		text, key := short(err, m.dialog != dialogLogs)
-		room := m.help.Width()
+		// A space on each side, in the error's style, so the band under
+		// the pointer has the air a button on the top bar has. The one
+		// after is drawn always, so the line does not change width on
+		// hover.
+		room := m.help.Width() - 1
 		if key != "" {
 			room -= lipgloss.Width(" (" + key + " for details)")
 		}
@@ -591,7 +610,7 @@ func (m Model) footer() string {
 			}
 			line += style.Render(" (") + help.Render(key) + style.Render(" for details)")
 		}
-		return line
+		return line + style.Render(" ")
 	}
 	if m.sessions.saving {
 		return m.sessions.progressLine(*m.theme)
@@ -634,14 +653,18 @@ func (m Model) footer() string {
 		return " " + m.keyLine(m.keys.helpForDialog(m.dialog))
 	}
 	if m.agents.shown {
-		return " " + m.keyLine(m.agents.help(m.keys))
+		return " " + m.keyLine(m.agents.help(m.keys, !m.tagFilter.Empty()))
 	}
 	v, ok := m.selected()
 	if !ok {
 		// A filter that matches no project leaves no row for enter, the
 		// actions, the target keys or the file keys to act on, and no
 		// section for tab to step to.
-		return " " + m.keyLine(append(m.keys.helpFor(m.focus, false, false), m.keys.Quit))
+		keys := m.keys.helpFor(m.focus, false, false)
+		if !m.tagFilter.Empty() {
+			keys = append(keys, m.keys.Filter)
+		}
+		return " " + m.keyLine(append(keys, m.keys.Quit))
 	}
 	// An agents query that matches nothing leaves no agent for enter or del
 	// to act on, and a project with no agents has no section for tab to step
@@ -706,6 +729,16 @@ func pad(s string, width int) string {
 	return s
 }
 
+// cutLine cuts a line to a width, and marks the cut where it takes text: a
+// sentence cut with no mark reads as the whole sentence. A line wider than
+// the width by its trailing blanks alone loses them unmarked.
+func cutLine(s string, width int) string {
+	if lipgloss.Width(strings.TrimRight(ansi.Strip(s), " ")) <= width {
+		return clipTo(s, width)
+	}
+	return ellipsis(s, width)
+}
+
 // clipTo cuts text to a width, keeping the start: for a name, an activity
 // line or a tree row the beginning is what identifies it. It is ANSI-aware,
 // so it can be given text that already carries styling.
@@ -716,18 +749,71 @@ func clipTo(s string, width int) string {
 	return lipgloss.NewStyle().MaxWidth(width).Render(s)
 }
 
-// wrap breaks text into lines no wider than width: at a space or a hyphen
-// where there is one, and mid-word where there is not. It trims the padding
-// lipgloss adds, so a line is only as wide as its text.
+// wrap breaks text into lines no wider than width, at its spaces and at its
+// line breaks. A word with a slash in it is a path, and breaks after a slash,
+// as wrapPath breaks one: a path broken at a hyphen inside a directory's name
+// reads as two names. Any other word wider than the line is cut where the
+// line ends, as a time or a hash is. A line is only as wide as its text, and
+// each is a run of the text, so a match found in the text is found in it.
 func wrap(s string, width int) []string {
 	if width < 1 {
 		return nil
 	}
-	out := strings.Split(lipgloss.NewStyle().Width(width).Render(s), "\n")
-	for i := range out {
-		out[i] = strings.TrimRight(out[i], " ")
+	var out []string
+	for _, line := range strings.Split(s, "\n") {
+		out = append(out, wrapLine(line, width)...)
 	}
 	return out
+}
+
+// wrapLine is wrap on text with no line break.
+func wrapLine(s string, width int) []string {
+	var lines []string
+	line := ""
+	for s != "" {
+		rest := strings.TrimLeft(s, " ")
+		gap := s[:len(s)-len(rest)]
+		end := strings.IndexByte(rest, ' ')
+		if end < 0 {
+			end = len(rest)
+		}
+		word := rest[:end]
+		s = rest[end:]
+		if word == "" {
+			break
+		}
+		if lipgloss.Width(line+gap+word) <= width {
+			line += gap + word
+			continue
+		}
+		if line == "" {
+			gap = ""
+		}
+		for _, part := range wordBreaks(word) {
+			if line != "" && lipgloss.Width(line+gap+part) > width {
+				lines, line, gap = append(lines, line), "", ""
+			}
+			for lipgloss.Width(part) > width {
+				head, tail := cutAtWidth(part, width)
+				lines, part = append(lines, head), tail
+			}
+			line, gap = line+gap+part, ""
+		}
+	}
+	return append(lines, line)
+}
+
+// wordBreaks is a word in the pieces a line may end between: after each
+// slash of a path, or the word whole.
+func wordBreaks(word string) []string {
+	if !strings.Contains(word, "/") {
+		return []string{word}
+	}
+	parts := strings.SplitAfter(word, "/")
+	if parts[len(parts)-1] == "" {
+		parts = parts[:len(parts)-1]
+	}
+	return parts
 }
 
 // hang puts a value right of an already rendered head and wraps it within

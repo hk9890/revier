@@ -221,16 +221,27 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	if agentCol == 0 {
 		first = prefix + nameIn(projectCol)
 	}
+	// A file that did not load has no path, and the pane that says why is
+	// off the screen on a narrow terminal: the line says it, and where the
+	// reason is.
+	under := style(th.Path).Render(elide(path, projectCol))
+	if path == "" && v.Invalid != "" {
+		under = style(th.PathMissing).Render(ellipsis(invalidNote, projectCol))
+	}
 	second := bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) +
-		cell(style(th.Path).Render(elide(path, projectCol)), projectCol+gridGap) + note
+		cell(under, projectCol+gridGap) + note
 	if agentCol == 0 {
-		second = bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) +
-			style(th.Path).Render(elide(path, projectCol))
+		second = bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) + under
 	}
 
 	// The list renders into a strings.Builder, which cannot fail.
 	_, _ = fmt.Fprint(w, fill(first, width, style)+"\n"+fill(second, width, style))
 }
+
+// invalidNote is the line under a project whose file did not load, and the
+// key that leads to why: Enter on the row names the failure in the footer,
+// and the logs screen it points to holds the reason.
+const invalidNote = "does not load · enter"
 
 // cursorBar is the column a row's cursor bar stands in: the bar where the
 // row is selected in the section with the focus, the kept mark, faint, where
@@ -289,13 +300,15 @@ func rowIndent(th theme.Theme) int {
 }
 
 // projectColumn is the width the project column asks for: the widest name
-// or path on the list, within its cap. It leaves the agent column the room
-// the rows' counts take in their slots: a path wider than what is left is
-// cut in the middle, which keeps the directory that tells two checkouts
-// apart. A name is not cut for them, and a path keeps minProjectWidth: below
-// that the counts give way first.
+// or path on the list, within its cap. Where any row has an agent it leaves
+// the agent column the room of all four states' slots, whichever states the
+// agents are in now: a column sized to the states of the moment moved the
+// counts and cut the paths anew each time one agent changed state. A path
+// wider than what is left is cut in the middle, which keeps the directory
+// that tells two checkouts apart. A name is not cut for them, and a path
+// keeps minProjectWidth: below that the counts give way first.
 func (d projectDelegate) projectColumn(m list.Model) int {
-	col, name, counts := 0, 0, 0
+	col, name, agents := 0, 0, false
 	for _, item := range m.VisibleItems() {
 		it, ok := item.(tableRow)
 		if !ok {
@@ -303,33 +316,27 @@ func (d projectDelegate) projectColumn(m list.Model) int {
 		}
 		n := min(lipgloss.Width(it.rowView().Project.Label()), maxNameWidth)
 		col, name = max(col, n, lipgloss.Width(it.rowPath())), max(name, n)
-		if !it.rowUnsurveyed() {
-			counts = max(counts, countsWidth(d.theme, it.rowView()))
-		}
+		agents = agents || !it.rowUnsurveyed() && len(it.rowView().Agents) > 0
 	}
 	col, floor := min(col, maxProjectWidth), max(name, minProjectWidth)
-	if counts == 0 {
+	if !agents {
 		return col
 	}
 	// One column more than the counts: the rule over them stops a column
 	// short of the pane's border, and its totals stand in the same slots.
-	return min(col, max(m.Width()-rowIndent(d.theme)-gridGap-counts-1, floor))
+	return min(col, max(m.Width()-rowIndent(d.theme)-gridGap-countsWidth(d.theme)-1, floor))
 }
 
 // minProjectWidth is the least a path gives way to the agents' counts: an
 // elided path narrower than that says little of where the checkout is.
 const minProjectWidth = 16
 
-// countsWidth is the columns a row's agent counts take with each in its
-// state's slot, up to the end of the last slot: the rule's total over a
-// one-digit count can have two digits.
-func countsWidth(th theme.Theme, v revier.ProjectView) int {
-	pieces := agentPieces(th, statusCounts(v), maxAgentWidth)
-	if len(pieces) == 0 {
-		return 0
-	}
-	last := pieces[len(pieces)-1]
-	return last.at + max(lipgloss.Width(last.text), statusGlyphWidth(th)+1+countWidth)
+// countsWidth is the columns the agent counts take with every state in its
+// slot, up to the end of the last slot: the rule's total over a one-digit
+// count can have two digits.
+func countsWidth(th theme.Theme) int {
+	slot := statusGlyphWidth(th) + 1 + countWidth
+	return len(statusOrder)*(slot+gridGap) - gridGap
 }
 
 // statusGlyphWidth is the widest of the states' glyphs: a slot holds any.
