@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -153,6 +155,50 @@ func TestTheBusyAgentsAreCountedWholeOverTheChoices(t *testing.T) {
 			if strings.Contains(line, "…") || ansi.StringWidth(line) > m.listWidth() {
 				t.Errorf("at %d columns line %q is cut, want it within the list's %d columns", width, line, m.listWidth())
 			}
+		}
+	}
+}
+
+// A shutdown of more projects than the pane holds fits them as a restore
+// does: the plan folds and counts the projects past the cut and keeps its
+// note, the walk keeps the step that runs and the steps to go, and the result
+// names every project. On a 30-row terminal the pane cut the last projects
+// with no mark, and the plan lost its note.
+func TestAShutdownOfManyProjectsFitsThePane(t *testing.T) {
+	var plan []core.CloseStep
+	for i := range 10 {
+		plan = append(plan, core.CloseStep{
+			Project: revier.ProjectName(fmt.Sprintf("project-%02d", i)), Target: "home",
+			Ref:    revier.TargetRef{Host: "rt", ID: fmt.Sprint(i)},
+			Agents: []revier.AgentView{{State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}}},
+		})
+	}
+	drawn := func(m Model) string {
+		m.syncDetail()
+		return ansi.Strip(m.View().Content)
+	}
+	m := shutdownOver(t, shutdown{step: shutConfirm, whole: true, planned: true, plan: plan}, 120, 30)
+	got := drawn(m)
+	if !regexp.MustCompile(`… \d+ more projects`).MatchString(got) || !strings.Contains(got, "the session is saved first") {
+		t.Errorf("plan:\n%s\nwant the projects past the cut counted and the note kept", got)
+	}
+
+	var closed core.Closed
+	for _, step := range plan {
+		closed = append(closed, core.CloseResult{CloseStep: step})
+	}
+	m.shut.running = true
+	m.shut.walk = walk{closed: closed[:8], last: core.Progress{Phase: core.PhaseClose, Closed: closed[8], Label: "home"}}
+	got = drawn(m)
+	if !strings.Contains(got, "closing") || !strings.Contains(got, "1 step to go") || !strings.Contains(got, "project-08") {
+		t.Errorf("walk:\n%s\nwant the step that runs and the steps to go", got)
+	}
+
+	m.shut.running, m.shut.step, m.shut.closed = false, shutDone, closed
+	got = drawn(m)
+	for _, step := range plan {
+		if !strings.Contains(got, string(step.Project)) {
+			t.Errorf("result:\n%s\nwant %s named", got, step.Project)
 		}
 	}
 }

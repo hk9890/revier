@@ -745,7 +745,7 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 			if kept {
 				op = keepOp(th, planTense(steps[0])("keep", "kept"))
 			}
-			p.folded = planRow(op, th.ProjectName.Bold(true).Render(string(project)), "", core.Count(targets, "target"), th.NameDim, w) + "\n"
+			p.folded = foldedRow(th, op, project, core.Count(targets, "target"), w)
 		}
 		blocks = append(blocks, p)
 		b.Reset()
@@ -861,6 +861,17 @@ func planRow(op, name, state, rest string, restStyle lipgloss.Style, w int) stri
 	}
 	head = ansi.Truncate(head, lipgloss.Width(strings.TrimRight(ansi.Strip(head), " ")), "")
 	return head + "\n" + strings.Join(parts, "\n")
+}
+
+// foldedRow is a project folded to one line: the operation, the project's
+// name whole, and what it holds, cut to the line. A name the name column
+// holds keeps the column, so the rows line up; a longer one pushes what it
+// holds right. Cut to the column, projects that share a prefix read as one.
+func foldedRow(th theme.Theme, op string, project revier.ProjectName, holds string, w int) string {
+	name := th.ProjectName.Bold(true).Render(string(project))
+	gap := max(detailNameWidth-lipgloss.Width(name), 2)
+	head := " " + gridCell(op, planOpWidth, lipgloss.NewStyle()) + name + strings.Repeat(" ", gap)
+	return ellipsis(head+th.NameDim.Render(holds), w) + "\n"
 }
 
 // planRestIndent puts a rest on its own lines under the operation's word,
