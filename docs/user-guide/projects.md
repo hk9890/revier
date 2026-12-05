@@ -96,8 +96,8 @@ Tags are your own `key=value` marks on a project, such as which projects are
 work and which are private. To tag the project of the current directory:
 
 ```bash
-revier tag type=work language=go     # set two tags
-revier tag --remove language         # remove one
+revier tag type=work lang=go         # set two tags
+revier tag --remove lang             # remove one
 revier tag                           # print the project's tags
 revier tag -p shop type=work         # tag another project
 revier tag --match dynatrace type=work   # every project the word finds
@@ -114,21 +114,72 @@ hand:
 # ~/.config/revier/projects/shop.toml
 [tags]
 type = "work"
-language = "go"
+lang = "go"
 ```
 
-Then select by them:
+### Describe your tags
+
+Write down what each tag means, so that you and an agent tag the next project
+the same way:
 
 ```bash
-revier tags                          # every tag in use, and its projects
-revier list -t type=private          # the private projects
-revier each -t language=go -- go mod tidy
+revier tag --describe lang "The main language of the code, in lower case."
+revier tag --describe visibility=public "Anyone can read the repository."
+revier tag --describe lang ""        # remove the description
+revier tags doc                      # print tags.md
 ```
 
-More than one `-t` selects the projects that carry every tag given. A value
-must match whole and in the same case. The TUI shows the tags in the
-project's pane; click the row to see every tag when they do not fit on one
-line. The fields are in [Project file](configuration.md#project-file).
+The descriptions are in `tags.md` beside `config.toml`, with a text of your
+own about the tags:
+
+```markdown
+---
+lang:
+  description: The main language of the code, in lower case.
+visibility:
+  description: Who can read the repository.
+  values:
+    public: Anyone can read the repository.
+---
+
+Every project has `type` and `visibility`.
+```
+
+To write the whole file at once, pipe it to `revier tags doc --write`; it
+refuses a file that does not parse. `revier tags` shows each description
+beside its tag, and an agent reads them with `revier tags --json`. A
+description never refuses a tag. The format is in
+[`tags.md`](configuration.md#tagsmd).
+
+### Select by tags
+
+```bash
+revier tags                          # every tag in use or described, and its projects
+revier list -t type=private          # the private projects
+revier each -t lang=go -- go mod tidy
+revier list --filter 'type=work and (lang=go or lang=rust) and not kind=poc'
+```
+
+More than one `-t` selects the projects that carry every tag given, and `-t`
+joins a `--filter` with `and`. A value must match whole and in the same case.
+The language is in [Filter expressions](configuration.md#filter-expressions).
+A filtered listing writes one line on stderr that names the filter. When the
+filter selects no project, `revier list` and `revier each` fail.
+
+To filter the TUI from its start, set a default filter. Save it from the
+[TUI's filter screen](tui.md#filter-by-tags), or write it in `config.toml`:
+
+```toml
+[filter]
+default = "type=work and not kind=poc"
+```
+
+`revier list` and `revier each` apply it only with `--default-filter`, so a
+script or an agent sees every project unless it asks.
+
+The TUI shows the tags in the project's pane; click the row to see every tag
+and its description when they do not fit on one line. The fields are in
+[Project file](configuration.md#project-file).
 
 ## Run one command in every project
 
@@ -143,6 +194,13 @@ Projects run one at a time, with no input. Each project prints one line:
 log, not to the terminal: `revier each log` shows it, with each run's
 command quoted so that you can paste it after `revier each`. `revier each --help`
 has the filters.
+
+To run the command only where a shell test passes, give `--test`. It runs in
+each directory, and the command runs only where it exits 0:
+
+```bash
+revier each --test 'test -f go.mod' -- go mod tidy
+```
 
 ## Save and restore sessions
 

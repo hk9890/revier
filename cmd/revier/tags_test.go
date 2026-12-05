@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,8 +53,8 @@ func TestListTagIsTheProjectsThatCarryEveryTag(t *testing.T) {
 func TestListTagThatNoProjectCarriesFails(t *testing.T) {
 	a := taggedApp(t)
 	err := cmdList(t.Context(), a, []string{"-t", "type=work", "-t", "language=ts"})
-	if err == nil || err.Error() != "no project has the tags type=work language=ts" {
-		t.Errorf("err = %v, want no project has the tags", err)
+	if err == nil || err.Error() != "no project matches the filter type=work and language=ts" {
+		t.Errorf("err = %v, want no project matches the filter", err)
 	}
 }
 
@@ -97,12 +99,231 @@ func TestTagsListsEveryTagWithItsProjects(t *testing.T) {
 	if err := cmdTags(&out, []string{"--json"}); err != nil {
 		t.Fatal(err)
 	}
-	var uses []tagUse
-	if err := json.Unmarshal([]byte(out.String()), &uses); err != nil {
+	var got tagCatalog
+	if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(uses) != 3 || uses[2].Key != "type" || uses[2].Value != "work" || len(uses[2].Projects) != 2 {
-		t.Errorf("revier tags --json = %+v", uses)
+	if len(got.Keys) != 2 || got.Keys[1].Key != "type" || len(got.Keys[1].Values) != 2 ||
+		got.Keys[1].Values[1].Value != "work" || len(got.Keys[1].Values[1].Projects) != 2 {
+		t.Errorf("revier tags --json = %+v", got)
+	}
+}
+
+const tagDocText = `---
+type:
+  description: Who the work is for.
+  values:
+    work: For the employer.
+    poc: A proof of concept.
+---
+
+Tag every new project with a type.
+`
+
+// taggedWithDoc is a configuration whose projects carry type=work and
+// type=private, and whose tags.md is text. It returns the root.
+func taggedWithDoc(t *testing.T, text string) string {
+	t.Helper()
+	root := configRoot(t, "", map[string]string{
+		"shop.toml": fmt.Sprintf("path = %q\n[tags]\ntype = \"work\"\n", t.TempDir()),
+		"blog.toml": fmt.Sprintf("path = %q\n[tags]\ntype = \"private\"\n", t.TempDir()),
+	})
+	t.Setenv("REVIER_STATE_HOME", t.TempDir())
+	if err := os.WriteFile(config.TagDocFile(root), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// A value only tags.md names is listed with no project, and the body of
+// tags.md is pointed at, not printed.
+func TestTagsShowsTheDescriptionsOfTagsMd(t *testing.T) {
+	root := taggedWithDoc(t, tagDocText)
+	var out strings.Builder
+	printed, err := stderrOf(t, func() error { return cmdTags(&out, nil) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"TAG COUNT PROJECTS DESCRIPTION",
+		"type 2 - Who the work is for.",
+		"type=poc 0 - A proof of concept.",
+		"type=private 1 blog -",
+		"type=work 1 shop For the employer.",
+		"",
+		config.TagDocFile(root) + " has notes on the tags: revier tags doc prints them",
+	}
+	if got := words(out.String()); !slices.Equal(got, want) {
+		t.Errorf("revier tags =\n%s\nwant, blanks aside,\n%s", out.String(), strings.Join(want, "\n"))
+	}
+	if strings.Contains(printed, "tags.md") {
+		t.Errorf("revier tags warned %q", printed)
+	}
+}
+
+// words is each line of out with its blanks run together: what a table says,
+// whatever its column widths.
+func words(out string) []string {
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	for i, line := range lines {
+		lines[i] = strings.Join(strings.Fields(line), " ")
+	}
+	return lines
+}
+
+func TestTagsJSONCarriesTheDocAndAnUnusedValue(t *testing.T) {
+	root := taggedWithDoc(t, tagDocText)
+	var out strings.Builder
+	if err := cmdTags(&out, []string{"--json"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"projects": []`) || strings.Contains(out.String(), `"error"`) {
+		t.Errorf("an unused value has no empty list of projects, or the JSON has an error:\n%s", out.String())
+	}
+	var got tagCatalog
+	if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := tagCatalog{
+		File: config.TagDocFile(root),
+		Keys: []tagKeyJSON{{Key: "type", Description: "Who the work is for.", Values: []tagValueJSON{
+			{Value: "poc", Description: "A proof of concept.", Projects: []revier.ProjectName{}},
+			{Value: "private", Projects: []revier.ProjectName{"blog"}},
+			{Value: "work", Description: "For the employer.", Projects: []revier.ProjectName{"shop"}},
+		}}},
+		Text: "Tag every new project with a type.\n",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("revier tags --json =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+// A tags.md that does not parse costs its descriptions alone: the tags are
+// listed, the error is a warning, and the command succeeds.
+func TestTagsWithABrokenDocWarnsAndListsTheTags(t *testing.T) {
+	taggedWithDoc(t, "---\ntype: [\n---\n")
+	var out strings.Builder
+	printed, err := stderrOf(t, func() error { return cmdTags(&out, nil) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(printed, "warning:") || !strings.Contains(printed, "tags.md") {
+		t.Errorf("stderr = %q, want a warning naming tags.md", printed)
+	}
+	if !strings.Contains(out.String(), "type=work") {
+		t.Errorf("revier tags with a broken doc:\n%s", out.String())
+	}
+
+	out.Reset()
+	if _, err := stderrOf(t, func() error { return cmdTags(&out, []string{"--json"}) }); err != nil {
+		t.Fatal(err)
+	}
+	var got tagCatalog
+	if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got.Error, "tags.md") || len(got.Keys) != 1 {
+		t.Errorf("revier tags --json with a broken doc = %+v", got)
+	}
+}
+
+// withStdin makes text what the command reads on stdin.
+func withStdin(t *testing.T, text string) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "stdin")
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdin := os.Stdin
+	os.Stdin = f
+	t.Cleanup(func() {
+		os.Stdin = stdin
+		_ = f.Close()
+	})
+}
+
+func TestTagsDocPrintsTheFileAsItIs(t *testing.T) {
+	taggedWithDoc(t, tagDocText)
+	var out strings.Builder
+	if err := cmdTags(&out, []string{"doc"}); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != tagDocText {
+		t.Errorf("revier tags doc =\n%s", out.String())
+	}
+}
+
+// A file that does not parse is printed all the same: it is the text the
+// user has to mend.
+func TestTagsDocPrintsABrokenFileAndWarns(t *testing.T) {
+	broken := "---\ntype: [\n---\n"
+	taggedWithDoc(t, broken)
+	var out strings.Builder
+	printed, err := stderrOf(t, func() error { return cmdTags(&out, []string{"doc"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != broken || !strings.Contains(printed, "warning:") {
+		t.Errorf("revier tags doc = %q, stderr %q", out.String(), printed)
+	}
+}
+
+func TestTagsDocWithNoFileSaysHowToMakeOne(t *testing.T) {
+	configRoot(t, "", nil)
+	var out strings.Builder
+	printed, err := stderrOf(t, func() error { return cmdTags(&out, []string{"doc"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "" || !strings.Contains(printed, "revier tags doc --write") {
+		t.Errorf("revier tags doc with no file = %q, stderr %q", out.String(), printed)
+	}
+}
+
+// --write makes the file, and a second write keeps the first as the backup.
+func TestTagsDocWriteReplacesTheFileAndKeepsTheOld(t *testing.T) {
+	root := configRoot(t, "", nil)
+	withStdin(t, tagDocText)
+	var out strings.Builder
+	if err := cmdTags(&out, []string{"doc", "--write"}); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "wrote "+config.TagDocFile(root)+"\n" {
+		t.Errorf("revier tags doc --write = %q", out.String())
+	}
+
+	withStdin(t, "All tags are lower case.\n")
+	out.Reset()
+	if err := cmdTags(&out, []string{"doc", "--write"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "kept the previous one as "+config.TagDocBackup(root)) {
+		t.Errorf("revier tags doc --write = %q, want where the old file is", out.String())
+	}
+	if data, _ := os.ReadFile(config.TagDocBackup(root)); string(data) != tagDocText {
+		t.Errorf("tags.md.bak = %q", data)
+	}
+	if data, _ := os.ReadFile(config.TagDocFile(root)); string(data) != "All tags are lower case.\n" {
+		t.Errorf("tags.md = %q", data)
+	}
+}
+
+func TestTagsDocWriteRefusesATextThatDoesNotParse(t *testing.T) {
+	root := taggedWithDoc(t, tagDocText)
+	withStdin(t, "---\ntype: [\n---\n")
+	var out strings.Builder
+	if err := cmdTags(&out, []string{"doc", "--write"}); err == nil || !strings.Contains(err.Error(), "nothing is written") {
+		t.Errorf("err = %v, want the text refused", err)
+	}
+	if data, _ := os.ReadFile(config.TagDocFile(root)); string(data) != tagDocText {
+		t.Errorf("tags.md = %q, want it as it was", data)
+	}
+	if _, err := os.Stat(config.TagDocBackup(root)); err == nil {
+		t.Error("a refused write left a backup")
 	}
 }
 
@@ -136,28 +357,9 @@ func TestEachTagRunsOnlyWhereEveryTagIs(t *testing.T) {
 	}
 }
 
-// appendFile adds text to the end of a project's file in the configuration
-// root the test set.
-func appendFile(t *testing.T, project, text string) {
-	t.Helper()
-	root, err := config.Root()
-	if err != nil {
-		t.Fatal(err)
-	}
-	file := filepath.Join(config.ProjectsDir(root), project+".toml")
-	f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	if _, err := f.WriteString(text); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestARunWithTagsIsNamedAsAShellReadsItBack(t *testing.T) {
 	r := runlog.Run{Argv: []string{"git", "pull"}, Tags: []string{"type=work", "note=a b"}, Filter: "test -d .git"}
-	want := `-t type=work -t 'note=a b' --filter 'test -d .git' -- git pull  (unfinished)`
+	want := `-t type=work -t 'note=a b' --test 'test -d .git' -- git pull  (unfinished)`
 	if got := runCommand(r); got != want {
 		t.Errorf("runCommand = %s, want %s", got, want)
 	}

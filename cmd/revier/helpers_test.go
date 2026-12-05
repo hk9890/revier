@@ -390,3 +390,22 @@ func listApp(t *testing.T) *app {
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "claude"}}}
 	return withState(t, &app{cfg: &config.Config{}, projects: []core.Project{demoProject(t), tm}, stateRoot: t.TempDir(), core: c}, &state.State{})
 }
+
+// appendFile adds text to the end of a project's file in the configuration
+// root the test set.
+func appendFile(t *testing.T, project, text string) {
+	t.Helper()
+	root, err := config.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(config.ProjectsDir(root), project+".toml")
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if _, err := f.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+}

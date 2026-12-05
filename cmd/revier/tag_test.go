@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
 )
 
 func projectFileText(t *testing.T, name string) string {
@@ -115,5 +116,73 @@ func TestTagRefusesAMalformedOrContradictoryTag(t *testing.T) {
 	}
 	if strings.Contains(projectFileText(t, "alpha"), "[tags]") {
 		t.Error("a refused tag command wrote the file")
+	}
+}
+
+// --describe writes tags.md, and needs no project: it describes a tag, not a
+// project's.
+func TestTagDescribeWritesAKeyAndAValue(t *testing.T) {
+	tagScratch(t)
+	t.Chdir(t.TempDir())
+	out, err := tagRun(t, "--describe", "type", "Who the work is for.")
+	if err != nil || out != "type: Who the work is for.\n" {
+		t.Fatalf("revier tag --describe type = %q, %v", out, err)
+	}
+	out, err = tagRun(t, "--describe", "type=work", "For the employer.")
+	if err != nil || out != "type=work: For the employer.\n" {
+		t.Fatalf("revier tag --describe type=work = %q, %v", out, err)
+	}
+	doc := tagDocOf(t)
+	key, ok := doc.Key("type")
+	if !ok || key.Description != "Who the work is for." || key.Value("work") != "For the employer." {
+		t.Errorf("tags.md = %+v", doc)
+	}
+
+	out, err = tagRun(t, "--describe", "type=work", "")
+	if err != nil || out != "type=work: description removed\n" {
+		t.Fatalf("revier tag --describe type=work \"\" = %q, %v", out, err)
+	}
+	if key, _ := tagDocOf(t).Key("type"); key.Value("work") != "" || key.Description != "Who the work is for." {
+		t.Errorf("after the removal tags.md = %+v", key)
+	}
+}
+
+// tagDocOf is tags.md of the configuration root the test set.
+func tagDocOf(t *testing.T) core.TagDoc {
+	t.Helper()
+	root, err := config.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, _, err := config.ReadTagDoc(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func TestTagDescribeRefusesEveryOtherArgument(t *testing.T) {
+	t.Chdir(tagScratch(t))
+	for _, args := range [][]string{
+		{"--describe", "type"},
+		{"--describe", "type", "a", "b"},
+		{"--describe", "type", "-p", "alpha", "text"},
+		{"--describe", "type", "-t", "type=work", "text"},
+		{"--describe", "type", "--match", "alp", "text"},
+		{"--describe", "type", "--remove", "lang", "text"},
+	} {
+		if _, err := tagRun(t, args...); err == nil || !strings.HasPrefix(err.Error(), "usage:") {
+			t.Errorf("revier tag %q: err = %v, want a usage error", args, err)
+		}
+	}
+	if _, err := tagRun(t, "--describe", "", "text"); err == nil {
+		t.Error("revier tag --describe \"\": want an error")
+	}
+	root, err := config.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(config.TagDocFile(root)); err == nil {
+		t.Error("a refused --describe wrote tags.md")
 	}
 }

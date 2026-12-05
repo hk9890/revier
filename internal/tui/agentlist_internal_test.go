@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -28,7 +29,7 @@ func TestTheAgentListFiltersAndHandsBackWithNoRootModel(t *testing.T) {
 	th := theme.Default()
 	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), list: 60, pane: 40, page: 5}
 	al := newAgentScreen(th)
-	al.reload(agentItems(views, nil, time.Now()))
+	al.reload(agentItems(views, core.Filter{}, nil, time.Now()))
 	if it, ok := al.selected(); !ok || it.project.Name != "alpha" {
 		t.Fatalf("selected = %+v, want the working agent, which the list puts first", it)
 	}

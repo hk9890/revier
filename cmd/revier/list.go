@@ -25,8 +25,8 @@ func cmdList(ctx context.Context, a *app, args []string) error {
 	conversations := fs.Bool("conversations", false, "with --json, name the conversation each agent holds")
 	match := fs.String("match", "", "only the projects this word finds")
 	agents := fs.Bool("agents", false, "one row per agent, with its address")
-	var tags tagFlags
-	tags.register(fs)
+	var sel selection
+	sel.register(fs)
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
@@ -34,8 +34,8 @@ func cmdList(ctx context.Context, a *app, args []string) error {
 	if *match != "" && len(pos) > 0 {
 		return errors.New("usage: revier list --match <word> takes no project names")
 	}
-	if len(tags) > 0 && len(pos) > 0 {
-		return errors.New("usage: revier list --tag <key=value> takes no project names")
+	if sel.given() && len(pos) > 0 {
+		return errors.New("usage: revier list --tag, --filter and --default-filter take no project names")
 	}
 	if *conversations && (!*asJSON || *agents) {
 		return errors.New("usage: revier list --conversations needs --json and no --agents")
@@ -67,11 +67,8 @@ func cmdList(ctx context.Context, a *app, args []string) error {
 	}
 	// A tag is in the project file, so the selection is made before the
 	// survey, which then asks the hosts about the chosen projects alone.
-	if len(tags) > 0 {
-		projects = core.WithTags(projects, tags)
-		if len(projects) == 0 {
-			return fmt.Errorf("no project has the tags %s", tags.String())
-		}
+	if projects, _, err = sel.apply(a.cfgRoot, a.cfg, projects); err != nil {
+		return err
 	}
 
 	report := a.core.Survey(ctx, projects)

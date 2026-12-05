@@ -15,10 +15,10 @@ const tagGap = "  "
 
 // tagsRow is a project's tags beside their label, by key. Closed, it is one
 // line: the tags that fit, then how many more there are. Open, it is one tag
-// to a line, a long one wrapped. It reports whether a click on it does
-// anything: it opens a row that left a tag out or cut one, and closes an open
-// one.
-func tagsRow(th theme.Theme, tags []core.Tag, w int, open, hover bool) (string, bool) {
+// to a line, a long one wrapped, each over what doc says its value means, or
+// else its key. It reports whether a click on it does anything: it opens a
+// row that left a tag out or cut one, and closes an open one.
+func tagsRow(th theme.Theme, tags []core.Tag, doc core.TagDoc, w int, open, hover bool) (string, bool) {
 	style, meta := th.Path, th.Meta
 	if hover {
 		style, meta = th.OnHover(style), th.OnHover(meta)
@@ -31,6 +31,13 @@ func tagsRow(th theme.Theme, tags []core.Tag, w int, open, hover bool) (string, 
 		for _, t := range tags {
 			for _, part := range wrap(tagText(t), room) {
 				lines = append(lines, style.Render(part))
+			}
+			meaning := tagMeaning(doc, t.Key, t.Value)
+			if meaning == "" {
+				continue
+			}
+			for _, part := range wrap(plain.Line(meaning), room-len(tagGap)) {
+				lines = append(lines, meta.Render(tagGap+part))
 			}
 		}
 		return head + strings.Join(lines, indent) + "\n", true
@@ -88,3 +95,48 @@ func closedTags(tags []core.Tag, room int) (string, int, bool) {
 func tagText(t core.Tag) string { return plain.Line(t.String()) }
 
 func more(n int) string { return "+" + strconv.Itoa(n) + " more" }
+
+// tagMeaning is what doc says a tag means: its value's description, or else
+// its key's.
+func tagMeaning(doc core.TagDoc, key, value string) string {
+	k, _ := doc.Key(key)
+	if d := k.Value(value); d != "" {
+		return d
+	}
+	return k.Description
+}
+
+// catalogRow is one row of a tag catalog: a key, or one value of the key above
+// it, with its description and the projects that carry it.
+type catalogRow struct {
+	key         string
+	value       string
+	isValue     bool
+	description string
+	count       int
+}
+
+// catalogRows is a catalog as rows: each key, then each of its values.
+func catalogRows(catalog []core.TagKeyInfo) []catalogRow {
+	var out []catalogRow
+	for _, k := range catalog {
+		n := 0
+		for _, v := range k.Values {
+			n += len(v.Projects)
+		}
+		out = append(out, catalogRow{key: k.Key, description: k.Description, count: n})
+		for _, v := range k.Values {
+			out = append(out, catalogRow{key: k.Key, value: v.Value, isValue: true, description: v.Description, count: len(v.Projects)})
+		}
+	}
+	return out
+}
+
+// word is the row as a filter expression writes it: the key alone holds for
+// every project that has it, key=value for those with that value.
+func (r catalogRow) word() string {
+	if !r.isValue {
+		return core.QuoteFilterWord(r.key)
+	}
+	return core.QuoteFilterWord(r.key) + "=" + core.QuoteFilterWord(r.value)
+}

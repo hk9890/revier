@@ -38,14 +38,14 @@ type Theme struct {
 	Heading     lipgloss.Style // a section title in the detail pane
 	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, a checkout's folder, and how long ago an agent spoke
 	Match       lipgloss.Style // the letters of a name the filter matched
-	Accent      lipgloss.Style // the filter mark and the text cursor
+	Accent      lipgloss.Style // the filter mark, the text cursor, and the tag expression on the filter button
 	Cursor      lipgloss.Style // the selected row
 	Hover       lipgloss.Style // the row or button under the pointer
-	ProjectName lipgloss.Style // a project or target name, a session's name, a log line's message, and what a key does in a hint
-	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, and a step that changes nothing or is only planned
+	ProjectName lipgloss.Style // a project or target name, a session's name, a log line's message, what a key does in a hint, the filter button's label, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
+	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, and a text field's placeholder and suggestion
 	Path        lipgloss.Style // a project path, a closed project's hollow mark, a session's ID, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a step that left something as it was, and the line that says a folder is not there
-	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does
+	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, and what tags.md says a tag means
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), and the mark of the row a section keeps
 	Remote      lipgloss.Style // anything living on another machine
 	Open        lipgloss.Style // a project or target that is up: plain, so colour is left to the agents
@@ -57,6 +57,7 @@ type Theme struct {
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key
 	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint
 	Frame       lipgloss.Style // the block the whole surface is rendered in
+	Outside     lipgloss.Style // the name of a project the tag filter hides, on a row that shows because an agent there waits for the user
 
 	// lifts are the dim greys as the selected row draws them, each two steps
 	// up its ladder: on the band they would be the hardest text on the
@@ -335,6 +336,7 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		Help:        fg(step(first)),
 		Stale:       stale,
 		Frame:       fg(f.Text()),
+		Outside:     fg(step(first + 1)).Italic(true),
 	}
 	for _, l := range lifts {
 		if !t.coloured(l.from) && !t.coloured(l.to) {

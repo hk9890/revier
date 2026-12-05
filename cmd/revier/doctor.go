@@ -52,6 +52,14 @@ func cmdDoctor(out io.Writer, args []string) error {
 			problemLine(w, what, what, err.Error())
 		}
 	}
+	// A tags.md that does not parse costs its descriptions alone: every tag
+	// still selects.
+	if _, _, err := config.ReadTagDoc(root); err != nil {
+		bad++
+		_ = w.Flush()
+		_, _ = fmt.Fprintf(out, "\n%s\n", config.TagDocFile(root))
+		problemLine(w, "tags.md", config.TagDocFile(root), err.Error())
+	}
 	for _, p := range projects {
 		if len(config.Problems(p)) == 0 {
 			continue

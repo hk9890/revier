@@ -11,6 +11,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"golang.org/x/term"
+
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/plain"
@@ -46,25 +48,105 @@ func (f *tagFlags) register(fs *flag.FlagSet) {
 	fs.Var(f, "t", "only the projects with this key=value tag (shorthand)")
 }
 
-// tagUse is one tag as `revier tags --json` gives it.
-type tagUse struct {
-	Key      string               `json:"key"`
-	Value    string               `json:"value"`
-	Projects []revier.ProjectName `json:"projects"`
+// selection is how a listing picks its projects by their tags: -t, --filter
+// and --default-filter, which all hold together.
+type selection struct {
+	tags       tagFlags
+	expr       core.Filter
+	useDefault bool
 }
 
-// cmdTags prints every tag the project files carry, with the projects that
-// carry each: what a -t selector can name. It reads the files alone and asks
-// no host.
+func (s *selection) register(fs *flag.FlagSet) {
+	s.tags.register(fs)
+	fs.Func("filter", "only the projects this tag expression selects: key=value, key!=value, key, not, and, or, brackets", func(text string) error {
+		f, err := core.ParseFilter(text)
+		if err != nil {
+			return err
+		}
+		s.expr = s.expr.And(f)
+		return nil
+	})
+	fs.BoolVar(&s.useDefault, "default-filter", false, "also apply [filter] default of config.toml")
+}
+
+// given reports whether the command line selects by tag at all.
+func (s selection) given() bool {
+	return len(s.tags) > 0 || !s.expr.Empty() || s.useDefault
+}
+
+// filter is the expression every part of the selection holds in, and how it
+// is named to the reader: the expression, marked where config.toml's default
+// is part of it. A --default-filter without a default that parses fails: the
+// listing the user asked for is then not the one they get.
+func (s selection) filter(root string, cfg *config.Config) (core.Filter, string, error) {
+	f := core.TagsFilter(s.tags).And(s.expr)
+	if !s.useDefault {
+		return f, f.String(), nil
+	}
+	def, err := core.ParseFilter(cfg.Filter.Default)
+	if err != nil {
+		return core.Filter{}, "", fmt.Errorf("--default-filter: [filter] default in %s does not parse: %w", config.File(root), err)
+	}
+	if def.Empty() {
+		return core.Filter{}, "", fmt.Errorf("--default-filter: %s sets no [filter] default", config.File(root))
+	}
+	f = f.And(def)
+	return f, f.String() + " (default filter)", nil
+}
+
+// apply is the projects the selection picks, and the filter that picked
+// them. It names the filter on stderr before any output, so a reader, or an
+// agent, knows the listing is partial.
+func (s selection) apply(root string, cfg *config.Config, projects []core.Project) ([]core.Project, core.Filter, error) {
+	f, name, err := s.filter(root, cfg)
+	if err != nil || f.Empty() {
+		return projects, f, err
+	}
+	fmt.Fprintf(os.Stderr, "revier: filter: %s\n", name)
+	picks := core.Filtered(projects, f)
+	if len(picks) == 0 {
+		return nil, f, fmt.Errorf("no project matches the filter %s", name)
+	}
+	return picks, f, nil
+}
+
+// tagCatalog is `revier tags --json`: the tags.md it reads, every tag key and
+// value, and the text about them.
+type tagCatalog struct {
+	File  string       `json:"file"`
+	Keys  []tagKeyJSON `json:"keys"`
+	Text  string       `json:"text"`
+	Error string       `json:"error,omitempty"`
+}
+
+type tagKeyJSON struct {
+	Key         string         `json:"key"`
+	Description string         `json:"description"`
+	Values      []tagValueJSON `json:"values"`
+}
+
+type tagValueJSON struct {
+	Value       string               `json:"value"`
+	Description string               `json:"description"`
+	Projects    []revier.ProjectName `json:"projects"`
+}
+
+// cmdTags prints every tag key and value the project files carry or tags.md
+// describes, with the projects that carry each: what a -t selector and a
+// --filter can name, and what each means. It reads the files alone and asks
+// no host. A tags.md that does not parse costs its descriptions alone.
 func cmdTags(w io.Writer, args []string) error {
+	if len(args) > 0 && args[0] == "doc" {
+		return cmdTagsDoc(w, args[1:])
+	}
 	fs := flag.NewFlagSet("tags", flag.ContinueOnError)
-	asJSON := fs.Bool("json", false, "emit the tags as JSON")
+	asJSON := fs.Bool("json", false, "emit the tags, their descriptions and the text of tags.md as JSON")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) > 0 {
-		return fmt.Errorf("usage: revier tags [--json]")
+		return fmt.Errorf("usage: revier tags [--json] | revier tags doc [--write]")
 	}
 	root, err := config.Root()
 	if err != nil {
@@ -75,29 +157,126 @@ func cmdTags(w io.Writer, args []string) error {
 		return err
 	}
 	warnProblems(cfg, projects)
-	uses := core.TagsInUse(projects)
+	doc, _, docErr := config.ReadTagDoc(root)
+	if docErr != nil {
+		fmt.Fprintf(os.Stderr, "revier: warning: %v; the tags are shown without descriptions\n", docErr)
+	}
+	catalog := core.TagCatalog(projects, doc)
 	if *asJSON {
-		out := make([]tagUse, len(uses))
-		for i, u := range uses {
-			out[i] = tagUse{Key: u.Key, Value: u.Value, Projects: u.Projects}
-		}
-		return printJSON(w, out)
+		return printJSON(w, catalogJSON(config.TagDocFile(root), catalog, doc, docErr))
 	}
-	if len(uses) == 0 {
+	if len(catalog) == 0 {
 		_, _ = fmt.Fprintln(w, "no project has a tag. add one with revier tag key=value")
-		return nil
+	} else if err := tagTable(w, catalog); err != nil {
+		return err
 	}
+	if strings.TrimSpace(doc.Text) != "" {
+		_, _ = fmt.Fprintf(w, "\n%s has notes on the tags: revier tags doc prints them\n", config.TagDocFile(root))
+	}
+	return nil
+}
+
+// tagTable is the catalog as a person reads it: a line for each key, with the
+// count of projects that have it and its description, then a line for each
+// of its values.
+func tagTable(w io.Writer, catalog []core.TagKeyInfo) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "TAG\tCOUNT\tPROJECTS")
-	for _, u := range uses {
-		names := make([]string, len(u.Projects))
-		for i, n := range u.Projects {
-			names[i] = string(n)
+	_, _ = fmt.Fprintln(tw, "TAG\tCOUNT\tPROJECTS\tDESCRIPTION")
+	for _, k := range catalog {
+		count := 0
+		for _, v := range k.Values {
+			count += len(v.Projects)
 		}
-		// A tab in a value would move every column after it.
-		_, _ = fmt.Fprintf(tw, "%s\t%d\t%s\n", plain.Line(u.String()), len(u.Projects), strings.Join(names, " "))
+		// A tab in a key, a value or a description would move every column
+		// after it.
+		_, _ = fmt.Fprintf(tw, "%s\t%d\t-\t%s\n", plain.Line(k.Key), count, dash(plain.Line(k.Description)))
+		for _, v := range k.Values {
+			names := make([]string, len(v.Projects))
+			for i, n := range v.Projects {
+				names[i] = string(n)
+			}
+			tag := core.Tag{Key: k.Key, Value: v.Value}
+			_, _ = fmt.Fprintf(tw, "%s\t%d\t%s\t%s\n", plain.Line(tag.String()), len(v.Projects), dash(strings.Join(names, " ")), dash(plain.Line(v.Description)))
+		}
 	}
 	return tw.Flush()
+}
+
+// catalogJSON is the catalog as `revier tags --json` gives it. A value no
+// project carries has an empty list of projects, not none.
+func catalogJSON(file string, catalog []core.TagKeyInfo, doc core.TagDoc, docErr error) tagCatalog {
+	out := tagCatalog{File: file, Keys: make([]tagKeyJSON, len(catalog)), Text: doc.Text}
+	if docErr != nil {
+		out.Error = docErr.Error()
+	}
+	for i, k := range catalog {
+		key := tagKeyJSON{Key: k.Key, Description: k.Description, Values: make([]tagValueJSON, len(k.Values))}
+		for j, v := range k.Values {
+			projects := v.Projects
+			if projects == nil {
+				projects = []revier.ProjectName{}
+			}
+			key.Values[j] = tagValueJSON{Value: v.Value, Description: v.Description, Projects: projects}
+		}
+		out.Keys[i] = key
+	}
+	return out
+}
+
+// cmdTagsDoc prints tags.md as it is on disk, or with --write replaces it
+// with the text on stdin. A text that does not parse is printed all the same,
+// since it is the text the user has to mend, and it is never written.
+func cmdTagsDoc(w io.Writer, args []string) error {
+	fs := flag.NewFlagSet("tags doc", flag.ContinueOnError)
+	write := fs.Bool("write", false, "replace tags.md with the text on stdin; the old file is kept as tags.md.bak")
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) > 0 {
+		return fmt.Errorf("usage: revier tags doc [--write]")
+	}
+	root, err := config.Root()
+	if err != nil {
+		return err
+	}
+	if *write {
+		return writeTagDoc(w, root)
+	}
+	_, data, err := config.ReadTagDoc(root)
+	if data == nil {
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "revier: there is no %s; write one with revier tags doc --write, or describe one tag with revier tag --describe <key> <text>\n", config.TagDocFile(root))
+		return nil
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "revier: warning: %v\n", err)
+	}
+	_, err = w.Write(data)
+	return err
+}
+
+// writeTagDoc replaces tags.md with the text on stdin, and says where the
+// file it replaced is kept.
+func writeTagDoc(w io.Writer, root string) error {
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		return errors.New("tags doc --write reads the new text of tags.md from stdin: pipe it in, as revier tags doc --write < tags.md")
+	}
+	data, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return err
+	}
+	_, statErr := os.Stat(config.TagDocFile(root))
+	if err := config.WriteTagDoc(root, data); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(w, "wrote %s\n", config.TagDocFile(root))
+	if statErr == nil {
+		_, _ = fmt.Fprintf(w, "kept the previous one as %s\n", config.TagDocBackup(root))
+	}
+	return nil
 }
 
 // cmdTag sets, removes or prints the tags of the project of this directory,
@@ -128,9 +307,23 @@ func cmdTag(w io.Writer, args []string) error {
 		remove = append(remove, key)
 		return nil
 	})
+	var describe string
+	fs.Func("describe", "set the description in tags.md of this tag key, or of this key=value, to the one argument; \"\" removes it", func(what string) error {
+		if what == "" {
+			return errors.New("it names no tag")
+		}
+		describe = what
+		return nil
+	})
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
+	}
+	if describe != "" {
+		if *project != "" || len(selector) > 0 || word != "" || len(remove) > 0 || len(pos) != 1 {
+			return errors.New("usage: revier tag --describe <key>[=<value>] <text> takes one text and no -p, -t, --match or --remove")
+		}
+		return describeTag(w, describe, pos[0])
 	}
 	var set []core.Tag
 	for _, a := range pos {
@@ -225,4 +418,28 @@ func tagLine(w io.Writer, p core.Project) {
 		words = append(words, plain.Line(t.String()))
 	}
 	_, _ = fmt.Fprintf(w, "%s\t%s\n", p.Label(), dash(strings.Join(words, " ")))
+}
+
+// describeTag writes the description of a key, or of one value of it where
+// what is key=value, to tags.md, and prints it as it now reads.
+func describeTag(w io.Writer, what, text string) error {
+	root, err := config.Root()
+	if err != nil {
+		return err
+	}
+	key, value, isValue := strings.Cut(what, "=")
+	var valuePtr *string
+	if isValue {
+		valuePtr = &value
+	}
+	if err := config.DescribeTag(root, key, valuePtr, text); err != nil {
+		return err
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		_, _ = fmt.Fprintf(w, "%s: description removed\n", plain.Line(what))
+		return nil
+	}
+	_, _ = fmt.Fprintf(w, "%s: %s\n", plain.Line(what), plain.Line(text))
+	return nil
 }

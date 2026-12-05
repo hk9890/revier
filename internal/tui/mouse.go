@@ -156,8 +156,14 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 	if m.over != p.over {
 		return m, nil
 	}
-	if m.over.kind == hoverFooter {
+	switch m.over.kind {
+	case hoverFooter:
 		return m.openLogs()
+	case hoverTagRow:
+		if rows := m.surface().catalog(); m.over.index < len(rows) {
+			m.fscreen.add(rows[m.over.index])
+		}
+		return m, nil
 	}
 	if !m.hasRows() {
 		return m, nil
@@ -198,6 +204,8 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		return m.focusOn(focus(m.over.index)), nil
 	case hoverName:
 		return m.openProject()
+	case hoverFilter:
+		return m.openFilter()
 	case hoverTags:
 		m.tagsOpen = !m.tagsOpen
 		return m, nil

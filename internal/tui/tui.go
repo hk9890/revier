@@ -93,6 +93,7 @@ const (
 	dialogProject
 	dialogResume
 	dialogLogs
+	dialogFilter
 )
 
 // hasRows reports a screen whose body is list rows: what a click selects and
@@ -113,11 +114,11 @@ func (m Model) hasRows() bool {
 }
 
 // hasPane reports a screen with the detail pane beside it. The help, config,
-// logs and new screens are about no project, and the project screen is the
-// project's own, so they take the whole width: a new project's pane had
-// nothing to show, and the split cut its sentences.
+// logs, new and filter screens are about no project, and the project screen
+// is the project's own, so they take the whole width: a new project's pane
+// had nothing to show, and the split cut its sentences.
 func (d dialog) hasPane() bool {
-	return d != dialogHelp && d != dialogConfig && d != dialogProject && d != dialogLogs && d != dialogNew
+	return d != dialogHelp && d != dialogConfig && d != dialogProject && d != dialogLogs && d != dialogNew && d != dialogFilter
 }
 
 // Model is the bubbletea model. Construct it with New.
@@ -242,6 +243,10 @@ type Model struct {
 
 	targets []revier.Target // the shared targets, typed, as config.toml holds them
 
+	tagFilter core.Filter // what the lists are narrowed by: [filter] default at the start, until the filter screen changes it
+	tagDoc    core.TagDoc // tags.md as it was read last
+	tagDocErr error       // why tags.md did not read; nil where it did, or where there is none
+
 	// The screens. Each is a struct of its own (screen.go): the root routes a
 	// press to the one that is up and applies the result it hands back. The
 	// large ones are held by pointer: Model is copied on every message, and
@@ -254,6 +259,7 @@ type Model struct {
 	proj     *projectScreen  // the project screen (projectscreen.go)
 	logs     *logsScreen     // the logs screen (logs.go)
 	agents   *agentList      // the agent list, the surface's second list (agentlist.go)
+	fscreen  *filterScreen   // the filter screen (filter.go)
 }
 
 // New builds the surface over prepared projects. c carries the ledger the
@@ -271,13 +277,14 @@ func New(c *core.Core, projects []core.Project, stateRoot string, cfg *config.Co
 		keys: keys, help: newHelp(th), detail: newDetail(th),
 		start: start, input: newPrompt(th, projectPlaceholder),
 		ainput: newPrompt(th, agentPlaceholder), afield: -1,
-		agents: new(newAgentScreen(th)),
-		create: new(newCreateScreen(th)),
-		body:   viewport.New(),
-		config: new(newConfigScreen(th, cfg)),
-		status: newStatuses(cfg.Statuses()),
-		proj:   new(newProjectScreen(th)),
-		logs:   new(newLogsScreen(th)),
+		agents:  new(newAgentScreen(th)),
+		create:  new(newCreateScreen(th)),
+		body:    viewport.New(),
+		config:  new(newConfigScreen(th, cfg)),
+		status:  newStatuses(cfg.Statuses()),
+		proj:    new(newProjectScreen(th)),
+		logs:    new(newLogsScreen(th)),
+		fscreen: new(newFilterScreen(th)),
 		// Init surveys.
 		surveying: true,
 	}
@@ -285,6 +292,8 @@ func New(c *core.Core, projects []core.Project, stateRoot string, cfg *config.Co
 	// derived from them is derived once and the first frame holds the same
 	// thing a reload leaves behind.
 	m.setFiles(cfg.Targets, cfg.Agents, projects)
+	m.tagFilter = cfg.DefaultFilter()
+	m.tagDoc, m.tagDocErr = readTagDoc()
 	// Init starts the statuses' beat on a copy of the model, so the beat is
 	// marked out here, where the mark is kept.
 	m.status.beating = m.anyStatus()
@@ -367,6 +376,8 @@ type reloadedMsg struct {
 	statuses []core.Status
 	projects []core.Project
 	problems []error // config.toml's, for the config screen
+	tagDoc   core.TagDoc
+	tagErr   error // tags.md's, which costs the doc alone
 	err      error
 	assisted bool // read after the assistant, whose user is back to read the result
 }
@@ -378,6 +389,7 @@ func reloadFiles() tea.Msg { return readFiles() }
 // readFiles is one read of config.toml and every project file.
 func readFiles() reloadedMsg {
 	var msg reloadedMsg
+	msg.tagDoc, msg.tagErr = readTagDoc()
 	msg.err = withConfigRoot(func(root string) error {
 		cfg, projects, err := config.Load(root)
 		if err != nil {
@@ -1105,6 +1117,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The statuses run on whatever was read last: a failed read keeps
 		// the old ones running, as it keeps the old list.
 		statuses := m.status.config
+		m.tagDoc, m.tagDocErr = msg.tagDoc, msg.tagErr
 		switch {
 		case msg.err == nil:
 			m.setFiles(msg.shared, msg.agents, msg.projects)
@@ -1390,6 +1403,11 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.resumeKey(msg)
 	case dialogLogs:
 		return m.logsKey(msg)
+	case dialogFilter:
+		return m.filterKey(msg)
+	}
+	if key.Matches(msg, m.keys.Filter) {
+		return m.openFilter()
 	}
 	if m.agents.shown {
 		return m.agentsKey(msg)

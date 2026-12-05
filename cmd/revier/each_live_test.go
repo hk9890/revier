@@ -1,6 +1,6 @@
 //go:build live
 
-// `revier each` against real processes: the command, the filter, and the files
+// `revier each` against real processes: the command, the shell test, and the files
 // they leave. Every test runs on a scratch config and state root, and every
 // command it starts is sh in a temporary directory.
 package main
@@ -82,7 +82,7 @@ func TestEachRunsInEveryDirectoryAndKeepsTheOutput(t *testing.T) {
 	}
 }
 
-func TestEachFilterNarrowsTheSelection(t *testing.T) {
+func TestEachTestNarrowsTheSelection(t *testing.T) {
 	work := t.TempDir()
 	eachScratch(t, map[string]string{
 		"repo":  filepath.Join(work, "repo"),
@@ -91,23 +91,23 @@ func TestEachFilterNarrowsTheSelection(t *testing.T) {
 	mkdirs(t, filepath.Join(work, "repo", ".git"))
 
 	var out strings.Builder
-	if err := cmdEach(&out, []string{"--filter", "test -d .git", "--", "touch", "ran"}); err != nil {
+	if err := cmdEach(&out, []string{"--test", "test -d .git", "--", "touch", "ran"}); err != nil {
 		t.Fatalf("each: %v\n%s", err, out.String())
 	}
 	if _, err := os.Stat(filepath.Join(work, "repo", "ran")); err != nil {
-		t.Error("the command did not run where the filter passed")
+		t.Error("the command did not run where the test passed")
 	}
 	if _, err := os.Stat(filepath.Join(work, "plain", "ran")); err == nil {
-		t.Error("the command ran where the filter failed")
+		t.Error("the command ran where the test failed")
 	}
 	if !strings.Contains(out.String(), "filtered") {
 		t.Errorf("the filtered project is not reported:\n%s", out.String())
 	}
 }
 
-// The dry run asks the filter, because the selection is what it shows, and
+// The dry run asks the test, because the selection is what it shows, and
 // still runs nothing.
-func TestEachDryRunAppliesTheFilter(t *testing.T) {
+func TestEachDryRunAppliesTheTest(t *testing.T) {
 	work := t.TempDir()
 	eachScratch(t, map[string]string{
 		"repo":  filepath.Join(work, "repo"),
@@ -116,7 +116,7 @@ func TestEachDryRunAppliesTheFilter(t *testing.T) {
 	mkdirs(t, filepath.Join(work, "repo", ".git"))
 
 	var out strings.Builder
-	if err := cmdEach(&out, []string{"-n", "--filter", "test -d .git", "--", "touch", "ran"}); err != nil {
+	if err := cmdEach(&out, []string{"-n", "--test", "test -d .git", "--", "touch", "ran"}); err != nil {
 		t.Fatalf("each -n: %v\n%s", err, out.String())
 	}
 	if !strings.Contains(out.String(), "1 would run, 1 skipped") {

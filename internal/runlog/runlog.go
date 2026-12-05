@@ -51,13 +51,19 @@ type Result struct {
 // Run is one `revier each`. It is saved after every project, so a run that was
 // interrupted still says how far it got; Finished is zero until it ends.
 type Run struct {
-	ID       string    `json:"id"`
-	Argv     []string  `json:"argv"`
-	Filter   string    `json:"filter,omitempty"`
-	Tags     []string  `json:"tags,omitempty"`
-	Started  time.Time `json:"started"`
-	Finished time.Time `json:"finished,omitzero"`
-	Results  []Result  `json:"results"`
+	ID   string   `json:"id"`
+	Argv []string `json:"argv"`
+	// Filter is the shell test, --test, that a project's directory passed to
+	// run the command there.
+	Filter string `json:"filter,omitempty"`
+	// TagFilter is the tag expression that chose the projects: -t, --filter
+	// and --default-filter together. A run saved before it records -t alone,
+	// in Tags.
+	TagFilter string    `json:"tag_filter,omitempty"`
+	Tags      []string  `json:"tags,omitempty"`
+	Started   time.Time `json:"started"`
+	Finished  time.Time `json:"finished,omitzero"`
+	Results   []Result  `json:"results"`
 
 	// Dir is where the run's files are. It is derived from where the run was
 	// found, so it is not stored.
@@ -83,9 +89,9 @@ const summaryFile = "summary.json"
 // Start creates the directory for a new run and saves its empty summary. The
 // id is the start time, so a listing sorted by name is sorted by age, and the
 // process id, so two runs started in the same second do not collide.
-func Start(stateRoot string, argv []string, filter string, tags []string, now time.Time) (*Run, error) {
+func Start(stateRoot string, argv []string, filter, tagFilter string, now time.Time) (*Run, error) {
 	id := fmt.Sprintf("%s-%d", now.Format("2006-01-02T15-04-05"), os.Getpid())
-	r := &Run{ID: id, Argv: argv, Filter: filter, Tags: tags, Started: now, Results: []Result{}, Dir: filepath.Join(Dir(stateRoot), id)}
+	r := &Run{ID: id, Argv: argv, Filter: filter, TagFilter: tagFilter, Started: now, Results: []Result{}, Dir: filepath.Join(Dir(stateRoot), id)}
 	if err := os.MkdirAll(Dir(stateRoot), 0o755); err != nil {
 		return nil, fmt.Errorf("create run directory: %w", err)
 	}
