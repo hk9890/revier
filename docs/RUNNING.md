@@ -231,18 +231,21 @@ The agent's pid for the session file is the process whose environment carries
 Call the Skill tool with `tui-dev:tui-drive` to start, drive, screenshot and
 record the TUI. **Local delta**, its launch contract:
 
+- Build with `mise run build`, and start the `./bin/revier` it writes, from
+  the worktree root.
 - Run the setup lines of the
   [scratch configuration recipe](#drive-the-cli-against-a-scratch-configuration)
-  first, and print `$S` and `$C`: each `--env` writes their values out.
-- Start command: `./bin/revier` from the worktree root, after `env` with the
-  `-u` options of `hcp`.
-- Give an `--env` for each variable `hcp` sets, and for `REVIER_CONFIG_HOME`
-  and `REVIER_STATE_HOME`.
+  first, then `hcp hc ls` in the same file: the private core starts there,
+  with the scratch environment. A core the TUI starts keeps tui-test's
+  environment, and runs every panel with it.
+- Run [Clean up](#clean-up) first when a recipe ran `shutdown`: the TUI then
+  opens on `Welcome back`, not on the ready text.
+- tui-test gives the app only its `--env` values. Give one for each variable
+  `hcp` sets and each variable `hako-private/scratch.sh` exports.
+- Write every value out, `$PATH` included: the worktree check refuses a start
+  line that holds a variable.
 - Start it with `--no-sandbox`: in the sandbox the private hc core cannot
   start a program, so Enter on a target fails with `spawn_failed`.
-- Write the start line, every value written out, to a file under
-  `hako-private/` and run it with `bash`, as the recipes run: the worktree
-  check refuses it inline.
 - Ready text: `filter projects`, then wait for `surveying` to go. Until it
   goes, the rows show no agent state.
 - Size: the default 120 by 40 shows the list and the pane. The pane puts the
@@ -254,18 +257,18 @@ whose panels are harmless, such as the demo's.
 
 To see the agent line change without a keypress, write the agent terminal's
 session file while the TUI runs, then read the screen again after a refresh.
-Run the setup lines of the agent monitor recipe first, and start the TUI with
-`--env CLAUDE_CONFIG_DIR=$S/claude` and `--env PATH=$S/bin:$PATH`, values
-written out:
+Add the setup lines of the agent monitor recipe to `hako-private/scratch.sh`
+before the start, so its `CLAUDE_CONFIG_DIR` and `PATH` reach the TUI. Press
+Enter on demo to open its workspace, then:
 
 ```bash
 agentpane     # sets $pid: a new bash starts without it
-st waiting    # the agent's mark in its project row and in Agents turns to attention
+st waiting    # the agent's mark in its project row turns to attention
 st busy       # the mark turns to a spinner
 ```
 
-The words on the screen do not change: check the mark with `cells`, or
-compare a `text` before and after.
+In the project list only the mark changes: check it with `cells`, or compare
+a `text` before and after.
 
 ## Drive the core without any configuration
 
