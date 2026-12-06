@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -97,11 +98,19 @@ func Origin(dir string) string {
 //
 // Every clone logs "clone" with project, git_url, path and duration_ms.
 // Every failure logs it at Error with err, also a refusal before git runs. A
+// clone cancelled before git was done logs "clone cancelled" instead. A
 // directory that is there logs nothing.
 func Ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) {
 	start := time.Now()
 	cloned, err := ensure(ctx, p, out)
-	if cloned || err != nil {
+	switch {
+	case err != nil && ctx.Err() != nil:
+		// Logs "clone cancelled" at Info with project, git_url, path and
+		// duration_ms: a clone that ended on ctx's cancel did not fail, and
+		// git removed what it had cloned. A clone git was done with before
+		// the cancel logs "clone".
+		slog.Info("clone cancelled", "project", p.Name, "git_url", p.GitURL, "path", p.Path, "duration_ms", time.Since(start).Milliseconds())
+	case cloned || err != nil:
 		logging.Op("clone", start, err, "project", p.Name, "git_url", p.GitURL, "path", p.Path)
 	}
 	if cloned {
@@ -167,7 +176,14 @@ func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 	var said bytes.Buffer
 	both := io.MultiWriter(out, &said)
 	c.Stdout, c.Stderr = both, both
-	if err = c.Run(); err != nil {
+	// The kernel sends Pdeathsig when the thread that started git ends, and
+	// Go ends a thread when a goroutine exits locked to it. Holding the
+	// thread until git ends keeps every other goroutine off it, so the
+	// signal comes only at revier's end (procgroup.Run).
+	runtime.LockOSThread()
+	err = c.Run()
+	runtime.UnlockOSThread()
+	if err != nil {
 		cause, fatal := gitCause(said.String())
 		reason := cause
 		switch {

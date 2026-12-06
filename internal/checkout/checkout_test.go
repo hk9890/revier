@@ -2,6 +2,7 @@ package checkout_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -88,5 +89,24 @@ func TestEnsureLogsAFailureBeforeGitRuns(t *testing.T) {
 	}
 	if line := logged.String(); !strings.Contains(line, `"level":"ERROR","msg":"clone"`) || !strings.Contains(line, "not a directory") {
 		t.Errorf("log = %q, want the clone's error line", line)
+	}
+}
+
+// A clone the caller cancelled is no failure: the log has it at Info as a
+// cancel, not as an error line of the clone.
+func TestEnsureLogsACancelledCloneAsACancel(t *testing.T) {
+	testenv.NoTools(t)
+	var logged bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	p := revier.Project{Name: "demo", Path: filepath.Join(t.TempDir(), "demo"), GitURL: "/srv/git/demo.git"}
+	if _, err := checkout.Ensure(ctx, p, io.Discard); err == nil {
+		t.Fatal("a cancelled clone reported no error")
+	}
+	if line := logged.String(); !strings.Contains(line, `"level":"INFO","msg":"clone cancelled"`) || strings.Contains(line, `"level":"ERROR"`) {
+		t.Errorf("log = %q, want the clone logged as cancelled and no error line", line)
 	}
 }
