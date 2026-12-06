@@ -364,3 +364,41 @@ func TestTheCreateQuestionScrollsToItsLastLine(t *testing.T) {
 		fits(t, m, width)
 	}
 }
+
+// With no machine on the list, what a machine is and how to add one run past
+// a short terminal's body: its last line says more is below while there is,
+// ↓ and the wheel bring the end into view, and ↑ the top.
+func TestTheEmptyMachineListScrollsAndMarksWhatIsBelow(t *testing.T) {
+	const first, last = "No machines on the list.", "alt+n adds one from the ssh configuration."
+	for _, width := range []int{40, 60, 80} {
+		m, _ := machinesWorld(t, "", "", nil)
+		m = step(resize(m, width, 10), "alt+r")
+		marked := func(when string) {
+			t.Helper()
+			if s := oneLine(m); !strings.Contains(s, last) && !strings.Contains(s, " more") {
+				t.Errorf("at %d %s, the text is cut with no mark:\n%s", width, when, screen(m))
+			}
+			fits(t, m, width)
+		}
+		marked("on opening")
+		for range 10 {
+			m = step(m, "down")
+			marked("after ↓")
+		}
+		if s := oneLine(m); !strings.Contains(s, last) || strings.Contains(s, " more") {
+			t.Errorf("at %d, ↓ did not bring the end into view with the mark gone:\n%s", width, screen(m))
+		}
+		for range 10 {
+			m = step(m, "up")
+		}
+		if s := oneLine(m); !strings.Contains(s, first) {
+			t.Errorf("at %d, ↑ did not bring the top back:\n%s", width, screen(m))
+		}
+		for range 10 {
+			m = wheel(m, 2, tea.MouseWheelDown)
+		}
+		if s := oneLine(m); !strings.Contains(s, last) {
+			t.Errorf("at %d, the wheel did not bring the end into view:\n%s", width, screen(m))
+		}
+	}
+}

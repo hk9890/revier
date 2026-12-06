@@ -167,9 +167,13 @@ func (m Model) draw() string {
 }
 
 // bodyView is the body as tall as the room it has: a list shown in whole
-// rows leaves the lines under its last row blank.
+// rows leaves the lines under its last row blank, and text the reader
+// scrolls says on its last line that more is below.
 func (m Model) bodyView() string {
 	_, h := m.inner()
+	if m.bodyMore {
+		return m.body.View() + "\n" + sayIn(m.theme.Meta, m.theme.Glyphs.More+" more", m.listWidth())
+	}
 	return m.body.View() + strings.Repeat("\n", h-m.body.Height())
 }
 
@@ -569,6 +573,14 @@ func (m Model) noProjects() string {
 // and the wheel scroll it.
 func (m Model) hint() bool {
 	return m.dialog == dialogNone && !m.agents.shown && (len(m.projects) == 0 || m.onlyAssistant())
+}
+
+// scrolled reports text in the rows' place that the reader scrolls: the
+// hint where to add a project, and the machines screen with no machine. A
+// short terminal's body ends inside it, so the keys that move a cursor and
+// the wheel scroll it.
+func (m Model) scrolled() bool {
+	return m.hint() || m.dialog == dialogLink && m.link.noMachines()
 }
 
 // onlyAssistant reports the built-in the one project there is.

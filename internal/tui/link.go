@@ -289,6 +289,7 @@ func (m Model) openLink() (tea.Model, tea.Cmd) {
 	}
 	m.toList()
 	m.dialog = dialogLink
+	m.body.SetYOffset(0)
 	return m, cmd
 }
 
@@ -319,7 +320,9 @@ func (m Model) checked(msg checkedMsg) (tea.Model, tea.Cmd) {
 
 // linkKey is every press while the dialog is up, and what it left for the
 // surface: the dialog closed, or a link that is then a row. The bar's keys
-// act where the bar is drawn.
+// act where the bar is drawn. With no machine on the list, the keys that move
+// a cursor scroll the text in the rows' place, and each step is read from its
+// top.
 func (m Model) linkKey(msg keyPress) (tea.Model, tea.Cmd) {
 	if m.link.hasBar() {
 		switch {
@@ -329,7 +332,17 @@ func (m Model) linkKey(msg keyPress) (tea.Model, tea.Cmd) {
 			return m.removeMachine()
 		}
 	}
+	if m.link.noMachines() {
+		if by, ok := m.keys.move(msg, func(int) int { return m.listPage() }); ok {
+			m.body.SetYOffset(m.body.YOffset() + by)
+			return m, nil
+		}
+	}
+	step := m.link.step
 	res, cmd := m.link.key(m.surface(), msg)
+	if m.link.step != step {
+		m.body.SetYOffset(0)
+	}
 	m.err = res.err
 	switch {
 	case res.closed:
@@ -681,6 +694,11 @@ func (s *linkScreen) list() *list.Model {
 	return nil
 }
 
+// noMachines reports the machines step with no machine on the list: text
+// stands in the rows' place, and ↑ and ↓ scroll it, since a short terminal's
+// body ends inside it.
+func (s *linkScreen) noMachines() bool { return s.step == linkHosts && len(s.hosts.Items()) == 0 }
+
 // oneLine reports a step whose rows are one line each: a machine or an ssh
 // host is its name, and a host's projects are drawn as the projects here.
 func (s *linkScreen) oneLine() bool { return s.step == linkHosts || s.step == linkAdding }
@@ -901,13 +919,13 @@ func (s *linkScreen) count(th theme.Theme) string {
 // reason names a file, and breaks after its slashes.
 func (s *linkScreen) empty(th theme.Theme, w int) string {
 	switch {
-	case s.step == linkHosts && len(s.hosts.Items()) == 0 && s.noAdd != nil:
+	case s.noMachines() && s.noAdd != nil:
 		out := sayIn(th.NameDim, "No machines on the list.", w)
 		for _, line := range wrap(s.noAdd.Error(), w-1) {
 			out += "\n" + sayIn(th.Attention, line, w)
 		}
 		return out
-	case s.step == linkHosts && len(s.hosts.Items()) == 0:
+	case s.noMachines():
 		return sayIn(th.NameDim, "No machines on the list.", w) + "\n" +
 			sayIn(th.Meta, "A machine is another computer you reach over ssh that runs revier. Its projects can be linked here: each link is a row of the list, and its agents show as this machine's do.", w) + "\n" +
 			sayIn(th.NameDim, addMachineKey+" adds one from the ssh configuration.", w)

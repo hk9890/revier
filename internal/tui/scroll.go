@@ -23,6 +23,7 @@ func (m *Model) syncBody() {
 	m.body.SetWidth(m.listWidth())
 	_, h := m.inner()
 	m.body.SetHeight(h)
+	m.bodyMore = false
 	// A screen with no list rows draws its own text in the body.
 	switch m.dialog {
 	case dialogNew:
@@ -114,9 +115,11 @@ func (m *Model) syncBody() {
 	n := len(l.VisibleItems())
 	if n < 1 {
 		m.body.SetContent(m.empty())
-		if !m.hint() {
+		if !m.scrolled() {
 			m.body.SetYOffset(0)
+			return
 		}
+		m.markMore()
 		return
 	}
 	l.SetSize(m.listWidth(), n*itemHeight)
@@ -125,6 +128,7 @@ func (m *Model) syncBody() {
 		// reader's to scroll.
 		m.body.SetContent(l.View() + "\n\n" + m.noProjects())
 		m.placing = false
+		m.markMore()
 		return
 	}
 	// The rows are shown in a height of whole rows, so the last line in view
@@ -213,4 +217,16 @@ func (m *Model) place(top, height int) {
 func (m Model) listWidth() int {
 	w, _ := m.inner()
 	return w - m.paneCols()
+}
+
+// markMore gives the last line of the body to the mark that says more is
+// below, while the text the reader scrolls holds more than the body shows: a
+// body that ends mid-sentence reads as a sentence that ends there. Scrolled to
+// its end, the text has the whole body again.
+func (m *Model) markMore() {
+	if m.body.AtBottom() {
+		return
+	}
+	m.bodyMore = true
+	m.body.SetHeight(m.body.Height() - 1)
 }

@@ -128,13 +128,13 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	switch mouse.Button {
 	case tea.MouseWheelUp:
-		if m.hint() {
+		if m.scrolled() {
 			m.body.ScrollUp(1)
 		} else {
 			m.bodyList().CursorUp()
 		}
 	case tea.MouseWheelDown:
-		if m.hint() {
+		if m.scrolled() {
 			m.body.ScrollDown(1)
 		} else {
 			m.bodyList().CursorDown()
