@@ -141,8 +141,7 @@ extensions, a setting the user shares, and changes no other entry. It is
 not the **Window host**, which acts on windows, nor **KeyBinder**: the button
 is code the shell runs, and a shell reads such code when the session starts,
 so the port also says whether the running shell has read it, and which
-copy. The button asks revier for what it shows through a command, as a script
-does, so it holds no fact of its own.
+copy. What the button reads is [product.md](product.md#surface)'s.
 
 Four things that look like ports and are not:
 
