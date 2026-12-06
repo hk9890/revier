@@ -240,7 +240,7 @@ type Model struct {
 	press        *press                           // where the left button went down, while it is down
 	sel          selection                        // the box a drag is selecting
 	copied       int                              // the characters the last selection copied, shown until the next press
-	said         string                           // what the last close del asked for came to, or that a clone that opened nothing is done; shown until the next press
+	said         string                           // what the last close del asked for came to, the file a delete removed, a clone that opened nothing being done, or a clone being cancelled; shown until the next press
 	closeNote    heldNote                         // a close's note, held until a survey that started after the close answers
 	// tdeclared is every chord a target of any project declares as itself.
 	// It comes from targetKeys with the vocabulary, because the footer asks
