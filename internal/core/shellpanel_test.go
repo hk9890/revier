@@ -26,8 +26,8 @@ func TestShellPanelPlans(t *testing.T) {
 		{"not enabled", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent}, core.ShellPanelStale, core.ShellPanelWrite, false, true, core.ShellPanelRemove},
 		{"old files", hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Enabled: true}, core.ShellPanelStale, core.ShellPanelWrite, true, false, core.ShellPanelRemove},
 		{"enabled with no files", hosttest.FakeShellPanel{Enabled: true}, core.ShellPanelStale, core.ShellPanelWrite, true, false, core.ShellPanelRemove},
-		{"switched off", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true, Disabled: true}, core.ShellPanelStale, core.ShellPanelWrite, false, true, core.ShellPanelRemove},
-		{"switched off with no files", hosttest.FakeShellPanel{Disabled: true}, core.ShellPanelStale, core.ShellPanelWrite, true, true, core.ShellPanelRemove},
+		{"switched off", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true, Disabled: true}, core.ShellPanelOff, core.ShellPanelOK, false, false, core.ShellPanelRemove},
+		{"switched off with no files", hosttest.FakeShellPanel{Disabled: true}, core.ShellPanelStale, core.ShellPanelWrite, true, false, core.ShellPanelRemove},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -72,6 +72,23 @@ func TestInstallWritesThePanelThenEnablesIt(t *testing.T) {
 	}
 	if !plan.NextLogin {
 		t.Error("a shell that has not read the extension runs it now, the plan says")
+	}
+}
+
+// A button the user switched off stays off: an install rewrites its old
+// files and enables nothing, and the run counts as done.
+func TestInstallLeavesAPanelTheUserSwitchedOff(t *testing.T) {
+	w := hosttest.NewShellPanelWriter()
+	w.Files, w.Disabled = hosttest.PanelFilesOld, true
+	plan := installPanel(t, &core.Core{ShellPanel: w})
+	if !plan.Done || plan.Err != "" || plan.Report.Status != core.ShellPanelOff {
+		t.Fatalf("applied = done %v, err %q, %s", plan.Done, plan.Err, plan.Report.Status)
+	}
+	if want := []string{"write"}; !slices.Equal(w.Calls, want) {
+		t.Errorf("calls = %v, want %v", w.Calls, want)
+	}
+	if !w.Disabled || w.Enabled {
+		t.Errorf("settings = enabled %v, disabled %v; want the user's switch-off kept", w.Enabled, w.Disabled)
 	}
 }
 

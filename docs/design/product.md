@@ -141,8 +141,8 @@ machine's rows never wait for a linked host.
 
 The desktop's top bar carries a count of this machine's agents that wait for
 you and that run, and opens the popup. It is not a surface: it reads through
-a command, as a script does, and changes nothing. It reads this machine
-alone (decisions/0205).
+a command, as a script does, and takes no lock and writes no state file. It
+reads this machine alone (decisions/0205).
 
 A command run in every project is revier's and not a separate tool's, because
 the list of projects is revier's.

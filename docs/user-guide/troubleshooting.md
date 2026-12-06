@@ -99,8 +99,6 @@ revier setup status
 
 Read the `panel button:` block.
 
-- `has not read it` or `read an older copy`: log out and in. GNOME reads an
-  extension only at login.
 - `the shell says the extension is out of date`: your GNOME Shell is not 45
   to 50.
 - `the shell says the extension is error`: the shell refused it.

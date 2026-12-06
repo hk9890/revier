@@ -18,6 +18,8 @@ func printPanelReport(w io.Writer, r core.ShellPanelReport) {
 		_, _ = fmt.Fprintf(w, "  + ok: %s holds revier's extension, and the shell's settings enable it\n", dir)
 	case r.Status == core.ShellPanelMissing:
 		_, _ = fmt.Fprintf(w, "  - not installed: no %s\n", dir)
+	case r.Status == core.ShellPanelOff:
+		_, _ = fmt.Fprintf(w, "  - off: %s holds revier's extension, and you switched it off; `revier setup install` leaves it off\n", dir)
 	case !r.FilesCurrent():
 		_, _ = fmt.Fprintf(w, "  - stale: %s does not hold the extension this revier writes%s\n", dir, installAdvice(r, "rewrites it"))
 	default:
@@ -64,6 +66,8 @@ func printPanelPlan(w io.Writer, plan core.ShellPanelPlan, dryRun bool) {
 	switch {
 	case plan.Err != "":
 		_, _ = fmt.Fprintf(w, "  ! failed: %s\n", plan.Err)
+	case plan.Action == core.ShellPanelOK && plan.Report.Status == core.ShellPanelOff:
+		_, _ = fmt.Fprintf(w, "  - left off: %s holds revier's extension, and you switched it off\n", dir)
 	case plan.Action == core.ShellPanelOK:
 		_, _ = fmt.Fprintf(w, "  + ok: %s holds revier's extension, and the shell's settings enable it\n", dir)
 		printPanelLoad(w, plan.Report)
@@ -77,6 +81,9 @@ func printPanelPlan(w io.Writer, plan core.ShellPanelPlan, dryRun bool) {
 		}
 		if plan.Enables {
 			_, _ = fmt.Fprintf(w, "  > the extension %s in the shell's settings\n", wouldBe("enabled", dryRun))
+		}
+		if plan.Report.State.Disabled {
+			_, _ = fmt.Fprintln(w, "  - the extension left off, as you switched it")
 		}
 	}
 	if plan.NextLogin {

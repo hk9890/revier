@@ -73,9 +73,8 @@ hide it when another window takes the focus or the overview opens.
 
 ## The top-bar button
 
-`revier setup install` also installs a GNOME Shell extension into
-`~/.local/share/gnome-shell/extensions/revier@hk9890.github.io` (under
-`$XDG_DATA_HOME` when you set it) and switches it on. GNOME reads a new
+`revier setup install` also installs a GNOME Shell extension and switches it
+on. GNOME reads a new
 extension only at login: log out and in to see the button, and again after
 an install that changed its files. `revier setup status` says whether the
 shell runs it, and whether it holds an older copy.
@@ -113,8 +112,9 @@ See [Statuses](../extending/status.md#places).
 
 - If GNOME's settings switch off all your extensions, or no GNOME Shell runs
   in the session, for example over ssh, install skips the button and exits 4.
-- If you switch the button off in the Extensions app, the next
-  `revier setup install` switches it on again.
+- If you switch the button off in the Extensions app, it stays off:
+  `revier setup install` updates its files and leaves it off. Switch it on
+  in the Extensions app.
 - `revier setup uninstall` switches it off and deletes its directory. The
   button leaves the bar at once. The uninstall needs no running GNOME
   Shell, so it also works over ssh. From a session of another desktop it

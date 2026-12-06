@@ -11,8 +11,8 @@ Each section is also the text of its release on the
 - **Action required: `revier setup install` now adds a button to the GNOME
   top bar and switches it on in GNOME's extension settings.** Run it again on
   a machine you set up before, then log out and in to see the button. To do
-  without it, switch it off in the Extensions app; the next install switches
-  it on again. Where GNOME's settings switch off all your extensions, install
+  without it, switch it off in the Extensions app; a later install leaves
+  it off. Where GNOME's settings switch off all your extensions, install
   skips the button and exits 4.
 - **A button in the GNOME top bar shows how many agents wait for you and how
   many run.** It counts this machine's agents, refreshes every 10 seconds, and

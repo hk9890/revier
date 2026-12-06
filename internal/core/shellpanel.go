@@ -36,9 +36,14 @@ const (
 	// ShellPanelCurrent: every file holds what this revier writes, and the
 	// shell's settings enable the extension.
 	ShellPanelCurrent ShellPanelStatus = "current"
+	// ShellPanelOff: every file is current, and the user switched the
+	// extension off in the shell's settings. Install leaves it off: an entry
+	// in that list is the user's, since uninstall takes revier's out.
+	ShellPanelOff ShellPanelStatus = "off"
 	// ShellPanelStale: a file is there or the settings name the extension,
 	// enabled or switched off, and not all of it is current. `revier setup
-	// install` writes the files and enables it.
+	// install` writes the files, and enables the extension unless the user
+	// switched it off.
 	ShellPanelStale ShellPanelStatus = "stale"
 	// ShellPanelMissing: no file, and the settings do not name it.
 	ShellPanelMissing ShellPanelStatus = "missing"
@@ -122,6 +127,8 @@ func shellPanelReport(host string, state revier.ShellPanelState) ShellPanelRepor
 	switch {
 	case r.FilesCurrent() && state.Enabled:
 		r.Status = ShellPanelCurrent
+	case r.FilesCurrent() && state.Disabled:
+		r.Status = ShellPanelOff
 	case state.Enabled || state.Disabled || slices.ContainsFunc(state.Files, func(f revier.ShellPanelFile) bool { return f.Exists }):
 		r.Status = ShellPanelStale
 	}
@@ -129,7 +136,8 @@ func shellPanelReport(host string, state revier.ShellPanelState) ShellPanelRepor
 }
 
 // PlanInstallShellPanel is what install does: nothing when the extension is
-// current, and otherwise a write. A shell that loads no extension of the
+// current or switched off by the user with current files, and otherwise a
+// write, which enables it unless the user switched it off. A shell that loads no extension of the
 // user's refuses the install with ErrUserExtensionsOff: the setting is the
 // user's, and revier does not change it.
 func (c *Core) PlanInstallShellPanel(ctx context.Context) (ShellPanelPlan, error) {
@@ -140,12 +148,12 @@ func (c *Core) PlanInstallShellPanel(ctx context.Context) (ShellPanelPlan, error
 	if report.State.UserExtensionsOff {
 		return ShellPanelPlan{Report: report}, ErrUserExtensionsOff
 	}
-	if report.Status == ShellPanelCurrent {
+	if report.Status == ShellPanelCurrent || report.Status == ShellPanelOff {
 		return ShellPanelPlan{Report: report, Action: ShellPanelOK}, nil
 	}
 	return ShellPanelPlan{
 		Report: report, Action: ShellPanelWrite,
-		WritesFiles: !report.FilesCurrent(), Enables: !report.State.Enabled,
+		WritesFiles: !report.FilesCurrent(), Enables: !report.State.Enabled && !report.State.Disabled,
 	}, nil
 }
 
@@ -188,7 +196,7 @@ func (c *Core) ApplyShellPanel(ctx context.Context, plan ShellPanelPlan) ShellPa
 		return plan
 	}
 	plan.Report = shellPanelReport(w.Name(), state)
-	settled := plan.Report.Status == ShellPanelCurrent
+	settled := plan.Report.Status == ShellPanelCurrent || plan.Report.Status == ShellPanelOff
 	if plan.Action == ShellPanelRemove {
 		settled = plan.Report.Status == ShellPanelMissing
 	}

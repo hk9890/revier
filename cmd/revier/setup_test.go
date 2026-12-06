@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -344,6 +345,24 @@ func TestSetupSkipsThePanelButtonWhereUserExtensionsAreOff(t *testing.T) {
 	}
 	if _, err := runSetup(t, a, "uninstall"); err != nil || w.Files != hosttest.PanelFilesNone {
 		t.Errorf("uninstall: err %v, files %q", err, w.Files)
+	}
+}
+
+// A button the user switched off in the Extensions app stays off: install
+// rewrites old files, says it left the button off, and enables nothing;
+// status calls it off and gives no install advice.
+func TestSetupLeavesAPanelButtonTheUserSwitchedOff(t *testing.T) {
+	a, w := panelApp(t)
+	w.Files, w.Disabled = hosttest.PanelFilesOld, true
+	out, err := runSetup(t, a, "install")
+	if err != nil || !strings.Contains(out, "- the extension left off, as you switched it") || slices.Contains(w.Calls, "enable") {
+		t.Errorf("install: err %v, calls %v:\n%s", err, w.Calls, out)
+	}
+	if out, err := runSetup(t, a, "status"); err != nil || !strings.Contains(out, "- off: ") || strings.Contains(out, "stale") {
+		t.Errorf("status: err %v, want off:\n%s", err, out)
+	}
+	if out, err := runSetup(t, a, "install"); err != nil || !strings.Contains(out, "- left off: ") {
+		t.Errorf("second install: err %v, want left off:\n%s", err, out)
 	}
 }
 
