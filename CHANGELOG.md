@@ -6,7 +6,7 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
-## Unreleased
+## v0.35.0
 
 - **Action required: `revier setup install` now adds a button to the GNOME
   top bar and switches it on in GNOME's extension settings.** Run it again on
