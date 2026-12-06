@@ -72,16 +72,49 @@ func TestACloneFailureCarriesGitsReason(t *testing.T) {
 	}
 }
 
-// A clone ends with the surface: the context WithLife gives ends git, and
-// the clone returns, so a quit leaves no git cloning on.
-func TestTheCloneEndsWithTheSurface(t *testing.T) {
-	bin, dir := t.TempDir(), t.TempDir()
+// sleepingGit puts first on PATH a git that writes its pid and sleeps. It
+// returns a directory to clone into, and a wait for git to run; a cleanup
+// kills git.
+func sleepingGit(t *testing.T) (dir string, running func()) {
+	t.Helper()
+	bin := t.TempDir()
+	dir = t.TempDir()
 	pidFile := filepath.Join(dir, "pid")
 	script := "#!/bin/sh\necho $$ > " + pidFile + ".tmp && mv " + pidFile + ".tmp " + pidFile + "\nexec sleep 600\n"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return dir, func() {
+		var pid int
+		for deadline := time.Now().Add(10 * time.Second); pid == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			if b, err := os.ReadFile(pidFile); err == nil {
+				pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+			}
+		}
+		if pid == 0 {
+			t.Fatal("the git on PATH never started")
+		}
+		t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	}
+}
+
+// cloneEnded is the message of a clone run in the background, once it returns.
+func cloneEnded(t *testing.T, done <-chan tea.Msg, how string) clonedMsg {
+	t.Helper()
+	select {
+	case msg := <-done:
+		return msg.(clonedMsg)
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the clone did not end %s", how)
+		return clonedMsg{}
+	}
+}
+
+// A clone ends with the surface: the context WithLife gives ends git, and
+// the clone returns, so a quit leaves no git cloning on.
+func TestTheCloneEndsWithTheSurface(t *testing.T) {
+	dir, running := sleepingGit(t)
 	life, end := context.WithCancel(t.Context())
 	defer end()
 	m := onTerminal(t, nil, t.TempDir(), 120, 30).WithLife(life)
@@ -89,24 +122,25 @@ func TestTheCloneEndsWithTheSurface(t *testing.T) {
 	_, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: filepath.Join(dir, "demo"), GitURL: filepath.Join(dir, "origin.git")}})
 	done := make(chan tea.Msg, 1)
 	go func() { done <- cmd() }()
-
-	var pid int
-	for deadline := time.Now().Add(10 * time.Second); pid == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if b, err := os.ReadFile(pidFile); err == nil {
-			pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
-		}
-	}
-	if pid == 0 {
-		t.Fatal("the git on PATH never started")
-	}
-	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	running()
 	end()
-	select {
-	case msg := <-done:
-		if msg.(clonedMsg).err == nil {
-			t.Error("the clone the surface ended reported no error")
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the clone did not end with the surface")
+	if cloneEnded(t, done, "with the surface").err == nil {
+		t.Error("the clone the surface ended reported no error")
+	}
+}
+
+// The cancel del asks for ends git, and the clone returns as cancelled, not
+// as failed.
+func TestACancelledCloneEndsGit(t *testing.T) {
+	dir, running := sleepingGit(t)
+	m := onTerminal(t, nil, t.TempDir(), 120, 30).WithLife(t.Context())
+	m.core.Ledger = ledger.File{}
+	m, cmd := m.clone(core.Project{Project: revier.Project{Name: "demo", Path: filepath.Join(dir, "demo"), GitURL: filepath.Join(dir, "origin.git")}})
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	running()
+	m.cancelClone()
+	if msg := cloneEnded(t, done, "on its cancel"); !msg.cancelled || msg.err == nil {
+		t.Errorf("clone ended with cancelled %v, err %v, want it cancelled", msg.cancelled, msg.err)
 	}
 }

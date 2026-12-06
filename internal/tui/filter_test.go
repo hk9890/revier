@@ -349,6 +349,68 @@ func TestTheConfigScreenWritesTheDefaultFilter(t *testing.T) {
 	}
 }
 
+// A default filter that does not parse is said in the Filter row's note while
+// it is typed, in the colour of an error, before Enter refuses it.
+func TestTheConfigScreenSaysAFilterProblemWhileItIsTyped(t *testing.T) {
+	inColour(t)
+	m, _ := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	m = configOn(t, m, "Filter")
+	m, _ = press(m, "enter")
+	m = typeInto(clearField(m), "lang=go and (")
+	th := theme.Default()
+	want := th.OnSelection(th.Attention).Render(` at 14: expected a tag key, not, or "(", found the end`)
+	if !strings.Contains(drawn(m), want) {
+		t.Errorf("the Filter row does not say the problem in the colour of an error:\n%s", screen(m))
+	}
+	m = typeInto(m, "type=work)")
+	if strings.Contains(screen(m), "expected a tag key") {
+		t.Errorf("the problem is still said once the filter parses:\n%s", screen(m))
+	}
+}
+
+// longFilter is a default filter wider than a third of an 80-column query
+// line.
+const longFilter = "lang=go and (type=work or type=private) and not lang=rust"
+
+// The filter button takes every column the query leaves, and a third of the
+// line once the query typed needs the rest. Cut, it ends at a word or an
+// operator, never inside a tag.
+func TestTheFilterButtonGrowsIntoTheRoomTheQueryLeaves(t *testing.T) {
+	m, _ := taggedWorld(t, longFilter)
+	m = resize(m, 80, 30)
+	shown := func(m tui.Model) string {
+		_, button, ok := strings.Cut(query(m), "filter: ")
+		if !ok {
+			t.Fatalf("query line = %q, want the filter on the button", query(m))
+		}
+		return button
+	}
+	wide := shown(m)
+	if !strings.HasPrefix(wide, "lang=go and (type=work or") {
+		t.Errorf("button = %q, want it grown into the room the query leaves", wide)
+	}
+	m = typeInto(m, strings.Repeat("x", 40))
+	narrow := shown(m)
+	if len(narrow) >= len(wide) || !strings.Contains(query(m), strings.Repeat("x", 40)) {
+		t.Errorf("query line = %q, want the button shrunk for the query typed", query(m))
+	}
+	for _, b := range []string{wide, narrow} {
+		head, cut := strings.CutSuffix(b, "…")
+		if !cut || !strings.HasPrefix(longFilter, head) {
+			t.Fatalf("button = %q, want the start of the filter, cut", b)
+		}
+		next, last := longFilter[len(head)], head[len(head)-1]
+		if !strings.ContainsRune(" )=", rune(next)) && !strings.ContainsRune(" (=", rune(last)) {
+			t.Errorf("button = %q is cut inside a word", b)
+		}
+	}
+	x, y := filterButtonCell(t, m)
+	if m = clickAt(m, x, y); !strings.Contains(screen(m), "Filter the projects by their tags") {
+		t.Errorf("a click on the shrunk button does not open the screen:\n%s", screen(m))
+	}
+}
+
 // Enter on a value types its description, written to tags.md at once and
 // shown.
 func TestTheConfigScreenWritesATagDescription(t *testing.T) {

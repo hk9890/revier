@@ -371,6 +371,36 @@ func TestEnterOnAMissingDirectoryClonesBeforeLaunching(t *testing.T) {
 	}
 }
 
+// del on the row of the project whose clone runs cancels the clone: the
+// footer offers it while the clone runs and says it once git is done. A
+// cancelled clone is no failure, and Enter clones again.
+func TestDelOnTheCloningRowCancelsTheClone(t *testing.T) {
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"},
+		map[string]string{"cloneable": "/srv/git/a.git"})
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 160, 20)
+
+	m, clone := press(m, "enter")
+	if foot := footer(m); !strings.Contains(foot, "cloning cloneable… del cancel clone") {
+		t.Errorf("footer = %q, want del offered to cancel the clone", foot)
+	}
+	m, _ = press(m, "delete")
+	if foot := footer(m); !strings.Contains(foot, "cancelling the clone of cloneable…") {
+		t.Errorf("footer = %q after del, want the clone said ending", foot)
+	}
+	m, _ = deliver(m, clone)
+	if foot := footer(m); !strings.Contains(foot, "the clone of cloneable is cancelled; Enter clones it again") {
+		t.Errorf("footer = %q once git is done, want the clone said cancelled", foot)
+	}
+	if body := pane(m); !strings.Contains(body, "Enter: clone") {
+		t.Errorf("pane = %q, want the clone offered again and no failure", body)
+	}
+	if m, cmd := press(m, "enter"); cmd == nil || !strings.Contains(footer(m), "cloning cloneable") {
+		t.Errorf("footer = %q, want Enter to clone again", footer(m))
+	}
+}
+
 // With no git_url there is nothing to clone, and Enter refuses as `revier
 // open` does, naming the field: opened anyway, the workspace and its agent
 // would start in whatever directory the runtime falls back to.

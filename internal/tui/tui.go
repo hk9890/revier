@@ -209,6 +209,7 @@ type Model struct {
 	failed       map[string]int                   // the rounds in a row each linked host gave no answer to
 	cloneFailed  map[revier.ProjectName]cloneFail // the last clone of each project that failed, until one succeeds
 	cloning      revier.ProjectName               // the project a clone runs for, which the footer names until it ends
+	stopClone    context.CancelFunc               // ends the clone that runs; nil once del asked it to end, while git cleans up
 	life         context.Context                  // ends when the surface does, and the clone that runs with it
 	onTop        bool                             // the cursor is on the top row by nobody's choice, and stays on it until every linked host has answered
 	seen         session.Session                  // what the surface last wrote as what it saw (seen.go)
@@ -1494,6 +1495,8 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.step(-1)
 	case key.Matches(msg, m.keys.Edit):
 		return m.openProject()
+	case key.Matches(msg, m.keys.Close) && atEnd(m.field()) && m.onClone():
+		return m.cancelClone(), nil
 	case key.Matches(msg, m.keys.Close) && atEnd(m.field()):
 		return m.askClose()
 	case key.Matches(msg, m.keys.Delete):

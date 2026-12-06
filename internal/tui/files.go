@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -29,8 +30,9 @@ import (
 // missing; the home target opens once it succeeds. project is the project as
 // the clone started.
 type clonedMsg struct {
-	project core.Project
-	err     error
+	project   core.Project
+	err       error
+	cancelled bool // the clone was ended before git was done: by del, or by the surface's end
 }
 
 // highlighted is the prepared project under the cursor.
@@ -473,18 +475,39 @@ func (m Model) dropNote(name revier.ProjectName, target revier.TargetName) (does
 // has every clone (checkout.Ensure). One clone runs at a time: a second Enter
 // on the same project would clone into the folder the first is filling.
 //
-// git ends when the surface does (WithLife).
+// git ends when the surface does (WithLife), or when del on the project's row
+// cancels the clone (cancelClone).
 func (m Model) clone(p core.Project) (Model, tea.Cmd) {
 	if m.cloning != "" {
 		m.err = stillCloning(m.cloning)
 		return m, nil
 	}
 	m.cloning = p.Name
-	ctx, ledger := m.life, m.core.Ledger
+	ctx, stop := context.WithCancel(m.life)
+	m.stopClone = stop
+	ledger := m.core.Ledger
 	return m, func() tea.Msg {
 		_, err := app.Clone(ctx, ledger, p.Project, io.Discard)
-		return clonedMsg{project: p, err: err}
+		return clonedMsg{project: p, err: err, cancelled: ctx.Err() != nil}
 	}
+}
+
+// onClone reports the cursor on the row of the project whose clone runs, and
+// the clone not yet asked to end: del there cancels it.
+func (m Model) onClone() bool {
+	if m.stopClone == nil || m.agents.shown || m.focus != focusList {
+		return false
+	}
+	v, ok := m.selected()
+	return ok && v.Project.Name == m.cloning
+}
+
+// cancelClone ends the clone that runs. git is sent SIGTERM and removes what
+// it cloned (checkout.Ensure); the footer says so until it has.
+func (m Model) cancelClone() Model {
+	m.stopClone()
+	m.stopClone = nil
+	return m
 }
 
 // stillCloning is the refusal of a press that needs the clone that runs to
@@ -510,7 +533,17 @@ type cloneFail struct {
 // says the clone is done, and Enter opens it.
 func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 	m.cloning = ""
+	if m.stopClone != nil {
+		m.stopClone()
+		m.stopClone = nil
+	}
 	m.cloneFailed = maps.Clone(m.cloneFailed)
+	// A clone del cancelled is no failure: the pane offers Enter to clone
+	// as it did before it started.
+	if msg.cancelled && msg.err != nil {
+		m.said = "the clone of " + string(msg.project.Name) + " is cancelled; Enter clones it again"
+		return m, nil
+	}
 	if msg.err != nil {
 		if m.cloneFailed == nil {
 			m.cloneFailed = map[revier.ProjectName]cloneFail{}

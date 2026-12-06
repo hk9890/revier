@@ -51,7 +51,7 @@ type Theme struct {
 	Open        lipgloss.Style // a project or target that is up: plain, so colour is left to the agents
 	Running     lipgloss.Style // an agent in a turn, and a step or a check that went well
 	Idle        lipgloss.Style // an agent at rest
-	Attention   lipgloss.Style // an agent waiting for the user, errors, and a cache in its last 5 minutes
+	Attention   lipgloss.Style // an agent waiting for the user, errors, why a default filter being typed does not parse, and a cache in its last 5 minutes
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key

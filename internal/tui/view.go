@@ -314,10 +314,7 @@ func (m Model) subtitle() string {
 	case dialogFilter:
 		return " " + inputView(m.fscreen.input)
 	}
-	if m.agents.shown {
-		return " " + m.withFilterButton(m.fieldView(m.agents.query, focusList))
-	}
-	return " " + m.withFilterButton(m.fieldView(m.input, focusList))
+	return " " + m.withFilterButton(m.queryField())
 }
 
 // rule separates the query from the rows it filters, and says how many of
@@ -669,7 +666,15 @@ func (m Model) footer() string {
 	// The clone is said on the surface it started from. A screen over it
 	// keeps its keys, which the clone takes nothing of.
 	if m.cloning != "" && m.dialog == dialogNone {
-		return m.theme.NameDim.Render(" " + ellipsis("cloning "+string(m.cloning)+"…", m.help.Width()-1))
+		if m.stopClone == nil {
+			return m.theme.NameDim.Render(" " + ellipsis("cancelling the clone of "+string(m.cloning)+"…", m.help.Width()-1))
+		}
+		if !m.onClone() {
+			return m.theme.NameDim.Render(" " + ellipsis("cloning "+string(m.cloning)+"…", m.help.Width()-1))
+		}
+		said := m.theme.NameDim.Render(" cloning " + string(m.cloning) + "… ")
+		cancel := m.keyLine([]key.Binding{helpKey(m.keys.Close.Help().Key, "cancel clone")})
+		return ellipsis(said+cancel, m.help.Width())
 	}
 	if m.copied > 0 {
 		unit := "characters"

@@ -261,14 +261,14 @@ func (m *Model) setActions(actions []config.Action) {
 	m.setKeys()
 }
 
-// lines is the form, one line per field, and the line the cursor
-// is on.
+// lines is the form, one line per field indented under the action's row, as
+// the target form's, and the line the cursor is on.
 func (f actionForm) lines(th theme.Theme, w int) ([]string, int) {
 	labels := [actionFields]string{"name", "command", "key"}
 	notes := [actionFields]string{"", "{{.Path}} is the project's directory", "ctrl or alt and a key"}
 	out := make([]string, actionFields)
 	for j := range f.fields {
-		out[j] = formLine(th, "", j == f.field, labels[j], &f.fields[j], "", notes[j], w)
+		out[j] = formLine(th, "  ", j == f.field, labels[j], &f.fields[j], "", notes[j], w)
 	}
 	return out, f.field
 }

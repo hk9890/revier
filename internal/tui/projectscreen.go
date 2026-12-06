@@ -718,6 +718,12 @@ func pathSetting(th theme.Theme, path, note string, w int) (string, string) {
 // that keeps its place beside it after typedGap: none when the value needs
 // the room. The note is in the value, so settingLine adds no gap of its own.
 func typedSetting(th theme.Theme, in textinput.Model, note string, w int) (string, string) {
+	return typedSettingNote(th, in, note, th.Path, w)
+}
+
+// typedSettingNote is typedSetting with the note drawn in noteStyle: a
+// problem with what is typed is said in the note's place.
+func typedSettingNote(th theme.Theme, in textinput.Model, note string, noteStyle lipgloss.Style, w int) (string, string) {
 	width, keep := typedWidth(w-lipgloss.Width(cursor(th, true))-configLabelWidth, note)
 	// A field that offers suggestions keeps its width: the one offered is
 	// drawn in it, after the text.
@@ -727,7 +733,7 @@ func typedSetting(th theme.Theme, in textinput.Model, note string, w int) (strin
 	style := rowStyle(th, true, false)
 	value := typedView(in, width, style)
 	if keep {
-		value += style(th.Path).Render(typedGap + note)
+		value += style(noteStyle).Render(typedGap + note)
 	}
 	return value, ""
 }

@@ -76,7 +76,9 @@ that the file does not load; press Enter on it, then alt+l, to read the
 reason on the logs screen. When the project directory is missing and the project has a
 `git_url`, Enter clones it. While git clones, the footer says
 `cloning <project>…`, and the pane says the project opens once the clone is
-done; until then, Enter is refused. A clone that ends during a shutdown, a
+done; until then, Enter is refused. To cancel the clone, press del on the
+project's row: git stops and removes what it cloned, and Enter clones again.
+A clone that ends during a shutdown, a
 close or a restore opens nothing, and the footer says that the clone is
 done. When you quit the TUI, git stops and removes what it cloned. The TUI does not show git's output, and git cannot ask
 for a password or a host key there. For a repository that needs one, use a
@@ -155,7 +157,8 @@ The filter shows only the projects whose tags match an expression, such as
 `type=work and not kind=poc`, and the agent list (alt+space) shows only the
 agents of those projects. The TUI starts with your default filter, if you
 set one, and the filter button at the right of the query line shows the
-filter in force.
+filter in force. The button takes the room your query leaves; a filter too
+long for it is cut after a whole word.
 
 Click the button, or press the filter screen's key (see [Screens](#screens)),
 to change it:
@@ -277,7 +280,7 @@ Each screen takes the place of the list. Esc goes back one step.
 | alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
 | alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s, or shut down with alt+q. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save and shutdown buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+q | shutdown | Close every project or one. It shows the plan and saves the session first. When the plan ends an agent that works or waits for you, the cursor starts on Cancel. On a terminal too narrow for the pane, the plan stands under the choices. It belongs to the sessions screen; alt+q opens it from the project list too, and Esc goes back to where you opened it. |
-| alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. Its Tags section sets the default filter, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. |
+| alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
 | alt+h | help | Every key the TUI knows, including your target keys and actions |

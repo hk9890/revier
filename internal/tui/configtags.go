@@ -98,13 +98,20 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (configResult, tea.Cmd
 // names it, rather than under config.toml's key with the parser's own words
 // in front.
 func (cs *configScreen) setFilter(typed string) error {
-	if _, err := core.ParseFilter(typed); err != nil {
-		if fe, ok := errors.AsType[*core.FilterError](err); ok {
-			return fmt.Errorf("default filter: at %d: %s", fe.Column, fe.Msg)
-		}
+	if err := filterProblemNote(typed); err != nil {
 		return fmt.Errorf("default filter: %w", err)
 	}
 	return cs.set("filter", "default", typed)
+}
+
+// filterProblemNote is why typed does not parse, said as the row names it:
+// its place in what was typed, and the parser's reason. Nil where it parses.
+func filterProblemNote(typed string) error {
+	_, err := core.ParseFilter(typed)
+	if fe, ok := errors.AsType[*core.FilterError](err); ok {
+		return fmt.Errorf("at %d: %s", fe.Column, fe.Msg)
+	}
+	return err
 }
 
 // tagsScreen is the Tags section, drawn with row as the screen's other
@@ -119,6 +126,13 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading func(
 		return value, note
 	}
 	value, note := typed(cs.filterRow(sf), plain.Line(cs.filter), "the tag filter revier starts with")
+	// While the filter is typed, what does not parse is said on each key in
+	// the note's place, as the filter screen says it, not only on Enter.
+	if cs.text.Focused() && cs.row == cs.filterRow(sf) {
+		if err := filterProblemNote(cs.text.Value()); err != nil {
+			value, note = typedSettingNote(th, cs.text, err.Error(), th.Attention, w)
+		}
+	}
 	row(cs.filterRow(sf), "Filter", value, note, false)
 	if sf.tagDocErr != nil {
 		b.WriteString(hang("  ", sf.tagDocErr.Error(), w, th.Attention) + "\n")

@@ -82,6 +82,18 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	// more lines than a short terminal holds, and no list rows: the wheel
 	// scrolls them. A click does nothing there but on a filter screen's tag
 	// (clickAction). So does a step of the new-project screen with no rows.
+	// The config screen's wheel scrolls its body past the cursor, which
+	// stays: the problems over its first row are read so on a short
+	// terminal. The next key or click brings the cursor's row back.
+	if m.dialog == dialogConfig && (mouse.Button == tea.MouseWheelUp || mouse.Button == tea.MouseWheelDown) {
+		m.config.reading = true
+		if mouse.Button == tea.MouseWheelUp {
+			m.body.ScrollUp(1)
+		} else {
+			m.body.ScrollDown(1)
+		}
+		return m, nil
+	}
 	if m.dialog == dialogHelp || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogFilter || m.dialog == dialogNew && !m.create.choosing() {
 		switch mouse.Button {
 		case tea.MouseWheelUp:
@@ -229,7 +241,7 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 func (m Model) clickSetting(row int) (tea.Model, tea.Cmd) {
 	m.err = nil
 	if m.dialog == dialogConfig {
-		m.config.row = row
+		m.config.row, m.config.reading = row, false
 	} else {
 		m.proj.row = row
 	}

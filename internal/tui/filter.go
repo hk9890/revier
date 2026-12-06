@@ -11,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -362,7 +363,7 @@ func capLines(lines []string, n, w int) []string {
 
 // filterButton is the button at the end of the query line that opens the
 // filter screen, room columns at most: "filter", or "filter:" and the
-// expression in use, cut to fit.
+// expression in use, cut to fit at a word or an operator.
 func (m Model) filterButton(room int) string {
 	th := *m.theme
 	label, expr := th.ProjectName, th.Accent
@@ -373,19 +374,65 @@ func (m Model) filterButton(room int) string {
 		return label.Render(" filter ")
 	}
 	head := " filter: "
-	return label.Render(head) + expr.Render(ellipsis(plain.Line(m.tagFilter.String()), max(room-len(head)-1, 1))) + label.Render(" ")
+	return label.Render(head) + expr.Render(cutExpression(plain.Line(m.tagFilter.String()), max(room-len(head)-1, 1))) + label.Render(" ")
 }
 
-// filterButtonRoom is the most of the query line the filter button takes: a
-// third of it, so the query keeps the rest.
+// cutExpression is a filter expression cut to width columns, marked with an
+// ellipsis. The cut falls between two words, or beside a parenthesis or an
+// equals sign, so what is left reads as the start of the expression and not
+// as another tag: "type=not…" names a value nobody wrote. An expression with
+// no such place inside width is cut where width ends.
+func cutExpression(s string, width int) string {
+	if lipgloss.Width(s) <= width {
+		return s
+	}
+	runes := []rune(s)
+	for i := len(runes) - 1; i > 0; i-- {
+		head := strings.TrimRight(string(runes[:i]), " ")
+		if head == "" || lipgloss.Width(head)+1 > width {
+			continue
+		}
+		if strings.ContainsRune(" (=", runes[i-1]) || strings.ContainsRune(" )=", runes[i]) {
+			return head + "…"
+		}
+	}
+	return ellipsis(s, width)
+}
+
+// filterButtonRoom is the least of the query line the filter button may take:
+// a third of it. The field is sized to leave it that, so a query typed long
+// keeps the rest.
 func (m Model) filterButtonRoom() int {
 	return m.headWidth() / 3
+}
+
+// queryButton is the filter button beside field: every column the field's
+// text leaves, and a third of the line while the text takes more.
+func (m Model) queryButton(field string) string {
+	free := m.headWidth() - 1 - lipgloss.Width(fieldText(field)) - 1
+	return m.filterButton(max(free, m.filterButtonRoom()))
+}
+
+// fieldText is a field without the blank columns its input pads it to: its
+// text, and the column after it the cursor stands in.
+func fieldText(field string) string {
+	used := lipgloss.Width(strings.TrimRight(ansi.Strip(field), " "))
+	return ansi.Truncate(field, used+1, "")
+}
+
+// queryField is the query line's field, of the list on screen.
+func (m Model) queryField() string {
+	if m.agents.shown {
+		return m.fieldView(m.agents.query, focusList)
+	}
+	return m.fieldView(m.input, focusList)
 }
 
 // withFilterButton is a query field with the filter button at the right end
 // of the line.
 func (m Model) withFilterButton(field string) string {
-	button := m.filterButton(m.filterButtonRoom())
+	button := m.queryButton(field)
+	field = fieldText(field)
 	gap := m.headWidth() - 1 - lipgloss.Width(field) - lipgloss.Width(button)
 	return field + strings.Repeat(" ", max(gap, 1)) + button
 }
@@ -397,5 +444,5 @@ func (m Model) overFilterButton(x, y int) bool {
 		return false
 	}
 	end := mc + m.headWidth()
-	return x < end && x >= end-lipgloss.Width(m.filterButton(m.filterButtonRoom()))
+	return x < end && x >= end-lipgloss.Width(m.queryButton(m.queryField()))
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/config"
@@ -62,27 +63,81 @@ func TestEveryFormSaysItsKeysAlike(t *testing.T) {
 	}
 }
 
-// A problem over the first row stays in reach on a short screen: on the
-// first row it is in view, also after the cursor left it and came back, and
-// after a resize.
+// A problem over the first row stays in reach on a short screen: the cursor's
+// row is in view on open, and Up on the first row and the wheel scroll up to
+// the problem, also after the cursor left the first row and came back. The
+// next key brings the cursor's row back.
 func TestTheConfigScreenKeepsItsProblemsInReach(t *testing.T) {
 	configRoot(t, "[ui]\ntheme = \"nope\"\n")
 	_, _, c, projects := world(t, 1)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 40, 10)
 	m, _ = press(m, "alt+c")
 	problem := func(m tui.Model) bool { return strings.Contains(screen(m), "unknown theme") }
-	if !problem(m) {
-		t.Fatalf("the problem is not in view on open:\n%s", screen(m))
+	cursorInView := func(m tui.Model) bool { return strings.Contains(cursorOn(m), "Theme") }
+	if !cursorInView(m) {
+		t.Fatalf("the cursor's row is not in view on open:\n%s", screen(m))
 	}
+	upToProblem := func(m tui.Model, how string) tui.Model {
+		for range 6 {
+			if problem(m) {
+				return m
+			}
+			m, _ = press(m, "up")
+		}
+		t.Errorf("Up on the first row does not reach the problem %s:\n%s", how, screen(m))
+		return m
+	}
+	m = upToProblem(m, "on open")
 	m = downs(m, 4)
+	if cursorOn(m) == "" {
+		t.Errorf("the next key does not bring the cursor back:\n%s", screen(m))
+	}
 	for range 4 {
 		m, _ = press(m, "up")
 	}
-	if !problem(m) {
-		t.Errorf("the problem is not in view back on the first row:\n%s", screen(m))
+	upToProblem(m, "back on the first row")
+
+	m, _ = press(m, "alt+c")
+	m, _ = press(m, "alt+c")
+	for range 6 {
+		m = wheel(m, 5, tea.MouseWheelUp)
 	}
-	if m = resize(m, 60, 20); !problem(m) {
-		t.Errorf("the problem is not in view after a resize:\n%s", screen(m))
+	if !problem(m) {
+		t.Errorf("the wheel does not reach the problem:\n%s", screen(m))
+	}
+}
+
+// An action's form opens under the action's row, which stays and says which
+// action the form changes, with its fields indented as a target form's are.
+// The add row stays over the form it opens too.
+func TestAnActionsFormOpensUnderItsRow(t *testing.T) {
+	configRoot(t, syncConfig)
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), []config.Action{syncAction}), 80, 30)
+	for i, row := range []string{"ctrl+g", "add an action"} {
+		m, _ = press(onActionRow(m, i), "enter")
+		l := lines(m)
+		at := -1
+		for j, line := range l {
+			if strings.Contains(line, row) && !strings.Contains(line, "key ") {
+				at = j
+			}
+		}
+		if at < 0 || at+1 >= len(l) {
+			t.Fatalf("the row %q is not over its form:\n%s", row, screen(m))
+		}
+		if !strings.Contains(l[at+1], "name") {
+			t.Errorf("the line under %q = %q, want the form's first field:\n%s", row, l[at+1], screen(m))
+		}
+		label := column(l[at], strings.TrimLeft(strings.Fields(l[at])[0], "▌"))
+		if got := column(l[at+1], "name"); got != label+2 {
+			t.Errorf("the name field stands in column %d, want %d, indented under the row", got, label+2)
+		}
+		if strings.Contains(l[at], "▌") {
+			t.Errorf("the row %q carries the cursor while its form is open", row)
+		}
+		m, _ = press(m, "esc")
+		m, _ = press(m, "esc")
 	}
 }
 

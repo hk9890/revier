@@ -75,6 +75,7 @@ type configScreen struct {
 	lines     map[int]int     // the row drawn on each body line, for a click
 	headings  map[int]bool    // the body lines a section's heading is drawn on
 	placeForm bool            // a form was opened, and has not been drawn since
+	reading   bool            // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the cursor moves
 }
 
 // dropQuestion is the shared target or action a delete question was asked
@@ -101,6 +102,7 @@ type configResult struct {
 	actions *[]config.Action       // the actions changed: the ones to bind
 	targets *config.TargetsWritten // the shared targets changed: they, and the projects loaded with them
 	tags    bool                   // tags.md written: the surface reads it again
+	over    bool                   // Up on the first row: the body scrolls a line up, into the problems over it
 }
 
 // WithRuntimes gives the config screen the runtime hosts it offers and the
@@ -133,6 +135,10 @@ func (m Model) openConfig() (tea.Model, tea.Cmd) {
 func (m Model) configKey(msg keyPress) (tea.Model, tea.Cmd) {
 	res, cmd := m.config.key(m.surface(), msg)
 	m.err = res.err
+	m.config.reading = res.over
+	if res.over {
+		m.body.ScrollUp(1)
+	}
 	switch {
 	case res.theme != nil:
 		m.applyTheme(*res.theme)
@@ -188,6 +194,7 @@ func (cs *configScreen) open() {
 	cs.aform = actionForm{}
 	cs.tform = targetForm{}
 	cs.drop = dropQuestion{}
+	cs.reading = false
 	cs.readProblems()
 }
 
@@ -223,6 +230,8 @@ func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
 		res.closed = true
+	case cs.row == int(rowTheme) && key.Matches(msg, sf.keys.Up):
+		res.over = true
 	case key.Matches(msg, sf.keys.Up):
 		cs.row = max(cs.row-1, 0)
 	case key.Matches(msg, sf.keys.Down):
@@ -478,9 +487,10 @@ const configLabelWidth = 14
 // the row under the pointer, -1 for none.
 //
 // The lines kept are more than the cursor's where the cursor alone would
-// leave something out of reach: a section's first row keeps its heading, the
-// first row keeps the problems over it, and a form just opened keeps all of
-// its lines.
+// leave something out of reach: a section's first row keeps its heading, and
+// a form just opened keeps all of its lines. The problems over the first row
+// are reached by Up on it and by the wheel, not kept: on a short terminal
+// they would push the cursor out of view.
 func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int) {
 	th := sf.theme
 	w := sf.list
@@ -497,7 +507,7 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 	}
 	row := func(r int, label, value, note string, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
-		sel := cs.row == r && !cs.tform.open
+		sel := cs.row == r && !cs.tform.open && !cs.aform.open
 		line := strings.Count(b.String(), "\n")
 		cs.lines[line] = r
 		if sel {
@@ -540,10 +550,6 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 	}
 	heading(first)
 	row(int(rowTheme), "Theme", "‹ "+cmp.Or(cs.ui.Theme, theme.DefaultTheme)+" ›", "", false)
-	if cs.row == int(rowTheme) && !cs.tform.open {
-		// No key reaches a line over the first row: the problems stand there.
-		top = 0
-	}
 	row(int(rowGlyphs), "Glyphs", "‹ "+cmp.Or(cs.ui.Glyphs, theme.DefaultGlyphs)+" ›", "", false)
 	trigger, triggerNote := cmp.Or(cs.ui.TriggerKey, config.DefaultTriggerKey), "the desktop key that opens revier"
 	if cs.chord.Focused() {
@@ -591,16 +597,14 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 		aat, _ = cs.aform.at(sf.actions)
 	}
 	for i, act := range sf.actions {
+		row(cs.actionBase(sf)+i, keyLabel(act.Key), act.Name, joinCommand(act.Run), true)
 		if aat == i {
 			aform()
-			continue
 		}
-		row(cs.actionBase(sf)+i, keyLabel(act.Key), act.Name, joinCommand(act.Run), true)
 	}
+	row(cs.addRow(sf), "+", "add an action", "run in the selected project, bound to a key", true)
 	if aat == len(sf.actions) {
 		aform()
-	} else {
-		row(cs.addRow(sf), "+", "add an action", "run in the selected project, bound to a key", true)
 	}
 	cs.tagsScreen(sf, &b, heading, row, hover)
 	return b.String(), top, at
@@ -612,6 +616,9 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 // as an empty section, so the body scrolls on a line to show its first row
 // when that keeps top in view.
 func (m *Model) scrollConfig(top, at int) {
+	if m.config.reading {
+		return
+	}
 	offset, h := m.body.YOffset(), m.body.Height()
 	switch {
 	case at-top+1 > h, top < offset:
