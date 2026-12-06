@@ -20,7 +20,7 @@ linters:
 
   settings:
     depguard:
-      # The import direction of docs/CODING.md#adapters-hold-no-policy. The
+      # The import rules of docs/CODING.md#adapters-hold-no-policy. The
       # globs start at ${base-path}: depguard matches them against the absolute
       # path, and a checkout under a directory named pkg would match every file.
       # An adapter's tests of any layer may import the core, as
@@ -58,6 +58,12 @@ linters:
               desc: the use cases and the surfaces build on the core, not the other way (docs/CODING.md#adapters-hold-no-policy)
             - pkg: github.com/hk9890/revier/internal/config
               desc: the project files are loaded onto the core, not read by it (docs/CODING.md#adapters-hold-no-policy)
+        app:
+          files:
+            - "${base-path}/internal/app/**"
+          deny:
+            - pkg: github.com/hk9890/revier/internal/tui
+              desc: the surfaces build on the use cases, not the other way (docs/CODING.md#adapters-hold-no-policy)
         # An adapter may import another, as kitty and hc import proc.
         wiring:
           files:
