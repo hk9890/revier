@@ -75,6 +75,9 @@ func PanelWriterAllows(bin string, args []string) error {
 	return panelCommand(writePanelCommands, bin, args)
 }
 
+// PanelEnv exposes what each panel command adds to the environment.
+func PanelEnv(bin string) []string { return panelEnv(bin) }
+
 // PanelUUID is the extension's uuid, and ExtensionFile one file of it as
 // revier writes it.
 const PanelUUID = panelUUID

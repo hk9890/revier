@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/adapter/gnome"
 	"github.com/hk9890/revier/pkg/revier"
@@ -32,7 +33,10 @@ type shell struct {
 	state    string
 	version  string
 	gone     bool
-	calls    []string
+	// hang is a shell that answers info only when the context ends, and
+	// noState one whose info prints no State line.
+	hang, noState bool
+	calls         []string
 }
 
 func newShell() *shell {
@@ -43,7 +47,7 @@ func newShell() *shell {
 	}}
 }
 
-func (s *shell) run(_ context.Context, bin string, args ...string) ([]byte, error) {
+func (s *shell) run(ctx context.Context, bin string, args ...string) ([]byte, error) {
 	joined := strings.Join(append([]string{bin}, args...), " ")
 	s.calls = append(s.calls, joined)
 	switch {
@@ -54,6 +58,11 @@ func (s *shell) run(_ context.Context, bin string, args ...string) ([]byte, erro
 		return nil, nil
 	case s.gone:
 		return nil, errors.New(joined + ": exit status 2: ")
+	case s.hang:
+		<-ctx.Done()
+		return nil, errors.New(joined + ": signal: killed")
+	case s.noState:
+		return []byte(gnome.PanelUUID + "\n  Name: revier\n"), nil
 	case s.state == "":
 		return nil, errors.New(joined + ": exit status 2: Extension “" + gnome.PanelUUID + "” doesn't exist")
 	case args[0] == "info":
@@ -234,18 +243,22 @@ func TestPanelDisables(t *testing.T) {
 
 // The probe refuses a session of another desktop, as the key binder's does,
 // and one with no GNOME Shell on the session bus, as over ssh: there the
-// settings read and the extension would never run.
+// settings read and the extension would never run. The settings' probe, which
+// a status and an uninstall take, needs no shell and refuses another desktop
+// alike, so XDG_CURRENT_DESKTOP=none keeps a run off the user's settings.
 func TestPanelProbeNeedsARunningGNOMEShell(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		desktop string
-		gone    bool
-		usable  bool
+		name     string
+		desktop  string
+		gone     bool
+		usable   bool
+		settings bool
 	}{
-		{"GNOME", "ubuntu:GNOME", false, true},
-		{"no desktop named", "", false, true},
-		{"KDE", "KDE", false, false},
-		{"no shell on the bus", "GNOME", true, false},
+		{"GNOME", "ubuntu:GNOME", false, true, true},
+		{"no desktop named", "", false, true, true},
+		{"KDE", "KDE", false, false, false},
+		{"none", "none", false, false, false},
+		{"no shell on the bus", "GNOME", true, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CURRENT_DESKTOP", tc.desktop)
@@ -254,16 +267,58 @@ func TestPanelProbeNeedsARunningGNOMEShell(t *testing.T) {
 			if err := s.reader().Probe(t.Context()); (err == nil) != tc.usable {
 				t.Errorf("Probe = %v, want usable %v", err, tc.usable)
 			}
+			s.calls = nil
+			if err := s.reader().ProbeSettings(t.Context()); (err == nil) != tc.settings {
+				t.Errorf("ProbeSettings = %v, want usable %v", err, tc.settings)
+			}
+			if !tc.settings && len(s.calls) != 0 {
+				t.Errorf("ProbeSettings refused and ran %q", s.calls)
+			}
 		})
 	}
 }
 
-// A removal needs only the shell's settings: from another desktop and with
-// no shell on the bus the writer can still remove the extension, and Read
-// says no shell has read it.
+// A shell that does not answer in the probe's time, or answers with no
+// state, is not reported as no shell at all.
+func TestPanelProbeTellsASlowShellFromNone(t *testing.T) {
+	t.Setenv("XDG_CURRENT_DESKTOP", "GNOME")
+	s := newShell()
+	s.hang = true
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	if err := s.reader().Probe(ctx); err == nil || !strings.Contains(err.Error(), "did not answer in time") {
+		t.Errorf("Probe of a slow shell = %v, want it named slow", err)
+	}
+	s = newShell()
+	s.noState = true
+	if err := s.reader().Probe(t.Context()); err == nil || !strings.Contains(err.Error(), "printed no state") || strings.Contains(err.Error(), "not running") {
+		t.Errorf("Probe of a shell with no state = %v, want the missing state", err)
+	}
+	s = newShell()
+	s.gone = true
+	if err := s.reader().Probe(t.Context()); err == nil || !strings.Contains(err.Error(), "not running in this session") {
+		t.Errorf("Probe with no shell = %v, want no shell running", err)
+	}
+}
+
+// gnome-extensions runs in the C locale, whose words info parses, and
+// gsettings in the user's, so a uuid outside ASCII reads and writes back as
+// it is.
+func TestPanelRunsGsettingsInTheUsersLocale(t *testing.T) {
+	if got := gnome.PanelEnv("/usr/bin/gnome-extensions"); !slices.Equal(got, []string{"LC_ALL=C"}) {
+		t.Errorf("gnome-extensions env = %q, want the C locale", got)
+	}
+	if got := gnome.PanelEnv("gsettings"); got != nil {
+		t.Errorf("gsettings env = %q, want the user's own", got)
+	}
+}
+
+// A removal needs only the shell's settings: over ssh, with no desktop
+// named and no shell on the bus, the writer can still remove the extension,
+// and Read says no shell has read it.
 func TestPanelRemovesWithNoShellRunning(t *testing.T) {
 	dir := dataHome(t)
-	t.Setenv("XDG_CURRENT_DESKTOP", "KDE")
+	t.Setenv("XDG_CURRENT_DESKTOP", "")
 	s := newShell()
 	w := s.writer()
 	if err := w.Write(t.Context()); err != nil {
@@ -271,8 +326,8 @@ func TestPanelRemovesWithNoShellRunning(t *testing.T) {
 	}
 	s.gone = true
 	s.settings["enabled-extensions"] = "['" + gnome.PanelUUID + "', 'other@example.org']"
-	if err := w.ProbeRemove(t.Context()); err != nil {
-		t.Fatalf("ProbeRemove = %v, want removable", err)
+	if err := w.ProbeSettings(t.Context()); err != nil {
+		t.Fatalf("ProbeSettings = %v, want removable", err)
 	}
 	state, err := w.Read(t.Context())
 	if err != nil || state.Loaded != revier.ShellPanelUnknown || !state.Enabled {
@@ -376,8 +431,8 @@ func TestPanelReadsTheShellsState(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if state.Loaded != tc.want || state.Enabled || !state.UserExtensionsOff {
-			t.Errorf("%s: state = %+v, want loaded %q, not enabled, user extensions off", tc.state, state, tc.want)
+		if state.Loaded != tc.want || state.Enabled || !state.Disabled || !state.UserExtensionsOff {
+			t.Errorf("%s: state = %+v, want loaded %q, switched off, not enabled, user extensions off", tc.state, state, tc.want)
 		}
 	}
 }

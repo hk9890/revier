@@ -26,6 +26,8 @@ func TestShellPanelPlans(t *testing.T) {
 		{"not enabled", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent}, core.ShellPanelStale, core.ShellPanelWrite, false, true, core.ShellPanelRemove},
 		{"old files", hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Enabled: true}, core.ShellPanelStale, core.ShellPanelWrite, true, false, core.ShellPanelRemove},
 		{"enabled with no files", hosttest.FakeShellPanel{Enabled: true}, core.ShellPanelStale, core.ShellPanelWrite, true, false, core.ShellPanelRemove},
+		{"switched off", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true, Disabled: true}, core.ShellPanelStale, core.ShellPanelWrite, false, true, core.ShellPanelRemove},
+		{"switched off with no files", hosttest.FakeShellPanel{Disabled: true}, core.ShellPanelStale, core.ShellPanelWrite, true, true, core.ShellPanelRemove},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -123,6 +125,35 @@ func TestUninstallDisablesThePanelThenRemovesIt(t *testing.T) {
 	}
 	if want := []string{"disable", "remove"}; !slices.Equal(w.Calls, want) {
 		t.Errorf("calls = %v, want %v", w.Calls, want)
+	}
+}
+
+// An extension switched off whose files are gone leaves its entry in the
+// shell's settings, and an uninstall takes that entry out.
+func TestUninstallTakesOutTheEntryOfAPanelWithNoFiles(t *testing.T) {
+	w := hosttest.NewShellPanelWriter()
+	w.Disabled = true
+	c := &core.Core{ShellPanel: w}
+	plan, err := c.PlanUninstallShellPanel(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan = c.ApplyShellPanel(t.Context(), plan)
+	if !plan.Done || plan.Report.Status != core.ShellPanelMissing || w.Disabled {
+		t.Fatalf("applied = done %v, err %q, %s, disabled %v", plan.Done, plan.Err, plan.Report.Status, w.Disabled)
+	}
+	if want := []string{"disable", "remove"}; !slices.Equal(w.Calls, want) {
+		t.Errorf("calls = %v, want %v", w.Calls, want)
+	}
+}
+
+// Settings that switch off every extension of the user's keep the button
+// from showing at the next login too, so the report does not promise it.
+func TestNoNextLoginWhereUserExtensionsAreOff(t *testing.T) {
+	panel := &hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true, UserExtensionsOff: true}
+	r, err := (&core.Core{ShellPanel: panel}).ShellPanelReport(t.Context())
+	if err != nil || r.NextLogin() {
+		t.Errorf("NextLogin = %v, %v; want false", r.NextLogin(), err)
 	}
 }
 

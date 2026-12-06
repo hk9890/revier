@@ -69,8 +69,9 @@ type setupStores struct {
 	panel    revier.ShellPanel
 	panelWhy error
 	// panelAddWhy is why an install may not write the panel button, nil
-	// where it may: no GNOME Shell runs in this session to load it. An
-	// uninstall deletes files and edits settings, and needs no shell.
+	// where it may: no GNOME Shell runs in this session to load it. A
+	// status reads files and settings, and an uninstall deletes files and
+	// edits settings: neither needs a shell.
 	panelAddWhy error
 }
 
@@ -93,7 +94,7 @@ func machineStores(ctx context.Context, write bool) setupStores {
 			s.rules, s.addWhy = rules, rules.CanAdd()
 		}
 		panel := &gnome.PanelWriter{}
-		probe(func(ctx context.Context) { s.panelWhy = panel.ProbeRemove(ctx) })
+		probe(func(ctx context.Context) { s.panelWhy = panel.ProbeSettings(ctx) })
 		if s.panelWhy == nil {
 			s.panel = panel
 			probe(func(ctx context.Context) { s.panelAddWhy = panel.Probe(ctx) })
@@ -108,7 +109,7 @@ func machineStores(ctx context.Context, write bool) setupStores {
 		s.rules, s.addWhy = rules, rules.CanAdd()
 	}
 	panel := &gnome.Panel{}
-	probe(func(ctx context.Context) { s.panelWhy = panel.Probe(ctx) })
+	probe(func(ctx context.Context) { s.panelWhy = panel.ProbeSettings(ctx) })
 	if s.panelWhy == nil {
 		s.panel = panel
 	}

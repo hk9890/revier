@@ -51,39 +51,48 @@ const (
 // does. The writes are PanelWriter's.
 type Panel struct {
 	// run runs a command and returns its standard output. Tests replace it;
-	// production leaves it nil and runs the command on PATH in the C locale,
-	// whose words Read parses.
+	// production leaves it nil and runs the command on PATH, in the
+	// environment panelEnv gives it.
 	run func(ctx context.Context, bin string, args ...string) ([]byte, error)
 }
 
 func (p *Panel) Name() string { return "gnome" }
 
-// Probe reports the extension usable when gsettings and gnome-extensions
-// are on PATH, the session is GNOME's, gsettings reads the shell's settings,
-// and a GNOME Shell answers on the session bus. A machine without GNOME Shell
-// has no such schema; one reached over ssh or on a text console has the
-// settings and no shell that would run the extension.
+// Probe reports the extension installable: ProbeSettings passes,
+// gnome-extensions is on PATH, and a GNOME Shell answers on the session bus.
+// One reached over ssh or on a text console has the settings and no shell
+// that would run the extension. A shell that does not answer in the probe's
+// time, or answers with no state, is told apart from no shell at all.
 func (p *Panel) Probe(ctx context.Context) error {
 	if p.run == nil {
 		if _, err := exec.LookPath(gnomeExtensions); err != nil {
 			return fmt.Errorf("%s not on PATH: %w", gnomeExtensions, err)
 		}
 	}
+	if err := p.ProbeSettings(ctx); err != nil {
+		return err
+	}
+	_, err := p.info(ctx)
+	switch {
+	case err == nil, errors.Is(err, errNoState):
+		return err
+	case ctx.Err() != nil:
+		return fmt.Errorf("GNOME Shell did not answer in time: %w", err)
+	}
+	return fmt.Errorf("GNOME Shell is not running in this session: %w", err)
+}
+
+// ProbeSettings reports the extension readable and removable: the session
+// is GNOME's or names no desktop, gsettings is on PATH, and it reads the
+// shell's settings. A read and a removal need no running shell: over ssh or
+// on a text console a status still reads the files and the settings, and an
+// uninstall still takes the button out of the next GNOME login. A session
+// that names another desktop is refused, as Keys refuses it, so a run with
+// XDG_CURRENT_DESKTOP=none reads and changes none of the shell's settings.
+func (p *Panel) ProbeSettings(ctx context.Context) error {
 	if err := gnomeSession(); err != nil {
 		return err
 	}
-	if err := p.probeSettings(ctx); err != nil {
-		return err
-	}
-	if _, err := p.info(ctx); err != nil {
-		return fmt.Errorf("GNOME Shell is not running in this session: %w", err)
-	}
-	return nil
-}
-
-// probeSettings reports whether gsettings is on PATH and reads the shell's
-// settings.
-func (p *Panel) probeSettings(ctx context.Context) error {
 	if p.run == nil {
 		if _, err := exec.LookPath(gsettings); err != nil {
 			return fmt.Errorf("%s not on PATH: %w", gsettings, err)
@@ -91,15 +100,6 @@ func (p *Panel) probeSettings(ctx context.Context) error {
 	}
 	_, err := p.strv(ctx, "enabled-extensions")
 	return err
-}
-
-// ProbeRemove reports the extension removable when gsettings reads the
-// shell's settings. A removal deletes the directory and edits two of those
-// settings, so it needs no running shell and no GNOME session: an uninstall
-// over ssh, on a text console or from another desktop still takes the
-// button out of the next GNOME login.
-func (w *PanelWriter) ProbeRemove(ctx context.Context) error {
-	return w.probeSettings(ctx)
 }
 
 // panelDir is the directory GNOME Shell loads the extension from:
@@ -214,7 +214,8 @@ func (p *Panel) Read(ctx context.Context) (revier.ShellPanelState, error) {
 		return state, err
 	}
 	// The shell's disabled-extensions wins over its enabled-extensions.
-	state.Enabled = slices.Contains(enabled, panelUUID) && !slices.Contains(disabled, panelUUID)
+	state.Disabled = slices.Contains(disabled, panelUUID)
+	state.Enabled = slices.Contains(enabled, panelUUID) && !state.Disabled
 	off, err := p.exec(ctx, gsettings, "get", shellSchema, "disable-user-extensions")
 	if err != nil {
 		return state, err
@@ -287,10 +288,14 @@ func (p *Panel) info(ctx context.Context) (shellInfo, error) {
 		}
 	}
 	if got.load == "" {
-		return shellInfo{}, fmt.Errorf("gnome-extensions info %s printed no state", panelUUID)
+		return shellInfo{}, errNoState
 	}
 	return got, nil
 }
+
+// errNoState is a `gnome-extensions info` that exited 0 and printed no State
+// line: a shell answered, with nothing Read parses.
+var errNoState = fmt.Errorf("%s info %s printed no state", gnomeExtensions, panelUUID)
 
 // PanelWriter is Panel with the writes: the files written or removed, and
 // the extension enabled or disabled in the shell's settings.
@@ -427,5 +432,17 @@ func (p *Panel) runCommand(ctx context.Context, bin string, args ...string) ([]b
 	if p.run != nil {
 		return p.run(ctx, bin, args...)
 	}
-	return execRunWith(ctx, []string{"LC_ALL=C"}, bin, args...)
+	return execRunWith(ctx, panelEnv(bin), bin, args...)
+}
+
+// panelEnv is what a command of the panel adds to revier's environment.
+// gnome-extensions runs in the C locale, whose words info parses. gsettings
+// keeps the user's locale: in the C locale it prints each letter outside
+// ASCII as '?', and setListed would write the list back with another
+// extension's uuid changed.
+func panelEnv(bin string) []string {
+	if filepath.Base(bin) == gnomeExtensions {
+		return []string{"LC_ALL=C"}
+	}
+	return nil
 }

@@ -108,8 +108,8 @@ Read the `panel button:` block.
 - `switch off every extension of yours`: switch extensions on in the
   Extensions app, then run `revier setup install`.
 
-The button shows `?` when its `revier summary` fails. Run it as the button
-does:
+The button shows `?` when its `revier summary` fails, or prints an `error`
+field. Run it as the button does:
 
 ```
 sh -lc 'revier summary --json'

@@ -31,10 +31,13 @@ var runPanel = statusrun.Run
 
 // summary is what `revier summary` prints: how many agents here are in each
 // state, and the panel's status. Panel is nil when config.toml has no status
-// there.
+// there. Error is why the counts may leave agents out: a host here that did
+// not list, or the summary's wait that ran out; it is left out when there is
+// none.
 type summary struct {
 	Agents agentCounts   `json:"agents"`
 	Panel  *panelSummary `json:"panel"`
+	Error  string        `json:"error,omitempty"`
 }
 
 type agentCounts struct {
@@ -88,15 +91,17 @@ func cmdSummary(out io.Writer, args []string) error {
 // summary prints the agents' counts and the panel's status. It writes no
 // state file and settles nothing: it surveys this machine alone and asks no
 // linked host, so a poll every few seconds costs no lock and no state write
-// here or on a host (decisions/0205). It writes only the panel status: its
-// command runs when it is due, and its last answer is kept under the state
-// root between runs.
+// here or on a host (decisions/0205). It counts the agents of the terminals
+// attached by hand as the state file holds them, unsettled. It writes only
+// the panel status: its command runs when it is due, and its last answer is
+// kept under the state root between runs.
 func (a *app) summary(ctx context.Context, asJSON bool, now time.Time) error {
-	report := a.core.SurveyLocal(ctx, a.projects)
-	if err := report.HostErr(); err != nil {
-		fmt.Fprintf(os.Stderr, "revier: warning: %v\n", err)
-	}
+	report := a.core.SurveyLocalAttached(ctx, a.projects)
 	s := summary{Agents: countAgents(a.core.Shown(report.Views))}
+	if err := cmp.Or(report.HostErr(), ctx.Err()); err != nil {
+		fmt.Fprintf(os.Stderr, "revier: warning: %v\n", err)
+		s.Error = err.Error()
+	}
 	if i := slices.IndexFunc(a.cfg.Statuses(), func(s core.Status) bool { return s.At == core.StatusPanel }); i >= 0 {
 		panel := a.panelStatus(ctx, a.cfg.Statuses()[i], now)
 		s.Panel = &panel
@@ -141,8 +146,8 @@ func printAgentSummary(out io.Writer, s summary) error {
 		texts[i] = seg.Text
 	}
 	line := strings.Join(texts, "  ")
-	if s.Panel.Stale {
-		line = strings.TrimSpace(line + " (stale)")
+	if s.Panel.Stale && line != "" {
+		line += " (stale)"
 	}
 	if line == "" {
 		return nil
@@ -210,15 +215,15 @@ func (a *app) panelStatus(ctx context.Context, s core.Status, now time.Time) pan
 	return answerOf(next)
 }
 
-// logPanel writes one line of the panel status, past the level openLog
-// gives `revier summary`, which keeps every other line of it out. A cache
-// that outlives the process keeps these lines to one per failure; nothing
-// else of the process logs while it runs.
+// logPanel writes one line of the panel status straight to the log's
+// handler, past the level openLog gives `revier summary`, which keeps every
+// other line of it out. The level stays where it is, so a line another
+// goroutine logs meanwhile is still kept out. A cache that outlives the
+// process keeps these lines to one per failure.
 func logPanel(ctx context.Context, level slog.Level, msg string, args ...any) {
-	was := logLevel.Level()
-	logLevel.Set(min(was, level))
-	defer logLevel.Set(was)
-	slog.Log(ctx, level, msg, args...)
+	r := slog.NewRecord(time.Now(), level, msg, 0)
+	r.Add(args...)
+	_ = slog.Default().Handler().Handle(ctx, r)
 }
 
 func answerOf(c panelCache) panelSummary {

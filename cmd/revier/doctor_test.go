@@ -602,8 +602,9 @@ func withPanel(t *testing.T, panel revier.ShellPanel) {
 }
 
 // doctor names a top-bar button that is installed and does not show as
-// written, and says nothing of one that is not installed or runs as
-// written. None of it is a problem: the exit status stays clean.
+// written, and says nothing of one that is not installed, runs as written or
+// that the user switched off. It advises no install that would refuse the
+// shell. None of it is a problem: the exit status stays clean.
 func TestDoctorNotesTheTopBarButton(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -622,6 +623,9 @@ func TestDoctorNotesTheTopBarButton(t *testing.T) {
 			[]string{"top-bar button: the shell says the extension is error"}},
 		{"user extensions off", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true, Loaded: revier.ShellPanelActive, UserExtensionsOff: true},
 			[]string{"top-bar button: the shell's settings switch off every extension of yours, so it does not show"}},
+		{"stale under user extensions off", hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Enabled: true, UserExtensionsOff: true},
+			[]string{"top-bar button: the shell's settings switch off every extension of yours, so it does not show"}},
+		{"switched off by the user", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true, Disabled: true, Loaded: "inactive"}, nil},
 		{"unreadable", hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, ReadErr: errors.New("no bus")}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

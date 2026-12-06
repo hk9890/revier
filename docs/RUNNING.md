@@ -403,8 +403,9 @@ press the key, on a lease, as
 Run `revier setup install` and `revier setup uninstall` on scratch files, with
 `$S` from the scratch configuration recipe. Set all four variables in the
 same shell, every time: `XDG_CURRENT_DESKTOP=none` makes the desktop keys and
-the top-bar button skipped parts, so nothing writes the shell's settings,
-which are dconf and which no variable moves; `XDG_DATA_HOME` keeps the
+the top-bar button skipped parts of status, install and uninstall, so nothing
+reads or writes the shell's settings, which are dconf and which no variable
+moves; `XDG_DATA_HOME` keeps the
 extension's files off the user's; and `XDG_CONFIG_HOME` moves wctl's rules
 files, which the extension then does not read. The rules part still needs the extension
 running: an install asks it whether it reads `rules.d`.
@@ -417,7 +418,7 @@ wctl rules path --dir            # must name $S/xdg/gnome-window-control/rules.d
 ./bin/revier setup install       # desktop keys and panel button skipped, so exit 4; revier.conf, the include, rules.d/revier.json
 ./bin/revier setup status        # each key written; ctrl+shift+t shadowed by kitty.conf:3
 wctl rules list                  # revier's 3 rules, SOURCE rules.d/revier.json
-./bin/revier setup uninstall     # kitty.conf as it was, rules.d/revier.json gone
+./bin/revier setup uninstall     # panel button skipped; kitty.conf as it was, rules.d/revier.json gone
 ```
 
 To try a generated map, run `revier setup install` in a lease, as

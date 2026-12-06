@@ -35,6 +35,10 @@ type ShellPanelState struct {
 	Files []ShellPanelFile `json:"files"`
 	// Enabled says the shell's settings enable the extension.
 	Enabled bool `json:"enabled"`
+	// Disabled says the shell's settings list the extension as switched
+	// off, as the shell's Extensions app does at the user's word. It wins
+	// over the list that enables it, so Enabled is then false.
+	Disabled bool `json:"disabled,omitempty"`
 	// Loaded is what the running shell says of the extension, unknown where
 	// no shell answers.
 	Loaded ShellPanelLoad `json:"loaded"`

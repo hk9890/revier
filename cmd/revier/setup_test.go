@@ -334,8 +334,13 @@ func TestSetupSkipsThePanelButtonWhereUserExtensionsAreOff(t *testing.T) {
 		t.Errorf("install: err %v, calls %v:\n%s", err, w.Calls, out)
 	}
 	w.Files, w.Enabled = hosttest.PanelFilesCurrent, true
-	if out, err := runSetup(t, a, "status"); err != nil || !strings.Contains(out, "! the shell's settings switch off every extension of yours") {
-		t.Errorf("status: err %v:\n%s", err, out)
+	if out, err := runSetup(t, a, "status"); err != nil || !strings.Contains(out, "! the shell's settings switch off every extension of yours") ||
+		strings.Contains(out, "next login") {
+		t.Errorf("status: err %v, want no next login:\n%s", err, out)
+	}
+	w.Files = hosttest.PanelFilesOld
+	if out, err := runSetup(t, a, "status"); err != nil || !strings.Contains(out, "- stale: ") || strings.Contains(out, "`revier setup install`") {
+		t.Errorf("status of old files: err %v, want no install advice:\n%s", err, out)
 	}
 	if _, err := runSetup(t, a, "uninstall"); err != nil || w.Files != hosttest.PanelFilesNone {
 		t.Errorf("uninstall: err %v, files %q", err, w.Files)

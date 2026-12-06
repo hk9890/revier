@@ -16,12 +16,15 @@ Each section is also the text of its release on the
   skips the button and exits 4.
 - **A button in the GNOME top bar shows how many agents wait for you and how
   many run.** It counts this machine's agents, refreshes every 10 seconds, and
-  a click opens the popup. It needs GNOME Shell 45 to 50. `revier setup
+  a click opens the popup. It shows `?` for the counts when this machine's
+  terminals cannot be listed. It needs GNOME Shell 45 to 50. `revier setup
   status` and `revier doctor` say whether the shell runs it, and `revier setup
-  uninstall` removes it.
+  uninstall` removes it, over ssh too.
 - **`revier summary` prints the counts of this machine's agents by state and
-  the answer of the `panel` status.** `--json` prints one line for a script.
-  It asks no linked host and changes no project, agent or setting.
+  the answer of the `panel` status.** The counts include the agents in
+  terminals you attached. `--json` prints one line for a script, with an
+  `error` field when the counts may leave agents out. It asks no linked host
+  and changes no project, agent or setting.
 - **A `[[status]]` at `panel` in `config.toml` shows beside the top-bar
   button.** Its command runs at most once per `every`.
 

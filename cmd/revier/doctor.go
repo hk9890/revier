@@ -401,18 +401,20 @@ var doctorPanel = func(ctx context.Context) revier.ShellPanel {
 
 // panelNotes is what doctor says of the top-bar button where it is
 // installed and is not as `revier setup install` leaves it, or does not
-// show: nothing where it is not installed, or where the read fails, which
-// `revier setup status` reports.
+// show: nothing where it is not installed, where the user switched it off,
+// or where the read fails, which `revier setup status` reports. Where the
+// shell loads no extension of the user's it does not advise an install,
+// which refuses that shell.
 func panelNotes(ctx context.Context, panel revier.ShellPanel) []string {
 	if panel == nil {
 		return nil
 	}
 	r, err := (&core.Core{ShellPanel: panel}).ShellPanelReport(ctx)
-	if err != nil || r.Status == core.ShellPanelMissing {
+	if err != nil || r.Status == core.ShellPanelMissing || r.State.Disabled {
 		return nil
 	}
 	var notes []string
-	if r.Status == core.ShellPanelStale {
+	if r.Status == core.ShellPanelStale && !r.State.UserExtensionsOff {
 		notes = append(notes, "top-bar button: not as this revier installs it; run revier setup install")
 	}
 	switch {

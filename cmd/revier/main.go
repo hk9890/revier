@@ -276,17 +276,18 @@ func openLog(args []string) {
 		cmd = args[0]
 	}
 	invoked = cmd
+	level := slog.LevelInfo
 	switch cmd {
 	case "list":
-		logLevel.Set(slog.LevelWarn)
+		level = slog.LevelWarn
 	case "summary":
-		logLevel.Set(logQuiet)
+		level = logQuiet
 	}
 	root, err := state.Root()
 	if err == nil {
 		events.Setup(root)
 		record.Setup(root, cmd)
-		err = logging.Setup(root, cmd, &logLevel)
+		err = logging.Setup(root, cmd, level)
 	}
 	if err != nil {
 		slog.SetDefault(slog.New(slog.DiscardHandler))
@@ -294,10 +295,7 @@ func openLog(args []string) {
 	}
 }
 
-// logLevel is the level of this process's log, which openLog sets, and
-// logQuiet one above every line slog writes.
-var logLevel slog.LevelVar
-
+// logQuiet is one level above every line slog writes.
 const logQuiet = slog.LevelError + 4
 
 // invoked is the command this process is running, as openLog read it. Only

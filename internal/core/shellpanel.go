@@ -36,11 +36,11 @@ const (
 	// ShellPanelCurrent: every file holds what this revier writes, and the
 	// shell's settings enable the extension.
 	ShellPanelCurrent ShellPanelStatus = "current"
-	// ShellPanelStale: a file is there or the settings enable the
-	// extension, and not all of it is current. `revier setup install`
-	// writes the files and enables it.
+	// ShellPanelStale: a file is there or the settings name the extension,
+	// enabled or switched off, and not all of it is current. `revier setup
+	// install` writes the files and enables it.
 	ShellPanelStale ShellPanelStatus = "stale"
-	// ShellPanelMissing: no file, and the settings do not enable it.
+	// ShellPanelMissing: no file, and the settings do not name it.
 	ShellPanelMissing ShellPanelStatus = "missing"
 )
 
@@ -59,9 +59,11 @@ func (r ShellPanelReport) FilesCurrent() bool {
 
 // NextLogin reports whether the extension the settings enable is one the
 // running shell has not read, or read an older copy of: it shows as written
-// from the next login.
+// from the next login. Settings that switch off every extension of the
+// user's keep it from showing at any login.
 func (r ShellPanelReport) NextLogin() bool {
-	return r.State.Enabled && (r.State.Loaded == revier.ShellPanelUnknown || r.State.LoadedOld)
+	return r.State.Enabled && !r.State.UserExtensionsOff &&
+		(r.State.Loaded == revier.ShellPanelUnknown || r.State.LoadedOld)
 }
 
 // ShellPanelAction is what install or uninstall does to the extension.
@@ -120,7 +122,7 @@ func shellPanelReport(host string, state revier.ShellPanelState) ShellPanelRepor
 	switch {
 	case r.FilesCurrent() && state.Enabled:
 		r.Status = ShellPanelCurrent
-	case state.Enabled || slices.ContainsFunc(state.Files, func(f revier.ShellPanelFile) bool { return f.Exists }):
+	case state.Enabled || state.Disabled || slices.ContainsFunc(state.Files, func(f revier.ShellPanelFile) bool { return f.Exists }):
 		r.Status = ShellPanelStale
 	}
 	return r
@@ -148,7 +150,8 @@ func (c *Core) PlanInstallShellPanel(ctx context.Context) (ShellPanelPlan, error
 }
 
 // PlanUninstallShellPanel is what uninstall does: it disables the extension
-// and deletes its directory wherever anything of it is left.
+// and deletes its directory wherever anything of it is left, an entry in
+// either list of the shell's settings included.
 func (c *Core) PlanUninstallShellPanel(ctx context.Context) (ShellPanelPlan, error) {
 	report, err := c.ShellPanelReport(ctx)
 	if err != nil {

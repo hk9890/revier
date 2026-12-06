@@ -19,9 +19,9 @@ func printPanelReport(w io.Writer, r core.ShellPanelReport) {
 	case r.Status == core.ShellPanelMissing:
 		_, _ = fmt.Fprintf(w, "  - not installed: no %s\n", dir)
 	case !r.FilesCurrent():
-		_, _ = fmt.Fprintf(w, "  - stale: %s does not hold the extension this revier writes; `revier setup install` rewrites it\n", dir)
+		_, _ = fmt.Fprintf(w, "  - stale: %s does not hold the extension this revier writes%s\n", dir, installAdvice(r, "rewrites it"))
 	default:
-		_, _ = fmt.Fprintln(w, "  - stale: the shell's settings do not enable the extension; `revier setup install` enables it")
+		_, _ = fmt.Fprintf(w, "  - stale: the shell's settings do not enable the extension%s\n", installAdvice(r, "enables it"))
 	}
 	if r.Status != core.ShellPanelMissing {
 		printPanelLoad(w, r)
@@ -29,6 +29,16 @@ func printPanelReport(w io.Writer, r core.ShellPanelReport) {
 	if r.State.UserExtensionsOff {
 		_, _ = fmt.Fprintln(w, "  ! the shell's settings switch off every extension of yours, so the button does not show")
 	}
+}
+
+// installAdvice is what `revier setup install` does to a stale extension, or
+// nothing where the shell loads no extension of the user's: the install
+// refuses that shell.
+func installAdvice(r core.ShellPanelReport, does string) string {
+	if r.State.UserExtensionsOff {
+		return ""
+	}
+	return "; `revier setup install` " + does
 }
 
 // printPanelLoad says what the running shell does with the extension that

@@ -15,6 +15,8 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/ledger"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/statusrun"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -227,15 +229,31 @@ func TestSummaryOutOfTimeKeepsThePanelStatusAsItWas(t *testing.T) {
 	}
 }
 
+// midLine logs a WARN line of another kind while the handler writes its
+// first line, as a goroutine that logs while the panel's line is written
+// does.
+type midLine struct {
+	slog.Handler
+	done bool
+}
+
+func (h *midLine) Handle(ctx context.Context, r slog.Record) error {
+	if !h.done {
+		h.done = true
+		slog.Warn("probe", "err", "dropped mid line")
+	}
+	return h.Handler.Handle(ctx, r)
+}
+
 // openLog keeps every line of `revier summary` out of the log but the panel
 // status's: one WARN when its error changes, and one recovered line with the
-// error and when it last failed.
+// error and when it last failed. A line another goroutine logs while the
+// panel's is written stays out too.
 func TestSummaryLogsThePanelStatusAlone(t *testing.T) {
 	var b strings.Builder
 	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&b, &slog.HandlerOptions{Level: &logLevel})))
-	logLevel.Set(logQuiet)
-	t.Cleanup(func() { slog.SetDefault(previous); logLevel.Set(slog.LevelInfo) })
+	slog.SetDefault(slog.New(&midLine{Handler: slog.NewJSONHandler(&b, &slog.HandlerOptions{Level: logQuiet})}))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	a := summaryApp(t, panelConfig)
 	var failure error
@@ -262,8 +280,48 @@ func TestSummaryLogsThePanelStatusAlone(t *testing.T) {
 	if r := lines[1]; r["was"] != "exit status 1: no token" || r["failures"] != 2.0 || r["last_failed"] != at.Add(statusrun.Every).Format(time.RFC3339) {
 		t.Errorf("recovered = %v", r)
 	}
-	if logLevel.Level() != logQuiet {
-		t.Errorf("level after = %v, want it back at %v", logLevel.Level(), logQuiet)
+}
+
+// A host here that did not list puts its error in the JSON, so the bar
+// shows the counts as unknown and not as sure zeros. With none the field is
+// left out.
+func TestSummarySaysWhyTheCountsMayLeaveAgentsOut(t *testing.T) {
+	a := summaryApp(t, "")
+	if got := summaryJSON(t, a, time.Now()); got["error"] != nil {
+		t.Errorf("error = %v with every host listed, want none", got["error"])
+	}
+	a.core.Runtime.(*hosttest.FakeRuntime).SetInstancesErr(errors.New("kitty: no answer on the socket"))
+	got := summaryJSON(t, a, time.Now())
+	if e, _ := got["error"].(string); !strings.Contains(e, "kitty: no answer on the socket") {
+		t.Errorf("error = %v, want the host's", got["error"])
+	}
+}
+
+// A panel status whose first run failed has no answer to mark stale, and
+// prints no second line.
+func TestSummaryPrintsNoStaleMarkWithNoAnswer(t *testing.T) {
+	a := summaryApp(t, panelConfig)
+	panelRuns(t, func() ([]statusrun.Segment, error) { return nil, errors.New("exit status 1") })
+	out := output(t, a, func() error { return a.summary(t.Context(), false, time.Now()) })
+	if out != "attention 1  running 2  idle 1  unknown 1\n" {
+		t.Errorf("summary = %q, want the counts alone", out)
+	}
+}
+
+// The agent of a terminal attached by hand counts, as revier list lists it,
+// read from the state file and settled by nothing.
+func TestSummaryCountsAnAttachedAgent(t *testing.T) {
+	a := summaryApp(t, "")
+	rt := a.core.Runtime.(*hosttest.FakeRuntime)
+	ref := rt.AddInstance(revier.Instance{Title: "scratch", Panels: []revier.Panel{{ID: "9", Title: "claude ask attached"}}})
+	st := state.State{Attached: map[revier.ProjectName][]revier.TargetRef{"demo": {ref}}}
+	if err := st.Save(a.stateRoot); err != nil {
+		t.Fatal(err)
+	}
+	a.core.Ledger = ledger.File{Root: a.stateRoot}
+	got := summaryJSON(t, a, time.Now())
+	if c := got["agents"].(map[string]any); c["attention"] != 2.0 {
+		t.Errorf("agents = %v, want the attached one counted", c)
 	}
 }
 

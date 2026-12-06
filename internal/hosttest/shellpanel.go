@@ -29,6 +29,9 @@ type FakeShellPanel struct {
 	// Files is PanelFilesNone, PanelFilesCurrent or PanelFilesOld.
 	Files   string
 	Enabled bool
+	// Disabled is the extension switched off in the shell's settings,
+	// which reads as not enabled whatever Enabled is.
+	Disabled bool
 	// Loaded is what the shell says of the extension; empty is
 	// revier.ShellPanelUnknown.
 	Loaded revier.ShellPanelLoad
@@ -44,7 +47,7 @@ func (f *FakeShellPanel) Name() string { return "fake-shell" }
 
 func (f *FakeShellPanel) Read(context.Context) (revier.ShellPanelState, error) {
 	state := revier.ShellPanelState{
-		Dir: FakePanelDir, Enabled: f.Enabled, UserExtensionsOff: f.UserExtensionsOff,
+		Dir: FakePanelDir, Enabled: f.Enabled && !f.Disabled, Disabled: f.Disabled, UserExtensionsOff: f.UserExtensionsOff,
 		Loaded: cmp.Or(f.Loaded, revier.ShellPanelUnknown), LoadedOld: f.LoadedOld,
 	}
 	for _, name := range FakePanelFiles {
@@ -97,7 +100,7 @@ func (f *FakeShellPanelWriter) Enable(context.Context) error {
 	if err := f.call("enable"); err != nil {
 		return err
 	}
-	f.Enabled = true
+	f.Enabled, f.Disabled = true, false
 	if f.known() {
 		f.Loaded = revier.ShellPanelActive
 	}
@@ -108,7 +111,7 @@ func (f *FakeShellPanelWriter) Disable(context.Context) error {
 	if err := f.call("disable"); err != nil {
 		return err
 	}
-	f.Enabled = false
+	f.Enabled, f.Disabled = false, false
 	if f.known() {
 		f.Loaded = "inactive"
 	}

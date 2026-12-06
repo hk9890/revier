@@ -274,3 +274,25 @@ func TestFocusNamesTheWindowHostThatDidNotAnswer(t *testing.T) {
 		t.Errorf("err = %v, want it told apart from a window the host does list", err)
 	}
 }
+
+// SurveyLocalAttached lists the agent of a terminal attached by hand, as
+// the state holds it, where SurveyLocal leaves it to a surface's settle, and
+// writes nothing to the state.
+func TestSurveyLocalAttachedListsTheAttachedAgent(t *testing.T) {
+	c, rt, wm, projects := openDesktop(t, revier.StatusAttention)
+	_, attached := attachScratch(t, c, rt, wm)
+	l := attachments(attached)
+	c.Ledger = l
+	has := func(r core.Report) bool {
+		return slices.ContainsFunc(r.Views[0].Agents, func(a revier.AgentView) bool { return a.Panel == "9" })
+	}
+	if has(c.SurveyLocal(t.Context(), projects)) {
+		t.Error("SurveyLocal lists the attached agent, want it left to the settle")
+	}
+	if !has(c.SurveyLocalAttached(t.Context(), projects)) {
+		t.Error("SurveyLocalAttached does not list the attached agent")
+	}
+	if len(l.writes) != 0 {
+		t.Errorf("state writes = %v, want none", l.writes)
+	}
+}

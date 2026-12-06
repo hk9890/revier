@@ -158,30 +158,34 @@ export default class RevierExtension extends Extension {
     }
 
     // _end drops the running summary: its read stops, so the shell lets go
-    // of the pipe and the subprocess, and timeout is killed. A run that
-    // lasts HUNG_SECONDS has had its group killed by timeout already.
+    // of the pipe and the subprocess, and timeout gets SIGTERM, which it
+    // passes on to its process group and follows with a kill after -k's
+    // wait. A SIGKILL would end timeout alone and leave the group running.
+    // A run that lasts HUNG_SECONDS has had its group killed by timeout
+    // already.
     _end() {
         this._procCancellable?.cancel();
-        this._proc?.force_exit();
+        this._proc?.send_signal(15);
         this._proc = this._procCancellable = null;
     }
 
-    // _show draws a summary, and '?' for none: the command failed or printed
-    // no summary.
+    // _show draws a summary, and '?' for the counts where there is none or
+    // its error says they may leave agents out: the command failed, printed
+    // no summary, or a host here did not list.
     _show(summary) {
         this._segments.destroy_all_children();
-        const agents = summary?.agents;
-        if (!agents) {
+        const agents = summary?.error ? null : summary?.agents;
+        if (agents) {
+            this._attention.text = String(agents.attention);
+            this._attention.visible = agents.attention > 0;
+            this._running.text = String(agents.running);
+            this._runningLabel.visible = true;
+        } else {
             this._attention.visible = false;
             this._running.text = '?';
             this._runningLabel.visible = false;
-            return;
         }
-        this._attention.text = String(agents.attention);
-        this._attention.visible = agents.attention > 0;
-        this._running.text = String(agents.running);
-        this._runningLabel.visible = true;
-        const panel = summary.panel;
+        const panel = summary?.panel;
         for (const seg of panel?.segments ?? []) {
             const classes = ['revier-segment'];
             if (LEVEL_CLASS[seg.level])
