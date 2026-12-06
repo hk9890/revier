@@ -185,3 +185,16 @@ func TestContractHomesWritesEveryPathUnderTheHomeFromTilde(t *testing.T) {
 		t.Errorf("ContractHomes = %q, want %q", got, want)
 	}
 }
+
+// A path is contracted where it starts a word: after a blank, a quote, an
+// equals sign or a colon. The home inside a URL or deeper in another path
+// is no path under the home, and stays as it is.
+func TestContractHomesLeavesTheHomeInsideAURLOrAnotherPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	text := `clone file://` + home + `/repo.git into "` + home + `/a" path=` + home + `/b open ` + home + `/c:` + home + `/d moved /mnt/old` + home + `/x`
+	want := `clone file://` + home + `/repo.git into "~/a" path=~/b open ~/c:~/d moved /mnt/old` + home + `/x`
+	if got := config.ContractHomes(text); got != want {
+		t.Errorf("ContractHomes = %q, want %q", got, want)
+	}
+}
