@@ -58,3 +58,42 @@ func DecodeRules(raw []byte) ([]revier.WindowRule, error) { return decodeRules(r
 
 // EncodeRules exposes the bytes WriteOwn writes for rules.
 func EncodeRules(rules []revier.WindowRule) ([]byte, error) { return encodeRules(rules) }
+
+// SetRunner replaces the commands of the panel extension's reader and
+// writer.
+func (p *Panel) SetRunner(fn func(ctx context.Context, bin string, args ...string) ([]byte, error)) {
+	p.run = fn
+}
+
+// PanelReadOnly exposes the guard between Panel and the commands that
+// write, and PanelWriterAllows the one PanelWriter's writes run under.
+func PanelReadOnly(bin string, args []string) error {
+	return panelCommand(readPanelCommands, bin, args)
+}
+
+func PanelWriterAllows(bin string, args []string) error {
+	return panelCommand(writePanelCommands, bin, args)
+}
+
+// PanelEnv exposes what each panel command adds to the environment.
+func PanelEnv(bin string) []string { return panelEnv(bin) }
+
+// PanelUUID is the extension's uuid, and ExtensionFile one file of it as
+// revier writes it.
+const PanelUUID = panelUUID
+
+func ExtensionFile(name string) ([]byte, error) { return extension.ReadFile("extension/" + name) }
+
+// PanelVersion is the version-name of the embedded metadata.json.
+func PanelVersion() (string, error) { return panelVersion() }
+
+// ExtensionFiles is the name of each file of the extension, in the order
+// revier writes them.
+func ExtensionFiles() ([]string, error) {
+	files, err := panelFiles()
+	names := make([]string, len(files))
+	for i, f := range files {
+		names[i] = f.name
+	}
+	return names, err
+}

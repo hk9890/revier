@@ -3,7 +3,8 @@
 GNOME is the window host. Through it, revier lists the desktop's windows,
 raises, places and closes them, and reads which one has the focus. A target
 can then be any desktop window: an editor, a browser page, a diff viewer.
-revier also writes its desktop keys into GNOME, and the popup needs it.
+revier also writes its desktop keys into GNOME, puts a button in its top bar,
+and the popup needs it.
 
 ## What you need
 
@@ -11,8 +12,9 @@ revier also writes its desktop keys into GNOME, and the popup needs it.
   switched on, and its command `wctl` 0.23.0 or later on your PATH. GNOME
   gives no window list to an outside program; `wctl` does. The popup's
   window rules need `wctl` 0.24.0 and extension 24 or later.
-- `revier` on the PATH of a login shell. Each desktop key runs it through
-  `sh -lc`.
+- `revier` on the PATH of a login shell. Each desktop key and the top-bar
+  button run it through `sh -lc`.
+- For the top-bar button, GNOME Shell 45 to 50.
 
 revier uses GNOME when `XDG_CURRENT_DESKTOP` names GNOME (or is not set) and
 `wctl version --json` names a running extension. Else it does what
@@ -69,6 +71,55 @@ hide it when another window takes the focus or the overview opens.
   question the popup showed, such as the help or a delete, still waits for
   you.
 
+## The top-bar button
+
+`revier setup install` also installs a GNOME Shell extension and switches it
+on. GNOME reads a new
+extension only at login: log out and in to see the button, and again after
+an install that changed its files. `revier setup status` says whether the
+shell runs it, and whether it holds an older copy.
+
+The button shows, from left to right:
+
+- An amber badge with the count of agents that wait for you. It is hidden at
+  0.
+- The count of agents that run, and the word `running`.
+- The segments of your `[[status]]` at `panel`, each in its level's colour,
+  greyed while the last run failed.
+
+It refreshes every 10 seconds, from `revier summary --json`. It counts this
+machine's agents alone, those in terminals you attached included, not a
+linked project's: a linked host would cost an ssh round trip on every
+refresh. It shows `?` when `revier summary` fails or does not answer within
+25 seconds, for example when `revier` is not on the login shell's PATH, or
+your shell profile waits for input. It also shows `?` for the counts when
+`revier summary` cannot list this machine's terminals, for example when
+kitty does not answer, and says why in the `error` field of its JSON.
+
+A click, a tap, or Enter on the button runs `revier popup`, as the desktop
+key does. The button has no menu and no options.
+
+To show a status beside it, declare it in `config.toml`:
+
+```toml
+[[status]]
+at    = "panel"
+run   = ["usage-limits", "--json"]
+every = "2m"
+```
+
+See [Statuses](../extending/status.md#places).
+
+- If GNOME's settings switch off all your extensions, or no GNOME Shell runs
+  in the session, for example over ssh, install skips the button and exits 4.
+- If you switch the button off in the Extensions app, it stays off:
+  `revier setup install` updates its files and leaves it off. Switch it on
+  in the Extensions app.
+- `revier setup uninstall` switches it off and deletes its directory. The
+  button leaves the bar at once. The uninstall needs no running GNOME
+  Shell, so it also works over ssh. From a session of another desktop it
+  skips the button.
+
 ## Windows that open late
 
 Many applications open their window a while after the command starts. revier
@@ -97,5 +148,5 @@ To give a project a window no target describes, focus it and run
 On another desktop, or with no display, a target with only a
 `[target.window]` part is unavailable, and a target that also has a
 `[target.runtime]` part uses that. `revier attach` and `revier popup` do not
-work, and `revier setup` writes no desktop keys and no rules. Workspaces,
-agent state and the TUI in a terminal still work.
+work, and `revier setup` writes no desktop keys, no rules and no top-bar
+button. Workspaces, agent state and the TUI in a terminal still work.

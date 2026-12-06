@@ -1,11 +1,7 @@
 package tui
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -15,8 +11,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/logging"
-	"github.com/hk9890/revier/internal/plain"
-	"github.com/hk9890/revier/internal/procgroup"
+	"github.com/hk9890/revier/internal/statusrun"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -30,11 +25,6 @@ const (
 	// No status runs more often than config.MinStatusEvery, so a beat of
 	// that length finds each one at most a beat late.
 	statusBeat = 5 * time.Second
-	// statusEvery is the wait of a status that names none.
-	statusEvery = time.Minute
-	// statusTimeout ends a run that has not answered: a command that hangs
-	// must not keep the place from ever being run again.
-	statusTimeout = 5 * time.Second
 	// statusTitle heads the pane's section when the status names none.
 	statusTitle = "Info"
 
@@ -43,14 +33,6 @@ const (
 	// columns hold a word and a mark, which reads as noise on the rule.
 	minStatusCut = 8
 )
-
-// segment is one piece of a status, coloured by its own level: the 5-hour
-// window red beside a 7-day window that is not. It carries a level and no
-// colour, so the theme and NO_COLOR stay in charge.
-type segment struct {
-	Text  string `json:"text"`
-	Level string `json:"level"`
-}
 
 // statusKey names one place's result: a place, and for a place in the pane,
 // the project it ran for.
@@ -65,7 +47,7 @@ type statusKey struct {
 // since then that failed: the answer stays, dimmed, rather than the place
 // going blank.
 type statusResult struct {
-	segments []segment
+	segments []statusrun.Segment
 	from     core.Status
 	stale    bool
 }
@@ -96,7 +78,7 @@ type statusBeatMsg struct{}
 type statusMsg struct {
 	key      statusKey
 	ran      core.Status
-	segments []segment
+	segments []statusrun.Segment
 	err      error
 }
 
@@ -134,8 +116,11 @@ func (m Model) firstBeat() tea.Cmd {
 	return tea.Batch(m.runDue(), statusTick())
 }
 
+// anyStatus reports a status the surface runs. The panel's is left out: the
+// top bar's extension runs it through `revier summary`, and the surface draws
+// it nowhere.
 func (m Model) anyStatus() bool {
-	if len(m.status.config) > 0 {
+	if slices.ContainsFunc(m.status.config, onSurface) {
 		return true
 	}
 	for _, p := range m.projects {
@@ -145,6 +130,8 @@ func (m Model) anyStatus() bool {
 	}
 	return false
 }
+
+func onSurface(s core.Status) bool { return s.At != core.StatusPanel }
 
 func statusTick() tea.Cmd {
 	return tea.Tick(statusBeat, func(time.Time) tea.Msg { return statusBeatMsg{} })
@@ -186,7 +173,7 @@ func (m *Model) runDue() tea.Cmd {
 	due := func(key statusKey, s core.Status, env []string) {
 		every := s.Every
 		if every == 0 {
-			every = statusEvery
+			every = statusrun.Every
 		}
 		if m.status.running[key.at] {
 			return
@@ -199,7 +186,7 @@ func (m *Model) runDue() tea.Cmd {
 		cmds = append(cmds, runStatus(key, s, env))
 	}
 	for _, s := range m.status.config {
-		if !s.At.OfProject() {
+		if onSurface(s) && !s.At.OfProject() {
 			due(statusKey{at: s.At}, s, nil)
 		}
 	}
@@ -229,9 +216,7 @@ func projectEnv(p core.Project) []string {
 	return env
 }
 
-// runStatus runs one command. Like an agent probe, it runs in its own
-// process group, and the timeout ends the whole group: a child the command
-// started would otherwise hold the output open past it.
+// runStatus runs one command through statusrun.Run.
 //
 // It logs "status" through logging.Poll, keyed by place and project, when
 // the run failed or took 500 ms or more (slow true, at most once a minute
@@ -245,23 +230,10 @@ func projectEnv(p core.Project) []string {
 func runStatus(key statusKey, s core.Status, env []string) tea.Cmd {
 	return func() tea.Msg {
 		start := time.Now()
-		ctx, cancel := context.WithTimeout(context.Background(), statusTimeout)
-		defer cancel()
-		var out, errb bytes.Buffer
-		c := procgroup.CommandContext(ctx, s.Run[0], s.Run[1:]...)
-		c.Env = append(os.Environ(), env...)
-		c.Stdout, c.Stderr = &out, &errb
-		err := procgroup.Run(c)
-		switch {
-		case err == nil:
-		case ctx.Err() != nil:
-			err = fmt.Errorf("timed out after %s", statusTimeout)
-		default:
-			err = procgroup.Failed(err, errb.Bytes())
-		}
+		segments, err := statusrun.Run(context.Background(), s.Run, "", env)
 		logging.Poll(strings.TrimSpace("status "+string(key.at)+" "+string(key.project)), "status", start, err,
 			"at", key.at, "project", key.project)
-		return statusMsg{key: key, ran: s, segments: parseStatus(out.Bytes()), err: err}
+		return statusMsg{key: key, ran: s, segments: segments, err: err}
 	}
 }
 
@@ -277,34 +249,6 @@ func (m *Model) takeStatus(msg statusMsg) {
 		return
 	}
 	m.status.results[msg.key] = statusResult{segments: msg.segments, from: msg.ran}
-}
-
-// parseStatus reads what a command printed: a JSON list of segments, one JSON
-// segment, or plain text, whose every line is a segment with no level.
-func parseStatus(out []byte) []segment {
-	var segs []segment
-	if err := json.Unmarshal(out, &segs); err != nil {
-		var one segment
-		if json.Unmarshal(out, &one) == nil {
-			segs = []segment{one}
-		} else {
-			segs = nil
-			for line := range strings.Lines(string(out)) {
-				if strings.TrimSpace(line) != "" {
-					segs = append(segs, segment{Text: line})
-				}
-			}
-		}
-	}
-	kept := segs[:0]
-	for _, s := range segs {
-		// The command's colours are not the theme's.
-		s.Text = plain.Line(s.Text)
-		if s.Text != "" {
-			kept = append(kept, s)
-		}
-	}
-	return kept
 }
 
 // statusAt is what a place shows: the screen's for the rule, the project's

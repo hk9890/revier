@@ -1,7 +1,7 @@
 // Package testenv keeps a test binary off the user's own revier files: the
 // configuration, the state, the ssh configuration a link is checked
-// against, and the kitty configuration and the window rules `revier setup`
-// writes. A package whose code reaches any of them calls Run from its
+// against, and the kitty configuration, the window rules and the panel
+// extension `revier setup` writes. A package whose code reaches any of them calls Run from its
 // TestMain; see docs/TESTING.md. NoTools keeps one test off the tools on the
 // PATH, and NoServiceManager off the user's service manager. ShortName names
 // a live test's socket.
@@ -25,12 +25,13 @@ import (
 const noHosts = "[hosts]\nruntime = [\"none\"]\nwindow = [\"none\"]\n"
 
 // Run runs the tests with REVIER_CONFIG_HOME, REVIER_STATE_HOME,
-// REVIER_SSH_CONFIG, KITTY_CONFIG_DIRECTORY and XDG_CONFIG_HOME pointing into
-// one scratch directory, and returns the exit code for os.Exit. kitty's
-// variable and XDG_CONFIG_HOME are the ones of other tools set here: the
-// user's kitty directory and wctl's rules file are often links into a
-// dotfiles repository, and a test that wrote through one would change a
-// tracked file. A test sets its own with t.Setenv, which wins. One that
+// REVIER_SSH_CONFIG, KITTY_CONFIG_DIRECTORY, XDG_CONFIG_HOME and
+// XDG_DATA_HOME pointing into one scratch directory, and returns the exit
+// code for os.Exit. kitty's variable and the two XDG ones are the ones of
+// other tools set here: the user's kitty directory and wctl's rules file are
+// often links into a dotfiles repository, and a test that wrote through one
+// would change a tracked file; a test that wrote the panel extension under
+// the user's own data directory would add a button to the user's top bar. A test sets its own with t.Setenv, which wins. One that
 // forgets writes into the scratch directory, and Run fails the binary and
 // names what was written.
 func Run(m *testing.M) int {
@@ -48,10 +49,11 @@ func Run(m *testing.M) int {
 	_ = os.Setenv("REVIER_SSH_CONFIG", filepath.Join(dir, "ssh_config"))
 	_ = os.Setenv("KITTY_CONFIG_DIRECTORY", filepath.Join(dir, "kitty"))
 	_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "xdg"))
+	_ = os.Setenv("XDG_DATA_HOME", filepath.Join(dir, "xdg-data"))
 
 	code := m.Run()
 	if written := writtenSince(dir, config); len(written) > 0 {
-		fmt.Fprintf(os.Stderr, "FAIL: a test wrote outside its own roots; give it a t.Setenv of REVIER_CONFIG_HOME, REVIER_STATE_HOME, REVIER_SSH_CONFIG, KITTY_CONFIG_DIRECTORY or XDG_CONFIG_HOME:\n\t%s\n", strings.Join(written, "\n\t"))
+		fmt.Fprintf(os.Stderr, "FAIL: a test wrote outside its own roots; give it a t.Setenv of REVIER_CONFIG_HOME, REVIER_STATE_HOME, REVIER_SSH_CONFIG, KITTY_CONFIG_DIRECTORY, XDG_CONFIG_HOME or XDG_DATA_HOME:\n\t%s\n", strings.Join(written, "\n\t"))
 		return 1
 	}
 	return code

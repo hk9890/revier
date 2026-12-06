@@ -16,6 +16,15 @@ doc reads what it already did.
 - A remote project's operations run in the revier on its host, and log there.
 - `revier list` logs only `WARN` and `ERROR`: a surface with a linked project
   runs it on that host every refresh.
+- `revier summary` writes only the lines of its panel status, and no `command`
+  line: the top bar runs it every 10 seconds, each time as a new process. Read
+  a probe, host or configuration failure from the TUI's lines or `revier
+  doctor`.
+- The panel status writes one `WARN` `summary: panel status` each time its
+  `err` differs from the run before, so an error that comes back after
+  another one writes again; then one `INFO` `summary: panel status:
+  recovered`. The call-site comments in `cmd/revier/summary.go` name the
+  fields of both.
 - The TUI's logs screen (alt+l) lists the `WARN` and `ERROR` lines of the days
   kept, newest first (`internal/logging.Read`). It writes nothing to the log,
   and counts the lines it cannot decode on its rule.

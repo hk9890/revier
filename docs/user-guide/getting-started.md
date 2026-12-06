@@ -106,8 +106,8 @@ run-or-raise. From another directory, run `revier open demo`. On hc,
 ## Install the desktop keys
 
 `revier setup install` writes revier's keys into GNOME's keyboard shortcuts,
-its terminal keys into kitty, and the rules that size the popup's window. See
-what an install changes first:
+its terminal keys into kitty, the rules that size the popup's window, and a
+button in GNOME's top bar. See what an install changes first:
 
 ```
 $ revier setup install --dry-run
@@ -127,6 +127,10 @@ terminal keys:
 
 popup rules:
   > /home/you/.config/gnome-window-control/rules.d/revier.json would be written with revier's 3 rules
+
+panel button:
+  > /home/you/.local/share/gnome-shell/extensions/revier@hk9890.github.io would be written with revier's extension
+  > the extension would be enabled in the shell's settings
 ```
 
 `revier: popup` is the **trigger key**. It opens the popup: the TUI in a
@@ -140,6 +144,8 @@ Do one of these:
 
 `revier setup uninstall` removes only what revier wrote. Run `revier setup
 install` again after you change a key in a project or in `config.toml`.
+Log out and in after the first install to see the
+[top-bar button](integrations/gnome.md#the-top-bar-button).
 
 ## Go to a target and back
 

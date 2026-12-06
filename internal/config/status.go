@@ -63,7 +63,7 @@ func statusOf(t StatusTable, inProject bool) (core.Status, error) {
 		return core.Status{}, fmt.Errorf("status %q: at is one of %s", t.At, placeList())
 	}
 	if inProject && !at.OfProject() {
-		return core.Status{}, fmt.Errorf("status %q: stands over the whole screen, so only config.toml declares it", t.At)
+		return core.Status{}, fmt.Errorf("status %q: is not in a project's pane, so only config.toml declares it", t.At)
 	}
 	if t.Title != "" && at != core.StatusProject {
 		return core.Status{}, fmt.Errorf("status %q: title names a section of the pane, and only status %q has one", t.At, core.StatusProject)

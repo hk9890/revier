@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // A message of several lines carries its label on the first line only: the
@@ -588,5 +590,61 @@ func TestDoctorNotesAFileThatReplacesTheAssistant(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "built-in") {
 		t.Errorf("no such file, so no note:\n%s", out.String())
+	}
+}
+
+// withPanel makes doctor read panel as this machine's top-bar button.
+func withPanel(t *testing.T, panel revier.ShellPanel) {
+	t.Helper()
+	previous := doctorPanel
+	doctorPanel = func(context.Context) revier.ShellPanel { return panel }
+	t.Cleanup(func() { doctorPanel = previous })
+}
+
+// doctor names a top-bar button that is installed and does not show as
+// written, and says nothing of one that is not installed, runs as written or
+// that the user switched off. It advises no install that would refuse the
+// shell. None of it is a problem: the exit status stays clean.
+func TestDoctorNotesTheTopBarButton(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		panel hosttest.FakeShellPanel
+		want  []string
+	}{
+		{"not installed", hosttest.FakeShellPanel{}, nil},
+		{"running", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true, Loaded: revier.ShellPanelActive}, nil},
+		{"stale files", hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Enabled: true, Loaded: revier.ShellPanelActive},
+			[]string{"top-bar button: not as this revier installs it; run revier setup install"}},
+		{"not read yet", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true},
+			[]string{"top-bar button: shows from the next login"}},
+		{"an older copy running", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true, Loaded: revier.ShellPanelActive, LoadedOld: true},
+			[]string{"top-bar button: the shell read an older copy; log out and in to run this one"}},
+		{"an error", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true, Loaded: "error"},
+			[]string{"top-bar button: the shell says the extension is error"}},
+		{"user extensions off", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true, Loaded: revier.ShellPanelActive, UserExtensionsOff: true},
+			[]string{"top-bar button: the shell's settings switch off every extension of yours, so it does not show"}},
+		{"stale under user extensions off", hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Enabled: true, UserExtensionsOff: true},
+			[]string{"top-bar button: the shell's settings switch off every extension of yours, so it does not show"}},
+		{"switched off by the user", hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true, Disabled: true, Loaded: "inactive"}, nil},
+		{"unreadable", hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, ReadErr: errors.New("no bus")}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configRoot(t, "", map[string]string{"sound.toml": sound})
+			panel := tc.panel
+			withPanel(t, &panel)
+			var out strings.Builder
+			if err := cmdDoctor(&out, nil); err != nil {
+				t.Fatalf("cmdDoctor = %v, want a clean exit:\n%s", err, out.String())
+			}
+			var got []string
+			for line := range strings.Lines(out.String()) {
+				if strings.HasPrefix(line, "top-bar button:") {
+					got = append(got, strings.TrimSuffix(line, "\n"))
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("notes = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

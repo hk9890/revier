@@ -13,6 +13,7 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/statusrun"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -42,7 +43,7 @@ func forgetRuns(m Model) Model {
 }
 
 // answer is a status command's answer as the run delivers it.
-func answer(m Model, key statusKey, err error, segs ...segment) Model {
+func answer(m Model, key statusKey, err error, segs ...statusrun.Segment) Model {
 	ran, _ := m.statusOfPlace(key.at, key.project)
 	next, _ := m.Update(statusMsg{key: key, ran: ran, segments: segs, err: err})
 	return next.(Model)
@@ -73,39 +74,11 @@ var (
 	errFailed  = errors.New("exit status 1")
 )
 
-// A command may print a JSON list of segments, one JSON segment, or plain
-// text, of which every line that holds anything is a segment. Its escape
-// sequences and control characters do not reach the frame, and a segment
-// with no text is dropped.
-func TestStatusParsesWhatACommandPrints(t *testing.T) {
-	for _, c := range []struct {
-		name string
-		out  string
-		want []segment
-	}{
-		{"a list", `[{"text":"5h 40%","level":"critical"},{"text":"7d 12%"}]`,
-			[]segment{{Text: "5h 40%", Level: "critical"}, {Text: "7d 12%"}}},
-		{"one segment", `{"text":"main","level":"warning"}`, []segment{{Text: "main", Level: "warning"}}},
-		{"plain text", "first\n\n  \nsecond\n", []segment{{Text: "first"}, {Text: "second"}}},
-		{"escapes stripped", "\x1b[31mred\x1b[0m\x07 text\r\n", []segment{{Text: "red text"}}},
-		{"a tab is a space", "branch\tmain\n", []segment{{Text: "branch main"}}},
-		{"a C1 introducer stripped", "a\u009b31mb", []segment{{Text: "a31mb"}}},
-		{"empty text dropped", `[{"text":""},{"text":"kept"},{"text":"\u001b[1m\u001b[0m"}]`, []segment{{Text: "kept"}}},
-		{"nothing", "", nil},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			if got := parseStatus([]byte(c.out)); !slices.Equal(got, c.want) {
-				t.Errorf("parseStatus(%q) = %+v, want %+v", c.out, got, c.want)
-			}
-		})
-	}
-}
-
 // One line holds the segments that fit, whole, from the left: half a
 // segment reads as a different value.
 func TestStatusFitDropsWholeSegmentsFromTheRight(t *testing.T) {
 	th := theme.Default()
-	r := statusResult{segments: []segment{{Text: "aaaa"}, {Text: "bbbb"}, {Text: "cc"}}}
+	r := statusResult{segments: []statusrun.Segment{{Text: "aaaa"}, {Text: "bbbb"}, {Text: "cc"}}}
 	for _, c := range []struct {
 		room int
 		want string
@@ -129,7 +102,7 @@ func TestStatusFitDropsWholeSegmentsFromTheRight(t *testing.T) {
 // under minStatusCut holds no cut one.
 func TestStatusFitCutsAFirstSegmentThatDoesNotFit(t *testing.T) {
 	th := theme.Default()
-	r := statusResult{segments: []segment{{Text: "CI main: 3 failing checks", Level: "critical"}, {Text: "5h 82%"}}}
+	r := statusResult{segments: []statusrun.Segment{{Text: "CI main: 3 failing checks", Level: "critical"}, {Text: "5h 82%"}}}
 	if got := ansi.Strip(r.fit(th, 12)); got != "CI main: 3 …" {
 		t.Errorf("fit(12) = %q, want the first segment cut to CI main: 3 …", got)
 	}
@@ -148,7 +121,7 @@ func TestStatusFitColoursByLevel(t *testing.T) {
 	if th.Warning.Render("x") == th.Help.Render("x") || th.Attention.Render("x") == th.Help.Render("x") {
 		t.Skip("the theme renders no colour here")
 	}
-	segs := []segment{{Text: "calm", Level: "normal"}, {Text: "near", Level: "warning"}, {Text: "over", Level: "critical"}, {Text: "bare"}}
+	segs := []statusrun.Segment{{Text: "calm", Level: "normal"}, {Text: "near", Level: "warning"}, {Text: "over", Level: "critical"}, {Text: "bare"}}
 	fresh := statusResult{segments: segs}.fit(th, 100)
 	for _, want := range []string{th.Help.Render("calm"), th.Warning.Render("near"), th.Attention.Render("over"), th.Help.Render("bare")} {
 		if !strings.Contains(fresh, want) {
@@ -171,13 +144,13 @@ func TestStatusKeepsTheLastGoodAnswer(t *testing.T) {
 	if _, ok := m.status.results[ruleLeft]; ok {
 		t.Errorf("a failure with nothing before it left %+v", m.status.results[ruleLeft])
 	}
-	m = answer(m, ruleLeft, nil, segment{Text: "good"})
+	m = answer(m, ruleLeft, nil, statusrun.Segment{Text: "good"})
 	m = answer(m, ruleLeft, errFailed)
 	got := m.status.results[ruleLeft]
 	if !got.stale || !slices.Equal(texts(got.segments), []string{"good"}) {
 		t.Errorf("after a failure = %+v, want good, stale", got)
 	}
-	m = answer(m, ruleLeft, nil, segment{Text: "better"})
+	m = answer(m, ruleLeft, nil, statusrun.Segment{Text: "better"})
 	if got := m.status.results[ruleLeft]; got.stale || !slices.Equal(texts(got.segments), []string{"better"}) {
 		t.Errorf("after a good run = %+v, want better, fresh", got)
 	}
@@ -187,8 +160,8 @@ func TestStatusKeepsTheLastGoodAnswer(t *testing.T) {
 // longer shows the answer of the old one, and is due at once.
 func TestStatusChangedByAReloadDropsItsAnswer(t *testing.T) {
 	m := forgetRuns(statusSurface(t, everyPlace, 140, 30))
-	m = answer(m, ruleLeft, nil, segment{Text: "old rule"})
-	m = answer(m, alphaInfo, nil, segment{Text: "old info"})
+	m = answer(m, ruleLeft, nil, statusrun.Segment{Text: "old rule"})
+	m = answer(m, alphaInfo, nil, statusrun.Segment{Text: "old info"})
 
 	changed := slices.Clone(everyPlace)
 	for i := range changed {
@@ -209,7 +182,7 @@ func TestStatusChangedByAReloadDropsItsAnswer(t *testing.T) {
 	}
 
 	m = forgetRuns(statusSurface(t, everyPlace, 140, 30))
-	m = answer(m, alphaInfo, nil, segment{Text: "old info"})
+	m = answer(m, alphaInfo, nil, statusrun.Segment{Text: "old info"})
 	m.projects[0].Status = []core.Status{{At: core.StatusProject, Run: []string{"own"}}}
 	if got := m.statusAt(core.StatusProject, "alpha"); len(got.segments) != 0 {
 		t.Errorf("project after the project file changed = %+v, want nothing", got)
@@ -220,7 +193,7 @@ func TestStatusChangedByAReloadDropsItsAnswer(t *testing.T) {
 // one's answer stale.
 func TestStatusFailureOfAnOldRunLeavesTheNewAnswer(t *testing.T) {
 	m := forgetRuns(statusSurface(t, everyPlace, 90, 30))
-	m = answer(m, ruleLeft, nil, segment{Text: "new"})
+	m = answer(m, ruleLeft, nil, statusrun.Segment{Text: "new"})
 	next, _ := m.Update(statusMsg{key: ruleLeft, ran: core.Status{At: core.StatusRuleLeft, Run: []string{"old"}}, err: errFailed})
 	m = next.(Model)
 	if got := m.statusAt(core.StatusRuleLeft, ""); got.stale {
@@ -241,8 +214,8 @@ func TestStatusStandsInTheThinRule(t *testing.T) {
 			if got := m.paneWidth() > 0; got != c.pane {
 				t.Fatalf("pane shown = %v at %d columns, want %v", got, c.w, c.pane)
 			}
-			m = answer(m, ruleLeft, nil, segment{Text: "left"})
-			m = answer(m, ruleRight, nil, segment{Text: "5h 40%"}, segment{Text: "7d 12%"})
+			m = answer(m, ruleLeft, nil, statusrun.Segment{Text: "left"})
+			m = answer(m, ruleRight, nil, statusrun.Segment{Text: "5h 40%"}, statusrun.Segment{Text: "7d 12%"})
 			rule := ruleOf(t, m)
 			if !strings.Contains(rule, "── left ──") {
 				t.Errorf("rule = %q, want left in it", rule)
@@ -273,8 +246,8 @@ func TestStatusAbsentLeavesTheRuleWhole(t *testing.T) {
 // line.
 func TestStatusStandsInThePane(t *testing.T) {
 	m := statusSurface(t, everyPlace, 140, 40)
-	m = answer(m, alphaLine, nil, segment{Text: "main ↑2"})
-	m = answer(m, alphaInfo, nil, segment{Text: "3 open PRs"}, segment{Text: "CI green"})
+	m = answer(m, alphaLine, nil, statusrun.Segment{Text: "main ↑2"})
+	m = answer(m, alphaInfo, nil, statusrun.Segment{Text: "3 open PRs"}, statusrun.Segment{Text: "CI green"})
 	content := ansi.Strip(m.detail.GetContent())
 	first := strings.SplitN(content, "\n", 2)[0]
 	if !strings.Contains(first, "alpha") || !strings.HasSuffix(strings.TrimRight(first, " "), "main ↑2") {
@@ -300,7 +273,7 @@ func TestStatusSectionWaitsForAnAnswer(t *testing.T) {
 // A title the project's table sets heads the section over the shared one's.
 func TestStatusSectionTakesItsTitle(t *testing.T) {
 	m := statusSurface(t, everyPlace, 140, 40, core.Status{At: core.StatusProject, Title: "Tickets"})
-	m = answer(m, alphaInfo, nil, segment{Text: "2 assigned"})
+	m = answer(m, alphaInfo, nil, statusrun.Segment{Text: "2 assigned"})
 	content := ansi.Strip(m.detail.GetContent())
 	if !strings.Contains(content, "Tickets ─") || strings.Contains(content, "Info") {
 		t.Errorf("pane = %q, want the section titled Tickets", content)
@@ -330,16 +303,16 @@ func TestStatusStartsOneRunOfAPlaceAtATime(t *testing.T) {
 	if m.runDue() == nil || !m.status.running[core.StatusRuleLeft] {
 		t.Fatal("the first runDue started nothing")
 	}
-	at = at.Add(2 * statusEvery)
+	at = at.Add(2 * statusrun.Every)
 	if m.runDue() != nil {
 		t.Error("a second run started while the first is running")
 	}
-	m = answer(m, ruleLeft, nil, segment{Text: "done"})
+	m = answer(m, ruleLeft, nil, statusrun.Segment{Text: "done"})
 	if m.runDue() == nil {
 		t.Error("a key past its wait with no run out started nothing")
 	}
-	m = answer(m, ruleLeft, nil, segment{Text: "done"})
-	at = at.Add(statusEvery / 2)
+	m = answer(m, ruleLeft, nil, statusrun.Segment{Text: "done"})
+	at = at.Add(statusrun.Every / 2)
 	if m.runDue() != nil {
 		t.Error("a key started again before its wait was up")
 	}
@@ -373,7 +346,7 @@ func TestStatusCursorMovedWhileAPlaceRunsWaitsForItsAnswer(t *testing.T) {
 	if _, ok := m.status.started[betaInfo]; ok {
 		t.Errorf("%+v started while alpha's run of the place is out", betaInfo)
 	}
-	m = answer(m, alphaInfo, nil, segment{Text: "alpha's"})
+	m = answer(m, alphaInfo, nil, statusrun.Segment{Text: "alpha's"})
 	if _, ok := m.status.started[betaInfo]; !ok || !m.status.running[core.StatusProject] {
 		t.Errorf("%+v not started once alpha's run answered", betaInfo)
 	}
@@ -414,5 +387,19 @@ func TestStatusInitBeatIsKept(t *testing.T) {
 	none := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, core.Prepare([]revier.Project{{Name: "beta", Path: "/p/beta"}}), t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	if none.firstBeat() != nil {
 		t.Error("a surface with no status started a beat")
+	}
+}
+
+// The panel's status is the top bar's, which `revier summary` runs: the
+// surface runs none of it, and a config.toml with that status alone starts
+// no beat.
+func TestStatusOfThePanelRunsNothing(t *testing.T) {
+	m := statusSurface(t, []core.Status{{At: core.StatusPanel, Run: []string{"p"}}}, 90, 30)
+	m = forgetRuns(m)
+	if cmd := m.runDue(); cmd != nil || len(m.status.started) != 0 {
+		t.Errorf("runDue started %v, want nothing for the panel", m.status.started)
+	}
+	if m.anyStatus() {
+		t.Error("anyStatus is true for a panel status alone")
 	}
 }

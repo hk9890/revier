@@ -22,9 +22,10 @@ reads the user's desktop keys and kitty configuration, and both it and
 ask the user's running wctl extension.
 
 `revier setup install` and `revier setup uninstall` rewrite the user's
-desktop keys, kitty configuration and window rules, the last two often links
-into a dotfiles repository. Leave them to the user, except on the scratch
-files of [Verify the setup without the user's desktop](#verify-the-setup-without-the-users-desktop);
+desktop keys, kitty configuration, window rules, top-bar extension and the
+shell's list of enabled extensions; the kitty configuration and the rules are
+often links into a dotfiles repository. Leave them to the user, except on the
+scratch files of [Verify the setup without the user's desktop](#verify-the-setup-without-the-users-desktop);
 `setup status` and `--dry-run` read only. In a lease, run them.
 
 Run `mise run build` first. The recipes call `./bin/revier`, and a fresh
@@ -371,6 +372,25 @@ revier session restore before-reboot
 wctl focused --json | jq .title                   # home
 ```
 
+To verify the top-bar button, run the first block, reboot as above, since the
+shell reads a new extension only at login, then run the second. Click the
+button in the lease's display: the popup opens, as on the desktop key.
+
+```bash
+. ./session.sh
+revier setup install                              # panel button: written and enabled, from the next login
+```
+
+```bash
+. ./session.sh
+gnome_wait
+gnome-extensions info revier@hk9890.github.io | grep -E 'Version|State'   # metadata.json's version-name; ACTIVE
+revier setup status                               # panel button: + ok, The shell runs it.
+revier summary --json                             # the counts the button shows
+revier setup uninstall                            # the button leaves the bar at once
+gsettings get org.gnome.shell disabled-extensions # no revier entry
+```
+
 ## Verify a keybinding without pressing it
 
 A binding is a command. Run `./bin/revier setup status --json` to print the one
@@ -381,21 +401,24 @@ press the key, on a lease, as
 ## Verify the setup without the user's desktop
 
 Run `revier setup install` and `revier setup uninstall` on scratch files, with
-`$S` from the scratch configuration recipe. Set all three variables in the
-same shell, every time: `XDG_CURRENT_DESKTOP=none` makes the desktop keys a
-skipped part, and `XDG_CONFIG_HOME` moves wctl's rules files, which the
-extension then does not read. The rules part still needs the extension
+`$S` from the scratch configuration recipe. Set all four variables in the
+same shell, every time: `XDG_CURRENT_DESKTOP=none` makes the desktop keys and
+the top-bar button skipped parts of status, install and uninstall, so nothing
+reads or writes the shell's settings, which are dconf and which no variable
+moves; `XDG_DATA_HOME` keeps the
+extension's files off the user's; and `XDG_CONFIG_HOME` moves wctl's rules
+files, which the extension then does not read. The rules part still needs the extension
 running: an install asks it whether it reads `rules.d`.
 
 ```bash
-export XDG_CURRENT_DESKTOP=none XDG_CONFIG_HOME=$S/xdg KITTY_CONFIG_DIRECTORY=$S/kitty
+export XDG_CURRENT_DESKTOP=none XDG_CONFIG_HOME=$S/xdg XDG_DATA_HOME=$S/data KITTY_CONFIG_DIRECTORY=$S/kitty
 mkdir -p "$KITTY_CONFIG_DIRECTORY"
 printf 'map ctrl+shift+t new_tab\n' > "$KITTY_CONFIG_DIRECTORY/kitty.conf"
 wctl rules path --dir            # must name $S/xdg/gnome-window-control/rules.d
-./bin/revier setup install       # desktop keys skipped, so exit 4; revier.conf, the include, rules.d/revier.json
+./bin/revier setup install       # desktop keys and panel button skipped, so exit 4; revier.conf, the include, rules.d/revier.json
 ./bin/revier setup status        # each key written; ctrl+shift+t shadowed by kitty.conf:3
 wctl rules list                  # revier's 3 rules, SOURCE rules.d/revier.json
-./bin/revier setup uninstall     # kitty.conf as it was, rules.d/revier.json gone
+./bin/revier setup uninstall     # panel button skipped; kitty.conf as it was, rules.d/revier.json gone
 ```
 
 To try a generated map, run `revier setup install` in a lease, as

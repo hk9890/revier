@@ -9,7 +9,7 @@ A findability map: where things live, and how to search for them.
 | `pkg/revier/` | The ports and the types that cross them, the project model included. |
 | `internal/core/` | All policy: resolution, matching, run-or-raise, toggle-back, survey. |
 | `internal/app/` | The use cases that cross stores, for both surfaces. |
-| `internal/adapter/<tool>/` | One tool each: `kitty` (runtime, view, terminal keys), `hc` (runtime), `gnome` (window, key binder, window rules), `proc` (processes), `claude` (probe, assistant launcher), `opencode` and `execprobe` (probes), `ssh` (remote). |
+| `internal/adapter/<tool>/` | One tool each: `kitty` (runtime, view, terminal keys), `hc` (runtime), `gnome` (window, key binder, window rules, shell panel), `proc` (processes), `claude` (probe, assistant launcher), `opencode` and `execprobe` (probes), `ssh` (remote). |
 | `internal/panelstart/` | Why a panel's command did not start. |
 | `internal/config/` | TOML loading, its validation, and the template `revier new` writes. |
 | `internal/state/` | What revier learned at runtime: the last project, attached instances. |
@@ -19,6 +19,7 @@ A findability map: where things live, and how to search for them.
 | `internal/userunit/` | Long-lived programs as user services: the workspace kitty, the hc core. |
 | `internal/procgroup/` | The process group of each host command, and its end. |
 | `internal/plain/` | Text with its escape sequences and control characters taken off. |
+| `internal/statusrun/` | The run of a `[[status]]` command and the reading of its output, for the TUI and `revier summary`. |
 | `internal/shell/` | Quoting for a POSIX shell and for fish. |
 | `internal/fsutil/` | Atomic and through-link file writes, the JSON line append, the private socket listen, and `RealPath`. |
 | `internal/logging/` | The daily log file, operation timing, and the logs screen's reader. |

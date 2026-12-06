@@ -6,6 +6,28 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## Unreleased
+
+- **Action required: `revier setup install` now adds a button to the GNOME
+  top bar and switches it on in GNOME's extension settings.** Run it again on
+  a machine you set up before, then log out and in to see the button. To do
+  without it, switch it off in the Extensions app; a later install leaves
+  it off. Where GNOME's settings switch off all your extensions, install
+  skips the button and exits 4.
+- **A button in the GNOME top bar shows how many agents wait for you and how
+  many run.** It counts this machine's agents, refreshes every 10 seconds, and
+  a click opens the popup. It shows `?` for the counts when this machine's
+  terminals cannot be listed. It needs GNOME Shell 45 to 50. `revier setup
+  status` and `revier doctor` say whether the shell runs it, and `revier setup
+  uninstall` removes it, over ssh too.
+- **`revier summary` prints the counts of this machine's agents by state and
+  the answer of the `panel` status.** The counts include the agents in
+  terminals you attached. `--json` prints one line for a script, with an
+  `error` field when the counts may leave agents out. It asks no linked host
+  and changes no project, agent or setting.
+- **A `[[status]]` at `panel` in `config.toml` shows beside the top-bar
+  button.** Its command runs at most once per `every`.
+
 ## v0.34.1
 
 - **Action required: a clone started from the TUI can no longer ask for a

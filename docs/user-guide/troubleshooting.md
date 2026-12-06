@@ -91,10 +91,36 @@ When the link hangs after a VPN change or a suspend, close the shared ssh
 connection as [The ssh connection](links.md#the-ssh-connection) shows. The
 next call opens a new one.
 
+## The top-bar button does not show, or shows ?
+
+```
+revier setup status
+```
+
+Read the `panel button:` block.
+
+- `the shell says the extension is out of date`: your GNOME Shell is not 45
+  to 50.
+- `the shell says the extension is error`: the shell refused it.
+  `journalctl --user -b | grep revier` shows why.
+- `switch off every extension of yours`: switch extensions on in the
+  Extensions app, then run `revier setup install`.
+
+The button shows `?` when its `revier summary` fails, or prints an `error`
+field. Run it as the button does:
+
+```
+sh -lc 'revier summary --json'
+```
+
+A greyed status is a run of your `panel` status that failed. The
+[log](#the-log) has the reason.
+
 ## The popup does not open
 
-A desktop key shows no error. Run `revier popup` in a terminal: the message
-names what is missing, kitty or the GNOME Window Control extension.
+A desktop key or the top-bar button shows no error. Run `revier popup` in a
+terminal: the message names what is missing, kitty or the GNOME Window
+Control extension.
 
 ## The log
 

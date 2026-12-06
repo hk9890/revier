@@ -34,6 +34,9 @@ territory.
 - **Jump to an agent.** Select an agent and press Enter. revier raises its
   tab and its window. The pane shows the agent's terminal as it is now.
   See [Move and act](docs/user-guide/tui.md#move-and-act).
+- **Count in the top bar.** On GNOME, a button in the top bar shows how many
+  agents wait for you and how many run; a click opens the popup. See
+  [The top-bar button](docs/user-guide/integrations/gnome.md#the-top-bar-button).
 
 ![Alt+Space twice shows every agent; Enter jumps to it](.github/assets/agents.webp)
 
@@ -92,7 +95,7 @@ Early, but usable. Linux only.
 - **Terminals:** kitty, and hc as an experiment, shown in kitty, whose
   agents outlive the kitty window, or with no display, as over ssh. Ghostty
   works through hc.
-- **Desktop:** GNOME, for window targets and desktop keys.
+- **Desktop:** GNOME, for window targets, desktop keys and the top-bar button.
 - **Agents:** Claude Code 2.1.212 or newer reports its state; opencode reports
   none. An external probe adds any other tool.
 - **Commands:** every command in the
@@ -133,7 +136,7 @@ To verify an archive against the release's signed checksums, see
 cd ~/dev/demo
 revier new                     # write a project file for this directory
 revier open                    # open its workspace: an agent beside a shell
-revier setup install --dry-run  # see which keys and window rules revier would write
+revier setup install --dry-run  # see which keys, window rules and top-bar button revier would write
 revier setup install            # write the ones nothing else holds
 revier                         # every project, its agent state, its targets
 ```

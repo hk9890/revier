@@ -135,12 +135,13 @@ func warnState(err error) {
 // for a project file, and with file "config.toml" and no project for the
 // main configuration.
 //
-// `list` is left out, for the reason openLog leaves it out of the log: a
-// surface with a linked project runs it on that host every few seconds,
-// and a configuration problem is the same on every one of
-// those runs. Its own output already marks the projects concerned.
+// `list` and `summary` are left out, for the reason openLog keeps their
+// successes out of the log: each runs every few seconds, `list` on a linked
+// host for a surface and `summary` for the top bar, and a configuration
+// problem is the same on every one of those runs. The output of `list`
+// already marks the projects concerned.
 func warnProblems(cfg *config.Config, projects []core.Project) {
-	if invoked == "list" {
+	if invoked == "list" || invoked == "summary" {
 		return
 	}
 	files := 0

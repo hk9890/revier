@@ -1,8 +1,11 @@
 # Statuses
 
-A status shows the output of your command on the TUI, for example usage
-limits or a CI result. revier runs the command on a timer, while a TUI is on
-screen: the popup when it is shown, or `revier` in a terminal.
+A status shows the output of your command on the TUI or in the GNOME top
+bar, for example usage limits or a CI result. At a place of the TUI, revier
+runs the command on a timer while a TUI is on screen: the popup when it is
+shown, or `revier` in a terminal. At `panel`, `revier summary` runs it when
+the [top-bar button](../integrations/gnome.md#the-top-bar-button) asks, at
+most once per `every`, and keeps the answer between runs; no TUI shows it.
 
 ## Places
 
@@ -12,6 +15,7 @@ screen: the popup when it is shown, or `revier` in a terminal.
 | `rule-right` | Right end of that rule | The whole screen |
 | `project-line` | Right end of the pane's first line | The selected project |
 | `project` | A section of the pane, above the targets, with a title | The selected project |
+| `panel` | The GNOME top bar, beside revier's button | The whole machine |
 
 Which file can declare each place is in [Files](../configuration.md#files).
 
@@ -42,7 +46,7 @@ run a shell: `["sh", "-c", "gh pr list | wc -l"]`.
 ## Environment
 
 The command runs in your home directory. At `project-line` and `project`,
-revier adds:
+revier adds the variables below; at the other places, none:
 
 | Variable | Value |
 |---|---|
@@ -80,6 +84,8 @@ bold). revier removes escape sequences from the text.
 - Empty output with exit status 0 clears the place.
 - A non-zero exit, or a run over 5 seconds, keeps the last answer, dimmed.
   The [log](../troubleshooting.md#the-log) has the reason.
+- In the top bar, every segment shows in its level's colour, side by side;
+  a long one is cut and ends in …
 
 ## Per project
 

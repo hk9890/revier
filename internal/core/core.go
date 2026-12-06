@@ -124,6 +124,10 @@ type Core struct {
 	// them. Nil leaves `revier setup` with no rules.
 	WindowRules revier.WindowRules
 
+	// ShellPanel reads revier's extension of the desktop shell's top bar.
+	// Nil leaves `revier setup` with no panel button.
+	ShellPanel revier.ShellPanel
+
 	// Poll is how often an agent of this machine is read again: the
 	// interval PollOf gives Wait and Prompt, and StartedAgent's. Zero is
 	// AgentPoll. A link's agent is read every LinkPoll whatever Poll is.
@@ -175,6 +179,7 @@ func (c *Core) clone() *Core {
 		KeyBinder:     c.KeyBinder,
 		TermKeys:      c.TermKeys,
 		WindowRules:   c.WindowRules,
+		ShellPanel:    c.ShellPanel,
 		Poll:          c.Poll,
 	}
 }
@@ -1518,12 +1523,28 @@ func (c *Core) surveyAsking(ctx context.Context, projects []Project, ask func(re
 //
 // The TUI surveys every refresh, so it logs "survey" as Survey describes,
 // slow at 500 ms (logging.Poll), and with no asked, unanswered or local_ms.
-func (c *Core) SurveyLocal(ctx context.Context, projects []Project) (r Report) {
+func (c *Core) SurveyLocal(ctx context.Context, projects []Project) Report {
+	return c.surveyLocal(ctx, projects, false)
+}
+
+// SurveyLocalAttached is SurveyLocal with the attachments the state holds
+// listed as they are, settled by nothing: what a command that reads once and
+// writes no state lists. It logs as SurveyLocal does.
+func (c *Core) SurveyLocalAttached(ctx context.Context, projects []Project) Report {
+	return c.surveyLocal(ctx, projects, true)
+}
+
+func (c *Core) surveyLocal(ctx context.Context, projects []Project, attachments bool) (r Report) {
 	start := time.Now()
 	defer func() {
 		logging.Poll("local survey", "survey", start, nil, "projects", len(projects), "hosts", r.Hosts, "instances", len(r.Instances))
 	}()
-	return c.listed(ctx, projects, c.state(), nil)
+	st := c.state()
+	var attached map[revier.ProjectName][]revier.TargetRef
+	if attachments {
+		attached = st.Attached
+	}
+	return c.listed(ctx, projects, st, attached)
 }
 
 // Lay returns the report with what the linked hosts said laid over their

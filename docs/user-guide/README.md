@@ -38,6 +38,6 @@ once. Read the other pages when you need them.
 | kitty: workspaces and the popup | [kitty](integrations/kitty.md) |
 | hc: agents that outlive kitty, shown in kitty, or with no display, as over ssh; experimental | [hc](integrations/hc.md) |
 | Ghostty: revier has no host for it | [Ghostty](integrations/ghostty.md) |
-| GNOME: window targets and desktop keys | [GNOME](integrations/gnome.md) |
+| GNOME: window targets, desktop keys and the top-bar button | [GNOME](integrations/gnome.md) |
 | Claude Code: the agent revier reads the most from | [Claude Code](integrations/claude-code.md) |
 | opencode: its state is unknown | [opencode](integrations/opencode.md) |

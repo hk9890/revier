@@ -18,9 +18,9 @@ Only L6 ever reaches one. L5 was retired and its number is not reused.
 |---|---|---|---|
 | L1 | none — pure functions | — | matching, status encoding, project lookup (`pkg/revier`) |
 | L2 | `internal/hosttest.Fake` | — | resolution, run-or-raise, toggle-back, survey, probe dispatch (`internal/core`) |
-| L3 | recorded tool output | `integration` | adapter parsing: `kitten @ ls` JSON, `wctl list --json`, hc `hello` and `terminal.list`; the kitty view over hc on a listing built from a recorded one |
+| L3 | recorded tool output | `integration` | adapter parsing: `kitten @ ls` JSON, `wctl list --json`, `gnome-extensions info`, hc `hello` and `terminal.list`; the kitty view over hc on a listing built from a recorded one |
 | L4 | real processes: hc on private sockets, `sh` scripts | `live` | the hc host, the core and the CLI against a real hc core beside `hosttest.FakeView`, the adapters that run a shell (`claude`, `execprobe`, `ssh`), and the process group of what `kitty` and `gnome` run |
-| L6 | a werft lease's GNOME session ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)) | manual | the GNOME host, the kitty host's `Open` and `Focus`, and the kitty view over hc |
+| L6 | a werft lease's GNOME session ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)) | manual | the GNOME host, the kitty host's `Open` and `Focus`, the kitty view over hc, and the top-bar button |
 
 L2 is where most behaviour is pinned. The core's decisions depend only on what a
 host *reports*, and `hosttest.Fake` reports whatever a test needs — which is why
@@ -71,13 +71,18 @@ host maintained for nobody.
     failure message there.
   - Add the function that resolves it to the list this rule opens with
     (`config.Root`, `state.Root`, `sshconfig.Path`).
-  - `testenv.Run` sets the `REVIER_*` overrides, `KITTY_CONFIG_DIRECTORY` and
-    `XDG_CONFIG_HOME`: `revier setup` writes kitty's configuration and wctl's
-    rules file, and either can be a link into a dotfiles repository.
+  - `testenv.Run` sets the `REVIER_*` overrides, `KITTY_CONFIG_DIRECTORY`,
+    `XDG_CONFIG_HOME` and `XDG_DATA_HOME`: `revier setup` writes kitty's
+    configuration, wctl's rules file and the GNOME Shell extension's files.
+    The first two can be links into a dotfiles repository. The shell's
+    settings are dconf, which no variable moves: a test reaches the panel
+    only through a recorder `run` or `fakeStores`, never a real
+    `gnome.PanelWriter`, and doctor through a fake `doctorPanel`.
   - Set the variable of any other tool with `t.Setenv` in each test that
     reaches that tool's path.
   - Set `KITTY_CONFIG_DIRECTORY` with `t.Setenv` in each test that reads or
-    writes kitty's configuration.
+    writes kitty's configuration, and `XDG_DATA_HOME` in each test that reads
+    or writes the GNOME Shell extension.
   - Give a package whose code reaches `kitty.ConfigDir` the `TestMain` above.
   - Give `revier setup` in a `cmd/revier` test fake stores through
     `app.stores`, as `fakeStores` in its `helpers_test.go` does: the default

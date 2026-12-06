@@ -52,6 +52,10 @@ usage:
                                 prints one row per agent, with the address
                                 revier agent takes; --conversations names the
                                 conversation each agent holds
+  revier summary [--json]       how many agents here are in each state, and the
+                                panel status's answer, for the desktop's top
+                                bar; asks no linked host, writes no state file
+                                and keeps only the panel status's answer
   revier open [name] [--attach] run-or-raise a project's workspace; an unknown name
                                 becomes a new project for this directory, and a
                                 missing directory is cloned from git_url; --attach
@@ -87,8 +91,8 @@ usage:
                                 revier-config-assistant runs it
   revier setup status [--json]  what revier wants in this machine's
                                 configuration - the desktop keys, the terminal
-                                keys and the popup's window rules - and what
-                                holds each now
+                                keys, the popup's window rules and the panel
+                                button - and what holds each now
   revier setup install [--force] [-n] [--json]
                                 write all of it; --force takes a key something
                                 else holds; -n prints the plan and changes
@@ -214,12 +218,13 @@ const exitPromptIdle = 7
 // failed. A surface that a signal ended, as a closed terminal does, adds signal
 // (hangup or terminated) and exits 128 plus its number; a doctor that found
 // problems adds problems, the count of files with problems, and exits 1. Both
-// are at Info (logCommand). `revier list` logs only at Warn and above, so only
-// its failure writes the line (openLog). A process with no "command" line was
-// killed, is still running, ended at a second interrupt, or replaced itself
-// with another program: `revier assist --exec` logs "assist" in its place
-// (becomeAgent), `revier open --attach` logs "attach" (app.attach), and `revier
-// agent exec` and `revier shell exec` write no line in its place (serve).
+// are at Info (logCommand). `revier list` logs only at Warn and above, so
+// only its failure writes the line, and `revier summary` never writes it
+// (openLog). A process with no "command" line was killed, is still running,
+// ended at a second interrupt, or replaced itself with another program:
+// `revier assist --exec` logs "assist" in its place (becomeAgent), `revier
+// open --attach` logs "attach" (app.attach), and `revier agent exec` and
+// `revier shell exec` write no line in its place (serve).
 func main() {
 	start := time.Now()
 	args := os.Args[1:]
@@ -257,8 +262,14 @@ func logCommand(start time.Time, args []string, err error, status int) {
 // costs the record, not the command.
 //
 // `list` records only what went wrong. A surface with a linked project runs
-// `revier list` on that host every few seconds, so its successes
-// would bury the host's own log.
+// `revier list` on that host every few seconds, so its successes would bury
+// the host's own log.
+//
+// `summary` records only its panel status's own lines (logPanel). The top
+// bar's extension runs it every 10 seconds, each time as a new process, so
+// a failure that recurs - a probe, a host's listing, a config.toml that does
+// not load - would write its line on every run: logging.Repeat keeps one
+// line per failure within one process only. The TUI and doctor report those.
 func openLog(args []string) {
 	cmd := "tui"
 	if len(args) > 0 {
@@ -266,8 +277,11 @@ func openLog(args []string) {
 	}
 	invoked = cmd
 	level := slog.LevelInfo
-	if cmd == "list" {
+	switch cmd {
+	case "list":
 		level = slog.LevelWarn
+	case "summary":
+		level = logQuiet
 	}
 	root, err := state.Root()
 	if err == nil {
@@ -281,8 +295,12 @@ func openLog(args []string) {
 	}
 }
 
+// logQuiet is one level above every line slog writes.
+const logQuiet = slog.LevelError + 4
+
 // invoked is the command this process is running, as openLog read it. Only
-// the configuration warning reads it, and only to stay out of `revier list`.
+// the configuration warning reads it, and only to stay out of `revier list`
+// and `revier summary`.
 var invoked string
 
 // outcome is the exit status a failed command ends with, and whether its
@@ -401,6 +419,10 @@ func run(out io.Writer, args []string) error {
 		// Its own app, as agent new has: the hosts are probed and listed
 		// inside the command's own bound.
 		return cmdShell(out, args)
+	case "summary":
+		// Its own app, in a bound shorter than commandWait: the top bar
+		// runs it every few seconds.
+		return cmdSummary(out, args)
 	}
 
 	// A keypress command gets long enough for a detached launch's wait
