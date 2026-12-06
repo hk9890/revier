@@ -327,9 +327,12 @@ func (m *Model) removeTarget(name revier.ProjectName, target revier.TargetName) 
 	return nil
 }
 
-// refuseRunning refuses deleting or renaming a project while anything of it
-// runs here, as core.RefuseChange says.
+// refuseRunning refuses deleting or renaming a project while its clone runs,
+// or while anything of it runs here, as core.RefuseChange says.
 func (m Model) refuseRunning(v revier.ProjectView, doing string) error {
+	if err := stillCloning(m.cloning, v.Project.Name); err != nil {
+		return err
+	}
 	return m.core.RefuseChange(v, m.settled(), doing)
 }
 
@@ -479,7 +482,7 @@ func (m Model) dropNote(name revier.ProjectName, target revier.TargetName) (does
 // cancels the clone (cancelClone).
 func (m Model) clone(p core.Project) (Model, tea.Cmd) {
 	if m.cloning != "" {
-		m.err = stillCloning(m.cloning)
+		m.err = stillCloning(m.cloning, m.cloning)
 		return m, nil
 	}
 	m.cloning = p.Name
@@ -510,10 +513,30 @@ func (m Model) cancelClone() Model {
 	return m
 }
 
-// stillCloning is the refusal of a press that needs the clone that runs to
-// be done.
-func stillCloning(name revier.ProjectName) error {
-	return fmt.Errorf("%s is still cloning; try again once it is done", name)
+// stillCloning refuses what would touch the folder or the file of project
+// while its clone runs, and is nil for every other project. git fills the
+// folder from the clone's start: a target, an action or a restore would start
+// in a checkout that is half there, and a delete, a rename or a new path
+// would leave git filling a folder that no project file names.
+func stillCloning(cloning, project revier.ProjectName) error {
+	if cloning == "" || project != cloning {
+		return nil
+	}
+	return fmt.Errorf("%s is still cloning; wait for it, or del on its row cancels it", project)
+}
+
+// cloneRefused is stillCloning of the project under the cursor, put in the
+// footer: a press that would start something in its folder ends there.
+func (m Model) cloneRefused() (Model, bool) {
+	v, ok := m.selected()
+	if !ok {
+		return m, false
+	}
+	if err := stillCloning(m.cloning, v.Project.Name); err != nil {
+		m.err = err
+		return m, true
+	}
+	return m, false
 }
 
 // cloneFail is a clone that failed: the URL and the path it was for, why,
@@ -529,8 +552,9 @@ type cloneFail struct {
 // A clone that succeeds opens the home target of the project as it is now:
 // the file may have changed or gone while git ran. It opens nothing while a
 // shutdown, a close or a restore runs, which would close it again or count
-// it wrong, nor when the project is gone or no longer opens here; the footer
-// says the clone is done, and Enter opens it.
+// it wrong, nor when the project is gone or no longer opens here, nor when
+// del cancelled it after git was done; the footer says the clone is done,
+// and Enter opens it.
 func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 	m.cloning = ""
 	if m.stopClone != nil {
@@ -539,9 +563,15 @@ func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 	}
 	m.cloneFailed = maps.Clone(m.cloneFailed)
 	// A clone del cancelled is no failure: the pane offers Enter to clone
-	// as it did before it started.
+	// as it did before it started. git may have been done before the cancel
+	// came; the clone stands, and opens nothing the user cancelled.
 	if msg.cancelled && msg.err != nil {
 		m.said = "the clone of " + string(msg.project.Name) + " is cancelled; Enter clones it again"
+		return m, nil
+	}
+	if msg.cancelled {
+		delete(m.cloneFailed, msg.project.Name)
+		m.said = string(msg.project.Name) + " is cloned; Enter opens it"
 		return m, nil
 	}
 	if msg.err != nil {

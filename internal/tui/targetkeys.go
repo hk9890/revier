@@ -143,8 +143,11 @@ func (m Model) unfolded(press, folded tea.KeyPressMsg) core.Chord {
 }
 
 // goChord runs the target the vocabulary binds c to against the highlighted
-// project.
+// project, unless its clone runs (stillCloning).
 func (m Model) goChord(c core.Chord) (Model, tea.Cmd) {
+	if next, refused := m.cloneRefused(); refused {
+		return next, nil
+	}
 	v, ok := m.selected()
 	if !ok {
 		return m, nil

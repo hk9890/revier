@@ -363,13 +363,19 @@ func (ps *projectScreen) writeTags(sf surface, set []core.Tag, remove []string) 
 }
 
 // saveField writes a field's value to the project file. The name is the
-// file's own, so a new one moves the file.
+// file's own, so a new one moves the file. A new name or path is refused
+// while the project's clone runs (stillCloning).
 func (ps *projectScreen) saveField(sf surface, f projectField, value string) projectResult {
-	if f == projName {
-		return ps.rename(sf, revier.ProjectName(value))
-	}
 	if value == ps.value(f) {
 		return projectResult{}
+	}
+	if f != projGitURL {
+		if err := stillCloning(sf.cloning, ps.name); err != nil {
+			return projectResult{err: err}
+		}
+	}
+	if f == projName {
+		return ps.rename(sf, revier.ProjectName(value))
 	}
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.SetProjectValue(p.File, projectFieldKeys[f], value, sf.usable)

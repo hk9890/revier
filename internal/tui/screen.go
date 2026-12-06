@@ -37,6 +37,7 @@ type surface struct {
 	curtain   curtainArgv                      // Model.curtain, which a restore runs under
 	tagDoc    core.TagDoc                      // tags.md as it was read last
 	tagDocErr error                            // why tags.md did not read
+	cloning   revier.ProjectName               // Model.cloning, whose folder and file a screen leaves alone (stillCloning)
 }
 
 func (m Model) surface() surface {
@@ -45,6 +46,6 @@ func (m Model) surface() surface {
 		views: m.views, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable,
 		actions: m.actions, shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands,
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
-		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr,
+		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,
 	}
 }

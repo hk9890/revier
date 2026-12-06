@@ -76,8 +76,12 @@ that the file does not load; press Enter on it, then alt+l, to read the
 reason on the logs screen. When the project directory is missing and the project has a
 `git_url`, Enter clones it. While git clones, the footer says
 `cloning <project>…`, and the pane says the project opens once the clone is
-done; until then, Enter is refused. To cancel the clone, press del on the
+done. Until then, the TUI refuses everything that would start in its folder
+or move its file: Enter, a target key, a double click on a target, an action
+key, a restore of a session that holds the project, alt+del, and a new name
+or path on the project screen. To cancel the clone, press del on the
 project's row: git stops and removes what it cloned, and Enter clones again.
+When git was done before the cancel, the clone stays and nothing opens.
 A clone that ends during a shutdown, a
 close or a restore opens nothing, and the footer says that the clone is
 done. When you quit the TUI, git stops and removes what it cloned. The TUI does not show git's output, and git cannot ask

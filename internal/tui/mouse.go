@@ -214,6 +214,9 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		if !m.twice() {
 			return m, nil
 		}
+		if next, refused := m.cloneRefused(); refused {
+			return next, nil
+		}
 		return opened(m, m.goRow(m.over.index))
 	case hoverAgent:
 		m.err = nil

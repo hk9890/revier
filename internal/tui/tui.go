@@ -1693,12 +1693,10 @@ func opened(m Model, cmd tea.Cmd) (Model, tea.Cmd) {
 //
 // A project whose directory is not on this machine is cloned first, when its
 // file says from where, as `revier open` does. Nothing of a project whose
-// clone runs opens: git makes the directory at once, and a target would start
-// in a checkout that is half there.
+// clone runs opens (stillCloning).
 func (m Model) act() (Model, tea.Cmd) {
-	if v, ok := m.selected(); ok && v.Project.Name == m.cloning {
-		m.err = stillCloning(m.cloning)
-		return m, nil
+	if next, refused := m.cloneRefused(); refused {
+		return next, nil
 	}
 	switch m.focus {
 	case focusTargets:
@@ -1814,6 +1812,10 @@ func (m Model) action(msg keyPress) (tea.Cmd, bool) {
 		p, ok := m.project(v.Project.Name)
 		if !ok {
 			return nil, true
+		}
+		// An action runs in the project's folder.
+		if err := stillCloning(m.cloning, p.Name); err != nil {
+			return func() tea.Msg { return actedMsg{err: err} }, true
 		}
 		// The plan writes the action's launch, which makes its project the
 		// current one, as a command makes it: a desktop key pressed next on a

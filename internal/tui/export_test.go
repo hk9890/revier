@@ -167,6 +167,12 @@ func (m Model) Cloned(p core.Project, err error) (Model, tea.Cmd) {
 	return next.(Model), cmd
 }
 
+// ClonedAfterCancel is Cloned for a clone that del cancelled.
+func (m Model) ClonedAfterCancel(p core.Project, err error) (Model, tea.Cmd) {
+	next, cmd := m.Update(clonedMsg{project: p, err: err, cancelled: true})
+	return next.(Model), cmd
+}
+
 // Selected is the text the selection a drag stands over would copy.
 func (m Model) Selected() string { return m.sel.text() }
 

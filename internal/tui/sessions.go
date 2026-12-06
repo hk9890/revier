@@ -320,7 +320,7 @@ func (sc *sessionsScreen) key(sf surface, msg keyPress) (sessionsResult, tea.Cmd
 	case key.Matches(msg, sf.keys.Down):
 		sc.list.CursorDown()
 	case key.Matches(msg, sf.keys.Enter):
-		cmd = sc.restore(sf)
+		cmd, res.err = sc.restore(sf)
 	case msg.String() == sessionsBarKey:
 		cmd, res.err = sc.openName()
 	}
@@ -404,11 +404,18 @@ func (sc *sessionsScreen) saved(root string, th theme.Theme, msg savedMsg) error
 // restore is Enter on a session: it opens what the session recorded, as
 // `revier session restore` does, off the terminal. The restore walks one
 // target at a time and waits for each window, so it can take a while; the
-// surface holds every press but ctrl+c, its cancel, until it is done.
-func (sc *sessionsScreen) restore(sf surface) tea.Cmd {
+// surface holds every press but ctrl+c, its cancel, until it is done. A
+// session that holds the project whose clone runs is refused whole
+// (stillCloning).
+func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 	it, ok := sc.list.SelectedItem().(sessionItem)
 	if !ok {
-		return nil
+		return nil, nil
+	}
+	for _, p := range it.session.Projects {
+		if err := stillCloning(sf.cloning, p.Name); err != nil {
+			return nil, err
+		}
 	}
 	sc.restoring = it.session.ID
 	// A restore is an open, so the shutdown on record ends as it starts: a
@@ -445,7 +452,7 @@ func (sc *sessionsScreen) restore(sf surface) tea.Cmd {
 		run.refocus(c)
 		return restoredMsg{id: s.ID, name: s.Name, current: s.Current, restored: out, notReached: len(plan) - len(out), back: back}
 	}
-	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run))
+	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run)), nil
 }
 
 // restored takes a restore's answer: a cancel, a target that did not open,
