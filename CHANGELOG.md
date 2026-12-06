@@ -11,8 +11,9 @@ Each section is also the text of its release on the
 - **Action required: a clone started from the TUI can no longer ask for a
   password or a host key in the terminal.** If git must ask and no askpass
   helper is set up, the clone fails and the pane shows git's reason. For such
-  a repository, set up a credential helper or an ssh agent. You can also run
-  `revier open <project>` in a terminal, where git still asks.
+  a repository, set up a credential helper or an ssh agent, and add a new
+  host to `~/.ssh/known_hosts`. You can also run `revier open <project>` in a
+  terminal, where git still asks.
 - **A clone from the TUI runs in the background.** The list stays on the
   screen, the footer shows `cloning <project>…` until the clone ends, and
   git's output no longer writes over the screen. To cancel a clone, press del
@@ -58,7 +59,7 @@ Each section is also the text of its release on the
   Text wraps at spaces, and paths break only after a slash, not at a hyphen.
   On a terminal narrower than 20 columns, text wraps to the real width. When
   the pane or a hint has more text than the screen shows, its last line shows
-  a more mark (`↓ more`).
+  a more mark (`↓ more`, or `v more` with ASCII glyphs).
 - **You can use the mouse on the config screen and the project screen.** A
   click selects a row, a double click acts as Enter, and the row under the
   pointer is highlighted.
