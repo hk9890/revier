@@ -6,6 +6,131 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.34.1
+
+- **Action required: a clone started from the TUI can no longer ask for a
+  password or a host key in the terminal.** If git must ask and no askpass
+  helper is set up, the clone fails and the pane shows git's reason. For such
+  a repository, set up a credential helper or an ssh agent. You can also run
+  `revier open <project>` in a terminal, where git still asks.
+- **A clone from the TUI runs in the background.** The list stays on the
+  screen, the footer shows `cloning <project>…` until the clone ends, and
+  git's output no longer writes over the screen. To cancel a clone, press del
+  on its row: git stops and removes the folder, and Enter clones again. Only
+  one clone runs at a time. While a project clones, revier refuses to open,
+  change or delete it. When you quit revier, the clone stops.
+- **revier gives the terminal back cleanly.** If you closed the terminal or
+  stopped revier while an action, a clone or the assistant ran, the shell
+  could stay in raw mode on the alternate screen.
+- **revier no longer crashes on some agent output.** An agent that printed an
+  escape sequence with more than 32 parameters crashed revier.
+- **A close or shutdown that would end a busy agent starts on Cancel.** A
+  quick Enter no longer ends an agent that works or waits for you. The confirm
+  counts the agents that work and the agents that wait for you, on a line of
+  its own. The question to close one agent quotes what that agent is on. del
+  opens a dialog titled Close, not Shutdown. While the close runs, the dialog
+  names the project. On a narrow terminal, the confirm shows its choices and
+  lists what it will close.
+- **The shutdown and close plan fits the pane.** A project with only closes
+  folds to one line, and the dialog counts the projects that it does not show.
+  The note that the session is saved first stays in view. While the shutdown
+  runs, the step that runs now and the count of steps to go stay in view.
+  Closed steps show a check, and steps in progress show the spinner. Before,
+  a step that still waited showed a done check. Each agent shows on one row,
+  and paths break only after a slash. If you press ctrl+c during the final
+  wait, the result says that the wait was cancelled. The footer reports a
+  complete close only when the list shows it. With a long project name, the
+  footer shortens the name and keeps the result.
+- **The project list keeps the counts of agents that need you.** The counts
+  stand at the right end of the row, and the count of agents that need you is
+  nearest the edge. On a narrow terminal, the row cuts the name and keeps that
+  count. The list shows only whole two-line rows when you scroll to its end
+  and at every terminal height. The path line uses the full row and does not
+  change as agents start and stop.
+- **More is shown on each project row.** A project on another machine shows
+  its path on that host, or `on <host>` until the host answers. A project
+  whose file does not load says `does not load · enter`. Its pane gives the
+  reason in line with the values above it, with no empty Path row, and says
+  why there are no targets.
+- **Text that is cut ends in an ellipsis.** This applies to names, titles,
+  subtitles, footer errors, log rows and the pane. Before, text was cut with
+  no mark and looked complete. The mark keeps the colour of a selected row.
+  Text wraps at spaces, and paths break only after a slash, not at a hyphen.
+  On a terminal narrower than 20 columns, text wraps to the real width. When
+  the pane or a hint has more text than the screen shows, its last line shows
+  a more mark (`↓ more`).
+- **You can use the mouse on the config screen and the project screen.** A
+  click selects a row, a double click acts as Enter, and the row under the
+  pointer is highlighted.
+- **The config screen forms are easier to use.** The form to edit or add an
+  action opens under its row. Typed text in a form, in the trigger key or in
+  a value that you edit in place fits the row and scrolls under the cursor.
+  It also follows a resize. Every field has a hint, and every form lists its
+  keys in the same order. Target descriptions line up in one column. When you
+  type the default filter, the Filter row shows where the filter does not
+  parse as you type. On a short terminal, press Up on the first row or turn
+  the mouse wheel to read the problems with `config.toml`.
+- **The filter button and the filter screen stay steady.** The button uses
+  the free room beside the query and cuts after a whole word, not inside a
+  tag. It no longer jumps when the query takes the focus, and it gets
+  shorter as you type a long query. On the filter screen, a
+  parse error shows under the tag list, so the list does not jump while you
+  type.
+- **The start dialog names the session that it offers to restore.** After a
+  crash, it reads "revier ended unexpectedly". It gives the time when your
+  open projects last changed, and on a narrow terminal the short title keeps
+  the time. If you ran `revier shutdown` while the TUI stayed open, chose
+  Start fresh, opened the same projects again and the terminal was then
+  killed, the next start offered nothing to restore. It now offers those
+  projects.
+- **The restore and sessions screens tell more.** A restore with failures
+  names the session and the targets that did not open, and gives the key to
+  the logs screen. While a restore runs, the pane folds projects and keeps
+  the running step in view. Session rows show the name in full where it
+  fits, why the session was saved, and how many projects and agents it
+  holds. While you name a new session, the pane lists what the save records
+  and says Enter saves.
+- **On the remote screen, only y removes a machine that a link still
+  names.** The question shows in the footer. Any other key keeps the machine,
+  Enter too. A machine that runs a different revier version shows that
+  version in the warning colour. Long host names are cut, so every machine's
+  state shows. An empty list explains what a machine is. Without ssh hosts,
+  the list says why it is empty.
+- **The new-project screen tells you before Enter refuses.** It names a
+  folder that is already a project, a name that is not valid and a name that
+  is taken. Refusals name the real fault, such as a clone URL with no
+  repository. A `file://` URL now clones. The clone question names the
+  folder and the targets that it writes. It no longer says that the folder is
+  not there. The folder question and the hint where to add a project now
+  scroll. Long folder choices keep their end. revier's own state folder is
+  no longer offered. A new project or link shows in its final place in the
+  list.
+- **The footer is clearer.** Enter, del, tab, alt+d and the scroll keys show
+  only where they do something. When the tag filter hides every row, the
+  footer shows the filter key. The delete question shortens the path and
+  always shows the y key. When you press Enter or alt+e on a project whose
+  file does not load, the footer names the press that failed and points to
+  alt+l. When you press del on a project with nothing open, revier shows a
+  quiet note, not an error. After you delete a project file, the footer names
+  the deleted file.
+- **On a narrow terminal, the top line pages through whole buttons only.**
+  The ≡ button stays in one place and turns through all pages. Esc and a
+  resize turn the line back to its first page. Before, Esc on a later page
+  quit revier or left the agent list.
+- **Smaller fixes.**
+  - The help screen takes page up, page down, home and end.
+  - The logs screen keeps each line's project visible on a narrow terminal.
+  - A log row's error no longer repeats the file name.
+  - A log line in full writes your home folder as `~`.
+  - The agent pane shows the agent's whole activity.
+  - Text you copy with a mouse drag leaves out the dividing lines and the
+    blank lines at its start and end.
+  - The count of working agents in the line over the list spins, as the row
+    counts do.
+  - With no project open, the agent list's pane says how to open one, and a
+    query that matches no agent says so.
+  - Plural forms are correct: "1 other", "1 project".
+
 ## v0.34.0
 
 - **Action required: the shell test of `revier each` is now `--test '<sh>'`.**
