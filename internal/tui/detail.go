@@ -7,6 +7,7 @@ import (
 
 	"charm.land/bubbles/v2/viewport"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -147,7 +148,8 @@ func (m *Model) syncDetail() {
 	m.tcursor = clampRow(m.tcursor, len(m.targetRows()))
 	m.aorderAt = m.now()
 	m.chooseAgent()
-	m.detail.SetContent(m.detailContent(v))
+	content := m.detailContent(v)
+	m.detail.SetContent(content)
 	// A viewport keeps its offset over a content that got shorter, and the
 	// wheel over a mirror scrolls the mirror: a pane that fits again would
 	// stand scrolled with nothing to bring its top back.
@@ -157,11 +159,38 @@ func (m *Model) syncDetail() {
 	}
 	// A short terminal can end the pane above a section, and a pane that
 	// ends on a blank line reads as a pane with nothing more: its last line
-	// says there is, until the pane is scrolled to its end.
-	if !m.detail.AtBottom() {
+	// says there is, until the pane is scrolled to where no text is below.
+	// Where the cursor's row is decides where the pane ends, so it is asked
+	// after the pane follows the row, and again after the line it takes.
+	lines := strings.Split(content, "\n")
+	m.followCursor()
+	if m.textBelow(lines) {
 		m.detailMore = true
 		m.detail.SetHeight(h - 1)
+		m.followCursor()
 	}
+	if m.detailMore && !m.textBelow(lines) {
+		m.detailMore = false
+		m.detail.SetHeight(h)
+		m.detail.SetYOffset(m.detail.YOffset())
+	}
+}
+
+// textBelow reports a line of lines, the pane's content, with text under
+// the last line the pane shows. The blank lines a content ends on are no
+// more to scroll to.
+func (m *Model) textBelow(lines []string) bool {
+	end := m.detail.YOffset() + m.detail.Height() - m.detail.Style.GetVerticalFrameSize()
+	for _, l := range lines[min(max(end, 0), len(lines)):] {
+		if strings.TrimSpace(ansi.Strip(l)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// followCursor keeps the row of the pane's cursor on the screen.
+func (m *Model) followCursor() {
 	switch {
 	case m.focus == focusTargets && m.tcursor < len(m.tlines):
 		m.followPane(m.tlines[m.tcursor])

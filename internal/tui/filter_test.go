@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -385,5 +386,23 @@ func TestTheOpenTagsRowSaysWhatEachTagMeans(t *testing.T) {
 	}
 	if strings.Contains(p, "The first key.") {
 		t.Errorf("the open row says the key's description where its value has one:\n%s", p)
+	}
+}
+
+// The query keeps every blank typed at its end, and its cursor after them:
+// a blank typed and the cursor's cell are no padding of the field.
+func TestTheQueryKeepsItsCursorAfterATypedBlank(t *testing.T) {
+	_, m, _ := fileWorld(t, "alpha", "beta")
+	inColour(t)
+	for _, typed := range []string{"a", "a ", "a  "} {
+		n, _ := press(m, typed)
+		before, _, cursor := strings.Cut(query(n), "\x1b[7")
+		if !cursor {
+			t.Errorf("query line after %q = %q, want the cursor drawn", typed, query(n))
+			continue
+		}
+		if got := ansi.Strip(before); !strings.HasSuffix(got, "❯ "+typed) {
+			t.Errorf("query before the cursor after %q = %q, want every blank typed", typed, got)
+		}
 	}
 }

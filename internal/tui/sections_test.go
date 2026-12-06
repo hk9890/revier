@@ -326,3 +326,27 @@ func TestAPaneThatHoldsMoreSaysSoOnItsLastLine(t *testing.T) {
 		t.Errorf("pane = %q, want no %q: it shows all it holds", all, more)
 	}
 }
+
+// A pane the cursor scrolled to its last row says nothing more: only the
+// blank lines it ends on are below. Scrolled back to its top, it says more.
+func TestAPaneScrolledToItsLastRowSaysNoMore(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	var targets []revier.Target
+	for _, n := range []revier.TargetName{"home", "t1", "t2", "t3", "t4", "t5", "t6"} {
+		targets = append(targets, revier.Target{Name: n, Home: n == "home", Runtime: &revier.Realization{
+			Name: "s-" + string(n), Launch: []string{"x"}, Match: revier.Match{Title: "^s-" + string(n) + "$"}}})
+	}
+	projects := core.Prepare([]revier.Project{{Name: "demo", Path: t.TempDir(), Targets: targets}})
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 140, 8)
+	more := theme.Default().Glyphs.More + " more"
+
+	m, _ = press(m, "alt+t")
+	m, _ = press(m, "end")
+	if p := pane(m); strings.Contains(p, more) || !strings.Contains(p, "t6") {
+		t.Errorf("pane = %q on its last row, want t6 shown and no %q", p, more)
+	}
+	m, _ = press(m, "home")
+	if p := strings.Split(pane(m), "\n"); p[len(p)-1] != more {
+		t.Errorf("pane = %q on its first row, want %q last", strings.Join(p, "\n"), more)
+	}
+}

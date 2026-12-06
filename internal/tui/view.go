@@ -318,7 +318,7 @@ func (m Model) subtitle() string {
 	case dialogFilter:
 		return " " + inputView(m.fscreen.input)
 	}
-	return " " + m.withFilterButton(m.queryField())
+	return " " + m.withFilterButton()
 }
 
 // rule separates the query from the rows it filters, and says how many of

@@ -406,33 +406,37 @@ func (m Model) filterButtonRoom() int {
 	return m.headWidth() / 3
 }
 
-// queryButton is the filter button beside field: every column the field's
-// text leaves, and a third of the line while the text takes more.
-func (m Model) queryButton(field string) string {
-	free := m.headWidth() - 1 - lipgloss.Width(fieldText(field)) - 1
+// queryButton is the filter button beside the query field: every column the
+// field's text leaves, and a third of the line while the text takes more.
+func (m Model) queryButton() string {
+	free := m.headWidth() - 1 - lipgloss.Width(m.queryField()) - 1
 	return m.filterButton(max(free, m.filterButtonRoom()))
 }
 
-// fieldText is a field without the blank columns its input pads it to: its
-// text, and the column after it the cursor stands in.
-func fieldText(field string) string {
-	used := lipgloss.Width(strings.TrimRight(ansi.Strip(field), " "))
+// queryInput is the query of the list on screen.
+func (m Model) queryInput() textinput.Model {
+	if m.agents.shown {
+		return m.agents.query
+	}
+	return m.input
+}
+
+// queryField is the query line's field, of the list on screen, without the
+// blank columns its input pads it to: its prompt and text, the blanks typed
+// at its end too, and the column after them the cursor stands in. The text
+// is measured from the input, as a blank typed and the cursor's cell read
+// as the padding on the screen.
+func (m Model) queryField() string {
+	in := m.queryInput()
+	field := m.fieldView(in, focusList)
+	used := max(lipgloss.Width(strings.TrimRight(ansi.Strip(field), " ")), lipgloss.Width(in.Prompt+in.Value()))
 	return ansi.Truncate(field, used+1, "")
 }
 
-// queryField is the query line's field, of the list on screen.
-func (m Model) queryField() string {
-	if m.agents.shown {
-		return m.fieldView(m.agents.query, focusList)
-	}
-	return m.fieldView(m.input, focusList)
-}
-
-// withFilterButton is a query field with the filter button at the right end
-// of the line.
-func (m Model) withFilterButton(field string) string {
-	button := m.queryButton(field)
-	field = fieldText(field)
+// withFilterButton is the query field with the filter button at the right
+// end of the line.
+func (m Model) withFilterButton() string {
+	field, button := m.queryField(), m.queryButton()
 	gap := m.headWidth() - 1 - lipgloss.Width(field) - lipgloss.Width(button)
 	return field + strings.Repeat(" ", max(gap, 1)) + button
 }
@@ -444,5 +448,5 @@ func (m Model) overFilterButton(x, y int) bool {
 		return false
 	}
 	end := mc + m.headWidth()
-	return x < end && x >= end-lipgloss.Width(m.queryButton(m.queryField()))
+	return x < end && x >= end-lipgloss.Width(m.queryButton())
 }
