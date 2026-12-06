@@ -182,6 +182,8 @@ type Model struct {
 	keys         keyMap
 	help         help.Model
 	detail       viewport.Model
+	detailMore   bool                             // the project pane holds more below than it shows, and its last line says so
+	bodyMore     bool                             // the text the reader scrolls in the rows' place holds more below than the body shows, and its last line says so
 	shown        revier.ProjectName               // the project the pane holds, so a new one starts at its top
 	tkeys        map[core.Chord]revier.TargetName // press to target name, over every project
 	unfolds      bool                             // the terminal reports key disambiguation, so a target key binds its chord as pressed
@@ -207,12 +209,15 @@ type Model struct {
 	rounds       map[string]time.Time             // when each linked host was last asked; one not in it is asked at the next survey
 	failed       map[string]int                   // the rounds in a row each linked host gave no answer to
 	cloneFailed  map[revier.ProjectName]cloneFail // the last clone of each project that failed, until one succeeds
+	cloning      revier.ProjectName               // the project a clone runs for, which the footer names until it ends
+	stopClone    context.CancelFunc               // ends the clone that runs; nil once del asked it to end, while git cleans up
+	life         context.Context                  // ends when the surface does, and the clone that runs with it
 	onTop        bool                             // the cursor is on the top row by nobody's choice, and stays on it until every linked host has answered
 	seen         session.Session                  // what the surface last wrote as what it saw (seen.go)
 	shrink       session.Session                  // a survey that holds less than seen, written when the next survey agrees
 	checking     bool                             // the check for an end with no shutdown is out
 	recovered    bool                             // that check has answered, so what the surface sees is written
-	uncleanOffer *session.Session                 // what that check offers, until the surface is plain to show it
+	uncleanOffer *resumeScreen                    // the dialog that check offers, until the surface is plain to show it
 	onRecord     bool                             // a full shutdown is on record, from state: what is seen is not written
 	input        textinput.Model                  // the filter query, with its own cursor
 	over         hovered                          // what the pointer is on
@@ -231,11 +236,12 @@ type Model struct {
 	aforced      bool                             // aanswered came from partialAnswers partial answers, so the pane's choice among equals is not kept
 	apartial     int                              // the partial answers in a row for the project under the cursor
 	mirror       mirror                           // the screen of the agent the pane shows, beside either list (mirror.go)
-	barMore      bool                             // the bar shows the buttons a narrow terminal has no room for beside the first ones
+	barTurn      int                              // the page of the bar in view, where a narrow terminal splits its buttons into pages
 	press        *press                           // where the left button went down, while it is down
 	sel          selection                        // the box a drag is selecting
 	copied       int                              // the characters the last selection copied, shown until the next press
-	closeDone    string                           // what the last close del asked for closed, shown until the next press
+	said         string                           // what the last close del asked for came to, the file a delete removed, a clone that opened nothing being done, or a clone being cancelled; shown until the next press
+	closeNote    heldNote                         // a close's note, held until a survey that started after the close answers
 	// tdeclared is every chord a target of any project declares as itself.
 	// It comes from targetKeys with the vocabulary, because the footer asks
 	// it for every target of every row it draws.
@@ -273,7 +279,7 @@ func New(c *core.Core, projects []core.Project, stateRoot string, cfg *config.Co
 	keys := newKeyMap(actions)
 	m := Model{
 		core: c, stateRoot: stateRoot, actions: actions,
-		refresh: refresh, now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift,
+		life: context.Background(), refresh: refresh, now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift,
 		theme: &th, width: 80, height: 24,
 		plist: newProjectList(th),
 		link:  new(newLinkScreen(th)), sessions: new(newSessionsScreen(th)),
@@ -347,6 +353,14 @@ func (m Model) WithPopup() Model {
 // pressed in the surface. The caller closes ln once the surface has ended.
 func (m Model) WithSwitchSocket(ln net.Listener) Model {
 	m.switchSocket = ln
+	return m
+}
+
+// WithLife ties the clone that runs to ctx: the caller cancels it once the
+// surface ends, on any quit or signal, and git ends with it rather than
+// clone on into a directory nothing records.
+func (m Model) WithLife(ctx context.Context) Model {
+	m.life = ctx
 	return m
 }
 
@@ -452,7 +466,15 @@ func (m *Model) reloadViews() {
 // surveyMsg is one survey's answer.
 type surveyMsg struct {
 	report core.Report
-	look   int // Model.look when the survey started
+	look   int       // Model.look when the survey started
+	asked  time.Time // when the survey started
+}
+
+// heldNote is a footer note that waits for a survey that started after since,
+// so that it is not said while a row still shows what it says has ended.
+type heldNote struct {
+	text  string
+	since time.Time
 }
 
 // remotesMsg is what the hosts asked said, each about its projects.
@@ -575,7 +597,7 @@ func (m *Model) hideTaken() {
 // stays, to be read: a go may fail once its window took the focus and the
 // desktop hid the popup.
 func (m *Model) clearForRaise() {
-	m.copied, m.closeDone = 0, ""
+	m.copied, m.said, m.closeNote = 0, "", heldNote{}
 	if m.afilter != "" {
 		m.query(focusAgents, "")
 	}
@@ -634,6 +656,7 @@ const localHostWait = 10 * time.Second
 func (m Model) Survey() tea.Cmd {
 	c, projects, look := m.core, m.projects, m.look
 	return func() tea.Msg {
+		asked := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
 		defer cancel()
 		report := c.SurveyLocal(ctx, projects)
@@ -642,7 +665,7 @@ func (m Model) Survey() tea.Cmd {
 		// written while none runs, or while a hidden popup surveys
 		// nothing.
 		events.Sessions(report.Views)
-		return surveyMsg{report: report, look: look}
+		return surveyMsg{report: report, look: look, asked: asked}
 	}
 }
 
@@ -825,10 +848,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		msg = keyPress{KeyPressMsg: folded, exact: exact}
 	}
+	// The agent list's flag is read before the update changes it: the screen
+	// is held by pointer, so m and the model after share it.
+	dialog, agents := m.dialog, m.agents.shown
 	next, cmd := m.update(msg)
 	mm, ok := next.(Model)
 	if !ok {
 		return next, cmd
+	}
+	// Another screen or list has other buttons: a page turned on one is no
+	// page of the next.
+	if mm.dialog != dialog || mm.agents.shown != agents {
+		mm.barTurn = 0
 	}
 	if follow := mm.followSelection(); follow != nil {
 		cmd = tea.Batch(cmd, follow)
@@ -922,6 +953,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		// Another width splits the buttons into other pages.
+		m.barTurn = 0
 		m.layout()
 		return m, nil
 	case detailsMsg:
@@ -953,6 +986,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.keep(m.core.Settle(msg.report, m.projects, time.Now()))
 		m.local, m.surveyed = msg.report, true
 		m.show()
+		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
+			m.said, m.closeNote = m.closeNote.text, heldNote{}
+		}
 		seen := m.observe(nil)
 		// The desktop hid the popup while it had no focus: it stops
 		// surveying, as after Esc.
@@ -1018,8 +1054,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The spinner stops when nothing works, so an idle surface does not
 		// redraw, and while hidden or without the focus, where nobody watches
 		// it; the next survey that finds a working agent where somebody
-		// watches starts it again.
-		if m.hidden || m.blurred || !m.anyWorking() {
+		// watches, or the next close walk, starts it again.
+		if m.hidden || m.blurred || !m.anySpins() {
 			m.spinning = false
 			return m, nil
 		}
@@ -1246,7 +1282,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
-	m.copied, m.closeDone = 0, ""
+	m.copied, m.said, m.closeNote = 0, "", heldNote{}
 	if m.walking() {
 		return m.lockedKey(msg)
 	}
@@ -1280,7 +1316,12 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 func (m *Model) keep(st *state.State) {
 	m.attached, m.bound, m.pending, m.late = st.Attached, st.Bound, st.Launch, st.Late
 	m.onRecord = st.ShutDown != nil
-	if sd := st.ShutDown; sd != nil && m.uncleanOffer != nil && sd.At.After(m.uncleanOffer.At) {
+	if m.onRecord {
+		// The shutdown took what was last seen off the disk, so the next
+		// survey after it ends writes again, also when it sees the same set.
+		m.seen, m.shrink = session.Session{}, session.Session{}
+	}
+	if sd := st.ShutDown; sd != nil && m.uncleanOffer != nil && sd.At.After(m.uncleanOffer.at) {
 		m.uncleanOffer = nil
 	}
 	switch sd := st.ShutDown; {
@@ -1437,6 +1478,8 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.switchList()
 	case key.Matches(msg, m.keys.Back):
 		switch {
+		case m.barTurned():
+			m.barTurn = 0
 		case m.field() != nil && m.field().Value() != "":
 			m.query(m.focus, "")
 		case m.focus != focusList:
@@ -1453,6 +1496,8 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.step(-1)
 	case key.Matches(msg, m.keys.Edit):
 		return m.openProject()
+	case key.Matches(msg, m.keys.Close) && atEnd(m.field()) && m.onClone():
+		return m.cancelClone(), nil
 	case key.Matches(msg, m.keys.Close) && atEnd(m.field()):
 		return m.askClose()
 	case key.Matches(msg, m.keys.Delete):
@@ -1537,6 +1582,10 @@ func (m *Model) moveCursor(by int) {
 	case focusAgents:
 		m.pickAgent(m.acursor + by)
 	case focusList:
+		if m.hint() {
+			m.body.SetYOffset(m.body.YOffset() + by)
+			return
+		}
 		moveRow(&m.plist, by)
 	}
 }
@@ -1643,8 +1692,12 @@ func opened(m Model, cmd tea.Cmd) (Model, tea.Cmd) {
 // cursor, or brings the agent under it to the front.
 //
 // A project whose directory is not on this machine is cloned first, when its
-// file says from where, as `revier open` does.
+// file says from where, as `revier open` does. Nothing of a project whose
+// clone runs opens (stillCloning).
 func (m Model) act() (Model, tea.Cmd) {
+	if next, refused := m.cloneRefused(); refused {
+		return next, nil
+	}
 	switch m.focus {
 	case focusTargets:
 		return m, m.goRow(m.tcursor)
@@ -1675,13 +1728,17 @@ func (m Model) act() (Model, tea.Cmd) {
 	})
 	if err != nil {
 		m.err = err
+		// The file's refusal starts with its whole path: the pane says why.
+		if p.Invalid != nil && errors.Is(err, p.Invalid) {
+			m.err = fail("open", p.Name, err)
+		}
 		if errors.Is(err, core.ErrNoHome) {
 			return m.focusOn(focusTargets), nil
 		}
 		return m, nil
 	}
 	if open == core.OpenClone {
-		return m, m.clone(p, home.Name)
+		return m.clone(p)
 	}
 	return m, m.goTarget(p, home.Name)
 }
@@ -1756,6 +1813,10 @@ func (m Model) action(msg keyPress) (tea.Cmd, bool) {
 		if !ok {
 			return nil, true
 		}
+		// An action runs in the project's folder.
+		if err := stillCloning(m.cloning, p.Name); err != nil {
+			return func() tea.Msg { return actedMsg{err: err} }, true
+		}
 		// The plan writes the action's launch, which makes its project the
 		// current one, as a command makes it: a desktop key pressed next on a
 		// window no rule names falls back to it.
@@ -1779,9 +1840,15 @@ func (m Model) action(msg keyPress) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// anyWorking reports an agent in a turn anywhere on the surface: every row
-// that counts one draws the spinner, and so does the pane.
-func (m Model) anyWorking() bool {
+// anySpins reports a spinner on the surface: an agent in a turn anywhere,
+// which every row that counts one draws, and so does the pane, or a close
+// walk that runs, whose pane draws it on the step it runs or waits for.
+// A walk ends no survey, so without it a walk where no agent works stood on
+// one frame from its first step to its last.
+func (m Model) anySpins() bool {
+	if m.shut.running {
+		return true
+	}
 	for _, v := range m.views {
 		if working(v) {
 			return true
@@ -1801,10 +1868,14 @@ func working(v revier.ProjectView) bool {
 }
 
 // redrawSpin redraws what a spinner frame changes, and nothing else: the rows while
-// one on the screen has a working agent, and the pane while its project has
-// one. A frame comes eight times a second, and a working agent behind the
+// one on the screen has a working agent, the pane while its project has
+// one, and the shutdown pane alone while a close walk runs. A frame comes eight times a second, and a working agent behind the
 // filter or a dialog would otherwise rebuild the whole surface for no glyph.
 func (m *Model) redrawSpin() {
+	if m.shut.running && m.dialog == dialogShutdown {
+		m.syncDetail()
+		return
+	}
 	// Every working agent on the agent list is a row with the spinner, and
 	// the pane's head carries it for the one under the cursor.
 	if m.agents.shown && m.dialog == dialogNone {
@@ -1832,9 +1903,10 @@ func (m *Model) redrawSpin() {
 	}
 }
 
-// startSpin starts the spinner when an agent works where somebody watches.
+// startSpin starts the spinner when an agent works, or a close walk runs,
+// where somebody watches.
 func (m *Model) startSpin() tea.Cmd {
-	if m.spinning || m.hidden || m.blurred || !m.anyWorking() {
+	if m.spinning || m.hidden || m.blurred || !m.anySpins() {
 		return nil
 	}
 	m.spinning = true

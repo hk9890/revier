@@ -1,11 +1,13 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/viewport"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -47,12 +49,15 @@ func (m Model) paneWidth() int {
 // paneCols is the columns the pane renders in: its share beside the list,
 // or, on a terminal too narrow to split, the whole width while the cursor is
 // on it, where it stands in the list's place. Zero is a pane not on screen:
-// a screen with no pane has none, also over a cursor the pane keeps.
+// a screen with no pane has none, also over a cursor the pane keeps. A dialog
+// over the surface keeps the list's place on a narrow terminal, whatever the
+// cursor was on when it opened: its rows are what Enter acts on, and a
+// close's question in the pane's place hid the choices it asks between.
 func (m Model) paneCols() int {
 	if pane := m.paneWidth(); pane > 0 {
 		return pane
 	}
-	if m.focus != focusList && m.dialog.hasPane() {
+	if m.focus != focusList && m.dialog == dialogNone {
 		w, _ := m.inner()
 		return w
 	}
@@ -60,7 +65,9 @@ func (m Model) paneCols() int {
 }
 
 // paneChrome is the border column and the padding column the pane's frame
-// takes from what it holds.
+// takes from what it holds. In the list's place the pane has no border, since
+// nothing stands left of it to set it off from, and the border's column is
+// blank: the pane's content starts in the same column as beside the list.
 const paneChrome = 2
 
 // paneRise is the rows the pane beside the list starts above the list's rows:
@@ -103,6 +110,7 @@ func (m *Model) syncDetail() {
 	}
 	m.detail.SetWidth(cols)
 	m.detail.SetHeight(h)
+	m.detailMore = false
 	switch m.dialog {
 	case dialogNew, dialogConfig, dialogProject:
 		m.detail.SetContent("")
@@ -140,7 +148,8 @@ func (m *Model) syncDetail() {
 	m.tcursor = clampRow(m.tcursor, len(m.targetRows()))
 	m.aorderAt = m.now()
 	m.chooseAgent()
-	m.detail.SetContent(m.detailContent(v))
+	content := m.detailContent(v)
+	m.detail.SetContent(content)
 	// A viewport keeps its offset over a content that got shorter, and the
 	// wheel over a mirror scrolls the mirror: a pane that fits again would
 	// stand scrolled with nothing to bring its top back.
@@ -148,6 +157,40 @@ func (m *Model) syncDetail() {
 	if fresh {
 		m.detail.GotoTop()
 	}
+	// A short terminal can end the pane above a section, and a pane that
+	// ends on a blank line reads as a pane with nothing more: its last line
+	// says there is, until the pane is scrolled to where no text is below.
+	// Where the cursor's row is decides where the pane ends, so it is asked
+	// after the pane follows the row, and again after the line it takes.
+	lines := strings.Split(content, "\n")
+	m.followCursor()
+	if m.textBelow(lines) {
+		m.detailMore = true
+		m.detail.SetHeight(h - 1)
+		m.followCursor()
+	}
+	if m.detailMore && !m.textBelow(lines) {
+		m.detailMore = false
+		m.detail.SetHeight(h)
+		m.detail.SetYOffset(m.detail.YOffset())
+	}
+}
+
+// textBelow reports a line of lines, the pane's content, with text under
+// the last line the pane shows. The blank lines a content ends on are no
+// more to scroll to.
+func (m *Model) textBelow(lines []string) bool {
+	end := m.detail.YOffset() + m.detail.Height() - m.detail.Style.GetVerticalFrameSize()
+	for _, l := range lines[min(max(end, 0), len(lines)):] {
+		if strings.TrimSpace(ansi.Strip(l)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// followCursor keeps the row of the pane's cursor on the screen.
+func (m *Model) followCursor() {
 	switch {
 	case m.focus == focusTargets && m.tcursor < len(m.tlines):
 		m.followPane(m.tlines[m.tcursor])
@@ -156,6 +199,15 @@ func (m *Model) syncDetail() {
 		m.followPane(m.alines[m.acursor].end - 1)
 		m.followPane(m.alines[m.acursor].start)
 	}
+}
+
+// paneView is the pane as drawn, with the line that says more is below it
+// when syncDetail left that line free.
+func (m Model) paneView(pane viewport.Model) string {
+	if !m.detailMore {
+		return pane.View()
+	}
+	return pane.View() + "\n" + pane.Style.Render(m.theme.Meta.Render(m.theme.Glyphs.More+" more"))
 }
 
 // followPane keeps a line of the pane on the screen, scrolling by the least
@@ -183,14 +235,13 @@ func (m *Model) detailContent(v revier.ProjectView) string {
 	if m.apending {
 		key = listedKey{}
 	}
+	facts := m.facts(v, m.factsWidth())
 	if !m.besideFacts() {
-		facts := m.facts(v, w)
 		if !mirrored {
 			return facts
 		}
 		return facts + m.agentScreen(key, w, m.detail.Height()-strings.Count(facts, "\n"))
 	}
-	facts := m.facts(v, maxFactsWidth)
 	if !mirrored {
 		return facts
 	}
@@ -206,6 +257,15 @@ func (m *Model) detailContent(v revier.ProjectView) string {
 // the facts, and not under them.
 func (m Model) besideFacts() bool {
 	return !m.agents.shown && m.paneCols() >= widePaneWidth
+}
+
+// factsWidth is the width of the project pane's facts: the pane's, or beside
+// the mirror the facts' own.
+func (m Model) factsWidth() int {
+	if m.besideFacts() {
+		return maxFactsWidth
+	}
+	return m.paneCols() - paneChrome
 }
 
 // agentScreen is the project pane's part below the facts: the mirror of the
@@ -238,7 +298,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// level with the list's rule, so the two columns read as one head.
 	b.WriteString(m.nameLine(v.Project.Name, w))
 	b.WriteString("\n")
-	b.WriteString(th.Border.Render(strings.Repeat("─", w)))
+	b.WriteString(th.Border.Render(strings.Repeat("─", max(w, 0))))
 	b.WriteString("\n")
 
 	// Before the first survey the view is the files' alone, and says nothing
@@ -270,9 +330,14 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	if !v.PathExists && v.Unreachable == "" && answered {
 		pathStyle = th.PathMissing
 	}
-	b.WriteString(pathLine(th, "Path", config.ContractHome(v.Project.Path), w, pathStyle))
+	// A file that did not parse has no path, and an empty Path row would
+	// read as if the reason under it were the path.
+	if v.Project.Path != "" {
+		b.WriteString(pathLine(th, "Path", config.ContractHome(v.Project.Path), w, pathStyle))
+	}
+	// A URL is a path to the reader: it wraps after its slashes too.
 	if v.Project.GitURL != "" {
-		line("Git URL", v.Project.GitURL, th.Path)
+		b.WriteString(pathLine(th, "Git URL", v.Project.GitURL, w, th.Path))
 	}
 	// The tags row is one line until a click opens it: a project can carry
 	// many, and the rows under it are what the pane is read for.
@@ -286,16 +351,18 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		}
 	}
 	// A host that did not answer is said here, in full: the row says nothing
-	// about it, and this is where the reason is read.
+	// about it, and this is where the reason is read. A reason stands in the
+	// value column, under the values of the rows over it.
+	valueIndent := strings.Repeat(" ", detailLabelWidth)
 	if v.Unreachable != "" {
-		b.WriteString(hang("", v.Unreachable, w, th.PathMissing))
+		b.WriteString(hang(valueIndent, v.Unreachable, w, th.PathMissing))
 		b.WriteString("\n")
 	}
 	// A file that did not load is read here for the same reason. The pane is
 	// the only place with room for it, and the project is listed precisely so
 	// that there is somewhere to read it.
 	if v.Invalid != "" {
-		b.WriteString(hang("", v.Invalid, w, th.PathMissing))
+		b.WriteString(hang(valueIndent, v.Invalid, w, th.PathMissing))
 		b.WriteString("\n")
 	}
 	// Only worth saying when it is the reason nothing can start. A running
@@ -304,13 +371,17 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// so Enter is the same answer there.
 	// A file that did not load has no path to be missing and nothing to
 	// clone into: what is wrong with it is the reason printed above.
-	if !v.PathExists && !m.heldHere(v) && v.Unreachable == "" && v.Invalid == "" && answered {
+	// git makes the directory as it starts, so a clone that runs is said
+	// also once a survey finds the directory there.
+	if m.cloning == v.Project.Name || !v.PathExists && !m.heldHere(v) && v.Unreachable == "" && v.Invalid == "" && answered {
 		where, clone := "this machine", "Enter: clone and open"
 		if v.Project.Remote != nil {
 			where, clone = v.Project.Remote.Host, "Enter: clone there and open"
 		}
-		b.WriteString(th.PathMissing.Render(clipTo("Directory is not on "+where, w)))
-		b.WriteString("\n")
+		if !v.PathExists {
+			b.WriteString(th.PathMissing.Render(clipTo("Directory is not on "+where, w)))
+			b.WriteString("\n")
+		}
 		// What Enter does about it. After a clone that failed, why it failed
 		// is said in full, for the same reason as a file that did not load;
 		// Enter is offered again only when git ran, since a refusal before it
@@ -322,6 +393,9 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 			unclonable = config.ValidateCloneURL(v.Project.GitURL)
 		}
 		switch {
+		// Enter is refused while the clone runs, so the pane offers none.
+		case m.cloning == v.Project.Name:
+			b.WriteString(hang("", "Cloning; it opens once the clone is done", w, th.Meta))
 		case cloneFailed && last.ran:
 			b.WriteString(hang("", "Clone failed: "+last.why, w, th.PathMissing))
 			b.WriteString("\n")
@@ -347,6 +421,14 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	m.ainput.SetWidth(w - lipgloss.Width(promptMark) - 1)
 	b.WriteString(heading(*m.theme, "Targets", w))
 	m.tlines = m.tlines[:0]
+	// A heading over nothing reads as a section that failed to draw.
+	if len(m.targetRows()) == 0 {
+		none := "No targets."
+		if v.Invalid != "" {
+			none = "No targets: the file did not load."
+		}
+		b.WriteString(hang("", none, w, th.NameDim) + "\n")
+	}
 	for i, row := range m.targetRows() {
 		m.tlines = append(m.tlines, lineNow())
 		b.WriteString(m.detailRow(row, w, m.focus == focusTargets && i == m.tcursor, m.over.is(hoverTarget, i)))
@@ -359,7 +441,11 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		b.WriteString(heading(*m.theme, "Agents", w))
 		m.afield = lineNow()
 		b.WriteString(m.fieldView(m.ainput, focusAgents) + "\n")
-		for i, row := range m.agentRows() {
+		rows := m.agentRows()
+		if len(rows) == 0 {
+			b.WriteString(sayIn(m.theme.NameDim, fmt.Sprintf("No agent matches %q.", m.afilter), w) + "\n")
+		}
+		for i, row := range rows {
 			start := lineNow()
 			b.WriteString(agentLines(m.spun(), row.agentItem, row.matches, w, i == m.acursor, m.over.is(hoverAgent, i), m.focus == focusAgents, true))
 			b.WriteString("\n")
@@ -504,7 +590,7 @@ func gridHead(lead, name, state string, space lipgloss.Style) string {
 }
 
 func gridCell(s string, width int, space lipgloss.Style) string {
-	s = clipTo(s, width-1)
+	s = ellipsis(s, width-1)
 	return s + space.Render(strings.Repeat(" ", width-lipgloss.Width(s)))
 }
 

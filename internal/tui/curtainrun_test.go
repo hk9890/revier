@@ -383,6 +383,8 @@ func fullShutdownUnder(t *testing.T, rt *hosttest.FakeRuntime, c *core.Core, pro
 		mu.Unlock()
 		first(w)
 	}
+	// The plan ends world's busy agent, so its cursor starts on Cancel.
+	m, _ = press(m, "up")
 	m, cmd = press(m, "enter")
 	return loopOf(t, m, cmd), func() *watcher {
 		mu.Lock()

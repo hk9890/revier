@@ -34,25 +34,25 @@ type Theme struct {
 	// count that moves draws the eye to a number that needs nothing.
 	Spinner []string
 
-	Header      lipgloss.Style // the name a dialog gives itself, and the label of the setting the cursor is on
+	Header      lipgloss.Style // the name a dialog gives itself, the session the start dialog's pane offers, and the label of the setting the cursor is on
 	Heading     lipgloss.Style // a section title in the detail pane
-	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, a checkout's folder, and how long ago an agent spoke
+	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, a checkout's folder, how long ago an agent spoke, and what a session holds on its row
 	Match       lipgloss.Style // the letters of a name the filter matched
 	Accent      lipgloss.Style // the filter mark, the text cursor, and the tag expression on the filter button
 	Cursor      lipgloss.Style // the selected row
 	Hover       lipgloss.Style // the row or button under the pointer
-	ProjectName lipgloss.Style // a project or target name, a session's name, a log line's message, what a key does in a hint, the filter button's label, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
-	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a text field's placeholder and suggestion, and the hint where a list is empty
-	Path        lipgloss.Style // a project path, a closed project's hollow mark, a session's ID, and the dot between two key hints
-	PathMissing lipgloss.Style // a path whose directory does not exist, a step that left something as it was, and the line that says a folder is not there
-	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, and what tags.md says a tag means
+	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, a session's name, a log line's message, what a key does in a hint, the filter button's label, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
+	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs or waits for, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, and a note the footer shows in place of its keys
+	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, a closed project's hollow mark, a session's ID, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
+	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, and the line that says a folder is not there
+	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, and the line of the pane or the body that says more is below
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), and the mark of the row a section keeps
 	Remote      lipgloss.Style // anything living on another machine
 	Open        lipgloss.Style // a project or target that is up: plain, so colour is left to the agents
 	Running     lipgloss.Style // an agent in a turn, and a step or a check that went well
 	Idle        lipgloss.Style // an agent at rest
-	Attention   lipgloss.Style // an agent waiting for the user, errors, and a cache in its last 5 minutes
-	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, and the mark of a warning line in the logs
+	Attention   lipgloss.Style // an agent waiting for the user, errors, why a default filter being typed does not parse, a cache in its last 5 minutes, the count of agents a close would end, and a close that left projects open
+	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key
 	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint
@@ -94,7 +94,7 @@ type Glyphs struct {
 
 	// What a session restore does with a target or an agent: start it, keep
 	// the one already open, or skip it. Each stands beside the operation in
-	// words.
+	// words. A close marks a step it made with Keep: done, nothing left to do.
 	Start string
 	Keep  string
 	Skip  string
@@ -129,6 +129,11 @@ type Glyphs struct {
 	// Cache stands in front of the minutes an agent's prompt cache stays
 	// warm.
 	Cache string
+
+	// More stands in front of "more" on the last line of the pane, or of
+	// the body's scrolled text, while it holds more below than it shows.
+	// Every set draws it.
+	More string
 }
 
 // The three glyph sets. Nerd is the default: it says things with icons - a
@@ -151,7 +156,7 @@ var glyphSets = map[string]Glyphs{
 		NeedsYou: "\u25c6", Working: "\u280b", Idle: "\u25c7", Unknown: "?",
 		Start: "\u25b6", Keep: "\u2713", Skip: "\u2715", Linked: "\u21c4",
 		Window: "\u25a1", Container: "\u25a3", Branch: "\u251c", LastBranch: "\u2514",
-		Cache: "\u26c1",
+		Cache: "\u26c1", More: "\u2193",
 	},
 	"nerd": {
 		Running:    "\u25cf", // a circle, as in the unicode set: the icon font's is larger than the text
@@ -175,12 +180,13 @@ var glyphSets = map[string]Glyphs{
 		Branch:     "\u251c", // a box-drawing tee, as in the unicode set
 		LastBranch: "\u2514", // a box-drawing corner
 		Cache:      "\uf472", // nf-oct-database
+		More:       "\u2193", // an arrow, as in the unicode set
 	},
 	"ascii": {
 		Running: "*", Stopped: "-", Cursor: ">", Kept: ":",
 		NeedsYou: "!", Working: "|", Idle: ".", Unknown: "?",
 		Start: "+", Keep: "=", Skip: "x", Linked: "~",
-		Branch: "|", LastBranch: "`", Cache: "c",
+		Branch: "|", LastBranch: "`", Cache: "c", More: "v",
 	},
 }
 

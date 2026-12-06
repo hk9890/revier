@@ -18,14 +18,24 @@ const tagGap = "  "
 // to a line, a long one wrapped, each over what doc says its value means, or
 // else its key. It reports whether a click on it does anything: it opens a
 // row that left a tag out or cut one, and closes an open one.
+//
+// Under the pointer the row is one band, w wide on every line, the label and
+// the indent under it included, as a hovered row of the list is.
 func tagsRow(th theme.Theme, tags []core.Tag, doc core.TagDoc, w int, open, hover bool) (string, bool) {
-	style, meta := th.Path, th.Meta
+	style, meta, label := th.Path, th.Meta, th.Label
+	band := func(s lipgloss.Style) lipgloss.Style { return s }
 	if hover {
-		style, meta = th.OnHover(style), th.OnHover(meta)
+		style, meta, label, band = th.OnHover(style), th.OnHover(meta), th.OnHover(label), th.OnHover
 	}
-	head := th.Label.Render(pad("Tags", detailLabelWidth))
+	line := func(s string) string {
+		if !hover {
+			return s
+		}
+		return fill(s, w, band)
+	}
+	head := label.Render(pad("Tags", detailLabelWidth))
 	room := w - detailLabelWidth
-	indent := "\n" + strings.Repeat(" ", detailLabelWidth)
+	indent := band(lipgloss.NewStyle()).Render(strings.Repeat(" ", detailLabelWidth))
 	if open {
 		var lines []string
 		for _, t := range tags {
@@ -40,7 +50,14 @@ func tagsRow(th theme.Theme, tags []core.Tag, doc core.TagDoc, w int, open, hove
 				lines = append(lines, meta.Render(tagGap+part))
 			}
 		}
-		return head + strings.Join(lines, indent) + "\n", true
+		for i := range lines {
+			lead := indent
+			if i == 0 {
+				lead = head
+			}
+			lines[i] = line(lead + lines[i])
+		}
+		return strings.Join(lines, "\n") + "\n", true
 	}
 	shown, n, cut := closedTags(tags, room)
 	value := style.Render(shown)
@@ -50,7 +67,7 @@ func tagsRow(th theme.Theme, tags []core.Tag, doc core.TagDoc, w int, open, hove
 	case n < len(tags):
 		value += meta.Render(tagGap + more(len(tags)-n))
 	}
-	return head + value + "\n", n < len(tags) || cut
+	return line(head+value) + "\n", n < len(tags) || cut
 }
 
 // closedTags is as many tags as fit in room, how many that is, and whether

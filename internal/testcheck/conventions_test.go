@@ -2,7 +2,10 @@ package testcheck_test
 
 import (
 	"fmt"
+	"go/ast"
 	"go/build/constraint"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -123,8 +126,35 @@ func TestLayerFailures(t *testing.T) {
 // conventionFailures checks the test files under root that go test would
 // build, and returns one message per broken convention.
 func conventionFailures(root string, baseline int) []string {
+	names, err := testFileNames(root)
+	if err != nil {
+		return []string{err.Error()}
+	}
 	var failures []string
-	files, count := 0, 0
+	count := 0
+	for _, name := range names {
+		file, err := readTestFile(filepath.Join(root, name))
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", name, err))
+			continue
+		}
+		failures = append(failures, layerFailures(name, file.buildTag)...)
+		count += file.backgroundCalls
+	}
+	if count > baseline {
+		failures = append(failures, fmt.Sprintf(
+			"test files call %s %d times, above the baseline of %d: give a new test the context t.Context() returns, "+
+				"and a t.Cleanup function a context of its own (docs/TESTING.md#conventions); "+
+				"when the count falls, lower backgroundBaseline to it",
+			background, count, baseline))
+	}
+	return failures
+}
+
+// testFileNames returns the test files under root that go test would build,
+// relative to root. It fails when it finds none.
+func testFileNames(root string) ([]string, error) {
+	var names []string
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -139,33 +169,16 @@ func conventionFailures(root string, baseline int) []string {
 			return nil
 		}
 		name, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		files++
-		file, err := readTestFile(path)
-		if err != nil {
-			failures = append(failures, fmt.Sprintf("%s: %v", name, err))
-			return nil
-		}
-		failures = append(failures, layerFailures(name, file.buildTag)...)
-		count += file.backgroundCalls
-		return nil
+		names = append(names, name)
+		return err
 	})
 	if err != nil {
-		return append(failures, fmt.Sprintf("walk %s: %v", root, err))
+		return nil, fmt.Errorf("walk %s: %w", root, err)
 	}
-	if files == 0 {
-		return append(failures, fmt.Sprintf("no test file matches *_test.go under %s", root))
+	if len(names) == 0 {
+		return nil, fmt.Errorf("no test file matches *_test.go under %s", root)
 	}
-	if count > baseline {
-		failures = append(failures, fmt.Sprintf(
-			"test files call %s %d times, above the baseline of %d: give a new test the context t.Context() returns, "+
-				"and a t.Cleanup function a context of its own (docs/TESTING.md#conventions); "+
-				"when the count falls, lower backgroundBaseline to it",
-			background, count, baseline))
-	}
-	return failures
+	return names, nil
 }
 
 // ignoredByGo reports whether go test ./... at the root skips a directory:
@@ -246,4 +259,220 @@ func readTestFile(path string) (testFile, error) {
 		file.backgroundCalls += strings.Count(line, background)
 	}
 	return file, nil
+}
+
+// helperRule is the convention of docs/TESTING.md that helperFailures holds
+// test files to.
+const helperRule = "put a helper, a fake or a constant that more than one test file uses, " +
+	"or that a helper there uses, in the helpers_test.go of the package (docs/TESTING.md#conventions)"
+
+// sharedExemptions are the top-level names that another test file of their
+// package may use where they are. Give each its reason.
+var sharedExemptions = []exemption{}
+
+type exemption struct{ file, name, reason string }
+
+func TestSharedNamesSitInHelpers(t *testing.T) {
+	for _, failure := range helperFailures(repositoryRoot, sharedExemptions) {
+		t.Error(failure)
+	}
+}
+
+func TestHelperFailures(t *testing.T) {
+	cases := []struct {
+		name       string
+		files      map[string]string
+		exemptions []exemption
+		want       []string
+	}{
+		{
+			name: "a function another file calls",
+			files: map[string]string{
+				"a_test.go": "package x_test\n\nfunc build() int { return 1 }\n",
+				"b_test.go": "package x_test\n\nvar _ = build()\n",
+			},
+			want: []string{"build, defined in a_test.go, is used by b_test.go", "move it to helpers_test.go", helperRule},
+		},
+		{
+			name: "a constant an in-package file reads",
+			files: map[string]string{
+				"a_internal_test.go": "package x\n\nconst text = \"t\"\n",
+				"b_internal_test.go": "package x\n\nvar _ = text\n",
+			},
+			want: []string{"move it to helpers_internal_test.go"},
+		},
+		{
+			name: "a variable a live file reads",
+			files: map[string]string{
+				"a_live_test.go": "//go:build live\n\npackage x_test\n\nvar socket = \"s\"\n",
+				"b_live_test.go": "//go:build live\n\npackage x_test\n\nvar _ = socket\n",
+			},
+			want: []string{"move it to helpers_live_test.go"},
+		},
+		{
+			name: "a name in helpers",
+			files: map[string]string{
+				"helpers_test.go": "package x_test\n\nfunc build() int { return 1 }\n",
+				"b_test.go":       "package x_test\n\nvar _ = build()\n",
+			},
+		},
+		{
+			name: "a local that shadows the name",
+			files: map[string]string{
+				"a_test.go": "package x_test\n\nfunc build() int { return 1 }\n",
+				"b_test.go": "package x_test\n\nfunc f() { build := 2; _ = build }\n",
+			},
+		},
+		{
+			name: "the same name in another package",
+			files: map[string]string{
+				"a_test.go":          "package x_test\n\nfunc build() int { return 1 }\n",
+				"b_internal_test.go": "package x\n\nvar _ = build()\n",
+			},
+		},
+		{
+			name: "an exempt name",
+			files: map[string]string{
+				"a_test.go": "package x_test\n\nfunc build() int { return 1 }\n",
+				"b_test.go": "package x_test\n\nvar _ = build()\n",
+			},
+			exemptions: []exemption{{"a_test.go", "build", "a reason"}},
+		},
+		{
+			name: "no test file",
+			want: []string{"no test file"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, content := range c.files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := helperFailures(dir, c.exemptions)
+			if len(c.want) == 0 {
+				if len(got) != 0 {
+					t.Errorf("failures = %q, want none", got)
+				}
+				return
+			}
+			if len(got) != 1 {
+				t.Fatalf("failures = %q, want one", got)
+			}
+			for _, part := range c.want {
+				if !strings.Contains(got[0], part) {
+					t.Errorf("failure = %q, want it to contain %q", got[0], part)
+				}
+			}
+		})
+	}
+}
+
+// helperFailures returns one message for each top-level function, variable
+// or constant of a test file under root that another test file of its
+// package uses, unless the file is a helpers file or export_test.go, or an
+// exemption names it.
+func helperFailures(root string, exemptions []exemption) []string {
+	names, err := testFileNames(root)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	type packageKey struct{ dir, name string }
+	type definition struct{ file, name string }
+	files := map[string]*ast.File{}
+	defined := map[packageKey]map[string]string{}
+	var failures []string
+	fset := token.NewFileSet()
+	for _, name := range names {
+		file, err := parser.ParseFile(fset, filepath.Join(root, name), nil, 0)
+		if err != nil {
+			failures = append(failures, err.Error())
+			continue
+		}
+		files[name] = file
+		key := packageKey{filepath.Dir(name), file.Name.Name}
+		if defined[key] == nil {
+			defined[key] = map[string]string{}
+		}
+		for _, top := range topLevelNames(file) {
+			defined[key][top] = name
+		}
+	}
+	users := map[definition][]string{}
+	for _, name := range names {
+		file := files[name]
+		if file == nil {
+			continue
+		}
+		for _, ident := range file.Unresolved {
+			owner, ok := defined[packageKey{filepath.Dir(name), file.Name.Name}][ident.Name]
+			if !ok || owner == name || isHelpersFile(owner) {
+				continue
+			}
+			used := definition{owner, ident.Name}
+			if !slices.Contains(users[used], name) {
+				users[used] = append(users[used], name)
+			}
+		}
+	}
+	for used, by := range users {
+		if slices.ContainsFunc(exemptions, func(e exemption) bool {
+			return filepath.FromSlash(e.file) == used.file && e.name == used.name
+		}) {
+			continue
+		}
+		failures = append(failures, fmt.Sprintf("%s, defined in %s, is used by %s: %s; move it to %s",
+			used.name, used.file, strings.Join(by, ", "), helperRule,
+			filepath.Join(filepath.Dir(used.file), helpersFileFor(used.file, files[used.file]))))
+	}
+	slices.Sort(failures)
+	return failures
+}
+
+// topLevelNames returns the functions, variables and constants a file
+// declares at the top level, methods left out.
+func topLevelNames(file *ast.File) []string {
+	var names []string
+	for _, decl := range file.Decls {
+		switch decl := decl.(type) {
+		case *ast.FuncDecl:
+			if decl.Recv == nil && decl.Name.Name != "init" {
+				names = append(names, decl.Name.Name)
+			}
+		case *ast.GenDecl:
+			if decl.Tok != token.VAR && decl.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range decl.Specs {
+				for _, ident := range spec.(*ast.ValueSpec).Names {
+					if ident.Name != "_" {
+						names = append(names, ident.Name)
+					}
+				}
+			}
+		}
+	}
+	return names
+}
+
+func isHelpersFile(name string) bool {
+	base := filepath.Base(name)
+	return base == "export_test.go" || strings.HasPrefix(base, "helpers_")
+}
+
+// helpersFileFor names the helpers file a top-level name of a test file
+// moves to: in-package or external, and the file's layer.
+func helpersFileFor(name string, file *ast.File) string {
+	helpers := "helpers"
+	if pkg := file.Name.Name; !strings.HasSuffix(pkg, "_test") && pkg != "main" {
+		helpers += "_internal"
+	}
+	for _, layer := range layers {
+		if strings.HasSuffix(filepath.Base(name), "_"+layer.suffix) {
+			helpers += "_" + layer.tag
+		}
+	}
+	return helpers + "_test.go"
 }

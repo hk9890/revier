@@ -36,10 +36,14 @@ func cmdTUI(ctx context.Context, a *app) error {
 		return err
 	}
 	start, popup := tuiStart(a)
+	// A clone the surface started ends with it.
+	life, end := context.WithCancel(context.WithoutCancel(ctx))
+	defer end()
 	// The surface owns the terminal, so a state write that fails is in the
 	// log and not on stderr.
 	m := tui.New(a.core.WithLedger(ledger.File{Root: a.stateRoot}), a.projects, a.stateRoot, a.cfg, time.Second, th, start).
 		WithAssistant(a.assistant).
+		WithLife(life).
 		WithHungEnd(procgroup.KillAll).
 		WithRuntimes(slices.Concat(defaultRuntimeOrder, optInRuntimes, []string{hostNone}), func(ctx context.Context, want []string) (revier.Runtime, revier.View, error) {
 			return selectTerminal(ctx, a.cfg, want)
@@ -112,8 +116,8 @@ const quitWait = time.Second
 // signal: a surface whose terminal closed ended with no line in the log.
 //
 // An interrupt ends nothing. The surface reads ctrl+c as a key, so the
-// terminal sends an interrupt only while an action, a clone or the assistant
-// holds it, and that one is for the command.
+// terminal sends an interrupt only while an action or the assistant holds
+// it, and that one is for the command.
 //
 // A signal quits the program through its event loop. Kill, from this
 // goroutine, races with the event loop giving the terminal to a command or

@@ -117,7 +117,7 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	case ref == "" && *dry:
 		s, unclean, err = usecase.Unclean(a.core, a.stateRoot, report)
 	case ref == "":
-		_, _, err = usecase.Recover(a.core, a.stateRoot, report)
+		_, _, _, err = usecase.Recover(a.core, a.stateRoot, report)
 	}
 	if err != nil {
 		return err

@@ -123,7 +123,7 @@ func TestARestoreFromTheStartDialogEndsOnTheListAndRaisesTheSurface(t *testing.T
 }
 
 // A restore whose targets do not open still ends on the project list, and
-// the footer says how many did not open.
+// the footer names what did not open.
 func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 	m, rt, _, s := shutDownWorld(t)
 	rt.OpenErr = errors.New("kitty refused")
@@ -134,7 +134,7 @@ func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
 		t.Errorf("bar = %q, want the project list once the restore ended", bar)
 	}
-	if foot := footer(m); !strings.Contains(foot, "the restore of "+s.ID+": 1 target did not open") {
+	if foot := footer(m); !strings.Contains(foot, "the restore of "+s.ID+": project-00:home did not open (alt+l for details)") {
 		t.Errorf("footer = %q, want the target that did not open said", foot)
 	}
 }
@@ -248,7 +248,8 @@ func TestAnAgentQueryHoldsTheStartDialogBack(t *testing.T) {
 }
 
 // A start dialog up for one shutdown is put up again for a later one, so it
-// offers the session the shutdown on record saved.
+// offers the session the shutdown on record saved, its id and what it holds
+// each on a label row, as the sessions screen's pane writes them.
 func TestTheStartDialogFollowsALaterShutdown(t *testing.T) {
 	m, _, root, _ := shutDownWorld(t)
 	later := saved(t, root, "", 20, session.Project{Name: "project-01", Targets: []session.Target{{Name: "home"}}})
@@ -257,7 +258,7 @@ func TestTheStartDialogFollowsALaterShutdown(t *testing.T) {
 	if m = survey(m); !strings.Contains(lines(m)[2], "revier was shut down at 2026-09-16 09:15.") {
 		t.Errorf("subtitle = %q, want the later shutdown", lines(m)[2])
 	}
-	if p := pane(m); !strings.Contains(p, "session "+later.ID) {
+	if p := pane(m); !strings.Contains(p, "ID       "+later.ID) || !strings.Contains(p, "Holds    1 project · 1 target · 0 agents") {
 		t.Errorf("pane = %q, want the session the later shutdown saved", p)
 	}
 }
@@ -350,6 +351,23 @@ func TestTheStartDialogOffersWhatWasLastSeenAfterAnUncleanEnd(t *testing.T) {
 	run(m, cmd)
 	if !opened(rt, "session:project-00") {
 		t.Error("the restore did not open project-00's home")
+	}
+}
+
+// When the newest save holds what was last seen, the dialog offers that save
+// and still gives the time what was last seen last changed, not the save's.
+func TestTheDialogAfterAnUncleanEndGivesWhenTheSetLastChanged(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	held := saved(t, root, "", 10, homeOf("project-00"))
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+
+	if sub := lines(m)[2]; !strings.Contains(sub, "revier ended without a shutdown; last changed 2026-09-15 18:20.") {
+		t.Errorf("subtitle = %q, want the time what was last seen last changed", sub)
+	}
+	if p := pane(m); !strings.Contains(p, held.ID) {
+		t.Errorf("pane = %q, want the save %s offered", p, held.ID)
 	}
 }
 
@@ -474,5 +492,42 @@ func TestASaveMadeWhileTheUncleanDialogWaitsTakesItsPlace(t *testing.T) {
 	m = seenSurvey(seenSurvey(m))
 	if sub := lines(m)[2]; strings.Contains(sub, "revier ended without a shutdown") {
 		t.Errorf("subtitle = %q, want no offer of the end after a save by hand", sub)
+	}
+}
+
+// The pane of the start dialog is titled with the session it offers, by its
+// name, as the sessions screen titles it; the title line says how revier
+// ended.
+func TestTheStartDialogsPaneIsTitledWithTheSession(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := t.TempDir()
+	s := saved(t, root, "friday-review", 10, homeOf("project-00"))
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
+	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	if bar := barLine(m); !strings.Contains(bar, "Welcome back") {
+		t.Errorf("top line = %q, want Welcome back after a shutdown", bar)
+	}
+	if title, _, _ := strings.Cut(pane(m), "\n"); title != "friday-review" {
+		t.Errorf("pane title = %q, want the session's name", title)
+	}
+}
+
+// After an end with no shutdown the title line says revier ended
+// unexpectedly, and the pane is titled with the session offered, by its ID
+// when it has no name.
+func TestTheDialogAfterAnUncleanEndSaysSoInItsTitle(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+	all, err := session.List(root)
+	if err != nil || len(all) != 1 {
+		t.Fatalf("sessions = %+v, %v, want what was last seen saved", all, err)
+	}
+	if bar := barLine(m); !strings.Contains(bar, "revier ended unexpectedly") {
+		t.Errorf("top line = %q, want the unclean end said", bar)
+	}
+	if title, _, _ := strings.Cut(pane(m), "\n"); title != all[0].ID {
+		t.Errorf("pane title = %q, want the session's ID %s", title, all[0].ID)
 	}
 }

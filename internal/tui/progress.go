@@ -6,6 +6,8 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
 )
@@ -53,15 +55,29 @@ func (w *walk) take(p core.Progress) {
 	}
 }
 
-// line says what the walk does now, and how to stop it.
-func (w walk) line() string {
+// line says what the walk does now after lead, and how to stop it, in width
+// cells. Where it does not fit, what it does gives way from its end, the
+// step's name first, and the key that stops it stays whole: a cut key reads
+// as no key.
+func (w walk) line(lead string, width int) string {
+	does, keys := w.now(), "ctrl+c cancels"
 	switch {
 	case w.cancelled && w.last.Phase == core.PhaseWait:
-		return "no longer waiting for what was closed… ctrl+c again quits"
+		does, keys = "no longer waiting for what was closed", "ctrl+c again quits"
 	case w.cancelled:
-		return "cancelling once the step that runs is done… ctrl+c again quits"
+		does, keys = "cancelling once the step that runs is done", "ctrl+c again quits"
 	}
-	return w.now() + "… ctrl+c cancels"
+	if whole := lead + does + "… " + keys; lipgloss.Width(whole) <= width {
+		return whole
+	}
+	// The mark that ends a cut is also what parts the step from the key, so
+	// it stands where the cut text fills its room exactly too.
+	sep := "… "
+	room := width - lipgloss.Width(sep+keys)
+	if room < 1 {
+		return ellipsis(keys, width)
+	}
+	return ansi.Truncate(lead+does, room, "") + sep + keys
 }
 
 // now says what the walk does now.

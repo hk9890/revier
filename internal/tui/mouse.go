@@ -74,15 +74,27 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	// A press or a turn of the wheel is the user's: the agent list's cursor
 	// is theirs from here (switchList).
-	m.copied, m.closeDone, m.agents.top = 0, "", false
+	m.copied, m.said, m.closeNote, m.agents.top = 0, "", heldNote{}, false
 	if mouse.Button == tea.MouseLeft {
 		m.press = &press{at: *m.cell, over: m.over}
 	}
 	// The help screen, a log line read in full and the filter screen have
 	// more lines than a short terminal holds, and no list rows: the wheel
 	// scrolls them. A click does nothing there but on a filter screen's tag
-	// (clickAction).
-	if m.dialog == dialogHelp || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogFilter {
+	// (clickAction). So does a step of the new-project screen with no rows.
+	// The config screen's wheel scrolls its body past the cursor, which
+	// stays: the problems over its first row are read so on a short
+	// terminal. The next key or click brings the cursor's row back.
+	if m.dialog == dialogConfig && (mouse.Button == tea.MouseWheelUp || mouse.Button == tea.MouseWheelDown) {
+		m.config.reading = true
+		if mouse.Button == tea.MouseWheelUp {
+			m.body.ScrollUp(1)
+		} else {
+			m.body.ScrollDown(1)
+		}
+		return m, nil
+	}
+	if m.dialog == dialogHelp || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogFilter || m.dialog == dialogNew && !m.create.choosing() {
 		switch mouse.Button {
 		case tea.MouseWheelUp:
 			m.body.ScrollUp(1)
@@ -116,9 +128,17 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	switch mouse.Button {
 	case tea.MouseWheelUp:
-		m.bodyList().CursorUp()
+		if m.scrolled() {
+			m.body.ScrollUp(1)
+		} else {
+			m.bodyList().CursorUp()
+		}
 	case tea.MouseWheelDown:
-		m.bodyList().CursorDown()
+		if m.scrolled() {
+			m.body.ScrollDown(1)
+		} else {
+			m.bodyList().CursorDown()
+		}
 	case tea.MouseLeft:
 		index, ok := m.rowAt(mouse.X, mouse.Y)
 		if !ok {
@@ -165,6 +185,8 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 			m.fscreen.add(rows[m.over.index])
 		}
 		return m, nil
+	case hoverSetting:
+		return m.clickSetting(m.over.index)
 	}
 	if !m.hasRows() {
 		return m, nil
@@ -176,11 +198,11 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		if m.over.index >= len(cells) {
 			return m, nil
 		}
-		// A button of the bar's second page runs from it, and the bar it
+		// A button of a later page of the bar runs from it, and the bar it
 		// leaves behind is the first again.
 		action := cells[m.over.index].action
 		if action.label != burgerLabel {
-			m.barMore = false
+			m.barTurn = 0
 		}
 		return action.run(m)
 	// A pane row is a project row's equal: one click puts the cursor on it,
@@ -191,6 +213,9 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		m.tcursor = m.over.index
 		if !m.twice() {
 			return m, nil
+		}
+		if next, refused := m.cloneRefused(); refused {
+			return next, nil
 		}
 		return opened(m, m.goRow(m.over.index))
 	case hoverAgent:
@@ -212,6 +237,42 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m, nil
+}
+
+// clickSetting puts the cursor of the config or the project screen on a
+// row, and a second click on the same row runs it as Enter does.
+func (m Model) clickSetting(row int) (tea.Model, tea.Cmd) {
+	m.err = nil
+	if m.dialog == dialogConfig {
+		m.config.row, m.config.reading = row, false
+	} else {
+		m.proj.row = row
+	}
+	last := m.last
+	m.last = click{index: row, row: m.dialog, at: m.now()}
+	if last.index != row || last.row != m.last.row || m.last.at.Sub(last.at) >= doubleClick {
+		return m, nil
+	}
+	m.last = click{}
+	return m.key(pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
+}
+
+// settingAt is the row of the config or the project screen drawn on a body
+// line, if one is and it takes a click.
+func (m Model) settingAt(line int) (int, bool) {
+	if m.dialog == dialogConfig {
+		return m.config.rowAt(line)
+	}
+	return m.proj.rowAt(line)
+}
+
+// hoveredSetting is the row of the config or the project screen under the
+// pointer, -1 for none.
+func (m Model) hoveredSetting() int {
+	if m.over.kind != hoverSetting {
+		return -1
+	}
+	return m.over.index
 }
 
 // paneClick is the last click on a pane row, for telling a double click: the

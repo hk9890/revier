@@ -81,13 +81,18 @@ const (
 // The kinds an operation writes, as "did" lines, each with err when it
 // failed.
 const (
-	KindGo              = "go"
-	KindGoAgent         = "go agent"
-	KindAgentNew        = "agent new"
-	KindShellNew        = "shell new"
-	KindAction          = "action"
-	KindAttach          = "attach"
-	KindClone           = "clone"
+	KindGo       = "go"
+	KindGoAgent  = "go agent"
+	KindAgentNew = "agent new"
+	KindShellNew = "shell new"
+	KindAction   = "action"
+	KindAttach   = "attach"
+	KindClone    = "clone"
+	// KindCloneCancelled is a clone its caller cancelled before git was
+	// done, with project and dir, and no err: it did not fail, and git
+	// removed what it had cloned. A clone git was done with before the
+	// cancel is a KindClone.
+	KindCloneCancelled  = "clone cancelled"
 	KindClose           = "close"
 	KindShutdown        = "shutdown"
 	KindShutdownRefused = "shutdown refused"

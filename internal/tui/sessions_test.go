@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -19,8 +20,9 @@ import (
 )
 
 // The sessions button is on the bar with its key, and the screen it opens
-// lists the saved sessions newest first, each with its name and counts. An
-// agent with no conversation is still one of the agents counted.
+// lists the saved sessions newest first, each with its name and, at the
+// row's right end, what it holds. An agent with no conversation is still one
+// of the agents counted.
 func TestAltSListsTheSavedSessionsNewestFirst(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	root := stateWith(t, nil)
@@ -46,8 +48,14 @@ func TestAltSListsTheSavedSessionsNewestFirst(t *testing.T) {
 	if !strings.Contains(body[0], newer.ID) || !strings.Contains(body[1], older.ID) {
 		t.Fatalf("rows = %q, want the newer session first", body)
 	}
-	if !strings.Contains(body[1], "before-reboot") || strings.Contains(body[1], "projects") {
-		t.Errorf("row = %q, want the name, and the counts left to the pane", body[1])
+	for i, holds := range []string{"1 project · 2 agents", "2 projects · 0 agents"} {
+		list, _, _ := strings.Cut(body[i], "│")
+		if !strings.HasSuffix(strings.TrimSpace(list), holds) {
+			t.Errorf("row = %q, want %q at its right end", body[i], holds)
+		}
+	}
+	if !strings.Contains(body[1], "before-reboot") {
+		t.Errorf("row = %q, want the name", body[1])
 	}
 	// The name is a column: it starts in one place on every row. A session
 	// with no name and no reason, as a file from before reasons were saved
@@ -83,6 +91,26 @@ func TestTheSessionsScreenShowsWhyAnUnnamedSessionWasSaved(t *testing.T) {
 	for i, want := range []string{"shutdown", "project closed", "saved by hand"} {
 		if !strings.Contains(body[i], want) {
 			t.Errorf("row %d = %q, want %q in it", i, body[i], want)
+		}
+	}
+}
+
+// A long session name takes the room its row has: the column stopped at 24
+// cells with thirty free after it.
+func TestALongSessionNameTakesTheRoomItsRowHas(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := stateWith(t, nil)
+	const name = "a-very-long-session-name-to-check"
+	if _, _, err := session.Save(root, session.Session{
+		Name: name, At: time.Date(2026, 9, 15, 18, 0, 0, 0, time.Local), Projects: []session.Project{homeOf("project-00")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, width := range []int{80, 120} {
+		m := resize(refreshed(t, c, projects, root, nil), width, 30)
+		m, _ = press(m, "alt+s")
+		if row := rows(m)[0]; !strings.Contains(row, name) {
+			t.Errorf("at %d, row = %q, want the name whole", width, row)
 		}
 	}
 }
@@ -167,9 +195,10 @@ func TestAPlannedResumeShowsItsConversation(t *testing.T) {
 	want := g.Start + " resume"
 	for _, line := range strings.Split(body, "\n") {
 		if strings.Contains(line, want) && strings.Contains(line, "claude") {
-			// The directory wraps under the text, as an activity line does.
+			// Too long for the row, the conversation and its directory go on
+			// lines of their own under it.
 			flat := strings.Join(strings.Fields(body), "")
-			if !strings.Contains(line, "3f2a9c1e-77b0 in") || !strings.Contains(flat, strings.ReplaceAll(worktree, " ", "")) {
+			if !strings.Contains(flat, "3f2a9c1e-77b0in"+strings.ReplaceAll(worktree, " ", "")) {
 				t.Errorf("agent row = %q, want its conversation and its directory", line)
 			}
 			return
@@ -395,5 +424,55 @@ func TestOneClickOnTheSaveButtonAsksForTheName(t *testing.T) {
 	m = clickAt(m, x, mr)
 	if bar := barLine(m); !strings.Contains(bar, "Save the projects open now") {
 		t.Errorf("top line = %q after a click on save, want the name step", bar)
+	}
+}
+
+// While the name is typed, the pane names the projects Enter saves, and no
+// longer the restore plan of a session the name step hides.
+func TestTheNameStepPaneNamesWhatEnterSaves(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := stateWith(t, nil)
+	saved(t, root, "work", 10, homeOf("project-00"))
+	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m, _ = press(m, "alt+s")
+	m, _ = press(m, "alt+s")
+
+	body := pane(m)
+	for _, want := range []string{"Saves", "project-01", "Enter: save"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("pane = %q, want %q", body, want)
+		}
+	}
+	for _, gone := range []string{"Restore plan", "Enter: restore", "project-00"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("pane = %q, want no %q", body, gone)
+		}
+	}
+}
+
+// A named session's row gives why it was saved after its name, in the dim
+// of a reason, and what it holds at its right end in the dim of a count.
+func TestANamedSessionsRowGivesItsReasonAndWhatItHolds(t *testing.T) {
+	inColour(t)
+	_, _, c, projects := world(t, 2)
+	root := stateWith(t, nil)
+	for _, name := range []string{"friday-review", "monday"} {
+		if _, _, err := session.Save(root, session.Session{Name: name, Reason: session.ReasonSaved, Projects: []session.Project{homeOf("project-00")}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, _ := press(resize(refreshed(t, c, projects, root, nil), 160, 30), "alt+s")
+	th := theme.Default()
+	// The row the cursor is not on: the cursor's row is drawn on the selection.
+	row := rows(m)[1]
+	for text, style := range map[string]lipgloss.Style{"saved by hand": th.NameDim, "1 project · 0 agents": th.Count} {
+		want, _, _ := strings.Cut(style.Render("x"), "x")
+		before, _, ok := strings.Cut(row, text)
+		if !ok {
+			t.Fatalf("row = %q, want %q", row, text)
+		}
+		if got := strings.TrimRight(before[strings.LastIndex(before, "\x1b["):], " "); got != want {
+			t.Errorf("row draws %q with %q, want %q", text, got, want)
+		}
 	}
 }

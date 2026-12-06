@@ -8,12 +8,18 @@ package checkout_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/pkg/revier"
@@ -55,7 +61,7 @@ func TestEnsureClonesAMissingDirectory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "demo")
 	var out bytes.Buffer
 
-	cloned, err := checkout.Ensure(revier.Project{Name: "demo", Path: path, GitURL: repo}, &out)
+	cloned, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: path, GitURL: repo}, &out)
 	if err != nil || !cloned {
 		t.Fatalf("Ensure = %v, %v\n%s", cloned, err, out.String())
 	}
@@ -72,7 +78,7 @@ func TestEnsureClonesAMissingDirectory(t *testing.T) {
 func TestEnsureReportsAFailedClone(t *testing.T) {
 	bare(t)
 	path := filepath.Join(t.TempDir(), "demo")
-	_, err := checkout.Ensure(revier.Project{Name: "demo", Path: path, GitURL: filepath.Join(t.TempDir(), "absent.git")}, &bytes.Buffer{})
+	_, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: path, GitURL: filepath.Join(t.TempDir(), "absent.git")}, &bytes.Buffer{})
 	var ce *checkout.CloneError
 	if !errors.As(err, &ce) || !strings.Contains(ce.Reason, "fatal:") || !strings.Contains(ce.Reason, "check git_url") {
 		t.Fatalf("err = %v, want the clone failure with git's reason and the field to correct", err)
@@ -101,7 +107,7 @@ func TestEnsureReportsACloneWithNoFatalLine(t *testing.T) {
 			}
 			t.Setenv("PATH", bin)
 			p := revier.Project{Name: "demo", Path: filepath.Join(t.TempDir(), "demo"), GitURL: filepath.Join(t.TempDir(), "origin.git")}
-			_, err := checkout.Ensure(p, &bytes.Buffer{})
+			_, err := checkout.Ensure(t.Context(), p, &bytes.Buffer{})
 			var ce *checkout.CloneError
 			if !errors.As(err, &ce) || ce.Reason != tc.want {
 				t.Fatalf("err = %v, want a clone failure with the reason %q", err, tc.want)
@@ -145,5 +151,157 @@ func TestOriginDropsARemoteWithCredentials(t *testing.T) {
 	git(t, work, "remote", "add", "origin", "https://user:s3cret@example.invalid/a.git")
 	if got := checkout.Origin(work); got != "" {
 		t.Errorf("Origin = %q, want the credential URL dropped", got)
+	}
+}
+
+// slowGit puts first on PATH a git that writes its pid and the pid of a
+// helper it starts, as git starts ssh, to files under the returned directory,
+// and then waits for the helper, which sleeps.
+func slowGit(t *testing.T) (pids string) {
+	t.Helper()
+	bin, pids := t.TempDir(), t.TempDir()
+	script := "#!/bin/sh\nsleep 600 &\necho $! > \"$PIDS/helper.tmp\" && mv \"$PIDS/helper.tmp\" \"$PIDS/helper\"\necho $$ > \"$PIDS/git.tmp\" && mv \"$PIDS/git.tmp\" \"$PIDS/git\"\nwait\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PIDS", pids)
+	t.Cleanup(func() {
+		for _, name := range []string{"git", "helper"} {
+			if pid, ok := readPid(pids, name); ok {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	})
+	return pids
+}
+
+// readPid is the pid slowGit wrote under name, once it has.
+func readPid(dir, name string) (int, bool) {
+	b, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		return 0, false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	return pid, err == nil
+}
+
+// waitPid waits for slowGit to write the pid under name.
+func waitPid(t *testing.T, dir, name string) int {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if pid, ok := readPid(dir, name); ok {
+			return pid
+		}
+	}
+	t.Fatalf("the git on PATH wrote no %s pid", name)
+	return 0
+}
+
+// ended reports whether pid ends within a few seconds. A process that ended
+// and nobody reaped yet has ended.
+func ended(pid int) bool {
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+		if err != nil {
+			return true
+		}
+		// The state follows the command's closing parenthesis.
+		if i := bytes.LastIndexByte(stat, ')'); i >= 0 && bytes.HasPrefix(stat[i+1:], []byte(" Z")) {
+			return true
+		}
+	}
+	return false
+}
+
+// A clone whose caller keeps the terminal ends on the cancel, with every
+// helper git started: the surface that quits leaves no clone running.
+func TestEnsureEndsTheCloneOnCancel(t *testing.T) {
+	pids := slowGit(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	p := revier.Project{Name: "demo", Path: filepath.Join(t.TempDir(), "demo"), GitURL: filepath.Join(t.TempDir(), "origin.git")}
+	done := make(chan error, 1)
+	go func() {
+		_, err := checkout.Ensure(ctx, p, io.Discard)
+		done <- err
+	}()
+	git, helper := waitPid(t, pids, "git"), waitPid(t, pids, "helper")
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("a cancelled clone reported no error")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Ensure did not return after the cancel")
+	}
+	if gitEnded, helperEnded := ended(git), ended(helper); !gitEnded || !helperEnded {
+		t.Errorf("git ended %v, its helper ended %v; want both ended by the cancel", gitEnded, helperEnded)
+	}
+}
+
+// cloneHelperEnv names the scratch directory TestEnsureEndsTheCloneWithItsCaller's
+// process runs its clone in, and marks the process as that one.
+const cloneHelperEnv = "REVIER_TEST_CLONE_HELPER"
+
+// A clone ends when the process that started it ends, also one killed with
+// no chance to cancel it: a revier that a signal ended leaves no git cloning
+// into a directory that nothing records.
+func TestEnsureEndsTheCloneWithItsCaller(t *testing.T) {
+	if dir := os.Getenv(cloneHelperEnv); dir != "" {
+		p := revier.Project{Name: "demo", Path: filepath.Join(dir, "demo"), GitURL: filepath.Join(dir, "origin.git")}
+		_, _ = checkout.Ensure(t.Context(), p, io.Discard)
+		return
+	}
+	pids := slowGit(t)
+	caller := exec.Command(os.Args[0], "-test.run=^TestEnsureEndsTheCloneWithItsCaller$")
+	caller.Env = append(os.Environ(), cloneHelperEnv+"="+t.TempDir())
+	if err := caller.Start(); err != nil {
+		t.Fatal(err)
+	}
+	git := waitPid(t, pids, "git")
+	if err := caller.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = caller.Wait()
+	if !ended(git) {
+		t.Error("git still runs after the process that started it was killed")
+	}
+}
+
+// A clone whose out is a file, the CLI's stderr through a pipe too, runs git
+// in the caller's own process group: ctrl+c reaches git, and git may ask on
+// the terminal. Only a caller that keeps the terminal detaches git.
+func TestEnsureDetachesGitOnlyFromACallerThatKeepsTheTerminal(t *testing.T) {
+	bin, dir := t.TempDir(), t.TempDir()
+	script := "#!/bin/sh\ncut -d' ' -f5 /proc/$$/stat > \"$PIDS/pgid\"\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PIDS", dir)
+	file, err := os.Create(filepath.Join(dir, "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	for _, tc := range []struct {
+		out  io.Writer
+		own  bool
+		what string
+	}{
+		{file, true, "a file"},
+		{io.Discard, false, "a writer that is no file"},
+	} {
+		p := revier.Project{Name: "demo", Path: filepath.Join(t.TempDir(), "demo"), GitURL: filepath.Join(t.TempDir(), "origin.git")}
+		_, _ = checkout.Ensure(t.Context(), p, tc.out)
+		pgid, ok := readPid(dir, "pgid")
+		if !ok {
+			t.Fatalf("out %s: the git on PATH wrote no process group", tc.what)
+		}
+		if own := pgid == syscall.Getpgrp(); own != tc.own {
+			t.Errorf("out %s: git in the caller's process group = %v, want %v", tc.what, own, tc.own)
+		}
 	}
 }

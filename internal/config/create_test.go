@@ -40,6 +40,23 @@ func TestCanCreateRefusesOnlyWhatALocalProjectHolds(t *testing.T) {
 	}
 }
 
+// A refusal writes the directory and the file under the home directory with
+// ~, as every other path on the screens is written.
+func TestCanCreateWritesTheHomeAsTilde(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "dev", "app")
+	local := core.PrepareProject(revier.Project{Name: "app", Path: dir})
+	local.File = filepath.Join(home, "cfg", "app.toml")
+
+	if err := config.CanCreate([]core.Project{local}, "other", dir); err == nil || !strings.Contains(err.Error(), `~/dev/app is already project "app"`) {
+		t.Errorf("a local project's directory: err = %v, want it under ~", err)
+	}
+	if err := config.CanCreate([]core.Project{local}, "app", filepath.Join(home, "x")); err == nil || !strings.Contains(err.Error(), "~/cfg/app.toml") {
+		t.Errorf("a taken name: err = %v, want its file under ~", err)
+	}
+}
+
 // The file `revier new` writes has its panels on a tab target, the one place
 // a file has them: home lists the tab, whose first entry
 // has the focus with no active line.
@@ -154,5 +171,30 @@ key = "ctrl-shift-a"
 	}
 	if tab := target(t, p, "agent"); tab.Key != "ctrl-shift-a" || tab.Runtime.Inside != "home" || tab.Runtime.Dir != "/tmp/elsewhere" {
 		t.Errorf("agent = %+v, want the tab with the shared key and directory", tab)
+	}
+}
+
+// Every path under the home in a text is written from ~, wherever it stands,
+// and a path that only starts as the home does is left as it is.
+func TestContractHomesWritesEveryPathUnderTheHomeFromTilde(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	text := home + "/p/broken.toml: toml: bad; see " + home + "/q and " + home + "x/r"
+	want := "~/p/broken.toml: toml: bad; see ~/q and " + home + "x/r"
+	if got := config.ContractHomes(text); got != want {
+		t.Errorf("ContractHomes = %q, want %q", got, want)
+	}
+}
+
+// A path is contracted where it starts a word: after a blank, a quote, an
+// equals sign or a colon. The home inside a URL or deeper in another path
+// is no path under the home, and stays as it is.
+func TestContractHomesLeavesTheHomeInsideAURLOrAnotherPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	text := `clone file://` + home + `/repo.git into "` + home + `/a" path=` + home + `/b open ` + home + `/c:` + home + `/d moved /mnt/old` + home + `/x`
+	want := `clone file://` + home + `/repo.git into "~/a" path=~/b open ~/c:~/d moved /mnt/old` + home + `/x`
+	if got := config.ContractHomes(text); got != want {
+		t.Errorf("ContractHomes = %q, want %q", got, want)
 	}
 }

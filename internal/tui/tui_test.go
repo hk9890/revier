@@ -1044,7 +1044,7 @@ func TestACountsDigitsAreGreyButANeedsYouCount(t *testing.T) {
 			t.Errorf("rule = %q, want %q in it", head, want)
 		}
 	}
-	if plain := ansi.Strip(head); strings.Contains(plain, th.Glyphs.NeedsYou+" 1 ─") {
+	if plain := ansi.Strip(head); strings.Contains(plain, th.Glyphs.Working+" 1 ─") {
 		t.Errorf("rule = %q, want no line between two totals side by side", plain)
 	}
 }
@@ -1500,7 +1500,7 @@ func TestANarrowListCutsRatherThanWrapping(t *testing.T) {
 }
 
 // A project's agents are counted by state, the state closest to needing you
-// first, and a state with no agent is not shown.
+// nearest the edge, and a state with no agent is not shown.
 func TestTheRowCountsItsAgentsByState(t *testing.T) {
 	g := theme.Default().Glyphs
 	for _, tc := range []struct {
@@ -1510,11 +1510,11 @@ func TestTheRowCountsItsAgentsByState(t *testing.T) {
 	}{
 		{
 			statuses: []revier.Status{revier.StatusUnknown, revier.StatusIdle, revier.StatusRunning, revier.StatusAttention, revier.StatusIdle},
-			want:     []string{g.NeedsYou + " 1", g.Working + " 1", g.Idle + " 2", g.Unknown + " 1"},
+			want:     []string{g.Unknown + " 1", g.Idle + " 2", g.Working + " 1", g.NeedsYou + " 1"},
 		},
 		{
 			statuses: []revier.Status{revier.StatusIdle, revier.StatusAttention, revier.StatusIdle},
-			want:     []string{g.NeedsYou + " 1", g.Idle + " 2"},
+			want:     []string{g.Idle + " 2", g.NeedsYou + " 1"},
 			absent:   []string{g.Working, g.Unknown},
 		},
 	} {
@@ -1562,7 +1562,7 @@ func TestANarrowRowKeepsTheWorstCount(t *testing.T) {
 	for _, tc := range []struct {
 		width int
 		all   bool
-	}{{29, true}, {28, false}} {
+	}{{37, true}, {36, false}} {
 		row := rows(resize(m, tc.width, 20))[0]
 		if !strings.Contains(row, g.NeedsYou+" 1") {
 			t.Errorf("%d columns: row = %q, want the needs-you count", tc.width, row)
@@ -1610,30 +1610,6 @@ func TestAnOpenProjectsMarkIsNotAnAgentsColour(t *testing.T) {
 	if got := before[strings.LastIndex(before, "\x1b["):]; got != want {
 		t.Errorf("the open mark is drawn with %q, want the open colour %q", got, want)
 	}
-}
-
-// countedWorld is one running project at path, with an agent in each of
-// statuses, surveyed on a terminal wide enough for the pane. The path is the
-// test's because it sets the project column's width, and with it the room
-// the counts beside it have.
-func countedWorld(t *testing.T, path string, statuses []revier.Status) tui.Model {
-	t.Helper()
-	rt := hosttest.NewRuntime("rt")
-	var probes []revier.AgentProbe
-	var panels []revier.Panel
-	for i, s := range statuses {
-		marker := fmt.Sprintf("agent-%d", i)
-		probes = append(probes, &hosttest.FakeProbe{Harness: "claude", Marker: marker,
-			State: revier.AgentState{Harness: "claude", Status: s, Activity: marker + " task"}})
-		panels = append(panels, revier.Panel{ID: revier.PanelID(fmt.Sprint(i + 1)), Kind: revier.PanelTool, Title: "claude " + marker})
-	}
-	projects := core.Prepare([]revier.Project{{Name: "duo", Path: path, Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{
-			Name: "session:duo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:duo$"}}},
-	}}})
-	rt.Add("session:duo", "kitty", panels...)
-	c := &core.Core{Runtime: rt, View: rt, Probes: probes}
-	return resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
 }
 
 // An error of several lines - a project file with two mistakes - keeps the
@@ -1797,10 +1773,11 @@ func projectOrder() map[string]int {
 	return out
 }
 
-// visibleProjects is every project row on the screen, in the order the list
-// shows them: the names alone, without the mark, the path line or the counts.
+// visibleProjects is every project row wholly on the screen, in the order
+// the list shows them: the names alone, without the mark, the path line or
+// the counts. A name whose path line is cut off at the bottom is not counted.
 func visibleProjects(m tui.Model) []string {
-	var out []string
+	var list []string
 	body := rows(m)
 	if len(body) > 0 {
 		// The footer is the last line rows keeps, and it names a project
@@ -1810,11 +1787,13 @@ func visibleProjects(m tui.Model) []string {
 	for _, line := range body {
 		// The detail pane names the project it holds, so only what is left
 		// of the border is the list.
-		if left, _, ok := strings.Cut(line, "│"); ok {
-			line = left
-		}
+		left, _, _ := strings.Cut(line, "│")
+		list = append(list, left)
+	}
+	var out []string
+	for i, line := range list {
 		for _, f := range strings.Fields(line) {
-			if strings.HasPrefix(f, "project-") {
+			if strings.HasPrefix(f, "project-") && i+1 < len(list) && strings.Contains(list[i+1], "/p/"+f) {
 				out = append(out, f)
 			}
 		}
@@ -1878,6 +1857,46 @@ func TestASmallScreenPutsTheStartingProjectOnTheLastRow(t *testing.T) {
 	}
 	if last := rows[len(rows)-1]; last != "project-40" {
 		t.Errorf("last row = %q, want the start project-40 on it:\n%s", last, drawn(m))
+	}
+}
+
+// The list scrolls by whole rows: on a body of either height, after End and
+// after a start far down the list, the first line of the list is a project's
+// name, never a path line whose name is scrolled out of view.
+func TestTheListScrollsByWholeRows(t *testing.T) {
+	_, _, c, projects := world(t, 40)
+	for _, height := range []int{15, 16} {
+		m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-38"), 120, height)
+		m = survey(m)
+		started := rows(m)[0]
+		m, _ = press(m, "end")
+		ended := rows(m)[0]
+		for when, first := range map[string]string{"at the start": started, "after End": ended} {
+			if left, _, _ := strings.Cut(first, "│"); strings.Contains(left, "/p/") || !strings.Contains(left, "project-") {
+				t.Errorf("height %d, %s: first list line = %q, want a project's name:\n%s", height, when, left, drawn(m))
+			}
+		}
+	}
+}
+
+// A project file that did not parse has no path: its pane leaves the Path row
+// out rather than show the label over the reason, which would read as the
+// path.
+func TestAnUnparsedProjectsPaneHasNoPathRow(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	projects = append(projects, core.Project{Project: revier.Project{Name: "broken"},
+		Invalid: errors.New("/cfg/projects/broken.toml: toml: line 3: expected '.' or ']'")})
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m = typeInto(m, "broken")
+
+	body := pane(m)
+	if !strings.Contains(body, "invalid") || !strings.Contains(body, "toml: line 3") {
+		t.Fatalf("pane = %q, want the project's status and reason", body)
+	}
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "Path") {
+			t.Errorf("pane line %q, want no Path row:\n%s", line, body)
+		}
 	}
 }
 

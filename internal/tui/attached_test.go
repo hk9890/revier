@@ -79,6 +79,20 @@ func TestTheFooterOffersTheRowKeysOnlyWhereThereIsARow(t *testing.T) {
 	}
 }
 
+// A project with no agents has no Agents section, so Tab has nowhere to step
+// and the footer does not offer it.
+func TestTheFooterOffersNoTabOnAProjectWithNoAgents(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 400, 24)
+	if got := footer(m); !strings.Contains(got, "tab next section") {
+		t.Errorf("footer = %q on a project with an agent, want tab", got)
+	}
+	m = typeInto(m, "00")
+	if got := footer(m); strings.Contains(got, "tab") || !strings.Contains(got, "enter open") {
+		t.Errorf("footer = %q on a project with no agents, want enter and no tab", got)
+	}
+}
+
 // Tab in the Targets section goes back to the projects, and the footer says
 // so: the targets are not a stop on the walk Tab makes.
 func TestTheTargetsFooterSaysTabGoesBackToTheProjects(t *testing.T) {

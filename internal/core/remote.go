@@ -320,6 +320,7 @@ func merge(v *revier.ProjectView, a remoteAnswer) []revier.AgentView {
 		return nil
 	}
 	v.PathExists = a.view.PathExists
+	v.HostPath = a.view.Project.Path
 	at := len(v.Agents)
 	v.Agents = append(v.Agents, a.view.Agents...)
 	added := v.Agents[at:]

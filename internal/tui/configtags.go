@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -47,7 +49,6 @@ func (cs *configScreen) lastRow(sf surface) int {
 // described, in place on the cursor's row.
 func (cs *configScreen) startText(sf surface, value string, described *catalogRow) tea.Cmd {
 	cs.described = described
-	cs.text.SetWidth(max(sf.list-lipgloss.Width(cursor(sf.theme, true))-configLabelWidth-1, 8))
 	cs.text.SetValue(value)
 	cs.text.CursorEnd()
 	return cs.text.Focus()
@@ -78,7 +79,7 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (configResult, tea.Cmd
 			})
 			res.tags = res.err == nil
 		} else {
-			res.err = cs.set("filter", "default", typed)
+			res.err = cs.setFilter(typed)
 		}
 		if res.err == nil {
 			cs.text.Blur()
@@ -92,18 +93,47 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (configResult, tea.Cmd
 	return res, cmd
 }
 
-// tagsScreen is the Tags section, drawn with row as the screen's other
-// sections are.
-func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, row func(r int, label, value, note string, isKey bool)) {
-	th, w := sf.theme, sf.list
-	b.WriteString(screenHeading(th, "Tags", w))
-	typed := func(r int, value string) string {
-		if cs.text.Focused() && cs.row == r {
-			return inputView(cs.text)
-		}
-		return value
+// setFilter writes the default filter, once it parses. One that does not is
+// refused here, where its place in what was typed can be said as the row
+// names it, rather than under config.toml's key with the parser's own words
+// in front.
+func (cs *configScreen) setFilter(typed string) error {
+	if err := filterProblemNote(typed); err != nil {
+		return fmt.Errorf("default filter: %w", err)
 	}
-	row(cs.filterRow(sf), "Filter", typed(cs.filterRow(sf), plain.Line(cs.filter)), "the tag filter revier starts with", false)
+	return cs.set("filter", "default", typed)
+}
+
+// filterProblemNote is why typed does not parse, said as the row names it:
+// its place in what was typed, and the parser's reason. Nil where it parses.
+func filterProblemNote(typed string) error {
+	_, err := core.ParseFilter(typed)
+	if fe, ok := errors.AsType[*core.FilterError](err); ok {
+		return fmt.Errorf("at %d: %s", fe.Column, fe.Msg)
+	}
+	return err
+}
+
+// tagsScreen is the Tags section, drawn with row as the screen's other
+// sections are. hover is the row under the pointer.
+func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading func(string), row func(r int, label, value, note string, isKey bool), hover int) {
+	th, w := sf.theme, sf.list
+	heading(screenHeading(th, "Tags", w))
+	typed := func(r int, value, note string) (string, string) {
+		if cs.text.Focused() && cs.row == r {
+			return typedSetting(th, cs.text, note, w)
+		}
+		return value, note
+	}
+	value, note := typed(cs.filterRow(sf), plain.Line(cs.filter), "the tag filter revier starts with")
+	// While the filter is typed, what does not parse is said on each key in
+	// the note's place, as the filter screen says it, not only on Enter.
+	if cs.text.Focused() && cs.row == cs.filterRow(sf) {
+		if err := filterProblemNote(cs.text.Value()); err != nil {
+			value, note = typedSettingNote(th, cs.text, err.Error(), th.Attention, w)
+		}
+	}
+	row(cs.filterRow(sf), "Filter", value, note, false)
 	if sf.tagDocErr != nil {
 		b.WriteString(hang("  ", sf.tagDocErr.Error(), w, th.Attention) + "\n")
 		return
@@ -114,6 +144,17 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, row func(r in
 		if r.isValue {
 			label = "  " + plain.Line(r.value)
 		}
-		row(at, ellipsis(label, configLabelWidth-1), typed(at, plain.Line(r.description)), core.Count(r.count, "project"), false)
+		// The description is cut and not the count: a row's count is what
+		// tells it from the next, and a cut description says it goes on.
+		// The none of a row with no description is cut to the same room.
+		count := core.Count(r.count, "project")
+		room := w - lipgloss.Width(cursor(th, true)) - configLabelWidth - lipgloss.Width(count) - 2
+		described := ellipsis(plain.Line(r.description), room)
+		if r.description == "" {
+			style := rowStyle(th, cs.row == at && !cs.tform.open, at == hover)
+			described = style(th.NameDim).Render(ellipsis(unset, room))
+		}
+		value, note := typed(at, described, count)
+		row(at, ellipsis(label, configLabelWidth-1), value, note, false)
 	}
 }

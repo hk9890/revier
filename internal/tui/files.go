@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/checkout"
@@ -25,11 +27,12 @@ import (
 // applies it at once.
 
 // clonedMsg follows the clone Enter started for a project whose directory is
-// missing; the home target opens once it succeeds.
+// missing; the home target opens once it succeeds. project is the project as
+// the clone started.
 type clonedMsg struct {
-	project core.Project
-	home    revier.TargetName
-	err     error
+	project   core.Project
+	err       error
+	cancelled bool // the clone was ended before git was done: by del, or by the surface's end
 }
 
 // highlighted is the prepared project under the cursor.
@@ -279,9 +282,14 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	if !ok || p.File == "" {
 		return nil
 	}
+	verb := m.deleteVerb(name)
 	if err := app.DeleteProject(m.core.Ledger, p); err != nil {
 		return err
 	}
+	// The file's directories give way from their middle, so the name of the
+	// file deleted stays in the footer.
+	said := fmt.Sprintf("%s: %s ", name, pastTense(verb))
+	m.said = said + elide(config.ContractHome(p.File), m.help.Width()-1-lipgloss.Width(said))
 	// A file of the built-in's name gives its place back.
 	m.projects = without(m.projects, name)
 	if m.assistant.Name != "" {
@@ -291,6 +299,14 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	m.setKeys()
 	m.reloadViews()
 	return nil
+}
+
+// pastTense is what deleteVerb did.
+func pastTense(verb string) string {
+	if verb == "delete" {
+		return "deleted"
+	}
+	return verb + "ed"
 }
 
 // removeTarget deletes the target's entry in the project's file.
@@ -311,9 +327,12 @@ func (m *Model) removeTarget(name revier.ProjectName, target revier.TargetName) 
 	return nil
 }
 
-// refuseRunning refuses deleting or renaming a project while anything of it
-// runs here, as core.RefuseChange says.
+// refuseRunning refuses deleting or renaming a project while its clone runs,
+// or while anything of it runs here, as core.RefuseChange says.
 func (m Model) refuseRunning(v revier.ProjectView, doing string) error {
+	if err := stillCloning(m.cloning, v.Project.Name); err != nil {
+		return err
+	}
 	return m.core.RefuseChange(v, m.settled(), doing)
 }
 
@@ -394,15 +413,35 @@ func (m *Model) known(views []revier.ProjectView) []revier.ProjectView {
 }
 
 // deletePrompt is the footer while a delete waits for its answer. It names
-// the file, because the file is what goes or changes.
+// the file, because the file is what goes or changes. The keys it asks for
+// stay on the line: where the note does not fit, its path gives way in the
+// middle, and its words stay whole. Where even they do not fit the note goes,
+// and then the hints take their short form, and last the question is cut.
 func (m Model) deletePrompt() string {
+	th, width := *m.theme, m.help.Width()
 	verb := m.deleteVerb(m.confirm)
 	question := verb + " " + string(m.confirm)
 	if m.ctarget != "" {
 		verb, question = "delete", fmt.Sprintf("delete target %q of %s", m.ctarget, m.confirm)
 	}
-	return m.theme.Attention.Render(fmt.Sprintf(" %s? %s  ", question, m.dropNote(m.confirm, m.ctarget))) +
-		keyHints(*m.theme, keyHint{"y", verb}, keyHint{"any other key", "keep"})
+	head := " " + question + "? "
+	hints := keyHints(th, keyHint{"y", verb}, keyHint{"any other key", "keep"})
+	does, file, tail := m.dropNote(m.confirm, m.ctarget)
+	if tail != "" {
+		tail = "; " + tail
+	}
+	room := width - lipgloss.Width(head+does+" "+tail+"  "+hints)
+	// elide needs four cells, and a path cut to fewer says nothing.
+	if file != "" && room >= min(lipgloss.Width(file), 8) {
+		return th.Attention.Render(head+does+" "+elide(file, room)+tail+"  ") + hints
+	}
+	if lipgloss.Width(head+hints) > width {
+		hints = keyHints(th, keyHint{"y", verb}, keyHint{"", "else keep"})
+	}
+	if over := lipgloss.Width(head+hints) - width; over > 0 {
+		head = " " + ellipsis(question+"?", lipgloss.Width(question)+1-over) + " "
+	}
+	return th.Attention.Render(head) + hints
 }
 
 // deleteVerb is what deleting the project is: for a link, unlinking.
@@ -414,30 +453,90 @@ func (m Model) deleteVerb(name revier.ProjectName) string {
 }
 
 // dropNote says what deleting the project, or its target when one is named,
-// changes on disk. Unlinking says what it leaves as well: the project on the
-// host is not touched.
-func (m Model) dropNote(name revier.ProjectName, target revier.TargetName) string {
+// changes on disk: what it does to the file, the file, and for a link what
+// it leaves, since the project on the host is not touched. The parts are
+// apart, so a line too narrow cuts the path and keeps the words.
+func (m Model) dropNote(name revier.ProjectName, target revier.TargetName) (does, file, tail string) {
 	p, ok := m.project(name)
 	if !ok {
-		return ""
+		return "", "", ""
 	}
-	file := config.ContractHome(p.File)
+	file = config.ContractHome(p.File)
 	switch {
 	case target != "":
-		return "removes it from " + file
+		return "removes it from", file, ""
 	case p.Remote != nil:
-		return "removes " + file + "; nothing on " + p.Remote.Host + " changes"
+		return "removes", file, "nothing on " + p.Remote.Host + " changes"
 	}
-	return "removes " + file
+	return "removes", file, ""
 }
 
-// clone runs the clone of a project whose directory is missing, with the
-// terminal handed over so git's progress is on screen, and opens the home
-// target once it is done.
-func (m Model) clone(p core.Project, home revier.TargetName) tea.Cmd {
-	return Exec(&cloneCmd{ledger: m.core.Ledger, project: p.Project}, func(err error) tea.Msg {
-		return clonedMsg{project: p, home: home, err: err}
-	})
+// clone runs the clone of a project whose directory is missing, and opens
+// the home target once it is done. The surface stays up while it runs and the
+// footer names it: what git and revier say goes nowhere near the screen the
+// surface draws on. A failure carries git's reason in its error, and the log
+// has every clone (checkout.Ensure). One clone runs at a time: a second Enter
+// on the same project would clone into the folder the first is filling.
+//
+// git ends when the surface does (WithLife), or when del on the project's row
+// cancels the clone (cancelClone).
+func (m Model) clone(p core.Project) (Model, tea.Cmd) {
+	if m.cloning != "" {
+		m.err = stillCloning(m.cloning, m.cloning)
+		return m, nil
+	}
+	m.cloning = p.Name
+	ctx, stop := context.WithCancel(m.life)
+	m.stopClone = stop
+	ledger := m.core.Ledger
+	return m, func() tea.Msg {
+		_, err := app.Clone(ctx, ledger, p.Project, io.Discard)
+		return clonedMsg{project: p, err: err, cancelled: ctx.Err() != nil}
+	}
+}
+
+// onClone reports the cursor on the row of the project whose clone runs, and
+// the clone not yet asked to end: del there cancels it.
+func (m Model) onClone() bool {
+	if m.stopClone == nil || m.agents.shown || m.focus != focusList {
+		return false
+	}
+	v, ok := m.selected()
+	return ok && v.Project.Name == m.cloning
+}
+
+// cancelClone ends the clone that runs. git is sent SIGTERM and removes what
+// it cloned (checkout.Ensure); the footer says so until it has.
+func (m Model) cancelClone() Model {
+	m.stopClone()
+	m.stopClone = nil
+	return m
+}
+
+// stillCloning refuses what would touch the folder or the file of project
+// while its clone runs, and is nil for every other project. git fills the
+// folder from the clone's start: a target, an action or a restore would start
+// in a checkout that is half there, and a delete, a rename or a new path
+// would leave git filling a folder that no project file names.
+func stillCloning(cloning, project revier.ProjectName) error {
+	if cloning == "" || project != cloning {
+		return nil
+	}
+	return fmt.Errorf("%s is still cloning; wait for it, or del on its row cancels it", project)
+}
+
+// cloneRefused is stillCloning of the project under the cursor, put in the
+// footer: a press that would start something in its folder ends there.
+func (m Model) cloneRefused() (Model, bool) {
+	v, ok := m.selected()
+	if !ok {
+		return m, false
+	}
+	if err := stillCloning(m.cloning, v.Project.Name); err != nil {
+		m.err = err
+		return m, true
+	}
+	return m, false
 }
 
 // cloneFail is a clone that failed: the URL and the path it was for, why,
@@ -449,8 +548,32 @@ type cloneFail struct {
 
 // cloned is the end of a clone. A failure is named in the footer. Its reason is
 // kept for the detail pane, which otherwise keeps offering the same Enter.
+//
+// A clone that succeeds opens the home target of the project as it is now:
+// the file may have changed or gone while git ran. It opens nothing while a
+// shutdown, a close or a restore runs, which would close it again or count
+// it wrong, nor when the project is gone or no longer opens here, nor when
+// del cancelled it after git was done; the footer says the clone is done,
+// and Enter opens it.
 func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
+	m.cloning = ""
+	if m.stopClone != nil {
+		m.stopClone()
+		m.stopClone = nil
+	}
 	m.cloneFailed = maps.Clone(m.cloneFailed)
+	// A clone del cancelled is no failure: the pane offers Enter to clone
+	// as it did before it started. git may have been done before the cancel
+	// came; the clone stands, and opens nothing the user cancelled.
+	if msg.cancelled && msg.err != nil {
+		m.said = "the clone of " + string(msg.project.Name) + " is cancelled; Enter clones it again"
+		return m, nil
+	}
+	if msg.cancelled {
+		delete(m.cloneFailed, msg.project.Name)
+		m.said = string(msg.project.Name) + " is cloned; Enter opens it"
+		return m, nil
+	}
 	if msg.err != nil {
 		if m.cloneFailed == nil {
 			m.cloneFailed = map[revier.ProjectName]cloneFail{}
@@ -465,7 +588,23 @@ func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	delete(m.cloneFailed, msg.project.Name)
-	return m, m.goTarget(msg.project, msg.home)
+	p, ok := m.project(msg.project.Name)
+	if !ok {
+		m.said = string(msg.project.Name) + " is cloned; its project file is gone, so nothing opens"
+		return m, nil
+	}
+	if m.walking() {
+		m.said = string(p.Name) + " is cloned; Enter opens it"
+		return m, nil
+	}
+	home, _ := p.Home()
+	// The clone made the directory, so only a file that changed since can
+	// make this anything but a go: a path that moved, a home that went.
+	if open, err := core.Open(p, func() (bool, error) { return false, nil }); err != nil || open != core.OpenGo {
+		m.said = string(p.Name) + " is cloned; Enter opens it"
+		return m, nil
+	}
+	return m, m.goTarget(p, home.Name)
 }
 
 // lastClone is the last clone of p that failed, when it was for the git_url
@@ -476,25 +615,4 @@ func (m Model) lastClone(p revier.Project) (cloneFail, bool) {
 		return cloneFail{}, false
 	}
 	return f, true
-}
-
-// cloneCmd is app.Clone as something bubbletea can hand the terminal to. The
-// screen returns to the list the moment git exits; the footer names the
-// failed clone, and the detail pane says why.
-type cloneCmd struct {
-	ledger  core.Ledger
-	project revier.Project
-	out     io.Writer
-}
-
-func (c *cloneCmd) SetStdin(io.Reader)    {}
-func (c *cloneCmd) SetStdout(w io.Writer) { c.out = w }
-func (c *cloneCmd) SetStderr(io.Writer)   {}
-func (c *cloneCmd) Run() error {
-	out := c.out
-	if out == nil {
-		out = io.Discard
-	}
-	_, err := app.Clone(c.ledger, c.project, out)
-	return err
 }

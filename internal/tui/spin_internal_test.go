@@ -3,21 +3,10 @@ package tui
 import (
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/hk9890/revier/internal/config"
-	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
-
-func spinModel(status revier.Status) Model {
-	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
-	m.views = []revier.ProjectView{{Agents: []revier.AgentView{{State: revier.AgentState{Status: status}}}}}
-	m.spinning = true
-	return m
-}
 
 func TestAWorkingAgentsGlyphMovesOnEachSpin(t *testing.T) {
 	m := spinModel(revier.StatusRunning)

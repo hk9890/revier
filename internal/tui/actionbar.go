@@ -69,6 +69,9 @@ func (m Model) buttons() []barAction {
 		return append([]barAction{m.switchButton()}, barActions...)
 	case m.dialog == dialogSessions && !m.sessions.naming:
 		return sessionActions
+	case m.dialog == dialogLink && m.link.hasBar() && len(m.link.hosts.Items()) == 0:
+		// No machine to remove: "new" alone.
+		return remoteActions[:1]
 	case m.dialog == dialogLink && m.link.hasBar():
 		return remoteActions
 	}
@@ -92,31 +95,74 @@ func (m Model) barLead() string {
 const burgerLabel = "≡"
 
 // barPage is the buttons on the bar now. A terminal wide enough has them
-// all. A narrower one has the first of them and the burger, which turns the
-// bar to the rest: a button cut at the edge cannot be pressed, and a line cut
-// in the middle of a label reads as broken. The burger has no key, because it
-// only leads to buttons that have theirs.
+// all. A narrower one splits them into pages, each as many whole buttons as
+// fit beside the burger, which turns the bar to the next page and from the
+// last back to the first: a button cut at the edge cannot be pressed, and a
+// line cut in the middle of a label reads as broken. Every page ends in the
+// burger, in the same column on each (burgerAt), so the pointer that turned
+// the bar is still on it: a second click turns the page again and opens
+// nothing. The burger has no key, because it only leads to buttons that have
+// theirs.
 func (m Model) barPage() []barAction {
-	all := m.buttons()
-	w, _ := m.inner()
-	room := w - lipgloss.Width(m.barLead())
-	if barWidth(all) <= room {
-		return all
+	pages := m.barPages()
+	if len(pages) == 1 {
+		return pages[0]
 	}
 	burger := barAction{label: burgerLabel, run: Model.turnBar}
-	n := 0
-	for n < len(all) && barWidth(all[:n+1])+lipgloss.Width(barSeparator)+barWidth([]barAction{burger}) <= room {
-		n++
-	}
-	if m.barMore {
-		return append([]barAction{burger}, all[n:]...)
-	}
-	return append(slices.Clone(all[:n]), burger)
+	return append(pages[m.barTurn%len(pages)], burger)
 }
 
-// turnBar is the burger: the bar shows its other buttons.
+// burgerAt is the column the burger starts in on every page: the bar's right
+// edge. A page whose buttons alone are wider than the bar, on a terminal
+// narrower than one button and the burger, puts it after them instead.
+func (m Model) burgerAt() int {
+	return m.barRoom() - burgerWidth()
+}
+
+// burgerWidth is the columns the burger takes.
+func burgerWidth() int {
+	label, _ := barText(barAction{label: burgerLabel})
+	return lipgloss.Width(label)
+}
+
+// barRoom is the columns the bar's line has, its lead included.
+func (m Model) barRoom() int {
+	w, _ := m.inner()
+	return w
+}
+
+// barPages is the buttons split into the pages of a bar too narrow for all of
+// them, or one page with all of them. A page holds at least one button, so a
+// terminal narrower than one button and the burger still reaches every page.
+func (m Model) barPages() [][]barAction {
+	all := m.buttons()
+	room := m.barRoom() - lipgloss.Width(m.barLead())
+	if barWidth(all) <= room {
+		return [][]barAction{all}
+	}
+	burger := barAction{label: burgerLabel}
+	var pages [][]barAction
+	for len(all) > 0 {
+		n := 1
+		for n < len(all) && barWidth(append(slices.Clone(all[:n+1]), burger)) <= room {
+			n++
+		}
+		pages = append(pages, slices.Clone(all[:n]))
+		all = all[n:]
+	}
+	return pages
+}
+
+// barTurned reports a page of the bar on screen other than the first, which
+// Esc turns back before it does anything else.
+func (m Model) barTurned() bool {
+	pages := m.barPages()
+	return len(pages) > 1 && m.barTurn%len(pages) != 0
+}
+
+// turnBar is the burger: the bar shows its next page.
 func (m Model) turnBar() (tea.Model, tea.Cmd) {
-	m.barMore = !m.barMore
+	m.barTurn = (m.barTurn + 1) % len(m.barPages())
 	return m, nil
 }
 
@@ -148,9 +194,12 @@ func (m Model) barCells() []barCell {
 	// A button's own leading space is the line's gutter, so the first label
 	// starts in the column every other line starts in.
 	x := lipgloss.Width(m.barLead())
-	for _, a := range buttons {
+	for i, a := range buttons {
 		label, key := barText(a)
 		w := lipgloss.Width(label + key)
+		if a.label == burgerLabel && i > 0 {
+			x = max(x, m.burgerAt())
+		}
 		out = append(out, barCell{action: a, x0: x, x1: x + w})
 		x += w + lipgloss.Width(barSeparator)
 	}
@@ -165,10 +214,17 @@ func (m Model) bar() string {
 	th := *m.theme
 	var b strings.Builder
 	b.WriteString(m.barLead())
+	at := lipgloss.Width(m.barLead())
 	for i, c := range m.barCells() {
-		if i > 0 {
+		switch {
+		case c.action.label == burgerLabel:
+			// The burger stands apart at the right edge: the gap before it
+			// is blank, as a separator padded to reach it read as a cut.
+			b.WriteString(strings.Repeat(" ", max(c.x0-at, 0)))
+		case i > 0:
 			b.WriteString(th.Path.Render(barSeparator))
 		}
+		at = c.x1
 		label, key := th.ProjectName, th.Help
 		if m.over.is(hoverBar, i) {
 			label, key = th.OnHover(label).Bold(true), th.OnHover(key)

@@ -15,6 +15,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/config"
@@ -63,9 +64,6 @@ func (d sessionDelegate) Height() int                         { return 1 }
 func (d sessionDelegate) Spacing() int                        { return 0 }
 func (d sessionDelegate) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
 
-// maxSessionName is the widest the name column grows; a longer name is cut.
-const maxSessionName = 24
-
 // sessionLabel is what the name column shows: the name, or else why the
 // session was saved. named reports the name.
 func sessionLabel(s session.Session) (text string, named bool) {
@@ -97,8 +95,22 @@ func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	if !named {
 		nameStyle = th.NameDim
 	}
-	row := cursor(th, sel) + cell(s.ID, d.idWidth, th.Path) +
-		cell(name, d.nameWidth, nameStyle)
+	lead := cursor(th, sel) + cell(s.ID, d.idWidth, th.Path)
+	// A list too narrow for the name column cuts the name with a mark, not
+	// the row at the list's edge.
+	nameWidth := max(min(d.nameWidth, m.Width()-lipgloss.Width(lead)-2), 0)
+	row := lead + cell(name, nameWidth, nameStyle)
+	// With room, a named session's reason follows its name, and what it
+	// holds stands at the row's right end, a column in; the reason gives
+	// way first.
+	holds := core.Count(len(s.Projects), "project") + " · " + core.Count(s.Agents(), "agent")
+	need := lipgloss.Width(holds) + 3
+	if reason := s.Reason.Text(); named && lipgloss.Width(row)+lipgloss.Width(reason)+need <= m.Width() {
+		row += style(th.NameDim).Render(reason)
+	}
+	if gap := m.Width() - lipgloss.Width(row) - lipgloss.Width(holds) - 1; gap >= 2 {
+		row += style(th.Count).Render(strings.Repeat(" ", gap) + holds)
+	}
 	_, _ = fmt.Fprint(w, fill(clipTo(row, m.Width()), m.Width(), style))
 }
 
@@ -126,6 +138,7 @@ type savedMsg struct {
 // restoredMsg is a restore's answer.
 type restoredMsg struct {
 	id         string
+	name       string             // the session's name, empty for none
 	current    revier.ProjectName // the project the session was left on
 	restored   core.Restored
 	notReached int
@@ -282,7 +295,6 @@ func (sc *sessionsScreen) load(root string, th theme.Theme, id string) error {
 		d.idWidth = max(d.idWidth, len(s.ID))
 		d.nameWidth = max(d.nameWidth, lipgloss.Width(label))
 	}
-	d.nameWidth = min(d.nameWidth, maxSessionName)
 	sc.list.SetDelegate(d)
 	_ = sc.list.SetItems(items)
 	sc.list.Select(at)
@@ -308,7 +320,7 @@ func (sc *sessionsScreen) key(sf surface, msg keyPress) (sessionsResult, tea.Cmd
 	case key.Matches(msg, sf.keys.Down):
 		sc.list.CursorDown()
 	case key.Matches(msg, sf.keys.Enter):
-		cmd = sc.restore(sf)
+		cmd, res.err = sc.restore(sf)
 	case msg.String() == sessionsBarKey:
 		cmd, res.err = sc.openName()
 	}
@@ -392,11 +404,18 @@ func (sc *sessionsScreen) saved(root string, th theme.Theme, msg savedMsg) error
 // restore is Enter on a session: it opens what the session recorded, as
 // `revier session restore` does, off the terminal. The restore walks one
 // target at a time and waits for each window, so it can take a while; the
-// surface holds every press but ctrl+c, its cancel, until it is done.
-func (sc *sessionsScreen) restore(sf surface) tea.Cmd {
+// surface holds every press but ctrl+c, its cancel, until it is done. A
+// session that holds the project whose clone runs is refused whole
+// (stillCloning).
+func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 	it, ok := sc.list.SelectedItem().(sessionItem)
 	if !ok {
-		return nil
+		return nil, nil
+	}
+	for _, p := range it.session.Projects {
+		if err := stillCloning(sf.cloning, p.Name); err != nil {
+			return nil, err
+		}
 	}
 	sc.restoring = it.session.ID
 	// A restore is an open, so the shutdown on record ends as it starts: a
@@ -431,20 +450,32 @@ func (sc *sessionsScreen) restore(sf surface) tea.Cmd {
 		}})
 		// The return home took the keyboard from the curtain.
 		run.refocus(c)
-		return restoredMsg{id: s.ID, current: s.Current, restored: out, notReached: len(plan) - len(out), back: back}
+		return restoredMsg{id: s.ID, name: s.Name, current: s.Current, restored: out, notReached: len(plan) - len(out), back: back}
 	}
-	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run))
+	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run)), nil
 }
 
 // restored takes a restore's answer: a cancel, a target that did not open,
-// or a failure to return to the saved project is the footer's.
+// or a failure to return to the saved project is the footer's. The footer
+// names a session by its name where it has one, and the targets that did not
+// open as project:target, the logs screen holding why.
 func (sc *sessionsScreen) restored(msg restoredMsg) error {
 	sc.restoring = ""
-	if msg.notReached > 0 {
-		return fmt.Errorf("the restore of %s was cancelled: %s not reached", msg.id, core.Count(msg.notReached, "target"))
+	name := msg.id
+	if msg.name != "" {
+		name = msg.name
 	}
-	if _, _, failed := msg.restored.Counts(); failed > 0 {
-		return fmt.Errorf("the restore of %s: %s did not open", msg.id, core.Count(failed, "target"))
+	if msg.notReached > 0 {
+		return fmt.Errorf("the restore of %s was cancelled: %s not reached", name, core.Count(msg.notReached, "target"))
+	}
+	var failed []string
+	for _, r := range msg.restored {
+		if r.Err != nil {
+			failed = append(failed, string(r.Project)+":"+string(r.Target))
+		}
+	}
+	if len(failed) > 0 {
+		return failSaid(fmt.Errorf("the restore of %s: %s did not open", name, namedFew(failed, 2)))
 	}
 	// A return home the user cancelled did not fail, and says so itself.
 	if sc.walk.cancelled {
@@ -455,14 +486,28 @@ func (sc *sessionsScreen) restored(msg restoredMsg) error {
 	return fail("return home", msg.current, msg.back)
 }
 
-// help is the footer of the step in view.
+// namedFew names up to n of names, and counts the rest: the footer is one
+// line.
+func namedFew(names []string, n int) string {
+	if len(names) <= n+1 {
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:n], ", "), len(names)-n)
+}
+
+// help is the footer of the step in view. With no session saved, Enter has
+// nothing to restore.
 func (sc *sessionsScreen) help(k keyMap) []key.Binding {
 	if sc.naming {
 		return []key.Binding{helpKey("enter", "save"), helpKey("esc", "back"), k.Quit}
 	}
+	var keys []key.Binding
+	if len(sc.list.Items()) > 0 {
+		keys = append(keys, helpKey("enter", "restore"))
+	}
 	// Save and shutdown are buttons on the bar too, but a narrow bar folds
 	// them behind its burger.
-	return []key.Binding{helpKey("enter", "restore"), helpKey(sessionsBarKey, "save"), helpKey(shutdownBarKey, "shutdown"), helpKey("esc", "back"), k.Quit}
+	return append(keys, helpKey(sessionsBarKey, "save"), helpKey(shutdownBarKey, "shutdown"), helpKey("esc", "back"), k.Quit)
 }
 
 // subtitle is the line over the rule: where the sessions are, or the name
@@ -529,21 +574,31 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 	say := func(s lipgloss.Style, text string) string {
 		return sayIn(s, text, w)
 	}
-	running := 0
+	return say(th.NameDim, "Enter saves the projects open now") + "\n" +
+		say(th.Meta, core.Count(len(openHere(sf)), "project")+" open at the last survey") + "\n" +
+		say(th.Meta, "a restore finds it by name too")
+}
+
+// openHere is the projects a save records: those open at the last survey.
+func openHere(sf surface) []revier.ProjectName {
+	var open []revier.ProjectName
 	for _, v := range sf.views {
 		if heldHere(sf.settled.Attached, v) {
-			running++
+			open = append(open, v.Project.Name)
 		}
 	}
-	return say(th.NameDim, "Enter saves the projects open now") + "\n" +
-		say(th.Meta, core.Count(running, "project")+" open at the last survey") + "\n" +
-		say(th.Meta, "a restore finds the session by its name too")
+	return open
 }
 
 // detail is the pane on the screen: what the session under the cursor
 // holds, what the save that wrote it could not record, and what restoring it
-// would do here now, or the restore of it that runs.
+// would do here now, or the restore of it that runs. While the name is typed
+// the list of sessions is out of view, and the pane names the projects Enter
+// saves instead.
 func (sc *sessionsScreen) detail(sf surface) string {
+	if sc.naming {
+		return sc.savePlan(sf)
+	}
 	it, ok := sc.list.SelectedItem().(sessionItem)
 	if !ok {
 		return ""
@@ -561,7 +616,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	if s.Name != "" {
 		title = s.Name
 	}
-	b.WriteString(th.Header.Render(clipTo(title, w)) + "\n")
+	b.WriteString(th.Header.Render(ellipsis(title, w)) + "\n")
 	line("Saved", s.At.Local().Format("2006-01-02 15:04"), th.Path)
 	line("ID", s.ID, th.Path)
 	if s.Current != "" {
@@ -583,18 +638,99 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	switch {
 	case sc.restoring == s.ID:
 		// The targets walked, then what runs now: a launch that hangs is the
-		// line left on the screen.
+		// line left on the screen, so a cut takes the first projects. How to
+		// stop it is the footer's.
 		b.WriteString(heading(th, "Restoring", w))
-		restoreSteps(sf, &b, sc.walk.restored, w, false)
-		say(th.Meta, "\n"+sc.walk.line())
+		blocks := restoreSteps(sf, sc.walk.restored, w, false)
+		b.WriteString(fitPlan(th, blocks, sf.rows-lineCount(b.String())-2, w, true))
+		say(th.Meta, "\n"+sc.walk.now())
 	case !sf.settled.Surveyed:
 		b.WriteString(heading(th, "Restore plan", w))
 		say(th.Meta, "surveying")
 	default:
 		b.WriteString(heading(th, "Restore plan", w))
-		restoreSteps(sf, &b, sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects), w, true)
+		blocks := restoreSteps(sf, sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects), w, true)
+		b.WriteString(fitPlan(th, blocks, sf.rows-lineCount(b.String())-2, w, false))
 		say(th.Meta, "\nEnter: restore")
 	}
+	return b.String()
+}
+
+// planBlock is one project of a restore's plan or walk: its rows, and the
+// one line it folds to when every step of it keeps or opened what it names.
+type planBlock struct {
+	rows   string
+	folded string // empty for a project with a step worth reading
+}
+
+// fitPlan writes the projects in room lines, with room zero or less for a
+// pane of no known height. Where they do not fit, the projects that only keep
+// or opened fold to a line each, and then projects are cut, with a line that
+// counts them: the last ones while a walk runs (fromEnd), since what runs
+// now is under them, else the first ones.
+func fitPlan(th theme.Theme, blocks []planBlock, room, w int, fromEnd bool) string {
+	join := func(blocks []planBlock, fold bool) string {
+		var b strings.Builder
+		wasFull := false
+		for i, p := range blocks {
+			full := !fold || p.folded == ""
+			if i > 0 && (full || wasFull) {
+				b.WriteString("\n")
+			}
+			if full {
+				b.WriteString(p.rows)
+			} else {
+				b.WriteString(p.folded)
+			}
+			wasFull = full
+		}
+		return b.String()
+	}
+	out := join(blocks, false)
+	if room <= 0 || lineCount(out) <= room {
+		return out
+	}
+	out = join(blocks, true)
+	if lineCount(out) <= room {
+		return out
+	}
+	for n := len(blocks) - 1; n >= 0; n-- {
+		kept := blocks[:n]
+		if fromEnd {
+			kept = blocks[len(blocks)-n:]
+		}
+		more := th.NameDim.Render(ellipsis("… "+core.Count(len(blocks)-n, "more project"), w)) + "\n"
+		out = join(kept, true)
+		if lineCount(out)+1 > room && n > 0 {
+			continue
+		}
+		if fromEnd {
+			return more + out
+		}
+		return out + more
+	}
+	return ""
+}
+
+// lineCount is the lines of text that ends each of them in a line break.
+func lineCount(s string) int {
+	return strings.Count(s, "\n")
+}
+
+// savePlan is the pane of the name step: the projects Enter saves.
+func (sc *sessionsScreen) savePlan(sf surface) string {
+	th, w := sf.theme, sf.pane
+	var b strings.Builder
+	b.WriteString(th.Header.Render(ellipsis("New session", w)) + "\n")
+	b.WriteString(heading(th, "Saves", w))
+	open := openHere(sf)
+	if len(open) == 0 {
+		b.WriteString(hang("", "nothing is open", w, th.Meta) + "\n")
+	}
+	for _, name := range open {
+		b.WriteString(hang("", ellipsis(string(name), w), w, th.ProjectName) + "\n")
+	}
+	b.WriteString(hang("", "\nEnter: save", w, th.Meta) + "\n")
 	return b.String()
 }
 
@@ -605,11 +741,40 @@ func (sc *sessionsScreen) detail(sf surface) string {
 // surveyed is whether the survey on the screen is newer than the steps: while
 // a restore runs it is not, so no row claims a state, and the operation alone
 // says what the step did.
-func restoreSteps(sf surface, b *strings.Builder, steps core.Restored, w int, surveyed bool) {
+func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planBlock {
 	th := sf.spun
+	var blocks []planBlock
+	var b strings.Builder
 	var project revier.ProjectName
+	// fine is whether every step of the project so far keeps or opened what
+	// it names, and kept whether every one keeps it.
+	fine, kept, targets := true, true, 0
+	end := func() {
+		if project == "" {
+			return
+		}
+		p := planBlock{rows: b.String()}
+		if fine {
+			op := startOp(th, "opened")
+			if kept {
+				op = keepOp(th, planTense(steps[0])("keep", "kept"))
+			}
+			p.folded = foldedRow(th, op, project, core.Count(targets, "target"), w)
+		}
+		blocks = append(blocks, p)
+		b.Reset()
+		fine, kept, targets = true, true, 0
+	}
 	for _, r := range steps {
-		project = projectLine(b, th.ProjectName, project, r.Project, w)
+		if r.Project != project {
+			end()
+			project = r.Project
+			b.WriteString(th.ProjectName.Bold(true).Render(ellipsis(string(project), w)) + "\n")
+		}
+		targets++
+		opened := r.Action == core.RestoreLaunch && !r.Planned() && r.Err == nil && !r.Ref.IsZero()
+		fine = fine && (r.Action == core.RestoreRunning || opened)
+		kept = kept && r.Action == core.RestoreRunning
 		var tv revier.TargetView
 		if surveyed {
 			tv, _ = targetView(sf.views, r.Project, r.Target)
@@ -630,21 +795,27 @@ func restoreSteps(sf surface, b *strings.Builder, steps core.Restored, w int, su
 		op, reason := targetOp(th, r)
 		b.WriteString(planRow(op, th.ProjectName.Render(string(r.Target)), markStyle.Render(mark),
 			reason, th.PathMissing, w) + "\n")
+		fine = fine && reason == ""
 		var live []revier.AgentView
 		if surveyed {
 			live = liveAgents(sf.views, r.Project, tv.Ref)
 		}
 		for i, a := range r.Resumes {
-			b.WriteString(planAgent(sf.projects, th, r, i, a, live, w, surveyed) + "\n")
+			row, ok := planAgent(sf.projects, th, r, i, a, live, w, surveyed)
+			b.WriteString(row + "\n")
+			fine = fine && ok
 		}
 	}
+	end()
+	return blocks
 }
 
 // planAgent is one recorded agent of a step: its operation, then the harness,
 // state and activity of the agent now running in its place, or, where none
 // runs, what the restore said about it or the conversation it holds. With no
-// survey newer than the step (surveyed false) it claims no state.
-func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, w int, surveyed bool) string {
+// survey newer than the step (surveyed false) it claims no state. ok is an
+// agent kept or started as recorded, with nothing to say about it.
+func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, w int, surveyed bool) (row string, ok bool) {
 	op, reason := agentOp(th, r, i)
 	harness := a.Harness
 	if harness == "" {
@@ -653,13 +824,14 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 	if i < len(live) {
 		s := live[i].State
 		return planRow(op, th.ProjectName.Render(harness),
-			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, w)
+			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, w), reason == ""
 	}
 	// A restore keeps a running target as it is, so an agent that no longer
 	// runs in it is not started.
 	if surveyed && r.Action == core.RestoreRunning {
 		op, reason = skipOp(th, planTense(r)("skip", "skipped")), "not running, and its target is kept as it is"
 	}
+	ok = reason == ""
 	text, style := reason, th.PathMissing
 	if text == "" {
 		text, style = string(a.Session), th.Path
@@ -674,24 +846,55 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 	if surveyed {
 		state = th.Count.Render(th.Glyphs.Stopped + " stopped")
 	}
-	return planRow(op, th.ProjectName.Render(harness), state, text, style, w)
+	return planRow(op, th.ProjectName.Render(harness), state, text, style, w), ok
 }
 
 // planRow is a row of the Targets or Agents section behind an operation: the
-// operation, the name, the state, and the rest wrapped under itself.
+// operation, the name, the state, and the rest. A row with no state, as every
+// row of a walk that runs has, keeps no column for it. A rest too long for
+// what the row leaves goes on lines of its own under the operation's word, at
+// the pane's width: in the column right of the name a reason wrapped a few
+// words a line and pushed the rows after it off the pane.
 func planRow(op, name, state, rest string, restStyle lipgloss.Style, w int) string {
-	lead := " " + gridCell(op, planOpWidth, lipgloss.NewStyle())
-	head := clipTo(gridHead(lead, name, state, lipgloss.NewStyle()), w)
-	parts := wrap(rest, w-lipgloss.Width(head))
-	if len(parts) == 0 {
+	space := lipgloss.NewStyle()
+	head := " " + gridCell(op, planOpWidth, space) + gridCell(name, detailNameWidth, space)
+	if state != "" {
+		head += gridCell(state, detailStateWidth, space)
+	}
+	head = clipTo(head, w)
+	if rest == "" {
 		return head
 	}
-	indent := strings.Repeat(" ", lipgloss.Width(head))
-	for i := range parts {
-		parts[i] = restStyle.Render(parts[i])
+	if lipgloss.Width(rest) <= w-lipgloss.Width(head) {
+		return head + restStyle.Render(rest)
 	}
-	return head + strings.Join(parts, "\n"+indent)
+	indent := strings.Repeat(" ", planRestIndent)
+	parts := wrap(rest, w-planRestIndent)
+	for i := range parts {
+		parts[i] = indent + restStyle.Render(parts[i])
+	}
+	head = ansi.Truncate(head, lipgloss.Width(strings.TrimRight(ansi.Strip(head), " ")), "")
+	return head + "\n" + strings.Join(parts, "\n")
 }
+
+// foldedRow is a project folded to one line: the operation, the project's
+// name whole, and what it holds, cut to what the name leaves. A name the
+// name column holds keeps the column, so the rows line up; a longer one
+// pushes what it holds right. Cut from its end, projects that share a prefix
+// read as one, so a name wider than the line alone is cut in its middle and
+// keeps the end that tells it apart.
+func foldedRow(th theme.Theme, op string, project revier.ProjectName, holds string, w int) string {
+	const minGap = 2
+	head := " " + gridCell(op, planOpWidth, lipgloss.NewStyle())
+	name := elide(string(project), w-lipgloss.Width(head)-minGap)
+	gap := max(min(detailNameWidth, w-lipgloss.Width(head))-lipgloss.Width(name), minGap)
+	head += th.ProjectName.Bold(true).Render(name) + strings.Repeat(" ", gap)
+	return head + th.NameDim.Render(ellipsis(holds, w-lipgloss.Width(head))) + "\n"
+}
+
+// planRestIndent puts a rest on its own lines under the operation's word,
+// past the glyph's column, so the glyphs stay a column of their own.
+const planRestIndent = 3
 
 // planOpWidth fits a glyph, a space, the longest operation word, "launched",
 // and a gap. A Nerd Font glyph can draw two cells wide, so one more.
@@ -767,6 +970,18 @@ func planTense(r core.RestoreResult) func(planned, done string) string {
 	}
 }
 
+// doneOp is a close a walk made and the wait confirmed, in the check a kept
+// target has on the restore plan: done, nothing left to do.
+func doneOp(th theme.Theme, word string) string {
+	return th.Running.Render(th.Glyphs.Keep + " " + word)
+}
+
+// runOp is a close the walk runs or waits for, in the spinner's frame: not
+// done yet, so neither the check nor the start a plan draws.
+func runOp(th theme.Theme, word string) string {
+	return th.NameDim.Render(th.Glyphs.Working + " " + word)
+}
+
 func startOp(th theme.Theme, word string) string {
 	return th.Running.Render(th.Glyphs.Start + " " + word)
 }
@@ -819,10 +1034,10 @@ func liveAgents(views []revier.ProjectView, project revier.ProjectName, ref revi
 	return out
 }
 
-// progressLine is the footer while a save or a restore runs.
-func (sc *sessionsScreen) progressLine(th theme.Theme) string {
+// progressLine is the footer while a save or a restore runs, width wide.
+func (sc *sessionsScreen) progressLine(th theme.Theme, width int) string {
 	if sc.restoring != "" {
-		return th.Meta.Render(fmt.Sprintf(" restoring %s: %s", sc.restoring, sc.walk.line()))
+		return th.Meta.Render(" " + sc.walk.line("restoring "+sc.restoring+": ", width-1))
 	}
 	return th.Meta.Render(" saving the projects open now…")
 }

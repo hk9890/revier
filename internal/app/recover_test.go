@@ -40,7 +40,7 @@ func TestAnEndWithNoShutdownPromotesWhatWasLastSeen(t *testing.T) {
 	seen := lastSeen(t, root)
 	c, report := bare(t, state.State{})
 
-	offer, ok, err := app.Recover(c, root, report)
+	offer, _, ok, err := app.Recover(c, root, report)
 	if err != nil || !ok {
 		t.Fatalf("Recover = %v, %v, want an offer", ok, err)
 	}
@@ -62,7 +62,7 @@ func TestAShutdownOnRecordPromotesNothing(t *testing.T) {
 	st.MarkShutDown(seenAt.Add(time.Minute), "")
 	c, report := bare(t, st)
 
-	if _, ok, err := app.Recover(c, root, report); ok || err != nil {
+	if _, _, ok, err := app.Recover(c, root, report); ok || err != nil {
 		t.Errorf("Recover = %v, %v, want nothing", ok, err)
 	}
 	if all, _ := session.List(root); len(all) != 0 {
@@ -80,7 +80,7 @@ func TestAnySaveNewerThanTheSnapshotPromotesNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 		c, report := bare(t, state.State{})
-		if _, ok, err := app.Recover(c, root, report); ok || err != nil {
+		if _, _, ok, err := app.Recover(c, root, report); ok || err != nil {
 			t.Errorf("%s: Recover = %v, %v, want nothing", reason, ok, err)
 		}
 		if all, _ := session.List(root); len(all) != 1 {
@@ -90,7 +90,9 @@ func TestAnySaveNewerThanTheSnapshotPromotesNothing(t *testing.T) {
 }
 
 // When the save a plain restore opens holds the same, that save is offered,
-// no copy of it is written, and what was last seen is taken.
+// no copy of it is written, and what was last seen is taken. The time
+// offered with it is still when what was last seen last changed, not the
+// save's.
 func TestASaveThatHoldsTheSameIsOfferedAndTheSnapshotDropped(t *testing.T) {
 	root := t.TempDir()
 	seen := lastSeen(t, root)
@@ -101,9 +103,12 @@ func TestASaveThatHoldsTheSameIsOfferedAndTheSnapshotDropped(t *testing.T) {
 	}
 	c, report := bare(t, state.State{})
 
-	offer, ok, err := app.Recover(c, root, report)
+	offer, at, ok, err := app.Recover(c, root, report)
 	if err != nil || !ok || offer.ID != held.ID {
 		t.Errorf("Recover = %q, %v, %v, want the save %q", offer.ID, ok, err, held.ID)
+	}
+	if !at.Equal(seenAt) {
+		t.Errorf("seenAt = %v, want %v, when what was last seen last changed", at, seenAt)
 	}
 	if all, _ := session.List(root); len(all) != 1 {
 		t.Errorf("sessions = %d, want the one save", len(all))
@@ -129,7 +134,7 @@ func TestASaveThatMarksAnAgentUnfiledHoldsTheSameAsTheSnapshot(t *testing.T) {
 	}
 	c, report := bare(t, state.State{})
 
-	offer, ok, err := app.Recover(c, root, report)
+	offer, _, ok, err := app.Recover(c, root, report)
 	if err != nil || !ok || offer.ID != held.ID {
 		t.Fatalf("Recover = %q, %v, %v, want the save %q", offer.ID, ok, err, held.ID)
 	}
@@ -146,10 +151,10 @@ func TestTheOfferIsMadeOnce(t *testing.T) {
 	root := t.TempDir()
 	lastSeen(t, root)
 	c, report := bare(t, state.State{})
-	if _, ok, _ := app.Recover(c, root, report); !ok {
+	if _, _, ok, _ := app.Recover(c, root, report); !ok {
 		t.Fatal("first Recover offered nothing")
 	}
-	if offer, ok, err := app.Recover(c, root, report); ok || err != nil {
+	if offer, _, ok, err := app.Recover(c, root, report); ok || err != nil {
 		t.Errorf("second Recover = %+v, %v, %v, want nothing", offer, ok, err)
 	}
 }
@@ -159,7 +164,7 @@ func TestAnEndThatLostNothingIsClean(t *testing.T) {
 	root := t.TempDir()
 	lastSeen(t, root)
 	c, _, report, _ := desktop(t)
-	if _, ok, err := app.Recover(c, root, report); ok || err != nil {
+	if _, _, ok, err := app.Recover(c, root, report); ok || err != nil {
 		t.Errorf("Recover = %v, %v, want nothing with every target open", ok, err)
 	}
 

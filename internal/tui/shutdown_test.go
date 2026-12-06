@@ -9,14 +9,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/session"
-	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
 // The shutdown's button is on the sessions screen, not on the surface's bar,
 // and its key opens the wizard from the surface. A full shutdown plans every
-// project, names the busy agent on the button that confirms, saves the
+// project, names the busy agent over the button that confirms, saves the
 // session as a shutdown's, records the shutdown, closes everything, says what
 // came of it, and quits on the next key.
 func TestAltQFullShutdownSavesThenClosesEverything(t *testing.T) {
@@ -35,13 +34,19 @@ func TestAltQFullShutdownSavesThenClosesEverything(t *testing.T) {
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
 	// The world's agent waits for an answer, so the confirm says so.
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 busy agent") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent waiting for you") || !strings.Contains(body, "Shut down anyway") {
 		t.Errorf("rows = %q, want the busy agent named on the confirm", body)
 	}
 	if plan := pane(m); !strings.Contains(plan, "Shutdown plan") || !strings.Contains(plan, "project-01") || !strings.Contains(plan, "home") {
 		t.Errorf("pane = %q, want project-01's home in the plan", plan)
 	}
+	// The plan ends an agent in a turn, so a quick Enter keeps it: the
+	// cursor starts on Cancel, as after the recheck.
+	if row := selectedRow(t, m); !strings.Contains(row, "Cancel") {
+		t.Errorf("row under the cursor = %q, want Cancel", row)
+	}
 
+	m, _ = press(m, "up")
 	m, cmd = press(m, "enter")
 	m = run(m, cmd)
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 1. It is safe to leave.") || !strings.Contains(body, "saved as session") ||
@@ -224,6 +229,7 @@ func TestAProjectShutdownStartsNoSecondSurveyAndStaysUp(t *testing.T) {
 	m, _ = press(m, "enter")
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
+	m, _ = press(m, "up")
 	m, cmd = press(m, "enter")
 	m, after := deliver(m, cmd)
 	if after != nil {
@@ -248,7 +254,7 @@ func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusIdle}
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
-	if body := strings.Join(rows(m), "\n"); strings.Contains(body, "busy agent") {
+	if body := strings.Join(rows(m), "\n"); strings.Contains(body, "anyway") {
 		t.Fatalf("rows = %q, want a plan with no busy agent", body)
 	}
 
@@ -261,7 +267,7 @@ func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 	if all, _ := session.List(root); len(all) != 0 {
 		t.Errorf("sessions = %d, want no save for a shutdown that closed nothing", len(all))
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 busy agent") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent working") || !strings.Contains(body, "Shut down anyway") {
 		t.Errorf("rows = %q, want the plan again with the agent busy", body)
 	}
 	if plan := pane(m); !strings.Contains(plan, "Shutdown plan") || !strings.Contains(plan, "editing") {
@@ -272,7 +278,7 @@ func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 	}
 	// The cursor is off the close it refused, so the Enter that forces it is
 	// aimed and not the second half of a double press.
-	if row := rows(m)[1]; !strings.Contains(row, theme.Default().Glyphs.Cursor) || !strings.Contains(row, "Cancel") {
+	if row := selectedRow(t, m); !strings.Contains(row, "Cancel") {
 		t.Errorf("row under the cursor = %q, want Cancel", row)
 	}
 
@@ -318,7 +324,7 @@ func TestTheForcedConfirmSavesWhatIsOpenAtTheConfirm(t *testing.T) {
 	editor := wm.Add("editor", "code-project-00")
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 busy agent") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent waiting for you") || !strings.Contains(body, "Shut down anyway") {
 		t.Fatalf("rows = %q, want the busy agent named, so the confirm is the force", body)
 	}
 
@@ -394,7 +400,7 @@ func TestConfirmWithUnchangedAgentsCloses(t *testing.T) {
 func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	m := fullShutdownPlanned(t, c, projects, stateWith(t, nil))
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shut down anyway: 1 busy agent") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent waiting for you") || !strings.Contains(body, "Shut down anyway") {
 		t.Fatalf("rows = %q, want the forced confirm", body)
 	}
 
@@ -406,5 +412,56 @@ func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 	}
 	if left, _ := rt.Instances(t.Context()); len(left) != 0 {
 		t.Errorf("instances = %+v, want none", left)
+	}
+}
+
+// The confirm asks about the choice in a sentence of its own, and the footer
+// says what Enter does on each step: next on a choice, confirm on the plan,
+// and on the result nothing, since nothing is left to choose.
+func TestTheShutdownWizardAsksInWordsAndItsFooterFollowsTheStep(t *testing.T) {
+	_, wm, c, projects := world(t, 2)
+	wm.Add("editor", "code-project-01")
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+
+	m, _ = press(m, "alt+q")
+	if foot := footer(m); !strings.Contains(foot, "enter next") {
+		t.Errorf("footer = %q on the first step, want enter next", foot)
+	}
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "down")
+	m, cmd := press(m, "enter")
+	m = run(m, cmd)
+	if sub := lines(m)[2]; !strings.Contains(sub, "Close the agents of project-01?") {
+		t.Errorf("subtitle = %q, want the choice asked in words", sub)
+	}
+	if foot := footer(m); !strings.Contains(foot, "enter confirm") {
+		t.Errorf("footer = %q on the confirm, want enter confirm", foot)
+	}
+
+	m, _ = press(m, "up")
+	m = run(press(m, "enter"))
+	if foot := footer(m); strings.Contains(foot, "enter") || strings.Contains(foot, "choose") || !strings.Contains(foot, "esc back") {
+		t.Errorf("footer = %q on the result, want esc back alone before quit", foot)
+	}
+}
+
+// With no pane beside the list, the confirm shows the plan under its
+// choices: a line a project with the steps that close, and under it each
+// agent the close ends in a turn.
+func TestANarrowConfirmShowsThePlanUnderTheChoices(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 24)
+	m, _ = press(m, "alt+q")
+	m = run(press(m, "enter"))
+	body := strings.Join(rows(m), "\n")
+	for _, want := range []string{"Cancel\n\n project-01: home\n   claude ", "needs you"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("rows = %q, want %q", body, want)
+		}
+	}
+	if wide := strings.Join(rows(resize(m, 150, 30)), "\n"); strings.Contains(wide, "project-01: home") {
+		t.Errorf("rows = %q beside the pane, want the plan in the pane alone", wide)
 	}
 }

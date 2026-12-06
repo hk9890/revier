@@ -124,6 +124,23 @@ func TestStatusFitDropsWholeSegmentsFromTheRight(t *testing.T) {
 	}
 }
 
+// A first segment wider than the room is cut, in its level's colour, and
+// ends in a mark that says so: a place left blank says nothing at all. A room
+// under minStatusCut holds no cut one.
+func TestStatusFitCutsAFirstSegmentThatDoesNotFit(t *testing.T) {
+	th := theme.Default()
+	r := statusResult{segments: []segment{{Text: "CI main: 3 failing checks", Level: "critical"}, {Text: "5h 82%"}}}
+	if got := ansi.Strip(r.fit(th, 12)); got != "CI main: 3 …" {
+		t.Errorf("fit(12) = %q, want the first segment cut to CI main: 3 …", got)
+	}
+	if got := r.fit(th, 12); !strings.Contains(got, th.Attention.Render("CI main: 3 …")) {
+		t.Errorf("fit(12) = %q, want the cut segment in the critical colour", got)
+	}
+	if got := ansi.Strip(r.fit(th, minStatusCut-1)); got != "" {
+		t.Errorf("fit(%d) = %q, want nothing", minStatusCut-1, got)
+	}
+}
+
 // Each segment takes its level's colour, and a stale answer is fainter than
 // quiet throughout, so one with no level shows its command failed too.
 func TestStatusFitColoursByLevel(t *testing.T) {

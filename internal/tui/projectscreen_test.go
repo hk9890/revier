@@ -22,8 +22,10 @@ func TestAFileTakesTheBuiltinsPlaceAndGivesItBack(t *testing.T) {
 	m, file, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
 	m = resize(m.WithAssistant(config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"})), 140, 60)
 	cog := theme.Default().Glyphs.Builtin
+	// The list's rows: the footer names a file deleted.
 	named := func(m tui.Model) (n int, builtin bool) {
-		for _, row := range rows(m) {
+		list := rows(m)
+		for _, row := range list[:len(list)-1] {
 			if strings.Contains(row, string(config.Assistant)) {
 				n++
 				builtin = builtin || strings.Contains(row, cog)
@@ -95,6 +97,25 @@ func TestTheProjectScreenOpensBesideARefusedSharedTarget(t *testing.T) {
 	m, _ = press(m, "alt+e")
 	if s := screen(m); !strings.Contains(s, "Project demo") || strings.Contains(s, "incompatible types") {
 		t.Errorf("project screen = %q, want demo open without the refused web", s)
+	}
+}
+
+// A click on a row of the project screen puts the cursor on it, and a second
+// click on the same row acts as Enter: on add a tag, the field to type it in.
+func TestAClickSelectsAProjectRowAndASecondActsAsEnter(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = clocked(m)
+	m, _ = press(m, "alt+e")
+
+	x, y := cellOf(t, m, "add a tag")
+	m = clickAt(m, x, y)
+	if line := cursorOn(m); !strings.Contains(line, "add a tag") {
+		t.Fatalf("cursor on %q after a click on add a tag, want that row", line)
+	}
+	m = clickAt(m, x, y)
+	m = typeInto(m, "lang=go")
+	if !strings.Contains(screen(m), "lang=go") {
+		t.Errorf("a double click on add a tag did not open its field:\n%s", screen(m))
 	}
 }
 

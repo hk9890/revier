@@ -69,12 +69,12 @@ func CanCreate(projects []core.Project, name revier.ProjectName, dir string) err
 	}
 	for _, p := range projects {
 		if p.Remote == nil && filepath.Clean(p.Path) == dir {
-			return fmt.Errorf("%s is already project %q", dir, p.Name)
+			return fmt.Errorf("%s is already project %q", ContractHome(dir), p.Name)
 		}
 		// A file of another name can declare this project name, and the load
 		// refuses two projects under one name.
 		if p.Name == name && !IsBuiltin(p) {
-			return fmt.Errorf("project %q already exists: %s", name, p.File)
+			return fmt.Errorf("project %q already exists: %s", name, ContractHome(p.File))
 		}
 	}
 	return nil
@@ -311,4 +311,34 @@ func ContractHome(p string) string {
 		return "~/" + rest
 	}
 	return p
+}
+
+// ContractHomes is text with every path under the home written as
+// ContractHome writes it: an error that names a file, as the log keeps it.
+// A path is one that starts a word: at the start of text, or after a blank,
+// a quote, an equals sign or a colon. The home inside a URL, as in
+// file:///home/u/repo.git, or deeper in another path is left as it is.
+func ContractHomes(text string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return text
+	}
+	under := home + string(filepath.Separator)
+	var b strings.Builder
+	done := 0
+	for {
+		i := strings.Index(text[done:], under)
+		if i < 0 {
+			b.WriteString(text[done:])
+			return b.String()
+		}
+		at := done + i
+		b.WriteString(text[done:at])
+		if at == 0 || strings.ContainsAny(text[at-1:at], " \t\n\"'=:") {
+			b.WriteString("~/")
+		} else {
+			b.WriteString(under)
+		}
+		done = at + len(under)
+	}
 }

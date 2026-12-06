@@ -250,9 +250,10 @@ func TestTheSurfaceTakesTheMouseBackAfterTheAssistant(t *testing.T) {
 	}
 }
 
-// An action and a clone have the terminal as the assistant has, and give it
-// back the same way. Without the mouse a drag is the terminal's own
-// selection, which the next redraw clears.
+// An action has the terminal as the assistant has, and gives it back the
+// same way; the end of a clone, which runs under the surface, keeps the mode
+// too. Without the mouse a drag is the terminal's own selection, which the
+// next redraw clears.
 func TestTheSurfaceTakesTheMouseBackAfterAnActionAndAClone(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)

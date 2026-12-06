@@ -368,3 +368,58 @@ func TestWrapPathBreaksAfterASlash(t *testing.T) {
 		}
 	}
 }
+
+// A target's name cut to its column ends in a mark, so two names that share
+// their start do not read alike, and a cut name does not read as whole.
+func TestACutTargetNameEndsInAnEllipsis(t *testing.T) {
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
+	row := func(name string) string {
+		return ansi.Strip(m.detailRow(targetRow{target: revier.TargetView{Name: revier.TargetName(name), Key: "ctrl+shift+j", Command: true}}, 60, true, false))
+	}
+	if got := row("deploy-staging"); !strings.Contains(got, "deploy-s… ") {
+		t.Errorf("row = %q, want the name cut to deploy-s…", got)
+	}
+	if got := row("tab"); strings.Contains(got, "…") {
+		t.Errorf("row = %q, want a name that fits whole", got)
+	}
+}
+
+// The mark that ends a cut text takes the style of the text it ends, so a
+// cut name on a selected row keeps its colour and the row's background.
+func TestEllipsisMarksTheCutInTheTextsStyle(t *testing.T) {
+	th := theme.Default()
+	got := ellipsis(th.Header.Render("deploy-staging"), 9)
+	if plain := ansi.Strip(got); plain != "deploy-s…" {
+		t.Errorf("ellipsis = %q, want deploy-s…", plain)
+	}
+	if want := th.Header.Render("deploy-s…"); got != want {
+		t.Errorf("ellipsis = %q, want the mark inside the style: %q", got, want)
+	}
+}
+
+// A subtitle too narrow to keep its words and its path whole is cut at its
+// end with a mark.
+func TestANarrowPathNoteEndsInAMark(t *testing.T) {
+	got := ansi.Strip(pathNote(theme.Default(), "warnings and errors of this machine, from ", "~/state/logs", "", 20))
+	if got != " warnings and error…" {
+		t.Errorf("pathNote = %q, want the line cut at 20 cells with a mark", got)
+	}
+}
+
+// A project name too long for the pane's top line is cut with a mark, and the
+// key hint keeps its place; the pointer's reach is the width drawn.
+func TestALongProjectNameKeepsTheEditHint(t *testing.T) {
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
+	const w = 50
+	name := revier.ProjectName("this-is-a-really-long-project-name-that-should-overflow")
+	got := ansi.Strip(m.nameButton(name, w))
+	if !strings.Contains(got, "… edit alt+e") || lipgloss.Width(got) > w {
+		t.Errorf("button = %q, want the name cut with a mark and the edit hint within %d cells", got, w)
+	}
+	if reach := nameButtonStart + m.nameButtonWidth(name, w); reach != lipgloss.Width(got) {
+		t.Errorf("the pointer reaches %d cells, the button is %d", reach, lipgloss.Width(got))
+	}
+	if got := ansi.Strip(m.nameButton("demo", w)); got != "Project  demo edit alt+e " {
+		t.Errorf("button = %q, want a short name whole", got)
+	}
+}

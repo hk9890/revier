@@ -160,7 +160,7 @@ func TestAQuitSurfaceNamesNoSignal(t *testing.T) {
 	}
 }
 
-// ctrl+c in an action, a clone or the assistant interrupts that command, and
+// ctrl+c in an action or the assistant interrupts that command, and
 // the terminal sends the surface the same interrupt. The surface goes on: it
 // ends when it is quit, and names no signal.
 func TestAnInterruptDoesNotEndTheSurface(t *testing.T) {

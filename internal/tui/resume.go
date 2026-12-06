@@ -31,13 +31,6 @@ type resumeScreen struct {
 	unclean bool
 }
 
-// openUnclean puts the dialog up over the surface for an end with no
-// shutdown, offering s.
-func (m *Model) openUnclean(s session.Session) {
-	m.resume = resumeScreen{at: s.At, session: s, unclean: true}
-	m.dialog = dialogResume
-}
-
 // said is what a choice's log line adds after an end with no shutdown:
 // unclean true. Each choice on the start dialog writes one line:
 // "start dialog: restore", with the id of the session it restores,
@@ -112,7 +105,9 @@ func (m Model) resumeRestore() (tea.Model, tea.Cmd) {
 	if m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID); m.err != nil {
 		return m, nil
 	}
-	return m, m.sessions.restore(m.surface())
+	var cmd tea.Cmd
+	cmd, m.err = m.sessions.restore(m.surface())
+	return m, cmd
 }
 
 // resumePick is the sessions screen, with the cursor on the session the
@@ -144,10 +139,16 @@ func (m Model) resumeTitle() string {
 	if now := m.now().Local(); at.YearDay() != now.YearDay() || at.Year() != now.Year() {
 		when = at.Format("2006-01-02 15:04")
 	}
+	long, short := "revier was shut down at "+when+".", "Shut down at "+when
 	if r.unclean {
-		return "revier ended without a shutdown; last changed " + when + "."
+		long, short = "revier ended without a shutdown; last changed "+when+".", "Ended without shutdown · "+when
 	}
-	return "revier was shut down at " + when + "."
+	// A narrow list cuts the line's end, which is the time: the short form
+	// keeps it.
+	if lipgloss.Width(long) > m.listWidth()-1 {
+		return short
+	}
+	return long
 }
 
 // resumeScreenRows is the dialog's choices, in the list's place.
@@ -168,13 +169,24 @@ func (m Model) resumeDetail() string {
 	say := func(style lipgloss.Style, text string) {
 		b.WriteString(hang("", text, w, style) + "\n")
 	}
-	if m.resume.unclean {
-		b.WriteString(th.Header.Render("Ended") + "\n")
-	} else {
-		b.WriteString(th.Header.Render("Shut down") + "\n")
+	// The session offered is the pane's title, as on the sessions screen;
+	// when and how revier ended is the title line's.
+	title := "Shut down"
+	switch {
+	case s.Name != "":
+		title = s.Name
+	case s.ID != "":
+		title = s.ID
+	case m.resume.unclean:
+		title = "Ended"
 	}
+	b.WriteString(th.Header.Render(ellipsis(title, w)) + "\n")
 	if s.ID != "" {
-		say(th.Path, "session "+s.ID+": "+sessionCounts(s))
+		// Label rows, as the sessions screen's pane writes them: in one
+		// sentence the counts wrapped and left a word alone on a line.
+		for _, row := range [][2]string{{"ID", s.ID}, {"Holds", sessionCounts(s)}} {
+			b.WriteString(hang(th.Label.Render(pad(row[0], detailLabelWidth)), row[1], w, th.Path) + "\n")
+		}
 		if m.resume.unclean {
 			say(th.Meta, "\nIt holds what revier last saw open, and some of that is not open now.")
 		}

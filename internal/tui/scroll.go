@@ -1,8 +1,6 @@
 package tui
 
-import (
-	"charm.land/bubbles/v2/list"
-)
+import "charm.land/bubbles/v2/list"
 
 // The list component pages: its cursor walks to the bottom of a page and the
 // next press replaces every row on the screen. With ninety projects reached by
@@ -11,23 +9,30 @@ import (
 //
 // The list keeps what it is good at - the filter, which item is
 // selected - and is given room for every row it holds, so it renders one page.
-// A viewport clips that page to the screen and scrolls it by one line at a
-// time.
+// A viewport clips that page to the screen and scrolls it by whole rows, so
+// the first line in view is always the first line of a row.
 //
 // The cost is that the delegate renders every visible item on every frame
 // rather than one screen of them: ninety projects is a hundred and eighty
 // lines, which is a rounding error next to the survey that produced them.
 func (m *Model) syncBody() {
+	// The list's width changes with the screen in view, not only with the
+	// terminal: a screen with no pane is wider than the list it stands over,
+	// and a dialog opened from the pane of a narrow terminal takes the place
+	// the pane had.
+	m.body.SetWidth(m.listWidth())
+	_, h := m.inner()
+	m.body.SetHeight(h)
+	m.bodyMore = false
 	// A screen with no list rows draws its own text in the body.
 	switch m.dialog {
 	case dialogNew:
-		// It has no pane beside it, so it is wider than the list it
-		// stands over.
-		m.body.SetWidth(m.listWidth())
 		text, at := m.create.screen(m.surface())
 		m.body.SetContent(text)
-		m.body.SetYOffset(0)
-		m.follow(at, 1)
+		if at >= 0 {
+			m.body.SetYOffset(0)
+			m.follow(at, 1)
+		}
 		return
 	case dialogLink:
 		if m.link.list() == nil {
@@ -51,13 +56,13 @@ func (m *Model) syncBody() {
 		return
 	case dialogConfig:
 		m.body.SetWidth(m.listWidth())
-		text, at := m.config.screen(m.surface())
+		text, top, at := m.config.screen(m.surface(), m.hoveredSetting())
 		m.body.SetContent(text)
-		m.follow(at, 1)
+		m.scrollConfig(top, at)
 		return
 	case dialogProject:
 		m.body.SetWidth(m.listWidth())
-		text, at := m.proj.screen(m.surface())
+		text, at := m.proj.screen(m.surface(), m.hoveredSetting())
 		m.body.SetContent(text)
 		m.follow(at, 1)
 		return
@@ -110,15 +115,28 @@ func (m *Model) syncBody() {
 	n := len(l.VisibleItems())
 	if n < 1 {
 		m.body.SetContent(m.empty())
-		m.body.SetYOffset(0)
+		if !m.scrolled() {
+			m.body.SetYOffset(0)
+			return
+		}
+		m.markMore()
 		return
 	}
 	l.SetSize(m.listWidth(), n*itemHeight)
 	if l == &m.plist && m.onlyAssistant() {
+		// The one row is the top line, and the hint under it is the
+		// reader's to scroll.
 		m.body.SetContent(l.View() + "\n\n" + m.noProjects())
-	} else {
-		m.body.SetContent(l.View())
+		m.placing = false
+		m.markMore()
+		return
 	}
+	// The rows are shown in a height of whole rows, so the last line in view
+	// is the last line of a row at every terminal height: a row cut at the
+	// bottom shows a name with no path under it. bodyView gives the lines
+	// left over back as blank ones.
+	m.body.SetHeight(max(h/itemHeight, 1) * itemHeight)
+	m.body.SetContent(l.View())
 	// Each list places itself around a row it chose. A dialog's rows
 	// standing over a list are neither placed nor allowed to spend its
 	// placement.
@@ -161,17 +179,23 @@ func (m Model) itemHeight() int {
 	return projectDelegate{}.Height()
 }
 
+// rowUp is a line offset rounded up to the start of the next row.
+func rowUp(offset, rowHeight int) int {
+	return (offset + rowHeight - 1) / rowHeight * rowHeight
+}
+
 // follow keeps the selected row on the screen, scrolling by the least that
-// does it. Centring instead would move the whole list under a cursor that only
-// stepped one row.
+// does it, in whole rows. Centring instead would move the whole list under a
+// cursor that only stepped one row.
 func (m *Model) follow(top, height int) {
-	bottom := top + height
+	offset := m.body.YOffset()
 	switch {
-	case top < m.body.YOffset():
-		m.body.SetYOffset(top)
-	case bottom > m.body.YOffset()+m.body.Height():
-		m.body.SetYOffset(bottom - m.body.Height())
+	case top < offset:
+		offset = top
+	case top+height > offset+m.body.Height():
+		offset = top + height - m.body.Height()
 	}
+	m.body.SetYOffset(rowUp(offset, height))
 }
 
 // startContext is how many rows above the one the surface opens on it keeps
@@ -185,7 +209,7 @@ const startContext = 10
 // then the row is the last one in view, because a row the user was taken to
 // and cannot see is worse than no context at all.
 func (m *Model) place(top, height int) {
-	m.body.SetYOffset(max(top-startContext*height, top+height-m.body.Height(), 0))
+	m.body.SetYOffset(rowUp(max(top-startContext*height, top+height-m.body.Height(), 0), height))
 }
 
 // listWidth is the room the list has once the detail pane has taken its
@@ -193,4 +217,16 @@ func (m *Model) place(top, height int) {
 func (m Model) listWidth() int {
 	w, _ := m.inner()
 	return w - m.paneCols()
+}
+
+// markMore gives the last line of the body to the mark that says more is
+// below, while the text the reader scrolls holds more than the body shows: a
+// body that ends mid-sentence reads as a sentence that ends there. Scrolled to
+// its end, the text has the whole body again.
+func (m *Model) markMore() {
+	if m.body.AtBottom() {
+		return
+	}
+	m.bodyMore = true
+	m.body.SetHeight(m.body.Height() - 1)
 }

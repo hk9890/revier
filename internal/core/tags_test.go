@@ -30,10 +30,6 @@ func TestParseTagSplitsAtTheFirstEquals(t *testing.T) {
 	}
 }
 
-func tagged(name string, tags map[string]string) core.Project {
-	return core.Project{Project: revier.Project{Name: revier.ProjectName(name), Tags: tags}}
-}
-
 // More than one tag selects the projects that carry every one; a value is
 // matched whole and with its case.
 func TestWithTagsKeepsTheProjectsThatCarryEveryTag(t *testing.T) {

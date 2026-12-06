@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -88,6 +89,7 @@ func (cs *configScreen) openActionForm(sf surface, i int) tea.Cmd {
 		f.fields[fieldKey].SetValue(act.Key)
 	}
 	cs.aform = f
+	cs.placeForm = true
 	return cs.aform.fields[fieldName].Focus()
 }
 
@@ -222,14 +224,33 @@ func (cs *configScreen) dropAction(sf surface, msg keyPress) configResult {
 }
 
 // dropPrompt is the delete question for the target or action it was asked
-// for.
-func (cs *configScreen) dropPrompt(sf surface) string {
-	question := fmt.Sprintf("delete action %q?", cs.drop.action.Name)
+// for, w columns wide.
+func (cs *configScreen) dropPrompt(sf surface, w int) string {
 	if t := cs.drop.target; t != nil {
-		question = fmt.Sprintf("delete target %q from every project?", t.Name)
+		return dropLine(sf.theme, "delete target ", string(t.Name), " from every project?", w)
 	}
-	return sf.theme.Attention.Render(" "+question+"  ") +
-		keyHints(sf.theme, keyHint{"y", "delete"}, keyHint{"any other key", "keep"})
+	return dropLine(sf.theme, "delete action ", cs.drop.action.Name, "?", w)
+}
+
+// dropLine is a delete question in the footer, w columns wide (askLine).
+func dropLine(th theme.Theme, before, name, after string, w int) string {
+	return askLine(th, "delete", before, name, after, w)
+}
+
+// askLine is a question in the footer that y answers with verb, w columns
+// wide: the question, with the name it asks about quoted and cut to fit,
+// and its answers. The answers are never cut, as the y is the one key that
+// acts; a footer with no room for the name says them short.
+func askLine(th theme.Theme, verb, before, name, after string, w int) string {
+	hints := []keyHint{{"y", verb}, {"any other key", "keep"}}
+	room := func() int { return w - 3 - lipgloss.Width(keyHints(th, hints...)) }
+	quoted := func(name string) string { return before + fmt.Sprintf("%q", name) + after }
+	if lipgloss.Width(quoted(name)) > room() {
+		hints = []keyHint{{"y", verb}, {"other", "keep"}}
+	}
+	fixed := lipgloss.Width(quoted(""))
+	question := ellipsis(quoted(ellipsis(name, max(room()-fixed, 1))), room())
+	return th.Attention.Render(" "+question+"  ") + keyHints(th, hints...)
 }
 
 // setActions binds a new set of actions: their keys, the footer, and the
@@ -240,18 +261,14 @@ func (m *Model) setActions(actions []config.Action) {
 	m.setKeys()
 }
 
-// lines is the form, one line per field, and the line the cursor
-// is on.
+// lines is the form, one line per field indented under the action's row, as
+// the target form's, and the line the cursor is on.
 func (f actionForm) lines(th theme.Theme, w int) ([]string, int) {
 	labels := [actionFields]string{"name", "command", "key"}
 	notes := [actionFields]string{"", "{{.Path}} is the project's directory", "ctrl or alt and a key"}
 	out := make([]string, actionFields)
-	for j, in := range f.fields {
-		line := cursor(th, j == f.field) + th.Label.Render(pad(labels[j], configLabelWidth)) + inputView(in)
-		if notes[j] != "" {
-			line += th.Path.Render("  " + notes[j])
-		}
-		out[j] = clipTo(line, w)
+	for j := range f.fields {
+		out[j] = formLine(th, "  ", j == f.field, labels[j], &f.fields[j], "", notes[j], w)
 	}
 	return out, f.field
 }

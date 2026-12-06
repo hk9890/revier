@@ -364,8 +364,9 @@ func TestACloneURLWritesTheProjectAndClones(t *testing.T) {
 	}
 	m, _ = press(m, "down")
 	m, cmd := press(m, "enter")
-	if body := screen(m); cmd != nil || !strings.Contains(body, "is not there") {
-		t.Fatalf("screen = %q, want the clone asked about first", body)
+	if body := screen(m); cmd != nil || !strings.Contains(body, "Enter clones git@github.com:owner/widget.git into ~/widget and writes") ||
+		!strings.Contains(body, `an agent, a shell and an editor for "widget"`) || strings.Contains(body, "is not there") {
+		t.Fatalf("screen = %q, want the clone asked about first, with its targets and no warning", body)
 	}
 	m, cmd = press(m, "enter")
 
@@ -403,6 +404,57 @@ func TestAPageLinkIsRefusedAsACloneURL(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "projects", "widget.toml")); !os.IsNotExist(err) {
 		t.Error("a project file was written for a page link")
+	}
+}
+
+// A file:// URL is a clone URL, as git takes it: it goes on to choose the
+// folder the repository is cloned into, under the repository's name, and is
+// not refused as a project name with a / in it.
+func TestAFileURLIsCloned(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("REVIER_CONFIG_HOME", root)
+	t.Setenv("HOME", t.TempDir())
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+
+	m, _ = press(m, "alt+n")
+	m = typeInto(m, "file:///srv/git/widget.git")
+	if body := screen(m); !strings.Contains(body, "Enter chooses the folder to clone widget into") {
+		t.Fatalf("screen = %q, want the clone of widget previewed", body)
+	}
+	m, _ = press(m, "enter")
+	if body := screen(m); !strings.Contains(body, "~/widget") {
+		t.Errorf("screen = %q, footer = %q, want the folders to clone into", body, footer(m))
+	}
+}
+
+// What Enter refuses is said in the preview, before Enter: a folder that is
+// already a project, and a name that cannot be one.
+func TestTheNewProjectPreviewSaysWhatEnterRefuses(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+
+	m, _ = press(m, "alt+n")
+	for _, field := range []string{"/p/project-00", "dev/widget", "project-00"} {
+		m = typeInto(clearField(m), field)
+		body := screen(m)
+		if !strings.Contains(body, "Enter writes nothing") || strings.Contains(body, "Enter writes\n") {
+			t.Errorf("screen for %q = %q, want the refusal before Enter", field, body)
+		}
+	}
+}
+
+// A low terminal shows the screen's help from its first line: with no row
+// chosen there is nothing below it to scroll to.
+func TestTheNewProjectHelpStartsAtItsFirstLineInALowTerminal(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 40, 10)
+
+	m, _ = press(m, "alt+n")
+	if body := screen(m); !strings.Contains(body, "A full path, starting with / or ~") {
+		t.Errorf("screen = %q, want the help from its first line", body)
 	}
 }
 
@@ -499,8 +551,8 @@ func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 
 // A terminal too narrow for every button ends its bar in the burger, with
 // every button before it whole. A click on the burger turns the bar to the
-// rest, a click on one of those opens its screen, and the bar it comes back
-// to is the first again.
+// rest, with the burger in the same column, a click on one of those opens its
+// screen, and the bar it comes back to is the first again.
 func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
@@ -514,13 +566,14 @@ func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 		t.Errorf("bar = %q, want the buttons with no room behind the burger", bar)
 	}
 
-	m = clickAt(m, column(bar, "≡"), mr)
+	burger := column(bar, "≡")
+	m = clickAt(m, burger, mr)
 	bar = barLine(m)
 	if !strings.Contains(bar, "help alt+h") || !strings.Contains(bar, "config alt+c") || strings.Contains(bar, "new alt+n") {
 		t.Fatalf("bar = %q after the burger, want the remaining buttons", bar)
 	}
-	if column(bar, "≡") > column(bar, "config") {
-		t.Errorf("bar = %q, want the burger first on the second page, where the pointer is", bar)
+	if column(bar, "≡") != burger {
+		t.Errorf("bar = %q, want the burger in column %d, where the pointer is", bar, burger)
 	}
 
 	m = clickAt(m, column(bar, "help"), mr)
@@ -530,6 +583,69 @@ func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 	m, _ = press(m, "esc")
 	if bar := barLine(m); !strings.Contains(bar, "new alt+n") {
 		t.Errorf("bar = %q after the screen, want the first buttons again", bar)
+	}
+}
+
+// A terminal too narrow for the rest of the buttons on one more line turns
+// through as many pages as they need. Every button is whole on one of them,
+// and the burger on the last turns the bar back to the first.
+func TestAVeryNarrowBarTurnsThroughEveryButtonWhole(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	for _, width := range []int{30, 40, 50, 60} {
+		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, 20)
+		mr, _ := margins(m)
+		first := barLine(m)
+
+		// Every click lands where the first burger was: the burger keeps
+		// its column, so a click there only ever turns the page.
+		var seen strings.Builder
+		bar, burger := first, column(first, "≡")
+		for range 10 {
+			seen.WriteString(bar)
+			if column(bar, "≡") != burger {
+				t.Fatalf("at %d columns bar = %q, want the burger in column %d", width, bar, burger)
+			}
+			m = clickAt(m, burger, mr)
+			bar = barLine(m)
+			if bar == first {
+				break
+			}
+		}
+		if bar != first {
+			t.Fatalf("at %d columns the burger never turned the bar back to %q", width, first)
+		}
+		for _, want := range []string{"agents alt+space", "new alt+n", "remote alt+r", "sessions alt+s", "config alt+c", "logs alt+l", "assist alt+a", "help alt+h"} {
+			if !strings.Contains(seen.String(), want) {
+				t.Errorf("at %d columns no page shows %q whole: %q", width, want, seen.String())
+			}
+		}
+	}
+}
+
+// Esc on a later page of the bar turns it back to the first, as it closes
+// an open menu, and does not leave the surface: on the project list, and on
+// the agent list, where Esc with no query leaves at once.
+func TestEscTurnsTheBarBackToItsFirstPage(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	for _, agents := range []bool{false, true} {
+		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
+		if agents {
+			m = switched(m)
+		}
+		mr, _ := margins(m)
+		first := barLine(m)
+
+		m = clickAt(m, column(first, "≡"), mr)
+		if barLine(m) == first {
+			t.Fatalf("agents %v: the burger did not turn the bar", agents)
+		}
+		m, cmd := press(m, "esc")
+		if bar := barLine(m); bar != first {
+			t.Errorf("agents %v: bar = %q after esc, want the first page %q", agents, bar, first)
+		}
+		if cmd != nil {
+			t.Errorf("agents %v: esc on a later page of the bar returned a command, want the surface to stay", agents)
+		}
 	}
 }
 
@@ -766,5 +882,37 @@ func TestTheVersionGivesWayBeforeItTouchesTheTitle(t *testing.T) {
 	build.Version = strings.Repeat("x", room-1)
 	if bar := barLine(m); strings.Contains(bar, build.Version) {
 		t.Errorf("bar = %q, want no version where one column of air is all there is", bar)
+	}
+}
+
+// A page turned on one list or screen is not a page of the next: the agent
+// list and a screen opened by its key start on their first page, and Esc
+// there does what it does on the first page.
+func TestAnotherListOrScreenStartsOnTheFirstPageOfItsBar(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	turned := func() tui.Model {
+		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
+		mr, _ := margins(m)
+		first := barLine(m)
+		m = clickAt(m, column(first, "≡"), mr)
+		if barLine(m) == first {
+			t.Fatal("the burger did not turn the bar")
+		}
+		return m
+	}
+	agentsFirst := barLine(switched(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)))
+
+	m := switched(turned())
+	if bar := barLine(m); bar != agentsFirst {
+		t.Errorf("bar = %q on the agent list, want its first page %q", bar, agentsFirst)
+	}
+	if _, cmd := press(m, "esc"); cmd == nil {
+		t.Error("esc on the agent list's first page did not leave")
+	}
+
+	m, _ = press(turned(), "alt+h")
+	m, _ = press(m, "esc")
+	if bar := barLine(m); !strings.Contains(bar, "new alt+n") {
+		t.Errorf("bar = %q after the help screen, want the first page", bar)
 	}
 }

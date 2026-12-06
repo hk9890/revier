@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -23,6 +24,7 @@ type selection struct {
 	active   bool
 	from, to pointerCell
 	screen   string // the surface as it was when the drag began
+	mask     string // screen with each cell of an agent's mirror drawn as mirrorCell; empty for none
 }
 
 // box is the selection's corners, top left first, inclusive.
@@ -31,16 +33,100 @@ func (s selection) box() (left, top, right, bottom int) {
 }
 
 // text is what the box holds, one line per row, without colour and without
-// the spaces a row is padded with.
+// the spaces a row is padded with. The surface's own drawing is left out
+// too: the rule a heading runs to the edge with, and the empty lines at the
+// box's top and bottom. They are frame, not text, and a copy that pasted
+// them was to be cleaned by hand. What an agent's mirror shows is the agent's
+// text, its tables and rules included, and is copied as it is.
 func (s selection) text() string {
 	left, top, right, bottom := s.box()
-	lines := strings.Split(s.screen, "\n")
+	lines, masks := strings.Split(s.screen, "\n"), strings.Split(s.mask, "\n")
 	var out []string
 	for y := top; y <= bottom && y < len(lines); y++ {
 		cut := ansi.Cut(ansi.Strip(lines[y]), left, right+1)
-		out = append(out, strings.TrimRight(cut, " "))
+		var mask string
+		if y < len(masks) {
+			mask = ansi.Cut(masks[y], left, right+1)
+		}
+		out = append(out, trimFrame(cut, mask))
+	}
+	for len(out) > 0 && out[0] == "" {
+		out = out[1:]
+	}
+	for len(out) > 0 && out[len(out)-1] == "" {
+		out = out[:len(out)-1]
 	}
 	return strings.Join(out, "\n")
+}
+
+// trimFrame is line without what its end holds after the text: the padding,
+// and a rule of the surface's own. mask is the same cells of the mask, where
+// a box-drawing character the mirror shows is the agent's, and stays.
+func trimFrame(line, mask string) string {
+	var mirrored []bool
+	for _, c := range screenCells(mask, nil) {
+		for range c.width {
+			mirrored = append(mirrored, c.s == mirrorCell)
+		}
+	}
+	cells := screenCells(line, nil)
+	end := 0
+	for _, c := range cells {
+		end += c.width
+	}
+	n := len(cells)
+	for ; n > 0; n-- {
+		c := cells[n-1]
+		start := end - c.width
+		agents := start < len(mirrored) && mirrored[start]
+		if !c.space() && (agents || !boxDrawing(c.s)) {
+			break
+		}
+		end = start
+	}
+	var b strings.Builder
+	for _, c := range cells[:n] {
+		b.WriteString(c.s)
+	}
+	return b.String()
+}
+
+// boxDrawing reports a character of the box-drawing block, which a rule and
+// a border are drawn with.
+func boxDrawing(s string) bool {
+	r, size := utf8.DecodeRuneInString(s)
+	return size == len(s) && r >= 0x2500 && r <= 0x257f
+}
+
+// mirrorCell is what the mask draws each cell of an agent's mirror as: a
+// character of the private use area, which no screen of the surface shows.
+const mirrorCell = "\ue000"
+
+// mirrorMask is the screen as draw makes it, with each cell of an agent's
+// mirror drawn as mirrorCell, so a copy can tell the agent's text from the
+// surface's frame by where it stands. The mirror stands only beside the
+// lists, so a screen over them has no mask. m is a copy: its mirror and its
+// pane are drawn again for the mask alone.
+func (m Model) mirrorMask() string {
+	if m.dialog != dialogNone {
+		return ""
+	}
+	m.mirror.masked = true
+	m.syncDetail()
+	return ansi.Strip(m.draw())
+}
+
+// masked is lines with each of their cells drawn as mirrorCell.
+func masked(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		var b strings.Builder
+		for _, c := range screenCells(line, nil) {
+			b.WriteString(strings.Repeat(mirrorCell, c.width))
+		}
+		out[i] = b.String()
+	}
+	return out
 }
 
 // view is the frozen screen with the box in reverse video. The styles of a
@@ -110,7 +196,7 @@ func (m Model) drag(mouse tea.Mouse) Model {
 		if max(abs(at.x-from.x), abs(at.y-from.y)) < dragFrom {
 			return m
 		}
-		m.sel = selection{active: true, from: from, screen: m.draw()}
+		m.sel = selection{active: true, from: from, screen: m.draw(), mask: m.mirrorMask()}
 	}
 	m.sel.to = at
 	return m

@@ -147,23 +147,23 @@ func Unclean(c *core.Core, stateRoot string, r core.Report) (session.Session, bo
 }
 
 // Recover is Unclean that acts: on an end that lost something it returns
-// the session to offer, and what was last seen is taken, so it is offered
-// once. When the save a plain restore opens holds the same, that save is
-// offered and the snapshot dropped. Otherwise the snapshot becomes a saved
+// the session to offer and seenAt, when what was last seen last changed, and
+// what was last seen is taken, so it is offered once. When the save a plain
+// restore opens holds the same, that save is offered and the snapshot
+// dropped: its own time is that of the save, not of the snapshot. Otherwise the snapshot becomes a saved
 // session of the reason last-seen, of the moment it was written. Of two
 // surfaces that start at once, one offers it and the other finds nothing.
-func Recover(c *core.Core, stateRoot string, r core.Report) (session.Session, bool, error) {
+func Recover(c *core.Core, stateRoot string, r core.Report) (offer session.Session, seenAt time.Time, ok bool, err error) {
 	seen, unclean, err := Unclean(c, stateRoot, r)
 	if err != nil || !unclean {
-		return session.Session{}, false, err
+		return session.Session{}, time.Time{}, false, err
 	}
-	var offer session.Session
 	newest, err := session.Load(stateRoot, "")
 	switch {
 	case err == nil && newest.SameAs(seen):
 		offer, err = newest, session.DropSeen(stateRoot)
 	case err != nil && !errors.Is(err, session.ErrNoSession):
-		return session.Session{}, false, err
+		return session.Session{}, time.Time{}, false, err
 	default:
 		var path string
 		if offer, path, err = session.PromoteSeen(stateRoot); err == nil {
@@ -172,10 +172,10 @@ func Recover(c *core.Core, stateRoot string, r core.Report) (session.Session, bo
 		}
 	}
 	if errors.Is(err, session.ErrNoSession) {
-		return session.Session{}, false, nil
+		return session.Session{}, time.Time{}, false, nil
 	}
 	if err != nil {
-		return session.Session{}, false, err
+		return session.Session{}, time.Time{}, false, err
 	}
 	// Recover logs "unclean end" when it offers a session: seen_at, when the
 	// snapshot last changed; missing, the project:target of each target of the
@@ -190,5 +190,5 @@ func Recover(c *core.Core, stateRoot string, r core.Report) (session.Session, bo
 		}
 	}
 	slog.Info("unclean end", "seen_at", seen.At, "missing", missing, "session", offer.ID)
-	return offer, true, nil
+	return offer, seen.At, true, nil
 }

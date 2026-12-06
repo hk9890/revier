@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -85,5 +86,25 @@ func TestTheProjectScreenRefusesToRenameAProjectThatIsGone(t *testing.T) {
 	}
 	if _, err := os.Stat(p.File); err != nil {
 		t.Errorf("project file after the refused rename: %v, want it kept", err)
+	}
+}
+
+// A settings row whose note would show a letter or two leaves it out, and
+// one with room for a few cells of it cuts it with a mark.
+func TestASettingsRowDropsANoteItWouldCutToAFragment(t *testing.T) {
+	th := theme.Default()
+	note := "the file's name; renaming moves the file"
+	value := "a-very-long-project-name-for-testing"
+	for _, tc := range []struct {
+		w    int
+		want string
+	}{
+		{2 + configLabelWidth + len(value) + 2 + 2, value},
+		{2 + configLabelWidth + len(value) + 2 + 8, value + "  the fil…"},
+	} {
+		row := strings.TrimRight(ansi.Strip(settingLine(th, false, false, "Name", value, note, tc.w, false)), " ")
+		if !strings.HasSuffix(row, tc.want) {
+			t.Errorf("at %d, row = %q, want it to end in %q", tc.w, row, tc.want)
+		}
 	}
 }

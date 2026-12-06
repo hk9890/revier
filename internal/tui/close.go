@@ -4,11 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/pkg/revier"
@@ -70,10 +73,24 @@ func (m Model) askClose() (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		a := rows[m.acursor].agent
-		return m.closeRow(name, core.CloseRow{Agent: a.Ref, Panel: a.Panel}, harnessOf(a), false)
+		return m.closeRow(name, core.CloseRow{Agent: a.Ref, Panel: a.Panel}, agentLabel(rows[m.acursor].agentItem), false)
 	}
 	return m.closeRow(name, core.CloseRow{}, string(name), false)
 }
+
+// agentLabel names an agent in the question a close asks: its harness, and
+// what it is on when the row says it, since the agents of one project
+// mostly share their harness.
+func agentLabel(it agentItem) string {
+	if !it.says {
+		return harnessOf(it.agent)
+	}
+	return fmt.Sprintf("%s %q", harnessOf(it.agent), ellipsis(it.text, agentLabelWidth))
+}
+
+// agentLabelWidth is the most cells of what an agent is on that its close's
+// question quotes, so the project the question ends in stays on the line.
+const agentLabelWidth = 24
 
 // closeRow surveys and plans the close of the project, or of one row of it
 // when row is set. drop deletes what the configuration holds of it once it
@@ -141,16 +158,17 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	}
 	if len(msg.plan) == 0 {
 		// Nothing of it is open here: the same normal outcome, with the INFO
-		// line "close: nothing open" and project.
+		// line "close: nothing open" and project. It is a note, not an
+		// error, as what a close came to is.
 		slog.Info("close: nothing open", "project", msg.project)
-		m.err = fmt.Errorf("%s: nothing of it is open here", msg.label)
+		m.said = msg.label + ": nothing of it is open here"
 		if msg.row == (core.CloseRow{}) && m.deletable(msg.project) {
-			m.err = fmt.Errorf("%w; alt+del deletes its project file", m.err)
+			m.said += "; alt+del deletes its project file"
 		}
 		return m, nil
 	}
 	m.shut = shutdown{
-		step: shutConfirm, planned: true, projects: msg.projects, plan: msg.plan,
+		step: shutConfirm, row: confirmRow(msg.plan), planned: true, projects: msg.projects, plan: msg.plan,
 		one: true, project: msg.project, pick: msg.row, label: msg.label, drop: msg.drop,
 	}
 	if confirms(msg) {
@@ -208,17 +226,21 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	}
 	one.closed = msg.closed
 	_, open, failed := msg.closed.Counts()
-	var err error
+	var rest string
 	switch {
-	// A cancel that came after the last step was walked left no step
-	// unreached; it can only have ended the wait, and the counts say so.
 	case one.walk.cancelled && len(one.unreached()) > 0:
-		err = errors.New(one.notReached())
+		rest = one.notReached()
 	case failed > 0:
-		err = fmt.Errorf("%s did not close", core.Count(failed, "step"))
+		rest = core.Count(failed, "step") + " did not close"
+	// A cancel that came after the last step was walked left no step
+	// unreached: it ended only the wait, so what was still listed open may
+	// yet close, and the next survey says.
+	case one.walk.cancelled && open > 0:
+		rest = "close cancelled while waiting; the next survey shows what closed"
 	case open > 0:
-		err = fmt.Errorf("%s still open", core.Count(open, "step"))
+		rest = core.Count(open, "step") + " still open"
 	case one.drop:
+		var err error
 		if one.pick.Target != "" {
 			err = m.removeTarget(one.project, one.pick.Target)
 		} else {
@@ -233,15 +255,31 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		}
 		m.err = err
 		return m, nil
+	default:
+		// A clone that ended during the close said so: it stays said, after
+		// the close's own word. The word waits for a survey that started
+		// after the close, which is asked at once: said sooner, it stood
+		// under a row that still showed the project open.
+		said := m.closeSays(one, "the close is complete")
+		if m.said != "" {
+			said += "; " + m.said
+		}
+		m.said, m.closeNote = "", heldNote{text: said, since: time.Now()}
+		return m, m.surveyNow()
 	}
-	if err != nil && one.drop {
-		err = fmt.Errorf("%w; nothing deleted", err)
+	if one.drop {
+		rest += "; nothing deleted"
 	}
-	if err == nil {
-		m.closeDone = one.title() + ": the close is complete"
-	}
-	m.err = err
+	m.err = errors.New(m.closeSays(one, rest))
 	return m, nil
+}
+
+// closeSays is what a close came to, after what it closed, for the footer.
+// The project's name gives way from its middle so that the sentence stays
+// whole: cut from its end, the line lost what the close came to.
+func (m Model) closeSays(one shutdown, rest string) string {
+	rest = ": " + rest
+	return one.titleIn(m.help.Width()-1-lipgloss.Width(rest)) + rest
 }
 
 // closeTitle is the question the confirm step asks for a close del or
@@ -252,10 +290,20 @@ func (m Model) closeTitle() string {
 
 // title names what a close del or alt+del asked for closes.
 func (s shutdown) title() string {
+	return s.titleIn(math.MaxInt)
+}
+
+// titleIn is the title in width cells, the project's name cut in its middle
+// where the whole does not fit. The name keeps minTitleName cells: with less
+// it names nothing, and the footer cuts the line's end instead, with an
+// ellipsis.
+func (s shutdown) titleIn(width int) string {
+	const minTitleName = 12
+	label := ""
 	if s.pick != (core.CloseRow{}) {
-		return s.label + " of " + string(s.project)
+		label = s.label + " of "
 	}
-	return string(s.project)
+	return label + elide(string(s.project), max(width-lipgloss.Width(label), minTitleName))
 }
 
 // closeVerb is what the confirm step's first row does.

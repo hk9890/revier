@@ -1,0 +1,117 @@
+package tui_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"charm.land/lipgloss/v2"
+
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
+)
+
+// A path line under a project stops a column short of the pane's border, as
+// the counts over it do: a path to the border ran into it.
+func TestAPathLineStopsShortOfThePane(t *testing.T) {
+	c, projects := longWorld(t, "/home/u/dev/github/revier/.claude/worktrees/tui-fixes-lookmax/hako-private/r4a/a-very-long-checkout-directory-name-for-the-path-line")
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 40)
+	path := strings.Split(listColumn(m), "\n")[1]
+	if !strings.Contains(path, "…") || !strings.HasSuffix(path, " ") {
+		t.Errorf("path line = %q, want it cut and a blank before the border", path)
+	}
+}
+
+// A row whose agent waits for you shows its whole name, with the count by
+// the pane's border: the slots of the states it has no agent in are the
+// name's, and a name cut beside empty slots read as room wasted.
+func TestANameTakesTheSlotsItsRowLeavesEmpty(t *testing.T) {
+	name := "a-project-name-of-forty-characters-long"
+	c, projects := longNamedWorld(t)
+	projects[0].Name = revier.ProjectName(name)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 40)
+	row := rows(m)[0]
+	if !strings.Contains(row, name) {
+		t.Errorf("row = %q, want the whole name", row)
+	}
+	count := column(row, theme.Default().Glyphs.NeedsYou+" 1")
+	if gap := column(row, "│") - count - lipgloss.Width(theme.Default().Glyphs.NeedsYou+" 1"); count < 0 || gap > 2 {
+		t.Errorf("row = %q, want the count by the border, not %d columns short of it", row, gap)
+	}
+}
+
+// On a narrow terminal the burger stands at the right edge with blanks
+// before it: a separator padded out to reach it read as a cut.
+func TestTheBurgerStandsAtTheRightEdge(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	for _, width := range []int{40, 60, 80} {
+		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, 20)
+		bar := strings.TrimRight(barLine(m), " ")
+		if !strings.HasSuffix(bar, "≡") || strings.Contains(bar, "  ·") || strings.Contains(bar, "· ≡") {
+			t.Errorf("at %d columns bar = %q, want the burger alone at its end", width, bar)
+		}
+		if end := lipgloss.Width(bar); end < width-2 {
+			t.Errorf("at %d columns bar = %q ends at %d, want the burger at the right edge", width, bar, end)
+		}
+	}
+}
+
+// A project with nothing open offers no del, which would only say so, and
+// offers alt+del, which deletes its file.
+func TestAProjectWithNothingOpenOffersNoClose(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	inFiles(projects)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m = typeInto(m, "project-00")
+	if f := footer(m); strings.Contains(f, "del close") || !strings.Contains(f, "alt+del delete") {
+		t.Errorf("footer = %q, want alt+del and no del", f)
+	}
+	m = typeInto(clearField(m), "project-01")
+	if f := footer(m); !strings.Contains(f, "del close") {
+		t.Errorf("footer = %q on an open project, want del", f)
+	}
+}
+
+// The reason a project file did not load stands in the pane's value column,
+// under the values of the rows over it.
+func TestTheLoadErrorStandsInTheValueColumn(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	projects = append(projects, core.Project{Project: revier.Project{Name: "broken"},
+		Invalid: errors.New("/cfg/projects/broken.toml: toml: line 3: expected '.' or ']' and a long reason after it")})
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 40)
+	m = typeInto(m, "broken")
+	value, reasons := -1, 0
+	for _, line := range lines(m) {
+		_, right, ok := strings.Cut(line, "│")
+		switch {
+		case !ok:
+		case strings.Contains(right, "invalid"):
+			value = column(right, "invalid")
+		case strings.Contains(right, "toml") || strings.Contains(right, "reason"):
+			reasons++
+			if got := len(right) - len(strings.TrimLeft(right, " ")); got != value {
+				t.Errorf("reason line %q starts at %d, want the value column %d", right, got, value)
+			}
+		}
+	}
+	if value < 0 || reasons == 0 {
+		t.Fatalf("no Status row or reason in the pane:\n%s", screen(m))
+	}
+}
+
+// The filter screen's catalog stands right under the count, so a short
+// terminal shows its rows, and an expression that does not parse is said
+// under the catalog, which stays where it is.
+func TestTheFilterScreensCatalogShowsOnAShortTerminal(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m = resize(filterScreen(m), 40, 10)
+	if !strings.Contains(screen(m), " lang ") {
+		t.Errorf("no catalog row on a short terminal:\n%s", screen(m))
+	}
+	m = resize(typeInto(m, "type="), 40, 30)
+	s := screen(m)
+	if catalog, problem := strings.Index(s, " lang "), strings.Index(s, "^"); catalog < 0 || problem < catalog {
+		t.Errorf("the problem is not said under the catalog:\n%s", s)
+	}
+}

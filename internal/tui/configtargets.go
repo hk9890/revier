@@ -14,6 +14,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -188,6 +189,7 @@ func (cs *configScreen) openTargetForm(sf surface, i int) tea.Cmd {
 		t = &sf.targets[i]
 	}
 	cs.tform = newTargetForm(sf.theme, t)
+	cs.placeForm = true
 	return cs.tform.fields[tfName].Focus()
 }
 
@@ -278,7 +280,7 @@ func (cs *configScreen) dropTarget(sf surface, msg keyPress) configResult {
 // rows is the target form's rows, in the order the cursor walks them.
 func (f targetForm) rows() []formRow {
 	out := []formRow{
-		{kind: rowField, field: tfName, label: "name"},
+		{kind: rowField, field: tfName, label: "name", note: "letters, digits, '.', '_' and '-'"},
 		{kind: rowField, field: tfKey, label: "key", note: "a desktop key; empty for none"},
 		{kind: rowHome, label: "home", note: "the target Enter opens and toggle-back returns to"},
 		{kind: rowField, field: tfRuntimeName, label: "name", section: "runtime", note: "the window or tab title it opens with"},
@@ -296,7 +298,7 @@ func (f targetForm) rows() []formRow {
 	out = append(out,
 		formRow{kind: rowAddPanel, label: "+"},
 		formRow{kind: rowField, field: tfWindowName, label: "name", section: "window", note: "the class a browser is started with"},
-		formRow{kind: rowField, field: tfWindowCommand, label: "command"},
+		formRow{kind: rowField, field: tfWindowCommand, label: "command", note: "the program and its arguments"},
 		formRow{kind: rowField, field: tfWindowTitle, label: "match title", note: "a regexp"},
 		formRow{kind: rowField, field: tfWindowClass, label: "match class", note: "a regexp"},
 		formRow{kind: rowField, field: tfWindowPlace, label: "place", note: "x y width height"},
@@ -314,6 +316,7 @@ func newTargetForm(th theme.Theme, t *revier.Target) targetForm {
 		f.fields[j] = formInput(th, "")
 	}
 	if t == nil {
+		f.fields[tfName].Placeholder = "editor"
 		return f
 	}
 	f.base = *t
@@ -335,6 +338,49 @@ func formInput(th theme.Theme, placeholder string) textinput.Model {
 	in.Prompt = ""
 	in.Placeholder = placeholder
 	return in
+}
+
+// formLine is a row of a form: lead, the cursor, the label, the value and
+// the note, lit across the width while the cursor is on it. A text field the
+// cursor is in is typed in place, as wide as the row leaves it; the note
+// gives way when the field needs the room. Another field shows its text, or
+// its placeholder, with its note two columns after it, or in its place
+// when it is empty. A note the row would cut to a fragment is left out.
+func formLine(th theme.Theme, lead string, sel bool, label string, in *textinput.Model, value, note string, w int) string {
+	style := rowStyle(th, sel, false)
+	labelStyle := th.Label
+	if sel {
+		labelStyle = th.Header
+	}
+	head := lead + cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth))
+	if in != nil {
+		switch {
+		case in.Focused():
+			width, keep := typedWidth(w-lipgloss.Width(head), note)
+			if !keep {
+				note = ""
+			}
+			value = typedView(*in, fitted(*in, width), style)
+		case in.Value() != "":
+			value = style(th.ProjectName).Render(plain.Line(in.Value()))
+		case in.Placeholder != "":
+			value = style(th.NameDim).Render(in.Placeholder)
+		}
+	}
+	line := head + value
+	if note != "" && (in == nil || !in.Focused()) && fragment(note, w-lipgloss.Width(line)-2) {
+		note = ""
+	}
+	if note != "" {
+		switch {
+		case in != nil && in.Focused():
+			line += style(th.Path).Render(typedGap)
+		case lipgloss.Width(value) > 0:
+			line += style(th.Path).Render("  ")
+		}
+		line += style(th.Path).Render(note)
+	}
+	return fill(ellipsis(line, w), w, style)
 }
 
 // formResult is what a press in the target form leaves for the screen it is
@@ -410,7 +456,7 @@ func (f targetForm) helpKind() configHelp {
 	case rowPanel:
 		return configOnFormPanel
 	case rowAddPanel:
-		return configOnAdd
+		return configOnFormAdd
 	case rowHome:
 		return configOnFormHome
 	}
@@ -582,6 +628,31 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 	return res, nil
 }
 
+// targetNames is each target's name as its row on either screen shows it, w
+// wide, before its note: padded to the widest, so the notes after the names
+// stand in one column. Where that pad would cut the note of a shorter name,
+// the pad stops at a third of what the label column leaves: one
+// long name padded every short one's note off a narrow row, and a name wider
+// than that puts its own note after it.
+func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int) []string {
+	width := 0
+	for _, t := range targets {
+		width = max(width, lipgloss.Width(string(t.Name)))
+	}
+	room := w - lipgloss.Width(cursor(th, false)) - configLabelWidth - 2
+	for i, t := range targets {
+		if lipgloss.Width(string(t.Name)) < width && width+lipgloss.Width(notes[i]) > room {
+			width = min(width, (w-configLabelWidth)/3)
+			break
+		}
+	}
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		names[i] = pad(string(t.Name), width)
+	}
+	return names
+}
+
 // describeTarget is a target's row note, on either screen: where it opens. A
 // tab says the target it opens inside, and a target that lists its tabs says
 // them in the place of what it starts.
@@ -635,16 +706,13 @@ func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
 			out = append(out, lines...)
 			continue
 		}
-		style := func(s lipgloss.Style) lipgloss.Style {
-			if sel && !f.panel.open {
-				return th.OnSelection(s)
-			}
-			return s
-		}
+		sel = sel && !f.panel.open
+		style := rowStyle(th, sel, false)
 		var value string
+		var in *textinput.Model
 		switch row.kind {
 		case rowField:
-			value = inputView(f.fields[row.field])
+			in = &f.fields[row.field]
 		case rowHome:
 			value = style(th.ProjectName).Render("‹ no ›")
 			if f.home {
@@ -652,7 +720,13 @@ func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
 			}
 		case rowPanel:
 			p := f.panels[row.field].spec
-			value = style(th.ProjectName).Render(pad(string(p.Kind), 6) + " " + p.Title)
+			// Two columns between the parts, as between a value and its note;
+			// a panel with no title has nothing between its kind and command.
+			kind := string(p.Kind)
+			if p.Title != "" {
+				kind += "  " + p.Title
+			}
+			value = style(th.ProjectName).Render(kind)
 			if p.Agent != "" {
 				value += style(th.Path).Render("  agent " + p.Agent)
 			}
@@ -662,11 +736,7 @@ func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
 		case rowAddPanel:
 			value = style(th.ProjectName).Render("add a panel")
 		}
-		line := "  " + cursor(th, sel && !f.panel.open) + style(th.Label).Render(pad(row.label, configLabelWidth)) + value
-		if note := f.note(row); note != "" {
-			line += style(th.Path).Render("  " + note)
-		}
-		out = append(out, fill(clipTo(line, w), w, style))
+		out = append(out, formLine(th, "  ", sel, row.label, in, value, f.note(row), w))
 	}
 	return out, at
 }
@@ -717,11 +787,12 @@ func (f targetForm) note(row formRow) string {
 
 // lines is the panel form, and the line the cursor is on.
 func (p panelForm) lines(th theme.Theme, w int) ([]string, int) {
-	values := []string{th.ProjectName.Render("‹ " + string(p.kind) + " ›"), inputView(p.title), inputView(p.command), inputView(p.agent)}
-	labels := []string{"kind", "title", "command", "agent"}
-	out := make([]string, panelFields)
-	for j := range out {
-		out[j] = clipTo("    "+cursor(th, j == p.field)+th.Label.Render(pad(labels[j], configLabelWidth))+values[j], w)
+	kind := rowStyle(th, p.field == pfKind, false)(th.ProjectName).Render("‹ " + string(p.kind) + " ›")
+	out := []string{
+		formLine(th, "    ", p.field == pfKind, "kind", nil, kind, "", w),
+		formLine(th, "    ", p.field == pfTitle, "title", &p.title, "", "", w),
+		formLine(th, "    ", p.field == pfCommand, "command", &p.command, "", "", w),
+		formLine(th, "    ", p.field == pfAgent, "agent", &p.agent, "", "", w),
 	}
 	return out, p.field
 }

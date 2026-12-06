@@ -133,14 +133,14 @@ func (k keyMap) own() []key.Binding {
 
 // helpFor is the footer for a focus. Enter means something different in each
 // section - a project opens, a target runs, an agent comes to the front - so
-// the label comes from the focus and not from the binding. With no row under
-// the cursor, enter, tab and the actions are left out: there is no row to act
-// on and no section to step to, so each would answer nothing.
+// the label comes from the focus and not from the binding. Enter is left out
+// with no row under the cursor, and tab with no section to step to: each
+// would answer nothing.
 //
 // Typing filters, which the query line says by its placeholder, so the footer
-// does not. Quit is the caller's to add, last: every terminal program quits on
-// ctrl+c, and a narrow footer cuts its end.
-func (k keyMap) helpFor(f focus, row bool) []key.Binding {
+// does not. The actions and quit are the caller's to add: quit last, since
+// every terminal program quits on ctrl+c, and a narrow footer cuts its end.
+func (k keyMap) helpFor(f focus, row, step bool) []key.Binding {
 	enter, esc, tab := "open", "clear/quit", "next section"
 	switch f {
 	case focusTargets:
@@ -152,22 +152,34 @@ func (k keyMap) helpFor(f focus, row bool) []key.Binding {
 	}
 	var out []key.Binding
 	if row {
-		out = append(out, helpKey("enter", enter), helpKey("tab", tab))
+		out = append(out, helpKey("enter", enter))
 	}
-	out = append(out, helpKey("esc", esc))
-	if !row {
-		return out
+	if step {
+		out = append(out, helpKey("tab", tab))
 	}
-	return append(out, k.actions...)
+	return append(out, helpKey("esc", esc))
 }
 
 // helpForDialog is the footer while a screen with no footer of its own is
-// up. None of the surface's own keys act under it.
-func (k keyMap) helpForDialog(d dialog) []key.Binding {
+// up. None of the surface's own keys act under it. step is the shutdown
+// wizard's: on its confirm Enter runs the close, and on its result nothing is
+// left to choose. scrolls is the help screen's: its scroll keys are offered
+// only while it is longer than the body.
+func (k keyMap) helpForDialog(d dialog, step shutStep, scrolls bool) []key.Binding {
 	switch d {
 	case dialogHelp:
-		return []key.Binding{helpKey("↑↓", "scroll"), helpKey("esc", "back"), k.Quit}
+		back := []key.Binding{helpKey("esc", "back"), k.Quit}
+		if !scrolls {
+			return back
+		}
+		return append([]key.Binding{helpKey("↑↓", "scroll"), helpKey("pgup/pgdown", "page"), helpKey("home/end", "top/bottom")}, back...)
 	case dialogShutdown:
+		switch step {
+		case shutConfirm:
+			return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm"), helpKey("esc", "back"), k.Quit}
+		case shutDone:
+			return []key.Binding{helpKey("esc", "back"), k.Quit}
+		}
 		return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "next"), helpKey("esc", "back"), k.Quit}
 	case dialogResume:
 		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "choose"), helpKey("esc", "start fresh"), k.Quit}
@@ -180,25 +192,38 @@ func (k keyMap) helpForDialog(d dialog) []key.Binding {
 type configHelp int
 
 const (
-	configOnSetting configHelp = iota
-	configTyping               // the trigger key is typed
-	configInForm               // an action's form is up
+	configOnSetting configHelp = iota // a row whose value left, right and Enter step
+	configTyping                      // the trigger key is typed
+	configInForm                      // an action's form is up
 	configOnAction
 	configOnAdd
 	configInPanelForm // a panel of a target's form is up
 	configOnFormPanel // the target form's cursor is on a panel
 	configOnFormHome  // the target form's cursor is on the home flag
+	configOnFormAdd   // the target form's cursor is on the row that adds a panel
 	configInTargetForm
 	configOnText // a row whose value Enter types in place
 )
 
-// helpForConfig is the footer on the config screen.
+// helpForConfig is the footer on the config screen. Every form says the
+// same keys in the same order: tab and the arrows both step to the next
+// field, Enter saves the form, Esc leaves it as it was.
 func (k keyMap) helpForConfig(h configHelp) []key.Binding {
+	field := helpKey("tab/↑↓", "move")
+	cancel := helpKey("esc", "cancel")
 	switch h {
 	case configTyping:
-		return []key.Binding{helpKey("enter", "save"), helpKey("esc", "cancel"), k.Quit}
-	case configInForm:
-		return []key.Binding{helpKey("enter", "save"), helpKey("tab", "next field"), helpKey("esc", "cancel"), k.Quit}
+		return []key.Binding{helpKey("enter", "save"), cancel, k.Quit}
+	case configInForm, configInTargetForm:
+		return []key.Binding{field, helpKey("enter", "save"), cancel, k.Quit}
+	case configOnFormHome:
+		return []key.Binding{field, helpKey("←→", "change"), helpKey("enter", "save"), cancel, k.Quit}
+	case configOnFormPanel:
+		return []key.Binding{field, helpKey("enter", "edit"), helpKey(k.Delete.Help().Key, "delete"), cancel, k.Quit}
+	case configOnFormAdd:
+		return []key.Binding{field, helpKey("enter", "add"), cancel, k.Quit}
+	case configInPanelForm:
+		return []key.Binding{field, helpKey("←→", "kind"), helpKey("enter", "keep"), cancel, k.Quit}
 	case configOnAction:
 		return []key.Binding{
 			helpKey("↑↓", "move"), helpKey("enter", "edit"), helpKey(k.Delete.Help().Key, "delete"),
@@ -208,22 +233,8 @@ func (k keyMap) helpForConfig(h configHelp) []key.Binding {
 		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "add"), helpKey("esc", "back"), k.Quit}
 	case configOnText:
 		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "edit"), helpKey("esc", "back"), k.Quit}
-	case configInTargetForm:
-		return []key.Binding{helpKey("enter", "save"), helpKey("↑↓", "move"), helpKey("esc", "cancel"), k.Quit}
-	case configOnFormHome:
-		return []key.Binding{helpKey("←→", "change"), helpKey("enter", "save"), helpKey("↑↓", "move"), helpKey("esc", "cancel"), k.Quit}
-	case configOnFormPanel:
-		return []key.Binding{
-			helpKey("enter", "edit"), helpKey(k.Delete.Help().Key, "delete"), helpKey("↑↓", "move"),
-			helpKey("esc", "cancel"), k.Quit,
-		}
-	case configInPanelForm:
-		return []key.Binding{helpKey("enter", "keep"), helpKey("←→", "kind"), helpKey("tab", "next field"), helpKey("esc", "cancel"), k.Quit}
 	}
-	return []key.Binding{
-		helpKey("↑↓", "move"), helpKey("←→", "change"), helpKey("enter", "change/edit"),
-		helpKey("esc", "back"), k.Quit,
-	}
+	return []key.Binding{helpKey("↑↓", "move"), helpKey("←→/enter", "change"), helpKey("esc", "back"), k.Quit}
 }
 
 // targetHelp is the highlighted project's own target keys. They come from the

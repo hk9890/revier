@@ -15,8 +15,11 @@ the `revier list` table and exits.
 
 - **The top line** has a button for each thing that is not about one project:
   agents, new, remote, sessions, config, logs, assist and help. Each
-  button shows its key. In a narrow terminal the last buttons fold into `≡`;
-  their keys still work.
+  button shows its key. In a narrow terminal the last buttons fold into `≡`,
+  which turns the line to the next page of buttons, and from the last page
+  back to the first. `≡` stays at the right end of the line on every page, so you can
+  click it again to turn the next page. The keys of the folded buttons still
+  work.
 - **The query line** filters the rows under it. At its right, the filter
   button shows the tag filter in force; see [Filter by tags](#filter-by-tags).
 - **The project list** is on the left. **The pane** on the right shows the
@@ -33,10 +36,14 @@ line, and in the pane.
 ### The project list
 
 Each project shows its name, its path, a mark when it is open, and its agents
-counted by [state](concepts.md#agents). The path is on the line under the
-name. Projects with an agent that needs you are on top. Open projects come next, then all others. A project
-on another machine shows its link name, for example `far@buildbox`; see
-[links.md](links.md).
+counted by [state](concepts.md#agents). The counts stand at the right of the
+row, the count of agents that need you last. A narrow list keeps only the
+count of the state closest to needing you, and cuts the name for it. The
+path is on the line under the name. Projects with an agent that needs you are on top. Open projects come next, then all others. A project
+on another machine shows its link name, for example `far@buildbox`, and its
+path on the host; until the host answers, the line under the name says
+`on buildbox`. See [links.md](links.md). The list shows whole rows only: lines
+left at the bottom stay blank.
 
 The line over the list says how many projects there are, or while you type,
 how many match out of all of them. Its right side totals the agents by state,
@@ -51,8 +58,12 @@ Under it the pane shows the project's status, path, git URL and
 - **Targets**: each target, its key and its state, then each window you
   attached with `revier attach`.
 - **Agents**: each agent as the [agent list](#the-agent-list) shows it,
-  without the project. Under the list is the terminal of the selected agent,
-  as it is now.
+  without the project. What the agent does wraps to as many lines as it
+  needs, and the second line is left out when it would be empty. Under the
+  list is the terminal of the selected agent, as it is now.
+
+When the pane holds more than the terminal shows, its last line says
+`↓ more`; scroll the pane to read the rest.
 
 The tags take one line. When they do not fit, the line ends in how many more
 there are, or a tag too long for the line ends in …: click it to show every
@@ -60,9 +71,24 @@ tag whole, with the description [`tags.md`](configuration.md#tagsmd) gives
 it, and click it again to close it.
 
 When a file does not load or a host does not answer, the pane gives the
-reason. When the project directory is missing and the project has a
-`git_url`, Enter clones it. When the clone fails, the pane gives git's reason
-until a clone succeeds or you change `git_url` or `path`.
+reason. In a terminal too narrow for the pane, the project's second line says
+that the file does not load; press Enter on it, then alt+l, to read the
+reason on the logs screen. When the project directory is missing and the project has a
+`git_url`, Enter clones it. While git clones, the footer says
+`cloning <project>…`, and the pane says the project opens once the clone is
+done. Until then, the TUI refuses everything that would start in its folder
+or move its file: Enter, a target key, a double click on a target, an action
+key, a restore of a session that holds the project, alt+del, and a new name
+or path on the project screen. To cancel the clone, press del on the
+project's row: git stops and removes what it cloned, and Enter clones again.
+When git was done before the cancel, the clone stays and nothing opens.
+A clone that ends during a shutdown, a
+close or a restore opens nothing, and the footer says that the clone is
+done. When you quit the TUI, git stops and removes what it cloned. The TUI does not show git's output, and git cannot ask
+for a password or a host key there. For a repository that needs one, use a
+credential helper or an ssh agent, or run `revier open <project>` in a
+terminal. When the clone fails, the pane gives git's reason until a clone
+succeeds or you change `git_url` or `path`.
 
 | Target state | Means |
 |---|---|
@@ -93,10 +119,10 @@ tags: to select by tags, use the filter.
 | Enter | A project: open its home target; with no home target, move to its Targets. A target: run or raise it, or run its command. An agent: bring its tab to the front. |
 | a target's key | Run or raise that target of the selected project, or run its command |
 | an action's key | Run that action in the selected project |
-| del | Close the row: the project, the target or the agent. It asks first when this closes a whole project, a target that holds an agent, or an agent that works or waits for you. |
-| alt+del, alt+d | Delete the project file, or the target's entry in it. On a link, delete the link file alone: nothing on the host changes. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. An agent is in no file. |
+| del | Close the row: the project, the target or the agent. It asks first when this closes a whole project, a target that holds an agent, or an agent that works or waits for you; when the close ends such an agent, the cursor starts on Cancel. The footer says what the close came to once the list shows it. |
+| alt+del, alt+d | Delete the project file, or the target's entry in it. On a link, delete the link file alone: nothing on the host changes. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. The footer then names the file it deleted. An agent is in no file. |
 | alt+space | Switch between the project list and the [agent list](#the-agent-list) |
-| Esc | Clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
+| Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
 | ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. |
 
 While a shutdown, a close or a restore runs, the TUI shows each step as it
@@ -110,7 +136,8 @@ While a shutdown or a close runs, its title says to wait until it ends. After
 the last step it waits for what it closed to go: each such step shows
 `waiting` until then. A shutdown in which nothing failed, stayed open or was
 cancelled ends on `Shutdown complete`, and you can leave. A close with del
-says in the footer when it is complete.
+says in the footer when it is complete. A ctrl+c during that wait ends the
+wait only: the result says so, and what was still open can still close.
 
 A restore ends on the project list, with the cursor on the project the
 session was left on. The footer names what did not open, or how many targets
@@ -123,7 +150,9 @@ while something in it runs: close it first.
 **Mouse.** A click selects, a double click acts as Enter. A click on the
 error in the footer opens the logs screen, as alt+l does. The wheel
 scrolls the pane or an agent's terminal. A drag copies the text of a box to the
-clipboard (OSC 52, works over ssh). Use shift+drag for the terminal's own
+clipboard (OSC 52, works over ssh), without the TUI's own rules and the empty
+lines at its top and bottom. An agent's terminal is copied as it shows,
+borders and rules included. Use shift+drag for the terminal's own
 selection.
 
 ## Filter by tags
@@ -132,13 +161,15 @@ The filter shows only the projects whose tags match an expression, such as
 `type=work and not kind=poc`, and the agent list (alt+space) shows only the
 agents of those projects. The TUI starts with your default filter, if you
 set one, and the filter button at the right of the query line shows the
-filter in force.
+filter in force. The button takes the room your query leaves; a filter too
+long for it is cut after a whole word.
 
 Click the button, or press the filter screen's key (see [Screens](#screens)),
 to change it:
 
-- Type an expression. The screen shows an error at the place it stops, and
-  how many projects match, as you type.
+- Type an expression. The screen shows how many projects match as you type,
+  and under the list of keys an error at the place the expression stops. On
+  a short terminal, Enter shows the error at the bottom.
 - The screen lists the keys and values in use or described, with their
   descriptions. Pick one to insert it.
 - Enter applies the filter, and alt+s saves it as the default filter. Esc
@@ -167,7 +198,9 @@ the idle ones, in one group:
 The list opens with no query, on the first agent that waits for you in the
 order above. It skips working agents because they need
 nothing from you yet. When every agent is working or `unknown`, it opens on
-the first row. The project pane's Agents stand in the same order.
+the first row. The project pane's Agents stand in the same order. With no
+project open, the list is empty: press Enter on a project in the project
+list to open it.
 
 Each agent takes two lines:
 
@@ -186,7 +219,6 @@ Each agent takes two lines:
   For an agent in state `unknown`, it adds that alt+l shows why if a probe
   failed. A harness that reports no state, such as opencode, is `unknown`
   with nothing in the log.
-  The project pane's Agents rows are the same rows.
 - The second line: the project, then the worktree the agent works in, if it
   works in one. At the right, for a Claude Code agent: how many tokens its
   conversation holds, and the minutes until its prompt cache goes cold. The
@@ -248,15 +280,15 @@ Each screen takes the place of the list. Esc goes back one step.
 | Key | Screen | Does |
 |---|---|---|
 | alt+n | new | Add a project. Type a path, a name, or a git URL to clone. |
-| alt+r | remote | The machines you added, each with its revier version. Pick a machine, a project, a name to link a project there. On the screen, alt+n adds a machine from `~/.ssh/config` and alt+d removes one. See [links.md](links.md). |
+| alt+r | remote | The machines you added, each with its revier version, in the warning colour where it is not this machine's. Pick a machine, a project, a name to link a project there. On the screen, alt+n adds a machine from `~/.ssh/config` and alt+d removes one, after y in the footer where a link names it. See [links.md](links.md). |
 | alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
-| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s, or shut down with alt+q. The cursor starts on the session `revier session restore` opens. Its top line has the save and shutdown buttons. See [projects.md](projects.md#save-and-restore-sessions). |
-| alt+q | shutdown | Close every project or one. It shows the plan and saves the session first. It belongs to the sessions screen; alt+q opens it from the project list too, and Esc goes back to where you opened it. |
-| alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. Its Tags section sets the default filter, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. |
+| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s, or shut down with alt+q. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save and shutdown buttons. See [projects.md](projects.md#save-and-restore-sessions). |
+| alt+q | shutdown | Close every project or one. It shows the plan and saves the session first. When the plan ends an agent that works or waits for you, the cursor starts on Cancel. On a terminal too narrow for the pane, the plan stands under the choices. It belongs to the sessions screen; alt+q opens it from the project list too, and Esc goes back to where you opened it. |
+| alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
 | alt+h | help | Every key the TUI knows, including your target keys and actions |
-| alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first. When the footer shows an error, the cursor starts on the newest line the TUI wrote by the time of that error, which is usually the error's own. Enter, or a click, shows every field of a line. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. A linked project's operations are in the log of its host. |
+| alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first. When the footer shows an error, the cursor starts on the newest line the TUI wrote by the time of that error, which is usually the error's own. A row's error leaves out the file the line names. Enter, or a click, shows every field of a line, with a path under your home written from `~`. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. A linked project's operations are in the log of its host. |
 
 In a form, Tab and ↑ ↓ move between fields, Enter saves, Esc cancels. The
 fields are those of [configuration.md](configuration.md).
@@ -270,7 +302,8 @@ start does not show the dialog. Which full shutdowns are remembered is in
 [Shut everything down](projects.md#shut-everything-down).
 
 The next start of the TUI, or of the popup, opens on a dialog:
-`revier was shut down at 18:30.` The pane shows what the saved session holds.
+`revier was shut down at 18:30.` The pane, titled with the session's name, or
+its ID when it has none, shows what the saved session holds.
 A TUI left open while `revier shutdown` runs elsewhere shows the dialog at its
 next refresh, on the project list with no query.
 
@@ -289,7 +322,9 @@ nothing.
 When revier ended without a shutdown, for example because its terminal was
 killed, the next start of the TUI, or of the popup, saves what it last saw
 open as a `last seen` session, if something of it is not open now. It then
-opens on a dialog: `revier ended without a shutdown; last changed 18:30.`
+opens on a dialog titled `revier ended unexpectedly`:
+`revier ended without a shutdown; last changed 18:30.`
+On a narrow terminal it reads `Ended without shutdown · 18:30`.
 If you already typed a query or opened a screen, the dialog waits until you
 are back on the plain project list. The pane shows what that session holds.
 The choices are those of the dialog after a full shutdown. A restore or save

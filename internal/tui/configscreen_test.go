@@ -87,6 +87,35 @@ func TestTheConfigScreenWritesTheThemeAndKeepsComments(t *testing.T) {
 	}
 }
 
+// A click on a row of the config screen puts the cursor on it, and a second
+// click on the same row acts as Enter: on the glyph set, the next one.
+func TestAClickSelectsAConfigRowAndASecondActsAsEnter(t *testing.T) {
+	root := configRoot(t, "")
+	_, _, c, projects := world(t, 1)
+	m, _ := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 30))
+	m, _ = press(m, "alt+c")
+
+	x, y := cellOf(t, m, "Glyphs")
+	m = clickAt(m, x, y)
+	if line := cursorOn(m); !strings.Contains(line, "Glyphs") {
+		t.Fatalf("cursor on %q after a click on Glyphs, want the Glyphs row", line)
+	}
+	if got := fileText(t, config.File(root)); strings.Contains(got, "glyphs") {
+		t.Errorf("config.toml = %q after one click, want nothing written", got)
+	}
+	m = clickAt(m, x, y)
+	if got := fileText(t, config.File(root)); !strings.Contains(got, `glyphs = "unicode"`) {
+		t.Errorf("config.toml = %q after a double click, want the next glyph set written", got)
+	}
+
+	x, y = cellOf(t, m, "add an action")
+	m = clickAt(m, x, y)
+	m = clickAt(m, x, y)
+	if !strings.Contains(screen(m), "git pull") {
+		t.Errorf("a double click on add an action did not open its form:\n%s", screen(m))
+	}
+}
+
 // A theme config.toml names and revier does not have is drawn as the
 // default, and the screen says why over its rows. The theme chosen there
 // mends the file, and the problem goes with it.

@@ -2,12 +2,14 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
@@ -49,13 +51,14 @@ func (m Model) margins() (rows, cols int) {
 
 // inner is the size available inside the margin. The surface takes the whole
 // terminal: the rows are a grid, and the pane takes the
-// width the list does not.
+// width the list does not. The width is the terminal's, however narrow:
+// text wrapped for a wider one was cut at the terminal's edge, words lost.
 func (m Model) inner() (w, h int) {
 	mr, mc := m.margins()
 	w = m.width - 2*mc
 	h = m.height - 2*mr - chromeHeight
-	if w < 20 {
-		w = 20
+	if w < 1 {
+		w = 1
 	}
 	if h < 2 {
 		h = 2
@@ -74,12 +77,17 @@ func (m *Model) layout() {
 	if m.paneWidth() > 0 {
 		query = m.listWidth()
 	}
-	m.link.query.SetWidth(query - lipgloss.Width(promptMark) - 2)
-	// The two lists' queries end where the filter button starts.
+	refit(&m.link.query, query-lipgloss.Width(promptMark)-2)
+	refit(&m.link.name, m.link.query.Width())
+	refit(&m.sessions.name, m.link.query.Width())
+	// The two lists' queries end where the filter button starts, in the
+	// line withFilterButton draws them in: typed into, the field must leave
+	// the button its place, or the button moves a column with the focus.
 	button := lipgloss.Width(m.filterButton(m.filterButtonRoom())) + 1
-	m.input.SetWidth(max(query-lipgloss.Width(promptMark)-2-button, 1))
-	m.agents.query.SetWidth(m.input.Width())
-	m.fscreen.input.SetWidth(w - lipgloss.Width(promptMark) - 2)
+	refit(&m.input, max(m.headWidth()-lipgloss.Width(promptMark)-2-button, 1))
+	refit(&m.agents.query, m.input.Width())
+	refit(&m.fscreen.input, w-lipgloss.Width(promptMark)-2)
+	refit(&m.create.path, m.fscreen.input.Width())
 	// The lists are sized by syncBody, which gives them room for every row
 	// they hold; this viewport is the part of that the screen shows.
 	m.body.SetWidth(m.listWidth())
@@ -139,21 +147,34 @@ func (m Model) draw() string {
 	if m.dialog == dialogConfig || m.dialog == dialogProject || m.dialog == dialogHelp {
 		under = ""
 	}
-	head := clipTo(m.subtitle(), rule) + "\n" + under
+	head := cutLine(m.subtitle(), rule) + "\n" + under
 	switch {
 	case m.paneWidth() > 0:
-		left := lipgloss.NewStyle().Width(list).Render(head) + "\n" + m.body.View()
-		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, left, m.detail.View()))
+		left := lipgloss.NewStyle().Width(list).Render(head) + "\n" + m.bodyView()
+		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, left, m.paneView(m.detail)))
 	case m.paneCols() > 0:
-		b.WriteString(head + "\n" + m.detail.View())
+		pane := m.detail
+		pane.Style = lipgloss.NewStyle().PaddingLeft(paneChrome)
+		b.WriteString(head + "\n" + m.paneView(pane))
 	default:
-		b.WriteString(head + "\n" + m.body.View())
+		b.WriteString(head + "\n" + m.bodyView())
 	}
 	b.WriteString("\n")
 	b.WriteString(clipTo(m.footer(), w))
 
 	mr, mc := m.margins()
 	return m.theme.Frame.Margin(mr, mc).Width(w).Render(b.String())
+}
+
+// bodyView is the body as tall as the room it has: a list shown in whole
+// rows leaves the lines under its last row blank, and text the reader
+// scrolls says on its last line that more is below.
+func (m Model) bodyView() string {
+	_, h := m.inner()
+	if m.bodyMore {
+		return m.body.View() + "\n" + sayIn(m.theme.Meta, m.theme.Glyphs.More+" more", m.listWidth())
+	}
+	return m.body.View() + strings.Repeat("\n", h-m.body.Height())
 }
 
 // top is the surface's first line: the action bar on the surface, and the name
@@ -182,8 +203,14 @@ func (m Model) top() string {
 		name = "Save the projects open now"
 	case dialogShutdown:
 		name = "Shutdown"
+		if m.shut.one {
+			name = "Close"
+		}
 	case dialogResume:
 		name = "Welcome back"
+		if m.resume.unclean {
+			name = "revier ended unexpectedly"
+		}
 	case dialogLogs:
 		name = "Logs"
 	case dialogFilter:
@@ -211,7 +238,7 @@ func (m Model) headWidth() int {
 // where nothing else claims columns and takes the dim of a key hint. Where
 // the left side leaves it no room it is left off; nothing else moves for it.
 func (m Model) topLine(width int) string {
-	left := clipTo(m.top(), width)
+	left := cutLine(m.top(), width)
 	version := m.theme.Help.Render(build.Version)
 	gap := width - lipgloss.Width(left) - lipgloss.Width(version)
 	if gap < 2 {
@@ -291,10 +318,7 @@ func (m Model) subtitle() string {
 	case dialogFilter:
 		return " " + inputView(m.fscreen.input)
 	}
-	if m.agents.shown {
-		return " " + m.withFilterButton(m.fieldView(m.agents.query, focusList))
-	}
-	return " " + m.withFilterButton(m.fieldView(m.input, focusList))
+	return " " + m.withFilterButton()
 }
 
 // rule separates the query from the rows it filters, and says how many of
@@ -345,7 +369,7 @@ func (m Model) rule(width int) string {
 		// it does not mean. The totals left of it keep theirs; where the
 		// first one is already short of room the rule is the count alone,
 		// which is what line(width) then draws.
-		start, text := at+p.at, p.render(*m.theme, func(s lipgloss.Style) lipgloss.Style { return s })
+		start, text := at+p.at, p.render(m.spun(), func(s lipgloss.Style) lipgloss.Style { return s })
 		if start <= col || start+lipgloss.Width(text) > width {
 			break
 		}
@@ -357,15 +381,20 @@ func (m Model) rule(width int) string {
 
 // pathNote is a subtitle that names a path: the path is cut to leave the
 // words around it whole in width, since a cut at the end took what the line
-// says about the path.
+// says about the path. The file's name is what a subtitle names, so it is
+// kept whole where the directories before it have no room beside it.
 func pathNote(th theme.Theme, before, path, after string, width int) string {
 	room := width - 1 - lipgloss.Width(before) - lipgloss.Width(after)
 	if room < 4 {
 		// Too narrow to keep the words and a path whole: the line is cut at
-		// its end, which keeps the start of the path.
-		return clipTo(" "+th.Meta.Render(before+path+after), width)
+		// its end, which keeps the start of the path, and marked.
+		return ellipsis(" "+th.Meta.Render(before+path+after), width)
 	}
-	return " " + th.Meta.Render(before+elide(path, room)+after)
+	cut := elide(path, room)
+	if base := "/" + filepath.Base(path); cut != path && !strings.HasSuffix(cut, base) && lipgloss.Width(base) < room {
+		cut = "…" + base
+	}
+	return " " + th.Meta.Render(before+cut+after)
 }
 
 // pad0 puts a space on each side of a rule's head, so its text does not touch
@@ -422,17 +451,19 @@ func rowCount(narrowed bool, shown, all int) string {
 // slots, in the same order, giving way in the same steps - so a state's total
 // sits over that state's counts. It counts what the rule counts: the rows the
 // filter left, not the ones it hid. Before the first survey there is nothing
-// to total.
+// to total. The working total spins as the rows' counts do: the rule is
+// drawn on every frame, so the spinner's tick turns it with them.
 func (m Model) ruleTotals() (int, []agentPiece) {
 	if m.dialog != dialogNone || !m.ready() {
 		return 0, nil
 	}
+	th := m.spun()
 	// The agent list has no column of counts for the totals to stand over,
 	// so they stand at the rule's right end, where its rows' ages are, side
 	// by side: an empty slot there stands over nothing. The rule stops a
 	// column short of the pane's border.
 	if m.agents.shown {
-		pieces, at := agentPieces(*m.theme, m.agents.totals(), maxAgentWidth), 0
+		pieces, at := agentPieces(th, m.agents.totals(), maxAgentWidth), 0
 		for i := range pieces {
 			if i > 0 {
 				at += gridGap
@@ -452,8 +483,8 @@ func (m Model) ruleTotals() (int, []agentPiece) {
 			counts[a.State.Status]++
 		}
 	}
-	start, room := projectDelegate{theme: *m.theme}.agentGeometry(m.plist)
-	return start, agentPieces(*m.theme, counts, room)
+	start, room := projectDelegate{theme: th}.agentGeometry(m.plist)
+	return start, agentPieces(th, counts, room)
 }
 
 // ready reports whether the survey's numbers can be shown. bubbletea paints
@@ -481,30 +512,40 @@ func (m Model) empty() string {
 		return say(th.NameDim, "No saved sessions. "+sessionsBarKey+" saves the projects open now.")
 	case m.dialog == dialogLogs:
 		return say(th.NameDim, fmt.Sprintf("Nothing went wrong on this machine in the last %d days.", logging.Keep))
-	case m.dialog == dialogLink && m.link.empty() != "":
-		return say(th.NameDim, m.link.empty())
+	case m.dialog == dialogLink && m.link.empty(th, m.listWidth()) != "":
+		return m.link.empty(th, m.listWidth())
 	case m.dialog != dialogNone:
 		return ""
 	case m.agents.shown && m.agents.filter != "":
 		return say(th.NameDim, fmt.Sprintf("No agent matches %q.", m.agents.filter))
 	case m.agents.shown && !m.tagFilter.Empty():
-		return say(th.NameDim, fmt.Sprintf("No agent runs in an open project the filter %s selects.", plain.Line(m.tagFilter.String())))
+		return say(th.NameDim, fmt.Sprintf("No agent runs under the filter %s.", plain.Line(m.tagFilter.String()))) + "\n" + say(th.NameDim, filterChanges)
 	case m.agents.shown:
 		return say(th.NameDim, "No agent runs in an open project.")
 	case len(m.projects) == 0:
 		return m.noProjects()
 	case m.filter == "" && !m.tagFilter.Empty():
-		return say(th.NameDim, fmt.Sprintf("No project holds the filter %s. %s changes it.", plain.Line(m.tagFilter.String()), filterKey))
+		return say(th.NameDim, fmt.Sprintf("No project holds the filter %s.", plain.Line(m.tagFilter.String()))) + "\n" + say(th.NameDim, filterChanges)
 	default:
 		return say(th.NameDim, fmt.Sprintf("No project matches %q.", m.filter))
 	}
 }
 
+// filterChanges names the key that changes the tag filter, on a line of its
+// own under the sentence that says the filter emptied the list: at the end
+// of that sentence its last word was left alone on a line.
+const filterChanges = filterKey + " changes it."
+
 // sayIn is a sentence of a screen in the list's place, w wide: it starts in
 // the gutter column every line starts in, and wraps, since a sentence cut at
-// the edge reads as a different one.
+// the edge reads as a different one. It wraps as wrap does, so a path in the
+// sentence breaks after a slash and not at a hyphen in a directory's name.
 func sayIn(st lipgloss.Style, text string, w int) string {
-	return st.PaddingLeft(1).Width(w).Render(text)
+	lines := wrap(text, w-1)
+	for i, line := range lines {
+		lines[i] = st.PaddingLeft(1).Width(w).Render(line)
+	}
+	return strings.Join(lines, "\n")
 }
 
 // noProjects says where to add a project. It stands in place of the rows
@@ -517,7 +558,29 @@ func (m Model) noProjects() string {
 	if root, err := config.Root(); err == nil {
 		where = config.ContractHome(config.ProjectsDir(root)) + "/<name>.toml"
 	}
-	return say(th.NameDim, "No projects configured. Add one as") + "\n" + say(th.Path, where)
+	// The directory wraps after its slashes, as a path in the pane does: a
+	// break at a hyphen in a directory's name read as two names.
+	lines := []string{say(th.NameDim, "No projects configured. Add one as")}
+	for _, part := range wrapPath(where, m.listWidth()-1) {
+		lines = append(lines, say(th.Path, part))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// hint reports the list saying where to add a project: there is none, or the
+// built-in alone. The hint is text with no row to move to, and a path in it
+// runs past a short terminal's body, so the keys that move the list's cursor
+// and the wheel scroll it.
+func (m Model) hint() bool {
+	return m.dialog == dialogNone && !m.agents.shown && (len(m.projects) == 0 || m.onlyAssistant())
+}
+
+// scrolled reports text in the rows' place that the reader scrolls: the
+// hint where to add a project, and the machines screen with no machine. A
+// short terminal's body ends inside it, so the keys that move a cursor and
+// the wheel scroll it.
+func (m Model) scrolled() bool {
+	return m.hint() || m.dialog == dialogLink && m.link.noMachines()
 }
 
 // onlyAssistant reports the built-in the one project there is.
@@ -530,15 +593,17 @@ func (m Model) onlyAssistant() bool {
 func (m Model) footerPrompt() (string, bool) {
 	switch {
 	case m.sessions.restoring != "":
-		return m.sessions.progressLine(*m.theme), true
+		return m.sessions.progressLine(*m.theme, m.help.Width()), true
 	case m.shut.running:
-		return m.theme.Meta.Render(" " + m.shut.walk.line()), true
+		return m.theme.Meta.Render(" " + m.shut.walk.line("", m.help.Width()-1)), true
 	case m.confirm != "":
 		return m.deletePrompt(), true
 	case m.dialog == dialogConfig && m.config.drop.open:
-		return m.config.dropPrompt(m.surface()), true
+		return m.config.dropPrompt(m.surface(), m.help.Width()), true
 	case m.dialog == dialogProject && m.proj.dropping:
-		return m.proj.dropPrompt(*m.theme), true
+		return m.proj.dropPrompt(*m.theme, m.help.Width()), true
+	case m.dialog == dialogLink && m.link.removing != "":
+		return m.link.removePrompt(*m.theme, m.help.Width()), true
 	case m.link.asking != "":
 		return m.link.askingLine(*m.theme), true
 	}
@@ -559,6 +624,12 @@ func (m Model) footerErr() (time.Time, error) {
 	return time.Time{}, m.surveyErr
 }
 
+// bodyScrolls reports a text in the body longer than the body shows: only
+// then do the scroll keys move it.
+func (m Model) bodyScrolls() bool {
+	return m.body.TotalLineCount() > m.body.Height()
+}
+
 // footer is the key legend, or the last failure. An error replaces the legend
 // rather than being added to it: a survey that failed is the only thing worth
 // reading on that line. A prompt is the exception: no error hides it. A click
@@ -575,7 +646,17 @@ func (m Model) footer() string {
 		// On the logs screen the key closes it, and the screen read the log
 		// before this error was logged: the footer names no key.
 		text, key := short(err, m.dialog != dialogLogs)
-		line := style.Render(" " + text)
+		// A space on each side, in the error's style, so the band under
+		// the pointer has the air a button on the top bar has. The one
+		// after is drawn always, so the line does not change width on
+		// hover.
+		room := m.help.Width() - 1
+		if key != "" {
+			room -= lipgloss.Width(" (" + key + " for details)")
+		}
+		// A refusal too long for the line is cut where the line ends, and
+		// the mark says it goes on: the logs screen shows it whole.
+		line := style.Render(" " + ellipsis(text, room))
 		if key != "" {
 			// The key is drawn as every key is; the words stay the error's.
 			help := m.theme.Help
@@ -584,13 +665,28 @@ func (m Model) footer() string {
 			}
 			line += style.Render(" (") + help.Render(key) + style.Render(" for details)")
 		}
-		return line
+		return line + style.Render(" ")
 	}
 	if m.sessions.saving {
-		return m.sessions.progressLine(*m.theme)
+		return m.sessions.progressLine(*m.theme, m.help.Width())
 	}
-	if m.closeDone != "" {
-		return m.theme.NameDim.Render(" " + m.closeDone)
+	if m.said != "" {
+		// A name at its floor can leave the sentence wider than the line:
+		// its end is cut with the mark, not at the terminal's edge.
+		return m.theme.NameDim.Render(" " + ellipsis(m.said, m.help.Width()-1))
+	}
+	// The clone is said on the surface it started from. A screen over it
+	// keeps its keys, which the clone takes nothing of.
+	if m.cloning != "" && m.dialog == dialogNone {
+		if m.stopClone == nil {
+			return m.theme.NameDim.Render(" " + ellipsis("cancelling the clone of "+string(m.cloning)+"…", m.help.Width()-1))
+		}
+		if !m.onClone() {
+			return m.theme.NameDim.Render(" " + ellipsis("cloning "+string(m.cloning)+"…", m.help.Width()-1))
+		}
+		said := m.theme.NameDim.Render(" cloning " + string(m.cloning) + "… ")
+		cancel := m.keyLine([]key.Binding{helpKey(m.keys.Close.Help().Key, "cancel clone")})
+		return ellipsis(said+cancel, m.help.Width())
 	}
 	if m.copied > 0 {
 		unit := "characters"
@@ -606,16 +702,16 @@ func (m Model) footer() string {
 		return " " + m.keyLine(m.proj.help(m.keys))
 	}
 	if m.dialog == dialogNew {
-		return " " + m.keyLine(m.create.help(m.keys))
+		return " " + m.keyLine(m.create.help(m.keys, m.projects))
 	}
 	if m.dialog == dialogLink {
-		return " " + m.keyLine(m.link.help(m.keys))
+		return " " + m.keyLine(m.link.help(m.keys, m.projects))
 	}
 	if m.dialog == dialogSessions {
 		return " " + m.keyLine(m.sessions.help(m.keys))
 	}
 	if m.dialog == dialogLogs {
-		return " " + m.keyLine(m.logs.help(m.keys))
+		return " " + m.keyLine(m.logs.help(m.keys, m.bodyScrolls()))
 	}
 	if m.dialog == dialogFilter {
 		return " " + m.keyLine(m.fscreen.help(m.keys))
@@ -624,19 +720,29 @@ func (m Model) footer() string {
 		return " " + m.keyLine([]key.Binding{helpKey("any key", "quit")})
 	}
 	if m.dialog != dialogNone {
-		return " " + m.keyLine(m.keys.helpForDialog(m.dialog))
+		return " " + m.keyLine(m.keys.helpForDialog(m.dialog, m.shut.step, m.bodyScrolls()))
 	}
 	if m.agents.shown {
-		return " " + m.keyLine(m.agents.help(m.keys))
+		return " " + m.keyLine(m.agents.help(m.keys, !m.tagFilter.Empty()))
 	}
 	v, ok := m.selected()
 	if !ok {
 		// A filter that matches no project leaves no row for enter, the
 		// actions, the target keys or the file keys to act on, and no
 		// section for tab to step to.
-		return " " + m.keyLine(append(m.keys.helpFor(m.focus, false), m.keys.Quit))
+		keys := m.keys.helpFor(m.focus, false, false)
+		if !m.tagFilter.Empty() {
+			keys = append(keys, m.keys.Filter)
+		}
+		return " " + m.keyLine(append(keys, m.keys.Quit))
 	}
-	keys := append(m.keys.helpFor(m.focus, true), m.keys.targetHelp(m.targetKeysOf(v))...)
+	// An agents query that matches nothing leaves no agent for enter or del
+	// to act on, and a project with no agents has no section for tab to step
+	// to: its targets are reached by alt+t.
+	row := m.focus != focusAgents || len(m.agentRows()) > 0
+	step := m.focus == focusTargets || len(v.Agents) > 0
+	keys := append(m.keys.helpFor(m.focus, row, step), m.keys.actions...)
+	keys = append(keys, m.keys.targetHelp(m.targetKeysOf(v))...)
 	// alt+t is offered only where it does something: a project with no target
 	// row has no Targets section to reach.
 	if len(m.targetRows()) > 0 {
@@ -644,7 +750,13 @@ func (m Model) footer() string {
 	}
 	// Last, so a narrow footer cuts the file keys and not the row's own
 	// target keys: those change from row to row, and these never do.
-	keys = append(keys, m.keys.Close, m.keys.Edit, m.keys.Delete, m.keys.Filter, m.keys.Quit)
+	// del on a project with nothing open here only says so: it is offered
+	// where it closes something, and alt+del, which acts there, stays.
+	// Before the first survey what is open is not known.
+	if row && (m.focus != focusList || !m.surveyed || m.openHere(v)) {
+		keys = append(keys, m.keys.Close)
+	}
+	keys = append(keys, m.keys.Edit, m.keys.Delete, m.keys.Filter, m.keys.Quit)
 	return " " + m.keyLine(keys)
 }
 
@@ -690,6 +802,16 @@ func pad(s string, width int) string {
 	return s
 }
 
+// cutLine cuts a line to a width, and marks the cut where it takes text: a
+// sentence cut with no mark reads as the whole sentence. A line wider than
+// the width by its trailing blanks alone loses them unmarked.
+func cutLine(s string, width int) string {
+	if lipgloss.Width(strings.TrimRight(ansi.Strip(s), " ")) <= width {
+		return clipTo(s, width)
+	}
+	return ellipsis(s, width)
+}
+
 // clipTo cuts text to a width, keeping the start: for a name, an activity
 // line or a tree row the beginning is what identifies it. It is ANSI-aware,
 // so it can be given text that already carries styling.
@@ -700,18 +822,71 @@ func clipTo(s string, width int) string {
 	return lipgloss.NewStyle().MaxWidth(width).Render(s)
 }
 
-// wrap breaks text into lines no wider than width: at a space or a hyphen
-// where there is one, and mid-word where there is not. It trims the padding
-// lipgloss adds, so a line is only as wide as its text.
+// wrap breaks text into lines no wider than width, at its spaces and at its
+// line breaks. A word with a slash in it is a path, and breaks after a slash,
+// as wrapPath breaks one: a path broken at a hyphen inside a directory's name
+// reads as two names. Any other word wider than the line is cut where the
+// line ends, as a time or a hash is. A line is only as wide as its text, and
+// each is a run of the text, so a match found in the text is found in it.
 func wrap(s string, width int) []string {
 	if width < 1 {
 		return nil
 	}
-	out := strings.Split(lipgloss.NewStyle().Width(width).Render(s), "\n")
-	for i := range out {
-		out[i] = strings.TrimRight(out[i], " ")
+	var out []string
+	for _, line := range strings.Split(s, "\n") {
+		out = append(out, wrapLine(line, width)...)
 	}
 	return out
+}
+
+// wrapLine is wrap on text with no line break.
+func wrapLine(s string, width int) []string {
+	var lines []string
+	line := ""
+	for s != "" {
+		rest := strings.TrimLeft(s, " ")
+		gap := s[:len(s)-len(rest)]
+		end := strings.IndexByte(rest, ' ')
+		if end < 0 {
+			end = len(rest)
+		}
+		word := rest[:end]
+		s = rest[end:]
+		if word == "" {
+			break
+		}
+		if lipgloss.Width(line+gap+word) <= width {
+			line += gap + word
+			continue
+		}
+		if line == "" {
+			gap = ""
+		}
+		for _, part := range wordBreaks(word) {
+			if line != "" && lipgloss.Width(line+gap+part) > width {
+				lines, line, gap = append(lines, line), "", ""
+			}
+			for lipgloss.Width(part) > width {
+				head, tail := cutAtWidth(part, width)
+				lines, part = append(lines, head), tail
+			}
+			line, gap = line+gap+part, ""
+		}
+	}
+	return append(lines, line)
+}
+
+// wordBreaks is a word in the pieces a line may end between: after each
+// slash of a path, or the word whole.
+func wordBreaks(word string) []string {
+	if !strings.Contains(word, "/") {
+		return []string{word}
+	}
+	parts := strings.SplitAfter(word, "/")
+	if parts[len(parts)-1] == "" {
+		parts = parts[:len(parts)-1]
+	}
+	return parts
 }
 
 // hang puts a value right of an already rendered head and wraps it within
@@ -784,15 +959,14 @@ func cutAtWidth(s string, width int) (head, rest string) {
 
 // ellipsis cuts text to a width, keeping the start and marking the cut: an
 // activity line reads from its first word, and a cut with no mark reads as
-// the whole sentence.
+// the whole sentence. It is ANSI-aware, as clipTo is, and the mark takes the
+// style of the text it ends, so a name cut on a selected row keeps the row's
+// background and the name's colour up to its last cell.
 func ellipsis(s string, width int) string {
 	if width < 1 {
 		return ""
 	}
-	if lipgloss.Width(s) <= width {
-		return s
-	}
-	return clipTo(s, width-1) + "…"
+	return ansi.Truncate(s, width, "…")
 }
 
 // elide cuts a path in the middle: the start says where checkouts live, the

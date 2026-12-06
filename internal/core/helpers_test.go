@@ -853,3 +853,7 @@ func settling(t *testing.T, c *core.Core, l *ledger, now time.Time) func() *stat
 		return settleAt(t, c, projects, now)
 	}
 }
+
+func tagged(name string, tags map[string]string) core.Project {
+	return core.Project{Project: revier.Project{Name: revier.ProjectName(name), Tags: tags}}
+}

@@ -11,17 +11,18 @@ import "charm.land/lipgloss/v2"
 type hoverKind int
 
 const (
-	hoverNone   hoverKind = iota
-	hoverBar              // a button on the action bar
-	hoverRow              // a row of the list
-	hoverTarget           // a target row in the pane
-	hoverAgent            // an agent row in the pane
-	hoverField            // a section's query field; index is its focus
-	hoverName             // the project's name at the top of the pane
-	hoverTags             // the pane's tags row, while a click opens or closes it
-	hoverFooter           // the error in the footer
-	hoverFilter           // the filter button at the end of the query line
-	hoverTagRow           // a row of the filter screen's catalog; index is the row
+	hoverNone    hoverKind = iota
+	hoverBar               // a button on the action bar
+	hoverRow               // a row of the list
+	hoverTarget            // a target row in the pane
+	hoverAgent             // an agent row in the pane
+	hoverField             // a section's query field; index is its focus
+	hoverName              // the project's name at the top of the pane
+	hoverTags              // the pane's tags row, while a click opens or closes it
+	hoverFooter            // the error in the footer
+	hoverFilter            // the filter button at the end of the query line
+	hoverTagRow            // a row of the filter screen's catalog; index is the row
+	hoverSetting           // a row of the config or the project screen; index is the row
 )
 
 type hovered struct {
@@ -52,6 +53,14 @@ func (m Model) hoverAt(x, y int) hovered {
 		if line, ok := m.bodyLine(y); ok {
 			if i, ok := m.fscreen.rowAt(line + m.body.YOffset()); ok {
 				return hovered{kind: hoverTagRow, index: i}
+			}
+		}
+		return hovered{}
+	}
+	if m.dialog == dialogConfig || m.dialog == dialogProject {
+		if line, ok := m.bodyLine(y); ok {
+			if i, ok := m.settingAt(line + m.body.YOffset()); ok {
+				return hovered{kind: hoverSetting, index: i}
 			}
 		}
 		return hovered{}
@@ -104,7 +113,7 @@ func (m Model) paneAt(x, y int) hovered {
 	if m.besideFacts() && m.overMirror(x) {
 		return hovered{}
 	}
-	if cx := x - mc - m.listWidth() - paneChrome - nameButtonStart; line == 0 && cx >= 0 && cx < m.nameButtonWidth(v.Project.Name) {
+	if cx := x - mc - m.listWidth() - paneChrome - nameButtonStart; line == 0 && cx >= 0 && cx < m.nameButtonWidth(v.Project.Name, m.factsWidth()) {
 		return hovered{kind: hoverName}
 	}
 	if line >= m.tagspan.start && line < m.tagspan.end {

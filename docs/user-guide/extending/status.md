@@ -74,7 +74,9 @@ Print one of these on stdout. revier tries them in this order:
 bold). revier removes escape sequences from the text.
 
 - On a line, segments that do not fit are left out: put the most important
-  first. In the `project` section, each segment has its own line.
+  first. A first segment that does not fit is cut and ends in …, when at
+  least a few columns are left. In the `project` section, each segment has
+  its own line.
 - Empty output with exit status 0 clears the place.
 - A non-zero exit, or a run over 5 seconds, keeps the last answer, dimmed.
   The [log](../troubleshooting.md#the-log) has the reason.

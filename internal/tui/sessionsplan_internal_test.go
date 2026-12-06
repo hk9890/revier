@@ -1,0 +1,146 @@
+package tui
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"charm.land/bubbles/v2/list"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/session"
+	"github.com/hk9890/revier/internal/theme"
+)
+
+// A restore step that failed, with no state to claim while the walk runs,
+// keeps no state column, and its reason goes on lines of its own under the
+// step at the pane's width: in the narrow column right of the name it broke
+// mid-word over a dozen lines.
+func TestAFailedStepsReasonTakesThePanesWidth(t *testing.T) {
+	th := theme.Default()
+	sf := surface{theme: th, spun: th}
+	why := "hc: open srv: the command \"/home/u/dev/github/revier/.claude/worktrees/tui-fixes-lookmax/srvbin\" did not start"
+	blocks := restoreSteps(sf, core.Restored{{RestoreStep: core.RestoreStep{Project: "broken", Target: "srv", Action: core.RestoreLaunch}, Err: errors.New(why)}}, 56, false)
+	lines := strings.Split(strings.TrimSuffix(ansi.Strip(blocks[0].rows), "\n"), "\n")
+	if len(lines) < 3 || !strings.Contains(lines[1], "failed") || strings.TrimRight(lines[1], " ") != lines[1] {
+		t.Fatalf("lines = %q, want the step alone on its row", lines)
+	}
+	for _, l := range lines[2:] {
+		if !strings.HasPrefix(l, strings.Repeat(" ", planRestIndent)) || lipgloss.Width(l) > 56 {
+			t.Errorf("line %q, want it under the operation, within the pane", l)
+		}
+	}
+	if len(lines)-2 > 4 {
+		t.Errorf("reason takes %d lines, want it at the pane's width:\n%s", len(lines)-2, strings.Join(lines, "\n"))
+	}
+	if flat := strings.Join(strings.Fields(strings.Join(lines[2:], " ")), " "); !strings.Contains(strings.ReplaceAll(flat, "/ ", "/"), "tui-fixes-lookmax/srvbin") {
+		t.Errorf("reason = %q, want the path broken only after a slash", flat)
+	}
+}
+
+// A plan taller than the pane folds the projects that only keep or open to
+// a line each, then cuts projects with a line that counts them: the first
+// ones while a walk runs, so the last step stays in view, else the last.
+func TestARestorePlanTallerThanThePaneFoldsAndCounts(t *testing.T) {
+	th := theme.Default()
+	var blocks []planBlock
+	for i := range 8 {
+		blocks = append(blocks, planBlock{
+			rows:   fmt.Sprintf("p%d\n home\n claude\n", i),
+			folded: fmt.Sprintf("p%d kept\n", i),
+		})
+	}
+	if got := fitPlan(th, blocks, 0, 60, false); lineCount(got) != 8*3+7 {
+		t.Errorf("no room given: %d lines, want every project whole", lineCount(got))
+	}
+	if got := ansi.Strip(fitPlan(th, blocks, 10, 60, false)); lineCount(got) != 8 || strings.Contains(got, "more") {
+		t.Errorf("folded = %q, want a line a project", got)
+	}
+	got := ansi.Strip(fitPlan(th, blocks, 5, 60, true))
+	if lineCount(got) > 5 || !strings.HasPrefix(got, "… 4 more projects") || !strings.HasSuffix(got, "p7 kept\n") {
+		t.Errorf("cut while running = %q, want the last projects and the count of the first", got)
+	}
+	got = ansi.Strip(fitPlan(th, blocks, 5, 60, false))
+	if !strings.HasPrefix(got, "p0 kept") || !strings.HasSuffix(got, "… 4 more projects\n") {
+		t.Errorf("cut plan = %q, want the first projects and the count of the rest", got)
+	}
+}
+
+// The footer names a few targets that did not open, and counts the rest.
+func TestNamedFewCountsPastTwo(t *testing.T) {
+	for names, want := range map[string]string{
+		"a":       "a",
+		"a,b,c":   "a, b, c",
+		"a,b,c,d": "a, b and 2 more",
+	} {
+		if got := namedFew(strings.Split(names, ","), 2); got != want {
+			t.Errorf("namedFew(%s) = %q, want %q", names, got, want)
+		}
+	}
+}
+
+// A sessions list too narrow for the name column cuts the name with a mark,
+// not the row at the list's edge.
+func TestANarrowSessionRowMarksItsCutName(t *testing.T) {
+	th := theme.Default()
+	s := session.Session{ID: "2026-12-05T15-55-12", Name: "a-very-long-session-name"}
+	d := sessionDelegate{theme: th, idWidth: len(s.ID), nameWidth: lipgloss.Width(s.Name)}
+	l := list.New([]list.Item{sessionItem{session: s}}, d, 40, 5)
+	var b strings.Builder
+	d.Render(&b, l, 1, sessionItem{session: s})
+	if row := strings.TrimRight(ansi.Strip(b.String()), " "); !strings.HasSuffix(row, "…") || lipgloss.Width(row) > 40 {
+		t.Errorf("row = %q, want the name cut with a mark within 40 cells", row)
+	}
+}
+
+// With no session saved, the footer offers no Enter, and the save key the
+// empty screen points to keeps its place.
+func TestAnEmptySessionsScreenOffersNoRestore(t *testing.T) {
+	sc := newSessionsScreen(theme.Default())
+	for _, k := range sc.help(newKeyMap(nil)) {
+		if k.Help().Desc == "restore" {
+			t.Errorf("footer offers %q with no session, want no restore", k.Help().Key)
+		}
+	}
+}
+
+// The name step's lines each keep their last word on a 40-column terminal.
+func TestTheNameStepsHintsKeepTheirLastWord(t *testing.T) {
+	th := theme.Default()
+	sc := newSessionsScreen(th)
+	for _, line := range strings.Split(ansi.Strip(sc.nameScreen(surface{theme: th, list: 38})), "\n") {
+		if words := strings.Fields(line); len(words) == 1 {
+			t.Errorf("line %q holds one word alone", line)
+		}
+	}
+}
+
+// The start dialog's title takes its short form where the long one would
+// lose the time at its end.
+func TestANarrowStartDialogTitleKeepsTheTime(t *testing.T) {
+	at := time.Date(2026, 12, 5, 16, 1, 0, 0, time.Local)
+	m := onTerminal(t, nil, t.TempDir(), 40, 10)
+	m.now = func() time.Time { return at }
+	m.dialog, m.resume = dialogResume, resumeScreen{at: at, unclean: true}
+	if got := m.resumeTitle(); got != "Ended without shutdown · 16:01" {
+		t.Errorf("title = %q, want the short form with the time", got)
+	}
+	m.resume.unclean = false
+	if got := m.resumeTitle(); got != "revier was shut down at 16:01." {
+		t.Errorf("title = %q, want the long form where it fits", got)
+	}
+	m.resume.at = at.AddDate(0, 0, -1)
+	if got := m.resumeTitle(); got != "Shut down at 2026-12-04 16:01" {
+		t.Errorf("title = %q, want the short form with the date and time", got)
+	}
+	m = onTerminal(t, nil, t.TempDir(), 120, 40)
+	m.now = func() time.Time { return at }
+	m.dialog, m.resume = dialogResume, resumeScreen{at: at, unclean: true}
+	if got := m.resumeTitle(); got != "revier ended without a shutdown; last changed 16:01." {
+		t.Errorf("title = %q, want the long form where it fits", got)
+	}
+}

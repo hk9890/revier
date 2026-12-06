@@ -384,7 +384,7 @@ func TestTheAgentListPlacesTheRowItOpensOn(t *testing.T) {
 		t.Fatalf("selected = %q, want the agent that stopped last", row)
 	}
 	rows := strings.Join(listedRows(m), "\n")
-	for _, want := range []string{"q2", "q3"} {
+	for _, want := range []string{"rest-b", "rest-c"} {
 		if !strings.Contains(rows, want) {
 			t.Errorf("rows in view = %q, want %s, the other agents at rest, under the row the list opened on", rows, want)
 		}
@@ -548,6 +548,21 @@ func TestTheAgentPaneNamesTheAgentAndItsProject(t *testing.T) {
 	}
 }
 
+// An activity too long for the pane's title wraps under itself, whole: the
+// row cuts it, and the pane is where it is read.
+func TestTheAgentPaneWrapsALongActivityWhole(t *testing.T) {
+	m, _, _ := listedWorld(t, 120, 30, listed{project: "alpha", status: revier.StatusIdle, on: longActivity})
+	head, _, _ := strings.Cut(pane(m), "─")
+	if !strings.HasPrefix(head, "Agent    Reading") || strings.Contains(head, "…") || strings.Count(strings.TrimSpace(head), "\n") < 1 {
+		t.Fatalf("pane title = %q, want the activity on more than one line, uncut", head)
+	}
+	// Without its breaks and indent, what the lines say is the activity.
+	solid := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	if !strings.Contains(solid(head), solid(longActivity)) {
+		t.Errorf("pane title = %q, want all of %q", head, longActivity)
+	}
+}
+
 // The pane says the address revier reaches the agent by, and the name its
 // harness gives it, under the harness line; an agent its harness names
 // nothing has no such line.
@@ -572,5 +587,14 @@ func TestTheAgentPaneDrawsTheHarnessNameAsPlainText(t *testing.T) {
 	body := pane(m)
 	if !strings.Contains(body, "Name     redline") || strings.Contains(body, "\x07") {
 		t.Errorf("pane draws the name with its control text:\n%q", body)
+	}
+}
+
+// The pane beside an agent list with no agent says how one gets there.
+func TestAnEmptyAgentListsPaneSaysHowAgentsGetThere(t *testing.T) {
+	_, m, _ := fileWorld(t, "alpha")
+	m = switched(resize(m, 120, 24))
+	if p := strings.Join(strings.Fields(pane(m)), " "); !strings.Contains(p, "Enter on a project in the project list opens it, and its agents show here.") {
+		t.Errorf("pane = %q, want the way an agent gets on the list", p)
 	}
 }

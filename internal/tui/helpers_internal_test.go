@@ -1,13 +1,19 @@
 package tui
 
 import (
+	"image/color"
 	"os"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/curtain"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // curtainServer is a curtain server on a real socket. The runtime directory
@@ -36,6 +42,15 @@ func bare(m Model) Model {
 	return m
 }
 
+// onTerminal is a model over projects, with its state under root, on a terminal
+// of w by h cells.
+func onTerminal(t *testing.T, projects []core.Project, root string, w, h int) Model {
+	t.Helper()
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, root, &config.Config{}, time.Second, theme.Default(), "")
+	next, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	return next.(Model)
+}
+
 // fold is a press as it reaches the screens: folded as Update folds it.
 func fold(k tea.KeyPressMsg) keyPress {
 	folded, _ := legacyKey(k)
@@ -49,6 +64,31 @@ func texts(segs []segment) []string {
 	var out []string
 	for _, s := range segs {
 		out = append(out, s.Text)
+	}
+	return out
+}
+
+// sameColor reports whether two colours are one, by their RGBA.
+func sameColor(a, b color.Color) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	r1, g1, b1, a1 := a.RGBA()
+	r2, g2, b2, a2 := b.RGBA()
+	return r1 == r2 && g1 == g2 && b1 == b2 && a1 == a2
+}
+
+func spinModel(status revier.Status) Model {
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
+	m.views = []revier.ProjectView{{Agents: []revier.AgentView{{State: revier.AgentState{Status: status}}}}}
+	m.spinning = true
+	return m
+}
+
+func tagList(pairs ...string) []core.Tag {
+	var out []core.Tag
+	for i := 0; i < len(pairs); i += 2 {
+		out = append(out, core.Tag{Key: pairs[i], Value: pairs[i+1]})
 	}
 	return out
 }

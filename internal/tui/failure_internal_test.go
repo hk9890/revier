@@ -40,6 +40,16 @@ func TestAnAgentNoPanelShowsIsARefusal(t *testing.T) {
 	}
 }
 
+// A project its file refused is a failure, even for a rule that wraps a
+// refusal's reason: its text starts with the file's whole path, which leaves
+// the reason past the footer's end.
+func TestAProjectItsFileRefusedIsAFailure(t *testing.T) {
+	p := core.Project{Invalid: fmt.Errorf("/cfg/revier/projects/alpha.toml: %w", core.ErrNoHome)}
+	if refused(p, p.Invalid) {
+		t.Error("a project its file refused is named a refusal")
+	}
+}
+
 // A shutdown that ends while the logs screen stands over its wizard leaves the
 // logs screen up, and Esc goes back to the surface, not to a finished wizard.
 func TestAShutdownThatEndsUnderTheLogsScreenClosesItsWizard(t *testing.T) {

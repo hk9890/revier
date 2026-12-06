@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/tui"
@@ -71,6 +72,35 @@ func textCell(t *testing.T, m tui.Model, text string) (x, y int) {
 	return 0, 0
 }
 
+// A line read in full offers the scroll keys only while it is longer than
+// the screen: a whole one has nothing to scroll. The help screen does the
+// same.
+func TestTheScrollKeysAreOfferedOnlyWhereTheTextGoesOn(t *testing.T) {
+	for _, tc := range []struct {
+		height int
+		scroll bool
+	}{{40, false}, {8, true}} {
+		m, _ := logged(t)
+		m = resize(m, 120, tc.height)
+		m, _ = press(m, "alt+l")
+		m, _ = press(m, "enter")
+		if got := strings.Contains(footer(m), "scroll"); got != tc.scroll {
+			t.Errorf("at %d rows, footer = %q; want scroll offered %v", tc.height, footer(m), tc.scroll)
+		}
+	}
+	for _, tc := range []struct {
+		height int
+		scroll bool
+	}{{200, false}, {24, true}} {
+		m, _ := logged(t)
+		m = resize(m, 120, tc.height)
+		m, _ = press(m, "alt+h")
+		if got := strings.Contains(footer(m), "scroll"); got != tc.scroll {
+			t.Errorf("help at %d rows, footer = %q; want scroll offered %v", tc.height, footer(m), tc.scroll)
+		}
+	}
+}
+
 // alt+l lists the warnings and errors of the log, newest first, and Esc goes
 // back to the surface it stood over.
 func TestAltLListsTheLogNewestFirstAndEscGoesBack(t *testing.T) {
@@ -98,6 +128,29 @@ func TestAltLListsTheLogNewestFirstAndEscGoesBack(t *testing.T) {
 	m, _ = press(m, "esc")
 	if rule := ruleLine(m); !strings.Contains(rule, " 2 ") {
 		t.Errorf("rule = %q after esc, want the project list", rule)
+	}
+}
+
+// A row's error leaves out the file it names first where the line's file
+// field is that file, and the line read in full writes a path under the home
+// from ~.
+func TestALogLineNamesItsFileFromTheHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	file := home + "/cfg/broken.toml"
+	_, _, c, projects := world(t, 1)
+	root := stateWith(t, nil)
+	m, hand := clocked(resize(refreshed(t, c, projects, root, nil), 120, 30))
+	writeLog(t, root, *hand, logLine(t, hand.Add(-time.Second), "WARN", "config problem", os.Getpid(),
+		map[string]any{"file": file, "err": file + ": toml: line 4: bad"}))
+
+	m, _ = press(m, "alt+l")
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "toml: line 4: bad") || strings.Contains(body, "broken.toml") {
+		t.Errorf("rows =\n%s\nwant the error without its file", body)
+	}
+	m, _ = press(m, "enter")
+	if body := screen(m); !strings.Contains(body, "~/cfg/broken.toml: toml: line 4: bad") || strings.Contains(body, home) {
+		t.Errorf("the line in full =\n%s\nwant its paths from ~", body)
 	}
 }
 
@@ -252,6 +305,39 @@ func TestARefusedGoSaysWhyInTheFooter(t *testing.T) {
 	}
 	if f := footer(run(m, cmd)); !strings.Contains(f, "no host can realize this target") || strings.Contains(f, "failed") {
 		t.Errorf("footer = %q, want the refusal's own words", f)
+	}
+}
+
+// A refusal longer than the footer is cut where the line ends, and the mark
+// says it goes on: a cut with no mark reads as the whole reason.
+func TestALongRefusalEndsInAnEllipsis(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	c.Window = nil
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m, _ = press(m, "alt+t")
+	m, _ = press(m, "down")
+	m, cmd := press(m, "enter")
+	m = resize(run(m, cmd), 30, 30)
+	if f := strings.TrimRight(footer(m), " "); !strings.HasSuffix(f, "…") {
+		t.Errorf("footer = %q, want the cut refusal to end in an ellipsis", f)
+	}
+}
+
+// A press on a project whose file does not parse names the press and the
+// project, and offers the logs: the error starts with the file's whole path,
+// so as a refusal the footer showed the path and cut the reason.
+func TestAPressOnAnUnparsableProjectNamesTheFailure(t *testing.T) {
+	m, _, _ := projectSurface(t, "path = \"/tmp/demo\"\n[[target\nname = \"x\"\n", hosttest.NewRuntime("rt"))
+	got, cmd := press(m, "enter")
+	if cmd != nil {
+		got = run(got, cmd)
+	}
+	if f := footer(got); !strings.Contains(f, "failed: demo") || !strings.Contains(f, "alt+l for details") {
+		t.Errorf("footer after enter = %q, want the failure named with the logs key", f)
+	}
+	got, _ = press(m, "alt+e")
+	if f := footer(got); !strings.Contains(f, "edit failed: demo") || !strings.Contains(f, "alt+l for details") {
+		t.Errorf("footer after alt+e = %q, want the failure named with the logs key", f)
 	}
 }
 

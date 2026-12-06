@@ -647,13 +647,19 @@ func (m Model) switchKey() string {
 // row to act on here.
 func (m Model) agentsKey(msg keyPress) (tea.Model, tea.Cmd) {
 	m.err = nil
+	// Esc turns a later page of the top line back first, as on the project
+	// list: with no query it would hide or quit the surface at once.
+	if key.Matches(msg, m.keys.Back) && m.barTurned() {
+		m.barTurn = 0
+		return m, nil
+	}
 	res, cmd := m.agents.key(m.surface(), msg)
 	switch {
 	case res.leave:
 		return m, m.leave()
 	case res.close != nil:
 		a := res.close.agent
-		return m.closeRow(res.close.project.Name, core.CloseRow{Agent: a.Ref, Panel: a.Panel}, harnessOf(a), false)
+		return m.closeRow(res.close.project.Name, core.CloseRow{Agent: a.Ref, Panel: a.Panel}, agentLabel(*res.close), false)
 	case !res.rest:
 		return m, cmd
 	}
@@ -769,6 +775,9 @@ func goAgent(c *core.Core, p core.Project, agent revier.AgentView, errands int) 
 // project pane gives it.
 func (al *agentList) pane(sf surface, mi *mirror, now time.Time, rows int) string {
 	it, ok := al.selected()
+	if !ok && len(al.list.Items()) == 0 {
+		return hang("", "Enter on a project in the project list opens it, and its agents show here.", sf.pane, sf.theme.NameDim)
+	}
 	if !ok {
 		return ""
 	}
@@ -792,8 +801,14 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 		b.WriteString("\n")
 	}
 
-	b.WriteString(clipTo(th.Label.Render(pad("Agent", detailLabelWidth))+th.Header.Render(it.text), w))
-	b.WriteString("\n")
+	// What the agent is on is said whole, wrapped under itself: the row cuts
+	// it, and this is where it is read. A harness's name says nothing it is
+	// on, and is as dim here as on the row.
+	what := th.Header
+	if !it.says {
+		what = th.NameDim
+	}
+	line("Agent", it.text, what)
 	b.WriteString(th.Border.Render(strings.Repeat("─", w)))
 	b.WriteString("\n")
 
@@ -816,7 +831,7 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 	}
 	b.WriteString(pathLine(th, "Path", config.ContractHome(path), w, th.Path))
 	if it.project.GitURL != "" {
-		line("Git URL", it.project.GitURL, th.Path)
+		b.WriteString(pathLine(th, "Git URL", it.project.GitURL, w, th.Path))
 	}
 	// The row stays closed, as the project pane's does, so many tags cannot
 	// push the mirror off a pane that does not scroll; the project pane opens
@@ -858,8 +873,17 @@ func (al *agentList) totals() map[revier.Status]int {
 	return counts
 }
 
-// help is the footer on the agent list.
-func (al *agentList) help(k keyMap) []key.Binding {
+// help is the footer on the agent list. An empty list has no agent for
+// enter or del to act on; where the tag filter is why it is empty, the key
+// that changes it stays.
+func (al *agentList) help(k keyMap, filtered bool) []key.Binding {
+	if len(al.list.VisibleItems()) == 0 {
+		keys := []key.Binding{helpKey("esc", "clear/quit")}
+		if filtered {
+			keys = append(keys, k.Filter)
+		}
+		return append(keys, k.Quit)
+	}
 	return []key.Binding{
 		helpKey("enter", "go to agent"),
 		helpKey("esc", "clear/quit"),

@@ -60,6 +60,7 @@ type projectScreen struct {
 	formAt   int                // the target the form changes, or one past the last for a new one
 	dropping bool               // whether the tag or target under the cursor waits on a y to be deleted
 	hints    map[string]string  // what each tag edit suggests means, as tags.md says it
+	lines    map[int]int        // the row drawn on each body line, for a click
 }
 
 func newProjectScreen(th theme.Theme) projectScreen {
@@ -82,7 +83,7 @@ func (m Model) openProject() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if err := m.proj.open(p, m.usable); err != nil {
-		m.err = err
+		m.err = fail("edit", p.Name, err)
 		return m, nil
 	}
 	m.err = nil
@@ -243,9 +244,6 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (projectResult, tea.Cmd) 
 // startEdit types a value in place on the cursor's row: a field's, a tag's,
 // or the key=value of a new tag.
 func (ps *projectScreen) startEdit(sf surface, value string) tea.Cmd {
-	// As wide as the row leaves it, so a long path scrolls under the
-	// cursor instead of running off the right edge, typed blind.
-	ps.edit.SetWidth(max(sf.list-lipgloss.Width(cursor(sf.theme, true))-configLabelWidth-1, 8))
 	ps.edit.SetValue(value)
 	ps.edit.CursorEnd()
 	ps.suggest(sf)
@@ -294,13 +292,13 @@ func (ps *projectScreen) suggestion(th theme.Theme, w int) string {
 	}
 	hints := []keyHint{{"tab", plain.Line(word)}}
 	if n := len(ps.edit.MatchedSuggestions()); n > 1 {
-		hints = append(hints, keyHint{"↑↓", fmt.Sprintf("%d others", n-1)})
+		hints = append(hints, keyHint{"↑↓", core.Count(n-1, "other")})
 	}
 	line := strings.Repeat(" ", 2+configLabelWidth) + keyHints(th, hints...)
 	if meaning := ps.hints[word]; meaning != "" {
 		line += th.Meta.Render("  " + plain.Line(meaning))
 	}
-	return clipTo(line, w) + "\n"
+	return ellipsis(line, w) + "\n"
 }
 
 // editKey is a press while a field is typed. Enter writes it, Esc leaves it
@@ -365,13 +363,19 @@ func (ps *projectScreen) writeTags(sf surface, set []core.Tag, remove []string) 
 }
 
 // saveField writes a field's value to the project file. The name is the
-// file's own, so a new one moves the file.
+// file's own, so a new one moves the file. A new name or path is refused
+// while the project's clone runs (stillCloning).
 func (ps *projectScreen) saveField(sf surface, f projectField, value string) projectResult {
-	if f == projName {
-		return ps.rename(sf, revier.ProjectName(value))
-	}
 	if value == ps.value(f) {
 		return projectResult{}
+	}
+	if f != projGitURL {
+		if err := stillCloning(sf.cloning, ps.name); err != nil {
+			return projectResult{err: err}
+		}
+	}
+	if f == projName {
+		return ps.rename(sf, revier.ProjectName(value))
 	}
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.SetProjectValue(p.File, projectFieldKeys[f], value, sf.usable)
@@ -496,21 +500,18 @@ func (ps *projectScreen) drop(sf surface, msg keyPress) projectResult {
 	return res
 }
 
-// dropPrompt is the delete question for the tag or target under the cursor.
-func (ps *projectScreen) dropPrompt(th theme.Theme) string {
-	question := ""
-	if tag, ok := ps.tagRow(); ok {
-		question = fmt.Sprintf("delete tag %q?", tag)
-	}
+// dropPrompt is the delete question for the tag or target under the cursor,
+// w columns wide.
+func (ps *projectScreen) dropPrompt(th theme.Theme, w int) string {
 	if i, ok := ps.targetRow(); ok {
 		pt := ps.text.Targets[i]
-		question = fmt.Sprintf("delete target %q?", pt.Target.Name)
 		if pt.Source == config.Overridden {
-			question = fmt.Sprintf("drop this project's changes to target %q?", pt.Target.Name)
+			return dropLine(th, "drop this project's changes to target ", string(pt.Target.Name), "?", w)
 		}
+		return dropLine(th, "delete target ", string(pt.Target.Name), "?", w)
 	}
-	return th.Attention.Render(" "+question+"  ") +
-		keyHints(th, keyHint{"y", "delete"}, keyHint{"any other key", "keep"})
+	tag, _ := ps.tagRow()
+	return dropLine(th, "delete tag ", tag, "?", w)
 }
 
 // help is the footer on the project screen.
@@ -545,21 +546,24 @@ func sourceNote(s config.Source) string {
 
 // screen stands in the list's place while the screen is up, and the line the
 // cursor is on, which the body keeps in view.
-func (ps *projectScreen) screen(sf surface) (string, int) {
+func (ps *projectScreen) screen(sf surface, hover int) (string, int) {
 	th := sf.theme
 	w := sf.list
 	var b strings.Builder
 	at := 0
+	ps.lines = map[int]int{}
 	row := func(r int, label, value, note string, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
 		sel := ps.row == r && !ps.tform.open
+		line := strings.Count(b.String(), "\n")
+		ps.lines[line] = r
 		if sel {
-			at = strings.Count(b.String(), "\n")
+			at = line
 		}
-		b.WriteString(settingLine(th, sel, label, value, note, w, isKey) + "\n")
+		b.WriteString(settingLine(th, sel, r == hover, label, value, note, w, isKey) + "\n")
 	}
 	info := func(label, value string) {
-		b.WriteString(clipTo(th.Path.Render("  ")+th.Label.Render(pad(label, configLabelWidth))+th.NameDim.Render(value), w) + "\n")
+		b.WriteString(ellipsis(th.Path.Render("  ")+th.Label.Render(pad(label, configLabelWidth))+th.NameDim.Render(value), w) + "\n")
 	}
 
 	// The first section's air is the blank line over the screen.
@@ -571,11 +575,14 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		projGitURL: "where Enter clones a missing directory from",
 	}
 	for r, f := range ps.fields() {
-		value := ps.value(f)
-		if ps.edit.Focused() && ps.row == r {
-			value = inputView(ps.edit)
+		value, note := ps.value(f), notes[f]
+		switch {
+		case ps.edit.Focused() && ps.row == r:
+			value, note = typedSetting(th, ps.edit, note, w)
+		case f == projPath:
+			value, note = pathSetting(th, value, note, w)
 		}
-		row(r, labels[f], value, notes[f], false)
+		row(r, labels[f], value, note, false)
 	}
 	if l := ps.text.Remote; l != nil {
 		info("Host", l.Host)
@@ -595,8 +602,15 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		at = strings.Count(b.String(), "\n") + line
 		b.WriteString(strings.Join(lines, "\n") + "\n")
 	}
+	targets := make([]revier.Target, len(ps.text.Targets))
+	targetNotes := make([]string, len(ps.text.Targets))
 	for i, pt := range ps.text.Targets {
-		row(base+i, keyLabel(pt.Target.Key), string(pt.Target.Name), sourceNote(pt.Source)+" · "+describeTarget(pt.Target), true)
+		targets[i] = pt.Target
+		targetNotes[i] = sourceNote(pt.Source) + " · " + describeTarget(pt.Target)
+	}
+	names := targetNames(th, targets, targetNotes, w)
+	for i, pt := range ps.text.Targets {
+		row(base+i, keyLabel(pt.Target.Key), names[i], targetNotes[i], true)
 		if ps.tform.open && ps.formAt == i {
 			form()
 		}
@@ -607,24 +621,31 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 	}
 
 	b.WriteString(screenHeading(th, "Tags", w))
-	typed := func(r int, value string) string {
+	typed := func(r int, value, note string) (string, string) {
 		if ps.edit.Focused() && ps.row == r {
-			return inputView(ps.edit)
+			return typedSetting(th, ps.edit, note, w)
 		}
-		return value
+		return value, note
 	}
+	// The line under a tag typed is the one the body keeps in view, so the
+	// row's suggestion is not drawn under the screen's last line.
 	suggested := func(r int) {
 		if ps.edit.Focused() && ps.row == r {
-			b.WriteString(ps.suggestion(th, w))
+			if line := ps.suggestion(th, w); line != "" {
+				at = strings.Count(b.String(), "\n")
+				b.WriteString(line)
+			}
 		}
 	}
 	for i, tag := range ps.tagKeys() {
 		r := ps.addTargetRow() + 1 + i
+		value, note := typed(r, plain.Line(ps.text.Tags[tag]), "")
 		// A key as wide as the label column would run into its value.
-		row(r, ellipsis(plain.Line(tag), configLabelWidth-1), typed(r, plain.Line(ps.text.Tags[tag])), "", false)
+		row(r, ellipsis(plain.Line(tag), configLabelWidth-1), value, note, false)
 		suggested(r)
 	}
-	row(ps.addTagRow(), "+", typed(ps.addTagRow(), "add a tag"), "type key=value", true)
+	value, note := typed(ps.addTagRow(), "add a tag", "type key=value")
+	row(ps.addTagRow(), "+", value, note, true)
 	suggested(ps.addTagRow())
 
 	if len(ps.text.Vars) > 0 {
@@ -636,19 +657,29 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 	return b.String(), at
 }
 
+// rowAt is the row drawn on a body line. A form, a value being typed and a
+// delete question hold the screen, so no row takes a click while one is up.
+func (ps *projectScreen) rowAt(line int) (int, bool) {
+	if ps.edit.Focused() || ps.tform.open || ps.dropping {
+		return 0, false
+	}
+	r, ok := ps.lines[line]
+	return r, ok
+}
+
+// unset is what a settings row with an empty value shows.
+const unset = "none"
+
 // settingLine is one row of a settings screen: the cursor, the label, the
-// value and a note, lit across the width when the cursor is on it. isKey is
+// value and a note, lit across the width when the cursor is on it, and a step
+// below that when the pointer is (over). isKey is
 // a label column that holds a key or the "+" of an add row rather than a
 // name, which is drawn as every key hint is. An empty value says none, so the
 // note after it does not read as the value; a row with no note, a tag, shows
-// its value as it is, since a tag's value can be the word none.
-func settingLine(th theme.Theme, sel bool, label, value, note string, w int, isKey bool) string {
-	style := func(s lipgloss.Style) lipgloss.Style {
-		if sel {
-			return th.OnSelection(s)
-		}
-		return s
-	}
+// its value as it is, since a tag's value can be the word none. A note the
+// row would cut to a fragment is left out.
+func settingLine(th theme.Theme, sel, over bool, label, value, note string, w int, isKey bool) string {
+	style := rowStyle(th, sel, over)
 	labelStyle := th.Label
 	if isKey {
 		labelStyle = th.Help
@@ -658,13 +689,59 @@ func settingLine(th theme.Theme, sel bool, label, value, note string, w int, isK
 	}
 	valueText := style(th.ProjectName).Render(value)
 	if value == "" && note != "" {
-		valueText = style(th.NameDim).Render("none")
+		valueText = style(th.NameDim).Render(unset)
 	}
 	line := cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
-	if note != "" {
+	if note != "" && !fragment(note, w-lipgloss.Width(line)-2) {
 		line += style(th.Path).Render("  " + note)
 	}
-	return fill(clipTo(line, w), w, style)
+	return fill(ellipsis(line, w), w, style)
+}
+
+// minNote is the fewest cells of a cut note a row shows, its ellipsis
+// included.
+const minNote = 6
+
+// fragment reports a note that room cells would cut to fewer than minNote: a
+// letter or two of it names nothing, so the row drops it.
+func fragment(note string, room int) bool {
+	return room < min(lipgloss.Width(note), minNote)
+}
+
+// pathSetting is the value and note of a settings row that shows a path:
+// the path with the home folded and its middle cut, as the list shows it,
+// and its note only when the note fits whole beside it.
+func pathSetting(th theme.Theme, path, note string, w int) (string, string) {
+	room := w - lipgloss.Width(cursor(th, true)) - configLabelWidth
+	path = elide(config.ContractHome(path), room)
+	if lipgloss.Width(path)+2+lipgloss.Width(note) > room {
+		note = ""
+	}
+	return path, note
+}
+
+// typedSetting is the value of a settings row typed in place, with the note
+// that keeps its place beside it after typedGap: none when the value needs
+// the room. The note is in the value, so settingLine adds no gap of its own.
+func typedSetting(th theme.Theme, in textinput.Model, note string, w int) (string, string) {
+	return typedSettingNote(th, in, note, th.Path, w)
+}
+
+// typedSettingNote is typedSetting with the note drawn in noteStyle: a
+// problem with what is typed is said in the note's place.
+func typedSettingNote(th theme.Theme, in textinput.Model, note string, noteStyle lipgloss.Style, w int) (string, string) {
+	width, keep := typedWidth(w-lipgloss.Width(cursor(th, true))-configLabelWidth, note)
+	// A field that offers suggestions keeps its width: the one offered is
+	// drawn in it, after the text.
+	if !in.ShowSuggestions {
+		width = fitted(in, width)
+	}
+	style := rowStyle(th, true, false)
+	value := typedView(in, width, style)
+	if keep {
+		value += style(noteStyle).Render(typedGap + note)
+	}
+	return value, ""
 }
 
 // nameButton is the project's name at the top of the pane, drawn as a bar
@@ -677,20 +754,24 @@ func (m Model) nameButton(name revier.ProjectName, w int) string {
 	if m.over.kind == hoverName {
 		label, keys = th.OnHover(label), th.OnHover(keys)
 	}
-	text, hint := m.nameButtonText(name)
+	text, hint := m.nameButtonText(name, w)
 	return clipTo(th.Label.Render(pad("Project", nameButtonStart))+label.Render(text)+keys.Render(hint), w)
 }
 
 // nameButtonText is the button's two runs, the name and the key hint after
-// it. The width the pointer is matched against is read off the same text,
-// so the two cannot disagree. The built-in has no file to edit, and says so
-// where the key would stand.
-func (m Model) nameButtonText(name revier.ProjectName) (text, hint string) {
-	if m.isAssistant(name) {
-		return " " + string(name) + " ", "built in, in no file "
-	}
+// it, in a line w wide. A name too long for the line is cut and marked, so
+// the hint keeps its place: a name cut with no mark reads as the whole name.
+// The width the pointer is matched against is read off the same text, so the
+// two cannot disagree. The built-in has no file to edit, and says so where
+// the key would stand.
+func (m Model) nameButtonText(name revier.ProjectName, w int) (text, hint string) {
 	edit := m.keys.Edit.Help()
-	return " " + string(name) + " ", edit.Desc + " " + edit.Key + " "
+	hint = edit.Desc + " " + edit.Key + " "
+	if m.isAssistant(name) {
+		hint = "built in, in no file "
+	}
+	room := w - nameButtonStart - lipgloss.Width(hint) - 2 // the spaces around the name
+	return " " + ellipsis(string(name), room) + " ", hint
 }
 
 // nameButtonStart is the column the button starts on: the label column less
@@ -698,8 +779,8 @@ func (m Model) nameButtonText(name revier.ProjectName) (text, hint string) {
 // under it.
 const nameButtonStart = detailLabelWidth - 1
 
-// nameButtonWidth is the columns the button takes.
-func (m Model) nameButtonWidth(name revier.ProjectName) int {
-	text, hint := m.nameButtonText(name)
+// nameButtonWidth is the columns the button takes in a line w wide.
+func (m Model) nameButtonWidth(name revier.ProjectName, w int) int {
+	text, hint := m.nameButtonText(name, w)
 	return lipgloss.Width(text + hint)
 }

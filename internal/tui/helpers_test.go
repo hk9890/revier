@@ -619,6 +619,10 @@ func configRoot(t *testing.T, text string) string {
 
 func screen(m tui.Model) string { return strings.Join(lines(m), "\n") }
 
+// oneLine is the screen with every run of blanks and line breaks as one
+// space, so a sentence wrapped at its spaces reads whole.
+func oneLine(m tui.Model) string { return strings.Join(strings.Fields(screen(m)), " ") }
+
 // rewritten writes text as config.toml while the surface is away, as the
 // assistant beside it does, and is the surface once the focus is back and
 // the files are read again.
@@ -843,6 +847,29 @@ func clickAt(m tui.Model, x, y int) tui.Model {
 	return m
 }
 
+// cellOf is the terminal cell where text is first drawn on the surface.
+func cellOf(t *testing.T, m tui.Model, text string) (x, y int) {
+	t.Helper()
+	mr, _ := margins(m)
+	for i, line := range lines(m) {
+		if col := column(line, text); col >= 0 {
+			return col, mr + i
+		}
+	}
+	t.Fatalf("no line holds %q:\n%s", text, screen(m))
+	return 0, 0
+}
+
+// cursorOn is the line of the surface the cursor bar is on.
+func cursorOn(m tui.Model) string {
+	for _, line := range lines(m) {
+		if strings.Contains(line, "▌") {
+			return line
+		}
+	}
+	return ""
+}
+
 // margins reads the frame's margin off the rendered surface: the rows above
 // its top border and the columns left of it.
 func margins(m tui.Model) (rows, cols int) {
@@ -883,7 +910,9 @@ func saved(t *testing.T, root, name string, minute int, projects ...session.Proj
 	return s
 }
 
-// fullShutdownPlanned opens the wizard on a full shutdown and shows its plan.
+// fullShutdownPlanned opens the wizard on a full shutdown, shows its plan and
+// moves the cursor to the shutdown: a plan that ends a busy agent starts it
+// on Cancel.
 // The model has no close wait, and the shutdown lists the hosts once after
 // its steps, so a window that refuses to close is found still open.
 func fullShutdownPlanned(t *testing.T, c *core.Core, projects []core.Project, root string) tui.Model {
@@ -891,7 +920,8 @@ func fullShutdownPlanned(t *testing.T, c *core.Core, projects []core.Project, ro
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+q")
 	m, cmd := press(m, "enter")
-	return run(m, cmd)
+	m, _ = press(run(m, cmd), "up")
+	return m
 }
 
 // shutDownOnRecord is the full shutdown the state under root records, nil
@@ -1068,4 +1098,170 @@ charlie = "third-value-of-many"
 delta = "fourth-value-of-many"
 echo = "fifth-value-of-many"
 foxtrot = "sixth-value-of-many"
+`
+
+// fits reports a line wider than the terminal, which the terminal would cut
+// with no mark.
+func fits(t *testing.T, m tui.Model, w int) {
+	t.Helper()
+	for i, l := range lines(m) {
+		if lipgloss.Width(l) > w {
+			t.Errorf("line %d is %d wide, over %d: %q", i, lipgloss.Width(l), w, l)
+		}
+	}
+}
+
+// configOn moves the config screen's cursor down to the row that holds text.
+func configOn(t *testing.T, m tui.Model, text string) tui.Model {
+	t.Helper()
+	for range 60 {
+		if strings.Contains(selectedRow(t, m), text) {
+			return m
+		}
+		m, _ = press(m, "down")
+	}
+	t.Fatalf("no row of the config screen holds %q:\n%s", text, screen(m))
+	return m
+}
+
+// countedWorld is one running project at path, with an agent in each of
+// statuses, surveyed on a terminal wide enough for the pane. The path is the
+// test's because it sets the project column's width, and with it the room
+// the counts beside it have.
+func countedWorld(t *testing.T, path string, statuses []revier.Status) tui.Model {
+	t.Helper()
+	rt := hosttest.NewRuntime("rt")
+	var probes []revier.AgentProbe
+	var panels []revier.Panel
+	for i, s := range statuses {
+		marker := fmt.Sprintf("agent-%d", i)
+		probes = append(probes, &hosttest.FakeProbe{Harness: "claude", Marker: marker,
+			State: revier.AgentState{Harness: "claude", Status: s, Activity: marker + " task"}})
+		panels = append(panels, revier.Panel{ID: revier.PanelID(fmt.Sprint(i + 1)), Kind: revier.PanelTool, Title: "claude " + marker})
+	}
+	projects := core.Prepare([]revier.Project{{Name: "duo", Path: path, Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "session:duo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:duo$"}}},
+	}}})
+	rt.Add("session:duo", "kitty", panels...)
+	c := &core.Core{Runtime: rt, View: rt, Probes: probes}
+	return resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+}
+
+func fileWorld(t *testing.T, names ...string) (*hosttest.FakeRuntime, tui.Model, string) {
+	t.Helper()
+	rt := hosttest.NewRuntime("rt")
+	c := &core.Core{Runtime: rt, View: rt}
+	projects, dir := onDisk(t, names, nil, nil)
+	return rt, resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20), dir
+}
+
+// filterButtonCell is a terminal cell on the filter button, at the end of
+// the query line.
+func filterButtonCell(t *testing.T, m tui.Model) (x, y int) {
+	t.Helper()
+	line := query(m)
+	at := strings.LastIndex(line, "filter")
+	if at < 0 {
+		t.Fatalf("query line = %q, want the filter button on it", line)
+	}
+	mr, _ := margins(m)
+	return lipgloss.Width(line[:at]), mr + 2
+}
+
+// filterScreen is the surface with the filter screen opened by its key and
+// the expression it opened with deleted.
+func filterScreen(m tui.Model) tui.Model {
+	m, _ = press(m, "alt+f")
+	return clearField(m)
+}
+
+// listedName reports whether the project list shows a row of the project.
+func listedName(m tui.Model, name string) bool {
+	return strings.Contains(listColumn(m), name)
+}
+
+// machinesWorld is a surface whose config.toml is text, over an ssh
+// configuration of sshHosts, where each host is the fake remote of its name.
+func machinesWorld(t *testing.T, text, sshHosts string, remotes map[string]*hosttest.FakeRemote) (tui.Model, string) {
+	t.Helper()
+	root := configRoot(t, text)
+	sshConfig := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(sshConfig, []byte(sshHosts), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REVIER_SSH_CONFIG", sshConfig)
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), NewRemote: func(host string) revier.Remote {
+		if r, ok := remotes[host]; ok {
+			return r
+		}
+		r := hosttest.NewRemote(host)
+		r.Revier = "0.21.0"
+		return r
+	}}
+	return resize(refreshed(t, c, nil, stateWith(t, nil), nil), 80, 20), root
+}
+
+// taggedWorld is a surface over four tagged projects: alpha and beta are
+// work, gamma and delta private. An agent in gamma waits for the user, and
+// one in delta is at rest. config.toml holds the shared targets and the
+// filter given as [filter] default, and tags.md is taggedDoc. It returns the
+// configuration root too.
+func taggedWorld(t *testing.T, filter string) (tui.Model, string) {
+	t.Helper()
+	return taggedWorldAt(t, filter, "")
+}
+
+// taggedWorldAt is taggedWorld started on the project called start, as from
+// its directory.
+func taggedWorldAt(t *testing.T, filter string, start revier.ProjectName) (tui.Model, string) {
+	t.Helper()
+	text := sharedTargets
+	if filter != "" {
+		text += "\n[filter]\ndefault = \"" + filter + "\"\n"
+	}
+	root := configRoot(t, text)
+	if err := os.WriteFile(config.TagDocFile(root), []byte(taggedDoc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := config.ProjectsDir(root)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, tags := range map[string]string{
+		"alpha": "type = \"work\"\nlang = \"go\"\n",
+		"beta":  "type = \"work\"\nlang = \"rust\"\n",
+		"gamma": "type = \"private\"\n",
+		"delta": "type = \"private\"\n",
+	} {
+		body := "path = \"/tmp/" + name + "\"\n\n[tags]\n" + tags
+		if err := os.WriteFile(filepath.Join(dir, name+".toml"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, projects, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:gamma", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "asking"})
+	rt.Add("session:delta", "kitty", revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "resting"})
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{
+		&hosttest.FakeProbe{Harness: "claude", Marker: "asking", State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention, Activity: "needs a decision"}},
+		&hosttest.FakeProbe{Harness: "claude", Marker: "resting", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Activity: "done for now"}},
+	}}
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), start).StaticCursors())
+	return resize(survey(m), 140, 40), root
+}
+
+const taggedDoc = `---
+type:
+  description: Who the work is for.
+  values:
+    work: For the employer.
+lang:
+  description: The language it is written in.
+---
+
+Select type=work for the employer's projects.
 `

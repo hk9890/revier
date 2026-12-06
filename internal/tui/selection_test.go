@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/tui"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // leftAction is what the left button does: go down, move held, or come up.
@@ -233,5 +234,18 @@ func TestEscDropsTheSelection(t *testing.T) {
 	}
 	if strings.Contains(footer(m), "Copied") {
 		t.Errorf("footer = %q, want nothing copied", footer(m))
+	}
+}
+
+// What an agent's mirror shows is the agent's text, and a copy keeps it as it
+// is: a table's borders and a rule line too. Only the surface's own frame is
+// left behind.
+func TestACopyOfTheMirrorKeepsTheAgentsRulesAndBorders(t *testing.T) {
+	table := "table\n┌───┬───┐\n│ a │ b │\n└───┴───┘\n──────────"
+	m, _, _ := listedWorld(t, 160, 30, listed{project: "alpha", status: revier.StatusRunning, on: "one", screen: table})
+	x, y := cellOf(t, m, "table")
+	m = dragged(m, x, y, x+30, y+4)
+	if got := m.Selected(); got != table {
+		t.Errorf("copied %q, want the agent's text whole %q", got, table)
 	}
 }

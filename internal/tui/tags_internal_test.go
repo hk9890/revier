@@ -9,14 +9,6 @@ import (
 	"github.com/hk9890/revier/internal/theme"
 )
 
-func tagList(pairs ...string) []core.Tag {
-	var out []core.Tag
-	for i := 0; i < len(pairs); i += 2 {
-		out = append(out, core.Tag{Key: pairs[i], Value: pairs[i+1]})
-	}
-	return out
-}
-
 // Tags that fit are all shown, even where the room a "+N more" would need
 // after the first is not there; a first tag with no room left for any of it
 // is not counted as shown.

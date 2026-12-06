@@ -7,6 +7,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -307,5 +308,45 @@ func TestAPressOnAnAgentRowThatIsGoneDoesNothing(t *testing.T) {
 	}
 	if len(rt.PanelFocuses) != 0 {
 		t.Errorf("panel focuses = %v, want none", rt.PanelFocuses)
+	}
+}
+
+// A pane that holds more than a short terminal shows says so on its last
+// line: a pane that ends on a blank line between two sections reads as a
+// pane with nothing more. A pane that shows all it holds says nothing.
+func TestAPaneThatHoldsMoreSaysSoOnItsLastLine(t *testing.T) {
+	_, m := agentWorld(t)
+	more := theme.Default().Glyphs.More + " more"
+
+	short := strings.Split(pane(resize(m, 140, 12)), "\n")
+	if last := short[len(short)-1]; last != more {
+		t.Errorf("last pane line = %q, want %q:\n%s", last, more, strings.Join(short, "\n"))
+	}
+	if all := pane(resize(m, 140, 40)); strings.Contains(all, more) {
+		t.Errorf("pane = %q, want no %q: it shows all it holds", all, more)
+	}
+}
+
+// A pane the cursor scrolled to its last row says nothing more: only the
+// blank lines it ends on are below. Scrolled back to its top, it says more.
+func TestAPaneScrolledToItsLastRowSaysNoMore(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	var targets []revier.Target
+	for _, n := range []revier.TargetName{"home", "t1", "t2", "t3", "t4", "t5", "t6"} {
+		targets = append(targets, revier.Target{Name: n, Home: n == "home", Runtime: &revier.Realization{
+			Name: "s-" + string(n), Launch: []string{"x"}, Match: revier.Match{Title: "^s-" + string(n) + "$"}}})
+	}
+	projects := core.Prepare([]revier.Project{{Name: "demo", Path: t.TempDir(), Targets: targets}})
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 140, 8)
+	more := theme.Default().Glyphs.More + " more"
+
+	m, _ = press(m, "alt+t")
+	m, _ = press(m, "end")
+	if p := pane(m); strings.Contains(p, more) || !strings.Contains(p, "t6") {
+		t.Errorf("pane = %q on its last row, want t6 shown and no %q", p, more)
+	}
+	m, _ = press(m, "home")
+	if p := strings.Split(pane(m), "\n"); p[len(p)-1] != more {
+		t.Errorf("pane = %q on its first row, want %q last", strings.Join(p, "\n"), more)
 	}
 }

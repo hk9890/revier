@@ -68,7 +68,7 @@ func TestTUIClonesAfterItsStartDirectoryWasRemoved(t *testing.T) {
 	startedInRemovedWorktree(t)
 
 	missing := filepath.Join(t.TempDir(), "checkout")
-	cloned, err := checkout.Ensure(revier.Project{Name: "demo", Path: missing, GitURL: origin}, io.Discard)
+	cloned, err := checkout.Ensure(t.Context(), revier.Project{Name: "demo", Path: missing, GitURL: origin}, io.Discard)
 	if err != nil || !cloned {
 		t.Fatalf("Ensure = %v, %v; want a clone", cloned, err)
 	}

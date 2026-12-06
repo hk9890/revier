@@ -304,6 +304,18 @@ func TestALongPathKeepsItsStartAndItsEnd(t *testing.T) {
 	}
 }
 
+// The path line holds the path alone, so it is cut to the row's edge and not
+// to the name column: cut to that, it lost directories as the first agent's
+// count came and got them back as the last went.
+func TestThePathLineKeepsItsCutAsAgentsComeAndGo(t *testing.T) {
+	path := "/p/" + strings.Repeat("deeply-nested/", 6) + "checkout"
+	without := rows(countedWorld(t, path, nil))[1]
+	with := rows(countedWorld(t, path, []revier.Status{revier.StatusIdle}))[1]
+	if strings.TrimSpace(with) != strings.TrimSpace(without) || !strings.Contains(with, "…") {
+		t.Errorf("path line = %q with an agent, %q without, want them alike and cut", with, without)
+	}
+}
+
 // Each column means one thing: the mark says the project is open, and the
 // agents are counted by state on the right. The pane's agent row says the
 // state by its glyph too.
@@ -397,31 +409,30 @@ func TestTheListStopsAtItsTableWidth(t *testing.T) {
 	}
 }
 
-// The agent column gives way in steps as the list narrows, and the project
-// column only after it: the count goes first, then the glyph, and only then
-// is the name cut.
-func TestTheAgentColumnGivesWayBeforeTheProjectColumn(t *testing.T) {
+// A row keeps its needs-you count at every width, and the name is cut for
+// it: the count is what says the project needs you, and a row that dropped
+// it said nothing of that.
+func TestANarrowRowKeepsItsNeedsYouCountAndCutsTheName(t *testing.T) {
 	g := theme.Default().Glyphs
 	for _, tc := range []struct {
-		width               int
-		count, glyph, whole bool
+		width int
+		whole bool
 	}{
-		{41, true, true, true},    // room for everything
-		{40, false, true, true},   // the count goes
-		{38, false, false, true},  // the glyph goes, the name is whole
-		{35, false, false, false}, // only now is the name cut
+		{45, true},  // room for the name and the count
+		{40, false}, // the name is cut, the count stays
+		{30, false},
 	} {
 		c, projects := longNamedWorld(t)
 		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), tc.width, 20)
 		first := rows(m)[0]
-		if got := strings.Contains(first, g.NeedsYou+" 1"); got != tc.count {
-			t.Errorf("%d columns: count shown = %v, want %v: %q", tc.width, got, tc.count, first)
-		}
-		if got := strings.Contains(first, g.NeedsYou); got != tc.glyph {
-			t.Errorf("%d columns: glyph shown = %v, want %v: %q", tc.width, got, tc.glyph, first)
+		if !strings.Contains(first, g.NeedsYou+" 1") {
+			t.Errorf("%d columns: row = %q, want the needs-you count", tc.width, first)
 		}
 		if got := strings.Contains(first, longName); got != tc.whole {
 			t.Errorf("%d columns: whole name shown = %v, want %v: %q", tc.width, got, tc.whole, first)
+		}
+		if !tc.whole && !strings.Contains(first, "…") {
+			t.Errorf("%d columns: row = %q, want the cut name marked", tc.width, first)
 		}
 	}
 }
@@ -576,4 +587,22 @@ func TestARunningRowDoesNotNameItsOpenTargets(t *testing.T) {
 		}
 	}
 	t.Errorf("pane = %q, want the editor running, so the row had a target to leave out", body)
+}
+
+// A list that scrolls ends on a whole row at every terminal height: a row cut
+// at the bottom is a name with no path under it, which reads as a project
+// with no checkout. The lines left over stand blank above the footer.
+func TestAListThatScrollsEndsOnAWholeRow(t *testing.T) {
+	_, _, c, projects := world(t, 30)
+	for _, h := range []int{19, 20} {
+		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 60, h)
+		body := rows(m)
+		body = body[:len(body)-1] // the footer
+		for len(body) > 0 && body[len(body)-1] == "" {
+			body = body[:len(body)-1]
+		}
+		if last := body[len(body)-1]; !strings.Contains(last, "/p/project-") {
+			t.Errorf("height %d: the list ends on %q, want a path line:\n%s", h, last, screen(m))
+		}
+	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/curtain"
 	"github.com/hk9890/revier/internal/session"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -76,8 +77,11 @@ type shutdown struct {
 	record   *app.ShutdownRecord // the record of the close that runs, which app.Close writes only for a whole shutdown
 	saved    string              // what the save before the close came to
 	closed   core.Closed
-	quitting bool   // a full shutdown is done: the surface quits on the next key or the wait
-	back     dialog // the screen the wizard was opened from, which Esc returns to
+	// waitEnded is a cancel that came after the last step was walked: it
+	// ended only the wait, so what was still listed open may yet close.
+	waitEnded bool
+	quitting  bool   // a full shutdown is done: the surface quits on the next key or the wait
+	back      dialog // the screen the wizard was opened from, which Esc returns to
 
 	// one is a close del or alt+del asked for (close.go): of the project,
 	// or of its row when pick is set. It starts at the confirm step, or runs
@@ -119,13 +123,17 @@ type shutdownMsg struct {
 
 var kindRows = []string{"Full shutdown: every project", "Project shutdown: one project"}
 
+// scopeRows are the choices of what of a project a shutdown closes. ask is
+// the confirm's question about it, with the project's name in place of %s:
+// the label spliced into a sentence read as "Shut down Only agents of alpha?".
 var scopeRows = []struct {
 	label string
+	ask   string
 	scope core.ShutdownScope
 }{
-	{"All: its targets and agents", core.ShutdownAll},
-	{"Only agents", core.ShutdownAgents},
-	{"Only targets: what holds no agent", core.ShutdownTargets},
+	{"All: its targets and agents", "Shut down everything of %s?", core.ShutdownAll},
+	{"Only agents", "Close the agents of %s?", core.ShutdownAgents},
+	{"Only targets: what holds no agent", "Close the targets of %s that hold no agent?", core.ShutdownTargets},
 }
 
 // openShutdown is the sessions screen's "shutdown" button, and alt+q there
@@ -325,8 +333,18 @@ func (m Model) planned(msg plannedMsg) (tea.Model, tea.Cmd) {
 		msg.whole != s.whole || msg.project != s.project || msg.scope != s.scope {
 		return m, nil
 	}
-	m.shut.planned, m.shut.plan = true, msg.plan
+	m.shut.planned, m.shut.plan, m.shut.row = true, msg.plan, confirmRow(msg.plan)
 	return m, nil
+}
+
+// confirmRow is the row the confirm step's cursor starts on: Cancel when the
+// plan ends an agent in a turn, as after the recheck, so that a quick Enter
+// keeps the agent; else the close.
+func confirmRow(plan []core.CloseStep) int {
+	if len(core.Busy(plan)) > 0 {
+		return 1
+	}
+	return 0
 }
 
 // shutRun saves the session when it changed and closes what the plan names.
@@ -381,7 +399,8 @@ func (m Model) shutRun(confirmed bool) (tea.Model, tea.Cmd) {
 	}
 	// The close goes first in the batch: run in order, as the tests run a
 	// batch, the wait would otherwise block on a channel nothing writes yet.
-	return m, tea.Batch(closing, waitProgress(progress), waitCurtain(run))
+	spin := m.startSpin()
+	return m, tea.Batch(closing, spin, waitProgress(progress), waitCurtain(run))
 }
 
 // closeAnswer is what a close came to, as the wizard reads it: the refusal
@@ -452,8 +471,8 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 	// unreached: it can only have ended the wait, so the result is that of a
 	// shutdown nobody cancelled, with what was still listed open, and a full
 	// one quits.
-	if len(s.unreached()) == 0 {
-		s.walk.cancelled = false
+	if s.walk.cancelled && len(s.unreached()) == 0 {
+		s.walk.cancelled, s.waitEnded = false, true
 	}
 	// A full shutdown leaves nothing to come back to: the surface says what
 	// it did and quits, the popup too, so the next start is a cold one that
@@ -529,6 +548,8 @@ func closeKey(c core.CloseStep) stepKey {
 func (m Model) shutdownTitle() string {
 	s := m.shut
 	switch {
+	case s.running && s.one:
+		return "Closing " + s.title() + ": wait until it ends"
 	case s.running:
 		return "Shutting down: wait until it ends"
 	case s.one:
@@ -547,7 +568,7 @@ func (m Model) shutdownTitle() string {
 	if s.whole {
 		return "Shut down every project?"
 	}
-	return "Shut down " + scopeRows[s.scope].label + " of " + string(s.project) + "?"
+	return fmt.Sprintf(scopeRows[s.scope].ask, s.project)
 }
 
 // shutdownScreen is the wizard's rows, in the list's place.
@@ -574,7 +595,8 @@ func (m Model) shutdownScreen() string {
 	case shutConfirm:
 		switch {
 		case s.running:
-			return say(th.Meta, s.walk.line())
+			// The footer says how to stop it.
+			return say(th.Meta, s.walk.now())
 		case !s.planned:
 			return say(th.Meta, "surveying")
 		case len(s.plan) == 0:
@@ -584,20 +606,36 @@ func (m Model) shutdownScreen() string {
 		if s.one {
 			run = m.closeVerb()
 		}
+		// The agents a close ends are said on a line of their own over the
+		// choices, where it wraps: in the choice's label a narrow list cut
+		// the count before its last words.
+		choices := []string{run, "Cancel"}
+		ask := ""
 		if busy := core.Busy(s.plan); len(busy) > 0 {
-			run += " anyway: " + core.Count(busyAgents(busy), "busy agent")
+			choices[0] += " anyway"
+			ask = say(th.Attention, busyAgents(busy)) + "\n"
 		}
-		rows = []string{run, "Cancel"}
+		ask += choiceRows(th, choices, s.row, w)
+		// With no pane beside the list, the plan the pane would show goes
+		// under the choices, a line a project.
+		if m.paneCols() == 0 {
+			ask += "\n\n" + shortPlan(th, s.plan, w)
+		}
+		return ask
 	case shutDone:
 		n, open, failed := s.closed.Counts()
 		if s.walk.cancelled {
 			open += len(s.unreached())
 		}
-		result := fmt.Sprintf("closed %d, %d still open", n, open)
+		result, style := fmt.Sprintf("closed %d, %d still open", n, open), th.Attention
 		if open == 0 && failed == 0 {
-			result = fmt.Sprintf("Shutdown complete: closed %d. It is safe to leave.", n)
+			result, style = fmt.Sprintf("Shutdown complete: closed %d. It is safe to leave.", n), th.Running
 		}
-		done := say(th.Running, result) + "\n" + say(th.Meta, s.saved)
+		done := say(style, result)
+		if s.waitEnded && open > 0 {
+			done += "\n" + say(th.Meta, "cancelled while waiting; they may still close")
+		}
+		done += "\n" + say(th.Meta, s.saved)
 		// What did not close, and what a cancel left, are said on the
 		// result's own rows, so the footer keeps the result's keys.
 		if failed > 0 {
@@ -614,66 +652,112 @@ func (m Model) shutdownScreen() string {
 	return choiceRows(th, rows, s.row, w)
 }
 
-func busyAgents(steps []core.CloseStep) int {
-	n := 0
-	for _, s := range steps {
-		n += len(s.BusyAgents())
+// shortPlan is the plan on a terminal too narrow for the pane: a line a
+// project, its name and the steps that close, and under it each agent the
+// close ends in a turn, by its state.
+func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
+	var lines []string
+	for i := 0; i < len(plan); {
+		project := plan[i].Project
+		var names []string
+		var busy []revier.AgentView
+		for ; i < len(plan) && plan[i].Project == project; i++ {
+			names = append(names, plan[i].Name())
+			busy = append(busy, plan[i].BusyAgents()...)
+		}
+		lines = append(lines, " "+hang(th.ProjectName.Render(string(project)+": "), strings.Join(names, ", "), w-1, th.Path))
+		for _, a := range busy {
+			lines = append(lines, "   "+th.ProjectName.Render(a.State.Harness)+" "+statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status)))
+		}
 	}
-	return n
+	return strings.Join(lines, "\n")
+}
+
+// busyAgents counts the agents a close would end in the pane's state words,
+// as "1 agent working, 2 agents waiting for you".
+func busyAgents(steps []core.CloseStep) string {
+	working, waiting := 0, 0
+	for _, s := range steps {
+		for _, a := range s.BusyAgents() {
+			if a.State.Status == revier.StatusRunning {
+				working++
+			} else {
+				waiting++
+			}
+		}
+	}
+	var says []string
+	if working > 0 {
+		says = append(says, core.Count(working, "agent")+" working")
+	}
+	if waiting > 0 {
+		says = append(says, core.Count(waiting, "agent")+" waiting for you")
+	}
+	return strings.Join(says, ", ")
 }
 
 // shutdownDetail is the pane: the plan to confirm, or what the shutdown came
-// to, one row a step, grouped by project.
+// to, one row a step, grouped by project. A plan or a walk taller than the
+// pane folds and counts its projects to fit, as a restore's does (fitPlan),
+// so what runs now, and the note under a plan, stay in view.
 func (m Model) shutdownDetail() string {
 	th, s := m.spun(), m.shut
 	w := m.paneCols() - paneChrome
 	var b strings.Builder
+	// fit writes the projects in the lines the pane has left over tail.
+	fit := func(blocks *stepBlocks, tail string, fromEnd bool) {
+		room := m.detail.Height() - lineCount(b.String()) - lineCount(tail)
+		b.WriteString(fitPlan(th, blocks.done(), room, w, fromEnd))
+		b.WriteString(tail)
+	}
 	// Until the wait after the closes has confirmed them, a step the walk
 	// asked to close is waited for, not closed.
-	closedRows := func(closed core.Closed, confirmed bool) revier.ProjectName {
-		var project revier.ProjectName
+	closedRows := func(blocks *stepBlocks, closed core.Closed, confirmed bool) {
 		for _, r := range closed {
-			project = projectLine(&b, th.ProjectName, project, r.Project, w)
-			op, rest := startOp(th, "closed"), ""
+			op, rest := doneOp(th, "closed"), ""
 			switch {
 			case r.Err != nil || r.Open || r.Action.Leaves():
 				op, rest = skipOp(th, "open"), r.Note()
 			case !confirmed:
-				op = keepOp(th, "waiting")
+				op = runOp(th, "waiting")
 			}
-			b.WriteString(planRow(op, th.ProjectName.Render(r.Name()), "", rest, th.PathMissing, w) + "\n")
+			blocks.add(r.Project, r.Name(), op, planRow(op, th.ProjectName.Render(r.Name()), "", rest, th.PathMissing, w), rest == "")
 		}
-		return project
 	}
 	switch {
 	case s.running:
 		// The steps done, then the one that runs: a host that hangs on a
-		// close is the step left on the screen.
+		// close is the step left on the screen, so a cut takes the first
+		// projects.
 		b.WriteString(paneHeading(th, "Closing", w))
-		project := closedRows(s.walk.closed, false)
+		blocks := newStepBlocks(th, w)
+		closedRows(blocks, s.walk.closed, false)
 		left := len(s.plan) - len(s.walk.closed)
 		p := s.walk.last
 		if p.Phase == core.PhaseClose && !p.Done {
-			projectLine(&b, th.ProjectName, project, p.Closed.Project, w)
-			b.WriteString(planRow(keepOp(th, "closing"), th.ProjectName.Render(p.Label), "", "", th.Path, w) + "\n")
+			op := runOp(th, "closing")
+			blocks.add(p.Closed.Project, p.Label, op, planRow(op, th.ProjectName.Render(p.Label), "", "", th.Path, w), false)
 			left--
 		}
+		tail := ""
 		switch {
 		case p.Phase == core.PhaseWait:
-			b.WriteString(hang("", "\n"+s.walk.waiting(), w, th.Meta) + "\n")
+			tail = hang("", "\n"+s.walk.waiting(), w, th.Meta) + "\n"
 		case left > 0:
-			b.WriteString(hang("", "\n"+core.Count(left, "step")+" to go", w, th.Meta) + "\n")
+			tail = hang("", "\n"+core.Count(left, "step")+" to go", w, th.Meta) + "\n"
 		}
+		fit(blocks, tail, true)
 	case s.step == shutDone:
 		b.WriteString(paneHeading(th, "Closed", w))
-		project := closedRows(s.closed, true)
-		if !s.walk.cancelled {
-			break
+		blocks := newStepBlocks(th, w)
+		closedRows(blocks, s.closed, true)
+		if s.walk.cancelled {
+			for _, step := range s.unreached() {
+				op := skipOp(th, "open")
+				blocks.add(step.Project, step.Name(), op, planRow(op, th.ProjectName.Render(step.Name()), "", "not reached", th.PathMissing, w), false)
+			}
 		}
-		for _, step := range s.unreached() {
-			project = projectLine(&b, th.ProjectName, project, step.Project, w)
-			b.WriteString(planRow(skipOp(th, "open"), th.ProjectName.Render(step.Name()), "", "not reached", th.PathMissing, w) + "\n")
-		}
+		fit(blocks, "", false)
 	case s.step == shutConfirm && s.planned:
 		header := "Shutdown plan"
 		if s.one {
@@ -683,9 +767,8 @@ func (m Model) shutdownDetail() string {
 		if len(s.plan) == 0 {
 			b.WriteString(hang("", "nothing is open", w, th.Meta) + "\n")
 		}
-		var project revier.ProjectName
+		blocks := newStepBlocks(th, w)
 		for _, step := range s.plan {
-			project = projectLine(&b, th.ProjectName, project, step.Project, w)
 			op, rest := planOp(th, "close"), ""
 			// A plan the busy guard handed back carries the steps its survey
 			// could not read, and those close nothing: the row says so rather
@@ -696,31 +779,102 @@ func (m Model) shutdownDetail() string {
 			case step.Action == core.CloseUnsupported:
 				op, rest = keepOp(th, "keep"), "its host cannot close it"
 			}
-			b.WriteString(planRow(op, th.ProjectName.Render(step.Name()), "", rest, th.PathMissing, w) + "\n")
-			for _, a := range step.Agents {
-				state := statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status))
-				b.WriteString(planRow("", th.ProjectName.Render(a.State.Harness), state, a.State.Activity, th.Path, w) + "\n")
+			state := func(a revier.AgentView) string {
+				return statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status))
 			}
+			// A step that closes one agent's own panel is that agent: its
+			// state goes on the step's row, which named it once already.
+			if own := ownAgent(step); own != nil && rest == "" {
+				blocks.add(step.Project, step.Name(), op, planRow(op, th.ProjectName.Render(step.Name()), state(*own), own.State.Activity, th.Path, w), false)
+				continue
+			}
+			rows := planRow(op, th.ProjectName.Render(step.Name()), "", rest, th.PathMissing, w)
+			for _, a := range step.Agents {
+				rows += "\n" + planRow("", th.ProjectName.Render(a.State.Harness), state(a), a.State.Activity, th.Path, w)
+			}
+			blocks.add(step.Project, step.Name(), op, rows, rest == "" && len(step.Agents) == 0)
 		}
+		// A path goes on lines of its own, broken after its slashes: inside
+		// the sentence it broke at a hyphen in a directory's name.
+		note := func(text, path, tail string) string {
+			out := hang("", "\n"+text, w, th.Meta) + "\n" + hangLines("", wrapPath(path, w), th.Path) + "\n"
+			if tail != "" {
+				out += hang("", tail, w, th.Meta) + "\n"
+			}
+			return out
+		}
+		tail := ""
 		switch {
 		case s.saves():
-			b.WriteString(hang("", "\nthe session is saved first when it changed; "+config.ContractHome(session.Dir(m.stateRoot)), w, th.Meta) + "\n")
+			tail = note("the session is saved first when it changed, in", config.ContractHome(session.Dir(m.stateRoot)), "")
 		case s.drop:
-			b.WriteString(hang("", "\nthen "+m.dropNote(s.project, s.pick.Target), w, th.Meta) + "\n")
+			verb, file, rest := m.dropNote(s.project, s.pick.Target)
+			tail = note("then "+verb, file, rest)
 		}
+		fit(blocks, tail, false)
 	default:
 		b.WriteString(hang("", "Saves the session when it changed, then closes what you choose. Esc goes back a step.", w, th.Meta) + "\n")
 	}
 	return b.String()
 }
 
-// projectLine writes a project's name over its first step.
-func projectLine(b *strings.Builder, style lipgloss.Style, last, project revier.ProjectName, w int) revier.ProjectName {
-	if project != last {
-		if last != "" {
-			b.WriteString("\n")
-		}
-		b.WriteString(style.Bold(true).Render(clipTo(string(project), w)) + "\n")
+// stepBlocks groups the rows of a close's steps into a block per project, for
+// fitPlan. A project whose steps all carry the same operation and nothing
+// more to read, such as an agent's state or why a step stayed open, folds to
+// one line: its operation, its name and the names of its steps.
+type stepBlocks struct {
+	th      theme.Theme
+	w       int
+	blocks  []planBlock
+	project revier.ProjectName
+	rows    strings.Builder
+	op      string
+	names   []string
+	plain   bool
+}
+
+func newStepBlocks(th theme.Theme, w int) *stepBlocks {
+	return &stepBlocks{th: th, w: w}
+}
+
+// add writes a step's rows under its project's name. plain is a step with
+// nothing to read past its operation and its name.
+func (s *stepBlocks) add(project revier.ProjectName, name, op, rows string, plain bool) {
+	if project != s.project || len(s.names) == 0 {
+		s.end()
+		s.project, s.op, s.plain = project, op, true
+		s.rows.WriteString(s.th.ProjectName.Bold(true).Render(ellipsis(string(project), s.w)) + "\n")
 	}
-	return project
+	s.rows.WriteString(rows + "\n")
+	s.names = append(s.names, name)
+	s.plain = s.plain && plain && op == s.op
+}
+
+// end closes the block of the project written last.
+func (s *stepBlocks) end() {
+	if len(s.names) == 0 {
+		return
+	}
+	p := planBlock{rows: s.rows.String()}
+	if s.plain {
+		p.folded = foldedRow(s.th, s.op, s.project, strings.Join(s.names, ", "), s.w)
+	}
+	s.blocks = append(s.blocks, p)
+	s.rows.Reset()
+	s.project, s.names = "", nil
+}
+
+// done is every block, the last one closed.
+func (s *stepBlocks) done() []planBlock {
+	s.end()
+	return s.blocks
+}
+
+// ownAgent is the agent whose own panel a step closes, nil for a step that
+// closes more than one agent's panel.
+func ownAgent(step core.CloseStep) *revier.AgentView {
+	if step.Panel == "" || len(step.Agents) != 1 || step.Agents[0].Panel != step.Panel {
+		return nil
+	}
+	return &step.Agents[0]
 }

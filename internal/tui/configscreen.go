@@ -72,6 +72,10 @@ type configScreen struct {
 	filter    string          // [filter] default as config.toml holds it
 	text      textinput.Model // the default filter or a tag's description, while it is typed
 	described *catalogRow     // the tag whose description text holds; nil for the default filter
+	lines     map[int]int     // the row drawn on each body line, for a click
+	headings  map[int]bool    // the body lines a section's heading is drawn on
+	placeForm bool            // a form was opened, and has not been drawn since
+	reading   bool            // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the cursor moves
 }
 
 // dropQuestion is the shared target or action a delete question was asked
@@ -98,6 +102,7 @@ type configResult struct {
 	actions *[]config.Action       // the actions changed: the ones to bind
 	targets *config.TargetsWritten // the shared targets changed: they, and the projects loaded with them
 	tags    bool                   // tags.md written: the surface reads it again
+	over    bool                   // Up on the first row: the body scrolls a line up, into the problems over it
 }
 
 // WithRuntimes gives the config screen the runtime hosts it offers and the
@@ -130,6 +135,10 @@ func (m Model) openConfig() (tea.Model, tea.Cmd) {
 func (m Model) configKey(msg keyPress) (tea.Model, tea.Cmd) {
 	res, cmd := m.config.key(m.surface(), msg)
 	m.err = res.err
+	m.config.reading = res.over
+	if res.over {
+		m.body.ScrollUp(1)
+	}
 	switch {
 	case res.theme != nil:
 		m.applyTheme(*res.theme)
@@ -185,6 +194,7 @@ func (cs *configScreen) open() {
 	cs.aform = actionForm{}
 	cs.tform = targetForm{}
 	cs.drop = dropQuestion{}
+	cs.reading = false
 	cs.readProblems()
 }
 
@@ -220,6 +230,8 @@ func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
 		res.closed = true
+	case cs.row == int(rowTheme) && key.Matches(msg, sf.keys.Up):
+		res.over = true
 	case key.Matches(msg, sf.keys.Up):
 		cs.row = max(cs.row-1, 0)
 	case key.Matches(msg, sf.keys.Down):
@@ -398,6 +410,8 @@ func (cs *configScreen) helpKind(sf surface) configHelp {
 		return configOnAction
 	case cs.row == cs.addRow(sf), cs.row == cs.addTargetRow(sf):
 		return configOnAdd
+	case configRow(cs.row) == rowTrigger:
+		return configOnText
 	}
 	return configOnSetting
 }
@@ -409,8 +423,17 @@ func (cs *configScreen) set(table, key string, value any) error {
 // write is every write the screen makes to config.toml. The problems are read
 // again after it, as a write can mend one: a theme chosen in place of an
 // unknown one.
+//
+// A refusal says the reason without the path of config.toml in front of it:
+// the subtitle names the file, and the footer's line is too short for both.
 func (cs *configScreen) write(write func(root string) error) error {
-	if err := withConfigRoot(write); err != nil {
+	err := withConfigRoot(func(root string) error {
+		if err := write(root); err != nil {
+			return errors.New(strings.TrimPrefix(err.Error(), config.File(root)+": "))
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	cs.readProblems()
@@ -459,20 +482,54 @@ func cycle(values []string, current string, step int) string {
 // configLabelWidth is the column the values start in.
 const configLabelWidth = 14
 
-// screen stands in the list's place while the screen is up, and the line the
-// cursor is on, which the body keeps in view.
-func (cs *configScreen) screen(sf surface) (string, int) {
+// screen stands in the list's place while the screen is up, and the lines
+// the body keeps in view, from top to at, the line the cursor is on. hover is
+// the row under the pointer, -1 for none.
+//
+// The lines kept are more than the cursor's where the cursor alone would
+// leave something out of reach: a section's first row keeps its heading, and
+// a form just opened keeps all of its lines. The problems over the first row
+// are reached by Up on it and by the wheel, not kept: on a short terminal
+// they would push the cursor out of view.
+func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int) {
 	th := sf.theme
 	w := sf.list
 	var b strings.Builder
-	at := 0
+	cs.lines = map[int]int{}
+	cs.headings = map[int]bool{}
+	// headAt is the line of the last heading drawn, while no row stands
+	// under it yet.
+	headAt := -1
+	heading := func(h string) {
+		b.WriteString(h)
+		headAt = strings.Count(b.String(), "\n") - 1
+		cs.headings[headAt] = true
+	}
 	row := func(r int, label, value, note string, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
-		sel := cs.row == r && !cs.tform.open
+		sel := cs.row == r && !cs.tform.open && !cs.aform.open
+		line := strings.Count(b.String(), "\n")
+		cs.lines[line] = r
 		if sel {
-			at = strings.Count(b.String(), "\n")
+			top, at = line, line
+			if headAt >= 0 {
+				top = headAt
+			}
 		}
-		b.WriteString(settingLine(th, sel, label, value, note, w, isKey) + "\n")
+		headAt = -1
+		b.WriteString(settingLine(th, sel, r == hover, label, value, note, w, isKey) + "\n")
+	}
+	// form draws a form's lines, and keeps its cursor's line in view, or
+	// every line of it the first time it is drawn.
+	form := func(lines []string, cursor int) {
+		start := strings.Count(b.String(), "\n")
+		top, at = start+cursor, start+cursor
+		if cs.placeForm {
+			cs.placeForm = false
+			top, at = start, start+len(lines)-1
+		}
+		headAt = -1
+		b.WriteString(strings.Join(lines, "\n") + "\n")
 	}
 	info := func(label, value, note string) {
 		line := th.Path.Render("  ") + th.Label.Render(pad(label, configLabelWidth)) + th.NameDim.Render(value) + th.Path.Render("  "+note)
@@ -491,16 +548,16 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 	if len(cs.problems) == 0 {
 		first = strings.TrimPrefix(first, "\n")
 	}
-	b.WriteString(first)
+	heading(first)
 	row(int(rowTheme), "Theme", "‹ "+cmp.Or(cs.ui.Theme, theme.DefaultTheme)+" ›", "", false)
 	row(int(rowGlyphs), "Glyphs", "‹ "+cmp.Or(cs.ui.Glyphs, theme.DefaultGlyphs)+" ›", "", false)
-	trigger := cmp.Or(cs.ui.TriggerKey, config.DefaultTriggerKey)
+	trigger, triggerNote := cmp.Or(cs.ui.TriggerKey, config.DefaultTriggerKey), "the desktop key that opens revier"
 	if cs.chord.Focused() {
-		trigger = inputView(cs.chord)
+		trigger, triggerNote = typedSetting(th, cs.chord, triggerNote, w)
 	}
-	row(int(rowTrigger), "Trigger key", trigger, "the desktop key that opens revier", false)
+	row(int(rowTrigger), "Trigger key", trigger, triggerNote, false)
 
-	b.WriteString(screenHeading(th, "Hosts", w))
+	heading(screenHeading(th, "Hosts", w))
 	note := "in use: " + hostName(sf.core.Runtime)
 	if cs.switching != "" {
 		note = "checking " + cs.switching + "…"
@@ -508,12 +565,8 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 	row(int(rowRuntime), "Runtime", "‹ "+cs.runtimeChoice()+" ›", note, false)
 	info("Window", hostName(sf.core.Window), "detected at start")
 
-	b.WriteString(screenHeading(th, "Targets", w))
-	tform := func() {
-		lines, line := cs.tform.lines(th, w)
-		at = strings.Count(b.String(), "\n") + line
-		b.WriteString(strings.Join(lines, "\n") + "\n")
-	}
+	heading(screenHeading(th, "Targets", w))
+	tform := func() { form(cs.tform.lines(th, w)) }
 	// Where a form stands is found only while one is open: each render
 	// would otherwise compare every shared target for a form that is not
 	// there.
@@ -521,8 +574,13 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 	if cs.tform.open {
 		tat, _ = cs.tform.sharedAt(sf.targets)
 	}
+	notes := make([]string, len(sf.targets))
 	for i, t := range sf.targets {
-		row(int(configRows)+i, keyLabel(t.Key), string(t.Name), describeTarget(t), true)
+		notes[i] = describeTarget(t)
+	}
+	names := targetNames(th, sf.targets, notes, w)
+	for i, t := range sf.targets {
+		row(int(configRows)+i, keyLabel(t.Key), names[i], notes[i], true)
 		if tat == i {
 			tform()
 		}
@@ -532,30 +590,62 @@ func (cs *configScreen) screen(sf surface) (string, int) {
 		tform()
 	}
 
-	b.WriteString(screenHeading(th, "Actions", w))
-	form := func() {
-		lines, field := cs.aform.lines(th, w)
-		at = strings.Count(b.String(), "\n") + field
-		b.WriteString(strings.Join(lines, "\n") + "\n")
-	}
+	heading(screenHeading(th, "Actions", w))
+	aform := func() { form(cs.aform.lines(th, w)) }
 	aat := -1
 	if cs.aform.open {
 		aat, _ = cs.aform.at(sf.actions)
 	}
 	for i, act := range sf.actions {
-		if aat == i {
-			form()
-			continue
-		}
 		row(cs.actionBase(sf)+i, keyLabel(act.Key), act.Name, joinCommand(act.Run), true)
+		if aat == i {
+			aform()
+		}
 	}
+	row(cs.addRow(sf), "+", "add an action", "run in the selected project, bound to a key", true)
 	if aat == len(sf.actions) {
-		form()
-	} else {
-		row(cs.addRow(sf), "+", "add an action", "run in the selected project, bound to a key", true)
+		aform()
 	}
-	cs.tagsScreen(sf, &b, row)
-	return b.String(), at
+	cs.tagsScreen(sf, &b, heading, row, hover)
+	return b.String(), top, at
+}
+
+// scrollConfig keeps the config screen's lines top to at in view, at the
+// least scroll that does it. Lines more than the body holds show from top.
+// A heading left alone on the last line, its rows under the screen, reads
+// as an empty section, so the body scrolls on a line to show its first row
+// when that keeps top in view.
+func (m *Model) scrollConfig(top, at int) {
+	if m.config.reading {
+		return
+	}
+	offset, h := m.body.YOffset(), m.body.Height()
+	switch {
+	case at-top+1 > h, top < offset:
+		offset = top
+	case at >= offset+h:
+		offset = at + 1 - h
+	}
+	if m.config.headings[offset+h-1] && top > offset {
+		offset++
+	}
+	// A heading's blank line on the first line stands under the subtitle's
+	// own: two empty lines of a short body. The heading takes its place when
+	// that keeps top in view.
+	if m.config.headings[offset+1] && top > offset && offset+h < m.body.TotalLineCount() {
+		offset++
+	}
+	m.body.SetYOffset(offset)
+}
+
+// rowAt is the row drawn on a body line. A form, a value being typed and a
+// delete question hold the screen, so no row takes a click while one is up.
+func (cs *configScreen) rowAt(line int) (int, bool) {
+	if cs.chord.Focused() || cs.text.Focused() || cs.aform.open || cs.tform.open || cs.drop.open {
+		return 0, false
+	}
+	r, ok := cs.lines[line]
+	return r, ok
 }
 
 // hostName is a host's name, or "none" for no host.

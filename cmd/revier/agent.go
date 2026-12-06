@@ -599,7 +599,7 @@ func cmdAgentExec(args []string) error {
 		// alone: the shell's starts beside it, and two clones into one
 		// directory fail each other. serve's core keeps no state, but the
 		// clone's line still goes to the state record.
-		if _, err := usecase.Clone(ledger.File{}, p.Project, os.Stderr); err != nil {
+		if _, err := usecase.Clone(context.Background(), ledger.File{}, p.Project, os.Stderr); err != nil {
 			return core.Served{}, err
 		}
 		s, err := c.ServeAgent(p, core.Resume{Session: revier.SessionID(*resume), Dir: *dir, Agent: *agent})

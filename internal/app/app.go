@@ -8,6 +8,7 @@
 package app
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"os"
@@ -59,12 +60,17 @@ func CreateProject(cfgRoot string, ledger core.Ledger, projects []core.Project, 
 }
 
 // Clone clones the repository of a project whose directory is missing, with
-// git's output on out, and reports whether it cloned. The state record has
+// git's output on out, and reports whether it cloned. git ends on ctx's
+// cancel (checkout.Ensure). The state record has
 // each clone, and each refusal or failure, with its error (decisions/0151); a
-// directory that is there writes nothing.
-func Clone(ledger core.Ledger, p revier.Project, out io.Writer) (bool, error) {
-	cloned, err := checkout.Ensure(p, out)
-	if cloned || err != nil {
+// clone cancelled before git was done is a cancel there, with no error, and
+// a directory that is there writes nothing.
+func Clone(ctx context.Context, ledger core.Ledger, p revier.Project, out io.Writer) (bool, error) {
+	cloned, err := checkout.Ensure(ctx, p, out)
+	switch {
+	case err != nil && ctx.Err() != nil:
+		ledger.Note(record.Line{Kind: record.KindCloneCancelled, Project: p.Name, Dir: p.Path})
+	case cloned || err != nil:
 		ledger.Note(record.Line{Kind: record.KindClone, Project: p.Name, Dir: p.Path}.Failed(err))
 	}
 	return cloned, err

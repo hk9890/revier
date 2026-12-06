@@ -5,20 +5,25 @@
 // project file travels between machines and its checkout does not.
 //
 // Cloning is the only write revier makes outside its own configuration and
-// state. It runs in the foreground with git's output on the terminal, and only
-// on an explicit open - never as a side effect of a survey.
+// state. It runs only on an explicit open - never as a side effect of a
+// survey. git's output goes to the writer the caller gives: the CLI's
+// terminal, or nowhere for the TUI, which draws on its terminal itself.
 package checkout
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/term"
@@ -75,18 +80,37 @@ func Origin(dir string) string {
 // Ensure makes the project's directory exist. It does nothing when it does,
 // and clones GitURL into it when it does not; it reports whether it cloned.
 // git's own output goes to out, because a clone takes as long as it takes and
-// the user has to see why nothing has opened yet.
+// the user has to see why nothing has opened yet. An out that is a file is a
+// caller's that gives git its terminal, as the CLI's stderr does, also through
+// a pipe: git asks there for a password or a host key. Any other out is a
+// caller's that keeps the terminal for itself, as the TUI does: git runs in a
+// session of its own with no terminal at all and fails where it would ask, as
+// it would write the question over a screen it does not own and wait for an
+// answer that never comes.
+//
+// git ends with its caller: on ctx's cancel, and when the process that
+// started it ends, so a quit or a ctrl+c leaves no clone running that nothing
+// records. It is ended with SIGTERM, on which git removes the directory it
+// was filling, so no half checkout is left to be taken for a whole one.
 //
 // No deadline: the clone of a large repository outlasts any timeout a keypress
-// command sets for its host calls.
+// command sets for its host calls. A caller passes a ctx without one.
 //
 // Every clone logs "clone" with project, git_url, path and duration_ms.
 // Every failure logs it at Error with err, also a refusal before git runs. A
+// clone cancelled before git was done logs "clone cancelled" instead. A
 // directory that is there logs nothing.
-func Ensure(p revier.Project, out io.Writer) (bool, error) {
+func Ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) {
 	start := time.Now()
-	cloned, err := ensure(p, out)
-	if cloned || err != nil {
+	cloned, err := ensure(ctx, p, out)
+	switch {
+	case err != nil && ctx.Err() != nil:
+		// Logs "clone cancelled" at Info with project, git_url, path and
+		// duration_ms: a clone that ended on ctx's cancel did not fail, and
+		// git removed what it had cloned. A clone git was done with before
+		// the cancel logs "clone".
+		slog.Info("clone cancelled", "project", p.Name, "git_url", p.GitURL, "path", p.Path, "duration_ms", time.Since(start).Milliseconds())
+	case cloned || err != nil:
 		logging.Op("clone", start, err, "project", p.Name, "git_url", p.GitURL, "path", p.Path)
 	}
 	if cloned {
@@ -96,7 +120,7 @@ func Ensure(p revier.Project, out io.Writer) (bool, error) {
 }
 
 // ensure is Ensure up to the clone, which it reports.
-func ensure(p revier.Project, out io.Writer) (bool, error) {
+func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) {
 	if p.Remote != nil {
 		// A link records the host's path and repository for its targets to
 		// render. Cloning either here would put a second
@@ -125,18 +149,41 @@ func ensure(p revier.Project, out io.Writer) (bool, error) {
 	// git draws its progress only on a terminal, and out reaches it through
 	// the pipe that keeps what it said: a terminal behind out gets it anyway.
 	args := []string{"clone"}
-	if f, ok := out.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+	f, isFile := out.(*os.File)
+	if isFile && term.IsTerminal(int(f.Fd())) {
 		args = append(args, "--progress")
 	}
 	// "--" because a URL is data: one starting with a dash must not reach git
 	// as an option.
-	c := exec.Command("git", append(args, "--", p.GitURL, p.Path)...)
+	c := exec.CommandContext(ctx, "git", append(args, "--", p.GitURL, p.Path)...)
+	detached := !isFile
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: detached, Pdeathsig: syscall.SIGTERM}
+	if detached {
+		c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	}
+	// A detached git leads a process group of its own, which holds the
+	// helpers it starts, such as ssh: the cancel ends them all.
+	c.Cancel = func() error {
+		pid := c.Process.Pid
+		if detached {
+			pid = -pid
+		}
+		return syscall.Kill(pid, syscall.SIGTERM)
+	}
+	c.WaitDelay = cloneEndWait
 	// One writer for both streams, so exec copies them in one goroutine and
 	// out is never written from two.
 	var said bytes.Buffer
 	both := io.MultiWriter(out, &said)
 	c.Stdout, c.Stderr = both, both
-	if err = c.Run(); err != nil {
+	// The kernel sends Pdeathsig when the thread that started git ends, and
+	// Go ends a thread when a goroutine exits locked to it. Holding the
+	// thread until git ends keeps every other goroutine off it, so the
+	// signal comes only at revier's end (procgroup.Run).
+	runtime.LockOSThread()
+	err = c.Run()
+	runtime.UnlockOSThread()
+	if err != nil {
 		cause, fatal := gitCause(said.String())
 		reason := cause
 		switch {
@@ -157,6 +204,10 @@ func ensure(p revier.Project, out io.Writer) (bool, error) {
 	}
 	return true, nil
 }
+
+// cloneEndWait is how long a cancelled git has to remove what it cloned
+// before it is killed.
+const cloneEndWait = 5 * time.Second
 
 // gitCause is why git says a clone failed, and whether git said it in a
 // "fatal:" line. It is the first fatal line, after the line before it, where
@@ -188,13 +239,17 @@ func gitCause(said string) (string, bool) {
 // Trust runs `mise trust` on dir, so the tools a checkout pins are active in
 // the first shell that opens there instead of behind a prompt. It cannot fail
 // the command it is part of: without mise there is nothing to trust, and a
-// refusal is printed as a warning.
+// refusal is printed to out as a warning.
+//
+// A refusal logs "mise trust" at Warn with dir, err and out, what mise said:
+// out may be nowhere, as the TUI's is.
 func Trust(dir string, out io.Writer) {
 	if _, err := exec.LookPath("mise"); err != nil {
 		return
 	}
 	msg, err := exec.Command("mise", "trust", dir).CombinedOutput()
 	if err != nil {
+		slog.Warn("mise trust", "dir", dir, "err", err, "out", strings.TrimSpace(string(msg)))
 		_, _ = fmt.Fprintf(out, "revier: warning: mise trust %s: %v\n%s", dir, err, msg)
 	}
 }

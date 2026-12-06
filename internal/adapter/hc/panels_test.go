@@ -14,8 +14,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-var home = revier.TargetRef{Host: "hc", ID: "core1/0a1b2c3d4e5f6a7b", Title: "home"}
-
 // homeCore is a core whose instance home holds the live terminal t7.
 func homeCore(t *testing.T) (*fakeCore, string) {
 	c, sock := newCore(t)
