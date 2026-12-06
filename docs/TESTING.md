@@ -5,7 +5,7 @@ mise run test              # L1 + L2 + gates  fast, no display
 mise run test:integration  # L3               adapter parsing against recorded output
 mise run test:live         # L4               real processes: hc and sh, still headless
 mise run test:all          # everything runnable without a screen
-mise run quality           # fmt + vet + lint + build + L1-L3   (pre-commit)
+mise run quality           # fmt + vet + lint + tidy + build + L1-L3   (pre-commit)
 mise run quality:full      # + L4                               (pre-handoff)
 ```
 

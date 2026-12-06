@@ -11,32 +11,21 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
-    name: Build & Test
+  quality:
+    name: Quality
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
+      # Installs every tool .mise.toml pins, at that version.
+      - name: Set up mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
-      # Formatting is checked in the Lint job, which already has mise. It cannot
-      # run here: mise-action exports .mise.toml's [env], including
-      # CGO_ENABLED=0, into the job - and the race detector needs cgo.
-
-      - name: vet (every build tag)
-        run: go vet ./... && go vet -tags=integration ./... && go vet -tags=live ./...
-
-      - name: L1 + L2
-        run: CGO_ENABLED=1 go test -race ./...
-
-      - name: L3 adapter parsing
-        run: CGO_ENABLED=1 go test -race -tags=integration ./...
+      # The one gate, as defined in .mise.toml. No check is spelled again here.
+      - name: quality
+        run: mise run quality
 
       # hc (herdr-core) is pinned: it is pre-1.0, and a new release
       # is taken on purpose, with new fixtures. The URL and digest are the
@@ -58,10 +47,7 @@ jobs:
       - name: L4 live
         run: |
           hc --version
-          CGO_ENABLED=1 go test -race -tags=live -timeout=300s ./...
-
-      - name: build
-        run: go build -o bin/revier ./cmd/revier
+          mise run test:live
 
       # A broken .goreleaser.yaml fails here, not at release time. The version
       # of both goreleaser steps is release.yml's; bump all together.
@@ -88,29 +74,3 @@ jobs:
           for archive in dist/*.tar.gz; do
             tar -tzf "$archive" | grep -qx third_party_licenses/go/LICENSE
           done
-
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up mise (pins go, goimports, golangci-lint)
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-
-      # The format gate is defined once, in .mise.toml, and run from there -
-      # never re-spelled as `gofmt`. goimports with -local also enforces the
-      # import grouping plain gofmt has no opinion on, so a gofmt-shaped copy
-      # accepts files the canonical gate rejects.
-      - name: fmt-check
-        run: mise run fmt:check
-
-      - name: golangci-lint
-        run: mise run lint
-
-      # Reaches the network for the vulnerability database, so it runs here
-      # rather than in the pre-commit gate.
-      - name: vuln
-        run: mise run vuln

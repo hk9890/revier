@@ -32,6 +32,13 @@ under `cmd/`, `pkg/`, `internal/`, or `scripts/`, `docs/user-guide/embed.go`,
 or `.golangci.yml`.**
 Its rules are not visible from the code.
 
+### Go tooling
+
+**MUST call the Skill tool with `go-dev:go-standard` before editing
+`.mise.toml`, `.golangci.yml`, `.goreleaser.yaml` or any file under
+`.github/workflows/`.** It holds the tooling standard each of these files
+meets, with the reason for each rule.
+
 ### Design intent, and any change to the model
 
 **MUST read [docs/design/architecture.md](docs/design/architecture.md) and

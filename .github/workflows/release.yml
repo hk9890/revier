@@ -24,12 +24,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      # No module cache: this job signs, and a cache another run wrote would
-      # feed it what that run downloaded.
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      # Installs every tool .mise.toml pins, Go included, at that version.
+      # No cache: this job signs, and a cache another run wrote would feed it
+      # the tools that run built.
+      - name: Set up mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          go-version-file: go.mod
           cache: false
 
       # `go build ./...` writes no binary. A binary at the repository root
@@ -38,10 +38,10 @@ jobs:
         run: go build ./...
 
       - name: vet
-        run: go vet ./...
+        run: mise run vet
 
       - name: L1 + L2
-        run: CGO_ENABLED=1 go test -race ./...
+        run: mise run test
 
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
