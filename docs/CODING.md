@@ -48,7 +48,13 @@ Keep the imports one way; `depguard` in `.golangci.yml` fails each break:
 - Import no `internal/core`, `internal/config`, `internal/app` or
   `internal/tui` from `internal/adapter`, outside its test files.
 - Import no `internal/` package from `pkg/`.
-- Import no `internal/adapter` from `internal/core`.
+- Import no `internal/adapter`, `internal/app`, `internal/tui` or
+  `internal/config` from `internal/core`, its test files included.
+- Import no `internal/tui` from `internal/app`, its test files included.
+- Import no `internal/adapter` outside `internal/adapter`, `cmd/revier` and
+  `scripts/drive`, outside test files: `cmd/revier` wires every adapter, and
+  `scripts/drive` wires hc for itself.
+- Import no `internal/hosttest` outside test files.
 
 ## Two invariants
 
