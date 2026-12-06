@@ -494,3 +494,40 @@ func TestASaveMadeWhileTheUncleanDialogWaitsTakesItsPlace(t *testing.T) {
 		t.Errorf("subtitle = %q, want no offer of the end after a save by hand", sub)
 	}
 }
+
+// The pane of the start dialog is titled with the session it offers, by its
+// name, as the sessions screen titles it; the title line says how revier
+// ended.
+func TestTheStartDialogsPaneIsTitledWithTheSession(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := t.TempDir()
+	s := saved(t, root, "friday-review", 10, homeOf("project-00"))
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
+	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	if bar := barLine(m); !strings.Contains(bar, "Welcome back") {
+		t.Errorf("top line = %q, want Welcome back after a shutdown", bar)
+	}
+	if title, _, _ := strings.Cut(pane(m), "\n"); title != "friday-review" {
+		t.Errorf("pane title = %q, want the session's name", title)
+	}
+}
+
+// After an end with no shutdown the title line says revier ended
+// unexpectedly, and the pane is titled with the session offered, by its ID
+// when it has no name.
+func TestTheDialogAfterAnUncleanEndSaysSoInItsTitle(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+	all, err := session.List(root)
+	if err != nil || len(all) != 1 {
+		t.Fatalf("sessions = %+v, %v, want what was last seen saved", all, err)
+	}
+	if bar := barLine(m); !strings.Contains(bar, "revier ended unexpectedly") {
+		t.Errorf("top line = %q, want the unclean end said", bar)
+	}
+	if title, _, _ := strings.Cut(pane(m), "\n"); title != all[0].ID {
+		t.Errorf("pane title = %q, want the session's ID %s", title, all[0].ID)
+	}
+}

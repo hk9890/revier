@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -157,16 +158,17 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	}
 	if len(msg.plan) == 0 {
 		// Nothing of it is open here: the same normal outcome, with the INFO
-		// line "close: nothing open" and project.
+		// line "close: nothing open" and project. It is a note, not an
+		// error, as what a close came to is.
 		slog.Info("close: nothing open", "project", msg.project)
-		m.err = fmt.Errorf("%s: nothing of it is open here", msg.label)
+		m.said = msg.label + ": nothing of it is open here"
 		if msg.row == (core.CloseRow{}) && m.deletable(msg.project) {
-			m.err = fmt.Errorf("%w; alt+del deletes its project file", m.err)
+			m.said += "; alt+del deletes its project file"
 		}
 		return m, nil
 	}
 	m.shut = shutdown{
-		step: shutConfirm, planned: true, projects: msg.projects, plan: msg.plan,
+		step: shutConfirm, row: confirmRow(msg.plan), planned: true, projects: msg.projects, plan: msg.plan,
 		one: true, project: msg.project, pick: msg.row, label: msg.label, drop: msg.drop,
 	}
 	if confirms(msg) {
@@ -255,13 +257,15 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		return m, nil
 	default:
 		// A clone that ended during the close said so: it stays said, after
-		// the close's own word.
+		// the close's own word. The word waits for a survey that started
+		// after the close, which is asked at once: said sooner, it stood
+		// under a row that still showed the project open.
 		said := m.closeSays(one, "the close is complete")
 		if m.said != "" {
 			said += "; " + m.said
 		}
-		m.said = said
-		return m, nil
+		m.said, m.closeNote = "", heldNote{text: said, since: time.Now()}
+		return m, m.surveyNow()
 	}
 	if one.drop {
 		rest += "; nothing deleted"

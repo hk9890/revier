@@ -113,8 +113,8 @@ tags: to select by tags, use the filter.
 | Enter | A project: open its home target; with no home target, move to its Targets. A target: run or raise it, or run its command. An agent: bring its tab to the front. |
 | a target's key | Run or raise that target of the selected project, or run its command |
 | an action's key | Run that action in the selected project |
-| del | Close the row: the project, the target or the agent. It asks first when this closes a whole project, a target that holds an agent, or an agent that works or waits for you. |
-| alt+del, alt+d | Delete the project file, or the target's entry in it. On a link, delete the link file alone: nothing on the host changes. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. An agent is in no file. |
+| del | Close the row: the project, the target or the agent. It asks first when this closes a whole project, a target that holds an agent, or an agent that works or waits for you; when the close ends such an agent, the cursor starts on Cancel. The footer says what the close came to once the list shows it. |
+| alt+del, alt+d | Delete the project file, or the target's entry in it. On a link, delete the link file alone: nothing on the host changes. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. The footer then names the file it deleted. An agent is in no file. |
 | alt+space | Switch between the project list and the [agent list](#the-agent-list) |
 | Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
 | ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. |
@@ -191,7 +191,9 @@ the idle ones, in one group:
 The list opens with no query, on the first agent that waits for you in the
 order above. It skips working agents because they need
 nothing from you yet. When every agent is working or `unknown`, it opens on
-the first row. The project pane's Agents stand in the same order.
+the first row. The project pane's Agents stand in the same order. With no
+project open, the list is empty: press Enter on a project in the project
+list to open it.
 
 Each agent takes two lines:
 
@@ -273,8 +275,8 @@ Each screen takes the place of the list. Esc goes back one step.
 | alt+n | new | Add a project. Type a path, a name, or a git URL to clone. |
 | alt+r | remote | The machines you added, each with its revier version. Pick a machine, a project, a name to link a project there. On the screen, alt+n adds a machine from `~/.ssh/config` and alt+d removes one. See [links.md](links.md). |
 | alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
-| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s, or shut down with alt+q. The cursor starts on the session `revier session restore` opens. Its top line has the save and shutdown buttons. See [projects.md](projects.md#save-and-restore-sessions). |
-| alt+q | shutdown | Close every project or one. It shows the plan and saves the session first. It belongs to the sessions screen; alt+q opens it from the project list too, and Esc goes back to where you opened it. |
+| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s, or shut down with alt+q. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save and shutdown buttons. See [projects.md](projects.md#save-and-restore-sessions). |
+| alt+q | shutdown | Close every project or one. It shows the plan and saves the session first. When the plan ends an agent that works or waits for you, the cursor starts on Cancel. On a terminal too narrow for the pane, the plan stands under the choices. It belongs to the sessions screen; alt+q opens it from the project list too, and Esc goes back to where you opened it. |
 | alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. Its Tags section sets the default filter, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
@@ -293,7 +295,8 @@ start does not show the dialog. Which full shutdowns are remembered is in
 [Shut everything down](projects.md#shut-everything-down).
 
 The next start of the TUI, or of the popup, opens on a dialog:
-`revier was shut down at 18:30.` The pane shows what the saved session holds.
+`revier was shut down at 18:30.` The pane, titled with the session's name, or
+its ID when it has none, shows what the saved session holds.
 A TUI left open while `revier shutdown` runs elsewhere shows the dialog at its
 next refresh, on the project list with no query.
 
@@ -312,7 +315,8 @@ nothing.
 When revier ended without a shutdown, for example because its terminal was
 killed, the next start of the TUI, or of the popup, saves what it last saw
 open as a `last seen` session, if something of it is not open now. It then
-opens on a dialog: `revier ended without a shutdown; last changed 18:30.`
+opens on a dialog titled `revier ended unexpectedly`:
+`revier ended without a shutdown; last changed 18:30.`
 On a narrow terminal it reads `Ended without shutdown · 18:30`.
 If you already typed a query or opened a screen, the dialog waits until you
 are back on the plain project list. The pane shows what that session holds.

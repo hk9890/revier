@@ -217,7 +217,7 @@ A shutdown, and closing a whole project in the TUI, save a session for you.
 `revier session list` shows why each session was saved in its REASON column:
 `shutdown`, `project closed`, `saved by hand`, `last seen`, or `unknown`
 when the save did not record why. The TUI
-sessions screen shows it in place of a missing name.
+sessions screen shows it after the name, or in place of a missing one.
 
 `revier session restore` with no argument opens the newest session that
 holds every open project: one saved by hand, by a full shutdown, or as

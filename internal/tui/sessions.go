@@ -100,6 +100,17 @@ func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// the row at the list's edge.
 	nameWidth := max(min(d.nameWidth, m.Width()-lipgloss.Width(lead)-2), 0)
 	row := lead + cell(name, nameWidth, nameStyle)
+	// With room, a named session's reason follows its name, and what it
+	// holds stands at the row's right end, a column in; the reason gives
+	// way first.
+	holds := core.Count(len(s.Projects), "project") + " · " + core.Count(s.Agents(), "agent")
+	need := lipgloss.Width(holds) + 3
+	if reason := s.Reason.Text(); named && lipgloss.Width(row)+lipgloss.Width(reason)+need <= m.Width() {
+		row += style(th.NameDim).Render(reason)
+	}
+	if gap := m.Width() - lipgloss.Width(row) - lipgloss.Width(holds) - 1; gap >= 2 {
+		row += style(th.Count).Render(strings.Repeat(" ", gap) + holds)
+	}
 	_, _ = fmt.Fprint(w, fill(clipTo(row, m.Width()), m.Width(), style))
 }
 

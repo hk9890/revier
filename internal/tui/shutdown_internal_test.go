@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -278,7 +279,8 @@ func TestACancelledCloseOfALongProjectSaysItsResultWhole(t *testing.T) {
 }
 
 // A close whose name at its floor still leaves the sentence wider than the
-// line ends the line with a mark, not at the terminal's edge.
+// line ends the line with a mark, not at the terminal's edge. The sentence
+// waits for a survey that started after the close.
 func TestACompleteCloseTooWideForTheLineEndsInAMark(t *testing.T) {
 	long := revier.ProjectName("stub-project-with-a-default-zzz")
 	step := core.CloseStep{Project: long, Target: "sh", Ref: revier.TargetRef{Host: "rt", ID: "1"}}
@@ -286,6 +288,7 @@ func TestACompleteCloseTooWideForTheLineEndsInAMark(t *testing.T) {
 		m := shutdownOver(t, shutdown{step: shutConfirm, one: true, running: true, project: long,
 			pick: core.CloseRow{Target: "sh"}, label: "sh", plan: []core.CloseStep{step}}, width, 30)
 		next, _ := m.closed(shutdownMsg{closed: core.Closed{{CloseStep: step}}}, false)
+		next, _ = next.(Model).update(surveyMsg{asked: time.Now()})
 		foot := ansi.Strip(next.(Model).footer())
 		if lipgloss.Width(foot) > width {
 			t.Errorf("at %d, footer = %q is %d wide", width, foot, lipgloss.Width(foot))

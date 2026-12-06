@@ -775,6 +775,9 @@ func goAgent(c *core.Core, p core.Project, agent revier.AgentView, errands int) 
 // project pane gives it.
 func (al *agentList) pane(sf surface, mi *mirror, now time.Time, rows int) string {
 	it, ok := al.selected()
+	if !ok && len(al.list.Items()) == 0 {
+		return hang("", "Enter on a project in the project list opens it, and its agents show here.", sf.pane, sf.theme.NameDim)
+	}
 	if !ok {
 		return ""
 	}

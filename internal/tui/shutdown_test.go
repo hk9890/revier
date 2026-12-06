@@ -40,7 +40,13 @@ func TestAltQFullShutdownSavesThenClosesEverything(t *testing.T) {
 	if plan := pane(m); !strings.Contains(plan, "Shutdown plan") || !strings.Contains(plan, "project-01") || !strings.Contains(plan, "home") {
 		t.Errorf("pane = %q, want project-01's home in the plan", plan)
 	}
+	// The plan ends an agent in a turn, so a quick Enter keeps it: the
+	// cursor starts on Cancel, as after the recheck.
+	if row := selectedRow(t, m); !strings.Contains(row, "Cancel") {
+		t.Errorf("row under the cursor = %q, want Cancel", row)
+	}
 
+	m, _ = press(m, "up")
 	m, cmd = press(m, "enter")
 	m = run(m, cmd)
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 1. It is safe to leave.") || !strings.Contains(body, "saved as session") ||
@@ -223,6 +229,7 @@ func TestAProjectShutdownStartsNoSecondSurveyAndStaysUp(t *testing.T) {
 	m, _ = press(m, "enter")
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
+	m, _ = press(m, "up")
 	m, cmd = press(m, "enter")
 	m, after := deliver(m, cmd)
 	if after != nil {
@@ -433,8 +440,28 @@ func TestTheShutdownWizardAsksInWordsAndItsFooterFollowsTheStep(t *testing.T) {
 		t.Errorf("footer = %q on the confirm, want enter confirm", foot)
 	}
 
+	m, _ = press(m, "up")
 	m = run(press(m, "enter"))
 	if foot := footer(m); strings.Contains(foot, "enter") || strings.Contains(foot, "choose") || !strings.Contains(foot, "esc back") {
 		t.Errorf("footer = %q on the result, want esc back alone before quit", foot)
+	}
+}
+
+// With no pane beside the list, the confirm shows the plan under its
+// choices: a line a project with the steps that close, and under it each
+// agent the close ends in a turn.
+func TestANarrowConfirmShowsThePlanUnderTheChoices(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 24)
+	m, _ = press(m, "alt+q")
+	m = run(press(m, "enter"))
+	body := strings.Join(rows(m), "\n")
+	for _, want := range []string{"Cancel\n\n project-01: home\n   claude ", "needs you"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("rows = %q, want %q", body, want)
+		}
+	}
+	if wide := strings.Join(rows(resize(m, 150, 30)), "\n"); strings.Contains(wide, "project-01: home") {
+		t.Errorf("rows = %q beside the pane, want the plan in the pane alone", wide)
 	}
 }

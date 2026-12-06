@@ -239,6 +239,7 @@ type Model struct {
 	sel          selection                        // the box a drag is selecting
 	copied       int                              // the characters the last selection copied, shown until the next press
 	said         string                           // what the last close del asked for came to, or that a clone that opened nothing is done; shown until the next press
+	closeNote    heldNote                         // a close's note, held until a survey that started after the close answers
 	// tdeclared is every chord a target of any project declares as itself.
 	// It comes from targetKeys with the vocabulary, because the footer asks
 	// it for every target of every row it draws.
@@ -463,7 +464,15 @@ func (m *Model) reloadViews() {
 // surveyMsg is one survey's answer.
 type surveyMsg struct {
 	report core.Report
-	look   int // Model.look when the survey started
+	look   int       // Model.look when the survey started
+	asked  time.Time // when the survey started
+}
+
+// heldNote is a footer note that waits for a survey that started after since,
+// so that it is not said while a row still shows what it says has ended.
+type heldNote struct {
+	text  string
+	since time.Time
 }
 
 // remotesMsg is what the hosts asked said, each about its projects.
@@ -586,7 +595,7 @@ func (m *Model) hideTaken() {
 // stays, to be read: a go may fail once its window took the focus and the
 // desktop hid the popup.
 func (m *Model) clearForRaise() {
-	m.copied, m.said = 0, ""
+	m.copied, m.said, m.closeNote = 0, "", heldNote{}
 	if m.afilter != "" {
 		m.query(focusAgents, "")
 	}
@@ -645,6 +654,7 @@ const localHostWait = 10 * time.Second
 func (m Model) Survey() tea.Cmd {
 	c, projects, look := m.core, m.projects, m.look
 	return func() tea.Msg {
+		asked := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
 		defer cancel()
 		report := c.SurveyLocal(ctx, projects)
@@ -653,7 +663,7 @@ func (m Model) Survey() tea.Cmd {
 		// written while none runs, or while a hidden popup surveys
 		// nothing.
 		events.Sessions(report.Views)
-		return surveyMsg{report: report, look: look}
+		return surveyMsg{report: report, look: look, asked: asked}
 	}
 }
 
@@ -974,6 +984,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.keep(m.core.Settle(msg.report, m.projects, time.Now()))
 		m.local, m.surveyed = msg.report, true
 		m.show()
+		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
+			m.said, m.closeNote = m.closeNote.text, heldNote{}
+		}
 		seen := m.observe(nil)
 		// The desktop hid the popup while it had no focus: it stops
 		// surveying, as after Esc.
@@ -1267,7 +1280,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
-	m.copied, m.said = 0, ""
+	m.copied, m.said, m.closeNote = 0, "", heldNote{}
 	if m.walking() {
 		return m.lockedKey(msg)
 	}

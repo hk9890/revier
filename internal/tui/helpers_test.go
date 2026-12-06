@@ -906,7 +906,9 @@ func saved(t *testing.T, root, name string, minute int, projects ...session.Proj
 	return s
 }
 
-// fullShutdownPlanned opens the wizard on a full shutdown and shows its plan.
+// fullShutdownPlanned opens the wizard on a full shutdown, shows its plan and
+// moves the cursor to the shutdown: a plan that ends a busy agent starts it
+// on Cancel.
 // The model has no close wait, and the shutdown lists the hosts once after
 // its steps, so a window that refuses to close is found still open.
 func fullShutdownPlanned(t *testing.T, c *core.Core, projects []core.Project, root string) tui.Model {
@@ -914,7 +916,8 @@ func fullShutdownPlanned(t *testing.T, c *core.Core, projects []core.Project, ro
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+q")
 	m, cmd := press(m, "enter")
-	return run(m, cmd)
+	m, _ = press(run(m, cmd), "up")
+	return m
 }
 
 // shutDownOnRecord is the full shutdown the state under root records, nil

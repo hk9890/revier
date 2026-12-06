@@ -22,8 +22,10 @@ func TestAFileTakesTheBuiltinsPlaceAndGivesItBack(t *testing.T) {
 	m, file, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
 	m = resize(m.WithAssistant(config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"})), 140, 60)
 	cog := theme.Default().Glyphs.Builtin
+	// The list's rows: the footer names a file deleted.
 	named := func(m tui.Model) (n int, builtin bool) {
-		for _, row := range rows(m) {
+		list := rows(m)
+		for _, row := range list[:len(list)-1] {
 			if strings.Contains(row, string(config.Assistant)) {
 				n++
 				builtin = builtin || strings.Contains(row, cog)

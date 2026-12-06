@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -19,8 +20,9 @@ import (
 )
 
 // The sessions button is on the bar with its key, and the screen it opens
-// lists the saved sessions newest first, each with its name and counts. An
-// agent with no conversation is still one of the agents counted.
+// lists the saved sessions newest first, each with its name and, at the
+// row's right end, what it holds. An agent with no conversation is still one
+// of the agents counted.
 func TestAltSListsTheSavedSessionsNewestFirst(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	root := stateWith(t, nil)
@@ -46,8 +48,14 @@ func TestAltSListsTheSavedSessionsNewestFirst(t *testing.T) {
 	if !strings.Contains(body[0], newer.ID) || !strings.Contains(body[1], older.ID) {
 		t.Fatalf("rows = %q, want the newer session first", body)
 	}
-	if !strings.Contains(body[1], "before-reboot") || strings.Contains(body[1], "projects") {
-		t.Errorf("row = %q, want the name, and the counts left to the pane", body[1])
+	for i, holds := range []string{"1 project · 2 agents", "2 projects · 0 agents"} {
+		list, _, _ := strings.Cut(body[i], "│")
+		if !strings.HasSuffix(strings.TrimSpace(list), holds) {
+			t.Errorf("row = %q, want %q at its right end", body[i], holds)
+		}
+	}
+	if !strings.Contains(body[1], "before-reboot") {
+		t.Errorf("row = %q, want the name", body[1])
 	}
 	// The name is a column: it starts in one place on every row. A session
 	// with no name and no reason, as a file from before reasons were saved
@@ -438,6 +446,33 @@ func TestTheNameStepPaneNamesWhatEnterSaves(t *testing.T) {
 	for _, gone := range []string{"Restore plan", "Enter: restore", "project-00"} {
 		if strings.Contains(body, gone) {
 			t.Errorf("pane = %q, want no %q", body, gone)
+		}
+	}
+}
+
+// A named session's row gives why it was saved after its name, in the dim
+// of a reason, and what it holds at its right end in the dim of a count.
+func TestANamedSessionsRowGivesItsReasonAndWhatItHolds(t *testing.T) {
+	inColour(t)
+	_, _, c, projects := world(t, 2)
+	root := stateWith(t, nil)
+	for _, name := range []string{"friday-review", "monday"} {
+		if _, _, err := session.Save(root, session.Session{Name: name, Reason: session.ReasonSaved, Projects: []session.Project{homeOf("project-00")}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, _ := press(resize(refreshed(t, c, projects, root, nil), 160, 30), "alt+s")
+	th := theme.Default()
+	// The row the cursor is not on: the cursor's row is drawn on the selection.
+	row := rows(m)[1]
+	for text, style := range map[string]lipgloss.Style{"saved by hand": th.NameDim, "1 project · 0 agents": th.Count} {
+		want, _, _ := strings.Cut(style.Render("x"), "x")
+		before, _, ok := strings.Cut(row, text)
+		if !ok {
+			t.Fatalf("row = %q, want %q", row, text)
+		}
+		if got := strings.TrimRight(before[strings.LastIndex(before, "\x1b["):], " "); got != want {
+			t.Errorf("row draws %q with %q, want %q", text, got, want)
 		}
 	}
 }

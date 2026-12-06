@@ -280,9 +280,14 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	if !ok || p.File == "" {
 		return nil
 	}
+	verb := m.deleteVerb(name)
 	if err := app.DeleteProject(m.core.Ledger, p); err != nil {
 		return err
 	}
+	// The file's directories give way from their middle, so the name of the
+	// file deleted stays in the footer.
+	said := fmt.Sprintf("%s: %s ", name, pastTense(verb))
+	m.said = said + elide(config.ContractHome(p.File), m.help.Width()-1-lipgloss.Width(said))
 	// A file of the built-in's name gives its place back.
 	m.projects = without(m.projects, name)
 	if m.assistant.Name != "" {
@@ -292,6 +297,14 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	m.setKeys()
 	m.reloadViews()
 	return nil
+}
+
+// pastTense is what deleteVerb did.
+func pastTense(verb string) string {
+	if verb == "delete" {
+		return "deleted"
+	}
+	return verb + "ed"
 }
 
 // removeTarget deletes the target's entry in the project's file.

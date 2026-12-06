@@ -167,11 +167,18 @@ func (m Model) resumeDetail() string {
 	say := func(style lipgloss.Style, text string) {
 		b.WriteString(hang("", text, w, style) + "\n")
 	}
-	if m.resume.unclean {
-		b.WriteString(th.Header.Render("Ended") + "\n")
-	} else {
-		b.WriteString(th.Header.Render("Shut down") + "\n")
+	// The session offered is the pane's title, as on the sessions screen;
+	// when and how revier ended is the title line's.
+	title := "Shut down"
+	switch {
+	case s.Name != "":
+		title = s.Name
+	case s.ID != "":
+		title = s.ID
+	case m.resume.unclean:
+		title = "Ended"
 	}
+	b.WriteString(th.Header.Render(ellipsis(title, w)) + "\n")
 	if s.ID != "" {
 		// Label rows, as the sessions screen's pane writes them: in one
 		// sentence the counts wrapped and left a word alone on a line.

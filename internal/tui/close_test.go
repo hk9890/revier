@@ -16,6 +16,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -37,7 +38,11 @@ func TestDelClosesAProjectAfterAConfirm(t *testing.T) {
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent waiting for you") || !strings.Contains(body, "Close anyway") {
 		t.Errorf("rows = %q, want the busy agent named", body)
 	}
+	if row := selectedRow(t, m); !strings.Contains(row, "Cancel") {
+		t.Errorf("row under the cursor = %q, want Cancel while an agent is busy", row)
+	}
 
+	m, _ = press(m, "up")
 	m, cmd = press(m, "enter")
 	if sub := lines(m)[2]; !strings.Contains(sub, "Closing project-01: wait until it ends") {
 		t.Errorf("subtitle = %q while the close runs, want it said to wait", sub)
@@ -107,6 +112,7 @@ func TestADelAfterAFullShutdownLeavesItTheRestore(t *testing.T) {
 	if sub := lines(m)[2]; !strings.Contains(sub, "Close project-01?") {
 		t.Fatalf("subtitle = %q, want the confirm", sub)
 	}
+	m, _ = press(m, "up")
 	m, cmd = press(m, "enter")
 	_ = run(m, cmd)
 
@@ -120,7 +126,9 @@ func TestADelAfterAFullShutdownLeavesItTheRestore(t *testing.T) {
 }
 
 // del on a target that holds no agent closes it at once, and nothing else.
-// The footer says the close is complete until the next press.
+// The footer says the close is complete once a survey that started after the
+// close answers, and until the next press: said sooner, it stood under a row
+// that still showed the target open.
 func TestDelClosesATargetWithoutAnAgentAtOnce(t *testing.T) {
 	rt, wm, c, projects := world(t, 2)
 	editor := wm.Add("editor", "code-project-01")
@@ -134,7 +142,7 @@ func TestDelClosesATargetWithoutAnAgentAtOnce(t *testing.T) {
 	if cmd == nil {
 		t.Fatalf("screen = %q, want the close to run with no confirm", screen(m))
 	}
-	m, _ = deliver(m, cmd)
+	m, cmd = deliver(m, cmd)
 	if !slices.Equal(wm.Closed, []revier.TargetRef{editor}) || len(rt.Closed) != 0 {
 		t.Errorf("closed %v and %v, want the editor alone", wm.Closed, rt.Closed)
 	}
@@ -144,6 +152,10 @@ func TestDelClosesATargetWithoutAnAgentAtOnce(t *testing.T) {
 	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
 		t.Errorf("bar = %q, want the surface as it was", bar)
 	}
+	if foot := footer(m); strings.Contains(foot, "the close is complete") {
+		t.Errorf("footer = %q before the survey after the close, want the note held", foot)
+	}
+	m, _ = deliver(m, cmd)
 	if foot := footer(m); !strings.Contains(foot, "editor of project-01: the close is complete") {
 		t.Errorf("footer = %q, want the close said complete", foot)
 	}
@@ -193,6 +205,7 @@ func TestDelClosesAnAgentsTab(t *testing.T) {
 			if sub := lines(m)[2]; !strings.Contains(sub, `Close claude "needs a decision" of project-01?`) {
 				t.Fatalf("subtitle = %q, want the confirm for the busy agent", sub)
 			}
+			m, _ = press(m, "up")
 			m, cmd = press(m, "enter")
 		}
 		deliver(m, cmd)
@@ -517,5 +530,22 @@ func TestAltDelOnAnOwnTargetBesideARefusedSharedTarget(t *testing.T) {
 	m, _ := press(asked, "y")
 	if body := fileText(t, file); strings.Contains(body, "notes") {
 		t.Errorf("file = %q, want notes gone; footer %q", body, footer(m))
+	}
+}
+
+// What del on what is not open came to is a note in the footer's dim, as
+// what a close came to is, and not an error.
+func TestDelOnWhatIsNotOpenSaysSoAsANote(t *testing.T) {
+	inColour(t)
+	_, _, c, projects := world(t, 2)
+	inFiles(projects)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+
+	m, _ = press(m, "down")
+	m, cmd := press(m, "delete")
+	m = run(m, cmd)
+	want := theme.Default().NameDim.Render(" project-00: nothing of it is open here; alt+del deletes its project file")
+	if f := footer(m); !strings.Contains(f, want) {
+		t.Errorf("footer = %q, want the note in the dim of a note, %q", f, want)
 	}
 }

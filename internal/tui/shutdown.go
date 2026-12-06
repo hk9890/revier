@@ -333,8 +333,18 @@ func (m Model) planned(msg plannedMsg) (tea.Model, tea.Cmd) {
 		msg.whole != s.whole || msg.project != s.project || msg.scope != s.scope {
 		return m, nil
 	}
-	m.shut.planned, m.shut.plan = true, msg.plan
+	m.shut.planned, m.shut.plan, m.shut.row = true, msg.plan, confirmRow(msg.plan)
 	return m, nil
+}
+
+// confirmRow is the row the confirm step's cursor starts on: Cancel when the
+// plan ends an agent in a turn, as after the recheck, so that a quick Enter
+// keeps the agent; else the close.
+func confirmRow(plan []core.CloseStep) int {
+	if len(core.Busy(plan)) > 0 {
+		return 1
+	}
+	return 0
 }
 
 // shutRun saves the session when it changed and closes what the plan names.
@@ -599,10 +609,19 @@ func (m Model) shutdownScreen() string {
 		// The agents a close ends are said on a line of their own over the
 		// choices, where it wraps: in the choice's label a narrow list cut
 		// the count before its last words.
+		choices := []string{run, "Cancel"}
+		ask := ""
 		if busy := core.Busy(s.plan); len(busy) > 0 {
-			return say(th.Attention, busyAgents(busy)) + "\n" + choiceRows(th, []string{run + " anyway", "Cancel"}, s.row, w)
+			choices[0] += " anyway"
+			ask = say(th.Attention, busyAgents(busy)) + "\n"
 		}
-		rows = []string{run, "Cancel"}
+		ask += choiceRows(th, choices, s.row, w)
+		// With no pane beside the list, the plan the pane would show goes
+		// under the choices, a line a project.
+		if m.paneCols() == 0 {
+			ask += "\n\n" + shortPlan(th, s.plan, w)
+		}
+		return ask
 	case shutDone:
 		n, open, failed := s.closed.Counts()
 		if s.walk.cancelled {
@@ -631,6 +650,27 @@ func (m Model) shutdownScreen() string {
 		return done
 	}
 	return choiceRows(th, rows, s.row, w)
+}
+
+// shortPlan is the plan on a terminal too narrow for the pane: a line a
+// project, its name and the steps that close, and under it each agent the
+// close ends in a turn, by its state.
+func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
+	var lines []string
+	for i := 0; i < len(plan); {
+		project := plan[i].Project
+		var names []string
+		var busy []revier.AgentView
+		for ; i < len(plan) && plan[i].Project == project; i++ {
+			names = append(names, plan[i].Name())
+			busy = append(busy, plan[i].BusyAgents()...)
+		}
+		lines = append(lines, " "+hang(th.ProjectName.Render(string(project)+": "), strings.Join(names, ", "), w-1, th.Path))
+		for _, a := range busy {
+			lines = append(lines, "   "+th.ProjectName.Render(a.State.Harness)+" "+statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status)))
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // busyAgents counts the agents a close would end in the pane's state words,

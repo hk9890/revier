@@ -204,6 +204,9 @@ func (m Model) top() string {
 		}
 	case dialogResume:
 		name = "Welcome back"
+		if m.resume.unclean {
+			name = "revier ended unexpectedly"
+		}
 	case dialogLogs:
 		name = "Logs"
 	case dialogFilter:

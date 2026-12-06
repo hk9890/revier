@@ -589,3 +589,12 @@ func TestTheAgentPaneDrawsTheHarnessNameAsPlainText(t *testing.T) {
 		t.Errorf("pane draws the name with its control text:\n%q", body)
 	}
 }
+
+// The pane beside an agent list with no agent says how one gets there.
+func TestAnEmptyAgentListsPaneSaysHowAgentsGetThere(t *testing.T) {
+	_, m, _ := fileWorld(t, "alpha")
+	m = switched(resize(m, 120, 24))
+	if p := strings.Join(strings.Fields(pane(m)), " "); !strings.Contains(p, "Enter on a project in the project list opens it, and its agents show here.") {
+		t.Errorf("pane = %q, want the way an agent gets on the list", p)
+	}
+}

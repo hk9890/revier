@@ -36,7 +36,7 @@ func runningAlpha(t *testing.T) (*hosttest.FakeRuntime, tui.Model, string) {
 }
 
 // Delete asks first and names the file it will remove; "y" removes the file
-// and the row.
+// and the row, and the footer names the file deleted.
 func TestDeleteAsksAndThenRemovesTheFile(t *testing.T) {
 	_, m, dir := fileWorld(t, "alpha", "beta")
 
@@ -56,10 +56,14 @@ func TestDeleteAsksAndThenRemovesTheFile(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "alpha.toml")); !os.IsNotExist(err) {
 		t.Errorf("alpha.toml is still there: %v", err)
 	}
-	if got := strings.Join(rows(m), "\n"); strings.Contains(got, "alpha") || !strings.Contains(got, "beta") {
+	list := func(m tui.Model) string { r := rows(m); return strings.Join(r[:len(r)-1], "\n") }
+	if got := list(m); strings.Contains(got, "alpha") || !strings.Contains(got, "beta") {
 		t.Errorf("rows = %q, want alpha gone and beta kept", got)
 	}
-	if got := strings.Join(rows(run(m, inFlight)), "\n"); strings.Contains(got, "alpha") {
+	if foot := footer(m); !strings.Contains(foot, "alpha: deleted ") || !strings.HasSuffix(foot, "alpha.toml") {
+		t.Errorf("footer = %q, want the file deleted named", foot)
+	}
+	if got := list(run(m, inFlight)); strings.Contains(got, "alpha") {
 		t.Errorf("rows after the late survey = %q, want alpha to stay gone", got)
 	}
 }
@@ -75,6 +79,19 @@ func TestANarrowDeleteQuestionKeepsItsKeys(t *testing.T) {
 			t.Errorf("footer = %q, want %q", f, want)
 		}
 	}
+}
+
+// On a narrow terminal the note that names the file deleted gives way in
+// the file's directories, and the file's name stays.
+func TestANarrowDeleteNoteKeepsTheFilesName(t *testing.T) {
+	_, m, _ := fileWorld(t, "alpha")
+	m, _ = press(resize(m, 60, 20), "alt+d")
+	m, _ = press(m, "y")
+	f := footer(m)
+	if !strings.Contains(f, "alpha: deleted ") || !strings.Contains(f, "…") || !strings.HasSuffix(f, "/alpha.toml") {
+		t.Errorf("footer = %q, want the path cut in its middle and the file's name whole", f)
+	}
+	fits(t, m, 60)
 }
 
 // The cursor stays where it was: on the row that moves up into the deleted
@@ -525,7 +542,8 @@ func TestAScreenOverARunningCloneKeepsItsKeys(t *testing.T) {
 }
 
 // A clone that ends while a close runs opens nothing, and the footer says
-// so after the close's own word, which does not take its place.
+// so after the close's own word, which does not take its place. Both wait
+// for the survey after the close.
 func TestACloneThatEndsDuringACloseIsSaidAfterIt(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	for i := range projects {
@@ -534,6 +552,7 @@ func TestACloneThatEndsDuringACloseIsSaidAfterIt(t *testing.T) {
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
 	m, cmd := press(m, "delete")
 	m = run(m, cmd)
+	m, _ = press(m, "up")
 	m, walk := press(m, "enter")
 	opened := len(rt.Opened)
 
@@ -542,7 +561,8 @@ func TestACloneThatEndsDuringACloseIsSaidAfterIt(t *testing.T) {
 	if len(rt.Opened) != opened {
 		t.Errorf("runtime Opened = %v, want nothing opened during the close", rt.Opened[opened:])
 	}
-	m = run(m, walk)
+	m, cmd = deliver(m, walk)
+	m = run(m, cmd)
 	if foot := footer(m); !strings.Contains(foot, "the close is complete; project-00 is cloned; Enter opens it") {
 		t.Errorf("footer = %q after the close, want its word and the clone said done", foot)
 	}

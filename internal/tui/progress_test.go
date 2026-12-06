@@ -439,6 +439,7 @@ func TestADelCancelledDuringItsLastCloseLeavesNoStep(t *testing.T) {
 	m, cmd := press(m, "delete")
 	m = run(m, cmd)
 
+	m, _ = press(m, "up")
 	m, cmd = press(m, "enter")
 	answer, _ := walkInBackground(t, cmd)
 	<-workspace.entered
@@ -469,6 +470,7 @@ func TestAShutdownStepThatDidNotCloseIsSaidOnTheResult(t *testing.T) {
 	m, _ = press(m, "enter")
 	m = run(press(m, "enter"))
 
+	m, _ = press(m, "up")
 	m = run(press(m, "enter"))
 
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 step did not close") {
