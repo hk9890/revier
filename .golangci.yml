@@ -68,4 +68,4 @@ linters:
             - "!$test"
           deny:
             - pkg: github.com/hk9890/revier/internal/hosttest
-              desc: the port fakes are for tests (docs/CODING.md#adapters-hold-no-policy)
+              desc: the port fakes are for tests (docs/CODING.md#where-a-change-goes)
