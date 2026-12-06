@@ -29,7 +29,7 @@ A findability map: where things live, and how to search for them.
 | `internal/hosttest/` | The fakes of every port that layers L2 and L4 run against. |
 | `internal/testenv/` | The scratch directories and PATH a test binary runs in. |
 | `internal/fixturecheck/` | The gate that keeps a real home path and user name out of tracked files. |
-| `internal/testcheck/` | The test that holds every test file to two conventions of [TESTING.md](TESTING.md#conventions): a layer's file name and its build tag, and the count of `context.Background` calls. |
+| `internal/testcheck/` | The test that holds every test file to three conventions of [TESTING.md](TESTING.md#conventions): a layer's file name and its build tag, the count of `context.Background` calls, and where a name that test files share sits. |
 | `internal/popupswitch/` | The popup's socket, and the second press that switches its list. |
 | `internal/curtain/` | The socket between a shutdown or a restore and its curtains. |
 | `internal/tui/` | The TUI surface. |

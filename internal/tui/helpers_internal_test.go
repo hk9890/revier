@@ -13,6 +13,7 @@ import (
 	"github.com/hk9890/revier/internal/curtain"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // curtainServer is a curtain server on a real socket. The runtime directory
@@ -75,4 +76,19 @@ func sameColor(a, b color.Color) bool {
 	r1, g1, b1, a1 := a.RGBA()
 	r2, g2, b2, a2 := b.RGBA()
 	return r1 == r2 && g1 == g2 && b1 == b2 && a1 == a2
+}
+
+func spinModel(status revier.Status) Model {
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
+	m.views = []revier.ProjectView{{Agents: []revier.AgentView{{State: revier.AgentState{Status: status}}}}}
+	m.spinning = true
+	return m
+}
+
+func tagList(pairs ...string) []core.Tag {
+	var out []core.Tag
+	for i := 0; i < len(pairs); i += 2 {
+		out = append(out, core.Tag{Key: pairs[i], Value: pairs[i+1]})
+	}
+	return out
 }

@@ -4,39 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
-	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
-	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
-
-// machinesWorld is a surface whose config.toml is text, over an ssh
-// configuration of sshHosts, where each host is the fake remote of its name.
-func machinesWorld(t *testing.T, text, sshHosts string, remotes map[string]*hosttest.FakeRemote) (tui.Model, string) {
-	t.Helper()
-	root := configRoot(t, text)
-	sshConfig := filepath.Join(t.TempDir(), "config")
-	if err := os.WriteFile(sshConfig, []byte(sshHosts), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("REVIER_SSH_CONFIG", sshConfig)
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), NewRemote: func(host string) revier.Remote {
-		if r, ok := remotes[host]; ok {
-			return r
-		}
-		r := hosttest.NewRemote(host)
-		r.Revier = "0.21.0"
-		return r
-	}}
-	return resize(refreshed(t, c, nil, stateWith(t, nil), nil), 80, 20), root
-}
 
 // Each machine says what its revier answered before it is picked: its
 // version, that the machine answers and runs none, or that it does not

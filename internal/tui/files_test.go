@@ -18,14 +18,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-func fileWorld(t *testing.T, names ...string) (*hosttest.FakeRuntime, tui.Model, string) {
-	t.Helper()
-	rt := hosttest.NewRuntime("rt")
-	c := &core.Core{Runtime: rt, View: rt}
-	projects, dir := onDisk(t, names, nil, nil)
-	return rt, resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20), dir
-}
-
 // runningAlpha is fileWorld of the project alpha, whose session runs.
 func runningAlpha(t *testing.T) (*hosttest.FakeRuntime, tui.Model, string) {
 	t.Helper()

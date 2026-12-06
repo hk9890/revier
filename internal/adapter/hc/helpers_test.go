@@ -497,3 +497,5 @@ func listing(t *testing.T, h *hc.Host, ref revier.TargetRef) []revier.Panel {
 	t.Fatalf("no instance %s: %+v", ref.ID, instances)
 	return nil
 }
+
+var home = revier.TargetRef{Host: "hc", ID: "core1/0a1b2c3d4e5f6a7b", Title: "home"}

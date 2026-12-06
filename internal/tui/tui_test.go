@@ -1612,30 +1612,6 @@ func TestAnOpenProjectsMarkIsNotAnAgentsColour(t *testing.T) {
 	}
 }
 
-// countedWorld is one running project at path, with an agent in each of
-// statuses, surveyed on a terminal wide enough for the pane. The path is the
-// test's because it sets the project column's width, and with it the room
-// the counts beside it have.
-func countedWorld(t *testing.T, path string, statuses []revier.Status) tui.Model {
-	t.Helper()
-	rt := hosttest.NewRuntime("rt")
-	var probes []revier.AgentProbe
-	var panels []revier.Panel
-	for i, s := range statuses {
-		marker := fmt.Sprintf("agent-%d", i)
-		probes = append(probes, &hosttest.FakeProbe{Harness: "claude", Marker: marker,
-			State: revier.AgentState{Harness: "claude", Status: s, Activity: marker + " task"}})
-		panels = append(panels, revier.Panel{ID: revier.PanelID(fmt.Sprint(i + 1)), Kind: revier.PanelTool, Title: "claude " + marker})
-	}
-	projects := core.Prepare([]revier.Project{{Name: "duo", Path: path, Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{
-			Name: "session:duo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:duo$"}}},
-	}}})
-	rt.Add("session:duo", "kitty", panels...)
-	c := &core.Core{Runtime: rt, View: rt, Probes: probes}
-	return resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
-}
-
 // An error of several lines - a project file with two mistakes - keeps the
 // footer one line, so the frame stays the height of the terminal.
 func TestAMultiLineErrorKeepsTheFooterOneLine(t *testing.T) {
