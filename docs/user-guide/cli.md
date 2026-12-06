@@ -19,6 +19,7 @@ in full.
 | `revier` | The TUI. See [The TUI](tui.md). |
 | `revier popup` | The TUI in a kitty window of its own. |
 | `revier list` | Print every project, its state, agents and targets. |
+| `revier summary` | Print how many of this machine's agents wait for you, run, are idle or unknown, and the answer of the `panel` status: what the GNOME [top-bar button](integrations/gnome.md#the-top-bar-button) shows. It asks no linked host and changes no project, agent or setting. |
 | `revier tag` | Set, remove or print the tags of a project, or of every project `-t` or `--match` selects. See [Tag projects](projects.md#tag-projects). |
 | `revier tags` | Print every tag in use or described in [`tags.md`](configuration.md#tagsmd), the projects that carry each, and its description. |
 | `revier tags doc` | Print `tags.md`. |
@@ -39,7 +40,7 @@ in full.
 | `revier agent close` | End one agent: close its tab, or in the workspace's own tab its panel alone. |
 | `revier session save` / `restore` / `list` | Record the open projects, open them again, list the saves. See [Save and restore sessions](projects.md#save-and-restore-sessions). |
 | `revier shutdown` | Save the session, then close what is open. After a full shutdown the next TUI start offers the restore. |
-| `revier setup status` / `install` / `uninstall` | Show, write or remove what revier puts in this machine's configuration: the desktop keys, the terminal keys, and the popup's window rules. |
+| `revier setup status` / `install` / `uninstall` | Show, write or remove what revier puts in this machine's configuration: the desktop keys, the terminal keys, the popup's window rules, and the GNOME top-bar button. |
 | `revier status` | The project revier finds here (directory, focused window, last project), and the hosts it uses. |
 | `revier doctor` | Every configuration problem, and its fix. |
 | `revier assist` | Start Claude Code, briefed on your revier configuration. See [Agents](agents.md#let-an-agent-configure-revier). |
@@ -56,8 +57,8 @@ host, `revier _hc-attach` is what a kitty window over hc runs, and
 ## Output
 
 Commands print tables for a person. `revier list`, `revier session list`,
-`revier state`, `revier tags`, `revier agent wait` and the `revier setup`
-commands take `--json` for a script. `revier events` always prints JSON.
+`revier state`, `revier tags`, `revier summary`, `revier agent wait` and the
+`revier setup` commands take `--json` for a script. `revier events` always prints JSON.
 Warnings and errors go to stderr, so stdout stays clean. When a tag filter
 selects the projects of `revier list` or `revier each`, one line on stderr
 names it, so a script or an agent knows the list is partial.
@@ -74,7 +75,7 @@ doctor` says why), `?` its host did not answer.
 | `1` | Failure. A `-p` or an address that names no project exits `1`, and a name too on commands that act on an existing project; `revier open` and `revier new` create the project instead. `revier doctor` also exits `1` when a file has a problem, and `revier shutdown` when a target is still open or ctrl+c left a step. |
 | `2` | `revier agent wait` timed out. |
 | `3` | No project found: not from the directory, the focused window or the last project. For `revier agent new` and `revier shell new` without `-p` or `--panel`: the directory is in no project. |
-| `4` | `revier setup install` or `uninstall`: some key or rule is not as asked, or install skipped a part this machine does not have. |
+| `4` | `revier setup install` or `uninstall`: some key, rule or the top-bar button is not as asked, or install skipped a part this machine does not have, such as the button where GNOME's settings switch off your extensions. |
 | `5` | `revier each`: the command failed in at least one project. |
 | `6` | `revier assist`: `claude` is not on `PATH`. |
 | `7` | `revier agent prompt`: the text was delivered, but the agent was still idle when revier stopped watching. Check the panel before you prompt again. |

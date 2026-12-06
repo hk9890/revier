@@ -10,16 +10,19 @@ import (
 type StatusPlace string
 
 // The places. The two on the rule belong to the screen and run once; the two
-// in the pane belong to the selected project and run for it alone.
+// in the pane belong to the selected project and run for it alone. The panel
+// is the desktop's top bar, outside every surface: `revier summary` runs its
+// command, and no surface does.
 const (
 	StatusRuleLeft    StatusPlace = "rule-left"
 	StatusRuleRight   StatusPlace = "rule-right"
 	StatusProjectLine StatusPlace = "project-line"
 	StatusProject     StatusPlace = "project"
+	StatusPanel       StatusPlace = "panel"
 )
 
 // StatusPlaces is every place, in the order a message lists them.
-var StatusPlaces = []StatusPlace{StatusRuleLeft, StatusRuleRight, StatusProjectLine, StatusProject}
+var StatusPlaces = []StatusPlace{StatusRuleLeft, StatusRuleRight, StatusProjectLine, StatusProject, StatusPanel}
 
 // OfProject reports a place in the pane, whose command runs for the selected
 // project.

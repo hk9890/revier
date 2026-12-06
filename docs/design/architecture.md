@@ -19,11 +19,11 @@ implementation pays its bootstrap there.
          config ───────▶│     core     │  match, run-or-raise, toggle-back
                         └──────┬───────┘
                                │
-  ┌─────────┬─────────┬────────┴───┬────────────┬──────────┬──────────┬──────────┐
-  │         │         │            │            │          │          │          │
-  Runtime   View      Window host  AgentProbe   Remote     KeyBinder  TermKeys   WindowRules
-  │         │         │            │            │          │          │          │
-  kitty     kitty     gnome        claude       ssh        gnome      kitty      gnome
+  ┌─────────┬─────────┬────────┴───┬────────────┬──────────┬──────────┬──────────┬────────────┐
+  │         │         │            │            │          │          │          │            │
+  Runtime   View      Window host  AgentProbe   Remote     KeyBinder  TermKeys   WindowRules  ShellPanel
+  │         │         │            │            │          │          │          │            │
+  kitty     kitty     gnome        claude       ssh        gnome      kitty      gnome        gnome
   hc                  hyprland*    opencode
                                    aider*
 
@@ -42,6 +42,7 @@ implementation pays its bootstrap there.
 | **KeyBinder** | Which keyboard shortcuts does the desktop hold? | Another desktop's shortcut store. A shortcut store is not a **Window host**. |
 | **TermKeys** | Which keys does the terminal's configuration hold for revier? | Another terminal's configuration. |
 | **WindowRules** | Which rules does the window host apply to a window as it appears? | Another compositor's window rules. |
+| **ShellPanel** | Does the desktop shell's top bar carry revier's button, and does the shell run it? | Another desktop's panel or status bar. |
 
 **Runtime** and **View** are the two halves of a terminal: one runs programs,
 the other draws them. kitty does both, and hc only the first, so each
@@ -131,6 +132,17 @@ control, this is its configuration file.
 **WindowRules** reads and writes the window host's placement rules, of which
 revier owns one file whole, the popup's. It is not the **Window host**:
 the host acts on a window that exists, a rule on a window before it is drawn.
+
+**ShellPanel** reads, installs and removes revier's extension of the desktop
+shell's top bar: a button that shows how many agents need the person and how
+many run, and opens the popup. revier owns the extension's files whole. It
+also adds and removes revier's entry in the shell's list of enabled
+extensions, a setting the user shares, and changes no other entry. It is
+not the **Window host**, which acts on windows, nor **KeyBinder**: the button
+is code the shell runs, and a shell reads such code when the session starts,
+so the port also says whether the running shell has read it, and which
+copy. The button asks revier for what it shows through a command, as a script
+does, so it holds no fact of its own.
 
 Four things that look like ports and are not:
 

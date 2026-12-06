@@ -31,6 +31,10 @@ The parts:
                  window, which size and place it before it is drawn, in
                  rules.d/revier.json beside your rules.json. A rule of yours
                  for the window in rules.json wins over them.
+  panel button   a GNOME Shell extension in the top bar, which shows how
+                 many agents need you and run, and the [[status]] at
+                 "panel", and opens the popup on a click. The shell runs an
+                 extension it has not read from the next login.
 
 A part this machine cannot do is skipped, and the line says why.
 
@@ -44,15 +48,15 @@ A part this machine cannot do is skipped, and the line says why.
 // short because nothing about this command is worth waiting on: gsettings
 // and wctl answer in milliseconds, and a service that has stopped answering
 // should say so rather than hold the terminal. setupWait covers every
-// subprocess of the three parts, so it is the looser of the two.
+// subprocess of the four parts, so it is the looser of the two.
 const (
 	keyBinderWait = 3 * time.Second
 	setupWait     = 20 * time.Second
 )
 
-// setupStores are the three stores `revier setup` reads and writes. A nil
+// setupStores are the four stores `revier setup` reads and writes. A nil
 // store is one this machine does not have; the error beside it says why.
-// One command covers all three because a user sets up a machine, not stores.
+// One command covers all four because a user sets up a machine, not stores.
 type setupStores struct {
 	keys     revier.KeyBinder
 	term     revier.TermKeys
@@ -61,7 +65,13 @@ type setupStores struct {
 	// addWhy is why an install may not write the rules, nil where it may: the
 	// extension would not apply them. A status reads and an uninstall
 	// removes, and neither needs a running extension.
-	addWhy error
+	addWhy   error
+	panel    revier.ShellPanel
+	panelWhy error
+	// panelAddWhy is why an install may not write the panel button, nil
+	// where it may: no GNOME Shell runs in this session to load it. An
+	// uninstall deletes files and edits settings, and needs no shell.
+	panelAddWhy error
 }
 
 // machineStores probes this machine for the stores, each probe in a
@@ -82,6 +92,12 @@ func machineStores(ctx context.Context, write bool) setupStores {
 		if s.rulesWhy == nil {
 			s.rules, s.addWhy = rules, rules.CanAdd()
 		}
+		panel := &gnome.PanelWriter{}
+		probe(func(ctx context.Context) { s.panelWhy = panel.ProbeRemove(ctx) })
+		if s.panelWhy == nil {
+			s.panel = panel
+			probe(func(ctx context.Context) { s.panelAddWhy = panel.Probe(ctx) })
+		}
 		return s
 	}
 	probe(func(ctx context.Context) { s.keys = selectKeyBinder(ctx, keyBinders()) })
@@ -90,6 +106,11 @@ func machineStores(ctx context.Context, write bool) setupStores {
 	probe(func(ctx context.Context) { s.rulesWhy = rules.Probe(ctx) })
 	if s.rulesWhy == nil {
 		s.rules, s.addWhy = rules, rules.CanAdd()
+	}
+	panel := &gnome.Panel{}
+	probe(func(ctx context.Context) { s.panelWhy = panel.Probe(ctx) })
+	if s.panelWhy == nil {
+		s.panel = panel
 	}
 	return s
 }
@@ -135,9 +156,9 @@ func cmdSetup(ctx context.Context, a *app, args []string) error {
 		stores = machineStores
 	}
 	s := stores(ctx, sub != "status")
-	a.core.KeyBinder, a.core.TermKeys, a.core.WindowRules = s.keys, s.term, s.rules
+	a.core.KeyBinder, a.core.TermKeys, a.core.WindowRules, a.core.ShellPanel = s.keys, s.term, s.rules, s.panel
 
-	run := setupRun{a: a, sub: sub, force: force, dryRun: dryRun, trigger: trigger, rulesWhy: s.rulesWhy, addWhy: s.addWhy}
+	run := setupRun{a: a, sub: sub, force: force, dryRun: dryRun, trigger: trigger, rulesWhy: s.rulesWhy, addWhy: s.addWhy, panelWhy: s.panelWhy, panelAddWhy: s.panelAddWhy}
 	if sub == "status" {
 		return run.status(ctx, *asJSON)
 	}
@@ -154,7 +175,7 @@ func setupLine(sub string) string {
 	return "revier setup status [--json]"
 }
 
-// setupRun is one run of status, install or uninstall over the three parts.
+// setupRun is one run of status, install or uninstall over the four parts.
 type setupRun struct {
 	a             *app
 	sub           string
@@ -162,6 +183,8 @@ type setupRun struct {
 	trigger       core.Chord
 	rulesWhy      error
 	addWhy        error
+	panelWhy      error
+	panelAddWhy   error
 }
 
 // setupReport is what status prints as JSON. A part this machine cannot do
@@ -173,18 +196,20 @@ type setupReport struct {
 	Rules *core.PopupRuleReport `json:"rules"`
 	// RulesUnread is why the extension would not apply revier's rules
 	// file, empty when it would.
-	RulesUnread string            `json:"rules_unread,omitempty"`
-	Skipped     map[string]string `json:"skipped"`
-	Failed      map[string]string `json:"failed"`
+	RulesUnread string                 `json:"rules_unread,omitempty"`
+	Panel       *core.ShellPanelReport `json:"panel"`
+	Skipped     map[string]string      `json:"skipped"`
+	Failed      map[string]string      `json:"failed"`
 }
 
 // setupPlan is what install and uninstall print as JSON: each part's plan
 // and what became of it.
 type setupPlan struct {
-	Keys    *core.KeyPlan       `json:"keys"`
-	Term    *core.TermKeyPlan   `json:"term"`
-	Rules   *core.PopupRulePlan `json:"rules"`
-	Skipped map[string]string   `json:"skipped"`
+	Keys    *core.KeyPlan        `json:"keys"`
+	Term    *core.TermKeyPlan    `json:"term"`
+	Rules   *core.PopupRulePlan  `json:"rules"`
+	Panel   *core.ShellPanelPlan `json:"panel"`
+	Skipped map[string]string    `json:"skipped"`
 	// Failed is a part that could not be planned, and why.
 	Failed map[string]string `json:"failed"`
 }
@@ -195,7 +220,7 @@ type setupPlan struct {
 var errSetupIncomplete = errors.New("some of the setup was not installed")
 
 // setupParts are the parts in the order every run prints them.
-var setupParts = []string{"keys", "term", "rules"}
+var setupParts = []string{"keys", "term", "rules", "panel"}
 
 // setupFailed is the error of a run in which a part failed, nil when none
 // did. The parts are printed already; the error names them for stderr and
@@ -230,6 +255,10 @@ func (r setupRun) status(ctx context.Context, asJSON bool) error {
 			out.RulesUnread = r.addWhy.Error()
 		}
 	}
+	panel, err := a.core.ShellPanelReport(ctx)
+	if parts.ok("panel", err, core.ErrNoShellPanel, errText(r.panelWhy)) {
+		out.Panel = &panel
+	}
 
 	if asJSON {
 		if err := a.printJSON(out); err != nil {
@@ -256,6 +285,12 @@ func (r setupRun) status(ctx context.Context, asJSON bool) error {
 	} else {
 		parts.print(w, "rules")
 	}
+	_, _ = fmt.Fprintln(w, "\npanel button:")
+	if out.Panel != nil {
+		printPanelReport(w, *out.Panel)
+	} else {
+		parts.print(w, "panel")
+	}
 	return setupFailed(r.sub, out.Failed)
 }
 
@@ -272,4 +307,21 @@ func (r setupRun) skipped(err error) string {
 		return err.Error()
 	}
 	return ""
+}
+
+// panelSkipped is why install or uninstall skips the panel part: what the
+// probe found, empty for the plan's own error.
+func (r setupRun) panelSkipped() string {
+	if r.sub == "install" && r.panelWhy == nil {
+		return errText(r.panelAddWhy)
+	}
+	return errText(r.panelWhy)
+}
+
+// errText is err's text, empty for nil.
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }

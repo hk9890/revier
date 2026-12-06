@@ -27,6 +27,9 @@ import (
 
 // TestMain keeps every test off the user's own revier files (testenv.Run).
 func TestMain(m *testing.M) {
+	// doctor reads no top-bar button: the user's shell answers otherwise,
+	// whatever XDG_DATA_HOME says. A test that wants one sets a fake.
+	doctorPanel = func(context.Context) revier.ShellPanel { return nil }
 	os.Exit(testenv.Run(m))
 }
 
@@ -340,17 +343,18 @@ func runSetup(t *testing.T, a *app, args ...string) (string, error) {
 }
 
 // fakeStores gives `revier setup` the kitty configuration a test points
-// KITTY_CONFIG_DIRECTORY at, and a fake desktop and fake window rules that
-// keep what each run wrote, so no test reaches the user's desktop and an
-// install skips no part.
+// KITTY_CONFIG_DIRECTORY at, and a fake desktop, fake window rules and a
+// fake shell that keep what each run wrote, so no test reaches the user's
+// desktop and an install skips no part.
 func fakeStores() func(context.Context, bool) setupStores {
 	keys := hosttest.NewWriter("gnome")
 	rules := hosttest.NewWindowRuleWriter()
+	panel := hosttest.NewShellPanelWriter()
 	return func(_ context.Context, write bool) setupStores {
 		if write {
-			return setupStores{keys: keys, term: termKeyWriter(), rules: rules}
+			return setupStores{keys: keys, term: termKeyWriter(), rules: rules, panel: panel}
 		}
-		return setupStores{keys: keys.FakeKeys, term: termKeys(), rules: rules.FakeWindowRules}
+		return setupStores{keys: keys.FakeKeys, term: termKeys(), rules: rules.FakeWindowRules, panel: panel.FakeShellPanel}
 	}
 }
 

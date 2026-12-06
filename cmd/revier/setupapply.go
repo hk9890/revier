@@ -30,6 +30,10 @@ func (r setupRun) apply(ctx context.Context, asJSON bool) error {
 	if parts.ok("rules", err, core.ErrNoWindowRules, r.skipped(err)) {
 		out.Rules = &rules
 	}
+	panel, err := r.applyPanel(ctx)
+	if parts.ok("panel", err, core.ErrNoShellPanel, r.panelSkipped()) {
+		out.Panel = &panel
+	}
 
 	if asJSON {
 		if err := a.printJSON(out); err != nil {
@@ -47,7 +51,8 @@ func (r setupRun) apply(ctx context.Context, asJSON bool) error {
 	if (r.sub == "install" && len(out.Skipped) > 0) ||
 		(out.Keys != nil && keysIncomplete(*out.Keys, r.force)) ||
 		(out.Term != nil && termIncomplete(*out.Term, r.sub)) ||
-		(out.Rules != nil && out.Rules.Err != "") {
+		(out.Rules != nil && out.Rules.Err != "") ||
+		(out.Panel != nil && out.Panel.Err != "") {
 		return errSetupIncomplete
 	}
 	return nil
@@ -75,6 +80,12 @@ func (r setupRun) print(w io.Writer, out setupPlan, termBefore core.TermKeyPlan,
 		printRulePlan(w, *out.Rules, r.sub, r.dryRun)
 	} else {
 		parts.print(w, "rules")
+	}
+	_, _ = fmt.Fprintln(w, "\npanel button:")
+	if out.Panel != nil {
+		printPanelPlan(w, *out.Panel, r.dryRun)
+	} else {
+		parts.print(w, "panel")
 	}
 }
 
@@ -189,9 +200,36 @@ func (r setupRun) applyRules(ctx context.Context) (core.PopupRulePlan, error) {
 	return plan, nil
 }
 
+// applyPanel is applyKeys for the panel button.
+func (r setupRun) applyPanel(ctx context.Context) (core.ShellPanelPlan, error) {
+	a := r.a
+	planFor := a.core.PlanInstallShellPanel
+	if r.sub == "uninstall" {
+		planFor = a.core.PlanUninstallShellPanel
+	}
+	if r.sub == "install" && r.panelAddWhy != nil {
+		return core.ShellPanelPlan{}, core.ErrNoShellPanel
+	}
+	plan, err := planFor(ctx)
+	if err != nil || r.dryRun {
+		return plan, err
+	}
+	// A run that changed something logs "setup install: panel" or
+	// "setup uninstall: panel" with action and dir, the extension's
+	// directory. A run that failed logs it at Error with err as well.
+	plan = a.core.ApplyShellPanel(ctx, plan)
+	switch {
+	case plan.Err != "":
+		slog.Error("setup "+r.sub+": panel", "action", plan.Action, "dir", plan.Report.State.Dir, "err", plan.Err)
+	case plan.Done:
+		slog.Info("setup "+r.sub+": panel", "action", plan.Action, "dir", plan.Report.State.Dir)
+	}
+	return plan, nil
+}
+
 // keysIncomplete and termIncomplete report whether a part is not what was
 // asked for: a step that failed, or one held back for want of --force; the
-// rules are not when their plan has an error. A caller reading JSON is the
+// rules and the panel button are not when their plan has an error. A caller reading JSON is the
 // one most likely to be a script, so the exit status says it too, and the
 // script need not parse the plan.
 func keysIncomplete(plan core.KeyPlan, force bool) bool {

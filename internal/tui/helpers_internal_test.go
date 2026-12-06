@@ -12,6 +12,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/curtain"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/statusrun"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -60,7 +61,7 @@ func fold(k tea.KeyPressMsg) keyPress {
 // alphaInfo is the status place of project alpha's pane.
 var alphaInfo = statusKey{at: core.StatusProject, project: "alpha"}
 
-func texts(segs []segment) []string {
+func texts(segs []statusrun.Segment) []string {
 	var out []string
 	for _, s := range segs {
 		out = append(out, s.Text)

@@ -1,0 +1,1 @@
+['window-control@carlo9890.github.io', 'snapd-search-provider@canonical.com', 'web-search-provider@ubuntu.com', 'screen-camera@hk9890.github.io']

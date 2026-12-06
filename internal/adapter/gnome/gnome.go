@@ -1,5 +1,8 @@
 // Package gnome implements a WindowController over wctl, the CLI of the
-// gnome-window-control GNOME Shell extension.
+// gnome-window-control GNOME Shell extension. It also holds GNOME's key
+// binder, the popup's window rules, and revier's own GNOME Shell extension
+// (extension/, embedded): its files, its entry in the shell's settings, and
+// what gnome-extensions says of it.
 //
 // GNOME is the hardest of the compositors to support and the reason wctl
 // exists: it exposes no window list to an outside process, so the extension

@@ -39,6 +39,11 @@ every = "2m"
 at = "project"
 title = "Build"
 run = ["build-info"]
+
+[[status]]
+at = "panel"
+run = ["usage", "--json"]
+every = "30s"
 `)
 	if len(c.Problems) != 0 {
 		t.Fatalf("Problems = %v, want none", c.Problems)
@@ -48,6 +53,7 @@ run = ["build-info"]
 		{At: core.StatusRuleRight, Run: []string{"clock", "--short"}, Every: 5 * time.Second},
 		{At: core.StatusProjectLine, Run: []string{"ci"}, Every: 2 * time.Minute},
 		{At: core.StatusProject, Title: "Build", Run: []string{"build-info"}},
+		{At: core.StatusPanel, Run: []string{"usage", "--json"}, Every: 30 * time.Second},
 	}
 	if got := c.Statuses(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Statuses = %+v, want %+v", got, want)
@@ -69,6 +75,7 @@ run = ["git-summary"]
 		"every short":  {"at = \"project-line\"\nrun = [\"x\"]\nevery = \"4s\"", "the least is 5s"},
 		"title off":    {"at = \"project-line\"\nrun = [\"x\"]\ntitle = \"CI\"", "title"},
 		"title rule":   {"at = \"rule-right\"\nrun = [\"x\"]\ntitle = \"CI\"", "title"},
+		"title panel":  {"at = \"panel\"\nrun = [\"x\"]\ntitle = \"CI\"", "title"},
 		"second there": {"at = \"rule-left\"\nrun = [\"y\"]", "two tables"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -153,6 +160,16 @@ func TestProjectStatusRefusesRuleRight(t *testing.T) {
 	_, p := loadOne(t, "", valid+"\n[[status]]\nat = \"rule-right\"\nrun = [\"x\"]\n")
 	if len(p.Status) != 0 || len(p.StatusRefused) != 1 {
 		t.Errorf("Status = %+v, StatusRefused = %v; want the table refused", p.Status, p.StatusRefused)
+	}
+}
+
+// The panel is the desktop's top bar, so only config.toml declares a status
+// there, and the refusal says why.
+func TestProjectStatusRefusesThePanel(t *testing.T) {
+	_, p := loadOne(t, "", valid+"\n[[status]]\nat = \"panel\"\nrun = [\"x\"]\n")
+	if len(p.Status) != 0 || len(p.StatusRefused) != 1 ||
+		!strings.Contains(p.StatusRefused[0].Error(), "only config.toml declares it") {
+		t.Errorf("Status = %+v, StatusRefused = %v; want the table refused for config.toml's alone", p.Status, p.StatusRefused)
 	}
 }
 

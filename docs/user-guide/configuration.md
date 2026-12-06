@@ -28,15 +28,16 @@ Which file can hold which table:
 | `[remote]` | no | no (it makes the file a link) | yes |
 | `[[target]]` with `[target.window]`, `[target.runtime]`, `[target.command]` | yes, shared | yes | no |
 | `[[target]]` with `[target.remote.window]`, `[target.remote.runtime]` | yes, shared | no | yes |
-| `[[status]]` at `rule-left`, `rule-right` | yes | no | no |
+| `[[status]]` at `rule-left`, `rule-right`, `panel` | yes | no | no |
 | `[[status]]` at `project-line`, `project` | yes, shared with local projects only | yes | yes |
 | `[[agent]]` | yes, shared with local projects only | yes, without `key` | no |
 | `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[action]]`, `[[probe]]`, `[[machine]]` | yes | no | no |
 
 - revier ignores an unknown key, and a table in a file that does not take it.
-  `revier doctor` reports only a `[[status]]` at a rule place, a target
-  part in the wrong file, an `[[agent]]` in a link file and an agent's `key`
-  in a project file. If a field has no effect, check its spelling.
+  `revier doctor` reports only a `[[status]]` at a rule place or at
+  `panel`, a target part in the wrong file, an `[[agent]]` in a link file and
+  an agent's `key` in a project file. If a field has no effect, check its
+  spelling.
 - `revier new`, `revier link`, `revier rename`, `revier tag`, the project
   screen (alt+e), the config screen (alt+c) and the remote screen (alt+r) also
   write these files. They keep your comments.
@@ -632,9 +633,10 @@ default = "type=work and not kind=poc"
 
 ## Statuses and probes
 
-`[[status]]` shows the output of your command on the TUI: see
-[extending/status.md](extending/status.md). `[[probe]]` reads the state of an
-agent revier does not know: see [extending/probes.md](extending/probes.md).
+`[[status]]` shows the output of your command on the TUI or in the GNOME
+top bar: see [extending/status.md](extending/status.md). `[[probe]]` reads
+the state of an agent revier does not know: see
+[extending/probes.md](extending/probes.md).
 
 ## Mistakes
 

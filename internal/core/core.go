@@ -124,6 +124,10 @@ type Core struct {
 	// them. Nil leaves `revier setup` with no rules.
 	WindowRules revier.WindowRules
 
+	// ShellPanel reads revier's extension of the desktop shell's top bar.
+	// Nil leaves `revier setup` with no panel button.
+	ShellPanel revier.ShellPanel
+
 	// Poll is how often an agent of this machine is read again: the
 	// interval PollOf gives Wait and Prompt, and StartedAgent's. Zero is
 	// AgentPoll. A link's agent is read every LinkPoll whatever Poll is.
@@ -175,6 +179,7 @@ func (c *Core) clone() *Core {
 		KeyBinder:     c.KeyBinder,
 		TermKeys:      c.TermKeys,
 		WindowRules:   c.WindowRules,
+		ShellPanel:    c.ShellPanel,
 		Poll:          c.Poll,
 	}
 }

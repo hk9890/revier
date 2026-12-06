@@ -1,6 +1,7 @@
 //go:build live
 
-// Layer L4 for the status runner: a real command, run through sh.
+// Layer L4 for runStatus: the project variables it gives a real command. The
+// runner itself is internal/statusrun's live test.
 package tui
 
 import (

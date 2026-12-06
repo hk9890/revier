@@ -57,9 +57,10 @@ func File(stateRoot string, day time.Time) string {
 func fileName(day string) string { return prefix + day + suffix }
 
 // Setup makes the daily file the default slog logger for this process, writing
-// records at level and above. A log that cannot be opened is not a reason to
+// records at level and above. A slog.LevelVar lets the process move the level
+// for one line. A log that cannot be opened is not a reason to
 // fail a keypress: the caller reports the error and carries on.
-func Setup(stateRoot, command string, level slog.Level) error {
+func Setup(stateRoot, command string, level slog.Leveler) error {
 	w := &daily{dir: Dir(stateRoot), now: time.Now}
 	created, err := w.open()
 	if err != nil {

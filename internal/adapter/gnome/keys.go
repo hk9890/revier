@@ -65,11 +65,21 @@ func (k *Keys) Probe(ctx context.Context) error {
 			return fmt.Errorf("%s not on PATH: %w", bin, err)
 		}
 	}
-	if d := os.Getenv("XDG_CURRENT_DESKTOP"); d != "" && !strings.Contains(strings.ToUpper(d), "GNOME") {
-		return fmt.Errorf("XDG_CURRENT_DESKTOP is %q, not GNOME", d)
+	if err := gnomeSession(); err != nil {
+		return err
 	}
 	_, err := k.exec(ctx, gsettings, "get", customSchema, "custom-keybindings")
 	return err
+}
+
+// gnomeSession refuses a session whose XDG_CURRENT_DESKTOP names a desktop
+// other than GNOME: GNOME's settings may be on a machine that runs KDE or
+// Sway, and nothing there reads them. An unset one passes, as over ssh.
+func gnomeSession() error {
+	if d := os.Getenv("XDG_CURRENT_DESKTOP"); d != "" && !strings.Contains(strings.ToUpper(d), "GNOME") {
+		return fmt.Errorf("XDG_CURRENT_DESKTOP is %q, not GNOME", d)
+	}
+	return nil
 }
 
 // List reads every shortcut in a fixed number of commands: one dconf dump for
@@ -144,9 +154,17 @@ func allowed(set map[string][]string, bin string, args []string) error {
 // execRun runs a command and returns its standard output, also beside the
 // error of one that exits non-zero: wctl prints its version document then too.
 func execRun(ctx context.Context, bin string, args ...string) ([]byte, error) {
+	return execRunWith(ctx, nil, bin, args...)
+}
+
+// execRunWith is execRun with env added to revier's own environment.
+func execRunWith(ctx context.Context, env []string, bin string, args ...string) ([]byte, error) {
 	var out, errb bytes.Buffer
 	c := exec.CommandContext(ctx, bin, args...)
 	c.Stdout, c.Stderr = &out, &errb
+	if env != nil {
+		c.Env = append(os.Environ(), env...)
+	}
 	// The context ends the command alone, and a child it left holding its
 	// output would hold the wait past the context, so that wait is bounded.
 	c.WaitDelay = time.Second

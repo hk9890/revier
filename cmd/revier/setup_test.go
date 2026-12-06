@@ -202,3 +202,199 @@ func TestSetupUninstallNeedsNoExtensionThatReadsTheRules(t *testing.T) {
 		t.Errorf("uninstall left %v", w.Own)
 	}
 }
+
+// panelApp is termApp with a fake shell, so `revier setup` runs the panel
+// button's part against it.
+func panelApp(t *testing.T) (*app, *hosttest.FakeShellPanelWriter) {
+	t.Helper()
+	a, _ := termApp(t, "", "")
+	w := hosttest.NewShellPanelWriter()
+	stores := a.stores
+	a.stores = func(ctx context.Context, write bool) setupStores {
+		s := stores(ctx, write)
+		if write {
+			s.panel = w
+		} else {
+			s.panel = w.FakeShellPanel
+		}
+		return s
+	}
+	return a, w
+}
+
+// An install writes the extension and enables it, and says that a shell
+// which has not read it shows the button from the next login; status then
+// reports it installed, and an uninstall disables it and removes it.
+func TestSetupInstallsThePanelButtonAndUninstallsIt(t *testing.T) {
+	a, w := panelApp(t)
+	out, err := runSetup(t, a, "status")
+	if err != nil || !strings.Contains(out, "panel button:\n  - not installed: no "+hosttest.FakePanelDir) {
+		t.Errorf("status before: err %v:\n%s", err, out)
+	}
+	out, err = runSetup(t, a, "install")
+	if err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"> " + hosttest.FakePanelDir + " written with revier's extension",
+		"> the extension enabled in the shell's settings",
+		"The shell runs the button as written from the next login.",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("install does not say %q:\n%s", want, out)
+		}
+	}
+	if !reflect.DeepEqual(w.Calls, []string{"write", "enable"}) {
+		t.Errorf("install calls = %v", w.Calls)
+	}
+	out, err = runSetup(t, a, "status")
+	if err != nil || !strings.Contains(out, "+ ok: "+hosttest.FakePanelDir) || !strings.Contains(out, "the button shows from the next login") {
+		t.Errorf("status after: err %v:\n%s", err, out)
+	}
+	// After the next login the shell runs it, and a second install changes
+	// nothing and says so.
+	w.Loaded, w.Calls = revier.ShellPanelActive, nil
+	out, err = runSetup(t, a, "install")
+	if err != nil || len(w.Calls) != 0 || !strings.Contains(out, "+ ok: "+hosttest.FakePanelDir) ||
+		!strings.Contains(out, "The shell runs it.") || strings.Contains(out, "next login") {
+		t.Errorf("second install: err %v, calls %v:\n%s", err, w.Calls, out)
+	}
+	if out, err := runSetup(t, a, "uninstall"); err != nil || !strings.Contains(out, "> the extension disabled, and "+hosttest.FakePanelDir+" removed") {
+		t.Fatalf("uninstall: %v\n%s", err, out)
+	}
+	if !reflect.DeepEqual(w.Calls, []string{"disable", "remove"}) || w.Files != hosttest.PanelFilesNone || w.Enabled {
+		t.Errorf("uninstall calls = %v, left %+v", w.Calls, *w.FakeShellPanel)
+	}
+	w.Calls = nil
+	if out, err := runSetup(t, a, "uninstall"); err != nil || len(w.Calls) != 0 || !strings.Contains(out, "panel button:\n  - not installed: no "+hosttest.FakePanelDir) {
+		t.Errorf("second uninstall: err %v, calls %v:\n%s", err, w.Calls, out)
+	}
+}
+
+// A shell that runs a copy older than the files says so, and that the files
+// run from the next login.
+func TestSetupStatusSaysTheShellRunsAnOlderCopy(t *testing.T) {
+	a, w := panelApp(t)
+	w.Files, w.Enabled, w.Loaded, w.LoadedOld = hosttest.PanelFilesCurrent, true, revier.ShellPanelActive, true
+	out, err := runSetup(t, a, "status")
+	if err != nil || !strings.Contains(out, "+ ok: "+hosttest.FakePanelDir) || !strings.Contains(out, "The shell read an older copy of it: log out and in to run this one.") {
+		t.Errorf("status: err %v:\n%s", err, out)
+	}
+}
+
+// A dry run says what it would write and writes nothing.
+func TestSetupDryRunWritesNoPanelButton(t *testing.T) {
+	a, w := panelApp(t)
+	out, err := runSetup(t, a, "install", "-n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, hosttest.FakePanelDir+" would be written with revier's extension") || !strings.Contains(out, "the extension would be enabled") {
+		t.Errorf("dry run:\n%s", out)
+	}
+	if len(w.Calls) != 0 {
+		t.Errorf("a dry run wrote: %v", w.Calls)
+	}
+}
+
+// Files of another revier under a shell that runs them are rewritten and
+// left enabled, and the run says the new ones run from the next login: the
+// shell does not read an extension's files again.
+func TestSetupRewritesAPanelButtonTheShellRuns(t *testing.T) {
+	a, w := panelApp(t)
+	w.Files, w.Enabled, w.Loaded = hosttest.PanelFilesOld, true, revier.ShellPanelActive
+	out, err := runSetup(t, a, "status")
+	if err != nil || !strings.Contains(out, "- stale: "+hosttest.FakePanelDir+" does not hold the extension this revier writes") || !strings.Contains(out, "The shell runs it.") {
+		t.Errorf("status: err %v:\n%s", err, out)
+	}
+	out, err = runSetup(t, a, "install", "--json")
+	if err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	var plan struct{ Panel *core.ShellPanelPlan }
+	if err := json.Unmarshal([]byte(out), &plan); err != nil {
+		t.Fatalf("%v:\n%s", err, out)
+	}
+	if p := plan.Panel; p == nil || p.Action != core.ShellPanelWrite || !p.Done || !p.NextLogin || p.Report.Status != core.ShellPanelCurrent {
+		t.Errorf("panel plan = %+v", plan.Panel)
+	}
+	if !reflect.DeepEqual(w.Calls, []string{"write"}) {
+		t.Errorf("calls = %v, want the files alone written", w.Calls)
+	}
+}
+
+// A shell that loads no extension of the user's keeps an install from
+// writing the button, which would never show, and the install exits as
+// incomplete; status says why, and an uninstall still removes it.
+func TestSetupSkipsThePanelButtonWhereUserExtensionsAreOff(t *testing.T) {
+	a, w := panelApp(t)
+	w.UserExtensionsOff = true
+	out, err := runSetup(t, a, "install")
+	if !errors.Is(err, errSetupIncomplete) || !strings.Contains(out, "- skipped: "+core.ErrUserExtensionsOff.Error()) || len(w.Calls) != 0 {
+		t.Errorf("install: err %v, calls %v:\n%s", err, w.Calls, out)
+	}
+	w.Files, w.Enabled = hosttest.PanelFilesCurrent, true
+	if out, err := runSetup(t, a, "status"); err != nil || !strings.Contains(out, "! the shell's settings switch off every extension of yours") {
+		t.Errorf("status: err %v:\n%s", err, out)
+	}
+	if _, err := runSetup(t, a, "uninstall"); err != nil || w.Files != hosttest.PanelFilesNone {
+		t.Errorf("uninstall: err %v, files %q", err, w.Files)
+	}
+}
+
+// With no GNOME Shell running in the session, as over ssh or on a text
+// console, an install skips the button, which no shell would load, and exits
+// as incomplete; an uninstall still disables it and removes it, so the next
+// GNOME login does not load it.
+func TestSetupUninstallsThePanelButtonWithNoShellRunning(t *testing.T) {
+	a, w := panelApp(t)
+	stores := a.stores
+	why := errors.New("GNOME Shell is not running in this session: exit status 2")
+	a.stores = func(ctx context.Context, write bool) setupStores {
+		s := stores(ctx, write)
+		s.panelAddWhy = why
+		return s
+	}
+	out, err := runSetup(t, a, "install")
+	if !errors.Is(err, errSetupIncomplete) || !strings.Contains(out, "panel button:\n  - skipped: "+why.Error()) || len(w.Calls) != 0 {
+		t.Errorf("install: err %v, calls %v:\n%s", err, w.Calls, out)
+	}
+	w.Files, w.Enabled = hosttest.PanelFilesCurrent, true
+	out, err = runSetup(t, a, "uninstall")
+	if err != nil || !strings.Contains(out, "> the extension disabled, and "+hosttest.FakePanelDir+" removed") {
+		t.Fatalf("uninstall: %v\n%s", err, out)
+	}
+	if !reflect.DeepEqual(w.Calls, []string{"disable", "remove"}) || w.Files != hosttest.PanelFilesNone || w.Enabled {
+		t.Errorf("uninstall calls = %v, left %+v", w.Calls, *w.FakeShellPanel)
+	}
+}
+
+// A machine with no GNOME Shell skips the panel button and says why, and
+// status --json has it null with the reason under skipped.
+func TestSetupSaysWhyThePanelButtonIsSkipped(t *testing.T) {
+	a, _ := termApp(t, "", "")
+	stores := a.stores
+	a.stores = func(ctx context.Context, write bool) setupStores {
+		s := stores(ctx, write)
+		s.panel, s.panelWhy = nil, errors.New("gnome-extensions not on PATH")
+		return s
+	}
+	out, err := runSetup(t, a, "status")
+	if err != nil || !strings.Contains(out, "panel button:\n  - skipped: gnome-extensions not on PATH") {
+		t.Errorf("status: err %v:\n%s", err, out)
+	}
+	out, err = runSetup(t, a, "status", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		Panel   *core.ShellPanelReport
+		Skipped map[string]string
+	}
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatalf("%v:\n%s", err, out)
+	}
+	if report.Panel != nil || report.Skipped["panel"] != "gnome-extensions not on PATH" {
+		t.Errorf("panel = %+v, skipped %q", report.Panel, report.Skipped["panel"])
+	}
+}

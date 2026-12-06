@@ -33,6 +33,7 @@ func configured(t *testing.T) *core.Core {
 		KeyBinder:   hosttest.NewKeys("gnome"),
 		TermKeys:    hosttest.NewTermKeys(revier.TermKeyState{}),
 		WindowRules: hosttest.NewWindowRules(),
+		ShellPanel:  hosttest.NewShellPanelWriter(),
 		Poll:        time.Millisecond,
 	}
 	v := reflect.ValueOf(c).Elem()

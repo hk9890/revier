@@ -11,6 +11,7 @@ import (
 	"text/tabwriter"
 	"unicode"
 
+	"github.com/hk9890/revier/internal/adapter/gnome"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/fsutil"
@@ -105,6 +106,13 @@ func cmdDoctor(out io.Writer, args []string) error {
 			_, _ = fmt.Fprintln(out, line)
 		}
 	}
+	// Not a problem: the button is no way to reach a project, and the
+	// configuration loads without it.
+	panelCtx, panelCancel := context.WithTimeout(ctx, keyBinderWait)
+	for _, line := range panelNotes(panelCtx, doctorPanel(panelCtx)) {
+		_, _ = fmt.Fprintln(out, line)
+	}
+	panelCancel()
 	// Not a problem: the files are shared between machines, and the link is
 	// right on the other one.
 	if n := len(cfg.SelfLinks); n > 0 {
@@ -378,6 +386,46 @@ func shownBy(rt revier.Runtime, view revier.View) string {
 		return line
 	}
 	return fmt.Sprintf("runtime %s is shown by the %s view", rt.Name(), view.Name())
+}
+
+// doctorPanel is the top-bar button doctor reads, nil where this machine
+// has none. A variable, so a test reads a fake shell and no test reads the
+// user's.
+var doctorPanel = func(ctx context.Context) revier.ShellPanel {
+	p := &gnome.Panel{}
+	if p.Probe(ctx) != nil {
+		return nil
+	}
+	return p
+}
+
+// panelNotes is what doctor says of the top-bar button where it is
+// installed and is not as `revier setup install` leaves it, or does not
+// show: nothing where it is not installed, or where the read fails, which
+// `revier setup status` reports.
+func panelNotes(ctx context.Context, panel revier.ShellPanel) []string {
+	if panel == nil {
+		return nil
+	}
+	r, err := (&core.Core{ShellPanel: panel}).ShellPanelReport(ctx)
+	if err != nil || r.Status == core.ShellPanelMissing {
+		return nil
+	}
+	var notes []string
+	if r.Status == core.ShellPanelStale {
+		notes = append(notes, "top-bar button: not as this revier installs it; run revier setup install")
+	}
+	switch {
+	case r.State.UserExtensionsOff:
+		notes = append(notes, "top-bar button: the shell's settings switch off every extension of yours, so it does not show")
+	case r.NextLogin() && r.State.LoadedOld:
+		notes = append(notes, "top-bar button: the shell read an older copy; log out and in to run this one")
+	case r.NextLogin():
+		notes = append(notes, "top-bar button: shows from the next login")
+	case r.State.Enabled && r.State.Loaded != revier.ShellPanelActive:
+		notes = append(notes, fmt.Sprintf("top-bar button: the shell says the extension is %s", r.State.Loaded))
+	}
+	return notes
 }
 
 // coreLifetime says that the hc core ends with the user's last login
