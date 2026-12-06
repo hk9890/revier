@@ -52,3 +52,20 @@ linters:
           deny:
             - pkg: github.com/hk9890/revier/internal/adapter
               desc: the core speaks to a tool only through a port (docs/CODING.md#adapters-hold-no-policy)
+        # cmd/revier wires every adapter, and scripts/drive wires hc for itself.
+        # An adapter may import another, as kitty and hc import proc.
+        wiring:
+          files:
+            - "${base-path}/internal/**"
+            - "!${base-path}/internal/adapter/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/hk9890/revier/internal/adapter
+              desc: every adapter is constructed in cmd/revier (docs/CODING.md#adapters-hold-no-policy)
+        hosttest:
+          files:
+            - "${base-path}/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/hk9890/revier/internal/hosttest
+              desc: the port fakes are for tests (docs/CODING.md#adapters-hold-no-policy)

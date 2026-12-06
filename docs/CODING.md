@@ -49,6 +49,14 @@ Keep the imports one way; `depguard` in `.golangci.yml` fails each break:
   `internal/tui` from `internal/adapter`, outside its test files.
 - Import no `internal/` package from `pkg/`.
 - Import no `internal/adapter` from `internal/core`.
+- Import no `internal/adapter` from any other `internal/` package, outside its
+  test files: `cmd/revier` wires every adapter.
+- Import no `internal/hosttest` outside test files.
+
+`internal/core` cannot import `internal/app`, `internal/tui` or
+`internal/config`, nor `internal/app` import `internal/tui`, so no `depguard`
+rule names them: the second package imports the first already, and the build
+fails on the cycle.
 
 ## Two invariants
 
