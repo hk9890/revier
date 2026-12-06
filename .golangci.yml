@@ -23,6 +23,8 @@ linters:
       # The import rules of docs/CODING.md#adapters-hold-no-policy. The
       # globs start at ${base-path}: depguard matches them against the absolute
       # path, and a checkout under a directory named pkg would match every file.
+      # A deny path is a prefix: `<path>$` denies the package, `<path>/` its
+      # subtree, so a sibling such as internal/coreutil stays allowed.
       # An adapter's tests of any layer may import the core, as
       # internal/adapter/kitty/termkeys_test.go does: the adapter rule exempts
       # test files.
@@ -32,37 +34,55 @@ linters:
             - "${base-path}/internal/adapter/**"
             - "!$test"
           deny:
-            - pkg: github.com/hk9890/revier/internal/core
+            - pkg: github.com/hk9890/revier/internal/core$
               desc: an adapter holds no policy (docs/CODING.md#adapters-hold-no-policy)
-            - pkg: github.com/hk9890/revier/internal/config
+            - pkg: github.com/hk9890/revier/internal/core/
               desc: an adapter holds no policy (docs/CODING.md#adapters-hold-no-policy)
-            - pkg: github.com/hk9890/revier/internal/app
+            - pkg: github.com/hk9890/revier/internal/config$
               desc: an adapter holds no policy (docs/CODING.md#adapters-hold-no-policy)
-            - pkg: github.com/hk9890/revier/internal/tui
+            - pkg: github.com/hk9890/revier/internal/config/
+              desc: an adapter holds no policy (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/app$
+              desc: an adapter holds no policy (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/app/
+              desc: an adapter holds no policy (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/tui$
+              desc: an adapter does not reach into a surface (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/tui/
               desc: an adapter does not reach into a surface (docs/CODING.md#adapters-hold-no-policy)
         ports:
           files:
             - "${base-path}/pkg/**"
           deny:
-            - pkg: github.com/hk9890/revier/internal
+            - pkg: github.com/hk9890/revier/internal/
               desc: pkg/revier is the public surface, and an out-of-tree adapter cannot name a type from internal/ (docs/CODING.md#adapters-hold-no-policy)
         core:
           files:
             - "${base-path}/internal/core/**"
           deny:
-            - pkg: github.com/hk9890/revier/internal/adapter
+            - pkg: github.com/hk9890/revier/internal/adapter$
               desc: the core speaks to a tool only through a port (docs/CODING.md#adapters-hold-no-policy)
-            - pkg: github.com/hk9890/revier/internal/app
+            - pkg: github.com/hk9890/revier/internal/adapter/
+              desc: the core speaks to a tool only through a port (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/app$
               desc: the use cases and the surfaces build on the core, not the other way (docs/CODING.md#adapters-hold-no-policy)
-            - pkg: github.com/hk9890/revier/internal/tui
+            - pkg: github.com/hk9890/revier/internal/app/
               desc: the use cases and the surfaces build on the core, not the other way (docs/CODING.md#adapters-hold-no-policy)
-            - pkg: github.com/hk9890/revier/internal/config
+            - pkg: github.com/hk9890/revier/internal/tui$
+              desc: the use cases and the surfaces build on the core, not the other way (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/tui/
+              desc: the use cases and the surfaces build on the core, not the other way (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/config$
+              desc: the project files are loaded onto the core, not read by it (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/config/
               desc: the project files are loaded onto the core, not read by it (docs/CODING.md#adapters-hold-no-policy)
         app:
           files:
             - "${base-path}/internal/app/**"
           deny:
-            - pkg: github.com/hk9890/revier/internal/tui
+            - pkg: github.com/hk9890/revier/internal/tui$
+              desc: the surfaces build on the use cases, not the other way (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/tui/
               desc: the surfaces build on the use cases, not the other way (docs/CODING.md#adapters-hold-no-policy)
         # An adapter may import another, as kitty and hc import proc.
         wiring:
@@ -73,12 +93,16 @@ linters:
             - "!${base-path}/scripts/drive/**"
             - "!$test"
           deny:
-            - pkg: github.com/hk9890/revier/internal/adapter
+            - pkg: github.com/hk9890/revier/internal/adapter$
+              desc: every adapter is constructed in cmd/revier, and scripts/drive wires hc for itself (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/adapter/
               desc: every adapter is constructed in cmd/revier, and scripts/drive wires hc for itself (docs/CODING.md#adapters-hold-no-policy)
         hosttest:
           files:
             - "${base-path}/**"
             - "!$test"
           deny:
-            - pkg: github.com/hk9890/revier/internal/hosttest
+            - pkg: github.com/hk9890/revier/internal/hosttest$
+              desc: the port fakes are for tests (docs/CODING.md#adapters-hold-no-policy)
+            - pkg: github.com/hk9890/revier/internal/hosttest/
               desc: the port fakes are for tests (docs/CODING.md#adapters-hold-no-policy)
