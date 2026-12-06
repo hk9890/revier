@@ -50,8 +50,23 @@ const (
 // view wraps them after their slashes, as the pane wraps a path.
 var logPathFields = map[string]bool{"path": true, "git_url": true, "file": true, "dir": true}
 
-// logItem is one row of the screen.
-type logItem struct{ line logging.Line }
+// logItem is one row of the screen. err is the row's error: its first line,
+// without the file it names first where the line's file field is that file,
+// since the project column names the project the file is.
+type logItem struct {
+	line logging.Line
+	err  string
+}
+
+func newLogItem(l logging.Line) logItem {
+	err := firstLine(l.Err)
+	for _, f := range l.Fields() {
+		if f.Key == "file" {
+			err = strings.TrimPrefix(err, plainText(f.Value)+": ")
+		}
+	}
+	return logItem{line: l, err: err}
+}
 
 func (i logItem) FilterValue() string { return i.line.Msg }
 
@@ -106,7 +121,7 @@ func (d logDelegate) Render(w io.Writer, m list.Model, index int, item list.Item
 	// An error with too little room to say a word of it is left out: a
 	// column of marks alone says nothing on any row.
 	if m.Width()-lipgloss.Width(row) >= minLogErr {
-		row += style(th.NameDim).Render(firstLine(l.Err))
+		row += style(th.NameDim).Render(it.err)
 	}
 	_, _ = fmt.Fprint(w, fill(cutLine(row, m.Width()), m.Width(), style))
 }
@@ -224,7 +239,7 @@ func (sc *logsScreen) open(sf surface, now, at time.Time) error {
 	d := logDelegate{theme: sf.theme, today: now}
 	cur, pid := -1, os.Getpid()
 	for i, l := range lines {
-		items = append(items, logItem{line: l})
+		items = append(items, newLogItem(l))
 		d.timeWidth = max(d.timeWidth, lipgloss.Width(logTime(l.Time, now)))
 		d.msgWidth = max(d.msgWidth, lipgloss.Width(firstLine(l.Msg)))
 		d.projWidth = max(d.projWidth, lipgloss.Width(firstLine(l.Project)))
@@ -270,7 +285,7 @@ func (sc *logsScreen) key(sf surface, msg keyPress) (logsResult, tea.Cmd) {
 }
 
 // full is the line under the cursor, every field of it as it was written,
-// in the order it was written.
+// in the order it was written, with a path under the home as ~.
 func (sc *logsScreen) full(sf surface) string {
 	it, ok := sc.list.SelectedItem().(logItem)
 	if !ok {
@@ -290,11 +305,12 @@ func (sc *logsScreen) full(sf surface) string {
 	b.WriteString(" " + level.Render(cutLine(it.line.Level+" "+firstLine(it.line.Msg), w-1)) + "\n\n")
 	for _, f := range fields {
 		head := " " + th.Label.Render(pad(plainText(f.Key), label+2))
+		value := config.ContractHomes(plainText(f.Value))
 		if logPathFields[f.Key] {
-			b.WriteString(hangLines(head, wrapPath(plainText(f.Value), w-lipgloss.Width(head)), th.ProjectName) + "\n")
+			b.WriteString(hangLines(head, wrapPath(value, w-lipgloss.Width(head)), th.ProjectName) + "\n")
 			continue
 		}
-		b.WriteString(hang(head, plainText(f.Value), w, th.ProjectName) + "\n")
+		b.WriteString(hang(head, value, w, th.ProjectName) + "\n")
 	}
 	return b.String()
 }

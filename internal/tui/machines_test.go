@@ -8,9 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -61,6 +63,35 @@ func TestEachMachineShowsWhatItAnswered(t *testing.T) {
 	m = step(m, "down")
 	if p := pane(m); !strings.Contains(p, "deadbox") || !strings.Contains(p, "no answer on port 22") {
 		t.Errorf("pane = %q, want why deadbox gave no version", p)
+	}
+}
+
+// A machine whose revier is another version than this machine's says it in
+// the warning colour, on its row and in the pane, and the pane names this
+// machine's version; a machine on the same version stays in the colour of
+// one that answered.
+func TestAMachineOnAnotherVersionIsAWarning(t *testing.T) {
+	inColour(t)
+	th := theme.Default()
+	same := hosttest.NewRemote("farbox")
+	same.Revier = build.Version
+	other := hosttest.NewRemote("buildbox")
+	other.Revier = "0.21.0"
+	text := "[[machine]]\nhost = \"farbox\"\n\n[[machine]]\nhost = \"buildbox\"\n"
+	m, _ := machinesWorld(t, text, "", map[string]*hosttest.FakeRemote{"farbox": same, "buildbox": other})
+	m = resize(m, 120, 20)
+	m = step(m, "alt+r")
+
+	list := listColumn(m)
+	if !strings.Contains(list, th.Warning.Render("revier 0.21.0")) {
+		t.Errorf("list =\n%q\nwant buildbox's version in the warning colour", list)
+	}
+	if !strings.Contains(list, th.OnSelection(th.Running).Render("revier "+build.Version)) {
+		t.Errorf("list =\n%q\nwant farbox's version in the colour of one that answered", list)
+	}
+	m = step(m, "down")
+	if p := drawn(m); !strings.Contains(p, th.Warning.Render("differs from this machine ("+build.Version+")")) {
+		t.Errorf("surface =\n%q\nwant the pane to name this machine's version as a warning", p)
 	}
 }
 
@@ -160,7 +191,7 @@ func TestARemoveQuestionHoldsTheRowsStill(t *testing.T) {
 	_, x := margins(m)
 	y := -1
 	for i, line := range strings.Split(drawn(m), "\n") {
-		if left, _, _ := strings.Cut(line, "│"); strings.Contains(left, "buildbox") && !strings.Contains(left, "Take") {
+		if left, _, _ := strings.Cut(line, "│"); strings.Contains(left, "buildbox") {
 			y = i
 			break
 		}
@@ -174,27 +205,36 @@ func TestARemoveQuestionHoldsTheRowsStill(t *testing.T) {
 	if !cfg.Declares("buildbox") {
 		t.Error("a double click under the question took buildbox off the list")
 	}
-	if body := screen(m); !strings.Contains(body, "1 link to buildbox stays here. Take it off the list?") {
-		t.Errorf("screen =\n%s\nwant the question still up", body)
+	if f := footer(m); !strings.Contains(f, `take "buildbox" off the list? 1 link to it stays`) {
+		t.Errorf("footer = %q, want the question still up", f)
 	}
 }
 
-// "remove" on a machine a link names asks first, and says the link stays;
-// Esc keeps the machine, and Enter takes it off with the link left here.
+// "remove" on a machine a link names asks first in the footer, as a delete
+// asks, and says the link stays; Esc and Enter keep the machine, and y takes
+// it off with the link left here.
 func TestRemoveAsksFirstForAMachineALinkNames(t *testing.T) {
 	m, _, root := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha")
 	m = step(m, "alt+r")
 	m = step(m, "alt+d")
-	if body := screen(m); !strings.Contains(body, "1 link to buildbox stays here. Take it off the list?") {
-		t.Fatalf("screen =\n%s\nwant the question, and the link said to stay", body)
+	if f := footer(m); !strings.Contains(f, `take "buildbox" off the list? 1 link to it stays`) || !strings.Contains(f, "y take it off") {
+		t.Fatalf("footer = %q, want the question, and the link said to stay", f)
 	}
-	m = step(m, "esc")
-	if r := rows(m); len(r) < 1 || !strings.Contains(r[0], "buildbox") {
-		t.Errorf("rows = %q, want buildbox kept", r)
+	for _, keep := range []string{"esc", "enter"} {
+		m = step(m, keep)
+		cfg, err := config.Read(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cfg.Declares("buildbox") {
+			t.Fatalf("%s took buildbox off the list, want it kept", keep)
+		}
+		m = step(m, "esc")
+		m = step(m, "alt+r")
+		m = step(m, "alt+d")
 	}
 
-	m = step(m, "alt+d")
-	m = step(m, "enter")
+	m = step(m, "y")
 	cfg, err := config.Read(root)
 	if err != nil {
 		t.Fatal(err)

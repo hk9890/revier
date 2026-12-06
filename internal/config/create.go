@@ -312,3 +312,13 @@ func ContractHome(p string) string {
 	}
 	return p
 }
+
+// ContractHomes is text with every path under the home written as
+// ContractHome writes it: an error that names a file, as the log keeps it.
+func ContractHomes(text string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return text
+	}
+	return strings.ReplaceAll(text, home+string(filepath.Separator), "~/")
+}

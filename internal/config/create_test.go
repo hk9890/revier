@@ -173,3 +173,15 @@ key = "ctrl-shift-a"
 		t.Errorf("agent = %+v, want the tab with the shared key and directory", tab)
 	}
 }
+
+// Every path under the home in a text is written from ~, wherever it stands,
+// and a path that only starts as the home does is left as it is.
+func TestContractHomesWritesEveryPathUnderTheHomeFromTilde(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	text := home + "/p/broken.toml: toml: bad; see " + home + "/q and " + home + "x/r"
+	want := "~/p/broken.toml: toml: bad; see ~/q and " + home + "x/r"
+	if got := config.ContractHomes(text); got != want {
+		t.Errorf("ContractHomes = %q, want %q", got, want)
+	}
+}

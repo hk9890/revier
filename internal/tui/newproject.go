@@ -43,7 +43,7 @@ type newStep int
 const (
 	newField newStep = iota // typing
 	newRoot                 // choosing the folder a name goes in
-	newMkdir                // asking to create a folder that is not there
+	newMkdir                // asking to create a folder that is not there, or to clone into it
 )
 
 // createScreen is the new-project screen while it is up.
@@ -615,16 +615,21 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 	rows := s.rows
 	var lines []string
 	switch {
+	case s.step == newMkdir && isCloneURL(typed):
+		// A clone makes its folder, as it always does: nothing to warn of.
+		rows = nil
+		name := config.NameFor(s.dir)
+		lines = []string{
+			say(th.NameDim, "Enter clones "+typed+" into "+config.ContractHome(s.dir)+" and writes"),
+			file(name),
+			say(th.Meta, newTargets(sf, name)),
+		}
 	case s.step == newMkdir:
 		rows = nil
-		verb := "Enter creates it and writes"
-		if isCloneURL(typed) {
-			verb = "Enter clones " + typed + " into it and writes"
-		}
 		lines = []string{
 			say(th.PathMissing, "This folder is not there:"),
 			say(th.Path, config.ContractHome(s.dir)),
-			say(th.NameDim, verb),
+			say(th.NameDim, "Enter creates it and writes"),
 			file(config.NameFor(s.dir)),
 		}
 	case s.step == newRoot:

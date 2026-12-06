@@ -619,6 +619,10 @@ func configRoot(t *testing.T, text string) string {
 
 func screen(m tui.Model) string { return strings.Join(lines(m), "\n") }
 
+// oneLine is the screen with every run of blanks and line breaks as one
+// space, so a sentence wrapped at its spaces reads whole.
+func oneLine(m tui.Model) string { return strings.Join(strings.Fields(screen(m)), " ") }
+
 // rewritten writes text as config.toml while the surface is away, as the
 // assistant beside it does, and is the surface once the focus is back and
 // the files are read again.

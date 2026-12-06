@@ -31,10 +31,6 @@ func newScreen(t *testing.T, n, width int) tui.Model {
 	return m
 }
 
-// oneLine is the screen with every run of blanks and line breaks as one
-// space, so a sentence wrapped at its spaces reads whole.
-func oneLine(m tui.Model) string { return strings.Join(strings.Fields(screen(m)), " ") }
-
 // A path wider than the field scrolls to the cursor: the end typed last is
 // in view, and the line is no wider than the screen.
 func TestATypedPathWiderThanTheFieldShowsItsEnd(t *testing.T) {
@@ -184,19 +180,19 @@ func TestALongSshHostIsCutBeforeTheBorder(t *testing.T) {
 	t.Errorf("rows = %q, want the long host listed", rows(m))
 }
 
-// While the remove question is up the pane says what Enter does then, and a
-// narrow line keeps the count of links that stay.
-func TestTheRemoveQuestionSaysWhatEnterDoes(t *testing.T) {
+// The remove question stands in the footer and leaves the line over the
+// rule empty, and a narrow footer keeps the y that takes the machine off.
+func TestTheRemoveQuestionAsksInTheFooter(t *testing.T) {
 	m, _, _ := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha")
 	m = resize(m, 120, 20)
 	m = step(m, "alt+r")
 	m = step(m, "alt+d")
-	if p := pane(m); !strings.Contains(p, "Enter: take it off the list") || strings.Contains(p, "list its projects") {
-		t.Errorf("pane = %q, want Enter said to take the machine off", p)
+	if s := strings.Join(lines(m)[:chromeLines], "\n"); strings.Contains(s, "off the list") {
+		t.Errorf("chrome =\n%s\nwant the question in the footer alone", s)
 	}
 	m = resize(m, 40, 10)
-	if s := screen(m); !strings.Contains(s, "1 link to") {
-		t.Errorf("screen =\n%s\nwant the count of links kept on a narrow line", s)
+	if f := footer(m); !strings.Contains(f, "y take it off") {
+		t.Errorf("footer = %q, want the y kept on a narrow line", f)
 	}
 }
 

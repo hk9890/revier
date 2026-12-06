@@ -273,7 +273,7 @@ Each screen takes the place of the list. Esc goes back one step.
 | Key | Screen | Does |
 |---|---|---|
 | alt+n | new | Add a project. Type a path, a name, or a git URL to clone. |
-| alt+r | remote | The machines you added, each with its revier version. Pick a machine, a project, a name to link a project there. On the screen, alt+n adds a machine from `~/.ssh/config` and alt+d removes one. See [links.md](links.md). |
+| alt+r | remote | The machines you added, each with its revier version, in the warning colour where it is not this machine's. Pick a machine, a project, a name to link a project there. On the screen, alt+n adds a machine from `~/.ssh/config` and alt+d removes one, after y in the footer where a link names it. See [links.md](links.md). |
 | alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
 | alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s, or shut down with alt+q. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save and shutdown buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+q | shutdown | Close every project or one. It shows the plan and saves the session first. When the plan ends an agent that works or waits for you, the cursor starts on Cancel. On a terminal too narrow for the pane, the plan stands under the choices. It belongs to the sessions screen; alt+q opens it from the project list too, and Esc goes back to where you opened it. |
@@ -281,7 +281,7 @@ Each screen takes the place of the list. Esc goes back one step.
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
 | alt+h | help | Every key the TUI knows, including your target keys and actions |
-| alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first. When the footer shows an error, the cursor starts on the newest line the TUI wrote by the time of that error, which is usually the error's own. Enter, or a click, shows every field of a line. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. A linked project's operations are in the log of its host. |
+| alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first. When the footer shows an error, the cursor starts on the newest line the TUI wrote by the time of that error, which is usually the error's own. A row's error leaves out the file the line names. Enter, or a click, shows every field of a line, with a path under your home written from `~`. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. A linked project's operations are in the log of its host. |
 
 In a form, Tab and ↑ ↓ move between fields, Enter saves, Esc cancels. The
 fields are those of [configuration.md](configuration.md).

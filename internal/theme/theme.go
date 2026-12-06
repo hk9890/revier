@@ -52,7 +52,7 @@ type Theme struct {
 	Running     lipgloss.Style // an agent in a turn, and a step or a check that went well
 	Idle        lipgloss.Style // an agent at rest
 	Attention   lipgloss.Style // an agent waiting for the user, errors, and a cache in its last 5 minutes
-	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, and the mark of a warning line in the logs
+	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key
 	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint

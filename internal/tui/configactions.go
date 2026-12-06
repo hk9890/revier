@@ -232,16 +232,21 @@ func (cs *configScreen) dropPrompt(sf surface, w int) string {
 	return dropLine(sf.theme, "delete action ", cs.drop.action.Name, "?", w)
 }
 
-// dropLine is a delete question in the footer, w columns wide: the question,
-// with the name it asks about quoted and cut to fit, and its answers. The
-// answers are never cut, as the y is the one key that deletes; a footer with
-// no room for the name says them short.
+// dropLine is a delete question in the footer, w columns wide (askLine).
 func dropLine(th theme.Theme, before, name, after string, w int) string {
-	hints := []keyHint{{"y", "delete"}, {"any other key", "keep"}}
+	return askLine(th, "delete", before, name, after, w)
+}
+
+// askLine is a question in the footer that y answers with verb, w columns
+// wide: the question, with the name it asks about quoted and cut to fit,
+// and its answers. The answers are never cut, as the y is the one key that
+// acts; a footer with no room for the name says them short.
+func askLine(th theme.Theme, verb, before, name, after string, w int) string {
+	hints := []keyHint{{"y", verb}, {"any other key", "keep"}}
 	room := func() int { return w - 3 - lipgloss.Width(keyHints(th, hints...)) }
 	quoted := func(name string) string { return before + fmt.Sprintf("%q", name) + after }
 	if lipgloss.Width(quoted(name)) > room() {
-		hints = []keyHint{{"y", "delete"}, {"other", "keep"}}
+		hints = []keyHint{{"y", verb}, {"other", "keep"}}
 	}
 	fixed := lipgloss.Width(quoted(""))
 	question := ellipsis(quoted(ellipsis(name, max(room()-fixed, 1))), room())

@@ -32,13 +32,13 @@ Each row says what the machine answered when the screen opened:
 | Row | Means |
 |---|---|
 | `checking…` | No answer yet. The other rows do not wait for it. |
-| `revier 0.21.0` | The machine answers and runs that version of revier. |
+| `revier 0.21.0` | The machine answers and runs that version of revier. In the warning colour, it is not this machine's version, and the pane names this machine's: the two may not read each other's answers. |
 | `no revier` | The machine answers, but revier is not on the `PATH` of its login shell. |
 | `does not answer` | ssh failed. The pane on the right says why. |
 
 To take a machine off the list, press **alt+d** (`remove`) on its row. If a
-link still names the machine, revier asks first. The link stays and still
-works.
+link still names the machine, revier asks first in the footer: **y** takes it
+off, and any other key, Enter too, keeps it. The link stays and still works.
 
 ## Link a project
 

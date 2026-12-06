@@ -364,8 +364,9 @@ func TestACloneURLWritesTheProjectAndClones(t *testing.T) {
 	}
 	m, _ = press(m, "down")
 	m, cmd := press(m, "enter")
-	if body := screen(m); cmd != nil || !strings.Contains(body, "is not there") {
-		t.Fatalf("screen = %q, want the clone asked about first", body)
+	if body := screen(m); cmd != nil || !strings.Contains(body, "Enter clones git@github.com:owner/widget.git into ~/widget and writes") ||
+		!strings.Contains(body, `an agent, a shell and an editor for "widget"`) || strings.Contains(body, "is not there") {
+		t.Fatalf("screen = %q, want the clone asked about first, with its targets and no warning", body)
 	}
 	m, cmd = press(m, "enter")
 

@@ -17,6 +17,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/app"
+	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/sshconfig"
@@ -65,7 +66,8 @@ type machineCheck struct {
 	err      error
 }
 
-// state is what the machine's row says of it.
+// state is what the machine's row says of it. A version other than this
+// machine's is a warning: the two reviers may not read each other's answers.
 func (c machineCheck) state(th theme.Theme) (string, lipgloss.Style) {
 	switch {
 	case !c.answered:
@@ -74,8 +76,16 @@ func (c machineCheck) state(th theme.Theme) (string, lipgloss.Style) {
 		return "no revier", th.Attention
 	case c.err != nil:
 		return "does not answer", th.Attention
+	case c.differs():
+		return "revier " + c.version, th.Warning
 	}
 	return "revier " + c.version, th.Running
+}
+
+// differs reports a machine that answered with a version other than this
+// machine's.
+func (c machineCheck) differs() bool {
+	return c.answered && c.err == nil && c.version != build.Version
 }
 
 // checkedMsg is a machine's answer to the screen's ask for its version.
@@ -540,15 +550,16 @@ func (s *linkScreen) drop(c *core.Core, host string) (tea.Cmd, error) {
 	return cmd, nil
 }
 
-// removeKey is every press while a remove asks about a machine: Enter takes
-// it off the list, and any other key keeps it.
+// removeKey is every press while a remove asks about a machine: y takes it
+// off the list, and any other key keeps it, so a stray Enter cannot take off
+// a machine a link still names.
 func (s *linkScreen) removeKey(sf surface, msg keyPress) (linkResult, tea.Cmd) {
 	var res linkResult
 	var cmd tea.Cmd
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
-	case key.Matches(msg, sf.keys.Enter):
+	case msg.String() == "y":
 		cmd, res.err = s.drop(sf.core, s.removing)
 	default:
 		s.removing = ""
@@ -845,21 +856,12 @@ func (s *linkScreen) title() string {
 	return ""
 }
 
-// subtitle is the line over the rule: the query over a host's projects, the
-// name field, or the question a remove asks. The machines and the ssh hosts
-// say nothing there - the bar or the title over them already says what the
-// rows are, and the rule under them counts them - but they keep the line, so
-// the rows do not move as the step changes.
+// subtitle is the line over the rule: the query over a host's projects, or
+// the name field. The machines and the ssh hosts say nothing there - the bar
+// or the title over them already says what the rows are, and the rule under
+// them counts them - but they keep the line, so the rows do not move as the
+// step changes.
 func (s *linkScreen) subtitle(th theme.Theme) string {
-	if s.removing != "" {
-		stay := "stay"
-		if s.links == 1 {
-			stay = "stays"
-		}
-		// The count comes first: a narrow line cuts the end, and the
-		// footer already says that Enter takes it off.
-		return " " + th.Attention.Render(fmt.Sprintf("%s to %s %s here. Take it off the list?", core.Count(s.links, "link"), s.removing, stay))
-	}
 	switch s.step {
 	case linkRemote:
 		return " " + inputView(s.query)
@@ -893,8 +895,9 @@ func (s *linkScreen) count(th theme.Theme) string {
 	return ""
 }
 
-// empty is what stands in place of rows, w wide: how to add a machine where
-// there is none, or why "new" could not, or that the query left none. The
+// empty is what stands in place of rows, w wide: what a machine is and how
+// to add one where there is none, or why "new" could not, or that the query
+// left none. The
 // reason names a file, and breaks after its slashes.
 func (s *linkScreen) empty(th theme.Theme, w int) string {
 	switch {
@@ -905,11 +908,23 @@ func (s *linkScreen) empty(th theme.Theme, w int) string {
 		}
 		return out
 	case s.step == linkHosts && len(s.hosts.Items()) == 0:
-		return sayIn(th.NameDim, "No machines on the list. "+addMachineKey+" adds one from the ssh configuration.", w)
+		return sayIn(th.NameDim, "No machines on the list.", w) + "\n" +
+			sayIn(th.Meta, "A machine is another computer you reach over ssh that runs revier. Its projects can be linked here: each link is a row of the list, and its agents show as this machine's do.", w) + "\n" +
+			sayIn(th.NameDim, addMachineKey+" adds one from the ssh configuration.", w)
 	case s.step == linkRemote && s.filter != "":
 		return sayIn(th.NameDim, fmt.Sprintf("No project on %s matches %q.", s.host, s.filter), w)
 	}
 	return ""
+}
+
+// removePrompt is the footer while a remove asks about a machine, w columns
+// wide, as a delete asks: the links to it stay, so the question says so.
+func (s *linkScreen) removePrompt(th theme.Theme, w int) string {
+	stay := "stay"
+	if s.links == 1 {
+		stay = "stays"
+	}
+	return askLine(th, "take it off", "take ", s.removing, fmt.Sprintf(" off the list? %s to it %s", core.Count(s.links, "link"), stay), w)
 }
 
 // help is the footer. Its list steps take the same keys and mean different
@@ -919,8 +934,6 @@ func (s *linkScreen) empty(th theme.Theme, w int) string {
 // not written. projects are the ones here, which the name is checked against.
 func (s *linkScreen) help(k keyMap, projects []core.Project) []key.Binding {
 	switch {
-	case s.removing != "":
-		return []key.Binding{helpKey("enter", "take it off"), helpKey("esc", "keep it"), k.Quit}
 	case s.step == linkHosts && len(s.hosts.Items()) == 0:
 		return []key.Binding{helpKey(addMachineKey, "new"), helpKey("esc", "back"), k.Quit}
 	case s.step == linkHosts:
@@ -1032,7 +1045,7 @@ func (s *linkScreen) detail(sf surface) string {
 
 // machineDetail is the pane on the machines: what the machine under the
 // cursor answered, and why where it gave no version, how many links here
-// name it, and what Enter does: while a remove asks, it takes the machine off.
+// name it, and what Enter does.
 func (s *linkScreen) machineDetail(sf surface, line func(label, value string, style lipgloss.Style) string) string {
 	it, ok := s.hosts.SelectedItem().(hostItem)
 	if !ok || it.check == nil {
@@ -1042,15 +1055,14 @@ func (s *linkScreen) machineDetail(sf surface, line func(label, value string, st
 	out := th.Header.Render(ellipsis(it.host, w)) + "\n"
 	state, style := it.check.state(th)
 	out += line("Status", state, style)
+	if it.check.differs() {
+		out += line("", "differs from this machine ("+build.Version+")", th.Warning)
+	}
 	if it.check.err != nil {
 		out += line("Reason", it.check.err.Error(), th.Meta)
 	}
 	out += line("Links", core.Count(linksTo(sf.projects, it.host), "link")+" here", th.NameDim)
-	enter := "Enter: list its projects"
-	if s.removing != "" {
-		enter = "Enter: take it off the list"
-	}
-	return out + th.Meta.Render(ellipsis(enter, w)) + "\n"
+	return out + th.Meta.Render(ellipsis("Enter: list its projects", w)) + "\n"
 }
 
 // askingLine is the footer while an ask is out.

@@ -369,8 +369,8 @@ func TestAltRWithNoMachinesSaysHowToAddOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = step(m, "alt+r")
-	if body := screen(m); !strings.Contains(body, "No machines on the list. alt+n adds one") {
-		t.Errorf("screen =\n%s\nwant how to add a machine", body)
+	if body := oneLine(m); !strings.Contains(body, "No machines on the list.") || !strings.Contains(body, "A machine is another computer you reach over ssh that runs revier.") || !strings.Contains(body, "alt+n adds one") {
+		t.Errorf("screen =\n%s\nwant what a machine is and how to add one", screen(m))
 	}
 	f := footer(m)
 	if strings.Contains(f, "no ") {

@@ -131,6 +131,29 @@ func TestAltLListsTheLogNewestFirstAndEscGoesBack(t *testing.T) {
 	}
 }
 
+// A row's error leaves out the file it names first where the line's file
+// field is that file, and the line read in full writes a path under the home
+// from ~.
+func TestALogLineNamesItsFileFromTheHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	file := home + "/cfg/broken.toml"
+	_, _, c, projects := world(t, 1)
+	root := stateWith(t, nil)
+	m, hand := clocked(resize(refreshed(t, c, projects, root, nil), 120, 30))
+	writeLog(t, root, *hand, logLine(t, hand.Add(-time.Second), "WARN", "config problem", os.Getpid(),
+		map[string]any{"file": file, "err": file + ": toml: line 4: bad"}))
+
+	m, _ = press(m, "alt+l")
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "toml: line 4: bad") || strings.Contains(body, "broken.toml") {
+		t.Errorf("rows =\n%s\nwant the error without its file", body)
+	}
+	m, _ = press(m, "enter")
+	if body := screen(m); !strings.Contains(body, "~/cfg/broken.toml: toml: line 4: bad") || strings.Contains(body, home) {
+		t.Errorf("the line in full =\n%s\nwant its paths from ~", body)
+	}
+}
+
 // The screen goes back to the screen it was opened from, on Esc and on the
 // key that opened it.
 func TestTheLogsScreenGoesBackToTheScreenItCameFrom(t *testing.T) {

@@ -158,7 +158,7 @@ func TestTheLogsErrorColumnGoesWhereItHasNoRoom(t *testing.T) {
 	l := plainList(d)
 	l.SetSize(30, 5)
 	var b strings.Builder
-	d.Render(&b, l, 0, logItem{line: logging.Line{Level: "ERROR", Msg: "clone", Err: "fatal: repository not found"}})
+	d.Render(&b, l, 0, newLogItem(logging.Line{Level: "ERROR", Msg: "clone", Err: "fatal: repository not found"}))
 	if got := ansi.Strip(b.String()); strings.Contains(got, "…") {
 		t.Errorf("row = %q, want no error column", got)
 	}
@@ -173,7 +173,7 @@ func TestANarrowLogRowKeepsItsMessageAndProject(t *testing.T) {
 	l.SetSize(38, 5)
 	render := func(line logging.Line) string {
 		var b strings.Builder
-		d.Render(&b, l, 1, logItem{line: line})
+		d.Render(&b, l, 1, newLogItem(line))
 		return ansi.Strip(b.String())
 	}
 	long := render(logging.Line{Level: "WARN", Msg: "config problem in a long sentence", Project: "filler-30-and-more", Err: "bad"})

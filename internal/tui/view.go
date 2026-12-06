@@ -593,6 +593,8 @@ func (m Model) footerPrompt() (string, bool) {
 		return m.config.dropPrompt(m.surface(), m.help.Width()), true
 	case m.dialog == dialogProject && m.proj.dropping:
 		return m.proj.dropPrompt(*m.theme, m.help.Width()), true
+	case m.dialog == dialogLink && m.link.removing != "":
+		return m.link.removePrompt(*m.theme, m.help.Width()), true
 	case m.link.asking != "":
 		return m.link.askingLine(*m.theme), true
 	}
