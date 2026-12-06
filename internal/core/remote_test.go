@@ -84,6 +84,18 @@ func TestSurveyKeepsRunningLocalForARemoteProject(t *testing.T) {
 	}
 }
 
+// A link's own file names no path, so the host's answer is where the
+// surface learns the directory the project is in there.
+func TestSurveyTakesALinksPathOnItsHostFromTheAnswer(t *testing.T) {
+	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusIdle))
+	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{"buildbox": remote}}
+
+	v := c.Survey(t.Context(), []core.Project{prepared(t, remoteProject("demo"))}).Views[0]
+	if v.HostPath != "/home/user/dev/demo" {
+		t.Errorf("host path = %q, want the host's /home/user/dev/demo", v.HostPath)
+	}
+}
+
 func TestSurveyMarksTheProjectsOfAHostThatDidNotAnswer(t *testing.T) {
 	remote := hosttest.NewRemote("buildbox")
 	remote.Err = errors.New("buildbox: connection refused")

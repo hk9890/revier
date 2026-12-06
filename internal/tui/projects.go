@@ -40,11 +40,23 @@ type projectItem struct {
 func (i projectItem) FilterValue() string { return string(i.view.Project.Name) }
 
 func (i projectItem) rowView() revier.ProjectView { return i.view }
-func (i projectItem) rowPath() string             { return config.ContractHome(i.view.Project.Path) }
 func (i projectItem) rowLinked() bool             { return false }
 func (i projectItem) rowUnsurveyed() bool         { return i.unsurveyed }
 func (i projectItem) rowHeld() bool               { return i.held }
 func (i projectItem) rowBuiltin() bool            { return i.builtin }
+
+// rowPath is the line under the name. A link has no path here: it shows its
+// path on the host once the host has said it, and the host until then.
+func (i projectItem) rowPath() string {
+	p := i.view.Project
+	switch {
+	case p.Path != "" || p.Remote == nil:
+		return config.ContractHome(p.Path)
+	case i.view.HostPath != "":
+		return remoteHome(i.view.HostPath)
+	}
+	return "on " + p.Remote.Host
+}
 
 // tableRow is an item the project table draws: the projects here, and the
 // projects of a host in the remote screen. The two differ in whose home a path
@@ -240,7 +252,7 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 		pathCol = projectCol
 	}
 	under := style(th.Path).Render(elide(path, pathCol))
-	if path == "" && v.Invalid != "" {
+	if v.Project.Path == "" && v.Invalid != "" {
 		under = style(th.PathMissing).Render(ellipsis(invalidNote, pathCol))
 	}
 	second := bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) + under

@@ -7,6 +7,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -307,5 +308,21 @@ func TestAPressOnAnAgentRowThatIsGoneDoesNothing(t *testing.T) {
 	}
 	if len(rt.PanelFocuses) != 0 {
 		t.Errorf("panel focuses = %v, want none", rt.PanelFocuses)
+	}
+}
+
+// A pane that holds more than a short terminal shows says so on its last
+// line: a pane that ends on a blank line between two sections reads as a
+// pane with nothing more. A pane that shows all it holds says nothing.
+func TestAPaneThatHoldsMoreSaysSoOnItsLastLine(t *testing.T) {
+	_, m := agentWorld(t)
+	more := theme.Default().Glyphs.More + " more"
+
+	short := strings.Split(pane(resize(m, 140, 12)), "\n")
+	if last := short[len(short)-1]; last != more {
+		t.Errorf("last pane line = %q, want %q:\n%s", last, more, strings.Join(short, "\n"))
+	}
+	if all := pane(resize(m, 140, 40)); strings.Contains(all, more) {
+		t.Errorf("pane = %q, want no %q: it shows all it holds", all, more)
 	}
 }

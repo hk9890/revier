@@ -43,9 +43,9 @@ type Theme struct {
 	Hover       lipgloss.Style // the row or button under the pointer
 	ProjectName lipgloss.Style // a project or target name, a session's name, a log line's message, what a key does in a hint, the filter button's label, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
 	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs or waits for, a text field's placeholder and suggestion, the hint where a list is empty, and a note the footer shows in place of its keys
-	Path        lipgloss.Style // a project path, a closed project's hollow mark, a session's ID, and the dot between two key hints
+	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, a closed project's hollow mark, a session's ID, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, and the line that says a folder is not there
-	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, and what tags.md says a tag means
+	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, and the pane's line that says more is below
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), and the mark of the row a section keeps
 	Remote      lipgloss.Style // anything living on another machine
 	Open        lipgloss.Style // a project or target that is up: plain, so colour is left to the agents
@@ -129,6 +129,10 @@ type Glyphs struct {
 	// Cache stands in front of the minutes an agent's prompt cache stays
 	// warm.
 	Cache string
+
+	// More stands in front of "more" on the pane's last line, while the
+	// pane holds more below than it shows. Every set draws it.
+	More string
 }
 
 // The three glyph sets. Nerd is the default: it says things with icons - a
@@ -151,7 +155,7 @@ var glyphSets = map[string]Glyphs{
 		NeedsYou: "\u25c6", Working: "\u280b", Idle: "\u25c7", Unknown: "?",
 		Start: "\u25b6", Keep: "\u2713", Skip: "\u2715", Linked: "\u21c4",
 		Window: "\u25a1", Container: "\u25a3", Branch: "\u251c", LastBranch: "\u2514",
-		Cache: "\u26c1",
+		Cache: "\u26c1", More: "\u2193",
 	},
 	"nerd": {
 		Running:    "\u25cf", // a circle, as in the unicode set: the icon font's is larger than the text
@@ -175,12 +179,13 @@ var glyphSets = map[string]Glyphs{
 		Branch:     "\u251c", // a box-drawing tee, as in the unicode set
 		LastBranch: "\u2514", // a box-drawing corner
 		Cache:      "\uf472", // nf-oct-database
+		More:       "\u2193", // an arrow, as in the unicode set
 	},
 	"ascii": {
 		Running: "*", Stopped: "-", Cursor: ">", Kept: ":",
 		NeedsYou: "!", Working: "|", Idle: ".", Unknown: "?",
 		Start: "+", Keep: "=", Skip: "x", Linked: "~",
-		Branch: "|", LastBranch: "`", Cache: "c",
+		Branch: "|", LastBranch: "`", Cache: "c", More: "v",
 	},
 }
 

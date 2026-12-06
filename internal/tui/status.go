@@ -39,6 +39,9 @@ const (
 	statusTitle = "Info"
 
 	segmentSeparator = "  ·  "
+	// minStatusCut is the least room a first segment is cut to: fewer
+	// columns hold a word and a mark, which reads as noise on the rule.
+	minStatusCut = 8
 )
 
 // segment is one piece of a status, coloured by its own level: the 5-hour
@@ -338,7 +341,10 @@ func (m Model) statusOfPlace(at core.StatusPlace, project revier.ProjectName) (c
 
 // fit draws the segments that fit in room, each in its level's colour, and
 // leaves out whole segments from the right: half a segment reads as a
-// different value.
+// different value. The first one is the exception: it is the one the command
+// put first as the most important, and a place left blank says nothing at all,
+// so where it does not fit and minStatusCut columns are left, it is cut and
+// ends in a mark that says so.
 func (r statusResult) fit(th theme.Theme, room int) string {
 	var b strings.Builder
 	used := 0
@@ -348,6 +354,9 @@ func (r statusResult) fit(th theme.Theme, room int) string {
 			sep = segmentSeparator
 		}
 		w := lipgloss.Width(sep + s.Text)
+		if i == 0 && w > room && room >= minStatusCut {
+			return r.style(th, s.Level).Render(ellipsis(s.Text, room))
+		}
 		if used+w > room {
 			break
 		}

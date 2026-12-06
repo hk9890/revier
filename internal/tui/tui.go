@@ -182,6 +182,7 @@ type Model struct {
 	keys         keyMap
 	help         help.Model
 	detail       viewport.Model
+	detailMore   bool                             // the project pane holds more below than it shows, and its last line says so
 	shown        revier.ProjectName               // the project the pane holds, so a new one starts at its top
 	tkeys        map[core.Chord]revier.TargetName // press to target name, over every project
 	unfolds      bool                             // the terminal reports key disambiguation, so a target key binds its chord as pressed

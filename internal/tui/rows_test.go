@@ -588,3 +588,21 @@ func TestARunningRowDoesNotNameItsOpenTargets(t *testing.T) {
 	}
 	t.Errorf("pane = %q, want the editor running, so the row had a target to leave out", body)
 }
+
+// A list that scrolls ends on a whole row at every terminal height: a row cut
+// at the bottom is a name with no path under it, which reads as a project
+// with no checkout. The lines left over stand blank above the footer.
+func TestAListThatScrollsEndsOnAWholeRow(t *testing.T) {
+	_, _, c, projects := world(t, 30)
+	for _, h := range []int{19, 20} {
+		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 60, h)
+		body := rows(m)
+		body = body[:len(body)-1] // the footer
+		for len(body) > 0 && body[len(body)-1] == "" {
+			body = body[:len(body)-1]
+		}
+		if last := body[len(body)-1]; !strings.Contains(last, "/p/project-") {
+			t.Errorf("height %d: the list ends on %q, want a path line:\n%s", h, last, screen(m))
+		}
+	}
+}

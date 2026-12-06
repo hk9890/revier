@@ -85,6 +85,31 @@ func TestARemoteProjectsRowNamesItsHost(t *testing.T) {
 	}
 }
 
+// A link's path line shows where the project is on its host, as the host
+// said it, with the host's home as ~: the link's own file names no path.
+func TestALinksPathLineIsItsPathOnTheHost(t *testing.T) {
+	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusIdle))
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Remotes: map[string]revier.Remote{"buildbox": remote}}
+	m := resize(refreshed(t, c, remoteOnDisk(t, "alpha"), stateWith(t, nil), nil), 80, 20)
+
+	if path := rows(m)[1]; !strings.HasSuffix(path, "  ~/dev/alpha") {
+		t.Errorf("path line = %q, want ~/dev/alpha", path)
+	}
+}
+
+// A link whose host has not answered names the host on its path line, so
+// the row is not a name over a blank line.
+func TestALinkWhoseHostDidNotAnswerNamesTheHostUnderIt(t *testing.T) {
+	remote := hosttest.NewRemote("buildbox")
+	remote.Err = errors.New("buildbox: connection refused")
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Remotes: map[string]revier.Remote{"buildbox": remote}}
+	m := resize(refreshed(t, c, remoteOnDisk(t, "alpha"), stateWith(t, nil), nil), 80, 20)
+
+	if path := rows(m)[1]; !strings.HasSuffix(path, "  on buildbox") {
+		t.Errorf("path line = %q, want on buildbox", path)
+	}
+}
+
 // An action on a remote project runs on the host: the remote is asked for
 // the command, and the action need not exist in the configuration here.
 func TestAnActionOnARemoteProjectRunsOnTheHost(t *testing.T) {

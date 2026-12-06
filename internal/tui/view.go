@@ -150,20 +150,27 @@ func (m Model) draw() string {
 	head := cutLine(m.subtitle(), rule) + "\n" + under
 	switch {
 	case m.paneWidth() > 0:
-		left := lipgloss.NewStyle().Width(list).Render(head) + "\n" + m.body.View()
-		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, left, m.detail.View()))
+		left := lipgloss.NewStyle().Width(list).Render(head) + "\n" + m.bodyView()
+		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, left, m.paneView(m.detail)))
 	case m.paneCols() > 0:
 		pane := m.detail
 		pane.Style = lipgloss.NewStyle().PaddingLeft(paneChrome)
-		b.WriteString(head + "\n" + pane.View())
+		b.WriteString(head + "\n" + m.paneView(pane))
 	default:
-		b.WriteString(head + "\n" + m.body.View())
+		b.WriteString(head + "\n" + m.bodyView())
 	}
 	b.WriteString("\n")
 	b.WriteString(clipTo(m.footer(), w))
 
 	mr, mc := m.margins()
 	return m.theme.Frame.Margin(mr, mc).Width(w).Render(b.String())
+}
+
+// bodyView is the body as tall as the room it has: a list shown in whole
+// rows leaves the lines under its last row blank.
+func (m Model) bodyView() string {
+	_, h := m.inner()
+	return m.body.View() + strings.Repeat("\n", h-m.body.Height())
 }
 
 // top is the surface's first line: the action bar on the surface, and the name

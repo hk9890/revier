@@ -109,6 +109,7 @@ func (m *Model) syncDetail() {
 	}
 	m.detail.SetWidth(cols)
 	m.detail.SetHeight(h)
+	m.detailMore = false
 	switch m.dialog {
 	case dialogNew, dialogConfig, dialogProject:
 		m.detail.SetContent("")
@@ -154,6 +155,13 @@ func (m *Model) syncDetail() {
 	if fresh {
 		m.detail.GotoTop()
 	}
+	// A short terminal can end the pane above a section, and a pane that
+	// ends on a blank line reads as a pane with nothing more: its last line
+	// says there is, until the pane is scrolled to its end.
+	if !m.detail.AtBottom() {
+		m.detailMore = true
+		m.detail.SetHeight(h - 1)
+	}
 	switch {
 	case m.focus == focusTargets && m.tcursor < len(m.tlines):
 		m.followPane(m.tlines[m.tcursor])
@@ -162,6 +170,15 @@ func (m *Model) syncDetail() {
 		m.followPane(m.alines[m.acursor].end - 1)
 		m.followPane(m.alines[m.acursor].start)
 	}
+}
+
+// paneView is the pane as drawn, with the line that says more is below it
+// when syncDetail left that line free.
+func (m Model) paneView(pane viewport.Model) string {
+	if !m.detailMore {
+		return pane.View()
+	}
+	return pane.View() + "\n" + pane.Style.Render(m.theme.Meta.Render(m.theme.Glyphs.More+" more"))
 }
 
 // followPane keeps a line of the pane on the screen, scrolling by the least

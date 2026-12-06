@@ -1,10 +1,6 @@
 package tui
 
-import (
-	"strings"
-
-	"charm.land/bubbles/v2/list"
-)
+import "charm.land/bubbles/v2/list"
 
 // The list component pages: its cursor walks to the bottom of a page and the
 // next press replaces every row on the screen. With ninety projects reached by
@@ -25,6 +21,8 @@ func (m *Model) syncBody() {
 	// and a dialog opened from the pane of a narrow terminal takes the place
 	// the pane had.
 	m.body.SetWidth(m.listWidth())
+	_, h := m.inner()
+	m.body.SetHeight(h)
 	// A screen with no list rows draws its own text in the body.
 	switch m.dialog {
 	case dialogNew:
@@ -129,7 +127,12 @@ func (m *Model) syncBody() {
 		m.placing = false
 		return
 	}
-	m.body.SetContent(wholeRows(l.View(), m.body.Height(), itemHeight))
+	// The rows are shown in a height of whole rows, so the last line in view
+	// is the last line of a row at every terminal height: a row cut at the
+	// bottom shows a name with no path under it. bodyView gives the lines
+	// left over back as blank ones.
+	m.body.SetHeight(max(h/itemHeight, 1) * itemHeight)
+	m.body.SetContent(l.View())
 	// Each list places itself around a row it chose. A dialog's rows
 	// standing over a list are neither placed nor allowed to spend its
 	// placement.
@@ -170,17 +173,6 @@ func (m Model) itemHeight() int {
 		return 1 // a host is one line, a session one line of counts, a log line one line
 	}
 	return projectDelegate{}.Height()
-}
-
-// wholeRows pads the rows with blank lines until the last scroll offset is a
-// whole number of rows: a body whose height is not, scrolled to its end,
-// would start inside a row and show a path line with no name over it.
-func wholeRows(rows string, height, rowHeight int) string {
-	over := strings.Count(rows, "\n") + 1 - height
-	if over <= 0 {
-		return rows
-	}
-	return rows + strings.Repeat("\n", rowUp(over, rowHeight)-over)
 }
 
 // rowUp is a line offset rounded up to the start of the next row.

@@ -40,8 +40,10 @@ counted by [state](concepts.md#agents). The counts stand at the right of the
 row, the count of agents that need you last. A narrow list keeps only the
 count of the state closest to needing you, and cuts the name for it. The
 path is on the line under the name. Projects with an agent that needs you are on top. Open projects come next, then all others. A project
-on another machine shows its link name, for example `far@buildbox`; see
-[links.md](links.md).
+on another machine shows its link name, for example `far@buildbox`, and its
+path on the host; until the host answers, the line under the name says
+`on buildbox`. See [links.md](links.md). The list shows whole rows only: lines
+left at the bottom stay blank.
 
 The line over the list says how many projects there are, or while you type,
 how many match out of all of them. Its right side totals the agents by state,
@@ -59,6 +61,9 @@ Under it the pane shows the project's status, path, git URL and
   without the project. What the agent does wraps to as many lines as it
   needs, and the second line is left out when it would be empty. Under the
   list is the terminal of the selected agent, as it is now.
+
+When the pane holds more than the terminal shows, its last line says
+`↓ more`; scroll the pane to read the rest.
 
 The tags take one line. When they do not fit, the line ends in how many more
 there are, or a tag too long for the line ends in …: click it to show every

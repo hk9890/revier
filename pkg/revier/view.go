@@ -11,6 +11,10 @@ type ProjectView struct {
 	// it, a directory that was deleted - and a target launched into a path
 	// that is not there fails in the tool rather than in revier.
 	PathExists bool `json:"path_exists"`
+	// HostPath is a link's project directory on its host, as the host's
+	// answer gave it: the link's own file names none. Empty until the host
+	// answers, and for a project here.
+	HostPath string `json:"host_path,omitempty"`
 	// Unreachable says why a remote project's host gave no answer: the
 	// text of the failure, empty when it answered. Its agents and its
 	// checkout are then unknown, and the view carries none of either.
