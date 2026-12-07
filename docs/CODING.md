@@ -41,9 +41,18 @@ means.
 Concretely, an adapter never: compiles a `Match`, reads `Target`, `Project`, or
 `Prefer`, or expands a `{{ }}` template. A `Realization` arrives rendered.
 
-Keep the imports one way: an adapter imports no policy package, and
-`cmd/revier` wires every adapter. The `depguard` section of `.golangci.yml`
-holds each rule and fails each break.
+Keep the imports one way; `depguard` in `.golangci.yml` fails each break:
+
+- Import no `internal/core`, `internal/config`, `internal/app` or
+  `internal/tui` from `internal/adapter`, outside its test files.
+- Import no `internal/` package from `pkg/`.
+- Import no `internal/adapter`, `internal/app`, `internal/tui` or
+  `internal/config` from `internal/core`, its test files included.
+- Import no `internal/tui` from `internal/app`, its test files included.
+- Import no `internal/adapter` outside `internal/adapter`, `cmd/revier` and
+  `scripts/drive`, outside test files: `cmd/revier` wires every adapter, and
+  `scripts/drive` wires hc for itself.
+- Import no `internal/hosttest` outside test files.
 
 Draw TUI colour as the TUI colour rule of
 [REVIEWING.md](REVIEWING.md#quality-rules) says.

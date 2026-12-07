@@ -20,8 +20,7 @@ linters:
 
   settings:
     depguard:
-      # The import rules; docs/CODING.md#adapters-hold-no-policy states their
-      # direction. The
+      # The import rules of docs/CODING.md#adapters-hold-no-policy. The
       # globs start at ${base-path}: depguard matches them against the absolute
       # path, and a checkout under a directory named pkg would match every file.
       # An adapter's tests of any layer may import the core, as
