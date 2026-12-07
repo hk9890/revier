@@ -116,7 +116,8 @@ See [Statuses](../extending/status.md#places).
 ## Windows that open late
 
 Many applications open their window a while after the command starts, and
-revier waits for it.
+revier waits for it. While a TUI is open, a window an action opens, such as a
+browser page, is attached to the project when no target matches it.
 
 To give a project a window no target describes, focus it and run
 `revier attach -p demo`.

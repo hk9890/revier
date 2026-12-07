@@ -219,4 +219,5 @@ The mechanism is portable. An individual target may not be, and its config says
 so by which realizations it declares.
 
 A mistake in the configuration degrades the same way: what is wrong is
-disabled, and nothing above it is (decisions/0085).
+disabled, and nothing above it is, short of a configuration file that cannot be
+read or a list of hosts the user named that none of them meets (decisions/0085).
