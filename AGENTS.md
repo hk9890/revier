@@ -62,7 +62,8 @@ machine with no display.
 
 **MUST read [docs/REVIEWING.md](docs/REVIEWING.md) before your first
 `gh pr view`, `gh pr diff` or `git diff` of a change under review, and before
-you invoke a review skill.** Of its quality rules, only the record-number rule has a check in CI.
+you invoke a review skill.** It carries the quality rules a finished change is
+held to, and the check of PR text before a push.
 
 ### Running revier by hand
 
