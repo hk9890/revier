@@ -20,7 +20,7 @@ import (
 // ssh (decisions/0084). The host's revier says what the agent does; every
 // act on it - going to it, typing into it, closing it - is an act on the panel
 // here. The two are one agent by the tag the panel gave the process: this
-// machine's name and the panel's pid.
+// machine's name and the panel's pid (decisions/0207).
 
 // ErrAgentElsewhere means an agent no panel of this machine's runtime shows:
 // one a host reports that was started from another machine, or whose terminal

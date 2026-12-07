@@ -16,25 +16,10 @@ doc reads what it already did.
 - A remote project's operations run in the revier on its host, and log there.
 - `revier list` logs only `WARN` and `ERROR`: a surface with a linked project
   runs it on that host every refresh.
-- `revier summary` writes only the lines of its panel status, and no `command`
-  line: the top bar runs it every 10 seconds, each time as a new process. Read
-  a probe, host or configuration failure from the TUI's lines or `revier
+- `revier summary` logs only its panel status, and no `command` line. Read a
+  probe, host or configuration failure from the TUI's lines or `revier
   doctor`.
-- The panel status writes one `WARN` `summary: panel status` each time its
-  `err` differs from the run before, so an error that comes back after
-  another one writes again; then one `INFO` `summary: panel status:
-  recovered`. The call-site comments in `cmd/revier/summary.go` name the
-  fields of both.
-- The TUI's logs screen (alt+l) lists the `WARN` and `ERROR` lines of the days
-  kept, newest first (`internal/logging.Read`). It writes nothing to the log,
-  and counts the lines it cannot decode on its rule.
-- A footer error opens that screen on the newest `WARN` or `ERROR` line of the
-  TUI's `pid` at or before the time the footer took the error. That is the
-  error's line only when the error has one:
-  - A survey error has no time: the cursor starts on the newest line.
-  - An outcome logged at `INFO`, such as `session save: nothing open` or a
-    cancelled restore or shutdown, has no line: the cursor starts on an older
-    one.
+- The TUI's logs screen (alt+l) writes nothing to the log.
 
 ## Fields
 
@@ -68,8 +53,9 @@ search its comment for the same quoted text, without the closing quote.
 
 ## The event file
 
-- `$STATE/events.jsonl` holds one JSON line per operation that succeeded in a
-  project, and is never pruned (decisions/0112).
+- `$STATE/events.jsonl` holds one JSON line per operation of a fixed list that
+  succeeded in a project; `revier events --help` lists them. It is never
+  pruned (decisions/0112).
 - Read it with `revier events --days <n>`; `revier events --help` lists the
   fields. `--local` leaves out the linked hosts.
 - A press is in the log and in the event file. Explain a failure from the

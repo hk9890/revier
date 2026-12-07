@@ -71,7 +71,7 @@ promise, which is why the two tiers exist.
 
 | Mechanism | Reliability | Used for |
 |---|---|---|
-| revier launches it | Deterministic in the launch's wait; a late window is bound at best effort (decisions/0190) | Keyed targets |
+| revier launches it | Deterministic in the launch's wait; a late window is bound at best effort (decisions/0208) | Keyed targets |
 | You attach it | Deterministic. You bind the focused instance to the current project | Anything |
 | Claim on appear | Best effort. After an action runs, revier claims the one new instance that no target matches | An action that opens a link |
 

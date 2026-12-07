@@ -17,7 +17,7 @@ becomes skippable because the change looks small.
 
 **MUST read [docs/CHANGE-WORKFLOW.md](docs/CHANGE-WORKFLOW.md) before the first
 edit to ANY file in this repository, and before any git command that writes.**
-No change is made in the main checkout; the doc says where it is made instead.
+Where a change is made, and how it lands.
 
 ### Research, planning, architecture — and finding anything at all
 
@@ -52,8 +52,9 @@ is the user's call.
 ### Testing and verification
 
 **MUST read [docs/TESTING.md](docs/TESTING.md) before writing a test, before
-your first `go test` or `mise run test*`, and before reporting a change as
-green.** The layer a test belongs in decides whether it can run at all on a
+your first `go test`, `mise run test*` or `mise run quality*`, before editing
+`.github/workflows/ci.yml`, `.golangci.yml` or the mise config, and before
+reporting a change as green.** The layer a test belongs in decides whether it can run at all on a
 machine with no display.
 
 ### Reviewing a change
@@ -64,10 +65,11 @@ you invoke a review skill.** No tool checks its quality rules.
 
 ### Running revier by hand
 
-**MUST read [docs/RUNNING.md](docs/RUNNING.md) before running anything that
-opens a window, starts a terminal, or talks to a window manager** — for
-example `./bin/revier`, `revier`, `go run ./scripts/drive`, or any `hc`,
-`kitten` or `wctl` command. revier acts on the user's live desktop.
+**MUST read [docs/RUNNING.md](docs/RUNNING.md) before your first `vm`,
+`virsh`, `werft`, `scripts/lease-desktop`, ssh into a lease, `./bin/revier`,
+`revier`, `go run ./scripts/drive`, `hc`, `kitten` or `wctl` command, and
+before running anything else that opens a window, starts a terminal, or talks
+to a window manager.** revier acts on the user's live desktop.
 
 ### Finding out what revier did
 
@@ -80,9 +82,9 @@ file, so a line means nothing until you know which process wrote it.
 ### Cutting a release, or changing what a release ships
 
 **MUST read [docs/RELEASING.md](docs/RELEASING.md) before tagging a version,
-before editing `.github/workflows/release.yml` or `.goreleaser.yaml`, and
-before adding, renaming or removing a released artifact.** The workflow is
-dispatched by hand, and the dispatched ref must be the tagged commit.
+before editing `.github/workflows/release.yml`, `.github/workflows/ci.yml` or
+`.goreleaser.yaml`, and before adding, renaming or removing a released
+artifact.** The release steps, and the ref rule the workflow depends on.
 
 ### Writing project docs
 

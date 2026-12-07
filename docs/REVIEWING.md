@@ -29,3 +29,11 @@ with the correct form.
   [MONITORING.md](MONITORING.md) reads a line's meaning from that comment
   alone. Flag a `msg` or a kind without one, or a comment the change made
   false.
+- **Docs with the behaviour**: a change to behaviour updates every place that
+  describes it: `README.md`, the page of `docs/user-guide/` that covers it,
+  package doc comments, test comments. Flag a change that leaves one of them
+  describing the old behaviour.
+- **TUI colour**: TUI code draws with the `internal/theme` role whose field
+  comment names what it draws. Where no comment names it, the change adds it
+  to a role's comment or adds a role. Flag a colour borrowed from a role whose
+  comment names something else: it drifts when that role changes.

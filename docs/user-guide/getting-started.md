@@ -110,27 +110,13 @@ its terminal keys into kitty, the rules that size the popup's window, and a
 button in GNOME's top bar. See what an install changes first:
 
 ```
-$ revier setup install --dry-run
-=== revier setup install ===
+revier setup install --dry-run
+```
 
-  dry run: nothing is changed
+On a stock GNOME the plan skips one key:
 
-desktop keys:
+```
   - Alt+Space     revier: popup   skipped: org.gnome.desktop.wm.keybindings activate-window-menu holds it
-  > Ctrl+Shift+O  revier: editor  would be created
-
-  keybindings: 1 of 2 would be installed
-  1 key is held by something else. --force takes it.
-
-terminal keys:
-  ...
-
-popup rules:
-  > /home/you/.config/gnome-window-control/rules.d/revier.json would be written with revier's 3 rules
-
-panel button:
-  > /home/you/.local/share/gnome-shell/extensions/revier@hk9890.github.io would be written with revier's extension
-  > the extension would be enabled in the shell's settings
 ```
 
 `revier: popup` is the **trigger key**. It opens the popup: the TUI in a
@@ -162,7 +148,7 @@ key, or run `revier` in a terminal.
 The project with an agent that needs you is at the top, and the pane shows
 the agent's terminal. For the list of all agents, press the trigger key
 again in the popup. In a terminal, click `agents` in the top line, or press
-Alt+Space where nothing on the desktop holds it. Select the agent and press Enter. revier raises
+Alt+Space where neither the desktop nor the trigger key holds it. Select the agent and press Enter. revier raises
 its tab and window.
 
 From a shell, `revier list` prints one line per project with its most urgent

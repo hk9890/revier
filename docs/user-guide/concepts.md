@@ -22,17 +22,17 @@ A press on an open tab that lost a panel it declares raises the tab and does
 not bring the panel back, because you may have closed it on purpose. To get the
 panel back, close the tab and press again.
 
-A command target is the one exception: revier does not run or raise it
-itself. A press runs your command, and the command shows the thing and raises
-its window. A second press goes home while the focus is still where the
-command left it. See [Which kind to declare](#which-kind-to-declare).
+A command target is the one exception: a press runs your command. See
+[Command targets](configuration.md#command-targets).
 
 ## Hosts
 
-revier drives two kinds of program, called hosts:
+revier drives three kinds of program, called hosts:
 
 - **The runtime host** runs terminals: kitty, or the experimental hc. It
   opens the workspace and its tabs, and lets a probe read each panel.
+- **The view** shows the runtime's terminals: kitty, or none. It draws the
+  tabs and focuses a target.
 - **The window host** manages desktop windows: GNOME, through `wctl`. It opens
   and raises window targets, and tells which window has the focus.
 
@@ -40,8 +40,9 @@ revier uses kitty as the runtime host and GNOME as the window host when it
 finds them ([Hosts](configuration.md#hosts)). There is no daemon: each keypress is one
 revier process.
 
-A missing host costs only the targets that need it. Over ssh with hc and no
-desktop, every target with a runtime part works, and window-only targets do
+With the default `[hosts]`, a missing host costs only the targets that need
+it; a list you write is strict ([Hosts](configuration.md#hosts)). Over ssh
+with hc and no desktop, every target with a runtime part works, and window-only targets do
 not. In the same way, a configuration mistake costs only one target or one
 project; `revier doctor` shows it ([Mistakes](configuration.md#mistakes)).
 
@@ -100,8 +101,7 @@ Start from what one press of the key should do.
 for this project. revier finds it, raises it, or launches it and waits for it.
 These targets are saved and restored with a session.
 
-**Use a command part** when no new window appears. revier runs your command
-and then stops: it does not wait for a window or attach one.
+**Use a command part** when no new window appears.
 [Command targets](configuration.md#command-targets) says what your command
 must do.
 
@@ -115,11 +115,6 @@ key  = "ctrl-shift-i"
 
 **Use an action** when the result is not a place to go. Use
 `revier run <name>` to run one from a shell.
-
-If a command target fails, `revier go` prints the command's last error line on
-stderr. In the TUI, the footer names the failure, and the logs screen (alt+l)
-shows that line. A desktop key shows nothing, so have your command send its
-own notification.
 
 The fields of each kind are in [Targets](configuration.md#targets) and
 [Actions](configuration.md#actions).

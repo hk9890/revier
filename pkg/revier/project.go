@@ -29,7 +29,7 @@ type Project struct {
 	GitURL string `toml:"git_url" json:"git_url,omitempty"`
 
 	// Remote is set for a link: a project that lives on another machine and
-	// is surveyed and driven by the revier installed there (decisions/0040).
+	// is surveyed by the revier installed there (decisions/0040).
 	// Its runtime instances, its agents and its checkout are that machine's;
 	// what is here is the pane that reaches it, and any target the link
 	// declares. Path, when set, is the path on the host, kept as written for

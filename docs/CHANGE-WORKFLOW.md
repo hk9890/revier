@@ -20,7 +20,7 @@ a clean `main`: no edit, no commit, no branch switch there.
 
 ## Commits
 
-Run `mise run quality` before each commit; it must pass.
+Run the pre-commit gate of [TESTING.md](TESTING.md) before each commit; it must pass.
 
 Call the Skill tool with `commit-commands:commit` for the standard flow.
 
@@ -39,14 +39,12 @@ Call the Skill tool with `commit-commands:commit` for the standard flow.
 
 ## Before opening a PR
 
-- `mise run quality:full` passes — `quality` alone skips the live substrates,
-  the only layers that prove an adapter drives its tool.
+- The change is green, as [TESTING.md](TESTING.md) says.
 - A decision that passes the standard's three tests is a record in
   `docs/decisions/`, as [DOCUMENTING.md](DOCUMENTING.md) says.
 - A new host ships the host tests [TESTING.md](TESTING.md) requires.
-- A change to behaviour updates every place that describes it: `README.md`,
-  the page of `docs/user-guide/` that covers it, package doc comments, test
-  comments.
+- A change to behaviour updates every place that describes it, as the
+  [docs rule](REVIEWING.md#quality-rules) says.
 - A new, renamed or changed log `msg` or state record kind meets the
   [call-site comment rule](REVIEWING.md#quality-rules).
 

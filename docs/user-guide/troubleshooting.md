@@ -8,24 +8,12 @@ Start with `revier doctor`. Then find your problem below.
 revier doctor
 ```
 
-It prints each file with a problem, one line per problem, and a `fix:` line
-where it knows the fix.
-
-```
-/home/you/.config/revier/projects/demo.toml
-  project    no target is marked home; nothing to open or return to
-             fix: mark the workspace target `home = true`
-
-1 project, 1 file with problems
-```
-
 It also warns when two project files name one checkout. A warning does not
 change the exit status.
 
-A mistake stops only the part it is in; see
-[configuration.md](configuration.md#mistakes). When every other command
-fails, `revier doctor` still prints the error, and `revier assist` still
-starts. It hands the terminal to Claude Code, briefed to find and fix the
+What a mistake stops is in [Mistakes](configuration.md#mistakes). When
+every other command fails, `revier doctor` still prints the error, and
+`revier assist` still starts. It hands the terminal to Claude Code, briefed to find and fix the
 problem. See [Agents](agents.md#let-an-agent-configure-revier).
 
 ## A key does nothing
