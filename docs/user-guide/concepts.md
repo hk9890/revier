@@ -40,11 +40,11 @@ revier uses kitty as the runtime host and GNOME as the window host when it
 finds them ([Hosts](configuration.md#hosts)). There is no daemon: each keypress is one
 revier process.
 
-With the default `[hosts]`, a missing host costs only the targets that need
-it; a list you write is strict ([Hosts](configuration.md#hosts)). Over ssh
-with hc and no desktop, every target with a runtime part works, and window-only targets do
+A missing host costs only the targets that need it, unless you write your own
+`[hosts]` list ([Hosts](configuration.md#hosts)). Over ssh with hc and no
+desktop, every target with a runtime part works, and window-only targets do
 not. In the same way, a configuration mistake costs only one target or one
-project, short of the two exceptions in Mistakes; `revier doctor` shows it ([Mistakes](configuration.md#mistakes)).
+project, with two exceptions ([Mistakes](configuration.md#mistakes)).
 
 ## Project
 

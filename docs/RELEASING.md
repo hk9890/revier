@@ -69,7 +69,7 @@ Dispatch `.github/workflows/release.yml` by hand against a release tag.
 
    ```bash
    gh release view vX.Y.Z --json assets,body -q '.body, (.assets[].name)'
-   gh release download vX.Y.Z -p '*_linux_x64.tar.gz' -p '*_checksums.txt*' -D /tmp/revier-verify-vX.Y.Z
+   gh release download vX.Y.Z -p '*_linux_x64.tar.gz' -p '*_checksums.txt*' -D /tmp/revier-verify-vX.Y.Z --clobber
    gh attestation verify /tmp/revier-verify-vX.Y.Z/revier_X.Y.Z_linux_x64.tar.gz -R hk9890/revier
    ```
 

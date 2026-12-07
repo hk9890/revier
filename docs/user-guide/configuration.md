@@ -648,17 +648,18 @@ stops only `revier setup`, and a `[[probe]]` without `name` or `exec` is not
 run. Two exceptions stop more:
 
 - When `config.toml` is not valid TOML, or a value in it has the wrong type,
-  such as `theme = 3`, no command that reads the projects runs.
+  such as `theme = 3`, no command that reads the projects runs. `revier
+  doctor` prints the error, and `revier assist` starts to fix it.
 - When a `[hosts]` list you wrote cannot be met, every command that opens,
-  raises or lists stops ([Hosts](#hosts)).
- `revier doctor` prints the error, and `revier assist` starts
-to fix it.
+  raises or lists stops ([Hosts](#hosts)). Its error names the host that
+  does not work; `revier doctor` names only an unknown one.
 
 Short of those exceptions, every command runs, and warns on stderr that some
 files have problems, naming `revier doctor`; `revier list` marks the projects
-instead. The config screen (alt+c) lists each problem of `config.toml`. An edit revier makes, such as on the project screen, the
-config screen or a rename, is refused only for a problem it adds. A file that
-was broken before can be repaired one target at a time.
+instead. The config screen (alt+c) lists each problem of `config.toml`. An
+edit revier makes, such as on the project screen, the config screen or a
+rename, is refused only for a problem it adds. A file that was broken before
+can be repaired one target at a time.
 
 Run `revier doctor` to see every problem, with the fix where it knows one. See
 [troubleshooting.md](troubleshooting.md).

@@ -118,7 +118,8 @@ See [Statuses](../extending/status.md#places).
 Many applications open their window a while after the command starts. revier
 binds the one new window whose class matches the target within 60 seconds.
 While a TUI is open, revier keeps the launch of an editor that starts cold for
-10 minutes, and binds it to the window whose title the target's `match` finds.
+10 minutes, and binds it to the window whose title the target's `match` finds
+and no other target's `match` finds.
 
 While a TUI is open, the one new window that appears in the first seconds
 after an action, such as a browser page, and that no target matches, is
