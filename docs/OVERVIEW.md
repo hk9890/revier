@@ -35,10 +35,11 @@ A findability map: where things live, and how to search for them.
 | `internal/curtain/` | The socket between a shutdown or a restore and its curtains. |
 | `internal/tui/` | The TUI surface. |
 | `internal/theme/` | The TUI's colours and glyphs. |
-| `internal/doccheck/` | The Markdown link gate. |
+| `internal/doccheck/` | The Markdown link gate, and the record-number check of PR text. |
 | `internal/build/` | The build stamp. |
 | `cmd/revier/` | The CLI, and the wiring of every adapter. |
 | `scripts/drive/` | The manual headless driver. |
+| `scripts/recordnumbers/` | The record-number check that `pr-text.yml` runs on PR text. |
 | `scripts/lease-desktop` | A werft lease made into a desktop revier can drive. |
 | `scripts/release-notes` | The release text of one version. |
 | `scripts/demo/` | The recording of the README's clips. |
