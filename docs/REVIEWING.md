@@ -24,7 +24,7 @@ with the correct form.
   other form, or a citation on any other fact.
   `.github/workflows/pr-text.yml` fails a PR on a bare number; check the
   commits before a push with
-  `git log --format=%B origin/main..HEAD | go run ./scripts/recordnumbers`.
+  `git log -z --format=%B origin/main..HEAD | go run ./scripts/recordnumbers`.
 - **Call-site comment**: a new, renamed or changed log `msg` (its fields, or
   when it is written) has a comment at its call site that says when it is
   written and which fields it carries. A new or changed state record kind has

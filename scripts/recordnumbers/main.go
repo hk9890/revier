@@ -2,20 +2,22 @@
 // not written as decisions/NNNN, as docs/REVIEWING.md#quality-rules requires
 // of a commit message, a PR title and a PR body.
 //
-// It reads the text on stdin and fails on empty input too, so a CI step that
-// passes it nothing fails instead of passing unchecked. It runs from the
-// checkout's root: the highest record of docs/decisions bounds what a number
-// can name.
+// It reads the texts on stdin, each ended by a NUL, and checks each apart, so
+// an unclosed fence in one cannot hide the next. It fails on empty input too,
+// so a CI step that passes it nothing fails instead of passing unchecked. It
+// runs in the checkout, whose history bounds what a number can name.
 //
 // Usage:
 //
-//	git log --format=%B origin/main..HEAD | go run ./scripts/recordnumbers
+//	git log -z --format=%B origin/main..HEAD | go run ./scripts/recordnumbers
 package main
 
 import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -23,44 +25,54 @@ import (
 )
 
 func main() {
-	text, err := io.ReadAll(os.Stdin)
+	input, err := io.ReadAll(os.Stdin)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "recordnumbers: %v\n", err)
-		os.Exit(1)
+		fail(err)
 	}
-	if strings.TrimSpace(string(text)) == "" {
-		fmt.Fprintln(os.Stderr, "recordnumbers: no text to check on stdin")
-		os.Exit(1)
+	if strings.TrimSpace(strings.ReplaceAll(string(input), "\x00", "")) == "" {
+		fail(fmt.Errorf("no text to check on stdin"))
 	}
-	highest, err := highestRecord("docs/decisions")
+	highest, err := highestRecord()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "recordnumbers: %v\n", err)
-		os.Exit(1)
+		fail(err)
 	}
-	found := doccheck.BareRecordNumbers(string(text), highest)
-	for _, b := range found {
-		fmt.Fprintf(os.Stderr, "line %d: %s: write it as decisions/%s (docs/REVIEWING.md#quality-rules)\n", b.Line, b.Number, b.Number)
+	bare := false
+	for i, text := range strings.Split(string(input), "\x00") {
+		for _, b := range doccheck.BareRecordNumbers(text, highest) {
+			bare = true
+			fmt.Fprintf(os.Stderr, "text %d, line %d: %s: write it as decisions/%s (docs/REVIEWING.md#quality-rules)\n", i+1, b.Line, b.Number, b.Number)
+		}
 	}
-	if len(found) > 0 {
+	if bare {
 		os.Exit(1)
 	}
 }
 
-// highestRecord is the highest NNNN of the NNNN-*.md files in dir.
-func highestRecord(dir string) (int, error) {
-	entries, err := os.ReadDir(dir)
+func fail(err error) {
+	fmt.Fprintf(os.Stderr, "recordnumbers: %v\n", err)
+	os.Exit(1)
+}
+
+var recordFile = regexp.MustCompile(`^docs/decisions/(\d{4})-`)
+
+// highestRecord is the highest number a record of docs/decisions has ever
+// had in this clone's history, so a record a PR deletes still counts. It is
+// the command of the doc standard's numbering rule.
+func highestRecord() (int, error) {
+	out, err := exec.Command("git", "log", "--all", "-m", "--no-renames", "--diff-filter=A",
+		"--name-only", "--format=", "--", ":/docs/decisions/").Output()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("git log of docs/decisions: %w", err)
 	}
 	highest := 0
-	for _, e := range entries {
-		number, _, ok := strings.Cut(e.Name(), "-")
-		if n, err := strconv.Atoi(number); ok && err == nil && len(number) == 4 && strings.HasSuffix(e.Name(), ".md") {
+	for _, path := range strings.Split(string(out), "\n") {
+		if m := recordFile.FindStringSubmatch(path); m != nil {
+			n, _ := strconv.Atoi(m[1])
 			highest = max(highest, n)
 		}
 	}
 	if highest == 0 {
-		return 0, fmt.Errorf("no NNNN-*.md record in %s", dir)
+		return 0, fmt.Errorf("no record in the history of docs/decisions")
 	}
 	return highest, nil
 }

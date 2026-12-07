@@ -27,6 +27,7 @@ jobs:
       # The PR text reaches the shell through env only, never through ${{ }}
       # in the script, so a title or body cannot inject a command.
       - name: decisions/NNNN in the title, body and commit messages
+        shell: bash
         env:
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
@@ -34,6 +35,6 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           {
-            printf '%s\n\n%s\n\n' "$TITLE" "$BODY"
-            git log --format=%B "$BASE..$HEAD"
+            printf '%s\0%s\0' "$TITLE" "$BODY"
+            git log -z --format=%B "$BASE..$HEAD"
           } | go run ./scripts/recordnumbers

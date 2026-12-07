@@ -23,6 +23,9 @@ func TestBareRecordNumbers(t *testing.T) {
 		{"a year, a version and a hash are no record", "2026, v0.35.0, a0085b, 10085", nil},
 		{"a file name is a bare number", "see 0040-remote-surveyed-by-host-revier.md",
 			[]doccheck.BareNumber{{Line: 1, Number: "0040"}}},
+		{"a ``` inside a sentence opens no fence", "wrap code in ``` fences\nsee 0081\n```\nx\n```",
+			[]doccheck.BareNumber{{Line: 2, Number: "0081"}}},
+		{"a fraction and a version part are no record", "latency 0.0045 s, version 1.0042", nil},
 		{"a number above the highest record is no record", "the directory is now 0700, record 0208",
 			[]doccheck.BareNumber{{Line: 1, Number: "0208"}}},
 	}
