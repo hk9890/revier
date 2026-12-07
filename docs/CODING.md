@@ -45,6 +45,9 @@ Keep the imports one way: an adapter imports no policy package, and
 `cmd/revier` wires every adapter. The `depguard` section of `.golangci.yml`
 holds each rule and fails each break.
 
+Draw TUI colour as the TUI colour rule of
+[REVIEWING.md](REVIEWING.md#quality-rules) says.
+
 ## Two invariants
 
 **`Open` must produce an instance that the same realization's `Match` finds.**

@@ -27,7 +27,8 @@ territory.
   window, on the project of the focused window. See [The
   popup](docs/user-guide/tui.md#the-popup).
 - **All agents in one list.** Every agent of every open project in one list,
-  the ones that need you first. See [The agent
+  working ones first, then the ones that wait
+  for you. See [The agent
   list](docs/user-guide/tui.md#the-agent-list).
 - **Jump to an agent.** Select an agent and press Enter, and revier raises its
   tab and window. See [Move and act](docs/user-guide/tui.md#move-and-act).

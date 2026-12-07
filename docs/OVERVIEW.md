@@ -9,7 +9,7 @@ A findability map: where things live, and how to search for them.
 | `pkg/revier/` | The ports and the types that cross them, the project model included. |
 | `internal/core/` | All policy: resolution, matching, run-or-raise, toggle-back, survey. |
 | `internal/app/` | The use cases that cross stores, for both surfaces. |
-| `internal/adapter/<tool>/` | One adapter per tool, named after it. |
+| `internal/adapter/<tool>/` | One package per tool or mechanism: `kitty` (runtime, view, terminal keys), `hc` (runtime), `gnome` (window, key binder, window rules, shell panel), `proc` (processes), `claude` (probe, assistant launcher), `opencode` and `execprobe` (probes), `ssh` (remote). |
 | `internal/panelstart/` | Why a panel's command did not start. |
 | `internal/config/` | Configuration loading and validation. |
 | `internal/state/` | What revier learned at runtime. |

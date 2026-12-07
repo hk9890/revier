@@ -645,12 +645,16 @@ the state of an agent revier does not know: see
 A mistake stops only the table, target or project it is in. An unknown
 `theme` or `glyphs` uses its default, a `trigger_key` revier cannot read
 stops only `revier setup`, and a `[[probe]]` without `name` or `exec` is not
-run. One exception: when `config.toml` is not valid TOML, or a value in
-it has the wrong type, such as `theme = 3`, no command that reads the
-projects runs. `revier doctor` prints the error, and `revier assist` starts
+run. Two exceptions stop more:
+
+- When `config.toml` is not valid TOML, or a value in it has the wrong type,
+  such as `theme = 3`, no command that reads the projects runs.
+- When a `[hosts]` list you wrote cannot be met, every command that opens,
+  raises or lists stops ([Hosts](#hosts)).
+ `revier doctor` prints the error, and `revier assist` starts
 to fix it.
 
-Short of that exception, every command runs, and warns on stderr that some
+Short of those exceptions, every command runs, and warns on stderr that some
 files have problems, naming `revier doctor`; `revier list` marks the projects
 instead. The config screen (alt+c) lists each problem of `config.toml`. An edit revier makes, such as on the project screen, the
 config screen or a rename, is refused only for a problem it adds. A file that

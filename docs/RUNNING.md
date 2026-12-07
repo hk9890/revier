@@ -388,7 +388,9 @@ press the key, on a lease, as
 
 Run `revier setup install` and `revier setup uninstall` on scratch files, with
 `$S` from the scratch configuration recipe. Export all four variables
-together, every time. The rules part needs the user's wctl extension
+together, every time: `XDG_CURRENT_DESKTOP=none` alone keeps the desktop-key
+and top-bar parts off the user's live dconf, which no other variable moves.
+The rules part needs the user's wctl extension
 running.
 
 ```bash

@@ -28,7 +28,8 @@ owns a decision is not guessable from the tree.
 ### Coding and file changes
 
 **MUST read [docs/CODING.md](docs/CODING.md) before creating or editing ANY file
-under `cmd/`, `pkg/`, `internal/`, or `scripts/`, or `docs/user-guide/embed.go`.**
+under `cmd/`, `pkg/`, `internal/`, or `scripts/`, `docs/user-guide/embed.go`,
+or `.golangci.yml`.**
 Its rules are not visible from the code.
 
 ### Design intent, and any change to the model

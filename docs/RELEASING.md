@@ -69,12 +69,12 @@ Dispatch `.github/workflows/release.yml` by hand against a release tag.
 
    ```bash
    gh release view vX.Y.Z --json assets,body -q '.body, (.assets[].name)'
-   gh release download vX.Y.Z -p '*_linux_x64.tar.gz' -D /tmp/revier-verify-vX.Y.Z
+   gh release download vX.Y.Z -p '*_linux_x64.tar.gz' -p '*_checksums.txt*' -D /tmp/revier-verify-vX.Y.Z
    gh attestation verify /tmp/revier-verify-vX.Y.Z/revier_X.Y.Z_linux_x64.tar.gz -R hk9890/revier
    ```
 
-   Then check the checksums signature with the `cosign` and `sha256sum` lines
-   in [the user guide](user-guide/getting-started.md#verify-a-download).
+   Then, in `/tmp/revier-verify-vX.Y.Z`, run the `cosign` and `sha256sum`
+   lines of [the user guide](user-guide/getting-started.md#verify-a-download).
 
 **The dispatched ref must be the tagged commit.** `workflow_dispatch` reads
 the workflow file from the ref it runs on, and GoReleaser requires the
@@ -97,9 +97,8 @@ needs must live in the tagged commit. To move the tag onto such a fix:
 
 To add a missing asset without a new tag, dispatch again as in step 5: a run
 against an existing tag overwrites its assets
-(`release.replace_existing_artifacts`). Upload from `dist/` only after a
-[Local fallback](#local-fallback) run on the tagged commit with
-`--skip=publish`: `gh release upload vX.Y.Z dist/* --clobber`.
+(`release.replace_existing_artifacts`). Upload no local `dist/` file: a local
+build is not byte-identical, and it would not match the signed checksums.
 
 ## What goes in the CHANGELOG section
 
@@ -126,8 +125,9 @@ message.
 When Actions can't be used. Needs `goreleaser` v2 in PATH
 (`go install github.com/goreleaser/goreleaser/v2@v2.19.0`, the version
 `release.yml` pins), a clean tree on the tagged commit, and
-`mise run quality:full` green there — that run substitutes for the CI
-provenance.
+`mise run quality:full` green there. The CI run builds, vets and tests before
+it publishes, so its green run is the provenance for the commit; the local
+`quality:full` run stands in for it.
 
 ```bash
 scripts/release-notes vX.Y.Z > /tmp/release-notes.md

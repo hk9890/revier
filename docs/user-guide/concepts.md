@@ -44,7 +44,7 @@ With the default `[hosts]`, a missing host costs only the targets that need
 it; a list you write is strict ([Hosts](configuration.md#hosts)). Over ssh
 with hc and no desktop, every target with a runtime part works, and window-only targets do
 not. In the same way, a configuration mistake costs only one target or one
-project; `revier doctor` shows it ([Mistakes](configuration.md#mistakes)).
+project, short of the two exceptions in Mistakes; `revier doctor` shows it ([Mistakes](configuration.md#mistakes)).
 
 ## Project
 

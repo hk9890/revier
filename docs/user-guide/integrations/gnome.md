@@ -115,9 +115,14 @@ See [Statuses](../extending/status.md#places).
 
 ## Windows that open late
 
-Many applications open their window a while after the command starts, and
-revier waits for it. While a TUI is open, a window an action opens, such as a
-browser page, is attached to the project when no target matches it.
+Many applications open their window a while after the command starts. revier
+binds the one new window whose class matches the target within 60 seconds.
+While a TUI is open, revier keeps the launch of an editor that starts cold for
+10 minutes, and binds it to the window whose title the target's `match` finds.
+
+While a TUI is open, the one new window that appears in the first seconds
+after an action, such as a browser page, and that no target matches, is
+attached to the project.
 
 To give a project a window no target describes, focus it and run
 `revier attach -p demo`.
