@@ -29,7 +29,7 @@ func lastSeen(t *testing.T, root string) session.Session {
 func bare(t *testing.T, st state.State) (*core.Core, core.Report) {
 	t.Helper()
 	_, _, _, projects := desktop(t)
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Ledger: &ledger{st: st}}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Ledger: &hosttest.FakeLedger{Stored: st}}
 	return c, surveyed(t, c, projects)
 }
 

@@ -414,7 +414,7 @@ func TestAToggleBackNamesHomeAsWhereItLanded(t *testing.T) {
 	homeRef := rt.Add("session:revier", "kitty")
 	diffRef := rt.Add("diff:revier", "kitty")
 	// The ledger records where each press landed.
-	c := &core.Core{Runtime: rt, View: rt, Ledger: &ledger{}}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}}
 	p := prepared(t, osWindowProject())
 	pressDiff := func() core.Result {
 		t.Helper()
@@ -601,7 +601,7 @@ func TestADetachedLaunchBindsTheNewWindowOfTheClass(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: detached{wm, func() {
 		stray = wm.AddInstance(revier.Instance{Title: "Pull requests", Class: "chromium"})
 		splash = wm.AddInstance(revier.Instance{Title: "Visual Studio Code", Class: "code"})
-	}}, Ledger: &ledger{}}
+	}}, Ledger: &hosttest.FakeLedger{}}
 
 	res, err := press(context.Background(), c, prepared(t, project()), "editor")
 	if err != nil {
@@ -636,7 +636,7 @@ func TestADetachedLaunchLeavesAmbiguityAlone(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: detached{wm, func() {
 		wm.AddInstance(revier.Instance{Title: "one", Class: "code"})
 		wm.AddInstance(revier.Instance{Title: "two", Class: "code"})
-	}}, Ledger: &ledger{}}
+	}}, Ledger: &hosttest.FakeLedger{}}
 	if _, err := press(context.Background(), c, p, "editor"); err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
 	}
@@ -651,7 +651,7 @@ func TestADetachedLaunchLeavesAmbiguityAlone(t *testing.T) {
 		wm.AddInstance(revier.Instance{Title: "one", Class: "code"})
 		wm.AddInstance(revier.Instance{Title: "two", Class: "code"})
 		settled = wm.AddInstance(revier.Instance{Title: "main.go - revier", Class: "code"})
-	}}, Ledger: &ledger{}}
+	}}, Ledger: &hosttest.FakeLedger{}}
 	if _, err := press(context.Background(), c, p, "editor"); err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
 	}
@@ -667,7 +667,7 @@ func TestADetachedRuntimeLaunchBindsNoWindow(t *testing.T) {
 	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
 	rt.Detached = true
 	wm.Add("h", "kitty")
-	c := &core.Core{Runtime: rt, View: rt, Window: wm, Ledger: &ledger{}}
+	c := &core.Core{Runtime: rt, View: rt, Window: wm, Ledger: &hosttest.FakeLedger{}}
 
 	if _, err := press(context.Background(), c, classAndTitle(t), "home"); err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
@@ -685,7 +685,7 @@ func TestADetachedLaunchBindsTheOneNewWindowOfTheClass(t *testing.T) {
 	var fresh revier.TargetRef
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: detached{wm, func() {
 		fresh = wm.AddInstance(revier.Instance{Title: "Untitled", Class: "code"})
-	}}, Ledger: &ledger{}}
+	}}, Ledger: &hosttest.FakeLedger{}}
 
 	if _, err := press(context.Background(), c, classAndTitle(t), "editor"); err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
@@ -760,7 +760,7 @@ func TestClaimBounds(t *testing.T) {
 		for _, inst := range before {
 			wm.AddInstance(inst)
 		}
-		c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &ledger{st: state.State{Launch: &l}}}
+		c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &hosttest.FakeLedger{Stored: state.State{Launch: &l}}}
 		c.Settle(survey(t, c, projects, nil), projects, now)
 		var refs []revier.TargetRef
 		for _, inst := range appear {
@@ -828,14 +828,14 @@ func TestClaimSkipsAWindowAnotherProjectHolds(t *testing.T) {
 		t.Helper()
 		wm := hosttest.New("wm")
 		wm.Add("old", "x")
-		led := &ledger{st: state.State{Launch: &l}}
+		led := &hosttest.FakeLedger{Stored: state.State{Launch: &l}}
 		c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: led}
 		c.Settle(survey(t, c, projects, nil), projects, now)
 		var refs []revier.TargetRef
 		for _, inst := range appear {
 			refs = append(refs, wm.AddInstance(inst))
 		}
-		hold(&led.st, holder, refs[0])
+		hold(&led.Stored, holder, refs[0])
 		return c.Settle(survey(t, c, projects, nil), projects, now), refs
 	}
 	code := revier.Instance{Title: "", Class: "code"}
@@ -875,14 +875,14 @@ func TestAnActionsClaimSkipsAWindowItsProjectBound(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			wm := hosttest.New("wm")
-			led := &ledger{st: state.State{Launch: &state.Launch{Project: "revier", At: now.Add(-time.Second)}}}
+			led := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "revier", At: now.Add(-time.Second)}}}
 			c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: led}
 			settle := func() *state.State {
 				return c.Settle(survey(t, c, projects, nil), projects, now)
 			}
 			settle()
 			editor := wm.AddInstance(revier.Instance{Title: "", Class: "code"})
-			led.st.Bind("revier", "editor", editor)
+			led.Stored.Bind("revier", "editor", editor)
 			var stray revier.TargetRef
 			if tc.stray {
 				stray = wm.AddInstance(revier.Instance{Title: "Pull requests", Class: "chromium"})
@@ -902,7 +902,7 @@ func TestAnActionsClaimSkipsAWindowItsProjectBound(t *testing.T) {
 // bound while this one waited is not this launch's, though its class is.
 func TestADetachedLaunchSkipsAWindowAnotherProjectBound(t *testing.T) {
 	wm := hosttest.New("wm")
-	led := &ledger{}
+	led := &hosttest.FakeLedger{}
 	var fresh revier.TargetRef
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: detached{wm, func() {
 		other := wm.AddInstance(revier.Instance{Title: "Untitled", Class: "code"})
@@ -1191,7 +1191,7 @@ func TestALaunchedWindowWhoseRaiseFailsIsPlaced(t *testing.T) {
 	wm := hosttest.New("wm")
 	wm.Detached = true
 	wm.FocusErr = errors.New("focus refused")
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &ledger{}}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &hosttest.FakeLedger{}}
 
 	_, err := press(t.Context(), c, prepared(t, raw), "editor")
 	if !errors.Is(err, wm.FocusErr) {
@@ -1397,7 +1397,7 @@ func TestAPressThatWaitedForTheLockDoesNotToggleBack(t *testing.T) {
 	editorRef := wm.Add("Visual Studio Code", "code")
 	rt.Add("session:revier", "kitty")
 	wm.SetFocus(editorRef)
-	c := &core.Core{Runtime: rt, View: rt, Window: wm, Ledger: &ledger{waited: true}}
+	c := &core.Core{Runtime: rt, View: rt, Window: wm, Ledger: &hosttest.FakeLedger{Waited: true}}
 
 	res, err := press(t.Context(), c, prepared(t, project()), "editor")
 	if err != nil {

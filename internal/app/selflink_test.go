@@ -7,6 +7,7 @@ import (
 
 	"github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -18,7 +19,7 @@ func TestLinkProjectRefusesThisMachine(t *testing.T) {
 		t.Skip("no hostname:", err)
 	}
 	root := t.TempDir()
-	_, err = app.LinkProject(root, &ledger{}, "", machine, revier.Project{Name: "far", Path: "/srv/far"})
+	_, err = app.LinkProject(root, &hosttest.FakeLedger{}, "", machine, revier.Project{Name: "far", Path: "/srv/far"})
 	if err == nil || !strings.Contains(err.Error(), "is this machine") {
 		t.Errorf("err = %v, want this machine refused", err)
 	}

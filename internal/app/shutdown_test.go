@@ -275,7 +275,7 @@ func TestARefusedOrUnsavedShutdownRecordsNothing(t *testing.T) {
 
 // unsaved is a ledger whose state file takes no write, as on a full disk:
 // Update applies the change to the state it returns and loses it.
-type unsaved struct{ *ledger }
+type unsaved struct{ *hosttest.FakeLedger }
 
 func (l unsaved) Update(apply func(*state.State) bool) *state.State {
 	st := l.State().Clone()
@@ -289,7 +289,7 @@ func (l unsaved) Update(apply func(*state.State) bool) *state.State {
 // record and offers it as an end with no shutdown.
 func TestAFullShutdownWhoseRecordWasNotSavedIsNotRecorded(t *testing.T) {
 	c, rt, report, projects := desktop(t)
-	c = c.WithLedger(unsaved{c.Ledger.(*ledger)})
+	c = c.WithLedger(unsaved{c.Ledger.(*hosttest.FakeLedger)})
 	root := t.TempDir()
 	if err := session.SaveSeen(root, session.Session{Projects: []session.Project{{Name: "project-00"}}}); err != nil {
 		t.Fatal(err)
@@ -537,7 +537,7 @@ func TestAFullShutdownThatLeavesAMatchingWindowIsRecorded(t *testing.T) {
 	wm := hosttest.New("wm")
 	wm.Add("work", "firefox")
 	wm.Add("personal", "firefox")
-	c := &core.Core{Window: wm, Ledger: &ledger{}}
+	c := &core.Core{Window: wm, Ledger: &hosttest.FakeLedger{}}
 	projects := []core.Project{core.PrepareProject(revier.Project{Name: "demo", Path: "/src/demo", Targets: []revier.Target{
 		{Name: "browser", Home: true, Window: &revier.Realization{Launch: []string{"firefox"}, Match: revier.Match{Class: "firefox"}}},
 	}})}
@@ -587,7 +587,7 @@ func TestACancelWithAStepNoHostClosesStillChecksForASecondCopy(t *testing.T) {
 	rt.Add("session:demo", "kitty")
 	wm := hosttest.New("wm")
 	wm.Add("work", "firefox")
-	c := &core.Core{Runtime: rt, View: rt, Window: closeless{wm}, Ledger: &ledger{}}
+	c := &core.Core{Runtime: rt, View: rt, Window: closeless{wm}, Ledger: &hosttest.FakeLedger{}}
 	projects := []core.Project{core.PrepareProject(revier.Project{Name: "demo", Path: "/src/demo", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "session:demo", Match: revier.Match{Title: "^session:demo$"}}},
 		{Name: "browser", Window: &revier.Realization{Launch: []string{"firefox"}, Match: revier.Match{Class: "firefox"}}},

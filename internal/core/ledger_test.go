@@ -21,7 +21,7 @@ import (
 func TestActivateWaitingWritesTheLaunchThenTheLanding(t *testing.T) {
 	shortBindWait(t)
 	wm := hosttest.NewLateWindows("wm")
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: l}
 	p := prepared(t, project())
 
@@ -44,7 +44,7 @@ func TestActivateWaitingWritesTheLaunchThenTheLanding(t *testing.T) {
 func TestALaunchOverAPendingOneOfAnotherTargetSaysItSetItAside(t *testing.T) {
 	shortBindWait(t)
 	logged := captureLog(t)
-	l := &ledger{st: state.State{Launch: &state.Launch{Project: "other", Target: "editor", At: time.Now()}}}
+	l := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "other", Target: "editor", At: time.Now()}}}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: l}
 
 	if _, _, err := c.ActivateWaiting(t.Context(), prepared(t, project()), "editor", nil); err != nil {
@@ -64,7 +64,7 @@ func TestALaunchOverAPendingOneOfAnotherTargetSaysItSetItAside(t *testing.T) {
 func TestALaunchOverAPendingActionSaysItReplacedIt(t *testing.T) {
 	shortBindWait(t)
 	logged := captureLog(t)
-	l := &ledger{st: state.State{Launch: &state.Launch{Project: "other", At: time.Now()}}}
+	l := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "other", At: time.Now()}}}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: l}
 
 	if _, _, err := c.ActivateWaiting(t.Context(), prepared(t, project()), "editor", nil); err != nil {
@@ -84,7 +84,7 @@ func TestALaunchOverAPendingActionSaysItReplacedIt(t *testing.T) {
 // surface.
 func TestAnActivationSeesWhatASecondLedgerUserWrote(t *testing.T) {
 	shortBindWait(t)
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	wm := hosttest.NewLateWindows("wm")
 	surface := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: l}
 	key := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: l}
@@ -117,8 +117,8 @@ func TestSettlePrunesClaimsAndExpires(t *testing.T) {
 	now := time.Now()
 	wm := hosttest.New("wm")
 	gone := revier.TargetRef{Host: "wm", ID: "99"}
-	l := &ledger{st: state.State{Launch: &state.Launch{Project: "revier", At: now}}}
-	l.st.Attach("revier", gone)
+	l := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "revier", At: now}}}
+	l.Stored.Attach("revier", gone)
 	settle := settling(t, &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}, l, now)
 
 	// Before the first listing nothing is new: no claim and no expiry. The
@@ -138,7 +138,7 @@ func TestSettlePrunesClaimsAndExpires(t *testing.T) {
 		t.Errorf("the ledger holds %+v, want what Settle returned", on)
 	}
 
-	l = &ledger{st: state.State{Launch: &state.Launch{Project: "revier", At: now.Add(-state.ClaimWindow - time.Second)}}}
+	l = &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "revier", At: now.Add(-state.ClaimWindow - time.Second)}}}
 	settle = settling(t, &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}, l, now)
 	if st := settle(); st.Launch == nil {
 		t.Error("the first settle of a process expired a launch: with no previous listing nothing expires")
@@ -153,8 +153,8 @@ func TestSettlePrunesClaimsAndExpires(t *testing.T) {
 func TestSettleLogsTheBindingItDrops(t *testing.T) {
 	logged := captureLog(t)
 	gone := revier.TargetRef{Host: "wm", ID: "99"}
-	l := &ledger{}
-	l.st.Bind("revier", "editor", gone)
+	l := &hosttest.FakeLedger{}
+	l.Stored.Bind("revier", "editor", gone)
 	settle := settling(t, &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}, l, time.Now())
 
 	if st := settle(); len(st.Bound["revier"]) != 0 {
@@ -169,7 +169,7 @@ func TestSettleLogsTheBindingItDrops(t *testing.T) {
 // missed: the settle of that survey keeps it.
 func TestSettleKeepsARefWrittenSinceTheSurveyStarted(t *testing.T) {
 	now := time.Now()
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm"), Ledger: l}
 	projects := []core.Project{prepared(t, project())}
 	r := c.Survey(context.Background(), projects)
@@ -186,7 +186,7 @@ func TestSettleKeepsARefWrittenSinceTheSurveyStarted(t *testing.T) {
 // or the next press would launch the target a second time.
 func TestSettleKeepsALaunchWrittenSinceItsClockWasRead(t *testing.T) {
 	now := time.Now()
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	settle := settling(t, &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}, l, now)
 	settle()
 	l.Update(func(st *state.State) bool {
@@ -207,7 +207,7 @@ func TestSettleClaimsTheTerminalWithTheWindow(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	wm := hosttest.New("wm")
-	l := &ledger{st: state.State{Launch: &state.Launch{Project: "revier", At: now}}}
+	l := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "revier", At: now}}}
 	settle := settling(t, &core.Core{Runtime: rt, View: rt, Window: wm}, l, now)
 	settle()
 
@@ -225,8 +225,8 @@ func TestSettleClaimsTheTerminalWithTheWindow(t *testing.T) {
 // survey and its settle open nothing, and leave it.
 func TestAnOpenEndsTheShutdownOnRecordAndASettleDoesNot(t *testing.T) {
 	shortBindWait(t)
-	l := &ledger{}
-	l.st.MarkShutDown(time.Now(), "s1")
+	l := &hosttest.FakeLedger{}
+	l.Stored.MarkShutDown(time.Now(), "s1")
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm")}
 	settle := settling(t, c, l, time.Now())
 

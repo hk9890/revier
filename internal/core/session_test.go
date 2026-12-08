@@ -26,7 +26,7 @@ func TestSessionRecordsOnlyWhatIsOpen(t *testing.T) {
 		revier.Panel{ID: "1", Kind: revier.PanelShell, Title: "zsh"},
 		agent("2", "abc-123", "/home/user/dev/github/revier"),
 	)
-	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}, Ledger: &ledger{st: state.State{Current: "revier"}}}
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}, Ledger: &hosttest.FakeLedger{Stored: state.State{Current: "revier"}}}
 
 	report := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
 	s, _ := c.Session(context.Background(), report)

@@ -67,7 +67,7 @@ func focusing(wm *hosttest.Fake, ref revier.TargetRef) func(context.Context) err
 // commandDesktop is a window host with the home workspace's runtime and a
 // browser window no project declares, a runner whose run raises the
 // browser, and a core over both with ledger l.
-func commandDesktop(l *ledger) (*core.Core, *hosttest.Fake, *run, revier.TargetRef) {
+func commandDesktop(l *hosttest.FakeLedger) (*core.Core, *hosttest.Fake, *run, revier.TargetRef) {
 	wm := hosttest.New("wm")
 	chrome := wm.Add("GitHub - Google Chrome", "google-chrome")
 	r := &run{do: focusing(wm, chrome)}
@@ -128,7 +128,7 @@ func TestAStaleLaunchDoesNotHoldACommandTargetBack(t *testing.T) {
 // A second press, while focus is still where the run left it, goes home and
 // runs nothing; the press after that runs again.
 func TestASecondPressOfACommandTargetGoesHome(t *testing.T) {
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	c, _, r, _ := commandDesktop(l)
 	p := prepared(t, commandProject(""))
 
@@ -158,7 +158,7 @@ func TestASecondPressOfACommandTargetWaitsForAHomeComingUp(t *testing.T) {
 	if err := wm.Focus(context.Background(), chrome); err != nil {
 		t.Fatal(err)
 	}
-	l.st.LastRun = &state.LastRun{Project: "revier", Target: "web", Focused: chrome}
+	l.Stored.LastRun = &state.LastRun{Project: "revier", Target: "web", Focused: chrome}
 
 	res, err := press(context.Background(), c, prepared(t, commandProject("")), "web")
 	if err != nil {
@@ -210,12 +210,12 @@ func TestAPressOfACommandTargetRunsWhenItIsNoToggle(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			l := &ledger{}
+			l := &hosttest.FakeLedger{}
 			c, wm, r, chrome := commandDesktop(l)
 			if err := wm.Focus(context.Background(), chrome); err != nil {
 				t.Fatal(err)
 			}
-			l.st.LastRun = tc.last(chrome)
+			l.Stored.LastRun = tc.last(chrome)
 			if tc.setup != nil {
 				tc.setup(wm)
 			}
@@ -237,12 +237,12 @@ func TestAPressOfACommandTargetRunsWhenItIsNoToggle(t *testing.T) {
 // A press that is no toggle reads focus once before it runs: the read that
 // finds focus off the last run's window is the read the run starts from.
 func TestAPressReadsFocusOnceBeforeItRuns(t *testing.T) {
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	c, wm, r, chrome := commandDesktop(l)
 	if err := wm.Focus(context.Background(), chrome); err != nil {
 		t.Fatal(err)
 	}
-	l.st.LastRun = &state.LastRun{Project: "revier", Target: "web", Focused: revier.TargetRef{Host: "wm", ID: "999"}}
+	l.Stored.LastRun = &state.LastRun{Project: "revier", Target: "web", Focused: revier.TargetRef{Host: "wm", ID: "999"}}
 	editor := wm.Add("main.go - editor", "editor")
 	reads := -1
 	r.do = func(ctx context.Context) error {
@@ -261,7 +261,7 @@ func TestAPressReadsFocusOnceBeforeItRuns(t *testing.T) {
 // A run that leaves focus where it was records no run, so the next press
 // runs again.
 func TestARunThatLeavesFocusRecordsNoRun(t *testing.T) {
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	c, _, r, _ := commandDesktop(l)
 	r.do = nil
 	p := prepared(t, commandProject(""))
@@ -286,7 +286,7 @@ func TestARunThatLeavesFocusRecordsNoRun(t *testing.T) {
 // A run after a focus that could not be read records no run, though focus
 // is on another window after it: the run may have left focus where it was.
 func TestARunAfterAnUnreadableFocusRecordsNoRun(t *testing.T) {
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	c, wm, r, chrome := commandDesktop(l)
 	wm.FocusedErr = errors.New("wctl gone")
 	r.do = func(ctx context.Context) error {
@@ -309,7 +309,7 @@ func TestARunAfterAnUnreadableFocusRecordsNoRun(t *testing.T) {
 // A focus the launcher asks for lands after it exits, and the run still
 // records it.
 func TestARunRecordsAFocusThatLandsLate(t *testing.T) {
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	c, wm, r, chrome := commandDesktop(l)
 	r.do = func(context.Context) error {
 		time.AfterFunc(core.RunSettle/5, func() { _ = wm.Focus(context.Background(), chrome) })
@@ -336,7 +336,7 @@ func TestARefusedCommandTargetRunsNothing(t *testing.T) {
 		}(),
 	} {
 		t.Run(name, func(t *testing.T) {
-			c, _, r, _ := commandDesktop(&ledger{})
+			c, _, r, _ := commandDesktop(&hosttest.FakeLedger{})
 			if _, err := press(context.Background(), c, p, "web"); err == nil {
 				t.Error("press succeeded, want the refusal")
 			}
@@ -385,7 +385,7 @@ func TestAFailedRunRecordsNothing(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			l := &ledger{}
+			l := &hosttest.FakeLedger{}
 			c, _, r, _ := commandDesktop(l)
 			r.do = tc.do
 			_, err := press(context.Background(), c, prepared(t, commandProject(tc.timeout)), "web")
@@ -402,7 +402,7 @@ func TestAFailedRunRecordsNothing(t *testing.T) {
 // The survey shows a command target available, needing no host, and never
 // held.
 func TestTheSurveyShowsACommandTarget(t *testing.T) {
-	c, _, _, _ := commandDesktop(&ledger{})
+	c, _, _, _ := commandDesktop(&hosttest.FakeLedger{})
 	r := survey(t, c, []core.Project{prepared(t, commandProject(""))}, nil)
 
 	tv, ok := viewOf(r, "web")
@@ -428,7 +428,7 @@ func viewOf(r core.Report, name revier.TargetName) (revier.TargetView, bool) {
 // The window a command raises is no project's: a command target matches no
 // instance.
 func TestAFocusedWindowIsNoCommandTargets(t *testing.T) {
-	c, wm, _, chrome := commandDesktop(&ledger{})
+	c, wm, _, chrome := commandDesktop(&hosttest.FakeLedger{})
 	if err := wm.Focus(context.Background(), chrome); err != nil {
 		t.Fatal(err)
 	}
@@ -441,7 +441,7 @@ func TestAFocusedWindowIsNoCommandTargets(t *testing.T) {
 // A session saved while web was a window target restores nothing for it now,
 // and an end that saw it lost nothing.
 func TestARestoreRunsNoCommand(t *testing.T) {
-	c, _, _, _ := commandDesktop(&ledger{})
+	c, _, _, _ := commandDesktop(&hosttest.FakeLedger{})
 	report := survey(t, c, []core.Project{prepared(t, commandProject(""))}, nil)
 	saved := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "web"}}}}}
 
@@ -457,7 +457,7 @@ func TestARestoreRunsNoCommand(t *testing.T) {
 // A shutdown closes nothing for a command target: it holds no instance, and
 // the window its command raised is no one's.
 func TestAShutdownClosesNoCommandTarget(t *testing.T) {
-	c, _, _, _ := commandDesktop(&ledger{})
+	c, _, _, _ := commandDesktop(&hosttest.FakeLedger{})
 	plan := c.ShutdownPlan(survey(t, c, []core.Project{prepared(t, commandProject(""))}, nil), "", core.ShutdownAll)
 	for _, step := range plan {
 		if step.Target == "web" {
