@@ -1,0 +1,26 @@
+name: Vulnerability scan
+
+# Runs govulncheck against the module and the pinned Go toolchain. Kept out of
+# the CI workflow and out of the required checks: a newly published advisory
+# turns this red without blocking unrelated merges, and the weekly run finds
+# advisories published while nothing merges. It runs on every pull request:
+# govulncheck reports only the symbols the code calls, so a code change alone
+# can start to call a vulnerable one.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: 2026.12.3
+      - run: mise run vuln

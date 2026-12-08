@@ -7,10 +7,6 @@ Dispatch `.github/workflows/release.yml` by hand against a release tag.
 - Keep cosign on **v2.6.5**: v3 defaults to `--new-bundle-format`, which the
   `--output-signature` and `--output-certificate` flags in `.goreleaser.yaml`
   do not accept.
-- Bump GoReleaser in all four places in one change: `release.yml`, the
-  `goreleaser check` and `goreleaser snapshot` steps of
-  `.github/workflows/ci.yml`, and the `go install` line of
-  [Local fallback](#local-fallback). No check compares them.
 - Commit no `third_party_licenses/` directory: the `before` hooks of
   `.goreleaser.yaml` write it on each run.
 
@@ -122,16 +118,14 @@ message.
 
 ## Local fallback
 
-When Actions can't be used. Needs `goreleaser` v2 in PATH
-(`go install github.com/goreleaser/goreleaser/v2@v2.19.0`, the version
-`release.yml` pins), a clean tree on the tagged commit, and
+When Actions can't be used. Needs a clean tree on the tagged commit, and
 `mise run quality:full` green there. The CI run builds, vets and tests before
 it publishes, so its green run is the provenance for the commit; the local
 `quality:full` run stands in for it.
 
 ```bash
 scripts/release-notes vX.Y.Z > /tmp/release-notes.md
-GITHUB_TOKEN=$(gh auth token) goreleaser release --clean --skip=sign --skip=sbom --release-notes /tmp/release-notes.md
+GITHUB_TOKEN=$(gh auth token) mise exec -- goreleaser release --clean --skip=sign --skip=sbom --release-notes /tmp/release-notes.md
 ```
 
 This produces binaries and checksums but no signing, SBOMs or provenance. Drop

@@ -25,13 +25,19 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// cloning is a model whose clone of a project at path from url has started:
-// the model while it runs, and the clone to run.
-func cloning(t *testing.T, path, url string) (Model, func() clonedMsg) {
+// needGit skips the test where git, its substrate, is not installed.
+func needGit(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
+}
+
+// cloning is a model whose clone of a project at path from url has started:
+// the model while it runs, and the clone to run.
+func cloning(t *testing.T, path, url string) (Model, func() clonedMsg) {
+	t.Helper()
+	needGit(t)
 	t.Setenv("MISE_STATE_DIR", t.TempDir())
 	m := onTerminal(t, nil, t.TempDir(), 120, 30)
 	m.core.Ledger = ledger.File{}
@@ -42,6 +48,7 @@ func cloning(t *testing.T, path, url string) (Model, func() clonedMsg) {
 // The surface stays up while a clone runs, and the footer names it; the
 // directory is there afterwards. A second clone is refused while one runs.
 func TestACloneRunsUnderTheSurfaceAndTheFooterNamesIt(t *testing.T) {
+	needGit(t)
 	repo := filepath.Join(t.TempDir(), "origin.git")
 	if out, err := exec.Command("git", "init", "-q", "--bare", repo).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)

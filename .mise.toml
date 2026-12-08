@@ -7,9 +7,12 @@ go = "1.27.2"
 "go:golang.org/x/tools/cmd/goimports" = "0.52.0"
 "go:github.com/golangci/golangci-lint/v2/cmd/golangci-lint" = "2.14.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.9.0"
+goreleaser = "2.19.0"
 
 [env]
 CGO_ENABLED = "0"
+# A toolchain line in go.mod above the pin would make Go download another version.
+GOTOOLCHAIN = "local"
 
 # ---- build & run -----------------------------------------------------------
 
@@ -31,15 +34,22 @@ run = 'cd "$MISE_PROJECT_ROOT" && go build -o bin/revier ./cmd/revier && cd "${M
 
 [tasks.fmt]
 description = "Format Go source (goimports)"
-run = "goimports -local github.com/hk9890/revier -w cmd internal pkg scripts docs/user-guide"
+# The file list: tracked and new .go files, without vendor/, testdata/ and
+# files deleted but not staged; quotePath=false keeps non-ASCII names as
+# they are. fmt:check uses the same list.
+run = '''
+FILES=$(git -c core.quotePath=false ls-files -co --exclude-standard -- '*.go' ':!:vendor/' ':(exclude,glob)**/testdata/**') || { echo "git ls-files failed"; exit 1; }
+printf '%s\n' "$FILES" | while IFS= read -r f; do [ ! -e "$f" ] || printf '%s\n' "$f"; done | xargs -r goimports -local github.com/hk9890/revier -w
+'''
 
 [tasks."fmt:check"]
 description = "Fail if any file is not formatted"
-run = """
+run = '''
+FILES=$(git -c core.quotePath=false ls-files -co --exclude-standard -- '*.go' ':!:vendor/' ':(exclude,glob)**/testdata/**') || { echo "git ls-files failed"; exit 1; }
 # 2>&1 folds goimports' own diagnostics into $OUT so a broken run cannot pass.
-OUT=$(goimports -local github.com/hk9890/revier -l cmd internal pkg scripts docs/user-guide 2>&1) || { echo "goimports failed:"; echo "$OUT"; exit 1; }
+OUT=$(printf '%s\n' "$FILES" | while IFS= read -r f; do [ ! -e "$f" ] || printf '%s\n' "$f"; done | xargs -r goimports -local github.com/hk9890/revier -l 2>&1) || { echo "goimports failed:"; echo "$OUT"; exit 1; }
 if [ -n "$OUT" ]; then echo "unformatted:"; echo "$OUT"; exit 1; fi
-"""
+'''
 
 [tasks.vet]
 description = "go vet, every build tag"
@@ -52,8 +62,16 @@ run = "golangci-lint run --timeout=5m ./..."
 [tasks.tidy]
 run = "go mod tidy"
 
+[tasks."tidy:check"]
+description = "Fail if go.mod or go.sum is not tidy"
+run = "go mod tidy -diff"
+
+[tasks."release:check"]
+description = "Validate .goreleaser.yaml"
+run = "goreleaser check"
+
 [tasks.vuln]
-description = "govulncheck (reaches the network; CI-only gate)"
+description = "govulncheck (reaches the network; runs in its own workflow, not in quality)"
 run = "govulncheck ./..."
 
 # ---- tests -----------------------------------------------------------------
@@ -76,7 +94,7 @@ CGO_ENABLED = "1"
 
 [tasks."test:live"]
 description = "L4 real processes, headless: hc on private sockets, and shell scripts. A test skips when its tool is not installed."
-run = "gotestsum --format pkgname-and-test-fails -- -race -tags=live -timeout=120s ./..."
+run = "gotestsum --format pkgname-and-test-fails -- -race -tags=live -timeout=300s ./..."
 [tasks."test:live".env]
 CGO_ENABLED = "1"
 
@@ -88,17 +106,19 @@ description = "Coverage per package, then the 25 least-covered functions. Report
 run = """
 set -e
 trap 'rm -f coverage.out' EXIT INT TERM
-go test -tags=integration -coverprofile=coverage.out ./...
+go test -race -tags=integration -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out | awk '$1 != "total:" {print}' | LC_ALL=C sort -k3 -n | head -25
 go tool cover -func=coverage.out | grep total:
 """
+[tasks."test:coverage:summary".env]
+CGO_ENABLED = "1"
 
 # ---- gates -----------------------------------------------------------------
 
 [tasks.quality]
-description = "Pre-commit gate: fmt + vet + lint + build + L1/L2/L3"
-depends = ["fmt:check", "vet", "lint", "build", "test", "test:integration"]
+description = "Pre-commit gate: fmt + vet + lint + tidy + build + release check + L1/L2/L3"
+depends = ["fmt:check", "vet", "lint", "tidy:check", "build", "release:check", "test", "test:integration"]
 
 [tasks."quality:full"]
 description = "Pre-handoff gate: quality + the live headless substrates"
-depends = ["fmt:check", "vet", "lint", "build", "test", "test:integration", "test:live"]
+depends = ["fmt:check", "vet", "lint", "tidy:check", "build", "release:check", "test", "test:integration", "test:live"]

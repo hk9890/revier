@@ -14,6 +14,9 @@ jobs:
   release:
     name: Build and publish release assets
     runs-on: ubuntu-latest
+    # mise run installs no tool that install_args left out.
+    env:
+      MISE_AUTO_INSTALL: "false"
     permissions:
       contents: write       # release notes and asset upload
       id-token: write       # cosign keyless signing and SLSA attestation OIDC
@@ -24,13 +27,15 @@ jobs:
         with:
           fetch-depth: 0
 
-      # No module cache: this job signs, and a cache another run wrote would
-      # feed it what that run downloaded.
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      # Installs, at the versions .mise.toml pins, only the tools this job
+      # runs. No cache: this job signs, and a cache another run wrote would
+      # feed it the tools that run built.
+      - name: Set up mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          go-version-file: go.mod
+          version: 2026.12.3
           cache: false
+          install_args: go go:gotest.tools/gotestsum goreleaser
 
       # `go build ./...` writes no binary. A binary at the repository root
       # leaves the tree dirty, and GoReleaser refuses a dirty tree.
@@ -38,10 +43,10 @@ jobs:
         run: go build ./...
 
       - name: vet
-        run: go vet ./...
+        run: mise run vet
 
       - name: L1 + L2
-        run: CGO_ENABLED=1 go test -race ./...
+        run: mise run test
 
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -58,15 +63,10 @@ jobs:
       - name: Release notes from CHANGELOG.md
         run: scripts/release-notes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
 
-      # The binary is pinned as the action is: this job holds write and
-      # signing permissions. ci.yml's two goreleaser steps pin the same one;
-      # bump all together.
+      # The goreleaser is the one .mise.toml pins, installed above without a
+      # cache: this job holds write and signing permissions.
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          distribution: goreleaser
-          version: v2.19.0
-          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
+        run: goreleaser release --clean --release-notes "$RUNNER_TEMP/release-notes.md"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
