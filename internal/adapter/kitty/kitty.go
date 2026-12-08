@@ -192,9 +192,8 @@ type window struct {
 }
 
 // programStatus is one of a window's OSC 7501 records, as kitty reports them
-// from 0.50, its app inherited (read from kitty 0.50.0's protocol docs; not
-// run against a live kitty). kitty sends null for no kind and for no progress
-// (read from program_status.py in kitty 0.50.0 and 0.51.1). The host passes
+// from 0.50, its app inherited. kitty sends null for no kind and for no
+// progress, and "" for no msg and no title (verified on kitty 0.51.1). The host passes
 // them on unread, and the program-status probe reads the records of agent
 // apps (decisions/0210).
 type programStatus struct {
