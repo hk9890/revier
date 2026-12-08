@@ -27,7 +27,7 @@ func TestTheNewProjectScreenWritesAProjectWithNoRootModel(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "widget")
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
 	enter := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	s := newCreateScreen(th)
 	s.open()
@@ -67,7 +67,7 @@ func TestAFolderThatAppearsAfterTheCloneQuestionKeepsTheURLInSight(t *testing.T)
 	const url = "https://example.com/owner/widget.git"
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
 	enter := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	s := newCreateScreen(th)
 	s.open()

@@ -36,7 +36,7 @@ import (
 // gitURL, the repository the caller clones into it, or nothing.
 //
 // The state record has the create, refused or not (decisions/0151).
-func CreateProject(cfgRoot string, ledger core.Ledger, projects []core.Project, name revier.ProjectName, dir, gitURL string, warn io.Writer) (p core.Project, err error) {
+func CreateProject(ctx context.Context, cfgRoot string, ledger core.Ledger, projects []core.Project, name revier.ProjectName, dir, gitURL string, warn io.Writer) (p core.Project, err error) {
 	if name == "" {
 		name = config.NameFor(dir)
 	}
@@ -47,14 +47,14 @@ func CreateProject(cfgRoot string, ledger core.Ledger, projects []core.Project, 
 	info, err := os.Stat(dir)
 	there := err == nil && info.IsDir()
 	if there {
-		gitURL = checkout.Origin(dir)
+		gitURL = checkout.Origin(ctx, dir)
 	}
 	p, err = config.Create(cfgRoot, name, dir, gitURL)
 	if err != nil {
 		return core.Project{}, err
 	}
 	if there {
-		checkout.Trust(dir, warn)
+		checkout.Trust(ctx, dir, warn)
 	}
 	return p, nil
 }

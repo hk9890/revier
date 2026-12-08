@@ -376,7 +376,8 @@ func run(out io.Writer, args []string) error {
 		_, _ = fmt.Fprint(out, usage)
 		return nil
 	case "new":
-		return cmdNew(out, args)
+		// No deadline: git and mise run on the directory as long as they take.
+		return cmdNew(context.Background(), out, args)
 	case hc.AttachCmd:
 		// No app: a view's window runs it, with no configuration to read.
 		return cmdHcAttach(args)

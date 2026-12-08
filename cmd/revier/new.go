@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -19,7 +20,7 @@ import (
 // cmdNew writes a project file for the working directory. It needs no host,
 // so it runs before any is probed: a new checkout on a machine with no
 // terminal revier can drive still gets its project.
-func cmdNew(out io.Writer, args []string) error {
+func cmdNew(ctx context.Context, out io.Writer, args []string) error {
 	fs := flag.NewFlagSet("new", flag.ContinueOnError)
 	pos, err := parseArgs(fs, args)
 	if err != nil {
@@ -48,19 +49,19 @@ func cmdNew(out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	_, err = createProject(out, root, ledger.File{Root: stateRoot}, projects, revier.ProjectName(name))
+	_, err = createProject(ctx, out, root, ledger.File{Root: stateRoot}, projects, revier.ProjectName(name))
 	return err
 }
 
 // createProject writes the project for the working directory, as
 // internal/app's CreateProject writes it. An empty name is the directory's own,
 // and a line says so when the project cannot carry it unchanged.
-func createProject(out io.Writer, root string, l core.Ledger, projects []core.Project, name revier.ProjectName) (core.Project, error) {
+func createProject(ctx context.Context, out io.Writer, root string, l core.Ledger, projects []core.Project, name revier.ProjectName) (core.Project, error) {
 	dir, err := os.Getwd()
 	if err != nil {
 		return core.Project{}, err
 	}
-	p, err := usecase.CreateProject(root, l, projects, name, dir, "", os.Stderr)
+	p, err := usecase.CreateProject(ctx, root, l, projects, name, dir, "", os.Stderr)
 	if err != nil {
 		return core.Project{}, err
 	}

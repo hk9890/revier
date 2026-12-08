@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"context"
+
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
@@ -38,6 +40,7 @@ type surface struct {
 	tagDoc    core.TagDoc                      // tags.md as it was read last
 	tagDocErr error                            // why tags.md did not read
 	cloning   revier.ProjectName               // Model.cloning, whose folder and file a screen leaves alone (stillCloning)
+	life      context.Context                  // Model.life, which a git or mise that a screen starts ends with
 }
 
 func (m Model) surface() surface {
@@ -47,5 +50,6 @@ func (m Model) surface() surface {
 		actions: m.actions, shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands,
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
 		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,
+		life: m.life,
 	}
 }

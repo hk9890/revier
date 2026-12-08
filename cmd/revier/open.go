@@ -43,7 +43,7 @@ func cmdOpen(ctx context.Context, a *app, args []string) error {
 	// applies.
 	createdFile := ""
 	if _, known := a.project(revier.ProjectName(name)); name != "" && !known {
-		p, err := createProject(a.out, a.cfgRoot, a.core.Ledger, a.projects, revier.ProjectName(name))
+		p, err := createProject(ctx, a.out, a.cfgRoot, a.core.Ledger, a.projects, revier.ProjectName(name))
 		if err != nil {
 			return err
 		}

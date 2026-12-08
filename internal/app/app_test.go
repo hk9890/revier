@@ -33,7 +33,7 @@ func created(t *testing.T, name revier.ProjectName) (root string, p core.Project
 	t.Helper()
 	testenv.NoTools(t)
 	root = t.TempDir()
-	p, err := app.CreateProject(root, &hosttest.FakeLedger{}, nil, name, t.TempDir(), "", io.Discard)
+	p, err := app.CreateProject(t.Context(), root, &hosttest.FakeLedger{}, nil, name, t.TempDir(), "", io.Discard)
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestCreateProjectNamesTheProjectAfterItsDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p, err := app.CreateProject(root, &hosttest.FakeLedger{}, nil, "", dir, "", io.Discard)
+	p, err := app.CreateProject(t.Context(), root, &hosttest.FakeLedger{}, nil, "", dir, "", io.Discard)
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -65,14 +65,14 @@ func TestCreateProjectRecordsTheRepositoryOnlyOfAMissingDirectory(t *testing.T) 
 	testenv.NoTools(t)
 	root := t.TempDir()
 
-	missing, err := app.CreateProject(root, &hosttest.FakeLedger{}, nil, "", filepath.Join(t.TempDir(), "demo"), url, io.Discard)
+	missing, err := app.CreateProject(t.Context(), root, &hosttest.FakeLedger{}, nil, "", filepath.Join(t.TempDir(), "demo"), url, io.Discard)
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
 	if missing.GitURL != url {
 		t.Errorf("git_url = %q, want the repository given for a directory that is not there", missing.GitURL)
 	}
-	there, err := app.CreateProject(root, &hosttest.FakeLedger{}, []core.Project{missing}, "there", t.TempDir(), url, io.Discard)
+	there, err := app.CreateProject(t.Context(), root, &hosttest.FakeLedger{}, []core.Project{missing}, "there", t.TempDir(), url, io.Discard)
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestCreateProjectRecordsTheRepositoryOnlyOfAMissingDirectory(t *testing.T) 
 func TestCreateProjectRefusesWhatCanCreateRefuses(t *testing.T) {
 	root, p := created(t, "demo")
 
-	_, err := app.CreateProject(root, &hosttest.FakeLedger{}, []core.Project{p}, "other", p.Path, "", io.Discard)
+	_, err := app.CreateProject(t.Context(), root, &hosttest.FakeLedger{}, []core.Project{p}, "other", p.Path, "", io.Discard)
 	if err == nil || !strings.Contains(err.Error(), `already project "demo"`) {
 		t.Errorf("err = %v, want the directory refused as demo's", err)
 	}
@@ -120,11 +120,11 @@ func TestCreateLinkRenameDeleteAreRecorded(t *testing.T) {
 	root := t.TempDir()
 	l := &hosttest.FakeLedger{}
 	dir := t.TempDir()
-	p, err := app.CreateProject(root, l, nil, "demo", dir, "", io.Discard)
+	p, err := app.CreateProject(t.Context(), root, l, nil, "demo", dir, "", io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.CreateProject(root, l, []core.Project{p}, "other", dir, "", io.Discard); err == nil {
+	if _, err := app.CreateProject(t.Context(), root, l, []core.Project{p}, "other", dir, "", io.Discard); err == nil {
 		t.Fatal("a second project for one directory was not refused")
 	}
 	if _, err := app.LinkProject(root, l, "far", "buildbox", revier.Project{Name: "far", Path: "/srv/far"}); err != nil {
