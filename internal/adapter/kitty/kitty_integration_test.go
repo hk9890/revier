@@ -112,6 +112,33 @@ func TestDecodedInstancesMatchARealization(t *testing.T) {
 	}
 }
 
+// A title of the user's survives the decode as it went: the colon of a title
+// template, a newline and a non-ASCII letter, in the OS window's name and in a
+// panel's title alike.
+func TestInstancesKeepFreeTextTitles(t *testing.T) {
+	const title = "session:shop: ü\nnext"
+	quoted, err := json.Marshal(title)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := strings.Replace(string(fixture(t)), `"wm_name": "session:revier"`, `"wm_name": `+string(quoted), 1)
+	raw = strings.Replace(raw, `"title": "⠧ Investigating setup"`, `"title": `+string(quoted), 1)
+	h, _ := hostWith([]byte(raw), "unix:@kitty-4000")
+	got, err := h.Instances(t.Context())
+	if err != nil {
+		t.Fatalf("Instances: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d instances, want 2 OS windows", len(got))
+	}
+	if inst := got[1]; inst.Title != title || inst.Ref.Title != title {
+		t.Errorf("title = %q, ref title = %q, want %q", inst.Title, inst.Ref.Title, title)
+	}
+	if panel := got[1].Panels[0]; panel.Title != title {
+		t.Errorf("panel title = %q, want %q", panel.Title, title)
+	}
+}
+
 // The Claude probe reads Vars, Title, and Command; each must arrive.
 func TestPanelsCarryWhatTheProbeReads(t *testing.T) {
 	h, _ := host(t, "unix:@kitty-4000")
