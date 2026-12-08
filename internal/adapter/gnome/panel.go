@@ -47,7 +47,7 @@ const (
 // info` says of it.
 //
 // gsettings and gnome-extensions both write, so every command this type
-// runs goes through exec, which allows readPanelCommands alone, as Keys
+// runs goes through exec, which allows readPanel alone, as Keys
 // does. The writes are PanelWriter's.
 type Panel struct {
 	// run runs a command and returns its standard output. Tests replace it;
@@ -382,50 +382,34 @@ func (w *PanelWriter) setListed(ctx context.Context, key string, want bool) erro
 	return err
 }
 
-// readPanelCommands is every command Panel may run, and writePanelCommands
-// every one PanelWriter adds to them. A gsettings set also takes the value.
+// readPanel is every command Panel may run, and writePanel every one
+// PanelWriter may: those, and the two it adds. A gsettings set also takes
+// the value.
 var (
-	readPanelCommands = [][]string{
+	readPanel = guard{name: "gnome panel", commands: [][]string{
 		{gsettings, "get", shellSchema, "enabled-extensions"},
 		{gsettings, "get", shellSchema, "disabled-extensions"},
 		{gsettings, "get", shellSchema, "disable-user-extensions"},
 		{gnomeExtensions, "info", panelUUID},
-	}
-	writePanelCommands = [][]string{
-		{gsettings, "set", shellSchema, "enabled-extensions"},
-		{gsettings, "set", shellSchema, "disabled-extensions"},
-	}
+	}}
+	writePanel = readPanel.with(
+		[]string{gsettings, "set", shellSchema, "enabled-extensions", oneArg},
+		[]string{gsettings, "set", shellSchema, "disabled-extensions", oneArg},
+	)
 )
 
 func (p *Panel) exec(ctx context.Context, bin string, args ...string) ([]byte, error) {
-	if err := panelCommand(readPanelCommands, bin, args); err != nil {
+	if err := readPanel.check(bin, args); err != nil {
 		return nil, err
 	}
 	return p.runCommand(ctx, bin, args...)
 }
 
 func (w *PanelWriter) write(ctx context.Context, bin string, args ...string) ([]byte, error) {
-	if err := panelCommand(writePanelCommands, bin, args); err != nil {
+	if err := writePanel.check(bin, args); err != nil {
 		return nil, err
 	}
 	return w.runCommand(ctx, bin, args...)
-}
-
-// panelCommand refuses a command that is not one of allowed. The binary is
-// matched on its base name, so one named by its path is held to the same
-// rule.
-func panelCommand(allowed [][]string, bin string, args []string) error {
-	cmd := append([]string{filepath.Base(bin)}, args...)
-	for _, a := range allowed {
-		value := 0
-		if a[1] == "set" {
-			value = 1
-		}
-		if len(cmd) == len(a)+value && slices.Equal(cmd[:len(a)], a) {
-			return nil
-		}
-	}
-	return fmt.Errorf("gnome panel: %s %s is not allowed here", bin, strings.Join(args, " "))
 }
 
 func (p *Panel) runCommand(ctx context.Context, bin string, args ...string) ([]byte, error) {

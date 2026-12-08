@@ -15,19 +15,21 @@ import (
 // Keys and cannot reach a write from it whatever a later change does here.
 //
 // Writer embeds Keys for Probe and List; every command of its own goes through
-// writeCommands.
+// writeKeys.
 type Writer struct{ Keys }
 
-// writeCommands is every command Writer may run. dconf reset and gsettings set
-// are here, and nothing else is: `dconf load` would rewrite a whole tree from
-// one file, which is more than any operation on this type asks for.
-var writeCommands = map[string][]string{
-	"gsettings": {"get", "set"},
-	"dconf":     {"write", "reset"},
-}
+// writeKeys is every command Writer may run: Keys' reads, and the writes it
+// adds. dconf write and reset and gsettings set are those, and nothing else
+// is: `dconf load` would rewrite a whole tree from one file, which is more
+// than any operation on this type asks for.
+var writeKeys = readKeys.with(
+	[]string{gsettings, "set", anyArgs},
+	[]string{dconf, "write", anyArgs},
+	[]string{dconf, "reset", anyArgs},
+)
 
 func (w *Writer) write(ctx context.Context, bin string, args ...string) ([]byte, error) {
-	if err := allowed(writeCommands, bin, args); err != nil {
+	if err := writeKeys.check(bin, args); err != nil {
 		return nil, err
 	}
 	run := w.run

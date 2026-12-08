@@ -188,7 +188,7 @@ func TestTheWriterStillRefusesWhatItDoesNotNeed(t *testing.T) {
 		{"gsettings", []string{"reset-recursively", "org.gnome.desktop.wm.keybindings"}},
 		{"/usr/bin/rm", []string{"-rf", "/"}},
 	} {
-		if err := gnome.WriterAllows(tc.bin, tc.args); err == nil {
+		if err := gnome.KeysWriterAllows(tc.bin, tc.args); err == nil {
 			t.Errorf("the writer allows %q %v", tc.bin, tc.args)
 		}
 	}
@@ -201,7 +201,7 @@ func TestTheWriterStillRefusesWhatItDoesNotNeed(t *testing.T) {
 		{"dconf", []string{"reset", "-f", "/a/"}},
 		{"gsettings", []string{"get", "a", "b"}},
 	} {
-		if err := gnome.WriterAllows(tc.bin, tc.args); err != nil {
+		if err := gnome.KeysWriterAllows(tc.bin, tc.args); err != nil {
 			t.Errorf("the writer refuses %q %v: %v", tc.bin, tc.args, err)
 		}
 	}

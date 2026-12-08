@@ -23,8 +23,8 @@ func TestTheGuardRefusesEveryWrite(t *testing.T) {
 		{"/usr/bin/rm", []string{"-rf", "/"}},
 		{"gsettings", nil},
 	} {
-		if err := gnome.ReadOnly(tc.bin, tc.args); err == nil {
-			t.Errorf("ReadOnly(%q, %v) = nil, want a refusal", tc.bin, tc.args)
+		if err := gnome.KeysReadOnly(tc.bin, tc.args); err == nil {
+			t.Errorf("KeysReadOnly(%q, %v) = nil, want a refusal", tc.bin, tc.args)
 		}
 	}
 	for _, tc := range []struct {
@@ -35,8 +35,8 @@ func TestTheGuardRefusesEveryWrite(t *testing.T) {
 		{"/usr/bin/gsettings", []string{"list-recursively", "a"}},
 		{"dconf", []string{"dump", "/org/gnome/x/"}},
 	} {
-		if err := gnome.ReadOnly(tc.bin, tc.args); err != nil {
-			t.Errorf("ReadOnly(%q, %v) = %v, want a read to pass", tc.bin, tc.args, err)
+		if err := gnome.KeysReadOnly(tc.bin, tc.args); err != nil {
+			t.Errorf("KeysReadOnly(%q, %v) = %v, want a read to pass", tc.bin, tc.args, err)
 		}
 	}
 }

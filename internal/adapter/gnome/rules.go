@@ -25,7 +25,7 @@ import (
 // holds for the next window, with no restart.
 //
 // wctl writes as well as reads, so every rules command this type runs goes
-// through exec, which allows readRuleCommands alone, as Keys does. The
+// through exec, which allows readRules alone, as Keys does. The
 // writes are RuleWriter's.
 type Rules struct {
 	// run runs wctl with the arguments and returns its standard output.
@@ -298,34 +298,29 @@ func encodeRules(rules []revier.WindowRule) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-// readRuleCommands is every rules command Rules may run, and
-// writeRuleCommands every one RuleWriter adds to them.
+// readRules is every wctl command Rules may run, and writeRules every one
+// RuleWriter may: those, and the one it adds.
 var (
-	readRuleCommands  = []string{"list", "check", "path"}
-	writeRuleCommands = []string{"remove"}
+	readRules = guard{name: "gnome rules", commands: [][]string{
+		{"wctl", "rules", "list", anyArgs},
+		{"wctl", "rules", "check", anyArgs},
+		{"wctl", "rules", "path", anyArgs},
+	}}
+	writeRules = readRules.with([]string{"wctl", "rules", "remove", anyArgs})
 )
 
 func (r *Rules) exec(ctx context.Context, args ...string) ([]byte, error) {
-	if err := ruleCommand(readRuleCommands, args); err != nil {
+	if err := readRules.check("wctl", args); err != nil {
 		return nil, err
 	}
 	return r.wctl(ctx, args...)
 }
 
 func (w *RuleWriter) write(ctx context.Context, args ...string) ([]byte, error) {
-	if err := ruleCommand(writeRuleCommands, args); err != nil {
+	if err := writeRules.check("wctl", args); err != nil {
 		return nil, err
 	}
 	return w.wctl(ctx, args...)
-}
-
-// ruleCommand refuses a wctl command that is not a rules subcommand in
-// allowed.
-func ruleCommand(allowed []string, args []string) error {
-	if len(args) < 2 || args[0] != "rules" || !slices.Contains(allowed, args[1]) {
-		return fmt.Errorf("gnome rules: wctl %v is not allowed here", args)
-	}
-	return nil
 }
 
 func (r *Rules) wctl(ctx context.Context, args ...string) ([]byte, error) {
