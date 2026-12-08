@@ -71,6 +71,92 @@ type Panel struct {
 	// empty on a runtime that reports none. It can name a directory that was
 	// removed since.
 	Dir string `json:"dir,omitempty"`
+
+	// ProgramStatus is what the programs in the panel reported of themselves
+	// with OSC 7501, as the runtime keeps it, and empty on a runtime that
+	// keeps none. A record names a program, not always an agent, so the host
+	// passes the records on unread: whether a program is an agent is a
+	// probe's to say (decisions/0119). The built-in program-status probe
+	// says it of a record of an agent app, and reads its word as the agent's
+	// status (decisions/0210).
+	ProgramStatus []ProgramStatus `json:"program_status,omitempty"`
+}
+
+// ProgramStatus is one record of the Program Status Protocol, OSC 7501: what
+// one program, or one part of it, says it is doing. The words are the
+// program's own. State is idle, working, done, blocked or error in the
+// protocol, and a word it adds later arrives as it is.
+type ProgramStatus struct {
+	// ID is the record's path, its segments split by "/". The root record's
+	// is "".
+	ID    string `json:"id"`
+	State string `json:"state"`
+
+	// Kind is what a blocked program waits for: permission, question or
+	// auth.
+	Kind string `json:"kind,omitempty"`
+
+	// Progress is the share of the work done, 0 to 100, and nil when the
+	// record carries none.
+	Progress *int `json:"progress,omitempty"`
+
+	// App names the program that sent the record, such as claude-code. A
+	// record without one has the app of the nearest record above it.
+	App string `json:"app,omitempty"`
+
+	// Title and Msg are the record's text, decoded.
+	Title string `json:"title,omitempty"`
+	Msg   string `json:"msg,omitempty"`
+}
+
+// protocolWords are the states of the Program Status Protocol. A record of
+// any other word, a former revier word included, is one the protocol tells a
+// terminal to ignore.
+var protocolWords = map[string]Status{
+	"idle":    StatusIdle,
+	"working": StatusWorking,
+	"done":    StatusDone,
+	"error":   StatusError,
+	"blocked": StatusBlocked,
+}
+
+// Status is the record's word as a Status, and false for a word the protocol
+// does not know.
+func (r ProgramStatus) Status() (Status, bool) {
+	s, ok := protocolWords[r.State]
+	return s, ok
+}
+
+// Leading is the record whose word is the status of the records that keep
+// accepts and whose word the protocol knows. A blocked record anywhere leads,
+// since the program waits for the person whichever part asks. Else the root
+// record leads, with the id "": it speaks for the whole program, so a part
+// that finished or failed does not hide a main record that works. With no
+// root record, the most urgent of the others leads, the first of them in the
+// given order on a tie.
+func Leading(records []ProgramStatus, keep func(ProgramStatus) bool) (ProgramStatus, bool) {
+	var found, root ProgramStatus
+	var urgency Status
+	ok, rooted := false, false
+	for _, r := range records {
+		status, known := r.Status()
+		if !known || !keep(r) {
+			continue
+		}
+		if status == StatusBlocked {
+			return r, true
+		}
+		if r.ID == "" && !rooted {
+			root, rooted = r, true
+		}
+		if !ok || status > urgency {
+			found, urgency, ok = r, status, true
+		}
+	}
+	if rooted {
+		return root, true
+	}
+	return found, ok
 }
 
 // PanelAgentVar is the panel variable that names the named agent an agent tab
@@ -170,22 +256,45 @@ type AgentState struct {
 	Name string `json:"name,omitempty"`
 }
 
-// Status is what an agent is doing. StatusAttention is the state the product
-// exists to surface: it drives the TUI sort order.
+// Status is what an agent is doing, in the words of the Program Status
+// Protocol (OSC 7501), and unknown for an agent whose state its probe cannot
+// read (decisions/0209). The values rise with urgency, so the greater of two
+// is the one closer to needing the human: blocked, error, done, working,
+// idle, unknown.
 type Status uint8
 
 const (
 	StatusUnknown Status = iota
+	// StatusIdle is an agent at rest, waiting for its next instruction.
 	StatusIdle
-	StatusRunning
-	StatusAttention
+	// StatusWorking is an agent in a turn.
+	StatusWorking
+	// StatusDone is an agent that finished a piece of work the human has
+	// not seen yet.
+	StatusDone
+	// StatusError is an agent that failed and stopped.
+	StatusError
+	// StatusBlocked is an agent that cannot go on until the human acts: it
+	// asks a question or for a permission. It is the state the product
+	// exists to surface.
+	StatusBlocked
 )
 
 var statusNames = map[Status]string{
-	StatusUnknown:   "unknown",
-	StatusIdle:      "idle",
-	StatusRunning:   "running",
-	StatusAttention: "attention",
+	StatusUnknown: "unknown",
+	StatusIdle:    "idle",
+	StatusWorking: "working",
+	StatusDone:    "done",
+	StatusError:   "error",
+	StatusBlocked: "blocked",
+}
+
+// formerNames are the words revier wrote before it took the protocol's. A
+// revier on a linked host that is older than this one, and a user's probe
+// written for it, still send them.
+var formerNames = map[string]Status{
+	"attention": StatusBlocked,
+	"running":   StatusWorking,
 }
 
 func (s Status) String() string {
@@ -193,6 +302,12 @@ func (s Status) String() string {
 		return n
 	}
 	return "unknown"
+}
+
+// WaitsForYou reports whether the status waits for the human: blocked on a
+// question, stopped on an error, or done with a result not seen yet.
+func (s Status) WaitsForYou() bool {
+	return s == StatusBlocked || s == StatusError || s == StatusDone
 }
 
 // MarshalJSON writes the status as its name. External probes exchange these
@@ -212,12 +327,16 @@ func (s *Status) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ParseStatus reads a status from its name, the word String writes.
+// ParseStatus reads a status from its name, the word String writes, or from
+// a word revier wrote before: attention is blocked, running is working.
 func ParseStatus(name string) (Status, error) {
 	for v, n := range statusNames {
 		if n == name {
 			return v, nil
 		}
+	}
+	if v, ok := formerNames[name]; ok {
+		return v, nil
 	}
 	return StatusUnknown, fmt.Errorf("unknown agent status %q", name)
 }

@@ -104,7 +104,7 @@ func TestListSumsAProjectUpByTheSameAgentAsTheTUI(t *testing.T) {
 		agents []revier.AgentView
 		want   string
 	}{
-		{[]revier.AgentView{agent(revier.StatusAttention, "first"), agent(revier.StatusAttention, "second")}, "attention: first"},
+		{[]revier.AgentView{agent(revier.StatusBlocked, "first"), agent(revier.StatusBlocked, "second")}, "blocked: first"},
 		{[]revier.AgentView{agent(revier.StatusUnknown, "reading")}, "unknown: reading"},
 	} {
 		if got := agentSummary(revier.ProjectView{Agents: tc.agents}); got != tc.want {

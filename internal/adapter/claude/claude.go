@@ -167,9 +167,9 @@ func logStatus(panel revier.Panel, s listedSession, status revier.Status) {
 func Status(listed string) revier.Status {
 	switch listed {
 	case "busy":
-		return revier.StatusRunning
+		return revier.StatusWorking
 	case "waiting":
-		return revier.StatusAttention
+		return revier.StatusBlocked
 	case "idle":
 		return revier.StatusIdle
 	}

@@ -79,6 +79,10 @@ type fakeTerminal struct {
 	ExitCode   *int              `json:"exit_code"`
 	Signal     *int              `json:"signal"`
 	FinishedMS int64             `json:"finished_ms,omitempty"`
+	// Status and Records are the OSC 7501 records, as raw JSON, so a test
+	// can send null.
+	Status  json.RawMessage `json:"status,omitempty"`
+	Records json.RawMessage `json:"records,omitempty"`
 
 	// rm removes the terminal when it exits, as hc's terminal.run rm with no
 	// parent does: a kill answers not_found, as hc's does of the record it

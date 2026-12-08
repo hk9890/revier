@@ -17,8 +17,8 @@ import (
 // Under its head the pane shows what the agent's panel shows, and follows it.
 func TestThePaneMirrorsTheAgentsPanel(t *testing.T) {
 	m, rt, _ := listedWorld(t, 160, 30,
-		listed{project: "alpha", status: revier.StatusRunning, on: "one", screen: "first screen\nsecond line\n\n\n"},
-		listed{project: "alpha", status: revier.StatusRunning, on: "two", screen: "the other panel"})
+		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: "first screen\nsecond line\n\n\n"},
+		listed{project: "alpha", status: revier.StatusWorking, on: "two", screen: "the other panel"})
 	body := pane(m)
 	if !strings.Contains(body, "first screen") || !strings.Contains(body, "second line") || strings.Contains(body, "the other panel") {
 		t.Fatalf("pane does not mirror the panel of the agent under the cursor:\n%s", body)
@@ -39,8 +39,8 @@ func TestThePaneMirrorsTheAgentsPanel(t *testing.T) {
 // and not over the screen of the agent the cursor left.
 func TestTheScreenOfTheAgentTheCursorLeftIsNotShownUnderTheNext(t *testing.T) {
 	m, _, _ := listedWorld(t, 160, 30,
-		listed{project: "alpha", status: revier.StatusRunning, on: "one", screen: "first screen"},
-		listed{project: "alpha", status: revier.StatusRunning, on: "two", screen: "the other panel"})
+		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: "first screen"},
+		listed{project: "alpha", status: revier.StatusWorking, on: "two", screen: "the other panel"})
 	m, _ = press(m, "down")
 	body := pane(m)
 	if !strings.Contains(body, "Agent    two") || strings.Contains(body, "first screen") || !strings.Contains(body, "reading...") {
@@ -52,7 +52,7 @@ func TestTheScreenOfTheAgentTheCursorLeftIsNotShownUnderTheNext(t *testing.T) {
 // is read again at once, and not a tick later.
 func TestTheMirrorIsReadAgainWhenItComesBackIntoView(t *testing.T) {
 	m, _, _ := listedWorld(t, 160, 30,
-		listed{project: "alpha", status: revier.StatusRunning, on: "one", screen: "first screen"})
+		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: "first screen"})
 	m, _ = press(m, "alt+h")
 	m = m.MirrorTicked()
 	asked := m.MirrorAsked()
@@ -67,7 +67,7 @@ func TestTheMirrorIsReadAgainWhenItComesBackIntoView(t *testing.T) {
 // while the popup was hidden.
 func TestTheRaiseReadsThePanelOnceItsSurveyAnswers(t *testing.T) {
 	m, _, _ := listedWorld(t, 160, 30,
-		listed{project: "alpha", status: revier.StatusRunning, on: "one", screen: "first screen"})
+		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: "first screen"})
 	asked := m.MirrorAsked()
 	m = m.Raised()
 	next, _ := m.Update(tea.MouseWheelMsg{X: paneBorder(t, m) + 4, Y: 12, Button: tea.MouseWheelUp})
@@ -85,7 +85,7 @@ func TestTheRaiseReadsThePanelOnceItsSurveyAnswers(t *testing.T) {
 // mirror follows the end again, and reads the scrollback no more.
 func TestAWheelWithNothingAboveTheScreenLeavesTheMirrorFollowing(t *testing.T) {
 	m, rt, _ := listedWorld(t, 160, 30,
-		listed{project: "alpha", status: revier.StatusRunning, on: "one", screen: "only line"})
+		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: "only line"})
 	border := paneBorder(t, m)
 	next, cmd := m.Update(tea.MouseWheelMsg{X: border + 4, Y: 12, Button: tea.MouseWheelUp})
 	if cmd == nil {
@@ -115,7 +115,7 @@ func TestTheWheelScrollsTheMirrorIntoTheScrollback(t *testing.T) {
 		screen = append(screen, fmt.Sprintf("row %02d", i))
 	}
 	m, rt, _ := listedWorld(t, 160, 30,
-		listed{project: "alpha", status: revier.StatusRunning, on: "one", screen: strings.Join(screen[60:], "\n")})
+		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: strings.Join(screen[60:], "\n")})
 	if body := pane(m); !strings.Contains(body, "row 79") || strings.Contains(body, "row 59") {
 		t.Fatalf("pane does not show the end of the screen:\n%s", body)
 	}

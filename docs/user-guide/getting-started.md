@@ -152,7 +152,7 @@ Alt+Space where neither the desktop nor the trigger key holds it. Select the age
 its tab and window.
 
 From a shell, `revier list` prints one line per project with its most urgent
-agent state: `attention` means it needs you.
+agent state: `blocked` means it needs you.
 
 ## Next
 

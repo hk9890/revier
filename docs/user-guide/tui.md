@@ -37,7 +37,7 @@ Each project shows its name, its path, a mark when it is open, and its agents
 counted by [state](concepts.md#agents). The counts stand at the right of the
 row, the count of agents that need you last. A narrow list keeps only the
 count of the state closest to needing you, and cuts the name for it. The
-path is on the line under the name. Projects with an agent that needs you are on top. Open projects come next, then all others. A project
+path is on the line under the name. Projects with an agent that waits for you are on top: one with a blocked agent first, then one with a failed agent, then one with a done agent. Open projects come next, then all others. A project
 on another machine shows its link name, for example `far@buildbox`, and its
 path on the host; until the host answers, the line under the name says
 `on buildbox`. See [links.md](links.md). The list shows whole rows only: lines
@@ -51,7 +51,7 @@ each over the column the rows count that state in.
 
 The pane's top line holds the project's name, which opens the project screen.
 Under it the pane shows the project's status, path, git URL and
-[tags](projects.md#tag-projects), then two sections:
+[tags](projects.md#tag-projects), then these sections:
 
 - **Targets**: each target, its key and its state, then each window you
   attached with `revier attach`.
@@ -59,6 +59,13 @@ Under it the pane shows the project's status, path, git URL and
   without the project. What the agent does wraps to as many lines as it
   needs, and the second line is left out when it would be empty. Under the
   list is the terminal of the selected agent, as it is now.
+- **Programs**: each panel that runs a program which is no agent and
+  reports its state with OSC 7501, such as `terraform  blocked  apply?`: the
+  name the program reports, else the panel's command, else its title; its
+  state, chosen among its records as for an agent (see
+  [`[agent_state]`](configuration.md#agent_state)); and that state's
+  message. A program counts in no agent count. The section is left out when
+  no such panel is open.
 
 When the pane holds more than the terminal shows, its last line says
 `↓ more`; scroll the pane to read the rest.
@@ -108,7 +115,7 @@ tags: to select by tags, use the filter.
 | Enter | A project: open its home target; with no home target, move to its Targets. A target: run or raise it, or run its command. An agent: bring its tab to the front. |
 | a target's key | Run or raise that target of the selected project, or run its command |
 | an action's key | Run that action in the selected project |
-| del | Close the row: the project, the target or the agent. It asks first when this closes a whole project, a target that holds an agent, or an agent that works or waits for you; when the close ends such an agent, the cursor starts on Cancel. The footer says what the close came to once the list shows it. |
+| del | Close the row: the project, the target or the agent. It asks first when this closes a whole project, a target that holds an agent, or an agent that works or waits for an answer; when the close ends such an agent, the cursor starts on Cancel. The footer says what the close came to once the list shows it. |
 | alt+del, alt+d | Delete the project file, or the target's entry in it. On a link, delete the link file alone: nothing on the host changes. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. An agent is in no file. |
 | alt+space | Switch between the project list and the [agent list](#the-agent-list); in the popup, press the trigger key instead |
 | Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
@@ -173,16 +180,16 @@ Press alt+space to see every agent of every open project the
 [filter](#filter-by-tags) shows. In the popup, press
 the trigger key instead. In a terminal of your own, the trigger key opens the
 popup; where the trigger key is alt+space, click `agents` in the top line.
-Working agents are on top, then the agents that wait for you, then those in
-state `unknown`. The agents that wait for you are the ones that need you and
-the idle ones, in one group:
+Working agents are on top, then the agents at rest: blocked, failed, done and
+idle, in one group. Those in state `unknown` come last. The agents at rest
+stand in this order:
 
 1. Those whose prompt cache is warm, the one that goes cold soonest first. A
    prompt to an agent costs the least while its cache is warm.
 2. Those whose cache is cold, the one that spoke last first.
 3. Those that report no cache, the one that spoke last first.
 
-The list opens with no query, on the first agent that waits for you in the
+The list opens with no query, on the first agent at rest in the
 order above. It skips working agents because they need
 nothing from you yet. When every agent is working or `unknown`, it opens on
 the first row. The project pane's Agents stand in the same order. With no
@@ -270,7 +277,7 @@ Each screen takes the place of the list. Esc goes back one step.
 | alt+r | remote | The machines you added, each with its revier version, in the warning colour where it is not this machine's. Pick a machine, a project, a name to link a project there. On the screen, alt+n adds a machine from `~/.ssh/config` and alt+d removes one, after y in the footer where a link names it. See [links.md](links.md). |
 | alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
 | alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s, or shut down with alt+q. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save and shutdown buttons. See [projects.md](projects.md#save-and-restore-sessions). |
-| alt+q | shutdown | Close every project or one. It shows the plan and saves the session first. When the plan ends an agent that works or waits for you, the cursor starts on Cancel. On a terminal too narrow for the pane, the plan stands under the choices. It belongs to the sessions screen; alt+q opens it from the project list too, and Esc goes back to where you opened it. |
+| alt+q | shutdown | Close every project or one. It shows the plan and saves the session first. When the plan ends an agent that works or waits for an answer, the cursor starts on Cancel. On a terminal too narrow for the pane, the plan stands under the choices. It belongs to the sessions screen; alt+q opens it from the project list too, and Esc goes back to where you opened it. |
 | alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |

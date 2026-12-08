@@ -32,6 +32,25 @@ func TestRunningProjectsSortAboveStoppedOnes(t *testing.T) {
 	}
 }
 
+// The projects whose agents wait for the human sort by their most urgent
+// agent: blocked, then failed, then done, and the open project whose agent
+// works after them, whatever the order of the configuration.
+func TestProjectsSortByTheirMostUrgentAgent(t *testing.T) {
+	m, _, _ := listedSurface(t, 120, 30,
+		listed{project: "working", status: revier.StatusWorking},
+		listed{project: "done", status: revier.StatusDone},
+		listed{project: "failed", status: revier.StatusError},
+		listed{project: "failed", status: revier.StatusIdle},
+		listed{project: "blocked", status: revier.StatusIdle},
+		listed{project: "blocked", status: revier.StatusBlocked})
+	r := rows(m)
+	for i, want := range []string{"blocked", "failed", "done", "working"} {
+		if line := r[2*i]; !strings.Contains(line, want) {
+			t.Errorf("row %d = %q, want %s", i, line, want)
+		}
+	}
+}
+
 // Clearing the query, by Esc or by deleting its last letter, puts the cursor
 // back on the project it was on when the query began.
 func TestClearingTheFilterRestoresTheCursor(t *testing.T) {

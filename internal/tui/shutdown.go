@@ -679,7 +679,7 @@ func busyAgents(steps []core.CloseStep) string {
 	working, waiting := 0, 0
 	for _, s := range steps {
 		for _, a := range s.BusyAgents() {
-			if a.State.Status == revier.StatusRunning {
+			if a.State.Status == revier.StatusWorking {
 				working++
 			} else {
 				waiting++

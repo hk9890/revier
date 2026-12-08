@@ -27,6 +27,10 @@ type ProjectView struct {
 	Home    TargetRef    `json:"home,omitzero"`
 	Targets []TargetView `json:"targets"`
 	Agents  []AgentView  `json:"agents,omitempty"`
+	// Programs are the panels here that run no agent and carry a status
+	// their program reported, such as terraform waiting for a yes. A program
+	// is no agent, so it enters no count of agents.
+	Programs []ProgramView `json:"programs,omitempty"`
 }
 
 // Held reports whether anything on this machine holds the project: its home
@@ -47,11 +51,11 @@ func (v ProjectView) Held() bool {
 	return false
 }
 
-// Attention reports whether any agent in the project is waiting for the human.
-// The TUI sorts on it.
-func (v ProjectView) Attention() bool {
+// WaitsForYou reports whether any agent in the project waits for the human
+// (Status.WaitsForYou). The TUI sorts on it.
+func (v ProjectView) WaitsForYou() bool {
 	for _, a := range v.Agents {
-		if a.State.Status == StatusAttention {
+		if a.State.Status.WaitsForYou() {
 			return true
 		}
 	}
@@ -79,6 +83,18 @@ type TargetView struct {
 	// Command is a target that runs a command and binds no instance: it has
 	// no Ref and no Host, and is available wherever it is not refused.
 	Command bool `json:"command,omitempty"`
+}
+
+// ProgramView is a panel that runs no agent, with the record that leads those
+// its programs reported (Leading).
+type ProgramView struct {
+	Panel PanelID `json:"panel"`
+	// Ref is the instance holding the panel, as AgentView's.
+	Ref    TargetRef     `json:"ref,omitzero"`
+	Status ProgramStatus `json:"status"`
+	// Program names what the panel runs, for a record that names no app:
+	// its command's program, else its title, as the runtime reports them.
+	Program string `json:"program,omitempty"`
 }
 
 type AgentView struct {

@@ -97,7 +97,7 @@ func TestShutdownTargetsLeavesWhatHoldsAnAgent(t *testing.T) {
 // An agent that works or waits for an answer makes its step busy: the caller
 // refuses on it unless forced.
 func TestShutdownPlanMarksABusyAgent(t *testing.T) {
-	for _, status := range []revier.Status{revier.StatusRunning, revier.StatusAttention} {
+	for _, status := range []revier.Status{revier.StatusWorking, revier.StatusBlocked} {
 		c, _, _, projects := openDesktop(t, status)
 		plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 		if busy := core.Busy(plan); len(busy) != 1 || busy[0].Target != "home" {
@@ -340,7 +340,7 @@ func TestAShutdownRecordsEachClose(t *testing.T) {
 		t.Errorf("shutdown lines = %+v, want one: 1 closed, 2 failed", ended)
 	}
 
-	busy, _, _, projects := openDesktop(t, revier.StatusRunning)
+	busy, _, _, projects := openDesktop(t, revier.StatusWorking)
 	refused := &hosttest.FakeLedger{}
 	busy.Ledger = refused
 	plan = busy.ShutdownPlan(survey(t, busy, projects, nil), "", core.ShutdownAll)
@@ -452,7 +452,7 @@ func groupTab(t *testing.T, status revier.Status) (*core.Core, *hosttest.FakeRun
 // the panel the target is not found by, so a busy one refuses the step and a
 // shutdown of the targets alone leaves the tab.
 func TestATabStepHoldsTheAgentsOfEveryPanelInTheTab(t *testing.T) {
-	c, _, projects := groupTab(t, revier.StatusRunning)
+	c, _, projects := groupTab(t, revier.StatusWorking)
 	report := survey(t, c, projects, nil)
 
 	plan := c.ClosePlan(report, "revier", core.CloseRow{Target: "tickets"})
@@ -593,7 +593,7 @@ func TestShutdownAgentsClosesAnAddedTabAndKeepsTheDeclaredShell(t *testing.T) {
 
 // An agent closes its panel; the workspace and its shell stay.
 func TestClosePlanClosesOneAgent(t *testing.T) {
-	c, _, _, projects := openDesktop(t, revier.StatusRunning)
+	c, _, _, projects := openDesktop(t, revier.StatusWorking)
 	report := survey(t, c, projects, nil)
 	a := report.Views[0].Agents[0]
 
@@ -668,7 +668,7 @@ func TestShutdownRefusesABusyAgentBesideTheMarkedPanelOfATab(t *testing.T) {
 		t.Fatalf("plan = %+v, want one tab step", plan)
 	}
 
-	c.Probes = []revier.AgentProbe{&hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}}}
+	c.Probes = []revier.AgentProbe{&hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}}}
 	out, err := c.Shutdown(context.Background(), plan, 0, core.ShutdownOpts{Projects: projects})
 	var refused *core.BusyRefusal
 	if !errors.As(err, &refused) || out != nil {
@@ -731,7 +731,7 @@ func TestShutdownClosesTheProjectsTheRecheckCouldRead(t *testing.T) {
 // everything again rather than carrying that mark: a host answering once more
 // closes the step the user asked for.
 func TestAForcedCloseReadsAStepARefusalCouldNotRead(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusRunning)
+	c, _, wm, projects := openDesktop(t, revier.StatusWorking)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 	wm.SetInstancesErr(errors.New("went away"))
 
@@ -770,7 +770,7 @@ func TestShutdownOrdersItsOwnStepLastFromTheRecheck(t *testing.T) {
 		force  bool
 	}{
 		{"unforced", revier.StatusIdle, false},
-		{"forced past a busy agent", revier.StatusRunning, true},
+		{"forced past a busy agent", revier.StatusWorking, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _, _, projects := openDesktop(t, tc.status)
@@ -935,7 +935,7 @@ func TestTheRecheckReadsTheTabAgainAndRefusesAnAgentAddedToIt(t *testing.T) {
 	// the agent the plan was drawn with stays idle.
 	c.Probes = append(c.Probes, &hosttest.FakeProbe{
 		Harness: "aider", Marker: "aider",
-		State: revier.AgentState{Harness: "aider", Status: revier.StatusRunning},
+		State: revier.AgentState{Harness: "aider", Status: revier.StatusWorking},
 	})
 	rt.AddPanel(report.Instances[0].Ref, revier.Panel{ID: "4", Kind: revier.PanelTool, Title: "aider", Tab: "t2"})
 

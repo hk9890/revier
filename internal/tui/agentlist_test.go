@@ -61,8 +61,8 @@ func TestEveryAgentStateIsItsGlyphInOneColumn(t *testing.T) {
 		glyph  string
 		word   string
 	}{
-		{revier.StatusAttention, g.NeedsYou, "needs you"},
-		{revier.StatusRunning, g.Working, "working"},
+		{revier.StatusBlocked, g.NeedsYou, "needs you"},
+		{revier.StatusWorking, g.Working, "working"},
 		{revier.StatusIdle, g.Idle, "idle"},
 		{revier.StatusUnknown, g.Unknown, "unknown"},
 	}
@@ -175,22 +175,22 @@ func TestAnAgentWithNoTitleShowsWhatItSaidLast(t *testing.T) {
 	}
 }
 
-// The working agents come first, by project, then the agents that wait for
-// the user, asking or at rest, as one group, then the unknown. In the group a
+// The working agents come first, by project, then the agents at rest,
+// blocked or idle, as one group, then the unknown. In the group a
 // warm cache goes first, the soonest to go cold first; then a cold cache, and
 // then no cache, each the latest to speak first. The list opens on the agent
 // whose cache goes cold soonest.
 func TestTheAgentListIsOrderedByStateAndThenByTheCache(t *testing.T) {
 	now := time.Now()
 	m, _, _ := listedWorld(t, 140, 40,
-		listed{project: "beta", status: revier.StatusRunning, on: "work-b", at: now.Add(-time.Minute)},
+		listed{project: "beta", status: revier.StatusWorking, on: "work-b", at: now.Add(-time.Minute)},
 		listed{project: "alpha", status: revier.StatusIdle, on: "cold-old", at: now.Add(-3 * time.Hour), cache: now.Add(-2 * time.Hour)},
 		listed{project: "alpha", status: revier.StatusUnknown, on: "unknown-a"},
-		listed{project: "alpha", status: revier.StatusAttention, on: "warm-late", at: now.Add(-5 * time.Minute), cache: now.Add(55 * time.Minute)},
+		listed{project: "alpha", status: revier.StatusBlocked, on: "warm-late", at: now.Add(-5 * time.Minute), cache: now.Add(55 * time.Minute)},
 		listed{project: "beta", status: revier.StatusIdle, on: "uncached-new", at: now.Add(-2 * time.Minute)},
-		listed{project: "alpha", status: revier.StatusRunning, on: "work-a", at: now.Add(-time.Hour)},
+		listed{project: "alpha", status: revier.StatusWorking, on: "work-a", at: now.Add(-time.Hour)},
 		listed{project: "beta", status: revier.StatusIdle, on: "warm-soon", at: now.Add(-50 * time.Minute), cache: now.Add(10 * time.Minute)},
-		listed{project: "beta", status: revier.StatusAttention, on: "cold-new", at: now.Add(-70 * time.Minute), cache: now.Add(-10 * time.Minute)},
+		listed{project: "beta", status: revier.StatusBlocked, on: "cold-new", at: now.Add(-70 * time.Minute), cache: now.Add(-10 * time.Minute)},
 		listed{project: "beta", status: revier.StatusIdle, on: "uncached-untimed"})
 	names := []string{"work-a", "work-b", "warm-soon", "warm-late", "cold-new", "cold-old", "uncached-new", "uncached-untimed", "unknown-a"}
 	var got []string
@@ -214,8 +214,8 @@ func TestTheProjectPaneOrdersItsAgentsAsTheAgentListDoes(t *testing.T) {
 	now := time.Now()
 	m, _, _ := listedSurface(t, 160, 40,
 		listed{project: "alpha", status: revier.StatusIdle, on: "uncached", at: now.Add(-time.Minute)},
-		listed{project: "alpha", status: revier.StatusAttention, on: "warm-late", at: now.Add(-5 * time.Minute), cache: now.Add(55 * time.Minute)},
-		listed{project: "alpha", status: revier.StatusRunning, on: "working"},
+		listed{project: "alpha", status: revier.StatusBlocked, on: "warm-late", at: now.Add(-5 * time.Minute), cache: now.Add(55 * time.Minute)},
+		listed{project: "alpha", status: revier.StatusWorking, on: "working"},
 		listed{project: "alpha", status: revier.StatusIdle, on: "warm-soon", at: now.Add(-50 * time.Minute), cache: now.Add(10 * time.Minute)})
 	body := pane(m.Said())
 	var at []int
@@ -228,24 +228,24 @@ func TestTheProjectPaneOrdersItsAgentsAsTheAgentListDoes(t *testing.T) {
 }
 
 // An agent query over the pane keeps the groups of the order: a working
-// agent stays above a waiting one that holds the query whole. The cursor goes
-// to the waiting one, and Enter to its panel.
+// agent stays above an idle one that holds the query whole. The cursor goes
+// to the idle one, and Enter to its panel.
 func TestAnAgentQueryInThePaneKeepsTheWorkingAgentsFirst(t *testing.T) {
 	m, rt, _ := listedSurface(t, 160, 40,
 		listed{project: "alpha", status: revier.StatusIdle, on: "tests"},
-		listed{project: "alpha", status: revier.StatusRunning, on: "txexsxtxs"})
+		listed{project: "alpha", status: revier.StatusWorking, on: "txexsxtxs"})
 	m, _ = press(m.Said(), "tab")
 	m, _ = press(m, "tests")
 	body := pane(m)
 	// The last "tests" line is the row: the first is the query.
-	working, waiting := strings.Index(body, "txexsxtxs"), strings.LastIndex(body, "tests\n")
-	if working < 0 || waiting < 0 || working > waiting {
-		t.Errorf("pane = %q, want the working agent above the waiting one", body)
+	working, idle := strings.Index(body, "txexsxtxs"), strings.LastIndex(body, "tests\n")
+	if working < 0 || idle < 0 || working > idle {
+		t.Errorf("pane = %q, want the working agent above the idle one", body)
 	}
 	_, cmd := press(m, "enter")
 	runAll(cmd)
 	if !slices.Equal(rt.PanelFocuses, []revier.PanelID{"1"}) {
-		t.Errorf("panel focuses = %v, want the waiting agent's panel", rt.PanelFocuses)
+		t.Errorf("panel focuses = %v, want the idle agent's panel", rt.PanelFocuses)
 	}
 }
 
@@ -253,8 +253,8 @@ func TestAnAgentQueryInThePaneKeepsTheWorkingAgentsFirst(t *testing.T) {
 // for the user, past the working agents its group order puts above it.
 func TestAQueryOverTheAgentListGoesToTheWaitingMatch(t *testing.T) {
 	m, rt, _ := listedWorld(t, 140, 30,
-		listed{project: "alpha", status: revier.StatusAttention, on: "tests"},
-		listed{project: "beta", status: revier.StatusRunning, on: "txexsxtxs"})
+		listed{project: "alpha", status: revier.StatusBlocked, on: "tests"},
+		listed{project: "beta", status: revier.StatusWorking, on: "txexsxtxs"})
 	m, _ = press(m, "tests")
 	if row := selectedRow(t, m); !strings.Contains(row, "tests") || strings.Contains(row, "txexsxtxs") {
 		t.Fatalf("selected = %q, want the agent that waits", row)
@@ -271,7 +271,7 @@ func TestAQueryOverTheAgentListGoesToTheWaitingMatch(t *testing.T) {
 func TestTheCursorFollowsItsAgentThroughAReordering(t *testing.T) {
 	now := time.Now()
 	m, _, fakes := listedWorld(t, 140, 30,
-		listed{project: "alpha", status: revier.StatusRunning, on: "the worker", screen: "worker screen"},
+		listed{project: "alpha", status: revier.StatusWorking, on: "the worker", screen: "worker screen"},
 		listed{project: "alpha", status: revier.StatusIdle, on: "the rester", at: now.Add(-time.Hour), screen: "rester screen"})
 	m, _ = press(m, "up")
 	if row := selectedRow(t, m); !strings.Contains(row, "the worker") {
@@ -298,9 +298,9 @@ func TestTheCursorFollowsItsAgentThroughAReordering(t *testing.T) {
 func TestTheAgentListOpensOnTheAgentThatSpokeLast(t *testing.T) {
 	now := time.Now()
 	agents := []listed{
-		{project: "alpha", status: revier.StatusAttention, on: "asks-old", at: now.Add(-2 * time.Hour)},
-		{project: "beta", status: revier.StatusAttention, on: "asks-new", at: now.Add(-5 * time.Minute)},
-		{project: "gamma", status: revier.StatusAttention, on: "asks-between", at: now.Add(-time.Hour)},
+		{project: "alpha", status: revier.StatusBlocked, on: "asks-old", at: now.Add(-2 * time.Hour)},
+		{project: "beta", status: revier.StatusBlocked, on: "asks-new", at: now.Add(-5 * time.Minute)},
+		{project: "gamma", status: revier.StatusBlocked, on: "asks-between", at: now.Add(-time.Hour)},
 	}
 	m, _, _ := listedSurface(t, 140, 30, agents...)
 	m = switched(m)
@@ -331,7 +331,7 @@ func TestTheAgentListOpensOnTheAgentThatSpokeLast(t *testing.T) {
 func TestTheAgentListOpensPastTheWorkingAgents(t *testing.T) {
 	now := time.Now()
 	m, _, _ := listedWorld(t, 140, 30,
-		listed{project: "alpha", status: revier.StatusRunning, on: "worker"},
+		listed{project: "alpha", status: revier.StatusWorking, on: "worker"},
 		listed{project: "beta", status: revier.StatusIdle, on: "rest-old", at: now.Add(-time.Hour)},
 		listed{project: "gamma", status: revier.StatusIdle, on: "rest-new", at: now.Add(-time.Minute)})
 	if row := selectedRow(t, m); !strings.Contains(row, "rest-new") {
@@ -339,8 +339,8 @@ func TestTheAgentListOpensPastTheWorkingAgents(t *testing.T) {
 	}
 
 	m, _, _ = listedWorld(t, 140, 30,
-		listed{project: "alpha", status: revier.StatusRunning, on: "worker-a"},
-		listed{project: "beta", status: revier.StatusRunning, on: "worker-b"},
+		listed{project: "alpha", status: revier.StatusWorking, on: "worker-a"},
+		listed{project: "beta", status: revier.StatusWorking, on: "worker-b"},
 		listed{project: "gamma", status: revier.StatusUnknown, on: "unknown"})
 	if row := selectedRow(t, m); !strings.Contains(row, "worker-a") {
 		t.Errorf("selected = %q, want the first row when no agent asks or rests", row)
@@ -352,14 +352,14 @@ func TestTheAgentListOpensPastTheWorkingAgents(t *testing.T) {
 // agent it opened on that starts working gives the cursor to one worth a look.
 func TestTheAgentListChoosesItsRowUntilTheAnswer(t *testing.T) {
 	m, _, fakes := listedSurface(t, 140, 30,
-		listed{project: "alpha", status: revier.StatusRunning, on: "worker"},
+		listed{project: "alpha", status: revier.StatusWorking, on: "worker"},
 		listed{project: "beta", status: revier.StatusIdle, on: "rester"})
 	m = switched(m)
 	if row := selectedRow(t, m); !strings.Contains(row, "rester") {
 		t.Fatalf("selected = %q at the open, want the agent at rest", row)
 	}
-	fakes[0].State.Status = revier.StatusAttention
-	fakes[1].State.Status = revier.StatusRunning
+	fakes[0].State.Status = revier.StatusBlocked
+	fakes[1].State.Status = revier.StatusWorking
 	m = survey(m)
 	if row := selectedRow(t, m); !strings.Contains(row, "worker") {
 		t.Errorf("selected = %q after a survey before the answer, want the agent that now asks", row)
@@ -373,7 +373,7 @@ func TestTheAgentListPlacesTheRowItOpensOn(t *testing.T) {
 	now := time.Now()
 	var agents []listed
 	for i := range 25 {
-		agents = append(agents, listed{project: fmt.Sprintf("p%02d", i), status: revier.StatusRunning, on: fmt.Sprintf("worker-%02d", i)})
+		agents = append(agents, listed{project: fmt.Sprintf("p%02d", i), status: revier.StatusWorking, on: fmt.Sprintf("worker-%02d", i)})
 	}
 	agents = append(agents,
 		listed{project: "q1", status: revier.StatusIdle, on: "rest-a", at: now.Add(-time.Minute)},
@@ -397,7 +397,7 @@ func TestTheAgentListPlacesTheRowItOpensOn(t *testing.T) {
 func TestTheSwitchKeepsTheProjectListAndTheRaiseOpensOnIt(t *testing.T) {
 	now := time.Now()
 	m, _, _ := listedWorld(t, 140, 30,
-		listed{project: "alpha", status: revier.StatusAttention, on: "first", at: now},
+		listed{project: "alpha", status: revier.StatusBlocked, on: "first", at: now},
 		listed{project: "beta", status: revier.StatusIdle, on: "second", at: now})
 	m, _ = press(m, "down")
 	if row := selectedRow(t, m); !strings.Contains(row, "second") {
@@ -513,7 +513,7 @@ func TestDelOnAnAgentRowClosesTheAgent(t *testing.T) {
 // The rule totals the agents under it by state.
 func TestTheAgentListsRuleTotalsItsRowsByState(t *testing.T) {
 	m, _, _ := listedWorld(t, 140, 30,
-		listed{project: "alpha", status: revier.StatusAttention, on: "one"},
+		listed{project: "alpha", status: revier.StatusBlocked, on: "one"},
 		listed{project: "alpha", status: revier.StatusIdle, on: "two"},
 		listed{project: "beta", status: revier.StatusIdle, on: "three"})
 	rule, _, _ := strings.Cut(ruleLine(m), "│")
@@ -531,7 +531,7 @@ func TestTheAgentListsRuleTotalsItsRowsByState(t *testing.T) {
 // the title, and the project among the lines under it.
 func TestTheAgentPaneNamesTheAgentAndItsProject(t *testing.T) {
 	m, _, _ := listedWorld(t, 160, 30,
-		listed{project: "alpha", status: revier.StatusAttention, on: "Taskmgr tickets", said: "which one?",
+		listed{project: "alpha", status: revier.StatusBlocked, on: "Taskmgr tickets", said: "which one?",
 			at: time.Now().Add(-4 * time.Minute), dir: "/p/alpha/.claude/worktrees/delete-key"})
 	body := pane(m)
 	for _, want := range []string{

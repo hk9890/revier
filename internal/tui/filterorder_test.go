@@ -80,7 +80,7 @@ func TestAFilteredListKeepsAProjectThatNeedsYouFirst(t *testing.T) {
 	rt, c, projects := named(t, names...)
 	c.Probes = []revier.AgentProbe{&hosttest.FakeProbe{
 		Harness: "claude", Marker: "claude",
-		State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention},
+		State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked},
 	}}
 	rt.Add("session:cap-data-intelligence", "kitty", revier.Panel{ID: "1", Kind: revier.PanelShell, Title: "sh"})
 	rt.Add("session:decay-maps", "kitty", revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "claude"})
@@ -97,7 +97,7 @@ func TestAFilteredListKeepsAProjectThatNeedsYouFirst(t *testing.T) {
 func TestAFilteredAgentListKeepsItsStatesInOrder(t *testing.T) {
 	m, _, _ := listedWorld(t, 140, 30,
 		listed{project: "beta", status: revier.StatusIdle, on: "cap sizes"},
-		listed{project: "beta", status: revier.StatusRunning, on: "decay maps"})
+		listed{project: "beta", status: revier.StatusWorking, on: "decay maps"})
 	m = typeInto(m, "cap")
 
 	rows := listedRows(m)

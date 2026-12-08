@@ -52,7 +52,8 @@ func TestCompileRejectsBadPattern(t *testing.T) {
 
 func TestStatusJSONRoundTrip(t *testing.T) {
 	for _, s := range []revier.Status{
-		revier.StatusUnknown, revier.StatusIdle, revier.StatusRunning, revier.StatusAttention,
+		revier.StatusUnknown, revier.StatusIdle, revier.StatusWorking,
+		revier.StatusDone, revier.StatusError, revier.StatusBlocked,
 	} {
 		b, err := s.MarshalJSON()
 		if err != nil {
@@ -68,7 +69,54 @@ func TestStatusJSONRoundTrip(t *testing.T) {
 	}
 }
 
-// A status outside the four still has a name, and the name is the one the
+// ParseStatus reads the six words of the Program Status Protocol and
+// unknown, and the two words revier wrote before: a revier on a linked host
+// older than this one, or a probe written for it, still sends attention and
+// running.
+func TestParseStatusReadsTheNewWordsAndTheFormerOnes(t *testing.T) {
+	for name, want := range map[string]revier.Status{
+		"blocked":   revier.StatusBlocked,
+		"error":     revier.StatusError,
+		"done":      revier.StatusDone,
+		"working":   revier.StatusWorking,
+		"idle":      revier.StatusIdle,
+		"unknown":   revier.StatusUnknown,
+		"attention": revier.StatusBlocked,
+		"running":   revier.StatusWorking,
+	} {
+		if got, err := revier.ParseStatus(name); err != nil || got != want {
+			t.Errorf("ParseStatus(%q) = %v, %v; want %v", name, got, err, want)
+		}
+	}
+	if got, err := revier.ParseStatus("clear"); err == nil {
+		t.Errorf("ParseStatus(clear) = %v, want an error", got)
+	}
+	if revier.StatusBlocked.String() != "blocked" || revier.StatusWorking.String() != "working" {
+		t.Error("a status writes its new word, never the former one")
+	}
+}
+
+// The states rise with urgency: blocked, error, done, working, idle, unknown.
+// The three highest wait for the human.
+func TestStatusOrderIsUrgency(t *testing.T) {
+	order := []revier.Status{
+		revier.StatusUnknown, revier.StatusIdle, revier.StatusWorking,
+		revier.StatusDone, revier.StatusError, revier.StatusBlocked,
+	}
+	for i := 1; i < len(order); i++ {
+		if order[i-1] >= order[i] {
+			t.Errorf("%v is not below %v", order[i-1], order[i])
+		}
+	}
+	for _, s := range order {
+		want := s == revier.StatusDone || s == revier.StatusError || s == revier.StatusBlocked
+		if s.WaitsForYou() != want {
+			t.Errorf("%v.WaitsForYou() = %v, want %v", s, s.WaitsForYou(), want)
+		}
+	}
+}
+
+// A status outside the six still has a name, and the name is the one the
 // wire form reads back as unknown, so a bad value cannot break a round trip.
 func TestAnUnknownStatusValueIsNamedUnknown(t *testing.T) {
 	bad := revier.Status(99)

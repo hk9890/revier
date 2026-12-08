@@ -366,11 +366,11 @@ func linkOpenHere(t *testing.T) tui.Model {
 	t.Helper()
 	rt := openHere("alpha")
 	rt.Add("session:local", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
-	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusAttention))
+	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusBlocked))
 	c := &core.Core{Runtime: rt, View: rt, Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote},
 		Probes: []revier.AgentProbe{&hosttest.FakeProbe{
 			Harness: "claude", Marker: "claude",
-			State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning},
+			State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking},
 		}}}
 	local := core.Prepare([]revier.Project{{Name: "local", Path: "/p/local", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{

@@ -49,6 +49,13 @@ type Core struct {
 	Window  revier.WindowController
 	Probes  []revier.AgentProbe
 
+	// StatusProbe gives the status of every agent whose panel it claims: its
+	// read replaces the status of the probe that matched the panel, and that
+	// probe keeps every other field, such as the session (decisions/0210).
+	// It claims a panel no probe of Probes claims only where Probes lists
+	// it. Nil keeps each probe's own status.
+	StatusProbe revier.AgentProbe
+
 	// Served lists what `revier agent exec` started here for a terminal on
 	// another machine, where no runtime of this machine holds it
 	// (decisions/0084). Its instances are matched by a target's runtime
@@ -165,6 +172,7 @@ func (c *Core) clone() *Core {
 		View:          c.View,
 		Window:        c.Window,
 		Probes:        c.Probes,
+		StatusProbe:   c.StatusProbe,
 		Served:        c.Served,
 		Self:          c.Self,
 		Run:           c.Run,
@@ -1553,9 +1561,10 @@ func (c *Core) surveyLocal(ctx context.Context, projects []Project, attachments 
 func (c *Core) Lay(r Report, answers RemoteAnswers) Report {
 	views := slices.Clone(r.Views)
 	for i := range views {
-		// An agent appended into room the listing left would be written into
-		// the listing's own slice.
+		// An agent or a program appended into room the listing left would be
+		// written into the listing's own slice.
 		views[i].Agents = slices.Clip(views[i].Agents)
+		views[i].Programs = slices.Clip(views[i].Programs)
 	}
 	r.Views = views
 	r.asked = maps.Clone(r.asked)
@@ -1953,9 +1962,9 @@ func (c *Core) agentsOf(ctx context.Context, probed probeCache, inst revier.Inst
 }
 
 func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Project, bound Bindings, attached []revier.TargetRef, probed probeCache) revier.ProjectView {
-	// A remote project's checkout and agents are its host's word, laid over
-	// this view by merge; the path is in the host's terms, and the pane here
-	// that reaches the project is not the agent in it.
+	// A remote project's checkout, agents and programs are its host's word,
+	// laid over this view by merge; the path is in the host's terms, and the
+	// pane here that reaches the project is not the agent in it.
 	local := p.Remote == nil
 	v := revier.ProjectView{Project: p.Project, PathExists: local && dirExists(p.Path)}
 	if p.Invalid != nil {
@@ -1985,6 +1994,7 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 				a.Target = target
 				v.Agents = append(v.Agents, a)
 			}
+			v.Programs = append(v.Programs, c.programs(inst)...)
 		}
 	}
 	// A link's targets are panels running an ssh, and what the agent on the
@@ -2115,7 +2125,8 @@ func panelKey(ref revier.TargetRef, panel revier.PanelID) string {
 	return key(ref) + "\x00" + string(panel)
 }
 
-// inspect runs the first matching probe over every panel of an instance. A
+// inspect runs the first matching probe over every panel of an instance,
+// with the status statusOf gives. A
 // probe's Match decides what an agent panel is, not the host's PanelKind: a
 // host says shell or tool and names no harness (decisions/0119). A shell
 // in the foreground is the one thing that overrules a probe, as it does for
@@ -2125,10 +2136,38 @@ func (c *Core) inspect(ctx context.Context, probed probeCache, inst revier.Insta
 	var out []revier.AgentView
 	for _, panel := range inst.Panels {
 		if probe, ok := c.agentProbe(panel); ok {
-			out = append(out, revier.AgentView{Panel: panel.ID, Ref: inst.Ref, State: probed.reads.read(ctx, probe, inst.Ref, panel)})
+			out = append(out, revier.AgentView{Panel: panel.ID, Ref: inst.Ref, State: c.statusOf(ctx, panel, probed.reads.read(ctx, probe, inst.Ref, panel))})
 		}
 	}
 	return out
+}
+
+// programs is each panel of inst that runs no agent and carries a record its
+// programs reported, with the one that leads them (revier.Leading). A record
+// names a program, not always an agent: terraform and rsync send them too.
+// Only a panel with a record asks the probes whether it holds an agent.
+func (c *Core) programs(inst revier.Instance) []revier.ProgramView {
+	var out []revier.ProgramView
+	for _, panel := range inst.Panels {
+		r, ok := revier.Leading(panel.ProgramStatus, func(revier.ProgramStatus) bool { return true })
+		if !ok {
+			continue
+		}
+		if _, agent := c.agentProbe(panel); agent {
+			continue
+		}
+		out = append(out, revier.ProgramView{Panel: panel.ID, Ref: inst.Ref, Status: r, Program: programOf(panel)})
+	}
+	return out
+}
+
+// programOf names what the panel runs: its command's program, else its
+// title.
+func programOf(panel revier.Panel) string {
+	if len(panel.Command) > 0 {
+		return filepath.Base(panel.Command[0])
+	}
+	return panel.Title
 }
 
 // probeFor returns the first probe that claims the panel.
@@ -2146,7 +2185,20 @@ func (c *Core) probeFor(panel revier.Panel) (revier.AgentProbe, bool) {
 // panels reads through probeReads.
 func (c *Core) read(ctx context.Context, probe revier.AgentProbe, ref revier.TargetRef, panel revier.Panel) revier.AgentState {
 	state, err := probe.Inspect(ctx, panel)
-	return logRead(probe.Name(), ref, panel, state, err)
+	return c.statusOf(ctx, panel, logRead(probe.Name(), ref, panel, state, err))
+}
+
+// statusOf is the state a probe read of the panel, with the status
+// StatusProbe reads where it claims the panel. A read of StatusProbe that
+// fails leaves the probe's status.
+func (c *Core) statusOf(ctx context.Context, panel revier.Panel, state revier.AgentState) revier.AgentState {
+	if c.StatusProbe == nil || !c.StatusProbe.Match(panel) {
+		return state
+	}
+	if recorded, err := c.StatusProbe.Inspect(ctx, panel); err == nil {
+		state.Status = recorded.Status
+	}
+	return state
 }
 
 // logRead is the state a read of a panel through the probe named reports. A

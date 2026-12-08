@@ -29,7 +29,10 @@ exec = "~/bin/aider-probe"
 A probe named `aider` reads the panels whose program is `aider` (with any
 directory), or `node`, `bun`, `deno` or `python…` with `aider` as the first
 argument that is not a flag. The Claude Code probe goes first, then yours in
-file order, then the others.
+file order, then the others. With
+[`[agent_state] source`](../configuration.md#agent_state) set to
+`program-status`, an OSC 7501 record of an agent in the panel gives the
+`status`, and your probe the rest.
 
 ## Input and output
 
@@ -46,24 +49,34 @@ file order, then the others.
 | `pid`, `command` | no | The panel's foreground process. |
 | `tab` | no | The panel's tab. |
 | `dir` | no | The panel's working directory. |
+| `program_status` | no | The records the panel's programs reported with OSC 7501. |
 
-With the kitty runtime and kitty 0.50 or later, `vars` has
-`kitty_program_status` when a program in the window reported its state with
-OSC 7501: kitty's `program_status` list, as one JSON string. Under hc it is
-not there. Any program can send a record, and one program can keep several,
-so pick the records by `app` and take the most urgent. This prints dtop's
-state, `blocked` or `error` before the others, or an empty line:
+`program_status` is there when a program in the panel reported its state with
+OSC 7501, under hc and under kitty 0.50 or later. Each record has:
+
+| Field | Always there | Meaning |
+|---|---|---|
+| `id` | yes | The record's path; `""` is the program's main record. |
+| `state` | yes | The program's word: `idle`, `working`, `done`, `blocked` or `error`. |
+| `kind` | no | What a `blocked` program waits for: `permission`, `question` or `auth`. |
+| `progress` | no | How much of the work is done, 0 to 100. |
+| `app` | no | The program that sent it, such as `codex`. |
+| `title`, `msg` | no | The program's text. |
+
+Any program can send a record, and one program can keep several, so pick the
+records by `app`. This prints dtop's state, a `blocked` record before its
+main record and the main record before the others, or an empty line:
 
 ```sh
-jq -r '.vars.kitty_program_status // "[]" | fromjson | map(select(.app == "dtop"))
-  | (map(select(.state == "blocked" or .state == "error")) + .)[0].state // ""'
+jq -r '.program_status // [] | map(select(.app == "dtop"))
+  | (map(select(.state == "blocked")) + map(select(.id == "")) + .)[0].state // ""'
 ```
 
 Print one JSON object and exit 0 within 500 ms:
 
 | Field | Required | Meaning |
 |---|---|---|
-| `status` | yes | `running` (working), `idle` (waits for a prompt), `attention` (waits for you), `unknown`. |
+| `status` | yes | `blocked` (waits for you), `error` (failed and stopped), `done` (finished, not seen yet), `working`, `idle` (waits for a prompt), `unknown`. A probe written for an older revier may print `attention` for `blocked` and `running` for `working`. |
 | `harness` | no | The agent's name. Default: the probe's `name`. |
 | `activity` | no | One line about the work, shown on the agent's row. |
 | `dir` | no | The agent's directory when it is not the project's, for example a worktree. |
@@ -83,8 +96,8 @@ cannot do, such as resume, is in [Agents](../agents.md).
 title=$(jq -r '.title // ""')
 
 case "$title" in
-  *'?')      status=attention ;;
-  *working*) status=running ;;
+  *'?')      status=blocked ;;
+  *working*) status=working ;;
   *)         status=idle ;;
 esac
 
@@ -97,5 +110,5 @@ Test it by hand:
 ```
 $ chmod +x ~/bin/aider-probe
 $ echo '{"id":"3","kind":"tool","title":"apply this edit?"}' | ~/bin/aider-probe
-{"harness":"aider","status":"attention","activity":"apply this edit?"}
+{"harness":"aider","status":"blocked","activity":"apply this edit?"}
 ```

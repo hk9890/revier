@@ -15,7 +15,7 @@
 //
 // So Match recognises an opencode panel by its foreground command and Inspect
 // reports StatusUnknown with the harness name. The monitor then shows that an
-// opencode agent is present, which is true, rather than idle or running, which
+// opencode agent is present, which is true, rather than idle or working, which
 // would be a guess. A wrong status is worse than an absent one.
 package opencode
 

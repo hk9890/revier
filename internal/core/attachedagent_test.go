@@ -58,7 +58,7 @@ func TestAnAttachedTerminalIsOneRow(t *testing.T) {
 // agent is reported for it: two terminals of one process with one title cannot be told apart,
 // and attaching the wrong one is worse than attaching no terminal at all.
 func TestAnAmbiguousWindowAttachesAlone(t *testing.T) {
-	c, rt, wm, projects := openDesktop(t, revier.StatusRunning)
+	c, rt, wm, projects := openDesktop(t, revier.StatusWorking)
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	for range 2 {
 		rt.AddInstance(revier.Instance{
@@ -83,12 +83,12 @@ func TestAnAmbiguousWindowAttachesAlone(t *testing.T) {
 // A busy agent in an attached terminal is in the project's agents, and a
 // shutdown of the targets alone leaves the terminal open.
 func TestShutdownTargetsLeavesAnAttachedTerminalWithABusyAgent(t *testing.T) {
-	c, rt, wm, projects := openDesktop(t, revier.StatusRunning)
+	c, rt, wm, projects := openDesktop(t, revier.StatusWorking)
 	ref, attached := attachScratch(t, c, rt, wm)
 	report := survey(t, c, projects, attached)
 
 	if !slices.ContainsFunc(report.Views[0].Agents, func(a revier.AgentView) bool {
-		return a.Ref == ref && a.Panel == "9" && a.State.Status == revier.StatusRunning
+		return a.Ref == ref && a.Panel == "9" && a.State.Status == revier.StatusWorking
 	}) {
 		t.Fatalf("agents = %+v, want the running agent in the attached terminal", report.Views[0].Agents)
 	}
@@ -279,7 +279,7 @@ func TestFocusNamesTheWindowHostThatDidNotAnswer(t *testing.T) {
 // the state holds it, where SurveyLocal leaves it to a surface's settle, and
 // writes nothing to the state.
 func TestSurveyLocalAttachedListsTheAttachedAgent(t *testing.T) {
-	c, rt, wm, projects := openDesktop(t, revier.StatusAttention)
+	c, rt, wm, projects := openDesktop(t, revier.StatusBlocked)
 	_, attached := attachScratch(t, c, rt, wm)
 	l := attachments(attached)
 	c.Ledger = l

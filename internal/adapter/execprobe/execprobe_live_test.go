@@ -33,14 +33,47 @@ func script(t *testing.T, body string) string {
 
 // The wire form: the panel in, the state out, status as its name.
 func TestInspectRoundTrip(t *testing.T) {
-	path := script(t, `read -r panel; printf '{"harness":"aider","status":"running","activity":"got %s"}' "$(printf %s "$panel" | sed 's/.*"title":"\([^"]*\)".*/\1/')"`)
+	path := script(t, `read -r panel; printf '{"harness":"aider","status":"working","activity":"got %s"}' "$(printf %s "$panel" | sed 's/.*"title":"\([^"]*\)".*/\1/')"`)
 	p := execprobe.New("aider", path)
 	got, err := p.Inspect(context.Background(), revier.Panel{ID: "3", Kind: revier.PanelTool, Title: "refactoring", Command: []string{"aider"}})
 	if err != nil {
 		t.Fatalf("Inspect: %v", err)
 	}
-	if got.Status != revier.StatusRunning || got.Harness != "aider" || got.Activity != "got refactoring" {
+	if got.Status != revier.StatusWorking || got.Harness != "aider" || got.Activity != "got refactoring" {
 		t.Errorf("state = %+v", got)
+	}
+}
+
+// A probe reads a panel's OSC 7501 records as program_status, the same on
+// every runtime: the records of a kitty panel, whose progress kitty may give
+// as none, and of an hc panel, with a record below the root.
+func TestAProbeReadsThePanelsProgramStatus(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq is not installed; the probe runs it")
+	}
+	path := script(t, `jq -c '{status: "idle", activity: (.program_status | tojson)}'`)
+	forty := 40
+	panels := map[string]struct {
+		records []revier.ProgramStatus
+		want    string
+	}{
+		"kitty": {
+			[]revier.ProgramStatus{{State: "blocked", Kind: "permission", App: "dtop", Msg: "deploy?"}},
+			`[{"id":"","state":"blocked","kind":"permission","app":"dtop","msg":"deploy?"}]`,
+		},
+		"hc": {
+			[]revier.ProgramStatus{{State: "blocked", Kind: "permission", App: "codex"}, {ID: "startup/trust", State: "working", Progress: &forty, App: "codex"}},
+			`[{"id":"","state":"blocked","kind":"permission","app":"codex"},{"id":"startup/trust","state":"working","progress":40,"app":"codex"}]`,
+		},
+	}
+	for name, c := range panels {
+		got, err := execprobe.New("dtop", path).Inspect(t.Context(), revier.Panel{ID: "3", Command: []string{"dtop"}, ProgramStatus: c.records})
+		if err != nil {
+			t.Fatalf("%s: Inspect: %v", name, err)
+		}
+		if got.Activity != c.want {
+			t.Errorf("%s: the probe read %s, want %s", name, got.Activity, c.want)
+		}
 	}
 }
 
@@ -112,10 +145,22 @@ func TestInspectReturnsWhenAnEscapedGrandchildHoldsThePipe(t *testing.T) {
 	}
 }
 
+// A probe written for a revier before the protocol's words prints attention
+// and running, which read as blocked and working.
+func TestInspectReadsTheFormerWords(t *testing.T) {
+	for word, want := range map[string]revier.Status{"attention": revier.StatusBlocked, "running": revier.StatusWorking} {
+		p := execprobe.New("aider", script(t, `echo '{"status":"`+word+`"}'`))
+		got, err := p.Inspect(t.Context(), revier.Panel{Command: []string{"aider"}})
+		if err != nil || got.Status != want {
+			t.Errorf("%s: state = %+v, %v; want %v", word, got, err, want)
+		}
+	}
+}
+
 // The whole path: a survey over a fake runtime with an aider pane reaches the
 // script and shows its answer, and a broken probe leaves other panels intact.
 func TestSurveyThroughAScriptProbe(t *testing.T) {
-	good := execprobe.New("aider", script(t, `echo '{"status":"attention","activity":"waiting for you"}'`))
+	good := execprobe.New("aider", script(t, `echo '{"status":"blocked","activity":"waiting for you"}'`))
 	broken := execprobe.New("goose", script(t, `exit 2`))
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:p", "kitty",
@@ -131,13 +176,13 @@ func TestSurveyThroughAScriptProbe(t *testing.T) {
 	if len(agents) != 2 {
 		t.Fatalf("got %d agents, want 2", len(agents))
 	}
-	if a := agents[0]; a.State.Status != revier.StatusAttention || a.State.Harness != "aider" || a.State.Activity != "waiting for you" {
+	if a := agents[0]; a.State.Status != revier.StatusBlocked || a.State.Harness != "aider" || a.State.Activity != "waiting for you" {
 		t.Errorf("aider = %+v", a.State)
 	}
 	if b := agents[1]; b.State.Status != revier.StatusUnknown || b.State.Harness != "goose" {
 		t.Errorf("goose = %+v, want unknown with the harness named", b.State)
 	}
-	if !views[0].Attention() {
-		t.Error("the aider panel's attention should reach the project")
+	if !views[0].WaitsForYou() {
+		t.Error("the aider panel's blocked agent should reach the project")
 	}
 }

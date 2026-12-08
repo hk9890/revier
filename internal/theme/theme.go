@@ -41,18 +41,18 @@ type Theme struct {
 	Accent      lipgloss.Style // the filter mark, the text cursor, and the tag expression on the filter button
 	Cursor      lipgloss.Style // the selected row
 	Hover       lipgloss.Style // the row or button under the pointer
-	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, a session's name, a log line's message, what a key does in a hint, the filter button's label, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
+	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
 	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs or waits for, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, and a note the footer shows in place of its keys
-	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, a closed project's hollow mark, a session's ID, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
+	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, what a program reports it does, a closed project's hollow mark, a session's ID, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, and the line of the pane or the body that says more is below
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), and the mark of the row a section keeps
 	Remote      lipgloss.Style // anything living on another machine
 	Open        lipgloss.Style // a project or target that is up: plain, so colour is left to the agents
-	Running     lipgloss.Style // an agent in a turn, and a step or a check that went well
-	Idle        lipgloss.Style // an agent at rest
-	Attention   lipgloss.Style // an agent waiting for the user, errors, why a default filter being typed does not parse, a cache in its last 5 minutes, the count of agents a close would end, and a close that left projects open
-	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
+	Running     lipgloss.Style // an agent or a program in a turn, and a step or a check that went well
+	Idle        lipgloss.Style // an agent or a program at rest
+	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, why a default filter being typed does not parse, a cache in its last 5 minutes, the count of agents a close would end, and a close that left projects open
+	Warning     lipgloss.Style // an agent or a program done with a result the user has not seen, a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key
 	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint
@@ -87,7 +87,9 @@ type Glyphs struct {
 	// state in words; a project's row puts it in front of a count, and an
 	// agent's row in front of what the agent does, so there a glyph is read
 	// on its own.
-	NeedsYou string // it asked for the user and waits
+	NeedsYou string // it is blocked: it asked for the user and waits
+	Error    string // it failed and stopped
+	Done     string // it finished a piece of work the user has not seen
 	Working  string // it is in a turn
 	Idle     string // it is at rest, waiting for the next prompt
 	Unknown  string // its probe could not tell
@@ -147,13 +149,14 @@ type Glyphs struct {
 // the first line reads as punctuation (fzf draws its selection the same way).
 //
 // The unicode agent glyphs are one family: a diamond for an agent waiting on
-// the user, solid when it is blocked on an answer and hollow when it has only
-// finished its turn. A working agent's glyph is a spinner's first frame in
+// the user, solid when it is blocked on an answer, dotted when it is done
+// with a result not seen yet, and hollow when it is at rest; a cross for
+// one that failed. A working agent's glyph is a spinner's first frame in
 // every set: the rows animate it, and the header shows it still.
 var glyphSets = map[string]Glyphs{
 	"unicode": {
 		Running: "\u25cf", Stopped: "\u25cb", Cursor: "\u258c", Kept: "\u258f",
-		NeedsYou: "\u25c6", Working: "\u280b", Idle: "\u25c7", Unknown: "?",
+		NeedsYou: "\u25c6", Error: "\u2716", Done: "\u25c8", Working: "\u280b", Idle: "\u25c7", Unknown: "?",
 		Start: "\u25b6", Keep: "\u2713", Skip: "\u2715", Linked: "\u21c4",
 		Window: "\u25a1", Container: "\u25a3", Branch: "\u251c", LastBranch: "\u2514",
 		Cache: "\u26c1", More: "\u2193",
@@ -164,6 +167,8 @@ var glyphSets = map[string]Glyphs{
 		Cursor:     "\u258c", // a half block, as in the unicode set
 		Kept:       "\u258f", // a one-eighth block, as in the unicode set
 		NeedsYou:   "\uf0f3", // nf-fa-bell
+		Error:      "\uf071", // nf-fa-exclamation_triangle
+		Done:       "\uf058", // nf-fa-check_circle
 		Working:    "\u280b", // braille, the first spinner frame
 		Idle:       "\uf04c", // nf-fa-pause
 		Unknown:    "\uf128", // nf-fa-question
@@ -184,7 +189,7 @@ var glyphSets = map[string]Glyphs{
 	},
 	"ascii": {
 		Running: "*", Stopped: "-", Cursor: ">", Kept: ":",
-		NeedsYou: "!", Working: "|", Idle: ".", Unknown: "?",
+		NeedsYou: "!", Error: "X", Done: "#", Working: "|", Idle: ".", Unknown: "?",
 		Start: "+", Keep: "=", Skip: "x", Linked: "~",
 		Branch: "|", LastBranch: "`", Cache: "c", More: "v",
 	},

@@ -233,7 +233,7 @@ func TestTheRaiseDropsTheSlowTickThatWasOut(t *testing.T) {
 // the focus is back.
 func TestTheSpinnerStopsWithoutTheFocus(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	c.Probes[0].(*hosttest.FakeProbe).State.Status = revier.StatusRunning
+	c.Probes[0].(*hosttest.FakeProbe).State.Status = revier.StatusWorking
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)
 	if _, cmd := update(m, tui.Spin()); cmd == nil {
 		t.Fatal("a working agent with the focus scheduled no spin")
@@ -255,7 +255,7 @@ func TestTheSpinnerStopsWithoutTheFocus(t *testing.T) {
 // slow tick that was out.
 func TestTheFocusRegainedReadsTheMirrorAtOnce(t *testing.T) {
 	m, _, _ := listedWorld(t, 160, 30,
-		listed{project: "alpha", status: revier.StatusRunning, on: "one", screen: "first screen"})
+		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: "first screen"})
 	m = m.MirrorTicked()
 	m, _ = update(m, tea.BlurMsg{})
 	asked := m.MirrorAsked()

@@ -141,7 +141,7 @@ type Model struct {
 	frame     int                  // the spinner frame a working agent shows
 	spinning  bool                 // whether a spin tick is out, so a survey starts no second one
 
-	views    []revier.ProjectView // attention first, then config order
+	views    []revier.ProjectView // the ones that wait for the user first, then config order
 	surveyed bool                 // whether a survey has answered: the counts are real
 	attached map[revier.ProjectName][]revier.TargetRef
 	bound    map[revier.ProjectName]core.Bindings // where targets last landed, from state
@@ -1385,9 +1385,9 @@ func (m *Model) takeState() {
 	m.keep(m.core.Ledger.State())
 }
 
-// sorted puts projects needing attention first, then the running ones, and
-// otherwise keeps config order, so rows move only when a project starts, stops
-// or an agent's state changes. Running above stopped is the picker's order
+// sorted puts projects whose agents wait for the user first, then the
+// running ones, and otherwise keeps config order, so rows move only when a
+// project starts, stops or an agent's state changes. Running above stopped is the picker's order
 // (os_list_json.py sorts on it too): with ninety projects the handful that are
 // open are what a search is almost always for.
 func (m *Model) sorted(views []revier.ProjectView) []revier.ProjectView {
@@ -1408,16 +1408,27 @@ func (m *Model) sorted(views []revier.ProjectView) []revier.ProjectView {
 }
 
 // need is the group sorted puts a project in, the one that needs the user
-// most first. A query keeps its rows in these groups too (ranked).
+// most first: the groups of waits, then the projects held here, then the
+// rest. A query keeps its rows in these groups too (ranked).
 func (m *Model) need(v revier.ProjectView) int {
-	switch {
-	case v.Attention():
-		return 0
-	case m.heldHere(v):
-		return 1
-	default:
-		return 2
+	if w, ok := waitGroup(v); ok {
+		return w
 	}
+	if m.heldHere(v) {
+		return len(waitOrder)
+	}
+	return len(waitOrder) + 1
+}
+
+// waitOrder is the states that wait for the user, the most urgent first.
+var waitOrder = []revier.Status{revier.StatusBlocked, revier.StatusError, revier.StatusDone}
+
+// waitGroup is the place in waitOrder of the most urgent state among the
+// project's agents, and false when none of them waits for the user.
+func waitGroup(v revier.ProjectView) (int, bool) {
+	worst, _ := core.Worst(v.Agents)
+	i := slices.Index(waitOrder, worst.Status)
+	return i, i >= 0
 }
 
 // key routes a press. Everything the surface owns is matched here, and only
@@ -1841,7 +1852,8 @@ func (m Model) action(msg keyPress) (tea.Cmd, bool) {
 }
 
 // anySpins reports a spinner on the surface: an agent in a turn anywhere,
-// which every row that counts one draws, and so does the pane, or a close
+// which every row that counts one draws, and so does the pane, a program at
+// work, which the pane draws on its row among the Programs, or a close
 // walk that runs, whose pane draws it on the step it runs or waits for.
 // A walk ends no survey, so without it a walk where no agent works stood on
 // one frame from its first step to its last.
@@ -1857,19 +1869,26 @@ func (m Model) anySpins() bool {
 	return false
 }
 
-// working reports an agent of the project in a turn.
+// working reports an agent of the project in a turn, or a program of it at
+// work.
 func working(v revier.ProjectView) bool {
 	for _, a := range v.Agents {
-		if a.State.Status == revier.StatusRunning {
+		if a.State.Status == revier.StatusWorking {
+			return true
+		}
+	}
+	for _, p := range v.Programs {
+		if status, _ := p.Status.Status(); status == revier.StatusWorking {
 			return true
 		}
 	}
 	return false
 }
 
-// redrawSpin redraws what a spinner frame changes, and nothing else: the rows while
-// one on the screen has a working agent, the pane while its project has
-// one, and the shutdown pane alone while a close walk runs. A frame comes eight times a second, and a working agent behind the
+// redrawSpin redraws what a spinner frame changes, and nothing else: the
+// rows while one on the screen has a working agent or program, the pane
+// while its project has one, and the shutdown pane alone while a close walk
+// runs. A frame comes eight times a second, and a working agent behind the
 // filter or a dialog would otherwise rebuild the whole surface for no glyph.
 func (m *Model) redrawSpin() {
 	if m.shut.running && m.dialog == dialogShutdown {
@@ -1880,12 +1899,12 @@ func (m *Model) redrawSpin() {
 	// the pane's head carries it for the one under the cursor.
 	if m.agents.shown && m.dialog == dialogNone {
 		for _, item := range m.agents.list.VisibleItems() {
-			if it, ok := item.(agentItem); ok && it.agent.State.Status == revier.StatusRunning {
+			if it, ok := item.(agentItem); ok && it.agent.State.Status == revier.StatusWorking {
 				m.syncBody()
 				break
 			}
 		}
-		if it, ok := m.agents.selected(); ok && it.agent.State.Status == revier.StatusRunning {
+		if it, ok := m.agents.selected(); ok && it.agent.State.Status == revier.StatusWorking {
 			m.syncDetail()
 		}
 		return

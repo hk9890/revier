@@ -25,7 +25,7 @@ territory. revier is how you walk it.
 | **Panel** | One terminal of a runtime target: an agent, a shell, a tool |
 | **Tab** | The panels of one instance that share a tab mark |
 | **Agent** | A program an agent panel runs. The layout's first agent panel is the project's default agent; a named agent is declared once and opened by its name |
-| **Agent state** | What an agent panel is doing: idle, running, waiting for you, or unknown |
+| **Agent state** | What an agent panel is doing, in the words the agents send (decisions/0209): blocked, error, done, working, idle, or unknown. The first three wait for you |
 | **Session** | A recorded set: which projects were open, which of their targets, and each agent's conversation, directory and named agent |
 
 A target is reached one way: **run-or-raise it, revier's or its command's; a
@@ -94,7 +94,7 @@ restarts, because instance ids do not survive a restart.
 
 The picker and the monitor are one surface: a list of projects, sorted so
 the ones that need you come first, and a pane for the project under the
-cursor. Attention decides the order because an agent that waits for you is the
+cursor. An agent that waits for you decides the order, because it is the
 reason to open revier at all. Every command is in the
 [CLI reference](../user-guide/cli.md).
 
@@ -102,10 +102,16 @@ The agents of every project are a second list behind the key that opens the
 surface. With
 many agents across many projects the question is which agent, and the project
 list answers it one project at a time. The second list puts the working
-agents first and then orders the agents that wait for you by how soon their
-prompt cache goes cold, because a prompt to a warm cache costs the least. It
+agents first and then orders every agent out of a turn, those that wait for
+you and the idle ones alike, by how soon their prompt cache goes cold,
+because a prompt to a warm cache costs the least. It
 is a list of its own, not a mode of the project list, which would hide
 the projects it is for.
+
+A program that is no agent can report its state too: a tool run that waits for
+a yes, or a build that failed. The project's pane shows it on its panel, and no
+count, list or guard of agents holds it, because those answer which agent
+needs you, and a tool run is not one.
 
 A pane shows one agent's panel as the terminal draws it. No
 harness renders a running session for another process, and a transcript is one
@@ -155,7 +161,8 @@ the list of projects is revier's.
 - Run-or-raise for every target, both realizations
 - Toggle back to home on a second keypress
 - Attached instances through the project-scoped picker
-- Agent state for Claude Code, shown per project
+- Agent state for Claude Code, and for the agents that report their state to
+  the terminal (decisions/0210), shown per project
 - kitty as runtime and view, GNOME window control, Claude probe
 - The popup the desktop key opens: the TUI in kitty on GNOME, hidden and
   raised again

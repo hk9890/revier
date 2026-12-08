@@ -42,7 +42,7 @@ func world(t *testing.T, n int) (*hosttest.FakeRuntime, *hosttest.Fake, *core.Co
 	wm := hosttest.New("wm")
 	c := &core.Core{Runtime: rt, View: rt, Window: wm, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
 		Harness: "claude", Marker: "claude",
-		State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention, Activity: "needs a decision"},
+		State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked, Activity: "needs a decision"},
 	}}}
 	var raw []revier.Project
 	for i := 0; i < n; i++ {
@@ -313,7 +313,7 @@ func longWorld(t *testing.T, path string) (*core.Core, []core.Project) {
 	rt := hosttest.NewRuntime("rt")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
 		Harness: "claude", Marker: "claude",
-		State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning, Activity: longActivity},
+		State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: longActivity},
 	}}}
 	home := func(name string) revier.Target {
 		return revier.Target{Name: "home", Home: true, Runtime: &revier.Realization{
@@ -336,7 +336,7 @@ func longNamedWorld(t *testing.T) (*core.Core, []core.Project) {
 	rt := hosttest.NewRuntime("rt")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
 		Harness: "claude", Marker: "claude",
-		State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention, Activity: "needs a decision"},
+		State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked, Activity: "needs a decision"},
 	}}}
 	projects := core.Prepare([]revier.Project{{Name: longName, Path: "/p/x", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
@@ -1247,7 +1247,7 @@ func taggedWorldAt(t *testing.T, filter string, start revier.ProjectName) (tui.M
 	rt.Add("session:gamma", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "asking"})
 	rt.Add("session:delta", "kitty", revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "resting"})
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{
-		&hosttest.FakeProbe{Harness: "claude", Marker: "asking", State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention, Activity: "needs a decision"}},
+		&hosttest.FakeProbe{Harness: "claude", Marker: "asking", State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked, Activity: "needs a decision"}},
 		&hosttest.FakeProbe{Harness: "claude", Marker: "resting", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Activity: "done for now"}},
 	}}
 	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), start).StaticCursors())

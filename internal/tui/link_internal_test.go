@@ -173,7 +173,7 @@ func TestAHostsProjectsListTheLinkedFirstThenAsTheMainList(t *testing.T) {
 	}
 	open, asks := view("open"), view("asks")
 	open.Running = true
-	asks.Agents = []revier.AgentView{{State: revier.AgentState{Status: revier.StatusAttention}}}
+	asks.Agents = []revier.AgentView{{State: revier.AgentState{Status: revier.StatusBlocked}}}
 	rows := []remoteItem{
 		{view: view("stopped")},
 		{view: open},

@@ -31,7 +31,7 @@ Which file can hold which table:
 | `[[status]]` at `rule-left`, `rule-right`, `panel` | yes | no | no |
 | `[[status]]` at `project-line`, `project` | yes, shared with local projects only | yes | yes |
 | `[[agent]]` | yes, shared with local projects only | yes, without `key` | no |
-| `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[action]]`, `[[probe]]`, `[[machine]]` | yes | no | no |
+| `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[action]]`, `[[probe]]`, `[agent_state]`, `[[machine]]` | yes | no | no |
 
 - revier ignores an unknown key, and a table in a file that does not take it.
   `revier doctor` reports only a `[[status]]` at a rule place or at
@@ -42,7 +42,7 @@ Which file can hold which table:
   screen (alt+e), the config screen (alt+c) and the remote screen (alt+r) also
   write these files. They keep your comments.
 - Every TUI reads the files again when it gets the focus; the popup, when
-  you raise it. After you change `[ui]`, `[hosts]` or `[[probe]]` by hand,
+  you raise it. After you change `[ui]`, `[hosts]`, `[[probe]]` or `[agent_state]` by hand,
   restart the TUI.
 
 ## Project file
@@ -633,6 +633,43 @@ default = "type=work and not kind=poc"
   `revier doctor` names it. `--default-filter` fails when `default` is
   missing or does not parse.
 
+## `[agent_state]`
+
+Where the state of an agent comes from. Only in `config.toml`. It is not
+`[[agent]]`, the [named agents](#named-agents).
+
+```toml
+[agent_state]
+source = "program-status"
+apps   = ["hermes"]
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `source` | `probe` | `probe`: each agent's probe reads its state. `program-status`: an agent that reports its state to the terminal with OSC 7501 gets the state it reports. |
+| `apps` | none | More program names, as an OSC 7501 record names its program, whose records are an agent's. |
+
+With `program-status`:
+
+- A record is an agent's when its program is `claude-code`, `codex`,
+  `opencode`, `qwen-code`, `crush`, `pi`, `kimi-code`, `goose`, `mcode`
+  or a name in `apps`. Records of other programs, such as terraform, make no
+  agent: they show as a program on their panel.
+- When a panel holds several such records, a `blocked` one gives the state.
+  Else the program's main record gives it, so a part of the work that
+  finished or failed does not hide a program that works. With no main
+  record, the most urgent one gives it.
+- A panel that no probe knows, with such a record, is an agent: its harness
+  is the program's name, and its activity the record's message, else its
+  title.
+- The probe of an agent still gives all but the state: for Claude Code, its
+  conversation, its resume and its last answer.
+- An agent that sends no record, or a state word that OSC 7501 does not
+  have, keeps the state its probe reads.
+- A shell in the foreground is no agent, also when a record stays.
+
+A `source` revier does not know uses `probe`, and `revier doctor` names it.
+
 ## Statuses and probes
 
 `[[status]]` shows the output of your command on the TUI or in the GNOME
@@ -643,7 +680,8 @@ the state of an agent revier does not know: see
 ## Mistakes
 
 A mistake stops only the table, target or project it is in. An unknown
-`theme` or `glyphs` uses its default, a `trigger_key` revier cannot read
+`theme`, `glyphs` or `[agent_state]` `source` uses its default, a
+`trigger_key` revier cannot read
 stops only `revier setup`, and a `[[probe]]` without `name` or `exec` is not
 run. Two exceptions stop more:
 

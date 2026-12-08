@@ -132,7 +132,7 @@ func (s CloseStep) BusyAgents() []revier.AgentView {
 	}
 	var out []revier.AgentView
 	for _, a := range s.Agents {
-		if a.State.Status == revier.StatusRunning || a.State.Status == revier.StatusAttention {
+		if a.State.Status == revier.StatusWorking || a.State.Status == revier.StatusBlocked {
 			out = append(out, a)
 		}
 	}

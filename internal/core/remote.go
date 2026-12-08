@@ -311,6 +311,10 @@ func (c *Core) survey(ctx context.Context, host string, names []revier.ProjectNa
 //
 // The append copies the agents: two links to one project on one host are
 // handed one answer, and the survey renames each link's agents in place.
+//
+// The programs are the host's as the agents are, and nothing here reaches
+// one: each loses its ref, an instance of a host on that machine that a
+// runtime here of the same name would otherwise pass for.
 func merge(v *revier.ProjectView, a remoteAnswer) []revier.AgentView {
 	if a.err == nil && a.view.Unreachable != "" {
 		a.err = errors.New(a.view.Unreachable)
@@ -324,6 +328,10 @@ func merge(v *revier.ProjectView, a remoteAnswer) []revier.AgentView {
 	at := len(v.Agents)
 	v.Agents = append(v.Agents, a.view.Agents...)
 	added := v.Agents[at:]
+	for _, p := range a.view.Programs {
+		p.Ref = revier.TargetRef{}
+		v.Programs = append(v.Programs, p)
+	}
 	if a.view.Invalid != "" {
 		if v.Invalid != "" {
 			v.Invalid += "\n"

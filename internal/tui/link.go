@@ -113,8 +113,9 @@ func (i remoteItem) rowBuiltin() bool            { return false }
 func (i remoteItem) rowLinked() bool             { return i.linked != "" }
 
 // remoteOrder puts the projects a link here names already first, and then
-// sorts as the main list does: an agent that wants the user, then the open
-// projects, and otherwise the host's order.
+// sorts as the main list does: an agent that waits for the user, blocked,
+// failed or done in that order, then the open projects, and otherwise the
+// host's order.
 func remoteOrder(a, b remoteItem) int {
 	return cmp.Or(cmp.Compare(a.rank(), b.rank()), cmp.Compare(a.need(), b.need()))
 }
@@ -127,14 +128,13 @@ func (i remoteItem) rank() int {
 }
 
 func (i remoteItem) need() int {
-	switch {
-	case i.view.Attention():
-		return 0
-	case i.view.Held():
-		return 1
-	default:
-		return 2
+	if w, ok := waitGroup(i.view); ok {
+		return w
 	}
+	if i.view.Held() {
+		return len(waitOrder)
+	}
+	return len(waitOrder) + 1
 }
 
 // remoteHome writes a path on the host the way config.ContractHome writes one here,

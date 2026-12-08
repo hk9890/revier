@@ -4,9 +4,11 @@
 package hc_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -83,6 +85,69 @@ func TestInstancesGroupTheTerminalsByTheirInstanceLabel(t *testing.T) {
 	if named, bare := got[1], got[2]; named.Title != "scratch" || named.Ref.ID != "core1/t3" ||
 		bare.Title != "t4" || bare.Ref.ID != "core1/t4" || len(bare.Panels) != 1 || bare.Panels[0].ID != "t4" {
 		t.Errorf("by hand = %+v and %+v, want t3 titled by its name and t4 by its address", named, bare)
+	}
+}
+
+// A terminal's OSC 7501 records reach its panel unread: the root record as
+// the id "", then each record below it. A child that names no app has its
+// parent's, as kitty reports it. A terminal whose program reported nothing,
+// with no fields or null ones, carries none.
+func TestAPanelCarriesItsTerminalsProgramStatus(t *testing.T) {
+	c, sock := newCore(t)
+	c.add(&fakeTerminal{Address: "t1", State: "live", Argv: []string{"codex"},
+		Status:  json.RawMessage(`{"state": "blocked", "kind": "permission", "app": "codex", "title": "Größe", "msg": "deploy?"}`),
+		Records: json.RawMessage(`{"startup/trust": {"state": "working", "progress": 40}}`)})
+	c.add(&fakeTerminal{Address: "t2", State: "live", Argv: []string{"sh"}})
+	c.add(&fakeTerminal{Address: "t3", State: "live", Argv: []string{"sh"}, Status: json.RawMessage(`null`), Records: json.RawMessage(`null`)})
+
+	got, err := (&hc.Host{Socket: sock}).Instances(t.Context())
+	if err != nil {
+		t.Fatalf("Instances: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d instances, want t1, t2 and t3", len(got))
+	}
+	forty := 40
+	want := []revier.ProgramStatus{
+		{ID: "", State: "blocked", Kind: "permission", App: "codex", Title: "Größe", Msg: "deploy?"},
+		{ID: "startup/trust", State: "working", Progress: &forty, App: "codex"},
+	}
+	if records := got[0].Panels[0].ProgramStatus; !reflect.DeepEqual(records, want) {
+		line, _ := json.Marshal(records)
+		t.Errorf("t1 records = %s, want the blocked root and the working child", line)
+	}
+	for _, in := range got[1:] {
+		if records := in.Panels[0].ProgramStatus; records != nil {
+			t.Errorf("%s records = %+v, want none", in.Panels[0].ID, records)
+		}
+	}
+}
+
+// A record that does not decode, as one with a fraction for its progress or
+// a number for its kind, is left out of its panel alone: the listing keeps
+// every terminal, and the panel the other records.
+func TestARecordThatDoesNotDecodeFailsNoListing(t *testing.T) {
+	c, sock := newCore(t)
+	c.add(&fakeTerminal{Address: "t1", State: "live", Argv: []string{"codex"},
+		Status:  json.RawMessage(`{"state": "working", "app": "codex"}`),
+		Records: json.RawMessage(`{"a": {"state": "working", "progress": 40.5}, "b": {"state": "blocked", "kind": 3}, "c": {"state": "done"}}`)})
+	c.add(&fakeTerminal{Address: "t2", State: "live", Argv: []string{"sh"},
+		Status: json.RawMessage(`{"state": 1}`), Records: json.RawMessage(`"none"`)})
+
+	got, err := (&hc.Host{Socket: sock}).Instances(t.Context())
+	if err != nil {
+		t.Fatalf("Instances = %v, want the listing", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d instances, want t1 and t2", len(got))
+	}
+	want := []revier.ProgramStatus{{ID: "", State: "working", App: "codex"}, {ID: "c", State: "done", App: "codex"}}
+	if records := got[0].Panels[0].ProgramStatus; !reflect.DeepEqual(records, want) {
+		line, _ := json.Marshal(records)
+		t.Errorf("t1 records = %s, want the root and c", line)
+	}
+	if records := got[1].Panels[0].ProgramStatus; records != nil {
+		t.Errorf("t2 records = %+v, want none", records)
 	}
 }
 

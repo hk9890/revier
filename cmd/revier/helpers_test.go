@@ -395,6 +395,28 @@ func listApp(t *testing.T) *app {
 	return withState(t, &app{cfg: &config.Config{}, projects: []core.Project{demoProject(t), tm}, stateRoot: t.TempDir(), core: c}, &state.State{})
 }
 
+// terraformBlocked is a panel that runs terraform, which is no agent, blocked
+// on the yes its apply asks for, as its OSC 7501 record says.
+var terraformBlocked = revier.Panel{ID: "9", Kind: revier.PanelTool, Title: "terraform", Command: []string{"terraform", "apply"},
+	ProgramStatus: []revier.ProgramStatus{{State: "blocked", App: "terraform", Msg: "apply?"}}}
+
+// withTerraform adds terraformBlocked to the instance of a's runtime called
+// home, and returns that instance.
+func withTerraform(t *testing.T, a *app) revier.TargetRef {
+	t.Helper()
+	rt := a.core.Runtime.(*hosttest.FakeRuntime)
+	insts, err := rt.Instances(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(insts, func(inst revier.Instance) bool { return inst.Title == "home" })
+	if i < 0 {
+		t.Fatalf("no instance called home in %+v", insts)
+	}
+	rt.AddPanel(insts[i].Ref, terraformBlocked)
+	return insts[i].Ref
+}
+
 // appendFile adds text to the end of a project's file in the configuration
 // root the test set.
 func appendFile(t *testing.T, project, text string) {

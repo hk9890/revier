@@ -6,6 +6,45 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## Unreleased
+
+- **Action required: a probe reads a program's OSC 7501 state from
+  `program_status`, not from `vars.kitty_program_status`.** The var is
+  removed. `program_status` is a list of records, not a JSON string, so drop
+  the `fromjson` from a probe that read the var.
+- **A probe gets the OSC 7501 records under hc too.** Before, it got them
+  only under kitty.
+- **Action required: an agent's states are now the OSC 7501 words: `blocked`,
+  `error`, `done`, `working`, `idle` and `unknown`.** `attention` is now
+  `blocked`, and `running` is now `working`. Change a script that runs
+  `revier agent wait --until running` or `--until attention`, or that reads
+  a status from `revier list --json`. `--until stopped` now also ends on
+  `done` and `error`. A probe that prints `attention` or `running` still
+  works, and so does a link to a host with an older revier. A revier older
+  than this one cannot read the agents of a host that runs this one: update
+  revier on every machine you link from.
+- **Action required: `revier summary --json` counts `waiting`, `blocked`,
+  `error`, `done`, `working`, `idle` and `unknown`.** `attention` and
+  `running` are gone. `waiting` holds the agents that are `blocked`, `error`
+  or `done`. Run `revier setup install` again and log out and in, so the top
+  bar reads the new counts.
+- **The top bar's badge counts the agents that are `blocked`, `error` or
+  `done`, and its `running` count the agents that are `working`.**
+- **The TUI shows an agent that failed (`error`) or that is done with a
+  result you have not seen (`done`)** with a glyph and a count of its own. A
+  project with a blocked agent sorts first, then one with a failed agent,
+  then one with a done agent.
+- **An agent can get its state from what it reports to the terminal with
+  OSC 7501.** Set `source = "program-status"` in `[agent_state]` of
+  `config.toml`. Codex, opencode, Qwen Code, Crush, Pi, Kimi Code, Goose and
+  MiniMax Code then show their state with no probe, and Claude Code its state
+  from its reports. Add another agent with `apps`. The default, `probe`, keeps
+  the state as before.
+- **A program that is no agent shows the state it reports with OSC 7501.**
+  terraform waiting for its yes, or a build that failed, shows its state and
+  message under Programs in the TUI pane, and under `programs` in `revier
+  list --json`. It counts in no agent count.
+
 ## v0.35.0
 
 - **Action required: `revier setup install` now adds a button to the GNOME

@@ -98,14 +98,31 @@ func TestSelectWindowWithNoDefaultsAvailable(t *testing.T) {
 
 // A probe the configuration declares runs before every compiled-in probe but
 // Claude Code's: opencode's knows no state, so a probe written for the same
-// harness knows more.
+// harness knows more. With the records as the state source, the
+// program-status probe runs after it and before opencode's, and is the status
+// probe; without them there is none.
 func TestAConfiguredProbeRunsBeforeOpencode(t *testing.T) {
-	var names []string
-	for _, p := range probes(&config.Config{Probes: []config.Probe{{Name: "codex", Exec: "codex-probe"}}}) {
-		names = append(names, p.Name())
-	}
-	if got, want := strings.Join(names, " "), "claude codex opencode"; got != want {
-		t.Errorf("probes = %q, want %q", got, want)
+	declared := []config.Probe{{Name: "codex", Exec: "codex-probe"}}
+	for _, tc := range []struct {
+		source     string
+		want       string
+		wantStatus bool
+	}{
+		{"", "claude codex opencode", false},
+		{config.StateFromProbe, "claude codex opencode", false},
+		{config.StateFromProgramStatus, "claude codex program-status opencode", true},
+	} {
+		all, status := probes(&config.Config{Probes: declared, AgentState: config.AgentStateTable{Source: tc.source}})
+		var names []string
+		for _, p := range all {
+			names = append(names, p.Name())
+		}
+		if got := strings.Join(names, " "); got != tc.want {
+			t.Errorf("source %q: probes = %q, want %q", tc.source, got, tc.want)
+		}
+		if (status != nil) != tc.wantStatus || status != nil && status != all[2] {
+			t.Errorf("source %q: status probe = %v, want one: %v, the listed program-status probe", tc.source, status, tc.wantStatus)
+		}
 	}
 }
 

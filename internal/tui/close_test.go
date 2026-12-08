@@ -189,7 +189,7 @@ func TestDelOnATargetWithAnAgentAsks(t *testing.T) {
 // del on an agent closes its tab and keeps the workspace. A busy agent is
 // asked about first, an idle one closes at once.
 func TestDelClosesAnAgentsTab(t *testing.T) {
-	for _, status := range []revier.Status{revier.StatusAttention, revier.StatusIdle} {
+	for _, status := range []revier.Status{revier.StatusBlocked, revier.StatusIdle} {
 		rt, _, c, projects := world(t, 2)
 		probeOf(c).State.Status = status
 		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
@@ -197,7 +197,7 @@ func TestDelClosesAnAgentsTab(t *testing.T) {
 		m, _ = press(m, "tab")
 		m, cmd := press(m, "delete")
 		m, cmd = deliver(m, cmd)
-		if status == revier.StatusAttention {
+		if status == revier.StatusBlocked {
 			if sub := lines(m)[2]; !strings.Contains(sub, `Close claude "needs a decision" of project-01?`) {
 				t.Fatalf("subtitle = %q, want the confirm for the busy agent", sub)
 			}
@@ -225,7 +225,7 @@ func TestDelOnAnAgentThatTurnedBusyAsksFirst(t *testing.T) {
 	if cmd == nil {
 		t.Fatalf("screen = %q, want the close to run with no confirm", screen(m))
 	}
-	probeOf(c).State.Status = revier.StatusRunning
+	probeOf(c).State.Status = revier.StatusWorking
 	m, _ = deliver(m, cmd)
 	if len(rt.ClosedPanels) != 0 {
 		t.Fatalf("panels closed = %v, want none: the agent turned busy", rt.ClosedPanels)

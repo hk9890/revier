@@ -5,12 +5,35 @@ Code.
 
 ## What revier sees
 
-A probe reads each agent panel and reports one of four
-[states](concepts.md#agents): `attention`, `running`, `idle` or `unknown`.
+A probe reads each agent panel and reports one of six
+[states](concepts.md#agents): `blocked`, `error`, `done`, `working`, `idle`
+or `unknown`.
 Claude Code reports every state, its conversation and its last answer; see
-[Claude Code](integrations/claude-code.md). opencode is always `unknown`; see
-[opencode](integrations/opencode.md). For any other agent, write a probe:
+[Claude Code](integrations/claude-code.md). opencode is `unknown` unless it
+reports its state (see below); see [opencode](integrations/opencode.md). For any other agent, write a probe:
 [Agent probes](extending/probes.md).
+
+Many agents also report their state to the terminal with OSC 7501. To take
+the state from these reports, set
+[`[agent_state] source`](configuration.md#agent_state) to `program-status`.
+Then these agents get their state from their reports, under kitty 0.50 or
+later and under hc:
+
+| Agent | Reports from version |
+|---|---|
+| Claude Code | 2.1.295 |
+| Codex | 0.163.0 |
+| opencode | 2.1.0 |
+| Qwen Code | 0.26.9 |
+| Crush | 0.98.0 |
+| Pi | 1.1.0 |
+| Kimi Code | 2.4.0 |
+| Goose | 1.56.0 |
+| MiniMax Code | 0.7.2 |
+
+What each agent keeps, and how to add another one:
+[`[agent_state]`](configuration.md#agent_state).
+Inside tmux, most agents send no report.
 
 ## Drive an agent from a script
 
@@ -37,14 +60,16 @@ An agent in a window no target holds, such as a terminal you attached
 or a link's tab you moved to another window, has no address: go to it from
 the agent list.
 
-- `prompt` types one line and submits it. It refuses an agent in `attention`
-  or `unknown`, because the Enter would answer a dialog. Use `send-keys` for
-  those. When the agent is still idle after the text arrived, it warns and
+- `prompt` types one line and submits it. It refuses an agent that is
+  `blocked` or `unknown`, because the Enter would answer a dialog. Use
+  `send-keys` for those. When the agent is still at rest (`idle`, `done` or
+  `error`) after the text arrived, it warns and
   exits [`7`](cli.md#exit-codes), so a `prompt && wait` chain stops there.
   When the agent exits instead, it says so and exits `1`.
-- `wait --until` takes `idle`, `running`, `attention`, or `stopped` (idle or
-  attention: the turn stopped, the agent did not exit). Claude Code reports
-  `running` while a background task its turn started still runs, so
+- `wait --until` takes a state, `idle`, `working`, `done`, `error` or
+  `blocked`, or `stopped`: `idle`, `done`, `error` or `blocked`, the turn
+  stopped and the agent did not exit. `unknown` does not end it. Claude Code
+  reports `working` while a background task its turn started still runs, so
   `stopped` waits for that task to end too: give such a wait a `--timeout`,
   and read the screen when it runs out. A `--timeout` that
   runs out has its own [exit code](cli.md#exit-codes), so a script can tell a
@@ -105,7 +130,7 @@ beside the workspace's own, such as one `agent new` opened, closes with its
 whole tab, the shell beside it included. An agent in the workspace's own tab
 closes as its panel alone, and the shell there stays. The command prints
 which of the two it did. It refuses while an agent in what it closes, any
-agent of that tab, is `running` or in `attention`, unless you give
+agent of that tab, is `working` or `blocked`, unless you give
 `--force`. It saves no session.
 
 ## Resume an agent

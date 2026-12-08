@@ -22,6 +22,7 @@ func configured(t *testing.T) *core.Core {
 		View:        hosttest.NewRuntime("view"),
 		Window:      hosttest.New("wm"),
 		Probes:      []revier.AgentProbe{hosttest.NewResumableProbe("claude", "claude")},
+		StatusProbe: hosttest.TitleProbe{Harness: "records"},
 		Served:      hosttest.New("served"),
 		Self:        func(revier.Panel) bool { return false },
 		Run:         func(context.Context, []string, string) error { return nil },

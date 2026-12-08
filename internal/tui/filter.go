@@ -54,7 +54,7 @@ func showsUnder(f core.Filter, kept []revier.ProjectName, v revier.ProjectView) 
 	if f.Holds(v.Project.Tags) {
 		return true, false
 	}
-	return v.Attention() || slices.Contains(kept, v.Project.Name), true
+	return v.WaitsForYou() || slices.Contains(kept, v.Project.Name), true
 }
 
 // keepListed lists the project called name whatever the filter says, until

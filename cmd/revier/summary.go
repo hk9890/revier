@@ -29,8 +29,8 @@ const summaryWait = 10 * time.Second
 // command.
 var runPanel = statusrun.Run
 
-// summary is what `revier summary` prints: how many agents here are in each
-// state, and the panel's status. Panel is nil when config.toml has no status
+// summary is what `revier summary` prints: how many agents here wait for
+// you and are in each state, and the panel's status. Panel is nil when config.toml has no status
 // there. Error is why the counts may leave agents out: a host here that did
 // not list, or the summary's wait that ran out; it is left out when there is
 // none.
@@ -40,11 +40,17 @@ type summary struct {
 	Error  string        `json:"error,omitempty"`
 }
 
+// agentCounts holds an agent in its state's count, and in Waiting as well
+// when its state waits for you (revier.Status.WaitsForYou): the top bar's
+// "waiting for you" count, beside Working, its "running" count.
 type agentCounts struct {
-	Attention int `json:"attention"`
-	Running   int `json:"running"`
-	Idle      int `json:"idle"`
-	Unknown   int `json:"unknown"`
+	Waiting int `json:"waiting"`
+	Blocked int `json:"blocked"`
+	Error   int `json:"error"`
+	Done    int `json:"done"`
+	Working int `json:"working"`
+	Idle    int `json:"idle"`
+	Unknown int `json:"unknown"`
 }
 
 // panelSummary is the panel status's last good answer. Stale is a run since
@@ -118,11 +124,18 @@ func countAgents(views []revier.ProjectView) agentCounts {
 	var c agentCounts
 	for _, v := range views {
 		for _, ag := range v.Agents {
+			if ag.State.Status.WaitsForYou() {
+				c.Waiting++
+			}
 			switch ag.State.Status {
-			case revier.StatusAttention:
-				c.Attention++
-			case revier.StatusRunning:
-				c.Running++
+			case revier.StatusBlocked:
+				c.Blocked++
+			case revier.StatusError:
+				c.Error++
+			case revier.StatusDone:
+				c.Done++
+			case revier.StatusWorking:
+				c.Working++
 			case revier.StatusIdle:
 				c.Idle++
 			default:
@@ -135,7 +148,8 @@ func countAgents(views []revier.ProjectView) agentCounts {
 
 func printAgentSummary(out io.Writer, s summary) error {
 	a := s.Agents
-	if _, err := fmt.Fprintf(out, "attention %d  running %d  idle %d  unknown %d\n", a.Attention, a.Running, a.Idle, a.Unknown); err != nil {
+	if _, err := fmt.Fprintf(out, "waiting %d (blocked %d  error %d  done %d)  working %d  idle %d  unknown %d\n",
+		a.Waiting, a.Blocked, a.Error, a.Done, a.Working, a.Idle, a.Unknown); err != nil {
 		return err
 	}
 	if s.Panel == nil {

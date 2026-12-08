@@ -22,8 +22,8 @@ func TestTheAgentListFiltersAndHandsBackWithNoRootModel(t *testing.T) {
 		}
 	}
 	views := []revier.ProjectView{
-		{Project: revier.Project{Name: "alpha"}, Agents: []revier.AgentView{agent("1", "writing tests", revier.StatusRunning)}},
-		{Project: revier.Project{Name: "beta"}, Agents: []revier.AgentView{agent("2", "asks which branch", revier.StatusAttention)}},
+		{Project: revier.Project{Name: "alpha"}, Agents: []revier.AgentView{agent("1", "writing tests", revier.StatusWorking)}},
+		{Project: revier.Project{Name: "beta"}, Agents: []revier.AgentView{agent("2", "asks which branch", revier.StatusBlocked)}},
 	}
 
 	th := theme.Default()
@@ -33,7 +33,7 @@ func TestTheAgentListFiltersAndHandsBackWithNoRootModel(t *testing.T) {
 	if it, ok := al.selected(); !ok || it.project.Name != "alpha" {
 		t.Fatalf("selected = %+v, want the working agent, which the list puts first", it)
 	}
-	if got := al.totals(); got[revier.StatusRunning] != 1 || got[revier.StatusAttention] != 1 {
+	if got := al.totals(); got[revier.StatusWorking] != 1 || got[revier.StatusBlocked] != 1 {
 		t.Errorf("totals = %v, want one agent in each state", got)
 	}
 

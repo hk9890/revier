@@ -19,11 +19,11 @@ import (
 // nothing above the projects that are open here.
 func TestALinkNothingHereHoldsSortsBelowTheOpenProjects(t *testing.T) {
 	rt, _, _, local := world(t, 3) // project-02 is open
-	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusAttention))
+	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusBlocked))
 	c := &core.Core{Runtime: rt, View: rt, Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote},
 		Probes: []revier.AgentProbe{&hosttest.FakeProbe{
 			Harness: "claude", Marker: "claude",
-			State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning},
+			State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking},
 		}}}
 	projects := append(remoteOnDisk(t, "alpha"), local...)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
@@ -40,12 +40,12 @@ func TestALinkNothingHereHoldsSortsBelowTheOpenProjects(t *testing.T) {
 // the host, and the pane names the host. The agent is in a panel here, so
 // the row is one the user can act on.
 func TestARemoteProjectShowsItsHostsAgent(t *testing.T) {
-	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusAttention))
+	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusBlocked))
 	c := &core.Core{Runtime: openHere("alpha"), Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
 	m := resize(refreshed(t, c, remoteOnDisk(t, "alpha"), stateWith(t, nil), nil), 80, 20)
 
 	if row := rows(m)[0]; !strings.Contains(row, theme.Default().Glyphs.NeedsYou+" 1") {
-		t.Errorf("row = %q, want the host's attention", row)
+		t.Errorf("row = %q, want the host's blocked agent", row)
 	}
 	if body := pane(resize(m, 140, 30)); !strings.Contains(body, "buildbox") {
 		t.Errorf("pane = %q, want the host named", body)
@@ -57,7 +57,7 @@ func TestARemoteProjectShowsItsHostsAgent(t *testing.T) {
 // machine, and no panel here shows those: the row would otherwise count an
 // agent that Enter cannot reach, in a project the same row calls closed.
 func TestALinkNothingHereHoldsCountsNoAgent(t *testing.T) {
-	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusAttention))
+	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusBlocked))
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
 	m := resize(refreshed(t, c, remoteOnDisk(t, "alpha"), stateWith(t, nil), nil), 80, 20)
 

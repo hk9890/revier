@@ -127,7 +127,7 @@ func TestAgentCloseInTheWorkspacesOwnTabClosesTheAgentPanelAlone(t *testing.T) {
 
 // A busy agent is refused and nothing closes; --force closes it.
 func TestAgentCloseRefusesABusyAgentUnlessForced(t *testing.T) {
-	for _, status := range []revier.Status{revier.StatusRunning, revier.StatusAttention} {
+	for _, status := range []revier.Status{revier.StatusWorking, revier.StatusBlocked} {
 		a, rt := agentDesktop(t, status)
 
 		out, err := closeAgent(a, "demo:home:3", false)

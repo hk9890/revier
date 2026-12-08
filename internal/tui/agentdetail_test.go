@@ -65,13 +65,13 @@ func unsaidWorld(t *testing.T, width, height int, agents ...shownAgent) (tui.Mod
 }
 
 // The pane mirrors an agent's panel without the cursor going there: of the
-// agents that wait for the user, asking or at rest alike, the one whose cache
-// goes cold soonest, and a working one only when none waits.
+// agents at rest, blocked or idle alike, the one whose cache goes cold
+// soonest, and a working one only when none is at rest.
 func TestTheAgentWhoseCacheGoesColdFirstIsMirrored(t *testing.T) {
 	now := time.Now()
 	m, _, _ := shownWorld(t, 140, 30,
-		shownAgent{status: revier.StatusAttention, cache: now.Add(50 * time.Minute), screen: "merge now or wait?"},
-		shownAgent{status: revier.StatusRunning, screen: "still at it"},
+		shownAgent{status: revier.StatusBlocked, cache: now.Add(50 * time.Minute), screen: "merge now or wait?"},
+		shownAgent{status: revier.StatusWorking, screen: "still at it"},
 		shownAgent{status: revier.StatusIdle, cache: now.Add(10 * time.Minute), screen: "resting now"})
 	body := pane(m)
 	if !strings.Contains(body, "Screen") || !strings.Contains(body, "resting now") {
@@ -82,7 +82,7 @@ func TestTheAgentWhoseCacheGoesColdFirstIsMirrored(t *testing.T) {
 	}
 
 	m, _, _ = shownWorld(t, 140, 30,
-		shownAgent{status: revier.StatusRunning, screen: "still at it"},
+		shownAgent{status: revier.StatusWorking, screen: "still at it"},
 		shownAgent{status: revier.StatusIdle, screen: "resting now"})
 	if body := pane(m); !strings.Contains(body, "resting now") {
 		t.Errorf("pane = %q, want the agent at rest before the working one", body)
@@ -154,8 +154,8 @@ func TestAmongEqualsTheAgentThatSpokeLastIsMirrored(t *testing.T) {
 func TestAmongWorkingAgentsTheOneThatSpokeLastIsMirrored(t *testing.T) {
 	now := time.Now()
 	m, _, _ := shownWorld(t, 140, 30,
-		shownAgent{status: revier.StatusRunning, screen: "older worker", at: now.Add(-time.Hour)},
-		shownAgent{status: revier.StatusRunning, screen: "newer worker", at: now.Add(-time.Minute)})
+		shownAgent{status: revier.StatusWorking, screen: "older worker", at: now.Add(-time.Hour)},
+		shownAgent{status: revier.StatusWorking, screen: "newer worker", at: now.Add(-time.Minute)})
 	if body := pane(m); !strings.Contains(body, "newer worker") || strings.Contains(body, "older worker") {
 		t.Errorf("pane = %q, want the working agent that spoke last", body)
 	}
@@ -179,9 +179,9 @@ func TestAnAgentThatSpeaksDoesNotTakeTheMirrorFromItsEqual(t *testing.T) {
 // takes the mirror: one that comes to wait for the user, from one at work.
 func TestAnAgentThatComesToNeedYouTakesTheMirror(t *testing.T) {
 	m, _, fakes := shownWorld(t, 140, 30,
-		shownAgent{status: revier.StatusRunning, screen: "first agent's screen"},
+		shownAgent{status: revier.StatusWorking, screen: "first agent's screen"},
 		shownAgent{status: revier.StatusUnknown, screen: "second agent's screen"})
-	fakes[1].State.Status = revier.StatusAttention
+	fakes[1].State.Status = revier.StatusBlocked
 	m = survey(m).Said().Mirrored()
 	if body := pane(m); !strings.Contains(body, "second agent's screen") || strings.Contains(body, "first agent's screen") {
 		t.Errorf("pane = %q, want the agent that needs the user", body)
@@ -274,8 +274,8 @@ func TestAnUnknownAgentsPaneNamesTheLogsKey(t *testing.T) {
 // spoke decides nothing.
 func TestTheOneAgentMostWorthALookIsMirroredAtOnce(t *testing.T) {
 	m, _, _ := unsaidWorld(t, 140, 30,
-		shownAgent{status: revier.StatusRunning, screen: "still at it"},
-		shownAgent{status: revier.StatusAttention, screen: "merge now or wait?"})
+		shownAgent{status: revier.StatusWorking, screen: "still at it"},
+		shownAgent{status: revier.StatusBlocked, screen: "merge now or wait?"})
 	if body := pane(m.Mirrored()); !strings.Contains(body, "merge now or wait?") {
 		t.Errorf("pane = %q, want the agent that needs the user before any answer", body)
 	}
@@ -286,7 +286,7 @@ func TestTheOneAgentMostWorthALookIsMirroredAtOnce(t *testing.T) {
 // forward leaves the chosen one mirrored.
 func TestMovingTheAgentCursorChoosesThatAgent(t *testing.T) {
 	m, _, fakes := shownWorld(t, 140, 30,
-		shownAgent{status: revier.StatusRunning, screen: "first agent's screen"},
+		shownAgent{status: revier.StatusWorking, screen: "first agent's screen"},
 		shownAgent{status: revier.StatusIdle, screen: "second agent's screen"})
 	m, _ = press(m, "tab")
 	if row := paneCursor(m); !strings.Contains(row, "agent-1") {
@@ -297,7 +297,7 @@ func TestMovingTheAgentCursorChoosesThatAgent(t *testing.T) {
 	if body := pane(m); !strings.Contains(body, "first agent's screen") || strings.Contains(body, "second agent's screen") {
 		t.Fatalf("pane = %q after up, want the agent moved to", body)
 	}
-	fakes[1].State.Status = revier.StatusAttention
+	fakes[1].State.Status = revier.StatusBlocked
 	m = survey(m).Said().Mirrored()
 	if body := pane(m); !strings.Contains(body, "first agent's screen") {
 		t.Errorf("pane = %q after a survey, want the chosen agent still mirrored", body)
@@ -308,7 +308,7 @@ func TestMovingTheAgentCursorChoosesThatAgent(t *testing.T) {
 // pending, and not over the screen of the agent the cursor left.
 func TestTheScreenOfTheAgentThePaneCursorLeftIsNotShownUnderTheNext(t *testing.T) {
 	m, _, _ := shownWorld(t, 140, 30,
-		shownAgent{status: revier.StatusRunning, screen: "first agent's screen"},
+		shownAgent{status: revier.StatusWorking, screen: "first agent's screen"},
 		shownAgent{status: revier.StatusIdle, screen: "second agent's screen"})
 	m, _ = press(m, "tab")
 	m, _ = press(m, "up")
@@ -403,7 +403,7 @@ func TestAWidePaneLaysTheMirrorBesideTheFacts(t *testing.T) {
 func TestTheWheelOverTheFactsBesideTheMirrorScrollsThePane(t *testing.T) {
 	agents := make([]shownAgent, 8)
 	for i := range agents {
-		agents[i] = shownAgent{status: revier.StatusRunning, screen: "at work"}
+		agents[i] = shownAgent{status: revier.StatusWorking, screen: "at work"}
 	}
 	agents[0].status = revier.StatusIdle
 	m, _, _ := shownWorld(t, 300, 12, agents...)

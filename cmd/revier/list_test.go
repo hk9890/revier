@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -35,6 +36,25 @@ func TestListMatchIsTheProjectsAWordFinds(t *testing.T) {
 	}
 	if len(views) != 1 || views[0].Project.Name != "demo" || len(views[0].Agents) != 1 {
 		t.Errorf("list --json --match dtop = %+v, want demo's view with its agent", views)
+	}
+}
+
+// The JSON carries a program that is no agent on its panel, with its most
+// urgent record, and not among the agents.
+func TestListJSONCarriesTheStatusOfAProgramThatIsNoAgent(t *testing.T) {
+	a := listApp(t)
+	home := withTerraform(t, a)
+	out := output(t, a, func() error { return cmdList(t.Context(), a, []string{"--json", "demo"}) })
+	var views []revier.ProjectView
+	if err := json.Unmarshal([]byte(out), &views); err != nil {
+		t.Fatal(err)
+	}
+	want := []revier.ProgramView{{Panel: terraformBlocked.ID, Ref: home, Status: terraformBlocked.ProgramStatus[0], Program: "terraform"}}
+	if len(views) != 1 || !reflect.DeepEqual(views[0].Programs, want) {
+		t.Fatalf("list --json = %+v, want demo with programs %+v", views, want)
+	}
+	if agents := views[0].Agents; len(agents) != 1 || agents[0].Panel == terraformBlocked.ID {
+		t.Errorf("agents = %+v, want the claude panel alone", agents)
 	}
 }
 
@@ -117,7 +137,7 @@ func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 	link := revier.Project{Name: "far", Remote: &revier.Link{Host: "buildbox", Project: "far"}}
 	views := []revier.ProjectView{
 		{Project: revier.Project{Name: "demo"}, Running: true, Agents: []revier.AgentView{
-			{Panel: "7", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning, Activity: "tests", Name: "dynatui-94"}},
+			{Panel: "7", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: "tests", Name: "dynatui-94"}},
 			{Panel: "8", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Dir: "/x/demo/wt"}},
 		}},
 		{Project: link, Running: true, Agents: []revier.AgentView{

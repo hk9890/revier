@@ -98,7 +98,7 @@ func (m Model) helpSections() []helpSection {
 		}},
 		{title: "Agents", entries: []helpEntry{
 			{key: "enter", desc: "go to the agent's tab"},
-			{key: k.Close.Help().Key, desc: "close the agent's tab; asks first when it works or waits for you"},
+			{key: k.Close.Help().Key, desc: "close the agent's tab; asks first when it works or waits for an answer"},
 			{key: "type", desc: "filter the agents"},
 			{key: "esc", desc: barBack + "clear the filter, or back to the projects"},
 		}},
@@ -110,7 +110,7 @@ func (m Model) helpSections() []helpSection {
 		{title: "Agent list", entries: []helpEntry{
 			{key: m.switchKey(), desc: "switch between the projects and the agents of every project"},
 			{key: "enter", desc: "go to the agent's tab"},
-			{key: k.Close.Help().Key, desc: "close the agent's tab; asks first when it works or waits for you"},
+			{key: k.Close.Help().Key, desc: "close the agent's tab; asks first when it works or waits for an answer"},
 			{key: "type", desc: "filter the agents, by what each is on and by its project"},
 			{key: "wheel", desc: "over the agent's screen, scroll back through it"},
 			{key: "esc", desc: barBack + "clear the filter, or " + m.leaveWord()},

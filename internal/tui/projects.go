@@ -199,7 +199,7 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// The agent column keeps the room for every state's count before a path
 	// gets more (projectColumn): a column sized to the worst state alone would
 	// hide the other agents, and the totals over it would count one state of
-	// four.
+	// six.
 	// Below that the agent column shrinks, to the worst state's count, and
 	// keeps that at every width: it is how a row says it needs you. Where
 	// it starts is agentGeometry's to say, so the rule's totals stand in the
@@ -284,18 +284,21 @@ func cursorBar(th theme.Theme, cur, sel bool, style func(lipgloss.Style) lipglos
 	return style(th.Path).Render(" ")
 }
 
-// The table's measures: the gap between its columns, the digits an agent
-// count is padded to, the most the agent column takes, the most the project
-// column asks for, and the most of it a name takes. The agent column has what
-// the counts of all four states need. The project column asks for its widest
+// The table's measures: the gap between its columns, the gap between two
+// slots of the agent column, the digits an agent count is padded to, the
+// most the agent column takes, the most the project column asks for, and the
+// most of it a name takes. The agent column has what the counts of all six
+// states need, and its slots stand closer than the columns, so the six fit
+// beside the least project column on the narrowest list a pane leaves. The project column asks for its widest
 // name or path up to a width that holds most paths, and a name longer than its
 // cap is cut so its row alone pays for it. A row leaves the last column free
 // before the pane's border, as the rule over it does.
 const (
 	rowMargin       = 1
 	gridGap         = 2
+	slotGap         = 1
 	countWidth      = 2
-	maxAgentWidth   = 24
+	maxAgentWidth   = 30
 	maxProjectWidth = 48
 	maxNameWidth    = 32
 )
@@ -330,7 +333,7 @@ func rowIndent(th theme.Theme) int {
 
 // projectColumn is the width the project column asks for: the widest name
 // or path on the list, within its cap. Where any row has an agent it leaves
-// the agent column the room of all four states' slots, whichever states the
+// the agent column the room of all six states' slots, whichever states the
 // agents are in now: a column sized to the states of the moment moved the
 // counts and cut the paths anew each time one agent changed state. A path
 // wider than what is left is cut in the middle, which keeps the directory
@@ -365,7 +368,7 @@ const minProjectWidth = 16
 // count can have two digits.
 func countsWidth(th theme.Theme) int {
 	slot := statusGlyphWidth(th) + 1 + countWidth
-	return len(statusOrder)*(slot+gridGap) - gridGap
+	return len(statusOrder)*(slot+slotGap) - slotGap
 }
 
 // statusGlyphWidth is the widest of the states' glyphs: a slot holds any.
@@ -433,14 +436,15 @@ type agentPiece struct {
 }
 
 // render draws a piece: the glyph in its state's colour, and the digits grey,
-// but for an agent that needs you, whose count is as loud as its bell. With
+// but for agents that wait for you (revier.Status.WaitsForYou), whose count
+// is as loud as its glyph. With
 // seventeen agents at rest the digits in sky were half the colour on the
 // screen, and the one red count had to be found among them. style is the
 // row's own.
 func (p agentPiece) render(th theme.Theme, style func(lipgloss.Style) lipgloss.Style) string {
 	glyph := statusGlyph(th, p.status)
 	digits := th.Count
-	if p.status == revier.StatusAttention {
+	if p.status.WaitsForYou() {
 		digits = statusStyle(th, p.status)
 	}
 	if !strings.HasPrefix(p.text, glyph) {
@@ -473,7 +477,7 @@ func agentPieces(th theme.Theme, counts map[revier.Status]int, room int) []agent
 		for i := len(statusOrder) - 1; i >= 0; i-- {
 			if s := statusOrder[i]; counts[s] > 0 {
 				full = append(full, agentPiece{
-					at:     (len(statusOrder) - 1 - i) * (slot + gridGap),
+					at:     (len(statusOrder) - 1 - i) * (slot + slotGap),
 					text:   fmt.Sprintf("%s %d", statusGlyph(th, s), counts[s]),
 					status: s,
 				})
@@ -514,15 +518,22 @@ func agentColumn(th theme.Theme, pieces []agentPiece, from int, style func(lipgl
 // statusOrder is every agent state, the one closest to needing you first. A
 // row's counts and the rule's totals read in the same order, so a glyph means
 // the same thing wherever it is.
-var statusOrder = []revier.Status{revier.StatusAttention, revier.StatusRunning, revier.StatusIdle, revier.StatusUnknown}
+var statusOrder = []revier.Status{
+	revier.StatusBlocked, revier.StatusError, revier.StatusDone,
+	revier.StatusWorking, revier.StatusIdle, revier.StatusUnknown,
+}
 
 // statusGlyph is the state's glyph alone, for a row's counts, which have no
 // room for its words, and for an agent's row.
 func statusGlyph(th theme.Theme, s revier.Status) string {
 	switch s {
-	case revier.StatusAttention:
+	case revier.StatusBlocked:
 		return th.Glyphs.NeedsYou
-	case revier.StatusRunning:
+	case revier.StatusError:
+		return th.Glyphs.Error
+	case revier.StatusDone:
+		return th.Glyphs.Done
+	case revier.StatusWorking:
 		return th.Glyphs.Working
 	case revier.StatusIdle:
 		return th.Glyphs.Idle
@@ -532,15 +543,18 @@ func statusGlyph(th theme.Theme, s revier.Status) string {
 }
 
 // statusLabel is an agent state as the surface says it: its glyph and a word
-// for the person reading, not the name the JSON carries. "attention" was a
+// for the person reading, not the name the JSON carries. "blocked" is a
 // field value; "needs you" is what it means, and what the header says.
-// "working" and not "running", because running is what a project is when it
-// is open, and the two sat on one row.
+// "failed" says what the agent did, where "error" reads as revier's own.
 func statusLabel(th theme.Theme, s revier.Status) string {
 	switch s {
-	case revier.StatusAttention:
+	case revier.StatusBlocked:
 		return statusGlyph(th, s) + " needs you"
-	case revier.StatusRunning:
+	case revier.StatusError:
+		return statusGlyph(th, s) + " failed"
+	case revier.StatusDone:
+		return statusGlyph(th, s) + " done"
+	case revier.StatusWorking:
 		return statusGlyph(th, s) + " working"
 	case revier.StatusIdle:
 		return statusGlyph(th, s) + " idle"
@@ -553,9 +567,11 @@ func statusLabel(th theme.Theme, s revier.Status) string {
 // the row and in the pane. A count's digits are grey (agentPiece.render).
 func statusStyle(th theme.Theme, s revier.Status) lipgloss.Style {
 	switch s {
-	case revier.StatusAttention:
+	case revier.StatusBlocked, revier.StatusError:
 		return th.Attention
-	case revier.StatusRunning:
+	case revier.StatusDone:
+		return th.Warning
+	case revier.StatusWorking:
 		return th.Running
 	case revier.StatusIdle:
 		return th.Idle

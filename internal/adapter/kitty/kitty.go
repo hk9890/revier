@@ -96,16 +96,6 @@ const workspaceName = "revier-kitty"
 // is no panel variable, and a listing leaves it out.
 const openVar = "REVIER_KITTY_OPEN"
 
-// programStatusVar is the panel variable that carries the window's OSC 7501
-// records, kitty's program_status, as the JSON list kitty reports, from kitty
-// 0.50 (read from kitty 0.50.0's protocol docs; not run against a live
-// kitty). The records name a program, not an agent, so the host passes them
-// on unread and a probe says what they mean. A user var of the same name is
-// dropped, so the var holds only what kitty reports. A
-// probe gets no socket, which would hand it all of kitty's remote control, and
-// the host has no built-in mapping until a second agent sends the records.
-const programStatusVar = "kitty_program_status"
-
 // runtimeDir is the directory that is the user's alone, and "" when the
 // environment names none. A relative path names none: kitty resolves one
 // under the temporary directory, which every user can enter.
@@ -198,7 +188,25 @@ type window struct {
 	UserVars   map[string]string `json:"user_vars"`
 	CWD        string            `json:"cwd"`
 	Foreground []process         `json:"foreground_processes"`
-	Status     json.RawMessage   `json:"program_status"`
+	// Status is the window's OSC 7501 records, decoded one by one in
+	// programStatusOf: a record in a shape this host does not read must not
+	// fail the listing of every window.
+	Status json.RawMessage `json:"program_status"`
+}
+
+// programStatus is one of a window's OSC 7501 records, as kitty reports them
+// from 0.50, its app inherited. kitty sends null for no kind and for no
+// progress, and "" for no msg and no title (verified on kitty 0.51.1). The host passes
+// them on unread, and the program-status probe reads the records of agent
+// apps (decisions/0210).
+type programStatus struct {
+	ID       string `json:"id"`
+	State    string `json:"state"`
+	Kind     string `json:"kind"`
+	Progress *int   `json:"progress"`
+	App      string `json:"app"`
+	Title    string `json:"title"`
+	Msg      string `json:"msg"`
 }
 
 type process struct {
@@ -531,33 +539,42 @@ func panelOf(w window, parent func(pid int) (int, bool)) revier.Panel {
 	}
 	vars := maps.Clone(w.UserVars)
 	delete(vars, openVar)
-	delete(vars, programStatusVar)
-	if records := programStatus(w.Status); records != "" {
-		if vars == nil {
-			vars = map[string]string{}
-		}
-		vars[programStatusVar] = records
-	}
 	return revier.Panel{
-		ID:      revier.PanelID(strconv.Itoa(w.ID)),
-		Kind:    kind,
-		Title:   w.Title,
-		Vars:    vars,
-		PID:     pid,
-		Command: cmd,
-		Dir:     dirOf(w, pid),
+		ID:            revier.PanelID(strconv.Itoa(w.ID)),
+		Kind:          kind,
+		Title:         w.Title,
+		Vars:          vars,
+		PID:           pid,
+		Command:       cmd,
+		Dir:           dirOf(w, pid),
+		ProgramStatus: programStatusOf(w.Status),
 	}
 }
 
-// programStatus is the window's OSC 7501 records as one line of JSON, and ""
-// when kitty reports none: a kitty before 0.50 has no such field.
-func programStatus(raw json.RawMessage) string {
+// programStatusOf is the window's records as the panel carries them, and
+// none when kitty reports none: a kitty before 0.50 has no such field. A
+// record that does not decode is left out, and the others stay.
+func programStatusOf(raw json.RawMessage) []revier.ProgramStatus {
 	var records []json.RawMessage
-	if json.Unmarshal(raw, &records) != nil || len(records) == 0 {
-		return ""
+	if json.Unmarshal(raw, &records) != nil {
+		return nil
 	}
-	line, _ := json.Marshal(records)
-	return string(line)
+	var out []revier.ProgramStatus
+	for _, one := range records {
+		var r programStatus
+		if json.Unmarshal(one, &r) != nil {
+			continue
+		}
+		// kitty 0.50.0's docs gave -1 for no progress, as later ones give
+		// null.
+		if r.Progress != nil && *r.Progress < 0 {
+			r.Progress = nil
+		}
+		out = append(out, revier.ProgramStatus{
+			ID: r.ID, State: r.State, Kind: r.Kind, Progress: r.Progress, App: r.App, Title: r.Title, Msg: r.Msg,
+		})
+	}
+	return out
 }
 
 // dirOf is the directory of the panel's process, as --cwd=current takes it

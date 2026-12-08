@@ -19,7 +19,7 @@ in full.
 | `revier` | The TUI. See [The TUI](tui.md). |
 | `revier popup` | The TUI in a kitty window of its own. |
 | `revier list` | Print every project, its state, agents and targets. |
-| `revier summary` | Print how many of this machine's agents wait for you, run, are idle or unknown, and the answer of the `panel` status: what the GNOME [top-bar button](integrations/gnome.md#the-top-bar-button) shows. |
+| `revier summary` | Print how many of this machine's agents wait for you (blocked, error or done), work, are idle or unknown, and the answer of the `panel` status: what the GNOME [top-bar button](integrations/gnome.md#the-top-bar-button) shows. |
 | `revier tag` | Set, remove or print the tags of a project, or of every project `-t` or `--match` selects. See [Tag projects](projects.md#tag-projects). |
 | `revier tags` | Print every tag in use or described in [`tags.md`](configuration.md#tagsmd), the projects that carry each, and its description. |
 | `revier tags doc` | Print `tags.md`. |
@@ -77,7 +77,7 @@ doctor` says why), `?` its host did not answer.
 | `4` | `revier setup install` or `uninstall`: some key, rule or the top-bar button is not as asked, or install skipped a part this machine does not have, such as the button where GNOME's settings switch off your extensions. |
 | `5` | `revier each`: the command failed in at least one project. |
 | `6` | `revier assist`: `claude` is not on `PATH`. |
-| `7` | `revier agent prompt`: the text was delivered, but the agent was still idle when revier stopped watching. Check the panel before you prompt again. |
+| `7` | `revier agent prompt`: the text was delivered, but the agent was still at rest (`idle`, `done` or `error`) when revier stopped watching. Check the panel before you prompt again. |
 | other | `revier run` passes on the action's own exit status. |
 
 ## Environment variables

@@ -496,9 +496,9 @@ while IFS= read -r line; do
 done
 `
 
-// askerProbe reports attention for a panel whose title says it is waiting.
+// askerProbe reports blocked for a panel whose title says it is waiting.
 const askerProbe = `#!/bin/sh
-case "$(cat)" in *Waiting*) echo '{"status":"attention"}' ;; *) echo '{"status":"idle"}' ;; esac
+case "$(cat)" in *Waiting*) echo '{"status":"blocked"}' ;; *) echo '{"status":"idle"}' ;; esac
 `
 
 // The agent writes the arguments it was started with beside itself, which is

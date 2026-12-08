@@ -155,6 +155,25 @@ func TestDoctorReportsConfigProblemsUnderTheirFile(t *testing.T) {
 	}
 }
 
+// An [agent_state] source that is neither value is reported under
+// config.toml, and the probe stays the source.
+func TestDoctorReportsAnUnknownAgentStateSource(t *testing.T) {
+	root := configRoot(t, "", map[string]string{"sound.toml": sound})
+	if err := os.WriteFile(config.File(root), []byte("[agent_state]\nsource = \"records\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var out strings.Builder
+	if err := cmdDoctor(&out, nil); err != (problemsFound{files: 1}) {
+		t.Fatalf("err = %v, want the silent non-zero end for 1 file", err)
+	}
+	for _, want := range []string{"config.toml", "agent_state.source", `"records"`, `"probe" is used`} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("report should contain %q:\n%s", want, out.String())
+		}
+	}
+}
+
 // A refused [[status]] table is reported under the file that writes it, and
 // so is a pane status a project changes that still runs nothing: doctor is
 // where both are read (decisions/0085).

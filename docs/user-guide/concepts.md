@@ -129,19 +129,31 @@ window. A workspace holds tabs, and a tab holds panels. A panel is one pane: an 
 
 An agent is a panel that runs a coding agent. The **harness** is the agent
 program, such as Claude Code or opencode. A **probe** knows one harness and
-reads its state:
+reads its state. The states are the words of the Program Status Protocol
+(OSC 7501), which many agents send, and `unknown`. They are listed most
+urgent first, and the TUI sorts by that order:
 
 | State | In the TUI | Glyph: nerd, unicode, ascii | Means |
 |---|---|---|---|
-| `attention` | needs you, red | bell, `◆`, `!` | The agent asked a question or a permission, and waits for you. |
-| `running` | working, green | spinner, `⠋`, `\|` | The agent is in a turn. |
-| `idle` | idle, sky blue | pause, `◇`, `.` | The agent finished its turn and waits for a prompt. |
+| `blocked` | needs you, red | bell, `◆`, `!` | The agent asked a question or a permission, and waits for you. |
+| `error` | failed, red | warning sign, `✖`, `X` | The agent failed and stopped. |
+| `done` | done, yellow | check mark, `◈`, `#` | The agent finished a piece of work that you have not seen yet. |
+| `working` | working, green | spinner, `⠋`, `\|` | The agent is in a turn. |
+| `idle` | idle, sky blue | pause, `◇`, `.` | The agent waits for its next prompt. |
 | `unknown` | unknown, gray | question mark, `?`, `?` | A probe knows the agent but cannot read its state. |
 
-A program that no probe knows is not an agent, and revier does not list it.
+An agent that is `blocked`, `error` or `done` waits for you: its project sorts
+first, and the top bar counts it.
+
+A program that no probe knows is not an agent, and revier does not list it
+among the agents. When such a program reports its state with OSC 7501, as
+terraform does while it waits for its yes, the TUI pane shows that state
+under Programs, and `revier list --json` under `programs`. It counts
+nowhere: not in the top bar, the agent list or the shutdown check.
 revier reads [Claude Code](integrations/claude-code.md) with nothing to
-install. opencode is always `unknown`. To read another harness, write a
-[probe](extending/probes.md).
+install. opencode is `unknown`. To read the state that many agents report
+to the terminal, opencode's too, see [Agents](agents.md#what-revier-sees). To
+read another harness, write a [probe](extending/probes.md).
 
 ## Attached windows
 
