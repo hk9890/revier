@@ -198,6 +198,6 @@ func (m Model) resumeDetail() string {
 		say(th.Path, "No session was saved.")
 	}
 	say(th.Meta, "Pick another session lists every saved session.")
-	say(th.Meta, "Start fresh opens nothing and deletes no session. Esc does the same.")
+	say(th.Meta, "Start fresh opens nothing, deletes no session and ends a pause, so no agent is asked to continue. Esc does the same.")
 	return b.String()
 }
