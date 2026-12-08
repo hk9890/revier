@@ -1,7 +1,7 @@
 # Testing
 
 ```bash
-mise run test              # L1 + L2   fast, no processes, no display
+mise run test              # L1 + L2 + gates   fast, no display
 mise run test:integration  # L3        adapter parsing against recorded output
 mise run test:live         # L4        real processes: hc and sh, still headless
 mise run test:all          # everything runnable without a screen
@@ -21,6 +21,11 @@ Only L6 ever reaches one. L5 was retired and its number is not reused.
 | L3 | recorded tool output | `integration` | adapter parsing: `kitten @ ls` JSON, `wctl list --json`, `gnome-extensions info`, hc `hello` and `terminal.list`; the kitty view over hc on a listing built from a recorded one |
 | L4 | real processes: hc on private sockets, `sh` scripts | `live` | the hc host, the core and the CLI against a real hc core beside `hosttest.FakeView`, the adapters that run a shell (`claude`, `execprobe`, `ssh`), and the process group of what `kitty` and `gnome` run |
 | L6 | a werft lease's GNOME session ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)) | manual | the GNOME host, the kitty host's `Open` and `Focus`, the kitty view over hc, and the top-bar button |
+
+L1 and L2 start no process. The repository gates `internal/doccheck`,
+`internal/fixturecheck` and `internal/testcheck` run in the default suite
+beside them, untagged: they read the checkout, and the first two run `git`
+and skip outside a git checkout.
 
 Pin core behaviour at L2 with `hosttest.Fake`.
 
