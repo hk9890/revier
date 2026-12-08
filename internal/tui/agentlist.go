@@ -558,8 +558,9 @@ func (al *agentList) reload(items []list.Item) {
 // selectOpenRow puts the cursor on the row the list opens on: the first of the
 // agents most worth a look, by the agentRank the project pane chooses by. The
 // list puts the working agents first, so the cursor passes over them to the
-// first agent at rest: a working agent needs nothing from the user yet. That is the first agent of their order (listedOrder): the one
-// whose cache goes cold soonest, while a cache is warm.
+// first agent at rest: a working agent needs nothing from the user yet. That
+// is the first agent of their order (listedOrder): the one whose cache goes
+// cold soonest, while a cache is warm.
 func (al *agentList) selectOpenRow() {
 	al.selectWorthALook()
 	al.place = true
@@ -716,7 +717,8 @@ func (al *agentList) edit(msg keyPress) tea.Cmd {
 }
 
 // setFilter is every change to the query. The first match at rest is
-// selected, else the first match: the matches keep the order's groups, so the working agents stand above the agent typed for.
+// selected, else the first match: the matches keep the order's groups, so
+// the working agents stand above the agent typed for.
 func (al *agentList) setFilter(q string) {
 	al.filter = q
 	if al.query.Value() != q {

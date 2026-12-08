@@ -102,8 +102,9 @@ The agents of every project are a second list behind the key that opens the
 surface. With
 many agents across many projects the question is which agent, and the project
 list answers it one project at a time. The second list puts the working
-agents first and then orders the agents that wait for you by how soon their
-prompt cache goes cold, because a prompt to a warm cache costs the least. It
+agents first and then orders every agent out of a turn, those that wait for
+you and the idle ones alike, by how soon their prompt cache goes cold,
+because a prompt to a warm cache costs the least. It
 is a list of its own, not a mode of the project list, which would hide
 the projects it is for.
 

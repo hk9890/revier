@@ -89,7 +89,7 @@ func TestTUIListsClaudeAgentsAfterItsStartDirectoryWasRemoved(t *testing.T) {
 		t.Fatalf("Inspect: %v", err)
 	}
 	if got.Status != revier.StatusWorking {
-		t.Errorf("status = %v, want running", got.Status)
+		t.Errorf("status = %v, want working", got.Status)
 	}
 }
 
@@ -136,7 +136,7 @@ func TestACommandListsClaudeAgentsAfterItsStartDirectoryWasRemoved(t *testing.T)
 		t.Fatalf("Inspect: %v", err)
 	}
 	if got.Status != revier.StatusWorking {
-		t.Errorf("status = %v, want running", got.Status)
+		t.Errorf("status = %v, want working", got.Status)
 	}
 }
 

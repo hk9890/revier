@@ -281,7 +281,7 @@ func TestPromptTypesSubmitsAndWaitsForTheTurn(t *testing.T) {
 		t.Fatalf("Prompt: %v", err)
 	}
 	if state.Status != revier.StatusWorking {
-		t.Errorf("state = %v, want running: Prompt returns after the agent leaves idle", state.Status)
+		t.Errorf("state = %v, want working: Prompt returns after the agent leaves idle", state.Status)
 	}
 	want := []hosttest.Sent{
 		{Ref: a.Ref, Panel: "2", Text: `fix the \n bug`},

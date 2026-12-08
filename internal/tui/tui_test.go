@@ -1770,7 +1770,7 @@ func TestTheListScrollsByOneRowNotByAPage(t *testing.T) {
 }
 
 // projectOrder is the place of every project in world's list: project-11 has
-// the attention and leads, the rest follow in config order.
+// the agent that is blocked and leads, the rest follow in config order.
 func projectOrder() map[string]int {
 	out := map[string]int{"project-11": 0}
 	for i := range 11 {

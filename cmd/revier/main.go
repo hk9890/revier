@@ -209,8 +209,9 @@ const exitEachFailed = 5
 const exitNoAssistant = 6
 
 // exitPromptIdle is returned when `revier agent prompt` delivered its text and
-// the agent stayed idle (decisions/0196). It is not 1, so a script can tell
-// a text that is in the panel from a prompt that was refused.
+// the agent stayed at rest: idle, done or error (decisions/0196). It is not 1,
+// so a script can tell a text that is in the panel from a prompt that was
+// refused.
 const exitPromptIdle = 7
 
 // main runs one CLI command and logs its end as one "command" line with args,

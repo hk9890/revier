@@ -77,7 +77,7 @@ func TestInspectReadsTheListing(t *testing.T) {
 		panel revier.Panel
 		want  revier.Status
 	}{
-		{"busy is running", revier.Panel{PID: 101, Title: "✳ Ready"}, revier.StatusWorking},
+		{"busy is working", revier.Panel{PID: 101, Title: "✳ Ready"}, revier.StatusWorking},
 		{"waiting is blocked", revier.Panel{PID: 102, Title: "✳ Ready"}, revier.StatusBlocked},
 		{"idle is idle", revier.Panel{PID: 103, Title: "⠧ Working"}, revier.StatusIdle},
 		{"a pid not listed is unknown", revier.Panel{PID: 999}, revier.StatusUnknown},
