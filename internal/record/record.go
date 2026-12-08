@@ -14,8 +14,6 @@
 package record
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"os"
@@ -335,27 +333,17 @@ func Read(stateRoot string, at time.Time) ([]Line, error) {
 func snapshotHere(l Line) bool { return l.Kind == KindSnapshot && l.Machine == "" }
 
 func readDay(path string) ([]Line, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
 	var out []Line
-	n := 0
-	for line := range bytes.Lines(data) {
-		n++
-		line = bytes.TrimSpace(line)
-		if len(line) == 0 {
-			continue
-		}
+	err := fsutil.ReadJSONLines(path, func(l Line, _ []byte) {
+		out = append(out, l)
+	}, func(n int, err error) {
 		// A line that does not decode is skipped with one WARN
 		// "record line skipped": file, the base name of the day file, line, its
 		// number from 1, and err. A blank line is skipped and writes nothing.
-		var l Line
-		if err := json.Unmarshal(line, &l); err != nil {
-			slog.Warn("record line skipped", "file", filepath.Base(path), "line", n, "err", err)
-			continue
-		}
-		out = append(out, l)
+		slog.Warn("record line skipped", "file", filepath.Base(path), "line", n, "err", err)
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }

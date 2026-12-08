@@ -11,8 +11,6 @@
 package events
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"os"
@@ -121,32 +119,19 @@ func Sessions(views []revier.ProjectView) {
 // length, is skipped and logged: the file is appended to by every process,
 // for years, and one bad line must not cost the rest.
 func Read(stateRoot string, since time.Time) ([]revier.Event, error) {
-	data, err := os.ReadFile(Path(stateRoot))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	var out []revier.Event
-	n := 0
-	for line := range bytes.Lines(data) {
-		n++
-		line = bytes.TrimSpace(line)
-		if len(line) == 0 {
-			continue
-		}
-		var e revier.Event
-		if err := json.Unmarshal(line, &e); err != nil {
-			// Logs "event line skipped" at WARN, one line for each line of
-			// the file that is not blank and is not an event, with line, its
-			// number from 1, and err.
-			slog.Warn("event line skipped", "line", n, "err", err)
-			continue
-		}
+	err := fsutil.ReadJSONLines(Path(stateRoot), func(e revier.Event, _ []byte) {
 		if !e.Time.Before(since) {
 			out = append(out, e)
 		}
+	}, func(n int, err error) {
+		// Logs "event line skipped" at WARN, one line for each line of the
+		// file that is not blank and is not an event, with line, its number
+		// from 1, and err.
+		slog.Warn("event line skipped", "line", n, "err", err)
+	})
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
 	}
-	return out, nil
+	return out, err
 }

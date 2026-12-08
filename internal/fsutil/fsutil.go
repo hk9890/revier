@@ -1,9 +1,10 @@
 // Package fsutil holds the file-system idioms revier shares: the atomic write,
-// the write through a link, the append of one JSON line, the listen on a
+// the write through a link, the append and the read of JSON lines, the listen on a
 // private socket file, and RealPath, the path behind every link.
 package fsutil
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -92,6 +93,36 @@ func AppendJSONLine(path string, v any) error {
 	}
 	_, err = f.Write(append(line, '\n'))
 	return errors.Join(err, f.Close())
+}
+
+// ReadJSONLines reads the lines AppendJSONLine writes. It calls each, in file
+// order, with every line of path that decodes as a T, and with the line
+// itself, its surrounding space trimmed. A blank line is skipped. A line that
+// does not decode is skipped and given to bad, with its number from 1 and the
+// error: one bad line must not cost the rest. A missing file is the error
+// os.ReadFile returns, so the caller decides what no file means.
+func ReadJSONLines[T any](path string, each func(v T, line []byte), bad func(n int, err error)) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	n := 0
+	// No bufio.Scanner: a line with a tool's whole output in its err is
+	// longer than its buffer.
+	for line := range bytes.Lines(data) {
+		n++
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 {
+			continue
+		}
+		var v T
+		if err := json.Unmarshal(line, &v); err != nil {
+			bad(n, err)
+			continue
+		}
+		each(v, line)
+	}
+	return nil
 }
 
 // staleDialWait bounds the dial that tells a live socket from a stale file.
