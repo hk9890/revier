@@ -74,8 +74,8 @@ shell runs it, and whether it holds an older copy.
 
 The button shows, from left to right:
 
-- An amber badge with the count of agents that wait for you. It is hidden at
-  0.
+- A badge in the accent colour you pick in GNOME's Settings, with the count
+  of agents that wait for you. It is hidden at 0.
 - The count of agents that run, and the word `running`.
 - The segments of your `[[status]]` at `panel`, each in its level's colour,
   greyed while the last run failed.
