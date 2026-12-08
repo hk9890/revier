@@ -16,6 +16,7 @@ import (
 	"github.com/hk9890/revier/internal/adapter/kitty"
 	"github.com/hk9890/revier/internal/adapter/opencode"
 	"github.com/hk9890/revier/internal/adapter/proc"
+	"github.com/hk9890/revier/internal/adapter/programstatus"
 	"github.com/hk9890/revier/internal/adapter/ssh"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -47,13 +48,21 @@ func windowAdapters() map[string]revier.WindowController {
 
 // probes lists the Claude probe, then the ones config declares as
 // subprocesses, then opencode's, which knows less than a probe a user wrote:
-// it knows no state.
-func probes(cfg *config.Config) []revier.AgentProbe {
-	out := []revier.AgentProbe{&claude.Probe{}}
+// it knows no state. With [agent_state] source "program-status", the
+// program-status probe comes before opencode's, which then claims only an
+// opencode that reports no state, and it is also the status probe, whose
+// status wins over the matched probe's (decisions/0210); otherwise the status
+// probe is nil.
+func probes(cfg *config.Config) (all []revier.AgentProbe, status revier.AgentProbe) {
+	all = []revier.AgentProbe{&claude.Probe{}}
 	for _, pr := range cfg.Probes {
-		out = append(out, execprobe.New(pr.Name, pr.Exec))
+		all = append(all, execprobe.New(pr.Name, pr.Exec))
 	}
-	return append(out, &opencode.Probe{})
+	if cfg.AgentState.Source == config.StateFromProgramStatus {
+		status = programstatus.New(cfg.AgentState.Apps)
+		all = append(all, status)
+	}
+	return append(all, &opencode.Probe{}), status
 }
 
 // preference order used when config names none.
@@ -335,7 +344,8 @@ func popupRules(win revier.WindowController) revier.WindowRules {
 }
 
 func newCore(cfg *config.Config, rt revier.Runtime, view revier.View, win revier.WindowController) *core.Core {
-	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, SwitchPopup: switchPopup, Probes: probes(cfg), NewRemote: sshRemote}
+	all, status := probes(cfg)
+	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, SwitchPopup: switchPopup, Probes: all, StatusProbe: status, NewRemote: sshRemote}
 }
 
 // switchPopup tells the popup's surface to switch its list, over the socket

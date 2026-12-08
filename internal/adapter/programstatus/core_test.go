@@ -1,0 +1,149 @@
+package programstatus_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/hk9890/revier/internal/adapter/programstatus"
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/pkg/revier"
+)
+
+// demo is a project whose workspace is the one instance of the runtime.
+func demo() core.Project {
+	return core.PrepareProject(revier.Project{Name: "demo", Path: "/home/user/dev/demo", Targets: []revier.Target{{
+		Name: "home", Home: true,
+		Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:demo$"}},
+	}}})
+}
+
+// claude stands for the Claude probe: it claims a panel titled claude, and
+// reads it idle in a session.
+func claude() *hosttest.FakeProbe {
+	return &hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Session: "s1"}}
+}
+
+// panel is a panel running program, with the records given.
+func panel(kind revier.PanelKind, program string, records ...revier.ProgramStatus) revier.Panel {
+	return revier.Panel{ID: "1", Kind: kind, Title: program, Command: []string{program}, ProgramStatus: records}
+}
+
+// The core as the wiring builds it: with the records as the state source,
+// the program-status probe claims what the Claude probe does not and gives
+// the status of every panel it claims; with the probe as the source, there
+// is none.
+func coreOver(fromRecords bool, apps []string, p revier.Panel) *core.Core {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:demo", "kitty", p)
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{claude()}}
+	if fromRecords {
+		status := programstatus.New(apps)
+		c.Probes = append(c.Probes, status)
+		c.StatusProbe = status
+	}
+	return c
+}
+
+// With the records as the state source, an agent app's record gives the
+// status, and the probe that matched keeps the rest of the state; with the
+// probe as the source, the records are ignored. A program that is no agent
+// app, a word the protocol does not know and a shell in the foreground
+// claim no agent either way.
+func TestTheRecordsGiveTheStatusOnlyWhenTheyAreTheSource(t *testing.T) {
+	none := revier.AgentState{}
+	cases := []struct {
+		name    string
+		apps    []string
+		panel   revier.Panel
+		on, off revier.AgentState
+	}{
+		{
+			name:  "a Claude panel blocked in its record keeps its session",
+			panel: panel(revier.PanelTool, "claude", revier.ProgramStatus{State: "blocked", App: "claude-code"}),
+			on:    revier.AgentState{Harness: "claude", Status: revier.StatusBlocked, Session: "s1"},
+			off:   revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Session: "s1"},
+		},
+		{
+			name:  "a Codex panel no probe claims is working",
+			panel: panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex", Msg: "running\ttests\n"}),
+			on:    revier.AgentState{Harness: "codex", Status: revier.StatusWorking, Activity: "running tests"},
+			off:   none,
+		},
+		{
+			name:  "a Codex panel is done",
+			panel: panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "done", App: "codex", Title: "Codex"}),
+			on:    revier.AgentState{Harness: "codex", Status: revier.StatusDone, Activity: "Codex"},
+			off:   none,
+		},
+		{
+			name: "the most urgent record of an agent app wins",
+			panel: panel(revier.PanelTool, "codex",
+				revier.ProgramStatus{State: "working", App: "codex"},
+				revier.ProgramStatus{ID: "startup/trust", State: "blocked", Kind: "permission", App: "codex"},
+				revier.ProgramStatus{ID: "plan", State: "error", App: "terraform"}),
+			on:  revier.AgentState{Harness: "codex", Status: revier.StatusBlocked},
+			off: none,
+		},
+		{
+			name:  "terraform is no agent",
+			panel: panel(revier.PanelTool, "terraform", revier.ProgramStatus{State: "working", App: "terraform"}),
+			on:    none,
+			off:   none,
+		},
+		{
+			name:  "terraform the user adds is an agent",
+			apps:  []string{"terraform"},
+			panel: panel(revier.PanelTool, "terraform", revier.ProgramStatus{State: "working", App: "terraform"}),
+			on:    revier.AgentState{Harness: "terraform", Status: revier.StatusWorking},
+			off:   none,
+		},
+		{
+			name:  "a word the protocol does not know leaves the Claude probe's status",
+			panel: panel(revier.PanelTool, "claude", revier.ProgramStatus{State: "thinking", App: "claude-code"}),
+			on:    revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Session: "s1"},
+			off:   revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Session: "s1"},
+		},
+		{
+			name:  "a word the protocol does not know claims no panel",
+			panel: panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "running", App: "codex"}),
+			on:    none,
+			off:   none,
+		},
+		{
+			name:  "a shell in the foreground is no agent beside a done record",
+			panel: panel(revier.PanelShell, "zsh", revier.ProgramStatus{State: "done", App: "codex"}),
+			on:    none,
+			off:   none,
+		},
+	}
+	for _, tc := range cases {
+		for _, fromRecords := range []bool{true, false} {
+			want := tc.off
+			if fromRecords {
+				want = tc.on
+			}
+			t.Run(fmt.Sprintf("%s, records the source %v", tc.name, fromRecords), func(t *testing.T) {
+				c, p := coreOver(fromRecords, tc.apps, tc.panel), demo()
+				agents := c.Survey(t.Context(), []core.Project{p}).Views[0].Agents
+				var got revier.AgentState
+				if len(agents) > 1 {
+					t.Fatalf("records as the source %v: agents = %+v, want at most one", fromRecords, agents)
+				}
+				if len(agents) == 1 {
+					got = agents[0].State
+				}
+				if got != want {
+					t.Errorf("records as the source %v: survey reads %+v, want %+v", fromRecords, got, want)
+				}
+				if want == none {
+					return
+				}
+				a, err := c.Agent(t.Context(), p, "")
+				if err != nil || a.State != want {
+					t.Errorf("records as the source %v: Agent = %+v, %v; want %+v", fromRecords, a.State, err, want)
+				}
+			})
+		}
+	}
+}

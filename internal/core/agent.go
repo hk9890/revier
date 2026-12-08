@@ -189,7 +189,7 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 				}
 				continue
 			}
-			found = append(found, Agent{Ref: h.inst.Ref, Panel: panel, State: reads.read(ctx, probe, h.inst.Ref, panel), target: h.target})
+			found = append(found, Agent{Ref: h.inst.Ref, Panel: panel, State: c.statusOf(ctx, panel, reads.read(ctx, probe, h.inst.Ref, panel)), target: h.target})
 		}
 	}
 	switch {

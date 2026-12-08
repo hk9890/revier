@@ -34,6 +34,12 @@ Each section is also the text of its release on the
   result you have not seen (`done`)** with a glyph and a count of its own. A
   project with a blocked agent sorts first, then one with a failed agent,
   then one with a done agent.
+- **An agent can get its state from what it reports to the terminal with
+  OSC 7501.** Set `source = "program-status"` in `[agent_state]` of
+  `config.toml`. Codex, opencode, Qwen Code, Crush, Pi, Kimi Code, Goose and
+  MiniMax Code then show their state with no probe, and Claude Code its state
+  from its reports. Add another agent with `apps`. The default, `probe`, keeps
+  the state as before.
 
 ## v0.35.0
 

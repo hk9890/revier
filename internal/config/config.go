@@ -63,13 +63,16 @@ type Config struct {
 	// Filter is the tag filter the TUI starts with, and that a listing
 	// applies when it is asked to.
 	Filter FilterTable `toml:"filter"`
+	// AgentState is where an agent's status comes from.
+	AgentState AgentStateTable `toml:"agent_state"`
 
 	// Problems is what config.toml declares that nothing can use, each with
 	// its reason: an action the TUI could never run, a shared target no
 	// project could take, a probe half declared, a [ui] value that does not
 	// resolve. Each costs itself alone (decisions/0085): the action stays
 	// unbound, the target reaches no project, the probe is not run, an
-	// unknown theme or glyph set is the default, a trigger key that does not
+	// unknown theme or glyph set is the default, an unknown agent state source
+	// is the probe, a trigger key that does not
 	// parse refuses only the keys commands, and the file is otherwise read
 	// whole. `revier doctor` and the TUI's config screen are where these
 	// are read.
@@ -92,6 +95,28 @@ type FilterTable struct {
 	// reachable while the user mends it.
 	Default string `toml:"default"`
 }
+
+// AgentStateTable is [agent_state] of config.toml. It is not [[agent]], the
+// named agents.
+type AgentStateTable struct {
+	// Source is StateFromProbe or StateFromProgramStatus; empty is
+	// StateFromProbe. Any other value is one of Problems and reads as
+	// StateFromProbe.
+	Source string `toml:"source"`
+
+	// Apps are the app names, beside the built-in ones, whose OSC 7501
+	// records are an agent's.
+	Apps []string `toml:"apps"`
+}
+
+// The values of [agent_state] source. With StateFromProbe each agent's
+// status is its probe's; with StateFromProgramStatus it is the word of the
+// panel's OSC 7501 record of an agent app, where the panel carries one
+// (decisions/0210).
+const (
+	StateFromProbe         = "probe"
+	StateFromProgramStatus = "program-status"
+)
 
 // DefaultFilter is [filter] default, parsed: empty where it is not set or
 // does not parse.
@@ -327,6 +352,12 @@ func parse(data []byte) (*Config, error) {
 		cfg.Problems = append(cfg.Problems, fmt.Errorf("filter.default: %w", err))
 	} else {
 		cfg.filter = f
+	}
+	switch cfg.AgentState.Source {
+	case "", StateFromProbe, StateFromProgramStatus:
+	default:
+		cfg.Problems = append(cfg.Problems, fmt.Errorf("agent_state.source: %q is neither %q nor %q; %q is used", cfg.AgentState.Source, StateFromProbe, StateFromProgramStatus, StateFromProbe))
+		cfg.AgentState.Source = StateFromProbe
 	}
 	for i, err := range validateMachines(cfg.Machines) {
 		if err != nil {

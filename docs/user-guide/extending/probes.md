@@ -29,7 +29,10 @@ exec = "~/bin/aider-probe"
 A probe named `aider` reads the panels whose program is `aider` (with any
 directory), or `node`, `bun`, `deno` or `python…` with `aider` as the first
 argument that is not a flag. The Claude Code probe goes first, then yours in
-file order, then the others.
+file order, then the others. With
+[`[agent_state] source`](../configuration.md#agent_state) set to
+`program-status`, an OSC 7501 record of an agent in the panel gives the
+`status`, and your probe the rest.
 
 ## Input and output
 

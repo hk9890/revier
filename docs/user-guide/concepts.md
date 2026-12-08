@@ -147,8 +147,9 @@ first, and the top bar counts it.
 
 A program that no probe knows is not an agent, and revier does not list it.
 revier reads [Claude Code](integrations/claude-code.md) with nothing to
-install. opencode is always `unknown`. To read another harness, write a
-[probe](extending/probes.md).
+install. opencode is `unknown`. To read the state that many agents report
+to the terminal, opencode's too, see [Agents](agents.md#what-revier-sees). To
+read another harness, write a [probe](extending/probes.md).
 
 ## Attached windows
 

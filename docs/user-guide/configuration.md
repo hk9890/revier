@@ -633,6 +633,41 @@ default = "type=work and not kind=poc"
   `revier doctor` names it. `--default-filter` fails when `default` is
   missing or does not parse.
 
+## `[agent_state]`
+
+Where the state of an agent comes from. Only in `config.toml`. It is not
+`[[agent]]`, the [named agents](#named-agents).
+
+```toml
+[agent_state]
+source = "program-status"
+apps   = ["hermes"]
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `source` | `probe` | `probe`: each agent's probe reads its state. `program-status`: an agent that reports its state to the terminal with OSC 7501 gets the state it reports. |
+| `apps` | none | More program names, as an OSC 7501 record names its program, whose records are an agent's. |
+
+With `program-status`:
+
+- A record is an agent's when its program is `claude-code`, `codex`,
+  `opencode`, `qwen-code`, `crush`, `pi`, `kimi-code`, `goose`, `mcode`
+  or a name in `apps`. Records of other programs, such as terraform, make no
+  agent.
+- When a panel holds several such records, the state is the most urgent
+  one's.
+- A panel that no probe knows, with such a record, is an agent: its harness
+  is the program's name, and its activity the record's message, else its
+  title.
+- The probe of an agent still gives all but the state: for Claude Code, its
+  conversation, its resume and its last answer.
+- An agent that sends no record, or a state word that OSC 7501 does not
+  have, keeps the state its probe reads.
+- A shell in the foreground is no agent, also when a record stays.
+
+A `source` revier does not know uses `probe`, and `revier doctor` names it.
+
 ## Statuses and probes
 
 `[[status]]` shows the output of your command on the TUI or in the GNOME
@@ -643,7 +678,8 @@ the state of an agent revier does not know: see
 ## Mistakes
 
 A mistake stops only the table, target or project it is in. An unknown
-`theme` or `glyphs` uses its default, a `trigger_key` revier cannot read
+`theme`, `glyphs` or `[agent_state]` `source` uses its default, a
+`trigger_key` revier cannot read
 stops only `revier setup`, and a `[[probe]]` without `name` or `exec` is not
 run. Two exceptions stop more:
 

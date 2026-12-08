@@ -76,7 +76,9 @@ type Panel struct {
 	// with OSC 7501, as the runtime keeps it, and empty on a runtime that
 	// keeps none. A record names a program, not always an agent, so the host
 	// passes the records on unread: whether a program is an agent is a
-	// probe's to say (decisions/0119).
+	// probe's to say (decisions/0119). The built-in program-status probe
+	// says it of a record of an agent app, and reads its word as the agent's
+	// status (decisions/0210).
 	ProgramStatus []ProgramStatus `json:"program_status,omitempty"`
 }
 

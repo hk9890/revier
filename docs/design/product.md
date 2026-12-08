@@ -25,7 +25,7 @@ territory. revier is how you walk it.
 | **Panel** | One terminal of a runtime target: an agent, a shell, a tool |
 | **Tab** | The panels of one instance that share a tab mark |
 | **Agent** | A program an agent panel runs. The layout's first agent panel is the project's default agent; a named agent is declared once and opened by its name |
-| **Agent state** | What an agent panel is doing, in the words the agents send (decisions/0209): blocked, failed, done, working, idle, or unknown. The first three wait for you |
+| **Agent state** | What an agent panel is doing, in the words the agents send (decisions/0209): blocked, error, done, working, idle, or unknown. The first three wait for you |
 | **Session** | A recorded set: which projects were open, which of their targets, and each agent's conversation, directory and named agent |
 
 A target is reached one way: **run-or-raise it, revier's or its command's; a
@@ -155,7 +155,8 @@ the list of projects is revier's.
 - Run-or-raise for every target, both realizations
 - Toggle back to home on a second keypress
 - Attached instances through the project-scoped picker
-- Agent state for Claude Code, shown per project
+- Agent state for Claude Code, and for the agents that report their state to
+  the terminal (decisions/0210), shown per project
 - kitty as runtime and view, GNOME window control, Claude probe
 - The popup the desktop key opens: the TUI in kitty on GNOME, hidden and
   raised again

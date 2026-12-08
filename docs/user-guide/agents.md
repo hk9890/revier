@@ -13,6 +13,30 @@ Claude Code reports every state, its conversation and its last answer; see
 [opencode](integrations/opencode.md). For any other agent, write a probe:
 [Agent probes](extending/probes.md).
 
+Many agents also report their state to the terminal with OSC 7501. To take
+the state from these reports, set
+[`[agent_state] source`](configuration.md#agent_state) to `program-status`.
+Then these agents get their state from their reports, under kitty 0.50 or
+later and under hc:
+
+| Agent | Reports from version |
+|---|---|
+| Claude Code | 2.1.295 |
+| Codex | 0.163.0 |
+| opencode | 2.1.0 |
+| Qwen Code | 0.26.9 |
+| Crush | 0.98.0 |
+| Pi | 1.1.0 |
+| Kimi Code | 2.4.0 |
+| Goose | 1.56.0 |
+| MiniMax Code | 0.7.2 |
+
+An agent without its own probe shows in the agent list once it sends its
+first report. Claude Code keeps its conversation, its resume and its last
+answer. An agent that sends no report keeps the state its probe reads. Add
+another agent that sends the reports with `apps`.
+Inside tmux, most agents send no report.
+
 ## Drive an agent from a script
 
 A script, or an agent that directs other agents, uses `revier agent`. These

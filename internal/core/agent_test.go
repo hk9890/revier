@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -609,5 +610,38 @@ func TestPromptReportsAnAgentThatExits(t *testing.T) {
 
 	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrAgentGone) {
 		t.Fatalf("err = %v, want ErrAgentGone", err)
+	}
+}
+
+// StatusProbe's status replaces the matched probe's on every panel it
+// claims, in a survey, an address and the reread of a wait, and the matched
+// probe keeps the harness and the activity (decisions/0210). A panel it does
+// not claim keeps its probe's status.
+func TestTheStatusProbeGivesTheStatusOfAPanelItClaims(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "agent busy tests"), agentPanel("2", "agent busy build"))
+	c.StatusProbe = &hosttest.FakeProbe{Harness: "records", Marker: "tests", State: revier.AgentState{Harness: "records", Status: revier.StatusDone, Activity: "finished"}}
+	p := prepared(t, project())
+
+	got := map[revier.PanelID]revier.AgentState{}
+	for _, a := range agentsOf(t, c, p) {
+		got[a.Panel] = a.State
+	}
+	want := map[revier.PanelID]revier.AgentState{
+		"1": {Harness: "agent", Status: revier.StatusDone, Activity: "tests"},
+		"2": {Harness: "agent", Status: revier.StatusWorking, Activity: "build"},
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("survey reads %+v, want %+v", got, want)
+	}
+
+	a, err := c.Agent(t.Context(), p, "home:1")
+	if err != nil || a.State != want["1"] {
+		t.Fatalf("Agent = %+v, %v; want %+v", a.State, err, want["1"])
+	}
+	rt.Retitle("1", "agent idle tests")
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if state, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle}, time.Millisecond); err == nil {
+		t.Errorf("Wait = %+v, want the done of the status probe to hold it until the timeout", state)
 	}
 }

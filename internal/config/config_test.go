@@ -699,6 +699,43 @@ func TestLoadDrawsTheDefaultForAnUnknownThemeAndNamesTheValidOnes(t *testing.T) 
 	}
 }
 
+// [agent_state] is read beside [[agent]], the named agents, and a source
+// that is neither value is named in Problems and leaves the probe the source
+// (decisions/0085).
+func TestLoadReadsTheAgentStateSourceAndRefusesAnUnknownOne(t *testing.T) {
+	root := projectsRoot(t, `
+[agent_state]
+source = "program-status"
+apps = ["terraform"]
+
+[[agent]]
+name = "dtop"
+command = ["dtop"]
+`, map[string]string{"demo.toml": valid})
+	cfg, _, err := config.Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.AgentState.Source != config.StateFromProgramStatus || !slices.Equal(cfg.AgentState.Apps, []string{"terraform"}) || len(cfg.Agents) != 1 || len(cfg.Problems) != 0 {
+		t.Errorf("agent_state = %+v, agents %d, problems %v; want program-status with terraform beside one named agent", cfg.AgentState, len(cfg.Agents), cfg.Problems)
+	}
+
+	root = projectsRoot(t, "[agent_state]\nsource = \"records\"\n", map[string]string{"demo.toml": valid})
+	cfg, projects, err := config.Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.AgentState.Source != config.StateFromProbe || len(projects) != 1 {
+		t.Errorf("source = %q with %d projects, want probe and the project set untouched", cfg.AgentState.Source, len(projects))
+	}
+	got := errors.Join(cfg.Problems...)
+	for _, want := range []string{"agent_state.source", `"records"`, `"program-status"`} {
+		if got == nil || !strings.Contains(got.Error(), want) {
+			t.Errorf("problems = %v, want them to name %s", got, want)
+		}
+	}
+}
+
 func TestLoadWithNoUITableGetsTheDefault(t *testing.T) {
 	cfg, _, err := config.Load(t.TempDir())
 	if err != nil {

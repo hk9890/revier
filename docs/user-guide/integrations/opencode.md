@@ -5,6 +5,11 @@ its state is `unknown`. opencode shows nothing a panel can read: its title,
 its variables and its process stay the same when it works and when it is
 idle. revier shows it as present rather than guess.
 
+opencode 2.1.0 and later reports its state to the terminal. With
+[`[agent_state] source`](../configuration.md#agent_state) set to
+`program-status`, revier shows that state, and what this page says
+about `unknown` holds only until opencode's first report.
+
 ## What you need
 
 - `opencode` in a workspace. Nothing to install or set.
