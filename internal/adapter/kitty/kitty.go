@@ -565,6 +565,11 @@ func programStatusOf(raw json.RawMessage) []revier.ProgramStatus {
 		if json.Unmarshal(one, &r) != nil {
 			continue
 		}
+		// kitty 0.50.0's docs gave -1 for no progress, as later ones give
+		// null.
+		if r.Progress != nil && *r.Progress < 0 {
+			r.Progress = nil
+		}
 		out = append(out, revier.ProgramStatus{
 			ID: r.ID, State: r.State, Kind: r.Kind, Progress: r.Progress, App: r.App, Title: r.Title, Msg: r.Msg,
 		})

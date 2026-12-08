@@ -65,7 +65,8 @@ func TestAHeldWindowUnderKitty050IsTheShellOnceItsProgramEnds(t *testing.T) {
 
 // kitty 0.50 keeps a window's OSC 7501 records as program_status. A panel
 // carries each, unread, with its text as kitty decoded it and a null progress
-// as none; no panel variable stands in for them.
+// as none, as a negative one, which kitty 0.50.0's docs gave; no panel
+// variable stands in for them.
 func TestAPanelCarriesItsWindowsProgramStatus(t *testing.T) {
 	noParents := func(int) (int, bool) { return 0, false }
 	vars := `"user_vars": {"revier_target": "agent"}`
@@ -84,7 +85,9 @@ func TestAPanelCarriesItsWindowsProgramStatus(t *testing.T) {
 		"records":            {vars + records, want},
 		"records, null vars": {`"user_vars": null` + records, want},
 		"no record":          {vars + `, "program_status": []`, nil},
-		"kitty 0.49":         {vars, nil},
+		"progress -1 and 0": {vars + `, "program_status": [{"id": "", "state": "working", "progress": -1}, {"id": "a", "state": "working", "progress": 0}]`,
+			[]revier.ProgramStatus{{ID: "", State: "working"}, {ID: "a", State: "working", Progress: new(int)}}},
+		"kitty 0.49": {vars, nil},
 	}
 	for name, c := range cases {
 		var w window
