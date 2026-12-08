@@ -22,9 +22,9 @@ Only L6 ever reaches one. L5 was retired and its number is not reused.
 | L4 | real processes: hc on private sockets, `sh` scripts | `live` | the hc host, the core and the CLI against a real hc core beside `hosttest.FakeView`, the adapters that run a shell (`claude`, `execprobe`, `ssh`), and the process group of what `kitty` and `gnome` run |
 | L6 | a werft lease's GNOME session ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)) | manual | the GNOME host, the kitty host's `Open` and `Focus`, the kitty view over hc, and the top-bar button |
 
-L1 and L2 start no process. The repository gates `internal/doccheck`,
-`internal/fixturecheck` and `internal/testcheck` run in the default suite
-beside them, untagged: they read the checkout, and the first two run `git`
+Start no process in an L1 or L2 test. Keep the repository gates
+`internal/doccheck`, `internal/fixturecheck` and `internal/testcheck`
+untagged, beside them: they read the checkout, and the first two run `git`
 and skip outside a git checkout.
 
 Pin core behaviour at L2 with `hosttest.Fake`.
@@ -101,8 +101,10 @@ host maintained for nobody.
   `projectSurface`, whose clocks stand still, or give it the `clocked`
   helper's clock: on the real clock the double-click window in `mouse.go`
   passes or fails with the machine's load.
-- In `internal/tui`, move time with the hand `clocked` returns, also on a model
-  `refreshed` built: `refreshed` keeps no hand of its own.
+- In an external `internal/tui` test, move time with the hand `clocked`
+  returns, also on a model `refreshed` built: `refreshed` keeps no hand of its
+  own. An `_internal_test.go` file cannot reach `clocked`: set the model's
+  `now` to a clock of its own.
 - An adapter test that needs no recorded output and no tool stays untagged, so
   `mise run test` runs it: `internal/adapter/kitty/ref_internal_test.go`,
   `internal/adapter/gnome/keyswrite_test.go`.
