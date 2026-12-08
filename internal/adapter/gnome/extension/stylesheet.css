@@ -13,4 +13,4 @@
 .revier-segments { spacing: 8px; padding-left: 4px; max-width: 30em; }
 .revier-segment { max-width: 15em; }
 .revier-warning { color: #f8e45c; }
-.revier-critical { color: #ff7b63; }
+.revier-critical { color: #ff7b63; font-weight: bold; }
