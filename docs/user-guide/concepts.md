@@ -136,8 +136,8 @@ urgent first, and the TUI sorts by that order:
 | State | In the TUI | Glyph: nerd, unicode, ascii | Means |
 |---|---|---|---|
 | `blocked` | needs you, red | bell, `◆`, `!` | The agent asked a question or a permission, and waits for you. |
-| `error` | failed, red | warning sign, `✖`, `x` | The agent failed and stopped. |
-| `done` | done, yellow | check mark, `◈`, `*` | The agent finished a piece of work that you have not seen yet. |
+| `error` | failed, red | warning sign, `✖`, `X` | The agent failed and stopped. |
+| `done` | done, yellow | check mark, `◈`, `#` | The agent finished a piece of work that you have not seen yet. |
 | `working` | working, green | spinner, `⠋`, `\|` | The agent is in a turn. |
 | `idle` | idle, sky blue | pause, `◇`, `.` | The agent waits for its next prompt. |
 | `unknown` | unknown, gray | question mark, `?`, `?` | A probe knows the agent but cannot read its state. |

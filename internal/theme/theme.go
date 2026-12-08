@@ -189,7 +189,7 @@ var glyphSets = map[string]Glyphs{
 	},
 	"ascii": {
 		Running: "*", Stopped: "-", Cursor: ">", Kept: ":",
-		NeedsYou: "!", Error: "x", Done: "*", Working: "|", Idle: ".", Unknown: "?",
+		NeedsYou: "!", Error: "X", Done: "#", Working: "|", Idle: ".", Unknown: "?",
 		Start: "+", Keep: "=", Skip: "x", Linked: "~",
 		Branch: "|", LastBranch: "`", Cache: "c", More: "v",
 	},
