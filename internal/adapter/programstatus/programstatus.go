@@ -51,7 +51,8 @@ func (p *Probe) Match(panel revier.Panel) bool {
 
 // Inspect reports the leading record of an agent app: its word is the
 // status, its app the harness, and its message, else its title, on one line
-// the activity.
+// the activity. The app is the program's own text, as the message is, so it
+// passes as text.
 func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentState, error) {
 	r, ok := p.record(panel)
 	if !ok {
@@ -63,7 +64,7 @@ func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentStat
 	}
 	status, _ := r.Status()
 	return revier.AgentState{
-		Harness:  r.App,
+		Harness:  plain.Line(r.App),
 		Status:   status,
 		Activity: strings.Join(strings.Fields(plain.Text(activity)), " "),
 	}, nil

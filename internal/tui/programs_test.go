@@ -46,3 +46,24 @@ func TestAProgramThatIsNoAgentShowsItsStateInThePaneAndNotInTheAgentList(t *test
 		}
 	}
 }
+
+// A program's app is its own text, as its message is: a control character or
+// an escape sequence in it is taken off, so the row stays one line.
+func TestAProgramsAppIsDrawnAsText(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:demo", "kitty",
+		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "tf", Command: []string{"tf"},
+			ProgramStatus: []revier.ProgramStatus{{State: "blocked", App: "terra\nform\x1b[2J", Msg: "apply?"}}})
+	c := &core.Core{Runtime: rt, View: rt}
+	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
+		Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}}}}})
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 40)
+
+	for _, line := range strings.Split(pane(m), "\n") {
+		if strings.Contains(line, "terraform") && strings.Contains(line, "apply?") {
+			return
+		}
+	}
+	t.Errorf("want terraform and apply? on one row; pane:\n%s", pane(m))
+}

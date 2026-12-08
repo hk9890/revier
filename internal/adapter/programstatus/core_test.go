@@ -102,6 +102,13 @@ func TestTheRecordsGiveTheStatusOnlyWhenTheyAreTheSource(t *testing.T) {
 			off: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Session: "s1"},
 		},
 		{
+			name:  "an app the user adds is a harness drawn as text",
+			apps:  []string{"my\x1b[31magent\n"},
+			panel: panel(revier.PanelTool, "myagent", revier.ProgramStatus{State: "idle", App: "my\x1b[31magent\n"}),
+			on:    revier.AgentState{Harness: "myagent", Status: revier.StatusIdle},
+			off:   none,
+		},
+		{
 			name:  "terraform is no agent",
 			panel: panel(revier.PanelTool, "terraform", revier.ProgramStatus{State: "working", App: "terraform"}),
 			on:    none,

@@ -11,6 +11,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -469,7 +470,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 // one line.
 func programRow(th theme.Theme, p revier.ProgramView, w int) string {
 	r := p.Status
-	name := r.App
+	name := plain.Line(r.App)
 	if name == "" {
 		name = "program"
 	}
