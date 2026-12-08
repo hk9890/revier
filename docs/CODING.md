@@ -45,8 +45,8 @@ The layers: `cmd/revier` and `scripts/drive` wire the adapters,
 `internal/tui` is the surface, `internal/app` holds the use cases,
 `internal/config` loads the project files onto the core, `internal/core` holds
 the policy, and `internal/adapter/<tool>` speaks to one tool each. The core and
-the adapters both build on the ports in `pkg/revier`, and neither imports the
-other.
+the adapters both build on the ports in `pkg/revier`. The core imports no
+adapter, and an adapter imports the core only in its tests.
 
 Keep the imports between the layers one way: each rule is a depguard rule in
 `.golangci.yml`, with its reason, and `mise run lint` fails each break.
