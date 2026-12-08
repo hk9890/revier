@@ -41,6 +41,11 @@ means.
 Concretely, an adapter never: compiles a `Match`, reads `Target`, `Project`, or
 `Prefer`, or expands a `{{ }}` template. A `Realization` arrives rendered.
 
+The layers, from the outside in: `cmd/revier` and `scripts/drive` wire the
+adapters, `internal/tui` is the surface, `internal/app` holds the use cases,
+`internal/core` the policy, `internal/adapter/<tool>` speaks to one tool each,
+and `pkg/revier` holds the ports.
+
 Keep the imports one way; `depguard` in `.golangci.yml` fails each break:
 
 - Import no `internal/core`, `internal/config`, `internal/app` or

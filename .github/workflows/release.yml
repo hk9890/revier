@@ -58,15 +58,10 @@ jobs:
       - name: Release notes from CHANGELOG.md
         run: scripts/release-notes "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
 
-      # The binary is pinned as the action is: this job holds write and
-      # signing permissions. ci.yml's two goreleaser steps pin the same one;
-      # bump all together.
+      # The goreleaser is the one .mise.toml pins, installed above without a
+      # cache: this job holds write and signing permissions.
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          distribution: goreleaser
-          version: v2.19.0
-          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
+        run: goreleaser release --clean --release-notes "$RUNNER_TEMP/release-notes.md"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
