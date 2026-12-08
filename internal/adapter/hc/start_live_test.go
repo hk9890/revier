@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/hc"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -29,7 +30,14 @@ func TestAStartThatExitedWhileTheCoreHoldsStderrWorked(t *testing.T) {
 	}
 	t.Setenv("PATH", bin)
 	t.Setenv("REVIER_STATE_HOME", t.TempDir())
-	sock := socketFile(t)
+	// Named after the test, cut short: a Unix socket path longer than 107
+	// bytes cannot be bound, and t.TempDir carries the test's whole name.
+	dir, err := os.MkdirTemp("", "rvhc-"+testenv.ShortName(t)+"-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "s.sock")
 	c := newFakeCore()
 	// The core answers once the start ran, as hc's does.
 	listening := make(chan net.Listener, 1)
@@ -104,7 +112,7 @@ func TestAFailedCoreStartGivesWhatHcSaid(t *testing.T) {
 func TestTwoFailedCoreStartsAtOnceEachGiveTheirOwnReason(t *testing.T) {
 	sleep, err := exec.LookPath("sleep")
 	if err != nil {
-		t.Fatal(err)
+		t.Skipf("sleep: %v", err)
 	}
 	dir := t.TempDir()
 	script := "#!/bin/sh\necho \"said $$\" >&2\n" + sleep + " 0.3\nexit 1\n"
