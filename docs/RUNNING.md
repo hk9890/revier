@@ -33,15 +33,12 @@ worktree has none.
 
 ## Drive the CLI against a scratch configuration
 
-`REVIER_CONFIG_HOME` and `REVIER_STATE_HOME` redirect revier away from the
-user's projects and state. `hcp` runs a command on a private hc core: its own
-config, state, runtime directory and socket, and no session bus. Any `hc`
-command starts a core when none answers its socket, so run every `hc` and
-every `./bin/revier` through `hcp`. revier starts a core as the unit
-`revier-hc-<socket hash>` of the user's service manager; under `hcp` it reaches no manager
-and starts the core detached. `REVIER_SSH_CONFIG` points the remote screen's
-"new" (alt+r, then alt+n) and the check for this machine at a scratch ssh
-configuration instead of `~/.ssh/config`.
+The `REVIER_*` exports and `MISE_STATE_DIR` keep revier and the `mise trust`
+of `revier new` off the user's projects, state, `~/.ssh/config` and trust
+list. `hcp` runs a command on a private hc core: its own config, state,
+runtime directory and socket, and no session bus. Any `hc` command starts a
+core when none answers its socket, so run every `hc` and every `./bin/revier`
+through `hcp`.
 
 Run each recipe as a file, because a Bash call keeps no variable and no
 function, and the worktree check refuses most commands after a `.`:
@@ -76,7 +73,7 @@ name = "agent"
     [[target.runtime.panels]]
     kind = "shell"
 EOF
-export REVIER_CONFIG_HOME=$S REVIER_STATE_HOME=$S/state REVIER_SSH_CONFIG=$S/ssh_config
+export REVIER_CONFIG_HOME=$S REVIER_STATE_HOME=$S/state REVIER_SSH_CONFIG=$S/ssh_config MISE_STATE_DIR=$S/mise
 tabs() { for a in $(hcp hc ls --json | jq -r '.terminals[].address'); do hcp hc get "$a" --json | jq -c '{address, tab: .labels["revier.tab"], place: .labels["revier.tabplace"], argv: .foreground.argv}'; done; }
 # end of the setup lines
 
@@ -98,10 +95,6 @@ Leave the core and `$S` in place for the recipes below;
 new task: the directories are fixed, so a task that skipped it leaves its
 core, projects and sessions behind.
 
-`revier new` and `revier open <unknown name>` write into
-`$REVIER_CONFIG_HOME/projects` and run `mise trust` on the directory. Add
-`export MISE_STATE_DIR=$S/mise` to `hako-private/scratch.sh`, so the trust
-lands outside the user's list.
 Point a `git_url` you test cloning with at a local bare repository
 (`git init --bare $S/origin.git`).
 
@@ -159,9 +152,8 @@ hcp ./bin/revier session restore                     # the newest whole save, in
 agentpane                                            # the restore started a new agent terminal
 ```
 
-The save asks `claude agents --json` which conversation each agent
-terminal's process holds, and in which directory. To run the resume path,
-with the fake `claude` from the agent monitor recipe on PATH:
+To run the resume path, with the fake `claude` from the agent monitor recipe
+on PATH:
 
 - Give the terminal's file a `sessionId` and a `cwd`.
 - File a transcript for the conversation: revier resumes only a conversation
@@ -297,9 +289,8 @@ Call the Skill tool with `werft:werft` for the lease flow.
 
 - Lease `ubuntu-26-04` in tier `plain` with `--memory 4096`: its image ships
   GNOME.
-- Run `mise run build`, then `scripts/lease-desktop <lease-id>`. It logs GNOME
-  in, installs kitty, `wctl`, hc and the tools below, puts `./bin/revier` on
-  the lease's PATH and runs `revier setup install` there.
+- Run `mise run build`, then `scripts/lease-desktop <lease-id>`; its header
+  says what it installs.
 - Run revier and hc in the lease without `REVIER_CONFIG_HOME` or `hcp`: its
   configuration, state and hc core are scratch already.
 - Run each block below as a file:
@@ -335,8 +326,7 @@ hyperfine --warmup 3 -N 'revier go home -p demo'  # the keypress budget
 for id in $(kitten @ --to "$W" ls | jq '.[] | select(.wm_name=="home") | .tabs[].windows[].id'); do kitten @ --to "$W" close-window --match id:$id; done
 ```
 
-Then the kitty view over hc. Each view window runs `hc attach` of one
-terminal:
+Then the kitty view over hc:
 
 ```bash
 . ./session.sh
@@ -350,10 +340,6 @@ hc ls --json | jq '.terminals | length'           # 2: the terminals run on
 revier open demo                                  # the window again, over the same terminals
 revier shutdown --force                           # the terminals end, and their windows with them
 ```
-
-A `kitten @` command without `--to` addresses the socket of the kitty it runs
-inside. Pass `--to unix:$XDG_RUNTIME_DIR/kitty-<pid>` to reach another
-process; the pids are the kitty entries in `wctl list --json`.
 
 To drive save and restore across a real reboot, run the first block, reboot
 with `ssh -F <ssh_config> <lease-id> 'sudo -n systemctl reboot'`, wait for ssh
@@ -401,14 +387,11 @@ press the key, on a lease, as
 ## Verify the setup without the user's desktop
 
 Run `revier setup install` and `revier setup uninstall` on scratch files, with
-`$S` from the scratch configuration recipe. Set all four variables in the
-same shell, every time: `XDG_CURRENT_DESKTOP=none` makes the desktop keys and
-the top-bar button skipped parts of status, install and uninstall, so nothing
-reads or writes the shell's settings, which are dconf and which no variable
-moves; `XDG_DATA_HOME` keeps the
-extension's files off the user's; and `XDG_CONFIG_HOME` moves wctl's rules
-files, which the extension then does not read. The rules part still needs the extension
-running: an install asks it whether it reads `rules.d`.
+`$S` from the scratch configuration recipe. Export all four variables
+together, every time: `XDG_CURRENT_DESKTOP=none` alone keeps the desktop-key
+and top-bar parts off the user's live dconf, which no other variable moves.
+The rules part needs the user's wctl extension
+running.
 
 ```bash
 export XDG_CURRENT_DESKTOP=none XDG_CONFIG_HOME=$S/xdg XDG_DATA_HOME=$S/data KITTY_CONFIG_DIRECTORY=$S/kitty

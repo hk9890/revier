@@ -25,10 +25,8 @@ the `revier list` table and exits.
 - **The project list** is on the left. **The pane** on the right shows the
   project under the cursor.
 - **The footer** shows the keys for where the cursor is. An error replaces
-  them until the next key press. When an operation such as a go, a clone or an
-  action fails, the footer names it and the project, for example
-  `clone failed: alpha (alt+l for details)`; the [logs screen](#screens) has
-  the full error.
+  them until the next key press; the [logs screen](#screens) has the full
+  error.
 
 A [status](extending/status.md#places) can show on the rule under the top
 line, and in the pane.
@@ -73,22 +71,13 @@ it, and click it again to close it.
 When a file does not load or a host does not answer, the pane gives the
 reason. In a terminal too narrow for the pane, the project's second line says
 that the file does not load; press Enter on it, then alt+l, to read the
-reason on the logs screen. When the project directory is missing and the project has a
-`git_url`, Enter clones it. While git clones, the footer says
-`cloning <project>…`, and the pane says the project opens once the clone is
-done. Until then, the TUI refuses everything that would start in its folder
-or move its file: Enter, a target key, a double click on a target, an action
-key, a restore of a session that holds the project, alt+del, and a new name
-or path on the project screen. To cancel the clone, press del on the
-project's row: git stops and removes what it cloned, and Enter clones again.
-When git was done before the cancel, the clone stays and nothing opens.
-A clone that ends during a shutdown, a
-close or a restore opens nothing, and the footer says that the clone is
-done. When you quit the TUI, git stops and removes what it cloned. The TUI does not show git's output, and git cannot ask
-for a password or a host key there. For a repository that needs one, use a
-credential helper or an ssh agent, or run `revier open <project>` in a
-terminal. When the clone fails, the pane gives git's reason until a clone
-succeeds or you change `git_url` or `path`.
+reason on the logs screen.
+
+When the project directory is missing and the project has a `git_url`, Enter
+clones it. To cancel the clone, press del on the project's row. git cannot ask
+for a password or a host key in the TUI: for a repository that needs one, use
+a credential helper or an ssh agent, or run `revier open <project>` in a
+terminal.
 
 | Target state | Means |
 |---|---|
@@ -120,8 +109,8 @@ tags: to select by tags, use the filter.
 | a target's key | Run or raise that target of the selected project, or run its command |
 | an action's key | Run that action in the selected project |
 | del | Close the row: the project, the target or the agent. It asks first when this closes a whole project, a target that holds an agent, or an agent that works or waits for you; when the close ends such an agent, the cursor starts on Cancel. The footer says what the close came to once the list shows it. |
-| alt+del, alt+d | Delete the project file, or the target's entry in it. On a link, delete the link file alone: nothing on the host changes. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. The footer then names the file it deleted. An agent is in no file. |
-| alt+space | Switch between the project list and the [agent list](#the-agent-list) |
+| alt+del, alt+d | Delete the project file, or the target's entry in it. On a link, delete the link file alone: nothing on the host changes. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. An agent is in no file. |
+| alt+space | Switch between the project list and the [agent list](#the-agent-list); in the popup, press the trigger key instead |
 | Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
 | ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. |
 
@@ -132,12 +121,10 @@ than ctrl+c and no click does anything until it ends, except under
 what was done and what was not reached; see
 [Shut everything down](projects.md#shut-everything-down).
 
-While a shutdown or a close runs, its title says to wait until it ends. After
-the last step it waits for what it closed to go: each such step shows
-`waiting` until then. A shutdown in which nothing failed, stayed open or was
-cancelled ends on `Shutdown complete`, and you can leave. A close with del
-says in the footer when it is complete. A ctrl+c during that wait ends the
-wait only: the result says so, and what was still open can still close.
+While a shutdown or a close runs, wait until it ends;
+[After a full shutdown](#after-a-full-shutdown) says what follows. A ctrl+c
+while it waits for what it closed to go ends the wait only, and what was
+still open can still close.
 
 A restore ends on the project list, with the cursor on the project the
 session was left on. The footer names what did not open, or how many targets
@@ -258,7 +245,8 @@ kitty, and GNOME with the Window Control extension. See
 - `revier setup install` keeps the popup on top and hides it when another
   window takes the focus; see
   [The popup's window](integrations/gnome.md#the-popups-window). That hide
-  acts as Esc.
+  acts as Esc. An error the popup showed stays, and a screen or a question,
+  such as the help or a delete, still waits for you.
 - A full shutdown or a restore that you start in the popup runs under a
   curtain on every monitor, so the windows that open and close stay out of
   sight. The curtain on the main monitor lists each step; Tab shows it on one
@@ -267,10 +255,9 @@ kitty, and GNOME with the Window Control extension. See
   press Esc; the popup's key brings the curtain back. The curtain lifts by
   itself when the run went well. After a failure or a cancel it stays with a
   summary until you press Enter or Esc, or click Close.
-- After a full shutdown the popup quits, so the next press starts it again
-  and shows the [start dialog](#after-a-full-shutdown). When `revier shutdown`
-  shut everything down while the popup was hidden, the next raise shows the
-  dialog.
+- After a remembered full shutdown the popup quits; see
+  [After a full shutdown](#after-a-full-shutdown) and
+  [Shut everything down](projects.md#shut-everything-down).
 - Which edits a raise reads again is in [Files](configuration.md#files).
 
 ## Screens
@@ -284,26 +271,31 @@ Each screen takes the place of the list. Esc goes back one step.
 | alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
 | alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s, or shut down with alt+q. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save and shutdown buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+q | shutdown | Close every project or one. It shows the plan and saves the session first. When the plan ends an agent that works or waits for you, the cursor starts on Cancel. On a terminal too narrow for the pane, the plan stands under the choices. It belongs to the sessions screen; alt+q opens it from the project list too, and Esc goes back to where you opened it. |
-| alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. |
+| alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
 | alt+h | help | Every key the TUI knows, including your target keys and actions |
-| alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first. When the footer shows an error, the cursor starts on the newest line the TUI wrote by the time of that error, which is usually the error's own. A row's error leaves out the file the line names. Enter, or a click, shows every field of a line, with a path under your home written from `~`. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. A linked project's operations are in the log of its host. |
+| alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first. Enter, or a click, shows every field of a line. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. A linked project's operations are in the log of its host. |
 
 In a form, Tab and ↑ ↓ move between fields, Enter saves, Esc cancels. The
 fields are those of [configuration.md](configuration.md).
 
 ## After a full shutdown
 
-A full shutdown shows what it closed for about 1.5 seconds, then the TUI
-quits. Press any key to quit at once. A project shutdown, a close with del,
-and a full shutdown that is not remembered keep the TUI open, and the next
-start does not show the dialog. Which full shutdowns are remembered is in
+When a shutdown says it is complete, you can leave.
+
+A remembered full shutdown shows what it closed for about 1.5 seconds, then
+the TUI, or the popup, quits. Press any key to quit at once. A project
+shutdown, a close with del, and a full shutdown that is not remembered keep
+the TUI open, and the next start does not show the dialog. Which full
+shutdowns are remembered is in
 [Shut everything down](projects.md#shut-everything-down).
 
-The next start of the TUI, or of the popup, opens on a dialog:
-`revier was shut down at 18:30.` The pane, titled with the session's name, or
-its ID when it has none, shows what the saved session holds.
+After a remembered full shutdown, the next start of the TUI, or of the popup,
+opens on a dialog that says when revier was shut down. When `revier shutdown`
+shut everything down while the popup was hidden, the next raise shows it. The
+pane, titled with the session's name, or its ID when it has none, shows what
+the saved session holds.
 A TUI left open while `revier shutdown` runs elsewhere shows the dialog at its
 next refresh, on the project list with no query.
 
@@ -322,10 +314,7 @@ nothing.
 When revier ended without a shutdown, for example because its terminal was
 killed, the next start of the TUI, or of the popup, saves what it last saw
 open as a `last seen` session, if something of it is not open now. It then
-opens on a dialog titled `revier ended unexpectedly`:
-`revier ended without a shutdown; last changed 18:30.`
-On a narrow terminal it reads `Ended without shutdown · 18:30`.
-If you already typed a query or opened a screen, the dialog waits until you
+opens on a dialog that says revier ended without a shutdown. If you already typed a query or opened a screen, the dialog waits until you
 are back on the plain project list. The pane shows what that session holds.
 The choices are those of the dialog after a full shutdown. A restore or save
 from the sessions screen stops the dialog, and a later shutdown shows its own

@@ -20,9 +20,7 @@ the behaviour associated with it.
 | Any other fake, such as a port that fails or blocks | the test files of its package, as [TESTING.md](TESTING.md#conventions) says |
 
 Keep the project model in `pkg/revier`: `Project`, `Target`, and the types of
-their fields, such as `Command`, `Link` and `HostKind`. It crosses a port: the
-`Remote` port's `Survey` and `Conversations` return `ProjectView`, which
-carries `Project`.
+their fields, such as `Command`, `Link` and `HostKind`.
 
 Put every other new type in `internal/` unless an adapter must name it: a
 public type widens the surface an out-of-tree adapter depends on.
@@ -56,6 +54,9 @@ Keep the imports one way; `depguard` in `.golangci.yml` fails each break:
   `scripts/drive` wires hc for itself.
 - Import no `internal/hosttest` outside test files.
 
+Draw TUI colour as the TUI colour rule of
+[REVIEWING.md](REVIEWING.md#quality-rules) says.
+
 ## Two invariants
 
 **`Open` must produce an instance that the same realization's `Match` finds.**
@@ -70,8 +71,7 @@ TUI refresh, and this repository expects roughly ninety projects.
 
 - Query in bulk: hc's `terminal.list`, `kitten @ ls`, `wctl list --json`.
 - A constant number of calls is fine.
-- Calls that scale with something else are fine. kitty issues one `ls` per
-  kitty process, concurrently, because each process has its own socket.
+- Calls that scale with something other than the project count are fine.
 - One call per project is not.
 
 ## Errors
@@ -86,18 +86,11 @@ the dashboard.
 
 **A refusal disables the smallest thing that is wrong** (decisions/0085). A
 rule about one target refuses that target, through
-`core.Project.Refuse`; a rule about the project sets `Project.Invalid`; nothing
-refuses the set. Add a rule to `config.validateTargets` unless it is about the
-project as a whole, in which case `config.validateProject`. Both keep the
-project loaded and listed, so every reason stays readable in the surface and in
-`revier doctor`.
+`core.Project.Refuse`; a rule about the project sets `Project.Invalid`; no
+rule refuses the set. Add a rule about a target or a project beside the
+others in `internal/config/config.go`. Both kinds keep the project loaded and
+listed, so every reason stays readable in the surface and in `revier doctor`.
 
-Add a rule about one `[[status]]` table to `config.validateStatuses`. It refuses
+Add a rule about one `[[status]]` table in `internal/config/status.go`. It refuses
 that table alone, and only `revier doctor` reports it: the surface leaves the
 table out and says nothing, because a status is not how a project is reached.
-
-## TUI colour
-
-Draw with the `internal/theme` role whose field comment names what you draw.
-Where no comment names it, add it to a role's comment or add a role: a
-colour borrowed from another role drifts when that role changes.

@@ -24,69 +24,58 @@ territory.
 **Find the agent that needs you**
 
 - **Popup on a desktop key.** The trigger key opens the TUI in its own kitty
-  window, Alt+Space by default. The popup selects the project of the focused
-  window and hides when you bring a window to the front.
-  See [The popup](docs/user-guide/tui.md#the-popup).
-- **All agents in one list.** In the popup, press the trigger key again to
-  see every agent of every open project in one list. Working agents are on top, then the agents that wait for you, the one whose prompt cache goes cold soonest first. The
-  project list shows each project with its agents
-  counted by state. See [The agent list](docs/user-guide/tui.md#the-agent-list).
-- **Jump to an agent.** Select an agent and press Enter. revier raises its
-  tab and its window. The pane shows the agent's terminal as it is now.
-  See [Move and act](docs/user-guide/tui.md#move-and-act).
-- **Count in the top bar.** On GNOME, a button in the top bar shows how many
-  agents wait for you and how many run; a click opens the popup. See
-  [The top-bar button](docs/user-guide/integrations/gnome.md#the-top-bar-button).
+  window, on the project of the focused window. See [The
+  popup](docs/user-guide/tui.md#the-popup).
+- **All agents in one list.** Every agent of every open project in one list,
+  working ones first, then the ones that wait
+  for you. See [The agent
+  list](docs/user-guide/tui.md#the-agent-list).
+- **Jump to an agent.** Select an agent and press Enter, and revier raises its
+  tab and window. See [Move and act](docs/user-guide/tui.md#move-and-act).
+- **Count in the top bar.** On GNOME, a top-bar button counts the agents that
+  wait for you and that run. See [The top-bar
+  button](docs/user-guide/integrations/gnome.md#the-top-bar-button).
 
 ![Alt+Space twice shows every agent; Enter jumps to it](.github/assets/agents.webp)
 
 **Open a project and its tools**
 
-- **Search and open a workspace.** Type to fuzzy-filter the project list,
-  then press Enter. revier opens the project's workspace as a kitty window,
-  with its tabs, or raises it if it is open. From a shell,
-  run `revier open demo`.
-  See [Tabs](docs/user-guide/configuration.md#tabs).
-- **One key per tool.** Give the editor, the ticket viewer or any other
-  target its own key, for example Ctrl+Shift+O or Ctrl+Shift+T. A press opens
-  the target or raises it. A second press returns you to the project's
-  terminal workspace. A target declared in `config.toml` has the same key in
-  every project.
-  See [Go to a target and back](docs/user-guide/getting-started.md#go-to-a-target-and-back).
+- **Search and open a workspace.** Type to find a project, and Enter opens its
+  kitty workspace with its tabs, or raises it. See
+  [Tabs](docs/user-guide/configuration.md#tabs).
+- **One key per tool.** Each tool, such as the editor, has its own key: a
+  press opens or raises it, and a second press goes back to the workspace. See
+  [Go to a target and
+  back](docs/user-guide/getting-started.md#go-to-a-target-and-back).
 - **Windows placed for you.** On GNOME, revier opens, raises and places
-  desktop windows through `wctl` from the
-  [Window Control extension](https://github.com/carlo9890/gnome-window-control).
-  `place = "right top 50% 100%"` sets where a new window goes.
-  See [Realization fields](docs/user-guide/configuration.md#realization-fields).
+  desktop windows through the [Window Control
+  extension](https://github.com/carlo9890/gnome-window-control). See
+  [Realization fields](docs/user-guide/configuration.md#realization-fields).
 
 ![Ctrl+Shift+O opens the editor on the left half and goes back; Ctrl+Shift+T opens the tickets tab and goes back](.github/assets/tools.webp)
 
 **Stop and start again**
 
-- **Shut everything down.** `revier shutdown` saves the session, then closes
-  every open project. The TUI shows the plan first. An agent that works or waits for you blocks the
-  close until you add `--force`.
-  See [Shut everything down](docs/user-guide/projects.md#shut-everything-down).
-- **Restore a session.** `revier session restore` opens the saved projects
-  and targets again. Each Claude Code agent resumes its conversation. After a
-  full shutdown, or when revier ended without one, the next TUI start offers
-  the restore.
-  See [Save and restore sessions](docs/user-guide/projects.md#save-and-restore-sessions).
+- **Shut everything down.** revier saves the session, then closes every open
+  project, and stops while an agent works or waits for you. See [Shut
+  everything down](docs/user-guide/projects.md#shut-everything-down).
+- **Restore a session.** revier opens the saved projects and targets again,
+  and each Claude Code agent resumes its conversation. See [Save and restore
+  sessions](docs/user-guide/projects.md#save-and-restore-sessions).
 
 ![The shutdown plan closes every project; the next start offers the restore](.github/assets/restore.webp)
 
 **Reach further**
 
-- **Projects on another machine.** `revier link buildbox far` adds a project
-  on an ssh host as a row in your list. Its agents run on the host and show in
-  your local terminal.
-  See [Link a project](docs/user-guide/links.md#link-a-project).
-- **Drive agents from a script.** `revier agent prompt`, `wait`, `read` and
-  `send-keys` work with an agent, and none of them raises a window.
-  See [Drive an agent from a script](docs/user-guide/agents.md#drive-an-agent-from-a-script).
-- **Run one command in every project.** `revier each -- git pull --ff-only`
-  runs the command in each project directory and prints the result for each.
-  See [Run one command in every project](docs/user-guide/projects.md#run-one-command-in-every-project).
+- **Projects on another machine.** A project on an ssh host is a row in your
+  list; its agents run on the host and show in your local terminal. See [Link
+  a project](docs/user-guide/links.md#link-a-project).
+- **Drive agents from a script.** Commands prompt, wait for, read and type
+  into an agent without raising a window. See [Drive an agent from a
+  script](docs/user-guide/agents.md#drive-an-agent-from-a-script).
+- **Run one command in every project.** revier runs a command in each project
+  directory and prints the result for each. See [Run one command in every
+  project](docs/user-guide/projects.md#run-one-command-in-every-project).
 
 ## Status
 

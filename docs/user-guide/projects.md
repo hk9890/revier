@@ -145,10 +145,8 @@ visibility:
 Every project has `type` and `visibility`.
 ```
 
-To write the whole file at once, pipe it to `revier tags doc --write`; it
-refuses a file that does not parse. `revier tags` shows each description
-beside its tag, and an agent reads them with `revier tags --json`. The
-format is in
+To write the whole file at once, pipe it to `revier tags doc --write`. The
+format, and the commands that read it, are in
 [`tags.md`](configuration.md#tagsmd).
 
 ### Select by tags
@@ -163,8 +161,9 @@ revier list --filter 'type=work and (lang=go or lang=rust) and not kind=poc'
 More than one `-t` selects the projects that carry every tag given, and `-t`
 joins a `--filter` with `and`. A value must match whole and in the same case.
 The language is in [Filter expressions](configuration.md#filter-expressions).
-A filtered listing writes one line on stderr that names the filter. When the
-filter selects no project, `revier list` and `revier each` fail.
+A filtered listing names its filter on stderr; see
+[Output](cli.md#output). When the filter selects no project, `revier list`
+and `revier each` fail.
 
 To filter the TUI from its start, set a default filter. Save it from the
 [TUI's filter screen](tui.md#filter-by-tags), or write it in `config.toml`:
@@ -214,10 +213,8 @@ revier session restore work --dry-run
 ```
 
 A shutdown, and closing a whole project in the TUI, save a session for you.
-`revier session list` shows why each session was saved in its REASON column:
-`shutdown`, `project closed`, `saved by hand`, `last seen`, or `unknown`
-when the save did not record why. The TUI
-sessions screen shows it after the name, or in place of a missing one.
+`revier session list` and the TUI sessions screen show why each session was
+saved.
 
 `revier session restore` with no argument opens the newest session that
 holds every open project: one saved by hand, by a full shutdown, or as
@@ -274,12 +271,9 @@ you open first ends that offer. A full shutdown is not remembered when:
 One you stopped before it saved the session leaves an earlier full shutdown
 remembered.
 
-A shutdown and a restore print one line per step as they run: its name
-before the step, what came of it after. A step that hangs is the last line
-on the screen. A shutdown then waits for what it closed to go, and says
-`waiting for 3 to close`. When nothing failed, stayed open or was left by a
-cancel, its last line is `shutdown complete; safe to leave`. Otherwise it
-exits `1`, so `revier shutdown && poweroff` powers off only when it is safe.
+A shutdown waits for what it closed to go. When something failed, stayed
+open or was left by a cancel, it exits `1`, so `revier shutdown && poweroff`
+powers off only when it is safe.
 A second copy of a workspace counts as still open: revier names it and
 leaves it running. A window that only matches a target's rule does not count.
 

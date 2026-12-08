@@ -24,7 +24,7 @@ import (
 // about each problem. It also warns about project files that name one
 // checkout, which split its work across two names.
 //
-// Loading does not refuse a bad file: a bad file costs only itself, so doctor
+// Loading does not refuse a bad project file: it costs only itself, so doctor
 // is the one place that answers "what is wrong with my configuration" in full
 // (decisions/0085).
 func cmdDoctor(out io.Writer, args []string) error {

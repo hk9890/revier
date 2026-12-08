@@ -50,7 +50,7 @@ func (c *Core) RefuseChange(v revier.ProjectView, s Settled, doing string) error
 
 // RefuseUnsettled refuses the change while what of the project runs is not
 // known: a target whose host could not list may be running, and the launch on
-// record, or a late launch while it is kept (decisions/0190), may be the
+// record, or a late launch while it is kept (decisions/0208), may be the
 // project's with its window still to appear: a rename moves the late launch to
 // a name its window's title never carries. A target's launch on record past its
 // pending window is a late launch that no settle has set aside yet. The change

@@ -22,9 +22,7 @@ Only L6 ever reaches one. L5 was retired and its number is not reused.
 | L4 | real processes: hc on private sockets, `sh` scripts | `live` | the hc host, the core and the CLI against a real hc core beside `hosttest.FakeView`, the adapters that run a shell (`claude`, `execprobe`, `ssh`), and the process group of what `kitty` and `gnome` run |
 | L6 | a werft lease's GNOME session ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)) | manual | the GNOME host, the kitty host's `Open` and `Focus`, the kitty view over hc, and the top-bar button |
 
-L2 is where most behaviour is pinned. The core's decisions depend only on what a
-host *reports*, and `hosttest.Fake` reports whatever a test needs — which is why
-resolution, toggle-back, and the degradation rules need no tool at all.
+Pin core behaviour at L2 with `hosttest.Fake`.
 
 L2 does not replace L4. L4 pins that a press on a real hc core focuses what
 `Open` made, as `hosttest.FakeView` reports the focus. Check at L6 whether a
@@ -62,28 +60,21 @@ host maintained for nobody.
   - Use `helpers_live_test.go` or `helpers_integration_test.go`, with the
     build tag, when only tests of that tag use it.
   - Leave one that a single test file uses in that file.
-- Give each package whose code reaches `config.Root`, `state.Root` or
-  `sshconfig.Path`, by its own call or through another package, a `TestMain`
-  in its `helpers_test.go` that runs `os.Exit(testenv.Run(m))`. A test that
-  forgets its own `t.Setenv` then writes into a scratch directory whose
-  configuration names no host, and the package fails, naming the file.
+- Give each package whose code reaches `config.Root`, `state.Root`,
+  `sshconfig.Path` or `kitty.ConfigDir`, by its own call or through another
+  package, a `TestMain` in its `helpers_test.go` that runs
+  `os.Exit(testenv.Run(m))`. The comment of `testenv.Run` says what it sets.
   - Set a new `REVIER_*` override in `testenv.Run`, and name it in the
     failure message there.
-  - Add the function that resolves it to the list this rule opens with
-    (`config.Root`, `state.Root`, `sshconfig.Path`).
-  - `testenv.Run` sets the `REVIER_*` overrides, `KITTY_CONFIG_DIRECTORY`,
-    `XDG_CONFIG_HOME` and `XDG_DATA_HOME`: `revier setup` writes kitty's
-    configuration, wctl's rules file and the GNOME Shell extension's files.
-    The first two can be links into a dotfiles repository. The shell's
-    settings are dconf, which no variable moves: a test reaches the panel
-    only through a recorder `run` or `fakeStores`, never a real
-    `gnome.PanelWriter`, and doctor through a fake `doctorPanel`.
+  - Add the function that resolves it to the list this rule opens with.
+  - Reach the GNOME Shell's settings only through a recorder `run` or
+    `fakeStores`, never a real `gnome.PanelWriter`, and doctor's panel check
+    through a fake `doctorPanel`: they are dconf, which no variable moves.
   - Set the variable of any other tool with `t.Setenv` in each test that
     reaches that tool's path.
   - Set `KITTY_CONFIG_DIRECTORY` with `t.Setenv` in each test that reads or
     writes kitty's configuration, and `XDG_DATA_HOME` in each test that reads
     or writes the GNOME Shell extension.
-  - Give a package whose code reaches `kitty.ConfigDir` the `TestMain` above.
   - Give `revier setup` in a `cmd/revier` test fake stores through
     `app.stores`, as `fakeStores` in its `helpers_test.go` does: the default
     probes this machine and writes its desktop keys.
@@ -95,9 +86,8 @@ host maintained for nobody.
   before cleanups run.
 - In `internal/tui`, feed a command that a key press or an `Update` returned
   back to the model with a helper from `internal/tui/helpers_test.go`, not with
-  an inline `m.Update(cmd())`: `deliver` returns the commands the model answers
-  with, `run` drops them. Feed by hand only to assert between the run and the
-  feed, as `TestEnterOnATargetRunsGo` does.
+  an inline `m.Update(cmd())`. Feed by hand only to assert between the run and
+  the feed, as `TestEnterOnATargetRunsGo` does.
 - In `internal/tui`, build a model that a test clicks with `refreshed` or
   `projectSurface`, whose clocks stand still, or give it the `clocked`
   helper's clock: on the real clock the double-click window in `mouse.go`
@@ -118,15 +108,14 @@ host maintained for nobody.
   the `hello` and `terminal.list` answers of the private core in
   [RUNNING.md](RUNNING.md#drive-the-cli-against-a-scratch-configuration), with terminals that carry
   revier's labels. Point the paths in `hc_integration_test.go` at them.
-- Run hc in a live test on a private core only: `world` in
-  `internal/adapter/hc/helpers_live_test.go`, `scratch` in
-  `cmd/revier/helpers_live_test.go`. Call `running` there before a test reads
-  a panel's pid.
+- Run hc in a live test on a private core only, with the helper of
+  `internal/adapter/hc/helpers_live_test.go` or
+  `cmd/revier/helpers_live_test.go`. Wait there for a panel's program before a
+  test reads its pid.
   - A live test of the core on hc sits in `internal/adapter/hc` for that
     helper, with `hosttest.FakeView` as its view: `view_live_test.go`.
   - Assert that a panel whose program exits at once fails the start only on
-    the fake core, with `exitRun` in `internal/adapter/hc/helpers_test.go`:
-    a real core lists the terminal before or after it ends, so a live test
+    the fake core of `internal/adapter/hc/helpers_test.go`; a live test
     accepts either outcome.
 - Build a `kitten @ ls` listing of the kitty view over hc from a recorded
   one, as `internal/adapter/kitty/testdata/ls-hc-view.json` is: recording
@@ -151,5 +140,13 @@ go test -run='^$' -bench='Survey|Render|MatchCompile' -benchtime=200x ./internal
 changes the hot path, never in the repository — a measurement is one run on
 one machine and ages silently in a doc.
 
-A change is green when `mise run quality:full` passes. Driving the product by
-hand is [RUNNING.md](RUNNING.md)'s, and it is never a substitute for a layer.
+A change is green when `mise run quality:full` passes: `quality` alone skips
+L4, the only headless layer that proves an adapter drives its tool. Run
+`mise run quality` before each commit.
+
+A change under `internal/adapter/gnome`, to kitty's `Open` or `Focus` or the
+kitty view, or to the top-bar button is green only after an L6 run on a werft
+lease as well ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)).
+
+Driving the product by hand is [RUNNING.md](RUNNING.md)'s, and it is never a
+substitute for a layer.

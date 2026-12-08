@@ -940,7 +940,7 @@ const BindPoll = 50 * time.Millisecond
 // while this one waited. Nor is one of a class another target's pending launch
 // awaits. Nor is one of a class another target's late launch awaits: a cold
 // application opens the windows of earlier launches late and in any order
-// (decisions/0190). It gives up after wait and reports false. A window it
+// (decisions/0208). It gives up after wait and reports false. A window it
 // found and could not raise is placed and reported with the failure, as goTo
 // reports an instance it launched and could not focus, so the activation pins
 // it: the window is a launch's either way.
@@ -1386,7 +1386,7 @@ type Report struct {
 	places map[revier.ProjectName]places
 	// asked is each linked host an answer laid over the report came from,
 	// with why it gave no answer, or "" when it answered: what a record of
-	// the survey says of each host (decisions/0151).
+	// the survey says of each host (decisions/0206).
 	asked map[string]string
 	// before is the state the survey started from: what Settle may judge. A
 	// ref written since is to a window the listing may have missed.

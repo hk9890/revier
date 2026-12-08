@@ -276,7 +276,7 @@ func (c *Core) claimLate(st *state.State, r Report, projects []Project, now time
 		}
 		// The line carries project, target, ref and age_ms, the time since
 		// the launch: a late launch's window can come minutes after it
-		// (decisions/0190). Any process that settles can bind one.
+		// (decisions/0208). Any process that settles can bind one.
 		say("claim: late launch bound", "project", l.Project, "target", l.Target, "ref", awaited[0], "age_ms", now.Sub(l.At).Milliseconds())
 		st.ClaimLate(i, awaited[0])
 		changed = true

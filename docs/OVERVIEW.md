@@ -9,41 +9,41 @@ A findability map: where things live, and how to search for them.
 | `pkg/revier/` | The ports and the types that cross them, the project model included. |
 | `internal/core/` | All policy: resolution, matching, run-or-raise, toggle-back, survey. |
 | `internal/app/` | The use cases that cross stores, for both surfaces. |
-| `internal/adapter/<tool>/` | One tool each: `kitty` (runtime, view, terminal keys), `hc` (runtime), `gnome` (window, key binder, window rules, shell panel), `proc` (processes), `claude` (probe, assistant launcher), `opencode` and `execprobe` (probes), `ssh` (remote). |
+| `internal/adapter/<tool>/` | One package per tool or mechanism: `kitty` (runtime, view, terminal keys), `hc` (runtime), `gnome` (window, key binder, window rules, shell panel), `proc` (processes), `claude` (probe, assistant launcher), `opencode` and `execprobe` (probes), `ssh` (remote). |
 | `internal/panelstart/` | Why a panel's command did not start. |
-| `internal/config/` | TOML loading, its validation, and the template `revier new` writes. |
-| `internal/state/` | What revier learned at runtime: the last project, attached instances. |
-| `internal/ledger/` | The state file, event file, state record and press lock, for the core. |
-| `internal/session/` | The saved sets of open projects, and `seen.toml`. |
-| `internal/checkout/` | git and mise on a project's directory: its origin, its clone. |
-| `internal/userunit/` | Long-lived programs as user services: the workspace kitty, the hc core. |
+| `internal/config/` | Configuration loading and validation. |
+| `internal/state/` | What revier learned at runtime. |
+| `internal/ledger/` | The core's persistence and its press lock. |
+| `internal/session/` | The saved sets of open projects. |
+| `internal/checkout/` | git and mise on a project's directory. |
+| `internal/userunit/` | Long-lived programs as user services. |
 | `internal/procgroup/` | The process group of each host command, and its end. |
 | `internal/plain/` | Text with its escape sequences and control characters taken off. |
-| `internal/statusrun/` | The run of a `[[status]]` command and the reading of its output, for the TUI and `revier summary`. |
+| `internal/statusrun/` | The run of a `[[status]]` command. |
 | `internal/shell/` | Quoting for a POSIX shell and for fish. |
-| `internal/fsutil/` | Atomic and through-link file writes, the JSON line append, the private socket listen, and `RealPath`. |
-| `internal/logging/` | The daily log file, operation timing, and the logs screen's reader. |
+| `internal/fsutil/` | File and socket helpers. |
+| `internal/logging/` | The daily log file. |
 | `internal/events/` | The event file `revier events` prints. |
 | `internal/record/` | The state record `revier state` replays. |
 | `internal/runlog/` | The record of every `revier each`. |
-| `internal/sshconfig/` | The hosts `~/.ssh/config` names, and this machine's `HostName`. |
+| `internal/sshconfig/` | The reading of `~/.ssh/config`. |
 | `internal/hosttest/` | The fakes of every port that layers L2 and L4 run against. |
 | `internal/testenv/` | The scratch directories and PATH a test binary runs in. |
 | `internal/fixturecheck/` | The gate that keeps a real home path and user name out of tracked files. |
-| `internal/testcheck/` | The test that holds every test file to three conventions of [TESTING.md](TESTING.md#conventions): a layer's file name and its build tag, the count of `context.Background` calls, and where a name that test files share sits. |
-| `internal/popupswitch/` | The popup's socket, and the second press that switches its list. |
+| `internal/testcheck/` | The gate on the test-file conventions of [TESTING.md](TESTING.md#conventions). |
+| `internal/popupswitch/` | The popup's socket. |
 | `internal/curtain/` | The socket between a shutdown or a restore and its curtains. |
 | `internal/tui/` | The TUI surface. |
-| `internal/theme/` | Every colour and glyph of the TUI, named by role. |
-| `internal/doccheck/` | The test of every Markdown file's links, anchors and record citations. |
-| `internal/build/` | The version, commit and date stamped in at build. |
-| `cmd/revier/` | The CLI entry point, and the wiring of every adapter. |
-| `scripts/drive/` | Manual headless driver, on an hc core of its own. |
+| `internal/theme/` | The TUI's colours and glyphs. |
+| `internal/doccheck/` | The Markdown link gate, and the record-number check of PR text. |
+| `internal/build/` | The build stamp. |
+| `cmd/revier/` | The CLI, and the wiring of every adapter. |
+| `scripts/drive/` | The manual headless driver. |
+| `scripts/recordnumbers/` | The record-number check that `pr-text.yml` runs on PR text. |
 | `scripts/lease-desktop` | A werft lease made into a desktop revier can drive. |
-| `scripts/release-notes` | One version's `CHANGELOG.md` section, the text of its release. |
+| `scripts/release-notes` | The release text of one version. |
 | `scripts/demo/` | The recording of the README's clips. |
-| `docs/decisions/` | One record per decision in force. |
-| `docs/user-guide/` | The [user guide](user-guide/README.md); the binary embeds its reference pages. |
+| `docs/user-guide/` | The [user guide](user-guide/README.md). |
 
 Each package comment says more: `go doc ./internal/<package>`.
 

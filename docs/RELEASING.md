@@ -1,25 +1,18 @@
 # Releasing
 
-`.github/workflows/release.yml` publishes releases with GoReleaser, dispatched
-by hand against a release tag. The run builds, vets and tests before
-publishing, so a green run is the provenance for that commit.
+Dispatch `.github/workflows/release.yml` by hand against a release tag.
 
-Archive names — `revier_0.1.0_linux_x64.tar.gz` — let installers such as
-`mise` auto-detect the right asset.
-
-One setting that looks wrong and is not: cosign is pinned to **v2.6.5**
-because v3 defaults to `--new-bundle-format`, which the `--output-signature`
-and `--output-certificate` flags in `.goreleaser.yaml` do not accept.
-
-GoReleaser is pinned in four places: `release.yml`, the `goreleaser check`
-and `goreleaser snapshot` steps of `.github/workflows/ci.yml`, and the
-`go install` line of [Local fallback](#local-fallback). Bump all four in one
-change; no check compares them.
-
-Each archive holds `revier`, the `LICENSE` file, and under
-`third_party_licenses/` the licence of each module in the binary and of the
-Go standard library. The `before` hooks of `.goreleaser.yaml` write that
-directory on each run; it is never committed.
+- Keep the archive names, such as `revier_0.1.0_linux_x64.tar.gz`: installers
+  such as `mise` detect the asset by them.
+- Keep cosign on **v2.6.5**: v3 defaults to `--new-bundle-format`, which the
+  `--output-signature` and `--output-certificate` flags in `.goreleaser.yaml`
+  do not accept.
+- Bump GoReleaser in all four places in one change: `release.yml`, the
+  `goreleaser check` and `goreleaser snapshot` steps of
+  `.github/workflows/ci.yml`, and the `go install` line of
+  [Local fallback](#local-fallback). No check compares them.
+- Commit no `third_party_licenses/` directory: the `before` hooks of
+  `.goreleaser.yaml` write it on each run.
 
 ## Cut a release
 
@@ -76,12 +69,12 @@ directory on each run; it is never committed.
 
    ```bash
    gh release view vX.Y.Z --json assets,body -q '.body, (.assets[].name)'
-   gh release download vX.Y.Z -p '*_linux_x64.tar.gz'
-   gh attestation verify revier_X.Y.Z_linux_x64.tar.gz -R hk9890/revier
+   gh release download vX.Y.Z -p '*_linux_x64.tar.gz' -p '*_checksums.txt*' -D /tmp/revier-verify-vX.Y.Z --clobber
+   gh attestation verify /tmp/revier-verify-vX.Y.Z/revier_X.Y.Z_linux_x64.tar.gz -R hk9890/revier
    ```
 
-   Then check the checksums signature with the `cosign` and `sha256sum` lines
-   in [the user guide](user-guide/getting-started.md#verify-a-download).
+   Then, in `/tmp/revier-verify-vX.Y.Z`, run the `cosign` and `sha256sum`
+   lines of [the user guide](user-guide/getting-started.md#verify-a-download).
 
 **The dispatched ref must be the tagged commit.** `workflow_dispatch` reads
 the workflow file from the ref it runs on, and GoReleaser requires the
@@ -102,9 +95,10 @@ needs must live in the tagged commit. To move the tag onto such a fix:
 4. Dispatch and verify again, as in steps 5 and 6 of
    [Cut a release](#cut-a-release).
 
-Re-dispatching against an existing tag overwrites its assets instead of
-failing (`release.replace_existing_artifacts`). To add a missing asset without
-a new tag: `gh release upload vX.Y.Z dist/* --clobber`.
+To add a missing asset without a new tag, dispatch again as in step 5: a run
+against an existing tag overwrites its assets
+(`release.replace_existing_artifacts`). Upload no local `dist/` file: a local
+build is not byte-identical, and it would not match the signed checksums.
 
 ## What goes in the CHANGELOG section
 
@@ -131,8 +125,9 @@ message.
 When Actions can't be used. Needs `goreleaser` v2 in PATH
 (`go install github.com/goreleaser/goreleaser/v2@v2.19.0`, the version
 `release.yml` pins), a clean tree on the tagged commit, and
-`mise run quality:full` green there — that run substitutes for the CI
-provenance.
+`mise run quality:full` green there. The CI run builds, vets and tests before
+it publishes, so its green run is the provenance for the commit; the local
+`quality:full` run stands in for it.
 
 ```bash
 scripts/release-notes vX.Y.Z > /tmp/release-notes.md

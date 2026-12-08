@@ -1,0 +1,40 @@
+name: PR text
+
+# The record-number rule of docs/REVIEWING.md#quality-rules, held on the PR
+# title, the PR body and every commit message of the PR. `edited` runs it
+# again when the title or body changes, which the CI workflow does not.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  record-numbers:
+    name: Record numbers
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up mise (pins go)
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      # The PR text reaches the shell through env only, never through ${{ }}
+      # in the script, so a title or body cannot inject a command.
+      - name: decisions/NNNN in the title, body and commit messages
+        shell: bash
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            printf '%s\0%s\0' "$TITLE" "$BODY"
+            git log -z --format=%B "$BASE..$HEAD"
+          } | go run ./scripts/recordnumbers

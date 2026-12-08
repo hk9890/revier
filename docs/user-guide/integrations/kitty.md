@@ -7,28 +7,15 @@ also a kitty window, whatever your runtime host is. Under the hc runtime,
 kitty only shows the workspaces, and your agents run in hc
 ([hc](hc.md)).
 
-revier opens every workspace in a kitty it starts for the workspaces, never in
-a kitty you started and never in the popup's. A kitty option applies to every
-window of its kitty, so the popup's options, such as its hidden title bar,
-stay out of your workspaces.
-
-revier's kitty runs in the background with no window of its own, and keeps
-running after you close the last workspace, so the next one opens at once.
-Where systemd runs your session, revier starts it as the user service
-`revier-kitty`, with your desktop session's environment, wherever you run
-`revier open`: a shell's own settings, such as an activated virtualenv, do not
-reach your workspaces. Without systemd, it starts with the environment of the
-command that opened the first workspace.
-
-An OS window you open yourself in revier's kitty, with kitty's new OS window
-action, is not listed: revier shows no agents in it, `revier attach` attaches
-the window alone and reads no agents in it, and revier's kitty keys there open
-a plain kitty tab whatever `[terminal] outside` says. A split or a tab you open
-inside a workspace is part of that workspace. To work beside a workspace, add
-a tab to it with a kitty key, or use a kitty of your own.
-
-To make revier's kitty read a changed `kitty.conf`, or to use an updated kitty,
-stop it; the next workspace you open starts it again:
+- Your workspaces run in revier's own kitty, never in one you started. Where
+  systemd runs your session it is the user service `revier-kitty`, and it
+  takes your desktop session's environment, not your shell's: an activated
+  virtualenv does not reach your workspaces.
+- An OS window you open yourself in revier's kitty is not listed, and revier
+  shows no agents in it. To work beside a workspace, add a tab to it with a
+  kitty key.
+- To make revier's kitty read a changed `kitty.conf`, or to use an updated
+  kitty, stop it; the next workspace you open starts it again:
 
 ```bash
 systemctl --user stop revier-kitty

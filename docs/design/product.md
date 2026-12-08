@@ -71,7 +71,7 @@ promise, which is why the two tiers exist.
 
 | Mechanism | Reliability | Used for |
 |---|---|---|
-| revier launches it | Deterministic in the launch's wait; a late window is bound at best effort (decisions/0190) | Keyed targets |
+| revier launches it | Deterministic in the launch's wait; a late window is bound at best effort (decisions/0208) | Keyed targets |
 | You attach it | Deterministic. You bind the focused instance to the current project | Anything |
 | Claim on appear | Best effort. After an action runs, revier claims the one new instance that no target matches | An action that opens a link |
 
@@ -219,4 +219,5 @@ The mechanism is portable. An individual target may not be, and its config says
 so by which realizations it declares.
 
 A mistake in the configuration degrades the same way: what is wrong is
-disabled, and nothing above it is (decisions/0085).
+disabled, and nothing above it is, short of a main configuration file that
+cannot be read or a list of hosts the user named that cannot be met (decisions/0085).

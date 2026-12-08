@@ -174,6 +174,8 @@ Your command must:
   stops the command, but not what it started in the background.
 - **Fail with one line.** On failure, exit with a status that is not 0 and
   write one line to stderr. revier reports the status and the last line.
+- **Notify on failure.** A desktop key shows nothing, so send your own
+  notification when the command fails.
 
 The command gets no input and no terminal, and its standard output is
 discarded. Its stderr is a deleted temporary file, so a program it started in
@@ -643,18 +645,21 @@ the state of an agent revier does not know: see
 A mistake stops only the table, target or project it is in. An unknown
 `theme` or `glyphs` uses its default, a `trigger_key` revier cannot read
 stops only `revier setup`, and a `[[probe]]` without `name` or `exec` is not
-run. One exception: when `config.toml` is not valid TOML, or a value in
-it has the wrong type, such as `theme = 3`, no command that reads the
-projects runs. `revier doctor` prints the error, and `revier assist` starts
-to fix it.
+run. Two exceptions stop more:
 
-Short of that exception, every command runs, and warns on stderr that some
+- When `config.toml` is not valid TOML, or a value in it has the wrong type,
+  such as `theme = 3`, no command that reads the projects runs. `revier
+  doctor` prints the error, and `revier assist` starts to fix it.
+- When a `[hosts]` list you wrote cannot be met, every command that opens,
+  raises or lists stops ([Hosts](#hosts)). Its error names the host that
+  does not work; `revier doctor` names only an unknown one.
+
+Short of those exceptions, every command runs, and warns on stderr that some
 files have problems, naming `revier doctor`; `revier list` marks the projects
-instead. The config screen (alt+c) lists each problem of `config.toml` over its
-rows: on a short terminal, press ↑ on the first row, or turn the wheel, to
-read them. An edit revier makes, such as on the project screen, the
-config screen or a rename, is refused only for a problem it adds. A file that
-was broken before can be repaired one target at a time.
+instead. The config screen (alt+c) lists each problem of `config.toml`. An
+edit revier makes, such as on the project screen, the config screen or a
+rename, is refused only for a problem it adds. A file that was broken before
+can be repaired one target at a time.
 
 Run `revier doctor` to see every problem, with the fix where it knows one. See
 [troubleshooting.md](troubleshooting.md).
