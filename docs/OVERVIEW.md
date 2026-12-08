@@ -43,6 +43,7 @@ A findability map: where things live, and how to search for them.
 | `scripts/lease-desktop` | A werft lease made into a desktop revier can drive. |
 | `scripts/release-notes` | The release text of one version. |
 | `scripts/demo/` | The recording of the README's clips. |
+| `docs/design/` | What revier is meant to be, and why; [its README](design/README.md) says which doc owns what. |
 | `docs/user-guide/` | The [user guide](user-guide/README.md). |
 
 Each package comment says more: `go doc ./internal/<package>`.
