@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
-	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -234,7 +233,7 @@ func (m Model) targetOpen(project revier.ProjectName, tv revier.TargetView) (boo
 		return false, fmt.Errorf("no survey has answered yet; wait for it before deleting %s", tv.Name)
 	case tv.Unknown != "":
 		return false, fmt.Errorf("%s: %s; wait for the host before deleting it", tv.Name, tv.Unknown)
-	case m.pending.Pending(time.Now()) && m.pending.Project == project && m.pending.Target == tv.Name:
+	case m.pending.Pending(m.now()) && m.pending.Project == project && m.pending.Target == tv.Name:
 		return false, fmt.Errorf("%s is coming up; wait for its window before deleting it", tv.Name)
 	}
 	ref, bound := m.bound[project][tv.Name]

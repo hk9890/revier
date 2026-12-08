@@ -13,6 +13,7 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -72,5 +73,41 @@ func TestANarrowDeleteQuestionCutsThePathAndKeepsItsKeys(t *testing.T) {
 		if lipgloss.Width(got) > m.help.Width() {
 			t.Errorf("%d columns: prompt = %q is wider than the footer", width, got)
 		}
+	}
+}
+
+// A launch's claim is measured on the surface's clock at every site that
+// asks: a launch past its window by that clock no longer holds a delete of
+// its target back, and the next survey sets it aside, as claiming already
+// says.
+func TestALaunchPastItsWindowOnTheSurfaceClockIsNotPending(t *testing.T) {
+	now := time.Now()
+	root := t.TempDir()
+	if err := (&state.State{Launch: &state.Launch{Project: "alpha", Target: "editor", At: now}}).Save(root); err != nil {
+		t.Fatal(err)
+	}
+	projects := core.Prepare([]revier.Project{{Name: "alpha", Path: "/p/alpha", Targets: []revier.Target{
+		{Name: "editor", Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code-alpha$"}}},
+	}}})
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
+	m := NewWithoutWaits(c, projects, root, &config.Config{}, time.Second, theme.Default(), "").WithClock(func() time.Time { return now })
+	next, _ := m.Update(m.Survey()())
+	m = next.(Model)
+
+	now = now.Add(state.BindWindow + time.Second)
+	if m.claiming() {
+		t.Fatal("claiming = true, want false: the launch is past its window")
+	}
+	if _, err := m.targetOpen("alpha", revier.TargetView{Name: "editor"}); err != nil {
+		t.Errorf("targetOpen = %v, want no refusal: the launch is past its window", err)
+	}
+
+	next, _ = m.Update(m.Survey()())
+	m = next.(Model)
+	if m.pending != nil {
+		t.Errorf("launch = %+v, want none: the survey settles a launch past its window", m.pending)
+	}
+	if len(m.late) != 1 || m.late[0].Target != "editor" {
+		t.Errorf("late = %+v, want the editor's launch set aside", m.late)
 	}
 }

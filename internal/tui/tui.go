@@ -983,7 +983,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// What the survey settles in state - prune, claim, expire - is
 		// the core's, on the state on disk: the launch may have been
 		// written by another process.
-		m.keep(m.core.Settle(msg.report, m.projects, time.Now()))
+		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
 		m.local, m.surveyed = msg.report, true
 		m.show()
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {

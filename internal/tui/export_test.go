@@ -64,9 +64,10 @@ func (m Model) WithErr(err error) Model {
 // test delivers it without waiting it out.
 func ShutQuit() tea.Msg { return shutQuitMsg{} }
 
-// WithClock replaces the clock the double-click window and the gap between
-// two rounds to a linked host are measured on, so a test decides how far
-// apart two clicks or two surveys were.
+// WithClock replaces the clock the double-click window, the gap between two
+// rounds to a linked host and a launch's claim are measured on, so a test
+// decides how far apart two clicks or two surveys were, and how old a launch
+// is.
 func (m Model) WithClock(now func() time.Time) Model {
 	m.now = now
 	return m
