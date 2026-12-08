@@ -97,10 +97,12 @@ host maintained for nobody.
   back to the model with a helper from `internal/tui/helpers_test.go`, not with
   an inline `m.Update(cmd())`. Feed by hand only to assert between the run and
   the feed, as `TestEnterOnATargetRunsGo` does.
-- In `internal/tui`, build a model that a test clicks with `refreshed` or
-  `projectSurface`, whose clocks stand still, or give it the `clocked`
-  helper's clock: on the real clock the double-click window in `mouse.go`
-  passes or fails with the machine's load.
+- In an external `internal/tui` test, build a model that the test clicks with
+  `refreshed` or `projectSurface`, whose clocks stand still, or give it the
+  `clocked` helper's clock: on the real clock the double-click window in
+  `mouse.go` passes or fails with the machine's load. In an
+  `_internal_test.go` file, set the clicked model's `now` to a clock that
+  stands still.
 - In an external `internal/tui` test, move time with the hand `clocked`
   returns, also on a model `refreshed` built: `refreshed` keeps no hand of its
   own. An `_internal_test.go` file cannot reach `clocked`: set the model's
