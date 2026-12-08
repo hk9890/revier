@@ -25,6 +25,10 @@ const HUNG_SECONDS = 3 * POLL_SECONDS;
 const SUMMARY_ARGV = ['timeout', '-k', '2', String(TIMEOUT_SECONDS), 'sh', '-lc', 'revier summary --json'];
 const POPUP_ARGV = ['sh', '-lc', 'revier popup'];
 const LEVEL_CLASS = {warning: 'revier-warning', critical: 'revier-critical'};
+// The label and a stale status are the bar's own text colour, faded: a
+// colour of their own would not follow the shell's theme.
+const LABEL_OPACITY = 179;
+const STALE_OPACITY = 115;
 const ACTIVATE_KEYS = [Clutter.KEY_Return, Clutter.KEY_KP_Enter, Clutter.KEY_space];
 
 // lastLine is the last line of out that is not empty: a login shell's profile
@@ -43,7 +47,7 @@ export default class RevierExtension extends Extension {
         const box = new St.BoxLayout({style_class: 'revier-box'});
         this._attention = new St.Label({style_class: 'revier-attention', y_align: Clutter.ActorAlign.CENTER});
         this._running = new St.Label({style_class: 'revier-running', y_align: Clutter.ActorAlign.CENTER});
-        this._runningLabel = new St.Label({text: 'running', style_class: 'revier-label', y_align: Clutter.ActorAlign.CENTER});
+        this._runningLabel = new St.Label({text: 'running', style_class: 'revier-label', opacity: LABEL_OPACITY, y_align: Clutter.ActorAlign.CENTER});
         this._segments = new St.BoxLayout({style_class: 'revier-segments'});
         box.add_child(this._attention);
         box.add_child(this._running);
@@ -186,15 +190,16 @@ export default class RevierExtension extends Extension {
             this._runningLabel.visible = false;
         }
         const panel = summary?.panel;
+        // A stale status drops its level's colour, so an old warning does
+        // not read as a current one.
         for (const seg of panel?.segments ?? []) {
             const classes = ['revier-segment'];
-            if (LEVEL_CLASS[seg.level])
+            if (LEVEL_CLASS[seg.level] && !panel.stale)
                 classes.push(LEVEL_CLASS[seg.level]);
-            if (panel.stale)
-                classes.push('revier-stale');
             this._segments.add_child(new St.Label({
                 text: seg.text,
                 style_class: classes.join(' '),
+                opacity: panel.stale ? STALE_OPACITY : 255,
                 y_align: Clutter.ActorAlign.CENTER,
             }));
         }
