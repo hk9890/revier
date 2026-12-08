@@ -88,12 +88,12 @@ func machineStores(ctx context.Context, write bool) setupStores {
 	if write {
 		probe(func(ctx context.Context) { s.keys = selectKeyWriter(ctx, keyWriters()) })
 		s.term = termKeyWriter()
-		rules := &gnome.RuleWriter{}
+		rules := &gnome.WindowRuleWriter{}
 		probe(func(ctx context.Context) { s.rulesWhy = rules.Probe(ctx) })
 		if s.rulesWhy == nil {
 			s.rules, s.addWhy = rules, rules.CanAdd()
 		}
-		panel := &gnome.PanelWriter{}
+		panel := &gnome.ShellPanelWriter{}
 		probe(func(ctx context.Context) { s.panelWhy = panel.ProbeSettings(ctx) })
 		if s.panelWhy == nil {
 			s.panel = panel
@@ -103,12 +103,12 @@ func machineStores(ctx context.Context, write bool) setupStores {
 	}
 	probe(func(ctx context.Context) { s.keys = selectKeyBinder(ctx, keyBinders()) })
 	s.term = termKeys()
-	rules := &gnome.Rules{}
+	rules := &gnome.WindowRules{}
 	probe(func(ctx context.Context) { s.rulesWhy = rules.Probe(ctx) })
 	if s.rulesWhy == nil {
 		s.rules, s.addWhy = rules, rules.CanAdd()
 	}
-	panel := &gnome.Panel{}
+	panel := &gnome.ShellPanel{}
 	probe(func(ctx context.Context) { s.panelWhy = panel.ProbeSettings(ctx) })
 	if s.panelWhy == nil {
 		s.panel = panel

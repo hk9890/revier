@@ -51,7 +51,7 @@ func (h *Host) Decode(raw []byte, active func() (int, bool)) ([]revier.Instance,
 func (h *Host) DecodeFocused(raw []byte) (revier.TargetRef, error) { return h.decodeFocused(raw) }
 
 // SetRunner replaces wctl for the rules reader and writer.
-func (r *Rules) SetRunner(fn func(ctx context.Context, args ...string) ([]byte, error)) {
+func (r *WindowRules) SetRunner(fn func(ctx context.Context, args ...string) ([]byte, error)) {
 	r.run = fn
 }
 
@@ -66,7 +66,7 @@ func EncodeRules(rules []revier.WindowRule) ([]byte, error) { return encodeRules
 
 // SetRunner replaces the commands of the panel extension's reader and
 // writer.
-func (p *Panel) SetRunner(fn func(ctx context.Context, bin string, args ...string) ([]byte, error)) {
+func (p *ShellPanel) SetRunner(fn func(ctx context.Context, bin string, args ...string) ([]byte, error)) {
 	p.run = fn
 }
 

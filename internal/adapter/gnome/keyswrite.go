@@ -8,17 +8,17 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// Writer changes GNOME's keyboard shortcuts.
+// KeyWriter changes GNOME's keyboard shortcuts.
 //
 // It is a type of its own, and not three more methods on Keys, so that the
 // read-only guard Keys carries stays true. `revier setup status` is handed a
 // Keys and cannot reach a write from it whatever a later change does here.
 //
-// Writer embeds Keys for Probe and List; every command of its own goes through
+// KeyWriter embeds Keys for Probe and List; every command of its own goes through
 // writeKeys.
-type Writer struct{ Keys }
+type KeyWriter struct{ Keys }
 
-// writeKeys is every command Writer may run: Keys' reads, and the writes it
+// writeKeys is every command KeyWriter may run: Keys' reads, and the writes it
 // adds. dconf write and reset and gsettings set are those, and nothing else
 // is: `dconf load` would rewrite a whole tree from one file, which is more
 // than any operation on this type asks for.
@@ -28,7 +28,7 @@ var writeKeys = readKeys.with(
 	[]string{dconf, "reset", anyArgs},
 )
 
-func (w *Writer) write(ctx context.Context, bin string, args ...string) ([]byte, error) {
+func (w *KeyWriter) write(ctx context.Context, bin string, args ...string) ([]byte, error) {
 	if err := writeKeys.check(bin, args); err != nil {
 		return nil, err
 	}
@@ -42,7 +42,7 @@ func (w *Writer) write(ctx context.Context, bin string, args ...string) ([]byte,
 // Bind writes the three keys an entry is made of, then puts its path in the
 // list GNOME acts on. The order matters: a path in the list whose entry is not
 // yet written is a shortcut with no command, which GNOME reports as broken.
-func (w *Writer) Bind(ctx context.Context, b revier.Binding) error {
+func (w *KeyWriter) Bind(ctx context.Context, b revier.Binding) error {
 	if b.ID == "" {
 		return fmt.Errorf("gnome keys: a shortcut needs an id")
 	}
@@ -68,7 +68,7 @@ func (w *Writer) Bind(ctx context.Context, b revier.Binding) error {
 // for is taken out of it and the others stay - `close ['<Alt>F4', '<Super>q']`
 // keeps Alt+F4 when revier needs Super+Q. The command that returns it is what
 // the caller prints, because nothing else will.
-func (w *Writer) Disable(ctx context.Context, b revier.Binding) error {
+func (w *KeyWriter) Disable(ctx context.Context, b revier.Binding) error {
 	if b.Source == revier.BindingBuiltin {
 		return w.dropAccelerator(ctx, b)
 	}
@@ -80,7 +80,7 @@ func (w *Writer) Disable(ctx context.Context, b revier.Binding) error {
 
 // dropAccelerator rewrites a built-in setting without the one accelerator the
 // binding stands for. A setting that no longer holds it is left alone.
-func (w *Writer) dropAccelerator(ctx context.Context, b revier.Binding) error {
+func (w *KeyWriter) dropAccelerator(ctx context.Context, b revier.Binding) error {
 	raw, err := w.write(ctx, gsettings, "get", b.Where, b.Label)
 	if err != nil {
 		return err
@@ -102,7 +102,7 @@ func (w *Writer) dropAccelerator(ctx context.Context, b revier.Binding) error {
 // Remove deletes an entry: out of the list GNOME acts on, then the whole
 // subtree. It is refused for a built-in, which has no entry to delete and
 // whose key Disable takes out of its setting instead.
-func (w *Writer) Remove(ctx context.Context, b revier.Binding) error {
+func (w *KeyWriter) Remove(ctx context.Context, b revier.Binding) error {
 	if b.Source == revier.BindingBuiltin {
 		return fmt.Errorf("gnome keys: %s is a desktop setting, not an entry to remove", b.Label)
 	}
@@ -120,7 +120,7 @@ func (w *Writer) Remove(ctx context.Context, b revier.Binding) error {
 // of it. The list is read first and written whole, because that is the shape
 // GNOME stores it in; a path that is already where it should be is left alone,
 // so a second run writes nothing.
-func (w *Writer) setEnabled(ctx context.Context, path string, want bool) error {
+func (w *KeyWriter) setEnabled(ctx context.Context, path string, want bool) error {
 	raw, err := w.write(ctx, gsettings, "get", customSchema, "custom-keybindings")
 	if err != nil {
 		return err

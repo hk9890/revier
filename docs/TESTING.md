@@ -73,7 +73,7 @@ host maintained for nobody.
     failure message there.
   - Add the function that resolves it to the list this rule opens with.
   - Reach the GNOME Shell's settings only through a recorder `run` or
-    `fakeStores`, never a real `gnome.PanelWriter`, and doctor's panel check
+    `fakeStores`, never a real `gnome.ShellPanelWriter`, and doctor's panel check
     through a fake `doctorPanel`: they are dconf, which no variable moves.
   - Set the variable of any other tool with `t.Setenv` in each test that
     reaches that tool's path.

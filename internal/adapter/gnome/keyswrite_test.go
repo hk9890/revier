@@ -28,9 +28,9 @@ func (r *writerRecorder) run(_ context.Context, bin string, args ...string) ([]b
 	return nil, nil
 }
 
-func newWriter(list string) (*gnome.Writer, *writerRecorder) {
+func newWriter(list string) (*gnome.KeyWriter, *writerRecorder) {
 	rec := &writerRecorder{list: list}
-	w := &gnome.Writer{}
+	w := &gnome.KeyWriter{}
 	w.SetRunner(rec.run)
 	return w, rec
 }

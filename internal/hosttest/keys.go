@@ -34,10 +34,10 @@ func (f *FakeKeys) List(context.Context) ([]revier.Binding, error) {
 	return f.Bindings, nil
 }
 
-// FakeWriter is a FakeKeys that also changes what it holds. It keeps the
+// FakeKeyWriter is a FakeKeys that also changes what it holds. It keeps the
 // bindings it was given, so a test asserts on the desktop as it ends up rather
 // than on the calls that got it there - which is what a user sees.
-type FakeWriter struct {
+type FakeKeyWriter struct {
 	*FakeKeys
 	// BindErr makes Bind fail, for the error path a plan has to survive.
 	BindErr error
@@ -46,11 +46,11 @@ type FakeWriter struct {
 }
 
 // NewWriter returns a fake desktop that can be written to.
-func NewWriter(name string, bindings ...revier.Binding) *FakeWriter {
-	return &FakeWriter{FakeKeys: NewKeys(name, bindings...)}
+func NewWriter(name string, bindings ...revier.Binding) *FakeKeyWriter {
+	return &FakeKeyWriter{FakeKeys: NewKeys(name, bindings...)}
 }
 
-func (f *FakeWriter) Bind(_ context.Context, b revier.Binding) error {
+func (f *FakeKeyWriter) Bind(_ context.Context, b revier.Binding) error {
 	f.Calls = append(f.Calls, "bind "+b.ID)
 	if f.BindErr != nil {
 		return f.BindErr
@@ -69,7 +69,7 @@ func (f *FakeWriter) Bind(_ context.Context, b revier.Binding) error {
 	return nil
 }
 
-func (f *FakeWriter) Disable(_ context.Context, b revier.Binding) error {
+func (f *FakeKeyWriter) Disable(_ context.Context, b revier.Binding) error {
 	f.Calls = append(f.Calls, "disable "+label(b))
 	for i, existing := range f.Bindings {
 		if same(existing, b) {
@@ -80,7 +80,7 @@ func (f *FakeWriter) Disable(_ context.Context, b revier.Binding) error {
 	return nil
 }
 
-func (f *FakeWriter) Remove(_ context.Context, b revier.Binding) error {
+func (f *FakeKeyWriter) Remove(_ context.Context, b revier.Binding) error {
 	f.Calls = append(f.Calls, "remove "+label(b))
 	if b.Source == revier.BindingBuiltin {
 		return errors.New("a desktop setting is not an entry to remove")
@@ -96,7 +96,7 @@ func (f *FakeWriter) Remove(_ context.Context, b revier.Binding) error {
 }
 
 // Held reports the enabled shortcuts on a chord, as the desktop spells it.
-func (f *FakeWriter) Held(chord string) []revier.Binding {
+func (f *FakeKeyWriter) Held(chord string) []revier.Binding {
 	var out []revier.Binding
 	for _, b := range f.Bindings {
 		if b.Chord == chord && b.Enabled {

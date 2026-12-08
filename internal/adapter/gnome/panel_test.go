@@ -75,14 +75,14 @@ func (s *shell) run(ctx context.Context, bin string, args ...string) ([]byte, er
 	return nil, nil
 }
 
-func (s *shell) reader() *gnome.Panel {
-	p := &gnome.Panel{}
+func (s *shell) reader() *gnome.ShellPanel {
+	p := &gnome.ShellPanel{}
 	p.SetRunner(s.run)
 	return p
 }
 
-func (s *shell) writer() *gnome.PanelWriter {
-	w := &gnome.PanelWriter{}
+func (s *shell) writer() *gnome.ShellPanelWriter {
+	w := &gnome.ShellPanelWriter{}
 	w.SetRunner(s.run)
 	return w
 }

@@ -11,7 +11,7 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-func planInstall(t *testing.T, w *hosttest.FakeWriter, projects ...core.Project) (*core.Core, core.KeyPlan) {
+func planInstall(t *testing.T, w *hosttest.FakeKeyWriter, projects ...core.Project) (*core.Core, core.KeyPlan) {
 	t.Helper()
 	c := &core.Core{KeyBinder: w}
 	plan, err := c.PlanInstallKeys(context.Background(), projects, "alt+space")
