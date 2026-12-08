@@ -3,6 +3,8 @@ package tui_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -281,5 +283,41 @@ func TestTheConfigScreenStepsPastARuntimeThatDoesNotProbe(t *testing.T) {
 	}
 	if got, want := fileText(t, config.File(root)), "[hosts]\nruntime = [\"hc\"]\n"; got != want {
 		t.Errorf("config.toml = %q, want %q", got, want)
+	}
+}
+
+// A write the file system refuses is named in the footer, and the trigger
+// key stays open with what was typed: Enter again, once config.toml can be
+// written, writes it.
+func TestTheConfigScreenKeepsTheTypedKeyWhenTheWriteFails(t *testing.T) {
+	root := configRoot(t, "")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 300, 20)
+
+	m, _ = press(m, "alt+c")
+	m, _ = press(m, "down")
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	m = typeInto(m, "alt-j")
+
+	// The configuration root is under a regular file, so no config.toml can
+	// be read or written there.
+	taken := filepath.Join(t.TempDir(), "taken")
+	if err := os.WriteFile(taken, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REVIER_CONFIG_HOME", filepath.Join(taken, "revier"))
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "not a directory") {
+		t.Errorf("footer = %q, want the failed write named", f)
+	}
+	if !strings.Contains(screen(m), "alt-j") {
+		t.Errorf("config screen lost the typed key:\n%s", screen(m))
+	}
+
+	t.Setenv("REVIER_CONFIG_HOME", root)
+	press(m, "enter")
+	if got, want := fileText(t, config.File(root)), "[ui]\ntrigger_key = \"alt-j\"\n"; got != want {
+		t.Errorf("config.toml = %q, want the kept key written on the next Enter", got)
 	}
 }
