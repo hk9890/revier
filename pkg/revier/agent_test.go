@@ -70,3 +70,35 @@ func TestIsShellKnowsAShellByItsProgram(t *testing.T) {
 		}
 	}
 }
+
+// A blocked record leads wherever it stands, since the program waits for the
+// person. Else the root record leads, so a part that finished or failed does
+// not hide a main record that works; with no root, the most urgent part does.
+func TestLeadingRecord(t *testing.T) {
+	root := func(state string) revier.ProgramStatus { return revier.ProgramStatus{State: state, App: "codex"} }
+	part := func(id, state string) revier.ProgramStatus {
+		return revier.ProgramStatus{ID: id, State: state, App: "codex"}
+	}
+	cases := []struct {
+		name    string
+		records []revier.ProgramStatus
+		want    string
+	}{
+		{"root working, part done", []revier.ProgramStatus{root("working"), part("task/1", "done")}, "working"},
+		{"root working, part error", []revier.ProgramStatus{part("task/1", "error"), root("working")}, "working"},
+		{"root idle, part blocked", []revier.ProgramStatus{root("idle"), part("task/1", "blocked")}, "blocked"},
+		{"no root: the most urgent part", []revier.ProgramStatus{part("a", "working"), part("b", "error")}, "error"},
+		{"a root in an unknown word counts as none", []revier.ProgramStatus{root("thinking"), part("a", "done")}, "done"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := revier.Leading(tc.records, func(revier.ProgramStatus) bool { return true })
+			if !ok || got.State != tc.want {
+				t.Errorf("Leading = %+v, %v; want a %s record", got, ok, tc.want)
+			}
+		})
+	}
+	if _, ok := revier.Leading([]revier.ProgramStatus{root("working")}, func(revier.ProgramStatus) bool { return false }); ok {
+		t.Error("Leading found a record that keep refuses")
+	}
+}

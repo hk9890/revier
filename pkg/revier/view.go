@@ -85,8 +85,8 @@ type TargetView struct {
 	Command bool `json:"command,omitempty"`
 }
 
-// ProgramView is a panel that runs no agent, with the most urgent record its
-// programs reported (MostUrgent).
+// ProgramView is a panel that runs no agent, with the record that leads those
+// its programs reported (Leading).
 type ProgramView struct {
 	Panel PanelID `json:"panel"`
 	// Ref is the instance holding the panel, as AgentView's.

@@ -49,7 +49,7 @@ func (p *Probe) Match(panel revier.Panel) bool {
 	return ok
 }
 
-// Inspect reports the most urgent record of an agent app: its word is the
+// Inspect reports the leading record of an agent app: its word is the
 // status, its app the harness, and its message, else its title, on one line
 // the activity.
 func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentState, error) {
@@ -69,8 +69,9 @@ func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentStat
 	}, nil
 }
 
-// record is the panel's most urgent record of an agent app in a word of the
-// protocol. A record in any other word counts as no record.
+// record is the record that leads the panel's records of agent apps in a
+// word of the protocol, as revier.Leading says. A record in any other word
+// counts as no record.
 func (p *Probe) record(panel revier.Panel) (revier.ProgramStatus, bool) {
-	return revier.MostUrgent(panel.ProgramStatus, func(r revier.ProgramStatus) bool { return slices.Contains(p.apps, r.App) })
+	return revier.Leading(panel.ProgramStatus, func(r revier.ProgramStatus) bool { return slices.Contains(p.apps, r.App) })
 }

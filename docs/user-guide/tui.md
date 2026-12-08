@@ -61,8 +61,10 @@ Under it the pane shows the project's status, path, git URL and
   list is the terminal of the selected agent, as it is now.
 - **Programs**: each panel that runs a program which is no agent and
   reports its state with OSC 7501, such as `terraform  blocked  apply?`: the
-  program, its most urgent state and that state's message. A program counts
-  in no agent count. The section is left out when no such panel is open.
+  program, its state, chosen among its records as for an agent (see
+  [`[agent_state]`](configuration.md#agent_state)), and that state's
+  message. A program counts in no agent count. The section is left out when
+  no such panel is open.
 
 When the pane holds more than the terminal shows, its last line says
 `↓ more`; scroll the pane to read the rest.

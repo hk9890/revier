@@ -655,8 +655,10 @@ With `program-status`:
   `opencode`, `qwen-code`, `crush`, `pi`, `kimi-code`, `goose`, `mcode`
   or a name in `apps`. Records of other programs, such as terraform, make no
   agent: they show as a program on their panel.
-- When a panel holds several such records, the state is the most urgent
-  one's.
+- When a panel holds several such records, a `blocked` one gives the state.
+  Else the program's main record gives it, so a part of the work that
+  finished or failed does not hide a program that works. With no main
+  record, the most urgent one gives it.
 - A panel that no probe knows, with such a record, is an agent: its harness
   is the program's name, and its activity the record's message, else its
   title.

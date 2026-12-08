@@ -127,20 +127,34 @@ func (r ProgramStatus) Status() (Status, bool) {
 	return s, ok
 }
 
-// MostUrgent is the most urgent of the records that keep accepts and whose
-// word the protocol knows, the first of them in the given order on a tie.
-func MostUrgent(records []ProgramStatus, keep func(ProgramStatus) bool) (ProgramStatus, bool) {
-	var found ProgramStatus
+// Leading is the record whose word is the status of the records that keep
+// accepts and whose word the protocol knows. A blocked record anywhere leads,
+// since the program waits for the person whichever part asks. Else the root
+// record leads, with the id "": it speaks for the whole program, so a part
+// that finished or failed does not hide a main record that works. With no
+// root record, the most urgent of the others leads, the first of them in the
+// given order on a tie.
+func Leading(records []ProgramStatus, keep func(ProgramStatus) bool) (ProgramStatus, bool) {
+	var found, root ProgramStatus
 	var urgency Status
-	ok := false
+	ok, rooted := false, false
 	for _, r := range records {
 		status, known := r.Status()
 		if !known || !keep(r) {
 			continue
 		}
+		if status == StatusBlocked {
+			return r, true
+		}
+		if r.ID == "" && !rooted {
+			root, rooted = r, true
+		}
 		if !ok || status > urgency {
 			found, urgency, ok = r, status, true
 		}
+	}
+	if rooted {
+		return root, true
 	}
 	return found, ok
 }

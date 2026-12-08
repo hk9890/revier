@@ -64,12 +64,12 @@ OSC 7501, under hc and under kitty 0.50 or later. Each record has:
 | `title`, `msg` | no | The program's text. |
 
 Any program can send a record, and one program can keep several, so pick the
-records by `app` and take the most urgent. This prints dtop's state, `blocked`
-or `error` before the others, or an empty line:
+records by `app`. This prints dtop's state, a `blocked` record before its
+main record and the main record before the others, or an empty line:
 
 ```sh
 jq -r '.program_status // [] | map(select(.app == "dtop"))
-  | (map(select(.state == "blocked" or .state == "error")) + .)[0].state // ""'
+  | (map(select(.state == "blocked")) + map(select(.id == "")) + .)[0].state // ""'
 ```
 
 Print one JSON object and exit 0 within 500 ms:
