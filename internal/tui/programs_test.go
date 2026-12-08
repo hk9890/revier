@@ -6,6 +6,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -66,6 +67,38 @@ func TestAProgramsAppIsDrawnAsText(t *testing.T) {
 		}
 	}
 	t.Errorf("want terraform and apply? on one row; pane:\n%s", pane(m))
+}
+
+// A program at work turns the spinner, as an agent in a turn does: its
+// glyph on its row moves with each frame.
+func TestAWorkingProgramsGlyphTurns(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:demo", "kitty",
+		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "dtop", Command: []string{"dtop"},
+			ProgramStatus: []revier.ProgramStatus{{State: "working", App: "dtop", Msg: "deploying"}}})
+	c := &core.Core{Runtime: rt, View: rt}
+	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
+		Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}}}}})
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 40)
+	row := func(m tui.Model) string {
+		for _, line := range strings.Split(pane(m), "\n") {
+			if strings.Contains(line, "deploying") {
+				return line
+			}
+		}
+		t.Fatalf("no row for dtop; pane:\n%s", pane(m))
+		return ""
+	}
+
+	before := row(m)
+	m, cmd := update(m, tui.Spin())
+	if cmd == nil {
+		t.Fatal("a working program scheduled no spin")
+	}
+	if after := row(m); after == before {
+		t.Errorf("dtop's row = %q after a frame, the same as before", after)
+	}
 }
 
 // A record that names no app shows under what its panel runs: the command's

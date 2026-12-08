@@ -460,7 +460,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	if len(v.Programs) > 0 {
 		b.WriteString(heading(th, "Programs", w))
 		for _, p := range v.Programs {
-			b.WriteString(programRow(th, p, w) + "\n")
+			b.WriteString(programRow(m.spun(), p, w) + "\n")
 		}
 	}
 	return b.String()

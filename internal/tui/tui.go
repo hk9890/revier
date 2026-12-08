@@ -1852,7 +1852,8 @@ func (m Model) action(msg keyPress) (tea.Cmd, bool) {
 }
 
 // anySpins reports a spinner on the surface: an agent in a turn anywhere,
-// which every row that counts one draws, and so does the pane, or a close
+// which every row that counts one draws, and so does the pane, a program at
+// work, which the pane draws on its row among the Programs, or a close
 // walk that runs, whose pane draws it on the step it runs or waits for.
 // A walk ends no survey, so without it a walk where no agent works stood on
 // one frame from its first step to its last.
@@ -1868,19 +1869,26 @@ func (m Model) anySpins() bool {
 	return false
 }
 
-// working reports an agent of the project in a turn.
+// working reports an agent of the project in a turn, or a program of it at
+// work.
 func working(v revier.ProjectView) bool {
 	for _, a := range v.Agents {
 		if a.State.Status == revier.StatusWorking {
 			return true
 		}
 	}
+	for _, p := range v.Programs {
+		if status, _ := p.Status.Status(); status == revier.StatusWorking {
+			return true
+		}
+	}
 	return false
 }
 
-// redrawSpin redraws what a spinner frame changes, and nothing else: the rows while
-// one on the screen has a working agent, the pane while its project has
-// one, and the shutdown pane alone while a close walk runs. A frame comes eight times a second, and a working agent behind the
+// redrawSpin redraws what a spinner frame changes, and nothing else: the
+// rows while one on the screen has a working agent or program, the pane
+// while its project has one, and the shutdown pane alone while a close walk
+// runs. A frame comes eight times a second, and a working agent behind the
 // filter or a dialog would otherwise rebuild the whole surface for no glyph.
 func (m *Model) redrawSpin() {
 	if m.shut.running && m.dialog == dialogShutdown {
