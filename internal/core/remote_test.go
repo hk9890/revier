@@ -426,3 +426,29 @@ func TestAnAnswerOfOneHostLeavesTheOthersStanding(t *testing.T) {
 		t.Errorf("far = %+v, want what farbox said standing", views[1])
 	}
 }
+
+// A program on a link's host, such as terraform waiting for its yes, is the
+// host's word as its agents are: the survey and a lay show it on the link,
+// without the host's ref, which names an instance there. The listing the lay
+// went over keeps none.
+func TestALinkShowsTheProgramsItsHostReports(t *testing.T) {
+	apply := revier.ProgramStatus{ID: "apply", State: "blocked", App: "terraform", Msg: "apply?"}
+	host := answer("demo", revier.StatusIdle)
+	host.Programs = []revier.ProgramView{{Panel: "2", Ref: revier.TargetRef{Host: "kitty", ID: "7"}, Status: apply}}
+	rt := hosttest.NewRuntime("kitty")
+	rt.Add("session:demo", "kitty")
+	c := &core.Core{Runtime: rt, View: rt, Remotes: map[string]revier.Remote{"buildbox": hosttest.NewRemote("buildbox", host)}}
+	projects := []core.Project{prepared(t, remoteProject("demo"))}
+	want := []revier.ProgramView{{Panel: "2", Status: apply}}
+
+	if got := c.Survey(t.Context(), projects).Views[0].Programs; !slices.Equal(got, want) {
+		t.Errorf("surveyed programs = %+v, want %+v", got, want)
+	}
+	local := c.SurveyLocal(t.Context(), projects)
+	if got := c.Lay(local, c.AskRemotes(t.Context(), projects)).Views[0].Programs; !slices.Equal(got, want) {
+		t.Errorf("laid programs = %+v, want %+v", got, want)
+	}
+	if got := local.Views[0].Programs; len(got) != 0 {
+		t.Errorf("local programs after the lay = %+v, want none", got)
+	}
+}

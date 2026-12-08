@@ -1561,9 +1561,10 @@ func (c *Core) surveyLocal(ctx context.Context, projects []Project, attachments 
 func (c *Core) Lay(r Report, answers RemoteAnswers) Report {
 	views := slices.Clone(r.Views)
 	for i := range views {
-		// An agent appended into room the listing left would be written into
-		// the listing's own slice.
+		// An agent or a program appended into room the listing left would be
+		// written into the listing's own slice.
 		views[i].Agents = slices.Clip(views[i].Agents)
+		views[i].Programs = slices.Clip(views[i].Programs)
 	}
 	r.Views = views
 	r.asked = maps.Clone(r.asked)
@@ -1961,9 +1962,9 @@ func (c *Core) agentsOf(ctx context.Context, probed probeCache, inst revier.Inst
 }
 
 func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Project, bound Bindings, attached []revier.TargetRef, probed probeCache) revier.ProjectView {
-	// A remote project's checkout and agents are its host's word, laid over
-	// this view by merge; the path is in the host's terms, and the pane here
-	// that reaches the project is not the agent in it.
+	// A remote project's checkout, agents and programs are its host's word,
+	// laid over this view by merge; the path is in the host's terms, and the
+	// pane here that reaches the project is not the agent in it.
 	local := p.Remote == nil
 	v := revier.ProjectView{Project: p.Project, PathExists: local && dirExists(p.Path)}
 	if p.Invalid != nil {
