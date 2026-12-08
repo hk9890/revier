@@ -63,17 +63,17 @@ func TestAHeldWindowUnderKitty050IsTheShellOnceItsProgramEnds(t *testing.T) {
 }
 
 // kitty 0.50 keeps a window's OSC 7501 records as program_status. A panel
-// carries each, unread, with its text as kitty decoded it and a progress of
-// -1 as none; no panel variable stands in for them.
+// carries each, unread, with its text as kitty decoded it and a null progress
+// as none; no panel variable stands in for them.
 func TestAPanelCarriesItsWindowsProgramStatus(t *testing.T) {
 	noParents := func(int) (int, bool) { return 0, false }
 	vars := `"user_vars": {"revier_target": "agent"}`
 	records := `, "program_status": [
-		{"id": "", "state": "blocked", "kind": "permission", "progress": -1, "app": "dtop", "title": "Größe", "msg": "deploy?\nnow"},
+		{"id": "", "state": "blocked", "kind": null, "progress": null, "app": "dtop", "title": "Größe", "msg": "deploy?\nnow"},
 		{"id": "build/step", "state": "working", "kind": "", "progress": 40, "app": "dtop", "title": "", "msg": ""}]`
 	forty := 40
 	want := []revier.ProgramStatus{
-		{ID: "", State: "blocked", Kind: "permission", App: "dtop", Title: "Größe", Msg: "deploy?\nnow"},
+		{ID: "", State: "blocked", App: "dtop", Title: "Größe", Msg: "deploy?\nnow"},
 		{ID: "build/step", State: "working", Progress: &forty, App: "dtop"},
 	}
 	cases := map[string]struct {

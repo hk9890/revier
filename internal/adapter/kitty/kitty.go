@@ -193,12 +193,13 @@ type window struct {
 
 // programStatus is one of a window's OSC 7501 records, as kitty reports them
 // from 0.50, its app inherited (read from kitty 0.50.0's protocol docs; not
-// run against a live kitty). A progress of -1 is none.
+// run against a live kitty). kitty sends null for no kind and for no progress
+// (read from program_status.py in kitty 0.50.0 and 0.51.1).
 type programStatus struct {
 	ID       string `json:"id"`
 	State    string `json:"state"`
 	Kind     string `json:"kind"`
-	Progress int    `json:"progress"`
+	Progress *int   `json:"progress"`
 	App      string `json:"app"`
 	Title    string `json:"title"`
 	Msg      string `json:"msg"`
@@ -551,12 +552,8 @@ func panelOf(w window, parent func(pid int) (int, bool)) revier.Panel {
 func programStatusOf(records []programStatus) []revier.ProgramStatus {
 	var out []revier.ProgramStatus
 	for _, r := range records {
-		var progress *int
-		if r.Progress >= 0 {
-			progress = &r.Progress
-		}
 		out = append(out, revier.ProgramStatus{
-			ID: r.ID, State: r.State, Kind: r.Kind, Progress: progress, App: r.App, Title: r.Title, Msg: r.Msg,
+			ID: r.ID, State: r.State, Kind: r.Kind, Progress: r.Progress, App: r.App, Title: r.Title, Msg: r.Msg,
 		})
 	}
 	return out
