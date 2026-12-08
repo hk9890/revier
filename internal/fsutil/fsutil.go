@@ -1,9 +1,6 @@
 // Package fsutil holds the file-system idioms revier shares: the atomic write,
 // the write through a link, the append of one JSON line, the listen on a
 // private socket file, and RealPath, the path behind every link.
-//
-// The popup's window rules do not use WriteFile: gnome's RuleWriter.WriteOwn
-// writes its own temporary file, has wctl check it, and renames it in place.
 package fsutil
 
 import (
@@ -24,6 +21,14 @@ import (
 // is the file's permission bits, which the temporary file does not otherwise
 // carry.
 func WriteFile(path string, data []byte, mode os.FileMode) error {
+	return WriteFileChecked(path, data, mode, nil)
+}
+
+// WriteFileChecked is WriteFile with check run on the temporary file's path,
+// once the file is whole on disk and before the rename. A check that fails
+// leaves path as it was and no temporary file, and its error is returned as
+// it is. A nil check checks nothing.
+func WriteFileChecked(path string, data []byte, mode os.FileMode, check func(tmp string) error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return err
@@ -43,6 +48,11 @@ func WriteFile(path string, data []byte, mode os.FileMode) error {
 	}
 	if err := tmp.Close(); err != nil {
 		return err
+	}
+	if check != nil {
+		if err := check(tmp.Name()); err != nil {
+			return err
+		}
 	}
 	return os.Rename(tmp.Name(), path)
 }

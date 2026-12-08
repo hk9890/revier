@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -41,14 +42,8 @@ type Rules struct {
 
 func (r *Rules) Name() string { return "gnome" }
 
-// ownRules is revier's drop-in file in rules.d, and ownTemp the pattern of
-// the name it is written to first: a name that starts with a dot, which the
-// extension does not load, so it never reads half the file. The name is
-// unique, so two installs at once do not write one file.
-const (
-	ownRules = "revier.json"
-	ownTemp  = ".revier.json.*"
-)
+// ownRules is revier's drop-in file in rules.d.
+const ownRules = "revier.json"
 
 // minRulesWctl is the oldest wctl that names rules.d and reads and checks
 // one file of it.
@@ -209,9 +204,11 @@ func (w *RuleWriter) RemoveUser(ctx context.Context, index int) error {
 	return err
 }
 
-// WriteOwn writes the rules to ownTemp, has wctl check it as the extension
-// would load it, and renames it over ownRules. A file wctl refuses is never
-// put in place.
+// WriteOwn writes the rules to a temporary file beside ownRules, has wctl
+// check it as the extension would load it, and renames it over ownRules. A
+// file wctl refuses is never put in place. The temporary file's name starts
+// with a dot, which the extension does not load, so it never reads half the
+// file; the name is unique, so two installs at once do not write one file.
 func (w *RuleWriter) WriteOwn(ctx context.Context, rules []revier.WindowRule) error {
 	dir, err := w.dropinDir(ctx)
 	if err != nil {
@@ -224,15 +221,12 @@ func (w *RuleWriter) WriteOwn(ctx context.Context, rules []revier.WindowRule) er
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp, err := writeTemp(dir, data)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(tmp) }()
-	if _, err := w.exec(ctx, "rules", "check", "--file", tmp); err != nil {
-		return fmt.Errorf("wctl refuses the rules revier writes: %w", err)
-	}
-	return os.Rename(tmp, filepath.Join(dir, ownRules))
+	return fsutil.WriteFileChecked(filepath.Join(dir, ownRules), data, 0o644, func(tmp string) error {
+		if _, err := w.exec(ctx, "rules", "check", "--file", tmp); err != nil {
+			return fmt.Errorf("wctl refuses the rules revier writes: %w", err)
+		}
+		return nil
+	})
 }
 
 // RemoveOwn deletes revier's file.
@@ -245,30 +239,6 @@ func (w *RuleWriter) RemoveOwn(ctx context.Context) error {
 		return err
 	}
 	return nil
-}
-
-// writeTemp writes data to a new file named by ownTemp in dir, flushed to
-// disk and readable as the file it replaces, and returns its path.
-func writeTemp(dir string, data []byte) (string, error) {
-	f, err := os.CreateTemp(dir, ownTemp)
-	if err != nil {
-		return "", err
-	}
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Chmod(0o644)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		_ = os.Remove(f.Name())
-		return "", err
-	}
-	return f.Name(), nil
 }
 
 // ruleDoc is one rule of revier's as the file holds it, in the layout

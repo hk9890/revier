@@ -1,6 +1,7 @@
 package fsutil_test
 
 import (
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -26,6 +27,40 @@ func TestWriteFileReplacesTheFileAndLeavesNoTemporary(t *testing.T) {
 	}
 	if info, _ := os.Stat(path); info.Mode().Perm() != 0o644 {
 		t.Errorf("mode = %v, want 0644", info.Mode().Perm())
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Errorf("directory holds %d entries, want the file alone", len(entries))
+	}
+}
+
+// A check that refuses the temporary file leaves the old file as it was and
+// nothing beside it, and its error is what the write returns. The check sees
+// the new content, whole.
+func TestWriteFileCheckedKeepsTheFileWhenTheCheckFails(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "rules.json")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("refused")
+	var checked []byte
+	err := fsutil.WriteFileChecked(path, []byte("new"), 0o644, func(tmp string) error {
+		checked, _ = os.ReadFile(tmp)
+		return refused
+	})
+	if !errors.Is(err, refused) {
+		t.Errorf("WriteFileChecked = %v, want the check's error", err)
+	}
+	if string(checked) != "new" {
+		t.Errorf("the check read %q, want the new content", checked)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "old" {
+		t.Errorf("content = %q, %v; want the old content", got, err)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v, want 0600", info.Mode().Perm())
 	}
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 1 {
