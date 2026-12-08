@@ -41,13 +41,15 @@ means.
 Concretely, an adapter never: compiles a `Match`, reads `Target`, `Project`, or
 `Prefer`, or expands a `{{ }}` template. A `Realization` arrives rendered.
 
-The layers, from the outside in: `cmd/revier` and `scripts/drive` wire the
-adapters, `internal/tui` is the surface, `internal/app` holds the use cases,
-`internal/core` the policy, `internal/adapter/<tool>` speaks to one tool each,
-and `pkg/revier` holds the ports.
+The layers: `cmd/revier` and `scripts/drive` wire the adapters,
+`internal/tui` is the surface, `internal/app` holds the use cases,
+`internal/config` loads the project files onto the core, `internal/core` holds
+the policy, and `internal/adapter/<tool>` speaks to one tool each. The core and
+the adapters both build on the ports in `pkg/revier`, and neither imports the
+other.
 
-The imports between the layers go one way. The rules are depguard rules in
-`.golangci.yml`, each with its reason; `mise run lint` fails each break.
+Keep the imports between the layers one way: each rule is a depguard rule in
+`.golangci.yml`, with its reason, and `mise run lint` fails each break.
 
 Draw TUI colour as the TUI colour rule of
 [REVIEWING.md](REVIEWING.md#quality-rules) says.
