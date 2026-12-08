@@ -27,7 +27,7 @@ A findability map: where things live, and how to search for them.
 | `internal/record/` | The state record `revier state` replays. |
 | `internal/runlog/` | The record of every `revier each`. |
 | `internal/sshconfig/` | The reading of `~/.ssh/config`. |
-| `internal/hosttest/` | The fakes of every port that layers L2 and L4 run against. |
+| `internal/hosttest/` | The fakes of every port, and of the core's `Ledger`, that layers L2 and L4 run against. |
 | `internal/testenv/` | The scratch directories and PATH a test binary runs in. |
 | `internal/fixturecheck/` | The gate that keeps a real home path and user name out of tracked files. |
 | `internal/testcheck/` | The gate on the test-file conventions of [TESTING.md](TESTING.md#conventions). |
