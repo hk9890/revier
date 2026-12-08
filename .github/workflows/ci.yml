@@ -19,9 +19,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Installs every tool .mise.toml pins, at that version.
+      # Installs every tool .mise.toml pins, at that version, with the mise
+      # version pinned too: mise decides how each pin resolves.
       - name: Set up mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: 2026.12.3
+
+      # The Go module, build and lint caches, which mise-action does not
+      # keep. Only this read-only job uses them; release.yml signs, and
+      # restores no cache a pull request could have written.
+      - name: Go caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/.cache/golangci-lint
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum', '.mise.toml') }}
+          restore-keys: go-${{ runner.os }}-
 
       # The one gate, as defined in .mise.toml. No check is spelled again here.
       - name: quality

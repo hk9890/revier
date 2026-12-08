@@ -14,6 +14,9 @@ jobs:
   release:
     name: Build and publish release assets
     runs-on: ubuntu-latest
+    # mise run installs no tool that install_args left out.
+    env:
+      MISE_AUTO_INSTALL: "false"
     permissions:
       contents: write       # release notes and asset upload
       id-token: write       # cosign keyless signing and SLSA attestation OIDC
@@ -24,13 +27,15 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Installs every tool .mise.toml pins, Go included, at that version.
-      # No cache: this job signs, and a cache another run wrote would feed it
-      # the tools that run built.
+      # Installs, at the versions .mise.toml pins, only the tools this job
+      # runs. No cache: this job signs, and a cache another run wrote would
+      # feed it the tools that run built.
       - name: Set up mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
+          version: 2026.12.3
           cache: false
+          install_args: go go:gotest.tools/gotestsum goreleaser
 
       # `go build ./...` writes no binary. A binary at the repository root
       # leaves the tree dirty, and GoReleaser refuses a dirty tree.
