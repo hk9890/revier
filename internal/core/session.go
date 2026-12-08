@@ -331,6 +331,15 @@ func (c *Core) sessionOf(r Report, there map[revier.ProjectName]map[revier.Panel
 	for _, inst := range r.Instances {
 		byRef[key(inst.Ref)] = inst
 	}
+	read := map[string]string{}
+	for _, v := range r.Views {
+		for _, a := range v.Agents {
+			read[panelKey(a.Ref, a.Panel)] = a.State.Harness
+		}
+	}
+	harness := func(ref revier.TargetRef, panel revier.Panel, probe revier.AgentProbe) string {
+		return c.recordedHarness(probe, read[panelKey(ref, panel.ID)])
+	}
 
 	var s session.Session
 	var gaps SessionGaps
@@ -371,7 +380,7 @@ func (c *Core) sessionOf(r Report, there map[revier.ProjectName]map[revier.Panel
 						continue
 					}
 					if probe, ok := c.agentProbe(panel); ok {
-						tab.Agents = append(tab.Agents, session.Agent{Harness: probe.Name()})
+						tab.Agents = append(tab.Agents, session.Agent{Harness: harness(inst.Ref, panel, probe)})
 						gaps.InTab = append(gaps.InTab, fmt.Sprintf("%s:%s", v.Project.Name, tv.Name))
 					}
 				}
@@ -432,11 +441,24 @@ func (c *Core) sessionOf(r Report, there map[revier.ProjectName]map[revier.Panel
 		}
 		t := &s.Projects[a.project].Targets[a.target]
 		t.Agents = append(t.Agents, session.Agent{
-			Harness: a.probe.Name(), Session: named[i].ID, Dir: named[i].Dir, Name: a.panel.Vars[revier.PanelAgentVar],
+			Harness: harness(a.ref, a.panel, a.probe), Session: named[i].ID, Dir: named[i].Dir, Name: a.panel.Vars[revier.PanelAgentVar],
 			Unfiled: asks && unfiled(a.probe, named[i]),
 		})
 	}
 	return s, gaps
+}
+
+// recordedHarness is the harness a save records for an agent the probe
+// claims, given the harness its read gave: the probe's name, by which a
+// restore finds the probe that resumes it. The status probe claims an agent
+// that no other probe does, and names it by the app of its record, so the
+// read's harness is recorded: a restore matches it to the named agent that
+// runs that app, and the status probe resumes nothing to look up by name.
+func (c *Core) recordedHarness(probe revier.AgentProbe, read string) string {
+	if c.StatusProbe != nil && probe == c.StatusProbe && read != "" {
+		return read
+	}
+	return probe.Name()
 }
 
 // recordedAsTab reports whether the panel is the one an open tab target of the

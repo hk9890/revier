@@ -170,3 +170,27 @@ func TestTheRecordsGiveTheStatusOnlyWhenTheyAreTheSource(t *testing.T) {
 		}
 	}
 }
+
+// A save records an agent that the status probe alone claims under the app
+// its record names, which a restore matches to the named agent that runs it,
+// and an agent another probe claims under that probe's name, by which a
+// restore finds its resumer.
+func TestASaveRecordsTheAppOfAnAgentTheRecordsAloneClaim(t *testing.T) {
+	cases := map[string]struct {
+		panel revier.Panel
+		want  string
+	}{
+		"codex":  {panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"}), "codex"},
+		"claude": {panel(revier.PanelTool, "claude", revier.ProgramStatus{State: "working", App: "claude-code"}), "claude"},
+	}
+	for name, tc := range cases {
+		c, p := coreOver(true, nil, tc.panel), demo()
+		s, _ := c.Session(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+		if len(s.Projects) != 1 || len(s.Projects[0].Targets) != 1 || len(s.Projects[0].Targets[0].Agents) != 1 {
+			t.Fatalf("%s: session = %+v, want the one agent", name, s)
+		}
+		if got := s.Projects[0].Targets[0].Agents[0].Harness; got != tc.want {
+			t.Errorf("%s: recorded harness %q, want %q", name, got, tc.want)
+		}
+	}
+}
