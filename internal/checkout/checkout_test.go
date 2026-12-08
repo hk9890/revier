@@ -109,12 +109,15 @@ func TestEnsureLogsACancelledCloneAsACancel(t *testing.T) {
 // A clone that procgroup.KillAll ended at revier's end was cancelled, as one
 // its ctx ended was: neither failed. Any other error is a failure.
 func TestCancelledCountsTheEndOfRevierAsACancel(t *testing.T) {
-	ended := fmt.Errorf("%w: signal: terminated", procgroup.ErrEnded)
+	ended := fmt.Errorf("%w: signal: terminated", procgroup.ErrKilled)
 	if !checkout.Cancelled(t.Context(), ended) {
 		t.Error("a clone KillAll ended is not cancelled")
 	}
 	if checkout.Cancelled(t.Context(), errors.New("exit status 128")) {
 		t.Error("a clone git refused is cancelled")
+	}
+	if checkout.Cancelled(t.Context(), procgroup.ErrEnded) {
+		t.Error("a clone that never started, as revier was ending, is cancelled")
 	}
 	if checkout.Cancelled(t.Context(), nil) {
 		t.Error("a clone that worked is cancelled")

@@ -126,7 +126,7 @@ func Ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 // Cancelled reports whether err ended a clone that was cancelled, by ctx or by
 // procgroup.KillAll at revier's end, and so did not fail.
 func Cancelled(ctx context.Context, err error) bool {
-	return err != nil && (ctx.Err() != nil || errors.Is(err, procgroup.ErrEnded))
+	return err != nil && (ctx.Err() != nil || errors.Is(err, procgroup.ErrKilled))
 }
 
 // ensure is Ensure up to the clone, which it reports.

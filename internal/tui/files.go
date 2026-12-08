@@ -490,7 +490,7 @@ func (m Model) clone(p core.Project) (Model, tea.Cmd) {
 	ledger := m.core.Ledger
 	return m, func() tea.Msg {
 		_, err := app.Clone(ctx, ledger, p.Project, io.Discard)
-		return clonedMsg{project: p, err: err, cancelled: ctx.Err() != nil}
+		return clonedMsg{project: p, err: err, cancelled: ctx.Err() != nil || checkout.Cancelled(ctx, err)}
 	}
 }
 

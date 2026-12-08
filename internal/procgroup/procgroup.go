@@ -36,11 +36,16 @@ import (
 // and a command started now would outlive it.
 var ErrEnded = errors.New("revier is ending: no command starts")
 
+// ErrKilled wraps the error of a command that KillAll ended: it ran, and
+// revier's end stopped it.
+var ErrKilled = errors.New("revier is ending: KillAll ended the command")
+
 var groups = struct {
 	sync.Mutex
 	running map[int]syscall.Signal // the pid a kill takes, a group's negative, to the signal that ends it
+	killed  map[int]bool           // the targets KillAll signalled
 	ended   bool
-}{running: map[int]syscall.Signal{}}
+}{running: map[int]syscall.Signal{}, killed: map[int]bool{}}
 
 // Spec is where a command runs and the signal that ends it. The zero Spec
 // is Run's: a process group of its own, ended with SIGKILL.
@@ -119,8 +124,7 @@ func Run(c *exec.Cmd) error {
 
 // Run runs c as Cmd.Run does, in s's place, and keeps c known until it has
 // ended. The kernel sends c, not a child of c, s's signal when revier dies.
-// A c that fails once KillAll has run, as one it ended does, returns an error
-// that wraps ErrEnded.
+// A c that KillAll ended returns an error that wraps ErrKilled.
 func (s Spec) Run(c *exec.Cmd) error {
 	if c.SysProcAttr == nil {
 		c.SysProcAttr = &syscall.SysProcAttr{}
@@ -152,10 +156,11 @@ func (s Spec) Run(c *exec.Cmd) error {
 	err := c.Wait()
 	groups.Lock()
 	delete(groups.running, target)
-	ended := groups.ended
+	killed := groups.killed[target]
+	delete(groups.killed, target)
 	groups.Unlock()
-	if err != nil && ended {
-		return fmt.Errorf("%w: %w", ErrEnded, err)
+	if err != nil && killed {
+		return fmt.Errorf("%w: %w", ErrKilled, err)
 	}
 	return err
 }
@@ -168,6 +173,7 @@ func KillAll() {
 	defer groups.Unlock()
 	groups.ended = true
 	for target, sig := range groups.running {
+		groups.killed[target] = true
 		_ = syscall.Kill(target, sig)
 	}
 }

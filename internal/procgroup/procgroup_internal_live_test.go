@@ -33,15 +33,15 @@ func TestKillAllEndsTheGroupsThatRunAndRefusesNewOnes(t *testing.T) {
 	KillAll()
 	select {
 	case err := <-ran:
-		if !errors.Is(err, ErrEnded) {
-			t.Errorf("Run of a command KillAll ended = %v, want ErrEnded", err)
+		if !errors.Is(err, ErrKilled) {
+			t.Errorf("Run of a command KillAll ended = %v, want ErrKilled", err)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("KillAll did not end the command")
 	}
 	waitEnded(t, child, fmt.Sprintf("the command's child %d outlived KillAll", child))
-	if err := Run(exec.Command("true")); !errors.Is(err, ErrEnded) {
-		t.Errorf("Run after KillAll = %v, want ErrEnded", err)
+	if err := Run(exec.Command("true")); !errors.Is(err, ErrEnded) || errors.Is(err, ErrKilled) {
+		t.Errorf("Run after KillAll = %v, want ErrEnded alone: it never ran", err)
 	}
 }
 
