@@ -253,18 +253,18 @@ func TestASignalEndsTheSurfaceAfterTheCommandItEnded(t *testing.T) {
 // busyMsg keeps the surface's Update busy past quitWait.
 type busyMsg struct{}
 
-// busy is a surface that is signalled, then busy in Update past quitWait.
+// busy is a surface that is signalled while its Update is busy past
+// quitWait. The signal comes from inside that Update, so the quit it sends
+// reaches the event loop only after the busy Update returns.
 type busy struct{ t *testing.T }
 
 func (b busy) Init() tea.Cmd {
-	return func() tea.Msg {
-		signalled(b.t, syscall.SIGTERM)
-		return busyMsg{}
-	}
+	return func() tea.Msg { return busyMsg{} }
 }
 
 func (b busy) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(busyMsg); ok {
+		signalled(b.t, syscall.SIGTERM)
 		time.Sleep(quitWait * 3 / 2)
 	}
 	return b, nil
