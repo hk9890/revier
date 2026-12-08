@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -144,11 +145,22 @@ func TestPauseSkipsAnAgentItCannotAsk(t *testing.T) {
 	}
 }
 
-// restart is the reboot: the workspace gone, and the restore's new one
-// holding the conversations in new panels.
-func restart(rt *hosttest.FakeRuntime, ref revier.TargetRef, panels ...revier.Panel) {
+// restart is the shutdown and the reboot: the shutdown closes every paused
+// agent, and the restore's new workspace holds the conversations in new
+// panels.
+func restart(c *core.Core, rt *hosttest.FakeRuntime, ref revier.TargetRef, panels ...revier.Panel) {
+	shutDown(c)
 	rt.Remove(ref)
 	rt.Add("session:revier", "kitty", panels...)
+}
+
+// shutDown is a close of a step that held every paused agent.
+func shutDown(c *core.Core) {
+	var agents []revier.AgentView
+	for _, p := range c.Ledger.State().Paused {
+		agents = append(agents, revier.AgentView{State: revier.AgentState{Session: p.Session}})
+	}
+	c.ClosedPaused(core.Closed{{CloseStep: core.CloseStep{Agents: agents}}})
 }
 
 // A restart brings an asked agent back in another process, which is asked to
@@ -164,7 +176,7 @@ func TestTendAsksARestartedAgentToContinue(t *testing.T) {
 		t.Fatalf("prompts = %v, paused %+v; want no continue before a restart", got, l.State().Paused)
 	}
 
-	restart(rt, ref, pausePanel("7", "idle", "s1", 71))
+	restart(c, rt, ref, pausePanel("7", "idle", "s1", 71))
 	_, continued := c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
 	if got := prompts(rt); !slices.Equal(got["7"], []string{core.ContinuePrompt}) {
 		t.Errorf("prompts = %v, want the continue prompt in panel 7", got)
@@ -182,7 +194,7 @@ func TestTendLeavesARestartedAgentThatIsNotAtRest(t *testing.T) {
 	p := prepared(t, project())
 	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
 
-	restart(rt, ref, pausePanel("6", "busy", "s1", 61), pausePanel("7", "error", "s2", 62), pausePanel("8", "ask", "s3", 63), pausePanel("9", "idle", "s5", 65))
+	restart(c, rt, ref, pausePanel("6", "busy", "s1", 61), pausePanel("7", "error", "s2", 62), pausePanel("8", "ask", "s3", 63), pausePanel("9", "idle", "s5", 65))
 	sent := len(rt.Sent)
 	c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
 	if len(rt.Sent) != sent {
@@ -221,5 +233,134 @@ func TestCancelPauseForgetsEveryAgent(t *testing.T) {
 	sent := len(rt.Sent)
 	if n := c.CancelPause(); n != 1 || len(l.State().Paused) != 0 || len(rt.Sent) != sent {
 		t.Errorf("CancelPause = %d, paused %+v, sent %d more; want 1, none and nothing", n, l.State().Paused, len(rt.Sent)-sent)
+	}
+}
+
+// A stop prompt goes only to an agent that still works when it is typed: the
+// survey that chose it can be old, and an agent that shows a dialog since
+// would take the Enter for its answer. The claim is taken back, so the next
+// pause asks it once it works again.
+func TestPauseTypesNothingIntoAnAgentBlockedSinceTheSurvey(t *testing.T) {
+	c, rt, l, _ := pauseCore(pausePanel("1", "busy", "s1", 11))
+	p := prepared(t, project())
+	old := c.Survey(t.Context(), []core.Project{p})
+	rt.Retitle("1", "agent ask")
+
+	rows := c.Pause(t.Context(), old)
+	if len(rt.Sent) != 0 {
+		t.Fatalf("sent %+v, want nothing typed into a blocked agent", rt.Sent)
+	}
+	if paused := pausedOf(l); paused["s1"].Asked || paused["s1"].Err == "" || rows[0].Err == "" {
+		t.Errorf("paused = %+v, rows %+v; want s1 unasked, with why", paused, rows)
+	}
+
+	rt.Retitle("1", "agent busy")
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); !slices.Equal(got["1"], []string{core.StopPrompt}) {
+		t.Errorf("prompts = %v, want the stop prompt once it works", got)
+	}
+}
+
+// An agent reopened in another process before any close ended it gets no
+// continue prompt: no restart came between.
+func TestTendDoesNotContinueAnAgentReopenedBeforeTheShutdown(t *testing.T) {
+	c, rt, l, ref := pauseCore(pausePanel("1", "busy", "s1", 11))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+
+	rt.Remove(ref)
+	rt.Add("session:revier", "kitty", pausePanel("7", "idle", "s1", 71))
+	sent := len(rt.Sent)
+	rows, continued := c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if len(rt.Sent) != sent || len(continued) != 0 || len(l.State().Paused) != 1 {
+		t.Errorf("sent %v, continued %+v, paused %+v; want nothing sent and s1 kept", rt.Sent[sent:], continued, l.State().Paused)
+	}
+	if got := phases(rows); got["s1"] != core.PauseRestarted {
+		t.Errorf("phases = %v, want s1 restarted", got)
+	}
+}
+
+// An agent that starts working after the pause holds the shutdown back as
+// not asked, and the next pause asks it.
+func TestAnAgentThatStartsWorkingAfterThePauseIsNotAsked(t *testing.T) {
+	c, rt, _, _ := pauseCore(pausePanel("1", "busy", "s1", 11), pausePanel("2", "idle", "s2", 12))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	rt.Retitle("1", "agent idle")
+	rt.Retitle("2", "agent busy")
+
+	rows := c.PauseRows(c.Survey(t.Context(), []core.Project{p}))
+	if got := phases(rows); got["s2"] != core.PauseNotAsked || core.Ready(rows) {
+		t.Errorf("phases = %v, ready %v; want s2 not asked and not ready", got, core.Ready(rows))
+	}
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); !slices.Equal(got["2"], []string{core.StopPrompt}) {
+		t.Errorf("prompts = %v, want s2 asked by the next pause", got)
+	}
+}
+
+// An asked agent that stopped and was given new work is asked again by a
+// pause, and not by a survey's Tend.
+func TestAPauseAsksAgainAnAgentThatStoppedAndWorksAgain(t *testing.T) {
+	c, rt, _, _ := pauseCore(pausePanel("1", "busy", "s1", 11))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	rt.Retitle("1", "agent idle")
+	c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	rt.Retitle("1", "agent busy")
+
+	c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); len(got["1"]) != 1 {
+		t.Fatalf("prompts = %v, want no second ask from a tend", got)
+	}
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); len(got["1"]) != 2 {
+		t.Errorf("prompts = %v, want a second ask from the pause", got)
+	}
+}
+
+// A paused agent a survey cannot find while a host did not answer may still
+// work: it is unknown, and the pause is not ready.
+func TestAPausedAgentIsUnknownWhileAHostDoesNotAnswer(t *testing.T) {
+	c, rt, _, _ := pauseCore(pausePanel("1", "busy", "s1", 11))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	rt.SetInstancesErr(errors.New("socket closed"))
+
+	rows := c.PauseRows(c.Survey(t.Context(), []core.Project{p}))
+	if got := phases(rows); got["s1"] != core.PauseUnknown || core.Ready(rows) {
+		t.Errorf("phases = %v, ready %v; want s1 unknown and not ready", got, core.Ready(rows))
+	}
+}
+
+// A continue prompt that typed nothing puts the agent back in the pause, with
+// why, for the next Tend to ask.
+func TestAContinueThatTypedNothingStaysInThePause(t *testing.T) {
+	c, rt, l, ref := pauseCore(pausePanel("1", "busy", "s1", 11))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	restart(c, rt, ref, pausePanel("7", "idle", "s1", 71))
+	report := c.Survey(t.Context(), []core.Project{p})
+	rt.Retitle("7", "agent ask")
+
+	_, continued := c.Tend(t.Context(), report)
+	if len(continued) != 1 || continued[0].Err == "" {
+		t.Fatalf("continued %+v, want s1 with why it was not asked", continued)
+	}
+	if paused := pausedOf(l); paused["s1"].Err == "" {
+		t.Errorf("paused = %+v, want s1 back in the pause with why", paused)
+	}
+}
+
+// Resume ends the pause of an agent never asked, also one that waits for an
+// answer: no later Tend asks it to stop.
+func TestResumeEndsThePauseOfAnAgentNeverAsked(t *testing.T) {
+	c, _, l, _ := pauseCore(pausePanel("2", "ask", "s2", 12))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+
+	rows, _ := c.Resume(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if len(l.State().Paused) != 0 || len(rows) != 0 {
+		t.Errorf("paused %+v, rows %+v; want the pause empty", l.State().Paused, rows)
 	}
 }

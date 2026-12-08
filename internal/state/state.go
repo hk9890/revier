@@ -79,7 +79,9 @@ type State struct {
 // Paused is one agent of a pause: its project, its harness and conversation,
 // the panel and process that held it when the pause found it, and whether
 // the stop message was typed into it. An agent that waited for the human
-// then is asked once it works again, in the same process.
+// then is asked once it works again, in the same process. Stopped is an asked
+// agent seen at rest since, Closed one a close ended, which the restart after
+// it asks to continue, and Err why the last message to it did not arrive.
 type Paused struct {
 	Project revier.ProjectName `json:"project"`
 	Harness string             `json:"harness"`
@@ -88,6 +90,9 @@ type Paused struct {
 	Panel   revier.PanelID     `json:"panel"`
 	PID     int                `json:"pid,omitempty"`
 	Asked   bool               `json:"asked,omitempty"`
+	Stopped bool               `json:"stopped,omitempty"`
+	Closed  bool               `json:"closed,omitempty"`
+	Err     string             `json:"error,omitempty"`
 	At      time.Time          `json:"at"`
 }
 

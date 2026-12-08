@@ -993,12 +993,19 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
 		}
+		// A pause asked for before the first survey runs on this one.
+		var wanted tea.Cmd
+		if m.pause.wanted {
+			var next tea.Model
+			next, wanted = m.askPause()
+			m = next.(Model)
+		}
 		if m.dialog == dialogPause && !m.paused {
 			// No pause to tend: the rows are the working agents it could
 			// not ask, as this survey finds them.
 			m.pause.rows = m.core.PauseRows(msg.report)
 		}
-		seen := tea.Batch(m.observe(nil), m.tend(msg.report))
+		seen := tea.Batch(m.observe(nil), m.tend(msg.report), wanted)
 		// The desktop hid the popup while it had no focus: it stops
 		// surveying, as after Esc.
 		if msg.look == m.look && m.blurred && m.takesHide() && msg.report.PopupMinimized() {

@@ -53,12 +53,16 @@ func pause(out io.Writer, args []string, open func(context.Context, io.Writer) (
 	if *timeout < 0 || math.IsNaN(*timeout) || *timeout >= time.Duration(math.MaxInt64).Seconds() {
 		return fmt.Errorf("--timeout %g is not a number of seconds revier can wait; 0 waits for good", *timeout)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
-	if *wait {
-		ctx, cancel = context.WithCancel(context.Background())
-		if *timeout > 0 {
-			ctx, cancel = context.WithTimeout(context.Background(), time.Duration(*timeout*float64(time.Second)))
-		}
+	bound := commandWait
+	switch {
+	case *wait && *timeout > 0:
+		bound = time.Duration(*timeout * float64(time.Second))
+	case *wait:
+		bound = 0
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	if bound > 0 {
+		ctx, cancel = context.WithTimeout(ctx, bound)
 	}
 	defer cancel()
 	a, err := open(ctx, out)
@@ -70,17 +74,21 @@ func pause(out io.Writer, args []string, open func(context.Context, io.Writer) (
 		return nil
 	}
 
+	// Each round of a wait pauses again: an agent that started working, or
+	// that answered and works again, is asked too. A round the deadline cut
+	// short may have missed an agent, so its rows prove nothing.
 	rows := a.core.Pause(ctx, a.core.SurveyLocal(ctx, a.projects))
-	for *wait && !core.Ready(rows) {
+	for *wait && (ctx.Err() != nil || !core.Ready(rows)) {
 		select {
 		case <-ctx.Done():
-			if err := printPause(out, rows, *asJSON); err != nil {
-				return err
-			}
-			return errPauseHeld
 		case <-time.After(pausePoll):
+			rows = a.core.Pause(ctx, a.core.SurveyLocal(ctx, a.projects))
+			continue
 		}
-		rows, _ = a.core.Tend(ctx, a.core.SurveyLocal(ctx, a.projects))
+		if err := printPause(out, rows, *asJSON); err != nil {
+			return err
+		}
+		return errPauseHeld
 	}
 	return printPause(out, rows, *asJSON)
 }

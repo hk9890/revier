@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -38,10 +39,11 @@ var pauseActions = []barAction{
 }
 
 // pauseScreen is the screen's rows, as the last pause, tend or survey left
-// them, and whether a pause is out.
+// them, whether a pause is out, and whether one waits for the first survey.
 type pauseScreen struct {
 	rows   []core.PauseRow
 	asking bool
+	wanted bool
 }
 
 // pausedMsg is a pause's answer, tendedMsg a tend's.
@@ -57,12 +59,16 @@ func (m Model) openPause() (tea.Model, tea.Cmd) {
 }
 
 // askPause asks each working agent of the last survey that is not asked yet.
-// Before the first survey there is nothing to ask.
+// Before the first survey it waits for it: the survey runs it then.
 func (m Model) askPause() (tea.Model, tea.Cmd) {
-	if !m.surveyed || m.pause.asking {
+	if m.pause.asking {
 		return m, nil
 	}
-	m.pause.asking = true
+	if !m.surveyed {
+		m.pause.wanted = true
+		return m, nil
+	}
+	m.pause.asking, m.pause.wanted = true, false
 	c, r, life := m.core, m.local, m.life
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(life, pauseWait)
@@ -86,7 +92,10 @@ func (m Model) pauseKeyPress(msg keyPress) (tea.Model, tea.Cmd) {
 			return a.run(m)
 		}
 	}
-	if msg.String() == "esc" {
+	switch {
+	case key.Matches(msg, m.keys.Quit):
+		return m, tea.Quit
+	case msg.String() == "esc":
 		m.dialog = dialogNone
 	}
 	return m, nil
@@ -117,27 +126,46 @@ func (m *Model) tend(r core.Report) tea.Cmd {
 	}
 }
 
-// tended takes a tend's answer, and says which agents it asked to continue.
+// tended takes a tend's answer, and says which agents it asked to continue,
+// and to which the message did not get through.
 func (m Model) tended(msg tendedMsg) (tea.Model, tea.Cmd) {
 	m.tending = false
 	m.pause.rows = msg.rows
-	if n := len(msg.continued); n > 0 {
-		m.said = fmt.Sprintf("asked %s to continue after the restart", core.Count(n, "agent"))
+	var asked, failed []string
+	for _, r := range msg.continued {
+		if r.Err != "" {
+			failed = append(failed, agentWhere(r)+": "+r.Err)
+		} else {
+			asked = append(asked, agentWhere(r))
+		}
+	}
+	var said []string
+	if len(asked) > 0 {
+		said = append(said, fmt.Sprintf("asked %s to continue after the restart", core.Count(len(asked), "agent")))
+	}
+	if len(failed) > 0 {
+		said = append(said, "could not ask "+strings.Join(failed, ", "))
+	}
+	if len(said) > 0 {
+		m.said = strings.Join(said, "; ")
 	}
 	return m, nil
 }
 
 // pauseCounts is the subtitle: how many agents stand where.
 func (m Model) pauseCounts() string {
-	if m.pause.asking {
+	switch {
+	case m.pause.asking:
 		return "asking the working agents to stop"
+	case m.pause.wanted:
+		return "waiting for the first survey"
 	}
 	counts := map[core.PausePhase]int{}
 	for _, r := range m.pause.rows {
 		counts[r.Phase]++
 	}
 	var parts []string
-	for _, p := range []core.PausePhase{core.PauseStopping, core.PauseBlocked, core.PauseSkipped, core.PauseStopped, core.PauseFailed, core.PauseGone, core.PauseRestarted, core.PauseUnknown} {
+	for _, p := range []core.PausePhase{core.PauseStopping, core.PauseBlocked, core.PauseNotAsked, core.PauseSkipped, core.PauseStopped, core.PauseFailed, core.PauseGone, core.PauseRestarted, core.PauseUnknown} {
 		if counts[p] > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", counts[p], p))
 		}
@@ -171,7 +199,7 @@ func (m Model) pauseDetail() string {
 	w := m.paneCols() - paneChrome
 	var b strings.Builder
 	say := func(text string) { b.WriteString(hang("", text, w, th.Meta) + "\n") }
-	if core.Ready(m.pause.rows) && !m.pause.asking {
+	if core.Ready(m.pause.rows) && !m.pause.asking && !m.pause.wanted {
 		b.WriteString(paneHeading(th, "Ready", w))
 		say("No agent works or waits for an answer: a shutdown ends no turn. Press " + shutdownBarKey + " to shut down.")
 	} else {
@@ -179,8 +207,8 @@ func (m Model) pauseDetail() string {
 		say("Each working agent was asked to finish the step it is on and stop. Do other work meanwhile; this screen follows them.")
 	}
 	b.WriteString("\n")
-	say("stopping: still on its step. blocked: answer it, and it is asked once it works again. skipped: revier cannot ask it, so stop it yourself. stopped: safe to shut down.")
-	say("After the restart, each agent the pause stopped is asked to continue.")
+	say("stopping: still on its step. blocked: answer it, and it is asked once it works again. not asked: it started working since, and " + pauseKey + " asks it. skipped: revier cannot ask it, so stop it yourself. unknown: its state cannot be read. stopped: safe to shut down.")
+	say("After the shutdown and the restart, each agent the pause stopped is asked to continue.")
 	for _, r := range m.pause.rows {
 		if r.Err != "" {
 			b.WriteString("\n")

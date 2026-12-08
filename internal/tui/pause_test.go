@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -61,6 +63,8 @@ func TestTheSurfaceAsksARestartedAgentToContinue(t *testing.T) {
 	rt, l, ref, projects := pauseSurface(t)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: true}}, Ledger: l, Poll: time.Millisecond}
 	c.Pause(t.Context(), c.Survey(t.Context(), projects()))
+	// The shutdown closes it.
+	c.ClosedPaused(core.Closed{{CloseStep: core.CloseStep{Agents: []revier.AgentView{{State: revier.AgentState{Session: "s1"}}}}}})
 
 	rt.Remove(ref)
 	rt.Add("session:demo", "", revier.Panel{ID: "9", Kind: revier.PanelTool, Title: "agent idle", Command: []string{"agent"}, PID: 99, Vars: map[string]string{"session": "s1"}})
@@ -74,5 +78,50 @@ func TestTheSurfaceAsksARestartedAgentToContinue(t *testing.T) {
 	}
 	if len(l.State().Paused) != 0 {
 		t.Errorf("paused = %+v, want the pause ended", l.State().Paused)
+	}
+}
+
+// pauseCoreOn is the core over the pause surface's runtime and ledger.
+func pauseCoreOn(rt *hosttest.FakeRuntime, l *hosttest.FakeLedger) *core.Core {
+	return &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: true}}, Ledger: l, Poll: time.Millisecond}
+}
+
+// alt+p on the sessions screen opens the pause, as its button says.
+func TestAltPOnTheSessionsScreenOpensThePause(t *testing.T) {
+	rt, l, _, projects := pauseSurface(t)
+	m := refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil)
+	m, _ = press(m, "alt+s")
+	m, cmd := press(m, "alt+p")
+	m = run(m, cmd)
+	if s := screen(m); !strings.Contains(s, "stopping") || len(rt.Sent) != 2 {
+		t.Errorf("screen = %q, sent %+v; want the pause screen and the agent asked", s, rt.Sent)
+	}
+}
+
+// ctrl+c quits from the pause screen, as its footer says.
+func TestCtrlCQuitsFromThePauseScreen(t *testing.T) {
+	rt, l, _, projects := pauseSurface(t)
+	m := refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil)
+	m, cmd := press(m, "alt+p")
+	m = run(m, cmd)
+	if _, cmd := send(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}); cmd == nil || cmd() != (tea.QuitMsg{}) {
+		t.Error("ctrl+c on the pause screen did not quit")
+	}
+}
+
+// alt+p before the first survey asks the agents once the survey answers,
+// and says it waits for it rather than that a shutdown is safe.
+func TestAPauseAskedBeforeTheFirstSurveyRunsOnIt(t *testing.T) {
+	rt, l, _, projects := pauseSurface(t)
+	c := pauseCoreOn(rt, l)
+	m, _ := clocked(tui.NewWithoutWaits(c, projects(), t.TempDir(), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors())
+	m, _ = press(m, "alt+p")
+	if s := screen(m); !strings.Contains(s, "waiting for the first survey") || len(rt.Sent) != 0 {
+		t.Fatalf("screen = %q, sent %+v; want the wait said and nothing sent", s, rt.Sent)
+	}
+	next, cmd := m.Update(m.Survey()())
+	run(next.(tui.Model), cmd)
+	if len(rt.Sent) != 2 || rt.Sent[0].Text != core.StopPrompt {
+		t.Errorf("sent %+v, want the stop prompt after the first survey", rt.Sent)
 	}
 }

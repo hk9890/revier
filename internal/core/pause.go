@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
@@ -15,10 +16,10 @@ import (
 
 // A pause asks each working agent of this machine to finish the step it is
 // in and stop, so a shutdown that follows ends no agent mid-turn; once a
-// restart brings its conversation back, the agent is asked to continue
-// (decisions/0211). Both asks are prompts typed into the panel: nothing is
-// interrupted and nothing is killed. Which agent is asked, and when, is
-// decided here; the state keeps who was asked.
+// close has ended it and a restart brings its conversation back, the agent is
+// asked to continue (decisions/0211). Both asks are prompts typed into the
+// panel: nothing is interrupted and nothing is killed. Which agent is asked,
+// and when, is decided here; the state keeps who was asked.
 
 // StopPrompt is what a pause types into a working agent, and ContinuePrompt
 // what a restart types into an agent the pause stopped. Each is one line: a
@@ -44,21 +45,25 @@ const (
 	// PauseFailed is an agent whose turn ended in error. It is not asked to
 	// continue after a restart: the human looks at it first.
 	PauseFailed
-	// PauseUnknown is an agent whose state its probe cannot read.
+	// PauseUnknown is an agent whose state cannot be read: its probe reads
+	// unknown, or its host or probe did not answer, so it may still work.
 	PauseUnknown
 	// PauseGone is an agent whose conversation no panel here holds: it was
 	// closed, or the restart has not brought it back yet.
 	PauseGone
 	// PauseRestarted is an agent whose conversation another process holds
-	// now: the restart brought it back, and it is asked to continue once it
-	// is at rest.
+	// now. After a close ended it, it is asked to continue once it is at
+	// rest.
 	PauseRestarted
-	// PauseSkipped is a working agent the pause cannot ask, with the reason:
-	// it holds a shutdown back as any working agent does.
+	// PauseSkipped is a working or blocked agent the pause cannot ask, with
+	// the reason: it holds a shutdown back as any such agent does.
 	PauseSkipped
+	// PauseNotAsked is a working or blocked agent the pause can ask and has
+	// not: it started working after the pause. Asking again asks it.
+	PauseNotAsked
 )
 
-var pausePhases = [...]string{"stopping", "blocked", "stopped", "failed", "unknown", "gone", "restarted", "skipped"}
+var pausePhases = [...]string{"stopping", "blocked", "stopped", "failed", "unknown", "gone", "restarted", "skipped", "not asked"}
 
 func (p PausePhase) String() string { return pausePhases[p] }
 
@@ -67,8 +72,8 @@ func (p PausePhase) MarshalText() ([]byte, error) { return []byte(p.String()), n
 
 // PauseRow is one agent of a pause, as a surface shows it. Address is empty
 // for an agent no target holds, and for one that is gone. Err is a stop or
-// continue message that did not reach the agent, or why a skipped agent is
-// not asked.
+// continue message that did not reach the agent, why a skipped agent is not
+// asked, or why an agent's state is unknown.
 type PauseRow struct {
 	Project revier.ProjectName `json:"project"`
 	Address string             `json:"address,omitempty"`
@@ -79,10 +84,14 @@ type PauseRow struct {
 	Err     string             `json:"error,omitempty"`
 }
 
-// Holds reports whether the row holds a shutdown back: its agent works or
-// waits for the human, so a shutdown would end its turn.
+// Holds reports whether the row holds a shutdown back: its agent works, waits
+// for the human, or cannot be read, so a shutdown may end its turn.
 func (r PauseRow) Holds() bool {
-	return r.Phase == PauseStopping || r.Phase == PauseBlocked || r.Phase == PauseSkipped
+	switch r.Phase {
+	case PauseStopping, PauseBlocked, PauseSkipped, PauseNotAsked, PauseUnknown:
+		return true
+	}
+	return false
 }
 
 // Ready reports whether no agent of the rows holds a shutdown back.
@@ -143,10 +152,17 @@ func panelIn(inst revier.Instance, id revier.PanelID) (revier.Panel, bool) {
 	return revier.Panel{}, false
 }
 
-// skipReason is why a pause cannot ask a working agent to stop, empty when it
-// can: a harness that names no conversation could not be found again after
-// the restart, and one not known to read a prompt while it works might drop
-// it or take its Enter for the answer to a dialog.
+// unsure reports a survey that may have missed a paused agent: a host that
+// did not list, or an agent whose state, and so its conversation, its probe
+// could not read. A paused agent it does not find is then not known gone.
+func unsure(r Report, agents []pauseAgent) bool {
+	return len(r.Failed) > 0 || slices.ContainsFunc(agents, func(a pauseAgent) bool { return a.agent.State.Status == revier.StatusUnknown })
+}
+
+// skipReason is why a pause cannot ask an agent to stop, empty when it can: a
+// harness that names no conversation could not be found again after the
+// restart, and one not known to read a prompt while it works might drop it or
+// take its Enter for the answer to a dialog.
 func (a pauseAgent) skipReason() string {
 	switch {
 	case a.agent.State.Session == "":
@@ -155,6 +171,12 @@ func (a pauseAgent) skipReason() string {
 		return "its harness is not known to read a prompt while it works"
 	}
 	return ""
+}
+
+// busy reports an agent a shutdown would end mid-turn.
+func (a pauseAgent) busy() bool {
+	s := a.agent.State.Status
+	return s == revier.StatusWorking || s == revier.StatusBlocked
 }
 
 // of reports whether the agent holds the paused conversation.
@@ -184,21 +206,17 @@ func atRest(s revier.Status) bool { return s == revier.StatusIdle || s == revier
 
 // Pause starts or extends the pause of this machine's agents in the survey:
 // each working or blocked agent it can ask is recorded, and each working one
-// not asked yet is asked to stop. A blocked agent is asked once it works
-// again, by Tend. A second Pause asks no agent twice, and adds an agent that
-// started working since. It returns the rows of the pause.
+// not asked yet is asked to stop, as is one asked before that stopped and
+// works again in the same process. A blocked agent is asked once it works
+// again, by Tend or by the next Pause. It returns the rows of the pause.
 func (c *Core) Pause(ctx context.Context, r Report) []PauseRow {
 	agents := c.pauseAgents(r)
 	now := time.Now().Round(0)
 	var ask []state.Paused
-	st := c.updatePause(func(st *state.State) bool {
+	c.updatePause(func(st *state.State) bool {
 		changed := false
 		for _, a := range agents {
-			s := a.agent.State.Status
-			if (s != revier.StatusWorking && s != revier.StatusBlocked) || a.skipReason() != "" {
-				continue
-			}
-			if slices.ContainsFunc(st.Paused, func(p state.Paused) bool { return a.of(p) }) {
+			if !a.busy() || a.skipReason() != "" || slices.ContainsFunc(st.Paused, func(p state.Paused) bool { return a.of(p) }) {
 				continue
 			}
 			st.Paused = append(st.Paused, state.Paused{
@@ -208,68 +226,114 @@ func (c *Core) Pause(ctx context.Context, r Report) []PauseRow {
 			changed = true
 		}
 		var claimed bool
-		ask, claimed = claimStops(st, agents)
+		ask, claimed = claimStops(st, agents, true)
 		return changed || claimed
 	})
-	failed := c.ask(ctx, agents, ask, StopPrompt)
-	return c.pauseRows(st, agents, failed)
+	c.settleStops(c.ask(ctx, agents, ask, StopPrompt))
+	return c.pauseRows(c.state(), agents, unsure(r, agents))
 }
 
-// claimStops marks asked each paused agent not asked yet that works now, in
-// the process the pause found it in, and returns them: the claim is made
-// under the state's lock, so two processes never type the message twice.
-func claimStops(st *state.State, agents []pauseAgent) ([]state.Paused, bool) {
+// claimStops marks each paused agent that works in the process the pause
+// found it in, and was not asked or was asked and stopped since, as asked,
+// and returns them: the claim is made under the state's lock, so two
+// processes never type the message twice. An asked agent seen at rest there
+// is marked stopped. Only again, an explicit Pause, asks a stopped agent a
+// second time: a person who gave it new work while no pause was asked for
+// meant it.
+func claimStops(st *state.State, agents []pauseAgent, again bool) ([]state.Paused, bool) {
 	var ask []state.Paused
-	for i, p := range st.Paused {
-		a, ok := holding(agents, p)
-		if p.Asked || !ok || !a.same(p) || a.agent.State.Status != revier.StatusWorking {
+	changed := false
+	for i := range st.Paused {
+		p := &st.Paused[i]
+		a, ok := holding(agents, *p)
+		if !ok || !a.same(*p) {
 			continue
 		}
-		st.Paused[i].Asked = true
-		ask = append(ask, st.Paused[i])
+		s := a.agent.State.Status
+		switch {
+		case p.Asked && !p.Stopped && atRest(s):
+			p.Stopped, changed = true, true
+		case s != revier.StatusWorking:
+		case !p.Asked, again && p.Stopped:
+			p.Asked, p.Stopped, p.Err = true, false, ""
+			ask = append(ask, *p)
+		}
 	}
-	return ask, len(ask) > 0
+	return ask, changed || len(ask) > 0
+}
+
+// askResult is what came of one prompt of a pause: why it failed, empty when
+// it reached the agent, and whether its text is in the panel all the same,
+// where typing it again would type it twice.
+type askResult struct {
+	err   string
+	typed bool
+}
+
+// settleStops takes back the claim of each stop prompt that typed nothing, so
+// the next Pause or Tend asks that agent again, and keeps each failure on the
+// paused agent, for every surface to show.
+func (c *Core) settleStops(results map[revier.SessionID]askResult) {
+	if len(results) == 0 {
+		return
+	}
+	c.updatePause(func(st *state.State) bool {
+		changed := false
+		for i := range st.Paused {
+			res, ok := results[st.Paused[i].Session]
+			if !ok || res.err == "" {
+				continue
+			}
+			st.Paused[i].Err = res.err
+			if !res.typed {
+				st.Paused[i].Asked = false
+			}
+			changed = true
+		}
+		return changed
+	})
 }
 
 // Tend carries a pause on, on each survey of a surface: a paused agent that
-// waited for the human and works again is asked to stop; an asked agent that
-// a restart brought back in another process is asked to continue once it is
-// at rest, and leaves the pause. An agent back that works already, or failed,
-// leaves it with no message, as does one never asked that a restart brought
-// back. It returns the rows, and the agents it asked to continue.
+// waited for the human and works again is asked to stop. An asked agent that
+// a close ended, and that a restart brought back in another process, is asked
+// to continue once it is at rest, and leaves the pause; one back that works
+// already, or failed, leaves it with no message, as does one never asked. An
+// agent reopened in another process before any close ended it is not asked:
+// no restart came between. It returns the rows, and the agents it asked to
+// continue.
 func (c *Core) Tend(ctx context.Context, r Report) (rows []PauseRow, continued []PauseRow) {
-	return c.carryOn(ctx, r, true)
-}
-
-// Resume ends the pause of every asked agent this survey holds at rest, in
-// any process: each is asked to continue and leaves the pause. What `revier
-// resume` does, on a machine with no surface to Tend. An agent that works or
-// failed leaves the pause with no message; one not here, blocked or unknown
-// stays in it.
-func (c *Core) Resume(ctx context.Context, r Report) (rows []PauseRow, continued []PauseRow) {
 	return c.carryOn(ctx, r, false)
 }
 
-func (c *Core) carryOn(ctx context.Context, r Report, restartedOnly bool) (rows []PauseRow, continued []PauseRow) {
+// Resume ends the pause: every asked agent this survey holds at rest, in any
+// process, is asked to continue and leaves the pause. What `revier resume`
+// does, on a machine with no surface to Tend. An agent never asked leaves the
+// pause with no message, as does an asked one that works or failed; an asked
+// one not here, blocked or unknown stays in it.
+func (c *Core) Resume(ctx context.Context, r Report) (rows []PauseRow, continued []PauseRow) {
+	rows, continued = c.carryOn(ctx, r, true)
+	rows = slices.DeleteFunc(rows, func(r PauseRow) bool { return r.Phase == PauseSkipped || r.Phase == PauseNotAsked })
+	return rows, continued
+}
+
+func (c *Core) carryOn(ctx context.Context, r Report, resume bool) (rows []PauseRow, continued []PauseRow) {
 	agents := c.pauseAgents(r)
 	var stop, cont []state.Paused
-	st := c.updatePause(func(st *state.State) bool {
+	c.updatePause(func(st *state.State) bool {
 		// Resume ends the pause, so it asks no agent to stop.
 		var claimed bool
-		if restartedOnly {
-			stop, claimed = claimStops(st, agents)
+		if !resume {
+			stop, claimed = claimStops(st, agents, false)
 		}
 		kept := st.Paused[:0]
 		for _, p := range st.Paused {
 			a, ok := holding(agents, p)
-			back := ok && (!restartedOnly || !a.same(p))
 			switch s := a.agent.State.Status; {
-			case !back:
-				kept = append(kept, p)
-			case !p.Asked && restartedOnly:
-				// Back in another process before it was asked: nothing of it
-				// stopped for the pause.
-			case !p.Asked:
+			case !p.Asked && (resume || ok && !a.same(p)):
+				// Never asked, and the pause is over or the agent is back in
+				// another process: nothing of it stopped for the pause.
+			case !ok, !resume && (a.same(p) || !p.Closed):
 				kept = append(kept, p)
 			case atRest(s):
 				cont = append(cont, p)
@@ -282,14 +346,56 @@ func (c *Core) carryOn(ctx context.Context, r Report, restartedOnly bool) (rows 
 		st.Paused = kept
 		return changed
 	})
-	failed := c.ask(ctx, agents, stop, StopPrompt)
+	c.settleStops(c.ask(ctx, agents, stop, StopPrompt))
 	unsent := c.ask(ctx, agents, cont, ContinuePrompt)
+	// A continue that typed nothing puts its agent back in the pause, to be
+	// asked at the next Tend or Resume.
+	c.updatePause(func(st *state.State) bool {
+		changed := false
+		for _, p := range cont {
+			if res, ok := unsent[p.Session]; ok && !res.typed {
+				p.Err = res.err
+				st.Paused = append(st.Paused, p)
+				changed = true
+			}
+		}
+		return changed
+	})
 	for _, p := range cont {
 		if a, ok := holding(agents, p); ok {
-			continued = append(continued, a.row(PauseStopped, unsent[p.Session]))
+			continued = append(continued, a.row(PauseStopped, unsent[p.Session].err))
 		}
 	}
-	return c.pauseRows(st, agents, failed), continued
+	return c.pauseRows(c.state(), agents, unsure(r, agents)), continued
+}
+
+// ClosedPaused marks each paused agent a close ended, so that the restart
+// after it asks the agent to continue: a step that closed, with the agent's
+// conversation among its agents.
+func (c *Core) ClosedPaused(closed Closed) {
+	ended := map[revier.SessionID]bool{}
+	for _, r := range closed {
+		if r.Err != nil || r.Open || r.Action.Leaves() {
+			continue
+		}
+		for _, a := range r.Agents {
+			if a.State.Session != "" {
+				ended[a.State.Session] = true
+			}
+		}
+	}
+	if len(ended) == 0 {
+		return
+	}
+	c.updatePause(func(st *state.State) bool {
+		changed := false
+		for i := range st.Paused {
+			if p := &st.Paused[i]; p.Asked && !p.Closed && ended[p.Session] {
+				p.Closed, changed = true, true
+			}
+		}
+		return changed
+	})
 }
 
 // CancelPause ends the pause with no message to any agent, and reports how
@@ -306,17 +412,19 @@ func (c *Core) CancelPause() int {
 
 // ask types text into the agent holding each paused conversation, all at
 // once: a prompt to an agent at rest watches it for a moment (Prompt), and
-// twenty of them one after another would take a minute. It returns why each
-// conversation's prompt failed. An agent seen still at rest after the text
-// arrived (ErrStillIdle) is asked: the text is in its panel, and asking again
-// would type it twice.
-func (c *Core) ask(ctx context.Context, agents []pauseAgent, paused []state.Paused, text string) map[revier.SessionID]string {
-	kind := "stop"
+// twenty of them one after another would take a minute. Each agent is read
+// again first, and is typed into only while it is still in the state the
+// prompt is for: the survey that chose it can be seconds old, and an agent
+// that shows a dialog since would take the prompt's Enter as its answer. It
+// returns what came of each prompt that failed. An agent seen still at rest
+// after the text arrived (ErrStillIdle) is asked: the text is in its panel.
+func (c *Core) ask(ctx context.Context, agents []pauseAgent, paused []state.Paused, text string) map[revier.SessionID]askResult {
+	kind, want := "stop", func(s revier.Status) bool { return s == revier.StatusWorking }
 	if text == ContinuePrompt {
-		kind = "continue"
+		kind, want = "continue", atRest
 	}
 	var mu sync.Mutex
-	failed := map[revier.SessionID]string{}
+	failed := map[revier.SessionID]askResult{}
 	var wg sync.WaitGroup
 	for _, p := range paused {
 		a, ok := holding(agents, p)
@@ -324,25 +432,40 @@ func (c *Core) ask(ctx context.Context, agents []pauseAgent, paused []state.Paus
 			continue
 		}
 		wg.Go(func() {
-			_, err := c.Prompt(ctx, a.agent, text, c.PollOf(a.agent))
+			err := c.askOne(ctx, a.agent, text, want)
 			still := errors.Is(err, ErrStillIdle)
 			if still {
 				err = nil
 			}
-			// One INFO "pause prompt" per prompt typed, with project, panel,
-			// session, kind (stop or continue), err, empty when the text
-			// reached the agent, and still_idle, an agent still at rest after
-			// it arrived.
+			// One INFO "pause prompt" per prompt asked for, with project,
+			// panel, session, kind (stop or continue), err, empty when the
+			// text reached the agent, and still_idle, an agent still at rest
+			// after it arrived.
 			slog.Info("pause prompt", "project", p.Project, "panel", a.agent.Panel.ID, "session", p.Session, "kind", kind, "err", errText(err), "still_idle", still)
 			if err != nil {
 				mu.Lock()
-				failed[p.Session] = err.Error()
+				failed[p.Session] = askResult{err: err.Error(), typed: errors.Is(err, errUnsubmitted)}
 				mu.Unlock()
 			}
 		})
 	}
 	wg.Wait()
 	return failed
+}
+
+// askOne reads the agent again and prompts it while its status is one want
+// takes.
+func (c *Core) askOne(ctx context.Context, a Agent, text string, want func(revier.Status) bool) error {
+	now, err := c.reread(ctx, a)
+	if err != nil {
+		return err
+	}
+	if !want(now.Status) {
+		return fmt.Errorf("it is %s now, so nothing was typed", now.Status)
+	}
+	a.State = now
+	_, err = c.Prompt(ctx, a, text, c.PollOf(a))
+	return err
 }
 
 // errText is an error's text, empty for none.
@@ -357,38 +480,36 @@ func errText(err error) string {
 // its agents, without asking any agent anything: what a surface draws
 // between two Tends.
 func (c *Core) PauseRows(r Report) []PauseRow {
-	return c.pauseRows(c.state(), c.pauseAgents(r), nil)
+	agents := c.pauseAgents(r)
+	return c.pauseRows(c.state(), agents, unsure(r, agents))
 }
 
-// updatePause applies a change of the pause to the state, as Ledger.Update
-// does; a core with no ledger keeps no pause, so each call starts from none.
-func (c *Core) updatePause(apply func(*state.State) bool) *state.State {
-	if c.Ledger == nil {
-		st := &state.State{}
-		apply(st)
-		return st
-	}
-	return c.Ledger.Update(apply)
-}
-
-// pauseRows are a row for each paused agent, and one for each working agent
-// the pause cannot ask, by project and address.
-func (c *Core) pauseRows(st *state.State, agents []pauseAgent, failed map[revier.SessionID]string) []PauseRow {
+// pauseRows are a row for each paused agent, and one for each working or
+// blocked agent outside the pause, by project and address. unsure is a survey
+// that may have missed an agent, where a paused agent it does not find may
+// still work.
+func (c *Core) pauseRows(st *state.State, agents []pauseAgent, unsure bool) []PauseRow {
 	var rows []PauseRow
 	for _, p := range st.Paused {
 		a, ok := holding(agents, p)
-		if !ok {
-			rows = append(rows, PauseRow{Project: p.Project, Harness: p.Harness, Session: p.Session, Phase: PauseGone, Err: failed[p.Session]})
-			continue
+		switch {
+		case ok:
+			rows = append(rows, a.row(phaseOf(a, p), p.Err))
+		case unsure:
+			rows = append(rows, PauseRow{Project: p.Project, Harness: p.Harness, Session: p.Session, Phase: PauseUnknown,
+				Err: "a host or probe did not answer, so whether it still works is not known"})
+		default:
+			rows = append(rows, PauseRow{Project: p.Project, Harness: p.Harness, Session: p.Session, Phase: PauseGone, Err: p.Err})
 		}
-		rows = append(rows, a.row(phaseOf(a, p), failed[p.Session]))
 	}
 	for _, a := range agents {
-		if a.agent.State.Status != revier.StatusWorking || slices.ContainsFunc(st.Paused, func(p state.Paused) bool { return a.of(p) }) {
+		if !a.busy() || slices.ContainsFunc(st.Paused, func(p state.Paused) bool { return a.of(p) }) {
 			continue
 		}
 		if why := a.skipReason(); why != "" {
 			rows = append(rows, a.row(PauseSkipped, why))
+		} else {
+			rows = append(rows, a.row(PauseNotAsked, ""))
 		}
 	}
 	slices.SortStableFunc(rows, func(x, y PauseRow) int {
@@ -420,4 +541,15 @@ func (a pauseAgent) row(phase PausePhase, err string) PauseRow {
 		Project: a.project, Address: a.address, Harness: a.agent.State.Harness, Session: a.agent.State.Session,
 		Status: a.agent.State.Status, Phase: phase, Err: err,
 	}
+}
+
+// updatePause applies a change of the pause to the state, as Ledger.Update
+// does; a core with no ledger keeps no pause, so each call starts from none.
+func (c *Core) updatePause(apply func(*state.State) bool) *state.State {
+	if c.Ledger == nil {
+		st := &state.State{}
+		apply(st)
+		return st
+	}
+	return c.Ledger.Update(apply)
 }

@@ -254,21 +254,25 @@ revier pause --wait --timeout 1800 && revier shutdown
 `revier pause` types a message into each working agent on this machine: the
 machine shuts down soon, finish the step you are on, leave your work so you
 can continue it, then stop. Nothing is interrupted. `--wait` waits until no
-agent works or waits for you. In the TUI, press alt+p: the pause screen
-follows each agent in the normal window, so you can do other work meanwhile.
+agent works, waits for you, or cannot be read. In the TUI, press alt+p: the
+pause screen follows each agent in the normal window, so you can do other
+work meanwhile.
 
 - An agent that waits for you gets the message once you answer it and it
-  works again.
-- An agent at rest gets no message.
+  works again, while `revier pause --wait` or the TUI follows it.
+- An agent at rest gets no message. One that starts working later is named
+  `not asked` until you pause again: `--wait` asks it at once.
 - An agent revier cannot ask is named `skipped`: its harness names no
   conversation, as opencode's does not, or is not known to read a message
   while it works. Stop it yourself.
 - The agents of a project on another machine are left alone.
 
-After the restart, restore the session. Each agent the pause stopped is
-asked to continue once it is idle again: the TUI does it at its next
-refresh, or run `revier resume`. An agent whose turn ended in an error is
-not asked: look at it first.
+After the restart, restore the session. Each agent the pause stopped, and
+that `revier shutdown` then closed, is asked to continue once it is idle
+again: the TUI does it at its next refresh. When you restarted without
+`revier shutdown`, run `revier resume`: it asks every agent the pause
+stopped. An agent whose turn ended in an error is not asked: look at it
+first.
 
 `revier pause --cancel`, alt+x on the pause screen, or Start fresh in the
 dialog after a shutdown ends the pause and tells no agent.

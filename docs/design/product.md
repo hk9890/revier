@@ -138,8 +138,8 @@ application keeps open stays open.
 A pause comes before the shutdown, so the guard has nothing to refuse. It
 asks each working agent of this machine to finish the step it is on and
 stop, in a message typed into the agent as the person would type it, and
-asks each agent it stopped to continue once a restart brings it back
-(decisions/0211). Nothing is interrupted. The surface follows the agents in
+asks each agent it stopped, and the shutdown closed, to continue once a
+restart brings it back (decisions/0211). Nothing is interrupted. The surface follows the agents in
 its own window rather than under a curtain, because a step can take
 minutes, and the person does other work meanwhile and shuts down when none
 is left working.

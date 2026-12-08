@@ -54,6 +54,10 @@ var (
 	// watching it (decisions/0196). The text is in the
 	// panel, so prompting again can type it twice.
 	ErrStillIdle = errors.New("the agent was still at rest after the prompt was delivered")
+
+	// errUnsubmitted marks a prompt whose text reached the panel and whose
+	// Enter did not: typing it again would type the text twice.
+	errUnsubmitted = errors.New("the text reached the panel but the Enter did not, so it sits unsent in the composer")
 )
 
 // AgentPoll is how often a core whose Poll is zero reads an agent again
@@ -535,7 +539,7 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 	}
 	if err := w.SendText(ctx, a.Ref, a.Panel.ID, "\r"); err != nil {
 		// Say so: prompting again would type the text a second time.
-		return a.State, fmt.Errorf("the text reached the panel but the Enter did not, so it sits unsent in the composer; submit it there: %w", err)
+		return a.State, fmt.Errorf("%w; submit it there: %w", errUnsubmitted, err)
 	}
 	if a.State.Status == revier.StatusWorking {
 		return a.State, nil
