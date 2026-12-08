@@ -43,7 +43,9 @@ func cmdOpen(ctx context.Context, a *app, args []string) error {
 	// applies.
 	createdFile := ""
 	if _, known := a.project(revier.ProjectName(name)); name != "" && !known {
-		p, err := createProject(ctx, a.out, a.cfgRoot, a.core.Ledger, a.projects, revier.ProjectName(name))
+		// Without the command's deadline: git and mise run as long as they
+		// take, as for revier new.
+		p, err := createProject(context.WithoutCancel(ctx), a.out, a.cfgRoot, a.core.Ledger, a.projects, revier.ProjectName(name))
 		if err != nil {
 			return err
 		}

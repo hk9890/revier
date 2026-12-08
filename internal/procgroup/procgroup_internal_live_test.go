@@ -33,8 +33,8 @@ func TestKillAllEndsTheGroupsThatRunAndRefusesNewOnes(t *testing.T) {
 	KillAll()
 	select {
 	case err := <-ran:
-		if err == nil {
-			t.Error("the command ended without an error, want it killed")
+		if !errors.Is(err, ErrEnded) {
+			t.Errorf("Run of a command KillAll ended = %v, want ErrEnded", err)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("KillAll did not end the command")

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/checkout"
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -101,5 +103,20 @@ func TestEnsureLogsACancelledCloneAsACancel(t *testing.T) {
 	}
 	if line := logged.String(); !strings.Contains(line, `"level":"INFO","msg":"clone cancelled"`) || strings.Contains(line, `"level":"ERROR"`) {
 		t.Errorf("log = %q, want the clone logged as cancelled and no error line", line)
+	}
+}
+
+// A clone that procgroup.KillAll ended at revier's end was cancelled, as one
+// its ctx ended was: neither failed. Any other error is a failure.
+func TestCancelledCountsTheEndOfRevierAsACancel(t *testing.T) {
+	ended := fmt.Errorf("%w: signal: terminated", procgroup.ErrEnded)
+	if !checkout.Cancelled(t.Context(), ended) {
+		t.Error("a clone KillAll ended is not cancelled")
+	}
+	if checkout.Cancelled(t.Context(), errors.New("exit status 128")) {
+		t.Error("a clone git refused is cancelled")
+	}
+	if checkout.Cancelled(t.Context(), nil) {
+		t.Error("a clone that worked is cancelled")
 	}
 }

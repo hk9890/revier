@@ -86,8 +86,8 @@ const (
 	KindAction   = "action"
 	KindAttach   = "attach"
 	KindClone    = "clone"
-	// KindCloneCancelled is a clone its caller cancelled before git was
-	// done, with project and dir, and no err: it did not fail, and git
+	// KindCloneCancelled is a clone its caller, or revier's end, cancelled
+	// before git was done, with project and dir, and no err: it did not fail, and git
 	// removed what it had cloned. A clone git was done with before the
 	// cancel is a KindClone.
 	KindCloneCancelled  = "clone cancelled"

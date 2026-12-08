@@ -98,15 +98,17 @@ func Origin(ctx context.Context, dir string) string {
 //
 // Every clone logs "clone" with project, git_url, path and duration_ms.
 // Every failure logs it at Error with err, also a refusal before git runs. A
-// clone cancelled before git was done logs "clone cancelled" instead. A
-// directory that is there logs nothing.
+// clone cancelled before git was done, by ctx or by procgroup.KillAll at
+// revier's end, logs "clone cancelled" instead. A directory that is there
+// logs nothing.
 func Ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) {
 	start := time.Now()
 	cloned, err := ensure(ctx, p, out)
 	switch {
-	case err != nil && ctx.Err() != nil:
+	case Cancelled(ctx, err):
 		// Logs "clone cancelled" at Info with project, git_url, path and
-		// duration_ms: a clone that ended on ctx's cancel did not fail, and
+		// duration_ms: a clone that ended on ctx's cancel, or on
+		// procgroup.KillAll, did not fail, and
 		// git removed what it had cloned. A clone git was done with before
 		// the cancel logs "clone".
 		slog.Info("clone cancelled", "project", p.Name, "git_url", p.GitURL, "path", p.Path, "duration_ms", time.Since(start).Milliseconds())
@@ -114,9 +116,17 @@ func Ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 		logging.Op("clone", start, err, "project", p.Name, "git_url", p.GitURL, "path", p.Path)
 	}
 	if cloned {
-		Trust(ctx, p.Path, out)
+		// A cancel that comes after git was done does not undo the clone, so
+		// it does not leave the checkout untrusted either.
+		Trust(context.WithoutCancel(ctx), p.Path, out)
 	}
 	return cloned, err
+}
+
+// Cancelled reports whether err ended a clone that was cancelled, by ctx or by
+// procgroup.KillAll at revier's end, and so did not fail.
+func Cancelled(ctx context.Context, err error) bool {
+	return err != nil && (ctx.Err() != nil || errors.Is(err, procgroup.ErrEnded))
 }
 
 // ensure is Ensure up to the clone, which it reports.

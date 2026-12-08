@@ -119,6 +119,8 @@ func Run(c *exec.Cmd) error {
 
 // Run runs c as Cmd.Run does, in s's place, and keeps c known until it has
 // ended. The kernel sends c, not a child of c, s's signal when revier dies.
+// A c that fails once KillAll has run, as one it ended does, returns an error
+// that wraps ErrEnded.
 func (s Spec) Run(c *exec.Cmd) error {
 	if c.SysProcAttr == nil {
 		c.SysProcAttr = &syscall.SysProcAttr{}
@@ -150,7 +152,11 @@ func (s Spec) Run(c *exec.Cmd) error {
 	err := c.Wait()
 	groups.Lock()
 	delete(groups.running, target)
+	ended := groups.ended
 	groups.Unlock()
+	if err != nil && ended {
+		return fmt.Errorf("%w: %w", ErrEnded, err)
+	}
 	return err
 }
 

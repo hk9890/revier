@@ -68,7 +68,7 @@ func CreateProject(ctx context.Context, cfgRoot string, ledger core.Ledger, proj
 func Clone(ctx context.Context, ledger core.Ledger, p revier.Project, out io.Writer) (bool, error) {
 	cloned, err := checkout.Ensure(ctx, p, out)
 	switch {
-	case err != nil && ctx.Err() != nil:
+	case checkout.Cancelled(ctx, err):
 		ledger.Note(record.Line{Kind: record.KindCloneCancelled, Project: p.Name, Dir: p.Path})
 	case cloned || err != nil:
 		ledger.Note(record.Line{Kind: record.KindClone, Project: p.Name, Dir: p.Path}.Failed(err))
