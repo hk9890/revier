@@ -21,7 +21,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -30,6 +29,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/logging"
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -61,12 +61,12 @@ func (e *CloneError) Unwrap() error { return e.err }
 // So is the origin of a repository dir is only inside. A clone of it lands at
 // the project's path, so recorded for a subdirectory it would put the whole
 // repository where the subdirectory was, nested one level too deep.
-func Origin(dir string) string {
-	prefix, err := exec.Command("git", "-C", dir, "rev-parse", "--show-prefix").Output()
+func Origin(ctx context.Context, dir string) string {
+	prefix, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-prefix").Output()
 	if err != nil || strings.TrimSpace(string(prefix)) != "" {
 		return ""
 	}
-	out, err := exec.Command("git", "-C", dir, "remote", "get-url", "origin").Output()
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "remote", "get-url", "origin").Output()
 	if err != nil {
 		return ""
 	}
@@ -88,9 +88,9 @@ func Origin(dir string) string {
 // it would write the question over a screen it does not own and wait for an
 // answer that never comes.
 //
-// git ends with its caller: on ctx's cancel, and when the process that
-// started it ends, so a quit or a ctrl+c leaves no clone running that nothing
-// records. It is ended with SIGTERM, on which git removes the directory it
+// git ends with its caller: on ctx's cancel, at procgroup.KillAll, and when
+// the process that started it ends, so a quit or a ctrl+c leaves no clone
+// running that nothing records. It is ended with SIGTERM, on which git removes the directory it
 // was filling, so no half checkout is left to be taken for a whole one.
 //
 // No deadline: the clone of a large repository outlasts any timeout a keypress
@@ -98,15 +98,17 @@ func Origin(dir string) string {
 //
 // Every clone logs "clone" with project, git_url, path and duration_ms.
 // Every failure logs it at Error with err, also a refusal before git runs. A
-// clone cancelled before git was done logs "clone cancelled" instead. A
-// directory that is there logs nothing.
+// clone cancelled before git was done, by ctx or by procgroup.KillAll at
+// revier's end, logs "clone cancelled" instead. A directory that is there
+// logs nothing.
 func Ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) {
 	start := time.Now()
 	cloned, err := ensure(ctx, p, out)
 	switch {
-	case err != nil && ctx.Err() != nil:
+	case Cancelled(ctx, err):
 		// Logs "clone cancelled" at Info with project, git_url, path and
-		// duration_ms: a clone that ended on ctx's cancel did not fail, and
+		// duration_ms: a clone that ended on ctx's cancel, or on
+		// procgroup.KillAll, did not fail, and
 		// git removed what it had cloned. A clone git was done with before
 		// the cancel logs "clone".
 		slog.Info("clone cancelled", "project", p.Name, "git_url", p.GitURL, "path", p.Path, "duration_ms", time.Since(start).Milliseconds())
@@ -114,9 +116,17 @@ func Ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 		logging.Op("clone", start, err, "project", p.Name, "git_url", p.GitURL, "path", p.Path)
 	}
 	if cloned {
-		Trust(p.Path, out)
+		// A cancel that comes after git was done does not undo the clone, so
+		// it does not leave the checkout untrusted either.
+		Trust(context.WithoutCancel(ctx), p.Path, out)
 	}
 	return cloned, err
+}
+
+// Cancelled reports whether err ended a clone that was cancelled, by ctx or by
+// procgroup.KillAll at revier's end, and so did not fail.
+func Cancelled(ctx context.Context, err error) bool {
+	return err != nil && (ctx.Err() != nil || errors.Is(err, procgroup.ErrKilled))
 }
 
 // ensure is Ensure up to the clone, which it reports.
@@ -153,22 +163,18 @@ func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 	if isFile && term.IsTerminal(int(f.Fd())) {
 		args = append(args, "--progress")
 	}
+	detached := !isFile
+	spec := procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}
+	if detached {
+		// A detached git leads a session of its own, which holds the helpers
+		// it starts, such as ssh: an end reaches them all.
+		spec.Place = procgroup.OwnSession
+	}
 	// "--" because a URL is data: one starting with a dash must not reach git
 	// as an option.
-	c := exec.CommandContext(ctx, "git", append(args, "--", p.GitURL, p.Path)...)
-	detached := !isFile
-	c.SysProcAttr = &syscall.SysProcAttr{Setsid: detached, Pdeathsig: syscall.SIGTERM}
+	c := spec.CommandContext(ctx, "git", append(args, "--", p.GitURL, p.Path)...)
 	if detached {
 		c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	}
-	// A detached git leads a process group of its own, which holds the
-	// helpers it starts, such as ssh: the cancel ends them all.
-	c.Cancel = func() error {
-		pid := c.Process.Pid
-		if detached {
-			pid = -pid
-		}
-		return syscall.Kill(pid, syscall.SIGTERM)
 	}
 	c.WaitDelay = cloneEndWait
 	// One writer for both streams, so exec copies them in one goroutine and
@@ -176,13 +182,7 @@ func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 	var said bytes.Buffer
 	both := io.MultiWriter(out, &said)
 	c.Stdout, c.Stderr = both, both
-	// The kernel sends Pdeathsig when the thread that started git ends, and
-	// Go ends a thread when a goroutine exits locked to it. Holding the
-	// thread until git ends keeps every other goroutine off it, so the
-	// signal comes only at revier's end (procgroup.Run).
-	runtime.LockOSThread()
-	err = c.Run()
-	runtime.UnlockOSThread()
+	err = spec.Run(c)
 	if err != nil {
 		cause, fatal := gitCause(said.String())
 		reason := cause
@@ -243,11 +243,11 @@ func gitCause(said string) (string, bool) {
 //
 // A refusal logs "mise trust" at Warn with dir, err and out, what mise said:
 // out may be nowhere, as the TUI's is.
-func Trust(dir string, out io.Writer) {
+func Trust(ctx context.Context, dir string, out io.Writer) {
 	if _, err := exec.LookPath("mise"); err != nil {
 		return
 	}
-	msg, err := exec.Command("mise", "trust", dir).CombinedOutput()
+	msg, err := exec.CommandContext(ctx, "mise", "trust", dir).CombinedOutput()
 	if err != nil {
 		slog.Warn("mise trust", "dir", dir, "err", err, "out", strings.TrimSpace(string(msg)))
 		_, _ = fmt.Fprintf(out, "revier: warning: mise trust %s: %v\n%s", dir, err, msg)

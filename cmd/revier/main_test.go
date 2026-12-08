@@ -177,7 +177,7 @@ func TestNewRefusesAnEmptyName(t *testing.T) {
 	root := configRoot(t, "", nil)
 	t.Chdir(t.TempDir())
 
-	err := cmdNew(io.Discard, []string{""})
+	err := cmdNew(t.Context(), io.Discard, []string{""})
 	if err == nil || !strings.Contains(err.Error(), "name is empty") {
 		t.Fatalf("err = %v, want the empty name refused", err)
 	}
@@ -193,10 +193,10 @@ func TestANameStartingWithADashNeedsTheSeparator(t *testing.T) {
 	root := configRoot(t, "", nil)
 	t.Chdir(t.TempDir())
 
-	if err := cmdNew(io.Discard, []string{"-x"}); err == nil || !strings.Contains(err.Error(), "-x") {
+	if err := cmdNew(t.Context(), io.Discard, []string{"-x"}); err == nil || !strings.Contains(err.Error(), "-x") {
 		t.Fatalf("err = %v, want -x read as an undefined flag", err)
 	}
-	if err := cmdNew(io.Discard, []string{"--", "-x"}); err != nil {
+	if err := cmdNew(t.Context(), io.Discard, []string{"--", "-x"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(config.ProjectFile(root, "-x")); err != nil {

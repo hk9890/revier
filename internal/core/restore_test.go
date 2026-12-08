@@ -42,8 +42,8 @@ func TestRestoreOpensOnlyWhatIsNotUp(t *testing.T) {
 	if opened, pending, failed := out.Counts(); opened != 1 || pending != 0 || failed != 0 {
 		t.Errorf("counts = %d, %d, %d, want 1 opened", opened, pending, failed)
 	}
-	if !slices.Equal(l.writes, []string{"landed revier/notes"}) {
-		t.Errorf("writes = %v, want the landing of notes", l.writes)
+	if !slices.Equal(l.Writes, []string{"landed revier/notes"}) {
+		t.Errorf("writes = %v, want the landing of notes", l.Writes)
 	}
 
 	again, _, _ := restoreOf(t, c, s)
@@ -61,12 +61,12 @@ func TestARestoreRecordsEachStepAndItsAgents(t *testing.T) {
 	}}}}
 
 	_, l, _ := restoreOf(t, c, s)
-	steps := l.noted(record.KindRestoreStep)
+	steps := l.Noted(record.KindRestoreStep)
 	want := []record.Outcome{{Harness: "claude", Session: "abc-123", Outcome: "resumed"}}
 	if len(steps) != 2 || steps[0].Target != "home" || steps[0].Ref == "" || !slices.Equal(steps[0].Agents, want) || steps[1].Target != "notes" {
 		t.Errorf("restore steps = %+v, want home with its agent resumed, then notes", steps)
 	}
-	restored := l.noted(record.KindSessionRestored)
+	restored := l.Noted(record.KindSessionRestored)
 	if len(restored) != 1 || restored[0].Saved != s.ID || restored[0].Counts["opened"] != 2 || len(restored[0].Projects) != 1 {
 		t.Errorf("session restored = %+v, want %s with its project and 2 opened", restored, s.ID)
 	}
@@ -105,8 +105,8 @@ func TestARestoredWindowIsLaunchedThenLanded(t *testing.T) {
 	if out[0].Ref.IsZero() {
 		t.Errorf("editor = %+v, want it bound to the window that appeared", out[0])
 	}
-	if want := []string{"launched revier/editor", "landed revier/editor"}; !slices.Equal(l.writes, want) {
-		t.Errorf("writes = %v, want %v", l.writes, want)
+	if want := []string{"launched revier/editor", "landed revier/editor"}; !slices.Equal(l.Writes, want) {
+		t.Errorf("writes = %v, want %v", l.Writes, want)
 	}
 }
 
@@ -270,13 +270,13 @@ func TestARestoreSaysTheNamedAgentAnAgentWithNoNameCameBackAs(t *testing.T) {
 		t.Errorf("preview = %+v, want the second agent as dtop", preview)
 	}
 
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	c.Ledger = l
 	if _, back := c.Restore(t.Context(), s, report, projects, core.RestoreOpts{}); back != nil {
 		t.Fatal(back)
 	}
 	want := []record.Outcome{{Harness: "claude", Outcome: "empty"}, {Harness: "dtop", As: "dtop", Outcome: "empty"}}
-	if steps := l.noted(record.KindRestoreStep); len(steps) != 1 || !slices.Equal(steps[0].Agents, want) {
+	if steps := l.Noted(record.KindRestoreStep); len(steps) != 1 || !slices.Equal(steps[0].Agents, want) {
 		t.Errorf("restore steps = %+v, want %+v", steps, want)
 	}
 }

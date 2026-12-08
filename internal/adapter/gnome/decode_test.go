@@ -45,6 +45,20 @@ func TestDecodeKeepsEveryHiddenWindowActivateCanRaise(t *testing.T) {
 	}
 }
 
+// A title of the user's survives the decode as it went: the colon of a title
+// template, a newline and a non-ASCII letter.
+func TestDecodeKeepsAFreeTextTitle(t *testing.T) {
+	const title = "session:shop: ü\nnext"
+	raw := `[{"id": 1, "title": "session:shop: ü\nnext", "wm_class": "kitty", "is_hidden": false, "workspace_index": 0}]`
+	got, err := (&gnome.Host{}).Decode([]byte(raw), onWorkspace(0))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if len(got) != 1 || got[0].Title != title || got[0].Ref.Title != title {
+		t.Errorf("got %+v, want one window titled %q", got, title)
+	}
+}
+
 // A minimized window says so: a press that raises the popup learns from it
 // that the desktop hid it.
 func TestDecodeReportsAMinimizedWindow(t *testing.T) {

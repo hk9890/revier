@@ -37,8 +37,8 @@ func (w *wctl) host() *gnome.Host {
 }
 
 // rules is a rules writer that runs w in place of wctl.
-func (w *wctl) rules() *gnome.RuleWriter {
-	r := &gnome.RuleWriter{}
+func (w *wctl) rules() *gnome.WindowRuleWriter {
+	r := &gnome.WindowRuleWriter{}
 	r.SetRunner(w.run)
 	return r
 }

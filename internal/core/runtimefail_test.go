@@ -495,8 +495,8 @@ func TestActivateAgentWaitingFocusesTheAgentAndWritesNothing(t *testing.T) {
 	if !slices.Equal(rt.PanelFocuses, []revier.PanelID{"2"}) {
 		t.Errorf("panel focuses = %v, want panel 2", rt.PanelFocuses)
 	}
-	if len(l.writes) != 0 {
-		t.Errorf("ledger writes = %v, want none", l.writes)
+	if len(l.Writes) != 0 {
+		t.Errorf("ledger writes = %v, want none", l.Writes)
 	}
 	want := []revier.Event{{Kind: revier.EventGoAgent, Project: "revier", Agent: "agent", Session: "abc"}}
 	if got := recorded(); !slices.Equal(got, want) {
@@ -535,7 +535,7 @@ func TestActivateAgentWaitingFindsALinksWorkspaceByItsBinding(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt, Machine: "box"}
 	a := revier.AgentView{Panel: "9", Ref: ref, State: revier.AgentState{Harness: "claude"}}
 	l := bindings("far", core.Bindings{"home": ref})
-	l.st.Launch = &state.Launch{Project: "far", Target: "home", At: time.Now()}
+	l.Stored.Launch = &state.Launch{Project: "far", Target: "home", At: time.Now()}
 
 	c.Ledger = l
 	res, err := c.ActivateAgentWaiting(context.Background(), linkProject(t), a)
@@ -556,7 +556,7 @@ func TestActivateAgentWaitingRecordsNoEventForAFailure(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt}
 	a := revier.AgentView{Panel: "1", Ref: ref, State: revier.AgentState{Harness: "agent"}}
 
-	c.Ledger = &ledger{}
+	c.Ledger = &hosttest.FakeLedger{}
 	if _, err := c.ActivateAgentWaiting(context.Background(), prepared(t, project()), a); !errors.Is(err, errRuntimeGone) {
 		t.Fatalf("err = %v, want the focus failure", err)
 	}

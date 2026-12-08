@@ -4,14 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/checkout"
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -75,10 +76,7 @@ func TestEnsureWithoutGitURLNamesTheField(t *testing.T) {
 // footer names a failed clone alone and leaves why to the log, and its detail
 // pane says why.
 func TestEnsureLogsAFailureBeforeGitRuns(t *testing.T) {
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := testenv.CaptureLog(t)
 	file := filepath.Join(t.TempDir(), "demo")
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -96,10 +94,7 @@ func TestEnsureLogsAFailureBeforeGitRuns(t *testing.T) {
 // cancel, not as an error line of the clone.
 func TestEnsureLogsACancelledCloneAsACancel(t *testing.T) {
 	testenv.NoTools(t)
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := testenv.CaptureLog(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	p := revier.Project{Name: "demo", Path: filepath.Join(t.TempDir(), "demo"), GitURL: "/srv/git/demo.git"}
@@ -108,5 +103,23 @@ func TestEnsureLogsACancelledCloneAsACancel(t *testing.T) {
 	}
 	if line := logged.String(); !strings.Contains(line, `"level":"INFO","msg":"clone cancelled"`) || strings.Contains(line, `"level":"ERROR"`) {
 		t.Errorf("log = %q, want the clone logged as cancelled and no error line", line)
+	}
+}
+
+// A clone that procgroup.KillAll ended at revier's end was cancelled, as one
+// its ctx ended was: neither failed. Any other error is a failure.
+func TestCancelledCountsTheEndOfRevierAsACancel(t *testing.T) {
+	ended := fmt.Errorf("%w: signal: terminated", procgroup.ErrKilled)
+	if !checkout.Cancelled(t.Context(), ended) {
+		t.Error("a clone KillAll ended is not cancelled")
+	}
+	if checkout.Cancelled(t.Context(), errors.New("exit status 128")) {
+		t.Error("a clone git refused is cancelled")
+	}
+	if checkout.Cancelled(t.Context(), procgroup.ErrEnded) {
+		t.Error("a clone that never started, as revier was ending, is cancelled")
+	}
+	if checkout.Cancelled(t.Context(), nil) {
+		t.Error("a clone that worked is cancelled")
 	}
 }

@@ -1,11 +1,9 @@
 package ledger_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,6 +15,7 @@ import (
 	"github.com/hk9890/revier/internal/ledger"
 	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -256,10 +255,7 @@ func TestFileRecordsAnEvent(t *testing.T) {
 // with a "state load" line that names the file, so bindings and a shutdown on
 // record do not vanish without a word.
 func TestACorruptStateFileIsLogged(t *testing.T) {
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := testenv.CaptureLog(t)
 	corrupt := func(t *testing.T) string {
 		root := t.TempDir()
 		if err := os.WriteFile(filepath.Join(root, "state.json"), []byte("{not json"), 0o644); err != nil {
@@ -362,10 +358,7 @@ func TestFileTakesThePopupMarkOnce(t *testing.T) {
 // A press lock that fails for one project is that project's: a lock taken for
 // another project is no recovery of it, and the project's own next lock is.
 func TestAPressLockRecoversPerProject(t *testing.T) {
-	var logged bytes.Buffer
-	was := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(was) })
+	logged := testenv.CaptureLog(t)
 	root := t.TempDir()
 	blocked := filepath.Join(root, "press-locks", "recovers-a.lock")
 	if err := os.MkdirAll(blocked, 0o755); err != nil {
@@ -383,14 +376,14 @@ func TestAPressLockRecoversPerProject(t *testing.T) {
 
 	take("recovers-a")
 	take("recovers-b")
-	if strings.Contains(logged.String(), "press lock: recovered") {
+	if strings.Contains(logged.String(), `"msg":"press lock: recovered"`) {
 		t.Fatalf("log = %q, want no recovery from another project's lock", logged.String())
 	}
 	if err := os.Remove(blocked); err != nil {
 		t.Fatal(err)
 	}
 	take("recovers-a")
-	if !strings.Contains(logged.String(), "press lock: recovered") {
+	if !strings.Contains(logged.String(), `"msg":"press lock: recovered"`) {
 		t.Errorf("log = %q, want the project's own lock to recover it", logged.String())
 	}
 }

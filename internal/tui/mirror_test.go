@@ -1,9 +1,7 @@
 package tui_test
 
 import (
-	"bytes"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -161,10 +160,7 @@ func TestAReadOfAPanelThatClosedIsLoggedOnceAsInfo(t *testing.T) {
 	m, rt, _ := listedWorld(t, 160, 30,
 		listed{project: "alpha", status: revier.StatusIdle, on: "one", screen: "never shown"})
 	rt.ScreenErr = fmt.Errorf("%w: no matching window", revier.ErrPanelGone)
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := testenv.CaptureLog(t)
 
 	m, _ = press(m, "down")
 	m = switched(switched(m)).Mirrored()

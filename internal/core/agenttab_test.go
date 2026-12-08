@@ -51,7 +51,7 @@ func TestNewAgentOpensAnAgentTabInTheOpenWorkspace(t *testing.T) {
 func TestNewAgentWithANameOpensThatAgentsTab(t *testing.T) {
 	recorded := recording(t)
 	c, rt, p, _ := openWorkspace(t)
-	c.Ledger = &ledger{}
+	c.Ledger = &hosttest.FakeLedger{}
 	p.Agents = []core.NamedAgent{{Name: "review", Command: []string{"claude", "--agent", "review"}}, {Name: "dtop", Command: []string{"dtop"}}}
 
 	outcome, err := newAgent(t, c, p, "home", core.Resume{Agent: "dtop"})

@@ -20,9 +20,9 @@ import (
 // recordedShell answers each read from a fixture: info is the fixture of
 // `gnome-extensions info`, and a name that ends in "missing" fails with its
 // text as the standard error, as a uuid the shell has not read does.
-func recordedShell(t *testing.T, enabled, info string) *gnome.Panel {
+func recordedShell(t *testing.T, enabled, info string) *gnome.ShellPanel {
 	t.Helper()
-	p := &gnome.Panel{}
+	p := &gnome.ShellPanel{}
 	p.SetRunner(func(_ context.Context, bin string, args ...string) ([]byte, error) {
 		if bin == "gnome-extensions" {
 			if strings.HasSuffix(info, "missing.txt") {

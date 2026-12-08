@@ -1,36 +1,20 @@
 package core_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/events"
 	"github.com/hk9890/revier/internal/hosttest"
-	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
-
-// captureLog sends the default logger's JSON lines to the buffer it returns,
-// until the test ends.
-func captureLog(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	return &logged
-}
 
 // prepared is the form Go and Survey take: rendered and compiled once, as
 // config.Load does for a real project file.
@@ -101,120 +85,24 @@ func osWindowHosts() (*hosttest.FakeRuntime, *hosttest.Fake, revier.TargetRef, r
 	return rt, wm, homeWm, diffWm
 }
 
-// ledger is a ledger in memory: the state of one test, and every launch and
-// landing written to it, in order. It hands out copies, as the file does, so
-// a state read earlier is not changed by a later write. An event goes to the
-// event file of the test, where recording reads it.
-type ledger struct {
-	mu          sync.Mutex
-	st          state.State
-	writes      []string
-	notes       []record.Line
-	popupHidden bool
-	waited      bool // HoldPress reports a press that waited for another
-}
-
-func (l *ledger) HoldPress(context.Context, revier.ProjectName) (func(), bool, error) {
-	return func() {}, l.waited, nil
-}
-
-func (l *ledger) MarkPopupHidden() error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.popupHidden = true
-	return nil
-}
-
-func (l *ledger) TakePopupHidden() bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	was := l.popupHidden
-	l.popupHidden = false
-	return was
-}
-
-func (l *ledger) State() *state.State {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.copy()
-}
-
-func (l *ledger) Update(apply func(*state.State) bool) *state.State {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if st := l.copy(); apply(st) {
-		if st.Launch != nil && (l.st.Launch == nil || *st.Launch != *l.st.Launch) {
-			l.writes = append(l.writes, fmt.Sprintf("launched %s/%s", st.Launch.Project, st.Launch.Target))
-		}
-		for p, targets := range st.Bound {
-			for t, ref := range targets {
-				if l.st.Bound[p][t] != ref {
-					l.writes = append(l.writes, fmt.Sprintf("landed %s/%s", p, t))
-				}
-			}
-		}
-		l.st = *st
-	}
-	return l.copy()
-}
-
-func (l *ledger) Record(e revier.Event) { events.Record(e) }
-
-func (l *ledger) Note(n record.Line) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if n.Time.IsZero() {
-		n.Time = time.Now()
-	}
-	if n.By == "" {
-		n.By = record.ByDid
-	}
-	l.notes = append(l.notes, n)
-}
-
-// noted is every line noted so far, of the kinds given or of every kind.
-func (l *ledger) noted(kinds ...string) []record.Line {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	var out []record.Line
-	for _, n := range l.notes {
-		if len(kinds) == 0 || slices.Contains(kinds, n.Kind) {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
-func (l *ledger) copy() *state.State {
-	b, err := json.Marshal(l.st)
-	if err != nil {
-		panic(err)
-	}
-	var st state.State
-	if err := json.Unmarshal(b, &st); err != nil {
-		panic(err)
-	}
-	return &st
-}
-
 // bindings is a ledger that holds where a project's targets last landed.
-func bindings(p revier.ProjectName, b core.Bindings) *ledger {
-	l := &ledger{}
+func bindings(p revier.ProjectName, b core.Bindings) *hosttest.FakeLedger {
+	l := &hosttest.FakeLedger{}
 	for t, ref := range b {
-		l.st.Bind(p, t, ref)
+		l.Stored.Bind(p, t, ref)
 	}
 	return l
 }
 
 // pendingLaunch is a ledger with a launch of the project's target on record now,
 // its window still to come.
-func pendingLaunch(p revier.ProjectName, t revier.TargetName) *ledger {
-	return &ledger{st: state.State{Launch: &state.Launch{Project: p, Target: t, At: time.Now()}}}
+func pendingLaunch(p revier.ProjectName, t revier.TargetName) *hosttest.FakeLedger {
+	return &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: p, Target: t, At: time.Now()}}}
 }
 
 // attachments is a ledger that holds what was attached to each project.
-func attachments(attached map[revier.ProjectName][]revier.TargetRef) *ledger {
-	return &ledger{st: state.State{Attached: attached}}
+func attachments(attached map[revier.ProjectName][]revier.TargetRef) *hosttest.FakeLedger {
+	return &hosttest.FakeLedger{Stored: state.State{Attached: attached}}
 }
 
 // press is one press of a target, as every surface makes it.
@@ -262,7 +150,7 @@ func attachedAfterAction(t *testing.T, c *core.Core, wm *hosttest.Fake, p core.P
 	t.Helper()
 	now := time.Now()
 	projects := []core.Project{p}
-	c.Ledger = &ledger{st: state.State{Launch: &state.Launch{Project: p.Name, At: now}}}
+	c.Ledger = &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: p.Name, At: now}}}
 	for range 2 {
 		r := c.Survey(context.Background(), projects)
 		c.Settle(r, projects, now)
@@ -568,11 +456,11 @@ func remoteProject(name string) revier.Project {
 }
 
 // restoreOf surveys the agent project and restores s over it.
-func restoreOf(t *testing.T, c *core.Core, s session.Session) (core.Restored, *ledger, error) {
+func restoreOf(t *testing.T, c *core.Core, s session.Session) (core.Restored, *hosttest.FakeLedger, error) {
 	t.Helper()
 	projects := []core.Project{prepared(t, agentProject())}
 	report := survey(t, c, projects, nil)
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	c.Ledger = l
 	out, back := c.Restore(context.Background(), s, report, projects, core.RestoreOpts{})
 	return out, l, back
@@ -614,8 +502,8 @@ func editorWanting(t *testing.T, name revier.ProjectName, key string) core.Proje
 
 // theShellTool is a desktop before revier installs a key: three custom
 // shortcuts another program wrote, none of them revier's.
-func theShellTool() *hosttest.FakeWriter {
-	return hosttest.NewWriter("gnome",
+func theShellTool() *hosttest.FakeKeyWriter {
+	return hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Alt>space", sessionSelector, "start-session-selector"),
 		hosttest.Custom("<Shift><Control>u", sessionTerminal, "to-session-terminal"),
 		hosttest.Custom("<Shift><Control>o", sessionEditor, "to-editor-window"),
@@ -844,7 +732,7 @@ func settleAt(t *testing.T, c *core.Core, projects []core.Project, now time.Time
 
 // settling is a core on a ledger, and a function that surveys and settles
 // once at now and returns the state after it.
-func settling(t *testing.T, c *core.Core, l *ledger, now time.Time) func() *state.State {
+func settling(t *testing.T, c *core.Core, l *hosttest.FakeLedger, now time.Time) func() *state.State {
 	t.Helper()
 	c.Ledger = l
 	projects := []core.Project{prepared(t, project())}

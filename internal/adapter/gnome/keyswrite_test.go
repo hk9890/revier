@@ -28,9 +28,9 @@ func (r *writerRecorder) run(_ context.Context, bin string, args ...string) ([]b
 	return nil, nil
 }
 
-func newWriter(list string) (*gnome.Writer, *writerRecorder) {
+func newWriter(list string) (*gnome.KeyWriter, *writerRecorder) {
 	rec := &writerRecorder{list: list}
-	w := &gnome.Writer{}
+	w := &gnome.KeyWriter{}
 	w.SetRunner(rec.run)
 	return w, rec
 }
@@ -174,37 +174,6 @@ func TestAQuoteInACommandIsEscaped(t *testing.T) {
 		t.Fatalf("Bind: %v", err)
 	}
 	ran(t, rec, `dconf write `+base+`revier-home/command 'sh -lc "echo it\'s here"'`)
-}
-
-// The writer runs writes; it must still not run the ones nobody asked for.
-// `dconf load` rewrites a whole tree from a file, which no operation here
-// needs and which would replace configuration this type does not own.
-func TestTheWriterStillRefusesWhatItDoesNotNeed(t *testing.T) {
-	for _, tc := range []struct {
-		bin  string
-		args []string
-	}{
-		{"dconf", []string{"load", "/org/gnome/"}},
-		{"gsettings", []string{"reset-recursively", "org.gnome.desktop.wm.keybindings"}},
-		{"/usr/bin/rm", []string{"-rf", "/"}},
-	} {
-		if err := gnome.WriterAllows(tc.bin, tc.args); err == nil {
-			t.Errorf("the writer allows %q %v", tc.bin, tc.args)
-		}
-	}
-	for _, tc := range []struct {
-		bin  string
-		args []string
-	}{
-		{"gsettings", []string{"set", "a", "b", "c"}},
-		{"dconf", []string{"write", "/a", "'b'"}},
-		{"dconf", []string{"reset", "-f", "/a/"}},
-		{"gsettings", []string{"get", "a", "b"}},
-	} {
-		if err := gnome.WriterAllows(tc.bin, tc.args); err != nil {
-			t.Errorf("the writer refuses %q %v: %v", tc.bin, tc.args, err)
-		}
-	}
 }
 
 // GNOME writes a custom-keybindings path with a trailing slash and accepts it

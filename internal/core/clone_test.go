@@ -29,7 +29,7 @@ func configured(t *testing.T) *core.Core {
 		Machine:     "laptop",
 		Remotes:     map[string]revier.Remote{"buildbox": hosttest.NewRemote("buildbox")},
 		NewRemote:   func(host string) revier.Remote { return hosttest.NewRemote(host) },
-		Ledger:      &ledger{},
+		Ledger:      &hosttest.FakeLedger{},
 		KeyBinder:   hosttest.NewKeys("gnome"),
 		TermKeys:    hosttest.NewTermKeys(revier.TermKeyState{}),
 		WindowRules: hosttest.NewWindowRules(),
@@ -70,7 +70,7 @@ func assertKeeps(t *testing.T, was, got *core.Core, changed ...string) {
 
 func TestWithLedgerKeepsEveryOtherField(t *testing.T) {
 	c := configured(t)
-	assertKeeps(t, c, c.WithLedger(&ledger{}), "Ledger")
+	assertKeeps(t, c, c.WithLedger(&hosttest.FakeLedger{}), "Ledger")
 }
 
 func TestWithRuntimeKeepsEveryOtherField(t *testing.T) {

@@ -347,7 +347,7 @@ func runSetup(t *testing.T, a *app, args ...string) (string, error) {
 // fake shell that keep what each run wrote, so no test reaches the user's
 // desktop and an install skips no part.
 func fakeStores() func(context.Context, bool) setupStores {
-	keys := hosttest.NewWriter("gnome")
+	keys := hosttest.NewKeyWriter("gnome")
 	rules := hosttest.NewWindowRuleWriter()
 	panel := hosttest.NewShellPanelWriter()
 	return func(_ context.Context, write bool) setupStores {

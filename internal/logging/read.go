@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/hk9890/revier/internal/fsutil"
 )
 
 // Line is one WARN or ERROR record of the log, with the fields every reader
@@ -107,44 +109,35 @@ func Read(stateRoot string, now time.Time) (lines []Line, skipped int, err error
 // readDay is the WARN and ERROR lines of one file, in file order. A file
 // pruned since the listing has none.
 func readDay(path string) (lines []Line, skipped int, err error) {
-	data, err := os.ReadFile(path)
+	err = fsutil.ReadJSONLines(path, func(rec logRecord, raw []byte) {
+		if rec.Level != "WARN" && rec.Level != "ERROR" {
+			return
+		}
+		lines = append(lines, Line{
+			Time: rec.Time, Level: rec.Level, Msg: rec.Msg, Pid: rec.Pid, Cmd: rec.Cmd,
+			Project: fieldValue(rec.Project), Err: fieldValue(rec.Err), Raw: bytes.Clone(raw),
+		})
+	}, func(int, error) { skipped++ })
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, 0, nil
 	}
 	if err != nil {
 		return nil, 0, err
 	}
-	// No bufio.Scanner: a line with a tool's whole output in its err is
-	// longer than its buffer.
-	for raw := range bytes.Lines(data) {
-		raw = bytes.TrimSpace(raw)
-		if len(raw) == 0 {
-			continue
-		}
-		var rec struct {
-			Time  time.Time `json:"time"`
-			Level string    `json:"level"`
-			Msg   string    `json:"msg"`
-			Pid   int       `json:"pid"`
-			Cmd   string    `json:"cmd"`
-			// Decoded as written: a line whose project or err a caller
-			// gave as no string is still a line.
-			Project json.RawMessage `json:"project"`
-			Err     json.RawMessage `json:"err"`
-		}
-		if json.Unmarshal(raw, &rec) != nil {
-			skipped++
-			continue
-		}
-		if rec.Level != "WARN" && rec.Level != "ERROR" {
-			continue
-		}
-		lines = append(lines, Line{
-			Time: rec.Time, Level: rec.Level, Msg: rec.Msg, Pid: rec.Pid, Cmd: rec.Cmd,
-			Project: fieldValue(rec.Project), Err: fieldValue(rec.Err), Raw: bytes.Clone(raw),
-		})
-	}
 	return lines, skipped, nil
+}
+
+// logRecord is a line of the log as readDay decodes it.
+type logRecord struct {
+	Time  time.Time `json:"time"`
+	Level string    `json:"level"`
+	Msg   string    `json:"msg"`
+	Pid   int       `json:"pid"`
+	Cmd   string    `json:"cmd"`
+	// Decoded as written: a line whose project or err a caller gave as no
+	// string is still a line.
+	Project json.RawMessage `json:"project"`
+	Err     json.RawMessage `json:"err"`
 }
 
 // oldestKept is the first day of the Keep days that end with now's.

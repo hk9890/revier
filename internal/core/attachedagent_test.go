@@ -292,7 +292,7 @@ func TestSurveyLocalAttachedListsTheAttachedAgent(t *testing.T) {
 	if !has(c.SurveyLocalAttached(t.Context(), projects)) {
 		t.Error("SurveyLocalAttached does not list the attached agent")
 	}
-	if len(l.writes) != 0 {
-		t.Errorf("state writes = %v, want none", l.writes)
+	if len(l.Writes) != 0 {
+		t.Errorf("state writes = %v, want none", l.Writes)
 	}
 }

@@ -16,7 +16,7 @@ the behaviour associated with it.
 | Any decision: which realization wins, what matches, when to toggle | `internal/core` |
 | A sequence that crosses project files, checkout, state, sessions or events | `internal/app` |
 | Speaking to one tool | `internal/adapter/<tool>` |
-| A test fake of a port that a test configures and reads back | `internal/hosttest` |
+| A test fake of a port, or of the core's `Ledger`, that a test configures and reads back | `internal/hosttest` |
 | Any other fake, such as a port that fails or blocks | the test files of its package, as [TESTING.md](TESTING.md#conventions) says |
 
 Keep the project model in `pkg/revier`: `Project`, `Target`, and the types of

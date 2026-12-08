@@ -20,7 +20,7 @@ import (
 // exactly when a user asks what is bound.
 //
 // Everything here is a read. gsettings and dconf both write as well, so the
-// commands this type may run are listed in one place, readCommands, and
+// commands this type may run are listed in one place, readKeys, and
 // checked before each one runs.
 type Keys struct {
 	// run executes a command and returns its standard output. Tests replace
@@ -109,16 +109,16 @@ func (k *Keys) List(ctx context.Context) ([]revier.Binding, error) {
 	return out, nil
 }
 
-// readCommands is every command this type is allowed to run. gsettings set and
-// dconf write exist and are one typo away, so the allowed forms are named here
-// and checked, rather than trusted to the call sites.
-var readCommands = map[string][]string{
-	"gsettings": {"get", "list-recursively"},
-	"dconf":     {"dump"},
-}
+// readKeys is every command this type is allowed to run. gsettings set and
+// dconf write exist and are one typo away.
+var readKeys = guard{name: "gnome keys", commands: [][]string{
+	{gsettings, "get", anyArgs},
+	{gsettings, "list-recursively", anyArgs},
+	{dconf, "dump", anyArgs},
+}}
 
 func (k *Keys) exec(ctx context.Context, bin string, args ...string) ([]byte, error) {
-	if err := allowed(readCommands, bin, args); err != nil {
+	if err := readKeys.check(bin, args); err != nil {
 		return nil, err
 	}
 	run := k.run
@@ -126,29 +126,6 @@ func (k *Keys) exec(ctx context.Context, bin string, args ...string) ([]byte, er
 		run = execRun
 	}
 	return run(ctx, bin, args...)
-}
-
-// allowed refuses a command that is not in the set its caller may run. The
-// binary is matched on its base name, so one named by its path is held to
-// the same rule.
-func allowed(set map[string][]string, bin string, args []string) error {
-	base := bin
-	if i := strings.LastIndexByte(base, '/'); i >= 0 {
-		base = base[i+1:]
-	}
-	subcommands, ok := set[base]
-	if !ok {
-		return fmt.Errorf("gnome keys: %s is not a command this runs", bin)
-	}
-	if len(args) == 0 {
-		return fmt.Errorf("gnome keys: %s needs a subcommand", bin)
-	}
-	for _, a := range subcommands {
-		if args[0] == a {
-			return nil
-		}
-	}
-	return fmt.Errorf("gnome keys: %s %s is not allowed here", base, args[0])
 }
 
 // execRun runs a command and returns its standard output, also beside the

@@ -1,9 +1,12 @@
 package fsutil_test
 
 import (
+	"errors"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/hk9890/revier/internal/fsutil"
@@ -26,6 +29,40 @@ func TestWriteFileReplacesTheFileAndLeavesNoTemporary(t *testing.T) {
 	}
 	if info, _ := os.Stat(path); info.Mode().Perm() != 0o644 {
 		t.Errorf("mode = %v, want 0644", info.Mode().Perm())
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Errorf("directory holds %d entries, want the file alone", len(entries))
+	}
+}
+
+// A check that refuses the temporary file leaves the old file as it was and
+// nothing beside it, and its error is what the write returns. The check sees
+// the new content, whole.
+func TestWriteFileCheckedKeepsTheFileWhenTheCheckFails(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "rules.json")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("refused")
+	var checked []byte
+	err := fsutil.WriteFileChecked(path, []byte("new"), 0o644, func(tmp string) error {
+		checked, _ = os.ReadFile(tmp)
+		return refused
+	})
+	if !errors.Is(err, refused) {
+		t.Errorf("WriteFileChecked = %v, want the check's error", err)
+	}
+	if string(checked) != "new" {
+		t.Errorf("the check read %q, want the new content", checked)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "old" {
+		t.Errorf("content = %q, %v; want the old content", got, err)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v, want 0600", info.Mode().Perm())
 	}
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 1 {
@@ -133,4 +170,53 @@ func TestListenPrivateTakesOverAStaleSocketAndNoLiveOne(t *testing.T) {
 		t.Fatalf("Accept: %v", err)
 	}
 	_ = accepted.Close()
+}
+
+type jsonLine struct {
+	N int `json:"n"`
+}
+
+// Each line that decodes reaches each, trimmed, in file order; a blank line
+// reaches neither function; a bad line reaches bad with its number from 1,
+// blank lines counted, and costs no other line.
+func TestReadJSONLinesSkipsBlankAndBadLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lines.jsonl")
+	if err := os.WriteFile(path, []byte("{\"n\":1}\n\n  \nnot json\n {\"n\":2} \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var got []int
+	var raws []string
+	var badLines []int
+	err := fsutil.ReadJSONLines(path, func(v jsonLine, line []byte) {
+		got = append(got, v.N)
+		raws = append(raws, string(line))
+	}, func(n int, err error) {
+		if err == nil {
+			t.Errorf("bad line %d came with no error", n)
+		}
+		badLines = append(badLines, n)
+	})
+	if err != nil {
+		t.Fatalf("ReadJSONLines: %v", err)
+	}
+	if !slices.Equal(got, []int{1, 2}) {
+		t.Errorf("values = %v, want [1 2]", got)
+	}
+	if !slices.Equal(raws, []string{`{"n":1}`, `{"n":2}`}) {
+		t.Errorf("lines = %q, want them trimmed", raws)
+	}
+	if !slices.Equal(badLines, []int{4}) {
+		t.Errorf("bad lines = %v, want [4]", badLines)
+	}
+}
+
+// A missing file is the error os.ReadFile returns, and calls neither function.
+func TestReadJSONLinesReturnsAMissingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing.jsonl")
+	err := fsutil.ReadJSONLines(path,
+		func(jsonLine, []byte) { t.Error("each called for a missing file") },
+		func(int, error) { t.Error("bad called for a missing file") })
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("err = %v, want fs.ErrNotExist", err)
+	}
 }

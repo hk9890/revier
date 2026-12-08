@@ -137,7 +137,7 @@ func TestARestoreShowsARunningWorkspaceNoViewShows(t *testing.T) {
 		t.Fatalf("press: %v", err)
 	}
 	view.CloseWindow(res.Ref)
-	c.Ledger = &ledger{}
+	c.Ledger = &hosttest.FakeLedger{}
 	s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "home"}}}}}
 
 	for range 2 {
@@ -350,7 +350,7 @@ func TestAViewWindowOpenedAgainGoesWhereALaunchGoes(t *testing.T) {
 			view.closeWindow(res.Ref)
 
 			if again == "restore" {
-				c.Ledger = &ledger{}
+				c.Ledger = &hosttest.FakeLedger{}
 				s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "home"}}}}}
 				if _, back := c.Restore(t.Context(), s, survey(t, c, projects, nil), projects, core.RestoreOpts{}); back != nil {
 					t.Fatalf("restore: %v", back)

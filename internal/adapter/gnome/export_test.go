@@ -20,11 +20,20 @@ func (h *Host) SetRunner(fn func(ctx context.Context, args ...string) ([]byte, e
 	h.run = fn
 }
 
-// ReadOnly exposes the guard that stands between Keys and the two tools'
-// write subcommands, and WriterAllows the wider one Writer runs under.
-func ReadOnly(bin string, args []string) error { return allowed(readCommands, bin, args) }
+// KeysReadOnly, RulesReadOnly and PanelReadOnly expose the guard each reader
+// runs every command under, and KeysWriterAllows, RulesWriterAllows and
+// PanelWriterAllows the wider one of its writer.
+func KeysReadOnly(bin string, args []string) error { return readKeys.check(bin, args) }
 
-func WriterAllows(bin string, args []string) error { return allowed(writeCommands, bin, args) }
+func KeysWriterAllows(bin string, args []string) error { return writeKeys.check(bin, args) }
+
+func RulesReadOnly(args []string) error { return readRules.check("wctl", args) }
+
+func RulesWriterAllows(args []string) error { return writeRules.check("wctl", args) }
+
+func PanelReadOnly(bin string, args []string) error { return readPanel.check(bin, args) }
+
+func PanelWriterAllows(bin string, args []string) error { return writePanel.check(bin, args) }
 
 // DecodeCustom and DecodeBuiltin expose the parsers to the tests outside the
 // package.
@@ -42,13 +51,9 @@ func (h *Host) Decode(raw []byte, active func() (int, bool)) ([]revier.Instance,
 func (h *Host) DecodeFocused(raw []byte) (revier.TargetRef, error) { return h.decodeFocused(raw) }
 
 // SetRunner replaces wctl for the rules reader and writer.
-func (r *Rules) SetRunner(fn func(ctx context.Context, args ...string) ([]byte, error)) {
+func (r *WindowRules) SetRunner(fn func(ctx context.Context, args ...string) ([]byte, error)) {
 	r.run = fn
 }
-
-// RulesReadOnly exposes the guard between Rules and the rules subcommands
-// that write.
-func RulesReadOnly(args []string) error { return ruleCommand(readRuleCommands, args) }
 
 // DecodeMonitors exposes the parser of `wctl monitors --json`.
 func DecodeMonitors(raw []byte) ([]revier.Monitor, error) { return decodeMonitors(raw) }
@@ -61,18 +66,8 @@ func EncodeRules(rules []revier.WindowRule) ([]byte, error) { return encodeRules
 
 // SetRunner replaces the commands of the panel extension's reader and
 // writer.
-func (p *Panel) SetRunner(fn func(ctx context.Context, bin string, args ...string) ([]byte, error)) {
+func (p *ShellPanel) SetRunner(fn func(ctx context.Context, bin string, args ...string) ([]byte, error)) {
 	p.run = fn
-}
-
-// PanelReadOnly exposes the guard between Panel and the commands that
-// write, and PanelWriterAllows the one PanelWriter's writes run under.
-func PanelReadOnly(bin string, args []string) error {
-	return panelCommand(readPanelCommands, bin, args)
-}
-
-func PanelWriterAllows(bin string, args []string) error {
-	return panelCommand(writePanelCommands, bin, args)
 }
 
 // PanelEnv exposes what each panel command adds to the environment.

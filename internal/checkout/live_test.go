@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/checkout"
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -120,10 +121,10 @@ func TestOriginReadsTheRemote(t *testing.T) {
 	repo := bare(t)
 	work := filepath.Join(t.TempDir(), "w")
 	git(t, "", "clone", "-q", repo, work)
-	if got := checkout.Origin(work); got != repo {
+	if got := checkout.Origin(t.Context(), work); got != repo {
 		t.Errorf("Origin = %q, want %q", got, repo)
 	}
-	if got := checkout.Origin(t.TempDir()); got != "" {
+	if got := checkout.Origin(t.Context(), t.TempDir()); got != "" {
 		t.Errorf("Origin of a directory with no repository = %q, want empty", got)
 	}
 }
@@ -138,7 +139,7 @@ func TestOriginOfASubdirectoryIsEmpty(t *testing.T) {
 	if err := os.Mkdir(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got := checkout.Origin(sub); got != "" {
+	if got := checkout.Origin(t.Context(), sub); got != "" {
 		t.Errorf("Origin of a subdirectory = %q, want empty", got)
 	}
 }
@@ -149,7 +150,7 @@ func TestOriginDropsARemoteWithCredentials(t *testing.T) {
 	work := t.TempDir()
 	git(t, work, "init", "-q")
 	git(t, work, "remote", "add", "origin", "https://user:s3cret@example.invalid/a.git")
-	if got := checkout.Origin(work); got != "" {
+	if got := checkout.Origin(t.Context(), work); got != "" {
 		t.Errorf("Origin = %q, want the credential URL dropped", got)
 	}
 }
@@ -267,6 +268,46 @@ func TestEnsureEndsTheCloneWithItsCaller(t *testing.T) {
 	_ = caller.Wait()
 	if !ended(git) {
 		t.Error("git still runs after the process that started it was killed")
+	}
+}
+
+// killAllHelperEnv names the scratch directory TestKillAllEndsTheClone's
+// process runs its clone in, and marks the process as that one.
+const killAllHelperEnv = "REVIER_TEST_KILLALL_HELPER"
+
+// procgroup.KillAll ends a clone that runs, with every helper git started:
+// the second ctrl+c that ends revier on a hung step leaves no clone behind.
+// KillAll refuses every later command of its process, so a process of its
+// own runs the clone and checks that it ended.
+func TestKillAllEndsTheClone(t *testing.T) {
+	if dir := os.Getenv(killAllHelperEnv); dir != "" {
+		p := revier.Project{Name: "demo", Path: filepath.Join(dir, "demo"), GitURL: filepath.Join(dir, "origin.git")}
+		done := make(chan error, 1)
+		go func() {
+			_, err := checkout.Ensure(t.Context(), p, io.Discard)
+			done <- err
+		}()
+		pids := os.Getenv("PIDS")
+		git, helper := waitPid(t, pids, "git"), waitPid(t, pids, "helper")
+		procgroup.KillAll()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Error("a clone KillAll ended reported no error")
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("Ensure did not return after KillAll")
+		}
+		if gitEnded, helperEnded := ended(git), ended(helper); !gitEnded || !helperEnded {
+			t.Errorf("git ended %v, its helper ended %v; want both ended by KillAll", gitEnded, helperEnded)
+		}
+		return
+	}
+	slowGit(t)
+	caller := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestKillAllEndsTheClone$")
+	caller.Env = append(os.Environ(), killAllHelperEnv+"="+t.TempDir())
+	if out, err := caller.CombinedOutput(); err != nil {
+		t.Fatalf("the process that ran the clone: %v\n%s", err, out)
 	}
 }
 

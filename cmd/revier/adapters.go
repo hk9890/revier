@@ -276,7 +276,7 @@ func keyBinders() map[string]revier.KeyBinder {
 // separate type from the reader in the same adapter, so that the reader stays
 // read-only and `revier setup status` cannot reach a write through it.
 func keyWriters() map[string]revier.KeyBinder {
-	return map[string]revier.KeyBinder{"gnome": &gnome.Writer{}}
+	return map[string]revier.KeyBinder{"gnome": &gnome.KeyWriter{}}
 }
 
 // selectKeyBinder picks the desktop to read shortcuts from. Finding none is

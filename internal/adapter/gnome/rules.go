@@ -14,10 +14,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// Rules reads the placement rules of the window control extension, through
+// WindowRules reads the placement rules of the window control extension, through
 // `wctl rules`: the user's rules.json, and the drop-in files of rules.d,
 // which the extension loads after it in byte order of their names. revier's
 // own rules are the drop-in ownRules, which revier writes whole. The
@@ -25,9 +26,9 @@ import (
 // holds for the next window, with no restart.
 //
 // wctl writes as well as reads, so every rules command this type runs goes
-// through exec, which allows readRuleCommands alone, as Keys does. The
-// writes are RuleWriter's.
-type Rules struct {
+// through exec, which allows readRules alone, as Keys does. The
+// writes are WindowRuleWriter's.
+type WindowRules struct {
 	// run runs wctl with the arguments and returns its standard output.
 	// Tests replace it; production leaves it nil and runs the wctl on PATH.
 	run func(ctx context.Context, args ...string) ([]byte, error)
@@ -39,16 +40,10 @@ type Rules struct {
 	noDropins bool
 }
 
-func (r *Rules) Name() string { return "gnome" }
+func (r *WindowRules) Name() string { return "gnome" }
 
-// ownRules is revier's drop-in file in rules.d, and ownTemp the pattern of
-// the name it is written to first: a name that starts with a dot, which the
-// extension does not load, so it never reads half the file. The name is
-// unique, so two installs at once do not write one file.
-const (
-	ownRules = "revier.json"
-	ownTemp  = ".revier.json.*"
-)
+// ownRules is revier's drop-in file in rules.d.
+const ownRules = "revier.json"
 
 // minRulesWctl is the oldest wctl that names rules.d and reads and checks
 // one file of it.
@@ -63,7 +58,7 @@ var ruleCapabilities = []string{"rules", "rules-overlay", "rules-min-width", "ru
 // Probe reports the rules usable when wctl is minWctl or later. Listing the
 // rules and removing revier's need no running extension, so a status and an
 // uninstall work without one; CanAdd says whether an install may write.
-func (r *Rules) Probe(ctx context.Context) error {
+func (r *WindowRules) Probe(ctx context.Context) error {
 	if r.run == nil {
 		if _, err := exec.LookPath("wctl"); err != nil {
 			return fmt.Errorf("wctl not on PATH: %w", err)
@@ -83,7 +78,7 @@ func rulesWctl(doc versionDoc) error {
 
 // CanAdd reports, from what Probe read, whether the extension the shell has
 // loaded reads revier's file and every key in it.
-func (r *Rules) CanAdd() error {
+func (r *WindowRules) CanAdd() error {
 	doc := r.version
 	if err := rulesWctl(doc); err != nil {
 		return err
@@ -117,7 +112,7 @@ type dropinDoc struct {
 // Read lists the user's file, revier's, and each drop-in file the extension
 // loads before revier's: a constant number of commands, and one more for
 // each such file.
-func (r *Rules) Read(ctx context.Context) (revier.WindowRuleSet, error) {
+func (r *WindowRules) Read(ctx context.Context) (revier.WindowRuleSet, error) {
 	var set revier.WindowRuleSet
 	if r.noDropins {
 		return r.readUserAlone(ctx)
@@ -166,7 +161,7 @@ func (r *Rules) Read(ctx context.Context) (revier.WindowRuleSet, error) {
 
 // readUserAlone is Read on a wctl that knows no rules.d: the user's file,
 // and revier's where wctl 0.24 would name it, beside the user's file.
-func (r *Rules) readUserAlone(ctx context.Context) (revier.WindowRuleSet, error) {
+func (r *WindowRules) readUserAlone(ctx context.Context) (revier.WindowRuleSet, error) {
 	var set revier.WindowRuleSet
 	raw, err := r.exec(ctx, "rules", "path")
 	if err != nil {
@@ -178,7 +173,7 @@ func (r *Rules) readUserAlone(ctx context.Context) (revier.WindowRuleSet, error)
 	return set, err
 }
 
-func (r *Rules) list(ctx context.Context, file ...string) ([]revier.WindowRule, error) {
+func (r *WindowRules) list(ctx context.Context, file ...string) ([]revier.WindowRule, error) {
 	raw, err := r.exec(ctx, append([]string{"rules", "list", "--json"}, file...)...)
 	if err != nil {
 		return nil, err
@@ -186,7 +181,7 @@ func (r *Rules) list(ctx context.Context, file ...string) ([]revier.WindowRule, 
 	return decodeRules(raw)
 }
 
-func (r *Rules) dropinDir(ctx context.Context) (string, error) {
+func (r *WindowRules) dropinDir(ctx context.Context) (string, error) {
 	raw, err := r.exec(ctx, "rules", "path", "--dir")
 	if err != nil {
 		return "", err
@@ -198,21 +193,23 @@ func (r *Rules) dropinDir(ctx context.Context) (string, error) {
 	return dir, nil
 }
 
-// RuleWriter is Rules with the writes: a rule out of the user's file, and
+// WindowRuleWriter is WindowRules with the writes: a rule out of the user's file, and
 // revier's file written whole or removed.
-type RuleWriter struct{ Rules }
+type WindowRuleWriter struct{ WindowRules }
 
 // RemoveUser runs `wctl rules remove`, which writes the user's file through
 // a link to a dotfiles repository too.
-func (w *RuleWriter) RemoveUser(ctx context.Context, index int) error {
+func (w *WindowRuleWriter) RemoveUser(ctx context.Context, index int) error {
 	_, err := w.write(ctx, "rules", "remove", strconv.Itoa(index))
 	return err
 }
 
-// WriteOwn writes the rules to ownTemp, has wctl check it as the extension
-// would load it, and renames it over ownRules. A file wctl refuses is never
-// put in place.
-func (w *RuleWriter) WriteOwn(ctx context.Context, rules []revier.WindowRule) error {
+// WriteOwn writes the rules to a temporary file beside ownRules, has wctl
+// check it as the extension would load it, and renames it over ownRules. A
+// file wctl refuses is never put in place. The temporary file's name starts
+// with a dot, which the extension does not load, so it never reads half the
+// file; the name is unique, so two installs at once do not write one file.
+func (w *WindowRuleWriter) WriteOwn(ctx context.Context, rules []revier.WindowRule) error {
 	dir, err := w.dropinDir(ctx)
 	if err != nil {
 		return err
@@ -224,19 +221,16 @@ func (w *RuleWriter) WriteOwn(ctx context.Context, rules []revier.WindowRule) er
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp, err := writeTemp(dir, data)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(tmp) }()
-	if _, err := w.exec(ctx, "rules", "check", "--file", tmp); err != nil {
-		return fmt.Errorf("wctl refuses the rules revier writes: %w", err)
-	}
-	return os.Rename(tmp, filepath.Join(dir, ownRules))
+	return fsutil.WriteFileChecked(filepath.Join(dir, ownRules), data, 0o644, func(tmp string) error {
+		if _, err := w.exec(ctx, "rules", "check", "--file", tmp); err != nil {
+			return fmt.Errorf("wctl refuses the rules revier writes: %w", err)
+		}
+		return nil
+	})
 }
 
 // RemoveOwn deletes revier's file.
-func (w *RuleWriter) RemoveOwn(ctx context.Context) error {
+func (w *WindowRuleWriter) RemoveOwn(ctx context.Context) error {
 	dir, err := w.dropinDir(ctx)
 	if err != nil {
 		return err
@@ -245,30 +239,6 @@ func (w *RuleWriter) RemoveOwn(ctx context.Context) error {
 		return err
 	}
 	return nil
-}
-
-// writeTemp writes data to a new file named by ownTemp in dir, flushed to
-// disk and readable as the file it replaces, and returns its path.
-func writeTemp(dir string, data []byte) (string, error) {
-	f, err := os.CreateTemp(dir, ownTemp)
-	if err != nil {
-		return "", err
-	}
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Chmod(0o644)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		_ = os.Remove(f.Name())
-		return "", err
-	}
-	return f.Name(), nil
 }
 
 // ruleDoc is one rule of revier's as the file holds it, in the layout
@@ -298,37 +268,32 @@ func encodeRules(rules []revier.WindowRule) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-// readRuleCommands is every rules command Rules may run, and
-// writeRuleCommands every one RuleWriter adds to them.
+// readRules is every wctl command WindowRules may run, and writeRules every one
+// WindowRuleWriter may: those, and the one it adds.
 var (
-	readRuleCommands  = []string{"list", "check", "path"}
-	writeRuleCommands = []string{"remove"}
+	readRules = guard{name: "gnome rules", commands: [][]string{
+		{"wctl", "rules", "list", anyArgs},
+		{"wctl", "rules", "check", anyArgs},
+		{"wctl", "rules", "path", anyArgs},
+	}}
+	writeRules = readRules.with([]string{"wctl", "rules", "remove", anyArgs})
 )
 
-func (r *Rules) exec(ctx context.Context, args ...string) ([]byte, error) {
-	if err := ruleCommand(readRuleCommands, args); err != nil {
+func (r *WindowRules) exec(ctx context.Context, args ...string) ([]byte, error) {
+	if err := readRules.check("wctl", args); err != nil {
 		return nil, err
 	}
 	return r.wctl(ctx, args...)
 }
 
-func (w *RuleWriter) write(ctx context.Context, args ...string) ([]byte, error) {
-	if err := ruleCommand(writeRuleCommands, args); err != nil {
+func (w *WindowRuleWriter) write(ctx context.Context, args ...string) ([]byte, error) {
+	if err := writeRules.check("wctl", args); err != nil {
 		return nil, err
 	}
 	return w.wctl(ctx, args...)
 }
 
-// ruleCommand refuses a wctl command that is not a rules subcommand in
-// allowed.
-func ruleCommand(allowed []string, args []string) error {
-	if len(args) < 2 || args[0] != "rules" || !slices.Contains(allowed, args[1]) {
-		return fmt.Errorf("gnome rules: wctl %v is not allowed here", args)
-	}
-	return nil
-}
-
-func (r *Rules) wctl(ctx context.Context, args ...string) ([]byte, error) {
+func (r *WindowRules) wctl(ctx context.Context, args ...string) ([]byte, error) {
 	if r.run != nil {
 		return r.run(ctx, args...)
 	}

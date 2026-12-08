@@ -92,3 +92,17 @@ func TestOpenRefusesAnEmptyName(t *testing.T) {
 		t.Errorf("opened %v, want nothing", rt.Opened)
 	}
 }
+
+// A runtime that cannot attach a terminal says so, naming what would: a
+// kitty window has been raised already, and there is nothing to become.
+func TestAttachRefusesARuntimeThatCannotAttach(t *testing.T) {
+	a := &app{core: &core.Core{Runtime: hosttest.NewRuntime("kitty")}}
+	err := a.attach(revier.TargetRef{Host: "kitty", ID: "1"})
+	if err == nil || !strings.Contains(err.Error(), "kitty") || !strings.Contains(err.Error(), "takes hc") {
+		t.Errorf("err = %v, want the runtime named and hc suggested", err)
+	}
+	a = &app{core: &core.Core{}}
+	if err := a.attach(revier.TargetRef{}); err == nil {
+		t.Error("want a refusal with no runtime")
+	}
+}

@@ -565,7 +565,7 @@ func savedListedTabs(t *testing.T, dir string) (session.Session, core.SessionGap
 func restoredInto(t *testing.T, project revier.Project, s session.Session) (*hosttest.FakeRuntime, core.Restored) {
 	t.Helper()
 	rt := hosttest.NewRuntime("kitty")
-	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}, Ledger: &ledger{}}
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}, Ledger: &hosttest.FakeLedger{}}
 	projects := []core.Project{prepared(t, project)}
 	report := survey(t, c, projects, nil)
 	preview := c.RestorePreview(s, report, projects)
@@ -944,7 +944,7 @@ func TestAPressOnATabThatWaitedForTheLockDoesNotGoHome(t *testing.T) {
 		t.Fatalf("FocusPanel: %v", err)
 	}
 	rt.SetFocus(res.Ref)
-	c.Ledger = &ledger{waited: true}
+	c.Ledger = &hosttest.FakeLedger{Waited: true}
 
 	got, err := press(t.Context(), c, p, "agent")
 	if err != nil {

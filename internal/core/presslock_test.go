@@ -132,7 +132,7 @@ func TestASecondPressDoesNotWaitForTheFirstsWindow(t *testing.T) {
 func TestALaunchJustMovedToLateIsNotLaunchedAgain(t *testing.T) {
 	shortBindWait(t)
 	wm := hosttest.NewLateWindows("wm")
-	c := &core.Core{Window: wm, Ledger: &ledger{}}
+	c := &core.Core{Window: wm, Ledger: &hosttest.FakeLedger{}}
 	p := prepared(t, twoWindowTargets())
 	for _, name := range []revier.TargetName{"editor", "docs"} {
 		if _, err := press(t.Context(), c, p, name); err != nil {
@@ -157,7 +157,7 @@ func TestALateLaunchPastItsWindowLaunchesAgain(t *testing.T) {
 	shortBindWait(t)
 	wm := hosttest.NewLateWindows("wm")
 	at := time.Now().Add(-state.BindWindow - time.Second)
-	l := &ledger{st: state.State{Late: []state.Launch{{Project: "revier", Target: "editor", Class: "^editor$", At: at}}}}
+	l := &hosttest.FakeLedger{Stored: state.State{Late: []state.Launch{{Project: "revier", Target: "editor", Class: "^editor$", At: at}}}}
 	c := &core.Core{Window: wm, Ledger: l}
 
 	res, err := press(t.Context(), c, prepared(t, twoWindowTargets()), "editor")
@@ -269,7 +269,7 @@ func TestALaunchWhoseShowFailsIsPlacedOnce(t *testing.T) {
 			rt, wm := hosttest.NewRuntime("hc"), &countingPlacer{Fake: hosttest.New("wm")}
 			inner := &osWindowView{FakeView: hosttest.NewView("kitty"), wm: wm.Fake, windows: map[string]revier.TargetRef{}}
 			view := &failingShow{osWindowView: inner, openFirst: openFirst, err: errors.New("show refused")}
-			c := &core.Core{Runtime: rt, View: view, Window: wm, Ledger: &ledger{}}
+			c := &core.Core{Runtime: rt, View: view, Window: wm, Ledger: &hosttest.FakeLedger{}}
 			p := prepared(t, proj)
 
 			res, err := press(t.Context(), c, p, "home")

@@ -32,7 +32,7 @@ func TestGoKeepsTheRefOfAnOpenedInstanceItCouldNotFocus(t *testing.T) {
 	wm := hosttest.New("wm")
 	wm.FocusErr = errors.New("no such window")
 	// The ledger pins the ref a press returned with its error.
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &ledger{}}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &hosttest.FakeLedger{}}
 	p := prepared(t, project())
 
 	res, err := press(context.Background(), c, p, "editor")
@@ -60,7 +60,7 @@ func TestADetachedLaunchKeepsAWindowItCouldNotRaise(t *testing.T) {
 	wm := hosttest.New("wm")
 	wm.Detached = true
 	wm.FocusErr = errors.New("no such window")
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &ledger{}}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &hosttest.FakeLedger{}}
 
 	_, err := press(context.Background(), c, prepared(t, project()), "editor")
 	if !errors.Is(err, wm.FocusErr) {

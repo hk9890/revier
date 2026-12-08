@@ -1,12 +1,10 @@
 package claude_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +13,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/claude"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -164,16 +163,6 @@ func TestInspectReportsWhatItCannotRead(t *testing.T) {
 	if _, err := p.Inspect(context.Background(), revier.Panel{PID: 101}); err == nil {
 		t.Error("Inspect returned no error")
 	}
-}
-
-// captureLog sends the default logger to a buffer as JSON lines until the
-// test ends.
-func captureLog(t *testing.T) *bytes.Buffer {
-	var out bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
-	return &out
 }
 
 // clock is a time the test moves by hand.
@@ -796,7 +785,7 @@ func TestHasConversation(t *testing.T) {
 // next known status is one recovered line.
 func TestInspectLogsAnUnknownStatusOnce(t *testing.T) {
 	for i, status := range []string{"weird", strings.Repeat("x", 3000)} {
-		out := captureLog(t)
+		out := testenv.CaptureLog(t)
 
 		pid := 9100 + i
 		listing := func(s string) func(context.Context) ([]byte, error) {
@@ -844,7 +833,7 @@ func TestInspectLogsAnUnknownStatusOnce(t *testing.T) {
 // A session whose unknown status turns empty has not recovered: it is still
 // unknown, and only its next known status writes the recovered line.
 func TestAnEmptyStatusAfterAnUnknownOneIsNoRecovery(t *testing.T) {
-	out := captureLog(t)
+	out := testenv.CaptureLog(t)
 
 	now := time.Now()
 	p := &claude.Probe{SessionsDir: t.TempDir()}
@@ -873,7 +862,7 @@ func TestInspectOfASessionWithNoStatusYetLogsNothing(t *testing.T) {
 		{"status": ""},
 		{},
 	} {
-		out := captureLog(t)
+		out := testenv.CaptureLog(t)
 
 		pid := 9200 + i
 		entry["pid"], entry["sessionId"] = pid, fmt.Sprintf("starting-%d", i)

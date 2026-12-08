@@ -61,7 +61,7 @@ func focusedOther(t *testing.T) (*core.Core, *hosttest.FakeRuntime, []core.Proje
 	rt := hosttest.NewRuntime("hc")
 	home := rt.Add("demo", "")
 	rt.SetFocus(rt.Add("other", ""))
-	c := &core.Core{Runtime: rt, View: rt, Ledger: &ledger{st: state.State{Current: "other"}}}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{Stored: state.State{Current: "other"}}}
 	return c, rt, []core.Project{placeProject(t, "demo"), placeProject(t, "other")}, home
 }
 

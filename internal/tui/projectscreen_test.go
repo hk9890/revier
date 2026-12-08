@@ -297,3 +297,45 @@ func TestTheProjectScreenShowsALink(t *testing.T) {
 		}
 	}
 }
+
+// A write the file system refuses is named in the footer, and the field
+// stays open with what was typed: Enter again, once the file can be written,
+// writes it.
+func TestTheProjectScreenKeepsTheTypedValueWhenTheWriteFails(t *testing.T) {
+	m, file, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m = resize(m, 300, 60)
+	m, _ = press(m, "alt+e")
+	m = downs(m, 2) // git url
+	m, _ = press(m, "enter")
+	const typed = "git@github.com:me/demo.git"
+	m = typeInto(m, typed)
+
+	// The projects directory is a regular file, so the project file under it
+	// can be neither read nor written.
+	dir := filepath.Dir(file)
+	away := dir + ".away"
+	if err := os.Rename(dir, away); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "not a directory") {
+		t.Errorf("footer = %q, want the failed write named", f)
+	}
+	if !strings.Contains(screen(m), typed) {
+		t.Errorf("screen lost the typed value:\n%s", screen(m))
+	}
+
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(away, dir); err != nil {
+		t.Fatal(err)
+	}
+	press(m, "enter")
+	if got := fileText(t, file); !strings.Contains(got, "git_url = \""+typed+"\"") {
+		t.Errorf("file =\n%s\nwant the kept value written on the next Enter", got)
+	}
+}

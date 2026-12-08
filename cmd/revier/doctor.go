@@ -392,7 +392,7 @@ func shownBy(rt revier.Runtime, view revier.View) string {
 // has none. A variable, so a test reads a fake shell and no test reads the
 // user's.
 var doctorPanel = func(ctx context.Context) revier.ShellPanel {
-	p := &gnome.Panel{}
+	p := &gnome.ShellPanel{}
 	if p.Probe(ctx) != nil {
 		return nil
 	}

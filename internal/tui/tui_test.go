@@ -577,10 +577,11 @@ func TestSurveyErrorIsShownNotFatal(t *testing.T) {
 func TestPollingClaimsTheWindowThatAppearsAfterALaunch(t *testing.T) {
 	_, wm, c, projects := world(t, 2)
 	root := stateWith(t, nil)
-	m := refreshed(t, c, projects, root, nil) // the "before" listing
+	m, now := clocked(refreshed(t, c, projects, root, nil)) // the "before" listing
 
+	// The launch is stamped on the surface's clock: the survey claims on it.
 	st, _ := state.Load(root)
-	st.Launch = &state.Launch{Project: "project-00", At: time.Now()}
+	st.Launch = &state.Launch{Project: "project-00", At: *now}
 	if err := st.Save(root); err != nil {
 		t.Fatal(err)
 	}

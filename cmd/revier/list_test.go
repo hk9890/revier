@@ -9,7 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -206,5 +209,36 @@ func TestTheTargetsColumnMarksWhyEachTargetIsTheWayItIs(t *testing.T) {
 	both := revier.ProjectView{Targets: []revier.TargetView{{Name: "a"}, {Name: "b", Available: true, Ref: running}}}
 	if got := targetSummary(both); got != "xa *b" {
 		t.Errorf("two targets = %q, want %q", got, "xa *b")
+	}
+}
+
+// `revier list <name>` is that project alone, which is how a revier on
+// another machine is asked about the projects there.
+func TestListNamedProjectsIsThoseAlone(t *testing.T) {
+	c := &core.Core{Runtime: hosttest.NewRuntime("hc")}
+	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{demoProject(t), remoteProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})
+
+	out := output(t, a, func() error { return cmdList(t.Context(), a, []string{"--json", "far"}) })
+	var views []revier.ProjectView
+	if err := json.Unmarshal([]byte(out), &views); err != nil {
+		t.Fatal(err)
+	}
+	if len(views) != 1 || views[0].Project.Name != "far" {
+		t.Errorf("views = %+v, want far alone", views)
+	}
+}
+
+// The table says which host a project is on and when the host did not
+// answer, so a glance at `revier list` tells the two apart from a stopped
+// local project.
+func TestListTableShowsTheHostAndAnUnreachableOne(t *testing.T) {
+	remote := hosttest.NewRemote("buildbox")
+	remote.Err = errors.New("buildbox: connection refused")
+	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Remotes: map[string]revier.Remote{"buildbox": remote}}
+	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{remoteProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})
+
+	out := output(t, a, func() error { return cmdList(t.Context(), a, nil) })
+	if !strings.Contains(out, "far@buildbox") || !strings.Contains(out, "unreachable") {
+		t.Errorf("table = %q, want the host on the name and the state unreachable", out)
 	}
 }

@@ -17,7 +17,7 @@ import (
 func TestActivateWaitingDoesNotLaunchATargetStillComingUp(t *testing.T) {
 	wm := hosttest.New("wm")
 	l := bindings("revier", core.Bindings{"editor": {Host: "wm", ID: "99"}})
-	l.st.Launch = &state.Launch{Project: "revier", Target: "editor", At: time.Now()}
+	l.Stored.Launch = &state.Launch{Project: "revier", Target: "editor", At: time.Now()}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: l}
 
 	res, err := press(context.Background(), c, prepared(t, project()), "editor")

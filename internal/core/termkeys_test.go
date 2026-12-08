@@ -144,7 +144,7 @@ func TestRevierFileIsStaleWhenItHoldsOtherKeys(t *testing.T) {
 // An install writes the keys the desktop does not take, adds the include,
 // and reads the terminal again; a second install writes nothing.
 func TestInstallWritesOnceAndASecondInstallWritesNothing(t *testing.T) {
-	w := hosttest.NewTermWriter(revier.TermKeyState{
+	w := hosttest.NewTermKeyWriter(revier.TermKeyState{
 		ConfigExists: true,
 		Maps:         []revier.TermMap{{Chord: "ctrl+shift+t", Line: 37}},
 	})
@@ -187,7 +187,7 @@ func TestInstallWritesOnceAndASecondInstallWritesNothing(t *testing.T) {
 // A missing main configuration is created, which the command has to say:
 // the terminal watches only a file that was there when it started.
 func TestInstallWithNoMainConfigurationCreatesIt(t *testing.T) {
-	c := &core.Core{TermKeys: hosttest.NewTermWriter(revier.TermKeyState{})}
+	c := &core.Core{TermKeys: hosttest.NewTermKeyWriter(revier.TermKeyState{})}
 	plan, err := c.PlanInstallTermKeys(context.Background(), termKeys, nil, "alt+space")
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestUninstallKeepsAUsersInclude(t *testing.T) {
 		owned bool
 		want  core.TermKeyAction
 	}{{true, core.TermKeyRemove}, {false, core.TermKeyKept}} {
-		w := hosttest.NewTermWriter(revier.TermKeyState{FileExists: true, Bindings: written, ConfigExists: true, Include: 3, IncludeOwned: tc.owned})
+		w := hosttest.NewTermKeyWriter(revier.TermKeyState{FileExists: true, Bindings: written, ConfigExists: true, Include: 3, IncludeOwned: tc.owned})
 		c := &core.Core{TermKeys: w}
 		plan, err := c.PlanUninstallTermKeys(context.Background(), termKeys, nil, "alt+space")
 		if err != nil {
@@ -221,7 +221,7 @@ func TestUninstallKeepsAUsersInclude(t *testing.T) {
 
 // Nothing of revier's there: uninstall writes nothing.
 func TestUninstallOfNothingWritesNothing(t *testing.T) {
-	w := hosttest.NewTermWriter(revier.TermKeyState{ConfigExists: true})
+	w := hosttest.NewTermKeyWriter(revier.TermKeyState{ConfigExists: true})
 	c := &core.Core{TermKeys: w}
 	plan, err := c.PlanUninstallTermKeys(context.Background(), termKeys, nil, "alt+space")
 	if err != nil {
@@ -238,7 +238,7 @@ func TestUninstallOfNothingWritesNothing(t *testing.T) {
 
 // A failed write is the plan's error, and neither step reads as done.
 func TestAFailedWriteIsReported(t *testing.T) {
-	w := hosttest.NewTermWriter(revier.TermKeyState{})
+	w := hosttest.NewTermKeyWriter(revier.TermKeyState{})
 	w.WriteErr = errors.New("read-only file system")
 	c := &core.Core{TermKeys: w}
 	plan, _ := c.PlanInstallTermKeys(context.Background(), termKeys, nil, "alt+space")
@@ -251,7 +251,7 @@ func TestAFailedWriteIsReported(t *testing.T) {
 // A write that fails half way reads the terminal again, so the step that
 // ran is done and the one that did not is not.
 func TestAWriteThatFailsHalfWaySaysWhichStepRan(t *testing.T) {
-	w := hosttest.NewTermWriter(revier.TermKeyState{ConfigExists: true})
+	w := hosttest.NewTermKeyWriter(revier.TermKeyState{ConfigExists: true})
 	w.IncludeErr = errors.New("permission denied")
 	c := &core.Core{TermKeys: w}
 	plan, _ := c.PlanInstallTermKeys(context.Background(), termKeys, nil, "alt+space")
@@ -274,7 +274,7 @@ func TestALinkToNothingRefusesTheRunAndWritesNeitherFile(t *testing.T) {
 		{revier.TermKeyState{FileDangling: "/k/revier.conf", ConfigExists: true}, "/k/revier.conf is a link to nothing"},
 		{revier.TermKeyState{FileDangling: "/k", ConfigDangling: "/k"}, "/k is a link to nothing"},
 	} {
-		w := hosttest.NewTermWriter(tc.state)
+		w := hosttest.NewTermKeyWriter(tc.state)
 		c := &core.Core{TermKeys: w}
 		for _, planFor := range []func(context.Context, []core.TermKey, []core.Project, core.Chord) (core.TermKeyPlan, error){
 			c.PlanInstallTermKeys, c.PlanUninstallTermKeys,

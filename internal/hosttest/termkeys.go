@@ -24,10 +24,10 @@ func (f *FakeTermKeys) Read(context.Context) (revier.TermKeyState, error) {
 	return f.State, nil
 }
 
-// FakeTermWriter is a FakeTermKeys that changes what it holds as a terminal
+// FakeTermKeyWriter is a FakeTermKeys that changes what it holds as a terminal
 // adapter does: Write puts the include on the first line when there is none,
 // and the main configuration's own lines move down below it.
-type FakeTermWriter struct {
+type FakeTermKeyWriter struct {
 	*FakeTermKeys
 	// WriteErr makes Write and Remove fail before they change anything.
 	WriteErr error
@@ -38,12 +38,12 @@ type FakeTermWriter struct {
 	Calls []string
 }
 
-// NewTermWriter returns a fake terminal holding state that can be written.
-func NewTermWriter(state revier.TermKeyState) *FakeTermWriter {
-	return &FakeTermWriter{FakeTermKeys: NewTermKeys(state)}
+// NewTermKeyWriter returns a fake terminal holding state that can be written.
+func NewTermKeyWriter(state revier.TermKeyState) *FakeTermKeyWriter {
+	return &FakeTermKeyWriter{FakeTermKeys: NewTermKeys(state)}
 }
 
-func (f *FakeTermWriter) Write(_ context.Context, bindings []revier.TermBinding) error {
+func (f *FakeTermKeyWriter) Write(_ context.Context, bindings []revier.TermBinding) error {
 	f.Calls = append(f.Calls, "write")
 	if f.WriteErr != nil {
 		return f.WriteErr
@@ -61,7 +61,7 @@ func (f *FakeTermWriter) Write(_ context.Context, bindings []revier.TermBinding)
 	return nil
 }
 
-func (f *FakeTermWriter) Remove(context.Context) error {
+func (f *FakeTermKeyWriter) Remove(context.Context) error {
 	f.Calls = append(f.Calls, "remove")
 	if f.WriteErr != nil {
 		return f.WriteErr
@@ -75,7 +75,7 @@ func (f *FakeTermWriter) Remove(context.Context) error {
 	return nil
 }
 
-func (f *FakeTermWriter) shift(by int) {
+func (f *FakeTermKeyWriter) shift(by int) {
 	for i := range f.State.Maps {
 		f.State.Maps[i].Line += by
 	}

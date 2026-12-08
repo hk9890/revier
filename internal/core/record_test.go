@@ -24,7 +24,7 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 	ctx := context.Background()
 	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
 	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}}
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	c := &core.Core{Runtime: rt, View: rt, Window: wm, Probes: []revier.AgentProbe{probe}, Ledger: l}
 	p := prepared(t, project())
 	projects := []core.Project{p}
@@ -37,7 +37,7 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 		seen := c.SeenHere(r, l.State().Attached)
 		at := time.Now()
 		saw = append(saw, observer.Saw(seen, at)...)
-		got := machineHere(t, record.Replay(append(slices.Clone(saw), l.noted()...), at))
+		got := machineHere(t, record.Replay(append(slices.Clone(saw), l.Noted()...), at))
 		if !sameEntries(got.Instances, seen.Instances) || !sameEntries(got.Targets, seen.Targets) || !sameEntries(got.Agents, seen.Agents) {
 			t.Errorf("%s: replay = %+v, want what the survey found: %+v", what, got, seen)
 		}
@@ -51,7 +51,7 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 	home := landed(t, c, "home")
 	rt.AddPanel(home, agent("2", "abc-123", "/home/user/dev/github/revier/wt"))
 	step("both open")
-	if got := l.noted(record.KindGo); len(got) != 2 || got[0].Target != "home" || got[1].Target != "editor" || got[0].Err != "" {
+	if got := l.Noted(record.KindGo); len(got) != 2 || got[0].Target != "home" || got[1].Target != "editor" || got[0].Err != "" {
 		t.Errorf("go lines = %+v, want one for home and one for editor", got)
 	}
 
@@ -63,7 +63,7 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 	r := c.Survey(ctx, projects)
 	at := time.Now()
 	saw = append(saw, observer.Saw(c.SeenHere(r, nil), at)...)
-	got := machineHere(t, record.Replay(append(slices.Clone(saw), l.noted()...), at))
+	got := machineHere(t, record.Replay(append(slices.Clone(saw), l.Noted()...), at))
 	if !slices.ContainsFunc(got.Hosts, func(h record.HostState) bool {
 		return h.Host == "wm" && strings.Contains(h.Unknown, "wctl list: timeout")
 	}) {
@@ -84,12 +84,12 @@ func TestAFailedGoIsRecordedWithItsError(t *testing.T) {
 	events := recording(t)
 	rt := hosttest.NewRuntime("rt")
 	rt.OpenErr = errors.New("kitty: no socket")
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	c := &core.Core{Runtime: rt, View: rt, Ledger: l}
 	if _, err := press(context.Background(), c, prepared(t, project()), "home"); err == nil {
 		t.Fatal("press succeeded, want the open's error")
 	}
-	got := l.noted(record.KindGo)
+	got := l.Noted(record.KindGo)
 	if len(got) != 1 || got[0].Project != "revier" || got[0].Target != "home" || !strings.Contains(got[0].Err, "no socket") {
 		t.Errorf("go lines = %+v, want one for revier:home with the error", got)
 	}

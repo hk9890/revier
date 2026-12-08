@@ -28,7 +28,7 @@ func resolving(t *testing.T) (*core.Core, *hosttest.Fake, []core.Project) {
 	t.Helper()
 	wm := hosttest.New("wm")
 	wm.SetFocus(wm.Add("README.md", "code-other"))
-	c := &core.Core{Window: wm, Ledger: &ledger{st: state.State{Current: "other"}}}
+	c := &core.Core{Window: wm, Ledger: &hosttest.FakeLedger{Stored: state.State{Current: "other"}}}
 	return c, wm, []core.Project{placed("demo", t.TempDir()), placed("other", t.TempDir())}
 }
 
@@ -81,7 +81,7 @@ func TestProjectForAwayFallsBackToTheLastProject(t *testing.T) {
 	if err != nil || p.Name != "other" {
 		t.Errorf("ProjectFor = %q, %v; want other, the last project", p.Name, err)
 	}
-	c.Ledger = &ledger{st: state.State{Current: "removed"}}
+	c.Ledger = &hosttest.FakeLedger{Stored: state.State{Current: "removed"}}
 	if _, err := c.ProjectFor(ctx, projects, core.Ask{Away: true}); !errors.Is(err, core.ErrNoProject) {
 		t.Errorf("ProjectFor with a last project that is gone: err = %v; want core.ErrNoProject", err)
 	}

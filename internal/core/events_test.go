@@ -17,7 +17,7 @@ import (
 
 func TestAPressThatLaunchesIsAGoEventThatSaysSo(t *testing.T) {
 	recorded := recording(t)
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm"), Ledger: &ledger{}}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm"), Ledger: &hosttest.FakeLedger{}}
 
 	if _, _, err := c.ActivateWaiting(context.Background(), prepared(t, project()), "home", nil); err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
@@ -37,7 +37,7 @@ func TestAGoEventCarriesTheTimeOfThePress(t *testing.T) {
 	root := t.TempDir()
 	events.Setup(root)
 	t.Cleanup(func() { events.Setup("") })
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: &ledger{}}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: &hosttest.FakeLedger{}}
 
 	if _, _, err := c.ActivateWaiting(context.Background(), prepared(t, project()), "editor", nil); err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
@@ -60,7 +60,7 @@ func TestAToggleBackIsOneEventOfWhereItLanded(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty")
 	diff := rt.Add("diff:revier", "kitty")
-	c := &core.Core{Runtime: rt, View: rt, Ledger: &ledger{}}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}}
 	p := prepared(t, revier.Project{Name: "revier", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "home", Launch: []string{"x"}, Match: revier.Match{Title: "^session:revier$"}}},
@@ -84,7 +84,7 @@ func TestAPressThatFailsOrOnlyWaitsIsNoEvent(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
 	p := prepared(t, project())
 
-	c.Ledger = &ledger{}
+	c.Ledger = &hosttest.FakeLedger{}
 	if _, _, err := c.ActivateWaiting(context.Background(), p, "nope", nil); err == nil {
 		t.Fatal("a press of an unknown target succeeded")
 	}
@@ -105,7 +105,7 @@ func TestAPressThatFailsOrOnlyWaitsIsNoEvent(t *testing.T) {
 func TestAPressOfATabIsAnEventOfTheTab(t *testing.T) {
 	recorded := recording(t)
 	rt, wm, _ := tabHosts(t)
-	c := &core.Core{Runtime: rt, View: rt, Window: wm, Ledger: &ledger{}}
+	c := &core.Core{Runtime: rt, View: rt, Window: wm, Ledger: &hosttest.FakeLedger{}}
 	p := prepared(t, tabProject())
 
 	for range 2 {
@@ -146,7 +146,7 @@ func TestAPressOfAnAgentIsAGoAgentEventWithItsConversation(t *testing.T) {
 	recorded := recording(t)
 	rt := hosttest.NewRuntime("rt")
 	ref := rt.Add("session:revier", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool})
-	c := &core.Core{Runtime: rt, View: rt, Ledger: &ledger{}}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}}
 	a := revier.AgentView{Panel: "1", Ref: ref, State: revier.AgentState{Harness: "claude", Session: "abc"}}
 
 	if _, err := c.ActivateAgentWaiting(context.Background(), prepared(t, project()), a); err != nil {
@@ -164,7 +164,7 @@ func TestAPressOfAnAgentIsAGoAgentEventWithItsConversation(t *testing.T) {
 func TestATabOpenedInAWorkspaceIsOneEvent(t *testing.T) {
 	recorded := recording(t)
 	c, _, p, _ := openWorkspace(t)
-	c.Ledger = &ledger{}
+	c.Ledger = &hosttest.FakeLedger{}
 	w, err := c.AgentWorkspace(context.Background(), p, "home")
 	if err != nil {
 		t.Fatal(err)
@@ -196,7 +196,7 @@ func TestATabOpenedInAWorkspaceIsOneEvent(t *testing.T) {
 func TestATabThatDidNotOpenIsNoEvent(t *testing.T) {
 	recorded := recording(t)
 	c, rt, p, _ := openWorkspace(t)
-	c.Ledger = &ledger{}
+	c.Ledger = &hosttest.FakeLedger{}
 	rt.OpenTabErr = errors.New("no room")
 	w, err := c.AgentWorkspace(context.Background(), p, "home")
 	if err != nil {
@@ -221,7 +221,7 @@ func TestAnAgentFocusedByItsPanelIsAGoAgentEvent(t *testing.T) {
 	recorded := recording(t)
 	rt := hosttest.NewRuntime("rt")
 	ref := rt.Add("session:revier", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool})
-	c := &core.Core{Runtime: rt, View: rt, Ledger: &ledger{}}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}}
 
 	if err := c.FocusAgent(context.Background(), "revier", revier.AgentView{Ref: ref, Panel: "1"}); err != nil {
 		t.Fatalf("FocusAgent: %v", err)

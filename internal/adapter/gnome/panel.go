@@ -42,28 +42,28 @@ const (
 	gnomeExtensions = "gnome-extensions"
 )
 
-// Panel reads revier's GNOME Shell extension: its files under the shell's
+// ShellPanel reads revier's GNOME Shell extension: its files under the shell's
 // extensions directory, the shell's settings, and what `gnome-extensions
 // info` says of it.
 //
 // gsettings and gnome-extensions both write, so every command this type
-// runs goes through exec, which allows readPanelCommands alone, as Keys
-// does. The writes are PanelWriter's.
-type Panel struct {
+// runs goes through exec, which allows readPanel alone, as Keys
+// does. The writes are ShellPanelWriter's.
+type ShellPanel struct {
 	// run runs a command and returns its standard output. Tests replace it;
 	// production leaves it nil and runs the command on PATH, in the
 	// environment panelEnv gives it.
 	run func(ctx context.Context, bin string, args ...string) ([]byte, error)
 }
 
-func (p *Panel) Name() string { return "gnome" }
+func (p *ShellPanel) Name() string { return "gnome" }
 
 // Probe reports the extension installable: ProbeSettings passes,
 // gnome-extensions is on PATH, and a GNOME Shell answers on the session bus.
 // One reached over ssh or on a text console has the settings and no shell
 // that would run the extension. A shell that does not answer in the probe's
 // time, or answers with no state, is told apart from no shell at all.
-func (p *Panel) Probe(ctx context.Context) error {
+func (p *ShellPanel) Probe(ctx context.Context) error {
 	if p.run == nil {
 		if _, err := exec.LookPath(gnomeExtensions); err != nil {
 			return fmt.Errorf("%s not on PATH: %w", gnomeExtensions, err)
@@ -89,7 +89,7 @@ func (p *Panel) Probe(ctx context.Context) error {
 // uninstall still takes the button out of the next GNOME login. A session
 // that names another desktop is refused, as Keys refuses it, so a run with
 // XDG_CURRENT_DESKTOP=none reads and changes none of the shell's settings.
-func (p *Panel) ProbeSettings(ctx context.Context) error {
+func (p *ShellPanel) ProbeSettings(ctx context.Context) error {
 	if err := gnomeSession(); err != nil {
 		return err
 	}
@@ -176,7 +176,7 @@ func strays(dir string, files []panelFile) ([]string, error) {
 // three settings and the shell's state of the extension: four commands. With
 // no shell that answers, Loaded is ShellPanelUnknown: no running shell has
 // read the files, and the next one reads them when the session starts.
-func (p *Panel) Read(ctx context.Context) (revier.ShellPanelState, error) {
+func (p *ShellPanel) Read(ctx context.Context) (revier.ShellPanelState, error) {
 	var state revier.ShellPanelState
 	dir, err := panelDir()
 	if err != nil {
@@ -239,7 +239,7 @@ func (p *Panel) Read(ctx context.Context) (revier.ShellPanelState, error) {
 	return state, nil
 }
 
-func (p *Panel) strv(ctx context.Context, key string) ([]string, error) {
+func (p *ShellPanel) strv(ctx context.Context, key string) ([]string, error) {
 	raw, err := p.exec(ctx, gsettings, "get", shellSchema, key)
 	if err != nil {
 		return nil, err
@@ -260,7 +260,7 @@ type shellInfo struct {
 // read the extension says it does not exist, and exits non-zero; with no
 // shell on the session bus the command prints nothing and exits non-zero,
 // which is an error.
-func (p *Panel) info(ctx context.Context) (shellInfo, error) {
+func (p *ShellPanel) info(ctx context.Context) (shellInfo, error) {
 	raw, err := p.exec(ctx, gnomeExtensions, "info", panelUUID)
 	if err != nil {
 		if strings.Contains(err.Error(), "doesn't exist") {
@@ -297,13 +297,13 @@ func (p *Panel) info(ctx context.Context) (shellInfo, error) {
 // line: a shell answered, with nothing Read parses.
 var errNoState = fmt.Errorf("%s info %s printed no state", gnomeExtensions, panelUUID)
 
-// PanelWriter is Panel with the writes: the files written or removed, and
+// ShellPanelWriter is ShellPanel with the writes: the files written or removed, and
 // the extension enabled or disabled in the shell's settings.
-type PanelWriter struct{ Panel }
+type ShellPanelWriter struct{ ShellPanel }
 
 // Write writes each file whole, over a temporary file beside it, then
 // removes every other entry of the directory.
-func (w *PanelWriter) Write(context.Context) error {
+func (w *ShellPanelWriter) Write(context.Context) error {
 	dir, err := panelDir()
 	if err != nil {
 		return err
@@ -333,7 +333,7 @@ func (w *PanelWriter) Write(context.Context) error {
 }
 
 // Remove deletes the extension's directory, which is revier's whole.
-func (w *PanelWriter) Remove(context.Context) error {
+func (w *ShellPanelWriter) Remove(context.Context) error {
 	dir, err := panelDir()
 	if err != nil {
 		return err
@@ -346,7 +346,7 @@ func (w *PanelWriter) Remove(context.Context) error {
 // enables an extension it has read at once; one it has not read it loads at
 // the next login. `gnome-extensions enable` would refuse that extension on
 // Wayland, where the shell reads no new extension until the next login.
-func (w *PanelWriter) Enable(ctx context.Context) error {
+func (w *ShellPanelWriter) Enable(ctx context.Context) error {
 	if err := w.setListed(ctx, "enabled-extensions", true); err != nil {
 		return err
 	}
@@ -356,7 +356,7 @@ func (w *PanelWriter) Enable(ctx context.Context) error {
 // Disable takes the uuid out of both lists, and the running shell stops the
 // extension on the change. `gnome-extensions disable` would put the uuid in
 // disabled-extensions, where an uninstall would leave it for good.
-func (w *PanelWriter) Disable(ctx context.Context) error {
+func (w *ShellPanelWriter) Disable(ctx context.Context) error {
 	if err := w.setListed(ctx, "enabled-extensions", false); err != nil {
 		return err
 	}
@@ -365,7 +365,7 @@ func (w *PanelWriter) Disable(ctx context.Context) error {
 
 // setListed rewrites the list key with the uuid in it or out of it. A list
 // already as it should be is not written, and no other entry changes.
-func (w *PanelWriter) setListed(ctx context.Context, key string, want bool) error {
+func (w *ShellPanelWriter) setListed(ctx context.Context, key string, want bool) error {
 	list, err := w.strv(ctx, key)
 	if err != nil {
 		return err
@@ -382,53 +382,37 @@ func (w *PanelWriter) setListed(ctx context.Context, key string, want bool) erro
 	return err
 }
 
-// readPanelCommands is every command Panel may run, and writePanelCommands
-// every one PanelWriter adds to them. A gsettings set also takes the value.
+// readPanel is every command ShellPanel may run, and writePanel every one
+// ShellPanelWriter may: those, and the two it adds. A gsettings set also takes
+// the value.
 var (
-	readPanelCommands = [][]string{
+	readPanel = guard{name: "gnome panel", commands: [][]string{
 		{gsettings, "get", shellSchema, "enabled-extensions"},
 		{gsettings, "get", shellSchema, "disabled-extensions"},
 		{gsettings, "get", shellSchema, "disable-user-extensions"},
 		{gnomeExtensions, "info", panelUUID},
-	}
-	writePanelCommands = [][]string{
-		{gsettings, "set", shellSchema, "enabled-extensions"},
-		{gsettings, "set", shellSchema, "disabled-extensions"},
-	}
+	}}
+	writePanel = readPanel.with(
+		[]string{gsettings, "set", shellSchema, "enabled-extensions", oneArg},
+		[]string{gsettings, "set", shellSchema, "disabled-extensions", oneArg},
+	)
 )
 
-func (p *Panel) exec(ctx context.Context, bin string, args ...string) ([]byte, error) {
-	if err := panelCommand(readPanelCommands, bin, args); err != nil {
+func (p *ShellPanel) exec(ctx context.Context, bin string, args ...string) ([]byte, error) {
+	if err := readPanel.check(bin, args); err != nil {
 		return nil, err
 	}
 	return p.runCommand(ctx, bin, args...)
 }
 
-func (w *PanelWriter) write(ctx context.Context, bin string, args ...string) ([]byte, error) {
-	if err := panelCommand(writePanelCommands, bin, args); err != nil {
+func (w *ShellPanelWriter) write(ctx context.Context, bin string, args ...string) ([]byte, error) {
+	if err := writePanel.check(bin, args); err != nil {
 		return nil, err
 	}
 	return w.runCommand(ctx, bin, args...)
 }
 
-// panelCommand refuses a command that is not one of allowed. The binary is
-// matched on its base name, so one named by its path is held to the same
-// rule.
-func panelCommand(allowed [][]string, bin string, args []string) error {
-	cmd := append([]string{filepath.Base(bin)}, args...)
-	for _, a := range allowed {
-		value := 0
-		if a[1] == "set" {
-			value = 1
-		}
-		if len(cmd) == len(a)+value && slices.Equal(cmd[:len(a)], a) {
-			return nil
-		}
-	}
-	return fmt.Errorf("gnome panel: %s %s is not allowed here", bin, strings.Join(args, " "))
-}
-
-func (p *Panel) runCommand(ctx context.Context, bin string, args ...string) ([]byte, error) {
+func (p *ShellPanel) runCommand(ctx context.Context, bin string, args ...string) ([]byte, error) {
 	if p.run != nil {
 		return p.run(ctx, bin, args...)
 	}

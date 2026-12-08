@@ -157,7 +157,7 @@ func TestARaiseOfAMinimizedPopupIsOnRecord(t *testing.T) {
 		wm.SetFocus(wm.Add("session:demo", "kitty"))
 		rt := hosttest.NewRuntime("rt")
 		rt.Add("revier", core.PopupClass, revier.Panel{ID: "9", Command: []string{"revier"}})
-		l := &ledger{}
+		l := &hosttest.FakeLedger{}
 		sw := &switches{}
 		if _, err := (&core.Core{Window: wm, Runtime: rt, View: rt, Ledger: l, SwitchPopup: sw.switchPopup}).Popup(context.Background(), popupArgv); err != nil {
 			t.Fatalf("Popup: %v", err)
@@ -165,8 +165,8 @@ func TestARaiseOfAMinimizedPopupIsOnRecord(t *testing.T) {
 		if !slices.Equal(wm.Focuses, []revier.TargetRef{open}) || sw.calls != 0 {
 			t.Errorf("minimized %v: focuses = %v, switches = %d; want the popup raised and no switch", minimized, wm.Focuses, sw.calls)
 		}
-		if l.popupHidden != minimized {
-			t.Errorf("minimized %v: marked = %v, want %v", minimized, l.popupHidden, minimized)
+		if l.PopupHidden != minimized {
+			t.Errorf("minimized %v: marked = %v, want %v", minimized, l.PopupHidden, minimized)
 		}
 		return wm, rt
 	}
@@ -184,19 +184,19 @@ func TestNoMarkOutlivesAFailedRaiseOrALaunch(t *testing.T) {
 	wm := hosttest.New("wm")
 	wm.AddInstance(revier.Instance{Title: "revier", Class: core.PopupClass, Minimized: true})
 	wm.FocusErr = errors.New("wctl: no answer")
-	l := &ledger{}
+	l := &hosttest.FakeLedger{}
 	if _, err := (&core.Core{Window: wm, Ledger: l}).Popup(context.Background(), popupArgv); err == nil {
 		t.Fatal("a raise whose focus failed reported no error")
 	}
-	if l.popupHidden {
+	if l.PopupHidden {
 		t.Error("a raise whose focus failed left its mark")
 	}
 
-	l = &ledger{popupHidden: true}
+	l = &hosttest.FakeLedger{PopupHidden: true}
 	if _, err := (&core.Core{Window: hosttest.New("wm"), Ledger: l}).Popup(context.Background(), popupArgv); err != nil {
 		t.Fatalf("launch: %v", err)
 	}
-	if l.popupHidden {
+	if l.PopupHidden {
 		t.Error("a launch kept the mark a popup that went away left")
 	}
 }
@@ -207,13 +207,13 @@ func TestTakePopupHiddenTakesItOnce(t *testing.T) {
 	if (&core.Core{}).TakePopupHidden() {
 		t.Error("a core with no ledger took a raise")
 	}
-	l := &ledger{popupHidden: true}
+	l := &hosttest.FakeLedger{PopupHidden: true}
 	c := &core.Core{Ledger: l}
 	if !c.TakePopupHidden() {
 		t.Error("the marked raise was not taken")
 	}
-	if c.TakePopupHidden() || l.popupHidden {
-		t.Errorf("taken again = true or still marked = %v, want neither", l.popupHidden)
+	if c.TakePopupHidden() || l.PopupHidden {
+		t.Errorf("taken again = true or still marked = %v, want neither", l.PopupHidden)
 	}
 }
 

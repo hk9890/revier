@@ -1,9 +1,9 @@
 # Testing
 
 ```bash
-mise run test              # L1 + L2   fast, no processes, no display
-mise run test:integration  # L3        adapter parsing against recorded output
-mise run test:live         # L4        real processes: hc and sh, still headless
+mise run test              # L1 + L2 + gates  fast, no display
+mise run test:integration  # L3               adapter parsing against recorded output
+mise run test:live         # L4               real processes: hc and sh, still headless
 mise run test:all          # everything runnable without a screen
 mise run quality           # fmt + vet + lint + build + L1-L3   (pre-commit)
 mise run quality:full      # + L4                               (pre-handoff)
@@ -21,6 +21,11 @@ Only L6 ever reaches one. L5 was retired and its number is not reused.
 | L3 | recorded tool output | `integration` | adapter parsing: `kitten @ ls` JSON, `wctl list --json`, `gnome-extensions info`, hc `hello` and `terminal.list`; the kitty view over hc on a listing built from a recorded one |
 | L4 | real processes: hc on private sockets, `sh` scripts | `live` | the hc host, the core and the CLI against a real hc core beside `hosttest.FakeView`, the adapters that run a shell (`claude`, `execprobe`, `ssh`), and the process group of what `kitty` and `gnome` run |
 | L6 | a werft lease's GNOME session ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)) | manual | the GNOME host, the kitty host's `Open` and `Focus`, the kitty view over hc, and the top-bar button |
+
+Start no process in an L1 or L2 test. Keep the repository gates
+`internal/doccheck`, `internal/fixturecheck` and `internal/testcheck`
+untagged, beside them: they read the checkout, and the first two run `git`
+and skip outside a git checkout.
 
 Pin core behaviour at L2 with `hosttest.Fake`.
 
@@ -68,7 +73,7 @@ host maintained for nobody.
     failure message there.
   - Add the function that resolves it to the list this rule opens with.
   - Reach the GNOME Shell's settings only through a recorder `run` or
-    `fakeStores`, never a real `gnome.PanelWriter`, and doctor's panel check
+    `fakeStores`, never a real `gnome.ShellPanelWriter`, and doctor's panel check
     through a fake `doctorPanel`: they are dconf, which no variable moves.
   - Set the variable of any other tool with `t.Setenv` in each test that
     reaches that tool's path.
@@ -80,6 +85,10 @@ host maintained for nobody.
     probes this machine and writes its desktop keys.
 - Call `testenv.NoTools(t)` in a test that must start no tool, such as git or
   mise, rather than setting PATH inline.
+- Call `testenv.CaptureLog(t)` in a test that reads what it logs, and assert
+  on its JSON lines, rather than setting the default logger inline. Install a
+  handler of the test's own only when it needs one, as
+  `TestSummaryLogsThePanelStatusAlone` in `cmd/revier` does.
 - Give a new test the context `t.Context()` returns, not
   `context.Background()`.
 - Give a `t.Cleanup` function its own context: `t.Context()` is cancelled
@@ -88,12 +97,16 @@ host maintained for nobody.
   back to the model with a helper from `internal/tui/helpers_test.go`, not with
   an inline `m.Update(cmd())`. Feed by hand only to assert between the run and
   the feed, as `TestEnterOnATargetRunsGo` does.
-- In `internal/tui`, build a model that a test clicks with `refreshed` or
-  `projectSurface`, whose clocks stand still, or give it the `clocked`
-  helper's clock: on the real clock the double-click window in `mouse.go`
-  passes or fails with the machine's load.
-- In `internal/tui`, move time with the hand `clocked` returns, also on a model
-  `refreshed` built: `refreshed` keeps no hand of its own.
+- In an external `internal/tui` test, build a model that the test clicks with
+  `refreshed` or `projectSurface`, whose clocks stand still, or give it the
+  `clocked` helper's clock: on the real clock the double-click window in
+  `mouse.go` passes or fails with the machine's load. In an
+  `_internal_test.go` file, set the clicked model's `now` to a clock that
+  stands still.
+- In an external `internal/tui` test, move time with the hand `clocked`
+  returns, also on a model `refreshed` built: `refreshed` keeps no hand of its
+  own. An `_internal_test.go` file cannot reach `clocked`: set the model's
+  `now` to a clock of its own.
 - An adapter test that needs no recorded output and no tool stays untagged, so
   `mise run test` runs it: `internal/adapter/kitty/ref_internal_test.go`,
   `internal/adapter/gnome/keyswrite_test.go`.

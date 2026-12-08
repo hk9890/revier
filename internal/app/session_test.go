@@ -58,7 +58,7 @@ func TestASaveRecordsItsSessionAndItsSurvey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	notes := c.Ledger.(*ledger).notes
+	notes := c.Ledger.(*hosttest.FakeLedger).Notes
 	if len(notes) != 2 {
 		t.Fatalf("lines = %+v, want the save and one snapshot", notes)
 	}
