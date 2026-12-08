@@ -35,7 +35,7 @@ Each section is also the text of its release on the
   always amber, and a critical status was not bold. On GNOME 45 and 46,
   which have no accent colour, the badge is blue. The `running` label and a
   stale status use the bar's own text colour, faded, so they stay readable on
-  a light bar. A stale status no longer shows its warning or critical colour.
+  a light bar.
 - **The TUI shows an agent that failed (`error`) or that is done with a
   result you have not seen (`done`)** with a glyph and a count of its own. A
   project with a blocked agent sorts first, then one with a failed agent,
