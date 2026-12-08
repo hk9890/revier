@@ -503,7 +503,7 @@ func editorWanting(t *testing.T, name revier.ProjectName, key string) core.Proje
 // theShellTool is a desktop before revier installs a key: three custom
 // shortcuts another program wrote, none of them revier's.
 func theShellTool() *hosttest.FakeKeyWriter {
-	return hosttest.NewWriter("gnome",
+	return hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Alt>space", sessionSelector, "start-session-selector"),
 		hosttest.Custom("<Shift><Control>u", sessionTerminal, "to-session-terminal"),
 		hosttest.Custom("<Shift><Control>o", sessionEditor, "to-editor-window"),

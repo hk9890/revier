@@ -129,7 +129,7 @@ func TestForceTakesTheKeyAndDestroysNothing(t *testing.T) {
 func TestASwitchedOffShortcutIsNotEvicted(t *testing.T) {
 	off := hosttest.Custom("<Shift><Control>u", sessionTerminal, "to-session-terminal")
 	off.Enabled = false
-	w := hosttest.NewWriter("gnome", off)
+	w := hosttest.NewKeyWriter("gnome", off)
 	c, plan := planInstall(t, w, keyProject(t, "revier"))
 
 	s := step(t, plan, "ctrl+shift+u")
@@ -147,7 +147,7 @@ func TestASwitchedOffShortcutIsNotEvicted(t *testing.T) {
 // Clearing a desktop default changes a setting of GNOME rather than another
 // program's shortcut, so the step carries the one command that returns it.
 func TestClearingADesktopDefaultCarriesItsUndo(t *testing.T) {
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Builtin("<Alt>space", "org.gnome.desktop.wm.keybindings", "activate-window-menu"),
 	)
 	c, plan := planInstall(t, w, keyProject(t, "revier"))
@@ -191,7 +191,7 @@ func TestInstallingTwiceChangesNothingTheSecondTime(t *testing.T) {
 // revier's, so the command is rewritten where it already is, without --force
 // and without a second entry.
 func TestAnOldCommandIsRewrittenInPlace(t *testing.T) {
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Shift><Control>o", `sh -lc "revier go edit --picker"`, "revier-editor"),
 	)
 	c, plan := planInstall(t, w, keyProject(t, "revier"))
@@ -214,7 +214,7 @@ func TestAnOldCommandIsRewrittenInPlace(t *testing.T) {
 // Uninstall removes what revier wrote, including a shortcut on a key nothing
 // asks for any more, and touches nothing else.
 func TestUninstallRemovesOnlyRevierOwnShortcuts(t *testing.T) {
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Alt>space", `sh -lc "revier popup"`, "revier-picker"),
 		hosttest.Custom("<Shift><Control>y", `sh -lc "revier go diff --picker"`, "revier-diff"),
 		hosttest.Custom("<Shift><Control>o", sessionEditor, "to-editor-window"),
@@ -246,7 +246,7 @@ func TestUninstallRemovesOnlyRevierOwnShortcuts(t *testing.T) {
 func TestAShortcutThatMerelyRunsRevierIsNotRevierOwn(t *testing.T) {
 	wrapper := `sh -lc "revier go editor --picker && notify-send editor"`
 	popup := `sh -c "revier popup; logger picked"`
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Shift><Control>o", wrapper, "my-editor"),
 		hosttest.Custom("<Super>p", popup, "my-picker"),
 	)
@@ -281,7 +281,7 @@ func TestAShortcutThatMerelyRunsRevierIsNotRevierOwn(t *testing.T) {
 // home's new key written to the same entry would overwrite one of the two -
 // and both steps would still report done.
 func TestAKeyMovingBetweenTargetsLosesNeither(t *testing.T) {
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Shift><Control>u", `sh -lc "revier go home --picker"`, "revier-home"),
 	)
 	moved := prepared(t, revier.Project{
@@ -320,7 +320,7 @@ func TestAKeyMovingBetweenTargetsLosesNeither(t *testing.T) {
 // ran scripts that are gone; read as somebody else's, --force switched them
 // off and wrote a second entry beside each.
 func TestAnOlderReviersEntriesAreRewrittenInPlace(t *testing.T) {
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Alt>space", `sh -lc "revier-popup"`, "revier-picker"),
 		hosttest.Custom("<Shift><Control>o", `sh -lc "revier-go editor"`, "revier-editor"),
 	)
@@ -413,7 +413,7 @@ func TestARefusalNamesEverySpellingOnce(t *testing.T) {
 // One key that cannot be written must not take the others with it. Stopping
 // would hide the reason behind the first failure.
 func TestOneFailedKeyDoesNotStopTheRest(t *testing.T) {
-	w := hosttest.NewWriter("gnome")
+	w := hosttest.NewKeyWriter("gnome")
 	w.BindErr = errors.New("dconf is not answering")
 	c, plan := planInstall(t, w, keyProject(t, "revier"))
 
@@ -482,7 +482,7 @@ func theWebProject(t *testing.T) core.Project {
 // status names the shortcut, because that is what a user acts on first; what
 // the step has to evict is read off the chord instead.
 func TestADefaultEvictedBesideAShortcutStillCarriesItsUndo(t *testing.T) {
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Alt>space", sessionSelector, "start-session-selector"),
 		hosttest.Builtin("<Alt>space", "org.gnome.desktop.wm.keybindings", "activate-window-menu"),
 	)
@@ -504,7 +504,7 @@ func TestADefaultEvictedBesideAShortcutStillCarriesItsUndo(t *testing.T) {
 // Two desktop defaults on one chord are two settings to put back, so both
 // lines are printed. One of them alone would be a way back that does not work.
 func TestTwoDefaultsOnOneChordCarryBothUndoLines(t *testing.T) {
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Builtin("<Alt>space", "org.gnome.desktop.wm.keybindings", "activate-window-menu"),
 		hosttest.Builtin("<Alt>space", "org.gnome.shell.keybindings", "toggle-overview"),
 	)
@@ -523,7 +523,7 @@ func TestTwoDefaultsOnOneChordCarryBothUndoLines(t *testing.T) {
 // default is still what fires, so the default has to go - and taking it needs
 // --force like any other key revier was not given.
 func TestAStaleShortcutUnderADesktopDefaultNeedsForce(t *testing.T) {
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Shift><Control>o", `sh -lc "revier go edit --picker"`, "revier-editor"),
 		hosttest.Builtin("<Shift><Control>o", "org.gnome.desktop.wm.keybindings", "toggle-maximized"),
 	)
@@ -557,7 +557,7 @@ func TestAStaleShortcutUnderADesktopDefaultNeedsForce(t *testing.T) {
 // keys back until the file that disagrees is fixed.
 func TestUninstallDoesNotRefuseAConfigurationDisagreement(t *testing.T) {
 	other := editorWanting(t, "setup", "ctrl-shift-e")
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Alt>space", `sh -lc "revier popup"`, "revier-picker"),
 	)
 	c := &core.Core{KeyBinder: w}
@@ -577,7 +577,7 @@ func TestUninstallDoesNotRefuseAConfigurationDisagreement(t *testing.T) {
 // chord are one step. Two would remove each entry twice and print the key
 // twice.
 func TestTwoOrphansOnOneChordAreOneStep(t *testing.T) {
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Shift><Control>y", `sh -lc "revier go diff --picker"`, "revier-diff"),
 		hosttest.Custom("<Shift><Control>y", `sh -lc "revier go review --picker"`, "revier-review"),
 	)
@@ -606,7 +606,7 @@ func TestTwoOrphansOnOneChordAreOneStep(t *testing.T) {
 // desktop default sits on the same chord: GNOME still has the setting, and a
 // run that reported "ok" would be reporting a key that does not work.
 func TestADesktopDefaultBesideRevierOwnShortcutIsNotOK(t *testing.T) {
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Alt>space", `sh -lc "revier popup"`, "revier-picker"),
 		hosttest.Builtin("<Alt>space", "org.gnome.desktop.wm.keybindings", "activate-window-menu"),
 	)
@@ -634,7 +634,7 @@ func TestADesktopDefaultBesideRevierOwnShortcutIsNotOK(t *testing.T) {
 // is in the way - and says revier's own is already right rather than about to
 // be created.
 func TestAnotherShortcutBesideRevierOwnIsTheOnlyThingInTheWay(t *testing.T) {
-	w := hosttest.NewWriter("gnome",
+	w := hosttest.NewKeyWriter("gnome",
 		hosttest.Custom("<Alt>space", `sh -lc "revier popup"`, "revier: picker"),
 		hosttest.Custom("<Alt>space", sessionSelector, "start-session-selector"),
 	)
@@ -670,7 +670,7 @@ func legacyPopupKey() revier.Binding {
 // revier's: status reports it active and not as an orphan, and install renames
 // it in place rather than writing a second entry beside it.
 func TestATriggerKeyUnderTheOldNameIsRevierOwnAndRenamed(t *testing.T) {
-	w := hosttest.NewWriter("gnome", legacyPopupKey())
+	w := hosttest.NewKeyWriter("gnome", legacyPopupKey())
 	c := &core.Core{KeyBinder: w}
 
 	report, err := c.KeyReport(context.Background(), nil, "alt+space")
@@ -698,7 +698,7 @@ func TestATriggerKeyUnderTheOldNameIsRevierOwnAndRenamed(t *testing.T) {
 // A trigger key moved to another chord rewrites the entry an older revier
 // wrote, so the old chord stops opening the popup.
 func TestAMovedTriggerKeyRewritesTheOldEntry(t *testing.T) {
-	w := hosttest.NewWriter("gnome", legacyPopupKey())
+	w := hosttest.NewKeyWriter("gnome", legacyPopupKey())
 	c := &core.Core{KeyBinder: w}
 
 	plan, err := c.PlanInstallKeys(context.Background(), nil, "ctrl+alt+p")
@@ -727,7 +727,7 @@ func TestATargetWithAKeyCannotTakeTheTriggerKeyNames(t *testing.T) {
 
 // Uninstall removes a trigger key an older revier wrote under the old name.
 func TestUninstallRemovesATriggerKeyUnderTheOldName(t *testing.T) {
-	w := hosttest.NewWriter("gnome", legacyPopupKey())
+	w := hosttest.NewKeyWriter("gnome", legacyPopupKey())
 	c := &core.Core{KeyBinder: w}
 	plan, err := c.PlanUninstallKeys(context.Background(), nil, "alt+space")
 	if err != nil {
@@ -742,7 +742,7 @@ func TestUninstallRemovesATriggerKeyUnderTheOldName(t *testing.T) {
 // A shortcut a user bound by hand to revier's command, in an entry of their
 // own, keeps the name the user gave it.
 func TestAHandBoundTriggerKeyKeepsItsName(t *testing.T) {
-	w := hosttest.NewWriter("gnome", hosttest.Custom("<Alt>space", `sh -lc "revier popup"`, "my-popup"))
+	w := hosttest.NewKeyWriter("gnome", hosttest.Custom("<Alt>space", `sh -lc "revier popup"`, "my-popup"))
 	_, plan := planInstall(t, w)
 	if got := step(t, plan, "alt+space").Action; got != core.KeyOK {
 		t.Errorf("action = %q, want ok", got)

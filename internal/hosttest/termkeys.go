@@ -38,8 +38,8 @@ type FakeTermKeyWriter struct {
 	Calls []string
 }
 
-// NewTermWriter returns a fake terminal holding state that can be written.
-func NewTermWriter(state revier.TermKeyState) *FakeTermKeyWriter {
+// NewTermKeyWriter returns a fake terminal holding state that can be written.
+func NewTermKeyWriter(state revier.TermKeyState) *FakeTermKeyWriter {
 	return &FakeTermKeyWriter{FakeTermKeys: NewTermKeys(state)}
 }
 

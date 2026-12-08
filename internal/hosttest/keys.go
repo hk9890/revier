@@ -45,8 +45,8 @@ type FakeKeyWriter struct {
 	Calls []string
 }
 
-// NewWriter returns a fake desktop that can be written to.
-func NewWriter(name string, bindings ...revier.Binding) *FakeKeyWriter {
+// NewKeyWriter returns a fake desktop that can be written to.
+func NewKeyWriter(name string, bindings ...revier.Binding) *FakeKeyWriter {
 	return &FakeKeyWriter{FakeKeys: NewKeys(name, bindings...)}
 }
 
