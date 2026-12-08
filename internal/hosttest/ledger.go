@@ -54,13 +54,17 @@ func (l *FakeLedger) Update(apply func(*state.State) bool) *state.State {
 		if st.Launch != nil && (l.Stored.Launch == nil || *st.Launch != *l.Stored.Launch) {
 			l.Writes = append(l.Writes, fmt.Sprintf("launched %s/%s", st.Launch.Project, st.Launch.Target))
 		}
+		var landed []string
 		for p, targets := range st.Bound {
 			for t, ref := range targets {
 				if l.Stored.Bound[p][t] != ref {
-					l.Writes = append(l.Writes, fmt.Sprintf("landed %s/%s", p, t))
+					landed = append(landed, fmt.Sprintf("landed %s/%s", p, t))
 				}
 			}
 		}
+		// Sorted: the maps hold no order, and Writes promises one.
+		slices.Sort(landed)
+		l.Writes = append(l.Writes, landed...)
 		l.Stored = *st
 	}
 	return l.Stored.Clone()

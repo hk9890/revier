@@ -218,7 +218,7 @@ func TestListNamedProjectsIsThoseAlone(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc")}
 	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{demoProject(t), remoteProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})
 
-	out := output(t, a, func() error { return cmdList(context.Background(), a, []string{"--json", "far"}) })
+	out := output(t, a, func() error { return cmdList(t.Context(), a, []string{"--json", "far"}) })
 	var views []revier.ProjectView
 	if err := json.Unmarshal([]byte(out), &views); err != nil {
 		t.Fatal(err)
@@ -237,7 +237,7 @@ func TestListTableShowsTheHostAndAnUnreachableOne(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Remotes: map[string]revier.Remote{"buildbox": remote}}
 	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{remoteProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})
 
-	out := output(t, a, func() error { return cmdList(context.Background(), a, nil) })
+	out := output(t, a, func() error { return cmdList(t.Context(), a, nil) })
 	if !strings.Contains(out, "far@buildbox") || !strings.Contains(out, "unreachable") {
 		t.Errorf("table = %q, want the host on the name and the state unreachable", out)
 	}

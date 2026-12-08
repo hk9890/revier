@@ -39,7 +39,7 @@ func (g guard) check(bin string, args []string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%s: %s %s is not allowed here", g.name, bin, strings.Join(args, " "))
+	return fmt.Errorf("%s: %s is not allowed here", g.name, strings.Join(append([]string{bin}, args...), " "))
 }
 
 func matches(command, argv []string) bool {

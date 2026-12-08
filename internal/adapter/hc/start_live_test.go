@@ -22,9 +22,13 @@ import (
 // "hc server start" can exit 0 while the core it started still holds its
 // stderr: the start worked, and does not wait for the core.
 func TestAStartThatExitedWhileTheCoreHoldsStderrWorked(t *testing.T) {
+	sleep, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skipf("sleep: %v", err)
+	}
 	bin := t.TempDir()
 	started := filepath.Join(bin, "started")
-	script := "#!/bin/sh\n/bin/sleep 2 >&2 &\n: > " + started + "\nexit 0\n"
+	script := "#!/bin/sh\n" + sleep + " 2 >&2 &\n: > " + started + "\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(bin, "herdr-core"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

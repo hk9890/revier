@@ -388,7 +388,7 @@ func TestTabAtAPanelOutsideAWorkspaceRunsTheAgentTheKeyAsksFor(t *testing.T) {
 	}}
 	a := withState(t, &app{cfg: cfg, projects: []core.Project{demoProject(t)}, stateRoot: t.TempDir(), core: &core.Core{Runtime: rt, View: rt}}, &state.State{})
 
-	if err := a.newAgent(context.Background(), "", "3", "", core.Resume{Agent: "dtop"}); err != nil {
+	if err := a.newAgent(t.Context(), "", "3", "", core.Resume{Agent: "dtop"}); err != nil {
 		t.Fatalf("agent new dtop --panel 3: %v", err)
 	}
 	if len(rt.Tabs) != 1 {
@@ -406,7 +406,7 @@ func TestTabAtAPanelOutsideAWorkspaceSaysItDidNotResume(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("a kitty window of no project", "", revier.Panel{ID: "3", Dir: t.TempDir()})
 	a := withState(t, &app{projects: []core.Project{demoProject(t)}, stateRoot: t.TempDir(), core: &core.Core{Runtime: rt, View: rt}}, &state.State{})
-	ctx := context.Background()
+	ctx := t.Context()
 	for _, outside := range []core.Outside{core.OutsideTab, core.OutsideNone, core.OutsideAgent} {
 		a.cfg = &config.Config{Terminal: config.Terminal{Outside: outside}, Agents: []map[string]any{{"name": "claude", "command": []any{"claude"}}}}
 		for _, r := range []core.Resume{{Session: "abc-123"}, {}} {
