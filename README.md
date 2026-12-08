@@ -57,7 +57,7 @@ territory.
 **Stop and start again**
 
 - **Shut everything down.** revier saves the session, then closes every open
-  project, and stops while an agent works or waits for you. See [Shut
+  project, and stops while an agent works or waits for an answer. See [Shut
   everything down](docs/user-guide/projects.md#shut-everything-down).
 - **Restore a session.** revier opens the saved projects and targets again,
   and each Claude Code agent resumes its conversation. See [Save and restore

@@ -20,7 +20,9 @@ Each section is also the text of its release on the
   `revier agent wait --until running` or `--until attention`, or that reads
   a status from `revier list --json`. `--until stopped` now also ends on
   `done` and `error`. A probe that prints `attention` or `running` still
-  works, and so does a link to a host with an older revier.
+  works, and so does a link to a host with an older revier. A revier older
+  than this one cannot read the agents of a host that runs this one: update
+  revier on every machine you link from.
 - **Action required: `revier summary --json` counts `waiting`, `blocked`,
   `error`, `done`, `working`, `idle` and `unknown`.** `attention` and
   `running` are gone. `waiting` holds the agents that are `blocked`, `error`

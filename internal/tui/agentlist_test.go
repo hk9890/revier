@@ -175,8 +175,8 @@ func TestAnAgentWithNoTitleShowsWhatItSaidLast(t *testing.T) {
 	}
 }
 
-// The working agents come first, by project, then the agents that wait for
-// the user, asking or at rest, as one group, then the unknown. In the group a
+// The working agents come first, by project, then the agents at rest,
+// blocked or idle, as one group, then the unknown. In the group a
 // warm cache goes first, the soonest to go cold first; then a cold cache, and
 // then no cache, each the latest to speak first. The list opens on the agent
 // whose cache goes cold soonest.
@@ -228,8 +228,8 @@ func TestTheProjectPaneOrdersItsAgentsAsTheAgentListDoes(t *testing.T) {
 }
 
 // An agent query over the pane keeps the groups of the order: a working
-// agent stays above a waiting one that holds the query whole. The cursor goes
-// to the waiting one, and Enter to its panel.
+// agent stays above an idle one that holds the query whole. The cursor goes
+// to the idle one, and Enter to its panel.
 func TestAnAgentQueryInThePaneKeepsTheWorkingAgentsFirst(t *testing.T) {
 	m, rt, _ := listedSurface(t, 160, 40,
 		listed{project: "alpha", status: revier.StatusIdle, on: "tests"},
@@ -238,14 +238,14 @@ func TestAnAgentQueryInThePaneKeepsTheWorkingAgentsFirst(t *testing.T) {
 	m, _ = press(m, "tests")
 	body := pane(m)
 	// The last "tests" line is the row: the first is the query.
-	working, waiting := strings.Index(body, "txexsxtxs"), strings.LastIndex(body, "tests\n")
-	if working < 0 || waiting < 0 || working > waiting {
-		t.Errorf("pane = %q, want the working agent above the waiting one", body)
+	working, idle := strings.Index(body, "txexsxtxs"), strings.LastIndex(body, "tests\n")
+	if working < 0 || idle < 0 || working > idle {
+		t.Errorf("pane = %q, want the working agent above the idle one", body)
 	}
 	_, cmd := press(m, "enter")
 	runAll(cmd)
 	if !slices.Equal(rt.PanelFocuses, []revier.PanelID{"1"}) {
-		t.Errorf("panel focuses = %v, want the waiting agent's panel", rt.PanelFocuses)
+		t.Errorf("panel focuses = %v, want the idle agent's panel", rt.PanelFocuses)
 	}
 }
 

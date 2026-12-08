@@ -209,9 +209,9 @@ func (m *Model) chooseAgent() {
 	}
 }
 
-// agentRank orders the agents by how much each is worth a look: one that
-// waits for the user, blocked, failed, done or at rest, then one still
-// working, then one whose state is unknown.
+// agentRank orders the agents by how much each is worth a look: one at rest,
+// blocked, failed, done or idle, then one still working, then one whose state
+// is unknown.
 var agentRank = map[revier.Status]int{
 	revier.StatusBlocked: 0,
 	revier.StatusError:   0,
@@ -221,8 +221,8 @@ var agentRank = map[revier.Status]int{
 	revier.StatusUnknown: 2,
 }
 
-// firstAgent is the row most worth a look, by agentRank. Among agents that
-// wait, the first in the rows' order (listedOrder): the one whose cache goes
+// firstAgent is the row most worth a look, by agentRank. Among agents at
+// rest, the first in the rows' order (listedOrder): the one whose cache goes
 // cold soonest. Among the others, which that order keeps by panel, the one
 // that spoke last.
 func (m Model) firstAgent(rows []agentRow) int {
@@ -230,7 +230,7 @@ func (m Model) firstAgent(rows []agentRow) int {
 	for i := range rows {
 		a, b := rows[i], rows[best]
 		by := agentRank[a.agent.State.Status] - agentRank[b.agent.State.Status]
-		if by < 0 || by == 0 && !a.waits() && a.detail.At.After(b.detail.At) {
+		if by < 0 || by == 0 && !a.atRest() && a.detail.At.After(b.detail.At) {
 			best = i
 		}
 	}

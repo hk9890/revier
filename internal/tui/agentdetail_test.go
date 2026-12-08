@@ -65,8 +65,8 @@ func unsaidWorld(t *testing.T, width, height int, agents ...shownAgent) (tui.Mod
 }
 
 // The pane mirrors an agent's panel without the cursor going there: of the
-// agents that wait for the user, asking or at rest alike, the one whose cache
-// goes cold soonest, and a working one only when none waits.
+// agents at rest, blocked or idle alike, the one whose cache goes cold
+// soonest, and a working one only when none is at rest.
 func TestTheAgentWhoseCacheGoesColdFirstIsMirrored(t *testing.T) {
 	now := time.Now()
 	m, _, _ := shownWorld(t, 140, 30,

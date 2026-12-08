@@ -403,8 +403,8 @@ func partOffsets(text string, parts []string) []int {
 }
 
 // listedRank is the order of the states on the agent list: the agents
-// working, then the ones that wait for the user, blocked, failed, done or at
-// rest, as one group, and the ones whose state nothing says.
+// working, then the ones at rest, blocked, failed, done or idle, as one
+// group, and the ones whose state nothing says.
 var listedRank = map[revier.Status]int{
 	revier.StatusWorking: 0,
 	revier.StatusBlocked: 1,
@@ -414,8 +414,8 @@ var listedRank = map[revier.Status]int{
 	revier.StatusUnknown: 2,
 }
 
-// cacheTier is how a waiting agent's prompt cache stands at now: warm, cold,
-// or not said, which a harness with no cache gives.
+// cacheTier is how the prompt cache of an agent at rest stands at now: warm,
+// cold, or not said, which a harness with no cache gives.
 type cacheTier int
 
 const (
@@ -424,9 +424,9 @@ const (
 	cacheUnsaid
 )
 
-// waits reports whether the agent waits for the user: it is blocked,
-// failed, done, or at rest.
-func (i agentItem) waits() bool {
+// atRest reports whether the agent is out of a turn: it is blocked, failed,
+// done or idle. It waits for the user (Status.WaitsForYou) in all but idle.
+func (i agentItem) atRest() bool {
 	s := i.agent.State.Status
 	return s.WaitsForYou() || s == revier.StatusIdle
 }
@@ -442,7 +442,7 @@ func (i agentItem) cacheTier(now time.Time) cacheTier {
 }
 
 // listedOrder is the order of the agent list, and of the project pane's
-// Agents, at now. A waiting agent whose cache is warm stands by when the
+// Agents, at now. An agent at rest whose cache is warm stands by when the
 // cache goes cold, the soonest first: a prompt to it before then costs the
 // least. One whose cache is cold, and after them one whose harness says no
 // cache, stand by when it spoke, the latest first. A working agent speaks
@@ -455,7 +455,7 @@ func listedOrder(now time.Time) func(a, b agentItem) int {
 		if by := cmp.Compare(listedRank[a.agent.State.Status], listedRank[b.agent.State.Status]); by != 0 {
 			return by
 		}
-		if !a.waits() {
+		if !a.atRest() {
 			return byProject
 		}
 		ta, tb := a.cacheTier(now), b.cacheTier(now)
@@ -558,8 +558,7 @@ func (al *agentList) reload(items []list.Item) {
 // selectOpenRow puts the cursor on the row the list opens on: the first of the
 // agents most worth a look, by the agentRank the project pane chooses by. The
 // list puts the working agents first, so the cursor passes over them to the
-// first agent that waits for the user: a working agent needs nothing from the
-// user yet. That is the first agent of their order (listedOrder): the one
+// first agent at rest: a working agent needs nothing from the user yet. That is the first agent of their order (listedOrder): the one
 // whose cache goes cold soonest, while a cache is warm.
 func (al *agentList) selectOpenRow() {
 	al.selectWorthALook()
@@ -716,9 +715,8 @@ func (al *agentList) edit(msg keyPress) tea.Cmd {
 	return cmd
 }
 
-// setFilter is every change to the query. The first match that waits for the
-// user is selected, else the first match: the matches keep the order's
-// groups, so the working agents stand above the agent typed for.
+// setFilter is every change to the query. The first match at rest is
+// selected, else the first match: the matches keep the order's groups, so the working agents stand above the agent typed for.
 func (al *agentList) setFilter(q string) {
 	al.filter = q
 	if al.query.Value() != q {
