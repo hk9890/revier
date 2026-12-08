@@ -6,7 +6,7 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
-## Unreleased
+## v0.36.0
 
 - **Action required: a probe reads a program's OSC 7501 state from
   `program_status`, not from `vars.kitty_program_status`.** The var is
@@ -30,6 +30,12 @@ Each section is also the text of its release on the
   bar reads the new counts.
 - **The top bar's badge counts the agents that are `blocked`, `error` or
   `done`, and its `running` count the agents that are `working`.**
+- **The top bar's badge takes the accent colour you pick in GNOME
+  Settings, and a `critical` status shows in bold.** Before, the badge was
+  always amber, and a critical status was not bold. On GNOME 45 and 46,
+  which have no accent colour, the badge is blue. The `running` label and a
+  stale status use the bar's own text colour, faded, so they stay readable on
+  a light bar. A stale status no longer shows its warning or critical colour.
 - **The TUI shows an agent that failed (`error`) or that is done with a
   result you have not seen (`done`)** with a glyph and a count of its own. A
   project with a blocked agent sorts first, then one with a failed agent,
