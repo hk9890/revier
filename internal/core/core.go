@@ -2156,9 +2156,18 @@ func (c *Core) programs(inst revier.Instance) []revier.ProgramView {
 		if _, agent := c.agentProbe(panel); agent {
 			continue
 		}
-		out = append(out, revier.ProgramView{Panel: panel.ID, Ref: inst.Ref, Status: r})
+		out = append(out, revier.ProgramView{Panel: panel.ID, Ref: inst.Ref, Status: r, Program: programOf(panel)})
 	}
 	return out
+}
+
+// programOf names what the panel runs: its command's program, else its
+// title.
+func programOf(panel revier.Panel) string {
+	if len(panel.Command) > 0 {
+		return filepath.Base(panel.Command[0])
+	}
+	return panel.Title
 }
 
 // probeFor returns the first probe that claims the panel.

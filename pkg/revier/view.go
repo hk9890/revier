@@ -92,6 +92,9 @@ type ProgramView struct {
 	// Ref is the instance holding the panel, as AgentView's.
 	Ref    TargetRef     `json:"ref,omitzero"`
 	Status ProgramStatus `json:"status"`
+	// Program names what the panel runs, for a record that names no app:
+	// its command's program, else its title, as the runtime reports them.
+	Program string `json:"program,omitempty"`
 }
 
 type AgentView struct {

@@ -49,7 +49,7 @@ func TestListJSONCarriesTheStatusOfAProgramThatIsNoAgent(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &views); err != nil {
 		t.Fatal(err)
 	}
-	want := []revier.ProgramView{{Panel: terraformBlocked.ID, Ref: home, Status: terraformBlocked.ProgramStatus[0]}}
+	want := []revier.ProgramView{{Panel: terraformBlocked.ID, Ref: home, Status: terraformBlocked.ProgramStatus[0], Program: "terraform"}}
 	if len(views) != 1 || !reflect.DeepEqual(views[0].Programs, want) {
 		t.Fatalf("list --json = %+v, want demo with programs %+v", views, want)
 	}

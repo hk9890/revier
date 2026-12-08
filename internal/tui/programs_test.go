@@ -67,3 +67,29 @@ func TestAProgramsAppIsDrawnAsText(t *testing.T) {
 	}
 	t.Errorf("want terraform and apply? on one row; pane:\n%s", pane(m))
 }
+
+// A record that names no app shows under what its panel runs: the command's
+// program, else the panel's title.
+func TestAProgramWhoseRecordNamesNoAppShowsWhatItsPanelRuns(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:demo", "kitty",
+		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "tf", Command: []string{"/usr/bin/terraform", "apply"},
+			ProgramStatus: []revier.ProgramStatus{{State: "blocked", Msg: "apply?"}}},
+		revier.Panel{ID: "3", Kind: revier.PanelTool, Title: "nightly",
+			ProgramStatus: []revier.ProgramStatus{{State: "error", Msg: "build failed"}}})
+	c := &core.Core{Runtime: rt, View: rt}
+	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
+		Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}}}}})
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 40)
+
+	for name, msg := range map[string]string{"terraform": "apply?", "nightly": "build failed"} {
+		found := false
+		for _, line := range strings.Split(pane(m), "\n") {
+			found = found || strings.Contains(line, name) && strings.Contains(line, msg)
+		}
+		if !found {
+			t.Errorf("want %s and %s on one row; pane:\n%s", name, msg, pane(m))
+		}
+	}
+}

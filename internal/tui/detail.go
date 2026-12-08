@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -467,13 +468,11 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 
 // programRow is one row of the pane's Programs, on the pane's grid: the
 // program, its state in the record's own word, and the record's message on
-// one line.
+// one line. The program is the record's app, else what the panel runs, and
+// "program" only when neither is known.
 func programRow(th theme.Theme, p revier.ProgramView, w int) string {
 	r := p.Status
-	name := plain.Line(r.App)
-	if name == "" {
-		name = "program"
-	}
+	name := cmp.Or(plain.Line(r.App), plain.Line(p.Program), "program")
 	status, _ := r.Status()
 	lead := strings.Repeat(" ", detailLeadWidth)
 	head := gridHead(lead, th.ProjectName.Render(name), statusStyle(th, status).Render(statusGlyph(th, status)+" "+r.State), lipgloss.NewStyle())
