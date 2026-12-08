@@ -37,7 +37,7 @@ Each project shows its name, its path, a mark when it is open, and its agents
 counted by [state](concepts.md#agents). The counts stand at the right of the
 row, the count of agents that need you last. A narrow list keeps only the
 count of the state closest to needing you, and cuts the name for it. The
-path is on the line under the name. Projects with an agent that needs you are on top. Open projects come next, then all others. A project
+path is on the line under the name. Projects with an agent that waits for you are on top: one with a blocked agent first, then one with a failed agent, then one with a done agent. Open projects come next, then all others. A project
 on another machine shows its link name, for example `far@buildbox`, and its
 path on the host; until the host answers, the line under the name says
 `on buildbox`. See [links.md](links.md). The list shows whole rows only: lines
@@ -174,8 +174,8 @@ Press alt+space to see every agent of every open project the
 the trigger key instead. In a terminal of your own, the trigger key opens the
 popup; where the trigger key is alt+space, click `agents` in the top line.
 Working agents are on top, then the agents that wait for you, then those in
-state `unknown`. The agents that wait for you are the ones that need you and
-the idle ones, in one group:
+state `unknown`. The agents that wait for you are the blocked, failed, done
+and idle ones, in one group:
 
 1. Those whose prompt cache is warm, the one that goes cold soonest first. A
    prompt to an agent costs the least while its cache is warm.

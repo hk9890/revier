@@ -43,8 +43,8 @@ func TestMatch(t *testing.T) {
 
 func TestStatus(t *testing.T) {
 	cases := map[string]revier.Status{
-		"busy":    revier.StatusRunning,
-		"waiting": revier.StatusAttention,
+		"busy":    revier.StatusWorking,
+		"waiting": revier.StatusBlocked,
 		"idle":    revier.StatusIdle,
 		"":        revier.StatusUnknown,
 		"shell":   revier.StatusUnknown,
@@ -77,8 +77,8 @@ func TestInspectReadsTheListing(t *testing.T) {
 		panel revier.Panel
 		want  revier.Status
 	}{
-		{"busy is running", revier.Panel{PID: 101, Title: "✳ Ready"}, revier.StatusRunning},
-		{"waiting is attention", revier.Panel{PID: 102, Title: "✳ Ready"}, revier.StatusAttention},
+		{"busy is running", revier.Panel{PID: 101, Title: "✳ Ready"}, revier.StatusWorking},
+		{"waiting is blocked", revier.Panel{PID: 102, Title: "✳ Ready"}, revier.StatusBlocked},
 		{"idle is idle", revier.Panel{PID: 103, Title: "⠧ Working"}, revier.StatusIdle},
 		{"a pid not listed is unknown", revier.Panel{PID: 999}, revier.StatusUnknown},
 		{"no pid is unknown", revier.Panel{}, revier.StatusUnknown},
@@ -221,15 +221,15 @@ func TestInspectRunsTheListingOnlyWhenASessionChanged(t *testing.T) {
 
 	// Claude Code rewrites its file on a status change.
 	touch(t, file, start.Add(2*time.Second))
-	if got := inspect(t, p, 101); got != revier.StatusRunning || src.runs != 2 {
+	if got := inspect(t, p, 101); got != revier.StatusWorking || src.runs != 2 {
 		t.Fatalf("file rewritten: %v after %d runs, want running after 2", got, src.runs)
 	}
 
 	// A session that starts adds a file.
 	src.out = `[{"pid": 101, "status": "busy"}, {"pid": 102, "status": "waiting"}]`
 	touch(t, filepath.Join(dir, "102.json"), start)
-	if got := inspect(t, p, 102); got != revier.StatusAttention || src.runs != 3 {
-		t.Fatalf("file added: %v after %d runs, want attention after 3", got, src.runs)
+	if got := inspect(t, p, 102); got != revier.StatusBlocked || src.runs != 3 {
+		t.Fatalf("file added: %v after %d runs, want blocked after 3", got, src.runs)
 	}
 
 	// A session that ends removes one.
@@ -366,8 +366,8 @@ func TestInspectRunsTheListingAtLeastEveryMaxAge(t *testing.T) {
 		t.Fatalf("before MaxAge: %v after %d runs, want the cached idle after 1", got, src.runs)
 	}
 	clk.t = start.Add(claude.MaxAge)
-	if got := inspect(t, p, 101); got != revier.StatusAttention || src.runs != 2 {
-		t.Fatalf("at MaxAge: %v after %d runs, want attention after 2", got, src.runs)
+	if got := inspect(t, p, 101); got != revier.StatusBlocked || src.runs != 2 {
+		t.Fatalf("at MaxAge: %v after %d runs, want blocked after 2", got, src.runs)
 	}
 }
 

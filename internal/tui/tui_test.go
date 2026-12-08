@@ -139,7 +139,7 @@ func TestTheRuleCountsEveryAgentByState(t *testing.T) {
 func TestTheRuleKeepsTheTotalsItHasRoomFor(t *testing.T) {
 	g := theme.Default().Glyphs
 	m := countedWorld(t, "/p/"+strings.Repeat("deeply-nested/", 4)+"checkout",
-		[]revier.Status{revier.StatusAttention, revier.StatusRunning, revier.StatusIdle, revier.StatusUnknown})
+		[]revier.Status{revier.StatusBlocked, revier.StatusWorking, revier.StatusIdle, revier.StatusUnknown})
 	// A list column 77 wide: the project column stands at its cap and the
 	// four counts beside it end in the list's last column.
 	narrow := resize(m, 158, 30)
@@ -1028,25 +1028,30 @@ func TestEveryKeyHintIsTheHelpColour(t *testing.T) {
 }
 
 // The digits of a count are grey and the glyph carries its state's colour,
-// but for an agent that needs you, whose count is as red as its bell: with
-// many agents at rest the digits in sky were half the colour on the screen.
-// Two totals in slots side by side have no line between them, which read
-// as a range.
+// but for agents that wait for you, whose count is as loud as its glyph:
+// with many agents at rest the digits in sky were half the colour on the
+// screen. Two totals in slots side by side have no line between them, which
+// read as a range.
 func TestACountsDigitsAreGreyButANeedsYouCount(t *testing.T) {
 	inColour(t)
 	th := theme.Default()
-	m := resize(countedWorld(t, "/p/duo", []revier.Status{revier.StatusAttention, revier.StatusRunning}), 130, 38)
+	m := resize(countedWorld(t, "/p/duo", []revier.Status{revier.StatusBlocked, revier.StatusError, revier.StatusDone, revier.StatusWorking}), 130, 38)
 	head := ruleLine(m)
 	for _, want := range []string{
 		th.Attention.Render(th.Glyphs.NeedsYou) + th.Attention.Render(" 1"),
+		th.Attention.Render(th.Glyphs.Error) + th.Attention.Render(" 1"),
+		th.Warning.Render(th.Glyphs.Done) + th.Warning.Render(" 1"),
 		th.Running.Render(th.Glyphs.Working) + th.Count.Render(" 1"),
 	} {
 		if !strings.Contains(head, want) {
 			t.Errorf("rule = %q, want %q in it", head, want)
 		}
 	}
-	if plain := ansi.Strip(head); strings.Contains(plain, th.Glyphs.Working+" 1 ─") {
-		t.Errorf("rule = %q, want no line between two totals side by side", plain)
+	plain := ansi.Strip(head)
+	for _, glyph := range []string{th.Glyphs.Working, th.Glyphs.Done, th.Glyphs.Error} {
+		if strings.Contains(plain, glyph+" 1 ─") {
+			t.Errorf("rule = %q, want no line between two totals side by side", plain)
+		}
 	}
 }
 
@@ -1056,8 +1061,8 @@ func TestACountsDigitsAreGreyButANeedsYouCount(t *testing.T) {
 func TestEveryRowsCountStandsUnderItsTotal(t *testing.T) {
 	g := theme.Default().Glyphs
 	m, _, _ := listedSurface(t, 120, 30,
-		listed{project: "alpha", status: revier.StatusAttention, on: "a"},
-		listed{project: "bravo", status: revier.StatusRunning, on: "b"},
+		listed{project: "alpha", status: revier.StatusBlocked, on: "a"},
+		listed{project: "bravo", status: revier.StatusWorking, on: "b"},
 		listed{project: "charlie-with-a-long-name", status: revier.StatusIdle, on: "c"},
 		listed{project: "delta", status: revier.StatusUnknown, on: "d"})
 	for w := 80; w <= 200; w++ {
@@ -1384,7 +1389,7 @@ func TestAFocusReportWithAMouseReportBehindItIsTheRaise(t *testing.T) {
 func TestTheSpinnerStopsWhileThePopupIsHidden(t *testing.T) {
 	_, wm, c, projects := world(t, 3)
 	wm.Add("revier", core.PopupClass)
-	c.Probes[0].(*hosttest.FakeProbe).State.Status = revier.StatusRunning
+	c.Probes[0].(*hosttest.FakeProbe).State.Status = revier.StatusWorking
 	m := survey(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup())
 	m, cmd := update(m, tui.Spin())
 	if cmd == nil {
@@ -1510,11 +1515,11 @@ func TestTheRowCountsItsAgentsByState(t *testing.T) {
 		absent   []string
 	}{
 		{
-			statuses: []revier.Status{revier.StatusUnknown, revier.StatusIdle, revier.StatusRunning, revier.StatusAttention, revier.StatusIdle},
+			statuses: []revier.Status{revier.StatusUnknown, revier.StatusIdle, revier.StatusWorking, revier.StatusBlocked, revier.StatusIdle},
 			want:     []string{g.Unknown + " 1", g.Idle + " 2", g.Working + " 1", g.NeedsYou + " 1"},
 		},
 		{
-			statuses: []revier.Status{revier.StatusIdle, revier.StatusAttention, revier.StatusIdle},
+			statuses: []revier.Status{revier.StatusIdle, revier.StatusBlocked, revier.StatusIdle},
 			want:     []string{g.Idle + " 2", g.NeedsYou + " 1"},
 			absent:   []string{g.Working, g.Unknown},
 		},
@@ -1548,8 +1553,8 @@ func TestAStateCountKeepsItsColumn(t *testing.T) {
 		}
 		return lipgloss.Width(row[:i])
 	}
-	alone := col([]revier.Status{revier.StatusRunning})
-	behind := col([]revier.Status{revier.StatusAttention, revier.StatusRunning})
+	alone := col([]revier.Status{revier.StatusWorking})
+	behind := col([]revier.Status{revier.StatusBlocked, revier.StatusWorking})
 	if alone != behind {
 		t.Errorf("working count at column %d alone and %d behind a needs-you count, want one column", alone, behind)
 	}
@@ -1559,11 +1564,11 @@ func TestAStateCountKeepsItsColumn(t *testing.T) {
 // falls back to the glyph alone.
 func TestANarrowRowKeepsTheWorstCount(t *testing.T) {
 	g := theme.Default().Glyphs
-	m := countedWorld(t, "/p/duo", []revier.Status{revier.StatusIdle, revier.StatusAttention, revier.StatusRunning})
+	m := countedWorld(t, "/p/duo", []revier.Status{revier.StatusIdle, revier.StatusBlocked, revier.StatusWorking})
 	for _, tc := range []struct {
 		width int
 		all   bool
-	}{{37, true}, {36, false}} {
+	}{{44, true}, {43, false}} {
 		row := rows(resize(m, tc.width, 20))[0]
 		if !strings.Contains(row, g.NeedsYou+" 1") {
 			t.Errorf("%d columns: row = %q, want the needs-you count", tc.width, row)
@@ -1580,7 +1585,7 @@ func TestANarrowRowKeepsTheWorstCount(t *testing.T) {
 func TestEveryStatesCountFitsBesideALongPath(t *testing.T) {
 	g := theme.Default().Glyphs
 	m := countedWorld(t, "/p/"+strings.Repeat("deeply-nested/", 4)+"checkout",
-		[]revier.Status{revier.StatusAttention, revier.StatusRunning, revier.StatusIdle, revier.StatusUnknown})
+		[]revier.Status{revier.StatusBlocked, revier.StatusWorking, revier.StatusIdle, revier.StatusUnknown})
 	shown := resize(m, 130, 38)
 	row := rows(shown)[0]
 	head := ruleLine(shown)

@@ -36,7 +36,8 @@ usage:
              revier list --agents and agent new --no-focus give it; or
              <project> or <project>:<target>, for the only agent there, or
              the default agent among named ones
-  --until    idle, running, attention, or stopped (idle or attention)
+  --until    idle, working, done, error, blocked, or stopped (any of
+             them but working)
   --timeout  give up after this many seconds and exit 2; 0 waits for good
   --json     with wait, print {"status": ..., "session": ...}: the session
              is the id of the conversation the agent holds, empty when its
@@ -56,7 +57,7 @@ usage:
              without --dir, --panel starts them in the project too,
              not in the panel's directory
   --no-focus leave the focus where it is, and print the new agent's address
-  --force    with close, close an agent that is running or waiting for an
+  --force    with close, close an agent that is working or waiting for an
              answer
 
 new opens a tab in an open workspace: the project's agent panel and its
@@ -80,7 +81,7 @@ gone. In a tab beside the workspace's own, as new opens one, the whole tab
 closes, the shell beside the agent with it; in the workspace's own tab, the
 agent's panel closes alone.
 It prints which of the two it did. Unless --force is given, it refuses while
-an agent in what it closes, the tab's other agents included, is running or
+an agent in what it closes, the tab's other agents included, is working or
 waiting for an answer. It refuses a panel that runs no agent, and saves no
 session.
 
@@ -93,13 +94,13 @@ conversation the agent holds as well: how a script learns it for an agent
 that agent new --no-focus started. On a panel that is not an agent's, such as
 the one agent new --no-focus prints before its harness has started, wait
 waits for the harness to start, within --timeout. prompt types one line and
-submits it, and returns once an idle agent has started on it, so
+submits it, and returns once an agent at rest has started on it, so
   revier agent prompt demo "..." && revier agent wait demo --until stopped
 waits for that turn. Claude Code reports a turn that started a background
-task running until the task ends, so such a wait needs a --timeout. An
-agent still idle after the text was delivered gets a warning and exit
+task working until the task ends, so such a wait needs a --timeout. An
+agent still at rest after the text was delivered gets a warning and exit
 status 7: the text is in the panel, so check the panel before you prompt
-again. It refuses a panel that is not an agent's, an agent waiting for an
+again. It refuses a panel that is not an agent's, an agent blocked on an
 answer, where the Enter would pick an option in its dialog, and an agent
 whose state is unknown, as an opencode agent's is, since it may be showing
 such a dialog: send-keys reaches an agent in either state. It refuses an empty or blank prompt too, which starts no turn.
@@ -165,7 +166,7 @@ func cmdAgentWait(out io.Writer, args []string) error {
 // fake host.
 func agentWait(out io.Writer, args []string, open func(context.Context, io.Writer) (*app, error)) error {
 	fs := flag.NewFlagSet("agent wait", flag.ContinueOnError)
-	until := fs.String("until", "", "idle, running, attention, or stopped")
+	until := fs.String("until", "", "idle, working, done, error, blocked, or stopped")
 	timeout := fs.Float64("timeout", 0, "seconds before giving up; 0 waits for good")
 	asJSON := fs.Bool("json", false, "print the status and the conversation id as JSON")
 	pos, err := parseArgs(fs, args)
@@ -242,7 +243,7 @@ func cmdAgentPrompt(out io.Writer, args []string) error {
 }
 
 // agentPrompt is cmdAgentPrompt on the app that open makes: a test makes it on
-// a fake host. An agent still idle after the delivery gets the warning here,
+// a fake host. An agent still at rest after the delivery gets the warning here,
 // and exits exitPromptIdle (decisions/0196).
 func agentPrompt(out io.Writer, args []string, open func(context.Context, io.Writer) (*app, error)) error {
 	fs := flag.NewFlagSet("agent prompt", flag.ContinueOnError)
@@ -265,7 +266,7 @@ func agentPrompt(out io.Writer, args []string, open func(context.Context, io.Wri
 	}
 	_, err = a.core.Prompt(ctx, ag, pos[1], a.core.PollOf(ag))
 	if errors.Is(err, core.ErrStillIdle) {
-		fmt.Fprintf(os.Stderr, "revier: warning: %s was still idle after the prompt was delivered; check the panel before waiting on it\n", pos[0])
+		fmt.Fprintf(os.Stderr, "revier: warning: %s was still at rest after the prompt was delivered; check the panel before waiting on it\n", pos[0])
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", pos[0], err)

@@ -258,7 +258,7 @@ func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 		t.Fatalf("rows = %q, want a plan with no busy agent", body)
 	}
 
-	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusRunning, Activity: "editing"}
+	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: "editing"}
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
 	if left, _ := rt.Instances(t.Context()); len(left) != 1 {
@@ -404,7 +404,7 @@ func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 		t.Fatalf("rows = %q, want the forced confirm", body)
 	}
 
-	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusRunning, Activity: "editing"}
+	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: "editing"}
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 1. It is safe to leave.") {

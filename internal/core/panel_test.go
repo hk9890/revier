@@ -344,7 +344,7 @@ func TestAnAgentAddressedByATabIsTheTabsPanel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Agent(tickets): %v", err)
 	}
-	if a.Panel.ID != "2" || a.State.Status != revier.StatusRunning {
+	if a.Panel.ID != "2" || a.State.Status != revier.StatusWorking {
 		t.Errorf("agent = %+v, want the tab's panel 2", a)
 	}
 }

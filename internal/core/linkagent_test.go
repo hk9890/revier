@@ -22,13 +22,13 @@ import (
 func TestASurveyReportsTheAgentsServedToAnotherMachine(t *testing.T) {
 	served := hosttest.New("proc")
 	ref := served.Add("session:revier", "", revier.Panel{ID: "box.4242", Kind: revier.PanelTool, Title: "agent", PID: 7})
-	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "agent", State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}}
+	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "agent", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}}
 	p := prepared(t, project())
 
 	for name, rt := range map[string]revier.Runtime{"beside a runtime": hosttest.NewRuntime("rt"), "with no runtime": nil} {
 		c := &core.Core{Runtime: rt, Served: served, Probes: []revier.AgentProbe{probe}}
 		agents := agentsOf(t, c, p)
-		if len(agents) != 1 || agents[0].Panel != "box.4242" || agents[0].Ref != ref || agents[0].Target != "home" || agents[0].State.Status != revier.StatusRunning {
+		if len(agents) != 1 || agents[0].Panel != "box.4242" || agents[0].Ref != ref || agents[0].Target != "home" || agents[0].State.Status != revier.StatusWorking {
 			t.Errorf("%s: agents = %+v, want box.4242 of home running in %v", name, agents, ref)
 		}
 		a, err := c.Agent(context.Background(), p, "home:box.4242")
@@ -56,9 +56,9 @@ func TestTheProjectNamesTheServedDefaultAgentBesideANamedOne(t *testing.T) {
 // The activity line is the panel's title here: it crosses the ssh, and the
 // process on the host has none.
 func TestALinksAgentTakesItsActivityFromThePanelHere(t *testing.T) {
-	c, _, _, _ := linked(t, hostAgent("box.4242", revier.StatusRunning))
+	c, _, _, _ := linked(t, hostAgent("box.4242", revier.StatusWorking))
 	c.Probes = []revier.AgentProbe{activityProbe{}}
-	if a := agentsOf(t, c, linkProject(t))[0]; a.State.Activity != "fixing the build" || a.State.Status != revier.StatusRunning {
+	if a := agentsOf(t, c, linkProject(t))[0]; a.State.Activity != "fixing the build" || a.State.Status != revier.StatusWorking {
 		t.Errorf("state = %+v, want the panel's title and the host's status", a.State)
 	}
 }
@@ -90,23 +90,23 @@ func TestAPromptForALinksAgentIsTypedIntoThePanelHere(t *testing.T) {
 		t.Fatalf("Agent = %+v, %v; want panel 9 of %v", a, err, pane)
 	}
 	rt.OnSend = func(revier.PanelID, string) {
-		remote.Views[0].Agents = []revier.AgentView{hostAgent("box.4242", revier.StatusRunning)}
+		remote.Views[0].Agents = []revier.AgentView{hostAgent("box.4242", revier.StatusWorking)}
 	}
 	state, err := c.Prompt(context.Background(), a, "run the tests", time.Millisecond)
-	if err != nil || state.Status != revier.StatusRunning {
+	if err != nil || state.Status != revier.StatusWorking {
 		t.Fatalf("Prompt = %+v, %v; want the turn seen running", state, err)
 	}
 	if len(rt.Sent) != 2 || rt.Sent[0].Panel != "9" || rt.Sent[0].Text != "run the tests" || rt.Sent[1].Text != "\r" {
 		t.Errorf("sent = %+v, want the text and an Enter into panel 9", rt.Sent)
 	}
 
-	remote.Views[0].Agents = []revier.AgentView{hostAgent("box.4242", revier.StatusAttention)}
+	remote.Views[0].Agents = []revier.AgentView{hostAgent("box.4242", revier.StatusBlocked)}
 	waiting, err := c.Agent(context.Background(), p, "home:9")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Prompt(context.Background(), waiting, "again", time.Millisecond); !errors.Is(err, core.ErrAttention) {
-		t.Errorf("err = %v, want ErrAttention from the host's state", err)
+	if _, err := c.Prompt(context.Background(), waiting, "again", time.Millisecond); !errors.Is(err, core.ErrBlocked) {
+		t.Errorf("err = %v, want ErrBlocked from the host's state", err)
 	}
 }
 
@@ -153,7 +153,7 @@ func sshPanel(id string, pid int, vars map[string]string) revier.Panel {
 func TestALinksAgentIsAddressedByItsTab(t *testing.T) {
 	tab := map[string]string{core.PanelTargetVar: "agent"}
 	remote := hosttest.NewRemote("buildbox", revier.ProjectView{Project: revier.Project{Name: "far-there"}, PathExists: true,
-		Agents: []revier.AgentView{hostAgent("box.4242", revier.StatusIdle), hostAgent("box.4300", revier.StatusRunning)}})
+		Agents: []revier.AgentView{hostAgent("box.4242", revier.StatusIdle), hostAgent("box.4300", revier.StatusWorking)}})
 	rt := hosttest.NewRuntime("rt")
 	pane := rt.Add("far", "", sshPanel("9", 4242, tab), sshPanel("10", 4250, tab), sshPanel("11", 4300, nil), sshPanel("12", 4310, nil))
 	c := &core.Core{Runtime: rt, View: rt, Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
@@ -220,7 +220,7 @@ func TestALinksAgentInNoTargetHasNoAddress(t *testing.T) {
 // carries no named agent's mark.
 func TestALinksAddressNamesItsDefaultAgent(t *testing.T) {
 	remote := hosttest.NewRemote("buildbox", revier.ProjectView{Project: revier.Project{Name: "far-there"}, PathExists: true,
-		Agents: []revier.AgentView{hostAgent("box.4242", revier.StatusIdle), hostAgent("box.4300", revier.StatusRunning)}})
+		Agents: []revier.AgentView{hostAgent("box.4242", revier.StatusIdle), hostAgent("box.4300", revier.StatusWorking)}})
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("far", "", sshPanel("9", 4242, map[string]string{revier.PanelAgentVar: "dtop"}), sshPanel("11", 4300, nil))
 	c := &core.Core{Runtime: rt, View: rt, Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
@@ -351,7 +351,7 @@ func TestTheHostsOwnAgentIsNotTakenForOneHere(t *testing.T) {
 // it, so a shutdown of the agents closes that panel, names a busy one, and
 // leaves an agent no panel here shows to its host.
 func TestAShutdownClosesThePanelsThatShowALinksAgents(t *testing.T) {
-	c, _, _, pane := linked(t, hostAgent("box.4242", revier.StatusRunning), hostAgent("laptop.77", revier.StatusIdle))
+	c, _, _, pane := linked(t, hostAgent("box.4242", revier.StatusWorking), hostAgent("laptop.77", revier.StatusIdle))
 	projects := []core.Project{linkProject(t)}
 	report := c.Survey(context.Background(), projects)
 	plan := c.ShutdownPlan(report, "", core.ShutdownAgents)
@@ -505,7 +505,7 @@ func conversationsByPanel(r core.Report) map[revier.PanelID]*revier.Conversation
 func TestAShutdownLeavesAServedAgentToItsTerminal(t *testing.T) {
 	served := hosttest.New("proc")
 	served.Add("session:revier", "", revier.Panel{ID: "box.4242", Kind: revier.PanelTool, Title: "agent", PID: 7})
-	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "agent", State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}}
+	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "agent", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Served: served, Probes: []revier.AgentProbe{probe}}
 	report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
 	if len(report.Views[0].Agents) != 1 {
@@ -616,7 +616,7 @@ func TestServeStartsTheDeclaredPanels(t *testing.T) {
 func TestALinkKeepsTheAgentInAnAttachedTerminal(t *testing.T) {
 	c, rt, _, _ := linked(t, hostAgent("box.4242", revier.StatusIdle))
 	c.Probes = []revier.AgentProbe{&hosttest.FakeProbe{Harness: "claude", Marker: "claude",
-		State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}}}
+		State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}}}
 	term := rt.Add("scratch", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
 	p := linkProject(t)
 
@@ -626,7 +626,7 @@ func TestALinkKeepsTheAgentInAnAttachedTerminal(t *testing.T) {
 	if len(agents) != 2 {
 		t.Fatalf("agents = %+v, want the attached terminal's and the host's", agents)
 	}
-	if agents[0].Ref != term || agents[0].State.Status != revier.StatusRunning {
+	if agents[0].Ref != term || agents[0].State.Status != revier.StatusWorking {
 		t.Errorf("first agent = %+v, want the running one in the attached terminal", agents[0])
 	}
 	if agents[1].Panel != "9" || agents[1].State.Status != revier.StatusIdle {
@@ -646,7 +646,7 @@ func TestALinkKeepsTheAgentInAnAttachedTerminal(t *testing.T) {
 func TestALinkListsAnAgentBothSidesReportOnce(t *testing.T) {
 	c, _, _, pane := linked(t, hostAgent("box.4242", revier.StatusIdle))
 	c.Probes = []revier.AgentProbe{&hosttest.FakeProbe{Harness: "claude", Marker: "fixing",
-		State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}}}
+		State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}}}
 	p := linkProject(t)
 
 	c.Ledger = attachments(map[revier.ProjectName][]revier.TargetRef{p.Name: {pane}})
@@ -655,7 +655,7 @@ func TestALinkListsAnAgentBothSidesReportOnce(t *testing.T) {
 	if len(agents) != 1 {
 		t.Fatalf("agents = %+v, want the one agent, read here and named by the host", agents)
 	}
-	if agents[0].Ref != pane || agents[0].Panel != "9" || agents[0].State.Status != revier.StatusRunning {
+	if agents[0].Ref != pane || agents[0].Panel != "9" || agents[0].State.Status != revier.StatusWorking {
 		t.Errorf("agent = %+v, want panel 9 of %v as the probe here read it", agents[0], pane)
 	}
 	// It keeps the address its host lists it under, which resolves.
@@ -705,7 +705,7 @@ func TestShutdownLeavesOpenALinkWhoseHostStoppedAnswering(t *testing.T) {
 // holds counts no agents.
 func TestShownDropsTheAgentsNoPanelHereShows(t *testing.T) {
 	remote := hosttest.NewRemote("buildbox", revier.ProjectView{Project: revier.Project{Name: "far-there"}, PathExists: true,
-		Agents: []revier.AgentView{hostAgent("elsewhere.7", revier.StatusRunning)}})
+		Agents: []revier.AgentView{hostAgent("elsewhere.7", revier.StatusWorking)}})
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
 
 	views := survey(t, c, []core.Project{linkProject(t)}, nil).Views
@@ -729,7 +729,7 @@ func TestShownDropsTheAgentServedToAnotherMachine(t *testing.T) {
 	served.Add("session:revier", "", revier.Panel{ID: "box.4242", Kind: revier.PanelTool, Title: "agent", PID: 7})
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Served: served,
 		Probes: []revier.AgentProbe{&hosttest.FakeProbe{Harness: "claude", Marker: "agent",
-			State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}}}}
+			State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}}}}
 
 	views := survey(t, c, []core.Project{prepared(t, project())}, nil).Views
 	if len(views[0].Agents) != 1 {
@@ -743,7 +743,7 @@ func TestShownDropsTheAgentServedToAnotherMachine(t *testing.T) {
 // A link's own agent stays. It runs on the host, and a panel here shows it,
 // so Enter reaches it and the row counting it is a row whose project is open.
 func TestShownKeepsTheAgentAPanelHereShows(t *testing.T) {
-	c, _, _, pane := linked(t, hostAgent("box.4242", revier.StatusRunning))
+	c, _, _, pane := linked(t, hostAgent("box.4242", revier.StatusWorking))
 	views := survey(t, c, []core.Project{linkProject(t)}, nil).Views
 
 	shown := c.Shown(views)[0]
@@ -826,7 +826,7 @@ func TestServeRunsTheNamedAgent(t *testing.T) {
 func TestALinksAgentReadHereAloneHasNoAddress(t *testing.T) {
 	c, _, _, pane := linked(t)
 	c.Probes = []revier.AgentProbe{&hosttest.FakeProbe{Harness: "claude", Marker: "fixing",
-		State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}}}
+		State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}}}
 	p := linkProject(t)
 	c.Ledger = attachments(map[revier.ProjectName][]revier.TargetRef{p.Name: {pane}})
 

@@ -83,7 +83,7 @@ func TestEnterOnAHostsProjectWritesTheLinkUnderTheOfferedName(t *testing.T) {
 func TestANewLinksRowCountsNoAgentUntilAPanelHereShowsOne(t *testing.T) {
 	m, remote, _ := linkWorld(t, nil, "beta")
 	remote.Views[0].Agents = []revier.AgentView{
-		{Panel: "box.4242", State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention}}}
+		{Panel: "box.4242", State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked}}}
 
 	m = step(m, "alt+r")
 	m = step(m, "enter")

@@ -14,6 +14,24 @@ Each section is also the text of its release on the
   the `fromjson` from a probe that read the var.
 - **A probe gets the OSC 7501 records under hc too.** Before, it got them
   only under kitty.
+- **Action required: an agent's states are now the OSC 7501 words: `blocked`,
+  `error`, `done`, `working`, `idle` and `unknown`.** `attention` is now
+  `blocked`, and `running` is now `working`. Change a script that runs
+  `revier agent wait --until running` or `--until attention`, or that reads
+  a status from `revier list --json`. `--until stopped` now also ends on
+  `done` and `error`. A probe that prints `attention` or `running` still
+  works, and so does a link to a host with an older revier.
+- **Action required: `revier summary --json` counts `waiting`, `blocked`,
+  `error`, `done`, `working`, `idle` and `unknown`.** `attention` and
+  `running` are gone. `waiting` holds the agents that are `blocked`, `error`
+  or `done`. Run `revier setup install` again and log out and in, so the top
+  bar reads the new counts.
+- **The top bar's badge counts the agents that are `blocked`, `error` or
+  `done`, and its `running` count the agents that are `working`.**
+- **The TUI shows an agent that failed (`error`) or that is done with a
+  result you have not seen (`done`)** with a glyph and a count of its own. A
+  project with a blocked agent sorts first, then one with a failed agent,
+  then one with a done agent.
 
 ## v0.35.0
 

@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -119,13 +120,24 @@ func TestAgentRefusesWhatIsNotAnAgent(t *testing.T) {
 	}
 }
 
+// Each state is a wait of its own, and stopped is every state but working,
+// on the words of the Program Status Protocol. A word revier wrote before
+// is refused here: a script names its wait in this build's words.
 func TestUntil(t *testing.T) {
 	stopped, err := core.Until("stopped")
-	if err != nil || len(stopped) != 2 {
-		t.Fatalf("Until(stopped) = %v, %v; want idle and attention", stopped, err)
+	want := []revier.Status{revier.StatusIdle, revier.StatusDone, revier.StatusError, revier.StatusBlocked}
+	if err != nil || !slices.Equal(stopped, want) {
+		t.Fatalf("Until(stopped) = %v, %v; want %v", stopped, err, want)
 	}
-	if _, err := core.Until("working"); err == nil {
-		t.Error("an unknown status must be refused, not waited on forever")
+	for _, name := range []string{"idle", "working", "done", "error", "blocked"} {
+		if got, err := core.Until(name); err != nil || len(got) != 1 || got[0].String() != name {
+			t.Errorf("Until(%s) = %v, %v; want that state alone", name, got, err)
+		}
+	}
+	for _, name := range []string{"running", "attention", "busy"} {
+		if _, err := core.Until(name); err == nil {
+			t.Errorf("Until(%s): an unknown status must be refused, not waited on forever", name)
+		}
 	}
 }
 
@@ -160,7 +172,7 @@ func TestWaitTimesOutWithTheLastState(t *testing.T) {
 	defer cancel()
 
 	state, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle}, time.Millisecond)
-	if !errors.Is(err, context.DeadlineExceeded) || state.Status != revier.StatusRunning {
+	if !errors.Is(err, context.DeadlineExceeded) || state.Status != revier.StatusWorking {
 		t.Fatalf("Wait = %v, %v; want the deadline and running", state.Status, err)
 	}
 }
@@ -194,7 +206,7 @@ func TestStartedAgentWaitsForTheHarnessToStart(t *testing.T) {
 	defer cancel()
 
 	a, err := c.StartedAgent(ctx, prepared(t, project()), "home:1")
-	if err != nil || a.Panel.ID != "1" || a.State.Status != revier.StatusRunning {
+	if err != nil || a.Panel.ID != "1" || a.State.Status != revier.StatusWorking {
 		t.Fatalf("StartedAgent = %+v, %v; want panel 1, running", a, err)
 	}
 }
@@ -267,7 +279,7 @@ func TestPromptTypesSubmitsAndWaitsForTheTurn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
-	if state.Status != revier.StatusRunning {
+	if state.Status != revier.StatusWorking {
 		t.Errorf("state = %v, want running: Prompt returns after the agent leaves idle", state.Status)
 	}
 	want := []hosttest.Sent{
@@ -377,6 +389,27 @@ func TestPromptDoesNotTakeAnUnknownReadForTheTurn(t *testing.T) {
 	}
 }
 
+// An agent done with a turn is at rest as an idle one is: a prompt to it
+// returns once it works on the new turn, and an agent that stays done or
+// only goes idle has started none.
+func TestPromptToADoneAgentWaitsForTheNewTurn(t *testing.T) {
+	for after, want := range map[string]error{"busy": nil, "done": core.ErrStillIdle, "idle": core.ErrStillIdle} {
+		c, rt := agentCore(agentPanel("1", "done"))
+		rt.OnSend = func(panel revier.PanelID, text string) {
+			if text == "\r" {
+				rt.Retitle(panel, after)
+			}
+		}
+		a, err := c.Agent(t.Context(), prepared(t, project()), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, want) {
+			t.Errorf("done, then %s: Prompt err = %v, want %v", after, err, want)
+		}
+	}
+}
+
 // The Enter that submits a prompt answers a dialog instead, so an agent
 // waiting for the human, or one whose state is unknown, is not typed into.
 func TestPromptRefusesAnAgentThatMayShowADialog(t *testing.T) {
@@ -390,8 +423,8 @@ func TestPromptRefusesAnAgentThatMayShowADialog(t *testing.T) {
 		if err == nil {
 			t.Errorf("%q: Prompt succeeded, want a refusal", title)
 		}
-		if title == "ask permission" && (!errors.Is(err, core.ErrAttention) || !strings.Contains(err.Error(), "dialog")) {
-			t.Errorf("err = %v, want ErrAttention saying why", err)
+		if title == "ask permission" && (!errors.Is(err, core.ErrBlocked) || !strings.Contains(err.Error(), "dialog")) {
+			t.Errorf("err = %v, want ErrBlocked saying why", err)
 		}
 		if len(rt.Sent) != 0 {
 			t.Errorf("%q: sent %+v, want nothing", title, rt.Sent)
@@ -460,9 +493,14 @@ func TestWorstIsTheFirstAgentInTheWorstState(t *testing.T) {
 		agents []revier.AgentView
 		want   string
 	}{
-		"worst wins":          {[]revier.AgentView{agent(revier.StatusIdle, "a"), agent(revier.StatusAttention, "b")}, "b"},
-		"first of two tied":   {[]revier.AgentView{agent(revier.StatusRunning, "a"), agent(revier.StatusRunning, "b")}, "a"},
+		"worst wins":          {[]revier.AgentView{agent(revier.StatusIdle, "a"), agent(revier.StatusBlocked, "b")}, "b"},
+		"first of two tied":   {[]revier.AgentView{agent(revier.StatusWorking, "a"), agent(revier.StatusWorking, "b")}, "a"},
 		"unknown is an agent": {[]revier.AgentView{agent(revier.StatusUnknown, "a")}, "a"},
+		"blocked over error":  {[]revier.AgentView{agent(revier.StatusError, "a"), agent(revier.StatusBlocked, "b")}, "b"},
+		"error over done":     {[]revier.AgentView{agent(revier.StatusDone, "a"), agent(revier.StatusError, "b")}, "b"},
+		"done over working":   {[]revier.AgentView{agent(revier.StatusWorking, "a"), agent(revier.StatusDone, "b")}, "b"},
+		"working over idle":   {[]revier.AgentView{agent(revier.StatusIdle, "a"), agent(revier.StatusWorking, "b")}, "b"},
+		"idle over unknown":   {[]revier.AgentView{agent(revier.StatusUnknown, "a"), agent(revier.StatusIdle, "b")}, "b"},
 	} {
 		got, ok := core.Worst(tc.agents)
 		if !ok || got.Activity != tc.want {

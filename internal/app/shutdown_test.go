@@ -250,7 +250,7 @@ func TestAnAgentCloseSavesNothingAndRecordsNothing(t *testing.T) {
 func TestARefusedOrUnsavedShutdownRecordsNothing(t *testing.T) {
 	t.Run("busy", func(t *testing.T) {
 		c, rt, _, projects := desktop(t)
-		c.Probes[0].(*hosttest.FakeResumableProbe).State = revier.AgentState{Harness: "claude", Status: revier.StatusRunning}
+		c.Probes[0].(*hosttest.FakeResumableProbe).State = revier.AgentState{Harness: "claude", Status: revier.StatusWorking}
 		plan := c.ShutdownPlan(surveyed(t, c, projects), "", core.ShutdownAll)
 		res, err := app.Close(context.Background(), fullShutdown(c, t.TempDir(), plan, projects))
 		if !errors.Is(err, core.ErrAgentBusy) || len(core.Busy(res.Refused)) == 0 || shutDownOnRecord(c) || len(rt.Closed) != 0 {

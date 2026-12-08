@@ -119,7 +119,7 @@ func TestALinksAgentIsReachedInThePanelThatShowsIt(t *testing.T) {
 	remote := hosttest.NewRemote("buildbox", revier.ProjectView{
 		Project: revier.Project{Name: "far-there"}, PathExists: true,
 		Agents: []revier.AgentView{
-			{Panel: "box.4242", Ref: revier.TargetRef{Host: "proc", ID: "session:far-there"}, State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention}},
+			{Panel: "box.4242", Ref: revier.TargetRef{Host: "proc", ID: "session:far-there"}, State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked}},
 			{Panel: "laptop.77", Ref: revier.TargetRef{Host: "proc", ID: "session:far-there"}, State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}},
 		},
 	})
@@ -129,7 +129,7 @@ func TestALinksAgentIsReachedInThePanelThatShowsIt(t *testing.T) {
 	p := linkProject(t)
 
 	agents := agentsOf(t, c, p)
-	if len(agents) != 2 || agents[0].Panel != "9" || agents[0].Ref != pane || agents[0].State.Status != revier.StatusAttention {
+	if len(agents) != 2 || agents[0].Panel != "9" || agents[0].Ref != pane || agents[0].State.Status != revier.StatusBlocked {
 		t.Fatalf("agents = %+v, want the first in panel 9 of %v, waiting", agents, pane)
 	}
 	if _, err := c.ActivateAgentWaiting(context.Background(), p, agents[0]); err != nil {

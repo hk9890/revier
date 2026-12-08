@@ -31,10 +31,10 @@ var (
 	// ErrAmbiguous refuses an address that names more than one agent.
 	ErrAmbiguous = errors.New("names more than one agent")
 
-	// ErrAttention refuses a prompt to an agent that is waiting for the human.
+	// ErrBlocked refuses a prompt to an agent that is waiting for the human.
 	// It shows a question or a permission dialog, where the Enter that submits
 	// a prompt picks the highlighted option instead.
-	ErrAttention = errors.New("agent is waiting for an answer")
+	ErrBlocked = errors.New("agent is waiting for an answer")
 
 	// ErrAgentGone means the panel a wait was following is no longer an
 	// agent's, or no longer there.
@@ -49,10 +49,11 @@ var (
 	// panel shows can still be read (Screen).
 	ErrNoMessage = errors.New("the agent's last message cannot be read")
 
-	// ErrStillIdle means a prompt was delivered and the agent was still idle
-	// when Prompt stopped watching it (decisions/0196). The text is in the
+	// ErrStillIdle means a prompt was delivered and the agent was still at
+	// rest, in the idle, done or error state it was in, when Prompt stopped
+	// watching it (decisions/0196). The text is in the
 	// panel, so prompting again can type it twice.
-	ErrStillIdle = errors.New("the agent was still idle after the prompt was delivered")
+	ErrStillIdle = errors.New("the agent was still at rest after the prompt was delivered")
 )
 
 // AgentPoll is how often a core whose Poll is zero reads an agent again
@@ -101,14 +102,17 @@ func (c *Core) pollOf(link bool) time.Duration {
 	return AgentPoll
 }
 
-// untils are the statuses a wait can ask for. "stopped" is an agent doing no
-// work, at rest or waiting for the human: what a script that prompted it waits
-// for before it reads the result.
+// untils are the statuses a wait can ask for: each state by its name, and
+// "stopped", an agent doing no work, at rest, done, failed or waiting for the
+// human: what a script that prompted it waits for before it reads the
+// result.
 var untils = map[string][]revier.Status{
-	"idle":      {revier.StatusIdle},
-	"running":   {revier.StatusRunning},
-	"attention": {revier.StatusAttention},
-	"stopped":   {revier.StatusIdle, revier.StatusAttention},
+	"idle":    {revier.StatusIdle},
+	"working": {revier.StatusWorking},
+	"done":    {revier.StatusDone},
+	"error":   {revier.StatusError},
+	"blocked": {revier.StatusBlocked},
+	"stopped": {revier.StatusIdle, revier.StatusDone, revier.StatusError, revier.StatusBlocked},
 }
 
 // Until returns the statuses a wait for name ends on.
@@ -116,11 +120,11 @@ func Until(name string) ([]revier.Status, error) {
 	if s, ok := untils[name]; ok {
 		return s, nil
 	}
-	return nil, fmt.Errorf("unknown status %q: want idle, running, attention or stopped", name)
+	return nil, fmt.Errorf("unknown status %q: want idle, working, done, error, blocked or stopped", name)
 }
 
 // Worst is the one agent a project is summed up by, where a surface has room
-// for one: the agent in the state closest to needing the human, and of two in
+// for one: the agent in the most urgent state (revier.Status), and of two in
 // that state the first. `revier list` shows it. The second return is false
 // for a project with no agent.
 func Worst(agents []revier.AgentView) (revier.AgentState, bool) {
@@ -502,19 +506,20 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 // be showing a dialog the Enter would answer. It refuses an empty or blank
 // text too, whose Enter starts no turn that a wait could follow.
 //
-// It returns once an idle agent has left idle, so a following Wait sees the
-// turn it asked for rather than the rest before it. An agent not seen to leave
-// idle answers ErrStillIdle (decisions/0196), and one whose panel is gone
-// answers ErrAgentGone at once. An agent that was already working queues the
-// prompt, and nothing marks its arrival, so Prompt returns at once.
+// It returns once an agent at rest (idle, done or error) has left the state
+// it was in for another that is not idle, so a following Wait sees the turn
+// it asked for rather than the rest before it. An agent not seen to leave it
+// answers ErrStillIdle (decisions/0196), and one whose panel is gone answers
+// ErrAgentGone at once. An agent that was already working queues the prompt,
+// and nothing marks its arrival, so Prompt returns at once.
 func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Duration) (revier.AgentState, error) {
 	w, err := c.writer(a)
 	if err != nil {
 		return a.State, err
 	}
 	switch a.State.Status {
-	case revier.StatusAttention:
-		return a.State, fmt.Errorf("%w: it shows a question or a permission dialog, where the Enter that submits a prompt would pick the highlighted option; answer it in the panel", ErrAttention)
+	case revier.StatusBlocked:
+		return a.State, fmt.Errorf("%w: it shows a question or a permission dialog, where the Enter that submits a prompt would pick the highlighted option; answer it in the panel", ErrBlocked)
 	case revier.StatusUnknown:
 		return a.State, errors.New("the agent's state is unknown, so it may be showing a dialog the Enter would answer")
 	}
@@ -532,7 +537,7 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 		// Say so: prompting again would type the text a second time.
 		return a.State, fmt.Errorf("the text reached the panel but the Enter did not, so it sits unsent in the composer; submit it there: %w", err)
 	}
-	if a.State.Status != revier.StatusIdle {
+	if a.State.Status == revier.StatusWorking {
 		return a.State, nil
 	}
 	for range PromptConfirmPolls {
@@ -548,7 +553,7 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 		if errors.Is(err, ErrAgentGone) {
 			return a.State, err
 		}
-		if err == nil && s.Status != revier.StatusIdle && s.Status != revier.StatusUnknown {
+		if err == nil && s.Status != a.State.Status && s.Status != revier.StatusIdle && s.Status != revier.StatusUnknown {
 			return s, nil
 		}
 	}

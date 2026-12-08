@@ -47,11 +47,11 @@ func (v ProjectView) Held() bool {
 	return false
 }
 
-// Attention reports whether any agent in the project is waiting for the human.
-// The TUI sorts on it.
-func (v ProjectView) Attention() bool {
+// WaitsForYou reports whether any agent in the project waits for the human
+// (Status.WaitsForYou). The TUI sorts on it.
+func (v ProjectView) WaitsForYou() bool {
 	for _, a := range v.Agents {
-		if a.State.Status == StatusAttention {
+		if a.State.Status.WaitsForYou() {
 			return true
 		}
 	}

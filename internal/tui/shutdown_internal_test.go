@@ -104,7 +104,7 @@ func TestADelCancelledWhileWaitingNamesItAndTheCancel(t *testing.T) {
 // A close of one agent's own panel names the agent once, with its state on
 // the step's row.
 func TestAClosePlanOfAnAgentNamesItOnce(t *testing.T) {
-	agent := revier.AgentView{Panel: "2", State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning, Activity: "editing"}}
+	agent := revier.AgentView{Panel: "2", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: "editing"}}
 	step := core.CloseStep{Project: "demo", Ref: homeStep.Ref, Panel: "2", Agents: []revier.AgentView{agent}}
 	m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, one: true, project: "demo",
 		pick: core.CloseRow{Agent: homeStep.Ref, Panel: "2"}, label: "claude", plan: []core.CloseStep{step}}, 120, 40)
@@ -146,8 +146,8 @@ func TestAClosePlanPutsThePathOnItsOwnLine(t *testing.T) {
 func TestTheBusyAgentsAreCountedWholeOverTheChoices(t *testing.T) {
 	step := homeStep
 	step.Agents = []revier.AgentView{
-		{State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}},
-		{State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention}},
+		{State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}},
+		{State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked}},
 	}
 	for _, width := range []int{40, 80, 120} {
 		m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, plan: []core.CloseStep{step}}, width, 40)

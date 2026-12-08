@@ -73,7 +73,7 @@ Print one JSON object and exit 0 within 500 ms:
 
 | Field | Required | Meaning |
 |---|---|---|
-| `status` | yes | `running` (working), `idle` (waits for a prompt), `attention` (waits for you), `unknown`. |
+| `status` | yes | `blocked` (waits for you), `error` (failed and stopped), `done` (finished, not seen yet), `working`, `idle` (waits for a prompt), `unknown`. A probe written for an older revier may print `attention` for `blocked` and `running` for `working`. |
 | `harness` | no | The agent's name. Default: the probe's `name`. |
 | `activity` | no | One line about the work, shown on the agent's row. |
 | `dir` | no | The agent's directory when it is not the project's, for example a worktree. |
@@ -93,8 +93,8 @@ cannot do, such as resume, is in [Agents](../agents.md).
 title=$(jq -r '.title // ""')
 
 case "$title" in
-  *'?')      status=attention ;;
-  *working*) status=running ;;
+  *'?')      status=blocked ;;
+  *working*) status=working ;;
   *)         status=idle ;;
 esac
 
@@ -107,5 +107,5 @@ Test it by hand:
 ```
 $ chmod +x ~/bin/aider-probe
 $ echo '{"id":"3","kind":"tool","title":"apply this edit?"}' | ~/bin/aider-probe
-{"harness":"aider","status":"attention","activity":"apply this edit?"}
+{"harness":"aider","status":"blocked","activity":"apply this edit?"}
 ```

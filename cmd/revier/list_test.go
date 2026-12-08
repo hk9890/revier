@@ -117,7 +117,7 @@ func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 	link := revier.Project{Name: "far", Remote: &revier.Link{Host: "buildbox", Project: "far"}}
 	views := []revier.ProjectView{
 		{Project: revier.Project{Name: "demo"}, Running: true, Agents: []revier.AgentView{
-			{Panel: "7", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning, Activity: "tests", Name: "dynatui-94"}},
+			{Panel: "7", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: "tests", Name: "dynatui-94"}},
 			{Panel: "8", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Dir: "/x/demo/wt"}},
 		}},
 		{Project: link, Running: true, Agents: []revier.AgentView{

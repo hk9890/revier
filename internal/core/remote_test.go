@@ -29,13 +29,13 @@ func answer(name string, status revier.Status) revier.ProjectView {
 func TestSurveyTakesARemoteProjectsAgentsFromItsHost(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("session:demo", "kitty")
-	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusAttention))
+	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusBlocked))
 	c := &core.Core{Runtime: rt, View: rt, Remotes: map[string]revier.Remote{"buildbox": remote}}
 
 	report := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
 	v := report.Views[0]
-	if !v.Attention() {
-		t.Errorf("agents = %+v, want the host's attention", v.Agents)
+	if !v.WaitsForYou() {
+		t.Errorf("agents = %+v, want the host's blocked agent", v.Agents)
 	}
 	if !v.PathExists {
 		t.Error("the checkout is on the host, which said so")
@@ -71,7 +71,7 @@ func TestSurveyKeepsALinksOwnReasonBesideTheHosts(t *testing.T) {
 // Running is about the window here. An agent working on the host with no
 // pane onto it here is an agent in a stopped project, and Enter opens one.
 func TestSurveyKeepsRunningLocalForARemoteProject(t *testing.T) {
-	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusRunning))
+	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusWorking))
 	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{"buildbox": remote}}
 
 	report := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
@@ -79,7 +79,7 @@ func TestSurveyKeepsRunningLocalForARemoteProject(t *testing.T) {
 	if v.Running {
 		t.Error("no pane here is on the project, so it is not running here")
 	}
-	if len(v.Agents) != 1 || v.Agents[0].State.Status != revier.StatusRunning {
+	if len(v.Agents) != 1 || v.Agents[0].State.Status != revier.StatusWorking {
 		t.Errorf("agents = %+v, want the host's working agent", v.Agents)
 	}
 }
@@ -139,7 +139,7 @@ func TestSurveyDoesNotProbeTheLocalPaneOfARemoteProject(t *testing.T) {
 	rt.Add("session:demo", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
 	remote := hosttest.NewRemote("buildbox")
 	remote.Err = errors.New("buildbox: connection refused")
-	probe := &hosttest.FakeProbe{Harness: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}}
+	probe := &hosttest.FakeProbe{Harness: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}, Remotes: map[string]revier.Remote{"buildbox": remote}}
 
 	report := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
@@ -152,7 +152,7 @@ func TestSurveyDoesNotProbeTheLocalPaneOfARemoteProject(t *testing.T) {
 // A link's name here and the project's name on the host may differ: the
 // host is asked by its own name, and its answer lands on the link's.
 func TestSurveyAsksByTheHostsNameAndAnswersByTheLinks(t *testing.T) {
-	remote := hosttest.NewRemote("buildbox", answer("far", revier.StatusAttention))
+	remote := hosttest.NewRemote("buildbox", answer("far", revier.StatusBlocked))
 	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{"buildbox": remote}}
 	link := remoteProject("build")
 	link.Remote.Project = "far"
@@ -162,8 +162,8 @@ func TestSurveyAsksByTheHostsNameAndAnswersByTheLinks(t *testing.T) {
 		t.Errorf("asked %v, want %v: the host's name", remote.Asked, want)
 	}
 	v := report.Views[0]
-	if v.Project.Name != "build" || !v.Attention() || v.Unreachable != "" {
-		t.Errorf("view = %+v, want build here with far's attention", v)
+	if v.Project.Name != "build" || !v.WaitsForYou() || v.Unreachable != "" {
+		t.Errorf("view = %+v, want build here with far's blocked agent", v)
 	}
 }
 
@@ -258,7 +258,7 @@ func TestSurveyProbesTheLocalAgentsWhileAHostAnswers(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("session:revier", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
 	remote := slowRemote{hosttest.NewRemote("buildbox", answer("demo", revier.StatusIdle)), probed}
-	probe := &signalProbe{FakeProbe: &hosttest.FakeProbe{Harness: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusRunning}}, probed: probed}
+	probe := &signalProbe{FakeProbe: &hosttest.FakeProbe{Harness: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}}, probed: probed}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}, Remotes: map[string]revier.Remote{"buildbox": remote}}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -267,7 +267,7 @@ func TestSurveyProbesTheLocalAgentsWhileAHostAnswers(t *testing.T) {
 	if u := report.Views[1].Unreachable; u != "" {
 		t.Errorf("unreachable = %q: the host answered, once the local probe had run", u)
 	}
-	if a := report.Views[0].Agents; len(a) != 1 || a[0].State.Status != revier.StatusRunning {
+	if a := report.Views[0].Agents; len(a) != 1 || a[0].State.Status != revier.StatusWorking {
 		t.Errorf("agents = %+v, want the local agent probed", a)
 	}
 }
@@ -352,7 +352,7 @@ func TestRemoteProjectLaunchesStartWhereRevierRuns(t *testing.T) {
 func TestSurveyLocalAsksNoHostAndLayPutsItsAnswerOver(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("session:demo", "kitty")
-	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusAttention))
+	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusBlocked))
 	c := &core.Core{Runtime: rt, View: rt, Remotes: map[string]revier.Remote{"buildbox": remote}}
 	projects := []core.Project{prepared(t, remoteProject("demo"))}
 
@@ -367,7 +367,7 @@ func TestSurveyLocalAsksNoHostAndLayPutsItsAnswerOver(t *testing.T) {
 	answers := c.AskRemotes(context.Background(), projects)
 	for range 2 {
 		v := c.Lay(local, answers).Views[0]
-		if !v.Attention() || len(v.Agents) != 1 || !v.PathExists || !v.Running {
+		if !v.WaitsForYou() || len(v.Agents) != 1 || !v.PathExists || !v.Running {
 			t.Errorf("laid view = %+v, want the host's one agent and checkout over the window here", v)
 		}
 	}

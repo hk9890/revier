@@ -75,7 +75,7 @@ func TestShutdownReportsEachPhaseAndEachStepInTheOrderItCloses(t *testing.T) {
 // A shutdown the busy guard refuses reports no save, no step and no wait: the
 // recheck that refused it is all it did.
 func TestARefusedShutdownReportsNothingPastTheRecheck(t *testing.T) {
-	c, _, _, projects := openDesktop(t, revier.StatusRunning)
+	c, _, _, projects := openDesktop(t, revier.StatusWorking)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 	var got progressLog
 

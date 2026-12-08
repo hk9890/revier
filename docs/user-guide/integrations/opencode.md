@@ -29,11 +29,11 @@ To make it a workspace's agent, put it in the agent panel's `command` (see
 
 - `revier agent read` without `--screen`
   ([Agents](../agents.md#drive-an-agent-from-a-script)).
-- State: always `unknown`, never `running`, `attention` or `idle`. An
+- State: always `unknown`, never `working`, `blocked` or `idle`. An
   opencode agent never sorts first as one that needs you.
 - `revier agent prompt`: it refuses an agent in state `unknown`
   ([Agents](../agents.md#drive-an-agent-from-a-script)). Use `send-keys`.
 - `revier agent wait`: it ends only at its timeout.
 - `revier shutdown` does not wait for an opencode turn to end.
 - `revier agent close` does not refuse an opencode agent in a turn: it shows
-  `unknown` there, and only `running` and `attention` count as busy.
+  `unknown` there, and only `working` and `blocked` count as busy.

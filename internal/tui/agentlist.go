@@ -403,13 +403,15 @@ func partOffsets(text string, parts []string) []int {
 }
 
 // listedRank is the order of the states on the agent list: the agents
-// working, then the ones that wait for the user, asking or at rest, as one
-// group, and the ones whose state nothing says.
+// working, then the ones that wait for the user, blocked, failed, done or at
+// rest, as one group, and the ones whose state nothing says.
 var listedRank = map[revier.Status]int{
-	revier.StatusRunning:   0,
-	revier.StatusAttention: 1,
-	revier.StatusIdle:      1,
-	revier.StatusUnknown:   2,
+	revier.StatusWorking: 0,
+	revier.StatusBlocked: 1,
+	revier.StatusError:   1,
+	revier.StatusDone:    1,
+	revier.StatusIdle:    1,
+	revier.StatusUnknown: 2,
 }
 
 // cacheTier is how a waiting agent's prompt cache stands at now: warm, cold,
@@ -422,11 +424,11 @@ const (
 	cacheUnsaid
 )
 
-// waits reports whether the agent waits for the user: it asks, or is at
-// rest.
+// waits reports whether the agent waits for the user: it is blocked,
+// failed, done, or at rest.
 func (i agentItem) waits() bool {
 	s := i.agent.State.Status
-	return s == revier.StatusAttention || s == revier.StatusIdle
+	return s.WaitsForYou() || s == revier.StatusIdle
 }
 
 func (i agentItem) cacheTier(now time.Time) cacheTier {
@@ -489,7 +491,7 @@ func agentItems(views []revier.ProjectView, filter core.Filter, details map[agen
 	for _, v := range views {
 		outside := !filter.Holds(v.Project.Tags)
 		for _, a := range v.Agents {
-			if outside && a.State.Status != revier.StatusAttention {
+			if outside && !a.State.Status.WaitsForYou() {
 				continue
 			}
 			it := newAgentItem(a, v.Project, details[keyOf(a)], now)

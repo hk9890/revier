@@ -204,22 +204,45 @@ type AgentState struct {
 	Name string `json:"name,omitempty"`
 }
 
-// Status is what an agent is doing. StatusAttention is the state the product
-// exists to surface: it drives the TUI sort order.
+// Status is what an agent is doing, in the words of the Program Status
+// Protocol (OSC 7501), and unknown for an agent whose state its probe cannot
+// read (decisions/0209). The values rise with urgency, so the greater of two
+// is the one closer to needing the human: blocked, error, done, working,
+// idle, unknown.
 type Status uint8
 
 const (
 	StatusUnknown Status = iota
+	// StatusIdle is an agent at rest, waiting for its next instruction.
 	StatusIdle
-	StatusRunning
-	StatusAttention
+	// StatusWorking is an agent in a turn.
+	StatusWorking
+	// StatusDone is an agent that finished a piece of work the human has
+	// not seen yet.
+	StatusDone
+	// StatusError is an agent that failed and stopped.
+	StatusError
+	// StatusBlocked is an agent that cannot go on until the human acts: it
+	// asks a question or for a permission. It is the state the product
+	// exists to surface.
+	StatusBlocked
 )
 
 var statusNames = map[Status]string{
-	StatusUnknown:   "unknown",
-	StatusIdle:      "idle",
-	StatusRunning:   "running",
-	StatusAttention: "attention",
+	StatusUnknown: "unknown",
+	StatusIdle:    "idle",
+	StatusWorking: "working",
+	StatusDone:    "done",
+	StatusError:   "error",
+	StatusBlocked: "blocked",
+}
+
+// formerNames are the words revier wrote before it took the protocol's. A
+// revier on a linked host that is older than this one, and a user's probe
+// written for it, still send them.
+var formerNames = map[string]Status{
+	"attention": StatusBlocked,
+	"running":   StatusWorking,
 }
 
 func (s Status) String() string {
@@ -227,6 +250,12 @@ func (s Status) String() string {
 		return n
 	}
 	return "unknown"
+}
+
+// WaitsForYou reports whether the status waits for the human: blocked on a
+// question, stopped on an error, or done with a result not seen yet.
+func (s Status) WaitsForYou() bool {
+	return s == StatusBlocked || s == StatusError || s == StatusDone
 }
 
 // MarshalJSON writes the status as its name. External probes exchange these
@@ -246,12 +275,16 @@ func (s *Status) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ParseStatus reads a status from its name, the word String writes.
+// ParseStatus reads a status from its name, the word String writes, or from
+// a word revier wrote before: attention is blocked, running is working.
 func ParseStatus(name string) (Status, error) {
 	for v, n := range statusNames {
 		if n == name {
 			return v, nil
 		}
+	}
+	if v, ok := formerNames[name]; ok {
+		return v, nil
 	}
 	return StatusUnknown, fmt.Errorf("unknown agent status %q", name)
 }

@@ -25,7 +25,7 @@ func TestAgentWaitEndsOnTheStatusOrTimesOut(t *testing.T) {
 		t.Errorf("wait printed %q, want the status it ended on", out)
 	}
 	start := time.Now()
-	err := run(io.Discard, []string{"agent", "wait", "agents:home", "--until", "running", "--timeout", "0.3"})
+	err := run(io.Discard, []string{"agent", "wait", "agents:home", "--until", "working", "--timeout", "0.3"})
 	if !errors.Is(err, errWaitTimeout) {
 		t.Fatalf("err = %v, want the timeout, which exits %d", err, exitTimeout)
 	}
@@ -49,8 +49,8 @@ func TestAgentPromptReachesTheAgentAndReturnsOnceItWorks(t *testing.T) {
 	if string(read) != text {
 		t.Errorf("agent read %q, want %q", read, text)
 	}
-	if out := capture(t, "agent", "wait", "agents:home", "--until", "running", "--timeout", "0.1"); strings.TrimSpace(out) != "running" {
-		t.Errorf("after prompt the agent is %q, want running: prompt returns once it has left idle", out)
+	if out := capture(t, "agent", "wait", "agents:home", "--until", "working", "--timeout", "0.1"); strings.TrimSpace(out) != "working" {
+		t.Errorf("after prompt the agent is %q, want working: prompt returns once it has left idle", out)
 	}
 	capture(t, "agent", "wait", "agents:home", "--until", "idle", "--timeout", "10")
 }

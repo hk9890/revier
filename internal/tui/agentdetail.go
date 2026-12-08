@@ -210,13 +210,15 @@ func (m *Model) chooseAgent() {
 }
 
 // agentRank orders the agents by how much each is worth a look: one that
-// waits for the user, asking or at rest, then one still working, then one
-// whose state is unknown.
+// waits for the user, blocked, failed, done or at rest, then one still
+// working, then one whose state is unknown.
 var agentRank = map[revier.Status]int{
-	revier.StatusAttention: 0,
-	revier.StatusIdle:      0,
-	revier.StatusRunning:   1,
-	revier.StatusUnknown:   2,
+	revier.StatusBlocked: 0,
+	revier.StatusError:   0,
+	revier.StatusDone:    0,
+	revier.StatusIdle:    0,
+	revier.StatusWorking: 1,
+	revier.StatusUnknown: 2,
 }
 
 // firstAgent is the row most worth a look, by agentRank. Among agents that

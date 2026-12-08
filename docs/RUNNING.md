@@ -120,8 +120,8 @@ st() { printf '{"pid": %s, "status": "%s"}' "$pid" "$1" > "$CLAUDE_CONFIG_DIR/se
 # end of the setup lines
 
 agentpane
-st busy       # -> running
-st waiting    # -> attention
+st busy       # -> working
+st waiting    # -> blocked
 st idle       # -> idle
 hcp ./bin/revier agent wait demo --until idle --timeout 5    # exit 0, or 2 on timeout
 hcp ./bin/revier agent prompt demo 'hello'                    # types into that terminal only; warns and exits 7, as sleep never starts a turn
@@ -244,7 +244,7 @@ To see the agent line change:
 
 ```bash
 agentpane     # sets $pid: a new bash starts without it
-st waiting    # the agent's mark in its project row turns to attention
+st waiting    # the agent's mark in its project row turns to blocked
 st busy       # the mark turns to a spinner
 ```
 

@@ -13,8 +13,8 @@ import (
 // reads a glyph: the state lives in the panel, so a test changes it by
 // retitling. It claims a panel whose command is the harness, or whose title
 // starts with it. After the harness, the first word of the title is the state
-// - idle, busy or ask, and any other word is unknown - and the rest is the
-// activity.
+// - idle, busy, ask, done or error, and any other word is unknown - and the
+// rest is the activity.
 type TitleProbe struct{ Harness string }
 
 func (p TitleProbe) Name() string { return p.Harness }
@@ -26,7 +26,8 @@ func (p TitleProbe) Match(panel revier.Panel) bool {
 func (p TitleProbe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentState, error) {
 	state, activity, _ := strings.Cut(strings.TrimPrefix(panel.Title, p.Harness+" "), " ")
 	status := map[string]revier.Status{
-		"idle": revier.StatusIdle, "busy": revier.StatusRunning, "ask": revier.StatusAttention,
+		"idle": revier.StatusIdle, "busy": revier.StatusWorking, "ask": revier.StatusBlocked,
+		"done": revier.StatusDone, "error": revier.StatusError,
 	}[state]
 	return revier.AgentState{Harness: p.Harness, Status: status, Activity: activity}, nil
 }

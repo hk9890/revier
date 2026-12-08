@@ -31,7 +31,10 @@ func summaryApp(t *testing.T, cfg string) *app {
 		revier.Panel{ID: "2", Title: "claude busy one"},
 		revier.Panel{ID: "3", Title: "claude busy two"},
 		revier.Panel{ID: "4", Title: "claude idle"},
-		revier.Panel{ID: "5", Title: "claude lost"})
+		revier.Panel{ID: "5", Title: "claude lost"},
+		revier.Panel{ID: "6", Title: "claude done"},
+		revier.Panel{ID: "7", Title: "claude error"},
+		revier.Panel{ID: "8", Title: "claude done too"})
 	root := t.TempDir()
 	if err := os.WriteFile(config.File(root), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
@@ -76,19 +79,24 @@ func summaryJSON(t *testing.T, a *app, now time.Time) map[string]any {
 }
 
 // The counts are per agent and state, and with no panel status the panel is
-// null.
+// null. Waiting, the top bar's "waiting for you", holds the blocked, error
+// and done agents, and working its "running": the user's choice of
+// 2026-12-08.
 func TestSummaryCountsTheAgentsByState(t *testing.T) {
 	a := summaryApp(t, "")
 	got := summaryJSON(t, a, time.Now())
 	want := map[string]any{
-		"agents": map[string]any{"attention": 1.0, "running": 2.0, "idle": 1.0, "unknown": 1.0},
-		"panel":  nil,
+		"agents": map[string]any{
+			"waiting": 4.0, "blocked": 1.0, "error": 1.0, "done": 2.0,
+			"working": 2.0, "idle": 1.0, "unknown": 1.0,
+		},
+		"panel": nil,
 	}
 	if !jsonEqual(got, want) {
 		t.Errorf("summary --json = %v, want %v", got, want)
 	}
 	out := output(t, a, func() error { return a.summary(t.Context(), false, time.Now()) })
-	if out != "attention 1  running 2  idle 1  unknown 1\n" {
+	if out != "waiting 4 (blocked 1  error 1  done 2)  working 2  idle 1  unknown 1\n" {
 		t.Errorf("summary = %q, want the counts on one line", out)
 	}
 }
@@ -303,7 +311,7 @@ func TestSummaryPrintsNoStaleMarkWithNoAnswer(t *testing.T) {
 	a := summaryApp(t, panelConfig)
 	panelRuns(t, func() ([]statusrun.Segment, error) { return nil, errors.New("exit status 1") })
 	out := output(t, a, func() error { return a.summary(t.Context(), false, time.Now()) })
-	if out != "attention 1  running 2  idle 1  unknown 1\n" {
+	if out != "waiting 4 (blocked 1  error 1  done 2)  working 2  idle 1  unknown 1\n" {
 		t.Errorf("summary = %q, want the counts alone", out)
 	}
 }
@@ -320,7 +328,7 @@ func TestSummaryCountsAnAttachedAgent(t *testing.T) {
 	}
 	a.core.Ledger = ledger.File{Root: a.stateRoot}
 	got := summaryJSON(t, a, time.Now())
-	if c := got["agents"].(map[string]any); c["attention"] != 2.0 {
+	if c := got["agents"].(map[string]any); c["blocked"] != 2.0 || c["waiting"] != 5.0 {
 		t.Errorf("agents = %v, want the attached one counted", c)
 	}
 }

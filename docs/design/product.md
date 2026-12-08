@@ -25,7 +25,7 @@ territory. revier is how you walk it.
 | **Panel** | One terminal of a runtime target: an agent, a shell, a tool |
 | **Tab** | The panels of one instance that share a tab mark |
 | **Agent** | A program an agent panel runs. The layout's first agent panel is the project's default agent; a named agent is declared once and opened by its name |
-| **Agent state** | What an agent panel is doing: idle, running, waiting for you, or unknown |
+| **Agent state** | What an agent panel is doing, in the words the agents send (decisions/0209): blocked, failed, done, working, idle, or unknown. The first three wait for you |
 | **Session** | A recorded set: which projects were open, which of their targets, and each agent's conversation, directory and named agent |
 
 A target is reached one way: **run-or-raise it, revier's or its command's; a
@@ -94,7 +94,7 @@ restarts, because instance ids do not survive a restart.
 
 The picker and the monitor are one surface: a list of projects, sorted so
 the ones that need you come first, and a pane for the project under the
-cursor. Attention decides the order because an agent that waits for you is the
+cursor. An agent that waits for you decides the order, because it is the
 reason to open revier at all. Every command is in the
 [CLI reference](../user-guide/cli.md).
 

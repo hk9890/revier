@@ -1,5 +1,6 @@
 // The revier button in the top bar. Every 10 seconds it runs `revier summary
-// --json` and shows the number of agents that need you, the number that run,
+// --json` and shows the number of agents that wait for you (blocked, failed
+// or done), the number at work, labelled "running",
 // and the panel status. A click runs `revier popup`, as the popup's key does.
 // Both run in a login shell, as the desktop keys do, so revier and the tools
 // it starts are found on the PATH a terminal has.
@@ -45,11 +46,11 @@ export default class RevierExtension extends Extension {
         // off - so the handlers below do.
         this._button = new PanelMenu.Button(0.0, this.metadata.name, true);
         const box = new St.BoxLayout({style_class: 'revier-box'});
-        this._attention = new St.Label({style_class: 'revier-attention', y_align: Clutter.ActorAlign.CENTER});
+        this._waiting = new St.Label({style_class: 'revier-waiting', y_align: Clutter.ActorAlign.CENTER});
         this._running = new St.Label({style_class: 'revier-running', y_align: Clutter.ActorAlign.CENTER});
         this._runningLabel = new St.Label({text: 'running', style_class: 'revier-label', opacity: LABEL_OPACITY, y_align: Clutter.ActorAlign.CENTER});
         this._segments = new St.BoxLayout({style_class: 'revier-segments'});
-        box.add_child(this._attention);
+        box.add_child(this._waiting);
         box.add_child(this._running);
         box.add_child(this._runningLabel);
         box.add_child(this._segments);
@@ -102,7 +103,7 @@ export default class RevierExtension extends Extension {
         this._end();
         this._button.destroy();
         this._button = null;
-        this._attention = this._running = this._runningLabel = this._segments = null;
+        this._waiting = this._running = this._runningLabel = this._segments = null;
     }
 
     // _release is the end of a press: a click where the press was on the
@@ -180,12 +181,12 @@ export default class RevierExtension extends Extension {
         this._segments.destroy_all_children();
         const agents = summary?.error ? null : summary?.agents;
         if (agents) {
-            this._attention.text = String(agents.attention);
-            this._attention.visible = agents.attention > 0;
-            this._running.text = String(agents.running);
+            this._waiting.text = String(agents.waiting);
+            this._waiting.visible = agents.waiting > 0;
+            this._running.text = String(agents.working);
             this._runningLabel.visible = true;
         } else {
-            this._attention.visible = false;
+            this._waiting.visible = false;
             this._running.text = '?';
             this._runningLabel.visible = false;
         }

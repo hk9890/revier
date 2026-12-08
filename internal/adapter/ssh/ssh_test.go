@@ -41,6 +41,33 @@ func TestSurveyAsksForTheNamedProjectsInOneCall(t *testing.T) {
 	}
 }
 
+// A host whose revier is older than this one answers in the words revier
+// wrote before: its agent waiting for the user is attention, and its agent in
+// a turn running. They read as blocked and working.
+func TestSurveyReadsTheFormerStateWordsOfAnOlderHost(t *testing.T) {
+	r := ssh.New("buildbox")
+	record(r, `[{"project":{"name":"demo","path":"/x"},"running":true,"path_exists":true,"targets":[],`+
+		`"agents":[{"target":"home","panel":"1","state":{"harness":"claude","status":"attention"}},`+
+		`{"target":"home","panel":"2","state":{"harness":"claude","status":"running"}}]}]`, nil)
+
+	views, err := r.Survey(t.Context(), []revier.ProjectName{"demo"})
+	if err != nil {
+		t.Fatalf("Survey: %v", err)
+	}
+	if len(views) != 1 || len(views[0].Agents) != 2 {
+		t.Fatalf("views = %+v, want demo with two agents", views)
+	}
+	if got := views[0].Agents[0].State.Status; got != revier.StatusBlocked {
+		t.Errorf("attention read as %v, want blocked", got)
+	}
+	if got := views[0].Agents[1].State.Status; got != revier.StatusWorking {
+		t.Errorf("running read as %v, want working", got)
+	}
+	if !views[0].WaitsForYou() {
+		t.Error("the host's blocked agent does not wait for the user")
+	}
+}
+
 // Version is the word after "revier" in what `revier version` prints.
 func TestVersionReadsTheWordAfterRevier(t *testing.T) {
 	r := ssh.New("buildbox")

@@ -297,7 +297,7 @@ func TestSurveyReportsRunningAndAvailability(t *testing.T) {
 	}
 }
 
-func TestSurveyReportsAgentAttention(t *testing.T) {
+func TestSurveyReportsABlockedAgent(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty",
 		revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude: waiting"},
@@ -307,7 +307,7 @@ func TestSurveyReportsAgentAttention(t *testing.T) {
 		Runtime: rt,
 		Probes: []revier.AgentProbe{&hosttest.FakeProbe{
 			Harness: "claude", Marker: "claude",
-			State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention},
+			State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked},
 		}},
 	}
 
@@ -316,8 +316,8 @@ func TestSurveyReportsAgentAttention(t *testing.T) {
 	if len(views[0].Agents) != 1 {
 		t.Fatalf("agents = %d, want 1: only agent panels are probed", len(views[0].Agents))
 	}
-	if !views[0].Attention() {
-		t.Error("Attention() should report true; it is what the TUI sorts on")
+	if !views[0].WaitsForYou() {
+		t.Error("WaitsForYou() should report true; it is what the TUI sorts on")
 	}
 }
 
@@ -333,7 +333,7 @@ func TestSurveySkipsAShellLeftWhereAnAgentWas(t *testing.T) {
 		Runtime: rt,
 		Probes: []revier.AgentProbe{&hosttest.FakeProbe{
 			Harness: "claude", Marker: "claude",
-			State: revier.AgentState{Harness: "claude", Status: revier.StatusAttention},
+			State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked},
 		}},
 	}
 

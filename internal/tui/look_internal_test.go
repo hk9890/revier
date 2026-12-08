@@ -107,7 +107,7 @@ func TestTheProjectColumnDoesNotChangeWithAnAgentsState(t *testing.T) {
 		widths[status] = projectDelegate{theme: th}.projectColumn(l)
 	}
 	for _, status := range statusOrder {
-		if widths[status] != widths[revier.StatusAttention] {
+		if widths[status] != widths[revier.StatusBlocked] {
 			t.Errorf("project column = %v by state, want one width", widths)
 			break
 		}
@@ -134,7 +134,7 @@ func TestTheFootersErrorEndsInASpaceOfItsStyle(t *testing.T) {
 
 // The rule's working total turns with the spinner, as the rows' counts do.
 func TestTheRulesWorkingTotalSpins(t *testing.T) {
-	m := spinModel(revier.StatusRunning)
+	m := spinModel(revier.StatusWorking)
 	m.width, m.height, m.surveyed = 120, 40, true
 	m.views[0].Project.Name = "alpha"
 	m.reload()

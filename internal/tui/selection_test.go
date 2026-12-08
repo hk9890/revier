@@ -242,7 +242,7 @@ func TestEscDropsTheSelection(t *testing.T) {
 // left behind.
 func TestACopyOfTheMirrorKeepsTheAgentsRulesAndBorders(t *testing.T) {
 	table := "table\n┌───┬───┐\n│ a │ b │\n└───┴───┘\n──────────"
-	m, _, _ := listedWorld(t, 160, 30, listed{project: "alpha", status: revier.StatusRunning, on: "one", screen: table})
+	m, _, _ := listedWorld(t, 160, 30, listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: table})
 	x, y := cellOf(t, m, "table")
 	m = dragged(m, x, y, x+30, y+4)
 	if got := m.Selected(); got != table {
