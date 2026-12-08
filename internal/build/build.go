@@ -1,6 +1,5 @@
 // Package build carries the version, commit and date that a build stamps in
-// by ldflags: .goreleaser.yaml for a release, .mise.toml and the makefile for
-// a local build.
+// by ldflags: .goreleaser.yaml for a release, .mise.toml for a local build.
 package build
 
 var (
