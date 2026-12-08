@@ -13,6 +13,7 @@ package hc
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -195,14 +196,21 @@ func panelOf(t terminal) revier.Panel {
 // programStatusOf is the terminal's records as the panel carries them: the
 // root first, with the id "", then the others in the order of their ids. A
 // record that names no app has the app of the nearest record above it, as
-// the protocol says and kitty reports it; hc keeps each as it was sent.
+// the protocol says and kitty reports it; hc keeps each as it was sent. A
+// record that does not decode is left out, and the others stay.
 func programStatusOf(t terminal) []revier.ProgramStatus {
-	records := maps.Clone(t.Records)
-	if t.Status != nil {
-		if records == nil {
-			records = map[string]programStatus{}
+	var raw map[string]json.RawMessage
+	_ = json.Unmarshal(t.Records, &raw)
+	records := map[string]programStatus{}
+	for id, one := range raw {
+		var r programStatus
+		if json.Unmarshal(one, &r) == nil {
+			records[id] = r
 		}
-		records[""] = *t.Status
+	}
+	var root *programStatus
+	if json.Unmarshal(t.Status, &root) == nil && root != nil {
+		records[""] = *root
 	}
 	var out []revier.ProgramStatus
 	for _, id := range slices.Sorted(maps.Keys(records)) {

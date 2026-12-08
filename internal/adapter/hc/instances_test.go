@@ -123,6 +123,34 @@ func TestAPanelCarriesItsTerminalsProgramStatus(t *testing.T) {
 	}
 }
 
+// A record that does not decode, as one with a fraction for its progress or
+// a number for its kind, is left out of its panel alone: the listing keeps
+// every terminal, and the panel the other records.
+func TestARecordThatDoesNotDecodeFailsNoListing(t *testing.T) {
+	c, sock := newCore(t)
+	c.add(&fakeTerminal{Address: "t1", State: "live", Argv: []string{"codex"},
+		Status:  json.RawMessage(`{"state": "working", "app": "codex"}`),
+		Records: json.RawMessage(`{"a": {"state": "working", "progress": 40.5}, "b": {"state": "blocked", "kind": 3}, "c": {"state": "done"}}`)})
+	c.add(&fakeTerminal{Address: "t2", State: "live", Argv: []string{"sh"},
+		Status: json.RawMessage(`{"state": 1}`), Records: json.RawMessage(`"none"`)})
+
+	got, err := (&hc.Host{Socket: sock}).Instances(t.Context())
+	if err != nil {
+		t.Fatalf("Instances = %v, want the listing", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d instances, want t1 and t2", len(got))
+	}
+	want := []revier.ProgramStatus{{ID: "", State: "working", App: "codex"}, {ID: "c", State: "done", App: "codex"}}
+	if records := got[0].Panels[0].ProgramStatus; !reflect.DeepEqual(records, want) {
+		line, _ := json.Marshal(records)
+		t.Errorf("t1 records = %s, want the root and c", line)
+	}
+	if records := got[1].Panels[0].ProgramStatus; records != nil {
+		t.Errorf("t2 records = %+v, want none", records)
+	}
+}
+
 // A revier.instance label that is no instance id, as one a user set by hand,
 // makes no instance: each terminal that carries it is one of its own, by its
 // address, and its ref reaches it.

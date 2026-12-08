@@ -188,7 +188,10 @@ type window struct {
 	UserVars   map[string]string `json:"user_vars"`
 	CWD        string            `json:"cwd"`
 	Foreground []process         `json:"foreground_processes"`
-	Status     []programStatus   `json:"program_status"`
+	// Status is the window's OSC 7501 records, decoded one by one in
+	// programStatusOf: a record in a shape this host does not read must not
+	// fail the listing of every window.
+	Status json.RawMessage `json:"program_status"`
 }
 
 // programStatus is one of a window's OSC 7501 records, as kitty reports them
@@ -549,10 +552,19 @@ func panelOf(w window, parent func(pid int) (int, bool)) revier.Panel {
 }
 
 // programStatusOf is the window's records as the panel carries them, and
-// none when kitty reports none: a kitty before 0.50 has no such field.
-func programStatusOf(records []programStatus) []revier.ProgramStatus {
+// none when kitty reports none: a kitty before 0.50 has no such field. A
+// record that does not decode is left out, and the others stay.
+func programStatusOf(raw json.RawMessage) []revier.ProgramStatus {
+	var records []json.RawMessage
+	if json.Unmarshal(raw, &records) != nil {
+		return nil
+	}
 	var out []revier.ProgramStatus
-	for _, r := range records {
+	for _, one := range records {
+		var r programStatus
+		if json.Unmarshal(one, &r) != nil {
+			continue
+		}
 		out = append(out, revier.ProgramStatus{
 			ID: r.ID, State: r.State, Kind: r.Kind, Progress: r.Progress, App: r.App, Title: r.Title, Msg: r.Msg,
 		})

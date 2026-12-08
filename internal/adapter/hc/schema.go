@@ -1,5 +1,7 @@
 package hc
 
+import "encoding/json"
+
 // The shapes below hold only the fields this host reads. hc's API only grows
 // within a protocol generation, so a field it adds is left alone by the
 // decode.
@@ -44,8 +46,11 @@ type terminal struct {
 	// Status is the root record its program reported with OSC 7501, and
 	// Records the records below it by their id. hc leaves out an empty field
 	// and sends null for none, so a missing and a null field are the same.
-	Status  *programStatus           `json:"status"`
-	Records map[string]programStatus `json:"records"`
+	// Both are decoded one record at a time in programStatusOf: a record in
+	// a shape this host does not read must not fail the listing of every
+	// terminal.
+	Status  json.RawMessage `json:"status"`
+	Records json.RawMessage `json:"records"`
 }
 
 // programStatus is one OSC 7501 record, its text decoded and its words the
