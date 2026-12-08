@@ -67,9 +67,9 @@ the agent list.
   exits [`7`](cli.md#exit-codes), so a `prompt && wait` chain stops there.
   When the agent exits instead, it says so and exits `1`.
 - `wait --until` takes a state, `idle`, `working`, `done`, `error` or
-  `blocked`, or `stopped`: any state but `working`, the turn stopped and the
-  agent did not exit. Claude Code reports
-  `working` while a background task its turn started still runs, so
+  `blocked`, or `stopped`: `idle`, `done`, `error` or `blocked`, the turn
+  stopped and the agent did not exit. `unknown` does not end it. Claude Code
+  reports `working` while a background task its turn started still runs, so
   `stopped` waits for that task to end too: give such a wait a `--timeout`,
   and read the screen when it runs out. A `--timeout` that
   runs out has its own [exit code](cli.md#exit-codes), so a script can tell a

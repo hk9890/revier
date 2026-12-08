@@ -121,8 +121,9 @@ func TestAgentRefusesWhatIsNotAnAgent(t *testing.T) {
 	}
 }
 
-// Each state is a wait of its own, and stopped is every state but working,
-// on the words of the Program Status Protocol. A word revier wrote before
+// Each state is a wait of its own, and stopped is idle, done, error or
+// blocked, on the words of the Program Status Protocol: neither working nor
+// unknown ends it. A word revier wrote before
 // is refused here: a script names its wait in this build's words.
 func TestUntil(t *testing.T) {
 	stopped, err := core.Until("stopped")
