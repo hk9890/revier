@@ -29,16 +29,6 @@ const Name = "program-status"
 // agent whose app name is not confirmed is left out until it is.
 var Apps = []string{"claude-code", "codex", "opencode", "qwen-code", "crush", "pi", "kimi-code", "goose", "mcode"}
 
-// words are the states of the protocol. A record of any other word is one
-// the protocol tells a terminal to ignore, so it counts as no record.
-var words = map[string]revier.Status{
-	"idle":    revier.StatusIdle,
-	"working": revier.StatusWorking,
-	"done":    revier.StatusDone,
-	"error":   revier.StatusError,
-	"blocked": revier.StatusBlocked,
-}
-
 // Probe reads the records of agent apps. Construct it with New.
 type Probe struct {
 	apps []string
@@ -71,26 +61,16 @@ func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentStat
 	if activity == "" {
 		activity = r.Title
 	}
+	status, _ := r.Status()
 	return revier.AgentState{
 		Harness:  r.App,
-		Status:   words[r.State],
+		Status:   status,
 		Activity: strings.Join(strings.Fields(plain.Text(activity)), " "),
 	}, nil
 }
 
 // record is the panel's most urgent record of an agent app in a word of the
-// protocol, the first of them in the panel's order on a tie.
+// protocol. A record in any other word counts as no record.
 func (p *Probe) record(panel revier.Panel) (revier.ProgramStatus, bool) {
-	var found revier.ProgramStatus
-	ok := false
-	for _, r := range panel.ProgramStatus {
-		status, known := words[r.State]
-		if !known || !slices.Contains(p.apps, r.App) {
-			continue
-		}
-		if !ok || status > words[found.State] {
-			found, ok = r, true
-		}
-	}
-	return found, ok
+	return revier.MostUrgent(panel.ProgramStatus, func(r revier.ProgramStatus) bool { return slices.Contains(p.apps, r.App) })
 }

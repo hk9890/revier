@@ -101,6 +101,20 @@ func TestSummaryCountsTheAgentsByState(t *testing.T) {
 	}
 }
 
+// A program that is no agent counts nowhere: terraform blocked on its yes
+// leaves every count as it was, while the survey lists it as a program.
+func TestSummaryCountsNoProgramThatIsNoAgent(t *testing.T) {
+	a := summaryApp(t, "")
+	before := summaryJSON(t, a, time.Now())
+	withTerraform(t, a)
+	if programs := a.core.Survey(t.Context(), a.projects).Views[0].Programs; len(programs) != 1 {
+		t.Fatalf("programs = %+v, want terraform", programs)
+	}
+	if after := summaryJSON(t, a, time.Now()); !jsonEqual(after, before) {
+		t.Errorf("summary --json with terraform = %v, want %v as without it", after, before)
+	}
+}
+
 // The panel's segments come with their levels, and the command runs in the
 // home directory.
 func TestSummaryCarriesThePanelStatus(t *testing.T) {

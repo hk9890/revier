@@ -109,6 +109,42 @@ type ProgramStatus struct {
 	Msg   string `json:"msg,omitempty"`
 }
 
+// protocolWords are the states of the Program Status Protocol. A record of
+// any other word, a former revier word included, is one the protocol tells a
+// terminal to ignore.
+var protocolWords = map[string]Status{
+	"idle":    StatusIdle,
+	"working": StatusWorking,
+	"done":    StatusDone,
+	"error":   StatusError,
+	"blocked": StatusBlocked,
+}
+
+// Status is the record's word as a Status, and false for a word the protocol
+// does not know.
+func (r ProgramStatus) Status() (Status, bool) {
+	s, ok := protocolWords[r.State]
+	return s, ok
+}
+
+// MostUrgent is the most urgent of the records that keep accepts and whose
+// word the protocol knows, the first of them in the given order on a tie.
+func MostUrgent(records []ProgramStatus, keep func(ProgramStatus) bool) (ProgramStatus, bool) {
+	var found ProgramStatus
+	var urgency Status
+	ok := false
+	for _, r := range records {
+		status, known := r.Status()
+		if !known || !keep(r) {
+			continue
+		}
+		if !ok || status > urgency {
+			found, urgency, ok = r, status, true
+		}
+	}
+	return found, ok
+}
+
 // PanelAgentVar is the panel variable that names the named agent an agent tab
 // runs. Every panel of the tab carries it, as OpenTab sets a tab's vars on
 // each; a tab holds one agent, so the tab's mark is its agent's. The default

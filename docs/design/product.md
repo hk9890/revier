@@ -107,6 +107,11 @@ prompt cache goes cold, because a prompt to a warm cache costs the least. It
 is a list of its own, not a mode of the project list, which would hide
 the projects it is for.
 
+A program that is no agent can report its state too: a tool run that waits for
+a yes, or a build that failed. The project's pane shows it on its panel, and no
+count, list or guard of agents holds it, because those answer which agent
+needs you, and a tool run is not one.
+
 A pane shows one agent's panel as the terminal draws it. No
 harness renders a running session for another process, and a transcript is one
 harness's format; the panel is what every harness draws. The mirror shows the

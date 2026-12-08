@@ -51,7 +51,7 @@ each over the column the rows count that state in.
 
 The pane's top line holds the project's name, which opens the project screen.
 Under it the pane shows the project's status, path, git URL and
-[tags](projects.md#tag-projects), then two sections:
+[tags](projects.md#tag-projects), then these sections:
 
 - **Targets**: each target, its key and its state, then each window you
   attached with `revier attach`.
@@ -59,6 +59,10 @@ Under it the pane shows the project's status, path, git URL and
   without the project. What the agent does wraps to as many lines as it
   needs, and the second line is left out when it would be empty. Under the
   list is the terminal of the selected agent, as it is now.
+- **Programs**: each panel that runs a program which is no agent and
+  reports its state with OSC 7501, such as `terraform  blocked  apply?`: the
+  program, its most urgent state and that state's message. A program counts
+  in no agent count. The section is left out when no such panel is open.
 
 When the pane holds more than the terminal shows, its last line says
 `↓ more`; scroll the pane to read the rest.

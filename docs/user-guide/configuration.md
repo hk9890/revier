@@ -654,7 +654,7 @@ With `program-status`:
 - A record is an agent's when its program is `claude-code`, `codex`,
   `opencode`, `qwen-code`, `crush`, `pi`, `kimi-code`, `goose`, `mcode`
   or a name in `apps`. Records of other programs, such as terraform, make no
-  agent.
+  agent: they show as a program on their panel.
 - When a panel holds several such records, the state is the most urgent
   one's.
 - A panel that no probe knows, with such a record, is an agent: its harness

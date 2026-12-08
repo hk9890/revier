@@ -452,7 +452,32 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 			m.alines = append(m.alines, lineSpan{start, lineNow()})
 		}
 	}
+
+	// A program that is no agent and reports its state, such as terraform
+	// waiting for a yes: it is listed for what it says, and counts nowhere.
+	if len(v.Programs) > 0 {
+		b.WriteString(heading(th, "Programs", w))
+		for _, p := range v.Programs {
+			b.WriteString(programRow(th, p, w) + "\n")
+		}
+	}
 	return b.String()
+}
+
+// programRow is one row of the pane's Programs, on the pane's grid: the
+// program, its state in the record's own word, and the record's message on
+// one line.
+func programRow(th theme.Theme, p revier.ProgramView, w int) string {
+	r := p.Status
+	name := r.App
+	if name == "" {
+		name = "program"
+	}
+	status, _ := r.Status()
+	lead := strings.Repeat(" ", detailLeadWidth)
+	head := gridHead(lead, th.ProjectName.Render(name), statusStyle(th, status).Render(statusGlyph(th, status)+" "+r.State), lipgloss.NewStyle())
+	msg := strings.Join(strings.Fields(plainText(r.Msg)), " ")
+	return clipTo(head+th.Path.Render(ellipsis(msg, gridRest(w))), w)
 }
 
 // heading opens a section of the pane: a blank line, then the title with a

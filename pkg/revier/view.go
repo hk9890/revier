@@ -27,6 +27,10 @@ type ProjectView struct {
 	Home    TargetRef    `json:"home,omitzero"`
 	Targets []TargetView `json:"targets"`
 	Agents  []AgentView  `json:"agents,omitempty"`
+	// Programs are the panels here that run no agent and carry a status
+	// their program reported, such as terraform waiting for a yes. A program
+	// is no agent, so it enters no count of agents.
+	Programs []ProgramView `json:"programs,omitempty"`
 }
 
 // Held reports whether anything on this machine holds the project: its home
@@ -79,6 +83,15 @@ type TargetView struct {
 	// Command is a target that runs a command and binds no instance: it has
 	// no Ref and no Host, and is available wherever it is not refused.
 	Command bool `json:"command,omitempty"`
+}
+
+// ProgramView is a panel that runs no agent, with the most urgent record its
+// programs reported (MostUrgent).
+type ProgramView struct {
+	Panel PanelID `json:"panel"`
+	// Ref is the instance holding the panel, as AgentView's.
+	Ref    TargetRef     `json:"ref,omitzero"`
+	Status ProgramStatus `json:"status"`
 }
 
 type AgentView struct {

@@ -1993,6 +1993,7 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 				a.Target = target
 				v.Agents = append(v.Agents, a)
 			}
+			v.Programs = append(v.Programs, c.programs(inst)...)
 		}
 	}
 	// A link's targets are panels running an ssh, and what the agent on the
@@ -2136,6 +2137,25 @@ func (c *Core) inspect(ctx context.Context, probed probeCache, inst revier.Insta
 		if probe, ok := c.agentProbe(panel); ok {
 			out = append(out, revier.AgentView{Panel: panel.ID, Ref: inst.Ref, State: c.statusOf(ctx, panel, probed.reads.read(ctx, probe, inst.Ref, panel))})
 		}
+	}
+	return out
+}
+
+// programs is each panel of inst that runs no agent and carries a record its
+// programs reported, with the most urgent one. A record names a program, not
+// always an agent: terraform and rsync send them too. Only a panel with a
+// record asks the probes whether it holds an agent.
+func (c *Core) programs(inst revier.Instance) []revier.ProgramView {
+	var out []revier.ProgramView
+	for _, panel := range inst.Panels {
+		r, ok := revier.MostUrgent(panel.ProgramStatus, func(revier.ProgramStatus) bool { return true })
+		if !ok {
+			continue
+		}
+		if _, agent := c.agentProbe(panel); agent {
+			continue
+		}
+		out = append(out, revier.ProgramView{Panel: panel.ID, Ref: inst.Ref, Status: r})
 	}
 	return out
 }

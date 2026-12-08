@@ -40,6 +40,10 @@ Each section is also the text of its release on the
   MiniMax Code then show their state with no probe, and Claude Code its state
   from its reports. Add another agent with `apps`. The default, `probe`, keeps
   the state as before.
+- **A program that is no agent shows the state it reports with OSC 7501.**
+  terraform waiting for its yes, or a build that failed, shows its state and
+  message under Programs in the TUI pane, and under `programs` in `revier
+  list --json`. It counts in no agent count.
 
 ## v0.35.0
 

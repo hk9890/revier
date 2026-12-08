@@ -145,7 +145,11 @@ urgent first, and the TUI sorts by that order:
 An agent that is `blocked`, `error` or `done` waits for you: its project sorts
 first, and the top bar counts it.
 
-A program that no probe knows is not an agent, and revier does not list it.
+A program that no probe knows is not an agent, and revier does not list it
+among the agents. When such a program reports its state with OSC 7501, as
+terraform does while it waits for its yes, the TUI pane shows that state
+under Programs, and `revier list --json` under `programs`. It counts
+nowhere: not in the top bar, the agent list or the shutdown check.
 revier reads [Claude Code](integrations/claude-code.md) with nothing to
 install. opencode is `unknown`. To read the state that many agents report
 to the terminal, opencode's too, see [Agents](agents.md#what-revier-sees). To
