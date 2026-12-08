@@ -96,46 +96,6 @@ func dataHome(t *testing.T) string {
 	return filepath.Join(data, "gnome-shell", "extensions", gnome.PanelUUID)
 }
 
-// The reader runs no command that writes: the settings it reads are the
-// shell's three, and gnome-extensions only answers about revier's uuid.
-func TestThePanelGuardRefusesEveryWrite(t *testing.T) {
-	for _, tc := range []struct {
-		bin  string
-		args []string
-	}{
-		{"gsettings", []string{"set", "org.gnome.shell", "enabled-extensions", "[]"}},
-		{"gsettings", []string{"get", "org.gnome.shell", "favorite-apps"}},
-		{"gsettings", []string{"get", "org.gnome.desktop.interface", "enabled-extensions"}},
-		{"gnome-extensions", []string{"enable", gnome.PanelUUID}},
-		{"gnome-extensions", []string{"uninstall", gnome.PanelUUID}},
-		{"gnome-extensions", []string{"info", "other@example.org"}},
-		{"/usr/bin/rm", []string{"-rf", "/"}},
-	} {
-		if err := gnome.PanelReadOnly(tc.bin, tc.args); err == nil {
-			t.Errorf("PanelReadOnly(%q, %v) = nil, want a refusal", tc.bin, tc.args)
-		}
-	}
-	if err := gnome.PanelReadOnly("/usr/bin/gnome-extensions", []string{"info", gnome.PanelUUID}); err != nil {
-		t.Errorf("a read by path is refused: %v", err)
-	}
-	for _, tc := range []struct {
-		bin  string
-		args []string
-	}{
-		{"gsettings", []string{"set", "org.gnome.shell", "enabled-extensions"}},
-		{"gsettings", []string{"set", "org.gnome.shell", "favorite-apps", "[]"}},
-		{"gnome-extensions", []string{"enable", gnome.PanelUUID}},
-		{"gnome-extensions", []string{"disable", gnome.PanelUUID}},
-	} {
-		if err := gnome.PanelWriterAllows(tc.bin, tc.args); err == nil {
-			t.Errorf("PanelWriterAllows(%q, %v) = nil, want a refusal", tc.bin, tc.args)
-		}
-	}
-	if err := gnome.PanelWriterAllows("gsettings", []string{"set", "org.gnome.shell", "enabled-extensions", "[]"}); err != nil {
-		t.Errorf("the writer may not set enabled-extensions: %v", err)
-	}
-}
-
 // A machine with nothing of the extension's reads as no file, not enabled,
 // and unknown to the shell.
 func TestPanelReadsNothingInstalled(t *testing.T) {

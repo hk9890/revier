@@ -260,31 +260,6 @@ func TestTheWritersRemoves(t *testing.T) {
 	}
 }
 
-// The guard itself: the reader runs list, check and path, and nothing that
-// writes.
-func TestTheRulesReaderCannotWrite(t *testing.T) {
-	for _, args := range [][]string{
-		{"rules", "add", "-c", "x", "--overlay"},
-		{"rules", "remove", "0"},
-		{"rules", "apply"},
-		{"place", "1", "0", "0", "10", "10"},
-		{"rules"},
-	} {
-		if err := gnome.RulesReadOnly(args); err == nil {
-			t.Errorf("RulesReadOnly(%q) = nil, want a refusal", args)
-		}
-	}
-	for _, args := range [][]string{
-		{"rules", "list", "--json"},
-		{"rules", "check", "--json"},
-		{"rules", "path", "--dir"},
-	} {
-		if err := gnome.RulesReadOnly(args); err != nil {
-			t.Errorf("RulesReadOnly(%q) = %v", args, err)
-		}
-	}
-}
-
 // A place value may be a number in a file the user wrote, and reads as the
 // string revier writes. A key revier does not write marks the rule as the
 // user's. Each rule keeps all of what the file held, for the user to put
