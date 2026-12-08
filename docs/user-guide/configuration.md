@@ -31,7 +31,7 @@ Which file can hold which table:
 | `[[status]]` at `rule-left`, `rule-right`, `panel` | yes | no | no |
 | `[[status]]` at `project-line`, `project` | yes, shared with local projects only | yes | yes |
 | `[[agent]]` | yes, shared with local projects only | yes, without `key` | no |
-| `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[action]]`, `[[probe]]`, `[[machine]]` | yes | no | no |
+| `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[action]]`, `[[probe]]`, `[agent_state]`, `[[machine]]` | yes | no | no |
 
 - revier ignores an unknown key, and a table in a file that does not take it.
   `revier doctor` reports only a `[[status]]` at a rule place or at
@@ -42,7 +42,7 @@ Which file can hold which table:
   screen (alt+e), the config screen (alt+c) and the remote screen (alt+r) also
   write these files. They keep your comments.
 - Every TUI reads the files again when it gets the focus; the popup, when
-  you raise it. After you change `[ui]`, `[hosts]` or `[[probe]]` by hand,
+  you raise it. After you change `[ui]`, `[hosts]`, `[[probe]]` or `[agent_state]` by hand,
   restart the TUI.
 
 ## Project file

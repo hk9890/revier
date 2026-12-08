@@ -31,10 +31,8 @@ later and under hc:
 | Goose | 1.56.0 |
 | MiniMax Code | 0.7.2 |
 
-An agent without its own probe shows in the agent list once it sends its
-first report. Claude Code keeps its conversation, its resume and its last
-answer. An agent that sends no report keeps the state its probe reads. Add
-another agent that sends the reports with `apps`.
+What each agent keeps, and how to add another one:
+[`[agent_state]`](configuration.md#agent_state).
 Inside tmux, most agents send no report.
 
 ## Drive an agent from a script
