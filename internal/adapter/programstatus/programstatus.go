@@ -21,8 +21,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// Name is the probe's name, and the harness a session records for an agent
-// this probe claims.
+// Name is the probe's name. The harness of an agent it claims is the app its
+// record names.
 const Name = "program-status"
 
 // Apps are the app names of the coding agents that send the records. An

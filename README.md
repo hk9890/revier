@@ -86,7 +86,10 @@ Early, but usable. Linux only.
   works through hc.
 - **Desktop:** GNOME, for window targets, desktop keys and the top-bar button.
 - **Agents:** Claude Code 2.1.212 or newer reports its state; opencode reports
-  none. An external probe adds any other tool.
+  none unless `[agent_state] source` is `program-status` ([What revier
+  sees](docs/user-guide/agents.md#what-revier-sees)). With it, Codex, opencode,
+  Qwen Code, Crush, Pi, Kimi Code, Goose and MiniMax Code report their state
+  over OSC 7501. An external probe adds any other tool.
 - **Commands:** every command in the
   [command line reference](docs/user-guide/cli.md).
 

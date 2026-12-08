@@ -9,8 +9,8 @@ A probe reads each agent panel and reports one of six
 [states](concepts.md#agents): `blocked`, `error`, `done`, `working`, `idle`
 or `unknown`.
 Claude Code reports every state, its conversation and its last answer; see
-[Claude Code](integrations/claude-code.md). opencode is always `unknown`; see
-[opencode](integrations/opencode.md). For any other agent, write a probe:
+[Claude Code](integrations/claude-code.md). opencode is `unknown` unless it
+reports its state (see below); see [opencode](integrations/opencode.md). For any other agent, write a probe:
 [Agent probes](extending/probes.md).
 
 Many agents also report their state to the terminal with OSC 7501. To take
