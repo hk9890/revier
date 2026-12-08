@@ -180,14 +180,48 @@ func panelOf(t terminal) revier.Panel {
 		delete(vars, label)
 	}
 	return revier.Panel{
-		ID:      revier.PanelID(t.Address),
-		Kind:    kindOf(command),
-		Title:   t.Title,
-		Vars:    vars,
-		Tab:     t.Labels[tabLabel],
-		PID:     pid,
-		Command: command,
-		Dir:     dir,
+		ID:            revier.PanelID(t.Address),
+		Kind:          kindOf(command),
+		Title:         t.Title,
+		Vars:          vars,
+		Tab:           t.Labels[tabLabel],
+		PID:           pid,
+		Command:       command,
+		Dir:           dir,
+		ProgramStatus: programStatusOf(t),
+	}
+}
+
+// programStatusOf is the terminal's records as the panel carries them: the
+// root first, with the id "", then the others in the order of their ids. A
+// record that names no app has the app of the nearest record above it, as
+// the protocol says and kitty reports it; hc keeps each as it was sent.
+func programStatusOf(t terminal) []revier.ProgramStatus {
+	records := maps.Clone(t.Records)
+	if t.Status != nil {
+		if records == nil {
+			records = map[string]programStatus{}
+		}
+		records[""] = *t.Status
+	}
+	var out []revier.ProgramStatus
+	for _, id := range slices.Sorted(maps.Keys(records)) {
+		r := records[id]
+		out = append(out, revier.ProgramStatus{
+			ID: id, State: r.State, Kind: r.Kind, Progress: r.Progress, App: appOf(records, id), Title: r.Title, Msg: r.Msg,
+		})
+	}
+	return out
+}
+
+// appOf is the app the record id names, else that of the nearest record
+// above it that names one.
+func appOf(records map[string]programStatus, id string) string {
+	for {
+		if app := records[id].App; app != "" || id == "" {
+			return app
+		}
+		id = id[:max(strings.LastIndex(id, "/"), 0)]
 	}
 }
 

@@ -6,10 +6,12 @@ package hc_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -82,6 +84,30 @@ func TestInstancesAfterOpenNameEachPanelsProcess(t *testing.T) {
 	}
 	if shell.Kind != revier.PanelShell || shell.Vars["revier_target"] != "home" {
 		t.Errorf("shell = %+v, want the core's shell with its var", shell)
+	}
+}
+
+// What a program reports with OSC 7501 reaches its panel: the root record
+// with its text decoded, and a record below it with the root's app.
+func TestInstancesCarryTheRecordsAProgramReported(t *testing.T) {
+	h, c := world(t), ctx(t)
+	report := `printf '\033]7501;state=blocked:kind=permission:app=demo:progress=40:title=R3LDtsOfZQ==\033\\'; ` +
+		`printf '\033]7501;id=build/step:state=working\033\\'; exec sleep 30`
+	if _, err := h.Open(c, revier.Realization{Name: "status", Launch: []string{"sh", "-c", report}}); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+
+	got := waitFor(t, h, func(in []revier.Instance) bool {
+		return len(in) == 1 && len(in[0].Panels) == 1 && len(in[0].Panels[0].ProgramStatus) == 2
+	})
+	forty := 40
+	want := []revier.ProgramStatus{
+		{ID: "", State: "blocked", Kind: "permission", Progress: &forty, App: "demo", Title: "Größe"},
+		{ID: "build/step", State: "working", App: "demo"},
+	}
+	if records := got[0].Panels[0].ProgramStatus; !reflect.DeepEqual(records, want) {
+		line, _ := json.Marshal(records)
+		t.Errorf("records = %s, want the blocked root and the working child", line)
 	}
 }
 

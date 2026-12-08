@@ -41,6 +41,22 @@ type terminal struct {
 	// FinishedMS is when its program ended, in ms since the epoch; 0 while
 	// it runs.
 	FinishedMS int64 `json:"finished_ms"`
+	// Status is the root record its program reported with OSC 7501, and
+	// Records the records below it by their id. hc leaves out an empty field
+	// and sends null for none, so a missing and a null field are the same.
+	Status  *programStatus           `json:"status"`
+	Records map[string]programStatus `json:"records"`
+}
+
+// programStatus is one OSC 7501 record, its text decoded and its words the
+// program's own: hc translates nothing.
+type programStatus struct {
+	State    string `json:"state"`
+	Kind     string `json:"kind"`
+	Progress *int   `json:"progress"`
+	App      string `json:"app"`
+	Title    string `json:"title"`
+	Msg      string `json:"msg"`
 }
 
 // foreground is what runs in a terminal now: its foreground process group's

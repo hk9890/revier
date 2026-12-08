@@ -71,6 +71,40 @@ type Panel struct {
 	// empty on a runtime that reports none. It can name a directory that was
 	// removed since.
 	Dir string `json:"dir,omitempty"`
+
+	// ProgramStatus is what the programs in the panel reported of themselves
+	// with OSC 7501, as the runtime keeps it, and empty on a runtime that
+	// keeps none. A record names a program, not always an agent, so the host
+	// passes the records on unread: whether a program is an agent is a
+	// probe's to say (decisions/0119).
+	ProgramStatus []ProgramStatus `json:"program_status,omitempty"`
+}
+
+// ProgramStatus is one record of the Program Status Protocol, OSC 7501: what
+// one program, or one part of it, says it is doing. The words are the
+// program's own. State is idle, working, done, blocked or error in the
+// protocol, and a word it adds later arrives as it is.
+type ProgramStatus struct {
+	// ID is the record's path, its segments split by "/". The root record's
+	// is "".
+	ID    string `json:"id"`
+	State string `json:"state"`
+
+	// Kind is what a blocked program waits for: permission, question or
+	// auth.
+	Kind string `json:"kind,omitempty"`
+
+	// Progress is the share of the work done, 0 to 100, and nil when the
+	// record carries none.
+	Progress *int `json:"progress,omitempty"`
+
+	// App names the program that sent the record, such as claude-code. A
+	// record without one has the app of the nearest record above it.
+	App string `json:"app,omitempty"`
+
+	// Title and Msg are the record's text, decoded.
+	Title string `json:"title,omitempty"`
+	Msg   string `json:"msg,omitempty"`
 }
 
 // PanelAgentVar is the panel variable that names the named agent an agent tab

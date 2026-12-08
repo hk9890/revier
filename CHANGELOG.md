@@ -6,6 +6,15 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## Unreleased
+
+- **Action required: a probe reads a program's OSC 7501 state from
+  `program_status`, not from `vars.kitty_program_status`.** The var is
+  removed. `program_status` is a list of records, not a JSON string, so drop
+  the `fromjson` from a probe that read the var.
+- **A probe gets the OSC 7501 records under hc too.** Before, it got them
+  only under kitty.
+
 ## v0.35.0
 
 - **Action required: `revier setup install` now adds a button to the GNOME

@@ -44,6 +44,39 @@ func TestInspectRoundTrip(t *testing.T) {
 	}
 }
 
+// A probe reads a panel's OSC 7501 records as program_status, the same on
+// every runtime: the records of a kitty panel, whose progress kitty may give
+// as none, and of an hc panel, with a record below the root.
+func TestAProbeReadsThePanelsProgramStatus(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq is not installed; the probe runs it")
+	}
+	path := script(t, `jq -c '{status: "idle", activity: (.program_status | tojson)}'`)
+	forty := 40
+	panels := map[string]struct {
+		records []revier.ProgramStatus
+		want    string
+	}{
+		"kitty": {
+			[]revier.ProgramStatus{{State: "blocked", Kind: "permission", App: "dtop", Msg: "deploy?"}},
+			`[{"id":"","state":"blocked","kind":"permission","app":"dtop","msg":"deploy?"}]`,
+		},
+		"hc": {
+			[]revier.ProgramStatus{{State: "blocked", Kind: "permission", App: "codex"}, {ID: "startup/trust", State: "working", Progress: &forty, App: "codex"}},
+			`[{"id":"","state":"blocked","kind":"permission","app":"codex"},{"id":"startup/trust","state":"working","progress":40,"app":"codex"}]`,
+		},
+	}
+	for name, c := range panels {
+		got, err := execprobe.New("dtop", path).Inspect(t.Context(), revier.Panel{ID: "3", Command: []string{"dtop"}, ProgramStatus: c.records})
+		if err != nil {
+			t.Fatalf("%s: Inspect: %v", name, err)
+		}
+		if got.Activity != c.want {
+			t.Errorf("%s: the probe read %s, want %s", name, got.Activity, c.want)
+		}
+	}
+}
+
 // Every failure mode is an error, never a state: the core maps it to unknown.
 func TestInspectFailures(t *testing.T) {
 	cases := map[string]string{

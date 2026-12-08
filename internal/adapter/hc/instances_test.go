@@ -4,9 +4,11 @@
 package hc_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -83,6 +85,41 @@ func TestInstancesGroupTheTerminalsByTheirInstanceLabel(t *testing.T) {
 	if named, bare := got[1], got[2]; named.Title != "scratch" || named.Ref.ID != "core1/t3" ||
 		bare.Title != "t4" || bare.Ref.ID != "core1/t4" || len(bare.Panels) != 1 || bare.Panels[0].ID != "t4" {
 		t.Errorf("by hand = %+v and %+v, want t3 titled by its name and t4 by its address", named, bare)
+	}
+}
+
+// A terminal's OSC 7501 records reach its panel unread: the root record as
+// the id "", then each record below it. A child that names no app has its
+// parent's, as kitty reports it. A terminal whose program reported nothing,
+// with no fields or null ones, carries none.
+func TestAPanelCarriesItsTerminalsProgramStatus(t *testing.T) {
+	c, sock := newCore(t)
+	c.add(&fakeTerminal{Address: "t1", State: "live", Argv: []string{"codex"},
+		Status:  json.RawMessage(`{"state": "blocked", "kind": "permission", "app": "codex", "title": "Größe", "msg": "deploy?"}`),
+		Records: json.RawMessage(`{"startup/trust": {"state": "working", "progress": 40}}`)})
+	c.add(&fakeTerminal{Address: "t2", State: "live", Argv: []string{"sh"}})
+	c.add(&fakeTerminal{Address: "t3", State: "live", Argv: []string{"sh"}, Status: json.RawMessage(`null`), Records: json.RawMessage(`null`)})
+
+	got, err := (&hc.Host{Socket: sock}).Instances(t.Context())
+	if err != nil {
+		t.Fatalf("Instances: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d instances, want t1, t2 and t3", len(got))
+	}
+	forty := 40
+	want := []revier.ProgramStatus{
+		{ID: "", State: "blocked", Kind: "permission", App: "codex", Title: "Größe", Msg: "deploy?"},
+		{ID: "startup/trust", State: "working", Progress: &forty, App: "codex"},
+	}
+	if records := got[0].Panels[0].ProgramStatus; !reflect.DeepEqual(records, want) {
+		line, _ := json.Marshal(records)
+		t.Errorf("t1 records = %s, want the blocked root and the working child", line)
+	}
+	for _, in := range got[1:] {
+		if records := in.Panels[0].ProgramStatus; records != nil {
+			t.Errorf("%s records = %+v, want none", in.Panels[0].ID, records)
+		}
 	}
 }
 

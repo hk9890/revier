@@ -46,16 +46,26 @@ file order, then the others.
 | `pid`, `command` | no | The panel's foreground process. |
 | `tab` | no | The panel's tab. |
 | `dir` | no | The panel's working directory. |
+| `program_status` | no | The records the panel's programs reported with OSC 7501. |
 
-With the kitty runtime and kitty 0.50 or later, `vars` has
-`kitty_program_status` when a program in the window reported its state with
-OSC 7501: kitty's `program_status` list, as one JSON string. Under hc it is
-not there. Any program can send a record, and one program can keep several,
-so pick the records by `app` and take the most urgent. This prints dtop's
-state, `blocked` or `error` before the others, or an empty line:
+`program_status` is there when a program in the panel reported its state with
+OSC 7501, under hc and under kitty 0.50 or later. Each record has:
+
+| Field | Always there | Meaning |
+|---|---|---|
+| `id` | yes | The record's path; `""` is the program's main record. |
+| `state` | yes | The program's word: `idle`, `working`, `done`, `blocked` or `error`. |
+| `kind` | no | What a `blocked` program waits for: `permission`, `question` or `auth`. |
+| `progress` | no | How much of the work is done, 0 to 100. |
+| `app` | no | The program that sent it, such as `codex`. |
+| `title`, `msg` | no | The program's text. |
+
+Any program can send a record, and one program can keep several, so pick the
+records by `app` and take the most urgent. This prints dtop's state, `blocked`
+or `error` before the others, or an empty line:
 
 ```sh
-jq -r '.vars.kitty_program_status // "[]" | fromjson | map(select(.app == "dtop"))
+jq -r '.program_status // [] | map(select(.app == "dtop"))
   | (map(select(.state == "blocked" or .state == "error")) + .)[0].state // ""'
 ```
 
