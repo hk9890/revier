@@ -10,6 +10,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -121,7 +122,7 @@ func saidBy(p *listingProbe, n int) {
 // agent held. The next walk that reads the probe in time writes one recovered
 // line for it.
 func TestDetailsCutByTheirDeadlineLogItOncePerProbe(t *testing.T) {
-	logged := captureLog(t)
+	logged := testenv.CaptureLog(t)
 	probe := &listingProbe{FakeDetailedProbe: hosttest.NewDetailedProbe("claude", "claude"), slow: true}
 	saidBy(probe, 4)
 	c, _, agents := detailWorld(t, probe, 4)
@@ -164,7 +165,7 @@ func TestDetailsCutByTheirDeadlineLogItOncePerProbe(t *testing.T) {
 // for a cause of its own is logged as its own: neither cuts the probe, and
 // the reads after them, which need no ctx, still answer.
 func TestDetailsReadOnPastTheDeadlineWhileReadsAnswer(t *testing.T) {
-	logged := captureLog(t)
+	logged := testenv.CaptureLog(t)
 	probe := &listingProbe{FakeDetailedProbe: hosttest.NewDetailedProbe("claude", "claude"), late: true, broken: "2"}
 	saidBy(probe, 4)
 	c, _, agents := detailWorld(t, probe, 4)
@@ -197,7 +198,7 @@ func TestDetailsReadOnPastTheDeadlineWhileReadsAnswer(t *testing.T) {
 // A probe whose listing is not there yet leaves its agents unread: the walk
 // says it is not complete, logs no failure, and writes no "recovered" line.
 func TestDetailsOfAProbeWithNoListingYetAreNotComplete(t *testing.T) {
-	logged := captureLog(t)
+	logged := testenv.CaptureLog(t)
 	probe := hosttest.NewDetailedProbe("claude", "claude")
 	probe.Said["1"] = revier.AgentDetail{Message: "said"}
 	c, _, agents := detailWorld(t, probe, 1)
@@ -222,7 +223,7 @@ func TestDetailsOfAProbeWithNoListingYetAreNotComplete(t *testing.T) {
 
 // A read cut by its deadline leaves the walk not complete.
 func TestDetailsCutByTheirDeadlineAreNotComplete(t *testing.T) {
-	captureLog(t)
+	testenv.CaptureLog(t)
 	probe := &listingProbe{FakeDetailedProbe: hosttest.NewDetailedProbe("claude", "claude"), slow: true}
 	c, _, agents := detailWorld(t, probe, 2)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,10 +74,7 @@ func TestEnsureWithoutGitURLNamesTheField(t *testing.T) {
 // footer names a failed clone alone and leaves why to the log, and its detail
 // pane says why.
 func TestEnsureLogsAFailureBeforeGitRuns(t *testing.T) {
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := testenv.CaptureLog(t)
 	file := filepath.Join(t.TempDir(), "demo")
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -96,10 +92,7 @@ func TestEnsureLogsAFailureBeforeGitRuns(t *testing.T) {
 // cancel, not as an error line of the clone.
 func TestEnsureLogsACancelledCloneAsACancel(t *testing.T) {
 	testenv.NoTools(t)
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := testenv.CaptureLog(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	p := revier.Project{Name: "demo", Path: filepath.Join(t.TempDir(), "demo"), GitURL: "/srv/git/demo.git"}

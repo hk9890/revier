@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"flag"
 	"io"
-	"log/slog"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 // `revier help` names every command the dispatch accepts, and a family's own
@@ -91,10 +92,7 @@ func TestADoctorThatFoundProblemsIsLoggedAsItsOutcome(t *testing.T) {
 		t.Errorf("outcome = %d, %v; want 1, silent", status, say)
 	}
 
-	var b bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&b, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	b := testenv.CaptureLog(t)
 	logCommand(time.Now(), []string{"doctor"}, found, 1)
 
 	var line map[string]any

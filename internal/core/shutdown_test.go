@@ -3,10 +3,8 @@
 package core_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log/slog"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -16,6 +14,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/record"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -1110,10 +1109,7 @@ func twoHomes(t *testing.T) (*core.Core, *hosttest.FakeRuntime, []core.Project, 
 func TestAShutdownCountsAnInstanceItsPlanDidNotNameAsOpen(t *testing.T) {
 	for _, force := range []bool{false, true} {
 		c, rt, projects, second := twoHomes(t)
-		var logged bytes.Buffer
-		was := slog.Default()
-		slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
-		t.Cleanup(func() { slog.SetDefault(was) })
+		logged := testenv.CaptureLog(t)
 		plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 		if len(plan) != 1 {
 			t.Fatalf("plan = %+v, want one step", plan)
@@ -1133,8 +1129,8 @@ func TestAShutdownCountsAnInstanceItsPlanDidNotNameAsOpen(t *testing.T) {
 			t.Errorf("force %v: closed %v, want the planned step alone", force, rt.Closed)
 		}
 		line := logged.String()
-		if strings.Count(line, "shutdown: instance left open") != 1 || !strings.Contains(line, "level=WARN") ||
-			!strings.Contains(line, "project=demo") || !strings.Contains(line, "target=home") || !strings.Contains(line, second.ID) {
+		if strings.Count(line, `"msg":"shutdown: instance left open"`) != 1 || !strings.Contains(line, `"level":"WARN"`) ||
+			!strings.Contains(line, `"project":"demo"`) || !strings.Contains(line, `"target":"home"`) || !strings.Contains(line, second.ID) {
 			t.Errorf("force %v: log = %q, want one WARN naming project, target and ref", force, line)
 		}
 	}

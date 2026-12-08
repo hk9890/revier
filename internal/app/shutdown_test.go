@@ -1,17 +1,16 @@
 package app_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 
 	"github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/core"
@@ -381,10 +380,7 @@ func TestAFullShutdownCancelledDuringItsSaveRecordsNothing(t *testing.T) {
 	defer cancel()
 	req := fullShutdown(c, t.TempDir(), c.ShutdownPlan(report, "", core.ShutdownAll), projects)
 	req.Saved = func(app.Saved) { cancel() }
-	var logged bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logged := testenv.CaptureLog(t)
 
 	res, err := app.Close(ctx, req)
 	if err != nil || len(res.Closed) != 0 || shutDownOnRecord(c) || len(rt.Closed) != 0 {

@@ -12,6 +12,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -43,7 +44,7 @@ func TestActivateWaitingWritesTheLaunchThenTheLanding(t *testing.T) {
 // that one aside: its window is bound as a late launch's when it comes.
 func TestALaunchOverAPendingOneOfAnotherTargetSaysItSetItAside(t *testing.T) {
 	shortBindWait(t)
-	logged := captureLog(t)
+	logged := testenv.CaptureLog(t)
 	l := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "other", Target: "editor", At: time.Now()}}}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: l}
 
@@ -63,7 +64,7 @@ func TestALaunchOverAPendingOneOfAnotherTargetSaysItSetItAside(t *testing.T) {
 // says which window is its.
 func TestALaunchOverAPendingActionSaysItReplacedIt(t *testing.T) {
 	shortBindWait(t)
-	logged := captureLog(t)
+	logged := testenv.CaptureLog(t)
 	l := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "other", At: time.Now()}}}
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: l}
 
@@ -151,7 +152,7 @@ func TestSettlePrunesClaimsAndExpires(t *testing.T) {
 // A binding a survey drops is a line: a later open of its target otherwise
 // has nothing that says why its window was not raised.
 func TestSettleLogsTheBindingItDrops(t *testing.T) {
-	logged := captureLog(t)
+	logged := testenv.CaptureLog(t)
 	gone := revier.TargetRef{Host: "wm", ID: "99"}
 	l := &hosttest.FakeLedger{}
 	l.Stored.Bind("revier", "editor", gone)

@@ -4,13 +4,15 @@
 // extension `revier setup` writes. A package whose code reaches any of them calls Run from its
 // TestMain; see docs/TESTING.md. NoTools keeps one test off the tools on the
 // PATH, and NoServiceManager off the user's service manager. ShortName names
-// a live test's socket.
+// a live test's socket. CaptureLog gives a test the lines it logs.
 package testenv
 
 import (
+	"bytes"
 	"fmt"
 	"hash/fnv"
 	"io/fs"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,6 +84,18 @@ func NoServiceManager(t *testing.T, run string) {
 func NoTools(t *testing.T) {
 	t.Helper()
 	t.Setenv("PATH", t.TempDir())
+}
+
+// CaptureLog sends the default logger's lines, as JSON at Info and above, to
+// the buffer it returns until the test ends. It sets the process-wide
+// default, so a test that calls it must not run in parallel.
+func CaptureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logged bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return &logged
 }
 
 // ShortName is at most 32 of the test name's letters and digits, enough to

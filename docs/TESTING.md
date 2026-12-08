@@ -85,6 +85,10 @@ host maintained for nobody.
     probes this machine and writes its desktop keys.
 - Call `testenv.NoTools(t)` in a test that must start no tool, such as git or
   mise, rather than setting PATH inline.
+- Call `testenv.CaptureLog(t)` in a test that reads what it logs, and assert
+  on its JSON lines, rather than setting the default logger inline. Install a
+  handler of the test's own only when it needs one, as
+  `TestSummaryLogsThePanelStatusAlone` in `cmd/revier` does.
 - Give a new test the context `t.Context()` returns, not
   `context.Background()`.
 - Give a `t.Cleanup` function its own context: `t.Context()` is cancelled

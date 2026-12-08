@@ -10,6 +10,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -78,7 +79,7 @@ func surveyed(t *testing.T, ctx context.Context, c *core.Core, projects []core.P
 // in one cut survey on a loaded machine. The next survey that reads the probe
 // in time writes one recovered line for it, and none per agent.
 func TestASurveyCutByItsDeadlineLogsItOncePerProbe(t *testing.T) {
-	logged := captureLog(t)
+	logged := testenv.CaptureLog(t)
 	c, probe, projects := twoProjects(t, "cutsurvey")
 	probe.slow = true
 
@@ -115,7 +116,7 @@ func TestASurveyCutByItsDeadlineLogsItOncePerProbe(t *testing.T) {
 // read failed writes no recovered line. The next survey that reads in time
 // writes one recovered line for the probe, and none per agent.
 func TestASurveyLogsAFailureEveryReadSharesOncePerProbe(t *testing.T) {
-	logged := captureLog(t)
+	logged := testenv.CaptureLog(t)
 	c, probe, projects := twoProjects(t, "broken")
 
 	probe.broken = true
@@ -141,7 +142,7 @@ func TestASurveyLogsAFailureEveryReadSharesOncePerProbe(t *testing.T) {
 // its ref and panel, also where another panel shares the text: only the
 // panel says which agent failed. They write no line for the probe.
 func TestASurveyLogsFailuresThatDifferForTheirPanels(t *testing.T) {
-	logged := captureLog(t)
+	logged := testenv.CaptureLog(t)
 	c, probe, projects := twoProjects(t, "split")
 
 	probe.split = true
@@ -163,7 +164,7 @@ func TestASurveyLogsFailuresThatDifferForTheirPanels(t *testing.T) {
 // A read that fails for a cause of its own while others succeed is the line
 // of its panel, with its ref and panel, and writes no line for the probe.
 func TestASurveyLogsAFailureOfOnePanelForThatPanel(t *testing.T) {
-	logged := captureLog(t)
+	logged := testenv.CaptureLog(t)
 	c, probe, projects := twoProjects(t, "alone")
 
 	probe.alone = "2"
@@ -184,7 +185,7 @@ func TestASurveyLogsAFailureOfOnePanelForThatPanel(t *testing.T) {
 // Resolving an agent's address reads its panels in one walk too: a cut there
 // is one WARN for the probe, not one per agent.
 func TestAnAgentAddressCutByItsDeadlineLogsItOncePerProbe(t *testing.T) {
-	logged := captureLog(t)
+	logged := testenv.CaptureLog(t)
 	c, probe, projects := twoProjects(t, "cutaddress")
 	probe.slow = true
 
