@@ -160,9 +160,6 @@ func TestAgentCloseRefusesAPanelThatRunsNoAgent(t *testing.T) {
 	}
 }
 
-// testPoll is how often the core of shellTab reads an agent again.
-const testPoll = 10 * time.Millisecond
-
 // shellTab is demo's home workspace on a fake runtime, holding panel 1, a
 // shell, as the agent panel of a new tab is until its harness has started.
 // open makes the app on it, for agentWait. Its core reads every testPoll.

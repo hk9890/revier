@@ -94,6 +94,7 @@ const (
 	dialogResume
 	dialogLogs
 	dialogFilter
+	dialogPause
 )
 
 // hasRows reports a screen whose body is list rows: what a click selects and
@@ -170,6 +171,9 @@ type Model struct {
 	ctarget   revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
 	dialog    dialog             // the screen standing over the surface
 	shut      shutdown           // the shutdown wizard, while it is up
+	pause     pauseScreen        // the pause screen's rows
+	paused    bool               // whether the state holds a pause, which each survey tends
+	tending   bool               // whether a tend is out
 	resume    resumeScreen       // the start dialog, while it is up (resume.go)
 	width     int
 	height    int
@@ -989,7 +993,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
 		}
-		seen := m.observe(nil)
+		if m.dialog == dialogPause && !m.paused {
+			// No pause to tend: the rows are the working agents it could
+			// not ask, as this survey finds them.
+			m.pause.rows = m.core.PauseRows(msg.report)
+		}
+		seen := tea.Batch(m.observe(nil), m.tend(msg.report))
 		// The desktop hid the popup while it had no focus: it stops
 		// surveying, as after Esc.
 		if msg.look == m.look && m.blurred && m.takesHide() && msg.report.PopupMinimized() {
@@ -1224,6 +1233,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.asked(msg)
 	case checkedMsg:
 		return m.checked(msg)
+	case pausedMsg:
+		return m.pausedAnswer(msg)
+	case tendedMsg:
+		return m.tended(msg)
 	case savedMsg:
 		return m.saved(msg)
 	case restoredMsg:
@@ -1316,6 +1329,7 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 func (m *Model) keep(st *state.State) {
 	m.attached, m.bound, m.pending, m.late = st.Attached, st.Bound, st.Launch, st.Late
 	m.onRecord = st.ShutDown != nil
+	m.paused = len(st.Paused) > 0
 	if m.onRecord {
 		// The shutdown took what was last seen off the disk, so the next
 		// survey after it ends writes again, also when it sees the same set.
@@ -1459,6 +1473,8 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.sessionsKey(msg)
 	case dialogShutdown:
 		return m.shutdownKey(msg)
+	case dialogPause:
+		return m.pauseKeyPress(msg)
 	case dialogResume:
 		return m.resumeKey(msg)
 	case dialogLogs:

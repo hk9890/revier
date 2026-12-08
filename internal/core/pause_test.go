@@ -1,0 +1,225 @@
+package core_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/pkg/revier"
+)
+
+// pausePanel is an agent panel in the state its title names, holding the
+// conversation session, in a process of the pid.
+func pausePanel(id, title, session string, pid int) revier.Panel {
+	p := agentPanel(id, "agent "+title)
+	p.PID = pid
+	if session != "" {
+		p.Vars = map[string]string{"session": session}
+	}
+	return p
+}
+
+// pauseCore is the project's home workspace with the panels, read by a probe
+// that reads a prompt while it works, over a ledger of its own.
+func pauseCore(panels ...revier.Panel) (*core.Core, *hosttest.FakeRuntime, *hosttest.FakeLedger, revier.TargetRef) {
+	rt := hosttest.NewRuntime("rt")
+	ref := rt.Add("session:revier", "kitty", panels...)
+	l := &hosttest.FakeLedger{}
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: true}}, Ledger: l, Poll: time.Millisecond}
+	return c, rt, l, ref
+}
+
+// prompts is each prompt typed, by panel, the Enters left out.
+func prompts(rt *hosttest.FakeRuntime) map[revier.PanelID][]string {
+	out := map[revier.PanelID][]string{}
+	for _, s := range rt.Sent {
+		if s.Text != "\r" {
+			out[s.Panel] = append(out[s.Panel], s.Text)
+		}
+	}
+	return out
+}
+
+func phases(rows []core.PauseRow) map[revier.SessionID]core.PausePhase {
+	out := map[revier.SessionID]core.PausePhase{}
+	for _, r := range rows {
+		out[r.Session] = r.Phase
+	}
+	return out
+}
+
+func pausedOf(l *hosttest.FakeLedger) map[revier.SessionID]state.Paused {
+	out := map[revier.SessionID]state.Paused{}
+	for _, p := range l.State().Paused {
+		out[p.Session] = p
+	}
+	return out
+}
+
+// A pause asks each working agent to stop, once, records an agent that waits
+// for the human to be asked later, and leaves an agent at rest alone: a
+// shutdown ends no turn of it.
+func TestPauseAsksEachWorkingAgentOnce(t *testing.T) {
+	c, rt, l, _ := pauseCore(pausePanel("1", "busy", "s1", 11), pausePanel("2", "ask", "s2", 12), pausePanel("3", "idle", "s3", 13))
+	p := prepared(t, project())
+
+	rows := c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+
+	if got := prompts(rt); !slices.Equal(got["1"], []string{core.StopPrompt}) || len(got) != 1 {
+		t.Errorf("prompts = %v, want the stop prompt in panel 1 alone", got)
+	}
+	paused := pausedOf(l)
+	if len(paused) != 2 || !paused["s1"].Asked || paused["s2"].Asked {
+		t.Errorf("paused = %+v, want s1 asked and s2 recorded unasked", paused)
+	}
+	if got := phases(rows); got["s1"] != core.PauseStopping || got["s2"] != core.PauseBlocked || len(got) != 2 {
+		t.Errorf("phases = %v, want s1 stopping and s2 blocked", got)
+	}
+	if core.Ready(rows) {
+		t.Error("Ready with an agent working, want not")
+	}
+
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); len(got["1"]) != 1 {
+		t.Errorf("prompts to panel 1 after a second pause = %v, want one", got["1"])
+	}
+}
+
+// An agent that waited for the human is asked once it works again, in the
+// process the pause found it in.
+func TestTendAsksABlockedAgentOnceItWorks(t *testing.T) {
+	c, rt, l, _ := pauseCore(pausePanel("2", "ask", "s2", 12))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+
+	c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); len(got) != 0 {
+		t.Fatalf("prompts while blocked = %v, want none", got)
+	}
+	rt.Retitle("2", "agent busy")
+	c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); !slices.Equal(got["2"], []string{core.StopPrompt}) || !pausedOf(l)["s2"].Asked {
+		t.Errorf("prompts = %v, paused %+v; want the stop prompt once it works", got, pausedOf(l))
+	}
+}
+
+// Every agent stopped, at rest or done, holds no shutdown back.
+func TestPauseIsReadyOnceEveryAgentStopped(t *testing.T) {
+	c, rt, _, _ := pauseCore(pausePanel("1", "busy", "s1", 11))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+
+	rt.Retitle("1", "agent done")
+	rows := c.PauseRows(c.Survey(t.Context(), []core.Project{p}))
+	if got := phases(rows); got["s1"] != core.PauseStopped || !core.Ready(rows) {
+		t.Errorf("phases = %v, ready %v; want s1 stopped and ready", got, core.Ready(rows))
+	}
+}
+
+// A working agent the pause cannot ask is named, with the reason, and holds
+// the shutdown back: no conversation to find after the restart, or a harness
+// not known to read a prompt while it works.
+func TestPauseSkipsAnAgentItCannotAsk(t *testing.T) {
+	for name, tc := range map[string]struct {
+		session string
+		steer   bool
+	}{
+		"no conversation": {"", true},
+		"no steering":     {"s1", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, rt, l, _ := pauseCore(pausePanel("1", "busy", tc.session, 11))
+			c.Probes = []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: tc.steer}}
+			rows := c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{prepared(t, project())}))
+			if len(rt.Sent) != 0 || len(l.State().Paused) != 0 {
+				t.Errorf("sent %v, paused %+v; want nothing", rt.Sent, l.State().Paused)
+			}
+			if len(rows) != 1 || rows[0].Phase != core.PauseSkipped || rows[0].Err == "" || core.Ready(rows) {
+				t.Errorf("rows = %+v, want one skipped with its reason, and not ready", rows)
+			}
+		})
+	}
+}
+
+// restart is the reboot: the workspace gone, and the restore's new one
+// holding the conversations in new panels.
+func restart(rt *hosttest.FakeRuntime, ref revier.TargetRef, panels ...revier.Panel) {
+	rt.Remove(ref)
+	rt.Add("session:revier", "kitty", panels...)
+}
+
+// A restart brings an asked agent back in another process, which is asked to
+// continue once it is at rest, and leaves the pause.
+func TestTendAsksARestartedAgentToContinue(t *testing.T) {
+	c, rt, l, ref := pauseCore(pausePanel("1", "busy", "s1", 11))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+
+	rt.Retitle("1", "agent idle")
+	c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); len(got["1"]) != 1 || len(l.State().Paused) != 1 {
+		t.Fatalf("prompts = %v, paused %+v; want no continue before a restart", got, l.State().Paused)
+	}
+
+	restart(rt, ref, pausePanel("7", "idle", "s1", 71))
+	_, continued := c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); !slices.Equal(got["7"], []string{core.ContinuePrompt}) {
+		t.Errorf("prompts = %v, want the continue prompt in panel 7", got)
+	}
+	if len(continued) != 1 || len(l.State().Paused) != 0 {
+		t.Errorf("continued %+v, paused %+v; want s1 continued and the pause empty", continued, l.State().Paused)
+	}
+}
+
+// An agent back after the restart that works already, or failed, leaves the
+// pause with no message; one that waits for the human, or is not back yet,
+// stays in it; one never asked leaves it.
+func TestTendLeavesARestartedAgentThatIsNotAtRest(t *testing.T) {
+	c, rt, l, ref := pauseCore(pausePanel("1", "busy", "s1", 11), pausePanel("2", "busy", "s2", 12), pausePanel("3", "busy", "s3", 13), pausePanel("4", "busy", "s4", 14), pausePanel("5", "ask", "s5", 15))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+
+	restart(rt, ref, pausePanel("6", "busy", "s1", 61), pausePanel("7", "error", "s2", 62), pausePanel("8", "ask", "s3", 63), pausePanel("9", "idle", "s5", 65))
+	sent := len(rt.Sent)
+	c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if len(rt.Sent) != sent {
+		t.Errorf("sent %v, want nothing more", rt.Sent[sent:])
+	}
+	paused := pausedOf(l)
+	if _, ok := paused["s3"]; !ok || len(paused) != 2 {
+		t.Errorf("paused = %+v, want s3 (blocked) and s4 (not back) alone", paused)
+	}
+	if _, ok := paused["s4"]; !ok {
+		t.Errorf("paused = %+v, want s4 kept until it is back", paused)
+	}
+}
+
+// Resume asks every asked agent at rest to continue, in any process, and
+// keeps the one not here.
+func TestResumeAsksEveryStoppedAgentToContinue(t *testing.T) {
+	c, rt, l, _ := pauseCore(pausePanel("1", "busy", "s1", 11), pausePanel("2", "busy", "s2", 12))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	rt.Retitle("1", "agent idle")
+	rt.Retitle("2", "agent ask")
+
+	_, continued := c.Resume(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); !slices.Equal(got["1"], []string{core.StopPrompt, core.ContinuePrompt}) || len(continued) != 1 {
+		t.Errorf("prompts = %v, continued %+v; want panel 1 asked to continue", got, continued)
+	}
+	if paused := pausedOf(l); len(paused) != 1 || !paused["s2"].Asked {
+		t.Errorf("paused = %+v, want s2 alone, still blocked", paused)
+	}
+}
+
+func TestCancelPauseForgetsEveryAgent(t *testing.T) {
+	c, rt, l, _ := pauseCore(pausePanel("1", "busy", "s1", 11))
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{prepared(t, project())}))
+	sent := len(rt.Sent)
+	if n := c.CancelPause(); n != 1 || len(l.State().Paused) != 0 || len(rt.Sent) != sent {
+		t.Errorf("CancelPause = %d, paused %+v, sent %d more; want 1, none and nothing", n, l.State().Paused, len(rt.Sent)-sent)
+	}
+}

@@ -135,6 +135,15 @@ lose its turn. The guard sits in the close path, so every way to close
 passes it. Nothing is killed, except under hc; a window an
 application keeps open stays open.
 
+A pause comes before the shutdown, so the guard has nothing to refuse. It
+asks each working agent of this machine to finish the step it is on and
+stop, in a message typed into the agent as the person would type it, and
+asks each agent it stopped to continue once a restart brings it back
+(decisions/0211). Nothing is interrupted. The surface follows the agents in
+its own window rather than under a curtain, because a step can take
+minutes, and the person does other work meanwhile and shuts down when none
+is left working.
+
 A full shutdown is remembered until anything opens again. The surface
 quits after it, and its next start opens on the restore of what it closed, or
 on a fresh start. Any open ends the memory, so a desktop key pressed in the
@@ -180,7 +189,7 @@ the list of projects is revier's.
   agent is the job; a command makes no such exception
 - Projects on another machine, surveyed by the revier installed there
   (decisions/0040)
-- Saved sessions and shutdown
+- Saved sessions, the pause before a shutdown, and shutdown
 - `revier doctor` (decisions/0085), `revier each` and `revier events`
   (decisions/0112)
 - The config assistant
@@ -200,7 +209,9 @@ revier is not a terminal multiplexer and does not replace one. It sits above
 a runtime, kitty or hc, and gives it a project-shaped surface.
 
 revier does not wrap your agent or proxy its output. It starts the program a
-panel declares, then observes the panel and reports what it sees. The one
+panel declares, then observes the panel and reports what it sees. What it
+types into an agent is a prompt a person or a script asked for, or a pause's
+two messages (decisions/0211). The one
 agent it brings itself is its own config assistant, a project revier builds
 in, so that it gets run-or-raise, the survey and restore with no code of its
 own.

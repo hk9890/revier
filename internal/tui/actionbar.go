@@ -69,6 +69,8 @@ func (m Model) buttons() []barAction {
 		return append([]barAction{m.switchButton()}, barActions...)
 	case m.dialog == dialogSessions && !m.sessions.naming:
 		return sessionActions
+	case m.dialog == dialogPause:
+		return pauseActions
 	case m.dialog == dialogLink && m.link.hasBar() && len(m.link.hosts.Items()) == 0:
 		// No machine to remove: "new" alone.
 		return remoteActions[:1]
@@ -84,6 +86,8 @@ func (m Model) barLead() string {
 	switch {
 	case m.dialog == dialogSessions && !m.sessions.naming:
 		return " " + m.theme.Header.Render("Sessions") + "  "
+	case m.dialog == dialogPause:
+		return " " + m.theme.Header.Render("Pause") + "  "
 	case m.dialog == dialogLink && m.link.hasBar():
 		return " " + m.theme.Header.Render("Remote machines") + "  "
 	}
@@ -268,6 +272,10 @@ func (m Model) barKey(msg keyPress) (tea.Model, tea.Cmd, bool) {
 	}
 	if key.Matches(msg, m.keys.Shutdown) {
 		next, cmd := m.openShutdown()
+		return next, cmd, true
+	}
+	if key.Matches(msg, m.keys.Pause) {
+		next, cmd := m.openPause()
 		return next, cmd, true
 	}
 	return m, nil, false

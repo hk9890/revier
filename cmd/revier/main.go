@@ -140,6 +140,13 @@ usage:
                                 closes only the agents, --targets only what holds
                                 no agent; refuses while an agent is busy unless
                                 --force
+  revier pause [--wait [--timeout s]] [--json]
+                                ask every working agent here to finish its
+                                step and stop, before a shutdown; --wait
+                                until none works or waits for an answer
+  revier pause --cancel         end the pause and tell no agent
+  revier resume [--json]        ask every agent the pause stopped, and at rest
+                                here now, to continue
   revier each [-t key=value].. [--filter <expr>] [--default-filter] [--test '<sh>'] [-n] -- <cmd>
                                 run one command in every project's directory;
                                 -t only in the projects that carry every tag
@@ -417,6 +424,10 @@ func run(out io.Writer, args []string) error {
 		// Its own app: how long an agent command may take is one of its
 		// flags, and the hosts are probed and listed inside that bound.
 		return cmdAgent(out, args)
+	case "pause":
+		// Its own app, as agent wait has: --wait lasts as long as the
+		// agents' steps do.
+		return cmdPause(out, args)
 	case "shell":
 		// Its own app, as agent new has: the hosts are probed and listed
 		// inside the command's own bound.
@@ -470,6 +481,8 @@ func run(out io.Writer, args []string) error {
 		return cmdSetup(ctx, a, args)
 	case "shutdown":
 		return cmdShutdown(ctx, a, args)
+	case "resume":
+		return cmdResume(ctx, a, args)
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		return fmt.Errorf("unknown command %q", cmd)

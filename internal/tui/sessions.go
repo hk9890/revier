@@ -40,6 +40,7 @@ const sessionsBarKey = "alt+s"
 // sessionActions are the screen's own buttons.
 var sessionActions = []barAction{
 	{label: "save", key: sessionsBarKey, run: Model.nameSession},
+	{label: "pause", key: pauseKey, run: Model.openPause},
 	{label: "shutdown", key: shutdownBarKey, run: Model.openShutdown},
 }
 

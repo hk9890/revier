@@ -34,6 +34,7 @@ type keyMap struct {
 	Targets  key.Binding
 	Switch   key.Binding
 	Shutdown key.Binding
+	Pause    key.Binding
 	Logs     key.Binding
 	Filter   key.Binding
 
@@ -80,6 +81,9 @@ func newKeyMap(actions []config.Action) keyMap {
 		// The shutdown's button is on the sessions screen; its key reaches
 		// the wizard from the surface as well, so it is the surface's own.
 		Shutdown: key.NewBinding(key.WithKeys(shutdownBarKey), key.WithHelp(shutdownBarKey, "shutdown")),
+		// The pause's button is on the sessions screen too, and its key
+		// reaches the screen from the surface, as the shutdown's does.
+		Pause: key.NewBinding(key.WithKeys(pauseKey), key.WithHelp(pauseKey, "pause")),
 		// The log is read from every screen, so its key is on no bar.
 		Logs: key.NewBinding(key.WithKeys(logsKey), key.WithHelp(logsKey, "logs")),
 		// The filter narrows both lists, so its key is the surface's, beside
@@ -128,7 +132,7 @@ func (k keyMap) claims(c core.Chord) bool {
 
 // own is every binding of the surface's own, the action bar's aside.
 func (k keyMap) own() []key.Binding {
-	return []key.Binding{k.Up, k.Down, k.Home, k.End, k.PageUp, k.PageDown, k.Enter, k.Next, k.Prev, k.Back, k.Quit, k.Edit, k.Close, k.Delete, k.Targets, k.Switch, k.Shutdown, k.Filter}
+	return []key.Binding{k.Up, k.Down, k.Home, k.End, k.PageUp, k.PageDown, k.Enter, k.Next, k.Prev, k.Back, k.Quit, k.Edit, k.Close, k.Delete, k.Targets, k.Switch, k.Shutdown, k.Pause, k.Filter}
 }
 
 // helpFor is the footer for a focus. Enter means something different in each
@@ -183,6 +187,8 @@ func (k keyMap) helpForDialog(d dialog, step shutStep, scrolls bool) []key.Bindi
 		return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "next"), helpKey("esc", "back"), k.Quit}
 	case dialogResume:
 		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "choose"), helpKey("esc", "start fresh"), k.Quit}
+	case dialogPause:
+		return []key.Binding{helpKey("esc", "back"), k.Quit}
 	}
 	return nil
 }

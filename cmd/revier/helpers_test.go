@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -435,3 +436,7 @@ func appendFile(t *testing.T, project, text string) {
 		t.Fatal(err)
 	}
 }
+
+// testPoll is how often the core of shellTab and pauseDesktop reads an agent
+// again, and how often pause --wait surveys there.
+const testPoll = 10 * time.Millisecond

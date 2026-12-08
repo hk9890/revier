@@ -1,0 +1,170 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"math"
+	"text/tabwriter"
+	"time"
+
+	"github.com/hk9890/revier/internal/core"
+)
+
+const pauseUsage = "usage: revier pause [--wait [--timeout <seconds>]] [--json] | revier pause --cancel"
+
+const resumeUsage = "usage: revier resume [--json]"
+
+// errPauseHeld is a `revier pause --wait` that ran out of time with an agent
+// still working or waiting for an answer: a shutdown now would end its turn.
+var errPauseHeld = fmt.Errorf("%w with agents still busy; a shutdown would end their turn", errWaitTimeout)
+
+// pausePoll is how often `revier pause --wait` surveys again. A variable, so a
+// test need not wait this long.
+var pausePoll = 2 * time.Second
+
+// cmdPause asks each working agent of this machine to finish its step and
+// stop, and prints where each agent of the pause stands. --wait surveys again
+// until no agent holds a shutdown back, and asks an agent that waited for an
+// answer once it works again. --cancel ends the pause with no message to
+// any agent. It runs on an app of its own: a wait takes as long as the
+// agents' steps do, past any keypress's bound.
+func cmdPause(out io.Writer, args []string) error {
+	return pause(out, args, newApp)
+}
+
+// pause is cmdPause on the app that open makes: a test makes it on a fake
+// host.
+func pause(out io.Writer, args []string, open func(context.Context, io.Writer) (*app, error)) error {
+	fs := flag.NewFlagSet("pause", flag.ContinueOnError)
+	wait := fs.Bool("wait", false, "wait until no agent works or waits for an answer")
+	timeout := fs.Float64("timeout", 0, "seconds before --wait gives up; 0 waits for good")
+	cancelPause := fs.Bool("cancel", false, "end the pause and tell no agent")
+	asJSON := fs.Bool("json", false, "print the agents of the pause as JSON")
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 0 || (*cancelPause && (*wait || *asJSON)) || (*timeout != 0 && !*wait) {
+		return errors.New(pauseUsage)
+	}
+	if *timeout < 0 || math.IsNaN(*timeout) || *timeout >= time.Duration(math.MaxInt64).Seconds() {
+		return fmt.Errorf("--timeout %g is not a number of seconds revier can wait; 0 waits for good", *timeout)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
+	if *wait {
+		ctx, cancel = context.WithCancel(context.Background())
+		if *timeout > 0 {
+			ctx, cancel = context.WithTimeout(context.Background(), time.Duration(*timeout*float64(time.Second)))
+		}
+	}
+	defer cancel()
+	a, err := open(ctx, out)
+	if err != nil {
+		return err
+	}
+	if *cancelPause {
+		_, _ = fmt.Fprintf(out, "pause ended: %s forgotten, none told\n", core.Count(a.core.CancelPause(), "agent"))
+		return nil
+	}
+
+	rows := a.core.Pause(ctx, a.core.SurveyLocal(ctx, a.projects))
+	for *wait && !core.Ready(rows) {
+		select {
+		case <-ctx.Done():
+			if err := printPause(out, rows, *asJSON); err != nil {
+				return err
+			}
+			return errPauseHeld
+		case <-time.After(pausePoll):
+		}
+		rows, _ = a.core.Tend(ctx, a.core.SurveyLocal(ctx, a.projects))
+	}
+	return printPause(out, rows, *asJSON)
+}
+
+// printPause prints the agents of a pause, one row each, and a last line that
+// says whether a shutdown would end a turn.
+func printPause(out io.Writer, rows []core.PauseRow, asJSON bool) error {
+	if asJSON {
+		if rows == nil {
+			rows = []core.PauseRow{}
+		}
+		return printJSON(out, rows)
+	}
+	if len(rows) == 0 {
+		_, err := fmt.Fprintln(out, "no agent works or waits for an answer")
+		return err
+	}
+	if err := printPauseRows(out, rows); err != nil {
+		return err
+	}
+	if core.Ready(rows) {
+		_, err := fmt.Fprintln(out, "every agent stopped: a shutdown ends no turn")
+		return err
+	}
+	_, err := fmt.Fprintln(out, "agents still work or wait for an answer: a shutdown now would end their turn")
+	return err
+}
+
+func printPauseRows(out io.Writer, rows []core.PauseRow) error {
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	for _, r := range rows {
+		where := r.Address
+		if where == "" {
+			where = string(r.Project)
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", where, r.Harness, r.Phase, r.Err)
+	}
+	return tw.Flush()
+}
+
+// cmdResume asks every agent the pause stopped, and that is at rest here now,
+// to continue: what a surface does by itself after a restart, for a machine
+// that runs none. An agent not back yet, or waiting for an answer, stays in
+// the pause.
+func cmdResume(ctx context.Context, a *app, args []string) error {
+	fs := flag.NewFlagSet("resume", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print the agents asked to continue, and those left in the pause, as JSON")
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 0 {
+		return errors.New(resumeUsage)
+	}
+	left, continued := a.core.Resume(ctx, a.core.SurveyLocal(ctx, a.projects))
+	if *asJSON {
+		return printJSON(a.out, resumed{Continued: orEmpty(continued), Paused: orEmpty(left)})
+	}
+	if len(continued) == 0 && len(left) == 0 {
+		_, err := fmt.Fprintln(a.out, "no agent is paused")
+		return err
+	}
+	if len(continued) > 0 {
+		_, _ = fmt.Fprintf(a.out, "asked to continue: %s\n", core.Count(len(continued), "agent"))
+		if err := printPauseRows(a.out, continued); err != nil {
+			return err
+		}
+	}
+	if len(left) > 0 {
+		_, _ = fmt.Fprintf(a.out, "still paused: %s\n", core.Count(len(left), "agent"))
+		return printPauseRows(a.out, left)
+	}
+	return nil
+}
+
+// resumed is what `revier resume --json` prints.
+type resumed struct {
+	Continued []core.PauseRow `json:"continued"`
+	Paused    []core.PauseRow `json:"paused"`
+}
+
+func orEmpty(rows []core.PauseRow) []core.PauseRow {
+	if rows == nil {
+		return []core.PauseRow{}
+	}
+	return rows
+}

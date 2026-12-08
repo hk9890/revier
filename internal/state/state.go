@@ -66,6 +66,29 @@ type State struct {
 	// clears it. It is kept across processes, because each desktop key
 	// press is one, and not pruned: a window that is gone cannot have focus.
 	LastRun *LastRun `json:"last_run,omitempty"`
+
+	// Paused is each agent a pause asked, or will ask, to stop before a
+	// shutdown, until it is asked to continue (decisions/0211). It holds the
+	// conversation, which outlives a restart, and the process that held it,
+	// which does not: the same conversation in another process is the agent
+	// back after a restart. It is not pruned: the conversation is no instance
+	// ref.
+	Paused []Paused `json:"paused,omitempty"`
+}
+
+// Paused is one agent of a pause: its project, its harness and conversation,
+// the panel and process that held it when the pause found it, and whether
+// the stop message was typed into it. An agent that waited for the human
+// then is asked once it works again, in the same process.
+type Paused struct {
+	Project revier.ProjectName `json:"project"`
+	Harness string             `json:"harness"`
+	Session revier.SessionID   `json:"session"`
+	Ref     revier.TargetRef   `json:"ref"`
+	Panel   revier.PanelID     `json:"panel"`
+	PID     int                `json:"pid,omitempty"`
+	Asked   bool               `json:"asked,omitempty"`
+	At      time.Time          `json:"at"`
 }
 
 // LastRun is one run of a command target, and the window it moved focus to.
@@ -125,6 +148,7 @@ func (s *State) Clone() *State {
 		r := *s.LastRun
 		c.LastRun = &r
 	}
+	c.Paused = slices.Clone(s.Paused)
 	return c
 }
 
@@ -398,6 +422,11 @@ func (s *State) Rename(from, to revier.ProjectName) {
 	}
 	if s.LastRun != nil && s.LastRun.Project == from {
 		s.LastRun.Project = to
+	}
+	for i := range s.Paused {
+		if s.Paused[i].Project == from {
+			s.Paused[i].Project = to
+		}
 	}
 }
 

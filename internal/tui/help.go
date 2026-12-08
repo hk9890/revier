@@ -135,6 +135,12 @@ func (m Model) helpSections() []helpSection {
 			{key: k.Shutdown.Help().Key, desc: "shut down: save the session when it changed, and close every project or one; from the projects too"},
 			{key: "esc", desc: "back to the projects"},
 		}},
+		{title: "Pause", entries: []helpEntry{
+			{key: k.Pause.Help().Key, desc: "pause: ask every working agent here to finish its step and stop, and follow them until a shutdown ends no turn; from the projects and the sessions too; on the screen, ask an agent that started working since"},
+			{key: endPauseKey, desc: "end the pause and tell no agent"},
+			{key: k.Shutdown.Help().Key, desc: "shut down, once every agent stopped"},
+			{key: "esc", desc: "back to the projects; the pause goes on, and a restart asks each agent it stopped to continue"},
+		}},
 		{title: "Shutdown", entries: []helpEntry{
 			{key: "↑↓", desc: "choose: every project or one, then what of it"},
 			{key: "enter", desc: "next step; on the plan, shut down"},
