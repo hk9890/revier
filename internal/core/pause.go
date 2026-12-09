@@ -21,6 +21,18 @@ import (
 // panel: nothing is interrupted and nothing is killed. Which agent is asked,
 // and when, is decided here; the state keeps who was asked.
 
+// PauseKept is how long an agent stays in a pause: a restart rarely comes a
+// week after the pause, and an entry older than that would keep the
+// surface tending a pause nobody remembers.
+const PauseKept = 7 * 24 * time.Hour
+
+// expire drops each paused agent older than PauseKept at now.
+func expire(st *state.State, now time.Time) bool {
+	n := len(st.Paused)
+	st.Paused = slices.DeleteFunc(st.Paused, func(p state.Paused) bool { return now.Sub(p.At) > PauseKept })
+	return len(st.Paused) != n
+}
+
 // StopPrompt is what a pause types into a working agent, and ContinuePrompt
 // what a restart types into an agent the pause stopped. Each is one line: a
 // newline would submit it early.
@@ -214,7 +226,7 @@ func (c *Core) Pause(ctx context.Context, r Report) []PauseRow {
 	now := time.Now().Round(0)
 	var ask []state.Paused
 	c.updatePause(func(st *state.State) bool {
-		changed := false
+		changed := expire(st, now)
 		for _, a := range agents {
 			if !a.busy() || a.skipReason() != "" || slices.ContainsFunc(st.Paused, func(p state.Paused) bool { return a.of(p) }) {
 				continue
@@ -294,7 +306,8 @@ func (c *Core) settleStops(results map[revier.SessionID]askResult) {
 	})
 }
 
-// Tend carries a pause on, on each survey of a surface: a paused agent that
+// Tend carries a pause on, on each survey of a surface, and drops each paused
+// agent older than PauseKept. A paused agent that
 // waited for the human and works again is asked to stop. An asked agent that
 // a close ended, and that a restart brought back in another process, is asked
 // to continue once it is at rest, and leaves the pause; one back that works
@@ -321,6 +334,7 @@ func (c *Core) carryOn(ctx context.Context, r Report, resume bool) (rows []Pause
 	agents := c.pauseAgents(r)
 	var stop, cont []state.Paused
 	c.updatePause(func(st *state.State) bool {
+		expired := expire(st, time.Now())
 		// Resume ends the pause, so it asks no agent to stop.
 		var claimed bool
 		if !resume {
@@ -342,7 +356,7 @@ func (c *Core) carryOn(ctx context.Context, r Report, resume bool) (rows []Pause
 				kept = append(kept, p)
 			}
 		}
-		changed := claimed || len(kept) != len(st.Paused)
+		changed := expired || claimed || len(kept) != len(st.Paused)
 		st.Paused = kept
 		return changed
 	})

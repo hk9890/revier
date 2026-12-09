@@ -186,7 +186,7 @@ func (m Model) pauseScreenRows() string {
 	var b strings.Builder
 	for _, r := range m.pause.rows {
 		style := statusStyle(th, r.Status)
-		line := " " + style.Render(statusGlyph(th, r.Status)+" "+r.Phase.String()) + "  " + th.ProjectName.Render(agentWhere(r)) + "  " + th.Meta.Render(r.Harness)
+		line := " " + style.Render(statusGlyph(th, r.Status)+" "+r.Phase.String()) + "  " + th.ProjectName.Render(agentWhere(r)) + "  " + th.ProjectName.Render(r.Harness)
 		b.WriteString(ansi.Truncate(line, w, "…") + "\n")
 	}
 	return b.String()

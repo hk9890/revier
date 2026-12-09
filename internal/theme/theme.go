@@ -41,7 +41,7 @@ type Theme struct {
 	Accent      lipgloss.Style // the filter mark, the text cursor, and the tag expression on the filter button
 	Cursor      lipgloss.Style // the selected row
 	Hover       lipgloss.Style // the row or button under the pointer
-	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
+	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's harness and address on the pause screen, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
 	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs or waits for, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, and a note the footer shows in place of its keys
 	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, what a program reports it does, a closed project's hollow mark, a session's ID, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, and the line that says a folder is not there

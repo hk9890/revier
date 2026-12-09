@@ -275,7 +275,8 @@ stopped. An agent whose turn ended in an error is not asked: look at it
 first.
 
 `revier pause --cancel`, alt+x on the pause screen, or Start fresh in the
-dialog after a shutdown ends the pause and tells no agent.
+dialog after a shutdown ends the pause and tells no agent. An agent leaves
+the pause by itself a week after it was paused.
 
 ## Shut everything down
 

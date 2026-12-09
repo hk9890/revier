@@ -364,3 +364,19 @@ func TestResumeEndsThePauseOfAnAgentNeverAsked(t *testing.T) {
 		t.Errorf("paused %+v, rows %+v; want the pause empty", l.State().Paused, rows)
 	}
 }
+
+// A pause is kept for a week: an older entry leaves it at the next tend.
+func TestAPausedAgentLeavesThePauseAfterAWeek(t *testing.T) {
+	c, _, l, _ := pauseCore(pausePanel("1", "busy", "s1", 11))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	l.Update(func(st *state.State) bool {
+		st.Paused[0].At = st.Paused[0].At.Add(-core.PauseKept - time.Minute)
+		return true
+	})
+
+	c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if len(l.State().Paused) != 0 {
+		t.Errorf("paused = %+v, want the week-old entry gone", l.State().Paused)
+	}
+}
