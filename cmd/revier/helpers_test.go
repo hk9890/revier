@@ -18,7 +18,6 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/events"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/ledger"
 	"github.com/hk9890/revier/internal/state"
@@ -184,13 +183,11 @@ func tagScratch(t *testing.T) string {
 	return alpha
 }
 
-// recordingTo makes root the state root of this process, as openLog does for a
-// real one, and stops the recording when the test ends.
+// recordingTo makes root the state root of this process, as it is for a real
+// one.
 func recordingTo(t *testing.T, root string) {
 	t.Helper()
 	t.Setenv("REVIER_STATE_HOME", root)
-	events.Setup(root)
-	t.Cleanup(func() { events.Setup("") })
 }
 
 const eachProjectTOML = `path = %q

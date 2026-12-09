@@ -9,22 +9,21 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/events"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
 func TestAPressThatLaunchesIsAGoEventThatSaysSo(t *testing.T) {
-	recorded := recording(t)
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm"), Ledger: &hosttest.FakeLedger{}}
+	l := &hosttest.FakeLedger{}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm"), Ledger: l}
 
 	if _, _, err := c.ActivateWaiting(context.Background(), prepared(t, project()), "home", nil); err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
 	}
 
 	want := []revier.Event{{Kind: revier.EventGo, Project: "revier", Target: "home", Launched: true}}
-	if got := recorded(); !slices.Equal(got, want) {
+	if got := l.Recorded(); !slices.Equal(got, want) {
 		t.Errorf("events = %+v, want %+v", got, want)
 	}
 }
@@ -34,21 +33,16 @@ func TestAPressThatLaunchesIsAGoEventThatSaysSo(t *testing.T) {
 // came up.
 func TestAGoEventCarriesTheTimeOfThePress(t *testing.T) {
 	shortBindWait(t)
-	root := t.TempDir()
-	events.Setup(root)
-	t.Cleanup(func() { events.Setup("") })
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: &hosttest.FakeLedger{}}
+	l := &hosttest.FakeLedger{}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: l}
 
 	if _, _, err := c.ActivateWaiting(context.Background(), prepared(t, project()), "editor", nil); err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
 	}
 	waited := time.Now()
 
-	got, err := events.Read(root, time.Time{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 || waited.Sub(got[0].Time) < core.BindWait {
+	got := l.Events
+	if len(got) != 1 || got[0].Time.IsZero() || waited.Sub(got[0].Time) < core.BindWait {
 		t.Errorf("events = %+v, want one go stamped before the wait of %s that ended at %s", got, core.BindWait, waited)
 	}
 }
@@ -56,11 +50,11 @@ func TestAGoEventCarriesTheTimeOfThePress(t *testing.T) {
 // A toggle back is one press that runs Go twice, and writes two lines to the
 // log. It is one event, of the target the press landed on.
 func TestAToggleBackIsOneEventOfWhereItLanded(t *testing.T) {
-	recorded := recording(t)
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty")
 	diff := rt.Add("diff:revier", "kitty")
-	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}}
+	l := &hosttest.FakeLedger{}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: l}
 	p := prepared(t, revier.Project{Name: "revier", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "home", Launch: []string{"x"}, Match: revier.Match{Title: "^session:revier$"}}},
@@ -74,26 +68,27 @@ func TestAToggleBackIsOneEventOfWhereItLanded(t *testing.T) {
 	}
 
 	want := []revier.Event{{Kind: revier.EventGo, Project: "revier", Target: "home"}}
-	if got := recorded(); !slices.Equal(got, want) {
+	if got := l.Recorded(); !slices.Equal(got, want) {
 		t.Errorf("events = %+v, want %+v", got, want)
 	}
 }
 
 func TestAPressThatFailsOrOnlyWaitsIsNoEvent(t *testing.T) {
-	recorded := recording(t)
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
 	p := prepared(t, project())
 
-	c.Ledger = &hosttest.FakeLedger{}
+	failed := &hosttest.FakeLedger{}
+	c.Ledger = failed
 	if _, _, err := c.ActivateWaiting(context.Background(), p, "nope", nil); err == nil {
 		t.Fatal("a press of an unknown target succeeded")
 	}
-	c.Ledger = pendingLaunch("revier", "editor")
+	waited := pendingLaunch("revier", "editor")
+	c.Ledger = waited
 	if _, res, err := c.ActivateWaiting(context.Background(), p, "editor", nil); err != nil || !res.ComingUp {
 		t.Fatalf("press = %+v, %v; want the launch still coming up", res, err)
 	}
 
-	if got := recorded(); len(got) != 0 {
+	if got := append(failed.Recorded(), waited.Recorded()...); len(got) != 0 {
 		t.Errorf("events = %+v, want none", got)
 	}
 }
@@ -103,9 +98,9 @@ func TestAPressThatFailsOrOnlyWaitsIsNoEvent(t *testing.T) {
 // for the tab alone: the workspace was up. The press after it, on the tab now
 // current, is the toggle back, and reads as the workspace.
 func TestAPressOfATabIsAnEventOfTheTab(t *testing.T) {
-	recorded := recording(t)
 	rt, wm, _ := tabHosts(t)
-	c := &core.Core{Runtime: rt, View: rt, Window: wm, Ledger: &hosttest.FakeLedger{}}
+	l := &hosttest.FakeLedger{}
+	c := &core.Core{Runtime: rt, View: rt, Window: wm, Ledger: l}
 	p := prepared(t, tabProject())
 
 	for range 2 {
@@ -118,7 +113,7 @@ func TestAPressOfATabIsAnEventOfTheTab(t *testing.T) {
 		{Kind: revier.EventGo, Project: "revier", Target: "tickets", Launched: true},
 		{Kind: revier.EventGo, Project: "revier", Target: "home"},
 	}
-	if got := recorded(); !slices.Equal(got, want) {
+	if got := l.Recorded(); !slices.Equal(got, want) {
 		t.Errorf("events = %+v, want %+v", got, want)
 	}
 }
@@ -126,27 +121,26 @@ func TestAPressOfATabIsAnEventOfTheTab(t *testing.T) {
 // A restore opens what was open before a reboot. It is nobody's use of the
 // project, so a count of presses must not see it.
 func TestARestoreIsNoGoEvent(t *testing.T) {
-	recorded := recording(t)
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt")}
 	s := session.Session{Current: "revier", Projects: []session.Project{{Name: "revier", Targets: []session.Target{
 		{Name: "home"}, {Name: "notes"},
 	}}}}
 
-	out, _, _ := restoreOf(t, c, s)
+	out, l, _ := restoreOf(t, c, s)
 
 	if opened, _, _ := out.Counts(); opened != 2 {
 		t.Fatalf("restore opened %d, want home and notes", opened)
 	}
-	if got := recorded(); len(got) != 0 {
+	if got := l.Recorded(); len(got) != 0 {
 		t.Errorf("events = %+v, want none", got)
 	}
 }
 
 func TestAPressOfAnAgentIsAGoAgentEventWithItsConversation(t *testing.T) {
-	recorded := recording(t)
 	rt := hosttest.NewRuntime("rt")
 	ref := rt.Add("session:revier", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool})
-	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}}
+	l := &hosttest.FakeLedger{}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: l}
 	a := revier.AgentView{Panel: "1", Ref: ref, State: revier.AgentState{Harness: "claude", Session: "abc"}}
 
 	if _, err := c.ActivateAgentWaiting(context.Background(), prepared(t, project()), a); err != nil {
@@ -154,7 +148,7 @@ func TestAPressOfAnAgentIsAGoAgentEventWithItsConversation(t *testing.T) {
 	}
 
 	want := []revier.Event{{Kind: revier.EventGoAgent, Project: "revier", Agent: "claude", Session: "abc"}}
-	if got := recorded(); !slices.Equal(got, want) {
+	if got := l.Recorded(); !slices.Equal(got, want) {
 		t.Errorf("events = %+v, want %+v", got, want)
 	}
 }
@@ -162,9 +156,9 @@ func TestAPressOfAnAgentIsAGoAgentEventWithItsConversation(t *testing.T) {
 // A tab opened in a workspace is one event, whoever asked for it: the core
 // records it, so a new entry point cannot leave it out.
 func TestATabOpenedInAWorkspaceIsOneEvent(t *testing.T) {
-	recorded := recording(t)
 	c, _, p, _ := openWorkspace(t)
-	c.Ledger = &hosttest.FakeLedger{}
+	l := &hosttest.FakeLedger{}
+	c.Ledger = l
 	w, err := c.AgentWorkspace(context.Background(), p, "home")
 	if err != nil {
 		t.Fatal(err)
@@ -188,15 +182,15 @@ func TestATabOpenedInAWorkspaceIsOneEvent(t *testing.T) {
 		{Kind: revier.EventAgentNew, Project: "revier", Target: "home"},
 		{Kind: revier.EventShellNew, Project: "revier", Target: "home", Dir: dir},
 	}
-	if got := recorded(); !slices.Equal(got, want) {
+	if got := l.Recorded(); !slices.Equal(got, want) {
 		t.Errorf("events = %+v, want %+v", got, want)
 	}
 }
 
 func TestATabThatDidNotOpenIsNoEvent(t *testing.T) {
-	recorded := recording(t)
 	c, rt, p, _ := openWorkspace(t)
-	c.Ledger = &hosttest.FakeLedger{}
+	l := &hosttest.FakeLedger{}
+	c.Ledger = l
 	rt.OpenTabErr = errors.New("no room")
 	w, err := c.AgentWorkspace(context.Background(), p, "home")
 	if err != nil {
@@ -209,7 +203,7 @@ func TestATabThatDidNotOpenIsNoEvent(t *testing.T) {
 	if err := c.NewShell(context.Background(), w, ""); err == nil {
 		t.Fatal("NewShell: no error for a tab that did not open")
 	}
-	if got := recorded(); len(got) != 0 {
+	if got := l.Recorded(); len(got) != 0 {
 		t.Errorf("events = %+v, want none", got)
 	}
 }
@@ -218,10 +212,10 @@ func TestATabThatDidNotOpenIsNoEvent(t *testing.T) {
 // and `revier agent focus <project>:<target>:<panel>` resolves it, is the
 // same event a press of it is.
 func TestAnAgentFocusedByItsPanelIsAGoAgentEvent(t *testing.T) {
-	recorded := recording(t)
 	rt := hosttest.NewRuntime("rt")
 	ref := rt.Add("session:revier", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool})
-	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}}
+	l := &hosttest.FakeLedger{}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: l}
 
 	if err := c.FocusAgent(context.Background(), "revier", revier.AgentView{Ref: ref, Panel: "1"}); err != nil {
 		t.Fatalf("FocusAgent: %v", err)
@@ -231,7 +225,7 @@ func TestAnAgentFocusedByItsPanelIsAGoAgentEvent(t *testing.T) {
 	}
 
 	want := []revier.Event{{Kind: revier.EventGoAgent, Project: "revier"}}
-	if got := recorded(); !slices.Equal(got, want) {
+	if got := l.Recorded(); !slices.Equal(got, want) {
 		t.Errorf("events = %+v, want %+v", got, want)
 	}
 }

@@ -35,8 +35,8 @@ func TestEventsLocalPrintsTheLastDaysOneLineEach(t *testing.T) {
 	recordingTo(t, root)
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	now := time.Now()
-	events.Record(revier.Event{Time: now.AddDate(0, 0, -5), Kind: revier.EventGo, Project: "old"})
-	events.Record(revier.Event{Time: now.Add(-time.Hour), Kind: revier.EventAgentNew, Project: "demo", Target: "home"})
+	events.NewWriter(root).Record(revier.Event{Time: now.AddDate(0, 0, -5), Kind: revier.EventGo, Project: "old"})
+	events.NewWriter(root).Record(revier.Event{Time: now.Add(-time.Hour), Kind: revier.EventAgentNew, Project: "demo", Target: "home"})
 
 	var out bytes.Buffer
 	if err := run(&out, []string{"events", "--local", "--days", "3"}); err != nil {
@@ -80,8 +80,8 @@ func TestEventsLocalPrintsByTimeWhateverTheOrderOfTheFile(t *testing.T) {
 	root := t.TempDir()
 	recordingTo(t, root)
 	now := time.Now()
-	events.Record(revier.Event{Time: now.Add(-time.Hour), Kind: revier.EventGo, Project: "later"})
-	events.Record(revier.Event{Time: now.Add(-2 * time.Hour), Kind: revier.EventGo, Project: "earlier"})
+	events.NewWriter(root).Record(revier.Event{Time: now.Add(-time.Hour), Kind: revier.EventGo, Project: "later"})
+	events.NewWriter(root).Record(revier.Event{Time: now.Add(-2 * time.Hour), Kind: revier.EventGo, Project: "earlier"})
 
 	var out bytes.Buffer
 	if err := run(&out, []string{"events", "--local"}); err != nil {
@@ -100,8 +100,8 @@ func TestEventsMergesWhatALinkedHostRecordedByTime(t *testing.T) {
 	root := t.TempDir()
 	recordingTo(t, root)
 	now := time.Now()
-	events.Record(revier.Event{Time: now.Add(-3 * time.Hour), Kind: revier.EventGo, Project: "demo"})
-	events.Record(revier.Event{Time: now.Add(-time.Hour), Kind: revier.EventGo, Project: "far"})
+	events.NewWriter(root).Record(revier.Event{Time: now.Add(-3 * time.Hour), Kind: revier.EventGo, Project: "demo"})
+	events.NewWriter(root).Record(revier.Event{Time: now.Add(-time.Hour), Kind: revier.EventGo, Project: "far"})
 	remote := hosttest.NewRemote("buildbox")
 	remote.Recorded = []revier.Event{{Time: now.Add(-2 * time.Hour), Kind: revier.EventAgentSession, Project: "far", Agent: "claude", Session: "abc", Dir: "/src/far"}}
 	c := &core.Core{Remotes: map[string]revier.Remote{"buildbox": remote}}
@@ -123,7 +123,7 @@ func TestEventsMergesWhatALinkedHostRecordedByTime(t *testing.T) {
 func TestEventsNamesTheLinkOfWhatAHostRecorded(t *testing.T) {
 	root := t.TempDir()
 	recordingTo(t, root)
-	events.Record(revier.Event{Kind: revier.EventGo, Project: "far"})
+	events.NewWriter(root).Record(revier.Event{Kind: revier.EventGo, Project: "far"})
 	remote := hosttest.NewRemote("buildbox")
 	remote.Recorded = []revier.Event{
 		{Kind: revier.EventGo, Project: "app"},
@@ -158,7 +158,7 @@ func TestEventsNamesTheLinkOfWhatAHostRecorded(t *testing.T) {
 func TestEventsPrintsTheLocalOnesWhenAHostDoesNotAnswer(t *testing.T) {
 	root := t.TempDir()
 	recordingTo(t, root)
-	events.Record(revier.Event{Kind: revier.EventGo, Project: "demo"})
+	events.NewWriter(root).Record(revier.Event{Kind: revier.EventGo, Project: "demo"})
 	remote := hosttest.NewRemote("buildbox")
 	remote.Err = errors.New("connection refused")
 	c := &core.Core{Remotes: map[string]revier.Remote{"buildbox": remote}}

@@ -41,7 +41,7 @@ func besideALink(t *testing.T) (tui.Model, *hosttest.FakeRuntime, *hosttest.Fake
 	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusIdle))
 	c.Remotes = map[string]revier.Remote{"buildbox": remote}
 	projects := append(remoteOnDisk(t, "alpha"), local...)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors()
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors()
 	return resize(m, 150, 30), rt, remote
 }
 
@@ -93,7 +93,7 @@ func TestARowHereChangesBeforeALinkedHostAnswers(t *testing.T) {
 func TestALinkSaysSurveyingUntilItsHostAnswers(t *testing.T) {
 	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusIdle))
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Remotes: map[string]revier.Remote{"buildbox": remote}}
-	m := tui.NewWithoutWaits(c, remoteOnDisk(t, "alpha"), stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
+	m := tui.NewWithoutWaits(c, remoteOnDisk(t, "alpha"), stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
 	m, _ = surveyedHere(resize(m, 140, 30))
 
 	if body := pane(m); !strings.Contains(body, "surveying") || strings.Contains(body, "not available") || strings.Contains(body, "clone") {
@@ -126,7 +126,7 @@ func farLinked(t *testing.T, files map[string]string) tui.Model {
 	}
 	remote := hosttest.NewRemote("buildbox", hostSays("far", revier.StatusIdle))
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Remotes: map[string]revier.Remote{"buildbox": remote}}
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), "").StaticCursors()
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), cfg, time.Second, theme.Default(), "").StaticCursors()
 	return resize(survey(m), 140, 60)
 }
 
@@ -334,7 +334,7 @@ func TestASlowHostHoldsNoOtherHostsLinkUp(t *testing.T) {
 	fast := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusIdle))
 	slow := hosttest.NewRemote("slowbox", hostSays("beta", revier.StatusIdle))
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Remotes: map[string]revier.Remote{"buildbox": fast, "slowbox": slow}}
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors()
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors()
 	m, now := clocked(m)
 
 	// The survey starts a round of each host; only buildbox answers.
@@ -377,7 +377,7 @@ func linkOpenHere(t *testing.T) tui.Model {
 			Name: "session:local", Launch: []string{"x"}, Match: revier.Match{Title: "^session:local$"}}},
 	}}})
 	projects := append(local, remoteOnDisk(t, "alpha")...)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
 	return resize(m, 150, 30)
 }
 

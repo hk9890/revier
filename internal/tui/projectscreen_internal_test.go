@@ -19,7 +19,6 @@ import (
 // and a rename the surface refuses writes nothing.
 func TestTheProjectScreenWritesAFieldWithNoRootModel(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("REVIER_CONFIG_HOME", root)
 	p, err := config.Create(root, "widget", "/p/widget", "")
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +27,7 @@ func TestTheProjectScreenWritesAFieldWithNoRootModel(t *testing.T) {
 	th := theme.Default()
 	// No survey has answered: what of the project runs is not known, so a
 	// rename is refused.
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, projects: []core.Project{p}, list: 80}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, projects: []core.Project{p}, list: 80}
 	enter, down := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}), pressedKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	ps := newProjectScreen(th)
 	if err := ps.open(p, config.Inherited{}); err != nil {
@@ -68,14 +67,13 @@ func TestTheProjectScreenWritesAFieldWithNoRootModel(t *testing.T) {
 // refused, naming it, and moves no file.
 func TestTheProjectScreenRefusesToRenameAProjectThatIsGone(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("REVIER_CONFIG_HOME", root)
 	p, err := config.Create(root, "widget", "/p/widget", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, settled: core.Settled{Surveyed: true}, list: 80}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, settled: core.Settled{Surveyed: true}, list: 80}
 	ps := newProjectScreen(th)
 	if err := ps.open(p, config.Inherited{}); err != nil {
 		t.Fatal(err)

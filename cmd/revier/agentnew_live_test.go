@@ -52,7 +52,8 @@ func TestAgentNewOpensATabInTheWorkspace(t *testing.T) {
 func TestANewAgentAndANewShellAreEvents(t *testing.T) {
 	work(t)
 	root := os.Getenv("REVIER_STATE_HOME")
-	recordingTo(t, root)
+	// The presses that opened the workspace are events of their own.
+	since := time.Now()
 	dir := t.TempDir()
 
 	fileConversation(t, "abc-123")
@@ -63,7 +64,7 @@ func TestANewAgentAndANewShellAreEvents(t *testing.T) {
 		t.Fatalf("shell new: %v", err)
 	}
 
-	got, err := events.Read(root, time.Time{})
+	got, err := events.Read(root, since)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,13 +85,14 @@ func TestANewAgentAndANewShellAreEvents(t *testing.T) {
 func TestAnAgentFocusIsAGoAgentEvent(t *testing.T) {
 	work(t)
 	root := os.Getenv("REVIER_STATE_HOME")
-	recordingTo(t, root)
+	// The presses that opened the workspace are events of their own.
+	since := time.Now()
 
 	if err := run(io.Discard, []string{"agent", "focus", "work"}); err != nil {
 		t.Fatalf("agent focus: %v", err)
 	}
 
-	got, err := events.Read(root, time.Time{})
+	got, err := events.Read(root, since)
 	if err != nil {
 		t.Fatal(err)
 	}

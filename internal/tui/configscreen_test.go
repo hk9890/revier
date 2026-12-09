@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -62,13 +61,34 @@ func TestLeavingTheConfigScreenRestoresTheListWidth(t *testing.T) {
 	}
 }
 
+// The surface writes config.toml under the configuration root it was built
+// with, not under the one REVIER_CONFIG_HOME names.
+func TestTheSurfaceWritesConfigUnderTheRootItWasGiven(t *testing.T) {
+	given, named := t.TempDir(), t.TempDir()
+	t.Setenv("REVIER_CONFIG_HOME", named)
+	if err := os.WriteFile(config.File(given), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, _, c, projects := world(t, 1)
+	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), given, &config.Config{}, time.Second, theme.Default(), ""), 120, 20)
+
+	m, _ = press(m, "alt+c")
+	press(m, "right")
+	if got := fileText(t, config.File(given)); !strings.Contains(got, "[ui]\ntheme = ") {
+		t.Errorf("config.toml under the given root = %q, want the new theme", got)
+	}
+	if _, err := os.Stat(config.File(named)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("config.toml under REVIER_CONFIG_HOME: %v, want none written", err)
+	}
+}
+
 // A new theme is written at once, the file's comments kept, and the screen
 // shows it without a restart.
 func TestTheConfigScreenWritesTheThemeAndKeepsComments(t *testing.T) {
 	root := configRoot(t, "# mine\n[ui]\ntheme = \"catppuccin-mocha\" # dark\n")
 	_, _, c, projects := world(t, 1)
 	cfg := &config.Config{UI: config.UI{Theme: "catppuccin-mocha"}}
-	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), ""), 120, 20)
+	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), cfg, time.Second, theme.Default(), ""), 120, 20)
 
 	m, _ = press(m, "alt+c")
 	m, _ = press(m, "left")
@@ -300,13 +320,14 @@ func TestTheConfigScreenKeepsTheTypedKeyWhenTheWriteFails(t *testing.T) {
 	m, _ = press(m, "enter")
 	m = typeInto(m, "alt-j")
 
-	// The configuration root is under a regular file, so no config.toml can
-	// be read or written there.
-	taken := filepath.Join(t.TempDir(), "taken")
-	if err := os.WriteFile(taken, nil, 0o600); err != nil {
+	// The configuration root is a regular file, so no config.toml can be
+	// read or written there.
+	if err := os.RemoveAll(root); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("REVIER_CONFIG_HOME", filepath.Join(taken, "revier"))
+	if err := os.WriteFile(root, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	m, _ = press(m, "enter")
 	if f := footer(m); !strings.Contains(f, "not a directory") {
 		t.Errorf("footer = %q, want the failed write named", f)
@@ -315,7 +336,12 @@ func TestTheConfigScreenKeepsTheTypedKeyWhenTheWriteFails(t *testing.T) {
 		t.Errorf("config screen lost the typed key:\n%s", screen(m))
 	}
 
-	t.Setenv("REVIER_CONFIG_HOME", root)
+	if err := os.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	press(m, "enter")
 	if got, want := fileText(t, config.File(root)), "[ui]\ntrigger_key = \"alt-j\"\n"; got != want {
 		t.Errorf("config.toml = %q, want the kept key written on the next Enter", got)

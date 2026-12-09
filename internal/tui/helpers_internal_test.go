@@ -47,7 +47,7 @@ func bare(m Model) Model {
 // of w by h cells.
 func onTerminal(t *testing.T, projects []core.Project, root string, w, h int) Model {
 	t.Helper()
-	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, root, &config.Config{}, time.Second, theme.Default(), "")
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, root, t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	next, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return next.(Model)
 }
@@ -79,8 +79,9 @@ func sameColor(a, b color.Color) bool {
 	return r1 == r2 && g1 == g2 && b1 == b2 && a1 == a2
 }
 
-func spinModel(status revier.Status) Model {
-	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
+func spinModel(t *testing.T, status revier.Status) Model {
+	t.Helper()
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	m.views = []revier.ProjectView{{Agents: []revier.AgentView{{State: revier.AgentState{Status: status}}}}}
 	m.spinning = true
 	return m

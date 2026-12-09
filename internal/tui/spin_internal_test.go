@@ -9,7 +9,7 @@ import (
 )
 
 func TestAWorkingAgentsGlyphMovesOnEachSpin(t *testing.T) {
-	m := spinModel(revier.StatusWorking)
+	m := spinModel(t, revier.StatusWorking)
 	before := m.spun().Glyphs.Working
 	next, cmd := m.update(spinMsg{})
 	if cmd == nil {
@@ -24,7 +24,7 @@ func TestAWorkingAgentsGlyphMovesOnEachSpin(t *testing.T) {
 }
 
 func TestTheSpinnerStopsWhenNothingWorks(t *testing.T) {
-	next, cmd := spinModel(revier.StatusIdle).update(spinMsg{})
+	next, cmd := spinModel(t, revier.StatusIdle).update(spinMsg{})
 	if cmd != nil {
 		t.Error("spin with no agent working scheduled another frame")
 	}
@@ -37,7 +37,7 @@ func TestTheSpinnerStopsWhenNothingWorks(t *testing.T) {
 // working agent: eight times a second, a rebuild of every row for a glyph
 // nobody can see is the whole cost of the spinner.
 func TestASpinUnderADialogRedrawsNothing(t *testing.T) {
-	m := spinModel(revier.StatusWorking)
+	m := spinModel(t, revier.StatusWorking)
 	m.dialog = dialogHelp
 	m.body.SetWidth(40)
 	m.body.SetHeight(5)

@@ -403,11 +403,7 @@ func (ps *projectScreen) rename(sf surface, to revier.ProjectName) projectResult
 			v = sv
 		}
 	}
-	var written core.Project
-	err := withConfigRoot(func(root string) (err error) {
-		written, err = app.RenameProject(sf.core, root, sf.stateRoot, v, sf.settled, to, sf.usable)
-		return err
-	})
+	written, err := app.RenameProject(sf.core, sf.configRoot, sf.stateRoot, v, sf.settled, to, sf.usable)
 	if err != nil {
 		return projectResult{err: err}
 	}

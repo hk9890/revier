@@ -57,6 +57,7 @@ type runtimeMsg struct {
 // configScreen is the config screen: where its cursor is, the forms it has
 // open, and the keys of config.toml it changes itself.
 type configScreen struct {
+	root      string          // the configuration root config.toml and tags.md are under
 	ui        config.UI       // [ui] as Load resolved it: an unknown theme or glyph set is empty
 	problems  []error         // what config.toml declares that nothing can use, read at the open, after each write and with the files
 	runtime   []string        // [hosts] runtime as config.toml holds it
@@ -87,10 +88,10 @@ type dropQuestion struct {
 	action config.Action
 }
 
-func newConfigScreen(th theme.Theme, cfg *config.Config) configScreen {
+func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScreen {
 	text := newFieldInput(th)
 	text.CharLimit = 0
-	return configScreen{ui: cfg.UI, runtime: cfg.Hosts.Runtime, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
+	return configScreen{root: root, ui: cfg.UI, runtime: cfg.Hosts.Runtime, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
 }
 
 // configResult is what a press on the screen leaves for the surface. The
@@ -152,7 +153,7 @@ func (m Model) configKey(msg keyPress) (tea.Model, tea.Cmd) {
 		m.layout()
 	}
 	if res.tags {
-		m.tagDoc, m.tagDocErr = readTagDoc()
+		m.tagDoc, m.tagDocErr = readTagDoc(m.configRoot)
 	}
 	return m, cmd
 }
@@ -427,14 +428,8 @@ func (cs *configScreen) set(table, key string, value any) error {
 // A refusal says the reason without the path of config.toml in front of it:
 // the subtitle names the file, and the footer's line is too short for both.
 func (cs *configScreen) write(write func(root string) error) error {
-	err := withConfigRoot(func(root string) error {
-		if err := write(root); err != nil {
-			return errors.New(strings.TrimPrefix(err.Error(), config.File(root)+": "))
-		}
-		return nil
-	})
-	if err != nil {
-		return err
+	if err := write(cs.root); err != nil {
+		return errors.New(strings.TrimPrefix(err.Error(), config.File(cs.root)+": "))
 	}
 	cs.readProblems()
 	return nil
@@ -442,28 +437,15 @@ func (cs *configScreen) write(write func(root string) error) error {
 
 // readProblems takes the problems of config.toml as the file holds it now,
 // and its default filter.
-// A file that does not decode, or a configuration root that does not
-// resolve, has that as its one problem.
+// A file that does not decode has that as its one problem.
 func (cs *configScreen) readProblems() {
-	var cfg *config.Config
-	err := withConfigRoot(func(root string) (err error) {
-		cfg, err = config.Read(root)
-		return err
-	})
+	cfg, err := config.Read(cs.root)
 	if err != nil {
 		cs.problems = []error{err}
 		return
 	}
 	cs.problems = cfg.Problems
 	cs.filter = cfg.Filter.Default
-}
-
-func withConfigRoot(write func(root string) error) error {
-	root, err := config.Root()
-	if err != nil {
-		return err
-	}
-	return write(root)
 }
 
 // cycle is the value step places after current, wrapping at both ends. A

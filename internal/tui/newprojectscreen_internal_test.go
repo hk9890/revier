@@ -20,14 +20,13 @@ import (
 // then writes and hands to the surface.
 func TestTheNewProjectScreenWritesAProjectWithNoRootModel(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("REVIER_CONFIG_HOME", root)
 	// The folder is new, so no git and no mise run on it; with no tool on the
 	// PATH none can.
 	testenv.NoTools(t)
 	dir := filepath.Join(t.TempDir(), "widget")
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
 	enter := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	s := newCreateScreen(th)
 	s.open()
@@ -61,13 +60,12 @@ func TestTheNewProjectScreenWritesAProjectWithNoRootModel(t *testing.T) {
 // that is not its origin.
 func TestAFolderThatAppearsAfterTheCloneQuestionKeepsTheURLInSight(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("REVIER_CONFIG_HOME", root)
 	testenv.NoTools(t)
 	parent := t.TempDir()
 	const url = "https://example.com/owner/widget.git"
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
 	enter := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	s := newCreateScreen(th)
 	s.open()

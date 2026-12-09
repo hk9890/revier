@@ -16,7 +16,10 @@ import (
 // rules - what a launch records, what a landing consumes, what a survey settles
 // - are the core's and internal/state's, so a second ledger cannot hold a
 // second form of one. A method for each rule would make every fake write the
-// rule again.
+// rule again. Two rules of the files themselves are the ledger's: Saw writes
+// only what changed since the last survey, and Sessions only a conversation
+// not yet recorded that day (internal/record, internal/events). A fake keeps
+// each call as it came.
 type Ledger interface {
 	// State is the state as it is now, and never nil; a store that cannot be
 	// read is the state it held last, or an empty one. It is a copy of the
@@ -37,6 +40,13 @@ type Ledger interface {
 	// failed or not, or what a save saw. A line with no By is one an
 	// operation did.
 	Note(l record.Line)
+	// Saw records what a surface's survey saw of each scope in the state
+	// record: the difference from the last survey of that scope, a
+	// snapshot, or nothing.
+	Saw(seen ...record.Seen)
+	// Sessions records the conversation each surveyed agent holds, as
+	// events: each conversation once a day.
+	Sessions(views []revier.ProjectView)
 	PopupMarks
 }
 

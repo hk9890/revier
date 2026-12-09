@@ -40,8 +40,15 @@ import (
 // windows off the screen. A file that does not parse is discarded: it is an
 // empty state, and the next write replaces it. A failure is logged once for
 // each cause, a discarded file as a failure to load.
+//
+// The state record and the event file are the ones under Root, and each line
+// of the state record is stamped with Cmd. With no Root the ledger writes
+// neither of the two.
 type File struct {
 	Root string
+	// Cmd is the command as the log names it, which every line of the state
+	// record carries.
+	Cmd string
 	// Failed, when set, is told why a write did not reach the file.
 	Failed func(error)
 }
@@ -62,6 +69,46 @@ func (f File) MarkPopupHidden() error {
 // call, so two focuses never both take one raise.
 func (f File) TakePopupHidden() bool {
 	return os.Remove(filepath.Join(f.Root, popupHidden)) == nil
+}
+
+// opened is the state record of each root and command, and the event file of
+// each root, made at their first use. Every File of one root and command
+// shares the record, so a surface's surveys are diffed against its own last
+// one. Every File of one root shares the event file, whose lines name no
+// command, so a conversation is one event a day, whichever value of File
+// records it.
+var opened = struct {
+	sync.Mutex
+	records map[recordKey]*record.Writer
+	events  map[string]*events.Writer
+}{records: map[recordKey]*record.Writer{}, events: map[string]*events.Writer{}}
+
+// recordKey is a root and a command.
+type recordKey struct{ root, cmd string }
+
+// stateRecord is the state record of the root and command.
+func (f File) stateRecord() *record.Writer {
+	opened.Lock()
+	defer opened.Unlock()
+	key := recordKey{f.Root, f.Cmd}
+	w := opened.records[key]
+	if w == nil {
+		w = record.NewWriter(f.Root, f.Cmd)
+		opened.records[key] = w
+	}
+	return w
+}
+
+// eventFile is the event file of the root.
+func (f File) eventFile() *events.Writer {
+	opened.Lock()
+	defer opened.Unlock()
+	w := opened.events[f.Root]
+	if w == nil {
+		w = events.NewWriter(f.Root)
+		opened.events[f.Root] = w
+	}
+	return w
 }
 
 // read is the state each root held when this process last read or wrote it.
@@ -196,7 +243,7 @@ func (f File) Update(apply func(*state.State) bool) *state.State {
 	if changed && err == nil {
 		f.keep(st)
 		logShutDown(before, st.ShutDown)
-		record.Write(changes(was, st)...)
+		f.stateRecord().Write(changes(was, st)...)
 	}
 	return st
 }
@@ -279,14 +326,22 @@ func sortedKeys[K ~string, V any](a, b map[K]V) []K {
 	return keys
 }
 
-// Record appends one event to the file events.Setup named.
-func (File) Record(e revier.Event) { events.Record(e) }
+// Record appends one event to the event file under the root.
+func (f File) Record(e revier.Event) { f.eventFile().Record(e) }
 
-// Note appends one line to the state record record.Setup named, as one an
+// Note appends one line to the state record under the root, as one an
 // operation did when it says nothing else.
-func (File) Note(l record.Line) {
+func (f File) Note(l record.Line) {
 	if l.By == "" {
 		l.By = record.ByDid
 	}
-	record.Write(l)
+	f.stateRecord().Write(l)
 }
+
+// Saw appends what a surface's survey saw of each scope to the state record
+// under the root (record.Writer.Saw).
+func (f File) Saw(seen ...record.Seen) { f.stateRecord().Saw(seen...) }
+
+// Sessions records the conversation each surveyed agent holds, as events in
+// the file under the root (events.Writer.Sessions).
+func (f File) Sessions(views []revier.ProjectView) { f.eventFile().Sessions(views) }

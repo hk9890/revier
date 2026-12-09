@@ -142,7 +142,7 @@ func TestATabInTheFilterIsDrawnAsASpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := hosttest.NewRuntime("rt")
-	empty := resize(survey(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), "")), 140, 40)
+	empty := resize(survey(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), configHome(), cfg, time.Second, theme.Default(), "")), 140, 40)
 	if s := screen(empty); !strings.Contains(s, "No project holds the filter type=work and lang=go.") {
 		t.Errorf("the empty list does not name the filter with the tab as a space:\n%s", s)
 	}

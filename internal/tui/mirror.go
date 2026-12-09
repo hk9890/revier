@@ -131,7 +131,7 @@ func (m Model) mirrored() (listedKey, revier.AgentView, bool) {
 // project pane has not settled on (chooseAgent).
 func (m Model) mirroring() (listedKey, revier.AgentView, bool) {
 	key, a, ok := m.mirrored()
-	return key, a, ok && m.mirror.room > 0 && (m.agents.shown || !m.apending)
+	return key, a, ok && m.mirror.room > 0 && (m.agents.shown || m.pane.settled())
 }
 
 // ask sends for the screen of the agent the pane mirrors: at once when

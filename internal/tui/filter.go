@@ -67,11 +67,8 @@ func (m *Model) keepListed(name revier.ProjectName) {
 
 // readTagDoc is tags.md under the configuration root. A file that is not
 // there is the empty doc.
-func readTagDoc() (doc core.TagDoc, err error) {
-	err = withConfigRoot(func(root string) (err error) {
-		doc, _, err = config.ReadTagDoc(root)
-		return err
-	})
+func readTagDoc(root string) (core.TagDoc, error) {
+	doc, _, err := config.ReadTagDoc(root)
 	return doc, err
 }
 

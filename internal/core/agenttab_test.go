@@ -49,9 +49,9 @@ func TestNewAgentOpensAnAgentTabInTheOpenWorkspace(t *testing.T) {
 // with its name, beside the layout's shell; every panel carries the agent's
 // mark, and the event names it.
 func TestNewAgentWithANameOpensThatAgentsTab(t *testing.T) {
-	recorded := recording(t)
 	c, rt, p, _ := openWorkspace(t)
-	c.Ledger = &hosttest.FakeLedger{}
+	l := &hosttest.FakeLedger{}
+	c.Ledger = l
 	p.Agents = []core.NamedAgent{{Name: "review", Command: []string{"claude", "--agent", "review"}}, {Name: "dtop", Command: []string{"dtop"}}}
 
 	outcome, err := newAgent(t, c, p, "home", core.Resume{Agent: "dtop"})
@@ -69,7 +69,7 @@ func TestNewAgentWithANameOpensThatAgentsTab(t *testing.T) {
 		{Kind: revier.PanelShell, Command: []string{"zsh"}, Dir: "/home/user/dev/github/revier"},
 	})
 	want := []revier.Event{{Kind: revier.EventAgentNew, Project: "revier", Target: "home", Agent: "dtop"}}
-	if got := recorded(); !slices.Equal(got, want) {
+	if got := l.Recorded(); !slices.Equal(got, want) {
 		t.Errorf("events = %+v, want %+v", got, want)
 	}
 }

@@ -86,7 +86,7 @@ func stateWith(t *testing.T, attached map[revier.ProjectName][]revier.TargetRef)
 // machine's own speed: one that moves time takes clocked's hand.
 func refreshed(t *testing.T, c *core.Core, projects []core.Project, root string, actions []config.Action) tui.Model {
 	t.Helper()
-	m, _ := clocked(tui.NewWithoutWaits(c, projects, root, &config.Config{Actions: actions}, time.Second, theme.Default(), "").StaticCursors())
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{Actions: actions}, time.Second, theme.Default(), "").StaticCursors())
 	return survey(m)
 }
 
@@ -617,6 +617,11 @@ func configRoot(t *testing.T, text string) string {
 	return root
 }
 
+// configHome is the configuration root a test model is built over: the one
+// configRoot or the test pointed REVIER_CONFIG_HOME at, else testenv's
+// scratch root.
+func configHome() string { return os.Getenv("REVIER_CONFIG_HOME") }
+
 func screen(m tui.Model) string { return strings.Join(lines(m), "\n") }
 
 // oneLine is the screen with every run of blanks and line breaks as one
@@ -783,7 +788,7 @@ func projectSurfaceOver(t *testing.T, shared, body string, rt *hosttest.FakeRunt
 		t.Fatal(err)
 	}
 	stateRoot := stateWith(t, nil)
-	m, _ := clocked(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, stateRoot, cfg, time.Second, theme.Default(), ""))
+	m, _ := clocked(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, stateRoot, configHome(), cfg, time.Second, theme.Default(), ""))
 	next, _ := m.Update(m.Survey()())
 	return resize(next.(tui.Model), 140, 60), file, stateRoot
 }
@@ -944,7 +949,7 @@ func seenWorld(t *testing.T, root string) (tui.Model, *hosttest.FakeRuntime) {
 	rt, _, c, projects := world(t, 2)
 	rt.Remove(revier.TargetRef{Host: "rt", ID: "1"})
 	rt.Add("session:project-01", "kitty")
-	m, _ := clocked(tui.NewWithoutWaits(c, projects, root, &config.Config{}, time.Nanosecond, theme.Default(), "").StaticCursors())
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Nanosecond, theme.Default(), "").StaticCursors())
 	return resize(m, 150, 30), rt
 }
 
@@ -1250,7 +1255,7 @@ func taggedWorldAt(t *testing.T, filter string, start revier.ProjectName) (tui.M
 		&hosttest.FakeProbe{Harness: "claude", Marker: "asking", State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked, Activity: "needs a decision"}},
 		&hosttest.FakeProbe{Harness: "claude", Marker: "resting", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Activity: "done for now"}},
 	}}
-	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), start).StaticCursors())
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), cfg, time.Second, theme.Default(), start).StaticCursors())
 	return resize(survey(m), 140, 40), root
 }
 

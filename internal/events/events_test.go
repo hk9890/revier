@@ -11,18 +11,14 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// scratch points the process at an event file of its own, on a clock the test
-// moves, and returns the state root.
-func scratch(t *testing.T, at *time.Time) string {
+// scratch is a state root of the test's own and a writer to its event file,
+// on a clock the test moves.
+func scratch(t *testing.T, at *time.Time) (string, *events.Writer) {
 	t.Helper()
 	root := t.TempDir()
-	events.Setup(root)
 	events.SetNow(func() time.Time { return *at })
-	t.Cleanup(func() {
-		events.Setup("")
-		events.SetNow(time.Now)
-	})
-	return root
+	t.Cleanup(func() { events.SetNow(time.Now) })
+	return root, events.NewWriter(root)
 }
 
 func read(t *testing.T, root string, since time.Time) []revier.Event {
@@ -36,9 +32,9 @@ func read(t *testing.T, root string, since time.Time) []revier.Event {
 
 func TestARecordedEventIsReadBackWithItsTime(t *testing.T) {
 	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
-	root := scratch(t, &at)
+	root, w := scratch(t, &at)
 
-	events.Record(revier.Event{Kind: revier.EventGo, Project: "demo", Target: "editor", Launched: true})
+	w.Record(revier.Event{Kind: revier.EventGo, Project: "demo", Target: "editor", Launched: true})
 
 	got := read(t, root, time.Time{})
 	want := revier.Event{Time: at, Kind: revier.EventGo, Project: "demo", Target: "editor", Launched: true}
@@ -51,9 +47,9 @@ func TestARecordedEventIsReadBackWithItsTime(t *testing.T) {
 // an event does not carry.
 func TestTheLineNamesItsFieldsAndOmitsTheEmptyOnes(t *testing.T) {
 	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
-	root := scratch(t, &at)
+	root, w := scratch(t, &at)
 
-	events.Record(revier.Event{Kind: revier.EventAction, Project: "demo", Action: "sync"})
+	w.Record(revier.Event{Kind: revier.EventAction, Project: "demo", Action: "sync"})
 
 	line, err := os.ReadFile(events.Path(root))
 	if err != nil {
@@ -67,10 +63,10 @@ func TestTheLineNamesItsFieldsAndOmitsTheEmptyOnes(t *testing.T) {
 
 func TestReadLeavesOutWhatIsOlderThanSince(t *testing.T) {
 	at := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
-	root := scratch(t, &at)
-	events.Record(revier.Event{Kind: revier.EventGo, Project: "old"})
+	root, w := scratch(t, &at)
+	w.Record(revier.Event{Kind: revier.EventGo, Project: "old"})
 	at = at.AddDate(0, 0, 3)
-	events.Record(revier.Event{Kind: revier.EventGo, Project: "new"})
+	w.Record(revier.Event{Kind: revier.EventGo, Project: "new"})
 
 	got := read(t, root, at.Add(-time.Hour))
 	if len(got) != 1 || got[0].Project != "new" {
@@ -96,8 +92,8 @@ func TestALineThatIsNotAnEventIsSkipped(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
-			root := scratch(t, &at)
-			events.Record(revier.Event{Kind: revier.EventGo, Project: "a"})
+			root, w := scratch(t, &at)
+			w.Record(revier.Event{Kind: revier.EventGo, Project: "a"})
 			f, err := os.OpenFile(events.Path(root), os.O_WRONLY|os.O_APPEND, 0o644)
 			if err != nil {
 				t.Fatal(err)
@@ -106,7 +102,7 @@ func TestALineThatIsNotAnEventIsSkipped(t *testing.T) {
 				t.Fatal(err)
 			}
 			_ = f.Close()
-			events.Record(revier.Event{Kind: revier.EventGo, Project: "b"})
+			w.Record(revier.Event{Kind: revier.EventGo, Project: "b"})
 
 			got := read(t, root, time.Time{})
 			if len(got) != 2 || got[0].Project != "a" || got[1].Project != "b" {
@@ -116,13 +112,13 @@ func TestALineThatIsNotAnEventIsSkipped(t *testing.T) {
 	}
 }
 
-// A process that never called Setup records nothing, and fails nothing.
-func TestWithoutSetupNothingIsRecorded(t *testing.T) {
+// A writer with no root records nothing, and fails nothing.
+func TestAWriterWithNoRootRecordsNothing(t *testing.T) {
 	t.Chdir(t.TempDir())
-	events.Setup("")
+	w := events.NewWriter("")
 
-	events.Record(revier.Event{Kind: revier.EventGo, Project: "demo"})
-	events.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "abc", "")})
+	w.Record(revier.Event{Kind: revier.EventGo, Project: "demo"})
+	w.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "abc", "")})
 
 	if entries, err := os.ReadDir("."); err != nil || len(entries) != 0 {
 		t.Errorf("wrote %v (%v), want nothing", entries, err)
@@ -131,11 +127,11 @@ func TestWithoutSetupNothingIsRecorded(t *testing.T) {
 
 func TestConcurrentRecordsKeepEveryLineWhole(t *testing.T) {
 	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
-	root := scratch(t, &at)
+	root, w := scratch(t, &at)
 	var wg sync.WaitGroup
 	for range 50 {
 		wg.Go(func() {
-			events.Record(revier.Event{Kind: revier.EventGo, Project: "demo", Dir: strings.Repeat("x", 500)})
+			w.Record(revier.Event{Kind: revier.EventGo, Project: "demo", Dir: strings.Repeat("x", 500)})
 		})
 	}
 	wg.Wait()
@@ -155,12 +151,12 @@ func agent(project revier.ProjectName, path string, session revier.SessionID, di
 func TestASessionSeenEveryRefreshIsRecordedOnce(t *testing.T) {
 	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
 	first := at
-	root := scratch(t, &at)
+	root, w := scratch(t, &at)
 	views := []revier.ProjectView{agent("demo", "/src/demo", "abc", "")}
 
-	events.Sessions(views)
+	w.Sessions(views)
 	at = at.Add(time.Second)
-	events.Sessions(views)
+	w.Sessions(views)
 
 	got := read(t, root, time.Time{})
 	want := revier.Event{Time: first, Kind: revier.EventAgentSession, Project: "demo", Agent: "claude", Session: "abc", Dir: "/src/demo"}
@@ -172,12 +168,12 @@ func TestASessionSeenEveryRefreshIsRecordedOnce(t *testing.T) {
 // A conversation that lives for a week is in a read of the last day.
 func TestASessionStillSeenOnALaterDayIsRecordedAgain(t *testing.T) {
 	at := time.Date(2026, 10, 5, 23, 59, 0, 0, time.UTC)
-	root := scratch(t, &at)
+	root, w := scratch(t, &at)
 	views := []revier.ProjectView{agent("demo", "/src/demo", "abc", "")}
 
-	events.Sessions(views)
+	w.Sessions(views)
 	at = at.Add(2 * time.Minute)
-	events.Sessions(views)
+	w.Sessions(views)
 
 	if got := read(t, root, time.Time{}); len(got) != 2 {
 		t.Errorf("events = %+v, want one for each day", got)
@@ -186,10 +182,10 @@ func TestASessionStillSeenOnALaterDayIsRecordedAgain(t *testing.T) {
 
 func TestANewConversationInTheSamePanelIsItsOwnEvent(t *testing.T) {
 	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
-	root := scratch(t, &at)
+	root, w := scratch(t, &at)
 
-	events.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "abc", "")})
-	events.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "def", "")})
+	w.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "abc", "")})
+	w.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "def", "")})
 
 	got := read(t, root, time.Time{})
 	if len(got) != 2 || got[0].Session != "abc" || got[1].Session != "def" {
@@ -199,9 +195,9 @@ func TestANewConversationInTheSamePanelIsItsOwnEvent(t *testing.T) {
 
 func TestAnAgentThatNamesNoConversationIsNotRecorded(t *testing.T) {
 	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
-	root := scratch(t, &at)
+	root, w := scratch(t, &at)
 
-	events.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "", "")})
+	w.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "", "")})
 
 	if got := read(t, root, time.Time{}); len(got) != 0 {
 		t.Errorf("events = %+v, want none", got)
@@ -212,11 +208,11 @@ func TestAnAgentThatNamesNoConversationIsNotRecorded(t *testing.T) {
 // directory here, and the path of the link is one on its host.
 func TestTheDirectoryIsTheAgentsOwnElseTheLocalProjects(t *testing.T) {
 	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
-	root := scratch(t, &at)
+	root, w := scratch(t, &at)
 	far := agent("far", "~/dev/far", "ghi", "")
 	far.Project.Remote = &revier.Link{Host: "buildbox", Project: "far"}
 
-	events.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "abc", "/src/demo/wt"), far})
+	w.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "abc", "/src/demo/wt"), far})
 
 	got := read(t, root, time.Time{})
 	if len(got) != 2 || got[0].Dir != "/src/demo/wt" || got[1].Dir != "" {

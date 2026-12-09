@@ -16,12 +16,11 @@ import (
 // its form comes back as the actions to bind.
 func TestTheConfigScreenWritesAndHandsBackWithNoRootModel(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("REVIER_CONFIG_HOME", root)
 
 	th := theme.Default()
 	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), list: 80}
 	enter := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-	cs := newConfigScreen(th, &config.Config{})
+	cs := newConfigScreen(th, &config.Config{}, root)
 	cs.open()
 
 	res, _ := cs.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyRight}))

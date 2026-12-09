@@ -1,20 +1,25 @@
 package tui_test
 
 import (
+	"errors"
+	"os"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/events"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/record"
+	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// recordingState gives the test a state record of its own under root, and
-// returns what is in it when called.
+// recordingState is what is in the state record under root when called: the
+// model's ledger writes it there.
 func recordingState(t *testing.T, root string) func() []record.Line {
 	t.Helper()
-	record.Setup(root, "tui")
-	t.Cleanup(func() { record.Setup("", "") })
 	return func() []record.Line {
 		t.Helper()
 		lines, err := record.Read(root, time.Now())
@@ -82,5 +87,26 @@ func TestTheReplayAgreesWithTheSnapshot(t *testing.T) {
 	}
 	if agents != seen.Agents() || agents != 1 {
 		t.Errorf("replayed agents = %d, want the snapshot's %d", agents, seen.Agents())
+	}
+}
+
+// The surface records what its survey saw and the conversations its agents
+// hold through the core's ledger, and through nothing else.
+func TestTheSurfaceRecordsThroughItsLedger(t *testing.T) {
+	root := t.TempDir()
+	_, _, c, projects := world(t, 2)
+	l := &hosttest.FakeLedger{}
+	c.Ledger = l
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Nanosecond, theme.Default(), "").StaticCursors())
+
+	seenSurvey(resize(m, 150, 30))
+
+	if len(l.Seen) == 0 || len(l.Surveyed) == 0 {
+		t.Errorf("Saw told %d scopes, Sessions called %d times; want each at least once", len(l.Seen), len(l.Surveyed))
+	}
+	for _, path := range []string{record.Dir(root), events.Path(root)} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("stat %s = %v, want nothing written beside the ledger", path, err)
+		}
 	}
 }

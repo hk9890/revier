@@ -177,9 +177,7 @@ func TestFileHandsBackTheStateReadLastWhenTheFileCannotBeRead(t *testing.T) {
 // write that changes nothing writes nothing.
 func TestAWriteRecordsWhatItChanged(t *testing.T) {
 	root := t.TempDir()
-	record.Setup(root, "go")
-	t.Cleanup(func() { record.Setup("", "") })
-	l := ledger.File{Root: root}
+	l := ledger.File{Root: root, Cmd: "go"}
 	ref := revier.TargetRef{Host: "rt", ID: "1", Title: "work"}
 
 	l.Update(func(st *state.State) bool {
@@ -233,11 +231,9 @@ func TestAWriteRecordsWhatItChanged(t *testing.T) {
 	}
 }
 
-// An event recorded through the ledger is in the event file of the process.
+// An event recorded through the ledger is in the event file under its root.
 func TestFileRecordsAnEvent(t *testing.T) {
 	root := t.TempDir()
-	events.Setup(root)
-	t.Cleanup(func() { events.Setup("") })
 
 	ledger.File{Root: root}.Record(revier.Event{Kind: revier.EventGo, Project: "work", Target: "home"})
 
@@ -248,6 +244,99 @@ func TestFileRecordsAnEvent(t *testing.T) {
 	if len(got) != 1 || got[0].Kind != revier.EventGo || got[0].Project != "work" {
 		t.Errorf("events = %+v, want the one go", got)
 	}
+}
+
+// Each ledger records under its own root: two roots in one process each hold
+// their own state record and event file, and nothing of the other's.
+func TestEachRootRecordsUnderItself(t *testing.T) {
+	roots := map[revier.ProjectName]string{"a": t.TempDir(), "b": t.TempDir()}
+	for name, root := range roots {
+		recordAll(ledger.File{Root: root, Cmd: "tui"}, name)
+	}
+
+	for name, root := range roots {
+		lines, err := record.Read(root, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var kinds []string
+		for _, l := range lines {
+			kinds = append(kinds, l.Kind)
+			of := l.Project
+			if l.Seen != nil {
+				of = l.Seen.Current
+			}
+			if of != name {
+				t.Errorf("root %s: line %+v, want lines of %s alone", name, l, name)
+			}
+		}
+		if want := []string{record.KindProjectSelected, record.KindGo, record.KindSnapshot}; !slices.Equal(kinds, want) {
+			t.Errorf("root %s: kinds = %q, want %q", name, kinds, want)
+		}
+		got, err := events.Read(root, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 || got[0].Project != name || got[1].Project != name || got[1].Kind != revier.EventAgentSession {
+			t.Errorf("root %s: events = %+v, want a go and a session of %s", name, got, name)
+		}
+	}
+}
+
+// A conversation is one event a day under a root, whichever command records
+// it: event lines name no command.
+func TestAConversationIsOneEventWhicheverCommandRecordsIt(t *testing.T) {
+	root := t.TempDir()
+
+	ledger.File{Root: root, Cmd: "tui"}.Sessions(sessionOf("a"))
+	ledger.File{Root: root, Cmd: "list"}.Sessions(sessionOf("a"))
+
+	got, err := events.Read(root, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Kind != revier.EventAgentSession {
+		t.Errorf("events = %+v, want the one session", got)
+	}
+}
+
+// A ledger with no root records nothing, and writes no file where the
+// process runs.
+func TestALedgerWithNoRootRecordsNothing(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	l := ledger.File{}
+
+	l.Note(record.Line{Kind: record.KindGo, Project: "a"})
+	l.Record(revier.Event{Kind: revier.EventGo, Project: "a"})
+	l.Saw(record.Seen{Current: "a", Projects: []revier.ProjectName{"a"}})
+	l.Sessions(sessionOf("a"))
+
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Errorf("wrote %v (%v), want nothing", entries, err)
+	}
+}
+
+// recordAll records through l once with each of its writes, each of the
+// project name.
+func recordAll(l ledger.File, name revier.ProjectName) {
+	l.Update(func(st *state.State) bool {
+		st.Current = name
+		return true
+	})
+	l.Note(record.Line{Kind: record.KindGo, Project: name})
+	l.Record(revier.Event{Kind: revier.EventGo, Project: name})
+	l.Saw(record.Seen{Current: name, Projects: []revier.ProjectName{name}})
+	l.Sessions(sessionOf(name))
+}
+
+// sessionOf is a survey of one agent of the project, in a conversation of its
+// name.
+func sessionOf(name revier.ProjectName) []revier.ProjectView {
+	return []revier.ProjectView{{
+		Project: revier.Project{Name: name, Path: "/src/" + string(name)},
+		Agents:  []revier.AgentView{{Panel: "1", State: revier.AgentState{Harness: "claude", Session: revier.SessionID(name)}}},
+	}}
 }
 
 // A corrupt state file is discarded, and the loss is in the log: a read hands

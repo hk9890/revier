@@ -14,8 +14,6 @@ import (
 // records which conversation each agent holds: once, however often it looks.
 func TestASurveyRecordsTheConversationEachAgentHoldsOnce(t *testing.T) {
 	root := t.TempDir()
-	events.Setup(root)
-	t.Cleanup(func() { events.Setup("") })
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:demo", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
@@ -44,8 +42,6 @@ func TestASurveyRecordsTheConversationEachAgentHoldsOnce(t *testing.T) {
 // recorded when the host answers, under the link's name here, and once.
 func TestAHostsAnswerRecordsTheConversationALinksAgentHolds(t *testing.T) {
 	root := t.TempDir()
-	events.Setup(root)
-	t.Cleanup(func() { events.Setup("") })
 	said := hostSays("alpha", revier.StatusIdle)
 	said.Agents[0].State.Session = "abc-123"
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Remotes: map[string]revier.Remote{

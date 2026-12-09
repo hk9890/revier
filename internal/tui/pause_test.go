@@ -69,7 +69,7 @@ func TestTheSurfaceAsksARestartedAgentToContinue(t *testing.T) {
 	rt.Remove(ref)
 	rt.Add("session:demo", "", revier.Panel{ID: "9", Kind: revier.PanelTool, Title: "agent idle", Command: []string{"agent"}, PID: 99, Vars: map[string]string{"session": "s1"}})
 	// The first survey's own tend, which refreshed would drop.
-	m, _ := clocked(tui.NewWithoutWaits(c, projects(), t.TempDir(), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors())
+	m, _ := clocked(tui.NewWithoutWaits(c, projects(), t.TempDir(), configHome(), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors())
 	next, cmd := m.Update(m.Survey()())
 	run(next.(tui.Model), cmd)
 
@@ -114,7 +114,7 @@ func TestCtrlCQuitsFromThePauseScreen(t *testing.T) {
 func TestAPauseAskedBeforeTheFirstSurveyRunsOnIt(t *testing.T) {
 	rt, l, _, projects := pauseSurface(t)
 	c := pauseCoreOn(rt, l)
-	m, _ := clocked(tui.NewWithoutWaits(c, projects(), t.TempDir(), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors())
+	m, _ := clocked(tui.NewWithoutWaits(c, projects(), t.TempDir(), configHome(), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors())
 	m, _ = press(m, "alt+p")
 	if s := screen(m); !strings.Contains(s, "waiting for the first survey") || len(rt.Sent) != 0 {
 		t.Fatalf("screen = %q, sent %+v; want the wait said and nothing sent", s, rt.Sent)

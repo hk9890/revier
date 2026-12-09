@@ -25,9 +25,7 @@ import (
 	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/events"
 	"github.com/hk9890/revier/internal/logging"
-	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/state"
 )
 
@@ -293,8 +291,6 @@ func openLog(args []string) {
 	}
 	root, err := state.Root()
 	if err == nil {
-		events.Setup(root)
-		record.Setup(root, cmd)
 		err = logging.Setup(root, cmd, level)
 	}
 	if err != nil {
@@ -306,9 +302,9 @@ func openLog(args []string) {
 // logQuiet is one level above every line slog writes.
 const logQuiet = slog.LevelError + 4
 
-// invoked is the command this process is running, as openLog read it. Only
-// the configuration warning reads it, and only to stay out of `revier list`
-// and `revier summary`.
+// invoked is the command this process is running, as openLog read it. The
+// configuration warning reads it to stay out of `revier list` and `revier
+// summary`, and the ledger stamps it on each line of the state record.
 var invoked string
 
 // outcome is the exit status a failed command ends with, and whether its

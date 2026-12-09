@@ -28,8 +28,7 @@ func stateFixture(t *testing.T) (time.Time, session.Session) {
 	t.Helper()
 	root := t.TempDir()
 	recordingTo(t, root)
-	record.Setup(root, "tui")
-	t.Cleanup(func() { record.Setup("", "") })
+	w := record.NewWriter(root, "tui")
 	at := time.Date(2026, 10, 16, 14, 0, 0, 0, time.Local)
 	here := record.Seen{
 		Current: "revier", Projects: []revier.ProjectName{"revier", "far"}, Hosts: []string{"kitty"},
@@ -41,7 +40,7 @@ func stateFixture(t *testing.T) (time.Time, session.Session) {
 		Machine: "buildbox", Projects: []revier.ProjectName{"far"},
 		Agents: []record.Agent{{Project: "far", Host: "kitty", Ref: "5", Panel: "2", Harness: "claude", Session: "s2"}},
 	}
-	record.Write(
+	w.Write(
 		record.Line{Time: at.Add(-2 * time.Minute), Kind: record.KindSnapshot, By: record.BySaw, Seen: &here},
 		record.Line{Time: at.Add(-2 * time.Minute), Kind: record.KindSnapshot, By: record.BySaw, Machine: "buildbox", Seen: &there},
 		record.Line{Time: at.Add(-time.Minute), Kind: record.KindGo, By: record.ByDid, Project: "revier", Target: "editor", Err: "gnome: wctl list: timeout"},
@@ -55,7 +54,7 @@ func stateFixture(t *testing.T) (time.Time, session.Session) {
 		t.Fatal(err)
 	}
 	asked := here
-	record.Write(
+	w.Write(
 		record.Line{Time: s.At, Kind: record.KindSessionSaved, By: record.ByDid, Saved: s.ID, Reason: s.Reason},
 		record.Line{Time: s.At, Kind: record.KindSnapshot, By: record.BySaw, Saved: s.ID, Seen: &asked},
 	)
@@ -130,8 +129,6 @@ func TestListWritesNoRecord(t *testing.T) {
 	wm := hosttest.New("gnome")
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Window: wm}
 	p, root := demoProject(t), t.TempDir()
-	record.Setup(root, "list")
-	t.Cleanup(func() { record.Setup("", "") })
 	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{p}, stateRoot: root, core: c}, &state.State{})
 
 	output(t, a, func() error { return cmdList(context.Background(), a, []string{"--json"}) })

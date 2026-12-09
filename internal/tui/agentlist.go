@@ -532,7 +532,7 @@ func shortAgo(now, t time.Time) string {
 // project that closed does.
 func (m *Model) reloadAgents() {
 	if m.agents.shown {
-		m.agents.reload(agentItems(m.views, m.tagFilter, m.adetails, m.now()))
+		m.agents.reload(agentItems(m.views, m.tagFilter, m.pane.said(), m.now()))
 	}
 }
 
@@ -606,7 +606,7 @@ func (al *agentList) selectKey(key listedKey) bool {
 // open does not count for this opening.
 func (m Model) switchList() (tea.Model, tea.Cmd) {
 	m.err = nil
-	m.apartial = 0
+	m.pane.restartBound()
 	m.toList()
 	m.agents.shown = !m.agents.shown
 	if !m.agents.shown {
@@ -614,9 +614,7 @@ func (m Model) switchList() (tea.Model, tea.Cmd) {
 	}
 	m.agents.setFilter("")
 	m.agents.top = true
-	if m.aanswered == everyAgent {
-		m.aanswered, m.aforced = "", false
-	}
+	m.pane.reopen()
 	m.reloadAgents()
 	return m, m.agents.query.Focus()
 }

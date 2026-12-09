@@ -478,7 +478,6 @@ func TestAnAgentWhoseTabCannotBeFocusedIsNotRaised(t *testing.T) {
 // The surface's press of an agent: its tab is made current, the press is one
 // agent event, and nothing is written to the ledger.
 func TestActivateAgentWaitingFocusesTheAgentAndWritesNothing(t *testing.T) {
-	recorded := recording(t)
 	rt := hosttest.NewRuntime("rt")
 	ref := rt.Add("diff:revier", "kitty", shellPanel("1"), agentPanel("2", "idle"))
 	c := &core.Core{Runtime: rt, View: rt}
@@ -499,7 +498,7 @@ func TestActivateAgentWaitingFocusesTheAgentAndWritesNothing(t *testing.T) {
 		t.Errorf("ledger writes = %v, want none", l.Writes)
 	}
 	want := []revier.Event{{Kind: revier.EventGoAgent, Project: "revier", Agent: "agent", Session: "abc"}}
-	if got := recorded(); !slices.Equal(got, want) {
+	if got := l.Recorded(); !slices.Equal(got, want) {
 		t.Errorf("events = %+v, want %+v", got, want)
 	}
 }
@@ -508,12 +507,12 @@ func TestActivateAgentWaitingFocusesTheAgentAndWritesNothing(t *testing.T) {
 // workspace is still coming up from an earlier press, the press of the agent
 // waits with it: nothing is focused and no event is recorded.
 func TestActivateAgentWaitingLeavesALinkThatIsComingUp(t *testing.T) {
-	recorded := recording(t)
 	rt := hosttest.NewRuntime("rt")
 	c := &core.Core{Runtime: rt, View: rt, Machine: "box"}
 	a := revier.AgentView{Panel: "9", Ref: revier.TargetRef{Host: "rt", ID: "1"}, State: revier.AgentState{Harness: "claude"}}
 
-	c.Ledger = pendingLaunch("far", "home")
+	l := pendingLaunch("far", "home")
+	c.Ledger = l
 	res, err := c.ActivateAgentWaiting(context.Background(), linkProject(t), a)
 	if err != nil || !res.ComingUp || res.Target != "home" {
 		t.Fatalf("ActivateAgentWaiting = %+v, %v; want home coming up", res, err)
@@ -521,7 +520,7 @@ func TestActivateAgentWaitingLeavesALinkThatIsComingUp(t *testing.T) {
 	if len(rt.PanelFocuses) != 0 || len(rt.Focuses) != 0 || len(rt.Opened) != 0 {
 		t.Errorf("panel focuses = %v, focuses = %v, opened = %v; want nothing done", rt.PanelFocuses, rt.Focuses, rt.Opened)
 	}
-	if got := recorded(); len(got) != 0 {
+	if got := l.Recorded(); len(got) != 0 {
 		t.Errorf("events = %+v, want none", got)
 	}
 }
@@ -549,18 +548,18 @@ func TestActivateAgentWaitingFindsALinksWorkspaceByItsBinding(t *testing.T) {
 
 // An agent that could not be reached was not used: no event.
 func TestActivateAgentWaitingRecordsNoEventForAFailure(t *testing.T) {
-	recorded := recording(t)
 	rt := hosttest.NewRuntime("rt")
 	ref := rt.Add("session:revier", "kitty", agentPanel("1", "idle"))
 	rt.FocusPanelErr = errRuntimeGone
 	c := &core.Core{Runtime: rt, View: rt}
 	a := revier.AgentView{Panel: "1", Ref: ref, State: revier.AgentState{Harness: "agent"}}
 
-	c.Ledger = &hosttest.FakeLedger{}
+	l := &hosttest.FakeLedger{}
+	c.Ledger = l
 	if _, err := c.ActivateAgentWaiting(context.Background(), prepared(t, project()), a); !errors.Is(err, errRuntimeGone) {
 		t.Fatalf("err = %v, want the focus failure", err)
 	}
-	if got := recorded(); len(got) != 0 {
+	if got := l.Recorded(); len(got) != 0 {
 		t.Errorf("events = %+v, want none", got)
 	}
 }

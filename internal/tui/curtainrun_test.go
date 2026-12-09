@@ -563,17 +563,30 @@ func TestAQuitFromTheCurtainRemovesItsSocket(t *testing.T) {
 // a curtain waits on the curtain's socket beside the walk, which the batch
 // helpers, running a batch in order, would wait on forever.
 type loop struct {
-	t    *testing.T
-	m    tui.Model
-	msgs chan tea.Msg
-	done chan struct{}
-	quit bool
+	t        *testing.T
+	m        tui.Model
+	msgs     chan tea.Msg
+	done     chan struct{}
+	inFlight sync.WaitGroup
+	quit     bool
 }
 
 func loopOf(t *testing.T, m tui.Model, cmd tea.Cmd) *loop {
 	t.Helper()
 	l := &loop{t: t, m: m, msgs: make(chan tea.Msg), done: make(chan struct{})}
-	t.Cleanup(func() { close(l.done) })
+	// A command still running when the test ends, such as a survey that
+	// appends to the state record under the test's root, ends before that
+	// root is removed.
+	t.Cleanup(func() {
+		close(l.done)
+		ended := make(chan struct{})
+		go func() { l.inFlight.Wait(); close(ended) }()
+		select {
+		case <-ended:
+		case <-time.After(5 * time.Second):
+			t.Error("a command of the loop still runs after the test")
+		}
+	})
 	l.exec(cmd)
 	return l
 }
@@ -582,12 +595,12 @@ func (l *loop) exec(cmd tea.Cmd) {
 	if cmd == nil {
 		return
 	}
-	go func() {
+	l.inFlight.Go(func() {
 		select {
 		case l.msgs <- cmd():
 		case <-l.done:
 		}
-	}()
+	})
 }
 
 // until feeds messages until cond holds, and fails the test after a while.

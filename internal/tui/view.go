@@ -296,11 +296,7 @@ func (m Model) subtitle() string {
 	case dialogNew:
 		return " " + inputView(m.create.path)
 	case dialogConfig:
-		where := "config.toml"
-		if root, err := config.Root(); err == nil {
-			where = config.ContractHome(config.File(root))
-		}
-		return pathNote(*m.theme, "written to ", where, " as it changes", m.listWidth()-1)
+		return pathNote(*m.theme, "written to ", config.ContractHome(config.File(m.configRoot)), " as it changes", m.listWidth()-1)
 	case dialogProject:
 		file := ""
 		if p, ok := m.project(m.proj.name); ok {
@@ -507,7 +503,7 @@ func (m Model) ready() bool {
 // matches none of them is why the list is empty then too.
 //
 // It wraps rather than clips: the directory is the part worth reading, and a
-// scratch REVIER_CONFIG_HOME is longer than the list is wide.
+// scratch configuration root is longer than the list is wide.
 func (m Model) empty() string {
 	th := *m.theme
 	say := func(s lipgloss.Style, text string) string { return sayIn(s, text, m.listWidth()) }
@@ -558,10 +554,7 @@ func sayIn(st lipgloss.Style, text string, w int) string {
 func (m Model) noProjects() string {
 	th := *m.theme
 	say := func(s lipgloss.Style, text string) string { return sayIn(s, text, m.listWidth()) }
-	where := "projects/<name>.toml under the configuration directory"
-	if root, err := config.Root(); err == nil {
-		where = config.ContractHome(config.ProjectsDir(root)) + "/<name>.toml"
-	}
+	where := config.ContractHome(config.ProjectsDir(m.configRoot)) + "/<name>.toml"
 	// The directory wraps after its slashes, as a path in the pane does: a
 	// break at a hyphen in a directory's name read as two names.
 	lines := []string{say(th.NameDim, "No projects configured. Add one as")}

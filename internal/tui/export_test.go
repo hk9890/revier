@@ -22,11 +22,11 @@ func (m Model) AwaitSwitch() tea.Cmd { return m.awaitSwitch() }
 // TestASurfaceWaitsTheCloseWaitAndTheMirrorInterval builds with New, so the
 // real ones stay pinned. A core with no ledger keeps its state under
 // stateRoot.
-func NewWithoutWaits(c *core.Core, projects []core.Project, stateRoot string, cfg *config.Config, refresh time.Duration, th theme.Theme, start revier.ProjectName) Model {
+func NewWithoutWaits(c *core.Core, projects []core.Project, stateRoot, configRoot string, cfg *config.Config, refresh time.Duration, th theme.Theme, start revier.ProjectName) Model {
 	if c.Ledger == nil {
 		c.Ledger = ledger.File{Root: stateRoot}
 	}
-	m := New(c, projects, stateRoot, cfg, refresh, th, start)
+	m := New(c, projects, stateRoot, configRoot, cfg, refresh, th, start)
 	m.closeWait = 0
 	m.mirrorGap = 0
 	m.curtainLift = 0
@@ -88,7 +88,7 @@ const MirrorInterval = mirrorInterval
 // under the cursor said has been answered, as the command it sends would
 // answer it: at once, on this goroutine.
 func (m Model) Said() Model {
-	m.aasked = ""
+	m.pane.asked = ""
 	cmd := m.askDetails(nil)
 	if cmd == nil {
 		return m
