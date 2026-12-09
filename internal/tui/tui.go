@@ -53,7 +53,6 @@ import (
 	"github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/events"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/popupswitch"
 	"github.com/hk9890/revier/internal/session"
@@ -660,10 +659,10 @@ func (m Model) Survey() tea.Cmd {
 		defer cancel()
 		report := c.SurveyLocal(ctx, projects)
 		// The agents here. A link's are recorded when its host answers.
-		// The surface is the one caller, so no "agent session" event is
-		// written while none runs, or while a hidden popup surveys
-		// nothing.
-		events.Sessions(report.Views)
+		// The surface is the one caller of the ledger's Sessions, so no
+		// "agent session" event is written while none runs, or while a
+		// hidden popup surveys nothing.
+		c.Ledger.Sessions(report.Views)
 		return surveyMsg{report: report, look: look, asked: asked}
 	}
 }
@@ -688,7 +687,7 @@ func (m Model) AskRemotes(hosts ...string) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
 		defer cancel()
 		answers := c.AskRemotes(ctx, links)
-		events.Sessions(c.Lay(local, answers).Views)
+		c.Ledger.Sessions(c.Lay(local, answers).Views)
 		return remotesMsg{hosts: hosts, answers: answers}
 	}
 }

@@ -38,7 +38,7 @@ func (m *Model) observe(answered *core.RemoteAnswers) tea.Cmd {
 
 // recordSaw is the state record's lines of a survey: what changed since the
 // surface's last survey of each scope it saw, which the record works out.
-// The surface is the one caller of record.Saw. A hidden popup writes the
+// The surface is the one caller of the ledger's Saw. A hidden popup writes the
 // lines of a survey or a round already out at the hide, then none until its
 // next raise; a launch coming up keeps this machine's survey going, and no
 // round to a linked host. A change made meanwhile carries the time of the
@@ -50,8 +50,9 @@ func (m Model) recordSaw(answered *core.RemoteAnswers) tea.Cmd {
 	} else {
 		saw = m.core.SeenThere(m.core.Lay(m.local, *answered))
 	}
+	l := m.core.Ledger
 	return func() tea.Msg {
-		record.Saw(saw...)
+		l.Saw(saw...)
 		return nil
 	}
 }

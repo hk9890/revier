@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/events"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
@@ -415,26 +414,6 @@ func tabHosts(t *testing.T) (*hosttest.FakeRuntime, *hosttest.Fake, revier.Targe
 
 func popupArgv(context.Context) []string {
 	return []string{"kitty", "--class", core.PopupClass, "-e", "revier"}
-}
-
-// recording gives the test an event file of its own, and returns what is in
-// it when called.
-func recording(t *testing.T) func() []revier.Event {
-	t.Helper()
-	root := t.TempDir()
-	events.Setup(root)
-	t.Cleanup(func() { events.Setup("") })
-	return func() []revier.Event {
-		t.Helper()
-		got, err := events.Read(root, time.Time{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for i := range got {
-			got[i].Time = time.Time{}
-		}
-		return got
-	}
 }
 
 // remoteProject is a project on buildbox: its home target here is the ssh

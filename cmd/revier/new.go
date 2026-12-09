@@ -49,7 +49,7 @@ func cmdNew(ctx context.Context, out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	_, err = createProject(ctx, out, root, ledger.File{Root: stateRoot}, projects, revier.ProjectName(name))
+	_, err = createProject(ctx, out, root, ledger.File{Root: stateRoot, Cmd: invoked}, projects, revier.ProjectName(name))
 	return err
 }
 

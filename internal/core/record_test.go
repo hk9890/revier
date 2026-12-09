@@ -81,7 +81,6 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 // A press that fails is in the record with its error, and is no use of the
 // project in the event file.
 func TestAFailedGoIsRecordedWithItsError(t *testing.T) {
-	events := recording(t)
 	rt := hosttest.NewRuntime("rt")
 	rt.OpenErr = errors.New("kitty: no socket")
 	l := &hosttest.FakeLedger{}
@@ -93,7 +92,7 @@ func TestAFailedGoIsRecordedWithItsError(t *testing.T) {
 	if len(got) != 1 || got[0].Project != "revier" || got[0].Target != "home" || !strings.Contains(got[0].Err, "no socket") {
 		t.Errorf("go lines = %+v, want one for revier:home with the error", got)
 	}
-	if e := events(); len(e) != 0 {
+	if e := l.Recorded(); len(e) != 0 {
 		t.Errorf("events = %+v, want none", e)
 	}
 }

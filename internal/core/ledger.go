@@ -37,6 +37,10 @@ type Ledger interface {
 	// failed or not, or what a save saw. A line with no By is one an
 	// operation did.
 	Note(l record.Line)
+	// Saw appends what a surface's survey saw of each scope to the state record.
+	Saw(seen ...record.Seen)
+	// Sessions records the conversation each surveyed agent holds, as events.
+	Sessions(views []revier.ProjectView)
 	PopupMarks
 }
 

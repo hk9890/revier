@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hk9890/revier/internal/events"
 	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
@@ -27,11 +26,14 @@ type FakeLedger struct {
 	// Writes records each launch and each landing an Update stored, as
 	// "launched <project>/<target>" and "landed <project>/<target>".
 	Writes []string
-	// Events records every event, which also goes to the event file
-	// events.Setup named, as the state file's Record does.
+	// Events records every event, as it was recorded.
 	Events []revier.Event
 	// Notes records every line noted, stamped and attributed as Note says.
 	Notes []record.Line
+	// Seen records every scope a survey saw, in the order Saw was told.
+	Seen []record.Seen
+	// Surveyed records the views of each call of Sessions.
+	Surveyed [][]revier.ProjectView
 	// PopupHidden is the mark MarkPopupHidden sets and TakePopupHidden takes.
 	PopupHidden bool
 	// Waited makes HoldPress report a press that waited for another.
@@ -77,9 +79,20 @@ func (l *FakeLedger) HoldPress(context.Context, revier.ProjectName) (func(), boo
 
 func (l *FakeLedger) Record(e revier.Event) {
 	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.Events = append(l.Events, e)
-	l.mu.Unlock()
-	events.Record(e)
+}
+
+// Recorded is every event recorded so far, each with no time, so a test
+// compares what happened and not when.
+func (l *FakeLedger) Recorded() []revier.Event {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := slices.Clone(l.Events)
+	for i := range out {
+		out[i].Time = time.Time{}
+	}
+	return out
 }
 
 // Note stamps a line with no time with now, and a line with no By as one an
@@ -94,6 +107,18 @@ func (l *FakeLedger) Note(n record.Line) {
 		n.By = record.ByDid
 	}
 	l.Notes = append(l.Notes, n)
+}
+
+func (l *FakeLedger) Saw(seen ...record.Seen) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.Seen = append(l.Seen, seen...)
+}
+
+func (l *FakeLedger) Sessions(views []revier.ProjectView) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.Surveyed = append(l.Surveyed, views)
 }
 
 // Noted is every line noted so far, of the kinds given or of every kind.

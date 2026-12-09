@@ -58,7 +58,7 @@ func newApp(ctx context.Context, out io.Writer) (*app, error) {
 	// No keybinder: probing the desktop costs a process, and only
 	// `revier setup` reads one. cmdSetup selects it when it is needed.
 	c := newCore(cfg, rt, view, win)
-	c.Ledger = ledger.File{Root: stateRoot, Failed: warnState}
+	c.Ledger = ledger.File{Root: stateRoot, Cmd: invoked, Failed: warnState}
 	return &app{
 		cfg: cfg, cfgRoot: cfgRoot, projects: projects, assistant: assistant,
 		stateRoot: stateRoot, out: out, core: c,

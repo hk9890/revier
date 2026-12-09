@@ -9,8 +9,9 @@
 // what it saw, as the difference between two of its own surveys, and a save
 // that app.store makes records a snapshot of the survey it was made from.
 //
-// Like the log it is process-wide, and a process that never called Setup
-// records nothing.
+// A Writer appends to the record under one state root. The ledger keeps one
+// for each root and command, so every write of a process to one root shares
+// one Observer.
 package record
 
 import (
@@ -232,64 +233,67 @@ func Dir(stateRoot string) string { return filepath.Join(stateRoot, "record") }
 // taken, so a line and the file it is in agree on the day.
 func day(t time.Time) string { return t.Format(time.DateOnly) }
 
-var (
+var now = time.Now
+
+// Writer appends lines to the record under one state root, each stamped with
+// this process and the command it was made for. It is safe for concurrent
+// use. A Writer with no root writes nothing.
+type Writer struct {
 	mu       sync.Mutex
 	dir      string
 	pid      int
 	cmd      string
-	now      = time.Now
-	observer = NewObserver()
-)
+	observer *Observer
+}
 
-// Setup makes the record under stateRoot the one this process writes to,
-// with cmd as the log names the process. With no root the process records
-// nothing again, which is how a test leaves it.
-func Setup(stateRoot, command string) {
-	mu.Lock()
-	defer mu.Unlock()
-	dir, pid, cmd, observer = "", os.Getpid(), command, NewObserver()
+// NewWriter is a writer to the record under stateRoot, with cmd as the log
+// names the process. With no root it writes nothing.
+func NewWriter(stateRoot, cmd string) *Writer {
+	w := &Writer{pid: os.Getpid(), cmd: cmd, observer: NewObserver()}
 	if stateRoot != "" {
-		dir = Dir(stateRoot)
+		w.dir = Dir(stateRoot)
 	}
+	return w
 }
 
 // Write appends the lines, each stamped with this process and with the time
 // when it carries none. A line that cannot be written costs that line, not
 // the operation it is of.
-func Write(lines ...Line) {
-	mu.Lock()
-	defer mu.Unlock()
-	write(lines)
+func (w *Writer) Write(lines ...Line) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.write(lines)
 }
 
 // Saw records what a surface's survey saw of each scope: the difference from
-// its last survey of that scope, a snapshot, or nothing (Observer.Saw).
-func Saw(seen ...Seen) {
-	mu.Lock()
-	defer mu.Unlock()
-	if dir == "" {
+// the writer's last survey of that scope, a snapshot, or nothing
+// (Observer.Saw).
+func (w *Writer) Saw(seen ...Seen) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.dir == "" {
 		return
 	}
 	at := now()
 	for _, s := range seen {
-		write(observer.Saw(s, at))
+		w.write(w.observer.Saw(s, at))
 	}
 }
 
-func write(lines []Line) {
-	if dir == "" {
+func (w *Writer) write(lines []Line) {
+	if w.dir == "" {
 		return
 	}
 	for _, l := range lines {
 		if l.Time.IsZero() {
 			l.Time = now()
 		}
-		l.Pid, l.Cmd = pid, cmd
+		l.Pid, l.Cmd = w.pid, w.cmd
 		// A line that cannot be appended logs "record" at WARN with kind and err,
 		// once per distinct err of a run of failures, and the next append that
 		// succeeds logs "record: recovered" at INFO (logging.Repeat). The
 		// operation goes on.
-		logging.Repeat("record", "record", fsutil.AppendJSONLine(filepath.Join(dir, day(l.Time)+".jsonl"), l), "kind", l.Kind)
+		logging.Repeat("record", "record", fsutil.AppendJSONLine(filepath.Join(w.dir, day(l.Time)+".jsonl"), l), "kind", l.Kind)
 	}
 }
 

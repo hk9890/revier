@@ -191,6 +191,7 @@ func TestNewRefusesAnEmptyName(t *testing.T) {
 func TestANameStartingWithADashNeedsTheSeparator(t *testing.T) {
 	testenv.NoTools(t)
 	root := configRoot(t, "", nil)
+	t.Setenv("REVIER_STATE_HOME", t.TempDir())
 	t.Chdir(t.TempDir())
 
 	if err := cmdNew(t.Context(), io.Discard, []string{"-x"}); err == nil || !strings.Contains(err.Error(), "-x") {

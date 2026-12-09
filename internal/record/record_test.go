@@ -13,9 +13,9 @@ import (
 
 func TestAWrittenLineIsReadBackStampedWithItsProcess(t *testing.T) {
 	clock := at("2026-10-16", "09:00:00")
-	root := scratch(t, &clock)
+	root, w := scratch(t, &clock)
 
-	record.Write(record.Line{Kind: record.KindGo, By: record.ByDid, Project: "revier", Target: "editor", Err: "gnome: wctl list: timeout"})
+	w.Write(record.Line{Kind: record.KindGo, By: record.ByDid, Project: "revier", Target: "editor", Err: "gnome: wctl list: timeout"})
 
 	got := read(t, root, clock)
 	if len(got) != 1 {
@@ -29,11 +29,11 @@ func TestAWrittenLineIsReadBackStampedWithItsProcess(t *testing.T) {
 
 func TestEachLineGoesToTheFileOfItsDay(t *testing.T) {
 	clock := at("2026-10-16", "23:59:59")
-	root := scratch(t, &clock)
+	root, w := scratch(t, &clock)
 
-	record.Write(record.Line{Kind: record.KindGo, By: record.ByDid})
+	w.Write(record.Line{Kind: record.KindGo, By: record.ByDid})
 	clock = at("2026-10-17", "00:00:01")
-	record.Write(record.Line{Kind: record.KindGo, By: record.ByDid})
+	w.Write(record.Line{Kind: record.KindGo, By: record.ByDid})
 
 	for _, day := range []string{"2026-10-16", "2026-10-17"} {
 		if _, err := os.Stat(filepath.Join(record.Dir(root), day+".jsonl")); err != nil {
@@ -42,15 +42,14 @@ func TestEachLineGoesToTheFileOfItsDay(t *testing.T) {
 	}
 }
 
-func TestAfterSetupWithNoRootNothingIsRecorded(t *testing.T) {
-	root := t.TempDir()
-	record.Setup(root, "tui")
-	record.Setup("", "")
+func TestAWriterWithNoRootRecordsNothing(t *testing.T) {
+	t.Chdir(t.TempDir())
+	w := record.NewWriter("", "tui")
 
-	record.Write(record.Line{Kind: record.KindGo, By: record.ByDid})
-	record.Saw(desktop())
+	w.Write(record.Line{Kind: record.KindGo, By: record.ByDid})
+	w.Saw(desktop())
 
-	if _, err := os.Stat(record.Dir(root)); !os.IsNotExist(err) {
+	if _, err := os.Stat(record.Dir("")); !os.IsNotExist(err) {
 		t.Errorf("record directory: %v, want none", err)
 	}
 }
@@ -63,8 +62,8 @@ func TestNoDirectoryIsNoLines(t *testing.T) {
 
 func TestALineThatIsNotOneIsSkipped(t *testing.T) {
 	clock := at("2026-10-16", "09:00:00")
-	root := scratch(t, &clock)
-	record.Write(record.Line{Kind: record.KindGo, By: record.ByDid})
+	root, w := scratch(t, &clock)
+	w.Write(record.Line{Kind: record.KindGo, By: record.ByDid})
 	f, err := os.OpenFile(filepath.Join(record.Dir(root), "2026-10-16.jsonl"), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +74,7 @@ func TestALineThatIsNotOneIsSkipped(t *testing.T) {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	record.Write(record.Line{Kind: record.KindClose, By: record.ByDid})
+	w.Write(record.Line{Kind: record.KindClose, By: record.ByDid})
 
 	if got := kinds(read(t, root, clock)); !slices.Equal(got, []string{record.KindGo, record.KindClose}) {
 		t.Errorf("kinds = %v, want the two good lines", got)
@@ -84,12 +83,12 @@ func TestALineThatIsNotOneIsSkipped(t *testing.T) {
 
 func TestConcurrentWritesKeepEveryLineWhole(t *testing.T) {
 	clock := at("2026-10-16", "09:00:00")
-	root := scratch(t, &clock)
+	root, w := scratch(t, &clock)
 	snapshot := desktop()
 
 	var wg sync.WaitGroup
 	for range 50 {
-		wg.Go(func() { record.Write(record.Line{Kind: record.KindSnapshot, By: record.BySaw, Seen: &snapshot}) })
+		wg.Go(func() { w.Write(record.Line{Kind: record.KindSnapshot, By: record.BySaw, Seen: &snapshot}) })
 	}
 	wg.Wait()
 
@@ -100,13 +99,13 @@ func TestConcurrentWritesKeepEveryLineWhole(t *testing.T) {
 
 func TestASurfaceRecordsWhatItsSurveySaw(t *testing.T) {
 	clock := at("2026-10-16", "09:00:00")
-	root := scratch(t, &clock)
+	root, w := scratch(t, &clock)
 
-	record.Saw(desktop())
+	w.Saw(desktop())
 	clock = clock.Add(10 * time.Second)
 	closed := desktop()
 	closed.Agents = nil
-	record.Saw(closed)
+	w.Saw(closed)
 
 	if got := kinds(read(t, root, clock)); !slices.Equal(got, []string{record.KindSnapshot, record.KindAgentClosed}) {
 		t.Errorf("kinds = %v, want a snapshot, then the agent closed", got)
