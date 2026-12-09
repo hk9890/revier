@@ -212,7 +212,7 @@ func TestAListTheFilterEmptiesNamesItsKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := hosttest.NewRuntime("rt")
-	m := resize(survey(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), cfg, time.Second, theme.Default(), "")), 120, 40)
+	m := resize(survey(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), configHome(), cfg, time.Second, theme.Default(), "")), 120, 40)
 	s := screen(m)
 	if !strings.Contains(s, "No project holds the filter type=nothing.") || !strings.Contains(s, " alt+f changes it.") {
 		t.Errorf("screen = \n%s\nwant the sentence and the key on a line of its own", s)

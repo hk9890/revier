@@ -127,7 +127,7 @@ func TestAPartialAnswerKeepsTheAgentListsOpeningChoice(t *testing.T) {
 // choice of the next opening on a partial answer.
 func TestAReopenedAgentListWaitsThroughAPartialAnswer(t *testing.T) {
 	root := t.TempDir()
-	m := New(&core.Core{Ledger: ledger.File{Root: root}}, nil, root, &config.Config{}, time.Second, theme.Default(), "")
+	m := New(&core.Core{Ledger: ledger.File{Root: root}}, nil, root, t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	m.aasked, m.aanswered = everyAgent, everyAgent
 	next, _ := m.switchList()
 	reopened := next.(Model)

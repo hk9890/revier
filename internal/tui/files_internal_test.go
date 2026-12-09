@@ -38,7 +38,7 @@ func TestAWrittenProjectLeavesTheListARunningSurveyHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := config.LoadProject(file, config.Inherited{})
-	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, []core.Project{p}, t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, []core.Project{p}, t.TempDir(), t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	held := m.projects // what a running Survey command captured
 	if err := os.WriteFile(file, []byte(strings.Replace(editable, "/p/alpha", "/p/moved", 1)), 0o644); err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestALaunchPastItsWindowOnTheSurfaceClockIsNotPending(t *testing.T) {
 		{Name: "editor", Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code-alpha$"}}},
 	}}})
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
-	m := NewWithoutWaits(c, projects, root, &config.Config{}, time.Second, theme.Default(), "").WithClock(func() time.Time { return now })
+	m := NewWithoutWaits(c, projects, root, t.TempDir(), &config.Config{}, time.Second, theme.Default(), "").WithClock(func() time.Time { return now })
 	next, _ := m.Update(m.Survey()())
 	m = next.(Model)
 

@@ -30,7 +30,7 @@ func column(t *testing.T, row, word string) int {
 // The pane's targets and attached windows share one grid: the state glyph
 // starts in the same cell in both.
 func TestThePaneLinesUpTargetsAndAttachedWindows(t *testing.T) {
-	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	g := m.theme.Glyphs
 	const w = 60
 	target := m.detailRow(targetRow{target: revier.TargetView{
@@ -227,7 +227,7 @@ func TestOnlyAHarnessNameIsDim(t *testing.T) {
 // No row is wider than the pane, however long its title, so a click and the
 // hover land on the row drawn under the pointer.
 func TestAPaneRowFitsThePane(t *testing.T) {
-	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	title := strings.Repeat("a very long window title ", 4)
 	long := newAgentItem(revier.AgentView{Target: "a-long-target-name", Panel: "1234", State: revier.AgentState{
 		Harness: "cursor-agent-with-a-long-name", Name: "a-long-session-name", Activity: title, Dir: "/p/" + title,
@@ -267,7 +267,7 @@ func TestTheMatchedLettersAreLitAfterAWideCharacter(t *testing.T) {
 		}
 	}
 
-	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	m.theme.Match = upper
 	it := newAgentItem(revier.AgentView{State: revier.AgentState{Harness: "claude", Activity: "— wide dash, then words"}}, revier.Project{Name: "alpha"}, revier.AgentDetail{}, time.Now())
 	matches := ranked(ungrouped)("then", []string{it.filterValue(true)})[0].MatchedIndexes
@@ -280,7 +280,7 @@ func TestTheMatchedLettersAreLitAfterAWideCharacter(t *testing.T) {
 // worktree, in the list and in the pane, which leaves the project out. The
 // harness's name is not on the row, so no query matches it.
 func TestTheMatchedLettersAreLitOnTheSecondLine(t *testing.T) {
-	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	m.theme.Match = lipgloss.NewStyle().Transform(strings.ToUpper)
 	it := newAgentItem(revier.AgentView{State: revier.AgentState{
 		Harness: "claude", Name: "revier-c0", Activity: "one", Dir: "/p/revier/.claude/worktrees/delete-key"}}, revier.Project{Name: "revier"}, revier.AgentDetail{}, time.Now())
@@ -372,7 +372,7 @@ func TestWrapPathBreaksAfterASlash(t *testing.T) {
 // A target's name cut to its column ends in a mark, so two names that share
 // their start do not read alike, and a cut name does not read as whole.
 func TestACutTargetNameEndsInAnEllipsis(t *testing.T) {
-	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	row := func(name string) string {
 		return ansi.Strip(m.detailRow(targetRow{target: revier.TargetView{Name: revier.TargetName(name), Key: "ctrl+shift+j", Command: true}}, 60, true, false))
 	}
@@ -409,7 +409,7 @@ func TestANarrowPathNoteEndsInAMark(t *testing.T) {
 // A project name too long for the pane's top line is cut with a mark, and the
 // key hint keeps its place; the pointer's reach is the width drawn.
 func TestALongProjectNameKeepsTheEditHint(t *testing.T) {
-	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", &config.Config{}, time.Second, theme.Default(), "")
+	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	const w = 50
 	name := revier.ProjectName("this-is-a-really-long-project-name-that-should-overflow")
 	got := ansi.Strip(m.nameButton(name, w))

@@ -118,7 +118,7 @@ func TestTheProjectColumnDoesNotChangeWithAnAgentsState(t *testing.T) {
 // the band under the pointer has the air a button has; it is there unhovered
 // too, so the line keeps its width.
 func TestTheFootersErrorEndsInASpaceOfItsStyle(t *testing.T) {
-	m := spinModel(revier.StatusIdle)
+	m := spinModel(t, revier.StatusIdle)
 	m.width, m.height = 120, 40
 	m.layout()
 	m.err = errors.New("boom")
@@ -134,7 +134,7 @@ func TestTheFootersErrorEndsInASpaceOfItsStyle(t *testing.T) {
 
 // The rule's working total turns with the spinner, as the rows' counts do.
 func TestTheRulesWorkingTotalSpins(t *testing.T) {
-	m := spinModel(revier.StatusWorking)
+	m := spinModel(t, revier.StatusWorking)
 	m.width, m.height, m.surveyed = 120, 40, true
 	m.views[0].Project.Name = "alpha"
 	m.reload()

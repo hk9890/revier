@@ -41,7 +41,7 @@ func cmdTUI(ctx context.Context, a *app) error {
 	defer end()
 	// The surface owns the terminal, so a state write that fails is in the
 	// log and not on stderr.
-	m := tui.New(a.core.WithLedger(ledger.File{Root: a.stateRoot}), a.projects, a.stateRoot, a.cfg, time.Second, th, start).
+	m := tui.New(a.core.WithLedger(ledger.File{Root: a.stateRoot}), a.projects, a.stateRoot, a.cfgRoot, a.cfg, time.Second, th, start).
 		WithAssistant(a.assistant).
 		WithLife(life).
 		WithHungEnd(procgroup.KillAll).

@@ -147,7 +147,7 @@ func TestALaunchComingUpKeepsTheRefresh(t *testing.T) {
 func TestALaunchPastItsWindowKeepsNoRefresh(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	root := stateWith(t, nil)
-	m := tui.NewWithoutWaits(c, projects, root, &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
+	m := tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
 	m = survey(m)
 	st, _ := state.Load(root)
 	st.Launch = &state.Launch{Project: "not-here", At: time.Now().Add(-time.Hour)}
@@ -166,7 +166,7 @@ func TestALaunchPastItsWindowKeepsNoRefresh(t *testing.T) {
 func TestALateLaunchKeepsTheRefreshWhileItIsKept(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	root := stateWith(t, nil)
-	m := tui.NewWithoutWaits(c, projects, root, &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
+	m := tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
 	m, now := clocked(m)
 	m = survey(m)
 	late := func(launches ...state.Launch) {
@@ -450,7 +450,7 @@ func agentsPopup(t *testing.T, minimized bool) (tui.Model, *hosttest.Fake, *core
 // popupOf is the popup over projects and the state record under root, not yet
 // surveyed: a popup's survey can take a minimized window as a hide.
 func popupOf(c *core.Core, projects []core.Project, root string) tui.Model {
-	return tui.NewWithoutWaits(c, projects, root, &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
+	return tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
 }
 
 // raisedByKey is the press of the popup's key, `revier popup`, and the focus

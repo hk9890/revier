@@ -73,10 +73,7 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (configResult, tea.Cmd
 			if r.isValue {
 				value = &r.value
 			}
-			res.err = withConfigRoot(func(root string) error {
-				_, err := config.DescribeTag(root, r.key, value, typed)
-				return err
-			})
+			_, res.err = config.DescribeTag(cs.root, r.key, value, typed)
 			res.tags = res.err == nil
 		} else {
 			res.err = cs.setFilter(typed)

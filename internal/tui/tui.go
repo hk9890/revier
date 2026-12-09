@@ -124,23 +124,24 @@ func (d dialog) hasPane() bool {
 
 // Model is the bubbletea model. Construct it with New.
 type Model struct {
-	core      *core.Core
-	projects  []core.Project
-	assistant core.Project // the built-in project alt+a raises, kept over a reload; zero when the surface was given none
-	stateRoot string
-	actions   []config.Action
-	shared    []map[string]any // every [[target]] of config.toml, refused ones included, as the config screen edits them
-	named     []map[string]any // every [[agent]] of config.toml, which no screen edits
-	usable    config.Inherited // shared and agents without the ones config.toml's rules refuse, as a project file gets them
-	refresh   time.Duration
-	status    statuses
-	now       func() time.Time     // the clock the double-click window, a host's gap and a launch's claim are measured on; a test sets it
-	closeWait time.Duration        // how long a shutdown waits for what it closed to go; a test shortens it
-	mirrorGap time.Duration        // how often the mirror reads the panel with the focus; a test shortens it
-	theme     *theme.Theme         // the palette and glyphs, held by pointer as the large screens are
-	profile   colorprofile.Profile // the colours the terminal shows, which the theme is drawn in
-	frame     int                  // the spinner frame a working agent shows
-	spinning  bool                 // whether a spin tick is out, so a survey starts no second one
+	core       *core.Core
+	projects   []core.Project
+	assistant  core.Project // the built-in project alt+a raises, kept over a reload; zero when the surface was given none
+	stateRoot  string
+	configRoot string // where config.toml, tags.md and the project files are
+	actions    []config.Action
+	shared     []map[string]any // every [[target]] of config.toml, refused ones included, as the config screen edits them
+	named      []map[string]any // every [[agent]] of config.toml, which no screen edits
+	usable     config.Inherited // shared and agents without the ones config.toml's rules refuse, as a project file gets them
+	refresh    time.Duration
+	status     statuses
+	now        func() time.Time     // the clock the double-click window, a host's gap and a launch's claim are measured on; a test sets it
+	closeWait  time.Duration        // how long a shutdown waits for what it closed to go; a test shortens it
+	mirrorGap  time.Duration        // how often the mirror reads the panel with the focus; a test shortens it
+	theme      *theme.Theme         // the palette and glyphs, held by pointer as the large screens are
+	profile    colorprofile.Profile // the colours the terminal shows, which the theme is drawn in
+	frame      int                  // the spinner frame a working agent shows
+	spinning   bool                 // whether a spin tick is out, so a survey starts no second one
 
 	views    []revier.ProjectView // the ones that wait for the user first, then config order
 	surveyed bool                 // whether a survey has answered: the counts are real
@@ -277,23 +278,25 @@ type Model struct {
 
 // New builds the surface over prepared projects. c carries the ledger the
 // surface reads and writes state through. stateRoot is where revier's state
-// lives: the saved sessions are under it.
-func New(c *core.Core, projects []core.Project, stateRoot string, cfg *config.Config, refresh time.Duration, th theme.Theme, start revier.ProjectName) Model {
+// lives: the saved sessions are under it. configRoot is where the
+// configuration lives: every screen reads and writes config.toml, tags.md and
+// the project files under it.
+func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cfg *config.Config, refresh time.Duration, th theme.Theme, start revier.ProjectName) Model {
 	actions := cfg.Actions
 	keys := newKeyMap(actions)
 	m := Model{
-		core: c, stateRoot: stateRoot, actions: actions,
+		core: c, stateRoot: stateRoot, configRoot: configRoot, actions: actions,
 		life: context.Background(), refresh: refresh, now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift,
 		theme: &th, width: 80, height: 24,
 		plist: newProjectList(th),
-		link:  new(newLinkScreen(th)), sessions: new(newSessionsScreen(th)),
+		link:  new(newLinkScreen(th, configRoot)), sessions: new(newSessionsScreen(th)),
 		keys: keys, help: newHelp(th), detail: newDetail(th),
 		start: start, input: newPrompt(th, projectPlaceholder),
 		ainput: newPrompt(th, agentPlaceholder), afield: -1,
 		agents:  new(newAgentScreen(th)),
 		create:  new(newCreateScreen(th)),
 		body:    viewport.New(),
-		config:  new(newConfigScreen(th, cfg)),
+		config:  new(newConfigScreen(th, cfg, configRoot)),
 		status:  newStatuses(cfg.Statuses()),
 		proj:    new(newProjectScreen(th)),
 		logs:    new(newLogsScreen(th)),
@@ -306,7 +309,7 @@ func New(c *core.Core, projects []core.Project, stateRoot string, cfg *config.Co
 	// thing a reload leaves behind.
 	m.setFiles(cfg.Targets, cfg.Agents, projects)
 	m.tagFilter = cfg.DefaultFilter()
-	m.tagDoc, m.tagDocErr = readTagDoc()
+	m.tagDoc, m.tagDocErr = readTagDoc(configRoot)
 	// Init starts the statuses' beat on a copy of the model, so the beat is
 	// marked out here, where the mark is kept.
 	m.status.beating = m.anyStatus()
@@ -408,21 +411,22 @@ type reloadedMsg struct {
 
 // reloadFiles reads the configuration again. A popup that hides must read it
 // on the raise, or a project added from a terminal is missing until it quits.
-func reloadFiles() tea.Msg { return readFiles() }
+func (m Model) reloadFiles() tea.Cmd {
+	root := m.configRoot
+	return func() tea.Msg { return readFiles(root) }
+}
 
-// readFiles is one read of config.toml and every project file.
-func readFiles() reloadedMsg {
+// readFiles is one read of config.toml and every project file under root.
+func readFiles(root string) reloadedMsg {
 	var msg reloadedMsg
-	msg.tagDoc, msg.tagErr = readTagDoc()
-	msg.err = withConfigRoot(func(root string) error {
-		cfg, projects, err := config.Load(root)
-		if err != nil {
-			return err
-		}
-		msg.shared, msg.agents, msg.actions, msg.statuses, msg.projects = cfg.Targets, cfg.Agents, cfg.Actions, cfg.Statuses(), projects
-		msg.problems = cfg.Problems
-		return nil
-	})
+	msg.tagDoc, msg.tagErr = readTagDoc(root)
+	cfg, projects, err := config.Load(root)
+	if err != nil {
+		msg.err = err
+		return msg
+	}
+	msg.shared, msg.agents, msg.actions, msg.statuses, msg.projects = cfg.Targets, cfg.Agents, cfg.Actions, cfg.Statuses(), projects
+	msg.problems = cfg.Problems
 	return msg
 }
 
@@ -1154,7 +1158,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.chain++
 				m.idle = true
 			}
-			return m, reloadFiles
+			return m, m.reloadFiles()
 		}
 		if !refocused {
 			return m, nil
@@ -1172,7 +1176,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.chain++
 			m.idle = true
 		}
-		return m, reloadAssisted
+		return m, m.reloadAssisted()
 	case reloadedMsg:
 		// The statuses run on whatever was read last: a failed read keeps
 		// the old ones running, as it keeps the old list.
@@ -1217,7 +1221,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case assistedMsg:
 		m.err = fail("assist", "", msg.err)
-		return m, reloadAssisted
+		return m, m.reloadAssisted()
 	case actedMsg:
 		// The timer's next survey shows the result. Starting one here would
 		// add a second survey-tick chain that never ends. An activation wrote

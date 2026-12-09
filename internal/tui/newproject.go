@@ -437,11 +437,7 @@ func (s *createScreen) write(sf surface, dir, gitURL string) (core.Project, erro
 	if err := nameFree(sf.projects, name); err != nil {
 		return core.Project{}, err
 	}
-	root, err := config.Root()
-	if err != nil {
-		return core.Project{}, err
-	}
-	p, err := app.CreateProject(sf.life, root, sf.core.Ledger, sf.projects, name, dir, gitURL, io.Discard)
+	p, err := app.CreateProject(sf.life, sf.configRoot, sf.core.Ledger, sf.projects, name, dir, gitURL, io.Discard)
 	if err != nil {
 		return core.Project{}, err
 	}
@@ -602,11 +598,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		return sayIn(st, text, w)
 	}
 	file := func(name revier.ProjectName) string {
-		root, err := config.Root()
-		if err != nil {
-			return say(th.Attention, err.Error())
-		}
-		return say(th.Path, config.ContractHome(config.ProjectFile(root, name)))
+		return say(th.Path, config.ContractHome(config.ProjectFile(sf.configRoot, name)))
 	}
 	refused := func(err error) []string {
 		return []string{say(th.Attention, err.Error()), say(th.Meta, "Enter writes nothing until the field changes")}

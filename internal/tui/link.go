@@ -241,6 +241,7 @@ const (
 
 // linkScreen is the remote screen while it is up.
 type linkScreen struct {
+	root     string // the configuration root, whose config.toml is read again at each change, so a machine added by hand is listed
 	step     linkStep
 	hosts    list.Model              // the machines, the first step
 	checks   map[string]machineCheck // what each machine answered this visit
@@ -259,8 +260,9 @@ type linkScreen struct {
 	proposed bool                    // whether the name is still the one offered, which the first character typed replaces
 }
 
-func newLinkScreen(th theme.Theme) linkScreen {
+func newLinkScreen(th theme.Theme, root string) linkScreen {
 	return linkScreen{
+		root:  root,
 		hosts: newHostList(th), adding: newHostList(th), remote: newProjectList(th),
 		query: newPrompt(th, ""), name: newLinkNameInput(th),
 	}
@@ -380,7 +382,7 @@ func (m Model) asked(msg askedMsg) (tea.Model, tea.Cmd) {
 // and every ask is its own command, so no machine holds the screen or
 // another machine's row. With no machines, the step says how to add one.
 func (s *linkScreen) open(c *core.Core) (tea.Cmd, error) {
-	cfg, err := readConfig()
+	cfg, err := config.Read(s.root)
 	if err != nil {
 		return nil, err
 	}
@@ -392,16 +394,6 @@ func (s *linkScreen) open(c *core.Core) (tea.Cmd, error) {
 	s.setFilter("")
 	s.step, s.removing, s.noAdd = linkHosts, "", nil
 	return cmd, nil
-}
-
-// readConfig is config.toml as it is now: the screen reads it at each
-// change, so a machine added by hand is listed.
-func readConfig() (*config.Config, error) {
-	root, err := config.Root()
-	if err != nil {
-		return nil, err
-	}
-	return config.Read(root)
 }
 
 // load lists hosts as the machines, each with what it answered this visit,
@@ -463,7 +455,7 @@ func (s *linkScreen) hasBar() bool { return s.step == linkHosts && s.removing ==
 // none to offer it says why, and the step does not open. An ask still out is
 // abandoned with the machines, as Esc abandons it.
 func (s *linkScreen) openAdd() error {
-	cfg, err := readConfig()
+	cfg, err := config.Read(s.root)
 	if err != nil {
 		return err
 	}
@@ -501,10 +493,10 @@ func (s *linkScreen) add(c *core.Core) (tea.Cmd, error) {
 	if !ok {
 		return nil, nil
 	}
-	if err := withConfigRoot(func(root string) error { return config.AddMachine(root, it.host) }); err != nil {
+	if err := config.AddMachine(s.root, it.host); err != nil {
 		return nil, err
 	}
-	cfg, err := readConfig()
+	cfg, err := config.Read(s.root)
 	if err != nil {
 		return nil, err
 	}
@@ -548,10 +540,10 @@ func (s *linkScreen) drop(c *core.Core, host string) (tea.Cmd, error) {
 	if s.asking == host {
 		s.asking = ""
 	}
-	if err := withConfigRoot(func(root string) error { return config.RemoveMachine(root, host) }); err != nil {
+	if err := config.RemoveMachine(s.root, host); err != nil {
 		return nil, err
 	}
-	cfg, err := readConfig()
+	cfg, err := config.Read(s.root)
 	if err != nil {
 		return nil, err
 	}
@@ -839,12 +831,7 @@ func (s *linkScreen) write(sf surface) linkResult {
 	if res.err = s.nameFault(sf.projects); res.err != nil {
 		return res
 	}
-	root, err := config.Root()
-	if err != nil {
-		res.err = err
-		return res
-	}
-	p, err := app.LinkProject(root, sf.core.Ledger, s.nameValue(), s.host, it.view.Project)
+	p, err := app.LinkProject(sf.configRoot, sf.core.Ledger, s.nameValue(), s.host, it.view.Project)
 	if err != nil {
 		res.err = err
 		return res
@@ -1001,12 +988,8 @@ func (s *linkScreen) nameScreen(sf surface) string {
 		return say(th.Attention, err.Error()) + "\n" +
 			say(th.Meta, "Enter writes nothing until the name changes")
 	}
-	root, err := config.Root()
-	if err != nil {
-		return say(th.Attention, err.Error())
-	}
 	return say(th.NameDim, "Enter writes") + "\n" +
-		say(th.Path, config.ContractHome(config.ProjectFile(root, s.nameValue()))) + "\n" +
+		say(th.Path, config.ContractHome(config.ProjectFile(sf.configRoot, s.nameValue()))) + "\n" +
 		say(th.Meta, fmt.Sprintf("a link to %s on %s", it.view.Project.Name, s.host))
 }
 

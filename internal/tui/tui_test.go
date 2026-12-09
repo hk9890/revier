@@ -53,7 +53,7 @@ func TestProjectsNeedingAttentionSortFirst(t *testing.T) {
 // are ninety. The survey lays the marks over the same rows.
 func TestTheFrameBeforeTheFirstSurveyListsTheProjects(t *testing.T) {
 	_, _, c, projects := world(t, 90)
-	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), ""), 150, 20)
+	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), ""), 150, 20)
 
 	view := drawn(m)
 	for _, wrong := range []string{"0 projects", "0/0", "No items", "No project"} {
@@ -171,7 +171,7 @@ func TestASurfaceWaitsTheCloseWaitAndTheMirrorInterval(t *testing.T) {
 	_, _, c, projects := world(t, 1)
 	root := t.TempDir()
 	c.Ledger = ledger.File{Root: root}
-	m := tui.New(c, projects, root, &config.Config{}, time.Second, theme.Default(), "")
+	m := tui.New(c, projects, root, t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	if got := m.CloseWait(); got != core.CloseWait {
 		t.Errorf("close wait = %v, want core.CloseWait (%v)", got, core.CloseWait)
 	}
@@ -187,13 +187,13 @@ func TestASurfaceWaitsTheCloseWaitAndTheMirrorInterval(t *testing.T) {
 // the user moved on those rows stays on the project they moved it to.
 func TestTheFirstSurveyPlacesTheCursor(t *testing.T) {
 	_, _, c, projects := world(t, 4)
-	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), ""), 150, 20)
+	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), ""), 150, 20)
 	m = survey(m)
 	if row := selectedRow(t, m); !strings.Contains(row, "project-03") {
 		t.Errorf("after the first survey the cursor should be on the top row, project-03: %q", row)
 	}
 
-	m = resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), ""), 150, 20)
+	m = resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), ""), 150, 20)
 	m, _ = press(m, "down")
 	m, _ = press(m, "down")
 	if row := selectedRow(t, m); !strings.Contains(row, "project-02") {
@@ -212,7 +212,7 @@ func TestTheFirstSurveyPlacesTheCursor(t *testing.T) {
 func TestADeleteBeforeTheFirstSurveyIsRefused(t *testing.T) {
 	_, _, c, projects := world(t, 4)
 	inFiles(projects)
-	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), ""), 150, 20)
+	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), ""), 150, 20)
 	for range 3 {
 		m, _ = press(m, "down")
 	}
@@ -232,7 +232,7 @@ func TestNoProjectsNamesTheConfigurationDirectory(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt")}
 	// Wide enough that the temporary directory's long name is not cut.
-	m := resize(tui.NewWithoutWaits(c, nil, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), ""), 200, 20)
+	m := resize(tui.NewWithoutWaits(c, nil, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), ""), 200, 20)
 
 	// Nothing to survey, so the first frame is already the answer.
 	view := drawn(m)
@@ -1217,7 +1217,7 @@ func TestTargetKeyOnAProjectWithoutThatTargetSaysSo(t *testing.T) {
 // scrolling to.
 func TestTheSurfaceOpensOnTheStartingProject(t *testing.T) {
 	_, _, c, projects := world(t, 6)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-04")
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "project-04")
 	m = survey(m)
 
 	if row := selectedRow(t, m); !strings.Contains(row, "project-04") {
@@ -1229,7 +1229,7 @@ func TestTheSurfaceOpensOnTheStartingProject(t *testing.T) {
 // the cursor back to where the process started.
 func TestTheStartingProjectDoesNotRecaptureTheCursor(t *testing.T) {
 	_, _, c, projects := world(t, 6)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-04")
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "project-04")
 	m = survey(m)
 	m, _ = press(m, "down")
 	moved := selectedRow(t, m)
@@ -1246,7 +1246,7 @@ func TestTheStartingProjectDoesNotRecaptureTheCursor(t *testing.T) {
 func TestTheLookedUpStartPlacesTheCursor(t *testing.T) {
 	_, wm, c, projects := world(t, 6)
 	wm.SetFocus(wm.Add("README.md", "code-project-04"))
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "")
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "")
 
 	m = run(m, m.LookupStart())
 	if row := selectedRow(t, m); !strings.Contains(row, "project-04") {
@@ -1263,7 +1263,7 @@ func TestTheLookedUpStartPlacesTheCursor(t *testing.T) {
 func TestTheLookedUpStartDoesNotMoveACursorTheUserMoved(t *testing.T) {
 	_, wm, c, projects := world(t, 6)
 	wm.SetFocus(wm.Add("README.md", "code-project-04"))
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "")
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "")
 	m, _ = press(m, "down")
 	moved := selectedRow(t, m)
 
@@ -1276,7 +1276,7 @@ func TestTheLookedUpStartDoesNotMoveACursorTheUserMoved(t *testing.T) {
 // A starting project from the working directory needs no lookup.
 func TestAStartFromTheDirectoryRunsNoLookup(t *testing.T) {
 	_, _, c, projects := world(t, 6)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-02")
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "project-02")
 	if m.LookupStart() != nil {
 		t.Error("a start from the directory still runs the lookup")
 	}
@@ -1286,7 +1286,7 @@ func TestAStartFromTheDirectoryRunsNoLookup(t *testing.T) {
 // popup was raised for stands and nothing is looked up.
 func TestThePopupRunsNoLookup(t *testing.T) {
 	_, _, c, projects := world(t, 6)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup()
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "").WithPopup()
 	if m.LookupStart() != nil {
 		t.Error("the popup runs the lookup")
 	}
@@ -1302,7 +1302,7 @@ func TestEscHidesThePopupAndTheRaiseSurveysAgain(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	_, wm, c, projects := world(t, 3)
 	popup := wm.Add("revier", core.PopupClass)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup()
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "").WithPopup()
 	m = survey(m)
 
 	m, hide := press(m, "esc")
@@ -1357,7 +1357,7 @@ func TestAFocusReportWithAMouseReportBehindItIsTheRaise(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, wm, c, projects := world(t, 3)
 	wm.Add("revier", core.PopupClass)
-	m := survey(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup())
+	m := survey(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "").WithPopup())
 	m, hide := press(m, "esc")
 	m = run(m, hide)
 	// The survey that was running answers: the chain ends there.
@@ -1390,7 +1390,7 @@ func TestTheSpinnerStopsWhileThePopupIsHidden(t *testing.T) {
 	_, wm, c, projects := world(t, 3)
 	wm.Add("revier", core.PopupClass)
 	c.Probes[0].(*hosttest.FakeProbe).State.Status = revier.StatusWorking
-	m := survey(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup())
+	m := survey(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "").WithPopup())
 	m, cmd := update(m, tui.Spin())
 	if cmd == nil {
 		t.Fatal("a working agent on a shown surface scheduled no spin")
@@ -1408,7 +1408,7 @@ func TestTheSpinnerStopsWhileThePopupIsHidden(t *testing.T) {
 // nothing.
 func TestEscQuitsWhereThePopupCannotHide(t *testing.T) {
 	_, wm, c, projects := world(t, 3)
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "")
+	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "")
 	m = survey(m)
 	if _, cmd := press(m, "esc"); cmd == nil || cmd() != (tea.QuitMsg{}) {
 		t.Error("esc in a terminal of the user's own did not quit")
@@ -1416,7 +1416,7 @@ func TestEscQuitsWhereThePopupCannotHide(t *testing.T) {
 
 	wm.Add("revier", core.PopupClass)
 	wm.HideErr = fmt.Errorf("wctl: no such window")
-	m = survey(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "").WithPopup())
+	m = survey(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "").WithPopup())
 	m, hide := press(m, "esc")
 	if _, cmd := deliver(m, hide); cmd == nil || cmd() != (tea.QuitMsg{}) {
 		t.Error("a hide that failed did not quit")
@@ -1813,7 +1813,7 @@ func visibleProjects(m tui.Model) []string {
 // is waiting.
 func TestTheStartingProjectOpensWithTheRowsAboveItInView(t *testing.T) {
 	_, _, c, projects := world(t, 60)
-	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 60)
+	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 60)
 	m = survey(m)
 
 	rows := visibleProjects(m)
@@ -1841,7 +1841,7 @@ func TestTheLookedUpStartOpensWithTheRowsAboveItInView(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Ledger = ledger.File{Root: root}
-	m := resize(tui.NewWithoutWaits(c, projects, root, &config.Config{}, time.Second, theme.Default(), ""), 120, 60)
+	m := resize(tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, theme.Default(), ""), 120, 60)
 	m = survey(m)
 
 	m = run(m, m.LookupStart())
@@ -1854,7 +1854,7 @@ func TestTheLookedUpStartOpensWithTheRowsAboveItInView(t *testing.T) {
 // it is the last row in view, with as many of the others as fit.
 func TestASmallScreenPutsTheStartingProjectOnTheLastRow(t *testing.T) {
 	_, _, c, projects := world(t, 120)
-	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 16)
+	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 16)
 	m = survey(m)
 
 	rows := visibleProjects(m)
@@ -1872,7 +1872,7 @@ func TestASmallScreenPutsTheStartingProjectOnTheLastRow(t *testing.T) {
 func TestTheListScrollsByWholeRows(t *testing.T) {
 	_, _, c, projects := world(t, 40)
 	for _, height := range []int{15, 16} {
-		m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-38"), 120, height)
+		m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "project-38"), 120, height)
 		m = survey(m)
 		started := rows(m)[0]
 		m, _ = press(m, "end")
@@ -1912,7 +1912,7 @@ func TestAnUnparsedProjectsPaneHasNoPathRow(t *testing.T) {
 // that keeps the cursor in view, as every other scroll does.
 func TestARefreshUnderAQueryThatMatchesNothingDoesNotPlaceTheListLater(t *testing.T) {
 	_, _, c, projects := world(t, 60)
-	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 60)
+	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "project-40"), 120, 60)
 	m = survey(m)
 
 	for range 3 {
