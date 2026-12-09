@@ -114,6 +114,9 @@ Many agents report their own state to the terminal, which keeps it on the
 panel. Where the user takes the state from these reports, the probe that reads
 them gives the status of every agent that sent one, and the probe that matched
 the panel keeps the rest (decisions/0210).
+Whether a harness reads a prompt typed while it works is a fact of the harness,
+so the probe that matched the panel says it, and a pause asks only such an
+agent to stop (decisions/0211).
 What a panel reports comes from programs that run as the user, and revier takes
 it as it is: such a program can already do worse than show an agent that is not
 there.

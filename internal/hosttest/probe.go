@@ -175,3 +175,19 @@ func (p *FakeDetailedProbe) Detail(_ context.Context, panel revier.Panel) (revie
 	}
 	return p.Said[panel.ID], nil
 }
+
+// SessionProbe is TitleProbe that names the conversation a panel's "session"
+// var holds, and whose harness reads a prompt typed while it works when Steer
+// is set (revier.Steerable): what a pause asks.
+type SessionProbe struct {
+	TitleProbe
+	Steer bool
+}
+
+func (p SessionProbe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentState, error) {
+	s, err := p.TitleProbe.Inspect(ctx, panel)
+	s.Session = revier.SessionID(panel.Vars["session"])
+	return s, err
+}
+
+func (p SessionProbe) ReadsPromptWhileWorking() bool { return p.Steer }

@@ -196,6 +196,8 @@ func (m Model) top() string {
 		name = "Project " + string(m.proj.name)
 	case dialogHelp:
 		name = "Help"
+	case dialogPause:
+		return m.bar()
 	case dialogSessions:
 		if !m.sessions.naming {
 			return m.bar()
@@ -311,6 +313,8 @@ func (m Model) subtitle() string {
 		return m.sessions.subtitle(m.surface())
 	case dialogShutdown:
 		return " " + m.theme.Meta.Render(m.shutdownTitle())
+	case dialogPause:
+		return " " + m.theme.Meta.Render(m.pauseCounts())
 	case dialogResume:
 		return " " + m.theme.Meta.Render(m.resumeTitle())
 	case dialogLogs:
@@ -423,7 +427,7 @@ func (m Model) ruleCount() string {
 	case m.dialog == dialogFilter:
 		return th.NameDim.Render(m.filterCount())
 	case m.dialog == dialogNew, m.dialog == dialogConfig, m.dialog == dialogProject, m.dialog == dialogHelp, m.dialog == dialogSessions, m.dialog == dialogShutdown,
-		m.dialog == dialogResume:
+		m.dialog == dialogResume, m.dialog == dialogPause:
 		return ""
 	case !m.ready():
 		return th.NameDim.Render("surveying")

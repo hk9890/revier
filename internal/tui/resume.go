@@ -120,10 +120,13 @@ func (m Model) resumePick() (tea.Model, tea.Cmd) {
 }
 
 // startFresh is the surface as it is. It ends the shutdown on record, when
-// one is, and deletes no session.
+// one is, and the pause, whose agents no restore brings back; it deletes no
+// session.
 func (m Model) startFresh() (tea.Model, tea.Cmd) {
 	slog.Info("start dialog: start fresh", m.resume.said()...)
 	app.ClearShutDown(m.core)
+	m.core.CancelPause()
+	m.paused = false
 	m.dialog = dialogNone
 	return m, nil
 }
@@ -195,6 +198,6 @@ func (m Model) resumeDetail() string {
 		say(th.Path, "No session was saved.")
 	}
 	say(th.Meta, "Pick another session lists every saved session.")
-	say(th.Meta, "Start fresh opens nothing and deletes no session. Esc does the same.")
+	say(th.Meta, "Start fresh opens nothing, deletes no session and ends a pause, so no agent is asked to continue. Esc does the same.")
 	return b.String()
 }

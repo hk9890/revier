@@ -108,6 +108,10 @@ func (p *Probe) Name() string { return "claude" }
 // this machine (revier.Titled).
 func (p *Probe) Activity(title string) string { return Activity(title) }
 
+// ReadsPromptWhileWorking is true: Claude Code queues a prompt submitted
+// during a turn and reads it after the tool call it is in (revier.Steerable).
+func (p *Probe) ReadsPromptWhileWorking() bool { return true }
+
 // Match recognises a Claude pane by its foreground command.
 func (p *Probe) Match(panel revier.Panel) bool {
 	return panel.Runs("claude") || panel.Runs("claude-code")

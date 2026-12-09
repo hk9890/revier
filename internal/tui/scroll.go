@@ -54,6 +54,10 @@ func (m *Model) syncBody() {
 		m.body.SetContent(m.resumeScreenRows())
 		m.body.SetYOffset(0)
 		return
+	case dialogPause:
+		m.body.SetContent(m.pauseScreenRows())
+		m.body.SetYOffset(0)
+		return
 	case dialogConfig:
 		m.body.SetWidth(m.listWidth())
 		text, top, at := m.config.screen(m.surface(), m.hoveredSetting())

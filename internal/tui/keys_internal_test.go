@@ -23,6 +23,9 @@ func TestConfigSurfaceKeysAreTheSurfaceKeys(t *testing.T) {
 	for _, a := range barActions {
 		names = append(names, a.key)
 	}
+	for _, a := range pauseActions {
+		names = append(names, a.key)
+	}
 	var claimed []core.Chord
 	for _, name := range names {
 		c, err := core.ParseChord(name)
@@ -33,7 +36,10 @@ func TestConfigSurfaceKeysAreTheSurfaceKeys(t *testing.T) {
 			claimed = append(claimed, c)
 		}
 	}
+	// A screen's button can repeat a surface key, as the pause screen's
+	// shutdown does.
 	slices.Sort(claimed)
+	claimed = slices.Compact(claimed)
 	want := slices.Clone(config.SurfaceKeys)
 	slices.Sort(want)
 	if !slices.Equal(claimed, want) {

@@ -137,6 +137,7 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 		}
 	}
 	closed, err := c.Shutdown(ctx, req.Plan, req.Wait, opts)
+	c.ClosedPaused(closed)
 	if record != nil {
 		record.awaitCheck(false)
 		cancelled := errors.Is(ctx.Err(), context.Canceled)

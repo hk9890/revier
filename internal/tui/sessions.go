@@ -40,6 +40,7 @@ const sessionsBarKey = "alt+s"
 // sessionActions are the screen's own buttons.
 var sessionActions = []barAction{
 	{label: "save", key: sessionsBarKey, run: Model.nameSession},
+	{label: "pause", key: pauseKey, run: Model.openPause},
 	{label: "shutdown", key: shutdownBarKey, run: Model.openShutdown},
 }
 
@@ -193,6 +194,9 @@ func (m Model) openSessions() (tea.Model, tea.Cmd) {
 func (m Model) sessionsKey(msg keyPress) (tea.Model, tea.Cmd) {
 	if !m.sessions.naming && key.Matches(msg, m.keys.Shutdown) {
 		return m.openShutdown()
+	}
+	if !m.sessions.naming && key.Matches(msg, m.keys.Pause) {
+		return m.openPause()
 	}
 	res, cmd := m.sessions.key(m.surface(), msg)
 	m.err = res.err
