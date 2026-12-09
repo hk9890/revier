@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/config"
-	"github.com/hk9890/revier/internal/ledger"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
@@ -87,28 +87,18 @@ func TestTheReplayAgreesWithTheSnapshot(t *testing.T) {
 	}
 }
 
-// countingLedger counts what a surface records through its ledger, and
-// passes nothing on: the state is the embedded ledger's.
-type countingLedger struct {
-	ledger.File
-	saw, sessions int
-}
-
-func (l *countingLedger) Saw(...record.Seen)            { l.saw++ }
-func (l *countingLedger) Sessions([]revier.ProjectView) { l.sessions++ }
-
 // The surface records what its survey saw and the conversations its agents
 // hold through the core's ledger, and through nothing else.
 func TestTheSurfaceRecordsThroughItsLedger(t *testing.T) {
 	root := t.TempDir()
 	_, _, c, projects := world(t, 2)
-	l := &countingLedger{File: ledger.File{Root: root}}
+	l := &hosttest.FakeLedger{}
 	c.Ledger = l
 	m, _ := clocked(tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Nanosecond, theme.Default(), "").StaticCursors())
 
 	seenSurvey(resize(m, 150, 30))
 
-	if l.saw == 0 || l.sessions == 0 {
-		t.Errorf("Saw called %d times, Sessions %d times; want each at least once", l.saw, l.sessions)
+	if len(l.Seen) == 0 || len(l.Surveyed) == 0 {
+		t.Errorf("Saw told %d scopes, Sessions called %d times; want each at least once", len(l.Seen), len(l.Surveyed))
 	}
 }
