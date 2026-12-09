@@ -88,7 +88,7 @@ const MirrorInterval = mirrorInterval
 // under the cursor said has been answered, as the command it sends would
 // answer it: at once, on this goroutine.
 func (m Model) Said() Model {
-	m.aasked = ""
+	m.pane.asked = ""
 	cmd := m.askDetails(nil)
 	if cmd == nil {
 		return m

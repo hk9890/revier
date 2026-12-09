@@ -27,39 +27,6 @@ func TestAnAgentsKeyIgnoresItsInstancesTitle(t *testing.T) {
 	}
 }
 
-// The asks for details are not answered in order: an answer older than the
-// one the pane holds is dropped, as is one for a project the cursor left. An
-// agent an answer has nothing for keeps what it said before.
-func TestTheNewestAnswerForTheProjectShownIsTaken(t *testing.T) {
-	one := agentKey{host: "rt", id: "1", panel: "1"}
-	two := agentKey{host: "rt", id: "1", panel: "2"}
-	said := func(text string) revier.AgentDetail { return revier.AgentDetail{Message: text, At: time.Unix(1, 0)} }
-	m := bare(Model{aasked: "demo"})
-
-	m.took(detailsMsg{project: "demo", seq: 2, said: map[agentKey]revier.AgentDetail{one: said("newer"), two: said("two speaks")}})
-	m.took(detailsMsg{project: "demo", seq: 1, said: map[agentKey]revier.AgentDetail{one: said("older")}})
-	if got := m.adetails[one].Message; got != "newer" {
-		t.Errorf("after an older answer the pane holds %q, want the newer", got)
-	}
-	m.took(detailsMsg{project: "other", seq: 3, said: map[agentKey]revier.AgentDetail{one: said("another project")}})
-	if got := m.adetails[one].Message; got != "newer" {
-		t.Errorf("after another project's answer the pane holds %q, want this project's", got)
-	}
-	m.took(detailsMsg{project: "demo", seq: 4, said: map[agentKey]revier.AgentDetail{one: {}, two: said("two again")}})
-	if got := m.adetails[one].Message; got != "newer" {
-		t.Errorf("after a read that failed the pane holds %q, want what the agent said before", got)
-	}
-	if got := m.adetails[two].Message; got != "two again" {
-		t.Errorf("the other agent holds %q, want its new word", got)
-	}
-	// A turn read with no message in it: the last message is further back
-	// than the probe reads, and still the last, with the time it was said.
-	m.took(detailsMsg{project: "demo", seq: 5, said: map[agentKey]revier.AgentDetail{one: {Prompt: "now push it"}}})
-	if got := m.adetails[one]; got.Message != "newer" || !got.At.Equal(time.Unix(1, 0)) || got.Prompt != "now push it" {
-		t.Errorf("after a turn with no message the pane holds %+v, want the turn with the message and the time before it", got)
-	}
-}
-
 // The log of a link's agent is on its host, so its pane names no key here.
 func TestALinksUnknownAgentNamesNoLogsKey(t *testing.T) {
 	it := agentItem{
@@ -94,22 +61,10 @@ func TestAgoSaysTheLargestWholeUnit(t *testing.T) {
 	}
 }
 
-// A partial answer replaces the details the pane holds, so they are no longer
-// the last project's: a return to it waits for its answer again.
-func TestAPartialAnswerEndsThePreviousProjectsAnswer(t *testing.T) {
-	m := bare(Model{aasked: "first"})
-	m.took(detailsMsg{project: "first", seq: 1})
-	m.aasked = "second"
-	m.took(detailsMsg{project: "second", seq: 2, partial: true})
-	if m.aanswered == "first" {
-		t.Error("the pane still counts the first project as answered, with the second's details")
-	}
-}
-
 // A partial answer leaves the agent list's opening choice standing, up to the
 // bound the pane waits through: its order does not yet know when each spoke.
 func TestAPartialAnswerKeepsTheAgentListsOpeningChoice(t *testing.T) {
-	m := bare(Model{aasked: everyAgent})
+	m := bare(Model{pane: agentPane{asked: everyAgent}})
 	m.agents.top = true
 	for seq := 1; seq < partialAnswers; seq++ {
 		m.took(detailsMsg{project: everyAgent, seq: seq, partial: true})
@@ -128,7 +83,7 @@ func TestAPartialAnswerKeepsTheAgentListsOpeningChoice(t *testing.T) {
 func TestAReopenedAgentListWaitsThroughAPartialAnswer(t *testing.T) {
 	root := t.TempDir()
 	m := New(&core.Core{Ledger: ledger.File{Root: root}}, nil, root, t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
-	m.aasked, m.aanswered = everyAgent, everyAgent
+	m.pane.asked, m.pane.answered = everyAgent, everyAgent
 	next, _ := m.switchList()
 	reopened := next.(Model)
 	reopened.took(detailsMsg{project: everyAgent, seq: 1, partial: true})

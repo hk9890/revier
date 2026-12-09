@@ -237,7 +237,7 @@ func (m *Model) detailContent(v revier.ProjectView) string {
 	w := m.paneCols() - paneChrome
 	key, _, mirrored := m.mirrored()
 	// An agent the pane has not settled on has no screen to show yet.
-	if m.apending {
+	if !m.pane.settled() {
 		key = listedKey{}
 	}
 	facts := m.facts(v, m.factsWidth())

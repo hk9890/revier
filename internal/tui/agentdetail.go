@@ -57,15 +57,14 @@ type detailsMsg struct {
 func (m *Model) askDetails(msg tea.Msg) tea.Cmd {
 	name, agents := m.detailsWanted()
 	if len(agents) == 0 {
-		m.aasked = ""
+		name = ""
+	}
+	_, survey := msg.(surveyMsg)
+	seq, send := m.pane.ask(name, survey)
+	if !send {
 		return nil
 	}
-	if _, survey := msg.(surveyMsg); name == m.aasked && !survey {
-		return nil
-	}
-	m.aasked = name
-	m.aseq++
-	c, seq := m.core, m.aseq
+	c := m.core
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), detailWait)
 		defer cancel()
@@ -108,50 +107,17 @@ func (m Model) detailsWanted() (revier.ProjectName, []revier.AgentView) {
 	return v.Project.Name, slices.Clone(v.Agents)
 }
 
-// took takes in an answer to askDetails. One for a project the cursor has
-// since left is dropped, and so is one older than the answer already taken:
-// the asks are not answered in order. An agent the answer has nothing for
-// keeps what it said before, so one read that failed does not blank the row
-// that shows it. A partial answer does not count as the project answered until
-// partialAnswers of them came in a row, so the pane does not settle on an agent
-// before it knows when each spoke. One for another project ends the answer the
-// pane held, whose details it replaces. A project answered by the bound alone
-// is forced: the first complete answer chooses again.
+// took takes in an answer to askDetails (agentPane.take). The agent list
+// opened before this answer, on an order that did not know when each agent
+// spoke, so the reload after it chooses its row in the order that does. It is
+// the last to choose it (switchList) unless the answer is partial and under
+// the bound.
 func (m *Model) took(msg detailsMsg) {
-	if msg.project != m.aasked || msg.seq <= m.atook {
+	if !m.pane.take(msg) {
 		return
 	}
-	m.atook = msg.seq
-	switch {
-	case !msg.partial:
-		m.aanswered, m.apartial, m.aforced = msg.project, 0, false
-	case msg.project != m.aanswered:
-		m.apartial++
-		if m.apartial >= partialAnswers {
-			m.aanswered, m.apartial, m.aforced = msg.project, 0, true
-		} else {
-			m.aanswered, m.aforced = "", false
-		}
-	}
-	said := make(map[agentKey]revier.AgentDetail, len(msg.said))
-	for k, d := range msg.said {
-		// A turn with no message is one whose last message is further back
-		// than the probe reads, and the one shown is still the last.
-		switch before := m.adetails[k]; {
-		case d.IsZero():
-			d = before
-		case d.Message == "" && before.Message != "":
-			d.Message, d.At = before.Message, before.At
-		}
-		said[k] = d
-	}
-	m.adetails = said
-	// The agent list opened before this answer, on an order that did not
-	// know when each agent spoke. This reload chooses its row in the order
-	// that does. It is the last to choose it (switchList) unless the answer
-	// is partial and under the bound.
 	m.reloadAgents()
-	if m.aanswered == msg.project {
+	if m.pane.answers(msg.project) {
 		m.agents.top = false
 	}
 }
@@ -163,50 +129,15 @@ func (m *Model) pickAgent(i int) {
 	rows := m.agentRows()
 	m.acursor = clampRow(i, len(rows))
 	if m.acursor < len(rows) {
-		m.achosen = keyOf(rows[m.acursor].agent)
+		m.pane.pick(keyOf(rows[m.acursor].agent))
 	}
 }
 
-// chooseAgent puts the pane's cursor on the agent to mirror: the one the user
-// last chose while it is still there, and otherwise the one most worth a look
-// (firstAgent).
-//
-// The pane keeps the agent it chose while no other is more worth a look: an
-// agent that speaks does not take the mirror, and the scroll in it, from its
-// equal. And it does not choose among equals before it knows when each spoke,
-// so the mirror is not read for one agent and then for another.
+// chooseAgent puts the pane's cursor on the agent to mirror, as the pane
+// chooses it (agentPane.choose) for the project the surface reads now.
 func (m *Model) chooseAgent() {
-	rows := m.agentRows()
-	at := func(k agentKey) int {
-		return slices.IndexFunc(rows, func(r agentRow) bool { return keyOf(r.agent) == k })
-	}
-	m.apending = false
-	if i := at(m.achosen); i >= 0 {
-		m.acursor = i
-		return
-	}
-	m.acursor = m.firstAgent(rows)
-	if len(rows) == 0 {
-		return
-	}
-	rank := agentRank[rows[m.acursor].agent.State.Status]
-	if i := at(m.akept); i >= 0 && agentRank[rows[i].agent.State.Status] == rank {
-		m.acursor = i
-		return
-	}
-	equals := 0
-	for _, r := range rows {
-		if agentRank[r.agent.State.Status] == rank {
-			equals++
-		}
-	}
-	if name, _ := m.detailsWanted(); equals > 1 && name != "" && name != m.aanswered {
-		m.apending = true
-		return
-	}
-	if equals == 1 || !m.aforced {
-		m.akept = keyOf(rows[m.acursor].agent)
-	}
+	wanted, _ := m.detailsWanted()
+	m.acursor = m.pane.choose(m.agentRows(), wanted)
 }
 
 // agentRank orders the agents by how much each is worth a look: one at rest,
@@ -225,7 +156,7 @@ var agentRank = map[revier.Status]int{
 // rest, the first in the rows' order (listedOrder): the one whose cache goes
 // cold soonest. Among the others, which that order keeps by panel, the one
 // that spoke last.
-func (m Model) firstAgent(rows []agentRow) int {
+func firstAgent(rows []agentRow) int {
 	best := 0
 	for i := range rows {
 		a, b := rows[i], rows[best]

@@ -84,10 +84,11 @@ func (m *Model) field() *textinput.Model {
 func (m *Model) query(f focus, q string) {
 	switch f {
 	case focusAgents:
-		m.afilter, m.achosen, m.akept = q, agentKey{}, agentKey{}
+		m.afilter = q
+		m.pane.unpick()
 		m.ainput.SetValue(q)
 		if q != "" {
-			m.pickAgent(m.firstAgent(m.agentRows()))
+			m.pickAgent(firstAgent(m.agentRows()))
 		}
 	default:
 		m.setFilter(q)
@@ -98,7 +99,7 @@ func (m *Model) query(f focus, q string) {
 // and an open tags row. They are about one project's rows, and mean nothing over another's.
 func (m *Model) forgetPane() {
 	m.tcursor = 0
-	m.apartial = 0
+	m.pane.restartBound()
 	m.pclick = paneClick{} // a click on the last project's row is not half of a double click on this one's
 	m.tagsOpen = false
 	m.query(focusAgents, "")
@@ -148,7 +149,7 @@ func (m Model) agentRows() []agentRow {
 	}
 	all := make([]agentRow, len(v.Agents))
 	for i, a := range v.Agents {
-		all[i] = agentRow{agentItem: newAgentItem(a, v.Project, m.adetails[keyOf(a)], m.aorderAt)}
+		all[i] = agentRow{agentItem: newAgentItem(a, v.Project, m.pane.detail(keyOf(a)), m.aorderAt)}
 	}
 	order := listedOrder(m.aorderAt)
 	slices.SortStableFunc(all, func(a, b agentRow) int { return order(a.agentItem, b.agentItem) })

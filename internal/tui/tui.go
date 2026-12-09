@@ -230,16 +230,7 @@ type Model struct {
 	body         viewport.Model                   // the scrolling window over the list
 	last         click                            // the last click on a row, for telling a double click
 	pclick       paneClick                        // the last click on a pane row, the same for the pane's targets and agents
-	aasked       revier.ProjectName               // the project whose agents' details are out, empty with none
-	aseq         int                              // the number of the last ask for details
-	atook        int                              // the number of the ask whose answer the pane holds
-	adetails     map[agentKey]revier.AgentDetail  // what each agent of the project shown said last
-	achosen      agentKey                         // the agent the user last put the cursor on, zero to let the pane choose
-	akept        agentKey                         // the agent the pane chose itself, kept while no other is more worth a look
-	apending     bool                             // the pane waits for when each agent spoke before it chooses among equals
-	aanswered    revier.ProjectName               // the project the details the pane holds are for
-	aforced      bool                             // aanswered came from partialAnswers partial answers, so the pane's choice among equals is not kept
-	apartial     int                              // the partial answers in a row for the project under the cursor
+	pane         agentPane                        // the agent pane's asks, answers and choice (agentpane.go)
 	mirror       mirror                           // the screen of the agent the pane shows, beside either list (mirror.go)
 	barTurn      int                              // the page of the bar in view, where a narrow terminal splits its buttons into pages
 	press        *press                           // where the left button went down, while it is down
