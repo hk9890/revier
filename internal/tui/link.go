@@ -831,7 +831,7 @@ func (s *linkScreen) write(sf surface) linkResult {
 	if res.err = s.nameFault(sf.projects); res.err != nil {
 		return res
 	}
-	p, err := app.LinkProject(sf.configRoot, sf.core.Ledger, s.nameValue(), s.host, it.view.Project)
+	p, err := app.LinkProject(s.root, sf.core.Ledger, s.nameValue(), s.host, it.view.Project)
 	if err != nil {
 		res.err = err
 		return res
@@ -989,7 +989,7 @@ func (s *linkScreen) nameScreen(sf surface) string {
 			say(th.Meta, "Enter writes nothing until the name changes")
 	}
 	return say(th.NameDim, "Enter writes") + "\n" +
-		say(th.Path, config.ContractHome(config.ProjectFile(sf.configRoot, s.nameValue()))) + "\n" +
+		say(th.Path, config.ContractHome(config.ProjectFile(s.root, s.nameValue()))) + "\n" +
 		say(th.Meta, fmt.Sprintf("a link to %s on %s", it.view.Project.Name, s.host))
 }
 

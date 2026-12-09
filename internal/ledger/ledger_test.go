@@ -283,6 +283,23 @@ func TestEachRootRecordsUnderItself(t *testing.T) {
 	}
 }
 
+// A conversation is one event a day under a root, whichever command records
+// it: event lines name no command.
+func TestAConversationIsOneEventWhicheverCommandRecordsIt(t *testing.T) {
+	root := t.TempDir()
+
+	ledger.File{Root: root, Cmd: "tui"}.Sessions(sessionOf("a"))
+	ledger.File{Root: root, Cmd: "list"}.Sessions(sessionOf("a"))
+
+	got, err := events.Read(root, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Kind != revier.EventAgentSession {
+		t.Errorf("events = %+v, want the one session", got)
+	}
+}
+
 // A ledger with no root records nothing, and writes no file where the
 // process runs.
 func TestALedgerWithNoRootRecordsNothing(t *testing.T) {

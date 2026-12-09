@@ -57,7 +57,7 @@ func machinesScreen(t *testing.T) (*linkScreen, surface) {
 	}
 	t.Setenv("REVIER_SSH_CONFIG", sshConfig)
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), configRoot: root, core: &core.Core{}, list: 60, pane: 40, page: 5}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{}, list: 60, pane: 40, page: 5}
 	s := newLinkScreen(th, root)
 	if _, err := s.open(sf.core); err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestTheLinkScreenWalksItsStepsWithNoRootModel(t *testing.T) {
 	}
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, pane: 40, page: 5}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, pane: 40, page: 5}
 	enter, esc := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}), pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	s := newLinkScreen(th, root)
 	if _, err := s.open(sf.core); err != nil {

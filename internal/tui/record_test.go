@@ -1,11 +1,14 @@
 package tui_test
 
 import (
+	"errors"
+	"os"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/events"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/theme"
@@ -100,5 +103,10 @@ func TestTheSurfaceRecordsThroughItsLedger(t *testing.T) {
 
 	if len(l.Seen) == 0 || len(l.Surveyed) == 0 {
 		t.Errorf("Saw told %d scopes, Sessions called %d times; want each at least once", len(l.Seen), len(l.Surveyed))
+	}
+	for _, path := range []string{record.Dir(root), events.Path(root)} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("stat %s = %v, want nothing written beside the ledger", path, err)
+		}
 	}
 }
