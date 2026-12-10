@@ -56,6 +56,50 @@ type Runtime interface {
 
 	// Open starts an instance from an already-rendered realization.
 	Open(ctx context.Context, r Realization) (TargetRef, error)
+
+	// OpenTab opens a new tab of the instance, after the ones it holds, and
+	// returns its first panel. It is how a target declared inside another is
+	// reached. The tab runs r.Launch, or holds r.Panels with
+	// every later panel split into the first, each panel started in its Dir,
+	// and r.Launch in r.Dir. vars are set on every panel of the tab, so the
+	// tab is found while any of them is open. An OpenTab that fails closes
+	// what it opened, so no half-built tab runs an agent the core names as
+	// not added. It is a tab target's tab, the agent tab
+	// of `revier agent new` and a restore, and each tab after the
+	// first of a target that lists its tabs.
+	//
+	// Which tab belongs to which target is the core's decision. The runtime
+	// only sets vars on the panels it opens and reports them back in
+	// Panel.Vars. The keyboard focus stays where it was: going to the tab is
+	// the view's FocusPanel, and a tab a script opens is gone to by nobody.
+	OpenTab(ctx context.Context, ref TargetRef, r Realization, vars map[string]string) (PanelID, error)
+
+	// SendText types into a panel, which is how `revier agent prompt` and
+	// `revier agent send-keys` reach an agent. It delivers text to the
+	// panel's input as given, as if typed: no escape is interpreted and no
+	// key is added, so a submit is a "\r" of its own. Whether a panel may be
+	// typed into is the core's decision. ref names the instance holding the
+	// panel, because on some runtimes a panel id means nothing without it: a
+	// kitty window id is scoped to its kitty process.
+	SendText(ctx context.Context, ref TargetRef, panel PanelID, text string) error
+
+	// ReadPanel is what a panel shows, which is how a pane mirrors the agent
+	// under its cursor and what `revier agent read --screen` prints: the
+	// panel's screen as text, a line per row, with the colour and style of
+	// each run as SGR sequences and nothing else of the terminal's.
+	// scrollback asks for the lines above the screen too. What of it is drawn
+	// is the surface's decision; the runtime hands it over as the terminal
+	// holds it. A runtime that can tell a panel that is no longer open may
+	// return an error that wraps ErrPanelGone for it; any other error stays a
+	// failure.
+	ReadPanel(ctx context.Context, ref TargetRef, panel PanelID, scrollback bool) (string, error)
+
+	// ClosePanel closes one panel of an instance and leaves the rest, which
+	// is how a shutdown of the agents alone ends an agent without its
+	// workspace, and how a whole tab ends: the core closes each panel of the
+	// tab, and the tab goes with the last of them. ref names the instance,
+	// because a panel id can be one runtime process's.
+	ClosePanel(ctx context.Context, ref TargetRef, panel PanelID) error
 }
 
 // View shows a Runtime's instances: it focuses one and reports which one has
@@ -143,65 +187,10 @@ type WorkareaReader interface {
 	WorkareaWidth(ctx context.Context) (int, error)
 }
 
-// PanelWriter is an optional capability of a Runtime, detected by type
-// assertion. A runtime that implements it can type into one of its panels,
-// which is how `revier agent prompt` and `revier agent send-keys` reach an
-// agent. One that does not cannot be typed into
-// through revier.
-//
-// SendText delivers text to the panel's input as given, as if typed: no escape
-// is interpreted and no key is added, so a submit is a "\r" of its own.
-// Whether a panel may be typed into is the core's decision. ref names the
-// instance holding the panel, because on some runtimes a panel id means
-// nothing without it: a kitty window id is scoped to its kitty process.
-type PanelWriter interface {
-	SendText(ctx context.Context, ref TargetRef, panel PanelID, text string) error
-}
-
-// PanelReader is an optional capability of a Runtime, detected by type
-// assertion. A runtime that implements it can say what one of its panels
-// shows, which is how a pane mirrors the agent under its cursor and what
-// `revier agent read --screen` prints. One that does not leaves the mirror
-// empty and the screen unread.
-//
-// ReadPanel is the panel's screen as text, a line per row, with the colour
-// and style of each run as SGR sequences and nothing else of the terminal's.
-// scrollback asks for the lines above the screen too. What of it is drawn is
-// the surface's decision; the runtime hands it over as the terminal holds it.
-// A runtime that can tell a panel that is no longer open may return an error
-// that wraps ErrPanelGone for it; any other error stays a failure.
-type PanelReader interface {
-	ReadPanel(ctx context.Context, ref TargetRef, panel PanelID, scrollback bool) (string, error)
-}
-
 // ErrPanelGone means the panel ReadPanel was asked for is no longer open: a
 // normal outcome when a read crosses the panel's close, which the mirror
 // logs once per panel as INFO and not as a failure.
 var ErrPanelGone = errors.New("the panel is not open")
-
-// TabOpener is an optional capability of a Runtime, detected by type
-// assertion. A runtime that implements it can open a tab in an instance it
-// already holds, which is how a target declared inside another is reached. A
-// target that declares Inside on a runtime that does not implement it is
-// refused at the keypress, naming the runtime.
-//
-// Which tab belongs to which target is the core's decision. The runtime only
-// sets vars on the panels it opens and reports them back in Panel.Vars.
-type TabOpener interface {
-	// OpenTab opens a new tab of the instance, after the ones it holds, and
-	// returns its first panel. The tab runs r.Launch, or holds r.Panels with
-	// every later panel split into the first, each panel started in its Dir,
-	// and r.Launch in r.Dir. vars are set on every panel of the tab, so the
-	// tab is found while any of them is open. An OpenTab that fails closes
-	// what it opened, so no half-built tab runs an agent the core names as
-	// not added. It is a tab target's tab, the agent tab
-	// of `revier agent new` and a restore, and each tab after the
-	// first of a target that lists its tabs.
-	//
-	// The keyboard focus stays where it was: going to the tab is the view's
-	// FocusPanel, and a tab a script opens is gone to by nobody.
-	OpenTab(ctx context.Context, ref TargetRef, r Realization, vars map[string]string) (PanelID, error)
-}
 
 // PanelFocuser is an optional capability of a View, detected by type
 // assertion. A view that implements it can make one panel of an instance
@@ -313,16 +302,6 @@ type Coverer interface {
 	// Above keeps the window over every other window, or lets other windows
 	// over it again.
 	Above(ctx context.Context, ref TargetRef, on bool) error
-}
-
-// PanelCloser is an optional capability of a Runtime, detected by type
-// assertion. ClosePanel closes one panel of an instance and leaves the rest,
-// which is how a shutdown of the agents alone ends an agent without its
-// workspace, and how a whole tab ends: the core closes each panel of the tab,
-// and the tab goes with the last of them. ref names the
-// instance, because a panel id can be one runtime process's.
-type PanelCloser interface {
-	ClosePanel(ctx context.Context, ref TargetRef, panel PanelID) error
 }
 
 // Attacher is an optional capability of a Runtime, detected by type

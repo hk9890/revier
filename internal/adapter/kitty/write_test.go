@@ -42,7 +42,7 @@ func TestSendTextGoesThroughStdinToTheWindow(t *testing.T) {
 		stdin = append(stdin, in)
 		return nil, nil
 	})
-	var w revier.PanelWriter = h
+	var w revier.Runtime = h
 	ref := revier.TargetRef{Host: "kitty", ID: "@kitty-4001/2"}
 	if err := w.SendText(context.Background(), ref, "7", `fix a\b`); err != nil {
 		t.Fatalf("SendText: %v", err)

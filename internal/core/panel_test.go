@@ -254,31 +254,6 @@ func TestAReturnHomeLandsInTheMarkedPanel(t *testing.T) {
 	}
 }
 
-func TestATabOnARuntimeWithoutTabsIsAnError(t *testing.T) {
-	rt := hosttest.NewRuntime("hc")
-	rt.Add("session:revier", "")
-	c := &core.Core{Runtime: bareRuntime{rt}, View: bareView{rt}}
-	p := prepared(t, tabProject())
-
-	_, err := press(context.Background(), c, p, "tickets")
-	if !errors.Is(err, core.ErrNoTabs) {
-		t.Fatalf("err = %v, want ErrNoTabs", err)
-	}
-	for _, want := range []string{`"tickets"`, `"home"`, "hc"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q does not name %s", err, want)
-		}
-	}
-	if len(rt.Opened) != 0 {
-		t.Errorf("opened %d, want none: a window the user did not ask for is not the fallback", len(rt.Opened))
-	}
-
-	report := c.Survey(context.Background(), []core.Project{p})
-	if tv := report.Views[0].Targets[1]; tv.Available {
-		t.Errorf("tickets = %+v, want unavailable", tv)
-	}
-}
-
 // The survey reports an open tab at the instance that holds it, and the
 // instance's agents once.
 func TestTheSurveyReportsAnOpenTabOnce(t *testing.T) {

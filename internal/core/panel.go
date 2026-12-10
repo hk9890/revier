@@ -11,12 +11,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// ErrNoTabs is returned for a target declared inside another on a runtime
-// that cannot open a tab. It is a configuration the machine cannot serve, so
-// the keypress says which runtime and which target, rather than opening a
-// window the user did not ask for.
-var ErrNoTabs = errors.New("cannot open a tab inside another target")
-
 // errTab is resolveAt's refusal of a tab: it is reached through the target it
 // is inside, never matched on its own.
 var errTab = errors.New("a tab has no instance of its own")
@@ -41,18 +35,14 @@ func (p Project) isTab(i int) bool { return tabTarget(p.Targets[i]) }
 func tabTarget(t revier.Target) bool { return t.Runtime != nil && t.Runtime.Inside != "" }
 
 // tabsHost is the runtime that opens the tabs the realization lists, and nil
-// when it lists none. A runtime that cannot open a tab refuses the target at
-// the keypress, as it refuses a tab.
-func (c *Core) tabsHost(name revier.TargetName, real revier.Realization, host revier.Host) (panelOpener, error) {
+// when it lists none. Only a runtime realization lists tabs, so host is the
+// runtime.
+func (c *Core) tabsHost(real revier.Realization, host revier.Host) panelOpener {
 	if len(real.Tabs) == 0 {
-		return nil, nil
+		return nil
 	}
-	opener, ok := c.launchOpener(host)
-	if !ok {
-		return nil, fmt.Errorf("%w: target %q lists tabs, and the %s runtime has no tabs; to open it without them, remove tabs and give it a launch",
-			ErrNoTabs, name, host.Name())
-	}
-	return opener, nil
+	opener, _ := c.launchOpener(host)
+	return opener
 }
 
 // opening is how a new instance of a target that lists its tabs comes up: the
@@ -255,18 +245,12 @@ func createdTab(in revier.Instance, name revier.TargetName) (revier.PanelID, boo
 	return "", false
 }
 
-// tabHost is the runtime that opens the i-th target's tab, when there is one
-// that can.
+// tabHost is the runtime that opens the i-th target's tab.
 func (c *Core) tabHost(p Project, i int) (panelOpener, error) {
-	t := p.Targets[i]
 	if c.Runtime == nil {
-		return nil, fmt.Errorf("%w: target %q is a tab, and no runtime is configured", ErrNoHost, t.Name)
+		return nil, fmt.Errorf("%w: target %q is a tab, and no runtime is configured", ErrNoHost, p.Targets[i].Name)
 	}
-	opener, ok := c.opener(c.terminal())
-	if !ok {
-		return nil, fmt.Errorf("%w: target %q is inside %q, and the %s runtime has no tabs; to open it as a window of its own, remove inside and give it a name and a match",
-			ErrNoTabs, t.Name, t.Runtime.Inside, c.Runtime.Name())
-	}
+	opener, _ := c.opener(c.terminal())
 	return opener, nil
 }
 

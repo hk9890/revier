@@ -14,16 +14,8 @@ import (
 // capability is on the half the core asks it of.
 func TestKittyIsTheRuntimeAndTheViewWithTheirCapabilities(t *testing.T) {
 	var rt revier.Runtime = &kitty.Host{}
-	for name, ok := range map[string]bool{
-		"TabOpener":   is[revier.TabOpener](rt),
-		"PanelWriter": is[revier.PanelWriter](rt),
-		"PanelReader": is[revier.PanelReader](rt),
-		"PanelCloser": is[revier.PanelCloser](rt),
-		"Closer":      is[revier.Closer](rt),
-	} {
-		if !ok {
-			t.Errorf("the kitty runtime is no %s", name)
-		}
+	if !is[revier.Closer](rt) {
+		t.Error("the kitty runtime is no Closer")
 	}
 	view, ok := rt.(revier.View)
 	if !ok {
@@ -52,7 +44,7 @@ func TestTheKittyViewOverAnotherRuntimeIsAViewAlone(t *testing.T) {
 			t.Errorf("the kitty view is no %s", name)
 		}
 	}
-	if is[revier.Runtime](view) || is[revier.TabOpener](view) {
+	if is[revier.Runtime](view) {
 		t.Error("the kitty view runs programs")
 	}
 	if !view.Capabilities().OSWindows {

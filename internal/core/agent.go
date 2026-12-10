@@ -40,8 +40,9 @@ var (
 	// agent's, or no longer there.
 	ErrAgentGone = errors.New("agent panel is gone")
 
-	// ErrNoWriter means the runtime holding the agent cannot type into a panel.
-	ErrNoWriter = errors.New("runtime cannot type into a panel")
+	// ErrNoWriter means no runtime of this machine holds the agent's panel, so
+	// nothing here can type into it.
+	ErrNoWriter = errors.New("no runtime here holds the agent's panel")
 
 	// ErrNoMessage means nothing here can say what the agent said last: its
 	// probe reads no conversation, the conversation is on another machine, or
@@ -311,7 +312,7 @@ func (c *Core) places(snap snapshot, p Project, bound Bindings) places {
 }
 
 // tabPlaces is places of the open tabs alone: the tabs tabView reports, so
-// that a refused tab, or one no runtime here can open, places no panel the
+// that a refused tab, or one with no runtime here to open it, places no panel the
 // survey labels as its container's.
 func (c *Core) tabPlaces(snap snapshot, p Project, bound Bindings) places {
 	pl := places{tabs: map[string]revier.TargetName{}}
@@ -565,12 +566,11 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 }
 
 // writer is the runtime as it types into the agent's panel.
-func (c *Core) writer(a Agent) (revier.PanelWriter, error) {
-	w, ok := c.Runtime.(revier.PanelWriter)
-	if !ok || a.Ref.Host != c.Runtime.Name() {
+func (c *Core) writer(a Agent) (revier.Runtime, error) {
+	if c.Runtime == nil || a.Ref.Host != c.Runtime.Name() {
 		return nil, fmt.Errorf("%w: %s", ErrNoWriter, a.Ref.Host)
 	}
-	return w, nil
+	return c.Runtime, nil
 }
 
 // typedKeys are the keys SendKeys types by name, each as the bytes a terminal sends

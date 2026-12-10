@@ -388,7 +388,7 @@ func (c *Core) closeStep(s CloseStep) CloseStep {
 		return s
 	}
 	if s.Panel != "" {
-		if _, ok := c.panelCloser(s.Ref); ok {
+		if c.onRuntime(s.Ref) {
 			s.Action = ClosePanel
 		}
 		return s
@@ -403,8 +403,10 @@ func (c *Core) closer(ref revier.TargetRef) (revier.Closer, bool) {
 	return capability[revier.Closer](c, ref)
 }
 
-func (c *Core) panelCloser(ref revier.TargetRef) (revier.PanelCloser, bool) {
-	return capability[revier.PanelCloser](c, ref)
+// onRuntime reports whether ref is an instance of this machine's runtime, the
+// one host that closes a panel.
+func (c *Core) onRuntime(ref revier.TargetRef) bool {
+	return c.Runtime != nil && ref.Host == c.Runtime.Name()
 }
 
 // CloseLast moves the steps that would end the calling process to the end of
@@ -700,9 +702,8 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 		case ClosePanel:
 			// A tab closes as its panels: the runtime ends the tab with the
 			// last of them.
-			closer, _ := c.panelCloser(s.Ref)
 			for _, p := range res.closes() {
-				res.Err = errors.Join(res.Err, closer.ClosePanel(closing, s.Ref, p))
+				res.Err = errors.Join(res.Err, c.Runtime.ClosePanel(closing, s.Ref, p))
 			}
 		}
 		// One Info line for each step the walk reached, also one that failed:

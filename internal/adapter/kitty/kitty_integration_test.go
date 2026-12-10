@@ -917,7 +917,7 @@ func TestReadPanelReadsTheWindowsScreenWithItsColours(t *testing.T) {
 		got = append(got, call{socket, args})
 		return []byte("\x1b[32mgreen\x1b[39m\n"), nil
 	})
-	var r revier.PanelReader = h
+	var r revier.Runtime = h
 	ref := revier.TargetRef{Host: "kitty", ID: "@kitty-4001/2"}
 	for _, scrollback := range []bool{false, true} {
 		text, err := r.ReadPanel(context.Background(), ref, "7", scrollback)
@@ -943,7 +943,7 @@ func TestReadPanelReadsTheWindowsScreenWithItsColours(t *testing.T) {
 // as user vars, and runs the launch argv in the directory given.
 func TestOpenTabLaunchesATabWithItsVars(t *testing.T) {
 	h, rec := host(t, "unix:@kitty-4000")
-	var opener revier.TabOpener = h
+	var opener revier.Runtime = h
 	panel, err := opener.OpenTab(context.Background(), revier.TargetRef{Host: "kitty", ID: "@kitty-4000/2"},
 		revier.Realization{Launch: []string{"taskmgr-ui"}, Dir: "/p"}, map[string]string{"revier_target": "tickets"})
 	if err != nil {

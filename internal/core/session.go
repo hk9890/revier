@@ -668,10 +668,7 @@ func (c *Core) wouldResume(p Project, name revier.TargetName, resumes []Resume) 
 	if err != nil {
 		return nil, nil
 	}
-	opener, err := c.tabsHost(name, real, host)
-	if err != nil {
-		return nil, nil
-	}
+	opener := c.tabsHost(real, host)
 	link := p.Remote != nil
 	var outcomes []AgentOutcome
 	extra := resumes

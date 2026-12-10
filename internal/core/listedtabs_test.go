@@ -211,26 +211,6 @@ func TestAListedTabThatDoesNotOpenStopsTheRestAndTheWorkspaceIsKept(t *testing.T
 	}
 }
 
-// A runtime with no tabs cannot open what the target lists, and says so at
-// the key.
-func TestARuntimeWithoutTabsRefusesATargetThatListsTabs(t *testing.T) {
-	rt := hosttest.NewRuntime("plain")
-	c := &core.Core{Runtime: bareRuntime{rt}, View: bareView{rt}}
-
-	_, err := press(context.Background(), c, prepared(t, listedTabsProject("agent")), "home")
-	if !errors.Is(err, core.ErrNoTabs) {
-		t.Fatalf("err = %v, want ErrNoTabs", err)
-	}
-	for _, want := range []string{"home", "plain"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error = %q, want it to name %q", err, want)
-		}
-	}
-	if len(rt.Opened) != 0 {
-		t.Errorf("opened = %+v, want nothing", rt.Opened)
-	}
-}
-
 // tabs and active apply when the instance is created. One that is open is
 // raised as it stands.
 func TestAnOpenWorkspaceIsNotChangedByTheTabsItsTargetLists(t *testing.T) {
@@ -777,17 +757,6 @@ func TestATabOpenedByItsKeyBesideTheHomeMarkHasItsOwnMarkAlone(t *testing.T) {
 	}
 	if got, want := marks(t, rt), []string{"tickets/home", "agent/", "agent/"}; !slices.Equal(got, want) {
 		t.Errorf("marks = %q, want %q", got, want)
-	}
-}
-
-// The dry run of a restore refuses what the launch refuses: on a runtime with
-// no tabs a target that lists tabs starts no agent, so it reports none.
-func TestTheDryRunReportsNoAgentForATargetTheRuntimeCannotOpen(t *testing.T) {
-	c := &core.Core{Runtime: bareRuntime{hosttest.NewRuntime("plain")}, View: bareView{hosttest.NewRuntime("plain")}, Probes: []revier.AgentProbe{resumable()}}
-
-	got := c.Resumes(prepared(t, listedTabsProject("agent")), "home", []core.Resume{{Harness: "claude", Session: "abc"}})
-	if len(got) != 0 {
-		t.Errorf("Resumes = %v, want no outcome", got)
 	}
 }
 

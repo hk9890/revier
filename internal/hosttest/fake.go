@@ -158,8 +158,7 @@ type Sent struct {
 	Text  string
 }
 
-// SendText records the text, then runs OnSend, or fails with SendErr. FakeRuntime implements
-// revier.PanelWriter; a runtime without the capability is a different double.
+// SendText records the text, then runs OnSend, or fails with SendErr.
 func (f *FakeRuntime) SendText(_ context.Context, ref revier.TargetRef, panel revier.PanelID, text string) error {
 	f.mu.Lock()
 	if f.SendErr != nil && len(f.Sent) >= f.SendsBeforeErr {
@@ -175,9 +174,9 @@ func (f *FakeRuntime) SendText(_ context.Context, ref revier.TargetRef, panel re
 	return nil
 }
 
-// ReadPanel reports Screens for the panel, or ScreenErr. FakeRuntime
-// implements revier.PanelReader; the scrollback asked for is recorded in
-// ScreenReads, so a test can tell a read of the screen from one of all of it.
+// ReadPanel reports Screens for the panel, or ScreenErr. The scrollback asked
+// for is recorded in ScreenReads, so a test can tell a read of the screen
+// from one of all of it.
 func (f *FakeRuntime) ReadPanel(_ context.Context, _ revier.TargetRef, panel revier.PanelID, scrollback bool) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -241,8 +240,6 @@ func liveKind(spec revier.PanelSpec) revier.PanelKind {
 
 // OpenTab adds the tab's panels to the instance, in a tab of their own with
 // vars on each, and records the call.
-// FakeRuntime implements revier.TabOpener; a runtime without the capability
-// is a different double.
 func (f *FakeRuntime) OpenTab(_ context.Context, ref revier.TargetRef, r revier.Realization, vars map[string]string) (revier.PanelID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -390,7 +387,6 @@ func (f *Fake) setMinimized(ref revier.TargetRef, minimized bool) {
 }
 
 // ClosePanel removes the panel from its instance and records the call.
-// FakeRuntime implements revier.PanelCloser.
 func (f *FakeRuntime) ClosePanel(_ context.Context, ref revier.TargetRef, panel revier.PanelID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

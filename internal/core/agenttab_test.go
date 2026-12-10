@@ -181,16 +181,19 @@ func TestNewAgentRefusesWhatItCannotOpenIn(t *testing.T) {
 	}
 }
 
-// A runtime without tabs is named, not worked around by opening a second
-// workspace.
-func TestNewAgentNeedsARuntimeWithTabs(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	c := &core.Core{Runtime: bareRuntime{rt}, View: bareView{rt}, Probes: []revier.AgentProbe{resumable()}}
-	rt.Add("session:revier", "")
+// A window of the window host holds no tabs: the host is named, not worked
+// around by opening a second workspace.
+func TestNewAgentInAWindowHasNoTabsToOpen(t *testing.T) {
+	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
+	c := &core.Core{Runtime: rt, View: rt, Window: wm, Probes: []revier.AgentProbe{resumable()}}
+	wm.Add("code", "code")
 
-	_, err := newAgent(t, c, prepared(t, agentProject()), "home", core.Resume{})
-	if !errors.Is(err, core.ErrNoTabsToOpen) || !strings.Contains(err.Error(), "rt") {
-		t.Errorf("err = %v, want ErrNoTabsToOpen naming the runtime", err)
+	_, err := newAgent(t, c, prepared(t, agentProject()), "editor", core.Resume{})
+	if !errors.Is(err, core.ErrNoTabsToOpen) || !strings.Contains(err.Error(), "wm") {
+		t.Errorf("err = %v, want ErrNoTabsToOpen naming the window host", err)
+	}
+	if len(rt.Tabs) != 0 || len(rt.Opened) != 0 {
+		t.Errorf("Tabs = %+v, Opened = %+v, want nothing", rt.Tabs, rt.Opened)
 	}
 }
 
@@ -237,11 +240,11 @@ func TestNewShellFallsBackToTheRuntimesShell(t *testing.T) {
 	samePanels(t, "tab", rt.Tabs[0].Real.Panels, []revier.PanelSpec{{Kind: revier.PanelShell, Dir: "/home/user/dev/github/revier"}})
 }
 
-func TestNewShellNeedsARuntimeWithTabs(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	c := &core.Core{Runtime: bareRuntime{rt}, View: bareView{rt}}
-	rt.Add("session:revier", "")
-	w, err := c.AgentWorkspace(context.Background(), prepared(t, agentProject()), "home")
+func TestNewShellInAWindowHasNoTabsToOpen(t *testing.T) {
+	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
+	c := &core.Core{Runtime: rt, View: rt, Window: wm}
+	wm.Add("code", "code")
+	w, err := c.AgentWorkspace(context.Background(), prepared(t, agentProject()), "editor")
 	if err != nil {
 		t.Fatalf("AgentWorkspace: %v", err)
 	}

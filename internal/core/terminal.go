@@ -67,7 +67,7 @@ func (c *Core) osWindows() bool {
 
 // panelOpener opens a tab in the runtime and focuses a panel in the view.
 type panelOpener interface {
-	revier.TabOpener
+	OpenTab(ctx context.Context, ref revier.TargetRef, r revier.Realization, vars map[string]string) (revier.PanelID, error)
 	revier.PanelFocuser
 }
 
@@ -80,13 +80,12 @@ type panelOpener interface {
 // then no panel of it is current, and the launch makes its active tab current
 // after.
 type tabs struct {
-	revier.TabOpener
 	c         *Core
 	launching bool
 }
 
 func (t tabs) OpenTab(ctx context.Context, ref revier.TargetRef, r revier.Realization, vars map[string]string) (revier.PanelID, error) {
-	panel, err := t.TabOpener.OpenTab(ctx, ref, r, vars)
+	panel, err := t.c.Runtime.OpenTab(ctx, ref, r, vars)
 	if err != nil || t.launching {
 		return panel, err
 	}
@@ -118,7 +117,7 @@ func (t tabs) FocusedPanel(ctx context.Context, ref revier.TargetRef) (revier.Pa
 	return f.FocusedPanel(ctx, ref)
 }
 
-// opener is the runtime's tabs when host is the runtime and it opens tabs.
+// opener is the runtime's tabs when host is the runtime.
 func (c *Core) opener(host revier.Host) (panelOpener, bool) {
 	return c.tabsOf(host, false)
 }
@@ -133,11 +132,7 @@ func (c *Core) tabsOf(host revier.Host, launching bool) (panelOpener, bool) {
 	if host == nil || c.Runtime == nil || host.Name() != c.Runtime.Name() {
 		return nil, false
 	}
-	o, ok := c.Runtime.(revier.TabOpener)
-	if !ok {
-		return nil, false
-	}
-	return tabs{TabOpener: o, c: c, launching: launching}, true
+	return tabs{c: c, launching: launching}, true
 }
 
 // show has a view that opens windows of its own draw the runtime instance

@@ -451,7 +451,7 @@ func TestAReadThatFailsKeepsTheScreenShown(t *testing.T) {
 	}
 }
 
-// A runtime that cannot read a panel leaves the mirror a note, and the facts
+// A panel nothing here can read leaves the mirror a note, and the facts
 // stand.
 func TestAPanelTheProjectPaneCannotReadLeavesANote(t *testing.T) {
 	m, rt, _ := shownWorld(t, 140, 30, shownAgent{status: revier.StatusIdle, screen: "never shown again"})

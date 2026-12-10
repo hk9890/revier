@@ -471,14 +471,17 @@ func TestPromptToAWorkingAgentReturnsAtOnce(t *testing.T) {
 	}
 }
 
-func TestPromptNeedsARuntimeThatCanType(t *testing.T) {
+// An agent no runtime here holds, as one this machine serves to a terminal
+// elsewhere, is not typed into.
+func TestPromptNeedsTheAgentOnThisRuntime(t *testing.T) {
 	fake := hosttest.NewRuntime("rt")
 	fake.Add("session:revier", "kitty", agentPanel("1", "idle"))
-	c := &core.Core{Runtime: bareRuntime{fake}, View: bareView{fake}, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
+	c := &core.Core{Runtime: fake, View: fake, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
 	a, err := c.Agent(context.Background(), prepared(t, project()), "")
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.Ref.Host = "elsewhere"
 	if _, err := c.Prompt(context.Background(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrNoWriter) {
 		t.Fatalf("err = %v, want ErrNoWriter", err)
 	}
