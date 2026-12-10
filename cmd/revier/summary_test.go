@@ -79,9 +79,8 @@ func summaryJSON(t *testing.T, a *app, now time.Time) map[string]any {
 }
 
 // The counts are per agent and state, and with no panel status the panel is
-// null. Waiting, the top bar's "waiting for you", holds the blocked, error
-// and done agents, and working its "running": the user's choice of
-// 2026-12-08.
+// null. Waiting holds the blocked, error and done agents: the count of those
+// that wait for you, kept in the JSON beside each state's own.
 func TestSummaryCountsTheAgentsByState(t *testing.T) {
 	a := summaryApp(t, "")
 	got := summaryJSON(t, a, time.Now())
