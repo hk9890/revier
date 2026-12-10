@@ -229,14 +229,17 @@ export default class RevierExtension extends Extension {
 
     // _watch hushes the notices when win is a curtain, and keeps them hushed
     // until the last curtain is gone. A window whose class is not set yet is
-    // checked again when it is.
+    // checked again when it is, or let go of when it closes first.
     _watch(win) {
         const wmClass = win.get_wm_class();
         if (wmClass === null) {
-            win.connectObject('notify::wm-class', () => {
-                win.disconnectObject(this);
-                this._watch(win);
-            }, this);
+            win.connectObject(
+                'notify::wm-class', () => {
+                    win.disconnectObject(this);
+                    this._watch(win);
+                },
+                'unmanaged', () => win.disconnectObject(this),
+                this);
             return;
         }
         if (wmClass !== CURTAIN_CLASS)

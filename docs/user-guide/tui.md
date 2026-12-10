@@ -263,7 +263,7 @@ kitty, and GNOME with the Window Control extension. See
   itself when the run went well. After a failure or a cancel it stays with a
   summary until you press Enter or Esc, or click Close. With the
   [top-bar button](integrations/gnome.md#the-top-bar-button) on, GNOME shows
-  no "is ready" notice for the windows the run opens.
+  no "is ready" notice while the curtain is open and for 10 seconds after.
 - After a remembered full shutdown the popup quits; see
   [After a full shutdown](#after-a-full-shutdown) and
   [Shut everything down](projects.md#shut-everything-down).
