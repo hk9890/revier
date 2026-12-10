@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"text/tabwriter"
 	"time"
 
@@ -50,7 +51,9 @@ func pause(out io.Writer, args []string, open func(context.Context, io.Writer) (
 	if len(pos) != 0 || (*cancelPause && (*wait || *asJSON)) || (*timeout != 0 && !*wait) {
 		return errors.New(pauseUsage)
 	}
-	if *timeout < 0 || math.IsNaN(*timeout) || *timeout >= time.Duration(math.MaxInt64).Seconds() {
+	// A timeout below a nanosecond is no time.Duration: it would read as 0,
+	// which waits for good.
+	if *timeout < 0 || math.IsNaN(*timeout) || *timeout >= time.Duration(math.MaxInt64).Seconds() || *timeout > 0 && time.Duration(*timeout*float64(time.Second)) == 0 {
 		return fmt.Errorf("--timeout %g is not a number of seconds revier can wait; 0 waits for good", *timeout)
 	}
 	bound := commandWait
@@ -132,7 +135,8 @@ func printPauseRows(out io.Writer, rows []core.PauseRow) error {
 // cmdResume asks every agent the pause stopped, and that is at rest here now,
 // to continue: what a surface does by itself after a restart, for a machine
 // that runs none. An agent not back yet, or waiting for an answer, stays in
-// the pause.
+// the pause, as does one the continue message did not reach, which is listed
+// apart with why.
 func cmdResume(ctx context.Context, a *app, args []string) error {
 	fs := flag.NewFlagSet("resume", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "print the agents asked to continue, and those left in the pause, as JSON")
@@ -151,9 +155,17 @@ func cmdResume(ctx context.Context, a *app, args []string) error {
 		_, err := fmt.Fprintln(a.out, "no agent is paused")
 		return err
 	}
-	if len(continued) > 0 {
-		_, _ = fmt.Fprintf(a.out, "asked to continue: %s\n", core.Count(len(continued), "agent"))
-		if err := printPauseRows(a.out, continued); err != nil {
+	failed := slices.DeleteFunc(slices.Clone(continued), func(r core.PauseRow) bool { return r.Err == "" })
+	asked := slices.DeleteFunc(continued, func(r core.PauseRow) bool { return r.Err != "" })
+	for _, group := range []struct {
+		head string
+		rows []core.PauseRow
+	}{{"asked to continue", asked}, {"could not ask to continue", failed}} {
+		if len(group.rows) == 0 {
+			continue
+		}
+		_, _ = fmt.Fprintf(a.out, "%s: %s\n", group.head, core.Count(len(group.rows), "agent"))
+		if err := printPauseRows(a.out, group.rows); err != nil {
 			return err
 		}
 	}
