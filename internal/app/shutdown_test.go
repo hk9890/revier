@@ -631,3 +631,31 @@ func TestAnAbandonDuringTheWaitWithdrawsTheRecord(t *testing.T) {
 		t.Error("the abandoned shutdown stayed on record with its check for a second copy not run")
 	}
 }
+
+// Only a close of every project marks a paused agent it ended as closed, so
+// that the restart asks it to continue: an agent closed with its project
+// alone, and reopened by hand, is not told the machine restarted.
+func TestOnlyAShutdownOfEveryProjectClosesAPausedAgent(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		project revier.ProjectName
+		want    bool
+	}{
+		{"every project", "", true},
+		{"one project", "demo", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			co, _, report, projects := desktop(t)
+			l := co.Ledger.(*hosttest.FakeLedger)
+			l.Stored.Paused = []state.Paused{{Project: "demo", Harness: "claude", Session: "abc-123", Asked: true, Stopped: true}}
+			req := app.CloseRequest{Core: co, StateRoot: t.TempDir(), Plan: co.ShutdownPlan(report, c.project, core.ShutdownAll), Projects: projects, Project: c.project}
+
+			if _, err := app.Close(t.Context(), req); err != nil {
+				t.Fatalf("Close: %v", err)
+			}
+			if got := l.State().Paused[0].Closed; got != c.want {
+				t.Errorf("paused agent closed = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
