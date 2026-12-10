@@ -30,19 +30,22 @@ const summaryWait = 10 * time.Second
 var runPanel = statusrun.Run
 
 // summary is what `revier summary` prints: how many agents here wait for
-// you and are in each state, and the panel's status. Panel is nil when config.toml has no status
-// there. Error is why the counts may leave agents out: a host here that did
-// not list, or the summary's wait that ran out; it is left out when there is
-// none.
+// you and are in each state, the panel's status, and where the top-bar
+// button sits. Panel is nil when config.toml has no status there. Error is
+// why the counts may leave agents out: a host here that did not list, or the
+// summary's wait that ran out; it is left out when there is none. Position
+// is [ui] panel_position: the button reads it on every refresh and moves
+// there (decisions/0213).
 type summary struct {
-	Agents agentCounts   `json:"agents"`
-	Panel  *panelSummary `json:"panel"`
-	Error  string        `json:"error,omitempty"`
+	Agents   agentCounts   `json:"agents"`
+	Panel    *panelSummary `json:"panel"`
+	Position string        `json:"position"`
+	Error    string        `json:"error,omitempty"`
 }
 
 // agentCounts holds an agent in its state's count, and in Waiting as well
-// when its state waits for you (revier.Status.WaitsForYou): the top bar's
-// "waiting for you" count, beside Working, its "running" count.
+// when its state waits for you (revier.Status.WaitsForYou). The top bar
+// shows each state's count that is not 0.
 type agentCounts struct {
 	Waiting int `json:"waiting"`
 	Blocked int `json:"blocked"`
@@ -103,7 +106,7 @@ func cmdSummary(out io.Writer, args []string) error {
 // kept under the state root between runs.
 func (a *app) summary(ctx context.Context, asJSON bool, now time.Time) error {
 	report := a.core.SurveyLocalAttached(ctx, a.projects)
-	s := summary{Agents: countAgents(a.core.Shown(report.Views))}
+	s := summary{Agents: countAgents(a.core.Shown(report.Views)), Position: a.cfg.PanelPosition()}
 	if err := cmp.Or(report.HostErr(), ctx.Err()); err != nil {
 		fmt.Fprintf(os.Stderr, "revier: warning: %v\n", err)
 		s.Error = err.Error()

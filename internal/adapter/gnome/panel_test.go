@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/hk9890/revier/internal/adapter/gnome"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/statusrun"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -39,6 +41,12 @@ type shell struct {
 	hang, noState bool
 	calls         []string
 }
+
+// extensionFiles are the files of the extension, in name order.
+var extensionFiles = []string{"extension.js", "metadata.json",
+	"revier-blocked-symbolic.svg", "revier-done-symbolic.svg", "revier-error-symbolic.svg",
+	"revier-idle-symbolic.svg", "revier-unknown-symbolic.svg", "revier-working-symbolic.svg",
+	"stylesheet.css"}
 
 func newShell() *shell {
 	return &shell{settings: map[string]string{
@@ -115,7 +123,7 @@ func TestPanelReadsNothingInstalled(t *testing.T) {
 			t.Errorf("file %+v on an empty disk", f)
 		}
 	}
-	if want := []string{"extension.js", "metadata.json", "stylesheet.css"}; !slices.Equal(names, want) {
+	if want := extensionFiles; !slices.Equal(names, want) {
 		t.Errorf("files = %v, want %v", names, want)
 	}
 }
@@ -419,7 +427,7 @@ func TestTheExtensionMetadataNamesItsDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"extension.js", "metadata.json", "stylesheet.css"}; !slices.Equal(names, want) {
+	if want := extensionFiles; !slices.Equal(names, want) {
 		t.Errorf("files = %v, want %v", names, want)
 	}
 }
@@ -437,10 +445,69 @@ func TestTheExtensionKnowsTheCurtainClass(t *testing.T) {
 	}
 }
 
+// The extension places the button by the names [ui] panel_position takes,
+// and starts at the config's default: a name the extension does not know
+// leaves the button where it was.
+func TestTheExtensionKnowsThePanelPositions(t *testing.T) {
+	data, err := gnome.ExtensionFile("extension.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range core.PanelPositions {
+		if want := "'" + p + "': ["; !strings.Contains(string(data), want) {
+			t.Errorf("extension.js has no %q", want)
+		}
+	}
+	if want := "const DEFAULT_POSITION = '" + core.PanelPositions[0] + "';"; !strings.Contains(string(data), want) {
+		t.Errorf("extension.js has no %q", want)
+	}
+}
+
+// The extension draws every agent state, in the order of their urgency as
+// the TUI counts them, each by the summary's field of its name, with the
+// word the TUI says it in, and with an icon file of its own: a state it does
+// not know is a count the bar leaves out, and a word of its own says the
+// state otherwise than the TUI does.
+func TestTheExtensionDrawsEveryAgentState(t *testing.T) {
+	data, err := gnome.ExtensionFile("extension.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := -1
+	for s := revier.StatusBlocked; ; s-- {
+		want := "{field: '" + s.String() + "', word: '" + core.StatusWord(s) + "'}"
+		at := strings.Index(string(data), want)
+		if at <= last {
+			t.Errorf("extension.js has no %s after the state before it", want)
+		}
+		last = at
+		if icon := "revier-" + s.String() + "-symbolic.svg"; !slices.Contains(extensionFiles, icon) {
+			t.Errorf("the extension has no icon %s", icon)
+		}
+		if s == revier.StatusUnknown {
+			break
+		}
+	}
+}
+
+// The extension draws a meter for a segment by the JSON key revier writes
+// its value under: a key renamed on one side turns every meter into text.
+func TestTheExtensionReadsTheMetersValue(t *testing.T) {
+	data, err := gnome.ExtensionFile("extension.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	field, _ := reflect.TypeFor[statusrun.Segment]().FieldByName("Value")
+	key, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+	if want := "typeof seg." + key + " !== 'number'"; key == "" || !strings.Contains(string(data), want) {
+		t.Errorf("extension.js has no %q", want)
+	}
+}
+
 // The version-name is the first 12 hex digits of the sha256 of every other
 // file, in name order: the shell reports the version-name of the copy it
 // runs, and a copy older than the files on disk is told by it. After a
-// change to extension.js or stylesheet.css, set it to what this test wants.
+// change to any file but metadata.json, set it to what this test wants.
 func TestTheExtensionVersionNamesItsFiles(t *testing.T) {
 	names, err := gnome.ExtensionFiles()
 	if err != nil {

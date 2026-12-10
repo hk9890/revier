@@ -27,9 +27,34 @@ const (
 // window red beside a 7-day window that is not. It carries a level and no
 // colour, so the surface that draws it stays in charge of colour. An empty
 // level is a normal one.
+//
+// Value is how full a meter is, from 0 to 1: the top bar draws a bar beside
+// the text of a segment that has one. A surface that draws no bar shows the
+// text alone, so the text says it in words too.
 type Segment struct {
-	Text  string `json:"text"`
-	Level string `json:"level,omitempty"`
+	Text  string   `json:"text"`
+	Level string   `json:"level,omitempty"`
+	Value *float64 `json:"value,omitempty"`
+}
+
+// UnmarshalJSON reads a segment and drops a value that is not a number from
+// 0 to 1, so a bad value costs that segment its meter and not the command
+// its segments.
+func (s *Segment) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Text  string          `json:"text"`
+		Level string          `json:"level"`
+		Value json.RawMessage `json:"value"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*s = Segment{Text: raw.Text, Level: raw.Level}
+	var v float64
+	if json.Unmarshal(raw.Value, &v) == nil && v >= 0 && v <= 1 {
+		s.Value = &v
+	}
+	return nil
 }
 
 // Run runs the command run in dir, with env added to this process's

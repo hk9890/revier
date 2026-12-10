@@ -32,7 +32,7 @@ The parts:
                  rules.d/revier.json beside your rules.json. A rule of yours
                  for the window in rules.json wins over them.
   panel button   a GNOME Shell extension in the top bar, which shows how
-                 many agents need you and run, and the [[status]] at
+                 many agents are in each state, and the [[status]] at
                  "panel", and opens the popup on a click. While a curtain
                  is open it keeps GNOME's "is ready" notices off. The shell
                  runs an extension it has not read from the next login.

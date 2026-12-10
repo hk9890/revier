@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -542,25 +543,10 @@ func statusGlyph(th theme.Theme, s revier.Status) string {
 	}
 }
 
-// statusLabel is an agent state as the surface says it: its glyph and a word
-// for the person reading, not the name the JSON carries. "blocked" is a
-// field value; "needs you" is what it means, and what the header says.
-// "failed" says what the agent did, where "error" reads as revier's own.
+// statusLabel is an agent state as the surface says it: its glyph and its
+// word, the one the top bar says too (core.StatusWord).
 func statusLabel(th theme.Theme, s revier.Status) string {
-	switch s {
-	case revier.StatusBlocked:
-		return statusGlyph(th, s) + " needs you"
-	case revier.StatusError:
-		return statusGlyph(th, s) + " failed"
-	case revier.StatusDone:
-		return statusGlyph(th, s) + " done"
-	case revier.StatusWorking:
-		return statusGlyph(th, s) + " working"
-	case revier.StatusIdle:
-		return statusGlyph(th, s) + " idle"
-	default:
-		return statusGlyph(th, s) + " unknown"
-	}
+	return statusGlyph(th, s) + " " + core.StatusWord(s)
 }
 
 // statusStyle is the colour of an agent state's glyph and words, the same on

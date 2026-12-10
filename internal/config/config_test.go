@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -696,6 +697,42 @@ func TestLoadDrawsTheDefaultForAnUnknownThemeAndNamesTheValidOnes(t *testing.T) 
 		if got == nil || !strings.Contains(got.Error(), want) {
 			t.Errorf("problems = %v, want them to name %q", got, want)
 		}
+	}
+}
+
+// [ui] panel_position names where the top-bar button sits. A place that is
+// none of the four is named in Problems with the valid ones, and the button
+// stays at the default (decisions/0085).
+func TestLoadReadsThePanelPositionAndRefusesAnUnknownOne(t *testing.T) {
+	for _, c := range []struct {
+		name, toml, want string
+		problem          bool
+	}{
+		{"not set", "", core.PanelRight, false},
+		{"set", "[ui]\npanel_position = \"center-after-clock\"\n", core.PanelCenterAfterClock, false},
+		{"unknown", "[ui]\npanel_position = \"top\"\n", core.PanelRight, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg, projects, err := config.Load(projectsRoot(t, c.toml, map[string]string{"demo.toml": valid}))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got := cfg.PanelPosition(); got != c.want || len(projects) != 1 {
+				t.Errorf("PanelPosition() = %q with %d projects, want %q with the project set untouched", got, len(projects), c.want)
+			}
+			got := errors.Join(cfg.Problems...)
+			if !c.problem {
+				if got != nil {
+					t.Errorf("problems = %v, want none", got)
+				}
+				return
+			}
+			for _, want := range []string{"ui.panel_position", "top", core.PanelCenterBeforeClock} {
+				if got == nil || !strings.Contains(got.Error(), want) {
+					t.Errorf("problems = %v, want them to name %q", got, want)
+				}
+			}
+		})
 	}
 }
 

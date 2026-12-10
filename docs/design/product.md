@@ -154,8 +154,8 @@ linked host is asked at a bounded rate, and less often while it does not
 answer, because each round is a whole survey on that host. This
 machine's rows never wait for a linked host.
 
-The desktop's top bar carries a count of this machine's agents that wait for
-you and that run, and opens the popup. It is not a surface: it reads through
+The desktop's top bar carries a count of this machine's agents in each
+state, and opens the popup. It is not a surface: it reads through
 a command, as a script does, and takes no lock and writes no state file. It
 reads this machine alone (decisions/0205).
 
@@ -175,7 +175,7 @@ the list of projects is revier's.
 - kitty as runtime and view, GNOME window control, Claude probe
 - The popup the desktop key opens: the TUI in kitty on GNOME, hidden and
   raised again
-- A count in the desktop's top bar (GNOME) of the agents that wait and run
+- A count in the desktop's top bar (GNOME) of the agents in each state
 - JSON output
 - Tags: the user's own key and value on a project, which a listing and a
   command run in every project select by. They are free text with no schema,

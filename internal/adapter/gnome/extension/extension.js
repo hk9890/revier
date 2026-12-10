@@ -1,7 +1,8 @@
 // The revier button in the top bar. Every 10 seconds it runs `revier summary
-// --json` and shows the number of agents that wait for you (blocked, failed
-// or done), the number at work, labelled "running",
-// and the panel status. A click runs `revier popup`, as the popup's key does.
+// --json` and shows, for each agent state that has agents, its icon, its
+// count and its word, then the panel status, where a segment with a value
+// is a meter. It sits where the summary's position says, and moves there
+// when that changes. A click runs `revier popup`, as the popup's key does.
 // Both run in a login shell, as the desktop keys do, so revier and the tools
 // it starts are found on the PATH a terminal has.
 //
@@ -31,10 +32,39 @@ const HUNG_SECONDS = 3 * POLL_SECONDS;
 const SUMMARY_ARGV = ['timeout', '-k', '2', String(TIMEOUT_SECONDS), 'sh', '-lc', 'revier summary --json'];
 const POPUP_ARGV = ['sh', '-lc', 'revier popup'];
 const LEVEL_CLASS = {warning: 'revier-warning', critical: 'revier-critical'};
-// The label and a stale status are the bar's own text colour, faded: a
+// The words and a stale status are the bar's own text colour, faded: a
 // colour of their own would not follow the shell's theme.
-const LABEL_OPACITY = 179;
+const WORD_OPACITY = 179;
 const STALE_OPACITY = 115;
+// STATES are the agent states in the order the TUI counts them, the one
+// closest to needing you first, each with the summary's field and the TUI's
+// word. A state's icon is the file revier-<field>-symbolic.svg: a symbolic
+// icon takes the colour the stylesheet gives it.
+const STATES = [
+    {field: 'blocked', word: 'needs you'},
+    {field: 'error', word: 'failed'},
+    {field: 'done', word: 'done'},
+    {field: 'working', word: 'working'},
+    {field: 'idle', word: 'idle'},
+    {field: 'unknown', word: 'unknown'},
+];
+// POSITIONS are the places of [ui] panel_position: the index in the top
+// bar's box, and the box. -1 is the end of the box. Right is at index 0,
+// where the shell puts a button that names no place.
+const POSITIONS = {
+    'right': [0, 'right'],
+    'center-before-clock': [0, 'center'],
+    'center-after-clock': [-1, 'center'],
+    'left': [1, 'left'],
+};
+const DEFAULT_POSITION = 'right';
+// lastPosition is the place the button had when it was last disabled. The
+// shell disables the extension while the screen is locked and keeps this
+// module, so after an unlock the button comes back where it was, not at the
+// default until the first summary answers.
+let lastPosition = DEFAULT_POSITION;
+// METER_WIDTH is the width of a meter's bar, in the stylesheet's pixels.
+const METER_WIDTH = 40;
 const ACTIVATE_KEYS = [Clutter.KEY_Return, Clutter.KEY_KP_Enter, Clutter.KEY_space];
 // CURTAIN_CLASS is the class revier launches each curtain's terminal with.
 const CURTAIN_CLASS = 'revier-curtain';
@@ -50,18 +80,39 @@ function lastLine(out) {
 
 export default class RevierExtension extends Extension {
     enable() {
+        this._position = null;
+        this._place(lastPosition);
+        this._show(null);
+        this._refresh();
+        this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, POLL_SECONDS, () => {
+            this._refresh();
+            return GLib.SOURCE_CONTINUE;
+        });
+
+        this._curtains = new Set();
+        this._quiet = false;
+        this._graceId = 0;
+        global.display.connectObject('window-created', (_display, win) => this._watch(win), this);
+        for (const actor of global.get_window_actors())
+            this._watch(actor.meta_window);
+    }
+
+    // _place puts the button at position, a key of POSITIONS, and does
+    // nothing where it is there already. The top bar places a button only as
+    // it is added, so a move makes a new one in place of the old.
+    _place(position) {
+        if (position === this._position)
+            return;
+        this._button?.destroy();
+        this._position = lastPosition = position;
         // No menu: a click runs the popup. A button made with no menu does
         // not handle a click itself - GNOME 50 switches its click gesture
         // off - so the handlers below do.
         this._button = new PanelMenu.Button(0.0, this.metadata.name, true);
         const box = new St.BoxLayout({style_class: 'revier-box'});
-        this._waiting = new St.Label({style_class: 'revier-waiting', y_align: Clutter.ActorAlign.CENTER});
-        this._running = new St.Label({style_class: 'revier-running', y_align: Clutter.ActorAlign.CENTER});
-        this._runningLabel = new St.Label({text: 'running', style_class: 'revier-label', opacity: LABEL_OPACITY, y_align: Clutter.ActorAlign.CENTER});
+        this._states = new St.BoxLayout({style_class: 'revier-states'});
         this._segments = new St.BoxLayout({style_class: 'revier-segments'});
-        box.add_child(this._waiting);
-        box.add_child(this._running);
-        box.add_child(this._runningLabel);
+        box.add_child(this._states);
         box.add_child(this._segments);
         this._button.add_child(box);
         // A primary click or a tap opens the popup: the press and the release
@@ -96,21 +147,8 @@ export default class RevierExtension extends Extension {
             this._spawn(POPUP_ARGV);
             return Clutter.EVENT_STOP;
         });
-        Main.panel.addToStatusArea(this.uuid, this._button);
-
-        this._show(null);
-        this._refresh();
-        this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, POLL_SECONDS, () => {
-            this._refresh();
-            return GLib.SOURCE_CONTINUE;
-        });
-
-        this._curtains = new Set();
-        this._quiet = false;
-        this._graceId = 0;
-        global.display.connectObject('window-created', (_display, win) => this._watch(win), this);
-        for (const actor of global.get_window_actors())
-            this._watch(actor.meta_window);
+        const [index, side] = POSITIONS[position];
+        Main.panel.addToStatusArea(this.uuid, this._button, index, side);
     }
 
     disable() {
@@ -123,8 +161,7 @@ export default class RevierExtension extends Extension {
         this._loud();
         this._end();
         this._button.destroy();
-        this._button = null;
-        this._waiting = this._running = this._runningLabel = this._segments = null;
+        this._button = this._states = this._segments = this._position = null;
     }
 
     // _release is the end of a press: a click where the press was on the
@@ -195,36 +232,66 @@ export default class RevierExtension extends Extension {
         this._proc = this._procCancellable = null;
     }
 
-    // _show draws a summary, and '?' for the counts where there is none or
-    // its error says they may leave agents out: the command failed, printed
-    // no summary, or a host here did not list.
+    // _show moves the button where the summary says, and draws it: '?'
+    // for the counts where there is no summary or its error says they may
+    // leave agents out (the command failed, printed no summary, or a host
+    // here did not list). With no summary the button stays where it is.
     _show(summary) {
+        if (summary && Object.hasOwn(POSITIONS, summary.position))
+            this._place(summary.position);
+        this._states.destroy_all_children();
         this._segments.destroy_all_children();
         const agents = summary?.error ? null : summary?.agents;
-        if (agents) {
-            this._waiting.text = String(agents.waiting);
-            this._waiting.visible = agents.waiting > 0;
-            this._running.text = String(agents.working);
-            this._runningLabel.visible = true;
-        } else {
-            this._waiting.visible = false;
-            this._running.text = '?';
-            this._runningLabel.visible = false;
+        if (!agents)
+            this._states.add_child(this._label('?', 'revier-count'));
+        for (const state of agents ? STATES : []) {
+            const count = agents[state.field] ?? 0;
+            if (count === 0)
+                continue;
+            const item = new St.BoxLayout({style_class: 'revier-state'});
+            item.add_child(new St.Icon({
+                gicon: Gio.FileIcon.new(this.dir.get_child(`revier-${state.field}-symbolic.svg`)),
+                style_class: `revier-state-icon revier-${state.field}`,
+                y_align: Clutter.ActorAlign.CENTER,
+            }));
+            item.add_child(this._label(String(count), 'revier-count'));
+            const word = this._label(state.word, 'revier-word');
+            word.opacity = WORD_OPACITY;
+            item.add_child(word);
+            this._states.add_child(item);
+        }
+        // With every count at 0 the button would be empty, and a click
+        // would have nothing to land on.
+        if (agents && this._states.get_n_children() === 0) {
+            const none = this._label('no agents', 'revier-word');
+            none.opacity = WORD_OPACITY;
+            this._states.add_child(none);
         }
         const panel = summary?.panel;
         // A stale status drops its level's colour, so an old warning does
         // not read as a current one.
         for (const seg of panel?.segments ?? []) {
-            const classes = ['revier-segment'];
-            if (LEVEL_CLASS[seg.level] && !panel.stale)
-                classes.push(LEVEL_CLASS[seg.level]);
-            this._segments.add_child(new St.Label({
-                text: seg.text,
-                style_class: classes.join(' '),
-                opacity: panel.stale ? STALE_OPACITY : 255,
-                y_align: Clutter.ActorAlign.CENTER,
-            }));
+            const level = !panel.stale && LEVEL_CLASS[seg.level];
+            const opacity = panel.stale ? STALE_OPACITY : 255;
+            if (typeof seg.value !== 'number') {
+                const label = this._label(seg.text, level ? `revier-segment ${level}` : 'revier-segment');
+                label.opacity = opacity;
+                this._segments.add_child(label);
+                continue;
+            }
+            const meter = new St.BoxLayout({style_class: 'revier-meter', opacity, y_align: Clutter.ActorAlign.CENTER});
+            meter.add_child(this._label(seg.text, 'revier-segment'));
+            const track = new St.Widget({style_class: 'revier-meter-track', y_align: Clutter.ActorAlign.CENTER});
+            const fill = new St.Widget({style_class: level ? `revier-meter-fill ${level}` : 'revier-meter-fill'});
+            fill.style = `width: ${Math.round(METER_WIDTH * seg.value)}px;`;
+            track.add_child(fill);
+            meter.add_child(track);
+            this._segments.add_child(meter);
         }
+    }
+
+    _label(text, styleClass) {
+        return new St.Label({text, style_class: styleClass, y_align: Clutter.ActorAlign.CENTER});
     }
 
     // _watch hushes the notices when win is a curtain, and keeps them hushed

@@ -816,3 +816,24 @@ type probeWalk struct {
 	read, failed, unread int
 	cut                  string
 }
+
+// StatusWord is an agent state as the surfaces say it, the TUI and the top
+// bar alike: a word for the person reading, not the name the JSON carries.
+// "blocked" is a field value; "needs you" is what it means. "failed" says
+// what the agent did, where "error" reads as revier's own.
+func StatusWord(s revier.Status) string {
+	switch s {
+	case revier.StatusBlocked:
+		return "needs you"
+	case revier.StatusError:
+		return "failed"
+	case revier.StatusDone:
+		return "done"
+	case revier.StatusWorking:
+		return "working"
+	case revier.StatusIdle:
+		return "idle"
+	default:
+		return "unknown"
+	}
+}

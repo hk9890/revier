@@ -16,6 +16,20 @@ import (
 // extension it has not read, or whose files changed after it read them, runs
 // as written from the next login.
 
+// The places the panel button can sit in the top bar, as [ui]
+// panel_position names them. The button reads the place from `revier
+// summary` and moves there on its next refresh, so a change needs no new
+// files and no login (decisions/0213).
+const (
+	PanelRight             = "right"
+	PanelCenterBeforeClock = "center-before-clock"
+	PanelCenterAfterClock  = "center-after-clock"
+	PanelLeft              = "left"
+)
+
+// PanelPositions are the places, the default first.
+var PanelPositions = []string{PanelRight, PanelCenterBeforeClock, PanelCenterAfterClock, PanelLeft}
+
 // ErrNoShellPanel means this machine has no desktop shell that revier adds a
 // panel button to.
 var ErrNoShellPanel = errors.New("no desktop shell that revier adds a panel button to on this machine")
