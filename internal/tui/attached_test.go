@@ -79,6 +79,20 @@ func TestTheFooterOffersTheRowKeysOnlyWhereThereIsARow(t *testing.T) {
 	}
 }
 
+// The footer's Esc says what Esc does now: with nothing typed it quits the
+// surface, and with a query it clears it.
+func TestTheFootersEscSaysQuitUntilAQueryIsTyped(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 400, 24)
+	if got := footer(m); !strings.Contains(got, "esc quit") {
+		t.Errorf("footer = %q with no query, want esc quit", got)
+	}
+	m = typeInto(m, "01")
+	if got := footer(m); !strings.Contains(got, "esc clear") || strings.Contains(got, "esc quit") {
+		t.Errorf("footer = %q with a query, want esc clear", got)
+	}
+}
+
 // A project with no agents has no Agents section, so Tab has nowhere to step
 // and the footer does not offer it.
 func TestTheFooterOffersNoTabOnAProjectWithNoAgents(t *testing.T) {

@@ -181,9 +181,10 @@ func TestAGlyphSetDrawsEachColumnWhole(t *testing.T) {
 	}
 }
 
-// On the selected row a dim grey goes two steps up its flavour's ladder, so
-// the row being read is not the hardest to read; a colour that is not dim
-// keeps its own. It holds in every profile a terminal can have.
+// On the selected row a dim grey goes up its flavour's ladder, so the row
+// being read is not the hardest to read; a colour that is not dim keeps its
+// own. It holds in every profile a terminal can have. A dim name that already
+// is the grey right under the text, as in 256 colours, has no step to go.
 func TestTheSelectedRowLiftsADimGrey(t *testing.T) {
 	for _, name := range Themes() {
 		th, err := Lookup(name, DefaultGlyphs)
@@ -205,7 +206,11 @@ func TestTheSelectedRowLiftsADimGrey(t *testing.T) {
 			if p == colorprofile.ANSI {
 				continue
 			}
+			underText := inProfile(flavors[name].Subtext1().Hex, p)
 			for role, s := range map[string]lipgloss.Style{"Path": in.Path, "NameDim": in.NameDim} {
+				if role == "NameDim" && sameColor(s.GetForeground(), underText) {
+					continue
+				}
 				if got := in.OnSelection(s).GetForeground(); sameColor(got, s.GetForeground()) {
 					t.Errorf("%s in %v: %s on the selection keeps its colour %v", name, p, role, got)
 				}
@@ -242,6 +247,41 @@ func TestOnlyAnAgentStateIsColoured(t *testing.T) {
 				if got := in.OnSelection(state).GetForeground(); !sameColor(got, state.GetForeground()) {
 					t.Errorf("%s in %v: a state's colour %v is %v on the selection", name, p, state.GetForeground(), got)
 				}
+			}
+		}
+	}
+}
+
+// On the selected row a stopped project's name is still not an open one's, in
+// the dark flavours, where the ladder has a step between the dim grey and the
+// text. Latte has none: its dim name lifts to the text colour, as it did.
+func TestTheSelectedRowKeepsADimNameUnderTheText(t *testing.T) {
+	for _, name := range []string{"catppuccin-mocha", "catppuccin-macchiato", "catppuccin-frappe"} {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256} {
+			in := th.In(p)
+			if dim, text := in.OnSelection(in.NameDim).GetForeground(), in.OnSelection(in.ProjectName).GetForeground(); sameColor(dim, text) {
+				t.Errorf("%s in %v: a dim name on the selection is the name's colour %v", name, p, text)
+			}
+		}
+	}
+}
+
+// The minutes of an expiring cache never look like a name: where red and the
+// text fall on one colour, they are bold.
+func TestAnExpiringCacheIsNotDrawnAsAName(t *testing.T) {
+	for _, name := range Themes() {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256, colorprofile.ANSI} {
+			in := th.In(p)
+			if sameColor(in.Expiring.GetForeground(), in.ProjectName.GetForeground()) && !in.Expiring.GetBold() {
+				t.Errorf("%s in %v: an expiring cache is drawn as a name", name, p)
 			}
 		}
 	}

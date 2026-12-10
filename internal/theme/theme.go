@@ -55,7 +55,7 @@ type Theme struct {
 	Done        lipgloss.Style // an agent or a program done with a result the user has not seen
 	Idle        lipgloss.Style // an agent or a program at rest
 	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, why a default filter being typed does not parse, the count of agents a close would end, and a close that left projects open
-	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one
+	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one; bold only where its red and the text share a slot
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key
@@ -63,9 +63,11 @@ type Theme struct {
 	Frame       lipgloss.Style // the block the whole surface is rendered in
 	Outside     lipgloss.Style // the name of a project the tag filter hides, on a row that shows because an agent there waits for the user, or because the surface wrote it or starts on it
 
-	// lifts are the dim greys as the selected row draws them, each two steps
+	// lifts are the dim greys as the selected row draws them, a step or two
 	// up its ladder: on the band they would be the hardest text on the
-	// screen to read, and the selected row is the one being read.
+	// screen to read, and the selected row is the one being read. The dim
+	// name's lift stays under the text colour, so a stopped project's name
+	// still differs from an open one's there.
 	lifts []lift
 }
 
@@ -332,11 +334,17 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	if grey(working.GetForeground()) {
 		working = lipgloss.NewStyle().Foreground(ansi.Blue)
 	}
+	// In 16 colours mocha's red and its text share a slot: there an expiring
+	// cache keeps bold, or its minutes read as a name.
+	expiring := fg(f.Red())
+	if sameColor(c(f.Red()), c(f.Text())) {
+		expiring = expiring.Bold(true)
+	}
 	// A dim name, a note and a label are a step under the text colour.
 	dim := min(first+2, len(ladder)-2)
 	lifts := []lift{
 		{from: c(step(first)), to: c(step(first + 2))},
-		{from: c(step(dim)), to: c(step(dim + 2))},
+		{from: c(step(dim)), to: c(step(dim + 1))},
 	}
 	t := Theme{
 		Name:        name,
@@ -361,7 +369,7 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		Done:        accent(f.Green()),
 		Idle:        accent(f.Sky()),
 		Attention:   fg(f.Red()).Bold(true),
-		Expiring:    fg(f.Red()),
+		Expiring:    expiring,
 		Warning:     accent(f.Yellow()),
 		Border:      fg(f.Surface1()),
 		Help:        fg(step(first)),

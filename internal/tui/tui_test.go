@@ -1603,7 +1603,7 @@ func TestEveryStatesCountFitsBesideALongPath(t *testing.T) {
 }
 
 // Colour on a row is for agent state: an open project's mark is plain, not
-// the green of an agent in a turn.
+// the colour of an agent in a turn.
 func TestAnOpenProjectsMarkIsNotAnAgentsColour(t *testing.T) {
 	inColour(t)
 	th := theme.Default()

@@ -727,7 +727,7 @@ func (m Model) footer() string {
 		// A filter that matches no project leaves no row for enter, the
 		// actions, the target keys or the file keys to act on, and no
 		// section for tab to step to.
-		keys := m.keys.helpFor(m.focus, false, false)
+		keys := m.keys.helpFor(m.focus, false, false, m.escLeaves())
 		if !m.tagFilter.Empty() {
 			keys = append(keys, m.keys.Filter)
 		}
@@ -738,7 +738,7 @@ func (m Model) footer() string {
 	// to: its targets are reached by alt+t.
 	row := m.focus != focusAgents || len(m.agentRows()) > 0
 	step := m.focus == focusTargets || len(v.Agents) > 0
-	keys := append(m.keys.helpFor(m.focus, row, step), m.keys.actions...)
+	keys := append(m.keys.helpFor(m.focus, row, step, m.escLeaves()), m.keys.actions...)
 	keys = append(keys, m.keys.targetHelp(m.targetKeysOf(v))...)
 	// alt+t is offered only where it does something: a project with no target
 	// row has no Targets section to reach.

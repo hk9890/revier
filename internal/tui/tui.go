@@ -640,6 +640,19 @@ func (m Model) leaveWord() string {
 	return "quit"
 }
 
+// escLeaves is what Esc does on the project list in the footer's one word,
+// where Esc leaves the surface now - nothing is left to clear or step back
+// from, as the Back key's cases in Update order them - and empty otherwise.
+func (m Model) escLeaves() string {
+	if m.focus != focusList || m.barTurned() || (m.field() != nil && m.field().Value() != "") {
+		return ""
+	}
+	if m.popup {
+		return "hide"
+	}
+	return "quit"
+}
+
 // localHostWait bounds one round of host calls - a survey, one focus, or the
 // probe of a runtime host - so a hung wctl or kitty socket costs one refresh
 // and not the surface.
