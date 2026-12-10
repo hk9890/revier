@@ -244,11 +244,11 @@ func TestNewShellInAWindowHasNoTabsToOpen(t *testing.T) {
 	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
 	c := &core.Core{Runtime: rt, View: rt, Window: wm}
 	wm.Add("code", "code")
-	w, err := c.AgentWorkspace(context.Background(), prepared(t, agentProject()), "editor")
+	w, err := c.AgentWorkspace(t.Context(), prepared(t, agentProject()), "editor")
 	if err != nil {
 		t.Fatalf("AgentWorkspace: %v", err)
 	}
-	if err := c.NewShell(context.Background(), w, ""); !errors.Is(err, core.ErrNoTabsToOpen) {
+	if err := c.NewShell(t.Context(), w, ""); !errors.Is(err, core.ErrNoTabsToOpen) {
 		t.Errorf("err = %v, want ErrNoTabsToOpen", err)
 	}
 }

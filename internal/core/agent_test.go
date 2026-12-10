@@ -477,12 +477,12 @@ func TestPromptNeedsTheAgentOnThisRuntime(t *testing.T) {
 	fake := hosttest.NewRuntime("rt")
 	fake.Add("session:revier", "kitty", agentPanel("1", "idle"))
 	c := &core.Core{Runtime: fake, View: fake, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
-	a, err := c.Agent(context.Background(), prepared(t, project()), "")
+	a, err := c.Agent(t.Context(), prepared(t, project()), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.Ref.Host = "elsewhere"
-	if _, err := c.Prompt(context.Background(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrNoWriter) {
+	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrNoWriter) {
 		t.Fatalf("err = %v, want ErrNoWriter", err)
 	}
 }
