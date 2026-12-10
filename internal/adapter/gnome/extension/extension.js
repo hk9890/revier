@@ -263,6 +263,9 @@ export default class RevierExtension extends Extension {
 
     // _hush disconnects the shell's attention handler from the display. A
     // shell whose handler is not where 45 to 50 keep it is left as it is.
+    // Whether the handler is connected is not asked: shell 45 has no way to
+    // ask. So another extension that disconnects it too gets it back from
+    // _loud.
     _hush() {
         if (this._graceId) {
             GLib.source_remove(this._graceId);

@@ -151,8 +151,7 @@ is code the shell runs, and a shell reads such code when the session starts,
 so the port also says whether the running shell has read it, and which
 copy. What the button reads is [product.md](product.md#surface)'s. The
 same extension keeps the shell's "is ready" notices off while a curtain is
-up: it knows a curtain by its class, so revier tells it nothing
-(decisions/0212).
+up, with no call from revier (decisions/0212).
 
 Four things that look like ports and are not:
 

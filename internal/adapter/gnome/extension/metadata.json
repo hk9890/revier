@@ -4,5 +4,5 @@
   "description": "Shows in the top bar how many revier agents need you and how many run, and the panel status of revier's configuration. A click opens the revier popup, as the popup's key does. While a revier curtain is up, it keeps the shell's \"is ready\" notices off.",
   "shell-version": ["45", "46", "47", "48", "49", "50"],
   "url": "https://github.com/hk9890/revier",
-  "version-name": "622548e1254c"
+  "version-name": "00e00547a03d"
 }
