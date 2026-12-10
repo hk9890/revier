@@ -261,7 +261,9 @@ kitty, and GNOME with the Window Control extension. See
   first, and a second ctrl+c quits. To see the desktop while the run goes on,
   press Esc; the popup's key brings the curtain back. The curtain lifts by
   itself when the run went well. After a failure or a cancel it stays with a
-  summary until you press Enter or Esc, or click Close.
+  summary until you press Enter or Esc, or click Close. With the
+  [top-bar button](integrations/gnome.md#the-top-bar-button) on, GNOME shows
+  no "is ready" notice for the windows the run opens.
 - After a remembered full shutdown the popup quits; see
   [After a full shutdown](#after-a-full-shutdown) and
   [Shut everything down](projects.md#shut-everything-down).

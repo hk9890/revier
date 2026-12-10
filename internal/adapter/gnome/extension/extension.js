@@ -4,6 +4,11 @@
 // and the panel status. A click runs `revier popup`, as the popup's key does.
 // Both run in a login shell, as the desktop keys do, so revier and the tools
 // it starts are found on the PATH a terminal has.
+//
+// While a curtain of revier's is up, and for QUIET_GRACE_SECONDS after the
+// last one closes, the shell's "is ready" notices are off: each window a
+// restore opens maps under the focused curtain, is refused the focus, and
+// would post one.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -31,6 +36,10 @@ const LEVEL_CLASS = {warning: 'revier-warning', critical: 'revier-critical'};
 const LABEL_OPACITY = 179;
 const STALE_OPACITY = 115;
 const ACTIVATE_KEYS = [Clutter.KEY_Return, Clutter.KEY_KP_Enter, Clutter.KEY_space];
+// CURTAIN_CLASS is the class revier launches each curtain's terminal with.
+const CURTAIN_CLASS = 'revier-curtain';
+// An editor a restore opens can map its windows after the curtains close.
+const QUIET_GRACE_SECONDS = 10;
 
 // lastLine is the last line of out that is not empty: a login shell's profile
 // can print before revier does.
@@ -95,11 +104,23 @@ export default class RevierExtension extends Extension {
             this._refresh();
             return GLib.SOURCE_CONTINUE;
         });
+
+        this._curtains = new Set();
+        this._quiet = false;
+        this._graceId = 0;
+        global.display.connectObject('window-created', (_display, win) => this._watch(win), this);
+        for (const actor of global.get_window_actors())
+            this._watch(actor.meta_window);
     }
 
     disable() {
         GLib.source_remove(this._timeoutId);
         this._timeoutId = 0;
+        global.display.disconnectObject(this);
+        for (const actor of global.get_window_actors())
+            actor.meta_window.disconnectObject(this);
+        this._curtains = null;
+        this._loud();
         this._end();
         this._button.destroy();
         this._button = null;
@@ -204,6 +225,70 @@ export default class RevierExtension extends Extension {
                 y_align: Clutter.ActorAlign.CENTER,
             }));
         }
+    }
+
+    // _watch hushes the notices when win is a curtain, and keeps them hushed
+    // until the last curtain is gone. A window whose class is not set yet is
+    // checked again when it is.
+    _watch(win) {
+        const wmClass = win.get_wm_class();
+        if (wmClass === null) {
+            win.connectObject('notify::wm-class', () => {
+                win.disconnectObject(this);
+                this._watch(win);
+            }, this);
+            return;
+        }
+        if (wmClass !== CURTAIN_CLASS)
+            return;
+        this._curtains.add(win);
+        win.connectObject('unmanaged', () => this._curtainGone(win), this);
+        this._hush();
+    }
+
+    _curtainGone(win) {
+        win.disconnectObject(this);
+        this._curtains.delete(win);
+        if (this._curtains.size > 0 || !this._quiet)
+            return;
+        this._graceId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, QUIET_GRACE_SECONDS, () => {
+            this._graceId = 0;
+            this._loud();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // _hush disconnects the shell's attention handler from the display. A
+    // shell whose handler is not where 45 to 50 keep it is left as it is.
+    _hush() {
+        if (this._graceId) {
+            GLib.source_remove(this._graceId);
+            this._graceId = 0;
+        }
+        const handler = Main.windowAttentionHandler;
+        if (this._quiet || typeof handler?._onWindowDemandsAttention !== 'function')
+            return;
+        global.display.disconnectObject(handler);
+        this._quiet = true;
+    }
+
+    // _loud connects the shell's own handler again, as the shell does. A
+    // window marked while it was off is not posted: mutter signals a mark
+    // once.
+    _loud() {
+        if (this._graceId) {
+            GLib.source_remove(this._graceId);
+            this._graceId = 0;
+        }
+        if (!this._quiet)
+            return;
+        const handler = Main.windowAttentionHandler;
+        const onAttention = handler._onWindowDemandsAttention.bind(handler);
+        global.display.connectObject(
+            'window-demands-attention', onAttention,
+            'window-marked-urgent', onAttention,
+            handler);
+        this._quiet = false;
     }
 
     _spawn(argv) {

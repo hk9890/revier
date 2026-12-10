@@ -93,6 +93,13 @@ kitty does not answer, and says why in the `error` field of its JSON.
 A click, a tap, or Enter on the button runs `revier popup`, as the desktop
 key does. The button has no menu and no options.
 
+The extension also keeps GNOME's "is ready" notices off while a curtain of a
+full shutdown or a restore is up, and for 10 seconds after it lifts. Each
+window a restore opens comes up behind the curtain, which holds the
+keyboard, so GNOME would post one notice for each. In that time no other
+application gets an "is ready" notice either; its other notifications
+still show.
+
 To show a status beside it, declare it in `config.toml`:
 
 ```toml
