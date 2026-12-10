@@ -209,6 +209,11 @@ func (a pauseAgent) same(p state.Paused) bool {
 	return key(a.agent.Ref) == key(p.Ref) && a.agent.Panel.ID == p.Panel && a.agent.Panel.PID == p.PID
 }
 
+// is reports whether a and b are one panel's agent, in one process.
+func (a pauseAgent) is(b pauseAgent) bool {
+	return key(a.agent.Ref) == key(b.agent.Ref) && a.agent.Panel.ID == b.agent.Panel.ID && a.agent.Panel.PID == b.agent.Panel.PID
+}
+
 // holding is the agent of agents that holds the paused conversation: the
 // process the pause found it in, where it still runs, else the first other
 // one. A conversation open in two panels is the pause's in its own.
@@ -240,6 +245,11 @@ func (c *Core) Pause(ctx context.Context, r Report) []PauseRow {
 	now := time.Now().Round(0)
 	var ask []state.Paused
 	c.updatePause(func(st *state.State) bool {
+		// A pause cancelled before it took the lock, as an end of the pause
+		// does, records and claims nothing.
+		if ctx.Err() != nil {
+			return false
+		}
 		changed := expire(st, now)
 		for _, a := range agents {
 			if !a.busy() || a.skipReason() != "" {
@@ -263,15 +273,15 @@ func (c *Core) Pause(ctx context.Context, r Report) []PauseRow {
 		ask, claimed = claimStops(st, agents, true)
 		return changed || claimed
 	})
-	c.settleStops(c.ask(ctx, agents, c.saved(ask, claimedStop), StopPrompt))
-	return c.pauseRows(c.state(), agents, unsure(r, agents))
+	c.settleStops(ctx, c.ask(ctx, agents, c.saved(ask, claimedStop), StopPrompt))
+	return c.pauseRows(c.state(), agents, unsure(r, agents), true)
 }
 
 // saved is the claims the store kept, read from it again: a claim a failed
 // save lost is not typed, so the next Pause or Tend, which reads it
-// unclaimed, does not type it a second time. kept is told the store's entry
-// of each claim's conversation, nil for none.
-func (c *Core) saved(claims []state.Paused, kept func(stored *state.Paused) bool) []state.Paused {
+// unclaimed, does not type it a second time. kept is told each claim and the
+// store's entry of its conversation, nil for none.
+func (c *Core) saved(claims []state.Paused, kept func(claim state.Paused, stored *state.Paused) bool) []state.Paused {
 	if len(claims) == 0 || c.Ledger == nil {
 		return claims
 	}
@@ -279,19 +289,31 @@ func (c *Core) saved(claims []state.Paused, kept func(stored *state.Paused) bool
 	return slices.DeleteFunc(claims, func(p state.Paused) bool {
 		i := slices.IndexFunc(st.Paused, func(q state.Paused) bool { return q.Session == p.Session && q.Harness == p.Harness })
 		if i < 0 {
-			return !kept(nil)
+			return !kept(p, nil)
 		}
-		return !kept(&st.Paused[i])
+		return !kept(p, &st.Paused[i])
 	})
 }
 
-// claimedStop is a stop claim the store kept: its entry is asked.
-func claimedStop(stored *state.Paused) bool { return stored != nil && stored.Asked }
+// claimedStop is a stop claim the store kept: its entry, of the claim's
+// process, is asked and not stopped since, as the claim left it. An entry
+// asked and stopped before, or of the process an entry the claim replaced
+// named, is one a lost save left as it was.
+func claimedStop(claim state.Paused, stored *state.Paused) bool {
+	return stored != nil && sameEntry(claim, *stored) && stored.Asked && !stored.Stopped
+}
 
 // claimedContinue is a continue claim the store kept: the entry it took out
-// of the pause is gone, or replaced by a new one of the conversation, which
-// no close ended yet.
-func claimedContinue(stored *state.Paused) bool { return stored == nil || !stored.Closed }
+// of the pause is gone, or a new one of the conversation stands in its place.
+func claimedContinue(claim state.Paused, stored *state.Paused) bool {
+	return stored == nil || !sameEntry(claim, *stored)
+}
+
+// sameEntry reports whether two entries of one conversation are one record
+// of the pause: made at the same time, of the same process.
+func sameEntry(a, b state.Paused) bool {
+	return a.At.Equal(b.At) && key(a.Ref) == key(b.Ref) && a.Panel == b.Panel && a.PID == b.PID
+}
 
 // claimStops marks each paused agent that works in the process the pause
 // found it in, and was not asked or was asked and stopped since, as asked,
@@ -322,6 +344,10 @@ func claimStops(st *state.State, agents []pauseAgent, again bool) ([]state.Pause
 	return ask, changed || len(ask) > 0
 }
 
+// errMovedOn is a prompt not typed because the agent left the state it was
+// chosen in: a normal outcome, not a failure.
+var errMovedOn = errors.New("its state changed since the survey")
+
 // askResult is what came of one prompt of a pause: why it failed, empty when
 // it reached the agent, and whether its text is in the panel all the same,
 // where typing it again would type it twice.
@@ -332,9 +358,11 @@ type askResult struct {
 
 // settleStops takes back the claim of each stop prompt that typed nothing, so
 // the next Pause or Tend asks that agent again, and keeps each failure on the
-// paused agent, for every surface to show.
-func (c *Core) settleStops(results map[revier.SessionID]askResult) {
-	if len(results) == 0 {
+// paused agent, for every surface to show. A pause cancelled, as its end
+// cancels it, settles nothing: the end forgot its agents, and a new pause may
+// hold them now.
+func (c *Core) settleStops(ctx context.Context, results map[revier.SessionID]askResult) {
+	if len(results) == 0 || errors.Is(ctx.Err(), context.Canceled) {
 		return
 	}
 	c.updatePause(func(st *state.State) bool {
@@ -373,15 +401,16 @@ func (c *Core) Tend(ctx context.Context, r Report) (rows []PauseRow, continued [
 // pause with no message, as does an asked one that works or failed; an asked
 // one not here, blocked or unknown stays in it.
 func (c *Core) Resume(ctx context.Context, r Report) (rows []PauseRow, continued []PauseRow) {
-	rows, continued = c.carryOn(ctx, r, true)
-	rows = slices.DeleteFunc(rows, func(r PauseRow) bool { return r.Phase == PauseSkipped || r.Phase == PauseNotAsked })
-	return rows, continued
+	return c.carryOn(ctx, r, true)
 }
 
 func (c *Core) carryOn(ctx context.Context, r Report, resume bool) (rows []PauseRow, continued []PauseRow) {
 	agents := c.pauseAgents(r)
 	var stop, cont []state.Paused
 	c.updatePause(func(st *state.State) bool {
+		if ctx.Err() != nil {
+			return false
+		}
 		expired := expire(st, time.Now())
 		// Resume ends the pause, so it asks no agent to stop.
 		var claimed bool
@@ -408,12 +437,15 @@ func (c *Core) carryOn(ctx context.Context, r Report, resume bool) (rows []Pause
 		st.Paused = kept
 		return changed
 	})
-	c.settleStops(c.ask(ctx, agents, c.saved(stop, claimedStop), StopPrompt))
+	c.settleStops(ctx, c.ask(ctx, agents, c.saved(stop, claimedStop), StopPrompt))
 	cont = c.saved(cont, claimedContinue)
 	unsent := c.ask(ctx, agents, cont, ContinuePrompt)
 	// A continue that typed nothing puts its agent back in the pause, to be
-	// asked at the next Tend or Resume.
+	// asked at the next Tend or Resume, unless the pause ended meanwhile.
 	c.updatePause(func(st *state.State) bool {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return false
+		}
 		changed := false
 		for _, p := range cont {
 			if res, ok := unsent[p.Session]; ok && !res.typed {
@@ -429,7 +461,7 @@ func (c *Core) carryOn(ctx context.Context, r Report, resume bool) (rows []Pause
 			continued = append(continued, a.row(PauseStopped, unsent[p.Session].err))
 		}
 	}
-	return c.pauseRows(c.state(), agents, unsure(r, agents)), continued
+	return c.pauseRows(c.state(), agents, unsure(r, agents), !resume), continued
 }
 
 // ClosedPaused marks each paused agent a shutdown of every project ended, so
@@ -504,10 +536,11 @@ func (c *Core) ask(ctx context.Context, agents []pauseAgent, paused []state.Paus
 			// One "pause prompt" per prompt asked for, with project, panel,
 			// session, kind (stop or continue), err, empty when the text
 			// reached the agent, and still_idle, an agent still at rest after
-			// it arrived. INFO for a prompt that reached the agent, ERROR for
-			// one that did not.
+			// it arrived. INFO for a prompt that reached the agent, or that
+			// was not typed because the agent moved on or the pause ended;
+			// ERROR for one that failed.
 			level := slog.LevelInfo
-			if err != nil {
+			if err != nil && !errors.Is(err, errMovedOn) && !errors.Is(err, context.Canceled) {
 				level = slog.LevelError
 			}
 			slog.Log(ctx, level, "pause prompt", "project", p.Project, "panel", a.agent.Panel.ID, "session", p.Session, "kind", kind, "err", errText(err), "still_idle", still)
@@ -530,7 +563,7 @@ func (c *Core) askOne(ctx context.Context, a Agent, text string, want func(revie
 		return err
 	}
 	if !want(now.Status) {
-		return fmt.Errorf("it is %s now, so nothing was typed", now.Status)
+		return fmt.Errorf("%w: it is %s now, so nothing was typed", errMovedOn, now.Status)
 	}
 	a.State = now
 	_, err = c.Prompt(ctx, a, text, c.PollOf(a))
@@ -550,14 +583,16 @@ func errText(err error) string {
 // between two Tends.
 func (c *Core) PauseRows(r Report) []PauseRow {
 	agents := c.pauseAgents(r)
-	return c.pauseRows(c.state(), agents, unsure(r, agents))
+	return c.pauseRows(c.state(), agents, unsure(r, agents), true)
 }
 
-// pauseRows are a row for each paused agent, and one for each working or
-// blocked agent outside the pause, by project and address. unsure is a survey
-// that may have missed an agent, where a paused agent it does not find may
-// still work.
-func (c *Core) pauseRows(st *state.State, agents []pauseAgent, unsure bool) []PauseRow {
+// pauseRows are a row for each paused agent and, with outside, one for each
+// working or blocked agent outside the pause, by project and address. unsure
+// is a survey that may have missed an agent, where a paused agent it does not
+// find may still work. A busy agent that holds a paused conversation in a
+// second panel, beside the one the pause follows, is outside it: the pause
+// cannot ask it, and it holds a shutdown back.
+func (c *Core) pauseRows(st *state.State, agents []pauseAgent, unsure, outside bool) []PauseRow {
 	var rows []PauseRow
 	for _, p := range st.Paused {
 		a, ok := holding(agents, p)
@@ -572,12 +607,18 @@ func (c *Core) pauseRows(st *state.State, agents []pauseAgent, unsure bool) []Pa
 		}
 	}
 	for _, a := range agents {
-		if !a.busy() || slices.ContainsFunc(st.Paused, func(p state.Paused) bool { return a.of(p) }) {
+		if !outside || !a.busy() {
 			continue
 		}
-		if why := a.skipReason(); why != "" {
-			rows = append(rows, a.row(PauseSkipped, why))
-		} else {
+		i := slices.IndexFunc(st.Paused, a.of)
+		switch {
+		case i >= 0:
+			if h, _ := holding(agents, st.Paused[i]); !h.is(a) {
+				rows = append(rows, a.row(PauseSkipped, "another panel holds its conversation in the pause, so revier cannot ask it"))
+			}
+		case a.skipReason() != "":
+			rows = append(rows, a.row(PauseSkipped, a.skipReason()))
+		default:
 			rows = append(rows, a.row(PauseNotAsked, ""))
 		}
 	}

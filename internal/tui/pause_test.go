@@ -143,7 +143,7 @@ func TestAPauseEndedBeforeTheFirstSurveyAsksNoAgent(t *testing.T) {
 }
 
 // A pause out when alt+x ended it leaves no pause behind when it answers:
-// what it recorded after the end is forgotten again.
+// the end cancelled it, so it records nothing after the end.
 func TestAPauseOutWhenItEndedLeavesNoPause(t *testing.T) {
 	rt, l, _, projects := pauseSurface(t)
 	m := refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil)
@@ -156,6 +156,28 @@ func TestAPauseOutWhenItEndedLeavesNoPause(t *testing.T) {
 	}
 	if s := screen(m); strings.Contains(s, "stopping") {
 		t.Errorf("screen = %q, want no agent of the ended pause", s)
+	}
+}
+
+// alt+p right after alt+x starts a new pause, which the answer of the one
+// ended does not undo.
+func TestAPauseAskedAgainAfterAnEndRuns(t *testing.T) {
+	rt, l, _, projects := pauseSurface(t)
+	m := refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil)
+	m, ended := press(m, "alt+p")
+	m, _ = press(m, "alt+x")
+	m, again := press(m, "alt+p")
+	if again == nil {
+		t.Fatal("alt+p after alt+x asked nothing")
+	}
+
+	m = run(m, again)
+	m = run(m, ended)
+	if len(rt.Sent) != 2 || len(l.State().Paused) != 1 {
+		t.Errorf("sent %+v, paused %+v; want one stop prompt and the new pause kept", rt.Sent, l.State().Paused)
+	}
+	if s := screen(m); !strings.Contains(s, "stopping") {
+		t.Errorf("screen = %q, want the new pause's agent stopping", s)
 	}
 }
 

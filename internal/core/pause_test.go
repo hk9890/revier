@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -472,5 +473,79 @@ func TestATendTypesNoContinueItCouldNotSave(t *testing.T) {
 	_, continued := c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
 	if got := prompts(rt); len(got["7"]) != 0 || len(continued) != 0 {
 		t.Errorf("prompts = %v, continued %+v; want no continue", got, continued)
+	}
+}
+
+// A second ask of an agent that stopped and works again, whose save was lost,
+// types nothing: the store still reads it stopped, as before the claim.
+func TestAPauseTypesNoSecondAskItCouldNotSave(t *testing.T) {
+	c, rt, l, _ := pauseCore(pausePanel("1", "busy", "s1", 11))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	rt.Retitle("1", "agent idle")
+	c.Tend(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	rt.Retitle("1", "agent busy")
+	c.Ledger = lostLedger{l}
+
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); len(got["1"]) != 1 {
+		t.Errorf("prompts = %v, want the first stop prompt alone", got)
+	}
+}
+
+// A continue by resume, of an entry no shutdown closed, whose save was lost
+// types nothing: the next resume would type it again.
+func TestAResumeTypesNoContinueItCouldNotSave(t *testing.T) {
+	c, rt, l, _ := pauseCore(pausePanel("1", "busy", "s1", 11))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	rt.Retitle("1", "agent idle")
+	c.Ledger = lostLedger{l}
+
+	_, continued := c.Resume(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := prompts(rt); len(got["1"]) != 1 || len(continued) != 0 {
+		t.Errorf("prompts = %v, continued %+v; want no continue", got, continued)
+	}
+}
+
+// Resume lists an asked agent a restart brought back that waits for an
+// answer: it stays in the pause.
+func TestResumeListsARestartedAgentThatWaits(t *testing.T) {
+	c, rt, _, ref := pauseCore(pausePanel("1", "busy", "s1", 11))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	restart(c, rt, ref, pausePanel("7", "ask", "s1", 71))
+
+	rows, continued := c.Resume(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if got := phases(rows); len(continued) != 0 || len(got) != 1 || got["s1"] != core.PauseNotAsked {
+		t.Errorf("rows %+v, continued %+v; want s1 listed, not asked", rows, continued)
+	}
+}
+
+// A paused conversation at rest in its own panel and working in a second one
+// holds the shutdown back: the second panel is skipped, with why.
+func TestASecondPanelOfAPausedConversationThatWorksHoldsTheShutdown(t *testing.T) {
+	c, rt, _, _ := pauseCore(pausePanel("1", "busy", "s1", 11), pausePanel("2", "idle", "s1", 12))
+	p := prepared(t, project())
+	c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	rt.Retitle("1", "agent idle")
+	rt.Retitle("2", "agent busy")
+
+	rows := c.Pause(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	if core.Ready(rows) || !slices.ContainsFunc(rows, func(r core.PauseRow) bool { return r.Phase == core.PauseSkipped && r.Err != "" }) {
+		t.Errorf("rows = %+v, want the second panel skipped with why, and not ready", rows)
+	}
+}
+
+// A pause cancelled before it ran, as an end of the pause cancels it,
+// records and asks nothing.
+func TestACancelledPauseRecordsNothing(t *testing.T) {
+	c, rt, l, _ := pauseCore(pausePanel("1", "busy", "s1", 11))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	c.Pause(ctx, c.Survey(t.Context(), []core.Project{prepared(t, project())}))
+	if len(rt.Sent) != 0 || len(l.State().Paused) != 0 {
+		t.Errorf("sent %+v, paused %+v; want nothing", rt.Sent, l.State().Paused)
 	}
 }

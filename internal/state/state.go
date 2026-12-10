@@ -71,8 +71,9 @@ type State struct {
 	// shutdown, until it is asked to continue (decisions/0211). It holds the
 	// conversation, which outlives a restart, and the process that held it,
 	// which does not: the same conversation in another process is the agent
-	// back after a restart. It is not pruned: the conversation is no instance
-	// ref.
+	// back after a restart, or reopened by hand, and one that works or waits
+	// there is recorded again by the next pause. It is not pruned: the
+	// conversation is no instance ref.
 	Paused []Paused `json:"paused,omitempty"`
 }
 

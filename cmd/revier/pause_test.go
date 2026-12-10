@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"strings"
@@ -102,6 +103,28 @@ func TestResumeListsAContinueThatFailedApart(t *testing.T) {
 	}
 	if got := out.String(); strings.Contains(got, "asked to continue") || !strings.Contains(got, "could not ask to continue: 1 agent") || !strings.Contains(got, "socket closed") {
 		t.Errorf("resume printed %q, want the agent under could not ask, with why", got)
+	}
+}
+
+// resume --json puts a continue that failed under failed, not continued.
+func TestResumeJSONListsAContinueThatFailedApart(t *testing.T) {
+	rt, open := pauseDesktop(t)
+	if err := pause(io.Discard, nil, open); err != nil {
+		t.Fatal(err)
+	}
+	rt.Retitle("1", "agent idle")
+	rt.SendErr, rt.SendsBeforeErr = errors.New("socket closed"), len(rt.Sent)
+	var out bytes.Buffer
+	a, _ := open(t.Context(), &out)
+	if err := cmdResume(t.Context(), a, []string{"--json"}); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	var got struct{ Continued, Failed []map[string]any }
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("resume --json printed %q: %v", out.String(), err)
+	}
+	if len(got.Continued) != 0 || len(got.Failed) != 1 || got.Failed[0]["error"] == nil {
+		t.Errorf("resume --json = %+v, want the agent under failed, with why", got)
 	}
 }
 

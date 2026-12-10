@@ -36,12 +36,17 @@ func TestConfigSurfaceKeysAreTheSurfaceKeys(t *testing.T) {
 	if !slices.Equal(claimed, want) {
 		t.Errorf("surface claims %v, config.SurfaceKeys = %v", claimed, want)
 	}
-	// The config screen refuses an action's key through claims: one it lets
-	// through, config.Load would refuse on the next start.
+	// The config screen refuses an action's key through reserved: one it
+	// lets through, config.Load would refuse on the next start.
 	for _, c := range config.SurfaceKeys {
-		if !k.claims(c) {
-			t.Errorf("claims(%v) = false, want true: config.SurfaceKeys refuses it", c)
+		if !k.reserved(c) {
+			t.Errorf("reserved(%v) = false, want true: config.SurfaceKeys refuses it", c)
 		}
+	}
+	// A key of the pause screen's buttons alone is not the surface's: off
+	// that screen it reaches a target.
+	if c, _ := core.ParseChord(endPauseKey); k.claims(c) {
+		t.Errorf("claims(%s) = true, want false: a target may take it", endPauseKey)
 	}
 }
 

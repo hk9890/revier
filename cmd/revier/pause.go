@@ -135,11 +135,11 @@ func printPauseRows(out io.Writer, rows []core.PauseRow) error {
 // cmdResume asks every agent the pause stopped, and that is at rest here now,
 // to continue: what a surface does by itself after a restart, for a machine
 // that runs none. An agent not back yet, or waiting for an answer, stays in
-// the pause, as does one the continue message did not reach, which is listed
-// apart with why.
+// the pause, as does one the continue message did not reach, unless its text
+// already sits in the panel; each such agent is listed apart, with why.
 func cmdResume(ctx context.Context, a *app, args []string) error {
 	fs := flag.NewFlagSet("resume", flag.ContinueOnError)
-	asJSON := fs.Bool("json", false, "print the agents asked to continue, and those left in the pause, as JSON")
+	asJSON := fs.Bool("json", false, "print the agents asked to continue, those the message did not reach, and those left in the pause, as JSON")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
@@ -148,15 +148,15 @@ func cmdResume(ctx context.Context, a *app, args []string) error {
 		return errors.New(resumeUsage)
 	}
 	left, continued := a.core.Resume(ctx, a.core.SurveyLocal(ctx, a.projects))
+	failed := slices.DeleteFunc(slices.Clone(continued), func(r core.PauseRow) bool { return r.Err == "" })
+	asked := slices.DeleteFunc(continued, func(r core.PauseRow) bool { return r.Err != "" })
 	if *asJSON {
-		return printJSON(a.out, resumed{Continued: orEmpty(continued), Paused: orEmpty(left)})
+		return printJSON(a.out, resumed{Continued: orEmpty(asked), Failed: orEmpty(failed), Paused: orEmpty(left)})
 	}
-	if len(continued) == 0 && len(left) == 0 {
+	if len(asked) == 0 && len(failed) == 0 && len(left) == 0 {
 		_, err := fmt.Fprintln(a.out, "no agent is paused")
 		return err
 	}
-	failed := slices.DeleteFunc(slices.Clone(continued), func(r core.PauseRow) bool { return r.Err == "" })
-	asked := slices.DeleteFunc(continued, func(r core.PauseRow) bool { return r.Err != "" })
 	for _, group := range []struct {
 		head string
 		rows []core.PauseRow
@@ -176,9 +176,12 @@ func cmdResume(ctx context.Context, a *app, args []string) error {
 	return nil
 }
 
-// resumed is what `revier resume --json` prints.
+// resumed is what `revier resume --json` prints: the agents asked to
+// continue, those the message did not reach, with why, and those left in the
+// pause.
 type resumed struct {
 	Continued []core.PauseRow `json:"continued"`
+	Failed    []core.PauseRow `json:"failed"`
 	Paused    []core.PauseRow `json:"paused"`
 }
 

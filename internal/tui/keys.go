@@ -111,23 +111,31 @@ func actionChord(act config.Action) core.Chord {
 	return c
 }
 
-// claims reports whether a press is the surface's own or an action's, which
-// the surface matches before any target key.
+// claims reports whether a press on the surface is its own or an action's,
+// which the surface matches before any target key. The action bar's keys are
+// the surface's too: they are not on any binding, because a button carries
+// its own key. A key of the pause screen's buttons alone is not: off that
+// screen it reaches a target.
 func (k keyMap) claims(c core.Chord) bool {
-	names := k.surfaceKeys()
-	for _, b := range k.actions {
+	var names []string
+	for _, b := range slices.Concat(k.own(), k.actions) {
 		names = append(names, b.Keys()...)
 	}
-	return slices.ContainsFunc(names, func(name string) bool {
-		own, err := core.ParseChord(name)
-		return err == nil && own == c
-	})
+	for _, a := range barActions {
+		names = append(names, a.key)
+	}
+	return holds(names, c)
+}
+
+// reserved reports whether an action may not take the key: one the surface
+// claims, or a button's of the pause screen, which an action would shadow
+// there. config.SurfaceKeys refuses each of them for an action.
+func (k keyMap) reserved(c core.Chord) bool {
+	return holds(k.surfaceKeys(), c)
 }
 
 // surfaceKeys is every key of the surface's own: its bindings', and those of
-// the action bar's and the pause screen's buttons, which are on no binding,
-// because a button carries its own key. config.SurfaceKeys refuses each of
-// them for an action.
+// the action bar's and the pause screen's buttons.
 func (k keyMap) surfaceKeys() []string {
 	var names []string
 	for _, b := range k.own() {
@@ -137,6 +145,14 @@ func (k keyMap) surfaceKeys() []string {
 		names = append(names, a.key)
 	}
 	return names
+}
+
+// holds reports whether one of the key names is the chord.
+func holds(names []string, c core.Chord) bool {
+	return slices.ContainsFunc(names, func(name string) bool {
+		own, err := core.ParseChord(name)
+		return err == nil && own == c
+	})
 }
 
 // own is every binding of the surface's own, the action bar's aside.
