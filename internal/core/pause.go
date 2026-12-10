@@ -16,8 +16,8 @@ import (
 
 // A pause asks each working agent of this machine to finish the step it is
 // in and stop, so a shutdown that follows ends no agent mid-turn; once a
-// close has ended it and a restart brings its conversation back, the agent is
-// asked to continue (decisions/0211). Both asks are prompts typed into the
+// shutdown of every project has ended it and a restart brings its
+// conversation back, the agent is asked to continue (decisions/0211). Both asks are prompts typed into the
 // panel: nothing is interrupted and nothing is killed. Which agent is asked,
 // and when, is decided here; the state keeps who was asked.
 
@@ -357,11 +357,11 @@ func (c *Core) settleStops(results map[revier.SessionID]askResult) {
 // Tend carries a pause on, on each survey of a surface, and drops each paused
 // agent older than PauseKept. A paused agent that
 // waited for the human and works again is asked to stop. An asked agent that
-// a close ended, and that a restart brought back in another process, is asked
-// to continue once it is at rest, and leaves the pause; one back that works
-// already, or failed, leaves it with no message, as does one never asked. An
-// agent reopened in another process before any close ended it is not asked:
-// no restart came between. It returns the rows, and the agents it asked to
+// a shutdown of every project ended, and that a restart brought back in
+// another process, is asked to continue once it is at rest, and leaves the
+// pause; one back that works already, or failed, leaves it with no message,
+// as does one never asked. An agent reopened in another process before such
+// a shutdown ended it is not asked: no restart came between. It returns the rows, and the agents it asked to
 // continue.
 func (c *Core) Tend(ctx context.Context, r Report) (rows []PauseRow, continued []PauseRow) {
 	return c.carryOn(ctx, r, false)
