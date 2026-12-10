@@ -90,7 +90,8 @@ func TestSummaryCountsTheAgentsByState(t *testing.T) {
 			"waiting": 4.0, "blocked": 1.0, "error": 1.0, "done": 2.0,
 			"working": 2.0, "idle": 1.0, "unknown": 1.0,
 		},
-		"panel": nil,
+		"panel":    nil,
+		"position": "right",
 	}
 	if !jsonEqual(got, want) {
 		t.Errorf("summary --json = %v, want %v", got, want)
@@ -115,16 +116,17 @@ func TestSummaryCountsNoProgramThatIsNoAgent(t *testing.T) {
 	}
 }
 
-// The panel's segments come with their levels, and the command runs in the
-// home directory.
+// The panel's segments come with their levels and a meter's value, and the
+// command runs in the home directory.
 func TestSummaryCarriesThePanelStatus(t *testing.T) {
 	a := summaryApp(t, panelConfig)
+	full := 0.82
 	_, dir := panelRuns(t, func() ([]statusrun.Segment, error) {
-		return []statusrun.Segment{{Text: "5h 82%", Level: "warning"}, {Text: "7d 12%"}}, nil
+		return []statusrun.Segment{{Text: "5h 82%", Level: "warning", Value: &full}, {Text: "7d 12%"}}, nil
 	})
 	got := summaryJSON(t, a, time.Now())
 	want := map[string]any{"segments": []any{
-		map[string]any{"text": "5h 82%", "level": "warning"},
+		map[string]any{"text": "5h 82%", "level": "warning", "value": 0.82},
 		map[string]any{"text": "7d 12%"},
 	}, "stale": false}
 	if !jsonEqual(got["panel"], want) {
@@ -136,6 +138,15 @@ func TestSummaryCarriesThePanelStatus(t *testing.T) {
 	out := output(t, a, func() error { return a.summary(t.Context(), false, time.Now()) })
 	if !strings.HasSuffix(out, "\n5h 82%  7d 12%\n") {
 		t.Errorf("summary = %q, want the segments on the second line", out)
+	}
+}
+
+// The summary says where [ui] panel_position puts the top-bar button, so
+// the button moves there on its next refresh.
+func TestSummarySaysWhereTheButtonSits(t *testing.T) {
+	a := summaryApp(t, "[ui]\npanel_position = \"center-after-clock\"\n")
+	if got := summaryJSON(t, a, time.Now())["position"]; got != "center-after-clock" {
+		t.Errorf("position = %v, want center-after-clock", got)
 	}
 }
 

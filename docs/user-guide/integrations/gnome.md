@@ -74,12 +74,27 @@ shell runs it, and whether it holds an older copy.
 
 The button shows, from left to right:
 
-- A badge in the accent colour you pick in GNOME's Settings, with the count
-  of agents that wait for you: `blocked`, `error` or `done`. It is hidden at 0. GNOME 45 and 46 give the
-  button no accent colour: there the badge is blue.
-- The count of agents that are `working`, and the word `running`.
+- Each agent state that has agents, in the order the TUI counts them: an
+  icon in the state's colour, the count, and the word. For example,
+  `1 needs you  2 done  3 working  4 idle`. The words are `needs you`
+  (blocked), `failed` (error), `done`, `working`, `idle` and `unknown`. A
+  state with no agents is hidden, and with no agents at all the button says
+  `no agents`.
 - The segments of your `[[status]]` at `panel`, each in its level's colour,
-  greyed while the last run failed.
+  greyed while the last run failed. A segment with a `value` is a meter: its
+  text, then a bar.
+
+The button sits to the left of the system menu. To move it, set
+`panel_position` in [`[ui]`](../configuration.md#ui):
+
+```toml
+[ui]
+panel_position = "center-after-clock"
+```
+
+The button moves at its next refresh, with no new install and no login. In
+the centre, the clock moves aside by half the button's width, since GNOME
+centres the clock and the button together.
 
 It refreshes every 10 seconds, from `revier summary --json`. It counts this
 machine's agents alone, those in terminals you attached included, not a
@@ -91,7 +106,7 @@ your shell profile waits for input. It also shows `?` for the counts when
 kitty does not answer, and says why in the `error` field of its JSON.
 
 A click, a tap, or Enter on the button runs `revier popup`, as the desktop
-key does. The button has no menu and no options.
+key does. The button has no menu.
 
 To show a status beside the button, declare it in `config.toml`:
 
@@ -102,7 +117,8 @@ run   = ["usage-limits", "--json"]
 every = "2m"
 ```
 
-See [Statuses](../extending/status.md#places).
+See [Statuses](../extending/status.md#places), and
+[Output](../extending/status.md#output) for a meter.
 
 - If GNOME's settings switch off all your extensions, or no GNOME Shell runs
   in the session, for example over ssh, install skips the button and exits 4.

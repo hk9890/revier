@@ -1,16 +1,29 @@
-.revier-box { spacing: 4px; }
-.revier-waiting {
-  background-color: #3584e4;
-  background-color: -st-accent-color;
-  color: #ffffff;
-  color: -st-accent-fg-color;
-  border-radius: 9px;
-  padding: 0 6px;
-  font-weight: bold;
-}
-.revier-running { font-weight: bold; }
-.revier-label { font-size: 0.8em; }
-.revier-segments { spacing: 8px; padding-left: 4px; max-width: 30em; }
+.revier-box { spacing: 10px; }
+.revier-states { spacing: 12px; }
+.revier-state { spacing: 4px; }
+.revier-state-icon { icon-size: 14px; }
+.revier-count { font-weight: bold; }
+.revier-word { font-weight: normal; }
+.revier-blocked, .revier-error { color: #ff7b63; }
+.revier-done { color: #f8e45c; }
+.revier-working { color: #8ff0a4; }
+.revier-idle { color: #99c1f1; }
+.revier-segments { spacing: 8px; max-width: 30em; }
 .revier-segment { max-width: 15em; }
 .revier-warning { color: #f8e45c; }
 .revier-critical { color: #ff7b63; font-weight: bold; }
+.revier-meter {
+  spacing: 6px;
+  padding: 0 8px;
+  border-radius: 9px;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+.revier-meter-track {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background-color: rgba(255, 255, 255, 0.25);
+}
+.revier-meter-fill { height: 5px; border-radius: 3px; background-color: #ffffff; }
+.revier-meter-fill.revier-warning { background-color: #f8e45c; }
+.revier-meter-fill.revier-critical { background-color: #ff7b63; }

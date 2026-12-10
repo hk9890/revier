@@ -20,6 +20,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -132,6 +133,11 @@ type UI struct {
 	// not on a project, because it opens the surface itself rather than any
 	// one project's target, so nothing in projects/ could declare it.
 	TriggerKey string `toml:"trigger_key"`
+
+	// PanelPosition is where the GNOME top-bar button sits: one of
+	// core.PanelPositions. It is resolved at load as the theme is: a value
+	// that is none of them is one of Problems, and the default is used.
+	PanelPosition string `toml:"panel_position"`
 }
 
 // DefaultTriggerKey is the chord revier expects to be opened with. It has a
@@ -322,6 +328,10 @@ func parse(data []byte) (*Config, error) {
 		cfg.Problems = append(cfg.Problems, fmt.Errorf("ui.glyphs: %w", err))
 		cfg.UI.Glyphs = ""
 	}
+	if p := cfg.UI.PanelPosition; p != "" && !slices.Contains(core.PanelPositions, p) {
+		cfg.Problems = append(cfg.Problems, fmt.Errorf("ui.panel_position: %q is none of %s", p, strings.Join(core.PanelPositions, ", ")))
+		cfg.UI.PanelPosition = ""
+	}
 	// A key that does not parse stays as written: the keys commands refuse
 	// it, rather than bind the default in place of the key the user chose.
 	if _, err := cfg.TriggerKey(); err != nil {
@@ -367,6 +377,12 @@ func parse(data []byte) (*Config, error) {
 		cfg.machines = append(cfg.machines, cfg.Machines[i].Host)
 	}
 	return cfg, nil
+}
+
+// PanelPosition is where the top-bar button sits: [ui] panel_position, or
+// the default where it is not set or names no place.
+func (c *Config) PanelPosition() string {
+	return cmp.Or(c.UI.PanelPosition, core.PanelRight)
 }
 
 // Theme resolves the configured palette and glyph set. An empty [ui] table

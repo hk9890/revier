@@ -32,8 +32,8 @@ territory.
   list](docs/user-guide/tui.md#the-agent-list).
 - **Jump to an agent.** Select an agent and press Enter, and revier raises its
   tab and window. See [Move and act](docs/user-guide/tui.md#move-and-act).
-- **Count in the top bar.** On GNOME, a top-bar button counts the agents that
-  wait for you and that run. See [The top-bar
+- **Count in the top bar.** On GNOME, a top-bar button counts the agents in
+  each state, and can show a status such as your usage limits. See [The top-bar
   button](docs/user-guide/integrations/gnome.md#the-top-bar-button).
 
 ![Alt+Space twice shows every agent; Enter jumps to it](.github/assets/agents.webp)

@@ -19,7 +19,7 @@ in full.
 | `revier` | The TUI. See [The TUI](tui.md). |
 | `revier popup` | The TUI in a kitty window of its own. |
 | `revier list` | Print every project, its state, agents and targets. |
-| `revier summary` | Print how many of this machine's agents wait for you (blocked, error or done), work, are idle or unknown, and the answer of the `panel` status: what the GNOME [top-bar button](integrations/gnome.md#the-top-bar-button) shows. |
+| `revier summary` | Print how many of this machine's agents wait for you (blocked, error or done), work, are idle or unknown, the answer of the `panel` status, and where the button sits: what the GNOME [top-bar button](integrations/gnome.md#the-top-bar-button) shows. |
 | `revier tag` | Set, remove or print the tags of a project, or of every project `-t` or `--match` selects. See [Tag projects](projects.md#tag-projects). |
 | `revier tags` | Print every tag in use or described in [`tags.md`](configuration.md#tagsmd), the projects that carry each, and its description. |
 | `revier tags doc` | Print `tags.md`. |

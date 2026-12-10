@@ -77,6 +77,12 @@ Print one of these on stdout. revier tries them in this order:
 `level` is `normal` (the default), `warning` (yellow) or `critical` (red,
 bold). revier removes escape sequences from the text.
 
+`value` makes a segment a meter in the top bar: a number from 0 to 1, how
+full the bar is. The bar shows after the text, in the level's colour. For
+example, `{"text":"7d 45%","value":0.45}` shows `7d 45%` and a bar 45% full.
+The TUI shows the text alone, so put the number in the text too. A value
+outside 0 to 1 is ignored, and the segment shows as text.
+
 - On a line, segments that do not fit are left out: put the most important
   first. A first segment that does not fit is cut and ends in …, when at
   least a few columns are left. In the `project` section, each segment has
@@ -85,7 +91,7 @@ bold). revier removes escape sequences from the text.
 - A non-zero exit, or a run over 5 seconds, keeps the last answer, dimmed.
   The [log](../troubleshooting.md#the-log) has the reason.
 - In the top bar, every segment shows in its level's colour, side by side;
-  a long one is cut and ends in …
+  a long one is cut and ends in …. A segment with a `value` is a meter.
 
 ## Per project
 
@@ -136,6 +142,7 @@ field: `{"five_hour": {"used_percentage": 82.6, ...}, "seven_day": {...}}`.
      | select(.window != null)
      | (.window.used_percentage | floor) as $used
      | {text: "\(.name) \($used)%",
+        value: ([.window.used_percentage / 100, 1] | min),
         level: (if $used >= 90 then "critical"
                 elif $used >= 75 then "warning"
                 else "normal" end)}
@@ -150,5 +157,8 @@ field: `{"five_hour": {"used_percentage": 82.6, ...}, "seven_day": {...}}`.
    run   = ["~/bin/claude-limits"]
    every = "1m"
    ```
+
+   Declare a second table with `at = "panel"` and the same `run`, and the
+   GNOME top bar shows each window as a meter.
 
 The numbers change only when a Claude Code session draws its status line.

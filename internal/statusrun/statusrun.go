@@ -27,9 +27,14 @@ const (
 // window red beside a 7-day window that is not. It carries a level and no
 // colour, so the surface that draws it stays in charge of colour. An empty
 // level is a normal one.
+//
+// Value is how full a meter is, from 0 to 1: the top bar draws a bar beside
+// the text of a segment that has one. A surface that draws no bar shows the
+// text alone, so the text says it in words too.
 type Segment struct {
-	Text  string `json:"text"`
-	Level string `json:"level,omitempty"`
+	Text  string   `json:"text"`
+	Level string   `json:"level,omitempty"`
+	Value *float64 `json:"value,omitempty"`
 }
 
 // Run runs the command run in dir, with env added to this process's
@@ -60,7 +65,8 @@ func Run(parent context.Context, run []string, dir string, env []string) ([]Segm
 }
 
 // Parse reads what a command printed: a JSON list of segments, one JSON
-// segment, or plain text, whose every line is a segment with no level.
+// segment, or plain text, whose every line is a segment with no level. A
+// value outside 0 to 1 is dropped, and its segment stays text.
 func Parse(out []byte) []Segment {
 	var segs []Segment
 	if err := json.Unmarshal(out, &segs); err != nil {
@@ -79,6 +85,9 @@ func Parse(out []byte) []Segment {
 	kept := segs[:0]
 	for _, s := range segs {
 		s.Text = plain.Line(s.Text)
+		if s.Value != nil && (*s.Value < 0 || *s.Value > 1) {
+			s.Value = nil
+		}
 		if s.Text != "" {
 			kept = append(kept, s)
 		}

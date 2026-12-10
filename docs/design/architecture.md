@@ -142,8 +142,8 @@ revier owns one file whole, the popup's. It is not the **Window host**:
 the host acts on a window that exists, a rule on a window before it is drawn.
 
 **ShellPanel** reads, installs and removes revier's extension of the desktop
-shell's top bar: a button that shows how many agents need the person and how
-many run, and opens the popup. revier owns the extension's files whole. It
+shell's top bar: a button that shows how many agents are in each state, and
+opens the popup. revier owns the extension's files whole. It
 also adds and removes revier's entry in the shell's list of enabled
 extensions, a setting the user shares, and changes no other entry. It is
 not the **Window host**, which acts on windows, nor **KeyBinder**: the button
