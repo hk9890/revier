@@ -33,8 +33,8 @@ func TestParseReadsWhatACommandPrints(t *testing.T) {
 			[]statusrun.Segment{{Text: "empty", Value: value(0)}, {Text: "full", Value: value(1)}}},
 		{"a value out of range", `[{"text":"over","value":1.5},{"text":"under","value":-0.1}]`,
 			[]statusrun.Segment{{Text: "over"}, {Text: "under"}}},
-		{"a value that is no number", `[{"text":"5h 82%","value":"82%"},{"text":"huge","value":1e400},{"text":"7d 12%","value":true}]`,
-			[]statusrun.Segment{{Text: "5h 82%"}, {Text: "huge"}, {Text: "7d 12%"}}},
+		{"a value that is no number", `[{"text":"5h 82%","value":"82%"},{"text":"huge","value":1e400},{"text":"7d 12%","value":true},{"text":"none","value":null}]`,
+			[]statusrun.Segment{{Text: "5h 82%"}, {Text: "huge"}, {Text: "7d 12%"}, {Text: "none"}}},
 		{"nothing", "", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
