@@ -237,7 +237,7 @@ func TestLogsOnTheBarOpensTheScreen(t *testing.T) {
 	m, _ := logged(t)
 	m = resize(m, 140, 30)
 	mr, _ := margins(m)
-	m = clickAt(m, column(barLine(m), "logs alt+l"), mr)
+	m = clickAt(m, column(barLine(m), "logs l"), mr)
 	if top := barLine(m); !strings.Contains(top, "Logs") {
 		t.Fatalf("top line = %q after a click on the bar's logs, want the logs screen", top)
 	}

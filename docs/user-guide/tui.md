@@ -15,7 +15,9 @@ the `revier list` table and exits.
 
 - **The top line** has a button for each thing that is not about one project:
   agents, new, remote, sessions, config, logs, assist and help. Each
-  button shows its key. In a narrow terminal the last buttons fold into `≡`,
+  button shows its key. The line writes `alt+` once, in front of the
+  buttons, so `new n` means alt+n; in the popup, when the trigger key is not
+  an alt key, each button shows its whole key. In a narrow terminal the last buttons fold into `≡`,
   which turns the line to the next page of buttons, and from the last page
   back to the first. `≡` stays at the right end of the line on every page, so you can
   click it again to turn the next page. The keys of the folded buttons still

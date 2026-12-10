@@ -34,7 +34,7 @@ func TestAltSListsTheSavedSessionsNewestFirst(t *testing.T) {
 	newer := saved(t, root, "", 10, agents)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 
-	if bar := barLine(m); !strings.Contains(bar, "sessions") || !strings.Contains(bar, "alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "alt+ ") || !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the sessions button and its key", bar)
 	}
 	m, _ = press(m, "alt+s")
@@ -259,7 +259,7 @@ func TestEnterRestoresTheSession(t *testing.T) {
 	if len(rt.Opened) != 1 || rt.Opened[0].Name != "session:project-00" {
 		t.Errorf("Opened = %+v, want project-00's workspace alone", rt.Opened)
 	}
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the project list once the restore ended", bar)
 	}
 	st, err := state.Load(root)
@@ -290,7 +290,7 @@ func TestARestoreRaisesTheSurfaceOnceItEnds(t *testing.T) {
 	if len(rt.Focuses) < 2 || rt.Focuses[len(rt.Focuses)-1] != self || slices.Index(rt.Focuses, self) != len(rt.Focuses)-1 {
 		t.Errorf("Focuses = %v, want the restore's, then the surface's terminal %v once", rt.Focuses, self)
 	}
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the project list once the restore ended", bar)
 	}
 }
@@ -341,7 +341,7 @@ func TestARestoreShowsItsResultBeforeItRaisesTheSurface(t *testing.T) {
 		t.Fatalf("Focuses = %v when the restore answered, want the surface not raised yet", rt.Focuses)
 	}
 	m, raise := update(m, answer)
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q before the raise, want the project list", bar)
 	}
 	if again, _ := press(m, "alt+s"); !strings.Contains(barLine(again), "Sessions") {

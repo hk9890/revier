@@ -84,7 +84,7 @@ func TestTheFooterOffersTheRowKeysOnlyWhereThereIsARow(t *testing.T) {
 func TestTheFooterOffersNoTabOnAProjectWithNoAgents(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 400, 24)
-	if got := footer(m); !strings.Contains(got, "tab next section") {
+	if got := footer(m); !strings.Contains(got, "tab section") {
 		t.Errorf("footer = %q on a project with an agent, want tab", got)
 	}
 	m = typeInto(m, "00")

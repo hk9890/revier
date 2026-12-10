@@ -1040,8 +1040,8 @@ func TestACountsDigitsAreGreyButANeedsYouCount(t *testing.T) {
 	for _, want := range []string{
 		th.Attention.Render(th.Glyphs.NeedsYou) + th.Attention.Render(" 1"),
 		th.Attention.Render(th.Glyphs.Error) + th.Attention.Render(" 1"),
-		th.Warning.Render(th.Glyphs.Done) + th.Warning.Render(" 1"),
-		th.Running.Render(th.Glyphs.Working) + th.Count.Render(" 1"),
+		th.Done.Render(th.Glyphs.Done) + th.Done.Render(" 1"),
+		th.Working.Render(th.Glyphs.Working) + th.Count.Render(" 1"),
 	} {
 		if !strings.Contains(head, want) {
 			t.Errorf("rule = %q, want %q in it", head, want)

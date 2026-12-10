@@ -62,7 +62,7 @@ func TestTheStartDialogTitleKeepsClearOfThePane(t *testing.T) {
 func TestNoStartDialogWithoutAShutdown(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the surface", bar)
 	}
 }
@@ -83,7 +83,7 @@ func TestRestoreOnTheStartDialogClearsTheShutdownAndRestores(t *testing.T) {
 		t.Errorf("pane = %q, want the walk shown", p)
 	}
 	m = run(m, cmd)
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the project list once the restore ended", bar)
 	}
 	if !opened(rt, "session:project-00") {
@@ -113,7 +113,7 @@ func TestARestoreFromTheStartDialogEndsOnTheListAndRaisesTheSurface(t *testing.T
 	m, raise := deliver(m, cmd)
 	runAll(raise)
 
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the project list once the restore ended", bar)
 	}
 	wantSelected(t, m, "project-01", "the project the session was left on")
@@ -131,7 +131,7 @@ func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
 
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the project list once the restore ended", bar)
 	}
 	if foot := footer(m); !strings.Contains(foot, "the restore of "+s.ID+": project-00:home did not open (alt+l for details)") {
@@ -147,7 +147,7 @@ func TestStartFreshClearsTheShutdownOnly(t *testing.T) {
 		for _, k := range keys {
 			m, _ = press(m, k)
 		}
-		if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+		if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 			t.Errorf("%v: bar = %q, want the surface", keys, bar)
 		}
 		if sd := shutDownOnRecord(t, root); sd != nil {
@@ -204,7 +204,7 @@ func TestAnOpenElsewhereTakesTheStartDialogDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = survey(m)
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the surface once something opened", bar)
 	}
 }
@@ -459,7 +459,7 @@ func TestARestoreMadeWhileTheUncleanDialogWaitsTakesItsPlace(t *testing.T) {
 
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Fatalf("bar = %q, want the project list once the restore ended", bar)
 	}
 	m = seenSurvey(seenSurvey(m))

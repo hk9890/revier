@@ -32,9 +32,9 @@ func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 		{"Meta", func(th Theme) color.Color { return th.Meta.GetForeground() }},
 	}
 	for flavour, want := range map[string][]pair{
-		"catppuccin-mocha":     {{103, 12}, {103, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {211, 13}, {223, 11}, {117, 14}, {103, 12}},
-		"catppuccin-macchiato": {{103, 12}, {103, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {210, 9}, {223, 11}, {116, 14}, {103, 12}},
-		"catppuccin-frappe":    {{103, 12}, {109, 6}, {59, 8}, {59, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {109, 6}},
+		"catppuccin-mocha":     {{103, 12}, {146, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {211, 13}, {223, 11}, {117, 14}, {146, 12}},
+		"catppuccin-macchiato": {{103, 12}, {146, 12}, {59, 8}, {59, 8}, {189, 13}, {183, 13}, {210, 9}, {223, 11}, {116, 14}, {146, 12}},
+		"catppuccin-frappe":    {{103, 12}, {146, 12}, {59, 8}, {59, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {146, 12}},
 		"catppuccin-latte":     {{60, 12}, {60, 12}, {188, 7}, {146, 12}, {59, 8}, {99, 12}, {232, 0}, {137, 9}, {67, 6}, {60, 12}},
 	} {
 		th, err := Lookup(flavour, DefaultGlyphs)
@@ -230,7 +230,7 @@ func TestOnlyAnAgentStateIsColoured(t *testing.T) {
 		}
 		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256, colorprofile.ANSI} {
 			in := th.In(p)
-			states := []lipgloss.Style{in.Running, in.Idle, in.Attention}
+			states := []lipgloss.Style{in.Working, in.Done, in.Idle, in.Attention}
 			for role, s := range map[string]lipgloss.Style{"Open": in.Open, "Meta": in.Meta, "Label": in.Label, "Path": in.Path} {
 				for _, state := range states {
 					if sameColor(s.GetForeground(), state.GetForeground()) {
@@ -241,6 +241,26 @@ func TestOnlyAnAgentStateIsColoured(t *testing.T) {
 			for _, state := range states {
 				if got := in.OnSelection(state).GetForeground(); !sameColor(got, state.GetForeground()) {
 					t.Errorf("%s in %v: a state's colour %v is %v on the selection", name, p, state.GetForeground(), got)
+				}
+			}
+		}
+	}
+}
+
+// A done agent is not drawn as a warning, nor as an agent in a turn, in any
+// flavour and any profile: in the warning colour it read as one more
+// warning, and done and working are the two states a glance tells apart most.
+func TestDoneIsNeitherAWarningNorWorking(t *testing.T) {
+	for _, name := range Themes() {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256, colorprofile.ANSI} {
+			in := th.In(p)
+			for role, s := range map[string]lipgloss.Style{"Warning": in.Warning, "Working": in.Working} {
+				if sameColor(in.Done.GetForeground(), s.GetForeground()) {
+					t.Errorf("%s in %v: done is the %s colour %v", name, p, role, s.GetForeground())
 				}
 			}
 		}

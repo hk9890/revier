@@ -140,7 +140,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Errorf("pane = %q, want the step that closed", p)
 	}
 	m, _ = press(m, "esc")
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the surface back once the shutdown ended", bar)
 	}
 	if _, out := send(m, ctrlC); out == nil {
@@ -296,7 +296,7 @@ func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	if len(wm.Opened) != 0 {
 		t.Errorf("window host opened %+v, want the editor not reached after the cancel", wm.Opened)
 	}
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the project list once the restore ended", bar)
 	}
 	if foot := footer(m); !strings.Contains(foot, "cancelled: 1 target not reached") {

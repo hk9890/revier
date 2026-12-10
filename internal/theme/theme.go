@@ -21,6 +21,7 @@ import (
 	"charm.land/lipgloss/v2"
 	catppuccin "github.com/catppuccin/go"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lucasb-eyer/go-colorful"
 )
 
@@ -49,10 +50,13 @@ type Theme struct {
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), and the mark of the row a section keeps
 	Remote      lipgloss.Style // anything living on another machine
 	Open        lipgloss.Style // a project or target that is up: plain, so colour is left to the agents
-	Running     lipgloss.Style // an agent or a program in a turn, and a step or a check that went well
+	Running     lipgloss.Style // a step or a check that went well
+	Working     lipgloss.Style // an agent or a program in a turn
+	Done        lipgloss.Style // an agent or a program done with a result the user has not seen
 	Idle        lipgloss.Style // an agent or a program at rest
-	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, why a default filter being typed does not parse, a cache in its last 5 minutes, the count of agents a close would end, and a close that left projects open
-	Warning     lipgloss.Style // an agent or a program done with a result the user has not seen, a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
+	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, why a default filter being typed does not parse, the count of agents a close would end, and a close that left projects open
+	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one
+	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key
 	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint
@@ -167,7 +171,7 @@ var glyphSets = map[string]Glyphs{
 		Cursor:     "\u258c", // a half block, as in the unicode set
 		Kept:       "\u258f", // a one-eighth block, as in the unicode set
 		NeedsYou:   "\uf0f3", // nf-fa-bell
-		Error:      "\uf071", // nf-fa-exclamation_triangle
+		Error:      "\uf00d", // nf-fa-times: a triangle drew the same red point as the bell
 		Done:       "\uf058", // nf-fa-check_circle
 		Working:    "\u280b", // braille, the first spinner frame
 		Idle:       "\uf04c", // nf-fa-pause
@@ -261,18 +265,22 @@ func Lookup(name, glyphs string) (Theme, error) {
 // terminal with profile p shows.
 //
 // Colour says what an agent does and little else: red for one that needs
-// you, green for one in a turn, sky for one at rest. A project that is open
-// and a target that is up are plain text, so those three colours are what the
-// eye finds on a screen of ninety rows. Blue is a section's heading; mauve is
-// the cursor and anything remote.
+// you or failed, green for one done, blue for one in a turn, sky for one at
+// rest. A project that is open and a target that is up are plain text, so
+// those colours are what the eye finds on a screen of ninety rows. Done is
+// green and not yellow because Catppuccin gives green to success and yellow to
+// warnings, and revier has warnings of its own in yellow: a done agent drawn
+// in them read as one more warning. Mocha's yellow is also brighter than its
+// text, so a done agent outshone the red one that needs you. Blue is a
+// section's heading too; mauve is the cursor and anything remote.
 //
 // Everything else is a step on one ladder of greys: a path and a key hint,
-// then a dim name and a note, then a label and an open mark, then a name.
-// The first step is the one nearest a WCAG AA contrast on the flavour's base.
-// A light flavour's greys are paler than its text, so its ladder starts two
-// steps further up, and its accents are taken towards its text: a pale green
-// on a pale ground does not read. That leaves it fewer steps, so its label
-// and open mark share the dim name's.
+// then a dim name, a note, a label and an open mark, then a name. The first
+// step is the one nearest a WCAG AA contrast on the flavour's base. The dim
+// step is two above it: one step up, a dim name and the path under it were
+// too close to read as two greys. A light flavour's greys are paler than its
+// text, so its ladder starts two steps further up, and its accents are taken
+// towards its text: a pale green on a pale ground does not read.
 //
 // A terminal of 16 or 256 colours can show two of these as one. An accent
 // that falls on a grey keeps the flavour's own colour, a grey that falls on
@@ -315,11 +323,18 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	if sameColor(c(step(first-1)), c(step(first))) {
 		stale = fg(step(first)).Faint(true)
 	}
-	// A label is a step under the value beside it, which is the text colour.
-	label := step(min(first+2, len(ladder)-2))
+	// In 16 colours every Catppuccin blue falls on bright blue, the slot the
+	// greys fall on too: an agent in a turn takes the terminal's own blue
+	// there, so it does not read as a path.
+	working := accent(f.Blue())
+	if grey(working.GetForeground()) {
+		working = lipgloss.NewStyle().Foreground(ansi.Blue)
+	}
+	// A dim name, a note and a label are a step under the text colour.
+	dim := min(first+2, len(ladder)-2)
 	lifts := []lift{
 		{from: c(step(first)), to: c(step(first + 2))},
-		{from: c(step(first + 1)), to: c(step(first + 3))},
+		{from: c(step(dim)), to: c(step(dim + 2))},
 	}
 	t := Theme{
 		Name:        name,
@@ -332,22 +347,25 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		Cursor:      lipgloss.NewStyle().Foreground(c(f.Mauve())).Background(c(f.Surface1())).Bold(true),
 		Hover:       lipgloss.NewStyle().Background(c(f.Surface0())),
 		ProjectName: fg(f.Text()),
-		NameDim:     fg(step(first + 1)),
+		NameDim:     fg(step(dim)),
 		Path:        fg(step(first)),
 		PathMissing: accent(f.Yellow()),
-		Meta:        fg(step(first + 1)),
-		Label:       fg(label),
+		Meta:        fg(step(dim)),
+		Label:       fg(step(dim)),
 		Remote:      fg(f.Mauve()),
-		Open:        fg(label),
+		Open:        fg(step(dim)),
 		Running:     accent(f.Green()),
+		Working:     working,
+		Done:        accent(f.Green()),
 		Idle:        accent(f.Sky()),
 		Attention:   fg(f.Red()).Bold(true),
+		Expiring:    fg(f.Red()),
 		Warning:     accent(f.Yellow()),
 		Border:      fg(f.Surface1()),
 		Help:        fg(step(first)),
 		Stale:       stale,
 		Frame:       fg(f.Text()),
-		Outside:     fg(step(first + 1)).Italic(true),
+		Outside:     fg(step(dim)).Italic(true),
 	}
 	for _, l := range lifts {
 		if !t.coloured(l.from) && !t.coloured(l.to) {
@@ -359,7 +377,7 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 
 // coloured reports a colour one of the accent roles draws in.
 func (t Theme) coloured(col color.Color) bool {
-	for _, s := range []lipgloss.Style{t.Heading, t.Match, t.Accent, t.PathMissing, t.Remote, t.Running, t.Idle, t.Attention, t.Warning} {
+	for _, s := range []lipgloss.Style{t.Heading, t.Match, t.Accent, t.PathMissing, t.Remote, t.Running, t.Working, t.Done, t.Idle, t.Attention, t.Expiring, t.Warning} {
 		if sameColor(s.GetForeground(), col) {
 			return true
 		}

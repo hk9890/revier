@@ -29,7 +29,7 @@ func TestAltAHandsTheTerminalToTheAssistant(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 160, 20)
 
-	if bar := barLine(m); !strings.Contains(bar, "assist alt+a") {
+	if bar := barLine(m); !strings.Contains(bar, "assist a") {
 		t.Errorf("bar = %q, want it to name the assist button and its key", bar)
 	}
 	before := drawn(m)

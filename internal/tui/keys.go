@@ -144,8 +144,11 @@ func (k keyMap) own() []key.Binding {
 // Typing filters, which the query line says by its placeholder, so the footer
 // does not. The actions and quit are the caller's to add: quit last, since
 // every terminal program quits on ctrl+c, and a narrow footer cuts its end.
+// The words are short for the same reason: "next section" and "clear/quit"
+// cut the delete key off a footer of 140 columns. That Esc quits too is the
+// help screen's to say; ctrl+c quit stands at the end of the footer.
 func (k keyMap) helpFor(f focus, row, step bool) []key.Binding {
-	enter, esc, tab := "open", "clear/quit", "next section"
+	enter, esc, tab := "open", "clear", "section"
 	switch f {
 	case focusTargets:
 		// Tab is not a step through the sections here: the targets are

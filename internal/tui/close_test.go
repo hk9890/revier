@@ -56,7 +56,7 @@ func TestDelClosesAProjectAfterAConfirm(t *testing.T) {
 	if sd := shutDownOnRecord(t, root); sd != nil {
 		t.Errorf("shutdown on record = %+v, want none for a del", sd)
 	}
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the surface back", bar)
 	}
 }
@@ -145,7 +145,7 @@ func TestDelClosesATargetWithoutAnAgentAtOnce(t *testing.T) {
 	if all, _ := session.List(root); len(all) != 0 {
 		t.Errorf("sessions = %d, want none saved for one target", len(all))
 	}
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the surface as it was", bar)
 	}
 	if foot := footer(m); strings.Contains(foot, "the close is complete") {
