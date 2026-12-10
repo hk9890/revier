@@ -23,7 +23,8 @@ import (
 // top bar that shows the agents' counts and the panel's status from `revier
 // summary --json`, and runs `revier popup` on a click. It runs both through
 // a login shell, as the desktop keys do, so the files are the same bytes on
-// every machine.
+// every machine. While a curtain is up it also keeps the shell's "is ready"
+// notices off (decisions/0212).
 //
 // Its metadata.json carries a version-name that is a hash of the other
 // files, which `gnome-extensions info` prints as the Version of the copy the

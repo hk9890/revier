@@ -53,7 +53,8 @@ type ShellPanelState struct {
 }
 
 // ShellPanel reads revier's extension of the desktop shell's top bar: a
-// button that shows the agents' counts and opens the popup.
+// button that shows the agents' counts and opens the popup. The extension
+// also keeps the shell's "is ready" notices off while a curtain is open.
 //
 // It is read-only, as KeyBinder, TermKeys and WindowRules are: `revier setup
 // status` is given it, and a status command has to be one that cannot change

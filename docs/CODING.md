@@ -48,6 +48,12 @@ the policy, and `internal/adapter/<tool>` speaks to one tool each. The core and
 the adapters both build on the ports in `pkg/revier`. The core imports no
 adapter, and an adapter imports the core only in its tests.
 
+Pin each value that `internal/adapter/gnome/extension/extension.js` shares
+with the Go code, such as a window class, with a test in
+`internal/adapter/gnome/panel_test.go` that reads the Go constant, as
+`TestTheExtensionKnowsTheCurtainClass` does: the shell runs the extension, so
+no build or lint sees the two drift apart.
+
 Keep the imports between the layers one way: each rule is a depguard rule in
 `.golangci.yml`, with its reason, and `mise run lint` fails each break.
 

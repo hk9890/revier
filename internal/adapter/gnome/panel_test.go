@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/gnome"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -420,6 +421,19 @@ func TestTheExtensionMetadataNamesItsDirectory(t *testing.T) {
 	}
 	if want := []string{"extension.js", "metadata.json", "stylesheet.css"}; !slices.Equal(names, want) {
 		t.Errorf("files = %v, want %v", names, want)
+	}
+}
+
+// The extension knows a curtain by the class the core launches it with, so
+// the two must name the same one: a curtain the extension does not know
+// leaves every "is ready" notice of a restore on.
+func TestTheExtensionKnowsTheCurtainClass(t *testing.T) {
+	data, err := gnome.ExtensionFile("extension.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "const CURTAIN_CLASS = '" + core.CurtainClass + "';"; !strings.Contains(string(data), want) {
+		t.Errorf("extension.js has no %q", want)
 	}
 }
 
