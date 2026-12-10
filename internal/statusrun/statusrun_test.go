@@ -11,7 +11,8 @@ import (
 // text, of which every line that holds anything is a segment. Its escape
 // sequences and control characters do not reach the frame, and a segment
 // with no text is dropped. A value from 0 to 1 is kept for the top bar's
-// meter; one outside that range is dropped, and the segment stays text.
+// meter; one outside that range, or no number, is dropped, and the segment
+// stays text.
 func TestParseReadsWhatACommandPrints(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -32,6 +33,8 @@ func TestParseReadsWhatACommandPrints(t *testing.T) {
 			[]statusrun.Segment{{Text: "empty", Value: value(0)}, {Text: "full", Value: value(1)}}},
 		{"a value out of range", `[{"text":"over","value":1.5},{"text":"under","value":-0.1}]`,
 			[]statusrun.Segment{{Text: "over"}, {Text: "under"}}},
+		{"a value that is no number", `[{"text":"5h 82%","value":"82%"},{"text":"huge","value":1e400},{"text":"7d 12%","value":true}]`,
+			[]statusrun.Segment{{Text: "5h 82%"}, {Text: "huge"}, {Text: "7d 12%"}}},
 		{"nothing", "", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {

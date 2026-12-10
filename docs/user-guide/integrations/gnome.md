@@ -84,7 +84,8 @@ The button shows, from left to right:
   greyed while the last run failed. A segment with a `value` is a meter: its
   text, then a bar.
 
-The button sits to the left of the system menu. To move it, set
+The button sits on the right, before the indicators of the system menu. To
+move it, set
 `panel_position` in [`[ui]`](../configuration.md#ui):
 
 ```toml

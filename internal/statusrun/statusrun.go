@@ -37,6 +37,26 @@ type Segment struct {
 	Value *float64 `json:"value,omitempty"`
 }
 
+// UnmarshalJSON reads a segment and drops a value that is not a number from
+// 0 to 1, so a bad value costs that segment its meter and not the command
+// its segments.
+func (s *Segment) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Text  string          `json:"text"`
+		Level string          `json:"level"`
+		Value json.RawMessage `json:"value"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*s = Segment{Text: raw.Text, Level: raw.Level}
+	var v float64
+	if json.Unmarshal(raw.Value, &v) == nil && v >= 0 && v <= 1 {
+		s.Value = &v
+	}
+	return nil
+}
+
 // Run runs the command run in dir, with env added to this process's
 // environment, and returns what it printed. An empty dir is this process's
 // directory. Like an agent probe, the command runs in its own process group,
@@ -65,8 +85,7 @@ func Run(parent context.Context, run []string, dir string, env []string) ([]Segm
 }
 
 // Parse reads what a command printed: a JSON list of segments, one JSON
-// segment, or plain text, whose every line is a segment with no level. A
-// value outside 0 to 1 is dropped, and its segment stays text.
+// segment, or plain text, whose every line is a segment with no level.
 func Parse(out []byte) []Segment {
 	var segs []Segment
 	if err := json.Unmarshal(out, &segs); err != nil {
@@ -85,9 +104,6 @@ func Parse(out []byte) []Segment {
 	kept := segs[:0]
 	for _, s := range segs {
 		s.Text = plain.Line(s.Text)
-		if s.Value != nil && (*s.Value < 0 || *s.Value > 1) {
-			s.Value = nil
-		}
 		if s.Text != "" {
 			kept = append(kept, s)
 		}

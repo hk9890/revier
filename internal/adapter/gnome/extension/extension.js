@@ -49,14 +49,20 @@ const STATES = [
     {field: 'unknown', word: 'unknown'},
 ];
 // POSITIONS are the places of [ui] panel_position: the index in the top
-// bar's box, and the box. -1 is the end of the box.
+// bar's box, and the box. -1 is the end of the box. Right is at index 0,
+// where the shell puts a button that names no place.
 const POSITIONS = {
-    'right': [1, 'right'],
+    'right': [0, 'right'],
     'center-before-clock': [0, 'center'],
     'center-after-clock': [-1, 'center'],
     'left': [1, 'left'],
 };
 const DEFAULT_POSITION = 'right';
+// lastPosition is the place the button had when it was last disabled. The
+// shell disables the extension while the screen is locked and keeps this
+// module, so after an unlock the button comes back where it was, not at the
+// default until the first summary answers.
+let lastPosition = DEFAULT_POSITION;
 // METER_WIDTH is the width of a meter's bar, in the stylesheet's pixels.
 const METER_WIDTH = 40;
 const ACTIVATE_KEYS = [Clutter.KEY_Return, Clutter.KEY_KP_Enter, Clutter.KEY_space];
@@ -75,7 +81,7 @@ function lastLine(out) {
 export default class RevierExtension extends Extension {
     enable() {
         this._position = null;
-        this._place(DEFAULT_POSITION);
+        this._place(lastPosition);
         this._show(null);
         this._refresh();
         this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, POLL_SECONDS, () => {
@@ -98,7 +104,7 @@ export default class RevierExtension extends Extension {
         if (position === this._position)
             return;
         this._button?.destroy();
-        this._position = position;
+        this._position = lastPosition = position;
         // No menu: a click runs the popup. A button made with no menu does
         // not handle a click itself - GNOME 50 switches its click gesture
         // off - so the handlers below do.
