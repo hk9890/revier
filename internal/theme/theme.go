@@ -283,9 +283,11 @@ func Lookup(name, glyphs string) (Theme, error) {
 // towards its text: a pale green on a pale ground does not read.
 //
 // A terminal of 16 or 256 colours can show two of these as one. An accent
-// that falls on a grey keeps the flavour's own colour, a grey that falls on
-// an accent is not lifted, and a stale status that falls on a key hint is
-// drawn faint, so each still reads as what it is.
+// that falls on a grey keeps the flavour's own colour, except an agent in a
+// turn, whose blue falls on the greys in 16 colours and so takes the
+// terminal's own blue; a grey that falls on an accent is not lifted, and a
+// stale status that falls on a key hint is drawn faint, so each still reads
+// as what it is.
 //
 // A missing path is yellow, not red: on a machine that has a third of the
 // checkouts, red on every third row drowned out the red that means an agent
