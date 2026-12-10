@@ -18,11 +18,11 @@ import (
 func TestTheSwitchKeyShowsTheAgentListAndTheProjectsAgain(t *testing.T) {
 	_, _, c, projects := world(t, 3)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 20)
-	if bar := barLine(m); !strings.Contains(bar, "agents alt+space") {
+	if bar := barLine(m); !strings.Contains(bar, "agents space") {
 		t.Fatalf("bar = %q, want the switch to the agents on it", bar)
 	}
 	m = switched(m)
-	if bar := barLine(m); !strings.Contains(bar, "projects alt+space") {
+	if bar := barLine(m); !strings.Contains(bar, "projects space") {
 		t.Errorf("bar = %q after the switch, want the switch back to the projects", bar)
 	}
 	if q := query(m); !strings.Contains(q, "filter agents") {

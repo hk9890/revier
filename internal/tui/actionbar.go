@@ -81,17 +81,25 @@ func (m Model) buttons() []barAction {
 }
 
 // barLead is what stands on the bar before the buttons: the name of the
-// screen, where a screen has buttons of its own.
+// screen, where a screen has buttons of its own, then the modifier every key
+// shares (barModifier).
 func (m Model) barLead() string {
+	lead := ""
 	switch {
 	case m.dialog == dialogSessions && !m.sessions.naming:
-		return " " + m.theme.Header.Render("Sessions") + "  "
+		lead = " " + m.theme.Header.Render("Sessions") + "  "
 	case m.dialog == dialogPause:
-		return " " + m.theme.Header.Render("Pause") + "  "
+		lead = " " + m.theme.Header.Render("Pause") + "  "
 	case m.dialog == dialogLink && m.link.hasBar():
-		return " " + m.theme.Header.Render("Remote machines") + "  "
+		lead = " " + m.theme.Header.Render("Remote machines") + "  "
 	}
-	return ""
+	if modifier := m.barModifier(); modifier != "" {
+		if lead == "" {
+			lead = " "
+		}
+		lead += m.theme.Help.Render(modifier)
+	}
+	return lead
 }
 
 // burgerLabel is the button a bar too narrow for its buttons ends in: three
@@ -125,7 +133,7 @@ func (m Model) burgerAt() int {
 
 // burgerWidth is the columns the burger takes.
 func burgerWidth() int {
-	label, _ := barText(barAction{label: burgerLabel})
+	label, _ := barText(barAction{label: burgerLabel}, "")
 	return lipgloss.Width(label)
 }
 
@@ -140,15 +148,16 @@ func (m Model) barRoom() int {
 // terminal narrower than one button and the burger still reaches every page.
 func (m Model) barPages() [][]barAction {
 	all := m.buttons()
+	modifier := m.barModifier()
 	room := m.barRoom() - lipgloss.Width(m.barLead())
-	if barWidth(all) <= room {
+	if barWidth(all, modifier) <= room {
 		return [][]barAction{all}
 	}
 	burger := barAction{label: burgerLabel}
 	var pages [][]barAction
 	for len(all) > 0 {
 		n := 1
-		for n < len(all) && barWidth(append(slices.Clone(all[:n+1]), burger)) <= room {
+		for n < len(all) && barWidth(append(slices.Clone(all[:n+1]), burger), modifier) <= room {
 			n++
 		}
 		pages = append(pages, slices.Clone(all[:n]))
@@ -171,22 +180,49 @@ func (m Model) turnBar() (tea.Model, tea.Cmd) {
 }
 
 // barText is a button's two runs as they are drawn: the label, and the key
-// after it where it has one.
-func barText(a barAction) (label, key string) {
+// after it where it has one, without the modifier the bar writes once in
+// front of every button (barModifier).
+func barText(a barAction, modifier string) (label, key string) {
 	if a.key == "" {
 		return " " + a.label + " ", ""
 	}
-	return " " + a.label + " ", a.key + " "
+	return " " + a.label + " ", strings.TrimPrefix(a.key, modifier) + " "
 }
 
+// barModifier is the modifier every key on the bar starts with, which the bar
+// writes once in front of its buttons and not in each key: "alt+" eight times
+// took a quarter of the line. It is empty where one key differs, as the switch
+// key does in the popup when the trigger key does not start with alt+: each key then
+// stands whole. A screen's own bar keeps its keys whole: it has few buttons
+// and a name in front of them.
+func (m Model) barModifier() string {
+	if m.dialog != dialogNone {
+		return ""
+	}
+	buttons := m.buttons()
+	if len(buttons) == 0 {
+		return ""
+	}
+	for _, a := range buttons {
+		if !strings.HasPrefix(a.key, barSharedModifier) {
+			return ""
+		}
+	}
+	return barSharedModifier
+}
+
+// barSharedModifier is the one modifier the bar can write once: the modifier
+// of every key the surface's own bar shows.
+const barSharedModifier = "alt+"
+
 // barWidth is the columns buttons take side by side.
-func barWidth(buttons []barAction) int {
+func barWidth(buttons []barAction, modifier string) int {
 	w := 0
 	for i, a := range buttons {
 		if i > 0 {
 			w += lipgloss.Width(barSeparator)
 		}
-		label, key := barText(a)
+		label, key := barText(a, modifier)
 		w += lipgloss.Width(label + key)
 	}
 	return w
@@ -194,12 +230,14 @@ func barWidth(buttons []barAction) int {
 
 func (m Model) barCells() []barCell {
 	buttons := m.barPage()
+	modifier := m.barModifier()
 	out := make([]barCell, 0, len(buttons))
 	// A button's own leading space is the line's gutter, so the first label
-	// starts in the column every other line starts in.
+	// starts in the column every other line starts in. A lead takes the
+	// gutter's place.
 	x := lipgloss.Width(m.barLead())
 	for i, a := range buttons {
-		label, key := barText(a)
+		label, key := barText(a, modifier)
 		w := lipgloss.Width(label + key)
 		if a.label == burgerLabel && i > 0 {
 			x = max(x, m.burgerAt())
@@ -219,6 +257,7 @@ func (m Model) bar() string {
 	var b strings.Builder
 	b.WriteString(m.barLead())
 	at := lipgloss.Width(m.barLead())
+	modifier := m.barModifier()
 	for i, c := range m.barCells() {
 		switch {
 		case c.action.label == burgerLabel:
@@ -233,7 +272,7 @@ func (m Model) bar() string {
 		if m.over.is(hoverBar, i) {
 			label, key = th.OnHover(label).Bold(true), th.OnHover(key)
 		}
-		text, hint := barText(c.action)
+		text, hint := barText(c.action, modifier)
 		b.WriteString(label.Render(text))
 		if hint != "" {
 			b.WriteString(key.Render(hint))

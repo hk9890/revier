@@ -91,7 +91,7 @@ func TestTheSessionsScreenOpensTheShutdown(t *testing.T) {
 		t.Errorf("bar = %q, want the sessions screen back", bar)
 	}
 	m, _ = press(m, "esc")
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the surface", bar)
 	}
 }
@@ -210,7 +210,7 @@ func TestEscWalksTheShutdownWizardBack(t *testing.T) {
 		t.Errorf("subtitle = %q, want the first step", sub)
 	}
 	m, _ = press(m, "esc")
-	if bar := barLine(m); !strings.Contains(bar, "sessions alt+s") {
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the surface", bar)
 	}
 }
@@ -241,7 +241,7 @@ func TestAProjectShutdownStartsNoSecondSurveyAndStaysUp(t *testing.T) {
 	if sd := shutDownOnRecord(t, root); sd != nil {
 		t.Errorf("shutdown on record = %+v, want none for one project", sd)
 	}
-	if m, _ = press(m, "esc"); !strings.Contains(barLine(m), "sessions alt+s") {
+	if m, _ = press(m, "esc"); !strings.Contains(barLine(m), "sessions s") {
 		t.Errorf("bar = %q after Esc on a project's result, want the surface back", barLine(m))
 	}
 }

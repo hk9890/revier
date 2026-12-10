@@ -177,7 +177,7 @@ func (i agentItem) usage(th theme.Theme, style func(lipgloss.Style) lipgloss.Sty
 	case cacheCooling:
 		minutes = th.Warning
 	case cacheExpiring:
-		minutes = th.Attention
+		minutes = th.Expiring
 	}
 	glyph := ""
 	if i.cache != "" {

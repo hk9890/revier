@@ -19,13 +19,33 @@ import (
 )
 
 // The bar is the top line, and every button says its key: the bar is
-// a second way to what the keyboard already reaches.
+// a second way to what the keyboard already reaches. The modifier every key
+// shares stands once, in front of the buttons.
 func TestTheActionBarNamesEveryButtonAndItsKey(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 20)
 
 	bar := barLine(m)
-	for _, want := range []string{"agents", "alt+space", "new", "alt+n", "remote", "alt+r", "config", "alt+c", "logs", "alt+l", "help", "alt+h"} {
+	for _, want := range []string{"alt+ agents space", "new n", "remote r", "config c", "logs l", "help h"} {
+		if !strings.Contains(bar, want) {
+			t.Errorf("bar = %q, want it to name %q", bar, want)
+		}
+	}
+	if n := strings.Count(bar, "alt+"); n != 1 {
+		t.Errorf("bar = %q names alt+ %d times, want once", bar, n)
+	}
+}
+
+// In the popup the switch button's key is the desktop's trigger key. Where
+// that is no alt key, the keys share no modifier, and each stands whole.
+func TestAPopupWithAnotherTriggerKeyNamesEveryKeyWhole(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	cfg := &config.Config{UI: config.UI{TriggerKey: "super+space"}}
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), cfg, time.Second, theme.Default(), "").WithPopup().StaticCursors())
+	m = resize(survey(m), 140, 20)
+
+	bar := barLine(m)
+	for _, want := range []string{"agents super+space", "new alt+n", "help alt+h"} {
 		if !strings.Contains(bar, want) {
 			t.Errorf("bar = %q, want it to name %q", bar, want)
 		}
@@ -559,17 +579,17 @@ func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 	mr, _ := margins(m)
 
 	bar := barLine(m)
-	if !strings.Contains(bar, "new alt+n") || !strings.HasSuffix(strings.TrimRight(strings.Split(bar, "dev")[0], " "), "≡") {
+	if !strings.Contains(bar, "new n") || !strings.HasSuffix(strings.TrimRight(strings.Split(bar, "dev")[0], " "), "≡") {
 		t.Fatalf("bar = %q, want its first buttons and the burger after them", bar)
 	}
-	if strings.Contains(bar, "help") || strings.Contains(bar, "config") {
+	if strings.Contains(bar, "help") || strings.Contains(bar, "assist") {
 		t.Errorf("bar = %q, want the buttons with no room behind the burger", bar)
 	}
 
 	burger := column(bar, "≡")
 	m = clickAt(m, burger, mr)
 	bar = barLine(m)
-	if !strings.Contains(bar, "help alt+h") || !strings.Contains(bar, "config alt+c") || strings.Contains(bar, "new alt+n") {
+	if !strings.Contains(bar, "help h") || !strings.Contains(bar, "assist a") || strings.Contains(bar, "new n") {
 		t.Fatalf("bar = %q after the burger, want the remaining buttons", bar)
 	}
 	if column(bar, "≡") != burger {
@@ -581,7 +601,7 @@ func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 		t.Fatalf("top line = %q after a click on help, want its screen", head)
 	}
 	m, _ = press(m, "esc")
-	if bar := barLine(m); !strings.Contains(bar, "new alt+n") {
+	if bar := barLine(m); !strings.Contains(bar, "new n") {
 		t.Errorf("bar = %q after the screen, want the first buttons again", bar)
 	}
 }
@@ -614,7 +634,7 @@ func TestAVeryNarrowBarTurnsThroughEveryButtonWhole(t *testing.T) {
 		if bar != first {
 			t.Fatalf("at %d columns the burger never turned the bar back to %q", width, first)
 		}
-		for _, want := range []string{"agents alt+space", "new alt+n", "remote alt+r", "sessions alt+s", "config alt+c", "logs alt+l", "assist alt+a", "help alt+h"} {
+		for _, want := range []string{"agents space", "new n", "remote r", "sessions s", "config c", "logs l", "assist a", "help h"} {
 			if !strings.Contains(seen.String(), want) {
 				t.Errorf("at %d columns no page shows %q whole: %q", width, want, seen.String())
 			}
@@ -658,7 +678,7 @@ func TestAltHClosesTheHelpScreenAndFiltersNothing(t *testing.T) {
 	m, _ = press(m, "alt+h")
 	m, _ = press(m, "x")
 	m, _ = press(m, "alt+h")
-	if head := barLine(m); !strings.Contains(head, "new alt+n") {
+	if head := barLine(m); !strings.Contains(head, "new n") {
 		t.Fatalf("top line = %q after alt+h twice, want the bar back", head)
 	}
 	if q := query(m); strings.Contains(q, "x") {
@@ -812,7 +832,7 @@ func TestTheBarCarriesTheVersionAtItsRightEdge(t *testing.T) {
 func TestThe130ColumnBarHoldsEveryButton(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	bar := barLine(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 130, 38))
-	if strings.Contains(bar, "≡") || !strings.Contains(bar, "help alt+h") || !strings.HasSuffix(bar, build.Version) || strings.Contains(bar, "shutdown") {
+	if strings.Contains(bar, "≡") || !strings.Contains(bar, "help h") || !strings.HasSuffix(bar, build.Version) || strings.Contains(bar, "shutdown") {
 		t.Errorf("bar = %q, want every button, no burger, no shutdown, and the version", bar)
 	}
 }
@@ -912,7 +932,7 @@ func TestAnotherListOrScreenStartsOnTheFirstPageOfItsBar(t *testing.T) {
 
 	m, _ = press(turned(), "alt+h")
 	m, _ = press(m, "esc")
-	if bar := barLine(m); !strings.Contains(bar, "new alt+n") {
+	if bar := barLine(m); !strings.Contains(bar, "new n") {
 		t.Errorf("bar = %q after the help screen, want the first page", bar)
 	}
 }

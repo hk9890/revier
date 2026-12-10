@@ -144,8 +144,15 @@ func (k keyMap) own() []key.Binding {
 // Typing filters, which the query line says by its placeholder, so the footer
 // does not. The actions and quit are the caller's to add: quit last, since
 // every terminal program quits on ctrl+c, and a narrow footer cuts its end.
-func (k keyMap) helpFor(f focus, row, step bool) []key.Binding {
-	enter, esc, tab := "open", "clear/quit", "next section"
+// The words are short for the same reason: "next section" and "clear/quit"
+// cut the delete key off a footer of 140 columns. So the project list's Esc
+// says the one thing it does now: leave is what it does where nothing is
+// left to clear, as the caller knows, and clear otherwise.
+func (k keyMap) helpFor(f focus, row, step bool, leave string) []key.Binding {
+	enter, esc, tab := "open", "clear", "section"
+	if leave != "" {
+		esc = leave
+	}
 	switch f {
 	case focusTargets:
 		// Tab is not a step through the sections here: the targets are

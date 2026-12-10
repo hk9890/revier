@@ -138,11 +138,11 @@ func TestAnAgentRowLeavesTheNameOut(t *testing.T) {
 }
 
 // The tokens and the cache are gray; the cache alone takes the warning colour
-// in its last 20 minutes, and the attention colour in its last 5.
+// in its last 20 minutes, and the expiring colour in its last 5.
 func TestTheCacheIsLitOnlyInItsLastMinutes(t *testing.T) {
 	th := theme.Default()
 	th.Warning = lipgloss.NewStyle().Transform(func(s string) string { return "!" + strings.TrimSpace(s) })
-	th.Attention = lipgloss.NewStyle().Transform(func(s string) string { return "^" + strings.TrimSpace(s) })
+	th.Expiring = lipgloss.NewStyle().Transform(func(s string) string { return "^" + strings.TrimSpace(s) })
 	a := revier.AgentView{State: revier.AgentState{Harness: "claude"}}
 	now := time.Now()
 	for _, c := range []struct {

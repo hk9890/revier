@@ -556,9 +556,9 @@ func statusStyle(th theme.Theme, s revier.Status) lipgloss.Style {
 	case revier.StatusBlocked, revier.StatusError:
 		return th.Attention
 	case revier.StatusDone:
-		return th.Warning
+		return th.Done
 	case revier.StatusWorking:
-		return th.Running
+		return th.Working
 	case revier.StatusIdle:
 		return th.Idle
 	default:
