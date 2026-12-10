@@ -78,7 +78,8 @@ Print one of these on stdout. revier tries them in this order:
 bold). revier removes escape sequences from the text.
 
 `value` makes a segment a meter in the top bar: a number from 0 to 1, how
-full the bar is. The bar shows after the text, in the level's colour. For
+full the bar is. The bar shows after the text, in the level's colour, and the text stays
+plain. For
 example, `{"text":"7d 45%","value":0.45}` shows `7d 45%` and a bar 45% full.
 The TUI shows the text alone, so put the number in the text too. A value
 outside 0 to 1 is ignored, and the segment shows as text.
@@ -90,8 +91,9 @@ outside 0 to 1 is ignored, and the segment shows as text.
 - Empty output with exit status 0 clears the place.
 - A non-zero exit, or a run over 5 seconds, keeps the last answer, dimmed.
   The [log](../troubleshooting.md#the-log) has the reason.
-- In the top bar, every segment shows in its level's colour, side by side;
-  a long one is cut and ends in …. A segment with a `value` is a meter.
+- In the top bar, the segments stand side by side; a long one is cut and
+  ends in …. A segment shows in its level's colour, except a meter: its bar
+  takes the colour, and its text stays plain.
 
 ## Per project
 

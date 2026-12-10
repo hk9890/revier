@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/hk9890/revier/internal/adapter/gnome"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/statusrun"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -462,9 +464,10 @@ func TestTheExtensionKnowsThePanelPositions(t *testing.T) {
 }
 
 // The extension draws every agent state, in the order of their urgency as
-// the TUI counts them, each by the summary's field of its name and with an
-// icon file of its own: a state it does not know is a count the bar leaves
-// out.
+// the TUI counts them, each by the summary's field of its name, with the
+// word the TUI says it in, and with an icon file of its own: a state it does
+// not know is a count the bar leaves out, and a word of its own says the
+// state otherwise than the TUI does.
 func TestTheExtensionDrawsEveryAgentState(t *testing.T) {
 	data, err := gnome.ExtensionFile("extension.js")
 	if err != nil {
@@ -472,9 +475,10 @@ func TestTheExtensionDrawsEveryAgentState(t *testing.T) {
 	}
 	last := -1
 	for s := revier.StatusBlocked; ; s-- {
-		at := strings.Index(string(data), "{field: '"+s.String()+"'")
+		want := "{field: '" + s.String() + "', word: '" + core.StatusWord(s) + "'}"
+		at := strings.Index(string(data), want)
 		if at <= last {
-			t.Errorf("extension.js has no state %q after the one before it", s)
+			t.Errorf("extension.js has no %s after the state before it", want)
 		}
 		last = at
 		if icon := "revier-" + s.String() + "-symbolic.svg"; !slices.Contains(extensionFiles, icon) {
@@ -483,6 +487,20 @@ func TestTheExtensionDrawsEveryAgentState(t *testing.T) {
 		if s == revier.StatusUnknown {
 			break
 		}
+	}
+}
+
+// The extension draws a meter for a segment by the JSON key revier writes
+// its value under: a key renamed on one side turns every meter into text.
+func TestTheExtensionReadsTheMetersValue(t *testing.T) {
+	data, err := gnome.ExtensionFile("extension.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	field, _ := reflect.TypeFor[statusrun.Segment]().FieldByName("Value")
+	key, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+	if want := "typeof seg." + key + " !== 'number'"; key == "" || !strings.Contains(string(data), want) {
+		t.Errorf("extension.js has no %q", want)
 	}
 }
 

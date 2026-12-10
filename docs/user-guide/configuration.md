@@ -681,7 +681,7 @@ the state of an agent revier does not know: see
 ## Mistakes
 
 A mistake stops only the table, target or project it is in. An unknown
-`theme`, `glyphs` or `[agent_state]` `source` uses its default, a
+`theme`, `glyphs`, `panel_position` or `[agent_state]` `source` uses its default, a
 `trigger_key` revier cannot read
 stops only `revier setup`, and a `[[probe]]` without `name` or `exec` is not
 run. Two exceptions stop more:

@@ -82,7 +82,7 @@ The button shows, from left to right:
   `no agents`.
 - The segments of your `[[status]]` at `panel`, each in its level's colour,
   greyed while the last run failed. A segment with a `value` is a meter: its
-  text, then a bar.
+  text, then a bar in the level's colour.
 
 The button sits on the right, before the indicators of the system menu. To
 move it, set
