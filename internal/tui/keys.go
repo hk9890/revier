@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/help"
@@ -113,21 +114,29 @@ func actionChord(act config.Action) core.Chord {
 // claims reports whether a press is the surface's own or an action's, which
 // the surface matches before any target key.
 func (k keyMap) claims(c core.Chord) bool {
-	for _, b := range append(k.own(), k.actions...) {
-		for _, name := range b.Keys() {
-			if own, err := core.ParseChord(name); err == nil && own == c {
-				return true
-			}
-		}
+	names := k.surfaceKeys()
+	for _, b := range k.actions {
+		names = append(names, b.Keys()...)
 	}
-	// The action bar's keys are the surface's too: they are not on any
-	// binding, because a button carries its own key.
-	for _, a := range barActions {
-		if own, err := core.ParseChord(a.key); err == nil && own == c {
-			return true
-		}
+	return slices.ContainsFunc(names, func(name string) bool {
+		own, err := core.ParseChord(name)
+		return err == nil && own == c
+	})
+}
+
+// surfaceKeys is every key of the surface's own: its bindings', and those of
+// the action bar's and the pause screen's buttons, which are on no binding,
+// because a button carries its own key. config.SurfaceKeys refuses each of
+// them for an action.
+func (k keyMap) surfaceKeys() []string {
+	var names []string
+	for _, b := range k.own() {
+		names = append(names, b.Keys()...)
 	}
-	return false
+	for _, a := range slices.Concat(barActions, pauseActions) {
+		names = append(names, a.key)
+	}
+	return names
 }
 
 // own is every binding of the surface's own, the action bar's aside.
@@ -174,8 +183,8 @@ func (k keyMap) helpFor(f focus, row, step bool, leave string) []key.Binding {
 // helpForDialog is the footer while a screen with no footer of its own is
 // up. None of the surface's own keys act under it. step is the shutdown
 // wizard's: on its confirm Enter runs the close, and on its result nothing is
-// left to choose. scrolls is the help screen's: its scroll keys are offered
-// only while it is longer than the body.
+// left to choose. scrolls is the help and pause screens': their scroll keys
+// are offered only while the screen is longer than the body.
 func (k keyMap) helpForDialog(d dialog, step shutStep, scrolls bool) []key.Binding {
 	switch d {
 	case dialogHelp:
@@ -195,7 +204,11 @@ func (k keyMap) helpForDialog(d dialog, step shutStep, scrolls bool) []key.Bindi
 	case dialogResume:
 		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "choose"), helpKey("esc", "start fresh"), k.Quit}
 	case dialogPause:
-		return []key.Binding{helpKey("esc", "back"), k.Quit}
+		back := []key.Binding{helpKey("esc", "back"), k.Quit}
+		if !scrolls {
+			return back
+		}
+		return append([]key.Binding{helpKey("↑↓", "scroll"), helpKey("pgup/pgdown", "page")}, back...)
 	}
 	return nil
 }

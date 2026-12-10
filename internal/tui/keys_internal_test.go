@@ -16,18 +16,9 @@ import (
 // can know those keys only from its own list. Every chord the surface claims
 // that is not typed text is on that list, and nothing else is.
 func TestConfigSurfaceKeysAreTheSurfaceKeys(t *testing.T) {
-	var names []string
-	for _, b := range newKeyMap(nil).own() {
-		names = append(names, b.Keys()...)
-	}
-	for _, a := range barActions {
-		names = append(names, a.key)
-	}
-	for _, a := range pauseActions {
-		names = append(names, a.key)
-	}
+	k := newKeyMap(nil)
 	var claimed []core.Chord
-	for _, name := range names {
+	for _, name := range k.surfaceKeys() {
 		c, err := core.ParseChord(name)
 		if err != nil {
 			t.Fatalf("surface key %q: %v", name, err)
@@ -44,6 +35,13 @@ func TestConfigSurfaceKeysAreTheSurfaceKeys(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(claimed, want) {
 		t.Errorf("surface claims %v, config.SurfaceKeys = %v", claimed, want)
+	}
+	// The config screen refuses an action's key through claims: one it lets
+	// through, config.Load would refuse on the next start.
+	for _, c := range config.SurfaceKeys {
+		if !k.claims(c) {
+			t.Errorf("claims(%v) = false, want true: config.SurfaceKeys refuses it", c)
+		}
 	}
 }
 

@@ -40,14 +40,21 @@ var pauseActions = []barAction{
 
 // pauseScreen is the screen's rows, as the last pause, tend or survey left
 // them, whether a pause is out, and whether one waits for the first survey.
+// gen counts the pauses ended: a pause out when its end came answers for
+// one that ended, and stop cancels it.
 type pauseScreen struct {
 	rows   []core.PauseRow
 	asking bool
 	wanted bool
+	gen    int
+	stop   context.CancelFunc
 }
 
-// pausedMsg is a pause's answer, tendedMsg a tend's.
-type pausedMsg struct{ rows []core.PauseRow }
+// pausedMsg is a pause's answer, of the pause gen, tendedMsg a tend's.
+type pausedMsg struct {
+	rows []core.PauseRow
+	gen  int
+}
 
 type tendedMsg struct{ rows, continued []core.PauseRow }
 
@@ -69,16 +76,24 @@ func (m Model) askPause() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.pause.asking, m.pause.wanted = true, false
-	c, r, life := m.core, m.local, m.life
+	ctx, cancel := context.WithTimeout(m.life, pauseWait)
+	m.pause.stop = cancel
+	c, r, gen := m.core, m.local, m.pause.gen
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(life, pauseWait)
 		defer cancel()
-		return pausedMsg{rows: c.Pause(ctx, r)}
+		return pausedMsg{rows: c.Pause(ctx, r), gen: gen}
 	}
 }
 
-// endPause forgets the pause and tells no agent.
+// endPause forgets the pause and tells no agent: one waiting for the first
+// survey is not asked, and one out is cancelled, so it types no prompt it has
+// not started.
 func (m Model) endPause() (tea.Model, tea.Cmd) {
+	if m.pause.stop != nil {
+		m.pause.stop()
+	}
+	m.pause.gen++
+	m.pause.wanted = false
 	n := m.core.CancelPause()
 	m.paused, m.pause.rows = false, nil
 	m.said = fmt.Sprintf("pause ended: %s forgotten, none told", core.Count(n, "agent"))
@@ -97,13 +112,20 @@ func (m Model) pauseKeyPress(msg keyPress) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case msg.String() == "esc":
 		m.dialog = dialogNone
+	default:
+		m.scrollBody(msg)
 	}
 	return m, nil
 }
 
-// pausedAnswer takes a pause's answer.
+// pausedAnswer takes a pause's answer. One out when the pause ended may have
+// recorded agents after the end forgot them, so they are forgotten again.
 func (m Model) pausedAnswer(msg pausedMsg) (tea.Model, tea.Cmd) {
-	m.pause.asking = false
+	m.pause.asking, m.pause.stop = false, nil
+	if msg.gen != m.pause.gen {
+		m.core.CancelPause()
+		return m, nil
+	}
 	m.pause.rows = msg.rows
 	m.paused = m.paused || len(msg.rows) > 0
 	return m, nil
