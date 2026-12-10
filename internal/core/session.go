@@ -88,8 +88,8 @@ const (
 	// anywhere else would carry the conversation on in the wrong checkout.
 	AgentDirGone
 	// AgentDropped is not restored: the target declares no agent panel to
-	// start it from, or it is past the declared ones and the runtime cannot
-	// open a tab in an open instance.
+	// start it from, or it is past the declared ones and the workspace is a
+	// window of the window host, which holds no tab.
 	AgentDropped
 	// AgentNotAdded is past the declared ones, and its tab failed to open
 	// after the workspace itself opened. Result.AgentErr says why.
@@ -668,7 +668,7 @@ func (c *Core) wouldResume(p Project, name revier.TargetName, resumes []Resume) 
 	if err != nil {
 		return nil, nil
 	}
-	opener := c.tabsHost(real, host)
+	opener := c.tabsHost(real)
 	link := p.Remote != nil
 	var outcomes []AgentOutcome
 	extra := resumes

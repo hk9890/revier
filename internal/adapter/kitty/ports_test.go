@@ -1,6 +1,7 @@
 package kitty_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -44,7 +45,9 @@ func TestTheKittyViewOverAnotherRuntimeIsAViewAlone(t *testing.T) {
 			t.Errorf("the kitty view is no %s", name)
 		}
 	}
-	if is[revier.Runtime](view) {
+	if is[revier.Runtime](view) || is[interface {
+		OpenTab(context.Context, revier.TargetRef, revier.Realization, map[string]string) (revier.PanelID, error)
+	}](view) {
 		t.Error("the kitty view runs programs")
 	}
 	if !view.Capabilities().OSWindows {

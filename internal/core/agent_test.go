@@ -473,6 +473,7 @@ func TestPromptToAWorkingAgentReturnsAtOnce(t *testing.T) {
 
 // An agent no runtime here holds, as one this machine serves to a terminal
 // elsewhere, is not typed into.
+// An agent on a host that is not this machine's runtime is not typed into.
 func TestPromptNeedsTheAgentOnThisRuntime(t *testing.T) {
 	fake := hosttest.NewRuntime("rt")
 	fake.Add("session:revier", "kitty", agentPanel("1", "idle"))
@@ -484,6 +485,29 @@ func TestPromptNeedsTheAgentOnThisRuntime(t *testing.T) {
 	a.Ref.Host = "elsewhere"
 	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrNoWriter) {
 		t.Fatalf("err = %v, want ErrNoWriter", err)
+	}
+	if len(fake.Sent) != 0 {
+		t.Errorf("sent %+v, want nothing", fake.Sent)
+	}
+}
+
+// With no runtime, as on a machine that only serves its agents to terminals
+// elsewhere, a prompt is refused rather than sent to a runtime that is not
+// there.
+func TestPromptWithNoRuntimeIsRefused(t *testing.T) {
+	fake := hosttest.NewRuntime("rt")
+	fake.Add("session:revier", "kitty", agentPanel("1", "idle"))
+	c := &core.Core{Runtime: fake, View: fake, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
+	a, err := c.Agent(t.Context(), prepared(t, project()), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Runtime, c.View = nil, nil
+	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrNoWriter) {
+		t.Fatalf("err = %v, want ErrNoWriter", err)
+	}
+	if len(fake.Sent) != 0 {
+		t.Errorf("sent %+v, want nothing", fake.Sent)
 	}
 }
 

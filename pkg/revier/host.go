@@ -41,8 +41,9 @@ type Host interface {
 
 // Runtime runs a terminal's programs: its instances, their panels, and the
 // panels an AgentProbe reads. It is the only port whose instances carry
-// panels. It starts and lists, and shows nothing: focusing an instance or a
-// tab is the View's.
+// panels. It starts and lists instances, opens tabs, and types into, reads
+// and closes panels, and shows nothing: focusing an instance or a tab is the
+// View's.
 type Runtime interface {
 	Name() string
 

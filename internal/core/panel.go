@@ -35,14 +35,13 @@ func (p Project) isTab(i int) bool { return tabTarget(p.Targets[i]) }
 func tabTarget(t revier.Target) bool { return t.Runtime != nil && t.Runtime.Inside != "" }
 
 // tabsHost is the runtime that opens the tabs the realization lists, and nil
-// when it lists none. Only a runtime realization lists tabs, so host is the
-// runtime.
-func (c *Core) tabsHost(real revier.Realization, host revier.Host) panelOpener {
+// when it lists none. The config refuses tabs on any realization but the
+// runtime's, so the runtime opens them.
+func (c *Core) tabsHost(real revier.Realization) panelOpener {
 	if len(real.Tabs) == 0 {
 		return nil
 	}
-	opener, _ := c.launchOpener(host)
-	return opener
+	return tabs{c: c, launching: true}
 }
 
 // opening is how a new instance of a target that lists its tabs comes up: the
@@ -250,8 +249,7 @@ func (c *Core) tabHost(p Project, i int) (panelOpener, error) {
 	if c.Runtime == nil {
 		return nil, fmt.Errorf("%w: target %q is a tab, and no runtime is configured", ErrNoHost, p.Targets[i].Name)
 	}
-	opener, _ := c.opener(c.terminal())
-	return opener, nil
+	return tabs{c: c}, nil
 }
 
 // container finds the instance the i-th target's tab lives in, and the tab
@@ -286,8 +284,8 @@ func tabOf(in revier.Instance, name revier.TargetName) (revier.PanelID, bool) {
 	return "", false
 }
 
-// tabAt is every panel of the tab that holds a panel. On a runtime with no
-// tabs it is the panel alone.
+// tabAt is every panel of the tab that holds a panel. For a panel the runtime
+// lists in no tab it is the panel alone.
 func tabAt(in revier.Instance, panel revier.PanelID) []revier.PanelID {
 	tab := tabOfPanel(in, panel)
 	if tab == "" {
@@ -303,7 +301,7 @@ func tabAt(in revier.Instance, panel revier.PanelID) []revier.PanelID {
 }
 
 // tabOfPanel is the tab that holds the panel, empty when the instance lists
-// no such panel or its runtime has no tabs.
+// no such panel or lists it in no tab.
 func tabOfPanel(in revier.Instance, panel revier.PanelID) string {
 	i := slices.IndexFunc(in.Panels, func(p revier.Panel) bool { return p.ID == panel })
 	if i < 0 {
@@ -314,8 +312,8 @@ func tabOfPanel(in revier.Instance, panel revier.PanelID) string {
 
 // ownTab reports whether the panel sits in the workspace's own tab, the one
 // that holds ownPanel. A tab the workspace opened beside it - the agent and
-// shell of `revier agent new` - is not it, and closes whole; a runtime with
-// no tabs has only its own.
+// shell of `revier agent new` - is not it, and closes whole; an instance that
+// lists its panels in no tab has only its own.
 //
 // known says whether the instance names its own panel at all. It does not
 // when every panel carries a target mark and none carries the home one, and

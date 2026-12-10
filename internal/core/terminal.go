@@ -41,24 +41,6 @@ func (c *Core) terminal() revier.Host {
 	return terminal{Runtime: c.Runtime, view: c.View}
 }
 
-// capability is the optional capability T of the host that holds ref. The
-// host a runtime ref resolves to is the terminal, which wraps the runtime and
-// carries none of its optional capabilities, so a runtime ref asks the
-// runtime itself; every other ref asks its host.
-func capability[T any](c *Core, ref revier.TargetRef) (T, bool) {
-	var h any = c.Runtime
-	if c.Runtime == nil || ref.Host != c.Runtime.Name() {
-		named, ok := c.hostNamed(ref.Host)
-		if !ok {
-			var none T
-			return none, false
-		}
-		h = named
-	}
-	got, ok := h.(T)
-	return got, ok
-}
-
 // osWindows reports that the view gives each runtime instance an OS window of
 // the title the window host lists.
 func (c *Core) osWindows() bool {

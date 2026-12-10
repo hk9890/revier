@@ -399,8 +399,21 @@ func (c *Core) closeStep(s CloseStep) CloseStep {
 	return s
 }
 
+// closer is the host that holds ref, when it can close an instance. The host
+// a runtime ref resolves to is the terminal, which wraps the runtime and
+// hides its Close, so a runtime ref asks the runtime itself; every other ref
+// asks its host.
 func (c *Core) closer(ref revier.TargetRef) (revier.Closer, bool) {
-	return capability[revier.Closer](c, ref)
+	var h any = c.Runtime
+	if !c.onRuntime(ref) {
+		named, ok := c.hostNamed(ref.Host)
+		if !ok {
+			return nil, false
+		}
+		h = named
+	}
+	closer, ok := h.(revier.Closer)
+	return closer, ok
 }
 
 // onRuntime reports whether ref is an instance of this machine's runtime, the

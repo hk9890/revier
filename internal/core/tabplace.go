@@ -224,8 +224,8 @@ func (c *Core) tabOutside(ctx context.Context, w Workspace, req TabRequest) erro
 		}
 		return nil
 	}
-	opener, _ := c.opener(c.terminal())
 	tab := revier.Realization{Dir: dir, Panels: []revier.PanelSpec{spec}}
+	opener := tabs{c: c}
 	opened, err := opener.OpenTab(ctx, w.Ref, tab, nil)
 	if err != nil {
 		return fmt.Errorf("%s: %s: %w", c.Runtime.Name(), what, err)

@@ -719,7 +719,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 	if err != nil {
 		return Result{}, err
 	}
-	opener := c.tabsHost(real, host)
+	opener := c.tabsHost(real)
 	// The target's own host must have answered: a launch over a listing it
 	// is missing from would open a second copy. Another host's failure costs
 	// only what that host lists.

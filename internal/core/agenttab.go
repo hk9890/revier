@@ -631,7 +631,7 @@ func (c *Core) NewShell(ctx context.Context, w Workspace, dir string) error {
 }
 
 // tabRuntime is the workspace's target as a tab opens in it: the runtime that
-// holds it, which must open tabs, its rendered realization, and the layout
+// holds it, its rendered realization, and the layout
 // its agent and shell panels are read from.
 type tabRuntime struct {
 	host   revier.Host
