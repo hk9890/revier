@@ -38,7 +38,8 @@ Each section is also the text of its release on the
   as the value says, in the level's colour. The TUI shows the text alone.
 - **`panel_position` in `[ui]` moves the top-bar button:** `right` (the
   default), `center-before-clock`, `center-after-clock` or `left`. It moves at
-  the next refresh.
+  the next refresh. `revier summary --json` also prints `position`, the
+  button's place.
 - **While the curtain of a full shutdown or a restore is open, and for 10
   seconds after, GNOME shows no "is ready" notice.** Before, each window a
   restore opened posted one.
@@ -54,6 +55,7 @@ Each section is also the text of its release on the
 - **The footer of the project list says `esc quit` (`esc hide` in the popup)
   while nothing is typed, and `esc clear` while you type.** Before, it said
   `esc clear/quit`, and Tab said `next section`; it now says `section`.
+- **Built with Go 1.27.5, which fixes GO-2026-7038 in JSON decoding.**
 
 ## v0.36.0
 
