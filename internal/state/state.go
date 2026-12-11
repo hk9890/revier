@@ -71,8 +71,9 @@ type State struct {
 	// shutdown, until it is asked to continue (decisions/0211). It holds the
 	// conversation, which outlives a restart, and the process that held it,
 	// which does not: the same conversation in another process is the agent
-	// back after a restart. It is not pruned: the conversation is no instance
-	// ref.
+	// back after a restart, or reopened by hand, and one that works or waits
+	// there is recorded again by the next pause. It is not pruned: the
+	// conversation is no instance ref.
 	Paused []Paused `json:"paused,omitempty"`
 }
 
@@ -80,8 +81,9 @@ type State struct {
 // the panel and process that held it when the pause found it, and whether
 // the stop message was typed into it. An agent that waited for the human
 // then is asked once it works again, in the same process. Stopped is an asked
-// agent seen at rest since, Closed one a close ended, which the restart after
-// it asks to continue, and Err why the last message to it did not arrive.
+// agent seen at rest since, Closed one a shutdown of every project ended,
+// which the restart after it asks to continue, and Err why the last message
+// to it did not arrive.
 type Paused struct {
 	Project revier.ProjectName `json:"project"`
 	Harness string             `json:"harness"`

@@ -137,7 +137,12 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 		}
 	}
 	closed, err := c.Shutdown(ctx, req.Plan, req.Wait, opts)
-	c.ClosedPaused(closed)
+	// Only a close of every project is the shutdown a pause comes before: an
+	// agent closed alone, or with its project, and reopened by hand is not
+	// told the machine restarted (decisions/0211).
+	if req.Project == "" {
+		c.ClosedPaused(closed)
+	}
 	if record != nil {
 		record.awaitCheck(false)
 		cancelled := errors.Is(ctx.Err(), context.Canceled)

@@ -260,18 +260,21 @@ work meanwhile.
 
 - An agent that waits for you gets the message once you answer it and it
   works again, while `revier pause --wait` or the TUI follows it.
-- An agent at rest gets no message. One that starts working later is named
-  `not asked` until you pause again: `--wait` asks it at once.
+- An agent at rest gets no message. One that starts working later, or that
+  you reopened in another panel and that works there, is named `not asked`
+  until you pause again: `--wait` asks it at once.
 - An agent revier cannot ask is named `skipped`: its harness names no
   conversation, as opencode's does not, or is not known to read a message
   while it works. Stop it yourself.
 - The agents of a project on another machine are left alone.
 
 After the restart, restore the session. Each agent the pause stopped, and
-that `revier shutdown` then closed, is asked to continue once it is idle
-again: the TUI does it at its next refresh. When you restarted without
-`revier shutdown`, run `revier resume`: it asks every agent the pause
-stopped. An agent whose turn ended in an error is not asked: look at it
+that a shutdown of every project then closed, is asked to continue once it
+is idle again: the TUI does it at its next refresh. An agent you closed
+alone, or with its project, is not: you may reopen it before the shutdown.
+When you restarted without such a shutdown, run `revier resume`: it asks
+every agent the pause stopped, and lists apart each one the message did not
+reach. An agent whose turn ended in an error is not asked: look at it
 first.
 
 `revier pause --cancel`, alt+x on the pause screen, or Start fresh in the

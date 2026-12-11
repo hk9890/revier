@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -123,5 +124,83 @@ func TestAPauseAskedBeforeTheFirstSurveyRunsOnIt(t *testing.T) {
 	run(next.(tui.Model), cmd)
 	if len(rt.Sent) != 2 || rt.Sent[0].Text != core.StopPrompt {
 		t.Errorf("sent %+v, want the stop prompt after the first survey", rt.Sent)
+	}
+}
+
+// alt+x before the first survey ends the pause alt+p asked for: the survey
+// asks no agent.
+func TestAPauseEndedBeforeTheFirstSurveyAsksNoAgent(t *testing.T) {
+	rt, l, _, projects := pauseSurface(t)
+	m, _ := clocked(tui.NewWithoutWaits(pauseCoreOn(rt, l), projects(), t.TempDir(), configHome(), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors())
+	m, _ = press(m, "alt+p")
+	m, _ = press(m, "alt+x")
+
+	next, cmd := m.Update(m.Survey()())
+	run(next.(tui.Model), cmd)
+	if len(rt.Sent) != 0 || len(l.State().Paused) != 0 {
+		t.Errorf("sent %+v, paused %+v; want nothing sent and no pause", rt.Sent, l.State().Paused)
+	}
+}
+
+// A pause out when alt+x ended it leaves no pause behind when it answers:
+// the end cancelled it, so it records nothing after the end.
+func TestAPauseOutWhenItEndedLeavesNoPause(t *testing.T) {
+	rt, l, _, projects := pauseSurface(t)
+	m := refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil)
+	m, out := press(m, "alt+p")
+	m, _ = press(m, "alt+x")
+
+	m = run(m, out)
+	if len(l.State().Paused) != 0 {
+		t.Errorf("paused = %+v, want the pause ended", l.State().Paused)
+	}
+	if s := screen(m); strings.Contains(s, "stopping") {
+		t.Errorf("screen = %q, want no agent of the ended pause", s)
+	}
+}
+
+// alt+p right after alt+x starts a new pause, which the answer of the one
+// ended does not undo.
+func TestAPauseAskedAgainAfterAnEndRuns(t *testing.T) {
+	rt, l, _, projects := pauseSurface(t)
+	m := refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil)
+	m, ended := press(m, "alt+p")
+	m, _ = press(m, "alt+x")
+	m, again := press(m, "alt+p")
+	if again == nil {
+		t.Fatal("alt+p after alt+x asked nothing")
+	}
+
+	m = run(m, again)
+	m = run(m, ended)
+	if len(rt.Sent) != 2 || len(l.State().Paused) != 1 {
+		t.Errorf("sent %+v, paused %+v; want one stop prompt and the new pause kept", rt.Sent, l.State().Paused)
+	}
+	if s := screen(m); !strings.Contains(s, "stopping") {
+		t.Errorf("screen = %q, want the new pause's agent stopping", s)
+	}
+}
+
+// The pause screen scrolls when its agents do not fit: the last one is
+// reached with the keys.
+func TestThePauseScreenScrolls(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	var panels []revier.Panel
+	for i := range 30 {
+		id := fmt.Sprint(i + 1)
+		panels = append(panels, revier.Panel{ID: revier.PanelID(id), Kind: revier.PanelTool, Title: "agent busy", Command: []string{"agent"}, PID: 100 + i, Vars: map[string]string{"session": "s" + id}})
+	}
+	rt.Add("session:demo", "", panels...)
+	_, l, _, projects := pauseSurface(t)
+	m := resize(refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil), 140, 20)
+	m, cmd := press(m, "alt+p")
+	m = run(m, cmd)
+	if strings.Contains(screen(m), "demo:home:30") {
+		t.Fatalf("screen = %q, want the last agent below the body", screen(m))
+	}
+
+	m, _ = press(m, "end")
+	if s := screen(m); !strings.Contains(s, "demo:home:30") {
+		t.Errorf("screen after end = %q, want the last agent", s)
 	}
 }

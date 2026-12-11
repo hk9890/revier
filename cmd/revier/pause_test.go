@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"strings"
@@ -83,6 +84,56 @@ func TestResumeAsksTheStoppedAgentToContinue(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "asked to continue: 1 agent") || len(a.core.Ledger.State().Paused) != 0 {
 		t.Errorf("resume printed %q, paused %+v; want one agent continued and the pause empty", out.String(), a.core.Ledger.State().Paused)
+	}
+}
+
+// A continue that did not reach the agent is listed apart, with why, and
+// not as asked: the agent stays in the pause.
+func TestResumeListsAContinueThatFailedApart(t *testing.T) {
+	rt, open := pauseDesktop(t)
+	if err := pause(io.Discard, nil, open); err != nil {
+		t.Fatal(err)
+	}
+	rt.Retitle("1", "agent idle")
+	rt.SendErr, rt.SendsBeforeErr = errors.New("socket closed"), len(rt.Sent)
+	var out bytes.Buffer
+	a, _ := open(t.Context(), &out)
+	if err := cmdResume(t.Context(), a, nil); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	if got := out.String(); strings.Contains(got, "asked to continue") || !strings.Contains(got, "could not ask to continue: 1 agent") || !strings.Contains(got, "socket closed") {
+		t.Errorf("resume printed %q, want the agent under could not ask, with why", got)
+	}
+}
+
+// resume --json puts a continue that failed under failed, not continued.
+func TestResumeJSONListsAContinueThatFailedApart(t *testing.T) {
+	rt, open := pauseDesktop(t)
+	if err := pause(io.Discard, nil, open); err != nil {
+		t.Fatal(err)
+	}
+	rt.Retitle("1", "agent idle")
+	rt.SendErr, rt.SendsBeforeErr = errors.New("socket closed"), len(rt.Sent)
+	var out bytes.Buffer
+	a, _ := open(t.Context(), &out)
+	if err := cmdResume(t.Context(), a, []string{"--json"}); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	var got struct{ Continued, Failed []map[string]any }
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("resume --json printed %q: %v", out.String(), err)
+	}
+	if len(got.Continued) != 0 || len(got.Failed) != 1 || got.Failed[0]["error"] == nil {
+		t.Errorf("resume --json = %+v, want the agent under failed, with why", got)
+	}
+}
+
+// A timeout too small to be a wait is refused: it would read as none, which
+// waits for good.
+func TestPauseRefusesATimeoutBelowANanosecond(t *testing.T) {
+	_, open := pauseDesktop(t)
+	if err := pause(io.Discard, []string{"--wait", "--timeout", "1e-10"}, open); err == nil || !strings.Contains(err.Error(), "--timeout") {
+		t.Errorf("err = %v, want the timeout refused", err)
 	}
 }
 

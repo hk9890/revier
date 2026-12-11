@@ -40,21 +40,33 @@ var pauseActions = []barAction{
 
 // pauseScreen is the screen's rows, as the last pause, tend or survey left
 // them, whether a pause is out, and whether one waits for the first survey.
+// gen counts the pauses ended: a pause or a tend out when its end came
+// answers for one that ended, and stop and stopTend cancel them.
 type pauseScreen struct {
-	rows   []core.PauseRow
-	asking bool
-	wanted bool
+	rows     []core.PauseRow
+	asking   bool
+	wanted   bool
+	gen      int
+	stop     context.CancelFunc
+	stopTend context.CancelFunc
 }
 
-// pausedMsg is a pause's answer, tendedMsg a tend's.
-type pausedMsg struct{ rows []core.PauseRow }
+// pausedMsg is a pause's answer, tendedMsg a tend's, each of the pause gen.
+type pausedMsg struct {
+	rows []core.PauseRow
+	gen  int
+}
 
-type tendedMsg struct{ rows, continued []core.PauseRow }
+type tendedMsg struct {
+	rows, continued []core.PauseRow
+	gen             int
+}
 
 // openPause is alt+p: the screen, and the pause it starts.
 func (m Model) openPause() (tea.Model, tea.Cmd) {
 	m.toList()
 	m.dialog = dialogPause
+	m.body.SetYOffset(0)
 	return m.askPause()
 }
 
@@ -69,16 +81,27 @@ func (m Model) askPause() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.pause.asking, m.pause.wanted = true, false
-	c, r, life := m.core, m.local, m.life
+	ctx, cancel := context.WithTimeout(m.life, pauseWait)
+	m.pause.stop = cancel
+	c, r, gen := m.core, m.local, m.pause.gen
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(life, pauseWait)
 		defer cancel()
-		return pausedMsg{rows: c.Pause(ctx, r)}
+		return pausedMsg{rows: c.Pause(ctx, r), gen: gen}
 	}
 }
 
-// endPause forgets the pause and tells no agent.
+// endPause forgets the pause and tells no agent: one waiting for the first
+// survey is not asked, and a pause or tend out is cancelled, so it records
+// nothing more and types no prompt it has not started. Its answer is dropped,
+// and alt+p starts a new pause at once.
 func (m Model) endPause() (tea.Model, tea.Cmd) {
+	for _, stop := range []context.CancelFunc{m.pause.stop, m.pause.stopTend} {
+		if stop != nil {
+			stop()
+		}
+	}
+	m.pause.gen++
+	m.pause.asking, m.pause.wanted, m.pause.stop = false, false, nil
 	n := m.core.CancelPause()
 	m.paused, m.pause.rows = false, nil
 	m.said = fmt.Sprintf("pause ended: %s forgotten, none told", core.Count(n, "agent"))
@@ -97,13 +120,18 @@ func (m Model) pauseKeyPress(msg keyPress) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case msg.String() == "esc":
 		m.dialog = dialogNone
+	default:
+		m.scrollBody(msg)
 	}
 	return m, nil
 }
 
-// pausedAnswer takes a pause's answer.
+// pausedAnswer takes a pause's answer, and drops one of a pause that ended.
 func (m Model) pausedAnswer(msg pausedMsg) (tea.Model, tea.Cmd) {
-	m.pause.asking = false
+	if msg.gen != m.pause.gen {
+		return m, nil
+	}
+	m.pause.asking, m.pause.stop = false, nil
 	m.pause.rows = msg.rows
 	m.paused = m.paused || len(msg.rows) > 0
 	return m, nil
@@ -117,19 +145,24 @@ func (m *Model) tend(r core.Report) tea.Cmd {
 		return nil
 	}
 	m.tending = true
-	c, life := m.core, m.life
+	ctx, cancel := context.WithTimeout(m.life, pauseWait)
+	m.pause.stopTend = cancel
+	c, gen := m.core, m.pause.gen
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(life, pauseWait)
 		defer cancel()
 		rows, continued := c.Tend(ctx, r)
-		return tendedMsg{rows: rows, continued: continued}
+		return tendedMsg{rows: rows, continued: continued, gen: gen}
 	}
 }
 
 // tended takes a tend's answer, and says which agents it asked to continue,
-// and to which the message did not get through.
+// and to which the message did not get through. One of a pause that ended
+// shows nothing.
 func (m Model) tended(msg tendedMsg) (tea.Model, tea.Cmd) {
-	m.tending = false
+	m.tending, m.pause.stopTend = false, nil
+	if msg.gen != m.pause.gen {
+		return m, nil
+	}
 	m.pause.rows = msg.rows
 	var asked, failed []string
 	for _, r := range msg.continued {
@@ -207,7 +240,7 @@ func (m Model) pauseDetail() string {
 		say("Each working agent was asked to finish the step it is on and stop. Do other work meanwhile; this screen follows them.")
 	}
 	b.WriteString("\n")
-	say("stopping: still on its step. blocked: answer it, and it is asked once it works again. not asked: it started working since, and " + pauseKey + " asks it. skipped: revier cannot ask it, so stop it yourself. unknown: its state cannot be read. stopped: safe to shut down.")
+	say("stopping: still on its step. blocked: answer it, and it is asked once it works again. not asked: it started working since, or works in another panel than the one asked, and " + pauseKey + " asks it. skipped: revier cannot ask it, so stop it yourself. unknown: its state cannot be read. stopped: safe to shut down.")
 	say("After the shutdown and the restart, each agent the pause stopped is asked to continue.")
 	for _, r := range m.pause.rows {
 		if r.Err != "" {

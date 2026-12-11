@@ -58,7 +58,7 @@ const barLine = 0
 const barSeparator = "·"
 
 // buttons are the bar's buttons on the screen in view: the surface's, or the
-// sessions screen's or the remote screen's own. Every other screen has none.
+// sessions, pause or remote screen's own. Every other screen has none.
 func (m Model) buttons() []barAction {
 	switch {
 	case m.confirm != "":

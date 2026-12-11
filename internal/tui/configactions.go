@@ -188,7 +188,7 @@ func checkAction(sf surface, act config.Action, index int) error {
 		}
 	}
 	switch name, target := sf.tkeys[c]; {
-	case newKeyMap(nil).claims(c):
+	case newKeyMap(nil).reserved(c):
 		return fmt.Errorf("%s is one of revier's own keys", c)
 	case slices.Contains(queryKeys, string(c)):
 		return fmt.Errorf("%s edits the query", c)

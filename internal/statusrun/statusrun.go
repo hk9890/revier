@@ -50,9 +50,10 @@ func (s *Segment) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*s = Segment{Text: raw.Text, Level: raw.Level}
-	var v float64
-	if json.Unmarshal(raw.Value, &v) == nil && v >= 0 && v <= 1 {
-		s.Value = &v
+	// A pointer, so that null, which leaves a float64 at 0, is no value.
+	var v *float64
+	if json.Unmarshal(raw.Value, &v) == nil && v != nil && *v >= 0 && *v <= 1 {
+		s.Value = v
 	}
 	return nil
 }

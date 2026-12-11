@@ -50,6 +50,16 @@ func (m Model) helpScreenKey(msg keyPress) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Back), msg.String() == helpBarKey:
 		m.dialog = dialogNone
 		m.layout()
+	default:
+		m.scrollBody(msg)
+	}
+	return m, nil
+}
+
+// scrollBody moves a screen of text that scrolls itself by the press, when
+// it is a scroll key.
+func (m *Model) scrollBody(msg keyPress) {
+	switch {
 	case key.Matches(msg, m.keys.Up):
 		m.body.ScrollUp(1)
 	case key.Matches(msg, m.keys.Down):
@@ -63,7 +73,6 @@ func (m Model) helpScreenKey(msg keyPress) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.End):
 		m.body.GotoBottom()
 	}
-	return m, nil
 }
 
 // helpBarKey is the help button's key, named so the screen can close on it.
