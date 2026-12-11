@@ -19,16 +19,17 @@ Each section is also the text of its release on the
 - **`revier pause` lets each working agent finish its step before a
   shutdown.** It types a message into each working agent on this machine:
   finish the step, leave the work so it can continue, then stop. `--wait`
-  waits until no agent works or waits for an answer, so `revier pause --wait --timeout 1800 &&
-  revier shutdown` shuts down once every agent stopped, and exits 2 at the
-  timeout. After the restart, restore the session: each agent the pause
-  stopped is asked to continue. Run `revier resume` when you restarted with
-  no shutdown of every project. `revier pause --cancel` ends a pause and
-  tells no agent.
+  waits as long as an agent works, waits for an answer, or cannot be read or
+  asked, so `revier pause --wait --timeout 1800 && revier shutdown` shuts
+  down once every agent stopped, and exits 2 at the timeout. Stop an agent
+  the pause names `skipped` yourself. After the restart, restore the
+  session: the TUI asks each agent the pause stopped to continue. Where no
+  TUI runs, or you restarted with no shutdown of every project, run
+  `revier resume`. `revier pause --cancel` ends a pause and tells no agent.
 - **In the TUI, alt+p opens the pause screen.** It pauses the agents and
   follows each one while you do other work. alt+x on it ends the pause, and
-  alt+q shuts down once no agent works. Start fresh in the dialog after a
-  shutdown also ends a pause.
+  alt+q opens the shutdown: the screen says when no agent works any more.
+  Start fresh in the dialog after a shutdown also ends a pause.
 - **The top-bar button shows each agent state that has agents: an icon in
   the state's colour, the count and the word,** for example `1 needs you
   2 done 3 working`. With no agents it says `no agents`. It replaces the
@@ -46,9 +47,9 @@ Each section is also the text of its release on the
 - **A done agent is now green and a working agent blue in the TUI.** Before,
   done was yellow and working green. With Nerd Font glyphs, a failed agent is
   a cross, no longer a warning sign. A cache in its last 5 minutes is red but
-  no longer bold, so bold red is an agent alone, except on a 16-colour
-  terminal. A dim name is a lighter grey, easier to tell from the path under
-  it.
+  no longer bold, so it no longer reads as an agent that needs you, except
+  on a 16-colour terminal. A dim name is a lighter grey, easier to tell from
+  the path under it.
 - **The TUI's top line writes `alt+` once, in front of its buttons,** so
   `new n` means alt+n. In the popup with a trigger key that does not start
   with `alt+`, each button shows its whole key.
