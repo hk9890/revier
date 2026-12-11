@@ -6,6 +6,49 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.37.0
+
+- **Action required: run `revier setup install` again and log out and in,**
+  so the GNOME top bar gets the new button and keeps the "is ready" notices
+  off during a restore.
+- **Action required: an action in `config.toml` cannot take alt+p or alt+x
+  any more.** The TUI uses them for the pause. An action on one of these keys
+  is refused, and `revier doctor` names it: give it another key.
+- **`revier pause` lets each working agent finish its step before a
+  shutdown.** It types a message into each working agent on this machine:
+  finish the step, leave the work so it can continue, then stop. `--wait`
+  waits until no agent works, so `revier pause --wait --timeout 1800 &&
+  revier shutdown` shuts down once every agent stopped, and exits 2 at the
+  timeout. After the restart, restore the session: each agent the pause
+  stopped is asked to continue. Run `revier resume` when you restarted with
+  no shutdown of every project. `revier pause --cancel` ends a pause and
+  tells no agent.
+- **In the TUI, alt+p opens the pause screen.** It pauses the agents and
+  follows each one while you do other work. alt+x on it ends the pause, and
+  alt+q shuts down once no agent works. Start fresh in the dialog after a
+  shutdown also ends a pause.
+- **The top-bar button shows each agent state that has agents: an icon in
+  the state's colour, the count and the word,** for example `1 needs you
+  2 done 3 working`. With no agents it says `no agents`. It replaces the
+  badge and the `running` count.
+- **A `[[status]]` at `panel` can show a meter.** Print a `value` from 0 to
+  1 in a segment, and the top bar shows a bar that full after its text, in
+  the level's colour. The TUI shows the text alone.
+- **`panel_position` in `[ui]` moves the top-bar button:** `right` (the
+  default), `center-before-clock`, `center-after-clock` or `left`. It moves at
+  the next refresh.
+- **While the curtain of a full shutdown or a restore is open, and for 10
+  seconds after, GNOME shows no "is ready" notice.** Before, each window a
+  restore opened posted one.
+- **A done agent is now green, a working agent blue, and a failed agent a
+  cross,** in the TUI and in the top bar. Before, done was yellow and working
+  green.
+- **The TUI's top line writes `alt+` once, in front of its buttons,** so
+  `new n` means alt+n. In the popup with a trigger key that does not start
+  with `alt+`, each button shows its whole key.
+- **The footer of the project list says `esc quit` (`esc hide` in the popup)
+  while nothing is typed.** Before, it said `esc clear` where Esc quit.
+
 ## v0.36.0
 
 - **Action required: a probe reads a program's OSC 7501 state from
