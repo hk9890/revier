@@ -19,7 +19,7 @@ Each section is also the text of its release on the
 - **`revier pause` lets each working agent finish its step before a
   shutdown.** It types a message into each working agent on this machine:
   finish the step, leave the work so it can continue, then stop. `--wait`
-  waits until no agent works, so `revier pause --wait --timeout 1800 &&
+  waits until no agent works or waits for an answer, so `revier pause --wait --timeout 1800 &&
   revier shutdown` shuts down once every agent stopped, and exits 2 at the
   timeout. After the restart, restore the session: each agent the pause
   stopped is asked to continue. Run `revier resume` when you restarted with
@@ -34,17 +34,20 @@ Each section is also the text of its release on the
   2 done 3 working`. With no agents it says `no agents`. It replaces the
   badge and the `running` count.
 - **A `[[status]]` at `panel` can show a meter.** Print a `value` from 0 to
-  1 in a segment, and the top bar shows a bar that full after its text, in
-  the level's colour. The TUI shows the text alone.
+  1 in a segment, and the top bar shows a bar after its text, filled as far
+  as the value says, in the level's colour. The TUI shows the text alone.
 - **`panel_position` in `[ui]` moves the top-bar button:** `right` (the
   default), `center-before-clock`, `center-after-clock` or `left`. It moves at
   the next refresh.
 - **While the curtain of a full shutdown or a restore is open, and for 10
   seconds after, GNOME shows no "is ready" notice.** Before, each window a
   restore opened posted one.
-- **A done agent is now green, a working agent blue, and a failed agent a
-  cross,** in the TUI. Before, done was yellow and working green. A cache in
-  its last 5 minutes is red but no longer bold, so bold red is an agent alone.
+- **A done agent is now green and a working agent blue in the TUI.** Before,
+  done was yellow and working green. With Nerd Font glyphs, a failed agent is
+  a cross, no longer a warning sign. A cache in its last 5 minutes is red but
+  no longer bold, so bold red is an agent alone, except on a 16-colour
+  terminal. A dim name is a lighter grey, easier to tell from the path under
+  it.
 - **The TUI's top line writes `alt+` once, in front of its buttons,** so
   `new n` means alt+n. In the popup with a trigger key that does not start
   with `alt+`, each button shows its whole key.
