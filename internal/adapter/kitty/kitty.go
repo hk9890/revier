@@ -993,7 +993,7 @@ func (h *Host) active(ctx context.Context, ref revier.TargetRef) (socket string,
 // agents by. The vars become user vars of every window of the tab, which ls
 // reports back as the panel's Vars.
 //
-// The keyboard stays where it is, which is what revier.TabOpener asks.
+// The keyboard stays where it is, which is what revier.Runtime.OpenTab asks.
 // While an OS window of this kitty holds it, every launch carries
 // --keep-focus: kitty would otherwise put the keyboard in the new window when
 // the tab opens in the focused OS window. While none does, a launch moves no
@@ -1093,7 +1093,7 @@ func (h *Host) SendText(ctx context.Context, ref revier.TargetRef, panel revier.
 // ReadPanel is what one kitty window shows, with its colours (--ansi), and
 // with its scrollback when asked, on the socket of the process the instance
 // lives in. kitty writes a hyperlink as an OSC 8 beside the SGR sequences;
-// what of that is drawn is the surface's to decide (revier.PanelReader).
+// what of that is drawn is the surface's to decide (revier.Runtime.ReadPanel).
 func (h *Host) ReadPanel(ctx context.Context, ref revier.TargetRef, panel revier.PanelID, scrollback bool) (string, error) {
 	socket, _, err := parseRef(ref.ID)
 	if err != nil {

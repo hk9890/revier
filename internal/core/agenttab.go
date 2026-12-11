@@ -25,9 +25,9 @@ var (
 	// ErrNoPanel means no open target of any project holds the panel.
 	ErrNoPanel = errors.New("no open target holds panel")
 
-	// ErrNoTabsToOpen means the runtime cannot open a tab to add an agent or a
-	// shell in.
-	ErrNoTabsToOpen = errors.New("runtime has no tabs to open an agent or a shell in")
+	// ErrNoTabsToOpen means the workspace is a window of the window host, which
+	// holds no tab to add an agent or a shell in.
+	ErrNoTabsToOpen = errors.New("host has no tabs to open an agent or a shell in")
 
 	// ErrUnknownAgent means no named agent of that name is declared: by the
 	// project, or by config.toml for a key outside a workspace.
@@ -139,7 +139,7 @@ func declared(layout []revier.PanelSpec, kind revier.PanelKind) (revier.PanelSpe
 
 // agentTabs is the agent tab for each agent past the declared layout, and
 // what each agent comes to on host. A dropped agent has no tab: its
-// workspace's layout declares no agent panel, or the runtime cannot open tabs.
+// workspace's layout declares no agent panel, or the workspace is a window.
 // A launch opens the tabs and a dry run reports the outcomes, so the two
 // cannot disagree.
 //
@@ -631,7 +631,7 @@ func (c *Core) NewShell(ctx context.Context, w Workspace, dir string) error {
 }
 
 // tabRuntime is the workspace's target as a tab opens in it: the runtime that
-// holds it, which must open tabs, its rendered realization, and the layout
+// holds it, its rendered realization, and the layout
 // its agent and shell panels are read from.
 type tabRuntime struct {
 	host   revier.Host
@@ -685,7 +685,7 @@ func (c *Core) openTab(ctx context.Context, w Workspace, t tabRuntime, tab revie
 		return panel, nil
 	}
 	if err := opener.FocusPanel(ctx, w.Ref, panel); err != nil {
-		if ended(ctx, host, w.Ref, panel, tab.PanelSpecs()) {
+		if ended(ctx, c.Runtime, w.Ref, panel, tab.PanelSpecs()) {
 			return "", fmt.Errorf("%s: %s: %w", host.Name(), what, panelstart.ExitedAtOnce(tab.PanelSpecs()[0]))
 		}
 		return panel, fmt.Errorf("%s: focus the %s: %w", host.Name(), what, err)

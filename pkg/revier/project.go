@@ -157,7 +157,7 @@ type Realization struct {
 	// and reports back as Panel.Vars. No project file sets them: the core
 	// fills them, as it fills Dir, so that a panel revier opened is
 	// identified later by the mark rather than guessed at. They are what
-	// TabOpener.OpenTab takes for a tab, on the panels of the instance's
+	// Runtime.OpenTab takes for a tab, on the panels of the instance's
 	// own tab, or of the first tab it opens with.
 	// A window host has no panels and ignores them.
 	Vars map[string]string `toml:"-" json:"vars,omitempty"`
@@ -174,9 +174,9 @@ type Realization struct {
 
 	// Inside names another target of the project, and makes this one a tab
 	// of that target's instance rather than an instance of its own. Runtime
-	// realizations only, on a runtime that implements TabOpener. The tab
-	// runs Launch or holds Panels, one of the two. It is found by the
-	// target's name, which revier sets on it, so Match and Name are not used.
+	// realizations only. The tab runs Launch or holds Panels, one of the
+	// two. It is found by the target's name, which revier sets on it, so
+	// Match and Name are not used.
 	Inside TargetName `toml:"inside" json:"inside,omitempty"`
 
 	// Tabs lists, in order, the tab targets a new instance opens with. The

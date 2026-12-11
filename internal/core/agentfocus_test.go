@@ -95,9 +95,9 @@ func TestActivateAgentWaitingRefusesAnAgentThatIsGone(t *testing.T) {
 	}
 }
 
-// A runtime that cannot focus a panel still brings the user to the instance
-// the agent is in.
-func TestActivateAgentWaitingWithoutTabsFocusesTheInstance(t *testing.T) {
+// A view that cannot focus a panel still brings the user to the instance the
+// agent is in.
+func TestActivateAgentWaitingInAViewWithoutPanelFocusFocusesTheInstance(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	ref := rt.Add("session:revier", "kitty", agentPanel("2", "idle"))
 	c := &core.Core{Runtime: bareRuntime{rt}, View: bareView{rt}, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}

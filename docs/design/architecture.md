@@ -68,8 +68,8 @@ same realization's match finds.
 - **Window host** lists, opens and raises OS windows, and reports the one with
   the focus. The terminal's split leaves it as it was.
 
-Each port can also offer optional capabilities: a runtime may type into, read
-or close; a view may focus a tab; a window host may hide or place a window.
+Each port can also offer optional capabilities: a runtime may close an
+instance; a view may focus a tab; a window host may hide or place a window.
 The core detects each one, and an adapter without it loses only what it would
 have given.
 

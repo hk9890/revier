@@ -133,16 +133,21 @@ func TestSendKeysTypesNothingWhenAKeyIsUnknown(t *testing.T) {
 	}
 }
 
-func TestSendKeysNeedsARuntimeThatCanType(t *testing.T) {
+// An agent no runtime here holds is not typed into.
+func TestSendKeysNeedsTheAgentOnThisRuntime(t *testing.T) {
 	fake := hosttest.NewRuntime("rt")
 	fake.Add("session:revier", "kitty", agentPanel("1", "idle"))
-	c := &core.Core{Runtime: bareRuntime{fake}, View: bareView{fake}, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
-	a, err := c.Agent(context.Background(), prepared(t, project()), "")
+	c := &core.Core{Runtime: fake, View: fake, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
+	a, err := c.Agent(t.Context(), prepared(t, project()), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.SendKeys(context.Background(), a, []string{"esc"}, time.Millisecond); !errors.Is(err, core.ErrNoWriter) {
+	a.Ref.Host = "elsewhere"
+	if err := c.SendKeys(t.Context(), a, []string{"esc"}, time.Millisecond); !errors.Is(err, core.ErrNoWriter) {
 		t.Fatalf("err = %v, want ErrNoWriter", err)
+	}
+	if len(fake.Sent) != 0 {
+		t.Errorf("sent %+v, want nothing", fake.Sent)
 	}
 }
 

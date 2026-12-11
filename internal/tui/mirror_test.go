@@ -139,7 +139,7 @@ func TestTheWheelScrollsTheMirrorIntoTheScrollback(t *testing.T) {
 	}
 }
 
-// A runtime that cannot read a panel leaves the mirror a note, and the head
+// A panel nothing here can read leaves the mirror a note, and the head
 // stands.
 func TestAPanelThatCannotBeReadLeavesANote(t *testing.T) {
 	m, rt, _ := listedWorld(t, 160, 30,

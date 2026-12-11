@@ -50,7 +50,7 @@ func refused(p core.Project, err error) bool {
 	if p.Invalid != nil && errors.Is(err, p.Invalid) {
 		return false
 	}
-	for _, why := range []error{core.ErrNoHost, core.ErrNoTarget, core.ErrNoHome, core.ErrNoTabs, core.ErrUnraisable, core.ErrAgentElsewhere, core.ErrAgentGone, core.ErrNoAgent} {
+	for _, why := range []error{core.ErrNoHost, core.ErrNoTarget, core.ErrNoHome, core.ErrUnraisable, core.ErrAgentElsewhere, core.ErrAgentGone, core.ErrNoAgent} {
 		if errors.Is(err, why) {
 			return true
 		}
