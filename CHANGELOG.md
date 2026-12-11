@@ -13,7 +13,9 @@ Each section is also the text of its release on the
   off during a restore.
 - **Action required: an action in `config.toml` cannot take alt+p or alt+x
   any more.** The TUI uses them for the pause. An action on one of these keys
-  is refused, and `revier doctor` names it: give it another key.
+  is refused, and `revier doctor` names it: give it another key. A target
+  bound to alt+p no longer runs from the TUI, and one bound to alt+x does
+  nothing on the pause screen: give it another key too.
 - **`revier pause` lets each working agent finish its step before a
   shutdown.** It types a message into each working agent on this machine:
   finish the step, leave the work so it can continue, then stop. `--wait`
@@ -41,13 +43,14 @@ Each section is also the text of its release on the
   seconds after, GNOME shows no "is ready" notice.** Before, each window a
   restore opened posted one.
 - **A done agent is now green, a working agent blue, and a failed agent a
-  cross,** in the TUI and in the top bar. Before, done was yellow and working
-  green.
+  cross,** in the TUI. Before, done was yellow and working green. A cache in
+  its last 5 minutes is red but no longer bold, so bold red is an agent alone.
 - **The TUI's top line writes `alt+` once, in front of its buttons,** so
   `new n` means alt+n. In the popup with a trigger key that does not start
   with `alt+`, each button shows its whole key.
 - **The footer of the project list says `esc quit` (`esc hide` in the popup)
-  while nothing is typed.** Before, it said `esc clear` where Esc quit.
+  while nothing is typed, and `esc clear` while you type.** Before, it said
+  `esc clear/quit`, and Tab said `next section`; it now says `section`.
 
 ## v0.36.0
 
