@@ -10,11 +10,10 @@ Each section is also the text of its release on the
 
 - **Action required: close your editor and other windows yourself before a
   power off.** `revier shutdown`, del on a project and alt+del on a project
-  now close only what runs in the terminal: the home, its tabs and panels,
-  and the agents. The editor and every other window stay open, so
+  now close only what runs in the terminal: each workspace, its tabs, and its
+  agents. The editor and every other window stay open, so
   `revier shutdown && poweroff` no longer stops at an editor that asks about
-  unsaved work. To close one window, press del on its own row in the Targets
-  panel.
+  unsaved work. To close one window, press del on its own row in the Targets.
 - **A restore no longer waits for editor windows.** After a logout, a restore
   waited 30 seconds for each editor window that never came. A save now
   records no window, and a restore reopens none: open the editor with its key

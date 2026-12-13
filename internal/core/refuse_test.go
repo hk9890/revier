@@ -11,8 +11,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// A delete or a rename is refused while anything of the project runs here or
-// may, and goes ahead when only another host's refs name it.
+// A rename is refused while anything of the project runs here or may, and
+// goes ahead when only another host's refs name it.
 func TestRefuseChange(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Window: hosttest.New("gnome")}
 	idle := revier.ProjectView{Project: revier.Project{Name: "demo"}, Targets: []revier.TargetView{{Name: "home"}}}
