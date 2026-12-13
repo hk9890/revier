@@ -6,6 +6,21 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.38.0
+
+- **Action required: close your editor and other windows yourself before a
+  power off.** `revier shutdown`, del on a project and alt+del on a project
+  now close only what runs in the terminal: each workspace, its tabs, and its
+  agents. The editor and every other window stay open, so
+  `revier shutdown && poweroff` no longer stops at an editor that asks about
+  unsaved work. To close one window, press del on its own row in the Targets.
+- **A restore no longer waits for editor windows.** After a logout, a restore
+  waited 30 seconds for each editor window that never came. A save now
+  records no window, and a restore reopens none: open the editor with its key
+  as usual. A session saved by an older release that names a window skips it
+  with `opens a window; not restored`, and `revier state --session` names a
+  window the save left out as `a window`.
+
 ## v0.37.0
 
 - **Action required: run `revier setup install` again and log out and in,**

@@ -20,9 +20,9 @@ type Settled struct {
 	Late     []state.Launch
 }
 
-// RefuseChange refuses deleting or renaming a project with a target running
-// or a window attached to it, since its windows are found by titles its name
-// is part of. The last survey says what runs; a target that
+// RefuseChange refuses renaming a project with a target running or a window
+// attached to it, since its windows are found by titles its name is part of;
+// RefuseDelete refuses a delete. The last survey says what runs; a target that
 // landed since, or a launch whose window is still to appear, is read from
 // state, else the change would leave that window reachable by no name. An
 // attachment or a binding on a host here is alive: every settle prunes the

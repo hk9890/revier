@@ -182,6 +182,24 @@ func TestShutdownOfOneProjectKeepsWhatAnotherHolds(t *testing.T) {
 	}
 }
 
+// A window two projects match is no project's to keep open for the other: a
+// project's close leaves every window (decisions/0214), so it names no
+// holder and counts the window as left.
+func TestAProjectsCloseNamesNoHolderOfASharedWindow(t *testing.T) {
+	c, _, _, projects := openDesktop(t, revier.StatusIdle)
+	other := agentProject()
+	other.Name = "other"
+	other.Targets = other.Targets[2:3]
+	report := survey(t, c, append(projects, prepared(t, other)), nil)
+
+	if got := c.SharedWith(report, "revier"); len(got) != 0 {
+		t.Errorf("SharedWith(revier) = %v, want nothing: the editor both match is a window", got)
+	}
+	if got := c.WindowsLeft(report, "revier"); got != 1 {
+		t.Errorf("WindowsLeft(revier) = %d, want 1, the shared editor", got)
+	}
+}
+
 // An instance of the runtime attached to the project by hand closes with it;
 // an attached window is its application's and stays (decisions/0214).
 func TestShutdownClosesAnAttachedTerminalAndLeavesAnAttachedWindow(t *testing.T) {

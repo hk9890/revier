@@ -11,8 +11,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// A delete or a rename is refused while anything of the project runs here or
-// may, and goes ahead when only another host's refs name it.
+// A rename is refused while anything of the project runs here or may, and
+// goes ahead when only another host's refs name it.
 func TestRefuseChange(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Window: hosttest.New("gnome")}
 	idle := revier.ProjectView{Project: revier.Project{Name: "demo"}, Targets: []revier.TargetView{{Name: "home"}}}
@@ -75,4 +75,42 @@ func TestRefuseUnsettledRefusesADeleteForAKeptLateLaunch(t *testing.T) {
 // lateEditor is the late launches with one, of project p's editor, launched at.
 func lateEditor(p revier.ProjectName, at time.Time) []state.Launch {
 	return []state.Launch{{Project: p, Target: "editor", Class: "^code$", At: at}}
+}
+
+// A delete is refused while something of the project runs in the terminal,
+// but not for a window of it: the delete leaves the window open, as a
+// project's close does (decisions/0214).
+func TestRefuseDelete(t *testing.T) {
+	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Window: hosttest.New("gnome")}
+	view := func(host string) revier.ProjectView {
+		return revier.ProjectView{Project: revier.Project{Name: "demo"}, Targets: []revier.TargetView{{Name: "editor", Ref: revier.TargetRef{Host: host, ID: "1"}}}}
+	}
+	idle := revier.ProjectView{Project: revier.Project{Name: "demo"}, Targets: []revier.TargetView{{Name: "editor"}}}
+	bound := func(host string) map[revier.ProjectName]map[revier.TargetName]revier.TargetRef {
+		return map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"demo": {"editor": {Host: host, ID: "1"}}}
+	}
+
+	for _, tc := range []struct {
+		name    string
+		view    revier.ProjectView
+		settled core.Settled
+		want    string // "" for no refusal
+	}{
+		{"nothing runs", idle, core.Settled{Surveyed: true}, ""},
+		{"no survey yet", idle, core.Settled{}, "no survey has answered yet; wait for it before deleting demo"},
+		{"the survey saw it on the runtime", view("hc"), core.Settled{Surveyed: true}, "demo is running"},
+		{"the survey saw its window", view("gnome"), core.Settled{Surveyed: true}, ""},
+		{"state bound it on the runtime", idle, core.Settled{Surveyed: true, Bound: bound("hc")}, "demo is running"},
+		{"state bound its window", idle, core.Settled{Surveyed: true, Bound: bound("gnome")}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := c.RefuseDelete(tc.view, tc.settled)
+			switch {
+			case tc.want == "" && err != nil:
+				t.Errorf("RefuseDelete = %v, want nil", err)
+			case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+				t.Errorf("RefuseDelete = %v, want %q", err, tc.want)
+			}
+		})
+	}
 }
