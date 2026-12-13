@@ -93,43 +93,53 @@ func TestAFailedStepDoesNotStopTheRestore(t *testing.T) {
 	}
 }
 
-// A window that appears after its launch is recorded as launched before the
-// wait and landed after it, as a keypress records it.
-func TestARestoredWindowIsLaunchedThenLanded(t *testing.T) {
+// An older session can still name a window target. Its restore step says the
+// target opens a window and is not restored (decisions/0214): nothing is
+// launched, recorded or counted for it.
+func TestARestoreLaunchesNoWindowAnOlderSaveNames(t *testing.T) {
 	wm := hosttest.New("wm")
 	wm.Detached = true
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
 	s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "editor"}}}}}
 
-	out, l, _ := restoreOf(t, c, s)
-	if out[0].Ref.IsZero() {
-		t.Errorf("editor = %+v, want it bound to the window that appeared", out[0])
-	}
-	if want := []string{"launched revier/editor", "landed revier/editor"}; !slices.Equal(l.Writes, want) {
-		t.Errorf("writes = %v, want %v", l.Writes, want)
-	}
-}
-
-// A window a restore step binds is not raised: the return home is the one
-// raise a restore makes, so the desktop does not flip through every window it
-// opens. A press still raises the window it binds.
-func TestARestoreStepDoesNotRaiseTheWindowItBinds(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	home := rt.Add("session:revier", "kitty")
-	wm := hosttest.New("wm")
-	wm.Detached = true
-	c := &core.Core{Runtime: rt, View: rt, Window: wm}
-	s := session.Session{Current: "revier", Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "editor"}}}}}
-
-	out, _, back := restoreOf(t, c, s)
+	out, l, back := restoreOf(t, c, s)
 	if back != nil {
 		t.Fatalf("back = %v", back)
 	}
-	if out[0].Ref.IsZero() {
-		t.Fatalf("editor = %+v, want it bound", out[0])
+	if len(out) != 1 || out[0].Action != core.RestoreWindow || out[0].Note() != "opens a window; not restored" || !out[0].Ref.IsZero() {
+		t.Errorf("restore = %+v, want the editor stepped over as a window", out)
 	}
-	if len(wm.Focuses) != 0 {
-		t.Errorf("window focuses = %v, want none: the bound window stays where the desktop put it", wm.Focuses)
+	if len(wm.Opened) != 0 || len(l.Writes) != 0 {
+		t.Errorf("opened %v, writes %v; want no launch and nothing recorded", wm.Opened, l.Writes)
+	}
+	if opened, pending, failed := out.Counts(); opened+pending+failed != 0 {
+		t.Errorf("counts = %d, %d, %d, want none", opened, pending, failed)
+	}
+}
+
+// A window that is open at a restore is not raised, bound or launched: it
+// stays as its application left it. The return home is the one raise a
+// restore makes.
+func TestARestoreLeavesAnOpenWindowAsItIs(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	home := rt.Add("session:revier", "kitty")
+	wm := hosttest.New("wm")
+	wm.Add("revier - code", "code")
+	c := &core.Core{Runtime: rt, View: rt, Window: wm}
+	s := session.Session{Current: "revier", Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "editor"}}}}}
+
+	out, l, back := restoreOf(t, c, s)
+	if back != nil {
+		t.Fatalf("back = %v", back)
+	}
+	if len(out) != 1 || out[0].Action != core.RestoreWindow {
+		t.Fatalf("restore = %+v, want the editor stepped over as a window", out)
+	}
+	if len(wm.Focuses) != 0 || len(wm.Opened) != 0 {
+		t.Errorf("window focuses %v, opened %v; want the window left alone", wm.Focuses, wm.Opened)
+	}
+	if ref := l.State().Bound["revier"]["editor"]; !ref.IsZero() {
+		t.Errorf("editor bound to %v, want no binding", ref)
 	}
 	if n := len(rt.Focuses); n == 0 || rt.Focuses[n-1] != home {
 		t.Errorf("runtime focuses = %v, want the restore to end on home", rt.Focuses)
@@ -278,5 +288,26 @@ func TestARestoreSaysTheNamedAgentAnAgentWithNoNameCameBackAs(t *testing.T) {
 	want := []record.Outcome{{Harness: "claude", Outcome: "empty"}, {Harness: "dtop", As: "dtop", Outcome: "empty"}}
 	if steps := l.Noted(record.KindRestoreStep); len(steps) != 1 || !slices.Equal(steps[0].Agents, want) {
 		t.Errorf("restore steps = %+v, want %+v", steps, want)
+	}
+}
+
+// An older session can name a home that opens a window. The plan skips it,
+// and the return home launches it neither (decisions/0214): the restore
+// waits for no window.
+func TestTheReturnHomeLaunchesNoHomeThatOpensAWindow(t *testing.T) {
+	shortBindWait(t)
+	wm := hosttest.New("wm")
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
+	projects := []core.Project{prepared(t, revier.Project{Name: "revier", Path: "/p", Targets: []revier.Target{
+		{Name: "home", Home: true, Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}}},
+	}})}
+	s := session.Session{Current: "revier", Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "home"}}}}}
+
+	out, back := c.Restore(t.Context(), s, survey(t, c, projects, nil), projects, core.RestoreOpts{})
+	if back != nil || len(out) != 1 || out[0].Action != core.RestoreWindow {
+		t.Errorf("restore = %+v, back %v; want the home skipped as a window", out, back)
+	}
+	if len(wm.Opened) != 0 {
+		t.Errorf("window host opened %+v, want nothing", wm.Opened)
 	}
 }

@@ -133,6 +133,7 @@ func DeleteProject(ledger core.Ledger, p core.Project) error {
 	if err == nil {
 		// path is the file removed.
 		slog.Info("project deleted", "project", p.Name, "path", p.File)
+		ledger.Update(func(st *state.State) bool { st.Forget(p.Name); return true })
 	}
 	return err
 }

@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
@@ -131,11 +132,12 @@ func TestAFullShutdownThatClosedNothingStaysUp(t *testing.T) {
 	}
 }
 
-// A project shutdown of only the targets closes the project's window and
-// keeps the workspace that holds the agent.
+// A project shutdown of only the targets closes the project's target that
+// holds no agent, and keeps the workspace that holds the agent.
 func TestProjectShutdownOfOnlyTargetsKeepsTheAgent(t *testing.T) {
-	rt, wm, c, projects := world(t, 2)
-	wm.Add("editor", "code-project-01")
+	rt, _, c, projects := world(t, 2)
+	projects[1] = withNotes(projects[1])
+	notes := rt.Add("notes:project-01", "kitty")
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
 
 	m, _ = press(m, "alt+q")
@@ -149,14 +151,14 @@ func TestProjectShutdownOfOnlyTargetsKeepsTheAgent(t *testing.T) {
 	m, _ = press(m, "down")
 	m, cmd := press(m, "enter")
 	m = run(m, cmd)
-	if plan := pane(m); !strings.Contains(plan, "editor") || strings.Contains(plan, "home") {
-		t.Errorf("pane = %q, want the editor alone in the plan", plan)
+	if plan := pane(m); !strings.Contains(plan, "notes") || strings.Contains(plan, "home") {
+		t.Errorf("pane = %q, want the notes alone in the plan", plan)
 	}
 
 	m, cmd = press(m, "enter")
 	run(m, cmd)
-	if len(wm.Closed) != 1 {
-		t.Errorf("window host closed %v, want the editor", wm.Closed)
+	if !slices.Equal(rt.Closed, []revier.TargetRef{notes}) {
+		t.Errorf("runtime closed %v, want the notes", rt.Closed)
 	}
 	if left, _ := rt.Instances(t.Context()); len(left) != 1 {
 		t.Errorf("instances = %+v, want the workspace kept", left)
@@ -291,19 +293,19 @@ func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 }
 
 // The session saved before the close is the recheck's survey, not the one
-// the plan was drawn from: a window the user closed by hand while the confirm
-// was on screen is gone, and a restore must not open it again.
+// the plan was drawn from: a workspace the user closed by hand while the
+// confirm was on screen is gone, and a restore must not open it again.
 func TestTheSaveBeforeTheCloseRecordsWhatIsOpenAtTheConfirm(t *testing.T) {
-	_, wm, c, projects := world(t, 2)
+	rt, _, c, projects := world(t, 2)
 	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusIdle}
-	editor := wm.Add("editor", "code-project-00")
+	home := rt.Add("session:project-00", "kitty")
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
 	if plan := pane(m); !strings.Contains(plan, "project-00") {
-		t.Fatalf("pane = %q, want project-00's editor in the plan", plan)
+		t.Fatalf("pane = %q, want project-00's home in the plan", plan)
 	}
 
-	wm.Remove(editor)
+	rt.Remove(home)
 	m, cmd := press(m, "enter")
 	run(m, cmd)
 
@@ -312,7 +314,7 @@ func TestTheSaveBeforeTheCloseRecordsWhatIsOpenAtTheConfirm(t *testing.T) {
 		t.Fatalf("sessions = %+v, %v; want the one saved before the close", all, err)
 	}
 	if names := savedProjects(all[0]); !slices.Equal(names, []revier.ProjectName{"project-01"}) {
-		t.Errorf("saved projects = %v, want project-01 alone: the editor was closed by hand", names)
+		t.Errorf("saved projects = %v, want project-01 alone: its home was closed by hand", names)
 	}
 }
 
@@ -320,15 +322,15 @@ func TestTheSaveBeforeTheCloseRecordsWhatIsOpenAtTheConfirm(t *testing.T) {
 // other close: forcing says not to refuse, not to work from the listing the
 // plan was drawn from.
 func TestTheForcedConfirmSavesWhatIsOpenAtTheConfirm(t *testing.T) {
-	_, wm, c, projects := world(t, 2)
-	editor := wm.Add("editor", "code-project-00")
+	rt, _, c, projects := world(t, 2)
+	home := rt.Add("session:project-00", "kitty")
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 agent waiting for you") || !strings.Contains(body, "Shut down anyway") {
 		t.Fatalf("rows = %q, want the busy agent named, so the confirm is the force", body)
 	}
 
-	wm.Remove(editor)
+	rt.Remove(home)
 	m, cmd := press(m, "enter")
 	run(m, cmd)
 
@@ -337,8 +339,17 @@ func TestTheForcedConfirmSavesWhatIsOpenAtTheConfirm(t *testing.T) {
 		t.Fatalf("sessions = %+v, %v; want the one saved before the forced close", all, err)
 	}
 	if names := savedProjects(all[0]); !slices.Equal(names, []revier.ProjectName{"project-01"}) {
-		t.Errorf("saved projects = %v, want project-01 alone: the editor was closed by hand", names)
+		t.Errorf("saved projects = %v, want project-01 alone: its home was closed by hand", names)
 	}
+}
+
+// withNotes is p with a notes target of the runtime, which holds no agent,
+// on the instance "notes:<project>".
+func withNotes(p core.Project) core.Project {
+	raw := p.Project
+	raw.Targets = append(slices.Clone(raw.Targets), revier.Target{Name: "notes", Key: "ctrl-shift-n", Runtime: &revier.Realization{
+		Name: "notes:" + string(raw.Name), Launch: []string{"less"}, Match: revier.Match{Title: "^notes:" + string(raw.Name) + "$"}}})
+	return core.PrepareProject(raw)
 }
 
 // savedProjects names the projects a session recorded.
@@ -419,8 +430,7 @@ func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 // says what Enter does on each step: next on a choice, confirm on the plan,
 // and on the result nothing, since nothing is left to choose.
 func TestTheShutdownWizardAsksInWordsAndItsFooterFollowsTheStep(t *testing.T) {
-	_, wm, c, projects := world(t, 2)
-	wm.Add("editor", "code-project-01")
+	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
 
 	m, _ = press(m, "alt+q")

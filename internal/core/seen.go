@@ -47,12 +47,13 @@ func (c *Core) SeenHere(r Report, attached map[revier.ProjectName][]revier.Targe
 			t, _ := v.Project.Target(tv.Name)
 			add(record.Target{
 				Project: v.Project.Name, Target: tv.Name, Host: tv.Ref.Host, Ref: tv.Ref.ID, Attached: tv.Attached,
-				Tab: tabTarget(t) && (panelTab(v.Project, t) || listedTab(v.Project, t)),
+				Tab:    tabTarget(t) && (panelTab(v.Project, t) || listedTab(v.Project, t)),
+				Window: !c.onRuntime(tv.Ref),
 			})
 		}
 		for _, ref := range attached[v.Project.Name] {
 			if _, ok := listed[key(ref)]; ok {
-				add(record.Target{Project: v.Project.Name, Host: ref.Host, Ref: ref.ID, Attached: true})
+				add(record.Target{Project: v.Project.Name, Host: ref.Host, Ref: ref.ID, Attached: true, Window: !c.onRuntime(ref)})
 			}
 		}
 		if v.Project.Remote == nil {

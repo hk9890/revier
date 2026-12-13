@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -68,23 +69,23 @@ var ctrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 // surface stays up to say what closed, what the wait still found open, and
 // what was not reached. The full shutdown the save recorded is taken back.
 func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
-	rt, wm, c, projects := world(t, 2)
-	ref := wm.Add("editor", "code-project-00")
-	wm.Refuses = map[string]bool{ref.ID: true}
-	editor := newHeld()
-	wm.OnClose = func(revier.TargetRef) { editor.hold() }
+	rt, _, c, projects := world(t, 2)
+	ref := rt.Add("session:project-00", "kitty")
+	rt.Refuses = map[string]bool{ref.ID: true}
+	first := newHeld()
+	rt.OnClose = func(revier.TargetRef) { first.hold() }
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
 
 	m, cmd := press(m, "enter")
 	answer, wait := walkInBackground(t, cmd)
-	<-editor.entered
+	<-first.entered
 	if shutDownOnRecord(t, root) == nil {
 		t.Error("no shutdown on record when the first close ran, want it written after the save")
 	}
-	// The recheck, the save, and the editor's close begun.
+	// The recheck, the save, and project-00's close begun.
 	m = readReports(t, m, wait, 3)
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "closing 1 of 2: editor") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "closing 1 of 2: home") {
 		t.Errorf("rows = %q, want the step that runs named", body)
 	}
 	if p := pane(m); !strings.Contains(p, "Closing") || !strings.Contains(p, "closing") || !strings.Contains(p, "1 step to go") {
@@ -101,7 +102,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Error("a click while the shutdown runs did something, want it held")
 	}
 	rt.SetInstancesErr(errors.New("kitty went away"))
-	if foot := footer(survey(m)); !strings.Contains(foot, "closing 1 of 2: editor") || !strings.Contains(foot, "ctrl+c cancels") {
+	if foot := footer(survey(m)); !strings.Contains(foot, "closing 1 of 2: home") || !strings.Contains(foot, "ctrl+c cancels") {
 		t.Errorf("footer after a survey failed = %q, want the walk and its cancel kept", foot)
 	}
 	rt.SetInstancesErr(nil)
@@ -121,13 +122,13 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	if sd := shutDownOnRecord(t, root); sd != nil {
 		t.Errorf("shutdown on record = %+v as the second ctrl+c quits, want it taken back", sd)
 	}
-	close(editor.release)
+	close(first.release)
 	m, _ = update(m, <-answer)
 
 	if sd := shutDownOnRecord(t, root); sd != nil {
 		t.Errorf("shutdown on record = %+v after the cancel, want it taken back", sd)
 	}
-	if len(rt.Closed) != 0 {
+	if !slices.Equal(rt.Closed, []revier.TargetRef{ref}) {
 		t.Errorf("runtime closed %v, want project-01's home not reached after the cancel", rt.Closed)
 	}
 	body := strings.Join(rows(m), "\n")
@@ -136,7 +137,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 			t.Errorf("rows lack %q:\n%s", want, body)
 		}
 	}
-	if p := pane(m); !strings.Contains(p, "Closed") || !strings.Contains(p, "editor") {
+	if p := pane(m); !strings.Contains(p, "Closed") || !strings.Contains(p, "project-00") {
 		t.Errorf("pane = %q, want the step that closed", p)
 	}
 	m, _ = press(m, "esc")
@@ -152,11 +153,11 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 // and before the record is taken back, which can wait on the state's lock. A
 // quit with no walk running leaves a command that runs to complete.
 func TestOnlyASecondCtrlCOnAHungStepEndsItsCommand(t *testing.T) {
-	_, wm, c, projects := world(t, 2)
-	ref := wm.Add("editor", "code-project-00")
-	wm.Refuses = map[string]bool{ref.ID: true}
-	editor := newHeld()
-	wm.OnClose = func(revier.TargetRef) { editor.hold() }
+	rt, _, c, projects := world(t, 2)
+	ref := rt.Add("session:project-00", "kitty")
+	rt.Refuses = map[string]bool{ref.ID: true}
+	first := newHeld()
+	rt.OnClose = func(revier.TargetRef) { first.hold() }
 	root := stateWith(t, nil)
 	ended := 0
 	var onRecord *state.ShutDown
@@ -179,7 +180,7 @@ func TestOnlyASecondCtrlCOnAHungStepEndsItsCommand(t *testing.T) {
 	m := fullShutdownPlanned(t, c, projects, root).WithHungEnd(end)
 	m, cmd := press(m, "enter")
 	answer, _ := walkInBackground(t, cmd)
-	<-editor.entered
+	<-first.entered
 	m, _ = send(m, ctrlC)
 	if ended != 0 {
 		t.Fatal("the first ctrl+c ended the commands, want the step left to finish")
@@ -193,15 +194,15 @@ func TestOnlyASecondCtrlCOnAHungStepEndsItsCommand(t *testing.T) {
 	if onRecord == nil {
 		t.Error("the commands were ended after the record was taken back, want before")
 	}
-	close(editor.release)
+	close(first.release)
 	<-answer
 }
 
 // A second ctrl+c before the shutdown wrote its record quits and takes
 // nothing back: the record of an earlier full shutdown stays.
 func TestASecondCtrlCBeforeTheRecordKeepsAnEarlierOne(t *testing.T) {
-	rt, wm, c, projects := world(t, 2)
-	wm.Add("editor", "code-project-00")
+	rt, _, c, projects := world(t, 2)
+	rt.Add("session:project-00", "kitty")
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
 	st, err := state.Load(root)
@@ -235,8 +236,8 @@ func TestASecondCtrlCBeforeTheRecordKeepsAnEarlierOne(t *testing.T) {
 // A second ctrl+c once the walk walked every step keeps the record, however
 // few of the walk's reports the surface has read.
 func TestASecondCtrlCAfterEveryStepKeepsTheRecord(t *testing.T) {
-	_, wm, c, projects := world(t, 2)
-	wm.Add("editor", "code-project-00")
+	rt, _, c, projects := world(t, 2)
+	rt.Add("session:project-00", "kitty")
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
 
@@ -257,9 +258,11 @@ func TestASecondCtrlCAfterEveryStepKeepsTheRecord(t *testing.T) {
 // and it ends on the project list with the footer saying the rest was not
 // reached.
 func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
-	rt, wm, c, projects := world(t, 2)
+	rt, _, c, projects := world(t, 3)
 	root := stateWith(t, nil)
-	saved(t, root, "work", 10, session.Project{Name: "project-00", Targets: []session.Target{{Name: "home"}, {Name: "editor"}}})
+	saved(t, root, "work", 10,
+		session.Project{Name: "project-00", Targets: []session.Target{{Name: "home"}}},
+		session.Project{Name: "project-01", Targets: []session.Target{{Name: "home"}}})
 	home := newHeld()
 	rt.OnOpen = func(revier.Realization) { home.hold() }
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
@@ -293,8 +296,8 @@ func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	close(home.release)
 	m, _ = update(m, <-answer)
 
-	if len(wm.Opened) != 0 {
-		t.Errorf("window host opened %+v, want the editor not reached after the cancel", wm.Opened)
+	if len(rt.Opened) != 1 {
+		t.Errorf("runtime opened %+v, want project-01's home not reached after the cancel", rt.Opened)
 	}
 	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the project list once the restore ended", bar)
@@ -307,51 +310,54 @@ func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 // A restore cancelled during its last target reports every target as it came
 // and the return home as cancelled, not a target as not opened.
 func TestARestoreCancelledOnItsLastTargetCancelsTheReturnHomeAlone(t *testing.T) {
-	_, wm, c, projects := world(t, 2)
+	rt, _, c, projects := world(t, 3)
 	root := stateWith(t, nil)
 	if _, _, err := session.Save(root, session.Session{
 		Current: "project-00", At: time.Date(2026, 9, 15, 18, 10, 0, 0, time.Local),
-		Projects: []session.Project{{Name: "project-00", Targets: []session.Target{{Name: "home"}, {Name: "editor"}}}},
+		Projects: []session.Project{
+			{Name: "project-00", Targets: []session.Target{{Name: "home"}}},
+			{Name: "project-01", Targets: []session.Target{{Name: "home"}}},
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	editor := newHeld()
-	wm.OnOpen = func(revier.Realization) { editor.hold() }
+	last := newHeld()
+	rt.OnOpen = holdOpenOf("session:project-01", last)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := press(m, "enter")
 	answer, wait := walkInBackground(t, cmd)
-	<-editor.entered
-	// home before and after, and the editor begun.
+	<-last.entered
+	// project-00 before and after, and project-01 begun.
 	m = readReports(t, m, wait, 3)
 	m, _ = send(m, ctrlC)
-	close(editor.release)
+	close(last.release)
 	m, _ = update(m, <-answer)
 
 	if foot := footer(m); !strings.Contains(foot, "return home cancelled") || strings.Contains(foot, "not reached") {
 		t.Errorf("footer = %q, want the return home cancelled and no target left", foot)
 	}
-	if len(wm.Opened) != 1 {
-		t.Errorf("window host opened %+v, want the editor", wm.Opened)
+	if len(rt.Opened) != 2 {
+		t.Errorf("runtime opened %+v, want both homes", rt.Opened)
 	}
 }
 
 // A shutdown cancelled during its first step counts the step it never
 // reached as still open and lists it, and its footer keeps the keys.
 func TestACancelledShutdownCountsTheStepsNotReachedAsOpen(t *testing.T) {
-	_, wm, c, projects := world(t, 2)
-	wm.Add("editor", "code-project-00")
-	editor := newHeld()
-	wm.OnClose = func(revier.TargetRef) { editor.hold() }
+	rt, _, c, projects := world(t, 2)
+	rt.Add("session:project-00", "kitty")
+	first := newHeld()
+	rt.OnClose = func(revier.TargetRef) { first.hold() }
 	m := fullShutdownPlanned(t, c, projects, stateWith(t, nil))
 
 	m, cmd := press(m, "enter")
 	answer, wait := walkInBackground(t, cmd)
-	<-editor.entered
+	<-first.entered
 	m = readReports(t, m, wait, 3)
 	m, _ = send(m, ctrlC)
-	close(editor.release)
+	close(first.release)
 	m, _ = update(m, <-answer)
 
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "closed 1, 1 still open") {
@@ -370,8 +376,8 @@ func TestACancelledShutdownCountsTheStepsNotReachedAsOpen(t *testing.T) {
 // step closed before the wait has found it gone. The result then says the
 // shutdown is complete and safe to leave.
 func TestAShutdownWaitingForWhatItClosedSaysSo(t *testing.T) {
-	_, wm, c, projects := world(t, 2)
-	wm.Add("editor", "code-project-00")
+	rt, _, c, projects := world(t, 2)
+	rt.Add("session:project-00", "kitty")
 	m := fullShutdownPlanned(t, c, projects, stateWith(t, nil))
 
 	m, cmd := press(m, "enter")
@@ -402,17 +408,22 @@ func TestAShutdownWaitingForWhatItClosedSaysSo(t *testing.T) {
 // record, its result says nothing was left, and the surface quits as after
 // one nobody cancelled.
 func TestAShutdownCancelledDuringItsLastCloseQuitsAsAFullOne(t *testing.T) {
-	rt, wm, c, projects := world(t, 2)
-	wm.Add("editor", "code-project-00")
+	rt, _, c, projects := world(t, 2)
+	rt.Add("session:project-00", "kitty")
 	home := newHeld()
-	rt.OnClose = func(revier.TargetRef) { home.hold() }
+	rt.OnClose = func(ref revier.TargetRef) {
+		if ref.Title == "session:project-01" {
+			home.hold()
+		}
+	}
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
 
 	m, cmd := press(m, "enter")
 	answer, wait := walkInBackground(t, cmd)
 	<-home.entered
-	// The recheck, the save, the editor before and after, and the home begun.
+	// The recheck, the save, project-00 before and after, and project-01
+	// begun.
 	m = readReports(t, m, wait, 5)
 	m, _ = send(m, ctrlC)
 	close(home.release)
@@ -458,9 +469,8 @@ func TestADelCancelledDuringItsLastCloseLeavesNoStep(t *testing.T) {
 // A step that did not close is said on the result's rows, and the footer
 // keeps the result's keys.
 func TestAShutdownStepThatDidNotCloseIsSaidOnTheResult(t *testing.T) {
-	_, wm, c, projects := world(t, 2)
-	wm.Add("editor", "code-project-01")
-	wm.CloseErr = errors.New("window refused")
+	rt, _, c, projects := world(t, 2)
+	rt.CloseErr = errors.New("kitty refused")
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
 	// A project shutdown of project-01, all of it: it stays up to say what
 	// came of it.
@@ -484,20 +494,20 @@ func TestAShutdownStepThatDidNotCloseIsSaidOnTheResult(t *testing.T) {
 // While a restore runs, a target it opened and an agent it started carry no
 // state: the survey they would be read from is older than the step.
 func TestARestoreInProgressClaimsNoStateItHasNotRead(t *testing.T) {
-	_, wm, c, projects := world(t, 2)
+	rt, _, c, projects := world(t, 3)
 	root := stateWith(t, nil)
-	saved(t, root, "work", 10, session.Project{Name: "project-00", Targets: []session.Target{
-		{Name: "home", Agents: []session.Agent{{Harness: "claude"}}}, {Name: "editor"},
-	}})
-	editor := newHeld()
-	wm.OnOpen = func(revier.Realization) { editor.hold() }
+	saved(t, root, "work", 10,
+		session.Project{Name: "project-00", Targets: []session.Target{{Name: "home", Agents: []session.Agent{{Harness: "claude"}}}}},
+		session.Project{Name: "project-01", Targets: []session.Target{{Name: "home"}}})
+	last := newHeld()
+	rt.OnOpen = holdOpenOf("session:project-01", last)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := press(m, "enter")
 	answer, wait := walkInBackground(t, cmd)
-	<-editor.entered
-	// home before and after, and the editor begun.
+	<-last.entered
+	// project-00 before and after, and project-01 begun.
 	m = readReports(t, m, wait, 3)
 	p := pane(m)
 	if !strings.Contains(p, "opened") || !strings.Contains(p, "claude") {
@@ -506,6 +516,16 @@ func TestARestoreInProgressClaimsNoStateItHasNotRead(t *testing.T) {
 	if strings.Contains(p, "stopped") {
 		t.Errorf("pane = %q, want no state read off the survey before the restore", p)
 	}
-	close(editor.release)
+	close(last.release)
 	<-answer
+}
+
+// holdOpenOf holds the open of the instance named name, and passes every
+// other open.
+func holdOpenOf(name string, h *held) func(revier.Realization) {
+	return func(r revier.Realization) {
+		if r.Name == name {
+			h.hold()
+		}
+	}
 }

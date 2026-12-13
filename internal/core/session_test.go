@@ -51,6 +51,32 @@ func TestSessionRecordsOnlyWhatIsOpen(t *testing.T) {
 	}
 }
 
+// A save records the runtime targets alone. An open editor window is its
+// application's to bring back, so the save leaves it out (decisions/0214).
+func TestASaveRecordsHomeAndNotTheOpenEditorWindow(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:revier", "kitty")
+	wm := hosttest.New("wm")
+	wm.Add("revier - code", "code")
+	c := &core.Core{Runtime: rt, View: rt, Window: wm}
+
+	report := c.Survey(t.Context(), []core.Project{prepared(t, agentProject())})
+	s, gaps := c.Session(t.Context(), report)
+	if len(s.Projects) != 1 {
+		t.Fatalf("Projects = %+v, want one", s.Projects)
+	}
+	var names []revier.TargetName
+	for _, tv := range s.Projects[0].Targets {
+		names = append(names, tv.Name)
+	}
+	if !slices.Equal(names, []revier.TargetName{"home"}) {
+		t.Errorf("targets = %v, want home alone and not the editor", names)
+	}
+	if notes := gaps.Notes(); len(notes) != 0 {
+		t.Errorf("gaps = %q, want none: a window left out is no gap", notes)
+	}
+}
+
 // Every agent is recorded in the order the runtime lists it, the one with no
 // conversation too: the order is what a restore lays agents out by, and one
 // left out would move every agent after it.

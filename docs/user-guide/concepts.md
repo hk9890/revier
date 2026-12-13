@@ -99,7 +99,9 @@ Start from what one press of the key should do.
 
 **Use a window or runtime part** when the program makes its own window or tab
 for this project. revier finds it, raises it, or launches it and waits for it.
-These targets are saved and restored with a session.
+A session saves and restores what runs in the terminal. A shutdown or the
+close of a project leaves a window open, and a restore does not reopen it:
+press its key.
 
 **Use a command part** when no new window appears.
 [Command targets](configuration.md#command-targets) says what your command

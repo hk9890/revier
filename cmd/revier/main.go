@@ -133,8 +133,8 @@ usage:
                                 before an end with no shutdown
   revier session list [--json]  the saved sessions, newest first
   revier shutdown [project] [--agents | --targets] [--force] [--no-session-save] [--dry-run]
-                                save the session when it changed, then close every
-                                open target and agent, or one project's; --agents
+                                save the session when it changed, then close what
+                                runs in the terminal, or one project's; --agents
                                 closes only the agents, --targets only what holds
                                 no agent; refuses while an agent is busy unless
                                 --force

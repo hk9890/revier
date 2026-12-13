@@ -133,6 +133,7 @@ type Line struct {
 	Target   revier.TargetName  `json:"target,omitempty"`
 	Attached bool               `json:"attached,omitempty"`
 	Tab      bool               `json:"tab,omitempty"`
+	Window   bool               `json:"window,omitempty"`
 	Panel    revier.PanelID     `json:"panel,omitempty"`
 	Harness  string             `json:"harness,omitempty"`
 	Session  revier.SessionID   `json:"session,omitempty"`
@@ -204,6 +205,8 @@ type Instance struct {
 // Target is a target open on an instance, or an instance attached to a
 // project by hand, which has no target name. Tab is a tab target that comes
 // back with the instance that holds it, so a save records no step for it.
+// Window is an instance of a host other than the runtime, which a save
+// records no step for either (decisions/0214).
 type Target struct {
 	Project  revier.ProjectName `json:"project,omitempty"`
 	Target   revier.TargetName  `json:"target,omitempty"`
@@ -211,6 +214,7 @@ type Target struct {
 	Ref      string             `json:"ref"`
 	Attached bool               `json:"attached,omitempty"`
 	Tab      bool               `json:"tab,omitempty"`
+	Window   bool               `json:"window,omitempty"`
 }
 
 // Agent is an agent in a panel of an instance. Agent is the named agent the

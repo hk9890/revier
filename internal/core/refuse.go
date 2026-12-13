@@ -48,6 +48,37 @@ func (c *Core) RefuseChange(v revier.ProjectView, s Settled, doing string) error
 	return nil
 }
 
+// RefuseDelete refuses deleting a project as RefuseChange refuses a change,
+// but counts only what runs on the runtime. A window of the project is its
+// application's: the delete leaves it open, as a project's close does
+// (decisions/0214).
+func (c *Core) RefuseDelete(v revier.ProjectView, s Settled) error {
+	name := v.Project.Name
+	if !s.Surveyed {
+		return fmt.Errorf("no survey has answered yet; wait for it before deleting %s", name)
+	}
+	if c.runtimeHere(v, s.Bound[name]) {
+		return fmt.Errorf("%s is running; close its targets before deleting it", name)
+	}
+	return RefuseUnsettled(v, s, "deleting")
+}
+
+// runtimeHere reports a target of the project open on the runtime, by the
+// last survey or by a binding settled since.
+func (c *Core) runtimeHere(v revier.ProjectView, bound map[revier.TargetName]revier.TargetRef) bool {
+	for _, t := range v.Targets {
+		if !t.Ref.IsZero() && c.onRuntime(t.Ref) {
+			return true
+		}
+	}
+	for _, ref := range bound {
+		if c.onRuntime(ref) {
+			return true
+		}
+	}
+	return false
+}
+
 // RefuseUnsettled refuses the change while what of the project runs is not
 // known: a target whose host could not list may be running, and the launch on
 // record, or a late launch while it is kept (decisions/0208), may be the

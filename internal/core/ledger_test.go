@@ -242,3 +242,21 @@ func TestAnOpenEndsTheShutdownOnRecordAndASettleDoesNot(t *testing.T) {
 		t.Errorf("shutdown on record = %+v after an open, want none", st.ShutDown)
 	}
 }
+
+// A press that raises a window a shutdown left open opens nothing, so the
+// shutdown stays on record and the next start still offers the restore
+// (decisions/0214).
+func TestARaiseOfAWindowTheShutdownLeftKeepsItOnRecord(t *testing.T) {
+	l := &hosttest.FakeLedger{}
+	l.Stored.MarkShutDown(time.Now(), "s1")
+	wm := hosttest.New("wm")
+	wm.Add("revier - code", "code")
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: l}
+
+	if _, res, err := c.ActivateWaiting(t.Context(), prepared(t, project()), "editor", nil); err != nil || res.Launched {
+		t.Fatalf("ActivateWaiting = %+v, %v; want the open editor raised", res, err)
+	}
+	if st := l.State(); st.ShutDown == nil || st.Bound["revier"]["editor"].IsZero() {
+		t.Errorf("state = %+v, want the shutdown kept and the editor bound", st)
+	}
+}

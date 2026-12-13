@@ -38,6 +38,12 @@ const (
 	// when the session was saved, and a run is no open, so nothing restores
 	// it.
 	RestoreCommand
+	// RestoreWindow is a target that opens a window: its application keeps
+	// its windows, and a press of its key reaches one, so nothing restores it
+	// (decisions/0214). A save records no window, so a step of it comes from
+	// an older session, or from a target with both parts that resolves to its
+	// window now.
+	RestoreWindow
 )
 
 var restoreNames = map[RestoreAction]string{
@@ -48,6 +54,7 @@ var restoreNames = map[RestoreAction]string{
 	RestoreNoHost:    "no host for it here",
 	RestoreRefused:   "refused by its project file; see revier doctor",
 	RestoreCommand:   "runs a command; not restored",
+	RestoreWindow:    "opens a window; not restored",
 }
 
 func (a RestoreAction) String() string { return restoreNames[a] }
@@ -351,12 +358,13 @@ func (c *Core) sessionOf(r Report, there map[revier.ProjectName]map[revier.Panel
 		var targets, tabs []session.Target
 		for _, tv := range v.Targets {
 			// An attached instance has no name and no key, and so no way
-			// back. A target with no live ref was not open.
+			// back. A target with no live ref was not open, and a window is
+			// its application's to bring back (decisions/0214).
 			if tv.Attached {
 				gaps.Attached++
 				continue
 			}
-			if tv.Name == "" || tv.Ref.IsZero() {
+			if tv.Name == "" || tv.Ref.IsZero() || !c.onRuntime(tv.Ref) {
 				continue
 			}
 			inst, listed := byRef[key(tv.Ref)]
@@ -615,6 +623,8 @@ func (c *Core) RestorePlan(s session.Session, r Report) []RestoreStep {
 					step.Action = RestoreNoTarget
 				case tv.Command:
 					step.Action = RestoreCommand
+				case tv.Available && !c.runsOnRuntime(tv.Host):
+					step.Action = RestoreWindow
 				case v.Invalid != "" || tv.Reason != "":
 					step.Action = RestoreRefused
 				case !tv.Available:

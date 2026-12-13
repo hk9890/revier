@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -172,24 +173,52 @@ func TestDeleteClosesARunningProjectFirst(t *testing.T) {
 	}
 }
 
-// A window attached to the project closes with it before the delete.
-func TestDeleteClosesAnAttachedWindowFirst(t *testing.T) {
+// A delete closes what runs of the project in the terminal, as del does, and
+// leaves its window open (decisions/0214); then the file goes.
+func TestDeleteClosesTheWorkspaceAndLeavesTheWindow(t *testing.T) {
 	wm := hosttest.New("wm")
 	ref := wm.Add("Pull requests", "chromium")
 	projects, dir := onDisk(t, []string{"alpha"}, nil, nil)
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
+	rt := hosttest.NewRuntime("rt")
+	home := rt.Add("session:alpha", "kitty")
+	c := &core.Core{Runtime: rt, View: rt, Window: wm}
 	root := stateWith(t, map[revier.ProjectName][]revier.TargetRef{"alpha": {ref}})
 	m := resize(refreshed(t, c, projects, root, nil), 120, 20)
 
 	m, cmd := press(m, "alt+delete")
 	m = run(m, cmd)
 	m, cmd = press(m, "enter")
-	run(m, cmd)
-	if len(wm.Closed) != 1 || wm.Closed[0] != ref {
-		t.Errorf("window host closed %v, want the attached window", wm.Closed)
+	m = run(m, cmd)
+	if !slices.Equal(rt.Closed, []revier.TargetRef{home}) || len(wm.Closed) != 0 {
+		t.Errorf("closed instances %v and windows %v, want the workspace alone", rt.Closed, wm.Closed)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "alpha.toml")); !os.IsNotExist(err) {
-		t.Errorf("alpha.toml is still there: %v", err)
+		t.Errorf("alpha.toml is still there: %v; footer %q", err, footer(m))
+	}
+}
+
+// A delete of a project whose only open thing is a window asks, closes
+// nothing, and removes the file: the window stays open (decisions/0214).
+func TestDeleteLeavesAnAttachedWindowOpenAndRemovesTheFile(t *testing.T) {
+	wm := hosttest.New("wm")
+	ref := wm.Add("Pull requests", "chromium")
+	projects, dir := onDisk(t, []string{"alpha"}, nil, nil)
+	rt := hosttest.NewRuntime("rt")
+	c := &core.Core{Runtime: rt, Window: wm}
+	root := stateWith(t, map[revier.ProjectName][]revier.TargetRef{"alpha": {ref}})
+	m := resize(refreshed(t, c, projects, root, nil), 120, 20)
+
+	m, cmd := press(m, "alt+delete")
+	m = run(m, cmd)
+	if f := footer(m); !strings.Contains(f, "delete alpha?") {
+		t.Fatalf("footer = %q, want the question", f)
+	}
+	m, _ = press(m, "y")
+	if len(wm.Closed) != 0 || len(rt.Closed) != 0 {
+		t.Errorf("closed windows %v and instances %v, want nothing", wm.Closed, rt.Closed)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "alpha.toml")); !os.IsNotExist(err) {
+		t.Errorf("alpha.toml is still there: %v; footer %q", err, footer(m))
 	}
 }
 

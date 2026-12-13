@@ -134,8 +134,15 @@ func TestCreateLinkRenameDeleteAreRecorded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	editor := revier.TargetRef{Host: "gnome", ID: "7"}
+	l.Update(func(st *state.State) bool { st.Landed("dm", "editor", editor); st.Attach("dm", editor); return true })
 	if err := app.DeleteProject(l, renamed); err != nil {
 		t.Fatal(err)
+	}
+	// The editor window the delete left open is no binding or attachment of
+	// a project made later under the same name (decisions/0214).
+	if st := l.State(); st.Bound["dm"] != nil || st.Attached["dm"] != nil {
+		t.Errorf("state after the delete = bound %v, attached %v; want nothing of dm", st.Bound, st.Attached)
 	}
 	if _, err := os.Stat(renamed.File); !os.IsNotExist(err) {
 		t.Errorf("project file: %v, want it removed", err)

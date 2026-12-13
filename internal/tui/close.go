@@ -34,6 +34,7 @@ type closePlannedMsg struct {
 	projects []core.Project // what the survey covered, for the recheck inside the close
 	plan     []core.CloseStep
 	shared   []revier.ProjectName // what holds the open targets a project's close leaves open
+	windows  int                  // the open windows a project's close leaves to their applications
 	raises   int                  // Model.raises at the press
 }
 
@@ -118,6 +119,7 @@ func (m Model) closeRow(project revier.ProjectName, row core.CloseRow, label str
 	return m, func() tea.Msg {
 		asked.plan = surveyPlan(c, projects, project, func(r core.Report) []core.CloseStep {
 			if whole {
+				asked.windows = c.WindowsLeft(r, project)
 				asked.shared = c.SharedWith(r, project)
 				return c.ShutdownPlan(r, project, core.ShutdownAll)
 			}
@@ -138,8 +140,9 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if len(msg.plan) == 0 && msg.drop {
-		// Nothing of it closes here: it closed since the last survey, or
-		// another project holds what is open of it too. The delete is asked
+		// Nothing of it closes here: it closed since the last survey,
+		// another project holds what is open of it too, or only windows of
+		// it are open, which the delete leaves (decisions/0214). The delete is asked
 		// as for what is not open, and checked again on the answer.
 		m.confirm, m.ctarget = msg.project, msg.row.Target
 		return m, nil
@@ -154,6 +157,14 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		// holders in by. No ERROR line is written.
 		slog.Info("close: held open", "project", msg.project, "by", holders)
 		m.err = fmt.Errorf("%s: what is open of it stays open for %s", msg.label, strings.Join(holders, ", "))
+		return m, nil
+	}
+	if len(msg.plan) == 0 && msg.windows > 0 {
+		// What is open of the project is windows, which its close leaves to
+		// their applications (decisions/0214): a normal outcome, with the INFO
+		// line "close: windows left" and project and windows.
+		slog.Info("close: windows left", "project", msg.project, "windows", msg.windows)
+		m.said = msg.label + ": only windows are open, and a project's close leaves them; del on a window's row closes it"
 		return m, nil
 	}
 	if len(msg.plan) == 0 {
@@ -186,7 +197,7 @@ func (m Model) deletable(project revier.ProjectName) bool {
 		return false
 	}
 	i := slices.IndexFunc(m.views, func(v revier.ProjectView) bool { return v.Project.Name == project })
-	return i >= 0 && m.refuseRunning(m.views[i], "deleting") == nil
+	return i >= 0 && m.refuseDelete(m.views[i]) == nil
 }
 
 // confirms reports a close to ask about first: a delete, a project, a target

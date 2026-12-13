@@ -4,6 +4,7 @@
 package core_test
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -309,32 +310,39 @@ func TestALateLaunchOfAnUnknownProjectHoldsBackNoWindow(t *testing.T) {
 	}
 }
 
-// editorSession is a saved session of each project's editor.
-func editorSession(names ...revier.ProjectName) session.Session {
-	var s session.Session
-	for _, name := range names {
-		s.Projects = append(s.Projects, session.Project{Name: name, Targets: []session.Target{{Name: "editor"}}})
+// A press that launches a window records the launch before its wait and
+// the landing after it, which is what a late launch is told from.
+func TestAPressedWindowIsLaunchedThenLanded(t *testing.T) {
+	wm := hosttest.New("wm")
+	wm.Detached = true
+	l := &hosttest.FakeLedger{}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: l}
+
+	if _, err := press(t.Context(), c, prepared(t, project()), "editor"); err != nil {
+		t.Fatal(err)
 	}
-	return s
+	if landed(t, c, "editor").IsZero() {
+		t.Error("editor not bound, want it bound to the window that appeared")
+	}
+	if want := []string{"launched revier/editor", "landed revier/editor"}; !slices.Equal(l.Writes, want) {
+		t.Errorf("writes = %v, want %v", l.Writes, want)
+	}
 }
 
-// A restore over a cold editor launches each step's editor and no window
-// comes in any wait. The windows come minutes later, in reverse order, and
-// each is bound to its own step: no launch was lost to the next one.
-func TestAColdRestoreBindsEachEditorWhenItsWindowComes(t *testing.T) {
-	// A step's deadline is twice its wait, which must outlast one poll.
-	defer func(w time.Duration) { core.BindWait = w }(core.BindWait)
-	core.BindWait = 2 * core.BindPoll
+// Presses on a cold editor launch each project's editor and no window comes
+// in any wait. The windows come later, in reverse order, and each is bound
+// to its own project: no launch was lost to the next one.
+func TestColdEditorLaunchesBindEachWindowWhenItComes(t *testing.T) {
+	shortBindWait(t)
 	out := testenv.CaptureLog(t)
 	wm := hosttest.NewLateWindows("wm")
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &hosttest.FakeLedger{}}
 	projects := []core.Project{ideaProject(t, "a"), ideaProject(t, "b"), ideaProject(t, "c")}
-	report := survey(t, c, projects, nil)
-	c.Ledger = &hosttest.FakeLedger{}
 
-	restored, _ := c.Restore(t.Context(), editorSession("a", "b", "c"), report, projects, core.RestoreOpts{})
-	if _, pending, _ := restored.Counts(); pending != 3 {
-		t.Fatalf("pending = %d (%+v), want 3: no window came in any wait", pending, restored)
+	for _, p := range projects {
+		if ref, _, err := c.ActivateWaiting(t.Context(), p, "editor", nil); err != nil || !ref.IsZero() {
+			t.Fatalf("press %s = %v, %v; want a launch with no window in its wait", p.Name, ref, err)
+		}
 	}
 	if strings.Contains(out.String(), "claim: launch replaced") {
 		t.Errorf("log = %s, want no editor's launch replaced", out)
@@ -357,23 +365,31 @@ func TestAColdRestoreBindsEachEditorWhenItsWindowComes(t *testing.T) {
 	}
 }
 
-// A restore over a warm editor binds each window in its wait:
-// nothing is pending, late or set aside.
-func TestAWarmRestoreLeavesNothingLate(t *testing.T) {
-	out := testenv.CaptureLog(t)
-	wm := hosttest.New("wm")
-	wm.Detached = true
+// A restore of an older session that names each project's editor launches
+// no editor: each step is a window (decisions/0214), and nothing is pending,
+// late or set aside.
+func TestARestoreLaunchesNoEditorAndLeavesNothingLate(t *testing.T) {
+	wm := hosttest.NewLateWindows("wm")
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
 	projects := []core.Project{ideaProject(t, "a"), ideaProject(t, "b"), ideaProject(t, "c")}
 	report := survey(t, c, projects, nil)
 	l := &hosttest.FakeLedger{}
 	c.Ledger = l
-
-	restored, _ := c.Restore(t.Context(), editorSession("a", "b", "c"), report, projects, core.RestoreOpts{})
-	if opened, pending, _ := restored.Counts(); opened != 3 || pending != 0 {
-		t.Errorf("opened %d, pending %d; want 3 opened and none pending", opened, pending)
+	var s session.Session
+	for _, p := range projects {
+		s.Projects = append(s.Projects, session.Project{Name: p.Name, Targets: []session.Target{{Name: "editor"}}})
 	}
-	if st := l.State(); len(st.Late) != 0 || strings.Contains(out.String(), "claim: launch set aside") {
-		t.Errorf("late %+v, log %s; want none late and none set aside", st.Late, out)
+
+	restored, _ := c.Restore(t.Context(), s, report, projects, core.RestoreOpts{})
+	for _, step := range restored {
+		if step.Action != core.RestoreWindow {
+			t.Errorf("%s/%s = %v, want %v", step.Project, step.Target, step.Action, core.RestoreWindow)
+		}
+	}
+	if len(restored) != 3 || len(wm.Opened) != 0 {
+		t.Errorf("steps %d, opened %v; want three steps and no launch", len(restored), wm.Opened)
+	}
+	if st := l.State(); st.Launch != nil || len(st.Late) != 0 {
+		t.Errorf("launch %+v, late %+v; want none on record", st.Launch, st.Late)
 	}
 }

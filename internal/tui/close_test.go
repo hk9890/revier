@@ -127,20 +127,20 @@ func TestADelAfterAFullShutdownLeavesItTheRestore(t *testing.T) {
 // that still showed the target open.
 func TestDelClosesATargetWithoutAnAgentAtOnce(t *testing.T) {
 	rt, wm, c, projects := world(t, 2)
-	editor := wm.Add("editor", "code-project-01")
+	home := rt.Add("session:project-00", "kitty")
 	root := stateWith(t, nil)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 
-	m, _ = press(m, "alt+t")
 	m, _ = press(m, "down")
+	m, _ = press(m, "alt+t")
 	m, cmd := press(m, "delete")
 	m, cmd = deliver(m, cmd)
 	if cmd == nil {
 		t.Fatalf("screen = %q, want the close to run with no confirm", screen(m))
 	}
 	m, cmd = deliver(m, cmd)
-	if !slices.Equal(wm.Closed, []revier.TargetRef{editor}) || len(rt.Closed) != 0 {
-		t.Errorf("closed %v and %v, want the editor alone", wm.Closed, rt.Closed)
+	if !slices.Equal(rt.Closed, []revier.TargetRef{home}) || len(rt.ClosedPanels) != 0 || len(wm.Closed) != 0 {
+		t.Errorf("closed %v, panels %v and windows %v, want the home of project-00 alone", rt.Closed, rt.ClosedPanels, wm.Closed)
 	}
 	if all, _ := session.List(root); len(all) != 0 {
 		t.Errorf("sessions = %d, want none saved for one target", len(all))
@@ -152,11 +152,55 @@ func TestDelClosesATargetWithoutAnAgentAtOnce(t *testing.T) {
 		t.Errorf("footer = %q before the survey after the close, want the note held", foot)
 	}
 	m, _ = deliver(m, cmd)
-	if foot := footer(m); !strings.Contains(foot, "editor of project-01: the close is complete") {
+	if foot := footer(m); !strings.Contains(foot, "home of project-00: the close is complete") {
 		t.Errorf("footer = %q, want the close said complete", foot)
 	}
 	if m, _ = press(m, "down"); strings.Contains(footer(m), "the close is complete") {
 		t.Errorf("footer = %q after a press, want the keys back", footer(m))
+	}
+}
+
+// del on a window target's own row closes its window: the row names it
+// (decisions/0214).
+func TestDelOnAWindowRowClosesTheWindow(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	editor := wm.Add("editor", "code-project-00")
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+
+	m, _ = press(m, "down")
+	m, _ = press(m, "alt+t")
+	m, _ = press(m, "down")
+	m, cmd := press(m, "delete")
+	m, cmd = deliver(m, cmd)
+	if cmd == nil {
+		t.Fatalf("screen = %q, want the close to run with no confirm", screen(m))
+	}
+	_, _ = deliver(m, cmd)
+	if !slices.Equal(wm.Closed, []revier.TargetRef{editor}) || len(rt.Closed) != 0 {
+		t.Errorf("closed windows %v and instances %v, want the editor alone", wm.Closed, rt.Closed)
+	}
+}
+
+// del on a project whose only open thing is a window closes nothing: a
+// project's close leaves windows (decisions/0214). The footer says so and
+// names the row close, and the log has the INFO line "close: windows left".
+func TestDelOnAProjectWithOnlyAWindowOpenLeavesItAndSaysSo(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	wm.Add("editor", "code-project-00")
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	logged := testenv.CaptureLog(t)
+
+	m, _ = press(m, "down")
+	m, cmd := press(m, "delete")
+	m = run(m, cmd)
+	if len(wm.Closed) != 0 || len(rt.Closed) != 0 {
+		t.Errorf("closed windows %v and instances %v, want nothing", wm.Closed, rt.Closed)
+	}
+	if foot := footer(m); !strings.Contains(foot, "project-00: only windows are open, and a project's close leaves them; del on a window's row closes it") {
+		t.Errorf("footer = %q, want the window left and the row close named", foot)
+	}
+	if !strings.Contains(logged.String(), `"msg":"close: windows left","project":"project-00","windows":1`) {
+		t.Errorf("log = %s, want the window left", logged.String())
 	}
 }
 
@@ -294,27 +338,27 @@ func TestDelOnWhatIsNotOpenAndInNoFileNamesNoDelete(t *testing.T) {
 	}
 }
 
-// del on a project whose one open window another project holds too names
-// that project, and closes nothing: the window stays open for it.
+// del on a project whose one open workspace another project holds too names
+// that project, and closes nothing: the workspace stays open for it.
 func TestDelOnWhatAnotherProjectHoldsNamesIt(t *testing.T) {
-	_, wm, c, _ := world(t, 1)
+	rt, _, c, _ := world(t, 1)
 	var raw []revier.Project
 	for _, name := range []revier.ProjectName{"alpha", "beta"} {
 		raw = append(raw, revier.Project{Name: name, Path: "/p/" + string(name), Targets: []revier.Target{
-			{Name: "editor", Home: true, Key: "ctrl-shift-o", Window: &revier.Realization{
-				Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}}},
+			{Name: "home", Home: true, Key: "ctrl-shift-u", Runtime: &revier.Realization{
+				Name: "session:shared", Launch: []string{"x"}, Match: revier.Match{Title: "^session:shared$"}}},
 		}})
 	}
-	wm.Add("shared", "code")
+	rt.Add("session:shared", "kitty")
 	m := resize(refreshed(t, c, core.Prepare(raw), stateWith(t, nil), nil), 150, 30)
 
 	m, cmd := press(m, "delete")
 	m = run(m, cmd)
 	if f := footer(m); !strings.Contains(f, "alpha: what is open of it stays open for beta") {
-		t.Errorf("footer = %q, want the project that holds the window named", f)
+		t.Errorf("footer = %q, want the project that holds the workspace named", f)
 	}
-	if len(wm.Closed) != 0 {
-		t.Errorf("closed %v, want nothing", wm.Closed)
+	if len(rt.Closed) != 0 {
+		t.Errorf("closed %v, want nothing", rt.Closed)
 	}
 }
 
@@ -371,6 +415,48 @@ func TestAltDelClosesARunningTargetFirst(t *testing.T) {
 	}
 	if body := fileText(t, file); strings.Contains(body, "notes") {
 		t.Errorf("file = %q, want notes gone; footer %q", body, footer(m))
+	}
+}
+
+// alt+del on an open window target closes its window first, after a
+// confirm, and then removes its entry: its own row names the window
+// (decisions/0214).
+func TestAltDelClosesAnOpenWindowTargetFirst(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "alpha.toml")
+	body := strings.ReplaceAll(fileProject, "%PATH%", t.TempDir()) + `
+[[target]]
+name = "viewer"
+  [target.window]
+  launch = ["meld"]
+  match = { class = "^meld$" }
+`
+	if err := os.WriteFile(file, []byte(strings.ReplaceAll(body, "%GIT%", "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	projects, err := config.LoadProjects(dir, config.Inherited{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := hosttest.NewRuntime("rt")
+	wm := hosttest.New("wm")
+	viewer := wm.Add("diff", "meld")
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt, Window: wm}, projects, stateWith(t, nil), nil), 120, 20)
+
+	m, _ = press(m, "alt+t")
+	m, _ = press(m, "down")
+	m, cmd := press(m, "alt+delete")
+	m = run(m, cmd)
+	if sub := lines(m)[2]; !strings.Contains(sub, "Close and delete viewer of alpha?") {
+		t.Fatalf("subtitle = %q, want the confirm naming the delete", sub)
+	}
+	m, cmd = press(m, "enter")
+	m = run(m, cmd)
+	if !slices.Equal(wm.Closed, []revier.TargetRef{viewer}) {
+		t.Errorf("window host closed %v, want the viewer", wm.Closed)
+	}
+	if body := fileText(t, file); strings.Contains(body, "viewer") {
+		t.Errorf("file = %q, want viewer gone; footer %q", body, footer(m))
 	}
 }
 

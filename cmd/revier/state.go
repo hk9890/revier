@@ -47,6 +47,8 @@ Each difference --session names has one of these reasons:
                            way to bring one back
   a tab of its instance    a tab that opens with the window that holds it,
                            so a session records no step for it
+  a window                 a window target, which a session does not
+                           record: its application keeps it
   no conversation          an agent saved with no conversation, or the
                            agent of a tab, which a restore never resumes
   host unknown             a host whose state the record does not know then

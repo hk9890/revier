@@ -102,16 +102,22 @@ func TestSeenKeepsALinkNeverAnsweredWithoutItsAgents(t *testing.T) {
 }
 
 // A snapshot lost something when a target it holds is not open now, and
-// says nothing while a host here cannot list.
+// says nothing while a host here cannot list. It holds no window, so a
+// window that closes loses nothing (decisions/0214).
 func TestLostIsATargetTheSnapshotHoldsThatIsNotOpen(t *testing.T) {
-	c, _, _, projects := openDesktop(t, revier.StatusIdle)
+	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
 	report := survey(t, c, projects, nil)
 	seen, ok := c.Seen(report, core.RemoteAnswers{}, session.Session{})
-	if !ok || seen.Targets() != 3 {
-		t.Fatalf("Seen = %+v, %v, want the three open targets", seen, ok)
+	if !ok || seen.Targets() != 2 {
+		t.Fatalf("Seen = %+v, %v, want home and notes, and not the editor window", seen, ok)
 	}
 	if c.Lost(seen, report) {
 		t.Error("Lost with every target open, want false")
+	}
+
+	wm.Remove(revier.TargetRef{Host: "wm", ID: "1"})
+	if c.Lost(seen, survey(t, c, projects, nil)) {
+		t.Error("Lost with the editor window closed, want false: the snapshot holds no window")
 	}
 
 	closed := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
@@ -131,8 +137,8 @@ func TestLostIsATargetTheSnapshotHoldsThatIsNotOpen(t *testing.T) {
 func TestKeepSeenKeepsAShrinkOnlyWhenTheNextSurveyAgrees(t *testing.T) {
 	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
 	full, ok, _ := c.KeepSeen(survey(t, c, projects, nil), core.RemoteAnswers{}, session.Session{}, session.Session{}, true)
-	if !ok || full.Targets() != 3 {
-		t.Fatalf("KeepSeen = %+v, %v, want the three open targets", full, ok)
+	if !ok || full.Targets() != 2 {
+		t.Fatalf("KeepSeen = %+v, %v, want the two open runtime targets", full, ok)
 	}
 	if _, ok, _ := c.KeepSeen(survey(t, c, projects, nil), core.RemoteAnswers{}, full, session.Session{}, true); ok {
 		t.Error("KeepSeen kept a survey that holds the same, want nothing")
@@ -141,13 +147,13 @@ func TestKeepSeenKeepsAShrinkOnlyWhenTheNextSurveyAgrees(t *testing.T) {
 	rt.Remove(revier.TargetRef{Host: "rt", ID: "2"})
 	smaller := survey(t, c, projects, nil)
 	_, ok, held := c.KeepSeen(smaller, core.RemoteAnswers{}, full, session.Session{}, true)
-	if ok || held.Targets() != 2 {
+	if ok || held.Targets() != 1 {
 		t.Fatalf("first smaller survey: kept %v, held %+v, want it held back", ok, held)
 	}
 	if _, ok, again := c.KeepSeen(smaller, core.RemoteAnswers{}, full, held, false); ok || !again.SameAs(held) {
 		t.Errorf("a linked host's answer: kept %v, held %+v, want it still held and nothing kept", ok, again)
 	}
-	if kept, ok, _ := c.KeepSeen(smaller, core.RemoteAnswers{}, full, held, true); !ok || kept.Targets() != 2 {
+	if kept, ok, _ := c.KeepSeen(smaller, core.RemoteAnswers{}, full, held, true); !ok || kept.Targets() != 1 {
 		t.Errorf("second smaller survey: %+v, %v, want the shrink kept", kept, ok)
 	}
 }

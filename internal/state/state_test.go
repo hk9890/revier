@@ -129,13 +129,14 @@ func TestALaunchSetsAsideOnePastItsWindowThatIsStillKept(t *testing.T) {
 	}
 }
 
-// A full shutdown ends every late launch: it closed what each launched.
-func TestAShutdownEndsTheLateLaunches(t *testing.T) {
+// A full shutdown keeps every late launch: a late launch is a window's, and
+// a shutdown leaves windows to their applications (decisions/0214).
+func TestAShutdownKeepsTheLateLaunches(t *testing.T) {
 	s := &state.State{}
 	s.SetAside(state.Launch{Project: "a", Target: "editor", At: time.Now()})
 	s.MarkShutDown(time.Now(), "s1")
-	if len(s.Late) != 0 {
-		t.Errorf("late = %+v, want none", s.Late)
+	if len(s.Late) != 1 || s.Late[0].Project != "a" {
+		t.Errorf("late = %+v, want a's editor", s.Late)
 	}
 }
 
@@ -269,6 +270,48 @@ func TestRenameMovesEverythingRecordedUnderTheProject(t *testing.T) {
 	}
 	if _, ok := s.Bound["old"]; ok || s.Bound["new"]["editor"] != ref {
 		t.Errorf("bound = %v, want old's moved to new", s.Bound)
+	}
+}
+
+// A delete forgets everything recorded under the project, and nothing of
+// another project.
+func TestForgetDropsEverythingRecordedUnderTheProject(t *testing.T) {
+	s := &state.State{}
+	ref := revier.TargetRef{Host: "gnome", ID: "7"}
+	s.Attach("old", ref)
+	s.Attach("other", ref)
+	s.Landed("other", "editor", ref)
+	s.Landed("old", "editor", ref)
+	s.Launched("old", "notes", "", time.Now())
+	s.Launched("old", "home", "", time.Now())
+
+	s.Forget("old")
+
+	if s.Current != "" || s.Launch != nil || len(s.Late) != 0 {
+		t.Errorf("current %q, launch %+v, late %+v, want none", s.Current, s.Launch, s.Late)
+	}
+	if _, ok := s.Attached["old"]; ok || len(s.Attached["other"]) != 1 {
+		t.Errorf("attached = %v, want old's gone and other's kept", s.Attached)
+	}
+	if _, ok := s.Bound["old"]; ok || s.Bound["other"]["editor"] != ref {
+		t.Errorf("bound = %v, want old's gone and other's kept", s.Bound)
+	}
+}
+
+// A raise of an instance that was open opens nothing, so it keeps the full
+// shutdown on record; an open ends it.
+func TestARaiseKeepsTheShutDownAndAnOpenEndsIt(t *testing.T) {
+	s := &state.State{}
+	ref := revier.TargetRef{Host: "gnome", ID: "7"}
+	s.MarkShutDown(time.Now(), "s1")
+
+	s.Reached("demo", "editor", ref)
+	if s.ShutDown == nil || s.Bound["demo"]["editor"] != ref || s.Current != "demo" {
+		t.Errorf("after a raise: shutdown %+v, bound %v, current %q; want the shutdown kept and the editor bound", s.ShutDown, s.Bound, s.Current)
+	}
+	s.Landed("demo", "editor", ref)
+	if s.ShutDown != nil {
+		t.Errorf("after an open: shutdown = %+v, want none", s.ShutDown)
 	}
 }
 
