@@ -40,8 +40,9 @@ const (
 	RestoreCommand
 	// RestoreWindow is a target that opens a window: its application keeps
 	// its windows, and a press of its key reaches one, so nothing restores it
-	// (decisions/0214). A save records no window, so only a session saved
-	// before that holds one.
+	// (decisions/0214). A save records no window, so a step of it comes from
+	// an older session, or from a target with both parts that resolves to its
+	// window now.
 	RestoreWindow
 )
 

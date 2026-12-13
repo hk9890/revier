@@ -86,7 +86,7 @@ func TestShutdownAllClosesEveryOpenRuntimeTarget(t *testing.T) {
 		t.Errorf("home step = %+v, want its one idle agent", plan[0])
 	}
 
-	out, _ := c.Shutdown(context.Background(), plan, 0, reading(projects))
+	out, _ := c.Shutdown(t.Context(), plan, 0, reading(projects))
 	if closed, open, failed := out.Counts(); closed != 2 || open != 0 || failed != 0 {
 		t.Errorf("counts = %d closed, %d open, %d failed; want 2 closed", closed, open, failed)
 	}
@@ -224,7 +224,7 @@ func TestShutdownNamesAnInstanceThatStayed(t *testing.T) {
 	report := survey(t, c, projects, nil)
 	rt.Refuses = map[string]bool{report.Views[0].Targets[1].Ref.ID: true}
 
-	out, _ := c.Shutdown(context.Background(), c.ShutdownPlan(report, "", core.ShutdownAll), 2*core.ClosePoll, reading(projects))
+	out, _ := c.Shutdown(t.Context(), c.ShutdownPlan(report, "", core.ShutdownAll), 2*core.ClosePoll, reading(projects))
 	if closed, open, _ := out.Counts(); closed != 1 || open != 1 || out[1].Note() != "still open" {
 		t.Errorf("counts = %d closed, %d open; want the notes still open", closed, open)
 	}
@@ -241,7 +241,7 @@ func TestShutdownCountsAnInstanceThatGoesDuringTheWaitAsClosed(t *testing.T) {
 		time.AfterFunc(3*core.ClosePoll, func() { rt.Remove(ref) })
 	}
 
-	out, err := c.Shutdown(context.Background(), c.ShutdownPlan(report, "", core.ShutdownAll), 30*core.ClosePoll, reading(projects))
+	out, err := c.Shutdown(t.Context(), c.ShutdownPlan(report, "", core.ShutdownAll), 30*core.ClosePoll, reading(projects))
 	if err != nil {
 		t.Fatalf("Shutdown: %v", err)
 	}
