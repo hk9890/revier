@@ -1,4 +1,4 @@
-# 0214: A shutdown, a project close, a session save and a restore act only on runtime targets; a window is closed only by a close of its own row.
+# 0214: A shutdown, a project close or delete, a session save and a restore act only on runtime targets; a window is closed only by a close of its own row.
 
 revier knows a runtime instance by the id its host returns, but finds a window
 only by class and title after a launch, and the application decides if one

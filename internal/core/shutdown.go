@@ -441,8 +441,8 @@ func (c *Core) closer(ref revier.TargetRef) (revier.Closer, bool) {
 }
 
 // onRuntime reports whether ref is an instance of this machine's runtime, the
-// one host that closes a panel, and the one host whose instances a close, a
-// save and a restore act on (decisions/0214).
+// one host that closes a panel, and the one host whose instances a shutdown,
+// a project close, a save and a restore act on (decisions/0214).
 func (c *Core) onRuntime(ref revier.TargetRef) bool {
 	return c.runsOnRuntime(ref.Host)
 }

@@ -330,10 +330,10 @@ ends too.
 
 - A program that keeps its terminal open is named `still open`. revier does
   not kill it.
-- A window revier cannot see go, because the window manager stopped
-  answering, is named `still open` too.
+- A workspace revier cannot see go, because the terminal stopped answering,
+  is named `still open` too.
 - A shutdown of one project leaves open what another project also holds,
-  such as a shared target's window.
+  such as a shared workspace.
 - When revier cannot read a step's agents, for example because a host did
   not answer, that step stays open and is named. The rest closes.
 

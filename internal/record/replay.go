@@ -148,7 +148,7 @@ func apply(s *Seen, l Line) {
 			s.Instances = append(s.Instances, i)
 		}
 	case KindTargetOpened, KindTargetClosed:
-		t := Target{Project: l.Project, Target: l.Target, Host: l.Host, Ref: l.Ref, Attached: l.Attached, Tab: l.Tab}
+		t := Target{Project: l.Project, Target: l.Target, Host: l.Host, Ref: l.Ref, Attached: l.Attached, Tab: l.Tab, Window: l.Window}
 		s.Targets = slices.DeleteFunc(s.Targets, func(o Target) bool { return o == t })
 		if l.Kind == KindTargetOpened {
 			s.Targets = append(s.Targets, t)

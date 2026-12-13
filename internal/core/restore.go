@@ -478,14 +478,27 @@ func Count(n int, noun string) string {
 }
 
 // returnable reports whether a restore may end on the project's home: the
-// session recorded it open, so the plan showed it, or it runs now, so the
-// return raises it and launches nothing.
+// session recorded it open and it opens on the runtime, so the plan showed
+// it, or it runs now, so the return raises it and launches nothing. A home
+// that opens a window is no step of the plan (decisions/0214), so the
+// return does not launch it either.
 func (c *Core) returnable(ctx context.Context, s session.Session, p Project, home revier.TargetName) bool {
-	if recorded(s, p.Name, home) {
+	if recorded(s, p.Name, home) && c.opensOnRuntime(p, home) {
 		return true
 	}
 	running, err := c.Running(ctx, p, home)
 	return err == nil && running
+}
+
+// opensOnRuntime reports whether the target of the project resolves to the
+// runtime now.
+func (c *Core) opensOnRuntime(p Project, name revier.TargetName) bool {
+	i, ok := p.index(name)
+	if !ok {
+		return false
+	}
+	_, _, kind, err := c.resolve(p.Targets[i])
+	return err == nil && kind == revier.HostRuntime
 }
 
 // recorded reports whether the session recorded the target of the project open.

@@ -273,6 +273,48 @@ func TestRenameMovesEverythingRecordedUnderTheProject(t *testing.T) {
 	}
 }
 
+// A delete forgets everything recorded under the project, and nothing of
+// another project.
+func TestForgetDropsEverythingRecordedUnderTheProject(t *testing.T) {
+	s := &state.State{}
+	ref := revier.TargetRef{Host: "gnome", ID: "7"}
+	s.Attach("old", ref)
+	s.Attach("other", ref)
+	s.Landed("other", "editor", ref)
+	s.Landed("old", "editor", ref)
+	s.Launched("old", "notes", "", time.Now())
+	s.Launched("old", "home", "", time.Now())
+
+	s.Forget("old")
+
+	if s.Current != "" || s.Launch != nil || len(s.Late) != 0 {
+		t.Errorf("current %q, launch %+v, late %+v, want none", s.Current, s.Launch, s.Late)
+	}
+	if _, ok := s.Attached["old"]; ok || len(s.Attached["other"]) != 1 {
+		t.Errorf("attached = %v, want old's gone and other's kept", s.Attached)
+	}
+	if _, ok := s.Bound["old"]; ok || s.Bound["other"]["editor"] != ref {
+		t.Errorf("bound = %v, want old's gone and other's kept", s.Bound)
+	}
+}
+
+// A raise of an instance that was open opens nothing, so it keeps the full
+// shutdown on record; an open ends it.
+func TestARaiseKeepsTheShutDownAndAnOpenEndsIt(t *testing.T) {
+	s := &state.State{}
+	ref := revier.TargetRef{Host: "gnome", ID: "7"}
+	s.MarkShutDown(time.Now(), "s1")
+
+	s.Reached("demo", "editor", ref)
+	if s.ShutDown == nil || s.Bound["demo"]["editor"] != ref || s.Current != "demo" {
+		t.Errorf("after a raise: shutdown %+v, bound %v, current %q; want the shutdown kept and the editor bound", s.ShutDown, s.Bound, s.Current)
+	}
+	s.Landed("demo", "editor", ref)
+	if s.ShutDown != nil {
+		t.Errorf("after an open: shutdown = %+v, want none", s.ShutDown)
+	}
+}
+
 // Window ids do not survive an application restart, so a stale attachment must
 // be dropped rather than pointing at whatever now holds that id.
 func TestPruneDropsDeadRefs(t *testing.T) {

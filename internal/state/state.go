@@ -350,11 +350,18 @@ func (s *State) dropLate(p revier.ProjectName, t revier.TargetName) {
 	s.Late = slices.DeleteFunc(s.Late, func(l Launch) bool { return l.Project == p && l.Target == t })
 }
 
-// Landed records the instance a target landed on and makes its project the
-// current one. Every binding of a target consumes its launch. It is an open,
-// so it ends the shutdown on record.
+// Landed records the instance a target opened on and makes its project the
+// current one. It is an open, so it ends the shutdown on record.
 func (s *State) Landed(p revier.ProjectName, t revier.TargetName, ref revier.TargetRef) {
 	s.ClearShutDown()
+	s.Reached(p, t, ref)
+}
+
+// Reached records the instance a press raised, already open, and makes its
+// project the current one. A shutdown leaves windows open (decisions/0214),
+// so a raise of one opens nothing and keeps the shutdown on record. Every
+// binding of a target consumes its launch.
+func (s *State) Reached(p revier.ProjectName, t revier.TargetName, ref revier.TargetRef) {
 	s.Current = p
 	s.LastRun = nil
 	s.Bind(p, t, ref)
@@ -404,6 +411,24 @@ func (s *State) Attach(p revier.ProjectName, ref revier.TargetRef) {
 		}
 	}
 	s.Attached[p] = append(s.Attached[p], ref)
+}
+
+// Forget removes everything recorded under a project, for a delete: a
+// window the delete left open (decisions/0214) is then no binding or
+// attachment of a project made later under the same name.
+func (s *State) Forget(p revier.ProjectName) {
+	if s.Current == p {
+		s.Current = ""
+	}
+	delete(s.Attached, p)
+	delete(s.Bound, p)
+	if s.Launch != nil && s.Launch.Project == p {
+		s.Launch = nil
+	}
+	s.Late = slices.DeleteFunc(s.Late, func(l Launch) bool { return l.Project == p })
+	if s.LastRun != nil && s.LastRun.Project == p {
+		s.LastRun = nil
+	}
 }
 
 // Rename moves everything recorded under a project to its new name.

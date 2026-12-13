@@ -290,3 +290,24 @@ func TestARestoreSaysTheNamedAgentAnAgentWithNoNameCameBackAs(t *testing.T) {
 		t.Errorf("restore steps = %+v, want %+v", steps, want)
 	}
 }
+
+// An older session can name a home that opens a window. The plan skips it,
+// and the return home launches it neither (decisions/0214): the restore
+// waits for no window.
+func TestTheReturnHomeLaunchesNoHomeThatOpensAWindow(t *testing.T) {
+	shortBindWait(t)
+	wm := hosttest.New("wm")
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
+	projects := []core.Project{prepared(t, revier.Project{Name: "revier", Path: "/p", Targets: []revier.Target{
+		{Name: "home", Home: true, Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}}},
+	}})}
+	s := session.Session{Current: "revier", Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "home"}}}}}
+
+	out, back := c.Restore(t.Context(), s, survey(t, c, projects, nil), projects, core.RestoreOpts{})
+	if back != nil || len(out) != 1 || out[0].Action != core.RestoreWindow {
+		t.Errorf("restore = %+v, back %v; want the home skipped as a window", out, back)
+	}
+	if len(wm.Opened) != 0 {
+		t.Errorf("window host opened %+v, want nothing", wm.Opened)
+	}
+}

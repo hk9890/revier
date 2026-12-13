@@ -169,6 +169,27 @@ func TestARepeatedLineChangesNothing(t *testing.T) {
 	}
 }
 
+// A window target a snapshot holds closes by the line that carries its window
+// mark, and opens again with it, so a replay keeps the mark.
+func TestAWindowTargetKeepsItsMarkThroughItsLines(t *testing.T) {
+	start := at("2026-10-16", "09:00:00")
+	snapshot := desktop()
+	snapshot.Targets = append(snapshot.Targets, record.Target{Project: "taskmgr", Target: "editor", Host: "gnome", Ref: "0x2b", Window: true})
+	closed := record.Line{Kind: record.KindTargetClosed, By: record.BySaw, Project: "taskmgr", Target: "editor", Host: "gnome", Ref: "0x2b", Window: true}
+	lines := []record.Line{{Time: start, Kind: record.KindSnapshot, By: record.BySaw, Seen: &snapshot}, closed}
+	lines[1].Time = start.Add(time.Second)
+
+	if got := targetsOf(machineOf(t, record.Replay(lines, start.Add(time.Minute)), "")); slices.Contains(got, "taskmgr:editor") {
+		t.Errorf("targets = %v after the close, want the editor gone", got)
+	}
+	opened := closed
+	opened.Kind, opened.Time = record.KindTargetOpened, start.Add(2*time.Second)
+	got := machineOf(t, record.Replay(append(lines, opened), start.Add(time.Minute)), "")
+	if !slices.Contains(got.Targets, snapshot.Targets[len(snapshot.Targets)-1]) {
+		t.Errorf("targets = %+v after the open, want the editor with its window mark", got.Targets)
+	}
+}
+
 func TestDoneLinesAfterTheLastSurveyAreSince(t *testing.T) {
 	st := sequence(t, at("2026-10-16", "09:11:30"))
 

@@ -133,6 +133,7 @@ type Line struct {
 	Target   revier.TargetName  `json:"target,omitempty"`
 	Attached bool               `json:"attached,omitempty"`
 	Tab      bool               `json:"tab,omitempty"`
+	Window   bool               `json:"window,omitempty"`
 	Panel    revier.PanelID     `json:"panel,omitempty"`
 	Harness  string             `json:"harness,omitempty"`
 	Session  revier.SessionID   `json:"session,omitempty"`

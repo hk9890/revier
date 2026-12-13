@@ -72,8 +72,11 @@ func (c *Core) holdingPress(ctx context.Context, p Project, press func(st *state
 		c.update(func(st *state.State) { replaced = st.Launched(p.Name, res.Target, class, at) })
 		LogReplacedLaunch(replaced, p.Name, res.Target, at)
 	}
-	if !res.Ref.IsZero() {
+	switch {
+	case !res.Ref.IsZero() && (res.Launched || res.Opened):
 		c.update(func(st *state.State) { st.Landed(p.Name, res.Target, res.Ref) })
+	case !res.Ref.IsZero():
+		c.update(func(st *state.State) { st.Reached(p.Name, res.Target, res.Ref) })
 	}
 	return res, err
 }
