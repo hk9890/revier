@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
@@ -21,7 +23,7 @@ func opened(rt *hosttest.FakeRuntime, name string) bool {
 }
 
 // After a full shutdown the first screen is the start dialog: when revier was
-// shut down, what the session it saved holds, and the three ways on.
+// shut down, what the session it saved holds, and the four ways on.
 func TestTheStartDialogOffersTheRestoreAfterAFullShutdown(t *testing.T) {
 	m, _, _, _ := shutDownWorld(t)
 
@@ -32,7 +34,7 @@ func TestTheStartDialogOffersTheRestoreAfterAFullShutdown(t *testing.T) {
 		t.Errorf("pane = %q, want what was saved", p)
 	}
 	body := strings.Join(rows(m), "\n")
-	for _, want := range []string{"Restore this session", "Pick another session", "Start fresh"} {
+	for _, want := range []string{"Restore this session", "Pick another session", "Start fresh", "Not now"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("rows lack %q:\n%s", want, body)
 		}
@@ -139,26 +141,97 @@ func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 	}
 }
 
-// Start fresh, and Esc as well, take the shutdown off the record and open
-// nothing; the saved session stays.
+// Start fresh takes the shutdown off the record and opens nothing; the
+// saved session stays.
 func TestStartFreshClearsTheShutdownOnly(t *testing.T) {
-	for _, keys := range [][]string{{"esc"}, {"down", "down", "enter"}} {
-		m, rt, root, s := shutDownWorld(t)
+	m, rt, root, s := shutDownWorld(t)
+	m, _ = press(m, "down")
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+		t.Errorf("bar = %q, want the surface", bar)
+	}
+	if sd := shutDownOnRecord(t, root); sd != nil {
+		t.Errorf("shutdown on record = %+v, want none", sd)
+	}
+	if all, _ := session.List(root); len(all) != 1 || all[0].ID != s.ID {
+		t.Errorf("sessions = %+v, want the saved one kept", all)
+	}
+	if opened(rt, "session:project-00") {
+		t.Error("something was opened, want nothing")
+	}
+}
+
+// Not now, and Esc as well, quit and change nothing: the shutdown and the
+// pause stay on record, and the next start offers the same dialog again.
+func TestNotNowQuitsAndTheNextStartOffersTheDialogAgain(t *testing.T) {
+	for _, keys := range [][]string{{"esc"}, {"down", "down", "down", "enter"}} {
+		m, rt, root, _ := shutDownWorld(t)
+		pauseOnRecord(t, root)
+		var cmd tea.Cmd
 		for _, k := range keys {
-			m, _ = press(m, k)
+			m, cmd = press(m, k)
 		}
-		if bar := barLine(m); !strings.Contains(bar, "sessions s") {
-			t.Errorf("%v: bar = %q, want the surface", keys, bar)
+		if !quits(cmd) {
+			t.Errorf("%v: the surface did not quit", keys)
 		}
-		if sd := shutDownOnRecord(t, root); sd != nil {
-			t.Errorf("%v: shutdown on record = %+v, want none", keys, sd)
+		st, err := state.Load(root)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if all, _ := session.List(root); len(all) != 1 || all[0].ID != s.ID {
-			t.Errorf("%v: sessions = %+v, want the saved one kept", keys, all)
+		if st.ShutDown == nil || len(st.Paused) != 1 {
+			t.Errorf("%v: shutdown on record = %+v, paused = %+v; want both kept", keys, st.ShutDown, st.Paused)
 		}
 		if opened(rt, "session:project-00") {
 			t.Errorf("%v: something was opened, want nothing", keys)
 		}
+
+		_, _, c, projects := world(t, 2)
+		next := resize(refreshed(t, c, projects, root, nil), 150, 30)
+		if sub := lines(next)[2]; !strings.Contains(sub, "revier was shut down at 2026-09-15 18:30.") {
+			t.Errorf("%v: subtitle = %q at the next start, want the start dialog again", keys, sub)
+		}
+	}
+}
+
+// In the popup, Esc hides it and keeps the shutdown: the next raise offers
+// the dialog again.
+func TestEscHidesThePopupAndTheRaiseOffersTheDialogAgain(t *testing.T) {
+	m, _, root, _ := shutDownWorld(t)
+	m, cmd := press(m.WithPopup(), "esc")
+	if cmd == nil {
+		t.Fatal("no hide, want the popup hidden")
+	}
+	if sub := lines(m)[2]; strings.Contains(sub, "revier was shut down") {
+		t.Errorf("subtitle = %q, want the dialog closed", sub)
+	}
+	if shutDownOnRecord(t, root) == nil {
+		t.Error("no shutdown on record, want it kept")
+	}
+	if sub := lines(m.Raised())[2]; !strings.Contains(sub, "revier was shut down at 2026-09-15 18:30.") {
+		t.Errorf("subtitle = %q after the raise, want the start dialog again", sub)
+	}
+}
+
+// quits reports a quit among what cmd answers.
+func quits(cmd tea.Cmd) bool {
+	quit := false
+	each(cmd, func(msg tea.Msg) {
+		if _, ok := msg.(tea.QuitMsg); ok {
+			quit = true
+		}
+	})
+	return quit
+}
+
+// pauseOnRecord writes one paused agent to the state under root.
+func pauseOnRecord(t *testing.T, root string) {
+	t.Helper()
+	if _, err := state.Update(root, func(st *state.State) bool {
+		st.Paused = []state.Paused{{Project: "project-00", Harness: "claude", Session: "c1"}}
+		return true
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -351,6 +424,58 @@ func TestTheStartDialogOffersWhatWasLastSeenAfterAnUncleanEnd(t *testing.T) {
 	run(m, cmd)
 	if !opened(rt, "session:project-00") {
 		t.Error("the restore did not open project-00's home")
+	}
+}
+
+// Not now on the dialog after an end with no shutdown sets the end aside:
+// the next start offers the same session again, and saves none of its own.
+// A choice then ends it.
+func TestNotNowSetsAnUncleanEndAsideForTheNextStart(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+	offered, err := session.List(root)
+	if err != nil || len(offered) != 1 {
+		t.Fatalf("sessions = %+v, %v, want what was last seen saved", offered, err)
+	}
+	if _, cmd := press(m, "esc"); !quits(cmd) {
+		t.Fatal("the surface did not quit")
+	}
+
+	next, _ := seenWorld(t, root)
+	next = seenSurvey(seenSurvey(next))
+	if sub := lines(next)[2]; !strings.Contains(sub, "revier ended without a shutdown; last changed 2026-09-15 18:20.") {
+		t.Fatalf("subtitle = %q at the next start, want the same dialog again", sub)
+	}
+	if p := pane(next); !strings.Contains(p, offered[0].ID) {
+		t.Errorf("pane = %q, want the session %s offered again", p, offered[0].ID)
+	}
+	if all, _ := session.List(root); len(all) != 1 {
+		t.Errorf("sessions = %+v, want no second save", all)
+	}
+
+	next, _ = press(next, "down")
+	next, _ = press(next, "down")
+	press(next, "enter")
+	if st, err := state.Load(root); err != nil || st.Unclean != nil {
+		t.Errorf("end set aside = %+v, %v after Start fresh, want none", st.Unclean, err)
+	}
+}
+
+// In the popup, Not now on the dialog after an end with no shutdown hides
+// it, and the next raise offers the same dialog again.
+func TestTheRaiseOffersAnUncleanEndSetAside(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m.WithPopup()))
+	m, _ = press(m, "esc")
+	if sub := lines(m)[2]; strings.Contains(sub, "revier ended without a shutdown") {
+		t.Fatalf("subtitle = %q, want the dialog closed", sub)
+	}
+	if sub := lines(m.Raised())[2]; !strings.Contains(sub, "revier ended without a shutdown; last changed 2026-09-15 18:20.") {
+		t.Errorf("subtitle = %q after the raise, want the same dialog again", sub)
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/session"
+	"github.com/hk9890/revier/internal/state"
 )
 
 // ErrNothingOpen is a save with no project open, which is a normal outcome
@@ -118,15 +119,27 @@ func logSaved(stored session.Session, path string, gaps core.SessionGaps) {
 	}
 }
 
+// SetAside records the end with no shutdown that the start dialog offered,
+// stamped at when what was last seen last changed, with the id of the
+// session it offered, so that the next surface offers it again: Recover took what was
+// last seen off the disk.
+func SetAside(c *core.Core, at time.Time, id string) {
+	c.Ledger.Update(func(st *state.State) bool {
+		st.Unclean = &state.Unclean{At: at, Session: id}
+		return true
+	})
+}
+
 // Unclean reports whether revier ended without a shutdown and lost
 // something, and returns what a surface last saw when it did. It writes
 // nothing, so a dry run asks it. r is a survey in which every host here
-// listed. The end was clean when a full shutdown is on record, when no surface
+// listed. The end was clean when a full shutdown is on record, when the
+// start dialog set an end aside, which it offers instead, when no surface
 // kept what it saw, when any session was saved after the surface last wrote it,
 // since that save is newer word on what was open, or when every target it holds
 // is open now.
 func Unclean(c *core.Core, stateRoot string, r core.Report) (session.Session, bool, error) {
-	if c.Ledger.State().ShutDown != nil {
+	if st := c.Ledger.State(); st.ShutDown != nil || st.Unclean != nil {
 		return session.Session{}, false, nil
 	}
 	seen, err := session.LoadSeen(stateRoot)

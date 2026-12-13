@@ -302,8 +302,8 @@ anyway. In the TUI, open the sessions screen with alt+s and press alt+q, or
 press alt+q in the project list: it shows the plan before anything closes.
 
 A shutdown of every project, all of each, is remembered. The TUI quits after
-it, and its next start offers to restore the saved session or to start
-fresh; see [After a full shutdown](tui.md#after-a-full-shutdown). Anything
+it, and its next start offers to restore the saved session, to start
+fresh, or to ask again at the start after; see [After a full shutdown](tui.md#after-a-full-shutdown). Anything
 you open first ends that offer. A full shutdown is not remembered when:
 
 - it found nothing left to close;

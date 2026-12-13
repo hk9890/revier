@@ -213,6 +213,7 @@ func TestCloneHoldsEveryFieldAndSharesNone(t *testing.T) {
 	s.Bind("p", "editor", ref)
 	s.Launched("p", "home", "", time.Now())
 	s.MarkShutDown(time.Now(), "s1")
+	s.Unclean = &state.Unclean{At: time.Now(), Session: "s0"}
 	s.SetAside(state.Launch{Project: "p", Target: "editor", At: time.Now()})
 	s.RanCommand("p", "web", ref)
 	s.Paused = []state.Paused{{Project: "p", Harness: "claude", Session: "c1", Ref: ref, Panel: "3"}}
@@ -228,14 +229,14 @@ func TestCloneHoldsEveryFieldAndSharesNone(t *testing.T) {
 		t.Fatalf("clone = %+v, want %+v", c, s)
 	}
 	other := revier.TargetRef{Host: "gnome", ID: "9"}
-	c.Attached["p"][0], c.Bound["p"]["editor"], c.Launch.Project, c.Late[0].Project, c.ShutDown.Session, c.LastRun.Focused, c.Paused[0].Project = other, other, "q", "q", "s2", other, "q"
-	if s.Attached["p"][0] != ref || s.Bound["p"]["editor"] != ref || s.Launch.Project != "p" || s.Late[0].Project != "p" || s.ShutDown.Session != "s1" || s.LastRun.Focused != ref || s.Paused[0].Project != "p" {
+	c.Attached["p"][0], c.Bound["p"]["editor"], c.Launch.Project, c.Late[0].Project, c.ShutDown.Session, c.Unclean.Session, c.LastRun.Focused, c.Paused[0].Project = other, other, "q", "q", "s2", "s9", other, "q"
+	if s.Attached["p"][0] != ref || s.Bound["p"]["editor"] != ref || s.Launch.Project != "p" || s.Late[0].Project != "p" || s.ShutDown.Session != "s1" || s.Unclean.Session != "s0" || s.LastRun.Focused != ref || s.Paused[0].Project != "p" {
 		t.Errorf("state = %+v, launch = %+v after its clone changed, want it as it was", s, s.Launch)
 	}
 }
 
 // A launch and a landing are opens, and each ends the full shutdown on
-// record.
+// record, and an end with no shutdown that the start dialog set aside.
 func TestAnOpenEndsTheShutdownOnRecord(t *testing.T) {
 	opens := map[string]func(*state.State){
 		"launch":  func(s *state.State) { s.Launched("p", "home", "", time.Now()) },
@@ -248,6 +249,21 @@ func TestAnOpenEndsTheShutdownOnRecord(t *testing.T) {
 		if s.ShutDown != nil {
 			t.Errorf("%s: shutdown on record = %+v, want none", name, s.ShutDown)
 		}
+		s = &state.State{Unclean: &state.Unclean{At: time.Now(), Session: "s0"}}
+		open(s)
+		if s.Unclean != nil {
+			t.Errorf("%s: end set aside = %+v, want none", name, s.Unclean)
+		}
+	}
+}
+
+// A full shutdown takes the place of an end with no shutdown set aside: the
+// next surface offers what the shutdown closed.
+func TestAFullShutdownEndsAnEndSetAside(t *testing.T) {
+	s := &state.State{Unclean: &state.Unclean{At: time.Now(), Session: "s0"}}
+	s.MarkShutDown(time.Now(), "s1")
+	if s.Unclean != nil {
+		t.Errorf("end set aside = %+v after a full shutdown, want none", s.Unclean)
 	}
 }
 

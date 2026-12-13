@@ -60,6 +60,12 @@ type State struct {
 	// the next surface offers to restore what it closed.
 	ShutDown *ShutDown `json:"shutdown,omitempty"`
 
+	// Unclean is an end with no shutdown that the start dialog offered and
+	// its Not now set aside, so that the next surface offers it again: the
+	// offer itself took what was last seen off the disk. What ends the
+	// shutdown on record ends it too.
+	Unclean *Unclean `json:"unclean,omitempty"`
+
 	// LastRun is the last run of a command target that moved focus: the
 	// window the run left focus on, so that a second press of the target
 	// goes home while focus is still there. One slot: every other press
@@ -112,6 +118,13 @@ type ShutDown struct {
 	Session string    `json:"session,omitempty"`
 }
 
+// Unclean is an end with no shutdown set aside on the start dialog: when
+// what was last seen last changed, and the session the dialog offered.
+type Unclean struct {
+	At      time.Time `json:"at"`
+	Session string    `json:"session"`
+}
+
 // MarkShutDown records a full shutdown. Only a shutdown of every project,
 // all of each, is one: a project's close leaves the others open. A late
 // launch stays: it is a window's, which a shutdown leaves to its
@@ -119,14 +132,15 @@ type ShutDown struct {
 // ending the shutdown on record.
 func (s *State) MarkShutDown(at time.Time, session string) {
 	s.ShutDown = &ShutDown{At: at, Session: session}
+	s.Unclean = nil
 }
 
-// ClearShutDown ends the shutdown on record and reports whether there was
-// one. Anything opened since ends it, so a launch and a
-// landing clear it too.
+// ClearShutDown ends the shutdown on record, and an end with no shutdown
+// set aside, and reports whether there was either. Anything opened since
+// ends them, so a launch and a landing clear them too.
 func (s *State) ClearShutDown() bool {
-	had := s.ShutDown != nil
-	s.ShutDown = nil
+	had := s.ShutDown != nil || s.Unclean != nil
+	s.ShutDown, s.Unclean = nil, nil
 	return had
 }
 
@@ -150,6 +164,10 @@ func (s *State) Clone() *State {
 	if s.ShutDown != nil {
 		d := *s.ShutDown
 		c.ShutDown = &d
+	}
+	if s.Unclean != nil {
+		u := *s.Unclean
+		c.Unclean = &u
 	}
 	if s.LastRun != nil {
 		r := *s.LastRun
