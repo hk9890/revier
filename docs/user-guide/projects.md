@@ -328,8 +328,8 @@ what was closed to go, and names what has not gone `still open`. When a step
 hangs, press ctrl+c again to quit at once: the command the step waits for
 ends too.
 
-- A window its application keeps open, for example to ask about unsaved
-  work, is named `still open`. revier does not kill it.
+- A program that keeps its terminal open is named `still open`. revier does
+  not kill it.
 - A window revier cannot see go, because the window manager stopped
   answering, is named `still open` too.
 - A shutdown of one project leaves open what another project also holds,

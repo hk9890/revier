@@ -808,7 +808,7 @@ func TestClaimBounds(t *testing.T) {
 	}
 }
 
-// A restore launches one project's editor after another's. The window the
+// A press launches one project's editor after another's. The window the
 // first step bound is still new to the next survey, and the class rule of the
 // second launch accepts it while its title is empty: a window another
 // project's binding or attachment holds is not the launch's to claim. One the

@@ -365,9 +365,9 @@ func TestColdEditorLaunchesBindEachWindowWhenItComes(t *testing.T) {
 	}
 }
 
-// A restore of a session that names each project's editor, saved before
-// decisions/0214, launches no editor: each step is a window, and nothing is
-// pending, late or set aside.
+// A restore of an older session that names each project's editor launches
+// no editor: each step is a window (decisions/0214), and nothing is pending,
+// late or set aside.
 func TestARestoreLaunchesNoEditorAndLeavesNothingLate(t *testing.T) {
 	wm := hosttest.NewLateWindows("wm")
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}

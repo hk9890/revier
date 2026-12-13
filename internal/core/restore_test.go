@@ -93,9 +93,9 @@ func TestAFailedStepDoesNotStopTheRestore(t *testing.T) {
 	}
 }
 
-// A session saved before decisions/0214 can still name a window target. Its
-// restore step says the target opens a window and is not restored: nothing
-// is launched, recorded or counted for it.
+// An older session can still name a window target. Its restore step says the
+// target opens a window and is not restored (decisions/0214): nothing is
+// launched, recorded or counted for it.
 func TestARestoreLaunchesNoWindowAnOlderSaveNames(t *testing.T) {
 	wm := hosttest.New("wm")
 	wm.Detached = true

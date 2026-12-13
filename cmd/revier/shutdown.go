@@ -37,8 +37,9 @@ var errShutdownIncomplete = errors.New("shutdown incomplete; not safe to leave")
 // the whole core.CloseWait.
 var closeWait = core.CloseWait
 
-// cmdShutdown closes what is open: every project's targets, or one project's,
-// or only their agents or only what holds no agent. It saves the session
+// cmdShutdown closes what runs in the terminal: every project's runtime
+// targets, or one project's, or only their agents or only what holds no
+// agent; a window stays (decisions/0214). It saves the session
 // first when it changed, so a restore brings back what the shutdown closed,
 // and it refuses while an agent is busy unless forced. A
 // shutdown of every project, all of each, is recorded in the state, so the
