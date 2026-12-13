@@ -50,6 +50,19 @@ func TestSaveSessionRefusesAnEmptySave(t *testing.T) {
 	}
 }
 
+// A save ends an end with no shutdown that the start dialog set aside: the
+// save is newer word on what is open, as it is for an end not yet offered.
+func TestASaveEndsAnEndSetAside(t *testing.T) {
+	c, _, report, _ := desktop(t)
+	app.SetUncleanAside(c, time.Now(), "s0")
+	if _, _, _, err := app.SaveSession(t.Context(), c, t.TempDir(), report, "after", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if u := c.Ledger.State().Unclean; u != nil {
+		t.Errorf("end set aside = %+v after a save, want none", u)
+	}
+}
+
 // The state record has a save with what it holds and what it could not
 // record, and the survey it was made from as snapshots of the save.
 func TestASaveRecordsItsSessionAndItsSurvey(t *testing.T) {

@@ -337,6 +337,6 @@ from the sessions screen stops the dialog, and a later shutdown shows its own
 dialog in its place.
 The dialog stays until you choose, and a later start does not offer the
 session again, unless you chose Not now: then the next start, or the next
-raise of the popup, offers it again, until you restore a session, start
-fresh or open anything. See
+raise of the popup, offers it again, until you restore or save a session,
+start fresh or open anything. See
 [Save and restore sessions](projects.md#save-and-restore-sessions).

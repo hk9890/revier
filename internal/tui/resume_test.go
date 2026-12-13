@@ -479,6 +479,98 @@ func TestTheRaiseOffersAnUncleanEndSetAside(t *testing.T) {
 	}
 }
 
+// setAsideWorld is the popup over a state that holds an end with no shutdown
+// set aside, offering a saved session of project-00's home, and that root.
+func setAsideWorld(t *testing.T) (tui.Model, string) {
+	t.Helper()
+	_, _, c, projects := world(t, 2)
+	root := t.TempDir()
+	s := saved(t, root, "", 10, homeOf("project-00"))
+	setAside(t, root, s.ID)
+	return resize(refreshed(t, c, projects, root, nil), 150, 30).WithPopup(), root
+}
+
+// setAside writes an end with no shutdown, set aside on the start dialog and
+// offering the session id, to the state under root.
+func setAside(t *testing.T, root, id string) {
+	t.Helper()
+	if _, err := state.Update(root, func(st *state.State) bool {
+		st.Unclean = &state.Unclean{At: time.Date(2026, 9, 15, 18, 20, 0, 0, time.Local), Session: id}
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// endElsewhere ends what the state under root has on record, as an open or
+// a choice in another surface does.
+func endElsewhere(t *testing.T, root string) {
+	t.Helper()
+	if _, err := state.Update(root, func(st *state.State) bool { return st.ClearShutDown() }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A dialog up for an end set aside goes at the next state read once its
+// record ends elsewhere: it never offers a restore over what was opened since.
+func TestAnOpenElsewhereTakesTheDialogOfAnEndSetAsideDown(t *testing.T) {
+	m, root := setAsideWorld(t)
+	if sub := lines(m)[2]; !strings.Contains(sub, "revier ended without a shutdown") {
+		t.Fatalf("subtitle = %q, want the dialog of the end set aside", sub)
+	}
+	endElsewhere(t, root)
+	if sub := lines(survey(m))[2]; strings.Contains(sub, "revier ended without a shutdown") {
+		t.Errorf("subtitle = %q after the record ended, want the dialog gone", sub)
+	}
+}
+
+// An end set aside that a surface held back while it was not plain is
+// dropped once its record ends, and the raise that shows it takes the held
+// one: Start fresh on it is the last of it.
+func TestAHeldEndSetAsideGoesWithItsRecord(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := t.TempDir()
+	s := saved(t, root, "", 10, homeOf("project-00"))
+	m := resize(refreshed(t, c, projects, root, nil), 150, 30).WithPopup()
+	m, _ = press(m, "x")
+	setAside(t, root, s.ID)
+	m = survey(m)
+
+	m = m.Raised()
+	if sub := lines(m)[2]; !strings.Contains(sub, "revier ended without a shutdown") {
+		t.Fatalf("subtitle = %q after the raise, want the dialog of the end set aside", sub)
+	}
+	for _, k := range []string{"down", "down", "enter"} {
+		m, _ = press(m, k)
+	}
+	if sub := lines(survey(m))[2]; strings.Contains(sub, "revier ended without a shutdown") {
+		t.Errorf("subtitle = %q after Start fresh, want the dialog not back", sub)
+	}
+
+	held := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	held, _ = press(held, "x")
+	setAside(t, root, s.ID)
+	held = survey(held)
+	endElsewhere(t, root)
+	held, _ = press(survey(held), "backspace")
+	if sub := lines(survey(held))[2]; strings.Contains(sub, "revier ended without a shutdown") {
+		t.Errorf("subtitle = %q once the surface is plain, want the held dialog dropped with its record", sub)
+	}
+}
+
+// While an end is set aside, what the surface sees is not written: it would
+// leave a second end's loss in place of the first's, which the next start
+// offers.
+func TestNothingSeenIsWrittenWhileAnEndIsSetAside(t *testing.T) {
+	root := t.TempDir()
+	setAside(t, root, "")
+	m, _ := seenWorld(t, root)
+	seenSurvey(seenSurvey(m))
+	if s, ok := seenOnDisk(t, root); ok {
+		t.Errorf("seen = %+v while an end is set aside, want nothing written", s)
+	}
+}
+
 // When the newest save holds what was last seen, the dialog offers that save
 // and still gives the time what was last seen last changed, not the save's.
 func TestTheDialogAfterAnUncleanEndGivesWhenTheSetLastChanged(t *testing.T) {

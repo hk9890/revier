@@ -222,7 +222,7 @@ type Model struct {
 	checking     bool                             // the check for an end with no shutdown is out
 	recovered    bool                             // that check has answered, so what the surface sees is written
 	uncleanOffer *resumeScreen                    // the dialog that check offers, until the surface is plain to show it
-	onRecord     bool                             // a full shutdown is on record, from state: what is seen is not written
+	onRecord     bool                             // a full shutdown, or an end with no shutdown set aside, is on record, from state: what is seen is not written
 	input        textinput.Model                  // the filter query, with its own cursor
 	over         hovered                          // what the pointer is on
 	cell         *pointerCell                     // where the pointer last was, nil before it moved
@@ -1339,11 +1339,12 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 // record to go with, so only a choice takes it down; held back from a surface
 // that is not plain, it too comes up at the next state read that finds the
 // surface plain, unless a shutdown recorded since, or a restore or a save made
-// since, has taken its place. One that Not now set aside is on record, and
-// comes up as a held one does, once for each surface that has not offered it.
+// since, has taken its place. One that Not now set aside is on record: it
+// comes up as a held one does, once for each surface that has not offered it,
+// and goes, up or held, once its record ends, as the shutdown's dialog does.
 func (m *Model) keep(st *state.State) {
 	m.attached, m.bound, m.pending, m.late = st.Attached, st.Bound, st.Launch, st.Late
-	m.onRecord = st.ShutDown != nil
+	m.onRecord = st.ShutDown != nil || st.Unclean != nil
 	m.paused = len(st.Paused) > 0
 	if m.onRecord {
 		// The shutdown took what was last seen off the disk, so the next
@@ -1362,6 +1363,12 @@ func (m *Model) keep(st *state.State) {
 		if logs {
 			m.dialog = dialogLogs
 		}
+	}
+	switch {
+	case m.under() == dialogResume && m.resume.ended(st):
+		m.setUnder(dialogNone)
+	case m.uncleanOffer != nil && m.uncleanOffer.ended(st):
+		m.uncleanOffer = nil
 	}
 	if u := st.Unclean; u != nil && st.ShutDown == nil && m.uncleanOffer == nil {
 		if offered := m.resume.unclean && u.At.Equal(m.resume.at); !offered {
@@ -1415,6 +1422,7 @@ func (m *Model) offerResume() {
 		m.openResume(*st.ShutDown)
 	case st.Unclean != nil:
 		m.resume, m.dialog = m.setAside(*st.Unclean), dialogResume
+		m.uncleanOffer = nil
 	}
 }
 

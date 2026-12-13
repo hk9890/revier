@@ -24,12 +24,14 @@ import (
 // resumeScreen is the start dialog: when revier was shut down, and the
 // session to offer, which is zero when none is saved. unclean is the dialog
 // after an end with no shutdown, and at is then when what was last seen last
-// changed.
+// changed. setAside is such a dialog built from the end that Not now set
+// aside, which goes when that record ends.
 type resumeScreen struct {
-	at      time.Time
-	session session.Session
-	row     int
-	unclean bool
+	at       time.Time
+	session  session.Session
+	row      int
+	unclean  bool
+	setAside bool
 }
 
 // said is what a choice's log line adds after an end with no shutdown:
@@ -82,13 +84,20 @@ func (m Model) resumeRows() []resumeRow {
 // setAside is the dialog for the end with no shutdown that Not now set
 // aside. A session deleted since leaves nothing to restore.
 func (m Model) setAside(u state.Unclean) resumeScreen {
-	r := resumeScreen{at: u.At, unclean: true}
+	r := resumeScreen{at: u.At, unclean: true, setAside: true}
 	if u.Session != "" {
 		if s, err := session.Load(m.stateRoot, u.Session); err == nil {
 			r.session = s
 		}
 	}
 	return r
+}
+
+// ended reports a dialog built from an end set aside whose record has
+// ended: something opened, a restore or a save was made, or another surface
+// chose.
+func (r resumeScreen) ended(st *state.State) bool {
+	return r.setAside && (st.Unclean == nil || !st.Unclean.At.Equal(r.at))
 }
 
 // resumeKey is every press on the dialog. Esc is Not now.
@@ -230,7 +239,7 @@ func (m Model) resumeDetail() string {
 func (m Model) notNow() (tea.Model, tea.Cmd) {
 	slog.Info("start dialog: not now", m.resume.said()...)
 	if r := m.resume; r.unclean {
-		app.SetAside(m.core, r.at, r.session.ID)
+		app.SetUncleanAside(m.core, r.at, r.session.ID)
 	}
 	m.dialog = dialogNone
 	return m, m.leave()
