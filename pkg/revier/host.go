@@ -261,9 +261,10 @@ type BesideOpener interface {
 }
 
 // Closer is an optional capability of a Host or a Runtime, detected by type
-// assertion. A host that implements it can close an instance it holds, which
-// is how `revier shutdown` ends a workspace or a window. A
-// host that does not leaves its instances open, and the shutdown names them.
+// assertion. A host that implements it can close an instance it holds: a
+// runtime's is how a shutdown or a project's close ends a workspace, and a
+// window host's is how the close of a window's own row ends that window. A
+// host that does not leaves its instances open, and the close names them.
 //
 // A close is the polite one the tool offers: an application may keep its
 // window open to ask about unsaved work. Whether it is gone is read from the

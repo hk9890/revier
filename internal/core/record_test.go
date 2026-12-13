@@ -69,7 +69,7 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 	}) {
 		t.Errorf("hosts = %+v, want wm unknown with its error", got.Hosts)
 	}
-	kept := record.Target{Project: "revier", Target: "editor", Host: "wm", Ref: editor.ID}
+	kept := record.Target{Project: "revier", Target: "editor", Host: "wm", Ref: editor.ID, Window: true}
 	if !slices.Contains(got.Targets, kept) {
 		t.Errorf("targets = %+v, want the editor kept as last seen while wm cannot list", got.Targets)
 	}

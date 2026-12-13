@@ -278,6 +278,9 @@ const (
 	// InItsInstance is a tab that comes back with the instance that holds
 	// it, which a save records as no target of its own.
 	InItsInstance = "a tab of its instance"
+	// AWindow is a window target open at the save, which a save leaves out:
+	// its application keeps it (decisions/0214).
+	AWindow = "a window"
 	// NoConversation is an agent the save recorded with no conversation, or
 	// by its harness alone, as the agent of a tab that runs a launch is.
 	NoConversation = "no conversation"
@@ -359,6 +362,8 @@ func (c *comparison) differences(s session.Session) []Difference {
 				c.add(m.Machine, &t, nil, "state", AttachedByHand)
 			case t.Tab && !targets[t.Project][t.Target]:
 				c.add(m.Machine, &t, nil, "state", InItsInstance)
+			case t.Window && !targets[t.Project][t.Target]:
+				c.add(m.Machine, &t, nil, "state", AWindow)
 			case targets[t.Project][t.Target]:
 				if open[t.Project] == nil {
 					open[t.Project] = map[revier.TargetName]bool{}

@@ -26,7 +26,7 @@ territory. revier is how you walk it.
 | **Tab** | The panels of one instance that share a tab mark |
 | **Agent** | A program an agent panel runs. The layout's first agent panel is the project's default agent; a named agent is declared once and opened by its name |
 | **Agent state** | What an agent panel is doing, in the words the agents send (decisions/0209): blocked, error, done, working, idle, or unknown. The first three wait for you |
-| **Session** | A recorded set: which projects were open, which of their targets, and each agent's conversation, directory and named agent |
+| **Session** | A recorded set: which projects were open, which of their runtime targets, and each agent's conversation, directory and named agent |
 
 A target is reached one way: **run-or-raise it, revier's or its command's; a
 second press returns to the project's home.** Opening a project is
@@ -132,8 +132,15 @@ the next press is a cold start that offers the restore.
 A shutdown is the moment before a restart, so it saves the session first. It
 refuses while an agent works or waits for an answer, because that agent would
 lose its turn. The guard sits in the close path, so every way to close
-passes it. Nothing is killed, except under hc; a window an
-application keeps open stays open.
+passes it. Nothing is killed, except under hc.
+
+A shutdown, a project's close, a save and a restore act only on what revier
+starts in its runtime: the workspaces, their tabs and panels, and the agents
+in them. A window target, such as an editor, is its application's: none of
+them closes, records or reopens it, and its key reaches it again when the
+application shows it, or launches the application when it does not. The
+close of the window's own row closes it, because that close names it
+(decisions/0214).
 
 A pause comes before the shutdown, so the guard has nothing to refuse. It
 asks each working agent of this machine to finish the step it is on and

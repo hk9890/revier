@@ -77,6 +77,23 @@ func TestATabThatComesBackWithItsInstanceIsExplained(t *testing.T) {
 	}
 }
 
+// A window target open at the save is left out of it (decisions/0214), and
+// is explained as a window.
+func TestAWindowTheSaveLeftOutIsExplained(t *testing.T) {
+	seen := desktop()
+	seen.Targets = append(seen.Targets, record.Target{Project: "revier", Target: "editor", Host: "gnome", Ref: "77", Window: true})
+	s := session.Session{ID: "2026-10-16T09-00-00", At: at("2026-10-16", "09:00:00"), Projects: []session.Project{
+		{Name: "revier", Targets: []session.Target{{Name: "workspace", Agents: []session.Agent{{Harness: "claude", Session: "s1"}}}}},
+		{Name: "taskmgr", Targets: []session.Target{{Name: "browser"}}},
+	}}
+
+	_, diffs := record.Compare(saveOf(seen, s), s)
+
+	if len(diffs) != 1 || diffs[0].Why != record.AWindow || diffs[0].Target == nil || diffs[0].Target.Target != "editor" {
+		t.Errorf("differences = %+v, want the editor alone, as a window", diffs)
+	}
+}
+
 func TestAConversationTheSaveLeftOutIsExplained(t *testing.T) {
 	s := session.Session{ID: "2026-10-16T09-00-00", At: at("2026-10-16", "09:00:00"), Projects: []session.Project{
 		{Name: "revier", Targets: []session.Target{{Name: "workspace", Agents: []session.Agent{{Harness: "claude"}}}}},

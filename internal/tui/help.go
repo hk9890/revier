@@ -113,8 +113,8 @@ func (m Model) helpSections() []helpSection {
 		}},
 		{title: "Selected project", entries: []helpEntry{
 			{key: k.Edit.Help().Key, desc: "open the project screen: its file's values, targets and tags; a tag typed there is offered from the tags in use and in tags.md, and tab takes it"},
-			{key: k.Close.Help().Key, desc: "close what is open of it, after a confirm"},
-			{key: k.Delete.Help().Key + " / alt+d", desc: "delete its project file, closing it first; for a link, unlink it and change nothing on its host"},
+			{key: k.Close.Help().Key, desc: "close what runs of it in the terminal, after a confirm; its windows stay"},
+			{key: k.Delete.Help().Key + " / alt+d", desc: "delete its project file, closing what runs of it in the terminal first; its windows stay; for a link, unlink it and change nothing on its host"},
 		}},
 		{title: "Agent list", entries: []helpEntry{
 			{key: m.switchKey(), desc: "switch between the projects and the agents of every project"},

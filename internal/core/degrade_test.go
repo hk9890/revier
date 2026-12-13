@@ -105,24 +105,27 @@ func TestATabOfARuntimeThatCannotListIsUnknown(t *testing.T) {
 	}
 }
 
-// A window host that cannot list after a shutdown does not make the
-// runtime's window that stayed read as closed, and its own window, which no
-// listing showed gone, is not taken as gone either.
-func TestShutdownJudgesEachStepByItsOwnHost(t *testing.T) {
+// A window host that cannot list after a shutdown does not make a runtime
+// step that stayed read as closed: the runtime judges its own steps. The
+// editor's window is no step, so the window host closes nothing.
+func TestShutdownJudgesRuntimeStepsByTheRuntimeWhenTheWindowHostCannotList(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
 	report := survey(t, c, projects, nil)
 	plan := c.ShutdownPlan(report, "", core.ShutdownAll)
 	rt.Refuses = map[string]bool{plan[0].Ref.ID: true}
-	// The window host answers the recheck and goes away as its own window
-	// closes, which is what leaves the shutdown judging each step on what it
+	// The window host answers the recheck and goes away as the first runtime
+	// step closes, which leaves the shutdown to judge each step on what it
 	// can still list.
-	wm.OnClose = func(revier.TargetRef) { wm.SetInstancesErr(errors.New("went away")) }
+	rt.OnClose = func(revier.TargetRef) { wm.SetInstancesErr(errors.New("went away")) }
 
-	out, _ := c.Shutdown(context.Background(), plan, 2*core.ClosePoll, reading(projects))
+	out, _ := c.Shutdown(t.Context(), plan, 2*core.ClosePoll, reading(projects))
 	if !out[0].Open {
 		t.Errorf("%s = %+v, want still open: its own host lists it", out[0].Name(), out[0])
 	}
-	if closed, open, _ := out.Counts(); closed != 1 || open != 2 {
-		t.Errorf("counts = %d closed, %d open; want the notes closed, and the runtime's window and the editor open", closed, open)
+	if closed, open, _ := out.Counts(); len(out) != 2 || closed != 1 || open != 1 {
+		t.Errorf("counts = %d closed, %d open over %d steps; want home closed and the notes open", closed, open, len(out))
+	}
+	if len(wm.Closed) != 0 {
+		t.Errorf("window host closed %v, want the editor left to its application", wm.Closed)
 	}
 }

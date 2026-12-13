@@ -28,8 +28,8 @@ var errShutdownTurnedBusy = errors.New("agents turned busy since the plan was ma
 // errShutdownIncomplete is a shutdown that ended with a target still open or
 // not read, with a second workspace of a shut target that no step named, or
 // that a cancel stopped with steps left. It fails the command,
-// so `revier shutdown && poweroff` does not power off under an editor that
-// still asks about unsaved work.
+// so `revier shutdown && poweroff` does not power off under a terminal whose
+// program still holds it open.
 var errShutdownIncomplete = errors.New("shutdown incomplete; not safe to leave")
 
 // closeWait is how long a shutdown or an agent close waits for what it

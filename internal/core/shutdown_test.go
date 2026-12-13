@@ -43,13 +43,43 @@ func stepNames(plan []core.CloseStep) []string {
 	return out
 }
 
-// A full shutdown closes every open target through the host that lists it,
-// and the agent in the workspace ends with the workspace.
-func TestShutdownAllClosesEveryOpenTarget(t *testing.T) {
+// runtimeEditor is openDesktop with the editor a terminal of the runtime, so
+// a test of the close itself has a third step: a window is no step
+// (decisions/0214). It returns the editor's ref.
+func runtimeEditor(t *testing.T, status revier.Status) (*core.Core, *hosttest.FakeRuntime, revier.TargetRef, []core.Project) {
+	t.Helper()
+	c, rt, _, _ := openDesktop(t, status)
+	p := agentProject()
+	p.Targets[2] = revier.Target{Name: "editor", Runtime: &revier.Realization{
+		Name: "editor:revier", Launch: []string{"vim"}, Match: revier.Match{Title: "^editor:revier$"},
+	}}
+	editor := rt.Add("editor:revier", "kitty", revier.Panel{ID: "4", Kind: revier.PanelTool, Title: "vim"})
+	return c, rt, editor, []core.Project{prepared(t, p)}
+}
+
+// failingClose is a runtime whose close fails with err for the instance ids
+// in fail, and closes the rest.
+type failingClose struct {
+	*hosttest.FakeRuntime
+	fail map[string]bool
+	err  error
+}
+
+func (f failingClose) Close(ctx context.Context, ref revier.TargetRef) error {
+	if f.fail[ref.ID] {
+		return f.err
+	}
+	return f.FakeRuntime.Close(ctx, ref)
+}
+
+// A full shutdown closes every open target of the runtime, and the agent in
+// the workspace ends with the workspace. The editor's window is its
+// application's, and stays open (decisions/0214).
+func TestShutdownAllClosesEveryOpenRuntimeTarget(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 
-	if got, want := stepNames(plan), []string{"home", "notes", "editor"}; !slices.Equal(got, want) {
+	if got, want := stepNames(plan), []string{"home", "notes"}; !slices.Equal(got, want) {
 		t.Fatalf("plan = %v, want %v", got, want)
 	}
 	if len(plan[0].Agents) != 1 || plan[0].Busy() {
@@ -57,14 +87,14 @@ func TestShutdownAllClosesEveryOpenTarget(t *testing.T) {
 	}
 
 	out, _ := c.Shutdown(context.Background(), plan, 0, reading(projects))
-	if closed, open, failed := out.Counts(); closed != 3 || open != 0 || failed != 0 {
-		t.Errorf("counts = %d closed, %d open, %d failed; want 3 closed", closed, open, failed)
+	if closed, open, failed := out.Counts(); closed != 2 || open != 0 || failed != 0 {
+		t.Errorf("counts = %d closed, %d open, %d failed; want 2 closed", closed, open, failed)
 	}
-	if len(rt.Closed) != 2 || len(wm.Closed) != 1 {
-		t.Errorf("runtime closed %v, window host closed %v; want two and one", rt.Closed, wm.Closed)
+	if len(rt.Closed) != 2 || len(wm.Closed) != 0 {
+		t.Errorf("runtime closed %v, window host closed %v; want two and none", rt.Closed, wm.Closed)
 	}
-	if left := survey(t, c, projects, nil); len(left.Instances) != 0 {
-		t.Errorf("instances after = %+v, want none", left.Instances)
+	if left := survey(t, c, projects, nil).Instances; len(left) != 1 || left[0].Ref.Host != "wm" {
+		t.Errorf("instances after = %+v, want the editor's window alone", left)
 	}
 }
 
@@ -89,7 +119,7 @@ func TestShutdownTargetsLeavesWhatHoldsAnAgent(t *testing.T) {
 	c, _, _, projects := openDesktop(t, revier.StatusIdle)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownTargets)
 
-	if got, want := stepNames(plan), []string{"notes", "editor"}; !slices.Equal(got, want) {
+	if got, want := stepNames(plan), []string{"notes"}; !slices.Equal(got, want) {
 		t.Errorf("plan = %v, want %v", got, want)
 	}
 }
@@ -127,13 +157,13 @@ func TestShutdownOfOneProjectKeepsWhatAnotherHolds(t *testing.T) {
 	projects = append(projects, prepared(t, other))
 	report := survey(t, c, projects, nil)
 
-	if got, want := stepNames(c.ShutdownPlan(report, "revier", core.ShutdownAll)), []string{"notes", "editor"}; !slices.Equal(got, want) {
+	if got, want := stepNames(c.ShutdownPlan(report, "revier", core.ShutdownAll)), []string{"notes"}; !slices.Equal(got, want) {
 		t.Errorf("revier alone = %v, want %v, the shared workspace kept", got, want)
 	}
 	if got := c.ShutdownPlan(report, "revier", core.ShutdownAgents); len(got) != 0 {
 		t.Errorf("revier's agents = %v, want the shared workspace's agent kept", stepNames(got))
 	}
-	if got, want := stepNames(c.ShutdownPlan(report, "", core.ShutdownAll)), []string{"home", "notes", "editor"}; !slices.Equal(got, want) {
+	if got, want := stepNames(c.ShutdownPlan(report, "", core.ShutdownAll)), []string{"home", "notes"}; !slices.Equal(got, want) {
 		t.Errorf("everything = %v, want %v", got, want)
 	}
 	if got := c.SharedWith(report, "revier"); !slices.Equal(got, []revier.ProjectName{"other"}) {
@@ -152,62 +182,63 @@ func TestShutdownOfOneProjectKeepsWhatAnotherHolds(t *testing.T) {
 	}
 }
 
-// A window attached to the project by hand is the project's, and closes with
-// it.
-func TestShutdownClosesAnAttachedWindow(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
+// An instance of the runtime attached to the project by hand closes with it;
+// an attached window is its application's and stays (decisions/0214).
+func TestShutdownClosesAnAttachedTerminalAndLeavesAnAttachedWindow(t *testing.T) {
+	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
+	terminal := rt.Add("htop", "kitty", revier.Panel{ID: "9", Kind: revier.PanelTool, Title: "htop"})
 	stray := wm.Add("Meld", "meld")
-	attached := map[revier.ProjectName][]revier.TargetRef{"revier": {stray}}
+	attached := map[revier.ProjectName][]revier.TargetRef{"revier": {terminal, stray}}
 
 	plan := c.ShutdownPlan(survey(t, c, projects, attached), "", core.ShutdownTargets)
-	if !slices.ContainsFunc(plan, func(s core.CloseStep) bool { return s.Ref == stray && s.Target == "" }) {
-		t.Errorf("plan = %+v, want the attached window in it", plan)
+	if !slices.ContainsFunc(plan, func(s core.CloseStep) bool { return s.Ref == terminal && s.Target == "" }) {
+		t.Errorf("plan = %+v, want the attached terminal in it", plan)
+	}
+	if slices.ContainsFunc(plan, func(s core.CloseStep) bool { return s.Ref == stray }) {
+		t.Errorf("plan = %+v, want the attached window left out", plan)
 	}
 }
 
-// closeless is a window host without the capability to close.
-type closeless struct{ revier.WindowController }
-
 // A host that cannot close is not asked to: its step is named as left open.
 func TestShutdownLeavesOpenWhatItsHostCannotClose(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
-	c.Window = closeless{wm}
+	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
+	c.Runtime = bareRuntime{rt}
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 
 	out, _ := c.Shutdown(context.Background(), plan, 0, reading(projects))
-	if len(wm.Closed) != 0 {
-		t.Errorf("window host closed %v, want nothing asked of it", wm.Closed)
+	if len(rt.Closed) != 0 {
+		t.Errorf("runtime closed %v, want nothing asked of it", rt.Closed)
 	}
-	if closed, open, _ := out.Counts(); closed != 2 || open != 1 {
-		t.Errorf("counts = %d closed, %d open; want 2 and 1", closed, open)
+	if closed, open, _ := out.Counts(); closed != 0 || open != 2 {
+		t.Errorf("counts = %d closed, %d open; want 0 and 2", closed, open)
 	}
-	if note := out[2].Note(); note != "left open: its host cannot close it" {
+	if note := out[1].Note(); note != "left open: its host cannot close it" {
 		t.Errorf("note = %q", note)
 	}
 }
 
-// An application may keep its window to ask about unsaved work. The shutdown
-// waits for it, and then names it as still open.
-func TestShutdownNamesAWindowThatStayed(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
+// A program may keep its terminal open. The shutdown waits for it, and then
+// names it as still open.
+func TestShutdownNamesAnInstanceThatStayed(t *testing.T) {
+	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
 	report := survey(t, c, projects, nil)
-	wm.Refuses = map[string]bool{report.Windows[0].Ref.ID: true}
+	rt.Refuses = map[string]bool{report.Views[0].Targets[1].Ref.ID: true}
 
 	out, _ := c.Shutdown(context.Background(), c.ShutdownPlan(report, "", core.ShutdownAll), 2*core.ClosePoll, reading(projects))
-	if closed, open, _ := out.Counts(); closed != 2 || open != 1 || out[2].Note() != "still open" {
-		t.Errorf("counts = %d closed, %d open, last %q; want the editor still open", closed, open, out[2].Note())
+	if closed, open, _ := out.Counts(); closed != 1 || open != 1 || out[1].Note() != "still open" {
+		t.Errorf("counts = %d closed, %d open; want the notes still open", closed, open)
 	}
 }
 
-// A window can go some time after its close was asked for. The shutdown keeps
-// listing until the window goes or the wait ends, so a window that goes within
-// it is closed.
-func TestShutdownCountsAWindowThatGoesDuringTheWaitAsClosed(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
+// An instance can go some time after its close was asked for. The shutdown
+// keeps listing until the instance goes or the wait ends, so one that goes
+// within it is closed.
+func TestShutdownCountsAnInstanceThatGoesDuringTheWaitAsClosed(t *testing.T) {
+	c, rt, editor, projects := runtimeEditor(t, revier.StatusIdle)
 	report := survey(t, c, projects, nil)
-	wm.Refuses = map[string]bool{report.Windows[0].Ref.ID: true}
-	wm.OnClose = func(ref revier.TargetRef) {
-		time.AfterFunc(3*core.ClosePoll, func() { wm.Remove(ref) })
+	rt.Refuses = map[string]bool{editor.ID: true}
+	rt.OnClose = func(ref revier.TargetRef) {
+		time.AfterFunc(3*core.ClosePoll, func() { rt.Remove(ref) })
 	}
 
 	out, err := c.Shutdown(context.Background(), c.ShutdownPlan(report, "", core.ShutdownAll), 30*core.ClosePoll, reading(projects))
@@ -219,15 +250,19 @@ func TestShutdownCountsAWindowThatGoesDuringTheWaitAsClosed(t *testing.T) {
 	}
 }
 
-// A window its application keeps open costs the wait a listing of every
-// host each time it asks. The gap between two listings doubles, so a wait of
-// two seconds lists a handful of times, not once each ClosePoll.
+// An instance its program keeps open costs the wait a listing of every host
+// each time it asks. The gap between two listings doubles, so a wait of two
+// seconds lists a handful of times, not once each ClosePoll.
 func TestTheWaitListsLessOftenAsItGoesOn(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
+	c, rt, editor, projects := runtimeEditor(t, revier.StatusIdle)
 	report := survey(t, c, projects, nil)
-	wm.Refuses = map[string]bool{report.Windows[0].Ref.ID: true}
+	rt.Refuses = map[string]bool{editor.ID: true}
 	var before int
-	wm.OnClose = func(revier.TargetRef) { before = wm.InstancesCalls }
+	rt.OnClose = func(ref revier.TargetRef) {
+		if ref.ID == editor.ID {
+			before = rt.InstancesCalls
+		}
+	}
 
 	out, err := c.Shutdown(context.Background(), c.ShutdownPlan(report, "", core.ShutdownAll), 20*core.ClosePoll, reading(projects))
 	if err != nil {
@@ -236,23 +271,27 @@ func TestTheWaitListsLessOftenAsItGoesOn(t *testing.T) {
 	if _, open, _ := out.Counts(); open != 1 {
 		t.Fatalf("%d still open, want the editor", open)
 	}
-	if n := wm.InstancesCalls - before; n > 8 {
+	if n := rt.InstancesCalls - before; n > 8 {
 		t.Errorf("the wait listed %d times in %v, want the gap to grow", n, 20*core.ClosePoll)
 	}
 }
 
 // A cancel during the wait ends it at once, a listing that hangs included: a
-// window host that does not answer does not hold the shutdown for the whole
-// wait, and the window no listing showed gone is reported still open.
+// host that does not answer does not hold the shutdown for the whole wait,
+// and each instance no listing showed gone is reported still open.
 func TestShutdownEndsTheWaitWhenTheCallerCancels(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
+	c, rt, editor, projects := runtimeEditor(t, revier.StatusIdle)
 	report := survey(t, c, projects, nil)
 	hang := &atomic.Bool{}
-	c.Window = hangingWindows{Fake: wm, hang: hang}
+	c.Runtime = hangingRuntime{FakeRuntime: rt, hang: hang}
+	c.View = hangingRuntime{FakeRuntime: rt, hang: hang}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var cancelledAt atomic.Int64
-	wm.OnClose = func(revier.TargetRef) {
+	rt.OnClose = func(ref revier.TargetRef) {
+		if ref.ID != editor.ID {
+			return
+		}
 		hang.Store(true)
 		time.AfterFunc(2*core.ClosePoll, func() {
 			cancelledAt.Store(time.Now().UnixNano())
@@ -267,52 +306,57 @@ func TestShutdownEndsTheWaitWhenTheCallerCancels(t *testing.T) {
 	if lag := time.Since(time.Unix(0, cancelledAt.Load())); lag > 4*core.ClosePoll {
 		t.Errorf("shutdown returned %v after the cancel; want it at once", lag)
 	}
-	if closed, open, _ := out.Counts(); closed != 2 || open != 1 {
-		t.Errorf("counts = %d closed, %d open; want the editor still open", closed, open)
+	if closed, open, _ := out.Counts(); closed != 0 || open != 3 {
+		t.Errorf("counts = %d closed, %d open; want every step still open", closed, open)
 	}
 }
 
-// hangingWindows is a window host whose listing, once hang is set, answers
-// only when its context ends.
-type hangingWindows struct {
-	*hosttest.Fake
+// hangingRuntime is a runtime whose listing, once hang is set, answers only
+// when its context ends.
+type hangingRuntime struct {
+	*hosttest.FakeRuntime
 	hang *atomic.Bool
 }
 
-func (w hangingWindows) Instances(ctx context.Context) ([]revier.Instance, error) {
-	if w.hang.Load() {
+func (h hangingRuntime) Instances(ctx context.Context) ([]revier.Instance, error) {
+	if h.hang.Load() {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
-	return w.Fake.Instances(ctx)
+	return h.FakeRuntime.Instances(ctx)
 }
 
-// A listing the wait's budget cuts short says nothing about what went: the
-// window it was asked about is still open, not taken as gone, so the
+// A listing the wait's budget cuts short says nothing about what went: each
+// instance it was asked about is still open, not taken as gone, so the
 // shutdown never says it is safe to leave on a listing that did not answer.
 func TestAListingTheWaitCutsShortLeavesTheStepOpen(t *testing.T) {
 	was := core.CloseListBudget
 	t.Cleanup(func() { core.CloseListBudget = was })
 	core.CloseListBudget = 2 * core.ClosePoll
-	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
+	c, rt, editor, projects := runtimeEditor(t, revier.StatusIdle)
 	report := survey(t, c, projects, nil)
 	hang := &atomic.Bool{}
-	c.Window = hangingWindows{Fake: wm, hang: hang}
-	wm.OnClose = func(revier.TargetRef) { hang.Store(true) }
+	c.Runtime = hangingRuntime{FakeRuntime: rt, hang: hang}
+	c.View = hangingRuntime{FakeRuntime: rt, hang: hang}
+	rt.OnClose = func(ref revier.TargetRef) {
+		if ref.ID == editor.ID {
+			hang.Store(true)
+		}
+	}
 
 	out, err := c.Shutdown(context.Background(), c.ShutdownPlan(report, "", core.ShutdownAll), 0, reading(projects))
 	if err != nil {
 		t.Fatalf("Shutdown: %v", err)
 	}
-	if closed, open, _ := out.Counts(); closed != 2 || open != 1 {
-		t.Errorf("counts = %d closed, %d open; want the editor still open", closed, open)
+	if closed, open, _ := out.Counts(); closed != 0 || open != 3 {
+		t.Errorf("counts = %d closed, %d open; want every step still open", closed, open)
 	}
 }
 
 // A close that fails is that step's failure, and the rest still close.
 func TestShutdownGoesOnPastAFailedClose(t *testing.T) {
-	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
-	rt.CloseErr = errors.New("socket gone")
+	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
+	c.Runtime = failingClose{rt, map[string]bool{"1": true, "2": true}, errors.New("socket gone")}
 	out, _ := c.Shutdown(context.Background(), c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll), 0, reading(projects))
 	if closed, _, failed := out.Counts(); failed != 2 || closed != 1 {
 		t.Errorf("counts = %d closed, %d failed; want the editor closed past two failures", closed, failed)
@@ -322,10 +366,10 @@ func TestShutdownGoesOnPastAFailedClose(t *testing.T) {
 // The state record has each close, failed or not, then the shutdown with
 // what it came to; a refused shutdown has its refusal alone.
 func TestAShutdownRecordsEachClose(t *testing.T) {
-	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
+	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
 	l := &hosttest.FakeLedger{}
 	c.Ledger = l
-	rt.CloseErr = errors.New("socket gone")
+	c.Runtime = failingClose{rt, map[string]bool{"1": true, "2": true}, errors.New("socket gone")}
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 	if _, err := c.Shutdown(context.Background(), plan, 0, reading(projects)); err != nil {
 		t.Fatal(err)
@@ -333,7 +377,7 @@ func TestAShutdownRecordsEachClose(t *testing.T) {
 	closes := l.Noted(record.KindClose)
 	failed := slices.DeleteFunc(slices.Clone(closes), func(n record.Line) bool { return !strings.Contains(n.Err, "socket gone") })
 	if len(closes) != len(plan) || len(failed) != 2 {
-		t.Errorf("close lines = %+v, want one per step of %d, the two on rt with the error", closes, len(plan))
+		t.Errorf("close lines = %+v, want one per step of %d, the two workspaces with the error", closes, len(plan))
 	}
 	ended := l.Noted(record.KindShutdown)
 	if len(ended) != 1 || ended[0].Counts["closed"] != 1 || ended[0].Counts["failed"] != 2 {
@@ -355,11 +399,11 @@ func TestAShutdownRecordsEachClose(t *testing.T) {
 // A close that fails on something already gone is closed: the listing, not
 // Close, says whether it went.
 func TestShutdownCountsAFailedCloseOfWhatIsGoneAsClosed(t *testing.T) {
-	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
+	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
 	report := survey(t, c, projects, nil)
 	plan := c.ShutdownPlan(report, "", core.ShutdownAll)
 	rt.Remove(plan[1].Ref)
-	rt.CloseErr = errors.New("no such window")
+	c.Runtime = failingClose{rt, map[string]bool{plan[0].Ref.ID: true, plan[1].Ref.ID: true}, errors.New("no such window")}
 
 	out, _ := c.Shutdown(context.Background(), plan, 0, reading(projects))
 	if closed, _, failed := out.Counts(); closed != 2 || failed != 1 || out[0].Err == nil {
@@ -370,13 +414,13 @@ func TestShutdownCountsAFailedCloseOfWhatIsGoneAsClosed(t *testing.T) {
 // A plan made before its host went is not closed through that host: the TUI
 // can switch the runtime between the plan and the confirm.
 func TestShutdownLeavesOpenWhatAHostThatWentPlanned(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
+	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 
 	other := hosttest.NewRuntime("other")
 	out, _ := c.WithRuntime(other, other).Shutdown(context.Background(), plan, 0, reading(projects))
-	if closed, open, _ := out.Counts(); closed != 1 || open != 2 || len(wm.Closed) != 1 {
-		t.Errorf("counts = %d closed, %d open, window host closed %v; want the editor closed and both workspaces left", closed, open, wm.Closed)
+	if closed, open, _ := out.Counts(); closed != 0 || open != 2 || len(rt.Closed) != 0 || len(other.Closed) != 0 {
+		t.Errorf("counts = %d closed, %d open, closed %v and %v; want both workspaces left", closed, open, rt.Closed, other.Closed)
 	}
 }
 
@@ -603,15 +647,45 @@ func TestClosePlanClosesOneAgent(t *testing.T) {
 	}
 }
 
-// A window attached by hand closes on its own.
-func TestClosePlanClosesAnAttachedWindow(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
+// A row names what it closes, so the row of an attached terminal and the row
+// of an attached window each close it (decisions/0214).
+func TestClosePlanClosesAnAttachedTerminalAndAnAttachedWindow(t *testing.T) {
+	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
+	terminal := rt.Add("htop", "kitty", revier.Panel{ID: "9", Kind: revier.PanelTool, Title: "htop"})
 	stray := wm.Add("Meld", "meld")
-	report := survey(t, c, projects, map[revier.ProjectName][]revier.TargetRef{"revier": {stray}})
+	report := survey(t, c, projects, map[revier.ProjectName][]revier.TargetRef{"revier": {terminal, stray}})
 
-	plan := c.ClosePlan(report, "revier", core.CloseRow{Attached: stray})
-	if len(plan) != 1 || plan[0].Ref != stray || plan[0].Action != core.CloseInstance {
-		t.Errorf("plan = %+v, want the attached window", plan)
+	for _, ref := range []revier.TargetRef{terminal, stray} {
+		plan := c.ClosePlan(report, "revier", core.CloseRow{Attached: ref})
+		if len(plan) != 1 || plan[0].Ref != ref || plan[0].Action != core.CloseInstance {
+			t.Errorf("plan of %s = %+v, want the attached instance", ref.Title, plan)
+		}
+	}
+}
+
+// del on a window target's row closes its window: the row names it
+// (decisions/0214). A shutdown of the project leaves it, and WindowsLeft
+// counts it.
+func TestTheRowOfAWindowTargetClosesItAndTheProjectsCloseLeavesIt(t *testing.T) {
+	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
+	report := survey(t, c, projects, nil)
+	editor := report.Windows[0].Ref
+
+	plan := c.ClosePlan(report, "revier", core.CloseRow{Target: "editor"})
+	if len(plan) != 1 || plan[0].Ref != editor || plan[0].Action != core.CloseInstance {
+		t.Errorf("editor plan = %+v, want its window", plan)
+	}
+	if slices.ContainsFunc(c.ShutdownPlan(report, "revier", core.ShutdownAll), func(s core.CloseStep) bool { return s.Ref == editor }) {
+		t.Error("the project's shutdown plan holds the editor, want it left")
+	}
+	if n := c.WindowsLeft(report, "revier"); n != 1 {
+		t.Errorf("windows left = %d, want the editor", n)
+	}
+	if _, err := c.Shutdown(t.Context(), plan, 0, reading(projects)); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if !slices.Equal(wm.Closed, []revier.TargetRef{editor}) {
+		t.Errorf("window host closed %v, want the editor", wm.Closed)
 	}
 }
 
@@ -633,7 +707,7 @@ func TestClosePlanOfWhatIsNotOpenIsEmpty(t *testing.T) {
 // The terminal a shutdown runs in closes last, so the process lives until
 // everything else is closed.
 func TestCloseLastPutsTheCallersOwnTerminalAtTheEnd(t *testing.T) {
-	c, _, _, projects := openDesktop(t, revier.StatusIdle)
+	c, _, _, projects := runtimeEditor(t, revier.StatusIdle)
 	report := survey(t, c, projects, nil)
 	plan := c.ShutdownPlan(report, "", core.ShutdownAll)
 
@@ -709,7 +783,7 @@ func TestShutdownLeavesOpenAStepTheRecheckCannotRead(t *testing.T) {
 // One project the survey could not reach leaves its own steps open and closes
 // every other project's: a refusal disables the smallest thing that is wrong.
 func TestShutdownClosesTheProjectsTheRecheckCouldRead(t *testing.T) {
-	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
+	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
 	projects = withOther(t, rt, projects)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 
@@ -728,34 +802,33 @@ func TestShutdownClosesTheProjectsTheRecheckCouldRead(t *testing.T) {
 
 // A force says not to refuse, and nothing else. The plan a refusal hands back
 // carries the mark of a step its survey could not read, and the force reads
-// everything again rather than carrying that mark: a host answering once more
-// closes the step the user asked for.
+// everything again rather than carrying that mark: a project surveyed once
+// more closes the step the user asked for.
 func TestAForcedCloseReadsAStepARefusalCouldNotRead(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusWorking)
+	c, rt, _, projects := openDesktop(t, revier.StatusWorking)
+	projects = withOther(t, rt, projects)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
-	wm.SetInstancesErr(errors.New("went away"))
 
-	_, err := c.Shutdown(context.Background(), plan, 0, reading(projects))
+	_, err := c.Shutdown(context.Background(), plan, 0, reading(projects[:1]))
 	var refused *core.BusyRefusal
 	if !errors.As(err, &refused) {
 		t.Fatalf("shutdown err = %v, want the busy agent to refuse it", err)
 	}
-	i := slices.IndexFunc(refused.Plan, func(s core.CloseStep) bool { return s.Target == "editor" })
+	i := slices.IndexFunc(refused.Plan, func(s core.CloseStep) bool { return s.Project == "other" })
 	if i < 0 || refused.Plan[i].Unread == "" {
-		t.Fatalf("refused plan = %+v, want the editor marked as unread", refused.Plan)
+		t.Fatalf("refused plan = %+v, want other's workspace marked as unread", refused.Plan)
 	}
 
-	wm.SetInstancesErr(nil)
 	out, err := c.Shutdown(context.Background(), refused.Plan, 0,
 		core.ShutdownOpts{Force: true, Projects: projects})
 	if err != nil {
 		t.Fatalf("forced shutdown: %v", err)
 	}
 	if closed, open, _ := out.Counts(); closed != 3 || open != 0 {
-		t.Errorf("counts = %d closed, %d open; want the busy agent and the editor closed", closed, open)
+		t.Errorf("counts = %d closed, %d open; want the busy agent and other's workspace closed", closed, open)
 	}
-	if len(wm.Closed) != 1 {
-		t.Errorf("window host closed %v, want the editor: its host answers again", wm.Closed)
+	if !slices.ContainsFunc(rt.Closed, func(ref revier.TargetRef) bool { return ref.Title == "session:other" }) {
+		t.Errorf("runtime closed %v, want other's workspace: its project is surveyed again", rt.Closed)
 	}
 }
 
@@ -773,7 +846,7 @@ func TestShutdownOrdersItsOwnStepLastFromTheRecheck(t *testing.T) {
 		{"forced past a busy agent", revier.StatusWorking, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c, _, _, projects := openDesktop(t, tc.status)
+			c, _, _, projects := runtimeEditor(t, tc.status)
 			c.Self = self
 			plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 			if got, want := stepNames(plan), []string{"home", "notes", "editor"}; !slices.Equal(got, want) {
@@ -796,7 +869,7 @@ func TestShutdownOrdersItsOwnStepLastFromTheRecheck(t *testing.T) {
 // core is the same process, so a shutdown after the switch still closes the
 // terminal it runs in last.
 func TestACoreOverAnotherRuntimeStillClosesItsOwnStepLast(t *testing.T) {
-	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
+	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
 	c.Self = func(p revier.Panel) bool { return p.ID == "1" }
 	c = c.WithRuntime(rt, rt)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
@@ -821,13 +894,13 @@ func closedNames(out core.Closed) []string {
 
 // ctxCloser closes only on a live context, as a host that runs a command
 // does: an exec on a context already done fails without reaching the tool.
-type ctxCloser struct{ *hosttest.Fake }
+type ctxCloser struct{ *hosttest.FakeRuntime }
 
 func (h ctxCloser) Close(ctx context.Context, ref revier.TargetRef) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return h.Fake.Close(ctx, ref)
+	return h.FakeRuntime.Close(ctx, ref)
 }
 
 // The closes have a budget of their own, so whatever the recheck and the save
@@ -835,8 +908,8 @@ func (h ctxCloser) Close(ctx context.Context, ref revier.TargetRef) error {
 // and a link host that does not answer is where a caller's bound runs out
 // before the first close.
 func TestShutdownClosesOnItsOwnBudgetAfterASlowSave(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
-	c.Window = ctxCloser{wm}
+	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
+	c.Runtime = ctxCloser{rt}
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
@@ -857,7 +930,7 @@ func TestShutdownClosesOnItsOwnBudgetAfterASlowSave(t *testing.T) {
 // host, and a caller's bound spent on them left the save asking those hosts
 // on a context already done, which failed the save and closed nothing.
 func TestShutdownSavesOnItsOwnBudgetAfterASlowRecheck(t *testing.T) {
-	c, _, _, projects := openDesktop(t, revier.StatusIdle)
+	c, _, _, projects := runtimeEditor(t, revier.StatusIdle)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
@@ -972,10 +1045,8 @@ func TestAForcedCloseClosesTheTabTheRecheckReadAgain(t *testing.T) {
 // there is nothing to record, and a session written from it would say the
 // desktop had been closed.
 func TestAShutdownThatClosesNothingSavesNothing(t *testing.T) {
-	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
-	bare := hosttest.NewRuntime("rt")
-	c.Runtime, c.View = bareRuntime{bare}, bareView{bare}
-	c.Window = closeless{wm}
+	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
+	c.Runtime, c.View = bareRuntime{rt}, bareView{rt}
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 	if len(plan) == 0 {
 		t.Fatal("plan is empty; want steps no host can close")
@@ -1053,7 +1124,7 @@ func (c ctxRuntime) Instances(ctx context.Context) ([]revier.Instance, error) {
 // handed the remains reads no host, marks every step unread and closes
 // nothing.
 func TestShutdownRechecksOnItsOwnBudgetAfterASlowPlan(t *testing.T) {
-	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
+	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 	c.Runtime = ctxRuntime{rt}
 	c.View = ctxRuntime{rt}
@@ -1067,8 +1138,8 @@ func TestShutdownRechecksOnItsOwnBudgetAfterASlowPlan(t *testing.T) {
 	if closed, open, failed := out.Counts(); closed != 3 || open != 0 || failed != 0 {
 		t.Errorf("counts = %d closed, %d open, %d failed; want everything closed", closed, open, failed)
 	}
-	if len(rt.Closed) != 2 || len(wm.Closed) != 1 {
-		t.Errorf("closed %v and %v, want both workspaces and the window", rt.Closed, wm.Closed)
+	if len(rt.Closed) != 3 {
+		t.Errorf("closed %v, want both workspaces and the editor", rt.Closed)
 	}
 }
 
@@ -1217,26 +1288,30 @@ func TestAShutdownWhoseLastListingFailsIsNotComplete(t *testing.T) {
 	}
 }
 
-// A window of the user's that a target's loose class rule also matches is no
-// second workspace: a full shutdown does not count it, and leaves it alone.
-func TestAShutdownDoesNotCountAWindowItsRuleAlsoMatches(t *testing.T) {
+// A window target's windows are their application's, the user's own that its
+// loose class rule also matches among them: a full shutdown has no step for
+// them, closes none and counts none as left open (decisions/0214).
+func TestAShutdownNeitherClosesNorCountsTheWindowsOfAWindowTarget(t *testing.T) {
 	wm := hosttest.New("wm")
 	wm.Add("work", "firefox")
-	personal := wm.Add("personal", "firefox")
+	wm.Add("personal", "firefox")
 	c := &core.Core{Window: wm}
 	projects := []core.Project{prepared(t, revier.Project{Name: "demo", Path: "/p", Targets: []revier.Target{
 		{Name: "browser", Home: true, Window: &revier.Realization{Launch: []string{"firefox"}, Match: revier.Match{Class: "firefox"}}},
 	}})}
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	if len(plan) != 0 {
+		t.Fatalf("plan = %v, want no step", stepNames(plan))
+	}
 
 	out, err := c.Shutdown(t.Context(), plan, 0, reading(projects))
 	if err != nil {
 		t.Fatalf("Shutdown: %v", err)
 	}
-	if closed, open, failed := out.Counts(); closed != 1 || open != 0 || failed != 0 {
-		t.Errorf("counts = %d closed, %d open, %d failed in %+v; want the step closed alone", closed, open, failed, out)
+	if closed, open, failed := out.Counts(); closed != 0 || open != 0 || failed != 0 {
+		t.Errorf("counts = %d closed, %d open, %d failed in %+v; want nothing counted", closed, open, failed, out)
 	}
-	if slices.Contains(wm.Closed, personal) {
-		t.Errorf("closed %v, want the personal window left", wm.Closed)
+	if len(wm.Closed) != 0 {
+		t.Errorf("closed %v, want both windows left", wm.Closed)
 	}
 }

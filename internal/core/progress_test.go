@@ -34,17 +34,38 @@ var phaseNames = map[core.Phase]string{
 	core.PhaseSurvey: "survey", core.PhaseLaunch: "launch", core.PhaseHome: "home",
 }
 
+// logsProject is agentProject with a third runtime target, logs, after the
+// editor.
+func logsProject() revier.Project {
+	p := agentProject()
+	p.Targets = append(p.Targets, revier.Target{Name: "logs", Runtime: &revier.Realization{
+		Name: "logs:revier", Launch: []string{"tail"}, Match: revier.Match{Title: "^logs:revier$"},
+	}})
+	return p
+}
+
+// logsDesktop is openDesktop with logsProject's logs open: a shutdown of it
+// closes three runtime instances and leaves the editor's window to its
+// application.
+func logsDesktop(t *testing.T, status revier.Status) (*core.Core, *hosttest.FakeRuntime, *hosttest.Fake, []core.Project) {
+	t.Helper()
+	c, rt, wm, _ := openDesktop(t, status)
+	rt.Add("logs:revier", "kitty", revier.Panel{ID: "4", Kind: revier.PanelTool, Title: "tail"})
+	return c, rt, wm, []core.Project{prepared(t, logsProject())}
+}
+
 // A shutdown reports the recheck, the save and the wait as each starts, and
 // each step before and after it closes, in the order it closes them: the
-// step that ends this process last.
+// step that ends this process last. The editor's window is no step, so it is
+// in no report.
 func TestShutdownReportsEachPhaseAndEachStepInTheOrderItCloses(t *testing.T) {
-	c, _, _, projects := openDesktop(t, revier.StatusIdle)
+	c, _, wm, projects := logsDesktop(t, revier.StatusIdle)
 	c.Self = func(p revier.Panel) bool { return p.ID == "1" }
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 	var got progressLog
 	var closedAt []bool
 
-	out, err := c.Shutdown(context.Background(), plan, 0, core.ShutdownOpts{
+	out, err := c.Shutdown(t.Context(), plan, 0, core.ShutdownOpts{
 		Projects: projects,
 		Before:   func(context.Context, core.Report) error { return nil },
 		Progress: func(p core.Progress) {
@@ -60,7 +81,7 @@ func TestShutdownReportsEachPhaseAndEachStepInTheOrderItCloses(t *testing.T) {
 	want := progressLog{
 		"recheck 0/3 ", "save 0/3 ",
 		"close 1/3 notes", "close 1/3 notes done",
-		"close 2/3 editor", "close 2/3 editor done",
+		"close 2/3 logs", "close 2/3 logs done",
 		"close 3/3 home", "close 3/3 home done",
 		"wait 0/3 ",
 	}
@@ -70,16 +91,19 @@ func TestShutdownReportsEachPhaseAndEachStepInTheOrderItCloses(t *testing.T) {
 	if !slices.Equal(closedAt, []bool{true, true, true}) || len(out) != 3 {
 		t.Errorf("results after each step = %v over %d steps, want each step's close as it came", closedAt, len(out))
 	}
+	if len(wm.Closed) != 0 {
+		t.Errorf("window host closed %v, want the editor left to its application", wm.Closed)
+	}
 }
 
 // A shutdown the busy guard refuses reports no save, no step and no wait: the
 // recheck that refused it is all it did.
 func TestARefusedShutdownReportsNothingPastTheRecheck(t *testing.T) {
-	c, _, _, projects := openDesktop(t, revier.StatusWorking)
+	c, _, _, projects := logsDesktop(t, revier.StatusWorking)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 	var got progressLog
 
-	_, err := c.Shutdown(context.Background(), plan, 0, core.ShutdownOpts{Projects: projects, Progress: got.add})
+	_, err := c.Shutdown(t.Context(), plan, 0, core.ShutdownOpts{Projects: projects, Progress: got.add})
 	var refused *core.BusyRefusal
 	if !errors.As(err, &refused) {
 		t.Fatalf("shutdown err = %v, want the busy agent to refuse it", err)
@@ -142,55 +166,57 @@ func (r cancelAware) Focus(ctx context.Context, ref revier.TargetRef) error {
 	return errors.Join(r.FakeRuntime.Focus(ctx, ref), ctx.Err())
 }
 
-// cancelAwareWindows is a window host whose Close fails on a context the
-// caller cancelled while it ran.
-type cancelAwareWindows struct{ *hosttest.Fake }
-
-func (w cancelAwareWindows) Close(ctx context.Context, ref revier.TargetRef) error {
-	return errors.Join(w.Fake.Close(ctx, ref), ctx.Err())
+// Close fails on a context the caller cancelled while it ran.
+func (r cancelAware) Close(ctx context.Context, ref revier.TargetRef) error {
+	return errors.Join(r.FakeRuntime.Close(ctx, ref), ctx.Err())
 }
 
 // A cancel during a close lets that close finish, closes nothing after it,
 // and ends the wait after one listing: a step that did not go reads as still
 // open.
 func TestACancelledShutdownFinishesTheStepThatRunsAndListsItOnce(t *testing.T) {
-	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
+	c, rt, _, projects := logsDesktop(t, revier.StatusIdle)
 	c.Self = func(p revier.Panel) bool { return p.ID == "1" }
-	c.Window = cancelAwareWindows{wm}
+	aware := cancelAware{FakeRuntime: rt}
+	c.Runtime, c.View = aware, aware
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	for _, s := range plan {
-		if s.Target == "editor" {
-			wm.Refuses = map[string]bool{s.Ref.ID: true}
+		if s.Target == "logs" {
+			rt.Refuses = map[string]bool{s.Ref.ID: true}
+			rt.OnClose = func(ref revier.TargetRef) {
+				if ref == s.Ref {
+					cancel()
+				}
+			}
 		}
 	}
-	wm.OnClose = func(revier.TargetRef) { cancel() }
 	var got progressLog
-	var editorErr error
+	var logsErr error
 
 	out, err := c.Shutdown(ctx, plan, 0, core.ShutdownOpts{Projects: projects, Progress: func(p core.Progress) {
 		got.add(p)
-		if p.Done && p.Label == "editor" {
-			editorErr = p.Closed.Err
+		if p.Done && p.Label == "logs" {
+			logsErr = p.Closed.Err
 		}
 	}})
 	if err != nil {
 		t.Fatalf("shutdown: %v", err)
 	}
-	if editorErr != nil {
-		t.Errorf("the editor's close failed with %v, want it to finish unaware of the cancel", editorErr)
+	if logsErr != nil {
+		t.Errorf("the logs' close failed with %v, want it to finish unaware of the cancel", logsErr)
 	}
-	if len(out) != 2 || len(rt.Closed) != 1 {
-		t.Errorf("walked %d steps, runtime closed %v; want notes and the editor, and home not reached", len(out), rt.Closed)
+	if len(out) != 2 || len(rt.Closed) != 2 {
+		t.Errorf("walked %d steps, runtime closed %v; want notes and the logs, and home not reached", len(out), rt.Closed)
 	}
 	if closed, open, _ := out.Counts(); closed != 1 || open != 1 {
-		t.Errorf("closed %d, %d still open; want the listing to find the editor still there", closed, open)
+		t.Errorf("closed %d, %d still open; want the listing to find the logs still there", closed, open)
 	}
 	want := progressLog{
 		"recheck 0/3 ",
 		"close 1/3 notes", "close 1/3 notes done",
-		"close 2/3 editor", "close 2/3 editor done",
+		"close 2/3 logs", "close 2/3 logs done",
 		"wait 0/3 ",
 	}
 	if !slices.Equal(got, want) {
@@ -203,13 +229,12 @@ func TestACancelledShutdownFinishesTheStepThatRunsAndListsItOnce(t *testing.T) {
 func TestACancelledRestoreStopsBeforeTheNextStep(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	home := rt.Add("session:revier", "kitty")
-	wm := hosttest.New("wm")
-	c := &core.Core{Runtime: cancelAware{FakeRuntime: rt}, View: cancelAware{FakeRuntime: rt}, Window: wm}
-	projects := []core.Project{prepared(t, agentProject())}
+	c := &core.Core{Runtime: cancelAware{FakeRuntime: rt}, View: cancelAware{FakeRuntime: rt}}
+	projects := []core.Project{prepared(t, logsProject())}
 	s := session.Session{Current: "revier", Projects: []session.Project{{Name: "revier", Targets: []session.Target{
-		{Name: "notes"}, {Name: "editor"},
+		{Name: "notes"}, {Name: "logs"},
 	}}}}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	rt.OnOpen = func(revier.Realization) { cancel() }
 	var got progressLog
@@ -221,8 +246,8 @@ func TestACancelledRestoreStopsBeforeTheNextStep(t *testing.T) {
 	if len(out) != 1 || out[0].Target != "notes" || out[0].Err != nil {
 		t.Errorf("walked %+v, want notes alone, opened unaware of the cancel", out)
 	}
-	if len(wm.Opened) != 0 {
-		t.Errorf("window host opened %+v, want the editor left after the cancel", wm.Opened)
+	if len(rt.Opened) != 1 || rt.Opened[0].Name != "notes:revier" {
+		t.Errorf("runtime opened %+v, want notes alone and the logs left after the cancel", rt.Opened)
 	}
 	if slices.Contains(rt.Focuses, home) {
 		t.Errorf("Focuses = %+v, want no return home", rt.Focuses)

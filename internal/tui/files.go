@@ -162,7 +162,7 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 		}
 		return m.closeRow(v.Project.Name, core.CloseRow{}, string(v.Project.Name), true)
 	}
-	if err := m.refuseRunning(v, "deleting"); err != nil {
+	if err := m.refuseDelete(v); err != nil {
 		m.err = err
 		return m, nil
 	}
@@ -265,7 +265,7 @@ func (m Model) confirmDelete(msg keyPress) (tea.Model, tea.Cmd) {
 	}
 	for _, v := range m.views {
 		if v.Project.Name == name {
-			if err := m.refuseRunning(v, "deleting"); err != nil {
+			if err := m.refuseDelete(v); err != nil {
 				m.err = err
 				return m, nil
 			}
@@ -326,13 +326,13 @@ func (m *Model) removeTarget(name revier.ProjectName, target revier.TargetName) 
 	return nil
 }
 
-// refuseRunning refuses deleting or renaming a project while its clone runs,
-// or while anything of it runs here, as core.RefuseChange says.
-func (m Model) refuseRunning(v revier.ProjectView, doing string) error {
+// refuseDelete refuses deleting a project while its clone runs, or while
+// anything of it runs here in the terminal, as core.RefuseDelete says.
+func (m Model) refuseDelete(v revier.ProjectView) error {
 	if err := stillCloning(m.cloning, v.Project.Name); err != nil {
 		return err
 	}
-	return m.core.RefuseChange(v, m.settled(), doing)
+	return m.core.RefuseDelete(v, m.settled())
 }
 
 // settled is what the surface knows of what runs here beside its views.

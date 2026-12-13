@@ -202,8 +202,9 @@ revier each --test 'test -f go.mod' -- go mod tidy
 
 ## Save and restore sessions
 
-A session is the set of open projects and which of their targets are open.
-Save one before a restart, and restore it after:
+A session is the set of open projects and which of their terminal targets are
+open: each workspace, its tabs, and its agents. Save one before a restart, and
+restore it after:
 
 ```bash
 revier session save --name work   # the name is optional
@@ -238,6 +239,9 @@ last saw wins, and nothing is offered.
 A session records names, not windows. A restore reads the project files as
 they are now, leaves open targets as they are, and steps over a project or
 target that is gone. The restore says how many agents it skipped, and why.
+A window, such as an editor, is not saved and not reopened: the application
+keeps its own windows, and the target's key raises the window or launches the
+application.
 When an agent resumes, when it starts fresh, and which agent comes back in
 which tab is in [Resume an agent](agents.md#resume-an-agent). An attached
 window is not saved. In the TUI, alt+s opens the sessions screen.
@@ -290,7 +294,9 @@ revier shutdown --dry-run        # print the plan, close nothing
 ```
 
 A shutdown first saves the session when it changed, so `revier session
-restore` brings back what it closed. While an agent works or waits for an
+restore` brings back what it closed. It closes only what runs in the terminal:
+a window, such as an editor, stays open, and so does a window you attached.
+Close it in its application, or with del on its row in the TUI. While an agent works or waits for an
 answer, nothing closes and revier names the agent; `--force` closes it
 anyway. In the TUI, open the sessions screen with alt+s and press alt+q, or
 press alt+q in the project list: it shows the plan before anything closes.

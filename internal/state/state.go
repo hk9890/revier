@@ -113,12 +113,12 @@ type ShutDown struct {
 }
 
 // MarkShutDown records a full shutdown. Only a shutdown of every project,
-// all of each, is one: a project's close leaves the others open. It ends
-// every late launch: the shutdown closed what each launched, and a window
-// bound for one after it would leave the shutdown on record over an open.
+// all of each, is one: a project's close leaves the others open. A late
+// launch stays: it is a window's, which a shutdown leaves to its
+// application (decisions/0214), and its claim binds the window without
+// ending the shutdown on record.
 func (s *State) MarkShutDown(at time.Time, session string) {
 	s.ShutDown = &ShutDown{At: at, Session: session}
-	s.Late = nil
 }
 
 // ClearShutDown ends the shutdown on record and reports whether there was

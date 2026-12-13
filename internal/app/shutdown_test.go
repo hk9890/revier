@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -102,10 +103,11 @@ func TestACloseKeepsTheIdOfAnAgentItsHarnessNeverFiled(t *testing.T) {
 	}
 }
 
-// A close of one project leaves its late launch: the record is also the class
-// hold and the duplicate guard. A full shutdown ends it.
-func TestACloseOfOneProjectKeepsItsLateLaunch(t *testing.T) {
-	for only, want := range map[revier.ProjectName]int{"demo": 1, "": 0} {
+// A close of one project and a full shutdown both leave its late launch: the
+// record is also the class hold and the duplicate guard, and a launch that
+// is late is a window's, which no shutdown closes (decisions/0214).
+func TestACloseKeepsTheLateLaunch(t *testing.T) {
+	for only, want := range map[revier.ProjectName]int{"demo": 1, "": 1} {
 		c, _, report, projects := desktop(t)
 		c.Ledger.Update(func(st *state.State) bool {
 			st.SetAside(state.Launch{Project: "demo", Target: "editor", Class: "^code$", At: time.Now()})
@@ -527,21 +529,30 @@ func TestAFullShutdownThatLeavesAnUnplannedInstanceIsNotRecorded(t *testing.T) {
 	}
 }
 
-// A window a target's loose rule also matches is no second workspace: the
-// full shutdown stays on record.
-func TestAFullShutdownThatLeavesAMatchingWindowIsRecorded(t *testing.T) {
+// A full shutdown closes no window: the windows of a window target stay open,
+// and they are no second workspace, so the shutdown stays on record.
+func TestAFullShutdownLeavesTheWindowsOpenAndStaysOnRecord(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:demo", "kitty")
 	wm := hosttest.New("wm")
 	wm.Add("work", "firefox")
 	wm.Add("personal", "firefox")
-	c := &core.Core{Window: wm, Ledger: &hosttest.FakeLedger{}}
+	c := &core.Core{Runtime: rt, View: rt, Window: wm, Ledger: &hosttest.FakeLedger{}}
 	projects := []core.Project{core.PrepareProject(revier.Project{Name: "demo", Path: "/src/demo", Targets: []revier.Target{
-		{Name: "browser", Home: true, Window: &revier.Realization{Launch: []string{"firefox"}, Match: revier.Match{Class: "firefox"}}},
+		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "session:demo", Match: revier.Match{Title: "^session:demo$"}}},
+		{Name: "browser", Window: &revier.Realization{Launch: []string{"firefox"}, Match: revier.Match{Class: "firefox"}}},
 	}})}
 	plan := c.ShutdownPlan(surveyed(t, c, projects), "", core.ShutdownAll)
+	if len(plan) != 1 || plan[0].Ref.Host != "rt" {
+		t.Fatalf("plan = %+v, want the runtime instance alone", plan)
+	}
 
 	res, err := app.Close(t.Context(), fullShutdown(c, t.TempDir(), plan, projects))
 	if err != nil {
 		t.Fatalf("Close: %v", err)
+	}
+	if len(rt.Closed) != 1 || len(wm.Closed) != 0 {
+		t.Errorf("runtime closed %v, window host closed %v; want the instance closed and no window", rt.Closed, wm.Closed)
 	}
 	if !res.Recorded || !shutDownOnRecord(c) {
 		t.Errorf("recorded %v, on record %v in %+v; want the record kept", res.Recorded, shutDownOnRecord(c), res.Closed)
@@ -572,23 +583,27 @@ func TestACancelThatEndsTheWaitWithdrawsTheRecord(t *testing.T) {
 	}
 }
 
-// closeless is a window host that cannot close what it lists.
-type closeless struct{ revier.WindowController }
+// closelessRuntime is a runtime that cannot close an instance.
+type closelessRuntime struct{ revier.Runtime }
 
 // A step no host can close does not skip the check on a cancel: a second copy
-// still takes the full shutdown off the record.
+// still takes the full shutdown off the record. The runtime loses its close
+// after the first step, as a core whose runtime changed since the plan does.
 func TestACancelWithAStepNoHostClosesStillChecksForASecondCopy(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:demo", "kitty")
 	rt.Add("session:demo", "kitty")
-	wm := hosttest.New("wm")
-	wm.Add("work", "firefox")
-	c := &core.Core{Runtime: rt, View: rt, Window: closeless{wm}, Ledger: &hosttest.FakeLedger{}}
+	rt.Add("notes:demo", "kitty")
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}}
 	projects := []core.Project{core.PrepareProject(revier.Project{Name: "demo", Path: "/src/demo", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "session:demo", Match: revier.Match{Title: "^session:demo$"}}},
-		{Name: "browser", Window: &revier.Realization{Launch: []string{"firefox"}, Match: revier.Match{Class: "firefox"}}},
+		{Name: "notes", Runtime: &revier.Realization{Name: "notes:demo", Match: revier.Match{Title: "^notes:demo$"}}},
 	}})}
 	plan := c.ShutdownPlan(surveyed(t, c, projects), "", core.ShutdownAll)
+	if len(plan) != 2 {
+		t.Fatalf("plan = %+v, want two steps", plan)
+	}
+	rt.OnClose = func(revier.TargetRef) { c.Runtime = closelessRuntime{rt} }
 	req := fullShutdown(c, t.TempDir(), plan, projects)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -598,8 +613,15 @@ func TestACancelWithAStepNoHostClosesStillChecksForASecondCopy(t *testing.T) {
 		}
 	}
 
-	if _, err := app.Close(ctx, req); err != nil {
+	res, err := app.Close(ctx, req)
+	if err != nil {
 		t.Fatalf("Close: %v", err)
+	}
+	if len(rt.Closed) != 1 || res.Closed[1].Action != core.CloseUnsupported {
+		t.Fatalf("runtime closed %v, result %+v; want the second step one no host closes", rt.Closed, res.Closed)
+	}
+	if !slices.ContainsFunc(res.Closed, func(r core.CloseResult) bool { return r.Action == core.CloseUnplanned }) {
+		t.Errorf("result = %+v, want the second copy found", res.Closed)
 	}
 	if shutDownOnRecord(c) {
 		t.Error("the shutdown stayed on record with a second copy open")

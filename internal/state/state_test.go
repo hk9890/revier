@@ -129,13 +129,14 @@ func TestALaunchSetsAsideOnePastItsWindowThatIsStillKept(t *testing.T) {
 	}
 }
 
-// A full shutdown ends every late launch: it closed what each launched.
-func TestAShutdownEndsTheLateLaunches(t *testing.T) {
+// A full shutdown keeps every late launch: a late launch is a window's, and
+// a shutdown leaves windows to their applications (decisions/0214).
+func TestAShutdownKeepsTheLateLaunches(t *testing.T) {
 	s := &state.State{}
 	s.SetAside(state.Launch{Project: "a", Target: "editor", At: time.Now()})
 	s.MarkShutDown(time.Now(), "s1")
-	if len(s.Late) != 0 {
-		t.Errorf("late = %+v, want none", s.Late)
+	if len(s.Late) != 1 || s.Late[0].Project != "a" {
+		t.Errorf("late = %+v, want a's editor", s.Late)
 	}
 }
 

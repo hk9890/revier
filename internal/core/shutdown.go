@@ -16,13 +16,14 @@ import (
 type ShutdownScope uint8
 
 const (
-	// ShutdownAll closes every open target and attached window, and with
-	// them the agents they hold.
+	// ShutdownAll closes every open target and attached instance of the
+	// runtime, and with them the agents they hold. No scope closes a window
+	// (decisions/0214).
 	ShutdownAll ShutdownScope = iota
 	// ShutdownAgents closes the agent panels and leaves their workspaces.
 	ShutdownAgents
-	// ShutdownTargets closes the targets and attached windows that hold no
-	// agent, so no conversation ends.
+	// ShutdownTargets closes the targets and attached instances of the
+	// runtime that hold no agent, so no conversation ends.
 	ShutdownTargets
 )
 
@@ -157,14 +158,16 @@ func Busy(plan []CloseStep) []CloseStep {
 // Each instance is closed once: one instance can back two targets, and a tab
 // target's ref is the instance that holds it. A remote project's agent is
 // closed by closing the panel here that shows it, which ends the ssh and with
-// it the agent; one no panel here shows is its host's alone.
+// it the agent; one no panel here shows is its host's alone. An instance of
+// another host, a window, is its application's and is no step
+// (decisions/0214).
 func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownScope) []CloseStep {
 	instances := make(map[string]revier.Instance, len(r.Instances))
 	for _, inst := range r.Instances {
 		instances[key(inst.Ref)] = inst
 	}
 	seen := map[string]bool{}
-	for k := range heldElsewhere(r, only) {
+	for k := range c.heldElsewhere(r, only) {
 		seen[k] = true
 	}
 	var plan []CloseStep
@@ -190,7 +193,7 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 		// that closes is not closed on its own too.
 		var tabs []revier.TargetView
 		for _, tv := range v.Targets {
-			if tv.Ref.IsZero() {
+			if tv.Ref.IsZero() || !c.onRuntime(tv.Ref) {
 				continue
 			}
 			if t, ok := v.Project.Target(tv.Name); ok && !tv.Attached && tabTarget(t) {
@@ -226,18 +229,19 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 	return plan
 }
 
-// heldElsewhere is each instance, by key, that a project other than only
-// holds, with every such project: a shared target, or one workspace two
+// heldElsewhere is each runtime instance, by key, that a project other than
+// only holds, with every such project: a shared target, or one workspace two
 // projects match. A shutdown of only alone leaves it open for them. With no
-// only, every project shuts down and nothing is held.
-func heldElsewhere(r Report, only revier.ProjectName) map[string][]revier.ProjectName {
+// only, every project shuts down and nothing is held. A window is no close's
+// to keep, so none is listed.
+func (c *Core) heldElsewhere(r Report, only revier.ProjectName) map[string][]revier.ProjectName {
 	held := map[string][]revier.ProjectName{}
 	for _, v := range r.Views {
 		if only == "" || v.Project.Name == only {
 			continue
 		}
 		for _, tv := range v.Targets {
-			if k := key(tv.Ref); !tv.Ref.IsZero() && !slices.Contains(held[k], v.Project.Name) {
+			if k := key(tv.Ref); !tv.Ref.IsZero() && c.onRuntime(tv.Ref) && !slices.Contains(held[k], v.Project.Name) {
 				held[k] = append(held[k], v.Project.Name)
 			}
 		}
@@ -248,7 +252,7 @@ func heldElsewhere(r Report, only revier.ProjectName) map[string][]revier.Projec
 // SharedWith names the other projects that hold an open target of only's,
 // which its shutdown leaves open for them.
 func (c *Core) SharedWith(r Report, only revier.ProjectName) []revier.ProjectName {
-	held := heldElsewhere(r, only)
+	held := c.heldElsewhere(r, only)
 	var out []revier.ProjectName
 	for _, v := range r.Views {
 		if v.Project.Name != only {
@@ -278,7 +282,9 @@ type CloseRow struct {
 // ClosePlan decides what closing one row of a project closes. A tab target
 // closes its tab and leaves the workspace; an agent closes its panel, which
 // for a link's agent is the panel here that shows it. A row with nothing open
-// here, a link's agent no panel here shows among them, closes nothing.
+// here, a link's agent no panel here shows among them, closes nothing. A
+// window target or an attached window closes too: the row names that window
+// (decisions/0214).
 func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []CloseStep {
 	i := slices.IndexFunc(r.Views, func(v revier.ProjectView) bool { return v.Project.Name == project })
 	if i < 0 {
@@ -330,6 +336,24 @@ func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []C
 	}
 	step.Agents = agentsIn(local, step.Ref, panels)
 	return []CloseStep{c.closeStep(step)}
+}
+
+// WindowsLeft counts the open windows of a project, which its close leaves
+// to their applications (decisions/0214), so a close that comes to nothing
+// can say why.
+func (c *Core) WindowsLeft(r Report, project revier.ProjectName) int {
+	n := 0
+	for _, v := range r.Views {
+		if v.Project.Name != project {
+			continue
+		}
+		for _, tv := range v.Targets {
+			if !tv.Ref.IsZero() && !c.onRuntime(tv.Ref) {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // agentPanels is what closing an agent's panel closes: the whole tab that
@@ -417,9 +441,15 @@ func (c *Core) closer(ref revier.TargetRef) (revier.Closer, bool) {
 }
 
 // onRuntime reports whether ref is an instance of this machine's runtime, the
-// one host that closes a panel.
+// one host that closes a panel, and the one host whose instances a close, a
+// save and a restore act on (decisions/0214).
 func (c *Core) onRuntime(ref revier.TargetRef) bool {
-	return c.Runtime != nil && ref.Host == c.Runtime.Name()
+	return c.runsOnRuntime(ref.Host)
+}
+
+// runsOnRuntime reports whether host names this machine's runtime.
+func (c *Core) runsOnRuntime(host string) bool {
+	return c.Runtime != nil && host == c.Runtime.Name()
 }
 
 // CloseLast moves the steps that would end the calling process to the end of
