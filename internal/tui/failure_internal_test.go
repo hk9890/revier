@@ -52,7 +52,7 @@ func TestAProjectItsFileRefusedIsAFailure(t *testing.T) {
 
 // A shutdown that ends while the logs screen stands over its confirm leaves the
 // logs screen up, and Esc goes back to the surface, not to a finished confirm.
-func TestAShutdownThatEndsUnderTheLogsScreenClosesItsWizard(t *testing.T) {
+func TestAShutdownThatEndsUnderTheLogsScreenClosesItsConfirm(t *testing.T) {
 	m := bare(Model{})
 	m.dialog, m.logs.from = dialogLogs, dialogShutdown
 	next, _ := m.closed(shutdownMsg{}, false)
