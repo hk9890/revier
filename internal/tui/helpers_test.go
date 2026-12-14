@@ -1346,3 +1346,12 @@ func pauseWorld(t *testing.T, more ...string) (tui.Model, *hosttest.FakeRuntime)
 	rt, l, projects := pauseSurface(t, more...)
 	return resize(refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil), 200, 40), rt
 }
+
+// withNotes is p with a notes target of the runtime, which holds no agent,
+// on the instance "notes:<project>".
+func withNotes(p core.Project) core.Project {
+	raw := p.Project
+	raw.Targets = append(slices.Clone(raw.Targets), revier.Target{Name: "notes", Key: "ctrl-shift-n", Runtime: &revier.Realization{
+		Name: "notes:" + string(raw.Name), Launch: []string{"less"}, Match: revier.Match{Title: "^notes:" + string(raw.Name) + "$"}}})
+	return core.PrepareProject(raw)
+}

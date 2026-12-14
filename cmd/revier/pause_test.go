@@ -178,6 +178,24 @@ func TestPauseFailsWhenAMessageDoesNotReachItsAgent(t *testing.T) {
 	}
 }
 
+// pause --json fails as the text does when a message does not reach its
+// agent, and still prints the row with its error.
+func TestPauseJSONFailsWhenAMessageDoesNotReachItsAgent(t *testing.T) {
+	var out bytes.Buffer
+	rt, a := pauseDesktop(t, &out)
+	rt.SendErr = errors.New("the panel is gone")
+	if err := cmdPause(t.Context(), a, []string{"--json", "other"}); err == nil {
+		t.Errorf("pause --json printed %q, want an error", out.String())
+	}
+	var got []map[string]any
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("pause --json printed %q: %v", out.String(), err)
+	}
+	if len(got) != 1 || got[0]["error"] != "the panel is gone" {
+		t.Errorf("rows = %+v, want the one of other with its error", got)
+	}
+}
+
 // A scope with no agent to ask says so, and is no failure.
 func TestPauseWithNoAgentToAskSaysSo(t *testing.T) {
 	var out bytes.Buffer

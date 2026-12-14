@@ -145,7 +145,7 @@ func (m Model) helpSections() []helpSection {
 			{key: "esc", desc: "back to the projects"},
 		}},
 		{title: "Sessions", entries: []helpEntry{
-			{key: "enter", desc: "restore the session: open what it recorded and is not running"},
+			{key: "enter", desc: "restore the session: open what it recorded and is not running, and close nothing. While anything is open, a confirm asks first"},
 			{key: sessionsBarKey, desc: "save the projects open now, under an optional name"},
 			{key: k.Pause.Help().Key, desc: "pause every agent of this machine, after a confirm"},
 			{key: k.Shutdown.Help().Key, desc: "shut down every project: save the session when it changed, then close them all, after a confirm"},

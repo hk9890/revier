@@ -46,7 +46,7 @@ type Theme struct {
 	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs or waits for, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, and the pause button of an agent it cannot ask
 	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, and the line that says a folder is not there
-	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, and the line of the pane or the body that says more is below
+	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, the message a pause types, and the line of the pane or the body that says more is below
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), and the mark of the row a section keeps
 	Remote      lipgloss.Style // anything living on another machine
 	Open        lipgloss.Style // a project or target that is up: plain, so colour is left to the agents

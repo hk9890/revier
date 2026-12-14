@@ -263,13 +263,17 @@ step you are on, leave your work so you can continue it later, then stop and
 wait. Nothing is interrupted. revier keeps nothing of the pause: to go on,
 restart the agent or prompt it yourself.
 
-- An agent at rest gets no message, and neither does one that stopped
-  working since revier last looked: it is skipped, and is no failure.
-- An agent that waits for you, or whose state cannot be read, is skipped:
-  answer it, or stop it yourself.
-- An agent whose harness is not known to read a message while it works is
-  skipped: stop it yourself.
-- The agents of a project on another machine are left alone.
+`revier pause` prints a row for each agent, with what it does to it:
+
+- `ask`: the agent works, and gets the message.
+- `leave`: the agent is at rest, so there is nothing to ask.
+- `skip`: the agent gets no message, and the row says why. An agent that
+  waits for you, or whose state cannot be read, is skipped: answer it, or
+  stop it yourself. So is an agent whose harness is not known to read a
+  message while it works: stop it yourself. An agent that stopped working
+  since revier last looked is skipped too, and is no failure.
+
+The agents of a project on another machine are left alone, and get no row.
 
 In the TUI, alt+p pauses what the cursor is on: the agent of an agent row,
 the project of a project row, every agent on the sessions screen. A confirm

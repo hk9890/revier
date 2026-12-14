@@ -145,7 +145,8 @@ func (a pauseAgent) row() PauseRow {
 
 // PausePlan is what Pause would do to each agent in the scope, by project and
 // address; it types nothing. An address no agent of the survey has gets no
-// row.
+// row. An agent that two projects list gets one row, the first project's, so
+// it is asked once.
 func (c *Core) PausePlan(r Report, s PauseScope) []PauseRow {
 	rows, _ := c.pausePlan(r, s)
 	return rows
@@ -156,6 +157,19 @@ func (c *Core) pausePlan(r Report, s PauseScope) ([]PauseRow, []pauseAgent) {
 	agents := c.pauseAgents(r, s)
 	slices.SortStableFunc(agents, func(x, y pauseAgent) int {
 		return cmp.Or(cmp.Compare(x.project, y.project), cmp.Compare(x.address, y.address))
+	})
+	type panelKey struct {
+		instance string
+		panel    revier.PanelID
+	}
+	seen := map[panelKey]bool{}
+	agents = slices.DeleteFunc(agents, func(a pauseAgent) bool {
+		k := panelKey{key(a.agent.Ref), a.agent.Panel.ID}
+		if seen[k] {
+			return true
+		}
+		seen[k] = true
+		return false
 	})
 	rows := make([]PauseRow, len(agents))
 	for i, a := range agents {

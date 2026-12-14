@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/tui"
@@ -368,6 +369,42 @@ func TestACancelledShutdownCountsTheStepsNotReachedAsOpen(t *testing.T) {
 	}
 	if foot := footer(m); !strings.Contains(foot, "esc") || !strings.Contains(foot, "back") {
 		t.Errorf("footer = %q, want the result screen's keys", foot)
+	}
+}
+
+// Up and Down on the result of a cancelled project shutdown of only its
+// targets change nothing: the steps not reached stay the ones of the part
+// that ran, not of another part.
+func TestUpAndDownOnACancelledShutdownsResultKeepIt(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	raw := withNotes(projects[1]).Project
+	raw.Targets = append(raw.Targets, revier.Target{Name: "docs", Key: "ctrl-shift-d", Runtime: &revier.Realization{
+		Name: "docs:project-01", Launch: []string{"less"}, Match: revier.Match{Title: "^docs:project-01$"}}})
+	projects[1] = core.PrepareProject(raw)
+	rt.Add("notes:project-01", "kitty")
+	rt.Add("docs:project-01", "kitty")
+	first := newHeld()
+	rt.OnClose = func(revier.TargetRef) { first.hold() }
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+
+	m = run(press(m, "alt+q"))
+	m, _ = press(m, "up")
+	m, cmd := press(m, "enter")
+	answer, _ := walkInBackground(t, cmd)
+	<-first.entered
+	m, _ = send(m, ctrlC)
+	close(first.release)
+	m, _ = update(m, <-answer)
+	result := pane(m)
+	if !strings.Contains(result, "not reached") || strings.Contains(result, "home") {
+		t.Fatalf("pane = %q, want a target not reached and no home", result)
+	}
+
+	for _, k := range []string{"up", "down"} {
+		m, _ = press(m, k)
+		if got := pane(m); got != result {
+			t.Errorf("after %s the pane is %q, want it unchanged from %q", k, got, result)
+		}
 	}
 }
 

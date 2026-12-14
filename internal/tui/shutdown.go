@@ -248,11 +248,12 @@ func (m Model) shutRows() int {
 }
 
 // shutMove moves the cursor by, and the plan in view follows it to a
-// project's part. Cancel keeps the plan last shown.
+// project's part. Cancel keeps the plan last shown, and so does every step
+// but the confirm's choice: the result shows the plan that ran.
 func (m *Model) shutMove(by int) {
 	s := &m.shut
 	s.row = min(max(s.row+by, 0), max(m.shutRows()-1, 0))
-	if s.parts() && s.row < len(s.plans) {
+	if s.step == shutConfirm && !s.running && s.parts() && s.row < len(s.plans) {
 		s.plan, s.scope = s.plans[s.row], projectParts[s.row]
 	}
 }
@@ -323,10 +324,13 @@ func (m Model) shutdownKey(msg keyPress) (tea.Model, tea.Cmd) {
 }
 
 // declined writes the closing line of a close left at its confirm unrun, by
-// Esc, No, a raise of the popup or a quit: its survey wrote one, and nothing
-// else ends it. project is empty for a full shutdown. planned false is a
-// survey that had not answered, whose line comes after this one; target is
-// the row a del picked, empty for its project; steps counts the plan.
+// Esc, its Cancel row, a raise of the popup, a quit, or alt+p, which leaves it
+// for the pause confirm: its survey wrote one, and nothing else ends it. It
+// is written for every close that asks: a shutdown, a project's close, a
+// close a del picked, and alt+q's close of one agent. project is empty for a
+// full shutdown. planned false is a survey that had not answered, whose line
+// comes after this one; target is the target row a del picked, empty for a
+// project and for an agent; steps counts the plan.
 func (m *Model) declined() {
 	s := &m.shut
 	if s.step != shutConfirm || s.running {
@@ -652,7 +656,11 @@ func (m Model) shutdownScreen() string {
 		// the count before its last words.
 		ask := ""
 		if busy := core.Busy(s.plan); len(busy) > 0 {
-			ask = say(th.Attention, busyLine(busy, m.offersPause())) + "\n"
+			line := styledWords(th.Attention, busyLine(busy))
+			if m.offersPause() {
+				line += " " + styledWords(th.Help, "· "+pauseKey+" pauses them first")
+			}
+			ask = say(th.Attention, line) + "\n"
 		}
 		ask += choiceRows(th, m.shutChoices(), s.row, w)
 		// With no pane beside the list, the plan the pane would show goes
@@ -712,9 +720,18 @@ func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
 	return strings.Join(lines, "\n")
 }
 
-// busyLine counts the agents a close would end, as "3 working · 1 waits",
-// and offers the pause first when the confirm offers it.
-func busyLine(steps []core.CloseStep, offersPause bool) string {
+// styledWords is text with each word drawn in st on its own, so that a line
+// of words in two styles still wraps between words.
+func styledWords(st lipgloss.Style, text string) string {
+	words := strings.Fields(text)
+	for i, w := range words {
+		words[i] = st.Render(w)
+	}
+	return strings.Join(words, " ")
+}
+
+// busyLine counts the agents a close would end, as "3 working · 1 waits".
+func busyLine(steps []core.CloseStep) string {
 	working, waiting := 0, 0
 	for _, s := range steps {
 		for _, a := range s.BusyAgents() {
@@ -734,9 +751,6 @@ func busyLine(steps []core.CloseStep, offersPause bool) string {
 		says = append(says, "1 waits")
 	case waiting > 1:
 		says = append(says, fmt.Sprintf("%d wait", waiting))
-	}
-	if offersPause {
-		says = append(says, pauseKey+" pauses them first")
 	}
 	return strings.Join(says, " · ")
 }

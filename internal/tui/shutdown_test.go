@@ -8,8 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -184,6 +184,22 @@ func TestAltPOnABusyShutdownOpensThePauseOfTheSameScope(t *testing.T) {
 				t.Errorf("closed %v, sent %+v; want nothing", rt.Closed, rt.Sent)
 			}
 		})
+	}
+}
+
+// The busy line counts the agents in the attention colour and offers alt+p
+// in the help colour, as every key hint is.
+func TestTheBusyLineDrawsItsKeyHintInTheHelpColour(t *testing.T) {
+	inColour(t)
+	th := theme.Default()
+	m, _ := pauseWorld(t)
+	m = run(press(m, "alt+q"))
+
+	body := strings.Join(rows(m), "\n")
+	for _, want := range []string{th.Attention.Render("working"), th.Help.Render("alt+p"), th.Help.Render("first")} {
+		if !strings.Contains(body, want) {
+			t.Errorf("rows = %q, want %q in them", body, want)
+		}
 	}
 }
 
@@ -491,15 +507,6 @@ func TestTheForcedConfirmSavesWhatIsOpenAtTheConfirm(t *testing.T) {
 	if names := savedProjects(all[0]); !slices.Equal(names, []revier.ProjectName{"project-01"}) {
 		t.Errorf("saved projects = %v, want project-01 alone: its home was closed by hand", names)
 	}
-}
-
-// withNotes is p with a notes target of the runtime, which holds no agent,
-// on the instance "notes:<project>".
-func withNotes(p core.Project) core.Project {
-	raw := p.Project
-	raw.Targets = append(slices.Clone(raw.Targets), revier.Target{Name: "notes", Key: "ctrl-shift-n", Runtime: &revier.Realization{
-		Name: "notes:" + string(raw.Name), Launch: []string{"less"}, Match: revier.Match{Title: "^notes:" + string(raw.Name) + "$"}}})
-	return core.PrepareProject(raw)
 }
 
 // savedProjects names the projects a session recorded.

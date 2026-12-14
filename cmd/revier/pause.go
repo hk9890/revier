@@ -66,28 +66,37 @@ func pauseScope(arg string) core.PauseScope {
 
 // printPause prints the agents of a pause, one row each, and a last line that
 // says how many it asked, or would ask on a dry run. A message that did not
-// reach its agent adds a line and is an error, so the command fails.
+// reach its agent is an error, so the command fails, as text and as JSON; the
+// text adds a line that counts them.
 func printPause(out io.Writer, rows []core.PauseRow, dry, asJSON bool) error {
+	asks, failed := 0, 0
+	for _, r := range rows {
+		if r.Verb == core.PauseAsk {
+			asks++
+		}
+		if r.Err != "" {
+			failed++
+		}
+	}
+	errFailed := fmt.Errorf("could not ask %s", core.Count(failed, "agent"))
 	if asJSON {
 		if rows == nil {
 			rows = []core.PauseRow{}
 		}
-		return printJSON(out, rows)
+		if err := printJSON(out, rows); err != nil || failed == 0 {
+			return err
+		}
+		return errFailed
 	}
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	asks, failed := 0, 0
 	for _, r := range rows {
 		where := r.Address
 		if where == "" {
 			where = string(r.Project)
 		}
 		why := r.Reason
-		if r.Verb == core.PauseAsk {
-			asks++
-		}
 		if r.Err != "" {
 			why = r.Err
-			failed++
 		}
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", where, r.Harness, r.Verb, why)
 	}
@@ -108,6 +117,6 @@ func printPause(out io.Writer, rows []core.PauseRow, dry, asJSON bool) error {
 	if failed == 0 {
 		return nil
 	}
-	_, _ = fmt.Fprintf(out, "could not ask %s\n", core.Count(failed, "agent"))
-	return fmt.Errorf("could not ask %s", core.Count(failed, "agent"))
+	_, _ = fmt.Fprintln(out, errFailed)
+	return errFailed
 }

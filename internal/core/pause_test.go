@@ -191,6 +191,25 @@ func TestPauseOfAProjectAsksItsAgentsAlone(t *testing.T) {
 	}
 }
 
+// An agent that two projects list, as when both match one workspace, gets one
+// row, the first project's, and one stop message.
+func TestPauseAsksAnAgentTwoProjectsListOnce(t *testing.T) {
+	c, rt, _ := pauseCore(pausePanel("1", "busy", "s1", 11))
+	twin := otherProject()
+	twin.Name = "alpha"
+	twin.Targets[0].Runtime.Match.Title = "^session:revier$"
+	projects := []core.Project{prepared(t, project()), prepared(t, twin)}
+
+	rows := c.Pause(t.Context(), c.Survey(t.Context(), projects), core.PauseScope{})
+
+	if len(rows) != 1 || rows[0].Project != "alpha" || rows[0].Verb != core.PauseAsk {
+		t.Errorf("rows = %+v, want one ask row of alpha", rows)
+	}
+	if got := prompts(rt); !slices.Equal(got["1"], []string{core.StopPrompt}) || len(got) != 1 {
+		t.Errorf("prompts = %v, want the stop prompt once in panel 1", got)
+	}
+}
+
 // A pause keeps nothing: it writes no state, and a second one types the
 // message again.
 func TestPauseWritesNothing(t *testing.T) {
