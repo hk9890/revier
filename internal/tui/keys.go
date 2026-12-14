@@ -218,7 +218,7 @@ func (k keyMap) helpForDialog(d dialog, step shutStep, scrolls bool) []key.Bindi
 		}
 		return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "next"), helpKey("esc", "back"), k.Quit}
 	case dialogResume:
-		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "choose"), helpKey("esc", "start fresh"), k.Quit}
+		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "choose"), helpKey("esc", "not now"), k.Quit}
 	case dialogPause:
 		back := []key.Binding{helpKey("esc", "back"), k.Quit}
 		if !scrolls {

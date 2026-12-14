@@ -16,25 +16,29 @@ import (
 
 // The start dialog: the first screen after a full shutdown, while the state
 // records one. It offers the session the shutdown saved,
-// the sessions screen, or the surface as it is. It is a screen like the
+// the sessions screen, the surface as it is, or not now: the surface closes,
+// and its next start offers the same again. It is a screen like the
 // others, not a second surface. It is also the first screen after an end with
 // no shutdown that lost something, offering what the surface last saw.
 
 // resumeScreen is the start dialog: when revier was shut down, and the
 // session to offer, which is zero when none is saved. unclean is the dialog
 // after an end with no shutdown, and at is then when what was last seen last
-// changed.
+// changed. setAside is such a dialog built from the end that Not now set
+// aside, which goes when that record ends.
 type resumeScreen struct {
-	at      time.Time
-	session session.Session
-	row     int
-	unclean bool
+	at       time.Time
+	session  session.Session
+	row      int
+	unclean  bool
+	setAside bool
 }
 
 // said is what a choice's log line adds after an end with no shutdown:
 // unclean true. Each choice on the start dialog writes one line:
 // "start dialog: restore", with the id of the session it restores,
-// "start dialog: pick another session" or "start dialog: start fresh".
+// "start dialog: pick another session", "start dialog: start fresh" or
+// "start dialog: not now".
 func (r resumeScreen) said() []any {
 	if r.unclean {
 		return []any{"unclean", true}
@@ -73,10 +77,30 @@ func (m Model) resumeRows() []resumeRow {
 	}
 	return append(rows,
 		resumeRow{"Pick another session", Model.resumePick},
-		resumeRow{"Start fresh", Model.startFresh})
+		resumeRow{"Start fresh", Model.startFresh},
+		resumeRow{"Not now", Model.notNow})
 }
 
-// resumeKey is every press on the dialog. Esc is Start fresh.
+// setAside is the dialog for the end with no shutdown that Not now set
+// aside. A session deleted since leaves nothing to restore.
+func (m Model) setAside(u state.Unclean) resumeScreen {
+	r := resumeScreen{at: u.At, unclean: true, setAside: true}
+	if u.Session != "" {
+		if s, err := session.Load(m.stateRoot, u.Session); err == nil {
+			r.session = s
+		}
+	}
+	return r
+}
+
+// ended reports a dialog built from an end set aside whose record has
+// ended: something opened, a restore or a save was made, or another surface
+// chose.
+func (r resumeScreen) ended(st *state.State) bool {
+	return r.setAside && (st.Unclean == nil || !st.Unclean.At.Equal(r.at))
+}
+
+// resumeKey is every press on the dialog. Esc is Not now.
 func (m Model) resumeKey(msg keyPress) (tea.Model, tea.Cmd) {
 	m.err = nil
 	r := &m.resume
@@ -85,7 +109,7 @@ func (m Model) resumeKey(msg keyPress) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
 	case key.Matches(msg, m.keys.Back):
-		return m.startFresh()
+		return m.notNow()
 	case key.Matches(msg, m.keys.Up):
 		r.row = max(r.row-1, 0)
 	case key.Matches(msg, m.keys.Down):
@@ -198,6 +222,25 @@ func (m Model) resumeDetail() string {
 		say(th.Path, "No session was saved.")
 	}
 	say(th.Meta, "Pick another session lists every saved session.")
-	say(th.Meta, "Start fresh opens nothing, deletes no session and ends a pause, so no agent is asked to continue. Esc does the same.")
+	say(th.Meta, "Start fresh opens nothing, deletes no session and ends a pause, so no agent is asked to continue.")
+	closes, again := "quits", "start"
+	if m.popup {
+		closes, again = "hides the popup", "raise"
+	}
+	say(th.Meta, "Not now "+closes+" and changes nothing: the next "+again+" shows this dialog again. Esc does the same.")
 	return b.String()
+}
+
+// notNow closes the surface and changes nothing: the popup hides, and any
+// other surface quits. The shutdown on record and the pause stay, so the
+// next start, or the next raise, offers the dialog again. An end with no
+// shutdown is set aside in the state, since its offer took what was last
+// seen off the disk.
+func (m Model) notNow() (tea.Model, tea.Cmd) {
+	slog.Info("start dialog: not now", m.resume.said()...)
+	if r := m.resume; r.unclean {
+		app.SetUncleanAside(m.core, r.at, r.session.ID)
+	}
+	m.dialog = dialogNone
+	return m, m.leave()
 }

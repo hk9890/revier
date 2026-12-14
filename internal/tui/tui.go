@@ -222,7 +222,7 @@ type Model struct {
 	checking     bool                             // the check for an end with no shutdown is out
 	recovered    bool                             // that check has answered, so what the surface sees is written
 	uncleanOffer *resumeScreen                    // the dialog that check offers, until the surface is plain to show it
-	onRecord     bool                             // a full shutdown is on record, from state: what is seen is not written
+	onRecord     bool                             // a full shutdown, or an end with no shutdown set aside, is on record, from state: what is seen is not written
 	input        textinput.Model                  // the filter query, with its own cursor
 	over         hovered                          // what the pointer is on
 	cell         *pointerCell                     // where the pointer last was, nil before it moved
@@ -1339,10 +1339,12 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 // record to go with, so only a choice takes it down; held back from a surface
 // that is not plain, it too comes up at the next state read that finds the
 // surface plain, unless a shutdown recorded since, or a restore or a save made
-// since, has taken its place.
+// since, has taken its place. One that Not now set aside is on record: it
+// comes up as a held one does, once for each surface that has not offered it,
+// and goes, up or held, once its record ends, as the shutdown's dialog does.
 func (m *Model) keep(st *state.State) {
 	m.attached, m.bound, m.pending, m.late = st.Attached, st.Bound, st.Launch, st.Late
-	m.onRecord = st.ShutDown != nil
+	m.onRecord = st.ShutDown != nil || st.Unclean != nil
 	m.paused = len(st.Paused) > 0
 	if m.onRecord {
 		// The shutdown took what was last seen off the disk, so the next
@@ -1360,6 +1362,18 @@ func (m *Model) keep(st *state.State) {
 		m.openResume(*sd)
 		if logs {
 			m.dialog = dialogLogs
+		}
+	}
+	switch {
+	case m.under() == dialogResume && m.resume.ended(st):
+		m.setUnder(dialogNone)
+	case m.uncleanOffer != nil && m.uncleanOffer.ended(st):
+		m.uncleanOffer = nil
+	}
+	if u := st.Unclean; u != nil && st.ShutDown == nil && m.uncleanOffer == nil {
+		if offered := m.resume.unclean && u.At.Equal(m.resume.at); !offered {
+			again := m.setAside(*u)
+			m.uncleanOffer = &again
 		}
 	}
 	m.offerUnclean()
@@ -1393,7 +1407,8 @@ func (m *Model) plain() bool {
 }
 
 // offerResume puts the start dialog up on the raise of the popup when a full
-// shutdown is on record. `revier shutdown` records one
+// shutdown is on record, or an end with no shutdown that Not now set aside.
+// `revier shutdown` records one
 // while the popup is hidden: the popup outlives that shutdown. The raise is a
 // new errand, so it offers the dialog at once and over any screen, also a
 // shutdown the popup offered before; a refresh offers only one it has not
@@ -1402,8 +1417,12 @@ func (m *Model) offerResume() {
 	if m.walking() {
 		return
 	}
-	if st := m.core.Ledger.State(); st.ShutDown != nil {
+	switch st := m.core.Ledger.State(); {
+	case st.ShutDown != nil:
 		m.openResume(*st.ShutDown)
+	case st.Unclean != nil:
+		m.resume, m.dialog = m.setAside(*st.Unclean), dialogResume
+		m.uncleanOffer = nil
 	}
 }
 

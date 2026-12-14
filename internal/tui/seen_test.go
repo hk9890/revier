@@ -193,7 +193,8 @@ func TestTheSurfaceWritesTheSameSetAgainAfterAShutdownElsewhere(t *testing.T) {
 	if sub := lines(m)[2]; !strings.Contains(sub, "revier was shut down") {
 		t.Fatalf("subtitle = %q, want the dialog of the shutdown", sub)
 	}
-	m, _ = press(m, "esc")
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
 	seenSurvey(m)
 	if s, ok := seenOnDisk(t, root); !ok || len(s.Projects) != 1 {
 		t.Errorf("seen = %+v, %v after Start fresh, want project-01's home written again", s, ok)

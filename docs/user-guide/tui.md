@@ -315,7 +315,10 @@ next refresh, on the project list with no query.
 - **Restore this session** restores the session the shutdown saved. The
   sessions screen shows each step, then the project list opens.
 - **Pick another session** opens the sessions screen.
-- **Start fresh**, or Esc, opens the project list. It deletes no session, and it ends a pause, so no agent is asked to continue.
+- **Start fresh** opens the project list. It deletes no session, and it ends a pause, so no agent is asked to continue.
+- **Not now**, or Esc, quits the TUI, or hides the popup, and changes
+  nothing: the shutdown and a pause stay, and the next start, or the next
+  raise of the popup, shows the dialog again.
 
 Anything you open before that, with a desktop key, `revier go`,
 `revier open` or `revier run`, ends the shutdown, and the dialog does not
@@ -332,6 +335,8 @@ are back on the plain project list. The pane shows what that session holds.
 The choices are those of the dialog after a full shutdown. A restore or save
 from the sessions screen stops the dialog, and a later shutdown shows its own
 dialog in its place.
-The dialog stays until you choose, and shows once: a later start does not
-offer the session again. See
+The dialog stays until you choose, and a later start does not offer the
+session again, unless you chose Not now: then the next start, or the next
+raise of the popup, offers it again, until you restore or save a session,
+start fresh or open anything. See
 [Save and restore sessions](projects.md#save-and-restore-sessions).
