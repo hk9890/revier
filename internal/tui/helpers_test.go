@@ -192,6 +192,27 @@ func inColour(t *testing.T) {
 // The chrome lines, in the order View writes them.
 func barLine(m tui.Model) string { return lines(m)[0] }
 
+// closeAll leaves nothing open on the runtime.
+func closeAll(t *testing.T, rt *hosttest.FakeRuntime) {
+	t.Helper()
+	insts, _ := rt.Instances(t.Context())
+	for _, inst := range insts {
+		rt.Remove(inst.Ref)
+	}
+}
+
+// restoreConfirmed is Enter on a session, or on the start dialog's restore,
+// and then Enter on the restore confirm's Restore row, which a world with a
+// project open asks first.
+func restoreConfirmed(t *testing.T, m tui.Model) (tui.Model, tea.Cmd) {
+	t.Helper()
+	m, _ = press(m, "enter")
+	if bar := barLine(m); !strings.Contains(bar, "Restore") {
+		t.Fatalf("top line = %q, want the restore confirm", bar)
+	}
+	return press(m, "enter")
+}
+
 func query(m tui.Model) string { return lines(m)[2] }
 
 func ruleLine(m tui.Model) string { return lines(m)[chromeLines-1] }
@@ -915,7 +936,7 @@ func saved(t *testing.T, root, name string, minute int, projects ...session.Proj
 	return s
 }
 
-// fullShutdownPlanned opens the wizard on a full shutdown, shows its plan and
+// fullShutdownPlanned opens the sessions screen's shutdown, shows its plan and
 // moves the cursor to the shutdown: a plan that ends a busy agent starts it
 // on Cancel.
 // The model has no close wait, and the shutdown lists the hosts once after
@@ -923,8 +944,8 @@ func saved(t *testing.T, root, name string, minute int, projects ...session.Proj
 func fullShutdownPlanned(t *testing.T, c *core.Core, projects []core.Project, root string) tui.Model {
 	t.Helper()
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
-	m, _ = press(m, "alt+q")
-	m, cmd := press(m, "enter")
+	m, _ = press(m, "alt+s")
+	m, cmd := press(m, "alt+q")
 	m, _ = press(run(m, cmd), "up")
 	return m
 }
@@ -1259,6 +1280,29 @@ func taggedWorldAt(t *testing.T, filter string, start revier.ProjectName) (tui.M
 	return resize(survey(m), 140, 40), root
 }
 
+// choices are the rows of the shutdown confirm left of the pane, each
+// trimmed, without the line that names the busy agents.
+func choices(m tui.Model) []string {
+	var out []string
+	for _, r := range rows(m) {
+		list, _, ok := strings.Cut(r, "│")
+		list = strings.Trim(list, " ▌")
+		if !ok || list == "" || strings.Contains(list, "pauses them first") {
+			continue
+		}
+		out = append(out, list)
+	}
+	return out
+}
+
+// toFirstChoice moves the confirm's cursor to its first row.
+func toFirstChoice(m tui.Model) tui.Model {
+	for range choices(m) {
+		m, _ = press(m, "up")
+	}
+	return m
+}
+
 const taggedDoc = `---
 type:
   description: Who the work is for.
@@ -1270,3 +1314,35 @@ lang:
 
 Select type=work for the employer's projects.
 `
+
+// pauseSurface is the surface over one project whose workspace holds an
+// agent, busy in the conversation s1, read by a probe a pause can ask, and
+// one more panel per title given, each an agent of its own.
+func pauseSurface(t *testing.T, more ...string) (*hosttest.FakeRuntime, *hosttest.FakeLedger, func() []core.Project) {
+	t.Helper()
+	rt := hosttest.NewRuntime("rt")
+	panels := []revier.Panel{{ID: "1", Kind: revier.PanelTool, Title: "agent busy", Command: []string{"agent"}, PID: 11, Vars: map[string]string{"session": "s1"}}}
+	for i, title := range more {
+		id := revier.PanelID(rune('2' + i))
+		panels = append(panels, revier.Panel{ID: id, Kind: revier.PanelTool, Title: title, Command: []string{"agent"}, PID: 12 + i})
+	}
+	rt.Add("session:demo", "", panels...)
+	projects := func() []core.Project {
+		return []core.Project{core.PrepareProject(revier.Project{Name: "demo", Path: t.TempDir(), Targets: []revier.Target{
+			{Name: "home", Home: true, Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:demo$"}}},
+		}})}
+	}
+	return rt, &hosttest.FakeLedger{}, projects
+}
+
+// pauseCoreOn is the core over the pause surface's runtime and ledger.
+func pauseCoreOn(rt *hosttest.FakeRuntime, l *hosttest.FakeLedger) *core.Core {
+	return &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: true}}, Ledger: l, Poll: time.Millisecond}
+}
+
+// pauseWorld is the pause surface, surveyed, wide enough for the pane.
+func pauseWorld(t *testing.T, more ...string) (tui.Model, *hosttest.FakeRuntime) {
+	t.Helper()
+	rt, l, projects := pauseSurface(t, more...)
+	return resize(refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil), 200, 40), rt
+}

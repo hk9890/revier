@@ -222,7 +222,7 @@ func TestTheSessionsScreenStartsOnWhatARestoreOpens(t *testing.T) {
 	if holds := pane(m); !strings.Contains(holds, "2 projects") {
 		t.Errorf("pane = %q, want the counts of the save of both projects", holds)
 	}
-	m, _ = press(m, "enter")
+	m, _ = restoreConfirmed(t, m)
 	if foot := footer(m); !strings.Contains(foot, "restoring "+shut.ID) {
 		t.Errorf("footer = %q, want %s restoring", foot, shut.ID)
 	}
@@ -238,7 +238,7 @@ func TestEnterRestoresTheSession(t *testing.T) {
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
 		t.Errorf("footer = %q, want the restore said as running", foot)
 	}
@@ -271,6 +271,93 @@ func TestEnterRestoresTheSession(t *testing.T) {
 	}
 }
 
+// Enter on a session restores at once while nothing is open here.
+func TestEnterRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	closeAll(t, rt)
+	root := stateWith(t, nil)
+	s := saved(t, root, "work", 10, homeOf("project-00"))
+	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m, _ = press(m, "alt+s")
+
+	m, cmd := press(m, "enter")
+	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+		t.Errorf("footer = %q, want the restore running with no confirm", foot)
+	}
+	run(m, cmd)
+	if len(rt.Opened) != 1 || rt.Opened[0].Name != "session:project-00" {
+		t.Errorf("Opened = %+v, want project-00's workspace", rt.Opened)
+	}
+}
+
+// While anything is open, Enter on a session asks first: how many projects
+// are open, Restore and Cancel with the cursor on Restore, that nothing
+// closes, and the restore plan in the pane. Nothing opens before Enter on
+// Restore, which runs the restore.
+func TestEnterAsksBeforeARestoreWhileAProjectIsOpen(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	root := stateWith(t, nil)
+	s := saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
+	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m, _ = press(m, "alt+s")
+
+	m, cmd := press(m, "enter")
+	if cmd != nil || len(rt.Opened) != 0 {
+		t.Fatalf("Opened = %+v, want nothing opened before the confirm is answered", rt.Opened)
+	}
+	if bar := barLine(m); !strings.Contains(bar, "Restore") {
+		t.Errorf("top line = %q, want the restore confirm", bar)
+	}
+	if sub := lines(m)[2]; !strings.Contains(sub, "Restore work? 1 project is open now.") {
+		t.Errorf("subtitle = %q, want the question with the count of what is open", sub)
+	}
+	body := strings.Join(rows(m), "\n")
+	if !strings.Contains(body, "▌ Restore") || !strings.Contains(body, "Cancel") {
+		t.Errorf("rows = %q, want Restore under the cursor, then Cancel", body)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(body), " "), "Nothing closes") {
+		t.Errorf("rows = %q, want the line that nothing closes", body)
+	}
+	if p := pane(m); !strings.Contains(p, "Restore plan") {
+		t.Errorf("pane = %q, want the restore plan", p)
+	}
+
+	m, cmd = press(m, "enter")
+	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+		t.Errorf("footer = %q, want the restore running", foot)
+	}
+	run(m, cmd)
+	if len(rt.Opened) != 1 || rt.Opened[0].Name != "session:project-00" {
+		t.Errorf("Opened = %+v, want project-00's workspace", rt.Opened)
+	}
+}
+
+// Cancel and Esc on the restore confirm go back to the sessions screen and
+// open nothing.
+func TestCancelOnTheRestoreConfirmOpensNothing(t *testing.T) {
+	for _, keys := range [][]string{{"down", "enter"}, {"esc"}} {
+		t.Run(strings.Join(keys, " "), func(t *testing.T) {
+			rt, _, c, projects := world(t, 2)
+			root := stateWith(t, nil)
+			saved(t, root, "work", 10, homeOf("project-00"))
+			m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+			m, _ = press(m, "alt+s")
+			m, _ = press(m, "enter")
+
+			var cmd tea.Cmd
+			for _, k := range keys {
+				m, cmd = press(m, k)
+			}
+			if cmd != nil || len(rt.Opened) != 0 {
+				t.Errorf("Opened = %+v, want nothing opened", rt.Opened)
+			}
+			if bar := barLine(m); !strings.Contains(bar, "Sessions") {
+				t.Errorf("top line = %q, want the sessions screen back", bar)
+			}
+		})
+	}
+}
+
 // The windows a restore opens come up over the surface, so once the restore
 // ends the surface brings its own terminal back, once, after the last of
 // them.
@@ -283,7 +370,7 @@ func TestARestoreRaisesTheSurfaceOnceItEnds(t *testing.T) {
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	m, raise := deliver(m, cmd)
 	runAll(raise)
 
@@ -307,7 +394,7 @@ func TestARestoreRaisesThePopupByItsClass(t *testing.T) {
 	m := resize(refreshed(t, c, projects, root, nil).WithPopup(), 150, 30)
 	m, _ = press(m, "alt+s")
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	_, raise := deliver(m, cmd)
 	wm.Focuses = nil
 	runAll(raise)
@@ -331,7 +418,7 @@ func TestARestoreShowsItsResultBeforeItRaisesTheSurface(t *testing.T) {
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	batch, ok := cmd().(tea.BatchMsg)
 	if !ok {
 		t.Fatalf("enter returned %T, want the walk and the waits on its writes and reports", cmd())

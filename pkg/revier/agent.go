@@ -486,7 +486,7 @@ type Holder interface {
 // assertion. A probe that implements it says its harness takes a prompt typed
 // while it works as more words from the user, read once its current step
 // ends, rather than dropping it or taking its Enter as the answer to a
-// dialog. Only such an agent is asked to stop by a pause (decisions/0211); a
+// dialog. Only such an agent is asked to stop by a pause (decisions/0215); a
 // probe without it has its working agents named and left alone.
 type Steerable interface {
 	ReadsPromptWhileWorking() bool

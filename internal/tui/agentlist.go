@@ -658,8 +658,7 @@ func (m Model) agentsKey(msg keyPress) (tea.Model, tea.Cmd) {
 	case res.leave:
 		return m, m.leave()
 	case res.close != nil:
-		a := res.close.agent
-		return m.closeRow(res.close.project.Name, core.CloseRow{Agent: a.Ref, Panel: a.Panel}, agentLabel(*res.close), false)
+		return m.planClose(agentClose(*res.close, false))
 	case !res.rest:
 		return m, cmd
 	}
@@ -771,24 +770,27 @@ func goAgent(c *core.Core, p core.Project, agent revier.AgentView, errands int) 
 }
 
 // pane is the pane beside the list, rows lines high: the agent under the
-// cursor, then its terminal as the mirror holds it, under the heading the
-// project pane gives it.
-func (al *agentList) pane(sf surface, mi *mirror, now time.Time, rows int) string {
+// cursor, the actions line under its facts, then its terminal as the mirror
+// holds it, under the heading the project pane gives it. at is the line the
+// actions stand on, -1 with no agent.
+func (al *agentList) pane(sf surface, mi *mirror, now time.Time, rows int, actions func(agentItem) string) (text string, at int) {
 	it, ok := al.selected()
 	if !ok && len(al.list.Items()) == 0 {
-		return hang("", "Enter on a project in the project list opens it, and its agents show here.", sf.pane, sf.theme.NameDim)
+		return hang("", "Enter on a project in the project list opens it, and its agents show here.", sf.pane, sf.theme.NameDim), -1
 	}
 	if !ok {
-		return ""
+		return "", -1
 	}
 	facts := agentFacts(sf.spun, it, now, sf.pane)
+	at = lineCount(facts)
+	facts += actions(it)
 	// The heading comes with a row for the screen under it, as the project
 	// pane's does (agentScreen).
 	room := rows - strings.Count(facts, "\n") - 2
 	if room < 1 {
-		return facts
+		return facts, at
 	}
-	return facts + heading(sf.theme, "Screen", sf.pane) + mi.view(sf.theme, it.key(), sf.pane, room)
+	return facts + heading(sf.theme, "Screen", sf.pane) + mi.view(sf.theme, it.key(), sf.pane, room), at
 }
 
 // agentFacts is the head of the agent list's pane, laid out as a project's
@@ -874,8 +876,8 @@ func (al *agentList) totals() map[revier.Status]int {
 }
 
 // help is the footer on the agent list. An empty list has no agent for
-// enter or del to act on; where the tag filter is why it is empty, the key
-// that changes it stays.
+// enter, del, the pause or the close to act on; where the tag filter is why
+// it is empty, the key that changes it stays.
 func (al *agentList) help(k keyMap, filtered bool) []key.Binding {
 	if len(al.list.VisibleItems()) == 0 {
 		keys := []key.Binding{helpKey("esc", "clear/quit")}
@@ -888,6 +890,79 @@ func (al *agentList) help(k keyMap, filtered bool) []key.Binding {
 		helpKey("enter", "go to agent"),
 		helpKey("esc", "clear/quit"),
 		k.Close,
+		helpKey(pauseKey, "pause agent"),
+		helpKey(shutdownBarKey, "close agent"),
 		k.Quit,
 	}
+}
+
+// paneButton is a button of the agent list's pane: what it says, and the
+// press a click on it is, so a click does what its key does.
+type paneButton struct {
+	label string
+	press tea.KeyPressMsg
+}
+
+// agentButtons are the agent list's pane's buttons: the pause and the close
+// of the agent under the cursor.
+var agentButtons = []paneButton{
+	{label: "pause", press: pressOf('p', tea.ModAlt)},
+	{label: "close", press: pressOf('q', tea.ModAlt)},
+}
+
+// actionCells are the columns of the pane's content each button covers, in
+// the order of agentButtons. The first starts where the name button of the
+// project pane does.
+func actionCells() [][2]int {
+	cells := make([][2]int, len(agentButtons))
+	x := nameButtonStart
+	for i, a := range agentButtons {
+		label, hint := barText(barAction{label: a.label, key: a.press.String()}, "")
+		w := lipgloss.Width(label + hint)
+		cells[i] = [2]int{x, x + w}
+		x += w + lipgloss.Width(barSeparator)
+	}
+	return cells
+}
+
+// agentActions is the pane's Actions line under the agent's facts. The pause
+// button is dim where a pause would ask the agent nothing, and the line under
+// it says why.
+func (m Model) agentActions(it agentItem) string {
+	th, w := *m.theme, m.paneCols()-paneChrome
+	note := m.agentPauseNote(it)
+	var b strings.Builder
+	b.WriteString(th.Label.Render(pad("Actions", nameButtonStart)))
+	for i, a := range agentButtons {
+		if i > 0 {
+			b.WriteString(th.Path.Render(barSeparator))
+		}
+		label, hint := th.ProjectName, th.Help
+		if i == 0 && note != "" {
+			label, hint = th.NameDim, th.NameDim
+		}
+		if m.over.is(hoverAction, i) {
+			label, hint = th.OnHover(label).Bold(true), th.OnHover(hint)
+		}
+		text, k := barText(barAction{label: a.label, key: a.press.String()}, "")
+		b.WriteString(label.Render(text) + hint.Render(k))
+	}
+	line := clipTo(b.String(), w) + "\n"
+	if note != "" {
+		line += hang(strings.Repeat(" ", detailLabelWidth), "pause: "+note, w, th.Meta) + "\n"
+	}
+	return line
+}
+
+// actionAt is the button of the agent list's pane under a terminal column,
+// if one is there.
+func (m Model) actionAt(x int) hovered {
+	_, mc := m.margins()
+	cx := x - mc - m.listWidth() - paneChrome
+	for i, c := range actionCells() {
+		if cx >= c[0] && cx < c[1] {
+			return hovered{kind: hoverAction, index: i}
+		}
+	}
+	return hovered{}
 }

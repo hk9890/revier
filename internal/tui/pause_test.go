@@ -1,7 +1,7 @@
 package tui_test
 
 import (
-	"fmt"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -10,197 +10,217 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
-	"github.com/hk9890/revier/pkg/revier"
 )
 
-// pauseSurface is the surface over one project whose workspace holds an
-// agent, busy in the conversation s1, read by a probe a pause can ask.
-func pauseSurface(t *testing.T) (*hosttest.FakeRuntime, *hosttest.FakeLedger, revier.TargetRef, func() []core.Project) {
-	t.Helper()
-	rt := hosttest.NewRuntime("rt")
-	ref := rt.Add("session:demo", "", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "agent busy", Command: []string{"agent"}, PID: 11, Vars: map[string]string{"session": "s1"}})
-	projects := func() []core.Project {
-		return []core.Project{core.PrepareProject(revier.Project{Name: "demo", Path: t.TempDir(), Targets: []revier.Target{
-			{Name: "home", Home: true, Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:demo$"}}},
-		}})}
+// alt+p opens the confirm for the scope of where it is pressed, and types
+// nothing: a project row is its project, an agent row in the agent list or
+// in the pane's Agents section that agent, and the sessions screen every
+// agent.
+func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		to       func(tui.Model) tui.Model
+		question string
+		choice   string
+	}{
+		{"project row", func(m tui.Model) tui.Model { return m }, "Pause demo?", "Pause demo"},
+		{"agent list", switched, "Pause this agent?", "Pause this agent"},
+		{"pane's agents", func(m tui.Model) tui.Model { m, _ = press(m, "tab"); return m }, "Pause this agent?", "Pause this agent"},
+		{"sessions screen", func(m tui.Model) tui.Model { m, _ = press(m, "alt+s"); return m }, "Pause every agent?", "Pause every agent"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, rt := pauseWorld(t)
+			m, _ = press(c.to(m), "alt+p")
+			s := screen(m)
+			for _, want := range []string{c.question, c.choice, "Cancel", "asks 1", "Pause plan", "home:1", core.StopPrompt[:40]} {
+				if !strings.Contains(s, want) {
+					t.Errorf("screen lacks %q:\n%s", want, s)
+				}
+			}
+			if len(rt.Sent) != 0 {
+				t.Errorf("sent %+v, want nothing before Enter", rt.Sent)
+			}
+		})
 	}
-	return rt, &hosttest.FakeLedger{}, ref, projects
 }
 
-// alt+p asks the working agent to stop and lists it on a screen of the
-// surface's own; the screen follows it to stopped, and says a shutdown is
-// safe then.
-func TestPauseScreenAsksTheWorkingAgentAndFollowsIt(t *testing.T) {
-	rt, l, _, projects := pauseSurface(t)
-	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: true}}, Ledger: l, Poll: time.Millisecond}
-	m := refreshed(t, c, projects(), t.TempDir(), nil)
+// Enter types the stop message into the working agent alone, once, and the
+// surface the confirm was opened from comes back and says so. An idle agent
+// gets nothing, and a survey after it asks no more: revier keeps no pause.
+func TestEnterAsksTheWorkingAgentAlone(t *testing.T) {
+	m, rt := pauseWorld(t, "agent idle")
+	m, _ = press(m, "alt+p")
+	if s := pane(m); !strings.Contains(s, "leave") || !strings.Contains(s, "home:2") {
+		t.Errorf("pane = %q, want the idle agent left", s)
+	}
 
-	m, cmd := press(m, "alt+p")
+	m, cmd := press(m, "enter")
 	m = run(m, cmd)
-	if len(rt.Sent) != 2 || rt.Sent[0].Text != core.StopPrompt {
-		t.Fatalf("sent %+v, want the stop prompt and its Enter", rt.Sent)
+	if len(rt.Sent) != 2 || rt.Sent[0].Text != core.StopPrompt || rt.Sent[0].Panel != "1" || rt.Sent[1].Panel != "1" {
+		t.Fatalf("sent %+v, want the stop prompt and its Enter in panel 1 alone", rt.Sent)
 	}
-	if s := screen(m); !strings.Contains(s, "Pause") || !strings.Contains(s, "stopping") || !strings.Contains(s, "demo:home:1") {
-		t.Errorf("screen = %q, want the pause screen with the agent stopping", s)
+	if s := screen(m); strings.Contains(s, "Pause demo?") || !strings.Contains(footer(m), "asked 1 agent to stop") {
+		t.Errorf("screen = %q, want the project list back and the agent asked", s)
 	}
 
-	rt.Retitle("1", "agent idle")
 	next, cmd := m.Update(m.Survey()())
-	m = run(next.(tui.Model), cmd)
-	if s := screen(m); !strings.Contains(s, "1 stopped") || strings.Contains(s, "stopping") {
-		t.Errorf("screen = %q, want the agent stopped", s)
-	}
+	run(next.(tui.Model), cmd)
 	if len(rt.Sent) != 2 {
 		t.Errorf("sent %+v, want no second prompt", rt.Sent)
 	}
 }
 
-// After a restart, the surface asks the agent the pause stopped to continue,
-// on any screen, and the pause ends.
-func TestTheSurfaceAsksARestartedAgentToContinue(t *testing.T) {
-	rt, l, ref, projects := pauseSurface(t)
-	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: true}}, Ledger: l, Poll: time.Millisecond}
-	c.Pause(t.Context(), c.Survey(t.Context(), projects()))
-	// The shutdown closes it.
-	c.ClosedPaused(core.Closed{{CloseStep: core.CloseStep{Agents: []revier.AgentView{{State: revier.AgentState{Session: "s1"}}}}}})
-
-	rt.Remove(ref)
-	rt.Add("session:demo", "", revier.Panel{ID: "9", Kind: revier.PanelTool, Title: "agent idle", Command: []string{"agent"}, PID: 99, Vars: map[string]string{"session": "s1"}})
-	// The first survey's own tend, which refreshed would drop.
-	m, _ := clocked(tui.NewWithoutWaits(c, projects(), t.TempDir(), configHome(), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors())
-	next, cmd := m.Update(m.Survey()())
-	run(next.(tui.Model), cmd)
-
-	if last := rt.Sent[len(rt.Sent)-2]; last.Panel != "9" || last.Text != core.ContinuePrompt {
-		t.Errorf("last prompt %+v, want the continue prompt in panel 9", last)
-	}
-	if len(l.State().Paused) != 0 {
-		t.Errorf("paused = %+v, want the pause ended", l.State().Paused)
+// Esc, and Enter on Cancel, go back and type nothing.
+func TestEscAndCancelTypeNothing(t *testing.T) {
+	for _, keys := range [][]string{{"esc"}, {"down", "enter"}} {
+		m, rt := pauseWorld(t)
+		m, _ = press(m, "alt+p")
+		for _, k := range keys {
+			m, _ = press(m, k)
+		}
+		if len(rt.Sent) != 0 {
+			t.Errorf("%v: sent %+v, want nothing", keys, rt.Sent)
+		}
+		if s := screen(m); strings.Contains(s, "Pause demo?") {
+			t.Errorf("%v: screen = %q, want the confirm gone", keys, s)
+		}
 	}
 }
 
-// pauseCoreOn is the core over the pause surface's runtime and ledger.
-func pauseCoreOn(rt *hosttest.FakeRuntime, l *hosttest.FakeLedger) *core.Core {
-	return &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: true}}, Ledger: l, Poll: time.Millisecond}
-}
-
-// alt+p on the sessions screen opens the pause, as its button says.
-func TestAltPOnTheSessionsScreenOpensThePause(t *testing.T) {
-	rt, l, _, projects := pauseSurface(t)
-	m := refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil)
-	m, _ = press(m, "alt+s")
-	m, cmd := press(m, "alt+p")
-	m = run(m, cmd)
-	if s := screen(m); !strings.Contains(s, "stopping") || len(rt.Sent) != 2 {
-		t.Errorf("screen = %q, sent %+v; want the pause screen and the agent asked", s, rt.Sent)
-	}
-}
-
-// ctrl+c quits from the pause screen, as its footer says.
-func TestCtrlCQuitsFromThePauseScreen(t *testing.T) {
-	rt, l, _, projects := pauseSurface(t)
-	m := refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil)
-	m, cmd := press(m, "alt+p")
-	m = run(m, cmd)
-	if _, cmd := send(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}); cmd == nil || cmd() != (tea.QuitMsg{}) {
-		t.Error("ctrl+c on the pause screen did not quit")
-	}
-}
-
-// alt+p before the first survey asks the agents once the survey answers,
-// and says it waits for it rather than that a shutdown is safe.
-func TestAPauseAskedBeforeTheFirstSurveyRunsOnIt(t *testing.T) {
-	rt, l, _, projects := pauseSurface(t)
-	c := pauseCoreOn(rt, l)
-	m, _ := clocked(tui.NewWithoutWaits(c, projects(), t.TempDir(), configHome(), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors())
+// A message that does not reach its agent is said as such on the status
+// line, and the agent is not counted as asked.
+func TestAPauseThatFailsSaysItCouldNotAsk(t *testing.T) {
+	m, rt := pauseWorld(t)
+	rt.SendErr = errors.New("the panel is gone")
 	m, _ = press(m, "alt+p")
-	if s := screen(m); !strings.Contains(s, "waiting for the first survey") || len(rt.Sent) != 0 {
-		t.Fatalf("screen = %q, sent %+v; want the wait said and nothing sent", s, rt.Sent)
-	}
-	next, cmd := m.Update(m.Survey()())
-	run(next.(tui.Model), cmd)
-	if len(rt.Sent) != 2 || rt.Sent[0].Text != core.StopPrompt {
-		t.Errorf("sent %+v, want the stop prompt after the first survey", rt.Sent)
+	m = run(press(m, "enter"))
+	if f := footer(m); !strings.Contains(f, "asked 0 agents to stop") || !strings.Contains(f, "could not ask demo:home:1: the panel is gone") {
+		t.Errorf("footer = %q, want the agent it could not ask", f)
 	}
 }
 
-// alt+x before the first survey ends the pause alt+p asked for: the survey
-// asks no agent.
-func TestAPauseEndedBeforeTheFirstSurveyAsksNoAgent(t *testing.T) {
-	rt, l, _, projects := pauseSurface(t)
+// An agent that moved on since the survey gets nothing typed, and is no
+// failure: it is not counted as asked, and nothing says it could not be.
+func TestAPauseOfAnAgentThatMovedOnIsNoFailure(t *testing.T) {
+	m, rt := pauseWorld(t)
+	m, _ = press(m, "alt+p")
+	rt.Retitle("1", "agent idle")
+	m = run(press(m, "enter"))
+	if len(rt.Sent) != 0 {
+		t.Errorf("sent %+v, want nothing", rt.Sent)
+	}
+	if f := footer(m); !strings.Contains(f, "no agent to ask") || strings.Contains(f, "could not ask") {
+		t.Errorf("footer = %q, want no agent asked and no failure", f)
+	}
+}
+
+// A skipped agent is on the plan with why the pause does not ask it.
+func TestThePausePlanSaysWhyItSkipsAnAgent(t *testing.T) {
+	m, _ := pauseWorld(t, "agent ask")
+	m, _ = press(m, "alt+p")
+	if s := pane(m); !strings.Contains(s, "skip") || !strings.Contains(s, "it waits for you: answer it first") {
+		t.Errorf("pane = %q, want the waiting agent skipped with its reason", s)
+	}
+	if s := screen(m); !strings.Contains(s, "asks 1 · 1 you stop yourself") {
+		t.Errorf("screen = %q, want the skip counted", s)
+	}
+}
+
+// Enter on a plan that asks no agent types nothing and says so.
+func TestEnterWithNoAgentToAskTypesNothing(t *testing.T) {
+	m, rt := pauseWorld(t)
+	rt.Retitle("1", "agent idle")
+	m = survey(m)
+	m, _ = press(m, "alt+p")
+	if s := screen(m); !strings.Contains(s, "nothing to ask") {
+		t.Errorf("screen = %q, want nothing to ask", s)
+	}
+	m, _ = press(m, "enter")
+	if len(rt.Sent) != 0 || !strings.Contains(footer(m), "no agent to ask") {
+		t.Errorf("sent %+v, footer %q; want nothing sent and no agent to ask", rt.Sent, footer(m))
+	}
+}
+
+// The footers name what alt+p and alt+q act on.
+func TestTheFootersNameWhatThePauseActsOn(t *testing.T) {
+	m, _ := pauseWorld(t)
+	m = resize(m, 400, 40)
+	if f := footer(m); !strings.Contains(f, "alt+p pause demo") || !strings.Contains(f, "alt+q shut down demo") {
+		t.Errorf("project list footer = %q", f)
+	}
+	if f := footer(switched(m)); !strings.Contains(f, "alt+p pause agent") || !strings.Contains(f, "alt+q close agent") {
+		t.Errorf("agent list footer = %q", f)
+	}
+	sessions, _ := press(m, "alt+s")
+	if f := footer(sessions); !strings.Contains(f, "alt+p pause all") || !strings.Contains(f, "alt+q shut down all") {
+		t.Errorf("sessions footer = %q", f)
+	}
+}
+
+// A click on the agent pane's pause button opens the confirm for the agent,
+// as alt+p does, and types nothing.
+func TestAClickOnThePauseButtonOpensTheConfirm(t *testing.T) {
+	m, rt := pauseWorld(t)
+	m = switched(m)
+	x, y := cellOf(t, m, "pause alt+p")
+	m = clickAt(m, x+1, y)
+	if s := screen(m); !strings.Contains(s, "Pause this agent?") || len(rt.Sent) != 0 {
+		t.Errorf("screen = %q, sent %+v; want the agent's confirm and nothing sent", s, rt.Sent)
+	}
+}
+
+// The pause button of an agent a pause asks nothing is dim, and the pane
+// says why.
+func TestThePauseButtonSaysWhyItAsksNothing(t *testing.T) {
+	m, rt := pauseWorld(t)
+	rt.Retitle("1", "agent idle")
+	m = switched(survey(m))
+	if s := pane(m); !strings.Contains(s, "pause: nothing to ask: it is idle") {
+		t.Errorf("pane = %q, want why the pause asks nothing", s)
+	}
+}
+
+// ctrl+c quits from the confirm, as its footer says.
+func TestCtrlCQuitsFromThePauseConfirm(t *testing.T) {
+	m, _ := pauseWorld(t)
+	m, _ = press(m, "alt+p")
+	if _, cmd := send(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}); cmd == nil || cmd() != (tea.QuitMsg{}) {
+		t.Error("ctrl+c on the pause confirm did not quit")
+	}
+}
+
+// Before the first survey the confirm has no plan, and Enter types nothing;
+// the survey draws the plan under it.
+func TestTheConfirmBeforeTheFirstSurveyWaitsForIt(t *testing.T) {
+	rt, l, projects := pauseSurface(t)
 	m, _ := clocked(tui.NewWithoutWaits(pauseCoreOn(rt, l), projects(), t.TempDir(), configHome(), &config.Config{}, time.Millisecond, theme.Default(), "").StaticCursors())
 	m, _ = press(m, "alt+p")
-	m, _ = press(m, "alt+x")
-
-	next, cmd := m.Update(m.Survey()())
-	run(next.(tui.Model), cmd)
-	if len(rt.Sent) != 0 || len(l.State().Paused) != 0 {
-		t.Errorf("sent %+v, paused %+v; want nothing sent and no pause", rt.Sent, l.State().Paused)
+	m, _ = press(m, "enter")
+	if s := screen(m); !strings.Contains(s, "surveying") || len(rt.Sent) != 0 {
+		t.Fatalf("screen = %q, sent %+v; want the survey waited for and nothing sent", s, rt.Sent)
+	}
+	next, _ := m.Update(m.Survey()())
+	if s := screen(next.(tui.Model)); !strings.Contains(s, "asks 1") {
+		t.Errorf("screen = %q, want the plan of the first survey", s)
 	}
 }
 
-// A pause out when alt+x ended it leaves no pause behind when it answers:
-// the end cancelled it, so it records nothing after the end.
-func TestAPauseOutWhenItEndedLeavesNoPause(t *testing.T) {
-	rt, l, _, projects := pauseSurface(t)
-	m := refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil)
-	m, out := press(m, "alt+p")
-	m, _ = press(m, "alt+x")
-
-	m = run(m, out)
-	if len(l.State().Paused) != 0 {
-		t.Errorf("paused = %+v, want the pause ended", l.State().Paused)
+// On a terminal with no pane the plan goes under the choices, and a body
+// longer than the screen scrolls with the wheel and the page keys.
+func TestANarrowPauseConfirmScrolls(t *testing.T) {
+	m, _ := pauseWorld(t, "agent idle", "agent idle", "agent idle", "agent idle", "agent idle", "agent idle")
+	m, _ = press(resize(m, 80, 14), "alt+p")
+	top := strings.Join(rows(m), "\n")
+	if !strings.Contains(top, "Cancel") || !strings.Contains(footer(m), "pgup/pgdown") {
+		t.Fatalf("rows = %q, footer = %q; want the choices on top and the page keys offered", top, footer(m))
 	}
-	if s := screen(m); strings.Contains(s, "stopping") {
-		t.Errorf("screen = %q, want no agent of the ended pause", s)
+	if got := strings.Join(rows(wheel(m, 2, tea.MouseWheelDown)), "\n"); got == top {
+		t.Errorf("rows = %q after the wheel, want them scrolled", got)
 	}
-}
-
-// alt+p right after alt+x starts a new pause, which the answer of the one
-// ended does not undo.
-func TestAPauseAskedAgainAfterAnEndRuns(t *testing.T) {
-	rt, l, _, projects := pauseSurface(t)
-	m := refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil)
-	m, ended := press(m, "alt+p")
-	m, _ = press(m, "alt+x")
-	m, again := press(m, "alt+p")
-	if again == nil {
-		t.Fatal("alt+p after alt+x asked nothing")
-	}
-
-	m = run(m, again)
-	m = run(m, ended)
-	if len(rt.Sent) != 2 || len(l.State().Paused) != 1 {
-		t.Errorf("sent %+v, paused %+v; want one stop prompt and the new pause kept", rt.Sent, l.State().Paused)
-	}
-	if s := screen(m); !strings.Contains(s, "stopping") {
-		t.Errorf("screen = %q, want the new pause's agent stopping", s)
-	}
-}
-
-// The pause screen scrolls when its agents do not fit: the last one is
-// reached with the keys.
-func TestThePauseScreenScrolls(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	var panels []revier.Panel
-	for i := range 30 {
-		id := fmt.Sprint(i + 1)
-		panels = append(panels, revier.Panel{ID: revier.PanelID(id), Kind: revier.PanelTool, Title: "agent busy", Command: []string{"agent"}, PID: 100 + i, Vars: map[string]string{"session": "s" + id}})
-	}
-	rt.Add("session:demo", "", panels...)
-	_, l, _, projects := pauseSurface(t)
-	m := resize(refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil), 140, 20)
-	m, cmd := press(m, "alt+p")
-	m = run(m, cmd)
-	if strings.Contains(screen(m), "demo:home:30") {
-		t.Fatalf("screen = %q, want the last agent below the body", screen(m))
-	}
-
-	m, _ = press(m, "end")
-	if s := screen(m); !strings.Contains(s, "demo:home:30") {
-		t.Errorf("screen after end = %q, want the last agent", s)
+	m, _ = press(m, "pgdown")
+	if got := strings.Join(rows(m), "\n"); got == top {
+		t.Errorf("rows = %q after pgdown, want them scrolled", got)
 	}
 }

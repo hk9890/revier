@@ -243,22 +243,21 @@ func TestLogsOnTheBarOpensTheScreen(t *testing.T) {
 	}
 }
 
-// A plan that arrives while the logs screen stands over the shutdown wizard
-// is the wizard's: Esc goes back to the plan, not to a survey nobody asks for
-// again.
+// A plan that arrives while the logs screen stands over the shutdown confirm
+// is the confirm's: Esc goes back to the plan, not to a survey nobody asks
+// for again.
 func TestAShutdownPlanThatArrivesUnderTheLogsScreenIsKept(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
-	m, _ = press(m, "alt+q")
-	m, plan := press(m, "enter")
+	m, plan := press(m, "alt+q")
 	if !strings.Contains(drawn(m), "surveying") {
-		t.Fatalf("the wizard does not wait for its plan:\n%s", drawn(m))
+		t.Fatalf("the confirm does not wait for its plan:\n%s", drawn(m))
 	}
 	m, _ = press(m, "alt+l")
 	m = run(m, plan)
 	m, _ = press(m, "esc")
 	if s := drawn(m); strings.Contains(s, "surveying") {
-		t.Errorf("the wizard still waits for the plan that arrived under the logs screen:\n%s", s)
+		t.Errorf("the confirm still waits for the plan that arrived under the logs screen:\n%s", s)
 	}
 }
 

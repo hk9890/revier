@@ -129,6 +129,9 @@ func (m *Model) syncDetail() {
 	case dialogPause:
 		m.detail.SetContent(m.pauseDetail())
 		return
+	case dialogRestore:
+		m.detail.SetContent(m.restoreDetail())
+		return
 	case dialogResume:
 		m.detail.SetContent(m.resumeDetail())
 		return
@@ -136,7 +139,9 @@ func (m *Model) syncDetail() {
 	// The agent list's pane scrolls its mirror itself, under a head that
 	// stays (mirror.go).
 	if m.agents.shown {
-		m.detail.SetContent(m.agents.pane(m.surface(), &m.mirror, m.now(), m.detail.Height()))
+		content, at := m.agents.pane(m.surface(), &m.mirror, m.now(), m.detail.Height(), m.agentActions)
+		m.detail.SetContent(content)
+		m.actionsAt = at
 		m.detail.GotoTop()
 		return
 	}

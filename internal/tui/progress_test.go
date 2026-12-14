@@ -141,8 +141,8 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Errorf("pane = %q, want the step that closed", p)
 	}
 	m, _ = press(m, "esc")
-	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
-		t.Errorf("bar = %q, want the surface back once the shutdown ended", bar)
+	if bar := barLine(m); !strings.Contains(bar, "Sessions") {
+		t.Errorf("bar = %q, want the sessions screen it was opened from back once the shutdown ended", bar)
 	}
 	if _, out := send(m, ctrlC); out == nil {
 		t.Error("ctrl+c with nothing running returned no command, want it to quit")
@@ -268,7 +268,7 @@ func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	answer, wait := walkInBackground(t, cmd)
 	if p := pane(m); !strings.Contains(p, "surveying what is open now") {
 		t.Errorf("pane = %q, want the survey before the walk said", p)
@@ -326,7 +326,7 @@ func TestARestoreCancelledOnItsLastTargetCancelsTheReturnHomeAlone(t *testing.T)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	answer, wait := walkInBackground(t, cmd)
 	<-last.entered
 	// project-00 before and after, and project-01 begun.
@@ -474,13 +474,8 @@ func TestAShutdownStepThatDidNotCloseIsSaidOnTheResult(t *testing.T) {
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
 	// A project shutdown of project-01, all of it: it stays up to say what
 	// came of it.
-	m, _ = press(m, "alt+q")
-	m, _ = press(m, "down")
-	m, _ = press(m, "enter")
-	m, _ = press(m, "enter")
-	m = run(press(m, "enter"))
-
-	m, _ = press(m, "up")
+	m = run(press(m, "alt+q"))
+	m = toFirstChoice(m)
 	m = run(press(m, "enter"))
 
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 step did not close") {
@@ -504,7 +499,7 @@ func TestARestoreInProgressClaimsNoStateItHasNotRead(t *testing.T) {
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	answer, wait := walkInBackground(t, cmd)
 	<-last.entered
 	// project-00 before and after, and project-01 begun.

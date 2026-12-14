@@ -107,7 +107,9 @@ func TestANewProjectTakesItsPlaceAmongTheFiles(t *testing.T) {
 	m = typeInto(m, dir)
 	m, _ = press(m, "enter")
 	var order []string
-	for _, r := range rows(m) {
+	// The footer names the project under the cursor: it is no row.
+	listed := rows(m)
+	for _, r := range listed[:len(listed)-1] {
 		left, _, _ := strings.Cut(r, "│")
 		for _, field := range strings.Fields(left) {
 			if strings.HasPrefix(field, "project-") {

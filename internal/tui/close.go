@@ -23,7 +23,8 @@ import (
 // as a shutdown runs. A close that ends a conversation, or ends more than one
 // thing, is confirmed on the shutdown screen first: a project, a target that
 // holds an agent, and an agent in a turn. The rest closes at once. alt+del
-// (files.go) closes the same way before it deletes.
+// (files.go) closes the same way before it deletes, and alt+q on an agent row
+// (shutdown.go) closes its agent the same way, always after the confirm.
 
 // closePlannedMsg is the survey and the plan a del asked for.
 type closePlannedMsg struct {
@@ -36,6 +37,8 @@ type closePlannedMsg struct {
 	shared   []revier.ProjectName // what holds the open targets a project's close leaves open
 	windows  int                  // the open windows a project's close leaves to their applications
 	raises   int                  // Model.raises at the press
+	agent    bool                 // alt+q on an agent row: always asks, about "this agent"
+	pauses   *core.PauseScope     // what alt+p on the confirm pauses, nil for none
 }
 
 // atEnd reports a query field with nothing right of its cursor, where del has
@@ -73,10 +76,22 @@ func (m Model) askClose() (tea.Model, tea.Cmd) {
 		if m.acursor >= len(rows) {
 			return m, nil
 		}
-		a := rows[m.acursor].agent
-		return m.closeRow(name, core.CloseRow{Agent: a.Ref, Panel: a.Panel}, agentLabel(rows[m.acursor].agentItem), false)
+		return m.planClose(agentClose(rows[m.acursor].agentItem, false))
 	}
 	return m.closeRow(name, core.CloseRow{}, string(name), false)
+}
+
+// agentClose is the close of an agent row's agent. asks is alt+q's, which
+// always asks. The confirm offers to pause the agent first only where it has
+// an address to pause by.
+func agentClose(it agentItem, asks bool) closePlannedMsg {
+	a := it.agent
+	asked := closePlannedMsg{project: it.project.Name, row: core.CloseRow{Agent: a.Ref, Panel: a.Panel}, label: agentLabel(it), agent: asks}
+	if it.project.Remote == nil && a.Target != "" {
+		scope := agentPause(it)
+		asked.pauses = &scope
+	}
+	return asked
 }
 
 // agentLabel names an agent in the question a close asks: its harness, and
@@ -97,7 +112,17 @@ const agentLabelWidth = 24
 // when row is set. drop deletes what the configuration holds of it once it
 // is closed.
 func (m Model) closeRow(project revier.ProjectName, row core.CloseRow, label string, drop bool) (tea.Model, tea.Cmd) {
+	asked := closePlannedMsg{project: project, row: row, label: label, drop: drop}
+	if row == (core.CloseRow{}) {
+		asked.pauses = &core.PauseScope{Project: project}
+	}
+	return m.planClose(asked)
+}
+
+// planClose surveys and plans the close asked.
+func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 	m.err = nil
+	project, row, drop := asked.project, asked.row, asked.drop
 	whole := row == core.CloseRow{}
 	if whole && !drop {
 		if m.err = m.refuseSave(); m.err != nil {
@@ -115,16 +140,16 @@ func (m Model) closeRow(project revier.ProjectName, row core.CloseRow, label str
 		projects = []core.Project{p}
 	}
 	c := m.core
-	asked := closePlannedMsg{project: project, row: row, label: label, drop: drop, projects: projects, raises: m.raises}
+	asked.projects, asked.raises = projects, m.raises
 	return m, func() tea.Msg {
-		asked.plan = surveyPlan(c, projects, project, func(r core.Report) []core.CloseStep {
-			if whole {
-				asked.windows = c.WindowsLeft(r, project)
-				asked.shared = c.SharedWith(r, project)
-				return c.ShutdownPlan(r, project, core.ShutdownAll)
-			}
-			return c.ClosePlan(r, project, row)
-		})
+		r := surveyToClose(c, projects, project)
+		if whole {
+			asked.windows = c.WindowsLeft(r, project)
+			asked.shared = c.SharedWith(r, project)
+			asked.plan = c.ShutdownPlan(r, project, core.ShutdownAll)
+			return asked
+		}
+		asked.plan = c.ClosePlan(r, project, row)
 		return asked
 	}
 }
@@ -179,9 +204,10 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.shut = shutdown{
-		step: shutConfirm, row: confirmRow(msg.plan), planned: true, projects: msg.projects, plan: msg.plan,
-		one: true, project: msg.project, pick: msg.row, label: msg.label, drop: msg.drop,
+		step: shutConfirm, planned: true, projects: msg.projects, plan: msg.plan, pauses: msg.pauses,
+		one: true, project: msg.project, pick: msg.row, label: msg.label, drop: msg.drop, agent: msg.agent,
 	}
+	m.shut.row = m.startRow()
 	if confirms(msg) {
 		m.dialog = dialogShutdown
 		return m, nil
@@ -200,10 +226,10 @@ func (m Model) deletable(project revier.ProjectName) bool {
 	return i >= 0 && m.refuseDelete(m.views[i]) == nil
 }
 
-// confirms reports a close to ask about first: a delete, a project, a target
-// that holds an agent, or an agent in a turn.
+// confirms reports a close to ask about first: alt+q's, a delete, a project,
+// a target that holds an agent, or an agent in a turn.
 func confirms(msg closePlannedMsg) bool {
-	if msg.drop || msg.row == (core.CloseRow{}) || len(core.Busy(msg.plan)) > 0 {
+	if msg.agent || msg.drop || msg.row == (core.CloseRow{}) || len(core.Busy(msg.plan)) > 0 {
 		return true
 	}
 	if msg.row.Panel != "" {
@@ -293,9 +319,12 @@ func (m Model) closeSays(one shutdown, rest string) string {
 	return one.titleIn(m.help.Width()-1-lipgloss.Width(rest)) + rest
 }
 
-// closeTitle is the question the confirm step asks for a close del or
-// alt+del asked for.
+// closeTitle is the question the confirm step asks for a close del, alt+del
+// or alt+q on an agent row asked for.
 func (m Model) closeTitle() string {
+	if m.shut.agent {
+		return "Close this agent?"
+	}
 	return m.closeVerb() + " " + m.shut.title() + "?"
 }
 
@@ -321,6 +350,8 @@ func (s shutdown) titleIn(width int) string {
 func (m Model) closeVerb() string {
 	s := m.shut
 	switch {
+	case s.agent:
+		return "Close this agent"
 	case !s.drop:
 		return "Close"
 	case s.pick.Target != "":

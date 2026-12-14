@@ -175,7 +175,7 @@ func restoreUnder(t *testing.T, c *core.Core, projects []core.Project, root stri
 	t.Helper()
 	m := underCurtain(t, resize(refreshed(t, c, projects, root, nil), 150, 30), curtains)
 	m, _ = press(m, "alt+s")
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	return loopOf(t, m, cmd)
 }
 
@@ -336,7 +336,7 @@ func TestARestoreWithoutACurtainOpensNone(t *testing.T) {
 	saved(t, root, "", 10, homeOf("project-00"))
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30).WithPopup()
 	m, _ = press(m, "alt+s")
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	m = run(m, cmd)
 
 	if restoring(m) || len(curtainRefs(t, wm)) != 0 || covered(wm.Ops()) != 0 {
@@ -367,8 +367,8 @@ func fullShutdownUnder(t *testing.T, rt *hosttest.FakeRuntime, c *core.Core, pro
 	t.Helper()
 	root := stateWith(t, nil)
 	m := underCurtain(t, resize(refreshed(t, c, projects, root, nil), 150, 30), curtains)
-	m, _ = press(m, "alt+q")
-	m, cmd := press(m, "enter")
+	m, _ = press(m, "alt+s")
+	m, cmd := press(m, "alt+q")
 	m = run(m, cmd)
 	var mu sync.Mutex
 	var dialed *watcher
@@ -502,7 +502,7 @@ func TestCurtainsThatNeverConnectedLeaveTheWalkWithoutThem(t *testing.T) {
 		return []string{"curtain", socket}
 	})
 	m, _ = press(m, "alt+s")
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	l := loopOf(t, m, cmd)
 	l.until("the restore's end", func(m tui.Model) bool { return !restoring(m) })
 	l.until("the popup raised", func(tui.Model) bool { return slices.Contains(wm.Ops(), "focus 1") })

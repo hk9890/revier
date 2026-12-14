@@ -28,9 +28,10 @@ import (
 
 // The sessions screen: the saved sets of open projects, newest first, as
 // `revier session list` prints them. The pane says what restoring the one
-// under the cursor would do here now, Enter restores it, the save button
-// records what is open now under an optional name, and the shutdown button
-// opens the shutdown wizard (shutdown.go). They go through the core paths
+// under the cursor would do here now, Enter restores it, after a confirm
+// while anything is open (restoreconfirm.go), the save button records what is
+// open now under an optional name, and the shutdown button opens the shutdown
+// confirm of every project (shutdown.go). They go through the core paths
 // `revier session save`, `revier session restore` and `revier shutdown` use.
 
 // sessionsBarKey opens the screen from the surface, and on the screen saves.
@@ -40,7 +41,7 @@ const sessionsBarKey = "alt+s"
 // sessionActions are the screen's own buttons.
 var sessionActions = []barAction{
 	{label: "save", key: sessionsBarKey, run: Model.nameSession},
-	{label: "pause", key: pauseKey, run: Model.openPause},
+	{label: "pause", key: pauseKey, run: Model.pauseAll},
 	{label: "shutdown", key: shutdownBarKey, run: Model.openShutdown},
 }
 
@@ -196,7 +197,10 @@ func (m Model) sessionsKey(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.openShutdown()
 	}
 	if !m.sessions.naming && key.Matches(msg, m.keys.Pause) {
-		return m.openPause()
+		return m.pauseAll()
+	}
+	if !m.sessions.naming && key.Matches(msg, m.keys.Enter) {
+		return m.restoreHere(dialogSessions)
 	}
 	res, cmd := m.sessions.key(m.surface(), msg)
 	m.err = res.err
@@ -305,9 +309,9 @@ func (sc *sessionsScreen) load(root string, th theme.Theme, id string) error {
 	return err
 }
 
-// key is every press on the screen: up and down walk the sessions, Enter
-// restores the one under the cursor, the save key names a new one, and Esc
-// leaves.
+// key is every press on the screen but Enter, which is the surface's
+// (restoreHere): up and down walk the sessions, the save key names a new one,
+// and Esc leaves.
 func (sc *sessionsScreen) key(sf surface, msg keyPress) (sessionsResult, tea.Cmd) {
 	if sc.naming {
 		return sc.nameKey(sf, msg)
@@ -323,8 +327,6 @@ func (sc *sessionsScreen) key(sf surface, msg keyPress) (sessionsResult, tea.Cmd
 		sc.list.CursorUp()
 	case key.Matches(msg, sf.keys.Down):
 		sc.list.CursorDown()
-	case key.Matches(msg, sf.keys.Enter):
-		cmd, res.err = sc.restore(sf)
 	case msg.String() == sessionsBarKey:
 		cmd, res.err = sc.openName()
 	}
@@ -405,7 +407,8 @@ func (sc *sessionsScreen) saved(root string, th theme.Theme, msg savedMsg) error
 	return err
 }
 
-// restore is Enter on a session: it opens what the session recorded, as
+// restore is the restore of the session under the cursor, at once or from
+// the restore confirm (restoreHere): it opens what the session recorded, as
 // `revier session restore` does, off the terminal. The restore walks one
 // target at a time and waits for each window, so it can take a while; the
 // surface holds every press but ctrl+c, its cancel, until it is done. A
@@ -509,9 +512,10 @@ func (sc *sessionsScreen) help(k keyMap) []key.Binding {
 	if len(sc.list.Items()) > 0 {
 		keys = append(keys, helpKey("enter", "restore"))
 	}
-	// Save and shutdown are buttons on the bar too, but a narrow bar folds
-	// them behind its burger.
-	return append(keys, helpKey(sessionsBarKey, "save"), helpKey(shutdownBarKey, "shutdown"), helpKey("esc", "back"), k.Quit)
+	// Save, pause and shutdown are buttons on the bar too, but a narrow bar
+	// folds them behind its burger. The footer names what the last two act
+	// on: every project.
+	return append(keys, helpKey(sessionsBarKey, "save"), helpKey(pauseKey, "pause all"), helpKey(shutdownBarKey, "shut down all"), helpKey("esc", "back"), k.Quit)
 }
 
 // subtitle is the line over the rule: where the sessions are, or the name

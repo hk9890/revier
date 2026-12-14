@@ -197,7 +197,9 @@ func (m Model) top() string {
 	case dialogHelp:
 		name = "Help"
 	case dialogPause:
-		return m.bar()
+		name = "Pause"
+	case dialogRestore:
+		name = "Restore"
 	case dialogSessions:
 		if !m.sessions.naming {
 			return m.bar()
@@ -310,7 +312,9 @@ func (m Model) subtitle() string {
 	case dialogShutdown:
 		return " " + m.theme.Meta.Render(m.shutdownTitle())
 	case dialogPause:
-		return " " + m.theme.Meta.Render(m.pauseCounts())
+		return " " + m.theme.Meta.Render(m.pauseQuestion())
+	case dialogRestore:
+		return " " + m.theme.Meta.Render(m.restoreQuestion())
 	case dialogResume:
 		return " " + m.theme.Meta.Render(m.resumeTitle())
 	case dialogLogs:
@@ -423,7 +427,7 @@ func (m Model) ruleCount() string {
 	case m.dialog == dialogFilter:
 		return th.NameDim.Render(m.filterCount())
 	case m.dialog == dialogNew, m.dialog == dialogConfig, m.dialog == dialogProject, m.dialog == dialogHelp, m.dialog == dialogSessions, m.dialog == dialogShutdown,
-		m.dialog == dialogResume, m.dialog == dialogPause:
+		m.dialog == dialogResume, m.dialog == dialogPause, m.dialog == dialogRestore:
 		return ""
 	case !m.ready():
 		return th.NameDim.Render("surveying")
@@ -716,8 +720,17 @@ func (m Model) footer() string {
 	if m.dialog == dialogShutdown && m.shut.quitting {
 		return " " + m.keyLine([]key.Binding{helpKey("any key", "quit")})
 	}
+	if m.dialog == dialogShutdown {
+		return " " + m.keyLine(m.shutHelp())
+	}
+	if m.dialog == dialogPause {
+		return " " + m.keyLine(m.pauseHelp())
+	}
+	if m.dialog == dialogRestore {
+		return " " + m.keyLine(m.restoreHelp())
+	}
 	if m.dialog != dialogNone {
-		return " " + m.keyLine(m.keys.helpForDialog(m.dialog, m.shut.step, m.bodyScrolls()))
+		return " " + m.keyLine(m.keys.helpForDialog(m.dialog, m.bodyScrolls()))
 	}
 	if m.agents.shown {
 		return " " + m.keyLine(m.agents.help(m.keys, !m.tagFilter.Empty()))
@@ -747,11 +760,14 @@ func (m Model) footer() string {
 	}
 	// Last, so a narrow footer cuts the file keys and not the row's own
 	// target keys: those change from row to row, and these never do.
-	// del on a project with nothing open here only says so: it is offered
-	// where it closes something, and alt+del, which acts there, stays.
-	// Before the first survey what is open is not known.
+	// del, the pause and the shutdown on a project with nothing open here
+	// only say so: they are offered where they act, and alt+del, which acts
+	// there, stays. Before the first survey what is open is not known. The
+	// top bar has no pause or shutdown button, so the footer shows their keys
+	// before the file keys, which a narrow footer cuts first.
 	if row && (m.focus != focusList || !m.surveyed || m.openHere(v)) {
 		keys = append(keys, m.keys.Close)
+		keys = append(keys, m.pauseShutdownHelp(v, row)...)
 	}
 	keys = append(keys, m.keys.Edit, m.keys.Delete, m.keys.Filter, m.keys.Quit)
 	return " " + m.keyLine(keys)
@@ -1023,4 +1039,17 @@ func elideDirs(s string, width int) (first, last string, ok bool) {
 		last = next
 	}
 	return first, last, last != ""
+}
+
+// pauseShutdownHelp is the footer's pause and shutdown keys, named by what
+// they act on: the agent of an agent row, else the project under the cursor.
+func (m Model) pauseShutdownHelp(v revier.ProjectView, row bool) []key.Binding {
+	if m.focus == focusAgents {
+		if !row {
+			return nil
+		}
+		return []key.Binding{helpKey(pauseKey, "pause agent"), helpKey(shutdownBarKey, "close agent")}
+	}
+	name := string(v.Project.Name)
+	return []key.Binding{helpKey(pauseKey, "pause "+name), helpKey(shutdownBarKey, "shut down "+name)}
 }

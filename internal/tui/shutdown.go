@@ -22,15 +22,18 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// The shutdown wizard: a full shutdown or one project's, for a project what of
-// it, then the plan to confirm. The run saves the session when it changed and
-// closes what the plan names, through app.Close, as `revier shutdown` does. It
-// belongs to the sessions screen, whose bar has its button; its key opens it
-// from the surface too. A project's shutdown leaves the surface up to say what
-// came of it. A full one says it briefly and quits, the popup included, so the
-// next start offers the restore.
+// The shutdown confirm: where alt+q was pressed is what it shuts down, and it
+// offers nothing wider. The sessions screen, whose bar has its button, shuts
+// down every project; a project row that project, all of it, only its agents
+// or only its targets with no agent; an agent row closes that agent, through
+// the close del runs (close.go), and always asks. The pane shows the plan of
+// the row under the cursor. The run saves the session when it changed and
+// closes what the plan names, through app.Close, as `revier shutdown` does. A
+// project's shutdown leaves the surface up to say what came of it. A full one
+// says it briefly and quits, the popup included, so the next start offers the
+// restore.
 
-// shutdownBarKey opens the wizard.
+// shutdownBarKey opens the confirm.
 const shutdownBarKey = "alt+q"
 
 // quitAfterShutdown is how long the result of a full shutdown stays on the
@@ -50,63 +53,79 @@ const shutdownWait = 30 * time.Second
 type shutStep int
 
 const (
-	shutKind shutStep = iota
-	shutProject
-	shutScope
-	shutConfirm
+	shutConfirm shutStep = iota
 	shutDone
 )
 
-// shutdown is the wizard while it is up.
+// projectParts are what of a project its shutdown closes, in the order of the
+// confirm's rows.
+var projectParts = []core.ShutdownScope{core.ShutdownAll, core.ShutdownAgents, core.ShutdownTargets}
+
+// shutdown is the confirm while it is up.
 type shutdown struct {
 	step shutStep
 	row  int
 	// whole is a shutdown of every project, all of each: the one the state
-	// records. A del never sets it.
+	// records. A del never sets it. Neither whole nor one is the shutdown of
+	// project, whose rows are its parts.
 	whole   bool
 	project revier.ProjectName
 	scope   core.ShutdownScope
 	// planned is whether the plan's survey has answered, and plan is what it
 	// found, over the projects it covered - the ones the recheck inside the
-	// close surveys again.
+	// close surveys again. A project's shutdown keeps the plan of each part
+	// in plans, and plan is the one of the row under the cursor.
 	planned  bool
 	projects []core.Project
 	plan     []core.CloseStep
-	running  bool
-	walk     walk                // what the close that runs has reported, and its cancel
-	record   *app.ShutdownRecord // the record of the close that runs, which app.Close writes only for a whole shutdown
-	saved    string              // what the save before the close came to
-	closed   core.Closed
+	plans    [][]core.CloseStep
+	// pauses is what alt+p pauses when the plan ends an agent in a turn: the
+	// confirm's own scope, offered only while its pause asks an agent
+	// (offersPause). nil offers no pause: a target's close has no scope of
+	// its own to pause.
+	pauses  *core.PauseScope
+	running bool
+	walk    walk                // what the close that runs has reported, and its cancel
+	record  *app.ShutdownRecord // the record of the close that runs, which app.Close writes only for a whole shutdown
+	saved   string              // what the save before the close came to
+	closed  core.Closed
 	// waitEnded is a cancel that came after the last step was walked: it
 	// ended only the wait, so what was still listed open may yet close.
 	waitEnded bool
 	quitting  bool   // a full shutdown is done: the surface quits on the next key or the wait
-	back      dialog // the screen the wizard was opened from, which Esc returns to
+	back      dialog // the screen the confirm was opened from, which Esc returns to
 
-	// one is a close del or alt+del asked for (close.go): of the project,
-	// or of its row when pick is set. It starts at the confirm step, or runs
-	// with no step at all, and leaves the surface as it was. drop deletes
-	// what the configuration holds of it once it is closed.
+	// one is a close del, alt+del or alt+q on an agent row asked for
+	// (close.go): of the project, or of its row when pick is set. It starts at
+	// the confirm step, or runs with no step at all, and leaves the surface as
+	// it was. drop deletes what the configuration holds of it once it is
+	// closed. agent is alt+q's, which asks about "this agent".
 	one   bool
 	pick  core.CloseRow
 	label string
 	drop  bool
+	agent bool
 }
 
-// saves reports a close that saves the session first: the wizard's, and del
-// on a project. One row closed is no change of the session worth recording,
-// and a project about to be deleted is no project a session can restore.
+// parts reports a project's shutdown, whose rows are its parts.
+func (s shutdown) parts() bool {
+	return !s.whole && !s.one
+}
+
+// saves reports a close that saves the session first: alt+q's on the
+// sessions screen and on a project, and del on a project. One row closed is
+// no change of the session worth recording, and a project about to be
+// deleted is no project a session can restore.
 func (s shutdown) saves() bool {
 	return !s.one || (s.pick == core.CloseRow{} && !s.drop)
 }
 
-// plannedMsg is the plan the confirm step shows, for the choice it was asked
-// for.
+// plannedMsg is the plan of each row the confirm shows, for the shutdown it
+// was asked for.
 type plannedMsg struct {
 	whole   bool
 	project revier.ProjectName
-	scope   core.ShutdownScope
-	plan    []core.CloseStep
+	plans   [][]core.CloseStep
 }
 
 // shutdownMsg is a shutdown's answer. recheck is set instead when an agent
@@ -121,32 +140,49 @@ type shutdownMsg struct {
 	recorded bool
 }
 
-var kindRows = []string{"Full shutdown: every project", "Project shutdown: one project"}
-
-// scopeRows are the choices of what of a project a shutdown closes. ask is
-// the confirm's question about it, with the project's name in place of %s:
-// the label spliced into a sentence read as "Shut down Only agents of alpha?".
-var scopeRows = []struct {
-	label string
-	ask   string
-	scope core.ShutdownScope
-}{
-	{"All: its targets and agents", "Shut down everything of %s?", core.ShutdownAll},
-	{"Only agents", "Close the agents of %s?", core.ShutdownAgents},
-	{"Only targets: what holds no agent", "Close the targets of %s that hold no agent?", core.ShutdownTargets},
+// openShutdown is the sessions screen's "shutdown" button, and alt+q there:
+// every project.
+func (m Model) openShutdown() (tea.Model, tea.Cmd) {
+	return m.openShut(shutdown{whole: true, scope: core.ShutdownAll, pauses: &core.PauseScope{}})
 }
 
-// openShutdown is the sessions screen's "shutdown" button, and alt+q there
-// and on the surface. Esc from its first step goes back to where it was
-// opened.
-func (m Model) openShutdown() (tea.Model, tea.Cmd) {
+// shutdownHere is alt+q on the surface: the agent of the agent row under the
+// cursor, in the agent list or in the pane's Agents section, else the
+// project under the cursor.
+func (m Model) shutdownHere() (tea.Model, tea.Cmd) {
+	if m.agents.shown {
+		it, ok := m.agents.selected()
+		if !ok {
+			return m, nil
+		}
+		return m.planClose(agentClose(it, true))
+	}
+	v, ok := m.selected()
+	if !ok {
+		return m, nil
+	}
+	if m.focus == focusAgents {
+		rows := m.agentRows()
+		if m.acursor >= len(rows) {
+			return m, nil
+		}
+		return m.planClose(agentClose(rows[m.acursor].agentItem, true))
+	}
+	name := v.Project.Name
+	return m.openShut(shutdown{project: name, scope: core.ShutdownAll, pauses: &core.PauseScope{Project: name}})
+}
+
+// openShut puts up the confirm of s over the screen it is opened from, which
+// Esc goes back to, and surveys for its plan.
+func (m Model) openShut(s shutdown) (tea.Model, tea.Cmd) {
 	if m.err = m.refuseSave(); m.err != nil {
 		return m, nil
 	}
 	m.toList()
-	m.shut = shutdown{back: m.dialog}
+	s.back = m.dialog
+	m.shut = s
 	m.dialog = dialogShutdown
-	return m, nil
+	return m.shutPlan()
 }
 
 // refuseSave refuses a close that saves the session first while a save runs.
@@ -159,46 +195,108 @@ func (m Model) refuseSave() error {
 	return nil
 }
 
-// openProjects are the projects with something open, in the surface's order:
-// what a project shutdown can close.
-func (m Model) openProjects() []revier.ProjectName {
-	var out []revier.ProjectName
-	for _, v := range m.views {
-		if anyOpen(v.Targets) {
-			out = append(out, v.Project.Name)
+// shutChoices are the confirm's rows, the last one Cancel. A row whose plan
+// ends an agent in a turn says it closes anyway.
+func (m Model) shutChoices() []string {
+	s := m.shut
+	var rows []string
+	switch {
+	case s.one:
+		rows = []string{m.closeVerb()}
+	case s.whole:
+		rows = []string{"Shut down every project"}
+	default:
+		rows = []string{"Shut down " + string(s.project), "only its agents", "only targets with no agent"}
+	}
+	for i := range rows {
+		if len(core.Busy(s.planOf(i))) > 0 {
+			rows[i] += " anyway"
 		}
 	}
-	return out
+	return append(rows, "Cancel")
 }
 
-// anyOpen reports a target among them that is open.
-func anyOpen(targets []revier.TargetView) bool {
-	for _, tv := range targets {
-		if !tv.Ref.IsZero() {
-			return true
-		}
+// planOf is the plan of the confirm's row i.
+func (s shutdown) planOf(i int) []core.CloseStep {
+	if s.parts() && i < len(s.plans) {
+		return s.plans[i]
 	}
-	return false
+	return s.plan
 }
 
-// shutRows is how many rows the step offers.
-func (m Model) shutRows() int {
-	switch m.shut.step {
-	case shutKind:
-		return len(kindRows)
-	case shutProject:
-		return len(m.openProjects())
-	case shutScope:
-		return len(scopeRows)
-	case shutConfirm:
-		if m.shut.planned && len(m.shut.plan) > 0 {
-			return 2
-		}
+// cancelRow is the row of Cancel.
+func (m Model) cancelRow() int {
+	return len(m.shutChoices()) - 1
+}
+
+// startRow is the row the confirm's cursor starts on: Cancel when the plan
+// ends an agent in a turn, as after the recheck, so that a quick Enter keeps
+// the agent; else the first.
+func (m Model) startRow() int {
+	if len(core.Busy(m.shut.plan)) > 0 {
+		return m.cancelRow()
 	}
 	return 0
 }
 
-// shutdownKey is every press in the wizard. A shutdown that runs never gets
+// shutRows is how many rows the confirm offers.
+func (m Model) shutRows() int {
+	if m.shut.step == shutConfirm && m.shut.planned && len(m.shut.planOf(0)) > 0 {
+		return len(m.shutChoices())
+	}
+	return 0
+}
+
+// shutMove moves the cursor by, and the plan in view follows it to a
+// project's part. Cancel keeps the plan last shown.
+func (m *Model) shutMove(by int) {
+	s := &m.shut
+	s.row = min(max(s.row+by, 0), max(m.shutRows()-1, 0))
+	if s.parts() && s.row < len(s.plans) {
+		s.plan, s.scope = s.plans[s.row], projectParts[s.row]
+	}
+}
+
+// offersPause reports a confirm whose plan ends an agent in a turn and has a
+// scope to pause first, whose pause asks at least one agent: a linked
+// project's agents, and agents a pause skips, it cannot ask.
+func (m Model) offersPause() bool {
+	s := m.shut
+	return s.pauses != nil && s.step == shutConfirm && s.planned && !s.running && len(core.Busy(s.plan)) > 0 &&
+		m.surveyed && pauseAsks(m.core.PausePlan(m.local, *s.pauses)) > 0
+}
+
+// shutHelp is the confirm's footer: its rows' keys, and alt+p while it
+// offers the pause; with no row to choose, as on its result or with nothing
+// to close, only the way back.
+func (m Model) shutHelp() []key.Binding {
+	back := []key.Binding{helpKey("esc", "back"), m.keys.Quit}
+	if m.shut.step != shutConfirm || m.shutRows() == 0 {
+		return back
+	}
+	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm")}
+	if m.offersPause() {
+		keys = append(keys, helpKey(pauseKey, "pause first"))
+	}
+	return append(keys, back...)
+}
+
+// shutToPause is alt+p on a confirm that offers it: the confirm goes, and
+// the pause confirm of the same scope stands over the screen it was opened
+// from.
+func (m Model) shutToPause() (tea.Model, tea.Cmd) {
+	m.declined()
+	scope := *m.shut.pauses
+	if !m.shut.one {
+		m.dialog = m.shut.back
+	} else {
+		m.dialog = dialogNone
+	}
+	m.shut = shutdown{}
+	return m.openPause(scope)
+}
+
+// shutdownKey is every press on the confirm. A shutdown that runs never gets
 // here: the surface holds every press but its cancel (lockedKey).
 func (m Model) shutdownKey(msg keyPress) (tea.Model, tea.Cmd) {
 	s := &m.shut
@@ -213,11 +311,13 @@ func (m Model) shutdownKey(msg keyPress) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Back):
 		m.shutBack()
 	case key.Matches(msg, m.keys.Up):
-		s.row = max(s.row-1, 0)
+		m.shutMove(-1)
 	case key.Matches(msg, m.keys.Down):
-		s.row = min(s.row+1, max(m.shutRows()-1, 0))
+		m.shutMove(1)
 	case key.Matches(msg, m.keys.Enter):
 		return m.shutEnter()
+	case key.Matches(msg, m.keys.Pause) && m.offersPause():
+		return m.shutToPause()
 	}
 	return m, nil
 }
@@ -235,9 +335,8 @@ func (m *Model) declined() {
 	slog.Info("shutdown declined", "project", s.project, "target", s.pick.Target, "planned", s.planned, "steps", len(s.plan))
 }
 
-// shutBack is Esc: one step back, and from the first step or the result back
-// to the screen the wizard was opened from. The sessions screen is read
-// again: the shutdown may have saved one.
+// shutBack is Esc: back to the screen the confirm was opened from. The
+// sessions screen is read again: the shutdown may have saved one.
 func (m *Model) shutBack() {
 	s := &m.shut
 	m.declined()
@@ -245,115 +344,78 @@ func (m *Model) shutBack() {
 		m.dialog, *s = dialogNone, shutdown{}
 		return
 	}
-	switch s.step {
-	case shutKind, shutDone:
-		m.dialog = s.back
-		if m.dialog == dialogSessions {
-			m.err = m.sessions.open(m.stateRoot, *m.theme, "")
-		}
-	case shutProject:
-		*s = shutdown{step: shutKind, row: 1, back: s.back}
-	case shutScope:
-		s.step, s.row = shutProject, max(slices.Index(m.openProjects(), s.project), 0)
-	case shutConfirm:
-		if s.whole {
-			*s = shutdown{step: shutKind, back: s.back}
-			return
-		}
-		s.step, s.row, s.planned, s.plan = shutScope, int(s.scope), false, nil
+	m.dialog = s.back
+	if m.dialog == dialogSessions {
+		m.err = m.sessions.open(m.stateRoot, *m.theme, "")
 	}
 }
 
-// shutEnter takes the row under the cursor.
+// shutEnter takes the row under the cursor: Cancel goes back, and a row with
+// a plan runs it.
 func (m Model) shutEnter() (tea.Model, tea.Cmd) {
 	s := &m.shut
-	switch s.step {
-	case shutKind:
-		if s.row == 0 {
-			s.whole, s.scope = true, core.ShutdownAll
-			return m.shutPlan()
-		}
-		s.step, s.row = shutProject, 0
-	case shutProject:
-		// A survey since the last press may have closed a project and shortened
-		// the rows under the cursor.
-		names := m.openProjects()
-		if s.row >= len(names) {
-			s.row = max(len(names)-1, 0)
-			return m, nil
-		}
-		s.project, s.step, s.row = names[s.row], shutScope, 0
-	case shutScope:
-		s.scope = scopeRows[s.row].scope
-		return m.shutPlan()
-	case shutConfirm:
-		if m.shutRows() == 0 {
-			return m, nil
-		}
-		if s.row == 1 {
-			m.shutBack()
-			return m, nil
-		}
-		return m.shutRun(true)
+	switch {
+	case s.step != shutConfirm || m.shutRows() == 0:
+		return m, nil
+	case s.row == m.cancelRow():
+		m.shutBack()
+		return m, nil
+	case len(s.plan) == 0:
+		return m, nil
 	}
-	return m, nil
+	return m.shutRun(true)
 }
 
-// shutPlan is the confirm step: a survey of what is open now, attachments
-// included, and the plan made from it.
+// shutPlan surveys what is open now, attachments included, and makes the
+// plan of each of the confirm's rows from it.
 func (m Model) shutPlan() (tea.Model, tea.Cmd) {
 	s := &m.shut
-	s.step, s.row, s.planned, s.plan = shutConfirm, 0, false, nil
 	c, projects := m.core, m.projects
 	s.projects = projects
-	asked := plannedMsg{whole: s.whole, project: s.project, scope: s.scope}
+	asked := plannedMsg{whole: s.whole, project: s.project}
+	scopes := projectParts
+	if s.whole {
+		scopes = []core.ShutdownScope{core.ShutdownAll}
+	}
 	return m, func() tea.Msg {
-		asked.plan = surveyPlan(c, projects, asked.project, func(r core.Report) []core.CloseStep {
-			return c.ShutdownPlan(r, asked.project, asked.scope)
-		})
+		r := surveyToClose(c, projects, asked.project)
+		for _, scope := range scopes {
+			asked.plans = append(asked.plans, c.ShutdownPlan(r, asked.project, scope))
+		}
 		return asked
 	}
 }
 
-// surveyPlan surveys what is open now, attachments included, and makes the
-// plan from what it found. Of the linked hosts it waits only for the ones the
-// close is about (core.SurveyToClose). It runs off the update loop.
-func surveyPlan(c *core.Core, projects []core.Project, only revier.ProjectName, plan func(core.Report) []core.CloseStep) []core.CloseStep {
+// surveyToClose surveys what is open now, attachments included. Of the linked
+// hosts it waits only for the ones the close is about (core.SurveyToClose).
+// It runs off the update loop.
+func surveyToClose(c *core.Core, projects []core.Project, only revier.ProjectName) core.Report {
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
 	defer cancel()
-	return plan(c.SurveyToClose(ctx, projects, only))
+	return c.SurveyToClose(ctx, projects, only)
 }
 
-// planned takes the plan's survey. An answer for a wizard that has left the
-// confirm step, or for a choice made before the one it shows, is dropped. A
-// wizard under the logs screen has not left it.
+// planned takes the plan's survey. An answer for a confirm that has gone, or
+// for another shutdown than the one it shows, is dropped. A confirm under the
+// logs screen has not gone.
 func (m Model) planned(msg plannedMsg) (tea.Model, tea.Cmd) {
-	s := m.shut
-	if m.under() != dialogShutdown || s.step != shutConfirm || s.planned ||
-		msg.whole != s.whole || msg.project != s.project || msg.scope != s.scope {
+	s := &m.shut
+	if m.under() != dialogShutdown || s.step != shutConfirm || s.planned || s.one ||
+		msg.whole != s.whole || msg.project != s.project {
 		return m, nil
 	}
-	m.shut.planned, m.shut.plan, m.shut.row = true, msg.plan, confirmRow(msg.plan)
+	s.planned, s.plans, s.plan, s.scope = true, msg.plans, msg.plans[0], core.ShutdownAll
+	s.row = m.startRow()
 	return m, nil
-}
-
-// confirmRow is the row the confirm step's cursor starts on: Cancel when the
-// plan ends an agent in a turn, as after the recheck, so that a quick Enter
-// keeps the agent; else the close.
-func confirmRow(plan []core.CloseStep) int {
-	if len(core.Busy(plan)) > 0 {
-		return 1
-	}
-	return 0
 }
 
 // shutRun saves the session when it changed and closes what the plan names.
 // Confirming a plan that already names a busy agent is the TUI's --force; every
 // other close is refused by app.Close when one of the plan's agents turned busy
-// since the plan was drawn, and the wizard shows the plan again with the agents
+// since the plan was drawn, and the confirm shows the plan again with the agents
 // that refused it.
 //
-// Only the plan the wizard drew goes in. Every close, the forced one too,
+// Only the plan the confirm drew goes in. Every close, the forced one too,
 // reads the agents again inside app.Close, and the order and the session
 // it saves come off that reading rather than off the listing the plan was
 // drawn from.
@@ -371,7 +433,7 @@ func (m Model) shutRun(confirmed bool) (tea.Model, tea.Cmd) {
 	}
 	s.walk = w
 	run, argv := w.curtain, m.curtain
-	// The wizard holds the record to abandon it on the second ctrl+c;
+	// The confirm holds the record to abandon it on the second ctrl+c;
 	// app.Close decides whether it is written.
 	s.record = app.NewShutdownRecord(m.core, m.stateRoot)
 	req := app.CloseRequest{
@@ -403,7 +465,7 @@ func (m Model) shutRun(confirmed bool) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(closing, spin, waitProgress(progress), waitCurtain(run))
 }
 
-// closeAnswer is what a close came to, as the wizard reads it: the refusal
+// closeAnswer is what a close came to, as the confirm reads it: the refusal
 // carries the rechecked plan, so the surface shows it rather than an error
 // alone.
 func closeAnswer(res app.CloseResult, err error) shutdownMsg {
@@ -452,7 +514,11 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 		// A del that closed at once asks here instead, so its second press
 		// is the force too. That force surveys again like any other close,
 		// so it carries no listing from here.
-		s.plan, s.row, s.step = msg.recheck, 1, shutConfirm
+		s.plan, s.step = msg.recheck, shutConfirm
+		if i := slices.Index(projectParts, s.scope); s.parts() && i < len(s.plans) {
+			s.plans[i] = msg.recheck
+		}
+		s.row = m.cancelRow()
 		m.dialog = dialogShutdown
 		return m, s.walk.curtain.finish(m.core, curtain.End{Title: "Shutdown stopped", Summary: m.err.Error()}, m.curtainLift, s.walk.curtain.back(m.core, m.popup))
 	}
@@ -544,7 +610,7 @@ func closeKey(c core.CloseStep) stepKey {
 	return stepKey{c.Project, c.Target, c.Ref.Host, c.Ref.ID, c.Panel}
 }
 
-// shutdownTitle is the question the step asks, on the line over the rule.
+// shutdownTitle is the question the confirm asks, on the line over the rule.
 func (m Model) shutdownTitle() string {
 	s := m.shut
 	switch {
@@ -555,43 +621,22 @@ func (m Model) shutdownTitle() string {
 	case s.one:
 		return m.closeTitle()
 	}
-	switch s.step {
-	case shutKind:
-		return "What to shut down?"
-	case shutProject:
-		return "Which project?"
-	case shutScope:
-		return "What of " + string(s.project) + "?"
-	case shutDone:
+	switch {
+	case s.step == shutDone:
 		return "Shut down"
-	}
-	if s.whole {
+	case s.whole:
 		return "Shut down every project?"
 	}
-	return fmt.Sprintf(scopeRows[s.scope].ask, s.project)
+	return "Shut down " + string(s.project) + "?"
 }
 
-// shutdownScreen is the wizard's rows, in the list's place.
+// shutdownScreen is the confirm's rows, in the list's place.
 func (m Model) shutdownScreen() string {
 	th, s, w := *m.theme, m.shut, m.listWidth()
 	say := func(st lipgloss.Style, text string) string {
 		return sayIn(st, text, w)
 	}
-	var rows []string
 	switch s.step {
-	case shutKind:
-		rows = kindRows
-	case shutProject:
-		for _, n := range m.openProjects() {
-			rows = append(rows, string(n))
-		}
-		if len(rows) == 0 {
-			return say(th.NameDim, "No project has anything open.")
-		}
-	case shutScope:
-		for _, r := range scopeRows {
-			rows = append(rows, r.label)
-		}
 	case shutConfirm:
 		switch {
 		case s.running:
@@ -599,23 +644,17 @@ func (m Model) shutdownScreen() string {
 			return say(th.Meta, s.walk.now())
 		case !s.planned:
 			return say(th.Meta, "surveying")
-		case len(s.plan) == 0:
+		case m.shutRows() == 0:
 			return say(th.NameDim, "Nothing to close.")
-		}
-		run := "Shut down"
-		if s.one {
-			run = m.closeVerb()
 		}
 		// The agents a close ends are said on a line of their own over the
 		// choices, where it wraps: in the choice's label a narrow list cut
 		// the count before its last words.
-		choices := []string{run, "Cancel"}
 		ask := ""
 		if busy := core.Busy(s.plan); len(busy) > 0 {
-			choices[0] += " anyway"
-			ask = say(th.Attention, busyAgents(busy)) + "\n"
+			ask = say(th.Attention, busyLine(busy, m.offersPause())) + "\n"
 		}
-		ask += choiceRows(th, choices, s.row, w)
+		ask += choiceRows(th, m.shutChoices(), s.row, w)
 		// With no pane beside the list, the plan the pane would show goes
 		// under the choices, a line a project.
 		if m.paneCols() == 0 {
@@ -649,7 +688,7 @@ func (m Model) shutdownScreen() string {
 		}
 		return done
 	}
-	return choiceRows(th, rows, s.row, w)
+	return ""
 }
 
 // shortPlan is the plan on a terminal too narrow for the pane: a line a
@@ -673,9 +712,9 @@ func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
 	return strings.Join(lines, "\n")
 }
 
-// busyAgents counts the agents a close would end in the pane's state words,
-// as "1 agent working, 2 agents waiting for you".
-func busyAgents(steps []core.CloseStep) string {
+// busyLine counts the agents a close would end, as "3 working · 1 waits",
+// and offers the pause first when the confirm offers it.
+func busyLine(steps []core.CloseStep, offersPause bool) string {
 	working, waiting := 0, 0
 	for _, s := range steps {
 		for _, a := range s.BusyAgents() {
@@ -688,12 +727,18 @@ func busyAgents(steps []core.CloseStep) string {
 	}
 	var says []string
 	if working > 0 {
-		says = append(says, core.Count(working, "agent")+" working")
+		says = append(says, fmt.Sprintf("%d working", working))
 	}
-	if waiting > 0 {
-		says = append(says, core.Count(waiting, "agent")+" waiting for you")
+	switch {
+	case waiting == 1:
+		says = append(says, "1 waits")
+	case waiting > 1:
+		says = append(says, fmt.Sprintf("%d wait", waiting))
 	}
-	return strings.Join(says, ", ")
+	if offersPause {
+		says = append(says, pauseKey+" pauses them first")
+	}
+	return strings.Join(says, " · ")
 }
 
 // shutdownDetail is the pane: the plan to confirm, or what the shutdown came
@@ -765,7 +810,7 @@ func (m Model) shutdownDetail() string {
 		}
 		b.WriteString(paneHeading(th, header, w))
 		if len(s.plan) == 0 {
-			b.WriteString(hang("", "nothing is open", w, th.Meta) + "\n")
+			b.WriteString(hang("", "nothing to close", w, th.Meta) + "\n")
 		}
 		blocks := newStepBlocks(th, w)
 		for _, step := range s.plan {
@@ -813,7 +858,7 @@ func (m Model) shutdownDetail() string {
 		}
 		fit(blocks, tail, false)
 	default:
-		b.WriteString(hang("", "Saves the session when it changed, then closes what you choose. Esc goes back a step.", w, th.Meta) + "\n")
+		b.WriteString(hang("", "Saves the session when it changed, then closes what the plan names.", w, th.Meta) + "\n")
 	}
 	return b.String()
 }
