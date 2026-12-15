@@ -146,9 +146,8 @@ A pause asks the working agents of one agent, one project or this whole
 machine to finish the step they are on and stop, in one message typed into
 each agent as the person would type it. Where the person asks names the
 scope, so a pause never reaches wider than the agent or project in front of
-them. Nothing is interrupted, and revier keeps nothing of it: the person
-restarts an agent by hand, so there is no continue message for revier to
-send (decisions/0215). A pause and a shutdown stay apart. The one link is
+them. Nothing is interrupted, and revier keeps nothing of it
+(decisions/0215). A pause and a shutdown stay apart. The one link is
 the shutdown's confirm: when its plan would close a working agent, it says so
 and offers the pause of the same scope first, so the guard has nothing to
 refuse.

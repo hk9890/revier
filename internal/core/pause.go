@@ -26,7 +26,25 @@ const StopPrompt = "revier: finish the step you are on, then stop and wait. Leav
 // of this machine.
 type PauseScope struct {
 	Project revier.ProjectName // empty: every project of this machine
+	Target  revier.TargetName  // set: only the agents of this target of Project
 	Address string             // set: only the agent with this address (project:target:panel); Project is its project
+}
+
+// PauseScopeIn is the scope an address within p names: <target> is the agents
+// of that target, <target>:<panel> the one agent. It refuses a target p does
+// not declare, as the address of `revier agent` does.
+func PauseScopeIn(p Project, addr string) (PauseScope, error) {
+	if addr == "" {
+		return PauseScope{}, fmt.Errorf("%s: name a target after the colon: an agent's address is <project>, <project>:<target> or <project>:<target>:<panel>", p.Name)
+	}
+	a, err := parseAddress(p, addr)
+	if err != nil {
+		return PauseScope{}, err
+	}
+	if a.byPanel {
+		return PauseScope{Project: p.Name, Address: Address(p.Name, a.target, a.panel)}, nil
+	}
+	return PauseScope{Project: p.Name, Target: a.target}, nil
 }
 
 // PauseVerb is what a pause does to one agent.
@@ -97,7 +115,7 @@ func (c *Core) pauseAgents(r Report, s PauseScope) []pauseAgent {
 			if a.Target != "" {
 				pa.address = Address(v.Project.Name, a.Target, a.Panel)
 			}
-			if s.Address != "" && pa.address != s.Address {
+			if s.Address != "" && pa.address != s.Address || s.Target != "" && a.Target != s.Target {
 				continue
 			}
 			out = append(out, pa)

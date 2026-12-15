@@ -92,6 +92,26 @@ func TestPauseOfAnAddressAsksOnlyThatAgent(t *testing.T) {
 	}
 }
 
+// pause <project>:<target> asks only the agents of that target, not the
+// whole project.
+func TestPauseOfATargetAsksOnlyItsAgents(t *testing.T) {
+	var out bytes.Buffer
+	rt, a := pauseDesktop(t, &out)
+	if err := cmdPause(t.Context(), a, []string{"demo:diff"}); err == nil {
+		t.Errorf("pause demo:diff printed %q, want no agent there", out.String())
+	}
+	if len(rt.Sent) != 0 {
+		t.Errorf("pause demo:diff sent %+v, want nothing: no agent of diff runs", rt.Sent)
+	}
+	out.Reset()
+	if err := cmdPause(t.Context(), a, []string{"demo:home"}); err != nil {
+		t.Fatalf("pause demo:home: %v", err)
+	}
+	if got := stopsSent(rt); len(got) != 2 {
+		t.Errorf("stop prompt typed into %v, want demo's two home agents", got)
+	}
+}
+
 // pause --dry-run types nothing and prints what it would ask.
 func TestPauseDryRunTypesNothing(t *testing.T) {
 	var out bytes.Buffer
@@ -128,7 +148,7 @@ func TestPauseJSONPrintsVerbAndReason(t *testing.T) {
 
 // An unknown project or address is an error, and types nothing.
 func TestPauseRefusesAnUnknownScope(t *testing.T) {
-	for _, arg := range []string{"nowhere", "nowhere:home:1", "demo:home:9"} {
+	for _, arg := range []string{"nowhere", "nowhere:home:1", "demo:home:9", "demo:nope", "demo:nope:1", "demo:"} {
 		t.Run(arg, func(t *testing.T) {
 			var out bytes.Buffer
 			rt, a := pauseDesktop(t, &out)

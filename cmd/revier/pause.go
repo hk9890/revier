@@ -33,10 +33,16 @@ func cmdPause(ctx context.Context, a *app, args []string) error {
 	projects := a.projects
 	var scope core.PauseScope
 	if len(pos) == 1 {
-		scope = pauseScope(pos[0])
-		p, ok := a.project(scope.Project)
+		name, addr, byAddress := strings.Cut(pos[0], ":")
+		p, ok := a.project(revier.ProjectName(name))
 		if !ok {
-			return fmt.Errorf("no project named %q", scope.Project)
+			return fmt.Errorf("no project named %q", name)
+		}
+		scope = core.PauseScope{Project: p.Name}
+		if byAddress {
+			if scope, err = core.PauseScopeIn(p, addr); err != nil {
+				return err
+			}
 		}
 		projects = []core.Project{p}
 	}
@@ -47,21 +53,10 @@ func cmdPause(ctx context.Context, a *app, args []string) error {
 	} else {
 		rows = a.core.Pause(ctx, report, scope)
 	}
-	if scope.Address != "" && len(rows) == 0 {
-		return fmt.Errorf("%s: no agent of this machine has that address", scope.Address)
+	if byAddress := len(pos) == 1 && strings.Contains(pos[0], ":"); byAddress && len(rows) == 0 {
+		return fmt.Errorf("%s: no agent of this machine has that address", pos[0])
 	}
 	return printPause(a.out, rows, *dry, *asJSON)
-}
-
-// pauseScope is the scope an argument names: an agent address
-// (project:target:panel) when it holds two colons, else a project.
-func pauseScope(arg string) core.PauseScope {
-	name, _, _ := strings.Cut(arg, ":")
-	scope := core.PauseScope{Project: revier.ProjectName(name)}
-	if strings.Count(arg, ":") == 2 {
-		scope.Address = arg
-	}
-	return scope
 }
 
 // printPause prints the agents of a pause, one row each, and a last line that

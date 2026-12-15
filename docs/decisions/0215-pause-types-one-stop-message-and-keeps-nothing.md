@@ -1,4 +1,4 @@
-# 0215: A pause types one stop message into the working agents of one agent, one project or every agent here, where its key is pressed, and keeps nothing.
+# 0215: A pause types one stop message into the working agents whose harness reads a prompt while it works, of one agent, one project or every agent here, where its key is pressed, and keeps nothing.
 
 A close ends a working agent's turn at any point; a message lets it finish its
 step and leave work it can continue. Where the key is pressed names what to stop.
