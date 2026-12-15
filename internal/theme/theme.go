@@ -42,9 +42,9 @@ type Theme struct {
 	Accent      lipgloss.Style // the filter mark, the text cursor, and the tag expression on the filter button
 	Cursor      lipgloss.Style // the selected row
 	Hover       lipgloss.Style // the row or button under the pointer
-	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
+	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, the agent pane's copy buttons' glyph, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
 	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs or waits for, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, and the pause button of an agent it cannot ask
-	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
+	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, an agent's mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, the message a pause types, and the line of the pane or the body that says more is below
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), and the mark of the row a section keeps
@@ -138,6 +138,10 @@ type Glyphs struct {
 	// warm.
 	Cache string
 
+	// Copy is the button after a value of the agent pane that a click puts
+	// on the clipboard. Every set draws it.
+	Copy string
+
 	// More stands in front of "more" on the last line of the pane, or of
 	// the body's scrolled text, while it holds more below than it shows.
 	// Every set draws it.
@@ -165,7 +169,7 @@ var glyphSets = map[string]Glyphs{
 		NeedsYou: "\u25c6", Error: "\u2716", Done: "\u25c8", Working: "\u280b", Idle: "\u25c7", Unknown: "?",
 		Start: "\u25b6", Keep: "\u2713", Skip: "\u2715", Linked: "\u21c4",
 		Window: "\u25a1", Container: "\u25a3", Branch: "\u251c", LastBranch: "\u2514",
-		Cache: "\u26c1", More: "\u2193",
+		Cache: "\u26c1", More: "\u2193", Copy: "\u29c9",
 	},
 	"nerd": {
 		Running:    "\u25cf", // a circle, as in the unicode set: the icon font's is larger than the text
@@ -192,12 +196,13 @@ var glyphSets = map[string]Glyphs{
 		LastBranch: "\u2514", // a box-drawing corner
 		Cache:      "\uf472", // nf-oct-database
 		More:       "\u2193", // an arrow, as in the unicode set
+		Copy:       "\uf0c5", // nf-fa-copy
 	},
 	"ascii": {
 		Running: "*", Stopped: "-", Cursor: ">", Kept: ":",
 		NeedsYou: "!", Error: "X", Done: "#", Working: "|", Idle: ".", Unknown: "?",
 		Start: "+", Keep: "=", Skip: "x", Linked: "~",
-		Branch: "|", LastBranch: "`", Cache: "c", More: "v",
+		Branch: "|", LastBranch: "`", Cache: "c", More: "v", Copy: "C",
 	},
 }
 

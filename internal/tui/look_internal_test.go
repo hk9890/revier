@@ -194,7 +194,8 @@ func TestANarrowLogRowKeepsItsMessageAndProject(t *testing.T) {
 func TestTheAgentPaneDimsAHarnessName(t *testing.T) {
 	th := theme.Default()
 	it := agentItem{text: "claude", says: false, agent: revier.AgentView{State: revier.AgentState{Status: revier.StatusUnknown}}}
-	head, _, _ := strings.Cut(agentFacts(th, it, time.Now(), 60), "\n")
+	facts, _ := agentFacts(th, it, time.Now(), 60, -1)
+	head, _, _ := strings.Cut(facts, "\n")
 	if !strings.Contains(head, th.NameDim.Render("claude")) {
 		t.Errorf("heading = %q, want the harness in the dim of its row", head)
 	}

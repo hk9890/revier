@@ -277,7 +277,7 @@ func (m Model) pauseNone() string {
 	case !m.surveyed:
 		return "surveying"
 	case s.Address != "":
-		return "no agent of this machine has this address: an agent of a linked machine, or one no target holds, is paused where it runs, or by hand"
+		return "the last survey of this machine found no agent at this address: an agent of a linked machine, or one no target holds, is paused where it runs, or by hand"
 	case s.Project != "":
 		return "no agent of " + string(s.Project) + " runs on this machine"
 	}
@@ -345,25 +345,17 @@ func (m Model) pauseHelp() []key.Binding {
 	return append(keys, helpKey("esc", "back"), m.keys.Quit)
 }
 
-// agentPauseNote is why the agent row's pause asks nothing, empty when it
-// asks the agent: what the dim pause button of the agent pane says beside it.
-func (m Model) agentPauseNote(it agentItem) string {
+// agentPauseAsksNothing reports whether the agent row's pause would ask the
+// agent nothing, which dims the pause button of the agent pane. The confirm
+// the button opens says why. Before the first survey nothing is known, and
+// the button stays lit.
+func (m Model) agentPauseAsksNothing(it agentItem) bool {
 	switch {
-	case it.project.Remote != nil:
-		return "it works on another machine: pause it there"
-	case it.agent.Target == "":
-		return "no target holds it, so it has no address to pause"
+	case it.project.Remote != nil, it.agent.Target == "":
+		return true
 	case !m.surveyed:
-		return ""
+		return false
 	}
 	rows := m.core.PausePlan(m.local, agentPause(it))
-	switch {
-	case len(rows) == 0:
-		return "this machine's last survey did not find it"
-	case rows[0].Verb == core.PauseLeave:
-		return "nothing to ask: it is " + rows[0].Reason
-	case rows[0].Verb == core.PauseSkip:
-		return rows[0].Reason
-	}
-	return ""
+	return len(rows) == 0 || rows[0].Verb != core.PauseAsk
 }

@@ -128,9 +128,29 @@ func (p *Probe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentSt
 	state := revier.AgentState{Harness: "claude", Activity: Activity(panel.Title)}
 	if s, ok := listed[panel.PID]; ok {
 		state.Status, state.Dir, state.Session, state.Name = Status(s.Status), s.Cwd, revier.SessionID(s.SessionID), s.Name
+		state.Mention = Mention(s.Name)
 		logStatus(panel, s, state.Status)
 	}
 	return state, nil
+}
+
+// Mention is how a prompt to another Claude Code session names this one to
+// send it a message: `@` and the name, in double quotes when it holds a
+// character other than an ASCII letter or digit, a dot, a dash or an
+// underscore, as a name with a space does. Claude Code's documentation names
+// no exact set, and a quoted name is read whole. An empty name has none, and
+// so has a name with a double quote in it: the documentation gives no escape,
+// and the quote would end the mention early.
+func Mention(name string) string {
+	if name == "" || strings.ContainsRune(name, '"') {
+		return ""
+	}
+	if strings.IndexFunc(name, func(r rune) bool {
+		return !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-", r)
+	}) < 0 {
+		return "@" + name
+	}
+	return `@"` + name + `"`
 }
 
 // maxLoggedStatus is how many characters of a quoted status a log line keeps.

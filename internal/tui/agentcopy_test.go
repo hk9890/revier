@@ -1,0 +1,157 @@
+package tui_test
+
+import (
+	"encoding/base64"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/internal/tui"
+	"github.com/hk9890/revier/pkg/revier"
+)
+
+// copyGlyph is the copy button as the default glyph set draws it.
+var copyGlyph = theme.Default().Glyphs.Copy
+
+// copyWorld is the agent list on one Claude agent whose probe names its
+// session and gives the mention a prompt writes, in a pane w columns wide.
+func copyWorld(t *testing.T, w int) tui.Model {
+	t.Helper()
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:demo", "kitty", revier.Panel{ID: "7", Kind: revier.PanelTool, Title: "claude"})
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
+		Harness: "claude", Marker: "claude",
+		State: revier.AgentState{
+			Harness: "claude", Status: revier.StatusIdle, Session: "e198b266-4316-45f8-881f-2ea4aba3b068",
+			Name: "release notes", Mention: `@"release notes"`,
+		},
+	}}}
+	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}},
+	}}})
+	return switched(resize(refreshed(t, c, projects, stateWith(t, nil), nil), w, 40))
+}
+
+// clipboard runs a command and returns what it wrote to the clipboard with
+// OSC 52, or fails when it wrote none.
+func clipboard(t *testing.T, cmd tea.Cmd) string {
+	t.Helper()
+	if cmd == nil {
+		t.Fatal("the click returned no command")
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = w
+	runAll(cmd)
+	os.Stdout = stdout
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, payload, ok := strings.Cut(string(out), "]52;c;")
+	if !ok {
+		t.Fatalf("the command wrote %q, want an OSC 52 clipboard write", out)
+	}
+	payload = strings.TrimRight(payload, "\a\x1b\\")
+	text, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil {
+		t.Fatalf("clipboard payload %q: %v", payload, err)
+	}
+	return string(text)
+}
+
+// The pane gives the agent's address, the mention a Claude prompt writes, and
+// the session, each with a copy button after it; the mention takes the name's row.
+func TestTheAgentPaneShowsTheIdsToCopy(t *testing.T) {
+	p := pane(copyWorld(t, 200))
+	for _, want := range []string{
+		"Address  demo:home:7 " + copyGlyph,
+		`Message  @"release notes" ` + copyGlyph,
+		"Session  e198b266-4316-45f8-881f-2ea4aba3b068 " + copyGlyph,
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("the pane has no line %q:\n%s", want, p)
+		}
+	}
+	if strings.Contains(p, "Name ") {
+		t.Errorf("the pane shows the name beside its mention:\n%s", p)
+	}
+}
+
+// One click on a copy button puts that row's value on the clipboard, whole,
+// and the footer says how much it copied.
+func TestAClickOnACopyButtonCopiesItsValue(t *testing.T) {
+	for _, c := range []struct{ row, want string }{
+		{"Address  demo:home:7 ", "demo:home:7"},
+		{`Message  @"release notes" `, `@"release notes"`},
+		{"Session  e198b266-4316-45f8-881f-2ea4aba3b068 ", "e198b266-4316-45f8-881f-2ea4aba3b068"},
+	} {
+		m := copyWorld(t, 200)
+		x, y := cellOf(t, m, c.row+copyGlyph)
+		x += len(c.row)
+		m, cmd := clickCell(m, x, y)
+		if got := clipboard(t, cmd); got != c.want {
+			t.Errorf("a click on the copy of %q copied %q, want %q", c.row, got, c.want)
+		}
+		if want := "Copied " + strconv.Itoa(len([]rune(c.want))) + " characters."; !strings.Contains(footer(m), want) {
+			t.Errorf("footer = %q, want %q", footer(m), want)
+		}
+	}
+}
+
+// A value that leaves no room for the button on its last line puts the
+// button on a line of its own under it, where a click still copies it.
+func TestACopyButtonWithNoRoomBesideItsValueStandsUnderIt(t *testing.T) {
+	m := copyWorld(t, 107)
+	x, y := cellOf(t, m, "e198b266")
+	mr, _ := margins(m)
+	l := lines(m)
+	if strings.Contains(l[y-mr], copyGlyph) {
+		t.Fatalf("the session's line has room for the button at this width:\n%s", screen(m))
+	}
+	bx := column(l[y-mr+1], copyGlyph)
+	if bx < 0 {
+		t.Fatalf("no copy button under the session:\n%s", screen(m))
+	}
+	if bx != x {
+		t.Errorf("the button stands in column %d, want %d, under the value", bx, x)
+	}
+	_, cmd := clickCell(m, bx, y+1)
+	if got := clipboard(t, cmd); got != "e198b266-4316-45f8-881f-2ea4aba3b068" {
+		t.Errorf("the button under the session copied %q", got)
+	}
+}
+
+// The pointer lights the copy button it is over, as it lights every other
+// button, so the button says it can be clicked before it is.
+func TestThePointerLightsTheCopyButtonUnderIt(t *testing.T) {
+	// The highlight is a colour.
+	inColour(t)
+
+	m := copyWorld(t, 200)
+	x, y := cellOf(t, m, "demo:home:7")
+	x += len("demo:home:7 ")
+	plain := drawn(m)
+	m = motion(m, x, y)
+	if drawn(m) == plain {
+		t.Error("the surface is unchanged with the pointer on a copy button")
+	}
+	m = motion(m, x-4, y) // onto the address itself
+	if back := drawn(m); back != plain {
+		t.Errorf("the surface with the pointer off the button is not the surface before it:\n%q\n%q", back, plain)
+	}
+}

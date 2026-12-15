@@ -234,6 +234,10 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		return m.openProject()
 	case hoverAction:
 		return m.key(pressedKey(agentButtons[m.over.index].press))
+	case hoverCopy:
+		text := m.copyAt[m.over.index].text
+		m.copied = len([]rune(text))
+		return m, copyText(text)
 	case hoverFilter:
 		return m.openFilter()
 	case hoverTags:

@@ -82,6 +82,7 @@ Print one JSON object and exit 0 within 500 ms:
 | `dir` | no | The agent's directory when it is not the project's, for example a worktree. |
 | `session` | no | The conversation id. `revier events` records the agent by it. |
 | `name` | no | What the harness calls the agent; it need not be unique. The agent list's pane shows it. |
+| `mention` | no | The name as a prompt of another agent of the harness writes it to send this one a message, such as `@"release notes"`. The agent list's pane shows it in place of `name`, with a copy button. |
 
 A non-zero exit, bad JSON, an unknown `status` or a run over 500 ms makes the
 panel `unknown`; the log has the reason and the probe's stderr. revier runs
