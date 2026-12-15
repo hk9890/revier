@@ -38,7 +38,7 @@ const (
 	PauseLeave                  // at rest: nothing to ask
 )
 
-var pauseVerbs = [...]string{"ask", "skip", "leave"}
+var pauseVerbs = [...]string{"running", "skip", "paused"}
 
 func (v PauseVerb) String() string { return pauseVerbs[v] }
 

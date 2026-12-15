@@ -52,7 +52,7 @@ func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
 func TestEnterAsksTheWorkingAgentAlone(t *testing.T) {
 	m, rt := pauseWorld(t, "agent idle")
 	m, _ = press(m, "alt+p")
-	if s := pane(m); !strings.Contains(s, "leave") || !strings.Contains(s, "home:2") {
+	if s := pane(m); !strings.Contains(s, "paused") || !strings.Contains(s, "home:2") {
 		t.Errorf("pane = %q, want the idle agent left", s)
 	}
 

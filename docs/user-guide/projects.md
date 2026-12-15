@@ -265,8 +265,8 @@ restart the agent or prompt it yourself.
 
 `revier pause` prints a row for each agent, with what it does to it:
 
-- `ask`: the agent works, and gets the message.
-- `leave`: the agent is at rest, so there is nothing to ask.
+- `running`: the agent works, and gets the message.
+- `paused`: the agent does not work now, so there is nothing to ask.
 - `skip`: the agent gets no message, and the row says why. An agent that
   waits for you, or whose state cannot be read, is skipped: answer it, or
   stop it yourself. So is an agent whose harness is not known to read a

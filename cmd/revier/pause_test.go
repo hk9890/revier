@@ -120,8 +120,8 @@ func TestPauseJSONPrintsVerbAndReason(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatalf("pause --json printed %q: %v", out.String(), err)
 	}
-	if len(got) != 2 || got[0]["verb"] != "ask" || got[0]["address"] != "demo:home:1" ||
-		got[1]["verb"] != "leave" || got[1]["reason"] != "idle" {
+	if len(got) != 2 || got[0]["verb"] != "running" || got[0]["address"] != "demo:home:1" ||
+		got[1]["verb"] != "paused" || got[1]["reason"] != "idle" {
 		t.Errorf("pause --json = %+v, want panel 1 asked and panel 2 left as idle", got)
 	}
 }

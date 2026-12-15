@@ -295,14 +295,14 @@ func (m Model) pauseBlocks(w int) []planBlock {
 		var op, rows string
 		switch r.Verb {
 		case core.PauseAsk:
-			op = startOp(th, "ask")
+			op = startOp(th, "running")
 			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w)
 		case core.PauseSkip:
 			op = skipOp(th, "skip")
 			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w) + "\n" +
 				hang(strings.Repeat(" ", planRestIndent), r.Reason, w, th.NameDim)
 		default:
-			op = keepOp(th, "leave")
+			op = keepOp(th, "paused")
 			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w)
 		}
 		blocks.add(r.Project, name, op, rows, r.Verb != core.PauseSkip)
