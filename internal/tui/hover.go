@@ -23,6 +23,7 @@ const (
 	hoverFilter            // the filter button at the end of the query line
 	hoverTagRow            // a row of the filter screen's catalog; index is the row
 	hoverSetting           // a row of the config or the project screen; index is the row
+	hoverAction            // a button of the agent list's pane; index is the button
 )
 
 type hovered struct {
@@ -95,11 +96,15 @@ func (m Model) paneLine(y int) (int, bool) {
 }
 
 // paneAt is what of the pane is on a terminal cell: the name button, the tags
-// row, a section's query field, a target row or an agent row, if one is there.
+// row, a section's query field, a target row or an agent row, or a button of
+// the agent list's pane, if one is there.
 func (m Model) paneAt(x, y int) hovered {
 	line, ok := m.paneLine(y)
 	v, selected := m.selected()
-	// The agent list's pane is read and not clicked: it holds no row.
+	// The agent list's pane holds no row: its buttons alone are clicked.
+	if m.dialog == dialogNone && m.agents.shown && ok && line == m.actionsAt {
+		return m.actionAt(x)
+	}
 	if m.dialog != dialogNone || m.agents.shown || !ok || !selected {
 		return hovered{}
 	}

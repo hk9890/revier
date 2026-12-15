@@ -99,8 +99,8 @@ func TestTheSurfaceWritesNothingBeforeItsRecoveryCheckOrDuringAWalk(t *testing.T
 	}
 
 	forget(t, root)
-	m, _ = press(m, "alt+q")
-	m, cmd := press(m, "enter")
+	m, _ = press(m, "alt+s")
+	m, cmd := press(m, "alt+q")
 	m = run(m, cmd)
 	m, _ = press(m, "enter")
 	rt.Add("session:project-00", "kitty")

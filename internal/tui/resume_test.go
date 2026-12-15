@@ -74,7 +74,7 @@ func TestNoStartDialogWithoutAShutdown(t *testing.T) {
 // the walk. It opens what the session recorded and ends on the project list.
 func TestRestoreOnTheStartDialogClearsTheShutdownAndRestores(t *testing.T) {
 	m, rt, root, _ := shutDownWorld(t)
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	if sd := shutDownOnRecord(t, root); sd != nil {
 		t.Errorf("shutdown on record = %+v once the restore started, want none", sd)
 	}
@@ -88,6 +88,56 @@ func TestRestoreOnTheStartDialogClearsTheShutdownAndRestores(t *testing.T) {
 	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the project list once the restore ended", bar)
 	}
+	if !opened(rt, "session:project-00") {
+		t.Error("the restore did not open project-00's home")
+	}
+}
+
+// Restore on the start dialog asks first while anything is open: Esc goes
+// back to the dialog with the shutdown still on record and nothing opened,
+// and Restore on the confirm restores.
+func TestRestoreOnTheStartDialogAsksWhileAProjectIsOpen(t *testing.T) {
+	m, rt, root, _ := shutDownWorld(t)
+	m, cmd := press(m, "enter")
+	if cmd != nil || len(rt.Opened) != 0 {
+		t.Fatalf("Opened = %+v, want nothing opened before the confirm is answered", rt.Opened)
+	}
+	if sub := lines(m)[2]; !strings.Contains(sub, "1 project is open now.") {
+		t.Errorf("subtitle = %q, want the restore confirm", sub)
+	}
+
+	m, _ = press(m, "esc")
+	if bar := barLine(m); !strings.Contains(bar, "Welcome back") {
+		t.Errorf("top line = %q, want the start dialog back", bar)
+	}
+	if sd := shutDownOnRecord(t, root); sd == nil {
+		t.Error("no shutdown on record after the cancel, want it kept")
+	}
+	if len(rt.Opened) != 0 {
+		t.Errorf("Opened = %+v, want nothing opened", rt.Opened)
+	}
+
+	m, cmd = restoreConfirmed(t, m)
+	run(m, cmd)
+	if !opened(rt, "session:project-00") {
+		t.Error("the restore did not open project-00's home")
+	}
+}
+
+// Restore on the start dialog restores at once while nothing is open.
+func TestRestoreOnTheStartDialogRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	closeAll(t, rt)
+	root := t.TempDir()
+	s := saved(t, root, "", 10, homeOf("project-00"))
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
+	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+
+	m, cmd := press(m, "enter")
+	if p := pane(m); !strings.Contains(p, "Restoring") {
+		t.Errorf("pane = %q, want the walk shown with no confirm", p)
+	}
+	run(m, cmd)
 	if !opened(rt, "session:project-00") {
 		t.Error("the restore did not open project-00's home")
 	}
@@ -111,7 +161,7 @@ func TestARestoreFromTheStartDialogEndsOnTheListAndRaisesTheSurface(t *testing.T
 	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	m, raise := deliver(m, cmd)
 	runAll(raise)
 
@@ -130,7 +180,7 @@ func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 	m, rt, _, s := shutDownWorld(t)
 	rt.OpenErr = errors.New("kitty refused")
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	m = run(m, cmd)
 
 	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
@@ -162,12 +212,11 @@ func TestStartFreshClearsTheShutdownOnly(t *testing.T) {
 	}
 }
 
-// Not now, and Esc as well, quit and change nothing: the shutdown and the
-// pause stay on record, and the next start offers the same dialog again.
+// Not now, and Esc as well, quit and change nothing: the shutdown stays on
+// record, and the next start offers the same dialog again.
 func TestNotNowQuitsAndTheNextStartOffersTheDialogAgain(t *testing.T) {
 	for _, keys := range [][]string{{"esc"}, {"down", "down", "down", "enter"}} {
 		m, rt, root, _ := shutDownWorld(t)
-		pauseOnRecord(t, root)
 		var cmd tea.Cmd
 		for _, k := range keys {
 			m, cmd = press(m, k)
@@ -179,8 +228,8 @@ func TestNotNowQuitsAndTheNextStartOffersTheDialogAgain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st.ShutDown == nil || len(st.Paused) != 1 {
-			t.Errorf("%v: shutdown on record = %+v, paused = %+v; want both kept", keys, st.ShutDown, st.Paused)
+		if st.ShutDown == nil {
+			t.Errorf("%v: shutdown on record = %+v, want it kept", keys, st.ShutDown)
 		}
 		if opened(rt, "session:project-00") {
 			t.Errorf("%v: something was opened, want nothing", keys)
@@ -222,17 +271,6 @@ func quits(cmd tea.Cmd) bool {
 		}
 	})
 	return quit
-}
-
-// pauseOnRecord writes one paused agent to the state under root.
-func pauseOnRecord(t *testing.T, root string) {
-	t.Helper()
-	if _, err := state.Update(root, func(st *state.State) bool {
-		st.Paused = []state.Paused{{Project: "project-00", Harness: "claude", Session: "c1"}}
-		return true
-	}); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // Pick another session is the sessions screen; the shutdown stays on record
@@ -420,7 +458,7 @@ func TestTheStartDialogOffersWhatWasLastSeenAfterAnUncleanEnd(t *testing.T) {
 		t.Errorf("pane = %q, want the session %s offered", p, all[0].ID)
 	}
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	run(m, cmd)
 	if !opened(rt, "session:project-00") {
 		t.Error("the restore did not open project-00's home")
@@ -674,7 +712,7 @@ func TestARestoreMadeWhileTheUncleanDialogWaitsTakesItsPlace(t *testing.T) {
 		t.Fatalf("subtitle = %q, want the dialog held back while the sessions screen is up", sub)
 	}
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	m = run(m, cmd)
 	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Fatalf("bar = %q, want the project list once the restore ended", bar)

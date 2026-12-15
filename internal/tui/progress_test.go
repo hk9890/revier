@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/tui"
@@ -141,8 +142,8 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Errorf("pane = %q, want the step that closed", p)
 	}
 	m, _ = press(m, "esc")
-	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
-		t.Errorf("bar = %q, want the surface back once the shutdown ended", bar)
+	if bar := barLine(m); !strings.Contains(bar, "Sessions") {
+		t.Errorf("bar = %q, want the sessions screen it was opened from back once the shutdown ended", bar)
 	}
 	if _, out := send(m, ctrlC); out == nil {
 		t.Error("ctrl+c with nothing running returned no command, want it to quit")
@@ -268,7 +269,7 @@ func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	answer, wait := walkInBackground(t, cmd)
 	if p := pane(m); !strings.Contains(p, "surveying what is open now") {
 		t.Errorf("pane = %q, want the survey before the walk said", p)
@@ -326,7 +327,7 @@ func TestARestoreCancelledOnItsLastTargetCancelsTheReturnHomeAlone(t *testing.T)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	answer, wait := walkInBackground(t, cmd)
 	<-last.entered
 	// project-00 before and after, and project-01 begun.
@@ -368,6 +369,42 @@ func TestACancelledShutdownCountsTheStepsNotReachedAsOpen(t *testing.T) {
 	}
 	if foot := footer(m); !strings.Contains(foot, "esc") || !strings.Contains(foot, "back") {
 		t.Errorf("footer = %q, want the result screen's keys", foot)
+	}
+}
+
+// Up and Down on the result of a cancelled project shutdown of only its
+// targets change nothing: the steps not reached stay the ones of the part
+// that ran, not of another part.
+func TestUpAndDownOnACancelledShutdownsResultKeepIt(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	raw := withNotes(projects[1]).Project
+	raw.Targets = append(raw.Targets, revier.Target{Name: "docs", Key: "ctrl-shift-d", Runtime: &revier.Realization{
+		Name: "docs:project-01", Launch: []string{"less"}, Match: revier.Match{Title: "^docs:project-01$"}}})
+	projects[1] = core.PrepareProject(raw)
+	rt.Add("notes:project-01", "kitty")
+	rt.Add("docs:project-01", "kitty")
+	first := newHeld()
+	rt.OnClose = func(revier.TargetRef) { first.hold() }
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+
+	m = run(press(m, "alt+q"))
+	m, _ = press(m, "up")
+	m, cmd := press(m, "enter")
+	answer, _ := walkInBackground(t, cmd)
+	<-first.entered
+	m, _ = send(m, ctrlC)
+	close(first.release)
+	m, _ = update(m, <-answer)
+	result := pane(m)
+	if !strings.Contains(result, "not reached") || strings.Contains(result, "home") {
+		t.Fatalf("pane = %q, want a target not reached and no home", result)
+	}
+
+	for _, k := range []string{"up", "down"} {
+		m, _ = press(m, k)
+		if got := pane(m); got != result {
+			t.Errorf("after %s the pane is %q, want it unchanged from %q", k, got, result)
+		}
 	}
 }
 
@@ -474,13 +511,8 @@ func TestAShutdownStepThatDidNotCloseIsSaidOnTheResult(t *testing.T) {
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
 	// A project shutdown of project-01, all of it: it stays up to say what
 	// came of it.
-	m, _ = press(m, "alt+q")
-	m, _ = press(m, "down")
-	m, _ = press(m, "enter")
-	m, _ = press(m, "enter")
-	m = run(press(m, "enter"))
-
-	m, _ = press(m, "up")
+	m = run(press(m, "alt+q"))
+	m = toFirstChoice(m)
 	m = run(press(m, "enter"))
 
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 step did not close") {
@@ -504,7 +536,7 @@ func TestARestoreInProgressClaimsNoStateItHasNotRead(t *testing.T) {
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 
-	m, cmd := press(m, "enter")
+	m, cmd := restoreConfirmed(t, m)
 	answer, wait := walkInBackground(t, cmd)
 	<-last.entered
 	// project-00 before and after, and project-01 begun.

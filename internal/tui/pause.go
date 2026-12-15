@@ -8,247 +8,315 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
 )
 
-// The pause screen asks every working agent of this machine to finish its
-// step and stop, and shows each agent of the pause as the surveys find it,
-// until none holds a shutdown back (core.Pause). It is a screen of the
-// surface's own window, not a curtain: the person goes on with other work
-// while the agents finish, and comes back to shut down. The surface carries
-// the pause on with each survey, on this screen or not (core.Tend).
+// The pause confirm shows what a pause would do to each agent of its scope,
+// and types the stop message on Enter alone (core.Pause). The scope is where
+// alt+p was pressed: an agent row pauses that agent, a project row that
+// project, and the sessions screen every agent; the screen offers no wider
+// one. revier keeps no pause: the person restarts an agent by hand
+// (decisions/0215).
 
-// pauseKey opens the screen from the surface and the sessions screen, and on
-// the screen asks again: an agent that started working since is asked too.
+// pauseKey opens the confirm from an agent row, a project row and the
+// sessions screen.
 const pauseKey = "alt+p"
 
-// endPauseKey ends the pause with no message to any agent.
-const endPauseKey = "alt+x"
-
-// pauseWait bounds one pause or one tend: one prompt to each agent, which
-// watches an agent at rest for a moment (core.Prompt).
+// pauseWait bounds one pause: one prompt to each agent, which watches an
+// agent at rest for a moment (core.Prompt).
 const pauseWait = 30 * time.Second
 
-// pauseActions are the screen's own buttons.
-var pauseActions = []barAction{
-	{label: "ask again", key: pauseKey, run: Model.askPause},
-	{label: "end pause", key: endPauseKey, run: Model.endPause},
-	{label: "shutdown", key: shutdownBarKey, run: Model.openShutdown},
-}
-
-// pauseScreen is the screen's rows, as the last pause, tend or survey left
-// them, whether a pause is out, and whether one waits for the first survey.
-// gen counts the pauses ended: a pause or a tend out when its end came
-// answers for one that ended, and stop and stopTend cancel them.
+// pauseScreen is the confirm while it is up: its scope, the plan the last
+// survey makes of it, the cursor, whether the pause runs, and the screen it
+// was opened from, which it returns to.
 type pauseScreen struct {
-	rows     []core.PauseRow
-	asking   bool
-	wanted   bool
-	gen      int
-	stop     context.CancelFunc
-	stopTend context.CancelFunc
+	scope  core.PauseScope
+	rows   []core.PauseRow
+	row    int
+	asking bool
+	back   dialog
 }
 
-// pausedMsg is a pause's answer, tendedMsg a tend's, each of the pause gen.
-type pausedMsg struct {
-	rows []core.PauseRow
-	gen  int
+// pausedMsg is a pause's answer.
+type pausedMsg struct{ rows []core.PauseRow }
+
+// pauseCancelRow is the confirm's second row, Cancel.
+const pauseCancelRow = 1
+
+// pauseHere is alt+p on the surface: the agent of the agent row under the
+// cursor, in the agent list or in the pane's Agents section, else the
+// project under the cursor.
+func (m Model) pauseHere() (tea.Model, tea.Cmd) {
+	if m.agents.shown {
+		it, ok := m.agents.selected()
+		if !ok {
+			return m, nil
+		}
+		return m.openPause(agentPause(it))
+	}
+	v, ok := m.selected()
+	if !ok {
+		return m, nil
+	}
+	if m.focus == focusAgents {
+		rows := m.agentRows()
+		if m.acursor >= len(rows) {
+			return m, nil
+		}
+		return m.openPause(agentPause(rows[m.acursor].agentItem))
+	}
+	return m.openPause(core.PauseScope{Project: v.Project.Name})
 }
 
-type tendedMsg struct {
-	rows, continued []core.PauseRow
-	gen             int
+// pauseAll is alt+p on the sessions screen: every agent of this machine.
+func (m Model) pauseAll() (tea.Model, tea.Cmd) {
+	return m.openPause(core.PauseScope{})
 }
 
-// openPause is alt+p: the screen, and the pause it starts.
-func (m Model) openPause() (tea.Model, tea.Cmd) {
-	m.toList()
+// agentPause is the scope of one agent row.
+func agentPause(it agentItem) core.PauseScope {
+	return core.PauseScope{Project: it.project.Name, Address: core.Address(it.project.Name, it.agent.Target, it.agent.Panel)}
+}
+
+// openPause is the confirm for a scope, over the screen it is opened from. It
+// types nothing.
+func (m Model) openPause(s core.PauseScope) (tea.Model, tea.Cmd) {
+	m.err = nil
+	m.pause = pauseScreen{scope: s, back: m.dialog}
+	m.planPause()
 	m.dialog = dialogPause
 	m.body.SetYOffset(0)
-	return m.askPause()
-}
-
-// askPause asks each working agent of the last survey that is not asked yet.
-// Before the first survey it waits for it: the survey runs it then.
-func (m Model) askPause() (tea.Model, tea.Cmd) {
-	if m.pause.asking {
-		return m, nil
-	}
-	if !m.surveyed {
-		m.pause.wanted = true
-		return m, nil
-	}
-	m.pause.asking, m.pause.wanted = true, false
-	ctx, cancel := context.WithTimeout(m.life, pauseWait)
-	m.pause.stop = cancel
-	c, r, gen := m.core, m.local, m.pause.gen
-	return m, func() tea.Msg {
-		defer cancel()
-		return pausedMsg{rows: c.Pause(ctx, r), gen: gen}
-	}
-}
-
-// endPause forgets the pause and tells no agent: one waiting for the first
-// survey is not asked, and a pause or tend out is cancelled, so it records
-// nothing more and types no prompt it has not started. Its answer is dropped,
-// and alt+p starts a new pause at once.
-func (m Model) endPause() (tea.Model, tea.Cmd) {
-	for _, stop := range []context.CancelFunc{m.pause.stop, m.pause.stopTend} {
-		if stop != nil {
-			stop()
-		}
-	}
-	m.pause.gen++
-	m.pause.asking, m.pause.wanted, m.pause.stop = false, false, nil
-	n := m.core.CancelPause()
-	m.paused, m.pause.rows = false, nil
-	m.said = fmt.Sprintf("pause ended: %s forgotten, none told", core.Count(n, "agent"))
 	return m, nil
 }
 
-// pauseKeyPress is every press on the screen.
-func (m Model) pauseKeyPress(msg keyPress) (tea.Model, tea.Cmd) {
-	for _, a := range pauseActions {
-		if msg.String() == a.key {
-			return a.run(m)
-		}
+// planPause draws the plan again from the last survey of this machine. Before
+// the first one there is no plan to draw.
+func (m *Model) planPause() {
+	if m.surveyed && !m.pause.asking {
+		m.pause.rows = m.core.PausePlan(m.local, m.pause.scope)
 	}
+}
+
+// pauseKeyPress is every press on the confirm. While the pause runs only a
+// quit is taken: the messages cannot be called back. The page keys scroll a
+// body longer than the screen, as the plan under the choices is on a terminal
+// with no pane.
+func (m Model) pauseKeyPress(msg keyPress) (tea.Model, tea.Cmd) {
+	p := &m.pause
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
-	case msg.String() == "esc":
-		m.dialog = dialogNone
+	case p.asking:
+	case key.Matches(msg, m.keys.Back):
+		m.dialog = p.back
+	case key.Matches(msg, m.keys.Up):
+		p.row = max(p.row-1, 0)
+	case key.Matches(msg, m.keys.Down):
+		p.row = min(p.row+1, pauseCancelRow)
+	case key.Matches(msg, m.keys.Enter):
+		return m.pauseEnter()
 	default:
 		m.scrollBody(msg)
 	}
 	return m, nil
 }
 
-// pausedAnswer takes a pause's answer, and drops one of a pause that ended.
-func (m Model) pausedAnswer(msg pausedMsg) (tea.Model, tea.Cmd) {
-	if msg.gen != m.pause.gen {
+// pauseEnter takes the row under the cursor: Cancel goes back, and the pause
+// types the stop message into each agent the plan asks. A plan that asks
+// none types nothing and says so.
+func (m Model) pauseEnter() (tea.Model, tea.Cmd) {
+	p := &m.pause
+	switch {
+	case p.row == pauseCancelRow:
+		m.dialog = p.back
+		return m, nil
+	case !m.surveyed:
+		return m, nil
+	case pauseAsks(p.rows) == 0:
+		m.said, m.dialog = "no agent to ask", p.back
 		return m, nil
 	}
-	m.pause.asking, m.pause.stop = false, nil
-	m.pause.rows = msg.rows
-	m.paused = m.paused || len(msg.rows) > 0
-	return m, nil
-}
-
-// tend carries the pause on after a survey, while the state holds one: an
-// agent that waited for an answer is asked once it works, and one a restart
-// brought back is asked to continue.
-func (m *Model) tend(r core.Report) tea.Cmd {
-	if !m.paused || m.tending {
-		return nil
-	}
-	m.tending = true
+	p.asking = true
 	ctx, cancel := context.WithTimeout(m.life, pauseWait)
-	m.pause.stopTend = cancel
-	c, gen := m.core, m.pause.gen
-	return func() tea.Msg {
+	c, r, s := m.core, m.local, p.scope
+	return m, func() tea.Msg {
 		defer cancel()
-		rows, continued := c.Tend(ctx, r)
-		return tendedMsg{rows: rows, continued: continued, gen: gen}
+		return pausedMsg{rows: c.Pause(ctx, r, s)}
 	}
 }
 
-// tended takes a tend's answer, and says which agents it asked to continue,
-// and to which the message did not get through. One of a pause that ended
-// shows nothing.
-func (m Model) tended(msg tendedMsg) (tea.Model, tea.Cmd) {
-	m.tending, m.pause.stopTend = false, nil
-	if msg.gen != m.pause.gen {
-		return m, nil
+// pausedAnswer takes a pause's answer: it says how many agents it asked, and
+// to which the message did not get through, and goes back to the screen the
+// confirm was opened from.
+func (m Model) pausedAnswer(msg pausedMsg) (tea.Model, tea.Cmd) {
+	m.pause.asking = false
+	if m.under() == dialogPause {
+		m.setUnder(m.pause.back)
 	}
-	m.pause.rows = msg.rows
-	var asked, failed []string
-	for _, r := range msg.continued {
-		if r.Err != "" {
+	asked := 0
+	var failed []string
+	for _, r := range msg.rows {
+		switch {
+		case r.Verb != core.PauseAsk:
+		case r.Err != "":
 			failed = append(failed, agentWhere(r)+": "+r.Err)
-		} else {
-			asked = append(asked, agentWhere(r))
+		default:
+			asked++
 		}
 	}
-	var said []string
-	if len(asked) > 0 {
-		said = append(said, fmt.Sprintf("asked %s to continue after the restart", core.Count(len(asked), "agent")))
+	said := []string{fmt.Sprintf("asked %s to stop", core.Count(asked, "agent"))}
+	if asked == 0 && len(failed) == 0 {
+		said = []string{"no agent to ask"}
 	}
 	if len(failed) > 0 {
 		said = append(said, "could not ask "+strings.Join(failed, ", "))
 	}
-	if len(said) > 0 {
-		m.said = strings.Join(said, "; ")
-	}
+	m.said = strings.Join(said, "; ")
 	return m, nil
 }
 
-// pauseCounts is the subtitle: how many agents stand where.
-func (m Model) pauseCounts() string {
-	switch {
-	case m.pause.asking:
-		return "asking the working agents to stop"
-	case m.pause.wanted:
-		return "waiting for the first survey"
-	}
-	counts := map[core.PausePhase]int{}
-	for _, r := range m.pause.rows {
-		counts[r.Phase]++
-	}
-	var parts []string
-	for _, p := range []core.PausePhase{core.PauseStopping, core.PauseBlocked, core.PauseNotAsked, core.PauseSkipped, core.PauseStopped, core.PauseFailed, core.PauseGone, core.PauseRestarted, core.PauseUnknown} {
-		if counts[p] > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", counts[p], p))
+// pauseAsks counts the agents a plan types the stop message into.
+func pauseAsks(rows []core.PauseRow) int {
+	n := 0
+	for _, r := range rows {
+		if r.Verb == core.PauseAsk {
+			n++
 		}
 	}
-	if len(parts) == 0 {
-		return "no agent works or waits for an answer"
-	}
-	return strings.Join(parts, " · ")
+	return n
 }
 
-// pauseScreenRows is the body: one line per agent, its state in the words
-// and colour of the agent's status, and where it is.
-func (m Model) pauseScreenRows() string {
-	th, w := m.spun(), m.listWidth()
-	if len(m.pause.rows) == 0 {
-		return " " + th.Meta.Render(m.pauseCounts())
+// pauseWhat is what the scope pauses, as the question and the first row say
+// it: this agent, the project, or every agent.
+func pauseWhat(s core.PauseScope) string {
+	switch {
+	case s.Address != "":
+		return "this agent"
+	case s.Project != "":
+		return string(s.Project)
 	}
-	var b strings.Builder
+	return "every agent"
+}
+
+// pauseQuestion is the subtitle.
+func (m Model) pauseQuestion() string {
+	return "Pause " + pauseWhat(m.pause.scope) + "?"
+}
+
+// pauseSummary is the line over the choices: how many agents the pause asks,
+// and how many the person stops.
+func (m Model) pauseSummary() string {
+	switch {
+	case m.pause.asking:
+		return fmt.Sprintf("asking %s to stop", core.Count(pauseAsks(m.pause.rows), "agent"))
+	case !m.surveyed:
+		return "surveying"
+	}
+	skips := 0
 	for _, r := range m.pause.rows {
-		style := statusStyle(th, r.Status)
-		line := " " + style.Render(statusGlyph(th, r.Status)+" "+r.Phase.String()) + "  " + th.ProjectName.Render(agentWhere(r)) + "  " + th.ProjectName.Render(r.Harness)
-		b.WriteString(ansi.Truncate(line, w, "…") + "\n")
+		if r.Verb == core.PauseSkip {
+			skips++
+		}
 	}
-	return b.String()
+	text := "nothing to ask"
+	if n := pauseAsks(m.pause.rows); n > 0 {
+		text = fmt.Sprintf("asks %d", n)
+	}
+	if skips > 0 {
+		text += fmt.Sprintf(" · %d you stop yourself", skips)
+	}
+	return text
 }
 
-// pauseDetail is the pane: whether a shutdown is safe now, and what each
-// state means.
+// pauseScreenRows is the body: the summary, and the choices under it. With
+// no pane beside the list, the plan and the message the pane would show go
+// under them.
+func (m Model) pauseScreenRows() string {
+	th, w := *m.theme, m.listWidth()
+	out := sayIn(th.Meta, m.pauseSummary(), w)
+	if m.pause.asking {
+		return out
+	}
+	out += "\n" + choiceRows(th, []string{"Pause " + pauseWhat(m.pause.scope), "Cancel"}, m.pause.row, w)
+	if m.paneCols() == 0 {
+		out += "\n\n" + m.pausePlanRows(w) + "\n" + sayIn(th.Meta, core.StopPrompt, w)
+	}
+	return out
+}
+
+// pauseDetail is the pane: the plan, a block per project, then the message
+// the pause types.
 func (m Model) pauseDetail() string {
 	th := *m.theme
 	w := m.paneCols() - paneChrome
 	var b strings.Builder
-	say := func(text string) { b.WriteString(hang("", text, w, th.Meta) + "\n") }
-	if core.Ready(m.pause.rows) && !m.pause.asking && !m.pause.wanted {
-		b.WriteString(paneHeading(th, "Ready", w))
-		say("No agent works or waits for an answer: a shutdown ends no turn. Press " + shutdownBarKey + " to shut down.")
-	} else {
-		b.WriteString(paneHeading(th, "Waiting", w))
-		say("Each working agent was asked to finish the step it is on and stop. Do other work meanwhile; this screen follows them.")
+	b.WriteString(paneHeading(th, "Pause plan", w))
+	tail := heading(th, "Message", w) + hang("", core.StopPrompt, w, th.Meta) + "\n"
+	if len(m.pause.rows) == 0 {
+		b.WriteString(hang("", m.pauseNone(), w, th.Meta) + "\n")
+		return b.String() + tail
 	}
-	b.WriteString("\n")
-	say("stopping: still on its step. blocked: answer it, and it is asked once it works again. not asked: it started working since, or works in another panel than the one asked, and " + pauseKey + " asks it. skipped: revier cannot ask it, so stop it yourself. unknown: its state cannot be read. stopped: safe to shut down.")
-	say("After the shutdown and the restart, each agent the pause stopped is asked to continue.")
+	room := m.detail.Height() - lineCount(b.String()) - lineCount(tail)
+	b.WriteString(fitPlan(th, m.pauseBlocks(w), room, w, false))
+	return b.String() + tail
+}
+
+// pausePlanRows is the plan with no room to fold it in: every block whole.
+func (m Model) pausePlanRows(w int) string {
+	if len(m.pause.rows) == 0 {
+		return sayIn(m.theme.Meta, m.pauseNone(), w)
+	}
+	return fitPlan(*m.theme, m.pauseBlocks(w), 0, w, false)
+}
+
+// pauseNone says why a plan holds no agent.
+func (m Model) pauseNone() string {
+	s := m.pause.scope
+	switch {
+	case !m.surveyed:
+		return "surveying"
+	case s.Address != "":
+		return "no agent of this machine has this address: an agent of a linked machine, or one no target holds, is paused where it runs, or by hand"
+	case s.Project != "":
+		return "no agent of " + string(s.Project) + " runs on this machine"
+	}
+	return "no agent runs on this machine"
+}
+
+// pauseBlocks is the plan a block per project: ask, skip with its reason on
+// the line under it, or leave, each with the agent's state.
+func (m Model) pauseBlocks(w int) []planBlock {
+	th := *m.theme
+	blocks := newStepBlocks(th, w)
 	for _, r := range m.pause.rows {
-		if r.Err != "" {
-			b.WriteString("\n")
-			b.WriteString(hang("", agentWhere(r)+": "+r.Err, w, th.Attention) + "\n")
+		name := agentName(r)
+		state := statusStyle(th, r.Status).Render(statusLabel(th, r.Status))
+		var op, rows string
+		switch r.Verb {
+		case core.PauseAsk:
+			op = startOp(th, "running")
+			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w)
+		case core.PauseSkip:
+			op = skipOp(th, "skip")
+			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w) + "\n" +
+				hang(strings.Repeat(" ", planRestIndent), r.Reason, w, th.NameDim)
+		default:
+			op = keepOp(th, "paused")
+			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w)
 		}
+		blocks.add(r.Project, name, op, rows, r.Verb != core.PauseSkip)
 	}
-	return b.String()
+	return blocks.done()
+}
+
+// agentName is a row's agent within its project: its target and panel, or
+// its harness where no target holds it.
+func agentName(r core.PauseRow) string {
+	if r.Address == "" {
+		return r.Harness
+	}
+	return strings.TrimPrefix(r.Address, string(r.Project)+":")
 }
 
 // agentWhere is a row's address, else its project.
@@ -257,4 +325,45 @@ func agentWhere(r core.PauseRow) string {
 		return r.Address
 	}
 	return string(r.Project)
+}
+
+// pauseHelp is the confirm's footer. While the pause runs only a quit is
+// taken. The page keys are offered only while the body is longer than the
+// screen.
+func (m Model) pauseHelp() []key.Binding {
+	if m.pause.asking {
+		return []key.Binding{m.keys.Quit}
+	}
+	enter := "pause"
+	if m.pause.row == pauseCancelRow {
+		enter = "back"
+	}
+	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", enter)}
+	if m.bodyScrolls() {
+		keys = append(keys, helpKey("pgup/pgdown", "scroll"))
+	}
+	return append(keys, helpKey("esc", "back"), m.keys.Quit)
+}
+
+// agentPauseNote is why the agent row's pause asks nothing, empty when it
+// asks the agent: what the dim pause button of the agent pane says beside it.
+func (m Model) agentPauseNote(it agentItem) string {
+	switch {
+	case it.project.Remote != nil:
+		return "it works on another machine: pause it there"
+	case it.agent.Target == "":
+		return "no target holds it, so it has no address to pause"
+	case !m.surveyed:
+		return ""
+	}
+	rows := m.core.PausePlan(m.local, agentPause(it))
+	switch {
+	case len(rows) == 0:
+		return "this machine's last survey did not find it"
+	case rows[0].Verb == core.PauseLeave:
+		return "nothing to ask: it is " + rows[0].Reason
+	case rows[0].Verb == core.PauseSkip:
+		return rows[0].Reason
+	}
+	return ""
 }

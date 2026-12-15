@@ -55,11 +55,16 @@ func (m *Model) syncBody() {
 		m.body.SetYOffset(0)
 		return
 	case dialogPause:
-		// Its rows scroll as the help's do: a survey arriving under the
-		// reader must not move them.
+		// With no pane, the plan under its choices can be longer than the
+		// body, and scrolls as the help does: a survey arriving under the
+		// reader must not move it.
 		offset := m.body.YOffset()
 		m.body.SetContent(m.pauseScreenRows())
 		m.body.SetYOffset(offset)
+		return
+	case dialogRestore:
+		m.body.SetContent(m.restoreScreenRows())
+		m.body.SetYOffset(0)
 		return
 	case dialogConfig:
 		m.body.SetWidth(m.listWidth())

@@ -27,10 +27,7 @@ func TestConfigSurfaceKeysAreTheSurfaceKeys(t *testing.T) {
 			claimed = append(claimed, c)
 		}
 	}
-	// A screen's button can repeat a surface key, as the pause screen's
-	// shutdown does.
 	slices.Sort(claimed)
-	claimed = slices.Compact(claimed)
 	want := slices.Clone(config.SurfaceKeys)
 	slices.Sort(want)
 	if !slices.Equal(claimed, want) {
@@ -42,11 +39,6 @@ func TestConfigSurfaceKeysAreTheSurfaceKeys(t *testing.T) {
 		if !k.reserved(c) {
 			t.Errorf("reserved(%v) = false, want true: config.SurfaceKeys refuses it", c)
 		}
-	}
-	// A key of the pause screen's buttons alone is not the surface's: off
-	// that screen it reaches a target.
-	if c, _ := core.ParseChord(endPauseKey); k.claims(c) {
-		t.Errorf("claims(%s) = true, want false: a target may take it", endPauseKey)
 	}
 }
 

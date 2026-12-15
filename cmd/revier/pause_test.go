@@ -2,13 +2,12 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
-	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -17,137 +16,236 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// pauseDesktop is demo's home workspace on a fake runtime with one agent,
-// busy, holding the conversation s1, and the app on it for pause.
-func pauseDesktop(t *testing.T) (*hosttest.FakeRuntime, func(context.Context, io.Writer) (*app, error)) {
+// pauseDesktop is demo's home workspace on a fake runtime with two agents,
+// busy, in panels 1 and 2, and other's home workspace with one, busy, in
+// panel 3; and the app on it, writing to out.
+func pauseDesktop(t *testing.T, out *bytes.Buffer) (*hosttest.FakeRuntime, *app) {
 	t.Helper()
-	pausePoll = testPoll
-	t.Cleanup(func() { pausePoll = 2 * time.Second })
 	rt := hosttest.NewRuntime("hc")
-	rt.Add("home", "", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "agent busy", Command: []string{"agent"}, PID: 11, Vars: map[string]string{"session": "s1"}})
-	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: true}}, Poll: testPoll}
-	a := withState(t, &app{cfg: &config.Config{}, cfgRoot: t.TempDir(), stateRoot: t.TempDir(), core: c, projects: []core.Project{demoProject(t)}}, &state.State{})
-	return rt, func(_ context.Context, out io.Writer) (*app, error) {
-		a.out = out
-		return a, nil
+	busy := func(id revier.PanelID) revier.Panel {
+		return revier.Panel{ID: id, Kind: revier.PanelTool, Title: "agent busy", Command: []string{"agent"}, PID: 10 + int(id[0]-'0'), Vars: map[string]string{"session": "s" + string(id)}}
 	}
+	rt.Add("home", "", busy("1"), busy("2"))
+	rt.Add("other", "", busy("3"))
+	other := core.PrepareProject(revier.Project{Name: "other", Path: t.TempDir(), Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "other", Launch: []string{"x"}, Match: revier.Match{Title: "^other$"}}},
+	}})
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: true}}, Poll: testPoll}
+	a := withState(t, &app{cfg: &config.Config{}, cfgRoot: t.TempDir(), stateRoot: t.TempDir(), core: c, projects: []core.Project{demoProject(t), other}, out: out}, &state.State{})
+	return rt, a
 }
 
-// pause --wait types the stop prompt into the working agent, and returns once
-// it stopped, saying a shutdown ends no turn.
-func TestPauseWaitEndsOnceEveryAgentStopped(t *testing.T) {
-	rt, open := pauseDesktop(t)
-	go func() {
-		time.Sleep(5 * testPoll)
-		rt.Retitle("1", "agent idle")
-	}()
+// stopsSent are the panels the stop prompt was typed into.
+func stopsSent(rt *hosttest.FakeRuntime) []revier.PanelID {
+	var panels []revier.PanelID
+	for _, s := range rt.Sent {
+		if s.Text == core.StopPrompt {
+			panels = append(panels, s.Panel)
+		}
+	}
+	return panels
+}
+
+// pause with no argument types the stop prompt into every working agent, and
+// says it asked them.
+func TestPauseAsksEveryWorkingAgent(t *testing.T) {
 	var out bytes.Buffer
-	if err := pause(&out, []string{"--wait", "--timeout", "10"}, open); err != nil {
+	rt, a := pauseDesktop(t, &out)
+	if err := cmdPause(t.Context(), a, nil); err != nil {
 		t.Fatalf("pause: %v", err)
 	}
-	if len(rt.Sent) != 2 || rt.Sent[0].Text != core.StopPrompt {
-		t.Errorf("sent %+v, want the stop prompt and its Enter", rt.Sent)
+	if got := stopsSent(rt); len(got) != 3 {
+		t.Errorf("stop prompt typed into %v, want all three agents", got)
 	}
-	if got := out.String(); !strings.Contains(got, "demo:home:1") || !strings.Contains(got, "stopped") || !strings.Contains(got, "a shutdown ends no turn") {
-		t.Errorf("pause printed %q, want the agent stopped and the shutdown safe", got)
-	}
-}
-
-// A wait that runs out with an agent still working fails with the timeout's
-// status, after it printed where each agent stands.
-func TestPauseWaitTimesOutWhileAnAgentWorks(t *testing.T) {
-	_, open := pauseDesktop(t)
-	var out bytes.Buffer
-	err := pause(&out, []string{"--wait", "--timeout", "0.2"}, open)
-	if !errors.Is(err, errWaitTimeout) {
-		t.Fatalf("err = %v, want the timeout", err)
-	}
-	if !strings.Contains(out.String(), "stopping") {
-		t.Errorf("pause printed %q, want the agent stopping", out.String())
+	if got := out.String(); !strings.Contains(got, "demo:home:1") || !strings.Contains(got, "asked 3 agents to stop") {
+		t.Errorf("pause printed %q, want every agent asked", got)
 	}
 }
 
-// resume asks the stopped agent to continue and empties the pause.
-func TestResumeAsksTheStoppedAgentToContinue(t *testing.T) {
-	rt, open := pauseDesktop(t)
-	if err := pause(io.Discard, nil, open); err != nil {
-		t.Fatal(err)
-	}
-	rt.Retitle("1", "agent idle")
+// pause <project> asks only that project's working agent.
+func TestPauseOfAProjectAsksOnlyItsAgents(t *testing.T) {
 	var out bytes.Buffer
-	a, _ := open(t.Context(), &out)
-	if err := cmdResume(t.Context(), a, nil); err != nil {
-		t.Fatalf("resume: %v", err)
+	rt, a := pauseDesktop(t, &out)
+	if err := cmdPause(t.Context(), a, []string{"other"}); err != nil {
+		t.Fatalf("pause: %v", err)
 	}
-	if last := rt.Sent[len(rt.Sent)-2]; last.Text != core.ContinuePrompt {
-		t.Errorf("last prompt %q, want the continue prompt", last.Text)
+	if got := stopsSent(rt); len(got) != 1 || got[0] != "3" {
+		t.Errorf("stop prompt typed into %v, want other's agent alone", got)
 	}
-	if !strings.Contains(out.String(), "asked to continue: 1 agent") || len(a.core.Ledger.State().Paused) != 0 {
-		t.Errorf("resume printed %q, paused %+v; want one agent continued and the pause empty", out.String(), a.core.Ledger.State().Paused)
+	if got := out.String(); strings.Contains(got, "demo") || !strings.Contains(got, "asked 1 agent to stop") {
+		t.Errorf("pause printed %q, want other's agent alone", got)
 	}
 }
 
-// A continue that did not reach the agent is listed apart, with why, and
-// not as asked: the agent stays in the pause.
-func TestResumeListsAContinueThatFailedApart(t *testing.T) {
-	rt, open := pauseDesktop(t)
-	if err := pause(io.Discard, nil, open); err != nil {
-		t.Fatal(err)
-	}
-	rt.Retitle("1", "agent idle")
-	rt.SendErr, rt.SendsBeforeErr = errors.New("socket closed"), len(rt.Sent)
+// pause <address> asks only the agent the address names.
+func TestPauseOfAnAddressAsksOnlyThatAgent(t *testing.T) {
 	var out bytes.Buffer
-	a, _ := open(t.Context(), &out)
-	if err := cmdResume(t.Context(), a, nil); err != nil {
-		t.Fatalf("resume: %v", err)
+	rt, a := pauseDesktop(t, &out)
+	if err := cmdPause(t.Context(), a, []string{"demo:home:2"}); err != nil {
+		t.Fatalf("pause: %v", err)
 	}
-	if got := out.String(); strings.Contains(got, "asked to continue") || !strings.Contains(got, "could not ask to continue: 1 agent") || !strings.Contains(got, "socket closed") {
-		t.Errorf("resume printed %q, want the agent under could not ask, with why", got)
+	if got := stopsSent(rt); len(got) != 1 || got[0] != "2" {
+		t.Errorf("stop prompt typed into %v, want panel 2 alone", got)
+	}
+	if got := out.String(); strings.Contains(got, "demo:home:1") || !strings.Contains(got, "demo:home:2") {
+		t.Errorf("pause printed %q, want demo:home:2 alone", got)
 	}
 }
 
-// resume --json puts a continue that failed under failed, not continued.
-func TestResumeJSONListsAContinueThatFailedApart(t *testing.T) {
-	rt, open := pauseDesktop(t)
-	if err := pause(io.Discard, nil, open); err != nil {
-		t.Fatal(err)
-	}
-	rt.Retitle("1", "agent idle")
-	rt.SendErr, rt.SendsBeforeErr = errors.New("socket closed"), len(rt.Sent)
+// pause <project>:<target> asks only the agents of that target, not the
+// whole project.
+func TestPauseOfATargetAsksOnlyItsAgents(t *testing.T) {
 	var out bytes.Buffer
-	a, _ := open(t.Context(), &out)
-	if err := cmdResume(t.Context(), a, []string{"--json"}); err != nil {
-		t.Fatalf("resume: %v", err)
+	rt, a := pauseDesktop(t, &out)
+	if err := cmdPause(t.Context(), a, []string{"demo:diff"}); err == nil {
+		t.Errorf("pause demo:diff printed %q, want no agent there", out.String())
 	}
-	var got struct{ Continued, Failed []map[string]any }
+	if len(rt.Sent) != 0 {
+		t.Errorf("pause demo:diff sent %+v, want nothing: no agent of diff runs", rt.Sent)
+	}
+	out.Reset()
+	if err := cmdPause(t.Context(), a, []string{"demo:home"}); err != nil {
+		t.Fatalf("pause demo:home: %v", err)
+	}
+	if got := stopsSent(rt); len(got) != 2 {
+		t.Errorf("stop prompt typed into %v, want demo's two home agents", got)
+	}
+}
+
+// pause --dry-run types nothing and prints what it would ask.
+func TestPauseDryRunTypesNothing(t *testing.T) {
+	var out bytes.Buffer
+	rt, a := pauseDesktop(t, &out)
+	if err := cmdPause(t.Context(), a, []string{"--dry-run", "demo"}); err != nil {
+		t.Fatalf("pause: %v", err)
+	}
+	if len(rt.Sent) != 0 {
+		t.Errorf("sent %+v, want nothing", rt.Sent)
+	}
+	if got := out.String(); !strings.Contains(got, "demo:home:1") || !strings.Contains(got, "dry run: would ask 2 agents; typed nothing") {
+		t.Errorf("pause --dry-run printed %q, want the plan", got)
+	}
+}
+
+// pause --json prints the rows, each with its verb and, for an agent it does
+// not ask, the reason.
+func TestPauseJSONPrintsVerbAndReason(t *testing.T) {
+	var out bytes.Buffer
+	rt, a := pauseDesktop(t, &out)
+	rt.Retitle("2", "agent idle")
+	if err := cmdPause(t.Context(), a, []string{"--json", "demo"}); err != nil {
+		t.Fatalf("pause: %v", err)
+	}
+	var got []map[string]any
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
-		t.Fatalf("resume --json printed %q: %v", out.String(), err)
+		t.Fatalf("pause --json printed %q: %v", out.String(), err)
 	}
-	if len(got.Continued) != 0 || len(got.Failed) != 1 || got.Failed[0]["error"] == nil {
-		t.Errorf("resume --json = %+v, want the agent under failed, with why", got)
-	}
-}
-
-// A timeout too small to be a wait is refused: it would read as none, which
-// waits for good.
-func TestPauseRefusesATimeoutBelowANanosecond(t *testing.T) {
-	_, open := pauseDesktop(t)
-	if err := pause(io.Discard, []string{"--wait", "--timeout", "1e-10"}, open); err == nil || !strings.Contains(err.Error(), "--timeout") {
-		t.Errorf("err = %v, want the timeout refused", err)
+	if len(got) != 2 || got[0]["verb"] != "running" || got[0]["address"] != "demo:home:1" ||
+		got[1]["verb"] != "paused" || got[1]["reason"] != "idle" {
+		t.Errorf("pause --json = %+v, want panel 1 asked and panel 2 left as idle", got)
 	}
 }
 
-func TestPauseCancelTellsNoAgent(t *testing.T) {
-	rt, open := pauseDesktop(t)
-	if err := pause(io.Discard, nil, open); err != nil {
-		t.Fatal(err)
+// An unknown project or address is an error, and types nothing.
+func TestPauseRefusesAnUnknownScope(t *testing.T) {
+	for _, arg := range []string{"nowhere", "nowhere:home:1", "demo:home:9", "demo:nope", "demo:nope:1", "demo:"} {
+		t.Run(arg, func(t *testing.T) {
+			var out bytes.Buffer
+			rt, a := pauseDesktop(t, &out)
+			if err := cmdPause(t.Context(), a, []string{arg}); err == nil {
+				t.Errorf("pause %s printed %q, want an error", arg, out.String())
+			}
+			if len(rt.Sent) != 0 {
+				t.Errorf("sent %+v, want nothing", rt.Sent)
+			}
+		})
 	}
-	sent := len(rt.Sent)
+}
+
+// A pause keeps nothing: the state file is as it was.
+func TestPauseWritesNothingToTheState(t *testing.T) {
 	var out bytes.Buffer
-	if err := pause(&out, []string{"--cancel"}, open); err != nil {
+	_, a := pauseDesktop(t, &out)
+	file := filepath.Join(a.stateRoot, "state.json")
+	before, err := os.ReadFile(file)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rt.Sent) != sent || !strings.Contains(out.String(), "1 agent forgotten") {
-		t.Errorf("sent %d more, printed %q; want nothing sent and one agent forgotten", len(rt.Sent)-sent, out.String())
+	if err := cmdPause(t.Context(), a, nil); err != nil {
+		t.Fatalf("pause: %v", err)
+	}
+	after, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Errorf("state file changed from %s to %s", before, after)
+	}
+}
+
+// A message that does not reach its agent is no ask: the summary counts the
+// agents asked, a line counts the ones it could not ask, and the command fails.
+func TestPauseFailsWhenAMessageDoesNotReachItsAgent(t *testing.T) {
+	var out bytes.Buffer
+	rt, a := pauseDesktop(t, &out)
+	rt.SendErr = errors.New("the panel is gone")
+	if err := cmdPause(t.Context(), a, []string{"other"}); err == nil {
+		t.Errorf("pause printed %q, want an error", out.String())
+	}
+	if got := out.String(); !strings.Contains(got, "the panel is gone") ||
+		!strings.Contains(got, "asked 0 agents to stop") || !strings.Contains(got, "could not ask 1 agent") {
+		t.Errorf("pause printed %q, want the failure counted", got)
+	}
+}
+
+// pause --json fails as the text does when a message does not reach its
+// agent, and still prints the row with its error.
+func TestPauseJSONFailsWhenAMessageDoesNotReachItsAgent(t *testing.T) {
+	var out bytes.Buffer
+	rt, a := pauseDesktop(t, &out)
+	rt.SendErr = errors.New("the panel is gone")
+	if err := cmdPause(t.Context(), a, []string{"--json", "other"}); err == nil {
+		t.Errorf("pause --json printed %q, want an error", out.String())
+	}
+	var got []map[string]any
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("pause --json printed %q: %v", out.String(), err)
+	}
+	if len(got) != 1 || got[0]["error"] != "the panel is gone" {
+		t.Errorf("rows = %+v, want the one of other with its error", got)
+	}
+}
+
+// A scope with no agent to ask says so, and is no failure.
+func TestPauseWithNoAgentToAskSaysSo(t *testing.T) {
+	var out bytes.Buffer
+	rt, a := pauseDesktop(t, &out)
+	rt.Retitle("3", "agent idle")
+	if err := cmdPause(t.Context(), a, []string{"other"}); err != nil {
+		t.Fatalf("pause: %v", err)
+	}
+	if got := out.String(); !strings.Contains(got, "no agent to ask") {
+		t.Errorf("pause printed %q, want no agent to ask", got)
+	}
+}
+
+// pause --json of a scope with no agent prints an empty array, not null.
+func TestPauseJSONOfNoAgentPrintsAnEmptyArray(t *testing.T) {
+	var out bytes.Buffer
+	rt, a := pauseDesktop(t, &out)
+	insts, err := rt.Instances(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, inst := range insts {
+		if inst.Title == "other" {
+			rt.Remove(inst.Ref)
+		}
+	}
+	if err := cmdPause(t.Context(), a, []string{"--json", "other"}); err != nil {
+		t.Fatalf("pause: %v", err)
+	}
+	if got := strings.TrimSpace(out.String()); got != "[]" {
+		t.Errorf("pause --json printed %q, want []", got)
 	}
 }

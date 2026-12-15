@@ -435,5 +435,5 @@ func appendFile(t *testing.T, project, text string) {
 }
 
 // testPoll is how often the core of shellTab and pauseDesktop reads an agent
-// again, and how often pause --wait surveys there.
+// again.
 const testPoll = 10 * time.Millisecond

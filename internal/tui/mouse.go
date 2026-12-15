@@ -42,8 +42,9 @@ func clicked(it list.Item) any {
 // A row of the list or of the pane is chosen with one click and opened with a
 // second, as a row of a file manager is: choosing it costs nothing and opening
 // it opens a window. The project's name over the pane, its tags row, the
-// footer's error and a button on the bar are not rows but things to do, and one click does them,
-// on release, so a drag that begins on one runs nothing.
+// footer's error, a button on the bar and one of the agent list's pane are
+// not rows but things to do, and one click does them, on release, so a drag
+// that begins on one runs nothing.
 //
 // Whatever the pointer is over is lit, so each of them says it can be clicked
 // before it is, until a key is pressed (Update). A drag selects text instead
@@ -78,9 +79,10 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if mouse.Button == tea.MouseLeft {
 		m.press = &press{at: *m.cell, over: m.over}
 	}
-	// The help screen, a log line read in full and the filter screen have
-	// more lines than a short terminal holds, and no list rows: the wheel
-	// scrolls them. A click does nothing there but on a filter screen's tag
+	// The help screen, a log line read in full, the filter screen and the
+	// pause confirm, its plan under the choices on a terminal with no pane,
+	// have more lines than a short terminal holds, and no list rows: the
+	// wheel scrolls them. A click does nothing there but on a filter screen's tag
 	// (clickAction). So does a step of the new-project screen with no rows.
 	// The config screen's wheel scrolls its body past the cursor, which
 	// stays: the problems over its first row are read so on a short
@@ -230,6 +232,8 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		return m.focusOn(focus(m.over.index)), nil
 	case hoverName:
 		return m.openProject()
+	case hoverAction:
+		return m.key(pressedKey(agentButtons[m.over.index].press))
 	case hoverFilter:
 		return m.openFilter()
 	case hoverTags:

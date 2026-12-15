@@ -58,7 +58,7 @@ const barLine = 0
 const barSeparator = "·"
 
 // buttons are the bar's buttons on the screen in view: the surface's, or the
-// sessions, pause or remote screen's own. Every other screen has none.
+// sessions or remote screen's own. Every other screen has none.
 func (m Model) buttons() []barAction {
 	switch {
 	case m.confirm != "":
@@ -69,8 +69,6 @@ func (m Model) buttons() []barAction {
 		return append([]barAction{m.switchButton()}, barActions...)
 	case m.dialog == dialogSessions && !m.sessions.naming:
 		return sessionActions
-	case m.dialog == dialogPause:
-		return pauseActions
 	case m.dialog == dialogLink && m.link.hasBar() && len(m.link.hosts.Items()) == 0:
 		// No machine to remove: "new" alone.
 		return remoteActions[:1]
@@ -88,8 +86,6 @@ func (m Model) barLead() string {
 	switch {
 	case m.dialog == dialogSessions && !m.sessions.naming:
 		lead = " " + m.theme.Header.Render("Sessions") + "  "
-	case m.dialog == dialogPause:
-		lead = " " + m.theme.Header.Render("Pause") + "  "
 	case m.dialog == dialogLink && m.link.hasBar():
 		lead = " " + m.theme.Header.Render("Remote machines") + "  "
 	}
@@ -300,8 +296,8 @@ func (m Model) barAt(x, y int) int {
 }
 
 // barKey runs the button a press names, if a button declares it. The
-// shutdown's button is on the sessions screen, and its key opens it from
-// here too.
+// shutdown's and the pause's buttons are on the sessions screen, and their
+// keys reach them from here too, for the row under the cursor.
 func (m Model) barKey(msg keyPress) (tea.Model, tea.Cmd, bool) {
 	for _, a := range barActions {
 		if msg.String() == a.key {
@@ -310,11 +306,11 @@ func (m Model) barKey(msg keyPress) (tea.Model, tea.Cmd, bool) {
 		}
 	}
 	if key.Matches(msg, m.keys.Shutdown) {
-		next, cmd := m.openShutdown()
+		next, cmd := m.shutdownHere()
 		return next, cmd, true
 	}
 	if key.Matches(msg, m.keys.Pause) {
-		next, cmd := m.openPause()
+		next, cmd := m.pauseHere()
 		return next, cmd, true
 	}
 	return m, nil, false

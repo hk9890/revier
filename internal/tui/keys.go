@@ -80,10 +80,11 @@ func newKeyMap(actions []config.Action) keyMap {
 		// press of space has no name a binding can spell.
 		Switch: key.NewBinding(key.WithKeys(string(switchChord)), key.WithHelp(string(switchChord), "agents/projects")),
 		// The shutdown's button is on the sessions screen; its key reaches
-		// the wizard from the surface as well, so it is the surface's own.
+		// the confirm from the surface as well, for the row under the
+		// cursor, so it is the surface's own.
 		Shutdown: key.NewBinding(key.WithKeys(shutdownBarKey), key.WithHelp(shutdownBarKey, "shutdown")),
 		// The pause's button is on the sessions screen too, and its key
-		// reaches the screen from the surface, as the shutdown's does.
+		// reaches the confirm from the surface, as the shutdown's does.
 		Pause: key.NewBinding(key.WithKeys(pauseKey), key.WithHelp(pauseKey, "pause")),
 		// The log is read from every screen, so its key is on no bar.
 		Logs: key.NewBinding(key.WithKeys(logsKey), key.WithHelp(logsKey, "logs")),
@@ -114,8 +115,7 @@ func actionChord(act config.Action) core.Chord {
 // claims reports whether a press on the surface is its own or an action's,
 // which the surface matches before any target key. The action bar's keys are
 // the surface's too: they are not on any binding, because a button carries
-// its own key. A key of the pause screen's buttons alone is not: off that
-// screen it reaches a target.
+// its own key.
 func (k keyMap) claims(c core.Chord) bool {
 	var names []string
 	for _, b := range slices.Concat(k.own(), k.actions) {
@@ -128,20 +128,19 @@ func (k keyMap) claims(c core.Chord) bool {
 }
 
 // reserved reports whether an action may not take the key: one the surface
-// claims, or a button's of the pause screen, which an action would shadow
-// there. config.SurfaceKeys refuses each of them for an action.
+// claims. config.SurfaceKeys refuses each of them for an action.
 func (k keyMap) reserved(c core.Chord) bool {
 	return holds(k.surfaceKeys(), c)
 }
 
 // surfaceKeys is every key of the surface's own: its bindings', and those of
-// the action bar's and the pause screen's buttons.
+// the action bar's buttons.
 func (k keyMap) surfaceKeys() []string {
 	var names []string
 	for _, b := range k.own() {
 		names = append(names, b.Keys()...)
 	}
-	for _, a := range slices.Concat(barActions, pauseActions) {
+	for _, a := range barActions {
 		names = append(names, a.key)
 	}
 	return names
@@ -197,11 +196,10 @@ func (k keyMap) helpFor(f focus, row, step bool, leave string) []key.Binding {
 }
 
 // helpForDialog is the footer while a screen with no footer of its own is
-// up. None of the surface's own keys act under it. step is the shutdown
-// wizard's: on its confirm Enter runs the close, and on its result nothing is
-// left to choose. scrolls is the help and pause screens': their scroll keys
-// are offered only while the screen is longer than the body.
-func (k keyMap) helpForDialog(d dialog, step shutStep, scrolls bool) []key.Binding {
+// up. None of the surface's own keys act under it. scrolls is the help
+// screen's: its scroll keys are offered only while the screen is longer than
+// the body.
+func (k keyMap) helpForDialog(d dialog, scrolls bool) []key.Binding {
 	switch d {
 	case dialogHelp:
 		back := []key.Binding{helpKey("esc", "back"), k.Quit}
@@ -209,22 +207,8 @@ func (k keyMap) helpForDialog(d dialog, step shutStep, scrolls bool) []key.Bindi
 			return back
 		}
 		return append([]key.Binding{helpKey("↑↓", "scroll"), helpKey("pgup/pgdown", "page"), helpKey("home/end", "top/bottom")}, back...)
-	case dialogShutdown:
-		switch step {
-		case shutConfirm:
-			return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm"), helpKey("esc", "back"), k.Quit}
-		case shutDone:
-			return []key.Binding{helpKey("esc", "back"), k.Quit}
-		}
-		return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "next"), helpKey("esc", "back"), k.Quit}
 	case dialogResume:
 		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "choose"), helpKey("esc", "not now"), k.Quit}
-	case dialogPause:
-		back := []key.Binding{helpKey("esc", "back"), k.Quit}
-		if !scrolls {
-			return back
-		}
-		return append([]key.Binding{helpKey("↑↓", "scroll"), helpKey("pgup/pgdown", "page")}, back...)
 	}
 	return nil
 }

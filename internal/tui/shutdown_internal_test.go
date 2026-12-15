@@ -150,9 +150,9 @@ func TestTheBusyAgentsAreCountedWholeOverTheChoices(t *testing.T) {
 		{State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked}},
 	}
 	for _, width := range []int{40, 80, 120} {
-		m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, plan: []core.CloseStep{step}}, width, 40)
+		m := shutdownOver(t, shutdown{step: shutConfirm, whole: true, planned: true, plan: []core.CloseStep{step}, pauses: &core.PauseScope{}}, width, 40)
 		rows := ansi.Strip(m.shutdownScreen())
-		if said := strings.Join(strings.Fields(rows), " "); !strings.Contains(said, "1 agent working, 1 agent waiting for you") || !strings.Contains(said, "Shut down anyway") {
+		if said := strings.Join(strings.Fields(rows), " "); !strings.Contains(said, "1 working · 1 waits") || !strings.Contains(said, "Shut down every project anyway") {
 			t.Errorf("at %d columns rows = %q, want the count whole and the choice", width, rows)
 		}
 		for _, line := range strings.Split(rows, "\n") {
@@ -233,13 +233,13 @@ func TestAFoldedRowKeepsTheEndThatTellsTheProjectApart(t *testing.T) {
 
 // A choice row cut to the list's column ends a cell short of the pane's
 // border, as the rule over it does, and its band still runs to the border, as
-// the list's does: the cut name of the chosen project ran into the border.
+// the list's does: the cut name of the project to shut down ran into the
+// border.
 func TestAChosenLongProjectEndsACellShortOfTheBorder(t *testing.T) {
 	long := revier.ProjectName("a-project-with-a-really-quite-long-name-for-the-close-dialog")
 	for _, cols := range []int{40, 60, 80, 120} {
-		m := shutdownOver(t, shutdown{step: shutProject}, cols, 30)
-		m.views = []revier.ProjectView{{Project: revier.Project{Name: long},
-			Targets: []revier.TargetView{{Ref: revier.TargetRef{Host: "rt", ID: "1"}}}}}
+		plan := []core.CloseStep{homeStep}
+		m := shutdownOver(t, shutdown{project: long, planned: true, plan: plan, plans: [][]core.CloseStep{plan, nil, nil}}, cols, 30)
 		row, _, _ := strings.Cut(m.shutdownScreen(), "\n")
 		w := m.listWidth()
 		buf := uv.NewScreenBuffer(w, 1)

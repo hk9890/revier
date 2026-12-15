@@ -142,14 +142,15 @@ application shows it, or launches the application when it does not. The
 close of the window's own row closes it, because that close names it
 (decisions/0214).
 
-A pause comes before the shutdown, so the guard has nothing to refuse. It
-asks each working agent of this machine to finish the step it is on and
-stop, in a message typed into the agent as the person would type it, and
-asks each agent it stopped, and the shutdown closed, to continue once a
-restart brings it back (decisions/0211). Nothing is interrupted. The surface follows the agents in
-its own window rather than under a curtain, because a step can take
-minutes, and the person does other work meanwhile and shuts down when none
-is left working.
+A pause asks the working agents of one agent, one project or this whole
+machine to finish the step they are on and stop, in one message typed into
+each agent as the person would type it. Where the person asks names the
+scope, so a pause never reaches wider than the agent or project in front of
+them. Nothing is interrupted, and revier keeps nothing of it
+(decisions/0215). A pause and a shutdown stay apart. The one link is
+the shutdown's confirm: when its plan would close a working agent, it says so
+and offers the pause of the same scope first, so the guard has nothing to
+refuse.
 
 A full shutdown is remembered until anything opens again. The surface
 quits after it, and its next start opens on the restore of what it closed, or
@@ -196,7 +197,7 @@ the list of projects is revier's.
   agent is the job; a command makes no such exception
 - Projects on another machine, surveyed by the revier installed there
   (decisions/0040)
-- Saved sessions, the pause before a shutdown, and shutdown
+- Saved sessions, pause, and shutdown
 - `revier doctor` (decisions/0085), `revier each` and `revier events`
   (decisions/0112)
 - The config assistant
@@ -218,7 +219,7 @@ a runtime, kitty or hc, and gives it a project-shaped surface.
 revier does not wrap your agent or proxy its output. It starts the program a
 panel declares, then observes the panel and reports what it sees. What it
 types into an agent is a prompt a person or a script asked for, or a pause's
-two messages (decisions/0211). The one
+stop message (decisions/0215). The one
 agent it brings itself is its own config assistant, a project revier builds
 in, so that it gets run-or-raise, the survey and restore with no code of its
 own.

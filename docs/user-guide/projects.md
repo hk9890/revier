@@ -246,44 +246,38 @@ When an agent resumes, when it starts fresh, and which agent comes back in
 which tab is in [Resume an agent](agents.md#resume-an-agent). An attached
 window is not saved. In the TUI, alt+s opens the sessions screen.
 
-## Pause the agents before a shutdown
+## Pause agents
 
-A shutdown refuses while an agent works, and `--force` ends the agent in the
-middle of its step. To let each agent finish first, pause them:
+To let a working agent finish its step and stop, for example before a
+shutdown, pause it:
 
 ```bash
-revier pause --wait --timeout 1800 && revier shutdown
+revier pause                       # every agent on this machine
+revier pause shop                  # the agents of shop
+revier pause shop:agent:8          # one agent, by its address
+revier pause shop --dry-run        # print what it would ask, type nothing
 ```
 
-`revier pause` types a message into each working agent on this machine: the
-machine shuts down soon, finish the step you are on, leave your work so you
-can continue it, then stop. Nothing is interrupted. `--wait` waits until no
-agent works, waits for you, or cannot be read. In the TUI, press alt+p: the
-pause screen follows each agent in the normal window, so you can do other
-work meanwhile.
+A pause types one message into each working agent of its scope: finish the
+step you are on, leave your work so you can continue it later, then stop and
+wait. Nothing is interrupted. revier keeps nothing of the pause: to go on,
+restart the agent or prompt it yourself.
 
-- An agent that waits for you gets the message once you answer it and it
-  works again, while `revier pause --wait` or the TUI follows it.
-- An agent at rest gets no message. One that starts working later, or that
-  you reopened in another panel and that works there, is named `not asked`
-  until you pause again: `--wait` asks it at once.
-- An agent revier cannot ask is named `skipped`: its harness names no
-  conversation, as opencode's does not, or is not known to read a message
-  while it works. Stop it yourself.
-- The agents of a project on another machine are left alone.
+`revier pause` prints a row for each agent, with what it does to it:
 
-After the restart, restore the session. Each agent the pause stopped, and
-that a shutdown of every project then closed, is asked to continue once it
-is idle again: the TUI does it at its next refresh. An agent you closed
-alone, or with its project, is not: you may reopen it before the shutdown.
-When you restarted without such a shutdown, run `revier resume`: it asks
-every agent the pause stopped, and lists apart each one the message did not
-reach. An agent whose turn ended in an error is not asked: look at it
-first.
+- `running`: the agent works, and gets the message.
+- `paused`: the agent does not work now, so there is nothing to ask.
+- `skip`: the agent gets no message, and the row says why. An agent that
+  waits for you, or whose state cannot be read, is skipped: answer it, or
+  stop it yourself. So is an agent whose harness is not known to read a
+  message while it works: stop it yourself. An agent that stopped working
+  since revier last looked is skipped too, and is no failure.
 
-`revier pause --cancel`, alt+x on the pause screen, or Start fresh in the
-dialog after a shutdown ends the pause and tells no agent. An agent leaves
-the pause by itself a week after it was paused.
+The agents of a project on another machine are left alone, and get no row.
+
+In the TUI, alt+p pauses what the cursor is on: the agent of an agent row,
+the project of a project row, every agent on the sessions screen. A confirm
+shows what the pause asks of each agent, and types nothing before Enter.
 
 ## Shut everything down
 
@@ -299,7 +293,9 @@ a window, such as an editor, stays open, and so does a window you attached.
 Close it in its application, or with del on its row in the TUI. While an agent works or waits for an
 answer, nothing closes and revier names the agent; `--force` closes it
 anyway. In the TUI, open the sessions screen with alt+s and press alt+q, or
-press alt+q in the project list: it shows the plan before anything closes.
+press alt+q on a project row: it shows the plan before anything closes. When
+the plan ends a working agent that a pause can ask, alt+p there opens the
+[pause](#pause-agents) of the same agents first.
 
 A shutdown of every project, all of each, is remembered. The TUI quits after
 it, and its next start offers to restore the saved session, to start

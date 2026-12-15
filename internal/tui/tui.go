@@ -75,7 +75,7 @@ const (
 
 // dialog is a screen standing over the surface: the remote screen, the
 // new-project field, the sessions screen, the config screen, the help screen,
-// the shutdown wizard, the project screen, the start dialog after a full
+// the shutdown confirm, the project screen, the start dialog after a full
 // shutdown, or the logs screen, which stands over any of them. A screen's
 // step is the screen's own. dialogNone is the surface itself, which is where
 // it is nearly always.
@@ -94,6 +94,7 @@ const (
 	dialogLogs
 	dialogFilter
 	dialogPause
+	dialogRestore
 )
 
 // hasRows reports a screen whose body is list rows: what a click selects and
@@ -152,31 +153,31 @@ type Model struct {
 	// activation ran into, and it stays until the next key: a refusal that
 	// the next refresh wiped would be on screen for under a second.
 	// surveyErr is the last refresh's, and the next refresh replaces it.
-	err       error
-	errAt     time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
-	surveyErr error
-	focus     focus
-	tcursor   int                // the target row the pane's cursor is on
-	tlines    []int              // the pane line each target row is on, for the cursor and a click
-	acursor   int                // the agent row the pane's cursor is on
-	aorderAt  time.Time          // the moment the pane last ordered its agent rows at: a press acts on the rows as drawn, not as a cache gone cold since reorders them
-	afilter   string             // the query over the agent rows
-	ainput    textinput.Model    // the agent query, with its own cursor
-	alines    []lineSpan         // the pane lines each agent row takes, for the cursor and a click
-	afield    int                // the pane line the agent query is on, -1 with no Agents section
-	tagspan   lineSpan           // the pane lines of the tags row while a click on it opens or closes it, empty otherwise
-	tagsOpen  bool               // the tags row shows every tag, one to a line
-	before    revier.ProjectName // the project the cursor was on when the query began, for when it is cleared
-	confirm   revier.ProjectName // the project a delete is waiting on an answer for
-	ctarget   revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
-	dialog    dialog             // the screen standing over the surface
-	shut      shutdown           // the shutdown wizard, while it is up
-	pause     pauseScreen        // the pause screen's rows
-	paused    bool               // whether the state holds a pause, which each survey tends
-	tending   bool               // whether a tend is out
-	resume    resumeScreen       // the start dialog, while it is up (resume.go)
-	width     int
-	height    int
+	err        error
+	errAt      time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
+	surveyErr  error
+	focus      focus
+	tcursor    int                // the target row the pane's cursor is on
+	tlines     []int              // the pane line each target row is on, for the cursor and a click
+	acursor    int                // the agent row the pane's cursor is on
+	aorderAt   time.Time          // the moment the pane last ordered its agent rows at: a press acts on the rows as drawn, not as a cache gone cold since reorders them
+	afilter    string             // the query over the agent rows
+	ainput     textinput.Model    // the agent query, with its own cursor
+	alines     []lineSpan         // the pane lines each agent row takes, for the cursor and a click
+	afield     int                // the pane line the agent query is on, -1 with no Agents section
+	actionsAt  int                // the agent list's pane line its Actions stand on, -1 with none
+	tagspan    lineSpan           // the pane lines of the tags row while a click on it opens or closes it, empty otherwise
+	tagsOpen   bool               // the tags row shows every tag, one to a line
+	before     revier.ProjectName // the project the cursor was on when the query began, for when it is cleared
+	confirm    revier.ProjectName // the project a delete is waiting on an answer for
+	ctarget    revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
+	dialog     dialog             // the screen standing over the surface
+	shut       shutdown           // the shutdown confirm, while it is up
+	pause      pauseScreen        // the pause confirm, while it is up
+	restoreAsk restoreConfirm     // the restore confirm, while it is up
+	resume     resumeScreen       // the start dialog, while it is up (resume.go)
+	width      int
+	height     int
 
 	// The project list. Cursor, paging and filtering are the component's;
 	// the order of the rows a query leaves is ranked's, and what a row looks
@@ -282,7 +283,7 @@ func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cf
 		link:  new(newLinkScreen(th, configRoot)), sessions: new(newSessionsScreen(th)),
 		keys: keys, help: newHelp(th), detail: newDetail(th),
 		start: start, input: newPrompt(th, projectPlaceholder),
-		ainput: newPrompt(th, agentPlaceholder), afield: -1,
+		ainput: newPrompt(th, agentPlaceholder), afield: -1, actionsAt: -1,
 		agents:  new(newAgentScreen(th)),
 		create:  new(newCreateScreen(th)),
 		body:    viewport.New(),
@@ -1000,19 +1001,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
 		}
-		// A pause asked for before the first survey runs on this one.
-		var wanted tea.Cmd
-		if m.pause.wanted {
-			var next tea.Model
-			next, wanted = m.askPause()
-			m = next.(Model)
+		if m.under() == dialogPause {
+			m.planPause()
 		}
-		if m.dialog == dialogPause && !m.paused {
-			// No pause to tend: the rows are the working agents it could
-			// not ask, as this survey finds them.
-			m.pause.rows = m.core.PauseRows(msg.report)
-		}
-		seen := tea.Batch(m.observe(nil), m.tend(msg.report), wanted)
+		seen := m.observe(nil)
 		// The desktop hid the popup while it had no focus: it stops
 		// surveying, as after Esc.
 		if msg.look == m.look && m.blurred && m.takesHide() && msg.report.PopupMinimized() {
@@ -1249,8 +1241,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.checked(msg)
 	case pausedMsg:
 		return m.pausedAnswer(msg)
-	case tendedMsg:
-		return m.tended(msg)
 	case savedMsg:
 		return m.saved(msg)
 	case restoredMsg:
@@ -1345,7 +1335,6 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 func (m *Model) keep(st *state.State) {
 	m.attached, m.bound, m.pending, m.late = st.Attached, st.Bound, st.Launch, st.Late
 	m.onRecord = st.ShutDown != nil || st.Unclean != nil
-	m.paused = len(st.Paused) > 0
 	if m.onRecord {
 		// The shutdown took what was last seen off the disk, so the next
 		// survey after it ends writes again, also when it sees the same set.
@@ -1508,6 +1497,8 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.shutdownKey(msg)
 	case dialogPause:
 		return m.pauseKeyPress(msg)
+	case dialogRestore:
+		return m.restoreKey(msg)
 	case dialogResume:
 		return m.resumeKey(msg)
 	case dialogLogs:

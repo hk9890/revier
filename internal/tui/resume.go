@@ -36,9 +36,10 @@ type resumeScreen struct {
 
 // said is what a choice's log line adds after an end with no shutdown:
 // unclean true. Each choice on the start dialog writes one line:
-// "start dialog: restore", with the id of the session it restores,
-// "start dialog: pick another session", "start dialog: start fresh" or
-// "start dialog: not now".
+// "start dialog: restore", with the id of the session it restores, as the
+// restore starts (runRestore), so none when the restore confirm is
+// cancelled; "start dialog: pick another session", "start dialog: start
+// fresh" or "start dialog: not now".
 func (r resumeScreen) said() []any {
 	if r.unclean {
 		return []any{"unclean", true}
@@ -121,17 +122,14 @@ func (m Model) resumeKey(msg keyPress) (tea.Model, tea.Cmd) {
 }
 
 // resumeRestore restores the session the dialog offers, on the sessions
-// screen, which shows the walk as it goes. The restore ends the shutdown on
-// record as it starts.
+// screen, which shows the walk as it goes, after the restore confirm while
+// anything is open. The restore ends the shutdown on record as it starts.
 func (m Model) resumeRestore() (tea.Model, tea.Cmd) {
-	slog.Info("start dialog: restore", append([]any{"id", m.resume.session.ID}, m.resume.said()...)...)
-	m.dialog = dialogSessions
 	if m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID); m.err != nil {
+		m.dialog = dialogSessions
 		return m, nil
 	}
-	var cmd tea.Cmd
-	cmd, m.err = m.sessions.restore(m.surface())
-	return m, cmd
+	return m.restoreHere(dialogResume)
 }
 
 // resumePick is the sessions screen, with the cursor on the session the
@@ -144,13 +142,10 @@ func (m Model) resumePick() (tea.Model, tea.Cmd) {
 }
 
 // startFresh is the surface as it is. It ends the shutdown on record, when
-// one is, and the pause, whose agents no restore brings back; it deletes no
-// session.
+// one is; it deletes no session.
 func (m Model) startFresh() (tea.Model, tea.Cmd) {
 	slog.Info("start dialog: start fresh", m.resume.said()...)
 	app.ClearShutDown(m.core)
-	m.core.CancelPause()
-	m.paused = false
 	m.dialog = dialogNone
 	return m, nil
 }
@@ -222,7 +217,7 @@ func (m Model) resumeDetail() string {
 		say(th.Path, "No session was saved.")
 	}
 	say(th.Meta, "Pick another session lists every saved session.")
-	say(th.Meta, "Start fresh opens nothing, deletes no session and ends a pause, so no agent is asked to continue.")
+	say(th.Meta, "Start fresh opens nothing and deletes no session.")
 	closes, again := "quits", "start"
 	if m.popup {
 		closes, again = "hides the popup", "raise"
@@ -232,10 +227,9 @@ func (m Model) resumeDetail() string {
 }
 
 // notNow closes the surface and changes nothing: the popup hides, and any
-// other surface quits. The shutdown on record and the pause stay, so the
-// next start, or the next raise, offers the dialog again. An end with no
-// shutdown is set aside in the state, since its offer took what was last
-// seen off the disk.
+// other surface quits. The shutdown on record stays, so the next start, or
+// the next raise, offers the dialog again. An end with no shutdown is set
+// aside in the state, since its offer took what was last seen off the disk.
 func (m Model) notNow() (tea.Model, tea.Cmd) {
 	slog.Info("start dialog: not now", m.resume.said()...)
 	if r := m.resume; r.unclean {
