@@ -772,35 +772,69 @@ func goAgent(c *core.Core, p core.Project, agent revier.AgentView, errands int) 
 // pane is the pane beside the list, rows lines high: the agent under the
 // cursor, the actions line under its facts, then its terminal as the mirror
 // holds it, under the heading the project pane gives it. at is the line the
-// actions stand on, -1 with no agent.
-func (al *agentList) pane(sf surface, mi *mirror, now time.Time, rows int, actions func(agentItem) string) (text string, at int) {
+// actions stand on, -1 with no agent; copies are the copy buttons among the
+// facts, and lit is the one the pointer is over, -1 for none.
+func (al *agentList) pane(sf surface, mi *mirror, now time.Time, rows, lit int, actions func(agentItem) string) (text string, at int, copies []copySpot) {
 	it, ok := al.selected()
 	if !ok && len(al.list.Items()) == 0 {
-		return hang("", "Enter on a project in the project list opens it, and its agents show here.", sf.pane, sf.theme.NameDim), -1
+		return hang("", "Enter on a project in the project list opens it, and its agents show here.", sf.pane, sf.theme.NameDim), -1, nil
 	}
 	if !ok {
-		return "", -1
+		return "", -1, nil
 	}
-	facts := agentFacts(sf.spun, it, now, sf.pane)
+	facts, copies := agentFacts(sf.spun, it, now, sf.pane, lit)
 	at = lineCount(facts)
 	facts += actions(it)
 	// The heading comes with a row for the screen under it, as the project
 	// pane's does (agentScreen).
 	room := rows - strings.Count(facts, "\n") - 2
 	if room < 1 {
-		return facts, at
+		return facts, at, copies
 	}
-	return facts + heading(sf.theme, "Screen", sf.pane) + mi.view(sf.theme, it.key(), sf.pane, room), at
+	return facts + heading(sf.theme, "Screen", sf.pane) + mi.view(sf.theme, it.key(), sf.pane, room), at, copies
+}
+
+// copySpot is a copy button of the agent list's pane: the pane line it is
+// on, the columns of the pane's content it covers, and the text a click on
+// it puts on the clipboard.
+type copySpot struct {
+	line, start, end int
+	text             string
 }
 
 // agentFacts is the head of the agent list's pane, laid out as a project's
 // is: the agent in the title's place, and its project among the lines under
-// it.
-func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
+// it. The values a user takes elsewhere, the address, the mention and the
+// session, carry a copy button after them, the lit one drawn as the pointer
+// is over it.
+func agentFacts(th theme.Theme, it agentItem, now time.Time, w, lit int) (string, []copySpot) {
 	var b strings.Builder
+	var copies []copySpot
 	line := func(label, value string, style lipgloss.Style) {
 		b.WriteString(hang(th.Label.Render(pad(label, detailLabelWidth)), value, w, style))
 		b.WriteString("\n")
+	}
+	// The button follows the value's last line, or stands on a line of its
+	// own under it where that line has no room for it.
+	copyLine := func(label, value string, style lipgloss.Style) {
+		lines := wrap(value, w-detailLabelWidth)
+		button := th.ProjectName
+		if lit == len(copies) {
+			button = th.OnHover(button).Bold(true)
+		}
+		glyph := th.Glyphs.Copy
+		start := detailLabelWidth + lipgloss.Width(lines[len(lines)-1]) + 1
+		text := hangLines(th.Label.Render(pad(label, detailLabelWidth)), lines, style)
+		if start+lipgloss.Width(glyph) > w {
+			start = detailLabelWidth
+			text += "\n" + strings.Repeat(" ", start)
+		} else {
+			text += " "
+		}
+		copies = append(copies, copySpot{
+			line: lineCount(b.String()) + strings.Count(text, "\n"), start: start, end: start + lipgloss.Width(glyph), text: value,
+		})
+		b.WriteString(text + button.Render(glyph) + "\n")
 	}
 
 	// What the agent is on is said whole, wrapped under itself: the row cuts
@@ -825,7 +859,7 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 		line("Host", it.project.Remote.Host, th.Path)
 	}
 	if it.agent.Target != "" {
-		line("Address", plain.Line(core.Address(it.project.Name, it.agent.Target, it.agent.Panel)), th.Path)
+		copyLine("Address", plain.Line(core.Address(it.project.Name, it.agent.Target, it.agent.Panel)), th.Path)
 	}
 	path := it.project.Path
 	if it.agent.State.Dir != "" {
@@ -843,13 +877,20 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w int) string {
 		b.WriteString(row)
 	}
 	line("Harness", harnessOf(it.agent), th.Path)
-	if name := it.name(); name != "" {
+	// A harness with a form to message the agent by gives its name in that
+	// form, the one to copy into a prompt; any other shows the name as it is.
+	if mention := plain.Line(it.agent.State.Mention); mention != "" {
+		copyLine("Message", mention, th.Path)
+	} else if name := it.name(); name != "" {
 		line("Name", name, th.Path)
+	}
+	if session := plain.Line(string(it.agent.State.Session)); session != "" {
+		copyLine("Session", session, th.Path)
 	}
 	if at := it.detail.At; !at.IsZero() {
 		line("Last", spokeAt(now, at), th.Path)
 	}
-	return b.String()
+	return b.String(), copies
 }
 
 // spokeAt is when an agent spoke last, for the pane: the time of day, the
@@ -926,11 +967,10 @@ func actionCells() [][2]int {
 }
 
 // agentActions is the pane's Actions line under the agent's facts. The pause
-// button is dim where a pause would ask the agent nothing, and the line under
-// it says why.
+// button is dim where a pause would ask the agent nothing.
 func (m Model) agentActions(it agentItem) string {
 	th, w := *m.theme, m.paneCols()-paneChrome
-	note := m.agentPauseNote(it)
+	dim := m.agentPauseAsksNothing(it)
 	var b strings.Builder
 	b.WriteString(th.Label.Render(pad("Actions", nameButtonStart)))
 	for i, a := range agentButtons {
@@ -938,7 +978,7 @@ func (m Model) agentActions(it agentItem) string {
 			b.WriteString(th.Path.Render(barSeparator))
 		}
 		label, hint := th.ProjectName, th.Help
-		if i == 0 && note != "" {
+		if i == 0 && dim {
 			label, hint = th.NameDim, th.NameDim
 		}
 		if m.over.is(hoverAction, i) {
@@ -947,11 +987,20 @@ func (m Model) agentActions(it agentItem) string {
 		text, k := barText(barAction{label: a.label, key: a.press.String()}, "")
 		b.WriteString(label.Render(text) + hint.Render(k))
 	}
-	line := clipTo(b.String(), w) + "\n"
-	if note != "" {
-		line += hang(strings.Repeat(" ", detailLabelWidth), "pause: "+note, w, th.Meta) + "\n"
+	return clipTo(b.String(), w) + "\n"
+}
+
+// copyButtonAt is the copy button of the agent list's pane under a terminal
+// column on a pane line, if one is there.
+func (m Model) copyButtonAt(x, line int) hovered {
+	_, mc := m.margins()
+	cx := x - mc - m.listWidth() - paneChrome
+	for i, c := range m.copyAt {
+		if line == c.line && cx >= c.start && cx < c.end {
+			return hovered{kind: hoverCopy, index: i}
+		}
 	}
-	return line
+	return hovered{}
 }
 
 // actionAt is the button of the agent list's pane under a terminal column,

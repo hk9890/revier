@@ -33,11 +33,11 @@ func TestALinksUnknownAgentNamesNoLogsKey(t *testing.T) {
 		agent:   revier.AgentView{State: revier.AgentState{Status: revier.StatusUnknown}},
 		project: revier.Project{Name: "far", Remote: &revier.Link{Host: "box", Project: "far"}},
 	}
-	if got := agentFacts(theme.Default(), it, time.Now(), 80); strings.Contains(got, logsKey) {
+	if got, _ := agentFacts(theme.Default(), it, time.Now(), 80, -1); strings.Contains(got, logsKey) {
 		t.Errorf("facts = %q, want no logs key for a link's agent", got)
 	}
 	it.project.Remote = nil
-	if got := agentFacts(theme.Default(), it, time.Now(), 80); !strings.Contains(got, logsKey) {
+	if got, _ := agentFacts(theme.Default(), it, time.Now(), 80, -1); !strings.Contains(got, logsKey) {
 		t.Errorf("facts = %q, want the logs key", got)
 	}
 }

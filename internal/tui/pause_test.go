@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -172,13 +173,32 @@ func TestAClickOnThePauseButtonOpensTheConfirm(t *testing.T) {
 }
 
 // The pause button of an agent a pause asks nothing is dim, and the pane
-// says why.
-func TestThePauseButtonSaysWhyItAsksNothing(t *testing.T) {
+// adds no line for it: the confirm the button opens says why.
+func TestThePauseButtonOfAnAgentItCannotAskIsDim(t *testing.T) {
+	inColour(t)
 	m, rt := pauseWorld(t)
+	m = switched(m)
+	working := drawn(m)
 	rt.Retitle("1", "agent idle")
-	m = switched(survey(m))
-	if s := pane(m); !strings.Contains(s, "pause: nothing to ask: it is idle") {
-		t.Errorf("pane = %q, want why the pause asks nothing", s)
+	m = survey(m)
+	pauseLine := func(s string) string {
+		for _, line := range strings.Split(s, "\n") {
+			if strings.Contains(ansi.Strip(line), "pause alt+p") {
+				return line
+			}
+		}
+		t.Fatalf("no pause button in:\n%s", s)
+		return ""
+	}
+	if pauseLine(drawn(m)) == pauseLine(working) {
+		t.Error("the pause button of an idle agent is drawn as a working agent's is")
+	}
+	if s := pane(m); strings.Contains(s, "pause:") {
+		t.Errorf("pane = %q, want no line about the pause", s)
+	}
+	m, _ = press(m, "alt+p")
+	if s := pane(m); !strings.Contains(s, "paused") {
+		t.Errorf("confirm pane = %q, want the idle agent left as it is", s)
 	}
 }
 

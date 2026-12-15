@@ -24,6 +24,7 @@ const (
 	hoverTagRow            // a row of the filter screen's catalog; index is the row
 	hoverSetting           // a row of the config or the project screen; index is the row
 	hoverAction            // a button of the agent list's pane; index is the button
+	hoverCopy              // a copy button of the agent list's pane; index is the button
 )
 
 type hovered struct {
@@ -102,8 +103,11 @@ func (m Model) paneAt(x, y int) hovered {
 	line, ok := m.paneLine(y)
 	v, selected := m.selected()
 	// The agent list's pane holds no row: its buttons alone are clicked.
-	if m.dialog == dialogNone && m.agents.shown && ok && line == m.actionsAt {
-		return m.actionAt(x)
+	if m.dialog == dialogNone && m.agents.shown && ok {
+		if line == m.actionsAt {
+			return m.actionAt(x)
+		}
+		return m.copyButtonAt(x, line)
 	}
 	if m.dialog != dialogNone || m.agents.shown || !ok || !selected {
 		return hovered{}

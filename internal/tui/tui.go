@@ -166,6 +166,7 @@ type Model struct {
 	alines     []lineSpan         // the pane lines each agent row takes, for the cursor and a click
 	afield     int                // the pane line the agent query is on, -1 with no Agents section
 	actionsAt  int                // the agent list's pane line its Actions stand on, -1 with none
+	copyAt     []copySpot         // the copy buttons of the agent list's pane
 	tagspan    lineSpan           // the pane lines of the tags row while a click on it opens or closes it, empty otherwise
 	tagsOpen   bool               // the tags row shows every tag, one to a line
 	before     revier.ProjectName // the project the cursor was on when the query began, for when it is cleared
@@ -235,7 +236,7 @@ type Model struct {
 	barTurn      int                              // the page of the bar in view, where a narrow terminal splits its buttons into pages
 	press        *press                           // where the left button went down, while it is down
 	sel          selection                        // the box a drag is selecting
-	copied       int                              // the characters the last selection copied, shown until the next press
+	copied       int                              // the characters the last selection or copy button copied, shown until the next press
 	said         string                           // what the last close del asked for came to, the file a delete removed, a clone that opened nothing being done, or a clone being cancelled; shown until the next press
 	closeNote    heldNote                         // a close's note, held until a survey that started after the close answers
 	// tdeclared is every chord a target of any project declares as itself.

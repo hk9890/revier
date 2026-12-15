@@ -143,6 +143,32 @@ func TestInspectNamesTheSessionAsTheListingDoes(t *testing.T) {
 	}
 }
 
+// The mention is the name as a prompt writes it: bare when it is one word of
+// plain characters, in double quotes when a space or any other character
+// could end it early.
+func TestInspectGivesTheMentionAPromptWrites(t *testing.T) {
+	cases := map[string]string{
+		"revier-a0":      "@revier-a0",
+		"v1.2_fix":       "@v1.2_fix",
+		"release notes":  `@"release notes"`,
+		"Österreich":     `@"Österreich"`,
+		"tasks:review":   `@"tasks:review"`,
+		`fix "auth" bug`: "",
+		"":               "",
+	}
+	for name, want := range cases {
+		p := &claude.Probe{SessionsDir: t.TempDir()}
+		listed, err := json.Marshal([]map[string]any{{"pid": 101, "sessionId": "a", "name": name, "status": "idle"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.SetAgents(agents(string(listed), nil))
+		if got, err := p.Inspect(t.Context(), revier.Panel{PID: 101}); err != nil || got.Mention != want {
+			t.Errorf("Mention of %q = %q, %v; want %q", name, got.Mention, err, want)
+		}
+	}
+}
+
 func TestInspectKeepsTheTitleAsActivity(t *testing.T) {
 	p := &claude.Probe{SessionsDir: t.TempDir()}
 	p.SetAgents(agents(statusJSON, nil))

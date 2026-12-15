@@ -78,6 +78,9 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	m.copied, m.said, m.closeNote, m.agents.top = 0, "", heldNote{}, false
 	if mouse.Button == tea.MouseLeft {
 		m.press = &press{at: *m.cell, over: m.over}
+		if m.over.kind == hoverCopy {
+			m.press.copy = m.copyAt[m.over.index].text
+		}
 	}
 	// The help screen, a log line read in full, the filter screen and the
 	// pause confirm, its plan under the choices on a terminal with no pane,
@@ -234,6 +237,15 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		return m.openProject()
 	case hoverAction:
 		return m.key(pressedKey(agentButtons[m.over.index].press))
+	case hoverCopy:
+		// A refresh between the press and the release can put another
+		// agent, or another value, under the same button: copy only what
+		// was pressed.
+		if m.copyAt[m.over.index].text != p.copy {
+			return m, nil
+		}
+		m.copied = len([]rune(p.copy))
+		return m, copyText(p.copy)
 	case hoverFilter:
 		return m.openFilter()
 	case hoverTags:

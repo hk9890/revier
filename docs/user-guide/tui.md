@@ -225,11 +225,15 @@ Each agent takes two lines:
 
 Type to filter by what the agent does, its project or its worktree. The pane
 shows the agent's [address](agents.md#drive-an-agent-from-a-script), its
-harness, the name its harness gives it, and its terminal. Claude Code's other
-agents send messages to that name. Under them, the pane's Actions line has a
+harness, its name, its conversation id, and its terminal. For a Claude Code
+agent, the Message row gives the name as a prompt writes it, such as
+`@"release notes"`: type it in another Claude Code session to send this agent
+a message. The Session row is the id `claude --resume` takes. A click on the
+copy icon after the address, the message or the session puts it on the
+clipboard. Under them, the pane's Actions line has a
 pause and a close button: a click does what alt+p or alt+q does. The pause
-button is dim, with the reason under it, when a pause would ask the agent
-nothing.
+button is dim when a pause would ask the agent nothing; the confirm it opens
+says why.
 
 ## The popup
 

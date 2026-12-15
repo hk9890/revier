@@ -139,9 +139,13 @@ func (m *Model) syncDetail() {
 	// The agent list's pane scrolls its mirror itself, under a head that
 	// stays (mirror.go).
 	if m.agents.shown {
-		content, at := m.agents.pane(m.surface(), &m.mirror, m.now(), m.detail.Height(), m.agentActions)
+		lit := -1
+		if m.over.kind == hoverCopy {
+			lit = m.over.index
+		}
+		content, at, copies := m.agents.pane(m.surface(), &m.mirror, m.now(), m.detail.Height(), lit, m.agentActions)
 		m.detail.SetContent(content)
-		m.actionsAt = at
+		m.actionsAt, m.copyAt = at, copies
 		m.detail.GotoTop()
 		return
 	}

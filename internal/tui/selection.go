@@ -157,6 +157,7 @@ const dragFrom = 2
 type press struct {
 	at   pointerCell
 	over hovered
+	copy string // the value under a copy button pressed, so a refresh before the release cannot change what it copies
 }
 
 // held is a mouse event while the left button is down. Only the left button
