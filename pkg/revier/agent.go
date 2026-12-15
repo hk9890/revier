@@ -250,9 +250,9 @@ type AgentState struct {
 
 	// Name is what the harness calls the agent, empty when it names none:
 	// Claude Code's session name, the one its peer messages address. A
-	// surface shows it beside revier's address and decides nothing by it,
-	// since a harness need not keep it unique or stable; a search finds the
-	// agent's project by it.
+	// surface shows it where the harness gives no Mention, and decides
+	// nothing by it, since a harness need not keep it unique or stable; a
+	// search finds the agent's project by it.
 	Name string `json:"name,omitempty"`
 
 	// Mention is the agent's name as a prompt of another agent of the same

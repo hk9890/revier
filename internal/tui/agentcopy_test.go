@@ -24,20 +24,29 @@ var copyGlyph = theme.Default().Glyphs.Copy
 // session and gives the mention a prompt writes, in a pane w columns wide.
 func copyWorld(t *testing.T, w int) tui.Model {
 	t.Helper()
+	m, _ := copyWorldProbed(t, w)
+	return m
+}
+
+// copyWorldProbed is copyWorld with the probe, whose state a test changes
+// before the next survey.
+func copyWorldProbed(t *testing.T, w int) (tui.Model, *hosttest.FakeProbe) {
+	t.Helper()
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:demo", "kitty", revier.Panel{ID: "7", Kind: revier.PanelTool, Title: "claude"})
-	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
+	probe := &hosttest.FakeProbe{
 		Harness: "claude", Marker: "claude",
 		State: revier.AgentState{
 			Harness: "claude", Status: revier.StatusIdle, Session: "e198b266-4316-45f8-881f-2ea4aba3b068",
 			Name: "release notes", Mention: `@"release notes"`,
 		},
-	}}}
+	}
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
 	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})
-	return switched(resize(refreshed(t, c, projects, stateWith(t, nil), nil), w, 40))
+	return switched(resize(refreshed(t, c, projects, stateWith(t, nil), nil), w, 40)), probe
 }
 
 // clipboard runs a command and returns what it wrote to the clipboard with
@@ -153,5 +162,21 @@ func TestThePointerLightsTheCopyButtonUnderIt(t *testing.T) {
 	m = motion(m, x-4, y) // onto the address itself
 	if back := drawn(m); back != plain {
 		t.Errorf("the surface with the pointer off the button is not the surface before it:\n%q\n%q", back, plain)
+	}
+}
+
+// A refresh between the press and the release that puts another value under
+// the pressed button copies nothing: the click was on the value it showed.
+func TestACopyButtonCopiesNothingWhenARefreshChangedItsValue(t *testing.T) {
+	m, probe := copyWorldProbed(t, 200)
+	row := "Session  e198b266-4316-45f8-881f-2ea4aba3b068 "
+	x, y := cellOf(t, m, row+copyGlyph)
+	x += len(row)
+	m, _ = update(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	probe.State.Session = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
+	m = survey(m)
+	m, cmd := update(m, tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+	if cmd != nil || strings.Contains(footer(m), "Copied") {
+		t.Errorf("the release copied after the session under the button changed; footer %q", footer(m))
 	}
 }
