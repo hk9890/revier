@@ -174,7 +174,9 @@ to change it:
 
 A project with an agent that waits for you always shows, and so does that
 agent on the agent list, so that the filter never hides what needs you. Its
-name is in italics. The language
+name is in italics. A project that [`revier popup`](#the-popup) opens on
+shows too, until you change the filter, and so does an agent it opens on,
+until you close the agent list. The language
 is in [Filter expressions](configuration.md#filter-expressions).
 
 ## The agent list
