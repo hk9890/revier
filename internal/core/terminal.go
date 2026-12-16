@@ -215,9 +215,10 @@ func landing(inst revier.Instance, recalled []revier.PanelID) (revier.PanelID, b
 //
 // It logs "view opened again over a live instance" at Info with view, ref,
 // target and panel, the one it makes current, "" for none. The view opened a
-// window over an instance that no window of the view showed. The instance's target places that window once, as a launch. A
-// press of a target or of a tab, a restore, and an agent or shell tab opened
-// with the focus pass that place. An agent focus, a focus of a ref and a
+// window over an instance that no window of the view showed. The instance's
+// target places that window once, as a launch. A press of a target or of a
+// tab, a restore, and an agent or shell tab opened with the focus pass that
+// place. An agent focus, a focus of a ref and a
 // surface raise (RaiseSelf) pass none, and nothing is placed. The window host
 // must then list the window within PlaceWait (placeShown).
 func (c *Core) shownAgain(ctx context.Context, inst revier.Instance, name revier.TargetName, place string, recalled []revier.PanelID) (revier.TargetRef, error) {

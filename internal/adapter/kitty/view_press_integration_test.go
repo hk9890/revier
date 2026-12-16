@@ -259,9 +259,9 @@ func (attachingRuntime) AttachPanel(panel revier.PanelID) ([]string, error) {
 }
 
 // A press on a workspace whose kitty windows were closed opens them again,
-// and ends with the active tab current, as the launch left it: each window
-// the view draws takes the keyboard, so without the core's focus the last
-// tab would be.
+// and with no focus recorded, as no watcher runs here, ends with the active
+// tab current: each window the view draws takes the keyboard, so without the
+// core's focus the last tab would be.
 func TestAWindowOpenedAgainHasTheActiveTabCurrent(t *testing.T) {
 	rt := attachingRuntime{hosttest.NewRuntime("hc")}
 	k := played(t)

@@ -207,12 +207,12 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 
 // showRunning has a view that opens windows of its own show the instance of a
 // target the restore found running, as a press would: a view closed since
-// the save comes back over the live terminals with its own tab current, and
-// starts nothing. The window host does not raise it, as no step of a restore
-// is raised. A tab's instance is the one it is
-// inside. What fails is a WARN "restore: show a running target" with
+// the save comes back over the live terminals on the panel that had the
+// focus last, else its own tab, and starts nothing. The window host does not
+// raise it, as no step of a restore is raised. A tab's instance is the one it
+// is inside. What fails is a WARN "restore: show a running target" with
 // project, target and err: the runtime did not list, or the view's window
-// did not open over it again, or its own tab did not become current. For a
+// did not open over it again, or that panel did not become current. For a
 // tab, target is the target the tab is inside. The target runs, and the next
 // press shows it.
 func (c *Core) showRunning(ctx context.Context, p Project, name revier.TargetName) {

@@ -92,7 +92,8 @@ func TestAnAgentPastTheLayoutOpensBeforeTheViewDrawsTheWorkspace(t *testing.T) {
 
 // A view closed by hand ends no program: the next press finds the instance
 // running, opens a window over its tabs, and starts nothing. The window ends
-// with the active tab current, as a launch's does, not the last tab it drew.
+// on the active tab, which had the focus last after the launch, not on the
+// last tab it drew.
 func TestAPressOnAnInstanceNoViewShowsOpensAViewAndStartsNothing(t *testing.T) {
 	c, rt, view := viewed()
 	p := prepared(t, viewedProject())
@@ -158,7 +159,7 @@ func TestARestoreShowsARunningWorkspaceNoViewShows(t *testing.T) {
 		t.Errorf("view shows %v, want every live panel", shown)
 	}
 	if cur, _ := view.FocusedPanel(t.Context(), res.Ref); cur != rt.Tabs[0].Panel {
-		t.Errorf("current panel %s, want the active agent tab's %s, as a press opens the window again", cur, rt.Tabs[0].Panel)
+		t.Errorf("current panel %s, want the active agent tab's %s, which had the focus last", cur, rt.Tabs[0].Panel)
 	}
 }
 

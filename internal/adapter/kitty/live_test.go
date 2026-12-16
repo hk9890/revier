@@ -1,7 +1,8 @@
 //go:build live
 
 // Layer L4: the kitten the host runs is a real process, a script first on
-// PATH, and so are kitty and systemd-run. No kitty runs.
+// PATH, and so are kitty and systemd-run; python3 runs the focus watcher. No
+// kitty runs.
 package kitty_test
 
 import (
