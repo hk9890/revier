@@ -178,8 +178,8 @@ func TestAnAgentWithNoTitleShowsWhatItSaidLast(t *testing.T) {
 // The working agents come first, by project, then the agents at rest,
 // blocked or idle, as one group, then the unknown. In the group a
 // warm cache goes first, the soonest to go cold first; then a cold cache, and
-// then no cache, each the latest to speak first. The list opens on the agent
-// whose cache goes cold soonest.
+// then no cache, each the latest to speak first. With no done agent, the list
+// opens on the agent whose cache goes cold soonest.
 func TestTheAgentListIsOrderedByStateAndThenByTheCache(t *testing.T) {
 	now := time.Now()
 	m, _, _ := listedWorld(t, 140, 40,
@@ -353,9 +353,9 @@ func TestTheAgentListOpensOnTheDoneAgentWhoseCacheGoesColdSoonest(t *testing.T) 
 	}
 }
 
-// The agent list opens on the first agent that asked for the user or is at
-// rest, passing over the working ones above it, and on the first row when
-// every agent works.
+// With no done agent, the agent list opens on the first agent that asked for
+// the user or is at rest, passing over the working ones above it, and on the
+// first row when every agent works.
 func TestTheAgentListOpensPastTheWorkingAgents(t *testing.T) {
 	now := time.Now()
 	m, _, _ := listedWorld(t, 140, 30,
@@ -395,8 +395,8 @@ func TestTheAgentListChoosesItsRowUntilTheAnswer(t *testing.T) {
 }
 
 // A row the list opens on far down it keeps the rows after it in view as far
-// as the screen allows, rather than standing alone on the last line: the
-// other agents at rest are under it.
+// as the screen allows, rather than standing alone on the last line: with no
+// done agent, the other agents at rest are under it.
 func TestTheAgentListPlacesTheRowItOpensOn(t *testing.T) {
 	now := time.Now()
 	var agents []listed
@@ -419,8 +419,8 @@ func TestTheAgentListPlacesTheRowItOpensOn(t *testing.T) {
 	}
 }
 
-// The agent list opens on the first agent that asks or rests every time, the
-// project list keeps its cursor and its query across the switch, and a raise
+// With no done agent, the agent list opens on the first agent that asks or
+// rests every time, the project list keeps its cursor and its query across the switch, and a raise
 // of the popup opens on the projects.
 func TestTheSwitchKeepsTheProjectListAndTheRaiseOpensOnIt(t *testing.T) {
 	now := time.Now()
