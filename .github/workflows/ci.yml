@@ -48,8 +48,8 @@ jobs:
       # linux-x86_64 entry of the release's manifest.json on releases.herdr.dev.
       - name: Install hc
         env:
-          HC_VERSION: 0.1.21
-          HC_SHA256: 78424755c10a40dde38a0bdb55c20ac19706e9ae05ed68fc2acf1fcff0d941c1
+          HC_VERSION: 0.1.23
+          HC_SHA256: c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
         run: |
           mkdir -p "$RUNNER_TEMP/hc"
           curl -fsSL -o "$RUNNER_TEMP/hc.tar.gz" "https://releases.herdr.dev/core/$HC_VERSION/herdr-core-linux-x86_64.tar.gz"
