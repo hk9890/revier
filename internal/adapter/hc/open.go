@@ -37,7 +37,8 @@ import (
 //
 // A terminal has no parent, so it outlives the terminal revier runs in, and
 // is not kept: a kept terminal hc brings back after a reboot is a bare shell
-// under the agent's labels. A panel's own command ends
+// under the agent's labels, unless its program told hc how to resume it
+// (OSC 7577). A panel's own command ends
 // to a finished terminal, so the window that shows it can show what it left,
 // as the kitty runtime holds it; a shell is removed when it exits.
 // Instances lists live terminals and held ones alone, so an instance whose
