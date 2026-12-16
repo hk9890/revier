@@ -198,6 +198,7 @@ type Model struct {
 	placing      bool                             // the cursor was put on the starting project; the next body sync places the list around it
 	popup        bool                             // the surface is the popup: Esc or the desktop hides it, and the next press raises it
 	switchSocket net.Listener                     // the popup's socket, where the second press of the desktop's key arrives; nil for none
+	pick         popupPick                        // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
 	endHung      func()                           // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
 	curtain      curtainArgv                      // the launch of a curtain a full shutdown or a restore runs under; nil for none
 	curtainLift  time.Duration                    // how long the curtains show a walk that went well; a test shortens it
@@ -524,16 +525,18 @@ func (m Model) Init() tea.Cmd {
 // its socket.
 type switchMsg struct{}
 
-// awaitSwitch waits for the next press on the popup's socket. Nil with no
-// socket; nothing comes once the socket is closed. A socket that fails is
-// closed, so the next press finds no surface on it and raises the popup.
+// awaitSwitch waits for the next press on the popup's socket: the switch, or
+// a pick (pickMsg). Nil with no socket; nothing comes once the socket is
+// closed. A socket that fails is closed, so the next press finds no surface
+// on it and raises the popup.
 func (m Model) awaitSwitch() tea.Cmd {
 	ln := m.switchSocket
 	if ln == nil {
 		return nil
 	}
 	return func() tea.Msg {
-		if err := popupswitch.Await(ln); err != nil {
+		press, err := popupswitch.Await(ln)
+		if err != nil {
 			if !errors.Is(err, net.ErrClosed) {
 				// Logs "popup: switch socket" at Warn with err.
 				slog.Warn("popup: switch socket", "err", err)
@@ -541,7 +544,7 @@ func (m Model) awaitSwitch() tea.Cmd {
 			}
 			return nil
 		}
-		return switchMsg{}
+		return socketMsg(press)
 	}
 }
 
@@ -841,6 +844,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Mod: tea.ModAlt})
 		return next, tea.Batch(cmd, m.awaitSwitch())
 	}
+	// A press of the user's drops a pick still waiting: the cursor is theirs.
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.MouseClickMsg:
+		m.pick = popupPick{}
+	}
 	if csi, ok := msg.(uv.UnknownCsiEvent); ok {
 		m.consoleF = csi == consoleF
 		return m, nil
@@ -998,7 +1006,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// written by another process.
 		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
 		m.local, m.surveyed = msg.report, true
+		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
+			m.pick.surveyed = true
+		}
 		m.show()
+		picked := m.takePick()
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
 		}
@@ -1027,7 +1039,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, tea.Batch(seen, m.nextTick())
 		}
-		cmds := []tea.Cmd{seen}
+		cmds := []tea.Cmd{seen, picked}
 		now := m.now()
 		for _, host := range m.linkedHosts() {
 			if !slices.Contains(m.polling, host) && m.due(host, now) {
@@ -1062,7 +1074,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.show()
-		return m, tea.Batch(m.observe(&msg.answers), m.startSpin())
+		return m, tea.Batch(m.observe(&msg.answers), m.startSpin(), m.takePick())
 	case recoveredMsg:
 		m.takeRecovered(msg)
 		return m, nil
@@ -1097,6 +1109,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.placing = m.selectName(msg.name)
 		}
 		return m, nil
+	case pickMsg:
+		// A pick replaces any pick before it. A popup on the screen shows it
+		// at once, or once a survey holds it; a hidden one at its raise. The
+		// wait for the next press goes on.
+		m = m.WithPick(msg.pick)
+		cmd := m.takePick()
+		return m, tea.Batch(cmd, m.awaitSwitch())
 	case hiddenMsg:
 		if msg.err != nil && msg.went {
 			// The go landed; the popup stays where it is, with its query and
@@ -1134,7 +1153,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// before. A chain still running while hidden goes on by itself.
 		if m.hidden {
 			// The surface opens on the projects, a raise included: the press
-			// that raises it is the one that opened it. A
+			// that raises it is the one that opened it. A press that picked
+			// an agent or a project opens on it, below (takePick). A
 			// delete, or a close a del planned, still asked from before the
 			// hide is not asked again, nor once a plan still out lands.
 			m.hidden, m.agents.shown = false, false
@@ -1154,7 +1174,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.chain++
 				m.idle = true
 			}
-			return m, m.reloadFiles()
+			// A pick the press told the popup before the raise is shown over
+			// what the raise cleared.
+			return m, tea.Batch(m.reloadFiles(), m.takePick())
 		}
 		if !refocused {
 			return m, nil
@@ -1200,11 +1222,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			slog.Warn("reload on raise", "err", msg.err)
 		}
 		status := m.retakeStatuses(statuses)
+		// A read that failed is a read too: the pick waits for no other.
+		m.pick.read = !m.pick.IsZero()
+		picked := m.takePick()
 		if m.idle {
 			m.idle = false
-			return m, tea.Batch(m.surveyNow(), status)
+			return m, tea.Batch(m.surveyNow(), status, picked)
 		}
-		return m, status
+		return m, tea.Batch(status, picked)
 	case statusBeatMsg:
 		return m, m.beat()
 	case statusMsg:

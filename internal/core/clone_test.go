@@ -27,6 +27,7 @@ func configured(t *testing.T) *core.Core {
 		Self:        func(revier.Panel) bool { return false },
 		Run:         func(context.Context, []string, string) error { return nil },
 		SwitchPopup: func(context.Context) error { return nil },
+		PickPopup:   func(context.Context, core.PopupPick) error { return nil },
 		Machine:     "laptop",
 		Remotes:     map[string]revier.Remote{"buildbox": hosttest.NewRemote("buildbox")},
 		NewRemote:   func(host string) revier.Remote { return hosttest.NewRemote(host) },

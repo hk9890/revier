@@ -239,7 +239,7 @@ says why.
 ## The popup
 
 ```
-revier popup
+revier popup [--agent <session|address> | -p <project>]
 ```
 
 `revier popup` opens the TUI in its own kitty window, or raises the one that
@@ -250,6 +250,14 @@ kitty, and GNOME with the Window Control extension. See
 [integrations/gnome.md](integrations/gnome.md).
 
 - The popup opens on the project of the window that had the focus.
+- To open it on one agent, pass `--agent` with the session the agent's
+  conversation holds or the agent's address, for example
+  `revier popup --agent shop:home:245`. The popup opens the agent list on
+  that agent, also when it was open or hidden. To open it on a project, pass
+  `-p shop`. A link that stands for an agent, such as one in the agent's
+  status line, uses this. A session or an address that names no agent is
+  said in the footer; a project, address or session that cannot exist is
+  refused before the popup opens.
 - The popup holds the TUI alone and has no title bar. Of kitty's keys, only
   copy (ctrl+shift+c) and paste (ctrl+shift+v or ctrl+v) work in it: every
   other kitty key, revier's and your own included, does nothing there.

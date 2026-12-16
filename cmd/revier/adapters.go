@@ -345,7 +345,7 @@ func popupRules(win revier.WindowController) revier.WindowRules {
 
 func newCore(cfg *config.Config, rt revier.Runtime, view revier.View, win revier.WindowController) *core.Core {
 	all, status := probes(cfg)
-	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, SwitchPopup: switchPopup, Probes: all, StatusProbe: status, NewRemote: sshRemote}
+	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, SwitchPopup: switchPopup, PickPopup: pickPopup, Probes: all, StatusProbe: status, NewRemote: sshRemote}
 }
 
 // switchPopup tells the popup's surface to switch its list, over the socket
@@ -356,6 +356,16 @@ func switchPopup(ctx context.Context) error {
 		return err
 	}
 	return popupswitch.Switch(ctx, path)
+}
+
+// pickPopup tells the popup's surface what a press picked, over the socket
+// it listens on.
+func pickPopup(ctx context.Context, pick core.PopupPick) error {
+	path, err := popupswitch.Path()
+	if err != nil {
+		return err
+	}
+	return popupswitch.Pick(ctx, path, popupswitch.Press{Agent: pick.Agent, Project: string(pick.Project)})
 }
 
 // servedProcesses lists what `revier agent exec` started here for a terminal

@@ -35,7 +35,7 @@ func startedInRemovedWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(worktree)
-	if start, _ := tuiStart(tuiApp(project)); start != "demo" {
+	if start, _, _ := tuiStart(tuiApp(project)); start != "demo" {
 		t.Fatalf("start = %q, want demo", start)
 	}
 	if err := os.Remove(worktree); err != nil {

@@ -90,6 +90,12 @@ func refreshed(t *testing.T, c *core.Core, projects []core.Project, root string,
 	return survey(m)
 }
 
+// popupOf is the popup over projects and the state record under root, not yet
+// surveyed: a popup's survey can take a minimized window as a hide.
+func popupOf(c *core.Core, projects []core.Project, root string) tui.Model {
+	return tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
+}
+
 // survey applies one whole refresh: the survey of this machine, then what
 // the linked hosts say.
 func survey(m tui.Model) tui.Model {
@@ -544,9 +550,10 @@ type listed struct {
 	at      time.Time
 	dir     string
 	screen  string
-	name    string    // what the harness calls it
-	tokens  int       // the tokens its conversation holds, with a cache warm for an hour after at
-	cache   time.Time // when its prompt cache goes cold, in place of the hour after at
+	name    string           // what the harness calls it
+	tokens  int              // the tokens its conversation holds, with a cache warm for an hour after at
+	cache   time.Time        // when its prompt cache goes cold, in place of the hour after at
+	session revier.SessionID // the conversation it holds
 }
 
 // listedWorld is listedSurface with the agent list in view and its asks
@@ -573,7 +580,7 @@ func listedSurface(t *testing.T, width, height int, agents ...listed) (tui.Model
 		marker := fmt.Sprintf("agent-%d.", i) // the dot keeps agent-1 from matching agent-12
 		id := revier.PanelID(fmt.Sprint(i + 1))
 		p := hosttest.NewDetailedProbe("claude", marker)
-		p.State = revier.AgentState{Harness: "claude", Status: a.status, Activity: a.on, Dir: a.dir, Name: a.name}
+		p.State = revier.AgentState{Harness: "claude", Status: a.status, Activity: a.on, Dir: a.dir, Name: a.name, Session: a.session}
 		said := revier.AgentDetail{Message: a.said, At: a.at}
 		if a.tokens != 0 {
 			said.Context, said.CacheUntil = a.tokens, a.at.Add(time.Hour)

@@ -447,12 +447,6 @@ func agentsPopup(t *testing.T, minimized bool) (tui.Model, *hosttest.Fake, *core
 	return m, wm, c
 }
 
-// popupOf is the popup over projects and the state record under root, not yet
-// surveyed: a popup's survey can take a minimized window as a hide.
-func popupOf(c *core.Core, projects []core.Project, root string) tui.Model {
-	return tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
-}
-
 // raisedByKey is the press of the popup's key, `revier popup`, and the focus
 // its raise gives the popup.
 func raisedByKey(t *testing.T, m tui.Model, c *core.Core) tui.Model {

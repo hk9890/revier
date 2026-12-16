@@ -23,7 +23,7 @@ func cmdGo(ctx context.Context, a *app, args []string) error {
 	}
 	p, err := a.resolveProject(ctx, *project)
 	if errors.Is(err, core.ErrNoProject) && *picker {
-		return cmdPopup(ctx, a)
+		return cmdPopup(ctx, a, core.PopupPick{})
 	}
 	if err != nil {
 		return err

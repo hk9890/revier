@@ -84,6 +84,11 @@ type Core struct {
 	// supplies it; nil leaves the second press the raise of the popup.
 	SwitchPopup func(ctx context.Context) error
 
+	// PickPopup tells the popup's surface what a press picked (PopupPick),
+	// over the same socket as SwitchPopup, and fails when no surface
+	// listens. Nil leaves a press that picks the raise of the popup alone.
+	PickPopup func(ctx context.Context, pick PopupPick) error
+
 	// Machine is this machine's name, as `uname -n` prints it: the first half
 	// of the tag a link's panel gives what it starts on a host. Empty reads
 	// it from the kernel.
@@ -177,6 +182,7 @@ func (c *Core) clone() *Core {
 		Self:          c.Self,
 		Run:           c.Run,
 		SwitchPopup:   c.SwitchPopup,
+		PickPopup:     c.PickPopup,
 		Machine:       c.Machine,
 		Remotes:       maps.Clone(c.Remotes),
 		NewRemote:     c.NewRemote,

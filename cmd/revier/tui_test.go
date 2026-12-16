@@ -35,7 +35,7 @@ func TestTUIStartOpensOnItsDirectoryThenLeavesForHome(t *testing.T) {
 	}
 	t.Chdir(worktree)
 
-	start, popup := tuiStart(tuiApp(project))
+	start, popup, _ := tuiStart(tuiApp(project))
 	if start != "demo" || popup {
 		t.Errorf("start = %q, popup = %v; want demo, false", start, popup)
 	}
@@ -50,14 +50,17 @@ func TestTUIStartInThePopupLeavesForHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv(core.PopupEnv, "demo")
+	t.Setenv(core.PopupAgentEnv, "demo:home:245")
 	t.Chdir(t.TempDir())
 
-	start, popup := tuiStart(tuiApp(t.TempDir()))
-	if start != "demo" || !popup {
-		t.Errorf("start = %q, popup = %v; want demo, true", start, popup)
+	start, popup, pick := tuiStart(tuiApp(t.TempDir()))
+	if start != "demo" || !popup || pick != (core.PopupPick{Agent: "demo:home:245"}) {
+		t.Errorf("start = %q, popup = %v, pick = %+v; want demo, true and the agent", start, popup, pick)
 	}
-	if _, set := os.LookupEnv(core.PopupEnv); set {
-		t.Errorf("%s is still set, so what the popup launches takes itself for the popup", core.PopupEnv)
+	for _, name := range []string{core.PopupEnv, core.PopupAgentEnv} {
+		if _, set := os.LookupEnv(name); set {
+			t.Errorf("%s is still set, so what the popup launches takes itself for the popup", name)
+		}
 	}
 	if got := cwd(t); got != resolved(t, home) {
 		t.Errorf("cwd = %s, want the home directory %s", got, home)

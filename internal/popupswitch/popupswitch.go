@@ -4,7 +4,9 @@
 // second press reaches the surface here, whatever runtime runs the popup.
 //
 // The socket is a file in the runtime directory, which only the user can
-// enter. One line, "switch", is the whole of what a press says.
+// enter. One line is the whole of what a press says: "switch", or a pick of
+// what the popup opens on, "agent <session-or-address>" or
+// "project <name>".
 package popupswitch
 
 import (
@@ -23,6 +25,19 @@ import (
 
 // message is what a press writes, and what the surface switches on.
 const message = "switch"
+
+// The words that start a pick's line, before the value it picks.
+const (
+	agentWord   = "agent"
+	projectWord = "project"
+)
+
+// Press is what one press said: the switch when it is zero, else the agent
+// or the project it picks.
+type Press struct {
+	Agent   string
+	Project string
+}
 
 // readWait bounds how long the surface waits for the line of a press that
 // connected: a client that connects and says nothing must not keep the next
@@ -57,28 +72,72 @@ func Listen(path string) (*net.UnixListener, error) {
 	return ln, nil
 }
 
-// Await waits for the next press on ln, and returns once one said switch.
-// A connection that says anything else, or nothing, is dropped and the wait
-// goes on. It returns the listener's error once ln is closed.
-func Await(ln net.Listener) error {
+// Await waits for the next press on ln, and returns what it said once one
+// said switch or a pick. A connection that says anything else, or nothing,
+// is dropped and the wait goes on. It returns the listener's error once ln is
+// closed.
+func Await(ln net.Listener) (Press, error) {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
-			return err
+			return Press{}, err
 		}
 		_ = conn.SetReadDeadline(time.Now().Add(readWait))
 		line, _ := bufio.NewReader(conn).ReadString('\n')
 		_ = conn.Close()
-		if strings.TrimSpace(line) == message {
-			return nil
+		if press, ok := parse(strings.TrimSpace(line)); ok {
+			return press, nil
 		}
 	}
+}
+
+// parse reads one press's line, and reports whether it said anything the
+// surface takes.
+func parse(line string) (Press, bool) {
+	if line == message {
+		return Press{}, true
+	}
+	word, value, _ := strings.Cut(line, " ")
+	switch {
+	case value == "":
+		return Press{}, false
+	case word == agentWord:
+		return Press{Agent: value}, true
+	case word == projectWord:
+		return Press{Project: value}, true
+	}
+	return Press{}, false
 }
 
 // Switch tells the surface that listens at path to switch its list. It fails
 // when none listens there: a popup that an older revier started, or one that
 // found no runtime directory.
 func Switch(ctx context.Context, path string) error {
+	return say(ctx, path, message)
+}
+
+// Pick tells the surface that listens at path what to open on: the agent or
+// the project press names, one of the two. It fails as Switch does, and
+// refuses a press that names neither or both, or whose value holds a line
+// break. A popup an older revier started drops the line it does not know.
+func Pick(ctx context.Context, path string, press Press) error {
+	var line string
+	switch {
+	case (press.Agent == "") == (press.Project == ""):
+		return errors.New("popup switch: a pick names an agent or a project")
+	case press.Agent != "":
+		line = agentWord + " " + press.Agent
+	default:
+		line = projectWord + " " + press.Project
+	}
+	if strings.ContainsAny(line, "\r\n") {
+		return fmt.Errorf("popup switch: %q holds a line break", line)
+	}
+	return say(ctx, path, line)
+}
+
+// say writes one line to the surface that listens at path.
+func say(ctx context.Context, path, line string) error {
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "unix", path)
 	if err != nil {
@@ -88,7 +147,7 @@ func Switch(ctx context.Context, path string) error {
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetWriteDeadline(deadline)
 	}
-	if _, err := conn.Write([]byte(message + "\n")); err != nil {
+	if _, err := conn.Write([]byte(line + "\n")); err != nil {
 		return fmt.Errorf("popup switch: %w", err)
 	}
 	return nil

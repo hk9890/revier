@@ -27,7 +27,8 @@ import (
 // one row each, in listedOrder. The project list answers
 // "which project", and this one "which agent", which is the question when
 // thirty of them run across ten projects. The key that opens the surface
-// switches between the two, and the surface always opens on the projects.
+// switches between the two, and the surface opens on the projects, unless
+// `revier popup` picked an agent (popuppick.go).
 //
 // A row is the agent's state, what it is on, and how long ago it spoke, over
 // its project and the directory it works in, and the tokens and the cache of
@@ -237,6 +238,7 @@ type agentList struct {
 	query  textinput.Model // its query, with its own cursor
 	filter string          // that query, held here so a refresh can re-apply it
 	top    bool            // it opened and the user has not acted on it: every reload puts the cursor on the row it opens on
+	keep   []listedKey     // the rows a pick of `revier popup` named, listed whatever the filter says until the list closes
 	place  bool            // the list chose the cursor's row; the next body sync places the list around it
 }
 
@@ -483,15 +485,16 @@ func latestFirst(a, b time.Time) int {
 	return b.Compare(a)
 }
 
-// agentItems is every agent of the projects the filter selects, and every
-// agent that waits for the user in the others, as the agent list orders them
-// (listedOrder).
-func agentItems(views []revier.ProjectView, filter core.Filter, details map[agentKey]revier.AgentDetail, now time.Time) []list.Item {
+// agentItems is every agent of the projects the filter selects, every agent
+// that waits for the user in the others, and every row keep names, as the
+// agent list orders them (listedOrder).
+func agentItems(views []revier.ProjectView, filter core.Filter, keep []listedKey, details map[agentKey]revier.AgentDetail, now time.Time) []list.Item {
 	var items []agentItem
 	for _, v := range views {
 		outside := !filter.Holds(v.Project.Tags)
 		for _, a := range v.Agents {
-			if outside && !a.State.Status.WaitsForYou() {
+			kept := slices.Contains(keep, listedKey{project: v.Project.Name, agent: keyOf(a)})
+			if outside && !a.State.Status.WaitsForYou() && !kept {
 				continue
 			}
 			it := newAgentItem(a, v.Project, details[keyOf(a)], now)
@@ -532,7 +535,7 @@ func shortAgo(now, t time.Time) string {
 // project that closed does.
 func (m *Model) reloadAgents() {
 	if m.agents.shown {
-		m.agents.reload(agentItems(m.views, m.tagFilter, m.pane.said(), m.now()))
+		m.agents.reload(agentItems(m.views, m.tagFilter, m.agents.keep, m.pane.said(), m.now()))
 	}
 }
 
@@ -623,7 +626,7 @@ func (m Model) switchList() (tea.Model, tea.Cmd) {
 	m.err = nil
 	m.pane.restartBound()
 	m.toList()
-	m.agents.shown = !m.agents.shown
+	m.agents.shown, m.agents.keep = !m.agents.shown, nil
 	if !m.agents.shown {
 		return m, nil
 	}

@@ -29,7 +29,7 @@ func TestTheAgentListFiltersAndHandsBackWithNoRootModel(t *testing.T) {
 	th := theme.Default()
 	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), list: 60, pane: 40, page: 5}
 	al := newAgentScreen(th)
-	al.reload(agentItems(views, core.Filter{}, nil, time.Now()))
+	al.reload(agentItems(views, core.Filter{}, nil, nil, time.Now()))
 	if it, ok := al.selected(); !ok || it.project.Name != "alpha" {
 		t.Fatalf("selected = %+v, want the working agent, which the list puts first", it)
 	}
@@ -81,5 +81,29 @@ func TestTheAgeColumnChangesUnitAtEachBoundary(t *testing.T) {
 	}
 	if got := shortAgo(now, time.Time{}); got != "" {
 		t.Errorf("shortAgo(zero) = %q, want no age", got)
+	}
+}
+
+// A row a pick named is listed whatever the filter says, as the project the
+// surface starts on is; the project's other agents at rest stay out.
+func TestTheAgentListKeepsTheRowAPickNamed(t *testing.T) {
+	agent := func(id, activity string) revier.AgentView {
+		return revier.AgentView{
+			Ref: revier.TargetRef{Host: "rt", ID: id}, Panel: "1",
+			State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Activity: activity},
+		}
+	}
+	picked, other := agent("1", "picked"), agent("2", "other")
+	views := []revier.ProjectView{{Project: revier.Project{Name: "hidden", Tags: map[string]string{"type": "private"}}, Agents: []revier.AgentView{picked, other}}}
+	filter, err := core.ParseFilter("type=work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if items := agentItems(views, filter, nil, nil, time.Now()); len(items) != 0 {
+		t.Fatalf("rows = %d with no pick, want the filter to hide both", len(items))
+	}
+	items := agentItems(views, filter, []listedKey{{project: "hidden", agent: keyOf(picked)}}, nil, time.Now())
+	if len(items) != 1 || items[0].(agentItem).text != "picked" {
+		t.Errorf("rows = %+v, want the picked agent alone", items)
 	}
 }

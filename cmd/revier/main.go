@@ -71,7 +71,10 @@ usage:
                                 run-or-raise a target, or run its command;
                                 pressing it again returns home; --picker opens
                                 the popup when no project resolves
-  revier popup                  the TUI in a kitty window of its own, or the one open
+  revier popup [--agent <session|address> | -p name]
+                                the TUI in a kitty window of its own, or the one
+                                open; --agent opens it on the agent that holds
+                                the session or has the address, -p on a project
   revier run <action> [-p name] run a configured action in the project
   revier attach [-p name]       bind the focused window to a project
   revier status [-p name]       which project this directory resolves to
@@ -449,10 +452,11 @@ func run(out io.Writer, args []string) error {
 		return cmdGo(ctx, a, args)
 	case "popup":
 		// Refused before the launch: an argument must not open a window.
-		if len(args) != 0 {
-			return fmt.Errorf("usage: revier popup")
+		pick, err := popupPick(a, args)
+		if err != nil {
+			return err
 		}
-		return cmdPopup(ctx, a)
+		return cmdPopup(ctx, a, pick)
 	case "run":
 		return cmdRun(ctx, a, args)
 	case "attach":

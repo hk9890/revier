@@ -24,7 +24,7 @@ func TestThePopupListensWhereThePressSendsTheSwitch(t *testing.T) {
 	if err := c.SwitchPopup(t.Context()); err != nil {
 		t.Fatalf("SwitchPopup: %v", err)
 	}
-	if err := popupswitch.Await(ln); err != nil {
+	if _, err := popupswitch.Await(ln); err != nil {
 		t.Fatalf("Await: %v", err)
 	}
 	_ = ln.Close()
@@ -51,7 +51,7 @@ func TestThePopupHasNoSocketWithoutARuntimeDirectory(t *testing.T) {
 // With none resolved the marker is still set, empty, since being set is what
 // makes the surface the popup.
 func TestPopupArgvMarksTheSurfaceWithItsProject(t *testing.T) {
-	argv := popupArgv("/usr/bin/revier", "demo", "")
+	argv := popupArgv("/usr/bin/revier", "demo", "", "")
 	want := []string{"kitty", "--class", core.PopupClass, "--title", "revier",
 		"-o", "remember_window_size=no",
 		"-o", "hide_window_decorations=yes",
@@ -64,7 +64,7 @@ func TestPopupArgvMarksTheSurfaceWithItsProject(t *testing.T) {
 	if !slices.Equal(argv, want) {
 		t.Errorf("argv = %q, want %q", argv, want)
 	}
-	if argv := popupArgv("/usr/bin/revier", "", ""); !slices.Contains(argv, core.PopupEnv+"=") {
+	if argv := popupArgv("/usr/bin/revier", "", "", ""); !slices.Contains(argv, core.PopupEnv+"=") {
 		t.Errorf("argv with no project = %q, want the marker set and empty", argv)
 	}
 }
@@ -75,7 +75,7 @@ func TestPopupArgvMarksTheSurfaceWithItsProject(t *testing.T) {
 // remote control on a socket it names could be open to every user. The
 // options are before -e: what follows -e is the surface's command.
 func TestPopupArgvPutsThePopupOnASocketFile(t *testing.T) {
-	argv := popupArgv("/usr/bin/revier", "demo", "unix:/run/user/1000/kitty-{kitty_pid}")
+	argv := popupArgv("/usr/bin/revier", "demo", "", "unix:/run/user/1000/kitty-{kitty_pid}")
 	i := slices.Index(argv, "--listen-on")
 	if i < 0 || argv[i+1] != "unix:/run/user/1000/kitty-{kitty_pid}" || i > slices.Index(argv, "-e") {
 		t.Errorf("argv = %q, want --listen-on with the socket file, before -e", argv)
@@ -83,7 +83,35 @@ func TestPopupArgvPutsThePopupOnASocketFile(t *testing.T) {
 	if j := slices.Index(argv, "allow_remote_control=socket-only"); j < 0 || j > slices.Index(argv, "-e") {
 		t.Errorf("argv = %q, want remote control on for the socket file, before -e", argv)
 	}
-	if argv := popupArgv("/usr/bin/revier", "demo", ""); slices.Contains(argv, "allow_remote_control=socket-only") {
+	if argv := popupArgv("/usr/bin/revier", "demo", "", ""); slices.Contains(argv, "allow_remote_control=socket-only") {
 		t.Errorf("argv with no socket file = %q, want remote control left to kitty.conf", argv)
+	}
+}
+
+// A pick of an agent goes to the surface in a variable of its own, beside
+// the project's, on the surface's command alone.
+func TestPopupArgvCarriesTheAgentPicked(t *testing.T) {
+	argv := popupArgv("/usr/bin/revier", "demo", "demo:home:245", "")
+	tail := argv[slices.Index(argv, "-e")+1:]
+	want := []string{"env", core.PopupEnv + "=demo", core.PopupAgentEnv + "=demo:home:245", "/usr/bin/revier"}
+	if !slices.Equal(tail, want) {
+		t.Errorf("surface command = %q, want %q", tail, want)
+	}
+}
+
+// The press that picks reaches the popup's surface where it listens, whole.
+func TestThePopupListensWhereThePressSendsAPick(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	ln := listenForSwitch()
+	if ln == nil {
+		t.Fatal("listenForSwitch: no socket in a runtime directory")
+	}
+	defer func() { _ = ln.Close() }()
+	c := newCore(&config.Config{}, nil, nil, nil)
+	if err := c.PickPopup(t.Context(), core.PopupPick{Project: "demo"}); err != nil {
+		t.Fatalf("PickPopup: %v", err)
+	}
+	if press, err := popupswitch.Await(ln); err != nil || press != (popupswitch.Press{Project: "demo"}) {
+		t.Fatalf("Await = %+v, %v; want the project", press, err)
 	}
 }

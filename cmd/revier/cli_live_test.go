@@ -214,11 +214,28 @@ func TestNoProjectWithPickerOpensThePopup(t *testing.T) {
 }
 
 // An argument is refused before anything is launched, so a stray word does
-// not open a window.
+// not open a window. So is a pick that can name nothing: kitty, first on
+// PATH here, would leave a file had a launch reached it.
 func TestPopupRefusesArguments(t *testing.T) {
 	scratch(t)
+	launched := filepath.Join(t.TempDir(), "launched")
+	onPath(t, "kitty", "touch "+launched)
 	if err := run(io.Discard, []string{"popup", "extra"}); err == nil || !strings.Contains(err.Error(), "usage: revier popup") {
 		t.Errorf("err = %v, want the usage", err)
+	}
+	for _, args := range [][]string{
+		{"popup", "--agent", ""},
+		{"popup", "--agent", "a session; rm -rf ~"},
+		{"popup", "--agent", "nope:home:1"},
+		{"popup", "-p", "nope"},
+		{"popup", "--agent", "57a21de0", "-p", "nope"},
+	} {
+		if err := run(io.Discard, args); err == nil {
+			t.Errorf("%q: no error, want the pick refused", args)
+		}
+	}
+	if _, err := os.Stat(launched); err == nil {
+		t.Error("a refused popup launched kitty")
 	}
 }
 
