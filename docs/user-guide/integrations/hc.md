@@ -8,7 +8,7 @@ and shows your workspaces.
 
 ## What you need
 
-- hc 0.1.21 on your PATH as `herdr-core`, or as an `hc` that links to
+- hc 0.1.23 on your PATH as `herdr-core`, or as an `hc` that links to
   `herdr-core`, as hc's install makes it. revier takes no other `hc`,
   because `hc` can also be Holochain's CLI. If you set `socket` in hc's
   `config.toml`, set `HC_SOCKET` to the same path for revier.

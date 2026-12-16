@@ -3,7 +3,7 @@
   "jsonrpc": "2.0",
   "result": {
     "core": {
-      "id": "750423e70037fecb714452418eb1d970",
+      "id": "290492ec11db9d3a5177ba688abff432",
       "name": "here"
     },
     "features": [
@@ -14,7 +14,8 @@
       "shell",
       "resize_notifications",
       "automatic_input",
-      "restart_environment"
+      "restart_environment",
+      "put_chunks"
     ],
     "framed": false,
     "generation": 1,
@@ -40,6 +41,10 @@
       "terminal.keys",
       "terminal.interrupt",
       "terminal.put",
+      "terminal.put_begin",
+      "terminal.put_chunk",
+      "terminal.put_finish",
+      "terminal.put_abort",
       "machine.exec",
       "file.read",
       "file.write",
@@ -54,6 +59,6 @@
       "machine.rm",
       "rpc.discover"
     ],
-    "version": "0.1.21"
+    "version": "0.1.23"
   }
 }
