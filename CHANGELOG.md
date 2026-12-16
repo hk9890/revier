@@ -13,8 +13,10 @@ Each section is also the text of its release on the
   and `--cancel` are removed, and so are the pause screen and its alt+x. A
   pause types its stop message once and keeps nothing: after a restart or a
   restore, restart each agent or prompt it yourself. alt+x is free again: an
-  action in `config.toml` can take it. Change a script that
-  runs `revier pause --wait --timeout 1800 && revier shutdown`.
+  action in `config.toml` can take it. A script that runs
+  `revier pause --wait --timeout 1800 && revier shutdown` now fails: run
+  `revier pause`, then wait for each agent with
+  `revier agent wait <address> --until stopped` before `revier shutdown`.
 - **`revier pause` takes a scope:** a project (`revier pause shop`) or an
   agent address (`revier pause shop:agent:8`); with none, every agent on
   this machine. `--dry-run` prints what it would ask and types nothing. Each
