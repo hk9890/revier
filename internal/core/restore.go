@@ -314,7 +314,9 @@ func (c *Core) restoreLaunch(ctx context.Context, p Project, step RestoreStep, r
 // Result.Agents.
 //
 // It is one press, and a press that ran or raised something is one EventGo of
-// where it landed: the tab it made current, else the target. It is recorded
+// where it landed: the tab it made current, else the target. A press that
+// opens a view's window again lands on the panel that had the focus last,
+// which may be another tab's, and its EventGo names the target pressed. It is recorded
 // here and not in goTo, which a toggle back and a tab each run twice, and not
 // for a step of a restore, which opens what was open and is nobody's use of
 // the project. Its time is the press's: the wait for a window comes after it,

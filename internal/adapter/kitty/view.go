@@ -52,7 +52,8 @@ type Attachable interface {
 // nothing. It opens one kitty OS window per runtime
 // instance in the workspace kitty, titled as the instance, one kitty tab per
 // tab of it, and one kitty window per panel, which runs the runtime's attach
-// of that panel and carries the panel and the instance in user vars. Every
+// of that panel, carries the panel's vars and the panel and the instance in
+// user vars, and loads focusWatcher. Every
 // call takes and returns the runtime's refs and panel ids, read back from
 // those vars.
 //
@@ -292,12 +293,17 @@ func writeWatcher() (string, error) {
 	if have, err := os.ReadFile(path); err == nil && bytes.Equal(have, focusWatcher) {
 		return path, nil
 	}
-	tmp := path + "." + strconv.Itoa(os.Getpid())
-	if err := os.WriteFile(tmp, focusWatcher, 0o644); err != nil {
+	tmp, err := os.CreateTemp(root, focusWatcherName+".*")
+	if err != nil {
 		return "", err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
+	_, err = tmp.Write(focusWatcher)
+	err = errors.Join(err, tmp.Chmod(0o644), tmp.Close())
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
 		return "", err
 	}
 	return path, nil
