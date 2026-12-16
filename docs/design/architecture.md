@@ -91,7 +91,9 @@ per tab, and one kitty window per panel of a tab, each running hc's attach for
 its terminal. Each kitty window carries the hc address it attaches, so
 a kitty window id maps to its terminal and a terminal to its window. It
 also carries its panel's variables, as a window of the kitty runtime does,
-so a kitty configuration reads the same marks under both (decisions/0217). A window
+so a kitty configuration reads the same marks under both (decisions/0217).
+A window drawn again gives each tab the panel last focused in it, else its
+first: which window of a tab is current is kitty's to draw (decisions/0216). A window
 ends with its panel, and a tab with its last one. A panel's command
 that ends holds its window, as the kitty runtime holds it: the window shows
 what the command left and how it ended, until the person dismisses it.
@@ -198,7 +200,7 @@ policy:
   terminals and starts nothing, as a restore that finds it running does. That
   window is one revier starts, so it is placed as a launch's. It lands where
   the person left it: on the panel that had the focus last, as the view
-  recalls it, and each tab on the panel last focused in it (decisions/0216).
+  recalls it (decisions/0216).
 - **The popup's second press.** The popup's surface listens on a socket of its
   own, and the press finds the popup through the window host, by its class.
   No runtime is asked, so the popup works under every runtime.
