@@ -247,11 +247,12 @@ func (c *Core) showRunning(ctx context.Context, p Project, name revier.TargetNam
 	if !found {
 		return
 	}
+	recalled := c.recalled(ctx, inst.Ref)
 	opened, err := shower.Show(ctx, inst, true)
 	if err == nil && opened {
-		// The window opens again as a press opens it: its own tab current,
-		// and where a launch's goes.
-		_, err = c.shownAgain(ctx, inst, name, real.Place)
+		// The window opens again as a press opens it: on the panel it had
+		// the focus on last, and where a launch's goes.
+		_, err = c.shownAgain(ctx, inst, name, real.Place, recalled)
 	}
 	if err != nil {
 		slog.Warn("restore: show a running target", "project", p.Name, "target", name, "err", err)

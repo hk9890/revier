@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -292,6 +293,45 @@ func TestAWindowOpenedAgainHasTheActiveTabCurrent(t *testing.T) {
 	}
 }
 
+// A press on a workspace whose kitty windows were closed opens them again on
+// the panel that had the focus last, as the focus watcher recorded it: here
+// the shell beside the agent, though the active tab is the agent's.
+func TestAWindowOpenedAgainLandsOnThePanelThatHadTheFocusLast(t *testing.T) {
+	rt := attachingRuntime{hosttest.NewRuntime("hc")}
+	k := played(t)
+	c := &core.Core{Runtime: rt, View: k.viewOver(t, rt)}
+	p := core.PrepareProject(revier.Project{Name: "demo", Path: "/p", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "demo", Match: revier.Match{Title: "^demo$"},
+			Tabs: []revier.TargetName{"agent", "tickets"}, Active: "agent"}},
+		{Name: "agent", Runtime: &revier.Realization{Inside: "home", Panels: []revier.PanelSpec{
+			{Kind: revier.PanelAgent, Command: []string{"claude"}}, {Kind: revier.PanelShell},
+		}}},
+		{Name: "tickets", Runtime: &revier.Realization{Inside: "home", Launch: []string{"taskmgr-ui"}}},
+	}})
+	res, _, err := c.ActivateWaiting(t.Context(), p, "home", nil)
+	if err != nil {
+		t.Fatalf("press: %v", err)
+	}
+	instances, err := rt.Instances(t.Context())
+	if err != nil || len(instances) != 1 || len(instances[0].Panels) != 3 {
+		t.Fatalf("instances = %+v, %v; want one of three panels", instances, err)
+	}
+	agent, shell := instances[0].Panels[0], instances[0].Panels[1]
+	if shell.Tab != agent.Tab {
+		t.Fatalf("panels %+v, want the agent and its shell in one tab first", instances[0].Panels)
+	}
+	recordFocus(t, res.ID, shell.ID.String(), agent.ID.String())
+
+	k.closeAll()
+	if _, _, err := c.ActivateWaiting(t.Context(), p, "home", nil); err != nil {
+		t.Fatalf("press again: %v", err)
+	}
+	if got := k.activePanel(); got != shell.ID.String() {
+		t.Errorf("current panel %s, want the shell %s, which had the focus last", got, shell.ID)
+	}
+}
+
 // activePanel is the hc panel of the current window in the active tab of the
 // OS window with the keyboard.
 func (k *playedKitty) activePanel() string {
@@ -313,6 +353,100 @@ func (k *playedKitty) activePanel() string {
 		}
 	}
 	return ""
+}
+
+// currentOf is the hc panel of the current window in the tab-th tab of the
+// OS window titled title.
+func (k *playedKitty) currentOf(title string, tab int) string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for _, w := range k.windows {
+		if w.WMName != title {
+			continue
+		}
+		for _, win := range w.Tabs[tab].Windows {
+			if win.IsActive {
+				return win.UserVars["REVIER_VIEW_PANEL"]
+			}
+		}
+	}
+	return ""
+}
+
+// recordFocus writes the focus watcher's file as it is once the instance's
+// panels had the focus, the most recent first.
+func recordFocus(t *testing.T, instance string, panels ...string) {
+	t.Helper()
+	raw, err := json.Marshal(map[string][]string{instance: panels})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(os.Getenv("REVIER_STATE_HOME"), "kitty-view-focus.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Each window the view opens carries its panel's vars as user vars, as a
+// window of the kitty runtime does, before the view's own: a kitty watcher of
+// the user's reads revier.PanelKindVar there to tell an agent's window.
+func TestAViewWindowCarriesItsPanelsVars(t *testing.T) {
+	k := played(t)
+	inst := demo
+	inst.Panels = slices.Clone(demo.Panels)
+	inst.Panels[1].Vars = map[string]string{revier.PanelKindVar: "agent", "revier_target": "agent"}
+	if opened, err := k.viewOver(t, attaching{}).Show(t.Context(), inst, true); err != nil || !opened {
+		t.Fatalf("Show = %v, %v; want a window opened", opened, err)
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for _, w := range k.windows {
+		for _, tab := range w.Tabs {
+			for _, win := range tab.Windows {
+				panel := win.UserVars["REVIER_VIEW_PANEL"]
+				want := map[string]string{"REVIER_VIEW_PANEL": panel, "REVIER_VIEW_INSTANCE": demo.Ref.ID}
+				if panel == "t2" {
+					want[revier.PanelKindVar], want["revier_target"] = "agent", "agent"
+				}
+				if !maps.Equal(win.UserVars, want) {
+					t.Errorf("window of %s has %v, want %v", panel, win.UserVars, want)
+				}
+			}
+		}
+	}
+}
+
+// Each tab of a new window has its first panel current, the agent of an
+// agent tab and not its shell, which kitty launched last: the tab shows the
+// title of its current panel.
+func TestEachTabOfANewWindowHasItsFirstPanelCurrent(t *testing.T) {
+	k := played(t)
+	if opened, err := k.viewOver(t, attaching{}).Show(t.Context(), demo, true); err != nil || !opened {
+		t.Fatalf("Show = %v, %v; want a window opened", opened, err)
+	}
+	if got := k.currentOf(demo.Title, 1); got != "t2" {
+		t.Errorf("current panel of the second tab %s, want its first, t2", got)
+	}
+}
+
+// Each tab of a window opened again has current the panel that had the focus
+// last in it, as the focus watcher recorded it, and the window ends on its
+// first tab, as a new one does: the core makes current the tab it lands on.
+func TestEachTabOfAWindowOpenedAgainHasThePanelThatHadTheFocusLast(t *testing.T) {
+	k := played(t)
+	recordFocus(t, demo.Ref.ID, "t3", "t1")
+	v := k.viewOver(t, attaching{})
+	if opened, err := v.Show(t.Context(), demo, true); err != nil || !opened {
+		t.Fatalf("Show = %v, %v; want a window opened", opened, err)
+	}
+	if got := k.currentOf(demo.Title, 1); got != "t3" {
+		t.Errorf("current panel of the second tab %s, want t3, which had the focus last there", got)
+	}
+	if got := k.activePanel(); got != "t1" {
+		t.Errorf("current panel %s, want t1, of the first tab", got)
+	}
+	if got := v.LastFocused(t.Context(), demo.Ref); !slices.Equal(got, []revier.PanelID{"t3", "t1"}) {
+		t.Errorf("LastFocused = %v, want the recorded t3, t1", got)
+	}
 }
 
 // A new window over several tabs ends on its first, as a workspace the kitty

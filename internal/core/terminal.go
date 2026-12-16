@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -167,10 +168,11 @@ func (c *Core) shower(ref revier.TargetRef) (revier.Shower, bool) {
 // as a launch's does.
 //
 // A new window can leave the last tab it drew current, as kitty's does, so
-// the instance's own tab, where a return home lands, is made current in it:
-// the window opens again as a launch leaves it, with the active tab current.
-// A press that goes to a panel makes that one current after.
+// shownAgain makes current in it the panel the window had the focus on last,
+// as the view recalls it from before the show. A press that goes to a panel
+// makes that one current after.
 func (c *Core) raisableShown(ctx context.Context, snap snapshot, failed hostErrs, inst revier.Instance, name revier.TargetName, place string) (revier.TargetRef, error) {
+	recalled := c.recalled(ctx, inst.Ref)
 	opened, err := c.showListed(ctx, inst, true)
 	if err != nil {
 		return revier.TargetRef{}, fmt.Errorf("%s: show %s: %w", c.View.Name(), name, err)
@@ -178,27 +180,52 @@ func (c *Core) raisableShown(ctx context.Context, snap snapshot, failed hostErrs
 	if !opened {
 		return c.raisable(snap, failed, inst, name)
 	}
-	return c.shownAgain(ctx, inst, name, place)
+	return c.shownAgain(ctx, inst, name, place, recalled)
+}
+
+// recalled is the panels of the instance that held the focus in the view's
+// windows, the most recent first, or none when the view does not recall
+// them. It is read before a show, whose windows take the focus as they are
+// drawn.
+func (c *Core) recalled(ctx context.Context, ref revier.TargetRef) []revier.PanelID {
+	recaller, ok := c.View.(revier.FocusRecaller)
+	if !ok {
+		return nil
+	}
+	return recaller.LastFocused(ctx, ref)
+}
+
+// landing is the panel a window opened again over inst makes current: of
+// recalled, the most recent that inst still holds, as the person left the
+// window, else the first panel of the instance's own tab, where a return
+// home lands and a launch leaves the window.
+func landing(inst revier.Instance, recalled []revier.PanelID) (revier.PanelID, bool) {
+	for _, id := range recalled {
+		if slices.ContainsFunc(inst.Panels, func(p revier.Panel) bool { return p.ID == id }) {
+			return id, true
+		}
+	}
+	return ownPanel(inst)
 }
 
 // shownAgain sets up the OS window a view opened again over the live
 // instance inst, as raisableShown says, and returns it: zero when the window
-// host never lists it, or cannot pair it with inst.
+// host never lists it, or cannot pair it with inst. It makes current the
+// panel landing gives for recalled, which the caller read before the show.
 //
-// It logs "view opened again over a live instance" at Info with view, ref and
-// target. The view opened a window over an instance that no window of the
-// view showed. The instance's target places that window once, as a launch. A
+// It logs "view opened again over a live instance" at Info with view, ref,
+// target and panel, the one it makes current, "" for none. The view opened a
+// window over an instance that no window of the view showed. The instance's target places that window once, as a launch. A
 // press of a target or of a tab, a restore, and an agent or shell tab opened
 // with the focus pass that place. An agent focus, a focus of a ref and a
 // surface raise (RaiseSelf) pass none, and nothing is placed. The window host
 // must then list the window within PlaceWait (placeShown).
-func (c *Core) shownAgain(ctx context.Context, inst revier.Instance, name revier.TargetName, place string) (revier.TargetRef, error) {
-	slog.Info("view opened again over a live instance", "view", c.View.Name(), "ref", inst.Ref, "target", name)
-	if opener, ok := c.opener(c.terminal()); ok {
-		if own, ok := ownPanel(inst); ok {
-			if err := opener.FocusPanel(ctx, inst.Ref, own); err != nil {
-				return revier.TargetRef{}, fmt.Errorf("%s: focus the own tab of %s: %w", c.View.Name(), name, err)
-			}
+func (c *Core) shownAgain(ctx context.Context, inst revier.Instance, name revier.TargetName, place string, recalled []revier.PanelID) (revier.TargetRef, error) {
+	panel, _ := landing(inst, recalled)
+	slog.Info("view opened again over a live instance", "view", c.View.Name(), "ref", inst.Ref, "target", name, "panel", panel)
+	if opener, ok := c.opener(c.terminal()); ok && panel != "" {
+		if err := opener.FocusPanel(ctx, inst.Ref, panel); err != nil {
+			return revier.TargetRef{}, fmt.Errorf("%s: focus panel %s of %s: %w", c.View.Name(), panel, name, err)
 		}
 	}
 	if !c.bridged(inst) {

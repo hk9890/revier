@@ -85,6 +85,22 @@ leaves it empty when `kitty.conf` itself is a link.
   revier itself fails, for example on an agent whose command uses a
   template, kitty's own new tab opens.
 
+## Tell an agent's window from its shell
+
+revier gives the kitty window of each agent panel the user variable
+`revier_kind=agent`, under the kitty runtime and under hc. A kitty watcher
+or a custom tab bar of yours can read it, for example to name a tab after its
+agent while you work in the shell beside it:
+
+```python
+if window.user_vars.get("revier_kind") == "agent":
+    ...
+```
+
+Under hc, a variable your agent's program sets itself, with a `SetUserVar`
+escape when it starts, does not reach kitty: hc starts the program before
+kitty shows it, and does not send the variable again.
+
 ## What does not work
 
 - A kitty window does not keep its contents after kitty exits. Use

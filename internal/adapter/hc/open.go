@@ -193,7 +193,7 @@ func start(s *session, tab, vars map[string]string, panels []revier.PanelSpec, c
 		if p.Title != "" {
 			labels[titleLabel] = p.Title
 		}
-		maps.Copy(labels, vars)
+		maps.Copy(labels, p.PanelVars(vars))
 		params := map[string]any{
 			"labels": labels, "name": name(i), "no_parent": true, "keep": false, "rm": len(p.Command) == 0, "env": env,
 		}

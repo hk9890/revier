@@ -12,7 +12,8 @@ import (
 // FakeView is an in-memory View that draws a runtime it is not, in windows of
 // its own, as kitty draws hc: an instance is shown once
 // Show opened a window for it, and a window closed by hand is gone while the
-// runtime runs on. It focuses only what it shows, reports the focus, maps a
+// runtime runs on. It focuses only what it shows, reports the focus, recalls
+// each panel that had it, also after its window closed, maps a
 // key's window id to a runtime panel, and opens a tab beside a window of its
 // own. Its windows are no OS windows a window host lists. Construct it with
 // NewView.
@@ -23,6 +24,7 @@ type FakeView struct {
 	windows map[string][]revier.Panel // runtime ref id -> the panels shown, in order
 	focused revier.TargetRef
 	current map[string]revier.PanelID
+	recall  map[string][]revier.PanelID // runtime ref id -> the panels that had the focus, the most recent first
 
 	// Keys maps a window id a key passes to the runtime panel behind it.
 	// An id it lacks is a window of the view's that shows no panel.
@@ -44,7 +46,7 @@ type BesideTab struct {
 
 // NewView is a view with no window.
 func NewView(name string) *FakeView {
-	return &FakeView{name: name, windows: map[string][]revier.Panel{}, current: map[string]revier.PanelID{}}
+	return &FakeView{name: name, windows: map[string][]revier.Panel{}, current: map[string]revier.PanelID{}, recall: map[string][]revier.PanelID{}}
 }
 
 func (v *FakeView) Name() string { return v.name }
@@ -55,8 +57,8 @@ func (v *FakeView) Capabilities() revier.Capabilities { return revier.Capabiliti
 
 // Show opens a window for the instance when open says it may and none shows
 // it, and draws in its window every panel not shown yet. In a new window the
-// last panel drawn is current, as each window kitty launches takes the
-// keyboard.
+// last panel drawn is current, and each drawn had the focus, as each window
+// kitty launches takes the keyboard.
 func (v *FakeView) Show(_ context.Context, inst revier.Instance, open bool) (bool, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -73,8 +75,9 @@ func (v *FakeView) Show(_ context.Context, inst revier.Instance, open bool) (boo
 	v.windows[inst.Ref.ID] = shown
 	if !ok {
 		v.Opened = append(v.Opened, inst.Ref)
-		if len(shown) > 0 {
-			v.current[inst.Ref.ID] = shown[len(shown)-1].ID
+		for _, p := range shown {
+			v.current[inst.Ref.ID] = p.ID
+			v.front(inst.Ref, p.ID)
 		}
 	}
 	return !ok, nil
@@ -132,7 +135,30 @@ func (v *FakeView) FocusPanel(_ context.Context, ref revier.TargetRef, panel rev
 		return fmt.Errorf("%s: no window shows panel %s of %s", v.name, panel, ref.ID)
 	}
 	v.current[ref.ID] = panel
+	v.front(ref, panel)
 	return nil
+}
+
+// Click makes a panel its window shows current, as a person does by a click
+// or a key of the view's own, which no call of the core sees.
+func (v *FakeView) Click(ref revier.TargetRef, panel revier.PanelID) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.current[ref.ID] = panel
+	v.front(ref, panel)
+}
+
+// front records that panel had the focus last. Its caller holds mu.
+func (v *FakeView) front(ref revier.TargetRef, panel revier.PanelID) {
+	v.recall[ref.ID] = append([]revier.PanelID{panel}, slices.DeleteFunc(v.recall[ref.ID], func(p revier.PanelID) bool { return p == panel })...)
+}
+
+// LastFocused reports the panels of the instance that had the focus, the
+// most recent first, also after its window closed.
+func (v *FakeView) LastFocused(_ context.Context, ref revier.TargetRef) []revier.PanelID {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return slices.Clone(v.recall[ref.ID])
 }
 
 // FocusedPanel reports the current panel of the instance's window, and

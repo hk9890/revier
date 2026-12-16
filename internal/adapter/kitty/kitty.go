@@ -791,7 +791,7 @@ func (h *Host) build(ctx context.Context, socket string, r revier.Realization, m
 		if i > 0 {
 			args = []string{"--type=window", "--match", "window_id:" + strconv.Itoa(first)}
 		}
-		args = slices.Concat(args, holdArgs(p), varArgs(r.Vars), markArgs(mark))
+		args = slices.Concat(args, holdArgs(p), varArgs(p.PanelVars(r.Vars)), markArgs(mark))
 		if p.Dir != "" {
 			args = append(args, "--cwd", p.Dir)
 		}
@@ -1033,7 +1033,7 @@ func (h *Host) openTab(ctx context.Context, socket string, win int, keepFocus bo
 		if i > 0 {
 			args = []string{"--type=window", "--match", "window_id:" + strconv.Itoa(first)}
 		}
-		args = slices.Concat(args, holdArgs(p), varArgs(vars), markArgs(mark))
+		args = slices.Concat(args, holdArgs(p), varArgs(p.PanelVars(vars)), markArgs(mark))
 		if keepFocus {
 			args = append(args, "--keep-focus")
 		}

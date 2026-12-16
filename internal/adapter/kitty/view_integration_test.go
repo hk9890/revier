@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -107,8 +108,12 @@ func TestShowOpensAnOSWindowWithATabPerTabAndAWindowPerPanel(t *testing.T) {
 	if err != nil || !opened {
 		t.Fatalf("Show = %v, %v; want a window opened", opened, err)
 	}
+	watcher := filepath.Join(os.Getenv("REVIER_STATE_HOME"), "kitty-view-watcher.py")
+	if _, err := os.Stat(watcher); err != nil {
+		t.Errorf("the focus watcher the windows load: %v", err)
+	}
 	vars := func(panel string) []string {
-		return []string{"--var", "REVIER_VIEW_PANEL=" + panel, "--var", "REVIER_VIEW_INSTANCE=core1/0a1b2c3d4e5f6a7b", "env", "HC_SOCKET=/s.sock", "/bin/hc", "attach", panel}
+		return []string{"--watcher", watcher, "--var", "REVIER_VIEW_PANEL=" + panel, "--var", "REVIER_VIEW_INSTANCE=core1/0a1b2c3d4e5f6a7b", "env", "HC_SOCKET=/s.sock", "/bin/hc", "attach", panel}
 	}
 	want := [][]string{
 		slices.Concat([]string{"--type=os-window", "--os-window-name", "session:demo", "--os-window-title", "session:demo"}, vars("t1")),
@@ -288,7 +293,7 @@ func TestOpenBesideIsAKittyTabBesideTheKeysWindow(t *testing.T) {
 	got := launches(rec)
 	want := [][]string{
 		{"--type=tab", "--match", "window_id:6", "--cwd", "/elsewhere"},
-		{"--type=tab", "--match", "window_id:6", "--hold", "--cwd", dir, "claude"},
+		{"--type=tab", "--match", "window_id:6", "--hold", "--var", "revier_kind=agent", "--cwd", dir, "claude"},
 	}
 	if len(got) != 2 || !slices.Equal(got[0], want[0]) || !slices.Equal(got[1], want[1]) {
 		t.Errorf("launches = %q, want %q", got, want)

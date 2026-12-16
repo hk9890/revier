@@ -3,6 +3,7 @@
 package hc_test
 
 import (
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -73,8 +74,10 @@ func TestOpenTabStartsALastTabOfItsOwnToken(t *testing.T) {
 		t.Errorf("tabs = %q, want three tabs: t1, t2 and t3, t4 and t5", tabs)
 	}
 	for _, p := range panels {
-		if _, ok := p.Vars["revier.tab"]; ok || len(p.Vars) != 1 {
-			t.Errorf("panel %s vars = %v, want the var alone: the tab is Panel.Tab", p.ID, p.Vars)
+		vars := maps.Clone(p.Vars)
+		delete(vars, revier.PanelKindVar)
+		if _, ok := vars["revier.tab"]; ok || len(vars) != 1 {
+			t.Errorf("panel %s vars = %v, want the var alone, beside an agent's kind: the tab is Panel.Tab", p.ID, p.Vars)
 		}
 	}
 }

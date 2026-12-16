@@ -249,6 +249,17 @@ type Shower interface {
 	Show(ctx context.Context, inst Instance, open bool) (opened bool, err error)
 }
 
+// FocusRecaller is an optional capability of a View, detected by type
+// assertion. LastFocused reports the panels of an instance that held the
+// focus in the view's windows, the most recent first, also after the windows
+// that showed them closed. A view that draws a runtime it outlives, as a
+// Shower does, opens a window again over a live instance, and the core makes
+// current there the panel the person left it on. A view that does not know
+// reports none.
+type FocusRecaller interface {
+	LastFocused(ctx context.Context, ref TargetRef) []PanelID
+}
+
 // BesideOpener is an optional capability of a View, detected by type
 // assertion. OpenBeside opens a tab of the view's own beside the window
 // panel, a view's id that no runtime instance holds, running spec, which is

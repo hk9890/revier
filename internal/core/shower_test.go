@@ -162,6 +162,48 @@ func TestARestoreShowsARunningWorkspaceNoViewShows(t *testing.T) {
 	}
 }
 
+// A window opened again lands where the person left it: on the panel that
+// had the focus last, though the view's own key or click put it there, not
+// on the active tab.
+func TestAWindowOpenedAgainLandsOnThePanelThatHadTheFocusLast(t *testing.T) {
+	c, rt, view := viewed()
+	p := prepared(t, viewedProject())
+	res, err := press(t.Context(), c, p, "home")
+	if err != nil {
+		t.Fatalf("press: %v", err)
+	}
+	ids := panelIDs(t, rt, res.Ref)
+	tickets, shell := ids[0], ids[2]
+	view.Click(res.Ref, tickets)
+	view.Click(res.Ref, shell)
+	view.CloseWindow(res.Ref)
+
+	if _, err := press(t.Context(), c, p, "home"); err != nil {
+		t.Fatalf("second press: %v", err)
+	}
+	if cur, _ := view.FocusedPanel(t.Context(), res.Ref); cur != shell {
+		t.Errorf("current panel %s, want the agent tab's shell %s, which had the focus last", cur, shell)
+	}
+
+	// A restore opens it again the same way, and a panel that ended since
+	// gives way to the one that had the focus before it.
+	view.Click(res.Ref, tickets)
+	view.Click(res.Ref, shell)
+	if err := rt.ClosePanel(t.Context(), res.Ref, shell); err != nil {
+		t.Fatal(err)
+	}
+	view.CloseWindow(res.Ref)
+	c.Ledger = &hosttest.FakeLedger{}
+	projects := []core.Project{p}
+	s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "home"}}}}}
+	if out, back := c.Restore(t.Context(), s, survey(t, c, projects, nil), projects, core.RestoreOpts{}); back != nil || len(out) != 1 || out[0].Action != core.RestoreRunning {
+		t.Fatalf("restore = %+v, %v; want home running", out, back)
+	}
+	if cur, _ := view.FocusedPanel(t.Context(), res.Ref); cur != tickets {
+		t.Errorf("current panel %s after the restore, want tickets' %s, which had the focus before the shell that ended", cur, tickets)
+	}
+}
+
 // A press on a tab whose instance no view shows opens the view too, and
 // lands on that tab.
 func TestAPressOnATabOfAnUnshownInstanceShowsItAndFocusesTheTab(t *testing.T) {

@@ -57,8 +57,9 @@ func TestOpenLabelsAndNamesEachTerminal(t *testing.T) {
 	for i, run := range runs {
 		labels := asMap(run["labels"])
 		if labels["revier.instance"] != id || labels["revier.name"] != "home" || labels["revier.panel"] != []string{"0", "1"}[i] ||
-			labels["revier.tab"] != token || labels["revier.tabplace"] != "0" || labels["revier_target"] != "home" || len(labels) != []int{7, 6}[i] {
-			t.Errorf("run %d labels = %v, want the instance, name, tab, tab place, place and var, and a title on the first alone", i, labels)
+			labels["revier.tab"] != token || labels["revier.tabplace"] != "0" || labels["revier_target"] != "home" ||
+			labels[revier.PanelKindVar] != []any{"agent", nil}[i] || len(labels) != []int{8, 6}[i] {
+			t.Errorf("run %d labels = %v, want the instance, name, tab, tab place, place and var, and a title and the agent's kind on the first alone", i, labels)
 		}
 		if run["name"] != "rv-"+id+"-"+[]string{"0", "1"}[i] || run["no_parent"] != true || run["keep"] != false || run["cwd"] != dir {
 			t.Errorf("run %d = %v, want named after the instance, no parent, not kept, in %s", i, run, dir)
