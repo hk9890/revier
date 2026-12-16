@@ -555,15 +555,30 @@ func (al *agentList) reload(items []list.Item) {
 	}
 }
 
-// selectOpenRow puts the cursor on the row the list opens on: the first of the
-// agents most worth a look, by the agentRank the project pane chooses by. The
-// list puts the working agents first, so the cursor passes over them to the
-// first agent at rest: a working agent needs nothing from the user yet. That
-// is the first agent of their order (listedOrder): the one whose cache goes
-// cold soonest, while a cache is warm.
+// selectOpenRow puts the cursor on the row the list opens on: the first done
+// agent in the list's order (listedOrder), the one whose cache goes cold
+// soonest while a cache is warm, since done is a result the user has not seen
+// yet. With no done agent it is the first of the agents most worth a look, by
+// the agentRank the project pane chooses by: the cursor passes over the
+// working agents to the first agent at rest, since a working agent needs
+// nothing from the user yet.
 func (al *agentList) selectOpenRow() {
-	al.selectWorthALook()
+	if !al.selectFirst(revier.StatusDone) {
+		al.selectWorthALook()
+	}
 	al.place = true
+}
+
+// selectFirst puts the cursor on the first row in view whose agent is in
+// state s, and reports whether there is one.
+func (al *agentList) selectFirst(s revier.Status) bool {
+	for i, item := range al.list.VisibleItems() {
+		if it, ok := item.(agentItem); ok && it.agent.State.Status == s {
+			al.list.Select(i)
+			return true
+		}
+	}
+	return false
 }
 
 // selectWorthALook puts the cursor on the first of the rows in view most

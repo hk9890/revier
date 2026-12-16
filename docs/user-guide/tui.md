@@ -192,8 +192,9 @@ stand in this order:
 2. Those whose cache is cold, the one that spoke last first.
 3. Those that report no cache, the one that spoke last first.
 
-The list opens with no query, on the first agent at rest in the
-order above. It skips working agents because they need
+The list opens with no query, on the first `done` agent in the order
+above: a done agent finished work you have not seen yet. With no done agent,
+it opens on the first agent at rest. It skips working agents because they need
 nothing from you yet. When every agent is working or `unknown`, it opens on
 the first row. The project pane's Agents stand in the same order. With no
 project open, the list is empty: press Enter on a project in the project
