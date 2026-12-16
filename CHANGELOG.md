@@ -6,6 +6,40 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.39.0
+
+- **Action required: a pause no longer waits, and nothing asks a paused
+  agent to continue.** `revier resume`, `revier pause --wait`, `--timeout`
+  and `--cancel` are removed, and so are the pause screen and its alt+x. A
+  pause types its stop message once and keeps nothing: after a restart or a
+  restore, restart each agent or prompt it yourself. Change a script that
+  runs `revier pause --wait --timeout 1800 && revier shutdown`.
+- **`revier pause` takes a scope:** a project (`revier pause shop`) or an
+  agent address (`revier pause shop:agent:8`); with none, every agent on
+  this machine. `--dry-run` prints what it would ask and types nothing. Each
+  agent gets a row: `running` gets the message, `paused` is at rest, and
+  `skip` says why it gets none. It exits 1 when a message did not reach an
+  agent.
+- **In the TUI, alt+p and alt+q act on what the cursor is on:** the agent of
+  an agent row, the project of a project row, everything on the sessions
+  screen. The footer names it. A confirm shows the plan and acts only on
+  Enter. When a shutdown would end a working agent that a pause can ask,
+  alt+p in its confirm opens the pause of the same agents first.
+- **The start dialog after a shutdown has Not now.** Not now, and Esc, quit
+  the TUI or hide the popup and change nothing: the next start, or the next
+  raise of the popup, shows the dialog again. Before, Esc was Start fresh.
+- **A restore asks first while anything is open,** from the dialog after a
+  shutdown and from Enter on the sessions screen. It still closes nothing.
+- **The agent list's pane shows the agent's Message and Session rows, with a
+  copy button after each and after the address.** For a Claude Code agent,
+  Message is the name as a prompt writes it, such as `@"release notes"`:
+  type it in another Claude Code session to message this agent. Session is
+  the id `claude --resume` takes. The pane also has pause and close buttons.
+  A probe can print `mention` to fill the Message row.
+- **The agent list opens on the first `done` agent,** the one whose cache
+  goes cold soonest: it finished work you have not seen yet. With no done
+  agent, it opens on the first agent at rest, as before.
+
 ## v0.38.0
 
 - **Action required: close your editor and other windows yourself before a
