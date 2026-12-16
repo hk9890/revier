@@ -178,8 +178,8 @@ func TestAnAgentWithNoTitleShowsWhatItSaidLast(t *testing.T) {
 // The working agents come first, by project, then the agents at rest,
 // blocked or idle, as one group, then the unknown. In the group a
 // warm cache goes first, the soonest to go cold first; then a cold cache, and
-// then no cache, each the latest to speak first. The list opens on the agent
-// whose cache goes cold soonest.
+// then no cache, each the latest to speak first. With no done agent, the list
+// opens on the agent whose cache goes cold soonest.
 func TestTheAgentListIsOrderedByStateAndThenByTheCache(t *testing.T) {
 	now := time.Now()
 	m, _, _ := listedWorld(t, 140, 40,
@@ -325,9 +325,37 @@ func TestTheAgentListOpensOnTheAgentThatSpokeLast(t *testing.T) {
 	}
 }
 
-// The agent list opens on the first agent that asked for the user or is at
-// rest, passing over the working ones above it, and on the first row when
-// every agent works.
+// The agent list opens on the first done agent in its order, the one whose
+// cache goes cold soonest, over an agent at rest above it in any other state.
+// The order itself does not change.
+func TestTheAgentListOpensOnTheDoneAgentWhoseCacheGoesColdSoonest(t *testing.T) {
+	now := time.Now()
+	m, _, _ := listedWorld(t, 140, 30,
+		listed{project: "alpha", status: revier.StatusWorking, on: "worker"},
+		listed{project: "beta", status: revier.StatusIdle, on: "idle-soonest", at: now.Add(-55 * time.Minute), cache: now.Add(5 * time.Minute)},
+		listed{project: "gamma", status: revier.StatusBlocked, on: "asks-soon", at: now.Add(-50 * time.Minute), cache: now.Add(10 * time.Minute)},
+		listed{project: "delta", status: revier.StatusDone, on: "done-late", at: now.Add(-5 * time.Minute), cache: now.Add(55 * time.Minute)},
+		listed{project: "epsilon", status: revier.StatusDone, on: "done-soon", at: now.Add(-40 * time.Minute), cache: now.Add(20 * time.Minute)})
+	names := []string{"worker", "idle-soonest", "asks-soon", "done-soon", "done-late"}
+	var got []string
+	for _, row := range listedRows(m) {
+		for _, name := range names {
+			if strings.Contains(row, name) {
+				got = append(got, name)
+			}
+		}
+	}
+	if !slices.Equal(got, names) {
+		t.Errorf("order = %v, want %v", got, names)
+	}
+	if row := selectedRow(t, m); !strings.Contains(row, "done-soon") {
+		t.Errorf("selected = %q, want the done agent whose cache goes cold soonest", row)
+	}
+}
+
+// With no done agent, the agent list opens on the first agent that asked for
+// the user or is at rest, passing over the working ones above it, and on the
+// first row when every agent works.
 func TestTheAgentListOpensPastTheWorkingAgents(t *testing.T) {
 	now := time.Now()
 	m, _, _ := listedWorld(t, 140, 30,
@@ -367,8 +395,8 @@ func TestTheAgentListChoosesItsRowUntilTheAnswer(t *testing.T) {
 }
 
 // A row the list opens on far down it keeps the rows after it in view as far
-// as the screen allows, rather than standing alone on the last line: the
-// other agents at rest are under it.
+// as the screen allows, rather than standing alone on the last line: with no
+// done agent, the other agents at rest are under it.
 func TestTheAgentListPlacesTheRowItOpensOn(t *testing.T) {
 	now := time.Now()
 	var agents []listed
@@ -391,8 +419,8 @@ func TestTheAgentListPlacesTheRowItOpensOn(t *testing.T) {
 	}
 }
 
-// The agent list opens on the first agent that asks or rests every time, the
-// project list keeps its cursor and its query across the switch, and a raise
+// With no done agent, the agent list opens on the first agent that asks or
+// rests every time, the project list keeps its cursor and its query across the switch, and a raise
 // of the popup opens on the projects.
 func TestTheSwitchKeepsTheProjectListAndTheRaiseOpensOnIt(t *testing.T) {
 	now := time.Now()
