@@ -484,7 +484,7 @@ func (m Model) clone(p core.Project) (Model, tea.Cmd) {
 		m.err = stillCloning(m.cloning, m.cloning)
 		return m, nil
 	}
-	m.cloning = p.Name
+	m.cloning, m.cloneErrands = p.Name, m.errands
 	ctx, stop := context.WithCancel(m.life)
 	m.stopClone = stop
 	ledger := m.core.Ledger
@@ -603,7 +603,9 @@ func (m Model) cloned(msg clonedMsg) (tea.Model, tea.Cmd) {
 		m.said = string(p.Name) + " is cloned; Enter opens it"
 		return m, nil
 	}
-	return m, m.goTarget(p, home.Name)
+	// The go is the Enter's: a press or a raise since it is the user's next
+	// errand, as after any go.
+	return m, m.goTargetPressed(p, home.Name, m.cloneErrands)
 }
 
 // lastClone is the last clone of p that failed, when it was for the git_url

@@ -274,10 +274,12 @@ kitty, and GNOME with the Window Control extension. See
   As after Esc, the next raise opens on the project list with no query.
   It stays when you press a key, click, scroll or raise it again before the
   window comes up, so a question you started, such as a delete, waits for
-  your answer. When you raised it again with its key, the popup comes back
-  in front of the window when the window comes up, so the keys you type next
-  go to the popup. After a key, a click or a scroll alone it stays behind
-  that window.
+  your answer. When you pressed the popup's key since, to raise it again or
+  to switch its list, the popup comes back in front of the window when the
+  window comes up, so the keys you type next go to the popup. After a key, a
+  click or a scroll alone it stays behind that window. For a project that
+  must be cloned first, "before the window comes up" counts from your Enter,
+  not from the end of the clone.
 - A target key, such as Ctrl+Shift+O, pressed while the popup has the focus,
   runs that target for the selected row: the project on the project list, or
   the agent's project on the agent list. Under a screen or a question it does

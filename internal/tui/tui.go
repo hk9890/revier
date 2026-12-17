@@ -207,7 +207,7 @@ type Model struct {
 	curtainLift  time.Duration                    // how long the curtains show a walk that went well; a test shortens it
 	hidden       bool                             // the popup is off the screen; nothing surveys until it is raised, unless a launch is coming up
 	errands      int                              // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
-	raisedAt     int                              // errands at the last raise of the popup by its key; a go pressed before it brings the popup back when it lands
+	raisedAt     int                              // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
 	raises       int                              // the times the popup was raised; a close a del planned before the last raise asks nothing
 	idle         bool                             // a survey waits for the files read again: the chain ended while hidden, or a raise or a focus regained dropped its tick
 	blurred      bool                             // the terminal said its window lost the focus; the surface refreshes slowly until it is back
@@ -222,6 +222,7 @@ type Model struct {
 	cloneFailed  map[revier.ProjectName]cloneFail // the last clone of each project that failed, until one succeeds
 	cloning      revier.ProjectName               // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc               // ends the clone that runs; nil once del asked it to end, while git cleans up
+	cloneErrands int                              // errands at the Enter that started the clone; the go after the clone carries it, as a go carries its press's
 	life         context.Context                  // ends when the surface does, and the clone that runs with it
 	onTop        bool                             // the cursor is on the top row by nobody's choice, and stays on it until every linked host has answered
 	seen         session.Session                  // what the surface last wrote as what it saw (seen.go)
@@ -870,9 +871,13 @@ func (m Model) mouseMode() tea.MouseMode {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// A press on the popup's socket is the switch key, pressed: it means in
 	// every screen what that key means there, and the wait goes on.
+	// It is also the user asking for the popup, as a raise by the key is: a
+	// go pressed before it brings the popup back when it lands.
 	if _, ok := msg.(switchMsg); ok {
 		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Mod: tea.ModAlt})
-		return next, tea.Batch(cmd, m.awaitSwitch())
+		switched := next.(Model)
+		switched.raisedAt = switched.errands
+		return switched, tea.Batch(cmd, m.awaitSwitch())
 	}
 	// A press of the user's drops a pick still waiting: the cursor is theirs.
 	switch msg.(type) {
@@ -1318,8 +1323,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// with the popup: it leaves the screen, and with it the refresh. A
 		// failure stays on the screen to be read, and a raise, a press, a click
 		// or a wheel turn since the go is the user's next errand: a delete
-		// asked after it keeps the popup up to be answered. A raise by the key
-		// since the go asked for the popup back, so the popup is raised again
+		// asked after it keeps the popup up to be answered. A press of the key
+		// since the go, a raise or a switch, asked for the popup back, so the
+		// popup is raised again
 		// over the window the go brought up, and the keys typed next reach
 		// the popup. After any other errand the user may have moved to
 		// another window on purpose, so the popup is left where it is.
@@ -1929,7 +1935,13 @@ func (m Model) goRow(i int) tea.Cmd {
 // Enter on a row of the pane and a target key on the list are the same
 // operation, so they are the same command.
 func (m Model) goTarget(p core.Project, name revier.TargetName) tea.Cmd {
-	c, errands := m.core, m.errands
+	return m.goTargetPressed(p, name, m.errands)
+}
+
+// goTargetPressed is goTarget for a go pressed when Model.errands was
+// errands.
+func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands int) tea.Cmd {
+	c := m.core
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*core.BindWait)
 		defer cancel()

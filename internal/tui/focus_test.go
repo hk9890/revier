@@ -3,6 +3,8 @@ package tui_test
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
@@ -421,6 +424,35 @@ func TestALateGoRaisesThePopupAgainOnlyAfterARaiseByItsKey(t *testing.T) {
 			leftWhereItIs(t, wm, cmd)
 		})
 	}
+}
+
+// The go that follows a clone is the Enter's that started it, and a switch
+// of the list by the popup's key since is the user asking for the popup: the
+// go does not hide it, and raises it again over the window it brought up.
+func TestAGoAfterACloneRaisesThePopupAgainAfterASwitch(t *testing.T) {
+	testenv.NoTools(t)
+	wm := hosttest.New("wm")
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
+	popup := wm.Add("revier", core.PopupClass)
+	path := filepath.Join(t.TempDir(), "cloneable")
+	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": path},
+		map[string]string{"cloneable": "/srv/git/a.git"})
+	m := survey(popupOf(c, projects, stateWith(t, nil)))
+	m, clone := press(m, "enter")
+	if clone == nil {
+		t.Fatal("Enter started no clone")
+	}
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = update(m, tui.SwitchPressed())
+
+	m, slow := m.Cloned(projects[0], nil)
+	if slow == nil {
+		t.Fatal("the clone that ended opened nothing")
+	}
+	_, cmd := deliver(m, slow)
+	raisedAgain(t, wm, popup, cmd)
 }
 
 // A go that landed while the popup could not hide leaves the popup where it

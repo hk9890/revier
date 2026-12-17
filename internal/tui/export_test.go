@@ -16,6 +16,10 @@ import (
 // AwaitSwitch is the wait for the next press on the popup's socket.
 func (m Model) AwaitSwitch() tea.Cmd { return m.awaitSwitch() }
 
+// SwitchPressed is a press of the desktop's key on the focused popup, as it
+// comes over the popup's socket.
+func SwitchPressed() tea.Msg { return switchMsg{} }
+
 // NewWithoutWaits is New with no close wait, no mirror gap and no curtain lift, the model
 // every test builds: a shutdown whose host keeps a closed instance listed
 // does not wait out core.CloseWait, and the mirror's tick fires at once.
