@@ -100,6 +100,16 @@ Each section is also the text of its release on the
   Before, it named the newest save also when revier had ended without a
   shutdown, where a restore opens what revier last saw. A save warns when an
   older session has the same name, and the TUI shows that a save is running.
+- **After a shutdown of one project, the TUI says that this project is shut
+  down.** Before, it said that it is safe to leave, also while other projects
+  were open.
+- **The TUI marks and confirms only what it will do.** When a pause can ask no
+  agent, its choice is dim and the cursor stays on Cancel; before, Enter did
+  nothing. A close in a shutdown plan has a mark of its own; before, it had
+  the mark of a skipped step.
+- **A save that cannot ask a host names it once,** such as
+  `could not ask buildbox: no answer on port 22`. Before, the line had the
+  name twice.
 - **The TUI is clearer in many small places.** A tab's row on the project and
   config screens names the target it is in, such as `agent in home`. The
   footer of an open project is shorter: it leaves out the target keys, which
