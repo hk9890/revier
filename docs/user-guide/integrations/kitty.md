@@ -77,9 +77,11 @@ leaves it empty when `kitty.conf` itself is a link.
   line.
 - Which terminal keys revier refuses or leaves out is in
   [`[terminal]`](../configuration.md#terminal).
-- A shell tab starts in the directory of the window you pressed the key in.
-  An agent tab starts in the project, so from a worktree the agent can still
-  enter any worktree.
+- A shell tab starts in the directory of the window you pressed the key in,
+  when that directory is in the project of the workspace. Outside it, for
+  example in a git worktree beside the project's directory, the tab starts in
+  the project. An agent tab starts in the project, so from a worktree the
+  agent can still enter any worktree.
 - In a window that is no project's workspace, `outside` in
   [`[terminal]`](../configuration.md#terminal) sets what a key does. When
   revier itself fails, for example on an agent whose command uses a

@@ -280,7 +280,7 @@ file).
 | Key | Type | Meaning |
 |---|---|---|
 | `kind` | `"agent"`, `"shell"` or `"tool"` | A coding agent, a shell, or another program. Default: `"tool"`. revier refuses the target for another value. |
-| `title` | string | The panel's title. |
+| `title` | string | The panel's first title. A program that sets its own title, such as your shell's prompt or Claude Code, replaces it. |
 | `command` | list of strings | What the panel runs. Default: your shell. |
 | `agent` | string | A [named agent](#named-agents): the panel runs its `command`, and its name is the default `title`. Only with `kind = "agent"` and no `command`. revier refuses the target for a name the project has no agent of. |
 

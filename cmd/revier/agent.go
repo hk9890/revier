@@ -70,7 +70,8 @@ in, or without --dir the one this directory is in; a directory in no project
 is an error, which exits 3. It goes to the new agent and raises its window;
 with --no-focus it
 does neither, and prints the address a script reaches the agent by, which
-names an agent once the harness in the tab has started.
+names an agent once the harness in the tab has started. The workspace's
+window, when it does not have the focus, still shows the new tab.
 With --panel in a window that is no project's open workspace, it opens what
 [terminal] outside says: a plain shell tab beside the window, the agent in
 the window's directory, or nothing.

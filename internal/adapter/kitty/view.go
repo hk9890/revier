@@ -190,6 +190,9 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 	}
 	recalled := v.LastFocused(ctx, inst.Ref)
 	opened := false
+	// added holds the first window of each tab of more than one panel that
+	// this Show opened whole in a window that was there.
+	var added []int
 	tabs := tabsOf(inst.Panels)
 	for _, tab := range tabs {
 		in := 0
@@ -199,6 +202,7 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 				break
 			}
 		}
+		whole := in == 0 && anchor != 0 && len(tab) > 1
 		for _, p := range tab {
 			if _, ok := at.panels[p.ID]; ok {
 				continue
@@ -232,8 +236,20 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 			}
 			at.panels[p.ID] = id
 		}
+		if whole {
+			added = append(added, at.panels[tab[0].ID])
+		}
 	}
 	if !opened {
+		// A tab added to a window that was there ends on its first panel,
+		// as the kitty runtime's OpenTab leaves one: kitty made its last
+		// current, and titles the tab after it. The action runs in that tab
+		// alone, so the keyboard stays where it is.
+		for _, first := range added {
+			if _, err := v.kitty.kitten(ctx, socket, "action", "--match", "id:"+strconv.Itoa(first), "first_window"); err != nil {
+				return false, err
+			}
+		}
 		return false, nil
 	}
 	// Each window launched took the keyboard, so in each tab the last is

@@ -176,9 +176,9 @@ func TestShowWithoutOpenOpensNoWindow(t *testing.T) {
 }
 
 // A window that shows the instance gets only what it lacks: a tab of no
-// shown panel opens last, beside the OS window's current window, and a panel
-// of a shown tab splits into that tab. The kitty has the keyboard, so it is
-// kept where it is.
+// shown panel opens last, beside the OS window's current window, on its first
+// panel, and a panel of a shown tab splits into that tab. The kitty has the
+// keyboard, so it is kept where it is.
 func TestShowAddsOnlyWhatTheWindowLacks(t *testing.T) {
 	v, rec := viewOn(t, "testdata/ls-hc-view.json")
 	more := demo
@@ -203,6 +203,17 @@ func TestShowAddsOnlyWhatTheWindowLacks(t *testing.T) {
 	}
 	if !slices.Contains(got[0], "REVIER_VIEW_PANEL=t9") || !slices.Contains(got[2], "REVIER_VIEW_PANEL=t5") {
 		t.Errorf("launches = %q, want t9, t4 and t5", got)
+	}
+	// t5's launch made it current in the new tab; t4, its first, is made
+	// current again in that tab alone. The tab t9 joined keeps its own.
+	var actions []string
+	for _, c := range rec.all() {
+		if c.args[0] == "action" {
+			actions = append(actions, strings.Join(c.args, " "))
+		}
+	}
+	if want := []string{"action --match id:11 first_window"}; !slices.Equal(actions, want) {
+		t.Errorf("actions = %q, want %q", actions, want)
 	}
 }
 

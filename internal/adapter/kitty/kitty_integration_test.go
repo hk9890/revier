@@ -381,6 +381,12 @@ func TestOpenTabOpensAPanelGroupAsOneTab(t *testing.T) {
 	if len(titles) != 2 || !strings.HasSuffix(titles[0], "Claude Code") || !strings.HasSuffix(titles[1], "shell") {
 		t.Errorf("titles = %q, want each panel's own", titles)
 	}
+	// The shell's launch made it current in the tab, which kitty titles and
+	// lands on; the agent is made current again, in its tab alone.
+	calls := rec.all()
+	if last := strings.Join(calls[len(calls)-1].args, " "); last != "action --match id:9 first_window" {
+		t.Errorf("last call = %q, want the agent's window made current in its tab", last)
+	}
 }
 
 // Every window of a tab carries the tab's vars, so the tab is found by any of
@@ -548,7 +554,7 @@ func TestOpenBuildsTheLayoutWithLaunchSequences(t *testing.T) {
 				return []byte("7\n"), nil
 			}
 			return []byte("8\n"), nil
-		case "set-window-title":
+		case "set-window-title", "action":
 			return nil, nil
 		case "ls":
 			return json.Marshal([]map[string]any{{
@@ -579,8 +585,8 @@ func TestOpenBuildsTheLayoutWithLaunchSequences(t *testing.T) {
 	for _, c := range calls {
 		seq = append(seq, strings.Join(c.args, " "))
 	}
-	if len(seq) != 6 || seq[0] != "ls" {
-		t.Fatalf("got %d calls, want ls, launch, title, launch, title, ls:\n%s", len(seq), strings.Join(seq, "\n"))
+	if len(seq) != 7 || seq[0] != "ls" {
+		t.Fatalf("got %d calls, want ls, launch, title, launch, title, action, ls:\n%s", len(seq), strings.Join(seq, "\n"))
 	}
 	seq = seq[1:]
 	for _, want := range []string{
@@ -604,6 +610,11 @@ func TestOpenBuildsTheLayoutWithLaunchSequences(t *testing.T) {
 	}
 	if seq[3] != "set-window-title --temporary --match id:8 shell" {
 		t.Errorf("second title call = %q", seq[3])
+	}
+	// The shell's launch made it current in the tab; the agent is made
+	// current again, so the tab is titled and lands as the agent's.
+	if seq[4] != "action --match id:7 first_window" {
+		t.Errorf("call after the titles = %q, want the first window made current in its tab", seq[4])
 	}
 	for _, c := range calls {
 		if strings.Contains(strings.Join(c.args, " "), "--title ") || strings.Contains(strings.Join(c.args, " "), "--tab-title") {

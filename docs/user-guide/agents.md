@@ -95,7 +95,10 @@ For a project on another machine, see
 
 `revier agent new` adds a tab to an open workspace, with the project's agent
 panel and its first shell panel. It goes to the new tab, unless you give
-`--no-focus`. `revier shell new` adds a tab with the shell alone.
+`--no-focus`. With `--no-focus` the keyboard stays where it is, but the
+workspace's window, when it does not have the focus, shows the new tab:
+kitty cannot switch a tab back without taking the focus. `revier shell new`
+adds a tab with the shell alone.
 
 ```bash
 revier agent new -p shop                       # in the workspace of shop
