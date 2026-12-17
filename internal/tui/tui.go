@@ -16,7 +16,7 @@
 //
 // Every project, target and agent it draws comes from core.SurveyLocal,
 // refreshed on a timer that never overlaps itself and that slows down while
-// the terminal has no focus, with what core.AskRemotes last brought
+// the terminal has no focus, with what core.PollRemotes last brought
 // from the linked hosts laid over it, and every action goes through
 // the same core paths the CLI commands use. The three reads outside that path
 // are core.Details, when an agent spoke last and what it said, which
@@ -238,7 +238,7 @@ type Model struct {
 	press        *press                           // where the left button went down, while it is down
 	sel          selection                        // the box a drag is selecting
 	copied       int                              // the characters the last selection or copy button copied, shown until the next press
-	said         string                           // what the last close del asked for came to, the file a delete removed, a clone that opened nothing being done, or a clone being cancelled; shown until the next press
+	said         string                           // what the last close del asked for came to, the file a delete removed, a clone that opened nothing being done, a clone being cancelled, or the session a save made; shown until the next press
 	closeNote    heldNote                         // a close's note, held until a survey that started after the close answers
 	// tdeclared is every chord a target of any project declares as itself.
 	// It comes from targetKeys with the vocabulary, because the footer asks
@@ -704,7 +704,7 @@ func (m Model) AskRemotes(hosts ...string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
 		defer cancel()
-		answers := c.AskRemotes(ctx, links)
+		answers := c.PollRemotes(ctx, links)
 		c.Ledger.Sessions(c.Lay(local, answers).Views)
 		return remotesMsg{hosts: hosts, answers: answers}
 	}
@@ -714,8 +714,8 @@ func (m Model) AskRemotes(hosts ...string) tea.Cmd {
 // host. Each round is a whole survey on that machine, and a surface with the
 // focus refreshes every second; the rows of this machine keep that refresh. The
 // timing is the surface's and not the core's: the surface is the one caller
-// that asks the hosts again and again, and core.AskRemotes asks each host once
-// per call.
+// that asks the hosts again and again, and core.PollRemotes asks each host once
+// per call, also one that gave no answer a moment ago.
 const remoteGap = 5 * time.Second
 
 // remoteGapMost bounds the gap of a host that gave no answer: each round in a
@@ -1921,11 +1921,12 @@ func (m Model) action(msg keyPress) (tea.Cmd, bool) {
 // anySpins reports a spinner on the surface: an agent in a turn anywhere,
 // which every row that counts one draws, and so does the pane, a program at
 // work, which the pane draws on its row among the Programs, or a close
-// walk that runs, whose pane draws it on the step it runs or waits for.
+// walk that runs, whose pane draws it on the step it runs or waits for, or a
+// save from the sessions screen, whose footer and empty list draw it.
 // A walk ends no survey, so without it a walk where no agent works stood on
 // one frame from its first step to its last.
 func (m Model) anySpins() bool {
-	if m.shut.running {
+	if m.shut.running || m.sessions.saving {
 		return true
 	}
 	for _, v := range m.views {

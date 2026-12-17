@@ -512,6 +512,10 @@ func (m Model) empty() string {
 	th := *m.theme
 	say := func(s lipgloss.Style, text string) string { return sayIn(s, text, m.listWidth()) }
 	switch {
+	case m.dialog == dialogSessions && m.sessions.saving:
+		// A save waits for the linked hosts that hold part of it: until it
+		// answers, the screen says it saves rather than that nothing is saved.
+		return say(th.Meta, m.spun().Glyphs.Working+" saving the projects open now…")
 	case m.dialog == dialogSessions:
 		return say(th.NameDim, "No saved sessions. "+sessionsBarKey+" saves the projects open now.")
 	case m.dialog == dialogLogs:
@@ -669,7 +673,7 @@ func (m Model) footer() string {
 		return line + style.Render(" ")
 	}
 	if m.sessions.saving {
-		return m.sessions.progressLine(*m.theme, m.help.Width())
+		return m.sessions.progressLine(m.spun(), m.help.Width())
 	}
 	if m.said != "" {
 		// A name at its floor can leave the sentence wider than the line:

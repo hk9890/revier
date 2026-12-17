@@ -92,7 +92,9 @@ conversation and named agent, and `revier session restore` starts it again on
 the host.
 
 A host that does not answer shows the link as `unreachable`. The other rows do
-not wait for it.
+not wait for it. For two minutes after, a save, a close or a restore from the
+TUI does not wait for that host again; the TUI's own refresh still asks it. A
+save asks only the hosts of the links open here.
 
 ## Targets, statuses and actions
 

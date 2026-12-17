@@ -72,9 +72,11 @@ type CloseStep struct {
 	Action  CloseAction
 	Agents  []revier.AgentView
 
-	// Unread is why the recheck could not read this step's agents. A step
-	// that carries one closes nothing and is named in the result; the rest
-	// of the plan closes. On a CloseUnplanned result it is
+	// Unread is why this step's agents could not be read: the link's host
+	// did not answer the survey the plan was drawn from, or the recheck's. A
+	// step that carries one closes nothing and is named in the result; the
+	// rest of the plan closes. A plan that marked it already closes it when
+	// ShutdownOpts.CloseUnread is set. On a CloseUnplanned result it is
 	// what the shutdown says about that instance.
 	Unread string
 
@@ -140,6 +142,26 @@ func (s CloseStep) BusyAgents() []revier.AgentView {
 	return out
 }
 
+// UnreadSteps returns the steps of a plan whose agents could not be read.
+func UnreadSteps(plan []CloseStep) []CloseStep {
+	var out []CloseStep
+	for _, s := range plan {
+		if s.Unread != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// unanswered is why a link's host gave no answer for v, as a step says it,
+// and "" for a view its host answered for and for a project here.
+func unanswered(v revier.ProjectView) string {
+	if v.Unreachable == "" {
+		return ""
+	}
+	return string(v.Project.Name) + " did not answer: " + v.Unreachable
+}
+
 // Busy returns the steps of a plan that would end a busy agent.
 func Busy(plan []CloseStep) []CloseStep {
 	var out []CloseStep
@@ -160,7 +182,8 @@ func Busy(plan []CloseStep) []CloseStep {
 // closed by closing the panel here that shows it, which ends the ssh and with
 // it the agent; one no panel here shows is its host's alone. An instance of
 // another host, a window, is its application's and is no step
-// (decisions/0214).
+// (decisions/0214). A step of a link whose host did not answer is marked
+// Unread, so the plan says so before anything closes.
 func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownScope) []CloseStep {
 	instances := make(map[string]revier.Instance, len(r.Instances))
 	for _, inst := range r.Instances {
@@ -176,6 +199,7 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 			continue
 		}
 		local := c.agentsHere(v)
+		why := unanswered(v)
 		if scope == ShutdownAgents {
 			for _, a := range local {
 				if seen[panelKey(a.Ref, a.Panel)] || seen[key(a.Ref)] {
@@ -185,7 +209,7 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 				for _, p := range panels {
 					seen[panelKey(a.Ref, p)] = true
 				}
-				plan = append(plan, c.closeStep(CloseStep{Project: v.Project.Name, Ref: a.Ref, Panel: a.Panel, Panels: panels, Agents: agentsIn(local, a.Ref, panels)}))
+				plan = append(plan, c.closeStep(CloseStep{Project: v.Project.Name, Ref: a.Ref, Panel: a.Panel, Panels: panels, Agents: agentsIn(local, a.Ref, panels), Unread: why}))
 			}
 			continue
 		}
@@ -206,7 +230,7 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 			}
 			if k := key(tv.Ref); !seen[k] {
 				seen[k] = true
-				plan = append(plan, c.closeStep(CloseStep{Project: v.Project.Name, Target: tv.Name, Ref: tv.Ref, Agents: held, Whole: scope == ShutdownAll && !tv.Attached}))
+				plan = append(plan, c.closeStep(CloseStep{Project: v.Project.Name, Target: tv.Name, Ref: tv.Ref, Agents: held, Whole: scope == ShutdownAll && !tv.Attached, Unread: why}))
 			}
 		}
 		for _, tv := range tabs {
@@ -223,7 +247,7 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 			if scope == ShutdownTargets && len(held) > 0 {
 				continue
 			}
-			plan = append(plan, c.closeStep(CloseStep{Project: v.Project.Name, Target: tv.Name, Ref: tv.Ref, Panel: panel, Panels: panels, Agents: held}))
+			plan = append(plan, c.closeStep(CloseStep{Project: v.Project.Name, Target: tv.Name, Ref: tv.Ref, Panel: panel, Panels: panels, Agents: held, Unread: why}))
 		}
 	}
 	return plan
@@ -284,7 +308,8 @@ type CloseRow struct {
 // for a link's agent is the panel here that shows it. A row with nothing open
 // here, a link's agent no panel here shows among them, closes nothing. A
 // window target or an attached window closes too: the row names that window
-// (decisions/0214).
+// (decisions/0214). A row of a link whose host did not answer is marked
+// Unread, as ShutdownPlan marks it, unless the row is a window.
 func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []CloseStep {
 	i := slices.IndexFunc(r.Views, func(v revier.ProjectView) bool { return v.Project.Name == project })
 	if i < 0 {
@@ -335,6 +360,10 @@ func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []C
 		}
 	}
 	step.Agents = agentsIn(local, step.Ref, panels)
+	// A window is its application's, and no agent of the link's ends with it.
+	if c.onRuntime(step.Ref) {
+		step.Unread = unanswered(v)
+	}
 	return []CloseStep{c.closeStep(step)}
 }
 
@@ -617,6 +646,14 @@ type ShutdownOpts struct {
 	// still what closes, is saved and is ordered.
 	Force bool
 
+	// CloseUnread closes a step the plan marked Unread: a link whose host did
+	// not answer when the plan was drawn. It is what `--force` sets too, and
+	// what a confirm means in a surface that named those steps before it
+	// asked. The recheck does not ask such a step's host again, and reads
+	// only the agents here in it; a step the recheck alone could not read
+	// still closes nothing.
+	CloseUnread bool
+
 	// Projects are what the recheck surveys. With none there is nothing to
 	// read the agents from, so every step is one the recheck could not
 	// answer for and the close leaves them all open rather than closing
@@ -674,7 +711,8 @@ func (r *BusyRefusal) Unwrap() error { return ErrAgentBusy }
 // ShutdownOpts.Before). A busy agent then closes
 // nothing at all unless forced. A step the recheck could not read closes
 // nothing either, and that one is its own refusal: the rest of the plan
-// still closes.
+// still closes. A step the plan already marked as one it could not read
+// closes under opts.CloseUnread.
 //
 // The closes and the wait after them then each run on a budget of their own,
 // counted from where each starts, so however long the recheck took, the save
@@ -807,13 +845,18 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 // Only the linked hosts the plan has a step for are asked: a step's agents are
 // its own project's host's word, and no other host's answer changes what
 // closes. The session saved off this survey asks each open link's host for its
-// conversations itself.
+// conversations itself. A step the plan marked Unread, closed under
+// opts.CloseUnread, asks its host nothing: it closes whatever the host
+// would say, and a host that did not answer would hold the close for its
+// whole wait again.
 func (c *Core) recheck(ctx context.Context, plan []CloseStep, opts ShutdownOpts) (Report, []CloseStep) {
 	reading, stop := phaseContext(ctx, RecheckBudget)
 	defer stop()
 	start := time.Now()
 	r, answers := c.surveyAsking(reading, opts.Projects, func(v revier.ProjectView) bool {
-		return slices.ContainsFunc(plan, func(s CloseStep) bool { return s.Project == v.Project.Name })
+		return slices.ContainsFunc(plan, func(s CloseStep) bool {
+			return s.Project == v.Project.Name && (s.Unread == "" || !opts.CloseUnread)
+		})
 	})
 	plan = c.rechecked(r, plan)
 	unread := 0
@@ -840,7 +883,9 @@ func (c *Core) recheck(ctx context.Context, plan []CloseStep, opts ShutdownOpts)
 // degraded survey reports no agents, and no agents read is not idle: taking
 // it as idle would close it in the one case the survey knows least about.
 // The refusal is that step's alone, so one dead remote host does not stop the
-// other projects closing.
+// other projects closing. A step the plan marked Unread and the close was
+// told to close anyway (ShutdownOpts.CloseUnread) had its host left unasked,
+// so it is read as the agents here in it.
 func (c *Core) rechecked(r Report, plan []CloseStep) []CloseStep {
 	here := make(map[revier.ProjectName][]revier.AgentView, len(r.Views))
 	unreachable := map[revier.ProjectName]string{}

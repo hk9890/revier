@@ -28,6 +28,9 @@ type CloseRequest struct {
 	Scope   core.ShutdownScope
 	// Force closes a step whose agent is busy.
 	Force bool
+	// CloseUnread closes a step the plan marked as one whose agents could
+	// not be read, as core.ShutdownOpts says.
+	CloseUnread bool
 	// Save saves the session the close ends, when it changed.
 	Save bool
 	Wait time.Duration
@@ -98,7 +101,7 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 	if req.Project != "" {
 		reason = session.ReasonProjectClosed
 	}
-	opts := core.ShutdownOpts{Force: req.Force, Projects: req.Projects, Progress: req.Progress}
+	opts := core.ShutdownOpts{Force: req.Force, CloseUnread: req.CloseUnread, Projects: req.Projects, Progress: req.Progress}
 	if record != nil {
 		record.start(len(req.Plan))
 		opts.Progress = func(p core.Progress) {
