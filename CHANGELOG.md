@@ -68,6 +68,10 @@ Each section is also the text of its release on the
   and panel. Before, it opened on the home tab, and each other tab with an
   agent and a shell had the shell in front. A window from before the upgrade
   opens on the home tab once more.
+- **With hc, an agent that a shell script starts shows as an agent.** Before,
+  when the script ran it without `exec`, revier took the panel for a shell:
+  no list showed the agent, and `revier agent prompt` and `wait` did not find
+  it.
 - **A restore ends on the project of the window you were in when you saved.**
   Before, it ended on the project revier acted on last, also when you had
   moved to another window since, or when the session did not hold that
@@ -113,7 +117,9 @@ Each section is also the text of its release on the
 - **The TUI is clearer in many small places.** A tab's row on the project and
   config screens names the target it is in, such as `agent in home`. The
   footer of an open project is shorter: it leaves out the target keys, which
-  the pane shows. On the new-project screen, Enter on the folder list clones
+  the pane shows. The footer of the agent list says what Esc does: clear,
+  hide or quit. The progress line of a restore names the project beside the
+  target. On the new-project screen, Enter on the folder list clones
   or creates at once. An agent of the config assistant shows as `claude`
   before it has a title, not as `env`. A refresh no longer moves the selected
   row to the top of the list.
