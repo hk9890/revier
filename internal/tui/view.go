@@ -763,8 +763,9 @@ func (m Model) footer() string {
 		keys = append(keys, m.keys.targetHelp(m.targetKeysOf(v))...)
 	}
 	// alt+t is offered only where it does something: a project with no target
-	// row has no Targets section to reach.
-	if len(m.targetRows()) > 0 {
+	// row has no Targets section to reach, and in the Targets section the key
+	// stays where it is.
+	if m.focus != focusTargets && len(m.targetRows()) > 0 {
 		keys = append(keys, m.keys.Targets)
 	}
 	// Last, so a narrow footer cuts the file keys and not the row's own

@@ -169,7 +169,8 @@ func (k keyMap) own() []key.Binding {
 // does not. The actions and quit are the caller's to add: quit last, since
 // every terminal program quits on ctrl+c, and a narrow footer cuts its end.
 // The words are short for the same reason: "next section" and "clear/quit"
-// cut the delete key off a footer of 140 columns. So the project list's Esc
+// cut the delete key off a footer of 140 columns, and "go to agent" the
+// filter key off the popup's. So the project list's Esc
 // says the one thing it does now: leave is what it does where nothing is
 // left to clear, as the caller knows, and clear otherwise.
 func (k keyMap) helpFor(f focus, row, step bool, leave string) []key.Binding {
@@ -183,7 +184,7 @@ func (k keyMap) helpFor(f focus, row, step bool, leave string) []key.Binding {
 		// reached by alt+t and left by Tab.
 		enter, esc, tab = "go", "back", "back to projects"
 	case focusAgents:
-		enter, esc = "go to agent", "clear/back"
+		enter, esc = "go", "clear/back"
 	}
 	var out []key.Binding
 	if row {
