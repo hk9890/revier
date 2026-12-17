@@ -51,6 +51,27 @@ func TestSessionRecordsOnlyWhatIsOpen(t *testing.T) {
 	}
 }
 
+// A save ends on the project of the focused window, where the person stood,
+// and not on the project revier acted on last. A focused window no project
+// owns leaves it the project revier acted on last.
+func TestASaveEndsOnTheProjectOfTheFocusedWindow(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:revier", "kitty")
+	other := rt.Add("session:other", "kitty")
+	stray := rt.Add("some tool nobody declared", "meld")
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{Stored: state.State{Current: "revier"}}}
+	projects := []core.Project{prepared(t, project()), prepared(t, otherProject())}
+
+	rt.SetFocus(other)
+	if s, _ := c.Session(t.Context(), c.Survey(t.Context(), projects)); s.Current != "other" {
+		t.Errorf("Current = %q, want other, the project of the focused window", s.Current)
+	}
+	rt.SetFocus(stray)
+	if s, _ := c.Session(t.Context(), c.Survey(t.Context(), projects)); s.Current != "revier" {
+		t.Errorf("Current = %q, want revier, the project acted on last: no project owns the focused window", s.Current)
+	}
+}
+
 // A save records the runtime targets alone. An open editor window is its
 // application's to bring back, so the save leaves it out (decisions/0214).
 func TestASaveRecordsHomeAndNotTheOpenEditorWindow(t *testing.T) {

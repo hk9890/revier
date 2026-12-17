@@ -146,8 +146,16 @@ type RestoreStep struct {
 // conversation and directory its probe can name, and the named agent its
 // panel's mark says it runs. Everything else - the host
 // that won, the instance, the argv - is derived again at restore, because a
-// project file edited in between must win over this file. The current
-// project is the ledger's.
+// project file edited in between must win over this file.
+//
+// The current project, the one a restore ends on, is the project of the
+// focused window, so a restore lands where the person stood at the save
+// (decisions/0225). When
+// no window has the focus, the focused window is no project's, or the session
+// does not hold its project, it is the project revier acted on last, the
+// ledger's. It costs the save one question to the focus authority; the
+// window is looked up in the survey's own listing. Seen asks nobody and keeps
+// the ledger's.
 //
 // Every agent a probe claims is recorded, in the order its runtime lists it,
 // with or without a conversation: the order is what a restore lays the agents
@@ -180,7 +188,10 @@ func (c *Core) Session(ctx context.Context, r Report) (session.Session, SessionG
 	s, gaps := c.sessionOf(r, there, true, func(agents []agentPanel) ([]revier.Conversation, []error) {
 		return c.conversations(ctx, agents)
 	})
-	s.Current = current
+	s.Current = c.focusedProject(ctx, r)
+	if s.LeftOn() == "" {
+		s.Current = current
+	}
 	s.Current = s.LeftOn()
 	gaps.Failed = append(failed, gaps.Failed...)
 	return s, gaps
@@ -306,6 +317,29 @@ func lacks(s, was session.Session) bool {
 		}
 	}
 	return false
+}
+
+// focusedProject is the project of the window the focus authority reports
+// focused, found in r's listing, or none. A focus that cannot be read is none:
+// the save falls back to the ledger's current project and records the rest.
+func (c *Core) focusedProject(ctx context.Context, r Report) revier.ProjectName {
+	h := c.focusAuthority()
+	if h == nil {
+		return ""
+	}
+	ref, err := h.Focused(ctx)
+	if err != nil || ref.IsZero() {
+		return ""
+	}
+	inst, ok := instanceIn(r.Instances, ref)
+	if !ok {
+		return ""
+	}
+	p, ok := c.projectOf(r.projects, inst)
+	if !ok {
+		return ""
+	}
+	return p.Name
 }
 
 func projectOf(s session.Session, name revier.ProjectName) (session.Project, bool) {

@@ -240,6 +240,11 @@ shows that session and saves nothing. A dry run of any other restore names
 the session it opens first. A session saved after what the TUI
 last saw wins, and nothing is offered.
 
+A restore ends on the project you were in at the save: the project of the
+focused window. When that window belongs to no project the session holds, it
+ends on the project revier acted on last. A `last seen` session always ends
+on the project revier acted on last.
+
 A session records names, not windows. A restore reads the project files as
 they are now, leaves open targets as they are, and steps over a project or
 target that is gone. The restore says how many agents it skipped, and why.
