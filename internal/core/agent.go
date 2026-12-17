@@ -36,9 +36,10 @@ var (
 	// a prompt picks the highlighted option instead.
 	ErrBlocked = errors.New("agent is waiting for an answer")
 
-	// ErrAgentGone means the panel a wait was following is no longer an
-	// agent's, or no longer there.
-	ErrAgentGone = errors.New("agent panel is gone")
+	// ErrAgentGone means the agent a wait or a prompt was following is no
+	// longer in its panel: it exited, or its panel is closed. What follows it
+	// says which.
+	ErrAgentGone = errors.New("the agent is gone")
 
 	// ErrNoWriter means no runtime of this machine holds the agent's panel, so
 	// nothing here can type into it.
@@ -514,8 +515,8 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 // It returns once an agent at rest (idle, done or error) has left the state
 // it was in for another that is not idle, so a following Wait sees the turn
 // it asked for rather than the rest before it. An agent not seen to leave it
-// answers ErrStillIdle (decisions/0196), and one whose panel is gone answers
-// ErrAgentGone at once. An agent that was already working queues the prompt,
+// answers ErrStillIdle (decisions/0196), and one that exited or whose panel
+// closed answers ErrAgentGone at once. An agent that was already working queues the prompt,
 // and nothing marks its arrival, so Prompt returns at once.
 func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Duration) (revier.AgentState, error) {
 	w, err := c.writer(a)
@@ -688,9 +689,20 @@ func (c *Core) reread(ctx context.Context, a Agent) (revier.AgentState, error) {
 			if probe, ok := c.agentProbe(panel); ok {
 				return c.read(ctx, probe, inst.Ref, panel), nil
 			}
+			return revier.AgentState{}, fmt.Errorf("%w: %s", ErrAgentGone, leftBehind(panel))
 		}
 	}
-	return revier.AgentState{}, fmt.Errorf("%w: %s", ErrAgentGone, a.Panel.ID)
+	return revier.AgentState{}, fmt.Errorf("%w: its panel is closed", ErrAgentGone)
+}
+
+// leftBehind says what the panel of an agent no probe claims any more runs:
+// a shell is what the agent exited to, as a panel that holds its window
+// shows.
+func leftBehind(panel revier.Panel) string {
+	if panel.Kind == revier.PanelShell {
+		return "it exited, and its panel runs a shell now"
+	}
+	return "no probe recognises what its panel runs now"
 }
 
 // Details is what each agent in the views said last, in the views' order, for

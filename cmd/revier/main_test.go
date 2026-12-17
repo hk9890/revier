@@ -72,7 +72,7 @@ func TestASubcommandRefusesAnExtraArgument(t *testing.T) {
 	ctx := context.Background()
 	for name, call := range map[string]func() error{
 		"session save":    func() error { return cmdSessionSave(ctx, a, []string{"before-reboot"}) },
-		"session list":    func() error { return cmdSessionList(a, []string{"extra"}) },
+		"session list":    func() error { return cmdSessionList(ctx, a, []string{"extra"}) },
 		"setup status":    func() error { return cmdSetup(ctx, a, []string{"status", "extra"}) },
 		"setup install":   func() error { return cmdSetup(ctx, a, []string{"install", "extra"}) },
 		"setup uninstall": func() error { return cmdSetup(ctx, a, []string{"uninstall", "extra"}) },

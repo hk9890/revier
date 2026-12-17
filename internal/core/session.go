@@ -181,6 +181,7 @@ func (c *Core) Session(ctx context.Context, r Report) (session.Session, SessionG
 		return c.conversations(ctx, agents)
 	})
 	s.Current = current
+	s.Current = s.LeftOn()
 	gaps.Failed = append(failed, gaps.Failed...)
 	return s, gaps
 }
@@ -258,6 +259,7 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 			s.Projects = append(s.Projects, last)
 		}
 	}
+	s.Current = s.LeftOn()
 	return s, true
 }
 

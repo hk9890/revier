@@ -168,6 +168,27 @@ func Unclean(c *core.Core, stateRoot string, r core.Report) (session.Session, bo
 	return seen, c.Lost(seen, r), nil
 }
 
+// Opens is the session a plain restore opens, with nothing written, as
+// Recover and then the load of the newest save find it: what a surface last
+// saw, when the end lost something and the save a plain restore opens does
+// not hold the same, else that save. pending reports that it is what was last
+// seen, which only the restore saves. r is a survey in which every host here
+// listed, as Unclean takes it.
+func Opens(c *core.Core, stateRoot string, r core.Report) (s session.Session, pending bool, err error) {
+	seen, unclean, err := Unclean(c, stateRoot, r)
+	if err != nil {
+		return session.Session{}, false, err
+	}
+	newest, err := session.Load(stateRoot, "")
+	switch {
+	case err != nil && !errors.Is(err, session.ErrNoSession):
+		return session.Session{}, false, err
+	case unclean && (err != nil || !newest.SameAs(seen)):
+		return seen, true, nil
+	}
+	return newest, false, err
+}
+
 // Recover is Unclean that acts: on an end that lost something it returns
 // the session to offer and seenAt, when what was last seen last changed, and
 // what was last seen is taken, so it is offered once, unless the start

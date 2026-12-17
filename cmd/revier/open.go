@@ -138,7 +138,7 @@ func describe(ref revier.TargetRef) string {
 		return "launching"
 	}
 	if ref.Title == "" {
-		return ref.Host + "/" + ref.ID
+		return ref.Host + " " + ref.ID
 	}
-	return fmt.Sprintf("%s (%s/%s)", ref.Title, ref.Host, ref.ID)
+	return fmt.Sprintf("%s (%s %s)", ref.Title, ref.Host, ref.ID)
 }

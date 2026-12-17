@@ -24,7 +24,7 @@ func TestAFullShutdownSavesThenClosesEverything(t *testing.T) {
 	root := stateWith(t, nil)
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 
-	if bar := barLine(m); strings.Contains(bar, "shutdown") {
+	if bar := barLine(m); strings.Contains(bar, "shut down") {
 		t.Errorf("bar = %q, want no shutdown button on the surface", bar)
 	}
 	m, _ = press(m, "alt+s")
@@ -78,7 +78,7 @@ func TestTheSessionsScreenOpensTheShutdown(t *testing.T) {
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
 
 	m, _ = press(m, "alt+s")
-	if bar := barLine(m); !strings.Contains(bar, "save alt+s") || !strings.Contains(bar, "shutdown alt+q") {
+	if bar := barLine(m); !strings.Contains(bar, "save alt+s") || !strings.Contains(bar, "shut down alt+q") {
 		t.Fatalf("bar = %q, want the save and the shutdown buttons", bar)
 	}
 	m = run(press(m, "alt+q"))
@@ -403,7 +403,7 @@ func TestAProjectShutdownStartsNoSecondSurveyAndStaysUp(t *testing.T) {
 	if after != nil {
 		t.Error("the shutdown's answer returned a command, want none: the timer's survey shows the result")
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Shutdown complete: closed 1. It is safe to leave.") || strings.Contains(body, "revier quits") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "project-01 is shut down: closed 1.") || strings.Contains(body, "safe to leave") || strings.Contains(body, "revier quits") {
 		t.Errorf("rows = %q, want the result and no quit", body)
 	}
 	if sd := shutDownOnRecord(t, root); sd != nil {

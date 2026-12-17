@@ -42,7 +42,7 @@ const sessionsBarKey = "alt+s"
 var sessionActions = []barAction{
 	{label: "save", key: sessionsBarKey, run: Model.nameSession},
 	{label: "pause", key: pauseKey, run: Model.pauseAll},
-	{label: "shutdown", key: shutdownBarKey, run: Model.openShutdown},
+	{label: "shut down", key: shutdownBarKey, run: Model.openShutdown},
 }
 
 // saveWait bounds a save: one survey, and one ask of each agent probe.
@@ -457,9 +457,17 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 		}})
 		// The return home took the keyboard from the curtain.
 		run.refocus(c)
-		return restoredMsg{id: s.ID, name: s.Name, current: s.Current, restored: out, notReached: len(plan) - len(out), back: back}
+		return restoredMsg{id: s.ID, name: s.Name, current: s.LeftOn(), restored: out, notReached: len(plan) - len(out), back: back}
 	}
 	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run)), nil
+}
+
+// sessionTitle names a session by its name where it has one, else by its id.
+func sessionTitle(s session.Session) string {
+	if s.Name != "" {
+		return s.Name
+	}
+	return s.ID
 }
 
 // restored takes a restore's answer: a cancel, a target that did not open,
@@ -627,8 +635,8 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	b.WriteString(th.Header.Render(ellipsis(title, w)) + "\n")
 	line("Saved", s.At.Local().Format("2006-01-02 15:04"), th.Path)
 	line("ID", s.ID, th.Path)
-	if s.Current != "" {
-		line("Ends on", string(s.Current), th.ProjectName)
+	if on := s.LeftOn(); on != "" {
+		line("Ends on", string(on), th.ProjectName)
 	}
 	b.WriteString(pathLine(th, "File", config.ContractHome(filepath.Join(session.Dir(sf.stateRoot), s.ID+".toml")), w, th.Path))
 	line("Holds", sessionCounts(s), th.Path)

@@ -53,6 +53,25 @@ func TestSeenRecordsWhatSessionRecordsWithoutAskingAProbe(t *testing.T) {
 	}
 }
 
+// A save and what a surface saw name no project they do not hold as the
+// one they were left on: the focused project outlives a shutdown of that
+// project alone, and a restore that ended on it would land on a closed one.
+func TestASessionIsNotLeftOnAProjectItDoesNotHold(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:revier", "kitty")
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{Stored: state.State{Current: "teacher"}}}
+	report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
+
+	saved, _ := c.Session(context.Background(), report)
+	seen, ok := c.Seen(report, core.RemoteAnswers{}, session.Session{})
+	if !ok || len(saved.Projects) != 1 {
+		t.Fatalf("save = %+v, seen ok = %v, want revier recorded", saved, ok)
+	}
+	if saved.Current != "" || seen.Current != "" {
+		t.Errorf("left on %q and %q, want none: teacher is not open", saved.Current, seen.Current)
+	}
+}
+
 // A host here that could not list hides what it holds, so nothing is taken
 // from that survey.
 func TestSeenTakesNothingWhileAHostHereCannotList(t *testing.T) {

@@ -11,7 +11,9 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -321,5 +323,14 @@ func TestACloseWalkSpinsWithNoAgentWorking(t *testing.T) {
 	m.shut.running = false
 	if _, cmd := m.Update(spinMsg{}); cmd != nil {
 		t.Error("a spin after the walk ended scheduled another frame")
+	}
+}
+
+// The save before a close names the session by its name where it has one,
+// as the sessions screen does.
+func TestTheSaveBeforeACloseNamesTheSessionByItsName(t *testing.T) {
+	named := session.Session{ID: "2026-12-17T01-33-11", Name: "first-save"}
+	if got, want := savedNote(&app.Saved{Session: named}), "session first-save already holds what was open"; got != want {
+		t.Errorf("note = %q, want %q", got, want)
 	}
 }

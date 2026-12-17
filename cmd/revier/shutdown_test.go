@@ -26,6 +26,17 @@ func TestAShutdownSaysWhenItWaitsAndWhenItIsComplete(t *testing.T) {
 	}
 }
 
+// A shutdown of one project ends on that project: other projects can still be
+// open, so it does not say that it is safe to leave.
+func TestAProjectShutdownDoesNotSayItIsSafeToLeave(t *testing.T) {
+	a, _ := demoDesktop(t, &state.State{}, "home")
+
+	out := output(t, a, func() error { return cmdShutdown(t.Context(), a, []string{"demo"}) })
+	if !strings.HasSuffix(out, "demo is shut down\n") || strings.Contains(out, "safe to leave") {
+		t.Errorf("output = %q, want demo said shut down last, and no safe to leave", out)
+	}
+}
+
 // A target still open after the wait, as an editor that asks about unsaved
 // work is, fails `revier shutdown`: `revier shutdown && poweroff` must not
 // power off under it.

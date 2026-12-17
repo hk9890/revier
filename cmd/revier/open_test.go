@@ -106,3 +106,13 @@ func TestAttachRefusesARuntimeThatCannotAttach(t *testing.T) {
 		t.Error("want a refusal with no runtime")
 	}
 }
+
+// A command names the instance it landed on by its host and id apart: the
+// kitty runtime's id starts with its socket's path, and a slash between the
+// two read as one path.
+func TestDescribeSetsTheHostApartFromItsID(t *testing.T) {
+	ref := revier.TargetRef{Host: "kitty", ID: "/run/user/1000/revier-kitty-4/2", Title: "session:teacher"}
+	if got, want := describe(ref), "session:teacher (kitty /run/user/1000/revier-kitty-4/2)"; got != want {
+		t.Errorf("describe = %q, want %q", got, want)
+	}
+}

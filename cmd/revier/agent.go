@@ -195,7 +195,7 @@ func agentWait(out io.Writer, args []string, open func(context.Context, io.Write
 	state, err := waitFor(ctx, out, open, pos[0], statuses)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		if errors.Is(err, core.ErrNotAgent) {
-			return fmt.Errorf("%w after %gs waiting for %s to be %s; it is still not an agent's: %w", errWaitTimeout, *timeout, pos[0], *until, err)
+			return fmt.Errorf("%w after %gs waiting for %s to be %s: %w", errWaitTimeout, *timeout, pos[0], *until, err)
 		}
 		return fmt.Errorf("%w after %gs waiting for %s to be %s; it is %s", errWaitTimeout, *timeout, pos[0], *until, state.Status)
 	}

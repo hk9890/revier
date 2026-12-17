@@ -832,7 +832,7 @@ func TestTheBarCarriesTheVersionAtItsRightEdge(t *testing.T) {
 func TestThe130ColumnBarHoldsEveryButton(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	bar := barLine(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 130, 38))
-	if strings.Contains(bar, "≡") || !strings.Contains(bar, "help h") || !strings.HasSuffix(bar, build.Version) || strings.Contains(bar, "shutdown") {
+	if strings.Contains(bar, "≡") || !strings.Contains(bar, "help h") || !strings.HasSuffix(bar, build.Version) || strings.Contains(bar, "shut down") {
 		t.Errorf("bar = %q, want every button, no burger, no shutdown, and the version", bar)
 	}
 }

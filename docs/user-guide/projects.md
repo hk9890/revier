@@ -227,13 +227,17 @@ one close, so a plain restore skips it; restore it by id. The last line of
 revier session restore opens 2026-10-16T23-54-55
 ```
 
+When a plain restore first saves what revier last saw, as the next paragraph
+says, that last line says so instead, with the time revier last saw it.
+
 While the TUI runs, or the popup shows, it keeps what it last saw open. When
 revier ended without a shutdown, for example because the terminal was
 killed, and something it saw is not open now, the next start saves that as a
 `last seen` session and offers it; see
 [After an end without a shutdown](tui.md#after-an-end-without-a-shutdown).
 A plain `revier session restore` does the same, and with `--dry-run` it
-shows that session and saves nothing. A session saved after what the TUI
+shows that session and saves nothing. A dry run of any other restore names
+the session it opens first. A session saved after what the TUI
 last saw wins, and nothing is offered.
 
 A session records names, not windows. A restore reads the project files as
