@@ -10,9 +10,11 @@
 //
 // kitty drops a done record once the person focuses the window, so an agent
 // that finished and was seen carries no record. The probe AtRest returns
-// claims such a panel by its program, as an agent at rest (idle). It comes
-// after every other probe, so a probe that reads the program's state
-// still reads it.
+// claims such a panel by its program, as an agent at rest (idle), when
+// revier made it as an agent's panel: a program of the same name in any
+// other panel, such as goose the database migration tool in a shell tab, is
+// no agent. It comes after every other probe, so a probe that reads the
+// program's state still reads it.
 //
 // The records carry no conversation, so the probe names none and a panel it
 // claims cannot be resumed.
@@ -62,10 +64,10 @@ func New(added []string) *Probe {
 	return &Probe{apps: slices.Concat(Apps, added), programs: known}
 }
 
-// AtRest returns the probe of the same apps that claims a panel whose
-// foreground program is an agent app's and that carries no record of an
-// agent app: the agent is at rest, since an agent app reports every turn.
-// It has the same Name.
+// AtRest returns the probe of the same apps that claims a panel revier made
+// as an agent's (revier.PanelKindVar) whose foreground program is an agent
+// app's and that carries no record of an agent app: the agent is at rest,
+// since an agent app reports every turn. It has the same Name.
 func (p *Probe) AtRest() *Probe {
 	return &Probe{apps: p.apps, programs: p.programs, atRest: true}
 }
@@ -73,8 +75,9 @@ func (p *Probe) AtRest() *Probe {
 func (p *Probe) Name() string { return Name }
 
 // Match reports whether the panel carries a record of an agent app in a word
-// of the protocol, or, for the probe AtRest returns, runs an agent app's
-// program with no record of an agent app.
+// of the protocol, or, for the probe AtRest returns, is an agent's panel
+// revier made that runs an agent app's program with no record of an agent
+// app.
 func (p *Probe) Match(panel revier.Panel) bool {
 	if p.atRest {
 		_, ok := p.program(panel)
@@ -114,9 +117,13 @@ func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentStat
 	}, nil
 }
 
-// program is the agent app whose program the panel runs, when the panel
-// carries no record of an agent app in any word.
+// program is the agent app whose program the panel runs, when revier made
+// the panel as an agent's and it carries no record of an agent app in any
+// word.
 func (p *Probe) program(panel revier.Panel) (string, bool) {
+	if panel.Vars[revier.PanelKindVar] != string(revier.PanelAgent) {
+		return "", false
+	}
 	if slices.ContainsFunc(panel.ProgramStatus, func(r revier.ProgramStatus) bool { return slices.Contains(p.apps, r.App) }) {
 		return "", false
 	}

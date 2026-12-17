@@ -53,7 +53,8 @@ func windowAdapters() map[string]revier.WindowController {
 // opencode that reports no state, and it is also the status probe, whose
 // status wins over the matched probe's (decisions/0210); otherwise the status
 // probe is nil. Its probe of agents at rest comes last, so it claims only an
-// agent app's program that no other probe claims.
+// agent app's program, in an agent panel revier made, that no other probe
+// claims.
 func probes(cfg *config.Config) (all []revier.AgentProbe, status revier.AgentProbe) {
 	all = []revier.AgentProbe{&claude.Probe{}}
 	for _, pr := range cfg.Probes {

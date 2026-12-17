@@ -30,6 +30,13 @@ func inDir(p revier.Panel, dir string) revier.Panel {
 	return p
 }
 
+// agentPanel is the panel as revier made it for a panel its project file
+// declares an agent's.
+func agentPanel(p revier.Panel) revier.Panel {
+	p.Vars = map[string]string{revier.PanelKindVar: string(revier.PanelAgent)}
+	return p
+}
+
 // panel is a panel running program, with the records given.
 func panel(kind revier.PanelKind, program string, records ...revier.ProgramStatus) revier.Panel {
 	return revier.Panel{ID: "1", Kind: kind, Title: program, Command: []string{program}, ProgramStatus: records}
@@ -122,20 +129,26 @@ func TestTheRecordsGiveTheStatusOnlyWhenTheyAreTheSource(t *testing.T) {
 		},
 		{
 			name:  "a Codex panel whose done record was seen is at rest",
-			panel: inDir(panel(revier.PanelTool, "codex"), "/home/user/dev/demo-wt"),
+			panel: agentPanel(inDir(panel(revier.PanelTool, "codex"), "/home/user/dev/demo-wt")),
 			on:    revier.AgentState{Harness: "codex", Status: revier.StatusIdle, Dir: "/home/user/dev/demo-wt"},
 			off:   none,
 		},
 		{
+			name:  "goose with no record in a panel revier did not make an agent's is no agent",
+			panel: panel(revier.PanelTool, "goose"),
+			on:    none,
+			off:   none,
+		},
+		{
 			name:  "Qwen Code that node runs is at rest with no record",
-			panel: revier.Panel{ID: "1", Kind: revier.PanelTool, Command: []string{"node", "/usr/lib/node_modules/@qwen-code/qwen-code/qwen"}},
+			panel: agentPanel(revier.Panel{ID: "1", Kind: revier.PanelTool, Command: []string{"node", "/usr/lib/node_modules/@qwen-code/qwen-code/qwen"}}),
 			on:    revier.AgentState{Harness: "qwen-code", Status: revier.StatusIdle},
 			off:   none,
 		},
 		{
 			name:  "an app the user adds is at rest with no record",
 			apps:  []string{"fakeagent"},
-			panel: panel(revier.PanelTool, "/home/user/fa/fakeagent"),
+			panel: agentPanel(panel(revier.PanelTool, "/home/user/fa/fakeagent")),
 			on:    revier.AgentState{Harness: "fakeagent", Status: revier.StatusIdle},
 			off:   none,
 		},
@@ -224,7 +237,7 @@ func TestASaveRecordsTheAppOfAnAgentTheRecordsAloneClaim(t *testing.T) {
 		want  string
 	}{
 		"codex":         {panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"}), "codex"},
-		"codex at rest": {panel(revier.PanelTool, "codex"), "codex"},
+		"codex at rest": {agentPanel(panel(revier.PanelTool, "codex")), "codex"},
 		"claude":        {panel(revier.PanelTool, "claude", revier.ProgramStatus{State: "working", App: "claude-code"}), "claude"},
 	}
 	for name, tc := range cases {
