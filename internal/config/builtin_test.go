@@ -13,7 +13,7 @@ import (
 // fault in how it is built is a refusal the surface shows, and this test
 // fails on it first.
 func TestTheBuiltinAssistantLoadsWhole(t *testing.T) {
-	p := config.Builtin("/state/assist", []string{"/bin/revier", "assist", "--exec"})
+	p := config.Builtin("/state/assist", []string{"/bin/revier", "assist", "--exec"}, "")
 	if probs := config.Problems(p); len(probs) != 0 {
 		t.Fatalf("the built-in does not load whole: %v", probs)
 	}
@@ -45,7 +45,7 @@ func TestAHostsBuiltinIsNotLinkable(t *testing.T) {
 // A project file of the built-in's name says what that project is on this
 // machine.
 func TestAProjectFileOfTheBuiltinsNameWinsOverIt(t *testing.T) {
-	builtin := config.Builtin("/state/assist", []string{"/bin/revier", "assist", "--exec"})
+	builtin := config.Builtin("/state/assist", []string{"/bin/revier", "assist", "--exec"}, "")
 	mine := core.PrepareProject(revier.Project{Name: config.Assistant, Path: "/mine"})
 	mine.File = "/cfg/projects/" + string(config.Assistant) + ".toml"
 

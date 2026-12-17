@@ -11,7 +11,9 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -49,6 +51,18 @@ func TestAStepNotClosedYetDrawsNoCheck(t *testing.T) {
 	done := m.shutdownDetail()
 	if !strings.Contains(done, m.theme.Running.Render(g.Keep+" closed")) {
 		t.Errorf("pane = %q, want the step closed drawn with the check", done)
+	}
+}
+
+// A close the plan holds will happen, so it draws the close mark, not the
+// mark a restore plan draws for a step it skips: with that mark a close read
+// as one refused.
+func TestAPlannedCloseIsNotMarkedAsASkip(t *testing.T) {
+	m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, plan: []core.CloseStep{homeStep}}, 120, 40)
+	g := m.theme.Glyphs
+	p := ansi.Strip(m.shutdownDetail())
+	if !strings.Contains(p, g.Close+" close") || strings.Contains(p, g.Skip) {
+		t.Errorf("pane = %q, want the close marked %q and no skip mark %q", p, g.Close, g.Skip)
 	}
 }
 
@@ -96,8 +110,8 @@ func TestADelCancelledWhileWaitingNamesItAndTheCancel(t *testing.T) {
 
 	m.shut.walk.cancelled = false
 	next, _ = m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
-	if err := next.(Model).err; err == nil || err.Error() != "demo: 1 step still open" {
-		t.Errorf("err = %v, want the project named", err)
+	if err := next.(Model).err; err == nil || err.Error() != "demo: 1 step still open: home still open" {
+		t.Errorf("err = %v, want the project and the step left open named", err)
 	}
 }
 
@@ -152,7 +166,7 @@ func TestTheBusyAgentsAreCountedWholeOverTheChoices(t *testing.T) {
 	for _, width := range []int{40, 80, 120} {
 		m := shutdownOver(t, shutdown{step: shutConfirm, whole: true, planned: true, plan: []core.CloseStep{step}, pauses: &core.PauseScope{}}, width, 40)
 		rows := ansi.Strip(m.shutdownScreen())
-		if said := strings.Join(strings.Fields(rows), " "); !strings.Contains(said, "1 working · 1 waits") || !strings.Contains(said, "Shut down every project anyway") {
+		if said := strings.Join(strings.Fields(rows), " "); !strings.Contains(said, "1 working · 1 needs you") || !strings.Contains(said, "Shut down every project anyway") {
 			t.Errorf("at %d columns rows = %q, want the count whole and the choice", width, rows)
 		}
 		for _, line := range strings.Split(rows, "\n") {
@@ -321,5 +335,14 @@ func TestACloseWalkSpinsWithNoAgentWorking(t *testing.T) {
 	m.shut.running = false
 	if _, cmd := m.Update(spinMsg{}); cmd != nil {
 		t.Error("a spin after the walk ended scheduled another frame")
+	}
+}
+
+// The save before a close names the session by its name where it has one,
+// as the sessions screen does.
+func TestTheSaveBeforeACloseNamesTheSessionByItsName(t *testing.T) {
+	named := session.Session{ID: "2026-12-17T01-33-11", Name: "first-save"}
+	if got, want := savedNote(&app.Saved{Session: named}), "session first-save already holds what was open"; got != want {
+		t.Errorf("note = %q, want %q", got, want)
 	}
 }

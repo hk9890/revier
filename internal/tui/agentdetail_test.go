@@ -120,7 +120,7 @@ func TestAnAgentsQueryThatMatchesNothingSaysSo(t *testing.T) {
 	m, _, _ := shownWorld(t, 400, 30,
 		shownAgent{status: revier.StatusIdle, screen: "resting"})
 	m, _ = press(m, "tab")
-	if got := footer(m); !strings.Contains(got, "enter go to agent") || !strings.Contains(got, "del close") {
+	if got := footer(m); !strings.Contains(got, "enter go") || !strings.Contains(got, "del close") {
 		t.Fatalf("footer = %q on an agent row, want enter and del", got)
 	}
 	m = typeInto(m, "qqq")

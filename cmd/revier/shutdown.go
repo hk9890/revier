@@ -49,7 +49,7 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	fs := flag.NewFlagSet("shutdown", flag.ContinueOnError)
 	agents := fs.Bool("agents", false, "close only the agents")
 	targets := fs.Bool("targets", false, "close only the targets that hold no agent")
-	force := fs.Bool("force", false, "close busy agents too")
+	force := fs.Bool("force", false, "close busy agents too, and the links whose host does not answer")
 	noSave := fs.Bool("no-session-save", false, "do not save the session first")
 	dry := fs.Bool("dry-run", false, "print what it would close, and close nothing")
 	pos, err := parseArgs(fs, args)
@@ -61,10 +61,11 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	}
 	var only revier.ProjectName
 	if len(pos) == 1 {
-		only = revier.ProjectName(pos[0])
-		if _, ok := a.project(only); !ok {
-			return fmt.Errorf("no project named %q", only)
+		p, ok := a.project(revier.ProjectName(pos[0]))
+		if !ok {
+			return fmt.Errorf("no project named %q", pos[0])
 		}
+		only = p.Name
 	}
 	scope := core.ShutdownAll
 	switch {
@@ -83,10 +84,16 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	if *dry {
 		// A dry run prints the order this listing gives. The close takes its
 		// own from the survey it rechecks with.
-		return printClosePlan(a.out, core.CloseLast(plan, report.Instances, a.core.Self))
+		if err := printClosePlan(a.out, core.CloseLast(plan, report.Instances, a.core.Self), *force); err != nil {
+			return err
+		}
+		if !*noSave {
+			_, _ = fmt.Fprintln(a.out, "the shutdown saves the session first, when it changed")
+		}
+		return nil
 	}
 	if busy := core.Busy(plan); len(busy) > 0 && !*force {
-		if err := printClosePlan(a.out, busy); err != nil {
+		if err := printClosePlan(a.out, busy, false); err != nil {
 			return err
 		}
 		return errShutdownBusy
@@ -94,19 +101,19 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 
 	req := usecase.CloseRequest{
 		Core: a.core, StateRoot: a.stateRoot, Plan: plan, Projects: a.projects,
-		Project: only, Scope: scope, Force: *force, Save: !*noSave, Wait: closeWait,
+		Project: only, Scope: scope, Force: *force, CloseUnread: *force, Save: !*noSave, Wait: closeWait,
 	}
 	// The save is said before the first close, as app.Close makes it.
 	req.Saved = func(s usecase.Saved) {
 		switch {
 		case s.New:
-			_, _ = fmt.Fprintf(a.out, "session %s saved: %s, %s\n", s.Session.ID,
+			_, _ = fmt.Fprintf(a.out, "session %s saved: %s, %s\n", sessionLabel(s.Session),
 				core.Count(len(s.Session.Projects), "project"), core.Count(s.Session.Targets(), "target"))
 			for _, note := range s.Gaps.Notes() {
 				_, _ = fmt.Fprintf(a.out, "  %s\n", note)
 			}
 		case s.Session.ID != "":
-			_, _ = fmt.Fprintf(a.out, "session %s already holds what is open\n", s.Session.ID)
+			_, _ = fmt.Fprintf(a.out, "session %s already holds what is open\n", sessionLabel(s.Session))
 		}
 	}
 
@@ -149,7 +156,7 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	cancelled := errors.Is(walk.Err(), context.Canceled)
 	switch {
 	case res.Refused != nil:
-		if err := printClosePlan(a.out, core.Busy(res.Refused)); err != nil {
+		if err := printClosePlan(a.out, core.Busy(res.Refused), false); err != nil {
 			return err
 		}
 		return errShutdownTurnedBusy
@@ -187,23 +194,47 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	if open > 0 || (cancelled && left > 0) {
 		return errShutdownIncomplete
 	}
-	_, _ = fmt.Fprintln(a.out, "shutdown complete; safe to leave")
+	_, _ = fmt.Fprintln(a.out, shutdownDone(only, scope))
 	return nil
 }
 
-// printClosePlan prints what a shutdown closes, a busy agent marked.
-func printClosePlan(out io.Writer, plan []core.CloseStep) error {
+// shutdownDone is the last line of a shutdown that closed all it planned.
+// Only a shutdown of every project, all of each, leaves nothing open, so only
+// it says that it is safe to leave.
+func shutdownDone(only revier.ProjectName, scope core.ShutdownScope) string {
+	of := ""
+	if only != "" {
+		of = " of " + string(only)
+	}
+	switch {
+	case scope == core.ShutdownAgents:
+		return "the agents" + of + " are closed"
+	case scope == core.ShutdownTargets:
+		return "the targets" + of + " that hold no agent are closed"
+	case only != "":
+		return string(only) + " is shut down"
+	}
+	return "shutdown complete; safe to leave"
+}
+
+// printClosePlan prints what a shutdown closes, a busy agent marked. A step
+// whose agents could not be read is left open, or closed when force is set,
+// as a forced shutdown closes it.
+func printClosePlan(out io.Writer, plan []core.CloseStep, force bool) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	for _, s := range plan {
 		note := "close"
 		switch {
+		case s.Unread != "" && force:
+			note = "close: " + s.Unread + "; its agents are not read"
 		case s.Unread != "":
 			note = "leave open: " + s.Unread
 		case s.Action == core.CloseUnsupported:
 			note = "leave open: its host cannot close it"
 		case s.Busy():
 			note = "close, " + busyNote(s.BusyAgents())
-		case len(s.Agents) > 0:
+		// A step that ends one agent's panel is named by that agent.
+		case len(s.Agents) > 0 && (s.Target != "" || s.Panel == ""):
 			note = "close, and " + core.Count(len(s.Agents), "agent") + " in it"
 		}
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", s.Project, s.Name(), note)

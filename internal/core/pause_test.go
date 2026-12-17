@@ -46,18 +46,6 @@ func pauseCore(panels ...revier.Panel) (*core.Core, *hosttest.FakeRuntime, *upda
 	return c, rt, l
 }
 
-// otherProject is a second project, whose home workspace is "session:other".
-func otherProject() revier.Project {
-	return revier.Project{
-		Name: "other",
-		Path: "/home/user/dev/github/other",
-		Targets: []revier.Target{{
-			Name: "home", Home: true,
-			Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:other$"}},
-		}},
-	}
-}
-
 // prompts is each prompt typed, by panel, the Enters left out.
 func prompts(rt *hosttest.FakeRuntime) map[revier.PanelID][]string {
 	out := map[revier.PanelID][]string{}

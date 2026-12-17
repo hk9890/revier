@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -176,9 +177,9 @@ func TestShowWithoutOpenOpensNoWindow(t *testing.T) {
 }
 
 // A window that shows the instance gets only what it lacks: a tab of no
-// shown panel opens last, beside the OS window's current window, and a panel
-// of a shown tab splits into that tab. The kitty has the keyboard, so it is
-// kept where it is.
+// shown panel opens last, beside the OS window's current window, on its first
+// panel, and a panel of a shown tab splits into that tab. The kitty has the
+// keyboard, so it is kept where it is.
 func TestShowAddsOnlyWhatTheWindowLacks(t *testing.T) {
 	v, rec := viewOn(t, "testdata/ls-hc-view.json")
 	more := demo
@@ -203,6 +204,17 @@ func TestShowAddsOnlyWhatTheWindowLacks(t *testing.T) {
 	}
 	if !slices.Contains(got[0], "REVIER_VIEW_PANEL=t9") || !slices.Contains(got[2], "REVIER_VIEW_PANEL=t5") {
 		t.Errorf("launches = %q, want t9, t4 and t5", got)
+	}
+	// t5's launch made it current in the new tab; t4, its first, is made
+	// current again in that tab alone. The tab t9 joined keeps its own.
+	var actions []string
+	for _, c := range rec.all() {
+		if c.args[0] == "action" {
+			actions = append(actions, strings.Join(c.args, " "))
+		}
+	}
+	if want := []string{"action --match id:11 first_window"}; !slices.Equal(actions, want) {
+		t.Errorf("actions = %q, want %q", actions, want)
 	}
 }
 
@@ -244,6 +256,12 @@ func TestTheViewMapsHcRefsAndKittyWindowsBothWays(t *testing.T) {
 	}
 	if err := v.FocusPanel(ctx, demo.Ref, "t9"); err == nil {
 		t.Error("FocusPanel of a terminal no window shows passed")
+	}
+	if err := v.FocusTab(ctx, demo.Ref, "t3"); err != nil {
+		t.Fatalf("FocusTab: %v", err)
+	}
+	if last := rec.all()[len(rec.all())-1]; strings.Join(last.args, " ") != "focus-tab --match window_id:4" {
+		t.Errorf("last call = %q, want the tab of window 4, which shows t3", last.args)
 	}
 }
 
@@ -320,4 +338,39 @@ func withDir(t *testing.T, dir string) string {
 	return editedListing(t, func(raw string) string {
 		return strings.ReplaceAll(raw, "/home/user/dev/demo", dir)
 	})
+}
+
+// A tab added to a window that was there stays when kitty will not make its
+// first window current again: the failure is logged, and Show succeeds.
+func TestShowKeepsATabWhoseFirstWindowActionFailed(t *testing.T) {
+	logged := testenv.CaptureLog(t)
+	v, _ := viewOn(t, "testdata/ls-hc-view.json")
+	raw, err := os.ReadFile("testdata/ls-hc-view.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := 10
+	v.Kitty().SetRunner(func(_ context.Context, socket, _ string, args ...string) ([]byte, error) {
+		switch args[0] {
+		case "ls":
+			if socket != workspace {
+				return []byte("[]"), nil
+			}
+			return raw, nil
+		case "launch":
+			next++
+			return []byte(strconv.Itoa(next-1) + "\n"), nil
+		case "action":
+			return nil, errors.New("no such action")
+		}
+		return nil, nil
+	})
+	more := demo
+	more.Panels = append(slices.Clone(demo.Panels), revier.Panel{ID: "t4", Tab: "c"}, revier.Panel{ID: "t5", Tab: "c"})
+	if opened, err := v.Show(t.Context(), more, true); err != nil || opened {
+		t.Fatalf("Show = %v, %v; want the window it has, with the tab added", opened, err)
+	}
+	if !strings.Contains(logged.String(), `"msg":"kitty: first window current"`) {
+		t.Errorf("the failed action was not logged:\n%s", logged)
+	}
 }

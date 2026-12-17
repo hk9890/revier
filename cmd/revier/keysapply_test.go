@@ -23,10 +23,12 @@ func plan(p core.KeyPlan, sub string, dryRun, force bool) string {
 }
 
 // Every key gets a line on every run. A run that printed only what it changed
-// would leave the reader counting to find out about the rest.
+// would leave the reader counting to find out about the rest. A key is
+// written as config.toml, the terminal keys and `revier setup status` write
+// it.
 func TestEveryKeyGetsALineWhetherOrNotItChanged(t *testing.T) {
 	out := plan(installPlan(), "install", false, false)
-	for _, want := range []string{"Alt+Space", "Ctrl+Shift+O", "Ctrl+Shift+U", "Ctrl+Shift+I"} {
+	for _, want := range []string{"  + alt+space ", "ctrl+shift+o", "ctrl+shift+u", "ctrl+shift+i"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output has no line for %q:\n%s", want, out)
 		}
@@ -44,7 +46,7 @@ func TestASkippedKeyNamesItsHolderAndTheWayPastIt(t *testing.T) {
 		"skipped: to-editor-window holds it",
 		"skipped: to-session-terminal holds it",
 		"2 keys are held by something else. --force takes them.",
-		"keybindings: no (1/4 installed)",
+		"keys: 1 of 4 installed",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not say %q:\n%s", want, out)
@@ -75,7 +77,7 @@ func TestAForcedRunSaysWhatItSwitchedOff(t *testing.T) {
 	for _, want := range []string{
 		"created, to-editor-window switched off",
 		"created, to-session-terminal switched off",
-		"keybindings: yes (4/4 installed)",
+		"keys: 4 of 4 installed",
 		"revier setup uninstall",
 	} {
 		if !strings.Contains(out, want) {
@@ -91,7 +93,7 @@ func TestAForcedRunSaysWhatItSwitchedOff(t *testing.T) {
 // indistinguishable from a run that did.
 func TestADryRunSaysNothingHappened(t *testing.T) {
 	out := plan(installPlan(), "install", true, true)
-	if !strings.Contains(out, "would be created") {
+	if !strings.Contains(out, "would be created") || !strings.Contains(out, "keys: 4 of 4 would be installed") {
 		t.Errorf("a dry run reports work in the past tense:\n%s", out)
 	}
 }
@@ -142,7 +144,7 @@ func TestAFailureIsReportedAgainstItsOwnKey(t *testing.T) {
 	if !strings.Contains(out, "failed: dconf is not answering") {
 		t.Errorf("the reason is not printed:\n%s", out)
 	}
-	if !strings.Contains(out, "Ctrl+Shift+I") {
+	if !strings.Contains(out, "ctrl+shift+i") {
 		t.Errorf("the failing key is not named:\n%s", out)
 	}
 }
@@ -186,28 +188,5 @@ func TestNoUndoIsPrintedForAKeyForceWasNotGivenFor(t *testing.T) {
 	}}}
 	if out := plan(p, "install", false, false); strings.Contains(out, "undo:") {
 		t.Errorf("an undo is offered for a key nothing was taken from:\n%s", out)
-	}
-}
-
-// A key is printed as the settings window spells it. `<Alt>+` once parsed to a
-// chord with an empty part, which the capital letter panicked on; and a
-// capital taken off the first byte splits a letter that is more than one.
-func TestAChordPrintsWhateverItsKeyIs(t *testing.T) {
-	plus, err := core.ParseChord("<Alt>+")
-	if err != nil {
-		t.Fatalf("ParseChord: %v", err)
-	}
-	for _, tc := range []struct {
-		in   core.Chord
-		want string
-	}{
-		{plus, "Alt+Plus"},
-		{"alt+,", "Alt+,"},
-		{"ctrl+é", "Ctrl+É"},
-		{"alt++", "Alt++"},
-	} {
-		if got := prettyChord(tc.in); got != tc.want {
-			t.Errorf("prettyChord(%q) = %q, want %q", tc.in, got, tc.want)
-		}
 	}
 }

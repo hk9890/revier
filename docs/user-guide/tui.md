@@ -27,7 +27,8 @@ the `revier list` table and exits.
   button shows the tag filter in force; see [Filter by tags](#filter-by-tags).
 - **The project list** is on the left. **The pane** on the right shows the
   project under the cursor.
-- **The footer** shows the keys for where the cursor is. An error replaces
+- **The footer** shows the keys for where the cursor is. Beside the pane, it
+  leaves out the target keys: the pane shows each target's key. An error replaces
   them until the next key press; the [logs screen](#screens) has the full
   error.
 
@@ -118,7 +119,7 @@ tags: to select by tags, use the filter.
 | Enter | A project: open its home target; with no home target, move to its Targets. A target: run or raise it, or run its command. An agent: bring its tab to the front. |
 | a target's key | Run or raise that target of the selected project, or run its command |
 | an action's key | Run that action in the selected project |
-| del | Close the row: the project, the target or the agent. The close of a project leaves its windows, such as an editor, open; del on a window's own row closes it. It asks first when this closes a whole project, a target that holds an agent, or an agent that works or waits for an answer; when the close ends such an agent, the cursor starts on Cancel. The footer says what the close came to once the list shows it. |
+| del | Close the row: the project, the target or the agent. The close of a project leaves its windows, such as an editor, open; del on a window's own row closes it. It asks first when this closes a whole project, a target that holds an agent, an agent that works or waits for an answer, or a link whose host does not answer; when the close ends such an agent, or closes such a link, the cursor starts on Cancel. A link whose host does not answer closes only after you confirm, because revier cannot read its agents. The footer says what the close came to once the list shows it. |
 | alt+del, alt+d | Delete the project file, or the target's entry in it. On a link, delete the link file alone: nothing on the host changes. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. A project's windows, such as its editor or an attached window, stay open: the delete closes what runs in the terminal, as del does. An agent is in no file. |
 | alt+space | Switch between the project list and the [agent list](#the-agent-list); in the popup, press the trigger key instead |
 | Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
@@ -137,7 +138,8 @@ while it waits for what it closed to go ends the wait only, and what was
 still open can still close.
 
 A restore ends on the project list, with the cursor on the project the
-session was left on. The footer names what did not open, or how many targets
+session was left on. When the session does not hold that project, the cursor
+is on the first project the session holds. The footer names what did not open, or how many targets
 a cancel did not reach. When the restore ends, failed or cancelled too, the
 TUI brings its own window to the front once.
 
@@ -175,8 +177,9 @@ to change it:
 A project with an agent that waits for you always shows, and so does that
 agent on the agent list, so that the filter never hides what needs you. Its
 name is in italics. A project that [`revier popup`](#the-popup) opens on
-shows too, until you change the filter, and so does an agent it opens on,
-until you close the agent list. The language
+shows too, until you change the filter; when a raise of the hidden popup
+opens on it, only until a raise opens on another project. So does an agent
+it opens on, until you close the agent list. The language
 is in [Filter expressions](configuration.md#filter-expressions).
 
 ## The agent list
@@ -192,7 +195,9 @@ stand in this order:
 1. Those whose prompt cache is warm, the one that goes cold soonest first. A
    prompt to an agent costs the least while its cache is warm.
 2. Those whose cache is cold, the one that spoke last first.
-3. Those that report no cache, the one that spoke last first.
+3. Those that report no cache, the one that spoke last first. An agent whose
+   harness does not say when it spoke, such as one whose state comes from
+   its OSC 7501 records, shows no age and stands after these, by project.
 
 The list opens with no query, on the first `done` agent in the order
 above: a done agent finished work you have not seen yet. With no done agent,
@@ -251,7 +256,9 @@ kitty, and GNOME with the Window Control extension. See
 [integrations/kitty.md](integrations/kitty.md) and
 [integrations/gnome.md](integrations/gnome.md).
 
-- The popup opens on the project of the window that had the focus.
+- The popup opens on the project of the window that had the focus. A raise
+  of the hidden popup does this too. When no project owns that window, the
+  popup shows the project it showed before.
 - To open it on one agent, pass `--agent` with the session the agent's
   conversation holds or the agent's address, for example
   `revier popup --agent shop:home:245`. The popup opens the agent list on
@@ -267,7 +274,16 @@ kitty, and GNOME with the Window Control extension. See
   As after Esc, the next raise opens on the project list with no query.
   It stays when you press a key, click, scroll or raise it again before the
   window comes up, so a question you started, such as a delete, waits for
-  your answer.
+  your answer. When you pressed the popup's key since, to raise it again or
+  to switch its list, the popup comes back in front of the window when the
+  window comes up, so the keys you type next go to the popup. After a key, a
+  click or a scroll alone it stays behind that window. For a project that
+  must be cloned first, "before the window comes up" counts from your Enter,
+  not from the end of the clone.
+- A target key, such as Ctrl+Shift+O, pressed while the popup has the focus,
+  runs that target for the selected row: the project on the project list, or
+  the agent's project on the agent list. Under a screen or a question it does
+  nothing.
 - `revier setup install` keeps the popup on top and hides it when another
   window takes the focus; see
   [The popup's window](integrations/gnome.md#the-popups-window). That hide
@@ -296,11 +312,11 @@ Each screen takes the place of the list. Esc goes back one step.
 |---|---|---|
 | alt+n | new | Add a project. Type a path, a name, or a git URL to clone. |
 | alt+r | remote | The machines you added, each with its revier version, in the warning colour where it is not this machine's. Pick a machine, a project, a name to link a project there. On the screen, alt+n adds a machine from `~/.ssh/config` and alt+d removes one, after y in the footer where a link names it. See [links.md](links.md). |
-| alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
-| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s, pause every agent with alt+p, or shut down every project with alt+q. While anything is open, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save, pause and shutdown buttons. See [projects.md](projects.md#save-and-restore-sessions). |
-| alt+p | pause | Ask the working agents of what the cursor is on to finish their step and stop: the agent of an agent row, the project of a project row, every agent on the sessions screen. The footer names it. A confirm shows what the pause asks of each agent, and the message; nothing is typed before Enter. See [projects.md](projects.md#pause-agents). |
-| alt+q | shutdown | Close what the cursor is on: the agent of an agent row, the project of a project row, every project on the sessions screen. The footer names it. For a project, choose all of it, only its agents, or only its targets with no agent. It shows the plan; a shutdown of a project or of every project saves the session first. When the plan ends an agent that works or waits for an answer, it says how many, the cursor starts on Cancel, and, when a pause can ask one of them, alt+p opens the pause of the same agents first. On a terminal too narrow for the pane, the plan stands under the choices. Esc goes back to where you opened it. |
-| alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
+| alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. The targets stand in the order of their files, so the row of a tab names the target it opens inside, as `agent in home`. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
+| alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
+| alt+p | pause | Ask the working agents of what the cursor is on to finish their step and stop: the agent of an agent row, the project of a project row, every agent on the sessions screen. The footer names it. A confirm shows what the pause asks of each agent, and the message; nothing is typed before Enter. When it asks no agent, its pause is dim and the cursor stays on Cancel. See [projects.md](projects.md#pause-agents). |
+| alt+q | shutdown | Close what the cursor is on: the agent of an agent row, the project of a project row, every project on the sessions screen. The footer names it. For a project, choose all of it, only its agents, or only its targets with no agent. It shows the plan; a shutdown of a project or of every project saves the session first. When the plan ends an agent that works or waits for an answer, it says how many, the cursor starts on Cancel, and, when a pause can ask one of them, alt+p opens the pause of the same agents first. When the plan closes a link whose host does not answer, it says why, and the cursor starts on Cancel. On a terminal too narrow for the pane, the plan stands under the choices. Esc goes back to where you opened it. |
+| alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
 | alt+h | help | Every key the TUI knows, including your target keys and actions |
@@ -311,7 +327,9 @@ fields are those of [configuration.md](configuration.md).
 
 ## After a full shutdown
 
-When a shutdown says it is complete, you can leave.
+When a shutdown says it is complete, you can leave. A shutdown of one
+project says that the project is shut down instead, because other projects
+can still be open.
 
 A remembered full shutdown shows what it closed for about 1.5 seconds, then
 the TUI, or the popup, quits. Press any key to quit at once. A project

@@ -422,8 +422,8 @@ func TestPromptRefusesAnAgentThatMayShowADialog(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = c.Prompt(context.Background(), a, "yes", time.Millisecond)
-		if err == nil {
-			t.Errorf("%q: Prompt succeeded, want a refusal", title)
+		if err == nil || !strings.Contains(err.Error(), "agent send-keys") {
+			t.Errorf("%q: err = %v, want a refusal that names what reaches the agent", title, err)
 		}
 		if title == "ask permission" && (!errors.Is(err, core.ErrBlocked) || !strings.Contains(err.Error(), "dialog")) {
 			t.Errorf("err = %v, want ErrBlocked saying why", err)
@@ -638,6 +638,26 @@ func TestPromptReportsAnAgentThatExits(t *testing.T) {
 
 	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrAgentGone) {
 		t.Fatalf("err = %v, want ErrAgentGone", err)
+	}
+}
+
+// An agent that exits to the shell of a panel that stays open is gone, and
+// the error says it exited, not that its panel is gone.
+func TestPromptSaysAnAgentExitedToItsShell(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "idle"))
+	a, err := c.Agent(t.Context(), prepared(t, project()), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.OnSend = func(_ revier.PanelID, text string) {
+		if text == "\r" {
+			rt.Replace(shellPanel("1"))
+		}
+	}
+
+	_, err = c.Prompt(t.Context(), a, "exit", time.Millisecond)
+	if want := "the agent is gone: it exited, and its panel runs a shell now"; !errors.Is(err, core.ErrAgentGone) || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
 	}
 }
 

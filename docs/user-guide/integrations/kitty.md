@@ -66,7 +66,11 @@ itself. If `kitty.conf` did not exist, restart kitty. Run `revier setup
 install` again after you change a terminal key in `config.toml`. `revier setup
 status` shows each key, and `revier setup uninstall` removes both again. If
 nothing else is left in `kitty.conf`, uninstall removes the file too, or
-leaves it empty when `kitty.conf` itself is a link.
+leaves it empty when `kitty.conf` itself is a link. When `revier.conf` is a
+link, uninstall removes the link and keeps the file it points at. A later
+`revier setup install` writes a plain `revier.conf` where the link was, so
+link a `revier.conf` you keep in a dotfiles repository again, for example
+with `stow --restow`.
 
 - revier writes through links, so a `kitty.conf` in a dotfiles repository
   stays a link.
@@ -77,9 +81,11 @@ leaves it empty when `kitty.conf` itself is a link.
   line.
 - Which terminal keys revier refuses or leaves out is in
   [`[terminal]`](../configuration.md#terminal).
-- A shell tab starts in the directory of the window you pressed the key in.
-  An agent tab starts in the project, so from a worktree the agent can still
-  enter any worktree.
+- A shell tab starts in the directory of the window you pressed the key in,
+  when that directory is in the project of the workspace. Outside it, for
+  example in a git worktree beside the project's directory, the tab starts in
+  the project. An agent tab starts in the project, so from a worktree the
+  agent can still enter any worktree.
 - In a window that is no project's workspace, `outside` in
   [`[terminal]`](../configuration.md#terminal) sets what a key does. When
   revier itself fails, for example on an agent whose command uses a

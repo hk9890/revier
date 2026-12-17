@@ -44,7 +44,16 @@ const saveFilterKey = "alt+s"
 // shows reports whether a project's row stands on the project list under
 // the filter, and whether it stands outside the filter.
 func (m Model) shows(v revier.ProjectView) (show, outside bool) {
-	return showsUnder(m.tagFilter, m.kept, v)
+	return showsUnder(m.tagFilter, m.listedAnyway(), v)
+}
+
+// listedAnyway is the projects the project list shows whatever the filter
+// in use says: the kept ones, and the one the last raise opened on.
+func (m Model) listedAnyway() []revier.ProjectName {
+	if m.raisedOn == "" {
+		return m.kept
+	}
+	return append(slices.Clone(m.kept), m.raisedOn)
 }
 
 // showsUnder is shows under the filter f, with kept the projects listed
@@ -174,7 +183,7 @@ func (m Model) applyFilter(save bool) (tea.Model, tea.Cmd) {
 		}
 	}
 	if f.String() != m.tagFilter.String() {
-		m.kept = nil
+		m.kept, m.raisedOn = nil, ""
 	}
 	m.tagFilter = f
 	m.closeFilter()
@@ -211,7 +220,7 @@ func (m Model) filterCount() string {
 	if err != nil {
 		return all
 	}
-	kept := m.kept
+	kept := m.listedAnyway()
 	if f.String() != m.tagFilter.String() {
 		kept = nil
 	}

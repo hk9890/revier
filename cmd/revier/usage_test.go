@@ -6,10 +6,12 @@ import (
 	"flag"
 	"io"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/hk9890/revier/internal/testenv"
 )
@@ -55,8 +57,113 @@ func TestLinkHelpPrintsTheUsage(t *testing.T) {
 	if err := run(&out, []string{"link", "help"}); err != nil {
 		t.Fatalf("err = %v, want the usage", err)
 	}
-	if !strings.Contains(out.String(), "revier link [host [project]]") {
+	if !strings.Contains(out.String(), "revier link [<host> [<project>]]") {
 		t.Errorf("printed %q, want the link usage", out.String())
+	}
+}
+
+// Every line of help fits 80 columns, as a terminal of that width shows it.
+// A paragraph wrapped by hand ran to 121, and the top help to 142.
+func TestEveryLineOfHelpFitsEightyColumns(t *testing.T) {
+	texts := map[string]string{"revier help": usage}
+	for family, text := range familyUsage {
+		texts["revier "+family+" help"] = text
+	}
+	for name, text := range texts {
+		for _, line := range strings.Split(text, "\n") {
+			if n := utf8.RuneCountInString(line); n > 80 {
+				t.Errorf("%s: a line of %d columns: %q", name, n, line)
+			}
+		}
+	}
+}
+
+// A family's help says what each flag of its usage does, not only that the
+// flag is there: session help was three usage lines alone.
+func TestEveryFamilyHelpExplainsItsFlags(t *testing.T) {
+	flagWord := regexp.MustCompile(`--[a-z-]+`)
+	for family, text := range familyUsage {
+		head, body, _ := strings.Cut(text, "\n\n  ")
+		_, synopsis, _ := strings.Cut(head, "usage:\n")
+		for _, f := range slices.Compact(slices.Sorted(slices.Values(flagWord.FindAllString(synopsis, -1)))) {
+			if !strings.Contains(body, f) {
+				t.Errorf("revier %s help names %s in its usage and says nothing of it", family, f)
+			}
+		}
+	}
+}
+
+// The flag column of a family's help starts in one place on every line.
+func TestTheFlagColumnOfAFamilyHelpIsAligned(t *testing.T) {
+	flagLine := regexp.MustCompile(`^  (-[a-z], )?--?[a-z-]+( ('[^']*'|<[^>]*>(=<[^>]*>)?))? +[^<' -]`)
+	for family, text := range familyUsage {
+		at := 0
+		for _, line := range strings.Split(text, "\n") {
+			m := flagLine.FindString(line)
+			if m == "" {
+				continue
+			}
+			if at == 0 {
+				at = len(m)
+			}
+			if len(m) != at {
+				t.Errorf("revier %s help: %q starts its text at %d, the first flag line at %d", family, line, len(m), at)
+			}
+		}
+	}
+}
+
+// A family given no subcommand prints its usage and succeeds, each the same:
+// each exited 1 where session, setup, agent and shell exited 0.
+func TestABareFamilyPrintsItsUsage(t *testing.T) {
+	configRoot(t, "", nil)
+	for _, family := range []string{"agent", "shell", "session", "setup", "each"} {
+		var out bytes.Buffer
+		if err := run(&out, []string{family}); err != nil || !strings.Contains(out.String(), "revier "+family) {
+			t.Errorf("revier %s: err = %v, printed %q; want its usage and no error", family, err, out.String())
+		}
+	}
+}
+
+// `revier help <command>` prints what `revier <command> --help` prints, and
+// refuses a command that is not there.
+func TestHelpOfACommandIsItsUsage(t *testing.T) {
+	for _, cmd := range []string{"session", "list"} {
+		var help, flag bytes.Buffer
+		if err := run(&help, []string{"help", cmd}); err != nil {
+			t.Fatalf("revier help %s: %v", cmd, err)
+		}
+		if err := run(&flag, []string{cmd, "--help"}); err != nil {
+			t.Fatalf("revier %s --help: %v", cmd, err)
+		}
+		if help.String() != flag.String() || help.String() == usage {
+			t.Errorf("revier help %s printed %q, want what --help prints, %q", cmd, help.String(), flag.String())
+		}
+	}
+	if err := run(io.Discard, []string{"help", "frobnicate"}); err == nil || !strings.Contains(err.Error(), `unknown command "frobnicate"`) {
+		t.Errorf("err = %v, want the unknown command refused", err)
+	}
+}
+
+// An unknown command is refused in one line that says where the commands
+// are, before anything is probed: the whole usage on stderr put the refusal
+// at its bottom.
+func TestAnUnknownCommandIsRefusedInOneLine(t *testing.T) {
+	for _, cmd := range []string{"frobnicate", "-p"} {
+		printed, err := stderrOf(t, func() error { return run(io.Discard, []string{cmd}) })
+		if err == nil || !strings.Contains(err.Error(), "unknown command") || !strings.Contains(err.Error(), "revier help") {
+			t.Errorf("revier %s: err = %v, want the refusal and where the commands are", cmd, err)
+		}
+		if len(printed) > 0 {
+			t.Errorf("revier %s printed %q, want nothing before main prints the error", cmd, printed)
+		}
+	}
+}
+
+// version takes no argument.
+func TestVersionRefusesAnArgument(t *testing.T) {
+	if err := run(io.Discard, []string{"version", "extra"}); err == nil || !strings.Contains(err.Error(), "usage: revier version") {
+		t.Errorf("err = %v, want the usage", err)
 	}
 }
 
@@ -72,12 +179,13 @@ func TestAHelpFlagAfterTheSeparatorIsAnArgument(t *testing.T) {
 	}
 }
 
-// The flag parser prints nothing of its own: main prints the error once.
+// The flag parser prints nothing of its own: main prints the error once,
+// with the flag as it was typed.
 func TestAnUnknownFlagIsNotPrintedByTheParser(t *testing.T) {
 	printed, err := stderrOf(t, func() error { return run(io.Discard, []string{"each", "--bogus", "--", "true"}) })
 
-	if err == nil || !strings.Contains(err.Error(), "-bogus") {
-		t.Errorf("err = %v, want the unknown flag", err)
+	if err == nil || !strings.Contains(err.Error(), " --bogus") {
+		t.Errorf("err = %v, want the unknown flag as typed", err)
 	}
 	if len(printed) > 0 {
 		t.Errorf("the parser printed %q, want nothing before main prints the error", printed)

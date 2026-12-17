@@ -2,12 +2,15 @@
 
 `revier` with no command opens the TUI. Every other command does one thing and
 exits. `revier help` lists the commands and their flags. `revier <command>
---help` gives the usage of one command. `revier agent help`, `shell help`,
+--help`, or `revier help <command>`, gives the usage of one command. `revier agent help`, `shell help`,
 `session help`, `setup help`, `each help`, `events help` and `state help` give each family
 in full.
 
 - `-p <name>` names the project. Without it, revier finds the project as
   [Concepts](concepts.md#project) says.
+- A command that takes a project's name also takes a link by the
+  `<name>@<host>` that `revier list` shows, for example
+  `revier open far@buildbox`.
 - An agent is named by its [address](agents.md#drive-an-agent-from-a-script).
 - Put `--` before text that starts with a dash:
   `revier agent prompt demo -- "-v is the flag"`.
@@ -37,7 +40,7 @@ in full.
 | `revier agent read` | Print an agent's last reply, or its screen. |
 | `revier agent send-keys` | Type keys into an agent, such as `esc` or `enter`. |
 | `revier agent focus` | Go to an agent's tab. |
-| `revier agent close` | End one agent: close its tab, or in the workspace's own tab its panel alone. |
+| `revier agent close` | End one agent: close the tab `agent new` opened, or in a declared tab its panel alone. |
 | `revier session save` / `restore` / `list` | Record the open projects, open them again, list the saves. See [Save and restore sessions](projects.md#save-and-restore-sessions). |
 | `revier pause` | Ask the working agents here, of one project or one agent, once, to finish their step and stop. See [Pause agents](projects.md#pause-agents). |
 | `revier shutdown` | Save the session, then close what runs in the terminal; windows stay open. See [Shut everything down](projects.md#shut-everything-down). |

@@ -336,7 +336,7 @@ func cmdTag(w io.Writer, args []string) error {
 	for _, a := range pos {
 		t, err := core.ParseTag(a)
 		if err != nil {
-			return fmt.Errorf("usage: revier tag [key=value].. [--remove key]..: %w", err)
+			return fmt.Errorf("usage: revier tag [<key>=<value>].. [--remove <key>]..: %w", err)
 		}
 		if err := config.ValidateTagKey(t.Key); err != nil {
 			return err
@@ -351,7 +351,7 @@ func cmdTag(w io.Writer, args []string) error {
 	}
 	selects := len(selector) > 0 || word != ""
 	if *project != "" && selects {
-		return errors.New("usage: revier tag -p <name> takes no -t and no --match")
+		return errors.New("usage: revier tag -p <project> takes no -t and no --match")
 	}
 
 	root, err := config.Root()

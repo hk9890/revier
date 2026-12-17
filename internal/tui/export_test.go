@@ -16,6 +16,10 @@ import (
 // AwaitSwitch is the wait for the next press on the popup's socket.
 func (m Model) AwaitSwitch() tea.Cmd { return m.awaitSwitch() }
 
+// SwitchPressed is a press of the desktop's key on the focused popup, as it
+// comes over the popup's socket.
+func SwitchPressed() tea.Msg { return switchMsg{} }
+
 // NewWithoutWaits is New with no close wait, no mirror gap and no curtain lift, the model
 // every test builds: a shutdown whose host keeps a closed instance listed
 // does not wait out core.CloseWait, and the mirror's tick fires at once.
@@ -185,6 +189,14 @@ func (m Model) GoAgentRow(i int) tea.Cmd { return m.goAgentRow(i) }
 // Picked is the press of `revier popup` that picks, come over the popup's
 // socket.
 func Picked(pick core.PopupPick) tea.Msg { return pickMsg{pick: pick} }
+
+// FocusedOn is the press's word, over the popup's socket, that the key that
+// raises the hidden popup was pressed over a window of project.
+func FocusedOn(project revier.ProjectName) tea.Msg { return focusedMsg{project: project} }
+
+// GoPressed is a target key the desktop took over the popup, come over its
+// socket.
+func GoPressed(target revier.TargetName) tea.Msg { return goMsg{target: target} }
 
 // HiddenByEsc is the popup after its hide, not yet raised.
 func (m Model) HiddenByEsc() Model {

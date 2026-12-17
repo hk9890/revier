@@ -69,8 +69,10 @@ type Session struct {
 
 	At time.Time `toml:"at" json:"at"`
 
-	// Current is the project that was focused. Restore ends on it, so a
-	// restored desktop lands where the saved one was left.
+	// Current is the project of the window that had the focus at the save,
+	// else the project revier acted on last. Restore ends on it, so a
+	// restored desktop lands where the saved one was left. Read it through
+	// LeftOn: a file can name a project it does not hold.
 	Current revier.ProjectName `toml:"current,omitempty" json:"current,omitempty"`
 
 	Projects []Project `toml:"project" json:"projects"`
@@ -465,6 +467,20 @@ func (s Session) Targets() int {
 		n += len(p.Targets)
 	}
 	return n
+}
+
+// LeftOn is the project the session was left on, or none when the session
+// does not hold it. The project revier acted on last outlives a shutdown of that project
+// alone, so a save after one, or a file an older build wrote, can name a
+// project that is not in the set: a restore that ended on it would end on a
+// project it did not open.
+func (s Session) LeftOn() revier.ProjectName {
+	for _, p := range s.Projects {
+		if p.Name == s.Current {
+			return s.Current
+		}
+	}
+	return ""
 }
 
 // SameAs reports whether two sessions hold the same projects, targets and

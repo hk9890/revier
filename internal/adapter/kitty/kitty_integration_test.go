@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -381,6 +382,12 @@ func TestOpenTabOpensAPanelGroupAsOneTab(t *testing.T) {
 	if len(titles) != 2 || !strings.HasSuffix(titles[0], "Claude Code") || !strings.HasSuffix(titles[1], "shell") {
 		t.Errorf("titles = %q, want each panel's own", titles)
 	}
+	// The shell's launch made it current in the tab, which kitty titles and
+	// lands on; the agent is made current again, in its tab alone.
+	calls := rec.all()
+	if last := strings.Join(calls[len(calls)-1].args, " "); last != "action --match id:9 first_window" {
+		t.Errorf("last call = %q, want the agent's window made current in its tab", last)
+	}
 }
 
 // Every window of a tab carries the tab's vars, so the tab is found by any of
@@ -548,7 +555,7 @@ func TestOpenBuildsTheLayoutWithLaunchSequences(t *testing.T) {
 				return []byte("7\n"), nil
 			}
 			return []byte("8\n"), nil
-		case "set-window-title":
+		case "set-window-title", "action":
 			return nil, nil
 		case "ls":
 			return json.Marshal([]map[string]any{{
@@ -579,8 +586,8 @@ func TestOpenBuildsTheLayoutWithLaunchSequences(t *testing.T) {
 	for _, c := range calls {
 		seq = append(seq, strings.Join(c.args, " "))
 	}
-	if len(seq) != 6 || seq[0] != "ls" {
-		t.Fatalf("got %d calls, want ls, launch, title, launch, title, ls:\n%s", len(seq), strings.Join(seq, "\n"))
+	if len(seq) != 7 || seq[0] != "ls" {
+		t.Fatalf("got %d calls, want ls, launch, title, launch, title, action, ls:\n%s", len(seq), strings.Join(seq, "\n"))
 	}
 	seq = seq[1:]
 	for _, want := range []string{
@@ -604,6 +611,11 @@ func TestOpenBuildsTheLayoutWithLaunchSequences(t *testing.T) {
 	}
 	if seq[3] != "set-window-title --temporary --match id:8 shell" {
 		t.Errorf("second title call = %q", seq[3])
+	}
+	// The shell's launch made it current in the tab; the agent is made
+	// current again, so the tab is titled and lands as the agent's.
+	if seq[4] != "action --match id:7 first_window" {
+		t.Errorf("call after the titles = %q, want the first window made current in its tab", seq[4])
 	}
 	for _, c := range calls {
 		if strings.Contains(strings.Join(c.args, " "), "--title ") || strings.Contains(strings.Join(c.args, " "), "--tab-title") {
@@ -972,6 +984,20 @@ func TestFocusPanelFocusesThatWindow(t *testing.T) {
 	}
 }
 
+// A tab is focused by a window it holds, so kitty lands on the window it
+// keeps current in that tab.
+func TestFocusTabFocusesTheTabOfThatWindow(t *testing.T) {
+	h, rec := host(t, "unix:@kitty-4000")
+	if err := h.FocusTab(t.Context(), revier.TargetRef{Host: "kitty", ID: "@kitty-4001/2"}, "7"); err != nil {
+		t.Fatalf("FocusTab: %v", err)
+	}
+	calls := rec.all()
+	want := "focus-tab --match window_id:7"
+	if len(calls) != 1 || strings.Join(calls[0].args, " ") != want || calls[0].socket != "unix:@kitty-4001" {
+		t.Errorf("calls = %+v, want one %q on the instance's own socket", calls, want)
+	}
+}
+
 func TestFocusedPanelIsTheActiveWindow(t *testing.T) {
 	h, _ := host(t, "unix:@kitty-4000")
 	panel, err := h.FocusedPanel(context.Background(), revier.TargetRef{Host: "kitty", ID: "@kitty-4000/2"})
@@ -1112,5 +1138,45 @@ func TestInstancesReadsEachParentOncePerListing(t *testing.T) {
 		if n > 1 {
 			t.Errorf("parent of %d read %d times in one listing, want once", pid, n)
 		}
+	}
+}
+
+// A tab of several panels whose first window kitty will not make current
+// again still opens: the action only decides which window the tab is titled
+// after and lands on, so its failure is logged and every window that started
+// stays, for Open and for OpenTab alike.
+func TestAFailedFirstWindowActionFailsNoLaunch(t *testing.T) {
+	logged := testenv.CaptureLog(t)
+	h := newHost()
+	h.SetSockets(func() []string { return []string{"unix:/run/user/1000/revier-kitty-4000"} })
+	h.SetRunner(func(_ context.Context, _, _ string, args ...string) ([]byte, error) {
+		switch args[0] {
+		case "launch":
+			if strings.Contains(strings.Join(args, " "), "--type=os-window") {
+				return []byte("7\n"), nil
+			}
+			return []byte("8\n"), nil
+		case "set-window-title":
+			return nil, nil
+		case "action":
+			return nil, errors.New("no such action")
+		case "ls":
+			return json.Marshal([]map[string]any{{
+				"id": 3, "wm_name": "session:demo", "wm_class": "kitty",
+				"tabs": []map[string]any{{"is_active": true, "windows": []map[string]any{{"id": 7, "is_active": true}, {"id": 8}}}},
+			}})
+		}
+		t.Errorf("unexpected call %v", args)
+		return nil, nil
+	})
+	panels := []revier.PanelSpec{{Kind: revier.PanelAgent, Command: []string{"claude"}}, {Kind: revier.PanelShell}}
+	if _, err := h.Open(t.Context(), revier.Realization{Name: "session:demo", Panels: panels}); err != nil {
+		t.Errorf("Open: %v, want the launch to stand", err)
+	}
+	if _, err := h.OpenTab(t.Context(), revier.TargetRef{Host: "kitty", ID: "/run/user/1000/revier-kitty-4000/3"}, revier.Realization{Panels: panels}, nil); err != nil {
+		t.Errorf("OpenTab: %v, want the tab to stand", err)
+	}
+	if n := strings.Count(logged.String(), `"msg":"kitty: first window current"`); n != 2 {
+		t.Errorf("logged %d lines of the failed action, want 2:\n%s", n, logged)
 	}
 }

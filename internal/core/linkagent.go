@@ -149,7 +149,7 @@ func (c *Core) Shown(views []revier.ProjectView) []revier.ProjectView {
 
 // hostAgents asks a link's host for its agents, as the host names them.
 func (c *Core) hostAgents(ctx context.Context, p Project) ([]revier.AgentView, error) {
-	a := c.askRemote(ctx, p.Remote.Host, []Project{p})[p.Name]
+	a := c.askRemote(ctx, p.Remote.Host, []Project{p}, false)[p.Name]
 	var v revier.ProjectView
 	merge(&v, a)
 	if v.Unreachable != "" {
@@ -239,7 +239,7 @@ func (c *Core) rereadLink(ctx context.Context, a Agent) (revier.AgentState, erro
 			return next.State, nil
 		}
 	}
-	return revier.AgentState{}, ErrAgentGone
+	return revier.AgentState{}, fmt.Errorf("%w: %s lists it no more", ErrAgentGone, a.link.Remote.Host)
 }
 
 // plainWord is an argument that crosses the shells between a link's panel and
@@ -291,7 +291,8 @@ func linkDir(r Resume) []string {
 // agents holds, one call per host, and answers by link and by the tag the
 // host names the agent with. A host that does not answer is returned as a
 // failure of the save, and its agents are recorded by nothing; so is a link
-// its host answered for and did not list.
+// its host answered for and did not list, and so is a host that gave no
+// answer to a survey less than HostDownFor ago, which is not asked.
 //
 // A link is asked about while anything here holds it, not while its home
 // target alone runs: a save records every target with a live instance, so a
@@ -331,13 +332,19 @@ func (c *Core) conversationsOn(ctx context.Context, host string, links []revier.
 	for i, v := range links {
 		names[i] = v.Project.Remote.Project
 	}
+	// A host that gave no answer to a survey a moment ago is not asked: the
+	// save would wait for its ssh to time out once more (HostDownFor).
+	// Each failure names the host already, as a Remote's error does.
+	if err := c.downErr(host); err != nil {
+		return nil, []error{err}
+	}
 	r, err := c.remote(host)
 	if err != nil {
-		return nil, []error{fmt.Errorf("%s: %w", host, err)}
+		return nil, []error{err}
 	}
 	named, err := r.Conversations(ctx, names)
 	if err != nil {
-		return nil, []error{fmt.Errorf("%s: %w", host, err)}
+		return nil, []error{err}
 	}
 	out := map[revier.ProjectName]map[revier.PanelID]session.Agent{}
 	var unlisted []error

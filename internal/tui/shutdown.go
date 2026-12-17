@@ -99,7 +99,7 @@ type shutdown struct {
 	// (close.go): of the project, or of its row when pick is set. It starts at
 	// the confirm step, or runs with no step at all, and leaves the surface as
 	// it was. drop deletes what the configuration holds of it once it is
-	// closed. agent is alt+q's, which asks about "this agent".
+	// closed. agent is alt+q's, which always asks.
 	one   bool
 	pick  core.CloseRow
 	label string
@@ -196,7 +196,8 @@ func (m Model) refuseSave() error {
 }
 
 // shutChoices are the confirm's rows, the last one Cancel. A row whose plan
-// ends an agent in a turn says it closes anyway.
+// ends an agent in a turn, or closes a link whose agents could not be read,
+// says it closes anyway.
 func (m Model) shutChoices() []string {
 	s := m.shut
 	var rows []string
@@ -206,14 +207,21 @@ func (m Model) shutChoices() []string {
 	case s.whole:
 		rows = []string{"Shut down every project"}
 	default:
-		rows = []string{"Shut down " + string(s.project), "only its agents", "only targets with no agent"}
+		rows = []string{"Shut down " + string(s.project), "Only its agents", "Only targets with no agent"}
 	}
 	for i := range rows {
-		if len(core.Busy(s.planOf(i))) > 0 {
+		if closesAnyway(s.planOf(i)) {
 			rows[i] += " anyway"
 		}
 	}
 	return append(rows, "Cancel")
+}
+
+// closesAnyway reports a plan whose confirm closes what the guard would keep:
+// an agent in a turn, or a link whose host did not answer, so its agents
+// could not be read.
+func closesAnyway(plan []core.CloseStep) bool {
+	return len(core.Busy(plan)) > 0 || len(core.UnreadSteps(plan)) > 0
 }
 
 // planOf is the plan of the confirm's row i.
@@ -230,10 +238,11 @@ func (m Model) cancelRow() int {
 }
 
 // startRow is the row the confirm's cursor starts on: Cancel when the plan
-// ends an agent in a turn, as after the recheck, so that a quick Enter keeps
-// the agent; else the first.
+// ends an agent in a turn, as after the recheck, or closes a link whose
+// agents could not be read, so that a quick Enter keeps them; else the
+// first.
 func (m Model) startRow() int {
-	if len(core.Busy(m.shut.plan)) > 0 {
+	if closesAnyway(m.shut.plan) {
 		return m.cancelRow()
 	}
 	return 0
@@ -417,7 +426,8 @@ func (m Model) planned(msg plannedMsg) (tea.Model, tea.Cmd) {
 // Confirming a plan that already names a busy agent is the TUI's --force; every
 // other close is refused by app.Close when one of the plan's agents turned busy
 // since the plan was drawn, and the confirm shows the plan again with the agents
-// that refused it.
+// that refused it. Confirming a plan that names a link whose agents could not
+// be read closes that link; a close that runs with no confirm leaves it open.
 //
 // Only the plan the confirm drew goes in. Every close, the forced one too,
 // reads the agents again inside app.Close, and the order and the session
@@ -442,7 +452,7 @@ func (m Model) shutRun(confirmed bool) (tea.Model, tea.Cmd) {
 	s.record = app.NewShutdownRecord(m.core, m.stateRoot)
 	req := app.CloseRequest{
 		Core: m.core, StateRoot: m.stateRoot, Plan: plan, Projects: s.projects,
-		Project: s.project, Scope: s.scope, Force: confirmed && len(core.Busy(plan)) > 0,
+		Project: s.project, Scope: s.scope, Force: confirmed && len(core.Busy(plan)) > 0, CloseUnread: confirmed,
 		Save: s.saves(), Wait: m.closeWait, Record: s.record,
 		Progress: func(p core.Progress) {
 			run.take(p)
@@ -482,6 +492,19 @@ func closeAnswer(res app.CloseResult, err error) shutdownMsg {
 	return shutdownMsg{closed: res.Closed, recorded: res.Recorded}
 }
 
+// complete is the result of a shutdown that closed all it planned. Only a
+// shutdown of every project leaves nothing open, so only it says that it is
+// safe to leave.
+func (s shutdown) complete(n int) string {
+	switch {
+	case s.whole:
+		return fmt.Sprintf("Shutdown complete: closed %d. It is safe to leave.", n)
+	case s.project != "" && s.scope == core.ShutdownAll && !s.one:
+		return fmt.Sprintf("%s is shut down: closed %d.", s.project, n)
+	}
+	return fmt.Sprintf("Closed %d.", n)
+}
+
 // savedNote is what the save before a close came to, as the result says it.
 // The save is skipped when the recheck left nothing to close, so the result
 // says why rather than showing a blank line.
@@ -490,9 +513,9 @@ func savedNote(s *app.Saved) string {
 	case s == nil:
 		return "nothing closed, so nothing was saved"
 	case s.New:
-		return "saved as session " + s.Session.ID
+		return "saved as session " + sessionTitle(s.Session)
 	case s.Session.ID != "":
-		return "session " + s.Session.ID + " already holds what was open"
+		return "session " + sessionTitle(s.Session) + " already holds what was open"
 	}
 	return "nothing open to save"
 }
@@ -662,6 +685,9 @@ func (m Model) shutdownScreen() string {
 			}
 			ask = say(th.Attention, line) + "\n"
 		}
+		for _, why := range unreadLines(s.plan) {
+			ask += say(th.Attention, why) + "\n"
+		}
 		ask += choiceRows(th, m.shutChoices(), s.row, w)
 		// With no pane beside the list, the plan the pane would show goes
 		// under the choices, a line a project.
@@ -676,7 +702,7 @@ func (m Model) shutdownScreen() string {
 		}
 		result, style := fmt.Sprintf("closed %d, %d still open", n, open), th.Attention
 		if open == 0 && failed == 0 {
-			result, style = fmt.Sprintf("Shutdown complete: closed %d. It is safe to leave.", n), th.Running
+			result, style = s.complete(n), th.Running
 		}
 		done := say(style, result)
 		if s.waitEnded && open > 0 {
@@ -720,6 +746,18 @@ func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
 	return strings.Join(lines, "\n")
 }
 
+// unreadLines say, once each, why the plan could not read the agents of a
+// step it closes anyway.
+func unreadLines(plan []core.CloseStep) []string {
+	var out []string
+	for _, s := range core.UnreadSteps(plan) {
+		if line := s.Unread + "; its agents are not read"; !slices.Contains(out, line) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
 // styledWords is text with each word drawn in st on its own, so that a line
 // of words in two styles still wraps between words.
 func styledWords(st lipgloss.Style, text string) string {
@@ -730,7 +768,8 @@ func styledWords(st lipgloss.Style, text string) string {
 	return strings.Join(words, " ")
 }
 
-// busyLine counts the agents a close would end, as "3 working · 1 waits".
+// busyLine counts the agents a close would end, as "3 working · 1 needs you":
+// an agent blocked on an answer is one that needs you, as the top bar says.
 func busyLine(steps []core.CloseStep) string {
 	working, waiting := 0, 0
 	for _, s := range steps {
@@ -748,9 +787,9 @@ func busyLine(steps []core.CloseStep) string {
 	}
 	switch {
 	case waiting == 1:
-		says = append(says, "1 waits")
+		says = append(says, "1 needs you")
 	case waiting > 1:
-		says = append(says, fmt.Sprintf("%d wait", waiting))
+		says = append(says, fmt.Sprintf("%d need you", waiting))
 	}
 	return strings.Join(says, " · ")
 }
@@ -829,12 +868,11 @@ func (m Model) shutdownDetail() string {
 		blocks := newStepBlocks(th, w)
 		for _, step := range s.plan {
 			op, rest := planOp(th, "close"), ""
-			// A plan the busy guard handed back carries the steps its survey
-			// could not read, and those close nothing: the row says so rather
-			// than promising a close.
+			// A step whose agents could not be read closes on the confirm,
+			// which says so: the row says why they could not be read.
 			switch {
 			case step.Unread != "":
-				op, rest = keepOp(th, "keep"), step.Unread
+				rest = step.Unread
 			case step.Action == core.CloseUnsupported:
 				op, rest = keepOp(th, "keep"), "its host cannot close it"
 			}

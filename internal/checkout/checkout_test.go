@@ -90,6 +90,23 @@ func TestEnsureLogsAFailureBeforeGitRuns(t *testing.T) {
 	}
 }
 
+// A clone that fails leaves the disk as it was: the folders made above the
+// checkout for it go too, and a folder that was there stays.
+func TestAFailedCloneLeavesNoFolderItMade(t *testing.T) {
+	testenv.NoTools(t)
+	base := t.TempDir()
+	p := revier.Project{Name: "demo", Path: filepath.Join(base, "dt", "davis", "demo"), GitURL: "/srv/git/demo.git"}
+	if _, err := checkout.Ensure(t.Context(), p, io.Discard); err == nil {
+		t.Fatal("a clone with no git reported no error")
+	}
+	if _, err := os.Stat(filepath.Join(base, "dt")); !os.IsNotExist(err) {
+		t.Errorf("stat %s: %v, want the folders made for the clone gone", filepath.Join(base, "dt"), err)
+	}
+	if _, err := os.Stat(base); err != nil {
+		t.Errorf("the folder that was there: %v", err)
+	}
+}
+
 // A clone the caller cancelled is no failure: the log has it at Info as a
 // cancel, not as an error line of the clone.
 func TestEnsureLogsACancelledCloneAsACancel(t *testing.T) {

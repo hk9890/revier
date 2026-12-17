@@ -95,7 +95,10 @@ For a project on another machine, see
 
 `revier agent new` adds a tab to an open workspace, with the project's agent
 panel and its first shell panel. It goes to the new tab, unless you give
-`--no-focus`. `revier shell new` adds a tab with the shell alone.
+`--no-focus`. With `--no-focus` the keyboard stays where it is, but the
+workspace's window, when it does not have the focus, shows the new tab:
+kitty cannot switch a tab back without taking the focus. `revier shell new`
+adds a tab with the shell alone.
 
 ```bash
 revier agent new -p shop                       # in the workspace of shop
@@ -125,10 +128,10 @@ To end an agent, close it by its address:
 revier agent close shop:home:7          # prints: closed the tab
 ```
 
-`revier agent close` returns once the agent is gone. An agent in a tab
-beside the workspace's own, such as one `agent new` opened, closes with its
-whole tab, the shell beside it included. An agent in the workspace's own tab
-closes as its panel alone, and the shell there stays. The command prints
+`revier agent close` returns once the agent is gone. An agent in a tab that
+`agent new` opened closes with its whole tab, the shell beside it included.
+An agent in a tab the workspace declares, in its `tabs` or by a target with
+`inside`, closes as its panel alone, and the shell there stays. The command prints
 which of the two it did. It refuses while an agent in what it closes, any
 agent of that tab, is `working` or `blocked`, unless you give
 `--force`. It saves no session.

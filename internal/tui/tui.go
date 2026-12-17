@@ -16,7 +16,7 @@
 //
 // Every project, target and agent it draws comes from core.SurveyLocal,
 // refreshed on a timer that never overlaps itself and that slows down while
-// the terminal has no focus, with what core.AskRemotes last brought
+// the terminal has no focus, with what core.PollRemotes last brought
 // from the linked hosts laid over it, and every action goes through
 // the same core paths the CLI commands use. The three reads outside that path
 // are core.Details, when an agent spoke last and what it said, which
@@ -199,11 +199,15 @@ type Model struct {
 	popup        bool                             // the surface is the popup: Esc or the desktop hides it, and the next press raises it
 	switchSocket net.Listener                     // the popup's socket, where the second press of the desktop's key arrives; nil for none
 	pick         popupPick                        // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
+	raisedOver   revier.ProjectName               // the project of the window the key that raises the hidden popup was pressed over, until the raise opens on it
+	raisedOn     revier.ProjectName               // the project the last raise opened on, listed whatever the filter says until a raise opens on another or the filter changes
+	shifted      bool                             // a reload moved the cursor's row; the next body sync places the list around it if the row left the view
 	endHung      func()                           // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
 	curtain      curtainArgv                      // the launch of a curtain a full shutdown or a restore runs under; nil for none
 	curtainLift  time.Duration                    // how long the curtains show a walk that went well; a test shortens it
 	hidden       bool                             // the popup is off the screen; nothing surveys until it is raised, unless a launch is coming up
 	errands      int                              // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
+	raisedAt     int                              // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
 	raises       int                              // the times the popup was raised; a close a del planned before the last raise asks nothing
 	idle         bool                             // a survey waits for the files read again: the chain ended while hidden, or a raise or a focus regained dropped its tick
 	blurred      bool                             // the terminal said its window lost the focus; the surface refreshes slowly until it is back
@@ -218,6 +222,7 @@ type Model struct {
 	cloneFailed  map[revier.ProjectName]cloneFail // the last clone of each project that failed, until one succeeds
 	cloning      revier.ProjectName               // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc               // ends the clone that runs; nil once del asked it to end, while git cleans up
+	cloneErrands int                              // errands at the Enter that started the clone; the go after the clone carries it, as a go carries its press's
 	life         context.Context                  // ends when the surface does, and the clone that runs with it
 	onTop        bool                             // the cursor is on the top row by nobody's choice, and stays on it until every linked host has answered
 	seen         session.Session                  // what the surface last wrote as what it saw (seen.go)
@@ -238,7 +243,7 @@ type Model struct {
 	press        *press                           // where the left button went down, while it is down
 	sel          selection                        // the box a drag is selecting
 	copied       int                              // the characters the last selection or copy button copied, shown until the next press
-	said         string                           // what the last close del asked for came to, the file a delete removed, a clone that opened nothing being done, or a clone being cancelled; shown until the next press
+	said         string                           // what the last close del asked for came to, the file a delete removed, a clone that opened nothing being done, a clone being cancelled, or the session a save made; shown until the next press
 	closeNote    heldNote                         // a close's note, held until a survey that started after the close answers
 	// tdeclared is every chord a target of any project declares as itself.
 	// It comes from targetKeys with the vocabulary, because the footer asks
@@ -249,7 +254,8 @@ type Model struct {
 
 	tagFilter core.Filter // what the lists are narrowed by: [filter] default at the start, until the filter screen changes it
 	// kept is the projects the project list shows whatever tagFilter says,
-	// until it changes: the ones the surface wrote, and the one it starts on.
+	// until it changes: the ones the surface wrote, the one it starts on, and
+	// the ones a pick opened on. raisedOn is listed beside them.
 	kept      []revier.ProjectName
 	tagDoc    core.TagDoc // tags.md as it was read last
 	tagDocErr error       // why tags.md did not read; nil where it did, or where there is none
@@ -578,6 +584,18 @@ func (m Model) hide(went bool) tea.Cmd {
 	}
 }
 
+// raiseAgain brings the popup back to the front over the window a go
+// brought up after the user raised the popup again with its key.
+func (m Model) raiseAgain() tea.Cmd {
+	c := m.core
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = c.RaisePopup(ctx)
+		return nil
+	}
+}
+
 // takesHide reports a popup that takes a hide by the desktop as Esc's: one
 // in a state Esc hides from, which the surface has not hidden itself. A popup
 // that asks a question or shows a screen does not, as Esc's raise would drop
@@ -658,6 +676,19 @@ func (m Model) escLeaves() string {
 	return "quit"
 }
 
+// agentsEsc is what Esc does on the agent list, in the footer's one word: it
+// turns the top line back or clears the query first, then hides the popup or
+// quits.
+func (m Model) agentsEsc() string {
+	switch {
+	case m.barTurned() || m.agents.filter != "":
+		return "clear"
+	case m.popup:
+		return "hide"
+	}
+	return "quit"
+}
+
 // localHostWait bounds one round of host calls - a survey, one focus, or the
 // probe of a runtime host - so a hung wctl or kitty socket costs one refresh
 // and not the surface.
@@ -704,7 +735,7 @@ func (m Model) AskRemotes(hosts ...string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
 		defer cancel()
-		answers := c.AskRemotes(ctx, links)
+		answers := c.PollRemotes(ctx, links)
 		c.Ledger.Sessions(c.Lay(local, answers).Views)
 		return remotesMsg{hosts: hosts, answers: answers}
 	}
@@ -714,8 +745,8 @@ func (m Model) AskRemotes(hosts ...string) tea.Cmd {
 // host. Each round is a whole survey on that machine, and a surface with the
 // focus refreshes every second; the rows of this machine keep that refresh. The
 // timing is the surface's and not the core's: the surface is the one caller
-// that asks the hosts again and again, and core.AskRemotes asks each host once
-// per call.
+// that asks the hosts again and again, and core.PollRemotes asks each host once
+// per call, also one that gave no answer a moment ago.
 const remoteGap = 5 * time.Second
 
 // remoteGapMost bounds the gap of a host that gave no answer: each round in a
@@ -840,9 +871,13 @@ func (m Model) mouseMode() tea.MouseMode {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// A press on the popup's socket is the switch key, pressed: it means in
 	// every screen what that key means there, and the wait goes on.
+	// It is also the user asking for the popup, as a raise by the key is: a
+	// go pressed before it brings the popup back when it lands.
 	if _, ok := msg.(switchMsg); ok {
 		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Mod: tea.ModAlt})
-		return next, tea.Batch(cmd, m.awaitSwitch())
+		switched := next.(Model)
+		switched.raisedAt = switched.errands
+		return switched, tea.Batch(cmd, m.awaitSwitch())
 	}
 	// A press of the user's drops a pick still waiting: the cursor is theirs.
 	switch msg.(type) {
@@ -1109,6 +1144,21 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.placing = m.selectName(msg.name)
 		}
 		return m, nil
+	case focusedMsg:
+		// A press is about to raise the hidden popup: the raise opens on the
+		// project of the window the key was pressed over. One that comes once
+		// the popup is up again is late, and the cursor stays the user's.
+		if m.hidden || m.blurred {
+			m.raisedOver = msg.project
+		}
+		return m, m.awaitSwitch()
+	case goMsg:
+		// A target key the desktop took over the popup is a press of the
+		// user's, as the key on the surface is.
+		m.errands++
+		m.pick = popupPick{}
+		next, cmd := m.goPressed(msg.target)
+		return next, tea.Batch(cmd, m.awaitSwitch())
 	case pickMsg:
 		// A pick replaces any pick before it. A popup on the screen shows it
 		// at once, or once a survey holds it; a hidden one at its raise. The
@@ -1141,19 +1191,28 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.FocusMsg:
 		// A press that raised the popup from minimized raises it as after
 		// Esc, whatever hid it: wctl tells of no hide.
-		if m.popup && m.core.TakePopupHidden() && m.takesHide() {
+		pressed := m.popup && m.core.TakePopupHidden()
+		if pressed && m.takesHide() {
 			m.hiddenByDesktop()
 		}
+		over := m.raisedOver
+		m.raisedOver = ""
 		refocused := m.blurred
 		m.blurred = false
 		m.look++
 		// A raise, also of a popup still on the screen, is the next errand.
+		// A raise by the key, of a hidden popup or one the press found
+		// minimized, is the user asking for the popup back.
 		m.errands++
+		if m.hidden || pressed {
+			m.raisedAt = m.errands
+		}
 		// The raise: the files again, then one survey, then the chain as
 		// before. A chain still running while hidden goes on by itself.
 		if m.hidden {
 			// The surface opens on the projects, a raise included: the press
-			// that raises it is the one that opened it. A press that picked
+			// that raises it is the one that opened it, on the project of the
+			// window it was pressed over. A press that picked
 			// an agent or a project opens on it, below (takePick). A
 			// delete, or a close a del planned, still asked from before the
 			// hide is not asked again, nor once a plan still out lands.
@@ -1173,6 +1232,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !m.surveying {
 				m.chain++
 				m.idle = true
+			}
+			// The project a raise opens on is listed whatever the filter
+			// says until a raise opens on another, so a popup kept open
+			// all day lists no more than one such project.
+			if _, ok := m.project(over); ok && m.pick.IsZero() {
+				m.raisedOn = over
+				m.openOn(over)
 			}
 			// A pick the press told the popup before the raise is shown over
 			// what the raise cleared.
@@ -1257,9 +1323,19 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// with the popup: it leaves the screen, and with it the refresh. A
 		// failure stays on the screen to be read, and a raise, a press, a click
 		// or a wheel turn since the go is the user's next errand: a delete
-		// asked after it keeps the popup up to be answered.
-		if msg.went && msg.err == nil && m.popup && !m.hidden && msg.errands == m.errands {
-			return m, m.hide(true)
+		// asked after it keeps the popup up to be answered. A press of the key
+		// since the go, a raise or a switch, asked for the popup back, so the
+		// popup is raised again
+		// over the window the go brought up, and the keys typed next reach
+		// the popup. After any other errand the user may have moved to
+		// another window on purpose, so the popup is left where it is.
+		if msg.went && msg.err == nil && m.popup && !m.hidden {
+			switch {
+			case msg.errands == m.errands:
+				return m, m.hide(true)
+			case m.raisedAt > msg.errands:
+				return m, m.raiseAgain()
+			}
 		}
 		return m, nil
 	case askedMsg:
@@ -1859,7 +1935,13 @@ func (m Model) goRow(i int) tea.Cmd {
 // Enter on a row of the pane and a target key on the list are the same
 // operation, so they are the same command.
 func (m Model) goTarget(p core.Project, name revier.TargetName) tea.Cmd {
-	c, errands := m.core, m.errands
+	return m.goTargetPressed(p, name, m.errands)
+}
+
+// goTargetPressed is goTarget for a go pressed when Model.errands was
+// errands.
+func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands int) tea.Cmd {
+	c := m.core
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*core.BindWait)
 		defer cancel()
@@ -1921,11 +2003,12 @@ func (m Model) action(msg keyPress) (tea.Cmd, bool) {
 // anySpins reports a spinner on the surface: an agent in a turn anywhere,
 // which every row that counts one draws, and so does the pane, a program at
 // work, which the pane draws on its row among the Programs, or a close
-// walk that runs, whose pane draws it on the step it runs or waits for.
+// walk that runs, whose pane draws it on the step it runs or waits for, or a
+// save from the sessions screen, whose footer and empty list draw it.
 // A walk ends no survey, so without it a walk where no agent works stood on
 // one frame from its first step to its last.
 func (m Model) anySpins() bool {
-	if m.shut.running {
+	if m.shut.running || m.sessions.saving {
 		return true
 	}
 	for _, v := range m.views {

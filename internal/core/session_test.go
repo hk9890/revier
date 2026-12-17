@@ -51,6 +51,54 @@ func TestSessionRecordsOnlyWhatIsOpen(t *testing.T) {
 	}
 }
 
+// A save ends on the project of the focused window, where the person stood,
+// and not on the project revier acted on last. A focused window no project
+// owns leaves it the project revier acted on last.
+func TestASaveEndsOnTheProjectOfTheFocusedWindow(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:revier", "kitty")
+	other := rt.Add("session:other", "kitty")
+	stray := rt.Add("some tool nobody declared", "meld")
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{Stored: state.State{Current: "revier"}}}
+	projects := []core.Project{prepared(t, project()), prepared(t, otherProject())}
+
+	rt.SetFocus(other)
+	if s, _ := c.Session(t.Context(), c.Survey(t.Context(), projects)); s.Current != "other" {
+		t.Errorf("Current = %q, want other, the project of the focused window", s.Current)
+	}
+	rt.SetFocus(stray)
+	if s, _ := c.Session(t.Context(), c.Survey(t.Context(), projects)); s.Current != "revier" {
+		t.Errorf("Current = %q, want revier, the project acted on last: no project owns the focused window", s.Current)
+	}
+}
+
+// The focused window is a project's by the survey's own word: a window bound
+// to a target whose title its application changed is still that target's, and
+// a terminal's OS window, which the window host reports focused, is the
+// terminal's.
+func TestASaveEndsOnTheProjectOfTheFocusedBoundOrBridgedWindow(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
+	rt.Add("session:revier", "kitty")
+	renamed := rt.Add("renamed by its app", "kitty")
+	bound := map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"other": {"home": renamed}}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{Stored: state.State{Current: "revier", Bound: bound}}}
+	projects := []core.Project{prepared(t, project()), prepared(t, otherProject())}
+
+	rt.SetFocus(renamed)
+	if s, _ := c.Session(t.Context(), c.Survey(t.Context(), projects)); s.Current != "other" {
+		t.Errorf("Current = %q, want other, whose bound window has the focus", s.Current)
+	}
+
+	wm := hosttest.New("wm")
+	osw := wm.AddInstance(revier.Instance{Title: "renamed by its app", Class: "kitty", PID: 1002})
+	wm.SetFocus(osw)
+	c.Window = wm
+	if s, _ := c.Session(t.Context(), c.Survey(t.Context(), projects)); s.Current != "other" {
+		t.Errorf("Current = %q, want other, whose terminal the focused OS window holds", s.Current)
+	}
+}
+
 // A save records the runtime targets alone. An open editor window is its
 // application's to bring back, so the save leaves it out (decisions/0214).
 func TestASaveRecordsHomeAndNotTheOpenEditorWindow(t *testing.T) {

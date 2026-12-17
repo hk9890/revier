@@ -241,7 +241,8 @@ func projectTOML(name revier.ProjectName, dir, gitURL string, shared []map[strin
 	var b strings.Builder
 	p := func(format string, args ...any) { fmt.Fprintf(&b, format, args...) }
 
-	p("# %s: written by `revier new`.\n", name)
+	// revier new, revier open and the TUI all write it: the header names none.
+	p("# %s: written by revier.\n", name)
 	p("path = %s\n", quote(ContractHome(dir)))
 	if gitURL != "" {
 		p("git_url = %s\n", quote(gitURL))

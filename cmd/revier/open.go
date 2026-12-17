@@ -23,7 +23,7 @@ func cmdOpen(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 	if len(pos) > 1 {
-		return fmt.Errorf("usage: revier open [name] [--attach]")
+		return fmt.Errorf("usage: revier open [<name>] [--attach]")
 	}
 	name := ""
 	if len(pos) > 0 {
@@ -138,7 +138,7 @@ func describe(ref revier.TargetRef) string {
 		return "launching"
 	}
 	if ref.Title == "" {
-		return ref.Host + "/" + ref.ID
+		return ref.Host + " " + ref.ID
 	}
-	return fmt.Sprintf("%s (%s/%s)", ref.Title, ref.Host, ref.ID)
+	return fmt.Sprintf("%s (%s %s)", ref.Title, ref.Host, ref.ID)
 }

@@ -52,17 +52,19 @@ func windowAdapters() map[string]revier.WindowController {
 // program-status probe comes before opencode's, which then claims only an
 // opencode that reports no state, and it is also the status probe, whose
 // status wins over the matched probe's (decisions/0210); otherwise the status
-// probe is nil.
+// probe is nil. Its probe of agents at rest comes last, so it claims only an
+// agent app's program, in an agent panel revier made, that no other probe
+// claims.
 func probes(cfg *config.Config) (all []revier.AgentProbe, status revier.AgentProbe) {
 	all = []revier.AgentProbe{&claude.Probe{}}
 	for _, pr := range cfg.Probes {
 		all = append(all, execprobe.New(pr.Name, pr.Exec))
 	}
-	if cfg.AgentState.Source == config.StateFromProgramStatus {
-		status = programstatus.New(cfg.AgentState.Apps)
-		all = append(all, status)
+	if cfg.AgentState.Source != config.StateFromProgramStatus {
+		return append(all, &opencode.Probe{}), nil
 	}
-	return append(all, &opencode.Probe{}), status
+	records := programstatus.New(cfg.AgentState.Apps)
+	return append(all, records, &opencode.Probe{}, records.AtRest()), records
 }
 
 // preference order used when config names none.
@@ -345,7 +347,7 @@ func popupRules(win revier.WindowController) revier.WindowRules {
 
 func newCore(cfg *config.Config, rt revier.Runtime, view revier.View, win revier.WindowController) *core.Core {
 	all, status := probes(cfg)
-	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, SwitchPopup: switchPopup, PickPopup: pickPopup, Probes: all, StatusProbe: status, NewRemote: sshRemote}
+	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, SwitchPopup: switchPopup, PickPopup: pickPopup, FocusedPopup: focusedPopup, GoPopup: goPopup, Probes: all, StatusProbe: status, NewRemote: sshRemote}
 }
 
 // switchPopup tells the popup's surface to switch its list, over the socket
@@ -366,6 +368,26 @@ func pickPopup(ctx context.Context, pick core.PopupPick) error {
 		return err
 	}
 	return popupswitch.Pick(ctx, path, popupswitch.Press{Agent: pick.Agent, Project: string(pick.Project)})
+}
+
+// focusedPopup tells the popup's surface the project of the window the key
+// that raises it was pressed over, over the socket it listens on.
+func focusedPopup(ctx context.Context, project revier.ProjectName) error {
+	path, err := popupswitch.Path()
+	if err != nil {
+		return err
+	}
+	return popupswitch.Focused(ctx, path, string(project))
+}
+
+// goPopup tells the popup's surface to run a target for the row under its
+// cursor, over the socket it listens on.
+func goPopup(ctx context.Context, target revier.TargetName) error {
+	path, err := popupswitch.Path()
+	if err != nil {
+		return err
+	}
+	return popupswitch.Go(ctx, path, string(target))
 }
 
 // servedProcesses lists what `revier agent exec` started here for a terminal

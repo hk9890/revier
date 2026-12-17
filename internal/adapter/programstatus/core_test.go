@@ -24,6 +24,19 @@ func claude() *hosttest.FakeProbe {
 	return &hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Session: "s1"}}
 }
 
+// inDir is the panel, working in dir.
+func inDir(p revier.Panel, dir string) revier.Panel {
+	p.Dir = dir
+	return p
+}
+
+// agentPanel is the panel as revier made it for a panel its project file
+// declares an agent's.
+func agentPanel(p revier.Panel) revier.Panel {
+	p.Vars = map[string]string{revier.PanelKindVar: string(revier.PanelAgent)}
+	return p
+}
+
 // panel is a panel running program, with the records given.
 func panel(kind revier.PanelKind, program string, records ...revier.ProgramStatus) revier.Panel {
 	return revier.Panel{ID: "1", Kind: kind, Title: program, Command: []string{program}, ProgramStatus: records}
@@ -31,15 +44,15 @@ func panel(kind revier.PanelKind, program string, records ...revier.ProgramStatu
 
 // The core as the wiring builds it: with the records as the state source,
 // the program-status probe claims what the Claude probe does not and gives
-// the status of every panel it claims; with the probe as the source, there
-// is none.
+// the status of every panel it claims, and its probe of agents at rest comes
+// last; with the probe as the source, there is none.
 func coreOver(fromRecords bool, apps []string, p revier.Panel) *core.Core {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:demo", "kitty", p)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{claude()}}
 	if fromRecords {
 		status := programstatus.New(apps)
-		c.Probes = append(c.Probes, status)
+		c.Probes = append(c.Probes, status, status.AtRest())
 		c.StatusProbe = status
 	}
 	return c
@@ -109,6 +122,49 @@ func TestTheRecordsGiveTheStatusOnlyWhenTheyAreTheSource(t *testing.T) {
 			off:   none,
 		},
 		{
+			name:  "a Codex panel works in the panel's directory",
+			panel: inDir(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"}), "/home/user/dev/demo-wt"),
+			on:    revier.AgentState{Harness: "codex", Status: revier.StatusWorking, Dir: "/home/user/dev/demo-wt"},
+			off:   none,
+		},
+		{
+			name:  "a Codex panel whose done record was seen is at rest",
+			panel: agentPanel(inDir(panel(revier.PanelTool, "codex"), "/home/user/dev/demo-wt")),
+			on:    revier.AgentState{Harness: "codex", Status: revier.StatusIdle, Dir: "/home/user/dev/demo-wt"},
+			off:   none,
+		},
+		{
+			name:  "goose with no record in a panel revier did not make an agent's is no agent",
+			panel: panel(revier.PanelTool, "goose"),
+			on:    none,
+			off:   none,
+		},
+		{
+			name:  "Qwen Code that node runs is at rest with no record",
+			panel: agentPanel(revier.Panel{ID: "1", Kind: revier.PanelTool, Command: []string{"node", "/usr/lib/node_modules/@qwen-code/qwen-code/qwen"}}),
+			on:    revier.AgentState{Harness: "qwen-code", Status: revier.StatusIdle},
+			off:   none,
+		},
+		{
+			name:  "an app the user adds is at rest with no record",
+			apps:  []string{"fakeagent"},
+			panel: agentPanel(panel(revier.PanelTool, "/home/user/fa/fakeagent")),
+			on:    revier.AgentState{Harness: "fakeagent", Status: revier.StatusIdle},
+			off:   none,
+		},
+		{
+			name:  "a Claude panel with no record keeps the Claude probe's status",
+			panel: panel(revier.PanelTool, "claude"),
+			on:    revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Session: "s1"},
+			off:   revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Session: "s1"},
+		},
+		{
+			name:  "a program that is no agent app is no agent with no record",
+			panel: panel(revier.PanelTool, "nvim"),
+			on:    none,
+			off:   none,
+		},
+		{
 			name:  "terraform is no agent",
 			panel: panel(revier.PanelTool, "terraform", revier.ProgramStatus{State: "working", App: "terraform"}),
 			on:    none,
@@ -172,7 +228,7 @@ func TestTheRecordsGiveTheStatusOnlyWhenTheyAreTheSource(t *testing.T) {
 }
 
 // A save records an agent that the status probe alone claims under the app
-// its record names, which a restore matches to the named agent that runs it,
+// its record names, or whose program runs at rest, which a restore matches to the named agent that runs it,
 // and an agent another probe claims under that probe's name, by which a
 // restore finds its resumer.
 func TestASaveRecordsTheAppOfAnAgentTheRecordsAloneClaim(t *testing.T) {
@@ -180,8 +236,9 @@ func TestASaveRecordsTheAppOfAnAgentTheRecordsAloneClaim(t *testing.T) {
 		panel revier.Panel
 		want  string
 	}{
-		"codex":  {panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"}), "codex"},
-		"claude": {panel(revier.PanelTool, "claude", revier.ProgramStatus{State: "working", App: "claude-code"}), "claude"},
+		"codex":         {panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"}), "codex"},
+		"codex at rest": {agentPanel(panel(revier.PanelTool, "codex")), "codex"},
+		"claude":        {panel(revier.PanelTool, "claude", revier.ProgramStatus{State: "working", App: "claude-code"}), "claude"},
 	}
 	for name, tc := range cases {
 		c, p := coreOver(true, nil, tc.panel), demo()

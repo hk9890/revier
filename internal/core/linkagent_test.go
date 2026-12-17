@@ -110,6 +110,21 @@ func TestAPromptForALinksAgentIsTypedIntoThePanelHere(t *testing.T) {
 	}
 }
 
+// A wait on a link's agent that its host lists no more ends with
+// ErrAgentGone and says why: the host no longer lists it.
+func TestAWaitOnALinksAgentItsHostListsNoMoreSaysWhy(t *testing.T) {
+	c, _, remote, _ := linked(t, hostAgent("box.4242", revier.StatusWorking))
+	a, err := c.Agent(t.Context(), linkProject(t), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote.Views[0].Agents = nil
+	_, err = c.Wait(t.Context(), a, []revier.Status{revier.StatusIdle}, time.Millisecond)
+	if want := "the agent is gone: buildbox lists it no more"; !errors.Is(err, core.ErrAgentGone) || err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
+
 // An agent nothing here shows cannot be driven from here, and is told from a
 // link with no agent at all, and from a panel here the host lists no agent in.
 func TestAnAgentShownNowhereHereIsNotFound(t *testing.T) {
@@ -841,7 +856,7 @@ func TestALinksAgentReadHereAloneHasNoAddress(t *testing.T) {
 func TestALinksAddressIsRefusedAsALocalOneIs(t *testing.T) {
 	c, _, _, _ := linked(t, hostAgent("box.4242", revier.StatusIdle))
 	p := linkProject(t)
-	if _, err := c.Agent(context.Background(), p, "home:99"); err == nil || !strings.Contains(err.Error(), `home has no running panel "99"`) {
+	if _, err := c.Agent(context.Background(), p, "home:99"); err == nil || !strings.Contains(err.Error(), `target "home" holds no running panel 99`) {
 		t.Errorf("Agent(far:home:99) err = %v, want no running panel", err)
 	}
 	if _, err := c.Agent(context.Background(), p, "logs:9"); err == nil || !strings.Contains(err.Error(), "far:logs:9 is not running") {

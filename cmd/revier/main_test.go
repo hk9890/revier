@@ -72,7 +72,7 @@ func TestASubcommandRefusesAnExtraArgument(t *testing.T) {
 	ctx := context.Background()
 	for name, call := range map[string]func() error{
 		"session save":    func() error { return cmdSessionSave(ctx, a, []string{"before-reboot"}) },
-		"session list":    func() error { return cmdSessionList(a, []string{"extra"}) },
+		"session list":    func() error { return cmdSessionList(ctx, a, []string{"extra"}) },
 		"setup status":    func() error { return cmdSetup(ctx, a, []string{"status", "extra"}) },
 		"setup install":   func() error { return cmdSetup(ctx, a, []string{"install", "extra"}) },
 		"setup uninstall": func() error { return cmdSetup(ctx, a, []string{"uninstall", "extra"}) },
@@ -121,8 +121,8 @@ func TestAProjectFlagThatNamesNothingFailsAtTheParse(t *testing.T) {
 		flag string
 	}{
 		{[]string{"-p", ""}, "flag -p"},
-		{[]string{"--project="}, "flag -project"},
-		{[]string{"--project", ""}, "flag -project"},
+		{[]string{"--project="}, "flag --project"},
+		{[]string{"--project", ""}, "flag --project"},
 		{[]string{"-p", ":"}, "flag -p"},
 		{[]string{"-p=:"}, "flag -p"},
 	} {
@@ -216,7 +216,7 @@ func TestAnEmptyPanelFlagFailsAtTheParse(t *testing.T) {
 		{"shell", "new", "--panel", ""},
 	} {
 		err := run(io.Discard, args)
-		if err == nil || !strings.Contains(err.Error(), "flag -panel") {
+		if err == nil || !strings.Contains(err.Error(), "flag --panel") {
 			t.Errorf("%q: err = %v, want a refusal naming the flag", args, err)
 		}
 	}

@@ -177,7 +177,7 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 	if cancelled {
 		slog.Info("session restore cancelled", "id", s.ID, "walked", len(out), "steps", len(plan))
 	}
-	if p, ok := ProjectNamed(projects, s.Current); ok {
+	if p, ok := ProjectNamed(projects, s.LeftOn()); ok {
 		home, has := p.Home()
 		// Whether home is there to return to is read on the caller's
 		// context, so a cancel during that read cancels the return, and with
@@ -523,6 +523,20 @@ func recorded(s session.Session, p revier.ProjectName, t revier.TargetName) bool
 func ProjectNamed(projects []Project, name revier.ProjectName) (Project, bool) {
 	for _, p := range projects {
 		if p.Name == name {
+			return p, true
+		}
+	}
+	return Project{}, false
+}
+
+// ProjectCalled is the project a user named: the project of that name, else
+// the link whose label a listing shows is that name, as far@buildbox.
+func ProjectCalled(projects []Project, name revier.ProjectName) (Project, bool) {
+	if p, ok := ProjectNamed(projects, name); ok {
+		return p, true
+	}
+	for _, p := range projects {
+		if p.Remote != nil && p.Label() == string(name) {
 			return p, true
 		}
 	}

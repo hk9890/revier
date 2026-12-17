@@ -548,7 +548,7 @@ func (ps *projectScreen) screen(sf surface, hover int) (string, int) {
 	var b strings.Builder
 	at := 0
 	ps.lines = map[int]int{}
-	row := func(r int, label, value, note string, isKey bool) {
+	marked := func(r int, label, value, mark, note string, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
 		sel := ps.row == r && !ps.tform.open
 		line := strings.Count(b.String(), "\n")
@@ -556,8 +556,9 @@ func (ps *projectScreen) screen(sf surface, hover int) (string, int) {
 		if sel {
 			at = line
 		}
-		b.WriteString(settingLine(th, sel, r == hover, label, value, note, w, isKey) + "\n")
+		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, w, isKey) + "\n")
 	}
+	row := func(r int, label, value, note string, isKey bool) { marked(r, label, value, "", note, isKey) }
 	info := func(label, value string) {
 		b.WriteString(ellipsis(th.Path.Render("  ")+th.Label.Render(pad(label, configLabelWidth))+th.NameDim.Render(value), w) + "\n")
 	}
@@ -604,9 +605,9 @@ func (ps *projectScreen) screen(sf surface, hover int) (string, int) {
 		targets[i] = pt.Target
 		targetNotes[i] = sourceNote(pt.Source) + " · " + describeTarget(pt.Target)
 	}
-	names := targetNames(th, targets, targetNotes, w)
+	names, marks := targetNames(th, targets, targetNotes, w)
 	for i, pt := range ps.text.Targets {
-		row(base+i, keyLabel(pt.Target.Key), names[i], targetNotes[i], true)
+		marked(base+i, keyLabel(pt.Target.Key), names[i], marks[i], targetNotes[i], true)
 		if ps.tform.open && ps.formAt == i {
 			form()
 		}
@@ -675,6 +676,12 @@ const unset = "none"
 // its value as it is, since a tag's value can be the word none. A note the
 // row would cut to a fragment is left out.
 func settingLine(th theme.Theme, sel, over bool, label, value, note string, w int, isKey bool) string {
+	return markedLine(th, sel, over, label, value, "", note, w, isKey)
+}
+
+// markedLine is settingLine with a quiet mark after the value, as the
+// container after a tab's name.
+func markedLine(th theme.Theme, sel, over bool, label, value, mark, note string, w int, isKey bool) string {
 	style := rowStyle(th, sel, over)
 	labelStyle := th.Label
 	if isKey {
@@ -686,6 +693,9 @@ func settingLine(th theme.Theme, sel, over bool, label, value, note string, w in
 	valueText := style(th.ProjectName).Render(value)
 	if value == "" && note != "" {
 		valueText = style(th.NameDim).Render(unset)
+	}
+	if mark != "" {
+		valueText += style(th.Count).Render(mark)
 	}
 	line := cursor(th, sel) + style(labelStyle).Render(pad(label, configLabelWidth)) + valueText
 	if note != "" && !fragment(note, w-lipgloss.Width(line)-2) {

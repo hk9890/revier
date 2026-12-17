@@ -174,6 +174,32 @@ func TestARestoreFromTheStartDialogEndsOnTheListAndRaisesTheSurface(t *testing.T
 	}
 }
 
+// A restore of a session that names a project it does not hold as the one it
+// was left on, as the current project before it, leaves the cursor on no
+// project the session does not hold: it ends on the first one it holds.
+func TestARestoreOfASessionLeftOnAProjectItDoesNotHoldEndsOnOneItHolds(t *testing.T) {
+	_, _, c, projects := world(t, 3)
+	root := t.TempDir()
+	if err := (&state.State{Current: "project-02"}).Save(root); err != nil {
+		t.Fatal(err)
+	}
+	s, _, err := session.Save(root, session.Session{
+		Current: "project-02", At: time.Date(2026, 9, 15, 18, 10, 0, 0, time.Local),
+		Projects: []session.Project{homeOf("project-01"), homeOf("project-00")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
+	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+
+	m, cmd := restoreConfirmed(t, m)
+	m, raise := deliver(m, cmd)
+	runAll(raise)
+
+	wantSelected(t, m, "project-01", "the first project the session holds")
+}
+
 // A restore whose targets do not open still ends on the project list, and
 // the footer names what did not open.
 func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
@@ -279,7 +305,7 @@ func TestPickAnotherSessionOpensTheSessionsScreen(t *testing.T) {
 	m, _, root, _ := shutDownWorld(t)
 	m, _ = press(m, "down")
 	m, _ = press(m, "enter")
-	if bar := barLine(m); !strings.Contains(bar, "Sessions") || !strings.Contains(bar, "shutdown alt+q") {
+	if bar := barLine(m); !strings.Contains(bar, "Sessions") || !strings.Contains(bar, "shut down alt+q") {
 		t.Errorf("bar = %q, want the sessions screen", bar)
 	}
 	if shutDownOnRecord(t, root) == nil {

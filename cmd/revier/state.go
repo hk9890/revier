@@ -239,9 +239,21 @@ func printMachine(w func(string, ...any), m record.Machine) {
 			w("    agent  %s%s", describeAgent(a), unknownMark(m, a.Host, p))
 		}
 	}
+	// A window host lists the OS window of a terminal's instance under the
+	// instance's title, which is how the core finds that window: it is held
+	// with the instance.
+	heldTitles := map[string][]string{}
+	for _, t := range m.Targets {
+		if title := titles[t.Host+"\x00"+t.Ref]; title != "" {
+			heldTitles[title] = append(heldTitles[title], t.Host)
+		}
+	}
+	windowOfHeld := func(i record.Instance) bool {
+		return i.Title != "" && slices.ContainsFunc(heldTitles[i.Title], func(host string) bool { return host != i.Host })
+	}
 	var loose []string
 	for _, i := range m.Instances {
-		if !held[i.Host+"\x00"+i.Ref] {
+		if !held[i.Host+"\x00"+i.Ref] && !windowOfHeld(i) {
 			loose = append(loose, instance(i.Host, i.Ref))
 		}
 	}

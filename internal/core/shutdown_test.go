@@ -1333,3 +1333,27 @@ func TestAShutdownNeitherClosesNorCountsTheWindowsOfAWindowTarget(t *testing.T) 
 		t.Errorf("closed %v, want both windows left", wm.Closed)
 	}
 }
+
+// An agent in a tab the workspace declares beside its own, a tab with a
+// target mark that is not the active one, closes as its panel alone: the
+// declared shell beside it stays, as it does in the workspace's own tab.
+func TestClosePlanKeepsTheShellOfADeclaredTabThatIsNotTheOwnOne(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	declared := agent("2", "", "")
+	declared.Tab, declared.Vars = "t1", map[string]string{core.PanelTargetVar: "agent"}
+	shell := revier.Panel{ID: "3", Kind: revier.PanelShell, Title: "zsh", Tab: "t1", Vars: map[string]string{core.PanelTargetVar: "agent"}}
+	own := revier.Panel{ID: "4", Kind: revier.PanelShell, Title: "zsh", Tab: "t2", Vars: map[string]string{core.PanelTargetVar: "multi", core.PanelHomeVar: "home"}}
+	rt.Add("session:revier", "kitty", declared, shell, own)
+	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}}
+	c, projects := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}, []core.Project{prepared(t, agentProject())}
+	report := survey(t, c, projects, nil)
+	a := agentOn(t, report, "2")
+
+	plan := c.ClosePlan(report, "revier", core.CloseRow{Agent: a.Ref, Panel: a.Panel})
+	if len(plan) != 1 || !slices.Equal(plan[0].Panels, []revier.PanelID{"2"}) {
+		t.Fatalf("plan = %+v, want the agent's panel alone", plan)
+	}
+	if core.ClosesTab(report.Instances, plan[0]) {
+		t.Error("ClosesTab = true, want false: the tab is declared")
+	}
+}

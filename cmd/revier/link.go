@@ -55,7 +55,7 @@ func cmdLink(ctx context.Context, a *app, args []string) error {
 		_, _ = fmt.Fprintf(a.out, "created %s\n", p.File)
 		return nil
 	}
-	return fmt.Errorf("usage: revier link [host [project]] [--name name]")
+	return fmt.Errorf("usage: revier link [<host> [<project>]] [--name <name>]")
 }
 
 // printRemote is the table of a host's projects, with the link here that

@@ -89,6 +89,17 @@ type Core struct {
 	// listens. Nil leaves a press that picks the raise of the popup alone.
 	PickPopup func(ctx context.Context, pick PopupPick) error
 
+	// FocusedPopup tells the popup's surface the project of the window the
+	// key was pressed over, before the press raises the hidden popup, over
+	// the same socket as SwitchPopup. It fails when no surface listens. Nil
+	// leaves the raise on the row the hide left.
+	FocusedPopup func(ctx context.Context, project revier.ProjectName) error
+
+	// GoPopup tells the popup's surface to run a target for the row under
+	// its cursor (GoInPopup), over the same socket as SwitchPopup. It fails
+	// when no surface listens.
+	GoPopup func(ctx context.Context, target revier.TargetName) error
+
 	// Machine is this machine's name, as `uname -n` prints it: the first half
 	// of the tag a link's panel gives what it starts on a host. Empty reads
 	// it from the kernel.
@@ -102,6 +113,9 @@ type Core struct {
 	Remotes   map[string]revier.Remote
 	NewRemote func(host string) revier.Remote
 	remotesMu sync.Mutex
+	// down is each linked host that gave no answer to its last survey, and
+	// why (HostDownFor). Guarded by remotesMu.
+	down map[string]hostDown
 
 	// seen is the last listing of every host: where Details finds an agent's
 	// panel, so a detail costs no listing of its own.
@@ -183,8 +197,11 @@ func (c *Core) clone() *Core {
 		Run:           c.Run,
 		SwitchPopup:   c.SwitchPopup,
 		PickPopup:     c.PickPopup,
+		FocusedPopup:  c.FocusedPopup,
+		GoPopup:       c.GoPopup,
 		Machine:       c.Machine,
 		Remotes:       maps.Clone(c.Remotes),
+		down:          maps.Clone(c.down),
 		NewRemote:     c.NewRemote,
 		windows:       c.windows,
 		listedWindows: c.listedWindows,
@@ -520,25 +537,39 @@ func (c *Core) identify(s snapshot) {
 // session is reported by the window host, while its home target is realized by
 // the runtime, and requiring agreement would answer nothing.
 func (c *Core) ProjectOfFocused(ctx context.Context, projects []Project) (Project, bool, error) {
+	inst, ok, err := c.focusedInstance(ctx)
+	if err != nil || !ok {
+		return Project{}, false, err
+	}
+	p, ok := c.projectOf(projects, inst)
+	return p, ok, nil
+}
+
+// focusedInstance is the instance the focus authority reports focused, as
+// its host lists it. It is false when nothing is focused or the host does
+// not list it.
+func (c *Core) focusedInstance(ctx context.Context) (revier.Instance, bool, error) {
 	h := c.focusAuthority()
 	if h == nil {
-		return Project{}, false, nil
+		return revier.Instance{}, false, nil
 	}
 	ref, err := h.Focused(ctx)
 	if err != nil {
-		return Project{}, false, fmt.Errorf("%s: focused: %w", h.Name(), err)
+		return revier.Instance{}, false, fmt.Errorf("%s: focused: %w", h.Name(), err)
 	}
 	if ref.IsZero() {
-		return Project{}, false, nil
+		return revier.Instance{}, false, nil
 	}
 	snap, err := c.answered(ctx, ref.Host)
 	if err != nil {
-		return Project{}, false, err
+		return revier.Instance{}, false, err
 	}
 	inst, ok := byRef(snap, ref)
-	if !ok {
-		return Project{}, false, nil
-	}
+	return inst, ok, nil
+}
+
+// projectOf is the first project with a target whose match finds inst.
+func (c *Core) projectOf(projects []Project, inst revier.Instance) (Project, bool) {
 	for _, p := range projects {
 		for i := range p.Targets {
 			_, _, m, err := c.resolveAt(p, i)
@@ -546,11 +577,11 @@ func (c *Core) ProjectOfFocused(ctx context.Context, projects []Project) (Projec
 				continue
 			}
 			if m.Matches(inst) {
-				return p, true, nil
+				return p, true
 			}
 		}
 	}
-	return Project{}, false, nil
+	return Project{}, false
 }
 
 // find returns the first instance of the host that satisfies the match. The
@@ -1426,7 +1457,7 @@ func (r Report) HostErr() error { return hostErrs(r.Failed).err() }
 // survey is the one place a user reads why something is not there.
 //
 // It answers when the slowest linked host has. A surface that refreshes takes
-// the two parts apart instead, SurveyLocal and AskRemotes, and lays one over
+// the two parts apart instead, SurveyLocal and PollRemotes, and lays one over
 // the other with Lay.
 //
 // Its line, "survey", is written only when the survey was slow
@@ -1501,6 +1532,20 @@ func (c *Core) SurveyToClose(ctx context.Context, projects []Project, only revie
 	// project; asked, the linked hosts waited for; unanswered, why a host gave
 	// no answer for a link; and duration_ms.
 	logging.Op("shutdown survey", start, nil, "project", only, "asked", answers.hosts(), "unanswered", answers.failures())
+	return r
+}
+
+// SurveyToSave is the survey a save records: this machine listed, then only
+// the linked hosts of the links with something open here asked. A save
+// records nothing of a link with nothing open, so its host is not waited for,
+// and a host that is gone costs a save that holds none of its links nothing.
+func (c *Core) SurveyToSave(ctx context.Context, projects []Project) Report {
+	start := time.Now()
+	r, answers := c.surveyAsking(ctx, projects, revier.ProjectView.Held)
+	// Logs "save survey" at Info when the save's survey ends: asked, the
+	// linked hosts waited for; unanswered, why a host gave no answer for a
+	// link; and duration_ms.
+	logging.Op("save survey", start, nil, "asked", answers.hosts(), "unanswered", answers.failures())
 	return r
 }
 

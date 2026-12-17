@@ -129,18 +129,24 @@ func TestThePausePlanSaysWhyItSkipsAnAgent(t *testing.T) {
 	}
 }
 
-// Enter on a plan that asks no agent types nothing and says so.
-func TestEnterWithNoAgentToAskTypesNothing(t *testing.T) {
+// A plan that asks no agent offers no pause: the cursor starts on Cancel and
+// ↑ does not leave it, so the footer offers no pause and no choice, and Enter
+// goes back with nothing typed.
+func TestAPlanThatAsksNoAgentStartsOnCancel(t *testing.T) {
 	m, rt := pauseWorld(t)
 	rt.Retitle("1", "agent idle")
 	m = survey(m)
 	m, _ = press(m, "alt+p")
+	m, _ = press(m, "up")
 	if s := screen(m); !strings.Contains(s, "nothing to ask") {
 		t.Errorf("screen = %q, want nothing to ask", s)
 	}
+	if f := footer(m); strings.Contains(f, "enter pause") || strings.Contains(f, "choose") || !strings.Contains(f, "enter back") {
+		t.Errorf("footer = %q, want Enter to go back and no pause or choice offered", f)
+	}
 	m, _ = press(m, "enter")
-	if len(rt.Sent) != 0 || !strings.Contains(footer(m), "no agent to ask") {
-		t.Errorf("sent %+v, footer %q; want nothing sent and no agent to ask", rt.Sent, footer(m))
+	if len(rt.Sent) != 0 || strings.Contains(screen(m), "Pause demo?") {
+		t.Errorf("sent %+v, screen %q; want nothing sent and the confirm gone", rt.Sent, screen(m))
 	}
 }
 
@@ -148,7 +154,7 @@ func TestEnterWithNoAgentToAskTypesNothing(t *testing.T) {
 func TestTheFootersNameWhatThePauseActsOn(t *testing.T) {
 	m, _ := pauseWorld(t)
 	m = resize(m, 400, 40)
-	if f := footer(m); !strings.Contains(f, "alt+p pause demo") || !strings.Contains(f, "alt+q shut down demo") {
+	if f := footer(m); !strings.Contains(f, "alt+p pause project") || !strings.Contains(f, "alt+q shut down project") {
 		t.Errorf("project list footer = %q", f)
 	}
 	if f := footer(switched(m)); !strings.Contains(f, "alt+p pause agent") || !strings.Contains(f, "alt+q close agent") {

@@ -37,7 +37,7 @@ type closePlannedMsg struct {
 	shared   []revier.ProjectName // what holds the open targets a project's close leaves open
 	windows  int                  // the open windows a project's close leaves to their applications
 	raises   int                  // Model.raises at the press
-	agent    bool                 // alt+q on an agent row: always asks, about "this agent"
+	agent    bool                 // alt+q on an agent row: always asks
 	pauses   *core.PauseScope     // what alt+p on the confirm pauses, nil for none
 }
 
@@ -227,9 +227,11 @@ func (m Model) deletable(project revier.ProjectName) bool {
 }
 
 // confirms reports a close to ask about first: alt+q's, a delete, a project,
-// a target that holds an agent, or an agent in a turn.
+// a target that holds an agent, an agent in a turn, or a link whose host did
+// not answer, whose agents the close cannot read: a close with no confirm
+// would leave it open.
 func confirms(msg closePlannedMsg) bool {
-	if msg.agent || msg.drop || msg.row == (core.CloseRow{}) || len(core.Busy(msg.plan)) > 0 {
+	if msg.agent || msg.drop || msg.row == (core.CloseRow{}) || closesAnyway(msg.plan) {
 		return true
 	}
 	if msg.row.Panel != "" {
@@ -275,7 +277,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	case one.walk.cancelled && open > 0:
 		rest = "close cancelled while waiting; the next survey shows what closed"
 	case open > 0:
-		rest = core.Count(open, "step") + " still open"
+		rest = core.Count(open, "step") + " still open" + firstOpen(msg.closed)
 	case one.drop:
 		var err error
 		if one.pick.Target != "" {
@@ -319,12 +321,21 @@ func (m Model) closeSays(one shutdown, rest string) string {
 	return one.titleIn(m.help.Width()-1-lipgloss.Width(rest)) + rest
 }
 
-// closeTitle is the question the confirm step asks for a close del, alt+del
-// or alt+q on an agent row asked for.
-func (m Model) closeTitle() string {
-	if m.shut.agent {
-		return "Close this agent?"
+// firstOpen is why the first step a close left open stayed, as ": home left
+// open: ..." after the count, so the footer says why and not only how many.
+func firstOpen(closed core.Closed) string {
+	for _, r := range closed {
+		if r.Err == nil && (r.Open || r.Action.Leaves()) {
+			return ": " + r.Name() + " " + r.Note()
+		}
 	}
+	return ""
+}
+
+// closeTitle is the question the confirm step asks for a close del, alt+del
+// or alt+q on an agent row asked for. del and alt+q on one agent ask the
+// same.
+func (m Model) closeTitle() string {
 	return m.closeVerb() + " " + m.shut.title() + "?"
 }
 
@@ -350,8 +361,6 @@ func (s shutdown) titleIn(width int) string {
 func (m Model) closeVerb() string {
 	s := m.shut
 	switch {
-	case s.agent:
-		return "Close this agent"
 	case !s.drop:
 		return "Close"
 	case s.pick.Target != "":

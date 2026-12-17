@@ -28,10 +28,12 @@ usage:
   revier agent prompt <agent> [--] <text>
   revier agent read <agent> [--screen [--lines <n>]]
   revier agent send-keys <agent> [--] <key>..
-  revier agent new [<name>] [-p <project>[:<target>] | --panel <id>] [--resume <id>] [--dir <path>] [--no-focus]
+  revier agent new [<name>] [-p <project>[:<target>] | --panel <id>]
+      [--resume <id>] [--dir <path>] [--no-focus]
   revier agent focus <agent>
   revier agent close <agent> [--force]
-  revier agent exec -p <project> [--agent <name>] [--tag <tag>] [--resume <id>] [--dir <path>]
+  revier agent exec -p <project> [--agent <name>] [--tag <tag>]
+      [--resume <id>] [--dir <path>]
 
   <agent>    <project>:<target>:<panel>, the agent's address as
              revier list --agents and agent new --no-focus give it; or
@@ -68,9 +70,9 @@ project alone still names the default agent among them.
 Without a project in -p and without --panel the project is the one --dir is
 in, or without --dir the one this directory is in; a directory in no project
 is an error, which exits 3. It goes to the new agent and raises its window;
-with --no-focus it
-does neither, and prints the address a script reaches the agent by, which
-names an agent once the harness in the tab has started.
+with --no-focus it does neither, and prints the address a script reaches the
+agent by, which names an agent once the harness in the tab has started. The
+workspace's window, when it does not have the focus, still shows the new tab.
 With --panel in a window that is no project's open workspace, it opens what
 [terminal] outside says: a plain shell tab beside the window, the agent in
 the window's directory, or nothing.
@@ -78,9 +80,9 @@ the window's directory, or nothing.
 focus makes the agent's tab current and raises the window that holds it.
 
 close ends the agent by closing its panel, and returns once the panel is
-gone. In a tab beside the workspace's own, as new opens one, the whole tab
-closes, the shell beside the agent with it; in the workspace's own tab, the
-agent's panel closes alone.
+gone. In a tab that new opened, the whole tab closes, the shell beside the
+agent with it; in a tab the workspace declares, the agent's panel closes
+alone.
 It prints which of the two it did. Unless --force is given, it refuses while
 an agent in what it closes, the tab's other agents included, is working or
 waiting for an answer. It refuses a panel that runs no agent, and saves no
@@ -104,7 +106,8 @@ status 7: the text is in the panel, so check the panel before you prompt
 again. It refuses a panel that is not an agent's, an agent blocked on an
 answer, where the Enter would pick an option in its dialog, and an agent
 whose state is unknown, as an opencode agent's is, since it may be showing
-such a dialog: send-keys reaches an agent in either state. It refuses an empty or blank prompt too, which starts no turn.
+such a dialog: send-keys reaches an agent in either state. It refuses an
+empty or blank prompt too, which starts no turn.
 
 read prints the last thing the agent said, where its harness keeps a
 conversation revier can read: Claude Code's does. --screen prints the text
@@ -195,7 +198,7 @@ func agentWait(out io.Writer, args []string, open func(context.Context, io.Write
 	state, err := waitFor(ctx, out, open, pos[0], statuses)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		if errors.Is(err, core.ErrNotAgent) {
-			return fmt.Errorf("%w after %gs waiting for %s to be %s; it is still not an agent's: %w", errWaitTimeout, *timeout, pos[0], *until, err)
+			return fmt.Errorf("%w after %gs waiting for %s to be %s: %w", errWaitTimeout, *timeout, pos[0], *until, err)
 		}
 		return fmt.Errorf("%w after %gs waiting for %s to be %s; it is %s", errWaitTimeout, *timeout, pos[0], *until, state.Status)
 	}
@@ -389,8 +392,8 @@ func cmdAgentFocus(out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	name, _, _ := strings.Cut(address, ":")
-	err = a.core.FocusAgent(ctx, revier.ProjectName(name), revier.AgentView{Ref: ag.Ref, Panel: ag.Panel.ID, State: ag.State})
+	p, _, _ := a.addressed(address)
+	err = a.core.FocusAgent(ctx, p.Name, revier.AgentView{Ref: ag.Ref, Panel: ag.Panel.ID, State: ag.State})
 	// Logs "agent focus" with address, ref and panel, and err when the focus
 	// failed. An address a.agent cannot resolve returns before it and logs no
 	// line here.

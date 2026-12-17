@@ -982,13 +982,14 @@ func TestTargetKeyRunsAgainstTheHighlightedProject(t *testing.T) {
 	}
 }
 
-// The footer names the keys that will do something on this row, because which
-// targets exist depends on the project. A key that does nothing here is not
-// named: ctrl+shift+u reaches the surface as ctrl+u, which clears the query,
-// so home's key is the desktop's only.
+// On a terminal too narrow for the pane, the footer names the keys that will
+// do something on this row, because which targets exist depends on the
+// project. A key that does nothing here is not named: ctrl+shift+u reaches
+// the surface as ctrl+u, which clears the query, so home's key is the
+// desktop's only.
 func TestFooterNamesTheHighlightedProjectsTargetKeys(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 90, 20)
 
 	f := footer(m)
 	if !strings.Contains(f, "ctrl+shift+o editor") {
@@ -996,6 +997,27 @@ func TestFooterNamesTheHighlightedProjectsTargetKeys(t *testing.T) {
 	}
 	if strings.Contains(f, "ctrl+shift+u") {
 		t.Errorf("footer = %q, names home's key, which the query takes here", f)
+	}
+}
+
+// Beside the pane, which names each target's key on its row, the footer
+// leaves the target keys out, so the keys after them fit: on an open project,
+// at a width a popup has, no key is cut.
+func TestBesideThePaneTheFooterLeavesTheTargetKeysOut(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 180, 20)
+
+	f := footer(m)
+	if strings.Contains(f, "ctrl+shift+o") || !strings.Contains(pane(m), "ctrl+shift+o") {
+		t.Errorf("footer = %q; want the editor's key in the pane and not in the footer", f)
+	}
+	for _, want := range []string{"del close", "alt+q shut down project", "alt+e edit", "alt+del delete", "alt+f filter", "ctrl+c quit"} {
+		if !strings.Contains(f, want) {
+			t.Errorf("footer = %q, want %q", f, want)
+		}
+	}
+	if strings.Contains(f, "…") {
+		t.Errorf("footer = %q, cut", f)
 	}
 }
 
@@ -1019,7 +1041,7 @@ func TestEveryKeyHintIsTheHelpColour(t *testing.T) {
 		}
 	}
 	colour("the pane", pane(m), "ctrl+shift+o")
-	colour("the footer", footer(m), "ctrl+shift+o")
+	colour("the footer", footer(resize(m, 90, 40)), "ctrl+shift+o")
 	filed, _ := onDisk(t, []string{"alpha"}, nil, nil)
 	asked, _ := press(resize(refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, filed, stateWith(t, nil), nil), 150, 30), "alt+d")
 	colour("the delete question", footer(asked), "any other key")
@@ -1903,6 +1925,22 @@ func TestAnUnparsedProjectsPaneHasNoPathRow(t *testing.T) {
 		if strings.HasPrefix(line, "Path") {
 			t.Errorf("pane line %q, want no Path row:\n%s", line, body)
 		}
+	}
+}
+
+// The reason a file did not load writes its path from ~, as every other path
+// of the pane is written.
+func TestAnUnparsedProjectsReasonWritesItsPathFromTheHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	_, _, c, projects := world(t, 1)
+	projects = append(projects, core.Project{Project: revier.Project{Name: "broken"},
+		Invalid: errors.New(home + "/cfg/broken.toml: toml: line 3")})
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m = typeInto(m, "broken")
+
+	if body := pane(m); !strings.Contains(body, "~/cfg/broken.toml") || strings.Contains(body, home) {
+		t.Errorf("pane = %q, want the file's path from ~", body)
 	}
 }
 

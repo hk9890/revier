@@ -17,7 +17,7 @@ import (
 // name nothing is refused here, before any window opens; whether an agent
 // holds it is the surface's to find, on its own survey.
 func popupPick(a *app, args []string) (core.PopupPick, error) {
-	const usage = "usage: revier popup [--agent <session|address> | -p name]"
+	const usage = "usage: revier popup [--agent <session|address> | -p <project>]"
 	fs := flag.NewFlagSet("popup", flag.ContinueOnError)
 	project := projectFlag(fs)
 	var agent string
@@ -36,6 +36,9 @@ func popupPick(a *app, args []string) (core.PopupPick, error) {
 		return core.PopupPick{}, errors.New(usage)
 	}
 	pick := core.PopupPick{Agent: agent, Project: revier.ProjectName(*project)}
+	if p, ok := a.project(pick.Project); ok {
+		pick.Project = p.Name
+	}
 	if err := core.CheckPick(a.projects, pick); err != nil {
 		return core.PopupPick{}, fmt.Errorf("popup: %w", err)
 	}
@@ -58,9 +61,9 @@ func cmdPopup(ctx context.Context, a *app, pick core.PopupPick) error {
 	// The project the surface opens on is the pick's, else resolved here, at
 	// the keypress, where the focused window is still the user's: once the
 	// popup is up it is the focused window itself, and no target matches it.
-	// A launch alone pays for it; a raise shows what the hide left, or what
-	// the pick names.
-	_, err = a.core.PopupOn(ctx, pick, func(ctx context.Context) []string {
+	// A launch alone pays for the resolve; a raise of the hidden popup finds
+	// the focused window's project in the listing the press made already.
+	_, err = a.core.PopupOn(ctx, pick, a.projects, func(ctx context.Context) []string {
 		start := pick.PickProject()
 		if start == "" {
 			if p, err := a.resolveProject(ctx, ""); err == nil {

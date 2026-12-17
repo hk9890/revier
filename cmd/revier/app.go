@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/hk9890/revier/internal/adapter/claude"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/ledger"
@@ -112,10 +113,12 @@ func assistProject(cfgRoot, stateRoot string) (core.Project, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return core.Project{}, err
 	}
+	// The agent is Claude Code: its panel carries the title Claude gives
+	// itself before it has a summary, which reads as no summary.
 	return config.Builtin(dir, []string{
 		"env", "REVIER_CONFIG_HOME=" + cfgRoot, "REVIER_STATE_HOME=" + stateRoot,
 		self, "assist", "--exec",
-	}), nil
+	}, claude.DefaultTitle), nil
 }
 
 // warnState says that a change did not reach the state file. State is a
@@ -166,19 +169,27 @@ func warnProblems(cfg *config.Config, projects []core.Project) {
 	}
 }
 
+// project is the project the user named, by its name or, for a link, by
+// the name@host a listing shows.
 func (a *app) project(name revier.ProjectName) (core.Project, bool) {
-	return core.ProjectNamed(a.projects, name)
+	return core.ProjectCalled(a.projects, name)
 }
 
 // resolveProject is the project a command acts on: the one -p names, else
 // the one of the working directory, else the one of the focused window, else
 // the last one (core.Core.ProjectFor).
 func (a *app) resolveProject(ctx context.Context, explicit string) (core.Project, error) {
+	return a.core.ProjectFor(ctx, a.projects, a.ask(explicit))
+}
+
+// ask is what resolveProject asks the core: the project named, else the
+// working directory's, else Away's.
+func (a *app) ask(explicit string) core.Ask {
 	ask := core.Ask{Name: revier.ProjectName(explicit), Away: true}
 	if explicit == "" {
 		ask.Dir = workingDir()
 	}
-	return a.core.ProjectFor(ctx, a.projects, ask)
+	return ask
 }
 
 // workingDir is the directory the command runs in, or "" when it cannot be

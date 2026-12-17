@@ -350,3 +350,34 @@ func TestAPaneScrolledToItsLastRowSaysNoMore(t *testing.T) {
 		t.Errorf("pane = %q on its first row, want %q last", strings.Join(p, "\n"), more)
 	}
 }
+
+// In each section of an open project the footer fits the width of a popup
+// whole: the Targets and the Agents section once cut alt+f off it. The
+// Targets section leaves out alt+t, which does nothing there, and the Agents
+// section says go, as the Targets section does.
+func TestEachSectionsFooterFitsAPopup(t *testing.T) {
+	_, m := agentWorld(t)
+	m = resize(m, 175, 30)
+	agents, _ := press(m, "tab")
+	targets, _ := press(m, "alt+t")
+	for _, s := range []struct{ name, footer, enter string }{
+		{"projects", footer(m), "enter open"},
+		{"agents", footer(agents), "enter go"},
+		{"targets", footer(targets), "enter go"},
+	} {
+		if strings.Contains(s.footer, "…") {
+			t.Errorf("%s footer = %q, cut", s.name, s.footer)
+		}
+		for _, want := range []string{s.enter, "esc", "del close", "alt+q", "alt+e edit", "alt+del delete", "alt+f filter", "ctrl+c quit"} {
+			if !strings.Contains(s.footer, want) {
+				t.Errorf("%s footer = %q, want %q", s.name, s.footer, want)
+			}
+		}
+	}
+	if f := footer(targets); strings.Contains(f, "alt+t") {
+		t.Errorf("targets footer = %q, offers alt+t, which stays in the section", f)
+	}
+	if f := footer(agents); !strings.Contains(f, "alt+t targets") {
+		t.Errorf("agents footer = %q, want alt+t, which reaches the targets from there", f)
+	}
+}

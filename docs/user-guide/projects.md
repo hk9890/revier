@@ -227,14 +227,23 @@ one close, so a plain restore skips it; restore it by id. The last line of
 revier session restore opens 2026-10-16T23-54-55
 ```
 
+When a plain restore first saves what revier last saw, as the next paragraph
+says, that last line says so instead, with the time revier last saw it.
+
 While the TUI runs, or the popup shows, it keeps what it last saw open. When
 revier ended without a shutdown, for example because the terminal was
 killed, and something it saw is not open now, the next start saves that as a
 `last seen` session and offers it; see
 [After an end without a shutdown](tui.md#after-an-end-without-a-shutdown).
 A plain `revier session restore` does the same, and with `--dry-run` it
-shows that session and saves nothing. A session saved after what the TUI
+shows that session and saves nothing. A dry run of any other restore names
+the session it opens first. A session saved after what the TUI
 last saw wins, and nothing is offered.
+
+A restore ends on the project you were in at the save: the project of the
+focused window. When that window belongs to no project the session holds, it
+ends on the project revier acted on last. A `last seen` session always ends
+on the project revier acted on last.
 
 A session records names, not windows. A restore reads the project files as
 they are now, leaves open targets as they are, and steps over a project or
@@ -331,7 +340,9 @@ ends too.
 - A shutdown of one project leaves open what another project also holds,
   such as a shared workspace.
 - When revier cannot read a step's agents, for example because a host did
-  not answer, that step stays open and is named. The rest closes.
+  not answer, that step stays open and is named. The rest closes. When the
+  plan already names a link whose host does not answer, `--force` closes it,
+  and so does the confirm in the TUI.
 
 ## See what revier did
 

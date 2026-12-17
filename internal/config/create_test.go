@@ -57,7 +57,7 @@ func TestCanCreateWritesTheHomeAsTilde(t *testing.T) {
 	}
 }
 
-// The file `revier new` writes has its panels on a tab target, the one place
+// The file `revier new`, `revier open` and the TUI write has its panels on a tab target, the one place
 // a file has them: home lists the tab, whose first entry
 // has the focus with no active line.
 func TestCreateWritesThePanelsOnATabOfHome(t *testing.T) {
@@ -66,7 +66,7 @@ func TestCreateWritesThePanelsOnATabOfHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	const want = "# demo: written by `revier new`.\n" + `path = "/srv/demo"
+	const want = "# demo: written by revier.\n" + `path = "/srv/demo"
 
 [[target]]
 name = "home"

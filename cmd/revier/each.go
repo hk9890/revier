@@ -26,12 +26,13 @@ import (
 const eachUsage = `revier each - run one command in every project's directory
 
 usage:
-  revier each [-t key=value].. [--filter '<expr>'] [--default-filter] [--test '<sh>'] [-n] -- <cmd> [args...]
+  revier each [-t <key>=<value>].. [--filter '<expr>'] [--default-filter]
+      [--test '<sh>'] [-n] -- <cmd> [<arg>..]
   revier each log                          past runs, newest first
   revier each log <run>                    how each project ended
   revier each log <run> <project>          what the command printed there
 
-  -t, --tag key=value
+  -t, --tag <key>=<value>
                    only the projects that carry the tag; given again, only
                    those that carry every one. 'revier tags' lists them.
   --filter '<expr>'

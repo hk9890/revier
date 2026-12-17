@@ -190,6 +190,9 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 	}
 	recalled := v.LastFocused(ctx, inst.Ref)
 	opened := false
+	// added holds the first window of each tab of more than one panel that
+	// this Show opened whole in a window that was there.
+	var added []int
 	tabs := tabsOf(inst.Panels)
 	for _, tab := range tabs {
 		in := 0
@@ -199,6 +202,7 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 				break
 			}
 		}
+		whole := in == 0 && anchor != 0 && len(tab) > 1
 		for _, p := range tab {
 			if _, ok := at.panels[p.ID]; ok {
 				continue
@@ -232,8 +236,18 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 			}
 			at.panels[p.ID] = id
 		}
+		if whole {
+			added = append(added, at.panels[tab[0].ID])
+		}
 	}
 	if !opened {
+		// A tab added to a window that was there ends on its first panel,
+		// as the kitty runtime's OpenTab leaves one: kitty made its last
+		// current, and titles the tab after it. The action runs in that tab
+		// alone, so the keyboard stays where it is.
+		for _, first := range added {
+			v.kitty.firstCurrent(ctx, socket, first)
+		}
 		return false, nil
 	}
 	// Each window launched took the keyboard, so in each tab the last is
@@ -425,6 +439,19 @@ func (v *View) FocusPanel(ctx context.Context, ref revier.TargetRef, panel revie
 		return fmt.Errorf("kitty: panel %s of %s: %w", panel, ref.ID, errNotShown)
 	}
 	_, err := v.kitty.kitten(ctx, at.socket, "focus-window", "--match", "id:"+strconv.Itoa(win))
+	return err
+}
+
+// FocusTab makes the tab whose kitty window shows the panel current, on the
+// window kitty keeps current in that tab. The OS window is raised by the
+// core.
+func (v *View) FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
+	at, _ := v.windowsOf(ctx, ref)
+	win, ok := at.panels[panel]
+	if !ok {
+		return fmt.Errorf("kitty: panel %s of %s: %w", panel, ref.ID, errNotShown)
+	}
+	_, err := v.kitty.kitten(ctx, at.socket, "focus-tab", "--match", "window_id:"+strconv.Itoa(win))
 	return err
 }
 

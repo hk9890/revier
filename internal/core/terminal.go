@@ -48,10 +48,12 @@ func (c *Core) osWindows() bool {
 	return c.View != nil && c.View.Capabilities().OSWindows
 }
 
-// panelOpener opens a tab in the runtime and focuses a panel in the view.
+// panelOpener opens a tab in the runtime and focuses a panel, or the tab
+// that holds it, in the view.
 type panelOpener interface {
 	OpenTab(ctx context.Context, ref revier.TargetRef, r revier.Realization, vars map[string]string) (revier.PanelID, error)
 	revier.PanelFocuser
+	FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error
 }
 
 // tabs is the runtime's tabs as the view shows them. With a view that cannot
@@ -87,6 +89,15 @@ func (t tabs) FocusPanel(ctx context.Context, ref revier.TargetRef, panel revier
 		return nil
 	}
 	return f.FocusPanel(ctx, ref, panel)
+}
+
+// FocusTab makes the tab that holds the panel current, on the panel the view
+// kept current in it, or with a view that keeps none on the panel itself.
+func (t tabs) FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
+	if f, ok := t.c.View.(revier.TabFocuser); ok {
+		return f.FocusTab(ctx, ref, panel)
+	}
+	return t.FocusPanel(ctx, ref, panel)
 }
 
 func (t tabs) FocusedPanel(ctx context.Context, ref revier.TargetRef) (revier.PanelID, error) {

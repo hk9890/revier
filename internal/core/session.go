@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -146,8 +147,16 @@ type RestoreStep struct {
 // conversation and directory its probe can name, and the named agent its
 // panel's mark says it runs. Everything else - the host
 // that won, the instance, the argv - is derived again at restore, because a
-// project file edited in between must win over this file. The current
-// project is the ledger's.
+// project file edited in between must win over this file.
+//
+// The current project, the one a restore ends on, is the project of the
+// focused window, so a restore lands where the person stood at the save
+// (decisions/0225). When
+// no window has the focus, the focused window is no project's, or the session
+// does not hold its project, it is the project revier acted on last, the
+// ledger's. It costs the save one question to the focus authority; the
+// window is looked up in the survey's own listing. Seen asks nobody and keeps
+// the ledger's.
 //
 // Every agent a probe claims is recorded, in the order its runtime lists it,
 // with or without a conversation: the order is what a restore lays the agents
@@ -180,7 +189,11 @@ func (c *Core) Session(ctx context.Context, r Report) (session.Session, SessionG
 	s, gaps := c.sessionOf(r, there, true, func(agents []agentPanel) ([]revier.Conversation, []error) {
 		return c.conversations(ctx, agents)
 	})
-	s.Current = current
+	s.Current = c.focusedProject(ctx, r)
+	if s.LeftOn() == "" {
+		s.Current = current
+	}
+	s.Current = s.LeftOn()
 	gaps.Failed = append(failed, gaps.Failed...)
 	return s, gaps
 }
@@ -258,6 +271,7 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 			s.Projects = append(s.Projects, last)
 		}
 	}
+	s.Current = s.LeftOn()
 	return s, true
 }
 
@@ -304,6 +318,48 @@ func lacks(s, was session.Session) bool {
 		}
 	}
 	return false
+}
+
+// focusedProject is the project whose target r found in the window the focus
+// authority reports focused, or none. The survey's targets are the word on
+// which window is whose: a window bound to a target keeps it after its
+// application changes the title, and a terminal is judged through the OS
+// window that holds it.
+//
+// A focus that cannot be read logs a Warn
+// "session: focused, ends on the project acted on last" with host and err.
+func (c *Core) focusedProject(ctx context.Context, r Report) revier.ProjectName {
+	h := c.focusAuthority()
+	if h == nil {
+		return ""
+	}
+	focused, err := h.Focused(ctx)
+	if err != nil {
+		slog.Warn("session: focused, ends on the project acted on last", "host", h.Name(), "err", err)
+		return ""
+	}
+	if focused.IsZero() {
+		return ""
+	}
+	snap := snapshot{}
+	for _, in := range r.Instances {
+		snap[in.Ref.Host] = append(snap[in.Ref.Host], in)
+	}
+	for _, v := range r.Views {
+		for _, tv := range v.Targets {
+			inst, ok := byRef(snap, tv.Ref)
+			if !ok {
+				continue
+			}
+			if osw, ok := c.osWindowOf(snap, inst); ok {
+				inst = osw
+			}
+			if key(inst.Ref) == key(focused) {
+				return v.Project.Name
+			}
+		}
+	}
+	return ""
 }
 
 func projectOf(s session.Session, name revier.ProjectName) (session.Project, bool) {
@@ -461,9 +517,11 @@ func (c *Core) sessionOf(r Report, there map[revier.ProjectName]map[revier.Panel
 // restore finds the probe that resumes it. The status probe claims an agent
 // that no other probe does, and names it by the app of its record, so the
 // read's harness is recorded: a restore matches it to the named agent that
-// runs that app, and the status probe resumes nothing to look up by name.
+// runs that app, and the status probe resumes nothing to look up by name. A
+// probe of the status probe's name is the status probe's too, as the one
+// that claims an agent app at rest by its program.
 func (c *Core) recordedHarness(probe revier.AgentProbe, read string) string {
-	if c.StatusProbe != nil && probe == c.StatusProbe && read != "" {
+	if c.StatusProbe != nil && probe.Name() == c.StatusProbe.Name() && read != "" {
 		return read
 	}
 	return probe.Name()

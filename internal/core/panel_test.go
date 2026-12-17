@@ -214,8 +214,10 @@ func panelMarked(t *testing.T, rt *hosttest.FakeRuntime, ref revier.TargetRef, t
 	return ""
 }
 
-// A return home from a tab lands in the marked panel, not in the shell that
-// sits beside the tab and carries no target mark of its own.
+// A return home from a tab lands in the marked panel's tab, not in the shell
+// that sits beside the tab and carries no target mark of its own. Unmarked,
+// the guess is that shell, and the return lands in its tab on the panel last
+// focused there.
 func TestAReturnHomeLandsInTheMarkedPanel(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -223,7 +225,7 @@ func TestAReturnHomeLandsInTheMarkedPanel(t *testing.T) {
 		want revier.PanelID
 	}{
 		{"marked", revier.Panel{ID: "3", Tab: "t1", Vars: map[string]string{core.PanelHomeVar: "home"}}, "3"},
-		{"unmarked, the guess stands", revier.Panel{ID: "3", Tab: "t1"}, "2"},
+		{"unmarked, the guess stands", revier.Panel{ID: "3", Tab: "t1"}, "1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rt := hosttest.NewRuntime("kitty")
@@ -486,5 +488,37 @@ func TestATabsAgentIsAddressedThroughTheTab(t *testing.T) {
 	_, err := c.Agent(context.Background(), p, "")
 	if !errors.Is(err, core.ErrAmbiguous) || !strings.Contains(err.Error(), "revier:agent:1, revier:home:3") {
 		t.Errorf("Agent() err = %v, want the two addresses the survey gives", err)
+	}
+}
+
+// A press on a tab that is open lands on the panel last current in it, as
+// the person left the tab, not on its first panel.
+func TestAPressOnAnOpenTabLandsWhereItWasLeft(t *testing.T) {
+	rt := hosttest.NewRuntime("kitty")
+	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
+	tickets := map[string]string{core.PanelTargetVar: "tickets"}
+	ref := rt.Add("session:revier", "kitty",
+		revier.Panel{ID: "1", Tab: "t1", Vars: map[string]string{core.PanelHomeVar: "home"}},
+		revier.Panel{ID: "2", Tab: "t2", Vars: tickets},
+		revier.Panel{ID: "3", Tab: "t2", Kind: revier.PanelShell, Vars: tickets},
+	)
+	wm := hosttest.New("wm")
+	wm.SetFocus(wm.AddInstance(revier.Instance{Title: "session:revier", Class: "kitty", PID: 1001}))
+	for _, clicked := range []revier.PanelID{"3", "1"} {
+		if err := rt.FocusPanel(t.Context(), ref, clicked); err != nil {
+			t.Fatalf("FocusPanel: %v", err)
+		}
+	}
+	c := &core.Core{Runtime: rt, View: rt, Window: wm}
+
+	res, err := press(t.Context(), c, prepared(t, tabProject()), "tickets")
+	if err != nil {
+		t.Fatalf("Go: %v", err)
+	}
+	if res.Tab != "tickets" {
+		t.Fatalf("tab = %q, want tickets", res.Tab)
+	}
+	if last := lastPanelFocus(t, rt); last != "3" {
+		t.Errorf("last panel focus = %s, want 3, the panel the tab was left on", last)
 	}
 }

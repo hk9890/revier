@@ -51,6 +51,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"os/exec"
@@ -704,7 +705,8 @@ func isRunShell(cmdline []string) bool {
 
 // Open creates an OS window named r.Name holding r.Panels, or r.Launch alone
 // when there are no panels, as a `kitten @ launch` sequence: the first panel
-// opens the OS window and every later one splits into its first tab. With no
+// opens the OS window and every later one splits into its first tab, which
+// is left with the first current in it. With no
 // kitty answering it starts one, on a socket that discovery finds again.
 // r.Vars become user vars of every window it opens, which ls reports back as
 // the panel's Vars, as OpenTab's do for a tab.
@@ -806,6 +808,9 @@ func (h *Host) build(ctx context.Context, socket string, r revier.Realization, m
 		if i == 0 {
 			first = id
 		}
+	}
+	if len(r.PanelSpecs()) > 1 {
+		h.firstCurrent(ctx, socket, first)
 	}
 	// The launch reports a window id; the instance is the OS window around it.
 	windows, err := h.ls(ctx, socket)
@@ -987,7 +992,8 @@ func (h *Host) active(ctx context.Context, ref revier.TargetRef) (socket string,
 }
 
 // OpenTab opens a new last tab of the OS window: r.Launch alone, or r.Panels
-// with the first as the tab and every later one split into it. `launch
+// with the first as the tab and every later one split into it, the first
+// left current in the tab. `launch
 // --match` names the OS window through the window current in it, and the tab
 // goes last so the panels keep their order in the listing a save records
 // agents by. The vars become user vars of every window of the tab, which ls
@@ -1052,7 +1058,26 @@ func (h *Host) openTab(ctx context.Context, socket string, win int, keepFocus bo
 			first = id
 		}
 	}
+	if len(panels) > 1 {
+		h.firstCurrent(ctx, socket, first)
+	}
 	return revier.PanelID(strconv.Itoa(first)), nil
+}
+
+// firstCurrent makes the first window of a tab of several the one current in
+// its tab again: each later launch took that from it. kitty titles a tab after
+// its current window, and a switch to the tab lands on it, so without this an
+// agent's tab reads and lands as its shell. The action runs in the window's
+// own tab, which moves neither the keyboard nor the OS window's focus. A
+// failure leaves the tab on its last window, which runs as well as the first,
+// so it fails nothing that started.
+func (h *Host) firstCurrent(ctx context.Context, socket string, first int) {
+	if _, err := h.kitten(ctx, socket, "action", "--match", "id:"+strconv.Itoa(first), "first_window"); err != nil {
+		// Logs "kitty: first window current" at Warn with window, the kitty
+		// window id of the tab's first window, and err: the tab was
+		// opened, and is left on its last window.
+		slog.Warn("kitty: first window current", "window", first, "err", err)
+	}
 }
 
 // FocusPanel makes one kitty window current, switching to its tab. Under GNOME
@@ -1063,6 +1088,18 @@ func (h *Host) FocusPanel(ctx context.Context, ref revier.TargetRef, panel revie
 		return err
 	}
 	_, err = h.kitten(ctx, socket, "focus-window", "--match", "id:"+panel.String())
+	return err
+}
+
+// FocusTab makes the tab that holds the kitty window current, on the window
+// kitty keeps current in that tab. Under GNOME on Wayland this does not raise
+// the OS window; the core raises it.
+func (h *Host) FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
+	socket, _, err := parseRef(ref.ID)
+	if err != nil {
+		return err
+	}
+	_, err = h.kitten(ctx, socket, "focus-tab", "--match", "window_id:"+panel.String())
 	return err
 }
 

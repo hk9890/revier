@@ -22,7 +22,7 @@ func cmdAttach(ctx context.Context, a *app, args []string) (err error) {
 		return err
 	}
 	if len(pos) > 0 {
-		return fmt.Errorf("usage: revier attach [-p project]")
+		return fmt.Errorf("usage: revier attach [-p <project>]")
 	}
 	var p core.Project
 	var ref revier.TargetRef

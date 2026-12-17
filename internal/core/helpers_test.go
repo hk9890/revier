@@ -33,6 +33,18 @@ type bareView struct{ revier.View }
 
 type bareWindow struct{ revier.WindowController }
 
+// otherProject is a second project, whose home workspace is "session:other".
+func otherProject() revier.Project {
+	return revier.Project{
+		Name: "other",
+		Path: "/home/user/dev/github/other",
+		Targets: []revier.Target{{
+			Name: "home", Home: true,
+			Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:other$"}},
+		}},
+	}
+}
+
 // editor is a window-realized target; diff has both realizations; home is the
 // project's workspace on the runtime.
 func project() revier.Project {

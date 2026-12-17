@@ -42,7 +42,7 @@ const sessionsBarKey = "alt+s"
 var sessionActions = []barAction{
 	{label: "save", key: sessionsBarKey, run: Model.nameSession},
 	{label: "pause", key: pauseKey, run: Model.pauseAll},
-	{label: "shutdown", key: shutdownBarKey, run: Model.openShutdown},
+	{label: "shut down", key: shutdownBarKey, run: Model.openShutdown},
 }
 
 // saveWait bounds a save: one survey, and one ask of each agent probe.
@@ -53,9 +53,10 @@ type sessionItem struct{ session session.Session }
 
 func (i sessionItem) FilterValue() string { return i.session.ID }
 
-// sessionDelegate draws a row as two columns, the id and the label
-// (sessionLabel), each as wide as the widest on the screen: two saves in one
-// second have ids of two widths. What a session holds is the pane's.
+// sessionDelegate draws a row as columns, the id, the name and why the
+// session was saved, the first two as wide as the widest on the screen: two
+// saves in one second have ids of two widths. What a session holds is the
+// pane's.
 type sessionDelegate struct {
 	theme     theme.Theme
 	idWidth   int
@@ -66,16 +67,10 @@ func (d sessionDelegate) Height() int                         { return 1 }
 func (d sessionDelegate) Spacing() int                        { return 0 }
 func (d sessionDelegate) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
 
-// sessionLabel is what the name column shows: the name, or else why the
-// session was saved. named reports the name.
-func sessionLabel(s session.Session) (text string, named bool) {
-	if s.Name != "" {
-		return s.Name, true
-	}
-	return s.Reason.Text(), false
-}
-
-// Render draws the id and the name, or the reason in a dim style.
+// Render draws the id, the name, and why the session was saved in a dim
+// style. The reason stands in its own column on every row, so a session with
+// no name leaves the name column empty and does not read as named after its
+// reason.
 func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.Item) {
 	it, ok := item.(sessionItem)
 	if !ok {
@@ -92,22 +87,18 @@ func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	cell := func(text string, width int, st lipgloss.Style) string {
 		return style(st).Render(pad(ellipsis(text, width), width+2))
 	}
-	name, named := sessionLabel(s)
-	nameStyle := th.ProjectName
-	if !named {
-		nameStyle = th.NameDim
-	}
 	lead := cursor(th, sel) + cell(s.ID, d.idWidth, th.Path)
 	// A list too narrow for the name column cuts the name with a mark, not
 	// the row at the list's edge.
 	nameWidth := max(min(d.nameWidth, m.Width()-lipgloss.Width(lead)-2), 0)
-	row := lead + cell(name, nameWidth, nameStyle)
-	// With room, a named session's reason follows its name, and what it
-	// holds stands at the row's right end, a column in; the reason gives
-	// way first.
+	row := lead + cell(s.Name, nameWidth, th.ProjectName)
+	// With room, the reason follows the name, and what the session holds
+	// stands at the row's right end, a column in; a named session's reason
+	// gives way first. A session with no name has its reason as its one
+	// label, so it keeps it.
 	holds := core.Count(len(s.Projects), "project") + " · " + core.Count(s.Agents(), "agent")
 	need := lipgloss.Width(holds) + 3
-	if reason := s.Reason.Text(); named && lipgloss.Width(row)+lipgloss.Width(reason)+need <= m.Width() {
+	if reason := s.Reason.Text(); s.Name == "" || lipgloss.Width(row)+lipgloss.Width(reason)+need <= m.Width() {
 		row += style(th.NameDim).Render(reason)
 	}
 	if gap := m.Width() - lipgloss.Width(row) - lipgloss.Width(holds) - 1; gap >= 2 {
@@ -140,8 +131,9 @@ type savedMsg struct {
 // restoredMsg is a restore's answer.
 type restoredMsg struct {
 	id         string
-	name       string             // the session's name, empty for none
-	current    revier.ProjectName // the project the session was left on
+	name       string               // the session's name, empty for none
+	current    revier.ProjectName   // the project the session was left on
+	holds      []revier.ProjectName // the projects the session holds, in its order
 	restored   core.Restored
 	notReached int
 	back       error
@@ -207,6 +199,9 @@ func (m Model) sessionsKey(msg keyPress) (tea.Model, tea.Cmd) {
 	if res.closed {
 		m.dialog = dialogNone
 	}
+	if m.sessions.saving {
+		cmd = tea.Batch(cmd, m.startSpin())
+	}
 	return m, cmd
 }
 
@@ -217,22 +212,24 @@ func (m Model) nameSession() (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// saved takes a save's answer. A dialog after an end with no shutdown still
-// held back goes once the save is made: it would offer an older session than
-// the one just saved, which a start does not.
+// saved takes a save's answer, and the footer says the session it made. A
+// dialog after an end with no shutdown still held back goes once the save is
+// made: it would offer an older session than the one just saved, which a
+// start does not.
 func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 	if err := m.sessions.saved(m.stateRoot, *m.theme, msg); err != nil {
 		m.err = err
 	}
 	if msg.err == nil {
 		m.uncleanOffer = nil
+		m.said = "saved as session " + msg.stored.ID
 	}
 	return m, nil
 }
 
 // restored takes a restore's answer, and ends on the project list whatever
-// it came to, with the cursor on the project the session was left on and
-// what did not open in the footer. Then it raises the surface: each window
+// it came to, with the cursor on the project the session was left on, else
+// on the first project it holds, and what did not open in the footer. Then it raises the surface: each window
 // the restore opened came up over it, so it comes back once, at the end. The
 // raise follows the result rather than coming before it, so a slow host
 // holds neither the result nor the input. A dialog after an end with no
@@ -248,8 +245,12 @@ func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 	// listed it minimized then is no hide by the desktop.
 	m.look++
 	w := m.sessions.walk
-	if msg.current != "" {
-		m.selectName(msg.current)
+	// A session can name no project it holds as the one it was left on, and
+	// the cursor never ends on one the restore did not open.
+	for _, name := range append([]revier.ProjectName{msg.current}, msg.holds...) {
+		if name != "" && m.selectName(name) {
+			break
+		}
 	}
 	// The raise comes once the curtains lifted: under them it shows nothing.
 	return m, w.curtain.finish(m.core, restoreEnd(msg, w.cancelled), m.curtainLift, raiseSelf(m.core, m.popup))
@@ -299,9 +300,8 @@ func (sc *sessionsScreen) load(root string, th theme.Theme, id string) error {
 	}
 	d := sessionDelegate{theme: th}
 	for _, s := range all {
-		label, _ := sessionLabel(s)
 		d.idWidth = max(d.idWidth, len(s.ID))
-		d.nameWidth = max(d.nameWidth, lipgloss.Width(label))
+		d.nameWidth = max(d.nameWidth, lipgloss.Width(s.Name))
 	}
 	sc.list.SetDelegate(d)
 	_ = sc.list.SetItems(items)
@@ -378,7 +378,7 @@ func (sc *sessionsScreen) save(sf surface) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), saveWait)
 		defer cancel()
-		report := c.Survey(ctx, projects)
+		report := c.SurveyToSave(ctx, projects)
 		stored, _, gaps, err := app.SaveSession(ctx, c, root, report, name, time.Now())
 		if err != nil {
 			return savedMsg{err: err}
@@ -457,9 +457,21 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 		}})
 		// The return home took the keyboard from the curtain.
 		run.refocus(c)
-		return restoredMsg{id: s.ID, name: s.Name, current: s.Current, restored: out, notReached: len(plan) - len(out), back: back}
+		holds := make([]revier.ProjectName, len(s.Projects))
+		for i, p := range s.Projects {
+			holds[i] = p.Name
+		}
+		return restoredMsg{id: s.ID, name: s.Name, current: s.LeftOn(), holds: holds, restored: out, notReached: len(plan) - len(out), back: back}
 	}
 	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run)), nil
+}
+
+// sessionTitle names a session by its name where it has one, else by its id.
+func sessionTitle(s session.Session) string {
+	if s.Name != "" {
+		return s.Name
+	}
+	return s.ID
 }
 
 // restored takes a restore's answer: a cancel, a target that did not open,
@@ -627,8 +639,8 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	b.WriteString(th.Header.Render(ellipsis(title, w)) + "\n")
 	line("Saved", s.At.Local().Format("2006-01-02 15:04"), th.Path)
 	line("ID", s.ID, th.Path)
-	if s.Current != "" {
-		line("Ends on", string(s.Current), th.ProjectName)
+	if on := s.LeftOn(); on != "" {
+		line("Ends on", string(on), th.ProjectName)
 	}
 	b.WriteString(pathLine(th, "File", config.ContractHome(filepath.Join(session.Dir(sf.stateRoot), s.ID+".toml")), w, th.Path))
 	line("Holds", sessionCounts(s), th.Path)
@@ -1004,7 +1016,7 @@ func skipOp(th theme.Theme, word string) string {
 // a step not taken yet. In the yellow of skipOp a plan read as a list of
 // warnings, and the one close that will not happen did not stand out.
 func planOp(th theme.Theme, word string) string {
-	return th.NameDim.Render(th.Glyphs.Skip + " " + word)
+	return th.NameDim.Render(th.Glyphs.Close + " " + word)
 }
 
 // targetView is the survey's view of one target of a project.
@@ -1047,5 +1059,5 @@ func (sc *sessionsScreen) progressLine(th theme.Theme, width int) string {
 	if sc.restoring != "" {
 		return th.Meta.Render(" " + sc.walk.line("restoring "+sc.restoring+": ", width-1))
 	}
-	return th.Meta.Render(" saving the projects open now…")
+	return th.Meta.Render(" " + th.Glyphs.Working + " saving the projects open now…")
 }

@@ -286,6 +286,40 @@ func (f *FakeRuntime) FocusPanel(_ context.Context, ref revier.TargetRef, panel 
 	return nil
 }
 
+// FocusTab makes current the panel focused last in the tab that holds panel,
+// or panel itself when no panel of that tab was focused, as kitty's tab
+// focus does. The panel it lands on is in PanelFocuses.
+func (f *FakeRuntime) FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
+	f.mu.Lock()
+	landed := panel
+	if tab := f.tabOf(ref, panel); tab != "" {
+		for _, p := range slices.Backward(f.PanelFocuses) {
+			if f.tabOf(ref, p) == tab {
+				landed = p
+				break
+			}
+		}
+	}
+	f.mu.Unlock()
+	return f.FocusPanel(ctx, ref, landed)
+}
+
+// tabOf is the tab of the instance's panel, "" for one it does not list or
+// lists in no tab. Its caller holds mu.
+func (f *Fake) tabOf(ref revier.TargetRef, panel revier.PanelID) string {
+	for _, in := range f.instances {
+		if in.Ref.ID != ref.ID {
+			continue
+		}
+		for _, p := range in.Panels {
+			if p.ID == panel {
+				return p.Tab
+			}
+		}
+	}
+	return ""
+}
+
 // FocusedPanel reports the panel last focused in the instance, or fails with
 // FocusedPanelErr.
 func (f *FakeRuntime) FocusedPanel(_ context.Context, ref revier.TargetRef) (revier.PanelID, error) {

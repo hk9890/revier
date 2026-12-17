@@ -39,10 +39,23 @@ func (m Model) WithPick(pick core.PopupPick) Model {
 	return m
 }
 
+// focusedMsg is the project of the window the key that raises the hidden
+// popup was pressed over, come over the popup's socket before the raise.
+type focusedMsg struct{ project revier.ProjectName }
+
+// goMsg is a target key the desktop took while the popup had the focus,
+// come over the popup's socket (core.Core.GoInPopup).
+type goMsg struct{ target revier.TargetName }
+
 // socketMsg is the message a press on the popup's socket becomes.
 func socketMsg(press popupswitch.Press) tea.Msg {
-	if press == (popupswitch.Press{}) {
+	switch {
+	case press == (popupswitch.Press{}):
 		return switchMsg{}
+	case press.Focused != "":
+		return focusedMsg{project: revier.ProjectName(press.Focused)}
+	case press.Go != "":
+		return goMsg{target: revier.TargetName(press.Go)}
 	}
 	return pickMsg{pick: core.PopupPick{Agent: press.Agent, Project: revier.ProjectName(press.Project)}}
 }
@@ -80,11 +93,18 @@ func (m *Model) takeProjectPick() tea.Cmd {
 	m.clearForRaise()
 	m.agents.shown, m.agents.keep = false, nil
 	m.keepListed(name)
+	m.openOn(name)
+	return m.endPick(nil)
+}
+
+// openOn puts the project list's cursor on the project and places the list
+// around it, as on the project the surface starts on. The caller lists it
+// whatever the filter says.
+func (m *Model) openOn(name revier.ProjectName) {
 	// The start too: the first survey after a launch puts the cursor on it.
 	m.start, m.onTop = name, false
 	m.reload()
 	m.placing = m.selectName(name)
-	return m.endPick(nil)
 }
 
 // takeAgentPick opens the agent list on the agent picked: the first of its

@@ -3,10 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
-	"strings"
 	"text/tabwriter"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/hk9890/revier/internal/core"
 )
@@ -101,7 +98,7 @@ func printPlan(w io.Writer, plan core.KeyPlan, sub string, dryRun, force bool) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, s := range plan.Steps {
 		_, _ = fmt.Fprintf(tw, "  %s %s\t%s\t%s\n",
-			mark(s, dryRun, force), prettyChord(s.Chord), bindingName(s), note(s, dryRun, force))
+			mark(s, dryRun, force), s.Chord, bindingName(s), note(s, dryRun, force))
 		// The undo goes with the attempt, not with the success: a step that
 		// failed after clearing the setting is exactly the one whose reader
 		// needs the line back.
@@ -153,15 +150,10 @@ func printSummary(w io.Writer, plan core.KeyPlan, sub string, dryRun, force bool
 		return
 	}
 
-	switch {
-	case dryRun:
-		_, _ = fmt.Fprintf(w, "\n  keybindings: %d of %d would be installed\n", settled, total)
-	default:
-		word := "no"
-		if settled == total {
-			word = "yes"
-		}
-		_, _ = fmt.Fprintf(w, "\n  keybindings: %s (%d/%d installed)\n", word, settled, total)
+	if dryRun {
+		_, _ = fmt.Fprintf(w, "\n  keys: %d of %d would be installed\n", settled, total)
+	} else {
+		_, _ = fmt.Fprintf(w, "\n  keys: %d of %d installed\n", settled, total)
 	}
 
 	if blocked := plan.Blocked(); blocked > 0 && !force {
@@ -187,18 +179,4 @@ func bindingName(s core.KeyStep) string {
 		return "revier"
 	}
 	return "revier: " + s.Target
-}
-
-// prettyChord is the canonical chord with the separator a settings window
-// uses, so a key printed here is findable in GNOME's own list.
-func prettyChord(c core.Chord) string {
-	parts := strings.Split(string(c), "+")
-	for i, p := range parts {
-		first, size := utf8.DecodeRuneInString(p)
-		if size == 0 {
-			continue
-		}
-		parts[i] = string(unicode.ToUpper(first)) + p[size:]
-	}
-	return strings.Join(parts, "+")
 }

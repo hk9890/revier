@@ -85,17 +85,31 @@ func (m Model) openPause(s core.PauseScope) (tea.Model, tea.Cmd) {
 	m.err = nil
 	m.pause = pauseScreen{scope: s, back: m.dialog}
 	m.planPause()
+	if !m.pauseOffered() {
+		m.pause.row = pauseCancelRow
+	}
 	m.dialog = dialogPause
 	m.body.SetYOffset(0)
 	return m, nil
 }
 
 // planPause draws the plan again from the last survey of this machine. Before
-// the first one there is no plan to draw.
+// the first one there is no plan to draw. A plan that asks no agent moves the
+// cursor to Cancel, so a quick Enter offers no pause that does nothing.
 func (m *Model) planPause() {
 	if m.surveyed && !m.pause.asking {
 		m.pause.rows = m.core.PausePlan(m.local, m.pause.scope)
+		if !m.pauseOffered() {
+			m.pause.row = pauseCancelRow
+		}
 	}
+}
+
+// pauseOffered reports whether the confirm offers its pause: before the
+// first survey nothing is known, and after it only a plan that asks an agent
+// offers one.
+func (m Model) pauseOffered() bool {
+	return !m.surveyed || pauseAsks(m.pause.rows) > 0
 }
 
 // pauseKeyPress is every press on the confirm. While the pause runs only a
@@ -110,7 +124,7 @@ func (m Model) pauseKeyPress(msg keyPress) (tea.Model, tea.Cmd) {
 	case p.asking:
 	case key.Matches(msg, m.keys.Back):
 		m.dialog = p.back
-	case key.Matches(msg, m.keys.Up):
+	case key.Matches(msg, m.keys.Up) && m.pauseOffered():
 		p.row = max(p.row-1, 0)
 	case key.Matches(msg, m.keys.Down):
 		p.row = min(p.row+1, pauseCancelRow)
@@ -229,7 +243,8 @@ func (m Model) pauseSummary() string {
 	return text
 }
 
-// pauseScreenRows is the body: the summary, and the choices under it. With
+// pauseScreenRows is the body: the summary, and the choices under it. A
+// pause that asks no agent is drawn dim, and the cursor cannot reach it. With
 // no pane beside the list, the plan and the message the pane would show go
 // under them.
 func (m Model) pauseScreenRows() string {
@@ -238,7 +253,11 @@ func (m Model) pauseScreenRows() string {
 	if m.pause.asking {
 		return out
 	}
-	out += "\n" + choiceRows(th, []string{"Pause " + pauseWhat(m.pause.scope), "Cancel"}, m.pause.row, w)
+	off := -1
+	if !m.pauseOffered() {
+		off = 0
+	}
+	out += "\n" + offChoiceRows(th, []string{"Pause " + pauseWhat(m.pause.scope), "Cancel"}, m.pause.row, off, w)
 	if m.paneCols() == 0 {
 		out += "\n\n" + m.pausePlanRows(w) + "\n" + sayIn(th.Meta, core.StopPrompt, w)
 	}
@@ -338,7 +357,13 @@ func (m Model) pauseHelp() []key.Binding {
 	if m.pause.row == pauseCancelRow {
 		enter = "back"
 	}
-	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", enter)}
+	// A plan that asks no agent locks the cursor on Cancel: there is
+	// nothing to choose.
+	var keys []key.Binding
+	if m.pauseOffered() {
+		keys = append(keys, helpKey("↑↓", "choose"))
+	}
+	keys = append(keys, helpKey("enter", enter))
 	if m.bodyScrolls() {
 		keys = append(keys, helpKey("pgup/pgdown", "scroll"))
 	}

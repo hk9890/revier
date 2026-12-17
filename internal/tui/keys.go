@@ -82,7 +82,7 @@ func newKeyMap(actions []config.Action) keyMap {
 		// The shutdown's button is on the sessions screen; its key reaches
 		// the confirm from the surface as well, for the row under the
 		// cursor, so it is the surface's own.
-		Shutdown: key.NewBinding(key.WithKeys(shutdownBarKey), key.WithHelp(shutdownBarKey, "shutdown")),
+		Shutdown: key.NewBinding(key.WithKeys(shutdownBarKey), key.WithHelp(shutdownBarKey, "shut down")),
 		// The pause's button is on the sessions screen too, and its key
 		// reaches the confirm from the surface, as the shutdown's does.
 		Pause: key.NewBinding(key.WithKeys(pauseKey), key.WithHelp(pauseKey, "pause")),
@@ -169,7 +169,8 @@ func (k keyMap) own() []key.Binding {
 // does not. The actions and quit are the caller's to add: quit last, since
 // every terminal program quits on ctrl+c, and a narrow footer cuts its end.
 // The words are short for the same reason: "next section" and "clear/quit"
-// cut the delete key off a footer of 140 columns. So the project list's Esc
+// cut the delete key off a footer of 140 columns, and "go to agent" the
+// filter key off the popup's. So the project list's Esc
 // says the one thing it does now: leave is what it does where nothing is
 // left to clear, as the caller knows, and clear otherwise.
 func (k keyMap) helpFor(f focus, row, step bool, leave string) []key.Binding {
@@ -183,7 +184,7 @@ func (k keyMap) helpFor(f focus, row, step bool, leave string) []key.Binding {
 		// reached by alt+t and left by Tab.
 		enter, esc, tab = "go", "back", "back to projects"
 	case focusAgents:
-		enter, esc = "go to agent", "clear/back"
+		enter, esc = "go", "clear/back"
 	}
 	var out []key.Binding
 	if row {
@@ -208,7 +209,7 @@ func (k keyMap) helpForDialog(d dialog, scrolls bool) []key.Binding {
 		}
 		return append([]key.Binding{helpKey("↑↓", "scroll"), helpKey("pgup/pgdown", "page"), helpKey("home/end", "top/bottom")}, back...)
 	case dialogResume:
-		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "choose"), helpKey("esc", "not now"), k.Quit}
+		return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm"), helpKey("esc", "not now"), k.Quit}
 	}
 	return nil
 }

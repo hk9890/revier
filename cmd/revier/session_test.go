@@ -31,7 +31,7 @@ func TestSessionListCountsEveryAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := cmdSessionList(&app{stateRoot: root, out: &out}, nil); err != nil {
+	if err := cmdSessionList(t.Context(), &app{stateRoot: root, out: &out}, nil); err != nil {
 		t.Fatalf("session list: %v", err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
@@ -95,6 +95,26 @@ func TestSessionRestoreWhenOnlyClosesWereSaved(t *testing.T) {
 	}
 }
 
+// A save says that it saved, and names the session by its id and its name;
+// a name an older session carries too is said, since a restore by that name
+// opens the newest alone.
+func TestSessionSaveNamesTheSessionAndAnOlderOneOfTheSameName(t *testing.T) {
+	a, _ := demoDesktop(t, &state.State{}, "home")
+	older := session.Session{Name: "x", At: time.Date(2026, 10, 16, 22, 0, 0, 0, time.UTC), Projects: []session.Project{{Name: "demo", Targets: []session.Target{{Name: "home"}}}}}
+	if _, _, err := session.Save(a.stateRoot, older); err != nil {
+		t.Fatal(err)
+	}
+
+	out := output(t, a, func() error { return cmdSessionSave(t.Context(), a, []string{"--name", "x"}) })
+	first, rest, _ := strings.Cut(out, "\n")
+	if !strings.HasPrefix(first, "session ") || !strings.HasSuffix(first, " (x) saved: 1 project, 1 target") {
+		t.Errorf("first line = %q, want the session named with its name, and saved", first)
+	}
+	if !strings.Contains(rest, "an older session is named x too") {
+		t.Errorf("output = %q, want the older session of the same name said", out)
+	}
+}
+
 // The newest row is a close; the list's last line names the save a plain
 // restore opens instead.
 func TestSessionListNamesWhatARestoreOpens(t *testing.T) {
@@ -103,10 +123,29 @@ func TestSessionListNamesWhatARestoreOpens(t *testing.T) {
 	saveAt(t, root, 23, session.ReasonProjectClosed, "home")
 	a := &app{stateRoot: root}
 
-	out := output(t, a, func() error { return cmdSessionList(a, nil) })
+	out := output(t, a, func() error { return cmdSessionList(t.Context(), a, nil) })
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	if last := lines[len(lines)-1]; last != "revier session restore opens "+shut {
 		t.Errorf("last line = %q, want it to name %s", last, shut)
+	}
+}
+
+// After an end with no shutdown, session list names what the TUI last saw
+// as what a plain restore opens, since the restore saves it first, and not
+// the older save that holds less.
+func TestSessionListNamesWhatWasLastSeenWhenARestoreSavesIt(t *testing.T) {
+	root := t.TempDir()
+	saveAt(t, root, 22, session.ReasonShutdown, "home")
+	seen := session.Session{At: time.Date(2026, 10, 16, 23, 0, 0, 0, time.UTC), Projects: []session.Project{{Name: "demo", Targets: []session.Target{{Name: "home"}, {Name: "diff"}}}}}
+	if err := session.SaveSeen(root, seen); err != nil {
+		t.Fatal(err)
+	}
+	a := restoreApp(t, root)
+
+	out := output(t, a, func() error { return cmdSessionList(t.Context(), a, nil) })
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if last, want := lines[len(lines)-1], savesLastSeen(seen); last != want {
+		t.Errorf("last line = %q, want %q", last, want)
 	}
 }
 
@@ -124,7 +163,7 @@ func TestAPlainRestoreAfterAnUncleanEndOpensWhatWasLastSeen(t *testing.T) {
 	rt := a.core.Runtime.(*hosttest.FakeRuntime)
 
 	out := output(t, a, func() error { return cmdSessionRestore(context.Background(), a, []string{"--dry-run"}) })
-	if !strings.Contains(out, "revier ended without a shutdown") || !strings.Contains(out, "diff") {
+	if !strings.Contains(out, "revier session restore saves what revier last saw") || !strings.Contains(out, "diff") {
 		t.Errorf("dry run printed %q, want what was last seen, diff with it", out)
 	}
 	if all, _ := session.List(root); len(all) != 1 {
