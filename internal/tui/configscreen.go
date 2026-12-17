@@ -487,7 +487,7 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 		headAt = strings.Count(b.String(), "\n") - 1
 		cs.headings[headAt] = true
 	}
-	row := func(r int, label, value, note string, isKey bool) {
+	marked := func(r int, label, value, mark, note string, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
 		sel := cs.row == r && !cs.tform.open && !cs.aform.open
 		line := strings.Count(b.String(), "\n")
@@ -499,8 +499,9 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 			}
 		}
 		headAt = -1
-		b.WriteString(settingLine(th, sel, r == hover, label, value, note, w, isKey) + "\n")
+		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, w, isKey) + "\n")
 	}
+	row := func(r int, label, value, note string, isKey bool) { marked(r, label, value, "", note, isKey) }
 	// form draws a form's lines, and keeps its cursor's line in view, or
 	// every line of it the first time it is drawn.
 	form := func(lines []string, cursor int) {
@@ -560,9 +561,9 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 	for i, t := range sf.targets {
 		notes[i] = describeTarget(t)
 	}
-	names := targetNames(th, sf.targets, notes, w)
+	names, marks := targetNames(th, sf.targets, notes, w)
 	for i, t := range sf.targets {
-		row(int(configRows)+i, keyLabel(t.Key), names[i], notes[i], true)
+		marked(int(configRows)+i, keyLabel(t.Key), names[i], marks[i], notes[i], true)
 		if tat == i {
 			tform()
 		}

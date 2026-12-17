@@ -37,7 +37,7 @@ type Theme struct {
 
 	Header      lipgloss.Style // the name a dialog gives itself, the session the start dialog's pane offers, and the label of the setting the cursor is on
 	Heading     lipgloss.Style // a section title in the detail pane
-	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, a checkout's folder, how long ago an agent spoke, and what a session holds on its row
+	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, the target a tab opens inside after its name on the project and config screens, a checkout's folder, how long ago an agent spoke, and what a session holds on its row
 	Match       lipgloss.Style // the letters of a name the filter matched
 	Accent      lipgloss.Style // the filter mark, the text cursor, and the tag expression on the filter button
 	Cursor      lipgloss.Style // the selected row

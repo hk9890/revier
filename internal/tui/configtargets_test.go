@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/tui"
 )
 
 // The screen lists every shared target with its key and where it opens: a
@@ -15,6 +17,20 @@ func TestTheConfigScreenListsTheSharedTargets(t *testing.T) {
 	for _, want := range []string{"ctrl+shift+u", "runtime, tabs: agent · home", "ctrl+shift+o", "window: idea {{.Path}}", "tab of home, 2 panels", "add a target"} {
 		if !strings.Contains(screen(m), want) {
 			t.Errorf("config screen does not say %q:\n%s", want, screen(m))
+		}
+	}
+}
+
+// Both screens list the targets in the file's order, so a tab is not under
+// its container there: its row names the container after its name.
+func TestATabsRowNamesItsContainerOnBothScreens(t *testing.T) {
+	onConfig, _ := targetsSurface(t)
+	onConfig, _ = press(onConfig, "alt+c")
+	onProject, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	onProject, _ = press(onProject, "alt+e")
+	for name, m := range map[string]tui.Model{"config": onConfig, "project": onProject} {
+		if !strings.Contains(screen(m), "agent in home") {
+			t.Errorf("%s screen does not name the tab's container after its name:\n%s", name, screen(m))
 		}
 	}
 }

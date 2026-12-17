@@ -629,28 +629,34 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 }
 
 // targetNames is each target's name as its row on either screen shows it, w
-// wide, before its note: padded to the widest, so the notes after the names
-// stand in one column. Where that pad would cut the note of a shorter name,
-// the pad stops at a third of what the label column leaves: one
-// long name padded every short one's note off a narrow row, and a name wider
-// than that puts its own note after it.
-func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int) []string {
+// wide, before its note, and the mark after the name: the target a tab opens
+// inside, since the screens list the targets in the file's order and a tab
+// is not under its container there. The name and its mark are padded to the
+// widest, so the notes after them stand in one column. Where that pad would
+// cut the note of a shorter one, the pad stops at a third of what the label
+// column leaves: one long name padded every short one's note off a narrow
+// row, and a name wider than that puts its own note after it.
+func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int) (names, marks []string) {
+	names, marks = make([]string, len(targets)), make([]string, len(targets))
 	width := 0
-	for _, t := range targets {
-		width = max(width, lipgloss.Width(string(t.Name)))
+	for i, t := range targets {
+		names[i] = string(t.Name)
+		if r := t.Runtime; r != nil && r.Inside != "" {
+			marks[i] = " in " + string(r.Inside)
+		}
+		width = max(width, lipgloss.Width(names[i]+marks[i]))
 	}
 	room := w - lipgloss.Width(cursor(th, false)) - configLabelWidth - 2
-	for i, t := range targets {
-		if lipgloss.Width(string(t.Name)) < width && width+lipgloss.Width(notes[i]) > room {
+	for i := range targets {
+		if lipgloss.Width(names[i]+marks[i]) < width && width+lipgloss.Width(notes[i]) > room {
 			width = min(width, (w-configLabelWidth)/3)
 			break
 		}
 	}
-	names := make([]string, len(targets))
-	for i, t := range targets {
-		names[i] = pad(string(t.Name), width)
+	for i := range targets {
+		marks[i] = pad(names[i]+marks[i], width)[len(names[i]):]
 	}
-	return names
+	return names, marks
 }
 
 // describeTarget is a target's row note, on either screen: where it opens. A
