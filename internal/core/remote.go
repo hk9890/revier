@@ -116,6 +116,51 @@ func linkNames(projects []Project) map[revier.Link]revier.ProjectName {
 // shorten it.
 var HostWait = 10 * time.Second
 
+// HostDownFor is how long a linked host that gave no answer to a survey is
+// taken to give none: a survey, a save or a close in that time gets the
+// failure at once, and does not wait for the host's ssh to time out again. A
+// close asks a link's host for its plan, again to read the agents before the
+// close, and again for the conversations its save records, and a host that
+// is gone cost each of them the whole wait. Any survey the host answers ends
+// it, the remote screen's included. It is longer than the longest gap
+// between two rounds of a surface (PollRemotes), so a surface that keeps
+// asking a host keeps it current. A variable so a test can shorten it.
+var HostDownFor = 2 * time.Minute
+
+// hostDown is why a host gave no answer, and when.
+type hostDown struct {
+	err error
+	at  time.Time
+}
+
+// downErr is why host gave no answer less than HostDownFor ago, and nil when
+// it answered since, or was not asked in that time.
+func (c *Core) downErr(host string) error {
+	c.remotesMu.Lock()
+	defer c.remotesMu.Unlock()
+	d, ok := c.down[host]
+	if !ok || time.Since(d.at) >= HostDownFor {
+		return nil
+	}
+	return d.err
+}
+
+// noteAnswer records whether host answered a survey. A failure the caller's
+// own context ended is no word about the host, and is not kept.
+func (c *Core) noteAnswer(ctx context.Context, host string, err error) {
+	c.remotesMu.Lock()
+	defer c.remotesMu.Unlock()
+	switch {
+	case err == nil:
+		delete(c.down, host)
+	case ctx.Err() == nil:
+		if c.down == nil {
+			c.down = map[string]hostDown{}
+		}
+		c.down[host] = hostDown{err: err, at: time.Now()}
+	}
+}
+
 // remoteAnswer is what a host said about one of its projects, or why it
 // said nothing. link is the host and the project the question named.
 // unreached is a host that gave no answer at all, as against one that
@@ -214,8 +259,21 @@ func (a RemoteAnswers) of(p revier.Project) (remoteAnswer, bool) {
 // AskRemotes asks every host named by the projects for its projects, one
 // call per host and every host at once, so it costs one round trip however
 // many hosts and projects there are. It returns an answer for every remote
-// project, and nothing for a local one.
+// project, and nothing for a local one. A host that gave no answer less
+// than HostDownFor ago is not asked again: its failure stands.
 func (c *Core) AskRemotes(ctx context.Context, projects []Project) RemoteAnswers {
+	return c.askRemotes(ctx, projects, false)
+}
+
+// PollRemotes is AskRemotes that asks every host, also one that gave no
+// answer a moment ago: the rounds a surface runs at its own pace, which are
+// how it learns that a host is back, and which keep what the others are
+// told current.
+func (c *Core) PollRemotes(ctx context.Context, projects []Project) RemoteAnswers {
+	return c.askRemotes(ctx, projects, true)
+}
+
+func (c *Core) askRemotes(ctx context.Context, projects []Project, fresh bool) RemoteAnswers {
 	byHost := map[string][]Project{}
 	for _, p := range projects {
 		if p.Remote != nil {
@@ -229,7 +287,7 @@ func (c *Core) AskRemotes(ctx context.Context, projects []Project) RemoteAnswers
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			answers := c.askRemote(ctx, host, links)
+			answers := c.askRemote(ctx, host, links, fresh)
 			mu.Lock()
 			maps.Copy(out, answers)
 			mu.Unlock()
@@ -250,14 +308,23 @@ func (c *Core) AskRemotes(ctx context.Context, projects []Project) RemoteAnswers
 // with slow true, at most once a minute per host. A failure is one WARN per
 // distinct err of a run of failures, and the first success after it writes
 // "remote survey: recovered".
-func (c *Core) askRemote(ctx context.Context, host string, links []Project) map[revier.ProjectName]remoteAnswer {
+func (c *Core) askRemote(ctx context.Context, host string, links []Project, fresh bool) map[revier.ProjectName]remoteAnswer {
 	out := make(map[revier.ProjectName]remoteAnswer, len(links))
 	names := make([]revier.ProjectName, len(links))
 	for i, p := range links {
 		names[i] = p.Remote.Project
 	}
 	start := time.Now()
-	views, err := c.survey(ctx, host, names)
+	// A host that gave no answer a moment ago is not asked again, unless
+	// fresh: its failure stands for HostDownFor.
+	var err error
+	if !fresh {
+		err = c.downErr(host)
+	}
+	var views []revier.ProjectView
+	if err == nil {
+		views, err = c.survey(ctx, host, names)
+	}
 	logging.PollAt("remote survey "+host, "remote survey", logging.SlowRemotePoll, start, err, "host", host, "projects", len(names))
 	if err != nil {
 		for _, p := range links {
@@ -279,12 +346,16 @@ func (c *Core) askRemote(ctx context.Context, host string, links []Project) map[
 	return out
 }
 
+// survey asks host's revier for its projects, or for the ones named, and
+// records whether it answered (HostDownFor).
 func (c *Core) survey(ctx context.Context, host string, names []revier.ProjectName) ([]revier.ProjectView, error) {
 	r, err := c.remote(host)
 	if err != nil {
 		return nil, err
 	}
-	return r.Survey(ctx, names)
+	views, err := r.Survey(ctx, names)
+	c.noteAnswer(ctx, host, err)
+	return views, err
 }
 
 // merge lays the host's answer over the local view of a remote project. The

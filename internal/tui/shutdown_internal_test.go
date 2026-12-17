@@ -96,8 +96,8 @@ func TestADelCancelledWhileWaitingNamesItAndTheCancel(t *testing.T) {
 
 	m.shut.walk.cancelled = false
 	next, _ = m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
-	if err := next.(Model).err; err == nil || err.Error() != "demo: 1 step still open" {
-		t.Errorf("err = %v, want the project named", err)
+	if err := next.(Model).err; err == nil || err.Error() != "demo: 1 step still open: home still open" {
+		t.Errorf("err = %v, want the project and the step left open named", err)
 	}
 }
 

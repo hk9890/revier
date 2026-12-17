@@ -196,7 +196,8 @@ func (m Model) refuseSave() error {
 }
 
 // shutChoices are the confirm's rows, the last one Cancel. A row whose plan
-// ends an agent in a turn says it closes anyway.
+// ends an agent in a turn, or closes a link whose agents could not be read,
+// says it closes anyway.
 func (m Model) shutChoices() []string {
 	s := m.shut
 	var rows []string
@@ -209,11 +210,18 @@ func (m Model) shutChoices() []string {
 		rows = []string{"Shut down " + string(s.project), "only its agents", "only targets with no agent"}
 	}
 	for i := range rows {
-		if len(core.Busy(s.planOf(i))) > 0 {
+		if closesAnyway(s.planOf(i)) {
 			rows[i] += " anyway"
 		}
 	}
 	return append(rows, "Cancel")
+}
+
+// closesAnyway reports a plan whose confirm closes what the guard would keep:
+// an agent in a turn, or a link whose host did not answer, so its agents
+// could not be read.
+func closesAnyway(plan []core.CloseStep) bool {
+	return len(core.Busy(plan)) > 0 || len(core.UnreadSteps(plan)) > 0
 }
 
 // planOf is the plan of the confirm's row i.
@@ -230,10 +238,11 @@ func (m Model) cancelRow() int {
 }
 
 // startRow is the row the confirm's cursor starts on: Cancel when the plan
-// ends an agent in a turn, as after the recheck, so that a quick Enter keeps
-// the agent; else the first.
+// ends an agent in a turn, as after the recheck, or closes a link whose
+// agents could not be read, so that a quick Enter keeps them; else the
+// first.
 func (m Model) startRow() int {
-	if len(core.Busy(m.shut.plan)) > 0 {
+	if closesAnyway(m.shut.plan) {
 		return m.cancelRow()
 	}
 	return 0
@@ -417,7 +426,8 @@ func (m Model) planned(msg plannedMsg) (tea.Model, tea.Cmd) {
 // Confirming a plan that already names a busy agent is the TUI's --force; every
 // other close is refused by app.Close when one of the plan's agents turned busy
 // since the plan was drawn, and the confirm shows the plan again with the agents
-// that refused it.
+// that refused it. Confirming a plan that names a link whose agents could not
+// be read closes that link; a close that runs with no confirm leaves it open.
 //
 // Only the plan the confirm drew goes in. Every close, the forced one too,
 // reads the agents again inside app.Close, and the order and the session
@@ -442,7 +452,7 @@ func (m Model) shutRun(confirmed bool) (tea.Model, tea.Cmd) {
 	s.record = app.NewShutdownRecord(m.core, m.stateRoot)
 	req := app.CloseRequest{
 		Core: m.core, StateRoot: m.stateRoot, Plan: plan, Projects: s.projects,
-		Project: s.project, Scope: s.scope, Force: confirmed && len(core.Busy(plan)) > 0,
+		Project: s.project, Scope: s.scope, Force: confirmed && len(core.Busy(plan)) > 0, CloseUnread: confirmed,
 		Save: s.saves(), Wait: m.closeWait, Record: s.record,
 		Progress: func(p core.Progress) {
 			run.take(p)
@@ -662,6 +672,9 @@ func (m Model) shutdownScreen() string {
 			}
 			ask = say(th.Attention, line) + "\n"
 		}
+		for _, why := range unreadLines(s.plan) {
+			ask += say(th.Attention, why) + "\n"
+		}
 		ask += choiceRows(th, m.shutChoices(), s.row, w)
 		// With no pane beside the list, the plan the pane would show goes
 		// under the choices, a line a project.
@@ -718,6 +731,18 @@ func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// unreadLines say, once each, why the plan could not read the agents of a
+// step it closes anyway.
+func unreadLines(plan []core.CloseStep) []string {
+	var out []string
+	for _, s := range core.UnreadSteps(plan) {
+		if line := s.Unread + "; its agents are not read"; !slices.Contains(out, line) {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 // styledWords is text with each word drawn in st on its own, so that a line
@@ -829,12 +854,11 @@ func (m Model) shutdownDetail() string {
 		blocks := newStepBlocks(th, w)
 		for _, step := range s.plan {
 			op, rest := planOp(th, "close"), ""
-			// A plan the busy guard handed back carries the steps its survey
-			// could not read, and those close nothing: the row says so rather
-			// than promising a close.
+			// A step whose agents could not be read closes on the confirm,
+			// which says so: the row says why they could not be read.
 			switch {
 			case step.Unread != "":
-				op, rest = keepOp(th, "keep"), step.Unread
+				rest = step.Unread
 			case step.Action == core.CloseUnsupported:
 				op, rest = keepOp(th, "keep"), "its host cannot close it"
 			}

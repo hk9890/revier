@@ -102,6 +102,9 @@ type Core struct {
 	Remotes   map[string]revier.Remote
 	NewRemote func(host string) revier.Remote
 	remotesMu sync.Mutex
+	// down is each linked host that gave no answer to its last survey, and
+	// why (HostDownFor). Guarded by remotesMu.
+	down map[string]hostDown
 
 	// seen is the last listing of every host: where Details finds an agent's
 	// panel, so a detail costs no listing of its own.
@@ -185,6 +188,7 @@ func (c *Core) clone() *Core {
 		PickPopup:     c.PickPopup,
 		Machine:       c.Machine,
 		Remotes:       maps.Clone(c.Remotes),
+		down:          maps.Clone(c.down),
 		NewRemote:     c.NewRemote,
 		windows:       c.windows,
 		listedWindows: c.listedWindows,
@@ -1501,6 +1505,20 @@ func (c *Core) SurveyToClose(ctx context.Context, projects []Project, only revie
 	// project; asked, the linked hosts waited for; unanswered, why a host gave
 	// no answer for a link; and duration_ms.
 	logging.Op("shutdown survey", start, nil, "project", only, "asked", answers.hosts(), "unanswered", answers.failures())
+	return r
+}
+
+// SurveyToSave is the survey a save records: this machine listed, then only
+// the linked hosts of the links with something open here asked. A save
+// records nothing of a link with nothing open, so its host is not waited for,
+// and a host that is gone costs a save that holds none of its links nothing.
+func (c *Core) SurveyToSave(ctx context.Context, projects []Project) Report {
+	start := time.Now()
+	r, answers := c.surveyAsking(ctx, projects, revier.ProjectView.Held)
+	// Logs "save survey" at Info when the save's survey ends: asked, the
+	// linked hosts waited for; unanswered, why a host gave no answer for a
+	// link; and duration_ms.
+	logging.Op("save survey", start, nil, "asked", answers.hosts(), "unanswered", answers.failures())
 	return r
 }
 

@@ -49,7 +49,7 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	fs := flag.NewFlagSet("shutdown", flag.ContinueOnError)
 	agents := fs.Bool("agents", false, "close only the agents")
 	targets := fs.Bool("targets", false, "close only the targets that hold no agent")
-	force := fs.Bool("force", false, "close busy agents too")
+	force := fs.Bool("force", false, "close busy agents too, and the links whose host does not answer")
 	noSave := fs.Bool("no-session-save", false, "do not save the session first")
 	dry := fs.Bool("dry-run", false, "print what it would close, and close nothing")
 	pos, err := parseArgs(fs, args)
@@ -94,7 +94,7 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 
 	req := usecase.CloseRequest{
 		Core: a.core, StateRoot: a.stateRoot, Plan: plan, Projects: a.projects,
-		Project: only, Scope: scope, Force: *force, Save: !*noSave, Wait: closeWait,
+		Project: only, Scope: scope, Force: *force, CloseUnread: *force, Save: !*noSave, Wait: closeWait,
 	}
 	// The save is said before the first close, as app.Close makes it.
 	req.Saved = func(s usecase.Saved) {

@@ -331,7 +331,9 @@ ends too.
 - A shutdown of one project leaves open what another project also holds,
   such as a shared workspace.
 - When revier cannot read a step's agents, for example because a host did
-  not answer, that step stays open and is named. The rest closes.
+  not answer, that step stays open and is named. The rest closes. When the
+  plan already names a link whose host does not answer, `--force` closes it,
+  and so does the confirm in the TUI.
 
 ## See what revier did
 

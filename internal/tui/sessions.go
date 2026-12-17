@@ -207,6 +207,9 @@ func (m Model) sessionsKey(msg keyPress) (tea.Model, tea.Cmd) {
 	if res.closed {
 		m.dialog = dialogNone
 	}
+	if m.sessions.saving {
+		cmd = tea.Batch(cmd, m.startSpin())
+	}
 	return m, cmd
 }
 
@@ -217,15 +220,17 @@ func (m Model) nameSession() (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// saved takes a save's answer. A dialog after an end with no shutdown still
-// held back goes once the save is made: it would offer an older session than
-// the one just saved, which a start does not.
+// saved takes a save's answer, and the footer says the session it made. A
+// dialog after an end with no shutdown still held back goes once the save is
+// made: it would offer an older session than the one just saved, which a
+// start does not.
 func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 	if err := m.sessions.saved(m.stateRoot, *m.theme, msg); err != nil {
 		m.err = err
 	}
 	if msg.err == nil {
 		m.uncleanOffer = nil
+		m.said = "saved as session " + msg.stored.ID
 	}
 	return m, nil
 }
@@ -378,7 +383,7 @@ func (sc *sessionsScreen) save(sf surface) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), saveWait)
 		defer cancel()
-		report := c.Survey(ctx, projects)
+		report := c.SurveyToSave(ctx, projects)
 		stored, _, gaps, err := app.SaveSession(ctx, c, root, report, name, time.Now())
 		if err != nil {
 			return savedMsg{err: err}
@@ -1047,5 +1052,5 @@ func (sc *sessionsScreen) progressLine(th theme.Theme, width int) string {
 	if sc.restoring != "" {
 		return th.Meta.Render(" " + sc.walk.line("restoring "+sc.restoring+": ", width-1))
 	}
-	return th.Meta.Render(" saving the projects open now…")
+	return th.Meta.Render(" " + th.Glyphs.Working + " saving the projects open now…")
 }

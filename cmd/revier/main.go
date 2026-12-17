@@ -140,7 +140,8 @@ usage:
                                 runs in the terminal, or one project's; --agents
                                 closes only the agents, --targets only what holds
                                 no agent; refuses while an agent is busy unless
-                                --force
+                                --force, which also closes a link whose host
+                                does not answer
   revier pause [<project>|<address>] [--dry-run] [--json]
                                 ask every working agent here, or one project's,
                                 or one agent, once, to finish its step and
