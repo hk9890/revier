@@ -19,7 +19,7 @@ func cmdGo(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 	if len(pos) != 1 {
-		return fmt.Errorf("usage: revier go <target> [-p project] [--picker]")
+		return fmt.Errorf("usage: revier go <target> [-p <project>] [--picker]")
 	}
 	p, err := a.resolveProject(ctx, *project)
 	if errors.Is(err, core.ErrNoProject) && *picker {

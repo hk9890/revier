@@ -32,8 +32,11 @@ import (
 const usage = `revier - a project-grouped control surface for running agents
 
 usage:
-  revier                        the TUI: every project, its agent state, its targets
-  revier list [--json [--conversations] | --agents [--json]] [[-t key=value].. [--filter <expr>] [--default-filter] [--match <word>] | name..]
+  revier                        the TUI: every project, its agent state and
+                                its targets
+  revier list [--json [--conversations] | --agents [--json]]
+      [[-t <key>=<value>].. [--filter <expr>] [--default-filter]
+      [--match <word>] | <name>..]
                                 what the TUI shows, printed once, or for the
                                 named projects, exiting 1 after them when a
                                 name is no project's; -t lists the projects
@@ -54,34 +57,39 @@ usage:
                                 panel status's answer, for the desktop's top
                                 bar; asks no linked host, writes no state file
                                 and keeps only the panel status's answer
-  revier open [name] [--attach] run-or-raise a project's workspace; an unknown name
-                                becomes a new project for this directory, and a
-                                missing directory is cloned from git_url; --attach
-                                ends with this terminal on it (hc)
-  revier new [name]             write a project file for this directory
+  revier open [<name>] [--attach]
+                                run-or-raise a project's workspace; an unknown
+                                name becomes a new project for this directory,
+                                and a missing directory is cloned from
+                                git_url; --attach ends with this terminal on
+                                it (hc)
+  revier new [<name>]           write a project file for this directory
   revier rename <old> <new>     give a project a new name: its file, its state
                                 and the saved sessions move with it; refused
                                 while anything of it runs
-  revier link [host [project]] [--name name]
+  revier link [<host> [<project>]] [--name <name>]
                                 the machines config.toml declares, other than
                                 this machine; a host's projects; or a link to
                                 one, written here under --name or the project's
                                 own
-  revier go <target> [-p name] [--picker]
+  revier go <target> [-p <project>] [--picker]
                                 run-or-raise a target, or run its command;
                                 pressing it again returns home; --picker opens
                                 the popup when no project resolves
-  revier popup [--agent <session|address> | -p name]
-                                the TUI in a kitty window of its own, or the one
-                                open; --agent opens it on the agent that holds
-                                the session or has the address, -p on a project
-  revier run <action> [-p name] run a configured action in the project
-  revier attach [-p name]       bind the focused window to a project
-  revier status [-p name]       which project this directory resolves to
+  revier popup [--agent <session|address> | -p <project>]
+                                the TUI in a kitty window of its own, or the
+                                one open; --agent opens it on the agent that
+                                holds the session or has the address, -p on a
+                                project
+  revier run <action> [-p <project>]
+                                run a configured action in the project
+  revier attach [-p <project>]  bind the focused window to a project
+  revier status [-p <project>]  which project this directory resolves to
   revier doctor                 every project file that did not load whole, and
                                 what to do about each problem; warns about
                                 project files that name one checkout
-  revier assist [-p name] [--print-brief | --reference | --exec [--resume id]]
+  revier assist [-p <project>] [--print-brief | --reference |
+      --exec [--resume <id>]]
                                 hand this terminal to Claude Code, briefed to
                                 configure revier and to find what is wrong with
                                 it, on the conversation it held last; -p tells
@@ -100,58 +108,61 @@ usage:
                                 nothing
   revier setup uninstall [-n] [--json]
                                 remove what revier wrote
-  revier agent wait <agent> --until <status> [--timeout s] [--json]
+  revier agent wait <agent> --until <status> [--timeout <seconds>] [--json]
                                 block until an agent reaches a status
-  revier agent prompt <agent> <text>
+  revier agent prompt <agent> [--] <text>
                                 type one line into an agent and submit it
-  revier agent read <agent> [--screen [--lines n]]
+  revier agent read <agent> [--screen [--lines <n>]]
                                 print what an agent said last, or what its
                                 panel shows
-  revier agent send-keys <agent> <key>..
+  revier agent send-keys <agent> [--] <key>..
                                 type keys into an agent, whatever it is doing
-  revier agent focus <agent>
-                                go to an agent's tab and raise its window
+  revier agent focus <agent>    go to an agent's tab and raise its window
   revier agent close <agent> [--force]
                                 end an agent: close its tab, or in the
                                 workspace's own tab its panel alone; refuses
                                 while an agent there is busy unless --force
-  revier agent new [name] [-p name | --panel id] [--resume id] [--dir path] [--no-focus]
+  revier agent new [<name>] [-p <project>[:<target>] | --panel <id>]
+      [--resume <id>] [--dir <path>] [--no-focus]
                                 add an agent tab, with its shell, to an open
                                 workspace: the default agent, or the named
-                                agent name; for a link, the tab's agent runs
+                                agent <name>; for a link, the tab's agent runs
                                 on the host and --dir is dropped; --no-focus
                                 leaves the focus and prints the agent's address
-  revier shell new [-p name | --panel id] [--dir path]
+  revier shell new [-p <project>[:<target>] | --panel <id>] [--dir <path>]
                                 add a shell tab to an open workspace; for a
                                 link, the tab's shell runs on the host
-  revier agent exec -p name [--agent name] [--tag tag] [--resume id] [--dir path]
-  revier shell exec -p name [--tag tag] [--dir path]
+  revier agent exec -p <project> [--agent <name>] [--tag <tag>]
+      [--resume <id>] [--dir <path>]
+  revier shell exec -p <project> [--tag <tag>] [--dir <path>]
                                 what a link's panels run on its host
-  revier session save [--name label]
+  revier session save [--name <label>]
                                 record the projects that are open now
-  revier session restore [id|name] [--dry-run]
+  revier session restore [<id>|<name>] [--dry-run]
                                 open what a saved session recorded; without an
                                 argument, the newest one saved by hand, by a
                                 full shutdown, or from what the TUI last saw
                                 before an end with no shutdown
   revier session list [--json]  the saved sessions, newest first
-  revier shutdown [project] [--agents | --targets] [--force] [--no-session-save] [--dry-run]
-                                save the session when it changed, then close what
-                                runs in the terminal, or one project's; --agents
-                                closes only the agents, --targets only what holds
-                                no agent; refuses while an agent is busy unless
-                                --force
+  revier shutdown [<project>] [--agents | --targets] [--force]
+      [--no-session-save] [--dry-run]
+                                save the session when it changed, then close
+                                what runs in the terminal, or one project's;
+                                --agents closes only the agents, --targets
+                                only what holds no agent; refuses while an
+                                agent is busy unless --force
   revier pause [<project>|<address>] [--dry-run] [--json]
                                 ask every working agent here, or one project's,
                                 or one agent, once, to finish its step and
                                 stop; revier keeps nothing of it; --dry-run
                                 prints what it would ask and types nothing
-  revier each [-t key=value].. [--filter <expr>] [--default-filter] [--test '<sh>'] [-n] -- <cmd>
+  revier each [-t <key>=<value>].. [--filter <expr>] [--default-filter]
+      [--test '<sh>'] [-n] -- <cmd>
                                 run one command in every project's directory;
                                 -t only in the projects that carry every tag
                                 given; --filter and --default-filter as for
                                 list; --test only where a shell test exits 0
-  revier each log [run [project]]
+  revier each log [<run> [<project>]]
                                 past runs of it, one run's results, or what
                                 the command printed in one project
   revier tags [--json]          every tag key and value the project files carry
@@ -160,7 +171,8 @@ usage:
   revier tags doc [--write]     print tags.md, the text beside config.toml
                                 about the tags; --write replaces it with
                                 stdin, and refuses a text that does not parse
-  revier tag [-p name | [-t key=value].. [--match <word>]] [key=value].. [--remove key]..
+  revier tag [-p <project> | [-t <key>=<value>].. [--match <word>]]
+      [<key>=<value>].. [--remove <key>]..
                                 set and remove tags of this directory's
                                 project, of the named one, or of every project
                                 selected; --match finds a project by its name,
@@ -170,20 +182,22 @@ usage:
   revier tag --describe <key>[=<value>] <text>
                                 write what a tag key, or one value of it,
                                 means to tags.md; "" removes it
-  revier events [--days n] [--local]
+  revier events [--days <n>] [--local]
                                 what revier did in each project in the last n
                                 days (7), one JSON line per event, with what
                                 the revier on every linked host recorded;
                                 --local asks no host
-  revier state [--at time | --session id] [--json]
+  revier state [--at <time> | --session <id|name>] [--json]
                                 what revier managed at a moment: projects,
                                 targets, windows and agents per host, from
                                 this machine's state record; --session
                                 compares a saved session with it
   revier version
+  revier help [<command>]       this text, or the usage of one command or
+                                family
 
 flags:
-  -p, --project <name>          act on this project instead of the resolved one
+  -p, --project <project>       act on this project instead of the resolved one
   -h, --help                    the usage of the command, or of its family
 `
 
@@ -375,11 +389,13 @@ func run(out io.Writer, args []string) error {
 
 	switch cmd {
 	case "version", "--version":
+		if len(args) > 0 {
+			return errors.New("usage: revier version")
+		}
 		_, _ = fmt.Fprintf(out, "revier %s (%s, %s)\n", build.Version, build.Commit, build.Date)
 		return nil
 	case "help", "--help", "-h":
-		_, _ = fmt.Fprint(out, usage)
-		return nil
+		return printHelp(out, args)
 	case "new":
 		// No deadline: git and mise run on the directory as long as they take.
 		return cmdNew(context.Background(), out, args)
@@ -431,6 +447,12 @@ func run(out io.Writer, args []string) error {
 		return cmdSummary(out, args)
 	}
 
+	// An unknown command is refused before the app probes the desktop. Every
+	// command the switch below takes has a line of usage.
+	if cmd != "" && commandHelp(cmd) == "" {
+		return unknownCommand(cmd)
+	}
+
 	// A keypress command gets long enough for a detached launch's wait
 	// (core.BindWait) on top of the host calls around it.
 	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
@@ -478,9 +500,32 @@ func run(out io.Writer, args []string) error {
 	case "pause":
 		return cmdPause(ctx, a, args)
 	default:
-		fmt.Fprint(os.Stderr, usage)
-		return fmt.Errorf("unknown command %q", cmd)
+		return unknownCommand(cmd)
 	}
+}
+
+// unknownCommand refuses cmd in one line that says where the commands are
+// listed: the whole usage on stderr put the refusal under a hundred lines.
+func unknownCommand(cmd string) error {
+	return fmt.Errorf("unknown command %q; revier help lists the commands", cmd)
+}
+
+// printHelp is `revier help`: the usage, or with a command the usage that
+// command's --help prints.
+func printHelp(out io.Writer, args []string) error {
+	switch {
+	case len(args) == 0:
+		_, _ = fmt.Fprint(out, usage)
+		return nil
+	case len(args) > 1:
+		return errors.New("usage: revier help [<command>]")
+	}
+	text := commandHelp(args[0])
+	if text == "" {
+		return unknownCommand(args[0])
+	}
+	_, _ = fmt.Fprint(out, text)
+	return nil
 }
 
 // familyUsage is the usage of each command that has its own, in full: the
@@ -526,12 +571,13 @@ func commandHelp(cmd string) string {
 // anywhere before `--`, which is what the flag parser reads it as. A first
 // argument of help counts only where nothing names a project, a target or an
 // action: in a family, and in link, whose first argument is a host. Given
-// nothing, session and setup answer with their usage too, before the app
-// their dispatch builds; agent and shell answer it themselves.
+// nothing, session, setup and each answer with their usage too, as agent and
+// shell answer it themselves: none of them does anything with no
+// subcommand. events and state given nothing run.
 func asksHelp(cmd string, args []string) bool {
 	_, family := familyUsage[cmd]
 	if len(args) == 0 {
-		return cmd == "session" || cmd == "setup"
+		return cmd == "session" || cmd == "setup" || cmd == "each"
 	}
 	if args[0] == "help" && (family || cmd == "link") {
 		return true
@@ -583,6 +629,23 @@ func panelFlag(fs *flag.FlagSet) *string {
 	return &panel
 }
 
+// asTyped is err with the flag it names written as args typed it: the flag
+// set names every flag with one dash, so a refused --bogus read as -bogus.
+func asTyped(err error, args []string) error {
+	msg := err.Error()
+	for _, a := range args {
+		name, _, _ := strings.Cut(a, "=")
+		if !strings.HasPrefix(name, "--") || len(name) == 2 {
+			continue
+		}
+		single := " " + name[1:]
+		if strings.HasSuffix(msg, single) || strings.Contains(msg, single+":") {
+			return errors.New(strings.Replace(msg, single, " "+name, 1))
+		}
+	}
+	return err
+}
+
 // parseArgs parses flags that appear anywhere, returning the positional
 // arguments in order.
 //
@@ -599,7 +662,7 @@ func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 	var positional []string
 	for {
 		if err := fs.Parse(args); err != nil {
-			return nil, err
+			return nil, asTyped(err, args)
 		}
 		rest := fs.Args()
 		if len(rest) == 0 {

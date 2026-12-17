@@ -52,11 +52,20 @@ func TestEventsLocalPrintsTheLastDaysOneLineEach(t *testing.T) {
 	}
 }
 
+// A day count below one is refused by its number, as one too high is, and
+// an argument with the usage.
 func TestEventsRefusesADayCountBelowOneAndAnArgument(t *testing.T) {
 	recordingTo(t, t.TempDir())
-	for _, args := range [][]string{{"events", "--days", "0"}, {"events", "demo"}} {
-		if err := run(&bytes.Buffer{}, args); err == nil || !strings.Contains(err.Error(), "usage: revier events") {
-			t.Errorf("%v: err = %v, want the usage", args, err)
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"events", "--days", "0"}, "--days 0: at least 1"},
+		{[]string{"events", "--days", "-1"}, "--days -1: at least 1"},
+		{[]string{"events", "demo"}, "usage: revier events"},
+	} {
+		if err := run(&bytes.Buffer{}, c.args); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: err = %v, want %q", c.args, err, c.want)
 		}
 	}
 }

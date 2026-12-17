@@ -17,7 +17,7 @@ import (
 // name nothing is refused here, before any window opens; whether an agent
 // holds it is the surface's to find, on its own survey.
 func popupPick(a *app, args []string) (core.PopupPick, error) {
-	const usage = "usage: revier popup [--agent <session|address> | -p name]"
+	const usage = "usage: revier popup [--agent <session|address> | -p <project>]"
 	fs := flag.NewFlagSet("popup", flag.ContinueOnError)
 	project := projectFlag(fs)
 	var agent string

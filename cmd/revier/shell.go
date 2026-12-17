@@ -32,11 +32,11 @@ one --dir is in, or without --dir the one this directory is in; a directory
 in no project is an error, which exits 3. For a project on another machine
 the tab is a shell there, and --dir, a path on this machine, is dropped. With
 --panel in a window that is no project's open workspace, it opens what
-[terminal] outside
-says: a plain shell tab beside the window, or nothing.
+[terminal] outside says: a plain shell tab beside the window, or nothing.
 
 exec becomes the project's shell in this terminal. It is what the shell panel
-of a link runs on the project's machine over ssh.
+of a link runs on the project's machine over ssh; --tag is that panel's name
+for the shell, which a survey there reports it under.
 `
 
 func cmdShell(out io.Writer, args []string) error {

@@ -28,10 +28,12 @@ usage:
   revier agent prompt <agent> [--] <text>
   revier agent read <agent> [--screen [--lines <n>]]
   revier agent send-keys <agent> [--] <key>..
-  revier agent new [<name>] [-p <project>[:<target>] | --panel <id>] [--resume <id>] [--dir <path>] [--no-focus]
+  revier agent new [<name>] [-p <project>[:<target>] | --panel <id>]
+      [--resume <id>] [--dir <path>] [--no-focus]
   revier agent focus <agent>
   revier agent close <agent> [--force]
-  revier agent exec -p <project> [--agent <name>] [--tag <tag>] [--resume <id>] [--dir <path>]
+  revier agent exec -p <project> [--agent <name>] [--tag <tag>]
+      [--resume <id>] [--dir <path>]
 
   <agent>    <project>:<target>:<panel>, the agent's address as
              revier list --agents and agent new --no-focus give it; or
@@ -68,9 +70,8 @@ project alone still names the default agent among them.
 Without a project in -p and without --panel the project is the one --dir is
 in, or without --dir the one this directory is in; a directory in no project
 is an error, which exits 3. It goes to the new agent and raises its window;
-with --no-focus it
-does neither, and prints the address a script reaches the agent by, which
-names an agent once the harness in the tab has started.
+with --no-focus it does neither, and prints the address a script reaches the
+agent by, which names an agent once the harness in the tab has started.
 With --panel in a window that is no project's open workspace, it opens what
 [terminal] outside says: a plain shell tab beside the window, the agent in
 the window's directory, or nothing.
@@ -104,7 +105,8 @@ status 7: the text is in the panel, so check the panel before you prompt
 again. It refuses a panel that is not an agent's, an agent blocked on an
 answer, where the Enter would pick an option in its dialog, and an agent
 whose state is unknown, as an opencode agent's is, since it may be showing
-such a dialog: send-keys reaches an agent in either state. It refuses an empty or blank prompt too, which starts no turn.
+such a dialog: send-keys reaches an agent in either state. It refuses an
+empty or blank prompt too, which starts no turn.
 
 read prints the last thing the agent said, where its harness keeps a
 conversation revier can read: Claude Code's does. --screen prints the text

@@ -68,8 +68,11 @@ func cmdEvents(out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(pos) != 0 || *days < 1 {
+	if len(pos) != 0 {
 		return errors.New("usage: revier events [--days <n>] [--local]")
+	}
+	if *days < 1 {
+		return fmt.Errorf("--days %d: at least 1", *days)
 	}
 	if *days > maxDays {
 		return fmt.Errorf("--days %d: at most %d", *days, maxDays)

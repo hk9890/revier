@@ -19,8 +19,8 @@ import (
 )
 
 // stateFixture is a state record under a scratch state root: a surface's
-// snapshot of this machine, with the workspace of revier and its agent and
-// a shell no project holds, and of buildbox, with far's agent; a go after
+// snapshot of this machine, with the workspace of revier, its OS window and
+// its agent, and a shell no project holds, and of buildbox, with far's agent; a go after
 // them; and a project close that saved revier alone, asking buildbox
 // nothing. It returns the moment between the surveys and the close, and the
 // close's session.
@@ -32,7 +32,7 @@ func stateFixture(t *testing.T) (time.Time, session.Session) {
 	at := time.Date(2026, 10, 16, 14, 0, 0, 0, time.Local)
 	here := record.Seen{
 		Current: "revier", Projects: []revier.ProjectName{"revier", "far"}, Hosts: []string{"kitty"},
-		Instances: []record.Instance{{Host: "kitty", Ref: "3", Title: "revier"}, {Host: "kitty", Ref: "12", Title: "zsh"}},
+		Instances: []record.Instance{{Host: "kitty", Ref: "3", Title: "revier"}, {Host: "gnome", Ref: "41", Title: "revier"}, {Host: "kitty", Ref: "12", Title: "zsh"}},
 		Targets:   []record.Target{{Project: "revier", Target: "home", Host: "kitty", Ref: "3"}},
 		Agents:    []record.Agent{{Project: "revier", Host: "kitty", Ref: "3", Panel: "7", Harness: "claude", Session: "s1", Dir: "/src/revier"}},
 	}
@@ -62,8 +62,9 @@ func stateFixture(t *testing.T) (time.Time, session.Session) {
 }
 
 // `revier state --at` prints each machine: this one with its host, the
-// target and its agent, and the instance no project holds; the linked host
-// with its link's agent; and the go no survey has seen yet, with its error.
+// target and its agent, and the instance no project holds, which the OS
+// window of the workspace is not; the linked host with its link's agent; and
+// the go no survey has seen yet, with its error.
 func TestStatePrintsEachMachine(t *testing.T) {
 	at, _ := stateFixture(t)
 	var out bytes.Buffer
@@ -77,7 +78,7 @@ func TestStatePrintsEachMachine(t *testing.T) {
 		"hosts: kitty listed",
 		`home  kitty 3 "revier"`,
 		"agent  kitty 3 panel 7  claude  s1  /src/revier",
-		`instances no project holds: kitty 12 "zsh"`,
+		"instances no project holds: kitty 12 \"zsh\"\n",
 		"buildbox  seen ",
 		"agent  kitty 5 panel 2  claude  s2",
 		"go revier:editor err: gnome: wctl list: timeout",

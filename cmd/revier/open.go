@@ -23,7 +23,7 @@ func cmdOpen(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 	if len(pos) > 1 {
-		return fmt.Errorf("usage: revier open [name] [--attach]")
+		return fmt.Errorf("usage: revier open [<name>] [--attach]")
 	}
 	name := ""
 	if len(pos) > 0 {
