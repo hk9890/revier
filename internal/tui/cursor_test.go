@@ -2,11 +2,13 @@ package tui_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
@@ -143,5 +145,48 @@ func TestAClosedProjectTakesThePaneCursorBackToTheList(t *testing.T) {
 	wantSelected(t, m, "project-01", "the row that took project-00's place")
 	if row := paneCursor(m); row != "" {
 		t.Errorf("pane cursor = %q, want none: the project it was in closed", row)
+	}
+}
+
+// A survey that moves the cursor's row up out of view, as an agent that
+// starts to wait for the user sorts its project up, places the list around
+// the row as the start does: the rows above it stay in view, and the row is
+// not pushed to the top line.
+func TestARowASurveyMovedOutOfViewKeepsTheRowsAboveIt(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
+		Harness: "claude", Marker: "claude",
+		State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked, Activity: "needs a decision"},
+	}}}
+	var raw []revier.Project
+	for i := range 40 {
+		name := revier.ProjectName(fmt.Sprintf("project-%02d", i))
+		raw = append(raw, revier.Project{Name: name, Path: "/p/" + string(name), Targets: []revier.Target{
+			{Name: "home", Home: true, Runtime: &revier.Realization{
+				Name: "session:" + string(name), Launch: []string{"x"}, Match: revier.Match{Title: "^session:" + string(name) + "$"}}},
+		}})
+	}
+	open := func(name string) {
+		rt.Add("session:"+name, "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
+	}
+	for i := range 10 {
+		open(fmt.Sprintf("project-%02d", i))
+	}
+	m := resize(refreshed(t, c, core.Prepare(raw), stateWith(t, nil), nil), 160, 30)
+	m, _ = press(m, "end")
+	wantSelected(t, m, "project-39", "the last row")
+
+	open("project-39")
+	m = survey(m)
+	wantSelected(t, m, "project-39", "the cursor keeps its project")
+	var listed []string
+	for _, row := range rows(m) {
+		list, _, _ := strings.Cut(row, "│")
+		if strings.Contains(list, "project-") {
+			listed = append(listed, list)
+		}
+	}
+	if len(listed) == 0 || strings.Contains(listed[0], "project-39") {
+		t.Errorf("rows in view %q, want rows above the selected one", listed)
 	}
 }

@@ -27,7 +27,8 @@ the `revier list` table and exits.
   button shows the tag filter in force; see [Filter by tags](#filter-by-tags).
 - **The project list** is on the left. **The pane** on the right shows the
   project under the cursor.
-- **The footer** shows the keys for where the cursor is. An error replaces
+- **The footer** shows the keys for where the cursor is. Beside the pane, it
+  leaves out the target keys: the pane shows each target's key. An error replaces
   them until the next key press; the [logs screen](#screens) has the full
   error.
 
@@ -253,7 +254,9 @@ kitty, and GNOME with the Window Control extension. See
 [integrations/kitty.md](integrations/kitty.md) and
 [integrations/gnome.md](integrations/gnome.md).
 
-- The popup opens on the project of the window that had the focus.
+- The popup opens on the project of the window that had the focus. A raise
+  of the hidden popup does this too. When no project owns that window, the
+  popup shows the project it showed before.
 - To open it on one agent, pass `--agent` with the session the agent's
   conversation holds or the agent's address, for example
   `revier popup --agent shop:home:245`. The popup opens the agent list on
@@ -269,7 +272,12 @@ kitty, and GNOME with the Window Control extension. See
   As after Esc, the next raise opens on the project list with no query.
   It stays when you press a key, click, scroll or raise it again before the
   window comes up, so a question you started, such as a delete, waits for
-  your answer.
+  your answer. When the window comes up, the popup comes back in front of
+  it, so the keys you type next go to the popup.
+- A target key, such as Ctrl+Shift+O, pressed while the popup has the focus,
+  runs that target for the selected row: the project on the project list, or
+  the agent's project on the agent list. Under a screen or a question it does
+  nothing.
 - `revier setup install` keeps the popup on top and hides it when another
   window takes the focus; see
   [The popup's window](integrations/gnome.md#the-popups-window). That hide

@@ -146,3 +146,34 @@ func TestAPickThatIsNoOneLineIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// The project a raise was pressed over, and a target key pressed over the
+// popup, reach the surface whole.
+func TestTheFocusedProjectAndAGoReachTheSurfaceThatListens(t *testing.T) {
+	ln, path := listen(t)
+	if err := popupswitch.Focused(t.Context(), path, "my notes"); err != nil {
+		t.Fatalf("Focused: %v", err)
+	}
+	if got, err := await(t, ln); err != nil || got != (popupswitch.Press{Focused: "my notes"}) {
+		t.Errorf("Await = %+v, %v; want the focused project", got, err)
+	}
+	if err := popupswitch.Go(t.Context(), path, "editor"); err != nil {
+		t.Fatalf("Go: %v", err)
+	}
+	if got, err := await(t, ln); err != nil || got != (popupswitch.Press{Go: "editor"}) {
+		t.Errorf("Await = %+v, %v; want the go", got, err)
+	}
+}
+
+// An empty value, or one with a line break, is refused before it is sent.
+func TestAFocusedProjectOrAGoThatIsNoOneLineIsRefused(t *testing.T) {
+	_, path := listen(t)
+	for _, value := range []string{"", "demo\nswitch", "demo\r"} {
+		if err := popupswitch.Focused(t.Context(), path, value); err == nil {
+			t.Errorf("Focused(%q) returned no error", value)
+		}
+		if err := popupswitch.Go(t.Context(), path, value); err == nil {
+			t.Errorf("Go(%q) returned no error", value)
+		}
+	}
+}

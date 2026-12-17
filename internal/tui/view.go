@@ -737,7 +737,7 @@ func (m Model) footer() string {
 		return " " + m.keyLine(m.keys.helpForDialog(m.dialog, m.bodyScrolls()))
 	}
 	if m.agents.shown {
-		return " " + m.keyLine(m.agents.help(m.keys, !m.tagFilter.Empty()))
+		return " " + m.keyLine(m.agents.help(m.keys, !m.tagFilter.Empty(), m.agentsEsc()))
 	}
 	v, ok := m.selected()
 	if !ok {
@@ -756,7 +756,12 @@ func (m Model) footer() string {
 	row := m.focus != focusAgents || len(m.agentRows()) > 0
 	step := m.focus == focusTargets || len(v.Agents) > 0
 	keys := append(m.keys.helpFor(m.focus, row, step, m.escLeaves()), m.keys.actions...)
-	keys = append(keys, m.keys.targetHelp(m.targetKeysOf(v))...)
+	// The pane names each target's key on its row, so the footer names
+	// them only where no pane is on the screen: beside it they took the
+	// room the keys after them need.
+	if m.paneCols() == 0 {
+		keys = append(keys, m.keys.targetHelp(m.targetKeysOf(v))...)
+	}
 	// alt+t is offered only where it does something: a project with no target
 	// row has no Targets section to reach.
 	if len(m.targetRows()) > 0 {
@@ -771,7 +776,7 @@ func (m Model) footer() string {
 	// before the file keys, which a narrow footer cuts first.
 	if row && (m.focus != focusList || !m.surveyed || m.openHere(v)) {
 		keys = append(keys, m.keys.Close)
-		keys = append(keys, m.pauseShutdownHelp(v, row)...)
+		keys = append(keys, m.pauseShutdownHelp(row)...)
 	}
 	keys = append(keys, m.keys.Edit, m.keys.Delete, m.keys.Filter, m.keys.Quit)
 	return " " + m.keyLine(keys)
@@ -1047,13 +1052,14 @@ func elideDirs(s string, width int) (first, last string, ok bool) {
 
 // pauseShutdownHelp is the footer's pause and shutdown keys, named by what
 // they act on: the agent of an agent row, else the project under the cursor.
-func (m Model) pauseShutdownHelp(v revier.ProjectView, row bool) []key.Binding {
+// The project is named by the word alone, as the agent is: the cursor shows
+// which, and a long name cut the keys after it off the footer.
+func (m Model) pauseShutdownHelp(row bool) []key.Binding {
 	if m.focus == focusAgents {
 		if !row {
 			return nil
 		}
 		return []key.Binding{helpKey(pauseKey, "pause agent"), helpKey(shutdownBarKey, "close agent")}
 	}
-	name := string(v.Project.Name)
-	return []key.Binding{helpKey(pauseKey, "pause "+name), helpKey(shutdownBarKey, "shut down "+name)}
+	return []key.Binding{helpKey(pauseKey, "pause project"), helpKey(shutdownBarKey, "shut down project")}
 }

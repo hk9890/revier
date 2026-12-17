@@ -120,7 +120,7 @@ func TestAPickReachesTheOpenPopupBeforeItsRaise(t *testing.T) {
 		told := &picks{wm: wm}
 		c := &core.Core{Window: wm, SwitchPopup: sw.switchPopup, PickPopup: told.pickPopup}
 
-		ref, err := c.PopupOn(t.Context(), pick, popupArgv)
+		ref, err := c.PopupOn(t.Context(), pick, nil, popupArgv)
 		if err != nil || ref != open {
 			t.Fatalf("%s: PopupOn = %v, %v; want the open popup", name, ref, err)
 		}
@@ -144,7 +144,7 @@ func TestAPickNoSurfaceTookStillRaisesAndFails(t *testing.T) {
 		"no surface listens on": {Window: wm, PickPopup: refused.pickPopup},
 	} {
 		wm.Focuses = nil
-		ref, err := c.PopupOn(t.Context(), core.PopupPick{Project: "revier"}, popupArgv)
+		ref, err := c.PopupOn(t.Context(), core.PopupPick{Project: "revier"}, nil, popupArgv)
 		if err == nil || ref != open || !slices.Equal(wm.Focuses, []revier.TargetRef{open}) {
 			t.Errorf("%s: PopupOn = %v, %v, focuses %v; want the popup raised and an error", name, ref, err, wm.Focuses)
 		}
@@ -158,10 +158,96 @@ func TestAPickWithNoPopupOpenLaunchesIt(t *testing.T) {
 	wm.Workarea = 5120
 	told := &picks{wm: wm}
 	c := &core.Core{Window: wm, PickPopup: told.pickPopup}
-	if _, err := c.PopupOn(t.Context(), core.PopupPick{Agent: "57a21de0"}, popupArgv); err != nil {
+	if _, err := c.PopupOn(t.Context(), core.PopupPick{Agent: "57a21de0"}, nil, popupArgv); err != nil {
 		t.Fatalf("PopupOn: %v", err)
 	}
 	if len(wm.Opened) != 1 || len(told.told) != 0 {
 		t.Errorf("opened = %v, told = %v; want one launch and no socket told", wm.Opened, told.told)
+	}
+}
+
+// focusedTold stands for the popup's socket: it records each project the
+// popup was told to open on, with the focuses the window host had made by
+// then.
+type focusedTold struct {
+	told    []revier.ProjectName
+	focused []int
+	wm      *hosttest.Fake
+}
+
+func (f *focusedTold) focusedPopup(_ context.Context, project revier.ProjectName) error {
+	f.told = append(f.told, project)
+	f.focused = append(f.focused, len(f.wm.Focuses))
+	return nil
+}
+
+// A press that raises the hidden popup tells it, before the raise, the
+// project of the window the key was pressed over, so the popup opens on it
+// as a launch does. A popup on the screen keeps the user's cursor, a press
+// that picks opens on its pick, and a window of no project tells nothing.
+func TestARaiseOfTheHiddenPopupTellsItTheFocusedWindowsProject(t *testing.T) {
+	projects := []core.Project{prepared(t, project())}
+	for _, c := range []struct {
+		name      string
+		minimized bool
+		class     string
+		pick      core.PopupPick
+		want      []revier.ProjectName
+	}{
+		{"hidden, over the editor", true, "code", core.PopupPick{}, []revier.ProjectName{"revier"}},
+		{"on the screen", false, "code", core.PopupPick{}, nil},
+		{"over a window of no project", true, "firefox", core.PopupPick{}, nil},
+		{"a pick", true, "code", core.PopupPick{Project: "revier"}, nil},
+	} {
+		wm := hosttest.New("wm")
+		open := wm.AddInstance(revier.Instance{Title: "revier", Class: core.PopupClass, Minimized: c.minimized})
+		wm.SetFocus(wm.Add("main.go", c.class))
+		told := &focusedTold{wm: wm}
+		cc := &core.Core{Window: wm, FocusedPopup: told.focusedPopup, PickPopup: (&picks{wm: wm}).pickPopup}
+
+		if ref, err := cc.PopupOn(t.Context(), c.pick, projects, popupArgv); err != nil || ref != open {
+			t.Fatalf("%s: PopupOn = %v, %v; want the open popup", c.name, ref, err)
+		}
+		if !slices.Equal(told.told, c.want) {
+			t.Errorf("%s: told %v, want %v", c.name, told.told, c.want)
+		}
+		if len(told.focused) > 0 && told.focused[0] != 0 {
+			t.Errorf("%s: told after %d focuses, want before the raise", c.name, told.focused[0])
+		}
+	}
+}
+
+// A target key pressed over the focused popup, asked by the desktop's key,
+// is the popup's: no project owns the popup's window, and the project revier
+// focused last is not the one the user looks at. A command that did not ask
+// falls back to that one as before.
+func TestATargetKeyOverThePopupIsThePopups(t *testing.T) {
+	projects := []core.Project{prepared(t, project())}
+	wm := hosttest.New("wm")
+	wm.SetFocus(wm.Add("revier", core.PopupClass))
+	l := &hosttest.FakeLedger{}
+	l.Stored.Current = "revier"
+	c := &core.Core{Window: wm, Ledger: l}
+
+	if _, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true, Popup: true}); !errors.Is(err, core.ErrOverPopup) {
+		t.Errorf("ProjectFor(Popup) over the popup: err = %v, want ErrOverPopup", err)
+	}
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); err != nil || p.Name != "revier" {
+		t.Errorf("ProjectFor over the popup = %q, %v; want the last project", p.Name, err)
+	}
+}
+
+// GoInPopup tells the popup the target, and fails with no socket to tell.
+func TestGoInPopupTellsThePopupTheTarget(t *testing.T) {
+	var told []revier.TargetName
+	c := &core.Core{GoPopup: func(_ context.Context, target revier.TargetName) error {
+		told = append(told, target)
+		return nil
+	}}
+	if err := c.GoInPopup(t.Context(), "editor"); err != nil || !slices.Equal(told, []revier.TargetName{"editor"}) {
+		t.Errorf("GoInPopup = %v, told %v; want editor told", err, told)
+	}
+	if err := (&core.Core{}).GoInPopup(t.Context(), "editor"); !errors.Is(err, core.ErrNoPopupSocket) {
+		t.Errorf("GoInPopup with no socket = %v, want ErrNoPopupSocket", err)
 	}
 }

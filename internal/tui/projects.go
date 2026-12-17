@@ -628,6 +628,7 @@ func (m *Model) reload() {
 		if closed || !m.selectName(was.view.Project.Name) {
 			m.plist.Select(clampRow(at, len(m.plist.VisibleItems())))
 		}
+		m.shifted = m.shifted || m.plist.Index() != at
 	case m.start != "":
 		// Only a cursor that landed on the starting project is placed
 		// around it. A filter or an empty list leaves it on the first row,

@@ -199,6 +199,8 @@ type Model struct {
 	popup        bool                             // the surface is the popup: Esc or the desktop hides it, and the next press raises it
 	switchSocket net.Listener                     // the popup's socket, where the second press of the desktop's key arrives; nil for none
 	pick         popupPick                        // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
+	raisedOver   revier.ProjectName               // the project of the window the key that raises the hidden popup was pressed over, until the raise opens on it
+	shifted      bool                             // a reload moved the cursor's row; the next body sync places the list around it if the row left the view
 	endHung      func()                           // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
 	curtain      curtainArgv                      // the launch of a curtain a full shutdown or a restore runs under; nil for none
 	curtainLift  time.Duration                    // how long the curtains show a walk that went well; a test shortens it
@@ -578,6 +580,18 @@ func (m Model) hide(went bool) tea.Cmd {
 	}
 }
 
+// raiseAgain brings the popup back to the front over the window a go
+// brought up after the user came back to the popup.
+func (m Model) raiseAgain() tea.Cmd {
+	c := m.core
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = c.RaisePopup(ctx)
+		return nil
+	}
+}
+
 // takesHide reports a popup that takes a hide by the desktop as Esc's: one
 // in a state Esc hides from, which the surface has not hidden itself. A popup
 // that asks a question or shows a screen does not, as Esc's raise would drop
@@ -653,6 +667,19 @@ func (m Model) escLeaves() string {
 		return ""
 	}
 	if m.popup {
+		return "hide"
+	}
+	return "quit"
+}
+
+// agentsEsc is what Esc does on the agent list, in the footer's one word: it
+// turns the top line back or clears the query first, then hides the popup or
+// quits.
+func (m Model) agentsEsc() string {
+	switch {
+	case m.barTurned() || m.agents.filter != "":
+		return "clear"
+	case m.popup:
 		return "hide"
 	}
 	return "quit"
@@ -1109,6 +1136,21 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.placing = m.selectName(msg.name)
 		}
 		return m, nil
+	case focusedMsg:
+		// A press is about to raise the hidden popup: the raise opens on the
+		// project of the window the key was pressed over. One that comes once
+		// the popup is up again is late, and the cursor stays the user's.
+		if m.hidden || m.blurred {
+			m.raisedOver = msg.project
+		}
+		return m, m.awaitSwitch()
+	case goMsg:
+		// A target key the desktop took over the popup is a press of the
+		// user's, as the key on the surface is.
+		m.errands++
+		m.pick = popupPick{}
+		next, cmd := m.goPressed(msg.target)
+		return next, tea.Batch(cmd, m.awaitSwitch())
 	case pickMsg:
 		// A pick replaces any pick before it. A popup on the screen shows it
 		// at once, or once a survey holds it; a hidden one at its raise. The
@@ -1144,6 +1186,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.popup && m.core.TakePopupHidden() && m.takesHide() {
 			m.hiddenByDesktop()
 		}
+		over := m.raisedOver
+		m.raisedOver = ""
 		refocused := m.blurred
 		m.blurred = false
 		m.look++
@@ -1153,7 +1197,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// before. A chain still running while hidden goes on by itself.
 		if m.hidden {
 			// The surface opens on the projects, a raise included: the press
-			// that raises it is the one that opened it. A press that picked
+			// that raises it is the one that opened it, on the project of the
+			// window it was pressed over. A press that picked
 			// an agent or a project opens on it, below (takePick). A
 			// delete, or a close a del planned, still asked from before the
 			// hide is not asked again, nor once a plan still out lands.
@@ -1173,6 +1218,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !m.surveying {
 				m.chain++
 				m.idle = true
+			}
+			if _, ok := m.project(over); ok && m.pick.IsZero() {
+				m.openOn(over)
 			}
 			// A pick the press told the popup before the raise is shown over
 			// what the raise cleared.
@@ -1257,9 +1305,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// with the popup: it leaves the screen, and with it the refresh. A
 		// failure stays on the screen to be read, and a raise, a press, a click
 		// or a wheel turn since the go is the user's next errand: a delete
-		// asked after it keeps the popup up to be answered.
-		if msg.went && msg.err == nil && m.popup && !m.hidden && msg.errands == m.errands {
-			return m, m.hide(true)
+		// asked after it keeps the popup up to be answered. The window the go
+		// brought up took the focus from that errand, so the popup is raised
+		// over it again, and the keys typed next reach the popup.
+		if msg.went && msg.err == nil && m.popup && !m.hidden {
+			if msg.errands == m.errands {
+				return m, m.hide(true)
+			}
+			return m, m.raiseAgain()
 		}
 		return m, nil
 	case askedMsg:

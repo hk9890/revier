@@ -17,6 +17,13 @@ import (
 // has its own exit status, and `go --picker` opens the popup instead.
 var ErrNoProject = errors.New("no project for this directory, for the focused window, and none remembered")
 
+// ErrOverPopup is the normal outcome of a target key pressed over the focused
+// popup, for a press that asked (Ask.Popup): no project owns the popup's
+// window, and the target is the popup's to run for the row under its cursor
+// (GoInPopup). Without it, the press would fall back to the project revier
+// focused last, which is not the one the user looks at.
+var ErrOverPopup = errors.New("the focused window is the popup")
+
 // Ask is what a command knows when it asks which project it acts on.
 type Ask struct {
 	// Name is the project named by the user, and when set the only step.
@@ -27,6 +34,9 @@ type Ask struct {
 	// Away lets a command go on past Dir: to the project of the focused
 	// window, then to the project revier focused last.
 	Away bool
+	// Popup ends the steps at the focused window when that window is the
+	// popup, with ErrOverPopup: a target key the desktop took over the popup.
+	Popup bool
 }
 
 // ProjectFor decides which project a command acts on, in the order a user
@@ -45,7 +55,9 @@ type Ask struct {
 // lists every host, which is why the TUI asks after its first frame.
 //
 // The step that picks the project logs "resolve" at Info with project and
-// by: flag, directory (with dir), focused window or last project. A focused
+// by: flag, directory (with dir), focused window or last project. With
+// Popup, a focused popup ends the steps with ErrOverPopup and writes no
+// "resolve" line. A focused
 // window that cannot be read, or whose host cannot list, logs a WARN
 // "resolve: focused window" with err, and the last project is tried next.
 // No project found writes no "resolve" line.
@@ -70,12 +82,18 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 		}
 		return Project{}, noProjectAt(ask.Dir)
 	}
-	p, ok, err := c.ProjectOfFocused(ctx, projects)
+	inst, focused, err := c.focusedInstance(ctx)
 	if err != nil {
 		slog.Warn("resolve: focused window", "err", err)
-	} else if ok {
-		slog.Info("resolve", "project", p.Name, "by", "focused window")
-		return p, nil
+	}
+	if focused && ask.Popup && c.isPopup(inst) {
+		return Project{}, ErrOverPopup
+	}
+	if focused {
+		if p, ok := c.projectOf(projects, inst); ok {
+			slog.Info("resolve", "project", p.Name, "by", "focused window")
+			return p, nil
+		}
 	}
 	if current := c.state().Current; current != "" {
 		if p, ok := ProjectNamed(projects, current); ok {

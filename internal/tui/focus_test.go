@@ -316,12 +316,27 @@ func TestAGoFromThePopupHidesIt(t *testing.T) {
 	}
 }
 
+// raisedAgain fails the test unless cmd, what a go that landed past the
+// user's next errand answered with, raises the popup over the window the go
+// brought up and hides nothing.
+func raisedAgain(t *testing.T, wm *hosttest.Fake, popup revier.TargetRef, cmd tea.Cmd) {
+	t.Helper()
+	if cmd == nil {
+		t.Fatal("a go that landed past the next errand answered with no command, want the popup raised again")
+	}
+	runAll(cmd)
+	if n := len(wm.Focuses); n == 0 || wm.Focuses[n-1] != popup || len(wm.Hidden) != 0 {
+		t.Errorf("focuses = %v, hidden = %v; want the popup raised last and nothing hidden", wm.Focuses, wm.Hidden)
+	}
+}
+
 // A go that lands after the popup hid and was raised again leaves it on the
 // screen, with no press since its own: the user raised it for the next
-// errand.
+// errand. The window the go brought up took the focus, so the popup is
+// raised over it again, and what the user types next reaches the popup.
 func TestALateGoDoesNotHideAPopupRaisedSinceThePress(t *testing.T) {
 	_, wm, c, projects := world(t, 2)
-	wm.Add("revier", core.PopupClass)
+	popup := wm.Add("revier", core.PopupClass)
 	m := popupOf(c, projects, stateWith(t, nil))
 	m = survey(m)
 	m, _ = press(m, "alt+t")
@@ -332,16 +347,17 @@ func TestALateGoDoesNotHideAPopupRaisedSinceThePress(t *testing.T) {
 	}
 	m = m.Raised()
 
-	if _, cmd := deliver(m, slow); cmd != nil {
-		t.Error("a go that landed past the raise answered with a command, want none: the popup stays")
-	}
+	_, cmd := deliver(m, slow)
+	raisedAgain(t, wm, popup, cmd)
 }
 
-// A go that lands after the next press leaves the popup on the screen: the
-// press began the user's next errand, such as a delete still to be answered.
+// A go that lands after the next press leaves the popup on the screen, in
+// front: the press began the user's next errand, such as a delete still to
+// be answered.
 func TestALateGoDoesNotHideAPopupPressedSinceThePress(t *testing.T) {
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
-	c.Window.(*hosttest.Fake).Add("revier", core.PopupClass)
+	wm := hosttest.New("wm")
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
+	popup := wm.Add("revier", core.PopupClass)
 	projects, _ := onDisk(t, []string{"alpha", "beta"}, nil, nil)
 	m := popupOf(c, projects, stateWith(t, nil))
 	m = survey(m)
@@ -352,16 +368,15 @@ func TestALateGoDoesNotHideAPopupPressedSinceThePress(t *testing.T) {
 	m, _ = press(m, "alt+d")
 
 	m, cmd := deliver(m, slow)
-	if cmd != nil {
-		t.Error("a go that landed past a press answered with a command, want none: the popup stays")
-	}
+	raisedAgain(t, wm, popup, cmd)
 	if f := footer(m); !strings.Contains(f, "delete alpha?") {
 		t.Errorf("footer = %q, want the delete question still asked", f)
 	}
 }
 
 // A go that lands after a wheel turn, or after the trigger key brought the
-// popup still on the screen back to the front, leaves the popup there.
+// popup still on the screen back to the front, leaves the popup there, in
+// front.
 func TestALateGoDoesNotHideAPopupScrolledOrRefocusedSinceThePress(t *testing.T) {
 	for name, since := range map[string]tea.Msg{
 		"wheel": tea.MouseWheelMsg{X: 2, Y: 4, Button: tea.MouseWheelDown},
@@ -369,7 +384,7 @@ func TestALateGoDoesNotHideAPopupScrolledOrRefocusedSinceThePress(t *testing.T) 
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, wm, c, projects := world(t, 2)
-			wm.Add("revier", core.PopupClass)
+			popup := wm.Add("revier", core.PopupClass)
 			m := popupOf(c, projects, stateWith(t, nil))
 			m = survey(m)
 			m, slow := press(m, "enter")
@@ -378,9 +393,8 @@ func TestALateGoDoesNotHideAPopupScrolledOrRefocusedSinceThePress(t *testing.T) 
 			}
 			m, _ = update(m, tea.BlurMsg{})
 			m, _ = update(m, since)
-			if _, cmd := deliver(m, slow); cmd != nil {
-				t.Error("a go that landed past it answered with a command, want none: the popup stays")
-			}
+			_, cmd := deliver(m, slow)
+			raisedAgain(t, wm, popup, cmd)
 		})
 	}
 }

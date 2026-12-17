@@ -936,10 +936,11 @@ func (al *agentList) totals() map[revier.Status]int {
 
 // help is the footer on the agent list. An empty list has no agent for
 // enter, del, the pause or the close to act on; where the tag filter is why
-// it is empty, the key that changes it stays.
-func (al *agentList) help(k keyMap, filtered bool) []key.Binding {
+// it is empty, the key that changes it stays. esc is what Esc does now, in
+// one word (Model.agentsEsc).
+func (al *agentList) help(k keyMap, filtered bool, esc string) []key.Binding {
 	if len(al.list.VisibleItems()) == 0 {
-		keys := []key.Binding{helpKey("esc", "clear/quit")}
+		keys := []key.Binding{helpKey("esc", esc)}
 		if filtered {
 			keys = append(keys, k.Filter)
 		}
@@ -947,7 +948,7 @@ func (al *agentList) help(k keyMap, filtered bool) []key.Binding {
 	}
 	return []key.Binding{
 		helpKey("enter", "go to agent"),
-		helpKey("esc", "clear/quit"),
+		helpKey("esc", esc),
 		k.Close,
 		helpKey(pauseKey, "pause agent"),
 		helpKey(shutdownBarKey, "close agent"),
