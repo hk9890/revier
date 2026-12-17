@@ -357,7 +357,13 @@ func (m Model) pauseHelp() []key.Binding {
 	if m.pause.row == pauseCancelRow {
 		enter = "back"
 	}
-	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", enter)}
+	// A plan that asks no agent locks the cursor on Cancel: there is
+	// nothing to choose.
+	var keys []key.Binding
+	if m.pauseOffered() {
+		keys = append(keys, helpKey("↑↓", "choose"))
+	}
+	keys = append(keys, helpKey("enter", enter))
 	if m.bodyScrolls() {
 		keys = append(keys, helpKey("pgup/pgdown", "scroll"))
 	}

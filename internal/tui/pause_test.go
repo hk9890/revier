@@ -130,8 +130,8 @@ func TestThePausePlanSaysWhyItSkipsAnAgent(t *testing.T) {
 }
 
 // A plan that asks no agent offers no pause: the cursor starts on Cancel and
-// ↑ does not leave it, so the footer offers no pause and Enter goes back
-// with nothing typed.
+// ↑ does not leave it, so the footer offers no pause and no choice, and Enter
+// goes back with nothing typed.
 func TestAPlanThatAsksNoAgentStartsOnCancel(t *testing.T) {
 	m, rt := pauseWorld(t)
 	rt.Retitle("1", "agent idle")
@@ -141,8 +141,8 @@ func TestAPlanThatAsksNoAgentStartsOnCancel(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "nothing to ask") {
 		t.Errorf("screen = %q, want nothing to ask", s)
 	}
-	if f := footer(m); strings.Contains(f, "enter pause") || !strings.Contains(f, "enter back") {
-		t.Errorf("footer = %q, want Enter to go back and no pause offered", f)
+	if f := footer(m); strings.Contains(f, "enter pause") || strings.Contains(f, "choose") || !strings.Contains(f, "enter back") {
+		t.Errorf("footer = %q, want Enter to go back and no pause or choice offered", f)
 	}
 	m, _ = press(m, "enter")
 	if len(rt.Sent) != 0 || strings.Contains(screen(m), "Pause demo?") {
