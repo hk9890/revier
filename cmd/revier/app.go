@@ -169,8 +169,10 @@ func warnProblems(cfg *config.Config, projects []core.Project) {
 	}
 }
 
+// project is the project the user named, by its name or, for a link, by
+// the name@host a listing shows.
 func (a *app) project(name revier.ProjectName) (core.Project, bool) {
-	return core.ProjectNamed(a.projects, name)
+	return core.ProjectCalled(a.projects, name)
 }
 
 // resolveProject is the project a command acts on: the one -p names, else

@@ -528,3 +528,17 @@ func ProjectNamed(projects []Project, name revier.ProjectName) (Project, bool) {
 	}
 	return Project{}, false
 }
+
+// ProjectCalled is the project a user named: the project of that name, else
+// the link whose label a listing shows is that name, as far@buildbox.
+func ProjectCalled(projects []Project, name revier.ProjectName) (Project, bool) {
+	if p, ok := ProjectNamed(projects, name); ok {
+		return p, true
+	}
+	for _, p := range projects {
+		if p.Remote != nil && p.Label() == string(name) {
+			return p, true
+		}
+	}
+	return Project{}, false
+}

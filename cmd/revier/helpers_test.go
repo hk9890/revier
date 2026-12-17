@@ -437,3 +437,16 @@ func appendFile(t *testing.T, project, text string) {
 // testPoll is how often the core of shellTab and pauseDesktop reads an agent
 // again.
 const testPoll = 10 * time.Millisecond
+
+// hostWith is an app whose only host, buildbox, has the named projects.
+func hostWith(t *testing.T, names ...string) (*app, *hosttest.FakeRemote) {
+	t.Helper()
+	var views []revier.ProjectView
+	for _, n := range names {
+		views = append(views, revier.ProjectView{Project: revier.Project{Name: revier.ProjectName(n), Path: "/home/user/dev/" + n}, PathExists: true})
+	}
+	remote := hosttest.NewRemote("buildbox", views...)
+	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), NewRemote: func(string) revier.Remote { return remote }}
+	a := withState(t, &app{cfg: &config.Config{}, cfgRoot: t.TempDir(), stateRoot: t.TempDir(), core: c}, &state.State{})
+	return a, remote
+}

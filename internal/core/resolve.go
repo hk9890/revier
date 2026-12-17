@@ -26,7 +26,8 @@ var ErrOverPopup = errors.New("the focused window is the popup")
 
 // Ask is what a command knows when it asks which project it acts on.
 type Ask struct {
-	// Name is the project named by the user, and when set the only step.
+	// Name is the project named by the user, by its name or by a link's
+	// name@host (ProjectCalled), and when set the only step.
 	Name revier.ProjectName
 	// Dir is a directory on this machine: the project is the one whose path
 	// holds it. The caller reads it, so the core reads no working directory.
@@ -63,7 +64,7 @@ type Ask struct {
 // No project found writes no "resolve" line.
 func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Project, error) {
 	if ask.Name != "" {
-		p, ok := ProjectNamed(projects, ask.Name)
+		p, ok := ProjectCalled(projects, ask.Name)
 		if !ok {
 			return Project{}, fmt.Errorf("no project named %q", ask.Name)
 		}

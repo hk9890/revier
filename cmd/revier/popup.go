@@ -36,6 +36,9 @@ func popupPick(a *app, args []string) (core.PopupPick, error) {
 		return core.PopupPick{}, errors.New(usage)
 	}
 	pick := core.PopupPick{Agent: agent, Project: revier.ProjectName(*project)}
+	if p, ok := a.project(pick.Project); ok {
+		pick.Project = p.Name
+	}
 	if err := core.CheckPick(a.projects, pick); err != nil {
 		return core.PopupPick{}, fmt.Errorf("popup: %w", err)
 	}

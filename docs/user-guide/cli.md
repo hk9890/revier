@@ -8,6 +8,9 @@ in full.
 
 - `-p <name>` names the project. Without it, revier finds the project as
   [Concepts](concepts.md#project) says.
+- A command that takes a project's name also takes a link by the
+  `<name>@<host>` that `revier list` shows, for example
+  `revier open far@buildbox`.
 - An agent is named by its [address](agents.md#drive-an-agent-from-a-script).
 - Put `--` before text that starts with a dash:
   `revier agent prompt demo -- "-v is the flag"`.

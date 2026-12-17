@@ -61,10 +61,11 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	}
 	var only revier.ProjectName
 	if len(pos) == 1 {
-		only = revier.ProjectName(pos[0])
-		if _, ok := a.project(only); !ok {
-			return fmt.Errorf("no project named %q", only)
+		p, ok := a.project(revier.ProjectName(pos[0]))
+		if !ok {
+			return fmt.Errorf("no project named %q", pos[0])
 		}
+		only = p.Name
 	}
 	scope := core.ShutdownAll
 	switch {

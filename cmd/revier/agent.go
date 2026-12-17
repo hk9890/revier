@@ -392,8 +392,8 @@ func cmdAgentFocus(out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	name, _, _ := strings.Cut(address, ":")
-	err = a.core.FocusAgent(ctx, revier.ProjectName(name), revier.AgentView{Ref: ag.Ref, Panel: ag.Panel.ID, State: ag.State})
+	p, _, _ := a.addressed(address)
+	err = a.core.FocusAgent(ctx, p.Name, revier.AgentView{Ref: ag.Ref, Panel: ag.Panel.ID, State: ag.State})
 	// Logs "agent focus" with address, ref and panel, and err when the focus
 	// failed. An address a.agent cannot resolve returns before it and logs no
 	// line here.

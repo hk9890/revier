@@ -54,6 +54,26 @@ func TestAFailedOpenNamesTheFileOnlyWhenItCreatedIt(t *testing.T) {
 	}
 }
 
+// A link is opened by the name@host a listing shows it by, as by its name:
+// the label is no new project to create.
+func TestOpenTakesTheLabelALinkIsListedBy(t *testing.T) {
+	testenv.NoTools(t)
+	a, _ := hostWith(t, "far")
+	a.out = io.Discard
+	a.projects = []core.Project{remoteProject(t)}
+	rt := a.core.Runtime.(*hosttest.FakeRuntime)
+
+	if err := cmdOpen(t.Context(), a, []string{"far@buildbox"}); err != nil {
+		t.Fatalf("open far@buildbox: %v", err)
+	}
+	if len(rt.Opened) == 0 {
+		t.Error("open far@buildbox opened nothing, want the link's workspace")
+	}
+	if entries, _ := os.ReadDir(config.ProjectsDir(a.cfgRoot)); len(entries) != 0 {
+		t.Errorf("project files = %v, want none created", entries)
+	}
+}
+
 // openAttach runs `revier open demo --attach` against rt, with the exec
 // recorded instead of done, and returns the argv exec'd.
 func openAttach(t *testing.T, rt attachingRuntime) []string {
