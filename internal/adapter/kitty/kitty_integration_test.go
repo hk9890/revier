@@ -972,6 +972,20 @@ func TestFocusPanelFocusesThatWindow(t *testing.T) {
 	}
 }
 
+// A tab is focused by a window it holds, so kitty lands on the window it
+// keeps current in that tab.
+func TestFocusTabFocusesTheTabOfThatWindow(t *testing.T) {
+	h, rec := host(t, "unix:@kitty-4000")
+	if err := h.FocusTab(context.Background(), revier.TargetRef{Host: "kitty", ID: "@kitty-4001/2"}, "7"); err != nil {
+		t.Fatalf("FocusTab: %v", err)
+	}
+	calls := rec.all()
+	want := "focus-tab --match window_id:7"
+	if len(calls) != 1 || strings.Join(calls[0].args, " ") != want || calls[0].socket != "unix:@kitty-4001" {
+		t.Errorf("calls = %+v, want one %q on the instance's own socket", calls, want)
+	}
+}
+
 func TestFocusedPanelIsTheActiveWindow(t *testing.T) {
 	h, _ := host(t, "unix:@kitty-4000")
 	panel, err := h.FocusedPanel(context.Background(), revier.TargetRef{Host: "kitty", ID: "@kitty-4000/2"})

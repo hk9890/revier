@@ -355,8 +355,9 @@ func ownPanel(in revier.Instance) (revier.PanelID, bool) {
 //
 // Toggle-back holds as for a window: when the OS window has focus and any
 // panel of the tab is current in it, the press goes home. Home that is the
-// same instance is reached by making its own first panel current, because
-// focusing the instance alone would leave the tab where it is.
+// same instance is reached by making its own tab current, on the panel last
+// current in it, because focusing the instance alone would leave the tab
+// where it is.
 //
 // A tab the listing holds can end before its focus. Its panel is then gone from
 // the instance, and the press is made once more: the listing it reads holds the
@@ -484,7 +485,14 @@ func (c *Core) goTabOnce(ctx context.Context, p Project, i int, bound Bindings, 
 			return Result{}, err
 		}
 	}
-	if err := opener.FocusPanel(ctx, in.Ref, tab); err != nil {
+	// A tab that was there before this press is made current as the person
+	// left it, on the panel last current in it where the view keeps that;
+	// one that opened now lands on its first panel.
+	focus := opener.FocusPanel
+	if open && !opened {
+		focus = opener.FocusTab
+	}
+	if err := focus(ctx, in.Ref, tab); err != nil {
 		if !open && ended(ctx, c.Runtime, in.Ref, tab, real.PanelSpecs()) {
 			return failed, fmt.Errorf("%s: open tab %s: %w", c.Runtime.Name(), t.Name, panelstart.ExitedAtOnce(real.PanelSpecs()[0]))
 		}
@@ -558,12 +566,13 @@ func inTab(resumes []Resume) []AgentOutcome {
 }
 
 // goHomeFromTab is the second press on a tab. A home that holds the tab gets
-// its own first panel back; any other home is an ordinary goTo.
+// its own tab back, on the panel last current in it; any other home is an
+// ordinary goTo.
 func (c *Core) goHomeFromTab(ctx context.Context, p Project, snap snapshot, in revier.Instance, bound Bindings, opener panelOpener) (Result, error) {
 	home, _ := p.Home()
 	if c.holds(snap, p, home.Name, bound, in) {
 		if panel, ok := ownPanel(in); ok {
-			if err := opener.FocusPanel(ctx, in.Ref, panel); err != nil {
+			if err := opener.FocusTab(ctx, in.Ref, panel); err != nil {
 				return Result{}, fmt.Errorf("%s: focus %s: %w", c.Runtime.Name(), home.Name, err)
 			}
 			return Result{Target: home.Name, Ref: in.Ref}, nil

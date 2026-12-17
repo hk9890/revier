@@ -18,6 +18,9 @@ A press of the key of a window or runtime target does one of three things:
 
 A press on the home target itself only raises it.
 
+A raise of a tab lands on the panel you left it on. A tab that opens lands on
+its first panel.
+
 A press on an open tab that lost a panel it declares raises the tab and does
 not bring the panel back, because you may have closed it on purpose. To get the
 panel back, close the tab and press again.

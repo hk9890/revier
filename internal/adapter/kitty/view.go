@@ -428,6 +428,19 @@ func (v *View) FocusPanel(ctx context.Context, ref revier.TargetRef, panel revie
 	return err
 }
 
+// FocusTab makes the tab whose kitty window shows the panel current, on the
+// window kitty keeps current in that tab. The OS window is raised by the
+// core.
+func (v *View) FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
+	at, _ := v.windowsOf(ctx, ref)
+	win, ok := at.panels[panel]
+	if !ok {
+		return fmt.Errorf("kitty: panel %s of %s: %w", panel, ref.ID, errNotShown)
+	}
+	_, err := v.kitty.kitten(ctx, at.socket, "focus-tab", "--match", "window_id:"+strconv.Itoa(win))
+	return err
+}
+
 // FocusedPanel reports the panel that the current kitty window of the
 // instance's OS window shows.
 func (v *View) FocusedPanel(ctx context.Context, ref revier.TargetRef) (revier.PanelID, error) {

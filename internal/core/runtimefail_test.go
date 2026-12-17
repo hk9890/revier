@@ -292,6 +292,12 @@ func (e endingTab) FocusPanel(ctx context.Context, ref revier.TargetRef, panel r
 	return errPaneGone
 }
 
+// FocusTab ends the panel as FocusPanel does: the tab's command ends at its
+// focus however the tab is made current.
+func (e endingTab) FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
+	return e.FocusPanel(ctx, ref, panel)
+}
+
 // A tab whose command exited before its focus is reported as a command that
 // exited, under the tab's opening: the focus failure names neither the panel
 // nor its command.
@@ -334,6 +340,12 @@ func (e endedOnce) FocusPanel(ctx context.Context, ref revier.TargetRef, panel r
 		return errPaneGone
 	}
 	return e.FakeRuntime.FocusPanel(ctx, ref, panel)
+}
+
+// FocusTab ends panel "2" as FocusPanel does, and makes any other panel
+// current itself.
+func (e endedOnce) FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
+	return e.FocusPanel(ctx, ref, panel)
 }
 
 // A tab the listing holds and that ends before its focus is opened again by

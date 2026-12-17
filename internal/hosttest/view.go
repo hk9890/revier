@@ -139,6 +139,27 @@ func (v *FakeView) FocusPanel(_ context.Context, ref revier.TargetRef, panel rev
 	return nil
 }
 
+// FocusTab makes current the panel that had the focus last in the tab that
+// holds panel, or panel itself when none of that tab had it, as kitty's tab
+// focus does.
+func (v *FakeView) FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
+	v.mu.Lock()
+	landed, shown := panel, v.windows[ref.ID]
+	tabOf := func(id revier.PanelID) string {
+		if i := slices.IndexFunc(shown, func(p revier.Panel) bool { return p.ID == id }); i >= 0 {
+			return shown[i].Tab
+		}
+		return ""
+	}
+	if tab := tabOf(panel); tab != "" {
+		if i := slices.IndexFunc(v.recall[ref.ID], func(p revier.PanelID) bool { return tabOf(p) == tab }); i >= 0 {
+			landed = v.recall[ref.ID][i]
+		}
+	}
+	v.mu.Unlock()
+	return v.FocusPanel(ctx, ref, landed)
+}
+
 // Click makes a panel its window shows current, as a person does by a click
 // or a key of the view's own, which no call of the core sees.
 func (v *FakeView) Click(ref revier.TargetRef, panel revier.PanelID) {

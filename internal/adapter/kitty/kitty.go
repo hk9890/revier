@@ -1066,6 +1066,18 @@ func (h *Host) FocusPanel(ctx context.Context, ref revier.TargetRef, panel revie
 	return err
 }
 
+// FocusTab makes the tab that holds the kitty window current, on the window
+// kitty keeps current in that tab. Under GNOME on Wayland this does not raise
+// the OS window; the core raises it.
+func (h *Host) FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
+	socket, _, err := parseRef(ref.ID)
+	if err != nil {
+		return err
+	}
+	_, err = h.kitten(ctx, socket, "focus-tab", "--match", "window_id:"+panel.String())
+	return err
+}
+
 // FocusedPanel reports the window current in the OS window: the active window
 // of its active tab.
 func (h *Host) FocusedPanel(ctx context.Context, ref revier.TargetRef) (revier.PanelID, error) {

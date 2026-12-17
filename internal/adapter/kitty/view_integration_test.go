@@ -245,6 +245,12 @@ func TestTheViewMapsHcRefsAndKittyWindowsBothWays(t *testing.T) {
 	if err := v.FocusPanel(ctx, demo.Ref, "t9"); err == nil {
 		t.Error("FocusPanel of a terminal no window shows passed")
 	}
+	if err := v.FocusTab(ctx, demo.Ref, "t3"); err != nil {
+		t.Fatalf("FocusTab: %v", err)
+	}
+	if last := rec.all()[len(rec.all())-1]; strings.Join(last.args, " ") != "focus-tab --match window_id:4" {
+		t.Errorf("last call = %q, want the tab of window 4, which shows t3", last.args)
+	}
 }
 
 // A key passes the kitty window id; the view maps it to the hc terminal that
