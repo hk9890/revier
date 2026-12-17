@@ -67,7 +67,10 @@ install` again after you change a terminal key in `config.toml`. `revier setup
 status` shows each key, and `revier setup uninstall` removes both again. If
 nothing else is left in `kitty.conf`, uninstall removes the file too, or
 leaves it empty when `kitty.conf` itself is a link. When `revier.conf` is a
-link, uninstall removes the link and keeps the file it points at.
+link, uninstall removes the link and keeps the file it points at. A later
+`revier setup install` writes a plain `revier.conf` where the link was, so
+link a `revier.conf` you keep in a dotfiles repository again, for example
+with `stow --restow`.
 
 - revier writes through links, so a `kitty.conf` in a dotfiles repository
   stays a link.
