@@ -311,8 +311,8 @@ func tabOfPanel(in revier.Instance, panel revier.PanelID) string {
 }
 
 // ownTab reports whether the panel sits in the workspace's own tab, the one
-// that holds ownPanel. A tab the workspace opened beside it - the agent and
-// shell of `revier agent new` - is not it, and closes whole; an instance that
+// that holds ownPanel. A tab beside it - another tab the workspace declares,
+// or the agent and shell of `revier agent new` - is not it; an instance that
 // lists its panels in no tab has only its own.
 //
 // known says whether the instance names its own panel at all. It does not

@@ -37,7 +37,7 @@ in full.
 | `revier agent read` | Print an agent's last reply, or its screen. |
 | `revier agent send-keys` | Type keys into an agent, such as `esc` or `enter`. |
 | `revier agent focus` | Go to an agent's tab. |
-| `revier agent close` | End one agent: close its tab, or in the workspace's own tab its panel alone. |
+| `revier agent close` | End one agent: close the tab `agent new` opened, or in a declared tab its panel alone. |
 | `revier session save` / `restore` / `list` | Record the open projects, open them again, list the saves. See [Save and restore sessions](projects.md#save-and-restore-sessions). |
 | `revier pause` | Ask the working agents here, of one project or one agent, once, to finish their step and stop. See [Pause agents](projects.md#pause-agents). |
 | `revier shutdown` | Save the session, then close what runs in the terminal; windows stay open. See [Shut everything down](projects.md#shut-everything-down). |
