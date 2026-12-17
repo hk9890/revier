@@ -1194,7 +1194,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.chain++
 			m.idle = true
 		}
-		return m, m.reloadAssisted()
+		// A pick that came while the focus was away is shown now.
+		return m, tea.Batch(m.reloadAssisted(), m.takePick())
 	case reloadedMsg:
 		// The statuses run on whatever was read last: a failed read keeps
 		// the old ones running, as it keeps the old list.

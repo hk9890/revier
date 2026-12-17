@@ -39,6 +39,7 @@ func TestCheckPickRefusesWhatCanNameNothing(t *testing.T) {
 		{Agent: "revier://agent/57a21de0"},
 		{Agent: strings.Repeat("a", 257)},
 		{Agent: "revier:home:245", Project: "revier"},
+		{Agent: "revier:home:9\x1b]52;c;aGk=\a"},
 	} {
 		if err := core.CheckPick(projects, pick); err == nil {
 			t.Errorf("CheckPick(%+v) = nil, want a refusal", pick)

@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/popupswitch"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -32,6 +33,9 @@ type pickMsg struct{ pick core.PopupPick }
 // agent a launch of the popup was asked for.
 func (m Model) WithPick(pick core.PopupPick) Model {
 	m.pick = popupPick{PopupPick: pick, at: m.now()}
+	// The linked hosts are asked again at the next survey, as after a press:
+	// an agent picked there may have started since their last answer.
+	m.askAgain()
 	return m
 }
 
@@ -44,12 +48,15 @@ func socketMsg(press popupswitch.Press) tea.Msg {
 }
 
 // takePick shows what the pending pick names, once the surface is on the
-// screen and holds it, and drops the pick then. An agent no survey since the
-// pick holds, once every linked host has answered, and a project the files
-// read since do not name, end it with an error the footer says. A popup
-// still hidden waits for its raise, which clears what Esc clears first.
+// screen with the focus and holds it, and drops the pick then. An agent no
+// survey since the pick holds, once every linked host has answered a round
+// asked since, and a project the files read since do not name, end it with
+// an error the footer says. A popup still hidden waits for its raise, which
+// clears what Esc clears first; so does one without the focus, which the
+// desktop may have hidden while it says nothing yet, and which the press
+// focuses next.
 func (m *Model) takePick() tea.Cmd {
-	if m.pick.IsZero() || m.hidden {
+	if m.pick.IsZero() || m.hidden || m.blurred {
 		return nil
 	}
 	if m.pick.Project != "" {
@@ -68,12 +75,13 @@ func (m *Model) takeProjectPick() tea.Cmd {
 			// read of them: it reads them again, and tries once more.
 			return m.reloadFiles()
 		}
-		return m.endPick(fmt.Errorf("no project named %q", name))
+		return m.endPick(fmt.Errorf("no project named %q", plain.Line(string(name))))
 	}
 	m.clearForRaise()
 	m.agents.shown, m.agents.keep = false, nil
 	m.keepListed(name)
-	m.onTop = false
+	// The start too: the first survey after a launch puts the cursor on it.
+	m.start, m.onTop = name, false
 	m.reload()
 	m.placing = m.selectName(name)
 	return m.endPick(nil)
@@ -92,9 +100,8 @@ func (m *Model) takeAgentPick() tea.Cmd {
 		}
 	}
 	if len(keys) == 0 {
-		waiting := slices.ContainsFunc(m.views, func(v revier.ProjectView) bool { return !m.answered(v) })
-		if m.pick.surveyed && !waiting {
-			return m.endPick(fmt.Errorf("no agent holds %s", m.pick.Agent))
+		if m.pick.surveyed && m.hostsAnsweredSince(m.pick.at) {
+			return m.endPick(fmt.Errorf("no agent holds %s", plain.Line(m.pick.Agent)))
 		}
 		return nil
 	}
@@ -117,6 +124,19 @@ func (m *Model) takeAgentPick() tea.Cmd {
 	m.agents.place = true
 	focus := m.agents.query.Focus()
 	return tea.Batch(focus, m.endPick(nil))
+}
+
+// hostsAnsweredSince reports every linked host asked a round at or after t
+// that has answered, or failed: an answer from before a pick cannot hold an
+// agent that started since.
+func (m Model) hostsAnsweredSince(t time.Time) bool {
+	for _, host := range m.linkedHosts() {
+		at, asked := m.rounds[host]
+		if !asked || at.Before(t) || slices.Contains(m.polling, host) {
+			return false
+		}
+	}
+	return true
 }
 
 // endPick drops the pending pick, with err in the footer when it named

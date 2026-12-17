@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/pkg/revier"
@@ -60,6 +61,9 @@ func CheckPick(projects []Project, pick PopupPick) error {
 		return nil
 	case pick.Agent == "":
 		return nil
+	}
+	if strings.IndexFunc(pick.Agent, unicode.IsControl) >= 0 {
+		return fmt.Errorf("%q holds a control character", pick.Agent)
 	}
 	name, addr, isAddress := strings.Cut(pick.Agent, ":")
 	if !isAddress {

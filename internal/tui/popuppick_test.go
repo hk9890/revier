@@ -4,11 +4,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/popupswitch"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -131,4 +134,32 @@ func TestAPressDropsAPickStillWaiting(t *testing.T) {
 	if f := footer(m); strings.Contains(f, "no agent holds") {
 		t.Errorf("footer = %q, want the dropped pick said nowhere", f)
 	}
+}
+
+// A pick that comes while the popup has no focus waits for the focus the
+// press gives it: the desktop may have hidden the popup without a word, and
+// the raise from that hide clears what the pick would have shown.
+func TestAPickWithoutTheFocusWaitsForTheRaise(t *testing.T) {
+	m := pickWorld(t)
+	m, _ = update(m, tea.BlurMsg{})
+	m, _ = update(m, tui.Picked(core.PopupPick{Agent: "s-beta"}))
+	if q := query(m); strings.Contains(q, "filter agents") {
+		t.Fatalf("query line = %q without the focus, want the pick held", q)
+	}
+	if err := m.Core().Ledger.MarkPopupHidden(); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = update(m, tea.FocusMsg{})
+	onAgentList(t, m, "beta at rest", "the raise from the desktop's hide shows the pick")
+}
+
+// A project pick that reaches a popup before its first survey stands: the
+// survey does not put the cursor back on the project the launch started on.
+func TestAProjectPickBeforeTheFirstSurveyStands(t *testing.T) {
+	m := pickWorld(t)
+	c, projects := m.Core(), m.Projects()
+	fresh := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "gamma").WithPopup().StaticCursors()
+	fresh, _ = update(fresh, tui.Picked(core.PopupPick{Project: "alpha"}))
+	fresh = resize(survey(fresh), 160, 30)
+	wantSelected(t, fresh, "alpha", "the pick came after the launch")
 }
