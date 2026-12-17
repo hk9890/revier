@@ -117,7 +117,8 @@ func Program() (string, error) {
 //
 // One connection, one hello and one terminal.list, whatever the project
 // count: the list carries every terminal with its labels and its foreground
-// process. The list asks each machine added with "hc machine add" too, as
+// process. The programs below a foreground that is a shell are read from
+// /proc, which asks hc nothing. The list asks each machine added with "hc machine add" too, as
 // it has no way to ask this core alone, so a machine that does not answer
 // slows each listing by up to 3 s.
 func (h *Host) Instances(ctx context.Context) ([]revier.Instance, error) {
