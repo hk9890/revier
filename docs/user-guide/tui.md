@@ -257,9 +257,7 @@ kitty, and GNOME with the Window Control extension. See
   `revier popup --agent shop:home:245`. The popup opens the agent list on
   that agent, also when it was open or hidden. To open it on a project, pass
   `-p shop`. A link that stands for an agent, such as one in the agent's
-  status line, uses this. A session or an address that names no agent is
-  said in the footer; a project, address or session that cannot exist is
-  refused before the popup opens.
+  status line, uses this. A pick that cannot name anything opens no window.
 - The popup holds the TUI alone and has no title bar. Of kitty's keys, only
   copy (ctrl+shift+c) and paste (ctrl+shift+v or ctrl+v) work in it: every
   other kitty key, revier's and your own included, does nothing there.
