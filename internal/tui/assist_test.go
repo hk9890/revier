@@ -46,7 +46,7 @@ func TestAltAHandsTheTerminalToTheAssistant(t *testing.T) {
 // as a target key raises a tab, and hands nothing over.
 func TestAltARaisesTheBuiltinAssistant(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
-	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"})
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
 
 	m, cmd := press(m, "alt+a")
@@ -66,7 +66,7 @@ func TestAltARaisesTheBuiltinAssistant(t *testing.T) {
 // its checkout is; a file that takes the name gets a folder like any other.
 func TestTheBuiltinAssistantRowHasItsOwnGlyph(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"})
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
 	cog := theme.Default().Glyphs.Builtin
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 120, 20)
 
@@ -96,7 +96,7 @@ func TestAltAHandsOverWhenAFileTookTheBuiltinsName(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	rt, _, c, projects := world(t, 2)
-	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"})
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
 	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
 		t.Fatal(err)
@@ -123,7 +123,7 @@ func TestAltAHandsOverWhenAFileTookTheBuiltinsName(t *testing.T) {
 func TestTheBuiltinComesBackWhenTheFileOfItsNameGoes(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	rt, _, c, projects := world(t, 2)
-	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"})
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
 	mine := core.PrepareProject(revier.Project{Name: config.Assistant, Path: "/mine"})
 	mine.File = "/cfg/projects/" + string(config.Assistant) + ".toml"
 	m := resize(refreshed(t, c, append(projects, mine), stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
@@ -145,7 +145,7 @@ func TestTheBuiltinComesBackWhenTheFileOfItsNameGoes(t *testing.T) {
 // where to add one under its row.
 func TestTheBuiltinAloneSaysWhereToAddAProject(t *testing.T) {
 	_, _, c, _ := world(t, 1)
-	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"})
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
 	m := resize(refreshed(t, c, nil, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
 
 	if body := listColumn(m); !strings.Contains(body, string(config.Assistant)) || !strings.Contains(body, "No projects configured") {
@@ -162,7 +162,7 @@ func TestTheBuiltinAloneSaysWhereToAddAProject(t *testing.T) {
 func TestTheBuiltinAssistantOutlivesAReload(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, _, c, projects := world(t, 2)
-	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"})
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 120, 20)
 
 	m, cmd := m.Assisted(nil)

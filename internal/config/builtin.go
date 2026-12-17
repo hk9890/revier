@@ -22,11 +22,15 @@ const assistSession = string(Assistant)
 // the agent starts, so the brief is never rendered as a template, and it
 // replaces itself with the agent, so the probe finds the agent in the panel.
 //
+// title is the panel's title until the agent sets its own. Untitled, the
+// runtime titles it after the first word of command, env, and the probe read
+// that word as what the agent is on.
+//
 // It takes no shared target: config.toml cannot refuse it, and a file that
 // does not load cannot take it with it. It goes through the rules a project
 // file goes through, so the surface reads a fault in it as it reads one in a
 // file.
-func Builtin(dir string, command []string) core.Project {
+func Builtin(dir string, command []string, title string) core.Project {
 	p := revier.Project{Name: Assistant, Path: dir, Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name:  assistSession,
@@ -34,7 +38,7 @@ func Builtin(dir string, command []string) core.Project {
 			Tabs:  []revier.TargetName{agentTab},
 		}},
 		{Name: agentTab, Runtime: &revier.Realization{Inside: "home", Panels: []revier.PanelSpec{
-			{Kind: revier.PanelAgent, Command: command},
+			{Kind: revier.PanelAgent, Command: command, Title: title},
 		}}},
 	}}
 	prepared := core.PrepareProject(p)

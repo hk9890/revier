@@ -78,7 +78,7 @@ func TestTheHintWhereToAddAProjectScrolls(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "a-configuration-directory", "deep-enough-to-wrap")
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	_, _, c, _ := world(t, 1)
-	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"})
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
 	for _, width := range []int{40, 60, 80, 120} {
 		m := resize(refreshed(t, c, nil, stateWith(t, nil), nil).WithAssistant(builtin), width, 10)
 		for range 10 {

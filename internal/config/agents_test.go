@@ -299,7 +299,7 @@ name = "agent"
 
 // The assistant revier builds in has no named agents of config.toml's.
 func TestTheAssistantInheritsNoAgent(t *testing.T) {
-	if p := config.Builtin(t.TempDir(), []string{"revier", "assist", "--exec"}); len(p.Agents) != 0 {
+	if p := config.Builtin(t.TempDir(), []string{"revier", "assist", "--exec"}, ""); len(p.Agents) != 0 {
 		t.Errorf("Agents = %+v, want none", p.Agents)
 	}
 }

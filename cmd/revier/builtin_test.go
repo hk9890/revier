@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hk9890/revier/internal/adapter/claude"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -45,11 +46,27 @@ func TestTheAssistantRunsWithTheRootsItWasGiven(t *testing.T) {
 	}
 }
 
+// The panel runs env first, and a runtime titles an untitled panel after its
+// command's first word: the assistant's row said "env" as what the agent is
+// on. Its title is the one Claude gives itself before it has a summary,
+// which the probe reads as none, so the row shows the harness, dimmed.
+func TestTheAssistantsPanelIsTitledAsNoSummary(t *testing.T) {
+	p, err := assistProject("cfg", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := slices.IndexFunc(p.Targets, func(t revier.Target) bool { return t.Name == "agent" })
+	title := p.Targets[tab].Runtime.Panels[0].Title
+	if title == "" || claude.Activity(title) != "" {
+		t.Errorf("panel title = %q, want a title the probe reads as no summary", title)
+	}
+}
+
 // The assistant is no project of the user's: a list of it alone still says
 // where to add one.
 func TestAListOfTheAssistantAloneSaysWhereToAddOne(t *testing.T) {
 	configRoot(t, "", nil)
-	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"})
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Window: hosttest.New("gnome")}
 	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{builtin}, assistant: builtin, stateRoot: t.TempDir(), core: c}, &state.State{})
 

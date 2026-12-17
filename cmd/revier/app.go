@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/hk9890/revier/internal/adapter/claude"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/ledger"
@@ -112,10 +113,12 @@ func assistProject(cfgRoot, stateRoot string) (core.Project, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return core.Project{}, err
 	}
+	// The agent is Claude Code: its panel carries the title Claude gives
+	// itself before it has a summary, which reads as no summary.
 	return config.Builtin(dir, []string{
 		"env", "REVIER_CONFIG_HOME=" + cfgRoot, "REVIER_STATE_HOME=" + stateRoot,
 		self, "assist", "--exec",
-	}), nil
+	}, claude.DefaultTitle), nil
 }
 
 // warnState says that a change did not reach the state file. State is a
