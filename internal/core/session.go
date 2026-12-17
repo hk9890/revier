@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -319,27 +320,46 @@ func lacks(s, was session.Session) bool {
 	return false
 }
 
-// focusedProject is the project of the window the focus authority reports
-// focused, found in r's listing, or none. A focus that cannot be read is none:
-// the save falls back to the ledger's current project and records the rest.
+// focusedProject is the project whose target r found in the window the focus
+// authority reports focused, or none. The survey's targets are the word on
+// which window is whose: a window bound to a target keeps it after its
+// application changes the title, and a terminal is judged through the OS
+// window that holds it.
+//
+// A focus that cannot be read logs a Warn
+// "session: focused, ends on the project acted on last" with host and err.
 func (c *Core) focusedProject(ctx context.Context, r Report) revier.ProjectName {
 	h := c.focusAuthority()
 	if h == nil {
 		return ""
 	}
-	ref, err := h.Focused(ctx)
-	if err != nil || ref.IsZero() {
+	focused, err := h.Focused(ctx)
+	if err != nil {
+		slog.Warn("session: focused, ends on the project acted on last", "host", h.Name(), "err", err)
 		return ""
 	}
-	inst, ok := instanceIn(r.Instances, ref)
-	if !ok {
+	if focused.IsZero() {
 		return ""
 	}
-	p, ok := c.projectOf(r.projects, inst)
-	if !ok {
-		return ""
+	snap := snapshot{}
+	for _, in := range r.Instances {
+		snap[in.Ref.Host] = append(snap[in.Ref.Host], in)
 	}
-	return p.Name
+	for _, v := range r.Views {
+		for _, tv := range v.Targets {
+			inst, ok := byRef(snap, tv.Ref)
+			if !ok {
+				continue
+			}
+			if osw, ok := c.osWindowOf(snap, inst); ok {
+				inst = osw
+			}
+			if key(inst.Ref) == key(focused) {
+				return v.Project.Name
+			}
+		}
+	}
+	return ""
 }
 
 func projectOf(s session.Session, name revier.ProjectName) (session.Project, bool) {

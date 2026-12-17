@@ -33,8 +33,6 @@ type bareView struct{ revier.View }
 
 type bareWindow struct{ revier.WindowController }
 
-// editor is a window-realized target; diff has both realizations; home is the
-// project's workspace on the runtime.
 // otherProject is a second project, whose home workspace is "session:other".
 func otherProject() revier.Project {
 	return revier.Project{
@@ -47,6 +45,8 @@ func otherProject() revier.Project {
 	}
 }
 
+// editor is a window-realized target; diff has both realizations; home is the
+// project's workspace on the runtime.
 func project() revier.Project {
 	return revier.Project{
 		Name: "revier",

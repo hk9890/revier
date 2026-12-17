@@ -1437,9 +1437,6 @@ type Report struct {
 	// view left out a directory for being the project's own: what
 	// NameConversations records.
 	read probeCache
-	// projects is what the survey matched: what a save matches the focused
-	// window against.
-	projects []Project
 }
 
 // HostErr is every failure a survey degraded over, joined, or nil: what a
@@ -1667,7 +1664,7 @@ func (c *Core) Unsurveyed(projects []Project) []revier.ProjectView {
 func (c *Core) listed(ctx context.Context, projects []Project, st *state.State, attached map[revier.ProjectName][]revier.TargetRef) Report {
 	snap, failed := c.listing(ctx)
 	bound := st.Bound
-	r := Report{Views: make([]revier.ProjectView, 0, len(projects)), tags: c.tags(snap), places: map[revier.ProjectName]places{}, before: st, projects: projects}
+	r := Report{Views: make([]revier.ProjectView, 0, len(projects)), tags: c.tags(snap), places: map[revier.ProjectName]places{}, before: st}
 	if len(failed) > 0 {
 		r.Failed = failed
 	}
