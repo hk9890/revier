@@ -130,6 +130,37 @@ func TestASaveNamesAHostItCouldNotAskOnce(t *testing.T) {
 	}
 }
 
+// A host whose survey ran out the caller's deadline gave no answer, and is
+// not asked again at once; a survey the caller cancelled says nothing of the
+// host, which the next one asks.
+func TestAHostThatRanOutTheDeadlineIsTakenAsDown(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end   func(context.Context) (context.Context, context.CancelFunc)
+		asked int
+	}{
+		"deadline": {func(ctx context.Context) (context.Context, context.CancelFunc) {
+			return context.WithDeadline(ctx, time.Now())
+		}, 1},
+		"cancel": {func(ctx context.Context) (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(ctx)
+			cancel()
+			return ctx, cancel
+		}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _, remote, projects := gone(t)
+			ended, cancel := tc.end(t.Context())
+			defer cancel()
+			remote.Err = ended.Err()
+			c.AskRemotes(ended, projects)
+			c.AskRemotes(t.Context(), projects)
+			if len(remote.Asked) != tc.asked {
+				t.Errorf("asked %d times, want %d", len(remote.Asked), tc.asked)
+			}
+		})
+	}
+}
+
 // The failure stands for HostDownFor only.
 func TestAHostThatGaveNoAnswerIsAskedAgainLater(t *testing.T) {
 	defer func(d time.Duration) { core.HostDownFor = d }(core.HostDownFor)

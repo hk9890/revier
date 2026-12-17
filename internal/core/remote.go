@@ -145,15 +145,17 @@ func (c *Core) downErr(host string) error {
 	return d.err
 }
 
-// noteAnswer records whether host answered a survey. A failure the caller's
-// own context ended is no word about the host, and is not kept.
+// noteAnswer records whether host answered a survey. A failure whose
+// context the caller cancelled is no word about the host, and is not kept;
+// one whose context reached its deadline is a host that gave no answer in
+// that time, as a hung ssh is.
 func (c *Core) noteAnswer(ctx context.Context, host string, err error) {
 	c.remotesMu.Lock()
 	defer c.remotesMu.Unlock()
 	switch {
 	case err == nil:
 		delete(c.down, host)
-	case ctx.Err() == nil:
+	case !errors.Is(ctx.Err(), context.Canceled):
 		if c.down == nil {
 			c.down = map[string]hostDown{}
 		}
@@ -307,7 +309,9 @@ func (c *Core) askRemotes(ctx context.Context, projects []Project, fresh bool) R
 // nothing; one that took logging.SlowRemotePoll or more writes an INFO line
 // with slow true, at most once a minute per host. A failure is one WARN per
 // distinct err of a run of failures, and the first success after it writes
-// "remote survey: recovered".
+// "remote survey: recovered". A host not asked, as its failure stands
+// (HostDownFor), adds one failure to the run with the err its WARN carried
+// already, so it writes no line of its own.
 func (c *Core) askRemote(ctx context.Context, host string, links []Project, fresh bool) map[revier.ProjectName]remoteAnswer {
 	out := make(map[revier.ProjectName]remoteAnswer, len(links))
 	names := make([]revier.ProjectName, len(links))
