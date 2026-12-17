@@ -94,3 +94,21 @@ func TestAShutdownThatLeavesASecondInstanceFails(t *testing.T) {
 		}
 	}
 }
+
+// A dry run with --force says it closes a link whose host did not answer, as
+// the forced shutdown does; without --force it says the link stays open.
+func TestAForcedDryRunSaysItClosesALinkThatDidNotAnswer(t *testing.T) {
+	plan := []core.CloseStep{{Project: "demo", Target: "box", Unread: "box did not answer", Action: core.CloseUnread}}
+	for force, want := range map[bool]string{
+		true:  "close: box did not answer; its agents are not read",
+		false: "leave open: box did not answer",
+	} {
+		var out strings.Builder
+		if err := printClosePlan(&out, plan, force); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("force %v printed %q, want %q", force, out.String(), want)
+		}
+	}
+}

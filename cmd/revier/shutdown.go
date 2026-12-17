@@ -83,7 +83,7 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	if *dry {
 		// A dry run prints the order this listing gives. The close takes its
 		// own from the survey it rechecks with.
-		if err := printClosePlan(a.out, core.CloseLast(plan, report.Instances, a.core.Self)); err != nil {
+		if err := printClosePlan(a.out, core.CloseLast(plan, report.Instances, a.core.Self), *force); err != nil {
 			return err
 		}
 		if !*noSave {
@@ -92,7 +92,7 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 		return nil
 	}
 	if busy := core.Busy(plan); len(busy) > 0 && !*force {
-		if err := printClosePlan(a.out, busy); err != nil {
+		if err := printClosePlan(a.out, busy, false); err != nil {
 			return err
 		}
 		return errShutdownBusy
@@ -155,7 +155,7 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	cancelled := errors.Is(walk.Err(), context.Canceled)
 	switch {
 	case res.Refused != nil:
-		if err := printClosePlan(a.out, core.Busy(res.Refused)); err != nil {
+		if err := printClosePlan(a.out, core.Busy(res.Refused), false); err != nil {
 			return err
 		}
 		return errShutdownTurnedBusy
@@ -216,12 +216,16 @@ func shutdownDone(only revier.ProjectName, scope core.ShutdownScope) string {
 	return "shutdown complete; safe to leave"
 }
 
-// printClosePlan prints what a shutdown closes, a busy agent marked.
-func printClosePlan(out io.Writer, plan []core.CloseStep) error {
+// printClosePlan prints what a shutdown closes, a busy agent marked. A step
+// whose agents could not be read is left open, or closed when force is set,
+// as a forced shutdown closes it.
+func printClosePlan(out io.Writer, plan []core.CloseStep, force bool) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	for _, s := range plan {
 		note := "close"
 		switch {
+		case s.Unread != "" && force:
+			note = "close: " + s.Unread + "; its agents are not read"
 		case s.Unread != "":
 			note = "leave open: " + s.Unread
 		case s.Action == core.CloseUnsupported:
