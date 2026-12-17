@@ -841,7 +841,7 @@ func TestALinksAgentReadHereAloneHasNoAddress(t *testing.T) {
 func TestALinksAddressIsRefusedAsALocalOneIs(t *testing.T) {
 	c, _, _, _ := linked(t, hostAgent("box.4242", revier.StatusIdle))
 	p := linkProject(t)
-	if _, err := c.Agent(context.Background(), p, "home:99"); err == nil || !strings.Contains(err.Error(), `home has no running panel "99"`) {
+	if _, err := c.Agent(context.Background(), p, "home:99"); err == nil || !strings.Contains(err.Error(), `target "home" holds no running panel 99`) {
 		t.Errorf("Agent(far:home:99) err = %v, want no running panel", err)
 	}
 	if _, err := c.Agent(context.Background(), p, "logs:9"); err == nil || !strings.Contains(err.Error(), "far:logs:9 is not running") {

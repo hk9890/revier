@@ -240,7 +240,7 @@ func parseAddress(p Project, addr string) (address, error) {
 
 // noPanel refuses an address whose panel its target does not hold.
 func (a address) noPanel() error {
-	return fmt.Errorf("%s: %s has no running panel %q", a.where, a.target, a.panel)
+	return fmt.Errorf("%s: target %q holds no running panel %s", a.where, a.target, a.panel)
 }
 
 // inAnotherTab refuses a panel address whose panel sits in a tab of another
@@ -524,9 +524,9 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 	}
 	switch a.State.Status {
 	case revier.StatusBlocked:
-		return a.State, fmt.Errorf("%w: it shows a question or a permission dialog, where the Enter that submits a prompt would pick the highlighted option; answer it in the panel", ErrBlocked)
+		return a.State, fmt.Errorf("%w: it shows a question or a permission dialog, where the Enter that submits a prompt would pick the highlighted option; answer it in the panel, or with agent send-keys", ErrBlocked)
 	case revier.StatusUnknown:
-		return a.State, errors.New("the agent's state is unknown, so it may be showing a dialog the Enter would answer")
+		return a.State, errors.New("the agent's state is unknown, so it may be showing a dialog the Enter would answer; agent send-keys reaches it")
 	}
 	if strings.ContainsAny(text, "\r\n") {
 		return a.State, errors.New("a prompt is one line: a newline submits the text early and sends the rest as further prompts")
