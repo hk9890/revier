@@ -661,8 +661,13 @@ With `program-status`:
   finished or failed does not hide a program that works. With no main
   record, the most urgent one gives it.
 - A panel that no probe knows, with such a record, is an agent: its harness
-  is the program's name, and its activity the record's message, else its
-  title.
+  is the program's name, its activity the record's message, else its
+  title, and its directory the panel's.
+- kitty drops a `done` record when you focus the window. A panel that no
+  probe knows and that runs the agent with no record is that agent, `idle`.
+  revier knows the program of `codex`, `qwen-code` (`qwen`), `crush`,
+  `pi`, `kimi-code` (`kimi`) and `goose`. A name in `apps` is also
+  the name of its program.
 - The probe of an agent still gives all but the state: for Claude Code, its
   conversation, its resume and its last answer.
 - An agent that sends no record, or a state word that OSC 7501 does not

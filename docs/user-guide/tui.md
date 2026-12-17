@@ -192,7 +192,9 @@ stand in this order:
 1. Those whose prompt cache is warm, the one that goes cold soonest first. A
    prompt to an agent costs the least while its cache is warm.
 2. Those whose cache is cold, the one that spoke last first.
-3. Those that report no cache, the one that spoke last first.
+3. Those that report no cache, the one that spoke last first. An agent whose
+   harness does not say when it spoke, such as one whose state comes from
+   its OSC 7501 records, shows no age and stands after these, by project.
 
 The list opens with no query, on the first `done` agent in the order
 above: a done agent finished work you have not seen yet. With no done agent,
