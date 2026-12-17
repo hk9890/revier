@@ -459,6 +459,30 @@ func TestUninstallRemovesAKittyConfItLeavesEmpty(t *testing.T) {
 	}
 }
 
+// A revier.conf that is a link into a dotfiles repository is removed as a
+// link, and the file in the repository stays as it was: removing it left the
+// link pointing at nothing, and the next install refused it. An install
+// after that writes the keys again.
+func TestUninstallRemovesARevierConfLinkAndKeepsItsFile(t *testing.T) {
+	dir := kittyDir(t)
+	repo := filepath.Join(t.TempDir(), "revier.conf")
+	write(t, repo, "# the user's tracked copy\n", 0o644)
+	link(t, repo, filepath.Join(dir, "revier.conf"))
+	install(t)
+	written := read(t, repo)
+	uninstall(t)
+	if _, err := os.Lstat(filepath.Join(dir, "revier.conf")); !os.IsNotExist(err) {
+		t.Errorf("the revier.conf link is still there: %v", err)
+	}
+	if got := read(t, repo); got != written {
+		t.Errorf("the file in the repository =\n%s\nwant it as it was\n%s", got, written)
+	}
+	install(t)
+	if got := state(t).Bindings; len(got) != len(bindings) {
+		t.Errorf("after a second install revier.conf holds %d keys, want %d", len(got), len(bindings))
+	}
+}
+
 // The user's own layout: a theme include at the top, unconditional maps of
 // revier's keys written by hand, and maps for windows that run tmux below.
 // After install the include is first, every map is still where kitty reads

@@ -134,11 +134,14 @@ func (TermKeyWriter) Write(_ context.Context, bindings []revier.TermBinding) err
 	return writeThrough(conf, includeMarker+"\n"+includeRevier+"\n"+string(main))
 }
 
-// Remove deletes revier.conf, through a link to the file it points at, and the
-// include revier wrote, and kitty.conf when nothing else is in it: an install
-// that created it leaves no empty file behind. An include the user wrote stays.
-// A deleted revier.conf logs "kitty keys removed", and a deleted kitty.conf
-// "kitty config removed", each with path, the file deleted. A kitty.conf that
+// Remove deletes revier.conf, and the include revier wrote, and kitty.conf
+// when nothing else is in it: an install that created it leaves no empty file
+// behind. An include the user wrote stays. A revier.conf that is a link is
+// removed as a link, and the file it points at stays: that file is in the
+// user's dotfiles repository, and deleting it would leave the link pointing
+// at nothing. A deleted revier.conf logs "kitty keys removed", and a deleted
+// kitty.conf "kitty config removed", each with path, the file or the link
+// deleted. A kitty.conf that
 // keeps other lines, or is a link, logs "kitty config written", as writeThrough
 // says.
 func (TermKeyWriter) Remove(context.Context) error {
@@ -147,15 +150,17 @@ func (TermKeyWriter) Remove(context.Context) error {
 		return err
 	}
 	file := filepath.Join(dir, revierConf)
-	if _, err := os.Lstat(file); err == nil {
-		real, err := fsutil.Resolve(file)
-		if err != nil {
+	if info, err := os.Lstat(file); err == nil {
+		gone := file
+		if info.Mode()&os.ModeSymlink == 0 {
+			if gone, err = fsutil.Resolve(file); err != nil {
+				return err
+			}
+		}
+		if err := os.Remove(gone); err != nil {
 			return err
 		}
-		if err := os.Remove(real); err != nil {
-			return err
-		}
-		slog.Info("kitty keys removed", "path", real)
+		slog.Info("kitty keys removed", "path", gone)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
