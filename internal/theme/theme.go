@@ -45,7 +45,7 @@ type Theme struct {
 	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, the agent pane's copy buttons' glyph, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
 	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs or waits for, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, the pause button of an agent it cannot ask, and the pause choice of a confirm that asks no agent
 	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, an agent's address, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
-	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, and the line that says a folder is not there
+	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, why a close step's agents could not be read, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, the message a pause types, and the line of the pane or the body that says more is below
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), and the mark of the row a section keeps
 	Remote      lipgloss.Style // anything living on another machine
@@ -54,7 +54,7 @@ type Theme struct {
 	Working     lipgloss.Style // an agent or a program in a turn
 	Done        lipgloss.Style // an agent or a program done with a result the user has not seen
 	Idle        lipgloss.Style // an agent or a program at rest
-	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, why a default filter being typed does not parse, the count of agents a close would end, and a close that left projects open
+	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, why a default filter being typed does not parse, the count of agents a close would end, the confirm's line of why a close could not read a link's agents, and a close that left projects open
 	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one; bold only where its red and the text share a slot
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators
