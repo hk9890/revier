@@ -388,8 +388,9 @@ func (c *Core) WindowsLeft(r Report, project revier.ProjectName) int {
 // agentPanels is what closing an agent's panel closes: the whole tab that
 // holds it, so the shell opened beside the agent by `revier agent new` goes
 // with it, since that tab carries no target mark of its own to be closed by.
-// The workspace's own tab is the exception: a declared [agent, shell] layout
-// keeps its shell, which is what a shutdown of the agents alone promises.
+// A tab the workspace declares is the exception, its own tab and every tab
+// with a target mark: a declared [agent, shell] layout keeps its shell, which
+// is what a shutdown of the agents alone promises.
 //
 // An instance that names no own panel is read as the exception too. Taking
 // the tab there is a guess, and the guess that is wrong closes the declared
@@ -402,11 +403,17 @@ func agentPanels(in revier.Instance, panel revier.PanelID) []revier.PanelID {
 	return tabAt(in, panel)
 }
 
-// addedTab reports a panel in a tab the workspace opened beside its own, the
-// tab an agent's close takes whole (agentPanels).
+// addedTab reports a panel in a tab the workspace opened beside its own and
+// does not declare, the tab an agent's close takes whole (agentPanels): no
+// panel of it carries a target mark.
 func addedTab(in revier.Instance, panel revier.PanelID) bool {
 	own, known := ownTab(in, panel)
-	return known && !own
+	if !known || own {
+		return false
+	}
+	return !slices.ContainsFunc(in.Panels, func(p revier.Panel) bool {
+		return p.Vars[PanelTargetVar] != "" && slices.Contains(tabAt(in, panel), p.ID)
+	})
 }
 
 // ClosesTab reports an agent's step that closes the whole tab the agent sits
@@ -932,8 +939,8 @@ func (c *Core) rechecked(r Report, plan []CloseStep) []CloseStep {
 // panelsOf is the step's panels as the recheck's listing reports them. A step
 // that closes a whole instance has none. One that closes a panel takes its
 // tab again, by the rule the plan took it by: a tab target closes the tab,
-// and an agent closes the tab it opened beside the workspace but not the
-// workspace's own (agentPanels). An instance the listing no longer holds
+// and an agent closes the tab `revier agent new` opened beside the workspace
+// but not a tab the workspace declares (agentPanels). An instance the listing no longer holds
 // keeps what the plan drew - there is nothing newer to read it from, and the
 // close will find it gone.
 func (c *Core) panelsOf(instances []revier.Instance, s CloseStep) []revier.PanelID {

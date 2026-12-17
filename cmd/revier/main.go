@@ -121,8 +121,8 @@ usage:
                                 type keys into an agent, whatever it is doing
   revier agent focus <agent>    go to an agent's tab and raise its window
   revier agent close <agent> [--force]
-                                end an agent: close its tab, or in the
-                                workspace's own tab its panel alone; refuses
+                                end an agent: close its tab, or in a tab
+                                the workspace declares its panel alone; refuses
                                 while an agent there is busy unless --force
   revier agent new [<name>] [-p <project>[:<target>] | --panel <id>]
       [--resume <id>] [--dir <path>] [--no-focus]

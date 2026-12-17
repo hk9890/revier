@@ -22,8 +22,8 @@ func TestKittyIsTheRuntimeAndTheViewWithTheirCapabilities(t *testing.T) {
 	if !ok {
 		t.Fatal("the kitty runtime is not its own view")
 	}
-	if !is[revier.PanelFocuser](view) || !is[revier.PanelFinder](view) {
-		t.Error("the kitty view cannot focus a panel or map a key's panel id")
+	if !is[revier.PanelFocuser](view) || !is[revier.TabFocuser](view) || !is[revier.PanelFinder](view) {
+		t.Error("the kitty view cannot focus a panel or a tab, or map a key's panel id")
 	}
 	if !view.Capabilities().OSWindows {
 		t.Error("the kitty view does not claim OS windows")
@@ -38,6 +38,7 @@ func TestTheKittyViewOverAnotherRuntimeIsAViewAlone(t *testing.T) {
 	for name, ok := range map[string]bool{
 		"Shower":       is[revier.Shower](view),
 		"PanelFocuser": is[revier.PanelFocuser](view),
+		"TabFocuser":   is[revier.TabFocuser](view),
 		"PanelFinder":  is[revier.PanelFinder](view),
 		"BesideOpener": is[revier.BesideOpener](view),
 	} {

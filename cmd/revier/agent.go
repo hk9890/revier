@@ -71,7 +71,8 @@ Without a project in -p and without --panel the project is the one --dir is
 in, or without --dir the one this directory is in; a directory in no project
 is an error, which exits 3. It goes to the new agent and raises its window;
 with --no-focus it does neither, and prints the address a script reaches the
-agent by, which names an agent once the harness in the tab has started.
+agent by, which names an agent once the harness in the tab has started. The
+workspace's window, when it does not have the focus, still shows the new tab.
 With --panel in a window that is no project's open workspace, it opens what
 [terminal] outside says: a plain shell tab beside the window, the agent in
 the window's directory, or nothing.
@@ -79,9 +80,9 @@ the window's directory, or nothing.
 focus makes the agent's tab current and raises the window that holds it.
 
 close ends the agent by closing its panel, and returns once the panel is
-gone. In a tab beside the workspace's own, as new opens one, the whole tab
-closes, the shell beside the agent with it; in the workspace's own tab, the
-agent's panel closes alone.
+gone. In a tab that new opened, the whole tab closes, the shell beside the
+agent with it; in a tab the workspace declares, the agent's panel closes
+alone.
 It prints which of the two it did. Unless --force is given, it refuses while
 an agent in what it closes, the tab's other agents included, is working or
 waiting for an answer. It refuses a panel that runs no agent, and saves no

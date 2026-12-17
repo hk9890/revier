@@ -207,6 +207,16 @@ type PanelFocuser interface {
 	FocusedPanel(ctx context.Context, ref TargetRef) (PanelID, error)
 }
 
+// TabFocuser is an optional capability of a View, detected by type
+// assertion. FocusTab makes current the tab that holds the panel, on the
+// panel that was current in that tab, so a press that returns to a tab lands
+// where the person left it. Raising the OS window is not part of it. A view
+// without it lands such a press on the panel it is given, through
+// PanelFocuser.
+type TabFocuser interface {
+	FocusTab(ctx context.Context, ref TargetRef, panel PanelID) error
+}
+
 // PanelFinder is an optional capability of a View, detected by type
 // assertion. FindPanel reports which of the instances the runtime just listed
 // holds a panel id as the calling process names it, and the runtime's id of

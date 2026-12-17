@@ -9,6 +9,7 @@ import (
 
 	"github.com/hk9890/revier/internal/panelstart"
 	"github.com/hk9890/revier/internal/record"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -664,8 +665,9 @@ func (c *Core) tabRuntime(w Workspace) (tabRuntime, error) {
 // returns its first panel, which
 // is empty while no tab is running, so an error after the tab opened is told
 // from one before. With focus it refuses an OS window it cannot raise, then
-// focuses the panel and raises the OS window; without, the focus stays where
-// OpenTab left it. A tab of one panel whose command exited before its focus
+// focuses the panel, makes the project the current one, as a press does, and
+// raises the OS window; without, the focus stays where OpenTab left it, and
+// so does the current project. A tab of one panel whose command exited before its focus
 // runs nothing, so its panel is empty and the error says the command exited.
 func (c *Core) openTab(ctx context.Context, w Workspace, t tabRuntime, tab revier.Realization, vars map[string]string, what string, focus bool) (revier.PanelID, error) {
 	host, opener := t.host, t.opener
@@ -690,5 +692,6 @@ func (c *Core) openTab(ctx context.Context, w Workspace, t tabRuntime, tab revie
 		}
 		return panel, fmt.Errorf("%s: focus the %s: %w", host.Name(), what, err)
 	}
+	c.update(func(st *state.State) { st.Current = w.Project.Name })
 	return panel, c.raise(ctx, osw, w.Target)
 }

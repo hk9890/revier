@@ -69,7 +69,7 @@ type Session struct {
 
 	At time.Time `toml:"at" json:"at"`
 
-	// Current is the project that was focused. Restore ends on it, so a
+	// Current is the project revier focused last. Restore ends on it, so a
 	// restored desktop lands where the saved one was left. Read it through
 	// LeftOn: a file can name a project it does not hold.
 	Current revier.ProjectName `toml:"current,omitempty" json:"current,omitempty"`

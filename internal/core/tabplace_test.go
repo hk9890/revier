@@ -357,3 +357,24 @@ func TestPlaceTabReportsTheAgentOutcome(t *testing.T) {
 		t.Errorf("resumable: outcome = %s, want %s", placed.Outcome, core.AgentResumed)
 	}
 }
+
+// A tab the focus goes to makes its project the current one, as a press
+// does, so a key pressed away from a terminal next finds it. A tab opened
+// with NoFocus leaves the focus, and the current project, where they are.
+func TestPlaceTabMakesTheProjectItFocusesTheCurrentOne(t *testing.T) {
+	for what, req := range map[string]core.TabRequest{
+		"agent new": {Kind: revier.PanelAgent, Project: "demo"},
+		"shell new": {Kind: revier.PanelShell, Project: "demo"},
+	} {
+		c, _, projects, _ := focusedOther(t)
+		placeTab(t, c, projects, req)
+		if got := c.Ledger.State().Current; got != "demo" {
+			t.Errorf("%s -p demo: current = %q, want demo", what, got)
+		}
+	}
+	c, _, projects, _ := focusedOther(t)
+	placeTab(t, c, projects, core.TabRequest{Kind: revier.PanelAgent, Project: "demo", NoFocus: true})
+	if got := c.Ledger.State().Current; got != "other" {
+		t.Errorf("agent new -p demo --no-focus: current = %q, want other, as it was", got)
+	}
+}
