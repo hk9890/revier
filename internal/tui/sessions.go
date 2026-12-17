@@ -131,8 +131,9 @@ type savedMsg struct {
 // restoredMsg is a restore's answer.
 type restoredMsg struct {
 	id         string
-	name       string             // the session's name, empty for none
-	current    revier.ProjectName // the project the session was left on
+	name       string               // the session's name, empty for none
+	current    revier.ProjectName   // the project the session was left on
+	holds      []revier.ProjectName // the projects the session holds, in its order
 	restored   core.Restored
 	notReached int
 	back       error
@@ -227,8 +228,8 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 }
 
 // restored takes a restore's answer, and ends on the project list whatever
-// it came to, with the cursor on the project the session was left on and
-// what did not open in the footer. Then it raises the surface: each window
+// it came to, with the cursor on the project the session was left on, else
+// on the first project it holds, and what did not open in the footer. Then it raises the surface: each window
 // the restore opened came up over it, so it comes back once, at the end. The
 // raise follows the result rather than coming before it, so a slow host
 // holds neither the result nor the input. A dialog after an end with no
@@ -244,8 +245,12 @@ func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 	// listed it minimized then is no hide by the desktop.
 	m.look++
 	w := m.sessions.walk
-	if msg.current != "" {
-		m.selectName(msg.current)
+	// A session can name no project it holds as the one it was left on, and
+	// the cursor never ends on one the restore did not open.
+	for _, name := range append([]revier.ProjectName{msg.current}, msg.holds...) {
+		if name != "" && m.selectName(name) {
+			break
+		}
 	}
 	// The raise comes once the curtains lifted: under them it shows nothing.
 	return m, w.curtain.finish(m.core, restoreEnd(msg, w.cancelled), m.curtainLift, raiseSelf(m.core, m.popup))
@@ -452,7 +457,11 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 		}})
 		// The return home took the keyboard from the curtain.
 		run.refocus(c)
-		return restoredMsg{id: s.ID, name: s.Name, current: s.LeftOn(), restored: out, notReached: len(plan) - len(out), back: back}
+		holds := make([]revier.ProjectName, len(s.Projects))
+		for i, p := range s.Projects {
+			holds[i] = p.Name
+		}
+		return restoredMsg{id: s.ID, name: s.Name, current: s.LeftOn(), holds: holds, restored: out, notReached: len(plan) - len(out), back: back}
 	}
 	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run)), nil
 }

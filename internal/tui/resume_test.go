@@ -174,14 +174,18 @@ func TestARestoreFromTheStartDialogEndsOnTheListAndRaisesTheSurface(t *testing.T
 	}
 }
 
-// A session that names a project it does not hold as the one it was left on
-// does not put the cursor there: the restore did not open that project.
-func TestARestoreDoesNotEndOnAProjectTheSessionDoesNotHold(t *testing.T) {
-	_, _, c, projects := world(t, 2)
+// A restore of a session that names a project it does not hold as the one it
+// was left on, as the current project before it, leaves the cursor on no
+// project the session does not hold: it ends on the first one it holds.
+func TestARestoreOfASessionLeftOnAProjectItDoesNotHoldEndsOnOneItHolds(t *testing.T) {
+	_, _, c, projects := world(t, 3)
 	root := t.TempDir()
+	if err := (&state.State{Current: "project-02"}).Save(root); err != nil {
+		t.Fatal(err)
+	}
 	s, _, err := session.Save(root, session.Session{
-		Current: "project-00", At: time.Date(2026, 9, 15, 18, 10, 0, 0, time.Local),
-		Projects: []session.Project{homeOf("project-01")},
+		Current: "project-02", At: time.Date(2026, 9, 15, 18, 10, 0, 0, time.Local),
+		Projects: []session.Project{homeOf("project-01"), homeOf("project-00")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -193,9 +197,7 @@ func TestARestoreDoesNotEndOnAProjectTheSessionDoesNotHold(t *testing.T) {
 	m, raise := deliver(m, cmd)
 	runAll(raise)
 
-	if row := selectedRow(t, m); strings.Contains(row, "project-00") {
-		t.Errorf("selected %q, want not project-00: the session does not hold it", row)
-	}
+	wantSelected(t, m, "project-01", "the first project the session holds")
 }
 
 // A restore whose targets do not open still ends on the project list, and

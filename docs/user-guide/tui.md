@@ -138,7 +138,8 @@ while it waits for what it closed to go ends the wait only, and what was
 still open can still close.
 
 A restore ends on the project list, with the cursor on the project the
-session was left on. The footer names what did not open, or how many targets
+session was left on. When the session does not hold that project, the cursor
+is on the first project the session holds. The footer names what did not open, or how many targets
 a cancel did not reach. When the restore ends, failed or cancelled too, the
 TUI brings its own window to the front once.
 
