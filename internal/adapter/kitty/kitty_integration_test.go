@@ -987,7 +987,7 @@ func TestFocusPanelFocusesThatWindow(t *testing.T) {
 // keeps current in that tab.
 func TestFocusTabFocusesTheTabOfThatWindow(t *testing.T) {
 	h, rec := host(t, "unix:@kitty-4000")
-	if err := h.FocusTab(context.Background(), revier.TargetRef{Host: "kitty", ID: "@kitty-4001/2"}, "7"); err != nil {
+	if err := h.FocusTab(t.Context(), revier.TargetRef{Host: "kitty", ID: "@kitty-4001/2"}, "7"); err != nil {
 		t.Fatalf("FocusTab: %v", err)
 	}
 	calls := rec.all()

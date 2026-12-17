@@ -153,7 +153,7 @@ func TestASaveAsksOnlyTheHostsOfTheLinksOpenHere(t *testing.T) {
 		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "near", Match: revier.Match{Title: "^near$"}}},
 	}})
 
-	c.SurveyToSave(context.Background(), []core.Project{linkProject(t), near})
+	c.SurveyToSave(t.Context(), []core.Project{linkProject(t), near})
 	if len(remote.Asked) != 1 || len(shut.Asked) != 0 {
 		t.Errorf("asked buildbox %d and elsewhere %d times, want only the host of the open link asked", len(remote.Asked), len(shut.Asked))
 	}

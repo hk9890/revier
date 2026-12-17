@@ -60,9 +60,9 @@ func TestASessionIsNotLeftOnAProjectItDoesNotHold(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty")
 	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{Stored: state.State{Current: "teacher"}}}
-	report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
+	report := c.Survey(t.Context(), []core.Project{prepared(t, project())})
 
-	saved, _ := c.Session(context.Background(), report)
+	saved, _ := c.Session(t.Context(), report)
 	seen, ok := c.Seen(report, core.RemoteAnswers{}, session.Session{})
 	if !ok || len(saved.Projects) != 1 {
 		t.Fatalf("save = %+v, seen ok = %v, want revier recorded", saved, ok)
