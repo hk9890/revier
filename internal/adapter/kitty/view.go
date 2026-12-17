@@ -246,9 +246,7 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 		// current, and titles the tab after it. The action runs in that tab
 		// alone, so the keyboard stays where it is.
 		for _, first := range added {
-			if _, err := v.kitty.kitten(ctx, socket, "action", "--match", "id:"+strconv.Itoa(first), "first_window"); err != nil {
-				return false, err
-			}
+			v.kitty.firstCurrent(ctx, socket, first)
 		}
 		return false, nil
 	}

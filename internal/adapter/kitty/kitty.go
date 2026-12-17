@@ -51,6 +51,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"os/exec"
@@ -808,8 +809,8 @@ func (h *Host) build(ctx context.Context, socket string, r revier.Realization, m
 			first = id
 		}
 	}
-	if err := h.firstCurrent(ctx, socket, first, len(r.PanelSpecs())); err != nil {
-		return revier.TargetRef{}, err
+	if len(r.PanelSpecs()) > 1 {
+		h.firstCurrent(ctx, socket, first)
 	}
 	// The launch reports a window id; the instance is the OS window around it.
 	windows, err := h.ls(ctx, socket)
@@ -1057,23 +1058,26 @@ func (h *Host) openTab(ctx context.Context, socket string, win int, keepFocus bo
 			first = id
 		}
 	}
-	if err := h.firstCurrent(ctx, socket, first, len(panels)); err != nil {
-		return "", err
+	if len(panels) > 1 {
+		h.firstCurrent(ctx, socket, first)
 	}
 	return revier.PanelID(strconv.Itoa(first)), nil
 }
 
-// firstCurrent makes the first of a tab's n windows the one current in its
-// tab again: each later launch took that from it. kitty titles a tab after
+// firstCurrent makes the first window of a tab of several the one current in
+// its tab again: each later launch took that from it. kitty titles a tab after
 // its current window, and a switch to the tab lands on it, so without this an
 // agent's tab reads and lands as its shell. The action runs in the window's
-// own tab, which moves neither the keyboard nor the OS window's focus.
-func (h *Host) firstCurrent(ctx context.Context, socket string, first, n int) error {
-	if n < 2 {
-		return nil
+// own tab, which moves neither the keyboard nor the OS window's focus. A
+// failure leaves the tab on its last window, which runs as well as the first,
+// so it fails nothing that started.
+func (h *Host) firstCurrent(ctx context.Context, socket string, first int) {
+	if _, err := h.kitten(ctx, socket, "action", "--match", "id:"+strconv.Itoa(first), "first_window"); err != nil {
+		// Logs "kitty: first window current" at Warn with window, the kitty
+		// window id of the tab's first window, and err: the tab was
+		// opened, and is left on its last window.
+		slog.Warn("kitty: first window current", "window", first, "err", err)
 	}
-	_, err := h.kitten(ctx, socket, "action", "--match", "id:"+strconv.Itoa(first), "first_window")
-	return err
 }
 
 // FocusPanel makes one kitty window current, switching to its tab. Under GNOME

@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -1137,5 +1138,45 @@ func TestInstancesReadsEachParentOncePerListing(t *testing.T) {
 		if n > 1 {
 			t.Errorf("parent of %d read %d times in one listing, want once", pid, n)
 		}
+	}
+}
+
+// A tab of several panels whose first window kitty will not make current
+// again still opens: the action only decides which window the tab is titled
+// after and lands on, so its failure is logged and every window that started
+// stays, for Open and for OpenTab alike.
+func TestAFailedFirstWindowActionFailsNoLaunch(t *testing.T) {
+	logged := testenv.CaptureLog(t)
+	h := newHost()
+	h.SetSockets(func() []string { return []string{"unix:/run/user/1000/revier-kitty-4000"} })
+	h.SetRunner(func(_ context.Context, _, _ string, args ...string) ([]byte, error) {
+		switch args[0] {
+		case "launch":
+			if strings.Contains(strings.Join(args, " "), "--type=os-window") {
+				return []byte("7\n"), nil
+			}
+			return []byte("8\n"), nil
+		case "set-window-title":
+			return nil, nil
+		case "action":
+			return nil, errors.New("no such action")
+		case "ls":
+			return json.Marshal([]map[string]any{{
+				"id": 3, "wm_name": "session:demo", "wm_class": "kitty",
+				"tabs": []map[string]any{{"is_active": true, "windows": []map[string]any{{"id": 7, "is_active": true}, {"id": 8}}}},
+			}})
+		}
+		t.Errorf("unexpected call %v", args)
+		return nil, nil
+	})
+	panels := []revier.PanelSpec{{Kind: revier.PanelAgent, Command: []string{"claude"}}, {Kind: revier.PanelShell}}
+	if _, err := h.Open(t.Context(), revier.Realization{Name: "session:demo", Panels: panels}); err != nil {
+		t.Errorf("Open: %v, want the launch to stand", err)
+	}
+	if _, err := h.OpenTab(t.Context(), revier.TargetRef{Host: "kitty", ID: "/run/user/1000/revier-kitty-4000/3"}, revier.Realization{Panels: panels}, nil); err != nil {
+		t.Errorf("OpenTab: %v, want the tab to stand", err)
+	}
+	if n := strings.Count(logged.String(), `"msg":"kitty: first window current"`); n != 2 {
+		t.Errorf("logged %d lines of the failed action, want 2:\n%s", n, logged)
 	}
 }

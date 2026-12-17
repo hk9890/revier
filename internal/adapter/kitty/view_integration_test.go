@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -337,4 +338,39 @@ func withDir(t *testing.T, dir string) string {
 	return editedListing(t, func(raw string) string {
 		return strings.ReplaceAll(raw, "/home/user/dev/demo", dir)
 	})
+}
+
+// A tab added to a window that was there stays when kitty will not make its
+// first window current again: the failure is logged, and Show succeeds.
+func TestShowKeepsATabWhoseFirstWindowActionFailed(t *testing.T) {
+	logged := testenv.CaptureLog(t)
+	v, _ := viewOn(t, "testdata/ls-hc-view.json")
+	raw, err := os.ReadFile("testdata/ls-hc-view.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := 10
+	v.Kitty().SetRunner(func(_ context.Context, socket, _ string, args ...string) ([]byte, error) {
+		switch args[0] {
+		case "ls":
+			if socket != workspace {
+				return []byte("[]"), nil
+			}
+			return raw, nil
+		case "launch":
+			next++
+			return []byte(strconv.Itoa(next-1) + "\n"), nil
+		case "action":
+			return nil, errors.New("no such action")
+		}
+		return nil, nil
+	})
+	more := demo
+	more.Panels = append(slices.Clone(demo.Panels), revier.Panel{ID: "t4", Tab: "c"}, revier.Panel{ID: "t5", Tab: "c"})
+	if opened, err := v.Show(t.Context(), more, true); err != nil || opened {
+		t.Fatalf("Show = %v, %v; want the window it has, with the tab added", opened, err)
+	}
+	if !strings.Contains(logged.String(), `"msg":"kitty: first window current"`) {
+		t.Errorf("the failed action was not logged:\n%s", logged)
+	}
 }
