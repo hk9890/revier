@@ -116,7 +116,7 @@ revier setup install --dry-run
 On a stock GNOME the plan skips one key:
 
 ```
-  - Alt+Space     revier: popup   skipped: org.gnome.desktop.wm.keybindings activate-window-menu holds it
+  - alt+space     revier: popup   skipped: org.gnome.desktop.wm.keybindings activate-window-menu holds it
 ```
 
 `revier: popup` is the **trigger key**. It opens the popup: the TUI in a
