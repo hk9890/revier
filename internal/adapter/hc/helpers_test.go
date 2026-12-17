@@ -90,6 +90,10 @@ type fakeTerminal struct {
 	rm bool
 }
 
+// noProcess is above every pid Linux gives, so the fake core's terminals are
+// no processes of the machine the test runs on.
+const noProcess = 1 << 22
+
 // attachChannel is the channel the fake core gives an attach.
 const attachChannel = 7
 
@@ -286,7 +290,7 @@ func (c *fakeCore) dispatch(req request) (any, map[string]any) {
 		if c.runs == c.failRun {
 			return nil, c.runErr
 		}
-		t := &fakeTerminal{Address: "t" + strconv.Itoa(c.runs), State: "live", PID: 100 + c.runs, Labels: map[string]string{}}
+		t := &fakeTerminal{Address: "t" + strconv.Itoa(c.runs), State: "live", PID: noProcess + c.runs, Labels: map[string]string{}}
 		t.rm = req.Params["rm"] == true
 		t.Name, _ = req.Params["name"].(string)
 		t.Cwd, _ = req.Params["cwd"].(string)

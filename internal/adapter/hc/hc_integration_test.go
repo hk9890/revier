@@ -27,7 +27,9 @@ func TestInstancesReadARecordedList(t *testing.T) {
 		"terminal.list": "testdata/hc-0.1.23/list.json",
 	})
 
-	got, err := (&hc.Host{Socket: sock}).Instances(t.Context())
+	h := &hc.Host{Socket: sock}
+	h.SetProcRoot(t.TempDir()) // the recorded pids are no processes of this machine
+	got, err := h.Instances(t.Context())
 	if err != nil {
 		t.Fatalf("Instances: %v", err)
 	}

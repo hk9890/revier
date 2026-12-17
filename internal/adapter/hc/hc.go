@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hk9890/revier/internal/adapter/proc"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -116,7 +117,8 @@ func Program() (string, error) {
 //
 // One connection, one hello and one terminal.list, whatever the project
 // count: the list carries every terminal with its labels and its foreground
-// process. The list asks each machine added with "hc machine add" too, as
+// process. The programs below a foreground that is a shell are read from
+// /proc, which asks hc nothing. The list asks each machine added with "hc machine add" too, as
 // it has no way to ask this core alone, so a machine that does not answer
 // slows each listing by up to 3 s.
 func (h *Host) Instances(ctx context.Context) ([]revier.Instance, error) {
@@ -161,7 +163,7 @@ func (h *Host) Instances(ctx context.Context) ([]revier.Instance, error) {
 			Title: title,
 		}
 		for _, t := range terminals {
-			inst.Panels = append(inst.Panels, panelOf(t))
+			inst.Panels = append(inst.Panels, h.panelOf(t))
 		}
 		instances = append(instances, inst)
 	}
@@ -170,11 +172,19 @@ func (h *Host) Instances(ctx context.Context) ([]revier.Instance, error) {
 
 // panelOf is a terminal as a panel. What it runs is its foreground process,
 // which the Claude probe finds an agent by; a terminal hc has not read one
-// for yet is its program.
-func panelOf(t terminal) revier.Panel {
+// for yet is its program. hc reports the leader of the foreground process
+// group, so a script that runs an agent without exec hides it: where the
+// leader is a shell, the panel is the program that shell runs, if any
+// (proc.ProgramUnder).
+func (h *Host) panelOf(t terminal) revier.Panel {
 	pid, command, dir := t.PID, t.Argv, t.Cwd
 	if fg := t.Foreground; fg != nil {
 		pid, command, dir = fg.PID, fg.Argv, fg.Cwd
+	}
+	if t.State == "live" && kindOf(command) == revier.PanelShell {
+		if p, ok := proc.ProgramUnder(h.root(), pid); ok {
+			pid, command, dir = p.PID, p.Argv, cmp.Or(p.Dir, dir)
+		}
 	}
 	vars := maps.Clone(t.Labels)
 	for _, label := range ownLabels {

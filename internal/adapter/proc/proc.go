@@ -11,9 +11,9 @@
 // The host lists and does nothing else. What it lists is shown in a terminal
 // elsewhere, so there is nothing here to open or to focus.
 //
-// The package is also the one reader of a process's parent, environment and
-// peer on this machine, for the kitty and hc hosts and the order of a
-// shutdown.
+// The package is also the one reader of a process's parent, children,
+// environment and peer on this machine, for the kitty and hc hosts and the
+// order of a shutdown.
 package proc
 
 import (
@@ -183,13 +183,21 @@ func (h *Host) Instances(context.Context) ([]revier.Instance, error) {
 }
 
 func (h *Host) read(pid int, vars map[string]string) (process, bool) {
-	p := process{pid: pid, tag: vars[TagVar], workspace: vars[WorkspaceVar], agent: vars[AgentVar]}
-	if p.workspace == "" {
+	if vars[WorkspaceVar] == "" {
 		return process{}, false
 	}
-	dir := filepath.Join(h.root(), strconv.Itoa(pid))
+	p, ok := readProcess(h.root(), pid)
+	p.tag, p.workspace, p.agent = vars[TagVar], vars[WorkspaceVar], vars[AgentVar]
+	return p, ok
+}
+
+// readProcess reads one process from the /proc tree at root. One that ended
+// and that its parent has not waited for yet has no command, and is not read.
+func readProcess(root string, pid int) (process, bool) {
+	p := process{pid: pid}
+	dir := filepath.Join(root, strconv.Itoa(pid))
 	cmdline, err := os.ReadFile(filepath.Join(dir, "cmdline"))
-	if err != nil {
+	if err != nil || len(cmdline) == 0 {
 		return process{}, false
 	}
 	p.cmdline = strings.Split(strings.TrimRight(string(cmdline), "\x00"), "\x00")
@@ -335,6 +343,70 @@ func scan(root, key string, more ...string) (map[int]map[string]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// Program is a program that runs in a terminal.
+type Program struct {
+	PID  int
+	Argv []string
+	// Dir is its working directory, empty when it cannot be read.
+	Dir string
+}
+
+// ProgramUnder is the program a script runs without exec, from the /proc tree
+// at root: the nearest below the process shell that is no shell, shares the
+// process group shell leads, and reads from and writes to the terminal.
+//
+// A shell at its prompt gives each job a group of its own, so it has none. The
+// group alone does not say so: a command substitution in a prompt and the tee
+// of an `exec > >(tee log)` share the shell's group, and so does a script's
+// background helper, which starts before the agent does. Each of them has a
+// pipe or /dev/null in place of the terminal.
+func ProgramUnder(root string, shell int) (Program, bool) {
+	for level := children(root, shell); len(level) > 0; {
+		var below []int
+		for _, pid := range level {
+			p, ok := readProcess(root, pid)
+			if !ok || p.pgrp != shell {
+				continue
+			}
+			if !isShell(p.cmdline) {
+				if !onTerminal(root, pid) {
+					continue
+				}
+				dir, _ := os.Readlink(filepath.Join(root, strconv.Itoa(pid), "cwd"))
+				return Program{PID: pid, Argv: p.cmdline, Dir: dir}, true
+			}
+			below = append(below, children(root, pid)...)
+		}
+		level = below
+	}
+	return Program{}, false
+}
+
+// onTerminal reports a process whose stdin and stdout are both a terminal.
+func onTerminal(root string, pid int) bool {
+	for _, fd := range []string{"0", "1"} {
+		file, err := os.Readlink(filepath.Join(root, strconv.Itoa(pid), "fd", fd))
+		if err != nil || !strings.HasPrefix(file, "/dev/pts/") {
+			return false
+		}
+	}
+	return true
+}
+
+// children is the pids of the processes pid's main thread started, in the
+// order it started them. A shell starts every one of its from that thread.
+func children(root string, pid int) []int {
+	id := strconv.Itoa(pid)
+	list, _ := os.ReadFile(filepath.Join(root, id, "task", id, "children"))
+	var out []int
+	for _, f := range strings.Fields(string(list)) {
+		if child, err := strconv.Atoi(f); err == nil {
+			out = append(out, child)
+		}
+	}
+	return out
 }
 
 // Parent reads a process's parent from this machine's /proc.

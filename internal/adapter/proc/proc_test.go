@@ -255,3 +255,85 @@ func TestServerPATHIsTheServersOwn(t *testing.T) {
 		}
 	}
 }
+
+// below records which processes pid started, as /proc lists them.
+func below(t *testing.T, root string, pid int, pids ...int) {
+	t.Helper()
+	id := strconv.Itoa(pid)
+	dir := filepath.Join(root, id, "task", id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "children"), []byte(strings.Trim(fmt.Sprint(pids), "[]")+" "), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// stdio records what a process reads from and writes to.
+func stdio(t *testing.T, root string, pid int, stdin, stdout string) {
+	t.Helper()
+	dir := filepath.Join(root, strconv.Itoa(pid), "fd")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for fd, file := range map[string]string{"0": stdin, "1": stdout} {
+		if err := os.Symlink(file, filepath.Join(dir, fd)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// pts is the panel's terminal as a process's stdin and stdout name it.
+const pts = "/dev/pts/5"
+
+// A script that does not exec keeps what it runs in its own process group,
+// however many shells are between the two. What that program runs in turn is
+// not the panel's, and neither is a background helper, started first, whose
+// stdin is no terminal.
+func TestProgramUnderAScriptIsTheNearestThatIsNoShell(t *testing.T) {
+	root := t.TempDir()
+	fakeOn(t, root, 700, 1, 700, tty, 700, []string{"/bin/sh", "/x/agent.sh"})
+	fakeOn(t, root, 701, 700, 700, tty, 700, []string{"bash", "-c", "claude; true"})
+	fakeOn(t, root, 702, 701, 700, tty, 700, []string{"claude", "--resume", "abc"})
+	fakeOn(t, root, 703, 702, 700, tty, 700, []string{"rg", "x"})
+	fakeOn(t, root, 699, 700, 700, tty, 700, []string{"watcher"})
+	stdio(t, root, 699, "/dev/null", pts)
+	stdio(t, root, 702, pts, pts)
+	stdio(t, root, 703, pts, pts)
+	below(t, root, 700, 699, 701)
+	below(t, root, 701, 702)
+	below(t, root, 702, 703)
+	if err := os.Symlink("/p/sub", filepath.Join(root, "702", "cwd")); err != nil {
+		t.Fatal(err)
+	}
+
+	got, ok := proc.ProgramUnder(root, 700)
+	if !ok || got.PID != 702 || !slices.Equal(got.Argv, []string{"claude", "--resume", "abc"}) || got.Dir != "/p/sub" {
+		t.Errorf("ProgramUnder = %+v, %v; want claude on pid 702 in /p/sub", got, ok)
+	}
+}
+
+// A shell at its prompt has no program under it: a job is in a process group
+// of its own, a child that ended and was not waited for has no command, and
+// the tee its rc file logs through and a command its prompt substitutes are
+// each on a pipe.
+func TestAShellAtItsPromptHasNoProgramUnderIt(t *testing.T) {
+	root := t.TempDir()
+	fakeOn(t, root, 800, 1, 800, tty, 800, []string{"-zsh"})
+	fakeOn(t, root, 801, 800, 801, tty, 800, []string{"sleep", "100"})
+	fakeOn(t, root, 802, 800, 800, tty, 800, nil)
+	if err := os.WriteFile(filepath.Join(root, "802", "cmdline"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fakeOn(t, root, 803, 800, 800, tty, 800, []string{"tee", "log"})
+	fakeOn(t, root, 804, 800, 800, tty, 800, []string{"git", "status"})
+	stdio(t, root, 801, pts, pts)
+	stdio(t, root, 802, pts, pts)
+	stdio(t, root, 803, "pipe:[1]", pts)
+	stdio(t, root, 804, pts, "pipe:[2]")
+	below(t, root, 800, 801, 802, 803, 804)
+
+	if got, ok := proc.ProgramUnder(root, 800); ok {
+		t.Errorf("ProgramUnder = %+v, want none", got)
+	}
+}
