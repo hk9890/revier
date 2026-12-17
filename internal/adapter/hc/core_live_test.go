@@ -232,9 +232,9 @@ func TestCoreOpensAgainATabThatEndsAsItIsFocused(t *testing.T) {
 	}
 }
 
-// endingView is the fake view whose FocusPanel runs ending first, which can
-// end the panel's terminal and fail the focus, as a kitty window that ended
-// with its terminal does.
+// endingView is the fake view whose FocusPanel and FocusTab run ending first,
+// which can end the panel's terminal and fail the focus, as a kitty window
+// that ended with its terminal does.
 type endingView struct {
 	*hosttest.FakeView
 	ending func(revier.PanelID) error
@@ -247,4 +247,13 @@ func (v *endingView) FocusPanel(ctx context.Context, ref revier.TargetRef, panel
 		}
 	}
 	return v.FakeView.FocusPanel(ctx, ref, panel)
+}
+
+func (v *endingView) FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
+	if v.ending != nil {
+		if err := v.ending(panel); err != nil {
+			return err
+		}
+	}
+	return v.FakeView.FocusTab(ctx, ref, panel)
 }
