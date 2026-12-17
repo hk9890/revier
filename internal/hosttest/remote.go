@@ -27,8 +27,10 @@ type FakeRemote struct {
 	// RunArgv is what RunCommand answers with; Runs records every ask.
 	RunArgv []string
 	Runs    []Run
-	// Named is what Conversations answers with.
-	Named []revier.ProjectView
+	// Named is what Conversations answers with; Conversed records the names
+	// of every Conversations call, in order.
+	Named     []revier.ProjectView
+	Conversed [][]revier.ProjectName
 	// Recorded is what Events answers with; Days records every ask.
 	Recorded []revier.Event
 	Days     []int
@@ -84,9 +86,10 @@ func (f *FakeRemote) Survey(_ context.Context, names []revier.ProjectName) ([]re
 	return answer(f.Views), nil
 }
 
-func (f *FakeRemote) Conversations(context.Context, []revier.ProjectName) ([]revier.ProjectView, error) {
+func (f *FakeRemote) Conversations(_ context.Context, names []revier.ProjectName) ([]revier.ProjectView, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.Conversed = append(f.Conversed, append([]revier.ProjectName(nil), names...))
 	if f.Err != nil {
 		return nil, f.Err
 	}
