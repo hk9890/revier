@@ -100,7 +100,8 @@ func TestSelectWindowWithNoDefaultsAvailable(t *testing.T) {
 // Claude Code's: opencode's knows no state, so a probe written for the same
 // harness knows more. With the records as the state source, the
 // program-status probe runs after it and before opencode's, and is the status
-// probe; without them there is none.
+// probe, and its probe of agents at rest runs last; without them there is
+// none.
 func TestAConfiguredProbeRunsBeforeOpencode(t *testing.T) {
 	declared := []config.Probe{{Name: "codex", Exec: "codex-probe"}}
 	for _, tc := range []struct {
@@ -110,7 +111,7 @@ func TestAConfiguredProbeRunsBeforeOpencode(t *testing.T) {
 	}{
 		{"", "claude codex opencode", false},
 		{config.StateFromProbe, "claude codex opencode", false},
-		{config.StateFromProgramStatus, "claude codex program-status opencode", true},
+		{config.StateFromProgramStatus, "claude codex program-status opencode program-status", true},
 	} {
 		all, status := probes(&config.Config{Probes: declared, AgentState: config.AgentStateTable{Source: tc.source}})
 		var names []string

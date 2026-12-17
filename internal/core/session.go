@@ -461,9 +461,11 @@ func (c *Core) sessionOf(r Report, there map[revier.ProjectName]map[revier.Panel
 // restore finds the probe that resumes it. The status probe claims an agent
 // that no other probe does, and names it by the app of its record, so the
 // read's harness is recorded: a restore matches it to the named agent that
-// runs that app, and the status probe resumes nothing to look up by name.
+// runs that app, and the status probe resumes nothing to look up by name. A
+// probe of the status probe's name is the status probe's too, as the one
+// that claims an agent app at rest by its program.
 func (c *Core) recordedHarness(probe revier.AgentProbe, read string) string {
-	if c.StatusProbe != nil && probe == c.StatusProbe && read != "" {
+	if c.StatusProbe != nil && probe.Name() == c.StatusProbe.Name() && read != "" {
 		return read
 	}
 	return probe.Name()
