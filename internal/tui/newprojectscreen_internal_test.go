@@ -55,10 +55,39 @@ func TestTheNewProjectScreenWritesAProjectWithNoRootModel(t *testing.T) {
 	}
 }
 
-// A folder that appears between the question and Enter is added as one that
-// was there: the project is not cloned, and the footer names the clone URL
-// that is not its origin.
-func TestAFolderThatAppearsAfterTheCloneQuestionKeepsTheURLInSight(t *testing.T) {
+// Enter on the list of folders clones a URL into the chosen one at once, as
+// the footer and the step say: no second question.
+func TestEnterOnTheFolderListClonesAtOnce(t *testing.T) {
+	root := t.TempDir()
+	testenv.NoTools(t)
+	parent := t.TempDir()
+	const url = "https://example.com/owner/widget.git"
+
+	th := theme.Default()
+	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
+	enter := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	s := newCreateScreen(th)
+	s.open()
+	s.path.SetValue(url)
+	s.key(sf, enter)
+	if help := s.help(sf.keys, nil); len(help) == 0 || help[0].Help().Desc != "add the project" {
+		t.Errorf("footer = %+v, want Enter to add the project", help)
+	}
+	s.rows, s.row = []string{parent}, 0
+
+	res, _ := s.key(sf, enter)
+	if res.err != nil || res.created == nil || !res.created.clone {
+		t.Fatalf("step = %v, result = %+v, want the project written to be cloned", s.step, res)
+	}
+	if _, err := os.Stat(config.ProjectFile(root, "widget")); err != nil {
+		t.Errorf("the project's file: %v", err)
+	}
+}
+
+// A folder that is there when Enter clones into it is added as it is: the
+// project is not cloned, and the footer names the clone URL that is not its
+// origin.
+func TestAFolderThatIsThereKeepsTheURLInSight(t *testing.T) {
 	root := t.TempDir()
 	testenv.NoTools(t)
 	parent := t.TempDir()
@@ -72,9 +101,6 @@ func TestAFolderThatAppearsAfterTheCloneQuestionKeepsTheURLInSight(t *testing.T)
 	s.path.SetValue(url)
 	s.key(sf, enter)
 	s.rows, s.row = []string{parent}, 0
-	if res, _ := s.key(sf, enter); res.err != nil || s.step != newMkdir {
-		t.Fatalf("step = %v, result = %+v, want the question about the clone", s.step, res)
-	}
 	if err := os.Mkdir(filepath.Join(parent, "widget"), 0o755); err != nil {
 		t.Fatal(err)
 	}

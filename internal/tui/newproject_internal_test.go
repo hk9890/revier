@@ -64,7 +64,7 @@ func TestSameRepoIgnoresHowTheURLIsSpelled(t *testing.T) {
 // The built-in assistant lives in revier's state folder, which is offered as
 // no folder for a project.
 func TestProjectRootsLeaveTheBuiltinsFolderOut(t *testing.T) {
-	builtin := config.Builtin("/state/assist", []string{"claude"})
+	builtin := config.Builtin("/state/assist", []string{"claude"}, "")
 	mine := core.PrepareProject(revier.Project{Name: "app", Path: "/p/app"})
 	roots := projectRoots([]core.Project{builtin, mine})
 	if !slices.Contains(roots, "/p") || slices.Contains(roots, "/state") {

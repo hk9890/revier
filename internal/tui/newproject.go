@@ -43,7 +43,7 @@ type newStep int
 const (
 	newField newStep = iota // typing
 	newRoot                 // choosing the folder a name goes in
-	newMkdir                // asking to create a folder that is not there, or to clone into it
+	newMkdir                // asking to create the folder a full path names, which is not there
 )
 
 // createScreen is the new-project screen while it is up.
@@ -212,7 +212,7 @@ func (s *createScreen) rootKey(sf surface, msg keyPress) (createResult, tea.Cmd)
 		s.syncRows()
 		return res, s.path.Focus()
 	case key.Matches(msg, sf.keys.Enter):
-		return s.addOrAsk(sf, s.rootTarget(s.row)), nil
+		return s.addOrMake(sf, s.rootTarget(s.row)), nil
 	case key.Matches(msg, sf.keys.Down):
 		s.row = min(s.row+1, len(s.rows)-1)
 	case key.Matches(msg, sf.keys.Up):
@@ -221,35 +221,50 @@ func (s *createScreen) rootKey(sf surface, msg keyPress) (createResult, tea.Cmd)
 	return res, nil
 }
 
+// addOrMake adds dir when it is a folder, and clones into it or creates it
+// when it is not there, with no question: the step already said what Enter
+// does, and a new name's folder is never there.
+func (s *createScreen) addOrMake(sf surface, dir string) createResult {
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		return s.addOrAsk(sf, dir)
+	}
+	if err := config.CanCreate(sf.projects, config.NameFor(dir), dir); err != nil {
+		return createResult{err: err}
+	}
+	return s.make(sf, dir)
+}
+
 // choosing reports a step with rows to choose from, which ↑ and ↓ move
 // through.
 func (s *createScreen) choosing() bool {
 	return s.step != newMkdir && len(s.rows) > 0
 }
 
-// mkdirKey is the question whether to create the folder. Esc goes back to
-// where the folder was given.
+// mkdirKey is the question whether to create the folder a full path names.
+// Esc goes back to the field.
 func (s *createScreen) mkdirKey(sf surface, msg keyPress) (createResult, tea.Cmd) {
 	switch {
 	case key.Matches(msg, sf.keys.Back):
-		if isFullPath(s.typed()) {
-			s.step = newField
-			return createResult{}, s.path.Focus()
-		}
-		s.step = newRoot
-		return createResult{}, nil
+		s.step = newField
+		return createResult{}, s.path.Focus()
 	case key.Matches(msg, sf.keys.Enter):
 		// A folder that appeared since the question is added as one that was
-		// there, so a clone URL it does not come from is named, not dropped.
+		// there.
 		if _, err := os.Stat(s.dir); !os.IsNotExist(err) {
 			return s.addOrAsk(sf, s.dir), nil
 		}
-		if url := s.typed(); isCloneURL(url) {
-			return s.cloneInto(sf, s.dir, url), nil
-		}
-		return s.mkdirProject(sf, s.dir), nil
+		return s.make(sf, s.dir), nil
 	}
 	return createResult{err: sf.err}, nil
+}
+
+// make writes the project for dir, which is not there: cloned from the URL
+// in the field, else created.
+func (s *createScreen) make(sf surface, dir string) createResult {
+	if url := s.typed(); isCloneURL(url) {
+		return s.cloneInto(sf, dir, url)
+	}
+	return s.mkdirProject(sf, dir)
 }
 
 // mkdirProject writes the project for dir, then creates dir. The file comes
@@ -363,8 +378,8 @@ func (s *createScreen) nameFault(projects []core.Project) error {
 	return nameFree(projects, config.NameFor(name))
 }
 
-// addOrAsk adds dir when it is a folder, and asks to create it, or to clone
-// into it, when it is not there.
+// addOrAsk adds dir when it is a folder, and asks to create it when it is
+// not there.
 func (s *createScreen) addOrAsk(sf surface, dir string) createResult {
 	if err := config.CanCreate(sf.projects, config.NameFor(dir), dir); err != nil {
 		return createResult{err: err}
@@ -558,8 +573,6 @@ func (s *createScreen) help(k keyMap, projects []core.Project) []key.Binding {
 	back := helpKey("esc", "back")
 	typed := s.typed()
 	switch {
-	case s.step == newMkdir && isCloneURL(typed):
-		return []key.Binding{helpKey("enter", "clone"), back, k.Quit}
 	case s.step == newMkdir:
 		// One word, so a 40-column footer keeps esc: the screen says what
 		// is created.
@@ -607,15 +620,6 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 	rows := s.rows
 	var lines []string
 	switch {
-	case s.step == newMkdir && isCloneURL(typed):
-		// A clone makes its folder, as it always does: nothing to warn of.
-		rows = nil
-		name := config.NameFor(s.dir)
-		lines = []string{
-			say(th.NameDim, "Enter clones "+typed+" into "+config.ContractHome(s.dir)+" and writes"),
-			file(name),
-			say(th.Meta, newTargets(sf, name)),
-		}
 	case s.step == newMkdir:
 		rows = nil
 		lines = []string{
@@ -644,7 +648,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		lines = []string{
 			say(th.NameDim, "A full path, starting with / or ~, adds that folder."),
 			say(th.NameDim, "A name or a git clone URL: Enter then asks which folder it goes in."),
-			say(th.Meta, "A folder that is not there is created after asking."),
+			say(th.Meta, "A full path that is not there is created after asking."),
 		}
 	case isFullPath(typed):
 		dir := filepath.Clean(config.ExpandHome(s.fieldPath()))
@@ -703,10 +707,19 @@ func newTargets(sf surface, name revier.ProjectName) string {
 // list's does, and its text stops a cell short of it, so a cut row does not
 // run into the border.
 func choiceRows(th theme.Theme, rows []string, chosen, w int) string {
+	return offChoiceRows(th, rows, chosen, -1, w)
+}
+
+// offChoiceRows is choiceRows with the row off drawn dim, as a choice that
+// does nothing; -1 dims none.
+func offChoiceRows(th theme.Theme, rows []string, chosen, off, w int) string {
 	var b strings.Builder
 	for i, r := range rows {
 		sel := i == chosen
 		style := th.ProjectName
+		if i == off {
+			style = th.NameDim
+		}
 		if sel {
 			style = th.OnSelection(style)
 		}

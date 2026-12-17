@@ -91,7 +91,9 @@ func Origin(ctx context.Context, dir string) string {
 // git ends with its caller: on ctx's cancel, at procgroup.KillAll, and when
 // the process that started it ends, so a quit or a ctrl+c leaves no clone
 // running that nothing records. It is ended with SIGTERM, on which git removes the directory it
-// was filling, so no half checkout is left to be taken for a whole one.
+// was filling, so no half checkout is left to be taken for a whole one. A
+// clone that fails or is cancelled also leaves none of the folders above it
+// that were made for it.
 //
 // No deadline: the clone of a large repository outlasts any timeout a keypress
 // command sets for its host calls. A caller passes a ctx without one.
@@ -152,7 +154,9 @@ func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 	if err := config.ValidateCloneURL(p.GitURL); err != nil {
 		return false, fmt.Errorf("project %q: git_url: %w", p.Name, err)
 	}
-	if err := os.MkdirAll(filepath.Dir(p.Path), 0o755); err != nil {
+	parent := filepath.Dir(p.Path)
+	made := firstMissing(parent)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return false, err
 	}
 	_, _ = fmt.Fprintf(out, "%s is not on this machine; cloning %s\n", p.Path, p.GitURL)
@@ -184,6 +188,8 @@ func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 	c.Stdout, c.Stderr = both, both
 	err = spec.Run(c)
 	if err != nil {
+		// git removes the folder it made; the ones above it are revier's.
+		removeMade(parent, made)
 		cause, fatal := gitCause(said.String())
 		reason := cause
 		switch {
@@ -203,6 +209,35 @@ func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 		return false, &CloneError{Project: p.Name, URL: p.GitURL, Reason: reason, err: err}
 	}
 	return true, nil
+}
+
+// firstMissing is the outermost directory of dir's path that is not there,
+// which a MkdirAll of dir would make first, or "" when dir is there.
+func firstMissing(dir string) string {
+	missing := ""
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, err := os.Stat(d); err == nil || !errors.Is(err, fs.ErrNotExist) {
+			return missing
+		}
+		missing = d
+		if filepath.Dir(d) == d {
+			return missing
+		}
+	}
+}
+
+// removeMade removes the directories from dir up to made, which a clone that
+// failed made for nothing, while each is empty: a failed clone leaves the
+// disk as it was. An empty made removes nothing.
+func removeMade(dir, made string) {
+	if made == "" {
+		return
+	}
+	for d := dir; ; d = filepath.Dir(d) {
+		if os.Remove(d) != nil || d == made {
+			return
+		}
+	}
 }
 
 // cloneEndWait is how long a cancelled git has to remove what it cloned

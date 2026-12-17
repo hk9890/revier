@@ -422,8 +422,8 @@ func TestPromptRefusesAnAgentThatMayShowADialog(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = c.Prompt(context.Background(), a, "yes", time.Millisecond)
-		if err == nil {
-			t.Errorf("%q: Prompt succeeded, want a refusal", title)
+		if err == nil || !strings.Contains(err.Error(), "agent send-keys") {
+			t.Errorf("%q: err = %v, want a refusal that names what reaches the agent", title, err)
 		}
 		if title == "ask permission" && (!errors.Is(err, core.ErrBlocked) || !strings.Contains(err.Error(), "dialog")) {
 			t.Errorf("err = %v, want ErrBlocked saying why", err)

@@ -314,24 +314,31 @@ func TestANameIsAddedInTheChosenFolder(t *testing.T) {
 	}
 }
 
-// A name whose folder is not there is asked about, and Esc goes back to the
-// folders.
-func TestANameInAMissingFolderIsAsked(t *testing.T) {
-	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+// A name whose folder is not there gets it on Enter, with no second
+// question: the footer says Enter adds the project, and the step says where.
+func TestANameInAMissingFolderIsCreatedOnEnter(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	t.Setenv("REVIER_CONFIG_HOME", root)
+	t.Setenv("HOME", home)
 	_, _, c, projects := world(t, 1)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "widget")
 	m, _ = press(m, "enter")
-	m, _ = press(m, "enter")
-	if body := screen(m); !strings.Contains(body, "is not there") || !strings.Contains(body, "   /p/widget\n") {
-		t.Fatalf("screen = %q, want the folder asked about", body)
+	if foot := footer(m); !strings.Contains(foot, "enter add the project") {
+		t.Errorf("footer = %q, want Enter to add the project", foot)
 	}
-	m, _ = press(m, "esc")
-	if body := screen(m); !strings.Contains(body, "~/widget") {
-		t.Errorf("screen = %q, want the folders back", body)
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	if body := screen(m); strings.Contains(body, "is not there") {
+		t.Fatalf("screen = %q, want no second question", body)
+	}
+	if _, err := os.ReadFile(filepath.Join(root, "projects", "widget.toml")); err != nil {
+		t.Errorf("no project file written: %v\n%s", err, footer(m))
+	}
+	if info, err := os.Stat(filepath.Join(home, "widget")); err != nil || !info.IsDir() {
+		t.Errorf("the folder: %v", err)
 	}
 }
 
@@ -366,8 +373,8 @@ func TestTabCompletesADirectory(t *testing.T) {
 	}
 }
 
-// A clone URL asks before it clones into the chosen folder under the
-// repository's name, then writes the project with the URL and starts the
+// A clone URL clones into the chosen folder under the repository's name on
+// Enter, as the step says: it writes the project with the URL and starts the
 // clone.
 func TestACloneURLWritesTheProjectAndClones(t *testing.T) {
 	root := t.TempDir()
@@ -382,13 +389,12 @@ func TestACloneURLWritesTheProjectAndClones(t *testing.T) {
 	if body := screen(m); !strings.Contains(body, "/p/widget") || !strings.Contains(body, "~/widget") {
 		t.Fatalf("screen = %q, want each folder with the clone's directory in it", body)
 	}
+	if body := screen(m); !strings.Contains(body, "Enter clones git@github.com:owner/widget.git into the folder chosen below, and writes") ||
+		!strings.Contains(body, `an agent, a shell and an editor for "widget"`) {
+		t.Fatalf("screen = %q, want what Enter does, with its targets", body)
+	}
 	m, _ = press(m, "down")
 	m, cmd := press(m, "enter")
-	if body := screen(m); cmd != nil || !strings.Contains(body, "Enter clones git@github.com:owner/widget.git into ~/widget and writes") ||
-		!strings.Contains(body, `an agent, a shell and an editor for "widget"`) || strings.Contains(body, "is not there") {
-		t.Fatalf("screen = %q, want the clone asked about first, with its targets and no warning", body)
-	}
-	m, cmd = press(m, "enter")
 
 	file, err := os.ReadFile(filepath.Join(root, "projects", "widget.toml"))
 	if err != nil {

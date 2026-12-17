@@ -33,7 +33,7 @@ func TestAFullShutdownSavesThenClosesEverything(t *testing.T) {
 		t.Fatalf("subtitle = %q, want the full shutdown's question", sub)
 	}
 	// The world's agent waits for an answer, so the confirm says so.
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 waits") || !strings.Contains(body, "Shut down every project anyway") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 needs you") || !strings.Contains(body, "Shut down every project anyway") {
 		t.Errorf("rows = %q, want the busy agent named on the confirm", body)
 	}
 	if plan := pane(m); !strings.Contains(plan, "Shutdown plan") || !strings.Contains(plan, "project-01") || !strings.Contains(plan, "home") {
@@ -82,7 +82,7 @@ func TestTheSessionsScreenOpensTheShutdown(t *testing.T) {
 		t.Fatalf("bar = %q, want the save and the shutdown buttons", bar)
 	}
 	m = run(press(m, "alt+q"))
-	if got := choices(m); !slices.Equal(got, []string{"1 waits", "Shut down every project anyway", "Cancel"}) {
+	if got := choices(m); !slices.Equal(got, []string{"1 needs you", "Shut down every project anyway", "Cancel"}) {
 		t.Errorf("rows = %q, want every project and Cancel alone", got)
 	}
 	m, _ = press(m, "esc")
@@ -104,7 +104,7 @@ func TestAltQOnAProjectRowAsksAboutItsParts(t *testing.T) {
 	if sub := lines(m)[2]; !strings.Contains(sub, "Shut down project-01?") {
 		t.Errorf("subtitle = %q, want the project's question", sub)
 	}
-	want := []string{"1 waits", "Shut down project-01 anyway", "only its agents anyway", "only targets with no agent", "Cancel"}
+	want := []string{"1 needs you", "Shut down project-01 anyway", "Only its agents anyway", "Only targets with no agent", "Cancel"}
 	if got := choices(m); !slices.Equal(got, want) {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
@@ -126,15 +126,15 @@ func TestAltQOnAnAgentRowAlwaysAsks(t *testing.T) {
 			probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusIdle}
 			m := tc.to(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30))
 			m = run(press(m, "alt+q"))
-			if sub := lines(m)[2]; !strings.Contains(sub, "Close this agent?") {
+			if sub := lines(m)[2]; !strings.Contains(sub, "Close claude of project-01?") {
 				t.Fatalf("subtitle = %q, want the agent's question", sub)
 			}
-			if got := choices(m); !slices.Equal(got, []string{"Close this agent", "Cancel"}) {
+			if got := choices(m); !slices.Equal(got, []string{"Close", "Cancel"}) {
 				t.Errorf("rows = %q, want the agent's close and Cancel", got)
 			}
 			m, _ = press(m, "down")
 			m = run(press(m, "enter"))
-			if len(rt.Closed) != 0 || strings.Contains(screen(m), "Close this agent?") {
+			if len(rt.Closed) != 0 || strings.Contains(screen(m), "Close claude of project-01?") {
 				t.Errorf("closed %v, screen %q; want nothing closed and the confirm gone", rt.Closed, screen(m))
 			}
 		})
@@ -148,8 +148,27 @@ func TestAClickOnTheCloseButtonAsks(t *testing.T) {
 	x, y := cellOf(t, m, "close alt+q")
 	m, cmd := clickCell(m, x+1, y)
 	m = run(m, cmd)
-	if sub := lines(m)[2]; !strings.Contains(sub, "Close this agent?") {
+	if sub := lines(m)[2]; !strings.Contains(sub, "Close claude") || !strings.Contains(sub, " of project-01?") {
 		t.Errorf("subtitle = %q, want the agent's question", sub)
+	}
+}
+
+// del and alt+q on one busy agent ask one question with one choice: the
+// two keys close it the same way.
+func TestDelAndAltQAskTheSameOfAnAgent(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	probeOf(c).State.Status = revier.StatusWorking
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m, _ = press(m, "tab")
+
+	asked := func(k string) (string, []string) {
+		next := run(press(m, k))
+		return lines(next)[2], choices(next)
+	}
+	delSub, delRows := asked("delete")
+	altSub, altRows := asked("alt+q")
+	if !strings.Contains(delSub, "Close claude") || delSub != altSub || !slices.Equal(delRows, altRows) {
+		t.Errorf("del asks %q %q, alt+q asks %q %q; want one question and one choice", delSub, delRows, altSub, altRows)
 	}
 }
 
@@ -210,7 +229,7 @@ func TestABusyShutdownOffersNoPauseThatAsksNothing(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
 	m = run(press(m, "alt+q"))
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 waits") || strings.Contains(body, "alt+p") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 needs you") || strings.Contains(body, "alt+p") {
 		t.Errorf("rows = %q, want the busy count and no pause", body)
 	}
 	if f := footer(m); strings.Contains(f, "alt+p") {
@@ -319,8 +338,8 @@ func TestTheProjectShutdownPaneFollowsTheCursor(t *testing.T) {
 		has, not []string
 	}{
 		{"Shut down project-01", []string{"notes", "home"}, nil},
-		{"only its agents", []string{"claude"}, []string{"notes"}},
-		{"only targets with no agent", []string{"notes"}, []string{"home"}},
+		{"Only its agents", []string{"claude"}, []string{"notes"}},
+		{"Only targets with no agent", []string{"notes"}, []string{"home"}},
 	} {
 		if row := selectedRow(t, m); !strings.Contains(row, want.row) {
 			t.Fatalf("row under the cursor = %q, want %q", row, want.row)
@@ -492,7 +511,7 @@ func TestTheForcedConfirmSavesWhatIsOpenAtTheConfirm(t *testing.T) {
 	home := rt.Add("session:project-00", "kitty")
 	root := stateWith(t, nil)
 	m := fullShutdownPlanned(t, c, projects, root)
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 waits") || !strings.Contains(body, "Shut down every project anyway") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 needs you") || !strings.Contains(body, "Shut down every project anyway") {
 		t.Fatalf("rows = %q, want the busy agent named, so the confirm is the force", body)
 	}
 
@@ -568,7 +587,7 @@ func TestConfirmWithUnchangedAgentsCloses(t *testing.T) {
 func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	m := fullShutdownPlanned(t, c, projects, stateWith(t, nil))
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 waits") || !strings.Contains(body, "Shut down every project anyway") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 needs you") || !strings.Contains(body, "Shut down every project anyway") {
 		t.Fatalf("rows = %q, want the forced confirm", body)
 	}
 

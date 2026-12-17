@@ -23,6 +23,30 @@ usage:
   revier session save [--name <label>]
   revier session restore [<id>|<name>] [--dry-run]
   revier session list [--json]
+
+  --name     give the session a name, which restore takes in place of its id
+  --dry-run  print what the restore would open, and open nothing
+  --json     print the sessions as JSON
+
+A session is the set of open projects and their open terminal targets: each
+workspace, its tabs and its agents, with the conversation each agent holds.
+save records it in $STATE/sessions. A shutdown, and the close of a whole
+project in the TUI, save one too. A window, such as an editor, is not
+recorded: its application keeps it.
+
+restore opens what the session recorded, leaves open what is open, and steps
+over a project or a target that is gone. An agent with a conversation is
+resumed on it. Without an argument it opens the newest session that holds
+every open project: one saved by hand, by a full shutdown, or as last seen. A
+project closed session holds only what was open before that one close, so a
+plain restore skips it: restore it by its id.
+
+last seen is what the TUI saw open last, saved when revier ended with no
+shutdown and something it saw is not open now. A plain restore saves it
+first; with --dry-run it shows it and saves nothing.
+
+list prints each session, newest first, with why it was saved, its name and
+what it holds, and last the session a plain restore opens.
 `
 
 func cmdSession(ctx context.Context, a *app, args []string) error {

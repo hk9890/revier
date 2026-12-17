@@ -2,7 +2,7 @@
 
 `revier` with no command opens the TUI. Every other command does one thing and
 exits. `revier help` lists the commands and their flags. `revier <command>
---help` gives the usage of one command. `revier agent help`, `shell help`,
+--help`, or `revier help <command>`, gives the usage of one command. `revier agent help`, `shell help`,
 `session help`, `setup help`, `each help`, `events help` and `state help` give each family
 in full.
 

@@ -154,6 +154,24 @@ func TestALogLineNamesItsFileFromTheHome(t *testing.T) {
 	}
 }
 
+// A row's error writes a path under the home from ~, as the line read in
+// full does, also where no file field names it.
+func TestALogRowWritesItsErrorFromTheHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	file := home + "/cfg/broken.toml"
+	_, _, c, projects := world(t, 1)
+	root := stateWith(t, nil)
+	m, hand := clocked(resize(refreshed(t, c, projects, root, nil), 160, 30))
+	writeLog(t, root, *hand, logLine(t, hand.Add(-time.Second), "ERROR", "tui", os.Getpid(),
+		map[string]any{"err": file + ": toml: line 4: bad"}))
+
+	m, _ = press(m, "alt+l")
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "~/cfg/broken.toml") || strings.Contains(body, home) {
+		t.Errorf("rows =\n%s\nwant the error's path from ~", body)
+	}
+}
+
 // The screen goes back to the screen it was opened from, on Esc and on the
 // key that opened it.
 func TestTheLogsScreenGoesBackToTheScreenItCameFrom(t *testing.T) {

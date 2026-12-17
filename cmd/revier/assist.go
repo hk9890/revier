@@ -65,7 +65,7 @@ How to work:
 const assistReturn = `- The user reviews your changes in revier when you exit: say that /exit returns to revier, where the changes are on the screen.
 `
 
-const assistUsage = "usage: revier assist [-p name] [--print-brief | --reference | --exec [--resume id]]"
+const assistUsage = "usage: revier assist [-p <project>] [--print-brief | --reference | --exec [--resume <id>]]"
 
 // cmdAssist hands this terminal to a coding agent briefed to configure and
 // diagnose revier, and returns when the agent exits. With --exec it becomes

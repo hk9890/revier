@@ -99,7 +99,7 @@ type shutdown struct {
 	// (close.go): of the project, or of its row when pick is set. It starts at
 	// the confirm step, or runs with no step at all, and leaves the surface as
 	// it was. drop deletes what the configuration holds of it once it is
-	// closed. agent is alt+q's, which asks about "this agent".
+	// closed. agent is alt+q's, which always asks.
 	one   bool
 	pick  core.CloseRow
 	label string
@@ -207,7 +207,7 @@ func (m Model) shutChoices() []string {
 	case s.whole:
 		rows = []string{"Shut down every project"}
 	default:
-		rows = []string{"Shut down " + string(s.project), "only its agents", "only targets with no agent"}
+		rows = []string{"Shut down " + string(s.project), "Only its agents", "Only targets with no agent"}
 	}
 	for i := range rows {
 		if closesAnyway(s.planOf(i)) {
@@ -768,7 +768,8 @@ func styledWords(st lipgloss.Style, text string) string {
 	return strings.Join(words, " ")
 }
 
-// busyLine counts the agents a close would end, as "3 working · 1 waits".
+// busyLine counts the agents a close would end, as "3 working · 1 needs you":
+// an agent blocked on an answer is one that needs you, as the top bar says.
 func busyLine(steps []core.CloseStep) string {
 	working, waiting := 0, 0
 	for _, s := range steps {
@@ -786,9 +787,9 @@ func busyLine(steps []core.CloseStep) string {
 	}
 	switch {
 	case waiting == 1:
-		says = append(says, "1 waits")
+		says = append(says, "1 needs you")
 	case waiting > 1:
-		says = append(says, fmt.Sprintf("%d wait", waiting))
+		says = append(says, fmt.Sprintf("%d need you", waiting))
 	}
 	return strings.Join(says, " · ")
 }

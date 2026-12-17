@@ -34,7 +34,7 @@ func TestDelClosesAProjectAfterAConfirm(t *testing.T) {
 	if sub := lines(m)[2]; !strings.Contains(sub, "Close project-01?") {
 		t.Fatalf("subtitle = %q, want the confirm", sub)
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 waits") || !strings.Contains(body, "Close anyway") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 needs you") || !strings.Contains(body, "Close anyway") {
 		t.Errorf("rows = %q, want the busy agent named", body)
 	}
 	if row := selectedRow(t, m); !strings.Contains(row, "Cancel") {

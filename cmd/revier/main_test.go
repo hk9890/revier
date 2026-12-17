@@ -121,8 +121,8 @@ func TestAProjectFlagThatNamesNothingFailsAtTheParse(t *testing.T) {
 		flag string
 	}{
 		{[]string{"-p", ""}, "flag -p"},
-		{[]string{"--project="}, "flag -project"},
-		{[]string{"--project", ""}, "flag -project"},
+		{[]string{"--project="}, "flag --project"},
+		{[]string{"--project", ""}, "flag --project"},
 		{[]string{"-p", ":"}, "flag -p"},
 		{[]string{"-p=:"}, "flag -p"},
 	} {
@@ -216,7 +216,7 @@ func TestAnEmptyPanelFlagFailsAtTheParse(t *testing.T) {
 		{"shell", "new", "--panel", ""},
 	} {
 		err := run(io.Discard, args)
-		if err == nil || !strings.Contains(err.Error(), "flag -panel") {
+		if err == nil || !strings.Contains(err.Error(), "flag --panel") {
 			t.Errorf("%q: err = %v, want a refusal naming the flag", args, err)
 		}
 	}

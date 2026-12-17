@@ -1928,6 +1928,22 @@ func TestAnUnparsedProjectsPaneHasNoPathRow(t *testing.T) {
 	}
 }
 
+// The reason a file did not load writes its path from ~, as every other path
+// of the pane is written.
+func TestAnUnparsedProjectsReasonWritesItsPathFromTheHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	_, _, c, projects := world(t, 1)
+	projects = append(projects, core.Project{Project: revier.Project{Name: "broken"},
+		Invalid: errors.New(home + "/cfg/broken.toml: toml: line 3")})
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m = typeInto(m, "broken")
+
+	if body := pane(m); !strings.Contains(body, "~/cfg/broken.toml") || strings.Contains(body, home) {
+		t.Errorf("pane = %q, want the file's path from ~", body)
+	}
+}
+
 // The placement is spent on the frame that made it and never held over: a
 // refresh that finds no row for the query cannot put the cursor on the
 // starting project, so the frame that has rows again scrolls by the least

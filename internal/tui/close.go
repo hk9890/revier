@@ -37,7 +37,7 @@ type closePlannedMsg struct {
 	shared   []revier.ProjectName // what holds the open targets a project's close leaves open
 	windows  int                  // the open windows a project's close leaves to their applications
 	raises   int                  // Model.raises at the press
-	agent    bool                 // alt+q on an agent row: always asks, about "this agent"
+	agent    bool                 // alt+q on an agent row: always asks
 	pauses   *core.PauseScope     // what alt+p on the confirm pauses, nil for none
 }
 
@@ -333,11 +333,9 @@ func firstOpen(closed core.Closed) string {
 }
 
 // closeTitle is the question the confirm step asks for a close del, alt+del
-// or alt+q on an agent row asked for.
+// or alt+q on an agent row asked for. del and alt+q on one agent ask the
+// same.
 func (m Model) closeTitle() string {
-	if m.shut.agent {
-		return "Close this agent?"
-	}
 	return m.closeVerb() + " " + m.shut.title() + "?"
 }
 
@@ -363,8 +361,6 @@ func (s shutdown) titleIn(width int) string {
 func (m Model) closeVerb() string {
 	s := m.shut
 	switch {
-	case s.agent:
-		return "Close this agent"
 	case !s.drop:
 		return "Close"
 	case s.pick.Target != "":

@@ -46,10 +46,10 @@ const (
 	// glyphAtRest is U+2733, the marker Claude shows while it is not working.
 	glyphAtRest = '✳'
 
-	// defaultTitle is what Claude titles its pane before it has a summary of
-	// the session to show, and what the launcher names the panel. It names
-	// the tool, not what the tool is doing.
-	defaultTitle = "Claude Code"
+	// DefaultTitle is what Claude titles its pane before it has a summary of
+	// the session to show, and what the built-in assistant's panel is titled
+	// before Claude titles it. It names the tool, not what the tool is doing.
+	DefaultTitle = "Claude Code"
 )
 
 // MaxAge is the longest a listing is used without running the command again,
@@ -456,7 +456,7 @@ func Activity(title string) string {
 	if r, size := utf8.DecodeRuneInString(title); IsSpinner(r) || r == glyphAtRest {
 		title = strings.TrimLeft(title[size:], " ")
 	}
-	if title == defaultTitle {
+	if title == DefaultTitle {
 		return ""
 	}
 	return title

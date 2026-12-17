@@ -39,10 +39,11 @@ The parts:
 
 A part this machine cannot do is skipped, and the line says why.
 
-  --force  take a key another shortcut holds. Without it, install writes
-           what is free and reports the rest.
+  --force        take a key another shortcut holds. Without it, install
+                 writes what is free and reports the rest.
   -n, --dry-run  print what would happen and change nothing
-  --json   print the report, or the plan and what became of it, as JSON
+  --json         print the report, or the plan and what became of it, as
+                 JSON
 `
 
 // keyBinderWait bounds each probe, and setupWait the whole run. Both are
