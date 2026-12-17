@@ -692,6 +692,24 @@ func TestAltHClosesTheHelpScreenAndFiltersNothing(t *testing.T) {
 	}
 }
 
+// The help says what a close of an agent takes, as agent close does: the tab
+// agent new opened, and in a tab the workspace declares, any of them, the
+// panel alone. It once said the panel closed alone in the workspace's own tab
+// only.
+func TestTheHelpSaysAnAgentInADeclaredTabClosesAlone(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 400, 300)
+
+	m, _ = press(m, "alt+h")
+	help := strings.Join(strings.Fields(drawn(m)), " ")
+	if n := strings.Count(help, "close the agent: the tab agent new opened, or in a tab the workspace declares its panel alone"); n != 4 {
+		t.Errorf("help says %d times how del and alt+q close an agent, want 4, in Agents and in Agent list:\n%s", n, help)
+	}
+	if strings.Contains(help, "workspace's own tab") {
+		t.Errorf("help = %q, says the panel closes alone in the workspace's own tab only", help)
+	}
+}
+
 // On a terminal shorter than the list of keys, the arrows scroll the screen.
 func TestTheHelpScreenScrolls(t *testing.T) {
 	_, _, c, projects := world(t, 2)
