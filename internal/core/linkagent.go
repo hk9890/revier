@@ -239,7 +239,7 @@ func (c *Core) rereadLink(ctx context.Context, a Agent) (revier.AgentState, erro
 			return next.State, nil
 		}
 	}
-	return revier.AgentState{}, ErrAgentGone
+	return revier.AgentState{}, fmt.Errorf("%w: %s lists it no more", ErrAgentGone, a.link.Remote.Host)
 }
 
 // plainWord is an argument that crosses the shells between a link's panel and

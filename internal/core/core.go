@@ -1457,7 +1457,7 @@ func (r Report) HostErr() error { return hostErrs(r.Failed).err() }
 // survey is the one place a user reads why something is not there.
 //
 // It answers when the slowest linked host has. A surface that refreshes takes
-// the two parts apart instead, SurveyLocal and AskRemotes, and lays one over
+// the two parts apart instead, SurveyLocal and PollRemotes, and lays one over
 // the other with Lay.
 //
 // Its line, "survey", is written only when the survey was slow
