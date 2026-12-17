@@ -68,6 +68,10 @@ Each section is also the text of its release on the
   and panel. Before, it opened on the home tab, and each other tab with an
   agent and a shell had the shell in front. A window from before the upgrade
   opens on the home tab once more.
+- **With hc, an agent that a shell script starts shows as an agent.** Before,
+  when the script ran it without `exec`, revier took the panel for a shell:
+  no list showed the agent, and `revier agent prompt` and `wait` did not find
+  it.
 - **A restore ends on the project of the window you were in when you saved.**
   Before, it ended on the project revier acted on last, also when you had
   moved to another window since, or when the session did not hold that
@@ -106,17 +110,24 @@ Each section is also the text of its release on the
 - **The TUI marks and confirms only what it will do.** When a pause can ask no
   agent, its choice is dim and the cursor stays on Cancel; before, Enter did
   nothing. A close in a shutdown plan has a mark of its own; before, it had
-  the mark of a skipped step.
+  the mark of a skipped step. When a close leaves something open, the footer
+  names it and says why; before, it gave only the count.
 - **A save that cannot ask a host names it once,** such as
   `could not ask buildbox: no answer on port 22`. Before, the line had the
   name twice.
 - **The TUI is clearer in many small places.** A tab's row on the project and
   config screens names the target it is in, such as `agent in home`. The
   footer of an open project is shorter: it leaves out the target keys, which
-  the pane shows. On the new-project screen, Enter on the folder list clones
+  the pane shows, and says `pause project` and `shut down project`, not the
+  project's name. The footer of the agent list says what Esc does: clear,
+  hide or quit. The progress line of a restore names the project beside the
+  target. On the new-project screen, Enter on the folder list clones
   or creates at once. An agent of the config assistant shows as `claude`
-  before it has a title, not as `env`. A refresh no longer moves the selected
-  row to the top of the list.
+  before it has a title, not as `env`. When del asks before it closes
+  an agent, it asks the same question as alt+q. The sessions list shows why a
+  session was saved in a column of its own, and the logs screen writes your
+  home directory as `~`. A refresh no longer moves the selected row to the top
+  of the list.
 - **Help fits 80 columns,** and `revier session help` explains its flags. When
   `revier agent prompt` refuses an agent that shows a dialog, it says that
   `revier agent send-keys` reaches it.
