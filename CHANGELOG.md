@@ -125,8 +125,8 @@ Each section is also the text of its release on the
   or creates at once. An agent of the config assistant shows as `claude`
   before it has a title, not as `env`. del and alt+q on an agent ask the same
   question. The sessions list shows why a session was saved in a column of its
-  own, and the logs screen writes your home directory as `~`. A refresh no longer moves the selected
-  row to the top of the list.
+  own, and the logs screen writes your home directory as `~`. A refresh no
+  longer moves the selected row to the top of the list.
 - **Help fits 80 columns,** and `revier session help` explains its flags. When
   `revier agent prompt` refuses an agent that shows a dialog, it says that
   `revier agent send-keys` reaches it.
