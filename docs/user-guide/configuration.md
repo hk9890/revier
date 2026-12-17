@@ -663,7 +663,9 @@ With `program-status`:
 - A panel that no probe knows, with such a record, is an agent: its harness
   is the program's name, its activity the record's message, else its
   title, and its directory the panel's.
-- kitty drops a `done` record when you focus the window. An agent panel
+- kitty drops a `done` record when the window gets the focus. A `done`
+  record that arrives while you look at that window stays `done` until the
+  window loses the focus and gets it again. An agent panel
   that revier opened, that no probe knows and that runs the agent with no
   record is that agent, `idle`. The same program in another panel, such as
   a shell tab, is no agent while it sends no record.
