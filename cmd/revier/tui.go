@@ -35,7 +35,7 @@ func cmdTUI(ctx context.Context, a *app) error {
 	if err != nil {
 		return err
 	}
-	start, popup := tuiStart(a)
+	start, popup, pick := tuiStart(a)
 	// A clone the surface started ends with it.
 	life, end := context.WithCancel(context.WithoutCancel(ctx))
 	defer end()
@@ -49,7 +49,7 @@ func cmdTUI(ctx context.Context, a *app) error {
 			return selectTerminal(ctx, a.cfg, want)
 		})
 	if popup {
-		m = m.WithPopup()
+		m = m.WithPopup().WithPick(pick)
 		// A full shutdown or a restore from the popup runs under a curtain
 		// on every monitor. Without its own path the
 		// popup runs them with none.
@@ -172,21 +172,28 @@ func endOnSignal(p *tea.Program, quit <-chan error) {
 }
 
 // tuiStart reads what the surface needs from where it was started - the
-// project it opens on, and whether it is the popup - and then leaves.
+// project it opens on, whether it is the popup, and the agent the popup was
+// launched for - and then leaves.
 //
 // The popup's terminal says so in the environment, which is read and dropped
 // here: what the surface launches must not take it for the popup. The value
 // is the project `revier popup` resolved at the keypress, when the focused
-// window was still the user's.
+// window was still the user's, or the one its pick named. The agent a pick
+// named comes beside it, and is dropped the same way.
 //
 // The project of the working directory is read from the files, before the
 // first frame. The one of the focused window lists every host, so the surface
 // asks for it once it shows; in the popup it would find the popup itself, so
 // the popup's answer stands. Neither is an error to miss: the TUI opens on
 // the first row instead.
-func tuiStart(a *app) (start revier.ProjectName, popup bool) {
+func tuiStart(a *app) (start revier.ProjectName, popup bool, pick core.PopupPick) {
 	mark, popup := os.LookupEnv(core.PopupEnv)
 	_ = os.Unsetenv(core.PopupEnv)
+	agent := os.Getenv(core.PopupAgentEnv)
+	_ = os.Unsetenv(core.PopupAgentEnv)
+	if popup {
+		pick.Agent = agent
+	}
 	if popup {
 		if p, ok := a.project(revier.ProjectName(mark)); ok {
 			start = p.Name
@@ -195,5 +202,5 @@ func tuiStart(a *app) (start revier.ProjectName, popup bool) {
 		start = p.Name
 	}
 	leaveStartDir()
-	return start, popup
+	return start, popup, pick
 }

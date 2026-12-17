@@ -181,3 +181,20 @@ func (m Model) Selected() string { return m.sel.text() }
 // section runs, so a test can name a row that is no longer there: a press
 // that raced a refresh which removed agents.
 func (m Model) GoAgentRow(i int) tea.Cmd { return m.goAgentRow(i) }
+
+// Picked is the press of `revier popup` that picks, come over the popup's
+// socket.
+func Picked(pick core.PopupPick) tea.Msg { return pickMsg{pick: pick} }
+
+// HiddenByEsc is the popup after its hide, not yet raised.
+func (m Model) HiddenByEsc() Model {
+	m.popup = true
+	next, _ := m.Update(hiddenMsg{})
+	return next.(Model)
+}
+
+// Core is the core the surface runs on.
+func (m Model) Core() *core.Core { return m.core }
+
+// Projects is the projects the surface holds.
+func (m Model) Projects() []core.Project { return m.projects }

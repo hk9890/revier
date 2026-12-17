@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/pkg/revier"
@@ -20,6 +22,114 @@ const PopupClass = "revier-popup"
 // the surface knows it is the popup and hides on Esc instead of exiting. A
 // surface started in any other terminal has none.
 const PopupEnv = "REVIER_POPUP"
+
+// PopupAgentEnv is the variable the popup's terminal starts the surface with
+// when the press that launched it picked an agent (PopupPick.Agent). It is
+// set only then; the project a pick names goes in PopupEnv.
+const PopupAgentEnv = "REVIER_POPUP_AGENT"
+
+// PopupPick is what a press opens the popup on, beyond the key's own press:
+// one agent, by the session its harness names its conversation or by its
+// address, or one project. The zero pick is the key's own press. A caller
+// such as a link in an agent's status line names the agent it stands for,
+// which the focused window does not say.
+type PopupPick struct {
+	Agent   string             // a session id, or <project>:<target>:<panel>
+	Project revier.ProjectName // a project, for the project list
+}
+
+// IsZero reports the key's own press, which picks nothing.
+func (p PopupPick) IsZero() bool { return p == PopupPick{} }
+
+// maxSessionLen bounds a session id a pick names. The id is opaque, so no
+// harness's form is checked, but one this long is no id.
+const maxSessionLen = 256
+
+// CheckPick refuses a pick that can name nothing, before any window opens:
+// an unknown project, an address whose project or target the files do not
+// declare, or a session id with a character no harness's id has. Whether an
+// agent holds the session or the address is the surface's to find, on its
+// own survey. projects are the files' projects.
+func CheckPick(projects []Project, pick PopupPick) error {
+	switch {
+	case pick.Agent != "" && pick.Project != "":
+		return errors.New("a pick is an agent or a project, not both")
+	case pick.Project != "":
+		if _, ok := ProjectNamed(projects, pick.Project); !ok {
+			return fmt.Errorf("no project named %q", pick.Project)
+		}
+		return nil
+	case pick.Agent == "":
+		return nil
+	}
+	if strings.IndexFunc(pick.Agent, unicode.IsControl) >= 0 {
+		return fmt.Errorf("%q holds a control character", pick.Agent)
+	}
+	name, addr, isAddress := strings.Cut(pick.Agent, ":")
+	if !isAddress {
+		return checkSession(pick.Agent)
+	}
+	p, ok := ProjectNamed(projects, revier.ProjectName(name))
+	if !ok {
+		return fmt.Errorf("%s: no project named %q", pick.Agent, name)
+	}
+	a, err := parseAddress(p, addr)
+	if err != nil {
+		return err
+	}
+	if !a.byPanel || a.panel == "" {
+		return fmt.Errorf("%s names no panel: an agent's address is <project>:<target>:<panel>", pick.Agent)
+	}
+	return nil
+}
+
+// checkSession refuses a session id with a character outside letters,
+// digits, '.', '_' and '-', or past maxSessionLen: every harness's id is of
+// those, and the id travels in a link a click opens.
+func checkSession(id string) error {
+	if len(id) > maxSessionLen {
+		return fmt.Errorf("session id of %d characters is too long", len(id))
+	}
+	if strings.IndexFunc(id, notInSession) >= 0 {
+		return fmt.Errorf("%q is neither an agent's address nor a session id", id)
+	}
+	return nil
+}
+
+// notInSession reports a rune no session id holds.
+func notInSession(r rune) bool {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+		return false
+	}
+	return true
+}
+
+// PickProject is the project a pick opens the surface on: the one it names,
+// or the one its agent's address names. A session names none.
+func (p PopupPick) PickProject() revier.ProjectName {
+	if p.Project != "" {
+		return p.Project
+	}
+	name, _, isAddress := strings.Cut(p.Agent, ":")
+	if !isAddress {
+		return ""
+	}
+	return revier.ProjectName(name)
+}
+
+// Picks reports whether the pick names agent a of project: the session the
+// agent holds, or its address. An agent no target holds has no address, and
+// only its session names it.
+func (p PopupPick) Picks(project revier.ProjectName, a revier.AgentView) bool {
+	if p.Agent == "" {
+		return false
+	}
+	if a.State.Session != "" && string(a.State.Session) == p.Agent {
+		return true
+	}
+	return a.Target != "" && Address(project, a.Target, a.Panel) == p.Agent
+}
 
 // ErrNoPopupHost means the window host cannot do what the popup needs: list
 // windows, launch one, and measure and place it. It is a normal outcome on a
@@ -47,6 +157,18 @@ const (
 // on - costs a listing the raise must not pay. While a curtain is open the
 // press shows it again. It does nothing else.
 func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (revier.TargetRef, error) {
+	return c.PopupOn(ctx, PopupPick{}, argv)
+}
+
+// PopupOn is Popup for a press that picks an agent or a project. The pick
+// replaces the switch: a press that picks over the focused popup raises it as
+// any other does. An open popup is told the pick over its socket before the
+// raise (PickPopup), so the surface has it at the focus. A launch carries it
+// in what argv returns, which the caller builds from the same pick. While a
+// curtain is open the pick is dropped with the press. A pick no surface took
+// fails the press once the raise is done: the popup is up, and the caller
+// learns that it shows what it showed.
+func (c *Core) PopupOn(ctx context.Context, pick PopupPick, argv func(context.Context) []string) (revier.TargetRef, error) {
 	if c.Window == nil {
 		return revier.TargetRef{}, ErrNoPopupHost
 	}
@@ -78,7 +200,7 @@ func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (
 		// with no window over it, so it switches nothing.
 		slog.Warn("popup: focused window", "err", err)
 	}
-	if c.switchPopup(ctx, before, over) {
+	if pick.IsZero() && c.switchPopup(ctx, before, over) {
 		// Logs "popup: switch" with ref, the popup the key was pressed over.
 		slog.Info("popup: switch", "ref", over)
 		return over, nil
@@ -88,6 +210,7 @@ func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (
 		// open popup. minimized is true after a hide by Esc or a go too, as
 		// gnome's Hide minimizes the window.
 		slog.Info("popup: raise", "ref", w.Ref, "minimized", w.Minimized)
+		picked := c.pickPopup(ctx, pick)
 		// The surface reads it at the focus the raise gives it, so it is on
 		// record first. A key typed in at the raise costs
 		// two kitty round trips, and a look after the blur leaves a gap.
@@ -104,7 +227,7 @@ func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (
 			// No focus comes to take it, and a later one must not.
 			c.Ledger.TakePopupHidden()
 		}
-		return w.Ref, err
+		return w.Ref, errors.Join(err, picked)
 	}
 	// A mark left by a popup that went away is no raise of the new one.
 	c.TakePopupHidden()
@@ -166,6 +289,31 @@ func (c *Core) readPopupRules(ctx context.Context) func() bool {
 	}()
 	return func() bool { return <-answer }
 }
+
+// pickPopup tells the open popup what the press picked, and is nil for the
+// key's own press. A popup with no surface that listens - or no PickPopup -
+// is not told.
+func (c *Core) pickPopup(ctx context.Context, pick PopupPick) error {
+	if pick.IsZero() {
+		return nil
+	}
+	start := time.Now()
+	err := ErrNoPopupSocket
+	if c.PickPopup != nil {
+		err = c.PickPopup(ctx, pick)
+	}
+	// Logs "popup: pick" with agent and project, what the press picked, and
+	// duration_ms; at Error with err when the open popup could not be told,
+	// which the press then returns once the popup is raised.
+	logging.Op("popup: pick", start, err, "agent", pick.Agent, "project", pick.Project)
+	if err != nil {
+		return fmt.Errorf("popup: the open popup was not told the pick: %w", err)
+	}
+	return nil
+}
+
+// ErrNoPopupSocket means nothing can tell the open popup a pick.
+var ErrNoPopupSocket = errors.New("no socket to the popup")
 
 // switchPopup tells the popup to switch its list when it is the focused
 // window, and reports whether it did. focused is the window host's focused

@@ -203,7 +203,10 @@ policy:
   recalls it (decisions/0216).
 - **The popup's second press.** The popup's surface listens on a socket of its
   own, and the press finds the popup through the window host, by its class.
-  No runtime is asked, so the popup works under every runtime.
+  No runtime is asked, so the popup works under every runtime. The same
+  socket carries a press that names an agent or a project to open on, for a
+  caller that stands for an agent the focused window does not name; the
+  surface finds the agent on its own survey, so the press pays for none.
 
 Each process settles its own working directory before it starts anything, so
 no runtime sets a directory for what it launches. A directory set per

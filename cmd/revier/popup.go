@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,10 +12,41 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
+// popupPick reads what `revier popup` is asked to open on: an agent by
+// --agent, a session id or its address, or a project by -p. A pick that can
+// name nothing is refused here, before any window opens; whether an agent
+// holds it is the surface's to find, on its own survey.
+func popupPick(a *app, args []string) (core.PopupPick, error) {
+	const usage = "usage: revier popup [--agent <session|address> | -p name]"
+	fs := flag.NewFlagSet("popup", flag.ContinueOnError)
+	project := projectFlag(fs)
+	var agent string
+	fs.Func("agent", "open on the agent that holds this session or has this address", func(value string) error {
+		if value == "" {
+			return errors.New("it names no agent")
+		}
+		agent = value
+		return nil
+	})
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		return core.PopupPick{}, err
+	}
+	if len(pos) != 0 {
+		return core.PopupPick{}, errors.New(usage)
+	}
+	pick := core.PopupPick{Agent: agent, Project: revier.ProjectName(*project)}
+	if err := core.CheckPick(a.projects, pick); err != nil {
+		return core.PopupPick{}, fmt.Errorf("popup: %w", err)
+	}
+	return pick, nil
+}
+
 // cmdPopup raises the popup, or opens the TUI in a kitty window of its own and
-// places it. The tools it needs are named when missing,
-// because a desktop key that does nothing says nothing about why.
-func cmdPopup(ctx context.Context, a *app) error {
+// places it, on what pick names when it names anything. The tools it needs
+// are named when missing, because a desktop key that does nothing says
+// nothing about why.
+func cmdPopup(ctx context.Context, a *app, pick core.PopupPick) error {
 	if _, err := exec.LookPath("kitty"); err != nil {
 		return fmt.Errorf("popup: kitty is not on PATH; the popup is the TUI in a kitty window (https://sw.kovidgoyal.net/kitty/)")
 	}
@@ -23,16 +55,19 @@ func cmdPopup(ctx context.Context, a *app) error {
 		return fmt.Errorf("popup: %w", err)
 	}
 	a.core.WindowRules = popupRules(a.core.Window)
-	// The project the surface opens on is resolved here, at the keypress,
-	// where the focused window is still the user's: once the popup is up it
-	// is the focused window itself, and no target matches it. A launch alone
-	// pays for it; a raise shows what the hide left.
-	_, err = a.core.Popup(ctx, func(ctx context.Context) []string {
-		start := revier.ProjectName("")
-		if p, err := a.resolveProject(ctx, ""); err == nil {
-			start = p.Name
+	// The project the surface opens on is the pick's, else resolved here, at
+	// the keypress, where the focused window is still the user's: once the
+	// popup is up it is the focused window itself, and no target matches it.
+	// A launch alone pays for it; a raise shows what the hide left, or what
+	// the pick names.
+	_, err = a.core.PopupOn(ctx, pick, func(ctx context.Context) []string {
+		start := pick.PickProject()
+		if start == "" {
+			if p, err := a.resolveProject(ctx, ""); err == nil {
+				start = p.Name
+			}
 		}
-		return popupArgv(self, start, popupListenOn())
+		return popupArgv(self, start, pick.Agent, popupListenOn())
 	})
 	if !errors.Is(err, core.ErrNoPopupHost) {
 		return err
@@ -44,7 +79,7 @@ func cmdPopup(ctx context.Context, a *app) error {
 }
 
 // popupArgv is the kitty that runs the surface as the popup, opening on
-// start when there is one. This kitty holds the popup alone: no target opens
+// start when there is one, and on the agent agent names when it is not empty. This kitty holds the popup alone: no target opens
 // in it, so its options reach nothing else.
 //
 // Without remember_window_size=no, the popup opens at the size of the last
@@ -57,8 +92,9 @@ func cmdPopup(ctx context.Context, a *app) error {
 // selection and clears it, so the next ctrl+c reaches the surface, where it
 // quits, or cancels a shutdown, close or restore that runs. env(1) marks the
 // surface as the popup's (core.PopupEnv) and names its project, empty when
-// none resolved, and nothing else: kitty's own env option would reach every
-// window this kitty opens. The variable is set either way, which is what
+// none resolved, and the agent a pick names (core.PopupAgentEnv), and
+// nothing else: kitty's own env option would reach every window this kitty
+// opens. The variable is set either way, which is what
 // makes the surface the popup.
 //
 // listenOn is the control socket of this kitty, a file only the user can
@@ -67,13 +103,16 @@ func cmdPopup(ctx context.Context, a *app) error {
 // socket it names may be one every user can reach. revier does not reach
 // the popup through it: the switch of its list comes over the surface's own
 // socket, and the raise after a restore by its class.
-func popupArgv(self string, start revier.ProjectName, listenOn string) []string {
-	mark := core.PopupEnv + "=" + string(start)
+func popupArgv(self string, start revier.ProjectName, agent, listenOn string) []string {
+	surface := []string{"env", core.PopupEnv + "=" + string(start)}
+	if agent != "" {
+		surface = append(surface, core.PopupAgentEnv+"="+agent)
+	}
 	argv := []string{"kitty", "--class", core.PopupClass, "--title", "revier"}
 	if listenOn != "" {
 		argv = append(argv, "--listen-on", listenOn, "-o", "allow_remote_control=socket-only")
 	}
-	return append(argv,
+	argv = append(argv,
 		"-o", "remember_window_size=no",
 		"-o", "hide_window_decorations=yes",
 		"-o", "clear_all_shortcuts=yes",
@@ -81,5 +120,6 @@ func popupArgv(self string, start revier.ProjectName, listenOn string) []string 
 		"-o", "map=kitty_mod+v paste_from_clipboard",
 		"-o", "map=ctrl+c copy_and_clear_or_interrupt",
 		"-o", "map=ctrl+v paste_from_clipboard",
-		"-e", "env", mark, self)
+		"-e")
+	return append(append(argv, surface...), self)
 }
