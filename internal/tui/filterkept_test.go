@@ -15,6 +15,7 @@ import (
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // keptOutside fails the test unless the project list shows the project
@@ -97,6 +98,32 @@ func TestTheStartingProjectIsListedOutsideTheFilter(t *testing.T) {
 	m, _ = taggedWorld(t, "type=work")
 	m, _ = update(m, tui.Started("delta"))
 	keptOutside(t, m, "delta")
+}
+
+// A raise of the hidden popup over a project outside the filter lists that
+// project until a raise opens on another one, so a popup kept open all day
+// does not gather them. A raise with no project keeps the row the hide left.
+func TestARaiseListsOnlyItsOwnProjectOutsideTheFilter(t *testing.T) {
+	inColour(t)
+	m, _ := taggedWorld(t, "type=work")
+	m = m.WithPopup()
+	raise := func(m tui.Model, over revier.ProjectName) tui.Model {
+		m = m.HiddenByEsc()
+		if over != "" {
+			m, _ = update(m, tui.FocusedOn(over))
+		}
+		m, _ = update(m, tea.FocusMsg{})
+		return m
+	}
+	m = raise(m, "delta")
+	keptOutside(t, m, "delta")
+	m = raise(m, "")
+	keptOutside(t, m, "delta")
+
+	m = raise(m, "alpha")
+	if listedName(m, "delta") {
+		t.Errorf("delta is still listed after a raise over alpha:\n%s", screen(m))
+	}
 }
 
 // A tab in the filter is drawn as a space wherever the filter is drawn: the

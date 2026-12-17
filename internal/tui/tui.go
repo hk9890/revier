@@ -200,12 +200,14 @@ type Model struct {
 	switchSocket net.Listener                     // the popup's socket, where the second press of the desktop's key arrives; nil for none
 	pick         popupPick                        // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
 	raisedOver   revier.ProjectName               // the project of the window the key that raises the hidden popup was pressed over, until the raise opens on it
+	raisedOn     revier.ProjectName               // the project the last raise opened on, listed whatever the filter says until a raise opens on another or the filter changes
 	shifted      bool                             // a reload moved the cursor's row; the next body sync places the list around it if the row left the view
 	endHung      func()                           // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
 	curtain      curtainArgv                      // the launch of a curtain a full shutdown or a restore runs under; nil for none
 	curtainLift  time.Duration                    // how long the curtains show a walk that went well; a test shortens it
 	hidden       bool                             // the popup is off the screen; nothing surveys until it is raised, unless a launch is coming up
 	errands      int                              // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
+	raisedAt     int                              // errands at the last raise of the popup by its key; a go pressed before it brings the popup back when it lands
 	raises       int                              // the times the popup was raised; a close a del planned before the last raise asks nothing
 	idle         bool                             // a survey waits for the files read again: the chain ended while hidden, or a raise or a focus regained dropped its tick
 	blurred      bool                             // the terminal said its window lost the focus; the surface refreshes slowly until it is back
@@ -251,7 +253,8 @@ type Model struct {
 
 	tagFilter core.Filter // what the lists are narrowed by: [filter] default at the start, until the filter screen changes it
 	// kept is the projects the project list shows whatever tagFilter says,
-	// until it changes: the ones the surface wrote, and the one it starts on.
+	// until it changes: the ones the surface wrote, the one it starts on, and
+	// the ones a pick opened on. raisedOn is listed beside them.
 	kept      []revier.ProjectName
 	tagDoc    core.TagDoc // tags.md as it was read last
 	tagDocErr error       // why tags.md did not read; nil where it did, or where there is none
@@ -581,7 +584,7 @@ func (m Model) hide(went bool) tea.Cmd {
 }
 
 // raiseAgain brings the popup back to the front over the window a go
-// brought up after the user came back to the popup.
+// brought up after the user raised the popup again with its key.
 func (m Model) raiseAgain() tea.Cmd {
 	c := m.core
 	return func() tea.Msg {
@@ -1183,7 +1186,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.FocusMsg:
 		// A press that raised the popup from minimized raises it as after
 		// Esc, whatever hid it: wctl tells of no hide.
-		if m.popup && m.core.TakePopupHidden() && m.takesHide() {
+		pressed := m.popup && m.core.TakePopupHidden()
+		if pressed && m.takesHide() {
 			m.hiddenByDesktop()
 		}
 		over := m.raisedOver
@@ -1192,7 +1196,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.blurred = false
 		m.look++
 		// A raise, also of a popup still on the screen, is the next errand.
+		// A raise by the key, of a hidden popup or one the press found
+		// minimized, is the user asking for the popup back.
 		m.errands++
+		if m.hidden || pressed {
+			m.raisedAt = m.errands
+		}
 		// The raise: the files again, then one survey, then the chain as
 		// before. A chain still running while hidden goes on by itself.
 		if m.hidden {
@@ -1219,7 +1228,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.chain++
 				m.idle = true
 			}
+			// The project a raise opens on is listed whatever the filter
+			// says until a raise opens on another, so a popup kept open
+			// all day lists no more than one such project.
 			if _, ok := m.project(over); ok && m.pick.IsZero() {
+				m.raisedOn = over
 				m.openOn(over)
 			}
 			// A pick the press told the popup before the raise is shown over
@@ -1305,14 +1318,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// with the popup: it leaves the screen, and with it the refresh. A
 		// failure stays on the screen to be read, and a raise, a press, a click
 		// or a wheel turn since the go is the user's next errand: a delete
-		// asked after it keeps the popup up to be answered. The window the go
-		// brought up took the focus from that errand, so the popup is raised
-		// over it again, and the keys typed next reach the popup.
+		// asked after it keeps the popup up to be answered. A raise by the key
+		// since the go asked for the popup back, so the popup is raised again
+		// over the window the go brought up, and the keys typed next reach
+		// the popup. After any other errand the user may have moved to
+		// another window on purpose, so the popup is left where it is.
 		if msg.went && msg.err == nil && m.popup && !m.hidden {
-			if msg.errands == m.errands {
+			switch {
+			case msg.errands == m.errands:
 				return m, m.hide(true)
+			case m.raisedAt > msg.errands:
+				return m, m.raiseAgain()
 			}
-			return m, m.raiseAgain()
 		}
 		return m, nil
 	case askedMsg:

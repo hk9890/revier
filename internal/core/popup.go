@@ -445,7 +445,7 @@ func (c *Core) RaiseSelf(ctx context.Context) error {
 
 // RaisePopup brings the popup back to the front once a restore has ended, as
 // RaiseSelf does for any other surface, and over the window a go brought up
-// after the user came back to the popup. The popup is found by its class
+// after the user raised the popup again with its key. The popup is found by its class
 // through the window host, as the press that raises it is: no runtime is
 // asked, so it is raised under every runtime. It is
 // ErrNoPopupHost with no window host.

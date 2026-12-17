@@ -177,8 +177,9 @@ to change it:
 A project with an agent that waits for you always shows, and so does that
 agent on the agent list, so that the filter never hides what needs you. Its
 name is in italics. A project that [`revier popup`](#the-popup) opens on
-shows too, until you change the filter, and so does an agent it opens on,
-until you close the agent list. The language
+shows too, until you change the filter; when a raise of the hidden popup
+opens on it, only until a raise opens on another project. So does an agent
+it opens on, until you close the agent list. The language
 is in [Filter expressions](configuration.md#filter-expressions).
 
 ## The agent list
@@ -273,8 +274,10 @@ kitty, and GNOME with the Window Control extension. See
   As after Esc, the next raise opens on the project list with no query.
   It stays when you press a key, click, scroll or raise it again before the
   window comes up, so a question you started, such as a delete, waits for
-  your answer. When the window comes up, the popup comes back in front of
-  it, so the keys you type next go to the popup.
+  your answer. When you raised it again with its key, the popup comes back
+  in front of the window when the window comes up, so the keys you type next
+  go to the popup. After a key, a click or a scroll alone it stays behind
+  that window.
 - A target key, such as Ctrl+Shift+O, pressed while the popup has the focus,
   runs that target for the selected row: the project on the project list, or
   the agent's project on the agent list. Under a screen or a question it does

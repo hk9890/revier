@@ -92,15 +92,15 @@ func (m *Model) takeProjectPick() tea.Cmd {
 	}
 	m.clearForRaise()
 	m.agents.shown, m.agents.keep = false, nil
+	m.keepListed(name)
 	m.openOn(name)
 	return m.endPick(nil)
 }
 
-// openOn puts the project list's cursor on the project, listed whatever the
-// filter says, and places the list around it, as on the project the surface
-// starts on.
+// openOn puts the project list's cursor on the project and places the list
+// around it, as on the project the surface starts on. The caller lists it
+// whatever the filter says.
 func (m *Model) openOn(name revier.ProjectName) {
-	m.keepListed(name)
 	// The start too: the first survey after a launch puts the cursor on it.
 	m.start, m.onTop = name, false
 	m.reload()

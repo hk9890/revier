@@ -351,13 +351,14 @@ func TestALateGoDoesNotHideAPopupRaisedSinceThePress(t *testing.T) {
 	raisedAgain(t, wm, popup, cmd)
 }
 
-// A go that lands after the next press leaves the popup on the screen, in
-// front: the press began the user's next errand, such as a delete still to
-// be answered.
-func TestALateGoDoesNotHideAPopupPressedSinceThePress(t *testing.T) {
+// A go that lands after the next press leaves the popup on the screen,
+// behind the window the go brought up: the press began the user's next
+// errand, such as a delete still to be answered, and the user may have moved
+// to another window on purpose since.
+func TestALateGoLeavesAPopupPressedSinceThePressWhereItIs(t *testing.T) {
 	wm := hosttest.New("wm")
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
-	popup := wm.Add("revier", core.PopupClass)
+	wm.Add("revier", core.PopupClass)
 	projects, _ := onDisk(t, []string{"alpha", "beta"}, nil, nil)
 	m := popupOf(c, projects, stateWith(t, nil))
 	m = survey(m)
@@ -368,19 +369,33 @@ func TestALateGoDoesNotHideAPopupPressedSinceThePress(t *testing.T) {
 	m, _ = press(m, "alt+d")
 
 	m, cmd := deliver(m, slow)
-	raisedAgain(t, wm, popup, cmd)
+	leftWhereItIs(t, wm, cmd)
 	if f := footer(m); !strings.Contains(f, "delete alpha?") {
 		t.Errorf("footer = %q, want the delete question still asked", f)
 	}
 }
 
-// A go that lands after a wheel turn, or after the trigger key brought the
-// popup still on the screen back to the front, leaves the popup there, in
-// front.
-func TestALateGoDoesNotHideAPopupScrolledOrRefocusedSinceThePress(t *testing.T) {
+// leftWhereItIs fails the test unless cmd, what a go that landed past an
+// errand other than a raise answered with, neither raises nor hides the
+// popup.
+func leftWhereItIs(t *testing.T, wm *hosttest.Fake, cmd tea.Cmd) {
+	t.Helper()
+	focuses := len(wm.Focuses)
+	runAll(cmd)
+	if len(wm.Focuses) != focuses || len(wm.Hidden) != 0 {
+		t.Errorf("focuses = %v, hidden = %v; want the popup neither raised nor hidden", wm.Focuses, wm.Hidden)
+	}
+}
+
+// A go that lands after a wheel turn, or after the focus came back with no
+// press of the popup's key, leaves the popup where it is: the user may have
+// moved to another window on purpose. After the key raised the popup the
+// desktop had hidden, the go raises it again over the window it brought up.
+func TestALateGoRaisesThePopupAgainOnlyAfterARaiseByItsKey(t *testing.T) {
 	for name, since := range map[string]tea.Msg{
 		"wheel": tea.MouseWheelMsg{X: 2, Y: 4, Button: tea.MouseWheelDown},
 		"focus": tea.FocusMsg{},
+		"raise": tea.FocusMsg{},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, wm, c, projects := world(t, 2)
@@ -392,9 +407,18 @@ func TestALateGoDoesNotHideAPopupScrolledOrRefocusedSinceThePress(t *testing.T) 
 				t.Fatal("enter on a project returned no command")
 			}
 			m, _ = update(m, tea.BlurMsg{})
+			if name == "raise" {
+				if err := m.Core().Ledger.MarkPopupHidden(); err != nil {
+					t.Fatal(err)
+				}
+			}
 			m, _ = update(m, since)
 			_, cmd := deliver(m, slow)
-			raisedAgain(t, wm, popup, cmd)
+			if name == "raise" {
+				raisedAgain(t, wm, popup, cmd)
+				return
+			}
+			leftWhereItIs(t, wm, cmd)
 		})
 	}
 }
