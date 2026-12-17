@@ -255,3 +255,55 @@ func TestServerPATHIsTheServersOwn(t *testing.T) {
 		}
 	}
 }
+
+// below records which processes pid started, as /proc lists them.
+func below(t *testing.T, root string, pid int, pids ...int) {
+	t.Helper()
+	id := strconv.Itoa(pid)
+	dir := filepath.Join(root, id, "task", id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "children"), []byte(strings.Trim(fmt.Sprint(pids), "[]")+" "), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A script that does not exec keeps what it runs in its own process group,
+// however many shells are between the two. What that program runs in turn is
+// not the panel's.
+func TestProgramUnderAScriptIsTheNearestThatIsNoShell(t *testing.T) {
+	root := t.TempDir()
+	fakeOn(t, root, 700, 1, 700, tty, 700, []string{"/bin/sh", "/x/agent.sh"})
+	fakeOn(t, root, 701, 700, 700, tty, 700, []string{"bash", "-c", "claude; true"})
+	fakeOn(t, root, 702, 701, 700, tty, 700, []string{"claude", "--resume", "abc"})
+	fakeOn(t, root, 703, 702, 700, tty, 700, []string{"rg", "x"})
+	below(t, root, 700, 701)
+	below(t, root, 701, 702)
+	below(t, root, 702, 703)
+	if err := os.Symlink("/p/sub", filepath.Join(root, "702", "cwd")); err != nil {
+		t.Fatal(err)
+	}
+
+	got, ok := proc.ProgramUnder(root, 700)
+	if !ok || got.PID != 702 || !slices.Equal(got.Argv, []string{"claude", "--resume", "abc"}) || got.Dir != "/p/sub" {
+		t.Errorf("ProgramUnder = %+v, %v; want claude on pid 702 in /p/sub", got, ok)
+	}
+}
+
+// A shell at its prompt has no program under it: a job is in a process group
+// of its own, and a child that ended and was not waited for has no command.
+func TestAShellAtItsPromptHasNoProgramUnderIt(t *testing.T) {
+	root := t.TempDir()
+	fakeOn(t, root, 800, 1, 800, tty, 800, []string{"-zsh"})
+	fakeOn(t, root, 801, 800, 801, tty, 800, []string{"sleep", "100"})
+	fakeOn(t, root, 802, 800, 800, tty, 800, nil)
+	if err := os.WriteFile(filepath.Join(root, "802", "cmdline"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	below(t, root, 800, 801, 802)
+
+	if got, ok := proc.ProgramUnder(root, 800); ok {
+		t.Errorf("ProgramUnder = %+v, want none", got)
+	}
+}

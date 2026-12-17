@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -57,7 +58,9 @@ func TestInstancesGroupTheTerminalsByTheirInstanceLabel(t *testing.T) {
 	c.add(&fakeTerminal{Address: "t5", State: "finished", Argv: []string{"true"}, Labels: label("2")})
 	c.add(&fakeTerminal{Address: "box/t1", State: "live", PID: 50, Argv: []string{"sh"}})
 
-	got, err := (&hc.Host{Socket: sock}).Instances(t.Context())
+	h := &hc.Host{Socket: sock}
+	h.SetProcRoot(t.TempDir())
+	got, err := h.Instances(t.Context())
 	if err != nil {
 		t.Fatalf("Instances: %v", err)
 	}
@@ -85,6 +88,65 @@ func TestInstancesGroupTheTerminalsByTheirInstanceLabel(t *testing.T) {
 	if named, bare := got[1], got[2]; named.Title != "scratch" || named.Ref.ID != "core1/t3" ||
 		bare.Title != "t4" || bare.Ref.ID != "core1/t4" || len(bare.Panels) != 1 || bare.Panels[0].ID != "t4" {
 		t.Errorf("by hand = %+v and %+v, want t3 titled by its name and t4 by its address", named, bare)
+	}
+}
+
+// hc reports the leader of a terminal's foreground group. Where that is a
+// shell that runs an agent without exec, the panel is the agent, by the
+// command and pid the Claude probe finds it by. A shell that runs a job in a
+// group of its own, and one that runs nothing, stay a shell.
+func TestAnAgentAScriptRunsWithoutExecIsThePanel(t *testing.T) {
+	root := t.TempDir()
+	for _, p := range []struct {
+		pid, pgrp int
+		cmdline   string
+		children  string
+	}{
+		{10, 10, "/bin/sh\x00/x/agent.sh\x00", "11 "},
+		{11, 10, "claude\x00", ""},
+		{20, 20, "-zsh\x00", "21 "},
+		{21, 21, "sleep\x00100\x00", ""},
+		{30, 30, "/bin/bash\x00", ""},
+	} {
+		id := strconv.Itoa(p.pid)
+		if err := os.MkdirAll(filepath.Join(root, id, "task", id), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]string{
+			"cmdline": p.cmdline, "stat": fmt.Sprintf("%d (x) S 1 %d 1 5 %d", p.pid, p.pgrp, p.pgrp),
+			filepath.Join("task", id, "children"): p.children,
+		} {
+			if err := os.WriteFile(filepath.Join(root, id, name), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := os.Symlink("/p/sub", filepath.Join(root, "11", "cwd")); err != nil {
+		t.Fatal(err)
+	}
+	c, sock := newCore(t)
+	c.add(&fakeTerminal{Address: "t1", State: "live", PID: 10, Argv: []string{"/x/agent.sh"}, Cwd: "/p",
+		Foreground: map[string]any{"pid": 10, "argv": []string{"/bin/sh", "/x/agent.sh"}, "cwd": "/p"}})
+	c.add(&fakeTerminal{Address: "t2", State: "live", PID: 20, Argv: []string{"-zsh"}, Cwd: "/p"})
+	c.add(&fakeTerminal{Address: "t3", State: "live", PID: 30, Argv: []string{"/bin/bash"}, Cwd: "/p"})
+
+	h := &hc.Host{Socket: sock}
+	h.SetProcRoot(root)
+	got, err := h.Instances(t.Context())
+	if err != nil {
+		t.Fatalf("Instances: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d instances, want t1, t2 and t3", len(got))
+	}
+	agent := got[0].Panels[0]
+	if agent.Kind != revier.PanelTool || agent.PID != 11 || !agent.Runs("claude") || agent.Dir != "/p/sub" {
+		t.Errorf("t1 = %+v, want claude on pid 11 in /p/sub", agent)
+	}
+	for i, pid := range []int{20, 30} {
+		if p := got[i+1].Panels[0]; p.Kind != revier.PanelShell || p.PID != pid || p.Dir != "/p" {
+			t.Errorf("%s = %+v, want the shell on pid %d in /p", p.ID, p, pid)
+		}
 	}
 }
 
