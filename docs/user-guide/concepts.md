@@ -58,7 +58,8 @@ revier finds the project you mean in this order:
 1. The project you name, as an argument or with `-p <name>`.
 2. The project whose directory holds the current directory. The deepest wins.
 3. The project of the focused window.
-4. The project revier acted on last.
+4. The project revier took you to last: a target it opened or raised, or a
+   tab it added and went to.
 
 A desktop key has no useful directory, so it starts at step 3.
 `revier agent new` and `revier shell new` without `--panel` stop at step 2,
