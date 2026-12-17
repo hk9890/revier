@@ -53,9 +53,10 @@ type sessionItem struct{ session session.Session }
 
 func (i sessionItem) FilterValue() string { return i.session.ID }
 
-// sessionDelegate draws a row as two columns, the id and the label
-// (sessionLabel), each as wide as the widest on the screen: two saves in one
-// second have ids of two widths. What a session holds is the pane's.
+// sessionDelegate draws a row as columns, the id, the name and why the
+// session was saved, the first two as wide as the widest on the screen: two
+// saves in one second have ids of two widths. What a session holds is the
+// pane's.
 type sessionDelegate struct {
 	theme     theme.Theme
 	idWidth   int
@@ -66,16 +67,10 @@ func (d sessionDelegate) Height() int                         { return 1 }
 func (d sessionDelegate) Spacing() int                        { return 0 }
 func (d sessionDelegate) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
 
-// sessionLabel is what the name column shows: the name, or else why the
-// session was saved. named reports the name.
-func sessionLabel(s session.Session) (text string, named bool) {
-	if s.Name != "" {
-		return s.Name, true
-	}
-	return s.Reason.Text(), false
-}
-
-// Render draws the id and the name, or the reason in a dim style.
+// Render draws the id, the name, and why the session was saved in a dim
+// style. The reason stands in its own column on every row, so a session with
+// no name leaves the name column empty and does not read as named after its
+// reason.
 func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.Item) {
 	it, ok := item.(sessionItem)
 	if !ok {
@@ -92,22 +87,18 @@ func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	cell := func(text string, width int, st lipgloss.Style) string {
 		return style(st).Render(pad(ellipsis(text, width), width+2))
 	}
-	name, named := sessionLabel(s)
-	nameStyle := th.ProjectName
-	if !named {
-		nameStyle = th.NameDim
-	}
 	lead := cursor(th, sel) + cell(s.ID, d.idWidth, th.Path)
 	// A list too narrow for the name column cuts the name with a mark, not
 	// the row at the list's edge.
 	nameWidth := max(min(d.nameWidth, m.Width()-lipgloss.Width(lead)-2), 0)
-	row := lead + cell(name, nameWidth, nameStyle)
-	// With room, a named session's reason follows its name, and what it
-	// holds stands at the row's right end, a column in; the reason gives
-	// way first.
+	row := lead + cell(s.Name, nameWidth, th.ProjectName)
+	// With room, the reason follows the name, and what the session holds
+	// stands at the row's right end, a column in; a named session's reason
+	// gives way first. A session with no name has its reason as its one
+	// label, so it keeps it.
 	holds := core.Count(len(s.Projects), "project") + " · " + core.Count(s.Agents(), "agent")
 	need := lipgloss.Width(holds) + 3
-	if reason := s.Reason.Text(); named && lipgloss.Width(row)+lipgloss.Width(reason)+need <= m.Width() {
+	if reason := s.Reason.Text(); s.Name == "" || lipgloss.Width(row)+lipgloss.Width(reason)+need <= m.Width() {
 		row += style(th.NameDim).Render(reason)
 	}
 	if gap := m.Width() - lipgloss.Width(row) - lipgloss.Width(holds) - 1; gap >= 2 {
@@ -299,9 +290,8 @@ func (sc *sessionsScreen) load(root string, th theme.Theme, id string) error {
 	}
 	d := sessionDelegate{theme: th}
 	for _, s := range all {
-		label, _ := sessionLabel(s)
 		d.idWidth = max(d.idWidth, len(s.ID))
-		d.nameWidth = max(d.nameWidth, lipgloss.Width(label))
+		d.nameWidth = max(d.nameWidth, lipgloss.Width(s.Name))
 	}
 	sc.list.SetDelegate(d)
 	_ = sc.list.SetItems(items)
@@ -1004,7 +994,7 @@ func skipOp(th theme.Theme, word string) string {
 // a step not taken yet. In the yellow of skipOp a plan read as a list of
 // warnings, and the one close that will not happen did not stand out.
 func planOp(th theme.Theme, word string) string {
-	return th.NameDim.Render(th.Glyphs.Skip + " " + word)
+	return th.NameDim.Render(th.Glyphs.Close + " " + word)
 }
 
 // targetView is the survey's view of one target of a project.

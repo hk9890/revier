@@ -57,11 +57,11 @@ func TestAltSListsTheSavedSessionsNewestFirst(t *testing.T) {
 	if !strings.Contains(body[1], "before-reboot") {
 		t.Errorf("row = %q, want the name", body[1])
 	}
-	// The name is a column: it starts in one place on every row. A session
-	// with no name and no reason, as a file from before reasons were saved
-	// is, reads unknown there.
-	if a, b := column(body[0], "unknown"), column(body[1], "before-reboot"); a < 0 || a != b {
-		t.Errorf("rows = %q, want both names, aligned, at %d and %d", body[:2], a, b)
+	// Why a session was saved is a column after the name: it starts in one
+	// place on every row, named or not. A session with no reason, as a file
+	// from before reasons were saved is, reads unknown there.
+	if a, b := column(body[0], "unknown"), column(body[1], "unknown"); a < 0 || a != b || column(body[1], "before-reboot") > b {
+		t.Errorf("rows = %q, want both reasons, aligned after the name, at %d and %d", body[:2], a, b)
 	}
 	if holds := pane(m); !strings.Contains(holds, "1 project · 1 target · 2 agents") {
 		t.Errorf("pane = %q, want the counts of the session under the cursor", holds)
@@ -73,24 +73,27 @@ func TestAltSListsTheSavedSessionsNewestFirst(t *testing.T) {
 	}
 }
 
-// A session with no name shows why it was saved in the name column, and the
-// column is wide enough for the longest reason.
-func TestTheSessionsScreenShowsWhyAnUnnamedSessionWasSaved(t *testing.T) {
+// Every session shows why it was saved in one column, a session with a name
+// and one with none alike: in the name column, an unnamed session's reason
+// read as its name.
+func TestTheSessionsScreenShowsWhyEachSessionWasSavedInOneColumn(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	root := stateWith(t, nil)
-	for minute, reason := range []session.Reason{session.ReasonSaved, session.ReasonProjectClosed, session.ReasonShutdown} {
-		if _, _, err := session.Save(root, session.Session{
-			Reason: reason, At: time.Date(2026, 9, 15, 18, minute, 0, 0, time.Local), Projects: []session.Project{homeOf("project-00")},
-		}); err != nil {
+	for minute, s := range []session.Session{
+		{Reason: session.ReasonSaved, Name: "kept"}, {Reason: session.ReasonProjectClosed}, {Reason: session.ReasonShutdown},
+	} {
+		s.At, s.Projects = time.Date(2026, 9, 15, 18, minute, 0, 0, time.Local), []session.Project{homeOf("project-00")}
+		if _, _, err := session.Save(root, s); err != nil {
 			t.Fatal(err)
 		}
 	}
 	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
 	m, _ = press(m, "alt+s")
 	body := rows(m)
+	at := column(body[2], "saved by hand")
 	for i, want := range []string{"shutdown", "project closed", "saved by hand"} {
-		if !strings.Contains(body[i], want) {
-			t.Errorf("row %d = %q, want %q in it", i, body[i], want)
+		if column(body[i], want) != at || at <= column(body[2], "kept") {
+			t.Errorf("rows = %q, want %q at %d, after the name", body[:3], want, at)
 		}
 	}
 }

@@ -43,7 +43,7 @@ type Theme struct {
 	Cursor      lipgloss.Style // the selected row
 	Hover       lipgloss.Style // the row or button under the pointer
 	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, the agent pane's copy buttons' glyph, a tag key or value in the filter screen's catalog, and a tag expression that does not parse
-	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs or waits for, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, and the pause button of an agent it cannot ask
+	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs or waits for, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, the pause button of an agent it cannot ask, and the pause choice of a confirm that asks no agent
 	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, an agent's address, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, the message a pause types, and the line of the pane or the body that says more is below
@@ -103,9 +103,12 @@ type Glyphs struct {
 	// What a session restore does with a target or an agent: start it, keep
 	// the one already open, or skip it. Each stands beside the operation in
 	// words. A close marks a step it made with Keep: done, nothing left to do.
+	// Close marks a close a plan holds, a step that will happen: with Skip's
+	// mark it read as one that will not.
 	Start string
 	Keep  string
 	Skip  string
+	Close string
 
 	// Folder and NoFolder are an icon column in front of the name: whether
 	// the project's directory is on this machine. A set draws both or
@@ -167,7 +170,7 @@ var glyphSets = map[string]Glyphs{
 	"unicode": {
 		Running: "\u25cf", Stopped: "\u25cb", Cursor: "\u258c", Kept: "\u258f",
 		NeedsYou: "\u25c6", Error: "\u2716", Done: "\u25c8", Working: "\u280b", Idle: "\u25c7", Unknown: "?",
-		Start: "\u25b6", Keep: "\u2713", Skip: "\u2715", Linked: "\u21c4",
+		Start: "\u25b6", Keep: "\u2713", Skip: "\u2715", Close: "\u25a0", Linked: "\u21c4",
 		Window: "\u25a1", Container: "\u25a3", Branch: "\u251c", LastBranch: "\u2514",
 		Cache: "\u26c1", More: "\u2193", Copy: "\u29c9",
 	},
@@ -185,6 +188,7 @@ var glyphSets = map[string]Glyphs{
 		Start:      "\uf04b", // nf-fa-play
 		Keep:       "\uf00c", // nf-fa-check
 		Skip:       "\uf05e", // nf-fa-ban
+		Close:      "\uf04d", // nf-fa-stop
 		Folder:     "\uf07b", // nf-fa-folder
 		NoFolder:   "\uf114", // nf-fa-folder_o
 		Remote:     "\uf233", // nf-fa-server
@@ -201,7 +205,7 @@ var glyphSets = map[string]Glyphs{
 	"ascii": {
 		Running: "*", Stopped: "-", Cursor: ">", Kept: ":",
 		NeedsYou: "!", Error: "X", Done: "#", Working: "|", Idle: ".", Unknown: "?",
-		Start: "+", Keep: "=", Skip: "x", Linked: "~",
+		Start: "+", Keep: "=", Skip: "x", Close: "-", Linked: "~",
 		Branch: "|", LastBranch: "`", Cache: "c", More: "v", Copy: "C",
 	},
 }

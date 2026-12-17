@@ -52,6 +52,18 @@ func TestAStepNotClosedYetDrawsNoCheck(t *testing.T) {
 	}
 }
 
+// A close the plan holds will happen, so it draws the close mark, not the
+// mark a restore plan draws for a step it skips: with that mark a close read
+// as one refused.
+func TestAPlannedCloseIsNotMarkedAsASkip(t *testing.T) {
+	m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, plan: []core.CloseStep{homeStep}}, 120, 40)
+	g := m.theme.Glyphs
+	p := ansi.Strip(m.shutdownDetail())
+	if !strings.Contains(p, g.Close+" close") || strings.Contains(p, g.Skip) {
+		t.Errorf("pane = %q, want the close marked %q and no skip mark %q", p, g.Close, g.Skip)
+	}
+}
+
 // While a close runs, the list's column says what it does and leaves the
 // key that stops it to the footer: the two said it twice, and the column
 // wrapped its last word alone.
@@ -152,7 +164,7 @@ func TestTheBusyAgentsAreCountedWholeOverTheChoices(t *testing.T) {
 	for _, width := range []int{40, 80, 120} {
 		m := shutdownOver(t, shutdown{step: shutConfirm, whole: true, planned: true, plan: []core.CloseStep{step}, pauses: &core.PauseScope{}}, width, 40)
 		rows := ansi.Strip(m.shutdownScreen())
-		if said := strings.Join(strings.Fields(rows), " "); !strings.Contains(said, "1 working · 1 waits") || !strings.Contains(said, "Shut down every project anyway") {
+		if said := strings.Join(strings.Fields(rows), " "); !strings.Contains(said, "1 working · 1 needs you") || !strings.Contains(said, "Shut down every project anyway") {
 			t.Errorf("at %d columns rows = %q, want the count whole and the choice", width, rows)
 		}
 		for _, line := range strings.Split(rows, "\n") {
