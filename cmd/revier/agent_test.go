@@ -421,3 +421,18 @@ func TestTabAtAPanelOutsideAWorkspaceSaysItDidNotResume(t *testing.T) {
 		}
 	}
 }
+
+// A dry run of the agents names each agent's row by the agent, so the row
+// does not say that it holds an agent too; and it says that the shutdown
+// saves the session first.
+func TestADryRunOfTheAgentsSaysEachRowOnce(t *testing.T) {
+	a, _ := agentDesktop(t, revier.StatusIdle)
+
+	out := output(t, a, func() error { return cmdShutdown(t.Context(), a, []string{"--dry-run", "--agents"}) })
+	if strings.Contains(out, "agent in it") || !strings.Contains(out, "claude") {
+		t.Errorf("output = %q, want each agent's row with no agent in it", out)
+	}
+	if !strings.HasSuffix(out, "the shutdown saves the session first, when it changed\n") {
+		t.Errorf("output = %q, want the save said last", out)
+	}
+}

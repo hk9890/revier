@@ -264,6 +264,30 @@ func TestRestoreDoesNotLaunchACurrentHomeItDidNotRecord(t *testing.T) {
 	}
 }
 
+// A session that names a project it does not hold as the one it was left on
+// does not end there, even while that project's home runs: the restore did
+// not open it, so it is not where the saved desktop was left.
+func TestRestoreDoesNotReturnToAProjectTheSessionDoesNotHold(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	running := rt.Add("session:other", "kitty")
+	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}}
+	other := prepared(t, revier.Project{Name: "other", Path: "/home/user/dev/github/other", Targets: []revier.Target{{
+		Name: "home", Home: true,
+		Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:other$"}},
+	}}})
+	projects := []core.Project{prepared(t, agentProject()), other}
+	s := session.Session{Current: "other", Projects: []session.Project{{Name: "revier", Targets: []session.Target{
+		{Name: "notes"},
+	}}}}
+
+	if _, back := c.Restore(t.Context(), s, survey(t, c, projects, nil), projects, core.RestoreOpts{}); back != nil {
+		t.Fatalf("back = %v", back)
+	}
+	if slices.Contains(rt.Focuses, running) {
+		t.Errorf("Focuses = %+v, want no return to other: the session does not hold it", rt.Focuses)
+	}
+}
+
 // An agent recorded with no name that a restore brings back as a named agent
 // is said with the name it came back as, beside the one it was recorded
 // with: the state record, the log and a dry run name it.

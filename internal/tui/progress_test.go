@@ -276,13 +276,13 @@ func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	}
 	<-home.entered
 	m = readReports(t, m, wait, 1)
-	if p := pane(m); !strings.Contains(p, "Restoring") || !strings.Contains(p, "opening 1 of 2: home") {
+	if p := pane(m); !strings.Contains(p, "Restoring") || !strings.Contains(p, "opening 1 of 2: project-00 home") {
 		t.Errorf("pane = %q, want the target that opens named", p)
 	}
 
 	for _, k := range []string{"esc", "enter", "alt+s", "down"} {
 		next, out := press(m, k)
-		if out != nil || !strings.Contains(pane(next), "opening 1 of 2: home") {
+		if out != nil || !strings.Contains(pane(next), "opening 1 of 2: project-00 home") {
 			t.Errorf("%s while the restore runs: command %v, pane %q; want it held", k, out != nil, pane(next))
 		}
 	}

@@ -82,7 +82,7 @@ func newKeyMap(actions []config.Action) keyMap {
 		// The shutdown's button is on the sessions screen; its key reaches
 		// the confirm from the surface as well, for the row under the
 		// cursor, so it is the surface's own.
-		Shutdown: key.NewBinding(key.WithKeys(shutdownBarKey), key.WithHelp(shutdownBarKey, "shutdown")),
+		Shutdown: key.NewBinding(key.WithKeys(shutdownBarKey), key.WithHelp(shutdownBarKey, "shut down")),
 		// The pause's button is on the sessions screen too, and its key
 		// reaches the confirm from the surface, as the shutdown's does.
 		Pause: key.NewBinding(key.WithKeys(pauseKey), key.WithHelp(pauseKey, "pause")),
@@ -208,7 +208,7 @@ func (k keyMap) helpForDialog(d dialog, scrolls bool) []key.Binding {
 		}
 		return append([]key.Binding{helpKey("↑↓", "scroll"), helpKey("pgup/pgdown", "page"), helpKey("home/end", "top/bottom")}, back...)
 	case dialogResume:
-		return []key.Binding{helpKey("↑↓", "move"), helpKey("enter", "choose"), helpKey("esc", "not now"), k.Quit}
+		return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm"), helpKey("esc", "not now"), k.Quit}
 	}
 	return nil
 }

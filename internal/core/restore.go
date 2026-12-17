@@ -177,7 +177,7 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 	if cancelled {
 		slog.Info("session restore cancelled", "id", s.ID, "walked", len(out), "steps", len(plan))
 	}
-	if p, ok := ProjectNamed(projects, s.Current); ok {
+	if p, ok := ProjectNamed(projects, s.LeftOn()); ok {
 		home, has := p.Home()
 		// Whether home is there to return to is read on the caller's
 		// context, so a cancel during that read cancels the return, and with

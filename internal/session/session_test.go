@@ -14,6 +14,20 @@ import (
 	"github.com/hk9890/revier/internal/session"
 )
 
+// A session is left on a project only when it holds that project: the
+// focused project outlives a shutdown of it, so a file can name another.
+func TestLeftOnNamesOnlyAProjectTheSessionHolds(t *testing.T) {
+	s := sample(12, "")
+	s.Current = s.Projects[0].Name
+	if got := s.LeftOn(); got != s.Projects[0].Name {
+		t.Errorf("LeftOn = %q, want %q, which the session holds", got, s.Projects[0].Name)
+	}
+	s.Current = "teacher"
+	if got := s.LeftOn(); got != "" {
+		t.Errorf("LeftOn = %q, want none: the session does not hold teacher", got)
+	}
+}
+
 // A project renamed on the surface is still the one every saved session
 // opens again: the sessions are rewritten in place, under their own ids, and
 // one that never named the project is left as it was.

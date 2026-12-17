@@ -641,6 +641,26 @@ func TestPromptReportsAnAgentThatExits(t *testing.T) {
 	}
 }
 
+// An agent that exits to the shell of a panel that stays open is gone, and
+// the error says it exited, not that its panel is gone.
+func TestPromptSaysAnAgentExitedToItsShell(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "idle"))
+	a, err := c.Agent(t.Context(), prepared(t, project()), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.OnSend = func(_ revier.PanelID, text string) {
+		if text == "\r" {
+			rt.Replace(shellPanel("1"))
+		}
+	}
+
+	_, err = c.Prompt(t.Context(), a, "exit", time.Millisecond)
+	if want := "the agent is gone: it exited, and its panel runs a shell now"; !errors.Is(err, core.ErrAgentGone) || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
 // StatusProbe's status replaces the matched probe's on every panel it
 // claims, in a survey, an address and the reread of a wait, and the matched
 // probe keeps the harness and the activity (decisions/0210). A panel it does

@@ -492,6 +492,19 @@ func closeAnswer(res app.CloseResult, err error) shutdownMsg {
 	return shutdownMsg{closed: res.Closed, recorded: res.Recorded}
 }
 
+// complete is the result of a shutdown that closed all it planned. Only a
+// shutdown of every project leaves nothing open, so only it says that it is
+// safe to leave.
+func (s shutdown) complete(n int) string {
+	switch {
+	case s.whole:
+		return fmt.Sprintf("Shutdown complete: closed %d. It is safe to leave.", n)
+	case s.project != "" && s.scope == core.ShutdownAll && !s.one:
+		return fmt.Sprintf("%s is shut down: closed %d.", s.project, n)
+	}
+	return fmt.Sprintf("Closed %d.", n)
+}
+
 // savedNote is what the save before a close came to, as the result says it.
 // The save is skipped when the recheck left nothing to close, so the result
 // says why rather than showing a blank line.
@@ -500,9 +513,9 @@ func savedNote(s *app.Saved) string {
 	case s == nil:
 		return "nothing closed, so nothing was saved"
 	case s.New:
-		return "saved as session " + s.Session.ID
+		return "saved as session " + sessionTitle(s.Session)
 	case s.Session.ID != "":
-		return "session " + s.Session.ID + " already holds what was open"
+		return "session " + sessionTitle(s.Session) + " already holds what was open"
 	}
 	return "nothing open to save"
 }
@@ -689,7 +702,7 @@ func (m Model) shutdownScreen() string {
 		}
 		result, style := fmt.Sprintf("closed %d, %d still open", n, open), th.Attention
 		if open == 0 && failed == 0 {
-			result, style = fmt.Sprintf("Shutdown complete: closed %d. It is safe to leave.", n), th.Running
+			result, style = s.complete(n), th.Running
 		}
 		done := say(style, result)
 		if s.waitEnded && open > 0 {

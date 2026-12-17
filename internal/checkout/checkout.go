@@ -155,7 +155,7 @@ func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 	if err := os.MkdirAll(filepath.Dir(p.Path), 0o755); err != nil {
 		return false, err
 	}
-	_, _ = fmt.Fprintf(out, "revier: %s is not on this machine; cloning %s\n", p.Path, p.GitURL)
+	_, _ = fmt.Fprintf(out, "%s is not on this machine; cloning %s\n", p.Path, p.GitURL)
 	// git draws its progress only on a terminal, and out reaches it through
 	// the pipe that keeps what it said: a terminal behind out gets it anyway.
 	args := []string{"clone"}
