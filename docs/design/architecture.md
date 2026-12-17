@@ -203,7 +203,10 @@ policy:
   recalls it (decisions/0216).
 - **The popup's second press.** The popup's surface listens on a socket of its
   own, and the press finds the popup through the window host, by its class.
-  No runtime is asked, so the popup works under every runtime. The same
+  No runtime is asked, so the popup works under every runtime. A target key
+  pressed over the popup goes over that socket too, because no project owns
+  the popup's window, and the project revier focused last is not the one
+  the person looks at. The same
   socket carries a press that names an agent or a project to open on, for a
   caller that stands for an agent the focused window does not name; the
   surface finds the agent on its own survey, so the press pays for none.

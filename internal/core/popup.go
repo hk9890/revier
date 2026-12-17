@@ -157,7 +157,7 @@ const (
 // on - costs a listing the raise must not pay. While a curtain is open the
 // press shows it again. It does nothing else.
 func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (revier.TargetRef, error) {
-	return c.PopupOn(ctx, PopupPick{}, argv)
+	return c.PopupOn(ctx, PopupPick{}, nil, argv)
 }
 
 // PopupOn is Popup for a press that picks an agent or a project. The pick
@@ -168,7 +168,13 @@ func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (
 // curtain is open the pick is dropped with the press. A pick no surface took
 // fails the press once the raise is done: the popup is up, and the caller
 // learns that it shows what it showed.
-func (c *Core) PopupOn(ctx context.Context, pick PopupPick, argv func(context.Context) []string) (revier.TargetRef, error) {
+//
+// A press that picks nothing and raises the hidden popup tells it the
+// project of the window the key was pressed over (FocusedPopup), the one of
+// projects whose targets match that window, so the raise opens on it as a
+// launch does. The window is in the listing the press made already, so the
+// raise pays for no other.
+func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, argv func(context.Context) []string) (revier.TargetRef, error) {
 	if c.Window == nil {
 		return revier.TargetRef{}, ErrNoPopupHost
 	}
@@ -206,11 +212,15 @@ func (c *Core) PopupOn(ctx context.Context, pick PopupPick, argv func(context.Co
 		return over, nil
 	}
 	if w, ok := popupWindow(before); ok {
-		// Logs "popup: raise" with ref and minimized: the press raises the
-		// open popup. minimized is true after a hide by Esc or a go too, as
-		// gnome's Hide minimizes the window.
-		slog.Info("popup: raise", "ref", w.Ref, "minimized", w.Minimized)
+		focused := c.raisedOver(projects, pick, before, over, w)
+		// Logs "popup: raise" with ref, minimized and project: the press
+		// raises the open popup. minimized is true after a hide by Esc or a
+		// go too, as gnome's Hide minimizes the window. project is the one
+		// the popup is told to open on, of the window the key was pressed
+		// over, and empty when it is told none.
+		slog.Info("popup: raise", "ref", w.Ref, "minimized", w.Minimized, "project", focused)
 		picked := c.pickPopup(ctx, pick)
+		c.tellFocused(ctx, focused)
 		// The surface reads it at the focus the raise gives it, so it is on
 		// record first. A key typed in at the raise costs
 		// two kitty round trips, and a look after the blur leaves a gap.
@@ -312,6 +322,62 @@ func (c *Core) pickPopup(ctx context.Context, pick PopupPick) error {
 	return nil
 }
 
+// raisedOver is the project the hidden popup w opens on at a raise: the one
+// of the window over, the focused window, as windows lists it. It is empty
+// for a press that picks, which opens on its pick, for a popup on the
+// screen, whose cursor is the user's, and for a window no project's target
+// matches, where the popup shows what it showed.
+func (c *Core) raisedOver(projects []Project, pick PopupPick, windows []revier.Instance, over revier.TargetRef, w revier.Instance) revier.ProjectName {
+	if !pick.IsZero() || !w.Minimized || over.IsZero() {
+		return ""
+	}
+	i := slices.IndexFunc(windows, func(w revier.Instance) bool { return w.Ref.ID == over.ID })
+	if i < 0 || c.isPopup(windows[i]) {
+		return ""
+	}
+	p, _ := c.projectOf(projects, windows[i])
+	return p.Name
+}
+
+// tellFocused tells the popup the project it opens on at the raise, when
+// there is one. A popup not told stays on the row the hide left.
+func (c *Core) tellFocused(ctx context.Context, project revier.ProjectName) {
+	if project == "" || c.FocusedPopup == nil {
+		return
+	}
+	if err := c.FocusedPopup(ctx, project); err != nil {
+		// Logs "popup: tell the focused project" at Warn with project and
+		// err: the popup opens on the row the hide left.
+		slog.Warn("popup: tell the focused project", "project", project, "err", err)
+	}
+}
+
+// isPopup reports whether inst is the popup's window, as the window host
+// lists it.
+func (c *Core) isPopup(inst revier.Instance) bool {
+	return c.Window != nil && inst.Ref.Host == c.Window.Name() && inst.Class == PopupClass
+}
+
+// GoInPopup hands a target key the desktop took over the focused popup
+// (ErrOverPopup) to the popup's surface, which runs the target for the row
+// under its cursor, as the key does when the surface reads it. A popup with
+// no surface that listens fails the press: no other project is the one the
+// user looks at.
+func (c *Core) GoInPopup(ctx context.Context, target revier.TargetName) error {
+	start := time.Now()
+	err := ErrNoPopupSocket
+	if c.GoPopup != nil {
+		err = c.GoPopup(ctx, target)
+	}
+	// Logs "popup: go" with target and duration_ms; at Error with err when
+	// the popup could not be told, which the press then returns.
+	logging.Op("popup: go", start, err, "target", target)
+	if err != nil {
+		return fmt.Errorf("popup: the focused popup was not told to go to %s: %w", target, err)
+	}
+	return nil
+}
+
 // ErrNoPopupSocket means nothing can tell the open popup a pick.
 var ErrNoPopupSocket = errors.New("no socket to the popup")
 
@@ -378,7 +444,8 @@ func (c *Core) RaiseSelf(ctx context.Context) error {
 }
 
 // RaisePopup brings the popup back to the front once a restore has ended, as
-// RaiseSelf does for any other surface. The popup is found by its class
+// RaiseSelf does for any other surface, and over the window a go brought up
+// after the user came back to the popup. The popup is found by its class
 // through the window host, as the press that raises it is: no runtime is
 // asked, so it is raised under every runtime. It is
 // ErrNoPopupHost with no window host.

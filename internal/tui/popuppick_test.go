@@ -163,3 +163,75 @@ func TestAProjectPickBeforeTheFirstSurveyStands(t *testing.T) {
 	fresh = resize(survey(fresh), 160, 30)
 	wantSelected(t, fresh, "alpha", "the pick came after the launch")
 }
+
+// A raise of the hidden popup opens on the project of the window the key was
+// pressed over, which the press told it before the raise. With no word, the
+// raise shows the row the hide left; a word that comes once the popup is up
+// again is late, and the cursor stays the user's.
+func TestARaiseOpensOnTheProjectOfTheWindowItWasPressedOver(t *testing.T) {
+	m := pickWorld(t)
+	m, _ = press(m, "home")
+	wantSelected(t, m, "gamma", "the top row")
+
+	m = m.HiddenByEsc()
+	m, _ = update(m, tui.FocusedOn("beta"))
+	m, _ = update(m, tea.FocusMsg{})
+	wantSelected(t, m, "beta", "the raise was pressed over beta's window")
+
+	m = m.HiddenByEsc()
+	m, _ = update(m, tea.FocusMsg{})
+	wantSelected(t, m, "beta", "a raise with no word shows the row the hide left")
+
+	m, _ = update(m, tui.FocusedOn("alpha"))
+	m = m.HiddenByEsc()
+	m, _ = update(m, tea.FocusMsg{})
+	wantSelected(t, m, "beta", "a word that came while the popup was up is dropped")
+}
+
+// A target key the desktop took over the popup runs for the popup's selected
+// row, on the project list and on the agent list. A screen over the list
+// takes none.
+func TestATargetKeyOverThePopupRunsForTheSelectedRow(t *testing.T) {
+	_, wm, c, projects := world(t, 2)
+	wm.Add("revier", core.PopupClass)
+	m := resize(survey(popupOf(c, projects, stateWith(t, nil))), 160, 30)
+	m, _ = press(m, "end")
+	wantSelected(t, m, "project-00", "the last row, below the open project")
+
+	m, cmd := update(m, tui.GoPressed("editor"))
+	runAll(cmd)
+	if len(wm.Opened) != 1 || wm.Opened[0].Match.Class != "^code-project-00$" {
+		t.Fatalf("opened %+v, want the editor of the selected row", wm.Opened)
+	}
+
+	m = switched(m)
+	_, cmd = update(m, tui.GoPressed("editor"))
+	runAll(cmd)
+	if len(wm.Opened) != 2 || !strings.Contains(wm.Opened[1].Match.Class, "project-01") {
+		t.Errorf("opened %+v from the agent list, want the editor of the agent's project", wm.Opened)
+	}
+
+	m, _ = press(m, "alt+h")
+	if _, cmd = update(m, tui.GoPressed("editor")); cmd != nil {
+		runAll(cmd)
+	}
+	if len(wm.Opened) != 2 {
+		t.Errorf("opened %+v under the help screen, want nothing more", wm.Opened)
+	}
+}
+
+// The agent list's footer says what Esc does now: clear the query, else hide
+// the popup, or quit any other surface.
+func TestTheAgentListFooterSaysWhatEscDoes(t *testing.T) {
+	popup := switched(pickWorld(t))
+	if f := footer(popup); !strings.Contains(f, "esc hide") {
+		t.Errorf("popup footer = %q, want esc hide", f)
+	}
+	if f := footer(typeInto(popup, "gamma")); !strings.Contains(f, "esc clear") {
+		t.Errorf("popup footer with a query = %q, want esc clear", f)
+	}
+	plain, _, _ := listedSurface(t, 160, 30, listed{project: "alpha", status: revier.StatusIdle, on: "alpha at rest", session: "s-alpha"})
+	if f := footer(switched(plain)); !strings.Contains(f, "esc quit") {
+		t.Errorf("footer = %q, want esc quit", f)
+	}
+}

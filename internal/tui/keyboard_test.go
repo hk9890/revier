@@ -202,11 +202,12 @@ func TestACtrlShiftTargetKeyRunsOnlyWhereTheTerminalTellsItApart(t *testing.T) {
 }
 
 // With key disambiguation, ctrl+shift+u reaches the surface, so the footer
-// names home's key, which it leaves out where the query takes ctrl+u
+// of a terminal too narrow for the pane names home's key, which it leaves out
+// where the query takes ctrl+u
 // (TestFooterNamesTheHighlightedProjectsTargetKeys).
 func TestTheFooterNamesACtrlShiftKeyTheTerminalTellsApart(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := disambiguating(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 200, 20))
+	m := disambiguating(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 99, 20))
 	if f := footer(m); !strings.Contains(f, "ctrl+shift+u home") {
 		t.Errorf("footer = %q, want home's key", f)
 	}

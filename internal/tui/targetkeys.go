@@ -156,7 +156,11 @@ func (m Model) goChord(c core.Chord) (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	name := m.ownTarget(p, c, m.tkeys[c])
+	return m.goNamed(p, m.ownTarget(p, c, m.tkeys[c]))
+}
+
+// goNamed runs p's target name, or says p has none.
+func (m Model) goNamed(p core.Project, name revier.TargetName) (Model, tea.Cmd) {
 	for _, t := range p.Targets {
 		if t.Name == name {
 			return opened(m, m.goTarget(p, name))
@@ -164,6 +168,40 @@ func (m Model) goChord(c core.Chord) (Model, tea.Cmd) {
 	}
 	m.err = fmt.Errorf("%s has no %s target", p.Name, name)
 	return m, nil
+}
+
+// goPressed runs the target name for the row under the cursor: the project
+// of the row on the project list, or of the agent on the agent list. It is
+// a target key the desktop took while the popup had the focus
+// (core.Core.GoInPopup). A screen or a question over the list takes no
+// target key, and takes none here.
+func (m Model) goPressed(name revier.TargetName) (Model, tea.Cmd) {
+	if m.confirm != "" || m.dialog != dialogNone {
+		return m, nil
+	}
+	m.err = nil
+	var project revier.ProjectName
+	if m.agents.shown {
+		it, ok := m.agents.selected()
+		if !ok {
+			return m, nil
+		}
+		project = it.project.Name
+	} else {
+		if next, refused := m.cloneRefused(); refused {
+			return next, nil
+		}
+		v, ok := m.selected()
+		if !ok {
+			return m, nil
+		}
+		project = v.Project.Name
+	}
+	p, ok := m.project(project)
+	if !ok {
+		return m, nil
+	}
+	return m.goNamed(p, name)
 }
 
 // ownTarget is the target of p that the chord means where p binds the chord

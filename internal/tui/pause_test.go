@@ -148,7 +148,7 @@ func TestEnterWithNoAgentToAskTypesNothing(t *testing.T) {
 func TestTheFootersNameWhatThePauseActsOn(t *testing.T) {
 	m, _ := pauseWorld(t)
 	m = resize(m, 400, 40)
-	if f := footer(m); !strings.Contains(f, "alt+p pause demo") || !strings.Contains(f, "alt+q shut down demo") {
+	if f := footer(m); !strings.Contains(f, "alt+p pause project") || !strings.Contains(f, "alt+q shut down project") {
 		t.Errorf("project list footer = %q", f)
 	}
 	if f := footer(switched(m)); !strings.Contains(f, "alt+p pause agent") || !strings.Contains(f, "alt+q close agent") {

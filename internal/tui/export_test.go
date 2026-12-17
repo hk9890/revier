@@ -186,6 +186,14 @@ func (m Model) GoAgentRow(i int) tea.Cmd { return m.goAgentRow(i) }
 // socket.
 func Picked(pick core.PopupPick) tea.Msg { return pickMsg{pick: pick} }
 
+// FocusedOn is the press's word, over the popup's socket, that the key that
+// raises the hidden popup was pressed over a window of project.
+func FocusedOn(project revier.ProjectName) tea.Msg { return focusedMsg{project: project} }
+
+// GoPressed is a target key the desktop took over the popup, come over its
+// socket.
+func GoPressed(target revier.TargetName) tea.Msg { return goMsg{target: target} }
+
 // HiddenByEsc is the popup after its hide, not yet raised.
 func (m Model) HiddenByEsc() Model {
 	m.popup = true

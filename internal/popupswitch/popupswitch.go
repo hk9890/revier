@@ -4,9 +4,11 @@
 // second press reaches the surface here, whatever runtime runs the popup.
 //
 // The socket is a file in the runtime directory, which only the user can
-// enter. One line is the whole of what a press says: "switch", or a pick of
+// enter. One line is the whole of what a press says: "switch"; a pick of
 // what the popup opens on, "agent <session-or-address>" or
-// "project <name>".
+// "project <name>"; the project of the window a raise was pressed over,
+// "focused <name>"; or a target key pressed over the popup,
+// "go <target>".
 package popupswitch
 
 import (
@@ -26,17 +28,23 @@ import (
 // message is what a press writes, and what the surface switches on.
 const message = "switch"
 
-// The words that start a pick's line, before the value it picks.
+// The words that start a line with a value, before the value.
 const (
 	agentWord   = "agent"
 	projectWord = "project"
+	focusedWord = "focused"
+	goWord      = "go"
 )
 
-// Press is what one press said: the switch when it is zero, else the agent
-// or the project it picks.
+// Press is what one press said: the switch when it is zero, else the one
+// field it set. Agent or Project is a pick; Focused is the project of the
+// window the key that raises the hidden popup was pressed over; Go is a
+// target key pressed over the popup, for the row under its cursor.
 type Press struct {
 	Agent   string
 	Project string
+	Focused string
+	Go      string
 }
 
 // readWait bounds how long the surface waits for the line of a press that
@@ -105,6 +113,10 @@ func parse(line string) (Press, bool) {
 		return Press{Agent: value}, true
 	case word == projectWord:
 		return Press{Project: value}, true
+	case word == focusedWord:
+		return Press{Focused: value}, true
+	case word == goWord:
+		return Press{Go: value}, true
 	}
 	return Press{}, false
 }
@@ -130,6 +142,33 @@ func Pick(ctx context.Context, path string, press Press) error {
 	default:
 		line = projectWord + " " + press.Project
 	}
+	return sayLine(ctx, path, line)
+}
+
+// Focused tells the surface that listens at path the project of the window
+// the key that raises it was pressed over, before the raise. It fails as
+// Switch does, and refuses a project that is empty or holds a line break. A
+// popup an older revier started drops the line.
+func Focused(ctx context.Context, path, project string) error {
+	if project == "" {
+		return errors.New("popup switch: no project to open on")
+	}
+	return sayLine(ctx, path, focusedWord+" "+project)
+}
+
+// Go tells the surface that listens at path to run target for the row
+// under its cursor. It fails as Switch does, and refuses a target that is
+// empty or holds a line break. A popup an older revier started drops the
+// line.
+func Go(ctx context.Context, path, target string) error {
+	if target == "" {
+		return errors.New("popup switch: no target to go to")
+	}
+	return sayLine(ctx, path, goWord+" "+target)
+}
+
+// sayLine is say for a line that carries a value, which must not break it.
+func sayLine(ctx context.Context, path, line string) error {
 	if strings.ContainsAny(line, "\r\n") {
 		return fmt.Errorf("popup switch: %q holds a line break", line)
 	}

@@ -161,7 +161,18 @@ func (m *Model) syncBody() {
 		m.place(l.Index()*itemHeight, itemHeight)
 		return
 	}
-	m.follow(l.Index()*itemHeight, itemHeight)
+	// A row a reload moved out of view is placed as the start is: the least
+	// scroll that reaches it would hide every row above it, though nobody
+	// scrolled.
+	top := l.Index() * itemHeight
+	if l == &m.plist && m.shifted {
+		m.shifted = false
+		if offset := m.body.YOffset(); top < offset || top+itemHeight > offset+m.body.Height() {
+			m.place(top, itemHeight)
+			return
+		}
+	}
+	m.follow(top, itemHeight)
 }
 
 // bodyList is the list the body scrolls: the rows of the remote, sessions
@@ -211,7 +222,7 @@ func (m *Model) follow(top, height int) {
 }
 
 // startContext is how many rows above the one the surface opens on it keeps
-// in view.
+// in view, and above a row a reload moved out of view.
 const startContext = 10
 
 // place positions the list around the row the surface opens on, which follow

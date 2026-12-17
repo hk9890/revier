@@ -70,7 +70,9 @@ usage:
   revier go <target> [-p name] [--picker]
                                 run-or-raise a target, or run its command;
                                 pressing it again returns home; --picker opens
-                                the popup when no project resolves
+                                the popup when no project resolves, and over
+                                the focused popup runs the target for the
+                                popup's selected row
   revier popup [--agent <session|address> | -p name]
                                 the TUI in a kitty window of its own, or the one
                                 open; --agent opens it on the agent that holds

@@ -13,7 +13,7 @@ import (
 func cmdGo(ctx context.Context, a *app, args []string) error {
 	fs := flag.NewFlagSet("go", flag.ContinueOnError)
 	project := projectFlag(fs)
-	picker := fs.Bool("picker", false, "open the popup when no project resolves")
+	picker := fs.Bool("picker", false, "open the popup when no project resolves; over the focused popup, run the target for its selected row")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
@@ -21,7 +21,14 @@ func cmdGo(ctx context.Context, a *app, args []string) error {
 	if len(pos) != 1 {
 		return fmt.Errorf("usage: revier go <target> [-p project] [--picker]")
 	}
-	p, err := a.resolveProject(ctx, *project)
+	// A target key the desktop took over the focused popup is the popup's,
+	// for the row under its cursor.
+	ask := a.ask(*project)
+	ask.Popup = *picker
+	p, err := a.core.ProjectFor(ctx, a.projects, ask)
+	if errors.Is(err, core.ErrOverPopup) {
+		return a.core.GoInPopup(ctx, revier.TargetName(pos[0]))
+	}
 	if errors.Is(err, core.ErrNoProject) && *picker {
 		return cmdPopup(ctx, a, core.PopupPick{})
 	}
