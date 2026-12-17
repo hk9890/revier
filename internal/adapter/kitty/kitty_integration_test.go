@@ -372,7 +372,7 @@ func TestOpenTabOpensAPanelGroupAsOneTab(t *testing.T) {
 		}
 	}
 	want := []string{
-		"launch --type=tab --location=last --match window_id:4 --hold --var REVIER_KITTY_OPEN=M --keep-focus --cwd /home/user/dev/demo/wt claude --resume b",
+		"launch --type=tab --location=last --match window_id:4 --hold --var revier_kind=agent --var REVIER_KITTY_OPEN=M --keep-focus --cwd /home/user/dev/demo/wt claude --resume b",
 		"launch --type=window --match window_id:9 --var REVIER_KITTY_OPEN=M --keep-focus --cwd /home/user/dev/demo/wt",
 	}
 	if !slices.Equal(launches, want) {
@@ -397,7 +397,7 @@ func TestOpenTabMarksEveryWindowOfTheTab(t *testing.T) {
 	}
 	launches := launched(rec)
 	want := []string{
-		"launch --type=tab --location=last --match window_id:4 --hold --var revier_home=home --var revier_target=agent --var REVIER_KITTY_OPEN=M --keep-focus claude",
+		"launch --type=tab --location=last --match window_id:4 --hold --var revier_home=home --var revier_kind=agent --var revier_target=agent --var REVIER_KITTY_OPEN=M --keep-focus claude",
 		"launch --type=window --match window_id:9 --var revier_home=home --var revier_target=agent --var REVIER_KITTY_OPEN=M --keep-focus",
 	}
 	if !slices.Equal(launches, want) {
@@ -435,10 +435,10 @@ func TestOpenHoldsOnlyAPanelWithACommand(t *testing.T) {
 	}{
 		{"shell first", []revier.PanelSpec{{Kind: revier.PanelShell}, {Kind: revier.PanelAgent, Command: []string{"claude"}}}, []string{
 			"launch --type=os-window --os-window-name session:demo --os-window-title session:demo --var REVIER_KITTY_OPEN=M",
-			"launch --type=window --match window_id:7 --hold --var REVIER_KITTY_OPEN=M claude",
+			"launch --type=window --match window_id:7 --hold --var revier_kind=agent --var REVIER_KITTY_OPEN=M claude",
 		}},
 		{"shell later", []revier.PanelSpec{{Kind: revier.PanelAgent, Command: []string{"claude"}}, {Kind: revier.PanelShell}}, []string{
-			"launch --type=os-window --os-window-name session:demo --os-window-title session:demo --hold --var REVIER_KITTY_OPEN=M claude",
+			"launch --type=os-window --os-window-name session:demo --os-window-title session:demo --hold --var revier_kind=agent --var REVIER_KITTY_OPEN=M claude",
 			"launch --type=window --match window_id:7 --var REVIER_KITTY_OPEN=M",
 		}},
 	} {
@@ -481,7 +481,7 @@ func TestOpenTabOfAnAgentOutsideAWorkspaceRunsItInTheDirectory(t *testing.T) {
 		t.Fatalf("OpenTab: %v", err)
 	}
 	launches := launched(rec)
-	want := []string{"launch --type=tab --location=last --match window_id:4 --hold --var REVIER_KITTY_OPEN=M --keep-focus --cwd /home/user claude"}
+	want := []string{"launch --type=tab --location=last --match window_id:4 --hold --var revier_kind=agent --var REVIER_KITTY_OPEN=M --keep-focus --cwd /home/user claude"}
 	if !slices.Equal(launches, want) {
 		t.Errorf("launches =\n%s\nwant\n%s", strings.Join(launches, "\n"), strings.Join(want, "\n"))
 	}
@@ -701,7 +701,7 @@ func TestOpenMarksEveryWindowWithItsVars(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	for _, want := range []string{
-		"launch --type=os-window --os-window-name session:demo --os-window-title session:demo --hold --var revier_home=home --var REVIER_KITTY_OPEN=M claude",
+		"launch --type=os-window --os-window-name session:demo --os-window-title session:demo --hold --var revier_home=home --var revier_kind=agent --var REVIER_KITTY_OPEN=M claude",
 		"launch --type=window --match window_id:7 --var revier_home=home --var REVIER_KITTY_OPEN=M",
 	} {
 		if !slices.Contains(calls, want) {

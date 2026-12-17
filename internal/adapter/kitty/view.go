@@ -1,7 +1,10 @@
 package kitty
 
 import (
+	"bytes"
 	"context"
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -24,6 +27,20 @@ const (
 	viewInstanceVar = "REVIER_VIEW_INSTANCE"
 )
 
+// focusWatcher is the kitty watcher each window the view opens loads: on
+// each window that gains the focus, it moves that window's panel to the front
+// of its instance's list in focusFile, which lies beside it in revier's state
+// directory. LastFocused reads that list.
+//
+//go:embed focuswatcher.py
+var focusWatcher []byte
+
+// The files of focusWatcher under revier's state directory.
+const (
+	focusWatcherName = "kitty-view-watcher.py"
+	focusFile        = "kitty-view-focus.json"
+)
+
 // Attachable is a runtime whose panels a kitty window shows by running a
 // command: hc, whose attach shows one terminal.
 type Attachable interface {
@@ -35,7 +52,8 @@ type Attachable interface {
 // nothing. It opens one kitty OS window per runtime
 // instance in the workspace kitty, titled as the instance, one kitty tab per
 // tab of it, and one kitty window per panel, which runs the runtime's attach
-// of that panel and carries the panel and the instance in user vars. Every
+// of that panel, carries the panel's vars and the panel and the instance in
+// user vars, and loads focusWatcher. Every
 // call takes and returns the runtime's refs and panel ids, read back from
 // those vars.
 //
@@ -128,7 +146,13 @@ func (v *View) workspaces() []string {
 // The keyboard stays where it is while a window of the kitty has it, as
 // OpenTab of the kitty runtime leaves it; the core focuses what a press asks
 // for. A new OS window takes the keyboard as kitty gives it one, and ends on
-// its first tab.
+// its first tab. In each of its tabs the panel current is the one that had
+// the focus last there, as LastFocused reports it from before the Show, else
+// the tab's first: kitty makes the window it launched last current, and the
+// tab would show the title of its last panel, not of its agent. Each window
+// loads focusWatcher, which records the focus for LastFocused, and carries
+// its panel's vars as user vars, as a window of the kitty runtime does: a
+// kitty watcher of the user's can read revier.PanelKindVar there.
 //
 // Two windows of one title make every later raise of the instance fail, so
 // one Show runs at a time across revier's processes, under a lock in
@@ -160,6 +184,11 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 			return false, err
 		}
 	}
+	watcher, err := writeWatcher()
+	if err != nil {
+		return false, fmt.Errorf("kitty: show %s: %w", inst.Ref.ID, err)
+	}
+	recalled := v.LastFocused(ctx, inst.Ref)
 	opened := false
 	tabs := tabsOf(inst.Panels)
 	for _, tab := range tabs {
@@ -190,7 +219,7 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 			if err != nil {
 				return opened, err
 			}
-			args = slices.Concat(args, []string{"--var", viewPanelVar + "=" + p.ID.String(), "--var", viewInstanceVar + "=" + inst.Ref.ID}, attach)
+			args = slices.Concat(args, []string{"--watcher", watcher}, varArgs(p.Vars), []string{"--var", viewPanelVar + "=" + p.ID.String(), "--var", viewInstanceVar + "=" + inst.Ref.ID}, attach)
 			id, err := v.kitty.launch(ctx, socket, args...)
 			if err != nil {
 				return opened, err
@@ -204,14 +233,80 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 			at.panels[p.ID] = id
 		}
 	}
-	if opened && len(tabs) > 1 {
-		// Each tab launched took the keyboard, so the last is current: a new
-		// window ends on its first, as a workspace the kitty runtime opens.
-		if _, err := v.kitty.kitten(ctx, socket, "focus-window", "--match", "id:"+strconv.Itoa(anchor)); err != nil {
-			return opened, err
+	if !opened {
+		return false, nil
+	}
+	// Each window launched took the keyboard, so in each tab the last is
+	// current, and the last tab: the tabs are walked from the last, so the
+	// window ends on its first, as a workspace the kitty runtime opens.
+	for i := len(tabs) - 1; i >= 0; i-- {
+		if len(tabs[i]) == 1 && (i > 0 || len(tabs) == 1) {
+			continue
+		}
+		win := at.panels[currentIn(tabs[i], recalled)]
+		if _, err := v.kitty.kitten(ctx, socket, "focus-window", "--match", "id:"+strconv.Itoa(win)); err != nil {
+			return true, err
 		}
 	}
-	return opened, nil
+	return true, nil
+}
+
+// currentIn is the panel of tab that comes first in recalled, else the tab's
+// first.
+func currentIn(tab []revier.Panel, recalled []revier.PanelID) revier.PanelID {
+	for _, id := range recalled {
+		if slices.ContainsFunc(tab, func(p revier.Panel) bool { return p.ID == id }) {
+			return id
+		}
+	}
+	return tab[0].ID
+}
+
+// LastFocused reports the panels of the instance ref names that held the
+// focus in a window of the view, the most recent first, as focusWatcher
+// recorded them, also after those windows closed. A file that is missing or
+// cannot be read records none.
+func (v *View) LastFocused(_ context.Context, ref revier.TargetRef) []revier.PanelID {
+	root, err := state.Root()
+	if err != nil {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(root, focusFile))
+	if err != nil {
+		return nil
+	}
+	var seen map[string][]revier.PanelID
+	if json.Unmarshal(raw, &seen) != nil {
+		return nil
+	}
+	return seen[ref.ID]
+}
+
+// writeWatcher puts focusWatcher in revier's state directory, unless it is
+// there already, and returns its path.
+func writeWatcher() (string, error) {
+	root, err := state.Root()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(root, focusWatcherName)
+	if have, err := os.ReadFile(path); err == nil && bytes.Equal(have, focusWatcher) {
+		return path, nil
+	}
+	tmp, err := os.CreateTemp(root, focusWatcherName+".*")
+	if err != nil {
+		return "", err
+	}
+	_, err = tmp.Write(focusWatcher)
+	err = errors.Join(err, tmp.Chmod(0o644), tmp.Close())
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+		return "", err
+	}
+	return path, nil
 }
 
 // showLockName is the file under revier's state directory whose lock one
@@ -406,7 +501,7 @@ func (v *View) OpenBeside(ctx context.Context, panel revier.PanelID, spec revier
 			return err
 		}
 	}
-	args := slices.Concat([]string{"--type=tab", "--match", "window_id:" + panel.String()}, holdArgs(spec))
+	args := slices.Concat([]string{"--type=tab", "--match", "window_id:" + panel.String()}, holdArgs(spec), varArgs(spec.PanelVars(nil)))
 	if dir != "" {
 		args = append(args, "--cwd", dir)
 	}

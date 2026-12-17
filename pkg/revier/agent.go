@@ -31,6 +31,21 @@ type PanelSpec struct {
 	Dir string `toml:"-" json:"dir,omitempty"`
 }
 
+// PanelVars is vars, the variables a host sets on every panel of a tab, with
+// PanelKindVar added for a panel of kind PanelAgent: the vars a host sets on
+// this panel.
+func (s PanelSpec) PanelVars(vars map[string]string) map[string]string {
+	if s.Kind != PanelAgent {
+		return vars
+	}
+	out := make(map[string]string, len(vars)+1)
+	for k, v := range vars {
+		out[k] = v
+	}
+	out[PanelKindVar] = string(PanelAgent)
+	return out
+}
+
 type PanelKind string
 
 const (
@@ -166,6 +181,14 @@ func Leading(records []ProgramStatus, keep func(ProgramStatus) bool) (ProgramSta
 // it did not open, such as one served to a link, sets it from the name the
 // panel's process was started with.
 const PanelAgentVar = "revier_agent"
+
+// PanelKindVar is the panel variable a runtime sets to PanelAgent on each
+// panel whose spec declares it an agent's, and on no other. A terminal's own
+// configuration reads it to tell an agent's window from the shell beside it,
+// as a kitty watcher that names a tab after its agent does. It says what the
+// project file declared, not what runs: only a probe says whether a program
+// is an agent (decisions/0119).
+const PanelKindVar = "revier_kind"
 
 // Runs reports whether the panel's foreground command is the program called
 // name: its argv[0], or the script an interpreter was started on - `node

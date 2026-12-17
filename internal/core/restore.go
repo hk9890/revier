@@ -207,12 +207,12 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 
 // showRunning has a view that opens windows of its own show the instance of a
 // target the restore found running, as a press would: a view closed since
-// the save comes back over the live terminals with its own tab current, and
-// starts nothing. The window host does not raise it, as no step of a restore
-// is raised. A tab's instance is the one it is
-// inside. What fails is a WARN "restore: show a running target" with
+// the save comes back over the live terminals on the panel that had the
+// focus last, else its own tab, and starts nothing. The window host does not
+// raise it, as no step of a restore is raised. A tab's instance is the one it
+// is inside. What fails is a WARN "restore: show a running target" with
 // project, target and err: the runtime did not list, or the view's window
-// did not open over it again, or its own tab did not become current. For a
+// did not open over it again, or that panel did not become current. For a
 // tab, target is the target the tab is inside. The target runs, and the next
 // press shows it.
 func (c *Core) showRunning(ctx context.Context, p Project, name revier.TargetName) {
@@ -247,11 +247,12 @@ func (c *Core) showRunning(ctx context.Context, p Project, name revier.TargetNam
 	if !found {
 		return
 	}
+	recalled := c.recalled(ctx, inst.Ref)
 	opened, err := shower.Show(ctx, inst, true)
 	if err == nil && opened {
-		// The window opens again as a press opens it: its own tab current,
-		// and where a launch's goes.
-		_, err = c.shownAgain(ctx, inst, name, real.Place)
+		// The window opens again as a press opens it: on the panel it had
+		// the focus on last, and where a launch's goes.
+		_, err = c.shownAgain(ctx, inst, name, real.Place, recalled)
 	}
 	if err != nil {
 		slog.Warn("restore: show a running target", "project", p.Name, "target", name, "err", err)
@@ -313,7 +314,9 @@ func (c *Core) restoreLaunch(ctx context.Context, p Project, step RestoreStep, r
 // Result.Agents.
 //
 // It is one press, and a press that ran or raised something is one EventGo of
-// where it landed: the tab it made current, else the target. It is recorded
+// where it landed: the tab it made current, else the target. A press that
+// opens a view's window again lands on the panel that had the focus last,
+// which may be another tab's, and its EventGo names the target pressed. It is recorded
 // here and not in goTo, which a toggle back and a tab each run twice, and not
 // for a step of a restore, which opens what was open and is nobody's use of
 // the project. Its time is the press's: the wait for a window comes after it,

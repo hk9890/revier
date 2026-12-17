@@ -33,7 +33,9 @@ import (
 // r.Name as revier.name, which Instances reads as the title, the token of the
 // instance's first tab and its place 0, their place in it as revier.panel,
 // the panel's title, when it has one, as revier.title, and r.Vars as labels
-// of their own, which Instances reports back as the panel's Vars. Each is named rv-<id>-<place>, which the attach takes.
+// of their own, with revier.PanelKindVar on an agent's panel, which Instances
+// reports back as the panel's Vars. Each is named rv-<id>-<place>, which the
+// attach takes.
 //
 // A terminal has no parent, so it outlives the terminal revier runs in, and
 // is not kept: a kept terminal hc brings back after a reboot is a bare shell
@@ -178,7 +180,7 @@ func (h *Host) closeAfter(ctx context.Context, core string, labels map[string]st
 
 // start runs the panels of one tab, each with its command and env, under the
 // tab's labels, its place as revier.panel, its title as revier.title, and
-// vars, and checks, in one listing, that each still runs: one that ended is
+// vars, with revier.PanelKindVar on an agent's panel, and checks, in one listing, that each still runs: one that ended is
 // finished, or missing when it was a shell, which hc removes as it exits. It
 // returns the address of the tab's first terminal.
 //
@@ -193,7 +195,7 @@ func start(s *session, tab, vars map[string]string, panels []revier.PanelSpec, c
 		if p.Title != "" {
 			labels[titleLabel] = p.Title
 		}
-		maps.Copy(labels, vars)
+		maps.Copy(labels, p.PanelVars(vars))
 		params := map[string]any{
 			"labels": labels, "name": name(i), "no_parent": true, "keep": false, "rm": len(p.Command) == 0, "env": env,
 		}
