@@ -10,7 +10,9 @@ import (
 // nothing here. What runs on the remote machine is that revier's business,
 // surveyed by its own hosts and probes, and this side reads the view it
 // produces. The terminals that show what runs there are panels of this
-// machine's runtime, and are driven as such (decisions/0084).
+// machine's runtime, and are driven as such (decisions/0084). An error of
+// any method starts with the host's name, so a caller passes it on as it is
+// and does not name the host a second time.
 type Remote interface {
 	// Name is the host as the project file names it.
 	Name() string

@@ -334,16 +334,17 @@ func (c *Core) conversationsOn(ctx context.Context, host string, links []revier.
 	}
 	// A host that gave no answer to a survey a moment ago is not asked: the
 	// save would wait for its ssh to time out once more (HostDownFor).
+	// Each failure names the host already, as a Remote's error does.
 	if err := c.downErr(host); err != nil {
-		return nil, []error{fmt.Errorf("%s: %w", host, err)}
+		return nil, []error{err}
 	}
 	r, err := c.remote(host)
 	if err != nil {
-		return nil, []error{fmt.Errorf("%s: %w", host, err)}
+		return nil, []error{err}
 	}
 	named, err := r.Conversations(ctx, names)
 	if err != nil {
-		return nil, []error{fmt.Errorf("%s: %w", host, err)}
+		return nil, []error{err}
 	}
 	out := map[revier.ProjectName]map[revier.PanelID]session.Agent{}
 	var unlisted []error

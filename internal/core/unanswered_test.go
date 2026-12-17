@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +100,33 @@ func TestASaveDoesNotAskAHostThatGaveNoAnswerForConversations(t *testing.T) {
 	_, gaps := c.Session(t.Context(), c.SurveyToSave(t.Context(), projects))
 	if len(gaps.Failed) != 1 || !strings.Contains(gaps.Failed[0].Error(), "hostname does not resolve") {
 		t.Errorf("save gaps = %+v, want the host that gave no answer named", gaps.Failed)
+	}
+}
+
+// refused is a host that answers a survey and fails the save's question, with
+// an error that names it, as every Remote's error does.
+type refused struct{ revier.Remote }
+
+func (refused) Conversations(context.Context, []revier.ProjectName) ([]revier.ProjectView, error) {
+	return nil, errors.New("buildbox: hostname does not resolve")
+}
+
+// A save names a host it could not ask once, whether the host gave no answer
+// a moment ago or failed the save's own question: the host's error names it
+// already, and "could not ask buildbox: buildbox: ..." said it twice.
+func TestASaveNamesAHostItCouldNotAskOnce(t *testing.T) {
+	const want = "could not ask buildbox: hostname does not resolve"
+	c, _, _, projects := gone(t)
+	c.AskRemotes(t.Context(), projects)
+	if _, gaps := c.Session(t.Context(), c.SurveyToSave(t.Context(), projects)); !slices.Contains(gaps.Notes(), want) {
+		t.Errorf("notes of a save after no answer = %q, want %q", gaps.Notes(), want)
+	}
+
+	c, _, remote, _ := linked(t, hostAgent("box.4242", revier.StatusIdle))
+	c.Remotes["buildbox"] = refused{remote}
+	r := survey(t, c, []core.Project{linkProject(t)}, nil)
+	if _, gaps := c.Session(t.Context(), r); !slices.Contains(gaps.Notes(), want) {
+		t.Errorf("notes of a save the host failed = %q, want %q", gaps.Notes(), want)
 	}
 }
 
