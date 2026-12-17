@@ -174,8 +174,8 @@ func (h *Host) Instances(ctx context.Context) ([]revier.Instance, error) {
 // which the Claude probe finds an agent by; a terminal hc has not read one
 // for yet is its program. hc reports the leader of the foreground process
 // group, so a script that runs an agent without exec hides it: where the
-// leader is a shell, the panel is the program below it, as the kitty host
-// reads one.
+// leader is a shell, the panel is the program that shell runs, if any
+// (proc.ProgramUnder).
 func (h *Host) panelOf(t terminal) revier.Panel {
 	pid, command, dir := t.PID, t.Argv, t.Cwd
 	if fg := t.Foreground; fg != nil {

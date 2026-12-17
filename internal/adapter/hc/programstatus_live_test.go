@@ -49,14 +49,15 @@ func TestAnAgentThatReportsOnHcIsWorkingThenDone(t *testing.T) {
 }
 
 // An agent a /bin/sh script starts without exec is an agent: hc reports the
-// script's shell as the foreground, and the panel is the program under it.
+// script's shell as the foreground, and the panel is the program under it, not
+// the helper the script put in the background first.
 // Until hc has read the foreground the panel is the script by its path, which
 // is no shell, so the test first waits for the program.
 func TestAnAgentAScriptStartsWithoutExecIsAnAgentOnHc(t *testing.T) {
 	h, c := world(t), ctx(t)
 	dir := t.TempDir()
 	script := filepath.Join(dir, "agent.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '\\033]7501;state=working:app=codex\\033\\\\'\nsleep 60\ntrue\n"), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '\\033]7501;state=working:app=codex\\033\\\\'\nsleep 111 &\nsleep 60\ntrue\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	status := programstatus.New(nil)

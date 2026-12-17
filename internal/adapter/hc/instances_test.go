@@ -109,8 +109,15 @@ func TestAnAgentAScriptRunsWithoutExecIsThePanel(t *testing.T) {
 		{30, 30, "/bin/bash\x00", ""},
 	} {
 		id := strconv.Itoa(p.pid)
-		if err := os.MkdirAll(filepath.Join(root, id, "task", id), 0o755); err != nil {
-			t.Fatal(err)
+		for _, dir := range []string{filepath.Join("task", id), "fd"} {
+			if err := os.MkdirAll(filepath.Join(root, id, dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, fd := range []string{"0", "1"} {
+			if err := os.Symlink("/dev/pts/5", filepath.Join(root, id, "fd", fd)); err != nil {
+				t.Fatal(err)
+			}
 		}
 		for name, body := range map[string]string{
 			"cmdline": p.cmdline, "stat": fmt.Sprintf("%d (x) S 1 %d 1 5 %d", p.pid, p.pgrp, p.pgrp),

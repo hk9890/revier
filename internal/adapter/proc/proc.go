@@ -353,11 +353,15 @@ type Program struct {
 	Dir string
 }
 
-// ProgramUnder is the program nearest below the process shell that is no shell
-// and that shares the process group shell leads, from the /proc tree at root.
-// It is what a script runs without exec: a shell with no job control, as one
-// that runs a script has none, keeps its children in its own group, while a
-// shell at its prompt gives each job a group of its own.
+// ProgramUnder is the program a script runs without exec, from the /proc tree
+// at root: the nearest below the process shell that is no shell, shares the
+// process group shell leads, and reads from and writes to the terminal.
+//
+// A shell at its prompt gives each job a group of its own, so it has none. The
+// group alone does not say so: a command substitution in a prompt and the tee
+// of an `exec > >(tee log)` share the shell's group, and so does a script's
+// background helper, which starts before the agent does. Each of them has a
+// pipe or /dev/null in place of the terminal.
 func ProgramUnder(root string, shell int) (Program, bool) {
 	for level := children(root, shell); len(level) > 0; {
 		var below []int
@@ -367,6 +371,9 @@ func ProgramUnder(root string, shell int) (Program, bool) {
 				continue
 			}
 			if !isShell(p.cmdline) {
+				if !onTerminal(root, pid) {
+					continue
+				}
 				dir, _ := os.Readlink(filepath.Join(root, strconv.Itoa(pid), "cwd"))
 				return Program{PID: pid, Argv: p.cmdline, Dir: dir}, true
 			}
@@ -375,6 +382,17 @@ func ProgramUnder(root string, shell int) (Program, bool) {
 		level = below
 	}
 	return Program{}, false
+}
+
+// onTerminal reports a process whose stdin and stdout are both a terminal.
+func onTerminal(root string, pid int) bool {
+	for _, fd := range []string{"0", "1"} {
+		file, err := os.Readlink(filepath.Join(root, strconv.Itoa(pid), "fd", fd))
+		if err != nil || !strings.HasPrefix(file, "/dev/pts/") {
+			return false
+		}
+	}
+	return true
 }
 
 // children is the pids of the processes pid's main thread started, in the
