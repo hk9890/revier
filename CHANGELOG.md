@@ -6,6 +6,115 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.40.0
+
+- **Action required: after the upgrade, quit the popup with ctrl+c and open
+  it again.** A popup that the old release started does not understand the
+  new one: a target key pressed over it does nothing, and
+  `revier popup --agent` and `-p` do not move it.
+- **Action required: `revier shutdown --force` now also closes a link whose
+  host does not answer,** without reading its agents. Before, the link stayed
+  open and the command exited 1, so `revier shutdown --force && poweroff`
+  stopped there; now it goes on. If a script relies on that stop, leave out
+  `--force`: the link then stays open and the command exits 1, as before. In
+  the TUI, del and alt+q on such a link ask first, with the cursor on Cancel,
+  and a confirm closes it. Before, it stayed open also after the confirm.
+- **Action required: closing an agent keeps the shell beside it in every tab
+  that a project file or `config.toml` declares.** Before,
+  `revier agent close`, del, alt+q and `revier shutdown --agents` closed such
+  a tab whole when it was not the home tab, with the shell and what ran in
+  it. To close the tab with its shell, press del on the tab's row in the
+  Targets. A tab that `revier agent new` opened still closes whole.
+- **Action required: change a script that reads the text of these commands.**
+  - `revier session save` prints `session <id> saved: ...`, or
+    `session <id> (<name>) saved: ...` for a session with a name. The line
+    started with `<id>:` before. `revier shutdown` names a session the same
+    way.
+  - `revier open`, `go` and `attach` print a window as `kitty <id>`, not
+    `kitty/<id>`.
+  - `revier shutdown` of one project, or with `--agents` or `--targets`, ends
+    with what it closed, such as `shop is shut down`. Only a full shutdown
+    says `shutdown complete; safe to leave`. `--dry-run` ends with a line
+    that says the shutdown saves the session first.
+  - `revier session restore --dry-run` starts with the session it opens.
+  - `revier setup install` prints `keys: 4 of 4 installed`, not
+    `keybindings: yes (4/4 installed)`. It and `revier setup uninstall` print
+    a key as `alt+space`, not `Alt+Space`.
+  - `revier agent wait` and `revier agent prompt` say `the agent is gone`,
+    with the reason, not `agent panel is gone`. An address whose panel is
+    closed answers `target "home" holds no running panel 7`.
+  - `revier help <command>` prints the usage of that command alone, and an
+    unknown command gets one line. An unknown command or a second word after
+    `help`, and an argument after `version`, now exit 1. A bare
+    `revier each` prints its usage and now exits 0.
+- **`revier popup --agent <session|address>` and `revier popup -p <project>`
+  open the popup on one agent or one project,** also when it is open or
+  hidden. Use them in a script or behind a notification.
+- **The popup opens on the project of the window you were in,** also when the
+  tag filter leaves that project out. Before, it kept the row it was hidden
+  on. A target key, such as ctrl+shift+o, pressed over the popup now runs for
+  the selected row, not for the project revier opened last.
+- **The popup comes back when you call it back.** When you open a project and
+  press the popup's key again before its window is there, the popup returns
+  in front of that window. Before, the window took the keys you typed. It
+  also works while the project is still being cloned.
+- **In kitty, a key to an open tab lands on the panel you left in it.**
+  Before, it always went to the first panel, also when you had worked in the
+  shell beside the agent.
+- **In kitty, a new agent tab starts on the agent.** Before, a tab opened with
+  `revier agent new --no-focus` was left on its shell, so the tab bar showed
+  the shell's title and a switch to the tab put the keyboard in the shell.
+- **With hc, a closed window opens again where you left it:** on the same tab
+  and panel. Before, it opened on the home tab, and each other tab with an
+  agent and a shell had the shell in front. A window from before the upgrade
+  opens on the home tab once more.
+- **A restore ends on the project of the window you were in when you saved.**
+  Before, it ended on the project revier acted on last, also when you had
+  moved to another window since, or when the session did not hold that
+  project. When that window is no project's, such as the popup, it is still
+  the project revier acted on last.
+- **After `revier agent new` or `revier shell new`, a home key pressed on the
+  desktop goes to the project of the new tab.** Before, it went to the project
+  you were in earlier.
+- **A host that is down costs one wait, not several.** Before, a save, a close
+  or a shutdown waited for it up to three times. A save now asks only the
+  hosts of links that are open here.
+- **A command that takes a project name takes a link as `name@host`,** the way
+  `revier list` prints it: `open`, `go`, `list`, `shutdown`, `pause` and
+  others. Before, `revier open shop@buildbox` took it for the name of a new
+  project.
+- **An agent read from its program status stays in the list after it
+  finishes.** With `source = "program-status"`, Codex, Qwen Code, Crush, Pi,
+  Kimi Code, Goose or an agent you added in `apps` left the list when you
+  looked at its window, while it still ran. It now stays as idle, with the
+  directory it works in. This holds for a panel the new release opened: close
+  an open workspace and open it again.
+- **`revier setup uninstall` keeps the file behind a linked `revier.conf`.**
+  When `revier.conf` was a link, for example into a dotfiles repository,
+  uninstall deleted the file in the repository, and the next install refused
+  the broken link. It now removes the link alone. The next install writes a
+  plain file there, so link your copy again after it.
+- **A clone that fails, or that you cancel with del in the TUI, leaves no
+  empty folders behind.**
+- **`revier session list` names the session a plain restore really opens.**
+  Before, it named the newest save also when revier had ended without a
+  shutdown, where a restore opens what revier last saw. A save warns when an
+  older session has the same name, and the TUI shows that a save is running.
+- **The TUI is clearer in many small places.** A tab's row on the project and
+  config screens names the target it is in, such as `agent in home`. The
+  footer of an open project is shorter: it leaves out the target keys, which
+  the pane shows. On the new-project screen, Enter on the folder list clones
+  or creates at once. An agent of the config assistant shows as `claude`
+  before it has a title, not as `env`. A refresh no longer moves the selected
+  row to the top of the list.
+- **Help fits 80 columns,** and `revier session help` explains its flags. When
+  `revier agent prompt` refuses an agent that shows a dialog, it says that
+  `revier agent send-keys` reaches it.
+- **`revier state` no longer lists the window of an open workspace** under
+  `instances no project holds`.
+- **A kitty tab bar or watcher of your own can tell an agent's panel:** it has
+  the user variable `revier_kind=agent`. A panel gets it when revier opens it.
+
 ## v0.39.0
 
 - **Action required: a pause no longer waits, and nothing asks a paused
