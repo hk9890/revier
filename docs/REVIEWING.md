@@ -36,6 +36,12 @@ with the correct form.
   describes it: `README.md`, the page of `docs/user-guide/` that covers it,
   package doc comments, test comments. Flag a change that leaves one of them
   describing the old behaviour.
+- **Doc text**: a new, changed or moved Markdown file, at the root or under
+  `docs/`, meets the `instruction-writing:writing-project-docs` standard. Call
+  the Skill tool with it and an argument that says the review only reads its
+  standard, even where it loaded earlier in this session, and apply every rule
+  of the files it names as its standard to the lines the change wrote and to
+  the name and place of each doc it creates or moves.
 - **TUI colour**: TUI code draws with the `internal/theme` role whose field
   comment names what it draws. Where no comment names it, the change adds it
   to a role's comment or adds a role. Flag a colour borrowed from a role whose

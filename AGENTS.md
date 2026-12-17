@@ -97,8 +97,7 @@ artifact.** The release steps, and the ref rule the workflow depends on.
 
 ### Writing project docs
 
-**MUST read [docs/DOCUMENTING.md](docs/DOCUMENTING.md) AND invoke the
-`instruction-writing:writing-project-docs` skill before creating or editing ANY
-Markdown file** — the root steering files, anything under `docs/`,
+**MUST read [docs/DOCUMENTING.md](docs/DOCUMENTING.md) before creating or
+editing ANY Markdown file** — the root steering files, anything under `docs/`,
 `docs/decisions/`, `docs/design/` or `docs/user-guide/`. The four trees have
 different owners and different registers.

@@ -1,7 +1,8 @@
 # Documenting
 
-Call the Skill tool with `instruction-writing:writing-project-docs` for the
-standard. Below is this repository's delta, which wins where the two disagree.
+The standard is `instruction-writing:writing-project-docs`, which the review
+applies ([REVIEWING.md](REVIEWING.md#quality-rules)). Below is this
+repository's delta, which wins where the two disagree.
 
 ## Four trees, four owners
 
