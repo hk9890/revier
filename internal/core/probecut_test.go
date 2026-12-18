@@ -182,6 +182,41 @@ func TestASurveyLogsAFailureOfOnePanelForThatPanel(t *testing.T) {
 	}
 }
 
+// The one read of a walk, failed, is the line of its panel, with its ref and
+// panel, and writes no line for the probe: one failure says nothing of the
+// probe's source, and only the panel says which agent failed.
+func TestASurveyLogsTheOnlyReadThatFailedForItsPanel(t *testing.T) {
+	logged := testenv.CaptureLog(t)
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:one", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "one agent 1"})
+	probe := &sharedListingProbe{FakeProbe: hosttest.FakeProbe{Harness: "single", Marker: "agent"}}
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
+	projects := core.Prepare([]revier.Project{{Name: "one", Path: "/p/one", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "session:one", Launch: []string{"x"}, Match: revier.Match{Title: "^session:one$"}}},
+	}}})
+
+	probe.broken = true
+	surveyed(t, t.Context(), c, projects)
+	if probe.asked != 1 {
+		t.Fatalf("the probe was asked %d times, want once: the walk has one panel", probe.asked)
+	}
+	if n := strings.Count(logged.String(), `"level":"WARN","msg":"probe"`); n != 1 ||
+		!strings.Contains(logged.String(), `"level":"WARN","msg":"probe","probe":"single","ref"`) ||
+		!strings.Contains(logged.String(), `"panel":"1","err":"listing: exit status 1"`) {
+		t.Errorf("logged %d probe WARNs, want one for panel 1 with its ref:\n%s", n, logged.String())
+	}
+	if strings.Contains(logged.String(), `"probe":"single","read"`) {
+		t.Errorf("a survey whose only read failed wrote a line for the probe:\n%s", logged.String())
+	}
+
+	probe.broken = false
+	surveyed(t, t.Context(), c, projects)
+	if n := strings.Count(logged.String(), `"msg":"probe: recovered","probe":"single","ref"`); n != 1 {
+		t.Errorf("logged %d recovered lines for a panel, want one for panel 1:\n%s", n, logged.String())
+	}
+}
+
 // Resolving an agent's address reads its panels in one walk too: a cut there
 // is one WARN for the probe, not one per agent.
 func TestAnAgentAddressCutByItsDeadlineLogsItOncePerProbe(t *testing.T) {

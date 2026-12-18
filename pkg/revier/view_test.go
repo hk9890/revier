@@ -27,3 +27,33 @@ func TestHeldIsAnyTargetOrAttachmentHere(t *testing.T) {
 		t.Errorf("Held = true, want closed: no instance here is its")
 	}
 }
+
+// A project waits for you when any one of its agents does, wherever that agent
+// stands among the others: a surface sorts and filters projects on this, so an
+// agent that waits behind one that works must still bring its project forward.
+func TestAProjectWaitsForYouWhenAnyOfItsAgentsDoes(t *testing.T) {
+	agents := func(statuses ...revier.Status) revier.ProjectView {
+		var v revier.ProjectView
+		for _, s := range statuses {
+			v.Agents = append(v.Agents, revier.AgentView{State: revier.AgentState{Status: s}})
+		}
+		return v
+	}
+	for name, v := range map[string]revier.ProjectView{
+		"blocked, after one that works": agents(revier.StatusWorking, revier.StatusBlocked),
+		"error, between two at rest":    agents(revier.StatusIdle, revier.StatusError, revier.StatusIdle),
+		"done, last of three":           agents(revier.StatusIdle, revier.StatusWorking, revier.StatusDone),
+	} {
+		if !v.WaitsForYou() {
+			t.Errorf("%s: WaitsForYou = false, want the project to wait", name)
+		}
+	}
+	for name, v := range map[string]revier.ProjectView{
+		"idle and working": agents(revier.StatusIdle, revier.StatusWorking),
+		"no agents":        agents(),
+	} {
+		if v.WaitsForYou() {
+			t.Errorf("%s: WaitsForYou = true, want no agent to wait", name)
+		}
+	}
+}

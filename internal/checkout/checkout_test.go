@@ -107,6 +107,24 @@ func TestAFailedCloneLeavesNoFolderItMade(t *testing.T) {
 	}
 }
 
+// A clone that fails removes only what it made: an empty folder that was
+// there before it, which the checkout would sit in, stays, though nothing in
+// it holds it.
+func TestAFailedCloneKeepsAnEmptyFolderThatWasThere(t *testing.T) {
+	testenv.NoTools(t)
+	parent := filepath.Join(t.TempDir(), "dt")
+	if err := os.Mkdir(parent, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := revier.Project{Name: "demo", Path: filepath.Join(parent, "demo"), GitURL: "/srv/git/demo.git"}
+	if _, err := checkout.Ensure(t.Context(), p, io.Discard); err == nil {
+		t.Fatal("a clone with no git reported no error")
+	}
+	if _, err := os.Stat(parent); err != nil {
+		t.Errorf("the empty folder that was there: %v", err)
+	}
+}
+
 // A clone the caller cancelled is no failure: the log has it at Info as a
 // cancel, not as an error line of the clone.
 func TestEnsureLogsACancelledCloneAsACancel(t *testing.T) {
