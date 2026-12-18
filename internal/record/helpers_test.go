@@ -21,16 +21,6 @@ func at(day, clock string) time.Time {
 	return t
 }
 
-// scratch is a state root of the test's own and a writer of the tui to its
-// record, on a clock the test moves.
-func scratch(t *testing.T, clock *time.Time) (string, *record.Writer) {
-	t.Helper()
-	root := t.TempDir()
-	record.SetNow(func() time.Time { return *clock })
-	t.Cleanup(func() { record.SetNow(time.Now) })
-	return root, record.NewWriter(root, "tui")
-}
-
 func read(t *testing.T, root string, when time.Time) []record.Line {
 	t.Helper()
 	lines, err := record.Read(root, when)

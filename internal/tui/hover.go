@@ -11,20 +11,22 @@ import "charm.land/lipgloss/v2"
 type hoverKind int
 
 const (
-	hoverNone    hoverKind = iota
-	hoverBar               // a button on the action bar
-	hoverRow               // a row of the list
-	hoverTarget            // a target row in the pane
-	hoverAgent             // an agent row in the pane
-	hoverField             // a section's query field; index is its focus
-	hoverName              // the project's name at the top of the pane
-	hoverTags              // the pane's tags row, while a click opens or closes it
-	hoverFooter            // the error in the footer
-	hoverFilter            // the filter button at the end of the query line
-	hoverTagRow            // a row of the filter screen's catalog; index is the row
-	hoverSetting           // a row of the config or the project screen; index is the row
-	hoverAction            // a button of the agent list's pane; index is the button
-	hoverCopy              // a copy button of the agent list's pane; index is the button
+	hoverNone         hoverKind = iota
+	hoverBar                    // a button on the action bar
+	hoverRow                    // a row of the list
+	hoverTarget                 // a target row in the pane
+	hoverAgent                  // an agent row in the pane
+	hoverField                  // a section's query field; index is its focus
+	hoverName                   // the project's name at the top of the pane
+	hoverTags                   // the pane's tags row, while a click opens or closes it
+	hoverFooter                 // the error in the footer
+	hoverFilter                 // the filter button at the end of the query line
+	hoverTagRow                 // a value row of the filter screen; index is the row
+	hoverTagKey                 // an entry of the filter screen's key column; index is the entry
+	hoverFilterButton           // the edit or the clear button of the filter screen; index is the button
+	hoverSetting                // a row of the config or the project screen; index is the row
+	hoverAction                 // a button of the agent list's pane; index is the button
+	hoverCopy                   // a copy button of the agent list's pane; index is the button
 )
 
 type hovered struct {
@@ -53,9 +55,8 @@ func (m Model) hoverAt(x, y int) hovered {
 	}
 	if m.dialog == dialogFilter {
 		if line, ok := m.bodyLine(y); ok {
-			if i, ok := m.fscreen.rowAt(line + m.body.YOffset()); ok {
-				return hovered{kind: hoverTagRow, index: i}
-			}
+			_, mc := m.margins()
+			return m.fscreen.filterAt(x-mc, line)
 		}
 		return hovered{}
 	}

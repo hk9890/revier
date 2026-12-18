@@ -551,7 +551,7 @@ func TestAFolderThatIsAProjectIsRefused(t *testing.T) {
 func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	actions := []config.Action{{Key: "ctrl-y", Name: "sync", Run: []string{"true"}}}
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), actions), 120, 120)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), actions), 120, 140)
 
 	m, _ = press(m, "alt+h")
 	if head := barLine(m); !strings.Contains(head, "Help") {

@@ -2051,3 +2051,14 @@ func TestModelIsSmallEnoughToCopyOnTheStack(t *testing.T) {
 		t.Errorf("Model is %d bytes, want under 64 KB: hold the large field by pointer", size)
 	}
 }
+
+// schedules reports whether a command the model returned, run, has the model
+// ask for more, such as the next survey. The state record a survey writes
+// asks for nothing.
+func schedules(m tui.Model, cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	_, next := deliver(m, cmd)
+	return next != nil
+}

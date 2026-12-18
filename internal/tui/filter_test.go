@@ -45,19 +45,44 @@ func TestTheFilterButtonSaysFilterWithNoFilter(t *testing.T) {
 	}
 }
 
-// The screen opens on the filter in use, with every tag under it: its
-// projects and what tags.md says it means.
+// filterExpression is the filter screen's line that shows the filter as an
+// expression, the first under the rule.
+func filterExpression(m tui.Model) string { return lines(m)[chromeLines] }
+
+// valueRow is the filter screen's line of the value column that holds
+// text, trimmed, and "" where none does.
+func valueRow(m tui.Model, text string) string {
+	for _, l := range lines(m)[chromeLines+1:] {
+		_, right, ok := strings.Cut(l, "│")
+		if !ok {
+			right = l
+		}
+		if strings.Contains(right, text) {
+			return strings.TrimSpace(right)
+		}
+	}
+	return ""
+}
+
+// The screen opens on the filter in use: the expression, each key with
+// what it asks, and the values of the first key it chooses, each with how
+// many projects have it and what tags.md says it means. The rule counts
+// the projects the filter selects apart from the one listed anyway.
 func TestTheFilterKeyOpensTheFilterScreen(t *testing.T) {
 	m, _ := taggedWorld(t, "type=work")
 	m, _ = press(m, "alt+f")
 	s := screen(m)
-	for _, want := range []string{"Filter the projects by their tags", "❯ type=work", "3 of 4 projects",
-		"type", "Who the work is for.", "work", "2 projects", "For the employer.", "rust", "1 project"} {
+	for _, want := range []string{"Filter the projects by their tags", "❯ find a tag", "2 of 4 projects · 1 more shown anyway",
+		"type=work", "alt+e edit", "ctrl+u clear", "tab next key", "is work", "lang", "type is", "Who the work is for.",
+		"For the employer.", "(not set)", "has no type"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the filter screen does not show %q:\n%s", want, s)
 		}
 	}
-	if f := footer(m); !strings.Contains(f, "alt+s") || !strings.Contains(f, "apply") {
+	if row := valueRow(m, "] work"); !strings.HasPrefix(row, "▌ [x] work") || !strings.Contains(row, " 2 ") {
+		t.Errorf("work row = %q, want it chosen, under the cursor, with its 2 projects", row)
+	}
+	if f := footer(m); !strings.Contains(f, "space remove") || !strings.Contains(f, "alt+s save") {
 		t.Errorf("footer = %q, want the screen's keys", f)
 	}
 	m, _ = press(m, "alt+f")
@@ -75,15 +100,168 @@ func TestAClickOnTheFilterButtonOpensTheFilterScreen(t *testing.T) {
 	}
 }
 
-// The count follows each key typed, and counts the rows the list would
-// show: alpha, which lang=go holds for, and gamma, whose agent waits. An
-// expression that does not parse is pointed at where it stops, and is not
-// applied.
-func TestTheFilterScreenCountsAndPointsAtAnError(t *testing.T) {
+// Space chooses values: two of one key are joined by or, not by and, which
+// a project with one value of the key never holds; another key is joined
+// by and. Each value counts the projects the other keys' choices leave.
+func TestSpaceChoosesValuesOfOneKeyWithOr(t *testing.T) {
 	m, _ := taggedWorld(t, "")
-	m = typeInto(filterScreen(m), "lang=go")
-	if r := ruleLine(m); !strings.Contains(r, "2 of 4 projects") {
-		t.Errorf("rule = %q, want alpha and gamma counted under lang=go", r)
+	m = filterScreen(m) // on type: private, work, (not set)
+	m, _ = press(m, " ")
+	m, _ = press(m, "down")
+	m, _ = press(m, " ")
+	if e := filterExpression(m); !strings.Contains(e, "(type=private or type=work)") {
+		t.Fatalf("expression = %q, want both values joined by or", e)
+	}
+	m, _ = press(m, "tab") // lang: go, rust, (not set)
+	m, _ = press(m, " ")
+	if e := filterExpression(m); !strings.Contains(e, "(type=private or type=work) and lang=go") {
+		t.Fatalf("expression = %q, want lang joined by and", e)
+	}
+	if r := ruleLine(m); !strings.Contains(r, "1 of 4 projects · 1 more shown anyway") {
+		t.Errorf("rule = %q, want alpha counted, and gamma apart", r)
+	}
+	m, _ = press(m, "shift+tab")
+	if row := valueRow(m, "private"); !strings.Contains(row, "private       0") {
+		t.Errorf("private row = %q, want no project left with lang=go", row)
+	}
+	m, _ = press(m, "enter")
+	if !listedName(m, "alpha") || listedName(m, "beta") || listedName(m, "delta") {
+		t.Errorf("the filter does not narrow the list to alpha:\n%s", screen(m))
+	}
+}
+
+// alt+x turns a key to "is not": the projects without the key stay.
+func TestAltXTurnsAKeyToIsNot(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m = filterScreen(m)
+	m, _ = press(m, "tab")
+	m, _ = press(m, " ") // go
+	m, _ = press(m, "alt+x")
+	if e := filterExpression(m); !strings.Contains(e, "lang!=go") {
+		t.Fatalf("expression = %q, want go left out", e)
+	}
+	if !strings.Contains(screen(m), "is not go") || !strings.Contains(valueRow(m, "go "), "[-] go") {
+		t.Errorf("the screen does not say lang is not go:\n%s", screen(m))
+	}
+	m, _ = press(m, "enter")
+	for name, want := range map[string]bool{"alpha": false, "beta": true, "delta": true} {
+		if got := listedName(m, name); got != want {
+			t.Errorf("%s listed = %v, want %v under lang!=go:\n%s", name, got, want, screen(m))
+		}
+	}
+}
+
+// Typing finds a tag over every key, and enter chooses the one found, opens
+// its key and ends the search; a second enter applies. Enter on a tag found
+// that is chosen already keeps it.
+func TestTypingFindsATagAndEnterChoosesIt(t *testing.T) {
+	m, _ := taggedWorld(t, "type=work")
+	m, _ = press(m, "alt+f")
+	m = typeInto(m, "ru")
+	if row := valueRow(m, "lang=rust"); !strings.HasPrefix(row, "▌ [ ] lang=rust") {
+		t.Fatalf("row = %q, want lang=rust found under the cursor:\n%s", row, screen(m))
+	}
+	m, _ = press(m, "enter")
+	if e := filterExpression(m); !strings.Contains(e, "type=work and lang=rust") {
+		t.Fatalf("expression = %q, want rust chosen", e)
+	}
+	if q := query(m); !strings.Contains(q, "find a tag") || !strings.Contains(screen(m), "lang is") {
+		t.Errorf("the search did not end on the key of the tag found:\n%s", screen(m))
+	}
+	m = typeInto(m, "work")
+	m, _ = press(m, "enter")
+	if e := filterExpression(m); !strings.Contains(e, "type=work and lang=rust") {
+		t.Errorf("expression = %q, want enter on a chosen tag to keep it", e)
+	}
+	m, _ = press(m, "enter")
+	if listedName(m, "alpha") || !listedName(m, "beta") {
+		t.Errorf("the filter does not narrow the list to beta:\n%s", screen(m))
+	}
+}
+
+// Esc ends a search before it closes the screen.
+func TestEscEndsASearchFirst(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m, _ = press(m, "alt+f")
+	m, _ = press(typeInto(m, "zz"), "esc")
+	if s := screen(m); !strings.Contains(s, "Filter the projects by their tags") || !strings.Contains(s, "find a tag") {
+		t.Errorf("esc did not end the search on the screen:\n%s", s)
+	}
+}
+
+// A clause that names two keys stays as it is written, on an also row of
+// its own, and space takes it out.
+func TestAClauseOfTwoKeysStaysAndSpaceTakesItOut(t *testing.T) {
+	m, _ := taggedWorld(t, "type=private or lang=rust")
+	m, _ = press(m, "alt+f")
+	if !strings.Contains(screen(m), "also  type=private or lang=rust") && !strings.Contains(screen(m), "also  (type=private or lang=rust)") {
+		t.Fatalf("no also row for the clause:\n%s", screen(m))
+	}
+	m, _ = press(m, "shift+tab") // the last entry, the clause
+	if !strings.Contains(screen(m), "names more than one key") {
+		t.Fatalf("the clause is not open:\n%s", screen(m))
+	}
+	m, _ = press(m, " ")
+	if e := filterExpression(m); !strings.Contains(e, "no filter: every project") {
+		t.Errorf("expression = %q, want the clause taken out", e)
+	}
+}
+
+// Choices that come back to the ones the screen opened on apply the filter
+// as the user wrote it, not rewritten.
+func TestTheSameChoicesKeepTheFilterAsWritten(t *testing.T) {
+	m, _ := taggedWorld(t, "not lang=rust and type=work")
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, " ")
+	m, _ = press(m, " ")
+	m, _ = press(m, "enter")
+	if q := query(m); !strings.Contains(q, "filter: not lang=rust and type=work") {
+		t.Errorf("query line = %q, want the filter as written", q)
+	}
+}
+
+// ctrl+u clears every choice, and so does the clear button; a click on a
+// key opens it, and a click on a value chooses it.
+func TestClicksAndTheClearKey(t *testing.T) {
+	m, _ := taggedWorld(t, "type=work")
+	m, _ = press(m, "alt+f")
+	m = clearField(m)
+	if e := filterExpression(m); !strings.Contains(e, "no filter: every project") {
+		t.Fatalf("expression = %q, want every choice cleared", e)
+	}
+	mr, _ := margins(m)
+	click := func(m tui.Model, text string) tui.Model {
+		for i, l := range lines(m) {
+			if strings.Contains(l, text) {
+				return clickAt(m, column(l, text)+1, mr+i)
+			}
+		}
+		t.Fatalf("no line shows %q:\n%s", text, screen(m))
+		return m
+	}
+	m = click(m, "  lang")
+	if !strings.Contains(screen(m), "lang is") {
+		t.Fatalf("a click on lang does not open it:\n%s", screen(m))
+	}
+	m = click(m, "rust ")
+	if e := filterExpression(m); !strings.Contains(e, "lang=rust") {
+		t.Fatalf("expression = %q, want the clicked value chosen", e)
+	}
+	m = click(m, "clear")
+	if e := filterExpression(m); !strings.Contains(e, "no filter: every project") {
+		t.Errorf("expression = %q, want the clear button to clear it", e)
+	}
+}
+
+// The count follows the expression typed (alt+e), and counts the projects
+// it selects apart from the ones listed anyway: gamma, whose agent waits.
+// An expression that does not parse is pointed at where it stops, and is
+// not applied.
+func TestTheTypedExpressionCountsAndPointsAtAnError(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m = typeInto(filterText(m), "lang=go")
+	if r := ruleLine(m); !strings.Contains(r, "1 of 4 projects · 1 more shown anyway") {
+		t.Errorf("rule = %q, want alpha counted, and gamma apart", r)
 	}
 	m = typeInto(m, " and (")
 	l := lines(m)
@@ -103,44 +281,37 @@ func TestTheFilterScreenCountsAndPointsAtAnError(t *testing.T) {
 	if !strings.Contains(screen(m), "Filter the projects by their tags") {
 		t.Errorf("enter applied an expression that does not parse:\n%s", screen(m))
 	}
-}
-
-// Enter on a tag, or a click on it, adds it to the expression, joined by and.
-func TestATagRowAddsItselfToTheExpression(t *testing.T) {
-	m, _ := taggedWorld(t, "")
-	m = filterScreen(m)
-	m, _ = press(m, "down") // lang
-	m, _ = press(m, "enter")
-	if q := query(m); !strings.Contains(q, "❯ lang") {
-		t.Fatalf("input = %q, want the key added", q)
-	}
-	m = downs(m, 6) // type, then its values: private, work
-	m, _ = press(m, "enter")
-	if q := query(m); !strings.Contains(q, "❯ lang and type=work") {
-		t.Fatalf("input = %q, want the value joined by and", q)
-	}
-
-	x, y := 0, -1
-	for i, line := range lines(m) {
-		if strings.Contains(line, "  rust ") {
-			mr, _ := margins(m)
-			x, y = column(line, "rust"), mr+i
-		}
-	}
-	if y < 0 {
-		t.Fatalf("no row shows rust:\n%s", screen(m))
-	}
-	m = clickAt(m, x, y)
-	if q := query(m); !strings.Contains(q, "❯ lang and type=work and lang=rust") {
-		t.Errorf("input = %q, want the clicked value added", q)
+	m, _ = press(m, "alt+e")
+	if f := footer(m); !strings.Contains(f, "expected a tag key") {
+		t.Errorf("footer = %q, want alt+e refused with the problem", f)
 	}
 }
 
-// Enter applies the expression; the filter lasts across a read of the
-// files, and an empty expression clears it.
+// The tags follow the expression typed while it parses; alt+e goes back to
+// them with it, and esc goes back to the choices before the typing.
+func TestTheTypedExpressionShowsAsChoices(t *testing.T) {
+	m, _ := taggedWorld(t, "type=work")
+	m = typeInto(filterText(m), "lang=rust")
+	if !strings.Contains(screen(m), "is rust") {
+		t.Fatalf("the key column does not follow the expression:\n%s", screen(m))
+	}
+	m, _ = press(m, "esc")
+	if e := filterExpression(m); !strings.Contains(e, "type=work") {
+		t.Errorf("expression after esc = %q, want the choices before the typing", e)
+	}
+	m, _ = press(m, "alt+e")
+	m = typeInto(clearField(m), "lang=rust")
+	m, _ = press(m, "alt+e")
+	if e := filterExpression(m); !strings.Contains(e, "lang=rust") || strings.Contains(e, "type=work") {
+		t.Errorf("expression after alt+e = %q, want the one typed", e)
+	}
+}
+
+// Enter applies the filter; it lasts across a read of the files, and no
+// choice clears it.
 func TestEnterAppliesTheFilterAndAnEmptyOneClearsIt(t *testing.T) {
 	m, _ := taggedWorld(t, "")
-	m, _ = press(typeInto(filterScreen(m), "lang=rust"), "enter")
+	m, _ = press(typeInto(filterText(m), "lang=rust"), "enter")
 	if listedName(m, "alpha") || !listedName(m, "beta") {
 		t.Fatalf("lang=rust does not narrow the list to beta:\n%s", screen(m))
 	}
@@ -166,21 +337,29 @@ func TestEnterAppliesTheFilterAndAnEmptyOneClearsIt(t *testing.T) {
 // Esc closes the screen and leaves the filter as it was.
 func TestEscLeavesTheFilterAsItWas(t *testing.T) {
 	m, _ := taggedWorld(t, "type=work")
-	m, _ = press(typeInto(filterScreen(m), "lang=rust"), "esc")
+	m, _ = press(filterScreen(m), "esc")
 	if !listedName(m, "alpha") || !strings.Contains(query(m), "filter: type=work") {
 		t.Errorf("esc changed the filter:\n%s", screen(m))
 	}
 }
 
-// The save key applies the expression and writes it as [filter] default.
+// The save key applies the filter and writes it as [filter] default, from
+// the choices and from the expression typed.
 func TestTheSaveKeyWritesTheDefaultFilter(t *testing.T) {
 	m, root := taggedWorld(t, "")
-	m, _ = press(typeInto(filterScreen(m), "lang=go"), "alt+s")
+	m = filterScreen(m)
+	m, _ = press(m, "tab")
+	m, _ = press(m, " ")
+	m, _ = press(m, "alt+s")
 	if got := fileText(t, config.File(root)); !strings.Contains(got, "[filter]\ndefault = \"lang=go\"") {
 		t.Errorf("config.toml =\n%s\nwant the default filter", got)
 	}
 	if listedName(m, "beta") || !listedName(m, "alpha") {
 		t.Errorf("the saved filter is not applied:\n%s", screen(m))
+	}
+	press(typeInto(filterText(m), "lang=rust"), "alt+s")
+	if got := fileText(t, config.File(root)); !strings.Contains(got, "default = \"lang=rust\"") {
+		t.Errorf("config.toml =\n%s\nwant the typed default filter", got)
 	}
 }
 
@@ -404,5 +583,75 @@ func TestTheQueryKeepsItsCursorAfterATypedBlank(t *testing.T) {
 		if got := ansi.Strip(before); !strings.HasSuffix(got, "❯ "+typed) {
 			t.Errorf("query before the cursor after %q = %q, want every blank typed", typed, got)
 		}
+	}
+}
+
+// ctrl+u on a clause no key holds takes the clause, and the entry it was
+// on, away; the screen goes on with the keys that are left.
+func TestClearingTheOpenClauseKeepsTheScreen(t *testing.T) {
+	m, _ := taggedWorld(t, "type=private or lang=rust")
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, "shift+tab") // the clause
+	m = clearField(m)
+	if e := filterExpression(m); !strings.Contains(e, "no filter: every project") || !strings.Contains(screen(m), "lang is") {
+		t.Errorf("the screen does not go on at the last key:\n%s", screen(m))
+	}
+}
+
+// A key column longer than the screen scrolls to the open key, and says
+// how many keys are below.
+func TestTheKeyColumnScrollsToTheOpenKey(t *testing.T) {
+	m, _ := taggedWorld(t, "a=1 and b=1 and c=1 and d=1 and e=1 and f=1 and g=1 and h=1")
+	m = resize(m, 140, 14)
+	m, _ = press(m, "alt+f")
+	if !strings.Contains(screen(m), "more") || strings.Contains(screen(m), "▏ h ") {
+		t.Fatalf("the key column does not say more keys are below:\n%s", screen(m))
+	}
+	for range 7 { // from a, the first key chosen, to h
+		m, _ = press(m, "tab")
+	}
+	if !strings.Contains(screen(m), "▏ h ") {
+		t.Errorf("the open key is not in view:\n%s", screen(m))
+	}
+}
+
+// While the expression is typed, a click on a value chooses nothing: the
+// text is what enter applies.
+func TestAClickWhileTheExpressionIsTypedChoosesNothing(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m = typeInto(filterText(m), "type=work")
+	mr, _ := margins(m)
+	for i, l := range lines(m) {
+		if strings.Contains(l, "[ ] private") {
+			m = clickAt(m, column(l, "private")+1, mr+i)
+		}
+	}
+	if strings.Contains(screen(m), "is work, private") || strings.Contains(screen(m), "[x] private") {
+		t.Errorf("a click chose a value while the expression is typed:\n%s", screen(m))
+	}
+}
+
+// A chosen value no project has keeps its row once it is taken out, so a
+// second space puts the same value back.
+func TestAValueNoProjectHasKeepsItsRow(t *testing.T) {
+	m, _ := taggedWorld(t, "lang=cobol")
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, " ")
+	m, _ = press(m, " ")
+	if e := filterExpression(m); !strings.Contains(e, "lang=cobol") {
+		t.Errorf("expression = %q, want cobol back", e)
+	}
+}
+
+// Under a search a space is text: a value can hold one.
+func TestASpaceInASearchIsText(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m, _ = press(m, "alt+f")
+	m = typeInto(m, "wo k")
+	if q := query(m); !strings.Contains(q, "❯ wo k") {
+		t.Errorf("query = %q, want the space typed", q)
+	}
+	if e := filterExpression(m); !strings.Contains(e, "no filter: every project") {
+		t.Errorf("expression = %q, want nothing chosen", e)
 	}
 }

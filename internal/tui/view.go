@@ -86,8 +86,9 @@ func (m *Model) layout() {
 	button := lipgloss.Width(m.filterButton(m.filterButtonRoom())) + 1
 	refit(&m.input, max(m.headWidth()-lipgloss.Width(promptMark)-2-button, 1))
 	refit(&m.agents.query, m.input.Width())
-	refit(&m.fscreen.input, w-lipgloss.Width(promptMark)-2)
-	refit(&m.create.path, m.fscreen.input.Width())
+	refit(&m.fscreen.search, w-lipgloss.Width(promptMark)-2)
+	refit(&m.fscreen.text, m.fscreen.search.Width())
+	refit(&m.create.path, m.fscreen.search.Width())
 	// The lists are sized by syncBody, which gives them room for every row
 	// they hold; this viewport is the part of that the screen shows.
 	m.body.SetWidth(m.listWidth())
@@ -320,7 +321,7 @@ func (m Model) subtitle() string {
 	case dialogLogs:
 		return m.logs.subtitle(m.surface())
 	case dialogFilter:
-		return " " + inputView(m.fscreen.input)
+		return " " + inputView(m.fscreen.input())
 	}
 	return " " + m.withFilterButton()
 }
@@ -719,7 +720,7 @@ func (m Model) footer() string {
 		return " " + m.keyLine(m.logs.help(m.keys, m.bodyScrolls()))
 	}
 	if m.dialog == dialogFilter {
-		return " " + m.keyLine(m.fscreen.help(m.keys))
+		return " " + m.keyLine(m.filterHelp())
 	}
 	if m.dialog == dialogShutdown && m.shut.quitting {
 		return " " + m.keyLine([]key.Binding{helpKey("any key", "quit")})

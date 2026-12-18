@@ -82,11 +82,12 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			m.press.copy = m.copyAt[m.over.index].text
 		}
 	}
-	// The help screen, a log line read in full, the filter screen and the
-	// pause confirm, its plan under the choices on a terminal with no pane,
-	// have more lines than a short terminal holds, and no list rows: the
-	// wheel scrolls them. A click does nothing there but on a filter screen's tag
-	// (clickAction). So does a step of the new-project screen with no rows.
+	// The help screen, a log line read in full and the pause confirm, its
+	// plan under the choices on a terminal with no pane, have more lines
+	// than a short terminal holds, and no list rows: the wheel scrolls them,
+	// and a click does nothing there. So does a step of the new-project
+	// screen with no rows. The filter screen's clicks choose a value, open a
+	// key or press a button (clickAction).
 	// The config screen's wheel scrolls its body past the cursor, which
 	// stays: the problems over its first row are read so on a short
 	// terminal. The next key or click brings the cursor's row back.
@@ -99,7 +100,18 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.dialog == dialogHelp || m.dialog == dialogPause || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogFilter || m.dialog == dialogNew && !m.create.choosing() {
+	// The filter screen's wheel scrolls its values, and its keys stay.
+	if m.dialog == dialogFilter {
+		rows := len(m.fscreen.rows(m.tagEntries()))
+		switch mouse.Button {
+		case tea.MouseWheelUp:
+			m.fscreen.scroll(-1, rows)
+		case tea.MouseWheelDown:
+			m.fscreen.scroll(1, rows)
+		}
+		return m, nil
+	}
+	if m.dialog == dialogHelp || m.dialog == dialogPause || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogNew && !m.create.choosing() {
 		switch mouse.Button {
 		case tea.MouseWheelUp:
 			m.body.ScrollUp(1)
@@ -185,11 +197,8 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 	switch m.over.kind {
 	case hoverFooter:
 		return m.openLogs()
-	case hoverTagRow:
-		if rows := m.surface().catalog(); m.over.index < len(rows) {
-			m.fscreen.add(rows[m.over.index])
-		}
-		return m, nil
+	case hoverTagRow, hoverTagKey, hoverFilterButton:
+		return m.clickFilter(m.over)
 	case hoverSetting:
 		return m.clickSetting(m.over.index)
 	}

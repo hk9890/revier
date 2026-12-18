@@ -430,17 +430,6 @@ func deliver(m tui.Model, cmd tea.Cmd) (tui.Model, tea.Cmd) {
 	return m, tea.Batch(outs...)
 }
 
-// schedules reports whether a command the model returned, run, has the model
-// ask for more, such as the next survey. The state record a survey writes
-// asks for nothing.
-func schedules(m tui.Model, cmd tea.Cmd) bool {
-	if cmd == nil {
-		return false
-	}
-	_, next := deliver(m, cmd)
-	return next != nil
-}
-
 // readInput is the messages a bubbletea program makes of the input in, read up
 // to the mouse report that ends it. what names that input when the read fails.
 func readInput(t *testing.T, in io.Reader, what string) []tea.Msg {
@@ -1203,9 +1192,17 @@ func filterButtonCell(t *testing.T, m tui.Model) (x, y int) {
 }
 
 // filterScreen is the surface with the filter screen opened by its key and
-// the expression it opened with deleted.
+// every choice it opened with cleared.
 func filterScreen(m tui.Model) tui.Model {
 	m, _ = press(m, "alt+f")
+	return clearField(m)
+}
+
+// filterText is the surface with the filter screen opened by its key, its
+// expression typed as text (alt+e) and deleted.
+func filterText(m tui.Model) tui.Model {
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, "alt+e")
 	return clearField(m)
 }
 

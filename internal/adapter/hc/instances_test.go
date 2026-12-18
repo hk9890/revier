@@ -328,3 +328,9 @@ func TestTheSocketIsTheOneHcWouldUse(t *testing.T) {
 		t.Errorf("with no runtime dir: %s", got)
 	}
 }
+
+// ran reports whether the fakeBin in dir was run.
+func ran(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, "ran"))
+	return err == nil
+}
