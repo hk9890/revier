@@ -386,6 +386,26 @@ func TestAUsersIncludeIsKept(t *testing.T) {
 	}
 }
 
+// A user's include on the first line of kitty.conf has no line above it to
+// be revier's marker: it reads as the user's, at line 1, and install and
+// uninstall leave the file as it was.
+func TestAUsersIncludeOnTheFirstLineIsKept(t *testing.T) {
+	dir := kittyDir(t)
+	text := "include revier.conf\nfont_size 11\n"
+	write(t, filepath.Join(dir, "kitty.conf"), text, 0o644)
+	if s := state(t); s.Include != 1 || s.IncludeOwned {
+		t.Errorf("include at %d, owned %v; want the user's at line 1", s.Include, s.IncludeOwned)
+	}
+	install(t)
+	if got := read(t, filepath.Join(dir, "kitty.conf")); got != text {
+		t.Errorf("kitty.conf changed:\n%s", got)
+	}
+	uninstall(t)
+	if got := read(t, filepath.Join(dir, "kitty.conf")); got != text {
+		t.Errorf("uninstall changed kitty.conf:\n%s", got)
+	}
+}
+
 // A second install writes neither file: both are what it would write.
 func TestASecondInstallWritesNothing(t *testing.T) {
 	dir := kittyDir(t)

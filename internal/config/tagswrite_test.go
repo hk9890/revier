@@ -26,6 +26,25 @@ func TestWriteTagsAddsTheTableAndKeepsTheFile(t *testing.T) {
 	}
 }
 
+// A first tag in a file with no content starts the file with the table: the
+// blank line that parts the table from what stands before it has nothing to
+// part. The file decodes the same with it, so only its text shows it.
+func TestWriteTagsStartsAFileWithoutContentWithTheTable(t *testing.T) {
+	for name, text := range map[string]string{
+		"an empty file":    "",
+		"blank lines only": "\n\n",
+	} {
+		file := tagFile(t, text)
+		if _, err := config.WriteTags(file, []core.Tag{{Key: "type", Value: "work"}}, nil, config.Inherited{}); err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if got, want := read(t, file), "[tags]\ntype = \"work\"\n"; got != want {
+			t.Errorf("%s: file =\n%q\nwant\n%q", name, got, want)
+		}
+	}
+}
+
 // A tag set again is replaced where it stands, with its comment; a value that
 // was refused is mended by the write.
 func TestWriteTagsReplacesInPlace(t *testing.T) {

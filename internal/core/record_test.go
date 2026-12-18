@@ -101,6 +101,25 @@ func TestAFailedGoIsRecordedWithItsError(t *testing.T) {
 	}
 }
 
+// The line of a press carries the time of the press, as its event does: the
+// wait for a window comes after it, and a replay must not put the press
+// behind one made while the editor came up.
+func TestAGoLineCarriesTheTimeOfThePress(t *testing.T) {
+	shortBindWait(t)
+	l := &hosttest.FakeLedger{}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: l}
+
+	if _, _, err := c.ActivateWaiting(t.Context(), prepared(t, project()), "editor", nil); err != nil {
+		t.Fatalf("ActivateWaiting: %v", err)
+	}
+	waited := time.Now()
+
+	got := l.Noted(record.KindGo)
+	if len(got) != 1 || got[0].Time.IsZero() || waited.Sub(got[0].Time) < core.BindWait {
+		t.Errorf("go lines = %+v, want one stamped before the wait of %s that ended at %s", got, core.BindWait, waited)
+	}
+}
+
 // A linked host that gave no answer is unreachable, with why, and holds the
 // links to it; one that answered holds its agents by the panel here that
 // shows them.
