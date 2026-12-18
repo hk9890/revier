@@ -157,9 +157,10 @@ terraform does while it waits for its yes, the TUI pane shows that state
 under Programs, and `revier list --json` under `programs`. It counts
 nowhere: not in the top bar, the agent list or the shutdown check.
 revier reads [Claude Code](integrations/claude-code.md) with nothing to
-install. opencode is `unknown`. To read the state that many agents report
-to the terminal, opencode's too, see [Agents](agents.md#what-revier-sees). To
-read another harness, write a [probe](extending/probes.md).
+install. Many agents, opencode 2.1.0 and later among them, report their
+state to the terminal, and revier reads it: see
+[Agents](agents.md#what-revier-sees). To read another harness, write a
+[probe](extending/probes.md).
 
 ## Attached windows
 

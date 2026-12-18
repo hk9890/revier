@@ -675,9 +675,6 @@ apps = ["hermes"]
   have, keeps the state its probe reads.
 - A shell in the foreground is no agent, also when a record stays.
 
-`source` was removed: revier always takes the state from the reports.
-`revier doctor` names a `source` that is still set; delete the line.
-
 ## Statuses and probes
 
 `[[status]]` shows the output of your command on the TUI or in the GNOME
