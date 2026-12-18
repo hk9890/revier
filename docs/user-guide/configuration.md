@@ -636,21 +636,18 @@ default = "type=work and not kind=poc"
 
 ## `[agent_state]`
 
-Where the state of an agent comes from. Only in `config.toml`. It is not
-`[[agent]]`, the [named agents](#named-agents).
+Which programs that report their state to the terminal with OSC 7501 are
+agents. An agent that sends such a report gets the state it reports. Only in
+`config.toml`. It is not `[[agent]]`, the [named agents](#named-agents).
 
 ```toml
 [agent_state]
-source = "program-status"
-apps   = ["hermes"]
+apps = ["hermes"]
 ```
 
 | Key | Default | Meaning |
 |---|---|---|
-| `source` | `probe` | `probe`: each agent's probe reads its state. `program-status`: an agent that reports its state to the terminal with OSC 7501 gets the state it reports. |
 | `apps` | none | More program names, as an OSC 7501 record names its program, whose records are an agent's. |
-
-With `program-status`:
 
 - A record is an agent's when its program is `claude-code`, `codex`,
   `opencode`, `qwen-code`, `crush`, `pi`, `kimi-code`, `goose`, `mcode`
@@ -678,7 +675,8 @@ With `program-status`:
   have, keeps the state its probe reads.
 - A shell in the foreground is no agent, also when a record stays.
 
-A `source` revier does not know uses `probe`, and `revier doctor` names it.
+`source` was removed: revier always takes the state from the reports.
+`revier doctor` names a `source` that is still set; delete the line.
 
 ## Statuses and probes
 
@@ -690,7 +688,7 @@ the state of an agent revier does not know: see
 ## Mistakes
 
 A mistake stops only the table, target or project it is in. An unknown
-`theme`, `glyphs`, `panel_position` or `[agent_state]` `source` uses its default, a
+`theme`, `glyphs` or `panel_position` uses its default, a
 `trigger_key` revier cannot read
 stops only `revier setup`, and a `[[probe]]` without `name` or `exec` is not
 run. Two exceptions stop more:

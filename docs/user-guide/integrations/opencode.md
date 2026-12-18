@@ -1,14 +1,13 @@
 # opencode
 
-revier finds opencode in your workspace panels and counts it as an agent, but
-its state is `unknown`. opencode shows nothing a panel can read: its title,
-its variables and its process stay the same when it works and when it is
-idle. revier shows it as present rather than guess.
+revier finds opencode in your workspace panels and counts it as an agent.
+opencode 2.1.0 and later reports its state to the terminal, and revier shows
+that state.
 
-opencode 2.1.0 and later reports its state to the terminal. With
-[`[agent_state] source`](../configuration.md#agent_state) set to
-`program-status`, revier shows that state, and what this page says
-about `unknown` holds only until opencode's first report.
+An older opencode shows nothing a panel can read: its title, its variables
+and its process stay the same when it works and when it is idle. Its state
+is `unknown`: revier shows it as present rather than guess. The same holds
+before opencode's first report.
 
 ## What you need
 
@@ -35,8 +34,7 @@ To make it a workspace's agent, put it in the agent panel's `command` (see
 - `revier agent read` without `--screen`
   ([Agents](../agents.md#drive-an-agent-from-a-script)).
 
-With the probe as the state source (the default), or before opencode's first
-report:
+Before opencode 2.1.0, or before opencode's first report:
 
 - State: always `unknown`, never `working`, `blocked` or `idle`. An
   opencode agent never sorts first as one that needs you.

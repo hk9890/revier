@@ -13,11 +13,9 @@ Claude Code reports every state, its conversation and its last answer; see
 reports its state (see below); see [opencode](integrations/opencode.md). For any other agent, write a probe:
 [Agent probes](extending/probes.md).
 
-Many agents also report their state to the terminal with OSC 7501. To take
-the state from these reports, set
-[`[agent_state] source`](configuration.md#agent_state) to `program-status`.
-Then these agents get their state from their reports, under kitty 0.50 or
-later and under hc:
+Many agents also report their state to the terminal with OSC 7501. These
+agents get their state from their reports, under kitty 0.50 or later and
+under hc:
 
 | Agent | Reports from version |
 |---|---|

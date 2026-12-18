@@ -51,7 +51,7 @@ type Core struct {
 
 	// StatusProbe gives the status of every agent whose panel it claims: its
 	// read replaces the status of the probe that matched the panel, and that
-	// probe keeps every other field, such as the session (decisions/0210).
+	// probe keeps every other field, such as the session (decisions/0226).
 	// It claims a panel no probe of Probes claims only where Probes lists
 	// it. Nil keeps each probe's own status.
 	StatusProbe revier.AgentProbe

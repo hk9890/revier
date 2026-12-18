@@ -64,7 +64,7 @@ type Config struct {
 	// Filter is the tag filter the TUI starts with, and that a listing
 	// applies when it is asked to.
 	Filter FilterTable `toml:"filter"`
-	// AgentState is where an agent's status comes from.
+	// AgentState holds the app names whose OSC 7501 records are an agent's.
 	AgentState AgentStateTable `toml:"agent_state"`
 
 	// Problems is what config.toml declares that nothing can use, each with
@@ -72,12 +72,16 @@ type Config struct {
 	// project could take, a probe half declared, a [ui] value that does not
 	// resolve. Each costs itself alone (decisions/0085): the action stays
 	// unbound, the target reaches no project, the probe is not run, an
-	// unknown theme or glyph set is the default, an unknown agent state source
-	// is the probe, a trigger key that does not
+	// unknown theme or glyph set is the default, a trigger key that does not
 	// parse refuses only the keys commands, and the file is otherwise read
 	// whole. `revier doctor` and the TUI's config screen are where these
 	// are read.
 	Problems []error `toml:"-"`
+
+	// Removed is each key config.toml sets that an earlier release read and
+	// this one does not, with what replaced it. A removed key costs nothing,
+	// so it is no problem: `revier doctor` notes it.
+	Removed []string `toml:"-"`
 
 	// SelfLinks is the files of the links whose host is this machine, which
 	// Load leaves out. `revier doctor` says how many.
@@ -100,24 +104,10 @@ type FilterTable struct {
 // AgentStateTable is [agent_state] of config.toml. It is not [[agent]], the
 // named agents.
 type AgentStateTable struct {
-	// Source is StateFromProbe or StateFromProgramStatus; empty is
-	// StateFromProbe. Any other value is one of Problems and reads as
-	// StateFromProbe.
-	Source string `toml:"source"`
-
 	// Apps are the app names, beside the built-in ones, whose OSC 7501
 	// records are an agent's.
 	Apps []string `toml:"apps"`
 }
-
-// The values of [agent_state] source. With StateFromProbe each agent's
-// status is its probe's; with StateFromProgramStatus it is the word of the
-// panel's OSC 7501 record of an agent app, where the panel carries one
-// (decisions/0210).
-const (
-	StateFromProbe         = "probe"
-	StateFromProgramStatus = "program-status"
-)
 
 // DefaultFilter is [filter] default, parsed: empty where it is not set or
 // does not parse.
@@ -300,8 +290,12 @@ func ProjectsDir(root string) string {
 // value written is one Load uses at the next start.
 func parse(data []byte) (*Config, error) {
 	cfg := &Config{}
-	if _, err := toml.Decode(string(data), cfg); err != nil {
+	md, err := toml.Decode(string(data), cfg)
+	if err != nil {
 		return nil, err
+	}
+	if md.IsDefined("agent_state", "source") {
+		cfg.Removed = append(cfg.Removed, "agent_state.source was removed: revier takes the state of every agent that sends OSC 7501 reports from them; delete the line")
 	}
 	probes := cfg.Probes[:0:0]
 	for i, pr := range cfg.Probes {
@@ -362,12 +356,6 @@ func parse(data []byte) (*Config, error) {
 		cfg.Problems = append(cfg.Problems, fmt.Errorf("filter.default: %w", err))
 	} else {
 		cfg.filter = f
-	}
-	switch cfg.AgentState.Source {
-	case "", StateFromProbe, StateFromProgramStatus:
-	default:
-		cfg.Problems = append(cfg.Problems, fmt.Errorf("agent_state.source: %q is neither %q nor %q; %q is used", cfg.AgentState.Source, StateFromProbe, StateFromProgramStatus, StateFromProbe))
-		cfg.AgentState.Source = StateFromProbe
 	}
 	for i, err := range validateMachines(cfg.Machines) {
 		if err != nil {

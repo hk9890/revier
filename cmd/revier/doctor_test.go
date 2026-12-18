@@ -155,19 +155,20 @@ func TestDoctorReportsConfigProblemsUnderTheirFile(t *testing.T) {
 	}
 }
 
-// An [agent_state] source that is neither value is reported under
-// config.toml, and the probe stays the source.
-func TestDoctorReportsAnUnknownAgentStateSource(t *testing.T) {
+// A config.toml that still sets [agent_state] source, which a release
+// removed, gets a note that names the key, and no problem: whatever the key
+// says, the file loads whole.
+func TestDoctorNotesTheRemovedAgentStateSource(t *testing.T) {
 	root := configRoot(t, "", map[string]string{"sound.toml": sound})
-	if err := os.WriteFile(config.File(root), []byte("[agent_state]\nsource = \"records\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(config.File(root), []byte("[agent_state]\nsource = \"probe\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != (problemsFound{files: 1}) {
-		t.Fatalf("err = %v, want the silent non-zero end for 1 file", err)
+	if err := cmdDoctor(&out, nil); err != nil {
+		t.Fatalf("err = %v, want none: a removed key is no problem", err)
 	}
-	for _, want := range []string{"config.toml", "agent_state.source", `"records"`, `"probe" is used`} {
+	for _, want := range []string{"note: ", "config.toml: agent_state.source was removed", "0 files with problems"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("report should contain %q:\n%s", want, out.String())
 		}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -98,32 +99,39 @@ func TestSelectWindowWithNoDefaultsAvailable(t *testing.T) {
 
 // A probe the configuration declares runs before every compiled-in probe but
 // Claude Code's: opencode's knows no state, so a probe written for the same
-// harness knows more. With the records as the state source, the
-// program-status probe runs after it and before opencode's, and is the status
-// probe, and its probe of agents at rest runs last; without them there is
-// none.
+// harness knows more. The program-status probe runs after it and before
+// opencode's, and is the status probe, and its probe of agents at rest runs
+// last.
 func TestAConfiguredProbeRunsBeforeOpencode(t *testing.T) {
-	declared := []config.Probe{{Name: "codex", Exec: "codex-probe"}}
-	for _, tc := range []struct {
-		source     string
-		want       string
-		wantStatus bool
-	}{
-		{"", "claude codex opencode", false},
-		{config.StateFromProbe, "claude codex opencode", false},
-		{config.StateFromProgramStatus, "claude codex program-status opencode program-status", true},
-	} {
-		all, status := probes(&config.Config{Probes: declared, AgentState: config.AgentStateTable{Source: tc.source}})
-		var names []string
-		for _, p := range all {
-			names = append(names, p.Name())
-		}
-		if got := strings.Join(names, " "); got != tc.want {
-			t.Errorf("source %q: probes = %q, want %q", tc.source, got, tc.want)
-		}
-		if (status != nil) != tc.wantStatus || status != nil && status != all[2] {
-			t.Errorf("source %q: status probe = %v, want one: %v, the listed program-status probe", tc.source, status, tc.wantStatus)
-		}
+	all, status := probes(&config.Config{Probes: []config.Probe{{Name: "codex", Exec: "codex-probe"}}})
+	var names []string
+	for _, p := range all {
+		names = append(names, p.Name())
+	}
+	if got, want := strings.Join(names, " "), "claude codex program-status opencode program-status"; got != want {
+		t.Errorf("probes = %q, want %q", got, want)
+	}
+	if status == nil || status != all[2] {
+		t.Errorf("status probe = %v, want the listed program-status probe", status)
+	}
+}
+
+// With no configuration at all, a panel whose OSC 7501 record says codex is
+// blocked is a blocked codex agent: no flag and no probe of the user's is
+// needed.
+func TestACodexRecordGivesTheStatusWithNoConfiguration(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:demo", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "codex", Command: []string{"codex"},
+		ProgramStatus: []revier.ProgramStatus{{State: "blocked", App: "codex"}}})
+	all, status := probes(&config.Config{})
+	c := &core.Core{Runtime: rt, View: rt, Probes: all, StatusProbe: status}
+	p := core.PrepareProject(revier.Project{Name: "demo", Path: "/home/user/dev/demo", Targets: []revier.Target{{
+		Name: "home", Home: true,
+		Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:demo$"}},
+	}}})
+	agents := c.Survey(t.Context(), []core.Project{p}).Views[0].Agents
+	if len(agents) != 1 || agents[0].State.Harness != "codex" || agents[0].State.Status != revier.StatusBlocked {
+		t.Errorf("agents = %+v, want one codex agent, blocked", agents)
 	}
 }
 
