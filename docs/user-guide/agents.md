@@ -9,8 +9,8 @@ A probe reads each agent panel and reports one of six
 [states](concepts.md#agents): `blocked`, `error`, `done`, `working`, `idle`
 or `unknown`.
 Claude Code reports every state, its conversation and its last answer; see
-[Claude Code](integrations/claude-code.md). opencode is `unknown` unless it
-reports its state (see below); see [opencode](integrations/opencode.md). For any other agent, write a probe:
+[Claude Code](integrations/claude-code.md). Many other agents report their
+state to the terminal (see below). For an agent that does not, write a probe:
 [Agent probes](extending/probes.md).
 
 Many agents also report their state to the terminal with OSC 7501. These
@@ -66,7 +66,9 @@ the agent list.
   When the agent exits instead, it says so and exits `1`.
 - `wait --until` takes a state, `idle`, `working`, `done`, `error` or
   `blocked`, or `stopped`: `idle`, `done`, `error` or `blocked`, the turn
-  stopped and the agent did not exit. `unknown` does not end it. Claude Code
+  stopped and the agent did not exit. `unknown` does not end it. An agent
+  that reports its state ends a turn in `done`, not `idle`, until you look
+  at its window, so wait for `stopped` to wait for the end of a turn. Claude Code
   reports `working` while a background task its turn started still runs, so
   `stopped` waits for that task to end too: give such a wait a `--timeout`,
   and read the screen when it runs out. A `--timeout` that

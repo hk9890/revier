@@ -2,7 +2,7 @@
 
 revier finds opencode in your workspace panels and counts it as an agent.
 opencode 2.1.0 and later reports its state to the terminal, and revier shows
-that state.
+that state under kitty 0.50 or later and under hc.
 
 An older opencode shows nothing a panel can read: its title, its variables
 and its process stay the same when it works and when it is idle. Its state
@@ -34,7 +34,8 @@ To make it a workspace's agent, put it in the agent panel's `command` (see
 - `revier agent read` without `--screen`
   ([Agents](../agents.md#drive-an-agent-from-a-script)).
 
-Before opencode 2.1.0, or before opencode's first report:
+Before opencode 2.1.0, under kitty before 0.50, or before opencode's first
+report:
 
 - State: always `unknown`, never `working`, `blocked` or `idle`. An
   opencode agent never sorts first as one that needs you.
