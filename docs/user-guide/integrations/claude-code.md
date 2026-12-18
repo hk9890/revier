@@ -8,10 +8,10 @@ hook and no plugin.
 ## What you need
 
 - Claude Code 2.1.212 or newer, as `claude` on your PATH. revier asks it
-  `claude agents --json` for the state of every session. With
-  [`[agent_state] source`](../configuration.md#agent_state) set to
-  `program-status`, the state comes from what Claude Code 2.1.295 and newer
-  reports to the terminal instead, and the rest still from `claude agents`.
+  `claude agents --json` for the state of every session. Claude Code
+  2.1.295 and newer also reports its state to the terminal: under kitty 0.50
+  or later and under hc, the state comes from that report, and the rest
+  still from `claude agents`.
 - The agent in a workspace. `revier new` writes one.
 
 revier reads Claude Code's files where `CLAUDE_CONFIG_DIR` says

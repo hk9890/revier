@@ -1,4 +1,4 @@
-# 0218: With the records as the state source, a panel revier made as an agent's that runs an agent app's program and holds no record of an agent app is that app's agent, idle.
+# 0218: A panel revier made as an agent's that runs an agent app's program and holds no record of an agent app is that app's agent, idle.
 
 kitty drops a done record when the window gets the focus, so without this a seen agent of an app with no probe of its own left every list and count, and every address refused it.
 A probe of the same apps runs after every other probe and claims such a panel; the status probe stays record-only.

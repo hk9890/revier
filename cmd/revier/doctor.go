@@ -134,6 +134,10 @@ func cmdDoctor(out io.Writer, args []string) error {
 	if i := slices.IndexFunc(projects, func(p core.Project) bool { return p.Name == config.Assistant }); i >= 0 {
 		_, _ = fmt.Fprintf(out, "note: %s replaces the built-in config assistant; delete the file to bring it back\n", projects[i].File)
 	}
+	// Not a problem: a removed key changes nothing, and the file loads whole.
+	for _, removed := range cfg.Removed {
+		_, _ = fmt.Fprintf(out, "note: %s: %s\n", config.File(root), removed)
+	}
 	// A warning, not a problem: the exit status stays what the problems make
 	// it.
 	for _, d := range duplicates(projects) {

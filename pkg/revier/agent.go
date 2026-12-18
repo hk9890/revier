@@ -93,7 +93,7 @@ type Panel struct {
 	// passes the records on unread: whether a program is an agent is a
 	// probe's to say (decisions/0119). The built-in program-status probe
 	// says it of a record of an agent app, and reads its word as the agent's
-	// status (decisions/0210).
+	// status (decisions/0226).
 	ProgramStatus []ProgramStatus `json:"program_status,omitempty"`
 }
 

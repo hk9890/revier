@@ -5,7 +5,7 @@
 // A record names a program, not always an agent: terraform and rsync send
 // them too. So the probe claims a panel only by a record of an agent app: one
 // of the coding agents known to send the records, or a name the user adds
-// (decisions/0210). The list is this probe's Match, as a foreground command
+// (decisions/0226). The list is this probe's Match, as a foreground command
 // is another probe's, and no other probe reads it (decisions/0119).
 //
 // kitty drops a done record once the person focuses the window, so an agent

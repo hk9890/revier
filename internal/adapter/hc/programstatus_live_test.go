@@ -1,8 +1,7 @@
 //go:build live
 
 // Layer L4: the core reading an agent's status from the OSC 7501 records a
-// real hc core of the test's own keeps, with the records as the state
-// source.
+// real hc core of the test's own keeps.
 package hc_test
 
 import (

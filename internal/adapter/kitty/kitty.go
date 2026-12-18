@@ -199,7 +199,7 @@ type window struct {
 // from 0.50, its app inherited. kitty sends null for no kind and for no
 // progress, and "" for no msg and no title (verified on kitty 0.51.1). The host passes
 // them on unread, and the program-status probe reads the records of agent
-// apps (decisions/0210).
+// apps (decisions/0226).
 type programStatus struct {
 	ID       string `json:"id"`
 	State    string `json:"state"`
