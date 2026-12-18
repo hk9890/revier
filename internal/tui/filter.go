@@ -983,7 +983,7 @@ func (m Model) clickFilter(over hovered) (tea.Model, tea.Cmd) {
 }
 
 // filterProblemLines is the most lines the filter screen says an expression
-// that does not parse in, under its catalog: the expression, and the mark
+// that does not parse in, over the values: the expression, and the mark
 // with what is wrong, wrapped once.
 const filterProblemLines = 3
 

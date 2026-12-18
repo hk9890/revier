@@ -45,6 +45,25 @@ func TestTheFilterButtonSaysFilterWithNoFilter(t *testing.T) {
 	}
 }
 
+// filterExpression is the filter screen's line that shows the filter as an
+// expression, the first under the rule.
+func filterExpression(m tui.Model) string { return lines(m)[chromeLines] }
+
+// valueRow is the filter screen's line of the value column that holds
+// text, trimmed, and "" where none does.
+func valueRow(m tui.Model, text string) string {
+	for _, l := range lines(m)[chromeLines+1:] {
+		_, right, ok := strings.Cut(l, "│")
+		if !ok {
+			right = l
+		}
+		if strings.Contains(right, text) {
+			return strings.TrimSpace(right)
+		}
+	}
+	return ""
+}
+
 // The screen opens on the filter in use: the expression, each key with
 // what it asks, and the values of the first key it chooses, each with how
 // many projects have it and what tags.md says it means. The rule counts

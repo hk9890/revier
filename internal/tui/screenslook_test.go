@@ -192,7 +192,7 @@ func TestTheFilterScreensValuesStayWhileAProblemIsSaid(t *testing.T) {
 	valid := heading(m)
 	m = typeInto(m, "type=")
 	if got := heading(m); got != valid {
-		t.Errorf("the catalog's heading moved from line %d to %d:\n%s", valid, got, screen(m))
+		t.Errorf("the values' heading moved from line %d to %d:\n%s", valid, got, screen(m))
 	}
 	if s := strings.Join(strings.Fields(screen(m)), " "); !strings.Contains(s, `expected a value after "=", found the end`) {
 		t.Errorf("the problem is not said in full:\n%s", screen(m))

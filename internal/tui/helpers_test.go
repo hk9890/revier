@@ -1217,25 +1217,6 @@ func filterText(m tui.Model) tui.Model {
 	return clearField(m)
 }
 
-// filterExpression is the filter screen's line that shows the filter as an
-// expression, the first under the rule.
-func filterExpression(m tui.Model) string { return lines(m)[chromeLines] }
-
-// valueRow is the filter screen's line of the value column that holds
-// text, trimmed, and "" where none does.
-func valueRow(m tui.Model, text string) string {
-	for _, l := range lines(m)[chromeLines+1:] {
-		_, right, ok := strings.Cut(l, "│")
-		if !ok {
-			right = l
-		}
-		if strings.Contains(right, text) {
-			return strings.TrimSpace(right)
-		}
-	}
-	return ""
-}
-
 // listedName reports whether the project list shows a row of the project.
 func listedName(m tui.Model, name string) bool {
 	return strings.Contains(listColumn(m), name)

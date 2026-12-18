@@ -175,7 +175,7 @@ projects have it and match your other choices.
   `and`: `lang` is go, java and `type` is work is
   `(lang=go or lang=java) and type=work`.
 - Press alt+x to turn the key to "is not": `kind` is not poc, docs is
-  `kind!=poc and kind!=docs`. A project without the key stays.
+  `kind!=poc and kind!=docs`.
 - `(not set)` is the projects without the key. Choose it to hide retired
   projects: `retired` is `(not set)` is `not retired`.
 - Type to find a tag among every key, and press Enter to choose it.
