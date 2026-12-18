@@ -79,16 +79,10 @@ func (m *Model) syncBody() {
 		m.follow(at, 1)
 		return
 	case dialogFilter:
-		m.body.SetWidth(m.listWidth())
-		hover := -1
-		if m.over.kind == hoverTagRow {
-			hover = m.over.index
-		}
-		text, at := m.fscreen.screen(m.surface(), hover)
-		m.body.SetContent(text)
-		if at >= 0 {
-			m.follow(at, 1)
-		}
+		// The screen fits its body: the value column scrolls inside it, so
+		// the keys beside it stay.
+		m.body.SetContent(m.filterBody(m.listWidth(), h))
+		m.body.SetYOffset(0)
 		return
 	}
 	// The help screen and a log line read in full scroll themselves: the

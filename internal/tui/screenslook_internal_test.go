@@ -53,26 +53,6 @@ func TestAFilterProblemWrapsUnderItsMark(t *testing.T) {
 	}
 }
 
-// A catalog row's label column is as wide as the widest label, a third of
-// the line at most; a narrow line says no meaning, and a cut one is marked.
-func TestACatalogRowFitsItsLabel(t *testing.T) {
-	th := theme.Default()
-	team := catalogRow{key: "team", value: "payments-and-checkout-platform", isValue: true, count: 1, description: "The team that owns it."}
-	rows := []catalogRow{{key: "team", count: 1}, team}
-	wide := ansi.Strip(catalogLine(th, team, false, false, catalogLabelWidth(rows, 200), 200))
-	if !strings.Contains(wide, "payments-and-checkout-platform  1 project") {
-		t.Errorf("wide row = %q, want the value whole", wide)
-	}
-	narrow := ansi.Strip(catalogLine(th, team, false, false, catalogLabelWidth(rows, 40), 40))
-	if strings.Contains(narrow, "team that") || !strings.Contains(narrow, "1 project") {
-		t.Errorf("narrow row = %q, want the count and no meaning", narrow)
-	}
-	cut := ansi.Strip(catalogLine(th, team, false, false, catalogLabelWidth(rows, 52), 52))
-	if !strings.HasSuffix(strings.TrimRight(cut, " "), "…") || lipgloss.Width(cut) != 52 {
-		t.Errorf("cut row = %q, want it marked and 52 wide", cut)
-	}
-}
-
 // The row of a form the cursor is on is one band across the width, the
 // field typed into it included, and its label is the header's.
 func TestASelectedFormRowIsOneBand(t *testing.T) {

@@ -99,7 +99,18 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.dialog == dialogHelp || m.dialog == dialogPause || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogFilter || m.dialog == dialogNew && !m.create.choosing() {
+	// The filter screen's wheel scrolls its values, and its keys stay.
+	if m.dialog == dialogFilter {
+		rows := len(m.fscreen.rows(m.tagEntries()))
+		switch mouse.Button {
+		case tea.MouseWheelUp:
+			m.fscreen.scroll(-1, rows)
+		case tea.MouseWheelDown:
+			m.fscreen.scroll(1, rows)
+		}
+		return m, nil
+	}
+	if m.dialog == dialogHelp || m.dialog == dialogPause || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogNew && !m.create.choosing() {
 		switch mouse.Button {
 		case tea.MouseWheelUp:
 			m.body.ScrollUp(1)
@@ -185,11 +196,8 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 	switch m.over.kind {
 	case hoverFooter:
 		return m.openLogs()
-	case hoverTagRow:
-		if rows := m.surface().catalog(); m.over.index < len(rows) {
-			m.fscreen.add(rows[m.over.index])
-		}
-		return m, nil
+	case hoverTagRow, hoverTagKey, hoverFilterButton:
+		return m.clickFilter(m.over)
 	case hoverSetting:
 		return m.clickSetting(m.over.index)
 	}

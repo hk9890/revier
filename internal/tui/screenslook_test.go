@@ -176,14 +176,14 @@ func TestATagRowKeepsItsCount(t *testing.T) {
 	fits(t, m, 50)
 }
 
-// An expression that does not parse is said under it in full, wrapped, and
-// the catalog under it does not move while it is typed.
-func TestTheFilterScreensCatalogStaysWhileAProblemIsSaid(t *testing.T) {
+// An expression typed that does not parse is said over the values in full,
+// wrapped, and the values do not move while it is typed.
+func TestTheFilterScreensValuesStayWhileAProblemIsSaid(t *testing.T) {
 	m, _ := taggedWorld(t, "")
-	m = resize(filterScreen(m), 40, 30)
+	m = resize(filterText(m), 40, 30)
 	heading := func(m tui.Model) int {
 		for i, l := range lines(m) {
-			if strings.Contains(l, "Tags ─") {
+			if strings.Contains(l, "type is") {
 				return i
 			}
 		}

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -23,10 +24,19 @@ import (
 // The tag filter narrows both lists to the projects whose tags it holds for,
 // and the agent list to their agents. The query line stays a search on the
 // name (decisions/0204); the filter is set on a screen of its own, alt+f or
-// the button at the end of the query line, in the language of core.Filter.
-// The surface starts with [filter] default (decisions/0203), and a filter set
-// on the screen lasts until the surface quits unless it is saved as the
-// default.
+// the button at the end of the query line. The surface starts with
+// [filter] default (decisions/0203), and a filter set on the screen lasts
+// until the surface quits unless it is saved as the default.
+//
+// The screen shows the filter as one choice per tag key (core.Facets): the
+// keys on the left, each with what it asks, and the values of the open key
+// on the right, each with how many projects have it under the choices of
+// the other keys. A project has one value of a key, so the values chosen
+// of one key are joined by or and the keys by and, and a key is "is" or
+// "is not" as a whole: the screen writes the expression, and never one
+// that selects nothing because two values of one key were joined by and.
+// Typing finds a tag over every key; the expression itself is typed after
+// alt+e, for what no choice of one key can say.
 //
 // A project with an agent that waits for the user shows whatever the filter
 // says, and so does that agent on the agent list: the filter sorts the work,
@@ -38,8 +48,18 @@ import (
 // filterKey is the key that opens the filter screen, and closes it.
 const filterKey = "alt+f"
 
-// saveFilterKey saves the expression on the filter screen as the default.
+// saveFilterKey saves the filter on the filter screen as the default.
 const saveFilterKey = "alt+s"
+
+// flipKey turns the open key between "is" and "is not".
+const flipKey = "alt+x"
+
+// clearFilterKey clears the search, and with no search every choice.
+const clearFilterKey = "ctrl+u"
+
+// unsetLabel is the row of the projects without the key. It is in
+// brackets: a value "none" is a value a user can give.
+const unsetLabel = "(not set)"
 
 // shows reports whether a project's row stands on the project list under
 // the filter, and whether it stands outside the filter.
@@ -86,92 +106,449 @@ func (sf surface) catalog() []catalogRow {
 	return catalogRows(core.TagCatalog(sf.projects, sf.tagDoc))
 }
 
-// filterScreen is the filter screen while it is up: the expression typed,
-// and the catalog row the cursor is on.
+// filterScreen is the filter screen while it is up.
 type filterScreen struct {
-	input textinput.Model
-	row   int   // the catalog row the cursor is on, -1 for the input
-	lines []int // the body line each catalog row was last drawn on, for a click
+	search  textinput.Model // what typing finds among the tags
+	text    textinput.Model // the expression, while it is typed (alt+e)
+	editing bool            // the expression is typed, not chosen
+	opened  string          // the filter in use when the screen opened
+	facets  core.Facets     // the choices
+	before  core.Facets     // the choices when the typing of the expression began, which esc goes back to
+	entry   int             // the open entry of the key column: a key, then each clause no key holds
+	row     int             // the row the cursor is on: of the open key, or of what the search found
+	top     int             // the first row in view
+	view    int             // how many rows the last draw showed
+
+	// Where the last draw put each thing a click reaches.
+	keyLines []int    // the body line of each entry of the key column
+	rowLines []int    // the body line of each row, -1 for a row not in view
+	split    int      // the column the rows start in; 0 with no key column
+	buttons  [][2]int // the columns of the edit and the clear button
+	exprLine int      // the body line of the expression and its buttons, -1 while it is typed
 }
 
 func newFilterScreen(th theme.Theme) filterScreen {
-	in := newPrompt(th, "a tag expression, such as type=work and not lang=go")
-	in.CharLimit = 0
-	return filterScreen{input: in, row: -1}
+	search := newPrompt(th, "find a tag")
+	text := newPrompt(th, "a tag expression, such as type=work and not lang=go")
+	text.CharLimit = 0
+	return filterScreen{search: search, text: text, view: 1}
 }
 
-// openFilter is alt+f and the filter button. The input holds the filter in
-// use.
+// tagEntry is one key of the key column, with its values.
+type tagEntry struct {
+	key         string
+	description string
+	values      []tagValueRow // the most used first, the projects without the key last
+}
+
+// tagValueRow is one value row: a value of a key, or the projects without
+// the key, with what tags.md says it means and how many projects have it.
+type tagValueRow struct {
+	key         string
+	value       string
+	unset       bool
+	description string
+	total       int
+}
+
+// label is the row as the value column draws it: the value, or under a
+// search, which finds rows of every key, the tag.
+func (r tagValueRow) label(search bool) string {
+	text := r.value
+	if r.unset {
+		text = unsetLabel
+	}
+	if search {
+		text = r.key + "=" + text
+		if r.unset {
+			text = r.key + " " + unsetLabel
+		}
+	}
+	return plain.Line(text)
+}
+
+// tagEntries is every key a project carries, tags.md describes or a choice
+// names, in the order tags.md writes them and then by name. Each holds the
+// values of the same three, the most used first, then the projects without
+// the key. The projects are those of the survey, the links' too, as the
+// count on the rule counts them.
+func (m Model) tagEntries() []tagEntry {
+	totals := map[string]map[string]int{}
+	add := func(key, value string, n int) {
+		if totals[key] == nil {
+			totals[key] = map[string]int{}
+		}
+		totals[key][value] += n
+	}
+	for _, v := range m.views {
+		for k, val := range v.Project.Tags {
+			add(k, val, 1)
+		}
+	}
+	for _, kd := range m.tagDoc.Keys {
+		for _, vd := range kd.Values {
+			add(kd.Key, vd.Value, 0)
+		}
+	}
+	for _, c := range m.fscreen.facets.Keys {
+		for _, v := range c.Values {
+			add(c.Key, v, 0)
+		}
+		if totals[c.Key] == nil {
+			totals[c.Key] = map[string]int{}
+		}
+	}
+	var keys []string
+	for _, kd := range m.tagDoc.Keys {
+		keys = append(keys, kd.Key)
+	}
+	var rest []string
+	for k := range totals {
+		if !slices.Contains(keys, k) {
+			rest = append(rest, k)
+		}
+	}
+	slices.Sort(rest)
+	keys = append(keys, rest...)
+	out := make([]tagEntry, 0, len(keys))
+	for _, k := range keys {
+		doc, _ := m.tagDoc.Key(k)
+		e := tagEntry{key: k, description: doc.Description}
+		with := 0
+		for val, n := range totals[k] {
+			e.values = append(e.values, tagValueRow{key: k, value: val, description: doc.Value(val), total: n})
+			with += n
+		}
+		slices.SortFunc(e.values, func(a, b tagValueRow) int {
+			return cmp.Or(cmp.Compare(b.total, a.total), cmp.Compare(a.value, b.value))
+		})
+		e.values = append(e.values, tagValueRow{key: k, unset: true, description: "has no " + k, total: len(m.views) - with})
+		out = append(out, e)
+	}
+	return out
+}
+
+// searching reports whether a search is typed.
+func (fs *filterScreen) searching() bool { return strings.TrimSpace(fs.search.Value()) != "" }
+
+// rows is the value column's rows: what the search finds, or the values of
+// the open key. A clause no key holds has none.
+func (fs *filterScreen) rows(entries []tagEntry) []tagValueRow {
+	if fs.searching() {
+		return found(entries, strings.TrimSpace(fs.search.Value()))
+	}
+	if fs.entry < len(entries) {
+		return entries[fs.entry].values
+	}
+	return nil
+}
+
+// found is every tag whose key=value holds the text, in any case. A value
+// that is the text comes first, then a value that starts with it, then a
+// key that does, then the rest, each the most used first: "work" finds
+// type=work before owner=earendil-works. The search finds rows only; what
+// the filter selects is always a whole tag (decisions/0204).
+func found(entries []tagEntry, text string) []tagValueRow {
+	q := strings.ToLower(text)
+	rank := func(r tagValueRow) int {
+		value, key := strings.ToLower(r.value), strings.ToLower(r.key)
+		switch {
+		case value == q:
+			return 0
+		case strings.HasPrefix(value, q):
+			return 1
+		case strings.HasPrefix(key, q):
+			return 2
+		}
+		return 3
+	}
+	var out []tagValueRow
+	for _, e := range entries {
+		for _, r := range e.values {
+			if !r.unset && strings.Contains(strings.ToLower(r.key+"="+r.value), q) {
+				out = append(out, r)
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b tagValueRow) int {
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(b.total, a.total))
+	})
+	return out
+}
+
+// openFilter is alt+f and the filter button. The screen opens on the
+// filter in use, at the first key it chooses.
 func (m Model) openFilter() (tea.Model, tea.Cmd) {
 	m.err = nil
 	m.toList()
-	m.fscreen.input.SetValue(m.tagFilter.String())
-	m.fscreen.input.CursorEnd()
-	m.fscreen.row = -1
+	fs := m.fscreen
+	fs.opened = m.tagFilter.String()
+	fs.facets = core.ReadFacets(m.tagFilter)
+	fs.editing = false
+	fs.search.SetValue("")
+	fs.text.Blur()
+	fs.entry, fs.row, fs.top = 0, 0, 0
+	entries := m.tagEntries()
+	if len(fs.facets.Keys) > 0 {
+		if i := slices.IndexFunc(entries, func(e tagEntry) bool { return e.key == fs.facets.Keys[0].Key }); i >= 0 {
+			fs.openEntry(entries, i)
+		}
+	}
 	m.body.SetYOffset(0)
 	m.dialog = dialogFilter
-	return m, m.fscreen.input.Focus()
+	return m, fs.search.Focus()
 }
 
-// filterKey is every press on the filter screen. Typing edits the
-// expression; up and down move through the catalog under it, where Enter
-// adds the row to the expression. Enter in the input applies the expression,
-// and the save key saves it as the default too; neither takes one that does
-// not parse.
+// openEntry opens an entry of the key column, with the cursor on its first
+// chosen value, else its first.
+func (fs *filterScreen) openEntry(entries []tagEntry, i int) {
+	fs.search.SetValue("")
+	fs.entry, fs.row, fs.top = i, 0, 0
+	if i >= len(entries) {
+		return
+	}
+	c, _ := fs.facets.Choice(entries[i].key)
+	if at := slices.IndexFunc(entries[i].values, func(r tagValueRow) bool { return c.Has(r.value, r.unset) }); at >= 0 {
+		fs.row = at
+	}
+	fs.follow()
+}
+
+// follow scrolls the rows by the least that keeps the cursor in view.
+func (fs *filterScreen) follow() {
+	switch {
+	case fs.row < fs.top:
+		fs.top = fs.row
+	case fs.row >= fs.top+fs.view:
+		fs.top = fs.row - fs.view + 1
+	}
+}
+
+// scroll moves the rows in view by lines, as the wheel does; the cursor
+// stays where it is.
+func (fs *filterScreen) scroll(lines, rows int) {
+	fs.top = min(max(fs.top+lines, 0), max(rows-fs.view, 0))
+}
+
+// toggle takes the row's value in or out of its key's choice.
+func (fs *filterScreen) toggle(r tagValueRow) {
+	c, _ := fs.facets.Choice(r.key)
+	fs.facets = fs.facets.With(c.Toggle(r.value, r.unset))
+}
+
+// flip turns a key between "is" and "is not". A key that asks "is" with
+// no value chosen takes the row as the value it is not, the one step to
+// leave a value out.
+func (fs *filterScreen) flip(key string, r *tagValueRow) {
+	c, _ := fs.facets.Choice(key)
+	if c.Empty() && !c.Not && r != nil {
+		c = c.Toggle(r.value, r.unset)
+	}
+	c.Not = !c.Not
+	fs.facets = fs.facets.With(c)
+}
+
+// expression is the filter the screen applies: the text typed, or the
+// choices written as an expression. Choices the same as the ones it opened
+// on are the filter in use, as the user wrote it: a rewrite of the same
+// filter would drop the projects listed anyway, and rewrite a saved one.
+func (fs *filterScreen) expression() string {
+	if fs.editing {
+		return strings.TrimSpace(fs.text.Value())
+	}
+	opened, err := core.ParseFilter(fs.opened)
+	if err == nil && core.ReadFacets(opened).String() == fs.facets.String() {
+		return fs.opened
+	}
+	return fs.facets.String()
+}
+
+// filterKey is every press on the filter screen.
 func (m Model) filterKey(msg keyPress) (tea.Model, tea.Cmd) {
+	if m.fscreen.editing {
+		return m.filterTextKey(msg)
+	}
 	fs := m.fscreen
-	rows := m.surface().catalog()
+	m.err = nil
+	entries := m.tagEntries()
+	rows := fs.rows(entries)
+	var at *tagValueRow
+	if fs.row < len(rows) {
+		at = &rows[fs.row]
+	}
+	var cmd tea.Cmd
+	switch {
+	case key.Matches(msg, m.keys.Quit):
+		return m, tea.Quit
+	case key.Matches(msg, m.keys.Filter):
+		m.closeFilter()
+		return m, nil
+	case key.Matches(msg, m.keys.Back) && fs.searching():
+		fs.search.SetValue("")
+		fs.row, fs.top = 0, 0
+	case key.Matches(msg, m.keys.Back):
+		m.closeFilter()
+		return m, nil
+	case key.Matches(msg, m.keys.Edit):
+		return m.editFilter()
+	case msg.String() == saveFilterKey:
+		return m.applyFilter(true)
+	case msg.String() == clearFilterKey && fs.searching():
+		fs.search.SetValue("")
+		fs.row, fs.top = 0, 0
+	case msg.String() == clearFilterKey:
+		fs.facets = core.Facets{}
+	case msg.String() == flipKey:
+		fs.flipAt(entries, at)
+	case msg.space() && !msg.Mod.Contains(tea.ModAlt):
+		fs.choose(entries, at)
+	case key.Matches(msg, m.keys.Enter) && fs.searching():
+		fs.pick(entries, at)
+	case key.Matches(msg, m.keys.Enter):
+		return m.applyFilter(false)
+	case key.Matches(msg, m.keys.Next):
+		fs.openEntry(entries, (fs.entry+1)%max(fs.entries(entries), 1))
+	case key.Matches(msg, m.keys.Prev):
+		n := max(fs.entries(entries), 1)
+		fs.openEntry(entries, (fs.entry+n-1)%n)
+	default:
+		if by, ok := m.keys.move(msg, func(int) int { return max(fs.view-1, 1) }); ok {
+			fs.row = clampRow(fs.row+by, len(rows))
+			fs.follow()
+			break
+		}
+		if promptKey(msg) {
+			before := fs.search.Value()
+			fs.search, cmd = fs.search.Update(msg.input())
+			if fs.search.Value() != before {
+				fs.row, fs.top = 0, 0
+			}
+		}
+	}
+	return m, cmd
+}
+
+// entries is how many entries the key column has: the keys, then each
+// clause no key holds.
+func (fs *filterScreen) entries(entries []tagEntry) int {
+	return len(entries) + len(fs.facets.Other)
+}
+
+// choose is space: the row under the cursor in or out of its key's choice,
+// or on a clause no key holds, the clause out of the filter.
+func (fs *filterScreen) choose(entries []tagEntry, at *tagValueRow) {
+	if other := fs.entry - len(entries); !fs.searching() && other >= 0 && other < len(fs.facets.Other) {
+		fs.facets.Other = slices.Delete(slices.Clone(fs.facets.Other), other, other+1)
+		fs.entry = min(fs.entry, max(fs.entries(entries)-1, 0))
+		return
+	}
+	if at != nil {
+		fs.toggle(*at)
+	}
+}
+
+// flipAt is alt+x: the key under the cursor turned between "is" and "is
+// not". Under a search it is the key of the row found, which it opens.
+func (fs *filterScreen) flipAt(entries []tagEntry, at *tagValueRow) {
+	switch {
+	case at != nil:
+		fs.flip(at.key, at)
+		if fs.searching() {
+			fs.openOn(entries, *at)
+		}
+	case fs.entry < len(entries):
+		fs.flip(entries[fs.entry].key, nil)
+	}
+}
+
+// pick is enter on a row the search found: its value chosen, never taken
+// out, and its key open with the cursor on it. A second enter applies.
+func (fs *filterScreen) pick(entries []tagEntry, at *tagValueRow) {
+	if at == nil {
+		return
+	}
+	if c, _ := fs.facets.Choice(at.key); !c.Has(at.value, at.unset) {
+		fs.toggle(*at)
+	}
+	fs.openOn(entries, *at)
+}
+
+// openOn ends the search and opens the key of r, with the cursor on r.
+func (fs *filterScreen) openOn(entries []tagEntry, r tagValueRow) {
+	i := slices.IndexFunc(entries, func(e tagEntry) bool { return e.key == r.key })
+	if i < 0 {
+		return
+	}
+	fs.search.SetValue("")
+	fs.entry, fs.top = i, 0
+	fs.row = max(slices.IndexFunc(entries[i].values, func(v tagValueRow) bool { return v.value == r.value && v.unset == r.unset }), 0)
+	fs.follow()
+}
+
+// editFilter is alt+e: the expression typed in place of the choices, for
+// what no choice of one key can say.
+func (m Model) editFilter() (tea.Model, tea.Cmd) {
+	fs := m.fscreen
+	fs.text.SetValue(fs.expression())
+	fs.editing = true
+	fs.before = fs.facets
+	fs.text.CursorEnd()
+	fs.search.Blur()
+	m.err = nil
+	return m, fs.text.Focus()
+}
+
+// filterTextKey is a press while the expression is typed. The choices
+// follow each expression that parses; alt+e goes back to them, and esc goes
+// back to the ones before the typing.
+func (m Model) filterTextKey(msg keyPress) (tea.Model, tea.Cmd) {
+	fs := m.fscreen
 	m.err = nil
 	var cmd tea.Cmd
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
-	case key.Matches(msg, m.keys.Back, m.keys.Filter):
+	case key.Matches(msg, m.keys.Filter):
 		m.closeFilter()
 		return m, nil
-	case key.Matches(msg, m.keys.Up):
-		fs.row = max(fs.row-1, -1)
-	case key.Matches(msg, m.keys.Down):
-		fs.row = min(fs.row+1, len(rows)-1)
-	case key.Matches(msg, m.keys.Enter) && fs.row >= 0 && fs.row < len(rows):
-		fs.add(rows[fs.row])
+	case key.Matches(msg, m.keys.Back):
+		fs.facets = fs.before
+		return m, fs.choosing()
+	case key.Matches(msg, m.keys.Edit):
+		f, err := core.ParseFilter(fs.text.Value())
+		if err != nil {
+			m.err = err
+			return m, nil
+		}
+		fs.facets = core.ReadFacets(f)
+		return m, fs.choosing()
 	case key.Matches(msg, m.keys.Enter):
 		return m.applyFilter(false)
 	case msg.String() == saveFilterKey:
 		return m.applyFilter(true)
 	case altRune(msg):
 	default:
-		fs.row = -1
-		fs.input, cmd = fs.input.Update(msg.input())
-	}
-	// A key that leaves the cursor in the input shows the body from its top.
-	// The body is not scrolled to a problem under the catalog: on a short
-	// screen that moved the catalog away on each key, and Enter says the
-	// problem in the footer. The wheel scrolls the body without a key, and
-	// the body stays where the wheel left it.
-	if fs.row < 0 {
-		m.body.SetYOffset(0)
+		fs.text, cmd = fs.text.Update(msg.input())
+		if f, err := core.ParseFilter(fs.text.Value()); err == nil {
+			fs.facets = core.ReadFacets(f)
+		}
 	}
 	return m, cmd
 }
 
-// add joins a catalog row to the expression with and, and puts the cursor
-// back in the input.
-func (fs *filterScreen) add(r catalogRow) {
-	text := strings.TrimRightFunc(fs.input.Value(), unicode.IsSpace)
-	if strings.TrimSpace(text) != "" {
-		text += " and "
-	}
-	fs.input.SetValue(text + r.word())
-	fs.input.CursorEnd()
-	fs.row = -1
+// choosing ends the typing of the expression, back at the choices.
+func (fs *filterScreen) choosing() tea.Cmd {
+	fs.editing = false
+	fs.text.Blur()
+	fs.entry, fs.row, fs.top = 0, 0, 0
+	return fs.search.Focus()
 }
 
-// applyFilter narrows the lists by the expression and closes the screen,
-// once it parses; saved, it is written as [filter] default first. An empty
-// expression is no filter.
+// applyFilter narrows the lists by the filter and closes the screen, once
+// it parses; saved, it is written as [filter] default first. An empty
+// filter is none.
 func (m Model) applyFilter(save bool) (tea.Model, tea.Cmd) {
-	text := strings.TrimSpace(m.fscreen.input.Value())
+	text := m.fscreen.expression()
 	f, err := core.ParseFilter(text)
 	if err != nil {
 		m.err = err
@@ -193,140 +570,416 @@ func (m Model) applyFilter(save bool) (tea.Model, tea.Cmd) {
 
 // closeFilter leaves the screen for the list it was opened over.
 func (m *Model) closeFilter() {
-	m.fscreen.input.Blur()
+	m.fscreen.search.Blur()
+	m.fscreen.text.Blur()
+	m.fscreen.editing = false
 	m.dialog = dialogNone
 	m.layout()
 }
 
-// filterHelp is the footer on the filter screen.
-func (fs *filterScreen) help(k keyMap) []key.Binding {
-	enter := "apply"
-	if fs.row >= 0 {
-		enter = "add to the filter"
+// filterInput is the field on the query line: the search, or the
+// expression while it is typed.
+func (fs *filterScreen) input() textinput.Model {
+	if fs.editing {
+		return fs.text
 	}
-	return []key.Binding{
-		helpKey("enter", enter), helpKey("↑↓", "tags"), helpKey(saveFilterKey, "apply and save as default"),
-		helpKey("esc", "cancel"), k.Quit,
-	}
+	return fs.search
 }
 
-// filterCount is the rule's line on the filter screen: how many projects the
-// list would show under the expression, while it parses. The kept projects
-// count only while the expression is the filter in use: applying another
-// one drops them.
+// help is the footer on the filter screen: the keys of what the cursor is
+// on, the ones that change the filter first.
+func (m Model) filterHelp() []key.Binding {
+	fs := m.fscreen
+	k := m.keys
+	if fs.editing {
+		return []key.Binding{
+			helpKey("enter", "apply"), helpKey(saveFilterKey, "save"),
+			helpKey(k.Edit.Help().Key, "back to the tags"), helpKey("esc", "drop the edit"), k.Quit,
+		}
+	}
+	entries := m.tagEntries()
+	rows := fs.rows(entries)
+	if fs.searching() {
+		return []key.Binding{helpKey("enter", "choose"), helpKey("space", "choose or remove"), helpKey("↑↓", "tags"), helpKey("esc", "end the search"), k.Quit}
+	}
+	space := helpKey("space", "choose")
+	if other := fs.entry - len(entries); other >= 0 && other < len(fs.facets.Other) {
+		space = helpKey("space", "remove")
+	} else if fs.row < len(rows) {
+		if c, _ := fs.facets.Choice(rows[fs.row].key); c.Has(rows[fs.row].value, rows[fs.row].unset) {
+			space = helpKey("space", "remove")
+		}
+	}
+	flip := helpKey(flipKey, "is not")
+	if fs.entry < len(entries) {
+		if c, _ := fs.facets.Choice(entries[fs.entry].key); c.Not {
+			flip = helpKey(flipKey, "is")
+		}
+	}
+	// tab stands over the key column, and alt+e and the clear key on the
+	// expression's line, so the footer keeps its room for the rest.
+	return []key.Binding{space, helpKey("enter", "apply"), helpKey(saveFilterKey, "save"), flip, helpKey("esc", "cancel"), k.Quit}
+}
+
+// filterNow is the filter the screen shows: the choices, or the expression
+// typed, and false while that does not parse.
+func (m Model) filterNow() (core.Filter, bool) {
+	f, err := core.ParseFilter(m.fscreen.expression())
+	return f, err == nil
+}
+
+// filterCount is the rule's line on the filter screen: how many projects
+// the filter selects, then how many more the list shows anyway, apart,
+// since a command selects only the first. The kept projects count only
+// while the filter is the one in use: applying another one drops them.
 func (m Model) filterCount() string {
 	all := core.Count(len(m.views), "project")
-	f, err := core.ParseFilter(m.fscreen.input.Value())
-	if err != nil {
+	f, ok := m.filterNow()
+	if !ok {
 		return all
 	}
 	kept := m.listedAnyway()
 	if f.String() != m.tagFilter.String() {
 		kept = nil
 	}
-	n := 0
+	n, anyway := 0, 0
 	for _, v := range m.views {
-		if show, _ := showsUnder(f, kept, v); show {
+		show, outside := showsUnder(f, kept, v)
+		switch {
+		case show && outside:
+			anyway++
+		case show:
 			n++
 		}
 	}
-	return fmt.Sprintf("%d of %s", n, all)
+	count := fmt.Sprintf("%d of %s", n, all)
+	if anyway > 0 {
+		count += fmt.Sprintf(" · %d more shown anyway", anyway)
+	}
+	return count
 }
 
-// screen stands in the list's place while the screen is up, and the line the
-// cursor is on, -1 while it is in the input. hover is the catalog row under
-// the pointer, or -1.
-//
-// The problem of an expression that does not parse is said under the
-// catalog, so the catalog stays where it is while one is typed, and stands
-// right under the count: lines kept over it for a problem were an empty gap
-// that hid the catalog on a short screen.
-func (fs *filterScreen) screen(sf surface, hover int) (string, int) {
-	th, w := sf.theme, sf.list
-	var b strings.Builder
-	if sf.tagDocErr != nil {
-		b.WriteString(hang("  ", sf.tagDocErr.Error(), w, th.Attention) + "\n")
-	}
-	heading := screenHeading(th, "Tags", w)
-	if b.Len() == 0 {
-		heading = strings.TrimPrefix(heading, "\n")
-	}
-	b.WriteString(heading)
-	rows := sf.catalog()
-	if len(rows) == 0 {
-		b.WriteString(sayIn(th.NameDim, "No project has a tag. Add one on the project screen, "+sf.keys.Edit.Help().Key+".", w) + "\n")
-	}
-	at := -1
-	fs.lines = fs.lines[:0]
-	label := catalogLabelWidth(rows, w)
-	for i, r := range rows {
-		line := strings.Count(b.String(), "\n")
-		fs.lines = append(fs.lines, line)
-		if i == fs.row {
-			at = line
+// counts is how many projects have each value of key, and how many have
+// no value of it, under the choices of every other key and the clauses no
+// key holds: what choosing the value would leave.
+func (m Model) counts(key string) (map[string]int, int) {
+	rest := m.fscreen.facets.With(core.KeyChoice{Key: key}).Filter()
+	by, unset := map[string]int{}, 0
+	for _, v := range m.views {
+		if !rest.Holds(v.Project.Tags) {
+			continue
 		}
-		b.WriteString(catalogLine(th, r, i == fs.row, i == hover && i != fs.row, label, w) + "\n")
-	}
-	if _, err := core.ParseFilter(fs.input.Value()); err != nil {
-		b.WriteString("\n" + strings.Join(filterProblem(th, fs.input.Value(), err, w), "\n") + "\n")
-	}
-	return b.String(), at
-}
-
-// rowAt is the catalog row drawn on a body line, if one is.
-func (fs *filterScreen) rowAt(line int) (int, bool) {
-	for i, at := range fs.lines {
-		if at == line {
-			return i, true
+		if val, ok := v.Project.Tags[key]; ok {
+			by[val]++
+		} else {
+			unset++
 		}
 	}
-	return 0, false
+	return by, unset
 }
 
-// catalogCountWidth is the column a catalog row's count takes: the widest,
-// "999 projects", and the air after it.
-const catalogCountWidth = 14
+// filterNarrow is the width under which the screen draws no key column,
+// and the open key stands over its values instead.
+const filterNarrow = 60
 
-// catalogLabelWidth is the column a catalog row's key or value takes in a
-// line w wide: the widest of them, with the air after it, and a third of the
-// line at most, so the counts and what the tags mean keep the rest.
-func catalogLabelWidth(rows []catalogRow, w int) int {
-	widest := 0
+// rowNarrow is the width of the value column under which a row says no
+// meaning: the value and the count leave a meaning too few columns to be
+// read.
+const rowNarrow = 44
+
+// filterBody is the screen under the rule, w wide and h high: the filter
+// as an expression, with its edit and clear buttons, or while it is typed
+// where it stops parsing; then the key column and the value column.
+func (m Model) filterBody(w, h int) string {
+	fs := m.fscreen
+	th := *m.theme
+	entries := m.tagEntries()
+	rows := fs.rows(entries)
+	var top []string
+	if m.tagDocErr != nil {
+		top = append(top, strings.Split(hang("  ", m.tagDocErr.Error(), w, th.Attention), "\n")...)
+	}
+	fs.buttons, fs.exprLine = nil, -1
+	if fs.editing {
+		// The problem takes lines kept for it, so the columns under it do
+		// not move while an expression is typed that parses and then not.
+		problem := []string{" " + th.Meta.Render("The tags show what the expression chooses.")}
+		if _, err := core.ParseFilter(fs.text.Value()); err != nil {
+			problem = filterProblem(th, fs.text.Value(), err, w)
+		}
+		for len(problem) < filterProblemLines {
+			problem = append(problem, "")
+		}
+		top = append(top, problem...)
+	} else {
+		fs.exprLine = len(top)
+		top = append(top, m.expressionLine(w))
+	}
+	top = append(top, "")
+	left, right := 0, w
+	if w >= filterNarrow && len(entries) > 0 {
+		left = min(max(w/3, 24), 40)
+		right = w - left - 2
+	}
+	fs.split = 0
+	if left > 0 {
+		fs.split = left + 2
+	}
+	room := max(h-len(top)-1, 1)
+	values := m.valueColumn(entries, rows, right, room)
+	keys := m.keyColumn(entries, max(left-1, 0), len(top))
+	lines := slices.Clone(top)
+	for i := range max(len(values), len(keys)) {
+		line := ""
+		if left > 0 {
+			k := ""
+			if i < len(keys) {
+				k = keys[i]
+			}
+			line = pad(k, left) + th.Border.Render("│") + " "
+		}
+		if i < len(values) {
+			line += values[i]
+		}
+		lines = append(lines, line)
+	}
+	fs.rowLines = fs.rowLines[:0]
+	for i := range rows {
+		at := -1
+		if i >= fs.top && i < fs.top+fs.view {
+			at = len(top) + 1 + i - fs.top
+		}
+		fs.rowLines = append(fs.rowLines, at)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// expressionLine is the filter as an expression, cut to leave its buttons
+// room, and at the right end the edit and the clear button.
+func (m Model) expressionLine(w int) string {
+	fs := m.fscreen
+	th := *m.theme
+	button := func(i int, key, does string) string {
+		hint := keyHints(th, keyHint{key, does})
+		if m.over.is(hoverFilterButton, i) {
+			hint = th.OnHover(th.Help).Render(key) + th.OnHover(th.ProjectName).Render(" "+does)
+		}
+		return hint
+	}
+	edit, clear := button(0, m.keys.Edit.Help().Key, "edit"), button(1, clearFilterKey, "clear")
+	sep := th.Path.Render(" " + barSeparator + " ")
+	buttons := edit + sep + clear
+	room := w - 1 - lipgloss.Width(buttons) - 2
+	text := fs.expression()
+	expr := th.Meta.Render("no filter: every project")
+	if text != "" {
+		expr = th.Accent.Render(cutExpression(plain.Line(text), max(room, 1)))
+	}
+	start := w - lipgloss.Width(buttons)
+	fs.buttons = [][2]int{{start, start + lipgloss.Width(edit)}, {start + lipgloss.Width(edit+sep), w}}
+	return " " + expr + strings.Repeat(" ", max(start-1-lipgloss.Width(expr), 1)) + buttons
+}
+
+// keyColumn is the key column, width wide: each key with what its choice
+// asks, then each clause no key holds. The open entry has the mark of the
+// row a section keeps, since the cursor is in the value column. at is the
+// body line it starts on.
+func (m Model) keyColumn(entries []tagEntry, width, at int) []string {
+	fs := m.fscreen
+	fs.keyLines = fs.keyLines[:0]
+	if width == 0 {
+		return nil
+	}
+	th := *m.theme
+	keyW := 0
+	for _, e := range entries {
+		keyW = max(keyW, lipgloss.Width(plain.Line(e.key)))
+	}
+	keyW = min(keyW+2, width/2)
+	var out []string
+	for i := range fs.entries(entries) {
+		over := m.over.is(hoverTagKey, i)
+		style := rowStyle(th, false, over)
+		lead := style(th.Path).Render("  ")
+		if i == fs.entry && !fs.searching() && !fs.editing {
+			lead = style(th.Label).Render(th.Glyphs.Kept) + style(th.Path).Render(" ")
+		}
+		var line string
+		if i < len(entries) {
+			c, _ := fs.facets.Choice(entries[i].key)
+			line = lead + style(th.Label).Render(pad(ellipsis(plain.Line(entries[i].key), keyW-1), keyW)) + style(th.Accent).Render(choiceText(c))
+		} else {
+			line = lead + style(th.Label).Render(pad("also", keyW)) + style(th.Accent).Render(plain.Line(fs.facets.Other[i-len(entries)]))
+		}
+		fs.keyLines = append(fs.keyLines, at+1+i)
+		out = append(out, fill(ellipsis(line, width), width, style))
+	}
+	hint := ""
+	if !fs.editing {
+		hint = " " + keyHints(th, keyHint{"tab", "next key"})
+	}
+	return append([]string{hint}, out...)
+}
+
+// choiceText is what a choice asks, as the key column says it: "is go,
+// java", "is not poc", or nothing for no choice.
+func choiceText(c core.KeyChoice) string {
+	if c.Empty() {
+		return ""
+	}
+	var parts []string
+	for _, v := range c.Values {
+		parts = append(parts, plain.Line(v))
+	}
+	if c.Unset {
+		parts = append(parts, unsetLabel)
+	}
+	if c.Not {
+		return "is not " + strings.Join(parts, ", ")
+	}
+	return "is " + strings.Join(parts, ", ")
+}
+
+// valueColumn is the value column, width wide and h high: a heading, then
+// the rows in view, then a line that says how many more are below.
+func (m Model) valueColumn(entries []tagEntry, rows []tagValueRow, width, h int) []string {
+	fs := m.fscreen
+	th := *m.theme
+	var out []string
+	switch other := fs.entry - len(entries); {
+	case fs.searching() && len(rows) == 0:
+		return []string{" " + th.NameDim.Render(ellipsis(fmt.Sprintf("No tag holds %q.", plain.Line(fs.search.Value())), width-1))}
+	case fs.searching():
+		out = append(out, " "+th.Meta.Render(ellipsis(fmt.Sprintf("%s found", core.Count(len(rows), "tag")), width-1)))
+	case len(entries) == 0 && len(fs.facets.Other) == 0:
+		return strings.Split(sayIn(th.NameDim, "No project has a tag. Add one on the project screen, "+m.keys.Edit.Help().Key+" on a project.", width), "\n")
+	case other >= 0:
+		out = append(out, " "+th.Label.Render("also"))
+		for _, l := range wrap(plain.Line(fs.facets.Other[other]), width-2) {
+			out = append(out, " "+th.Accent.Render(l))
+		}
+		out = append(out, "")
+		out = append(out, strings.Split(sayIn(th.Meta, "This part names more than one key, so no key shows it. Space takes it out of the filter, and "+m.keys.Edit.Help().Key+" edits it.", width), "\n")...)
+		fs.view = 1
+		return out
+	default:
+		e := entries[fs.entry]
+		c, _ := fs.facets.Choice(e.key)
+		is := "is"
+		if c.Not {
+			is = "is not"
+		}
+		head := th.Label.Render(plain.Line(e.key) + " " + is)
+		if e.description != "" {
+			head += th.Meta.Render("  " + plain.Line(e.description))
+		}
+		out = append(out, " "+ellipsis(head, width-1))
+	}
+	view := max(h-1, 1)
+	if len(rows) > view {
+		view = max(view-1, 1)
+	}
+	fs.view = view
+	fs.top = min(max(fs.top, 0), max(len(rows)-view, 0))
+	counts := map[string]map[string]int{}
+	unset := map[string]int{}
+	countOf := func(r tagValueRow) int {
+		if counts[r.key] == nil {
+			counts[r.key], unset[r.key] = m.counts(r.key)
+		}
+		if r.unset {
+			return unset[r.key]
+		}
+		return counts[r.key][r.value]
+	}
+	labelW := 0
 	for _, r := range rows {
-		widest = max(widest, lipgloss.Width(catalogLabel(r)))
+		labelW = max(labelW, lipgloss.Width(r.label(fs.searching())))
 	}
-	return min(widest+2, max(w/3, 8))
+	labelW = min(labelW+2, max(width/2, 8))
+	for i := fs.top; i < min(fs.top+view, len(rows)); i++ {
+		out = append(out, m.valueLine(rows[i], countOf(rows[i]), i == fs.row, m.over.is(hoverTagRow, i) && i != fs.row, labelW, width))
+	}
+	if below := len(rows) - fs.top - view; below > 0 {
+		out = append(out, " "+th.Meta.Render(fmt.Sprintf("↓ %d more", below)))
+	}
+	return out
 }
 
-// catalogLabel is a catalog row's key, or its value under the key.
-func catalogLabel(r catalogRow) string {
-	if r.isValue {
-		return "  " + plain.Line(r.value)
-	}
-	return plain.Line(r.key)
-}
-
-// catalogNarrow is the width under which a catalog row says no meaning: the
-// key and the count leave a meaning too few columns to be read.
-const catalogNarrow = 50
-
-// catalogLine is one row of the catalog on the filter screen: the key, or a
-// value under it, label columns wide, then how many projects carry it, then
-// what tags.md says it means.
-func catalogLine(th theme.Theme, r catalogRow, sel, over bool, label, w int) string {
+// valueLine is one row of the value column: the mark of its key's choice,
+// the value label columns wide, how many projects have it under the other
+// choices, and what tags.md says it means. A value no project has under
+// them is dim, and stays where it is.
+func (m Model) valueLine(r tagValueRow, n int, sel, over bool, label, w int) string {
+	th := *m.theme
 	style := rowStyle(th, sel, over)
+	c, _ := m.fscreen.facets.Choice(r.key)
+	mark := style(th.Count).Render("[ ] ")
+	if c.Has(r.value, r.unset) {
+		box := "[x] "
+		if c.Not {
+			box = "[-] "
+		}
+		mark = style(th.Accent).Render(box)
+	}
+	name, count := th.ProjectName, th.Count
+	if n == 0 {
+		name, count = th.NameDim, th.NameDim
+	}
 	lead := style(th.Path).Render("  ")
 	if sel {
 		lead = cursor(th, true)
 	}
-	line := lead + style(th.ProjectName).Render(pad(ellipsis(catalogLabel(r), label-2), label))
-	if w < catalogNarrow {
-		line += style(th.Count).Render(core.Count(r.count, "project"))
-	} else {
-		line += style(th.Count).Render(pad(core.Count(r.count, "project"), catalogCountWidth)) +
-			style(th.Meta).Render(plain.Line(r.description))
+	line := lead + mark + style(name).Render(pad(ellipsis(r.label(m.fscreen.searching()), label-1), label)) +
+		style(count).Render(fmt.Sprintf("%4d", n))
+	if w >= rowNarrow && r.description != "" {
+		line += style(th.Meta).Render("  " + plain.Line(r.description))
 	}
 	return fill(ellipsis(line, w), w, style)
+}
+
+// filterAt is what of the filter screen is on a body line and the column
+// of the body x: a button, an entry of the key column, or a row.
+func (fs *filterScreen) filterAt(x, line int) hovered {
+	for i, b := range fs.buttons {
+		if line == fs.exprLine && x >= b[0] && x < b[1] {
+			return hovered{kind: hoverFilterButton, index: i}
+		}
+	}
+	if fs.split > 0 && x < fs.split-2 {
+		if i := slices.Index(fs.keyLines, line); i >= 0 {
+			return hovered{kind: hoverTagKey, index: i}
+		}
+		return hovered{}
+	}
+	if i := slices.Index(fs.rowLines, line); i >= 0 && x >= fs.split {
+		return hovered{kind: hoverTagRow, index: i}
+	}
+	return hovered{}
+}
+
+// clickFilter runs what a click on the filter screen was released on: a
+// row is chosen or taken out, as space does, an entry of the key column
+// opens, and a button does what its key does.
+func (m Model) clickFilter(over hovered) (tea.Model, tea.Cmd) {
+	fs := m.fscreen
+	entries := m.tagEntries()
+	switch over.kind {
+	case hoverTagRow:
+		if rows := fs.rows(entries); over.index < len(rows) {
+			fs.row = over.index
+			fs.toggle(rows[over.index])
+		}
+	case hoverTagKey:
+		fs.openEntry(entries, over.index)
+	case hoverFilterButton:
+		if over.index == 0 {
+			return m.editFilter()
+		}
+		fs.search.SetValue("")
+		fs.facets = core.Facets{}
+	}
+	return m, nil
 }
 
 // filterProblemLines is the most lines the filter screen says an expression

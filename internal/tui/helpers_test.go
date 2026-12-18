@@ -1203,10 +1203,37 @@ func filterButtonCell(t *testing.T, m tui.Model) (x, y int) {
 }
 
 // filterScreen is the surface with the filter screen opened by its key and
-// the expression it opened with deleted.
+// every choice it opened with cleared.
 func filterScreen(m tui.Model) tui.Model {
 	m, _ = press(m, "alt+f")
 	return clearField(m)
+}
+
+// filterText is the surface with the filter screen opened by its key, its
+// expression typed as text (alt+e) and deleted.
+func filterText(m tui.Model) tui.Model {
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, "alt+e")
+	return clearField(m)
+}
+
+// filterExpression is the filter screen's line that shows the filter as an
+// expression, the first under the rule.
+func filterExpression(m tui.Model) string { return lines(m)[chromeLines] }
+
+// valueRow is the filter screen's line of the value column that holds
+// text, trimmed, and "" where none does.
+func valueRow(m tui.Model, text string) string {
+	for _, l := range lines(m)[chromeLines+1:] {
+		_, right, ok := strings.Cut(l, "│")
+		if !ok {
+			right = l
+		}
+		if strings.Contains(right, text) {
+			return strings.TrimSpace(right)
+		}
+	}
+	return ""
 }
 
 // listedName reports whether the project list shows a row of the project.

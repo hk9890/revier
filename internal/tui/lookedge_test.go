@@ -100,18 +100,19 @@ func TestTheLoadErrorStandsInTheValueColumn(t *testing.T) {
 	}
 }
 
-// The filter screen's catalog stands right under the count, so a short
-// terminal shows its rows, and an expression that does not parse is said
-// under the catalog, which stays where it is.
-func TestTheFilterScreensCatalogShowsOnAShortTerminal(t *testing.T) {
+// The filter screen's values stand right under the expression, so a short
+// terminal shows a row of them, and an expression typed that does not
+// parse is said over them.
+func TestTheFilterScreensValuesShowOnAShortTerminal(t *testing.T) {
 	m, _ := taggedWorld(t, "")
 	m = resize(filterScreen(m), 40, 10)
-	if !strings.Contains(screen(m), " lang ") {
-		t.Errorf("no catalog row on a short terminal:\n%s", screen(m))
+	if !strings.Contains(screen(m), "[ ] private") {
+		t.Errorf("no value row on a short terminal:\n%s", screen(m))
 	}
+	m, _ = press(m, "alt+e")
 	m = resize(typeInto(m, "type="), 40, 30)
 	s := screen(m)
-	if catalog, problem := strings.Index(s, " lang "), strings.Index(s, "^"); catalog < 0 || problem < catalog {
-		t.Errorf("the problem is not said under the catalog:\n%s", s)
+	if heading, problem := strings.Index(s, "type is"), strings.Index(s, "^"); problem < 0 || heading < problem {
+		t.Errorf("the problem is not said over the values:\n%s", s)
 	}
 }

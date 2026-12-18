@@ -164,13 +164,29 @@ filter in force. The button takes the room your query leaves; a filter too
 long for it is cut after a whole word.
 
 Click the button, or press the filter screen's key (see [Screens](#screens)),
-to change it:
+to change it. The screen lists the tag keys on the left, each with what you
+chose for it, such as `is go, java`. On the right it lists the values of
+the open key, with what each means. The number beside a value is how many
+projects have it and match your other choices.
 
-- Type an expression. The screen shows how many projects match as you type,
-  and under the list of keys an error at the place the expression stops. On
-  a short terminal, Enter shows the error at the bottom.
-- The screen lists the keys and values in use or described, with their
-  descriptions. Pick one to insert it.
+- Press tab or click a key to open it. Press space or click a value to
+  choose it, and again to take it out.
+- The values you choose of one key are joined by `or`, and the keys by
+  `and`: `lang` is go, java and `type` is work is
+  `(lang=go or lang=java) and type=work`.
+- Press alt+x to turn the key to "is not": `kind` is not poc, docs is
+  `kind!=poc and kind!=docs`. A project without the key stays.
+- `(not set)` is the projects without the key. Choose it to hide retired
+  projects: `retired` is `(not set)` is `not retired`.
+- Type to find a tag among every key, and press Enter to choose it.
+- The line over the tags shows the filter as an expression. To type the
+  expression yourself, press alt+e, or click `edit`; alt+e goes back to the
+  tags. An error shows at the place where the expression stops. A part that
+  names more than one key, such as `(type=oss or kind=docs)`, shows as an
+  `also` row under the keys; space on it takes it out.
+- ctrl+u clears the search, then every choice. The count over the tags says
+  how many projects the filter selects, and how many more the list shows
+  anyway.
 - Enter applies the filter, and alt+s saves it as the default filter. Esc
   leaves the filter as it was.
 
