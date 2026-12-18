@@ -118,6 +118,8 @@ type filterScreen struct {
 	row     int             // the row the cursor is on: of the open key, or of what the search found
 	top     int             // the first row in view
 	view    int             // how many rows the last draw showed
+	keyTop  int             // the first entry of the key column in view
+	listed  []core.Tag      // every value a choice named while the screen is up, which keeps its row until the screen closes
 
 	// Where the last draw put each thing a click reaches.
 	keyLines []int    // the body line of each entry of the key column
@@ -192,11 +194,16 @@ func (m Model) tagEntries() []tagEntry {
 	}
 	for _, c := range m.fscreen.facets.Keys {
 		for _, v := range c.Values {
-			add(c.Key, v, 0)
+			if t := (core.Tag{Key: c.Key, Value: v}); !slices.Contains(m.fscreen.listed, t) {
+				m.fscreen.listed = append(m.fscreen.listed, t)
+			}
 		}
 		if totals[c.Key] == nil {
 			totals[c.Key] = map[string]int{}
 		}
+	}
+	for _, t := range m.fscreen.listed {
+		add(t.Key, t.Value, 0)
 	}
 	var keys []string
 	for _, kd := range m.tagDoc.Keys {
@@ -226,6 +233,14 @@ func (m Model) tagEntries() []tagEntry {
 		out = append(out, e)
 	}
 	return out
+}
+
+// settle keeps the open entry on the key column: clearing the choices, a
+// typed expression or a survey can take away the entry it was on.
+func (fs *filterScreen) settle(entries []tagEntry) {
+	if n := fs.entries(entries); fs.entry >= n {
+		fs.entry, fs.row, fs.top = max(n-1, 0), 0, 0
+	}
 }
 
 // searching reports whether a search is typed.
@@ -284,6 +299,7 @@ func (m Model) openFilter() (tea.Model, tea.Cmd) {
 	fs := m.fscreen
 	fs.opened = m.tagFilter.String()
 	fs.facets = core.ReadFacets(m.tagFilter)
+	fs.listed, fs.keyTop = nil, 0
 	fs.editing = false
 	fs.search.SetValue("")
 	fs.text.Blur()
@@ -371,6 +387,7 @@ func (m Model) filterKey(msg keyPress) (tea.Model, tea.Cmd) {
 	fs := m.fscreen
 	m.err = nil
 	entries := m.tagEntries()
+	fs.settle(entries)
 	rows := fs.rows(entries)
 	var at *tagValueRow
 	if fs.row < len(rows) {
@@ -400,7 +417,9 @@ func (m Model) filterKey(msg keyPress) (tea.Model, tea.Cmd) {
 		fs.facets = core.Facets{}
 	case msg.String() == flipKey:
 		fs.flipAt(entries, at)
-	case msg.space() && !msg.Mod.Contains(tea.ModAlt):
+	// Under a search a space is text, as a value can hold one: enter
+	// chooses what it finds.
+	case msg.space() && !msg.Mod.Contains(tea.ModAlt) && !fs.searching():
 		fs.choose(entries, at)
 	case key.Matches(msg, m.keys.Enter) && fs.searching():
 		fs.pick(entries, at)
@@ -600,7 +619,7 @@ func (m Model) filterHelp() []key.Binding {
 	entries := m.tagEntries()
 	rows := fs.rows(entries)
 	if fs.searching() {
-		return []key.Binding{helpKey("enter", "choose"), helpKey("space", "choose or remove"), helpKey("↑↓", "tags"), helpKey("esc", "end the search"), k.Quit}
+		return []key.Binding{helpKey("enter", "choose"), helpKey("↑↓", "tags"), helpKey(flipKey, "is not"), helpKey("esc", "end the search"), k.Quit}
 	}
 	space := helpKey("space", "choose")
 	if other := fs.entry - len(entries); other >= 0 && other < len(fs.facets.Other) {
@@ -694,6 +713,7 @@ func (m Model) filterBody(w, h int) string {
 	fs := m.fscreen
 	th := *m.theme
 	entries := m.tagEntries()
+	fs.settle(entries)
 	rows := fs.rows(entries)
 	var top []string
 	if m.tagDocErr != nil {
@@ -727,7 +747,7 @@ func (m Model) filterBody(w, h int) string {
 	}
 	room := max(h-len(top)-1, 1)
 	values := m.valueColumn(entries, rows, right, room)
-	keys := m.keyColumn(entries, max(left-1, 0), len(top))
+	keys := m.keyColumn(entries, max(left-1, 0), len(top), room)
 	lines := slices.Clone(top)
 	for i := range max(len(values), len(keys)) {
 		line := ""
@@ -780,16 +800,30 @@ func (m Model) expressionLine(w int) string {
 	return " " + expr + strings.Repeat(" ", max(start-1-lipgloss.Width(expr), 1)) + buttons
 }
 
-// keyColumn is the key column, width wide: each key with what its choice
-// asks, then each clause no key holds. The open entry has the mark of the
+// keyColumn is the key column, width wide and under its hint room lines
+// high: each key with what its choice asks, then each clause no key holds.
+// It scrolls by the least that keeps the open entry in view, and its last
+// line says how many more are below. The open entry has the mark of the
 // row a section keeps, since the cursor is in the value column. at is the
 // body line it starts on.
-func (m Model) keyColumn(entries []tagEntry, width, at int) []string {
+func (m Model) keyColumn(entries []tagEntry, width, at, room int) []string {
 	fs := m.fscreen
-	fs.keyLines = fs.keyLines[:0]
+	n := fs.entries(entries)
+	fs.keyLines = slices.Repeat([]int{-1}, n)
 	if width == 0 {
 		return nil
 	}
+	view := max(room, 1)
+	if n > view {
+		view = max(view-1, 1)
+	}
+	switch {
+	case fs.entry < fs.keyTop:
+		fs.keyTop = fs.entry
+	case fs.entry >= fs.keyTop+view:
+		fs.keyTop = fs.entry - view + 1
+	}
+	fs.keyTop = min(max(fs.keyTop, 0), max(n-view, 0))
 	th := *m.theme
 	keyW := 0
 	for _, e := range entries {
@@ -797,7 +831,7 @@ func (m Model) keyColumn(entries []tagEntry, width, at int) []string {
 	}
 	keyW = min(keyW+2, width/2)
 	var out []string
-	for i := range fs.entries(entries) {
+	for i := fs.keyTop; i < min(fs.keyTop+view, n); i++ {
 		over := m.over.is(hoverTagKey, i)
 		style := rowStyle(th, false, over)
 		lead := style(th.Path).Render("  ")
@@ -811,8 +845,11 @@ func (m Model) keyColumn(entries []tagEntry, width, at int) []string {
 		} else {
 			line = lead + style(th.Label).Render(pad("also", keyW)) + style(th.Accent).Render(plain.Line(fs.facets.Other[i-len(entries)]))
 		}
-		fs.keyLines = append(fs.keyLines, at+1+i)
+		fs.keyLines[i] = at + 1 + i - fs.keyTop
 		out = append(out, fill(ellipsis(line, width), width, style))
+	}
+	if below := n - fs.keyTop - view; below > 0 {
+		out = append(out, " "+th.Meta.Render(fmt.Sprintf("↓ %d more", below)))
 	}
 	hint := ""
 	if !fs.editing {
@@ -946,6 +983,11 @@ func (fs *filterScreen) filterAt(x, line int) hovered {
 			return hovered{kind: hoverFilterButton, index: i}
 		}
 	}
+	// While the expression is typed, the text is the filter: a choice
+	// clicked would show on the tags and not in what Enter applies.
+	if fs.editing {
+		return hovered{}
+	}
 	if fs.split > 0 && x < fs.split-2 {
 		if i := slices.Index(fs.keyLines, line); i >= 0 {
 			return hovered{kind: hoverTagKey, index: i}
@@ -964,6 +1006,7 @@ func (fs *filterScreen) filterAt(x, line int) hovered {
 func (m Model) clickFilter(over hovered) (tea.Model, tea.Cmd) {
 	fs := m.fscreen
 	entries := m.tagEntries()
+	fs.settle(entries)
 	switch over.kind {
 	case hoverTagRow:
 		if rows := fs.rows(entries); over.index < len(rows) {

@@ -141,7 +141,7 @@ func (m Model) helpSections() []helpSection {
 			{key: "alt+e", desc: "type the expression itself, for what no choice of one key says; alt+e goes back to the tags"},
 			{key: "enter", desc: "apply the filter"},
 			{key: saveFilterKey, desc: "apply the filter and save it as the filter revier starts with"},
-			{key: "esc", desc: "back, with the filter as it was"},
+			{key: "esc", desc: "end a search, or drop the expression typed; then back, with the filter as it was"},
 		}},
 		{title: "Top bar", entries: barHelpEntries()},
 		{title: "Remote machines", entries: []helpEntry{

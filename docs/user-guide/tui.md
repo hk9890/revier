@@ -188,7 +188,8 @@ projects have it and match your other choices.
   how many projects the filter selects, and how many more the list shows
   anyway.
 - Enter applies the filter, and alt+s saves it as the default filter. Esc
-  leaves the filter as it was.
+  ends a search, or drops the expression you typed; then it leaves the
+  filter as it was.
 
 A project with an agent that waits for you always shows, and so does that
 agent on the agent list, so that the filter never hides what needs you. Its

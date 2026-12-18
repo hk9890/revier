@@ -585,3 +585,73 @@ func TestTheQueryKeepsItsCursorAfterATypedBlank(t *testing.T) {
 		}
 	}
 }
+
+// ctrl+u on a clause no key holds takes the clause, and the entry it was
+// on, away; the screen goes on with the keys that are left.
+func TestClearingTheOpenClauseKeepsTheScreen(t *testing.T) {
+	m, _ := taggedWorld(t, "type=private or lang=rust")
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, "shift+tab") // the clause
+	m = clearField(m)
+	if e := filterExpression(m); !strings.Contains(e, "no filter: every project") || !strings.Contains(screen(m), "lang is") {
+		t.Errorf("the screen does not go on at the last key:\n%s", screen(m))
+	}
+}
+
+// A key column longer than the screen scrolls to the open key, and says
+// how many keys are below.
+func TestTheKeyColumnScrollsToTheOpenKey(t *testing.T) {
+	m, _ := taggedWorld(t, "a=1 and b=1 and c=1 and d=1 and e=1 and f=1 and g=1 and h=1")
+	m = resize(m, 140, 14)
+	m, _ = press(m, "alt+f")
+	if !strings.Contains(screen(m), "more") || strings.Contains(screen(m), "▏ h ") {
+		t.Fatalf("the key column does not say more keys are below:\n%s", screen(m))
+	}
+	for range 7 { // from a, the first key chosen, to h
+		m, _ = press(m, "tab")
+	}
+	if !strings.Contains(screen(m), "▏ h ") {
+		t.Errorf("the open key is not in view:\n%s", screen(m))
+	}
+}
+
+// While the expression is typed, a click on a value chooses nothing: the
+// text is what enter applies.
+func TestAClickWhileTheExpressionIsTypedChoosesNothing(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m = typeInto(filterText(m), "type=work")
+	mr, _ := margins(m)
+	for i, l := range lines(m) {
+		if strings.Contains(l, "[ ] private") {
+			m = clickAt(m, column(l, "private")+1, mr+i)
+		}
+	}
+	if strings.Contains(screen(m), "is work, private") || strings.Contains(screen(m), "[x] private") {
+		t.Errorf("a click chose a value while the expression is typed:\n%s", screen(m))
+	}
+}
+
+// A chosen value no project has keeps its row once it is taken out, so a
+// second space puts the same value back.
+func TestAValueNoProjectHasKeepsItsRow(t *testing.T) {
+	m, _ := taggedWorld(t, "lang=cobol")
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, " ")
+	m, _ = press(m, " ")
+	if e := filterExpression(m); !strings.Contains(e, "lang=cobol") {
+		t.Errorf("expression = %q, want cobol back", e)
+	}
+}
+
+// Under a search a space is text: a value can hold one.
+func TestASpaceInASearchIsText(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m, _ = press(m, "alt+f")
+	m = typeInto(m, "wo k")
+	if q := query(m); !strings.Contains(q, "❯ wo k") {
+		t.Errorf("query = %q, want the space typed", q)
+	}
+	if e := filterExpression(m); !strings.Contains(e, "no filter: every project") {
+		t.Errorf("expression = %q, want nothing chosen", e)
+	}
+}
