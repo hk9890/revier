@@ -19,7 +19,8 @@ import (
 // A replay of what the surveys and the operations wrote is, at each step,
 // what that step's survey found: two targets pressed open, one closed, the
 // window host failing its listing - its window kept as last seen and the host
-// unknown - and the host back.
+// unknown - and the host back. Each survey carries the project that was
+// current when it started, so a replay that starts at a snapshot knows it.
 func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 	ctx := context.Background()
 	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
@@ -35,6 +36,9 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 		r := c.Survey(ctx, projects)
 		c.Settle(r, projects, time.Now())
 		seen := c.SeenHere(r, l.State().Attached)
+		if seen.Current != "revier" {
+			t.Errorf("%s: the survey saw the current project %q, want revier, the project the presses selected", what, seen.Current)
+		}
 		at := time.Now()
 		saw = append(saw, observer.Saw(seen, at)...)
 		got := machineHere(t, record.Replay(append(slices.Clone(saw), l.Noted()...), at))

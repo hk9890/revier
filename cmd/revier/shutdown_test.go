@@ -77,6 +77,23 @@ func TestAShutdownWithAStepThatFailedIsNotComplete(t *testing.T) {
 	}
 }
 
+// One step that did not close fails `revier shutdown` with its count, also
+// when nothing is left open: `revier shutdown && poweroff` must not power
+// off after a close that failed.
+func TestAShutdownWithOneStepThatFailedSaysSoAndIsNotComplete(t *testing.T) {
+	a, rt := demoDesktop(t, &state.State{}, "home")
+	rt.CloseErr = errors.New("hc refused")
+
+	var err error
+	out := output(t, a, func() error { err = cmdShutdown(t.Context(), a, nil); return nil })
+	if err == nil || err.Error() != "1 step did not close" {
+		t.Errorf("err = %v, want the one step that did not close", err)
+	}
+	if strings.Contains(out, "shutdown complete; safe to leave") {
+		t.Errorf("output = %q, want no shutdown said complete", out)
+	}
+}
+
 // A second live copy of a shut target fails `revier shutdown`, forced or not:
 // `revier shutdown && poweroff` must not power off a running agent.
 func TestAShutdownThatLeavesASecondInstanceFails(t *testing.T) {

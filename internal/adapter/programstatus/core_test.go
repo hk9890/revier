@@ -132,6 +132,14 @@ func TestTheRecordsGiveTheStatus(t *testing.T) {
 			want:  revier.AgentState{Harness: "fakeagent", Status: revier.StatusIdle},
 		},
 		{
+			// The probe of agents at rest claims only a panel with no record
+			// of an agent app in any word: a record it cannot read is no
+			// sign that the agent rests.
+			name:  "a Codex agent panel is not at rest beside a record in a word the protocol does not know",
+			panel: agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "running", App: "codex"})),
+			want:  none,
+		},
+		{
 			name:  "a Claude panel with no record keeps the Claude probe's status",
 			panel: panel(revier.PanelTool, "claude"),
 			want:  revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Session: "s1"},

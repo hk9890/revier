@@ -283,6 +283,29 @@ func TestEachRootRecordsUnderItself(t *testing.T) {
 	}
 }
 
+// A note keeps the origin its caller gave, and is one an operation did only
+// when the caller gave none: a snapshot a surface saw must not replay as one
+// an operation did.
+func TestANoteKeepsTheOriginItsCallerGave(t *testing.T) {
+	root := t.TempDir()
+	l := ledger.File{Root: root, Cmd: "tui"}
+
+	l.Note(record.Line{Kind: record.KindSnapshot, By: record.BySaw, Seen: &record.Seen{Current: "a"}})
+	l.Note(record.Line{Kind: record.KindGo, Project: "a"})
+
+	lines, err := record.Read(root, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var by []string
+	for _, line := range lines {
+		by = append(by, line.By)
+	}
+	if want := []string{record.BySaw, record.ByDid}; !slices.Equal(by, want) {
+		t.Errorf("origins = %q, want %q", by, want)
+	}
+}
+
 // A conversation is one event a day under a root, whichever command records
 // it: event lines name no command.
 func TestAConversationIsOneEventWhicheverCommandRecordsIt(t *testing.T) {

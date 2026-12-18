@@ -174,6 +174,10 @@ func TestAPlainRestoreAfterAnUncleanEndOpensWhatWasLastSeen(t *testing.T) {
 	if !strings.Contains(out, "2026-10-16T23-00-00: opened 2") {
 		t.Errorf("restore printed %q, want what was last seen opened", out)
 	}
+	// Only a restore that ctrl+c stopped says it was cancelled.
+	if strings.Contains(out, "cancelled") {
+		t.Errorf("restore printed %q, want no cancel said for a restore that reached every target", out)
+	}
 	if len(rt.Opened) != 2 {
 		t.Errorf("opened = %+v, want home and diff", rt.Opened)
 	}
