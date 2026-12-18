@@ -222,7 +222,7 @@ Each agent takes two lines:
   shows the name of the harness, dimmed. The state is a glyph and its colour, as the
   [states](concepts.md#agents) table shows. The pane says the state in words.
   For an agent in state `unknown`, it adds that alt+l shows why if a probe
-  failed. A harness that reports no state, such as opencode, is `unknown`
+  failed. A harness that reports no state, such as opencode before 2.1.0, is `unknown`
   with nothing in the log.
 - The second line: the project, then the worktree the agent works in, if it
   works in one. At the right, for a Claude Code agent: how many tokens its

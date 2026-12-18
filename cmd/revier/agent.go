@@ -105,9 +105,9 @@ agent still at rest after the text was delivered gets a warning and exit
 status 7: the text is in the panel, so check the panel before you prompt
 again. It refuses a panel that is not an agent's, an agent blocked on an
 answer, where the Enter would pick an option in its dialog, and an agent
-whose state is unknown, as an opencode agent's is, since it may be showing
-such a dialog: send-keys reaches an agent in either state. It refuses an
-empty or blank prompt too, which starts no turn.
+whose state is unknown, as the state of opencode before 2.1.0 is, since
+it may be showing such a dialog: send-keys reaches an agent in either
+state. It refuses an empty or blank prompt too, which starts no turn.
 
 read prints the last thing the agent said, where its harness keeps a
 conversation revier can read: Claude Code's does. --screen prints the text
