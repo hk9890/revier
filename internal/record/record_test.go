@@ -133,3 +133,13 @@ func TestReplayStartsAtTheLastSnapshot(t *testing.T) {
 		t.Errorf("days read before the 15th's snapshot = %v, want the 14th and the 15th", got)
 	}
 }
+
+// scratch is a state root of the test's own and a writer of the tui to its
+// record, on a clock the test moves.
+func scratch(t *testing.T, clock *time.Time) (string, *record.Writer) {
+	t.Helper()
+	root := t.TempDir()
+	record.SetNow(func() time.Time { return *clock })
+	t.Cleanup(func() { record.SetNow(time.Now) })
+	return root, record.NewWriter(root, "tui")
+}

@@ -431,6 +431,204 @@ func helperFailures(root string, exemptions []exemption) []string {
 	return failures
 }
 
+// singleRule is the convention of docs/TESTING.md that singleUseFailures
+// holds helpers files to.
+const singleRule = "leave a helper, a fake or a constant that a single test file uses in that file (docs/TESTING.md#conventions)"
+
+// singleExemptions are the top-level names of a helpers file that one test
+// file alone may use there. Give each its reason.
+var singleExemptions = []exemption{}
+
+func TestHelpersHoldOnlySharedNames(t *testing.T) {
+	for _, failure := range singleUseFailures(repositoryRoot, singleExemptions) {
+		t.Error(failure)
+	}
+}
+
+func TestSingleUseFailures(t *testing.T) {
+	cases := []struct {
+		name       string
+		files      map[string]string
+		exemptions []exemption
+		want       []string
+	}{
+		{
+			name: "a helper one file calls",
+			files: map[string]string{
+				"helpers_test.go": "package x_test\n\nfunc build() int { return 1 }\n",
+				"b_test.go":       "package x_test\n\nvar _ = build()\n",
+			},
+			want: []string{"build, defined in helpers_test.go, is used by b_test.go alone", "move it to b_test.go", singleRule},
+		},
+		{
+			name: "a helper two files call",
+			files: map[string]string{
+				"helpers_test.go": "package x_test\n\nfunc build() int { return 1 }\n",
+				"b_test.go":       "package x_test\n\nvar _ = build()\n",
+				"c_test.go":       "package x_test\n\nvar _ = build()\n",
+			},
+		},
+		{
+			name: "a helper another helper uses",
+			files: map[string]string{
+				"helpers_test.go": "package x_test\n\nfunc build() int { return 1 }\n\nfunc twice() int { return 2 * build() }\n",
+				"b_test.go":       "package x_test\n\nvar _ = build() + twice() + twice()\n",
+				"c_test.go":       "package x_test\n\nvar _ = twice()\n",
+			},
+		},
+		{
+			name: "a name export_test.go gives one file",
+			files: map[string]string{
+				"export_test.go": "package x\n\nvar Build = 1\n",
+				"b_test.go":      "package x\n\nvar _ = Build\n",
+			},
+		},
+		{
+			name: "an exempt name",
+			files: map[string]string{
+				"helpers_test.go": "package x_test\n\nfunc build() int { return 1 }\n",
+				"b_test.go":       "package x_test\n\nvar _ = build()\n",
+			},
+			exemptions: []exemption{{"helpers_test.go", "build", "a reason"}},
+		},
+		{
+			name: "no test file",
+			want: []string{"no test file"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, content := range c.files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := singleUseFailures(dir, c.exemptions)
+			if len(c.want) == 0 {
+				if len(got) != 0 {
+					t.Errorf("failures = %q, want none", got)
+				}
+				return
+			}
+			if len(got) != 1 {
+				t.Fatalf("failures = %q, want one", got)
+			}
+			for _, part := range c.want {
+				if !strings.Contains(got[0], part) {
+					t.Errorf("failure = %q, want it to contain %q", got[0], part)
+				}
+			}
+		})
+	}
+}
+
+// singleUseFailures returns one message for each top-level function,
+// variable or constant of a helpers file under root that one other test
+// file of its package uses, and no helper uses, unless an exemption names
+// it. export_test.go is no helpers file here: it gives the external package
+// a name, which one file may need.
+func singleUseFailures(root string, exemptions []exemption) []string {
+	names, err := testFileNames(root)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	type packageKey struct{ dir, name string }
+	type definition struct{ file, name string }
+	files := map[string]*ast.File{}
+	defined := map[packageKey]map[string]string{}
+	var failures []string
+	fset := token.NewFileSet()
+	for _, name := range names {
+		file, err := parser.ParseFile(fset, filepath.Join(root, name), nil, 0)
+		if err != nil {
+			failures = append(failures, err.Error())
+			continue
+		}
+		files[name] = file
+		key := packageKey{filepath.Dir(name), file.Name.Name}
+		if defined[key] == nil {
+			defined[key] = map[string]string{}
+		}
+		for _, top := range topLevelNames(file) {
+			defined[key][top] = name
+		}
+	}
+	users := map[definition][]string{}
+	shared := map[definition]bool{}
+	for _, name := range names {
+		file := files[name]
+		if file == nil {
+			continue
+		}
+		key := packageKey{filepath.Dir(name), file.Name.Name}
+		for _, ident := range file.Unresolved {
+			owner, ok := defined[key][ident.Name]
+			if !ok || owner == name || !isSharedHelpers(owner) {
+				continue
+			}
+			used := definition{owner, ident.Name}
+			if isSharedHelpers(name) {
+				shared[used] = true
+			}
+			if !slices.Contains(users[used], name) {
+				users[used] = append(users[used], name)
+			}
+		}
+		if isSharedHelpers(name) {
+			for _, top := range usedInFile(file) {
+				shared[definition{name, top}] = true
+			}
+		}
+	}
+	for used, by := range users {
+		if len(by) != 1 || shared[used] || slices.ContainsFunc(exemptions, func(e exemption) bool {
+			return filepath.FromSlash(e.file) == used.file && e.name == used.name
+		}) {
+			continue
+		}
+		failures = append(failures, fmt.Sprintf("%s, defined in %s, is used by %s alone: %s; move it to %s",
+			used.name, used.file, by[0], singleRule, by[0]))
+	}
+	slices.Sort(failures)
+	return failures
+}
+
+// isSharedHelpers reports a helpers file: export_test.go left out.
+func isSharedHelpers(name string) bool { return strings.HasPrefix(filepath.Base(name), "helpers_") }
+
+// usedInFile returns the top-level names of a file that the file itself
+// uses outside their own declaration.
+func usedInFile(file *ast.File) []string {
+	var used []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		ident, ok := n.(*ast.Ident)
+		if !ok || ident.Obj == nil || file.Scope.Lookup(ident.Name) != ident.Obj || !slices.Contains(topLevelNames(file), ident.Name) {
+			return true
+		}
+		if declared(ident) {
+			return true
+		}
+		if !slices.Contains(used, ident.Name) {
+			used = append(used, ident.Name)
+		}
+		return true
+	})
+	return used
+}
+
+// declared reports the identifier that declares its object, not a use of
+// it.
+func declared(ident *ast.Ident) bool {
+	switch decl := ident.Obj.Decl.(type) {
+	case *ast.FuncDecl:
+		return decl.Name == ident
+	case *ast.ValueSpec:
+		return slices.Contains(decl.Names, ident)
+	}
+	return false
+}
+
 // topLevelNames returns the functions, variables and constants a file
 // declares at the top level, methods left out.
 func topLevelNames(file *ast.File) []string {

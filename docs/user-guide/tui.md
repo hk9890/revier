@@ -174,16 +174,15 @@ projects have it and match your other choices.
 - The values you choose of one key are joined by `or`, and the keys by
   `and`: `lang` is go, java and `type` is work is
   `(lang=go or lang=java) and type=work`.
-- Press alt+x to turn the key to "is not": `kind` is not poc, docs is
-  `kind!=poc and kind!=docs`.
-- `(not set)` is the projects without the key. Choose it to hide retired
-  projects: `retired` is `(not set)` is `not retired`.
+- Press alt+x to turn the key to "is not", so that it leaves the chosen
+  values out.
+- `(not set)` is the projects without the key.
 - Type to find a tag among every key, and press Enter to choose it.
 - The line over the tags shows the filter as an expression. To type the
   expression yourself, press alt+e, or click `edit`; alt+e goes back to the
   tags. An error shows at the place where the expression stops. A part that
-  names more than one key, such as `(type=oss or kind=docs)`, shows as an
-  `also` row under the keys; space on it takes it out.
+  names more than one key shows as an `also` row under the keys; space on
+  it takes it out.
 - ctrl+u clears the search, then every choice. The count over the tags says
   how many projects the filter selects, and how many more the list shows
   anyway.

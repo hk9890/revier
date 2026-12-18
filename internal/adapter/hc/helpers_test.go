@@ -444,12 +444,6 @@ func hcLink(t *testing.T) string {
 	return dir
 }
 
-// ran reports whether the fakeBin in dir was run.
-func ran(dir string) bool {
-	_, err := os.Stat(filepath.Join(dir, "ran"))
-	return err == nil
-}
-
 // TestMain runs the tests, or, run as a view's window runs revier, revier's
 // attach of one terminal: a live test gives the test binary as the host's
 // Revier.

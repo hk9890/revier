@@ -430,17 +430,6 @@ func deliver(m tui.Model, cmd tea.Cmd) (tui.Model, tea.Cmd) {
 	return m, tea.Batch(outs...)
 }
 
-// schedules reports whether a command the model returned, run, has the model
-// ask for more, such as the next survey. The state record a survey writes
-// asks for nothing.
-func schedules(m tui.Model, cmd tea.Cmd) bool {
-	if cmd == nil {
-		return false
-	}
-	_, next := deliver(m, cmd)
-	return next != nil
-}
-
 // readInput is the messages a bubbletea program makes of the input in, read up
 // to the mouse report that ends it. what names that input when the read fails.
 func readInput(t *testing.T, in io.Reader, what string) []tea.Msg {
