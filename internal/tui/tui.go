@@ -1811,7 +1811,7 @@ func (m Model) targetRows() []targetRow {
 	}
 	p, _ := m.project(v.Project.Name)
 	all := treeRows(v.Targets, p.Targets)
-	for _, ref := range m.attached[v.Project.Name] {
+	for _, ref := range m.core.AttachedRows(m.local, m.attached[v.Project.Name]) {
 		all = append(all, targetRow{attached: ref})
 	}
 	return all

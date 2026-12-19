@@ -1573,9 +1573,11 @@ func (c *Core) surveyAsking(ctx context.Context, projects []Project, ask func(re
 // its host's yet. No linked host is asked, so it costs what the hosts here
 // cost however a host elsewhere answers.
 //
-// It lists no attachment either: a surface lists them from the state Settle
-// returns, which a claim changes between surveys, so a claimed window shows
-// at once and not a refresh later.
+// It lists no attachment as a target either: a surface lists them from the
+// state Settle returns, which a claim changes between surveys, so a claimed
+// window shows at once and not a refresh later (AttachedRows). The agents in
+// the attachments of the state the survey read are listed, as an agent is
+// read in a survey alone.
 //
 // The TUI surveys every refresh, so it logs "survey" as Survey describes,
 // slow at 500 ms (logging.Poll), and with no asked, unanswered or local_ms.
@@ -1596,11 +1598,53 @@ func (c *Core) surveyLocal(ctx context.Context, projects []Project, attachments 
 		logging.Poll("local survey", "survey", start, nil, "projects", len(projects), "hosts", r.Hosts, "instances", len(r.Instances))
 	}()
 	st := c.state()
-	var attached map[revier.ProjectName][]revier.TargetRef
-	if attachments {
-		attached = st.Attached
+	r = c.listed(ctx, projects, st, st.Attached)
+	if !attachments {
+		for i := range r.Views {
+			r.Views[i].Targets = slices.DeleteFunc(r.Views[i].Targets, func(tv revier.TargetView) bool { return tv.Attached })
+		}
 	}
-	return c.listed(ctx, projects, st, attached)
+	return r
+}
+
+// AttachedRows is the attachments of a project as a surface lists them beside
+// the targets of the survey r: one for each, but none for a window whose
+// terminal is attached too, as a full survey lists them.
+func (c *Core) AttachedRows(r Report, attached []revier.TargetRef) []revier.TargetRef {
+	folded := c.terminalWindows(r.Instances, r.Windows, attached)
+	return slices.DeleteFunc(slices.Clone(attached), func(ref revier.TargetRef) bool { return folded[key(ref)] })
+}
+
+// terminalWindows is the attached windows whose terminal is attached too, by
+// key: the two are one row, the terminal's.
+//
+// The window is dropped by the pairing the attachment was recorded with,
+// read from the window's own side: runtimeOf refuses as soon as two
+// terminals answer to one window, and the terminal it names has to be
+// attached too. A window whose terminal cannot be named beyond doubt
+// keeps its row rather than being folded away against a guess. The
+// terminal's side cannot decide it, because a shared title names two
+// windows.
+func (c *Core) terminalWindows(terminals, windows []revier.Instance, attached []revier.TargetRef) map[string]bool {
+	folded := map[string]bool{}
+	if c.Window == nil {
+		return folded
+	}
+	held := map[string]bool{}
+	for _, ref := range attached {
+		held[key(ref)] = true
+	}
+	for _, ref := range attached {
+		if ref.Host != c.Window.Name() {
+			continue
+		}
+		if inst, ok := instanceIn(windows, ref); ok {
+			if rt, ok := c.runtimeOf(terminals, inst); ok && held[key(rt.Ref)] {
+				folded[key(ref)] = true
+			}
+		}
+	}
+	return folded
 }
 
 // Lay returns the report with what the linked hosts said laid over their
@@ -2124,32 +2168,7 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 	// inside it, and is one row here: the terminal's, the
 	// side that holds the panels, so the agents of the row and the close that
 	// ends them are the same instance's.
-	//
-	// The window is dropped by the pairing the attachment was recorded with,
-	// read from the window's own side: runtimeOf refuses as soon as two
-	// terminals answer to one window, and the terminal it names has to be
-	// attached too. A window whose terminal cannot be named beyond doubt
-	// keeps its row rather than being folded away against a guess. The
-	// terminal's side cannot decide it, because a shared title names two
-	// windows.
-	held := map[string]bool{}
-	for _, ref := range attached {
-		held[key(ref)] = true
-	}
-	var terminals []revier.Instance
-	if c.Runtime != nil {
-		terminals = snap[c.Runtime.Name()]
-	}
-	window := map[string]bool{}
-	for _, ref := range attached {
-		inst, ok := byRef(snap, ref)
-		if !ok || c.Window == nil || ref.Host != c.Window.Name() {
-			continue
-		}
-		if rt, ok := c.runtimeOf(terminals, inst); ok && held[key(rt.Ref)] {
-			window[key(ref)] = true
-		}
-	}
+	window := c.terminalWindows(snap[nameOf(c.Runtime)], snap[nameOf(c.Window)], attached)
 	// An attachment is probed for a link too: it is a
 	// terminal of this machine, and taking the host's word as the project's
 	// whole answer ended an agent in it unasked. An agent both sides report
