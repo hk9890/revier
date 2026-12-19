@@ -78,7 +78,8 @@ func TestAForcedRunSaysWhatItSwitchedOff(t *testing.T) {
 		"created, to-editor-window switched off",
 		"created, to-session-terminal switched off",
 		"keys: 4 of 4 installed",
-		"revier setup uninstall",
+		"`revier setup uninstall` removes revier's shortcuts, and does not give back what --force took.",
+		"Add a shortcut that was switched off again where you made it.",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not say %q:\n%s", want, out)
@@ -86,6 +87,19 @@ func TestAForcedRunSaysWhatItSwitchedOff(t *testing.T) {
 	}
 	if strings.Contains(out, "--force takes") {
 		t.Errorf("it still offers --force after a forced run:\n%s", out)
+	}
+	if strings.Contains(out, "undo line") {
+		t.Errorf("it names an undo line and printed none:\n%s", out)
+	}
+}
+
+// With every key free, nothing was taken, so there is nothing an uninstall
+// does not give back.
+func TestAnInstallThatTookNothingSaysOnlyThatUninstallRemovesIt(t *testing.T) {
+	p := core.KeyPlan{Steps: []core.KeyStep{{Chord: "ctrl+shift+i", Target: "agent", Action: core.KeyCreate, Own: core.KeyCreate, Done: true}}}
+	out := plan(p, "install", false, false)
+	if !strings.Contains(out, "`revier setup uninstall` removes them.") || strings.Contains(out, "give back") {
+		t.Errorf("output:\n%s", out)
 	}
 }
 
@@ -130,7 +144,7 @@ func TestClearingADesktopDefaultPrintsItsUndo(t *testing.T) {
 		Undo:   undo, Done: true,
 	}}}
 	out := plan(p, "install", false, true)
-	if !strings.Contains(out, "undo: "+undo) {
+	if !strings.Contains(out, "undo: "+undo) || !strings.Contains(out, "An undo line above gives a key of the desktop back.") {
 		t.Errorf("the undo is not printed:\n%s", out)
 	}
 }
