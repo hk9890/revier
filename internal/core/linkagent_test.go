@@ -79,6 +79,26 @@ func (activityProbe) Inspect(context.Context, revier.Panel) (revier.AgentState, 
 }
 func (activityProbe) Activity(title string) string { return title }
 
+// composerProbe is activityProbe whose harness draws an input.
+type composerProbe struct{ activityProbe }
+
+func (composerProbe) HoldsDraft(screen string) bool { return screen == "❯ ok can" }
+
+// The panel of a link's agent runs an ssh, which no probe claims, so its
+// composer is read by the probe of the harness the host reports.
+func TestAPromptForALinksAgentIsRefusedOverADraft(t *testing.T) {
+	c, rt, _, _ := linked(t, hostAgent("box.4242", revier.StatusIdle))
+	c.Probes = []revier.AgentProbe{composerProbe{}}
+	rt.Screens = map[revier.PanelID]string{"9": "❯ ok can"}
+	a, err := c.Agent(t.Context(), linkProject(t), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Prompt(t.Context(), a, "run the tests", time.Millisecond); !errors.Is(err, core.ErrComposerBusy) || len(rt.Sent) != 0 {
+		t.Errorf("err = %v, sent %+v; want ErrComposerBusy and nothing sent", err, rt.Sent)
+	}
+}
+
 // A prompt for a link's agent is typed into the panel here. Whether it may be
 // is judged from the state the host reports, and the turn it starts is seen
 // by asking the host again.

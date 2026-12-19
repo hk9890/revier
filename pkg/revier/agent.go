@@ -521,3 +521,16 @@ type Holder interface {
 type Steerable interface {
 	ReadsPromptWhileWorking() bool
 }
+
+// Composer is an optional capability of an AgentProbe, detected by type
+// assertion. A probe that implements it finds, on the screen of a panel as
+// Runtime.ReadPanel gives it, text the user typed into the harness's input
+// and has not sent. A prompt to such an agent is refused: typed after that
+// text, both would go out as one message. An agent whose probe is no Composer
+// is prompted without the check.
+type Composer interface {
+	// HoldsDraft reports whether the input holds unsent text. It is false
+	// where the screen does not tell: no input is on it, or it has no
+	// colours, so a hint the harness draws in the input reads as typed text.
+	HoldsDraft(screen string) bool
+}

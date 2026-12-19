@@ -82,6 +82,7 @@ doctor` says why), `?` its host did not answer.
 | `5` | `revier each`: the command failed in at least one project. |
 | `6` | `revier assist`: `claude` is not on `PATH`. |
 | `7` | `revier agent prompt`: the text was delivered, but the agent was still at rest (`idle`, `done` or `error`) when revier stopped watching. Check the panel before you prompt again. |
+| `8` | `revier agent prompt`: nothing was typed, because the agent's input holds text you typed and did not send. Prompt again once you sent or deleted it. |
 | other | `revier run` passes on the action's own exit status. |
 
 ## Environment variables

@@ -98,6 +98,9 @@ run `hc server restart --fresh` from a terminal outside tmux to replace it.
 - A program that writes a lot of output at once lags in its window.
 - The TUI and `revier agent read --screen` show the screen without its
   colours and without the lines above it.
+- `revier agent prompt` and `revier pause` cannot see text you typed in
+  Claude Code and did not send: without colours it looks like a hint. Their
+  text goes out together with yours.
 - A close gives a program about a second to save before hc kills it.
 - hc does not bring a program back after a reboot. Run
   `revier session restore` to open the workspaces again.

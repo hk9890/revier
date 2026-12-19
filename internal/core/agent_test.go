@@ -293,6 +293,54 @@ func TestPromptTypesSubmitsAndWaitsForTheTurn(t *testing.T) {
 	}
 }
 
+// A prompt reads the composer of the agent's panel before it types. Text the
+// user typed there and has not sent refuses the prompt, with nothing typed; an
+// empty composer under sent prompts does not.
+func TestPromptRefusesAComposerThatHoldsADraft(t *testing.T) {
+	for name, tc := range map[string]struct {
+		screen string
+		want   error
+		sent   int
+	}{
+		"draft":                 {"❯ run the tests\n● ok\n❯ ok can", core.ErrComposerBusy, 0},
+		"empty under a history": {"❯ run the tests\n● ok\n❯ ", nil, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, rt := agentCore(shellPanel("1"), agentPanel("2", "idle"))
+			c.Probes = []revier.AgentProbe{hosttest.ComposerProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}}}
+			rt.Screens = map[revier.PanelID]string{"2": tc.screen}
+			rt.OnSend = func(panel revier.PanelID, _ string) { rt.Retitle(panel, "busy") }
+			a, err := c.Agent(t.Context(), prepared(t, project()), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, tc.want) {
+				t.Errorf("err = %v, want %v", err, tc.want)
+			}
+			if len(rt.Sent) != tc.sent {
+				t.Errorf("sent = %+v, want %d", rt.Sent, tc.sent)
+			}
+			if want := []hosttest.ScreenRead{{Panel: "2"}}; !slices.Equal(rt.ScreenReads, want) {
+				t.Errorf("read = %+v, want %+v: the screen of the agent's panel, once", rt.ScreenReads, want)
+			}
+		})
+	}
+}
+
+// A composer that cannot be read may hold a draft, so nothing is typed.
+func TestPromptTypesNothingWhereTheComposerCannotBeRead(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "idle"))
+	c.Probes = []revier.AgentProbe{hosttest.ComposerProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}}}
+	rt.ScreenErr = errors.New("no answer")
+	a, err := c.Agent(t.Context(), prepared(t, project()), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, rt.ScreenErr) || len(rt.Sent) != 0 {
+		t.Errorf("err = %v, sent %+v; want the failed read and nothing sent", err, rt.Sent)
+	}
+}
+
 // An idle agent that never starts is reported, not waited on forever.
 func TestPromptReportsAnAgentThatStaysIdle(t *testing.T) {
 	c, _ := agentCore(agentPanel("1", "idle"))

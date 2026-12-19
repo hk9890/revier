@@ -1,0 +1,30 @@
+
+[m[38:2:215:119:87m ▐[48:2:0:0:0m▛███▛█[39;49m   [22;1mClaude Code[22m [38:2:168:168:168mv2.1.353
+[m[38:2:215:119:87m▝▜[48:2:0:0:0m█████[49m█▀[39m  [38:2:168:168:168mOpus 5.5 · API Usage Billing
+[m[38:2:215:119:87m ▝▝   ▝▝ [39m  [38:2:168:168:168m~/t
+
+[m[38:2:215:119:87m▎[39m [22;1mAuto mode is now Claude Code's default permission mode.
+[m[38:2:215:119:87m▎[39m [38:2:168:168:168mAuto mode lets Claude handle permission prompts automatically. Claude checks each tool call for 
+[m[38:2:215:119:87m▎[39m [38:2:168:168:168mrisky actions and prompt injection before executing, runs the ones it assesses as lower-risk, and 
+[m[38:2:215:119:87m▎[39m [38:2:168:168:168mblocks the rest.
+[m[38:2:215:119:87m▎[39m ]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\[38:2:168:168:168mhttps://code.claude.com/docs/en/permission-modes]8;;\
+
+[m[38:2:168:168:168;48:2:50:50:50m❯ [38:2:255:255:255mhello there[39m                                                                                       
+
+[m[38:2:168:168:168;48:2:50:50:50m❯ queued one[39m                                                                                        
+[m[38:2:168:168:168m  ⎿  Queued · ctrl+enter to send now
+
+
+
+
+
+
+
+
+[m[38:2:255:107:128m✻[39m [38:2:255:107:128mConnection refused — a firewall or proxy may be blocking it (ECONNREFUSED)[38:2:168:168:168m · retrying in 1s · 
+[m  [38:2:168:168:168mattempt 3/10
+[m                                                                                [38:2:168:168:168m◐ medium · /effort
+[m[38:2:136:136:136m────────────────────────────────────────────────────────────────────────────────────────────────────
+[m[38:2:168:168:168m❯ [39mdraft[7m 
+[m[38:2:136:136:136m────────────────────────────────────────────────────────────────────────────────────────────────────
+[m  [38:2:255:193:7m⏵⏵ auto mode on[38:2:168:168:168m (shift+tab to cycle)

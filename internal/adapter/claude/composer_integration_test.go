@@ -1,0 +1,77 @@
+//go:build integration
+
+package claude_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/hk9890/revier/internal/adapter/claude"
+)
+
+// screen is what `kitten @ get-text --ansi` of kitty 0.51.1 printed of Claude
+// Code 2.1.353 in one state of its composer.
+func screen(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "composer-2.1.353", name+".ansi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// A hint Claude Code draws in an empty composer is no draft, and neither is a
+// sent prompt above it; a single character under the cursor is one.
+func TestHoldsDraftOnARecordedScreen(t *testing.T) {
+	for name, want := range map[string]bool{
+		"empty":               false,
+		"empty-unfocused":     false,
+		"empty-under-history": false,
+		"hint":                false,
+		"hint-unfocused":      false,
+		"typed":               true,
+		"cursor-on-first":     true,
+		"one-character":       true,
+		"two-lines":           true,
+		"slash-command":       true,
+		"shell-mode":          true,
+		"draft-while-working": true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := (&claude.Probe{}).HoldsDraft(screen(t, name)); got != want {
+				t.Errorf("HoldsDraft = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// Where the screen does not tell, there is no draft: hc reads the screen
+// without its colours, where a hint reads as typed text, and a panel can show
+// no composer at all.
+func TestHoldsDraftWhereTheScreenDoesNotTell(t *testing.T) {
+	typed := screen(t, "typed")
+	for name, s := range map[string]string{
+		"nothing":            "",
+		"no colours":         ansi.Strip(typed),
+		"no rules":           strings.ReplaceAll(typed, "─", ""),
+		"another prompt":     strings.ReplaceAll(typed, "❯", ">"),
+		"rules side by side": "\x1b[m────\n\x1b[m────\n",
+	} {
+		if (&claude.Probe{}).HoldsDraft(s) {
+			t.Errorf("%s: HoldsDraft = true, want false", name)
+		}
+	}
+}
+
+// A line of a draft that looks like a rule does not end the composer: typed
+// lines are indented.
+func TestHoldsDraftOfADraftWithARuleInIt(t *testing.T) {
+	s := strings.Replace(screen(t, "two-lines"), "  second", "  ──────", 1)
+	if !(&claude.Probe{}).HoldsDraft(s) {
+		t.Error("HoldsDraft = false, want true")
+	}
+}

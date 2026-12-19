@@ -282,6 +282,10 @@ restart the agent or prompt it yourself.
   message while it works: stop it yourself. An agent that stopped working
   since revier last looked is skipped too, and is no failure.
 
+A working agent whose input holds text you typed and did not send gets no
+message either: its row shows the error, and it works on. Send or delete the
+text, then pause it again.
+
 The agents of a project on another machine are left alone, and get no row.
 
 In the TUI, alt+p pauses what the cursor is on: the agent of an agent row,
