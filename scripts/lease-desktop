@@ -1,10 +1,10 @@
 #!/bin/sh
 # Turns a werft lease of ubuntu-26-04 into a desktop revier can drive: GNOME
-# logs in by itself; kitty, jq, hyperfine, GNOME Text Editor, the JetBrainsMono
-# Nerd Font, wctl and hc at the version CI pins are installed; ./bin/revier is
-# on PATH and its desktop keys are claimed, also where GNOME holds them. Leaves
-# ~/session.sh in the lease: source it in each ssh command that reaches the
-# desktop.
+# logs in by itself; jq, hyperfine, GNOME Text Editor, the JetBrainsMono Nerd
+# Font, kitty and wctl at the versions below, and hc at the version CI pins are
+# installed; ./bin/revier is on PATH and its desktop keys are claimed, also
+# where GNOME holds them. Leaves ~/session.sh in the lease: source it in each
+# ssh command that reaches the desktop.
 set -eu
 
 id="${1:?usage: scripts/lease-desktop <lease-id>}"
@@ -16,10 +16,13 @@ trap 'ssh -F "$cfg" -o ControlPath="$work/ssh" -O exit "$id" 2>/dev/null; rm -rf
 guest() { ssh -F "$cfg" -o ControlMaster=auto -o ControlPath="$work/ssh" -o ControlPersist=60 "$id" "$@"; }
 hc_version=$(sed -n 's/^ *HC_VERSION: //p' .github/workflows/ci.yml)
 hc_sha256=$(sed -n 's/^ *HC_SHA256: //p' .github/workflows/ci.yml)
-wctl_version=v23
+kitty_version=0.51.1
+kitty_sha256=d309be978f017dbdcccae175d281092fefe7c8bc64478fa620581604ab0b53c0
+wctl_version=v30
 ext=window-control@carlo9890.github.io
 
-guest 'sudo -n apt-get -o DPkg::Lock::Timeout=300 -qq update && sudo -n DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 -qq install -y kitty jq gnome-text-editor hyperfine curl unzip >/dev/null'
+guest 'sudo -n apt-get -o DPkg::Lock::Timeout=300 -qq update && sudo -n DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 -qq install -y jq gnome-text-editor hyperfine curl unzip xz-utils >/dev/null'
+guest "curl -fsSL -o /tmp/kitty.txz https://github.com/kovidgoyal/kitty/releases/download/v$kitty_version/kitty-$kitty_version-x86_64.txz && echo '$kitty_sha256  /tmp/kitty.txz' | sha256sum -c --quiet - && rm -rf ~/.local/kitty.app && mkdir -p ~/.local/bin ~/.local/kitty.app && tar -xJf /tmp/kitty.txz -C ~/.local/kitty.app && ln -sf ../kitty.app/bin/kitty ../kitty.app/bin/kitten ~/.local/bin/"
 guest "mkdir -p ~/.local/bin && curl -fsSL -o /tmp/hc.tar.gz https://releases.herdr.dev/core/$hc_version/herdr-core-linux-x86_64.tar.gz && echo '$hc_sha256  /tmp/hc.tar.gz' | sha256sum -c --quiet - && tar -xzf /tmp/hc.tar.gz -C ~/.local/bin herdr-core && ln -sf herdr-core ~/.local/bin/hc"
 guest 'f=/etc/gdm3/custom.conf; sudo -n sed -i "/^AutomaticLogin/d" $f && if grep -q "^\[daemon\]" $f; then sudo -n sed -i "/^\[daemon\]/a AutomaticLoginEnable=true\nAutomaticLogin=$USER" $f; else printf "[daemon]\nAutomaticLoginEnable=true\nAutomaticLogin=%s\n" "$USER" | sudo -n tee -a $f >/dev/null; fi'
 guest 'cat > ~/session.sh' <<'E'

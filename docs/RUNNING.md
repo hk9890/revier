@@ -342,8 +342,9 @@ revier shutdown --force                           # the terminals end, and their
 ```
 
 To drive save and restore across a real reboot, run the first block, reboot
-with `ssh -F <ssh_config> <lease-id> 'sudo -n systemctl reboot'`, wait for ssh
-as the werft skill says, then run the second:
+with
+`ssh -F <ssh_config> <lease-id> 'sudo -n systemctl reboot --check-inhibitors=no'`,
+wait for ssh as the werft skill says, then run the second:
 
 ```bash
 . ./session.sh
