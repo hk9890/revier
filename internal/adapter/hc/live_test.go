@@ -281,7 +281,7 @@ eval exec env -i ` + strings.Join(manager, " ") + ` REVIER_HC_MANAGER=yes $env $
 		t.Fatalf("systemd-run never ran: %v", err)
 	}
 	log := filepath.Join(os.Getenv("REVIER_STATE_HOME"), "hc-server-start.log")
-	want := "--user --quiet --collect --unit=" + hc.CoreUnit(h.Socket) + " --property=Type=forking --property=StandardOutput=null" +
+	want := "--user --quiet --collect --unit=" + hc.CoreUnit(h.Socket) + " --property=OOMPolicy=continue --property=Type=forking --property=StandardOutput=null" +
 		" --property=StandardError=append:" + log + " --setenv=HC_SOCKET=" + h.Socket + " --setenv=HC_SESSION=rv -- " + bin + " server start\n"
 	if string(called) != want {
 		t.Errorf("systemd-run %q, want %q", called, want)
