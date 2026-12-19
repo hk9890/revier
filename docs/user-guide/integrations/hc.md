@@ -54,9 +54,10 @@ runtime does not read hc's terminals.
 - `revier agent new --no-focus` adds the tab to the window that shows the
   workspace, and opens no window where none shows it.
 - An agent is `done` or `error` until you look at its kitty window, as on
-  kitty. An agent that no window shows, as without a view, keeps that state
-  until its next turn. A window that opens again can show the state again,
-  until you leave the window and come back.
+  kitty. Only that window knows you looked. An agent with no window, as
+  without a view or after you close the window, shows the state until its
+  next turn, or until you look at it in a new window. If it does not change
+  when the window opens, leave the window and come back.
 - In a kitty OS window that shows no workspace, the shell key opens a plain kitty
   tab, as `outside = "tab"` says. revier does not list it, and it ends with
   kitty.

@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
 	"github.com/hk9890/revier/internal/testenv"
@@ -378,7 +379,8 @@ func TestShowKeepsATabWhoseFirstWindowActionFailed(t *testing.T) {
 
 // The view says which records each of its windows still keeps of the panel it
 // attaches: an empty list for one that dropped them, and no entry for a window
-// of a kitty too old to keep any, nor for a window of the user's. It is one
+// opened so late that its attach may not have passed the records on, nor for a
+// window of the user's. It is one
 // listing per kitty, whatever the panels.
 func TestKeptRecordsAreTheWindowsOwn(t *testing.T) {
 	window := func(raw, panel, status string) string {
@@ -390,6 +392,7 @@ func TestKeptRecordsAreTheWindowsOwn(t *testing.T) {
 	}
 	v, rec := viewOn(t, editedListing(t, func(raw string) string {
 		raw = window(raw, "t1", `[]`)
+		raw = window(raw, "t3", `[], "created_at": `+strconv.FormatInt(time.Now().Add(time.Hour).UnixNano(), 10))
 		raw = window(raw, "t2", `[{"id": "", "state": "done", "kind": null, "progress": null, "app": "claude-code", "title": "", "msg": ""}]`)
 		return strings.ReplaceAll(raw, `"user_vars": {},`, `"program_status": [], "user_vars": {},`)
 	}))
@@ -407,5 +410,13 @@ func TestKeptRecordsAreTheWindowsOwn(t *testing.T) {
 	}
 	if n := len(rec.all()); n != 1 {
 		t.Errorf("%d calls, want one listing of the one workspace kitty", n)
+	}
+}
+
+// A kitty before 0.50 lists no records, so nothing says what was seen there.
+func TestAKittyThatKeepsNoRecordsGivesNoEntry(t *testing.T) {
+	v, _ := viewOn(t, "testdata/ls-hc-view.json")
+	if got, err := v.KeptRecords(t.Context()); err != nil || len(got) != 0 {
+		t.Errorf("kept = %+v, %v; want none", got, err)
 	}
 }

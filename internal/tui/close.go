@@ -82,12 +82,12 @@ func (m Model) askClose() (tea.Model, tea.Cmd) {
 }
 
 // agentClose is the close of an agent row's agent. asks is alt+q's, which
-// always asks. The confirm offers to pause the agent first only where it has
-// an address to pause by.
+// always asks. The confirm offers to pause the agent first only where it runs
+// on this machine.
 func agentClose(it agentItem, asks bool) closePlannedMsg {
 	a := it.agent
 	asked := closePlannedMsg{project: it.project.Name, row: core.CloseRow{Agent: a.Ref, Panel: a.Panel}, label: agentLabel(it), agent: asks}
-	if it.project.Remote == nil && a.Target != "" {
+	if it.project.Remote == nil {
 		scope := agentPause(it)
 		asked.pauses = &scope
 	}

@@ -306,3 +306,29 @@ func TestAWaitReadsASeenRecordAsAtRest(t *testing.T) {
 		t.Errorf("wait = %+v, %v; want idle", got, err)
 	}
 }
+
+// hangingView is a view that does not answer before its caller gives up.
+type hangingView struct{ *hosttest.FakeView }
+
+func (v hangingView) KeptRecords(ctx context.Context) ([]revier.KeptRecords, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// A view that hangs costs a survey a moment and the answer to what was seen,
+// not its agents: they are read after it, on time that is left.
+func TestAViewThatHangsCostsNoAgentItsState(t *testing.T) {
+	rt := hosttest.NewRuntime("hc")
+	rt.Add("session:demo", "", agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "done", App: "codex"})))
+	status := programstatus.New(nil)
+	c := &core.Core{Runtime: rt, View: hangingView{hosttest.NewView("kitty")}, Probes: []revier.AgentProbe{status, status.AtRest()}, StatusProbe: status}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	agents := c.Survey(ctx, []core.Project{demo()}).Views[0].Agents
+	if ctx.Err() != nil {
+		t.Fatal("the view used up the time of the survey")
+	}
+	if len(agents) != 1 || agents[0].State.Status != revier.StatusDone {
+		t.Errorf("agents = %+v, want one done", agents)
+	}
+}

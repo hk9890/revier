@@ -49,6 +49,10 @@ func TestHoldsDraftOnARecordedScreen(t *testing.T) {
 		"cut-off-scrolled":          true,
 		"empty-small-panel":         false,
 		"menu-small-panel":          false,
+		"scrolled-named":            true,
+		"cut-off-scrolled-named":    true,
+		"history-search":            true,
+		"empty-with-help":           false,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := (&claude.Probe{}).HoldsDraft(screen(t, name)); got != want {
@@ -72,6 +76,19 @@ func TestHoldsDraftWhereTheScreenDoesNotTell(t *testing.T) {
 	} {
 		if (&claude.Probe{}).HoldsDraft(s) {
 			t.Errorf("%s: HoldsDraft = true, want false", name)
+		}
+	}
+}
+
+// What stands under the composer is no part of it, whatever it looks like: a
+// status line of the user's can start as a composer, or as a rule.
+func TestHoldsDraftPastAStatusLineUnderTheComposer(t *testing.T) {
+	for _, line := range []string{"❯ main", "\x1b[2m❯ main\x1b[m", "! main", "── main ──"} {
+		for name, want := range map[string]bool{"empty": false, "typed": true, "two-lines": true, "scrolled": true} {
+			s := strings.TrimRight(screen(t, name), "\n") + "\n" + line + "\n"
+			if got := (&claude.Probe{}).HoldsDraft(s); got != want {
+				t.Errorf("%s over %q: HoldsDraft = %v, want %v", name, line, got, want)
+			}
 		}
 	}
 }

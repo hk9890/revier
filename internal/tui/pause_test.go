@@ -11,8 +11,10 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // alt+p opens the confirm for the scope of where it is pressed, and types
@@ -248,5 +250,36 @@ func TestANarrowPauseConfirmScrolls(t *testing.T) {
 	m, _ = press(m, "pgdown")
 	if got := strings.Join(rows(m), "\n"); got == top {
 		t.Errorf("rows = %q after pgdown, want them scrolled", got)
+	}
+}
+
+// An agent in a terminal attached by hand has no address, and alt+p on its row
+// asks that agent alone to stop.
+func TestPauseOnAnAttachedAgentAsksIt(t *testing.T) {
+	rt, l, projects := pauseSurface(t)
+	term := rt.AddInstance(revier.Instance{Title: "mine", Panels: []revier.Panel{{ID: "9", Kind: revier.PanelTool, Title: "agent busy", Command: []string{"agent"}, PID: 90}}})
+	l.Update(func(st *state.State) bool {
+		st.Attached = map[revier.ProjectName][]revier.TargetRef{"demo": {term}}
+		return true
+	})
+	m := resize(refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil), 200, 40)
+	m, _ = press(m, "tab")
+	m, _ = press(m, "down")
+	m, _ = press(m, "alt+p")
+	m, cmd := press(m, "enter")
+	if cmd == nil {
+		t.Fatalf("enter asked no agent:\n%s", screen(m))
+	}
+	m = run(m, cmd)
+	if f := footer(m); !strings.Contains(f, "asked 1 agent to stop") {
+		t.Errorf("footer = %q, want one agent asked", f)
+	}
+	for _, s := range rt.Sent {
+		if s.Panel != "9" {
+			t.Errorf("typed into panel %s, want the attached agent's 9 alone", s.Panel)
+		}
+	}
+	if len(rt.Sent) == 0 {
+		t.Error("nothing was typed into the attached agent")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/pkg/revier"
@@ -27,13 +28,14 @@ func (c *Core) unseen(ctx context.Context, snap snapshot) snapshot {
 // of, and no longer keeps (revier.RecordKeeper). A runtime that draws nothing,
 // as hc, keeps the record until the program sends the next one, so without
 // this an agent that finished would wait for the person after they looked at
-// it. An agent no window shows keeps its record: nobody has seen it.
+// it. Only a window that is open can say so: once it closes, the record of an
+// agent that was seen counts again, until the agent's next turn.
 //
 // The view is asked only when some panel holds such a record, and after the
 // runtime listed, so a record that arrives between the two is not read as
-// seen. A view that fails costs nothing but this: the records stay as the
-// runtime lists them. The instances are the runtime's, so a panel that loses
-// a record is a copy.
+// seen. A view that fails, or does not answer within keptWait, costs nothing
+// but this: the records stay as the runtime lists them. The instances are the
+// runtime's, so a panel that loses a record is a copy.
 func (c *Core) withoutSeen(ctx context.Context, instances []revier.Instance) []revier.Instance {
 	keeper, ok := c.View.(revier.RecordKeeper)
 	if !ok || !slices.ContainsFunc(instances, func(in revier.Instance) bool {
@@ -41,7 +43,9 @@ func (c *Core) withoutSeen(ctx context.Context, instances []revier.Instance) []r
 	}) {
 		return instances
 	}
-	kept, err := keeper.KeptRecords(ctx)
+	asking, stop := context.WithTimeout(ctx, keptWait)
+	defer stop()
+	kept, err := keeper.KeptRecords(asking)
 	// Logs "kept records" at Warn with view and err when the view could not
 	// say which records it keeps, once per cause, and "kept records:
 	// recovered" at the first read that succeeds after it.
@@ -75,6 +79,10 @@ func (c *Core) withoutSeen(ctx context.Context, instances []revier.Instance) []r
 	}
 	return out
 }
+
+// keptWait bounds the question to the view. It comes before the agents are
+// read, so a kitty that hangs must not use up the time of the survey.
+const keptWait = time.Second
 
 // dropsOnceSeen reports a record that waits only to be seen: the work it
 // tells of is over. A blocked one waits for an answer, and stays until it has
