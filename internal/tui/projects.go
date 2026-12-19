@@ -70,8 +70,8 @@ type tableRow interface {
 	rowLinked() bool
 	rowUnsurveyed() bool
 	// rowHeld reports the project open, which decides the row's mark. A
-	// project here is held by an attachment the survey was not asked about
-	// too; a host's project in the remote screen is held by what the host said
+	// project here is held by an attachment too, which the survey
+	// lists no row of; a host's project in the remote screen is held by what the host said
 	// and nothing of this machine's.
 	rowHeld() bool
 	// rowBuiltin reports the project revier builds in, which takes the

@@ -1626,10 +1626,10 @@ func (c *Core) AttachedRows(r Report, attached []revier.TargetRef) []revier.Targ
 // terminal's side cannot decide it, because a shared title names two
 // windows.
 func (c *Core) terminalWindows(terminals, windows []revier.Instance, attached []revier.TargetRef) map[string]bool {
-	folded := map[string]bool{}
-	if c.Window == nil {
-		return folded
+	if c.Window == nil || len(attached) == 0 {
+		return nil
 	}
+	folded := map[string]bool{}
 	held := map[string]bool{}
 	for _, ref := range attached {
 		held[key(ref)] = true

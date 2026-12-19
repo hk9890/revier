@@ -1790,8 +1790,8 @@ func (m Model) agentsOnPage(dir int) int {
 
 // heldHere reports anything on this machine holding the project, as every surface
 // over this machine's projects draws it. It is ProjectView.Held plus the
-// instances attached by hand: the survey is asked with no attachments,
-// because the surface reads those from state, where a claim writes one
+// instances attached by hand: the survey lists their agents and no row of
+// them, because the surface reads the rows from state, where a claim writes one
 // between surveys so a claimed window shows at once rather than a refresh
 // later.
 func (m *Model) heldHere(v revier.ProjectView) bool {
