@@ -40,6 +40,15 @@ func TestHoldsDraftOnARecordedScreen(t *testing.T) {
 		"slash-command":       true,
 		"shell-mode":          true,
 		"draft-while-working": true,
+		// A panel of few lines: the draft scrolls in the composer, or the
+		// composer runs past the end of the screen.
+		"scrolled":                  true,
+		"scrolled-cursor-on-first":  true,
+		"scrolled-cursor-in-middle": true,
+		"cut-off":                   true,
+		"cut-off-scrolled":          true,
+		"empty-small-panel":         false,
+		"menu-small-panel":          false,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := (&claude.Probe{}).HoldsDraft(screen(t, name)); got != want {
