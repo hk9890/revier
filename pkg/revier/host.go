@@ -273,6 +273,29 @@ type FocusRecaller interface {
 	LastFocused(ctx context.Context, ref TargetRef) []PanelID
 }
 
+// RecordKeeper is an optional capability of a View, detected by type
+// assertion. A view that keeps the status records of the programs it shows
+// (ProgramStatus) drops one the person has seen, as kitty drops a done record
+// once its window gets the focus, while a runtime that draws nothing keeps
+// every record as it was sent. KeptRecords is what the view still keeps, so
+// the core can tell a finished agent that was seen from one that was not. A
+// view that is the runtime needs none: its panels carry what it keeps.
+type RecordKeeper interface {
+	// KeptRecords lists every runtime panel a window of the view shows and
+	// keeps records for, one entry per window, at a cost that does not grow
+	// with the panels. A panel no window shows, and one of a view too old to
+	// keep records, has no entry: nothing says whether it was seen.
+	KeptRecords(ctx context.Context) ([]KeptRecords, error)
+}
+
+// KeptRecords is the records one window of a view keeps of the runtime panel
+// it shows, empty when it keeps none of them any more.
+type KeptRecords struct {
+	Ref     TargetRef
+	Panel   PanelID
+	Records []ProgramStatus
+}
+
 // BesideOpener is an optional capability of a View, detected by type
 // assertion. OpenBeside opens a tab of the view's own beside the window
 // panel, a view's id that no runtime instance holds, running spec, which is

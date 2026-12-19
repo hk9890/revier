@@ -1663,6 +1663,7 @@ func (c *Core) Unsurveyed(projects []Project) []revier.ProjectView {
 // the attachments the caller takes of it.
 func (c *Core) listed(ctx context.Context, projects []Project, st *state.State, attached map[revier.ProjectName][]revier.TargetRef) Report {
 	snap, failed := c.listing(ctx)
+	snap = c.unseen(ctx, snap)
 	bound := st.Bound
 	r := Report{Views: make([]revier.ProjectView, 0, len(projects)), tags: c.tags(snap), places: map[revier.ProjectName]places{}, before: st}
 	if len(failed) > 0 {

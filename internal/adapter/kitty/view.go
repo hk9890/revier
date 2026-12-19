@@ -129,6 +129,37 @@ func (v *View) windowsOf(ctx context.Context, ref revier.TargetRef) (found shown
 	return found, failed
 }
 
+// KeptRecords lists the OSC 7501 records each window of the workspace kitties
+// keeps of the runtime panel it attaches: the runtime's attach passes the
+// reports on, and kitty drops a done record once the window gets the focus. A
+// kitty before 0.50 keeps none and says so by leaving the field out, and a
+// kitty that does not answer shows nothing; neither gives an entry.
+func (v *View) KeptRecords(ctx context.Context) ([]revier.KeptRecords, error) {
+	var out []revier.KeptRecords
+	var failed error
+	for _, socket := range v.workspaces() {
+		windows, err := v.kitty.ls(ctx, socket)
+		if err != nil {
+			failed = errors.Join(failed, err)
+			continue
+		}
+		for _, w := range windows {
+			for _, t := range w.Tabs {
+				for _, win := range t.Windows {
+					ref, panel := win.UserVars[viewInstanceVar], win.UserVars[viewPanelVar]
+					if ref == "" || panel == "" || win.Status == nil {
+						continue
+					}
+					out = append(out, revier.KeptRecords{
+						Ref: revier.TargetRef{Host: v.Runtime.Name(), ID: ref}, Panel: revier.PanelID(panel), Records: programStatusOf(win.Status),
+					})
+				}
+			}
+		}
+	}
+	return out, failed
+}
+
 // workspaces is the sockets of the workspace kitties: the one kitty the view
 // opens its windows in, and any that ran before it.
 func (v *View) workspaces() []string {

@@ -64,7 +64,9 @@ same realization's match finds.
   which instances it shows. Every call takes and returns the runtime's refs
   and panel ids, so the core never holds an id of the view's own. It
   says whether its windows are OS windows the window host lists. It
-  closes windows, never programs.
+  closes windows, never programs. A view of another runtime can also say which
+  status records its windows still keep: a record of finished work that its
+  window dropped was seen, which a runtime that draws nothing cannot know.
 - **Window host** lists, opens and raises OS windows, and reports the one with
   the focus. The terminal's split leaves it as it was.
 
