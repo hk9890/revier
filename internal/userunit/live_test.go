@@ -21,12 +21,13 @@ import (
 )
 
 // A unit starts through systemd-run, with its properties and its environment,
-// as one service, so two starts at once start one program. A start that
+// and with the policy that keeps it running when the OOM killer ends one of its
+// processes, as one service, so two starts at once start one program. A start that
 // fails because that service runs already, or is starting, starts nothing
 // more. Where there is no systemd-run, or it fails otherwise, the detached
 // start runs.
 func TestAUnitStartsThroughTheServiceManager(t *testing.T) {
-	const service = "systemd-run --user --quiet --collect --unit=revier-x --property=Type=forking --setenv=A=b -- /bin/prog --flag"
+	const service = "systemd-run --user --quiet --collect --unit=revier-x --property=OOMPolicy=continue --property=Type=forking --setenv=A=b -- /bin/prog --flag"
 	const active = "systemctl --user is-active revier-x"
 	const detached = "detached"
 	for _, tc := range []struct {
