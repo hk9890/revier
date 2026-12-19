@@ -108,6 +108,9 @@ usage:
                                 write all of it; --force takes a key something
                                 else holds; -n prints the plan and changes
                                 nothing
+  revier setup refresh [-n] [--json]
+                                rewrite the panel button's files where an
+                                upgrade made them stale, and nothing else
   revier setup uninstall [-n] [--json]
                                 remove what revier wrote
   revier agent wait <agent> --until <status> [--timeout <seconds>] [--json]
@@ -209,12 +212,12 @@ flags:
 // --picker`, which a desktop key runs, opens the popup instead.
 const exitNoProject = 3
 
-// exitSetupIncomplete is returned when `revier setup install` or `uninstall`
-// ran and the machine is not fully what was asked for: something was held
-// back for want of --force, or refused, or install skipped a part the machine
-// does not have. Every reason is already printed against the part it belongs
-// to, so this status carries no message of its own. A part that
-// failed exits 1 and names itself on stderr.
+// exitSetupIncomplete is returned when `revier setup install`, `refresh` or
+// `uninstall` ran and the machine is not fully what was asked for: something
+// was held back for want of --force, or refused, or install skipped a part the
+// machine does not have. Every reason is already printed against the part it
+// belongs to, so this status carries no message of its own. A part that failed
+// exits 1 and names itself on stderr.
 const exitSetupIncomplete = 4
 
 // exitTimeout is returned when `revier agent wait` gave up. It is not 1, so a
@@ -236,6 +239,11 @@ const exitNoAssistant = 6
 // so a script can tell a text that is in the panel from a prompt that was
 // refused.
 const exitPromptIdle = 7
+
+// exitComposerBusy is returned when `revier agent prompt` typed nothing,
+// because the agent's composer holds text the user has not sent. It is not 1,
+// so a script can prompt again later.
+const exitComposerBusy = 8
 
 // main runs one CLI command and logs its end as one "command" line with args,
 // exit and duration_ms: at Info when it succeeded, at Error with err when it
@@ -356,6 +364,8 @@ func outcome(err error) (status int, say bool) {
 	// `revier agent prompt` has already printed its warning.
 	case errors.Is(err, core.ErrStillIdle):
 		return exitPromptIdle, false
+	case errors.Is(err, core.ErrComposerBusy):
+		return exitComposerBusy, true
 	// The surface a signal ended has no terminal left to say it on.
 	case errors.As(err, &ended):
 		return 128 + int(ended.sig), false
@@ -444,6 +454,12 @@ func run(out io.Writer, args []string) error {
 		// Its own app, as agent new has: the hosts are probed and listed
 		// inside the command's own bound.
 		return cmdShell(out, args)
+	case "setup":
+		// No app for refresh: an upgrade's hook runs it on any machine, and
+		// a configured host this one lacks must not fail it.
+		if len(args) > 0 && args[0] == "refresh" {
+			return cmdSetupRefresh(out, args[1:])
+		}
 	case "summary":
 		// Its own app, in a bound shorter than commandWait: the top bar
 		// runs it every few seconds.

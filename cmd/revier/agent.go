@@ -103,7 +103,9 @@ waits for that turn. Claude Code reports a turn that started a background
 task working until the task ends, so such a wait needs a --timeout. An
 agent still at rest after the text was delivered gets a warning and exit
 status 7: the text is in the panel, so check the panel before you prompt
-again. It refuses a panel that is not an agent's, an agent blocked on an
+again. Where the composer of Claude Code holds text the user has not sent,
+prompt types nothing and exits with status 8, since both would go out as one
+message. It refuses a panel that is not an agent's, an agent blocked on an
 answer, where the Enter would pick an option in its dialog, and an agent
 whose state is unknown, as the state of opencode before 2.1.0 is, since
 it may be showing such a dialog: send-keys reaches an agent in either

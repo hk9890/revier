@@ -19,6 +19,7 @@ usage:
   revier setup status [--json]              what each part holds now
   revier setup install [--force] [-n] [--json]
                                             write all of it
+  revier setup refresh [-n] [--json]        rewrite what an upgrade made stale
   revier setup uninstall [-n] [--json]      remove what revier wrote
 
 The parts:
@@ -38,6 +39,12 @@ The parts:
                  runs an extension it has not read from the next login.
 
 A part this machine cannot do is skipped, and the line says why.
+
+refresh is for a hook that runs after each upgrade of the binary. It rewrites
+the files of the panel button where they are not current, and does nothing
+else: it claims no key, changes no file of kitty's and no setting, and
+installs no button where there is none. A machine without GNOME Shell is
+skipped with exit 0.
 
   --force        take a key another shortcut holds. Without it, install
                  writes what is free and reports the rest.

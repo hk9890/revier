@@ -63,7 +63,9 @@ the agent list.
   `send-keys` for those. When the agent is still at rest (`idle`, `done` or
   `error`) after the text arrived, it warns and
   exits [`7`](cli.md#exit-codes), so a `prompt && wait` chain stops there.
-  When the agent exits instead, it says so and exits `1`.
+  When the agent exits instead, it says so and exits `1`. When Claude Code's
+  input holds text you typed and did not send, it types nothing and exits
+  [`8`](cli.md#exit-codes), because both would go out as one message.
 - `wait --until` takes a state, `idle`, `working`, `done`, `error` or
   `blocked`, or `stopped`: `idle`, `done`, `error` or `blocked`, the turn
   stopped and the agent did not exit. `unknown` does not end it. An agent

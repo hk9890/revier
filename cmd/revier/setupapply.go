@@ -58,11 +58,16 @@ func (r setupRun) apply(ctx context.Context, asJSON bool) error {
 	return nil
 }
 
-func (r setupRun) print(w io.Writer, out setupPlan, termBefore core.TermKeyPlan, parts partResults) {
+// printHead is the first lines of every run that writes.
+func (r setupRun) printHead(w io.Writer) {
 	_, _ = fmt.Fprintf(w, "=== revier setup %s ===\n\n", r.sub)
 	if r.dryRun {
 		_, _ = fmt.Fprint(w, "  dry run: nothing is changed\n\n")
 	}
+}
+
+func (r setupRun) print(w io.Writer, out setupPlan, termBefore core.TermKeyPlan, parts partResults) {
+	r.printHead(w)
 	_, _ = fmt.Fprintln(w, "desktop keys:")
 	if out.Keys != nil {
 		printPlan(w, *out.Keys, r.sub, r.dryRun, r.force)
@@ -204,7 +209,10 @@ func (r setupRun) applyRules(ctx context.Context) (core.PopupRulePlan, error) {
 func (r setupRun) applyPanel(ctx context.Context) (core.ShellPanelPlan, error) {
 	a := r.a
 	planFor := a.core.PlanInstallShellPanel
-	if r.sub == "uninstall" {
+	switch r.sub {
+	case "refresh":
+		planFor = a.core.PlanRefreshShellPanel
+	case "uninstall":
 		planFor = a.core.PlanUninstallShellPanel
 	}
 	if r.sub == "install" && r.panelAddWhy != nil {
@@ -214,9 +222,10 @@ func (r setupRun) applyPanel(ctx context.Context) (core.ShellPanelPlan, error) {
 	if err != nil || r.dryRun {
 		return plan, err
 	}
-	// A run that changed something logs "setup install: panel" or
-	// "setup uninstall: panel" with action and dir, the extension's
-	// directory. A run that failed logs it at Error with err as well.
+	// A run that changed something logs "setup install: panel",
+	// "setup refresh: panel" or "setup uninstall: panel" with action and dir,
+	// the extension's directory. A run that failed logs it at Error with err
+	// as well.
 	plan = a.core.ApplyShellPanel(ctx, plan)
 	switch {
 	case plan.Err != "":

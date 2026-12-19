@@ -76,6 +76,11 @@ func (r ShellPanelReport) FilesCurrent() bool {
 	return !slices.ContainsFunc(r.State.Files, func(f revier.ShellPanelFile) bool { return !f.Current })
 }
 
+// installed reports whether a file of the extension is there.
+func (r ShellPanelReport) installed() bool {
+	return slices.ContainsFunc(r.State.Files, func(f revier.ShellPanelFile) bool { return f.Exists })
+}
+
 // NextLogin reports whether the extension the settings enable is one the
 // running shell has not read, or read an older copy of: it shows as written
 // from the next login. Settings that switch off every extension of the
@@ -85,7 +90,7 @@ func (r ShellPanelReport) NextLogin() bool {
 		(r.State.Loaded == revier.ShellPanelUnknown || r.State.LoadedOld)
 }
 
-// ShellPanelAction is what install or uninstall does to the extension.
+// ShellPanelAction is what install, refresh or uninstall does to the extension.
 type ShellPanelAction string
 
 const (
@@ -93,19 +98,23 @@ const (
 	// ShellPanelWrite writes the files where they are not current, and
 	// enables the extension where the settings do not.
 	ShellPanelWrite ShellPanelAction = "write"
+	// ShellPanelRefresh writes the files alone, and leaves the settings as
+	// they are.
+	ShellPanelRefresh ShellPanelAction = "refresh"
 	// ShellPanelRemove disables the extension and deletes its directory.
 	ShellPanelRemove ShellPanelAction = "remove"
-	// ShellPanelAbsent: uninstall finds nothing of revier's.
+	// ShellPanelAbsent: uninstall finds nothing of revier's, or refresh no
+	// file of it.
 	ShellPanelAbsent ShellPanelAction = "absent"
 )
 
 // Writes reports whether the action changes the extension.
 func (a ShellPanelAction) Writes() bool {
-	return a == ShellPanelWrite || a == ShellPanelRemove
+	return a == ShellPanelWrite || a == ShellPanelRefresh || a == ShellPanelRemove
 }
 
-// ShellPanelPlan is what install or uninstall does to the panel button, and,
-// once applied, what became of it.
+// ShellPanelPlan is what install, refresh or uninstall does to the panel
+// button, and, once applied, what became of it.
 type ShellPanelPlan struct {
 	Action ShellPanelAction `json:"action"`
 	Report ShellPanelReport `json:"report"`
@@ -143,7 +152,7 @@ func shellPanelReport(host string, state revier.ShellPanelState) ShellPanelRepor
 		r.Status = ShellPanelCurrent
 	case r.FilesCurrent() && state.Disabled:
 		r.Status = ShellPanelOff
-	case state.Enabled || state.Disabled || slices.ContainsFunc(state.Files, func(f revier.ShellPanelFile) bool { return f.Exists }):
+	case state.Enabled || state.Disabled || r.installed():
 		r.Status = ShellPanelStale
 	}
 	return r
@@ -169,6 +178,26 @@ func (c *Core) PlanInstallShellPanel(ctx context.Context) (ShellPanelPlan, error
 		Report: report, Action: ShellPanelWrite,
 		WritesFiles: !report.FilesCurrent(), Enables: !report.State.Enabled && !report.State.Disabled,
 	}, nil
+}
+
+// PlanRefreshShellPanel is what refresh does: it writes the files of an
+// extension that is there and not current, and nothing else. An upgrade of
+// the binary runs it unattended, so it installs no button where the user has
+// none and changes no setting of the shell's. The files are read at the next
+// login, so it needs no running shell.
+func (c *Core) PlanRefreshShellPanel(ctx context.Context) (ShellPanelPlan, error) {
+	report, err := c.ShellPanelReport(ctx)
+	if err != nil {
+		return ShellPanelPlan{}, err
+	}
+	plan := ShellPanelPlan{Report: report, Action: ShellPanelOK}
+	switch {
+	case !report.installed():
+		plan.Action = ShellPanelAbsent
+	case !report.FilesCurrent():
+		plan.Action, plan.WritesFiles = ShellPanelRefresh, true
+	}
+	return plan, nil
 }
 
 // PlanUninstallShellPanel is what uninstall does: it disables the extension
@@ -211,7 +240,10 @@ func (c *Core) ApplyShellPanel(ctx context.Context, plan ShellPanelPlan) ShellPa
 	}
 	plan.Report = shellPanelReport(w.Name(), state)
 	settled := plan.Report.Status == ShellPanelCurrent || plan.Report.Status == ShellPanelOff
-	if plan.Action == ShellPanelRemove {
+	switch plan.Action {
+	case ShellPanelRefresh:
+		settled = plan.Report.FilesCurrent()
+	case ShellPanelRemove:
 		settled = plan.Report.Status == ShellPanelMissing
 	}
 	switch {
@@ -220,7 +252,7 @@ func (c *Core) ApplyShellPanel(ctx context.Context, plan ShellPanelPlan) ShellPa
 		plan.Err = "the extension read back is not what was written: another program changed it during the run"
 	default:
 		plan.Done = true
-		plan.NextLogin = plan.Action == ShellPanelWrite && plan.Report.NextLogin()
+		plan.NextLogin = plan.Action != ShellPanelRemove && plan.Report.NextLogin()
 	}
 	return plan
 }

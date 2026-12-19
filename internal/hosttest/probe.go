@@ -191,3 +191,13 @@ func (p SessionProbe) Inspect(ctx context.Context, panel revier.Panel) (revier.A
 }
 
 func (p SessionProbe) ReadsPromptWhileWorking() bool { return p.Steer }
+
+// ComposerProbe is TitleProbe whose harness draws an input: the last line of
+// the screen that starts with "❯", and the text after it is a draft
+// (revier.Composer).
+type ComposerProbe struct{ TitleProbe }
+
+func (p ComposerProbe) HoldsDraft(screen string) bool {
+	_, input, _ := strings.Cut(screen[strings.LastIndex("\n"+screen, "\n❯"):], "❯")
+	return strings.TrimSpace(input) != ""
+}

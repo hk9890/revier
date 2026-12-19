@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/gnome"
@@ -126,6 +127,27 @@ func TestPanelReadsNothingInstalled(t *testing.T) {
 	if want := extensionFiles; !slices.Equal(names, want) {
 		t.Errorf("files = %v, want %v", names, want)
 	}
+}
+
+// A shell that runs and does not answer costs a read a part of its time, not
+// all of it: the files and the settings are read, with the shell's state
+// unknown.
+func TestPanelReadsWithoutAShellThatHangs(t *testing.T) {
+	dataHome(t)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		s := newShell()
+		s.hang = true
+		start := time.Now()
+		state, err := s.reader().Read(ctx)
+		if err != nil || state.Loaded != revier.ShellPanelUnknown {
+			t.Errorf("Read = %q, %v; want unknown and no error", state.Loaded, err)
+		}
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("Read took %s of the 20s", took)
+		}
+	})
 }
 
 // Write puts every file in place, each one current; a file changed after it

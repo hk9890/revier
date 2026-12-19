@@ -57,6 +57,10 @@ var (
 	// panel, so prompting again can type it twice.
 	ErrStillIdle = errors.New("the agent was still at rest after the prompt was delivered")
 
+	// ErrComposerBusy refuses a prompt to an agent whose input holds text the
+	// user typed and has not sent: the Enter would submit both as one message.
+	ErrComposerBusy = errors.New("the composer holds text the user has not sent; nothing was typed")
+
 	// errUnsubmitted marks a prompt whose text reached the panel and whose
 	// Enter did not: typing it again would type the text twice.
 	errUnsubmitted = errors.New("the text reached the panel but the Enter did not, so it sits unsent in the composer")
@@ -510,7 +514,10 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 // Prompt types one line into an agent and submits it. It refuses an agent that
 // is waiting for the human, and one whose state is unknown, since either may
 // be showing a dialog the Enter would answer. It refuses an empty or blank
-// text too, whose Enter starts no turn that a wait could follow.
+// text too, whose Enter starts no turn that a wait could follow. An agent
+// whose composer holds the user's unsent text is refused with ErrComposerBusy.
+// The panel is read for it directly before the text is typed: what the caller
+// read earlier misses a user who started to type since.
 //
 // It returns once an agent at rest (idle, done or error) has left the state
 // it was in for another that is not idle, so a following Wait sees the turn
@@ -536,6 +543,17 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 		return a.State, errors.New("a prompt has text: an empty Enter starts no turn; agent send-keys sends one")
 	}
 
+	if composer, ok := c.composerOf(a); ok {
+		// With the scrollback: without it, a runtime gives the view the user
+		// scrolled to, which can show no composer.
+		screen, err := w.ReadPanel(ctx, a.Ref, a.Panel.ID, true)
+		if err != nil {
+			return a.State, fmt.Errorf("the composer could not be read, so nothing was typed: %w", err)
+		}
+		if composer.HoldsDraft(screen) {
+			return a.State, ErrComposerBusy
+		}
+	}
 	if err := w.SendText(ctx, a.Ref, a.Panel.ID, text); err != nil {
 		return a.State, err
 	}
@@ -564,6 +582,24 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 		}
 	}
 	return a.State, ErrStillIdle
+}
+
+// composerOf is the agent's probe as it reads the composer. The panel of a
+// link's agent runs an ssh, which no probe claims as the agent, so its probe
+// is the one of the harness the host reported.
+func (c *Core) composerOf(a Agent) (revier.Composer, bool) {
+	probe, _ := c.agentProbe(a.Panel)
+	if a.link != nil {
+		probe = nil
+		for _, p := range c.Probes {
+			if p.Name() == a.State.Harness {
+				probe = p
+				break
+			}
+		}
+	}
+	composer, ok := probe.(revier.Composer)
+	return composer, ok
 }
 
 // writer is the runtime as it types into the agent's panel.

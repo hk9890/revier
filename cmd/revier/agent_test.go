@@ -82,6 +82,24 @@ func TestAgentPromptToAnAgentThatStaysIdleExitsSeven(t *testing.T) {
 	}
 }
 
+// A composer that holds the user's text has a status of its own, so a script
+// can prompt again later, and the reason is printed.
+func TestAgentPromptOverADraftExitsEight(t *testing.T) {
+	a, rt := agentDesktop(t, revier.StatusIdle)
+	a.core.Probes = []revier.AgentProbe{hosttest.ComposerProbe{TitleProbe: hosttest.TitleProbe{Harness: "claude"}}}
+	rt.Retitle("2", "claude idle")
+	rt.Screens = map[revier.PanelID]string{"2": "❯ ok can"}
+	open := func(context.Context, io.Writer) (*app, error) { return a, nil }
+
+	err := agentPrompt(io.Discard, []string{"demo:home:2", "hello"}, open)
+	if status, say := outcome(err); status != 8 || !say || !strings.Contains(err.Error(), "demo:home:2: the composer holds text") {
+		t.Errorf("err = %v, outcome = %d, %v; want 8 with the reason", err, status, say)
+	}
+	if len(rt.Sent) != 0 {
+		t.Errorf("sent = %+v, want nothing", rt.Sent)
+	}
+}
+
 // closeAgent runs `revier agent close` on the app, and returns what it
 // printed and its error.
 func closeAgent(a *app, address string, force bool) (string, error) {
