@@ -75,7 +75,7 @@ func TestASubcommandRefusesAnExtraArgument(t *testing.T) {
 		"session list":    func() error { return cmdSessionList(ctx, a, []string{"extra"}) },
 		"setup status":    func() error { return cmdSetup(ctx, a, []string{"status", "extra"}) },
 		"setup install":   func() error { return cmdSetup(ctx, a, []string{"install", "extra"}) },
-		"setup refresh":   func() error { return cmdSetup(ctx, a, []string{"refresh", "extra"}) },
+		"setup refresh":   func() error { return cmdSetupRefresh(io.Discard, []string{"extra"}) },
 		"setup uninstall": func() error { return cmdSetup(ctx, a, []string{"uninstall", "extra"}) },
 	} {
 		if err := call(); err == nil || !strings.Contains(err.Error(), "usage: revier "+name) {

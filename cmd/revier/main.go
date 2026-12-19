@@ -454,6 +454,12 @@ func run(out io.Writer, args []string) error {
 		// Its own app, as agent new has: the hosts are probed and listed
 		// inside the command's own bound.
 		return cmdShell(out, args)
+	case "setup":
+		// No app for refresh: an upgrade's hook runs it on any machine, and
+		// a configured host this one lacks must not fail it.
+		if len(args) > 0 && args[0] == "refresh" {
+			return cmdSetupRefresh(out, args[1:])
+		}
 	case "summary":
 		// Its own app, in a bound shorter than commandWait: the top bar
 		// runs it every few seconds.

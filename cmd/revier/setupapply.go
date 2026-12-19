@@ -205,48 +205,6 @@ func (r setupRun) applyRules(ctx context.Context) (core.PopupRulePlan, error) {
 	return plan, nil
 }
 
-// setupRefresh is what refresh prints as JSON: the panel button's plan, null
-// where this machine has no shell for it, with the reason under Skipped.
-type setupRefresh struct {
-	Panel   *core.ShellPanelPlan `json:"panel"`
-	Skipped map[string]string    `json:"skipped"`
-	Failed  map[string]string    `json:"failed"`
-}
-
-// refresh writes what an upgrade of the binary makes stale, the panel
-// button's files, and nothing else. It runs unattended after each upgrade, on
-// any machine, so a part this machine does not have is no failure, where an
-// install exits with errSetupIncomplete.
-func (r setupRun) refresh(ctx context.Context, asJSON bool) error {
-	out := setupRefresh{Skipped: map[string]string{}, Failed: map[string]string{}}
-	parts := partResults{skipped: out.Skipped, failed: out.Failed}
-	panel, err := r.applyPanel(ctx)
-	if parts.ok("panel", err, core.ErrNoShellPanel, r.panelSkipped()) {
-		out.Panel = &panel
-	}
-	if asJSON {
-		if err := r.a.printJSON(out); err != nil {
-			return err
-		}
-	} else {
-		w := r.a.out
-		r.printHead(w)
-		_, _ = fmt.Fprintln(w, "panel button:")
-		if out.Panel != nil {
-			printPanelPlan(w, *out.Panel, r.dryRun)
-		} else {
-			parts.print(w, "panel")
-		}
-	}
-	if err := setupFailed(r.sub, out.Failed); err != nil {
-		return err
-	}
-	if out.Panel != nil && out.Panel.Err != "" {
-		return errSetupIncomplete
-	}
-	return nil
-}
-
 // applyPanel is applyKeys for the panel button.
 func (r setupRun) applyPanel(ctx context.Context) (core.ShellPanelPlan, error) {
 	a := r.a
@@ -265,8 +223,9 @@ func (r setupRun) applyPanel(ctx context.Context) (core.ShellPanelPlan, error) {
 		return plan, err
 	}
 	// A run that changed something logs "setup install: panel",
-	// "setup refresh: panel" or "setup uninstall: panel" with action and dir, the extension's
-	// directory. A run that failed logs it at Error with err as well.
+	// "setup refresh: panel" or "setup uninstall: panel" with action and dir,
+	// the extension's directory. A run that failed logs it at Error with err
+	// as well.
 	plan = a.core.ApplyShellPanel(ctx, plan)
 	switch {
 	case plan.Err != "":

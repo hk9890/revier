@@ -58,8 +58,8 @@ func printPanelLoad(w io.Writer, r core.ShellPanelReport) {
 	}
 }
 
-// printPanelPlan is the panel button's part of install, refresh and uninstall, marked
-// as the keys are: + already right, > changed by this run, - left alone, !
+// printPanelPlan is the panel button's part of install, refresh and uninstall,
+// marked as the keys are: + already right, > changed by this run, - left alone, !
 // failed.
 func printPanelPlan(w io.Writer, plan core.ShellPanelPlan, dryRun bool) {
 	dir := plan.Report.State.Dir

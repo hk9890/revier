@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -62,10 +63,10 @@ func TestRefreshWritesOldFilesAlone(t *testing.T) {
 		"enabled with no files": {hosttest.FakeShellPanel{Enabled: true}, core.ShellPanelAbsent, nil, false},
 		"current":               {hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true}, core.ShellPanelOK, nil, false},
 		"current, not enabled":  {hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent}, core.ShellPanelOK, nil, false},
-		"old":                   {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Enabled: true}, core.ShellPanelWrite, []string{"write"}, true},
-		"old, not enabled":      {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld}, core.ShellPanelWrite, []string{"write"}, false},
-		"old, switched off":     {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Disabled: true}, core.ShellPanelWrite, []string{"write"}, false},
-		"old, extensions off":   {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Enabled: true, UserExtensionsOff: true}, core.ShellPanelWrite, []string{"write"}, false},
+		"old":                   {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Enabled: true}, core.ShellPanelRefresh, []string{"write"}, true},
+		"old, not enabled":      {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld}, core.ShellPanelRefresh, []string{"write"}, false},
+		"old, switched off":     {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Disabled: true}, core.ShellPanelRefresh, []string{"write"}, false},
+		"old, extensions off":   {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Enabled: true, UserExtensionsOff: true}, core.ShellPanelRefresh, []string{"write"}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := &hosttest.FakeShellPanelWriter{FakeShellPanel: &tc.panel}
@@ -92,6 +93,25 @@ func installPanel(t *testing.T, c *core.Core) core.ShellPanelPlan {
 		t.Fatal(err)
 	}
 	return c.ApplyShellPanel(t.Context(), plan)
+}
+
+// switchedOffPanel is a shell in which another program takes the extension out
+// of the enabled ones while its files are written.
+type switchedOffPanel struct{ *hosttest.FakeShellPanelWriter }
+
+func (p switchedOffPanel) Write(ctx context.Context) error {
+	p.Enabled = false
+	return p.FakeShellPanelWriter.Write(ctx)
+}
+
+// An install whose button ends up not enabled is no success, also when its
+// plan had nothing to enable.
+func TestInstallSeesThatThePanelWasDisabledDuringTheRun(t *testing.T) {
+	w := hosttest.NewShellPanelWriter()
+	w.Files, w.Enabled = hosttest.PanelFilesOld, true
+	if plan := installPanel(t, &core.Core{ShellPanel: switchedOffPanel{w}}); plan.Done || plan.Err == "" {
+		t.Errorf("applied = done %v, err %q; want the change reported", plan.Done, plan.Err)
+	}
 }
 
 // An install writes the files before it enables the extension, so the shell

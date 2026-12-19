@@ -131,7 +131,7 @@ func cmdSetup(ctx context.Context, a *app, args []string) error {
 		sub, args = args[0], args[1:]
 	}
 	switch sub {
-	case "status", "install", "refresh", "uninstall":
+	case "status", "install", "uninstall":
 	default:
 		fmt.Fprint(os.Stderr, setupUsage)
 		return fmt.Errorf("unknown setup command %q", sub)
@@ -166,17 +166,11 @@ func cmdSetup(ctx context.Context, a *app, args []string) error {
 		stores = machineStores
 	}
 	s := stores(ctx, sub != "status")
-	a.core.ShellPanel = s.panel
-	if sub != "refresh" {
-		a.core.KeyBinder, a.core.TermKeys, a.core.WindowRules = s.keys, s.term, s.rules
-	}
+	a.core.KeyBinder, a.core.TermKeys, a.core.WindowRules, a.core.ShellPanel = s.keys, s.term, s.rules, s.panel
 
 	run := setupRun{a: a, sub: sub, force: force, dryRun: dryRun, trigger: trigger, rulesWhy: s.rulesWhy, addWhy: s.addWhy, panelWhy: s.panelWhy, panelAddWhy: s.panelAddWhy}
-	switch sub {
-	case "status":
+	if sub == "status" {
 		return run.status(ctx, *asJSON)
-	case "refresh":
-		return run.refresh(ctx, *asJSON)
 	}
 	return run.apply(ctx, *asJSON)
 }
@@ -185,16 +179,13 @@ func setupLine(sub string) string {
 	switch sub {
 	case "install":
 		return "revier setup install [--force] [-n] [--json]"
-	case "refresh":
-		return "revier setup refresh [-n] [--json]"
 	case "uninstall":
 		return "revier setup uninstall [-n] [--json]"
 	}
 	return "revier setup status [--json]"
 }
 
-// setupRun is one run of status, install or uninstall over the four parts, or
-// of refresh over the panel button.
+// setupRun is one run of status, install or uninstall over the four parts.
 type setupRun struct {
 	a             *app
 	sub           string
@@ -328,7 +319,7 @@ func (r setupRun) skipped(err error) string {
 	return ""
 }
 
-// panelSkipped is why install, refresh or uninstall skips the panel part: what the
+// panelSkipped is why install or uninstall skips the panel part: what the
 // probe found, empty for the plan's own error.
 func (r setupRun) panelSkipped() string {
 	if r.sub == "install" && r.panelWhy == nil {

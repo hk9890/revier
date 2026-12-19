@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -322,81 +321,6 @@ func TestSetupRewritesAPanelButtonTheShellRuns(t *testing.T) {
 	}
 	if !reflect.DeepEqual(w.Calls, []string{"write"}) {
 		t.Errorf("calls = %v, want the files alone written", w.Calls)
-	}
-}
-
-// A refresh rewrites the button's old files and says when the shell reads
-// them. It claims no key and writes no file of kitty's, not even free ones,
-// and a second one changes nothing.
-func TestSetupRefreshRewritesThePanelButtonAlone(t *testing.T) {
-	a, w := panelApp(t)
-	w.Files, w.Enabled, w.Loaded = hosttest.PanelFilesOld, true, revier.ShellPanelActive
-	dir := os.Getenv("KITTY_CONFIG_DIRECTORY")
-	before, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	out, err := runSetup(t, a, "refresh", "-n")
-	if err != nil || !strings.Contains(out, hosttest.FakePanelDir+" would be written") || len(w.Calls) != 0 {
-		t.Errorf("dry run: err %v, calls %v:\n%s", err, w.Calls, out)
-	}
-	out, err = runSetup(t, a, "refresh")
-	if err != nil || !strings.Contains(out, "The shell runs the button as written from the next login.") {
-		t.Errorf("refresh: err %v:\n%s", err, out)
-	}
-	if !slices.Equal(w.Calls, []string{"write"}) {
-		t.Errorf("calls = %v, want the files alone written", w.Calls)
-	}
-	out, err = runSetup(t, a, "refresh", "--json")
-	var got struct{ Panel *core.ShellPanelPlan }
-	if uerr := json.Unmarshal([]byte(out), &got); err != nil || uerr != nil || got.Panel == nil || got.Panel.Action != core.ShellPanelOK || len(w.Calls) != 1 {
-		t.Errorf("second refresh: err %v, %v, calls %v:\n%s", err, uerr, w.Calls, out)
-	}
-
-	if a.core.KeyBinder != nil || a.core.TermKeys != nil || a.core.WindowRules != nil {
-		t.Error("a refresh holds a store beside the panel's")
-	}
-	after, err := os.ReadDir(dir)
-	if err != nil || len(after) != len(before) {
-		t.Errorf("kitty's directory: %v, %v; want it as it was, %v", after, err, before)
-	}
-}
-
-// A hook runs the refresh on any machine: one with no GNOME Shell is skipped
-// with the reason and no error, and one whose shell does not run now, as over
-// ssh, still gets the files for its next login.
-func TestSetupRefreshOnAMachineWithNoShell(t *testing.T) {
-	a, w := panelApp(t)
-	w.Files, w.Enabled = hosttest.PanelFilesOld, true
-	stores := a.stores
-	a.stores = func(ctx context.Context, write bool) setupStores {
-		s := stores(ctx, write)
-		s.panelAddWhy = errors.New("GNOME Shell is not running in this session")
-		return s
-	}
-	if out, err := runSetup(t, a, "refresh"); err != nil || !slices.Equal(w.Calls, []string{"write"}) {
-		t.Errorf("no shell running: err %v, calls %v:\n%s", err, w.Calls, out)
-	}
-	a.stores = func(ctx context.Context, write bool) setupStores {
-		s := stores(ctx, write)
-		s.panel, s.panelWhy = nil, errors.New("gsettings not on PATH")
-		return s
-	}
-	if out, err := runSetup(t, a, "refresh"); err != nil || !strings.Contains(out, "- skipped: gsettings not on PATH") {
-		t.Errorf("no GNOME: err %v:\n%s", err, out)
-	}
-	if out, err := runSetup(t, a, "refresh", "--json"); err != nil || !strings.Contains(out, `"panel": "gsettings not on PATH"`) {
-		t.Errorf("no GNOME, as JSON: err %v:\n%s", err, out)
-	}
-}
-
-// A write that fails is printed against the part, and the exit says it.
-func TestSetupRefreshThatFailsExitsIncomplete(t *testing.T) {
-	a, w := panelApp(t)
-	w.Files, w.FailAt = hosttest.PanelFilesOld, 1
-	if out, err := runSetup(t, a, "refresh"); !errors.Is(err, errSetupIncomplete) || !strings.Contains(out, "! failed: write: refused") {
-		t.Errorf("err %v:\n%s", err, out)
 	}
 }
 

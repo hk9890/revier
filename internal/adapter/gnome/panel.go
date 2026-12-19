@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/pkg/revier"
@@ -222,7 +223,9 @@ func (p *ShellPanel) Read(ctx context.Context) (revier.ShellPanelState, error) {
 		return state, err
 	}
 	state.UserExtensionsOff = strings.TrimSpace(string(off)) == "true"
-	info, err := p.info(ctx)
+	infoCtx, cancel := context.WithTimeout(ctx, infoWait)
+	defer cancel()
+	info, err := p.info(infoCtx)
 	if err != nil {
 		info = shellInfo{load: revier.ShellPanelUnknown}
 	}
@@ -239,6 +242,10 @@ func (p *ShellPanel) Read(ctx context.Context) (revier.ShellPanelState, error) {
 	}
 	return state, nil
 }
+
+// infoWait bounds what Read waits for a shell that runs and does not answer:
+// the caller's time is for the files and the settings too.
+const infoWait = 3 * time.Second
 
 func (p *ShellPanel) strv(ctx context.Context, key string) ([]string, error) {
 	raw, err := p.exec(ctx, gsettings, "get", shellSchema, key)
