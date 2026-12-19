@@ -36,6 +36,10 @@ type Unit struct {
 // systemd-run, or it cannot start u, Start calls detached, which starts the
 // program apart from the service manager.
 //
+// The unit runs on when the kernel's OOM killer ends one of its processes:
+// the service manager's default stops the whole unit, and with the workspace
+// kitty every agent in it.
+//
 // When systemd-run fails and u neither runs nor is starting, Start writes one
 // WARN "the service manager did not start the unit; starting it detached",
 // with unit and err. With no systemd-run it writes nothing. Its callers
@@ -45,7 +49,7 @@ func Start(ctx context.Context, u Unit, argv []string, detached func(context.Con
 	if err != nil {
 		return detached(ctx)
 	}
-	args := []string{"--user", "--quiet", "--collect", "--unit=" + u.Name}
+	args := []string{"--user", "--quiet", "--collect", "--unit=" + u.Name, "--property=OOMPolicy=continue"}
 	for _, p := range u.Properties {
 		args = append(args, "--property="+p)
 	}

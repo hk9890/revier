@@ -53,7 +53,7 @@ func TestKittenRunsInAProcessGroupOfItsOwn(t *testing.T) {
 // systemd-run and systemctl record how they were called, and exit as the case
 // says.
 func TestTheWorkspaceKittyStartsThroughTheServiceManager(t *testing.T) {
-	const service = "systemd-run --user --quiet --collect --unit=revier-kitty -- %s/kitty --listen-on unix:/s"
+	const service = "systemd-run --user --quiet --collect --unit=revier-kitty --property=OOMPolicy=continue -- %s/kitty --listen-on unix:/s"
 	const active = "systemctl --user is-active revier-kitty"
 	const detached = "kitty --detach --listen-on unix:/s"
 	for _, tc := range []struct {
