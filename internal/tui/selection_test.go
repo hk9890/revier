@@ -136,6 +136,35 @@ func TestAClickThatMovesACellStillRuns(t *testing.T) {
 	}
 }
 
+// A pointer two cells from the press is dragging, along a line or across
+// lines: the release copies the box, and the button under the press does not
+// run. The cell the press stands on is in the box, so the box holds text
+// either way.
+func TestAMoveOfTwoCellsBeginsASelection(t *testing.T) {
+	for name, by := range map[string]struct{ x, y int }{
+		"along the line": {x: 2},
+		"across lines":   {y: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, c, projects := world(t, 2)
+			m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+			x, y := barCell(t, m)
+
+			m = dragged(m, x, y, x+by.x, y+by.y)
+			m, cmd := mouseAt(m, x+by.x, y+by.y, leftRelease)
+			if cmd == nil {
+				t.Error("the release copied nothing")
+			}
+			if !strings.Contains(footer(m), "Copied") {
+				t.Errorf("footer = %q after a drag of two cells, want the copy said", footer(m))
+			}
+			if head := barLine(m); strings.Contains(head, "Add a project") {
+				t.Errorf("top line = %q after a drag from the new button, want the bar", head)
+			}
+		})
+	}
+}
+
 // A release that went to another window, as after a double click opens one,
 // leaves no press behind: the pointer coming back with no button held selects
 // nothing.
