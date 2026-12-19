@@ -90,7 +90,7 @@ func (r ShellPanelReport) NextLogin() bool {
 		(r.State.Loaded == revier.ShellPanelUnknown || r.State.LoadedOld)
 }
 
-// ShellPanelAction is what install or uninstall does to the extension.
+// ShellPanelAction is what install, refresh or uninstall does to the extension.
 type ShellPanelAction string
 
 const (

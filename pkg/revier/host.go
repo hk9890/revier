@@ -85,8 +85,9 @@ type Runtime interface {
 	SendText(ctx context.Context, ref TargetRef, panel PanelID, text string) error
 
 	// ReadPanel is what a panel shows, which is how a pane mirrors the agent
-	// under its cursor and what `revier agent read --screen` prints: the
-	// panel's screen as text, a line per row, with the colour and style of
+	// under its cursor, what `revier agent read --screen` prints, and where a
+	// prompt looks for text the user has not sent (Composer), which needs the
+	// colours and is refused when the read fails: the panel's screen as text, a line per row, with the colour and style of
 	// each run as SGR sequences and nothing else of the terminal's.
 	// scrollback asks for the lines above the screen too. What of it is drawn
 	// is the surface's decision; the runtime hands it over as the terminal
