@@ -25,8 +25,9 @@ ask the user's running wctl extension.
 desktop keys, kitty configuration, window rules, top-bar extension and the
 shell's list of enabled extensions; the kitty configuration and the rules are
 often links into a dotfiles repository. Leave them to the user, except on the
-scratch files of [Verify the setup without the user's desktop](#verify-the-setup-without-the-users-desktop);
-`setup status` and `--dry-run` read only. In a lease, run them.
+scratch files of [Verify the setup without the user's desktop](#verify-the-setup-without-the-users-desktop).
+Leave `revier setup refresh` to the user too: it rewrites the top-bar
+extension. `setup status` and `--dry-run` read only. In a lease, run them.
 
 Run `mise run build` first. The recipes call `./bin/revier`, and a fresh
 worktree has none.

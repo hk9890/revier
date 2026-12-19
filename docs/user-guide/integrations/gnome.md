@@ -131,6 +131,28 @@ See [Statuses](../extending/status.md#places), and
   Shell, so it also works over ssh. From a session of another desktop it
   skips the button.
 
+### After an upgrade
+
+An upgrade of revier does not update the button that is installed. Run this
+after each upgrade, by hand or from a hook:
+
+```bash
+revier setup refresh
+```
+
+It updates the button's files when they are old, and tells you to log out and
+in when GNOME runs an older copy. It claims no key, changes no setting and no
+file of kitty's, installs no button where you have none, and exits 0 on a
+machine without GNOME. With [mise](https://mise.jdx.dev), set it as the
+tool's `postinstall`:
+
+```toml
+[tools]
+"github:hk9890/revier" = { version = "latest", postinstall = '"$MISE_TOOL_INSTALL_PATH/revier" setup refresh' }
+```
+
+### The "is ready" notices
+
 The extension also keeps GNOME's "is ready" notices off while a curtain of a
 full shutdown or a restore is open, also while you hide it with Esc, and for
 10 seconds after it closes. Each window a restore opens comes up behind the

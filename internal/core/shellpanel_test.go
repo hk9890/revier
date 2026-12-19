@@ -49,6 +49,42 @@ func TestShellPanelPlans(t *testing.T) {
 	}
 }
 
+// A refresh writes the files of an extension that is there and not current,
+// and nothing else: it installs none, and it enables none.
+func TestRefreshWritesOldFilesAlone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		panel     hosttest.FakeShellPanel
+		action    core.ShellPanelAction
+		calls     []string
+		nextLogin bool
+	}{
+		"nothing installed":     {hosttest.FakeShellPanel{}, core.ShellPanelAbsent, nil, false},
+		"enabled with no files": {hosttest.FakeShellPanel{Enabled: true}, core.ShellPanelAbsent, nil, false},
+		"current":               {hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent, Enabled: true}, core.ShellPanelOK, nil, false},
+		"current, not enabled":  {hosttest.FakeShellPanel{Files: hosttest.PanelFilesCurrent}, core.ShellPanelOK, nil, false},
+		"old":                   {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Enabled: true}, core.ShellPanelWrite, []string{"write"}, true},
+		"old, not enabled":      {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld}, core.ShellPanelWrite, []string{"write"}, false},
+		"old, switched off":     {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Disabled: true}, core.ShellPanelWrite, []string{"write"}, false},
+		"old, extensions off":   {hosttest.FakeShellPanel{Files: hosttest.PanelFilesOld, Enabled: true, UserExtensionsOff: true}, core.ShellPanelWrite, []string{"write"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &hosttest.FakeShellPanelWriter{FakeShellPanel: &tc.panel}
+			c := &core.Core{ShellPanel: w}
+			plan, err := c.PlanRefreshShellPanel(t.Context())
+			if err != nil || plan.Action != tc.action {
+				t.Fatalf("plan = %s, %v; want %s", plan.Action, err, tc.action)
+			}
+			plan = c.ApplyShellPanel(t.Context(), plan)
+			if plan.Err != "" || plan.Done != (tc.calls != nil) || plan.NextLogin != tc.nextLogin {
+				t.Errorf("applied = done %v, err %q, next login %v", plan.Done, plan.Err, plan.NextLogin)
+			}
+			if !slices.Equal(w.Calls, tc.calls) {
+				t.Errorf("calls = %v, want %v", w.Calls, tc.calls)
+			}
+		})
+	}
+}
+
 func installPanel(t *testing.T, c *core.Core) core.ShellPanelPlan {
 	t.Helper()
 	plan, err := c.PlanInstallShellPanel(t.Context())

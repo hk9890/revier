@@ -108,6 +108,9 @@ usage:
                                 write all of it; --force takes a key something
                                 else holds; -n prints the plan and changes
                                 nothing
+  revier setup refresh [-n] [--json]
+                                rewrite the panel button's files where an
+                                upgrade made them stale, and nothing else
   revier setup uninstall [-n] [--json]
                                 remove what revier wrote
   revier agent wait <agent> --until <status> [--timeout <seconds>] [--json]
@@ -209,12 +212,12 @@ flags:
 // --picker`, which a desktop key runs, opens the popup instead.
 const exitNoProject = 3
 
-// exitSetupIncomplete is returned when `revier setup install` or `uninstall`
-// ran and the machine is not fully what was asked for: something was held
-// back for want of --force, or refused, or install skipped a part the machine
-// does not have. Every reason is already printed against the part it belongs
-// to, so this status carries no message of its own. A part that
-// failed exits 1 and names itself on stderr.
+// exitSetupIncomplete is returned when `revier setup install`, `refresh` or
+// `uninstall` ran and the machine is not fully what was asked for: something
+// was held back for want of --force, or refused, or install skipped a part the
+// machine does not have. Every reason is already printed against the part it
+// belongs to, so this status carries no message of its own. A part that failed
+// exits 1 and names itself on stderr.
 const exitSetupIncomplete = 4
 
 // exitTimeout is returned when `revier agent wait` gave up. It is not 1, so a

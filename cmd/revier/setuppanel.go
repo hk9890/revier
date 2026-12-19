@@ -58,7 +58,7 @@ func printPanelLoad(w io.Writer, r core.ShellPanelReport) {
 	}
 }
 
-// printPanelPlan is the panel button's part of install and uninstall, marked
+// printPanelPlan is the panel button's part of install, refresh and uninstall, marked
 // as the keys are: + already right, > changed by this run, - left alone, !
 // failed.
 func printPanelPlan(w io.Writer, plan core.ShellPanelPlan, dryRun bool) {
@@ -68,6 +68,8 @@ func printPanelPlan(w io.Writer, plan core.ShellPanelPlan, dryRun bool) {
 		_, _ = fmt.Fprintf(w, "  ! failed: %s\n", plan.Err)
 	case plan.Action == core.ShellPanelOK && plan.Report.Status == core.ShellPanelOff:
 		_, _ = fmt.Fprintf(w, "  - left off: %s holds revier's extension, and you switched it off\n", dir)
+	case plan.Action == core.ShellPanelOK && !plan.Report.State.Enabled:
+		_, _ = fmt.Fprintf(w, "  + ok: %s holds revier's extension; the shell's settings do not enable it\n", dir)
 	case plan.Action == core.ShellPanelOK:
 		_, _ = fmt.Fprintf(w, "  + ok: %s holds revier's extension, and the shell's settings enable it\n", dir)
 		printPanelLoad(w, plan.Report)
