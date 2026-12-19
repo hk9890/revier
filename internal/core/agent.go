@@ -544,7 +544,9 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 	}
 
 	if composer, ok := c.composerOf(a); ok {
-		screen, err := w.ReadPanel(ctx, a.Ref, a.Panel.ID, false)
+		// With the scrollback: without it, a runtime gives the view the user
+		// scrolled to, which can show no composer.
+		screen, err := w.ReadPanel(ctx, a.Ref, a.Panel.ID, true)
 		if err != nil {
 			return a.State, fmt.Errorf("the composer could not be read, so nothing was typed: %w", err)
 		}

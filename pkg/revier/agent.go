@@ -523,8 +523,8 @@ type Steerable interface {
 }
 
 // Composer is an optional capability of an AgentProbe, detected by type
-// assertion. A probe that implements it finds, on the screen of a panel as
-// Runtime.ReadPanel gives it, text the user typed into the harness's input
+// assertion. A probe that implements it finds, at the end of what a panel
+// holds as Runtime.ReadPanel gives it with the scrollback, text the user typed into the harness's input
 // and has not sent. A prompt to such an agent is refused: typed after that
 // text, both would go out as one message. An agent whose probe is no Composer
 // is prompted without the check.

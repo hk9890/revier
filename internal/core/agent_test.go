@@ -320,8 +320,8 @@ func TestPromptRefusesAComposerThatHoldsADraft(t *testing.T) {
 			if len(rt.Sent) != tc.sent {
 				t.Errorf("sent = %+v, want %d", rt.Sent, tc.sent)
 			}
-			if want := []hosttest.ScreenRead{{Panel: "2"}}; !slices.Equal(rt.ScreenReads, want) {
-				t.Errorf("read = %+v, want %+v: the screen of the agent's panel, once", rt.ScreenReads, want)
+			if want := []hosttest.ScreenRead{{Panel: "2", Scrollback: true}}; !slices.Equal(rt.ScreenReads, want) {
+				t.Errorf("read = %+v, want %+v: the agent's panel once, wherever the user scrolled it to", rt.ScreenReads, want)
 			}
 		})
 	}
