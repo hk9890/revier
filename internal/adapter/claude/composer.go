@@ -8,6 +8,8 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // HoldsDraft finds text in Claude Code's composer, as 2.1.353 draws it
@@ -47,6 +49,73 @@ func (p *Probe) HoldsDraft(screen string) bool {
 	return typed(strings.Replace(strings.Join(lines, "\n"), "❯", "", 1))
 }
 
+// pastedMark is what the composer shows in place of a long text that reached
+// Claude Code at once, such as "[Pasted text #1]", without its blanks.
+var pastedMark = regexp.MustCompile(`\[Pastedtext#\d+[^\]]*\]`)
+
+// shownTail is how many characters of the end of a typed text tell where it
+// ends in the composer.
+const shownTail = 24
+
+// Shows compares the composer with text (revier.Composer). The composer breaks
+// a line anywhere, so blanks do not count. Behind the mark of a paste, and in a
+// composer that scrolls, stands the end of the text alone. A mark with nothing
+// behind it can stand for a part of the text whose rest Claude Code has not read.
+//
+// With the colours, a hint is not text: not one in an empty composer that reads
+// as the prompt does, nor one behind a command that names its arguments. Without
+// them, what stands behind the text can be such a hint, so it is passed over.
+func (p *Probe) Shows(screen, text string) (revier.TextShown, string) {
+	lines, scrolled := composerLines(strings.Split(screen, "\n"))
+	drawn := strings.Join(lines, "\n")
+	coloured := strings.Contains(screen, "\x1b[")
+	holds := drawn
+	if coloured {
+		holds = typedText(drawn)
+	}
+	holds = strings.TrimPrefix(noBlanks(ansi.Strip(holds)), "❯")
+	input, all := holds, noBlanks(text)
+	marks := pastedMark.FindAllStringIndex(holds, -1)
+	if marks != nil {
+		input, scrolled = holds[marks[len(marks)-1][1]:], true
+	}
+	switch {
+	case input == "" && scrolled:
+		return revier.TextHidden, holds
+	case input == "":
+		return revier.TextUnseen, holds
+	case input == all, scrolled && strings.HasSuffix(all, input), !coloured && strings.HasPrefix(input, all):
+		return revier.TextShownWhole, holds
+	case strings.HasPrefix(all, input) && strings.HasSuffix(screen, drawn):
+		// The screen ends in the composer.
+		return revier.TextHidden, holds
+	case strings.Contains(all, input):
+		return revier.TextUnseen, holds
+	}
+	end := []rune(all)
+	tail := string(end[max(0, len(end)-shownTail):])
+	switch {
+	case strings.HasSuffix(input, tail):
+		// A character before it is drawn in another form than it was typed in.
+		return revier.TextShownWhole, holds
+	case coloured && (marks != nil || strings.Contains(input, tail)):
+		return revier.TextMixed, holds
+	}
+	return revier.TextUnseen, holds
+}
+
+// noBlanks is s without its white space, and without what has no width of its
+// own: an accent apart from its letter, a joiner, the selector of an emoji. A
+// terminal hands those back in another form than they were typed in.
+func noBlanks(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || unicode.In(r, unicode.M, unicode.Cf) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 // scrolledRule is a rule of a composer whose draft is longer than it shows.
 // The session's name can follow.
 var scrolledRule = regexp.MustCompile(`^─+ [↑↓] \d+ more ─`)
@@ -79,7 +148,7 @@ func composerLines(lines []string) (composer []string, scrolled bool) {
 		return nil, false
 	}
 	if scrolledRule.MatchString(rules[0]) {
-		return nil, true
+		return lines[at[0]+1:], true
 	}
 	if rest := lines[at[0]+1:]; startsComposer(rest) {
 		return rest, false
@@ -102,10 +171,16 @@ func plainLine(line string) string { return strings.TrimSpace(ansi.Strip(line)) 
 
 // typed reports whether s draws a character that is neither dim nor under the
 // cursor, or one under the cursor with no dim text beside it.
-func typed(s string) bool {
+func typed(s string) bool { return strings.TrimFunc(typedText(s), unicode.IsSpace) != "" }
+
+// typedText is the text s draws without its styles and its hints: what is dim,
+// and the character under the cursor where dim text is beside it, which is the
+// first of a hint.
+func typedText(s string) string {
 	var style uv.Style
 	var state byte
-	var dim, cursor bool
+	var dim bool
+	var all, plain strings.Builder // with and without the characters under the cursor
 	parser := ansi.NewParser()
 	for len(s) > 0 {
 		seq, width, n, next := ansi.DecodeSequence(s, state, parser)
@@ -114,17 +189,24 @@ func typed(s string) bool {
 			if ansi.Cmd(parser.Command()).Final() == 'm' && strings.HasPrefix(seq, "\x1b[") {
 				uv.ReadStyle(parser.Params(), &style)
 			}
+			if seq == "\n" {
+				all.WriteString(seq)
+				plain.WriteString(seq)
+			}
 			continue
 		}
 		switch {
-		case strings.TrimFunc(seq, unicode.IsSpace) == "":
 		case style.Attrs&uv.AttrFaint != 0:
-			dim = true
+			dim = dim || strings.TrimFunc(seq, unicode.IsSpace) != ""
 		case style.Attrs&uv.AttrReverse != 0:
-			cursor = true
+			all.WriteString(seq)
 		default:
-			return true
+			all.WriteString(seq)
+			plain.WriteString(seq)
 		}
 	}
-	return cursor && !dim
+	if dim {
+		return plain.String()
+	}
+	return all.String()
 }

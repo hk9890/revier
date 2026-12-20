@@ -242,10 +242,11 @@ func (c *Core) Pause(ctx context.Context, r Report, s PauseScope) []PauseRow {
 				err = nil
 			}
 			// One "pause prompt" per agent a pause asks, with project,
-			// panel, session, err, empty when the text reached the agent,
-			// and still_idle, an agent still at rest after it arrived. INFO
-			// for a prompt that reached the agent, or that was not typed
-			// because the agent moved on or the pause was cancelled; ERROR
+			// panel, session, err, empty when the text and its Enter went
+			// out, and still_idle, an agent still at rest after that. INFO
+			// for a prompt that went out, or that was not typed because the
+			// agent moved on, or that a cancel ended: where it ended after
+			// the text was typed, err says that the text sits unsent. ERROR
 			// for one that failed.
 			level := slog.LevelInfo
 			if err != nil && !errors.Is(err, errMovedOn) && !errors.Is(err, context.Canceled) {

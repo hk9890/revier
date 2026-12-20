@@ -188,6 +188,17 @@ func (f *FakeRuntime) ReadPanel(_ context.Context, _ revier.TargetRef, panel rev
 	return f.Screens[panel], f.ScreenErr
 }
 
+// Show makes ReadPanel answer screen for the panel from now on, as a program
+// that draws what was typed does.
+func (f *FakeRuntime) Show(panel revier.PanelID, screen string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Screens == nil {
+		f.Screens = map[revier.PanelID]string{}
+	}
+	f.Screens[panel] = screen
+}
+
 // ScreenRead is one ReadPanel call.
 type ScreenRead struct {
 	Panel      revier.PanelID

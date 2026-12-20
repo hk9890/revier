@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -78,6 +79,21 @@ const (
 // a terminal program in one read are one key to it: an Esc directly before a
 // letter is alt and that letter.
 const KeyGap = 50 * time.Millisecond
+
+// A prompt's Enter waits until the text stands in the agent's input: an Enter
+// that Claude Code reads together with the text in front of it is a part of the
+// text and submits nothing, which a busy machine makes likely. EnterPoll is how
+// often the input is read for it, and EnterWait how long: a screen the probe
+// cannot read never shows the text. EnterCheck is how often it looks meanwhile
+// whether the agent is still there, a link's as often as LinkPoll. EnterGap is the pause before the Enter for an
+// agent whose probe reads no input, and how long a mark in place of the text has
+// to stand.
+const (
+	EnterPoll  = 50 * time.Millisecond
+	EnterWait  = 5 * time.Second
+	EnterCheck = 500 * time.Millisecond
+	EnterGap   = 200 * time.Millisecond
+)
 
 // PromptConfirmPolls is how many polls Prompt watches an idle agent for the
 // turn it asked for. A runtime reports that text was delivered, never that it
@@ -525,8 +541,15 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 // it asked for rather than the rest before it. An agent not seen to leave it
 // answers ErrStillIdle (decisions/0196), unless it said something since: a
 // turn can start and end between two reads. One that exited or whose panel
-// closed answers ErrAgentGone at once. An agent that was already working queues the prompt,
-// and nothing marks its arrival, so Prompt returns at once.
+// closed answers ErrAgentGone at once. An agent that was already working queues
+// the prompt, and nothing marks its arrival, so Prompt returns once the Enter
+// is out.
+//
+// The Enter follows the text once the input shows it, EnterWait later at the
+// latest (awaitTyped). An agent found gone, one that asks something by then
+// (ErrBlocked) or whose state is unknown, and one whose input the user typed
+// into meanwhile get no Enter, and neither does one whose ctx ends: the text is
+// typed and sits unsent, so prompting again would type it twice.
 func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Duration) (revier.AgentState, error) {
 	w, err := c.writer(a)
 	if err != nil {
@@ -545,21 +568,32 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 		return a.State, errors.New("a prompt has text: an empty Enter starts no turn; agent send-keys sends one")
 	}
 
-	if composer, ok := c.composerOf(a); ok {
+	composer, reads := c.composerOf(a)
+	var before string
+	if reads {
 		// With the scrollback: without it, a runtime gives the view the user
 		// scrolled to, which can show no composer.
-		screen, err := w.ReadPanel(ctx, a.Ref, a.Panel.ID, true)
-		if err != nil {
+		if before, err = w.ReadPanel(ctx, a.Ref, a.Panel.ID, true); err != nil {
 			return a.State, fmt.Errorf("the composer could not be read, so nothing was typed: %w", err)
 		}
-		if composer.HoldsDraft(screen) {
+		if composer.HoldsDraft(before) {
 			return a.State, ErrComposerBusy
 		}
 	}
-	sent := time.Now()
 	if err := w.SendText(ctx, a.Ref, a.Panel.ID, text); err != nil {
 		return a.State, err
 	}
+	if err := c.awaitTyped(ctx, w, a, composer, before, text); err != nil {
+		return a.State, err
+	}
+	if a.State.Status == revier.StatusWorking {
+		// It can have come to rest while the text was on its way. The turn the
+		// Enter starts then has to be seen, as that of any agent at rest.
+		if now, err := c.reread(ctx, a); err == nil {
+			a.State = now
+		}
+	}
+	sent := time.Now()
 	if err := w.SendText(ctx, a.Ref, a.Panel.ID, "\r"); err != nil {
 		// Say so: prompting again would type the text a second time.
 		return a.State, fmt.Errorf("%w; submit it there: %w", errUnsubmitted, err)
@@ -588,6 +622,92 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 		}
 	}
 	return a.State, ErrStillIdle
+}
+
+// awaitTyped returns once the Enter can follow text, just typed into the agent.
+// composer is its probe, where that reads the input, and before the screen as it
+// was read directly before the typing. Where composer is nil, or the input
+// looked as if it held the text already, the Enter follows after EnterGap.
+//
+// Else it follows once the input shows the text to its end, or has hidden it
+// behind the same mark for EnterGap: more of a long text can be on its way. An
+// input that shows neither within EnterWait gets the Enter all the same. None
+// follows where the user typed behind the text, as it would submit both, and
+// none where the agent has gone or asks something since, or its state is not
+// known at the end: the Enter would run the text in the shell the agent left, or
+// answer the question.
+func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, composer revier.Composer, before, text string) error {
+	wait := func(d time.Duration) error {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w; submit it there: %w", errUnsubmitted, ctx.Err())
+		case <-time.After(d):
+			return nil
+		}
+	}
+	asks := fmt.Errorf("%w, and it asks something since: %w", errUnsubmitted, ErrBlocked)
+	if composer == nil {
+		return wait(EnterGap)
+	}
+	if shown, _ := composer.Shows(before, text); shown == revier.TextShownWhole {
+		return wait(EnterGap)
+	}
+	var hidden string
+	var since time.Time // when the input first held hidden
+	start := time.Now()
+	checked := start
+	every := max(EnterCheck, c.pollOf(a.link != nil))
+	for time.Since(start) < EnterWait {
+		screen, err := w.ReadPanel(ctx, a.Ref, a.Panel.ID, true)
+		if errors.Is(err, revier.ErrPanelGone) {
+			return fmt.Errorf("%w: its panel is closed", ErrAgentGone)
+		}
+		shown, holds := composer.Shows(screen, text)
+		switch {
+		case err != nil:
+		case shown == revier.TextShownWhole:
+			return nil
+		case shown == revier.TextMixed:
+			return fmt.Errorf("%w: the user typed behind it since", errUnsubmitted)
+		case shown != revier.TextHidden:
+			since = time.Time{}
+		case since.IsZero() || holds != hidden:
+			hidden, since = holds, time.Now()
+		case time.Since(since) >= EnterGap:
+			return nil
+		}
+		if time.Since(checked) >= every {
+			look, cancel := context.WithDeadline(ctx, start.Add(EnterWait))
+			now, err := c.reread(look, a)
+			cancel()
+			checked = time.Now()
+			if errors.Is(err, ErrAgentGone) {
+				return err
+			}
+			if now.Status == revier.StatusBlocked {
+				return asks
+			}
+		}
+		if err := wait(EnterPoll); err != nil {
+			return err
+		}
+	}
+	now, err := c.reread(ctx, a)
+	switch {
+	case errors.Is(err, ErrAgentGone):
+		return err
+	case err != nil:
+		return fmt.Errorf("%w: %w", errUnsubmitted, err)
+	case now.Status == revier.StatusBlocked:
+		return asks
+	case now.Status == revier.StatusUnknown:
+		return fmt.Errorf("%w, and its state is unknown since, so it may be showing a dialog the Enter would answer", errUnsubmitted)
+	}
+	// Logs "prompt: the text does not show" at Warn with ref and panel: the
+	// probe did not find the text in the agent's input within EnterWait, and
+	// the Enter follows all the same.
+	slog.Warn("prompt: the text does not show", "ref", a.Ref, "panel", a.Panel.ID)
+	return nil
 }
 
 // spokeSince reports whether the agent's last message is from after t. It is

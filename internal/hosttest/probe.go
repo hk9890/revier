@@ -211,3 +211,19 @@ func (p ComposerProbe) HoldsDraft(screen string) bool {
 	_, input, _ := strings.Cut(screen[strings.LastIndex("\n"+screen, "\n❯"):], "❯")
 	return strings.TrimSpace(input) != ""
 }
+
+// Shows compares the draft with text: the same, text with more behind it, or
+// "[paste]", which hides it.
+func (p ComposerProbe) Shows(screen, text string) (revier.TextShown, string) {
+	_, input, _ := strings.Cut(screen[strings.LastIndex("\n"+screen, "\n❯"):], "❯")
+	input = strings.TrimSpace(input)
+	switch {
+	case input == text:
+		return revier.TextShownWhole, input
+	case strings.HasPrefix(input, text):
+		return revier.TextMixed, input
+	case strings.HasPrefix(input, "[paste]"):
+		return revier.TextHidden, input
+	}
+	return revier.TextUnseen, input
+}

@@ -219,6 +219,30 @@ func TestCtrlCQuitsFromThePauseConfirm(t *testing.T) {
 	}
 }
 
+// A quit while the pause runs waits for it: the surface's end would cut the wait
+// for the text to show, and leave the message unsent. A second one quits at once.
+func TestAQuitWhileThePauseRunsWaitsForIt(t *testing.T) {
+	ctrlC := tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+	for _, over := range []string{"", "alt+l"} {
+		m, _ := pauseWorld(t)
+		m, _ = press(m, "alt+p")
+		m, asks := press(m, "enter")
+		if over != "" {
+			m, _ = press(m, over)
+		}
+		m, cmd := send(m, ctrlC)
+		if cmd != nil || over == "" && !strings.Contains(screen(m), "then quitting") {
+			t.Fatalf("over %q, the first ctrl+c: quits = %v, screen %q; want it to wait and to say so", over, cmd != nil, screen(m))
+		}
+		if _, cmd := send(m, ctrlC); cmd == nil || cmd() != (tea.QuitMsg{}) {
+			t.Errorf("over %q, the second ctrl+c did not quit", over)
+		}
+		if _, cmd := m.Update(asks()); cmd == nil || cmd() != (tea.QuitMsg{}) {
+			t.Errorf("over %q, the end of the pause did not quit", over)
+		}
+	}
+}
+
 // Before the first survey the confirm has no plan, and Enter types nothing;
 // the survey draws the plan under it.
 func TestTheConfirmBeforeTheFirstSurveyWaitsForIt(t *testing.T) {
