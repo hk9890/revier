@@ -42,6 +42,7 @@ func TestRefuseChange(t *testing.T) {
 		{"a window attached here", idle, core.Settled{Surveyed: true, Attached: attached("gnome")}, "demo has an attached window open"},
 		{"a window attached on another host", idle, core.Settled{Surveyed: true, Attached: attached("other")}, ""},
 		{"a launch of it still to show its window", idle, core.Settled{Surveyed: true, Launch: &state.Launch{Project: "demo", Target: "home", At: time.Now()}}, "demo is coming up; wait for its window before renaming it"},
+		{"an action of it that ran a moment ago", idle, core.Settled{Surveyed: true, Launch: &state.Launch{Project: "demo", At: time.Now()}}, "an action of demo ran a moment ago and may still open a window; wait 5 seconds before renaming it"},
 		{"a launch of it past its window", idle, core.Settled{Surveyed: true, Launch: &state.Launch{Project: "demo", Target: "home", At: time.Now().Add(-time.Hour)}}, ""},
 		{"a launch of another project", idle, core.Settled{Surveyed: true, Launch: &state.Launch{Project: "other", Target: "home", At: time.Now()}}, ""},
 		{"a late launch of it kept", idle, core.Settled{Surveyed: true, Late: lateEditor("demo", time.Now())}, "demo: the late launch of editor waits for its window; wait for it before renaming the project"},

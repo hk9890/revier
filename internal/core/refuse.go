@@ -95,6 +95,9 @@ func RefuseUnsettled(v revier.ProjectView, s Settled, doing string) error {
 	}
 	now := time.Now()
 	if s.Launch.Pending(now) && s.Launch.Project == name {
+		if s.Launch.Target == "" {
+			return fmt.Errorf("an action of %s ran a moment ago and may still open a window; wait %.0f seconds before %s it", name, state.ClaimWindow.Seconds(), doing)
+		}
 		return fmt.Errorf("%s is coming up; wait for its window before %s it", name, doing)
 	}
 	late := s.Late
