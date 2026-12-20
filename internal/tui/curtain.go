@@ -180,8 +180,12 @@ type curtainScreen struct {
 	button curtainButton
 }
 
-// layout draws the screen: a block of lines in the middle of the monitor.
+// layout draws the screen: a block of lines in the middle of the monitor. It
+// is empty until the monitor's size and the first state are there.
 func (m curtainModel) layout() curtainScreen {
+	if m.width <= 0 || m.height <= 0 || m.state.Mode == "" {
+		return curtainScreen{button: curtainButton{row: -1}}
+	}
 	lines, label, hints := m.lines()
 	buttonAt := -1
 	var button string

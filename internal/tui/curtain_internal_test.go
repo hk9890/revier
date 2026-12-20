@@ -118,6 +118,25 @@ func TestTheMainCurtainListsTheStepsByProject(t *testing.T) {
 	}
 }
 
+// Until its size and its first state are there, the curtain draws nothing: no
+// title of a walk it does not know, and no block in the corner.
+func TestTheCurtainDrawsNothingBeforeItsSizeAndState(t *testing.T) {
+	shutdown := curtain.State{Mode: "shutdown", Of: 2}
+	for name, m := range map[string]curtainModel{
+		"no size, no state": {main: true, th: theme.Default()},
+		"no size":           {main: true, th: theme.Default(), state: shutdown},
+		"no state":          sized(curtainModel{main: true, th: theme.Default()}, 160, 40),
+	} {
+		if got := m.View().Content; got != "" {
+			t.Errorf("%s: draws %q, want nothing", name, got)
+		}
+	}
+	m, s := curtainOn(t, true)
+	if got := screen(shown(t, m, s, shutdown)); !strings.HasPrefix(got, "Shutting down") {
+		t.Errorf("the first frame of a shutdown:\n%s", got)
+	}
+}
+
 // Tab turns the main curtain to one line of what runs, and back. The summary
 // has one layout, and Tab leaves it as it is.
 func TestTabTurnsTheMainCurtainCompact(t *testing.T) {

@@ -1010,6 +1010,23 @@ func TestLoadRefusesAnActionKeyTheTUICannotRun(t *testing.T) {
 	}
 }
 
+// A key the TUI cannot read costs the action that key alone: it is named, and
+// `revier run` still runs the action. A key the TUI reads costs nothing.
+func TestLoadNamesAnActionKeyTheTUICannotRead(t *testing.T) {
+	for key, read := range map[string]bool{"XF86Tools": false, "pause": true, "f21": true, "mediaplay": true} {
+		root := t.TempDir()
+		write(t, root, "config.toml", "[[action]]\nkey = \""+key+"\"\nname = \"sync\"\nrun = [\"true\"]\n")
+		cfg, _, err := config.Load(root)
+		if err != nil || len(cfg.Actions) != 1 || cfg.Actions[0].Refused != nil {
+			t.Errorf("key %q: Load = %+v, %v; want the action, not refused", key, cfg.Actions, err)
+			continue
+		}
+		if cfg.Actions[0].Bound() != read || (len(cfg.Problems) == 0) != read {
+			t.Errorf("key %q: bound = %v, problems = %v; want it read: %v", key, cfg.Actions[0].Bound(), cfg.Problems, read)
+		}
+	}
+}
+
 // An action with nothing to run is refused at load, not at the keypress.
 func TestLoadRefusesAnActionThatRunsNothing(t *testing.T) {
 	root := t.TempDir()

@@ -408,8 +408,9 @@ type Titled interface {
 // refreshes, and never in a survey: keep it cheap, and read again only what
 // changed since the last answer.
 //
-// The answer is display and nothing else: no status, match or resume may
-// depend on it. A harness keeps its conversation in whatever form it likes, so
+// The answer is display: no status, match or resume may depend on it. Its one
+// other use is proof that a prompt started a turn no status read saw, where a
+// probe that cannot answer costs only that proof. A harness keeps its conversation in whatever form it likes, so
 // a probe that cannot read it returns an error, and the surface shows nothing:
 // ErrNoDetail where there is nothing to read, ErrDetailPending where the probe
 // cannot tell yet, any other error where reading it failed.

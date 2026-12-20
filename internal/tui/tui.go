@@ -889,7 +889,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	// A press is folded before anything reads it, a component included. The
-	// chord as it was pressed goes with it for a target key that binds it so,
+	// chord as it was pressed goes with it for a target key or an action that binds it so,
 	// also where a legacy terminal sends the press as no key; any other such
 	// press changes nothing.
 	if press, ok := msg.(tea.KeyPressMsg); ok {
@@ -1616,9 +1616,12 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.agentsKey(msg)
 	}
 	m.err = nil
-	// A target key the terminal delivers as pressed comes before every
-	// meaning of the key it folds to.
+	// A key of an action or a target that the terminal delivers as pressed
+	// comes before every meaning of the key it folds to.
 	if msg.exact != "" {
+		if cmd, ok := m.action(msg.exact); ok {
+			return opened(m, cmd)
+		}
 		return m.goChord(msg.exact)
 	}
 	if by, ok := m.keys.move(msg, m.page); ok {
@@ -1665,8 +1668,10 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 	if next, cmd, ok := m.barKey(msg); ok {
 		return next, cmd
 	}
-	if cmd, ok := m.action(msg); ok {
-		return opened(m, cmd)
+	if c, ok := pressed(msg); ok {
+		if cmd, ok := m.action(c); ok {
+			return opened(m, cmd)
+		}
 	}
 	// A target key names a target of the highlighted project wherever the
 	// cursor is; it does not read the pane's cursor.
@@ -1953,16 +1958,17 @@ func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands i
 	}
 }
 
+// actionBound reports whether a press of the key runs an action.
+func (m Model) actionBound(c core.Chord) bool {
+	return slices.ContainsFunc(m.actions, func(act config.Action) bool { return act.Bound() && actionChord(act) == c })
+}
+
 // action runs the configured action bound to the key, if any, against the
 // selected project. The terminal is handed to the command while it runs, and
 // the command is resolved by the same rules `revier run` uses.
-func (m Model) action(msg keyPress) (tea.Cmd, bool) {
-	c, ok := pressed(msg)
-	if !ok {
-		return nil, false
-	}
+func (m Model) action(c core.Chord) (tea.Cmd, bool) {
 	for _, act := range m.actions {
-		if act.Refused != nil || actionChord(act) != c {
+		if !act.Bound() || actionChord(act) != c {
 			continue
 		}
 		v, ok := m.selected()

@@ -52,7 +52,8 @@ var gnomeKey = map[string]string{
 // keyAlias is every other spelling of a canonical key: the keysym names GNOME
 // stores, lowercased, and the ones a project file may use instead.
 var keyAlias = map[string]string{
-	"return": "enter", "escape": "esc",
+	"printscreen": "print", // bubbletea's name
+	"return":      "enter", "escape": "esc",
 	"page_up": "pgup", "pageup": "pgup", "page_down": "pgdown", "pagedown": "pgdown",
 }
 
@@ -235,8 +236,8 @@ func (c Chord) GNOME() string {
 // c. A terminal that reports key disambiguation delivers c as pressed. One
 // without it sends ctrl+shift+<letter> as the byte of ctrl+<letter>, and
 // ctrl+i and ctrl+m as the bytes of tab and enter. The TUI folds every press
-// to what such a terminal sends, unless a target key binds the press as it
-// was made. The TUI binds no super chord, so the second return is false for
+// to what such a terminal sends, unless a target key or an action binds the
+// press as it was made. The TUI binds no super chord, so the second return is false for
 // one.
 func (c Chord) Terminal(disambiguates bool) (Chord, bool) {
 	key, held := c.split()
@@ -258,6 +259,21 @@ func (c Chord) Terminal(disambiguates bool) (Chord, bool) {
 		}
 	}
 	return joinChord(held, key), true
+}
+
+// terminalKey is a key bubbletea names that GNOME has no name of gnomeKey for:
+// a function key above f24 included, the keys of a keyboard that plays media,
+// and three of the keypad. A modifier and a lock key are left out, as no press of one alone
+// reaches the TUI.
+var terminalKey = regexp.MustCompile(`^(f[1-9][0-9]?|space|plus|minus|pause|scrolllock|begin|find|select|media[a-z]+|lowervol|raisevol|mute|mul|div|sep)$`)
+
+// Readable reports whether the TUI can read a press of c's key: a character,
+// or a key bubbletea has the same name for. Any other is a name only GNOME
+// has, such as xf86tools.
+func (c Chord) Readable() bool {
+	key, _ := c.split()
+	_, named := gnomeKey[key]
+	return named || len([]rune(key)) == 1 || terminalKey.MatchString(key)
 }
 
 // Typed reports whether a terminal delivers the chord as text: one character,

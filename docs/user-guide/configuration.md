@@ -105,7 +105,7 @@ host on this machine reports that it is unavailable.
 | `match` | inline table | both | How revier finds an open instance. Required, except on a tab. |
 | `name` | string | runtime; required, except on a tab | The name of the instance revier opens: the kitty OS window title, the name of the hc workspace. `match` must find this name. |
 | `dir` | string | both | The directory `launch` and the panels start in. Default: the project's `path`. |
-| `place` | string | both | Where a new window goes: x, y, width, height as `wctl place` reads them, for example `"right top 75% 100%"`. Needs GNOME. Applies on launch only, and under hc also to the window that opens again over a running workspace. A rule of the Window Control extension for the same window must name the same position, or the window jumps from the rule's position to this one. |
+| `place` | string | both | Where a new window goes: x, y, width, height as `wctl place` reads them, for example `"right top 75% 100%"`. Needs GNOME. Applies on launch only, and under hc also to the window that opens again over a running workspace. A window that opens maximized keeps its size, and the log says why. A rule of the Window Control extension for the same window must name the same position, or the window jumps from the rule's position to this one. |
 | `inside` | string | runtime | Makes the target a tab of the named target. See [Tabs](#tabs). |
 | `tabs` | list of strings | runtime | The tabs a new instance opens with, in order. |
 | `active` | string | runtime | The entry of `tabs` that has the focus in a new instance. Default: the first. |
@@ -399,7 +399,9 @@ run  = ["wl-copy", "{{.Path}}"]
 | `run` | list of strings | required | The command, an argv list with [templates](#templates). Runs in the project's directory. |
 
 The key works only in the TUI. Use ctrl or alt: a plain character filters the
-list. A key the TUI uses itself (alt+h lists them) is refused.
+list. A key the TUI uses itself (alt+h lists them) is refused. A key the TUI
+cannot read, such as `XF86Tools`, does nothing: `revier doctor` names it, and
+`revier run <name>` still runs the action.
 
 `revier run <name> -p <project>` runs an action from a shell. For a link, it
 runs the action of that name from the host's `config.toml`.

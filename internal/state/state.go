@@ -72,6 +72,17 @@ type State struct {
 	// clears it. It is kept across processes, because each desktop key
 	// press is one, and not pruned: a window that is gone cannot have focus.
 	LastRun *LastRun `json:"last_run,omitempty"`
+
+	// Popup is the popup's window and the workarea it was last placed for, so
+	// that a raise after a monitor change places it again.
+	Popup *Popup `json:"popup,omitempty"`
+}
+
+// Popup is one window of the popup, by its id on the window host, and the
+// size of the workarea it was placed for.
+type Popup struct {
+	Window   string      `json:"window"`
+	Workarea revier.Size `json:"workarea"`
 }
 
 // LastRun is one run of a command target, and the window it moved focus to.
@@ -142,6 +153,10 @@ func (s *State) Clone() *State {
 	if s.LastRun != nil {
 		r := *s.LastRun
 		c.LastRun = &r
+	}
+	if s.Popup != nil {
+		p := *s.Popup
+		c.Popup = &p
 	}
 	return c
 }

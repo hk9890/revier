@@ -74,6 +74,7 @@ type window struct {
 	// Workspace is -1 for a window on no workspace, and for one on all of
 	// them; nil only from a wctl that does not report it.
 	Workspace *int `json:"workspace_index"`
+	Monitor   int  `json:"monitor_index"`
 }
 
 // unmapped reports whether a window is hidden for the one reason activate
@@ -260,6 +261,7 @@ func (h *Host) decode(raw []byte, active func() (int, bool)) ([]revier.Instance,
 			Class:     w.WMClass,
 			PID:       w.PID,
 			Minimized: w.IsMinimized,
+			Monitor:   w.Monitor,
 		})
 	}
 	return out, nil
@@ -353,31 +355,42 @@ func (h *Host) Place(ctx context.Context, ref revier.TargetRef, geometry []strin
 	if len(geometry) != 4 {
 		return fmt.Errorf("gnome: place needs four tokens, got %d", len(geometry))
 	}
-	_, err := h.wctl(ctx, append([]string{"place", ref.ID}, geometry...)...)
+	out, err := h.wctl(ctx, append([]string{"place", ref.ID}, geometry...)...)
+	// wctl writes why the shell refused a placement to its standard output.
+	if said := bytes.TrimSpace(out); err != nil && len(said) > 0 {
+		return fmt.Errorf("%w: %s", err, said)
+	}
 	return err
 }
 
-// WorkareaWidth reports the width of the primary monitor's usable area, the
-// rectangle wctl resolves a placement's percentages against.
-func (h *Host) WorkareaWidth(ctx context.Context) (int, error) {
+// WorkareaSize reports the size of the primary monitor's usable area.
+func (h *Host) WorkareaSize(ctx context.Context) (revier.Size, error) {
 	raw, err := h.wctl(ctx, "workarea", "--json")
 	if err != nil {
-		return 0, err
+		return revier.Size{}, err
 	}
-	return decodeWorkareaWidth(raw)
+	return decodeWorkareaSize(raw)
 }
 
-func decodeWorkareaWidth(raw []byte) (int, error) {
-	var area struct {
-		Width int `json:"width"`
+// MonitorWorkarea reports the size of one monitor's usable area, the rectangle
+// wctl resolves the percentages of a placement on that monitor against.
+func (h *Host) MonitorWorkarea(ctx context.Context, monitor int) (revier.Size, error) {
+	raw, err := h.wctl(ctx, "workarea", strconv.Itoa(monitor), "--json")
+	if err != nil {
+		return revier.Size{}, err
 	}
+	return decodeWorkareaSize(raw)
+}
+
+func decodeWorkareaSize(raw []byte) (revier.Size, error) {
+	var area revier.Size
 	if err := json.Unmarshal(raw, &area); err != nil {
-		return 0, fmt.Errorf("wctl workarea --json: %w", err)
+		return revier.Size{}, fmt.Errorf("wctl workarea --json: %w", err)
 	}
-	if area.Width <= 0 {
-		return 0, fmt.Errorf("wctl workarea --json: no width in %s", bytes.TrimSpace(raw))
+	if area.Width <= 0 || area.Height <= 0 {
+		return revier.Size{}, fmt.Errorf("wctl workarea --json: no size in %s", bytes.TrimSpace(raw))
 	}
-	return area.Width, nil
+	return area, nil
 }
 
 // Focused reports the focused window.

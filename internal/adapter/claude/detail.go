@@ -39,7 +39,7 @@ var errNoMessage = fmt.Errorf("%w: no prompt, message or tool call in the transc
 // the listing's error when the last one failed.
 //
 // The transcript's format is Claude Code's internal one, and it changes
-// between releases. So this is display only, as revier.Detailed says: a line
+// between releases. So no status depends on it, as revier.Detailed says: a line
 // that does not parse is passed over, and a transcript with no line that does
 // is an error. A panel the listing does not hold, a session with no transcript
 // yet, and a tail with no turn in it are ordinary and answer

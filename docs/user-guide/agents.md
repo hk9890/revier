@@ -61,7 +61,7 @@ the agent list.
 - `prompt` types one line and submits it. It refuses an agent that is
   `blocked` or `unknown`, because the Enter would answer a dialog. Use
   `send-keys` for those. When the agent is still at rest (`idle`, `done` or
-  `error`) after the text arrived, it warns and
+  `error`) after the text arrived, and said nothing new, it warns and
   exits [`7`](cli.md#exit-codes), so a `prompt && wait` chain stops there.
   When the agent exits instead, it says so and exits `1`. When Claude Code's
   input holds text you typed and did not send, it types nothing and exits

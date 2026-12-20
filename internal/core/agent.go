@@ -523,7 +523,8 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 // It returns once an agent at rest (idle, done or error) has left the state
 // it was in for another that is not idle, so a following Wait sees the turn
 // it asked for rather than the rest before it. An agent not seen to leave it
-// answers ErrStillIdle (decisions/0196), and one that exited or whose panel
+// answers ErrStillIdle (decisions/0196), unless it said something since: a
+// turn can start and end between two reads. One that exited or whose panel
 // closed answers ErrAgentGone at once. An agent that was already working queues the prompt,
 // and nothing marks its arrival, so Prompt returns at once.
 func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Duration) (revier.AgentState, error) {
@@ -555,6 +556,7 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 			return a.State, ErrComposerBusy
 		}
 	}
+	sent := time.Now()
 	if err := w.SendText(ctx, a.Ref, a.Panel.ID, text); err != nil {
 		return a.State, err
 	}
@@ -581,8 +583,19 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 		if err == nil && s.Status != a.State.Status && s.Status != revier.StatusIdle && s.Status != revier.StatusUnknown {
 			return s, nil
 		}
+		if err == nil && c.spokeSince(ctx, a, sent) {
+			return s, nil
+		}
 	}
 	return a.State, ErrStillIdle
+}
+
+// spokeSince reports whether the agent's last message is from after t. It is
+// false where no probe here reads the conversation, a linked agent's
+// included.
+func (c *Core) spokeSince(ctx context.Context, a Agent, t time.Time) bool {
+	said, err := c.Said(ctx, a)
+	return err == nil && said.At.After(t)
 }
 
 // composerOf is the agent's probe as it reads the composer. The panel of a
@@ -675,8 +688,7 @@ func (c *Core) SendKeys(ctx context.Context, a Agent, names []string, gap time.D
 }
 
 // Said is the last thing the agent said, as its probe reads it
-// (revier.Detailed): what `revier agent read` prints. The read is display,
-// as it is on the surface, and nothing is decided by it. An agent with no
+// (revier.Detailed): what `revier agent read` prints. An agent with no
 // message to read answers ErrNoMessage; any other error is a probe that broke.
 func (c *Core) Said(ctx context.Context, a Agent) (revier.AgentDetail, error) {
 	if a.link != nil {

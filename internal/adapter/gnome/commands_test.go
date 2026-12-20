@@ -6,6 +6,7 @@ package gnome_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/pkg/revier"
@@ -27,6 +28,17 @@ func TestPlaceBuildsTheCommand(t *testing.T) {
 	}
 }
 
+// wctl writes why the shell refused a placement to its standard output, and
+// the error holds it.
+func TestPlaceSaysWhyItWasRefused(t *testing.T) {
+	const why = "the window is maximized; unmaximize it first"
+	w := &wctl{reply: func(args string) ([]byte, error) { return []byte(why + "\n"), refused(args, 3, "") }}
+	err := w.host().Place(t.Context(), revier.TargetRef{Host: "gnome", ID: "7"}, []string{"right", "top", "50%", "100%"})
+	if err == nil || !strings.Contains(err.Error(), why) {
+		t.Errorf("Place = %v, want %q in it", err, why)
+	}
+}
+
 // Close asks wctl to close the window by its id, which is the polite close a
 // close button makes.
 func TestCloseBuildsTheCommand(t *testing.T) {
@@ -39,16 +51,29 @@ func TestCloseBuildsTheCommand(t *testing.T) {
 	}
 }
 
-// The popup's size is decided from this width before its launch, so a reply
-// without one must fail rather than read as a zero-wide screen.
-func TestWorkareaWidthReadsTheReply(t *testing.T) {
+// The workarea of one monitor is asked for by the monitor's index.
+func TestMonitorWorkareaAsksForTheMonitor(t *testing.T) {
+	w := &wctl{reply: func(string) ([]byte, error) { return []byte(`{"monitor_index":1,"width":1920,"height":1048}`), nil }}
+	got, err := w.host().MonitorWorkarea(t.Context(), 1)
+	if want := (revier.Size{Width: 1920, Height: 1048}); err != nil || got != want {
+		t.Errorf("MonitorWorkarea = %v, %v; want %v", got, err, want)
+	}
+	if want := []string{"workarea 1 --json"}; !slices.Equal(w.calls, want) {
+		t.Errorf("calls = %q, want %q", w.calls, want)
+	}
+}
+
+// The popup's size is decided from this size, so a reply without one must fail
+// rather than read as a screen of no size.
+func TestWorkareaSizeReadsTheReply(t *testing.T) {
 	cases := []struct {
 		name, reply string
-		want        int
+		want        revier.Size
 		fail        bool
 	}{
-		{name: "wctl 0.11.0", reply: `{"monitor_index":0,"x":0,"y":32,"width":5120,"height":1408}`, want: 5120},
-		{name: "no width", reply: `{"monitor_index":0}`, fail: true},
+		{name: "wctl 0.11.0", reply: `{"monitor_index":0,"x":0,"y":32,"width":5120,"height":1408}`, want: revier.Size{Width: 5120, Height: 1408}},
+		{name: "no width", reply: `{"monitor_index":0,"height":1408}`, fail: true},
+		{name: "no height", reply: `{"monitor_index":0,"width":5120}`, fail: true},
 		{name: "not json", reply: `Window Control extension is not running`, fail: true},
 	}
 	for _, tc := range cases {
@@ -59,15 +84,15 @@ func TestWorkareaWidthReadsTheReply(t *testing.T) {
 				}
 				return []byte(tc.reply), nil
 			}}
-			got, err := w.host().WorkareaWidth(context.Background())
+			got, err := w.host().WorkareaSize(t.Context())
 			if tc.fail {
 				if err == nil {
-					t.Fatalf("width = %d, want an error", got)
+					t.Fatalf("size = %v, want an error", got)
 				}
 				return
 			}
 			if err != nil || got != tc.want {
-				t.Fatalf("width = %d, %v; want %d", got, err, tc.want)
+				t.Fatalf("size = %v, %v; want %v", got, err, tc.want)
 			}
 		})
 	}
