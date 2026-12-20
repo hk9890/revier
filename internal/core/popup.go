@@ -274,7 +274,6 @@ func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, 
 	// by_rules. place is the geometry revier puts the window at when by_rules
 	// is false; by_rules true is a window the rules placed.
 	slog.Info("popup: launched", "ref", ref, "over", over.ID, "workarea_width", size.Width, "place", geometry, "by_rules", byRules)
-	c.keepPopupArea(ref, size)
 	// The raise goes first, so the keyboard reaches the window before it moves.
 	if err := c.Window.Focus(ctx, ref); err != nil {
 		return ref, err
@@ -282,36 +281,49 @@ func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, 
 	if !byRules {
 		c.place(ctx, revier.Realization{Place: geometry}, ref)
 	}
+	if size := c.popupWorkarea(ctx, area, w); size != (revier.Size{}) {
+		c.keepPopupArea(ref, size)
+	}
 	return ref, nil
 }
 
-// readWorkarea starts the read of the workarea's size where the press raises
-// a hidden popup, and returns the wait for the answer: it runs beside the
+// popupWorkarea is the size of the workarea of the monitor the popup's window
+// w is on, zero where it cannot be read or no ledger would keep it.
+func (c *Core) popupWorkarea(ctx context.Context, area revier.WorkareaReader, w revier.Instance) revier.Size {
+	if c.Ledger == nil {
+		return revier.Size{}
+	}
+	size, err := area.MonitorWorkarea(ctx, w.Monitor)
+	if err != nil {
+		// Logs "popup: workarea" at Warn with err and monitor, at a launch or
+		// the raise of a hidden popup. The press goes on: a launch puts no
+		// size on record, and a raise leaves the popup where it is.
+		slog.Warn("popup: workarea", "err", err, "monitor", w.Monitor)
+		return revier.Size{}
+	}
+	return size
+}
+
+// readWorkarea starts popupWorkarea where the press raises a hidden popup, and returns the wait for the answer: it runs beside the
 // press's other questions, so the raise waits for the slower of the two. Any
 // other press reads nothing, and its answer is the zero size, as one of a read
 // that fails is.
 func (c *Core) readWorkarea(ctx context.Context, area revier.WorkareaReader, windows []revier.Instance) func() revier.Size {
-	if w, ok := popupWindow(windows); !ok || !w.Minimized || c.Ledger == nil {
+	w, ok := popupWindow(windows)
+	if !ok || !w.Minimized {
 		return func() revier.Size { return revier.Size{} }
 	}
 	answer := make(chan revier.Size, 1)
-	go func() {
-		size, err := area.WorkareaSize(ctx)
-		if err != nil {
-			// Logs "popup: workarea" at Warn with err. The raise goes on,
-			// and the popup stays where it is.
-			slog.Warn("popup: workarea", "err", err)
-			size = revier.Size{}
-		}
-		answer <- size
-	}()
+	go func() { answer <- c.popupWorkarea(ctx, area, w) }()
 	return func() revier.Size { return <-answer }
 }
 
-// placeAgain places the hidden popup w for a workarea of another size than
-// the one it was placed for: the window host's rules place a window only as
-// it opens. With the same size it does nothing, so a popup the user moved
-// stays there. A popup with no size on record gets one, and is not moved.
+// placeAgain places the hidden popup w where the workarea of its monitor has
+// another size than the one it was placed for: the window host's rules place a
+// window only as it opens. With the same size it does nothing, so a popup the
+// user moved stays there. The size can have changed while the popup was on the
+// screen, and the next raise still places it, once. A popup with no size on
+// record gets one, and is not moved.
 func (c *Core) placeAgain(ctx context.Context, w revier.Instance, workarea func() revier.Size) {
 	size := workarea()
 	if size == (revier.Size{}) {
@@ -622,8 +634,8 @@ type popupTier struct {
 // revier writes them as the window host's rules, which place the popup
 // against its monitor before its first frame. Where
 // those rules are not current, revier places the popup it launched by them
-// itself, and it places the popup it raises after the workarea changed. It
-// takes the width from the primary monitor's workarea.
+// itself, against the primary monitor's workarea, and it places the popup it
+// raises after the workarea of the popup's monitor changed.
 var popupTiers = []popupTier{
 	{minWidth: 3400, place: "center top 1800 100%"},
 	{minWidth: 2200, place: "center top 75% 100%"},

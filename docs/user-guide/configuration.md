@@ -399,8 +399,9 @@ run  = ["wl-copy", "{{.Path}}"]
 | `run` | list of strings | required | The command, an argv list with [templates](#templates). Runs in the project's directory. |
 
 The key works only in the TUI. Use ctrl or alt: a plain character filters the
-list. A key the TUI uses itself (alt+h lists them), and one it cannot read, such
-as a media key, are refused.
+list. A key the TUI uses itself (alt+h lists them) is refused. A key the TUI
+cannot read, such as `XF86Tools`, does nothing: `revier doctor` names it, and
+`revier run <name>` still runs the action.
 
 `revier run <name> -p <project>` runs an action from a shell. For a link, it
 runs the action of that name from the host's `config.toml`.

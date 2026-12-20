@@ -1958,9 +1958,9 @@ func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands i
 	}
 }
 
-// actionBound reports whether an action that is not refused has the key.
+// actionBound reports whether a press of the key runs an action.
 func (m Model) actionBound(c core.Chord) bool {
-	return slices.ContainsFunc(m.actions, func(act config.Action) bool { return act.Refused == nil && actionChord(act) == c })
+	return slices.ContainsFunc(m.actions, func(act config.Action) bool { return act.Bound() && actionChord(act) == c })
 }
 
 // action runs the configured action bound to the key, if any, against the
@@ -1968,7 +1968,7 @@ func (m Model) actionBound(c core.Chord) bool {
 // the command is resolved by the same rules `revier run` uses.
 func (m Model) action(c core.Chord) (tea.Cmd, bool) {
 	for _, act := range m.actions {
-		if act.Refused != nil || actionChord(act) != c {
+		if !act.Bound() || actionChord(act) != c {
 			continue
 		}
 		v, ok := m.selected()

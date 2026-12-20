@@ -74,6 +74,7 @@ type window struct {
 	// Workspace is -1 for a window on no workspace, and for one on all of
 	// them; nil only from a wctl that does not report it.
 	Workspace *int `json:"workspace_index"`
+	Monitor   int  `json:"monitor_index"`
 }
 
 // unmapped reports whether a window is hidden for the one reason activate
@@ -260,6 +261,7 @@ func (h *Host) decode(raw []byte, active func() (int, bool)) ([]revier.Instance,
 			Class:     w.WMClass,
 			PID:       w.PID,
 			Minimized: w.IsMinimized,
+			Monitor:   w.Monitor,
 		})
 	}
 	return out, nil
@@ -364,6 +366,16 @@ func (h *Host) Place(ctx context.Context, ref revier.TargetRef, geometry []strin
 // WorkareaSize reports the size of the primary monitor's usable area.
 func (h *Host) WorkareaSize(ctx context.Context) (revier.Size, error) {
 	raw, err := h.wctl(ctx, "workarea", "--json")
+	if err != nil {
+		return revier.Size{}, err
+	}
+	return decodeWorkareaSize(raw)
+}
+
+// MonitorWorkarea reports the size of one monitor's usable area, the rectangle
+// wctl resolves the percentages of a placement on that monitor against.
+func (h *Host) MonitorWorkarea(ctx context.Context, monitor int) (revier.Size, error) {
+	raw, err := h.wctl(ctx, "workarea", strconv.Itoa(monitor), "--json")
 	if err != nil {
 		return revier.Size{}, err
 	}

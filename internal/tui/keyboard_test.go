@@ -97,6 +97,7 @@ func TestAnActionRunsOnEveryKeyItMayHave(t *testing.T) {
 		{"shift-f1", tea.KeyPressMsg{Code: tea.KeyF1, Mod: tea.ModShift}},
 		{"f21", tea.KeyPressMsg{Code: tea.KeyF21}},
 		{"print", tea.KeyPressMsg{Code: tea.KeyPrintScreen}},
+		{"ctrl-pause", tea.KeyPressMsg{Code: tea.KeyPause, Mod: tea.ModCtrl}},
 		{"ctrl-enter", tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModCtrl}},
 		{"f8", tea.KeyPressMsg{Code: tea.KeyF8}},
 		{"alt-f14", tea.KeyPressMsg{Code: tea.KeyF14, Mod: tea.ModAlt}},
@@ -116,6 +117,21 @@ func TestAnActionRunsOnEveryKeyItMayHave(t *testing.T) {
 			if after = run(after, cmd); !strings.Contains(footer(after), `action "sync"`) {
 				t.Errorf("%s, disambiguation %v: footer %q, want the action run", tc.key, unfolds, footer(after))
 			}
+		}
+	}
+}
+
+// Every key bubbletea names, the modifiers and the lock keys aside, is one an
+// action may have, so none is named unreadable that a press can be.
+func TestEveryKeyBubbleteaNamesIsReadable(t *testing.T) {
+	for code := tea.KeyUp; code <= tea.KeyMute; code++ {
+		if code == tea.KeyCapsLock || code == tea.KeyNumLock {
+			continue
+		}
+		name := tea.KeyPressMsg{Code: code}.String()
+		c, err := core.ParseChord(name)
+		if err != nil || !c.Readable() {
+			t.Errorf("%q: chord %q, %v; want a readable key", name, c, err)
 		}
 	}
 }

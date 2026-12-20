@@ -361,6 +361,33 @@ func TestARaiseAfterAMonitorChangePlacesThePopupAgain(t *testing.T) {
 	}
 }
 
+// The popup is placed for the monitor it is on: a change of another one, the
+// primary included, moves nothing, and a raise on a monitor of another size
+// than the one it was placed for fits it there.
+func TestARaiseFitsThePopupToItsOwnMonitor(t *testing.T) {
+	primary, laptop := revier.Size{Width: 5120, Height: 1408}, revier.Size{Width: 1920, Height: 1048}
+	for _, tc := range []struct {
+		name string
+		kept revier.Size
+		want []string
+	}{
+		{"placed for this monitor", laptop, nil},
+		{"placed for another", primary, []string{"left", "top", "100%", "100%"}},
+	} {
+		wm := hosttest.New("wm")
+		wm.Workarea, wm.WorkareaHeight = 3000, 1000 // the primary, changed
+		wm.Workareas = map[int]revier.Size{1: laptop}
+		ref := wm.AddInstance(revier.Instance{Class: core.PopupClass, Minimized: true, Monitor: 1})
+		l := &hosttest.FakeLedger{Stored: state.State{Popup: &state.Popup{Window: ref.ID, Workarea: tc.kept}}}
+		if _, err := (&core.Core{Window: wm, Ledger: l}).Popup(t.Context(), popupArgv); err != nil {
+			t.Fatalf("%s: Popup: %v", tc.name, err)
+		}
+		if got := wm.Placements[ref.ID]; !slices.Equal(got, tc.want) || l.Stored.Popup.Workarea != laptop {
+			t.Errorf("%s: placed at %v for %v, want %v for %v", tc.name, got, l.Stored.Popup.Workarea, tc.want, laptop)
+		}
+	}
+}
+
 // A popup whose workarea is not on record - another window's is, or none - is
 // not moved, and the next change finds the record.
 func TestARaiseRecordsTheWorkareaOfAPopupItDoesNotKnow(t *testing.T) {

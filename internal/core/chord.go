@@ -261,16 +261,19 @@ func (c Chord) Terminal(disambiguates bool) (Chord, bool) {
 	return joinChord(held, key), true
 }
 
-// terminalFnKey is a function key as a terminal numbers them.
-var terminalFnKey = regexp.MustCompile(`^f[1-9][0-9]?$`)
+// terminalKey is a key bubbletea names that GNOME has no name of gnomeKey for:
+// a function key above f24 included, the keys of a keyboard that plays media,
+// and three of the keypad. A modifier and a lock key are left out, as no press of one alone
+// reaches the TUI.
+var terminalKey = regexp.MustCompile(`^(f[1-9][0-9]?|space|plus|minus|pause|scrolllock|begin|find|select|media[a-z]+|lowervol|raisevol|mute|mul|div|sep)$`)
 
 // Readable reports whether the TUI can read a press of c's key: a character,
-// a function key, or a key bubbletea has the same name for. Any other is a
-// name only GNOME has, such as a media key's.
+// or a key bubbletea has the same name for. Any other is a name only GNOME
+// has, such as xf86tools.
 func (c Chord) Readable() bool {
 	key, _ := c.split()
 	_, named := gnomeKey[key]
-	return named || key == "space" || key == "plus" || key == "minus" || len([]rune(key)) == 1 || terminalFnKey.MatchString(key)
+	return named || len([]rune(key)) == 1 || terminalKey.MatchString(key)
 }
 
 // Typed reports whether a terminal delivers the chord as text: one character,

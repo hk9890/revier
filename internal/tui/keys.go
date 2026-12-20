@@ -93,7 +93,7 @@ func newKeyMap(actions []config.Action) keyMap {
 		Filter: key.NewBinding(key.WithKeys(filterKey), key.WithHelp(filterKey, "filter")),
 	}
 	for _, act := range actions {
-		if act.Refused != nil {
+		if !act.Bound() {
 			continue
 		}
 		c := actionChord(act)

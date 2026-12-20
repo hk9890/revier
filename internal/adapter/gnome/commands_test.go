@@ -51,6 +51,18 @@ func TestCloseBuildsTheCommand(t *testing.T) {
 	}
 }
 
+// The workarea of one monitor is asked for by the monitor's index.
+func TestMonitorWorkareaAsksForTheMonitor(t *testing.T) {
+	w := &wctl{reply: func(string) ([]byte, error) { return []byte(`{"monitor_index":1,"width":1920,"height":1048}`), nil }}
+	got, err := w.host().MonitorWorkarea(t.Context(), 1)
+	if want := (revier.Size{Width: 1920, Height: 1048}); err != nil || got != want {
+		t.Errorf("MonitorWorkarea = %v, %v; want %v", got, err, want)
+	}
+	if want := []string{"workarea 1 --json"}; !slices.Equal(w.calls, want) {
+		t.Errorf("calls = %q, want %q", w.calls, want)
+	}
+}
+
 // The popup's size is decided from this size, so a reply without one must fail
 // rather than read as a screen of no size.
 func TestWorkareaSizeReadsTheReply(t *testing.T) {

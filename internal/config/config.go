@@ -163,7 +163,13 @@ type Action struct {
 	// run, or nothing to run. The action is still listed, so the config
 	// screen can repair it, and a press of its name says this reason.
 	Refused error `toml:"-"`
+	// NoKey is why no press runs the action though `revier run` does: the TUI
+	// cannot read its key.
+	NoKey error `toml:"-"`
 }
+
+// Bound reports whether the TUI runs the action on its key.
+func (a Action) Bound() bool { return a.Refused == nil && a.NoKey == nil }
 
 // Root reports the configuration directory, honouring REVIER_CONFIG_HOME and
 // then XDG_CONFIG_HOME. The override exists so a test, and scripts/drive, can
@@ -335,6 +341,12 @@ func parse(data []byte) (*Config, error) {
 		if err != nil {
 			cfg.Actions[i].Refused = err
 			cfg.Problems = append(cfg.Problems, err)
+			continue
+		}
+		act := &cfg.Actions[i]
+		if chord, err := core.ParseChord(act.Key); err == nil && !chord.Readable() {
+			act.NoKey = fmt.Errorf("action %q: the TUI cannot read key %q, so only `revier run %s` runs it; give it another", act.Name, act.Key, act.Name)
+			cfg.Problems = append(cfg.Problems, act.NoKey)
 		}
 	}
 	for _, err := range validateShared(cfg.Targets) {
@@ -427,8 +439,6 @@ func validateActions(actions []Action) []error {
 			errs = append(errs, fmt.Errorf("action %q: key %q is typed text, which the TUI filters on; give it ctrl or alt", act.Name, act.Key))
 		case !ok:
 			errs = append(errs, fmt.Errorf("action %q: key %q never reaches a terminal", act.Name, act.Key))
-		case !chord.Readable():
-			errs = append(errs, fmt.Errorf("action %q: the TUI cannot read key %q; give it another", act.Name, act.Key))
 		case sent != chord:
 			errs = append(errs, fmt.Errorf("action %q: key %q reaches a terminal as %s; bind that instead", act.Name, act.Key, sent))
 		case slices.Contains(SurfaceKeys, chord):

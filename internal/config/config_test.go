@@ -984,7 +984,6 @@ func TestLoadRefusesAnActionKeyTheTUICannotRun(t *testing.T) {
 		"shift-y":      "typed text",
 		"ctrl-shift-y": "reaches a terminal as ctrl+y",
 		"super-y":      "never reaches a terminal",
-		"XF86Tools":    "the TUI cannot read key",
 		"<Nonsense>y":  "Nonsense",
 		"alt-c":        "one of revier's own keys",
 		"ctrl-n":       "one of revier's own keys",
@@ -1007,6 +1006,23 @@ func TestLoadRefusesAnActionKeyTheTUICannotRun(t *testing.T) {
 			if err := cfg.Actions[0].Refused; !strings.Contains(err.Error(), w) {
 				t.Errorf("key %q: refused = %q, want it to say %q", key, err, w)
 			}
+		}
+	}
+}
+
+// A key the TUI cannot read costs the action that key alone: it is named, and
+// `revier run` still runs the action. A key the TUI reads costs nothing.
+func TestLoadNamesAnActionKeyTheTUICannotRead(t *testing.T) {
+	for key, read := range map[string]bool{"XF86Tools": false, "pause": true, "f21": true, "mediaplay": true} {
+		root := t.TempDir()
+		write(t, root, "config.toml", "[[action]]\nkey = \""+key+"\"\nname = \"sync\"\nrun = [\"true\"]\n")
+		cfg, _, err := config.Load(root)
+		if err != nil || len(cfg.Actions) != 1 || cfg.Actions[0].Refused != nil {
+			t.Errorf("key %q: Load = %+v, %v; want the action, not refused", key, cfg.Actions, err)
+			continue
+		}
+		if cfg.Actions[0].Bound() != read || (len(cfg.Problems) == 0) != read {
+			t.Errorf("key %q: bound = %v, problems = %v; want it read: %v", key, cfg.Actions[0].Bound(), cfg.Problems, read)
 		}
 	}
 }

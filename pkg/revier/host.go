@@ -158,6 +158,8 @@ type Instance struct {
 	PID       int       `json:"pid,omitempty"`
 	Panels    []Panel   `json:"panels,omitempty"`
 	Minimized bool      `json:"minimized,omitempty"`
+	// Monitor is the index of the monitor a window is on.
+	Monitor int `json:"monitor,omitempty"`
 }
 
 // TargetRef points at a live instance. Host names which host produced it, so
@@ -186,10 +188,11 @@ type WindowPlacer interface {
 // WorkareaReader is an optional capability, detected by type assertion. A
 // host that implements it reports the size of the usable area of the primary
 // monitor, which is how the popup decides before its launch whether a centred
-// window is wide enough for the detail pane, and at a raise whether the
-// monitor changed since it was placed.
+// window is wide enough for the detail pane, and that of one monitor, which is
+// how a raise knows that the popup's changed since it was placed.
 type WorkareaReader interface {
 	WorkareaSize(ctx context.Context) (Size, error)
+	MonitorWorkarea(ctx context.Context, monitor int) (Size, error)
 }
 
 // Size is a width and a height in pixels.

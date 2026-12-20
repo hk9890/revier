@@ -74,6 +74,9 @@ type Fake struct {
 	Workarea       int
 	WorkareaHeight int
 	WorkareaErr    error
+	// Workareas are the sizes MonitorWorkarea reports, by monitor. One with
+	// none has the primary's.
+	Workareas map[int]revier.Size
 
 	// Sent records every text a FakeRuntime was asked to type, in order.
 	Sent []Sent
@@ -646,6 +649,16 @@ func (f *Fake) WorkareaSize(context.Context) (revier.Size, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return revier.Size{Width: f.Workarea, Height: f.WorkareaHeight}, f.WorkareaErr
+}
+
+// MonitorWorkarea reports Workareas's entry for the monitor, else the size
+// WorkareaSize reports.
+func (f *Fake) MonitorWorkarea(ctx context.Context, monitor int) (revier.Size, error) {
+	size, err := f.WorkareaSize(ctx)
+	if own, ok := f.Workareas[monitor]; ok && err == nil {
+		return own, nil
+	}
+	return size, err
 }
 
 func (f *Fake) Focused(context.Context) (revier.TargetRef, error) {
