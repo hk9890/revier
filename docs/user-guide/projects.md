@@ -353,11 +353,13 @@ ends too.
 To see which projects you used most this week:
 
 ```bash
-revier events --days 7 | jq -r .project | sort | uniq -c | sort -rn
+revier events --by-project --days 7
 ```
 
-`revier events` prints one JSON line each time you used a project: a target
-opened or raised, an agent or shell tab added, an action run.
+It prints one JSON line per project, the one used on most days first.
+Without `--by-project`, `revier events` prints one JSON line each time you
+used a project: a target opened or raised, an agent or shell tab added, an
+action run.
 
 To see what was open at a moment, for example what a restore should have
 brought back:

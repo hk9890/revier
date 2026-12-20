@@ -736,3 +736,23 @@ func settling(t *testing.T, c *core.Core, l *hosttest.FakeLedger, now time.Time)
 func tagged(name string, tags map[string]string) core.Project {
 	return core.Project{Project: revier.Project{Name: revier.ProjectName(name), Tags: tags}}
 }
+
+// panelIDs is the ids of the instance's panels, in the runtime's order.
+func panelIDs(t *testing.T, rt *hosttest.FakeRuntime, ref revier.TargetRef) []revier.PanelID {
+	t.Helper()
+	instances, err := rt.Instances(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range instances {
+		if in.Ref == ref {
+			var ids []revier.PanelID
+			for _, p := range in.Panels {
+				ids = append(ids, p.ID)
+			}
+			return ids
+		}
+	}
+	t.Fatalf("no instance %v", ref)
+	return nil
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -450,11 +451,12 @@ func TestSpinnerRanges(t *testing.T) {
 	}
 }
 
-// The probe is Resumable and a Holder. The core finds both by type assertion,
-// so the compiler checks them nowhere else.
+// The probe is Resumable, a Holder and a RunningFinder. The core finds each by
+// type assertion, so the compiler checks them nowhere else.
 var (
-	_ revier.Resumable = (*claude.Probe)(nil)
-	_ revier.Holder    = (*claude.Probe)(nil)
+	_ revier.Resumable     = (*claude.Probe)(nil)
+	_ revier.Holder        = (*claude.Probe)(nil)
+	_ revier.RunningFinder = (*claude.Probe)(nil)
 )
 
 // agentsJSON is `claude agents --json` as Claude Code 2.1 prints it: a
@@ -913,5 +915,30 @@ func TestInspectOfASessionWithNoStatusYetLogsNothing(t *testing.T) {
 		if out.Len() != 0 {
 			t.Errorf("a session with no status yet, then idle, logged: %s", out.String())
 		}
+	}
+}
+
+// A conversation is running while Claude Code lists it, also in the background
+// where it has no pid, and the command is asked each time.
+func TestRunningFindsAListedConversation(t *testing.T) {
+	src := &counted{out: `[{"pid": 101, "sessionId": "panel", "cwd": "/a"}, {"sessionId": "background", "cwd": "/b"}]`}
+	p := &claude.Probe{}
+	p.SetAgents(src.agents)
+	for id, want := range map[revier.SessionID]string{"panel": "/a", "background": "/b", "ended": ""} {
+		dir, running, err := p.Running(t.Context(), id)
+		if err != nil || dir != want || running != (want != "") {
+			t.Errorf("Running(%s) = %q, %v, %v; want %q", id, dir, running, err, want)
+		}
+	}
+	if src.runs != 3 {
+		t.Errorf("the command ran %d times, want 3", src.runs)
+	}
+	p.SetAgents(agents("", errors.New("no claude")))
+	if _, _, err := p.Running(t.Context(), "panel"); err == nil {
+		t.Error("a listing that failed: no error")
+	}
+	p.SetAgents(agents("", fmt.Errorf("claude agents --json: %w", exec.ErrNotFound)))
+	if _, running, err := p.Running(t.Context(), "panel"); err != nil || running {
+		t.Errorf("with no claude on PATH: running %v, %v; want not running and no error", running, err)
 	}
 }

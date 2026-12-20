@@ -14,7 +14,9 @@
 // rewrites its session file on every status change. Only the files' times are
 // read; their content is not an interface, and a Claude Code that stops
 // touching them costs the state, and the conversation a save records, MaxAge
-// of delay and nothing else.
+// of delay and nothing else. Running is the exception and runs the command
+// each time: it is asked once for a resume, and a kept answer can miss an agent
+// started since.
 //
 // The pane title supplies the activity line only: the listing names a session
 // but carries no summary of the turn. The title is no state signal: it does
@@ -28,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -294,8 +297,8 @@ func (p *Probe) now() time.Time {
 	return time.Now()
 }
 
-// list runs the command once and indexes its answer by pid.
-func (p *Probe) list(ctx context.Context) (map[int]listedSession, error) {
+// listing runs the command once.
+func (p *Probe) listing(ctx context.Context) ([]listedSession, error) {
 	run := p.agents
 	if run == nil {
 		run = claudeAgents
@@ -307,6 +310,36 @@ func (p *Probe) list(ctx context.Context) (map[int]listedSession, error) {
 	var listed []listedSession
 	if err := json.Unmarshal(out, &listed); err != nil {
 		return nil, fmt.Errorf("claude agents --json: %w", err)
+	}
+	return listed, nil
+}
+
+// Running reports whether Claude Code lists the conversation as live, a
+// background session included, which has no pid. The command runs again: a
+// listing kept from before can miss an agent started since. With no claude on
+// revier's PATH nothing is known to run: an agent panel can find it through a
+// login shell, and a resume there is not refused for that.
+func (p *Probe) Running(ctx context.Context, id revier.SessionID) (string, bool, error) {
+	listed, err := p.listing(ctx)
+	if errors.Is(err, exec.ErrNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	for _, s := range listed {
+		if s.SessionID == string(id) {
+			return s.Cwd, true, nil
+		}
+	}
+	return "", false, nil
+}
+
+// list is the listing indexed by pid.
+func (p *Probe) list(ctx context.Context) (map[int]listedSession, error) {
+	listed, err := p.listing(ctx)
+	if err != nil {
+		return nil, err
 	}
 	byPID := make(map[int]listedSession, len(listed))
 	for _, s := range listed {

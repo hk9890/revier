@@ -76,6 +76,16 @@ workspace's window, when it does not have the focus, still shows the new tab.
 With --panel in a window that is no project's open workspace, it opens what
 [terminal] outside says: a plain shell tab beside the window, the agent in
 the window's directory, or nothing.
+For a project on another machine the tab's agent runs there, and --dir, a path
+on this machine, is dropped.
+With --resume it opens no tab and fails when the agent cannot be started on
+that conversation: it is gone, the directory --dir names is gone, or an agent
+already holds it. Without --dir the conversation goes on in the project's
+checkout, wherever it was held before. For a project on another machine the
+tab opens all the same: the agent starts with no conversation when the host
+cannot resume it, nothing checks whether it already runs there, and --dir is
+refused. With --panel in a window that is no project's open workspace, nothing
+is resumed, and a warning says so.
 
 focus makes the agent's tab current and raises the window that holds it.
 
@@ -96,8 +106,10 @@ wait prints the status it ended on, and with --json the id of the
 conversation the agent holds as well: how a script learns it for an agent
 that agent new --no-focus started. On a panel that is not an agent's, such as
 the one agent new --no-focus prints before its harness has started, wait
-waits for the harness to start, within --timeout. prompt types one line and
-submits it, and returns once an agent at rest has started on it, so
+waits for the harness to start, within --timeout.
+
+prompt types one line and submits it, and returns once an agent at rest has
+started on it, so
   revier agent prompt demo "..." && revier agent wait demo --until stopped
 waits for that turn. Claude Code reports a turn that started a background
 task working until the task ends, so such a wait needs a --timeout. An
@@ -120,6 +132,31 @@ send-keys types the keys in order, whatever the agent is doing: it is how a
 dialog is answered and a turn interrupted. Read the screen first; a key
 lands on whatever the panel shows.
 `
+
+// agentHelp is the part of agentUsage about sub: its usage, what its arguments
+// and flags mean, and the paragraph that starts with its name. It is empty for
+// a subcommand that does not exist.
+func agentHelp(sub string) string {
+	blocks := strings.Split(strings.TrimSuffix(agentUsage, "\n"), "\n\n")
+	synopsis := usageEntries(blocks[1], func(line string) bool {
+		return strings.HasPrefix(line, "  revier agent "+sub+" ")
+	})
+	if synopsis == "" {
+		return ""
+	}
+	text := "usage:\n" + synopsis
+	if flags := usageEntries(blocks[2], func(line string) bool {
+		return strings.Contains(synopsis, strings.Fields(line)[0])
+	}); flags != "" {
+		text += "\n" + flags
+	}
+	for _, paragraph := range blocks[3:] {
+		if strings.HasPrefix(paragraph, sub+" ") {
+			text += "\n" + paragraph + "\n"
+		}
+	}
+	return text
+}
 
 // errWaitTimeout is a wait that ran out of time. It has its own exit status,
 // so a script can tell it from a failure.
@@ -499,6 +536,17 @@ func cmdAgentNew(out io.Writer, args []string) error {
 	if len(pos) > 1 || (*project != "" && *panel != "") {
 		return errors.New("usage: revier agent new [<name>] [-p <project>[:<target>] | --panel <id>] [--resume <id>] [--dir <path>] [--no-focus]")
 	}
+	// Read as no flag, a script's empty variable would start an agent with no
+	// conversation, or resume one in the project's checkout. An empty --dir
+	// alone stays: a terminal key passes one for a panel with no directory.
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if given["resume"] && *resume == "" {
+		return errors.New("--resume: it names no conversation")
+	}
+	if given["resume"] && given["dir"] && *dir == "" {
+		return errors.New("--dir: it names no directory to resume the conversation in")
+	}
 	r := core.Resume{Session: revier.SessionID(*resume)}
 	if len(pos) == 1 {
 		r.Agent = pos[0]
@@ -526,8 +574,7 @@ func (a *app) newAgent(ctx context.Context, project, panel, dir string, r core.R
 // agentTab opens an agent tab, started as r says, where the core places it.
 // With noFocus, it leaves the focus where it is and prints the address the new
 // agent answers to: the caller is a script, which has nothing else to find it
-// by. A --panel no workspace holds resumes nothing, and says so as a
-// workspace's tab does.
+// by. A --panel no workspace holds resumes nothing, and says so.
 func (a *app) agentTab(ctx context.Context, project, panel, dir string, r core.Resume, noFocus bool) error {
 	req, err := tabRequest(revier.PanelAgent, project, panel, dir)
 	if err != nil {
@@ -543,8 +590,6 @@ func (a *app) agentTab(ctx context.Context, project, panel, dir string, r core.R
 	}
 	if placed.Outside {
 		fmt.Fprintf(os.Stderr, "revier: warning: %s was not resumed (no workspace holds panel %s)\n", r.Session, panel)
-	} else if placed.Outcome != core.AgentResumed {
-		fmt.Fprintf(os.Stderr, "revier: warning: %s was not resumed (%s); the agent started empty\n", r.Session, placed.Outcome)
 	}
 	return nil
 }

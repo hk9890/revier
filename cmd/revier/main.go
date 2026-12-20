@@ -11,6 +11,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -29,12 +30,77 @@ import (
 	"github.com/hk9890/revier/internal/state"
 )
 
+// usage is the index: one line per command, so an agent or a person finds the
+// command here and reads its detail with --help. * marks a command that
+// opens, raises or closes a window or a tab, which an agent leaves to its
+// user.
 const usage = `revier - a project-grouped control surface for running agents
 
-usage:
-  revier                        the TUI: every project, its agent state and
-                                its targets
-  revier list [--json [--conversations] | --agents [--json]]
+usage: revier [<command>]
+
+  revier                     the TUI: every project, its agents and its targets
+  revier guide               how an agent or a script uses revier, on one page
+  revier help <command>      the usage of one command, as <command> --help
+
+A command marked * opens, raises or closes a window or a tab.
+
+find projects and agents
+  revier list                the projects, or with --agents the agents
+  revier status              the project of this directory, and the hosts in use
+  revier events              what revier did in each project in the last days
+  revier state               what revier managed at a moment
+  revier summary             how many agents are in each state
+  revier tags                every tag, its values and what they mean
+  revier tag                 set, remove or print the tags of a project
+
+drive an agent
+  revier agent new         * add an agent tab; with --no-focus no window moves
+  revier agent wait          block until an agent reaches a status
+  revier agent prompt        type one line into an agent and submit it
+  revier agent read          print what an agent said last, or its screen
+  revier agent send-keys     type keys into an agent, whatever it is doing
+  revier agent focus       * go to an agent's tab and raise its window
+  revier agent close       * end an agent
+  revier pause               ask the working agents to finish a step and stop
+
+open and close
+  revier open              * open or raise a project's workspace
+  revier go                * open or raise a target, or run its command
+  revier run               * run a configured action in a project
+  revier popup             * the TUI in a window of its own
+  revier shell new         * add a shell tab to an open workspace
+  revier session save        record the projects that are open now
+  revier session restore   * open what a saved session recorded
+  revier session list        the saved sessions, newest first
+  revier shutdown          * save the session, then close what runs
+
+projects and configuration
+  revier new                 write a project file for this directory
+  revier link                list the other machines, or link a project of one
+  revier rename              give a project a new name
+  revier attach              bind the focused window to a project
+  revier each                run one command in every project's directory
+  revier each log            what past runs of it did
+  revier doctor              what is wrong in the configuration, and its fix
+  revier assist              start Claude Code, briefed to configure revier
+  revier setup status        the keys, rules and top-bar button revier wants
+  revier setup install       write them
+  revier setup refresh       update the top-bar button after an upgrade
+  revier setup uninstall     remove them
+  revier version             the installed version
+
+run by revier on the host of a link
+  revier agent exec          become the project's agent in this terminal
+  revier shell exec          become the project's shell in this terminal
+
+flags of most commands
+  -p, --project <project>    act on this project instead of the resolved one
+  -h, --help                 the usage of the command, or of its family
+`
+
+// commandUsage is the usage of each command that has no page of its own in
+// familyUsage, in full.
+const commandUsage = `  revier list [--json [--conversations] | --agents [--json]]
       [[-t <key>=<value>].. [--filter <expr>] [--default-filter]
       [--match <word>] | <name>..]
                                 what the TUI shows, printed once, or for the
@@ -51,8 +117,10 @@ usage:
                                 the word, or whose agent has the word as the
                                 whole name its harness gives it; --agents
                                 prints one row per agent, with the address
-                                revier agent takes; --conversations names the
-                                conversation each agent holds
+                                revier agent takes, and with --json the
+                                session, the id of the conversation it holds;
+                                --conversations names the conversation each
+                                agent holds
   revier summary [--json]       how many agents here are in each state, and the
                                 panel status's answer, for the desktop's top
                                 bar; asks no linked host, writes no state file
@@ -86,7 +154,9 @@ usage:
   revier run <action> [-p <project>]
                                 run a configured action in the project
   revier attach [-p <project>]  bind the focused window to a project
-  revier status [-p <project>]  which project this directory resolves to
+  revier status [-p <project>]  the project of this directory, else of the
+                                focused window, else the last one used; and
+                                the hosts revier uses
   revier doctor                 every project file that did not load whole, and
                                 what to do about each problem; warns about
                                 project files that name one checkout
@@ -100,55 +170,6 @@ usage:
                                 format, and neither starts anything; --exec
                                 becomes the agent, as the built-in project
                                 revier-config-assistant runs it
-  revier setup status [--json]  what revier wants in this machine's
-                                configuration - the desktop keys, the terminal
-                                keys, the popup's window rules and the panel
-                                button - and what holds each now
-  revier setup install [--force] [-n] [--json]
-                                write all of it; --force takes a key something
-                                else holds; -n prints the plan and changes
-                                nothing
-  revier setup refresh [-n] [--json]
-                                rewrite the panel button's files where an
-                                upgrade made them stale, and nothing else
-  revier setup uninstall [-n] [--json]
-                                remove what revier wrote
-  revier agent wait <agent> --until <status> [--timeout <seconds>] [--json]
-                                block until an agent reaches a status
-  revier agent prompt <agent> [--] <text>
-                                type one line into an agent and submit it
-  revier agent read <agent> [--screen [--lines <n>]]
-                                print what an agent said last, or what its
-                                panel shows
-  revier agent send-keys <agent> [--] <key>..
-                                type keys into an agent, whatever it is doing
-  revier agent focus <agent>    go to an agent's tab and raise its window
-  revier agent close <agent> [--force]
-                                end an agent: close its tab, or in a tab
-                                the workspace declares its panel alone; refuses
-                                while an agent there is busy unless --force
-  revier agent new [<name>] [-p <project>[:<target>] | --panel <id>]
-      [--resume <id>] [--dir <path>] [--no-focus]
-                                add an agent tab, with its shell, to an open
-                                workspace: the default agent, or the named
-                                agent <name>; for a link, the tab's agent runs
-                                on the host and --dir is dropped; --no-focus
-                                leaves the focus and prints the agent's address
-  revier shell new [-p <project>[:<target>] | --panel <id>] [--dir <path>]
-                                add a shell tab to an open workspace; for a
-                                link, the tab's shell runs on the host
-  revier agent exec -p <project> [--agent <name>] [--tag <tag>]
-      [--resume <id>] [--dir <path>]
-  revier shell exec -p <project> [--tag <tag>] [--dir <path>]
-                                what a link's panels run on its host
-  revier session save [--name <label>]
-                                record the projects that are open now
-  revier session restore [<id>|<name>] [--dry-run]
-                                open what a saved session recorded; without an
-                                argument, the newest one saved by hand, by a
-                                full shutdown, or from what the TUI last saw
-                                before an end with no shutdown
-  revier session list [--json]  the saved sessions, newest first
   revier shutdown [<project>] [--agents | --targets] [--force]
       [--no-session-save] [--dry-run]
                                 save the session when it changed, then close
@@ -162,15 +183,6 @@ usage:
                                 or one agent, once, to finish its step and
                                 stop; revier keeps nothing of it; --dry-run
                                 prints what it would ask and types nothing
-  revier each [-t <key>=<value>].. [--filter <expr>] [--default-filter]
-      [--test '<sh>'] [-n] -- <cmd>
-                                run one command in every project's directory;
-                                -t only in the projects that carry every tag
-                                given; --filter and --default-filter as for
-                                list; --test only where a shell test exits 0
-  revier each log [<run> [<project>]]
-                                past runs of it, one run's results, or what
-                                the command printed in one project
   revier tags [--json]          every tag key and value the project files carry
                                 or tags.md describes, the projects that carry
                                 each, and its description
@@ -188,23 +200,13 @@ usage:
   revier tag --describe <key>[=<value>] <text>
                                 write what a tag key, or one value of it,
                                 means to tags.md; "" removes it
-  revier events [--days <n>] [--local]
-                                what revier did in each project in the last n
-                                days (7), one JSON line per event, with what
-                                the revier on every linked host recorded;
-                                --local asks no host
-  revier state [--at <time> | --session <id|name>] [--json]
-                                what revier managed at a moment: projects,
-                                targets, windows and agents per host, from
-                                this machine's state record; --session
-                                compares a saved session with it
   revier version
-  revier help [<command>]       this text, or the usage of one command or
-                                family
-
-flags:
-  -p, --project <project>       act on this project instead of the resolved one
-  -h, --help                    the usage of the command, or of its family
+  revier guide                  how an agent or a script uses revier: finding a
+                                project and its agents, asking an agent and
+                                reading its answer, and the rules for it
+  revier help [<command> [<subcommand>]]
+                                every command in one line each, or the usage of
+                                one
 `
 
 // exitNoProject is returned when no project could be resolved. It is a
@@ -394,7 +396,7 @@ func run(out io.Writer, args []string) error {
 	// Before any command runs: a usage request must not probe the desktop,
 	// open a window, or contact a host.
 	if asksHelp(cmd, args) {
-		if text := commandHelp(cmd); text != "" {
+		if text := commandHelp(cmd, args...); text != "" {
 			_, _ = fmt.Fprint(out, text)
 			return nil
 		}
@@ -409,6 +411,12 @@ func run(out io.Writer, args []string) error {
 		return nil
 	case "help", "--help", "-h":
 		return printHelp(out, args)
+	case "guide":
+		if len(args) > 0 {
+			return errors.New("usage: revier guide")
+		}
+		_, _ = fmt.Fprint(out, guide)
+		return nil
 	case "new":
 		// No deadline: git and mise run on the directory as long as they take.
 		return cmdNew(context.Background(), out, args)
@@ -529,17 +537,17 @@ func unknownCommand(cmd string) error {
 	return fmt.Errorf("unknown command %q; revier help lists the commands", cmd)
 }
 
-// printHelp is `revier help`: the usage, or with a command the usage that
+// printHelp is `revier help`: the index, or with a command the usage that
 // command's --help prints.
 func printHelp(out io.Writer, args []string) error {
 	switch {
 	case len(args) == 0:
 		_, _ = fmt.Fprint(out, usage)
 		return nil
-	case len(args) > 1:
-		return errors.New("usage: revier help [<command>]")
+	case len(args) > 2:
+		return errors.New("usage: revier help [<command> [<subcommand>]]")
 	}
-	text := commandHelp(args[0])
+	text := commandHelp(args[0], args[1:]...)
 	if text == "" {
 		return unknownCommand(args[0])
 	}
@@ -559,31 +567,39 @@ var familyUsage = map[string]string{
 	"state":   stateUsage,
 }
 
-// commandHelp is what `revier <cmd> --help` prints: the family's own usage,
-// else the lines of usage that describe cmd. It is empty for a command that
-// does not exist.
-func commandHelp(cmd string) string {
+// commandHelp is what `revier <cmd> --help` prints: the family's own usage, or
+// for a subcommand of agent that part of it, else the lines of commandUsage
+// that describe cmd. It is empty for a command that does not exist.
+func commandHelp(cmd string, args ...string) string {
+	if cmd == "agent" && len(args) > 0 {
+		return cmp.Or(agentHelp(args[0]), agentUsage)
+	}
 	if text, ok := familyUsage[cmd]; ok {
 		return text
 	}
+	text := usageEntries(commandUsage, func(line string) bool {
+		return line == "  revier "+cmd || strings.HasPrefix(line, "  revier "+cmd+" ")
+	})
+	if text == "" {
+		return ""
+	}
+	return "usage:\n" + text
+}
+
+// usageEntries is the entries of a usage text whose first line keep accepts.
+// An entry is a line indented by two columns and the deeper lines under it.
+func usageEntries(text string, keep func(line string) bool) string {
 	var b strings.Builder
 	in := false
-	for _, line := range strings.Split(usage, "\n") {
-		if strings.HasPrefix(line, "  revier ") {
-			// The command is the word after revier. The TUI's line has none,
-			// and the first word of its description is no command.
-			in = line == "  revier "+cmd || strings.HasPrefix(line, "  revier "+cmd+" ")
-		} else if !strings.HasPrefix(line, "   ") {
-			in = false
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(line, "   ") {
+			in = strings.HasPrefix(line, "  ") && keep(line)
 		}
 		if in {
 			b.WriteString(line + "\n")
 		}
 	}
-	if b.Len() == 0 {
-		return ""
-	}
-	return "usage:\n" + b.String()
+	return b.String()
 }
 
 // asksHelp reports whether args ask cmd for its usage. A help flag counts

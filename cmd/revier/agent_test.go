@@ -415,8 +415,7 @@ func TestTabAtAPanelOutsideAWorkspaceRunsTheAgentTheKeyAsksFor(t *testing.T) {
 }
 
 // Outside a workspace no tab resumes a conversation, so --resume there warns
-// that it was not resumed, as a workspace's tab that started empty does,
-// whatever outside opens; without --resume nothing is said.
+// that it was not resumed, whatever outside opens; without --resume nothing is said.
 func TestTabAtAPanelOutsideAWorkspaceSaysItDidNotResume(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("a kitty window of no project", "", revier.Panel{ID: "3", Dir: t.TempDir()})
@@ -452,5 +451,22 @@ func TestADryRunOfTheAgentsSaysEachRowOnce(t *testing.T) {
 	}
 	if !strings.HasSuffix(out, "the shutdown saves the session first, when it changed\n") {
 		t.Errorf("output = %q, want the save said last", out)
+	}
+}
+
+// A script's empty variable is no conversation and no directory: read as no
+// flag, it started an agent that knows nothing, or resumed in the project's
+// checkout. Both are refused before a host is asked.
+func TestAgentNewRefusesAnEmptyResumeAndItsEmptyDir(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--resume", ""}, "--resume: it names no conversation"},
+		{[]string{"--resume", "abc-123", "--dir", ""}, "--dir: it names no directory"},
+	} {
+		if err := cmdAgentNew(io.Discard, append([]string{"-p", "demo"}, c.args...)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("agent new %q: err = %v, want %q", c.args, err, c.want)
+		}
 	}
 }

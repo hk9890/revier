@@ -135,16 +135,22 @@ func panelTabDir(w Workspace, req TabRequest, outside bool) string {
 // else where the project's tab starts. dir is a path on this machine, so a
 // link, whose tab starts on its host, drops it. With a Panel, a directory
 // outside the project that holds it is dropped too: a panel's shell can sit
-// anywhere.
+// anywhere. With a conversation to resume, resumeDir refuses such a Dir, and no
+// tab opens.
 func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, req TabRequest, dir string) (PlacedTab, error) {
 	// op is the log's msg: "shell new" for a shell tab, "agent new" for an
 	// agent tab. Both carry project, target, ref and dir; an agent tab also
 	// carries agent, session and outcome. A --panel directory outside the
 	// project logs op at Warn with err, project and dir, and the tab opens
-	// in the project.
+	// in the project. A directory resumeDir refuses writes no op line.
 	op := "shell new"
 	if req.Kind == revier.PanelAgent {
 		op = "agent new"
+	}
+	if req.Resume.Session != "" && req.Dir != "" {
+		if err := resumeDir(projects, w.Project, req); err != nil {
+			return PlacedTab{}, err
+		}
 	}
 	if w.Project.Remote != nil {
 		dir = ""
@@ -179,6 +185,22 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 	}
 	logging.Op(op, start, err, "project", w.Project.Name, "target", w.Target, "ref", w.Ref, "agent", r.Agent, "session", r.Session, "dir", dir, "outcome", placed.Outcome.String())
 	return placed, err
+}
+
+// resumeDir refuses the directory of a conversation where the tab would not
+// start in it. A tab with no conversation opens in the project instead; a
+// conversation would carry on there in the wrong checkout.
+func resumeDir(projects []Project, p Project, req TabRequest) error {
+	if p.Remote != nil {
+		return fmt.Errorf("--dir %s: %s is on %s, and a directory there cannot be given to --resume", req.Dir, p.Name, p.Remote.Host)
+	}
+	if !dirExists(req.Dir) {
+		return fmt.Errorf("--dir %s: not a directory", req.Dir)
+	}
+	if at, ok := projectAt(projects, req.Dir); req.Panel != "" && (!ok || at.Name != p.Name) {
+		return fmt.Errorf("--dir %s: outside %s, the project of --panel", req.Dir, p.Name)
+	}
+	return nil
 }
 
 // tabOutside is the tab a terminal key asks for in a panel the runtime holds

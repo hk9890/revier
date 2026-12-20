@@ -156,6 +156,10 @@ command = ["sh", "-lc", "exec my-agent \"$@\"", "sh"]
 command = ["sh", "-lc", "my-agent"]
 ```
 
+`revier agent new --resume` never starts a fresh agent in place of a
+conversation on this machine that it cannot resume; `revier agent new --help`
+says when it refuses.
+
 A restored agent resumes its conversation unless one of these holds, checked
 in this order:
 

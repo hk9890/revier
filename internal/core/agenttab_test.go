@@ -140,8 +140,8 @@ func TestNewAgentStartsEmptyInTheProject(t *testing.T) {
 }
 
 // --resume names a conversation and not its harness. It goes to the harness
-// the agent panel runs: a panel no resumable probe claims starts empty, not on
-// another harness's resume flag.
+// the agent panel runs: for a panel no resumable probe claims no tab opens,
+// neither an empty agent nor one on another harness's resume flag.
 func TestNewAgentResumesOnlyTheHarnessTheAgentPanelRuns(t *testing.T) {
 	proj := agentProject()
 	proj.Targets[3].Runtime.Panels[1] = revier.PanelSpec{Kind: revier.PanelAgent, Title: "opencode", Command: []string{"opencode"}}
@@ -150,14 +150,40 @@ func TestNewAgentResumesOnlyTheHarnessTheAgentPanelRuns(t *testing.T) {
 	rt.Add("session:revier", "")
 
 	outcome, err := newAgent(t, c, prepared(t, proj), "home", core.Resume{Session: "abc-123"})
-	if err != nil {
-		t.Fatalf("NewAgent: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "abc-123") || outcome != core.AgentNotAdded {
+		t.Errorf("NewAgent = %v, %v; want the conversation refused", outcome, err)
 	}
-	if outcome != core.AgentUnresumable {
-		t.Errorf("outcome = %v, want unresumable", outcome)
+	if len(rt.Tabs) != 0 {
+		t.Errorf("tabs = %+v, want none", rt.Tabs)
 	}
-	if got := rt.Tabs[0].Real.Panels[0].Command; !slices.Equal(got, []string{"opencode"}) {
-		t.Errorf("agent command = %q, want opencode without a resume flag", got)
+}
+
+// A conversation its harness no longer keeps, or that a live agent holds, is
+// refused before a tab opens. A probe that cannot say what runs refuses too:
+// two agents on one conversation write one transcript.
+func TestNewAgentOpensNoTabForAConversationThatIsGoneOrRuns(t *testing.T) {
+	for name, c := range map[string]struct {
+		set  func(p *hosttest.FakeResumableProbe)
+		want string
+	}{
+		"gone":    {func(p *hosttest.FakeResumableProbe) { p.Gone = []revier.SessionID{"abc-123"} }, "conversation gone"},
+		"runs":    {func(p *hosttest.FakeResumableProbe) { p.Live = map[revier.SessionID]string{"abc-123": "/src/wt"} }, "already runs, in /src/wt"},
+		"unknown": {func(p *hosttest.FakeResumableProbe) { p.LiveErr = errors.New("no listing") }, "no listing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			co, rt, p, _ := openWorkspace(t)
+			probe := resumable()
+			c.set(probe)
+			co.Probes = []revier.AgentProbe{probe}
+
+			_, err := newAgent(t, co, p, "home", core.Resume{Session: "abc-123"})
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("err = %v, want %q", err, c.want)
+			}
+			if len(rt.Tabs) != 0 {
+				t.Errorf("tabs = %+v, want none", rt.Tabs)
+			}
+		})
 	}
 }
 
@@ -281,15 +307,12 @@ func TestAnAgentTabOfALinkIsTheSSHPanelWithTheResume(t *testing.T) {
 		t.Errorf("shell panel = %q, want the directory carried to the host", shell.Command)
 	}
 
-	// A word a shell would read is not sent, and the agent starts empty: the
+	// A word a shell would read is not sent, and no tab opens: the
 	// conversation without its directory would carry on in the wrong checkout.
 	for _, r := range []core.Resume{{Session: "abc; rm -rf /"}, {Session: "abc-123", Dir: "/srv/far/my wt"}} {
 		outcome, err = c.NewAgent(context.Background(), w, r)
-		if err != nil || outcome != core.AgentUnresumable {
-			t.Errorf("NewAgent(%+v) = %v, %v; want unresumable", r, outcome, err)
-		}
-		if got := rt.Tabs[len(rt.Tabs)-1].Real.Panels[0].Command; !slices.Equal(got, sshArgv(revier.PanelAgent)) {
-			t.Errorf("agent panel = %q, want %q", got, sshArgv(revier.PanelAgent))
+		if err == nil || outcome != core.AgentNotAdded || len(rt.Tabs) != 1 {
+			t.Errorf("NewAgent(%+v) = %v, %v with %d tabs; want it refused and no second tab", r, outcome, err, len(rt.Tabs))
 		}
 	}
 }

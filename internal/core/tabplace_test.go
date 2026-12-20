@@ -168,7 +168,7 @@ func TestPlaceTabShellRefusesAProjectWithNoHome(t *testing.T) {
 // An agent or a shell asked for a remote project opens here, as a tab of the
 // link's workspace that reaches the host itself: by -p, or by the panel a key
 // was pressed in. A Dir is a path on this machine and is dropped, not
-// checked. The host is asked nothing.
+// checked, where no conversation is resumed. The host is asked nothing.
 func TestPlaceTabOfARemoteProjectOpensHereAndDropsDir(t *testing.T) {
 	far := prepared(t, revier.Project{Name: "far", Path: "~/dev/far", Remote: &revier.Link{Host: "buildbox", Project: "far"}, Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
@@ -341,16 +341,16 @@ func TestPlaceTabNoFocusGivesTheAddress(t *testing.T) {
 	}
 }
 
-// The placed tab says what its agent came to: a conversation no probe here
-// can resume starts empty, and one a probe can is resumed.
+// The placed tab says what its agent came to: a conversation a probe here can
+// resume is resumed, and one no probe can opens no tab.
 func TestPlaceTabReportsTheAgentOutcome(t *testing.T) {
 	demo := placeProject(t, "demo")
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("demo", "")
 	req := core.TabRequest{Kind: revier.PanelAgent, Project: "demo", Resume: core.Resume{Session: "abc-123"}}
 
-	if placed := placeTab(t, &core.Core{Runtime: rt, View: rt}, []core.Project{demo}, req); placed.Outcome != core.AgentUnresumable {
-		t.Errorf("no probe: outcome = %s, want %s", placed.Outcome, core.AgentUnresumable)
+	if placed, err := (&core.Core{Runtime: rt, View: rt}).PlaceTab(t.Context(), []core.Project{demo}, req); err == nil || placed.Outcome != core.AgentNotAdded || len(rt.Tabs) != 0 {
+		t.Errorf("no probe: %s, %v with %d tabs; want it refused and no tab", placed.Outcome, err, len(rt.Tabs))
 	}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	if placed := placeTab(t, c, []core.Project{demo}, req); placed.Outcome != core.AgentResumed {
@@ -376,5 +376,39 @@ func TestPlaceTabMakesTheProjectItFocusesTheCurrentOne(t *testing.T) {
 	placeTab(t, c, projects, core.TabRequest{Kind: revier.PanelAgent, Project: "demo", NoFocus: true})
 	if got := c.Ledger.State().Current; got != "other" {
 		t.Errorf("agent new -p demo --no-focus: current = %q, want other, as it was", got)
+	}
+}
+
+// A conversation is resumed in the directory asked for or not at all: a tab
+// with no conversation opens in the project when that directory is gone,
+// outside the project of the panel, or on this machine for a link.
+func TestPlaceTabRefusesToResumeInAnotherDirectory(t *testing.T) {
+	demo, far := placeProject(t, "demo"), linkProject(t)
+	for name, c := range map[string]struct {
+		project core.Project
+		title   string
+		dir     string
+		panel   bool
+		want    string
+	}{
+		"gone, at a panel":    {demo, "demo", filepath.Join(t.TempDir(), "gone"), true, "not a directory"},
+		"outside, at a panel": {demo, "demo", t.TempDir(), true, "outside demo"},
+		"a link":              {far, "far", t.TempDir(), false, "is on buildbox"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rt := hosttest.NewRuntime("kitty")
+			ref := rt.Add(c.title, "", revier.Panel{ID: "3"})
+			co := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}, Remotes: map[string]revier.Remote{"buildbox": hosttest.NewRemote("buildbox")}}
+			req := core.TabRequest{Kind: revier.PanelAgent, Dir: c.dir, Resume: core.Resume{Session: "abc-123"}}
+			if c.panel {
+				req.Panel = panelIDs(t, rt, ref)[0]
+			} else {
+				req.Project = c.project.Name
+			}
+			_, err := co.PlaceTab(t.Context(), []core.Project{c.project}, req)
+			if err == nil || !strings.Contains(err.Error(), c.want) || len(rt.Tabs) != 0 {
+				t.Errorf("err = %v with %d tabs, want %q and no tab", err, len(rt.Tabs), c.want)
+			}
+		})
 	}
 }

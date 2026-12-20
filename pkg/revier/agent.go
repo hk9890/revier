@@ -513,6 +513,16 @@ type Holder interface {
 	Holds(id SessionID, dir string) bool
 }
 
+// RunningFinder is an optional capability of a Resumable probe, detected by
+// type assertion. An agent a person or a script asks for on a conversation is
+// refused while the harness already runs it: two agents on one conversation
+// write one transcript. A restore asks nothing, since it starts what ended.
+type RunningFinder interface {
+	// Running reports whether a live session of the harness holds the
+	// conversation, in a panel or not, and the directory it works in.
+	Running(ctx context.Context, id SessionID) (dir string, running bool, err error)
+}
+
 // Steerable is an optional capability of an AgentProbe, detected by type
 // assertion. A probe that implements it says its harness takes a prompt typed
 // while it works as more words from the user, read once its current step

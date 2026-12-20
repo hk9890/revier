@@ -138,7 +138,10 @@ type agentRow struct {
 	Address string `json:"address,omitempty"`
 	// Name is what the harness calls the agent, shown beside the address, which
 	// `--match` finds the agent's project by.
-	Name     string             `json:"name,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Session is the conversation the agent holds, absent when its harness
+	// does not name it: how an agent finds its own row.
+	Session  revier.SessionID   `json:"session,omitempty"`
 	Project  revier.ProjectName `json:"project"`
 	Target   revier.TargetName  `json:"target"`
 	Panel    revier.PanelID     `json:"panel"`
@@ -155,7 +158,7 @@ func agentRows(views []revier.ProjectView) []agentRow {
 	for _, v := range views {
 		for _, ag := range v.Agents {
 			row := agentRow{
-				Name: ag.State.Name, Project: v.Project.Name, Target: ag.Target, Panel: ag.Panel,
+				Name: ag.State.Name, Session: ag.State.Session, Project: v.Project.Name, Target: ag.Target, Panel: ag.Panel,
 				Status: ag.State.Status, Activity: ag.State.Activity, Harness: ag.State.Harness, Dir: ag.State.Dir,
 			}
 			if ag.Target != "" {

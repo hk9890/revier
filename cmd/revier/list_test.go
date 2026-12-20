@@ -137,7 +137,7 @@ func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 	link := revier.Project{Name: "far", Remote: &revier.Link{Host: "buildbox", Project: "far"}}
 	views := []revier.ProjectView{
 		{Project: revier.Project{Name: "demo"}, Running: true, Agents: []revier.AgentView{
-			{Panel: "7", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: "tests", Name: "dynatui-94"}},
+			{Panel: "7", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: "tests", Name: "dynatui-94", Session: "abc-123"}},
 			{Panel: "8", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Dir: "/x/demo/wt"}},
 		}},
 		{Project: link, Running: true, Agents: []revier.AgentView{
@@ -160,6 +160,9 @@ func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 	}
 	if strings.Contains(string(encoded), `"address"`) || !strings.Contains(string(encoded), `"panel":"20"`) {
 		t.Errorf("the agent no target holds = %s, want its panel and no address", encoded)
+	}
+	if rows[0].Session != "abc-123" || strings.Contains(string(encoded), `"session"`) {
+		t.Errorf("rows[0].Session = %q, the agent of no known conversation = %s; want abc-123, and no session", rows[0].Session, encoded)
 	}
 	if rows[0].Name != "dynatui-94" {
 		t.Errorf("rows[0].Name = %q, want the harness's name beside the address", rows[0].Name)

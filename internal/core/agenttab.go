@@ -544,9 +544,11 @@ func holdsPanel(inst revier.Instance, panel revier.PanelID) bool {
 
 // NewAgent opens an agent tab in an open workspace, makes the new agent
 // current in it, and raises the OS window around it: what a key pressed in a
-// workspace asks for. The agent starts as a restored one would, from r. An
-// error before the tab opened comes with AgentNotAdded, and one after it with
-// what the agent in the open tab came to.
+// workspace asks for. The agent starts as a restored one would, from r, but a
+// conversation it cannot be started on, or that already runs, is an error and
+// opens no tab: the caller asked for that conversation alone. An error before
+// the tab opened comes with AgentNotAdded, and one after it with what the agent
+// in the open tab came to.
 //
 // An OS window the window host does not list is refused before the tab
 // opens, as a press refuses it: a focus with no raise is a GNOME "is ready"
@@ -599,11 +601,41 @@ func (c *Core) openAgent(ctx context.Context, w Workspace, r Resume, focus bool)
 	if outcome == AgentDropped {
 		return "", AgentNotAdded, fmt.Errorf("%s:%s: %w", w.Project.Name, w.Target, ErrNoAgent)
 	}
+	if r.Session != "" {
+		if outcome != AgentResumed {
+			return "", AgentNotAdded, fmt.Errorf("%s cannot be resumed, so no tab opened: %s", r.Session, outcome)
+		}
+		if err := c.notRunning(ctx, w.Project, r); err != nil {
+			return "", AgentNotAdded, err
+		}
+	}
 	panel, err := c.openTab(ctx, w, t, tab, agentVars(r), "agent tab", focus)
 	if panel == "" {
 		return "", AgentNotAdded, err
 	}
 	return panel, outcome, err
+}
+
+// notRunning refuses a conversation an agent on this machine already holds: a
+// second one on it would write the same transcript. A link's conversations are
+// its host's, which is not asked.
+func (c *Core) notRunning(ctx context.Context, p Project, r Resume) error {
+	if p.Remote != nil {
+		return nil
+	}
+	res, _ := c.resumer(r.Harness)
+	finder, ok := res.(revier.RunningFinder)
+	if !ok {
+		return nil
+	}
+	dir, running, err := finder.Running(ctx, r.Session)
+	if err != nil {
+		return fmt.Errorf("%s was not resumed, since an agent may already hold it: %w", r.Session, err)
+	}
+	if running {
+		return fmt.Errorf("%s already runs, in %s: revier list --agents --json names its agent", r.Session, dir)
+	}
+	return nil
 }
 
 // NewShell opens a shell tab in an open workspace, makes it current, and

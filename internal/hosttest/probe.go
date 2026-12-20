@@ -91,6 +91,10 @@ type FakeResumableProbe struct {
 	Asked []revier.PanelID
 	// Gone are the conversations the harness no longer keeps.
 	Gone []revier.SessionID
+	// Live are the conversations a live agent holds, each with its directory,
+	// and LiveErr makes Running fail.
+	Live    map[revier.SessionID]string
+	LiveErr error
 }
 
 // NewResumableProbe returns a probe that claims every panel whose title
@@ -130,6 +134,12 @@ func (p *FakeResumableProbe) Sessions(_ context.Context, panels []revier.Panel) 
 
 func (p *FakeResumableProbe) Holds(id revier.SessionID, _ string) bool {
 	return !slices.Contains(p.Gone, id)
+}
+
+// Running answers from Live.
+func (p *FakeResumableProbe) Running(_ context.Context, id revier.SessionID) (string, bool, error) {
+	dir, ok := p.Live[id]
+	return dir, ok, p.LiveErr
 }
 
 func (p *FakeResumableProbe) ResumeCommand(spec revier.PanelSpec, id revier.SessionID) []string {
