@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -934,5 +935,9 @@ func TestRunningFindsAListedConversation(t *testing.T) {
 	p.SetAgents(agents("", errors.New("no claude")))
 	if _, _, err := p.Running(t.Context(), "panel"); err == nil {
 		t.Error("a listing that failed: no error")
+	}
+	p.SetAgents(agents("", fmt.Errorf("claude agents --json: %w", exec.ErrNotFound)))
+	if _, running, err := p.Running(t.Context(), "panel"); err != nil || running {
+		t.Errorf("with no claude on PATH: running %v, %v; want not running and no error", running, err)
 	}
 }

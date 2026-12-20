@@ -28,7 +28,7 @@ Use an agent of the list, or add one. Only an open project takes a new agent.
 For one that is not open, give the user this command and stop: revier open
 <name>. It also clones a missing checkout.
   a=$(revier agent new --no-focus -p <name>)    or an address from the list
-  revier agent wait "$a" --until idle --timeout 60
+  revier agent wait "$a" --until stopped --timeout 60
   revier agent prompt "$a" -- '<one line>'
   revier agent wait "$a" --until stopped --timeout <seconds>
   revier agent read "$a"                        or add --screen --lines 40
@@ -51,6 +51,10 @@ Resume a conversation
 path. It opens no tab when the conversation or the directory is gone, or when
 the conversation already runs: then report the address of the agent that holds
 it.
+For a project on another machine, nothing of this is checked and --dir is
+refused. Look first whether list --agents --json has the session. Afterwards
+revier agent wait "$a" --until stopped --timeout 60 --json prints the session
+the agent holds: one that is not yours is an agent with no conversation.
 
 Rules
 - A command marked * in revier help moves the user's windows. Do not run it:

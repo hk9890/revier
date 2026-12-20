@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -315,9 +316,14 @@ func (p *Probe) listing(ctx context.Context) ([]listedSession, error) {
 
 // Running reports whether Claude Code lists the conversation as live, a
 // background session included, which has no pid. The command runs again: a
-// listing kept from before can miss an agent started since.
+// listing kept from before can miss an agent started since. With no claude on
+// revier's PATH nothing is known to run: an agent panel can find it through a
+// login shell, and a resume there is not refused for that.
 func (p *Probe) Running(ctx context.Context, id revier.SessionID) (string, bool, error) {
 	listed, err := p.listing(ctx)
+	if errors.Is(err, exec.ErrNotFound) {
+		return "", false, nil
+	}
 	if err != nil {
 		return "", false, err
 	}

@@ -80,8 +80,11 @@ For a project on another machine the tab's agent runs there, and --dir, a path
 on this machine, is dropped.
 With --resume it opens no tab and fails when the agent cannot be started on
 that conversation: it is gone, its directory is gone, or an agent already
-holds it. For a project on another machine only the host can tell, and an
-agent that cannot resume there starts with no conversation.
+holds it. For a project on another machine the tab opens all the same: the
+agent starts with no conversation when the host cannot resume it, nothing
+checks whether it already runs there, and --dir is refused. With --panel in a
+window that is no project's open workspace, nothing is resumed, and a warning
+says so.
 
 focus makes the agent's tab current and raises the window that holds it.
 

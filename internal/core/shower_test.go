@@ -18,26 +18,6 @@ func viewed() (*core.Core, *hosttest.FakeRuntime, *hosttest.FakeView) {
 	return &core.Core{Runtime: rt, View: view}, rt, view
 }
 
-// panelIDs is the ids of the instance's panels, in the runtime's order.
-func panelIDs(t *testing.T, rt *hosttest.FakeRuntime, ref revier.TargetRef) []revier.PanelID {
-	t.Helper()
-	instances, err := rt.Instances(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, in := range instances {
-		if in.Ref == ref {
-			var ids []revier.PanelID
-			for _, p := range in.Panels {
-				ids = append(ids, p.ID)
-			}
-			return ids
-		}
-	}
-	t.Fatalf("no instance %v", ref)
-	return nil
-}
-
 // The first press starts every tab in the runtime, then has the view open one
 // window over all of them, once, and makes the active tab current there.
 func TestAPressOpensOneViewWindowOverEveryTab(t *testing.T) {

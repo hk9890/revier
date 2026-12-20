@@ -158,7 +158,8 @@ command = ["sh", "-lc", "my-agent"]
 
 `revier agent new --resume` opens no tab and fails when it cannot resume the
 conversation, or when an agent already holds it. For a project on another
-machine only the host can tell, and the agent starts fresh there instead.
+machine the tab opens all the same: the agent starts fresh when the host
+cannot resume it, and nothing checks whether the conversation already runs.
 
 A restored agent resumes its conversation unless one of these holds, checked
 in this order:
