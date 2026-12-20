@@ -354,6 +354,36 @@ func TestPromptReportsAnAgentThatStaysIdle(t *testing.T) {
 	}
 }
 
+// A turn can start and end between two reads of the status. An agent that said
+// something since the prompt had one; a message from before the prompt, or a
+// conversation that cannot be read, proves nothing.
+func TestPromptTakesANewMessageForTheTurn(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		said revier.AgentDetail
+		err  error
+		want error
+	}{
+		{"said since", revier.AgentDetail{Message: "done", At: time.Now().Add(time.Hour)}, nil, nil},
+		{"said before", revier.AgentDetail{Message: "done", At: time.Now().Add(-time.Hour)}, nil, core.ErrStillIdle},
+		{"said nothing", revier.AgentDetail{}, nil, core.ErrStillIdle},
+		{"not read", revier.AgentDetail{}, errors.New("another format"), core.ErrStillIdle},
+	} {
+		probe := hosttest.NewDetailedProbe("agent", "agent")
+		probe.State = revier.AgentState{Status: revier.StatusDone}
+		probe.Said["1"], probe.DetailErr = tc.said, tc.err
+		c, _ := agentCore(agentPanel("1", "agent"))
+		c.Probes = []revier.AgentProbe{probe}
+		a, err := c.Agent(t.Context(), prepared(t, project()), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, tc.want) {
+			t.Errorf("%s: Prompt err = %v, want %v", tc.name, err, tc.want)
+		}
+	}
+}
+
 // A panel id is one process's: two kitty processes each number their windows
 // from 1. The target in the address names the process, so each of two agents
 // in a window 1 has an address of its own.
