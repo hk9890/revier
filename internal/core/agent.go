@@ -84,8 +84,8 @@ const KeyGap = 50 * time.Millisecond
 // that Claude Code reads together with the text in front of it is a part of the
 // text and submits nothing, which a busy machine makes likely. EnterPoll is how
 // often the input is read for it, and EnterWait how long: a screen the probe
-// cannot read never shows the text. It is also the pause before the Enter for an
-// agent whose probe reads no input.
+// cannot read never shows the text. EnterGap is the pause before the Enter for
+// an agent whose probe reads no input.
 const (
 	EnterPoll = 50 * time.Millisecond
 	EnterWait = 5 * time.Second
@@ -538,8 +538,14 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 // it asked for rather than the rest before it. An agent not seen to leave it
 // answers ErrStillIdle (decisions/0196), unless it said something since: a
 // turn can start and end between two reads. One that exited or whose panel
-// closed answers ErrAgentGone at once. An agent that was already working queues the prompt,
-// and nothing marks its arrival, so Prompt returns at once.
+// closed answers ErrAgentGone at once. An agent that was already working queues
+// the prompt, and nothing marks its arrival, so Prompt returns once the Enter
+// is out.
+//
+// The Enter follows the text once the input shows it, EnterWait later at the
+// latest (awaitTyped). An agent found gone, or one that asks something by then
+// (ErrBlocked), gets no Enter, and neither does one whose ctx ends: the text is
+// typed and sits unsent, so prompting again would type it twice.
 func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Duration) (revier.AgentState, error) {
 	w, err := c.writer(a)
 	if err != nil {
