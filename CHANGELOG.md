@@ -44,11 +44,13 @@ Each section is also the text of its release on the
   it, when `--resume` is empty, or when the directory `--dir` names is gone
   or, with `--panel`, outside that panel's project. Before, it opened an empty
   agent, put a second agent on the conversation, or, with `--panel`, dropped
-  the directory and went on in the project's checkout. For a link, leave out
-  `--dir`: with `--resume` it is now refused. Nothing else is checked for a
-  link: its tab opens as before, and the agent starts empty when the host
-  cannot resume. With `--panel` in a window that is no project's, nothing is
-  resumed and you still get only a warning.
+  the directory and went on in the project's checkout. In a script, handle the
+  failure: use the agent that already holds the conversation, which
+  `revier list --agents --json` shows, or leave out `--resume` to start an
+  empty agent. For a link, leave out `--dir`: with `--resume` it is now
+  refused. Nothing else is checked for a link: its tab opens as before, and the
+  agent starts empty when the host cannot resume. With `--panel` in a window
+  that is no project's, nothing is resumed and you still get only a warning.
 - **Action required: give an `[[action]]` another key when `revier doctor`
   names its key.** A key that the TUI cannot read, such as `XF86Tools`, never
   ran its action, and nothing said so. Now `revier doctor` names it and exits 1.
