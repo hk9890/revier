@@ -211,3 +211,9 @@ func (p ComposerProbe) HoldsDraft(screen string) bool {
 	_, input, _ := strings.Cut(screen[strings.LastIndex("\n"+screen, "\n❯"):], "❯")
 	return strings.TrimSpace(input) != ""
 }
+
+// Shows reports whether the draft holds text.
+func (p ComposerProbe) Shows(screen, text string) bool {
+	_, input, _ := strings.Cut(screen[strings.LastIndex("\n"+screen, "\n❯"):], "❯")
+	return strings.Contains(input, text)
+}

@@ -47,6 +47,35 @@ func (p *Probe) HoldsDraft(screen string) bool {
 	return typed(strings.Replace(strings.Join(lines, "\n"), "❯", "", 1))
 }
 
+// pastedMark is what the composer shows in place of a long text that reached
+// Claude Code at once, such as "[Pasted text #1]".
+const pastedMark = "[Pastedtext#"
+
+// shownTail is how many characters of the end of a typed text tell that the
+// composer shows it. A long text scrolls, and the cursor stands at its end.
+const shownTail = 24
+
+// Shows finds the end of text, or the mark of a paste, in the composer. A
+// shorter text is the start of what the composer holds, so that a hint it draws
+// while it is empty does not pass for one. A composer that scrolls holds text,
+// and it held none before. The composer breaks a line anywhere, so blanks do
+// not count.
+func (p *Probe) Shows(screen, text string) bool {
+	lines, scrolled := composerLines(strings.Split(screen, "\n"))
+	input := strings.TrimPrefix(noBlanks(ansi.Strip(strings.Join(lines, "\n"))), "❯")
+	if scrolled || strings.Contains(input, pastedMark) {
+		return true
+	}
+	all := []rune(noBlanks(text))
+	if len(all) <= shownTail {
+		return strings.HasPrefix(input, string(all))
+	}
+	return strings.Contains(input, string(all[len(all)-shownTail:]))
+}
+
+// noBlanks is s without its white space.
+func noBlanks(s string) string { return strings.Join(strings.Fields(s), "") }
+
 // scrolledRule is a rule of a composer whose draft is longer than it shows.
 // The session's name can follow.
 var scrolledRule = regexp.MustCompile(`^─+ [↑↓] \d+ more ─`)

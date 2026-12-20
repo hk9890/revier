@@ -544,4 +544,9 @@ type Composer interface {
 	// where the screen does not tell: no input is on it, or it has no
 	// colours, so a hint the harness draws in the input reads as typed text.
 	HoldsDraft(screen string) bool
+
+	// Shows reports whether the input shows text, which was just typed into
+	// it and is one line: the Enter that submits it can follow. It is true for
+	// what the harness draws in place of a long text too, and needs no colours.
+	Shows(screen, text string) bool
 }

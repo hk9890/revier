@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/hk9890/revier/internal/core"
@@ -309,7 +310,10 @@ func TestPromptRefusesAComposerThatHoldsADraft(t *testing.T) {
 			c, rt := agentCore(shellPanel("1"), agentPanel("2", "idle"))
 			c.Probes = []revier.AgentProbe{hosttest.ComposerProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}}}
 			rt.Screens = map[revier.PanelID]string{"2": tc.screen}
-			rt.OnSend = func(panel revier.PanelID, _ string) { rt.Retitle(panel, "busy") }
+			rt.OnSend = func(panel revier.PanelID, text string) {
+				rt.Show(panel, "❯ "+text)
+				rt.Retitle(panel, "busy")
+			}
 			a, err := c.Agent(t.Context(), prepared(t, project()), "")
 			if err != nil {
 				t.Fatal(err)
@@ -320,9 +324,68 @@ func TestPromptRefusesAComposerThatHoldsADraft(t *testing.T) {
 			if len(rt.Sent) != tc.sent {
 				t.Errorf("sent = %+v, want %d", rt.Sent, tc.sent)
 			}
-			if want := []hosttest.ScreenRead{{Panel: "2", Scrollback: true}}; !slices.Equal(rt.ScreenReads, want) {
-				t.Errorf("read = %+v, want %+v: the agent's panel once, wherever the user scrolled it to", rt.ScreenReads, want)
+			if want := (hosttest.ScreenRead{Panel: "2", Scrollback: true}); len(rt.ScreenReads) == 0 || slices.ContainsFunc(rt.ScreenReads, func(r hosttest.ScreenRead) bool { return r != want }) {
+				t.Errorf("read = %+v, want %+v: the agent's panel, wherever the user scrolled it to", rt.ScreenReads, want)
 			}
+		})
+	}
+}
+
+// An Enter that the agent reads together with the text submits nothing, so it
+// goes out only once the text stands in the input, however long a busy agent
+// takes to draw it. An input that never shows it gets the Enter after EnterWait,
+// and an agent whose probe reads no input after EnterGap. An agent that exited or
+// asks something since gets none: a shell would run the text, and a dialog take
+// the Enter as its answer.
+func TestPromptPressesEnterOnceTheTextStandsInTheInput(t *testing.T) {
+	const late = 700 * time.Millisecond
+	composer := hosttest.ComposerProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}}
+	for name, tc := range map[string]struct {
+		probe revier.AgentProbe
+		typed func(rt *hosttest.FakeRuntime) // what the agent does late after the text
+		least time.Duration                  // how long after the text the Enter goes at the earliest
+		most  time.Duration
+		want  error // no Enter goes out where it is set
+	}{
+		"drawn late":     {composer, func(rt *hosttest.FakeRuntime) { rt.Show("1", "❯ hello") }, late, late + 2*core.EnterPoll, nil},
+		"never drawn":    {composer, func(*hosttest.FakeRuntime) {}, core.EnterWait, core.EnterWait + 2*core.EnterPoll, nil},
+		"no input read":  {composer.TitleProbe, func(*hosttest.FakeRuntime) {}, core.EnterGap, core.EnterGap, nil},
+		"exited since":   {composer, func(rt *hosttest.FakeRuntime) { rt.Replace(shellPanel("1")) }, 0, 0, core.ErrAgentGone},
+		"asks something": {composer, func(rt *hosttest.FakeRuntime) { rt.Retitle("1", "ask permission") }, 0, 0, core.ErrBlocked},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c, rt := agentCore(agentPanel("1", "idle"))
+				c.Probes = []revier.AgentProbe{tc.probe}
+				rt.Show("1", "❯ ")
+				var typed time.Time
+				var after time.Duration
+				rt.OnSend = func(panel revier.PanelID, text string) {
+					if text != "\r" {
+						typed = time.Now()
+						time.AfterFunc(late, func() { tc.typed(rt) })
+						return
+					}
+					after = time.Since(typed)
+					rt.Retitle(panel, "busy")
+				}
+				a, err := c.Agent(t.Context(), prepared(t, project()), "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, tc.want) {
+					t.Fatalf("Prompt err = %v, want %v", err, tc.want)
+				}
+				if tc.want != nil {
+					if len(rt.Sent) != 1 {
+						t.Errorf("sent = %+v, want the text and no Enter", rt.Sent)
+					}
+					return
+				}
+				if len(rt.Sent) != 2 || after < tc.least || after > tc.most {
+					t.Errorf("sent = %+v, the Enter %v after the text; want it after %v to %v", rt.Sent, after, tc.least, tc.most)
+				}
+			})
 		})
 	}
 }

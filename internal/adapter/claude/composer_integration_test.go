@@ -62,6 +62,35 @@ func TestHoldsDraftOnARecordedScreen(t *testing.T) {
 	}
 }
 
+// A prompt revier typed stands in the composer as it is, over more than one
+// line, or as the mark of a paste where it is long. Neither needs the colours,
+// which hc's screen does not have. An empty composer, a hint in it, and a sent
+// prompt above it show no text.
+func TestShowsOnARecordedScreen(t *testing.T) {
+	const line = "paste is a line that asks for a short answer about the state of things here. "
+	prompt := strings.Repeat(line, 3)[:186] + " end"
+	for _, tc := range []struct {
+		screen, text string
+		want         bool
+	}{
+		{"prompt-typed", prompt, true},
+		{"prompt-typed", "another prompt of more than one or two words", false},
+		{"prompt-typed", "paste", true},
+		{"prompt-pasted", strings.Repeat(line, 12), true},
+		{"scrolled", prompt, true},
+		{"empty", prompt, false},
+		{"empty", "y", false},
+		{"hint", "up", false},
+		{"empty-under-history", prompt, false},
+	} {
+		for name, s := range map[string]string{"colours": screen(t, tc.screen), "no colours": ansi.Strip(screen(t, tc.screen))} {
+			if got := (&claude.Probe{}).Shows(s, tc.text); got != tc.want {
+				t.Errorf("%s, %s: Shows(%.20q) = %v, want %v", tc.screen, name, tc.text, got, tc.want)
+			}
+		}
+	}
+}
+
 // Where the screen does not tell, there is no draft: hc reads the screen
 // without its colours, where a hint reads as typed text, and a panel can show
 // no composer at all.
