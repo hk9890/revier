@@ -184,11 +184,18 @@ type WindowPlacer interface {
 }
 
 // WorkareaReader is an optional capability, detected by type assertion. A
-// host that implements it reports the width in pixels of the usable area of
-// the primary monitor, which is how the popup decides before its launch
-// whether a centred window is wide enough for the detail pane.
+// host that implements it reports the size of the usable area of the primary
+// monitor, which is how the popup decides before its launch whether a centred
+// window is wide enough for the detail pane, and at a raise whether the
+// monitor changed since it was placed.
 type WorkareaReader interface {
-	WorkareaWidth(ctx context.Context) (int, error)
+	WorkareaSize(ctx context.Context) (Size, error)
+}
+
+// Size is a width and a height in pixels.
+type Size struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 // ErrPanelGone means the panel ReadPanel was asked for is no longer open: a

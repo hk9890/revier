@@ -216,6 +216,7 @@ func TestCloneHoldsEveryFieldAndSharesNone(t *testing.T) {
 	s.Unclean = &state.Unclean{At: time.Now(), Session: "s0"}
 	s.SetAside(state.Launch{Project: "p", Target: "editor", At: time.Now()})
 	s.RanCommand("p", "web", ref)
+	s.Popup = &state.Popup{Window: "3", Workarea: revier.Size{Width: 5120, Height: 1408}}
 	fields := reflect.ValueOf(*s)
 	for i := range fields.NumField() {
 		if fields.Field(i).IsZero() {
@@ -228,8 +229,8 @@ func TestCloneHoldsEveryFieldAndSharesNone(t *testing.T) {
 		t.Fatalf("clone = %+v, want %+v", c, s)
 	}
 	other := revier.TargetRef{Host: "gnome", ID: "9"}
-	c.Attached["p"][0], c.Bound["p"]["editor"], c.Launch.Project, c.Late[0].Project, c.ShutDown.Session, c.Unclean.Session, c.LastRun.Focused = other, other, "q", "q", "s2", "s9", other
-	if s.Attached["p"][0] != ref || s.Bound["p"]["editor"] != ref || s.Launch.Project != "p" || s.Late[0].Project != "p" || s.ShutDown.Session != "s1" || s.Unclean.Session != "s0" || s.LastRun.Focused != ref {
+	c.Attached["p"][0], c.Bound["p"]["editor"], c.Launch.Project, c.Late[0].Project, c.ShutDown.Session, c.Unclean.Session, c.LastRun.Focused, c.Popup.Window = other, other, "q", "q", "s2", "s9", other, "4"
+	if s.Attached["p"][0] != ref || s.Bound["p"]["editor"] != ref || s.Launch.Project != "p" || s.Late[0].Project != "p" || s.ShutDown.Session != "s1" || s.Unclean.Session != "s0" || s.LastRun.Focused != ref || s.Popup.Window != "3" {
 		t.Errorf("state = %+v, launch = %+v after its clone changed, want it as it was", s, s.Launch)
 	}
 }

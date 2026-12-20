@@ -111,6 +111,26 @@ func (r PopupRuleReport) PlacesPopup() bool {
 	return r.State == PopupRulesCurrent
 }
 
+// placeOn is the place the rules give the popup on a monitor this wide: that
+// of the first rule ahead of revier's file that matches, else popupGeometry,
+// which revier's own rules are. A rule that places nothing leaves the place to
+// revier, as at a launch. It is empty where a rule that holds something revier
+// cannot read comes first: it may match and may place the popup.
+func (r PopupRuleReport) placeOn(width int) string {
+	for _, f := range r.Ahead {
+		switch {
+		case width < f.Rule.MinWidth:
+			continue
+		case f.Rule.Other:
+			return ""
+		case len(f.Rule.Place) > 0:
+			return strings.Join(f.Rule.Place, " ")
+		}
+		break
+	}
+	return popupGeometry(width)
+}
+
 // PopupRuleAction is what install or uninstall does to the rules.
 type PopupRuleAction string
 

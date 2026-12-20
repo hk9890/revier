@@ -8,6 +8,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -298,6 +299,114 @@ func TestPopupLeavesThePlaceToRulesThatAreCurrent(t *testing.T) {
 		if !slices.Equal(wm.Focuses, []revier.TargetRef{ref}) {
 			t.Errorf("%s: focuses = %v, want the new popup", tc.name, wm.Focuses)
 		}
+	}
+}
+
+// popupOver is a hidden popup placed for a workarea of 5120x1408, on a workarea
+// of the size now, and the core that raises it.
+func popupOver(now revier.Size, rules revier.WindowRules) (*core.Core, *hosttest.Fake, *hosttest.FakeLedger, revier.TargetRef) {
+	wm := hosttest.New("wm")
+	wm.Workarea, wm.WorkareaHeight = now.Width, now.Height
+	ref := wm.AddInstance(revier.Instance{Title: "revier", Class: core.PopupClass, Minimized: true})
+	l := &hosttest.FakeLedger{Stored: state.State{Popup: &state.Popup{Window: ref.ID, Workarea: revier.Size{Width: 5120, Height: 1408}}}}
+	return &core.Core{Window: wm, Ledger: l, WindowRules: rules}, wm, l, ref
+}
+
+// The window host's rules place the popup only as it opens, so a raise after
+// the workarea changed places it again: where the rules would open it, the
+// user's own rule ahead of revier's included. A rule revier cannot read keeps
+// the popup where it is. The same workarea moves nothing, so a popup the user
+// moved stays there.
+func TestARaiseAfterAMonitorChangePlacesThePopupAgain(t *testing.T) {
+	ahead := func(user revier.WindowRule) revier.WindowRules {
+		r := hosttest.NewWindowRules(user)
+		r.Own = core.PopupRules()
+		return r
+	}
+	unread := hosttest.NewWindowRules()
+	unread.ReadErr = errors.New("wctl not answering")
+	laptop := revier.Size{Width: 1920, Height: 1048}
+	whole := []string{"left", "top", "100%", "100%"}
+	own := revier.WindowRule{Class: core.PopupClass, Place: []string{"right", "top", "40%", "100%"}}
+	for _, tc := range []struct {
+		name  string
+		now   revier.Size
+		rules revier.WindowRules
+		want  []string
+	}{
+		{"same size", revier.Size{Width: 5120, Height: 1408}, nil, nil},
+		{"another width", laptop, nil, whole},
+		{"another height", revier.Size{Width: 5120, Height: 1000}, nil, []string{"center", "top", "1800", "100%"}},
+		{"rules not read", laptop, unread, whole},
+		{"a rule of the user's", laptop, ahead(own), own.Place},
+		{"a rule of the user's for a wider monitor", laptop, ahead(revier.WindowRule{Class: core.PopupClass, MinWidth: 3000, Place: own.Place}), whole},
+		{"a rule of the user's that places nothing", laptop, ahead(revier.WindowRule{Class: core.PopupClass, Overlay: true}), whole},
+		{"a rule of the user's that revier cannot read", laptop, ahead(revier.WindowRule{Class: core.PopupClass, Other: true}), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, wm, l, ref := popupOver(tc.now, tc.rules)
+			if _, err := c.Popup(t.Context(), popupArgv); err != nil {
+				t.Fatalf("Popup: %v", err)
+			}
+			if got := wm.Placements[ref.ID]; !slices.Equal(got, tc.want) {
+				t.Errorf("placed at %v, want %v", got, tc.want)
+			}
+			if !slices.Equal(wm.Focuses, []revier.TargetRef{ref}) {
+				t.Errorf("focuses = %v, want the popup", wm.Focuses)
+			}
+			if got := l.Stored.Popup.Workarea; got != tc.now {
+				t.Errorf("the workarea on record = %v, want %v", got, tc.now)
+			}
+		})
+	}
+}
+
+// A popup whose workarea is not on record - another window's is, or none - is
+// not moved, and the next change finds the record.
+func TestARaiseRecordsTheWorkareaOfAPopupItDoesNotKnow(t *testing.T) {
+	laptop := revier.Size{Width: 1920, Height: 1048}
+	for name, kept := range map[string]*state.Popup{"none": nil, "another window's": {Window: "other"}} {
+		c, wm, l, ref := popupOver(laptop, nil)
+		l.Stored.Popup = kept
+		if _, err := c.Popup(t.Context(), popupArgv); err != nil {
+			t.Fatalf("%s: Popup: %v", name, err)
+		}
+		if len(wm.Placements) != 0 || *l.Stored.Popup != (state.Popup{Window: ref.ID, Workarea: laptop}) {
+			t.Errorf("%s: placements %v, record %+v; want none, and the popup's workarea", name, wm.Placements, l.Stored.Popup)
+		}
+	}
+}
+
+// A placement the window host refused, or a workarea it could not say, leaves
+// the raise and the record as they are, so the next raise tries again.
+func TestARaiseGoesOnWhereThePopupCannotBePlacedAgain(t *testing.T) {
+	for name, fail := range map[string]func(*hosttest.Fake){
+		"place":    func(wm *hosttest.Fake) { wm.PlaceErr = errors.New("refused") },
+		"workarea": func(wm *hosttest.Fake) { wm.WorkareaErr = errors.New("no answer") },
+	} {
+		c, wm, l, ref := popupOver(revier.Size{Width: 1920, Height: 1048}, nil)
+		fail(wm)
+		if _, err := c.Popup(t.Context(), popupArgv); err != nil || !slices.Equal(wm.Focuses, []revier.TargetRef{ref}) {
+			t.Errorf("%s: Popup = %v, focuses %v; want the popup raised", name, err, wm.Focuses)
+		}
+		if got := l.Stored.Popup.Workarea.Width; got != 5120 {
+			t.Errorf("%s: the width on record = %d, want 5120 kept", name, got)
+		}
+	}
+}
+
+// A launch puts the workarea it placed the popup for on record.
+func TestALaunchRecordsTheWorkarea(t *testing.T) {
+	wm := hosttest.New("wm")
+	wm.Detached, wm.Workarea, wm.WorkareaHeight = true, 2560, 1408
+	l := &hosttest.FakeLedger{}
+	ref, err := (&core.Core{Window: wm, Ledger: l}).Popup(t.Context(), popupArgv)
+	if err != nil {
+		t.Fatalf("Popup: %v", err)
+	}
+	want := state.Popup{Window: ref.ID, Workarea: revier.Size{Width: 2560, Height: 1408}}
+	if l.Stored.Popup == nil || *l.Stored.Popup != want {
+		t.Errorf("on record = %+v, want %+v", l.Stored.Popup, want)
 	}
 }
 

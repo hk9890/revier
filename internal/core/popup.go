@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/hk9890/revier/internal/logging"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -196,6 +197,7 @@ func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, 
 		slog.Info("popup: show the curtain", "ref", main, "curtains", len(curtains))
 		return main, c.ShowCurtains(ctx)
 	}
+	workarea := c.readWorkarea(ctx, area, before)
 	// The window the key was pressed over decides a switch, and is in a
 	// launch's line by its id alone, as its title is the user's: a launch with
 	// no window focused is what a popup that went away while it had the focus
@@ -221,6 +223,8 @@ func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, 
 		slog.Info("popup: raise", "ref", w.Ref, "minimized", w.Minimized, "project", focused)
 		picked := c.pickPopup(ctx, pick)
 		c.tellFocused(ctx, focused)
+		// Before the focus, so the window does not move on the screen.
+		c.placeAgain(ctx, w, workarea)
 		// The surface reads it at the focus the raise gives it, so it is on
 		// record first. A key typed in at the raise costs
 		// two kitty round trips, and a look after the blur leaves a gap.
@@ -241,7 +245,7 @@ func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, 
 	}
 	// A mark left by a popup that went away is no raise of the new one.
 	c.TakePopupHidden()
-	width, err := area.WorkareaWidth(ctx)
+	size, err := area.WorkareaSize(ctx)
 	if err != nil {
 		return revier.TargetRef{}, fmt.Errorf("%s: workarea: %w", c.Window.Name(), err)
 	}
@@ -263,12 +267,13 @@ func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, 
 		return revier.TargetRef{}, err
 	}
 	ref := w.Ref
-	geometry := popupGeometry(width)
+	geometry := popupGeometry(size.Width)
 	byRules := placedByRules()
 	// Logs "popup: launched" with ref, over, workarea_width, place and
 	// by_rules. place is the geometry revier puts the window at when by_rules
 	// is false; by_rules true is a window the rules placed.
-	slog.Info("popup: launched", "ref", ref, "over", over.ID, "workarea_width", width, "place", geometry, "by_rules", byRules)
+	slog.Info("popup: launched", "ref", ref, "over", over.ID, "workarea_width", size.Width, "place", geometry, "by_rules", byRules)
+	c.keepPopupArea(ref, size)
 	// The raise goes first, so the keyboard reaches the window before it moves.
 	if err := c.Window.Focus(ctx, ref); err != nil {
 		return ref, err
@@ -277,6 +282,86 @@ func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, 
 		c.place(ctx, revier.Realization{Place: geometry}, ref)
 	}
 	return ref, nil
+}
+
+// readWorkarea starts the read of the workarea's size where the press raises
+// a hidden popup, and returns the wait for the answer: it runs beside the
+// press's other questions, so the raise waits for the slower of the two. Any
+// other press reads nothing, and its answer is the zero size, as one of a read
+// that fails is.
+func (c *Core) readWorkarea(ctx context.Context, area revier.WorkareaReader, windows []revier.Instance) func() revier.Size {
+	if w, ok := popupWindow(windows); !ok || !w.Minimized || c.Ledger == nil {
+		return func() revier.Size { return revier.Size{} }
+	}
+	answer := make(chan revier.Size, 1)
+	go func() {
+		size, err := area.WorkareaSize(ctx)
+		if err != nil {
+			// Logs "popup: workarea" at Warn with err. The raise goes on,
+			// and the popup stays where it is.
+			slog.Warn("popup: workarea", "err", err)
+			size = revier.Size{}
+		}
+		answer <- size
+	}()
+	return func() revier.Size { return <-answer }
+}
+
+// placeAgain places the hidden popup w for a workarea of another size than
+// the one it was placed for: the window host's rules place a window only as
+// it opens. With the same size it does nothing, so a popup the user moved
+// stays there. A popup with no size on record gets one, and is not moved.
+func (c *Core) placeAgain(ctx context.Context, w revier.Instance, workarea func() revier.Size) {
+	size := workarea()
+	if size == (revier.Size{}) {
+		return
+	}
+	kept := c.state().Popup
+	if kept == nil || kept.Window != w.Ref.ID {
+		c.keepPopupArea(w.Ref, size)
+		return
+	}
+	if kept.Workarea == size {
+		return
+	}
+	geometry := c.popupPlace(ctx, size.Width)
+	var err error
+	if geometry != "" {
+		err = c.Window.(revier.WindowPlacer).Place(ctx, w.Ref, strings.Fields(geometry))
+	}
+	// Logs "popup: place again" with ref, workarea_width, workarea_height and
+	// place, the geometry the popup gets on a workarea of another size than it
+	// was placed for, empty where a rule of the user's that revier cannot read
+	// decides it and revier moves nothing; at Warn with err when the window
+	// host refused, and the next raise tries again.
+	attrs := []any{"ref", w.Ref, "workarea_width", size.Width, "workarea_height", size.Height, "place", geometry}
+	if err != nil {
+		slog.Warn("popup: place again", append(attrs, "err", err)...)
+		return
+	}
+	slog.Info("popup: place again", attrs...)
+	c.keepPopupArea(w.Ref, size)
+}
+
+// popupPlace is where the popup goes on a workarea this wide: where the
+// window host's rules would open it, and by popupGeometry where they cannot
+// be read. It is empty where they leave that to the user.
+func (c *Core) popupPlace(ctx context.Context, width int) string {
+	if c.WindowRules == nil {
+		return popupGeometry(width)
+	}
+	report, err := c.PopupRuleReport(ctx)
+	if err != nil {
+		slog.Warn("popup: window rules", "err", err)
+		return popupGeometry(width)
+	}
+	return report.placeOn(width)
+}
+
+// keepPopupArea puts the workarea the popup's window was placed for on
+// record.
+func (c *Core) keepPopupArea(ref revier.TargetRef, size revier.Size) {
+	c.update(func(s *state.State) { s.Popup = &state.Popup{Window: ref.ID, Workarea: size} })
 }
 
 // readPopupRules starts the read of whether the window host's rules place

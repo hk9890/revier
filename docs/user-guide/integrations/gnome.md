@@ -54,6 +54,8 @@ hide it when another window takes the focus or the overview opens.
 - The extension sizes the window before it draws it on GNOME 49 or later
   under Wayland. On an older GNOME, and under X11, the popup opens and then
   moves into place.
+- When the main monitor's size changed while the popup was hidden, the next
+  press gives the popup the size for the new one.
 - To size the popup your own way, add a rule for the class `revier-popup` to
   your `rules.json`. The extension reads `rules.json` before `rules.d`, so
   your rule wins over revier's. `revier setup status` and `revier setup

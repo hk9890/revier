@@ -361,27 +361,24 @@ func (h *Host) Place(ctx context.Context, ref revier.TargetRef, geometry []strin
 	return err
 }
 
-// WorkareaWidth reports the width of the primary monitor's usable area, the
-// rectangle wctl resolves a placement's percentages against.
-func (h *Host) WorkareaWidth(ctx context.Context) (int, error) {
+// WorkareaSize reports the size of the primary monitor's usable area.
+func (h *Host) WorkareaSize(ctx context.Context) (revier.Size, error) {
 	raw, err := h.wctl(ctx, "workarea", "--json")
 	if err != nil {
-		return 0, err
+		return revier.Size{}, err
 	}
-	return decodeWorkareaWidth(raw)
+	return decodeWorkareaSize(raw)
 }
 
-func decodeWorkareaWidth(raw []byte) (int, error) {
-	var area struct {
-		Width int `json:"width"`
-	}
+func decodeWorkareaSize(raw []byte) (revier.Size, error) {
+	var area revier.Size
 	if err := json.Unmarshal(raw, &area); err != nil {
-		return 0, fmt.Errorf("wctl workarea --json: %w", err)
+		return revier.Size{}, fmt.Errorf("wctl workarea --json: %w", err)
 	}
-	if area.Width <= 0 {
-		return 0, fmt.Errorf("wctl workarea --json: no width in %s", bytes.TrimSpace(raw))
+	if area.Width <= 0 || area.Height <= 0 {
+		return revier.Size{}, fmt.Errorf("wctl workarea --json: no size in %s", bytes.TrimSpace(raw))
 	}
-	return area.Width, nil
+	return area, nil
 }
 
 // Focused reports the focused window.

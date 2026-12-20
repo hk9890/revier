@@ -51,16 +51,17 @@ func TestCloseBuildsTheCommand(t *testing.T) {
 	}
 }
 
-// The popup's size is decided from this width before its launch, so a reply
-// without one must fail rather than read as a zero-wide screen.
-func TestWorkareaWidthReadsTheReply(t *testing.T) {
+// The popup's size is decided from this size, so a reply without one must fail
+// rather than read as a screen of no size.
+func TestWorkareaSizeReadsTheReply(t *testing.T) {
 	cases := []struct {
 		name, reply string
-		want        int
+		want        revier.Size
 		fail        bool
 	}{
-		{name: "wctl 0.11.0", reply: `{"monitor_index":0,"x":0,"y":32,"width":5120,"height":1408}`, want: 5120},
-		{name: "no width", reply: `{"monitor_index":0}`, fail: true},
+		{name: "wctl 0.11.0", reply: `{"monitor_index":0,"x":0,"y":32,"width":5120,"height":1408}`, want: revier.Size{Width: 5120, Height: 1408}},
+		{name: "no width", reply: `{"monitor_index":0,"height":1408}`, fail: true},
+		{name: "no height", reply: `{"monitor_index":0,"width":5120}`, fail: true},
 		{name: "not json", reply: `Window Control extension is not running`, fail: true},
 	}
 	for _, tc := range cases {
@@ -71,15 +72,15 @@ func TestWorkareaWidthReadsTheReply(t *testing.T) {
 				}
 				return []byte(tc.reply), nil
 			}}
-			got, err := w.host().WorkareaWidth(context.Background())
+			got, err := w.host().WorkareaSize(t.Context())
 			if tc.fail {
 				if err == nil {
-					t.Fatalf("width = %d, want an error", got)
+					t.Fatalf("size = %v, want an error", got)
 				}
 				return
 			}
 			if err != nil || got != tc.want {
-				t.Fatalf("width = %d, %v; want %d", got, err, tc.want)
+				t.Fatalf("size = %v, %v; want %v", got, err, tc.want)
 			}
 		})
 	}
