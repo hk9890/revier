@@ -984,6 +984,7 @@ func TestLoadRefusesAnActionKeyTheTUICannotRun(t *testing.T) {
 		"shift-y":      "typed text",
 		"ctrl-shift-y": "reaches a terminal as ctrl+y",
 		"super-y":      "never reaches a terminal",
+		"XF86Tools":    "the TUI cannot read key",
 		"<Nonsense>y":  "Nonsense",
 		"alt-c":        "one of revier's own keys",
 		"ctrl-n":       "one of revier's own keys",

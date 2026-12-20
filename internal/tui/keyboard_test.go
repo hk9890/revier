@@ -84,6 +84,42 @@ func TestATargetKeyRunsAsTheTerminalReportsIt(t *testing.T) {
 	}
 }
 
+// An action's key runs it as the terminal reports the press, also where a
+// legacy terminal sends that press as no key or as another one: shift+f1 is
+// the f13 of one.
+func TestAnActionRunsOnEveryKeyItMayHave(t *testing.T) {
+	for _, tc := range []struct {
+		key   string
+		press tea.KeyPressMsg
+	}{
+		{"ctrl-f5", tea.KeyPressMsg{Code: tea.KeyF5, Mod: tea.ModCtrl}},
+		{"shift-f9", tea.KeyPressMsg{Code: tea.KeyF9, Mod: tea.ModShift}},
+		{"shift-f1", tea.KeyPressMsg{Code: tea.KeyF1, Mod: tea.ModShift}},
+		{"f21", tea.KeyPressMsg{Code: tea.KeyF21}},
+		{"print", tea.KeyPressMsg{Code: tea.KeyPrintScreen}},
+		{"ctrl-enter", tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModCtrl}},
+		{"f8", tea.KeyPressMsg{Code: tea.KeyF8}},
+		{"alt-f14", tea.KeyPressMsg{Code: tea.KeyF14, Mod: tea.ModAlt}},
+		{"ctrl-g", tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl}},
+	} {
+		for _, unfolds := range []bool{false, true} {
+			_, _, c, projects := world(t, 1)
+			m := refreshed(t, c, projects, stateWith(t, nil), []config.Action{{Key: tc.key, Name: "sync"}})
+			if unfolds {
+				m = disambiguating(m)
+			}
+			after, cmd := send(m, tc.press)
+			if cmd == nil {
+				t.Errorf("%s, disambiguation %v: ran nothing", tc.key, unfolds)
+				continue
+			}
+			if after = run(after, cmd); !strings.Contains(footer(after), `action "sync"`) {
+				t.Errorf("%s, disambiguation %v: footer %q, want the action run", tc.key, unfolds, footer(after))
+			}
+		}
+	}
+}
+
 // A ctrl+shift chord that no target binds does what ctrl and its letter do,
 // with key disambiguation or without: ctrl+shift+w deletes a word of the
 // query as ctrl+w does, and ctrl+shift+n moves down as ctrl+n does.

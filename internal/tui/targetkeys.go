@@ -120,14 +120,11 @@ func (m Model) targetKey(msg keyPress) (Model, tea.Cmd, bool) {
 	return next, cmd, true
 }
 
-// unfolded is the chord pressed, where the terminal reports key
-// disambiguation, the press is not the key legacyKey folded it to, and a
-// target key binds it: such a press is that target's.
+// unfolded is the chord pressed, where the press is not the key legacyKey
+// folded it to, and an action binds it, or a target key does and the terminal
+// reports key disambiguation: such a press is that action's or that target's.
 // Otherwise it is none, and the folded press is all the surface reads.
 func (m Model) unfolded(press, folded tea.KeyPressMsg) core.Chord {
-	if !m.unfolds {
-		return ""
-	}
 	press.Mod &^= tea.ModCapsLock | tea.ModNumLock | tea.ModScrollLock
 	c, ok := pressed(pressedKey(press))
 	if !ok {
@@ -136,10 +133,10 @@ func (m Model) unfolded(press, folded tea.KeyPressMsg) core.Chord {
 	if f, ok := pressed(pressedKey(folded)); ok && f == c {
 		return ""
 	}
-	if _, bound := m.tkeys[c]; !bound {
-		return ""
+	if _, bound := m.tkeys[c]; bound && m.unfolds || m.actionBound(c) {
+		return c
 	}
-	return c
+	return ""
 }
 
 // goChord runs the target the vocabulary binds c to against the highlighted

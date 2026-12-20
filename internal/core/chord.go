@@ -52,7 +52,8 @@ var gnomeKey = map[string]string{
 // keyAlias is every other spelling of a canonical key: the keysym names GNOME
 // stores, lowercased, and the ones a project file may use instead.
 var keyAlias = map[string]string{
-	"return": "enter", "escape": "esc",
+	"printscreen": "print", // bubbletea's name
+	"return":      "enter", "escape": "esc",
 	"page_up": "pgup", "pageup": "pgup", "page_down": "pgdown", "pagedown": "pgdown",
 }
 
@@ -258,6 +259,18 @@ func (c Chord) Terminal(disambiguates bool) (Chord, bool) {
 		}
 	}
 	return joinChord(held, key), true
+}
+
+// terminalFnKey is a function key as a terminal numbers them.
+var terminalFnKey = regexp.MustCompile(`^f[1-9][0-9]?$`)
+
+// Readable reports whether the TUI can read a press of c's key: a character,
+// a function key, or a key bubbletea has the same name for. Any other is a
+// name only GNOME has, such as a media key's.
+func (c Chord) Readable() bool {
+	key, _ := c.split()
+	_, named := gnomeKey[key]
+	return named || key == "space" || key == "plus" || key == "minus" || len([]rune(key)) == 1 || terminalFnKey.MatchString(key)
 }
 
 // Typed reports whether a terminal delivers the chord as text: one character,

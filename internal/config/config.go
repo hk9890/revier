@@ -418,14 +418,17 @@ func validateActions(actions []Action) []error {
 			out[i] = errors.Join(append(errs, fmt.Errorf("action %q: %w", act.Name, err))...)
 			continue
 		}
-		// An action is matched on the press the TUI folds, which is the
-		// same in every terminal.
+		// A key that a terminal without key disambiguation sends as another
+		// one is refused, so that an action's key works in every terminal
+		// that sends it.
 		sent, ok := chord.Terminal(false)
 		switch {
 		case chord.Typed():
 			errs = append(errs, fmt.Errorf("action %q: key %q is typed text, which the TUI filters on; give it ctrl or alt", act.Name, act.Key))
 		case !ok:
 			errs = append(errs, fmt.Errorf("action %q: key %q never reaches a terminal", act.Name, act.Key))
+		case !chord.Readable():
+			errs = append(errs, fmt.Errorf("action %q: the TUI cannot read key %q; give it another", act.Name, act.Key))
 		case sent != chord:
 			errs = append(errs, fmt.Errorf("action %q: key %q reaches a terminal as %s; bind that instead", act.Name, act.Key, sent))
 		case slices.Contains(SurfaceKeys, chord):
