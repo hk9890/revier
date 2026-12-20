@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -304,6 +305,44 @@ func TestTheTypedExpressionShowsAsChoices(t *testing.T) {
 	m, _ = press(m, "alt+e")
 	if e := filterExpression(m); !strings.Contains(e, "lang=rust") || strings.Contains(e, "type=work") {
 		t.Errorf("expression after alt+e = %q, want the one typed", e)
+	}
+}
+
+// A value half typed is no value: each press that parses shows as the choice
+// while it is typed, and only what the expression says at the end keeps a
+// row, or nothing of it after esc. The search finds no half-typed one either.
+func TestAHalfTypedValueKeepsNoRow(t *testing.T) {
+	for end, want := range map[string]string{"alt+e": "python", "esc": ""} {
+		m, _ := taggedWorld(t, "")
+		m = typeInto(filterText(m), "lang=python")
+		m, _ = press(m, end)
+		m = typeInto(m, "pyt")
+		var found []string
+		for _, l := range lines(m) {
+			if _, value, ok := strings.Cut(l, "lang=py"); ok {
+				found = append(found, "py"+strings.Fields(value + " .")[0])
+			}
+		}
+		if got := strings.Join(found, " "); !strings.HasPrefix(got, want) || (want == "" && got != "") || slices.Contains(found, "pyt") || slices.Contains(found, "pyth") || slices.Contains(found, "pytho") {
+			t.Errorf("after %s the search finds %q, want %q alone:\n%s", end, found, want, screen(m))
+		}
+	}
+}
+
+// In a narrow window the words for no filter are cut, not the buttons, so a
+// click on a button lands on it.
+func TestTheFilterButtonsStayWholeInANarrowWindow(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m = resize(m, 42, 20)
+	m, _ = press(m, "alt+f")
+	e := filterExpression(m)
+	if !strings.Contains(e, "alt+e edit") || !strings.Contains(e, "ctrl+u clear") {
+		t.Fatalf("expression line = %q, want both buttons whole", e)
+	}
+	mr, _ := margins(m)
+	m = clickAt(m, column(e, "edit")+1, mr+chromeLines)
+	if !strings.Contains(footer(m), "back to the tags") && !strings.Contains(screen(m), "The tags show what") {
+		t.Errorf("a click on edit does not open the expression:\n%s", screen(m))
 	}
 }
 

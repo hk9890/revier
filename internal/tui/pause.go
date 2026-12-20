@@ -76,7 +76,7 @@ func (m Model) pauseAll() (tea.Model, tea.Cmd) {
 
 // agentPause is the scope of one agent row.
 func agentPause(it agentItem) core.PauseScope {
-	return core.PauseScope{Project: it.project.Name, Address: core.Address(it.project.Name, it.agent.Target, it.agent.Panel)}
+	return core.PauseScopeOf(it.project.Name, it.agent)
 }
 
 // openPause is the confirm for a scope, over the screen it is opened from. It
@@ -205,7 +205,7 @@ func pauseAsks(rows []core.PauseRow) int {
 // it: this agent, the project, or every agent.
 func pauseWhat(s core.PauseScope) string {
 	switch {
-	case s.Address != "":
+	case s.OneAgent():
 		return "this agent"
 	case s.Project != "":
 		return string(s.Project)
@@ -295,8 +295,8 @@ func (m Model) pauseNone() string {
 	switch {
 	case !m.surveyed:
 		return "surveying"
-	case s.Address != "":
-		return "the last survey of this machine found no agent at this address: an agent of a linked machine, or one no target holds, is paused where it runs, or by hand"
+	case s.OneAgent():
+		return "the last survey of this machine found no such agent: an agent of a linked machine is paused where it runs, or by hand"
 	case s.Project != "":
 		return "no agent of " + string(s.Project) + " runs on this machine"
 	}
@@ -376,7 +376,7 @@ func (m Model) pauseHelp() []key.Binding {
 // the button stays lit.
 func (m Model) agentPauseAsksNothing(it agentItem) bool {
 	switch {
-	case it.project.Remote != nil, it.agent.Target == "":
+	case it.project.Remote != nil:
 		return true
 	case !m.surveyed:
 		return false

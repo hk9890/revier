@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 	"text/tabwriter"
 
 	"github.com/hk9890/revier/internal/core"
@@ -162,7 +163,25 @@ func printSummary(w io.Writer, plan core.KeyPlan, sub string, dryRun, force bool
 			blocked, plural(blocked, "key is", "keys are"), plural(blocked, "it", "them"))
 	}
 	if settled == total && !dryRun {
-		_, _ = fmt.Fprintln(w, "  `revier setup uninstall` gives them back.")
+		printWayBack(w, plan)
+	}
+}
+
+// printWayBack is how to get each key back after an install: an uninstall
+// removes revier's shortcuts alone. What --force took comes back another way: a
+// desktop default by its undo line, and a shortcut where the user made it, as
+// revier keeps no backup.
+func printWayBack(w io.Writer, plan core.KeyPlan) {
+	if plan.Blocked() == 0 {
+		_, _ = fmt.Fprintln(w, "  `revier setup uninstall` removes them.")
+		return
+	}
+	_, _ = fmt.Fprintln(w, "  `revier setup uninstall` removes revier's shortcuts, and does not give back what --force took.")
+	if slices.ContainsFunc(plan.Steps, func(s core.KeyStep) bool { return s.Undo != "" }) {
+		_, _ = fmt.Fprintln(w, "  An undo line above gives a key of the desktop back.")
+	}
+	if slices.ContainsFunc(plan.Steps, func(s core.KeyStep) bool { return s.Action == core.KeyTakeOver }) {
+		_, _ = fmt.Fprintln(w, "  Add a shortcut that was switched off again where you made it.")
 	}
 }
 

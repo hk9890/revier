@@ -189,6 +189,9 @@ type window struct {
 	UserVars   map[string]string `json:"user_vars"`
 	CWD        string            `json:"cwd"`
 	Foreground []process         `json:"foreground_processes"`
+	// Created is when kitty made the window, in ns since the epoch; 0 from a
+	// kitty that does not say.
+	Created int64 `json:"created_at"`
 	// Status is the window's OSC 7501 records, decoded one by one in
 	// programStatusOf: a record in a shape this host does not read must not
 	// fail the listing of every window.

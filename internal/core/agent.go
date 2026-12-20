@@ -169,6 +169,7 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 	if err != nil {
 		return Agent{}, err
 	}
+	snap = c.unseen(ctx, snap)
 	scope := c.running(snap, p, bound, a.target)
 	if a.target != "" && len(scope) == 0 {
 		return Agent{}, fmt.Errorf("%s is not running", a.where)
@@ -713,6 +714,9 @@ func (c *Core) reread(ctx context.Context, a Agent) (revier.AgentState, error) {
 	instances, err := host.Instances(ctx)
 	if err != nil {
 		return revier.AgentState{}, fmt.Errorf("%s: instances: %w", host.Name(), err)
+	}
+	if c.Runtime != nil && host.Name() == c.Runtime.Name() {
+		instances = c.withoutSeen(ctx, instances)
 	}
 	for _, inst := range instances {
 		if inst.Ref.ID != a.Ref.ID {

@@ -275,22 +275,38 @@ func TestFocusNamesTheWindowHostThatDidNotAnswer(t *testing.T) {
 	}
 }
 
-// SurveyLocalAttached lists the agent of a terminal attached by hand, as
-// the state holds it, where SurveyLocal leaves it to a surface's settle, and
-// writes nothing to the state.
-func TestSurveyLocalAttachedListsTheAttachedAgent(t *testing.T) {
+// Both local surveys list the agent of a terminal attached by hand, as the
+// state holds it, and write nothing to the state. SurveyLocal leaves the row to
+// the surface, which lists it from the state: AttachedRows gives the same one.
+func TestTheLocalSurveysListTheAttachedAgent(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusBlocked)
-	_, attached := attachScratch(t, c, rt, wm)
+	term, attached := attachScratch(t, c, rt, wm)
 	l := attachments(attached)
 	c.Ledger = l
-	has := func(r core.Report) bool {
-		return slices.ContainsFunc(r.Views[0].Agents, func(a revier.AgentView) bool { return a.Panel == "9" })
+	rows := func(r core.Report) []revier.TargetRef {
+		var out []revier.TargetRef
+		for _, tv := range r.Views[0].Targets {
+			if tv.Attached {
+				out = append(out, tv.Ref)
+			}
+		}
+		return out
 	}
-	if has(c.SurveyLocal(t.Context(), projects)) {
-		t.Error("SurveyLocal lists the attached agent, want it left to the settle")
+	bare, full := c.SurveyLocal(t.Context(), projects), c.SurveyLocalAttached(t.Context(), projects)
+	for name, r := range map[string]core.Report{"SurveyLocal": bare, "SurveyLocalAttached": full} {
+		if !slices.ContainsFunc(r.Views[0].Agents, func(a revier.AgentView) bool { return a.Panel == "9" }) {
+			t.Errorf("%s does not list the attached agent", name)
+		}
 	}
-	if !has(c.SurveyLocalAttached(t.Context(), projects)) {
-		t.Error("SurveyLocalAttached does not list the attached agent")
+	if got := rows(bare); len(got) != 0 {
+		t.Errorf("SurveyLocal rows = %v, want none", got)
+	}
+	want := []revier.TargetRef{term}
+	if got := rows(full); !slices.Equal(got, want) {
+		t.Errorf("SurveyLocalAttached rows = %v, want %v", got, want)
+	}
+	if got := c.AttachedRows(bare, attached["revier"]); !slices.Equal(got, want) {
+		t.Errorf("AttachedRows = %v, want %v", got, want)
 	}
 	if len(l.Writes) != 0 {
 		t.Errorf("state writes = %v, want none", l.Writes)

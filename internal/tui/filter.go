@@ -119,7 +119,7 @@ type filterScreen struct {
 	top     int             // the first row in view
 	view    int             // how many rows the last draw showed
 	keyTop  int             // the first entry of the key column in view
-	listed  []core.Tag      // every value a choice named while the screen is up, which keeps its row until the screen closes
+	listed  []core.Tag      // every value a choice named while the screen is up, which keeps its row until the screen closes; a value named only while the expression was typed is none
 
 	// Where the last draw put each thing a click reaches.
 	keyLines []int    // the body line of each entry of the key column
@@ -194,7 +194,10 @@ func (m Model) tagEntries() []tagEntry {
 	}
 	for _, c := range m.fscreen.facets.Keys {
 		for _, v := range c.Values {
-			if t := (core.Tag{Key: c.Key, Value: v}); !slices.Contains(m.fscreen.listed, t) {
+			add(c.Key, v, 0)
+			// Each press of an expression that parses names a value, so a
+			// half-typed one shows only while it is what the text says.
+			if t := (core.Tag{Key: c.Key, Value: v}); !m.fscreen.editing && !slices.Contains(m.fscreen.listed, t) {
 				m.fscreen.listed = append(m.fscreen.listed, t)
 			}
 		}
@@ -791,7 +794,7 @@ func (m Model) expressionLine(w int) string {
 	buttons := edit + sep + clear
 	room := w - 1 - lipgloss.Width(buttons) - 2
 	text := fs.expression()
-	expr := th.Meta.Render("no filter: every project")
+	expr := th.Meta.Render(ellipsis("no filter: every project", max(room, 1)))
 	if text != "" {
 		expr = th.Accent.Render(cutExpression(plain.Line(text), max(room, 1)))
 	}

@@ -13,11 +13,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
 	"github.com/hk9890/revier/internal/testenv"
@@ -372,5 +374,49 @@ func TestShowKeepsATabWhoseFirstWindowActionFailed(t *testing.T) {
 	}
 	if !strings.Contains(logged.String(), `"msg":"kitty: first window current"`) {
 		t.Errorf("the failed action was not logged:\n%s", logged)
+	}
+}
+
+// The view says which records each of its windows still keeps of the panel it
+// attaches: an empty list for one that dropped them, and no entry for a window
+// opened so late that its attach may not have passed the records on, nor for a
+// window of the user's. It is one
+// listing per kitty, whatever the panels.
+func TestKeptRecordsAreTheWindowsOwn(t *testing.T) {
+	window := func(raw, panel, status string) string {
+		at := `"user_vars": {"REVIER_VIEW_PANEL": "` + panel + `"`
+		if !strings.Contains(raw, at) {
+			t.Fatalf("no window of %s in the listing", panel)
+		}
+		return strings.Replace(raw, at, `"program_status": `+status+", "+at, 1)
+	}
+	v, rec := viewOn(t, editedListing(t, func(raw string) string {
+		raw = window(raw, "t1", `[]`)
+		raw = window(raw, "t3", `[], "created_at": `+strconv.FormatInt(time.Now().Add(time.Hour).UnixNano(), 10))
+		raw = window(raw, "t2", `[{"id": "", "state": "done", "kind": null, "progress": null, "app": "claude-code", "title": "", "msg": ""}]`)
+		return strings.ReplaceAll(raw, `"user_vars": {},`, `"program_status": [], "user_vars": {},`)
+	}))
+	got, err := v.KeptRecords(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := revier.TargetRef{Host: "hc", ID: demo.Ref.ID}
+	want := []revier.KeptRecords{
+		{Ref: ref, Panel: "t1"},
+		{Ref: ref, Panel: "t2", Records: []revier.ProgramStatus{{State: "done", App: "claude-code"}}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("kept = %+v, want %+v", got, want)
+	}
+	if n := len(rec.all()); n != 1 {
+		t.Errorf("%d calls, want one listing of the one workspace kitty", n)
+	}
+}
+
+// A kitty before 0.50 lists no records, so nothing says what was seen there.
+func TestAKittyThatKeepsNoRecordsGivesNoEntry(t *testing.T) {
+	v, _ := viewOn(t, "testdata/ls-hc-view.json")
+	if got, err := v.KeptRecords(t.Context()); err != nil || len(got) != 0 {
+		t.Errorf("kept = %+v, %v; want none", got, err)
 	}
 }

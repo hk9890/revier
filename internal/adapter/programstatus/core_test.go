@@ -1,7 +1,10 @@
 package programstatus_test
 
 import (
+	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/adapter/programstatus"
 	"github.com/hk9890/revier/internal/core"
@@ -223,5 +226,109 @@ func TestASaveRecordsTheAppOfAnAgentTheRecordsAloneClaim(t *testing.T) {
 		if got := s.Projects[0].Targets[0].Agents[0].Harness; got != tc.want {
 			t.Errorf("%s: recorded harness %q, want %q", name, got, tc.want)
 		}
+	}
+}
+
+// A runtime that draws nothing, as hc, keeps a done or an error record until
+// the program sends the next one, and the window that shows the panel drops it
+// once the person looked: such a record was seen, and the agent is at rest.
+// Everything else of the records stays as the runtime lists it.
+func TestARecordTheWindowDroppedWasSeen(t *testing.T) {
+	record := func(id, state string) revier.ProgramStatus {
+		return revier.ProgramStatus{ID: id, State: state, App: "codex"}
+	}
+	shown := func(records ...revier.ProgramStatus) []revier.KeptRecords {
+		return []revier.KeptRecords{{Panel: "1", Records: records}}
+	}
+	for name, tc := range map[string]struct {
+		records []revier.ProgramStatus
+		kept    []revier.KeptRecords
+		err     error
+		want    revier.Status
+		reads   int
+	}{
+		"done and dropped":              {records: []revier.ProgramStatus{record("", "done")}, kept: shown(), want: revier.StatusIdle, reads: 1},
+		"error and dropped":             {records: []revier.ProgramStatus{record("", "error")}, kept: shown(), want: revier.StatusIdle, reads: 1},
+		"done and kept":                 {records: []revier.ProgramStatus{record("", "done")}, kept: shown(record("", "done")), want: revier.StatusDone, reads: 1},
+		"done in no window":             {records: []revier.ProgramStatus{record("", "done")}, want: revier.StatusDone, reads: 1},
+		"done, and the view fails":      {records: []revier.ProgramStatus{record("", "done")}, err: errors.New("kitty does not answer"), want: revier.StatusDone, reads: 1},
+		"blocked waits for an answer":   {records: []revier.ProgramStatus{record("", "blocked"), record("a", "done")}, kept: shown(), want: revier.StatusBlocked, reads: 1},
+		"a part is dropped, not a main": {records: []revier.ProgramStatus{record("", "done"), record("a", "done")}, kept: shown(record("", "done")), want: revier.StatusDone, reads: 1},
+		"working asks no view":          {records: []revier.ProgramStatus{record("", "working")}, kept: shown(), want: revier.StatusWorking},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rt, view := hosttest.NewRuntime("hc"), hosttest.NewView("kitty")
+			ref := rt.Add("session:demo", "", agentPanel(panel(revier.PanelTool, "codex", tc.records...)))
+			for _, k := range tc.kept {
+				k.Ref = ref
+				view.Kept = append(view.Kept, k)
+			}
+			view.KeptErr = tc.err
+			status := programstatus.New(nil)
+			c := &core.Core{Runtime: rt, View: view, Probes: []revier.AgentProbe{status, status.AtRest()}, StatusProbe: status}
+
+			agents := c.Survey(t.Context(), []core.Project{demo()}).Views[0].Agents
+			if len(agents) != 1 || agents[0].State.Status != tc.want {
+				t.Errorf("survey: agents = %+v, want one %s", agents, tc.want)
+			}
+			if view.KeptReads != tc.reads {
+				t.Errorf("the view was asked %d times, want %d", view.KeptReads, tc.reads)
+			}
+			a, err := c.Agent(t.Context(), demo(), "")
+			if err != nil || a.State.Status != tc.want {
+				t.Errorf("Agent = %+v, %v; want %s", a.State, err, tc.want)
+			}
+			// The runtime's own listing still holds every record.
+			if in, _ := rt.Instances(t.Context()); len(in[0].Panels[0].ProgramStatus) != len(tc.records) {
+				t.Errorf("the runtime's records = %+v, want all of them", in[0].Panels[0].ProgramStatus)
+			}
+		})
+	}
+}
+
+// `revier agent wait` reads the panel again and again, so a result seen
+// while it waits is at rest there too.
+func TestAWaitReadsASeenRecordAsAtRest(t *testing.T) {
+	rt, view := hosttest.NewRuntime("hc"), hosttest.NewView("kitty")
+	ref := rt.Add("session:demo", "", agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex"})))
+	status := programstatus.New(nil)
+	c := &core.Core{Runtime: rt, View: view, Probes: []revier.AgentProbe{status, status.AtRest()}, StatusProbe: status}
+	a, err := c.Agent(t.Context(), demo(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.Replace(agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "done", App: "codex"})))
+	view.Kept = []revier.KeptRecords{{Ref: ref, Panel: "1"}}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	got, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle, revier.StatusDone}, time.Millisecond)
+	if err != nil || got.Status != revier.StatusIdle {
+		t.Errorf("wait = %+v, %v; want idle", got, err)
+	}
+}
+
+// hangingView is a view that does not answer before its caller gives up.
+type hangingView struct{ *hosttest.FakeView }
+
+func (v hangingView) KeptRecords(ctx context.Context) ([]revier.KeptRecords, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// A view that hangs costs a survey a moment and the answer to what was seen,
+// not its agents: they are read after it, on time that is left.
+func TestAViewThatHangsCostsNoAgentItsState(t *testing.T) {
+	rt := hosttest.NewRuntime("hc")
+	rt.Add("session:demo", "", agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "done", App: "codex"})))
+	status := programstatus.New(nil)
+	c := &core.Core{Runtime: rt, View: hangingView{hosttest.NewView("kitty")}, Probes: []revier.AgentProbe{status, status.AtRest()}, StatusProbe: status}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	agents := c.Survey(ctx, []core.Project{demo()}).Views[0].Agents
+	if ctx.Err() != nil {
+		t.Fatal("the view used up the time of the survey")
+	}
+	if len(agents) != 1 || agents[0].State.Status != revier.StatusDone {
+		t.Errorf("agents = %+v, want one done", agents)
 	}
 }

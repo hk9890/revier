@@ -1,0 +1,30 @@
+
+[m[38:2:215:119:87m ▐[48:2:0:0:0m▛███▛█[39;49m   [22;1mClaude Code[22m [38:2:168:168:168mv2.1.353
+[m[38:2:215:119:87m▝▜[48:2:0:0:0m█████[49m█▀[39m  [38:2:168:168:168mOpus 5.5 · API Usage Billing
+[m[38:2:215:119:87m ▝▝   ▝▝ [39m  [38:2:168:168:168m~/t
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[m                                                                                [38:2:168:168:168m◐ medium · /effort
+[m[38:2:136:136:136m────────────────────────────────────────────────────────────────────────────────────────────────────
+[m❯ [7m 
+[m[38:2:136:136:136m────────────────────────────────────────────────────────────────────────────────────────────────────
+[m  [38:2:168:168:168m! for shell mode[39m        [38:2:168:168:168mesc twice to clear input[39m           [38:2:168:168:168mctrl+shift+_ to undo
+[m  [38:2:168:168:168m/ for commands[39m          [38:2:168:168:168mshift+tab to cycle modes[39m           [38:2:168:168:168mctrl+z to suspend
+[m  [38:2:168:168:168m@ for file paths[39m        [38:2:168:168:168mctrl+o to see full transcript[39m      [38:2:168:168:168mctrl+v to paste images
+[m  [38:2:168:168:168m/btw for side question[39m  [38:2:168:168:168mctrl+t to toggle tasks[39m             [38:2:168:168:168malt+p to switch model
+[m  [38:2:168:168:168mshift+← to select text[39m  [38:2:168:168:168mshift+enter to add a line[39m          [38:2:168:168:168mctrl+s to stash prompt
+[m  [38:2:168:168:168mctrl+] to open the [39m                                        [38:2:168:168:168mctrl+g to edit in $EDITOR
+[m  [38:2:168:168:168mlink at the cursor[39m                                         [38:2:168:168:168m/keybindings to customize

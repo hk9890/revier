@@ -36,6 +36,12 @@ type FakeView struct {
 	Shows int
 	// Beside is every tab OpenBeside opened, with the window it opened by.
 	Beside []BesideTab
+
+	// Kept is what KeptRecords answers, with KeptErr.
+	Kept    []revier.KeptRecords
+	KeptErr error
+	// KeptReads counts the calls of KeptRecords.
+	KeptReads int
 }
 
 // BesideTab is one tab FakeView.OpenBeside opened.
@@ -214,6 +220,14 @@ func (v *FakeView) FindPanel(_ context.Context, instances []revier.Instance, pan
 		}
 	}
 	return revier.TargetRef{}, "", nil
+}
+
+// KeptRecords answers Kept and KeptErr.
+func (v *FakeView) KeptRecords(context.Context) ([]revier.KeptRecords, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.KeptReads++
+	return v.Kept, v.KeptErr
 }
 
 // OpenBeside records the tab.
