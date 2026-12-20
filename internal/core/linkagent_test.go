@@ -82,8 +82,10 @@ func (activityProbe) Activity(title string) string { return title }
 // composerProbe is activityProbe whose harness draws an input.
 type composerProbe struct{ activityProbe }
 
-func (composerProbe) HoldsDraft(screen string) bool  { return screen == "❯ ok can" }
-func (composerProbe) Shows(screen, text string) bool { return screen == "❯ "+text }
+func (composerProbe) HoldsDraft(screen string) bool { return screen == "❯ ok can" }
+func (composerProbe) Shows(screen, _ string) (revier.TextShown, string) {
+	return revier.TextUnseen, screen
+}
 
 // The panel of a link's agent runs an ssh, which no probe claims, so its
 // composer is read by the probe of the harness the host reports.

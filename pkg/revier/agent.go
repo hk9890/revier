@@ -547,8 +547,24 @@ type Composer interface {
 	// colours, so a hint the harness draws in the input reads as typed text.
 	HoldsDraft(screen string) bool
 
-	// Shows reports whether the input shows text, which was just typed into
-	// it and is one line: the Enter that submits it can follow. It is true for
-	// what the harness draws in place of a long text too, and needs no colours.
-	Shows(screen, text string) bool
+	// Shows reports how the input shows text, one line that was just typed into
+	// it, and what the input holds, by which two reads of it compare. It needs
+	// no colours, but for TextMixed.
+	Shows(screen, text string) (TextShown, string)
 }
+
+// TextShown is how an input shows a text typed into it.
+type TextShown uint8
+
+const (
+	// TextUnseen is an input that does not show the text, or not all of it.
+	TextUnseen TextShown = iota
+	// TextShownWhole is an input that shows the text to its end and nothing
+	// behind it.
+	TextShownWhole
+	// TextHidden is an input that holds something and does not show whether it
+	// is all of the text: a mark stands in its place, or the screen ends.
+	TextHidden
+	// TextMixed is an input with other text behind the typed one.
+	TextMixed
+)

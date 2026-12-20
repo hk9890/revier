@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/adapter/claude"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // screen is what `kitten @ get-text --ansi` of kitty 0.51.1 printed of Claude
@@ -62,30 +63,43 @@ func TestHoldsDraftOnARecordedScreen(t *testing.T) {
 	}
 }
 
-// A prompt revier typed stands in the composer as it is, over more than one
-// line, or as the mark of a paste where it is long. Neither needs the colours,
-// which hc's screen does not have. An empty composer, a hint in it, and a sent
-// prompt above it show no text.
+// A prompt revier typed stands in the composer whole, over more than one line,
+// or behind the mark of a paste where it is long. A part of it, and what stands
+// there without it, is no reason for the Enter: an empty composer, a hint that
+// reads as the prompt does, a sent prompt above it, or the user's own words
+// behind it. hc's screen has no colours, so there a hint and the user's words
+// cannot be told from the prompt.
 func TestShowsOnARecordedScreen(t *testing.T) {
 	const line = "paste is a line that asks for a short answer about the state of things here. "
 	prompt := strings.Repeat(line, 3)[:186] + " end"
+	long := strings.Repeat(line, 12)
+	typed, pasted := screen(t, "prompt-typed"), screen(t, "prompt-pasted")
 	for _, tc := range []struct {
-		screen, text string
-		want         bool
+		name, screen, text string
+		coloured, plain    revier.TextShown
 	}{
-		{"prompt-typed", prompt, true},
-		{"prompt-typed", "another prompt of more than one or two words", false},
-		{"prompt-typed", "paste", true},
-		{"prompt-pasted", strings.Repeat(line, 12), true},
-		{"scrolled", prompt, true},
-		{"empty", prompt, false},
-		{"empty", "y", false},
-		{"hint", "up", false},
-		{"empty-under-history", prompt, false},
+		{"whole", typed, prompt, revier.TextShownWhole, revier.TextShownWhole},
+		{"another prompt", typed, "another prompt of more than one or two words", revier.TextUnseen, revier.TextUnseen},
+		{"more to come", typed, prompt + " and the rest of it", revier.TextUnseen, revier.TextUnseen},
+		{"more to come of one that repeats", typed, strings.Repeat(prompt+" ", 3), revier.TextUnseen, revier.TextUnseen},
+		{"the user's words behind it", typed, prompt[:100], revier.TextMixed, revier.TextShownWhole},
+		{"a mark alone", pasted, long, revier.TextHidden, revier.TextHidden},
+		{"a mark and the end", strings.Replace(pasted, "#1]", "#1]the state of things here.", 1), long, revier.TextShownWhole, revier.TextShownWhole},
+		{"a mark and a part", strings.Replace(pasted, "#1]", "#1]asks for a short", 1), long, revier.TextUnseen, revier.TextUnseen},
+		{"empty", screen(t, "empty"), prompt, revier.TextUnseen, revier.TextUnseen},
+		{"empty, one letter", screen(t, "empty"), "y", revier.TextUnseen, revier.TextUnseen},
+		{"the same as a hint", screen(t, "hint"), "Press up to edit queued messages", revier.TextUnseen, revier.TextShownWhole},
+		{"under a history", screen(t, "empty-under-history"), prompt, revier.TextUnseen, revier.TextUnseen},
+		{"another text that scrolls", screen(t, "scrolled"), prompt, revier.TextUnseen, revier.TextUnseen},
+		{"no composer", "", prompt, revier.TextUnseen, revier.TextUnseen},
 	} {
-		for name, s := range map[string]string{"colours": screen(t, tc.screen), "no colours": ansi.Strip(screen(t, tc.screen))} {
-			if got := (&claude.Probe{}).Shows(s, tc.text); got != tc.want {
-				t.Errorf("%s, %s: Shows(%.20q) = %v, want %v", tc.screen, name, tc.text, got, tc.want)
+		for colours, s := range map[bool]string{true: tc.screen, false: ansi.Strip(tc.screen)} {
+			want := tc.plain
+			if colours {
+				want = tc.coloured
+			}
+			if got, holds := (&claude.Probe{}).Shows(s, tc.text); got != want {
+				t.Errorf("%s, colours %v: Shows = %v of %q, want %v", tc.name, colours, got, holds, want)
 			}
 		}
 	}
