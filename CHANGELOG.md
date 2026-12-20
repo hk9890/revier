@@ -28,7 +28,8 @@ Each section is also the text of its release on the
   what `source = "program-status"` in `[agent_state]` did, and the setting is
   removed. A file that still has the line loads as before, and `revier doctor`
   names the line in a note. Delete it when every machine that reads the file
-  has this release.
+  has this release. MiniMax Code has one limit: when you look at its window
+  after it finished, it leaves the list until its next report.
 - **Under hc, an agent that finished is `idle` again after you look at its
   window.** Before, with `source = "program-status"`, it stayed `done` or
   `error` until its next turn.
@@ -46,15 +47,18 @@ Each section is also the text of its release on the
   the directory and went on in the project's checkout. For a link, leave out
   `--dir`: with `--resume` it is now refused. Nothing else is checked for a
   link: its tab opens as before, and the agent starts empty when the host
-  cannot resume.
+  cannot resume. With `--panel` in a window that is no project's, nothing is
+  resumed and you still get only a warning.
 - **Action required: give an `[[action]]` another key when `revier doctor`
   names its key.** A key that the TUI cannot read, such as `XF86Tools`, never
   ran its action, and nothing said so. Now `revier doctor` names it and exits 1.
   `revier run <name>` still runs the action.
 - **A prompt no longer stays unsent in the agent's input.** Before, when Claude
   Code was busy, as in a new tab, the text of `revier agent prompt` or
-  `revier pause` could wait there until you pressed Enter. When you stop one
-  of the two commands with ctrl+c, it says that the text is left unsent. In
+  `revier pause` could wait there until you pressed Enter. revier still holds
+  the Enter back when the agent asks something meanwhile, when you type behind
+  the text, or when you press ctrl+c. The command then fails and says that the
+  text sits unsent: press Enter there, and do not send the prompt again. In
   the TUI, ctrl+c during a pause quits after every agent has its
   message, and a second ctrl+c quits at once.
 - **`revier agent prompt` no longer exits 7 for an agent that answered at
