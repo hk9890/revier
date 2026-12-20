@@ -150,10 +150,11 @@ const (
 // terminal of class PopupClass running the surface, then raises the new
 // window and places it. A revier the user runs in a terminal of their
 // own is no popup: the key raises or opens the popup over it. The size is
-// decided before the launch, so revier places the window once and never
+// decided before the launch, so a launch places the window once and never
 // measures it to place it again. Where the window host's rules for the popup
 // are current, they placed it before its first frame, by the monitor it
-// opened on, and revier does not place it again. argv is a function,
+// opened on, and the launch does not place it. The raise of a hidden popup
+// places it again when the workarea's size changed. argv is a function,
 // asked only for a launch: what it carries - the project the surface opens
 // on - costs a listing the raise must not pay. While a curtain is open the
 // press shows it again. It does nothing else.
@@ -352,6 +353,9 @@ func (c *Core) popupPlace(ctx context.Context, width int) string {
 	}
 	report, err := c.PopupRuleReport(ctx)
 	if err != nil {
+		// Logs "popup: window rules" at Warn with err, at a raise after the
+		// workarea changed. The raise goes on, and revier places the popup
+		// by popupGeometry.
 		slog.Warn("popup: window rules", "err", err)
 		return popupGeometry(width)
 	}
@@ -376,8 +380,8 @@ func (c *Core) readPopupRules(ctx context.Context) func() bool {
 	go func() {
 		report, err := c.PopupRuleReport(ctx)
 		if err != nil {
-			// Logs "popup: window rules" at Warn with err. The launch goes
-			// on, and revier places the popup.
+			// Logs "popup: window rules" at Warn with err, at a launch. The
+			// launch goes on, and revier places the popup.
 			slog.Warn("popup: window rules", "err", err)
 		}
 		answer <- err == nil && report.PlacesPopup()
@@ -618,7 +622,8 @@ type popupTier struct {
 // revier writes them as the window host's rules, which place the popup
 // against its monitor before its first frame. Where
 // those rules are not current, revier places the popup it launched by them
-// itself, against the primary monitor's workarea.
+// itself, and it places the popup it raises after the workarea changed. It
+// takes the width from the primary monitor's workarea.
 var popupTiers = []popupTier{
 	{minWidth: 3400, place: "center top 1800 100%"},
 	{minWidth: 2200, place: "center top 75% 100%"},

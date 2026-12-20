@@ -236,8 +236,8 @@ func (c Chord) GNOME() string {
 // c. A terminal that reports key disambiguation delivers c as pressed. One
 // without it sends ctrl+shift+<letter> as the byte of ctrl+<letter>, and
 // ctrl+i and ctrl+m as the bytes of tab and enter. The TUI folds every press
-// to what such a terminal sends, unless a target key binds the press as it
-// was made. The TUI binds no super chord, so the second return is false for
+// to what such a terminal sends, unless a target key or an action binds the
+// press as it was made. The TUI binds no super chord, so the second return is false for
 // one.
 func (c Chord) Terminal(disambiguates bool) (Chord, bool) {
 	key, held := c.split()
