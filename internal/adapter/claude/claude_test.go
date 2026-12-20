@@ -451,11 +451,12 @@ func TestSpinnerRanges(t *testing.T) {
 	}
 }
 
-// The probe is Resumable and a Holder. The core finds both by type assertion,
-// so the compiler checks them nowhere else.
+// The probe is Resumable, a Holder and a RunningFinder. The core finds each by
+// type assertion, so the compiler checks them nowhere else.
 var (
-	_ revier.Resumable = (*claude.Probe)(nil)
-	_ revier.Holder    = (*claude.Probe)(nil)
+	_ revier.Resumable     = (*claude.Probe)(nil)
+	_ revier.Holder        = (*claude.Probe)(nil)
+	_ revier.RunningFinder = (*claude.Probe)(nil)
 )
 
 // agentsJSON is `claude agents --json` as Claude Code 2.1 prints it: a

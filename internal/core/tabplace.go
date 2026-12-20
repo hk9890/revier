@@ -135,13 +135,14 @@ func panelTabDir(w Workspace, req TabRequest, outside bool) string {
 // else where the project's tab starts. dir is a path on this machine, so a
 // link, whose tab starts on its host, drops it. With a Panel, a directory
 // outside the project that holds it is dropped too: a panel's shell can sit
-// anywhere.
+// anywhere. With a conversation to resume, resumeDir refuses such a Dir, and no
+// tab opens.
 func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, req TabRequest, dir string) (PlacedTab, error) {
 	// op is the log's msg: "shell new" for a shell tab, "agent new" for an
 	// agent tab. Both carry project, target, ref and dir; an agent tab also
 	// carries agent, session and outcome. A --panel directory outside the
 	// project logs op at Warn with err, project and dir, and the tab opens
-	// in the project.
+	// in the project. A directory resumeDir refuses writes no op line.
 	op := "shell new"
 	if req.Kind == revier.PanelAgent {
 		op = "agent new"

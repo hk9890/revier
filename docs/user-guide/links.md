@@ -126,7 +126,8 @@ with the reason.
 ## What does not work over a link
 
 - `revier agent read` without `--screen`: the conversation is on the host.
-- `--dir` on `revier agent new` and `revier shell new`: it is dropped.
+- `--dir` on `revier agent new` and `revier shell new`: it is dropped. With
+  `agent new --resume` it is refused, and no tab opens.
 - An agent that no tab here shows, such as one you started on the host: it is
   not in your list, and you cannot reach it from here.
 - Statuses from `config.toml`, shared targets without a remote part, and a

@@ -168,7 +168,7 @@ func TestPlaceTabShellRefusesAProjectWithNoHome(t *testing.T) {
 // An agent or a shell asked for a remote project opens here, as a tab of the
 // link's workspace that reaches the host itself: by -p, or by the panel a key
 // was pressed in. A Dir is a path on this machine and is dropped, not
-// checked. The host is asked nothing.
+// checked, where no conversation is resumed. The host is asked nothing.
 func TestPlaceTabOfARemoteProjectOpensHereAndDropsDir(t *testing.T) {
 	far := prepared(t, revier.Project{Name: "far", Path: "~/dev/far", Remote: &revier.Link{Host: "buildbox", Project: "far"}, Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
