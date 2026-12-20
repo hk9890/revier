@@ -415,8 +415,7 @@ func TestTabAtAPanelOutsideAWorkspaceRunsTheAgentTheKeyAsksFor(t *testing.T) {
 }
 
 // Outside a workspace no tab resumes a conversation, so --resume there warns
-// that it was not resumed, as a workspace's tab that started empty does,
-// whatever outside opens; without --resume nothing is said.
+// that it was not resumed, whatever outside opens; without --resume nothing is said.
 func TestTabAtAPanelOutsideAWorkspaceSaysItDidNotResume(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("a kitty window of no project", "", revier.Panel{ID: "3", Dir: t.TempDir()})

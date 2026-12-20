@@ -294,8 +294,8 @@ func (p *Probe) now() time.Time {
 	return time.Now()
 }
 
-// list runs the command once and indexes its answer by pid.
-func (p *Probe) list(ctx context.Context) (map[int]listedSession, error) {
+// listing runs the command once.
+func (p *Probe) listing(ctx context.Context) ([]listedSession, error) {
 	run := p.agents
 	if run == nil {
 		run = claudeAgents
@@ -307,6 +307,31 @@ func (p *Probe) list(ctx context.Context) (map[int]listedSession, error) {
 	var listed []listedSession
 	if err := json.Unmarshal(out, &listed); err != nil {
 		return nil, fmt.Errorf("claude agents --json: %w", err)
+	}
+	return listed, nil
+}
+
+// Running reports whether Claude Code lists the conversation as live, a
+// background session included, which has no pid. The command runs again: a
+// listing kept from before can miss an agent started since.
+func (p *Probe) Running(ctx context.Context, id revier.SessionID) (string, bool, error) {
+	listed, err := p.listing(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	for _, s := range listed {
+		if s.SessionID == string(id) {
+			return s.Cwd, true, nil
+		}
+	}
+	return "", false, nil
+}
+
+// list is the listing indexed by pid.
+func (p *Probe) list(ctx context.Context) (map[int]listedSession, error) {
+	listed, err := p.listing(ctx)
+	if err != nil {
+		return nil, err
 	}
 	byPID := make(map[int]listedSession, len(listed))
 	for _, s := range listed {

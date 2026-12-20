@@ -24,10 +24,11 @@ import (
 const eventsUsage = `revier events - what revier did in each project
 
 usage:
-  revier events [--days <n>] [--local]
+  revier events [--days <n>] [--local] [--by-project]
 
-  --days     how far back to read, in days of 24 hours (default 7)
-  --local    only what this machine recorded; ask no linked host
+  --days        how far back to read, in days of 24 hours (default 7)
+  --local       only what this machine recorded; ask no linked host
+  --by-project  one line per project instead, the most used first
 
 One JSON line per event, oldest first:
 
@@ -51,11 +52,25 @@ An agent session is written when the surface first sees an agent hold a
 conversation, and once on each later day it still does. A session restore
 writes no go. An action on a link is its host's event. A host that does not
 answer is named on stderr, and the events of the others are printed.
+
+With --by-project, one JSON line per project, the one used on most days first:
+
+  project       the project; a link and its host's project are one line, under
+                the link's name
+  host          the linked host it is on; absent for this machine
+  host_project  its name there; absent where no project here links to it
+  days          the days on which revier did something there; empty where an
+                agent was only open
+  last          the time of the newest event
+  events        how many of each event, without the agent sessions
+  sessions      each conversation an agent held there: session, agent, dir
+
+With --local too, no project file is read, and a link is a line of its own.
 `
 
 // cmdEvents prints the event file, and with it what the revier on each host
-// a project here links to recorded. It counts nothing: what "used" means is
-// the reader's to decide.
+// a project here links to recorded, or with --by-project how much each project
+// was used (core.UseByProject).
 func cmdEvents(out io.Writer, args []string) error {
 	if len(args) > 0 && slices.Contains([]string{"help", "--help", "-h"}, args[0]) {
 		_, _ = fmt.Fprint(out, eventsUsage)
@@ -64,12 +79,13 @@ func cmdEvents(out io.Writer, args []string) error {
 	fs := flag.NewFlagSet("events", flag.ContinueOnError)
 	days := fs.Int("days", 7, "how far back to read, in days")
 	local := fs.Bool("local", false, "ask no linked host")
+	byProject := fs.Bool("by-project", false, "one line per project")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 0 {
-		return errors.New("usage: revier events [--days <n>] [--local]")
+		return errors.New("usage: revier events [--days <n>] [--local] [--by-project]")
 	}
 	if *days < 1 {
 		return fmt.Errorf("--days %d: at least 1", *days)
@@ -83,7 +99,7 @@ func cmdEvents(out io.Writer, args []string) error {
 		return err
 	}
 	if *local {
-		return writeEvents(context.Background(), out, root, *days, nil, nil)
+		return writeEvents(context.Background(), out, root, *days, nil, nil, *byProject)
 	}
 	cfgRoot, err := config.Root()
 	if err != nil {
@@ -96,7 +112,7 @@ func cmdEvents(out io.Writer, args []string) error {
 	warnProblems(cfg, projects)
 	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
 	defer cancel()
-	return writeEvents(ctx, out, root, *days, newCore(cfg, nil, nil, nil), projects)
+	return writeEvents(ctx, out, root, *days, newCore(cfg, nil, nil, nil), projects, *byProject)
 }
 
 // maxDays is the most days of 24 hours a Duration holds. A count past it
@@ -104,12 +120,12 @@ func cmdEvents(out io.Writer, args []string) error {
 const maxDays = int(math.MaxInt64 / (24 * time.Hour))
 
 // writeEvents prints what this machine recorded in the last days and, through
-// c, what the hosts of the projects did, in the order it happened. A nil c
-// asks no host.
+// c, what the hosts of the projects did, in the order it happened, or with
+// byProject one line per project. A nil c asks no host.
 //
 // The order is by time and not the file's: the file is in the order it was
 // written, which a clock set back between two writes is not.
-func writeEvents(ctx context.Context, out io.Writer, root string, days int, c *core.Core, projects []core.Project) error {
+func writeEvents(ctx context.Context, out io.Writer, root string, days int, c *core.Core, projects []core.Project, byProject bool) error {
 	recorded, err := events.Read(root, time.Now().Add(-time.Duration(days)*24*time.Hour))
 	if err != nil {
 		return err
@@ -122,12 +138,19 @@ func writeEvents(ctx context.Context, out io.Writer, root string, days int, c *c
 		recorded = append(recorded, there...)
 	}
 	slices.SortStableFunc(recorded, func(a, b revier.Event) int { return a.Time.Compare(b.Time) })
-	// Buffered: a read of years is a line per keypress, and each would
-	// otherwise be a write of its own.
+	if byProject {
+		return writeLines(out, core.UseByProject(recorded, projects))
+	}
+	return writeLines(out, recorded)
+}
+
+// writeLines prints one JSON line per value. It is buffered: a read of years
+// is a line per keypress, and each would otherwise be a write of its own.
+func writeLines[T any](out io.Writer, values []T) error {
 	w := bufio.NewWriter(out)
 	enc := json.NewEncoder(w)
-	for _, e := range recorded {
-		if err := enc.Encode(e); err != nil {
+	for _, v := range values {
+		if err := enc.Encode(v); err != nil {
 			return err
 		}
 	}

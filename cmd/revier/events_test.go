@@ -52,6 +52,25 @@ func TestEventsLocalPrintsTheLastDaysOneLineEach(t *testing.T) {
 	}
 }
 
+// --by-project prints one line per project in place of the events.
+func TestEventsByProjectIsOneLinePerProject(t *testing.T) {
+	root := t.TempDir()
+	recordingTo(t, root)
+	w := events.NewWriter(root)
+	for _, p := range []revier.ProjectName{"demo", "tm", "demo"} {
+		w.Record(revier.Event{Kind: revier.EventGo, Project: p})
+	}
+
+	var out bytes.Buffer
+	if err := run(&out, []string{"events", "--local", "--by-project"}); err != nil {
+		t.Fatalf("events: %v", err)
+	}
+	got := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(got) != 2 || !strings.HasPrefix(got[0], `{"project":"demo",`) || !strings.Contains(got[0], `"events":{"go":2},"sessions":[]`) {
+		t.Errorf("printed %q, want demo with two go events, then tm", out.String())
+	}
+}
+
 // A day count below one is refused by its number, as one too high is, and
 // an argument with the usage.
 func TestEventsRefusesADayCountBelowOneAndAnArgument(t *testing.T) {
@@ -116,7 +135,7 @@ func TestEventsMergesWhatALinkedHostRecordedByTime(t *testing.T) {
 	c := &core.Core{Remotes: map[string]revier.Remote{"buildbox": remote}}
 
 	var out bytes.Buffer
-	if err := writeEvents(context.Background(), &out, root, 1, c, []core.Project{demoProject(t), remoteProject(t)}); err != nil {
+	if err := writeEvents(context.Background(), &out, root, 1, c, []core.Project{demoProject(t), remoteProject(t)}, false); err != nil {
 		t.Fatalf("writeEvents: %v", err)
 	}
 
@@ -144,7 +163,7 @@ func TestEventsNamesTheLinkOfWhatAHostRecorded(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := writeEvents(context.Background(), &out, root, 1, c, []core.Project{linkToApp("far2"), linkToApp("far")}); err != nil {
+	if err := writeEvents(context.Background(), &out, root, 1, c, []core.Project{linkToApp("far2"), linkToApp("far")}, false); err != nil {
 		t.Fatalf("writeEvents: %v", err)
 	}
 
@@ -173,7 +192,7 @@ func TestEventsPrintsTheLocalOnesWhenAHostDoesNotAnswer(t *testing.T) {
 	c := &core.Core{Remotes: map[string]revier.Remote{"buildbox": remote}}
 
 	var out bytes.Buffer
-	if err := writeEvents(context.Background(), &out, root, 1, c, []core.Project{remoteProject(t)}); err != nil {
+	if err := writeEvents(context.Background(), &out, root, 1, c, []core.Project{remoteProject(t)}, false); err != nil {
 		t.Fatalf("writeEvents: %v", err)
 	}
 	if got := lines(t, out.String()); len(got) != 1 || got[0].Project != "demo" {
@@ -181,23 +200,23 @@ func TestEventsPrintsTheLocalOnesWhenAHostDoesNotAnswer(t *testing.T) {
 	}
 }
 
-// A tab whose agent was not resumed holds a conversation of its own, so its
-// event names none: no probe here resumes anything.
-func TestAnAgentTabThatWasNotResumedNamesNoConversation(t *testing.T) {
+// A conversation that cannot be resumed opens no tab, so there is no event: no
+// probe here resumes anything.
+func TestAnAgentThatCannotBeResumedIsNoEvent(t *testing.T) {
 	root := t.TempDir()
 	recordingTo(t, root)
 	a := agentTabApp(t, root)
 
-	if err := a.newAgent(context.Background(), "demo", "", "", core.Resume{Session: "abc-123"}); err != nil {
-		t.Fatalf("agent new: %v", err)
+	if err := a.newAgent(context.Background(), "demo", "", "", core.Resume{Session: "abc-123"}); err == nil || !strings.Contains(err.Error(), "abc-123") {
+		t.Fatalf("agent new: err = %v, want the conversation refused", err)
 	}
 
 	got, err := events.Read(root, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Kind != revier.EventAgentNew || got[0].Target != "home" || got[0].Session != "" {
-		t.Errorf("events = %+v, want one agent new in home with no conversation", got)
+	if len(got) != 0 {
+		t.Errorf("events = %+v, want none", got)
 	}
 }
 
@@ -214,7 +233,7 @@ func TestANamedAgentTabIsAnEventThatNamesTheAgent(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := writeEvents(context.Background(), &out, root, 1, nil, nil); err != nil {
+	if err := writeEvents(context.Background(), &out, root, 1, nil, nil, false); err != nil {
 		t.Fatalf("writeEvents: %v", err)
 	}
 	if !strings.Contains(out.String(), `"event":"agent new"`) || !strings.Contains(out.String(), `"agent":"dtop"`) {

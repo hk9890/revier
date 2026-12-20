@@ -1,10 +1,10 @@
 # Command line
 
 `revier` with no command opens the TUI. Every other command does one thing and
-exits. `revier help` lists the commands and their flags. `revier <command>
+exits. `revier help` lists the commands, one line each. `revier <command>
 --help`, or `revier help <command>`, gives the usage of one command. `revier agent help`, `shell help`,
 `session help`, `setup help`, `each help`, `events help` and `state help` give each family
-in full.
+in full, and `revier agent <subcommand> --help` gives one subcommand.
 
 - `-p <name>` names the project. Without it, revier finds the project as
   [Concepts](concepts.md#project) says.
@@ -20,6 +20,7 @@ in full.
 | Command | Does |
 |---|---|
 | `revier` | The TUI. See [The TUI](tui.md). |
+| `revier guide` | Print how an agent or a script uses revier, on one page. |
 | `revier popup` | The TUI in a kitty window of its own. See [The popup](tui.md#the-popup). |
 | `revier list` | Print every project, its state, agents and targets. |
 | `revier summary` | Print how many of this machine's agents wait for you (blocked, error or done), work, are idle or unknown, and the answer of the `panel` status: what the GNOME [top-bar button](integrations/gnome.md#the-top-bar-button) shows. |
@@ -49,7 +50,7 @@ in full.
 | `revier status` | The project revier finds here (directory, focused window, last project), and the hosts it uses. |
 | `revier doctor` | Every configuration problem, and its fix. |
 | `revier assist` | Start Claude Code, briefed on your revier configuration. See [Agents](agents.md#let-an-agent-configure-revier). |
-| `revier events` | Each time you used a project, as JSON lines. |
+| `revier events` | Each time you used a project, as JSON lines, or with `--by-project` how much you used each. |
 | `revier state` | What revier had open at a moment, per machine, and why a saved session differs from what was open when it was saved. |
 | `revier version` | The installed version. |
 

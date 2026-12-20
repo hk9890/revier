@@ -65,7 +65,7 @@ func TestLinkHelpPrintsTheUsage(t *testing.T) {
 // Every line of help fits 80 columns, as a terminal of that width shows it.
 // A paragraph wrapped by hand ran to 121, and the top help to 142.
 func TestEveryLineOfHelpFitsEightyColumns(t *testing.T) {
-	texts := map[string]string{"revier help": usage}
+	texts := map[string]string{"revier help": usage, "the usage of a command": commandUsage, "revier guide": guide}
 	for family, text := range familyUsage {
 		texts["revier "+family+" help"] = text
 	}
@@ -142,6 +142,76 @@ func TestHelpOfACommandIsItsUsage(t *testing.T) {
 	}
 	if err := run(io.Discard, []string{"help", "frobnicate"}); err == nil || !strings.Contains(err.Error(), `unknown command "frobnicate"`) {
 		t.Errorf("err = %v, want the unknown command refused", err)
+	}
+}
+
+// The guide is all an agent reads before it uses revier, so each command and
+// each flag it names is one that exists.
+func TestTheGuideNamesOnlyCommandsAndFlagsThatExist(t *testing.T) {
+	known := dispatched(t)
+	for _, m := range regexp.MustCompile(`revier ([a-z]+)(?: ([a-z-]+))?`).FindAllStringSubmatch(guide, -1) {
+		cmd := m[1]
+		if cmd == "knows" || cmd == "from" || cmd == "guide" || cmd == "help" {
+			continue
+		}
+		if _, family := familyUsage[cmd]; family && slices.Contains(known, cmd+" "+m[2]) {
+			cmd += " " + m[2]
+		}
+		if !slices.Contains(known, cmd) {
+			t.Errorf("revier guide names %q, which is no command", m[0])
+		}
+	}
+	all := usage + commandUsage
+	for _, text := range familyUsage {
+		all += text
+	}
+	for _, f := range regexp.MustCompile(`--[a-z][a-z-]+`).FindAllString(guide, -1) {
+		if !strings.Contains(all, f) {
+			t.Errorf("revier guide names %s, which no command takes", f)
+		}
+	}
+	var out bytes.Buffer
+	if err := run(&out, []string{"guide"}); err != nil || out.String() != guide {
+		t.Errorf("revier guide: err = %v, printed %q", err, out.String())
+	}
+}
+
+// Each command of the index has its usage behind --help.
+func TestEveryCommandOfTheIndexHasItsUsage(t *testing.T) {
+	for _, m := range regexp.MustCompile(`(?m)^  revier ([a-z]+)`).FindAllStringSubmatch(usage, -1) {
+		if commandHelp(m[1]) == "" {
+			t.Errorf("revier help names %q, and revier %s --help says nothing", m[1], m[1])
+		}
+	}
+}
+
+// The help of an agent subcommand is its own part of the family's page: its
+// usage, the flags that usage names, and its paragraph, and no other
+// subcommand's.
+func TestHelpOfAnAgentSubcommandIsItsPartOfThePage(t *testing.T) {
+	for _, cmd := range dispatched(t) {
+		sub, ok := strings.CutPrefix(cmd, "agent ")
+		if !ok {
+			continue
+		}
+		var out bytes.Buffer
+		if err := run(&out, []string{"agent", sub, "--help"}); err != nil {
+			t.Fatal(err)
+		}
+		help := out.String()
+		if strings.Count(help, "  revier agent "+sub+" ") == 0 || !strings.Contains(help, "\n\n"+sub+" ") || len(help) >= len(agentUsage)/2 {
+			t.Errorf("revier agent %s --help =\n%s\nwant its usage and its paragraph alone", sub, help)
+		}
+		synopsis, body, _ := strings.Cut(help, "\n\n")
+		for _, f := range regexp.MustCompile(`--[a-z-]+`).FindAllString(synopsis, -1) {
+			if !strings.Contains(body, f) {
+				t.Errorf("revier agent %s --help names %s and says nothing of it", sub, f)
+			}
+		}
+	}
+	var out bytes.Buffer
+	if err := run(&out, []string{"agent", "frobnicate", "--help"}); err != nil || out.String() != agentUsage {
+		t.Errorf("revier agent frobnicate --help: err = %v, want the whole page", err)
 	}
 }
 

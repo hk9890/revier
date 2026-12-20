@@ -341,16 +341,16 @@ func TestPlaceTabNoFocusGivesTheAddress(t *testing.T) {
 	}
 }
 
-// The placed tab says what its agent came to: a conversation no probe here
-// can resume starts empty, and one a probe can is resumed.
+// The placed tab says what its agent came to: a conversation a probe here can
+// resume is resumed, and one no probe can opens no tab.
 func TestPlaceTabReportsTheAgentOutcome(t *testing.T) {
 	demo := placeProject(t, "demo")
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("demo", "")
 	req := core.TabRequest{Kind: revier.PanelAgent, Project: "demo", Resume: core.Resume{Session: "abc-123"}}
 
-	if placed := placeTab(t, &core.Core{Runtime: rt, View: rt}, []core.Project{demo}, req); placed.Outcome != core.AgentUnresumable {
-		t.Errorf("no probe: outcome = %s, want %s", placed.Outcome, core.AgentUnresumable)
+	if placed, err := (&core.Core{Runtime: rt, View: rt}).PlaceTab(t.Context(), []core.Project{demo}, req); err == nil || placed.Outcome != core.AgentNotAdded || len(rt.Tabs) != 0 {
+		t.Errorf("no probe: %s, %v with %d tabs; want it refused and no tab", placed.Outcome, err, len(rt.Tabs))
 	}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	if placed := placeTab(t, c, []core.Project{demo}, req); placed.Outcome != core.AgentResumed {

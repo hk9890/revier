@@ -915,3 +915,24 @@ func TestInspectOfASessionWithNoStatusYetLogsNothing(t *testing.T) {
 		}
 	}
 }
+
+// A conversation is running while Claude Code lists it, also in the background
+// where it has no pid, and the command is asked each time.
+func TestRunningFindsAListedConversation(t *testing.T) {
+	src := &counted{out: `[{"pid": 101, "sessionId": "panel", "cwd": "/a"}, {"sessionId": "background", "cwd": "/b"}]`}
+	p := &claude.Probe{}
+	p.SetAgents(src.agents)
+	for id, want := range map[revier.SessionID]string{"panel": "/a", "background": "/b", "ended": ""} {
+		dir, running, err := p.Running(t.Context(), id)
+		if err != nil || dir != want || running != (want != "") {
+			t.Errorf("Running(%s) = %q, %v, %v; want %q", id, dir, running, err, want)
+		}
+	}
+	if src.runs != 3 {
+		t.Errorf("the command ran %d times, want 3", src.runs)
+	}
+	p.SetAgents(agents("", errors.New("no claude")))
+	if _, _, err := p.Running(t.Context(), "panel"); err == nil {
+		t.Error("a listing that failed: no error")
+	}
+}
