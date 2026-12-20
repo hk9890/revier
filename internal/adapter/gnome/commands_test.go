@@ -6,6 +6,7 @@ package gnome_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/pkg/revier"
@@ -24,6 +25,17 @@ func TestPlaceBuildsTheCommand(t *testing.T) {
 	}
 	if want := []string{"place 4181121382 right top 75% 100%"}; !slices.Equal(w.calls, want) {
 		t.Errorf("calls = %q, want %q", w.calls, want)
+	}
+}
+
+// wctl writes why the shell refused a placement to its standard output, and
+// the error holds it.
+func TestPlaceSaysWhyItWasRefused(t *testing.T) {
+	const why = "the window is maximized; unmaximize it first"
+	w := &wctl{reply: func(args string) ([]byte, error) { return []byte(why + "\n"), refused(args, 3, "") }}
+	err := w.host().Place(t.Context(), revier.TargetRef{Host: "gnome", ID: "7"}, []string{"right", "top", "50%", "100%"})
+	if err == nil || !strings.Contains(err.Error(), why) {
+		t.Errorf("Place = %v, want %q in it", err, why)
 	}
 }
 

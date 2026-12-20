@@ -353,7 +353,11 @@ func (h *Host) Place(ctx context.Context, ref revier.TargetRef, geometry []strin
 	if len(geometry) != 4 {
 		return fmt.Errorf("gnome: place needs four tokens, got %d", len(geometry))
 	}
-	_, err := h.wctl(ctx, append([]string{"place", ref.ID}, geometry...)...)
+	out, err := h.wctl(ctx, append([]string{"place", ref.ID}, geometry...)...)
+	// wctl writes why the shell refused a placement to its standard output.
+	if said := bytes.TrimSpace(out); err != nil && len(said) > 0 {
+		return fmt.Errorf("%w: %s", err, said)
+	}
 	return err
 }
 
