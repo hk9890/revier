@@ -6,6 +6,102 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.41.0
+
+- **Action required: after the upgrade, quit the popup with ctrl+c and open it
+  again.** A popup that the old release started stays the old one: it has none
+  of the TUI changes below, and it can show a finished agent as idle.
+- **Action required: an agent that finished is now `done`, not `idle`, until
+  you look at its window.** The state of an agent on this machine that reports
+  it to the terminal now always comes from that report, under kitty 0.50 or
+  later and under hc. Claude Code 2.1.295 or newer is such an agent.
+  - In a script, replace `revier agent wait --until idle` with
+    `--until stopped`. A wait for `idle` now runs into its `--timeout`, or
+    without one waits until you look at the window. `stopped` also holds for
+    the agent of a link, which can still end a turn in `idle`.
+  - A script that looks for `idle` in `revier list --json` must take `done`
+    too.
+  - In the TUI and the top bar, a finished agent counts as waiting for you,
+    and its project shows past the tag filter, until you look at its window.
+- **Codex, opencode 2.1.0 or later, Qwen Code, Crush, Pi, Kimi Code, Goose and
+  MiniMax Code show their state with nothing to set.** revier now always does
+  what `source = "program-status"` in `[agent_state]` did, and the setting is
+  removed. A file that still has the line loads as before, and `revier doctor`
+  names the line in a note. Delete it when every machine that reads the file
+  has this release.
+- **Under hc, an agent that finished is `idle` again after you look at its
+  window.** Before, with `source = "program-status"`, it stayed `done` or
+  `error` until its next turn.
+- **Action required: `revier agent prompt` has a new exit status, 8.** When the
+  input of Claude Code holds text you typed and did not send, revier types
+  nothing and exits 8. Before, your words and the prompt went out as one
+  message. In a script, prompt again later. `revier pause` leaves such an agent
+  working, shows the error in its row and exits 1. Under hc revier cannot see
+  your text, and both still go out together.
+- **Action required: `revier agent new --resume` fails when it cannot resume.**
+  It opens no tab when the conversation is gone, when an agent already holds
+  it, when `--resume` is empty, or when the directory `--dir` names is gone
+  or, with `--panel`, outside that panel's project. Before, it opened an empty
+  agent, put a second agent on the conversation, or, with `--panel`, dropped
+  the directory and went on in the project's checkout. For a link, leave out
+  `--dir`: with `--resume` it is now refused. Nothing else is checked for a
+  link: its tab opens as before, and the agent starts empty when the host
+  cannot resume.
+- **Action required: give an `[[action]]` another key when `revier doctor`
+  names its key.** A key that the TUI cannot read, such as `XF86Tools`, never
+  ran its action, and nothing said so. Now `revier doctor` names it and exits 1.
+  `revier run <name>` still runs the action.
+- **A prompt no longer stays unsent in the agent's input.** When Claude Code was
+  busy, as in a new tab, it took the Enter of `revier agent prompt` or
+  `revier pause` as part of the text, and the prompt waited there until you
+  pressed Enter. revier now presses Enter when the input shows the text. When
+  you stop one of the two commands with ctrl+c, it says that the text is left
+  unsent. In the TUI, ctrl+c during a pause quits after every agent has its
+  message, and a second ctrl+c quits at once.
+- **`revier agent prompt` no longer exits 7 for an agent that answered at
+  once.** Before, a very short turn of Claude Code counted as no turn, so
+  `prompt && wait` stopped with the answer on the screen. For the agent of a
+  link this can still happen.
+- **One process that uses up the memory no longer ends every agent.** Before,
+  when the system killed one process in a kitty workspace for lack of memory,
+  all workspaces and their agents closed with it. Now only that process ends.
+  This holds from the next time revier starts the kitty of your workspaces.
+- **The filter screen chooses tags by key.** The keys are on the left and the
+  values of the open key on the right, each with how many projects have it.
+  Space chooses a value, alt+x turns a key to "is not", `(not set)` is the
+  projects without the key, and typing finds a tag. Two values of one key now
+  mean either of them; before, they selected nothing. To type the expression
+  yourself, press alt+e.
+- **`revier setup refresh` updates the GNOME top-bar button after an upgrade.**
+  An upgrade alone leaves the old button installed. The command changes nothing
+  else and exits 0 on a machine without GNOME, so a hook can run it: the GNOME
+  page of the user guide has the line for mise.
+- **`revier guide` prints how an agent or a script uses revier, on one page.**
+  `revier help` is now one line per command, with a `*` at each command that
+  opens, raises or closes a window. The flags are in `revier <command> --help`,
+  and `revier agent <subcommand> --help` prints that subcommand alone.
+- **`revier events --by-project` prints how much you used each project,** one
+  JSON line per project, the one used on most days first.
+- **`revier list --agents --json` gives the `session` of each agent,** the id of
+  the conversation it holds.
+- **The popup fits the monitor it comes back on.** Before, when you docked or
+  undocked a laptop while the popup was hidden, it kept the size of the other
+  monitor.
+- **The TUI lists the agent of a kitty terminal you attached,** and shows the
+  window and its terminal as one row. Before, it drew two rows and left the
+  agent out. alt+p and `revier pause` now ask that agent to stop too.
+- **An action runs on every key that the configuration takes.** Before, ctrl or
+  shift with a function key, and f21 to f24, stood in the footer and did
+  nothing.
+- **A rename or a delete of a project just after an action says how long to
+  wait.** Before, it named a window that might never come.
+- **The screen of a shutdown no longer starts with "Restoring your session
+  0 / 0".**
+- **`revier setup install --force` says how a key it took comes back.** Before,
+  it said that `revier setup uninstall` gives the key back, which it does not.
+- **The log says why GNOME did not place a window,** such as one that opens
+  maximized.
+
 ## v0.40.0
 
 - **Action required: after the upgrade, quit the popup with ctrl+c and open
