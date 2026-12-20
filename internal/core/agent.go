@@ -85,7 +85,7 @@ const KeyGap = 50 * time.Millisecond
 // text and submits nothing, which a busy machine makes likely. EnterPoll is how
 // often the input is read for it, and EnterWait how long: a screen the probe
 // cannot read never shows the text. EnterCheck is how often it looks meanwhile
-// whether the agent is still there. EnterGap is the pause before the Enter for an
+// whether the agent is still there, a link's as often as LinkPoll. EnterGap is the pause before the Enter for an
 // agent whose probe reads no input, and how long a mark in place of the text has
 // to stand.
 const (
@@ -586,6 +586,13 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 	if err := c.awaitTyped(ctx, w, a, composer, before, text); err != nil {
 		return a.State, err
 	}
+	if a.State.Status == revier.StatusWorking {
+		// It can have come to rest while the text was on its way. The turn the
+		// Enter starts then has to be seen, as that of any agent at rest.
+		if now, err := c.reread(ctx, a); err == nil {
+			a.State = now
+		}
+	}
 	sent := time.Now()
 	if err := w.SendText(ctx, a.Ref, a.Panel.ID, "\r"); err != nil {
 		// Say so: prompting again would type the text a second time.
@@ -638,6 +645,7 @@ func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, compos
 			return nil
 		}
 	}
+	asks := fmt.Errorf("%w, and it asks something since: %w", errUnsubmitted, ErrBlocked)
 	if composer == nil {
 		return wait(EnterGap)
 	}
@@ -648,7 +656,7 @@ func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, compos
 	var since time.Time // when the input first held hidden
 	start := time.Now()
 	checked := start
-watch:
+	every := max(EnterCheck, c.pollOf(a.link != nil))
 	for time.Since(start) < EnterWait {
 		screen, err := w.ReadPanel(ctx, a.Ref, a.Panel.ID, true)
 		if errors.Is(err, revier.ErrPanelGone) {
@@ -668,10 +676,16 @@ watch:
 		case time.Since(since) >= EnterGap:
 			return nil
 		}
-		if time.Since(checked) >= EnterCheck {
+		if time.Since(checked) >= every {
+			look, cancel := context.WithDeadline(ctx, start.Add(EnterWait))
+			now, err := c.reread(look, a)
+			cancel()
 			checked = time.Now()
-			if now, err := c.reread(ctx, a); errors.Is(err, ErrAgentGone) || now.Status == revier.StatusBlocked {
-				break watch
+			if errors.Is(err, ErrAgentGone) {
+				return err
+			}
+			if now.Status == revier.StatusBlocked {
+				return asks
 			}
 		}
 		if err := wait(EnterPoll); err != nil {
@@ -685,7 +699,7 @@ watch:
 	case err != nil:
 		return fmt.Errorf("%w: %w", errUnsubmitted, err)
 	case now.Status == revier.StatusBlocked:
-		return fmt.Errorf("%w, and it asks something since: %w", errUnsubmitted, ErrBlocked)
+		return asks
 	case now.Status == revier.StatusUnknown:
 		return fmt.Errorf("%w, and its state is unknown since, so it may be showing a dialog the Enter would answer", errUnsubmitted)
 	}

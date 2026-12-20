@@ -85,12 +85,16 @@ func TestShowsOnARecordedScreen(t *testing.T) {
 		{"the user's words behind it", typed, prompt[:100], revier.TextMixed, revier.TextShownWhole},
 		{"a mark alone", pasted, long, revier.TextHidden, revier.TextHidden},
 		{"a mark and the end", strings.Replace(pasted, "#1]", "#1]the state of things here.", 1), long, revier.TextShownWhole, revier.TextShownWhole},
+		{"a mark and the user's words", strings.Replace(pasted, "#1]", "#1] wait do not", 1), long, revier.TextMixed, revier.TextUnseen},
+		{"characters of no width", strings.Replace(typed, "paste is", "1\ufe0f\u20e3 pru\u0308fe is", 1), "1\ufe0f\u20e3 pru\u0308fe" + prompt[5:], revier.TextShownWhole, revier.TextShownWhole},
+		{"an accent drawn in one with its letter", strings.Replace(typed, "paste is", "pr\u00fcfe is", 1), "pru\u0308fe" + prompt[5:], revier.TextShownWhole, revier.TextShownWhole},
 		{"a mark and a part", strings.Replace(pasted, "#1]", "#1]asks for a short", 1), long, revier.TextUnseen, revier.TextUnseen},
 		{"empty", screen(t, "empty"), prompt, revier.TextUnseen, revier.TextUnseen},
 		{"empty, one letter", screen(t, "empty"), "y", revier.TextUnseen, revier.TextUnseen},
 		{"the same as a hint", screen(t, "hint"), "Press up to edit queued messages", revier.TextUnseen, revier.TextShownWhole},
 		{"under a history", screen(t, "empty-under-history"), prompt, revier.TextUnseen, revier.TextUnseen},
 		{"another text that scrolls", screen(t, "scrolled"), prompt, revier.TextUnseen, revier.TextUnseen},
+		{"another text in a small panel", screen(t, "cut-off-scrolled"), prompt, revier.TextUnseen, revier.TextUnseen},
 		{"no composer", "", prompt, revier.TextUnseen, revier.TextUnseen},
 	} {
 		for colours, s := range map[bool]string{true: tc.screen, false: ansi.Strip(tc.screen)} {

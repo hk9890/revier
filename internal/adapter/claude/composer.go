@@ -53,8 +53,8 @@ func (p *Probe) HoldsDraft(screen string) bool {
 // Claude Code at once, such as "[Pasted text #1]", without its blanks.
 var pastedMark = regexp.MustCompile(`\[Pastedtext#\d+[^\]]*\]`)
 
-// shownTail is how many characters of the end of a typed text tell that other
-// text stands behind it.
+// shownTail is how many characters of the end of a typed text tell where it
+// ends in the composer.
 const shownTail = 24
 
 // Shows compares the composer with text (revier.Composer). The composer breaks
@@ -75,7 +75,8 @@ func (p *Probe) Shows(screen, text string) (revier.TextShown, string) {
 	}
 	holds = strings.TrimPrefix(noBlanks(ansi.Strip(holds)), "❯")
 	input, all := holds, noBlanks(text)
-	if marks := pastedMark.FindAllStringIndex(holds, -1); marks != nil {
+	marks := pastedMark.FindAllStringIndex(holds, -1)
+	if marks != nil {
 		input, scrolled = holds[marks[len(marks)-1][1]:], true
 	}
 	switch {
@@ -92,14 +93,28 @@ func (p *Probe) Shows(screen, text string) (revier.TextShown, string) {
 		return revier.TextUnseen, holds
 	}
 	end := []rune(all)
-	if coloured && strings.Contains(input, string(end[max(0, len(end)-shownTail):])) {
+	tail := string(end[max(0, len(end)-shownTail):])
+	switch {
+	case strings.HasSuffix(input, tail):
+		// A character before it is drawn in another form than it was typed in.
+		return revier.TextShownWhole, holds
+	case coloured && (marks != nil || strings.Contains(input, tail)):
 		return revier.TextMixed, holds
 	}
 	return revier.TextUnseen, holds
 }
 
-// noBlanks is s without its white space.
-func noBlanks(s string) string { return strings.Join(strings.Fields(s), "") }
+// noBlanks is s without its white space, and without what has no width of its
+// own: an accent apart from its letter, a joiner, the selector of an emoji. A
+// terminal hands those back in another form than they were typed in.
+func noBlanks(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || unicode.In(r, unicode.M, unicode.Cf) {
+			return -1
+		}
+		return r
+	}, s)
+}
 
 // scrolledRule is a rule of a composer whose draft is longer than it shows.
 // The session's name can follow.
@@ -133,7 +148,7 @@ func composerLines(lines []string) (composer []string, scrolled bool) {
 		return nil, false
 	}
 	if scrolledRule.MatchString(rules[0]) {
-		return nil, true
+		return lines[at[0]+1:], true
 	}
 	if rest := lines[at[0]+1:]; startsComposer(rest) {
 		return rest, false

@@ -487,28 +487,34 @@ func TestPromptReportsAnAgentThatStaysIdle(t *testing.T) {
 func TestPromptTakesANewMessageForTheTurn(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		said revier.AgentDetail
+		said string
+		at   time.Duration // when it was said, from the prompt on
 		err  error
 		want error
 	}{
-		{"said since", revier.AgentDetail{Message: "done", At: time.Now().Add(time.Hour)}, nil, nil},
-		{"said between the text and the Enter", revier.AgentDetail{Message: "done", At: time.Now().Add(core.EnterGap / 2)}, nil, core.ErrStillIdle},
-		{"said before", revier.AgentDetail{Message: "done", At: time.Now().Add(-time.Hour)}, nil, core.ErrStillIdle},
-		{"said nothing", revier.AgentDetail{}, nil, core.ErrStillIdle},
-		{"not read", revier.AgentDetail{}, errors.New("another format"), core.ErrStillIdle},
+		{"said since", "done", time.Hour, nil, nil},
+		{"said between the text and the Enter", "done", core.EnterGap / 2, nil, core.ErrStillIdle},
+		{"said before", "done", -time.Hour, nil, core.ErrStillIdle},
+		{"said nothing", "", 0, nil, core.ErrStillIdle},
+		{"not read", "", 0, errors.New("another format"), core.ErrStillIdle},
 	} {
-		probe := hosttest.NewDetailedProbe("agent", "agent")
-		probe.State = revier.AgentState{Status: revier.StatusDone}
-		probe.Said["1"], probe.DetailErr = tc.said, tc.err
-		c, _ := agentCore(agentPanel("1", "agent"))
-		c.Probes = []revier.AgentProbe{probe}
-		a, err := c.Agent(t.Context(), prepared(t, project()), "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, tc.want) {
-			t.Errorf("%s: Prompt err = %v, want %v", tc.name, err, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				probe := hosttest.NewDetailedProbe("agent", "agent")
+				probe.State = revier.AgentState{Status: revier.StatusDone}
+				probe.DetailErr = tc.err
+				c, _ := agentCore(agentPanel("1", "agent"))
+				c.Probes = []revier.AgentProbe{probe}
+				a, err := c.Agent(t.Context(), prepared(t, project()), "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				probe.Said["1"] = revier.AgentDetail{Message: tc.said, At: time.Now().Add(tc.at)}
+				if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, tc.want) {
+					t.Errorf("Prompt err = %v, want %v", err, tc.want)
+				}
+			})
+		})
 	}
 }
 
@@ -663,17 +669,36 @@ func TestPromptRefusesAnEmptyOrBlankText(t *testing.T) {
 	}
 }
 
-// A working agent queues the prompt and nothing marks its arrival, so there
-// is nothing to wait for.
-func TestPromptToAWorkingAgentReturnsAtOnce(t *testing.T) {
-	c, rt := agentCore(agentPanel("1", "busy"))
-	a, _ := c.Agent(context.Background(), prepared(t, project()), "")
-	calls := rt.InstancesCalls
-	if _, err := c.Prompt(context.Background(), a, "also this", time.Hour); err != nil {
-		t.Fatalf("Prompt: %v", err)
-	}
-	if len(rt.Sent) != 2 || rt.InstancesCalls != calls {
-		t.Errorf("sent %d, listed %d more times; want the prompt sent and no poll", len(rt.Sent), rt.InstancesCalls-calls)
+// An agent that works queues the prompt, and nothing marks its arrival, so Prompt
+// returns once the Enter is out and polls no more. One that came to rest while the
+// text was on its way starts a turn on it as any agent at rest, which Prompt waits
+// to see.
+func TestPromptToAWorkingAgentReturnsOnceTheEnterIsOut(t *testing.T) {
+	for _, tc := range []struct {
+		name, meanwhile string
+		want            error
+		looks           int // at the agent, after the text
+	}{
+		{"works on", "busy", nil, 1},
+		{"came to rest", "idle", core.ErrStillIdle, 1 + core.PromptConfirmPolls},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c, rt := agentCore(agentPanel("1", "busy"))
+				a, err := c.Agent(t.Context(), prepared(t, project()), "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				rt.OnSend = func(panel revier.PanelID, _ string) { rt.Retitle(panel, "agent "+tc.meanwhile) }
+				before := rt.InstancesCalls
+				if _, err := c.Prompt(t.Context(), a, "and then the docs", time.Millisecond); !errors.Is(err, tc.want) {
+					t.Errorf("Prompt err = %v, want %v", err, tc.want)
+				}
+				if looks := rt.InstancesCalls - before; len(rt.Sent) != 2 || looks != tc.looks {
+					t.Errorf("sent %d, looked %d times; want the prompt sent and %d looks", len(rt.Sent), looks, tc.looks)
+				}
+			})
+		})
 	}
 }
 

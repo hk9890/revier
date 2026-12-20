@@ -113,17 +113,24 @@ func (m Model) pauseOffered() bool {
 	return !m.surveyed || pauseAsks(m.pause.rows) > 0
 }
 
-// pauseKeyPress is every press on the confirm. While the pause runs only a
-// quit is taken, and it waits for the pause: the surface's end would leave the
-// message typed and unsent in an agent that has not shown it yet. A second one
-// does not wait. The page keys scroll a
+// quitPause is a quit while the pause runs. It waits for the pause: the surface's
+// end would leave the message typed and unsent in an agent that has not shown it
+// yet. A second one does not wait.
+func (m Model) quitPause() (tea.Model, tea.Cmd) {
+	if m.pause.quits {
+		return m, tea.Quit
+	}
+	m.pause.quits = true
+	return m, nil
+}
+
+// pauseKeyPress is every press on the confirm. While the pause runs none is
+// taken but a quit (quitPause). The page keys scroll a
 // body longer than the screen, as the plan under the choices is on a terminal
 // with no pane.
 func (m Model) pauseKeyPress(msg keyPress) (tea.Model, tea.Cmd) {
 	p := &m.pause
 	switch {
-	case key.Matches(msg, m.keys.Quit) && p.asking && !p.quits:
-		p.quits = true
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
 	case p.asking:

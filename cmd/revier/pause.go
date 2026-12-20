@@ -6,6 +6,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"strings"
 	"text/tabwriter"
 
@@ -51,7 +53,11 @@ func cmdPause(ctx context.Context, a *app, args []string) error {
 	if *dry {
 		rows = a.core.PausePlan(report, scope)
 	} else {
-		rows = a.core.Pause(ctx, report, scope)
+		// An interrupt ends the pause and not the process: the rows say which
+		// agent has the message unsent.
+		asking, stop := signal.NotifyContext(ctx, os.Interrupt)
+		rows = a.core.Pause(asking, report, scope)
+		stop()
 	}
 	if byAddress := len(pos) == 1 && strings.Contains(pos[0], ":"); byAddress && len(rows) == 0 {
 		return fmt.Errorf("%s: no agent of this machine has that address", pos[0])

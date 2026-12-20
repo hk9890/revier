@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"time"
@@ -308,6 +309,10 @@ func agentPrompt(out io.Writer, args []string, open func(context.Context, io.Wri
 	if err != nil {
 		return err
 	}
+	// An interrupt ends the prompt with an error, which says where the text
+	// sits unsent, and not the process without a word.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
 	_, err = a.core.Prompt(ctx, ag, pos[1], a.core.PollOf(ag))
 	if errors.Is(err, core.ErrStillIdle) {
 		fmt.Fprintf(os.Stderr, "revier: warning: %s was still at rest after the prompt was delivered; check the panel before waiting on it\n", pos[0])
