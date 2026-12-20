@@ -51,12 +51,11 @@ Each section is also the text of its release on the
   names its key.** A key that the TUI cannot read, such as `XF86Tools`, never
   ran its action, and nothing said so. Now `revier doctor` names it and exits 1.
   `revier run <name>` still runs the action.
-- **A prompt no longer stays unsent in the agent's input.** When Claude Code was
-  busy, as in a new tab, it took the Enter of `revier agent prompt` or
-  `revier pause` as part of the text, and the prompt waited there until you
-  pressed Enter. revier now presses Enter when the input shows the text. When
-  you stop one of the two commands with ctrl+c, it says that the text is left
-  unsent. In the TUI, ctrl+c during a pause quits after every agent has its
+- **A prompt no longer stays unsent in the agent's input.** Before, when Claude
+  Code was busy, as in a new tab, the text of `revier agent prompt` or
+  `revier pause` could wait there until you pressed Enter. When you stop one
+  of the two commands with ctrl+c, it says that the text is left unsent. In
+  the TUI, ctrl+c during a pause quits after every agent has its
   message, and a second ctrl+c quits at once.
 - **`revier agent prompt` no longer exits 7 for an agent that answered at
   once.** Before, a very short turn of Claude Code counted as no turn, so
