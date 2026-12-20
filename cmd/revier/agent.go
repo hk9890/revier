@@ -79,12 +79,13 @@ the window's directory, or nothing.
 For a project on another machine the tab's agent runs there, and --dir, a path
 on this machine, is dropped.
 With --resume it opens no tab and fails when the agent cannot be started on
-that conversation: it is gone, its directory is gone, or an agent already
-holds it. For a project on another machine the tab opens all the same: the
-agent starts with no conversation when the host cannot resume it, nothing
-checks whether it already runs there, and --dir is refused. With --panel in a
-window that is no project's open workspace, nothing is resumed, and a warning
-says so.
+that conversation: it is gone, the directory --dir names is gone, or an agent
+already holds it. Without --dir the conversation goes on in the project's
+checkout, wherever it was held before. For a project on another machine the
+tab opens all the same: the agent starts with no conversation when the host
+cannot resume it, nothing checks whether it already runs there, and --dir is
+refused. With --panel in a window that is no project's open workspace, nothing
+is resumed, and a warning says so.
 
 focus makes the agent's tab current and raises the window that holds it.
 
@@ -534,6 +535,17 @@ func cmdAgentNew(out io.Writer, args []string) error {
 	}
 	if len(pos) > 1 || (*project != "" && *panel != "") {
 		return errors.New("usage: revier agent new [<name>] [-p <project>[:<target>] | --panel <id>] [--resume <id>] [--dir <path>] [--no-focus]")
+	}
+	// Read as no flag, a script's empty variable would start an agent with no
+	// conversation, or resume one in the project's checkout. An empty --dir
+	// alone stays: a terminal key passes one for a panel with no directory.
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if given["resume"] && *resume == "" {
+		return errors.New("--resume: it names no conversation")
+	}
+	if given["resume"] && given["dir"] && *dir == "" {
+		return errors.New("--dir: it names no directory to resume the conversation in")
 	}
 	r := core.Resume{Session: revier.SessionID(*resume)}
 	if len(pos) == 1 {

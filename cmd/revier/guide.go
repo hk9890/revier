@@ -20,8 +20,8 @@ Find
   revier events --by-project --days 3    the projects used lately, the one used
                                          on most days first, each with its
                                          conversations and their directories;
-                                         one with .host is on that machine,
-                                         whatever its name is here
+                                         one with .host was used on that
+                                         machine, whatever its name is here
 Your own row of list --agents --json has the session $CLAUDE_CODE_SESSION_ID.
 An agent with no address cannot be reached. One with no dir works in the
 project's path.
@@ -55,10 +55,12 @@ typed. Tell the user.
 Resume a conversation
   revier agent new --no-focus -p <name> --resume <session> [--dir <dir>]
 --dir is the directory the agent worked in, when that is not the project's
-path. It opens no tab when the conversation or the directory is gone, or when
-the conversation already runs: then report the address of the agent that holds
-it. When a tab opened, confirm the resume, since the address is printed before
-the agent has started:
+path. Without it the conversation goes on in the project's checkout, so ask the
+user where you do not know it: a conversation that events gives no dir for has
+an unknown one. It opens no tab when the conversation or the --dir is gone, or
+when the conversation already runs: then report the address of the agent that
+holds it. When a tab opened, confirm the resume, since the address is printed
+before the agent has started:
   revier agent wait <agent> --until stopped --timeout 60 --json
 The resume holds only where session is the one you asked for. Where it is
 empty, the agent is not matched yet: run the wait again, for a minute at most.

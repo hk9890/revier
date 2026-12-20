@@ -12,9 +12,10 @@ import (
 // events --by-project` prints.
 type ProjectUse struct {
 	Project revier.ProjectName `json:"project"`
-	// Host is the linked host the project is on, and HostProject its name
-	// there, which is empty for a project of the host that no project here
-	// links to: Project is then the host's own name.
+	// Host is the linked host that recorded the use, and HostProject the
+	// project's name there, which is empty for a project of the host that no
+	// project here links to: Project is then the host's own name. Such a
+	// project can be a link itself, which its host's events do not say.
 	Host        string             `json:"host,omitempty"`
 	HostProject revier.ProjectName `json:"host_project,omitempty"`
 	// Days are the days, on this machine's clock, on which revier did

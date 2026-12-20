@@ -453,3 +453,20 @@ func TestADryRunOfTheAgentsSaysEachRowOnce(t *testing.T) {
 		t.Errorf("output = %q, want the save said last", out)
 	}
 }
+
+// A script's empty variable is no conversation and no directory: read as no
+// flag, it started an agent that knows nothing, or resumed in the project's
+// checkout. Both are refused before a host is asked.
+func TestAgentNewRefusesAnEmptyResumeAndItsEmptyDir(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--resume", ""}, "--resume: it names no conversation"},
+		{[]string{"--resume", "abc-123", "--dir", ""}, "--dir: it names no directory"},
+	} {
+		if err := cmdAgentNew(io.Discard, append([]string{"-p", "demo"}, c.args...)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("agent new %q: err = %v, want %q", c.args, err, c.want)
+		}
+	}
+}

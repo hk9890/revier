@@ -57,13 +57,14 @@ With --by-project, one JSON line per project, the one used on most days first:
 
   project       the project; a link and its host's project are one line, under
                 the link's name
-  host          the linked host it is on; absent for this machine
+  host          the linked host that recorded it; absent for this machine
   host_project  its name there; absent where no project here links to it
   days          the days on which revier did something there; empty where an
                 agent was only open
   last          the time of the newest event
   events        how many of each event, without the agent sessions
-  sessions      each conversation an agent held there: session, agent, dir
+  sessions      each conversation an agent held there: session, agent, and
+                dir, absent where no event in these days names it
 
 With --local too, no project file is read, and a link is a line of its own.
 `
