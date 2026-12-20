@@ -87,6 +87,7 @@ func TestShowsOnARecordedScreen(t *testing.T) {
 		{"a mark and the end", strings.Replace(pasted, "#1]", "#1]the state of things here.", 1), long, revier.TextShownWhole, revier.TextShownWhole},
 		{"a mark and the user's words", strings.Replace(pasted, "#1]", "#1] wait do not", 1), long, revier.TextMixed, revier.TextUnseen},
 		{"characters of no width", strings.Replace(typed, "paste is", "1\ufe0f\u20e3 pru\u0308fe is", 1), "1\ufe0f\u20e3 pru\u0308fe" + prompt[5:], revier.TextShownWhole, revier.TextShownWhole},
+		{"no width at its end", strings.Replace(typed, " end", " 2\ufe0f\u20e3 end", 1), strings.Replace(prompt, " end", " 2\ufe0f\u20e3 end", 1), revier.TextShownWhole, revier.TextShownWhole},
 		{"an accent drawn in one with its letter", strings.Replace(typed, "paste is", "pr\u00fcfe is", 1), "pru\u0308fe" + prompt[5:], revier.TextShownWhole, revier.TextShownWhole},
 		{"a mark and a part", strings.Replace(pasted, "#1]", "#1]asks for a short", 1), long, revier.TextUnseen, revier.TextUnseen},
 		{"empty", screen(t, "empty"), prompt, revier.TextUnseen, revier.TextUnseen},
