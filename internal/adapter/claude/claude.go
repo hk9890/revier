@@ -14,7 +14,9 @@
 // rewrites its session file on every status change. Only the files' times are
 // read; their content is not an interface, and a Claude Code that stops
 // touching them costs the state, and the conversation a save records, MaxAge
-// of delay and nothing else.
+// of delay and nothing else. Running is the exception and runs the command
+// each time: it is asked once for a resume, and a kept answer can miss an agent
+// started since.
 //
 // The pane title supplies the activity line only: the listing names a session
 // but carries no summary of the turn. The title is no state signal: it does
