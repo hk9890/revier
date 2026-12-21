@@ -177,7 +177,8 @@ func (a *app) project(name revier.ProjectName) (core.Project, bool) {
 
 // resolveProject is the project a command acts on: the one -p names, else
 // the one of the working directory, else the one of the focused window, else
-// the last one (core.Core.ProjectFor).
+// the one of the workspace focused last, else the last one
+// (core.Core.ProjectFor).
 func (a *app) resolveProject(ctx context.Context, explicit string) (core.Project, error) {
 	return a.core.ProjectFor(ctx, a.projects, a.ask(explicit))
 }

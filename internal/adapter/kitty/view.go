@@ -314,6 +314,21 @@ func currentIn(tab []revier.Panel, recalled []revier.PanelID) revier.PanelID {
 	return tab[0].ID
 }
 
+// LastFocusedInstance reports the runtime instance that the workspace OS
+// window that had the keyboard last shows, as the kitty Host finds that
+// window, by the vars of its kitty windows; a zero ref when that window shows
+// none.
+func (v *View) LastFocusedInstance(ctx context.Context) (revier.TargetRef, error) {
+	_, w, err := v.kitty.lastFocused(ctx)
+	if err != nil || w == nil {
+		return revier.TargetRef{}, err
+	}
+	if id := instanceIn(*w); id != "" {
+		return revier.TargetRef{Host: v.Runtime.Name(), ID: id, Title: w.WMName}, nil
+	}
+	return revier.TargetRef{}, nil
+}
+
 // LastFocused reports the panels of the instance ref names that held the
 // focus in a window of the view, the most recent first, as focusWatcher
 // recorded them, also after those windows closed. A file that is missing or
@@ -453,19 +468,25 @@ func (v *View) Focused(ctx context.Context) (revier.TargetRef, error) {
 			continue
 		}
 		for _, w := range windows {
-			if !w.IsFocused {
-				continue
-			}
-			for _, t := range w.Tabs {
-				for _, win := range t.Windows {
-					if id := win.UserVars[viewInstanceVar]; id != "" {
-						return revier.TargetRef{Host: v.Runtime.Name(), ID: id, Title: w.WMName}, nil
-					}
-				}
+			if id := instanceIn(w); w.IsFocused && id != "" {
+				return revier.TargetRef{Host: v.Runtime.Name(), ID: id, Title: w.WMName}, nil
 			}
 		}
 	}
 	return revier.TargetRef{}, nil
+}
+
+// instanceIn is the runtime instance an OS window shows, by the var of its
+// first kitty window that carries one; "" for a window that shows none.
+func instanceIn(w osWindow) string {
+	for _, t := range w.Tabs {
+		for _, win := range t.Windows {
+			if id := win.UserVars[viewInstanceVar]; id != "" {
+				return id
+			}
+		}
+	}
+	return ""
 }
 
 // FocusPanel makes the kitty window that shows the panel current, switching

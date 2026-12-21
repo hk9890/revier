@@ -166,6 +166,25 @@ func TestAViewWindowsTitleSurvivesTheRoundTrip(t *testing.T) {
 	}
 }
 
+// The view names the hc instance that the workspace window kitty marks as
+// focused last shows. A mark on the hidden window names none: it shows no
+// instance.
+func TestTheViewNamesTheInstanceOfTheWindowFocusedLast(t *testing.T) {
+	v, _ := viewOn(t, editedListing(t, func(raw string) string {
+		return strings.Replace(raw, "\n    \"is_focused\": true,", "\n    \"is_focused\": false,\n    \"last_focused\": true,", 1)
+	}))
+	if ref, err := v.LastFocusedInstance(t.Context()); err != nil || ref != demo.Ref {
+		t.Errorf("LastFocusedInstance = %+v, %v; want %+v", ref, err, demo.Ref)
+	}
+
+	v, _ = viewOn(t, editedListing(t, func(raw string) string {
+		return strings.Replace(raw, "\n    \"is_focused\": false,", "\n    \"is_focused\": false,\n    \"last_focused\": true,", 1)
+	}))
+	if ref, err := v.LastFocusedInstance(t.Context()); err != nil || !ref.IsZero() {
+		t.Errorf("LastFocusedInstance with the hidden window marked = %+v, %v; want none", ref, err)
+	}
+}
+
 // Without open, an instance no window shows opens none: a script's tab opens
 // no window.
 func TestShowWithoutOpenOpensNoWindow(t *testing.T) {

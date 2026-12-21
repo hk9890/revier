@@ -328,6 +328,56 @@ func TestFocusedReportsTheOSWindowWithOSFocus(t *testing.T) {
 	}
 }
 
+// markedLast is the recorded listing with its focused workspace window
+// marked as the one that had the keyboard last and no longer focused, as
+// kitty marks it while a browser has the keyboard.
+func markedLast(t *testing.T) []byte {
+	t.Helper()
+	raw := string(fixture(t))
+	return []byte(strings.Replace(raw, "\n    \"is_focused\": true,", "\n    \"is_focused\": false,\n    \"last_focused\": true,", 1))
+}
+
+// The workspace window kitty marks as focused last is the instance that had
+// the keyboard last. A kitty of the user's marks one of its own, and is not
+// asked.
+func TestLastFocusedInstanceIsTheWorkspaceWindowKittyMarks(t *testing.T) {
+	h, rec := hostWith(markedLast(t), "unix:@kitty-4000", workspace)
+	ref, err := h.LastFocusedInstance(t.Context())
+	want := revier.TargetRef{Host: "kitty", ID: "/run/user/1000/revier-kitty-6000/2", Title: "session:revier"}
+	if err != nil || ref != want {
+		t.Errorf("LastFocusedInstance = %+v, %v; want %+v", ref, err, want)
+	}
+	for _, c := range rec.all() {
+		if c.socket != workspace {
+			t.Errorf("asked %s %q; want the workspace kitty alone asked", c.socket, c.args)
+		}
+	}
+}
+
+// Two workspace kitties that each mark a window leave no order between them,
+// so none is reported. One that does not answer may hold the mark, and fails
+// the search.
+func TestLastFocusedInstanceNeedsTheOneMark(t *testing.T) {
+	h, _ := hostWith(markedLast(t), workspace, "unix:/run/user/1000/revier-kitty-7000")
+	if ref, err := h.LastFocusedInstance(t.Context()); err != nil || !ref.IsZero() {
+		t.Errorf("LastFocusedInstance over two marks = %+v, %v; want none", ref, err)
+	}
+
+	const dead = "unix:/run/user/1000/revier-kitty-7000"
+	raw := markedLast(t)
+	h = newHost()
+	h.SetSockets(func() []string { return []string{workspace, dead} })
+	h.SetRunner(func(_ context.Context, socket, _ string, _ ...string) ([]byte, error) {
+		if socket == dead {
+			return nil, os.ErrNotExist
+		}
+		return raw, nil
+	})
+	if ref, err := h.LastFocusedInstance(t.Context()); err == nil {
+		t.Errorf("LastFocusedInstance with a workspace kitty that does not answer = %+v; want an error", ref)
+	}
+}
+
 // Focus lands on the active window of the active tab, so the user comes back
 // to where they left the workspace.
 func TestFocusSelectsTheActiveWindow(t *testing.T) {

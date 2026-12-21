@@ -33,7 +33,8 @@ type Ask struct {
 	// holds it. The caller reads it, so the core reads no working directory.
 	Dir string
 	// Away lets a command go on past Dir: to the project of the focused
-	// window, then to the project revier focused last.
+	// window, then to the project of the workspace that had the focus last,
+	// then to the project revier focused last.
 	Away bool
 	// Popup ends the steps at the focused window when that window is the
 	// popup, with ErrOverPopup: a target key the desktop took over the popup.
@@ -46,22 +47,28 @@ type Ask struct {
 //  1. the project the user named,
 //  2. the project owning the directory, which is what makes a command typed
 //     in a terminal mean the obvious thing,
-//  3. with Away, the project of the focused window, before the project revier
+//  3. with Away, the project of the focused window, then the project of the
+//     workspace whose window had the focus last, before the project revier
 //     focused last.
 //
 // Step 3 is why state exists. A keybinding pressed while the editor is focused
 // has no working directory, so without the focused window or a remembered
 // project "go back to the terminal" could not be answered. The project the
-// user is looking at beats the one revier last acted on. The focused window
-// lists every host, which is why the TUI asks after its first frame.
+// user is looking at beats the one revier last acted on. So does the
+// workspace the user was in last: a window of another program, as a
+// browser, that the user went to by the window manager, names no project, and
+// revier sees no change of focus it did not make (decisions/0227). The focused
+// window lists every host, which is why the TUI asks after its first frame.
 //
 // The step that picks the project logs "resolve" at Info with project and
-// by: flag, directory (with dir), focused window or last project. With
-// Popup, a focused popup ends the steps with ErrOverPopup and writes no
-// "resolve" line. A focused
-// window that cannot be read, or whose host cannot list, logs a WARN
-// "resolve: focused window" with err, and the last project is tried next.
-// No project found writes no "resolve" line.
+// by: flag, directory (with dir), focused window, last focused workspace or
+// last project. With Popup, a focused popup ends the steps with ErrOverPopup
+// and writes no "resolve" line. A focused window that cannot be read, or
+// whose host cannot list, logs a WARN "resolve: focused window" with err, and
+// the last focused workspace is tried next. A view that cannot say which
+// workspace that is, or a runtime that cannot list it, logs a WARN
+// "resolve: last focused workspace" with err, and the last project is tried
+// next. No project found writes no "resolve" line.
 func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Project, error) {
 	if ask.Name != "" {
 		p, ok := ProjectCalled(projects, ask.Name)
@@ -96,6 +103,10 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 			return p, nil
 		}
 	}
+	if p, ok := c.lastFocusedProject(ctx, projects); ok {
+		slog.Info("resolve", "project", p.Name, "by", "last focused workspace")
+		return p, nil
+	}
 	if current := c.state().Current; current != "" {
 		if p, ok := ProjectNamed(projects, current); ok {
 			slog.Info("resolve", "project", p.Name, "by", "last project")
@@ -103,6 +114,33 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 		}
 	}
 	return Project{}, ErrNoProject
+}
+
+// lastFocusedProject is the project of the runtime instance whose window had
+// the focus last, as the view reports it (revier.InstanceRecaller), when a
+// project claims that instance.
+func (c *Core) lastFocusedProject(ctx context.Context, projects []Project) (Project, bool) {
+	recaller, ok := c.View.(revier.InstanceRecaller)
+	if !ok || c.Runtime == nil {
+		return Project{}, false
+	}
+	ref, err := recaller.LastFocusedInstance(ctx)
+	if err == nil && ref.IsZero() {
+		return Project{}, false
+	}
+	var snap snapshot
+	if err == nil {
+		snap, err = c.answered(ctx, c.Runtime.Name())
+	}
+	if err != nil {
+		slog.Warn("resolve: last focused workspace", "err", err)
+		return Project{}, false
+	}
+	inst, ok := byRef(snap, ref)
+	if !ok {
+		return Project{}, false
+	}
+	return c.projectOf(projects, inst)
 }
 
 // noProjectAt is a directory in no project, asked for without Away: a tab is

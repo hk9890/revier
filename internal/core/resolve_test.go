@@ -10,6 +10,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -84,6 +85,96 @@ func TestProjectForAwayFallsBackToTheLastProject(t *testing.T) {
 	c.Ledger = &hosttest.FakeLedger{Stored: state.State{Current: "removed"}}
 	if _, err := c.ProjectFor(ctx, projects, core.Ask{Away: true}); !errors.Is(err, core.ErrNoProject) {
 		t.Errorf("ProjectFor with a last project that is gone: err = %v; want core.ErrNoProject", err)
+	}
+}
+
+// workspace is a project whose home is a workspace titled session:<name>.
+func workspace(name revier.ProjectName) core.Project {
+	title := "session:" + string(name)
+	return core.PrepareProject(revier.Project{Name: name, Path: "/" + string(name), Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: title, Match: revier.Match{Title: "^" + title + "$"}, Launch: []string{"sh"}}},
+	}})
+}
+
+// leftForABrowser is a core over the workspaces demo and other in a runtime
+// the view draws: other pressed open, then demo, then a browser focused by
+// the window manager, which revier does not see. other is the last project.
+// It returns demo's instance.
+func leftForABrowser(t *testing.T) (*core.Core, *hosttest.FakeView, []core.Project, revier.TargetRef) {
+	t.Helper()
+	view := hosttest.NewView("kitty")
+	wm := hosttest.New("wm")
+	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), View: view, Window: wm, Ledger: &hosttest.FakeLedger{}}
+	projects := []core.Project{workspace("demo"), workspace("other")}
+	var demo revier.TargetRef
+	for _, p := range []core.Project{projects[1], projects[0]} {
+		res, err := press(t.Context(), c, p, "home")
+		if err != nil {
+			t.Fatalf("press home of %s: %v", p.Name, err)
+		}
+		demo = res.Ref
+	}
+	view.Blur()
+	wm.SetFocus(wm.Add("Mozilla Firefox", "firefox"))
+	c.Ledger = &hosttest.FakeLedger{Stored: state.State{Current: "other"}}
+	return c, view, projects, demo
+}
+
+// Away from every project, the workspace the user was in last beats the
+// project revier last acted on: the user went from it to the browser by the
+// window manager.
+func TestProjectForAwayTakesTheLastFocusedWorkspaceBeforeTheLastProject(t *testing.T) {
+	logged := testenv.CaptureLog(t)
+	c, _, projects, _ := leftForABrowser(t)
+	p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true})
+	if err != nil || p.Name != "demo" {
+		t.Errorf("ProjectFor = %q, %v; want demo, the workspace focused last", p.Name, err)
+	}
+	if !strings.Contains(logged.String(), `"by":"last focused workspace"`) {
+		t.Errorf("log = %s; want the resolve by the last focused workspace", logged)
+	}
+}
+
+// A view that cannot say which workspace had the focus last costs that step
+// alone, and so does one whose window is gone: the last project answers.
+func TestProjectForAwayFallsBackToTheLastProjectWhenTheViewCannotTell(t *testing.T) {
+	logged := testenv.CaptureLog(t)
+	c, view, projects, _ := leftForABrowser(t)
+	view.LastFocusedErr = errors.New("kitty does not answer")
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); err != nil || p.Name != "other" {
+		t.Errorf("ProjectFor with a view that fails = %q, %v; want other, the last project", p.Name, err)
+	}
+	if !strings.Contains(logged.String(), `"msg":"resolve: last focused workspace"`) {
+		t.Errorf("log = %s; want the failure of the view logged", logged)
+	}
+
+	c, view, projects, demo := leftForABrowser(t)
+	view.CloseWindow(demo)
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); err != nil || p.Name != "other" {
+		t.Errorf("ProjectFor with demo's window closed = %q, %v; want other, the last project", p.Name, err)
+	}
+}
+
+// An agent reached by its panel makes its project the last project, as a
+// press does; one that is gone leaves the last project as it was.
+func TestAFocusedAgentMakesItsProjectTheLastProject(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	ref := rt.Add("session:revier", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool})
+	l := &hosttest.FakeLedger{Stored: state.State{Current: "other"}}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: l}
+
+	if err := c.FocusAgent(t.Context(), "teacher", revier.AgentView{Ref: ref, Panel: "9"}); !errors.Is(err, core.ErrAgentGone) {
+		t.Fatalf("FocusAgent(9) err = %v; want ErrAgentGone", err)
+	}
+	if l.Stored.Current != "other" {
+		t.Errorf("last project after a failed focus = %q; want other", l.Stored.Current)
+	}
+	if err := c.FocusAgent(t.Context(), "revier", revier.AgentView{Ref: ref, Panel: "1"}); err != nil {
+		t.Fatalf("FocusAgent: %v", err)
+	}
+	if l.Stored.Current != "revier" {
+		t.Errorf("last project = %q; want revier, the agent's", l.Stored.Current)
 	}
 }
 
