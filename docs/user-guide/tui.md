@@ -273,8 +273,9 @@ kitty, and GNOME with the Window Control extension. See
 [integrations/gnome.md](integrations/gnome.md).
 
 - The popup opens on the project of the window that had the focus. A raise
-  of the hidden popup does this too. When no project owns that window, the
-  popup shows the project it showed before.
+  of the hidden popup does this too. When no project owns that window, a
+  raise shows the project the popup showed before, and a popup that starts
+  opens on the project of the workspace you were in last.
 - To open it on one agent, pass `--agent` with the session the agent's
   conversation holds or the agent's address, for example
   `revier popup --agent shop:home:245`. The popup opens the agent list on
