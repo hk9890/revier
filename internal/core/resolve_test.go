@@ -178,6 +178,23 @@ func TestAFocusedAgentMakesItsProjectTheLastProject(t *testing.T) {
 	}
 }
 
+// A focused window that a project's binding or attachment holds is that
+// project's, also when its title no longer matches the target's rule: the
+// workspace focused last does not stand in for it.
+func TestProjectForAwayTakesABoundOrAttachedFocusedWindow(t *testing.T) {
+	c, wm, projects := resolving(t)
+	page := wm.Add("Pull requests", "firefox")
+	wm.SetFocus(page)
+	c.Ledger = &hosttest.FakeLedger{Stored: state.State{Current: "other", Bound: map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"demo": {"editor": page}}}}
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); err != nil || p.Name != "demo" {
+		t.Errorf("ProjectFor over a bound window = %q, %v; want demo, the binding's", p.Name, err)
+	}
+	c.Ledger = &hosttest.FakeLedger{Stored: state.State{Current: "other", Attached: map[revier.ProjectName][]revier.TargetRef{"demo": {page}}}}
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); err != nil || p.Name != "demo" {
+		t.Errorf("ProjectFor over an attached window = %q, %v; want demo, the attachment's", p.Name, err)
+	}
+}
+
 // A window host that cannot say what is focused costs that step alone.
 func TestProjectForAwayGoesOnWhenFocusedFails(t *testing.T) {
 	c, wm, projects := resolving(t)

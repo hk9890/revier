@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/hk9890/revier/internal/fsutil"
@@ -98,7 +99,11 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 		return Project{}, ErrOverPopup
 	}
 	if focused {
-		if p, ok := c.projectOf(projects, inst); ok {
+		p, ok := c.projectOf(projects, inst)
+		if !ok {
+			p, ok = c.projectHolding(projects, inst.Ref)
+		}
+		if ok {
 			slog.Info("resolve", "project", p.Name, "by", "focused window")
 			return p, nil
 		}
@@ -114,6 +119,25 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 		}
 	}
 	return Project{}, ErrNoProject
+}
+
+// projectHolding is the project whose binding or attachment on record holds
+// ref: a window revier bound to a target of it, whose title the target's
+// rule may no longer match (decisions/0190), or one attached to it by hand.
+func (c *Core) projectHolding(projects []Project, ref revier.TargetRef) (Project, bool) {
+	st := c.state()
+	holds := func(r revier.TargetRef) bool { return key(r) == key(ref) }
+	for _, p := range projects {
+		if slices.ContainsFunc(st.Attached[p.Name], holds) {
+			return p, true
+		}
+		for _, bound := range st.Bound[p.Name] {
+			if holds(bound) {
+				return p, true
+			}
+		}
+	}
+	return Project{}, false
 }
 
 // lastFocusedProject is the project of the runtime instance whose window had

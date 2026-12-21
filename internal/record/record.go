@@ -102,6 +102,11 @@ const (
 	KindProjectLinked   = "project linked"
 	KindProjectRenamed  = "project renamed"
 	KindProjectDeleted  = "project deleted"
+	// KindProjectSelected is a change of the current project, with project
+	// and from, the one before. A write records it whenever the current
+	// project differs from the one the state file held: a press, a run of a
+	// command target, a tab opened with the focus, a focus of an agent, a
+	// restore, or a rename or delete of the current project sets it.
 	KindProjectSelected = "project selected"
 	KindBound           = "bound"
 	KindUnbound         = "unbound"
