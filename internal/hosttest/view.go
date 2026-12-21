@@ -23,6 +23,7 @@ type FakeView struct {
 	name    string
 	windows map[string][]revier.Panel // runtime ref id -> the panels shown, in order
 	focused revier.TargetRef
+	last    revier.TargetRef
 	current map[string]revier.PanelID
 	recall  map[string][]revier.PanelID // runtime ref id -> the panels that had the focus, the most recent first
 
@@ -36,6 +37,9 @@ type FakeView struct {
 	Shows int
 	// Beside is every tab OpenBeside opened, with the window it opened by.
 	Beside []BesideTab
+
+	// LastFocusedErr fails LastFocusedInstance.
+	LastFocusedErr error
 
 	// Kept is what KeptRecords answers, with KeptErr.
 	Kept    []revier.KeptRecords
@@ -122,8 +126,31 @@ func (v *FakeView) Focus(_ context.Context, ref revier.TargetRef) error {
 	if _, ok := v.windows[ref.ID]; !ok {
 		return fmt.Errorf("%s: no window shows %s", v.name, ref.ID)
 	}
-	v.focused = ref
+	v.focused, v.last = ref, ref
 	return nil
+}
+
+// Blur gives the keyboard to a window of another program, as a person does
+// by the window manager: no window of the view has it, and the one that had
+// it last stays on record.
+func (v *FakeView) Blur() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.focused = revier.TargetRef{}
+}
+
+// LastFocusedInstance reports the instance whose window had the keyboard
+// last, while a window shows it, or fails with LastFocusedErr.
+func (v *FakeView) LastFocusedInstance(context.Context) (revier.TargetRef, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.LastFocusedErr != nil {
+		return revier.TargetRef{}, v.LastFocusedErr
+	}
+	if _, ok := v.windows[v.last.ID]; !ok {
+		return revier.TargetRef{}, nil
+	}
+	return v.last, nil
 }
 
 func (v *FakeView) Focused(context.Context) (revier.TargetRef, error) {

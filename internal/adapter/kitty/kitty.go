@@ -172,7 +172,11 @@ type osWindow struct {
 	WMName    string `json:"wm_name"`
 	WMClass   string `json:"wm_class"`
 	IsFocused bool   `json:"is_focused"`
-	Tabs      []tab  `json:"tabs"`
+	// LastFocused marks the OS window of this kitty process that had the
+	// keyboard last, which it stays while another program has it; false
+	// from a kitty that does not say.
+	LastFocused bool  `json:"last_focused"`
+	Tabs        []tab `json:"tabs"`
 }
 
 type tab struct {
@@ -1241,4 +1245,52 @@ func (h *Host) Focused(ctx context.Context) (revier.TargetRef, error) {
 		}
 	}
 	return revier.TargetRef{}, nil
+}
+
+// LastFocusedInstance reports the workspace OS window that had the keyboard
+// last, as lastFocused finds it.
+func (h *Host) LastFocusedInstance(ctx context.Context) (revier.TargetRef, error) {
+	socket, w, err := h.lastFocused(ctx)
+	if err != nil || w == nil {
+		return revier.TargetRef{}, err
+	}
+	return revier.TargetRef{Host: h.Name(), ID: refID(socket, w.ID), Title: w.WMName}, nil
+}
+
+// lastFocused finds the OS window of the workspace kitties that had the
+// keyboard last: the one its kitty marks last_focused. Each kitty marks one
+// of its own, and nothing orders two kitties, so a mark in more than one
+// finds none. So does a mark on the hidden window, which shows no workspace.
+// A workspace kitty that does not answer may hold the mark, so it fails the
+// search.
+func (h *Host) lastFocused(ctx context.Context) (string, *osWindow, error) {
+	var (
+		socket string
+		found  *osWindow
+		marks  int
+		failed error
+	)
+	for _, s := range h.socketList() {
+		if !workspaceSocket.MatchString(s) {
+			continue
+		}
+		windows, err := h.ls(ctx, s)
+		if err != nil {
+			failed = errors.Join(failed, err)
+			continue
+		}
+		for i := range windows {
+			if windows[i].LastFocused {
+				socket, found = s, &windows[i]
+				marks++
+			}
+		}
+	}
+	if failed != nil {
+		return "", nil, failed
+	}
+	if marks != 1 || found.WMName == workspaceName {
+		return "", nil, nil
+	}
+	return socket, found, nil
 }

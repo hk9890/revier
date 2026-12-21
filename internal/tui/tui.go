@@ -555,8 +555,8 @@ func (m Model) awaitSwitch() tea.Cmd {
 }
 
 // lookupStart asks the core where to open, when the working directory did
-// not say: the project of the focused window, else the one remembered. It
-// lists every host, so it runs after the first frame, not before it. Its
+// not say: the project of the focused window, else of the workspace focused
+// last, else the one remembered. It lists every host, so it runs after the first frame, not before it. Its
 // answer moves the cursor only while the user has not: a cursor that jumps
 // under a keystroke is worse than one that starts on the top row. Nil with a
 // start already, and in the popup, whose focused window is the popup itself,

@@ -285,6 +285,18 @@ type FocusRecaller interface {
 	LastFocused(ctx context.Context, ref TargetRef) []PanelID
 }
 
+// InstanceRecaller is an optional capability of a View, detected by type
+// assertion. LastFocusedInstance reports the runtime instance whose window
+// had the keyboard last among the view's windows, also while a window of
+// another program has it now, as a browser does. It is a zero ref when the
+// view cannot tell: none of its windows had the keyboard, or more than one of
+// the terminal processes it draws in says one of its own did, and their
+// order is unknown. A view without it leaves the core to the project revier
+// acted on last.
+type InstanceRecaller interface {
+	LastFocusedInstance(ctx context.Context) (TargetRef, error)
+}
+
 // RecordKeeper is an optional capability of a View, detected by type
 // assertion. A view that keeps the status records of the programs it shows
 // (ProgramStatus) drops one the person has seen, as kitty drops a done record

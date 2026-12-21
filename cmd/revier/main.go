@@ -155,8 +155,9 @@ const commandUsage = `  revier list [--json [--conversations] | --agents [--json
                                 run a configured action in the project
   revier attach [-p <project>]  bind the focused window to a project
   revier status [-p <project>]  the project of this directory, else of the
-                                focused window, else the last one used; and
-                                the hosts revier uses
+                                focused window, else of the workspace focused
+                                last, else the last one used; and the hosts
+                                revier uses
   revier doctor                 every project file that did not load whole, and
                                 what to do about each problem; warns about
                                 project files that name one checkout

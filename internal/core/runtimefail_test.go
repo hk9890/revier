@@ -488,8 +488,9 @@ func TestAnAgentWhoseTabCannotBeFocusedIsNotRaised(t *testing.T) {
 }
 
 // The surface's press of an agent: its tab is made current, the press is one
-// agent event, and nothing is written to the ledger.
-func TestActivateAgentWaitingFocusesTheAgentAndWritesNothing(t *testing.T) {
+// agent event, and the ledger gets no launch and no landing, only the
+// agent's project as the current one.
+func TestActivateAgentWaitingFocusesTheAgentAndWritesOnlyTheCurrentProject(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	ref := rt.Add("diff:revier", "kitty", shellPanel("1"), agentPanel("2", "idle"))
 	c := &core.Core{Runtime: rt, View: rt}
@@ -508,6 +509,9 @@ func TestActivateAgentWaitingFocusesTheAgentAndWritesNothing(t *testing.T) {
 	}
 	if len(l.Writes) != 0 {
 		t.Errorf("ledger writes = %v, want none", l.Writes)
+	}
+	if l.Stored.Current != "revier" {
+		t.Errorf("current project = %q, want revier, the agent's", l.Stored.Current)
 	}
 	want := []revier.Event{{Kind: revier.EventGoAgent, Project: "revier", Agent: "agent", Session: "abc"}}
 	if got := l.Recorded(); !slices.Equal(got, want) {

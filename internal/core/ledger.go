@@ -94,9 +94,10 @@ func (c *Core) note(l record.Line) {
 
 // ActivateAgentWaiting is one press of an agent: the agent is brought to the
 // front, unless the project is a link whose workspace is still coming up from
-// an earlier press. Nothing is written to state: an agent is focused where
-// the survey saw it, and a workspace still coming up is left to the press
-// that launched it.
+// an earlier press. Only the current project is written to state, as
+// FocusAgent makes the agent's project the current one: an agent is focused
+// where the survey saw it, and a workspace still coming up is left to the
+// press that launched it.
 func (c *Core) ActivateAgentWaiting(ctx context.Context, p Project, a revier.AgentView) (Result, error) {
 	if home, ok := p.Home(); ok && p.Remote != nil {
 		st := c.state()

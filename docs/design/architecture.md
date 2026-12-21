@@ -59,7 +59,9 @@ same realization's match finds.
   terminal. A tab is its fact, kept in the marks of the panels, so every view
   draws the same tabs.
 - **View** opens a window for an instance, draws its tabs, focuses an
-  instance, a tab or a panel, and reports which has the focus. It maps the
+  instance, a tab or a panel, and reports which has the focus, and which
+  instance's window had it last while another program has it now
+  (decisions/0227). It maps the
   panel id a terminal key passes to the runtime panel behind it, and reports
   which instances it shows. Every call takes and returns the runtime's refs
   and panel ids, so the core never holds an id of the view's own. It

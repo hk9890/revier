@@ -36,8 +36,9 @@ Run `revier setup install --dry-run` first to see what changes. See
 When the key is `active` and still does nothing:
 
 - The focused window belongs to no project, so the key acts on the project
-  revier took you to last. Attach the window with `revier attach`, or give the
-  target a `match` for it. `revier status` says which project revier finds.
+  of the workspace you were in last, else on the project revier took you to
+  last. Attach the window with `revier attach`, or give the target a `match`
+  for it. `revier status` says which project revier finds.
 - The project has no such target, or the target is `invalid`.
 - In the TUI, a terminal that does not report key disambiguation (kitty does)
   sends Ctrl+Shift+X as Ctrl+X. The TUI then runs the target only if Ctrl+X

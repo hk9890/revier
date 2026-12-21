@@ -47,7 +47,7 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier shutdown` | Save the session, then close what runs in the terminal; windows stay open. See [Shut everything down](projects.md#shut-everything-down). |
 | `revier setup status` / `install` / `uninstall` | Show, write or remove what revier puts in this machine's configuration: the desktop keys, the terminal keys, the popup's window rules, and the GNOME top-bar button. |
 | `revier setup refresh` | Update the installed GNOME top-bar button after an upgrade, and change nothing else. See [GNOME](integrations/gnome.md#after-an-upgrade). |
-| `revier status` | The project revier finds here (directory, focused window, last project), and the hosts it uses. |
+| `revier status` | The project revier finds here (directory, focused window, last workspace, last project), and the hosts it uses. |
 | `revier doctor` | Every configuration problem, and its fix. |
 | `revier assist` | Start Claude Code, briefed on your revier configuration. See [Agents](agents.md#let-an-agent-configure-revier). |
 | `revier events` | Each time you used a project, as JSON lines, or with `--by-project` how much you used each. |
@@ -79,7 +79,7 @@ doctor` says why), `?` its host did not answer.
 | `0` | Success. |
 | `1` | Failure. A `-p` or an address that names no project exits `1`, and a name too on commands that act on an existing project; `revier open` and `revier new` create the project instead. `revier doctor` also exits `1` when a file has a problem, `revier shutdown` when a target is still open or ctrl+c left a step, and `revier pause` when its message did not reach an agent. |
 | `2` | `revier agent wait` timed out. |
-| `3` | No project found: not from the directory, the focused window or the last project. For `revier agent new` and `revier shell new` without `-p` or `--panel`: the directory is in no project. |
+| `3` | No project found: not from the directory, the focused window, the last workspace or the last project. For `revier agent new` and `revier shell new` without `-p` or `--panel`: the directory is in no project. |
 | `4` | `revier setup install`, `refresh` or `uninstall`: some key, rule or the top-bar button is not as asked, or install skipped a part this machine does not have, such as the button where GNOME's settings switch off your extensions. |
 | `5` | `revier each`: the command failed in at least one project. |
 | `6` | `revier assist`: `claude` is not on `PATH`. |
