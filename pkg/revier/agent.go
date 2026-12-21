@@ -58,7 +58,7 @@ const (
 // its program. A login shell carries a leading dash in argv[0]. Every runtime
 // asks here, so a panel has the same kind whichever host reports it. A host
 // never reports PanelAgent for a live panel: whether a program is an agent is
-// the probes' to say (decisions/0119).
+// the probes' to say.
 func IsShell(program string) bool {
 	switch strings.TrimPrefix(baseName(program), "-") {
 	case "sh", "bash", "zsh", "fish", "dash", "ksh", "ash", "mksh", "tcsh", "csh", "nu", "elvish", "xonsh", "pwsh":
@@ -91,9 +91,9 @@ type Panel struct {
 	// with OSC 7501, as the runtime keeps it, and empty on a runtime that
 	// keeps none. A record names a program, not always an agent, so the host
 	// passes the records on unread: whether a program is an agent is a
-	// probe's to say (decisions/0119). The built-in program-status probe
-	// says it of a record of an agent app, and reads its word as the agent's
-	// status (decisions/0226).
+	// probe's to say. The program-status probe reads the leading record's
+	// word as the status of the agent the panel holds, and in a panel that
+	// holds none the record is a program's (decisions/0228).
 	ProgramStatus []ProgramStatus `json:"program_status,omitempty"`
 }
 
@@ -186,8 +186,8 @@ const PanelAgentVar = "revier_agent"
 // panel whose spec declares it an agent's, and on no other. A terminal's own
 // configuration reads it to tell an agent's window from the shell beside it,
 // as a kitty watcher that names a tab after its agent does. It says what the
-// project file declared, not what runs: only a probe says whether a program
-// is an agent (decisions/0119).
+// project file declared, not what runs: a program that is no shell in such a
+// panel is an agent (decisions/0228).
 const PanelKindVar = "revier_kind"
 
 // Runs reports whether the panel's foreground command is the program called
@@ -199,19 +199,26 @@ func (p Panel) Runs(name string) bool {
 	if len(p.Command) == 0 {
 		return false
 	}
-	program := baseName(p.Command[0])
-	if program == name {
-		return true
+	return baseName(p.Command[0]) == name || p.Program() == name
+}
+
+// Program is the name of the program the panel's foreground command runs, as
+// Runs reads it: the script's base name where an interpreter runs one, else
+// argv[0]'s. It is empty when the runtime reports no command.
+func (p Panel) Program() string {
+	if len(p.Command) == 0 {
+		return ""
 	}
+	program := baseName(p.Command[0])
 	if !interpreter(program) {
-		return false
+		return program
 	}
 	for _, arg := range p.Command[1:] {
 		if !strings.HasPrefix(arg, "-") {
-			return baseName(arg) == name
+			return baseName(arg)
 		}
 	}
-	return false
+	return program
 }
 
 func interpreter(program string) bool {

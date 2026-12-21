@@ -10,11 +10,9 @@ import (
 	"strings"
 
 	"github.com/hk9890/revier/internal/adapter/claude"
-	"github.com/hk9890/revier/internal/adapter/execprobe"
 	"github.com/hk9890/revier/internal/adapter/gnome"
 	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/adapter/kitty"
-	"github.com/hk9890/revier/internal/adapter/opencode"
 	"github.com/hk9890/revier/internal/adapter/proc"
 	"github.com/hk9890/revier/internal/adapter/programstatus"
 	"github.com/hk9890/revier/internal/adapter/ssh"
@@ -46,20 +44,12 @@ func windowAdapters() map[string]revier.WindowController {
 	}
 }
 
-// probes lists the Claude probe, then the ones config declares as
-// subprocesses, then the program-status probe, then opencode's, which knows
-// less than a probe a user wrote: it knows no state, so it claims only an
-// opencode that reports none. The program-status probe is also the status
-// probe, whose status wins over the matched probe's (decisions/0226). Its
-// probe of agents at rest comes last, so it claims only an agent app's
-// program, in an agent panel revier made, that no other probe claims.
-func probes(cfg *config.Config) (all []revier.AgentProbe, status revier.AgentProbe) {
-	all = []revier.AgentProbe{&claude.Probe{}}
-	for _, pr := range cfg.Probes {
-		all = append(all, execprobe.New(pr.Name, pr.Exec))
-	}
-	records := programstatus.New(cfg.AgentState.Apps)
-	return append(all, records, &opencode.Probe{}, records.AtRest()), records
+// probes lists the Claude probe, which claims Claude Code in any panel, then
+// the probe of the panels a project declares an agent's. The status probe
+// gives the status of every agent whose panel carries an OSC 7501 record,
+// over the matched probe's (decisions/0228).
+func probes() (all []revier.AgentProbe, status revier.AgentProbe) {
+	return []revier.AgentProbe{&claude.Probe{}, programstatus.Declared()}, programstatus.New()
 }
 
 // preference order used when config names none.
@@ -340,8 +330,8 @@ func popupRules(win revier.WindowController) revier.WindowRules {
 	return rules
 }
 
-func newCore(cfg *config.Config, rt revier.Runtime, view revier.View, win revier.WindowController) *core.Core {
-	all, status := probes(cfg)
+func newCore(rt revier.Runtime, view revier.View, win revier.WindowController) *core.Core {
+	all, status := probes()
 	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, SwitchPopup: switchPopup, PickPopup: pickPopup, FocusedPopup: focusedPopup, GoPopup: goPopup, Probes: all, StatusProbe: status, NewRemote: sshRemote}
 }
 

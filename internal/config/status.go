@@ -72,7 +72,7 @@ func statusOf(t StatusTable, inProject bool) (core.Status, error) {
 		return core.Status{}, fmt.Errorf("status %q: runs nothing", t.At)
 	}
 	s := core.Status{At: at, Title: t.Title, Run: slices.Clone(t.Run)}
-	// The program is expanded as a probe's exec is, so "~/bin/x" runs; its
+	// The program's leading "~" is expanded, so "~/bin/x" runs; its
 	// arguments are the command's own.
 	if len(s.Run) > 0 {
 		s.Run[0] = ExpandHome(s.Run[0])

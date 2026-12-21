@@ -229,24 +229,12 @@ func agents(t *testing.T) string {
 	workdir := scratch(t)
 	root := os.Getenv("REVIER_CONFIG_HOME")
 	dir := t.TempDir()
-	agent, probe := filepath.Join(dir, "agent.sh"), filepath.Join(dir, "asker-probe")
+	agent := filepath.Join(dir, "agent.sh")
 	if err := os.WriteFile(agent, []byte(strings.ReplaceAll(fakeAgent, "%SESSIONS%", sessionsDir)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(probe, []byte(askerProbe), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	body := strings.NewReplacer("%PATH%", workdir, "%AGENT%", agent).Replace(agentsTOML)
 	if err := os.WriteFile(filepath.Join(config.ProjectsDir(root), "agents.toml"), []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := os.OpenFile(config.File(root), os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = cfg.WriteString("[[probe]]\nname = \"asker\"\nexec = \"" + probe + "\"\n")
-	_ = cfg.Close()
-	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -429,9 +417,9 @@ func reboot(t *testing.T) {
 }
 
 // The home workspace lists the tab that holds the agent beside a shell; notes
-// is a plain pane; asker lists the tab of an agent that waits for the human,
-// read by an external probe. The asker sets its own title: hc gives a
-// terminal the title its program sets, and no other.
+// is a plain pane; asker lists the tab of an agent that waits for the human:
+// a program in a panel declared an agent's, whose OSC 7501 record says it is
+// blocked.
 const agentsTOML = `
 path = "%PATH%"
 
@@ -474,7 +462,7 @@ name = "asking"
   inside = "asker"
   [[target.runtime.panels]]
   kind = "agent"
-  command = ["bash", "-c", "printf '\\033]2;Waiting for you\\007'; exec -a asker sleep 300"]
+  command = ["bash", "-c", "printf '\\033]7501;state=blocked:app=asker\\033\\\\'; exec -a asker sleep 300"]
 `
 
 // fakeAgent is at rest until a line arrives, writes the line beside itself,
@@ -494,11 +482,6 @@ while IFS= read -r line; do
   sleep 1
   status idle
 done
-`
-
-// askerProbe reports blocked for a panel whose title says it is waiting.
-const askerProbe = `#!/bin/sh
-case "$(cat)" in *Waiting*) echo '{"status":"blocked"}' ;; *) echo '{"status":"idle"}' ;; esac
 `
 
 // The agent writes the arguments it was started with beside itself, which is

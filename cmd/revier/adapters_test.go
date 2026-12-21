@@ -97,41 +97,49 @@ func TestSelectWindowWithNoDefaultsAvailable(t *testing.T) {
 	}
 }
 
-// A probe the configuration declares runs before every compiled-in probe but
-// Claude Code's: opencode's knows no state, so a probe written for the same
-// harness knows more. The program-status probe runs after it and before
-// opencode's, and is the status probe, and its probe of agents at rest runs
-// last.
-func TestAConfiguredProbeRunsBeforeOpencode(t *testing.T) {
-	all, status := probes(&config.Config{Probes: []config.Probe{{Name: "codex", Exec: "codex-probe"}}})
+// The Claude probe comes first, so Claude Code in a panel its project
+// declares an agent's keeps its resume and its detail. The probe of declared
+// panels follows it, and the status probe is listed as no probe.
+func TestTheClaudeProbeComesFirst(t *testing.T) {
+	all, status := probes()
 	var names []string
 	for _, p := range all {
 		names = append(names, p.Name())
 	}
-	if got, want := strings.Join(names, " "), "claude codex program-status opencode program-status"; got != want {
+	if got, want := strings.Join(names, " "), "claude program-status"; got != want {
 		t.Errorf("probes = %q, want %q", got, want)
 	}
-	if status == nil || status != all[2] {
-		t.Errorf("status probe = %v, want the listed program-status probe", status)
+	if status == nil || slices.Contains(all, status) {
+		t.Errorf("status probe = %v, want one that claims no agent", status)
 	}
 }
 
-// With no configuration at all, a panel whose OSC 7501 record says codex is
-// blocked is a blocked codex agent: no flag and no probe of the user's is
-// needed.
-func TestACodexRecordGivesTheStatusWithNoConfiguration(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	rt.Add("session:demo", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "codex", Command: []string{"codex"},
-		ProgramStatus: []revier.ProgramStatus{{State: "blocked", App: "codex"}}})
-	all, status := probes(&config.Config{})
-	c := &core.Core{Runtime: rt, View: rt, Probes: all, StatusProbe: status}
-	p := core.PrepareProject(revier.Project{Name: "demo", Path: "/home/user/dev/demo", Targets: []revier.Target{{
-		Name: "home", Home: true,
-		Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:demo$"}},
-	}}})
-	agents := c.Survey(t.Context(), []core.Project{p}).Views[0].Agents
-	if len(agents) != 1 || agents[0].State.Harness != "codex" || agents[0].State.Status != revier.StatusBlocked {
-		t.Errorf("agents = %+v, want one codex agent, blocked", agents)
+// A tool panel its project declares an agent's, whose OSC 7501 record says
+// an app no list names is blocked, is a blocked agent of that app: no
+// configuration is needed. The same panel with no declaration is no agent,
+// and shows as a program.
+func TestARecordInADeclaredPanelGivesTheStatus(t *testing.T) {
+	for _, declared := range []bool{true, false} {
+		panel := revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "zed", Command: []string{"zed"},
+			ProgramStatus: []revier.ProgramStatus{{State: "blocked", App: "zed-agent"}}}
+		if declared {
+			panel.Vars = map[string]string{revier.PanelKindVar: string(revier.PanelAgent)}
+		}
+		rt := hosttest.NewRuntime("rt")
+		rt.Add("session:demo", "kitty", panel)
+		all, status := probes()
+		c := &core.Core{Runtime: rt, View: rt, Probes: all, StatusProbe: status}
+		p := core.PrepareProject(revier.Project{Name: "demo", Path: "/home/user/dev/demo", Targets: []revier.Target{{
+			Name: "home", Home: true,
+			Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:demo$"}},
+		}}})
+		v := c.Survey(t.Context(), []core.Project{p}).Views[0]
+		switch {
+		case declared && (len(v.Agents) != 1 || v.Agents[0].State.Harness != "zed-agent" || v.Agents[0].State.Status != revier.StatusBlocked):
+			t.Errorf("declared: agents = %+v, want one zed-agent agent, blocked", v.Agents)
+		case !declared && (len(v.Agents) != 0 || len(v.Programs) != 1 || v.Programs[0].Status.App != "zed-agent"):
+			t.Errorf("not declared: agents = %+v, programs = %+v; want no agent and the one program", v.Agents, v.Programs)
+		}
 	}
 }
 

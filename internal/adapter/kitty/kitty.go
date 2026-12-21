@@ -201,8 +201,8 @@ type window struct {
 // programStatus is one of a window's OSC 7501 records, as kitty reports them
 // from 0.50, its app inherited. kitty sends null for no kind and for no
 // progress, and "" for no msg and no title (verified on kitty 0.51.1). The host passes
-// them on unread, and the program-status probe reads the records of agent
-// apps (decisions/0226).
+// them on unread, and the program-status probe reads them as the status of
+// the agent a panel holds (decisions/0228).
 type programStatus struct {
 	ID       string `json:"id"`
 	State    string `json:"state"`

@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/adapter/claude"
-	"github.com/hk9890/revier/internal/adapter/execprobe"
 	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -93,22 +92,6 @@ func TestTUIListsClaudeAgentsAfterItsStartDirectoryWasRemoved(t *testing.T) {
 	}
 }
 
-// A [[probe]] script runs in the surface's directory; it must be one that
-// still exists.
-func TestTUIRunsAProbeAfterItsStartDirectoryWasRemoved(t *testing.T) {
-	onPath(t, "aider-probe", inHome+"\n"+`echo '{"status":"idle"}'`)
-	startedInRemovedWorktree(t)
-
-	p := execprobe.New("aider", "aider-probe")
-	got, err := p.Inspect(context.Background(), revier.Panel{Command: []string{"aider"}})
-	if err != nil {
-		t.Fatalf("Inspect: %v", err)
-	}
-	if got.Status != revier.StatusIdle {
-		t.Errorf("status = %v, want idle", got.Status)
-	}
-}
-
 // A command is not the surface: it does not outlive its directory, but the
 // shell it was run from may already have lost one. `revier status` in a
 // removed worktree reported every agent unknown, because the listing it runs
@@ -137,31 +120,5 @@ func TestACommandListsClaudeAgentsAfterItsStartDirectoryWasRemoved(t *testing.T)
 	}
 	if got.Status != revier.StatusWorking {
 		t.Errorf("status = %v, want working", got.Status)
-	}
-}
-
-// The same for a [[probe]] script, which `revier list` runs for every panel.
-func TestACommandRunsAProbeAfterItsStartDirectoryWasRemoved(t *testing.T) {
-	onPath(t, "aider-probe", inHome+"\n"+`echo '{"status":"idle"}'`)
-	t.Setenv("HOME", t.TempDir())
-	worktree := filepath.Join(t.TempDir(), "worktree")
-	if err := os.Mkdir(worktree, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(worktree)
-	if err := os.Remove(worktree); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := run(io.Discard, []string{"version"}); err != nil {
-		t.Fatalf("run: %v", err)
-	}
-	p := execprobe.New("aider", "aider-probe")
-	got, err := p.Inspect(context.Background(), revier.Panel{Command: []string{"aider"}})
-	if err != nil {
-		t.Fatalf("Inspect: %v", err)
-	}
-	if got.Status != revier.StatusIdle {
-		t.Errorf("status = %v, want idle", got.Status)
 	}
 }

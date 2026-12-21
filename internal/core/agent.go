@@ -468,6 +468,19 @@ func tabIn(in revier.Instance, name revier.TargetName, tab revier.PanelID) held 
 	return held{target: name, inst: in}
 }
 
+// linkPanel is a panel of a link as the probes read it: with no
+// declaration of an agent. The link declares the agent on its host, and the
+// panel here runs the ssh that reaches it, so the declaration would make the
+// ssh an agent beside the one the host reports.
+func linkPanel(panel revier.Panel) revier.Panel {
+	if _, declared := panel.Vars[revier.PanelKindVar]; !declared {
+		return panel
+	}
+	panel.Vars = maps.Clone(panel.Vars)
+	delete(panel.Vars, revier.PanelKindVar)
+	return panel
+}
+
 // agentProbe returns the probe that reads the panel, when the panel is an
 // agent's: a probe claims it and its foreground is not a shell.
 func (c *Core) agentProbe(panel revier.Panel) (revier.AgentProbe, bool) {

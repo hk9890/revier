@@ -1,7 +1,8 @@
 //go:build live
 
-// Layer L4: the core reading an agent's status from the OSC 7501 records a
-// real hc core of the test's own keeps.
+// Layer L4: the core reading the status of an agent in a panel its project
+// declares an agent's from the OSC 7501 records a real hc core of the test's
+// own keeps. The app is one no list names: the declaration makes the agent.
 package hc_test
 
 import (
@@ -18,22 +19,21 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// A program that reports as Codex is an agent working during its turn and
-// done after it. The turn runs beside sleep, which holds the foreground, so
+// A program in an agent panel that reports as zed-agent is an agent working
+// during its turn and done after it. The turn runs beside sleep, which holds the foreground, so
 // the panel is no shell; it ends when the test writes the file finished.
 func TestAnAgentThatReportsOnHcIsWorkingThenDone(t *testing.T) {
 	h, c := world(t), ctx(t)
 	dir := t.TempDir()
 	finished := shell.Quote(filepath.Join(dir, "finished"))
-	turn := `printf '\033]7501;state=working:app=codex\033\\'; ` +
+	turn := `printf '\033]7501;state=working:app=zed-agent\033\\'; ` +
 		`while [ ! -e ` + finished + ` ]; do sleep 0.05; done; ` +
-		`printf '\033]7501;state=done:app=codex\033\\'`
-	status := programstatus.New(nil)
-	cr := &core.Core{Runtime: h, View: hosttest.NewView("kitty"), Probes: []revier.AgentProbe{status}, StatusProbe: status}
+		`printf '\033]7501;state=done:app=zed-agent\033\\'`
+	cr := &core.Core{Runtime: h, View: hosttest.NewView("kitty"), Probes: []revier.AgentProbe{programstatus.Declared()}, StatusProbe: programstatus.New()}
 	p := core.PrepareProject(revier.Project{Name: "demo", Path: dir, Targets: []revier.Target{{
 		Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Match: revier.Match{Title: "^session:demo$"},
-			Launch: []string{"sh", "-c", "(" + turn + ") & exec sleep 60"},
+			Panels: []revier.PanelSpec{{Kind: revier.PanelAgent, Command: []string{"sh", "-c", "(" + turn + ") & exec sleep 60"}}},
 		},
 	}}})
 	if _, err := press(c, cr, p, "home"); err != nil {
@@ -47,7 +47,7 @@ func TestAnAgentThatReportsOnHcIsWorkingThenDone(t *testing.T) {
 	waitForAgent(t, cr, p, revier.StatusDone)
 }
 
-// An agent a /bin/sh script starts without exec is an agent: hc reports the
+// An agent a /bin/sh script starts without exec in an agent panel is an agent: hc reports the
 // script's shell as the foreground, and the panel is the program under it, not
 // the helper the script put in the background first.
 // Until hc has read the foreground the panel is the script by its path, which
@@ -56,14 +56,14 @@ func TestAnAgentAScriptStartsWithoutExecIsAnAgentOnHc(t *testing.T) {
 	h, c := world(t), ctx(t)
 	dir := t.TempDir()
 	script := filepath.Join(dir, "agent.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '\\033]7501;state=working:app=codex\\033\\\\'\nsleep 111 &\nsleep 60\ntrue\n"), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '\\033]7501;state=working:app=zed-agent\\033\\\\'\nsleep 111 &\nsleep 60\ntrue\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	status := programstatus.New(nil)
-	cr := &core.Core{Runtime: h, View: hosttest.NewView("kitty"), Probes: []revier.AgentProbe{status}, StatusProbe: status}
+	cr := &core.Core{Runtime: h, View: hosttest.NewView("kitty"), Probes: []revier.AgentProbe{programstatus.Declared()}, StatusProbe: programstatus.New()}
 	p := core.PrepareProject(revier.Project{Name: "demo", Path: dir, Targets: []revier.Target{{
 		Name: "home", Home: true, Runtime: &revier.Realization{
-			Name: "session:demo", Match: revier.Match{Title: "^session:demo$"}, Launch: []string{script},
+			Name: "session:demo", Match: revier.Match{Title: "^session:demo$"},
+			Panels: []revier.PanelSpec{{Kind: revier.PanelAgent, Command: []string{script}}},
 		},
 	}}})
 	if _, err := press(c, cr, p, "home"); err != nil {
@@ -76,18 +76,18 @@ func TestAnAgentAScriptStartsWithoutExecIsAnAgentOnHc(t *testing.T) {
 	waitForAgent(t, cr, p, revier.StatusWorking)
 }
 
-// waitForAgent waits until a survey reads the project's one agent as Codex
-// in the status want.
+// waitForAgent waits until a survey reads the project's one agent as
+// zed-agent in the status want.
 func waitForAgent(t *testing.T, cr *core.Core, p core.Project, want revier.Status) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		agents := cr.Survey(ctx(t), []core.Project{p}).Views[0].Agents
-		if len(agents) == 1 && agents[0].State.Harness == "codex" && agents[0].State.Status == want {
+		if len(agents) == 1 && agents[0].State.Harness == "zed-agent" && agents[0].State.Status == want {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("agents = %+v, want one codex agent %s", agents, want)
+			t.Fatalf("agents = %+v, want one zed-agent agent %s", agents, want)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

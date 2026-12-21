@@ -155,12 +155,13 @@ func TestDoctorReportsConfigProblemsUnderTheirFile(t *testing.T) {
 	}
 }
 
-// A config.toml that still sets [agent_state] source, which a release
-// removed, gets a note that names the key, and no problem: whatever the key
-// says, the file loads whole.
-func TestDoctorNotesTheRemovedAgentStateSource(t *testing.T) {
+// A config.toml that still sets [agent_state] source or apps, or a [[probe]]
+// table, which releases removed, gets a note that names each key, and no
+// problem: whatever the keys say, the file loads whole.
+func TestDoctorNotesTheRemovedKeys(t *testing.T) {
 	root := configRoot(t, "", map[string]string{"sound.toml": sound})
-	if err := os.WriteFile(config.File(root), []byte("[agent_state]\nsource = \"probe\"\n"), 0o644); err != nil {
+	removed := "[agent_state]\nsource = \"probe\"\napps = [\"terraform\"]\n\n[[probe]]\nname = \"aider\"\n\n[[probe]]\nname = \"goose\"\nexec = \"goose-probe\"\n"
+	if err := os.WriteFile(config.File(root), []byte(removed), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -168,10 +169,16 @@ func TestDoctorNotesTheRemovedAgentStateSource(t *testing.T) {
 	if err := cmdDoctor(&out, nil); err != nil {
 		t.Fatalf("err = %v, want none: a removed key is no problem", err)
 	}
-	for _, want := range []string{"note: ", "config.toml: agent_state.source was removed", "0 files with problems"} {
+	for _, want := range []string{
+		"note: ", "config.toml: agent_state.source was removed", "config.toml: agent_state.apps was removed",
+		"config.toml: probe was removed", "0 files with problems",
+	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("report should contain %q:\n%s", want, out.String())
 		}
+	}
+	if n := strings.Count(out.String(), "probe was removed"); n != 1 {
+		t.Errorf("report notes probe %d times, want once:\n%s", n, out.String())
 	}
 }
 

@@ -172,8 +172,8 @@ func TestSessionRecordsNoAgentWithAShellInTheForeground(t *testing.T) {
 
 // A save records the name of the probe that claimed the panel, not the
 // harness the probe read in it, for the agent of the instance and of a tab
-// target alike: a restore finds the agent that runs it by that name, and an
-// exec probe may report any harness its program detects, such as codex.
+// target alike: a restore finds the agent that runs it by that name, and a
+// probe may report any harness it reads in the panel, such as codex.
 func TestSessionRecordsTheProbeThatClaimedTheAgent(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("session:revier", "kitty",

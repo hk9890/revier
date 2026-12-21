@@ -19,7 +19,7 @@ Only L6 ever reaches one. L5 was retired and its number is not reused.
 | L1 | none — pure functions | — | matching, status encoding, project lookup (`pkg/revier`) |
 | L2 | `internal/hosttest.Fake` | — | resolution, run-or-raise, toggle-back, survey, probe dispatch (`internal/core`) |
 | L3 | recorded tool output | `integration` | adapter parsing: `kitten @ ls` JSON, `wctl list --json`, `gnome-extensions info`, hc `hello` and `terminal.list`; the kitty view over hc on a listing built from a recorded one |
-| L4 | real processes: hc on private sockets, `sh` scripts | `live` | the hc host, the core and the CLI against a real hc core beside `hosttest.FakeView`, the adapters that run a shell (`claude`, `execprobe`, `ssh`), and the process group of what `kitty` and `gnome` run |
+| L4 | real processes: hc on private sockets, `sh` scripts | `live` | the hc host, the core and the CLI against a real hc core beside `hosttest.FakeView`, the adapters that run a shell (`claude`, `ssh`), and the process group of what `kitty` and `gnome` run |
 | L6 | a werft lease's GNOME session ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)) | manual | the GNOME host, the kitty host's `Open` and `Focus`, the kitty view over hc, and the top-bar button |
 
 Start no process in an L1 or L2 test. Keep the repository gates

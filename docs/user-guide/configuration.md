@@ -31,7 +31,7 @@ Which file can hold which table:
 | `[[status]]` at `rule-left`, `rule-right`, `panel` | yes | no | no |
 | `[[status]]` at `project-line`, `project` | yes, shared with local projects only | yes | yes |
 | `[[agent]]` | yes, shared with local projects only | yes, without `key` | no |
-| `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[action]]`, `[[probe]]`, `[agent_state]`, `[[machine]]` | yes | no | no |
+| `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[action]]`, `[[machine]]` | yes | no | no |
 
 - revier ignores an unknown key, and a table in a file that does not take it.
   `revier doctor` reports only a `[[status]]` at a rule place or at
@@ -42,8 +42,8 @@ Which file can hold which table:
   screen (alt+e), the config screen (alt+c) and the remote screen (alt+r) also
   write these files. They keep your comments.
 - Every TUI reads the files again when it gets the focus; the popup, when
-  you raise it. After you change `[ui]`, `[hosts]`, `[[probe]]` or `[agent_state]` by hand,
-  restart the TUI.
+  you raise it. After you change `[ui]` or `[hosts]` by hand, restart
+  the TUI.
 
 ## Project file
 
@@ -636,63 +636,17 @@ default = "type=work and not kind=poc"
   `revier doctor` names it. `--default-filter` fails when `default` is
   missing or does not parse.
 
-## `[agent_state]`
-
-Which programs that report their state to the terminal with OSC 7501 are
-agents. An agent that sends such a report gets the state it reports. Only in
-`config.toml`. It is not `[[agent]]`, the [named agents](#named-agents).
-
-```toml
-[agent_state]
-apps = ["hermes"]
-```
-
-| Key | Default | Meaning |
-|---|---|---|
-| `apps` | none | More program names, as an OSC 7501 record names its program, whose records are an agent's. |
-
-- A record is an agent's when its program is `claude-code`, `codex`,
-  `opencode`, `qwen-code`, `crush`, `pi`, `kimi-code`, `goose`, `mcode`
-  or a name in `apps`. Records of other programs, such as terraform, make no
-  agent: they show as a program on their panel.
-- When a panel holds several such records, a `blocked` one gives the state.
-  Else the program's main record gives it, so a part of the work that
-  finished or failed does not hide a program that works. With no main
-  record, the most urgent one gives it.
-- A panel that no probe knows, with such a record, is an agent: its harness
-  is the program's name, its activity the record's message, else its
-  title, and its directory the panel's.
-- kitty drops a `done` or an `error` record when the window gets the focus,
-  and the agent is `idle` again. A record that arrives while you look at that
-  window stays until the window loses the focus and gets it again. Under hc,
-  revier reads this from the kitty window that shows the agent: see
-  [hc](integrations/hc.md#what-changes). An agent panel
-  that revier opened, that no probe knows and that runs the agent with no
-  record is that agent, `idle`. The same program in another panel, such as
-  a shell tab, is no agent while it sends no record.
-  revier knows the program of `codex`, `qwen-code` (`qwen`), `crush`,
-  `pi`, `kimi-code` (`kimi`) and `goose`. A name in `apps` is also
-  the name of its program.
-- The probe of an agent still gives all but the state: for Claude Code, its
-  conversation, its resume and its last answer.
-- An agent that sends no record, or a state word that OSC 7501 does not
-  have, keeps the state its probe reads.
-- A shell in the foreground is no agent, also when a record stays.
-
-## Statuses and probes
+## Statuses
 
 `[[status]]` shows the output of your command on the TUI or in the GNOME
-top bar: see [extending/status.md](extending/status.md). `[[probe]]` reads
-the state of an agent revier does not know: see
-[extending/probes.md](extending/probes.md).
+top bar: see [extending/status.md](extending/status.md).
 
 ## Mistakes
 
 A mistake stops only the table, target or project it is in. An unknown
 `theme`, `glyphs` or `panel_position` uses its default, a
 `trigger_key` revier cannot read
-stops only `revier setup`, and a `[[probe]]` without `name` or `exec` is not
-run. Two exceptions stop more:
+stops only `revier setup`. Two exceptions stop more:
 
 - When `config.toml` is not valid TOML, or a value in it has the wrong type,
   such as `theme = 3`, no command that reads the projects runs. `revier

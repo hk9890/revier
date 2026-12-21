@@ -29,7 +29,7 @@ once. Read the other pages when you need them.
 | I want to… | Read |
 |---|---|
 | Show the output of a command in the TUI: usage limits, CI, mail | [Statuses](extending/status.md) |
-| Give revier the state of an agent it does not know | [Agent probes](extending/probes.md) |
+| Show the state of an agent other than Claude Code | [Agents](agents.md#what-revier-sees) |
 
 ## Integrations
 

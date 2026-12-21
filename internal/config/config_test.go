@@ -611,44 +611,20 @@ func TestValidatePanelsStandInForLaunchOnATabAlone(t *testing.T) {
 	}
 }
 
-// A [[probe]] entry is loaded with its binary path expanded; a half-declared
-// one is left out and named in Problems, and the rest loads (decisions/0085).
-func TestLoadProbes(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", "[[probe]]\nname = \"aider\"\nexec = \"~/bin/aider-probe\"\n")
-	cfg, _, err := config.Load(root)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	home, _ := os.UserHomeDir()
-	if len(cfg.Probes) != 1 || cfg.Probes[0].Name != "aider" || cfg.Probes[0].Exec != filepath.Join(home, "bin/aider-probe") {
-		t.Errorf("probes = %+v", cfg.Probes)
-	}
-
-	// A relative path is read against the home directory, as in the TUI,
-	// whichever directory the command runs in; a bare name stays for PATH.
-	write(t, root, "config.toml", "[[probe]]\nname = \"aider\"\nexec = \"bin/aider-probe\"\n\n[[probe]]\nname = \"goose\"\nexec = \"goose-probe\"\n")
-	cfg, _, err = config.Load(root)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if len(cfg.Probes) != 2 || cfg.Probes[0].Exec != filepath.Join(home, "bin/aider-probe") || cfg.Probes[1].Exec != "goose-probe" {
-		t.Errorf("probes = %+v", cfg.Probes)
-	}
-
-	root = projectsRoot(t, "[[probe]]\nname = \"aider\"\n\n[[probe]]\nname = \"goose\"\nexec = \"goose-probe\"\n", map[string]string{"demo.toml": valid})
+// [[probe]], which a release removed, loads with any table, complete or half
+// declared, is no problem, and is named in Removed once however many tables
+// the file has.
+func TestLoadNamesTheRemovedProbeOnce(t *testing.T) {
+	root := projectsRoot(t, "[[probe]]\nname = \"aider\"\nexec = \"~/bin/aider-probe\"\n\n[[probe]]\nname = \"goose\"\n", map[string]string{"demo.toml": valid})
 	cfg, projects, err := config.Load(root)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(cfg.Probes) != 1 || cfg.Probes[0].Name != "goose" {
-		t.Errorf("probes = %+v, want goose alone", cfg.Probes)
+	if len(projects) != 1 || len(cfg.Problems) != 0 {
+		t.Errorf("%d projects, problems %v; want the project set untouched and no problem", len(projects), cfg.Problems)
 	}
-	if len(cfg.Problems) != 1 || !strings.Contains(cfg.Problems[0].Error(), `probe "aider"`) {
-		t.Errorf("problems = %v, want the probe named", cfg.Problems)
-	}
-	if len(projects) != 1 {
-		t.Errorf("loaded %d projects, want the project set untouched", len(projects))
+	if len(cfg.Removed) != 1 || !strings.HasPrefix(cfg.Removed[0], "probe was removed") {
+		t.Errorf("removed = %v, want probe named once", cfg.Removed)
 	}
 }
 
@@ -736,10 +712,10 @@ func TestLoadReadsThePanelPositionAndRefusesAnUnknownOne(t *testing.T) {
 	}
 }
 
-// [agent_state] apps is read beside [[agent]], the named agents. A source,
-// which a release removed, loads with any value, is no problem, and is named
-// in Removed; a file without it names nothing there.
-func TestLoadReadsTheAgentStateAppsAndNamesTheRemovedSource(t *testing.T) {
+// [agent_state] apps and source, which releases removed, load with any value,
+// are no problem, and are named in Removed; [[agent]], the named agents, is
+// read beside them.
+func TestLoadNamesTheRemovedAgentStateKeys(t *testing.T) {
 	root := projectsRoot(t, `
 [agent_state]
 apps = ["terraform"]
@@ -752,8 +728,11 @@ command = ["dtop"]
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if !slices.Equal(cfg.AgentState.Apps, []string{"terraform"}) || len(cfg.Agents) != 1 || len(cfg.Problems) != 0 || len(cfg.Removed) != 0 {
-		t.Errorf("agent_state = %+v, agents %d, problems %v, removed %v; want terraform beside one named agent", cfg.AgentState, len(cfg.Agents), cfg.Problems, cfg.Removed)
+	if len(cfg.Agents) != 1 || len(cfg.Problems) != 0 {
+		t.Errorf("agents %d, problems %v; want one named agent and no problem", len(cfg.Agents), cfg.Problems)
+	}
+	if len(cfg.Removed) != 1 || !strings.HasPrefix(cfg.Removed[0], "agent_state.apps was removed") {
+		t.Errorf("removed = %v, want agent_state.apps named", cfg.Removed)
 	}
 
 	for _, source := range []string{"program-status", "probe", "records"} {

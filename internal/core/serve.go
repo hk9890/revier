@@ -26,8 +26,13 @@ type Served struct {
 	// as an agent tab is marked, so the project's address still means the
 	// default agent there.
 	Agent string
-	Dir   string
-	Argv  []string
+	// Kind is the kind of panel the process is: the served-processes host
+	// marks an agent's as a runtime marks a panel its project declares an
+	// agent's, so a program in it that is no shell is an agent
+	// (decisions/0228).
+	Kind revier.PanelKind
+	Dir  string
+	Argv []string
 	// Outcome is what a conversation asked for came to.
 	Outcome AgentOutcome
 }
@@ -111,7 +116,7 @@ func (c *Core) ServeAgent(p Project, r Resume) (Served, error) {
 	if len(spec.Command) == 0 {
 		return Served{}, fmt.Errorf("%s: the agent panel declares no command to run", p.Name)
 	}
-	return Served{Workspace: real.Name, Agent: r.Agent, Dir: spec.Dir, Argv: spec.Command, Outcome: outcome}, nil
+	return Served{Workspace: real.Name, Agent: r.Agent, Kind: revier.PanelAgent, Dir: spec.Dir, Argv: spec.Command, Outcome: outcome}, nil
 }
 
 // ServeShell is the project's shell panel, or the user's login shell where it
@@ -131,5 +136,5 @@ func (c *Core) ServeShell(p Project, dir string) (Served, error) {
 		}
 		spec.Command = []string{shell, "-l"}
 	}
-	return Served{Workspace: real.Name, Dir: spec.Dir, Argv: spec.Command}, nil
+	return Served{Workspace: real.Name, Kind: revier.PanelShell, Dir: spec.Dir, Argv: spec.Command}, nil
 }

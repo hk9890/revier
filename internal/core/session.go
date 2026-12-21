@@ -443,6 +443,9 @@ func (c *Core) sessionOf(r Report, there map[revier.ProjectName]map[revier.Panel
 					if !open || panel.ID != id {
 						continue
 					}
+					if v.Project.Remote != nil {
+						panel = linkPanel(panel)
+					}
 					if probe, ok := c.agentProbe(panel); ok {
 						tab.Agents = append(tab.Agents, session.Agent{Harness: harness(inst.Ref, panel, probe)})
 						gaps.InTab = append(gaps.InTab, fmt.Sprintf("%s:%s", v.Project.Name, tv.Name))
@@ -514,12 +517,11 @@ func (c *Core) sessionOf(r Report, there map[revier.ProjectName]map[revier.Panel
 
 // recordedHarness is the harness a save records for an agent the probe
 // claims, given the harness its read gave: the probe's name, by which a
-// restore finds the probe that resumes it. The status probe claims an agent
-// that no other probe does, and names it by the app of its record, so the
-// read's harness is recorded: a restore matches it to the named agent that
-// runs that app, and the status probe resumes nothing to look up by name. A
-// probe of the status probe's name is the status probe's too, as the one
-// that claims an agent app at rest by its program.
+// restore finds the probe that resumes it. A probe of the status probe's
+// name claims an agent in a panel its project declares an agent's, and names
+// it by the app of its record, else by the program it runs, so the read's
+// harness is recorded: a restore matches it to the named agent of that name,
+// and that probe resumes nothing to look up by name.
 func (c *Core) recordedHarness(probe revier.AgentProbe, read string) string {
 	if c.StatusProbe != nil && probe.Name() == c.StatusProbe.Name() && read != "" {
 		return read

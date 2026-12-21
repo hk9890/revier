@@ -5,13 +5,11 @@ package userguide
 
 import _ "embed"
 
-// Configuration, Status and Probes are the reference pages as this build was
-// made from them.
+// Configuration and Status are the reference pages as this build was made
+// from them.
 var (
 	//go:embed configuration.md
 	Configuration string
 	//go:embed extending/status.md
 	Status string
-	//go:embed extending/probes.md
-	Probes string
 )

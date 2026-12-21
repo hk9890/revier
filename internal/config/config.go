@@ -40,13 +40,12 @@ import (
 )
 
 // Config is the global configuration: which adapters to prefer, the actions
-// the TUI exposes, the external agent probes, the statuses it draws, and the
-// targets every project shares.
+// the TUI exposes, the statuses it draws, and the targets every project
+// shares.
 type Config struct {
 	Hosts   Hosts         `toml:"hosts"`
 	UI      UI            `toml:"ui"`
 	Actions []Action      `toml:"action"`
-	Probes  []Probe       `toml:"probe"`
 	Status  []StatusTable `toml:"status"`
 	// Targets are the shared targets, as TOML decoded them, so a project
 	// can override any one field of one (shared.go). Every [[target]] the
@@ -64,15 +63,12 @@ type Config struct {
 	// Filter is the tag filter the TUI starts with, and that a listing
 	// applies when it is asked to.
 	Filter FilterTable `toml:"filter"`
-	// AgentState holds the app names whose OSC 7501 records are an agent's.
-	AgentState AgentStateTable `toml:"agent_state"`
 
 	// Problems is what config.toml declares that nothing can use, each with
 	// its reason: an action the TUI could never run, a shared target no
-	// project could take, a probe half declared, a [ui] value that does not
-	// resolve. Each costs itself alone (decisions/0085): the action stays
-	// unbound, the target reaches no project, the probe is not run, an
-	// unknown theme or glyph set is the default, a trigger key that does not
+	// project could take, a [ui] value that does not resolve. Each costs
+	// itself alone (decisions/0085): the action stays unbound, the target
+	// reaches no project, an unknown theme or glyph set is the default, a trigger key that does not
 	// parse refuses only the keys commands, and the file is otherwise read
 	// whole. `revier doctor` and the TUI's config screen are where these
 	// are read.
@@ -101,14 +97,6 @@ type FilterTable struct {
 	Default string `toml:"default"`
 }
 
-// AgentStateTable is [agent_state] of config.toml. It is not [[agent]], the
-// named agents.
-type AgentStateTable struct {
-	// Apps are the app names, beside the built-in ones, whose OSC 7501
-	// records are an agent's.
-	Apps []string `toml:"apps"`
-}
-
 // DefaultFilter is [filter] default, parsed: empty where it is not set or
 // does not parse.
 func (c *Config) DefaultFilter() core.Filter { return c.filter }
@@ -134,14 +122,6 @@ type UI struct {
 // default so `revier setup status` reports the key on a machine with no
 // config.toml at all, which is the common case.
 const DefaultTriggerKey = "alt-space"
-
-// Probe declares an external agent probe: a binary that reads one panel as
-// JSON and answers with one agent state. Name is the harness, and the
-// foreground command the probe claims; Exec is the binary.
-type Probe struct {
-	Name string `toml:"name"`
-	Exec string `toml:"exec"`
-}
 
 // Hosts names adapter preference in order. An empty list means "the first
 // adapter that probes successfully", which is the normal case.
@@ -303,20 +283,12 @@ func parse(data []byte) (*Config, error) {
 	if md.IsDefined("agent_state", "source") {
 		cfg.Removed = append(cfg.Removed, "agent_state.source was removed: revier takes the state of every agent that sends OSC 7501 reports from them; delete the line")
 	}
-	probes := cfg.Probes[:0:0]
-	for i, pr := range cfg.Probes {
-		switch {
-		case pr.Name == "":
-			cfg.Problems = append(cfg.Problems, fmt.Errorf("probe %d: needs a name", i+1))
-			continue
-		case pr.Exec == "":
-			cfg.Problems = append(cfg.Problems, fmt.Errorf("probe %q: needs an exec", pr.Name))
-			continue
-		}
-		pr.Exec = probeExec(pr.Exec)
-		probes = append(probes, pr)
+	if md.IsDefined("agent_state", "apps") {
+		cfg.Removed = append(cfg.Removed, "agent_state.apps was removed: an agent panel's OSC 7501 records give its state whatever program sent them; delete the line")
 	}
-	cfg.Probes = probes
+	if md.IsDefined("probe") {
+		cfg.Removed = append(cfg.Removed, "probe was removed: revier reads the state of an agent in an agent panel from its OSC 7501 records, and a program in a shell tab is no agent; delete the [[probe]] tables")
+	}
 
 	// A name that does not resolve is drawn with the default, so the
 	// surface still opens and says what it did not use.
@@ -1092,22 +1064,6 @@ func oneWord(s string) error {
 // httpsUserinfo is an http or https authority with a user part in it:
 // https://user:token@host/...
 var httpsUserinfo = regexp.MustCompile(`^https?://[^/]+@`)
-
-// probeExec is the binary a probe runs. A bare name is looked up on PATH when
-// the probe runs. Any other relative path is read against the home directory
-// rather than against the directory a command runs in, which is the home
-// directory in the TUI and wherever the user is in the CLI.
-func probeExec(exec string) string {
-	exec = ExpandHome(exec)
-	if filepath.IsAbs(exec) || !strings.ContainsRune(exec, filepath.Separator) {
-		return exec
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return exec
-	}
-	return filepath.Join(home, exec)
-}
 
 // ExpandHome resolves a leading "~" against the user's home directory, so a
 // path typed the way it is spoken reaches the file system.

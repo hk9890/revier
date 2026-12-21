@@ -58,13 +58,20 @@ The config screen (alt+c) shows which hosts revier uses.
 - Claude Code needs the version
   [integrations/claude-code.md](integrations/claude-code.md#what-you-need)
   names.
-- An agent that reports its state to the terminal needs a version and a
-  terminal that [Agents](agents.md#what-revier-sees) names. opencode before
-  2.1.0 reports none: see [integrations/opencode.md](integrations/opencode.md).
-- Any other harness needs a [probe](extending/probes.md).
+- Any other agent shows a state only in an agent panel, and only when it
+  reports its state to the terminal: it needs a version and a terminal that
+  [Agents](agents.md#what-revier-sees) names. Until it reports, it is
+  `idle`. opencode before 2.1.0 reports none: see
+  [integrations/opencode.md](integrations/opencode.md).
 
-When a probe fails, the agent shows `unknown` and the log has the reason. The
-agent's pane names the key that opens it: alt+l.
+When revier cannot read a Claude Code agent, the agent shows `unknown` and
+the log has the reason. The agent's pane names the key that opens it: alt+l.
+
+## An agent is not listed
+
+An agent other than Claude Code is listed only when it runs in an agent
+panel. Start it in an agent tab, such as with `revier agent new`: see
+[Agents](agents.md#what-revier-sees).
 
 ## A link will not connect
 

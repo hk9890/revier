@@ -67,7 +67,7 @@ Under it the pane shows the project's status, path, git URL and
   reports its state with OSC 7501, such as `terraform  blocked  apply?`: the
   name the program reports, else the panel's command, else its title; its
   state, chosen among its records as for an agent (see
-  [`[agent_state]`](configuration.md#agent_state)); and that state's
+  [Agents](agents.md#what-revier-sees)); and that state's
   message. A program counts in no agent count. The section is left out when
   no such panel is open.
 
@@ -231,15 +231,12 @@ Each agent takes two lines:
 ```
 
 - The first line: the agent's state, what it does, and how long ago it spoke.
-  What it does is the line the agent's harness or
-  [probe](extending/probes.md) reports, for Claude Code the title it gave its
-  terminal. With no such line, the row shows the first line of the agent's last
+  What it does is the line the agent's harness reports, for Claude Code the
+  title it gave its terminal. With no such line, the row shows the first line of the agent's last
   message, without its Markdown marks. With no message that revier can read, it
   shows the name of the harness, dimmed. The state is a glyph and its colour, as the
   [states](concepts.md#agents) table shows. The pane says the state in words.
-  For an agent in state `unknown`, it adds that alt+l shows why if a probe
-  failed. A harness that reports no state, such as opencode before 2.1.0, is `unknown`
-  with nothing in the log.
+  For a Claude Code agent in state `unknown`, it adds that alt+l shows why.
 - The second line: the project, then the worktree the agent works in, if it
   works in one. At the right, for a Claude Code agent: how many tokens its
   conversation holds, and the minutes until its prompt cache goes cold. The

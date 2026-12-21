@@ -1,143 +1,105 @@
-// Package programstatus implements the AgentProbe that reads an agent's
-// state from the records it reports to its terminal with the Program Status
-// Protocol, OSC 7501, which the runtime keeps on the panel.
+// Package programstatus implements the AgentProbes that read an agent's
+// state from the records programs report to their terminal with the Program
+// Status Protocol, OSC 7501, which the runtime keeps on the panel.
 //
 // A record names a program, not always an agent: terraform and rsync send
-// them too. So the probe claims a panel only by a record of an agent app: one
-// of the coding agents known to send the records, or a name the user adds
-// (decisions/0226). The list is this probe's Match, as a foreground command
-// is another probe's, and no other probe reads it (decisions/0119).
+// them too. So a record makes no agent. A program that is no shell, in a panel
+// its project declares an agent's (revier.PanelKindVar), is one, and the
+// probe Declared returns claims such a panel. The probe New returns is the
+// status probe, which claims no agent: it gives the status of every agent
+// whose panel carries a record, Claude Code's included. A record in a panel
+// that holds no agent is a program's (decisions/0228).
 //
 // kitty drops a done record once the person focuses the window, so an agent
-// that finished and was seen carries no record. The probe AtRest returns
-// claims such a panel by its program, as an agent at rest (idle), when
-// revier made it as an agent's panel: a program of the same name in any
-// other panel, such as goose the database migration tool in a shell tab, is
-// no agent. It comes after every other probe, so a probe that reads the
-// program's state still reads it.
+// that finished and was seen carries no record: a declared agent with no
+// record is idle.
 //
-// The records carry no conversation, so the probe names none and a panel it
-// claims cannot be resumed.
+// The records carry no conversation, so neither probe names one and a panel
+// they claim cannot be resumed.
 package programstatus
 
 import (
 	"context"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// Name is the probe's name. The harness of an agent it claims is the app its
-// record names.
+// Name is the name of both probes. The harness of an agent they read is the
+// app its leading record names, else the program its panel runs.
 const Name = "program-status"
 
-// Apps are the app names of the coding agents that send the records. An
-// agent whose app name is not confirmed is left out until it is.
-var Apps = []string{"claude-code", "codex", "opencode", "qwen-code", "crush", "pi", "kimi-code", "goose", "mcode"}
-
-// programs are the programs of the agent apps that no other built-in probe
-// reads, by app: the Claude and the opencode probe read their own. An app
-// whose program is not confirmed is left out until it is. An app the user
-// adds is its own program.
-var programs = map[string]string{"codex": "codex", "qwen-code": "qwen", "crush": "crush", "pi": "pi", "kimi-code": "kimi", "goose": "goose"}
-
-// Probe reads the records of agent apps. Construct it with New.
+// Probe reads the records of a panel. Construct it with New or Declared.
 type Probe struct {
-	apps     []string
-	programs map[string]string
-
-	// atRest claims a panel by its program where no record of an agent app
-	// is, instead of by a record.
-	atRest bool
+	// declared claims a panel its project declares an agent's, with or
+	// without a record, instead of a panel with a record.
+	declared bool
 }
 
-// New returns a probe that takes the records of Apps and of the apps the
-// user adds as an agent's.
-func New(added []string) *Probe {
-	known := maps.Clone(programs)
-	for _, app := range added {
-		known[app] = app
-	}
-	return &Probe{apps: slices.Concat(Apps, added), programs: known}
-}
+// New returns the status probe: it claims a panel that carries a record in
+// a word of the protocol, of any app.
+func New() *Probe { return &Probe{} }
 
-// AtRest returns the probe of the same apps that claims a panel revier made
-// as an agent's (revier.PanelKindVar) whose foreground program is an agent
-// app's and that carries no record of an agent app: the agent is at rest,
-// since an agent app reports every turn. It has the same Name.
-func (p *Probe) AtRest() *Probe {
-	return &Probe{apps: p.apps, programs: p.programs, atRest: true}
-}
+// Declared returns the probe that claims a panel its project declares an
+// agent's. The core leaves a panel with a shell in the foreground to no
+// probe, so what it claims runs a program that is no shell.
+func Declared() *Probe { return &Probe{declared: true} }
 
 func (p *Probe) Name() string { return Name }
 
-// Match reports whether the panel carries a record of an agent app in a word
-// of the protocol, or, for the probe AtRest returns, is an agent's panel
-// revier made that runs an agent app's program with no record of an agent
-// app.
+// Match reports whether the panel carries a record in a word of the
+// protocol, or, for the probe Declared returns, whether its project declares
+// it an agent's.
 func (p *Probe) Match(panel revier.Panel) bool {
-	if p.atRest {
-		_, ok := p.program(panel)
-		return ok
+	if p.declared {
+		return panel.Vars[revier.PanelKindVar] == string(revier.PanelAgent)
 	}
-	_, ok := p.record(panel)
+	_, ok := leading(panel)
 	return ok
 }
 
-// Inspect reports the leading record of an agent app: its word is the
-// status, its app the harness, and its message, else its title, on one line
-// the activity. The app is the program's own text, as the message is, so it
-// passes as text. The probe AtRest returns reports the app whose program
-// runs, idle. The directory is the panel's: the agent works where it runs.
+// Inspect reports the leading record: its word is the status, its app the
+// harness, and its message, else its title, on one line the activity. The
+// app is the program's own text, as the message is, so it passes as text. A
+// record with no app, and a panel of the probe Declared returns with no
+// record, are named by the program the panel runs; the latter is idle. The
+// directory is the panel's: the agent works where it runs.
 func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentState, error) {
-	if p.atRest {
-		app, ok := p.program(panel)
-		if !ok {
-			return revier.AgentState{Harness: Name, Status: revier.StatusUnknown}, nil
+	r, ok := leading(panel)
+	switch {
+	case ok:
+		activity := r.Msg
+		if activity == "" {
+			activity = r.Title
 		}
-		return revier.AgentState{Harness: plain.Line(app), Status: revier.StatusIdle, Dir: panel.Dir}, nil
+		status, _ := r.Status()
+		return revier.AgentState{
+			Harness:  harness(r.App, panel),
+			Status:   status,
+			Activity: strings.Join(strings.Fields(plain.Text(activity)), " "),
+			Dir:      panel.Dir,
+		}, nil
+	case p.declared:
+		return revier.AgentState{Harness: harness("", panel), Status: revier.StatusIdle, Dir: panel.Dir}, nil
 	}
-	r, ok := p.record(panel)
-	if !ok {
-		return revier.AgentState{Harness: Name, Status: revier.StatusUnknown}, nil
-	}
-	activity := r.Msg
-	if activity == "" {
-		activity = r.Title
-	}
-	status, _ := r.Status()
-	return revier.AgentState{
-		Harness:  plain.Line(r.App),
-		Status:   status,
-		Activity: strings.Join(strings.Fields(plain.Text(activity)), " "),
-		Dir:      panel.Dir,
-	}, nil
+	return revier.AgentState{Harness: Name, Status: revier.StatusUnknown}, nil
 }
 
-// program is the agent app whose program the panel runs, when revier made
-// the panel as an agent's and it carries no record of an agent app in any
-// word.
-func (p *Probe) program(panel revier.Panel) (string, bool) {
-	if panel.Vars[revier.PanelKindVar] != string(revier.PanelAgent) {
-		return "", false
-	}
-	if slices.ContainsFunc(panel.ProgramStatus, func(r revier.ProgramStatus) bool { return slices.Contains(p.apps, r.App) }) {
-		return "", false
-	}
-	for _, app := range slices.Sorted(maps.Keys(p.programs)) {
-		if panel.Runs(p.programs[app]) {
-			return app, true
+// harness is the app on one line, else the program the panel runs, else the
+// probe's name.
+func harness(app string, panel revier.Panel) string {
+	for _, name := range []string{app, panel.Program()} {
+		if line := plain.Line(name); line != "" {
+			return line
 		}
 	}
-	return "", false
+	return Name
 }
 
-// record is the record that leads the panel's records of agent apps in a
-// word of the protocol, as revier.Leading says. A record in any other word
-// counts as no record.
-func (p *Probe) record(panel revier.Panel) (revier.ProgramStatus, bool) {
-	return revier.Leading(panel.ProgramStatus, func(r revier.ProgramStatus) bool { return slices.Contains(p.apps, r.App) })
+// leading is the record that leads the panel's records in a word of the
+// protocol, as revier.Leading says, whatever app sent it. A record in any
+// other word counts as no record.
+func leading(panel revier.Panel) (revier.ProgramStatus, bool) {
+	return revier.Leading(panel.ProgramStatus, func(revier.ProgramStatus) bool { return true })
 }

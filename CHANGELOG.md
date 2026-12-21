@@ -6,6 +6,26 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## Unreleased
+
+- **Action required: delete `[[probe]]` and `[agent_state]` from
+  `config.toml`.** Both stop working: revier runs no probe of yours and reads
+  no `apps` list. `revier doctor` names the lines to delete.
+- **Action required: start an agent other than Claude Code in an agent tab.**
+  Such an agent is now listed only in an agent panel: a panel with
+  `kind = "agent"`, or a tab that `revier agent new` or an agent's key
+  opens. A Codex or a dtop that you start by hand in a shell tab is gone from
+  the agent list, the counts in the TUI and the top bar, and the shutdown
+  plan. Claude Code is still an agent in every panel.
+- **Any agent that reports its state with OSC 7501 shows that state in an
+  agent panel, with nothing to set.** This includes agents that revier did not
+  know before, such as dtop. An agent in an agent panel that has not reported
+  yet is `idle`.
+- **opencode before 2.1.0 shows `idle`, not `unknown`.** `revier agent
+  prompt` no longer refuses it.
+- **The agents of a link other than Claude Code are listed again.** This
+  holds once the host runs this release.
+
 ## v0.41.0
 
 - **Action required: after the upgrade, quit the popup with ctrl+c and open it

@@ -34,6 +34,25 @@ func TestPanelRunsTheProgramNotAnArgument(t *testing.T) {
 	}
 }
 
+// Program names what a panel runs as Runs reads it, so a declared agent with no
+// record is named after its script and not after the interpreter that runs it.
+func TestPanelProgramIsWhatRunsReads(t *testing.T) {
+	for _, tc := range []struct {
+		command []string
+		want    string
+	}{
+		{[]string{"/usr/bin/codex", "--yolo"}, "codex"},
+		{[]string{"node", "--no-warnings", "/opt/lib/qwen/cli.js"}, "cli.js"},
+		{[]string{"python3", "-m"}, "python3"},
+		{[]string{"bun"}, "bun"},
+		{nil, ""},
+	} {
+		if got := (revier.Panel{Command: tc.command}).Program(); got != tc.want {
+			t.Errorf("Program() of %q = %q, want %q", tc.command, got, tc.want)
+		}
+	}
+}
+
 // One list of shells for every runtime, so a panel has the same kind whichever
 // host reports it. A login shell carries a dash in argv[0], and a harness is
 // never a shell: a probe says what it is.
