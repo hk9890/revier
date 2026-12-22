@@ -148,7 +148,7 @@ func cmdTags(w io.Writer, args []string) error {
 		return err
 	}
 	if len(pos) > 0 {
-		return fmt.Errorf("usage: revier tags [--json] | revier tags doc [--write]")
+		return errors.New("usage: revier tags [--json] | revier tags doc [--write]")
 	}
 	root, err := config.Root()
 	if err != nil {
@@ -236,7 +236,7 @@ func cmdTagsDoc(w io.Writer, args []string) error {
 		return err
 	}
 	if len(pos) > 0 {
-		return fmt.Errorf("usage: revier tags doc [--write]")
+		return errors.New("usage: revier tags doc [--write]")
 	}
 	root, err := config.Root()
 	if err != nil {

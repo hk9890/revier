@@ -2,6 +2,7 @@ package gnome
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -44,7 +45,7 @@ func (w *KeyWriter) write(ctx context.Context, bin string, args ...string) ([]by
 // yet written is a shortcut with no command, which GNOME reports as broken.
 func (w *KeyWriter) Bind(ctx context.Context, b revier.Binding) error {
 	if b.ID == "" {
-		return fmt.Errorf("gnome keys: a shortcut needs an id")
+		return errors.New("gnome keys: a shortcut needs an id")
 	}
 	if b.Chord == "" || b.Command == "" {
 		return fmt.Errorf("gnome keys: %s needs a key and a command", b.ID)
@@ -73,7 +74,7 @@ func (w *KeyWriter) Disable(ctx context.Context, b revier.Binding) error {
 		return w.dropAccelerator(ctx, b)
 	}
 	if b.Where == "" {
-		return fmt.Errorf("gnome keys: a shortcut needs a path to be switched off")
+		return errors.New("gnome keys: a shortcut needs a path to be switched off")
 	}
 	return w.setEnabled(ctx, b.Where, false)
 }
@@ -107,7 +108,7 @@ func (w *KeyWriter) Remove(ctx context.Context, b revier.Binding) error {
 		return fmt.Errorf("gnome keys: %s is a desktop setting, not an entry to remove", b.Label)
 	}
 	if b.Where == "" {
-		return fmt.Errorf("gnome keys: a shortcut needs a path to be removed")
+		return errors.New("gnome keys: a shortcut needs a path to be removed")
 	}
 	if err := w.setEnabled(ctx, b.Where, false); err != nil {
 		return err

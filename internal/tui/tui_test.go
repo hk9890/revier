@@ -564,7 +564,7 @@ func TestAttachedInstancesAreListedAndFocused(t *testing.T) {
 func TestSurveyErrorIsShownNotFatal(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	m := refreshed(t, c, projects, stateWith(t, nil), nil)
-	rt.InstancesErr = fmt.Errorf("kitty went away")
+	rt.InstancesErr = errors.New("kitty went away")
 	m, _ = update(m, m.Survey()())
 	if view := drawn(m); !strings.Contains(view, "kitty went away") || !strings.Contains(view, "project-00") {
 		t.Errorf("want the error in the footer and the rows kept:\n%s", view)
@@ -1437,7 +1437,7 @@ func TestEscQuitsWhereThePopupCannotHide(t *testing.T) {
 	}
 
 	wm.Add("revier", core.PopupClass)
-	wm.HideErr = fmt.Errorf("wctl: no such window")
+	wm.HideErr = errors.New("wctl: no such window")
 	m = survey(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "").WithPopup())
 	m, hide := press(m, "esc")
 	if _, cmd := deliver(m, hide); cmd == nil || cmd() != (tea.QuitMsg{}) {
@@ -1647,7 +1647,7 @@ func TestAMultiLineErrorKeepsTheFooterOneLine(t *testing.T) {
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 100, 20)
 	height := len(strings.Split(drawn(m), "\n"))
 
-	rt.InstancesErr = fmt.Errorf("kitty went away\nand took its socket with it")
+	rt.InstancesErr = errors.New("kitty went away\nand took its socket with it")
 	m = survey(m)
 	if got := len(strings.Split(drawn(m), "\n")); got != height {
 		t.Errorf("the surface is %d lines with the error, %d without:\n%s", got, height, drawn(m))

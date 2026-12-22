@@ -215,14 +215,14 @@ func agentWait(out io.Writer, args []string, open func(context.Context, io.Write
 		return err
 	}
 	if len(pos) != 1 || *until == "" {
-		return fmt.Errorf("usage: revier agent wait <agent> --until <status> [--timeout <seconds>] [--json]")
+		return errors.New("usage: revier agent wait <agent> --until <status> [--timeout <seconds>] [--json]")
 	}
 	statuses, err := core.Until(*until)
 	if err != nil {
 		return err
 	}
 	if *timeout < 0 {
-		return fmt.Errorf("--timeout must not be negative")
+		return errors.New("--timeout must not be negative")
 	}
 	if math.IsNaN(*timeout) || *timeout >= time.Duration(math.MaxInt64).Seconds() {
 		return fmt.Errorf("--timeout %g is not a number of seconds revier can wait; 0 waits for good", *timeout)
@@ -293,7 +293,7 @@ func agentPrompt(out io.Writer, args []string, open func(context.Context, io.Wri
 		return err
 	}
 	if len(pos) != 2 {
-		return fmt.Errorf("usage: revier agent prompt <agent> [--] <text>")
+		return errors.New("usage: revier agent prompt <agent> [--] <text>")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), promptWait)
 	defer cancel()

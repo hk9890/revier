@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -93,7 +94,7 @@ var fnKey = regexp.MustCompile(`^f([1-9]|1[0-9]|2[0-4])$`)
 func ParseChord(s string) (Chord, error) {
 	raw := strings.TrimSpace(s)
 	if raw == "" {
-		return "", fmt.Errorf("empty key")
+		return "", errors.New("empty key")
 	}
 
 	var mods []string

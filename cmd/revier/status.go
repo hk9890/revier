@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 
@@ -16,7 +17,7 @@ func cmdStatus(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 	if len(pos) > 0 {
-		return fmt.Errorf("usage: revier status [-p <project>]")
+		return errors.New("usage: revier status [-p <project>]")
 	}
 	p, err := a.resolveProject(ctx, *project)
 	if err != nil {

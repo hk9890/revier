@@ -51,7 +51,7 @@ import (
 // An instance that fails is closed whole: left open, it would be matched.
 func (h *Host) Open(ctx context.Context, r revier.Realization) (revier.TargetRef, error) {
 	if r.Name == "" || !utf8.ValidString(r.Name) {
-		return revier.TargetRef{}, fmt.Errorf("hc: realization has no name to give the instance")
+		return revier.TargetRef{}, errors.New("hc: realization has no name to give the instance")
 	}
 	if err := keeps(r.Vars); err != nil {
 		return revier.TargetRef{}, err
