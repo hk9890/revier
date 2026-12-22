@@ -1,6 +1,9 @@
 package testenv_test
 
 import (
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/testenv"
@@ -36,5 +39,52 @@ func TestShortNamesDifferWhereTheirTestNamesDo(t *testing.T) {
 		if names[0] == names[1] {
 			t.Errorf("%q and %q are both named %q", pair[0], pair[1], names[0])
 		}
+	}
+}
+
+// After NoTools, a test's Tools are the only tools found, each beside the
+// others, and a Tool named again replaces the one before it.
+func TestToolsAfterNoToolsAreTheOnlyOnes(t *testing.T) {
+	testenv.NoTools(t)
+	testenv.Tool(t, "one", "exit 1")
+	first, err := exec.LookPath("one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testenv.Tool(t, "two", "exit 1")
+	testenv.Tool(t, "one", "exit 2")
+	second, err := exec.LookPath("one")
+	if err != nil || second == first {
+		t.Errorf("one = %q, %v; want the later Tool, not %q", second, err, first)
+	}
+	if _, err := exec.LookPath("two"); err != nil {
+		t.Error(err)
+	}
+	if path, err := exec.LookPath("sh"); err == nil {
+		t.Errorf("sh found at %s, want the Tools alone", path)
+	}
+}
+
+// A SocketDir is short however long the test's name is, so a socket path in it
+// stays within its 107 bytes, and it is gone once the test ends.
+func TestASocketDirIsShortWhateverTheTestsName(t *testing.T) {
+	var dir string
+	t.Run(strings.Repeat("a long name ", 12), func(t *testing.T) {
+		dir = testenv.SocketDir(t)
+		if name := strings.TrimPrefix(dir, os.TempDir()); len(name) > 60 {
+			t.Errorf("%s takes %d bytes under the temporary directory, want at most 60", name, len(name))
+		}
+	})
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("%s after the test: err = %v, want it removed", dir, err)
+	}
+}
+
+// Eventually asks again until the answer is yes, and then returns.
+func TestEventuallyAsksUntilItHolds(t *testing.T) {
+	asked := 0
+	testenv.Eventually(t, "the third answer", func() bool { asked++; return asked == 3 })
+	if asked != 3 {
+		t.Errorf("asked %d times, want 3", asked)
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -557,9 +558,7 @@ func TestDoctorSaysWhichViewShowsHc(t *testing.T) {
 		{false, "runtime hc is shown by no view"},
 	} {
 		kittyOnPath(t, c.display)
-		if err := os.WriteFile(filepath.Join(os.Getenv("PATH"), "herdr-core"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Tool(t, "herdr-core", "exit 1")
 		configRoot(t, "[hosts]\nruntime = [\"hc\"]\nwindow = [\"none\"]\n", map[string]string{"sound.toml": sound})
 		var out strings.Builder
 		if err := cmdDoctor(&out, nil); err != nil {

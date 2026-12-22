@@ -332,47 +332,7 @@ func popupRules(win revier.WindowController) revier.WindowRules {
 
 func newCore(rt revier.Runtime, view revier.View, win revier.WindowController) *core.Core {
 	all, status := probes()
-	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, SwitchPopup: switchPopup, PickPopup: pickPopup, FocusedPopup: focusedPopup, GoPopup: goPopup, Probes: all, StatusProbe: status, NewRemote: sshRemote}
-}
-
-// switchPopup tells the popup's surface to switch its list, over the socket
-// it listens on.
-func switchPopup(ctx context.Context) error {
-	path, err := popupswitch.Path()
-	if err != nil {
-		return err
-	}
-	return popupswitch.Switch(ctx, path)
-}
-
-// pickPopup tells the popup's surface what a press picked, over the socket
-// it listens on.
-func pickPopup(ctx context.Context, pick core.PopupPick) error {
-	path, err := popupswitch.Path()
-	if err != nil {
-		return err
-	}
-	return popupswitch.Pick(ctx, path, popupswitch.Press{Agent: pick.Agent, Project: string(pick.Project)})
-}
-
-// focusedPopup tells the popup's surface the project of the window the key
-// that raises it was pressed over, over the socket it listens on.
-func focusedPopup(ctx context.Context, project revier.ProjectName) error {
-	path, err := popupswitch.Path()
-	if err != nil {
-		return err
-	}
-	return popupswitch.Focused(ctx, path, string(project))
-}
-
-// goPopup tells the popup's surface to run a target for the row under its
-// cursor, over the socket it listens on.
-func goPopup(ctx context.Context, target revier.TargetName) error {
-	path, err := popupswitch.Path()
-	if err != nil {
-		return err
-	}
-	return popupswitch.Go(ctx, path, string(target))
+	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, PopupSurface: popupswitch.Surface{}, Probes: all, StatusProbe: status, NewRemote: sshRemote}
 }
 
 // servedProcesses lists what `revier agent exec` started here for a terminal

@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 
 	"github.com/hk9890/revier/internal/core"
@@ -45,16 +43,12 @@ func cmdShell(out io.Writer, args []string) error {
 		sub, args = args[0], args[1:]
 	}
 	switch sub {
-	case "", "help", "--help", "-h":
-		_, _ = fmt.Fprint(out, shellUsage)
-		return nil
 	case "new":
 		return cmdShellNew(out, args)
 	case "exec":
 		return cmdShellExec(args)
 	default:
-		fmt.Fprint(os.Stderr, shellUsage)
-		return fmt.Errorf("unknown shell command %q", sub)
+		return unknownSubcommand("shell", sub)
 	}
 }
 

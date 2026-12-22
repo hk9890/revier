@@ -34,14 +34,14 @@ func (p Project) isTab(i int) bool { return tabTarget(p.Targets[i]) }
 // tabTarget reports whether t is a tab inside another target.
 func tabTarget(t revier.Target) bool { return t.Runtime != nil && t.Runtime.Inside != "" }
 
-// tabsHost is the runtime that opens the tabs the realization lists, and nil
+// tabsHost is the runtime that opens the tabs the realization lists, and false
 // when it lists none. The config refuses tabs on any realization but the
 // runtime's, so the runtime opens them.
-func (c *Core) tabsHost(real revier.Realization) panelOpener {
+func (c *Core) tabsHost(real revier.Realization) (tabs, bool) {
 	if len(real.Tabs) == 0 {
-		return nil
+		return tabs{}, false
 	}
-	return tabs{c: c, launching: true}
+	return c.tabsOf(c.terminal(), true)
 }
 
 // opening is how a new instance of a target that lists its tabs comes up: the
@@ -189,7 +189,7 @@ func (o opening) first(real revier.Realization) revier.Realization {
 // rest opens every tab after the first in the instance, in order, and stops
 // at one that fails. It returns the tabs the instance now holds, the first
 // included, and the first panel of the active tab when that is one it opened.
-func (o opening) rest(ctx context.Context, opener panelOpener, ref revier.TargetRef) (opened []revier.TargetName, active revier.PanelID, err error) {
+func (o opening) rest(ctx context.Context, opener tabs, ref revier.TargetRef) (opened []revier.TargetName, active revier.PanelID, err error) {
 	opened = []revier.TargetName{o.tabs[0].Name}
 	for _, tab := range o.tabs[1:] {
 		panel, err := opener.OpenTab(ctx, ref, *tab.Runtime, o.vars(tab.Name))
@@ -208,7 +208,7 @@ func (o opening) rest(ctx context.Context, opener panelOpener, ref revier.Target
 // panel when OpenTab returned it. The tab that created the instance has only
 // the instance's ref, so the instance is listed once and the panel found
 // there.
-func (c *Core) focusActive(ctx context.Context, opener panelOpener, o opening, ref revier.TargetRef, panel revier.PanelID) error {
+func (c *Core) focusActive(ctx context.Context, opener tabs, o opening, ref revier.TargetRef, panel revier.PanelID) error {
 	if panel == "" {
 		snap, err := c.answered(ctx, ref.Host)
 		if err != nil {
@@ -245,11 +245,12 @@ func createdTab(in revier.Instance, name revier.TargetName) (revier.PanelID, boo
 }
 
 // tabHost is the runtime that opens the i-th target's tab.
-func (c *Core) tabHost(p Project, i int) (panelOpener, error) {
-	if c.Runtime == nil {
-		return nil, fmt.Errorf("%w: target %q is a tab, and no runtime is configured", ErrNoHost, p.Targets[i].Name)
+func (c *Core) tabHost(p Project, i int) (tabs, error) {
+	opener, ok := c.tabsOf(c.terminal(), false)
+	if !ok {
+		return tabs{}, fmt.Errorf("%w: target %q is a tab, and no runtime is configured", ErrNoHost, p.Targets[i].Name)
 	}
-	return tabs{c: c}, nil
+	return opener, nil
 }
 
 // container finds the instance the i-th target's tab lives in, and the tab
@@ -568,7 +569,7 @@ func inTab(resumes []Resume) []AgentOutcome {
 // goHomeFromTab is the second press on a tab. A home that holds the tab gets
 // its own tab back, on the panel last current in it; any other home is an
 // ordinary goTo.
-func (c *Core) goHomeFromTab(ctx context.Context, p Project, snap snapshot, in revier.Instance, bound Bindings, opener panelOpener) (Result, error) {
+func (c *Core) goHomeFromTab(ctx context.Context, p Project, snap snapshot, in revier.Instance, bound Bindings, opener tabs) (Result, error) {
 	home, _ := p.Home()
 	if c.holds(snap, p, home.Name, bound, in) {
 		if panel, ok := ownPanel(in); ok {
@@ -605,7 +606,7 @@ func (c *Core) tabView(snap snapshot, failed hostErrs, p Project, i int, bound B
 		tv.Reason = err.Error()
 		return tv, nil
 	}
-	if _, ok := c.opener(c.terminal()); !ok {
+	if _, ok := c.tabsOf(c.terminal(), false); !ok {
 		return tv, nil
 	}
 	// The runtime could not list: whether the tab is open is not known,

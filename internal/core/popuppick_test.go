@@ -1,7 +1,6 @@
 package core_test
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -9,6 +8,8 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -87,20 +88,14 @@ func TestAPickOpensOnTheProjectItNames(t *testing.T) {
 	}
 }
 
-// picks stands for the popup's socket: it records each pick it was told,
-// with the focuses the window host had made by then, and fails each with
-// err.
-type picks struct {
-	told    []core.PopupPick
-	focused []int
-	wm      *hosttest.Fake
-	err     error
-}
-
-func (p *picks) pickPopup(_ context.Context, pick core.PopupPick) error {
-	p.told = append(p.told, pick)
-	p.focused = append(p.focused, len(p.wm.Focuses))
-	return p.err
+// tellsBeforeTheRaise is a popup's surface that fails the test when it is told
+// a message after wm focused a window.
+func tellsBeforeTheRaise(t *testing.T, wm *hosttest.Fake) *hosttest.FakePopupSurface {
+	return &hosttest.FakePopupSurface{OnTell: func() {
+		if len(wm.Focuses) != 0 {
+			t.Errorf("the popup was told after the focuses %v, want before the raise", wm.Focuses)
+		}
+	}}
 }
 
 // A press that picks tells the open popup the pick before it raises it, so
@@ -116,19 +111,18 @@ func TestAPickReachesTheOpenPopupBeforeItsRaise(t *testing.T) {
 		if focusPopup {
 			wm.SetFocus(open)
 		}
-		sw := &switches{}
-		told := &picks{wm: wm}
-		c := &core.Core{Window: wm, SwitchPopup: sw.switchPopup, PickPopup: told.pickPopup}
+		surface := tellsBeforeTheRaise(t, wm)
+		c := &core.Core{Window: wm, PopupSurface: surface}
 
 		ref, err := c.PopupOn(t.Context(), pick, nil, popupArgv)
 		if err != nil || ref != open {
 			t.Fatalf("%s: PopupOn = %v, %v; want the open popup", name, ref, err)
 		}
-		if !slices.Equal(told.told, []core.PopupPick{pick}) || told.focused[0] != 0 {
-			t.Errorf("%s: told %v after %v focuses; want the pick once, before the raise", name, told.told, told.focused)
+		if !slices.Equal(surface.Told, []core.PopupMessage{pick}) {
+			t.Errorf("%s: told %v; want the pick once, and no switch", name, surface.Told)
 		}
-		if sw.calls != 0 || !slices.Equal(wm.Focuses, []revier.TargetRef{open}) || len(wm.Opened) != 0 {
-			t.Errorf("%s: switches = %d, focuses = %v, opened = %v; want the popup raised, no switch, none opened", name, sw.calls, wm.Focuses, wm.Opened)
+		if !slices.Equal(wm.Focuses, []revier.TargetRef{open}) || len(wm.Opened) != 0 {
+			t.Errorf("%s: focuses = %v, opened = %v; want the popup raised, none opened", name, wm.Focuses, wm.Opened)
 		}
 	}
 }
@@ -138,10 +132,10 @@ func TestAPickReachesTheOpenPopupBeforeItsRaise(t *testing.T) {
 func TestAPickNoSurfaceTookStillRaisesAndFails(t *testing.T) {
 	wm := hosttest.New("wm")
 	open := wm.Add("revier", core.PopupClass)
-	refused := &picks{wm: wm, err: errors.New("popup switch: connection refused")}
+	refused := &hosttest.FakePopupSurface{Err: errors.New("popup switch: connection refused")}
 	for name, c := range map[string]*core.Core{
-		"no pick wired":         {Window: wm},
-		"no surface listens on": {Window: wm, PickPopup: refused.pickPopup},
+		"no surface wired":      {Window: wm},
+		"no surface listens on": {Window: wm, PopupSurface: refused},
 	} {
 		wm.Focuses = nil
 		ref, err := c.PopupOn(t.Context(), core.PopupPick{Project: "revier"}, nil, popupArgv)
@@ -156,63 +150,57 @@ func TestAPickNoSurfaceTookStillRaisesAndFails(t *testing.T) {
 func TestAPickWithNoPopupOpenLaunchesIt(t *testing.T) {
 	wm := hosttest.New("wm")
 	wm.Workarea = 5120
-	told := &picks{wm: wm}
-	c := &core.Core{Window: wm, PickPopup: told.pickPopup}
+	surface := &hosttest.FakePopupSurface{}
+	c := &core.Core{Window: wm, PopupSurface: surface}
 	if _, err := c.PopupOn(t.Context(), core.PopupPick{Agent: "57a21de0"}, nil, popupArgv); err != nil {
 		t.Fatalf("PopupOn: %v", err)
 	}
-	if len(wm.Opened) != 1 || len(told.told) != 0 {
-		t.Errorf("opened = %v, told = %v; want one launch and no socket told", wm.Opened, told.told)
+	if len(wm.Opened) != 1 || len(surface.Told) != 0 {
+		t.Errorf("opened = %v, told = %v; want one launch and no socket told", wm.Opened, surface.Told)
 	}
-}
-
-// focusedTold stands for the popup's socket: it records each project the
-// popup was told to open on, with the focuses the window host had made by
-// then.
-type focusedTold struct {
-	told    []revier.ProjectName
-	focused []int
-	wm      *hosttest.Fake
-}
-
-func (f *focusedTold) focusedPopup(_ context.Context, project revier.ProjectName) error {
-	f.told = append(f.told, project)
-	f.focused = append(f.focused, len(f.wm.Focuses))
-	return nil
 }
 
 // A press that raises the hidden popup tells it, before the raise, the
 // project of the window the key was pressed over, so the popup opens on it
-// as a launch does. A popup on the screen keeps the user's cursor, a press
+// as a launch does: also over a window that no rule matches and a binding or
+// an attachment holds. A popup on the screen keeps the user's cursor, a press
 // that picks opens on its pick, and a window of no project tells nothing.
 func TestARaiseOfTheHiddenPopupTellsItTheFocusedWindowsProject(t *testing.T) {
 	projects := []core.Project{prepared(t, project())}
+	none := func(revier.TargetRef) state.State { return state.State{} }
+	bound := func(w revier.TargetRef) state.State {
+		return state.State{Bound: map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"revier": {"editor": w}}}
+	}
+	attached := func(w revier.TargetRef) state.State {
+		return state.State{Attached: map[revier.ProjectName][]revier.TargetRef{"revier": {w}}}
+	}
 	for _, c := range []struct {
 		name      string
 		minimized bool
 		class     string
+		holds     func(revier.TargetRef) state.State
 		pick      core.PopupPick
-		want      []revier.ProjectName
+		want      []core.PopupMessage
 	}{
-		{"hidden, over the editor", true, "code", core.PopupPick{}, []revier.ProjectName{"revier"}},
-		{"on the screen", false, "code", core.PopupPick{}, nil},
-		{"over a window of no project", true, "firefox", core.PopupPick{}, nil},
-		{"a pick", true, "code", core.PopupPick{Project: "revier"}, nil},
+		{"hidden, over the editor", true, "code", none, core.PopupPick{}, []core.PopupMessage{core.PopupFocused{Project: "revier"}}},
+		{"over a bound window no rule matches", true, "firefox", bound, core.PopupPick{}, []core.PopupMessage{core.PopupFocused{Project: "revier"}}},
+		{"over an attached window no rule matches", true, "firefox", attached, core.PopupPick{}, []core.PopupMessage{core.PopupFocused{Project: "revier"}}},
+		{"on the screen", false, "code", none, core.PopupPick{}, nil},
+		{"over a window of no project", true, "firefox", none, core.PopupPick{}, nil},
+		{"a pick", true, "code", none, core.PopupPick{Project: "revier"}, []core.PopupMessage{core.PopupPick{Project: "revier"}}},
 	} {
 		wm := hosttest.New("wm")
 		open := wm.AddInstance(revier.Instance{Title: "revier", Class: core.PopupClass, Minimized: c.minimized})
-		wm.SetFocus(wm.Add("main.go", c.class))
-		told := &focusedTold{wm: wm}
-		cc := &core.Core{Window: wm, FocusedPopup: told.focusedPopup, PickPopup: (&picks{wm: wm}).pickPopup}
+		over := wm.Add("main.go", c.class)
+		wm.SetFocus(over)
+		surface := tellsBeforeTheRaise(t, wm)
+		cc := &core.Core{Window: wm, Ledger: &hosttest.FakeLedger{Stored: c.holds(over)}, PopupSurface: surface}
 
 		if ref, err := cc.PopupOn(t.Context(), c.pick, projects, popupArgv); err != nil || ref != open {
 			t.Fatalf("%s: PopupOn = %v, %v; want the open popup", c.name, ref, err)
 		}
-		if !slices.Equal(told.told, c.want) {
-			t.Errorf("%s: told %v, want %v", c.name, told.told, c.want)
-		}
-		if len(told.focused) > 0 && told.focused[0] != 0 {
-			t.Errorf("%s: told after %d focuses, want before the raise", c.name, told.focused[0])
+		if !slices.Equal(surface.Told, c.want) {
+			t.Errorf("%s: told %v, want %v", c.name, surface.Told, c.want)
 		}
 	}
 }
@@ -239,15 +227,68 @@ func TestATargetKeyOverThePopupIsThePopups(t *testing.T) {
 
 // GoInPopup tells the popup the target, and fails with no socket to tell.
 func TestGoInPopupTellsThePopupTheTarget(t *testing.T) {
-	var told []revier.TargetName
-	c := &core.Core{GoPopup: func(_ context.Context, target revier.TargetName) error {
-		told = append(told, target)
-		return nil
-	}}
-	if err := c.GoInPopup(t.Context(), "editor"); err != nil || !slices.Equal(told, []revier.TargetName{"editor"}) {
-		t.Errorf("GoInPopup = %v, told %v; want editor told", err, told)
+	surface := &hosttest.FakePopupSurface{}
+	c := &core.Core{PopupSurface: surface}
+	if err := c.GoInPopup(t.Context(), "editor"); err != nil || !slices.Equal(surface.Told, []core.PopupMessage{core.PopupGo{Target: "editor"}}) {
+		t.Errorf("GoInPopup = %v, told %v; want editor told", err, surface.Told)
 	}
 	if err := (&core.Core{}).GoInPopup(t.Context(), "editor"); !errors.Is(err, core.ErrNoPopupSocket) {
 		t.Errorf("GoInPopup with no socket = %v, want ErrNoPopupSocket", err)
+	}
+}
+
+// A popup that cannot be told fails a press that has only the popup to carry
+// it out, a pick or a go, and leaves any other press the raise it was. A
+// surface that does not answer is on the log for every message; with none
+// wired, a press that goes on writes nothing.
+func TestAnUnreachablePopupFailsOnlyAPickAndAGo(t *testing.T) {
+	projects := []core.Project{prepared(t, project())}
+	press := func(minimized bool, pick core.PopupPick) func(*testing.T, *core.Core) error {
+		return func(t *testing.T, c *core.Core) error {
+			wm := hosttest.New("wm")
+			open := wm.AddInstance(revier.Instance{Title: "revier", Class: core.PopupClass, Minimized: minimized})
+			wm.SetFocus(open)
+			if minimized {
+				wm.SetFocus(wm.Add("main.go", "code"))
+			}
+			c.Window = wm
+			ref, err := c.PopupOn(t.Context(), pick, projects, popupArgv)
+			if ref != open || !slices.Equal(wm.Focuses, []revier.TargetRef{open}) {
+				t.Errorf("PopupOn = %v, focuses %v; want the popup raised", ref, wm.Focuses)
+			}
+			return err
+		}
+	}
+	for name, tc := range map[string]struct {
+		press func(*testing.T, *core.Core) error
+		msg   string
+		fails bool
+	}{
+		"the switch":          {press(false, core.PopupPick{}), "popup: switch", false},
+		"the focused project": {press(true, core.PopupPick{}), "popup: tell the focused project", false},
+		"a pick":              {press(false, core.PopupPick{Project: "revier"}), "popup: pick", true},
+		"a go":                {func(t *testing.T, c *core.Core) error { return c.GoInPopup(t.Context(), "editor") }, "popup: go", true},
+	} {
+		refused := errors.New("popup switch: connection refused")
+		for wired, c := range map[string]*core.Core{"no surface wired": {}, "none listens": {PopupSurface: &hosttest.FakePopupSurface{Err: refused}}} {
+			t.Run(name+", "+wired, func(t *testing.T) {
+				logged := testenv.CaptureLog(t)
+				want := core.ErrNoPopupSocket
+				if wired == "none listens" {
+					want = refused
+				}
+				if err := tc.press(t, c); errors.Is(err, want) != tc.fails || (err != nil) != tc.fails {
+					t.Errorf("err = %v, want the press to fail with %q: %v", err, want, tc.fails)
+				}
+				level := "WARN"
+				if tc.fails {
+					level = "ERROR"
+				}
+				line := `"level":"` + level + `","msg":"` + tc.msg + `"`
+				if says := strings.Contains(logged.String(), line); says != (tc.fails || want == refused) {
+					t.Errorf("logged %s: %v, want %v:\n%s", line, says, !says, logged.String())
+				}
+			})
+		}
 	}
 }

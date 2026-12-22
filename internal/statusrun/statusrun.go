@@ -23,6 +23,13 @@ const (
 	Timeout = 5 * time.Second
 )
 
+// The levels a surface colours. Any other level, an empty one included, is a
+// normal one.
+const (
+	LevelWarning  = "warning"
+	LevelCritical = "critical"
+)
+
 // Segment is one piece of a status, coloured by its own level: the 5-hour
 // window red beside a 7-day window that is not. It carries a level and no
 // colour, so the surface that draws it stays in charge of colour. An empty

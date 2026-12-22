@@ -7,7 +7,9 @@
 package userunit
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -16,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/hk9890/revier/internal/procgroup"
 )
 
 // Unit is a service of the user's service manager.
@@ -34,7 +38,8 @@ type Unit struct {
 // already, or is starting, is one another process made, and no error: a
 // forking unit is starting until its program has forked. Where there is no
 // systemd-run, or it cannot start u, Start calls detached, which starts the
-// program apart from the service manager.
+// program apart from the service manager. Where revier ends before the manager
+// says whether u runs, Start starts nothing more and returns procgroup's error.
 //
 // The unit runs on when the kernel's OOM killer ends one of its processes:
 // the service manager's default stops the whole unit, and with the workspace
@@ -57,24 +62,40 @@ func Start(ctx context.Context, u Unit, argv []string, detached func(context.Con
 		args = append(args, "--setenv="+e)
 	}
 	err = Run(ctx, run, append(append(args, "--"), argv...)...)
-	if err == nil || running(ctx, u.Name) {
+	if err == nil {
 		return nil
+	}
+	if on, ending := running(ctx, u.Name); on || ending != nil {
+		return ending
 	}
 	slog.Warn("the service manager did not start the unit; starting it detached", "unit", u.Name, "err", err)
 	return detached(ctx)
 }
 
 // running reports whether the service manager runs the unit name, or is
-// starting it.
-func running(ctx context.Context, name string) bool {
+// starting it. Its error is that revier ended the question unanswered.
+func running(ctx context.Context, name string) (bool, error) {
 	// is-active exits non-zero for a unit that is starting, and prints its
 	// state whatever it exits with.
-	out, _ := exec.CommandContext(ctx, "systemctl", "--user", "is-active", name).Output()
-	switch strings.TrimSpace(string(out)) {
-	case "active", "activating", "reloading":
-		return true
+	state, err := query(ctx, "systemctl", "--user", "is-active", name)
+	if errors.Is(err, procgroup.ErrKilled) || errors.Is(err, procgroup.ErrEnded) {
+		return false, err
 	}
-	return false
+	switch state {
+	case "active", "activating", "reloading":
+		return true, nil
+	}
+	return false, nil
+}
+
+// query runs a command that starts nothing and returns what it printed, also
+// beside the error of one that exits non-zero.
+func query(ctx context.Context, name string, args ...string) (string, error) {
+	var out bytes.Buffer
+	c := procgroup.CommandContext(ctx, name, args...)
+	c.Stdout = &out
+	err := procgroup.Run(c)
+	return strings.TrimSpace(out.String()), err
 }
 
 // Outlives reports whether a unit Start starts outlives the user's last
@@ -86,14 +107,14 @@ func Outlives(ctx context.Context) (lingers, known bool) {
 	if _, err := exec.LookPath("systemd-run"); err != nil {
 		return false, false
 	}
-	if exec.CommandContext(ctx, "systemctl", "--user", "--quiet", "show-environment").Run() != nil {
+	if _, err := query(ctx, "systemctl", "--user", "--quiet", "show-environment"); err != nil {
 		return false, false
 	}
-	out, err := exec.CommandContext(ctx, "loginctl", "show-user", strconv.Itoa(os.Getuid()), "--property=Linger", "--value").Output()
+	linger, err := query(ctx, "loginctl", "show-user", strconv.Itoa(os.Getuid()), "--property=Linger", "--value")
 	if err != nil {
 		return false, false
 	}
-	switch strings.TrimSpace(string(out)) {
+	switch linger {
 	case "yes":
 		return true, true
 	case "no":
@@ -105,7 +126,8 @@ func Outlives(ctx context.Context) (lingers, known bool) {
 // Run runs a command that starts a program, with no terminal to read or write,
 // in a process group of its own: the ctrl+c a terminal sends to revier's group
 // cancels a shutdown or a restore after its step, and must not end the step's
-// command with it.
+// command with it. It does not go through procgroup, whose commands end with
+// revier: what this one starts outlives it.
 func Run(ctx context.Context, name string, args ...string) error {
 	c := exec.CommandContext(ctx, name, args...)
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

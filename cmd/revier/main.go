@@ -538,6 +538,12 @@ func unknownCommand(cmd string) error {
 	return fmt.Errorf("unknown command %q; revier help lists the commands", cmd)
 }
 
+// unknownSubcommand is unknownCommand for a command of a family. The revier
+// that asked over ssh reads its first words (internal/adapter/ssh).
+func unknownSubcommand(family, sub string) error {
+	return fmt.Errorf("unknown %s command %q; revier help %s lists the commands", family, sub, family)
+}
+
 // printHelp is `revier help`: the index, or with a command the usage that
 // command's --help prints.
 func printHelp(out io.Writer, args []string) error {
@@ -607,13 +613,13 @@ func usageEntries(text string, keep func(line string) bool) string {
 // anywhere before `--`, which is what the flag parser reads it as. A first
 // argument of help counts only where nothing names a project, a target or an
 // action: in a family, and in link, whose first argument is a host. Given
-// nothing, session, setup and each answer with their usage too, as agent and
-// shell answer it themselves: none of them does anything with no
-// subcommand. events and state given nothing run.
+// nothing, agent, shell, session, setup and each answer with their usage too:
+// none of them does anything with no subcommand. events and state given
+// nothing run.
 func asksHelp(cmd string, args []string) bool {
 	_, family := familyUsage[cmd]
 	if len(args) == 0 {
-		return cmd == "session" || cmd == "setup" || cmd == "each"
+		return cmd == "agent" || cmd == "shell" || cmd == "session" || cmd == "setup" || cmd == "each"
 	}
 	if args[0] == "help" && (family || cmd == "link") {
 		return true

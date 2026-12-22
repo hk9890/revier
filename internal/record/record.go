@@ -47,6 +47,9 @@ const (
 // A change made meanwhile carries the time of the next survey of its scope
 // after the raise. With no other surface surveying the scope, a replay calls
 // it stale in between.
+//
+// Each line carries machine when its scope is a linked host. The fields a kind
+// names are left out when they are empty.
 const (
 	// KindSnapshot is a whole survey of one scope, Machine, in Seen: at the
 	// first survey a surface makes of it, the first of a day, and one that
@@ -54,64 +57,159 @@ const (
 	// makes, with Saved. A last-seen save, and a save that failed, write none.
 	// Every other kind of this block but KindSurvey is one change since the
 	// surface's last survey of the scope.
-	KindSnapshot       = "snapshot"
+	KindSnapshot = "snapshot"
+	// KindInstanceOpened is an instance a host of this machine lists that the
+	// last survey did not have, with host, ref and title. KindInstanceClosed
+	// is one that is gone, with the same fields as last seen.
 	KindInstanceOpened = "instance opened"
 	KindInstanceClosed = "instance closed"
-	KindTargetOpened   = "target opened"
-	KindTargetClosed   = "target closed"
-	KindAgentOpened    = "agent opened"
-	KindAgentClosed    = "agent closed"
+	// KindTargetOpened is a target now open on an instance of this machine, or
+	// an instance now attached to a project by hand, which has no target. It
+	// carries project, target, host, ref and, each when true, attached, tab
+	// and window, as Target says. KindTargetClosed is one that is gone, with
+	// the same fields as last seen. A target with one field changed, such as
+	// its ref, is an opened line and a closed line.
+	KindTargetOpened = "target opened"
+	KindTargetClosed = "target closed"
+	// KindAgentOpened is an agent in a panel that held none, with project,
+	// host, ref, panel, harness, session, dir and agent, the named agent. An
+	// agent of a linked host carries no agent. KindAgentClosed is one that is
+	// gone, with the same fields as last seen.
+	KindAgentOpened = "agent opened"
+	KindAgentClosed = "agent closed"
 	// KindAgentSession is an agent in the same panel whose harness,
-	// conversation, directory or named agent changed. It is not the event
-	// file's "agent session".
+	// conversation, directory or named agent changed, with the fields of
+	// KindAgentOpened as they are now. It is not the event file's "agent
+	// session".
 	KindAgentSession = "agent session"
 	// KindHostUnreachable is a host of the scope that stopped listing (host),
 	// a linked host that stopped answering, or a link it stopped answering
-	// for (project), with err; KindHostBack is one that answers again. Until
-	// then a replay keeps what was last seen of it, marked unknown (carry).
+	// for (project), with err; KindHostBack is one that answers again, with
+	// the same host or project. Until then a replay keeps what was last seen
+	// of it, marked unknown (carry).
 	KindHostUnreachable = "host unreachable"
 	KindHostBack        = "host back"
 	// KindSurvey is a survey that saw no change, written once a scope went a
 	// Beat, five minutes, with no line. A replay calls a scope with no line
-	// for Stale, six minutes, unknown.
+	// for Stale, six minutes, unknown. It has no fields of its own.
 	KindSurvey = "survey"
 )
 
 // The kinds an operation writes, as "did" lines, each with err when it
-// failed.
+// failed. The fields a kind names are left out when they are empty.
 const (
-	KindGo       = "go"
-	KindGoAgent  = "go agent"
+	// KindGo is one press of a target, with the time of the press and project,
+	// target, host, ref and launched. target is where the press landed: the
+	// tab it made current, the home it went back to, or the target pressed when
+	// it failed before it found one. host and ref are empty when the window of
+	// a launch is not up yet, and for a run of a command target, whose window
+	// is in KindRan. launched is true when the press started the target. No
+	// step of a restore writes one, nor does its return home.
+	KindGo = "go"
+	// KindGoAgent is a focus of an agent's panel, with project, host, ref,
+	// panel, harness and session. An agent that no panel here shows, and one of
+	// a link whose workspace is still coming up, are refused or held back
+	// before it and write none.
+	KindGoAgent = "go agent"
+	// KindAgentNew is an agent tab opened in a workspace, or one that failed to
+	// open, with project, target, the workspace's, and panel, the new agent's,
+	// empty when no tab opened. harness, agent, the named agent, and dir are
+	// what the caller asked for. session is the conversation the agent
+	// resumed. A request refused before the tab is tried, such as a directory
+	// that is not there, writes none.
 	KindAgentNew = "agent new"
+	// KindShellNew is a shell tab opened in a workspace, or one that failed to
+	// open, with project, target, the workspace's, and dir, the directory the
+	// caller asked for. A request refused before the tab is tried, such as one
+	// in a target that takes no tab, writes none.
 	KindShellNew = "shell new"
-	KindAction   = "action"
-	KindAttach   = "attach"
-	KindClone    = "clone"
+	// KindAction is an action that ended, with project, action, its name, and
+	// machine, the linked host it ran on. One refused before it started
+	// writes none.
+	KindAction = "action"
+	// KindAttach is a run of `revier attach`, with project, and host and ref of
+	// the window that had the focus. One that failed carries what it had found
+	// by then. What it attached is in KindAttached lines.
+	KindAttach = "attach"
+	// KindClone is a clone of a project's repository that git ended, or one
+	// refused before git ran, with project and dir, the project's directory. A
+	// directory that is there already writes none.
+	KindClone = "clone"
 	// KindCloneCancelled is a clone its caller, or revier's end, cancelled
 	// before git was done, with project and dir, and no err: it did not fail, and git
 	// removed what it had cloned. A clone git was done with before the
 	// cancel is a KindClone.
-	KindCloneCancelled  = "clone cancelled"
-	KindClose           = "close"
-	KindShutdown        = "shutdown"
+	KindCloneCancelled = "clone cancelled"
+	// KindClose is one step of a close - of everything, of a project or of an
+	// agent - whose host was asked to close it, with project, target, host, ref
+	// and panel. target is empty for an attached window and for an agent.
+	// panel is set when panels close and not the instance: the agent's, or one
+	// of the tab. err is the host's; an instance that stayed open after the
+	// close carries none. A step left open without a close writes none.
+	KindClose = "close"
+	// KindShutdown is the end of a close, of an agent or a project as well as
+	// of everything, with counts: the steps closed, open and failed. open also
+	// counts what the check after the close reported: an instance left open
+	// that no step named, or a host it could not check for one. A close that
+	// was refused, or whose save failed, writes none.
+	KindShutdown = "shutdown"
+	// KindShutdownRefused is a close refused because an agent it would end
+	// works or waits for an answer, with counts: steps, those of the plan, and
+	// busy, those with such an agent. Nothing closed, and it carries no err.
 	KindShutdownRefused = "shutdown refused"
-	KindRestoreStep     = "restore step"
+	// KindRestoreStep is one launch of a restore, with project, target, host,
+	// ref and agents, what came of each agent the session recorded there
+	// (Outcome). host and ref are empty when its window is not up yet. A step
+	// that launches nothing writes none, nor does the return home.
+	KindRestoreStep = "restore step"
+	// KindSessionRestored is the end of a restore, a cancelled one included,
+	// with saved, the session's id, reason, why that session was saved,
+	// projects, what it holds, and counts: the launches opened, pending and
+	// failed, and cancelled, the steps a cancel left unwalked. err is why it
+	// could not return to the project the session was left on; the err of a
+	// launch is in its KindRestoreStep.
 	KindSessionRestored = "session restored"
-	KindSessionSaved    = "session saved"
-	KindProjectCreated  = "project created"
-	KindProjectLinked   = "project linked"
-	KindProjectRenamed  = "project renamed"
-	KindProjectDeleted  = "project deleted"
+	// KindSessionSaved is a save of a session, with saved, its id, reason, why
+	// it was saved, projects, what it holds, and counts: the projects, targets
+	// and conversations it holds, and what it could not record: unnamed, the
+	// agents with no conversation id, in_tab, the agents in a tab target, and
+	// attached, the instances attached by hand. Those three are 0 for the save
+	// of what a surface last saw. One that failed carries reason and err
+	// alone. A close that finds the newest save holds the same writes none.
+	KindSessionSaved = "session saved"
+	// KindProjectCreated is a project file written for a directory, or one
+	// refused, with project and dir, the project's directory.
+	KindProjectCreated = "project created"
+	// KindProjectLinked is a link written to a project of a linked host, or one
+	// refused, with project, the link's name here, and machine, the host.
+	KindProjectLinked = "project linked"
+	// KindProjectRenamed is a project renamed, or one refused, with project,
+	// the new name, and from, the old one.
+	KindProjectRenamed = "project renamed"
+	// KindProjectDeleted is a project file removed, with project and dir. dir
+	// is the path of that file, not the project's directory.
+	KindProjectDeleted = "project deleted"
 	// KindProjectSelected is a change of the current project, with project
 	// and from, the one before. A write records it whenever the current
 	// project differs from the one the state file held: a press, a run of a
 	// command target, a tab opened with the focus, a focus of an agent, a
 	// restore, or a rename or delete of the current project sets it.
 	KindProjectSelected = "project selected"
-	KindBound           = "bound"
-	KindUnbound         = "unbound"
-	KindAttached        = "attached"
-	KindDetached        = "detached"
+	// KindBound is a target bound to an instance by a write of the state file,
+	// with project, target, host and ref: a press or a restore landed on it, or
+	// a survey found the window of a launch. KindUnbound is a binding a write
+	// took away, with the same fields: a survey found the instance gone, or the
+	// project was deleted. A target bound to another instance, and a rename of
+	// the project, write an unbound line and a bound line.
+	KindBound   = "bound"
+	KindUnbound = "unbound"
+	// KindAttached is an instance attached to a project by a write of the
+	// state file, with project, host and ref: `revier attach` attached it, or a
+	// survey claimed it for an action. KindDetached is an attachment a write
+	// took away, with the same fields: a survey found the instance gone, or the
+	// project was deleted. A rename of the project writes both.
+	KindAttached = "attached"
+	KindDetached = "detached"
 	// KindRan is a run of a command target that moved the focus, with
 	// project, target, and the host and ref the focus moved to. A write
 	// records it only when it differs from the run the state file held. It

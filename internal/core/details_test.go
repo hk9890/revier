@@ -62,7 +62,9 @@ func TestDetailsAreWhatEachAgentSaidAndAskNoHost(t *testing.T) {
 // A detail is display: a probe that cannot say, and one that fails, leave it
 // empty, and neither is an error to the caller.
 func TestDetailsAreEmptyWhenTheProbeCannotSay(t *testing.T) {
-	failing := hosttest.NewDetailedProbe("claude", "claude")
+	// The log remembers a failing line per probe name for the whole test
+	// binary, so the probe that stays broken has a name of its own.
+	failing := hosttest.NewDetailedProbe("failing", "claude")
 	failing.DetailErr = errors.New("transcript format changed")
 	for name, probe := range map[string]revier.AgentProbe{
 		"a probe with no Detail": &hosttest.FakeProbe{Harness: "claude", Marker: "claude"},
@@ -83,13 +85,14 @@ func TestDetailsAreEmptyWhenTheProbeCannotSay(t *testing.T) {
 // listingProbe reads each detail through one shared source. With slow set, the
 // source outlasts the read's ctx: the first read is killed at the deadline, and
 // every later one fails at once, each with an error that wraps the ctx's. With
-// late set, the first read waits for the deadline and then answers. The panel
-// named broken fails for a cause of its own.
+// late set, the first read waits for the deadline and then answers. With gone
+// set, the source fails, and every read with it. The panel named broken fails
+// for a cause of its own.
 type listingProbe struct {
 	*hosttest.FakeDetailedProbe
-	slow, late bool
-	broken     revier.PanelID
-	asked      int
+	slow, late, gone bool
+	broken           revier.PanelID
+	asked            int
 }
 
 func (p *listingProbe) Detail(ctx context.Context, panel revier.Panel) (revier.AgentDetail, error) {
@@ -101,6 +104,8 @@ func (p *listingProbe) Detail(ctx context.Context, panel revier.Panel) (revier.A
 		}
 	}
 	switch {
+	case p.gone:
+		return revier.AgentDetail{}, errors.New("claude agents --json: exit status 1")
 	case p.slow:
 		return revier.AgentDetail{}, fmt.Errorf("claude agents --json: %w", ctx.Err())
 	case panel.ID == p.broken:
@@ -158,6 +163,33 @@ func TestDetailsCutByTheirDeadlineLogItOncePerProbe(t *testing.T) {
 	}
 	if n := strings.Count(logged.String(), `"msg":"detail: recovered","probe":"claude","read":4,"failed":0,"unread":0`); n != 1 {
 		t.Errorf("a walk that read the probe in time wrote %d recovered lines for it, want one:\n%s", n, logged.String())
+	}
+}
+
+// A failure of the probe's shared source fails every read with one err: it is
+// one WARN for the probe, not one per agent, as a survey's is, and the walk is
+// complete, since each agent was asked. The next walk that reads the probe
+// writes one recovered line for it, and none per agent.
+func TestDetailsLogAFailureEveryReadSharesOncePerProbe(t *testing.T) {
+	logged := testenv.CaptureLog(t)
+	probe := &listingProbe{FakeDetailedProbe: hosttest.NewDetailedProbe("goneprobe", "claude"), gone: true}
+	saidBy(probe, 4)
+	c, _, agents := detailWorld(t, probe, 4)
+
+	if _, complete := c.Details(t.Context(), agents); !complete {
+		t.Error("a walk that asked every agent says it is not complete")
+	}
+	c.Details(t.Context(), agents)
+	if n := strings.Count(logged.String(), `"msg":"detail`); n != 1 ||
+		!strings.Contains(logged.String(), `"level":"WARN","msg":"detail","probe":"goneprobe","read":0,"failed":4,"unread":0,"cut":"","err":"claude agents --json: exit status 1"`) {
+		t.Errorf("two walks whose every read failed logged %d detail lines, want one WARN for the probe:\n%s", n, logged.String())
+	}
+
+	probe.gone = false
+	c.Details(t.Context(), agents)
+	if n := strings.Count(logged.String(), `"msg":"detail: recovered"`); n != 1 ||
+		!strings.Contains(logged.String(), `"msg":"detail: recovered","probe":"goneprobe","read":4,"failed":0,"unread":0`) {
+		t.Errorf("a walk that read the probe wrote %d recovered lines, want one for the probe:\n%s", n, logged.String())
 	}
 }
 

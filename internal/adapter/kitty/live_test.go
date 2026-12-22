@@ -12,36 +12,39 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// kitten runs in a process group of its own, so the ctrl+c a terminal sends
-// to revier's group, which cancels a shutdown or a restore after its step,
-// does not end the call that step makes.
+// kitten runs in a process group of its own.
 func TestKittenRunsInAProcessGroupOfItsOwn(t *testing.T) {
-	bin := t.TempDir()
-	file := filepath.Join(bin, "pgrp")
-	script := "#!/bin/sh\ncut -d' ' -f5 /proc/$$/stat > '" + file + "'\necho '[]'\n"
-	if err := os.WriteFile(filepath.Join(bin, "kitten"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	h := &kitty.Host{}
 	h.SetSockets(func() []string { return []string{"unix:/nonexistent/kitty"} })
 
-	_, _ = h.Instances(context.Background())
-	b, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatalf("kitten never ran: %v", err)
+	testenv.OwnGroup(t, "kitten", func() { _, _ = h.Instances(context.Background()) })
+}
+
+// A kitten whose child holds its output ends with its context, and the child
+// with it: a survey runs kitten on every refresh, and one that hangs must not
+// hold it.
+func TestAKittenWhoseChildHoldsItsOutputEndsWithItsContext(t *testing.T) {
+	testenv.Tool(t, "kitten", "sleep 5 &\nsleep 5")
+	h := &kitty.Host{}
+	h.SetSockets(func() []string { return []string{"unix:/run/user/1000/revier-kitty-4001"} })
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	if _, err := h.Instances(ctx); err == nil {
+		t.Error("Instances = nil, want the kitten that hangs reported")
 	}
-	if pgrp, _ := strconv.Atoi(strings.TrimSpace(string(b))); pgrp == 0 || pgrp == syscall.Getpgrp() {
-		t.Errorf("kitten's process group = %d, want one other than revier's (%d)", pgrp, syscall.Getpgrp())
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("Instances took %v, want it over soon after its context", took)
 	}
 }
 
@@ -53,7 +56,7 @@ func TestKittenRunsInAProcessGroupOfItsOwn(t *testing.T) {
 // systemd-run and systemctl record how they were called, and exit as the case
 // says.
 func TestTheWorkspaceKittyStartsThroughTheServiceManager(t *testing.T) {
-	const service = "systemd-run --user --quiet --collect --unit=revier-kitty --property=OOMPolicy=continue -- %s/kitty --listen-on unix:/s"
+	const service = "systemd-run --user --quiet --collect --unit=revier-kitty --property=OOMPolicy=continue -- %s --listen-on unix:/s"
 	const active = "systemctl --user is-active revier-kitty"
 	const detached = "kitty --detach --listen-on unix:/s"
 	for _, tc := range []struct {
@@ -68,23 +71,24 @@ func TestTheWorkspaceKittyStartsThroughTheServiceManager(t *testing.T) {
 		{"no service manager", "1", "", []string{service, active, detached}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			bin, out := t.TempDir(), filepath.Join(t.TempDir(), "argv")
+			out := filepath.Join(t.TempDir(), "argv")
+			testenv.NoTools(t)
 			record := func(name, status, says string) {
-				script := "#!/bin/sh\necho " + name + " \"$@\" >> '" + out + "'\necho '" + says + "'\nexit " + status + "\n"
-				if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
-					t.Fatal(err)
-				}
+				testenv.Tool(t, name, "echo "+name+" \"$@\" >> '"+out+"'\necho '"+says+"'\nexit "+status)
 			}
 			status := "3"
 			if tc.state == "active" {
 				status = "0"
 			}
 			record("kitty", "0", "")
+			program, err := exec.LookPath("kitty")
+			if err != nil {
+				t.Fatal(err)
+			}
 			record("systemctl", status, tc.state)
 			if tc.systemdRun != "" {
 				record("systemd-run", tc.systemdRun, "")
 			}
-			t.Setenv("PATH", bin)
 
 			if err := (&kitty.Host{}).StartProcess(context.Background(), "--listen-on", "unix:/s"); err != nil {
 				t.Fatalf("StartProcess: %v", err)
@@ -96,7 +100,7 @@ func TestTheWorkspaceKittyStartsThroughTheServiceManager(t *testing.T) {
 			var want []string
 			for _, w := range tc.want {
 				if strings.Contains(w, "%s") {
-					w = fmt.Sprintf(w, bin)
+					w = fmt.Sprintf(w, program)
 				}
 				want = append(want, w)
 			}
@@ -104,34 +108,6 @@ func TestTheWorkspaceKittyStartsThroughTheServiceManager(t *testing.T) {
 				t.Errorf("ran %q, want %q", got, want)
 			}
 		})
-	}
-}
-
-// kitty is usable where kitty and kitten are installed: Open starts the
-// workspace kitty itself, so a running kitty whose socket does not answer, as
-// one that asks a password, does not make revier fall back to another
-// runtime, and Probe asks no socket. Without kitty there is nothing to start.
-func TestKittyIsUsableWhereKittyAndKittenAreInstalled(t *testing.T) {
-	bin, asked := t.TempDir(), filepath.Join(t.TempDir(), "asked")
-	write := func(name, script string) {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("kitten", "echo \"$@\" >> '"+asked+"'\nexit 1\n")
-	t.Setenv("PATH", bin)
-	h := &kitty.Host{}
-	h.SetSockets(func() []string { return []string{"unix:/run/user/1000/kitty-4001"} })
-
-	if err := h.Probe(context.Background()); err == nil {
-		t.Error("Probe = nil without kitty on PATH, want an error: there is no kitty to start")
-	}
-	write("kitty", "exit 0\n")
-	if err := h.Probe(context.Background()); err != nil {
-		t.Errorf("Probe = %v, want kitty usable while a socket does not answer", err)
-	}
-	if b, err := os.ReadFile(asked); err == nil {
-		t.Errorf("Probe ran kitten %q, want no socket asked", b)
 	}
 }
 

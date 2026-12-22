@@ -23,43 +23,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// onPath puts an executable named name first on PATH that runs body.
-func onPath(t *testing.T, name, body string) {
-	t.Helper()
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
-const projectTOML = `
-path = "%PATH%"
-
-[[target]]
-name = "home"
-home = true
-  [target.runtime]
-  name = "home"
-  launch = ["sh", "-c", "sleep 300"]
-  match = { title = "^home$" }
-
-[[target]]
-name = "notes"
-key = "ctrl-n"
-  [target.runtime]
-  name = "notes"
-  launch = ["sh", "-c", "sleep 300"]
-  match = { title = "^notes$" }
-
-[[target]]
-name = "editor"
-key = "ctrl-o"
-  [target.window]
-  launch = ["true"]
-  match = { class = "^definitely-not-running$" }
-`
-
 // scratch builds an isolated config and state root and points the process at
 // them, and gives the test an hc core of its own, shown in a view that opens
 // no window. The runtime is hc and the view is named
@@ -71,11 +34,7 @@ key = "ctrl-o"
 // never stopped.
 func scratch(t *testing.T) string {
 	t.Helper()
-	// Short, and not t.TempDir: a socket path over 107 bytes cannot be bound.
-	dir, err := os.MkdirTemp("", "rv-"+testenv.ShortName(t)+"-")
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := testenv.SocketDir(t)
 	run := filepath.Join(dir, "run")
 	if err := os.Mkdir(run, 0o700); err != nil {
 		t.Fatal(err)
@@ -90,10 +49,7 @@ func scratch(t *testing.T) string {
 	}
 	// Registered after the environment it needs, so it runs before that is
 	// restored: the core it stops is this test's.
-	t.Cleanup(func() {
-		stopCore(t)
-		_ = os.RemoveAll(dir)
-	})
+	t.Cleanup(func() { stopCore(t) })
 	if err := (&hc.Host{Socket: liveSocket}).Probe(t.Context()); err != nil {
 		t.Skipf("hc is not usable; the CLI live layer needs it: %v", err)
 	}
@@ -269,9 +225,8 @@ func work(t *testing.T) string {
 	return agent + ".args"
 }
 
-// claudeBin is the directory holding the fake claude, and sessionsDir the
-// sessions directory it answers from.
-var claudeBin, sessionsDir string
+// sessionsDir is the sessions directory the fake claude answers from.
+var sessionsDir string
 
 // fakeClaude puts a claude first on PATH whose `agents --json` lists the files
 // in a scratch sessions directory, one session each, and points
@@ -281,20 +236,15 @@ var claudeBin, sessionsDir string
 // sessions, and lets it run where Claude Code is not installed.
 func fakeClaude(t *testing.T) {
 	t.Helper()
-	claudeBin = t.TempDir()
 	home := t.TempDir()
 	sessionsDir = filepath.Join(home, "sessions")
 	if err := os.MkdirAll(sessionsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	script := "#!/bin/sh\n[ \"$1 $2\" = 'agents --json' ] || exit 2\n" +
-		"sep=''; printf '['\n" +
-		"for f in '" + sessionsDir + "'/*.json; do [ -e \"$f\" ] || continue; printf '%s' \"$sep\"; cat \"$f\"; sep=','; done\n" +
-		"printf ']'\n"
-	if err := os.WriteFile(filepath.Join(claudeBin, "claude"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", claudeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testenv.Tool(t, "claude", "[ \"$1 $2\" = 'agents --json' ] || exit 2\n"+
+		"sep=''; printf '['\n"+
+		"for f in '"+sessionsDir+"'/*.json; do [ -e \"$f\" ] || continue; printf '%s' \"$sep\"; cat \"$f\"; sep=','; done\n"+
+		"printf ']'")
 	t.Setenv("CLAUDE_CONFIG_DIR", home)
 }
 
@@ -390,7 +340,7 @@ func agentPanes(t *testing.T) []string {
 // second, and until it has, the panel runs what it was started with.
 func running(t *testing.T, name, program string) {
 	t.Helper()
-	eventually(t, name+" running "+program, func() bool { return len(agentPids(t, name, program)) > 0 })
+	testenv.Eventually(t, name+" running "+program, func() bool { return len(agentPids(t, name, program)) > 0 })
 }
 
 // reboot loses every terminal without touching the project files or the
@@ -522,45 +472,3 @@ name = "notes"
   launch = ["sh", "-c", "sleep 300"]
   match = { title = "^work-notes$" }
 `
-
-// listen is a Unix socket of the test's own that hands every connection it
-// accepts to accepted, which keeps it or closes it.
-func listen(t *testing.T, accepted func(net.Conn)) string {
-	t.Helper()
-	dir, err := os.MkdirTemp("", "rvl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sock := filepath.Join(dir, "s.sock")
-	l, err := net.Listen("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = l.Close()
-		_ = os.RemoveAll(dir)
-	})
-	go func() {
-		for {
-			conn, err := l.Accept()
-			if err != nil {
-				return
-			}
-			accepted(conn)
-		}
-	}()
-	return sock
-}
-
-// eventually polls until what holds, for what a pane does a moment after a
-// key reached it.
-func eventually(t *testing.T, what string, holds func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !holds() {
-		if time.Now().After(deadline) {
-			t.Fatalf("%s: not within 5s", what)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-}

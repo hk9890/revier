@@ -2,7 +2,8 @@
 // for the terminal, so that what is left is drawn as text, by the TUI and by
 // the command line. An agent's message must be drawn as text: the harness
 // cannot clean it for revier, since it does not own what a tool wrote into
-// the transcript it keeps.
+// the transcript it keeps. It also picks the line of such output that says
+// how it ended.
 package plain
 
 import (
@@ -37,4 +38,17 @@ func Text(s string) string {
 		}
 		return -1
 	}, s)
+}
+
+// LastLine is the last line of s that holds more than white space, trimmed,
+// and "" when there is none. A carriage return ends a line too, as a redrawn
+// progress line does.
+func LastLine(s string) string {
+	lines := strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' })
+	for i := len(lines) - 1; i >= 0; i-- {
+		if line := strings.TrimSpace(lines[i]); line != "" {
+			return line
+		}
+	}
+	return ""
 }

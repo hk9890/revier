@@ -1,8 +1,6 @@
-//go:build integration
-
-// Layer L3: the kitty view over a fake hc runtime, against a workspace kitty
-// that a test plays from what the view asked of it: ls answers with the
-// windows its launches made, in the shape of a recorded kitty 0.48 listing.
+// The kitty view over a fake hc runtime, against a workspace kitty that a test
+// plays from what the view asked of it: ls answers with the windows its
+// launches made, in the shape of a recorded kitty 0.48 listing.
 // A real view opens windows on a desktop, which no test may reach.
 package kitty_test
 

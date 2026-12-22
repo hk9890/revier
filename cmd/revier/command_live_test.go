@@ -14,12 +14,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
-)
 
-// sh is the argv that runs script with sh, its arguments after it.
-func sh(script string, args ...string) []string {
-	return append([]string{"sh", "-c", script, "sh"}, args...)
-}
+	"github.com/hk9890/revier/internal/testenv"
+)
 
 // childOf is the pid a script wrote to file, killed when the test ends.
 func childOf(t *testing.T, file string) int {
@@ -68,14 +65,6 @@ set -- $(cat /proc/$$/stat); [ "$6" = "$$" ] || { echo "session $6" >&2; exit 1;
 	}
 }
 
-// A directory that is gone is the run's failure.
-func TestACommandInAMissingDirectoryDoesNotStart(t *testing.T) {
-	err := runTargetCommand(context.Background(), sh("true"), filepath.Join(t.TempDir(), "gone"))
-	if err == nil || !strings.Contains(err.Error(), "command did not start") {
-		t.Errorf("run = %v, want it not started", err)
-	}
-}
-
 // The end of the context kills the command alone: a child it detached lives
 // on, as a browser it started must.
 func TestTheDeadlineKillsTheCommandAndNotItsChild(t *testing.T) {
@@ -121,7 +110,7 @@ func TestAChildHoldingStderrDoesNotHoldTheRun(t *testing.T) {
 	if took >= time.Second {
 		t.Errorf("run took %s, want it to end with the command", took)
 	}
-	eventually(t, "the child's write after the run", func() bool {
+	testenv.Eventually(t, "the child's write after the run", func() bool {
 		_, err := os.Stat(wrote)
 		return err == nil
 	})

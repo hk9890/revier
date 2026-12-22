@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -72,7 +73,7 @@ func TestAPlannedCloseIsNotMarkedAsASkip(t *testing.T) {
 func TestARunningCloseSaysItsKeyOnlyInTheFooter(t *testing.T) {
 	m := shutdownOver(t, shutdown{step: shutConfirm, running: true, plan: []core.CloseStep{homeStep},
 		walk: walk{last: core.Progress{Phase: core.PhaseClose, N: 1, Of: 1, Label: "home"}}}, 120, 40)
-	if rows := ansi.Strip(m.shutdownScreen()); strings.Contains(rows, "ctrl+c") || !strings.Contains(rows, "closing 1 of 1: home") {
+	if rows := ansi.Strip(shutRowsText(m)); strings.Contains(rows, "ctrl+c") || !strings.Contains(rows, "closing 1 of 1: home") {
 		t.Errorf("rows = %q, want what runs and no key", rows)
 	}
 	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "ctrl+c cancels") {
@@ -88,7 +89,7 @@ func TestAShutdownCancelledWhileWaitingSaysSo(t *testing.T) {
 		walk: walk{cancelled: true}}, 120, 40)
 	next, _ := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
 	m = next.(Model)
-	rows := m.shutdownScreen()
+	rows := shutRowsText(m)
 	if !strings.Contains(rows, m.theme.Attention.Render("closed 0, 1 still open")) {
 		t.Errorf("rows = %q, want the result in the attention colour", rows)
 	}
@@ -165,7 +166,7 @@ func TestTheBusyAgentsAreCountedWholeOverTheChoices(t *testing.T) {
 	}
 	for _, width := range []int{40, 80, 120} {
 		m := shutdownOver(t, shutdown{step: shutConfirm, whole: true, planned: true, plan: []core.CloseStep{step}, pauses: &core.PauseScope{}}, width, 40)
-		rows := ansi.Strip(m.shutdownScreen())
+		rows := ansi.Strip(shutRowsText(m))
 		if said := strings.Join(strings.Fields(rows), " "); !strings.Contains(said, "1 working · 1 needs you") || !strings.Contains(said, "Shut down every project anyway") {
 			t.Errorf("at %d columns rows = %q, want the count whole and the choice", width, rows)
 		}
@@ -254,7 +255,7 @@ func TestAChosenLongProjectEndsACellShortOfTheBorder(t *testing.T) {
 	for _, cols := range []int{40, 60, 80, 120} {
 		plan := []core.CloseStep{homeStep}
 		m := shutdownOver(t, shutdown{project: long, planned: true, plan: plan, plans: [][]core.CloseStep{plan, nil, nil}}, cols, 30)
-		row, _, _ := strings.Cut(m.shutdownScreen(), "\n")
+		row, _, _ := strings.Cut(shutRowsText(m), "\n")
 		w := m.listWidth()
 		buf := uv.NewScreenBuffer(w, 1)
 		uv.NewStyledString(row).Draw(buf, buf.Bounds())
@@ -344,5 +345,34 @@ func TestTheSaveBeforeACloseNamesTheSessionByItsName(t *testing.T) {
 	named := session.Session{ID: "2026-12-17T01-33-11", Name: "first-save"}
 	if got, want := savedNote(&app.Saved{Session: named}), "session first-save already holds what was open"; got != want {
 		t.Errorf("note = %q, want %q", got, want)
+	}
+}
+
+// A close asked for over a list scrolled down, by its plan or by the refusal
+// of one that ran with no confirm, asks from the top: its choices are in view.
+func TestACloseOverAScrolledListAsksFromTheTop(t *testing.T) {
+	step := homeStep
+	for range 40 {
+		step.Agents = append(step.Agents, revier.AgentView{State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}})
+	}
+	plan := []core.CloseStep{step}
+	for name, ask := range map[string]func(Model) (tea.Model, tea.Cmd){
+		"planned": func(m Model) (tea.Model, tea.Cmd) {
+			return m.closePlanned(closePlannedMsg{project: "demo", label: "demo", plan: plan})
+		},
+		"refused": func(m Model) (tea.Model, tea.Cmd) {
+			m.shut = shutdown{step: shutConfirm, planned: true, running: true, one: true, project: "demo", plan: plan}
+			return m.shutDown(shutdownMsg{recheck: plan})
+		},
+	} {
+		m := onTerminal(t, nil, t.TempDir(), 80, 24)
+		m.body.SetContent(strings.Repeat("a row\n", 100))
+		m.body.SetYOffset(50)
+		next, _ := ask(m)
+		m = next.(Model)
+		m.syncBody()
+		if got := ansi.Strip(m.body.View()); !strings.Contains(got, "Cancel") {
+			t.Errorf("%s: body = %q, want the choices", name, got)
+		}
 	}
 }

@@ -13,15 +13,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"sync"
-	"syscall"
-	"time"
 
 	"github.com/hk9890/revier/internal/events"
+	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/state"
@@ -152,9 +150,6 @@ func (f File) State() *state.State {
 	return st
 }
 
-// pressLockPoll is how often HoldPress tries a lock another press holds.
-const pressLockPoll = 20 * time.Millisecond
-
 // HoldPress takes the project's press lock, a flock on one file per project
 // under the root, so a crash releases it. It waits for another press to
 // release it, reports whether it had to, and returns an error only when ctx
@@ -166,45 +161,21 @@ const pressLockPoll = 20 * time.Millisecond
 // project after it writes "press lock: recovered" with root and project.
 func (f File) HoldPress(ctx context.Context, p revier.ProjectName) (release func(), waited bool, err error) {
 	key := "press lock:" + string(p)
-	lock, err := openPressLock(f.Root, p)
-	if err != nil {
+	lock, waited, err := fsutil.Lock(ctx, filepath.Join(f.Root, "press-locks", string(p)+".lock"), 0o644)
+	switch cause := ctx.Err(); {
+	case err == nil:
+		logging.Repeat(key, "press lock", nil, "root", f.Root, "project", p)
+		return func() { fsutil.Unlock(lock) }, waited, nil
+	case cause != nil && errors.Is(err, cause):
+		err := fmt.Errorf("%s: another press holds its lock: %w", p, cause)
+		// Written when a press gave up waiting for the lock, so it ran
+		// nothing and wrote no "go" line. It carries project and err.
+		slog.Error("press lock: gave up waiting", "project", p, "err", err)
+		return nil, waited, err
+	default:
 		logging.Repeat(key, "press lock", err, "root", f.Root, "project", p)
-		return func() {}, false, nil
+		return func() {}, waited, nil
 	}
-	for {
-		err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			logging.Repeat(key, "press lock", nil, "root", f.Root, "project", p)
-			return func() {
-				_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-				_ = lock.Close()
-			}, waited, nil
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) {
-			_ = lock.Close()
-			logging.Repeat(key, "press lock", err, "root", f.Root, "project", p)
-			return func() {}, waited, nil
-		}
-		waited = true
-		select {
-		case <-ctx.Done():
-			_ = lock.Close()
-			err := fmt.Errorf("%s: another press holds its lock: %w", p, ctx.Err())
-			// Written when a press gave up waiting for the lock, so it ran
-			// nothing and wrote no "go" line. It carries project and err.
-			slog.Error("press lock: gave up waiting", "project", p, "err", err)
-			return nil, waited, err
-		case <-time.After(pressLockPoll):
-		}
-	}
-}
-
-func openPressLock(root string, p revier.ProjectName) (*os.File, error) {
-	dir := filepath.Join(root, "press-locks")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-	return os.OpenFile(filepath.Join(dir, string(p)+".lock"), os.O_CREATE|os.O_RDWR, 0o644)
 }
 
 // Update applies a change to the state on disk and returns the state after
@@ -280,8 +251,8 @@ func changes(was, is *state.State) []record.Line {
 	if run := is.LastRun; run != nil && (was.LastRun == nil || *run != *was.LastRun) {
 		out = append(out, record.Line{Kind: record.KindRan, Project: run.Project, Target: run.Target, Host: run.Focused.Host, Ref: run.Focused.ID})
 	}
-	for _, p := range sortedKeys(was.Bound, is.Bound) {
-		for _, t := range sortedKeys(was.Bound[p], is.Bound[p]) {
+	for _, p := range record.SortedKeys(was.Bound, is.Bound) {
+		for _, t := range record.SortedKeys(was.Bound[p], is.Bound[p]) {
 			from, bound := was.Bound[p][t]
 			to, binds := is.Bound[p][t]
 			moved := !sameRef(from, to)
@@ -293,7 +264,7 @@ func changes(was, is *state.State) []record.Line {
 			}
 		}
 	}
-	for _, p := range sortedKeys(was.Attached, is.Attached) {
+	for _, p := range record.SortedKeys(was.Attached, is.Attached) {
 		for _, ref := range was.Attached[p] {
 			if !slices.ContainsFunc(is.Attached[p], func(o revier.TargetRef) bool { return sameRef(o, ref) }) {
 				out = append(out, record.Line{Kind: record.KindDetached, Project: p, Host: ref.Host, Ref: ref.ID})
@@ -314,17 +285,6 @@ func changes(was, is *state.State) []record.Line {
 // sameRef reports two refs to one instance: a title it had then is no other
 // instance.
 func sameRef(a, b revier.TargetRef) bool { return a.Host == b.Host && a.ID == b.ID }
-
-func sortedKeys[K ~string, V any](a, b map[K]V) []K {
-	keys := slices.Collect(maps.Keys(a))
-	for k := range b {
-		if _, ok := a[k]; !ok {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	return keys
-}
 
 // Record appends one event to the event file under the root.
 func (f File) Record(e revier.Event) { f.eventFile().Record(e) }

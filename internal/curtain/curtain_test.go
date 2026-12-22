@@ -11,20 +11,16 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/curtain"
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 // wait bounds every wait of a test for what the other end sent.
 const wait = 5 * time.Second
 
-// runtimeDir is a runtime directory of the test's own, short enough for a
-// socket path.
+// runtimeDir is a runtime directory of the test's own.
 func runtimeDir(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "rc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testenv.SocketDir(t)
 	t.Setenv("XDG_RUNTIME_DIR", dir)
 	return dir
 }

@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 // markConversation makes the fake claude list the agent's terminal as
@@ -111,7 +112,7 @@ func TestSessionRestoreOnHcBringsBackEveryAgent(t *testing.T) {
 		capture(t, "agent", "new", "-p", "work", "--dir", other, "--no-focus")
 	}
 	var pids []string
-	eventually(t, "three agent panes", func() bool {
+	testenv.Eventually(t, "three agent panes", func() bool {
 		pids = agentPanes(t)
 		return len(pids) >= 3
 	})
@@ -135,7 +136,7 @@ func TestSessionRestoreOnHcBringsBackEveryAgent(t *testing.T) {
 		t.Errorf("restore printed %q, want all three agents resumed", restore)
 	}
 	var started []string
-	eventually(t, "three agents started", func() bool {
+	testenv.Eventually(t, "three agents started", func() bool {
 		read, _ := os.ReadFile(agent + ".started")
 		started = strings.Fields(strings.ReplaceAll(strings.TrimSpace(string(read)), " --resume ", "="))
 		return len(started) >= 3
@@ -146,7 +147,7 @@ func TestSessionRestoreOnHcBringsBackEveryAgent(t *testing.T) {
 	if !slices.Equal(started, want) {
 		t.Errorf("agents started as %q, want %q", started, want)
 	}
-	eventually(t, "the workspace back with 3 agents", func() bool { return len(agentPanes(t)) == 3 })
+	testenv.Eventually(t, "the workspace back with 3 agents", func() bool { return len(agentPanes(t)) == 3 })
 	if n := len(tabs(instance(t, "work"))); n != 3 {
 		t.Errorf("the workspace has %d tabs, want its layout and a tab for each of the two", n)
 	}
@@ -171,10 +172,7 @@ func TestSessionSaveNamesAgentsItCannotResume(t *testing.T) {
 // save still succeeds.
 func TestSessionSaveSaysWhyItCouldNotAsk(t *testing.T) {
 	work(t)
-	broken := "#!/bin/sh\necho 'claude: not logged in' >&2\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(claudeBin, "claude"), []byte(broken), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Tool(t, "claude", "echo 'claude: not logged in' >&2\nexit 1")
 	save := capture(t, "session", "save")
 	if !strings.Contains(save, "1 agent without a conversation id") {
 		t.Errorf("save printed %q, want the unnamed agent counted", save)

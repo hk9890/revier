@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/gnome"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -67,15 +68,10 @@ func TestOpenOutlivesTheKeypress(t *testing.T) {
 // the host still reads the document. The recorder of the default-layer tests
 // hands the document over itself, so this one runs a wctl that is a process.
 func TestProbeReadsTheDocumentOfAWctlThatExitsNonZero(t *testing.T) {
-	dir := t.TempDir()
-	log := filepath.Join(dir, "argv")
+	log := filepath.Join(t.TempDir(), "argv")
 	doc := `{"wctl":"0.23.0","expects_extension":"23","min_extension":"16","extension":"15","compatible":false,"capabilities":["no-animation"],"message":"wctl 0.23.0 works with extension versions 16 to 23."}`
-	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + log + "'\n" +
-		"case \"$*\" in 'version --json') echo '" + doc + "'; exit 5;; esac\n"
-	if err := os.WriteFile(filepath.Join(dir, "wctl"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testenv.Tool(t, "wctl", "printf '%s\\n' \"$*\" >> '"+log+"'\n"+
+		"case \"$*\" in 'version --json') echo '"+doc+"'; exit 5;; esac")
 	t.Setenv("XDG_CURRENT_DESKTOP", "GNOME")
 
 	h := &gnome.Host{}
@@ -94,24 +90,9 @@ func TestProbeReadsTheDocumentOfAWctlThatExitsNonZero(t *testing.T) {
 	}
 }
 
-// wctl runs in a process group of its own, so the ctrl+c a terminal sends to
-// revier's group, which cancels a shutdown or a restore after its step, does
-// not end the call that step makes.
+// wctl runs in a process group of its own.
 func TestWctlRunsInAProcessGroupOfItsOwn(t *testing.T) {
-	dir := t.TempDir()
-	file := filepath.Join(dir, "pgrp")
-	script := "#!/bin/sh\ncut -d' ' -f5 /proc/$$/stat > '" + file + "'\n"
-	if err := os.WriteFile(filepath.Join(dir, "wctl"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	_ = (&gnome.Host{}).Focus(context.Background(), revier.TargetRef{Host: "gnome", ID: "4181121382"})
-	b, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatalf("wctl never ran: %v", err)
-	}
-	if pgrp, _ := strconv.Atoi(strings.TrimSpace(string(b))); pgrp == 0 || pgrp == syscall.Getpgrp() {
-		t.Errorf("wctl's process group = %d, want one other than revier's (%d)", pgrp, syscall.Getpgrp())
-	}
+	testenv.OwnGroup(t, "wctl", func() {
+		_ = (&gnome.Host{}).Focus(context.Background(), revier.TargetRef{Host: "gnome", ID: "4181121382"})
+	})
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -60,13 +61,9 @@ func TestTheKittyViewOverAnotherRuntimeIsAViewAlone(t *testing.T) {
 // With no display there is nothing to show a window on, so the view is not
 // usable, and hc runs unshown, as over ssh.
 func TestTheKittyViewNeedsADisplay(t *testing.T) {
-	bin := t.TempDir()
-	for _, name := range []string{"kitty", "kitten"} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", bin)
+	testenv.NoTools(t)
+	testenv.Tool(t, "kitty", "exit 1")
+	testenv.Tool(t, "kitten", "exit 1")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("DISPLAY", "")
 	view := &kitty.View{}
@@ -82,4 +79,27 @@ func TestTheKittyViewNeedsADisplay(t *testing.T) {
 func is[C any](v any) bool {
 	_, ok := v.(C)
 	return ok
+}
+
+// kitty is usable where kitty and kitten are installed: Open starts the
+// workspace kitty itself, so a running kitty whose socket does not answer, as
+// one that asks a password, does not make revier fall back to another
+// runtime, and Probe asks no socket. Without kitty there is nothing to start.
+func TestKittyIsUsableWhereKittyAndKittenAreInstalled(t *testing.T) {
+	asked := filepath.Join(t.TempDir(), "asked")
+	testenv.NoTools(t)
+	testenv.Tool(t, "kitten", "echo \"$@\" >> '"+asked+"'\nexit 1")
+	h := &kitty.Host{}
+	h.SetSockets(func() []string { return []string{"unix:/run/user/1000/kitty-4001"} })
+
+	if err := h.Probe(context.Background()); err == nil {
+		t.Error("Probe = nil without kitty on PATH, want an error: there is no kitty to start")
+	}
+	testenv.Tool(t, "kitty", "exit 0")
+	if err := h.Probe(context.Background()); err != nil {
+		t.Errorf("Probe = %v, want kitty usable while a socket does not answer", err)
+	}
+	if b, err := os.ReadFile(asked); err == nil {
+		t.Errorf("Probe ran kitten %q, want no socket asked", b)
+	}
 }

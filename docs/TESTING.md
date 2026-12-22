@@ -85,6 +85,12 @@ host maintained for nobody.
     probes this machine and writes its desktop keys.
 - Call `testenv.NoTools(t)` in a test that must start no tool, such as git or
   mise, rather than setting PATH inline.
+- Put a script in a tool's place with `testenv.Tool(t, name, body)`. Call
+  `testenv.NoTools(t)` first where no other tool may be found.
+- Test that a tool runs in a process group of its own with
+  `testenv.OwnGroup(t, name, run)`.
+- Wait for what a process or a socket does with
+  `testenv.Eventually(t, what, holds)`, not with a loop of the test's own.
 - Call `testenv.CaptureLog(t)` in a test that reads what it logs, and assert
   on its JSON lines, rather than setting the default logger inline. Install a
   handler of the test's own only when it needs one, as
@@ -110,8 +116,10 @@ host maintained for nobody.
 - An adapter test that needs no recorded output and no tool stays untagged, so
   `mise run test` runs it: `internal/adapter/kitty/ref_internal_test.go`,
   `internal/adapter/gnome/keyswrite_test.go`.
-- A live test starts its substrate on a socket named after itself and kills it
-  in `t.Cleanup`, so suites cannot collide.
+- Bind a test's Unix socket in `testenv.SocketDir(t)`, not in `t.TempDir()`:
+  a long test name there can take the path past the 107 bytes a socket allows.
+- A live test starts its substrate on such a socket and kills it in
+  `t.Cleanup`, so suites cannot collide.
 - A missing substrate skips (`t.Skip`), never fails: `mise run test:live` must
   stay green on a machine without hc.
 - Keep hc pinned in `.github/workflows/ci.yml`: it is pre-1.0. To
@@ -137,8 +145,8 @@ host maintained for nobody.
 - Call `testenv.NoServiceManager(t, dir)` in a live test that reaches a start
   through `internal/userunit` with the real `systemd-run` on PATH, as `world`
   does: without it, the test starts a unit in the user's own service manager.
-  Test the start itself with scripts named `systemd-run` and `systemctl` first
-  on PATH, as `internal/userunit/live_test.go` does.
+  Test the start itself with a `testenv.Tool` named `systemd-run` and one named
+  `systemctl`, as `internal/userunit/live_test.go` does.
 
 ## Benchmarks
 

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/fsutil"
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 // A write replaces the file's content and mode, and leaves nothing beside it:
@@ -143,7 +144,7 @@ func TestWriteThroughRefusesADanglingDirectory(t *testing.T) {
 // A socket file that a killed process left is taken over; a socket that a
 // process still answers on is not, and its listener goes on accepting.
 func TestListenPrivateTakesOverAStaleSocketAndNoLiveOne(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "s.sock")
+	path := filepath.Join(testenv.SocketDir(t), "s.sock")
 	stale, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
 		t.Fatal(err)

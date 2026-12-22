@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/internal/shell"
 	"github.com/hk9890/revier/pkg/revier"
@@ -68,7 +69,7 @@ var alive = []string{"-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=
 // directory under /tmp is not the user's alone.
 func connection() []string {
 	flags := append([]string{}, alive...)
-	dir := os.Getenv("XDG_RUNTIME_DIR")
+	dir := fsutil.RuntimeDir()
 	if dir == "" {
 		return flags
 	}

@@ -102,6 +102,46 @@ name = "editor"
 	}
 }
 
+// A path may hold a quote and a backslash: the file escapes each, and loads
+// back with the path as it is on disk.
+func TestCreateEscapesAPath(t *testing.T) {
+	const dir = "/srv/\"quoted\" back\\slash"
+	p, err := config.Create(t.TempDir(), "demo", dir, "")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if p.Path != dir {
+		t.Errorf("path = %q, want %q", p.Path, dir)
+	}
+	const want = `path = "/srv/\"quoted\" back\\slash"` + "\n"
+	if got := read(t, p.File); !strings.Contains(got, want) {
+		t.Errorf("file =\n%s\nwant the line %s", got, want)
+	}
+}
+
+// A path with a control character would break the row that shows it, so no
+// writer takes it: not a new project, not a link, not an edit.
+func TestNoWriterTakesAPathWithAControlCharacter(t *testing.T) {
+	const dir = "/srv/line\nbreak"
+	const want = `path "/srv/line\nbreak" contains a control character`
+	root := t.TempDir()
+	_, created := config.Create(root, "demo", dir, "")
+	_, linked := config.CreateLink(root, "far", "box", revier.Project{Name: "far", Path: dir})
+	p, err := config.Create(root, "good", "/srv/good", "")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	_, edited := config.SetProjectValue(p.File, "path", dir, config.Inherited{})
+	for name, err := range map[string]error{"Create": created, "CreateLink": linked, "SetProjectValue": edited} {
+		if err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("%s = %v, want %s", name, err, want)
+		}
+	}
+	if got := read(t, p.File); strings.Contains(got, "break") {
+		t.Errorf("file =\n%s\nwant the path as it was", got)
+	}
+}
+
 // The tab of a new project has the name agent. A shared target of that name
 // that is no tab would merge with it, so the project is refused before a file
 // is written, with the name as the reason. A shared home leaves the file with

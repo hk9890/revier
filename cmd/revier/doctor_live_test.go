@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 // Under hc, where the user's service manager runs the core and the user does
@@ -33,7 +35,7 @@ func TestDoctorSaysTheHcCoreEndsAtTheLastLogout(t *testing.T) {
 			"systemctl":   "exit 0",
 			"loginctl":    "echo " + c.linger,
 		} {
-			onPath(t, name, body)
+			testenv.Tool(t, name, body)
 		}
 		configRoot(t, "[hosts]\nruntime = [\""+c.runtime+"\"]\nwindow = [\"none\"]\n", map[string]string{"sound.toml": sound})
 		var out strings.Builder

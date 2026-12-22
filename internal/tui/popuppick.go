@@ -10,7 +10,6 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/plain"
-	"github.com/hk9890/revier/internal/popupswitch"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -47,17 +46,17 @@ type focusedMsg struct{ project revier.ProjectName }
 // come over the popup's socket (core.Core.GoInPopup).
 type goMsg struct{ target revier.TargetName }
 
-// socketMsg is the message a press on the popup's socket becomes.
-func socketMsg(press popupswitch.Press) tea.Msg {
-	switch {
-	case press == (popupswitch.Press{}):
-		return switchMsg{}
-	case press.Focused != "":
-		return focusedMsg{project: revier.ProjectName(press.Focused)}
-	case press.Go != "":
-		return goMsg{target: revier.TargetName(press.Go)}
+// socketMsg is the tea.Msg a press on the popup's socket becomes.
+func socketMsg(msg core.PopupMessage) tea.Msg {
+	switch msg := msg.(type) {
+	case core.PopupPick:
+		return pickMsg{pick: msg}
+	case core.PopupFocused:
+		return focusedMsg{project: msg.Project}
+	case core.PopupGo:
+		return goMsg{target: msg.Target}
 	}
-	return pickMsg{pick: core.PopupPick{Agent: press.Agent, Project: revier.ProjectName(press.Project)}}
+	return switchMsg{}
 }
 
 // takePick shows what the pending pick names, once the surface is on the

@@ -79,27 +79,10 @@ type Core struct {
 	// refuses the press of every command target.
 	Run func(ctx context.Context, argv []string, dir string) error
 
-	// SwitchPopup tells the popup's surface to switch its list, over the
-	// socket that surface listens on, and fails when no
-	// surface listens. The socket is a fact about this machine, so the wiring
-	// supplies it; nil leaves the second press the raise of the popup.
-	SwitchPopup func(ctx context.Context) error
-
-	// PickPopup tells the popup's surface what a press picked (PopupPick),
-	// over the same socket as SwitchPopup, and fails when no surface
-	// listens. Nil leaves a press that picks the raise of the popup alone.
-	PickPopup func(ctx context.Context, pick PopupPick) error
-
-	// FocusedPopup tells the popup's surface the project of the window the
-	// key was pressed over, before the press raises the hidden popup, over
-	// the same socket as SwitchPopup. It fails when no surface listens. Nil
-	// leaves the raise on the row the hide left.
-	FocusedPopup func(ctx context.Context, project revier.ProjectName) error
-
-	// GoPopup tells the popup's surface to run a target for the row under
-	// its cursor (GoInPopup), over the same socket as SwitchPopup. It fails
-	// when no surface listens.
-	GoPopup func(ctx context.Context, target revier.TargetName) error
+	// PopupSurface is the surface of the open popup, told over the socket it
+	// listens on. The socket is a fact about this machine, so the wiring
+	// supplies it; nil is a popup that cannot be told anything (tellPopup).
+	PopupSurface PopupSurface
 
 	// Machine is this machine's name, as `uname -n` prints it: the first half
 	// of the tag a link's panel gives what it starts on a host. Empty reads
@@ -196,10 +179,7 @@ func (c *Core) clone() *Core {
 		Served:        c.Served,
 		Self:          c.Self,
 		Run:           c.Run,
-		SwitchPopup:   c.SwitchPopup,
-		PickPopup:     c.PickPopup,
-		FocusedPopup:  c.FocusedPopup,
-		GoPopup:       c.GoPopup,
+		PopupSurface:  c.PopupSurface,
 		Machine:       c.Machine,
 		Remotes:       maps.Clone(c.Remotes),
 		down:          maps.Clone(c.down),
@@ -760,7 +740,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 	if err != nil {
 		return Result{}, err
 	}
-	opener := c.tabsHost(real)
+	opener, listsTabs := c.tabsHost(real)
 	// The target's own host must have answered: a launch over a listing it
 	// is missing from would open a second copy. Another host's failure costs
 	// only what that host lists.
@@ -785,7 +765,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 		if err != nil {
 			return Result{}, err
 		}
-		if opener != nil {
+		if listsTabs {
 			// A target that lists its tabs opens as the first of them, under
 			// that tab's mark, and the others open after it: the order of the
 			// tabs is the order they are opened in.
@@ -807,7 +787,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 		if err != nil {
 			return Result{}, fmt.Errorf("%s: open %s: %w", host.Name(), name, err)
 		}
-		if opener != nil {
+		if listsTabs {
 			res.Tabs = []revier.TargetName{tabs.tabs[0].Name}
 		}
 		if ref.IsZero() {
@@ -824,7 +804,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 		noWindow := false
 		err = func() error {
 			var active revier.PanelID
-			if opener != nil {
+			if listsTabs {
 				var err error
 				if res.Tabs, active, err = tabs.rest(ctx, opener, ref); err != nil {
 					// The instance stays open with the tabs it has, and is
@@ -856,7 +836,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 				// next press raises it instead of opening another.
 				return fmt.Errorf("%s: focus new %s: %w", host.Name(), name, err)
 			}
-			if opener != nil {
+			if listsTabs {
 				// After every tab and every agent tab is open, so that neither
 				// leaves another tab current.
 				return c.focusActive(ctx, opener, tabs, ref, active)
@@ -1746,144 +1726,6 @@ func (c *Core) listed(ctx context.Context, projects []Project, st *state.State, 
 	return r
 }
 
-// claim finds the window that is new since the previous survey and belongs to
-// st's launch, which is of the project p. For a target's launch it is
-// a binding: the window the target's rule accepts by class, which the
-// activation may have missed because the window took longer than its wait.
-// For an action's launch, which has no target, it is an attachment: a window
-// no declared target of any project matches, since a declared one is reached
-// by its key already. Either way it claims nothing rather than the wrong
-// thing: nothing outside the window after the launch, nothing another
-// project's binding or attachment holds, for an action nothing a binding of
-// its own project holds, and nothing when more than one
-// candidate appeared at once. A restore launches one step after another, so
-// the window an earlier step bound can still be new to this survey.
-func (c *Core) claim(before, after []revier.Instance, p Project, st *state.State, now time.Time, projects []Project) (revier.TargetRef, bool) {
-	l := st.Launch
-	// A launch stamped after now was written after the listing was taken, so
-	// no window in the listing is its.
-	if !l.Pending(now) || l.At.After(now) {
-		return revier.TargetRef{}, false
-	}
-	seen := map[string]bool{}
-	for _, inst := range before {
-		seen[key(inst.Ref)] = true
-	}
-	var candidates []revier.Instance
-	for _, inst := range after {
-		if !seen[key(inst.Ref)] && !st.HeldByAnother(p.Name, inst.Ref) && c.candidate(inst, p, l.Target, st, now, projects) {
-			candidates = append(candidates, inst)
-		}
-	}
-	if len(candidates) != 1 {
-		return revier.TargetRef{}, false
-	}
-	return candidates[0].Ref, true
-}
-
-// candidate reports whether inst may be the window of p's launch of target,
-// or of p's action when target is empty. A target's launch takes by class no
-// window of a class another target's late launch awaits.
-// An action's launch takes no window of such a class at all. A target's
-// launch takes by class no window that any binding or attachment holds: a
-// late launch's claim may have bound it to another target of p. An action's
-// launch takes no window a binding of p holds either: a launch's bind takes
-// its window by class, before the title its rule matches has settled. A
-// window p attached by hand before the survey is still the action's.
-func (c *Core) candidate(inst revier.Instance, p Project, target revier.TargetName, st *state.State, now time.Time, projects []Project) bool {
-	if target == "" {
-		return !c.declared(inst, projects) && !boundTo(st, p.Name, inst.Ref) && !awaitedElsewhere(st, p.Name, target, inst, now, projects)
-	}
-	i, ok := p.index(target)
-	if !ok || p.Targets[i].Window == nil {
-		return false
-	}
-	return p.compiled[i].window.Matches(inst) ||
-		(c.classOK(p, i, inst) && !st.Held(inst.Ref) && !awaitedElsewhere(st, p.Name, target, inst, now, projects))
-}
-
-// boundTo reports whether a binding of the project p holds ref.
-func boundTo(st *state.State, p revier.ProjectName, ref revier.TargetRef) bool {
-	for _, bound := range st.Bound[p] {
-		if key(bound) == key(ref) {
-			return true
-		}
-	}
-	return false
-}
-
-// awaitedElsewhere reports whether a launch of a target other than p's t
-// awaits a window of w's class: the launch on record while it is pending, or
-// a late launch while it is kept and is of a window target of projects. A
-// late launch of a project or target projects lacks is never bound here, so
-// it holds back nothing; with no projects, as in a process that has not
-// settled, every late launch counts. A launch whose rule has no class awaits
-// no class: it would hold back every window of every class.
-func awaitedElsewhere(st *state.State, p revier.ProjectName, t revier.TargetName, w revier.Instance, now time.Time, projects []Project) bool {
-	if l := st.Launch; l.Pending(now) && awaitsClass(*l, p, t, w) {
-		return true
-	}
-	for _, l := range st.Late {
-		if l.Kept(now) && (projects == nil || Bindable(projects, l)) && awaitsClass(l, p, t, w) {
-			return true
-		}
-	}
-	return false
-}
-
-func awaitsClass(l state.Launch, p revier.ProjectName, t revier.TargetName, w revier.Instance) bool {
-	if l.Class == "" || (l.Project == p && l.Target == t) {
-		return false
-	}
-	m, ok := classMatch(l.Class)
-	return ok && m.Matches(w)
-}
-
-// classMatches is each launch's class pattern compiled, by pattern: the
-// patterns are the configuration's, few, and asked of every new window.
-var classMatches sync.Map
-
-func classMatch(pattern string) (revier.CompiledMatch, bool) {
-	if m, ok := classMatches.Load(pattern); ok {
-		return m.(revier.CompiledMatch), true
-	}
-	m, err := revier.Match{Class: pattern}.Compile()
-	if err != nil {
-		return revier.CompiledMatch{}, false
-	}
-	classMatches.Store(pattern, m)
-	return m, true
-}
-
-// Bindable reports whether the late launch l is of a window target of one
-// of projects: one whose window this process can bind.
-func Bindable(projects []Project, l state.Launch) bool {
-	p, ok := ProjectNamed(projects, l.Project)
-	if !ok {
-		return false
-	}
-	i, ok := p.index(l.Target)
-	return ok && p.Targets[i].Window != nil
-}
-
-// declared reports whether any project's rule matches the instance: it is
-// then a declared target, not a stray. A runtime rule counts as well as a
-// window rule: a terminal's OS window carries the title its runtime rule
-// matches, and the window host lists it.
-func (c *Core) declared(inst revier.Instance, projects []Project) bool {
-	for _, p := range projects {
-		for i, t := range p.Targets {
-			if t.Window != nil && p.compiled[i].window.Matches(inst) {
-				return true
-			}
-			if t.Runtime != nil && p.compiled[i].runtime.Matches(inst) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // dirExists is one stat per project per survey. It scales with the project
 // count, which the Instances rule forbids for host calls; a stat is not a host
 // call and costs microseconds on a local filesystem, which is where a project
@@ -1926,126 +1768,12 @@ func sameDir(a, b string) bool {
 // project count. reads is what the survey read through each probe.
 type probeCache struct {
 	agents map[string][]revier.AgentView
-	reads  probeReads
+	reads  *probeWalk
 }
 
 func newProbeCache() probeCache {
-	return probeCache{agents: map[string][]revier.AgentView{}, reads: probeReads{}}
+	return probeCache{agents: map[string][]revier.AgentView{}, reads: newStateWalk()}
 }
-
-// probeReads is what one walk over panels read through each probe, by name:
-// a survey's, or the walk that resolves an agent's address.
-type probeReads map[string]*probeRun
-
-// probeRun is what one walk read through one probe: how many agents were
-// read and left unread after a cut, the error of the cut read, and each read
-// that failed for a cause of its own, logged when the walk ends.
-type probeRun struct {
-	read, unread int
-	cut          string
-	failures     []failedRead
-}
-
-// failedRead is a read of one panel that failed for a cause other than a cut.
-type failedRead struct {
-	ref   revier.TargetRef
-	panel revier.PanelID
-	err   error
-}
-
-// read runs the probe over the panel and is what it reports: unknown for a
-// read that failed or that a cut left out.
-//
-// A read whose error is the ctx's end cuts its probe for the rest of the
-// walk: the probe is not asked again, and its agents not yet read are
-// unknown. A read that fails for another cause is kept for log. A read that
-// succeeds is logged at once, as logRead says, so a panel whose read failed
-// before writes its "probe: recovered".
-func (rs probeReads) read(ctx context.Context, probe revier.AgentProbe, ref revier.TargetRef, panel revier.Panel) revier.AgentState {
-	unknown := revier.AgentState{Harness: probe.Name(), Status: revier.StatusUnknown}
-	w := rs[probe.Name()]
-	if w == nil {
-		w = &probeRun{}
-		rs[probe.Name()] = w
-	}
-	if w.cut != "" {
-		w.unread++
-		return unknown
-	}
-	state, err := probe.Inspect(ctx, panel)
-	switch {
-	case ctx.Err() != nil && errors.Is(err, ctx.Err()):
-		w.cut = err.Error()
-		w.unread++
-		return unknown
-	case err != nil:
-		w.failures = append(w.failures, failedRead{ref: ref, panel: panel.ID, err: err})
-		return unknown
-	}
-	w.read++
-	return logRead(probe.Name(), ref, panel, state, nil)
-}
-
-// log writes, when the walk ends, what each probe's reads came to. A probe
-// can read every panel through one shared source, as the claude probe reads
-// its listing: a cut or a failure of that source fails every read at once,
-// and a line per panel would say one thing as many times.
-//
-// The probe's line is a Warn "probe", once per different err, written for
-// either of two walks:
-//   - one whose ctx cut a read of the probe, with err errProbeCut;
-//   - one in which every read of the probe failed, more than one, all with
-//     the same err, with that err.
-//
-// Its fields are probe; read, failed and unread, how many of the probe's
-// agents were read, whose read failed, and were not read; and cut, the error
-// of the read the ctx's end cut. Its "probe: recovered", with the same fields,
-// comes at the next walk that reads an agent through the probe with neither.
-// A walk in which no read succeeded writes no "probe: recovered".
-//
-// Every other failed read is the line of its own panel, as logRead says: a
-// probe that runs a command per panel can fail on two panels with one text
-// for two causes, and only the panel says which agent failed.
-func (rs probeReads) log() {
-	for name, w := range rs {
-		var errs []error
-		if w.cut != "" {
-			errs = append(errs, errProbeCut)
-		}
-		if shared := w.shared(); shared != nil {
-			errs = append(errs, shared)
-		} else {
-			for _, f := range w.failures {
-				logRead(name, f.ref, revier.Panel{ID: f.panel}, revier.AgentState{}, f.err)
-			}
-		}
-		if len(errs) == 0 && w.read > 0 {
-			errs = append(errs, nil)
-		}
-		for _, err := range errs {
-			logging.Repeat("probe\x00walk\x00"+name, "probe", err, "probe", name, "read", w.read, "failed", len(w.failures), "unread", w.unread, "cut", w.cut)
-		}
-	}
-}
-
-// shared is the err every read of the walk failed with, where no read
-// succeeded and more than one failed, all with the same err; else nil.
-func (w *probeRun) shared() error {
-	if w.read > 0 || len(w.failures) < 2 {
-		return nil
-	}
-	for _, f := range w.failures[1:] {
-		if f.err.Error() != w.failures[0].err.Error() {
-			return nil
-		}
-	}
-	return w.failures[0].err
-}
-
-// errProbeCut is the err of the line for a probe a walk's ctx cut, by its
-// deadline or a cancel: one text whatever the read that was cut said, so an
-// outage writes one line.
-var errProbeCut = errors.New("the walk ended before the probe answered: its agents not yet read are unknown")
 
 // agentsOf is the instance's agents, probed on the first view that asks.
 func (c *Core) agentsOf(ctx context.Context, probed probeCache, inst revier.Instance) []revier.AgentView {
@@ -2212,12 +1940,12 @@ func panelKey(ref revier.TargetRef, panel revier.PanelID) string {
 // host says shell or tool and names no harness. A shell
 // in the foreground is the one thing that overrules a probe, as it does for
 // `revier agent`: the marker a harness leaves outlives it in a --hold window.
-// Each read is one of the survey's walk, as probeReads.read says.
+// Each read is one of the survey's walk, as probeWalk.read says.
 func (c *Core) inspect(ctx context.Context, probed probeCache, inst revier.Instance) []revier.AgentView {
 	var out []revier.AgentView
 	for _, panel := range inst.Panels {
 		if probe, ok := c.agentProbe(panel); ok {
-			out = append(out, revier.AgentView{Panel: panel.ID, Ref: inst.Ref, State: c.statusOf(ctx, panel, probed.reads.read(ctx, probe, inst.Ref, panel))})
+			out = append(out, revier.AgentView{Panel: panel.ID, Ref: inst.Ref, State: c.statusOf(ctx, panel, probed.reads.state(ctx, probe, inst.Ref, panel))})
 		}
 	}
 	return out
@@ -2263,7 +1991,7 @@ func (c *Core) probeFor(panel revier.Panel) (revier.AgentProbe, bool) {
 
 // read runs a probe over one agent's panel, the only read of its walk, and
 // logs it as logRead says, a read its ctx cut included. A walk over several
-// panels reads through probeReads.
+// panels reads through a probeWalk.
 func (c *Core) read(ctx context.Context, probe revier.AgentProbe, ref revier.TargetRef, panel revier.Panel) revier.AgentState {
 	state, err := probe.Inspect(ctx, panel)
 	return c.statusOf(ctx, panel, logRead(probe.Name(), ref, panel, state, err))
@@ -2284,17 +2012,9 @@ func (c *Core) statusOf(ctx context.Context, panel revier.Panel, state revier.Ag
 
 // logRead is the state a read of a panel through the probe named reports. A
 // probe that fails reports unknown rather than failing the survey: one broken
-// harness must not blank the dashboard.
-//
-// A failure is one Warn "probe" per probe, panel and different err, with
-// probe, ref, panel and err; the first success after it writes
-// "probe: recovered". A panel id is unique only within its
-// instance - a kitty window id within one kitty process - so the instance
-// names the panel too. In a walk over several panels, a read its ctx cut,
-// and a failure every read of the walk shares, write no such line:
-// probeReads.log writes one for the probe.
+// harness must not blank the dashboard. It is logged as logPanel says.
 func logRead(probe string, ref revier.TargetRef, panel revier.Panel, state revier.AgentState, err error) revier.AgentState {
-	logging.Repeat("probe\x00"+probe+"\x00"+key(ref)+"\x00"+string(panel.ID), "probe", err, "probe", probe, "ref", ref, "panel", panel.ID)
+	logPanel("probe", probe, ref, panel.ID, err)
 	if err != nil {
 		return revier.AgentState{Harness: probe, Status: revier.StatusUnknown}
 	}

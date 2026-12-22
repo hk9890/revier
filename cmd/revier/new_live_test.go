@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 // fileScratch is scratch plus what these commands touch besides hc: git,
@@ -28,7 +29,7 @@ func fileScratch(t *testing.T) (root, workdir string) {
 	}
 	t.Setenv("MISE_STATE_DIR", t.TempDir())
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-	onPath(t, "claude", "exec sleep 300")
+	testenv.Tool(t, "claude", "exec sleep 300")
 	return os.Getenv("REVIER_CONFIG_HOME"), workdir
 }
 
@@ -138,7 +139,7 @@ func TestNewSaysWhenTheProjectNameDiffersFromTheDirectory(t *testing.T) {
 // succeeds: TestAFailedOpenNamesTheFileOnlyWhenItCreatedIt pins the failure.
 func TestAFailedOpenKeepsTheProjectItCreatedAndSaysSo(t *testing.T) {
 	root, _ := fileScratch(t)
-	onPath(t, "claude", "exit 1")
+	testenv.Tool(t, "claude", "exit 1")
 	t.Chdir(t.TempDir())
 
 	err := run(io.Discard, []string{"open", "typo-name"})

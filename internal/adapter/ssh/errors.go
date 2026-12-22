@@ -122,7 +122,8 @@ func isNotFound(low string, err error) bool {
 }
 
 // isOlder reports whether the remote revier ran and did not know the command:
-// its words for a command a newer revier added, printed after its whole usage.
+// its words for a command a newer revier added. Some releases print their whole
+// usage ahead of them.
 func isOlder(low string) bool {
 	return strings.Contains(low, `unknown command "`) || strings.Contains(low, `unknown agent command "`)
 }

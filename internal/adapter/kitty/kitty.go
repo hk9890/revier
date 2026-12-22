@@ -65,6 +65,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/proc"
+	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/internal/userunit"
 	"github.com/hk9890/revier/pkg/revier"
@@ -97,17 +98,6 @@ const workspaceName = "revier-kitty"
 // is no panel variable, and a listing leaves it out.
 const openVar = "REVIER_KITTY_OPEN"
 
-// runtimeDir is the directory that is the user's alone, and "" when the
-// environment names none. A relative path names none: kitty resolves one
-// under the temporary directory, which every user can enter.
-func runtimeDir() string {
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if !filepath.IsAbs(dir) {
-		return ""
-	}
-	return filepath.Clean(dir)
-}
-
 // ListenOn is the `--listen-on` address of the popup's kitty: a socket file in
 // the runtime directory, with `{kitty_pid}` for kitty to expand. It is ""
 // when there is no runtime directory.
@@ -121,7 +111,7 @@ func workspaceListenOn() string {
 }
 
 func listenOn(file string) string {
-	dir := runtimeDir()
+	dir := fsutil.RuntimeDir()
 	if dir == "" {
 		return ""
 	}
@@ -277,7 +267,7 @@ func (h *Host) kittenIn(ctx context.Context, socket, stdin string, args ...strin
 		return nil, err
 	}
 	var out, errb bytes.Buffer
-	c := exec.CommandContext(ctx, bin, append([]string{"@", "--to", socket}, args...)...)
+	c := procgroup.CommandContext(ctx, bin, append([]string{"@", "--to", socket}, args...)...)
 	c.Stdout, c.Stderr = &out, &errb
 	if stdin != "" {
 		c.Stdin = strings.NewReader(stdin)
@@ -390,7 +380,7 @@ func candidates(own, table string) []string {
 		add(own)
 	}
 
-	dir := runtimeDir()
+	dir := fsutil.RuntimeDir()
 	var found []string
 	for _, line := range strings.Split(table, "\n") {
 		f := strings.Fields(line)
@@ -536,7 +526,7 @@ func parseRef(id string) (string, int, error) {
 // place ls does not report it. A window host reports the same pid for every OS
 // window of that process; it is a filter, not an identity.
 func pidOf(socket string) int {
-	n, _ := socketPID(runtimeDir(), strings.TrimPrefix(socket, "unix:"))
+	n, _ := socketPID(fsutil.RuntimeDir(), strings.TrimPrefix(socket, "unix:"))
 	return n
 }
 

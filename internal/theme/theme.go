@@ -39,14 +39,14 @@ type Theme struct {
 	Heading     lipgloss.Style // a section title in the detail pane
 	Count       lipgloss.Style // a count that says nothing is wrong (a zero, an agent count's digits beside its state's glyph), and the quiet marks: a target's kind and its tree, the target a tab opens inside after its name on the project and config screens, a checkout's folder, how long ago an agent spoke, what a session holds on its row, and the box of a tag value not chosen on the filter screen
 	Match       lipgloss.Style // the letters of a name the filter matched
-	Accent      lipgloss.Style // the filter mark, the text cursor, the tag expression on the filter button and on the filter screen, and what the filter screen chooses: a chosen value's box and a key's choice
-	Cursor      lipgloss.Style // the selected row
+	Accent      lipgloss.Style // the filter mark, the text cursor, the tag expression on the filter button and on the filter screen, the icon of the project revier builds in, the done part of the curtain's progress bar, and what the filter screen chooses: a chosen value's box and a key's choice
+	Cursor      lipgloss.Style // the selected row, and the curtain's button
 	Hover       lipgloss.Style // the row or button under the pointer
 	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, the agent pane's copy buttons' glyph, a tag value on the filter screen, and the tag a search there finds, and a tag expression that does not parse
-	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs or waits for, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, and a tag value on the filter screen that no project has under the other choices, with its count
+	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, and a tag value on the filter screen that no project has under the other choices, with its count
 	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, an agent's address, model, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, why a close step's agents could not be read, and the line that says a folder is not there
-	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, the message a pause types, and the line of the pane or the body that says more is below
+	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, the message a pause types, the line of the pane, the body or the curtain that says more is below, and a step's name and the count of steps on the curtain
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), a tag key on the filter screen, its also label, and the open key over its values, and the mark of the row a section keeps
 	Remote      lipgloss.Style // anything living on another machine
 	Open        lipgloss.Style // a project or target that is up: plain, so colour is left to the agents
@@ -54,11 +54,11 @@ type Theme struct {
 	Working     lipgloss.Style // an agent or a program in a turn
 	Done        lipgloss.Style // an agent or a program done with a result the user has not seen
 	Idle        lipgloss.Style // an agent or a program at rest
-	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, why a default filter being typed does not parse, the count of agents a close would end, the confirm's line of why a close could not read a link's agents, and a close that left projects open
+	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, a step of a walk that failed, a status its command says is critical, why a default filter being typed does not parse, the count of agents a close would end, the confirm's line of why a close could not read a link's agents, and a close that left projects open
 	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one; bold only where its red and the text share a slot
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
-	Border      lipgloss.Style // pane separators
-	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key
+	Border      lipgloss.Style // pane separators, and the part of the curtain's progress bar still to do
+	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key; also a status segment its command gives no level, the separator between two segments, the build version, and the curtain's button once the walk is cancelled
 	Stale       lipgloss.Style // a status whose command failed since it last answered: a step under a key hint
 	Frame       lipgloss.Style // the block the whole surface is rendered in
 	Outside     lipgloss.Style // the name of a project the tag filter hides, on a row that shows because an agent there waits for the user, or because the surface wrote it or starts on it

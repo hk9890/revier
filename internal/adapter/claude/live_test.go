@@ -6,33 +6,19 @@ package claude_test
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/claude"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
-
-// fakeClaude puts a claude first on PATH that runs body as a shell script.
-func fakeClaude(t *testing.T, body string) {
-	t.Helper()
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
 
 // hungClaude puts a claude first on PATH that never answers, with a child
 // that keeps its stdout open.
 func hungClaude(t *testing.T) {
 	t.Helper()
-	fakeClaude(t, "sleep 30 &\nsleep 30")
+	testenv.Tool(t, "claude", "sleep 30 &\nsleep 30")
 }
 
 // A claude whose child keeps stdout open past the deadline does not hold the
@@ -75,7 +61,7 @@ func TestAFailedListingSaysWhatClaudeWrote(t *testing.T) {
 		"echo 'not logged in' >&2\nexit 1": "claude agents --json: exit status 1: not logged in",
 		"exit 3":                           "claude agents --json: exit status 3",
 	} {
-		fakeClaude(t, body)
+		testenv.Tool(t, "claude", body)
 		p := &claude.Probe{SessionsDir: t.TempDir()}
 		if _, err := p.Inspect(t.Context(), revier.Panel{PID: 101}); err == nil || err.Error() != want {
 			t.Errorf("Inspect with a claude that runs %q = %v, want %q", body, err, want)
@@ -83,20 +69,8 @@ func TestAFailedListingSaysWhatClaudeWrote(t *testing.T) {
 	}
 }
 
-// The listing runs in a process group of its own, so the ctrl+c a terminal
-// sends to revier's group, which cancels a shutdown or a restore after its
-// step, does not end the listing that step runs.
+// The listing runs in a process group of its own.
 func TestTheListingRunsInAProcessGroupOfItsOwn(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "pgrp")
-	fakeClaude(t, "cut -d' ' -f5 /proc/$$/stat > '"+file+"'\necho '[]'")
 	p := &claude.Probe{SessionsDir: t.TempDir()}
-
-	_, _ = p.Inspect(context.Background(), revier.Panel{PID: 101})
-	b, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatalf("the listing never ran: %v", err)
-	}
-	if pgrp, _ := strconv.Atoi(strings.TrimSpace(string(b))); pgrp == 0 || pgrp == syscall.Getpgrp() {
-		t.Errorf("the listing's process group = %d, want one other than revier's (%d)", pgrp, syscall.Getpgrp())
-	}
+	testenv.OwnGroup(t, "claude", func() { _, _ = p.Inspect(context.Background(), revier.Panel{PID: 101}) })
 }

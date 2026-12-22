@@ -4,15 +4,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -214,73 +210,6 @@ home = true
   match = { title = "^home$" }
 `
 
-// dispatchers are the functions that switch on a command word, by the family
-// whose subcommands they accept; run accepts the top-level commands.
-var dispatchers = map[string]string{
-	"run":        "",
-	"cmdAgent":   "agent",
-	"cmdShell":   "shell",
-	"cmdSession": "session",
-	"cmdSetup":   "setup",
-	"cmdEach":    "each",
-}
-
-// dispatched is every command the dispatchers accept, as the words a user
-// types: "list", "agent wait". It reads the case labels from the source, so a
-// command added to a switch is in it without anyone listing it here.
-func dispatched(t *testing.T) []string {
-	t.Helper()
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cmds []string
-	fset := token.NewFileSet()
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok {
-				continue
-			}
-			family, ok := dispatchers[fn.Name.Name]
-			if !ok {
-				continue
-			}
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				clause, ok := n.(*ast.CaseClause)
-				if !ok {
-					return true
-				}
-				for _, e := range clause.List {
-					lit, ok := e.(*ast.BasicLit)
-					if !ok || lit.Kind != token.STRING {
-						continue
-					}
-					word, _ := strconv.Unquote(lit.Value)
-					if slices.Contains([]string{"", "help", "--help", "-h", "--version"}, word) {
-						continue
-					}
-					cmds = append(cmds, strings.TrimSpace(family+" "+word))
-				}
-				return true
-			})
-		}
-	}
-	slices.Sort(cmds)
-	cmds = slices.Compact(cmds)
-	if len(cmds) < 20 {
-		t.Fatalf("found only %d commands, %v: the dispatchers moved", len(cmds), cmds)
-	}
-	return cmds
-}
-
 // demoDesktop is the demo project with the targets named open on the
 // runtime, and the app over state st.
 func demoDesktop(t *testing.T, st *state.State, open ...string) (*app, *hosttest.FakeRuntime) {
@@ -356,17 +285,13 @@ func fakeStores() func(context.Context, bool) setupStores {
 	}
 }
 
-// kittyOnPath puts a kitty and a kitten first on PATH that are never run,
-// and sets a display or none: what the kitty view probes for.
+// kittyOnPath makes a kitty and a kitten, which are never run, the only tools
+// on PATH, and sets a display or none: what the kitty view probes for.
 func kittyOnPath(t *testing.T, display bool) {
 	t.Helper()
-	bin := t.TempDir()
-	for _, name := range []string{"kitty", "kitten"} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", bin)
+	testenv.NoTools(t)
+	testenv.Tool(t, "kitty", "exit 1")
+	testenv.Tool(t, "kitten", "exit 1")
 	t.Setenv("DISPLAY", "")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	if display {
@@ -449,4 +374,58 @@ func hostWith(t *testing.T, names ...string) (*app, *hosttest.FakeRemote) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), NewRemote: func(string) revier.Remote { return remote }}
 	a := withState(t, &app{cfg: &config.Config{}, cfgRoot: t.TempDir(), stateRoot: t.TempDir(), core: c}, &state.State{})
 	return a, remote
+}
+
+// sh is the argv that runs script with sh, its arguments after it.
+func sh(script string, args ...string) []string {
+	return append([]string{"sh", "-c", script, "sh"}, args...)
+}
+
+const projectTOML = `
+path = "%PATH%"
+
+[[target]]
+name = "home"
+home = true
+  [target.runtime]
+  name = "home"
+  launch = ["sh", "-c", "sleep 300"]
+  match = { title = "^home$" }
+
+[[target]]
+name = "notes"
+key = "ctrl-n"
+  [target.runtime]
+  name = "notes"
+  launch = ["sh", "-c", "sleep 300"]
+  match = { title = "^notes$" }
+
+[[target]]
+name = "editor"
+key = "ctrl-o"
+  [target.window]
+  launch = ["true"]
+  match = { class = "^definitely-not-running$" }
+`
+
+// listen is a Unix socket of the test's own that hands every connection it
+// accepts to accepted, which keeps it or closes it.
+func listen(t *testing.T, accepted func(net.Conn)) string {
+	t.Helper()
+	sock := filepath.Join(testenv.SocketDir(t), "s.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			accepted(conn)
+		}
+	}()
+	return sock
 }

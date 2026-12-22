@@ -31,12 +31,7 @@ func world(t *testing.T) *hc.Host {
 	if _, err := hc.Program(); err != nil {
 		t.Skip("herdr-core is not installed; L4 needs it")
 	}
-	// Named after the test, cut short: a Unix socket path longer than 107
-	// bytes cannot be bound, and t.TempDir carries the test's whole name.
-	dir, err := os.MkdirTemp("", "rvc-"+testenv.ShortName(t)+"-")
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := testenv.SocketDir(t)
 	run := filepath.Join(dir, "run")
 	if err := os.Mkdir(run, 0o700); err != nil {
 		t.Fatal(err)
@@ -53,10 +48,7 @@ func world(t *testing.T) *hc.Host {
 		t.Setenv(name, value)
 	}
 	h := &hc.Host{Socket: sock}
-	t.Cleanup(func() {
-		stop(h)
-		_ = os.RemoveAll(dir)
-	})
+	t.Cleanup(func() { stop(h) })
 	return h
 }
 

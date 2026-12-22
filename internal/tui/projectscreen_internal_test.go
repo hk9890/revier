@@ -100,7 +100,7 @@ func TestASettingsRowDropsANoteItWouldCutToAFragment(t *testing.T) {
 		{2 + configLabelWidth + len(value) + 2 + 2, value},
 		{2 + configLabelWidth + len(value) + 2 + 8, value + "  the fil…"},
 	} {
-		row := strings.TrimRight(ansi.Strip(settingLine(th, false, false, "Name", value, note, tc.w, false)), " ")
+		row := strings.TrimRight(ansi.Strip(markedLine(th, false, false, "Name", value, "", note, tc.w, false)), " ")
 		if !strings.HasSuffix(row, tc.want) {
 			t.Errorf("at %d, row = %q, want it to end in %q", tc.w, row, tc.want)
 		}

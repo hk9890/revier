@@ -174,9 +174,6 @@ func cmdAgent(out io.Writer, args []string) error {
 		sub, args = args[0], args[1:]
 	}
 	switch sub {
-	case "", "help", "--help", "-h":
-		_, _ = fmt.Fprint(out, agentUsage)
-		return nil
 	case "wait":
 		return cmdAgentWait(out, args)
 	case "prompt":
@@ -194,8 +191,7 @@ func cmdAgent(out io.Writer, args []string) error {
 	case "exec":
 		return cmdAgentExec(args)
 	default:
-		fmt.Fprint(os.Stderr, agentUsage)
-		return fmt.Errorf("unknown agent command %q", sub)
+		return unknownSubcommand("agent", sub)
 	}
 }
 
@@ -569,11 +565,6 @@ func cmdAgentNew(out io.Writer, args []string) error {
 		return err
 	}
 	return a.agentTab(ctx, *project, *panel, *dir, r, *noFocus)
-}
-
-// newAgent opens the agent tab where the core places it, and goes to it.
-func (a *app) newAgent(ctx context.Context, project, panel, dir string, r core.Resume) error {
-	return a.agentTab(ctx, project, panel, dir, r, false)
 }
 
 // agentTab opens an agent tab, started as r says, where the core places it.

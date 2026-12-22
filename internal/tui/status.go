@@ -320,9 +320,9 @@ func (r statusResult) style(th theme.Theme, level string) lipgloss.Style {
 		return th.Stale
 	}
 	switch level {
-	case "warning":
+	case statusrun.LevelWarning:
 		return th.Warning
-	case "critical":
+	case statusrun.LevelCritical:
 		return th.Attention
 	}
 	return th.Help

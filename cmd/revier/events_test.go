@@ -207,7 +207,7 @@ func TestAnAgentThatCannotBeResumedIsNoEvent(t *testing.T) {
 	recordingTo(t, root)
 	a := agentTabApp(t, root)
 
-	if err := a.newAgent(context.Background(), "demo", "", "", core.Resume{Session: "abc-123"}); err == nil || !strings.Contains(err.Error(), "abc-123") {
+	if err := a.agentTab(context.Background(), "demo", "", "", core.Resume{Session: "abc-123"}, false); err == nil || !strings.Contains(err.Error(), "abc-123") {
 		t.Fatalf("agent new: err = %v, want the conversation refused", err)
 	}
 
@@ -228,7 +228,7 @@ func TestANamedAgentTabIsAnEventThatNamesTheAgent(t *testing.T) {
 	a := agentTabApp(t, root)
 	a.projects[0].Agents = []core.NamedAgent{{Name: "dtop", Command: []string{"dtop"}}}
 
-	if err := a.newAgent(context.Background(), "demo", "", "", core.Resume{Agent: "dtop"}); err != nil {
+	if err := a.agentTab(context.Background(), "demo", "", "", core.Resume{Agent: "dtop"}, false); err != nil {
 		t.Fatalf("agent new dtop: %v", err)
 	}
 

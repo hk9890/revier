@@ -107,6 +107,11 @@ func SetProjectValue(file, key, value string, inh Inherited) (core.Project, erro
 			return core.Project{}, fmt.Errorf("not written: git_url: %w", err)
 		}
 	}
+	if key == "path" {
+		if err := validatePath(value); err != nil {
+			return core.Project{}, fmt.Errorf("not written: %w", err)
+		}
+	}
 	return editProject(file, inh, func(lines []string, _ projectFile) ([]string, error) {
 		top := tables(lines)[0]
 		if value == "" {

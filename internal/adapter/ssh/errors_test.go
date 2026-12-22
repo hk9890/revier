@@ -91,8 +91,8 @@ func TestClassifyDoesNotReadAnotherMissingCommandAsRevier(t *testing.T) {
 	}
 }
 
-// A revier older than the command it was sent prints its whole usage and then
-// its refusal. The reader needs to know to update it, in one line.
+// A revier older than the command it was sent refuses it, some releases after
+// their whole usage. The reader needs to know to update it, in one line.
 func TestClassifyTellsAnOlderRevierToBeUpdated(t *testing.T) {
 	usage := "revier - a project-grouped control surface\n\nusage:\n  revier list\n"
 	for _, tc := range []struct {
@@ -103,6 +103,7 @@ func TestClassifyTellsAnOlderRevierToBeUpdated(t *testing.T) {
 		{[]string{"revier", "shell", "new", "-p", "far"}, usage + `revier: unknown command "shell"`, "no `shell new`"},
 		{[]string{"revier", "agent", "new", "-p", "far"}, usage + `revier: unknown agent command "new"`, "no `agent new`"},
 		{[]string{"revier", "agent", "focus", "far:agent:1"}, usage + `revier: unknown agent command "focus"`, "no `agent focus` -"},
+		{[]string{"revier", "agent", "focus", "far:agent:1"}, `revier: unknown agent command "focus"; revier help agent lists the commands`, "no `agent focus` -"},
 	} {
 		got := ssh.Classify("box", tc.args, tc.stderr, exitStatus(1)).Error()
 		if !strings.Contains(got, tc.want) || !strings.Contains(got, "update revier on box") || strings.Contains(got, "usage") {

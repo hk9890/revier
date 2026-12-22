@@ -1,6 +1,7 @@
 package record
 
 import (
+	"maps"
 	"slices"
 	"time"
 
@@ -122,12 +123,12 @@ func changes(last, next Seen) []Line {
 		}
 	}
 	reach(last.Unreachable != "", next.Unreachable != "", Line{}, next.Unreachable)
-	for _, host := range sortedKeys(last.Unlisted, next.Unlisted) {
+	for _, host := range SortedKeys(last.Unlisted, next.Unlisted) {
 		_, was := last.Unlisted[host]
 		_, is := next.Unlisted[host]
 		reach(was, is, Line{Host: host}, next.Unlisted[host])
 	}
-	for _, project := range sortedKeys(last.Unknown, next.Unknown) {
+	for _, project := range SortedKeys(last.Unknown, next.Unknown) {
 		_, was := last.Unknown[project]
 		_, is := next.Unknown[project]
 		reach(was, is, Line{Project: project}, next.Unknown[project])
@@ -197,16 +198,14 @@ func agentLine(kind string, a Agent) Line {
 	}
 }
 
-func sortedKeys[K ~string](a, b map[K]string) []K {
-	var out []K
-	for k := range a {
-		out = append(out, k)
-	}
+// SortedKeys is the keys of a and b together, each once, in order.
+func SortedKeys[K ~string, V any](a, b map[K]V) []K {
+	keys := slices.Collect(maps.Keys(a))
 	for k := range b {
 		if _, ok := a[k]; !ok {
-			out = append(out, k)
+			keys = append(keys, k)
 		}
 	}
-	slices.Sort(out)
-	return out
+	slices.Sort(keys)
+	return keys
 }

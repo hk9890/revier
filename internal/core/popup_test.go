@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/core"
@@ -159,12 +160,12 @@ func TestARaiseOfAMinimizedPopupIsOnRecord(t *testing.T) {
 		rt := hosttest.NewRuntime("rt")
 		rt.Add("revier", core.PopupClass, revier.Panel{ID: "9", Command: []string{"revier"}})
 		l := &hosttest.FakeLedger{}
-		sw := &switches{}
-		if _, err := (&core.Core{Window: wm, Runtime: rt, View: rt, Ledger: l, SwitchPopup: sw.switchPopup}).Popup(context.Background(), popupArgv); err != nil {
+		surface := &hosttest.FakePopupSurface{}
+		if _, err := (&core.Core{Window: wm, Runtime: rt, View: rt, Ledger: l, PopupSurface: surface}).Popup(context.Background(), popupArgv); err != nil {
 			t.Fatalf("Popup: %v", err)
 		}
-		if !slices.Equal(wm.Focuses, []revier.TargetRef{open}) || sw.calls != 0 {
-			t.Errorf("minimized %v: focuses = %v, switches = %d; want the popup raised and no switch", minimized, wm.Focuses, sw.calls)
+		if !slices.Equal(wm.Focuses, []revier.TargetRef{open}) || len(surface.Told) != 0 {
+			t.Errorf("minimized %v: focuses = %v, told = %v; want the popup raised and no switch", minimized, wm.Focuses, surface.Told)
 		}
 		if l.PopupHidden != minimized {
 			t.Errorf("minimized %v: marked = %v, want %v", minimized, l.PopupHidden, minimized)
@@ -254,6 +255,42 @@ func TestPopupLaunchesAndPlacesByTheWorkarea(t *testing.T) {
 		if !slices.Equal(wm.Focuses, []revier.TargetRef{ref}) {
 			t.Errorf("width %d: focuses = %v, want the new popup", tc.width, wm.Focuses)
 		}
+	}
+}
+
+// A press that cannot bring up the popup fails with the reason, and places no
+// window. A listing that fails launches nothing: the popup can be open and
+// unseen. A raise refused after the launch still names the popup's window.
+func TestAPopupThatCannotComeUpFailsThePress(t *testing.T) {
+	shortBindWait(t)
+	for name, tc := range map[string]struct {
+		set      func(*hosttest.Fake)
+		want     string
+		launches int
+		up       bool
+	}{
+		"the listing fails":           {func(wm *hosttest.Fake) { wm.InstancesErr = errors.New("wctl timed out") }, "wctl timed out", 0, false},
+		"the terminal does not start": {func(wm *hosttest.Fake) { wm.OpenErr = errors.New("no kitty") }, "no kitty", 1, false},
+		"no window appears":           {nil, "no window of class " + core.PopupClass, 1, false},
+		"the raise fails":             {func(wm *hosttest.Fake) { wm.FocusErr = errors.New("focus refused") }, "focus refused", 1, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wm := hosttest.NewLateWindows("wm")
+			c := &core.Core{Window: wm}
+			if tc.set != nil {
+				wm.Detached = true
+				tc.set(wm.Fake)
+				c.Window = wm.Fake
+			}
+
+			ref, err := c.PopupOn(t.Context(), core.PopupPick{}, nil, popupArgv)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || ref.IsZero() == tc.up {
+				t.Errorf("PopupOn = %v, %v; want an error with %q", ref, err, tc.want)
+			}
+			if len(wm.Opened) != tc.launches || len(wm.Placements) != 0 {
+				t.Errorf("opened %v, placements %v; want %d launches and no placement", wm.Opened, wm.Placements, tc.launches)
+			}
+		})
 	}
 }
 
@@ -437,18 +474,6 @@ func TestALaunchRecordsTheWorkarea(t *testing.T) {
 	}
 }
 
-// switches stands for the popup's socket: it counts the switches it was told,
-// and fails each with err.
-type switches struct {
-	calls int
-	err   error
-}
-
-func (s *switches) switchPopup(context.Context) error {
-	s.calls++
-	return s.err
-}
-
 // A press on the popup that is the focused window already is the second
 // press of its key: the popup is told over its socket to switch its list, and
 // nothing is raised. The popup is found by its class alone, so no runtime is
@@ -458,15 +483,15 @@ func TestPopupSwitchesItsListWhenItIsFocusedAlready(t *testing.T) {
 	open := wm.Add("revier", core.PopupClass)
 	wm.SetFocus(open)
 	rt := hosttest.NewRuntime("hc")
-	sw := &switches{}
-	c := &core.Core{Window: wm, Runtime: rt, View: rt, SwitchPopup: sw.switchPopup}
+	surface := &hosttest.FakePopupSurface{}
+	c := &core.Core{Window: wm, Runtime: rt, View: rt, PopupSurface: surface}
 
 	ref, err := c.Popup(context.Background(), popupArgv)
 	if err != nil || ref != open {
 		t.Fatalf("Popup = %v, %v; want the open popup", ref, err)
 	}
-	if sw.calls != 1 {
-		t.Errorf("switches = %d, want one", sw.calls)
+	if !slices.Equal(surface.Told, []core.PopupMessage{core.PopupSwitch{}}) {
+		t.Errorf("told %v, want one switch", surface.Told)
 	}
 	if len(wm.Focuses) != 0 || len(wm.Opened) != 0 || rt.InstancesCalls != 0 {
 		t.Errorf("focuses = %v, opened = %v, runtime listings = %d; want none", wm.Focuses, wm.Opened, rt.InstancesCalls)
@@ -480,14 +505,14 @@ func TestPopupSwitchesNothingWhenItIsNotFocused(t *testing.T) {
 	wm := hosttest.New("wm")
 	open := wm.Add("revier", core.PopupClass)
 	wm.SetFocus(wm.Add("session:demo", "kitty"))
-	sw := &switches{}
-	c := &core.Core{Window: wm, SwitchPopup: sw.switchPopup}
+	surface := &hosttest.FakePopupSurface{}
+	c := &core.Core{Window: wm, PopupSurface: surface}
 
 	if _, err := c.Popup(t.Context(), popupArgv); err != nil {
 		t.Fatalf("Popup: %v", err)
 	}
-	if sw.calls != 0 || !slices.Equal(wm.Focuses, []revier.TargetRef{open}) {
-		t.Errorf("switches = %d, focuses = %v; want the popup raised and no switch", sw.calls, wm.Focuses)
+	if len(surface.Told) != 0 || !slices.Equal(wm.Focuses, []revier.TargetRef{open}) {
+		t.Errorf("told = %v, focuses = %v; want the popup raised and no switch", surface.Told, wm.Focuses)
 	}
 }
 
@@ -498,11 +523,11 @@ func TestPopupRaisesAFocusedPopupThatTakesNoSwitch(t *testing.T) {
 	wm := hosttest.New("wm")
 	open := wm.Add("revier", core.PopupClass)
 	wm.SetFocus(open)
-	refused := &switches{err: errors.New("popup switch: connection refused")}
+	refused := &hosttest.FakePopupSurface{Err: errors.New("popup switch: connection refused")}
 
 	for name, c := range map[string]*core.Core{
-		"no switch wired":       {Window: wm},
-		"no surface listens on": {Window: wm, SwitchPopup: refused.switchPopup},
+		"no surface wired":      {Window: wm},
+		"no surface listens on": {Window: wm, PopupSurface: refused},
 	} {
 		wm.Focuses = nil
 		ref, err := c.Popup(t.Context(), popupArgv)
@@ -513,8 +538,8 @@ func TestPopupRaisesAFocusedPopupThatTakesNoSwitch(t *testing.T) {
 			t.Errorf("%s: focuses = %v, opened = %v; want the popup raised and none opened", name, wm.Focuses, wm.Opened)
 		}
 	}
-	if refused.calls != 1 {
-		t.Errorf("the refused switch was tried %d times, want once", refused.calls)
+	if !slices.Equal(refused.Told, []core.PopupMessage{core.PopupSwitch{}}) {
+		t.Errorf("the surface that refused was told %v, want one switch", refused.Told)
 	}
 }
 
@@ -532,13 +557,13 @@ func TestPopupOpensOverAFocusedTerminalOfTheUsersOwn(t *testing.T) {
 	} {
 		wm, rt, _, _ := surfaceTerminal(panels...)
 		wm.Workarea = 5120
-		sw := &switches{}
-		c := &core.Core{Window: wm, Runtime: rt, View: rt, SwitchPopup: sw.switchPopup}
+		surface := &hosttest.FakePopupSurface{}
+		c := &core.Core{Window: wm, Runtime: rt, View: rt, PopupSurface: surface}
 		if _, err := c.Popup(t.Context(), popupArgv); err != nil {
 			t.Fatalf("%s: Popup: %v", name, err)
 		}
-		if sw.calls != 0 || len(rt.Sent) != 0 || len(wm.Opened) != 1 {
-			t.Errorf("%s: switches = %d, sent = %+v, opened = %v; want no switch, nothing typed and the popup launched", name, sw.calls, rt.Sent, wm.Opened)
+		if len(surface.Told) != 0 || len(rt.Sent) != 0 || len(wm.Opened) != 1 {
+			t.Errorf("%s: told = %v, sent = %+v, opened = %v; want no switch, nothing typed and the popup launched", name, surface.Told, rt.Sent, wm.Opened)
 		}
 		if rt.InstancesCalls != 0 {
 			t.Errorf("%s: the runtime was listed %d times, want never", name, rt.InstancesCalls)

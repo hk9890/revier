@@ -30,6 +30,29 @@ Each section is also the text of its release on the
 - **The agents of a link other than Claude Code are listed again.** This
   holds once the host runs this release, for an agent started after the
   upgrade: an agent that runs since before it is listed once it restarts.
+- **The popup's key opens the popup on the right project over more windows.**
+  Before, a popup that ran already kept the row it showed last when the window
+  you pressed over was attached to a project, or bound to one of its targets,
+  and its title matched no target.
+- **The shutdown and close confirm scrolls.** On a terminal too narrow for the
+  pane, a plan longer than the screen was cut. Now pgup, pgdown, home, end and
+  the mouse wheel move it, and its last line says `↓ more`.
+- **A project path with a control character, such as a newline, is refused with
+  that reason.** Before, the refusal was a parse error.
+- **An unknown subcommand of `revier agent`, `shell`, `session` or `setup` is
+  refused in one line** that names the help to read. Before, the whole help
+  page came first.
+- **A press that waits while another press starts the hc core gives up at its
+  own deadline.** Before, it waited as long as that start took.
+- **A host tool that hangs, such as `kitten`, `mise` or `systemctl`, ends at
+  its deadline and does not outlive revier.**
+- **With a relative `XDG_RUNTIME_DIR`, revier no longer makes a `revier`
+  directory and an ssh socket below the current directory.** Each call to the
+  host then connects on its own.
+- **On the curtain of a shutdown or a restore, the waiting and skipped steps
+  and the notes are a little brighter.**
+- **The log says once, not once per agent, that revier could not read what the
+  agents said last**, when every read failed for the same reason.
 
 ## v0.41.0
 

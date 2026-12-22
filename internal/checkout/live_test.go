@@ -23,6 +23,7 @@ import (
 
 	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/internal/procgroup"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -102,11 +103,8 @@ func TestEnsureReportsACloneWithNoFatalLine(t *testing.T) {
 		{"", "exit status 1"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
-			bin := t.TempDir()
-			if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\n"+tc.says+"exit 1\n"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			t.Setenv("PATH", bin)
+			testenv.NoTools(t)
+			testenv.Tool(t, "git", tc.says+"exit 1")
 			p := revier.Project{Name: "demo", Path: filepath.Join(t.TempDir(), "demo"), GitURL: filepath.Join(t.TempDir(), "origin.git")}
 			_, err := checkout.Ensure(t.Context(), p, &bytes.Buffer{})
 			var ce *checkout.CloneError
@@ -155,17 +153,34 @@ func TestOriginDropsARemoteWithCredentials(t *testing.T) {
 	}
 }
 
+// The read of the origin ends with its context, also while a helper of git
+// holds git's output.
+func TestOriginEndsWithItsContext(t *testing.T) {
+	pids := slowGit(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	dir := t.TempDir()
+	done := make(chan string, 1)
+	go func() { done <- checkout.Origin(ctx, dir) }()
+	waitPid(t, pids, "helper")
+	cancel()
+	select {
+	case got := <-done:
+		if got != "" {
+			t.Errorf("Origin = %q, want empty", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Origin did not return after the cancel")
+	}
+}
+
 // slowGit puts first on PATH a git that writes its pid and the pid of a
 // helper it starts, as git starts ssh, to files under the returned directory,
 // and then waits for the helper, which sleeps.
 func slowGit(t *testing.T) (pids string) {
 	t.Helper()
-	bin, pids := t.TempDir(), t.TempDir()
-	script := "#!/bin/sh\nsleep 600 &\necho $! > \"$PIDS/helper.tmp\" && mv \"$PIDS/helper.tmp\" \"$PIDS/helper\"\necho $$ > \"$PIDS/git.tmp\" && mv \"$PIDS/git.tmp\" \"$PIDS/git\"\nwait\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	pids = t.TempDir()
+	testenv.Tool(t, "git", "sleep 600 &\necho $! > \"$PIDS/helper.tmp\" && mv \"$PIDS/helper.tmp\" \"$PIDS/helper\"\necho $$ > \"$PIDS/git.tmp\" && mv \"$PIDS/git.tmp\" \"$PIDS/git\"\nwait")
 	t.Setenv("PIDS", pids)
 	t.Cleanup(func() {
 		for _, name := range []string{"git", "helper"} {
@@ -187,7 +202,8 @@ func readPid(dir, name string) (int, bool) {
 	return pid, err == nil
 }
 
-// waitPid waits for slowGit to write the pid under name.
+// waitPid waits for a script on PATH, such as slowGit, to write the pid under
+// name.
 func waitPid(t *testing.T, dir, name string) int {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
@@ -195,7 +211,7 @@ func waitPid(t *testing.T, dir, name string) int {
 			return pid
 		}
 	}
-	t.Fatalf("the git on PATH wrote no %s pid", name)
+	t.Fatalf("no script on PATH wrote the %s pid", name)
 	return 0
 }
 
@@ -311,16 +327,92 @@ func TestKillAllEndsTheClone(t *testing.T) {
 	}
 }
 
+// trustHelperEnv names the scratch directory TestOnlyTheEndOfRevierStopsMiseTrust's
+// process runs its clone in, and marks the process as that one.
+const trustHelperEnv = "REVIER_TEST_TRUST_HELPER"
+
+// A cancel that comes once git is done leaves mise trust running, as the
+// checkout is kept; procgroup.KillAll ends one that hangs. KillAll refuses
+// every later command of its process, so a process of its own runs the clone.
+func TestOnlyTheEndOfRevierStopsMiseTrust(t *testing.T) {
+	if dir := os.Getenv(trustHelperEnv); dir != "" {
+		ctx, cancel := context.WithCancel(t.Context())
+		p := revier.Project{Name: "demo", Path: filepath.Join(dir, "demo"), GitURL: filepath.Join(dir, "origin.git")}
+		done := make(chan error, 1)
+		go func() {
+			_, err := checkout.Ensure(ctx, p, io.Discard)
+			done <- err
+		}()
+		mise := waitPid(t, os.Getenv("PIDS"), "mise")
+		cancel()
+		select {
+		case err := <-done:
+			t.Fatalf("Ensure = %v after the cancel, want it to wait for mise trust", err)
+		case <-time.After(300 * time.Millisecond):
+		}
+		procgroup.KillAll()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("Ensure = %v, want the clone kept", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("Ensure did not return after KillAll")
+		}
+		if !ended(mise) {
+			t.Error("mise still runs after KillAll")
+		}
+		return
+	}
+	pids := t.TempDir()
+	testenv.Tool(t, "git", "exit 0")
+	testenv.Tool(t, "mise", "echo $$ > \"$PIDS/mise.tmp\" && mv \"$PIDS/mise.tmp\" \"$PIDS/mise\"\nexec sleep 600")
+	t.Setenv("PIDS", pids)
+	t.Cleanup(func() {
+		if pid, ok := readPid(pids, "mise"); ok {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
+	caller := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestOnlyTheEndOfRevierStopsMiseTrust$")
+	caller.Env = append(os.Environ(), trustHelperEnv+"="+t.TempDir())
+	if out, err := caller.CombinedOutput(); err != nil {
+		t.Fatalf("the process that ran the clone: %v\n%s", err, out)
+	}
+}
+
+// The CLI's mise trust, whose out is a file, runs in the caller's own process
+// group, so ctrl+c ends it and what it started. The TUI's runs in a group of
+// its own, which procgroup.KillAll ends whole.
+func TestTrustRunsMiseInTheGroupOfACallerWithATerminal(t *testing.T) {
+	dir := t.TempDir()
+	pgid := filepath.Join(dir, "pgid")
+	testenv.Tool(t, "mise", "cut -d' ' -f5 /proc/$$/stat > '"+pgid+"'")
+	file, err := os.Create(filepath.Join(dir, "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	for _, tc := range []struct {
+		out  io.Writer
+		same bool
+	}{{file, true}, {io.Discard, false}} {
+		checkout.Trust(t.Context(), dir, tc.out)
+		b, err := os.ReadFile(pgid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(string(b)) == strconv.Itoa(syscall.Getpgrp()); got != tc.same {
+			t.Errorf("out %T: mise in the caller's group = %v, want %v", tc.out, got, tc.same)
+		}
+	}
+}
+
 // A clone whose out is a file, the CLI's stderr through a pipe too, runs git
 // in the caller's own process group: ctrl+c reaches git, and git may ask on
 // the terminal. Only a caller that keeps the terminal detaches git.
 func TestEnsureDetachesGitOnlyFromACallerThatKeepsTheTerminal(t *testing.T) {
-	bin, dir := t.TempDir(), t.TempDir()
-	script := "#!/bin/sh\ncut -d' ' -f5 /proc/$$/stat > \"$PIDS/pgid\"\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	dir := t.TempDir()
+	testenv.Tool(t, "git", "cut -d' ' -f5 /proc/$$/stat > \"$PIDS/pgid\"\nexit 1")
 	t.Setenv("PIDS", dir)
 	file, err := os.Create(filepath.Join(dir, "out"))
 	if err != nil {

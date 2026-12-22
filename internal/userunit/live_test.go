@@ -9,13 +9,15 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
+	"time"
 
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/userunit"
 )
@@ -43,12 +45,10 @@ func TestAUnitStartsThroughTheServiceManager(t *testing.T) {
 		{"no service manager", "1", "", []string{service, active, detached}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			bin, out := t.TempDir(), filepath.Join(t.TempDir(), "argv")
+			out := filepath.Join(t.TempDir(), "argv")
+			testenv.NoTools(t)
 			record := func(name, status, says string) {
-				script := "#!/bin/sh\necho " + name + " \"$@\" >> '" + out + "'\necho '" + says + "'\nexit " + status + "\n"
-				if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
-					t.Fatal(err)
-				}
+				testenv.Tool(t, name, "echo "+name+" \"$@\" >> '"+out+"'\necho '"+says+"'\nexit "+status)
 			}
 			status := "3"
 			if tc.state == "active" {
@@ -58,7 +58,6 @@ func TestAUnitStartsThroughTheServiceManager(t *testing.T) {
 			if tc.systemdRun != "" {
 				record("systemd-run", tc.systemdRun, "")
 			}
-			t.Setenv("PATH", bin)
 
 			unit := userunit.Unit{Name: "revier-x", Properties: []string{"Type=forking"}, Env: []string{"A=b"}}
 			err := userunit.Start(t.Context(), unit, []string{"/bin/prog", "--flag"}, func(context.Context) error {
@@ -83,30 +82,54 @@ func TestAUnitStartsThroughTheServiceManager(t *testing.T) {
 	}
 }
 
-// What the detached start returns is Start's.
-func TestAFailedDetachedStartIsStartsError(t *testing.T) {
-	testenv.NoTools(t)
-	failed := errors.New("no room")
-	if err := userunit.Start(t.Context(), userunit.Unit{Name: "revier-x"}, []string{"/bin/prog"}, func(context.Context) error { return failed }); !errors.Is(err, failed) {
-		t.Errorf("Start = %v, want %v", err, failed)
+// endingHelperEnv names the file systemctl makes once it is asked, and marks
+// the process TestAnEndingRevierStartsNothingDetached runs its start in.
+const endingHelperEnv = "REVIER_TEST_ENDING_HELPER"
+
+// A revier that ends while the service manager is asked whether the unit runs
+// ends that question, and does not take the missing answer for a unit that
+// does not run: a program started detached then would be a second one.
+// procgroup.KillAll refuses every later command of its process, so a process
+// of its own runs the start.
+func TestAnEndingRevierStartsNothingDetached(t *testing.T) {
+	if asked := os.Getenv(endingHelperEnv); asked != "" {
+		detached := errors.New("the detached start ran")
+		done := make(chan error, 1)
+		go func() {
+			done <- userunit.Start(t.Context(), userunit.Unit{Name: "revier-x"}, []string{"/bin/prog"}, func(context.Context) error { return detached })
+		}()
+		testenv.Eventually(t, "systemctl is asked", func() bool {
+			_, err := os.Stat(asked)
+			return err == nil
+		})
+		procgroup.KillAll()
+		select {
+		case err := <-done:
+			if !errors.Is(err, procgroup.ErrKilled) {
+				t.Errorf("Start = %v, want ErrKilled", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("Start did not return after KillAll")
+		}
+		return
+	}
+	asked := filepath.Join(t.TempDir(), "asked")
+	testenv.Tool(t, "systemd-run", "exit 1")
+	testenv.Tool(t, "systemctl", ": > '"+asked+"'\nexec sleep 10")
+	caller := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestAnEndingRevierStartsNothingDetached$")
+	caller.Env = append(os.Environ(), endingHelperEnv+"="+asked)
+	if out, err := caller.CombinedOutput(); err != nil {
+		t.Fatalf("the process that ran the start: %v\n%s", err, out)
 	}
 }
 
-// Run runs its command in a process group of its own, so the ctrl+c a
-// terminal sends to revier's group, which cancels a shutdown or a restore
-// after its step, does not end the start that step makes.
+// Run runs its command in a process group of its own.
 func TestRunRunsInAProcessGroupOfItsOwn(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "pgrp")
-	if err := userunit.Run(t.Context(), "/bin/sh", "-c", "cut -d' ' -f5 /proc/$$/stat > '"+file+"'"); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	b, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatalf("the command never ran: %v", err)
-	}
-	if pgrp, _ := strconv.Atoi(strings.TrimSpace(string(b))); pgrp == 0 || pgrp == syscall.Getpgrp() {
-		t.Errorf("the command's process group = %d, want one other than revier's (%d)", pgrp, syscall.Getpgrp())
-	}
+	testenv.OwnGroup(t, "prog", func() {
+		if err := userunit.Run(t.Context(), "prog"); err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	})
 }
 
 // A command that fails is named in Run's error.
@@ -137,20 +160,15 @@ func TestAUnitOutlivesTheLastSessionWhereTheUserLingers(t *testing.T) {
 		{"loginctl says something else", true, "0", "echo maybe", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			bin, argv := t.TempDir(), filepath.Join(t.TempDir(), "argv")
-			write := func(name, body string) {
-				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
+			argv := filepath.Join(t.TempDir(), "argv")
+			testenv.NoTools(t)
 			if tc.systemdRun {
-				write("systemd-run", "exit 0")
+				testenv.Tool(t, "systemd-run", "exit 0")
 			}
-			write("systemctl", "exit "+tc.systemctl)
+			testenv.Tool(t, "systemctl", "exit "+tc.systemctl)
 			if tc.loginctl != "" {
-				write("loginctl", "echo \"$@\" > '"+argv+"'\n"+tc.loginctl)
+				testenv.Tool(t, "loginctl", "echo \"$@\" > '"+argv+"'\n"+tc.loginctl)
 			}
-			t.Setenv("PATH", bin)
 
 			lingers, known := userunit.Outlives(t.Context())
 			if lingers != tc.lingers || known != tc.known {

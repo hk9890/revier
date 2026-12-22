@@ -26,22 +26,11 @@ func TestAStartThatExitedWhileTheCoreHoldsStderrWorked(t *testing.T) {
 	if err != nil {
 		t.Skipf("sleep: %v", err)
 	}
-	bin := t.TempDir()
-	started := filepath.Join(bin, "started")
-	script := "#!/bin/sh\n" + sleep + " 2 >&2 &\n: > " + started + "\nexit 0\n"
-	if err := os.WriteFile(filepath.Join(bin, "herdr-core"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin)
+	started := filepath.Join(t.TempDir(), "started")
+	testenv.NoTools(t)
+	testenv.Tool(t, "herdr-core", sleep+" 2 >&2 &\n: > "+started+"\nexit 0")
 	t.Setenv("REVIER_STATE_HOME", t.TempDir())
-	// Named after the test, cut short: a Unix socket path longer than 107
-	// bytes cannot be bound, and t.TempDir carries the test's whole name.
-	dir, err := os.MkdirTemp("", "rvhc-"+testenv.ShortName(t)+"-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	sock := filepath.Join(dir, "s.sock")
+	sock := socketFile(t)
 	c := newFakeCore()
 	// The core answers once the start ran, as hc's does.
 	listening := make(chan net.Listener, 1)
@@ -84,24 +73,17 @@ func TestAStartThatExitedWhileTheCoreHoldsStderrWorked(t *testing.T) {
 // socket the core answers elsewhere. What it said stays in a file under
 // revier's state directory, which the next start empties.
 func TestAFailedCoreStartGivesWhatHcSaid(t *testing.T) {
-	dir := t.TempDir()
-	write := func(said string) {
-		script := "#!/bin/sh\necho '" + said + "' >&2\nexit 1\n"
-		if err := os.WriteFile(filepath.Join(dir, "herdr-core"), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
 	stateDir := t.TempDir()
-	t.Setenv("PATH", dir)
+	testenv.NoTools(t)
 	t.Setenv("REVIER_STATE_HOME", stateDir)
 	h := &hc.Host{Socket: filepath.Join(t.TempDir(), "none.sock")}
 
-	write("hc: cannot start core: no room")
+	testenv.Tool(t, "herdr-core", "echo 'hc: cannot start core: no room' >&2\nexit 1")
 	_, err := h.Open(t.Context(), revier.Realization{Name: "home"})
 	if err == nil || !strings.Contains(err.Error(), "hc: cannot start core: no room") || strings.Contains(err.Error(), "HC_SOCKET") {
 		t.Errorf("Open = %v, want hc's own reason and no socket hint", err)
 	}
-	write("second")
+	testenv.Tool(t, "herdr-core", "echo 'second' >&2\nexit 1")
 	if _, err := h.Open(t.Context(), revier.Realization{Name: "home"}); err == nil || strings.Contains(err.Error(), "no room") {
 		t.Errorf("second Open = %v, want what the second start said alone", err)
 	}
@@ -118,12 +100,8 @@ func TestTwoFailedCoreStartsAtOnceEachGiveTheirOwnReason(t *testing.T) {
 	if err != nil {
 		t.Skipf("sleep: %v", err)
 	}
-	dir := t.TempDir()
-	script := "#!/bin/sh\necho \"said $$\" >&2\n" + sleep + " 0.3\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(dir, "herdr-core"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
+	testenv.NoTools(t)
+	testenv.Tool(t, "herdr-core", "echo \"said $$\" >&2\n"+sleep+" 0.3\nexit 1")
 	t.Setenv("REVIER_STATE_HOME", t.TempDir())
 	h := &hc.Host{Socket: filepath.Join(t.TempDir(), "none.sock")}
 	errs := make([]error, 2)

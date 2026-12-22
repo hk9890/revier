@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"net"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -403,7 +406,7 @@ func TestTabAtAPanelOutsideAWorkspaceRunsTheAgentTheKeyAsksFor(t *testing.T) {
 	}}
 	a := withState(t, &app{cfg: cfg, projects: []core.Project{demoProject(t)}, stateRoot: t.TempDir(), core: &core.Core{Runtime: rt, View: rt}}, &state.State{})
 
-	if err := a.newAgent(t.Context(), "", "3", "", core.Resume{Agent: "dtop"}); err != nil {
+	if err := a.agentTab(t.Context(), "", "3", "", core.Resume{Agent: "dtop"}, false); err != nil {
 		t.Fatalf("agent new dtop --panel 3: %v", err)
 	}
 	if len(rt.Tabs) != 1 {
@@ -424,7 +427,7 @@ func TestTabAtAPanelOutsideAWorkspaceSaysItDidNotResume(t *testing.T) {
 	for _, outside := range []core.Outside{core.OutsideTab, core.OutsideNone, core.OutsideAgent} {
 		a.cfg = &config.Config{Terminal: config.Terminal{Outside: outside}, Agents: []map[string]any{{"name": "claude", "command": []any{"claude"}}}}
 		for _, r := range []core.Resume{{Session: "abc-123"}, {}} {
-			printed, err := stderrOf(t, func() error { return a.newAgent(ctx, "", "3", "", r) })
+			printed, err := stderrOf(t, func() error { return a.agentTab(ctx, "", "3", "", r, false) })
 			if err != nil {
 				t.Fatalf("outside %s, --resume %q: %v", outside, r.Session, err)
 			}
@@ -468,5 +471,51 @@ func TestAgentNewRefusesAnEmptyResumeAndItsEmptyDir(t *testing.T) {
 		if err := cmdAgentNew(io.Discard, append([]string{"-p", "demo"}, c.args...)); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("agent new %q: err = %v, want %q", c.args, err, c.want)
 		}
+	}
+}
+
+// wedgedCore points revier at an hc core that never answers: a socket that
+// accepts every connection and says nothing on it, with hc on PATH, so hc is
+// selected and every call to it hangs. It stands in for a core that stopped
+// responding, which no host call times out on by itself.
+func wedgedCore(t *testing.T) {
+	t.Helper()
+	testenv.Tool(t, "herdr-core", "exit 1")
+	sock := listen(t, func(conn net.Conn) { t.Cleanup(func() { _ = conn.Close() }) })
+	t.Setenv("HC_SOCKET", sock)
+	root := configRoot(t, "[hosts]\nruntime = [\"hc\"]\nview = [\"none\"]\nwindow = [\"none\"]\n", map[string]string{
+		"demo.toml": strings.ReplaceAll(projectTOML, "%PATH%", t.TempDir()),
+	})
+	t.Setenv("REVIER_STATE_HOME", filepath.Join(root, "state"))
+}
+
+// The timeout covers finding the agent, not only waiting on it: a host that
+// never answers the lookup still ends the wait on time, with the timeout's
+// status.
+func TestAgentWaitTimesOutOnAHostThatNeverAnswers(t *testing.T) {
+	wedgedCore(t)
+	start := time.Now()
+	err := run(io.Discard, []string{"agent", "wait", "demo", "--until", "idle", "--timeout", "0.3"})
+	if !errors.Is(err, errWaitTimeout) {
+		t.Fatalf("err = %v, want the timeout, which exits %d", err, exitTimeout)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Error("the wait outlived its timeout")
+	}
+}
+
+// A prompt has a bound of its own, so a host that never answers fails it
+// rather than holding the script that called it for good.
+func TestAgentPromptGivesUpOnAHostThatNeverAnswers(t *testing.T) {
+	wedgedCore(t)
+	old := promptWait
+	promptWait = 300 * time.Millisecond
+	t.Cleanup(func() { promptWait = old })
+	start := time.Now()
+	if err := run(io.Discard, []string{"agent", "prompt", "demo", "hello"}); err == nil {
+		t.Fatal("prompt succeeded against a host that never answered")
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Error("the prompt outlived its bound")
 	}
 }

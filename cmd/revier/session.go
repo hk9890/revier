@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"slices"
 	"text/tabwriter"
 	"time"
@@ -62,8 +61,7 @@ func cmdSession(ctx context.Context, a *app, args []string) error {
 	case "list":
 		return cmdSessionList(ctx, a, args)
 	default:
-		fmt.Fprint(os.Stderr, sessionUsage)
-		return fmt.Errorf("unknown session command %q", sub)
+		return unknownSubcommand("session", sub)
 	}
 }
 

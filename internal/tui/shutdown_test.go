@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -203,6 +204,37 @@ func TestAltPOnABusyShutdownOpensThePauseOfTheSameScope(t *testing.T) {
 				t.Errorf("closed %v, sent %+v; want nothing", rt.Closed, rt.Sent)
 			}
 		})
+	}
+}
+
+// A footer too narrow for the pause, the way back and the page keys keeps the
+// way back: the plan's last line says already that more is below.
+func TestANarrowBusyConfirmKeepsTheWayBackInItsFooter(t *testing.T) {
+	m, _ := pauseWorld(t)
+	m = run(press(resize(m, 80, 9), "alt+q"))
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, theme.Default().Glyphs.More+" more") {
+		t.Fatalf("rows = %q, want a plan longer than the screen", body)
+	}
+	if f := footer(m); !strings.Contains(f, "alt+p pause first") || !strings.Contains(f, "esc back") {
+		t.Errorf("footer = %q, want the pause and the way back", f)
+	}
+}
+
+// On a terminal too short for the busy line, the choices and the plan, the
+// row the cursor is on stays in view over the mark, at the start and as it
+// moves.
+func TestAShortShutdownConfirmKeepsItsCursorInView(t *testing.T) {
+	for h := 8; h <= 14; h++ {
+		m, _ := pauseWorld(t)
+		m = run(press(resize(m, 80, h), "alt+q"))
+		for i, k := range []string{"", "up", "up", "up", "down", "down", "down"} {
+			if k != "" {
+				m, _ = press(m, k)
+			}
+			if body := strings.Join(rows(m), "\n"); !strings.Contains(body, theme.Default().Glyphs.Cursor) {
+				t.Errorf("height %d, press %d %q: rows = %q, want the cursor in them", h, i, k, body)
+			}
+		}
 	}
 }
 
@@ -635,5 +667,50 @@ func TestANarrowConfirmShowsThePlanUnderTheChoices(t *testing.T) {
 	}
 	if wide := strings.Join(rows(resize(m, 150, 30)), "\n"); strings.Contains(wide, "project-01: home") {
 		t.Errorf("rows = %q beside the pane, want the plan in the pane alone", wide)
+	}
+}
+
+// With no pane, a plan longer than the screen says that more is below, and
+// the page keys and the wheel reach its last project. The choices come back
+// with the cursor.
+func TestANarrowShutdownConfirmScrolls(t *testing.T) {
+	rt, _, c, projects := world(t, 40)
+	for i, p := range projects[:39] {
+		rt.Add("session:"+string(p.Name), "kitty", revier.Panel{ID: revier.PanelID(fmt.Sprintf("sh%d", i)), Kind: revier.PanelShell, Title: "sh"})
+	}
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 24)
+	m, _ = press(m, "alt+s")
+	m = run(press(m, "alt+q"))
+	more := theme.Default().Glyphs.More + " more"
+	top := strings.Join(rows(m), "\n")
+	if !strings.Contains(top, "Cancel") || strings.Contains(top, "project-39: home") || !strings.Contains(top, more) || !strings.Contains(footer(m), "pgup/pgdown scroll") {
+		t.Fatalf("rows = %q, footer = %q; want the choices, a plan cut with %q and the page keys offered", top, footer(m), more)
+	}
+
+	if got := strings.Join(rows(wheel(m, 2, tea.MouseWheelDown)), "\n"); got == top {
+		t.Errorf("rows = %q after the wheel, want them scrolled", got)
+	}
+	// Each page starts where the last one ended, so no project is skipped.
+	seen := top
+	for range 3 {
+		m, _ = press(m, "pgdown")
+		seen += strings.Join(rows(m), "\n")
+	}
+	for i := range 40 {
+		if name := fmt.Sprintf("project-%02d: home", i); !strings.Contains(seen, name) {
+			t.Errorf("no page of the plan shows %s", name)
+		}
+	}
+	if end := strings.Join(rows(m), "\n"); !strings.Contains(end, "project-39: home") || strings.Contains(end, more) {
+		t.Errorf("rows = %q, want the end of the plan and no %q", end, more)
+	}
+	// A survey that arrives under the reader does not move the plan.
+	if end := strings.Join(rows(m), "\n"); strings.Join(rows(survey(m)), "\n") != end {
+		t.Errorf("a survey moved the plan from %q", end)
+	}
+
+	m, _ = press(m, "up")
+	if got := strings.Join(rows(m), "\n"); !strings.Contains(got, "Shut down every project") {
+		t.Errorf("rows = %q after ↑, want the choices back", got)
 	}
 }

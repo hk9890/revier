@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/gnome"
@@ -133,8 +132,7 @@ func cmdSetup(ctx context.Context, a *app, args []string) error {
 	switch sub {
 	case "status", "install", "uninstall":
 	default:
-		fmt.Fprint(os.Stderr, setupUsage)
-		return fmt.Errorf("unknown setup command %q", sub)
+		return unknownSubcommand("setup", sub)
 	}
 
 	fs := flag.NewFlagSet("setup "+sub, flag.ContinueOnError)

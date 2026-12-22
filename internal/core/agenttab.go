@@ -151,7 +151,7 @@ func (c *Core) agentTabs(host revier.Host, p Project, layout []revier.PanelSpec,
 	tabs := make([]revier.Realization, len(resumes))
 	outcomes := make([]AgentOutcome, len(resumes))
 	chosen := slices.Clone(resumes)
-	_, opens := c.opener(host)
+	_, opens := c.tabsOf(host, false)
 	for n, r := range resumes {
 		if !opens {
 			outcomes[n] = AgentDropped
@@ -238,7 +238,7 @@ func (c *Core) runsHarness(spec revier.PanelSpec, name, recorded string) bool {
 func (c *Core) addAgents(ctx context.Context, host revier.Host, p Project, layout []revier.PanelSpec, ref revier.TargetRef, recorded []Resume) ([]AgentOutcome, []string, error) {
 	tabs, outcomes, resumes := c.agentTabs(host, p, layout, recorded)
 	as := chosenAs(recorded, resumes)
-	opener, ok := c.launchOpener(host)
+	opener, ok := c.tabsOf(host, true)
 	if !ok {
 		return outcomes, as, nil
 	}
@@ -668,7 +668,7 @@ func (c *Core) NewShell(ctx context.Context, w Workspace, dir string) error {
 // its agent and shell panels are read from.
 type tabRuntime struct {
 	host   revier.Host
-	opener panelOpener
+	opener tabs
 	real   revier.Realization
 	layout []revier.PanelSpec
 }
@@ -682,7 +682,7 @@ func (c *Core) tabRuntime(w Workspace) (tabRuntime, error) {
 	if err != nil {
 		return tabRuntime{}, err
 	}
-	opener, ok := c.opener(host)
+	opener, ok := c.tabsOf(host, false)
 	if !ok {
 		return tabRuntime{}, fmt.Errorf("%s: %w", host.Name(), ErrNoTabsToOpen)
 	}

@@ -667,20 +667,15 @@ func (ps *projectScreen) rowAt(line int) (int, bool) {
 // unset is what a settings row with an empty value shows.
 const unset = "none"
 
-// settingLine is one row of a settings screen: the cursor, the label, the
+// markedLine is one row of a settings screen: the cursor, the label, the
 // value and a note, lit across the width when the cursor is on it, and a step
-// below that when the pointer is (over). isKey is
-// a label column that holds a key or the "+" of an add row rather than a
-// name, which is drawn as every key hint is. An empty value says none, so the
+// below that when the pointer is (over). mark is a quiet mark after the
+// value, as the container after a tab's name, and empty on a row without one.
+// isKey is a label column that holds a key or the "+" of an add row rather
+// than a name, which is drawn as every key hint is. An empty value says none, so the
 // note after it does not read as the value; a row with no note, a tag, shows
 // its value as it is, since a tag's value can be the word none. A note the
 // row would cut to a fragment is left out.
-func settingLine(th theme.Theme, sel, over bool, label, value, note string, w int, isKey bool) string {
-	return markedLine(th, sel, over, label, value, "", note, w, isKey)
-}
-
-// markedLine is settingLine with a quiet mark after the value, as the
-// container after a tab's name.
 func markedLine(th theme.Theme, sel, over bool, label, value, mark, note string, w int, isKey bool) string {
 	style := rowStyle(th, sel, over)
 	labelStyle := th.Label
@@ -728,7 +723,7 @@ func pathSetting(th theme.Theme, path, note string, w int) (string, string) {
 
 // typedSetting is the value of a settings row typed in place, with the note
 // that keeps its place beside it after typedGap: none when the value needs
-// the room. The note is in the value, so settingLine adds no gap of its own.
+// the room. The note is in the value, so markedLine adds no gap of its own.
 func typedSetting(th theme.Theme, in textinput.Model, note string, w int) (string, string) {
 	return typedSettingNote(th, in, note, th.Path, w)
 }

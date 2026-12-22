@@ -97,11 +97,10 @@ const dialWait = time.Second
 var ErrNoRuntimeDir = errors.New("curtain: XDG_RUNTIME_DIR is not set to an absolute path")
 
 // Path is the socket's file: revier-curtain-<pid>.sock in the runtime
-// directory. A relative XDG_RUNTIME_DIR names none, as it would resolve where
-// every user can enter.
+// directory.
 func Path() (string, error) {
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if !filepath.IsAbs(dir) {
+	dir := fsutil.RuntimeDir()
+	if dir == "" {
 		return "", ErrNoRuntimeDir
 	}
 	return filepath.Join(dir, "revier-curtain-"+strconv.Itoa(os.Getpid())+".sock"), nil

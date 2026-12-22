@@ -424,6 +424,9 @@ func tabHosts(t *testing.T) (*hosttest.FakeRuntime, *hosttest.Fake, revier.Targe
 	return rt, wm, osw
 }
 
+// placeAt is where a target of these tests puts a window it starts.
+var placeAt = []string{"right", "top", "75%", "100%"}
+
 func popupArgv(context.Context) []string {
 	return []string{"kitty", "--class", core.PopupClass, "-e", "revier"}
 }

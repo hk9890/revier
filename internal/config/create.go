@@ -27,6 +27,15 @@ func NameFor(dir string) revier.ProjectName {
 	}, filepath.Base(dir)))
 }
 
+// validatePath refuses a project path no surface could draw: a line break in
+// it would break the row it stands in.
+func validatePath(path string) error {
+	if strings.ContainsFunc(path, unicode.IsControl) {
+		return fmt.Errorf("path %q contains a control character", path)
+	}
+	return nil
+}
+
 // ValidateName refuses a name that cannot be a project file's stem.
 func ValidateName(name revier.ProjectName) error {
 	n := string(name)
@@ -89,6 +98,9 @@ func CanCreate(projects []core.Project, name revier.ProjectName, dir string) err
 // home, the file writes the template's home target and its agent tab alone,
 // since a project with no home is refused at load.
 func Create(root string, name revier.ProjectName, dir, gitURL string) (core.Project, error) {
+	if err := validatePath(dir); err != nil {
+		return core.Project{}, err
+	}
 	if gitURL != "" {
 		if err := ValidateCloneURL(gitURL); err != nil {
 			return core.Project{}, fmt.Errorf("git_url: %w", err)
@@ -152,6 +164,9 @@ func SharedHome(shared []map[string]any) bool {
 func CreateLink(root string, name revier.ProjectName, host string, on revier.Project) (core.Project, error) {
 	if err := validateHost(host); err != nil {
 		return core.Project{}, fmt.Errorf("host: %w", err)
+	}
+	if err := validatePath(on.Path); err != nil {
+		return core.Project{}, err
 	}
 	// A project that is itself a link on the host has its checkout and its
 	// agents on a third machine, which `revier agent exec` there refuses to
@@ -294,9 +309,10 @@ func namePattern(name revier.ProjectName) string {
 	return "{{.Name}}"
 }
 
-// quote renders a string as a TOML basic string.
+// quote is literalOf for a string, which always encodes.
 func quote(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+	literal, _ := literalOf(s)
+	return literal
 }
 
 // ContractHome writes a path under the home directory as ~/...: the form a
