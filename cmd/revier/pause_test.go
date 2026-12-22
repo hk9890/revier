@@ -2,16 +2,19 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -124,6 +127,32 @@ func TestPauseDryRunTypesNothing(t *testing.T) {
 	}
 	if got := out.String(); !strings.Contains(got, "demo:home:1") || !strings.Contains(got, "dry run: would ask 2 agents; typed nothing") {
 		t.Errorf("pause --dry-run printed %q, want the plan", got)
+	}
+}
+
+// -n is --dry-run on each command that opens, closes or types: it opens,
+// closes and types nothing, and prints what --dry-run prints.
+func TestShortDryRunFlag(t *testing.T) {
+	for name, cmd := range map[string]func(context.Context, *app, []string) error{
+		"session restore": cmdSessionRestore, "shutdown": cmdShutdown, "pause": cmdPause,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			rt, a := pauseDesktop(t, &out)
+			if _, _, err := session.Save(a.stateRoot, session.Session{At: time.Now(), Projects: []session.Project{
+				{Name: "demo", Targets: []session.Target{{Name: "home"}, {Name: "diff"}}},
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			long := output(t, a, func() error { return cmd(t.Context(), a, []string{"--dry-run"}) })
+			short := output(t, a, func() error { return cmd(t.Context(), a, []string{"-n"}) })
+			if short != long || short == "" {
+				t.Errorf("-n printed %q, want what --dry-run prints: %q", short, long)
+			}
+			if len(rt.Opened)+len(rt.Closed)+len(rt.Sent) != 0 {
+				t.Errorf("opened %v, closed %v, sent %v, want nothing", rt.Opened, rt.Closed, rt.Sent)
+			}
+		})
 	}
 }
 

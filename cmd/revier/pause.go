@@ -15,7 +15,7 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-const pauseUsage = "usage: revier pause [<project>|<address>] [--dry-run] [--json]"
+const pauseUsage = "usage: revier pause [<project>|<address>] [-n] [--json]"
 
 // cmdPause types the stop message once into each working agent of its scope
 // whose harness reads a prompt while it works, and prints what it did to each
@@ -23,7 +23,7 @@ const pauseUsage = "usage: revier pause [<project>|<address>] [--dry-run] [--jso
 // agent an address names. revier keeps nothing of it.
 func cmdPause(ctx context.Context, a *app, args []string) error {
 	fs := flag.NewFlagSet("pause", flag.ContinueOnError)
-	dry := fs.Bool("dry-run", false, "print what it would ask, and type nothing")
+	dry := dryRunFlag(fs, "print what it would ask, and type nothing")
 	asJSON := fs.Bool("json", false, "print the agents of the pause as JSON")
 	pos, err := parseArgs(fs, args)
 	if err != nil {

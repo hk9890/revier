@@ -20,12 +20,12 @@ const sessionUsage = `revier session - save the set of open projects, and open i
 
 usage:
   revier session save [--name <label>]
-  revier session restore [<id>|<name>] [--dry-run]
+  revier session restore [<id>|<name>] [-n]
   revier session list [--json]
 
-  --name     give the session a name, which restore takes in place of its id
-  --dry-run  print what the restore would open, and open nothing
-  --json     print the sessions as JSON
+  --name         give the session a name, which restore takes in place of its id
+  -n, --dry-run  print what the restore would open, and open nothing
+  --json         print the sessions as JSON
 
 A session is the set of open projects and their open terminal targets: each
 workspace, its tabs and its agents, with the conversation each agent holds.
@@ -121,13 +121,13 @@ func namedBefore(stateRoot string, s session.Session) bool {
 // targets.
 func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	fs := flag.NewFlagSet("session restore", flag.ContinueOnError)
-	dry := fs.Bool("dry-run", false, "print what it would open, and open nothing")
+	dry := dryRunFlag(fs, "print what it would open, and open nothing")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) > 1 {
-		return errors.New("usage: revier session restore [<id>|<name>] [--dry-run]")
+		return errors.New("usage: revier session restore [<id>|<name>] [-n]")
 	}
 	ref := ""
 	if len(pos) > 0 {
