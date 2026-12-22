@@ -188,9 +188,9 @@ func panelOf(t *testing.T, pid int, fg ...map[string]any) revier.Panel {
 	return got[0].Panels[0]
 }
 
-// A harness this adapter was not written with - one a probe declared in
-// config exists for - stays the panel's command while it runs a tool, behind
-// the run-shell wrapper and a login shell, so its probe keeps claiming it.
+// A harness this adapter was not written with - whatever program the project
+// declares - stays the panel's command while it runs a tool, behind the
+// run-shell wrapper and a login shell, so its probe keeps claiming it.
 // The adapter names no harness: which program is an agent is the probe's.
 func TestADeclaredHarnessRunningAToolIsStillTheCommand(t *testing.T) {
 	panel := panelOf(t, 6001,

@@ -35,8 +35,8 @@ Which file can hold which table:
 
 - revier ignores an unknown key, and a table in a file that does not take it.
   `revier doctor` reports only a `[[status]]` at a rule place or at
-  `panel`, a target part in the wrong file, an `[[agent]]` in a link file and
-  an agent's `key` in a project file. If a field has no effect, check its
+  `panel`, a target part in the wrong file, an `[[agent]]` in a link file, an
+  agent's `key` in a project file, and a key or table that a release removed. If a field has no effect, check its
   spelling.
 - `revier new`, `revier link`, `revier rename`, `revier tag`, the project
   screen (alt+e), the config screen (alt+c) and the remote screen (alt+r) also

@@ -71,8 +71,7 @@ func TestStatusJSONRoundTrip(t *testing.T) {
 
 // ParseStatus reads the six words of the Program Status Protocol and
 // unknown, and the two words revier wrote before: a revier on a linked host
-// older than this one, or a probe written for it, still sends attention and
-// running.
+// older than this one still sends attention and running.
 func TestParseStatusReadsTheNewWordsAndTheFormerOnes(t *testing.T) {
 	for name, want := range map[string]revier.Status{
 		"blocked":   revier.StatusBlocked,

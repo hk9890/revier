@@ -600,9 +600,8 @@ func dirOf(w window, pid int) string {
 // kitty's `run-shell` wrapper nor a shell: a `--hold` window wraps its command
 // in both, and a program the panel runs stays the command while it runs a
 // tool of its own. Whether that program is an agent is the probes' to say, so
-// no harness is named here - a probe declared in config is for one this
-// adapter was not written with. With nothing but wrappers and shells, the
-// panel is a shell.
+// no harness is named here: the program is whatever the project declares.
+// With nothing but wrappers and shells, the panel is a shell.
 //
 // Up to kitty 0.49 the wrapper is root (verified on kitty 0.48). From kitty
 // 0.50 `ls` reports the program the wrapper runs as the window's process, so

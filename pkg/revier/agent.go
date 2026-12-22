@@ -327,8 +327,7 @@ var statusNames = map[Status]string{
 }
 
 // formerNames are the words revier wrote before it took the protocol's. A
-// revier on a linked host that is older than this one, and a user's probe
-// written for it, still send them.
+// revier on a linked host that is older than this one still sends them.
 var formerNames = map[string]Status{
 	"attention": StatusBlocked,
 	"running":   StatusWorking,
@@ -347,8 +346,8 @@ func (s Status) WaitsForYou() bool {
 	return s == StatusBlocked || s == StatusError || s == StatusDone
 }
 
-// MarshalJSON writes the status as its name. External probes exchange these
-// names, so the wire form is part of the extension contract.
+// MarshalJSON writes the status as its name. The survey a linked host sends
+// carries these names, so the wire form is part of that contract.
 func (s Status) MarshalJSON() ([]byte, error) { return json.Marshal(s.String()) }
 
 func (s *Status) UnmarshalJSON(b []byte) error {
