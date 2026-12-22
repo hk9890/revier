@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/hk9890/revier/internal/record"
@@ -237,6 +238,144 @@ func (c *Core) settle(st *state.State, r Report, prev []revier.Instance, surveye
 		return true
 	}
 	return changed
+}
+
+// claim finds the window that is new since the previous survey and belongs to
+// st's launch, which is of the project p. For a target's launch it is
+// a binding: the window the target's rule accepts by class, which the
+// activation may have missed because the window took longer than its wait.
+// For an action's launch, which has no target, it is an attachment: a window
+// no declared target of any project matches, since a declared one is reached
+// by its key already. Either way it claims nothing rather than the wrong
+// thing: nothing outside the window after the launch, nothing another
+// project's binding or attachment holds, for an action nothing a binding of
+// its own project holds, and nothing when more than one
+// candidate appeared at once. A restore launches one step after another, so
+// the window an earlier step bound can still be new to this survey.
+func (c *Core) claim(before, after []revier.Instance, p Project, st *state.State, now time.Time, projects []Project) (revier.TargetRef, bool) {
+	l := st.Launch
+	// A launch stamped after now was written after the listing was taken, so
+	// no window in the listing is its.
+	if !l.Pending(now) || l.At.After(now) {
+		return revier.TargetRef{}, false
+	}
+	seen := map[string]bool{}
+	for _, inst := range before {
+		seen[key(inst.Ref)] = true
+	}
+	var candidates []revier.Instance
+	for _, inst := range after {
+		if !seen[key(inst.Ref)] && !st.HeldByAnother(p.Name, inst.Ref) && c.candidate(inst, p, l.Target, st, now, projects) {
+			candidates = append(candidates, inst)
+		}
+	}
+	if len(candidates) != 1 {
+		return revier.TargetRef{}, false
+	}
+	return candidates[0].Ref, true
+}
+
+// candidate reports whether inst may be the window of p's launch of target,
+// or of p's action when target is empty. A target's launch takes by class no
+// window of a class another target's late launch awaits.
+// An action's launch takes no window of such a class at all. A target's
+// launch takes by class no window that any binding or attachment holds: a
+// late launch's claim may have bound it to another target of p. An action's
+// launch takes no window a binding of p holds either: a launch's bind takes
+// its window by class, before the title its rule matches has settled. A
+// window p attached by hand before the survey is still the action's.
+func (c *Core) candidate(inst revier.Instance, p Project, target revier.TargetName, st *state.State, now time.Time, projects []Project) bool {
+	if target == "" {
+		return !c.declared(inst, projects) && !boundTo(st, p.Name, inst.Ref) && !awaitedElsewhere(st, p.Name, target, inst, now, projects)
+	}
+	i, ok := p.index(target)
+	if !ok || p.Targets[i].Window == nil {
+		return false
+	}
+	return p.compiled[i].window.Matches(inst) ||
+		(c.classOK(p, i, inst) && !st.Held(inst.Ref) && !awaitedElsewhere(st, p.Name, target, inst, now, projects))
+}
+
+// boundTo reports whether a binding of the project p holds ref.
+func boundTo(st *state.State, p revier.ProjectName, ref revier.TargetRef) bool {
+	for _, bound := range st.Bound[p] {
+		if key(bound) == key(ref) {
+			return true
+		}
+	}
+	return false
+}
+
+// awaitedElsewhere reports whether a launch of a target other than p's t
+// awaits a window of w's class: the launch on record while it is pending, or
+// a late launch while it is kept and is of a window target of projects. A
+// late launch of a project or target projects lacks is never bound here, so
+// it holds back nothing; with no projects, as in a process that has not
+// settled, every late launch counts. A launch whose rule has no class awaits
+// no class: it would hold back every window of every class.
+func awaitedElsewhere(st *state.State, p revier.ProjectName, t revier.TargetName, w revier.Instance, now time.Time, projects []Project) bool {
+	if l := st.Launch; l.Pending(now) && awaitsClass(*l, p, t, w) {
+		return true
+	}
+	for _, l := range st.Late {
+		if l.Kept(now) && (projects == nil || Bindable(projects, l)) && awaitsClass(l, p, t, w) {
+			return true
+		}
+	}
+	return false
+}
+
+func awaitsClass(l state.Launch, p revier.ProjectName, t revier.TargetName, w revier.Instance) bool {
+	if l.Class == "" || (l.Project == p && l.Target == t) {
+		return false
+	}
+	m, ok := classMatch(l.Class)
+	return ok && m.Matches(w)
+}
+
+// classMatches is each launch's class pattern compiled, by pattern: the
+// patterns are the configuration's, few, and asked of every new window.
+var classMatches sync.Map
+
+func classMatch(pattern string) (revier.CompiledMatch, bool) {
+	if m, ok := classMatches.Load(pattern); ok {
+		return m.(revier.CompiledMatch), true
+	}
+	m, err := revier.Match{Class: pattern}.Compile()
+	if err != nil {
+		return revier.CompiledMatch{}, false
+	}
+	classMatches.Store(pattern, m)
+	return m, true
+}
+
+// Bindable reports whether the late launch l is of a window target of one
+// of projects: one whose window this process can bind.
+func Bindable(projects []Project, l state.Launch) bool {
+	p, ok := ProjectNamed(projects, l.Project)
+	if !ok {
+		return false
+	}
+	i, ok := p.index(l.Target)
+	return ok && p.Targets[i].Window != nil
+}
+
+// declared reports whether any project's rule matches the instance: it is
+// then a declared target, not a stray. A runtime rule counts as well as a
+// window rule: a terminal's OS window carries the title its runtime rule
+// matches, and the window host lists it.
+func (c *Core) declared(inst revier.Instance, projects []Project) bool {
+	for _, p := range projects {
+		for i, t := range p.Targets {
+			if t.Window != nil && p.compiled[i].window.Matches(inst) {
+				return true
+			}
+			if t.Runtime != nil && p.compiled[i].runtime.Matches(inst) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // claimLate ends each late launch past LateWindow, then binds each one that
