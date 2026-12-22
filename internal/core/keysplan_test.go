@@ -414,19 +414,19 @@ func TestARefusalNamesEverySpellingOnce(t *testing.T) {
 // would hide the reason behind the first failure.
 func TestOneFailedKeyDoesNotStopTheRest(t *testing.T) {
 	w := hosttest.NewKeyWriter("gnome")
-	w.BindErr = errors.New("dconf is not answering")
+	w.FailAt = 1
 	c, plan := planInstall(t, w, keyProject(t, "revier"))
 
 	done := c.ApplyKeys(context.Background(), plan, false)
 	if len(done.Steps) != 3 {
 		t.Fatalf("got %d steps, want 3", len(done.Steps))
 	}
-	for _, s := range done.Steps {
-		if s.Err == "" {
-			t.Errorf("%s reported no error", s.Chord)
-		}
-		if !strings.Contains(s.Err, "dconf") {
-			t.Errorf("%s error = %q, want the reason", s.Chord, s.Err)
+	if s := done.Steps[0]; s.Done || !strings.Contains(s.Err, "refused") {
+		t.Errorf("%s: done %v, error %q; want the reason", s.Chord, s.Done, s.Err)
+	}
+	for _, s := range done.Steps[1:] {
+		if !s.Done || s.Err != "" {
+			t.Errorf("%s: done %v, error %q; want it written", s.Chord, s.Done, s.Err)
 		}
 	}
 }
@@ -437,11 +437,12 @@ func TestOneFailedKeyDoesNotStopTheRest(t *testing.T) {
 // a dead key and a reason that does not explain it.
 func TestAFailedWriteNamesWhatItAlreadySwitchedOff(t *testing.T) {
 	w := theShellTool()
-	w.BindErr = errors.New("dconf is not answering")
 	c, plan := planInstall(t, w, keyProject(t, "revier"))
+	plan.Steps = []core.KeyStep{step(t, plan, "ctrl+shift+u")}
+	w.FailAt = 2
 
 	s := step(t, c.ApplyKeys(context.Background(), plan, true), "ctrl+shift+u")
-	for _, want := range []string{"dconf is not answering", "to-session-terminal", "switched off"} {
+	for _, want := range []string{"bind revier-home: refused", "to-session-terminal", "switched off"} {
 		if !strings.Contains(s.Err, want) {
 			t.Errorf("error = %q, want it to name %q", s.Err, want)
 		}

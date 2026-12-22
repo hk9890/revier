@@ -2,6 +2,7 @@ package hosttest
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/hk9890/revier/pkg/revier"
@@ -29,8 +30,9 @@ func (f *FakeTermKeys) Read(context.Context) (revier.TermKeyState, error) {
 // and the main configuration's own lines move down below it.
 type FakeTermKeyWriter struct {
 	*FakeTermKeys
-	// WriteErr makes Write and Remove fail before they change anything.
-	WriteErr error
+	// FailAt makes the call with this number fail, from 1, before it changes
+	// anything. 0 fails none.
+	FailAt int
 	// IncludeErr makes Write fail after it wrote the key file, before the
 	// include: a run that failed half way.
 	IncludeErr error
@@ -44,9 +46,8 @@ func NewTermKeyWriter(state revier.TermKeyState) *FakeTermKeyWriter {
 }
 
 func (f *FakeTermKeyWriter) Write(_ context.Context, bindings []revier.TermBinding) error {
-	f.Calls = append(f.Calls, "write")
-	if f.WriteErr != nil {
-		return f.WriteErr
+	if err := f.call("write"); err != nil {
+		return err
 	}
 	f.State.FileExists = true
 	f.State.Bindings = slices.Clone(bindings)
@@ -62,15 +63,22 @@ func (f *FakeTermKeyWriter) Write(_ context.Context, bindings []revier.TermBindi
 }
 
 func (f *FakeTermKeyWriter) Remove(context.Context) error {
-	f.Calls = append(f.Calls, "remove")
-	if f.WriteErr != nil {
-		return f.WriteErr
+	if err := f.call("remove"); err != nil {
+		return err
 	}
 	f.State.FileExists = false
 	f.State.Bindings = nil
 	if f.State.IncludeOwned {
 		f.State.Include, f.State.IncludeOwned = 0, false
 		f.shift(-2)
+	}
+	return nil
+}
+
+func (f *FakeTermKeyWriter) call(name string) error {
+	f.Calls = append(f.Calls, name)
+	if len(f.Calls) == f.FailAt {
+		return fmt.Errorf("%s: refused", name)
 	}
 	return nil
 }

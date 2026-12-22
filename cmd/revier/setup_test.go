@@ -204,6 +204,63 @@ func TestSetupUninstallNeedsNoExtensionThatReadsTheRules(t *testing.T) {
 	}
 }
 
+// keysApp is termApp with a fake desktop that holds bindings.
+func keysApp(t *testing.T, bindings ...revier.Binding) (*app, *hosttest.FakeKeyWriter) {
+	t.Helper()
+	a, _ := termApp(t, "", "")
+	w := hosttest.NewKeyWriter("gnome", bindings...)
+	stores := a.stores
+	a.stores = func(ctx context.Context, write bool) setupStores {
+		s := stores(ctx, write)
+		s.keys = w
+		return s
+	}
+	return a, w
+}
+
+// An install that cannot switch off a shortcut in its way does not write
+// revier's own. It says which one failed, and which one it had switched off
+// before: that one stays off.
+func TestSetupInstallSaysWhichShortcutItCouldNotSwitchOff(t *testing.T) {
+	a, w := keysApp(t,
+		hosttest.Custom("<Alt>space", "rofi -show run", "launcher"),
+		hosttest.Custom("<Alt>space", "notes --new", "quick-note"),
+	)
+	w.FailAt = 2
+	out, err := runSetup(t, a, "install", "--force")
+	if !errors.Is(err, errSetupIncomplete) {
+		t.Errorf("err = %v, want errSetupIncomplete", err)
+	}
+	if want := "switch off quick-note: disable quick-note: refused; launcher switched off already and stays off"; !strings.Contains(out, want) {
+		t.Errorf("install does not say %q:\n%s", want, out)
+	}
+	if want := []string{"disable launcher", "disable quick-note"}; !slices.Equal(w.Calls, want) {
+		t.Errorf("calls = %v, want %v", w.Calls, want)
+	}
+}
+
+// An uninstall that cannot remove revier's shortcut says so, and does not
+// count the key as released.
+func TestSetupUninstallSaysWhichShortcutItCouldNotRemove(t *testing.T) {
+	a, w := keysApp(t)
+	if out, err := runSetup(t, a, "install"); err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	w.FailAt = len(w.Calls) + 1
+	out, err := runSetup(t, a, "uninstall")
+	if !errors.Is(err, errSetupIncomplete) {
+		t.Errorf("err = %v, want errSetupIncomplete", err)
+	}
+	for _, want := range []string{"remove revier", ": refused", "keys: 0 of 1 released"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("uninstall does not say %q:\n%s", want, out)
+		}
+	}
+	if len(w.Held("<Alt>space")) != 1 {
+		t.Errorf("bindings = %+v, want revier's still there", w.Bindings)
+	}
+}
+
 // panelApp is termApp with a fake shell, so `revier setup` runs the panel
 // button's part against it.
 func panelApp(t *testing.T) (*app, *hosttest.FakeShellPanelWriter) {

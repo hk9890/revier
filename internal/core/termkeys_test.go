@@ -239,11 +239,11 @@ func TestUninstallOfNothingWritesNothing(t *testing.T) {
 // A failed write is the plan's error, and neither step reads as done.
 func TestAFailedWriteIsReported(t *testing.T) {
 	w := hosttest.NewTermKeyWriter(revier.TermKeyState{})
-	w.WriteErr = errors.New("read-only file system")
+	w.FailAt = 1
 	c := &core.Core{TermKeys: w}
 	plan, _ := c.PlanInstallTermKeys(context.Background(), termKeys, nil, "alt+space")
 	plan = c.ApplyTermKeys(context.Background(), plan)
-	if plan.Done || plan.FileDone || plan.IncludeDone || plan.Err != "read-only file system" {
+	if plan.Done || plan.FileDone || plan.IncludeDone || plan.Err != "write: refused" {
 		t.Errorf("done %v, file done %v, include done %v, err %q", plan.Done, plan.FileDone, plan.IncludeDone, plan.Err)
 	}
 }

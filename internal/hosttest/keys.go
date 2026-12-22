@@ -3,6 +3,7 @@ package hosttest
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -39,8 +40,9 @@ func (f *FakeKeys) List(context.Context) ([]revier.Binding, error) {
 // than on the calls that got it there - which is what a user sees.
 type FakeKeyWriter struct {
 	*FakeKeys
-	// BindErr makes Bind fail, for the error path a plan has to survive.
-	BindErr error
+	// FailAt makes the call with this number fail, from 1, before it changes
+	// anything: a run that stopped half way. 0 fails none.
+	FailAt int
 	// Calls records every change, in order, as "verb id".
 	Calls []string
 }
@@ -51,9 +53,8 @@ func NewKeyWriter(name string, bindings ...revier.Binding) *FakeKeyWriter {
 }
 
 func (f *FakeKeyWriter) Bind(_ context.Context, b revier.Binding) error {
-	f.Calls = append(f.Calls, "bind "+b.ID)
-	if f.BindErr != nil {
-		return f.BindErr
+	if err := f.call("bind " + b.ID); err != nil {
+		return err
 	}
 	b.Enabled = true
 	if b.Where == "" {
@@ -70,7 +71,9 @@ func (f *FakeKeyWriter) Bind(_ context.Context, b revier.Binding) error {
 }
 
 func (f *FakeKeyWriter) Disable(_ context.Context, b revier.Binding) error {
-	f.Calls = append(f.Calls, "disable "+label(b))
+	if err := f.call("disable " + label(b)); err != nil {
+		return err
+	}
 	for i, existing := range f.Bindings {
 		if same(existing, b) {
 			f.Bindings[i].Enabled = false
@@ -81,7 +84,9 @@ func (f *FakeKeyWriter) Disable(_ context.Context, b revier.Binding) error {
 }
 
 func (f *FakeKeyWriter) Remove(_ context.Context, b revier.Binding) error {
-	f.Calls = append(f.Calls, "remove "+label(b))
+	if err := f.call("remove " + label(b)); err != nil {
+		return err
+	}
 	if b.Source == revier.BindingBuiltin {
 		return errors.New("a desktop setting is not an entry to remove")
 	}
@@ -92,6 +97,14 @@ func (f *FakeKeyWriter) Remove(_ context.Context, b revier.Binding) error {
 		}
 	}
 	f.Bindings = out
+	return nil
+}
+
+func (f *FakeKeyWriter) call(name string) error {
+	f.Calls = append(f.Calls, name)
+	if len(f.Calls) == f.FailAt {
+		return fmt.Errorf("%s: refused", name)
+	}
 	return nil
 }
 
