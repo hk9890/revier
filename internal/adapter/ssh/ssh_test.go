@@ -365,11 +365,19 @@ func TestEveryCallSharesOneConnection(t *testing.T) {
 
 // Without a runtime directory there is nowhere that is the user's alone for
 // the socket, so every call connects on its own, still probed.
+// A relative path names no such directory, and nothing is made below the
+// current one.
 func TestNoRuntimeDirectoryMeansNoSharedConnection(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", "")
-	line := strings.Join(ssh.Connection(), " ")
-	if strings.Contains(line, "ControlPath=") || !strings.Contains(line, "ServerAliveInterval=") {
-		t.Errorf("connection = %q, want keepalives and no socket", line)
+	t.Chdir(t.TempDir())
+	for _, dir := range []string{"", "run"} {
+		t.Setenv("XDG_RUNTIME_DIR", dir)
+		line := strings.Join(ssh.Connection(), " ")
+		if strings.Contains(line, "ControlPath=") || !strings.Contains(line, "ServerAliveInterval=") {
+			t.Errorf("XDG_RUNTIME_DIR=%q: connection = %q, want keepalives and no socket", dir, line)
+		}
+	}
+	if _, err := os.Stat("run"); !os.IsNotExist(err) {
+		t.Errorf("the relative directory: err = %v, want none made", err)
 	}
 }
 

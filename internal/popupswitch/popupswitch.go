@@ -17,7 +17,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -57,12 +56,10 @@ const readWait = time.Second
 // press switches nothing.
 var ErrNoRuntimeDir = errors.New("popup switch: XDG_RUNTIME_DIR is not set to an absolute path")
 
-// Path is the socket's file: revier-popup.sock in the runtime directory. A
-// relative XDG_RUNTIME_DIR names none, as it would resolve where every user
-// can enter.
+// Path is the socket's file: revier-popup.sock in the runtime directory.
 func Path() (string, error) {
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if !filepath.IsAbs(dir) {
+	dir := fsutil.RuntimeDir()
+	if dir == "" {
 		return "", ErrNoRuntimeDir
 	}
 	return filepath.Join(dir, "revier-popup.sock"), nil

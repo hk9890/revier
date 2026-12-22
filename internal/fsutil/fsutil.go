@@ -1,6 +1,7 @@
 // Package fsutil holds the file-system idioms revier shares: the atomic write,
 // the write through a link, the append and the read of JSON lines, the listen on a
-// private socket file, and RealPath, the path behind every link.
+// private socket file, the runtime directory such a file lies in, and
+// RealPath, the path behind every link.
 package fsutil
 
 import (
@@ -123,6 +124,17 @@ func ReadJSONLines[T any](path string, each func(v T, line []byte), bad func(n i
 		each(v, line)
 	}
 	return nil
+}
+
+// RuntimeDir is XDG_RUNTIME_DIR, the directory that is the user's alone, and ""
+// when the environment names none. A relative path names none, as it would
+// resolve where every user can enter.
+func RuntimeDir() string {
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if !filepath.IsAbs(dir) {
+		return ""
+	}
+	return filepath.Clean(dir)
 }
 
 // staleDialWait bounds the dial that tells a live socket from a stale file.
