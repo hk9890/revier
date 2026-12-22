@@ -192,8 +192,6 @@ func (m Model) top() string {
 	switch m.dialog {
 	case dialogHelp:
 		name = "Help"
-	case dialogFilter:
-		name = "Filter the projects by their tags"
 	default:
 		return m.bar()
 	}
@@ -273,8 +271,6 @@ func (m Model) subtitle() string {
 	switch m.dialog {
 	case dialogHelp:
 		return " " + m.theme.Meta.Render("every key revier answers to")
-	case dialogFilter:
-		return " " + inputView(m.fscreen.input())
 	}
 	return " " + m.withFilterButton()
 }
@@ -378,8 +374,6 @@ func (m Model) ruleCount() string {
 		return ""
 	}
 	switch {
-	case m.dialog == dialogFilter:
-		return th.NameDim.Render(m.filterCount())
 	case m.dialog == dialogHelp:
 		return ""
 	case !m.ready():
@@ -633,9 +627,6 @@ func (m Model) footer() string {
 	}
 	if s := m.up(); s != nil {
 		return " " + m.keyLine(s.help(m.surface()))
-	}
-	if m.dialog == dialogFilter {
-		return " " + m.keyLine(m.filterHelp())
 	}
 	if m.dialog != dialogNone {
 		return " " + m.keyLine(m.keys.helpForDialog(m.dialog, m.bodyScrolls()))

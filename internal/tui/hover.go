@@ -61,13 +61,6 @@ func (m Model) hoverAt(x, y int) hovered {
 	if m.overFilterButton(x, y) {
 		return hovered{kind: hoverFilter}
 	}
-	if m.dialog == dialogFilter {
-		if line, ok := m.bodyLine(y); ok {
-			_, mc := m.margins()
-			return m.fscreen.filterAt(x-mc, line)
-		}
-		return hovered{}
-	}
 	if at := m.shape().at; at != nil {
 		if line, ok := m.bodyLine(y); ok {
 			_, mc := m.margins()

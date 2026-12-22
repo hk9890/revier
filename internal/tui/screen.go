@@ -191,6 +191,8 @@ type surface struct {
 	now        func() time.Time                 // Model.now
 	popup      bool                             // the surface is the popup, which Esc hides
 	closeWait  time.Duration                    // Model.closeWait
+	tagFilter  core.Filter                      // what the lists are narrowed by
+	kept       []revier.ProjectName             // the projects listed whatever tagFilter says (listedAnyway)
 }
 
 func (m Model) surface() surface {
@@ -202,7 +204,7 @@ func (m Model) surface() surface {
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
 		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,
 		life: m.life, over: m.over, foot: m.help.Width(), room: room, offset: m.body.YOffset(), scrolls: m.bodyScrolls(),
-		now: m.now, popup: m.popup, closeWait: m.closeWait,
+		now: m.now, popup: m.popup, closeWait: m.closeWait, tagFilter: m.tagFilter, kept: m.listedAnyway(),
 	}
 }
 
@@ -230,6 +232,8 @@ func (m Model) up() screen {
 		return m.resume
 	case dialogRestore:
 		return m.restoreAsk
+	case dialogFilter:
+		return m.fscreen
 	}
 	return nil
 }

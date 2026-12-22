@@ -111,7 +111,7 @@ func (m Model) hasPane() bool {
 	if s := m.up(); s != nil {
 		return s.shape().pane != nil
 	}
-	return m.dialog != dialogHelp && m.dialog != dialogFilter
+	return m.dialog != dialogHelp
 }
 
 // Model is the bubbletea model. Construct it with New.
@@ -1591,8 +1591,6 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 	switch m.dialog {
 	case dialogHelp:
 		return m.helpScreenKey(msg)
-	case dialogFilter:
-		return m.filterKey(msg)
 	}
 	if key.Matches(msg, m.keys.Filter) {
 		return m.openFilter()

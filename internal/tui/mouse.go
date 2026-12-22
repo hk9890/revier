@@ -95,20 +95,7 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m.point(pointing{wheel: turned})
 	}
 	// The help screen has more lines than a short terminal holds, and no list
-	// rows: the wheel scrolls it, and a click does nothing there. The filter
-	// screen's clicks choose a value, open a key or press a button
-	// (clickAction).
-	// The filter screen's wheel scrolls its values, and its keys stay.
-	if m.dialog == dialogFilter {
-		rows := len(m.fscreen.rows(m.tagEntries()))
-		switch mouse.Button {
-		case tea.MouseWheelUp:
-			m.fscreen.scroll(-1, rows)
-		case tea.MouseWheelDown:
-			m.fscreen.scroll(1, rows)
-		}
-		return m, nil
-	}
+	// rows: the wheel scrolls it, and a click does nothing there.
 	if m.dialog == dialogHelp {
 		switch mouse.Button {
 		case tea.MouseWheelUp:
@@ -200,9 +187,7 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 	switch m.over.kind {
 	case hoverFooter:
 		return m.openLogs()
-	case hoverTagRow, hoverTagKey, hoverFilterButton:
-		return m.clickFilter(m.over)
-	case hoverSetting:
+	case hoverSetting, hoverTagRow, hoverTagKey, hoverFilterButton:
 		twice := m.again(m.over.index, m.up())
 		return m.point(pointing{over: m.over, twice: twice})
 	}

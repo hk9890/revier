@@ -37,12 +37,6 @@ func (m *Model) syncBody() {
 		}
 	}
 	switch m.dialog {
-	case dialogFilter:
-		// The screen fits its body: the value column scrolls inside it, so
-		// the keys beside it stay.
-		m.body.SetContent(m.filterBody(m.listWidth(), h))
-		m.body.SetYOffset(0)
-		return
 	case dialogHelp:
 		// The help screen scrolls itself: the offset is the reader's, and a
 		// survey arriving under it must not move it.
