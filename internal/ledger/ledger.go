@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -252,8 +251,8 @@ func changes(was, is *state.State) []record.Line {
 	if run := is.LastRun; run != nil && (was.LastRun == nil || *run != *was.LastRun) {
 		out = append(out, record.Line{Kind: record.KindRan, Project: run.Project, Target: run.Target, Host: run.Focused.Host, Ref: run.Focused.ID})
 	}
-	for _, p := range sortedKeys(was.Bound, is.Bound) {
-		for _, t := range sortedKeys(was.Bound[p], is.Bound[p]) {
+	for _, p := range record.SortedKeys(was.Bound, is.Bound) {
+		for _, t := range record.SortedKeys(was.Bound[p], is.Bound[p]) {
 			from, bound := was.Bound[p][t]
 			to, binds := is.Bound[p][t]
 			moved := !sameRef(from, to)
@@ -265,7 +264,7 @@ func changes(was, is *state.State) []record.Line {
 			}
 		}
 	}
-	for _, p := range sortedKeys(was.Attached, is.Attached) {
+	for _, p := range record.SortedKeys(was.Attached, is.Attached) {
 		for _, ref := range was.Attached[p] {
 			if !slices.ContainsFunc(is.Attached[p], func(o revier.TargetRef) bool { return sameRef(o, ref) }) {
 				out = append(out, record.Line{Kind: record.KindDetached, Project: p, Host: ref.Host, Ref: ref.ID})
@@ -286,17 +285,6 @@ func changes(was, is *state.State) []record.Line {
 // sameRef reports two refs to one instance: a title it had then is no other
 // instance.
 func sameRef(a, b revier.TargetRef) bool { return a.Host == b.Host && a.ID == b.ID }
-
-func sortedKeys[K ~string, V any](a, b map[K]V) []K {
-	keys := slices.Collect(maps.Keys(a))
-	for k := range b {
-		if _, ok := a[k]; !ok {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	return keys
-}
 
 // Record appends one event to the event file under the root.
 func (f File) Record(e revier.Event) { f.eventFile().Record(e) }

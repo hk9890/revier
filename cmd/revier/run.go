@@ -8,10 +8,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"strings"
 	"syscall"
 
 	usecase "github.com/hk9890/revier/internal/app"
+	"github.com/hk9890/revier/internal/plain"
 )
 
 func cmdRun(ctx context.Context, a *app, args []string) error {
@@ -112,7 +112,7 @@ func runTargetCommand(ctx context.Context, argv []string, dir string) error {
 	case ctx.Err() != nil && exit.ExitCode() < 0:
 		// A signal ended the command after ctx ended: ctx killed it. A
 		// command that exited with a status as ctx ended reports the status.
-		if line := lastLine(stderr); line != "" {
+		if line := lastLineOf(stderr); line != "" {
 			return fmt.Errorf("%w: %s", ctx.Err(), line)
 		}
 		return ctx.Err()
@@ -121,7 +121,7 @@ func runTargetCommand(ctx context.Context, argv []string, dir string) error {
 	if code := exit.ExitCode(); code >= 0 {
 		what = fmt.Sprintf("command exited %d", code)
 	}
-	if line := lastLine(stderr); line != "" {
+	if line := lastLineOf(stderr); line != "" {
 		return fmt.Errorf("%s: %s", what, line)
 	}
 	return errors.New(what)
@@ -131,10 +131,8 @@ func runTargetCommand(ctx context.Context, argv []string, dir string) error {
 // reads.
 const stderrCap = 4 << 10
 
-// lastLine is the last line in the last stderrCap bytes of f that holds more
-// than white space. A carriage return ends a line too, as a redrawn progress
-// line does.
-func lastLine(f *os.File) string {
+// lastLineOf is plain.LastLine of the last stderrCap bytes of f.
+func lastLineOf(f *os.File) string {
 	info, err := f.Stat()
 	if err != nil {
 		return ""
@@ -142,11 +140,5 @@ func lastLine(f *os.File) string {
 	off := max(0, info.Size()-stderrCap)
 	b := make([]byte, info.Size()-off)
 	n, _ := f.ReadAt(b, off)
-	lines := strings.FieldsFunc(string(b[:n]), func(r rune) bool { return r == '\n' || r == '\r' })
-	for i := len(lines) - 1; i >= 0; i-- {
-		if line := strings.TrimSpace(lines[i]); line != "" {
-			return line
-		}
-	}
-	return ""
+	return plain.LastLine(string(b[:n]))
 }
