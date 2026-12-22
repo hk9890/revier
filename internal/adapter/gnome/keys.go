@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"time"
 
 	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/pkg/revier"
@@ -137,16 +136,14 @@ func execRun(ctx context.Context, bin string, args ...string) ([]byte, error) {
 // execRunWith is execRun with env added to revier's own environment.
 func execRunWith(ctx context.Context, env []string, bin string, args ...string) ([]byte, error) {
 	var out, errb bytes.Buffer
-	c := exec.CommandContext(ctx, bin, args...)
+	c := procgroup.CommandContext(ctx, bin, args...)
 	c.Stdout, c.Stderr = &out, &errb
 	if env != nil {
 		c.Env = append(os.Environ(), env...)
 	}
-	// The context ends the command alone, and a child it left holding its
-	// output would hold the wait past the context, so that wait is bounded.
-	c.WaitDelay = time.Second
-	// Wait reports that bounded wait as ErrWaitDelay only for a command that
-	// exited 0: its change was applied, so the call succeeded.
+	// The wait for output that a child of the command holds open is bounded.
+	// Run reports it as ErrWaitDelay only for a command that exited 0: its
+	// change was applied, so the call succeeded.
 	if err := procgroup.Run(c); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return out.Bytes(), fmt.Errorf("%s %s: %w", bin, strings.Join(args, " "), procgroup.Failed(err, errb.Bytes()))
 	}

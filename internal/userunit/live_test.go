@@ -9,13 +9,16 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/userunit"
 )
@@ -80,6 +83,58 @@ func TestAUnitStartsThroughTheServiceManager(t *testing.T) {
 				t.Errorf("ran %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// endingHelperEnv names the file systemctl makes once it is asked, and marks
+// the process TestAnEndingRevierStartsNothingDetached runs its start in.
+const endingHelperEnv = "REVIER_TEST_ENDING_HELPER"
+
+// A revier that ends while the service manager is asked whether the unit runs
+// ends that question, and does not take the missing answer for a unit that
+// does not run: a program started detached then would be a second one.
+// procgroup.KillAll refuses every later command of its process, so a process
+// of its own runs the start.
+func TestAnEndingRevierStartsNothingDetached(t *testing.T) {
+	if asked := os.Getenv(endingHelperEnv); asked != "" {
+		detached := errors.New("the detached start ran")
+		done := make(chan error, 1)
+		go func() {
+			done <- userunit.Start(t.Context(), userunit.Unit{Name: "revier-x"}, []string{"/bin/prog"}, func(context.Context) error { return detached })
+		}()
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			if _, err := os.Stat(asked); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("systemctl never ran")
+			}
+		}
+		procgroup.KillAll()
+		select {
+		case err := <-done:
+			if !errors.Is(err, procgroup.ErrKilled) {
+				t.Errorf("Start = %v, want ErrKilled", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("Start did not return after KillAll")
+		}
+		return
+	}
+	bin, asked := t.TempDir(), filepath.Join(t.TempDir(), "asked")
+	for name, script := range map[string]string{
+		"systemd-run": "exit 1",
+		"systemctl":   ": > '" + asked + "'\nexec sleep 10",
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	caller := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestAnEndingRevierStartsNothingDetached$")
+	caller.Env = append(os.Environ(), endingHelperEnv+"="+asked)
+	if out, err := caller.CombinedOutput(); err != nil {
+		t.Fatalf("the process that ran the start: %v\n%s", err, out)
 	}
 }
 

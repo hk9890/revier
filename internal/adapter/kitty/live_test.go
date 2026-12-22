@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
 	"github.com/hk9890/revier/pkg/revier"
@@ -42,6 +43,29 @@ func TestKittenRunsInAProcessGroupOfItsOwn(t *testing.T) {
 	}
 	if pgrp, _ := strconv.Atoi(strings.TrimSpace(string(b))); pgrp == 0 || pgrp == syscall.Getpgrp() {
 		t.Errorf("kitten's process group = %d, want one other than revier's (%d)", pgrp, syscall.Getpgrp())
+	}
+}
+
+// A kitten whose child holds its output ends with its context, and the child
+// with it: a survey runs kitten on every refresh, and one that hangs must not
+// hold it.
+func TestAKittenWhoseChildHoldsItsOutputEndsWithItsContext(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "kitten"), []byte("#!/bin/sh\nsleep 5 &\nsleep 5\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	h := &kitty.Host{}
+	h.SetSockets(func() []string { return []string{"unix:/run/user/1000/revier-kitty-4001"} })
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	if _, err := h.Instances(ctx); err == nil {
+		t.Error("Instances = nil, want the kitten that hangs reported")
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("Instances took %v, want it over soon after its context", took)
 	}
 }
 

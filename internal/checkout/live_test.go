@@ -155,6 +155,30 @@ func TestOriginDropsARemoteWithCredentials(t *testing.T) {
 	}
 }
 
+// The read of the origin ends with its context, also while a helper of git
+// holds git's output.
+func TestOriginEndsWithItsContext(t *testing.T) {
+	pids := slowGit(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	dir := t.TempDir()
+	done := make(chan string, 1)
+	go func() { done <- checkout.Origin(ctx, dir) }()
+	helper := waitPid(t, pids, "helper")
+	cancel()
+	select {
+	case got := <-done:
+		if got != "" {
+			t.Errorf("Origin = %q, want empty", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Origin did not return after the cancel")
+	}
+	if !ended(helper) {
+		t.Error("git's helper still runs after the cancel")
+	}
+}
+
 // slowGit puts first on PATH a git that writes its pid and the pid of a
 // helper it starts, as git starts ssh, to files under the returned directory,
 // and then waits for the helper, which sleeps.
@@ -306,6 +330,66 @@ func TestKillAllEndsTheClone(t *testing.T) {
 	slowGit(t)
 	caller := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestKillAllEndsTheClone$")
 	caller.Env = append(os.Environ(), killAllHelperEnv+"="+t.TempDir())
+	if out, err := caller.CombinedOutput(); err != nil {
+		t.Fatalf("the process that ran the clone: %v\n%s", err, out)
+	}
+}
+
+// trustHelperEnv names the scratch directory TestOnlyTheEndOfRevierStopsMiseTrust's
+// process runs its clone in, and marks the process as that one.
+const trustHelperEnv = "REVIER_TEST_TRUST_HELPER"
+
+// A cancel that comes once git is done leaves mise trust running, as the
+// checkout is kept; procgroup.KillAll ends one that hangs. KillAll refuses
+// every later command of its process, so a process of its own runs the clone.
+func TestOnlyTheEndOfRevierStopsMiseTrust(t *testing.T) {
+	if dir := os.Getenv(trustHelperEnv); dir != "" {
+		ctx, cancel := context.WithCancel(t.Context())
+		p := revier.Project{Name: "demo", Path: filepath.Join(dir, "demo"), GitURL: filepath.Join(dir, "origin.git")}
+		done := make(chan error, 1)
+		go func() {
+			_, err := checkout.Ensure(ctx, p, io.Discard)
+			done <- err
+		}()
+		mise := waitPid(t, os.Getenv("PIDS"), "mise")
+		cancel()
+		select {
+		case err := <-done:
+			t.Fatalf("Ensure = %v after the cancel, want it to wait for mise trust", err)
+		case <-time.After(300 * time.Millisecond):
+		}
+		procgroup.KillAll()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("Ensure = %v, want the clone kept", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("Ensure did not return after KillAll")
+		}
+		if !ended(mise) {
+			t.Error("mise still runs after KillAll")
+		}
+		return
+	}
+	bin, pids := t.TempDir(), t.TempDir()
+	for name, script := range map[string]string{
+		"git":  "exit 0",
+		"mise": "echo $$ > \"$PIDS/mise.tmp\" && mv \"$PIDS/mise.tmp\" \"$PIDS/mise\"\nexec sleep 600",
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PIDS", pids)
+	t.Cleanup(func() {
+		if pid, ok := readPid(pids, "mise"); ok {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
+	caller := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestOnlyTheEndOfRevierStopsMiseTrust$")
+	caller.Env = append(os.Environ(), trustHelperEnv+"="+t.TempDir())
 	if out, err := caller.CombinedOutput(); err != nil {
 		t.Fatalf("the process that ran the clone: %v\n%s", err, out)
 	}

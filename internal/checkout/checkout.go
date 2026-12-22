@@ -62,15 +62,20 @@ func (e *CloneError) Unwrap() error { return e.err }
 // the project's path, so recorded for a subdirectory it would put the whole
 // repository where the subdirectory was, nested one level too deep.
 func Origin(ctx context.Context, dir string) string {
-	prefix, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-prefix").Output()
-	if err != nil || strings.TrimSpace(string(prefix)) != "" {
+	git := func(args ...string) (string, error) {
+		var out bytes.Buffer
+		c := procgroup.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+		c.Stdout = &out
+		err := procgroup.Run(c)
+		return strings.TrimSpace(out.String()), err
+	}
+	if prefix, err := git("rev-parse", "--show-prefix"); err != nil || prefix != "" {
 		return ""
 	}
-	out, err := exec.CommandContext(ctx, "git", "-C", dir, "remote", "get-url", "origin").Output()
+	u, err := git("remote", "get-url", "origin")
 	if err != nil {
 		return ""
 	}
-	u := strings.TrimSpace(string(out))
 	if config.ValidateCloneURL(u) != nil {
 		return ""
 	}
@@ -119,7 +124,8 @@ func Ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) 
 	}
 	if cloned {
 		// A cancel that comes after git was done does not undo the clone, so
-		// it does not leave the checkout untrusted either.
+		// it does not leave the checkout untrusted either. Only the end of
+		// revier stops the trust.
 		Trust(context.WithoutCancel(ctx), p.Path, out)
 	}
 	return cloned, err
@@ -274,7 +280,8 @@ func gitCause(said string) (string, bool) {
 // Trust runs `mise trust` on dir, so the tools a checkout pins are active in
 // the first shell that opens there instead of behind a prompt. It cannot fail
 // the command it is part of: without mise there is nothing to trust, and a
-// refusal is printed to out as a warning.
+// refusal is printed to out as a warning. mise ends at ctx's end, and with
+// revier, as at procgroup.KillAll.
 //
 // A refusal logs "mise trust" at Warn with dir, err and out, what mise said:
 // out may be nowhere, as the TUI's is.
@@ -282,9 +289,11 @@ func Trust(ctx context.Context, dir string, out io.Writer) {
 	if _, err := exec.LookPath("mise"); err != nil {
 		return
 	}
-	msg, err := exec.CommandContext(ctx, "mise", "trust", dir).CombinedOutput()
-	if err != nil {
-		slog.Warn("mise trust", "dir", dir, "err", err, "out", strings.TrimSpace(string(msg)))
-		_, _ = fmt.Fprintf(out, "revier: warning: mise trust %s: %v\n%s", dir, err, msg)
+	var said bytes.Buffer
+	c := procgroup.CommandContext(ctx, "mise", "trust", dir)
+	c.Stdout, c.Stderr = &said, &said
+	if err := procgroup.Run(c); err != nil {
+		slog.Warn("mise trust", "dir", dir, "err", err, "out", strings.TrimSpace(said.String()))
+		_, _ = fmt.Fprintf(out, "revier: warning: mise trust %s: %v\n%s", dir, err, said.String())
 	}
 }

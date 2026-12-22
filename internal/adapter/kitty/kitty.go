@@ -267,7 +267,7 @@ func (h *Host) kittenIn(ctx context.Context, socket, stdin string, args ...strin
 		return nil, err
 	}
 	var out, errb bytes.Buffer
-	c := exec.CommandContext(ctx, bin, append([]string{"@", "--to", socket}, args...)...)
+	c := procgroup.CommandContext(ctx, bin, append([]string{"@", "--to", socket}, args...)...)
 	c.Stdout, c.Stderr = &out, &errb
 	if stdin != "" {
 		c.Stdin = strings.NewReader(stdin)
