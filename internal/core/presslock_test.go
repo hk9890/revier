@@ -15,7 +15,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
-	statefile "github.com/hk9890/revier/internal/ledger"
+	"github.com/hk9890/revier/internal/ledger"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -47,8 +47,8 @@ func twoWindowTargets() revier.Project {
 func TestTwoCoresPressingAClosedProjectLaunchOnce(t *testing.T) {
 	root := t.TempDir()
 	rt := hosttest.NewRuntime("rt")
-	first := &core.Core{Runtime: rt, Ledger: statefile.File{Root: root}}
-	second := &core.Core{Runtime: rt, Ledger: statefile.File{Root: root}}
+	first := &core.Core{Runtime: rt, Ledger: ledger.File{Root: root}}
+	second := &core.Core{Runtime: rt, Ledger: ledger.File{Root: root}}
 	p := prepared(t, runtimeProject())
 
 	var opens atomic.Int32
@@ -110,8 +110,8 @@ func TestASecondPressDoesNotWaitForTheFirstsWindow(t *testing.T) {
 	longBindWait(t)
 	root := t.TempDir()
 	wm := hosttest.NewLateWindows("wm")
-	first := &core.Core{Window: wm, Ledger: statefile.File{Root: root}}
-	second := &core.Core{Window: wm, Ledger: statefile.File{Root: root}}
+	first := &core.Core{Window: wm, Ledger: ledger.File{Root: root}}
+	second := &core.Core{Window: wm, Ledger: ledger.File{Root: root}}
 	p := prepared(t, twoWindowTargets())
 
 	waiting, stop := context.WithCancel(t.Context())
@@ -191,7 +191,7 @@ func TestALateLaunchPastItsWindowLaunchesAgain(t *testing.T) {
 // A failed Open leaves no record, so the next press launches at once.
 func TestAPressAfterAFailedOpenLaunchesAgain(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
-	c := &core.Core{Runtime: rt, Ledger: statefile.File{Root: t.TempDir()}}
+	c := &core.Core{Runtime: rt, Ledger: ledger.File{Root: t.TempDir()}}
 	p := prepared(t, runtimeProject())
 	rt.OpenErr = errors.New("no terminal")
 	if _, err := press(t.Context(), c, p, "home"); !errors.Is(err, rt.OpenErr) {
