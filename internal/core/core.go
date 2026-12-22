@@ -760,7 +760,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 	if err != nil {
 		return Result{}, err
 	}
-	opener := c.tabsHost(real)
+	opener, listsTabs := c.tabsHost(real)
 	// The target's own host must have answered: a launch over a listing it
 	// is missing from would open a second copy. Another host's failure costs
 	// only what that host lists.
@@ -785,7 +785,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 		if err != nil {
 			return Result{}, err
 		}
-		if opener != nil {
+		if listsTabs {
 			// A target that lists its tabs opens as the first of them, under
 			// that tab's mark, and the others open after it: the order of the
 			// tabs is the order they are opened in.
@@ -807,7 +807,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 		if err != nil {
 			return Result{}, fmt.Errorf("%s: open %s: %w", host.Name(), name, err)
 		}
-		if opener != nil {
+		if listsTabs {
 			res.Tabs = []revier.TargetName{tabs.tabs[0].Name}
 		}
 		if ref.IsZero() {
@@ -824,7 +824,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 		noWindow := false
 		err = func() error {
 			var active revier.PanelID
-			if opener != nil {
+			if listsTabs {
 				var err error
 				if res.Tabs, active, err = tabs.rest(ctx, opener, ref); err != nil {
 					// The instance stays open with the tabs it has, and is
@@ -856,7 +856,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 				// next press raises it instead of opening another.
 				return fmt.Errorf("%s: focus new %s: %w", host.Name(), name, err)
 			}
-			if opener != nil {
+			if listsTabs {
 				// After every tab and every agent tab is open, so that neither
 				// leaves another tab current.
 				return c.focusActive(ctx, opener, tabs, ref, active)

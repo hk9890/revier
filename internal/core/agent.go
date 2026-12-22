@@ -338,7 +338,7 @@ func (c *Core) places(snap snapshot, p Project, bound Bindings) places {
 // survey labels as its container's.
 func (c *Core) tabPlaces(snap snapshot, p Project, bound Bindings) places {
 	pl := places{tabs: map[string]revier.TargetName{}}
-	if _, ok := c.opener(c.terminal()); !ok {
+	if _, ok := c.tabsOf(c.terminal(), false); !ok {
 		return pl
 	}
 	for i := range p.Targets {

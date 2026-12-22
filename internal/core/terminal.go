@@ -48,16 +48,10 @@ func (c *Core) osWindows() bool {
 	return c.View != nil && c.View.Capabilities().OSWindows
 }
 
-// panelOpener opens a tab in the runtime and focuses a panel, or the tab
-// that holds it, in the view.
-type panelOpener interface {
-	OpenTab(ctx context.Context, ref revier.TargetRef, r revier.Realization, vars map[string]string) (revier.PanelID, error)
-	revier.PanelFocuser
-	FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error
-}
-
-// tabs is the runtime's tabs as the view shows them. With a view that cannot
-// focus a panel, a tab opens and stays where it is, and no panel is current.
+// tabs is the runtime's tabs as the view shows them: it opens a tab in the
+// runtime and focuses a panel, or the tab that holds it, in the view. With a
+// view that cannot focus a panel, a tab opens and stays where it is, and no
+// panel is current.
 // A view that opens its own windows draws a tab that opened in an instance
 // it shows already; one it does not show it leaves alone, so a script's tab
 // opens no window. A tab of an instance being opened is
@@ -111,20 +105,11 @@ func (t tabs) FocusedPanel(ctx context.Context, ref revier.TargetRef) (revier.Pa
 	return f.FocusedPanel(ctx, ref)
 }
 
-// opener is the runtime's tabs when host is the runtime.
-func (c *Core) opener(host revier.Host) (panelOpener, bool) {
-	return c.tabsOf(host, false)
-}
-
-// launchOpener is opener for the launch of an instance, whose tabs the view
-// draws only once they all run.
-func (c *Core) launchOpener(host revier.Host) (panelOpener, bool) {
-	return c.tabsOf(host, true)
-}
-
-func (c *Core) tabsOf(host revier.Host, launching bool) (panelOpener, bool) {
+// tabsOf is the runtime's tabs when host is the runtime. launching is for the
+// launch of an instance, whose tabs the view draws only once they all run.
+func (c *Core) tabsOf(host revier.Host, launching bool) (tabs, bool) {
 	if host == nil || c.Runtime == nil || host.Name() != c.Runtime.Name() {
-		return nil, false
+		return tabs{}, false
 	}
 	return tabs{c: c, launching: launching}, true
 }
@@ -235,7 +220,7 @@ func landing(inst revier.Instance, recalled []revier.PanelID) (revier.PanelID, b
 func (c *Core) shownAgain(ctx context.Context, inst revier.Instance, name revier.TargetName, place string, recalled []revier.PanelID) (revier.TargetRef, error) {
 	panel, _ := landing(inst, recalled)
 	slog.Info("view opened again over a live instance", "view", c.View.Name(), "ref", inst.Ref, "target", name, "panel", panel)
-	if opener, ok := c.opener(c.terminal()); ok && panel != "" {
+	if opener, ok := c.tabsOf(c.terminal(), false); ok && panel != "" {
 		if err := opener.FocusPanel(ctx, inst.Ref, panel); err != nil {
 			return revier.TargetRef{}, fmt.Errorf("%s: focus panel %s of %s: %w", c.View.Name(), panel, name, err)
 		}

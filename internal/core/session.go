@@ -737,11 +737,11 @@ func (c *Core) wouldResume(p Project, name revier.TargetName, resumes []Resume) 
 	if err != nil {
 		return nil, nil
 	}
-	opener := c.tabsHost(real)
+	_, listsTabs := c.tabsHost(real)
 	link := p.Remote != nil
 	var outcomes []AgentOutcome
 	extra := resumes
-	if opener != nil {
+	if listsTabs {
 		tabs, err := c.opening(p, name, real)
 		if err != nil {
 			return nil, nil
