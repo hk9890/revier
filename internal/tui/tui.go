@@ -166,7 +166,6 @@ type Model struct {
 	ctarget    revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
 	dialog     dialog             // the screen standing over the surface
 	shut       shutdown           // the shutdown confirm, while it is up
-	pause      pauseScreen        // the pause confirm, while it is up
 	restoreAsk restoreConfirm     // the restore confirm, while it is up
 	resume     resumeScreen       // the start dialog, while it is up (resume.go)
 	width      int
@@ -265,6 +264,11 @@ type Model struct {
 	logs     *logsScreen     // the logs screen (logs.go)
 	agents   *agentList      // the agent list, the surface's second list (agentlist.go)
 	fscreen  *filterScreen   // the filter screen (filter.go)
+
+	// The confirms. The answer of one lands also once it has gone, or under
+	// the logs screen, so each keeps one pointer: a new visit writes its
+	// contents and never puts another struct in its place.
+	pause *pauseScreen // the pause confirm (pause.go)
 }
 
 // New builds the surface over prepared projects. c carries the ledger the
@@ -292,6 +296,7 @@ func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cf
 		proj:    new(newProjectScreen(th)),
 		logs:    new(newLogsScreen(th)),
 		fscreen: new(newFilterScreen(th)),
+		pause:   &pauseScreen{},
 		// Init surveys.
 		surveying: true,
 	}
@@ -1042,7 +1047,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
 		}
 		if m.under() == dialogPause {
-			m.planPause()
+			m.pause.plan(m.surface())
 		}
 		seen := m.observe(nil)
 		// The desktop hid the popup while it had no focus: it stops
@@ -1587,8 +1592,6 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.helpScreenKey(msg)
 	case dialogShutdown:
 		return m.shutdownKey(msg)
-	case dialogPause:
-		return m.pauseKeyPress(msg)
 	case dialogRestore:
 		return m.restoreKey(msg)
 	case dialogResume:

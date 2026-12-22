@@ -121,9 +121,6 @@ func (m *Model) syncDetail() {
 	case dialogShutdown:
 		m.detail.SetContent(m.shutdownDetail())
 		return
-	case dialogPause:
-		m.detail.SetContent(m.pauseDetail())
-		return
 	case dialogRestore:
 		m.detail.SetContent(m.restoreDetail())
 		return

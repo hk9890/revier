@@ -192,8 +192,6 @@ func (m Model) top() string {
 	switch m.dialog {
 	case dialogHelp:
 		name = "Help"
-	case dialogPause:
-		name = "Pause"
 	case dialogRestore:
 		name = "Restore"
 	case dialogShutdown:
@@ -289,8 +287,6 @@ func (m Model) subtitle() string {
 		return " " + m.theme.Meta.Render("every key revier answers to")
 	case dialogShutdown:
 		return " " + m.theme.Meta.Render(m.shutdownTitle())
-	case dialogPause:
-		return " " + m.theme.Meta.Render(m.pauseQuestion())
 	case dialogRestore:
 		return " " + m.theme.Meta.Render(m.restoreQuestion())
 	case dialogResume:
@@ -402,7 +398,7 @@ func (m Model) ruleCount() string {
 	switch {
 	case m.dialog == dialogFilter:
 		return th.NameDim.Render(m.filterCount())
-	case m.dialog == dialogHelp, m.dialog == dialogShutdown, m.dialog == dialogResume, m.dialog == dialogPause, m.dialog == dialogRestore:
+	case m.dialog == dialogHelp, m.dialog == dialogShutdown, m.dialog == dialogResume, m.dialog == dialogRestore:
 		return ""
 	case !m.ready():
 		return th.NameDim.Render("surveying")
@@ -664,9 +660,6 @@ func (m Model) footer() string {
 	}
 	if m.dialog == dialogShutdown {
 		return " " + m.keyLine(m.shutHelp())
-	}
-	if m.dialog == dialogPause {
-		return " " + m.keyLine(m.pauseHelp())
 	}
 	if m.dialog == dialogRestore {
 		return " " + m.keyLine(m.restoreHelp())

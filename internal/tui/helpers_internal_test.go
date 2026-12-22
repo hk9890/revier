@@ -35,6 +35,7 @@ func curtainServer(t *testing.T) *curtain.Server {
 // pointer.
 func bare(m Model) Model {
 	m.link, m.sessions, m.config, m.proj, m.agents, m.create, m.logs = &linkScreen{}, &sessionsScreen{}, &configScreen{}, &projectScreen{}, &agentList{}, &createScreen{}, &logsScreen{}
+	m.pause = &pauseScreen{}
 	return m
 }
 

@@ -113,14 +113,19 @@ type outcome struct {
 type effect interface{ apply(m *Model) tea.Cmd }
 
 // goes shows another screen, dialogNone for the surface. layout sizes the
-// surface again, for a screen that took the pane's width.
+// surface again, for a screen that took the pane's width. said is the footer's
+// note, empty to leave the one there.
 type goes struct {
 	to     dialog
 	layout bool
+	said   string
 }
 
 func (g goes) apply(m *Model) tea.Cmd {
 	m.dialog = g.to
+	if g.said != "" {
+		m.said = g.said
+	}
 	if g.layout {
 		m.layout()
 	}
@@ -158,6 +163,7 @@ type surface struct {
 	stateRoot  string
 	configRoot string               // Model.configRoot, where every screen reads and writes the configuration
 	views      []revier.ProjectView // the last survey's
+	local      core.Report          // the last survey of this machine, with no host's answer laid over
 	settled    core.Settled         // whether a survey has answered, and what runs here beside the views
 	projects   []core.Project
 	actions    []config.Action
@@ -168,7 +174,7 @@ type surface struct {
 	err        error                            // what the footer shows now, for a press that leaves it
 	errands    int                              // Model.errands, which a go carries to its answer
 	list       int                              // the columns the list has
-	pane       int                              // the columns the pane's text has
+	pane       int                              // the columns the pane's text has, zero or less with no pane
 	rows       int                              // the lines the pane shows at once, zero where it is not on screen
 	page       int                              // the list rows on the screen at once
 	curtain    curtainArgv                      // Model.curtain, which a restore runs under
@@ -187,7 +193,7 @@ func (m Model) surface() surface {
 	_, room := m.inner()
 	return surface{
 		theme: *m.theme, spun: m.spun(), keys: m.keys, core: m.core, stateRoot: m.stateRoot, configRoot: m.configRoot,
-		views: m.views, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable,
+		views: m.views, local: m.local, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable,
 		actions: m.actions, shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands,
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
 		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,
@@ -211,6 +217,8 @@ func (m Model) up() screen {
 		return m.sessions
 	case dialogLogs:
 		return m.logs
+	case dialogPause:
+		return m.pause
 	}
 	return nil
 }
