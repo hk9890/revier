@@ -204,8 +204,6 @@ func (w *countingPlacer) Place(ctx context.Context, ref revier.TargetRef, geomet
 	return w.Fake.Place(ctx, ref, geometry)
 }
 
-var placeAt = []string{"right", "top", "75%", "100%"}
-
 // A new instance whose focus fails is placed once, and the press reports the
 // focus failure.
 func TestALaunchWhoseFocusFailsIsPlacedAndReportsIt(t *testing.T) {
