@@ -144,7 +144,7 @@ func (m Model) draw() string {
 	// rule under its subtitle: two rules a line apart read as a box with
 	// nothing in it. The line stays, blank, as the air over the first one.
 	under := m.rule(rule)
-	if m.header().unruled || m.dialog == dialogHelp {
+	if m.header().unruled {
 		under = ""
 	}
 	head := cutLine(m.subtitle(), rule) + "\n" + under
@@ -188,14 +188,7 @@ func (m Model) top() string {
 		}
 		return " " + m.theme.Header.Render(h.title)
 	}
-	name := ""
-	switch m.dialog {
-	case dialogHelp:
-		name = "Help"
-	default:
-		return m.bar()
-	}
-	return " " + m.theme.Header.Render(name)
+	return m.bar()
 }
 
 // headWidth is the columns of the query line and the rule under it: the
@@ -267,10 +260,6 @@ func (m Model) ruleRun(n int, left, right statusResult) string {
 func (m Model) subtitle() string {
 	if m.up() != nil {
 		return m.header().subtitle
-	}
-	switch m.dialog {
-	case dialogHelp:
-		return " " + m.theme.Meta.Render("every key revier answers to")
 	}
 	return " " + m.withFilterButton()
 }
@@ -374,8 +363,6 @@ func (m Model) ruleCount() string {
 		return ""
 	}
 	switch {
-	case m.dialog == dialogHelp:
-		return ""
 	case !m.ready():
 		return th.NameDim.Render("surveying")
 	case m.agents.shown:
@@ -627,9 +614,6 @@ func (m Model) footer() string {
 	}
 	if s := m.up(); s != nil {
 		return " " + m.keyLine(s.help(m.surface()))
-	}
-	if m.dialog != dialogNone {
-		return " " + m.keyLine(m.keys.helpForDialog(m.dialog, m.bodyScrolls()))
 	}
 	if m.agents.shown {
 		return " " + m.keyLine(m.agents.help(m.keys, !m.tagFilter.Empty(), m.agentsEsc()))

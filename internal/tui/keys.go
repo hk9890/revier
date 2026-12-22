@@ -196,22 +196,6 @@ func (k keyMap) helpFor(f focus, row, step bool, leave string) []key.Binding {
 	return append(out, helpKey("esc", esc))
 }
 
-// helpForDialog is the footer while a screen with no footer of its own is
-// up. None of the surface's own keys act under it. scrolls is the help
-// screen's: its scroll keys are offered only while the screen is longer than
-// the body.
-func (k keyMap) helpForDialog(d dialog, scrolls bool) []key.Binding {
-	switch d {
-	case dialogHelp:
-		back := []key.Binding{helpKey("esc", "back"), k.Quit}
-		if !scrolls {
-			return back
-		}
-		return append([]key.Binding{helpKey("↑↓", "scroll"), helpKey("pgup/pgdown", "page"), helpKey("home/end", "top/bottom")}, back...)
-	}
-	return nil
-}
-
 // configHelp is what the config screen's cursor is on, which decides its
 // footer.
 type configHelp int

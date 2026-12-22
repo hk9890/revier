@@ -36,15 +36,6 @@ func (m *Model) syncBody() {
 			return
 		}
 	}
-	switch m.dialog {
-	case dialogHelp:
-		// The help screen scrolls itself: the offset is the reader's, and a
-		// survey arriving under it must not move it.
-		offset := m.body.YOffset()
-		m.body.SetContent(m.helpScreen())
-		m.body.SetYOffset(offset)
-		return
-	}
 	// The delegate renders the rows and is handed nothing but the row, so
 	// the hovered one is set on it before the list draws.
 	row := m.over.at(hoverRow)

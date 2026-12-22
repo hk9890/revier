@@ -111,7 +111,7 @@ func (m Model) hasPane() bool {
 	if s := m.up(); s != nil {
 		return s.shape().pane != nil
 	}
-	return m.dialog != dialogHelp
+	return true
 }
 
 // Model is the bubbletea model. Construct it with New.
@@ -654,8 +654,8 @@ func (m Model) leave() tea.Cmd {
 }
 
 // leaveWord names what leave does, for the help.
-func (m Model) leaveWord() string {
-	if m.popup {
+func leaveWord(popup bool) string {
+	if popup {
 		return "hide the popup"
 	}
 	return "quit"
@@ -1587,10 +1587,6 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 	}
 	if s := m.up(); s != nil {
 		return m.take(s.key(m.surface(), msg))
-	}
-	switch m.dialog {
-	case dialogHelp:
-		return m.helpScreenKey(msg)
 	}
 	if key.Matches(msg, m.keys.Filter) {
 		return m.openFilter()

@@ -189,6 +189,7 @@ type surface struct {
 	offset     int                              // the first line of the body in view
 	scrolls    bool                             // the body holds more text than it shows
 	now        func() time.Time                 // Model.now
+	ui         config.UI                        // [ui] of config.toml as it is now
 	popup      bool                             // the surface is the popup, which Esc hides
 	closeWait  time.Duration                    // Model.closeWait
 	tagFilter  core.Filter                      // what the lists are narrowed by
@@ -204,7 +205,7 @@ func (m Model) surface() surface {
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
 		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,
 		life: m.life, over: m.over, foot: m.help.Width(), room: room, offset: m.body.YOffset(), scrolls: m.bodyScrolls(),
-		now: m.now, popup: m.popup, closeWait: m.closeWait, tagFilter: m.tagFilter, kept: m.listedAnyway(),
+		now: m.now, ui: m.config.ui, popup: m.popup, closeWait: m.closeWait, tagFilter: m.tagFilter, kept: m.listedAnyway(),
 	}
 }
 
@@ -234,6 +235,8 @@ func (m Model) up() screen {
 		return m.restoreAsk
 	case dialogFilter:
 		return m.fscreen
+	case dialogHelp:
+		return helpScreen{}
 	}
 	return nil
 }

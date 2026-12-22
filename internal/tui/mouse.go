@@ -94,20 +94,6 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if s != nil && sh.list == nil {
 		return m.point(pointing{wheel: turned})
 	}
-	// The help screen has more lines than a short terminal holds, and no list
-	// rows: the wheel scrolls it, and a click does nothing there.
-	if m.dialog == dialogHelp {
-		switch mouse.Button {
-		case tea.MouseWheelUp:
-			m.body.ScrollUp(1)
-		case tea.MouseWheelDown:
-			m.body.ScrollDown(1)
-		}
-		return m, nil
-	}
-	if !m.hasRows() {
-		return m, nil
-	}
 	if mouse.Button == tea.MouseLeft && m.over.kind != hoverRow && m.over.kind != hoverNone {
 		return m, nil
 	}
