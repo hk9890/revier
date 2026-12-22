@@ -8,6 +8,12 @@ run:
     - integration
     - live
 
+# 0 is no limit: by default a run shows at most 50 findings of a linter and 3
+# of one kind, and hides the rest.
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
 linters:
   default: none
   enable:

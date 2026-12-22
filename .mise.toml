@@ -35,19 +35,25 @@ run = 'cd "$MISE_PROJECT_ROOT" && go build -o bin/revier ./cmd/revier && cd "${M
 [tasks.fmt]
 description = "Format Go source (goimports)"
 # The file list: tracked and new .go files, without vendor/, testdata/ and
-# files deleted but not staged; quotePath=false keeps non-ASCII names as
-# they are. fmt:check uses the same list.
+# files deleted but not staged. NUL ends each name, so a name with a space
+# passes whole; bash, for read -d '' and pipefail. fmt:check uses the same list.
+shell = "bash -euo pipefail -c"
 run = '''
-FILES=$(git -c core.quotePath=false ls-files -co --exclude-standard -- '*.go' ':!:vendor/' ':(exclude,glob)**/testdata/**') || { echo "git ls-files failed"; exit 1; }
-printf '%s\n' "$FILES" | while IFS= read -r f; do [ ! -e "$f" ] || printf '%s\n' "$f"; done | xargs -r goimports -local github.com/hk9890/revier -w
+git ls-files -z -co --exclude-standard -- '*.go' ':!:vendor/' ':(exclude,glob)**/testdata/**' |
+  while IFS= read -r -d '' f; do [ ! -e "$f" ] || printf '%s\0' "$f"; done |
+  xargs -0 -r goimports -local github.com/hk9890/revier -w
 '''
 
 [tasks."fmt:check"]
 description = "Fail if any file is not formatted"
+shell = "bash -euo pipefail -c"
+# 2>&1 folds the diagnostics of git and goimports into $OUT so a broken run cannot pass.
 run = '''
-FILES=$(git -c core.quotePath=false ls-files -co --exclude-standard -- '*.go' ':!:vendor/' ':(exclude,glob)**/testdata/**') || { echo "git ls-files failed"; exit 1; }
-# 2>&1 folds goimports' own diagnostics into $OUT so a broken run cannot pass.
-OUT=$(printf '%s\n' "$FILES" | while IFS= read -r f; do [ ! -e "$f" ] || printf '%s\n' "$f"; done | xargs -r goimports -local github.com/hk9890/revier -l 2>&1) || { echo "goimports failed:"; echo "$OUT"; exit 1; }
+OUT=$({
+  git ls-files -z -co --exclude-standard -- '*.go' ':!:vendor/' ':(exclude,glob)**/testdata/**' |
+    while IFS= read -r -d '' f; do [ ! -e "$f" ] || printf '%s\0' "$f"; done |
+    xargs -0 -r goimports -local github.com/hk9890/revier -l
+} 2>&1) || { echo "the format check did not run:"; echo "$OUT"; exit 1; }
 if [ -n "$OUT" ]; then echo "unformatted:"; echo "$OUT"; exit 1; fi
 '''
 
