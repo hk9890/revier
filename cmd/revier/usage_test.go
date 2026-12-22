@@ -4,15 +4,23 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
+	"net"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/testenv"
 )
 
@@ -322,4 +330,105 @@ func TestADoctorThatFoundProblemsIsLoggedAsItsOutcome(t *testing.T) {
 	if _, ok := line["err"]; ok {
 		t.Errorf("logged %s, want no err", b.String())
 	}
+}
+
+// A help request is answered before any host is probed: `revier popup
+// --help` opens no window, and no command asks hc anything. The probe of hc
+// connects to its core's socket, which here is one the test listens on and
+// closes each connection of; the status run at the end proves it would have
+// seen a probe.
+func TestAHelpRequestProbesNoHost(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(config.File(root), []byte("[hosts]\nruntime = [\"hc\"]\nview = [\"none\"]\nwindow = [\"none\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REVIER_CONFIG_HOME", root)
+	t.Setenv("REVIER_STATE_HOME", filepath.Join(root, "state"))
+	onPath(t, "herdr-core", "exit 1")
+	var probed atomic.Int32
+	t.Setenv("HC_SOCKET", listen(t, func(conn net.Conn) {
+		probed.Add(1)
+		_ = conn.Close()
+	}))
+
+	for _, cmd := range dispatched(t) {
+		args := append(strings.Fields(cmd), "--help")
+		if err := run(io.Discard, args); err != nil {
+			t.Errorf("revier %s: %v", strings.Join(args, " "), err)
+		}
+	}
+	if probed.Load() != 0 {
+		t.Fatal("a help request asked hc")
+	}
+	_ = run(io.Discard, []string{"status"})
+	if probed.Load() == 0 {
+		t.Error("revier status asked no hc, so this test proves nothing")
+	}
+}
+
+// dispatchers are the functions that switch on a command word, by the family
+// whose subcommands they accept; run accepts the top-level commands.
+var dispatchers = map[string]string{
+	"run":        "",
+	"cmdAgent":   "agent",
+	"cmdShell":   "shell",
+	"cmdSession": "session",
+	"cmdSetup":   "setup",
+	"cmdEach":    "each",
+}
+
+// dispatched is every command the dispatchers accept, as the words a user
+// types: "list", "agent wait". It reads the case labels from the source, so a
+// command added to a switch is in it without anyone listing it here.
+func dispatched(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cmds []string
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			family, ok := dispatchers[fn.Name.Name]
+			if !ok {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				clause, ok := n.(*ast.CaseClause)
+				if !ok {
+					return true
+				}
+				for _, e := range clause.List {
+					lit, ok := e.(*ast.BasicLit)
+					if !ok || lit.Kind != token.STRING {
+						continue
+					}
+					word, _ := strconv.Unquote(lit.Value)
+					if slices.Contains([]string{"", "help", "--help", "-h", "--version"}, word) {
+						continue
+					}
+					cmds = append(cmds, strings.TrimSpace(family+" "+word))
+				}
+				return true
+			})
+		}
+	}
+	slices.Sort(cmds)
+	cmds = slices.Compact(cmds)
+	if len(cmds) < 20 {
+		t.Fatalf("found only %d commands, %v: the dispatchers moved", len(cmds), cmds)
+	}
+	return cmds
 }

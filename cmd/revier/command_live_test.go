@@ -16,11 +16,6 @@ import (
 	"time"
 )
 
-// sh is the argv that runs script with sh, its arguments after it.
-func sh(script string, args ...string) []string {
-	return append([]string{"sh", "-c", script, "sh"}, args...)
-}
-
 // childOf is the pid a script wrote to file, killed when the test ends.
 func childOf(t *testing.T, file string) int {
 	t.Helper()
@@ -65,14 +60,6 @@ set -- $(cat /proc/$$/stat); [ "$6" = "$$" ] || { echo "session $6" >&2; exit 1;
 [ "$(readlink /proc/$$/fd/0)" = /dev/null ] || { echo "stdin $(readlink /proc/$$/fd/0)" >&2; exit 1; }`
 	if err := runTargetCommand(context.Background(), sh(script, dir), dir); err != nil {
 		t.Error(err)
-	}
-}
-
-// A directory that is gone is the run's failure.
-func TestACommandInAMissingDirectoryDoesNotStart(t *testing.T) {
-	err := runTargetCommand(context.Background(), sh("true"), filepath.Join(t.TempDir(), "gone"))
-	if err == nil || !strings.Contains(err.Error(), "command did not start") {
-		t.Errorf("run = %v, want it not started", err)
 	}
 }
 

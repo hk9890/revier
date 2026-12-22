@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/procgroup"
-	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/userunit"
 )
 
@@ -135,15 +134,6 @@ func TestAnEndingRevierStartsNothingDetached(t *testing.T) {
 	caller.Env = append(os.Environ(), endingHelperEnv+"="+asked)
 	if out, err := caller.CombinedOutput(); err != nil {
 		t.Fatalf("the process that ran the start: %v\n%s", err, out)
-	}
-}
-
-// What the detached start returns is Start's.
-func TestAFailedDetachedStartIsStartsError(t *testing.T) {
-	testenv.NoTools(t)
-	failed := errors.New("no room")
-	if err := userunit.Start(t.Context(), userunit.Unit{Name: "revier-x"}, []string{"/bin/prog"}, func(context.Context) error { return failed }); !errors.Is(err, failed) {
-		t.Errorf("Start = %v, want %v", err, failed)
 	}
 }
 

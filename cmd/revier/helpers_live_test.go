@@ -23,43 +23,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// onPath puts an executable named name first on PATH that runs body.
-func onPath(t *testing.T, name, body string) {
-	t.Helper()
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
-const projectTOML = `
-path = "%PATH%"
-
-[[target]]
-name = "home"
-home = true
-  [target.runtime]
-  name = "home"
-  launch = ["sh", "-c", "sleep 300"]
-  match = { title = "^home$" }
-
-[[target]]
-name = "notes"
-key = "ctrl-n"
-  [target.runtime]
-  name = "notes"
-  launch = ["sh", "-c", "sleep 300"]
-  match = { title = "^notes$" }
-
-[[target]]
-name = "editor"
-key = "ctrl-o"
-  [target.window]
-  launch = ["true"]
-  match = { class = "^definitely-not-running$" }
-`
-
 // scratch builds an isolated config and state root and points the process at
 // them, and gives the test an hc core of its own, shown in a view that opens
 // no window. The runtime is hc and the view is named
@@ -522,35 +485,6 @@ name = "notes"
   launch = ["sh", "-c", "sleep 300"]
   match = { title = "^work-notes$" }
 `
-
-// listen is a Unix socket of the test's own that hands every connection it
-// accepts to accepted, which keeps it or closes it.
-func listen(t *testing.T, accepted func(net.Conn)) string {
-	t.Helper()
-	dir, err := os.MkdirTemp("", "rvl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sock := filepath.Join(dir, "s.sock")
-	l, err := net.Listen("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = l.Close()
-		_ = os.RemoveAll(dir)
-	})
-	go func() {
-		for {
-			conn, err := l.Accept()
-			if err != nil {
-				return
-			}
-			accepted(conn)
-		}
-	}()
-	return sock
-}
 
 // eventually polls until what holds, for what a pane does a moment after a
 // key reached it.

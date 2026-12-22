@@ -13,15 +13,12 @@ package main
 import (
 	"errors"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 
-	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 )
 
@@ -236,39 +233,5 @@ func TestPopupRefusesArguments(t *testing.T) {
 	}
 	if _, err := os.Stat(launched); err == nil {
 		t.Error("a refused popup launched kitty")
-	}
-}
-
-// A help request is answered before any host is probed: `revier popup
-// --help` opens no window, and no command asks hc anything. The probe of hc
-// connects to its core's socket, which here is one the test listens on and
-// closes each connection of; the status run at the end proves it would have
-// seen a probe.
-func TestAHelpRequestProbesNoHost(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(config.File(root), []byte("[hosts]\nruntime = [\"hc\"]\nview = [\"none\"]\nwindow = [\"none\"]\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("REVIER_CONFIG_HOME", root)
-	t.Setenv("REVIER_STATE_HOME", filepath.Join(root, "state"))
-	onPath(t, "herdr-core", "exit 1")
-	var probed atomic.Int32
-	t.Setenv("HC_SOCKET", listen(t, func(conn net.Conn) {
-		probed.Add(1)
-		_ = conn.Close()
-	}))
-
-	for _, cmd := range dispatched(t) {
-		args := append(strings.Fields(cmd), "--help")
-		if err := run(io.Discard, args); err != nil {
-			t.Errorf("revier %s: %v", strings.Join(args, " "), err)
-		}
-	}
-	if probed.Load() != 0 {
-		t.Fatal("a help request asked hc")
-	}
-	_ = run(io.Discard, []string{"status"})
-	if probed.Load() == 0 {
-		t.Error("revier status asked no hc, so this test proves nothing")
 	}
 }
