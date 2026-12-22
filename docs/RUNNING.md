@@ -37,9 +37,9 @@ worktree has none.
 The `REVIER_*` exports and `MISE_STATE_DIR` keep revier and the `mise trust`
 of `revier new` off the user's projects, state, `~/.ssh/config` and trust
 list. `hcp` runs a command on a private hc core: its own config, state,
-runtime directory and socket, and no session bus. Any `hc` command starts a
-core when none answers its socket, so run every `hc` and every `./bin/revier`
-through `hcp`.
+runtime directory and socket, and no display and no session bus. Any `hc`
+command starts a core when none answers its socket, so run every `hc` and every
+`./bin/revier` through `hcp`.
 
 Run each recipe as a file, because a Bash call keeps no variable and no
 function, and the worktree check refuses most commands after a `.`:
@@ -53,7 +53,7 @@ function, and the worktree check refuses most commands after a `.`:
 S=$PWD/hako-private/scratch; mkdir -p "$S/projects" "$S/state"   # fixed, so each run finds the last one's state
 C=/tmp/hc.$(id -u).$(printf %s "$PWD" | md5sum | cut -c1-8)        # short: a socket path over 107 bytes cannot be bound
 mkdir -p -m 700 "$C" "$C/run"
-hcp() { env -u DBUS_SESSION_BUS_ADDRESS -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET -u HC_SESSION SHELL=/bin/sh XDG_CONFIG_HOME=$C XDG_STATE_HOME=$C XDG_RUNTIME_DIR=$C/run HC_SOCKET=$C/s.sock "$@"; }
+hcp() { env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET -u HC_SESSION SHELL=/bin/sh XDG_CONFIG_HOME=$C XDG_STATE_HOME=$C XDG_RUNTIME_DIR=$C/run HC_SOCKET=$C/s.sock "$@"; }
 printf '[hosts]\nruntime = ["hc"]\nview = ["none"]\nwindow = ["none"]\n' > "$S/config.toml"   # never touch a real window
 cat > "$S/projects/demo.toml" <<EOF
 path = "$S"
