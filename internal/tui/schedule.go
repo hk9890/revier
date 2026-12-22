@@ -11,8 +11,10 @@ import (
 // host's, a hide, a blur, a focus, the files read again, a press - and each
 // says what the surface does now. The surface runs the surveys, the rounds and
 // the timers; the schedule draws nothing and starts nothing.
-// The events alone write its fields; the surface reads hidden and blurred for
-// what else rests while nobody looks.
+//
+// The events alone write its fields. The surface reads hidden and blurred for
+// what else rests while nobody looks, chain for the tick it sets, and look for
+// the survey it starts.
 //
 // One chain runs: a survey's answer sets one tick, and the tick starts the next
 // survey, so two surveys never run at once. The linked hosts are asked in

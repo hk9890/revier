@@ -115,14 +115,29 @@ func TestAHiddenScheduleRestsUntilTheRaise(t *testing.T) {
 	}
 }
 
-// A chain that ended while hidden takes the files read then as its survey's
-// start: the assistant can end while the popup is hidden.
+// A chain that ended while hidden, at a tick or at an answer, takes the files
+// read then as its survey's start: the assistant can end while the popup is
+// hidden. That survey is one: nothing starts beside it, and files read after
+// its answer start none.
 func TestFilesReadWhileHiddenSurveyAChainThatEnded(t *testing.T) {
-	s := surveyed(t)
-	s.hide()
-	s.ticked(s.chain, false)
-	if !s.filesRead() {
-		t.Error("the files read started no survey")
+	for name, end := range map[string]func(*schedule){
+		"at the tick":   func(s *schedule) { s.hide(); s.ticked(s.chain, false) },
+		"at the answer": func(s *schedule) { s.ticked(s.chain, false); s.hide(); s.surveyAnswered(false, nil, time.Time{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := surveyed(t)
+			end(&s)
+			if !s.filesRead() {
+				t.Fatal("the files read started no survey")
+			}
+			if s.surveyNow() {
+				t.Error("a second survey started beside the one of the files read")
+			}
+			waits(t, &s, true, time.Second)
+			if s.filesRead() {
+				t.Error("files read with the chain running started a survey")
+			}
+		})
 	}
 }
 
@@ -182,6 +197,22 @@ func TestNoSurveyStartsBesideTheOneThatIsOut(t *testing.T) {
 	}
 }
 
+// The survey that is out at a focus regained stands for the one of the files:
+// files read only after its answer start none, and its tick stands.
+func TestTheSurveyOutAtAFocusStandsForTheFiles(t *testing.T) {
+	s := surveyed(t)
+	s.ticked(s.chain, false)
+	s.blur()
+	s.focus()
+	waits(t, &s, false, time.Second)
+	if s.filesRead() {
+		t.Error("the files read started a survey beside the tick")
+	}
+	if !s.ticked(s.chain, false) {
+		t.Error("the tick that was out was dropped")
+	}
+}
+
 // A focus report on a surface that has the focus asks for nothing, and the
 // tick that is out stands.
 func TestAFocusReportWithTheFocusAsksForNothing(t *testing.T) {
@@ -206,6 +237,9 @@ func TestASurveyAtOnceReplacesTheTick(t *testing.T) {
 	}
 	if s.ticked(out, false) {
 		t.Error("the tick that was out surveyed too")
+	}
+	if s.surveyNow() {
+		t.Error("a second survey started beside the first")
 	}
 }
 
@@ -250,7 +284,7 @@ func asks(t *testing.T, s *schedule, at time.Duration, hosts []string, want ...s
 
 // A linked host is asked at the first survey, and again once its gap has
 // passed since the start of its last round.
-func TestALinkedHostIsAskedOnceAGap(t *testing.T) {
+func TestAHostIsDueOnceItsGapHasPassed(t *testing.T) {
 	s, near := newSchedule(time.Second), []string{"near"}
 	asks(t, &s, 0, near, "near")
 	s.roundEnded(near, false, scheduleStart.Add(3*time.Second))
@@ -285,6 +319,29 @@ func TestAHostThatGivesNoAnswerWaitsLonger(t *testing.T) {
 	}
 	s.roundEnded(near, false, scheduleStart.Add(at))
 	asks(t, &s, at+remoteGap, near, "near")
+}
+
+// The gap of a round that failed counts from its start, as that of one that
+// answered does, not from the failure.
+func TestTheGapOfAFailedRoundCountsFromItsStart(t *testing.T) {
+	s, near := newSchedule(time.Second), []string{"near"}
+	asks(t, &s, 0, near, "near")
+	s.roundEnded(near, true, scheduleStart.Add(8*time.Second))
+	asks(t, &s, 9*time.Second, near)
+	asks(t, &s, 10*time.Second, near, "near")
+}
+
+// A host that is gone for hours keeps the longest gap.
+func TestAHostGoneForLongKeepsTheLongestGap(t *testing.T) {
+	s, near := newSchedule(time.Second), []string{"near"}
+	for i := range 100 {
+		at := time.Duration(i) * remoteGapMost
+		asks(t, &s, at, near, "near")
+		s.roundEnded(near, true, scheduleStart.Add(at))
+		if i >= 3 {
+			asks(t, &s, at+remoteGapMost-time.Second, near)
+		}
+	}
 }
 
 // A press, a raise and a focus regained ask the hosts that answered at the
@@ -374,6 +431,23 @@ func TestAnEventLeavesACopyOfTheSchedule(t *testing.T) {
 	}
 	if got := was.rounds["near"]; !got.Equal(scheduleStart) {
 		t.Errorf("the copy's round of near started at %v, want %v", got, scheduleStart)
+	}
+}
+
+// A round that starts on one copy of the schedule is not in another, neither
+// its time nor that it runs, also when two copies start one each.
+func TestARoundStartsOnOneCopyOfTheSchedule(t *testing.T) {
+	s := newSchedule(time.Second)
+	asks(t, &s, 0, []string{"a", "b", "c"}, "a", "b", "c")
+	s.roundEnded([]string{"c"}, false, scheduleStart)
+	was, one, other := s, s, s
+	asks(t, &one, time.Minute, []string{"c"}, "c")
+	asks(t, &other, time.Minute, []string{"d"}, "d")
+	if got := was.rounds["c"]; !got.Equal(scheduleStart) {
+		t.Errorf("the copy's round of c started at %v, want %v", got, scheduleStart)
+	}
+	if !slices.Equal(one.polling, []string{"a", "b", "c"}) || !slices.Equal(other.polling, []string{"a", "b", "d"}) {
+		t.Errorf("rounds that run = %v and %v, want c on the one and d on the other", one.polling, other.polling)
 	}
 }
 
