@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -221,5 +223,33 @@ func TestRemoveAsksFirstForAMachineALinkNames(t *testing.T) {
 	m = step(m, "esc")
 	if body := screen(m); !strings.Contains(body, "alpha") {
 		t.Errorf("screen =\n%s\nwant the link still a row", body)
+	}
+}
+
+// The wheel under a remove's question moves no cursor: the question names the
+// machine the cursor is on.
+func TestTheWheelUnderARemoveQuestionLeavesTheCursor(t *testing.T) {
+	m, _, _ := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha")
+	m = step(m, "alt+r")
+	if row := cursorOn(wheel(m, 2, tea.MouseWheelDown)); !strings.Contains(row, "farbox") {
+		t.Fatalf("cursor on %q after the wheel, want farbox", row)
+	}
+	m = step(m, "alt+d")
+	if row := cursorOn(wheel(m, 2, tea.MouseWheelDown)); !strings.Contains(row, "buildbox") {
+		t.Errorf("cursor on %q after the wheel under the question, want buildbox", row)
+	}
+}
+
+// With no machine on the list the wheel scrolls the text in the rows' place,
+// and only over it: over the pane beside it the text stays.
+func TestTheWheelOverThePaneLeavesTheTextOfNoMachines(t *testing.T) {
+	m, _ := machinesWorld(t, "", "", nil)
+	m = step(resize(m, 120, 8), "alt+r")
+	before := screen(m)
+	if over := screen(wheel(m, 2, tea.MouseWheelDown)); over == before {
+		t.Fatalf("screen =\n%s\nafter the wheel over the text, want it scrolled", over)
+	}
+	if beside := screen(wheel(m, 100, tea.MouseWheelDown)); beside != before {
+		t.Errorf("screen =\n%s\nafter the wheel over the pane, want\n%s", beside, before)
 	}
 }

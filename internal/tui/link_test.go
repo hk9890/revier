@@ -448,3 +448,18 @@ func TestTheDialogOwnsTheKeys(t *testing.T) {
 		t.Errorf("footer = %q, want the dialog's own legend", f)
 	}
 }
+
+// The ask of a host runs on under the logs screen, and the footer says so
+// there too.
+func TestTheFooterSaysAnAskIsOutUnderTheLogsScreen(t *testing.T) {
+	m, _, _ := linkWorld(t, nil, "beta")
+	m = step(m, "alt+r")
+	m, _ = press(m, "enter")
+	m, _ = press(m, "alt+l")
+	if top := barLine(m); !strings.Contains(top, "Logs") {
+		t.Fatalf("top line = %q, want the logs screen", top)
+	}
+	if f := footer(m); !strings.Contains(f, "asking buildbox for its projects") {
+		t.Errorf("footer = %q, want the ask still said", f)
+	}
+}

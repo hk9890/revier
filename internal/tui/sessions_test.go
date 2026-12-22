@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -564,5 +565,20 @@ func TestANamedSessionsRowGivesItsReasonAndWhatItHolds(t *testing.T) {
 		if got := strings.TrimRight(before[strings.LastIndex(before, "\x1b["):], " "); got != want {
 			t.Errorf("row draws %q with %q, want %q", text, got, want)
 		}
+	}
+}
+
+// Enter with no session has nothing to restore, so it leaves the error in the
+// footer; a key that acts on the screen clears it.
+func TestEnterWithNoSessionLeavesTheError(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m, _ = press(m, "alt+s")
+	m = m.WithErr(errors.New("boom"))
+	if f := footer(step(m, "enter")); !strings.Contains(f, "boom") {
+		t.Errorf("footer = %q after enter, want the error still there", f)
+	}
+	if f := footer(step(m, "down")); strings.Contains(f, "boom") {
+		t.Errorf("footer = %q after ↓, want the error gone", f)
 	}
 }

@@ -714,3 +714,22 @@ func TestANarrowShutdownConfirmScrolls(t *testing.T) {
 		t.Errorf("rows = %q after ↑, want the choices back", got)
 	}
 }
+
+// A click on the confirm leaves its scroll to the reader, as the wheel does,
+// also where nothing is under the pointer: a terminal made shorter then keeps
+// the lines in view rather than going to the cursor's row.
+func TestAClickOnTheShutdownConfirmHoldsItsScroll(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
+	m = run(press(m, "alt+q"))
+	if row := selectedRow(t, m); !strings.Contains(row, "Cancel") {
+		t.Fatalf("cursor on %q, want Cancel, the last row", row)
+	}
+	if short := strings.Join(rows(resize(m, 80, 7)), "\n"); !strings.Contains(short, "Cancel") {
+		t.Fatalf("rows = %q with no click, want the cursor's row in view", short)
+	}
+	m = clickAt(m, 40, 17)
+	if short := strings.Join(rows(resize(m, 80, 7)), "\n"); strings.Contains(short, "Cancel") {
+		t.Errorf("rows = %q after a click, want the top of the confirm still in view", short)
+	}
+}
