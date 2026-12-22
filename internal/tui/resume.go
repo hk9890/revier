@@ -66,7 +66,7 @@ func (m *Model) openResume(sd state.ShutDown) {
 		}
 	}
 	*m.resume = resumeScreen{at: sd.At, session: s}
-	m.dialog = dialogResume
+	m.screen = m.resume
 }
 
 // rows are the dialog's choices. With no session saved there is
@@ -127,10 +127,10 @@ type resumeRestore struct{}
 
 func (resumeRestore) apply(m *Model) tea.Cmd {
 	if m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID); m.err != nil {
-		m.dialog = dialogSessions
+		m.screen = m.sessions
 		return nil
 	}
-	return m.becomes(m.restoreHere(dialogResume))
+	return m.becomes(m.restoreHere(m.resume))
 }
 
 // resumePick is the sessions screen, with the cursor on the session the
@@ -139,7 +139,7 @@ type resumePick struct{}
 
 func (resumePick) apply(m *Model) tea.Cmd {
 	slog.Info("start dialog: pick another session", m.resume.said()...)
-	m.dialog = dialogSessions
+	m.screen = m.sessions
 	m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID)
 	return nil
 }
@@ -151,7 +151,7 @@ type startFresh struct{}
 func (startFresh) apply(m *Model) tea.Cmd {
 	slog.Info("start dialog: start fresh", m.resume.said()...)
 	app.ClearShutDown(m.core)
-	m.dialog = dialogNone
+	m.screen = nil
 	return nil
 }
 
@@ -166,7 +166,7 @@ func (notNow) apply(m *Model) tea.Cmd {
 	if r := m.resume; r.unclean {
 		app.SetUncleanAside(m.core, r.at, r.session.ID)
 	}
-	m.dialog = dialogNone
+	m.screen = nil
 	return m.leave()
 }
 

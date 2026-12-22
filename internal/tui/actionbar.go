@@ -63,7 +63,7 @@ func (m Model) buttons() []barAction {
 	switch {
 	case m.confirm != "":
 		return nil
-	case m.dialog == dialogNone:
+	case m.screen == nil:
 		// The switch to the other list leads: it is the one button about
 		// what the surface shows, and its label changes with it.
 		return append([]barAction{m.switchButton()}, barActions...)
@@ -194,7 +194,7 @@ func barText(a barAction, modifier string) (label, key string) {
 // stands whole. A screen's own bar keeps its keys whole: it has few buttons
 // and a name in front of them.
 func (m Model) barModifier() string {
-	if m.dialog != dialogNone {
+	if m.screen != nil {
 		return ""
 	}
 	buttons := m.buttons()

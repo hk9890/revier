@@ -37,11 +37,11 @@ const (
 const widePaneWidth = paneChrome + maxFactsWidth + gridGap + minMirrorWidth
 
 // paneWidth is what the detail pane gets, or zero when the terminal is too
-// narrow to give both the list and the pane their least. The list takes half
-// up to its cap, and the pane takes the rest.
+// narrow to give both the list and the pane their least, or the screen in view
+// has no pane. The list takes half up to its cap, and the pane takes the rest.
 func (m Model) paneWidth() int {
 	inner, _ := m.inner()
-	if !m.hasPane() || inner < minListWidth+minPaneWidth {
+	if m.screen != nil && m.shape().pane == nil || inner < minListWidth+minPaneWidth {
 		return 0
 	}
 	list := min(max(inner/2, minListWidth), maxListWidth)
@@ -59,7 +59,7 @@ func (m Model) paneCols() int {
 	if pane := m.paneWidth(); pane > 0 {
 		return pane
 	}
-	if m.focus != focusList && m.dialog == dialogNone {
+	if m.focus != focusList && m.screen == nil {
 		w, _ := m.inner()
 		return w
 	}
@@ -113,7 +113,7 @@ func (m *Model) syncDetail() {
 	m.detail.SetWidth(cols)
 	m.detail.SetHeight(h)
 	m.detailMore = false
-	if s := m.up(); s != nil {
+	if s := m.screen; s != nil {
 		m.detail.SetContent(s.shape().pane(m.surface()))
 		return
 	}

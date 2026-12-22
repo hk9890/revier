@@ -25,7 +25,7 @@ func (m *Model) syncBody() {
 	m.body.SetHeight(h)
 	m.bodyMore = false
 	// A screen with no list rows draws its own text in the body.
-	if s := m.up(); s != nil {
+	if s := m.screen; s != nil {
 		body := s.body(m.surface())
 		if rows := s.shape().list; rows == nil || len(rows.VisibleItems()) == 0 {
 			m.body.SetContent(body.text)
@@ -115,8 +115,8 @@ func (m *Model) bodyList() *list.Model {
 // itemHeight is how many lines one row of the body takes: one in a screen of
 // text.
 func (m Model) itemHeight() int {
-	if s := m.up(); s != nil {
-		return max(s.shape().height, 1)
+	if m.screen != nil {
+		return max(m.shape().height, 1)
 	}
 	return projectDelegate{}.Height()
 }

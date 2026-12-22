@@ -129,7 +129,7 @@ func (m *Model) takeRecovered(msg recoveredMsg) {
 // holds it back, not away: the next state read offers it again.
 func (m *Model) offerUnclean() {
 	if m.uncleanOffer != nil && m.plain() {
-		*m.resume, m.dialog = *m.uncleanOffer, dialogResume
+		*m.resume, m.screen = *m.uncleanOffer, m.resume
 		m.uncleanOffer = nil
 	}
 }

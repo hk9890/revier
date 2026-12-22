@@ -314,7 +314,7 @@ func (m Model) openFilter() (tea.Model, tea.Cmd) {
 		}
 	}
 	m.body.SetYOffset(0)
-	m.dialog = dialogFilter
+	m.screen = m.fscreen
 	return m, fs.search.Focus()
 }
 
@@ -1158,7 +1158,7 @@ func (m Model) withFilterButton() string {
 // overFilterButton reports a terminal cell on the filter button.
 func (m Model) overFilterButton(x, y int) bool {
 	mr, mc := m.margins()
-	if m.dialog != dialogNone || y != mr+queryRow {
+	if m.screen != nil || y != mr+queryRow {
 		return false
 	}
 	end := mc + m.headWidth()

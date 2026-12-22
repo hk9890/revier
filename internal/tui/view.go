@@ -181,7 +181,7 @@ func (m Model) bodyView() string {
 // of a dialog standing over it. A dialog takes the bar's place rather than a
 // line of its own, because none of the bar's buttons acts while one is up.
 func (m Model) top() string {
-	if m.up() != nil {
+	if m.screen != nil {
 		h := m.header()
 		if len(h.buttons) > 0 {
 			return m.bar()
@@ -258,7 +258,7 @@ func (m Model) ruleRun(n int, left, right statusResult) string {
 // subtitle is the line over the rule: the query, where typing filters, or
 // what the dialog's rows are.
 func (m Model) subtitle() string {
-	if m.up() != nil {
+	if m.screen != nil {
 		return m.header().subtitle
 	}
 	return " " + m.withFilterButton()
@@ -356,7 +356,7 @@ func pad0(head string) string {
 // no query was always all of them, and read as a ratio to work out.
 func (m Model) ruleCount() string {
 	th := *m.theme
-	if m.up() != nil {
+	if m.screen != nil {
 		if count := m.header().count; count != "" {
 			return th.NameDim.Render(count)
 		}
@@ -392,7 +392,7 @@ func rowCount(narrowed bool, shown, all int) string {
 // to total. The working total spins as the rows' counts do: the rule is
 // drawn on every frame, so the spinner's tick turns it with them.
 func (m Model) ruleTotals() (int, []agentPiece) {
-	if m.dialog != dialogNone || !m.ready() {
+	if m.screen != nil || !m.ready() {
 		return 0, nil
 	}
 	th := m.spun()
@@ -499,7 +499,7 @@ func (m Model) noProjects() string {
 // runs past a short terminal's body, so the keys that move the list's cursor
 // and the wheel scroll it.
 func (m Model) hint() bool {
-	return m.dialog == dialogNone && !m.agents.shown && (len(m.projects) == 0 || m.onlyAssistant())
+	return m.screen == nil && !m.agents.shown && (len(m.projects) == 0 || m.onlyAssistant())
 }
 
 // onlyAssistant reports the built-in the one project there is.
@@ -562,7 +562,7 @@ func (m Model) footer() string {
 		}
 		// On the logs screen the key closes it, and the screen read the log
 		// before this error was logged: the footer names no key.
-		text, key := short(err, m.dialog != dialogLogs)
+		text, key := short(err, m.screen != m.logs)
 		// A space on each side, in the error's style, so the band under
 		// the pointer has the air a button on the top bar has. The one
 		// after is drawn always, so the line does not change width on
@@ -594,7 +594,7 @@ func (m Model) footer() string {
 	}
 	// The clone is said on the surface it started from. A screen over it
 	// keeps its keys, which the clone takes nothing of.
-	if m.cloning != "" && m.dialog == dialogNone {
+	if m.cloning != "" && m.screen == nil {
 		if m.stopClone == nil {
 			return m.theme.NameDim.Render(" " + ellipsis("cancelling the clone of "+string(m.cloning)+"…", m.help.Width()-1))
 		}
@@ -612,7 +612,7 @@ func (m Model) footer() string {
 		}
 		return m.theme.NameDim.Render(fmt.Sprintf(" Copied %d %s.", m.copied, unit))
 	}
-	if s := m.up(); s != nil {
+	if s := m.screen; s != nil {
 		return " " + m.keyLine(s.help(m.surface()))
 	}
 	if m.agents.shown {

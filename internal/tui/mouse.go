@@ -54,7 +54,7 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	// the question names one project or machine, and a wheel moving the
 	// highlight to another would leave the user answering about a row they
 	// are no longer looking at. A second click would be Enter, the answer.
-	s, sh := m.up(), m.shape()
+	s, sh := m.screen, m.shape()
 	if m.confirm != "" || sh.still {
 		return m, nil
 	}
@@ -129,14 +129,14 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.err = nil
-		if m.dialog == dialogNone {
+		if m.screen == nil {
 			m.toList()
 		}
 		m.bodyList().Select(index)
 		// A second click on a screen's row is its Enter, and so is one click
 		// where a row opens at one: opening it runs nothing.
 		if sh.opens || m.again(index, clicked(m.bodyList().SelectedItem())) {
-			if m.dialog != dialogNone {
+			if m.screen != nil {
 				return m.key(pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
 			}
 			return m.enter()
@@ -147,7 +147,7 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 // point hands the screen in view what the pointer did over it.
 func (m Model) point(p pointing) (tea.Model, tea.Cmd) {
-	return m.take(m.up().mouse(m.surface(), p))
+	return m.take(m.screen.mouse(m.surface(), p))
 }
 
 // again records a click on a row and reports whether it is the second of a
@@ -174,7 +174,7 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 	case hoverFooter:
 		return m.openLogs()
 	case hoverSetting, hoverTagRow, hoverTagKey, hoverFilterButton:
-		twice := m.again(m.over.index, m.up())
+		twice := m.again(m.over.index, m.screen)
 		return m.point(pointing{over: m.over, twice: twice})
 	}
 	if !m.hasRows() {

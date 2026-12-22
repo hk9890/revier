@@ -101,7 +101,7 @@ func (m Model) openProject() (tea.Model, tea.Cmd) {
 	m.err = nil
 	m.toList()
 	m.body.SetYOffset(0)
-	m.dialog = dialogProject
+	m.screen = m.proj
 	return m, nil
 }
 

@@ -168,7 +168,7 @@ type logsScreen struct {
 	list    list.Model
 	skipped int    // the lines of the log that did not decode
 	reading bool   // the line under the cursor is shown in full
-	from    dialog // the screen it was opened from, which Esc goes back to
+	from    screen // the screen it was opened from, which Esc goes back to
 	offset  int    // how far that screen was scrolled, which Esc gives back
 }
 
@@ -179,14 +179,14 @@ func newLogsScreen(th theme.Theme) logsScreen {
 // logsClosed goes back to the screen the logs were opened from, scrolled as
 // it was left.
 type logsClosed struct {
-	to     dialog
+	to     screen
 	offset int
 }
 
 func (c logsClosed) apply(m *Model) tea.Cmd {
 	// The screen's own text first: a viewport holds no offset past
 	// the end of what it shows.
-	m.dialog = c.to
+	m.screen = c.to
 	m.layout()
 	m.syncBody()
 	m.body.SetYOffset(c.offset)
@@ -200,10 +200,10 @@ func (c logsClosed) apply(m *Model) tea.Cmd {
 // too, for Esc to go back to.
 func (m Model) openLogs() (tea.Model, tea.Cmd) {
 	at, _ := m.footerErr()
-	m.logs.from, m.logs.offset = m.dialog, m.body.YOffset()
+	m.logs.from, m.logs.offset = m.screen, m.body.YOffset()
 	m.err = m.logs.open(m.surface(), m.now(), at)
 	m.body.SetYOffset(0)
-	m.dialog = dialogLogs
+	m.screen = m.logs
 	m.layout()
 	return m, nil
 }

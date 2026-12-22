@@ -37,7 +37,7 @@ type pauseScreen struct {
 	row    int
 	asking bool
 	quits  bool // the user quit while it asks: the surface goes once it has ended
-	back   dialog
+	back   screen
 }
 
 // pausedMsg is a pause's answer.
@@ -80,9 +80,9 @@ func agentPause(it agentItem) core.PauseScope {
 // types nothing.
 func (m Model) openPause(s core.PauseScope) (tea.Model, tea.Cmd) {
 	m.err = nil
-	*m.pause = pauseScreen{scope: s, back: m.dialog}
+	*m.pause = pauseScreen{scope: s, back: m.screen}
 	m.pause.plan(m.surface())
-	m.dialog = dialogPause
+	m.screen = m.pause
 	m.body.SetYOffset(0)
 	return m, nil
 }
@@ -173,7 +173,7 @@ func (m Model) pausedAnswer(msg pausedMsg) (tea.Model, tea.Cmd) {
 	if m.pause.quits {
 		return m, tea.Quit
 	}
-	if m.under() == dialogPause {
+	if m.under() == m.pause {
 		m.setUnder(m.pause.back)
 	}
 	asked := 0

@@ -96,7 +96,7 @@ type shutdown struct {
 	// ended only the wait, so what was still listed open may yet close.
 	waitEnded bool
 	quitting  bool   // a full shutdown is done: the surface quits on the next key or the wait
-	back      dialog // the screen the confirm was opened from, which Esc returns to; the surface for a close (one)
+	back      screen // the screen the confirm was opened from, which Esc returns to; the surface for a close (one)
 
 	// one is a close del, alt+del or alt+q on an agent row asked for
 	// (close.go): of the project, or of its row when pick is set. It starts at
@@ -182,9 +182,9 @@ func (m Model) openShut(s shutdown) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.toList()
-	s.back = m.dialog
+	s.back = m.screen
 	*m.shut = s
-	m.dialog = dialogShutdown
+	m.screen = m.shut
 	return m, m.shut.survey(m.core, m.projects)
 }
 
@@ -311,21 +311,21 @@ func (s *shutdown) help(sf surface) []key.Binding {
 // from.
 type pausesFirst struct {
 	scope core.PauseScope
-	to    dialog
+	to    screen
 }
 
 func (p pausesFirst) apply(m *Model) tea.Cmd {
-	m.dialog = p.to
+	m.screen = p.to
 	return m.becomes(m.openPause(p.scope))
 }
 
 // shutLeft is the confirm left, back to the screen it was opened from. The
 // sessions screen is read again: the shutdown may have saved one.
-type shutLeft struct{ to dialog }
+type shutLeft struct{ to screen }
 
 func (l shutLeft) apply(m *Model) tea.Cmd {
-	m.dialog = l.to
-	if l.to == dialogSessions {
+	m.screen = l.to
+	if l.to == m.sessions {
 		m.err = m.sessions.open(m.stateRoot, *m.theme, "")
 	}
 	return nil
@@ -439,7 +439,7 @@ func surveyToClose(c *core.Core, projects []core.Project, only revier.ProjectNam
 // logs screen has not gone.
 func (m Model) planned(msg plannedMsg) (tea.Model, tea.Cmd) {
 	s := m.shut
-	if m.under() != dialogShutdown || s.step != shutConfirm || s.planned || s.one ||
+	if m.under() != m.shut || s.step != shutConfirm || s.planned || s.one ||
 		msg.whole != s.whole || msg.project != s.project {
 		return m, nil
 	}
@@ -578,7 +578,7 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 	if msg.recheck != nil {
 		m.err = errors.New("an agent turned busy since the plan was shown; nothing closed")
 		s.asksAgain(msg.recheck)
-		m.dialog = dialogShutdown
+		m.screen = m.shut
 		return m, s.walk.curtain.finish(m.core, curtain.End{Title: "Shutdown stopped", Summary: m.err.Error()}, m.curtainLift, s.walk.curtain.back(m.core, m.popup))
 	}
 	if s.one {

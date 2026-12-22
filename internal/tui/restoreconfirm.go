@@ -21,7 +21,7 @@ import (
 // lands under the confirm moves it.
 type restoreConfirm struct {
 	row      int
-	back     dialog
+	back     screen
 	sessions *sessionsScreen
 }
 
@@ -31,7 +31,7 @@ const restoreCancelRow = 1
 // restoreHere restores the session under the sessions screen's cursor at
 // once when the last survey of this machine found nothing open, and else
 // asks first. Before the first survey what is open is not known, so it asks.
-func (m Model) restoreHere(back dialog) (tea.Model, tea.Cmd) {
+func (m Model) restoreHere(back screen) (tea.Model, tea.Cmd) {
 	if _, ok := m.sessions.list.SelectedItem().(sessionItem); !ok {
 		return m, nil
 	}
@@ -40,21 +40,21 @@ func (m Model) restoreHere(back dialog) (tea.Model, tea.Cmd) {
 	}
 	m.err = nil
 	*m.restoreAsk = restoreConfirm{back: back, sessions: m.sessions}
-	m.dialog = dialogRestore
+	m.screen = m.restoreAsk
 	return m, nil
 }
 
 // runRestore is the restore of the session under the sessions screen's
 // cursor, on that screen, which shows the walk as it goes. from is the screen
 // the restore was asked from.
-func (m Model) runRestore(from dialog) (tea.Model, tea.Cmd) {
-	if from == dialogResume {
+func (m Model) runRestore(from screen) (tea.Model, tea.Cmd) {
+	if from == m.resume {
 		// One "start dialog: restore" as a restore the start dialog asked
 		// for starts, after the restore confirm when one stood before it,
 		// with id, the session it restores, and unclean (resumeScreen.said).
 		slog.Info("start dialog: restore", append([]any{"id", m.resume.session.ID}, m.resume.said()...)...)
 	}
-	m.dialog = dialogSessions
+	m.screen = m.sessions
 	var cmd tea.Cmd
 	cmd, m.err = m.sessions.restore(m.surface())
 	return m, cmd
@@ -74,7 +74,7 @@ func openNow(sf surface) int {
 
 // restores is the restore the confirm asks before. from is the screen it was
 // asked from.
-type restores struct{ from dialog }
+type restores struct{ from screen }
 
 func (r restores) apply(m *Model) tea.Cmd { return m.becomes(m.runRestore(r.from)) }
 

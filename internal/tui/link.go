@@ -288,7 +288,7 @@ func (m Model) openLink() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.toList()
-	m.dialog = dialogLink
+	m.screen = m.link
 	m.body.SetYOffset(0)
 	return m, cmd
 }

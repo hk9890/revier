@@ -87,7 +87,7 @@ const everyAgent revier.ProjectName = "\x00agents"
 func (m Model) detailsWanted() (revier.ProjectName, []revier.AgentView) {
 	// Nobody reads an answer the surface does not show: the popup hidden, or
 	// a screen over the list.
-	if m.hidden || m.dialog != dialogNone {
+	if m.hidden || m.screen != nil {
 		return "", nil
 	}
 	if m.agents.shown {

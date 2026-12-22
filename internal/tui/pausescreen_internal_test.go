@@ -17,7 +17,8 @@ import (
 func TestThePauseConfirmAsksWithNoRootModel(t *testing.T) {
 	sf, rt := agentSurface(t, "agent busy")
 	sf.err = errors.New("boom")
-	p := &pauseScreen{scope: core.PauseScope{Project: "demo"}, back: dialogSessions}
+	sessions := &sessionsScreen{}
+	p := &pauseScreen{scope: core.PauseScope{Project: "demo"}, back: sessions}
 	p.plan(sf)
 	if text := ansi.Strip(p.body(sf).text); !strings.Contains(text, "asks 1") || !strings.Contains(text, "Pause demo") {
 		t.Errorf("body = %q, want the one agent it asks and the choice", text)
@@ -26,7 +27,7 @@ func TestThePauseConfirmAsksWithNoRootModel(t *testing.T) {
 	if res, _ := p.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyPgDown})); res.scroll != sf.page || res.err != sf.err {
 		t.Errorf("result = %+v, want a page scrolled and the footer's error left", res)
 	}
-	if res, _ := p.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.then != (goes{to: dialogSessions}) {
+	if res, _ := p.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.then != (goes{to: sessions}) {
 		t.Errorf("result = %+v, want Esc back on the sessions", res)
 	}
 

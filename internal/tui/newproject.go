@@ -85,7 +85,7 @@ func (m Model) openCreate() (tea.Model, tea.Cmd) {
 	m.err = nil
 	cmd := m.create.open()
 	m.toList()
-	m.dialog = dialogNew
+	m.screen = m.create
 	m.body.SetYOffset(0)
 	return m, cmd
 }
@@ -115,7 +115,7 @@ func (m *Model) addProject(p core.Project, view revier.ProjectView) {
 	}
 	slices.SortStableFunc(views, func(a, b revier.ProjectView) int { return cmp.Compare(place(a), place(b)) })
 	m.views = m.sorted(views)
-	m.dialog = dialogNone
+	m.screen = nil
 	m.keepListed(p.Name)
 	m.reload()
 	m.selectName(p.Name)

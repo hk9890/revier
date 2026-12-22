@@ -181,7 +181,7 @@ func (a asksPause) apply(m *Model) tea.Cmd { return m.becomes(m.openPause(a.scop
 // asksRestore is Enter on a session: the restore of the one under the cursor,
 // after its confirm while anything is open. from is the screen it is asked
 // from.
-type asksRestore struct{ from dialog }
+type asksRestore struct{ from screen }
 
 func (a asksRestore) apply(m *Model) tea.Cmd { return m.becomes(m.restoreHere(a.from)) }
 
@@ -190,7 +190,7 @@ func (a asksRestore) apply(m *Model) tea.Cmd { return m.becomes(m.restoreHere(a.
 // on.
 func (m Model) openSessions() (tea.Model, tea.Cmd) {
 	m.toList()
-	m.dialog = dialogSessions
+	m.screen = m.sessions
 	m.err = m.sessions.open(m.stateRoot, *m.theme, "")
 	return m, nil
 }
@@ -222,7 +222,7 @@ func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 	if err := m.sessions.restored(msg); err != nil {
 		m.err = err
 	}
-	m.dialog = dialogNone
+	m.screen = nil
 	m.uncleanOffer = nil
 	// The windows the restore opened came up over the popup: a survey that
 	// listed it minimized then is no hide by the desktop.
@@ -306,7 +306,7 @@ func (sc *sessionsScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Pause):
 		return outcome{err: sf.err, then: asksPause{}}, nil
 	case key.Matches(msg, sf.keys.Enter):
-		return outcome{err: sf.err, then: asksRestore{from: dialogSessions}}, nil
+		return outcome{err: sf.err, then: asksRestore{from: sc}}, nil
 	default:
 		res, cmd = sc.listKey(sf, msg)
 	}

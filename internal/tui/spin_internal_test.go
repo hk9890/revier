@@ -38,7 +38,7 @@ func TestTheSpinnerStopsWhenNothingWorks(t *testing.T) {
 // nobody can see is the whole cost of the spinner.
 func TestASpinUnderADialogRedrawsNothing(t *testing.T) {
 	m := spinModel(t, revier.StatusWorking)
-	m.dialog = dialogHelp
+	m.screen = helpScreen{}
 	m.body.SetWidth(40)
 	m.body.SetHeight(5)
 	m.body.SetContent("left as it was")

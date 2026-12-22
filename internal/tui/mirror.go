@@ -109,7 +109,7 @@ func (mi *mirror) restart() {
 // pane's cursor. None is a pane off the screen, a screen standing over it, or
 // a project with no agent.
 func (m Model) mirrored() (listedKey, revier.AgentView, bool) {
-	if m.hidden || m.dialog != dialogNone || m.paneCols() == 0 {
+	if m.hidden || m.screen != nil || m.paneCols() == 0 {
 		return listedKey{}, revier.AgentView{}, false
 	}
 	if m.agents.shown {

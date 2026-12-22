@@ -23,7 +23,7 @@ import (
 func shutdownOver(t *testing.T, s shutdown, w, h int) Model {
 	t.Helper()
 	m := onTerminal(t, nil, t.TempDir(), w, h)
-	m.dialog, *m.shut = dialogShutdown, s
+	m.screen, *m.shut = m.shut, s
 	return m
 }
 

@@ -108,7 +108,7 @@ const mirrorCell = "\ue000"
 // lists, so a screen over them has no mask. m is a copy: its mirror and its
 // pane are drawn again for the mask alone.
 func (m Model) mirrorMask() string {
-	if m.dialog != dialogNone {
+	if m.screen != nil {
 		return ""
 	}
 	m.mirror.masked = true

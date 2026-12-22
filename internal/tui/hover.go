@@ -70,7 +70,7 @@ func (m Model) hoverAt(x, y int) hovered {
 	}
 	// The project query is over the list's column, or, where the pane stands
 	// in the list's place, over the whole width the pane then covers.
-	if mr, _ := m.margins(); m.dialog == dialogNone && y == mr+queryRow && (m.paneWidth() == 0 || !m.overPane(x)) {
+	if mr, _ := m.margins(); m.screen == nil && y == mr+queryRow && (m.paneWidth() == 0 || !m.overPane(x)) {
 		return hovered{kind: hoverField, index: int(focusList)}
 	}
 	if m.overPane(x) {
@@ -104,13 +104,13 @@ func (m Model) paneAt(x, y int) hovered {
 	line, ok := m.paneLine(y)
 	v, selected := m.selected()
 	// The agent list's pane holds no row: its buttons alone are clicked.
-	if m.dialog == dialogNone && m.agents.shown && ok {
+	if m.screen == nil && m.agents.shown && ok {
 		if line == m.actionsAt {
 			return m.actionAt(x)
 		}
 		return m.copyButtonAt(x, line)
 	}
-	if m.dialog != dialogNone || m.agents.shown || !ok || !selected {
+	if m.screen != nil || m.agents.shown || !ok || !selected {
 		return hovered{}
 	}
 	line += m.detail.YOffset()
@@ -148,7 +148,7 @@ func (m Model) paneAt(x, y int) hovered {
 // footerAt reports whether a terminal cell is on the footer's error. On the
 // logs screen the error opens nothing: the screen is up.
 func (m Model) footerAt(x, y int) bool {
-	if _, err := m.footerErr(); err == nil || m.dialog == dialogLogs {
+	if _, err := m.footerErr(); err == nil || m.screen == m.logs {
 		return false
 	}
 	mr, mc := m.margins()

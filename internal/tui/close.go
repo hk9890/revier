@@ -160,7 +160,7 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 // dropped plan writes the INFO line "close: plan dropped", with project and
 // target.
 func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
-	if msg.raises != m.raises || m.dialog != dialogNone || m.shut.running || m.confirm != "" {
+	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
 		return m, nil
 	}
@@ -209,7 +209,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	}
 	m.shut.row = m.shut.startRow()
 	if confirms(msg) {
-		m.dialog = dialogShutdown
+		m.screen = m.shut
 		return m, nil
 	}
 	return m.take(outcome{err: m.err, then: m.shut.run(m.surface(), false)}, nil)
@@ -251,8 +251,8 @@ func confirms(msg closePlannedMsg) bool {
 func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	one := *m.shut
 	*m.shut = shutdown{}
-	if m.under() == dialogShutdown {
-		m.setUnder(dialogNone)
+	if m.under() == m.shut {
+		m.setUnder(nil)
 	}
 	if msg.err != nil {
 		// A cancel is the user's word, and says itself; a failure that came

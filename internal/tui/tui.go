@@ -8,9 +8,9 @@
 // the terminal of the one under the cursor mirrored beside it as the project
 // pane mirrors it.
 //
-// The dialogs are here too: the screens that stand over the surface, which
-// the dialog type lists, the config screen among them. So is the curtain's
-// screen, a model of its own that NewCurtain builds: it runs in a window of
+// The dialogs are here too, the config screen among them: each is a struct
+// that implements the screen interface (screen.go) and stands over the
+// surface in the list's place. So is the curtain's screen, a model of its own that NewCurtain builds: it runs in a window of
 // its own on each monitor while a full shutdown or a restore from the popup
 // runs.
 //
@@ -73,45 +73,11 @@ const (
 	focusAgents
 )
 
-// dialog is a screen standing over the surface: the remote screen, the
-// new-project field, the sessions screen, the config screen, the help screen,
-// the shutdown confirm, the project screen, the start dialog after a full
-// shutdown, or the logs screen, which stands over any of them. A screen's
-// step is the screen's own. dialogNone is the surface itself, which is where
-// it is nearly always.
-type dialog int
-
-const (
-	dialogNone dialog = iota
-	dialogLink
-	dialogNew
-	dialogConfig
-	dialogHelp
-	dialogSessions
-	dialogShutdown
-	dialogProject
-	dialogResume
-	dialogLogs
-	dialogFilter
-	dialogPause
-	dialogRestore
-)
-
 // hasRows reports a screen whose body is list rows: what a click selects and
 // the wheel moves through. Every other screen stands over the project list
 // with text of its own, and a press must not reach a row nobody can see.
 func (m Model) hasRows() bool {
-	return m.dialog == dialogNone || m.shape().list != nil
-}
-
-// hasPane reports a screen with the detail pane beside it. A screen that is
-// about no project, as the help and the filter screens are, takes the whole
-// width.
-func (m Model) hasPane() bool {
-	if s := m.up(); s != nil {
-		return s.shape().pane != nil
-	}
-	return true
+	return m.screen == nil || m.shape().list != nil
 }
 
 // Model is the bubbletea model. Construct it with New.
@@ -164,7 +130,7 @@ type Model struct {
 	before    revier.ProjectName // the project the cursor was on when the query began, for when it is cleared
 	confirm   revier.ProjectName // the project a delete is waiting on an answer for
 	ctarget   revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
-	dialog    dialog             // the screen standing over the surface
+	screen    screen             // the dialog standing over the surface; nil is the surface itself, where it is nearly always
 	width     int
 	height    int
 
@@ -248,11 +214,12 @@ type Model struct {
 	tagDoc    core.TagDoc // tags.md as it was read last
 	tagDocErr error       // why tags.md did not read; nil where it did, or where there is none
 
-	// The screens. Each is a struct of its own (screen.go): the root routes a
-	// press to the one that is up and applies the outcome it hands back. The
-	// large ones are held by pointer: Model is copied on every message, and
-	// past 64 KB each copy is a heap allocation rather than a copy on the
-	// stack.
+	// The dialogs, and the agent list. Each is a struct of its own
+	// (screen.go), and the one in the screen field is up: the root routes a
+	// press to it and applies the outcome it hands back. The help screen
+	// holds nothing, so it has no field. The large ones are held by pointer:
+	// Model is copied on every message, and past 64 KB each copy is a heap
+	// allocation rather than a copy on the stack.
 	link     *linkScreen     // the remote screen (link.go)
 	create   *createScreen   // the new-project screen (newproject.go)
 	sessions *sessionsScreen // the sessions screen, and its save or restore (sessions.go)
@@ -263,8 +230,9 @@ type Model struct {
 	fscreen  *filterScreen   // the filter screen (filter.go)
 
 	// The confirms and the start dialog. An answer or a state read lands on
-	// one also once it has gone, or under the logs screen, so each keeps one
-	// pointer: a new visit writes its contents and never puts another struct
+	// one also once it has gone, or under the logs screen, and the pointer
+	// says which dialog is up, so each pointer here and above stays the one
+	// New made: a new visit writes the contents and never puts another struct
 	// in its place.
 	shut       *shutdown       // the shutdown and close confirm, and the close that runs (shutdown.go)
 	pause      *pauseScreen    // the pause confirm (pause.go)
@@ -601,7 +569,7 @@ func (m Model) raiseAgain() tea.Cmd {
 // for the user; nor does one that walks a restore or a shutdown, which Esc
 // cannot hide either.
 func (m Model) takesHide() bool {
-	return m.popup && !m.hidden && m.dialog == dialogNone && m.confirm == "" && !m.shut.one && !m.walking()
+	return m.popup && !m.hidden && m.screen == nil && m.confirm == "" && !m.shut.one && !m.walking()
 }
 
 // hideTaken is the popup's state once its window is off the screen, by Esc,
@@ -904,7 +872,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// The agent list's flag is read before the update changes it: the screen
 	// is held by pointer, so m and the model after share it.
-	dialog, agents := m.dialog, m.agents.shown
+	up, agents := m.screen, m.agents.shown
 	next, cmd := m.update(msg)
 	mm, ok := next.(Model)
 	if !ok {
@@ -912,7 +880,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// Another screen or list has other buttons: a page turned on one is no
 	// page of the next.
-	if mm.dialog != dialog || mm.agents.shown != agents {
+	if mm.screen != up || mm.agents.shown != agents {
 		mm.barTurn = 0
 	}
 	if follow := mm.followSelection(); follow != nil {
@@ -1047,7 +1015,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
 		}
-		if m.under() == dialogPause {
+		if m.under() == m.pause {
 			m.pause.plan(m.surface())
 		}
 		seen := m.observe(nil)
@@ -1135,7 +1103,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case startMsg:
 		// The user's own cursor wins: a keystroke, a query or a dialog in
 		// the time the lookup took means they are already somewhere.
-		if msg.ok && m.start == "" && m.filter == "" && m.dialog == dialogNone && m.focus == focusList && m.plist.Index() == 0 {
+		if msg.ok && m.start == "" && m.filter == "" && m.screen == nil && m.focus == focusList && m.plist.Index() == 0 {
 			m.start, m.onTop = msg.name, false
 			m.keepListed(msg.name)
 			m.reload()
@@ -1445,18 +1413,18 @@ func (m *Model) keep(st *state.State) {
 		m.uncleanOffer = nil
 	}
 	switch sd := st.ShutDown; {
-	case m.under() == dialogResume && !m.resume.unclean && sd == nil:
-		m.setUnder(dialogNone)
-	case sd != nil && !sd.At.Equal(m.resume.at) && (m.plain() || m.under() == dialogResume):
-		logs := m.dialog == dialogLogs
+	case m.under() == m.resume && !m.resume.unclean && sd == nil:
+		m.setUnder(nil)
+	case sd != nil && !sd.At.Equal(m.resume.at) && (m.plain() || m.under() == m.resume):
+		logs := m.screen == m.logs
 		m.openResume(*sd)
 		if logs {
-			m.dialog = dialogLogs
+			m.screen = m.logs
 		}
 	}
 	switch {
-	case m.under() == dialogResume && m.resume.ended(st):
-		m.setUnder(dialogNone)
+	case m.under() == m.resume && m.resume.ended(st):
+		m.setUnder(nil)
 	case m.uncleanOffer != nil && m.uncleanOffer.ended(st):
 		m.uncleanOffer = nil
 	}
@@ -1471,21 +1439,21 @@ func (m *Model) keep(st *state.State) {
 
 // under is the screen the user is on, or the one the logs screen stands
 // over: an answer for that screen is still its own.
-func (m Model) under() dialog {
-	if m.dialog == dialogLogs {
+func (m Model) under() screen {
+	if m.screen == m.logs {
 		return m.logs.from
 	}
-	return m.dialog
+	return m.screen
 }
 
 // setUnder replaces the screen the user is on, or the one the logs screen
 // stands over, which Esc then goes back to.
-func (m *Model) setUnder(d dialog) {
-	if m.dialog == dialogLogs {
-		m.logs.from = d
+func (m *Model) setUnder(s screen) {
+	if m.screen == m.logs {
+		m.logs.from = s
 		return
 	}
-	m.dialog = d
+	m.screen = s
 }
 
 // plain reports the surface itself, with nothing the user is in the middle
@@ -1493,7 +1461,7 @@ func (m *Model) setUnder(d dialog) {
 // question, and no walk.
 func (m *Model) plain() bool {
 	agentQuery := m.afilter != "" || (m.agents.shown && m.agents.filter != "")
-	return m.dialog == dialogNone && m.filter == "" && !agentQuery && m.confirm == "" && !m.walking()
+	return m.screen == nil && m.filter == "" && !agentQuery && m.confirm == "" && !m.walking()
 }
 
 // offerResume puts the start dialog up on the raise of the popup when a full
@@ -1511,7 +1479,7 @@ func (m *Model) offerResume() {
 	case st.ShutDown != nil:
 		m.openResume(*st.ShutDown)
 	case st.Unclean != nil:
-		*m.resume, m.dialog = m.setAside(*st.Unclean), dialogResume
+		*m.resume, m.screen = m.setAside(*st.Unclean), m.resume
 		m.uncleanOffer = nil
 	}
 }
@@ -1582,10 +1550,10 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 	}
 	// After a full shutdown any key quits at once; a screen opened then
 	// would close with the surface a moment later.
-	if key.Matches(msg, m.keys.Logs) && m.dialog != dialogLogs && !m.shut.quitting {
+	if key.Matches(msg, m.keys.Logs) && m.screen != m.logs && !m.shut.quitting {
 		return m.openLogs()
 	}
-	if s := m.up(); s != nil {
+	if s := m.screen; s != nil {
 		return m.take(s.key(m.surface(), msg))
 	}
 	if key.Matches(msg, m.keys.Filter) {
@@ -2026,13 +1994,13 @@ func working(v revier.ProjectView) bool {
 // runs. A frame comes eight times a second, and a working agent behind the
 // filter or a dialog would otherwise rebuild the whole surface for no glyph.
 func (m *Model) redrawSpin() {
-	if m.shut.running && m.dialog == dialogShutdown {
+	if m.shut.running && m.screen == m.shut {
 		m.syncDetail()
 		return
 	}
 	// Every working agent on the agent list is a row with the spinner, and
 	// the pane's head carries it for the one under the cursor.
-	if m.agents.shown && m.dialog == dialogNone {
+	if m.agents.shown && m.screen == nil {
 		for _, item := range m.agents.list.VisibleItems() {
 			if it, ok := item.(agentItem); ok && it.agent.State.Status == revier.StatusWorking {
 				m.syncBody()
@@ -2052,7 +2020,7 @@ func (m *Model) redrawSpin() {
 			}
 		}
 	}
-	if v, ok := m.selected(); ok && m.dialog == dialogNone && working(v) {
+	if v, ok := m.selected(); ok && m.screen == nil && working(v) {
 		m.syncDetail()
 	}
 }

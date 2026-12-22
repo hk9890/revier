@@ -152,7 +152,7 @@ func TestTheHelpScreensRulesSpanTheWidth(t *testing.T) {
 	th := theme.Default()
 	want := lipgloss.Width(strings.TrimSuffix(strings.TrimPrefix(screenHeading(th, "Projects", 80), "\n"), "\n"))
 	m := onTerminal(t, nil, t.TempDir(), 80, 24)
-	m.dialog = dialogHelp
+	m.screen = helpScreen{}
 	for _, l := range strings.Split(helpScreen{}.body(m.surface()).text, "\n") {
 		if strings.Contains(l, "─") && lipgloss.Width(l) != want {
 			t.Errorf("rule %q is %d wide, want %d", ansi.Strip(l), lipgloss.Width(l), want)

@@ -139,7 +139,7 @@ func (m Model) openConfig() (tea.Model, tea.Cmd) {
 	m.toList()
 	m.config.open()
 	m.body.SetYOffset(0)
-	m.dialog = dialogConfig
+	m.screen = m.config
 	return m, nil
 }
 

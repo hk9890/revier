@@ -15,11 +15,16 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// A screen standing over the surface is a struct of its own: its fields, its
+// A dialog standing over the surface is a struct of its own: its fields, its
 // keys and what it draws. It reads the surface through a surface value and
 // writes nothing of it: what a press came to goes back as an outcome, and the
-// root model applies it (take). A screen is therefore built and driven with
+// root model applies it (take). A dialog is therefore built and driven with
 // no root model, which is how its tests run it.
+//
+// The root asks the one that is up (Model.screen) through the screen
+// interface, and which one it is only for a few rules of its own, such as
+// that the logs open over any dialog and go back to it (Model.under). An
+// answer goes to the dialog it was asked for, whether that is up or not.
 
 // screen is a dialog standing over the surface: a struct of its own that holds
 // its own state. Every method is mandatory, so a dialog that misses one does
@@ -113,17 +118,17 @@ type outcome struct {
 // root model. apply runs in the same Update as the press.
 type effect interface{ apply(m *Model) tea.Cmd }
 
-// goes shows another screen, dialogNone for the surface. layout sizes the
-// surface again, for a screen that took the pane's width. said is the footer's
-// note, empty to leave the one there.
+// goes shows another screen, nil for the surface. layout sizes the surface
+// again, for a screen that took the pane's width. said is the footer's note,
+// empty to leave the one there.
 type goes struct {
-	to     dialog
+	to     screen
 	layout bool
 	said   string
 }
 
 func (g goes) apply(m *Model) tea.Cmd {
-	m.dialog = g.to
+	m.screen = g.to
 	if g.said != "" {
 		m.said = g.said
 	}
@@ -209,41 +214,9 @@ func (m Model) surface() surface {
 	}
 }
 
-// up is the screen that stands over the surface, nil for the surface itself
-// and for a dialog that is not a screen yet.
-func (m Model) up() screen {
-	switch m.dialog {
-	case dialogLink:
-		return m.link
-	case dialogNew:
-		return m.create
-	case dialogConfig:
-		return m.config
-	case dialogProject:
-		return m.proj
-	case dialogSessions:
-		return m.sessions
-	case dialogLogs:
-		return m.logs
-	case dialogShutdown:
-		return m.shut
-	case dialogPause:
-		return m.pause
-	case dialogResume:
-		return m.resume
-	case dialogRestore:
-		return m.restoreAsk
-	case dialogFilter:
-		return m.fscreen
-	case dialogHelp:
-		return helpScreen{}
-	}
-	return nil
-}
-
 // shape is the shape of the screen in view, the zero one with none.
 func (m Model) shape() shape {
-	if s := m.up(); s != nil {
+	if s := m.screen; s != nil {
 		return s.shape()
 	}
 	return shape{}
@@ -251,7 +224,7 @@ func (m Model) shape() shape {
 
 // header is the header of the screen in view, the zero one with none.
 func (m Model) header() header {
-	if s := m.up(); s != nil {
+	if s := m.screen; s != nil {
 		return s.header(m.surface())
 	}
 	return header{}

@@ -37,7 +37,7 @@ type helpSection struct {
 func (m Model) openHelp() (tea.Model, tea.Cmd) {
 	m.err = nil
 	m.toList()
-	m.dialog = dialogHelp
+	m.screen = helpScreen{}
 	m.body.SetYOffset(0)
 	return m, nil
 }

@@ -61,7 +61,8 @@ func TestTheRestoreConfirmAsksWithNoRootModel(t *testing.T) {
 	if err := sc.open(sf.stateRoot, sf.theme, ""); err != nil {
 		t.Fatal(err)
 	}
-	r := &restoreConfirm{back: dialogResume, sessions: &sc}
+	start := &resumeScreen{}
+	r := &restoreConfirm{back: start, sessions: &sc}
 	for range 2 {
 		name := sessionTitle(sc.list.SelectedItem().(sessionItem).session)
 		if got, want := r.question(sf), "Restore "+name+"? 1 project is open now."; got != want {
@@ -71,14 +72,14 @@ func TestTheRestoreConfirmAsksWithNoRootModel(t *testing.T) {
 	}
 
 	enter, esc := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}), pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})
-	if res, _ := r.key(sf, enter); res.then != (restores{from: dialogResume}) || res.err != sf.err {
+	if res, _ := r.key(sf, enter); res.then != (restores{from: start}) || res.err != sf.err {
 		t.Errorf("Enter = %+v, want the restore, asked from the start dialog", res)
 	}
-	if res, _ := r.key(sf, esc); res.then != (goes{to: dialogResume}) {
+	if res, _ := r.key(sf, esc); res.then != (goes{to: start}) {
 		t.Errorf("Esc = %+v, want the start dialog back", res)
 	}
 	r.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyDown}))
-	if res, _ := r.key(sf, enter); res.then != (goes{to: dialogResume}) {
+	if res, _ := r.key(sf, enter); res.then != (goes{to: start}) {
 		t.Errorf("Enter on Cancel = %+v, want the start dialog back", res)
 	}
 }

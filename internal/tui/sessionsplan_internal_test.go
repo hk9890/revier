@@ -125,7 +125,7 @@ func TestANarrowStartDialogTitleKeepsTheTime(t *testing.T) {
 	at := time.Date(2026, 12, 5, 16, 1, 0, 0, time.Local)
 	m := onTerminal(t, nil, t.TempDir(), 40, 10)
 	m.now = func() time.Time { return at }
-	m.dialog, *m.resume = dialogResume, resumeScreen{at: at, unclean: true}
+	m.screen, *m.resume = m.resume, resumeScreen{at: at, unclean: true}
 	if got := m.resume.when(m.surface()); got != "Ended without shutdown · 16:01" {
 		t.Errorf("title = %q, want the short form with the time", got)
 	}
@@ -139,7 +139,7 @@ func TestANarrowStartDialogTitleKeepsTheTime(t *testing.T) {
 	}
 	m = onTerminal(t, nil, t.TempDir(), 120, 40)
 	m.now = func() time.Time { return at }
-	m.dialog, *m.resume = dialogResume, resumeScreen{at: at, unclean: true}
+	m.screen, *m.resume = m.resume, resumeScreen{at: at, unclean: true}
 	if got := m.resume.when(m.surface()); got != "revier ended without a shutdown; last changed 16:01." {
 		t.Errorf("title = %q, want the long form where it fits", got)
 	}
