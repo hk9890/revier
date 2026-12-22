@@ -403,7 +403,7 @@ func TestTabAtAPanelOutsideAWorkspaceRunsTheAgentTheKeyAsksFor(t *testing.T) {
 	}}
 	a := withState(t, &app{cfg: cfg, projects: []core.Project{demoProject(t)}, stateRoot: t.TempDir(), core: &core.Core{Runtime: rt, View: rt}}, &state.State{})
 
-	if err := a.newAgent(t.Context(), "", "3", "", core.Resume{Agent: "dtop"}); err != nil {
+	if err := a.agentTab(t.Context(), "", "3", "", core.Resume{Agent: "dtop"}, false); err != nil {
 		t.Fatalf("agent new dtop --panel 3: %v", err)
 	}
 	if len(rt.Tabs) != 1 {
@@ -424,7 +424,7 @@ func TestTabAtAPanelOutsideAWorkspaceSaysItDidNotResume(t *testing.T) {
 	for _, outside := range []core.Outside{core.OutsideTab, core.OutsideNone, core.OutsideAgent} {
 		a.cfg = &config.Config{Terminal: config.Terminal{Outside: outside}, Agents: []map[string]any{{"name": "claude", "command": []any{"claude"}}}}
 		for _, r := range []core.Resume{{Session: "abc-123"}, {}} {
-			printed, err := stderrOf(t, func() error { return a.newAgent(ctx, "", "3", "", r) })
+			printed, err := stderrOf(t, func() error { return a.agentTab(ctx, "", "3", "", r, false) })
 			if err != nil {
 				t.Fatalf("outside %s, --resume %q: %v", outside, r.Session, err)
 			}

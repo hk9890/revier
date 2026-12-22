@@ -567,11 +567,6 @@ func cmdAgentNew(out io.Writer, args []string) error {
 	return a.agentTab(ctx, *project, *panel, *dir, r, *noFocus)
 }
 
-// newAgent opens the agent tab where the core places it, and goes to it.
-func (a *app) newAgent(ctx context.Context, project, panel, dir string, r core.Resume) error {
-	return a.agentTab(ctx, project, panel, dir, r, false)
-}
-
 // agentTab opens an agent tab, started as r says, where the core places it.
 // With noFocus, it leaves the focus where it is and prints the address the new
 // agent answers to: the caller is a script, which has nothing else to find it
