@@ -1,7 +1,8 @@
 package tui
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -269,11 +270,8 @@ func (m Model) desktopHelpEntries() []helpEntry {
 // sortEntries orders by what a key does, so the target named first reads
 // first, and by key where two keys do the same thing.
 func sortEntries(es []helpEntry) {
-	sort.Slice(es, func(i, j int) bool {
-		if es[i].desc != es[j].desc {
-			return es[i].desc < es[j].desc
-		}
-		return es[i].key < es[j].key
+	slices.SortFunc(es, func(a, b helpEntry) int {
+		return cmp.Or(cmp.Compare(a.desc, b.desc), cmp.Compare(a.key, b.key))
 	})
 }
 

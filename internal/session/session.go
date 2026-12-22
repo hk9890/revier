@@ -26,7 +26,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -430,7 +429,7 @@ func List(stateRoot string) ([]Session, error) {
 		}
 		out = append(out, s)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].At.After(out[j].At) })
+	slices.SortStableFunc(out, func(a, b Session) int { return b.At.Compare(a.At) })
 	return out, nil
 }
 

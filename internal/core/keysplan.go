@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/hk9890/revier/pkg/revier"
@@ -248,7 +248,7 @@ func conflicts(report KeyReport) error {
 	if len(named) == 0 {
 		return nil
 	}
-	sort.Strings(named)
+	slices.Sort(named)
 	return fmt.Errorf("%w: %s. `revier setup status` shows which projects ask for what",
 		ErrKeyConflict, joinAnd(named))
 }

@@ -58,7 +58,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -392,7 +391,7 @@ func candidates(own, table string) []string {
 			found = append(found, name)
 		}
 	}
-	sort.Strings(found)
+	slices.Sort(found)
 	for _, name := range found {
 		add(name)
 	}
