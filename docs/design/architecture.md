@@ -99,6 +99,9 @@ first: which window of a tab is current is kitty's to draw (decisions/0216). A w
 ends with its panel, and a tab with its last one. A panel's command
 that ends holds its window, as the kitty runtime holds it: the window shows
 what the command left and how it ended, until the person dismisses it.
+The view's close of a window ends no program, but the terminal's key that
+closes a tab ends the tab's panels in the runtime, as it does under the
+kitty runtime (decisions/0229).
 
 What a setup without the kitty runtime does not read:
 

@@ -23,12 +23,14 @@ var ErrNoTermKeys = errors.New("no terminal revier writes keys for on this machi
 var ErrNoTermKeyWriter = errors.New("this terminal's keys cannot be changed by revier")
 
 // TermKey is one terminal key config.toml declares, its chord parsed: the
-// shell's, the default agent's, or a named agent's.
+// shell's, the default agent's, a named agent's, or the close key's.
 type TermKey struct {
 	Chord Chord
-	// Shell is the key that opens a shell. Agent names the named agent the
-	// key opens; empty, with Shell false, it is the default agent.
+	// Shell is the key that opens a shell, and Close the key that closes a
+	// tab. Agent names the named agent the key opens; empty, with Shell and
+	// Close false, it is the default agent.
 	Shell bool
+	Close bool
 	Agent string
 	// Label is what config.toml calls the key, as a problem names it:
 	// terminal.agent_key, or agent "dtop" key.
@@ -40,6 +42,8 @@ func (k TermKey) Args() []string {
 	switch {
 	case k.Shell:
 		return []string{"shell", "new"}
+	case k.Close:
+		return []string{"tab", "close"}
 	case k.Agent != "":
 		return []string{"agent", "new", k.Agent}
 	}
@@ -51,10 +55,29 @@ func (k TermKey) Opens() string {
 	switch {
 	case k.Shell:
 		return "shell"
+	case k.Close:
+		return "close tab"
 	case k.Agent != "":
 		return "agent " + k.Agent
 	}
 	return "agent"
+}
+
+// binding is the map revier's key file holds for the key. The close key
+// holds only in the windows a view draws over another runtime: in every
+// other window the terminal's own close of a tab ends the tab's programs
+// already. When revier fails, it falls back to that close (decisions/0229).
+func (k TermKey) binding() revier.TermBinding {
+	b := revier.TermBinding{Chord: string(k.Chord), Args: k.Args()}
+	if k.Close {
+		b.ViewOnly, b.Fallback = true, revier.TermCloseTab
+	}
+	return b
+}
+
+// sameBinding reports whether two bindings are one map.
+func sameBinding(a, b revier.TermBinding) bool {
+	return a.Chord == b.Chord && slices.Equal(a.Args, b.Args) && a.ViewOnly == b.ViewOnly && a.Fallback == b.Fallback
 }
 
 // TermKeyStatus is what the terminal does with one key revier wants.
@@ -109,16 +132,21 @@ type TermKeyShadow struct {
 
 // TermKeyRow is one key revier wants in the terminal.
 type TermKeyRow struct {
-	Chord  Chord         `json:"chord"`
-	Opens  string        `json:"opens"`
-	Args   []string      `json:"args"`
-	Status TermKeyStatus `json:"status"`
+	Chord Chord    `json:"chord"`
+	Opens string   `json:"opens"`
+	Args  []string `json:"args"`
+	// ViewOnly is a key that holds only in the windows a view draws over
+	// another runtime's terminals.
+	ViewOnly bool          `json:"view_only,omitempty"`
+	Status   TermKeyStatus `json:"status"`
 	// Refused names the desktop key on the chord, when Status is refused.
 	Refused string `json:"refused,omitempty"`
 	// Shadowed is every map of the main configuration that wins over
 	// revier's on this chord, with the include where it is or, while there
 	// is none, where install puts it.
 	Shadowed []TermKeyShadow `json:"shadowed,omitempty"`
+
+	binding revier.TermBinding
 }
 
 // TermKeyReport is the answer to "which keys does the terminal hold for
@@ -175,7 +203,8 @@ func wantedTermRows(keys []TermKey, projects []Project, trigger Chord) []TermKey
 	}
 	rows := make([]TermKeyRow, 0, len(keys))
 	for _, k := range keys {
-		row := TermKeyRow{Chord: k.Chord, Opens: k.Opens(), Args: k.Args()}
+		b := k.binding()
+		row := TermKeyRow{Chord: k.Chord, Opens: k.Opens(), Args: b.Args, ViewOnly: b.ViewOnly, binding: b}
 		if held, ok := desktop[k.Chord]; ok {
 			row.Status, row.Refused = TermKeyRefused, held
 		}
@@ -212,7 +241,7 @@ func termReport(name string, state revier.TermKeyState, wanted []TermKeyRow) Ter
 		IncludeOwned:   state.IncludeOwned,
 	}
 
-	held := map[Chord][]string{}
+	held := map[Chord]revier.TermBinding{}
 	var have []revier.TermBinding
 	for _, b := range state.Bindings {
 		ch, err := ParseChord(b.Chord)
@@ -221,8 +250,9 @@ func termReport(name string, state revier.TermKeyState, wanted []TermKeyRow) Ter
 			have = append(have, b)
 			continue
 		}
-		held[ch] = b.Args
-		have = append(have, revier.TermBinding{Chord: string(ch), Args: b.Args})
+		b.Chord = string(ch)
+		held[ch] = b
+		have = append(have, b)
 	}
 
 	maps := map[Chord][]revier.TermMap{}
@@ -237,9 +267,7 @@ func termReport(name string, state revier.TermKeyState, wanted []TermKeyRow) Ter
 	switch {
 	case !state.FileExists:
 		report.FileState = TermKeyFileAbsent
-	case slices.EqualFunc(have, write, func(a, b revier.TermBinding) bool {
-		return a.Chord == b.Chord && slices.Equal(a.Args, b.Args)
-	}):
+	case slices.EqualFunc(have, write, sameBinding):
 		report.FileState = TermKeyFileCurrent
 	}
 
@@ -249,7 +277,7 @@ func termReport(name string, state revier.TermKeyState, wanted []TermKeyRow) Ter
 	for _, row := range wanted {
 		if row.Status != TermKeyRefused {
 			row.Status = TermKeyMissing
-			if args, ok := held[row.Chord]; ok && slices.Equal(args, row.Args) {
+			if b, ok := held[row.Chord]; ok && sameBinding(b, row.binding) {
 				row.Status = TermKeyWritten
 			}
 			for _, m := range maps[row.Chord] {
@@ -271,7 +299,7 @@ func termBindings(rows []TermKeyRow) []revier.TermBinding {
 	out := []revier.TermBinding{}
 	for _, r := range rows {
 		if r.Status != TermKeyRefused {
-			out = append(out, revier.TermBinding{Chord: string(r.Chord), Args: r.Args})
+			out = append(out, r.binding)
 		}
 	}
 	return out

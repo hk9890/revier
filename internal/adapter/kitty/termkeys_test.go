@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -559,4 +560,57 @@ func TestTheConfigDirectoryIsFoundAsKittyFindsIt(t *testing.T) {
 	check(filepath.Join(home, ".config", "kitty"))
 	write(t, filepath.Join(xdg, "kitty", "kitty.conf"), "", 0o644)
 	check(filepath.Join(xdg, "kitty"))
+}
+
+// The close key's map holds only in a window of the view over another
+// runtime, each of which carries REVIER_VIEW_PANEL: in every other window
+// kitty's own map of the key stays. When revier fails, the script closes the
+// window's tab, as kitty's own key does. Read back, it is the binding
+// written.
+func TestTheCloseKeysMapHoldsInTheViewsWindowsAlone(t *testing.T) {
+	dir := kittyDir(t)
+	closeKey := revier.TermBinding{Chord: "ctrl+shift+q", Args: []string{"tab", "close"}, ViewOnly: true, Fallback: revier.TermCloseTab}
+	if err := (kitty.TermKeyWriter{}).Write(t.Context(), append(slices.Clone(bindings), closeKey)); err != nil {
+		t.Fatal(err)
+	}
+	want := `map --when-focus-on var:REVIER_VIEW_PANEL ctrl+shift+q launch --type=background --copy-env sh -c 'revier tab close --panel "$1" || kitten @ close-tab --match "window_id:$1"' sh @active-kitty-window-id`
+	line := strings.Split(read(t, filepath.Join(dir, "revier.conf")), "\n")[4]
+	if line != want {
+		t.Fatalf("close line =\n%s\nwant\n%s", line, want)
+	}
+	words := posixWords(t, line)
+	if len(words) != 12 || words[1] != "--when-focus-on" || words[3] != "ctrl+shift+q" {
+		t.Fatalf("kitty reads %q", words)
+	}
+	script := posixWords(t, words[9])
+	if wantScript := []string{"revier", "tab", "close", "--panel", "$1", "||", "kitten", "@", "close-tab", "--match", "window_id:$1"}; !slices.Equal(script, wantScript) {
+		t.Errorf("sh reads %q\nwant %q", script, wantScript)
+	}
+	got := state(t).Bindings
+	if len(got) != 4 || !reflect.DeepEqual(got[3], closeKey) {
+		t.Fatalf("read back %+v, want the close key as written last", got)
+	}
+	for _, b := range got[:3] {
+		if b.ViewOnly || b.Fallback != revier.TermNewTab {
+			t.Errorf("%s reads back as %+v, want it in every window, falling back to a new tab", b.Chord, b)
+		}
+	}
+}
+
+// A map with a condition revier does not write is no binding of revier's,
+// so the next install rewrites it; one with revier's condition reads its
+// script's fallback as written.
+func TestAMapWithAnotherConditionReadsAsNoBinding(t *testing.T) {
+	dir := kittyDir(t)
+	script := `'revier tab close --panel "$1" || kitten @ launch --type=tab --cwd=current'`
+	write(t, filepath.Join(dir, "revier.conf"), "# header\n"+
+		"map --when-focus-on var:in_tmux ctrl+shift+q launch --type=background --copy-env sh -c "+script+" sh @active-kitty-window-id\n"+
+		"map --when-focus-on var:REVIER_VIEW_PANEL ctrl+shift+w launch --type=background --copy-env sh -c "+script+" sh @active-kitty-window-id\n", 0o644)
+	got := state(t).Bindings
+	if len(got) != 2 || got[0].Chord != "ctrl+shift+q" || got[0].Args != nil {
+		t.Fatalf("bindings = %+v, want ctrl+shift+q with no arguments first", got)
+	}
+	if b := got[1]; !b.ViewOnly || b.Fallback != revier.TermNewTab || !slices.Equal(b.Args, []string{"tab", "close"}) {
+		t.Errorf("binding = %+v, want ctrl+shift+w in the view's windows, falling back to a new tab", b)
+	}
 }

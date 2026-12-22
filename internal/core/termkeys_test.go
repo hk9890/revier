@@ -307,3 +307,40 @@ func TestTermKeysNeedATerminalAndAWriter(t *testing.T) {
 		t.Errorf("err = %v, want ErrNoTermKeys", err)
 	}
 }
+
+// The close key runs revier's close of a tab only in the windows a view
+// draws over another runtime, and falls back to the terminal's own close of
+// the tab. A file that holds it in every window, or with another fallback,
+// does not hold the key config.toml wants: install rewrites it.
+func TestTheCloseKeyHoldsInTheViewsWindowsAlone(t *testing.T) {
+	keys := append(slices.Clone(termKeys), core.TermKey{Chord: "ctrl+shift+q", Close: true})
+	closeKey := revier.TermBinding{Chord: "ctrl+shift+q", Args: []string{"tab", "close"}, ViewOnly: true, Fallback: revier.TermCloseTab}
+
+	w := hosttest.NewTermKeyWriter(revier.TermKeyState{ConfigExists: true})
+	c := &core.Core{TermKeys: w}
+	plan, err := c.PlanInstallTermKeys(t.Context(), keys, nil, "alt+space")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := termRow(t, plan.Report, "ctrl+shift+q"); row.Opens != "close tab" || !row.ViewOnly || !slices.Equal(row.Args, closeKey.Args) {
+		t.Errorf("row = %+v, want close tab, in the view's windows alone", row)
+	}
+	c.ApplyTermKeys(t.Context(), plan)
+	if want := append(slices.Clone(written), closeKey); !reflect.DeepEqual(w.State.Bindings, want) {
+		t.Errorf("written %+v, want %+v", w.State.Bindings, want)
+	}
+
+	for _, held := range []revier.TermBinding{
+		{Chord: "ctrl+shift+q", Args: []string{"tab", "close"}},
+		{Chord: "ctrl+shift+q", Args: []string{"tab", "close"}, ViewOnly: true},
+	} {
+		r := termReportOf(t, revier.TermKeyState{FileExists: true, Bindings: append(slices.Clone(written), held)}, keys)
+		if r.FileState != core.TermKeyFileStale || termRow(t, r, "ctrl+shift+q").Status != core.TermKeyMissing {
+			t.Errorf("%+v: file %q, close key %q; want stale and missing", held, r.FileState, termRow(t, r, "ctrl+shift+q").Status)
+		}
+	}
+	r := termReportOf(t, revier.TermKeyState{FileExists: true, Bindings: append(slices.Clone(written), closeKey)}, keys)
+	if r.FileState != core.TermKeyFileCurrent || termRow(t, r, "ctrl+shift+q").Status != core.TermKeyWritten {
+		t.Errorf("file %q, close key %q; want current and written", r.FileState, termRow(t, r, "ctrl+shift+q").Status)
+	}
+}

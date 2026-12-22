@@ -153,3 +153,58 @@ func TestAClosedViewEndsNoTerminalAndComesBackOverThem(t *testing.T) {
 		t.Errorf("after the shutdown = %+v, %v; want no terminal", got, err)
 	}
 }
+
+// The close key in a window of the view ends every terminal of its tab on
+// hc, as kitty's own close of a tab ends its programs under the kitty
+// runtime, and leaves the other tabs running. The close of the last tab
+// ends the workspace.
+func TestATabCloseEndsTheTerminalsOfItsTab(t *testing.T) {
+	h, c := world(t), ctx(t)
+	view := hosttest.NewView("kitty")
+	cr := &core.Core{Runtime: h, View: view}
+	p := workspace(t)
+	projects := []core.Project{p}
+
+	res, err := press(c, cr, p, "home")
+	if err != nil {
+		t.Fatalf("press home: %v", err)
+	}
+	panels := listing(t, h, res.Ref)
+	if len(panels) != 3 || panels[1].Tab != panels[2].Tab {
+		t.Fatalf("panels = %+v; want tickets, then the agent tab of two", panels)
+	}
+	view.Keys = map[revier.PanelID]revier.PanelID{"41": panels[1].ID}
+
+	tc, err := cr.TabClosePlan(c, projects, "41")
+	if err != nil {
+		t.Fatalf("TabClosePlan: %v", err)
+	}
+	if len(tc.Plan) != 1 || !slices.Equal(tc.Plan[0].Panels, ids(panels[1:])) {
+		t.Fatalf("plan = %+v, want the agent tab's two terminals", tc.Plan)
+	}
+	out, err := cr.Shutdown(c, tc.Plan, 5*time.Second, core.ShutdownOpts{Projects: projects, Force: true})
+	if err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if closed, open, failed := out.Counts(); closed != 1 || open != 0 || failed != 0 {
+		t.Errorf("counts = %d closed, %d open, %d failed; want the tab closed", closed, open, failed)
+	}
+	if got := ids(listing(t, h, res.Ref)); !slices.Equal(got, ids(panels[:1])) {
+		t.Errorf("terminals after = %v, want tickets' %v alone", got, ids(panels[:1]))
+	}
+
+	// The last tab's close ends the workspace on hc, and reads as closed.
+	view.Keys["42"] = panels[0].ID
+	if tc, err = cr.TabClosePlan(c, projects, "42"); err != nil {
+		t.Fatalf("TabClosePlan of the last tab: %v", err)
+	}
+	if out, err = cr.Shutdown(c, tc.Plan, 5*time.Second, core.ShutdownOpts{Projects: projects, Force: true}); err != nil {
+		t.Fatalf("Shutdown of the last tab: %v", err)
+	}
+	if closed, open, failed := out.Counts(); closed != 1 || open != 0 || failed != 0 {
+		t.Errorf("last tab: counts = %d closed, %d open, %d failed; want the tab closed", closed, open, failed)
+	}
+	if got, err := h.Instances(c); err != nil || len(got) != 0 {
+		t.Errorf("after the last tab = %+v, %v; want no terminal", got, err)
+	}
+}

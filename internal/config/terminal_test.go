@@ -26,11 +26,15 @@ func problemTexts(cfg *config.Config) []string {
 	return out
 }
 
-// With no [terminal] table the shell and the default agent have their keys,
-// and a key outside a workspace opens a tab.
+// With no [terminal] table the shell, the default agent and the close of a
+// tab have their keys, and a key outside a workspace opens a tab.
 func TestTheTerminalKeysHaveDefaults(t *testing.T) {
 	cfg := termConfig(t, "")
-	want := []core.TermKey{{Chord: "ctrl+shift+t", Shell: true, Label: "terminal.shell_key"}, {Chord: "ctrl+shift+z", Label: "terminal.agent_key"}}
+	want := []core.TermKey{
+		{Chord: "ctrl+shift+t", Shell: true, Label: "terminal.shell_key"},
+		{Chord: "ctrl+shift+z", Label: "terminal.agent_key"},
+		{Chord: "ctrl+shift+q", Close: true, Label: "terminal.close_key"},
+	}
 	if got := cfg.TermKeys(); !slices.Equal(got, want) {
 		t.Errorf("TermKeys = %+v, want %+v", got, want)
 	}
@@ -40,12 +44,13 @@ func TestTheTerminalKeysHaveDefaults(t *testing.T) {
 }
 
 // A key written empty is no key, any spelling of a chord is read as the
-// canonical one, and a named agent's key comes after the two.
+// canonical one, and a named agent's key comes after the terminal's own.
 func TestTheTerminalKeysAreRead(t *testing.T) {
 	cfg := termConfig(t, `
 [terminal]
 shell_key = ""
 agent_key = "Ctrl-Alt-A"
+close_key = "ctrl-shift-w"
 outside = "none"
 
 [[agent]]
@@ -60,7 +65,11 @@ command = ["plain"]
 	if len(cfg.Problems) > 0 {
 		t.Fatalf("Problems = %v", cfg.Problems)
 	}
-	want := []core.TermKey{{Chord: "ctrl+alt+a", Label: "terminal.agent_key"}, {Chord: "ctrl+shift+d", Agent: "dtop", Label: `agent "dtop" key`}}
+	want := []core.TermKey{
+		{Chord: "ctrl+alt+a", Label: "terminal.agent_key"},
+		{Chord: "ctrl+shift+w", Close: true, Label: "terminal.close_key"},
+		{Chord: "ctrl+shift+d", Agent: "dtop", Label: `agent "dtop" key`},
+	}
 	if got := cfg.TermKeys(); !slices.Equal(got, want) {
 		t.Errorf("TermKeys = %+v, want %+v", got, want)
 	}
@@ -75,6 +84,7 @@ func TestABadTerminalKeyIsRefusedAlone(t *testing.T) {
 	cfg := termConfig(t, `
 [terminal]
 agent_key = "ctrl+shift+t"
+close_key = ""
 outside = "window"
 
 [[agent]]
@@ -135,5 +145,36 @@ key = "ctrl+shift+d"
 	}}
 	if got := cfg.OutsideKey("dtop"); !reflect.DeepEqual(got, want) {
 		t.Errorf("OutsideKey = %+v, want %+v", got, want)
+	}
+}
+
+// The close key is refused on a chord an earlier key holds, and a named
+// agent's key on its chord is refused in turn; written empty, it is no key.
+func TestTheCloseKeyIsRefusedOnAClashAndOffWhenEmpty(t *testing.T) {
+	cfg := termConfig(t, `
+[terminal]
+close_key = "ctrl+shift+z"
+
+[[agent]]
+name = "dtop"
+command = ["dtop"]
+key = "ctrl+shift+q"
+`)
+	want := []string{`terminal.close_key: key "ctrl+shift+z" is held by terminal.agent_key already`}
+	if got := problemTexts(cfg); !slices.Equal(got, want) {
+		t.Errorf("Problems =\n%q\nwant\n%q", got, want)
+	}
+	if got := cfg.TermKeys(); len(got) != 3 || got[2].Agent != "dtop" || slices.ContainsFunc(got, func(k core.TermKey) bool { return k.Close }) {
+		t.Errorf("TermKeys = %+v, want the shell's, the agent's and dtop's, and no close key", got)
+	}
+
+	held := termConfig(t, "[[agent]]\nname = \"dtop\"\ncommand = [\"dtop\"]\nkey = \"ctrl+shift+q\"\n")
+	if got := problemTexts(held); !slices.Equal(got, []string{`agent "dtop" key: key "ctrl+shift+q" is held by terminal.close_key already`}) {
+		t.Errorf("Problems = %q, want dtop's key refused: the close key holds its chord", got)
+	}
+
+	off := termConfig(t, "[terminal]\nclose_key = \"\"\n")
+	if slices.ContainsFunc(off.TermKeys(), func(k core.TermKey) bool { return k.Close }) {
+		t.Errorf("TermKeys = %+v, want no close key", off.TermKeys())
 	}
 }

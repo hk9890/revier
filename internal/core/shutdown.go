@@ -59,16 +59,18 @@ func (a CloseAction) Leaves() bool {
 }
 
 // CloseStep is one thing a shutdown closes. Target is empty for an attached
-// window and for an agent. Panel is set when panels close rather than the
-// instance, and names the step; Panels is every panel that closes with it,
-// which for a whole tab is the tab. Agents are the agents
-// on this machine that end with it.
+// window, for an agent and for a tab a terminal key closes. Panel is set when
+// panels close rather than the instance, and names the step; Panels is every
+// panel that closes with it, which for a whole tab is the tab. Tab marks a
+// step that closes the whole tab of Panel, whatever the tab holds. Agents
+// are the agents on this machine that end with it.
 type CloseStep struct {
 	Project revier.ProjectName
 	Target  revier.TargetName
 	Ref     revier.TargetRef
 	Panel   revier.PanelID
 	Panels  []revier.PanelID
+	Tab     bool
 	Action  CloseAction
 	Agents  []revier.AgentView
 
@@ -103,15 +105,17 @@ func (s CloseStep) panels() []revier.PanelID {
 	return s.closes()
 }
 
-// Name is how a step is named to the user: its target, the harness of the
-// agent in the panel it ends, that panel when no probe named one, or an
-// attached window's title. A step that closes a whole instance is named by
+// Name is how a step is named to the user: its target, the tab of the panel
+// a terminal key closed, the harness of the agent in the panel it ends, that
+// panel when no probe named one, or an attached window's title. A step that closes a whole instance is named by
 // the instance, not by an agent inside it: two attached terminals each
 // holding a claude would otherwise be one name twice.
 func (s CloseStep) Name() string {
 	switch {
 	case s.Target != "":
 		return string(s.Target)
+	case s.Tab:
+		return "the tab of panel " + s.Panel.String()
 	case s.Panel != "":
 		if len(s.Agents) > 0 {
 			return s.Agents[0].State.Harness
@@ -294,18 +298,22 @@ func (c *Core) SharedWith(r Report, only revier.ProjectName) []revier.ProjectNam
 }
 
 // CloseRow is one row of a project that del closes: a target, a window
-// attached to the project, or the agent in a panel of an instance. One of
-// Target, Attached and Panel is set.
+// attached to the project, or the agent in a panel of an instance; or the
+// tab a terminal key closes, of the panel it was pressed in. One of Target,
+// Attached and Panel is set, and with Panel one of Agent and Tab.
 type CloseRow struct {
 	Target   revier.TargetName
 	Attached revier.TargetRef
 	Agent    revier.TargetRef // the instance that holds the agent's panel
+	Tab      revier.TargetRef // the instance that holds the tab of Panel
 	Panel    revier.PanelID
 }
 
 // ClosePlan decides what closing one row of a project closes. A tab target
 // closes its tab and leaves the workspace; an agent closes its panel, which
-// for a link's agent is the panel here that shows it. A row with nothing open
+// for a link's agent is the panel here that shows it. A tab closes every
+// panel of it, a declared tab's too, as the terminal's own close of a tab
+// ends every program in it. A row with nothing open
 // here, a link's agent no panel here shows among them, closes nothing. A
 // window target or an attached window closes too: the row names that window
 // (decisions/0214). A row of a link whose host did not answer is marked
@@ -320,6 +328,14 @@ func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []C
 	step := CloseStep{Project: project}
 	var panels []revier.PanelID
 	switch {
+	case !row.Tab.IsZero():
+		inst, ok := instanceIn(r.Instances, row.Tab)
+		if !ok || !holdsPanel(inst, row.Panel) || !slices.ContainsFunc(v.Targets, func(tv revier.TargetView) bool { return key(tv.Ref) == key(row.Tab) }) {
+			return nil
+		}
+		step.Ref, step.Panel, step.Tab = inst.Ref, row.Panel, true
+		panels = tabAt(inst, row.Panel)
+		step.Panels = panels
 	case row.Panel != "":
 		j := slices.IndexFunc(local, func(a revier.AgentView) bool { return key(a.Ref) == key(row.Agent) && a.Panel == row.Panel })
 		if j < 0 {
@@ -938,9 +954,10 @@ func (c *Core) rechecked(r Report, plan []CloseStep) []CloseStep {
 
 // panelsOf is the step's panels as the recheck's listing reports them. A step
 // that closes a whole instance has none. One that closes a panel takes its
-// tab again, by the rule the plan took it by: a tab target closes the tab,
-// and an agent closes the tab `revier agent new` opened beside the workspace
-// but not a tab the workspace declares (agentPanels). An instance the listing no longer holds
+// tab again, by the rule the plan took it by: a tab target and a tab a
+// terminal key closes close the tab, and an agent closes the tab `revier
+// agent new` opened beside the workspace but not a tab the workspace
+// declares (agentPanels). An instance the listing no longer holds
 // keeps what the plan drew - there is nothing newer to read it from, and the
 // close will find it gone.
 func (c *Core) panelsOf(instances []revier.Instance, s CloseStep) []revier.PanelID {
@@ -951,7 +968,7 @@ func (c *Core) panelsOf(instances []revier.Instance, s CloseStep) []revier.Panel
 	if !ok {
 		return s.Panels
 	}
-	if s.Target != "" {
+	if s.Target != "" || s.Tab {
 		return tabAt(inst, s.Panel)
 	}
 	return agentPanels(inst, s.Panel)

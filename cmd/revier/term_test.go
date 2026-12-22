@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -177,7 +178,10 @@ func TestASecondTermInstallMarksTheKeysOK(t *testing.T) {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
 	out, err := runSetup(t, a, "install")
-	if err != nil || strings.Contains(out, ">") || !strings.Contains(out, "+ ctrl+shift+t  shell  ok") {
+	if err != nil || strings.Contains(out, ">") || !regexp.MustCompile(`\+ ctrl\+shift\+t +shell +ok`).MatchString(out) {
 		t.Errorf("second install: %v\n%s", err, out)
+	}
+	if !regexp.MustCompile(`\+ ctrl\+shift\+q +close tab +ok; only in a kitty window that shows an hc terminal`).MatchString(out) {
+		t.Errorf("second install does not read the close key back as written:\n%s", out)
 	}
 }

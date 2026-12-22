@@ -13,7 +13,28 @@ import "context"
 type TermBinding struct {
 	Chord string
 	Args  []string
+	// ViewOnly limits the binding to the windows a view draws over another
+	// runtime's terminals; in every other window the terminal's own map of
+	// the chord stays. How the terminal tells such a window is the
+	// adapter's.
+	ViewOnly bool
+	// Fallback is what the terminal does itself when revier fails on a
+	// press.
+	Fallback TermAction
 }
+
+// TermAction is an action of the terminal's own, which a binding falls back
+// to.
+type TermAction uint8
+
+const (
+	// TermNewTab opens the terminal's own tab beside the window the key was
+	// pressed in.
+	TermNewTab TermAction = iota
+	// TermCloseTab closes the tab of that window, as the terminal's own key
+	// does.
+	TermCloseTab
+)
 
 // TermMap is one key the terminal's main configuration maps itself, outside
 // revier's file.

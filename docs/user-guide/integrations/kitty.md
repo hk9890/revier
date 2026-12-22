@@ -52,8 +52,9 @@ does not switch a TUI you run in them.
 
 kitty keys add a tab to the workspace you are in: ctrl+shift+z an agent tab,
 ctrl+shift+t a shell tab, and the `key` of each named agent a tab of that
-agent. [`[terminal]`](../configuration.md#terminal) sets them. To write them
-into kitty's configuration:
+agent. Under the hc runtime, ctrl+shift+q closes a tab and ends its programs
+([hc](hc.md#what-changes)). [`[terminal]`](../configuration.md#terminal)
+sets them. To write them into kitty's configuration:
 
 ```bash
 revier setup install --dry-run   # see what would change

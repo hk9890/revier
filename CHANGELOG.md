@@ -17,6 +17,18 @@ Each section is also the text of its release on the
   opens. A Codex or a dtop that you start by hand in a shell tab is gone from
   the agent list, the counts in the TUI and the top bar, and the shutdown
   plan. Claude Code is still an agent in every panel.
+- **Action required: a named agent's `key` on ctrl+shift+q is refused.**
+  The new close key below holds that chord, and `revier doctor` names the
+  agent. Give the agent another key, or set `close_key` under `[terminal]`
+  to another chord.
+- **Under hc, ctrl+shift+q closes the tab and ends every program in it, the
+  agents too, as it does under the kitty runtime.** Before, it closed only
+  kitty's tab, and the next press opened the tab again with its programs
+  still running. It asks nothing, also while an agent works and also where
+  kitty's `confirm_os_window_close` makes kitty ask. Run
+  `revier setup install` to write the key. The close button of the kitty
+  window still ends no program. To keep kitty's own key, set
+  `close_key = ""` under `[terminal]`.
 - **Any agent that reports its state with OSC 7501 shows that state in an
   agent panel, with nothing to set.** This includes agents that revier did not
   know before, such as dtop. An agent in an agent panel that has not reported
