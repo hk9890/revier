@@ -64,9 +64,10 @@ func (e *CloneError) Unwrap() error { return e.err }
 func Origin(ctx context.Context, dir string) string {
 	git := func(args ...string) (string, error) {
 		var out bytes.Buffer
-		c := procgroup.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+		spec := procgroup.Spec{Place: procgroup.RevierGroup}
+		c := spec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 		c.Stdout = &out
-		err := procgroup.Run(c)
+		err := spec.Run(c)
 		return strings.TrimSpace(out.String()), err
 	}
 	if prefix, err := git("rev-parse", "--show-prefix"); err != nil || prefix != "" {
@@ -281,7 +282,9 @@ func gitCause(said string) (string, bool) {
 // the first shell that opens there instead of behind a prompt. It cannot fail
 // the command it is part of: without mise there is nothing to trust, and a
 // refusal is printed to out as a warning. mise ends at ctx's end, and with
-// revier, as at procgroup.KillAll.
+// revier, as at procgroup.KillAll. As Ensure's git does, it runs in revier's
+// own process group where out is a file: a ctrl+c in the CLI's terminal then
+// ends mise and what it started.
 //
 // A run that fails logs "mise trust" at Warn with dir, err and out, what mise
 // said: out may be nowhere, as the TUI's is. mise refused, or ctx or the end
@@ -291,9 +294,13 @@ func Trust(ctx context.Context, dir string, out io.Writer) {
 		return
 	}
 	var said bytes.Buffer
-	c := procgroup.CommandContext(ctx, "mise", "trust", dir)
+	var spec procgroup.Spec
+	if _, isFile := out.(*os.File); isFile {
+		spec.Place = procgroup.RevierGroup
+	}
+	c := spec.CommandContext(ctx, "mise", "trust", dir)
 	c.Stdout, c.Stderr = &said, &said
-	if err := procgroup.Run(c); err != nil {
+	if err := spec.Run(c); err != nil {
 		slog.Warn("mise trust", "dir", dir, "err", err, "out", strings.TrimSpace(said.String()))
 		_, _ = fmt.Fprintf(out, "revier: warning: mise trust %s: %v\n%s", dir, err, said.String())
 	}

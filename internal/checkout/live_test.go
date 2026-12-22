@@ -162,7 +162,7 @@ func TestOriginEndsWithItsContext(t *testing.T) {
 	dir := t.TempDir()
 	done := make(chan string, 1)
 	go func() { done <- checkout.Origin(ctx, dir) }()
-	helper := waitPid(t, pids, "helper")
+	waitPid(t, pids, "helper")
 	cancel()
 	select {
 	case got := <-done:
@@ -171,9 +171,6 @@ func TestOriginEndsWithItsContext(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("Origin did not return after the cancel")
-	}
-	if !ended(helper) {
-		t.Error("git's helper still runs after the cancel")
 	}
 }
 
@@ -380,6 +377,33 @@ func TestOnlyTheEndOfRevierStopsMiseTrust(t *testing.T) {
 	caller.Env = append(os.Environ(), trustHelperEnv+"="+t.TempDir())
 	if out, err := caller.CombinedOutput(); err != nil {
 		t.Fatalf("the process that ran the clone: %v\n%s", err, out)
+	}
+}
+
+// The CLI's mise trust, whose out is a file, runs in the caller's own process
+// group, so ctrl+c ends it and what it started. The TUI's runs in a group of
+// its own, which procgroup.KillAll ends whole.
+func TestTrustRunsMiseInTheGroupOfACallerWithATerminal(t *testing.T) {
+	dir := t.TempDir()
+	pgid := filepath.Join(dir, "pgid")
+	testenv.Tool(t, "mise", "cut -d' ' -f5 /proc/$$/stat > '"+pgid+"'")
+	file, err := os.Create(filepath.Join(dir, "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	for _, tc := range []struct {
+		out  io.Writer
+		same bool
+	}{{file, true}, {io.Discard, false}} {
+		checkout.Trust(t.Context(), dir, tc.out)
+		b, err := os.ReadFile(pgid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(string(b)) == strconv.Itoa(syscall.Getpgrp()); got != tc.same {
+			t.Errorf("out %T: mise in the caller's group = %v, want %v", tc.out, got, tc.same)
+		}
 	}
 }
 
