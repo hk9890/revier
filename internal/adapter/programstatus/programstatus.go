@@ -6,9 +6,11 @@
 // them too. So a record makes no agent. A program that is no shell, in a panel
 // its project declares an agent's (revier.PanelKindVar), is one, and the
 // probe Declared returns claims such a panel. The probe New returns is the
-// status probe, which claims no agent: it gives the status of every agent
-// whose panel carries a record, Claude Code's included. A record in a panel
-// that holds no agent is a program's (decisions/0228).
+// status probe, which claims no agent: it gives the status of every agent in
+// such a panel that carries a record, Claude Code's included. Elsewhere
+// Claude Code's own records give its status, which the Claude probe reads,
+// and a record in a panel that holds no agent is a program's
+// (decisions/0228).
 //
 // kitty drops a done record once the person focuses the window, so an agent
 // that finished and was seen carries no record: a declared agent with no
@@ -27,18 +29,20 @@ import (
 )
 
 // Name is the name of both probes. The harness of an agent they read is the
-// app its leading record names, else the program its panel runs.
+// program its panel runs, with a record or without one, so that it names the
+// agent the same in every survey; the app its leading record names only where
+// the runtime reports no command.
 const Name = "program-status"
 
 // Probe reads the records of a panel. Construct it with New or Declared.
 type Probe struct {
 	// declared claims a panel its project declares an agent's, with or
-	// without a record, instead of a panel with a record.
+	// without a record, instead of such a panel with a record.
 	declared bool
 }
 
-// New returns the status probe: it claims a panel that carries a record in
-// a word of the protocol, of any app.
+// New returns the status probe: it claims a panel its project declares an
+// agent's that carries a record in a word of the protocol, of any app.
 func New() *Probe { return &Probe{} }
 
 // Declared returns the probe that claims a panel its project declares an
@@ -48,22 +52,22 @@ func Declared() *Probe { return &Probe{declared: true} }
 
 func (p *Probe) Name() string { return Name }
 
-// Match reports whether the panel carries a record in a word of the
-// protocol, or, for the probe Declared returns, whether its project declares
-// it an agent's.
+// Match reports whether the panel's project declares it an agent's and,
+// for the probe New returns, whether it carries a record in a word of the
+// protocol.
 func (p *Probe) Match(panel revier.Panel) bool {
-	if p.declared {
-		return panel.Vars[revier.PanelKindVar] == string(revier.PanelAgent)
+	if panel.Vars[revier.PanelKindVar] != string(revier.PanelAgent) {
+		return false
 	}
 	_, ok := leading(panel)
-	return ok
+	return p.declared || ok
 }
 
-// Inspect reports the leading record: its word is the status, its app the
-// harness, and its message, else its title, on one line the activity. The
-// app is the program's own text, as the message is, so it passes as text. A
-// record with no app, and a panel of the probe Declared returns with no
-// record, are named by the program the panel runs; the latter is idle. The
+// Inspect reports the leading record: its word is the status, and its
+// message, else its title, on one line the activity. The harness is the
+// program the panel runs, else the record's app, which is the program's own
+// text, as the message is, so it passes as text. A panel of the probe
+// Declared returns with no record is idle. The
 // directory is the panel's: the agent works where it runs.
 func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentState, error) {
 	r, ok := leading(panel)
@@ -86,10 +90,10 @@ func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentStat
 	return revier.AgentState{Harness: Name, Status: revier.StatusUnknown}, nil
 }
 
-// harness is the app on one line, else the program the panel runs, else the
+// harness is the program the panel runs, else the app on one line, else the
 // probe's name.
 func harness(app string, panel revier.Panel) string {
-	for _, name := range []string{app, panel.Program()} {
+	for _, name := range []string{panel.Program(), app} {
 		if line := plain.Line(name); line != "" {
 			return line
 		}

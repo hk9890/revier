@@ -101,6 +101,45 @@ func TestInspectReadsTheListing(t *testing.T) {
 	}
 }
 
+// Claude Code's own OSC 7501 record gives the status over the listing's, in
+// any panel. A record of another program, as terraform's in the same shell
+// tab, leaves the listing's status, and so does a record in a word the
+// protocol does not know.
+func TestInspectReadsClaudeCodesRecord(t *testing.T) {
+	p := &claude.Probe{SessionsDir: t.TempDir()}
+	p.SetAgents(agents(statusJSON, nil))
+	shellTab := func(records ...revier.ProgramStatus) revier.Panel {
+		return revier.Panel{PID: 103, Kind: revier.PanelTool, Command: []string{"claude"}, ProgramStatus: records}
+	}
+	cases := []struct {
+		name  string
+		panel revier.Panel
+		want  revier.Status
+	}{
+		{"a working record of terraform", shellTab(revier.ProgramStatus{State: "working", App: "terraform"}), revier.StatusIdle},
+		{"a blocked record of Claude Code", shellTab(revier.ProgramStatus{State: "blocked", App: claude.App}), revier.StatusBlocked},
+		{"Claude Code's record beside terraform's", shellTab(
+			revier.ProgramStatus{ID: "plan", State: "error", App: "terraform"},
+			revier.ProgramStatus{State: "working", App: claude.App}), revier.StatusWorking},
+		{"a part that failed does not hide a main record that works", shellTab(
+			revier.ProgramStatus{State: "working", App: claude.App},
+			revier.ProgramStatus{ID: "agent/1", State: "error", App: claude.App}), revier.StatusWorking},
+		{"a word the protocol does not know", shellTab(revier.ProgramStatus{State: "thinking", App: claude.App}), revier.StatusIdle},
+		{"a record of a pane the listing does not hold", revier.Panel{PID: 999, ProgramStatus: []revier.ProgramStatus{{State: "done", App: claude.App}}}, revier.StatusDone},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := p.Inspect(t.Context(), tc.panel)
+			if err != nil {
+				t.Fatalf("Inspect: %v", err)
+			}
+			if got.Status != tc.want {
+				t.Errorf("Status = %v, want %v", got.Status, tc.want)
+			}
+		})
+	}
+}
+
 // The directory is the one the listing gives the session, which is the
 // agent's and not its panel's: an agent that entered a worktree works there.
 // A panel the listing does not hold has none.

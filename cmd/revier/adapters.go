@@ -46,8 +46,8 @@ func windowAdapters() map[string]revier.WindowController {
 
 // probes lists the Claude probe, which claims Claude Code in any panel, then
 // the probe of the panels a project declares an agent's. The status probe
-// gives the status of every agent whose panel carries an OSC 7501 record,
-// over the matched probe's (decisions/0228).
+// gives the status of every agent in such a panel that carries an OSC 7501
+// record, over the matched probe's (decisions/0228).
 func probes() (all []revier.AgentProbe, status revier.AgentProbe) {
 	return []revier.AgentProbe{&claude.Probe{}, programstatus.Declared()}, programstatus.New()
 }

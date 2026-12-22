@@ -21,6 +21,10 @@ Each section is also the text of its release on the
   agent panel, with nothing to set.** This includes agents that revier did not
   know before, such as dtop. An agent in an agent panel that has not reported
   yet is `idle`.
+- **An agent other than Claude Code shows the name of the program its panel
+  runs.** Before, it showed the app that its report named.
+- **Outside an agent panel, only Claude Code's own reports set its state.** A
+  report that another program sent in the same shell tab no longer does.
 - **opencode before 2.1.0 shows `idle`, not `unknown`.** `revier agent
   prompt` no longer refuses it.
 - **The agents of a link other than Claude Code are listed again.** This

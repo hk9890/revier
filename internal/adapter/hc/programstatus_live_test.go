@@ -20,7 +20,7 @@ import (
 )
 
 // A program in an agent panel that reports as zed-agent is an agent working
-// during its turn and done after it. The turn runs beside sleep, which holds the foreground, so
+// during its turn and done after it, named by the program it runs. The turn runs beside sleep, which holds the foreground, so
 // the panel is no shell; it ends when the test writes the file finished.
 func TestAnAgentThatReportsOnHcIsWorkingThenDone(t *testing.T) {
 	h, c := world(t), ctx(t)
@@ -76,18 +76,19 @@ func TestAnAgentAScriptStartsWithoutExecIsAnAgentOnHc(t *testing.T) {
 	waitForAgent(t, cr, p, revier.StatusWorking)
 }
 
-// waitForAgent waits until a survey reads the project's one agent as
-// zed-agent in the status want.
+// waitForAgent waits until a survey reads the project's one agent in the
+// status want, named by the program its panel runs, sleep, and not by the app
+// its record names.
 func waitForAgent(t *testing.T, cr *core.Core, p core.Project, want revier.Status) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		agents := cr.Survey(ctx(t), []core.Project{p}).Views[0].Agents
-		if len(agents) == 1 && agents[0].State.Harness == "zed-agent" && agents[0].State.Status == want {
+		if len(agents) == 1 && agents[0].State.Harness == "sleep" && agents[0].State.Status == want {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("agents = %+v, want one zed-agent agent %s", agents, want)
+			t.Fatalf("agents = %+v, want one sleep agent %s", agents, want)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

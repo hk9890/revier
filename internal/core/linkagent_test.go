@@ -948,3 +948,54 @@ func TestASaveRecordsNoAgentForALinksDeclaredTab(t *testing.T) {
 		t.Errorf("session = %+v, want the review tab with no agent", s)
 	}
 }
+
+// A link's agent tab the user moved into a local project's window still runs
+// the ssh to the agent on the link's host, and carries the link's mark from
+// its Open. That project's survey and save find no agent in it, and the
+// link's own survey reports the host's agent as before.
+func TestALinksPanelMovedIntoALocalWindowIsNoAgentThere(t *testing.T) {
+	c, rt, _, pane := linked(t, hostAgent("box.4242", revier.StatusWorking))
+	c.Probes = []revier.AgentProbe{declaredProbe{}}
+	link := linkProject(t)
+	local := prepared(t, agentProject())
+	here := rt.Add("session:revier", "", revier.Panel{ID: "1", Kind: revier.PanelShell, Command: []string{"zsh"}})
+	linkAgents := func() []revier.AgentView {
+		return survey(t, c, []core.Project{link, local}, nil).Views[0].Agents
+	}
+	before := linkAgents()
+
+	if _, err := press(t.Context(), c, link, "agent"); err != nil {
+		t.Fatalf("press: %v", err)
+	}
+	var ssh revier.Panel
+	for _, in := range survey(t, c, []core.Project{link}, nil).Instances {
+		for _, p := range in.Panels {
+			if p.ID == rt.Tabs[0].Panel {
+				ssh = p
+			}
+		}
+	}
+	if ssh.Vars[revier.PanelLinkVar] == "" || ssh.Vars[revier.PanelKindVar] != string(revier.PanelAgent) {
+		t.Fatalf("agent tab's panel = %+v, want the link's mark beside the agent's", ssh)
+	}
+	if err := rt.ClosePanel(t.Context(), pane, ssh.ID); err != nil {
+		t.Fatal(err)
+	}
+	rt.AddPanel(here, ssh)
+
+	report := survey(t, c, []core.Project{link, local}, nil)
+	if agents := report.Views[1].Agents; len(agents) != 0 {
+		t.Errorf("local agents = %+v, want none: the moved panel runs the link's ssh", agents)
+	}
+	if after := report.Views[0].Agents; len(after) != len(before) || after[0].Panel != before[0].Panel || after[0].State != before[0].State {
+		t.Errorf("link agents = %+v, want %+v as before the move", after, before)
+	}
+	s, _ := c.Session(t.Context(), report)
+	for _, p := range s.Projects {
+		for _, target := range p.Targets {
+			if p.Name == local.Name && len(target.Agents) != 0 {
+				t.Errorf("saved %s target %s = %+v, want no agent", p.Name, target.Name, target.Agents)
+			}
+		}
+	}
+}

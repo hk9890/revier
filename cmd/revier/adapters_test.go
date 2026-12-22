@@ -115,8 +115,8 @@ func TestTheClaudeProbeComesFirst(t *testing.T) {
 }
 
 // A tool panel its project declares an agent's, whose OSC 7501 record says
-// an app no list names is blocked, is a blocked agent of that app: no
-// configuration is needed. The same panel with no declaration is no agent,
+// an app no list names is blocked, is a blocked agent named by the program
+// it runs: no configuration is needed. The same panel with no declaration is no agent,
 // and shows as a program.
 func TestARecordInADeclaredPanelGivesTheStatus(t *testing.T) {
 	for _, declared := range []bool{true, false} {
@@ -135,8 +135,8 @@ func TestARecordInADeclaredPanelGivesTheStatus(t *testing.T) {
 		}}})
 		v := c.Survey(t.Context(), []core.Project{p}).Views[0]
 		switch {
-		case declared && (len(v.Agents) != 1 || v.Agents[0].State.Harness != "zed-agent" || v.Agents[0].State.Status != revier.StatusBlocked):
-			t.Errorf("declared: agents = %+v, want one zed-agent agent, blocked", v.Agents)
+		case declared && (len(v.Agents) != 1 || v.Agents[0].State.Harness != "zed" || v.Agents[0].State.Status != revier.StatusBlocked):
+			t.Errorf("declared: agents = %+v, want one zed agent, blocked", v.Agents)
 		case !declared && (len(v.Agents) != 0 || len(v.Programs) != 1 || v.Programs[0].Status.App != "zed-agent"):
 			t.Errorf("not declared: agents = %+v, programs = %+v; want no agent and the one program", v.Agents, v.Programs)
 		}

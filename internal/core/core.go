@@ -353,25 +353,28 @@ func (c *Core) resolveAt(p Project, i int) (revier.Host, revier.Realization, rev
 // knows no transport, and every consumer of the tab - a launch, an agent tab,
 // a resume - sees one argv. A panel the link declared with a command of its own
 // keeps it, and a project that is not a link keeps every panel as declared.
+// Every panel of a link carries the link's mark (revier.PanelLinkVar), so
+// agentProbe knows it in whatever window it is moved to.
 func (c *Core) linkPanels(p Project, real revier.Realization) (revier.Realization, error) {
-	if p.Remote == nil {
+	if p.Remote == nil || len(real.Panels) == 0 {
 		return real, nil
 	}
 	needs := func(spec revier.PanelSpec) bool {
 		return len(spec.Command) == 0 && (spec.Kind == revier.PanelAgent || spec.Kind == revier.PanelShell)
 	}
-	if !slices.ContainsFunc(real.Panels, needs) {
-		return real, nil
-	}
-	remote, err := c.remote(p.Remote.Host)
-	if err != nil {
-		return revier.Realization{}, err
+	var remote revier.Remote
+	if slices.ContainsFunc(real.Panels, needs) {
+		var err error
+		if remote, err = c.remote(p.Remote.Host); err != nil {
+			return revier.Realization{}, err
+		}
 	}
 	real.Panels = slices.Clone(real.Panels)
 	for i, spec := range real.Panels {
 		if needs(spec) {
 			real.Panels[i].Command = remote.PanelCommand(p.Remote.Project, spec.Kind, "")
 		}
+		real.Panels[i].Link = true
 	}
 	return real, nil
 }

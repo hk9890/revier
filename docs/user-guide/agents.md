@@ -10,11 +10,13 @@ revier shows each agent in one of six [states](concepts.md#agents):
 
 - Claude Code is an agent in every panel, also in a shell tab where you start
   it by hand. revier reads its state, its conversation and its last answer;
-  see [Claude Code](integrations/claude-code.md).
-- Any other agent is an agent only in an agent panel: a panel with
-  `kind = "agent"` in a target, or the tab that `revier agent new` or an
-  agent's [`key`](configuration.md#named-agents) opens. While a shell is in
-  the foreground of that panel, the panel holds no agent.
+  see [Claude Code](integrations/claude-code.md). Outside an agent panel,
+  only the records Claude Code sends give its state: a record that another
+  program sent in that panel does not.
+- Any other program is an agent only in an agent panel: a panel with
+  [`kind = "agent"`](configuration.md#panels), or the tab that
+  `revier agent new` or an agent's [`key`](configuration.md#named-agents)
+  opens.
 - An agent other than Claude Code that you start by hand in a shell tab is
   not listed, and no count or shutdown plan includes it. To see it, start it
   in an agent tab, such as `revier agent new dtop -p shop`.
@@ -38,14 +40,13 @@ them works with no setting. These agents send them:
 
 Inside tmux, most agents send no record.
 
-- An agent in an agent panel that sends no record is `idle`. A record in a
-  state word that OSC 7501 does not have counts as no record.
+- A record in a state word that OSC 7501 does not have counts as no record.
 - When the panel holds several records, a `blocked` one gives the state.
   Else the program's main record gives it, so a part of the work that
   finished or failed does not hide a program that works. With no main
   record, the most urgent one gives it.
-- The agent's name is the program that sent that record, else the program
-  the panel runs. What it does is the record's message, else its title.
+- The agent's name is the program its panel runs, not the app its record
+  names. What it does is the record's message, else its title.
 - kitty drops a `done` or an `error` record when the window gets the focus,
   and the agent is `idle` again. A record that arrives while you look at that
   window stays until the window loses the focus and gets it again. Under hc,

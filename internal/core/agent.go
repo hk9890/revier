@@ -471,7 +471,10 @@ func tabIn(in revier.Instance, name revier.TargetName, tab revier.PanelID) held 
 // linkPanel is a panel of a link as the probes read it: with no
 // declaration of an agent. The link declares the agent on its host, and the
 // panel here runs the ssh that reaches it, so the declaration would make the
-// ssh an agent beside the one the host reports.
+// ssh an agent beside the one the host reports. agentProbe reads a panel
+// with the link's mark (revier.PanelLinkVar) so wherever it is; the callers
+// that know the panel's project is a link read it so too, for a panel an
+// older build opened without the mark.
 func linkPanel(panel revier.Panel) revier.Panel {
 	if _, declared := panel.Vars[revier.PanelKindVar]; !declared {
 		return panel
@@ -482,10 +485,16 @@ func linkPanel(panel revier.Panel) revier.Panel {
 }
 
 // agentProbe returns the probe that reads the panel, when the panel is an
-// agent's: a probe claims it and its foreground is not a shell.
+// agent's: a probe claims it and its foreground is not a shell. A panel the
+// core opened for a link is asked about as linkPanel says, whatever project's
+// window holds it now: a tab moved into a local project's window still runs
+// the ssh, whose agent is the link's host's to report.
 func (c *Core) agentProbe(panel revier.Panel) (revier.AgentProbe, bool) {
 	if panel.Kind == revier.PanelShell {
 		return nil, false
+	}
+	if panel.Vars[revier.PanelLinkVar] != "" {
+		panel = linkPanel(panel)
 	}
 	return c.probeFor(panel)
 }

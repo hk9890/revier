@@ -29,20 +29,30 @@ type PanelSpec struct {
 	// for an agent that worked in a worktree of the project rather than in the
 	// project itself, and so does `revier agent new`.
 	Dir string `toml:"-" json:"dir,omitempty"`
+
+	// Link marks a panel the core opens for a link: it runs the ssh that
+	// reaches the link's host. No project file sets it: the core sets it on
+	// every panel of a link's tab, so a host reads it as it reads Dir.
+	Link bool `toml:"-" json:"link,omitempty"`
 }
 
 // PanelVars is vars, the variables a host sets on every panel of a tab, with
-// PanelKindVar added for a panel of kind PanelAgent: the vars a host sets on
-// this panel.
+// PanelKindVar added for a panel of kind PanelAgent and PanelLinkVar for a
+// panel of a link: the vars a host sets on this panel.
 func (s PanelSpec) PanelVars(vars map[string]string) map[string]string {
-	if s.Kind != PanelAgent {
+	if s.Kind != PanelAgent && !s.Link {
 		return vars
 	}
-	out := make(map[string]string, len(vars)+1)
+	out := make(map[string]string, len(vars)+2)
 	for k, v := range vars {
 		out[k] = v
 	}
-	out[PanelKindVar] = string(PanelAgent)
+	if s.Kind == PanelAgent {
+		out[PanelKindVar] = string(PanelAgent)
+	}
+	if s.Link {
+		out[PanelLinkVar] = "1"
+	}
 	return out
 }
 
@@ -189,6 +199,13 @@ const PanelAgentVar = "revier_agent"
 // project file declared, not what runs: a program that is no shell in such a
 // panel is an agent (decisions/0228).
 const PanelKindVar = "revier_kind"
+
+// PanelLinkVar is the panel variable a runtime sets on each panel the core
+// opened for a link (PanelSpec.Link). The panel runs the ssh to an agent on
+// the link's host, which that host reports, so the core claims no agent in it
+// whatever project the panel is in now: a tab the user moved into another
+// project's window would otherwise make the ssh an idle agent of that project.
+const PanelLinkVar = "revier_link"
 
 // Runs reports whether the panel's foreground command is the program called
 // name: its argv[0], or the script an interpreter was started on - `node

@@ -115,9 +115,7 @@ differs per harness and changes: the Claude probe moved from the title to
 Claude Code's own agent listing and the port did not change. Claude Code is
 an agent in any panel; any other program is one only in a panel its project
 declares an agent's, while no shell runs in its foreground (decisions/0228).
-The project already says which panel is an agent's, so revier keeps no list
-of agent programs, and a tool that reports its state in a shell tab counts as
-no agent. Many agents report their own state to the terminal, which keeps it
+Many agents report their own state to the terminal, which keeps it
 on the panel: those reports give the status of the agent in the panel, Claude
 Code included, and a declared agent with none is idle (decisions/0228).
 Whether a harness reads a prompt typed while it works is a fact of the harness,

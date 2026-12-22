@@ -214,9 +214,10 @@ type Tab struct {
 }
 
 // Open is Fake.Open with the panels a runtime gives what it opens: one per
-// panel spec, and the realization's vars on each, which is how a real
-// runtime reports back the mark the core set on them. Only a runtime's
-// instances carry panels, so only a runtime's Open makes them.
+// panel spec, and the realization's vars on each as the spec's PanelVars
+// gives them, which is how a real runtime reports back the mark the core set
+// on them. Only a runtime's instances carry panels, so only a runtime's Open
+// makes them.
 func (f *FakeRuntime) Open(ctx context.Context, r revier.Realization) (revier.TargetRef, error) {
 	ref, err := f.Fake.Open(ctx, r)
 	if err != nil || ref.IsZero() {
@@ -234,7 +235,7 @@ func (f *FakeRuntime) Open(ctx context.Context, r revier.Realization) (revier.Ta
 			panels = append(panels, revier.Panel{
 				ID: revier.PanelID("p" + strconv.Itoa(f.nextID)), Kind: liveKind(spec),
 				Title: spec.Title, Command: spec.Command, PID: 2000 + f.nextID,
-				Vars: r.Vars,
+				Vars: spec.PanelVars(r.Vars),
 			})
 		}
 		f.instances[i].Panels = panels
@@ -254,7 +255,7 @@ func liveKind(spec revier.PanelSpec) revier.PanelKind {
 }
 
 // OpenTab adds the tab's panels to the instance, in a tab of their own with
-// vars on each, and records the call.
+// vars on each as the spec's PanelVars gives them, and records the call.
 func (f *FakeRuntime) OpenTab(_ context.Context, ref revier.TargetRef, r revier.Realization, vars map[string]string) (revier.PanelID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -275,7 +276,7 @@ func (f *FakeRuntime) OpenTab(_ context.Context, ref revier.TargetRef, r revier.
 		tab := "tab" + strconv.Itoa(f.nextID)
 		for n, spec := range specs {
 			f.nextID++
-			panel := revier.Panel{ID: revier.PanelID("tab" + strconv.Itoa(f.nextID)), Kind: liveKind(spec), Title: spec.Title, Command: spec.Command, Tab: tab, Vars: vars}
+			panel := revier.Panel{ID: revier.PanelID("tab" + strconv.Itoa(f.nextID)), Kind: liveKind(spec), Title: spec.Title, Command: spec.Command, Tab: tab, Vars: spec.PanelVars(vars)}
 			if n == 0 {
 				first = panel.ID
 			}

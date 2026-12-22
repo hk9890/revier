@@ -35,8 +35,8 @@ nothing.
 ## A coding agent
 
 A coding agent needs neither level. It reports its state to the terminal
-with OSC 7501, and revier reads those records in a panel its project declares
-an agent's (decisions/0228).
+with OSC 7501, and [architecture.md](architecture.md#the-other-ports) says
+which panel's records revier takes as an agent's.
 
 ## What is not extensible, on purpose
 
