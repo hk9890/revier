@@ -16,7 +16,7 @@ import (
 
 // backgroundBaseline is the count of context.Background calls in test
 // files. Lower it when a change removes some; never raise it.
-const backgroundBaseline = 826
+const backgroundBaseline = 813
 
 // waitLoopBaseline is the count of hand-written wait loops in test files, as
 // waitLoops finds them. Lower it when a change removes some; never raise it.
