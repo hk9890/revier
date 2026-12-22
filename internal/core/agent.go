@@ -11,7 +11,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -201,8 +200,8 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 
 	var found []Agent
 	// One walk over the panels: a cut, or a failure their probe's shared
-	// source gives every panel, is one line, as probeReads.log says.
-	reads := probeReads{}
+	// source gives every panel, is one line, as probeWalk.log says.
+	reads := newStateWalk()
 	defer reads.log()
 	for _, h := range scope {
 		for _, panel := range h.inst.Panels {
@@ -216,7 +215,7 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 				}
 				continue
 			}
-			found = append(found, Agent{Ref: h.inst.Ref, Panel: panel, State: c.statusOf(ctx, panel, reads.read(ctx, probe, h.inst.Ref, panel)), target: h.target})
+			found = append(found, Agent{Ref: h.inst.Ref, Panel: panel, State: c.statusOf(ctx, panel, reads.state(ctx, probe, h.inst.Ref, panel)), target: h.target})
 		}
 	}
 	switch {
@@ -909,26 +908,17 @@ func leftBehind(panel revier.Panel) string {
 // is logged rather than shown. A probe with nothing to read
 // (revier.ErrNoDetail) has not failed, and is not logged either.
 //
-// A failed read is one WARN "detail" per panel and distinct err, with probe,
-// ref and panel. The surface keeps what that agent said last, and its
-// status, which the survey reads, is unchanged. The first read of that panel
-// that succeeds writes "detail: recovered"; a panel no longer read, or whose
-// next read has nothing to read, writes none.
+// The walk's reads, and what the log says of them, are probeWalk's: a cut, or
+// a failure every read of a probe shares, is one WARN "detail" for the probe,
+// and any other failed read is one for its panel. The surface keeps what an
+// agent whose read failed said last, and its status, which the survey reads,
+// is unchanged. A panel no longer read, or whose next read has nothing to
+// read, writes no "detail: recovered". Where a cut stops one probe, another
+// probe's agents are still read.
 //
-// A read whose error is the ctx's end cuts its probe: the probe is not asked
-// again in this walk, and its agents not yet read stay empty. A read that fails
-// for another cause after the deadline is logged as its own. The cut is logged
-// once per probe, not once per agent: a probe that reads every panel through
-// one shared source fails each read after a cut at once. The cut writes one
-// WARN "detail" with err errCut and probe. cut is the error of the read that
-// the deadline ended. read, failed and unread count the probe's agents that
-// were read, whose read failed, and that were not read. Its "detail: recovered"
-// comes at the next walk that reads that probe with no cut. Another probe's
-// agents are still read.
-//
-// A read that answers revier.ErrDetailPending is not logged, and its agent
-// counts as unread. complete is false when a cut or such a read left an agent
-// unread: the caller then does not know when every agent spoke.
+// complete is false when a cut, or a read that answers
+// revier.ErrDetailPending, left an agent unread: the caller then does not know
+// when every agent spoke.
 func (c *Core) Details(ctx context.Context, agents []revier.AgentView) (details []revier.AgentDetail, complete bool) {
 	c.seenMu.Lock()
 	seen := c.seen
@@ -942,8 +932,7 @@ func (c *Core) Details(ctx context.Context, agents []revier.AgentView) (details 
 		wanted[at] = append(wanted[at], i)
 	}
 	out := make([]revier.AgentDetail, len(agents))
-	complete = true
-	walked := map[string]*probeWalk{}
+	walk := newDetailWalk()
 	for _, instances := range seen {
 		for _, inst := range instances {
 			for _, panel := range inst.Panels {
@@ -959,56 +948,21 @@ func (c *Core) Details(ctx context.Context, agents []revier.AgentView) (details 
 				if !ok {
 					continue
 				}
-				w := walked[probe.Name()]
-				if w == nil {
-					w = &probeWalk{}
-					walked[probe.Name()] = w
-				}
-				if w.cut != "" {
-					w.unread += len(at)
+				var d revier.AgentDetail
+				if !walk.read(ctx, probe.Name(), inst.Ref, panel.ID, len(at), func() (err error) {
+					d, err = detailed.Detail(ctx, panel)
+					return err
+				}) {
 					continue
 				}
-				d, err := detailed.Detail(ctx, panel)
-				switch {
-				case errors.Is(err, revier.ErrDetailPending):
-					w.unread += len(at)
-					complete = false
-					continue
-				// A probe with nothing to read is a normal outcome and says
-				// nothing to the log: a panel whose harness lists no session,
-				// and a session that has not spoken yet, are both ordinary.
-				case errors.Is(err, revier.ErrNoDetail):
-				case ctx.Err() != nil && errors.Is(err, ctx.Err()):
-					w.cut, w.unread = err.Error(), w.unread+len(at)
-					complete = false
-					continue
-				default:
-					logging.Repeat("detail\x00"+probe.Name()+"\x00"+key(inst.Ref)+"\x00"+string(panel.ID), "detail", err, "probe", probe.Name(), "ref", inst.Ref, "panel", panel.ID)
-					if err != nil {
-						w.failed += len(at)
-						continue
-					}
-					for _, i := range at {
-						out[i] = d
-					}
+				for _, i := range at {
+					out[i] = d
 				}
-				w.read += len(at)
 			}
 		}
 	}
-	for name, w := range walked {
-		// A walk that read nothing and was not cut says nothing about the cut:
-		// it must not write the "detail: recovered" of one.
-		if w.cut == "" && w.read+w.failed == 0 {
-			continue
-		}
-		var err error
-		if w.cut != "" {
-			err = errCut
-		}
-		logging.Repeat("detail\x00cut\x00"+name, "detail", err, "probe", name, "read", w.read, "failed", w.failed, "unread", w.unread, "cut", w.cut)
-	}
-	return out, complete
+	walk.log()
+	return out, walk.complete()
 }
 
 // StatusWord is an agent state as the surfaces say it, the TUI and the top
