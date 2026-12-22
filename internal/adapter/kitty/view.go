@@ -360,17 +360,7 @@ func writeWatcher() (string, error) {
 	if have, err := os.ReadFile(path); err == nil && bytes.Equal(have, focusWatcher) {
 		return path, nil
 	}
-	tmp, err := os.CreateTemp(root, focusWatcherName+".*")
-	if err != nil {
-		return "", err
-	}
-	_, err = tmp.Write(focusWatcher)
-	err = errors.Join(err, tmp.Chmod(0o644), tmp.Close())
-	if err == nil {
-		err = os.Rename(tmp.Name(), path)
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
+	if err := fsutil.WriteFile(path, focusWatcher, 0o644); err != nil {
 		return "", err
 	}
 	return path, nil
