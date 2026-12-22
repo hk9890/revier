@@ -67,13 +67,25 @@ func newProjectScreen(th theme.Theme) projectScreen {
 	return projectScreen{edit: newFieldInput(th)}
 }
 
-// projectResult is what a press on the screen leaves for the surface. The
-// screen has written the project file; the surface takes the project as it
-// now loads.
-type projectResult struct {
-	err     error         // the footer's
-	closed  bool          // Esc on the rows: back to the surface
-	written *core.Project // the project as its file now loads, under a new name after a rename
+// projectWritten is a change the screen wrote to the project file: the
+// surface takes the project as its file now loads, under a new name after a
+// rename. was is the name it had.
+type projectWritten struct {
+	was     revier.ProjectName
+	project core.Project
+}
+
+func (w projectWritten) apply(m *Model) tea.Cmd {
+	if w.project.Name != w.was {
+		// A rename moved what state holds under the old name. What a
+		// link's host said last is laid over the row at every refresh, so
+		// it follows the name too: the row would otherwise lose its
+		// agents until the host answers again.
+		m.takeState()
+		m.answers = m.answers.Renamed(w.was, w.project.Name)
+	}
+	m.replaceProject(w.was, w.project)
+	return nil
 }
 
 // openProject is alt+e and a click on the pane's name.
@@ -91,30 +103,6 @@ func (m Model) openProject() (tea.Model, tea.Cmd) {
 	m.body.SetYOffset(0)
 	m.dialog = dialogProject
 	return m, nil
-}
-
-// projectKey is every press on the project screen, and what it left for the
-// surface: the project as its file now loads.
-func (m Model) projectKey(msg keyPress) (tea.Model, tea.Cmd) {
-	was := m.proj.name
-	res, cmd := m.proj.key(m.surface(), msg)
-	m.err = res.err
-	if p := res.written; p != nil {
-		if p.Name != was {
-			// A rename moved what state holds under the old name. What a
-			// link's host said last is laid over the row at every refresh, so
-			// it follows the name too: the row would otherwise lose its
-			// agents until the host answers again.
-			m.takeState()
-			m.answers = m.answers.Renamed(was, p.Name)
-		}
-		m.replaceProject(was, *p)
-	}
-	if res.closed {
-		m.dialog = dialogNone
-		m.layout()
-	}
-	return m, cmd
 }
 
 // open reads the project's file for a new visit.
@@ -183,7 +171,7 @@ func (ps *projectScreen) value(f projectField) string {
 }
 
 // key is every press on the project screen.
-func (ps *projectScreen) key(sf surface, msg keyPress) (projectResult, tea.Cmd) {
+func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	switch {
 	case ps.edit.Focused():
 		return ps.editKey(sf, msg)
@@ -192,20 +180,20 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (projectResult, tea.Cmd) 
 		if form.save != nil {
 			return ps.saveTarget(sf, *form.save), cmd
 		}
-		return projectResult{err: form.err}, cmd
+		return outcome{err: form.err}, cmd
 	case ps.dropping && key.Matches(msg, sf.keys.Quit):
-		return projectResult{err: sf.err}, tea.Quit
+		return outcome{err: sf.err}, tea.Quit
 	case ps.dropping:
 		return ps.drop(sf, msg), nil
 	}
-	var res projectResult
+	var res outcome
 	i, onTarget := ps.targetRow()
 	tag, onTag := ps.tagRow()
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back, sf.keys.Edit):
-		res.closed = true
+		res.then = goes{layout: true}
 	case key.Matches(msg, sf.keys.Up):
 		ps.row = max(ps.row-1, 0)
 	case key.Matches(msg, sf.keys.Down):
@@ -303,8 +291,8 @@ func (ps *projectScreen) suggestion(th theme.Theme, w int) string {
 
 // editKey is a press while a field is typed. Enter writes it, Esc leaves it
 // as it was.
-func (ps *projectScreen) editKey(sf surface, msg keyPress) (projectResult, tea.Cmd) {
-	res := projectResult{err: sf.err}
+func (ps *projectScreen) editKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
@@ -329,7 +317,7 @@ func (ps *projectScreen) editKey(sf surface, msg keyPress) (projectResult, tea.C
 // saveEdit writes what was typed on the cursor's row: a tag's new value, as
 // typed, a new tag as key=value, or a field's value. The cursor follows a tag
 // by its key, since the file read back can hold others.
-func (ps *projectScreen) saveEdit(sf surface, typed string) projectResult {
+func (ps *projectScreen) saveEdit(sf surface, typed string) outcome {
 	tag, onTag := ps.tagRow()
 	t := core.Tag{Key: tag, Value: typed}
 	if !onTag {
@@ -339,10 +327,10 @@ func (ps *projectScreen) saveEdit(sf surface, typed string) projectResult {
 		}
 		var err error
 		if t, err = core.ParseTag(typed); err != nil {
-			return projectResult{err: err}
+			return outcome{err: err}
 		}
 		if was, ok := ps.text.Tags[t.Key]; ok {
-			return projectResult{err: fmt.Errorf("tag %q is already %q; change it on its own row", t.Key, was)}
+			return outcome{err: fmt.Errorf("tag %q is already %q; change it on its own row", t.Key, was)}
 		}
 	}
 	res := ps.writeTags(sf, []core.Tag{t}, nil)
@@ -353,11 +341,11 @@ func (ps *projectScreen) saveEdit(sf surface, typed string) projectResult {
 }
 
 // writeTags sets and removes tags in the project file, as revier tag does.
-func (ps *projectScreen) writeTags(sf surface, set []core.Tag, remove []string) projectResult {
+func (ps *projectScreen) writeTags(sf surface, set []core.Tag, remove []string) outcome {
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.WriteTags(p.File, set, remove, sf.usable)
 	if err != nil {
-		return projectResult{err: err}
+		return outcome{err: err}
 	}
 	return ps.took(sf, written)
 }
@@ -365,13 +353,13 @@ func (ps *projectScreen) writeTags(sf surface, set []core.Tag, remove []string) 
 // saveField writes a field's value to the project file. The name is the
 // file's own, so a new one moves the file. A new name or path is refused
 // while the project's clone runs (stillCloning).
-func (ps *projectScreen) saveField(sf surface, f projectField, value string) projectResult {
+func (ps *projectScreen) saveField(sf surface, f projectField, value string) outcome {
 	if value == ps.value(f) {
-		return projectResult{}
+		return outcome{}
 	}
 	if f != projGitURL {
 		if err := stillCloning(sf.cloning, ps.name); err != nil {
-			return projectResult{err: err}
+			return outcome{err: err}
 		}
 	}
 	if f == projName {
@@ -380,7 +368,7 @@ func (ps *projectScreen) saveField(sf surface, f projectField, value string) pro
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.SetProjectValue(p.File, projectFieldKeys[f], value, sf.usable)
 	if err != nil {
-		return projectResult{err: err}
+		return outcome{err: err}
 	}
 	return ps.took(sf, written)
 }
@@ -388,14 +376,14 @@ func (ps *projectScreen) saveField(sf surface, f projectField, value string) pro
 // rename moves the project file, and what state and the saved sessions hold
 // under the old name with it. app.RenameProject refuses it while the project
 // runs here, by the last survey's view of it and what the surface settled.
-func (ps *projectScreen) rename(sf surface, to revier.ProjectName) projectResult {
+func (ps *projectScreen) rename(sf surface, to revier.ProjectName) outcome {
 	from := ps.name
 	if to == from {
-		return projectResult{}
+		return outcome{}
 	}
 	p, ok := core.ProjectNamed(sf.projects, from)
 	if !ok {
-		return projectResult{err: fmt.Errorf("no project named %q to rename", from)}
+		return outcome{err: fmt.Errorf("no project named %q to rename", from)}
 	}
 	v := revier.ProjectView{Project: p.Project}
 	for _, sv := range sf.views {
@@ -405,15 +393,15 @@ func (ps *projectScreen) rename(sf surface, to revier.ProjectName) projectResult
 	}
 	written, err := app.RenameProject(sf.core, sf.configRoot, sf.stateRoot, v, sf.settled, to, sf.usable)
 	if err != nil {
-		return projectResult{err: err}
+		return outcome{err: err}
 	}
 	return ps.took(sf, written)
 }
 
 // took takes what a write to the project file left: the file as written for
 // the screen, and the project for the surface.
-func (ps *projectScreen) took(sf surface, p core.Project) projectResult {
-	res := projectResult{written: &p}
+func (ps *projectScreen) took(sf surface, p core.Project) outcome {
+	res := outcome{then: projectWritten{was: ps.name, project: p}}
 	ps.name = p.Name
 	text, err := config.ReadProject(p.File, sf.usable)
 	if err != nil {
@@ -445,11 +433,11 @@ func (ps *projectScreen) openTargetForm(th theme.Theme, i int) tea.Cmd {
 }
 
 // saveTarget writes the form's target to the project file.
-func (ps *projectScreen) saveTarget(sf surface, edit config.TargetEdit) projectResult {
+func (ps *projectScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.SaveProjectTarget(p.File, ps.tform.was, edit, sf.usable)
 	if err != nil {
-		return projectResult{err: err}
+		return outcome{err: err}
 	}
 	res := ps.took(sf, written)
 	if res.err != nil {
@@ -468,10 +456,10 @@ func (ps *projectScreen) saveTarget(sf surface, edit config.TargetEdit) projectR
 // tag under the cursor, or the file's entry of its target. A target of the
 // project's own goes, and an override leaves config.toml's target as it is
 // there. ctrl+c quits before it gets here.
-func (ps *projectScreen) drop(sf surface, msg keyPress) projectResult {
+func (ps *projectScreen) drop(sf surface, msg keyPress) outcome {
 	ps.dropping = false
 	if msg.String() != "y" {
-		return projectResult{err: sf.err}
+		return outcome{err: sf.err}
 	}
 	if tag, ok := ps.tagRow(); ok {
 		res := ps.writeTags(sf, nil, []string{tag})
@@ -480,12 +468,12 @@ func (ps *projectScreen) drop(sf surface, msg keyPress) projectResult {
 	}
 	i, ok := ps.targetRow()
 	if !ok {
-		return projectResult{err: sf.err}
+		return outcome{err: sf.err}
 	}
 	p, _ := core.ProjectNamed(sf.projects, ps.name)
 	written, err := config.RemoveProjectTarget(p.File, ps.text.Targets[i].Target.Name, sf.usable)
 	if err != nil {
-		return projectResult{err: err}
+		return outcome{err: err}
 	}
 	res := ps.took(sf, written)
 	if res.err != nil {

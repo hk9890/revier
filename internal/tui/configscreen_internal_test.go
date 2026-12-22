@@ -24,7 +24,7 @@ func TestTheConfigScreenWritesAndHandsBackWithNoRootModel(t *testing.T) {
 	cs.open()
 
 	res, _ := cs.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyRight}))
-	if res.err != nil || res.theme == nil || cs.ui.Theme == "" {
+	if w, _ := res.then.(configWritten); res.err != nil || w.theme == nil || cs.ui.Theme == "" {
 		t.Fatalf("result = %+v, ui = %+v, want a theme to repaint in", res, cs.ui)
 	}
 	written, err := os.ReadFile(config.File(root))
@@ -41,14 +41,15 @@ func TestTheConfigScreenWritesAndHandsBackWithNoRootModel(t *testing.T) {
 	cs.aform.fields[fieldCommand].SetValue("git pull")
 	cs.aform.fields[fieldKey].SetValue("ctrl+g")
 	res, _ = cs.key(sf, enter)
-	if res.err != nil || res.actions == nil || cs.aform.open {
+	bound, _ := res.then.(configWritten)
+	if res.err != nil || bound.actions == nil || cs.aform.open {
 		t.Fatalf("result = %+v, want the action saved and the form closed", res)
 	}
-	if got := *res.actions; len(got) != 1 || got[0].Name != "sync" || got[0].Key != "ctrl+g" {
+	if got := *bound.actions; len(got) != 1 || got[0].Name != "sync" || got[0].Key != "ctrl+g" {
 		t.Errorf("actions = %+v, want the one saved", got)
 	}
 
-	if res, _ := cs.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); !res.closed {
+	if res, _ := cs.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.then != (goes{layout: true}) {
 		t.Errorf("result = %+v, want Esc on the rows to close the screen", res)
 	}
 }

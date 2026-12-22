@@ -176,9 +176,21 @@ func newLogsScreen(th theme.Theme) logsScreen {
 	return logsScreen{list: plainList(logDelegate{theme: th})}
 }
 
-// logsResult is what a press on the screen leaves for the surface.
-type logsResult struct {
-	closed bool // back to the screen it came from
+// logsClosed goes back to the screen the logs were opened from, scrolled as
+// it was left.
+type logsClosed struct {
+	to     dialog
+	offset int
+}
+
+func (c logsClosed) apply(m *Model) tea.Cmd {
+	// The screen's own text first: a viewport holds no offset past
+	// the end of what it shows.
+	m.dialog = c.to
+	m.layout()
+	m.syncBody()
+	m.body.SetYOffset(c.offset)
+	return nil
 }
 
 // openLogs is alt+l, a click on the footer's error and a click on its button
@@ -194,36 +206,6 @@ func (m Model) openLogs() (tea.Model, tea.Cmd) {
 	m.dialog = dialogLogs
 	m.layout()
 	return m, nil
-}
-
-// logsKey is every press on the screen. Reading one line, the movement keys
-// scroll it, as they scroll the help screen.
-func (m Model) logsKey(msg keyPress) (tea.Model, tea.Cmd) {
-	if m.logs.reading {
-		if by, ok := m.keys.move(msg, func(int) int { return m.body.Height() }); ok {
-			if by < 0 {
-				m.body.ScrollUp(-by)
-			} else {
-				m.body.ScrollDown(by)
-			}
-			return m, nil
-		}
-	}
-	was := m.logs.reading
-	res, cmd := m.logs.key(m.surface(), msg)
-	m.err = nil
-	if m.logs.reading && !was {
-		m.body.SetYOffset(0)
-	}
-	if res.closed {
-		// The screen's own text first: a viewport holds no offset past
-		// the end of what it shows.
-		m.dialog = m.logs.from
-		m.layout()
-		m.syncBody()
-		m.body.SetYOffset(m.logs.offset)
-	}
-	return m, cmd
 }
 
 // open reads the log into the rows. The cursor starts on the newest line
@@ -259,24 +241,32 @@ func (sc *logsScreen) open(sf surface, now, at time.Time) error {
 // key is every press on the screen: the movement keys walk the lines, Enter
 // shows the one under the cursor in full, Esc goes back from it to the
 // lines and from the lines to the screen before, and the key that opened
-// the screen closes it.
-func (sc *logsScreen) key(sf surface, msg keyPress) (logsResult, tea.Cmd) {
-	var res logsResult
+// the screen closes it. Reading one line, the movement keys scroll it, as
+// they scroll the help screen.
+func (sc *logsScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	if sc.reading {
+		if by, ok := sf.keys.move(msg, func(int) int { return sf.page }); ok {
+			return outcome{err: sf.err, scroll: by}, nil
+		}
+	}
+	var res outcome
+	closed := logsClosed{to: sc.from, offset: sc.offset}
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Logs):
-		res.closed = true
+		res.then = closed
 	case key.Matches(msg, sf.keys.Back):
 		if sc.reading {
 			sc.reading = false
 			return res, nil
 		}
-		res.closed = true
+		res.then = closed
 	case sc.reading:
-		// The root scrolls the line; nothing else acts on it.
 	case key.Matches(msg, sf.keys.Enter):
-		_, sc.reading = sc.list.SelectedItem().(logItem)
+		if _, sc.reading = sc.list.SelectedItem().(logItem); sc.reading {
+			res.scroll = -allRows
+		}
 	default:
 		if by, ok := sf.keys.move(msg, func(int) int { return sf.page }); ok {
 			moveRow(&sc.list, by)

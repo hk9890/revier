@@ -959,8 +959,9 @@ func (al *agentList) help(k keyMap, filtered bool, esc string) []key.Binding {
 	}
 }
 
-// paneButton is a button of the agent list's pane: what it says, and the
-// press a click on it is, so a click does what its key does.
+// paneButton is a button of the agent list's pane, or of a screen's own bar:
+// what it says, and the press a click on it is, so a click does what its key
+// does.
 type paneButton struct {
 	label string
 	press tea.KeyPressMsg

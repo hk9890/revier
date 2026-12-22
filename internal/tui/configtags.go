@@ -57,8 +57,8 @@ func (cs *configScreen) startText(sf surface, value string, described *catalogRo
 // textKey is a press while the default filter or a description is typed.
 // Enter writes it, and a refusal keeps it typed with its reason in the
 // footer; Esc leaves it as it was.
-func (cs *configScreen) textKey(sf surface, msg keyPress) (configResult, tea.Cmd) {
-	res := configResult{err: sf.err}
+func (cs *configScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
@@ -74,7 +74,9 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (configResult, tea.Cmd
 				value = &r.value
 			}
 			_, res.err = config.DescribeTag(cs.root, r.key, value, typed)
-			res.tags = res.err == nil
+			if res.err == nil {
+				res.then = configWritten{tags: true}
+			}
 		} else {
 			res.err = cs.setFilter(typed)
 		}

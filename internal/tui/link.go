@@ -41,9 +41,9 @@ const askWait = 15 * time.Second
 const addMachineKey = "alt+n"
 
 // remoteActions are the remote screen's own buttons.
-var remoteActions = []barAction{
-	{label: "new", key: addMachineKey, run: Model.addMachine},
-	{label: "remove", key: "alt+d", run: Model.removeMachine},
+var remoteActions = []paneButton{
+	{label: "new", press: pressOf('n', tea.ModAlt)},
+	{label: "remove", press: pressOf('d', tea.ModAlt)},
 }
 
 // hostItem is one row of the machines, or of the ssh hosts "new" offers.
@@ -269,17 +269,15 @@ func newLinkScreen(th theme.Theme, root string) linkScreen {
 }
 
 // linked is a link the dialog wrote: the project here, and the host's view of
-// the project it points at.
+// the project it points at. It is then a row of the surface.
 type linked struct {
 	project core.Project
 	view    revier.ProjectView
 }
 
-// linkResult is what a press in the dialog leaves for the surface.
-type linkResult struct {
-	err    error   // the footer's
-	closed bool    // Esc on the first step: back to the surface
-	linked *linked // the link the press wrote
+func (l linked) apply(m *Model) tea.Cmd {
+	m.addLink(l)
+	return nil
 }
 
 // openLink is alt+r. The cursor comes back to the list first, so the surface
@@ -295,64 +293,10 @@ func (m Model) openLink() (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// addMachine is the remote screen's "new". With no machine on the list, why
-// it opened nothing stands in the list's place, where it has the room to say
-// the file to fix; the footer keeps its keys.
-func (m Model) addMachine() (tea.Model, tea.Cmd) {
-	err := m.link.openAdd()
-	m.link.noAdd, m.err = nil, err
-	if err != nil && len(m.link.hosts.Items()) == 0 {
-		m.link.noAdd, m.err = err, nil
-	}
-	return m, nil
-}
-
-// removeMachine is the remote screen's "remove".
-func (m Model) removeMachine() (tea.Model, tea.Cmd) {
-	var cmd tea.Cmd
-	cmd, m.err = m.link.remove(m.core, m.projects)
-	return m, cmd
-}
-
 // checked takes a machine's answer to the screen's ask for its version.
 func (m Model) checked(msg checkedMsg) (tea.Model, tea.Cmd) {
 	m.link.checked(msg)
 	return m, nil
-}
-
-// linkKey is every press while the dialog is up, and what it left for the
-// surface: the dialog closed, or a link that is then a row. The bar's keys
-// act where the bar is drawn. With no machine on the list, the keys that move
-// a cursor scroll the text in the rows' place, and each step is read from its
-// top.
-func (m Model) linkKey(msg keyPress) (tea.Model, tea.Cmd) {
-	if m.link.hasBar() {
-		switch {
-		case msg.String() == addMachineKey:
-			return m.addMachine()
-		case key.Matches(msg, m.keys.Delete):
-			return m.removeMachine()
-		}
-	}
-	if m.link.noMachines() {
-		if by, ok := m.keys.move(msg, func(int) int { return m.listPage() }); ok {
-			m.body.SetYOffset(m.body.YOffset() + by)
-			return m, nil
-		}
-	}
-	step := m.link.step
-	res, cmd := m.link.key(m.surface(), msg)
-	if m.link.step != step {
-		m.body.SetYOffset(0)
-	}
-	m.err = res.err
-	switch {
-	case res.closed:
-		m.dialog = dialogNone
-	case res.linked != nil:
-		m.addLink(*res.linked)
-	}
-	return m, cmd
 }
 
 // addLink puts a link just written in as a row, at once, as the next survey
@@ -558,8 +502,8 @@ func (s *linkScreen) drop(c *core.Core, host string) (tea.Cmd, error) {
 // removeKey is every press while a remove asks about a machine: y takes it
 // off the list, and any other key keeps it, so a stray Enter cannot take off
 // a machine a link still names.
-func (s *linkScreen) removeKey(sf surface, msg keyPress) (linkResult, tea.Cmd) {
-	var res linkResult
+func (s *linkScreen) removeKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	var res outcome
 	var cmd tea.Cmd
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
@@ -572,19 +516,57 @@ func (s *linkScreen) removeKey(sf surface, msg keyPress) (linkResult, tea.Cmd) {
 	return res, cmd
 }
 
-// key is every press while the dialog is up. It takes a step at a time: the
-// movement keys walk the rows, Enter takes the step, Esc goes back one, and
-// none of the surface's own keys act under it. On a host's projects what is
-// typed filters them, and Esc clears the query before it goes back, as on the
-// surface.
-func (s *linkScreen) key(sf surface, msg keyPress) (linkResult, tea.Cmd) {
+// addMachine is "new". With no machine on the list, why it opened nothing
+// stands in the list's place, where it has the room to say the file to fix;
+// the footer keeps its keys.
+func (s *linkScreen) addMachine() outcome {
+	err := s.openAdd()
+	s.noAdd = nil
+	if err != nil && len(s.hosts.Items()) == 0 {
+		s.noAdd, err = err, nil
+	}
+	return outcome{err: err}
+}
+
+// key is every press while the dialog is up: it closes, or writes a link that
+// is then a row. The bar's keys act where the bar is drawn. With no machine
+// on the list, the keys that move a cursor scroll the text in the rows'
+// place, and each step is read from its top.
+func (s *linkScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	if s.hasBar() {
+		switch {
+		case msg.String() == addMachineKey:
+			return s.addMachine(), nil
+		case key.Matches(msg, sf.keys.Delete):
+			cmd, err := s.remove(sf.core, sf.projects)
+			return outcome{err: err}, cmd
+		}
+	}
+	if s.noMachines() {
+		if by, ok := sf.keys.move(msg, func(int) int { return sf.page }); ok {
+			return outcome{err: sf.err, scroll: by}, nil
+		}
+	}
+	step := s.step
+	res, cmd := s.stepKey(sf, msg)
+	if s.step != step {
+		res.scroll = -allRows
+	}
+	return res, cmd
+}
+
+// stepKey is a press on the step in view: the movement keys walk the rows,
+// Enter takes the step, Esc goes back one, and none of the surface's own keys
+// act under it. On a host's projects what is typed filters them, and Esc
+// clears the query before it goes back, as on the surface.
+func (s *linkScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	if s.step == linkNaming {
 		return s.nameKey(sf, msg)
 	}
 	if s.removing != "" {
 		return s.removeKey(sf, msg)
 	}
-	var res linkResult
+	var res outcome
 	if by, ok := sf.keys.move(msg, func(int) int { return sf.page }); ok {
 		moveRow(s.list(), by)
 		return res, nil
@@ -597,7 +579,9 @@ func (s *linkScreen) key(sf surface, msg keyPress) (linkResult, tea.Cmd) {
 			s.setFilter("")
 			return res, nil
 		}
-		res.closed = s.back()
+		if s.back() {
+			res.then = goes{}
+		}
 	case key.Matches(msg, sf.keys.Enter):
 		var cmd tea.Cmd
 		switch s.step {
@@ -773,8 +757,8 @@ func linkName(host string, project revier.ProjectName) string {
 // back to the host's projects, and everything else is the field's. The
 // offered name is replaced by the first character typed, as a selected
 // field's is; any other edit keeps it.
-func (s *linkScreen) nameKey(sf surface, msg keyPress) (linkResult, tea.Cmd) {
-	res := linkResult{err: sf.err}
+func (s *linkScreen) nameKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
@@ -822,8 +806,8 @@ func (s *linkScreen) nameValue() revier.ProjectName {
 
 // write is Enter on the name: a link file under it. A name that is taken
 // writes nothing, so no project here is overwritten.
-func (s *linkScreen) write(sf surface) linkResult {
-	res := linkResult{err: sf.err}
+func (s *linkScreen) write(sf surface) outcome {
+	res := outcome{err: sf.err}
 	it, ok := s.remote.SelectedItem().(remoteItem)
 	if !ok {
 		return res
@@ -837,7 +821,7 @@ func (s *linkScreen) write(sf surface) linkResult {
 		return res
 	}
 	s.name.Blur()
-	res.err, res.linked = sf.err, &linked{project: p, view: it.view}
+	res.err, res.then = sf.err, linked{project: p, view: it.view}
 	return res
 }
 

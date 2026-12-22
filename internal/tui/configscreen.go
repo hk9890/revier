@@ -94,16 +94,28 @@ func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScre
 	return configScreen{root: root, ui: cfg.UI, runtime: cfg.Hosts.Runtime, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
 }
 
-// configResult is what a press on the screen leaves for the surface. The
-// screen has written config.toml; the surface takes what the file now holds.
-type configResult struct {
-	err     error                  // the footer's
-	closed  bool                   // Esc on the rows: back to the surface
+// configWritten is a change the screen wrote to config.toml or to tags.md,
+// applied the moment it is written: the surface takes what the file now
+// holds.
+type configWritten struct {
 	theme   *theme.Theme           // [ui] changed: the theme to repaint in
 	actions *[]config.Action       // the actions changed: the ones to bind
 	targets *config.TargetsWritten // the shared targets changed: they, and the projects loaded with them
 	tags    bool                   // tags.md written: the surface reads it again
-	over    bool                   // Up on the first row: the body scrolls a line up, into the problems over it
+}
+
+func (w configWritten) apply(m *Model) tea.Cmd {
+	switch {
+	case w.theme != nil:
+		m.applyTheme(*w.theme)
+	case w.actions != nil:
+		m.setActions(*w.actions)
+	case w.targets != nil:
+		m.setFiles(w.targets.Shared, m.named, w.targets.Projects)
+	case w.tags:
+		m.tagDoc, m.tagDocErr = readTagDoc(m.configRoot)
+	}
+	return nil
 }
 
 // WithRuntimes gives the config screen the runtime hosts it offers and the
@@ -129,33 +141,6 @@ func (m Model) openConfig() (tea.Model, tea.Cmd) {
 	m.body.SetYOffset(0)
 	m.dialog = dialogConfig
 	return m, nil
-}
-
-// configKey is every press on the config screen, and what it left for the
-// surface: a change is applied the moment it is written.
-func (m Model) configKey(msg keyPress) (tea.Model, tea.Cmd) {
-	res, cmd := m.config.key(m.surface(), msg)
-	m.err = res.err
-	m.config.reading = res.over
-	if res.over {
-		m.body.ScrollUp(1)
-	}
-	switch {
-	case res.theme != nil:
-		m.applyTheme(*res.theme)
-	case res.actions != nil:
-		m.setActions(*res.actions)
-	case res.targets != nil:
-		m.setFiles(res.targets.Shared, m.named, res.targets.Projects)
-	case res.closed:
-		m.dialog = dialogNone
-		// The screen took the pane's width; the list gets its own back.
-		m.layout()
-	}
-	if res.tags {
-		m.tagDoc, m.tagDocErr = readTagDoc(m.configRoot)
-	}
-	return m, cmd
 }
 
 // runtimeSwitched takes a probed choice: the core is swapped for one over
@@ -200,8 +185,10 @@ func (cs *configScreen) open() {
 }
 
 // key is every press on the config screen. Left and right change the row's
-// value; Enter does the same, or opens the trigger key for typing.
-func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
+// value; Enter does the same, or opens the trigger key for typing. Up on the
+// first row scrolls the body a line up, into the problems over it.
+func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	cs.reading = false
 	switch {
 	case cs.chord.Focused():
 		return cs.chordKey(sf, msg)
@@ -214,15 +201,15 @@ func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
 		if form.save != nil {
 			return cs.saveTarget(sf, *form.save), cmd
 		}
-		return configResult{err: form.err}, cmd
+		return outcome{err: form.err}, cmd
 	case cs.drop.open && key.Matches(msg, sf.keys.Quit):
-		return configResult{err: sf.err}, tea.Quit
+		return outcome{err: sf.err}, tea.Quit
 	case cs.drop.open && cs.drop.target != nil:
 		return cs.dropTarget(sf, msg), nil
 	case cs.drop.open:
 		return cs.dropAction(sf, msg), nil
 	}
-	var res configResult
+	var res outcome
 	a, onAction := cs.actionRow(sf)
 	t, onTarget := cs.targetRow(sf)
 	tag, onTag := cs.tagRow(sf)
@@ -230,9 +217,11 @@ func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.closed = true
+		// The screen took the pane's width; the list gets its own back.
+		res.then = goes{layout: true}
 	case cs.row == int(rowTheme) && key.Matches(msg, sf.keys.Up):
-		res.over = true
+		cs.reading = true
+		res.scroll = -1
 	case key.Matches(msg, sf.keys.Up):
 		cs.row = max(cs.row-1, 0)
 	case key.Matches(msg, sf.keys.Down):
@@ -272,8 +261,8 @@ func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
 
 // chordKey is a press while the trigger key is typed. Enter writes it, Esc
 // leaves it as it was.
-func (cs *configScreen) chordKey(sf surface, msg keyPress) (configResult, tea.Cmd) {
-	res := configResult{err: sf.err}
+func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
@@ -301,7 +290,7 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (configResult, tea.Cm
 }
 
 // change steps the value of the row under the cursor.
-func (cs *configScreen) change(step int) (configResult, tea.Cmd) {
+func (cs *configScreen) change(step int) (outcome, tea.Cmd) {
 	ui := cs.ui
 	switch configRow(cs.row) {
 	case rowTheme:
@@ -312,23 +301,23 @@ func (cs *configScreen) change(step int) (configResult, tea.Cmd) {
 		return cs.setUI(ui, "glyphs", ui.Glyphs), nil
 	case rowRuntime:
 		cmd, err := cs.switchRuntime(step)
-		return configResult{err: err}, cmd
+		return outcome{err: err}, cmd
 	}
-	return configResult{}, nil
+	return outcome{}, nil
 }
 
 // setUI writes one key of [ui], and hands back the theme the surface is
 // repainted in.
-func (cs *configScreen) setUI(ui config.UI, key, value string) configResult {
+func (cs *configScreen) setUI(ui config.UI, key, value string) outcome {
 	th, err := theme.Lookup(ui.Theme, ui.Glyphs)
 	if err != nil {
-		return configResult{err: err}
+		return outcome{err: err}
 	}
 	if err := cs.set("ui", key, value); err != nil {
-		return configResult{err: err}
+		return outcome{err: err}
 	}
 	cs.ui = ui
-	return configResult{theme: &th}
+	return outcome{then: configWritten{theme: &th}}
 }
 
 // switchRuntime probes the next runtime choice, off the update loop: a probe

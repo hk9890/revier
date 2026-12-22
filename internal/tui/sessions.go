@@ -39,10 +39,10 @@ import (
 const sessionsBarKey = "alt+s"
 
 // sessionActions are the screen's own buttons.
-var sessionActions = []barAction{
-	{label: "save", key: sessionsBarKey, run: Model.nameSession},
-	{label: "pause", key: pauseKey, run: Model.pauseAll},
-	{label: "shut down", key: shutdownBarKey, run: Model.openShutdown},
+var sessionActions = []paneButton{
+	{label: "save", press: pressOf('s', tea.ModAlt)},
+	{label: "pause", press: pressOf('p', tea.ModAlt)},
+	{label: "shut down", press: pressOf('q', tea.ModAlt)},
 }
 
 // saveWait bounds a save: one survey, and one ask of each agent probe.
@@ -167,11 +167,23 @@ func newSessionsScreen(th theme.Theme) sessionsScreen {
 	return sessionsScreen{list: newSessionList(th), name: newSessionNameInput(th)}
 }
 
-// sessionsResult is what a press on the screen leaves for the surface.
-type sessionsResult struct {
-	err    error // the footer's
-	closed bool  // Esc on the sessions: back to the surface
-}
+// asksShutdown is the shut down button: the confirm of every project.
+type asksShutdown struct{}
+
+func (asksShutdown) apply(m *Model) tea.Cmd { return m.becomes(m.openShutdown()) }
+
+// asksPause is the pause confirm of a scope: the pause button's is every
+// agent of this machine.
+type asksPause struct{ scope core.PauseScope }
+
+func (a asksPause) apply(m *Model) tea.Cmd { return m.becomes(m.openPause(a.scope)) }
+
+// asksRestore is Enter on a session: the restore of the one under the cursor,
+// after its confirm while anything is open. from is the screen it is asked
+// from.
+type asksRestore struct{ from dialog }
+
+func (a asksRestore) apply(m *Model) tea.Cmd { return m.becomes(m.restoreHere(a.from)) }
 
 // openSessions is the "sessions" button and alt+s. The cursor comes back to
 // the list first, so the surface the screen stands over is the one it is left
@@ -181,35 +193,6 @@ func (m Model) openSessions() (tea.Model, tea.Cmd) {
 	m.dialog = dialogSessions
 	m.err = m.sessions.open(m.stateRoot, *m.theme, "")
 	return m, nil
-}
-
-// sessionsKey is every press on the screen, and what it left for the surface.
-func (m Model) sessionsKey(msg keyPress) (tea.Model, tea.Cmd) {
-	if !m.sessions.naming && key.Matches(msg, m.keys.Shutdown) {
-		return m.openShutdown()
-	}
-	if !m.sessions.naming && key.Matches(msg, m.keys.Pause) {
-		return m.pauseAll()
-	}
-	if !m.sessions.naming && key.Matches(msg, m.keys.Enter) {
-		return m.restoreHere(dialogSessions)
-	}
-	res, cmd := m.sessions.key(m.surface(), msg)
-	m.err = res.err
-	if res.closed {
-		m.dialog = dialogNone
-	}
-	if m.sessions.saving {
-		cmd = tea.Batch(cmd, m.startSpin())
-	}
-	return m, cmd
-}
-
-// nameSession is the screen's save button.
-func (m Model) nameSession() (tea.Model, tea.Cmd) {
-	var cmd tea.Cmd
-	cmd, m.err = m.sessions.openName()
-	return m, cmd
 }
 
 // saved takes a save's answer, and the footer says the session it made. A
@@ -309,20 +292,37 @@ func (sc *sessionsScreen) load(root string, th theme.Theme, id string) error {
 	return err
 }
 
-// key is every press on the screen but Enter, which is the surface's
-// (restoreHere): up and down walk the sessions, the save key names a new one,
-// and Esc leaves.
-func (sc *sessionsScreen) key(sf surface, msg keyPress) (sessionsResult, tea.Cmd) {
-	if sc.naming {
-		return sc.nameKey(sf, msg)
+// key is every press on the screen: Enter, the pause and the shutdown are
+// asked of the surface, up and down walk the sessions, the save key names a
+// new one, and Esc leaves.
+func (sc *sessionsScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	var res outcome
+	var cmd tea.Cmd
+	switch {
+	case sc.naming:
+		res, cmd = sc.nameKey(sf, msg)
+	case key.Matches(msg, sf.keys.Shutdown):
+		return outcome{err: sf.err, then: asksShutdown{}}, nil
+	case key.Matches(msg, sf.keys.Pause):
+		return outcome{err: sf.err, then: asksPause{}}, nil
+	case key.Matches(msg, sf.keys.Enter):
+		return outcome{err: sf.err, then: asksRestore{from: dialogSessions}}, nil
+	default:
+		res, cmd = sc.listKey(sf, msg)
 	}
-	var res sessionsResult
+	res.spins = sc.saving
+	return res, cmd
+}
+
+// listKey is a press on the sessions that asks nothing of the surface.
+func (sc *sessionsScreen) listKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	var res outcome
 	var cmd tea.Cmd
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.closed = true
+		res.then = goes{}
 	case key.Matches(msg, sf.keys.Up):
 		sc.list.CursorUp()
 	case key.Matches(msg, sf.keys.Down):
@@ -345,8 +345,8 @@ func (sc *sessionsScreen) openName() (tea.Cmd, error) {
 
 // nameKey is every press while the name is typed. Enter saves, Esc goes back
 // to the sessions, and everything else is the field's.
-func (sc *sessionsScreen) nameKey(sf surface, msg keyPress) (sessionsResult, tea.Cmd) {
-	res := sessionsResult{err: sf.err}
+func (sc *sessionsScreen) nameKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit

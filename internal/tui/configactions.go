@@ -95,8 +95,8 @@ func (cs *configScreen) openActionForm(sf surface, i int) tea.Cmd {
 
 // actionFormKey is a press while the form is up. Enter writes the action,
 // Esc leaves it as it was.
-func (cs *configScreen) actionFormKey(sf surface, msg keyPress) (configResult, tea.Cmd) {
-	res := configResult{err: sf.err}
+func (cs *configScreen) actionFormKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
@@ -127,15 +127,15 @@ func (cs *configScreen) moveField(step int) tea.Cmd {
 // saveAction writes the form's action, and hands the actions back to be
 // bound. An action changed that left config.toml is not written, and the
 // form stays.
-func (cs *configScreen) saveAction(sf surface) configResult {
+func (cs *configScreen) saveAction(sf surface) outcome {
 	f := cs.aform
 	i, ok := f.at(sf.actions)
 	if !ok {
-		return configResult{err: fmt.Errorf("action %q is no longer in config.toml as the form read it; Esc and open it again", f.was.Name)}
+		return outcome{err: fmt.Errorf("action %q is no longer in config.toml as the form read it; Esc and open it again", f.was.Name)}
 	}
 	run, err := splitCommand(f.fields[fieldCommand].Value())
 	if err != nil {
-		return configResult{err: err}
+		return outcome{err: err}
 	}
 	act := config.Action{
 		Key:  strings.TrimSpace(f.fields[fieldKey].Value()),
@@ -143,7 +143,7 @@ func (cs *configScreen) saveAction(sf surface) configResult {
 		Run:  run,
 	}
 	if err := checkAction(sf, act, i); err != nil {
-		return configResult{err: err}
+		return outcome{err: err}
 	}
 	actions := slices.Clone(sf.actions)
 	if f.adds {
@@ -154,11 +154,11 @@ func (cs *configScreen) saveAction(sf surface) configResult {
 		actions[i] = act
 	}
 	if err != nil {
-		return configResult{err: err}
+		return outcome{err: err}
 	}
 	cs.aform = actionForm{}
 	cs.row = cs.actionBase(sf) + i
-	return configResult{actions: &actions}
+	return outcome{then: configWritten{actions: &actions}}
 }
 
 // checkAction refuses an action whose name or key is already another's. An
@@ -202,8 +202,8 @@ func checkAction(sf surface, act config.Action, index int) error {
 // any other key but ctrl+c, which quits before it gets here, keeps the
 // action and is not acted on. An action that left config.toml while the
 // question waited is not deleted, nor is the one now in its place.
-func (cs *configScreen) dropAction(sf surface, msg keyPress) configResult {
-	res := configResult{err: sf.err}
+func (cs *configScreen) dropAction(sf surface, msg keyPress) outcome {
+	res := outcome{err: sf.err}
 	act := cs.drop.action
 	cs.drop = dropQuestion{}
 	if msg.String() != "y" {
@@ -219,7 +219,7 @@ func (cs *configScreen) dropAction(sf surface, msg keyPress) configResult {
 		return res
 	}
 	actions := slices.Delete(slices.Clone(sf.actions), i, i+1)
-	res.actions = &actions
+	res.then = configWritten{actions: &actions}
 	return res
 }
 

@@ -261,7 +261,7 @@ type Model struct {
 	tagDocErr error       // why tags.md did not read; nil where it did, or where there is none
 
 	// The screens. Each is a struct of its own (screen.go): the root routes a
-	// press to the one that is up and applies the result it hands back. The
+	// press to the one that is up and applies the outcome it hands back. The
 	// large ones are held by pointer: Model is copied on every message, and
 	// past 64 KB each copy is a heap allocation rather than a copy on the
 	// stack.
@@ -1589,17 +1589,17 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 	}
 	switch m.dialog {
 	case dialogNew:
-		return m.createKey(msg)
+		return m.take(m.create.key(m.surface(), msg))
 	case dialogLink:
-		return m.linkKey(msg)
+		return m.take(m.link.key(m.surface(), msg))
 	case dialogConfig:
-		return m.configKey(msg)
+		return m.take(m.config.key(m.surface(), msg))
 	case dialogProject:
-		return m.projectKey(msg)
+		return m.take(m.proj.key(m.surface(), msg))
 	case dialogHelp:
 		return m.helpScreenKey(msg)
 	case dialogSessions:
-		return m.sessionsKey(msg)
+		return m.take(m.sessions.key(m.surface(), msg))
 	case dialogShutdown:
 		return m.shutdownKey(msg)
 	case dialogPause:
@@ -1609,7 +1609,7 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 	case dialogResume:
 		return m.resumeKey(msg)
 	case dialogLogs:
-		return m.logsKey(msg)
+		return m.take(m.logs.key(m.surface(), msg))
 	case dialogFilter:
 		return m.filterKey(msg)
 	}

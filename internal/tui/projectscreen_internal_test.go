@@ -36,7 +36,7 @@ func TestTheProjectScreenWritesAFieldWithNoRootModel(t *testing.T) {
 
 	ps.key(sf, enter)
 	ps.edit.SetValue("gadget")
-	if res, _ := ps.key(sf, enter); res.err == nil || res.written != nil || !ps.edit.Focused() {
+	if res, _ := ps.key(sf, enter); res.err == nil || res.then != nil || !ps.edit.Focused() {
 		t.Fatalf("result = %+v, want the rename refused and the field still typed in", res)
 	}
 	if _, err := os.Stat(p.File); err != nil {
@@ -48,17 +48,18 @@ func TestTheProjectScreenWritesAFieldWithNoRootModel(t *testing.T) {
 	ps.key(sf, enter)
 	ps.edit.SetValue("/p/elsewhere")
 	res, _ := ps.key(sf, enter)
-	if res.err != nil || res.written == nil {
+	w, ok := res.then.(projectWritten)
+	if res.err != nil || !ok {
 		t.Fatalf("result = %+v, want the project as its file now loads", res)
 	}
-	if got := res.written.Path; got != "/p/elsewhere" {
+	if got := w.project.Path; got != "/p/elsewhere" {
 		t.Errorf("path = %q, want the one typed", got)
 	}
 	if ps.text.Path != "/p/elsewhere" || ps.edit.Focused() {
 		t.Errorf("screen path = %q, typing = %v, want the file as written and the field left", ps.text.Path, ps.edit.Focused())
 	}
 
-	if res, _ := ps.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); !res.closed {
+	if res, _ := ps.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.then != (goes{layout: true}) {
 		t.Errorf("result = %+v, want Esc on the rows to close the screen", res)
 	}
 }
@@ -79,7 +80,7 @@ func TestTheProjectScreenRefusesToRenameAProjectThatIsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if res := ps.rename(sf, "gadget"); res.err == nil || !strings.Contains(res.err.Error(), `"widget"`) || res.written != nil {
+	if res := ps.rename(sf, "gadget"); res.err == nil || !strings.Contains(res.err.Error(), `"widget"`) || res.then != nil {
 		t.Fatalf("result = %+v, want the rename refused, naming widget", res)
 	}
 	if _, err := os.Stat(p.File); err != nil {

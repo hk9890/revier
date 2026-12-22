@@ -68,14 +68,26 @@ func (m Model) buttons() []barAction {
 		// what the surface shows, and its label changes with it.
 		return append([]barAction{m.switchButton()}, barActions...)
 	case m.dialog == dialogSessions && !m.sessions.naming:
-		return sessionActions
+		return screenBar(sessionActions)
 	case m.dialog == dialogLink && m.link.hasBar() && len(m.link.hosts.Items()) == 0:
 		// No machine to remove: "new" alone.
-		return remoteActions[:1]
+		return screenBar(remoteActions[:1])
 	case m.dialog == dialogLink && m.link.hasBar():
-		return remoteActions
+		return screenBar(remoteActions)
 	}
 	return nil
+}
+
+// screenBar is a screen's own buttons as the bar runs them: a click on one is
+// the press of its key.
+func screenBar(buttons []paneButton) []barAction {
+	out := make([]barAction, len(buttons))
+	for i, b := range buttons {
+		out[i] = barAction{label: b.label, key: b.press.String(), run: func(m Model) (tea.Model, tea.Cmd) {
+			return m.key(pressedKey(b.press))
+		}}
+	}
+	return out
 }
 
 // barLead is what stands on the bar before the buttons: the name of the

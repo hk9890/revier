@@ -70,11 +70,6 @@ func (m Model) pauseHere() (tea.Model, tea.Cmd) {
 	return m.openPause(core.PauseScope{Project: v.Project.Name})
 }
 
-// pauseAll is alt+p on the sessions screen: every agent of this machine.
-func (m Model) pauseAll() (tea.Model, tea.Cmd) {
-	return m.openPause(core.PauseScope{})
-}
-
 // agentPause is the scope of one agent row.
 func agentPause(it agentItem) core.PauseScope {
 	return core.PauseScopeOf(it.project.Name, it.agent)
