@@ -207,6 +207,19 @@ func TestAltPOnABusyShutdownOpensThePauseOfTheSameScope(t *testing.T) {
 	}
 }
 
+// A footer too narrow for the pause, the way back and the page keys keeps the
+// way back: the plan's last line says already that more is below.
+func TestANarrowBusyConfirmKeepsTheWayBackInItsFooter(t *testing.T) {
+	m, _ := pauseWorld(t)
+	m = run(press(resize(m, 80, 9), "alt+q"))
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, theme.Default().Glyphs.More+" more") {
+		t.Fatalf("rows = %q, want a plan longer than the screen", body)
+	}
+	if f := footer(m); !strings.Contains(f, "alt+p pause first") || !strings.Contains(f, "esc back") {
+		t.Errorf("footer = %q, want the pause and the way back", f)
+	}
+}
+
 // The busy line counts the agents in the attention colour and offers alt+p
 // in the help colour, as every key hint is.
 func TestTheBusyLineDrawsItsKeyHintInTheHelpColour(t *testing.T) {

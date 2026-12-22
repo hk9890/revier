@@ -280,21 +280,22 @@ func (m Model) offersPause() bool {
 
 // shutHelp is the confirm's footer: its rows' keys, and alt+p while it
 // offers the pause, and the page keys while the body is longer than the
-// screen; with no row to choose, as on its result or with nothing to close,
+// screen. They stand behind esc, so a footer too narrow for all of them drops
+// the page keys and keeps the way back. With no row to choose, as on its result or with nothing to close,
 // only the way back.
 func (m Model) shutHelp() []key.Binding {
-	back := []key.Binding{helpKey("esc", "back"), m.keys.Quit}
 	if m.shut.step != shutConfirm || m.shutRows() == 0 {
-		return back
+		return []key.Binding{helpKey("esc", "back"), m.keys.Quit}
 	}
 	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm")}
 	if m.offersPause() {
 		keys = append(keys, helpKey(pauseKey, "pause first"))
 	}
+	keys = append(keys, helpKey("esc", "back"))
 	if m.bodyScrolls() {
 		keys = append(keys, helpKey("pgup/pgdown", "scroll"))
 	}
-	return append(keys, back...)
+	return append(keys, m.keys.Quit)
 }
 
 // shutToPause is alt+p on a confirm that offers it: the confirm goes, and
