@@ -393,5 +393,6 @@ dialog in its place.
 The dialog stays until you choose, and a later start does not offer the
 session again, unless you chose Not now: then the next start, or the next
 raise of the popup, offers it again, until you restore or save a session,
-start fresh or open anything. See
+start fresh or open anything. A raise while a pause runs shows the pause; the
+next raise after it offers the session. See
 [Save and restore sessions](projects.md#save-and-restore-sessions).
