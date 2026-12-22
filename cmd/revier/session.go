@@ -117,7 +117,8 @@ func namedBefore(stateRoot string, s session.Session) bool {
 
 // cmdSessionRestore opens what a saved session recorded, as core.Restore
 // walks it, and prints a line per recorded target as it is walked. ctrl+c
-// stops it between two targets.
+// ends the survey of a restore by id or name, and stops the walk between two
+// targets.
 func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	fs := flag.NewFlagSet("session restore", flag.ContinueOnError)
 	dry := fs.Bool("dry-run", false, "print what it would open, and open nothing")
@@ -133,18 +134,19 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 		ref = pos[0]
 	}
 	// A session asked for by id or name is found without a survey, so one
-	// that names nothing fails before any host is asked, and the survey asks
-	// only the hosts of its links. Without a ref, the survey saves what a
-	// surface last saw and picks the newest session, so it asks every host.
+	// that names nothing fails before any host is asked, and the restore's own
+	// survey asks only the hosts of its links. Without a ref, a survey tells
+	// what a surface last saw apart from what is open, to pick the session, so
+	// it asks every host, and the restore plans from it.
 	var s session.Session
-	var report core.Report
+	var found *core.Report
 	if ref != "" {
 		if s, err = session.Load(a.stateRoot, ref); err != nil {
 			return err
 		}
-		report = a.core.SurveyToRestore(ctx, a.projects, s)
 	} else {
-		report = a.core.Survey(ctx, a.projects)
+		report := a.core.Survey(ctx, a.projects)
+		found = &report
 	}
 	// After an end with no shutdown, what a surface last saw is saved first,
 	// so a plain restore opens it when it is the newest save. A dry run saves
@@ -152,9 +154,9 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	lastSeen := false
 	switch {
 	case ref == "" && *dry:
-		s, lastSeen, err = usecase.Opens(a.core, a.stateRoot, report)
+		s, lastSeen, err = usecase.Opens(a.core, a.stateRoot, *found)
 	case ref == "":
-		if _, _, _, err = usecase.Recover(a.core, a.stateRoot, report); err == nil {
+		if _, _, _, err = usecase.Recover(a.core, a.stateRoot, *found); err == nil {
 			s, err = session.Load(a.stateRoot, "")
 		}
 	}
@@ -174,6 +176,10 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	}
 
 	if *dry {
+		if found == nil {
+			report := a.core.SurveyToRestore(ctx, a.projects, s)
+			found = &report
+		}
 		// A dry run logs "session restore" with dry_run true, and each step and
 		// its agents through core.LogRestore, as core.Restore's comments
 		// describe. It writes no "session restored" line.
@@ -181,7 +187,7 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 		if !lastSeen {
 			_, _ = fmt.Fprintf(a.out, "revier session restore opens %s\n", sessionLabel(s))
 		}
-		preview := a.core.RestorePreview(s, report, a.projects)
+		preview := a.core.RestorePreview(s, *found, a.projects)
 		for _, r := range preview {
 			core.LogRestore(r)
 		}
@@ -189,40 +195,41 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	}
 	// Each step bounds its own launch and wait. The command's deadline is
 	// one keypress's, and a walk of several cold starts outlasts it; ctrl+c
-	// stops the walk between two steps.
-	walk, stop := interruptible(ctx, nil)
+	// ends the survey, and stops the walk between two steps.
+	walking, stop := interruptible(ctx, nil)
 	defer stop()
-	// A restore is an open, so the shutdown on record ends as it starts, as
-	// in the surface: a restore that opens nothing does not leave the start
-	// dialog to offer it again.
-	usecase.ClearShutDown(a.core)
 	// Each target is named before it opens, so a launch that hangs is the
 	// line left on the screen, and what came of it follows on that line.
-	plan := a.core.RestorePlan(s, report)
 	pw, tw := 0, 0
-	for _, step := range plan {
-		pw, tw = max(pw, len(step.Project)), max(tw, len(step.Target))
+	walk := usecase.StartRestore(usecase.RestoreRequest{
+		Core: a.core, Session: s, Projects: a.projects, Report: found, SurveyWait: commandWait,
+		Planned: func(plan []core.RestoreStep) {
+			for _, step := range plan {
+				pw, tw = max(pw, len(step.Project)), max(tw, len(step.Target))
+			}
+		},
+		Progress: func(p core.Progress) {
+			switch {
+			case p.Phase != core.PhaseLaunch:
+			case !p.Done:
+				_, _ = fmt.Fprintf(a.out, "%-*s  %-*s  ", pw, p.Restored.Project, tw, p.Label)
+			default:
+				_, _ = fmt.Fprintln(a.out, p.Restored.Note())
+			}
+		},
+	})
+	res := walk(walking)
+	if res.Back != nil {
+		_, _ = fmt.Fprintln(a.out, res.Back)
 	}
-	restored, back := a.core.Restore(walk, s, report, a.projects, core.RestoreOpts{Progress: func(p core.Progress) {
-		switch {
-		case p.Phase != core.PhaseLaunch:
-		case !p.Done:
-			_, _ = fmt.Fprintf(a.out, "%-*s  %-*s  ", pw, p.Restored.Project, tw, p.Label)
-		default:
-			_, _ = fmt.Fprintln(a.out, p.Restored.Note())
-		}
-	}})
-	if back != nil {
-		_, _ = fmt.Fprintln(a.out, back)
-	}
-	opened, pending, failed := restored.Counts()
+	opened, pending, failed := res.Restored.Counts()
 	if pending > 0 {
 		_, _ = fmt.Fprintf(a.out, "%s: opened %d, %d not up yet\n", s.ID, opened, pending)
 	} else {
 		_, _ = fmt.Fprintf(a.out, "%s: opened %d\n", s.ID, opened)
 	}
-	if left := len(plan) - len(restored); left > 0 {
-		_, _ = fmt.Fprintf(a.out, "cancelled: %s not reached\n", core.Count(left, "target"))
+	if res.NotReached > 0 {
+		_, _ = fmt.Fprintf(a.out, "cancelled: %s not reached\n", core.Count(res.NotReached, "target"))
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d targets did not open", failed)

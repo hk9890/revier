@@ -425,10 +425,6 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 		}
 	}
 	sc.restoring = it.session.ID
-	// A restore is an open, so the shutdown on record ends as it starts: a
-	// restore that never reaches its first launch does not bring the start
-	// dialog back.
-	app.ClearShutDown(sf.core)
 	projects, s := sf.projects, it.session
 	written := make(chan struct{}, 1)
 	// The surface's ledger, told of each write the restore makes.
@@ -440,28 +436,30 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 	w.curtain = newCurtain(sf.curtain, "restore", nil, nil)
 	sc.walk = w
 	run, argv := w.curtain, sf.curtain
+	// Started here and walked off the terminal: the shutdown on record has
+	// ended before the surface reads the state again, so the start dialog does
+	// not come back over the walk.
+	walk := app.StartRestore(app.RestoreRequest{
+		Core: c, Session: s, Projects: projects, SurveyWait: localHostWait,
+		Planned: func(plan []core.RestoreStep) { run.plan(restoreRows(plan)) },
+		Progress: func(p core.Progress) {
+			run.take(p)
+			progress <- p
+		},
+	})
 	restoring := func() tea.Msg {
 		defer close(written)
 		defer close(progress)
 		defer w.cancel()
 		run.open(c, argv)
-		ctx, cancel := context.WithTimeout(cancelled, localHostWait)
-		report := c.SurveyToRestore(ctx, projects, s)
-		cancel()
-		plan := c.RestorePlan(s, report)
-		run.plan(restoreRows(plan))
-		// No deadline over the whole walk: each step bounds its own.
-		out, back := c.Restore(cancelled, s, report, projects, core.RestoreOpts{Progress: func(p core.Progress) {
-			run.take(p)
-			progress <- p
-		}})
+		res := walk(cancelled)
 		// The return home took the keyboard from the curtain.
 		run.refocus(c)
 		holds := make([]revier.ProjectName, len(s.Projects))
 		for i, p := range s.Projects {
 			holds[i] = p.Name
 		}
-		return restoredMsg{id: s.ID, name: s.Name, current: s.LeftOn(), holds: holds, restored: out, notReached: len(plan) - len(out), back: back}
+		return restoredMsg{id: s.ID, name: s.Name, current: s.LeftOn(), holds: holds, restored: res.Restored, notReached: res.NotReached, back: res.Back}
 	}
 	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run)), nil
 }

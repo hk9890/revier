@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -35,4 +36,16 @@ func desktop(t *testing.T) (*core.Core, *hosttest.FakeRuntime, core.Report, []co
 func surveyed(t *testing.T, c *core.Core, projects []core.Project) core.Report {
 	t.Helper()
 	return c.Survey(context.Background(), projects)
+}
+
+func shutDownOnRecord(c *core.Core) bool { return c.Ledger.State().ShutDown != nil }
+
+// earlierShutdown puts the record of an earlier full shutdown in c's state.
+func earlierShutdown(c *core.Core) state.ShutDown {
+	at := time.Date(2026, 9, 15, 18, 30, 0, 0, time.UTC)
+	c.Ledger.Update(func(st *state.State) bool {
+		st.MarkShutDown(at, "earlier")
+		return true
+	})
+	return *c.Ledger.State().ShutDown
 }

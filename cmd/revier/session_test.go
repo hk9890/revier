@@ -82,6 +82,26 @@ func TestSessionRestoreWithoutRefSkipsAProjectClose(t *testing.T) {
 	}
 }
 
+// A plain restore plans from the survey that found its session, and a restore
+// by name makes its own: each asks a recorded link's host once.
+func TestARestoreAsksTheHostOfALinkOnce(t *testing.T) {
+	for _, args := range [][]string{nil, {"work"}} {
+		a, remote := hostWith(t, "far")
+		a.projects = []core.Project{remoteProject(t)}
+		a.core.Runtime.(*hosttest.FakeRuntime).Add("far", "")
+		if _, _, err := session.Save(a.stateRoot, session.Session{Name: "work", At: time.Now(), Projects: []session.Project{
+			{Name: "far", Targets: []session.Target{{Name: "home"}}},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+
+		output(t, a, func() error { return cmdSessionRestore(context.Background(), a, args) })
+		if len(remote.Asked) != 1 {
+			t.Errorf("restore %v asked the host %d times, want once", args, len(remote.Asked))
+		}
+	}
+}
+
 // With only closes saved, a plain restore opens none of them and says where
 // they are, as an empty store does: no failure.
 func TestSessionRestoreWhenOnlyClosesWereSaved(t *testing.T) {

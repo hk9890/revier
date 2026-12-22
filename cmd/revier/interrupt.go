@@ -13,7 +13,7 @@ import (
 // interrupt: ctrl+c on a shutdown or a restore. The walk reads the cancel
 // between two steps, so the step that runs finishes and the rest is not
 // reached, and a shutdown's wait for what it closed reads it between two
-// listings. The host commands a step runs are in a process group of their
+// listings. The survey a restore makes before its walk ends on it too. The host commands a step runs are in a process group of their
 // own, so the interrupt the terminal sends to revier's group does not end
 // them too.
 //
