@@ -41,7 +41,7 @@ func TestADelOnALinkWhoseHostDidNotAnswerAsksAndSaysWhy(t *testing.T) {
 func TestTheSessionsScreenSaysASaveRunsAndWhatItMade(t *testing.T) {
 	m := onTerminal(t, nil, t.TempDir(), 120, 40)
 	m.dialog, m.sessions.saving = dialogSessions, true
-	if empty := ansi.Strip(m.empty()); !strings.Contains(empty, "saving the projects open now") || strings.Contains(empty, "No saved sessions") {
+	if empty := ansi.Strip(m.sessions.body(m.surface()).text); !strings.Contains(empty, "saving the projects open now") || strings.Contains(empty, "No saved sessions") {
 		t.Errorf("empty list = %q, want the save said", empty)
 	}
 	if !m.anySpins() {

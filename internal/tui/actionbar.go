@@ -58,7 +58,7 @@ const barLine = 0
 const barSeparator = "·"
 
 // buttons are the bar's buttons on the screen in view: the surface's, or the
-// sessions or remote screen's own. Every other screen has none.
+// screen's own, which most screens have none of.
 func (m Model) buttons() []barAction {
 	switch {
 	case m.confirm != "":
@@ -67,15 +67,8 @@ func (m Model) buttons() []barAction {
 		// The switch to the other list leads: it is the one button about
 		// what the surface shows, and its label changes with it.
 		return append([]barAction{m.switchButton()}, barActions...)
-	case m.dialog == dialogSessions && !m.sessions.naming:
-		return screenBar(sessionActions)
-	case m.dialog == dialogLink && m.link.hasBar() && len(m.link.hosts.Items()) == 0:
-		// No machine to remove: "new" alone.
-		return screenBar(remoteActions[:1])
-	case m.dialog == dialogLink && m.link.hasBar():
-		return screenBar(remoteActions)
 	}
-	return nil
+	return screenBar(m.header().buttons)
 }
 
 // screenBar is a screen's own buttons as the bar runs them: a click on one is
@@ -95,11 +88,8 @@ func screenBar(buttons []paneButton) []barAction {
 // shares (barModifier).
 func (m Model) barLead() string {
 	lead := ""
-	switch {
-	case m.dialog == dialogSessions && !m.sessions.naming:
-		lead = " " + m.theme.Header.Render("Sessions") + "  "
-	case m.dialog == dialogLink && m.link.hasBar():
-		lead = " " + m.theme.Header.Render("Remote machines") + "  "
+	if h := m.header(); len(h.buttons) > 0 {
+		lead = " " + m.theme.Header.Render(h.title) + "  "
 	}
 	if modifier := m.barModifier(); modifier != "" {
 		if lead == "" {

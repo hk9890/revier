@@ -101,25 +101,17 @@ const (
 // the wheel moves through. Every other screen stands over the project list
 // with text of its own, and a press must not reach a row nobody can see.
 func (m Model) hasRows() bool {
-	switch m.dialog {
-	case dialogNone:
-		return true
-	case dialogSessions:
-		return !m.sessions.naming
-	case dialogLink:
-		return m.link.list() != nil
-	case dialogLogs:
-		return !m.logs.reading
-	}
-	return false
+	return m.dialog == dialogNone || m.shape().list != nil
 }
 
-// hasPane reports a screen with the detail pane beside it. The help, config,
-// logs, new and filter screens are about no project, and the project screen
-// is the project's own, so they take the whole width: a new project's pane
-// had nothing to show, and the split cut its sentences.
-func (d dialog) hasPane() bool {
-	return d != dialogHelp && d != dialogConfig && d != dialogProject && d != dialogLogs && d != dialogNew && d != dialogFilter
+// hasPane reports a screen with the detail pane beside it. A screen that is
+// about no project, as the help and the filter screens are, takes the whole
+// width.
+func (m Model) hasPane() bool {
+	if s := m.up(); s != nil {
+		return s.shape().pane != nil
+	}
+	return m.dialog != dialogHelp && m.dialog != dialogFilter
 }
 
 // Model is the bubbletea model. Construct it with New.
@@ -1587,19 +1579,12 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 	if key.Matches(msg, m.keys.Logs) && m.dialog != dialogLogs && !m.shut.quitting {
 		return m.openLogs()
 	}
+	if s := m.up(); s != nil {
+		return m.take(s.key(m.surface(), msg))
+	}
 	switch m.dialog {
-	case dialogNew:
-		return m.take(m.create.key(m.surface(), msg))
-	case dialogLink:
-		return m.take(m.link.key(m.surface(), msg))
-	case dialogConfig:
-		return m.take(m.config.key(m.surface(), msg))
-	case dialogProject:
-		return m.take(m.proj.key(m.surface(), msg))
 	case dialogHelp:
 		return m.helpScreenKey(msg)
-	case dialogSessions:
-		return m.take(m.sessions.key(m.surface(), msg))
 	case dialogShutdown:
 		return m.shutdownKey(msg)
 	case dialogPause:
@@ -1608,8 +1593,6 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.restoreKey(msg)
 	case dialogResume:
 		return m.resumeKey(msg)
-	case dialogLogs:
-		return m.take(m.logs.key(m.surface(), msg))
 	case dialogFilter:
 		return m.filterKey(msg)
 	}

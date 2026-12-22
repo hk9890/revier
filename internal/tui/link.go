@@ -675,10 +675,6 @@ func (s *linkScreen) list() *list.Model {
 // body ends inside it.
 func (s *linkScreen) noMachines() bool { return s.step == linkHosts && len(s.hosts.Items()) == 0 }
 
-// oneLine reports a step whose rows are one line each: a machine or an ssh
-// host is its name, and a host's projects are drawn as the projects here.
-func (s *linkScreen) oneLine() bool { return s.step == linkHosts || s.step == linkAdding }
-
 // ask is Enter on a host: the host is asked for its projects, off the
 // terminal, and the answer opens the second step.
 func (s *linkScreen) ask(c *core.Core) tea.Cmd {
@@ -825,6 +821,60 @@ func (s *linkScreen) write(sf surface) outcome {
 	return res
 }
 
+// shape is the rows of the step in view, with the pane beside them. The step
+// that names the link is text.
+func (s *linkScreen) shape() shape {
+	sh := shape{pane: s.detail, list: s.list(), height: 1, still: s.removing != ""}
+	if s.step == linkRemote {
+		// A host's projects are drawn as the projects here.
+		sh.height = projectDelegate{}.Height()
+	}
+	return sh
+}
+
+// header is the step's: the bar on the machines, and the title on every
+// other step and under a remove's question.
+func (s *linkScreen) header(sf surface) header {
+	h := header{title: s.title(), subtitle: s.subtitle(sf.theme), count: s.count()}
+	if s.hasBar() {
+		h.title, h.buttons = "Remote machines", remoteActions
+		if len(s.hosts.Items()) == 0 {
+			// No machine to remove: "new" alone.
+			h.buttons = remoteActions[:1]
+		}
+	}
+	if s.removing != "" {
+		h.asks = s.removePrompt(sf.theme, sf.foot)
+	}
+	return h
+}
+
+// body is the text in the rows' place, and the light on the row under the
+// pointer.
+func (s *linkScreen) body(sf surface) bodyText {
+	if s.step == linkNaming {
+		return bodyText{text: s.nameScreen(sf)}
+	}
+	// The project column is measured against the width the rows are drawn in.
+	s.remote.SetWidth(sf.list)
+	s.light(sf.spun, sf.over.at(hoverRow))
+	text := bodyText{text: s.empty(sf.theme, sf.list)}
+	if s.noMachines() {
+		text.offset, text.more = sf.offset, true
+	}
+	return text
+}
+
+// mouse is the wheel on the machines with none: it scrolls the text in the
+// rows' place.
+func (s *linkScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
+	if s.noMachines() {
+		res.scroll = p.wheel
+	}
+	return res, nil
+}
+
 // title names the step, on the surface's first line, where the machines draw
 // the bar instead.
 func (s *linkScreen) title() string {
@@ -870,16 +920,16 @@ func (s *linkScreen) subtitle(th theme.Theme) string {
 }
 
 // count is what the rule says of the rows under it.
-func (s *linkScreen) count(th theme.Theme) string {
+func (s *linkScreen) count() string {
 	switch {
 	case s.step == linkHosts:
-		return th.NameDim.Render(core.Count(len(s.hosts.Items()), "machine"))
+		return core.Count(len(s.hosts.Items()), "machine")
 	case s.step == linkAdding:
-		return th.NameDim.Render(core.Count(len(s.adding.Items()), "host"))
+		return core.Count(len(s.adding.Items()), "host")
 	case s.step == linkRemote && s.filter != "":
-		return th.NameDim.Render(fmt.Sprintf("%d/%s", len(s.remote.VisibleItems()), core.Count(len(s.remote.Items()), "project")))
+		return fmt.Sprintf("%d/%s", len(s.remote.VisibleItems()), core.Count(len(s.remote.Items()), "project"))
 	case s.step == linkRemote:
-		return th.NameDim.Render(core.Count(len(s.remote.Items()), "project"))
+		return core.Count(len(s.remote.Items()), "project")
 	}
 	return ""
 }
@@ -920,8 +970,9 @@ func (s *linkScreen) removePrompt(th theme.Theme, w int) string {
 // things by them. It offers enter only where Enter acts: an empty list of
 // machines has no row for enter or alt+d, a query that left no project or a
 // project already linked has none to name, and a name the screen refuses is
-// not written. projects are the ones here, which the name is checked against.
-func (s *linkScreen) help(k keyMap, projects []core.Project) []key.Binding {
+// not written.
+func (s *linkScreen) help(sf surface) []key.Binding {
+	k := sf.keys
 	switch {
 	case s.step == linkHosts && len(s.hosts.Items()) == 0:
 		return []key.Binding{helpKey(addMachineKey, "new"), helpKey("esc", "back"), k.Quit}
@@ -935,7 +986,7 @@ func (s *linkScreen) help(k keyMap, projects []core.Project) []key.Binding {
 			return keys
 		}
 		return append([]key.Binding{helpKey("enter", "name the link")}, keys...)
-	case s.nameFault(projects) != nil:
+	case s.nameFault(sf.projects) != nil:
 		return []key.Binding{helpKey("esc", "back"), k.Quit}
 	}
 	return []key.Binding{helpKey("enter", "link"), helpKey("esc", "back"), k.Quit}

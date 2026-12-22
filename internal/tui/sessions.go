@@ -514,7 +514,8 @@ func namedFew(names []string, n int) string {
 
 // help is the footer of the step in view. With no session saved, Enter has
 // nothing to restore.
-func (sc *sessionsScreen) help(k keyMap) []key.Binding {
+func (sc *sessionsScreen) help(sf surface) []key.Binding {
+	k := sf.keys
 	if sc.naming {
 		return []key.Binding{helpKey("enter", "save"), helpKey("esc", "back"), k.Quit}
 	}
@@ -526,6 +527,38 @@ func (sc *sessionsScreen) help(k keyMap) []key.Binding {
 	// folds them behind its burger. The footer names what the last two act
 	// on: every project.
 	return append(keys, helpKey(sessionsBarKey, "save"), helpKey(pauseKey, "pause all"), helpKey(shutdownBarKey, "shut down all"), helpKey("esc", "back"), k.Quit)
+}
+
+// shape is the sessions, or the text of the name step, with the pane beside
+// them.
+func (sc *sessionsScreen) shape() shape {
+	if sc.naming {
+		return shape{pane: sc.detail}
+	}
+	return shape{pane: sc.detail, list: &sc.list, height: 1}
+}
+
+func (sc *sessionsScreen) header(sf surface) header {
+	if sc.naming {
+		return header{title: "Save the projects open now", subtitle: sc.subtitle(sf)}
+	}
+	return header{title: "Sessions", buttons: sessionActions, subtitle: sc.subtitle(sf), count: core.Count(len(sc.list.Items()), "session")}
+}
+
+func (sc *sessionsScreen) body(sf surface) bodyText {
+	switch {
+	case sc.naming:
+		return bodyText{text: sc.nameScreen(sf)}
+	case sc.saving:
+		// A save waits for the linked hosts that hold part of it: until it
+		// answers, the screen says it saves rather than that nothing is saved.
+		return bodyText{text: sayIn(sf.theme.Meta, sf.spun.Glyphs.Working+" saving the projects open now…", sf.list)}
+	}
+	return bodyText{text: sayIn(sf.theme.NameDim, "No saved sessions. "+sessionsBarKey+" saves the projects open now.", sf.list)}
+}
+
+func (sc *sessionsScreen) mouse(sf surface, _ pointing) (outcome, tea.Cmd) {
+	return outcome{err: sf.err}, nil
 }
 
 // subtitle is the line over the rule: where the sessions are, or the name

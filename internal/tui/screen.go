@@ -2,7 +2,10 @@ package tui
 
 import (
 	"context"
+	"strings"
 
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/config"
@@ -16,6 +19,84 @@ import (
 // writes nothing of it: what a press came to goes back as an outcome, and the
 // root model applies it (take). A screen is therefore built and driven with
 // no root model, which is how its tests run it.
+
+// screen is a dialog standing over the surface: a struct of its own that holds
+// its own state. Every method is mandatory, so a dialog that misses one does
+// not compile. What only some dialogs have is a zero field of a returned
+// struct.
+type screen interface {
+	// shape is what the root must know before it can build a surface. It
+	// takes no surface: the widths in one depend on it.
+	shape() shape
+	key(sf surface, msg keyPress) (outcome, tea.Cmd)
+	// mouse is what the pointer did that the root does not do itself (see
+	// pointing).
+	mouse(sf surface, p pointing) (outcome, tea.Cmd)
+	// header is the lines over the body, and the question in the footer. It
+	// is cheap: hit tests ask it too.
+	header(sf surface) header
+	// body is the text in the list's place. The root asks it on every sync,
+	// before it draws the rows, so the link screen sets its row delegate
+	// here. The text is used only where shape has no list, or the list has no
+	// visible row.
+	body(sf surface) bodyText
+	// help is the footer's keys. It is apart from header, because the
+	// new-project screen reads the disk for them.
+	help(sf surface) []key.Binding
+}
+
+type shape struct {
+	pane   func(surface) string      // the pane's text; nil gives the screen the whole width
+	list   *list.Model               // the rows the body is, also while there are none; nil for text
+	height int                       // the lines of one of list's rows
+	opens  bool                      // one click on a row is Enter; otherwise two are
+	at     func(x, line int) hovered // what of a text body a click reaches; line counts from the text's top; nil for nothing
+	still  bool                      // a question names the row under the cursor: the pointer does nothing
+}
+
+type header struct {
+	title    string       // the first line, unstyled
+	buttons  []paneButton // the screen's own bar, which title then leads; a click presses the button's key
+	subtitle string       // the line over the rule, drawn, its leading space included
+	count    string       // what the rule says of the rows, unstyled; empty for none
+	unruled  bool         // no rule under the subtitle: the body's headings have their own
+	asks     string       // a question that waits for its answer, drawn, in the footer's place; no error hides it
+}
+
+type bodyText struct {
+	text   string
+	offset int  // the first line in view: 0, sf.offset, or what followed returns
+	more   bool // the last line says that more is below
+}
+
+// pointing is what the pointer did over a screen: the zero value is a press
+// of a button. A click on what shape.at found comes on the release. The root
+// handles rows itself: the wheel over a visible list, a click and a double
+// click.
+type pointing struct {
+	wheel int     // -1 up, 1 down
+	over  hovered // the click's target
+	twice bool    // the second click of a double click on it
+}
+
+// followed is the first line in view of a text body that keeps line at on the
+// screen, scrolled from offset by the least that does it. room is the lines
+// the body shows.
+func followed(text string, offset, at, room int) int {
+	offset = min(offset, lastOffset(text, room))
+	switch {
+	case at < offset:
+		return at
+	case at >= offset+room:
+		return at + 1 - room
+	}
+	return offset
+}
+
+// lastOffset is the first line in view of a text body scrolled to its end.
+func lastOffset(text string, room int) int {
+	return max(strings.Count(text, "\n")+1-room, 0)
+}
 
 // outcome is what a press left for the surface. take applies the fields in
 // this order.
@@ -95,15 +176,57 @@ type surface struct {
 	tagDocErr  error                            // why tags.md did not read
 	cloning    revier.ProjectName               // Model.cloning, whose folder and file a screen leaves alone (stillCloning)
 	life       context.Context                  // Model.life, which a git or mise that a screen starts ends with
+	over       hovered                          // what the pointer is on
+	foot       int                              // the columns the footer has
+	room       int                              // the lines the body has
+	offset     int                              // the first line of the body in view
+	scrolls    bool                             // the body holds more text than it shows
 }
 
 func (m Model) surface() surface {
+	_, room := m.inner()
 	return surface{
 		theme: *m.theme, spun: m.spun(), keys: m.keys, core: m.core, stateRoot: m.stateRoot, configRoot: m.configRoot,
 		views: m.views, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable,
 		actions: m.actions, shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands,
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
 		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,
-		life: m.life,
+		life: m.life, over: m.over, foot: m.help.Width(), room: room, offset: m.body.YOffset(), scrolls: m.bodyScrolls(),
 	}
+}
+
+// up is the screen that stands over the surface, nil for the surface itself
+// and for a dialog that is not a screen yet.
+func (m Model) up() screen {
+	switch m.dialog {
+	case dialogLink:
+		return m.link
+	case dialogNew:
+		return m.create
+	case dialogConfig:
+		return m.config
+	case dialogProject:
+		return m.proj
+	case dialogSessions:
+		return m.sessions
+	case dialogLogs:
+		return m.logs
+	}
+	return nil
+}
+
+// shape is the shape of the screen in view, the zero one with none.
+func (m Model) shape() shape {
+	if s := m.up(); s != nil {
+		return s.shape()
+	}
+	return shape{}
+}
+
+// header is the header of the screen in view, the zero one with none.
+func (m Model) header() header {
+	if s := m.up(); s != nil {
+		return s.header(m.surface())
+	}
+	return header{}
 }

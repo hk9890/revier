@@ -41,7 +41,7 @@ const widePaneWidth = paneChrome + maxFactsWidth + gridGap + minMirrorWidth
 // up to its cap, and the pane takes the rest.
 func (m Model) paneWidth() int {
 	inner, _ := m.inner()
-	if !m.dialog.hasPane() || inner < minListWidth+minPaneWidth {
+	if !m.hasPane() || inner < minListWidth+minPaneWidth {
 		return 0
 	}
 	list := min(max(inner/2, minListWidth), maxListWidth)
@@ -113,16 +113,11 @@ func (m *Model) syncDetail() {
 	m.detail.SetWidth(cols)
 	m.detail.SetHeight(h)
 	m.detailMore = false
+	if s := m.up(); s != nil {
+		m.detail.SetContent(s.shape().pane(m.surface()))
+		return
+	}
 	switch m.dialog {
-	case dialogNew, dialogConfig, dialogProject:
-		m.detail.SetContent("")
-		return
-	case dialogLink:
-		m.detail.SetContent(m.link.detail(m.surface()))
-		return
-	case dialogSessions:
-		m.detail.SetContent(m.sessions.detail(m.surface()))
-		return
 	case dialogShutdown:
 		m.detail.SetContent(m.shutdownDetail())
 		return

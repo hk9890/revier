@@ -499,7 +499,8 @@ func (ps *projectScreen) dropPrompt(th theme.Theme, w int) string {
 }
 
 // help is the footer on the project screen.
-func (ps *projectScreen) help(k keyMap) []key.Binding {
+func (ps *projectScreen) help(sf surface) []key.Binding {
+	k := sf.keys
 	_, onTarget := ps.targetRow()
 	_, onTag := ps.tagRow()
 	switch {
@@ -528,11 +529,50 @@ func sourceNote(s config.Source) string {
 	return "this project"
 }
 
+// shape is text over the whole width: the screen is the project's own, so no
+// pane stands beside it.
+func (ps *projectScreen) shape() shape { return shape{at: overSetting(ps.rowAt)} }
+
+func (ps *projectScreen) header(sf surface) header {
+	file := ""
+	if p, ok := core.ProjectNamed(sf.projects, ps.name); ok {
+		file = config.ContractHome(p.File)
+	}
+	h := header{
+		title:    "Project " + string(ps.name),
+		subtitle: pathNote(sf.theme, "written to ", file, " as it changes", sf.list-1),
+		unruled:  true,
+	}
+	if ps.dropping {
+		h.asks = ps.dropPrompt(sf.theme, sf.foot)
+	}
+	return h
+}
+
+func (ps *projectScreen) body(sf surface) bodyText {
+	text, at := ps.screen(sf)
+	return bodyText{text: text, offset: followed(text, sf.offset, at, sf.room)}
+}
+
+// mouse is a click on a row: it puts the cursor there, and a second one runs
+// the row as Enter does.
+func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	if p.over.kind != hoverSetting {
+		return outcome{err: sf.err}, nil
+	}
+	ps.row = p.over.index
+	if !p.twice {
+		return outcome{}, nil
+	}
+	sf.err = nil
+	return ps.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
+}
+
 // screen stands in the list's place while the screen is up, and the line the
 // cursor is on, which the body keeps in view.
-func (ps *projectScreen) screen(sf surface, hover int) (string, int) {
+func (ps *projectScreen) screen(sf surface) (string, int) {
 	th := sf.theme
-	w := sf.list
+	w, hover := sf.list, sf.over.at(hoverSetting)
 	var b strings.Builder
 	at := 0
 	ps.lines = map[int]int{}

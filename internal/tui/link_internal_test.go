@@ -125,7 +125,7 @@ func TestTheLinkScreenWalksItsStepsWithNoRootModel(t *testing.T) {
 	if _, err := s.open(sf.core); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.count(th); s.step != linkHosts || got == "" {
+	if got := s.count(); s.step != linkHosts || got == "" {
 		t.Fatalf("step = %v, count = %q, want the machines counted", s.step, got)
 	}
 

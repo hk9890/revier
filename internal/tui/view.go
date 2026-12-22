@@ -14,7 +14,6 @@ import (
 	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
@@ -145,7 +144,7 @@ func (m Model) draw() string {
 	// rule under its subtitle: two rules a line apart read as a box with
 	// nothing in it. The line stays, blank, as the air over the first one.
 	under := m.rule(rule)
-	if m.dialog == dialogConfig || m.dialog == dialogProject || m.dialog == dialogHelp {
+	if m.header().unruled || m.dialog == dialogHelp {
 		under = ""
 	}
 	head := cutLine(m.subtitle(), rule) + "\n" + under
@@ -182,30 +181,21 @@ func (m Model) bodyView() string {
 // of a dialog standing over it. A dialog takes the bar's place rather than a
 // line of its own, because none of the bar's buttons acts while one is up.
 func (m Model) top() string {
-	name := ""
-	switch m.dialog {
-	case dialogLink:
-		if m.link.hasBar() {
+	if m.up() != nil {
+		h := m.header()
+		if len(h.buttons) > 0 {
 			return m.bar()
 		}
-		name = m.link.title()
-	case dialogNew:
-		name = "Add a project on this machine"
-	case dialogConfig:
-		name = "Configuration"
-	case dialogProject:
-		name = "Project " + string(m.proj.name)
+		return " " + m.theme.Header.Render(h.title)
+	}
+	name := ""
+	switch m.dialog {
 	case dialogHelp:
 		name = "Help"
 	case dialogPause:
 		name = "Pause"
 	case dialogRestore:
 		name = "Restore"
-	case dialogSessions:
-		if !m.sessions.naming {
-			return m.bar()
-		}
-		name = "Save the projects open now"
 	case dialogShutdown:
 		name = "Shutdown"
 		if m.shut.one {
@@ -216,8 +206,6 @@ func (m Model) top() string {
 		if m.resume.unclean {
 			name = "revier ended unexpectedly"
 		}
-	case dialogLogs:
-		name = "Logs"
 	case dialogFilter:
 		name = "Filter the projects by their tags"
 	default:
@@ -293,23 +281,12 @@ func (m Model) ruleRun(n int, left, right statusResult) string {
 // subtitle is the line over the rule: the query, where typing filters, or
 // what the dialog's rows are.
 func (m Model) subtitle() string {
+	if m.up() != nil {
+		return m.header().subtitle
+	}
 	switch m.dialog {
-	case dialogLink:
-		return m.link.subtitle(*m.theme)
-	case dialogNew:
-		return " " + inputView(m.create.path)
-	case dialogConfig:
-		return pathNote(*m.theme, "written to ", config.ContractHome(config.File(m.configRoot)), " as it changes", m.listWidth()-1)
-	case dialogProject:
-		file := ""
-		if p, ok := m.project(m.proj.name); ok {
-			file = config.ContractHome(p.File)
-		}
-		return pathNote(*m.theme, "written to ", file, " as it changes", m.listWidth()-1)
 	case dialogHelp:
 		return " " + m.theme.Meta.Render("every key revier answers to")
-	case dialogSessions:
-		return m.sessions.subtitle(m.surface())
 	case dialogShutdown:
 		return " " + m.theme.Meta.Render(m.shutdownTitle())
 	case dialogPause:
@@ -318,8 +295,6 @@ func (m Model) subtitle() string {
 		return " " + m.theme.Meta.Render(m.restoreQuestion())
 	case dialogResume:
 		return " " + m.theme.Meta.Render(m.resumeTitle())
-	case dialogLogs:
-		return m.logs.subtitle(m.surface())
 	case dialogFilter:
 		return " " + inputView(m.fscreen.input())
 	}
@@ -418,17 +393,16 @@ func pad0(head string) string {
 // no query was always all of them, and read as a ratio to work out.
 func (m Model) ruleCount() string {
 	th := *m.theme
+	if m.up() != nil {
+		if count := m.header().count; count != "" {
+			return th.NameDim.Render(count)
+		}
+		return ""
+	}
 	switch {
-	case m.dialog == dialogLink:
-		return m.link.count(th)
-	case m.dialog == dialogSessions && !m.sessions.naming:
-		return th.NameDim.Render(core.Count(len(m.sessions.list.Items()), "session"))
-	case m.dialog == dialogLogs:
-		return th.NameDim.Render(m.logs.count())
 	case m.dialog == dialogFilter:
 		return th.NameDim.Render(m.filterCount())
-	case m.dialog == dialogNew, m.dialog == dialogConfig, m.dialog == dialogProject, m.dialog == dialogHelp, m.dialog == dialogSessions, m.dialog == dialogShutdown,
-		m.dialog == dialogResume, m.dialog == dialogPause, m.dialog == dialogRestore:
+	case m.dialog == dialogHelp, m.dialog == dialogShutdown, m.dialog == dialogResume, m.dialog == dialogPause, m.dialog == dialogRestore:
 		return ""
 	case !m.ready():
 		return th.NameDim.Render("surveying")
@@ -513,18 +487,6 @@ func (m Model) empty() string {
 	th := *m.theme
 	say := func(s lipgloss.Style, text string) string { return sayIn(s, text, m.listWidth()) }
 	switch {
-	case m.dialog == dialogSessions && m.sessions.saving:
-		// A save waits for the linked hosts that hold part of it: until it
-		// answers, the screen says it saves rather than that nothing is saved.
-		return say(th.Meta, m.spun().Glyphs.Working+" saving the projects open now…")
-	case m.dialog == dialogSessions:
-		return say(th.NameDim, "No saved sessions. "+sessionsBarKey+" saves the projects open now.")
-	case m.dialog == dialogLogs:
-		return say(th.NameDim, fmt.Sprintf("Nothing went wrong on this machine in the last %d days.", logging.Keep))
-	case m.dialog == dialogLink && m.link.empty(th, m.listWidth()) != "":
-		return m.link.empty(th, m.listWidth())
-	case m.dialog != dialogNone:
-		return ""
 	case m.agents.shown && m.agents.filter != "":
 		return say(th.NameDim, fmt.Sprintf("No agent matches %q.", m.agents.filter))
 	case m.agents.shown && !m.tagFilter.Empty():
@@ -581,14 +543,6 @@ func (m Model) hint() bool {
 	return m.dialog == dialogNone && !m.agents.shown && (len(m.projects) == 0 || m.onlyAssistant())
 }
 
-// scrolled reports text in the rows' place that the reader scrolls: the
-// hint where to add a project, and the machines screen with no machine. A
-// short terminal's body ends inside it, so the keys that move a cursor and
-// the wheel scroll it.
-func (m Model) scrolled() bool {
-	return m.hint() || m.dialog == dialogLink && m.link.noMachines()
-}
-
 // onlyAssistant reports the built-in the one project there is.
 func (m Model) onlyAssistant() bool {
 	return len(m.projects) == 1 && m.isAssistant(m.projects[0].Name)
@@ -604,13 +558,11 @@ func (m Model) footerPrompt() (string, bool) {
 		return m.theme.Meta.Render(" " + m.shut.walk.line("", m.help.Width()-1)), true
 	case m.confirm != "":
 		return m.deletePrompt(), true
-	case m.dialog == dialogConfig && m.config.drop.open:
-		return m.config.dropPrompt(m.surface(), m.help.Width()), true
-	case m.dialog == dialogProject && m.proj.dropping:
-		return m.proj.dropPrompt(*m.theme, m.help.Width()), true
-	case m.dialog == dialogLink && m.link.removing != "":
-		return m.link.removePrompt(*m.theme, m.help.Width()), true
-	case m.link.asking != "":
+	}
+	if asks := m.header().asks; asks != "" {
+		return asks, true
+	}
+	if m.link.asking != "" {
 		return m.link.askingLine(*m.theme), true
 	}
 	return "", false
@@ -701,23 +653,8 @@ func (m Model) footer() string {
 		}
 		return m.theme.NameDim.Render(fmt.Sprintf(" Copied %d %s.", m.copied, unit))
 	}
-	if m.dialog == dialogConfig {
-		return " " + m.keyLine(m.keys.helpForConfig(m.config.helpKind(m.surface())))
-	}
-	if m.dialog == dialogProject {
-		return " " + m.keyLine(m.proj.help(m.keys))
-	}
-	if m.dialog == dialogNew {
-		return " " + m.keyLine(m.create.help(m.keys, m.projects))
-	}
-	if m.dialog == dialogLink {
-		return " " + m.keyLine(m.link.help(m.keys, m.projects))
-	}
-	if m.dialog == dialogSessions {
-		return " " + m.keyLine(m.sessions.help(m.keys))
-	}
-	if m.dialog == dialogLogs {
-		return " " + m.keyLine(m.logs.help(m.keys, m.bodyScrolls()))
+	if s := m.up(); s != nil {
+		return " " + m.keyLine(s.help(m.surface()))
 	}
 	if m.dialog == dialogFilter {
 		return " " + m.keyLine(m.filterHelp())

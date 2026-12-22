@@ -275,6 +275,37 @@ func (sc *logsScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	return res, nil
 }
 
+// shape is the lines, each of which opens at one click, or the text of the
+// one read in full. The log is about no project, so no pane stands beside it.
+func (sc *logsScreen) shape() shape {
+	if sc.reading {
+		return shape{}
+	}
+	return shape{list: &sc.list, height: 1, opens: true}
+}
+
+func (sc *logsScreen) header(sf surface) header {
+	return header{title: "Logs", subtitle: sc.subtitle(sf), count: sc.count()}
+}
+
+// body is a line read in full, whose offset is the reader's: a survey
+// arriving under it must not move it.
+func (sc *logsScreen) body(sf surface) bodyText {
+	if sc.reading {
+		return bodyText{text: sc.full(sf), offset: sf.offset}
+	}
+	return bodyText{text: sayIn(sf.theme.NameDim, fmt.Sprintf("Nothing went wrong on this machine in the last %d days.", logging.Keep), sf.list)}
+}
+
+// mouse is the wheel over a line read in full, which scrolls it.
+func (sc *logsScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
+	if sc.reading {
+		res.scroll = p.wheel
+	}
+	return res, nil
+}
+
 // full is the line under the cursor, every field of it as it was written,
 // in the order it was written, with a path under the home as ~.
 func (sc *logsScreen) full(sf surface) string {
@@ -308,10 +339,11 @@ func (sc *logsScreen) full(sf surface) string {
 
 // help is the footer of the screen. An empty screen has no line to move to
 // or open, and a line read in full that fits has nothing to scroll.
-func (sc *logsScreen) help(k keyMap, scrolls bool) []key.Binding {
+func (sc *logsScreen) help(sf surface) []key.Binding {
+	k := sf.keys
 	if sc.reading {
 		keys := []key.Binding{helpKey("esc", "back"), helpKey(logsKey, "close"), k.Quit}
-		if scrolls {
+		if sf.scrolls {
 			keys = append([]key.Binding{helpKey("↑↓", "scroll")}, keys...)
 		}
 		return keys

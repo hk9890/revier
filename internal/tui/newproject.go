@@ -558,7 +558,8 @@ func isCloneURL(s string) bool {
 
 // help is the footer of the step the screen is at. It offers enter only
 // where Enter acts: a field the screen refuses has no enter.
-func (s *createScreen) help(k keyMap, projects []core.Project) []key.Binding {
+func (s *createScreen) help(sf surface) []key.Binding {
+	k := sf.keys
 	back := helpKey("esc", "back")
 	typed := s.typed()
 	switch {
@@ -570,11 +571,11 @@ func (s *createScreen) help(k keyMap, projects []core.Project) []key.Binding {
 		return []key.Binding{helpKey("enter", "add the project"), helpKey("↑↓", "choose"), back, k.Quit}
 	case isFullPath(typed):
 		keys := []key.Binding{helpKey("tab", "complete"), helpKey("↑↓", "choose"), back, k.Quit}
-		if s.pathFault(projects) != nil {
+		if s.pathFault(sf.projects) != nil {
 			return keys
 		}
 		return append([]key.Binding{helpKey("enter", "add the project")}, keys...)
-	case typed == "" || s.nameFault(projects) != nil:
+	case typed == "" || s.nameFault(sf.projects) != nil:
 		return []key.Binding{back, k.Quit}
 	}
 	return []key.Binding{helpKey("enter", "choose its folder"), back, k.Quit}
@@ -588,6 +589,33 @@ func (s *createScreen) pathFault(projects []core.Project) error {
 		return fmt.Errorf("%s is not a full path", s.fieldPath())
 	}
 	return config.CanCreate(projects, config.NameFor(dir), dir)
+}
+
+// shape is text over the whole width: a new project's pane had nothing to
+// show, and the split cut the screen's sentences.
+func (s *createScreen) shape() shape { return shape{} }
+
+func (s *createScreen) header(surface) header {
+	return header{title: "Add a project on this machine", subtitle: " " + inputView(s.path)}
+}
+
+// body keeps the chosen row in view, from the top of the step. With no row
+// chosen the offset is the reader's.
+func (s *createScreen) body(sf surface) bodyText {
+	text, at := s.screen(sf)
+	if at < 0 {
+		return bodyText{text: text, offset: sf.offset}
+	}
+	return bodyText{text: text, offset: followed(text, 0, at, sf.room)}
+}
+
+// mouse is the wheel on a step with no row to choose, which scrolls it.
+func (s *createScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
+	if !s.choosing() {
+		res.scroll = p.wheel
+	}
+	return res, nil
 }
 
 // screen is what stands in the list's place while the screen is up: what the

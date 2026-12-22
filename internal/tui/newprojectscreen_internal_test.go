@@ -71,7 +71,7 @@ func TestEnterOnTheFolderListClonesAtOnce(t *testing.T) {
 	s.open()
 	s.path.SetValue(url)
 	s.key(sf, enter)
-	if help := s.help(sf.keys, nil); len(help) == 0 || help[0].Help().Desc != "add the project" {
+	if help := s.help(sf); len(help) == 0 || help[0].Help().Desc != "add the project" {
 		t.Errorf("footer = %+v, want Enter to add the project", help)
 	}
 	s.rows, s.row = []string{parent}, 0

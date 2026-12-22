@@ -453,18 +453,73 @@ func cycle(values []string, current string, step int) string {
 // configLabelWidth is the column the values start in.
 const configLabelWidth = 14
 
+// shape is text over the whole width: the screen is about no project.
+func (cs *configScreen) shape() shape { return shape{at: overSetting(cs.rowAt)} }
+
+// overSetting is what the pointer is over on a settings screen: the row drawn
+// on the line, where rowAt has one that takes a click.
+func overSetting(rowAt func(line int) (int, bool)) func(x, line int) hovered {
+	return func(_, line int) hovered {
+		row, ok := rowAt(line)
+		if !ok {
+			return hovered{}
+		}
+		return hovered{kind: hoverSetting, index: row}
+	}
+}
+
+func (cs *configScreen) header(sf surface) header {
+	h := header{
+		title:    "Configuration",
+		subtitle: pathNote(sf.theme, "written to ", config.ContractHome(config.File(sf.configRoot)), " as it changes", sf.list-1),
+		unruled:  true,
+	}
+	if cs.drop.open {
+		h.asks = cs.dropPrompt(sf, sf.foot)
+	}
+	return h
+}
+
+func (cs *configScreen) body(sf surface) bodyText {
+	text, top, at := cs.screen(sf)
+	return bodyText{text: text, offset: cs.offset(sf, text, top, at)}
+}
+
+// mouse is the wheel and a click on a row. The wheel scrolls the body past
+// the cursor, which stays: the problems over the first row are read so on a
+// short terminal, and the next key or click brings the cursor's row back. A
+// click puts the cursor on its row, and a second one runs it as Enter does.
+func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	if p.wheel != 0 {
+		cs.reading = true
+		return outcome{err: sf.err, scroll: p.wheel}, nil
+	}
+	if p.over.kind != hoverSetting {
+		return outcome{err: sf.err}, nil
+	}
+	cs.row, cs.reading = p.over.index, false
+	if !p.twice {
+		return outcome{}, nil
+	}
+	sf.err = nil
+	return cs.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
+}
+
+func (cs *configScreen) help(sf surface) []key.Binding {
+	return sf.keys.helpForConfig(cs.helpKind(sf))
+}
+
 // screen stands in the list's place while the screen is up, and the lines
-// the body keeps in view, from top to at, the line the cursor is on. hover is
-// the row under the pointer, -1 for none.
+// the body keeps in view, from top to at, the line the cursor is on.
 //
 // The lines kept are more than the cursor's where the cursor alone would
 // leave something out of reach: a section's first row keeps its heading, and
 // a form just opened keeps all of its lines. The problems over the first row
 // are reached by Up on it and by the wheel, not kept: on a short terminal
 // they would push the cursor out of view.
-func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int) {
+func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	th := sf.theme
-	w := sf.list
+	w, hover := sf.list, sf.over.at(hoverSetting)
 	var b strings.Builder
 	cs.lines = map[int]int{}
 	cs.headings = map[int]bool{}
@@ -582,32 +637,33 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 	return b.String(), top, at
 }
 
-// scrollConfig keeps the config screen's lines top to at in view, at the
-// least scroll that does it. Lines more than the body holds show from top.
+// offset is the first line in view of text, the screen as drawn, that keeps
+// the lines top to at in view, at the least scroll that does it. Lines more than the body holds show from top.
 // A heading left alone on the last line, its rows under the screen, reads
 // as an empty section, so the body scrolls on a line to show its first row
 // when that keeps top in view.
-func (m *Model) scrollConfig(top, at int) {
-	if m.config.reading {
-		return
+func (cs *configScreen) offset(sf surface, text string, top, at int) int {
+	if cs.reading {
+		return sf.offset
 	}
-	offset, h := m.body.YOffset(), m.body.Height()
+	h, last := sf.room, lastOffset(text, sf.room)
+	offset := min(sf.offset, last)
 	switch {
 	case at-top+1 > h, top < offset:
 		offset = top
 	case at >= offset+h:
 		offset = at + 1 - h
 	}
-	if m.config.headings[offset+h-1] && top > offset {
+	if cs.headings[offset+h-1] && top > offset {
 		offset++
 	}
 	// A heading's blank line on the first line stands under the subtitle's
 	// own: two empty lines of a short body. The heading takes its place when
 	// that keeps top in view.
-	if m.config.headings[offset+1] && top > offset && offset+h < m.body.TotalLineCount() {
+	if cs.headings[offset+1] && top > offset && offset < last {
 		offset++
 	}
-	m.body.SetYOffset(offset)
+	return offset
 }
 
 // rowAt is the row drawn on a body line. A form, a value being typed and a

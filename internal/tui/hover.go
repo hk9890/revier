@@ -41,6 +41,14 @@ func (h hovered) is(k hoverKind, index int) bool {
 	return h.kind == k && h.index == index
 }
 
+// at is the index of what the pointer is on where that is of kind k, else -1.
+func (h hovered) at(k hoverKind) int {
+	if h.kind != k {
+		return -1
+	}
+	return h.index
+}
+
 // hoverAt is what a terminal cell is over. The bar is asked first: it is the
 // one thing above the rows, and a button is small.
 func (m Model) hoverAt(x, y int) hovered {
@@ -60,11 +68,10 @@ func (m Model) hoverAt(x, y int) hovered {
 		}
 		return hovered{}
 	}
-	if m.dialog == dialogConfig || m.dialog == dialogProject {
+	if at := m.shape().at; at != nil {
 		if line, ok := m.bodyLine(y); ok {
-			if i, ok := m.settingAt(line + m.body.YOffset()); ok {
-				return hovered{kind: hoverSetting, index: i}
-			}
+			_, mc := m.margins()
+			return at(x-mc, line+m.body.YOffset())
 		}
 		return hovered{}
 	}

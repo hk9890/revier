@@ -38,8 +38,8 @@ func shown(t *testing.T, m curtainModel, s *curtain.Server, st curtain.State) cu
 	return next.(curtainModel)
 }
 
-// screen is the curtain's text, without its colours and margins.
-func screen(m curtainModel) string {
+// curtainText is the curtain's text, without its colours and margins.
+func curtainText(m curtainModel) string {
 	var out []string
 	for _, l := range strings.Split(ansi.Strip(m.View().Content), "\n") {
 		if l = strings.TrimSpace(l); l != "" {
@@ -107,7 +107,7 @@ func ended() curtain.State {
 // says what runs now.
 func TestTheMainCurtainListsTheStepsByProject(t *testing.T) {
 	m, s := curtainOn(t, true)
-	got := screen(shown(t, m, s, halfway))
+	got := curtainText(shown(t, m, s, halfway))
 	for _, want := range []string{"Restoring your session", "2 / 5", "alpha", "bravo", "charlie", "opening 3 of 5: editor …", "Cancel", "ctrl+c cancel · esc hide · tab layout"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("screen lacks %q:\n%s", want, got)
@@ -132,7 +132,7 @@ func TestTheCurtainDrawsNothingBeforeItsSizeAndState(t *testing.T) {
 		}
 	}
 	m, s := curtainOn(t, true)
-	if got := screen(shown(t, m, s, shutdown)); !strings.HasPrefix(got, "Shutting down") {
+	if got := curtainText(shown(t, m, s, shutdown)); !strings.HasPrefix(got, "Shutting down") {
 		t.Errorf("the first frame of a shutdown:\n%s", got)
 	}
 }
@@ -143,13 +143,13 @@ func TestTabTurnsTheMainCurtainCompact(t *testing.T) {
 	m, s := curtainOn(t, true)
 	m = shown(t, m, s, halfway)
 	m, _ = keyed(m, tab)
-	got := screen(m)
+	got := curtainText(m)
 	if strings.Contains(got, "charlie") || !strings.Contains(got, "opening 3 of 5: editor …") {
 		t.Errorf("compact screen = \n%s\nwant what runs and no project list", got)
 	}
 	m, _ = keyed(m, tab)
-	if !strings.Contains(screen(m), "charlie") {
-		t.Errorf("a second tab left the list off:\n%s", screen(m))
+	if !strings.Contains(curtainText(m), "charlie") {
+		t.Errorf("a second tab left the list off:\n%s", curtainText(m))
 	}
 	m = shown(t, m, s, ended())
 	if m, cmd := keyed(m, tab); m.compact || cmd != nil {
@@ -166,7 +166,7 @@ func TestCtrlCCancelsThenQuits(t *testing.T) {
 	if got := sent(t, s, cmd); got != curtain.Cancel {
 		t.Errorf("first ctrl+c sent %q, want cancel", got)
 	}
-	got := screen(m)
+	got := curtainText(m)
 	for _, want := range []string{"Restoring your session · cancelling", "Cancelling…", "stops after the step that runs · ctrl+c again quits now"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("screen lacks %q:\n%s", want, got)
@@ -185,7 +185,7 @@ func TestACancelTheSurfaceSaysShows(t *testing.T) {
 	st := halfway
 	st.Cancelling = true
 	m = shown(t, m, s, st)
-	if got := screen(m); !strings.Contains(got, "cancelling") {
+	if got := curtainText(m); !strings.Contains(got, "cancelling") {
 		t.Errorf("screen = \n%s\nwant it cancelling", got)
 	}
 	_, cmd := keyed(m, ctrlC)
@@ -209,8 +209,8 @@ func TestAClickOnCancelCancels(t *testing.T) {
 	if got := sent(t, s, cmd); got != curtain.Cancel {
 		t.Errorf("click sent %q, want cancel", got)
 	}
-	if !strings.Contains(screen(next.(curtainModel)), "Cancelling…") {
-		t.Errorf("screen after the click:\n%s", screen(next.(curtainModel)))
+	if !strings.Contains(curtainText(next.(curtainModel)), "Cancelling…") {
+		t.Errorf("screen after the click:\n%s", curtainText(next.(curtainModel)))
 	}
 }
 
@@ -230,7 +230,7 @@ func TestEscHidesTheCurtain(t *testing.T) {
 func TestAFailedWalkShowsTheSummaryAndClose(t *testing.T) {
 	m, s := curtainOn(t, true)
 	m = shown(t, m, s, ended())
-	got := screen(m)
+	got := curtainText(m)
 	for _, want := range []string{"Restore finished with problems", "3 opened · 1 failed · 1 not reached", "bravo editor: the window did not appear", "charlie home: not reached", "Close", "enter or esc close"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("screen lacks %q:\n%s", want, got)
@@ -255,7 +255,7 @@ func TestASuccessShowsTheDoneTitleAlone(t *testing.T) {
 	st.N, st.Rows = 5, nil
 	st.End = &curtain.End{OK: true, Title: "Restore done", Summary: "5 opened"}
 	m = shown(t, m, s, st)
-	got := screen(m)
+	got := curtainText(m)
 	if !strings.Contains(got, "Restore done") || strings.Contains(got, "Cancel") || strings.Contains(got, "Close") {
 		t.Errorf("screen = \n%s\nwant the done title and no button", got)
 	}
@@ -270,7 +270,7 @@ func TestASuccessShowsTheDoneTitleAlone(t *testing.T) {
 // reader to the main monitor.
 func TestASecondaryCurtainShowsTheBarAlone(t *testing.T) {
 	m, s := curtainOn(t, false)
-	got := screen(shown(t, m, s, halfway))
+	got := curtainText(shown(t, m, s, halfway))
 	if !strings.Contains(got, "Restoring your session") || !strings.Contains(got, "2 / 5") || !strings.Contains(got, "details on the main monitor") {
 		t.Errorf("screen = \n%s\nwant the title, the bar and the pointer to the main monitor", got)
 	}
@@ -443,7 +443,7 @@ func TestAWideRowIsCentred(t *testing.T) {
 // Before the first report no line says what runs.
 func TestNoReportDrawsNoSpinner(t *testing.T) {
 	m, s := curtainOn(t, true)
-	if got := screen(shown(t, m, s, curtain.State{Mode: "restore"})); strings.Contains(got, "…") {
+	if got := curtainText(shown(t, m, s, curtain.State{Mode: "restore"})); strings.Contains(got, "…") {
 		t.Errorf("the screen says something runs:\n%s", got)
 	}
 }
@@ -454,7 +454,7 @@ func TestTheSummaryShowsALongNoteWhole(t *testing.T) {
 	st := ended()
 	st.Rows[3].Note = strings.Repeat("why ", 26) + "end"
 	m = shown(t, m, s, st)
-	if got := screen(m); !strings.Contains(got, st.Rows[3].Note) {
+	if got := curtainText(m); !strings.Contains(got, st.Rows[3].Note) {
 		t.Errorf("the summary cuts a note that fits:\n%s", got)
 	}
 }
@@ -475,7 +475,7 @@ func TestLongReasonsHideNoOtherStep(t *testing.T) {
 	if n := strings.Count(m.View().Content, "\n"); n > 24 {
 		t.Errorf("the screen has %d lines, the monitor 24", n)
 	}
-	got := screen(m)
+	got := curtainText(m)
 	for _, want := range []string{"p00 home", "p01 home", "enter or esc close", fmt.Sprintf("+%d more", 20-strings.Count(got, " home: "))} {
 		if !strings.Contains(got, want) {
 			t.Errorf("screen lacks %q:\n%s", want, got)
@@ -538,7 +538,7 @@ func TestALongWalkFitsTheMonitor(t *testing.T) {
 			if n := strings.Count(m.View().Content, "\n"); n > 16 {
 				t.Errorf("the screen has %d lines, the monitor 16", n)
 			}
-			got := screen(m)
+			got := curtainText(m)
 			for _, want := range tc.want {
 				if !strings.Contains(got, want) {
 					t.Errorf("screen lacks %q:\n%s", want, got)
@@ -567,7 +567,7 @@ func TestANoteOfSeveralLinesKeepsTheButtonInPlace(t *testing.T) {
 		m, s := curtainOn(t, true)
 		m.compact = compact
 		m = shown(t, m, s, st)
-		if got := screen(m); !strings.Contains(got, "bravo editor: the window did not appear\nthe tab did not open") {
+		if got := curtainText(m); !strings.Contains(got, "bravo editor: the window did not appear\nthe tab did not open") {
 			t.Errorf("compact=%v: screen lacks the note:\n%s", compact, got)
 		}
 		buttonDrawnAt(t, m, "Close")
@@ -582,7 +582,7 @@ func TestASummaryOfSeveralLinesKeepsTheButtonInPlace(t *testing.T) {
 	for _, main := range []bool{true, false} {
 		m, s := curtainOn(t, main)
 		m = shown(t, m, s, st)
-		if got := screen(m); !strings.Contains(got, st.End.Summary) {
+		if got := curtainText(m); !strings.Contains(got, st.End.Summary) {
 			t.Errorf("main=%v: screen lacks the summary:\n%s", main, got)
 		}
 		if main {
@@ -603,7 +603,7 @@ func TestTheSummaryNamesEachProblem(t *testing.T) {
 		{Project: "bravo", Label: "diff", State: curtain.RowFailed, Note: "the tab did not open"},
 	}
 	m = shown(t, m, s, st)
-	got, at := screen(m), -1
+	got, at := curtainText(m), -1
 	for _, want := range []string{"bravo editor: the window did not appear", "bravo diff: the tab did not open", "bravo home: still open"} {
 		i := strings.Index(got, want)
 		if i <= at {
@@ -626,7 +626,7 @@ func TestTextFromOutsideIsDrawnPlain(t *testing.T) {
 		st.Rows = []curtain.Row{{Project: "bra\nvo", Label: "a \x1b[31mwindow\x1b[0m\n title", State: curtain.RowFailed, Note: "\x1b[31mfatal\x1b[0m\tboom"}}
 		st.End = end
 		m = shown(t, m, s, st)
-		got, button := screen(m), "Cancel"
+		got, button := curtainText(m), "Cancel"
 		want := []string{"closing 1 of 1: a window title …"}
 		if end != nil {
 			want, button = []string{"bravo a window title: fatal    boom"}, "Close"
@@ -654,8 +654,8 @@ func TestTextWiderThanTheMonitorIsWrapped(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"note-end", "summary-end"} {
-		if !strings.Contains(screen(m), want) {
-			t.Errorf("the screen lacks %q:\n%s", want, screen(m))
+		if !strings.Contains(curtainText(m), want) {
+			t.Errorf("the screen lacks %q:\n%s", want, curtainText(m))
 		}
 	}
 	buttonDrawnAt(t, m, "Close")
