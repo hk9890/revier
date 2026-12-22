@@ -165,7 +165,7 @@ func (s *createScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	}
 	switch {
 	case key.Matches(msg, sf.keys.Back):
-		res.then = goes{layout: true}
+		res.err, res.then = nil, goes{layout: true}
 		s.path.Blur()
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):

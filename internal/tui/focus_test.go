@@ -319,6 +319,32 @@ func TestAGoFromThePopupHidesIt(t *testing.T) {
 	}
 }
 
+// A raise can overtake the answer of the hide before it: the popup is on the
+// screen then, and the late answer does not take it as hidden. One with no
+// focus since does.
+func TestAHideThatAnswersAfterTheRaiseHidesNothing(t *testing.T) {
+	for name, c := range map[string]struct {
+		since  []tea.Msg
+		hidden bool
+	}{
+		"before the blur": {nil, true},
+		"after the blur":  {[]tea.Msg{tea.BlurMsg{}}, true},
+		"after the raise": {[]tea.Msg{tea.BlurMsg{}, tea.FocusMsg{}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, wm, co, projects := world(t, 2)
+			wm.Add("revier", core.PopupClass)
+			m, hide := press(survey(popupOf(co, projects, stateWith(t, nil))), "esc")
+			for _, msg := range c.since {
+				m, _ = update(m, msg)
+			}
+			if m = run(m, hide); m.Hidden() != c.hidden {
+				t.Errorf("hidden = %v, want %v", m.Hidden(), c.hidden)
+			}
+		})
+	}
+}
+
 // raisedAgain fails the test unless cmd, what a go that landed past the
 // user's next errand answered with, raises the popup over the window the go
 // brought up and hides nothing.

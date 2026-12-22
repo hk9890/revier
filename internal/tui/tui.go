@@ -340,10 +340,11 @@ type startMsg struct {
 }
 
 // hiddenMsg follows the hide of the popup's window, after Esc or after a go.
-// went is a hide after a go.
+// went is a hide after a go. look is schedule.look when the hide started.
 type hiddenMsg struct {
 	err  error
 	went bool
+	look int
 }
 
 // reloadedMsg is the project files read again: on the raise of the popup,
@@ -524,11 +525,11 @@ func (m Model) lookupStart() tea.Cmd {
 
 // hide takes the popup's window off the screen, after Esc or after a go.
 func (m Model) hide(went bool) tea.Cmd {
-	c := m.core
+	c, look := m.core, m.sched.look
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		return hiddenMsg{err: c.HidePopup(ctx), went: went}
+		return hiddenMsg{err: c.HidePopup(ctx), went: went, look: look}
 	}
 }
 
@@ -1017,10 +1018,20 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.err != nil {
-			// The popup cannot leave the screen, so it quits. Logs
+			// The popup cannot leave the screen, so it quits, after a pause
+			// that runs, as a quit by its key does (quitPause). Logs
 			// "popup hide, quitting instead" at Warn with err.
 			slog.Warn("popup hide, quitting instead", "err", msg.err)
+			if m.pause.asking {
+				m.pause.quits = true
+				return m, nil
+			}
 			return m, m.quit()
+		}
+		// The user raised the popup before its hide answered: it is on the
+		// screen again.
+		if m.sched.focusedSince(msg.look) {
+			return m, nil
 		}
 		m.sched.hide()
 		return m, nil

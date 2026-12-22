@@ -14,7 +14,7 @@ import (
 //
 // The events alone write its fields. The surface reads hidden and blurred for
 // what else rests while nobody looks, chain for the tick it sets, and look for
-// the survey it starts.
+// the survey and the hide it starts.
 //
 // One chain runs: a survey's answer sets one tick, and the tick starts the next
 // survey, so two surveys never run at once. The linked hosts are asked in
@@ -24,7 +24,7 @@ type schedule struct {
 	refresh   time.Duration // the wait between two surveys while somebody looks
 	hidden    bool          // the popup is off the screen; nothing surveys until it is raised, unless a launch is coming up
 	blurred   bool          // the terminal said its window lost the focus; the surface refreshes slowly until it is back
-	look      int           // the blurs, focuses and restores ended so far; a survey listed before the last says nothing of a hide by the desktop
+	look      int           // the blurs, focuses and restores ended so far; a survey listed before the last says nothing of a hide by the desktop, and a hide started before a focus nothing of the window
 	surveying bool          // a survey is out, so a focus regained starts no second one
 	idle      bool          // a survey waits for the files read again: the chain ended while hidden, or a raise or a focus regained dropped its tick
 	chain     int           // the number of the refresh tick that is out; an older one is dropped
@@ -184,6 +184,12 @@ func (s *schedule) filesRead() bool {
 // a survey that listed it minimized then is no hide by the desktop.
 func (s *schedule) restoreEnded() {
 	s.look++
+}
+
+// focusedSince reports that the focus came back to the surface after look: a
+// hide that started then says nothing of the window now.
+func (s *schedule) focusedSince(look int) bool {
+	return !s.blurred && look != s.look
 }
 
 // tellsOfHide reports whether a survey that started at look can say that the

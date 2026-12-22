@@ -243,6 +243,23 @@ func TestAQuitWhileThePauseRunsWaitsForIt(t *testing.T) {
 	}
 }
 
+// A popup that cannot hide quits, but only once a pause started before the
+// hide answered has ended, as a quit by its key does.
+func TestAHideThatFailsWaitsForThePauseThatRuns(t *testing.T) {
+	m, _ := pauseWorld(t) // no window host: the hide fails
+	m, hide := press(m.WithPopup(), "esc")
+	m, _ = press(m, "alt+p")
+	m, asks := press(m, "enter")
+
+	m, cmd := deliver(m, hide)
+	if cmd != nil || !strings.Contains(screen(m), "then quitting") {
+		t.Fatalf("the failed hide: command = %v, screen %q; want it to wait and to say so", cmd != nil, screen(m))
+	}
+	if _, cmd := m.Update(asks()); cmd == nil || cmd() != (tea.QuitMsg{}) {
+		t.Error("the end of the pause did not quit")
+	}
+}
+
 // A raise with a shutdown on record leaves a pause that runs on the screen:
 // over it, the start dialog would lead to a second pause, which the first
 // one's answer closes. The next raise after the pause offers the dialog.
