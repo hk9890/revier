@@ -36,7 +36,7 @@ type pauseScreen struct {
 	rows   []core.PauseRow
 	row    int
 	asking bool
-	quits  bool // the user quit while it asks: the surface goes once it has ended
+	quits  bool // the user quit, or the popup could not hide, while it asks: the surface goes once it has ended
 	back   screen
 }
 

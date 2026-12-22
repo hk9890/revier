@@ -255,7 +255,7 @@ func TestAHideThatFailsWaitsForThePauseThatRuns(t *testing.T) {
 	if cmd != nil || !strings.Contains(screen(m), "then quitting") {
 		t.Fatalf("the failed hide: command = %v, screen %q; want it to wait and to say so", cmd != nil, screen(m))
 	}
-	if _, cmd := m.Update(asks()); cmd == nil || cmd() != (tea.QuitMsg{}) {
+	if _, cmd := deliver(m, asks); cmd == nil || cmd() != (tea.QuitMsg{}) {
 		t.Error("the end of the pause did not quit")
 	}
 }
