@@ -258,7 +258,7 @@ func (m curtainModel) lines() (lines []string, label string, hints []keyHint) {
 		}
 		return append(lines, summary...), "Close", []keyHint{{"enter or esc", "close"}}
 	case !m.main:
-		return append(lines, th.Help.Render("details on the main monitor")), "", nil
+		return append(lines, th.Meta.Render("details on the main monitor")), "", nil
 	case m.compact:
 		lines = append(lines, m.runs())
 	default:
@@ -293,7 +293,7 @@ func (m curtainModel) summary(room int) []string {
 func (m curtainModel) problems(room int) []string {
 	var whole, heads []string
 	for _, state := range []curtain.RowState{curtain.RowFailed, curtain.RowSkipped} {
-		style := m.th.Help
+		style := m.th.NameDim
 		if state == curtain.RowFailed {
 			style = m.th.Attention
 		}
@@ -358,7 +358,7 @@ func (m curtainModel) fit(rows []string, first []bool, room int) []string {
 			out = append(out, r)
 		}
 	}
-	return append(out, m.th.Help.Render(fmt.Sprintf("+%d more", len(rows)-n)))
+	return append(out, m.th.Meta.Render(fmt.Sprintf("+%d more", len(rows)-n)))
 }
 
 // clip cuts a line to width, so that it stays one line. A monitor not yet
@@ -429,9 +429,9 @@ func (m curtainModel) buttonStyle() lipgloss.Style {
 func (m curtainModel) spinner() string {
 	frames := m.th.Spinner
 	if len(frames) == 0 {
-		return m.th.Meta.Render(m.th.Glyphs.Working)
+		return m.th.NameDim.Render(m.th.Glyphs.Working)
 	}
-	return m.th.Meta.Render(frames[m.frame%len(frames)])
+	return m.th.NameDim.Render(frames[m.frame%len(frames)])
 }
 
 // icon is the glyph of a step in a state.
@@ -444,9 +444,9 @@ func (m curtainModel) icon(s curtain.RowState) string {
 	case curtain.RowRunning:
 		return m.spinner()
 	case curtain.RowSkipped:
-		return m.th.Help.Render("-")
+		return m.th.NameDim.Render("-")
 	}
-	return m.th.Help.Render(m.th.Glyphs.Stopped)
+	return m.th.NameDim.Render(m.th.Glyphs.Stopped)
 }
 
 // projectRows is one row per project, in the order of the walk: its state, its

@@ -660,3 +660,26 @@ func TestTextWiderThanTheMonitorIsWrapped(t *testing.T) {
 	}
 	buttonDrawnAt(t, m, "Close")
 }
+
+// The curtain draws a step that waits or was skipped as a step, and its notes
+// as notes: not in the colour of a key hint.
+func TestTheCurtainDrawsNoStepOrNoteAsAKeyHint(t *testing.T) {
+	th := theme.Default()
+	main, s := curtainOn(t, true)
+	walk := shown(t, main, s, halfway).View().Content
+	end := shown(t, main, s, ended()).View().Content
+	other, s := curtainOn(t, false)
+	note := shown(t, other, s, halfway).View().Content
+	more := strings.Join(curtainModel{th: th}.fit([]string{"a", "b", "c"}, nil, 2), "\n")
+	for _, tc := range []struct{ name, drawn, want string }{
+		{"a step that waits", walk, th.NameDim.Render(th.Glyphs.Stopped)},
+		{"the mark of a skipped step", end, th.NameDim.Render("-")},
+		{"the text of a skipped step", end, th.NameDim.Render("charlie home: not reached")},
+		{"the note on another monitor", note, th.Meta.Render("details on the main monitor")},
+		{"the count of rows left out", more, th.Meta.Render("+2 more")},
+	} {
+		if !strings.Contains(tc.drawn, tc.want) {
+			t.Errorf("%s: drawn %q, want %q in it", tc.name, tc.drawn, tc.want)
+		}
+	}
+}
