@@ -132,6 +132,32 @@ func (p PopupPick) Picks(project revier.ProjectName, a revier.AgentView) bool {
 	return a.Target != "" && Address(project, a.Target, a.Panel) == p.Agent
 }
 
+// PopupSurface is the surface of the open popup, as a press reaches it from
+// another process.
+type PopupSurface interface {
+	// Tell hands the surface one message, and fails when no surface takes it.
+	Tell(ctx context.Context, msg PopupMessage) error
+}
+
+// PopupMessage is what a press tells the open popup: a PopupSwitch, a
+// PopupPick, a PopupFocused or a PopupGo.
+type PopupMessage interface{ popupMessage() }
+
+// PopupSwitch tells the popup to switch its list.
+type PopupSwitch struct{}
+
+// PopupFocused tells the hidden popup the project of the window the key that
+// raises it was pressed over, before the raise.
+type PopupFocused struct{ Project revier.ProjectName }
+
+// PopupGo tells the popup to run a target for the row under its cursor.
+type PopupGo struct{ Target revier.TargetName }
+
+func (PopupSwitch) popupMessage()  {}
+func (PopupPick) popupMessage()    {}
+func (PopupFocused) popupMessage() {}
+func (PopupGo) popupMessage()      {}
+
 // ErrNoPopupHost means the window host cannot do what the popup needs: list
 // windows, launch one, and measure and place it. It is a normal outcome on a
 // machine without one, and the caller names the tools that are missing.
@@ -165,14 +191,14 @@ func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (
 // PopupOn is Popup for a press that picks an agent or a project. The pick
 // replaces the switch: a press that picks over the focused popup raises it as
 // any other does. An open popup is told the pick over its socket before the
-// raise (PickPopup), so the surface has it at the focus. A launch carries it
+// raise, so the surface has it at the focus. A launch carries it
 // in what argv returns, which the caller builds from the same pick. While a
 // curtain is open the pick is dropped with the press. A pick no surface took
 // fails the press once the raise is done: the popup is up, and the caller
 // learns that it shows what it showed.
 //
 // A press that picks nothing and raises the hidden popup tells it the
-// project of the window the key was pressed over (FocusedPopup), the one of
+// project of the window the key was pressed over (PopupFocused), the one of
 // projects whose targets match that window, else the one whose binding or
 // attachment holds it, so the raise opens on it as a launch does. The window is in the listing the press made already, so the
 // raise pays for no other.
@@ -401,23 +427,44 @@ func (c *Core) readPopupRules(ctx context.Context) func() bool {
 	return func() bool { return <-answer }
 }
 
+// tellPopup hands the popup's surface msg, and reports whether it took it. It
+// is the one place that decides what a popup that cannot be reached means,
+// with no PopupSurface (ErrNoPopupSocket) and with one that fails alike: the
+// message is lost, and it fails the press only where the popup alone can carry
+// the message out, as a pick and a go. Any other message only betters a press
+// that raises the popup anyway, and that press goes on.
+//
+// The log line is line with attrs. For a pick and a go it is written each
+// time, with duration_ms, and at Error with err when the message was lost. For
+// any other message it is a Warn with err when a PopupSurface failed, and not
+// written with none wired, where nothing failed.
+func (c *Core) tellPopup(ctx context.Context, msg PopupMessage, line string, attrs ...any) (told bool, err error) {
+	start := time.Now()
+	err = ErrNoPopupSocket
+	if c.PopupSurface != nil {
+		err = c.PopupSurface.Tell(ctx, msg)
+	}
+	switch msg.(type) {
+	case PopupPick, PopupGo:
+		logging.Op(line, start, err, attrs...)
+		return err == nil, err
+	}
+	if err != nil && c.PopupSurface != nil {
+		slog.Warn(line, append(attrs, "err", err)...)
+	}
+	return err == nil, nil
+}
+
 // pickPopup tells the open popup what the press picked, and is nil for the
-// key's own press. A popup with no surface that listens - or no PickPopup -
-// is not told.
+// key's own press.
 func (c *Core) pickPopup(ctx context.Context, pick PopupPick) error {
 	if pick.IsZero() {
 		return nil
 	}
-	start := time.Now()
-	err := ErrNoPopupSocket
-	if c.PickPopup != nil {
-		err = c.PickPopup(ctx, pick)
-	}
 	// Logs "popup: pick" with agent and project, what the press picked, and
 	// duration_ms; at Error with err when the open popup could not be told,
 	// which the press then returns once the popup is raised.
-	logging.Op("popup: pick", start, err, "agent", pick.Agent, "project", pick.Project)
-	if err != nil {
+	if _, err := c.tellPopup(ctx, pick, "popup: pick", "agent", pick.Agent, "project", pick.Project); err != nil {
 		return fmt.Errorf("popup: the open popup was not told the pick: %w", err)
 	}
 	return nil
@@ -447,14 +494,12 @@ func (c *Core) raisedOver(projects []Project, pick PopupPick, windows []revier.I
 // tellFocused tells the popup the project it opens on at the raise, when
 // there is one. A popup not told stays on the row the hide left.
 func (c *Core) tellFocused(ctx context.Context, project revier.ProjectName) {
-	if project == "" || c.FocusedPopup == nil {
+	if project == "" {
 		return
 	}
-	if err := c.FocusedPopup(ctx, project); err != nil {
-		// Logs "popup: tell the focused project" at Warn with project and
-		// err: the popup opens on the row the hide left.
-		slog.Warn("popup: tell the focused project", "project", project, "err", err)
-	}
+	// Logs "popup: tell the focused project" at Warn with project and err,
+	// when the popup could not be told: it opens on the row the hide left.
+	_, _ = c.tellPopup(ctx, PopupFocused{Project: project}, "popup: tell the focused project", "project", project)
 }
 
 // isPopup reports whether inst is the popup's window, as the window host
@@ -469,44 +514,34 @@ func (c *Core) isPopup(inst revier.Instance) bool {
 // no surface that listens fails the press: no other project is the one the
 // user looks at.
 func (c *Core) GoInPopup(ctx context.Context, target revier.TargetName) error {
-	start := time.Now()
-	err := ErrNoPopupSocket
-	if c.GoPopup != nil {
-		err = c.GoPopup(ctx, target)
-	}
 	// Logs "popup: go" with target and duration_ms; at Error with err when
 	// the popup could not be told, which the press then returns.
-	logging.Op("popup: go", start, err, "target", target)
-	if err != nil {
+	if _, err := c.tellPopup(ctx, PopupGo{Target: target}, "popup: go", "target", target); err != nil {
 		return fmt.Errorf("popup: the focused popup was not told to go to %s: %w", target, err)
 	}
 	return nil
 }
 
-// ErrNoPopupSocket means nothing can tell the open popup a pick.
+// ErrNoPopupSocket means nothing can tell the open popup a message.
 var ErrNoPopupSocket = errors.New("no socket to the popup")
 
 // switchPopup tells the popup to switch its list when it is the focused
 // window, and reports whether it did. focused is the window host's focused
 // window, zero for none, and windows its listing: the popup is found by its
 // class alone, so no runtime is asked and the switch works under every
-// runtime. A press the popup does not take - no SwitchPopup, or no surface
-// that listens - leaves the press what it was before the surface had a
-// second list: the popup, raised.
+// runtime. A switch the popup does not take leaves the press what it was before
+// the surface had a second list: the popup, raised.
 func (c *Core) switchPopup(ctx context.Context, windows []revier.Instance, focused revier.TargetRef) bool {
-	if c.SwitchPopup == nil || focused.IsZero() {
+	if focused.IsZero() {
 		return false
 	}
 	if !slices.ContainsFunc(windows, func(w revier.Instance) bool { return w.Ref.ID == focused.ID && w.Class == PopupClass }) {
 		return false
 	}
-	if err := c.SwitchPopup(ctx); err != nil {
-		// Logs "popup: switch" at Warn with ref and err. Popup then raises the
-		// popup.
-		slog.Warn("popup: switch", "ref", focused, "err", err)
-		return false
-	}
-	return true
+	// Logs "popup: switch" at Warn with ref and err, when the popup could not
+	// be told. Popup then raises the popup.
+	told, _ := c.tellPopup(ctx, PopupSwitch{}, "popup: switch", "ref", focused)
+	return told
 }
 
 // RaiseSelf brings the terminal this process runs in back to the front: its

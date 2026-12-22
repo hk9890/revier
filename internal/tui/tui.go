@@ -541,7 +541,7 @@ func (m Model) awaitSwitch() tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
-		press, err := popupswitch.Await(ln)
+		msg, err := popupswitch.Await(ln)
 		if err != nil {
 			if !errors.Is(err, net.ErrClosed) {
 				// Logs "popup: switch socket" at Warn with err.
@@ -550,7 +550,7 @@ func (m Model) awaitSwitch() tea.Cmd {
 			}
 			return nil
 		}
-		return socketMsg(press)
+		return socketMsg(msg)
 	}
 }
 

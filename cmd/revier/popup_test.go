@@ -20,15 +20,15 @@ func TestThePopupListensWhereThePressSendsTheSwitch(t *testing.T) {
 	}
 	defer func() { _ = ln.Close() }()
 	c := newCore(nil, nil, nil)
-	if err := c.SwitchPopup(t.Context()); err != nil {
-		t.Fatalf("SwitchPopup: %v", err)
+	if err := c.PopupSurface.Tell(t.Context(), core.PopupSwitch{}); err != nil {
+		t.Fatalf("Tell: %v", err)
 	}
 	if _, err := popupswitch.Await(ln); err != nil {
 		t.Fatalf("Await: %v", err)
 	}
 	_ = ln.Close()
-	if err := c.SwitchPopup(t.Context()); err == nil {
-		t.Error("SwitchPopup with the surface gone returned no error")
+	if err := c.PopupSurface.Tell(t.Context(), core.PopupSwitch{}); err == nil {
+		t.Error("Tell with the surface gone returned no error")
 	}
 	if entries, _ := os.ReadDir(run); len(entries) != 0 {
 		t.Errorf("runtime directory after the close holds %v, want nothing", entries)
@@ -107,10 +107,10 @@ func TestThePopupListensWhereThePressSendsAPick(t *testing.T) {
 	}
 	defer func() { _ = ln.Close() }()
 	c := newCore(nil, nil, nil)
-	if err := c.PickPopup(t.Context(), core.PopupPick{Project: "demo"}); err != nil {
-		t.Fatalf("PickPopup: %v", err)
+	if err := c.PopupSurface.Tell(t.Context(), core.PopupPick{Project: "demo"}); err != nil {
+		t.Fatalf("Tell: %v", err)
 	}
-	if press, err := popupswitch.Await(ln); err != nil || press != (popupswitch.Press{Project: "demo"}) {
-		t.Fatalf("Await = %+v, %v; want the project", press, err)
+	if msg, err := popupswitch.Await(ln); err != nil || msg != (core.PopupPick{Project: "demo"}) {
+		t.Fatalf("Await = %+v, %v; want the project", msg, err)
 	}
 }

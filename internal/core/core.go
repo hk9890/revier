@@ -79,27 +79,10 @@ type Core struct {
 	// refuses the press of every command target.
 	Run func(ctx context.Context, argv []string, dir string) error
 
-	// SwitchPopup tells the popup's surface to switch its list, over the
-	// socket that surface listens on, and fails when no
-	// surface listens. The socket is a fact about this machine, so the wiring
-	// supplies it; nil leaves the second press the raise of the popup.
-	SwitchPopup func(ctx context.Context) error
-
-	// PickPopup tells the popup's surface what a press picked (PopupPick),
-	// over the same socket as SwitchPopup, and fails when no surface
-	// listens. Nil leaves a press that picks the raise of the popup alone.
-	PickPopup func(ctx context.Context, pick PopupPick) error
-
-	// FocusedPopup tells the popup's surface the project of the window the
-	// key was pressed over, before the press raises the hidden popup, over
-	// the same socket as SwitchPopup. It fails when no surface listens. Nil
-	// leaves the raise on the row the hide left.
-	FocusedPopup func(ctx context.Context, project revier.ProjectName) error
-
-	// GoPopup tells the popup's surface to run a target for the row under
-	// its cursor (GoInPopup), over the same socket as SwitchPopup. It fails
-	// when no surface listens.
-	GoPopup func(ctx context.Context, target revier.TargetName) error
+	// PopupSurface is the surface of the open popup, told over the socket it
+	// listens on. The socket is a fact about this machine, so the wiring
+	// supplies it; nil is a popup that cannot be told anything (tellPopup).
+	PopupSurface PopupSurface
 
 	// Machine is this machine's name, as `uname -n` prints it: the first half
 	// of the tag a link's panel gives what it starts on a host. Empty reads
@@ -196,10 +179,7 @@ func (c *Core) clone() *Core {
 		Served:        c.Served,
 		Self:          c.Self,
 		Run:           c.Run,
-		SwitchPopup:   c.SwitchPopup,
-		PickPopup:     c.PickPopup,
-		FocusedPopup:  c.FocusedPopup,
-		GoPopup:       c.GoPopup,
+		PopupSurface:  c.PopupSurface,
 		Machine:       c.Machine,
 		Remotes:       maps.Clone(c.Remotes),
 		down:          maps.Clone(c.down),

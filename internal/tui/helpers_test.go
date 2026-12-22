@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/popupswitch"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/testenv"
@@ -1359,4 +1361,21 @@ func withNotes(p core.Project) core.Project {
 	raw.Targets = append(slices.Clone(raw.Targets), revier.Target{Name: "notes", Key: "ctrl-shift-n", Runtime: &revier.Realization{
 		Name: "notes:" + string(raw.Name), Launch: []string{"less"}, Match: revier.Match{Title: "^notes:" + string(raw.Name) + "$"}}})
 	return core.PrepareProject(raw)
+}
+
+// popupSocket binds the popup's socket in a runtime directory of the test's
+// own, where popupswitch.Surface tells it a message, and closes it at the end.
+func popupSocket(t *testing.T) net.Listener {
+	t.Helper()
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	path, err := popupswitch.Path()
+	if err != nil {
+		t.Fatalf("Path: %v", err)
+	}
+	ln, err := popupswitch.Listen(path)
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	return ln
 }

@@ -1,7 +1,6 @@
 package tui_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -44,15 +43,9 @@ func onAgentList(t *testing.T, m tui.Model, want, why string) {
 // on.
 func TestAPickOverTheSocketOpensTheAgentItNames(t *testing.T) {
 	for name, agent := range map[string]string{"address": "beta:home:2", "session": "s-beta"} {
-		path := filepath.Join(t.TempDir(), "popup.sock")
-		ln, err := popupswitch.Listen(path)
-		if err != nil {
-			t.Fatalf("Listen: %v", err)
-		}
-		t.Cleanup(func() { _ = ln.Close() })
-		m := pickWorld(t).WithSwitchSocket(ln)
-		if err := popupswitch.Pick(t.Context(), path, popupswitch.Press{Agent: agent}); err != nil {
-			t.Fatalf("%s: Pick: %v", name, err)
+		m := pickWorld(t).WithSwitchSocket(popupSocket(t))
+		if err := (popupswitch.Surface{}).Tell(t.Context(), core.PopupPick{Agent: agent}); err != nil {
+			t.Fatalf("%s: Tell: %v", name, err)
 		}
 		m, next := deliver(m, m.AwaitSwitch())
 		onAgentList(t, m, "beta at rest", name+": the pick names it")

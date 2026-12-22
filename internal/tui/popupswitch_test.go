@@ -3,10 +3,10 @@ package tui_test
 import (
 	"errors"
 	"net"
-	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/popupswitch"
 )
 
@@ -16,19 +16,14 @@ import (
 // the list again.
 func TestThePopupSwitchesItsListOnAPressOverItsSocket(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	path := filepath.Join(t.TempDir(), "popup.sock")
-	ln, err := popupswitch.Listen(path)
-	if err != nil {
-		t.Fatalf("Listen: %v", err)
-	}
-	t.Cleanup(func() { _ = ln.Close() })
+	ln := popupSocket(t)
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithPopup().WithSwitchSocket(ln), 140, 20)
 	if bar := barLine(m); !strings.Contains(bar, "agents ") {
 		t.Fatalf("bar = %q, want the switch to the agents on it", bar)
 	}
 
-	if err := popupswitch.Switch(t.Context(), path); err != nil {
-		t.Fatalf("Switch: %v", err)
+	if err := (popupswitch.Surface{}).Tell(t.Context(), core.PopupSwitch{}); err != nil {
+		t.Fatalf("Tell: %v", err)
 	}
 	m, next := deliver(m, m.AwaitSwitch())
 	if bar := barLine(m); !strings.Contains(bar, "projects ") {
@@ -36,8 +31,8 @@ func TestThePopupSwitchesItsListOnAPressOverItsSocket(t *testing.T) {
 	}
 
 	m = switched(m)
-	if err := popupswitch.Switch(t.Context(), path); err != nil {
-		t.Fatalf("second Switch: %v", err)
+	if err := (popupswitch.Surface{}).Tell(t.Context(), core.PopupSwitch{}); err != nil {
+		t.Fatalf("second Tell: %v", err)
 	}
 	m = run(m, next)
 	if bar := barLine(m); !strings.Contains(bar, "projects ") {

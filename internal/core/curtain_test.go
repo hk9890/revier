@@ -256,10 +256,8 @@ func TestPopupShowsAnOpenCurtainAndRaisesNoPopup(t *testing.T) {
 	wm, main, other := openCurtains(t)
 	popup := wm.Add("revier", core.PopupClass)
 	wm.SetFocus(popup)
-	c := &core.Core{Window: wm, SwitchPopup: func(context.Context) error {
-		t.Error("the press switched the popup's list")
-		return nil
-	}}
+	surface := &hosttest.FakePopupSurface{}
+	c := &core.Core{Window: wm, PopupSurface: surface}
 	if err := c.HideCurtains(t.Context()); err != nil {
 		t.Fatalf("HideCurtains: %v", err)
 	}
@@ -278,5 +276,8 @@ func TestPopupShowsAnOpenCurtainAndRaisesNoPopup(t *testing.T) {
 	}
 	if slices.Contains(wm.Focuses, popup) || len(wm.Opened) != 0 {
 		t.Errorf("focuses %v, opened %d; want the popup neither raised nor launched", wm.Focuses, len(wm.Opened))
+	}
+	if len(surface.Told) != 0 {
+		t.Errorf("the press told the popup %v, want nothing", surface.Told)
 	}
 }

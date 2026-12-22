@@ -1,5 +1,5 @@
 // Package popupswitch is the socket the popup's surface listens on, and the
-// press that tells it to switch its list there. The
+// core.PopupSurface that tells the surface a message there. The
 // desktop takes the trigger key before the popup's terminal sees it, so the
 // second press reaches the surface here, whatever runtime runs the popup.
 //
@@ -21,7 +21,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/fsutil"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // message is what a press writes, and what the surface switches on.
@@ -34,17 +36,6 @@ const (
 	focusedWord = "focused"
 	goWord      = "go"
 )
-
-// Press is what one press said: the switch when it is zero, else the one
-// field it set. Agent or Project is a pick; Focused is the project of the
-// window the key that raises the hidden popup was pressed over; Go is a
-// target key pressed over the popup, for the row under its cursor.
-type Press struct {
-	Agent   string
-	Project string
-	Focused string
-	Go      string
-}
 
 // readWait bounds how long the surface waits for the line of a press that
 // connected: a client that connects and says nothing must not keep the next
@@ -77,99 +68,96 @@ func Listen(path string) (*net.UnixListener, error) {
 	return ln, nil
 }
 
-// Await waits for the next press on ln, and returns what it said once one
-// said switch or a pick. A connection that says anything else, or nothing,
-// is dropped and the wait goes on. It returns the listener's error once ln is
-// closed.
-func Await(ln net.Listener) (Press, error) {
+// Await waits for the next press on ln, and returns the message it said. A
+// connection that says anything else, or nothing, is dropped and the wait goes
+// on. It returns the listener's error once ln is closed.
+func Await(ln net.Listener) (core.PopupMessage, error) {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
-			return Press{}, err
+			return nil, err
 		}
 		_ = conn.SetReadDeadline(time.Now().Add(readWait))
 		line, _ := bufio.NewReader(conn).ReadString('\n')
 		_ = conn.Close()
-		if press, ok := parse(strings.TrimSpace(line)); ok {
-			return press, nil
+		if msg, ok := parse(strings.TrimSpace(line)); ok {
+			return msg, nil
 		}
 	}
 }
 
 // parse reads one press's line, and reports whether it said anything the
 // surface takes.
-func parse(line string) (Press, bool) {
+func parse(line string) (core.PopupMessage, bool) {
 	if line == message {
-		return Press{}, true
+		return core.PopupSwitch{}, true
 	}
 	word, value, _ := strings.Cut(line, " ")
 	switch {
 	case value == "":
-		return Press{}, false
+		return nil, false
 	case word == agentWord:
-		return Press{Agent: value}, true
+		return core.PopupPick{Agent: value}, true
 	case word == projectWord:
-		return Press{Project: value}, true
+		return core.PopupPick{Project: revier.ProjectName(value)}, true
 	case word == focusedWord:
-		return Press{Focused: value}, true
+		return core.PopupFocused{Project: revier.ProjectName(value)}, true
 	case word == goWord:
-		return Press{Go: value}, true
+		return core.PopupGo{Target: revier.TargetName(value)}, true
 	}
-	return Press{}, false
+	return nil, false
 }
 
-// Switch tells the surface that listens at path to switch its list. It fails
-// when none listens there: a popup that an older revier started, or one that
-// found no runtime directory.
-func Switch(ctx context.Context, path string) error {
-	return say(ctx, path, message)
-}
+// Surface is the popup's surface, reached over the socket at Path.
+type Surface struct{}
 
-// Pick tells the surface that listens at path what to open on: the agent or
-// the project press names, one of the two. It fails as Switch does, and
-// refuses a press that names neither or both, or whose value holds a line
-// break. A popup an older revier started drops the line it does not know.
-func Pick(ctx context.Context, path string, press Press) error {
-	var line string
-	switch {
-	case (press.Agent == "") == (press.Project == ""):
-		return errors.New("popup switch: a pick names an agent or a project")
-	case press.Agent != "":
-		line = agentWord + " " + press.Agent
-	default:
-		line = projectWord + " " + press.Project
+// Tell writes msg to the surface that listens. It fails when none listens: a
+// popup that an older revier started, or one that found no runtime directory.
+// It refuses a pick that names neither an agent nor a project or both, and a
+// value that is empty or holds a line break. A popup an older revier started
+// drops a line it does not know.
+func (Surface) Tell(ctx context.Context, msg core.PopupMessage) error {
+	path, err := Path()
+	if err != nil {
+		return err
 	}
-	return sayLine(ctx, path, line)
-}
-
-// Focused tells the surface that listens at path the project of the window
-// the key that raises it was pressed over, before the raise. It fails as
-// Switch does, and refuses a project that is empty or holds a line break. A
-// popup an older revier started drops the line.
-func Focused(ctx context.Context, path, project string) error {
-	if project == "" {
-		return errors.New("popup switch: no project to open on")
-	}
-	return sayLine(ctx, path, focusedWord+" "+project)
-}
-
-// Go tells the surface that listens at path to run target for the row
-// under its cursor. It fails as Switch does, and refuses a target that is
-// empty or holds a line break. A popup an older revier started drops the
-// line.
-func Go(ctx context.Context, path, target string) error {
-	if target == "" {
-		return errors.New("popup switch: no target to go to")
-	}
-	return sayLine(ctx, path, goWord+" "+target)
-}
-
-// sayLine is say for a line that carries a value, which must not break it.
-func sayLine(ctx context.Context, path, line string) error {
-	if strings.ContainsAny(line, "\r\n") {
-		return fmt.Errorf("popup switch: %q holds a line break", line)
+	line, err := lineOf(msg)
+	if err != nil {
+		return err
 	}
 	return say(ctx, path, line)
+}
+
+// lineOf is the line that says msg.
+func lineOf(msg core.PopupMessage) (string, error) {
+	var line string
+	switch msg := msg.(type) {
+	case core.PopupSwitch:
+		return message, nil
+	case core.PopupPick:
+		switch {
+		case (msg.Agent == "") == (msg.Project == ""):
+			return "", errors.New("popup switch: a pick names an agent or a project")
+		case msg.Agent != "":
+			line = agentWord + " " + msg.Agent
+		default:
+			line = projectWord + " " + string(msg.Project)
+		}
+	case core.PopupFocused:
+		if msg.Project == "" {
+			return "", errors.New("popup switch: no project to open on")
+		}
+		line = focusedWord + " " + string(msg.Project)
+	case core.PopupGo:
+		if msg.Target == "" {
+			return "", errors.New("popup switch: no target to go to")
+		}
+		line = goWord + " " + string(msg.Target)
+	}
+	if strings.ContainsAny(line, "\r\n") {
+		return "", fmt.Errorf("popup switch: %q holds a line break", line)
+	}
+	return line, nil
 }
 
 // say writes one line to the surface that listens at path.

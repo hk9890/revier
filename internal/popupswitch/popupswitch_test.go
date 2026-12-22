@@ -4,18 +4,22 @@ import (
 	"errors"
 	"net"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/popupswitch"
 )
 
-// listen binds a socket in a directory of the test's own and closes it at
-// the end.
+// listen binds the socket in a runtime directory of the test's own and closes
+// it at the end.
 func listen(t *testing.T) (*net.UnixListener, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "popup.sock")
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	path, err := popupswitch.Path()
+	if err != nil {
+		t.Fatalf("Path: %v", err)
+	}
 	ln, err := popupswitch.Listen(path)
 	if err != nil {
 		t.Fatalf("Listen: %v", err)
@@ -26,23 +30,23 @@ func listen(t *testing.T) (*net.UnixListener, string) {
 
 // await runs Await on ln and reports its answer, or fails the test when none
 // comes in time.
-func await(t *testing.T, ln net.Listener) (popupswitch.Press, error) {
+func await(t *testing.T, ln net.Listener) (core.PopupMessage, error) {
 	t.Helper()
 	type answer struct {
-		press popupswitch.Press
-		err   error
+		msg core.PopupMessage
+		err error
 	}
 	done := make(chan answer, 1)
 	go func() {
-		press, err := popupswitch.Await(ln)
-		done <- answer{press, err}
+		msg, err := popupswitch.Await(ln)
+		done <- answer{msg, err}
 	}()
 	select {
 	case got := <-done:
-		return got.press, got.err
+		return got.msg, got.err
 	case <-time.After(5 * time.Second):
 		t.Fatal("Await returned nothing in 5s")
-		return popupswitch.Press{}, nil
+		return nil, nil
 	}
 }
 
@@ -69,11 +73,11 @@ func TestASwitchReachesTheSurfaceThatListens(t *testing.T) {
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("socket = %v, %v; want mode 0600", info, err)
 	}
-	if err := popupswitch.Switch(t.Context(), path); err != nil {
-		t.Fatalf("Switch: %v", err)
+	if err := (popupswitch.Surface{}).Tell(t.Context(), core.PopupSwitch{}); err != nil {
+		t.Fatalf("Tell: %v", err)
 	}
-	if press, err := await(t, ln); err != nil || press != (popupswitch.Press{}) {
-		t.Fatalf("Await = %+v, %v; want the switch", press, err)
+	if msg, err := await(t, ln); err != nil || msg != (core.PopupSwitch{}) {
+		t.Fatalf("Await = %+v, %v; want the switch", msg, err)
 	}
 	_ = ln.Close()
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
@@ -81,8 +85,8 @@ func TestASwitchReachesTheSurfaceThatListens(t *testing.T) {
 	}
 }
 
-// A connection that says anything but switch or a pick, or nothing, is no
-// press: the wait goes on to the next one.
+// A connection that says no message of the popup's, or nothing, is no press:
+// the wait goes on to the next one.
 func TestAWaitSkipsWhatIsNoSwitch(t *testing.T) {
 	ln, path := listen(t)
 	for _, said := range []string{"", "hello\n", "agent\n", "agent \n", "window 4\n"} {
@@ -93,8 +97,8 @@ func TestAWaitSkipsWhatIsNoSwitch(t *testing.T) {
 		_, _ = conn.Write([]byte(said))
 		_ = conn.Close()
 	}
-	if err := popupswitch.Switch(t.Context(), path); err != nil {
-		t.Fatalf("Switch: %v", err)
+	if err := (popupswitch.Surface{}).Tell(t.Context(), core.PopupSwitch{}); err != nil {
+		t.Fatalf("Tell: %v", err)
 	}
 	if _, err := await(t, ln); err != nil {
 		t.Fatalf("Await: %v", err)
@@ -105,75 +109,60 @@ func TestAWaitSkipsWhatIsNoSwitch(t *testing.T) {
 	}
 }
 
-// With no surface listening a press fails, so the caller raises the popup
-// in its place.
+// With no surface listening, or no runtime directory to hold its socket, a
+// press fails, so the caller raises the popup in its place.
 func TestASwitchWithNoSurfaceFails(t *testing.T) {
-	if err := popupswitch.Switch(t.Context(), filepath.Join(t.TempDir(), "popup.sock")); err == nil {
-		t.Error("Switch with no socket returned no error")
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	if err := (popupswitch.Surface{}).Tell(t.Context(), core.PopupSwitch{}); err == nil {
+		t.Error("Tell with no socket returned no error")
+	}
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	if err := (popupswitch.Surface{}).Tell(t.Context(), core.PopupSwitch{}); !errors.Is(err, popupswitch.ErrNoRuntimeDir) {
+		t.Errorf("Tell with no runtime directory = %v, want ErrNoRuntimeDir", err)
 	}
 }
 
-// A pick reaches the surface whole: the agent by its session or its address,
-// or the project, a name with a space in it included.
-func TestAPickReachesTheSurfaceThatListens(t *testing.T) {
-	ln, path := listen(t)
-	for _, press := range []popupswitch.Press{
-		{Agent: "57a21de0-b9d4-4f12-934a-46836f82cd45"},
-		{Agent: "demo:home:245"},
-		{Project: "my notes"},
+// A message with a value reaches the surface whole: a pick of an agent by its
+// session or its address, or of a project, a name with a space in it included;
+// the project a raise was pressed over; and a target key pressed over the
+// popup.
+func TestAMessageReachesTheSurfaceThatListens(t *testing.T) {
+	ln, _ := listen(t)
+	for _, msg := range []core.PopupMessage{
+		core.PopupPick{Agent: "57a21de0-b9d4-4f12-934a-46836f82cd45"},
+		core.PopupPick{Agent: "demo:home:245"},
+		core.PopupPick{Project: "my notes"},
+		core.PopupFocused{Project: "my notes"},
+		core.PopupGo{Target: "editor"},
 	} {
-		if err := popupswitch.Pick(t.Context(), path, press); err != nil {
-			t.Fatalf("Pick(%+v): %v", press, err)
+		if err := (popupswitch.Surface{}).Tell(t.Context(), msg); err != nil {
+			t.Fatalf("Tell(%#v): %v", msg, err)
 		}
-		if got, err := await(t, ln); err != nil || got != press {
-			t.Errorf("Await = %+v, %v; want %+v", got, err, press)
+		if got, err := await(t, ln); err != nil || got != msg {
+			t.Errorf("Await = %#v, %v; want %#v", got, err, msg)
 		}
 	}
 }
 
-// A pick that names neither or both, or holds a line break, is refused
-// before it is sent: a line break would end the line in the value's middle.
-func TestAPickThatIsNoOneLineIsRefused(t *testing.T) {
-	_, path := listen(t)
-	for _, press := range []popupswitch.Press{
-		{},
-		{Agent: "demo:home:245", Project: "demo"},
-		{Agent: "demo:home:245\nswitch"},
-		{Project: "demo\r"},
+// A pick that names neither an agent nor a project or both, and a value that
+// is empty or holds a line break, are refused before they are sent: a line
+// break would end the line in the value's middle.
+func TestAMessageThatIsNoOneLineIsRefused(t *testing.T) {
+	listen(t)
+	for _, msg := range []core.PopupMessage{
+		core.PopupPick{},
+		core.PopupPick{Agent: "demo:home:245", Project: "demo"},
+		core.PopupPick{Agent: "demo:home:245\nswitch"},
+		core.PopupPick{Project: "demo\r"},
+		core.PopupFocused{},
+		core.PopupFocused{Project: "demo\nswitch"},
+		core.PopupFocused{Project: "demo\r"},
+		core.PopupGo{},
+		core.PopupGo{Target: "demo\nswitch"},
+		core.PopupGo{Target: "demo\r"},
 	} {
-		if err := popupswitch.Pick(t.Context(), path, press); err == nil {
-			t.Errorf("Pick(%+v) returned no error", press)
-		}
-	}
-}
-
-// The project a raise was pressed over, and a target key pressed over the
-// popup, reach the surface whole.
-func TestTheFocusedProjectAndAGoReachTheSurfaceThatListens(t *testing.T) {
-	ln, path := listen(t)
-	if err := popupswitch.Focused(t.Context(), path, "my notes"); err != nil {
-		t.Fatalf("Focused: %v", err)
-	}
-	if got, err := await(t, ln); err != nil || got != (popupswitch.Press{Focused: "my notes"}) {
-		t.Errorf("Await = %+v, %v; want the focused project", got, err)
-	}
-	if err := popupswitch.Go(t.Context(), path, "editor"); err != nil {
-		t.Fatalf("Go: %v", err)
-	}
-	if got, err := await(t, ln); err != nil || got != (popupswitch.Press{Go: "editor"}) {
-		t.Errorf("Await = %+v, %v; want the go", got, err)
-	}
-}
-
-// An empty value, or one with a line break, is refused before it is sent.
-func TestAFocusedProjectOrAGoThatIsNoOneLineIsRefused(t *testing.T) {
-	_, path := listen(t)
-	for _, value := range []string{"", "demo\nswitch", "demo\r"} {
-		if err := popupswitch.Focused(t.Context(), path, value); err == nil {
-			t.Errorf("Focused(%q) returned no error", value)
-		}
-		if err := popupswitch.Go(t.Context(), path, value); err == nil {
-			t.Errorf("Go(%q) returned no error", value)
+		if err := (popupswitch.Surface{}).Tell(t.Context(), msg); err == nil {
+			t.Errorf("Tell(%#v) returned no error", msg)
 		}
 	}
 }
