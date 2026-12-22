@@ -143,7 +143,7 @@ func statusTick() tea.Cmd {
 // keeps beating, since it may stand on a second screen, and every status is
 // slow already.
 func (m *Model) beat() tea.Cmd {
-	if m.hidden || !m.anyStatus() {
+	if m.sched.hidden || !m.anyStatus() {
 		m.status.beating = false
 		return nil
 	}
@@ -165,7 +165,7 @@ func (m *Model) followSelection() tea.Cmd {
 // for the selected project alone, so the cost does not grow with the projects.
 // Nothing runs while the popup is hidden; a raise runs what fell due meanwhile.
 func (m *Model) runDue() tea.Cmd {
-	if m.hidden {
+	if m.sched.hidden {
 		return nil
 	}
 	now := m.now()

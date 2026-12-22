@@ -49,14 +49,14 @@ func Started(name revier.ProjectName) tea.Msg { return startMsg{name: name, ok: 
 func Spin() tea.Msg { return spinMsg{} }
 
 // Interval is how long the surface waits now for its next refresh.
-func (m Model) Interval() time.Duration { return m.interval() }
+func (m Model) Interval() time.Duration { return m.sched.interval(m.claiming()) }
 
 // Ticked is the refresh tick that is out, as it arrives: a test delivers it
 // without waiting it out.
-func (m Model) Ticked() tea.Msg { return tickMsg{chain: m.chain} }
+func (m Model) Ticked() tea.Msg { return tickMsg{chain: m.sched.chain} }
 
 // Hidden reports whether the popup takes itself as off the screen.
-func (m Model) Hidden() bool { return m.hidden }
+func (m Model) Hidden() bool { return m.sched.hidden }
 
 // WithErr is the surface with err in its footer, as a failed press leaves it.
 func (m Model) WithErr(err error) Model {

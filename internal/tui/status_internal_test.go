@@ -284,7 +284,7 @@ func TestStatusSectionTakesItsTitle(t *testing.T) {
 func TestStatusRunsNothingWhileHidden(t *testing.T) {
 	m := statusSurface(t, everyPlace, 90, 30)
 	m = forgetRuns(m)
-	m.hidden = true
+	m.sched.hide()
 	if cmd := m.runDue(); cmd != nil {
 		t.Error("runDue started a run while hidden")
 	}

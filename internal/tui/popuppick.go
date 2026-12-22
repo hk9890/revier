@@ -68,7 +68,7 @@ func socketMsg(msg core.PopupMessage) tea.Msg {
 // desktop may have hidden while it says nothing yet, and which the press
 // focuses next.
 func (m *Model) takePick() tea.Cmd {
-	if m.pick.IsZero() || m.hidden || m.blurred {
+	if m.pick.IsZero() || m.sched.hidden || m.sched.blurred {
 		return nil
 	}
 	if m.pick.Project != "" {
