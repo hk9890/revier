@@ -37,16 +37,15 @@ Each section is also the text of its release on the
 - **The shutdown and close confirm scrolls.** On a terminal too narrow for the
   pane, a plan longer than the screen was cut. Now pgup, pgdown, home, end and
   the mouse wheel move it, and its last line says `↓ more`.
-- **revier makes a project for a directory whose path has a control
-  character**, such as a newline. Before, it refused the path with a parse
-  error.
+- **A project path with a control character, such as a newline, is refused with
+  that reason.** Before, the refusal was a parse error.
 - **An unknown subcommand of `revier agent`, `shell`, `session` or `setup` is
   refused in one line** that names the help to read. Before, the whole help
   page came first.
 - **A press that waits while another press starts the hc core gives up at its
   own deadline.** Before, it waited as long as that start took.
 - **A host tool that hangs, such as `kitten`, `mise` or `systemctl`, ends at
-  its deadline or with revier**, together with what it started.
+  its deadline and does not outlive revier.**
 - **With a relative `XDG_RUNTIME_DIR`, revier no longer makes a `revier`
   directory and an ssh socket below the current directory.** Each call to the
   host then connects on its own.
