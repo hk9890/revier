@@ -102,6 +102,23 @@ name = "editor"
 	}
 }
 
+// A path may hold a control character, a quote and a backslash: the file
+// escapes each, and loads back with the path as it is on disk.
+func TestCreateEscapesAPathWithAControlCharacter(t *testing.T) {
+	const dir = "/srv/line\nbreak\x1b\x7f \"quoted\" back\\slash"
+	p, err := config.Create(t.TempDir(), "demo", dir, "")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if p.Path != dir {
+		t.Errorf("path = %q, want %q", p.Path, dir)
+	}
+	const want = `path = "/srv/line\nbreak\u001b\u007f \"quoted\" back\\slash"` + "\n"
+	if got := read(t, p.File); !strings.Contains(got, want) {
+		t.Errorf("file =\n%s\nwant the line %s", got, want)
+	}
+}
+
 // The tab of a new project has the name agent. A shared target of that name
 // that is no tab would merge with it, so the project is refused before a file
 // is written, with the name as the reason. A shared home leaves the file with

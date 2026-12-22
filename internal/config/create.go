@@ -294,9 +294,10 @@ func namePattern(name revier.ProjectName) string {
 	return "{{.Name}}"
 }
 
-// quote renders a string as a TOML basic string.
+// quote is literalOf for a string, which always encodes.
 func quote(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+	literal, _ := literalOf(s)
+	return literal
 }
 
 // ContractHome writes a path under the home directory as ~/...: the form a
