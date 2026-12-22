@@ -10,9 +10,9 @@
 //
 // The dialogs are here too, the config screen among them: each is a struct
 // that implements the screen interface (screen.go) and stands over the
-// surface in the list's place. So is the curtain's screen, a model of its own that NewCurtain builds: it runs in a window of
-// its own on each monitor while a full shutdown or a restore from the popup
-// runs.
+// surface in the list's place. So is the curtain's screen, a model of its own
+// that NewCurtain builds: it runs in a window of its own on each monitor while
+// a full shutdown or a restore from the popup runs.
 //
 // Every project, target and agent it draws comes from core.SurveyLocal,
 // refreshed on a timer that never overlaps itself and that slows down while

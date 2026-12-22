@@ -638,10 +638,10 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 }
 
 // offset is the first line in view of text, the screen as drawn, that keeps
-// the lines top to at in view, at the least scroll that does it. Lines more than the body holds show from top.
-// A heading left alone on the last line, its rows under the screen, reads
-// as an empty section, so the body scrolls on a line to show its first row
-// when that keeps top in view.
+// the lines top to at in view, at the least scroll that does it. Lines more
+// than the body holds show from top. A heading left alone on the last line,
+// its rows under the screen, reads as an empty section, so the body scrolls on
+// a line to show its first row when that keeps top in view.
 func (cs *configScreen) offset(sf surface, text string, top, at int) int {
 	if cs.reading {
 		return sf.offset

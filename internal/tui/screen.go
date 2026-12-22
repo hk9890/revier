@@ -71,7 +71,7 @@ type header struct {
 
 type bodyText struct {
 	text   string
-	offset int  // the first line in view: 0, sf.offset, or what followed returns
+	offset int  // the first line in view; sf.offset leaves the body where it is
 	more   bool // the last line says that more is below
 }
 

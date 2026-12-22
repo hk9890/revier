@@ -172,11 +172,10 @@ type asksShutdown struct{}
 
 func (asksShutdown) apply(m *Model) tea.Cmd { return m.becomes(m.openShutdown()) }
 
-// asksPause is the pause confirm of a scope: the pause button's is every
-// agent of this machine.
-type asksPause struct{ scope core.PauseScope }
+// asksPause is the pause button: the confirm of every agent of this machine.
+type asksPause struct{}
 
-func (a asksPause) apply(m *Model) tea.Cmd { return m.becomes(m.openPause(a.scope)) }
+func (asksPause) apply(m *Model) tea.Cmd { return m.becomes(m.openPause(core.PauseScope{})) }
 
 // asksRestore is Enter on a session: the restore of the one under the cursor,
 // after its confirm while anything is open. from is the screen it is asked

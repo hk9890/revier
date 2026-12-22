@@ -173,9 +173,13 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 	switch m.over.kind {
 	case hoverFooter:
 		return m.openLogs()
-	case hoverSetting, hoverTagRow, hoverTagKey, hoverFilterButton:
-		twice := m.again(m.over.index, m.screen)
-		return m.point(pointing{over: m.over, twice: twice})
+	case hoverNone, hoverBar, hoverFilter:
+	default:
+		// All else over a screen of text is what its shape.at found.
+		if m.shape().at != nil {
+			twice := m.again(m.over.index, m.screen)
+			return m.point(pointing{over: m.over, twice: twice})
+		}
 	}
 	if !m.hasRows() {
 		return m, nil
