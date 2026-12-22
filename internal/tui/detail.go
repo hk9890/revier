@@ -117,11 +117,6 @@ func (m *Model) syncDetail() {
 		m.detail.SetContent(s.shape().pane(m.surface()))
 		return
 	}
-	switch m.dialog {
-	case dialogShutdown:
-		m.detail.SetContent(m.shutdownDetail())
-		return
-	}
 	// The agent list's pane scrolls its mirror itself, under a head that
 	// stays (mirror.go).
 	if m.agents.shown {

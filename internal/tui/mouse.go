@@ -94,11 +94,10 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if s != nil && sh.list == nil {
 		return m.point(pointing{wheel: turned})
 	}
-	// The help screen and the shutdown confirm, its plan under the choices
-	// on a terminal with no pane, have more lines than a short terminal
-	// holds, and no list rows: the wheel scrolls them, and a click does
-	// nothing there. The filter screen's clicks choose a value, open a
-	// key or press a button (clickAction).
+	// The help screen has more lines than a short terminal holds, and no list
+	// rows: the wheel scrolls it, and a click does nothing there. The filter
+	// screen's clicks choose a value, open a key or press a button
+	// (clickAction).
 	// The filter screen's wheel scrolls its values, and its keys stay.
 	if m.dialog == dialogFilter {
 		rows := len(m.fscreen.rows(m.tagEntries()))
@@ -110,10 +109,7 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.dialog == dialogHelp || m.dialog == dialogShutdown {
-		if m.dialog == dialogShutdown {
-			m.shut.reading = true
-		}
+	if m.dialog == dialogHelp {
 		switch mouse.Button {
 		case tea.MouseWheelUp:
 			m.body.ScrollUp(1)

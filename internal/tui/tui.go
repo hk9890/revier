@@ -165,7 +165,6 @@ type Model struct {
 	confirm   revier.ProjectName // the project a delete is waiting on an answer for
 	ctarget   revier.TargetName  // the target of confirm whose entry the delete removes, empty for the file
 	dialog    dialog             // the screen standing over the surface
-	shut      shutdown           // the shutdown confirm, while it is up
 	width     int
 	height    int
 
@@ -267,6 +266,7 @@ type Model struct {
 	// one also once it has gone, or under the logs screen, so each keeps one
 	// pointer: a new visit writes its contents and never puts another struct
 	// in its place.
+	shut       *shutdown       // the shutdown and close confirm, and the close that runs (shutdown.go)
 	pause      *pauseScreen    // the pause confirm (pause.go)
 	resume     *resumeScreen   // the start dialog (resume.go)
 	restoreAsk *restoreConfirm // the restore confirm (restoreconfirm.go)
@@ -297,7 +297,7 @@ func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cf
 		proj:    new(newProjectScreen(th)),
 		logs:    new(newLogsScreen(th)),
 		fscreen: new(newFilterScreen(th)),
-		pause:   &pauseScreen{}, resume: &resumeScreen{}, restoreAsk: &restoreConfirm{},
+		shut:    &shutdown{}, pause: &pauseScreen{}, resume: &resumeScreen{}, restoreAsk: &restoreConfirm{},
 		// Init surveys.
 		surveying: true,
 	}
@@ -1219,7 +1219,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.raises++
 			m.confirm, m.ctarget = "", ""
 			if m.shut.one && !m.shut.running {
-				m.shutBack()
+				m.shut.leave().apply(&m)
 			}
 			m.offerResume()
 			m.askAgain()
@@ -1591,8 +1591,6 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 	switch m.dialog {
 	case dialogHelp:
 		return m.helpScreenKey(msg)
-	case dialogShutdown:
-		return m.shutdownKey(msg)
 	case dialogFilter:
 		return m.filterKey(msg)
 	}

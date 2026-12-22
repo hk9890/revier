@@ -190,6 +190,7 @@ type surface struct {
 	scrolls    bool                             // the body holds more text than it shows
 	now        func() time.Time                 // Model.now
 	popup      bool                             // the surface is the popup, which Esc hides
+	closeWait  time.Duration                    // Model.closeWait
 }
 
 func (m Model) surface() surface {
@@ -201,7 +202,7 @@ func (m Model) surface() surface {
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
 		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,
 		life: m.life, over: m.over, foot: m.help.Width(), room: room, offset: m.body.YOffset(), scrolls: m.bodyScrolls(),
-		now: m.now, popup: m.popup,
+		now: m.now, popup: m.popup, closeWait: m.closeWait,
 	}
 }
 
@@ -221,6 +222,8 @@ func (m Model) up() screen {
 		return m.sessions
 	case dialogLogs:
 		return m.logs
+	case dialogShutdown:
+		return m.shut
 	case dialogPause:
 		return m.pause
 	case dialogResume:

@@ -35,13 +35,13 @@ func curtainServer(t *testing.T) *curtain.Server {
 // pointer.
 func bare(m Model) Model {
 	m.link, m.sessions, m.config, m.proj, m.agents, m.create, m.logs = &linkScreen{}, &sessionsScreen{}, &configScreen{}, &projectScreen{}, &agentList{}, &createScreen{}, &logsScreen{}
-	m.pause, m.resume, m.restoreAsk = &pauseScreen{}, &resumeScreen{}, &restoreConfirm{}
+	m.shut, m.pause, m.resume, m.restoreAsk = &shutdown{}, &pauseScreen{}, &resumeScreen{}, &restoreConfirm{}
 	return m
 }
 
 // shutRowsText is the text of the shutdown confirm.
 func shutRowsText(m Model) string {
-	text, _ := m.shutdownScreen()
+	text, _ := m.shut.text(m.surface())
 	return text
 }
 

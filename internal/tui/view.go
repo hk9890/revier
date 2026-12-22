@@ -192,11 +192,6 @@ func (m Model) top() string {
 	switch m.dialog {
 	case dialogHelp:
 		name = "Help"
-	case dialogShutdown:
-		name = "Shutdown"
-		if m.shut.one {
-			name = "Close"
-		}
 	case dialogFilter:
 		name = "Filter the projects by their tags"
 	default:
@@ -278,8 +273,6 @@ func (m Model) subtitle() string {
 	switch m.dialog {
 	case dialogHelp:
 		return " " + m.theme.Meta.Render("every key revier answers to")
-	case dialogShutdown:
-		return " " + m.theme.Meta.Render(m.shutdownTitle())
 	case dialogFilter:
 		return " " + inputView(m.fscreen.input())
 	}
@@ -387,7 +380,7 @@ func (m Model) ruleCount() string {
 	switch {
 	case m.dialog == dialogFilter:
 		return th.NameDim.Render(m.filterCount())
-	case m.dialog == dialogHelp, m.dialog == dialogShutdown:
+	case m.dialog == dialogHelp:
 		return ""
 	case !m.ready():
 		return th.NameDim.Render("surveying")
@@ -643,12 +636,6 @@ func (m Model) footer() string {
 	}
 	if m.dialog == dialogFilter {
 		return " " + m.keyLine(m.filterHelp())
-	}
-	if m.dialog == dialogShutdown && m.shut.quitting {
-		return " " + m.keyLine([]key.Binding{helpKey("any key", "quit")})
-	}
-	if m.dialog == dialogShutdown {
-		return " " + m.keyLine(m.shutHelp())
 	}
 	if m.dialog != dialogNone {
 		return " " + m.keyLine(m.keys.helpForDialog(m.dialog, m.bodyScrolls()))

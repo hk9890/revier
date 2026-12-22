@@ -37,20 +37,6 @@ func (m *Model) syncBody() {
 		}
 	}
 	switch m.dialog {
-	case dialogShutdown:
-		// With no pane, the plan under its choices can be longer than the
-		// body. The offset is the reader's once a wheel or a page key moved
-		// it, as on the pause confirm; until then the cursor's row is in view,
-		// with a line under it for the mark.
-		offset := m.body.YOffset()
-		text, at := m.shutdownScreen()
-		m.body.SetContent(text)
-		if !m.shut.reading {
-			offset = max(at+2-h, 0)
-		}
-		m.body.SetYOffset(offset)
-		m.markMore()
-		return
 	case dialogFilter:
 		// The screen fits its body: the value column scrolls inside it, so
 		// the keys beside it stay.

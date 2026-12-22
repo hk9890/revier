@@ -203,16 +203,16 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	m.shut = shutdown{
+	*m.shut = shutdown{
 		step: shutConfirm, planned: true, projects: msg.projects, plan: msg.plan, pauses: msg.pauses,
 		one: true, project: msg.project, pick: msg.row, label: msg.label, drop: msg.drop, agent: msg.agent,
 	}
-	m.shut.row = m.startRow()
+	m.shut.row = m.shut.startRow()
 	if confirms(msg) {
 		m.dialog = dialogShutdown
 		return m, nil
 	}
-	return m.shutRun(false)
+	return m.take(outcome{err: m.err, then: m.shut.run(m.surface(), false)}, nil)
 }
 
 // deletable reports a project alt+del would delete at once: one in a file,
@@ -249,8 +249,8 @@ func confirms(msg closePlannedMsg) bool {
 // its error is the cancel (shutDown). The surface comes back as it was, and
 // the next survey shows what went. A delete runs only when everything closed.
 func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
-	one := m.shut
-	m.shut = shutdown{}
+	one := *m.shut
+	*m.shut = shutdown{}
 	if m.under() == dialogShutdown {
 		m.setUnder(dialogNone)
 	}
@@ -335,12 +335,12 @@ func firstOpen(closed core.Closed) string {
 // closeTitle is the question the confirm step asks for a close del, alt+del
 // or alt+q on an agent row asked for. del and alt+q on one agent ask the
 // same.
-func (m Model) closeTitle() string {
-	return m.closeVerb() + " " + m.shut.title() + "?"
+func (s *shutdown) closeTitle(projects []core.Project) string {
+	return s.verb(projects) + " " + s.title() + "?"
 }
 
 // title names what a close del or alt+del asked for closes.
-func (s shutdown) title() string {
+func (s *shutdown) title() string {
 	return s.titleIn(math.MaxInt)
 }
 
@@ -348,7 +348,7 @@ func (s shutdown) title() string {
 // where the whole does not fit. The name keeps minTitleName cells: with less
 // it names nothing, and the footer cuts the line's end instead, with an
 // ellipsis.
-func (s shutdown) titleIn(width int) string {
+func (s *shutdown) titleIn(width int) string {
 	const minTitleName = 12
 	label := ""
 	if s.pick != (core.CloseRow{}) {
@@ -357,14 +357,13 @@ func (s shutdown) titleIn(width int) string {
 	return label + elide(string(s.project), max(width-lipgloss.Width(label), minTitleName))
 }
 
-// closeVerb is what the confirm step's first row does.
-func (m Model) closeVerb() string {
-	s := m.shut
+// verb is what the confirm step's first row does for a close.
+func (s *shutdown) verb(projects []core.Project) string {
 	switch {
 	case !s.drop:
 		return "Close"
 	case s.pick.Target != "":
 		return "Close and delete"
 	}
-	return "Close and " + m.deleteVerb(s.project)
+	return "Close and " + deleteVerb(projects, s.project)
 }
