@@ -45,11 +45,8 @@ runtime does not read hc's terminals.
   `revier session restore`, brings back what you closed, over the running
   terminals, on the tab and the panel you left it on.
 - ctrl+shift+q closes the tab and ends every program in it, the agents too,
-  as it does under the kitty runtime. It asks nothing, also while an agent
-  works, and also where kitty's `confirm_os_window_close` makes kitty ask.
-  `close_key` in [`[terminal]`](../configuration.md#terminal) sets the key;
-  run `revier setup install` to write it into kitty's configuration. Without
-  it, ctrl+shift+q closes the tab and ends no program.
+  and asks nothing: see `close_key` in
+  [`[terminal]`](../configuration.md#terminal).
 - To end a program, close it in revier: `revier shutdown` or `revier agent
   close`. Its panel then closes.
 - When a panel's command ends on its own, as an agent that exits or fails,

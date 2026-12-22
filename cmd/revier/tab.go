@@ -66,9 +66,10 @@ func cmdTabClose(out io.Writer, args []string) error {
 	project, err := a.closeTab(ctx, revier.PanelID(*panel))
 	// Logs "tab close" with panel, the id the key passed, and project, empty
 	// when no workspace holds the panel; err when nothing closed, or a panel
-	// or a window of the view's own is still open in the tab. A panel a workspace holds first writes
-	// "shutdown survey", then "shutdown recheck", "shutdown step" and
-	// "shutdown". It writes no "shutdown save" or "session saved".
+	// or a window of the view's own is still open in the tab. A panel a
+	// workspace holds first writes "shutdown survey", then "shutdown
+	// recheck", "shutdown step" and "shutdown". It writes no "shutdown save"
+	// or "session saved".
 	logging.Op("tab close", start, err, "panel", *panel, "project", project)
 	return err
 }
