@@ -230,6 +230,45 @@ func TestAnUnknownCommandIsRefusedInOneLine(t *testing.T) {
 	}
 }
 
+// An unknown subcommand is refused as an unknown command is: in one line that
+// says where the family's commands are, with exit status 1. A revier on
+// another machine reads the first words over ssh, to say that this one is
+// older.
+func TestAnUnknownSubcommandIsRefusedInOneLine(t *testing.T) {
+	a, _ := termApp(t, "", "")
+	for family, call := range map[string]func(sub string) error{
+		"agent":   func(sub string) error { return run(io.Discard, []string{"agent", sub}) },
+		"shell":   func(sub string) error { return run(io.Discard, []string{"shell", sub}) },
+		"session": func(sub string) error { return cmdSession(t.Context(), a, []string{sub}) },
+		"setup":   func(sub string) error { return cmdSetup(t.Context(), a, []string{sub}) },
+	} {
+		printed, err := stderrOf(t, func() error { return call("frobnicate") })
+		want := "unknown " + family + ` command "frobnicate"; revier help ` + family + " lists the commands"
+		if err == nil || err.Error() != want {
+			t.Errorf("revier %s frobnicate: err = %v, want %s", family, err, want)
+			continue
+		}
+		if status, say := outcome(err); status != 1 || !say {
+			t.Errorf("revier %s frobnicate: outcome = %d, %v; want 1, printed", family, status, say)
+		}
+		if len(printed) > 0 {
+			t.Errorf("revier %s frobnicate printed %q, want nothing before main prints the error", family, printed)
+		}
+	}
+}
+
+// `revier <family> help` prints what its --help prints.
+func TestAFamilyAnswersHelpAsAWordAndAsAFlag(t *testing.T) {
+	for family, want := range familyUsage {
+		for _, ask := range []string{"help", "--help", "-h"} {
+			var out bytes.Buffer
+			if err := run(&out, []string{family, ask}); err != nil || out.String() != want {
+				t.Errorf("revier %s %s: err = %v, printed %q; want its usage", family, ask, err, out.String())
+			}
+		}
+	}
+}
+
 // version takes no argument.
 func TestVersionRefusesAnArgument(t *testing.T) {
 	if err := run(io.Discard, []string{"version", "extra"}); err == nil || !strings.Contains(err.Error(), "usage: revier version") {

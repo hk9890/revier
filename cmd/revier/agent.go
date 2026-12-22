@@ -174,9 +174,6 @@ func cmdAgent(out io.Writer, args []string) error {
 		sub, args = args[0], args[1:]
 	}
 	switch sub {
-	case "", "help", "--help", "-h":
-		_, _ = fmt.Fprint(out, agentUsage)
-		return nil
 	case "wait":
 		return cmdAgentWait(out, args)
 	case "prompt":
@@ -194,8 +191,7 @@ func cmdAgent(out io.Writer, args []string) error {
 	case "exec":
 		return cmdAgentExec(args)
 	default:
-		fmt.Fprint(os.Stderr, agentUsage)
-		return fmt.Errorf("unknown agent command %q", sub)
+		return unknownSubcommand("agent", sub)
 	}
 }
 

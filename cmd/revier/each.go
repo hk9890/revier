@@ -64,14 +64,8 @@ var errEachFailed = errors.New("the command failed in at least one project")
 // loses writes and the second prompts ninety times at once. Output goes to a
 // file per project either way, so the terminal shows one line per project.
 func cmdEach(w io.Writer, args []string) error {
-	if len(args) > 0 {
-		switch args[0] {
-		case "help", "--help", "-h":
-			_, _ = fmt.Fprint(w, eachUsage)
-			return nil
-		case "log":
-			return cmdEachLog(w, args[1:])
-		}
+	if len(args) > 0 && args[0] == "log" {
+		return cmdEachLog(w, args[1:])
 	}
 
 	// The command follows `--`, always. A command's own flags then cannot be
