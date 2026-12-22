@@ -436,6 +436,7 @@ func TestDetailNamesTheModelTheAgentIsSetTo(t *testing.T) {
 		{"an id of another form", []string{answer("us.anthropic.claude-opus-5-5-v1:0")}, "us.anthropic.claude-opus-5-5-v1:0"},
 		{"set since the last answer", []string{answer("claude-opus-5-5"), set("Opus 5.6")}, "Opus 5.6"},
 		{"set with a context size", []string{answer("claude-opus-5-5"), set("Opus 5.6 (1M context)")}, "Opus 5.6"},
+		{"set in an older Claude Code", []string{answer("claude-opus-4-8"), user(`<local-command-stdout>Set model to \u001b[1mSonnet 5\u001b[22m and saved as your default for new sessions</local-command-stdout>`)}, "Sonnet 5"},
 		{"set twice", []string{set("Opus 5.6"), set("Fable 5.2")}, "Fable 5.2"},
 		{"set before a prompt", []string{answer("claude-opus-5-5"), set("Opus 5.6"), user("go on")}, "Opus 5.6"},
 		{"answered since it was set", []string{set("Opus 5.6"), answer("claude-fable-5-2")}, "Fable 5.2"},

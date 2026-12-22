@@ -53,6 +53,22 @@ func TestTheNewestAnswerForTheProjectShownIsTaken(t *testing.T) {
 	}
 }
 
+// After /clear the transcript names no model until the agent answers, and the
+// agent still has the one it was set to.
+func TestAReadThatNamesNoModelKeepsTheOneBefore(t *testing.T) {
+	one := agentKey{host: "rt", id: "1", panel: "1"}
+	p := agentPane{asked: "demo"}
+	p.take(detailsMsg{project: "demo", seq: 1, said: map[agentKey]revier.AgentDetail{one: {Message: "done", Model: "Opus 5.5"}}})
+	p.take(detailsMsg{project: "demo", seq: 2, said: map[agentKey]revier.AgentDetail{one: {Prompt: "/clear"}}})
+	if got := p.detail(one).Model; got != "Opus 5.5" {
+		t.Errorf("after a read with no model the pane holds %q, want the one before", got)
+	}
+	p.take(detailsMsg{project: "demo", seq: 3, said: map[agentKey]revier.AgentDetail{one: {Model: "Opus 5.6"}}})
+	if got := p.detail(one).Model; got != "Opus 5.6" {
+		t.Errorf("the pane holds %q, want the model read last", got)
+	}
+}
+
 // A partial answer replaces the details the pane holds, so they are no longer
 // the last project's: a return to it waits for its answer again.
 func TestAPartialAnswerEndsThePreviousProjectsAnswer(t *testing.T) {

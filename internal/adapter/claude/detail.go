@@ -327,8 +327,9 @@ const briefRunes = 300
 // would read as now.
 //
 // The model is the one the user set last with /model, or the one that wrote
-// the last answer where that is later. A compaction changes no model, so the
-// walk looks for it past one.
+// the last answer where that is later. Claude Code writes no line for a
+// /model during a turn, so that one shows with the next answer. A compaction
+// changes no model, so the walk looks for it past one.
 //
 // A tail that gives no detail is errFormat, not errNoMessage, where no line of
 // it parses, or where it holds lines of the conversation and none of them
@@ -466,10 +467,11 @@ var (
 const madeUp = "<synthetic>"
 
 var (
-	// modelSet is what /model prints once the user set a model. It names the
-	// model as modelName does, but for a context size after it, which no
-	// answer says and which is left out.
-	modelSet = regexp.MustCompile("^<local-command-stdout>Set model to `([^`(]*[^`( ])")
+	// modelSet is what /model prints once the user set a model, whose name is
+	// in backticks, or in bold in an older Claude Code. It names the model as
+	// modelName does, but for a context size after it, which no answer says
+	// and which is left out.
+	modelSet = regexp.MustCompile("^<local-command-stdout>Set model to (?:`|\x1b\\[1m)([^`(\x1b]*[^`(\x1b ])")
 	modelID  = regexp.MustCompile(`^claude-([a-z])([a-z]*)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$`)
 )
 
