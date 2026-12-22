@@ -670,9 +670,9 @@ type ShutdownOpts struct {
 	Force bool
 
 	// CloseUnread closes a step the plan marked Unread: a link whose host did
-	// not answer when the plan was drawn. It is what `--force` sets too, and
-	// what a confirm means in a surface that named those steps before it
-	// asked. The recheck does not ask such a step's host again, and reads
+	// not answer when the plan was drawn. It is what `--force` sets too, what
+	// a confirm means in a surface that named those steps before it asked, and
+	// what the close of a tab by its key always sets. The recheck does not ask such a step's host again, and reads
 	// only the agents here in it; a step the recheck alone could not read
 	// still closes nothing.
 	CloseUnread bool

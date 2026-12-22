@@ -24,8 +24,9 @@ Each section is also the text of its release on the
 - **Under hc, ctrl+shift+q closes the tab and ends every program in it, the
   agents too, as it does under the kitty runtime.** Before, it closed only
   kitty's tab, and the next press opened the tab again with its programs
-  still running. It asks nothing, also while an agent works and also where
-  kitty's `confirm_os_window_close` makes kitty ask. Run
+  still running. It asks nothing about the programs in hc terminals, also while
+  an agent works. A split of kitty's own in the tab closes too, and kitty asks
+  about its program where `confirm_os_window_close` says so. Run
   `revier setup install` to write the key. The close button of the kitty
   window still ends no program. To keep kitty's own key, set
   `close_key = ""` under `[terminal]`.

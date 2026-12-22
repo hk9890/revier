@@ -493,7 +493,7 @@ outside   = "tab"
 |---|---|---|
 | `shell_key` | `ctrl+shift+t` | Opens a shell tab in the workspace of the focused window, as `revier shell new` does. |
 | `agent_key` | `ctrl+shift+z` | Opens a tab with the workspace's agent, as `revier agent new` does. |
-| `close_key` | `ctrl+shift+q` | Under the hc runtime, closes the tab and ends every program in it, the agents too, as `revier tab close` does. It asks nothing, whatever kitty's `confirm_os_window_close` says. It holds only in a kitty window that shows an hc terminal: in every other window, kitty's own key stays. |
+| `close_key` | `ctrl+shift+q` | Under the hc runtime, closes the tab and ends every program in it, the agents too, as `revier tab close` does. It asks nothing about them, whatever kitty's `confirm_os_window_close` says. It holds only in a kitty window that shows an hc terminal: in every other window, kitty's own key stays. |
 | `outside` | `tab` | What a key does in a window of no workspace: `tab` opens a plain tab beside it, `none` does nothing, `agent` runs the agent the key opens. |
 
 - Write a key in the [key](#keys) form. An empty string turns that key off.

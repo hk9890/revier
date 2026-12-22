@@ -24,7 +24,9 @@ usage:
 
 close ends every terminal of the tab that holds the panel, the agents in it
 included, as kitty's own close of a tab does under the kitty runtime. It asks
-nothing, also while an agent works, saves no session and prints nothing.
+nothing about them, also while an agent works, saves no session and prints
+nothing. A split of kitty's own in the tab closes too, and kitty asks about its
+program where confirm_os_window_close says so.
 [terminal] close_key runs it in a kitty window that shows an hc terminal. A
 panel that no project's open workspace holds closes nothing, and the command
 fails.
@@ -65,11 +67,12 @@ func cmdTabClose(out io.Writer, args []string) error {
 	start := time.Now()
 	project, err := a.closeTab(ctx, revier.PanelID(*panel))
 	// Logs "tab close" with panel, the id the key passed, and project, empty
-	// when no workspace holds the panel; err when nothing closed, or a panel
-	// or a window of the view's own is still open in the tab. A panel a
-	// workspace holds first writes "shutdown survey", then "shutdown
-	// recheck", "shutdown step" and "shutdown". It writes no "shutdown save"
-	// or "session saved".
+	// when no workspace holds the panel; err when nothing closed, a panel of
+	// the tab is still open, or the view could not list its own windows of
+	// the tab or run their close. A window of its own that kitty asks about
+	// can stay open with no err. A panel a workspace holds first writes
+	// "shutdown survey", then "shutdown recheck", "shutdown step" and
+	// "shutdown". It writes no "shutdown save" or "session saved".
 	logging.Op("tab close", start, err, "panel", *panel, "project", project)
 	return err
 }
