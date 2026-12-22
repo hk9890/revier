@@ -17,10 +17,12 @@ import (
 
 // restoreConfirm is the confirm while it is up: the cursor, and the screen it
 // was opened from, which Cancel and Esc go back to. The session is the one
-// under the sessions screen's cursor.
+// under the sessions screen's cursor, read there and not copied: a save that
+// lands under the confirm moves it.
 type restoreConfirm struct {
-	row  int
-	back dialog
+	row      int
+	back     dialog
+	sessions *sessionsScreen
 }
 
 // restoreCancelRow is the confirm's second row, Cancel.
@@ -33,11 +35,11 @@ func (m Model) restoreHere(back dialog) (tea.Model, tea.Cmd) {
 	if _, ok := m.sessions.list.SelectedItem().(sessionItem); !ok {
 		return m, nil
 	}
-	if m.surveyed && m.openNow() == 0 {
+	if m.surveyed && openNow(m.surface()) == 0 {
 		return m.runRestore(back)
 	}
 	m.err = nil
-	m.restoreAsk = restoreConfirm{back: back}
+	*m.restoreAsk = restoreConfirm{back: back, sessions: m.sessions}
 	m.dialog = dialogRestore
 	return m, nil
 }
@@ -60,75 +62,87 @@ func (m Model) runRestore(from dialog) (tea.Model, tea.Cmd) {
 
 // openNow counts the projects of this machine with anything open at the last
 // survey.
-func (m Model) openNow() int {
+func openNow(sf surface) int {
 	n := 0
-	for _, v := range m.local.Views {
-		if v.Project.Remote == nil && heldHere(m.attached, v) {
+	for _, v := range sf.local.Views {
+		if v.Project.Remote == nil && heldHere(sf.settled.Attached, v) {
 			n++
 		}
 	}
 	return n
 }
 
-// restoreKey is every press on the confirm.
-func (m Model) restoreKey(msg keyPress) (tea.Model, tea.Cmd) {
-	r := &m.restoreAsk
+// restores is the restore the confirm asks before. from is the screen it was
+// asked from.
+type restores struct{ from dialog }
+
+func (r restores) apply(m *Model) tea.Cmd { return m.becomes(m.runRestore(r.from)) }
+
+// key is every press on the confirm.
+func (r *restoreConfirm) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	switch {
-	case key.Matches(msg, m.keys.Quit):
-		return m, tea.Quit
-	case key.Matches(msg, m.keys.Back):
-		m.dialog = r.back
-	case key.Matches(msg, m.keys.Up):
+	case key.Matches(msg, sf.keys.Quit):
+		return res, tea.Quit
+	case key.Matches(msg, sf.keys.Back):
+		res.then = goes{to: r.back}
+	case key.Matches(msg, sf.keys.Up):
 		r.row = max(r.row-1, 0)
-	case key.Matches(msg, m.keys.Down):
+	case key.Matches(msg, sf.keys.Down):
 		r.row = min(r.row+1, restoreCancelRow)
-	case key.Matches(msg, m.keys.Enter):
+	case key.Matches(msg, sf.keys.Enter):
+		res.then = restores{from: r.back}
 		if r.row == restoreCancelRow {
-			m.dialog = r.back
-			return m, nil
+			res.then = goes{to: r.back}
 		}
-		return m.runRestore(r.back)
 	}
-	return m, nil
+	return res, nil
 }
 
-// restoreQuestion is the subtitle: the session, and how many projects are
-// open now.
-func (m Model) restoreQuestion() string {
-	it, _ := m.sessions.list.SelectedItem().(sessionItem)
+// shape is a text with the sessions screen's pane, which holds the restore
+// plan of the session.
+func (r *restoreConfirm) shape() shape {
+	return shape{pane: r.sessions.detail}
+}
+
+func (r *restoreConfirm) header(sf surface) header {
+	return header{title: "Restore", subtitle: " " + sf.theme.Meta.Render(r.question(sf))}
+}
+
+// question names the session, and how many projects are open now.
+func (r *restoreConfirm) question(sf surface) string {
+	it, _ := r.sessions.list.SelectedItem().(sessionItem)
 	name := it.session.ID
 	if it.session.Name != "" {
 		name = it.session.Name
 	}
 	q := "Restore " + name + "?"
-	if !m.surveyed {
+	if !sf.settled.Surveyed {
 		return q
 	}
-	are := " are"
-	if m.openNow() == 1 {
+	open, are := openNow(sf), " are"
+	if open == 1 {
 		are = " is"
 	}
-	return q + " " + core.Count(m.openNow(), "project") + are + " open now."
+	return q + " " + core.Count(open, "project") + are + " open now."
 }
 
-// restoreScreenRows is the body: the choices, and that nothing closes.
-func (m Model) restoreScreenRows() string {
-	th, w := *m.theme, m.listWidth()
-	return choiceRows(th, []string{"Restore", "Cancel"}, m.restoreAsk.row, w) + "\n\n" +
-		sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)
+// body is the choices, and that nothing closes.
+func (r *restoreConfirm) body(sf surface) bodyText {
+	th, w := sf.theme, sf.list
+	return bodyText{text: choiceRows(th, []string{"Restore", "Cancel"}, r.row, w) + "\n\n" +
+		sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)}
 }
 
-// restoreDetail is the pane: the sessions screen's, with the restore plan of
-// the session.
-func (m Model) restoreDetail() string {
-	return m.sessions.detail(m.surface())
+func (r *restoreConfirm) mouse(sf surface, _ pointing) (outcome, tea.Cmd) {
+	return outcome{err: sf.err}, nil
 }
 
-// restoreHelp is the confirm's footer.
-func (m Model) restoreHelp() []key.Binding {
+// help is the confirm's footer.
+func (r *restoreConfirm) help(sf surface) []key.Binding {
 	enter := "restore"
-	if m.restoreAsk.row == restoreCancelRow {
+	if r.row == restoreCancelRow {
 		enter = "back"
 	}
-	return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", enter), helpKey("esc", "back"), m.keys.Quit}
+	return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", enter), helpKey("esc", "back"), sf.keys.Quit}
 }

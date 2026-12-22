@@ -4,38 +4,12 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/hosttest"
-	"github.com/hk9890/revier/internal/theme"
-	"github.com/hk9890/revier/pkg/revier"
 )
-
-// agentSurface is what a screen reads of a surface over the project demo, whose
-// home target runs one agent, as busy as the panel's title says: "agent busy"
-// works. The runtime is the one the agent runs in.
-func agentSurface(t *testing.T, title string) (surface, *hosttest.FakeRuntime) {
-	t.Helper()
-	rt := hosttest.NewRuntime("rt")
-	rt.Add("session:demo", "", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: title, Command: []string{"agent"}, PID: 11})
-	c := &core.Core{
-		Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}, Poll: time.Millisecond,
-		Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: true}},
-	}
-	projects := core.Prepare([]revier.Project{{Name: "demo", Path: t.TempDir(), Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:demo$"}}},
-	}}})
-	r := c.SurveyToClose(t.Context(), projects, "")
-	th := theme.Default()
-	return surface{
-		theme: th, spun: th, keys: newKeyMap(nil), core: c, stateRoot: t.TempDir(), projects: projects,
-		views: r.Views, local: r, settled: core.Settled{Surveyed: true}, list: 60, pane: 60, rows: 30, page: 5, room: 20, life: t.Context(),
-	}, rt
-}
 
 // The pause confirm runs with no root model: Enter types the stop message
 // into the working agent, no press is taken while it asks, and Esc goes back

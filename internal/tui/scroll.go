@@ -51,14 +51,6 @@ func (m *Model) syncBody() {
 		m.body.SetYOffset(offset)
 		m.markMore()
 		return
-	case dialogResume:
-		m.body.SetContent(m.resumeScreenRows())
-		m.body.SetYOffset(0)
-		return
-	case dialogRestore:
-		m.body.SetContent(m.restoreScreenRows())
-		m.body.SetYOffset(0)
-		return
 	case dialogFilter:
 		// The screen fits its body: the value column scrolls inside it, so
 		// the keys beside it stay.

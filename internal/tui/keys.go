@@ -208,8 +208,6 @@ func (k keyMap) helpForDialog(d dialog, scrolls bool) []key.Binding {
 			return back
 		}
 		return append([]key.Binding{helpKey("↑↓", "scroll"), helpKey("pgup/pgdown", "page"), helpKey("home/end", "top/bottom")}, back...)
-	case dialogResume:
-		return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm"), helpKey("esc", "not now"), k.Quit}
 	}
 	return nil
 }

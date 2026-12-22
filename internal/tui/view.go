@@ -192,17 +192,10 @@ func (m Model) top() string {
 	switch m.dialog {
 	case dialogHelp:
 		name = "Help"
-	case dialogRestore:
-		name = "Restore"
 	case dialogShutdown:
 		name = "Shutdown"
 		if m.shut.one {
 			name = "Close"
-		}
-	case dialogResume:
-		name = "Welcome back"
-		if m.resume.unclean {
-			name = "revier ended unexpectedly"
 		}
 	case dialogFilter:
 		name = "Filter the projects by their tags"
@@ -287,10 +280,6 @@ func (m Model) subtitle() string {
 		return " " + m.theme.Meta.Render("every key revier answers to")
 	case dialogShutdown:
 		return " " + m.theme.Meta.Render(m.shutdownTitle())
-	case dialogRestore:
-		return " " + m.theme.Meta.Render(m.restoreQuestion())
-	case dialogResume:
-		return " " + m.theme.Meta.Render(m.resumeTitle())
 	case dialogFilter:
 		return " " + inputView(m.fscreen.input())
 	}
@@ -398,7 +387,7 @@ func (m Model) ruleCount() string {
 	switch {
 	case m.dialog == dialogFilter:
 		return th.NameDim.Render(m.filterCount())
-	case m.dialog == dialogHelp, m.dialog == dialogShutdown, m.dialog == dialogResume, m.dialog == dialogRestore:
+	case m.dialog == dialogHelp, m.dialog == dialogShutdown:
 		return ""
 	case !m.ready():
 		return th.NameDim.Render("surveying")
@@ -660,9 +649,6 @@ func (m Model) footer() string {
 	}
 	if m.dialog == dialogShutdown {
 		return " " + m.keyLine(m.shutHelp())
-	}
-	if m.dialog == dialogRestore {
-		return " " + m.keyLine(m.restoreHelp())
 	}
 	if m.dialog != dialogNone {
 		return " " + m.keyLine(m.keys.helpForDialog(m.dialog, m.bodyScrolls()))

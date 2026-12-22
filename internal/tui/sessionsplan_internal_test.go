@@ -125,22 +125,22 @@ func TestANarrowStartDialogTitleKeepsTheTime(t *testing.T) {
 	at := time.Date(2026, 12, 5, 16, 1, 0, 0, time.Local)
 	m := onTerminal(t, nil, t.TempDir(), 40, 10)
 	m.now = func() time.Time { return at }
-	m.dialog, m.resume = dialogResume, resumeScreen{at: at, unclean: true}
-	if got := m.resumeTitle(); got != "Ended without shutdown · 16:01" {
+	m.dialog, *m.resume = dialogResume, resumeScreen{at: at, unclean: true}
+	if got := m.resume.when(m.surface()); got != "Ended without shutdown · 16:01" {
 		t.Errorf("title = %q, want the short form with the time", got)
 	}
 	m.resume.unclean = false
-	if got := m.resumeTitle(); got != "revier was shut down at 16:01." {
+	if got := m.resume.when(m.surface()); got != "revier was shut down at 16:01." {
 		t.Errorf("title = %q, want the long form where it fits", got)
 	}
 	m.resume.at = at.AddDate(0, 0, -1)
-	if got := m.resumeTitle(); got != "Shut down at 2026-12-04 16:01" {
+	if got := m.resume.when(m.surface()); got != "Shut down at 2026-12-04 16:01" {
 		t.Errorf("title = %q, want the short form with the date and time", got)
 	}
 	m = onTerminal(t, nil, t.TempDir(), 120, 40)
 	m.now = func() time.Time { return at }
-	m.dialog, m.resume = dialogResume, resumeScreen{at: at, unclean: true}
-	if got := m.resumeTitle(); got != "revier ended without a shutdown; last changed 16:01." {
+	m.dialog, *m.resume = dialogResume, resumeScreen{at: at, unclean: true}
+	if got := m.resume.when(m.surface()); got != "revier ended without a shutdown; last changed 16:01." {
 		t.Errorf("title = %q, want the long form where it fits", got)
 	}
 }
