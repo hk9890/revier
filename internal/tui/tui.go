@@ -35,7 +35,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"maps"
 	"net"
 	"os/exec"
 	"slices"
@@ -164,9 +163,6 @@ type Model struct {
 	raises       int                              // the times the popup was raised; a close a del planned before the last raise asks nothing
 	local        core.Report                      // the last survey of this machine, with no host's answer laid over
 	answers      core.RemoteAnswers               // what the linked hosts said last
-	polling      []string                         // the linked hosts that are being asked
-	rounds       map[string]time.Time             // when each linked host was last asked; one not in it is asked at the next survey
-	failed       map[string]int                   // the rounds in a row each linked host gave no answer to
 	cloneFailed  map[revier.ProjectName]cloneFail // the last clone of each project that failed, until one succeeds
 	cloning      revier.ProjectName               // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc               // ends the clone that runs; nil once del asked it to end, while git cleans up
@@ -665,8 +661,8 @@ func (m Model) Survey() tea.Cmd {
 // AskRemotes asks the hosts named about their projects, or every linked host
 // when none is named. The surface asks each host by itself, one round at a
 // time: the survey that answers while a host has no round running and its gap
-// has passed starts its next (due), so a host is asked at most once a gap,
-// and a host that is slow holds no other host's rows up.
+// has passed starts its next (schedule.due), so a host is asked at most once a
+// gap, and a host that is slow holds no other host's rows up.
 func (m Model) AskRemotes(hosts ...string) tea.Cmd {
 	if len(hosts) == 0 {
 		hosts = m.linkedHosts()
@@ -685,46 +681,6 @@ func (m Model) AskRemotes(hosts ...string) tea.Cmd {
 		c.Ledger.Sessions(c.Lay(local, answers).Views)
 		return remotesMsg{hosts: hosts, answers: answers}
 	}
-}
-
-// remoteGap is the least time between the starts of two rounds to one linked
-// host. Each round is a whole survey on that machine, and a surface with the
-// focus refreshes every second; the rows of this machine keep that refresh. The
-// timing is the surface's and not the core's: the surface is the one caller
-// that asks the hosts again and again, and core.PollRemotes asks each host once
-// per call, also one that gave no answer a moment ago.
-const remoteGap = 5 * time.Second
-
-// remoteGapMost bounds the gap of a host that gave no answer: each round in a
-// row it fails to answer doubles the gap, up to this.
-const remoteGapMost = time.Minute
-
-// due reports a linked host whose next round may start now.
-func (m *Model) due(host string, now time.Time) bool {
-	at, ok := m.rounds[host]
-	if !ok {
-		return true
-	}
-	gap := remoteGap << min(m.failed[host], 4)
-	return now.Sub(at) >= min(gap, remoteGapMost)
-}
-
-// startRound records at as the start of host's round, the time its gap counts
-// from, in a new map, as the model's maps are copied on write.
-func (m *Model) startRound(host string, at time.Time) {
-	m.rounds = maps.Clone(m.rounds)
-	if m.rounds == nil {
-		m.rounds = map[string]time.Time{}
-	}
-	m.rounds[host] = at
-}
-
-// askAgain lets the next survey ask each linked host that answered its last
-// round, whatever its gap. A host that gave no answer keeps its gap, so a
-// press or a refocus does not wait on it again.
-func (m *Model) askAgain() {
-	m.rounds = maps.Clone(m.rounds)
-	maps.DeleteFunc(m.rounds, func(host string, _ time.Time) bool { return m.failed[host] == 0 })
 }
 
 // linkedHosts is every host a project lives on, each once, in the projects'
@@ -984,40 +940,17 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.sched.tellsOfHide(msg.look) && m.takesHide() && msg.report.PopupMinimized() {
 			m.hiddenByDesktop()
 		}
-		after, again := m.sched.surveyAnswered(m.claiming())
+		hosts, after, again := m.sched.surveyAnswered(m.claiming(), m.linkedHosts(), m.now())
 		if !again {
 			return m, seen
 		}
 		cmds := []tea.Cmd{seen, picked}
-		now := m.now()
-		for _, host := range m.linkedHosts() {
-			if !m.sched.hidden && !slices.Contains(m.polling, host) && m.due(host, now) {
-				// A new slice: the rounds that run hold the old one.
-				m.polling = append(slices.Clone(m.polling), host)
-				m.startRound(host, now)
-				cmds = append(cmds, m.AskRemotes(host))
-			}
+		for _, host := range hosts {
+			cmds = append(cmds, m.AskRemotes(host))
 		}
 		return m, tea.Batch(append(cmds, m.startSpin(), tick(after, m.sched.chain))...)
 	case remotesMsg:
-		m.polling = slices.DeleteFunc(slices.Clone(m.polling), func(host string) bool { return slices.Contains(msg.hosts, host) })
-		m.failed = maps.Clone(m.failed)
-		for _, host := range msg.hosts {
-			if msg.answers.Failed() {
-				if m.failed == nil {
-					m.failed = map[string]int{}
-				}
-				m.failed[host]++
-				// A press or a refocus while the round ran forgot when it
-				// started. A host that gave no answer still waits its gap,
-				// counted here from the failure.
-				if _, ok := m.rounds[host]; !ok {
-					m.startRound(host, m.now())
-				}
-			} else {
-				delete(m.failed, host)
-			}
-		}
+		m.sched.roundEnded(msg.hosts, msg.answers.Failed(), m.now())
 		m.answers = m.answers.With(msg.hosts, msg.answers)
 		if !m.surveyed {
 			return m, nil
@@ -1130,7 +1063,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.shut.leave().apply(&m)
 			}
 			m.offerResume()
-			m.askAgain()
 			m.mirror.restart()
 			m.mirror.held = true
 			// The project a raise opens on is listed whatever the filter
@@ -1155,7 +1087,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// survey runs on what they say now, and a config.toml it left that
 		// does not load is said here, as after the hand-over.
 		m.mirror.restart()
-		m.askAgain()
 		// A pick that came while the focus was away is shown now.
 		return m, tea.Batch(m.reloadAssisted(), m.takePick())
 	case reloadedMsg:
@@ -1214,7 +1145,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.takeState()
 		// What a press changed on a linked host is asked for at the next
 		// survey, not at the end of the host's gap.
-		m.askAgain()
+		m.sched.askAgain()
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A
 		// failure stays on the screen to be read, and a raise, a press, a click

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -17,7 +18,7 @@ func surveyed(t *testing.T) schedule {
 // want.
 func waits(t *testing.T, s *schedule, claiming bool, want time.Duration) {
 	t.Helper()
-	if after, again := s.surveyAnswered(claiming); !again || after != want {
+	if _, after, again := s.surveyAnswered(claiming, nil, time.Time{}); !again || after != want {
 		t.Fatalf("the answer set a tick after %v, %v; want one after %v", after, again, want)
 	}
 }
@@ -87,7 +88,7 @@ func TestAHiddenScheduleRestsUntilTheRaise(t *testing.T) {
 		"at the answer": func(t *testing.T, s *schedule) {
 			s.ticked(s.chain, false)
 			s.hide()
-			if _, again := s.surveyAnswered(false); again {
+			if _, _, again := s.surveyAnswered(false, nil, time.Time{}); again {
 				t.Fatal("an answer set a tick while hidden")
 			}
 		},
@@ -233,5 +234,169 @@ func TestOnlyASurveySinceTheBlurTellsOfAHide(t *testing.T) {
 	s.restoreEnded()
 	if s.tellsOfHide(before) {
 		t.Error("a survey from before the restore's end told of a hide")
+	}
+}
+
+// scheduleStart is the clock's time at the first survey of a rounds test.
+var scheduleStart = time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+
+// asks checks which of hosts the answer of a survey at scheduleStart+at asks.
+func asks(t *testing.T, s *schedule, at time.Duration, hosts []string, want ...string) {
+	t.Helper()
+	if got, _, _ := s.surveyAnswered(false, hosts, scheduleStart.Add(at)); !slices.Equal(got, want) {
+		t.Fatalf("the survey at %v asked %v, want %v", at, got, want)
+	}
+}
+
+// A linked host is asked at the first survey, and again once its gap has
+// passed since the start of its last round.
+func TestALinkedHostIsAskedOnceAGap(t *testing.T) {
+	s, near := newSchedule(time.Second), []string{"near"}
+	asks(t, &s, 0, near, "near")
+	s.roundEnded(near, false, scheduleStart.Add(3*time.Second))
+	asks(t, &s, remoteGap-time.Second, near)
+	asks(t, &s, remoteGap, near, "near")
+}
+
+// Each host has a round of its own: the one that is still asked is not asked
+// again, however long it takes, and holds no other up. The hosts come in the
+// order they were given.
+func TestAHostStillAskedHoldsNoOtherUp(t *testing.T) {
+	s, hosts := newSchedule(time.Second), []string{"slow", "near", "far"}
+	asks(t, &s, 0, hosts, "slow", "near", "far")
+	s.roundEnded([]string{"near"}, false, scheduleStart.Add(time.Second))
+	s.roundEnded([]string{"far"}, false, scheduleStart.Add(time.Second))
+	asks(t, &s, time.Hour, hosts, "near", "far")
+	s.roundEnded([]string{"slow"}, false, scheduleStart.Add(time.Hour))
+	asks(t, &s, time.Hour+time.Second, hosts, "slow")
+}
+
+// Each round in a row a host gives no answer to doubles its gap, up to a
+// minute, and one answer brings the gap back.
+func TestAHostThatGivesNoAnswerWaitsLonger(t *testing.T) {
+	s, near := newSchedule(time.Second), []string{"near"}
+	var at time.Duration
+	asks(t, &s, at, near, "near")
+	for _, gap := range []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second, time.Minute, time.Minute, time.Minute} {
+		s.roundEnded(near, true, scheduleStart.Add(at))
+		asks(t, &s, at+gap-time.Second, near)
+		at += gap
+		asks(t, &s, at, near, "near")
+	}
+	s.roundEnded(near, false, scheduleStart.Add(at))
+	asks(t, &s, at+remoteGap, near, "near")
+}
+
+// A press, a raise and a focus regained ask the hosts that answered at the
+// next survey. A host that gave no answer keeps its gap.
+func TestAPressAsksTheHostsThatAnsweredAgain(t *testing.T) {
+	hosts := []string{"near", "gone"}
+	for name, event := range map[string]func(*schedule){
+		"press":          (*schedule).askAgain,
+		"raise":          func(s *schedule) { s.hide(); s.focus() },
+		"focus regained": func(s *schedule) { s.blur(); s.focus() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSchedule(time.Second)
+			asks(t, &s, 0, hosts, hosts...)
+			s.roundEnded([]string{"near"}, false, scheduleStart)
+			s.roundEnded([]string{"gone"}, true, scheduleStart)
+			event(&s)
+			asks(t, &s, time.Second, hosts, "near")
+		})
+	}
+	t.Run("a focus report with the focus", func(t *testing.T) {
+		s := newSchedule(time.Second)
+		asks(t, &s, 0, hosts, hosts...)
+		s.roundEnded(hosts, false, scheduleStart)
+		s.focus()
+		asks(t, &s, time.Second, hosts)
+	})
+}
+
+// A press while a round runs starts no second one. A round that then answers
+// leaves the host to the next survey; one that fails counts the gap from the
+// failure.
+func TestAPressWhileARoundRuns(t *testing.T) {
+	near := []string{"near"}
+	pressed := func(t *testing.T) schedule {
+		s := newSchedule(time.Second)
+		asks(t, &s, 0, near, "near")
+		s.askAgain()
+		asks(t, &s, time.Second, near)
+		return s
+	}
+	t.Run("that answers", func(t *testing.T) {
+		s := pressed(t)
+		s.roundEnded(near, false, scheduleStart.Add(2*time.Second))
+		asks(t, &s, 3*time.Second, near, "near")
+	})
+	t.Run("that fails", func(t *testing.T) {
+		s := pressed(t)
+		s.roundEnded(near, true, scheduleStart.Add(8*time.Second))
+		asks(t, &s, 17*time.Second, near)
+		asks(t, &s, 18*time.Second, near, "near")
+	})
+}
+
+// Hidden, no host is asked, also while a launch keeps the chain; the survey of
+// the raise asks them.
+func TestAHiddenScheduleAsksNoHost(t *testing.T) {
+	s, near := newSchedule(time.Second), []string{"near"}
+	s.hide()
+	for _, claiming := range []bool{true, false} {
+		ask, _, again := s.surveyAnswered(claiming, near, scheduleStart)
+		if len(ask) != 0 || again != claiming {
+			t.Errorf("claiming %v: asked %v, again %v; want no host asked", claiming, ask, again)
+		}
+	}
+	s.focus()
+	s.filesRead()
+	asks(t, &s, time.Second, near, "near")
+}
+
+// The model is copied on every message, so an event on one copy leaves what
+// another holds.
+func TestAnEventLeavesACopyOfTheSchedule(t *testing.T) {
+	s, hosts := newSchedule(time.Second), []string{"near", "gone"}
+	asks(t, &s, 0, hosts, hosts...)
+	s.roundEnded([]string{"gone"}, true, scheduleStart)
+	was := s
+	s.roundEnded([]string{"gone", "near"}, true, scheduleStart)
+	s.roundEnded([]string{"near"}, false, scheduleStart)
+	s.askAgain()
+	asks(t, &s, time.Hour, hosts, hosts...)
+	if !slices.Equal(was.polling, []string{"near"}) {
+		t.Errorf("the copy's rounds that run = %v, want near alone", was.polling)
+	}
+	if was.failed["gone"] != 1 || len(was.failed) != 1 {
+		t.Errorf("the copy's failures = %v, want one of gone", was.failed)
+	}
+	if got := was.rounds["near"]; !got.Equal(scheduleStart) {
+		t.Errorf("the copy's round of near started at %v, want %v", got, scheduleStart)
+	}
+}
+
+// A pick waits for a round of every host that started since it and has ended,
+// with an answer or none.
+func TestOnlyARoundStartedSinceCountsAsAnAnswer(t *testing.T) {
+	s, near := newSchedule(time.Second), []string{"near"}
+	pick := scheduleStart.Add(time.Minute)
+	holds := func(want bool, when string) {
+		t.Helper()
+		if got := s.answeredSince(near, pick); got != want {
+			t.Errorf("%s: answeredSince = %v, want %v", when, got, want)
+		}
+	}
+	holds(false, "never asked")
+	asks(t, &s, 0, near, "near")
+	s.roundEnded(near, false, pick)
+	holds(false, "a round from before")
+	asks(t, &s, time.Minute, near, "near")
+	holds(false, "a round that runs")
+	s.roundEnded(near, true, pick)
+	holds(true, "a round since that failed")
+	if !s.answeredSince(nil, pick) {
+		t.Error("with no host it waited for one")
 	}
 }
