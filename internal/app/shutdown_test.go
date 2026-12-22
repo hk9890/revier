@@ -26,8 +26,6 @@ func fullShutdown(c *core.Core, root string, plan []core.CloseStep, projects []c
 	return app.CloseRequest{Core: c, StateRoot: root, Plan: plan, Projects: projects, Save: true}
 }
 
-func shutDownOnRecord(c *core.Core) bool { return c.Ledger.State().ShutDown != nil }
-
 // A full shutdown records itself once the save is made and before the first
 // close, since the close may end the caller's own terminal, and names the
 // session it saved. The record stays after the close.
@@ -407,16 +405,6 @@ func TestAFullShutdownCancelledDuringItsSaveRecordsNothing(t *testing.T) {
 	if !saveLine || !cancelLine {
 		t.Errorf("log = %s, want the save line and the cancel line", logged.String())
 	}
-}
-
-// earlierShutdown puts the record of an earlier full shutdown in c's state.
-func earlierShutdown(c *core.Core) state.ShutDown {
-	at := time.Date(2026, 9, 15, 18, 30, 0, 0, time.UTC)
-	c.Ledger.Update(func(st *state.State) bool {
-		st.MarkShutDown(at, "earlier")
-		return true
-	})
-	return *c.Ledger.State().ShutDown
 }
 
 // A surface that quits on the second ctrl+c before this shutdown wrote its

@@ -1,6 +1,7 @@
 package ssh_test
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -41,7 +42,7 @@ func fishWords(line, shell string) ([]string, error) {
 			continue
 		case '\\':
 			if i+1 == len(line) {
-				return nil, fmt.Errorf("line ends in a backslash")
+				return nil, errors.New("line ends in a backslash")
 			}
 			i++
 			if line[i] != '\n' {
@@ -50,7 +51,7 @@ func fishWords(line, shell string) ([]string, error) {
 		case '\'':
 			for i++; ; i++ {
 				if i == len(line) {
-					return nil, fmt.Errorf("single quote left open")
+					return nil, errors.New("single quote left open")
 				}
 				if line[i] == '\'' {
 					break
@@ -63,7 +64,7 @@ func fishWords(line, shell string) ([]string, error) {
 		case '"':
 			for i++; ; i++ {
 				if i == len(line) {
-					return nil, fmt.Errorf("double quote left open")
+					return nil, errors.New("double quote left open")
 				}
 				if line[i] == '"' {
 					break

@@ -8,12 +8,13 @@
 package runlog
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -173,6 +174,6 @@ func List(stateRoot string) ([]Run, error) {
 		}
 		runs = append(runs, r)
 	}
-	sort.Slice(runs, func(i, j int) bool { return runs[i].ID > runs[j].ID })
+	slices.SortFunc(runs, func(a, b Run) int { return cmp.Compare(b.ID, a.ID) })
 	return runs, nil
 }

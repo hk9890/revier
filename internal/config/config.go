@@ -27,7 +27,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"unicode"
@@ -438,7 +437,7 @@ func LoadProjects(dir string, inh Inherited) ([]core.Project, error) {
 			names = append(names, e.Name())
 		}
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 
 	projects := make([]core.Project, 0, len(names))
 	for _, name := range names {

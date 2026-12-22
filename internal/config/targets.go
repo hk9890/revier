@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,7 +9,6 @@ import (
 	"os"
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/hk9890/revier/internal/core"
@@ -391,16 +391,18 @@ func putMatch(lines []string, i int, path string, raw map[string]any, m revier.M
 func inlineTable(t map[string]any) (string, error) {
 	keys := slices.Collect(maps.Keys(t))
 	rank := map[string]int{"class": 0, "title": 1, "pid": 2}
-	sort.Slice(keys, func(a, b int) bool {
-		ra, oka := rank[keys[a]]
-		rb, okb := rank[keys[b]]
+	slices.SortFunc(keys, func(a, b string) int {
+		ra, oka := rank[a]
+		rb, okb := rank[b]
 		switch {
 		case oka && okb:
-			return ra < rb
-		case oka != okb:
-			return oka
+			return cmp.Compare(ra, rb)
+		case oka:
+			return -1
+		case okb:
+			return 1
 		}
-		return keys[a] < keys[b]
+		return cmp.Compare(a, b)
 	})
 	parts := make([]string, len(keys))
 	for j, k := range keys {

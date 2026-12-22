@@ -13,6 +13,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -29,7 +30,7 @@ func main() {
 		fail(err)
 	}
 	if strings.TrimSpace(strings.ReplaceAll(string(input), "\x00", "")) == "" {
-		fail(fmt.Errorf("no text to check on stdin"))
+		fail(errors.New("no text to check on stdin"))
 	}
 	records, err := recordNumbers()
 	if err != nil {
@@ -71,7 +72,7 @@ func recordNumbers() (map[string]bool, error) {
 		}
 	}
 	if len(records) == 0 {
-		return nil, fmt.Errorf("no record in the history of docs/decisions")
+		return nil, errors.New("no record in the history of docs/decisions")
 	}
 	return records, nil
 }

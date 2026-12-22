@@ -19,7 +19,7 @@ func cmdGo(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 	if len(pos) != 1 {
-		return fmt.Errorf("usage: revier go <target> [-p <project>] [--picker]")
+		return errors.New("usage: revier go <target> [-p <project>] [--picker]")
 	}
 	// A target key the desktop took over the focused popup is the popup's,
 	// for the row under its cursor.

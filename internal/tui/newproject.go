@@ -339,7 +339,7 @@ func (s *createScreen) submitField(sf surface) createResult {
 	typed := s.typed()
 	switch {
 	case typed == "":
-		return createResult{err: fmt.Errorf("give a full path, a name, or a clone URL")}
+		return createResult{err: errors.New("give a full path, a name, or a clone URL")}
 	case isFullPath(typed):
 		typed = s.fieldPath()
 		dir := config.ExpandHome(typed)

@@ -16,7 +16,11 @@ import (
 
 // backgroundBaseline is the count of context.Background calls in test
 // files. Lower it when a change removes some; never raise it.
-const backgroundBaseline = 826
+const backgroundBaseline = 813
+
+// waitLoopBaseline is the count of hand-written wait loops in test files, as
+// waitLoops finds them. Lower it when a change removes some; never raise it.
+const waitLoopBaseline = 20
 
 // background is split so that this file does not count itself.
 const background = "context." + "Background()"
@@ -259,6 +263,146 @@ func readTestFile(path string) (testFile, error) {
 		file.backgroundCalls += strings.Count(line, background)
 	}
 	return file, nil
+}
+
+func TestWaitLoopsStayAtTheBaseline(t *testing.T) {
+	for _, failure := range waitLoopFailures(repositoryRoot, waitLoopBaseline) {
+		t.Error(failure)
+	}
+}
+
+func TestWaitLoopFailures(t *testing.T) {
+	const loop = "for time.Now().Before(deadline) {\n}\n"
+	dir := t.TempDir()
+	if failures := waitLoopFailures(dir, 0); len(failures) != 1 || !strings.Contains(failures[0], "no test file") {
+		t.Errorf("no test file: failures = %q, want one that says no test file matches", failures)
+	}
+	for name, content := range map[string]string{
+		"a_test.go": "package x_test\n\nfunc a() {\n" + loop + "}\n",
+		"b_test.go": "package x_test\n\nfunc b() {\n" + loop + "}\n",
+		"code.go":   "package x\n\nfunc c() {\n" + loop + "}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if failures := waitLoopFailures(dir, 2); len(failures) != 0 {
+		t.Errorf("at the baseline: failures = %q, want none", failures)
+	}
+	failures := waitLoopFailures(dir, 1)
+	if len(failures) != 1 || !strings.Contains(failures[0], "testenv.Eventually") || !strings.Contains(failures[0], "docs/TESTING.md") {
+		t.Errorf("above the baseline: failures = %q, want one that names testenv.Eventually and docs/TESTING.md", failures)
+	}
+}
+
+func TestWaitLoops(t *testing.T) {
+	cases := []struct {
+		name, body string
+		want       int
+	}{
+		{"a deadline in the condition", "for !ok() && time.Now().Before(deadline) { pause() }", 1},
+		{"a deadline in the body", "for { if ok() { return }\nif time.Now().After(deadline) { t.Fatal() } }", 1},
+		{"a deadline asked for the time", "for deadline.After(time.Now()) { pause() }", 1},
+		{"a deadline in the init", "for d := time.Now().Add(limit); time.Now().Before(d); pause() { }", 1},
+		{"a deadline checked twice", "for time.Now().Before(deadline) { if time.Now().After(soon) { warn() } }", 1},
+		{"a wait loop in another loop", "for i := 0; i < 3; i++ { for time.Now().Before(deadline) { pause() } }", 1},
+		{"a wait loop in a function of a loop", "for i := 0; i < 3; i++ { run(func() { for time.Now().Before(deadline) { pause() } }) }", 1},
+		{"testenv.Eventually", "for i := 0; i < 3; i++ { testenv.Eventually(t, \"it\", func() bool { return time.Now().After(due) }) }", 0},
+		{"a time that is no deadline", "for !pending(time.Now()) { pause() }", 0},
+		{"a deadline outside a loop", "if time.Now().After(deadline) { t.Fatal() }", 0},
+		{"the words in a string", "for { say(\"time.Now().After(deadline)\") }", 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			file, err := parser.ParseFile(token.NewFileSet(), "x_test.go", "package x_test\n\nfunc f() {\n"+c.body+"\n}\n", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := waitLoops(file); got != c.want {
+				t.Errorf("waitLoops = %d, want %d", got, c.want)
+			}
+		})
+	}
+}
+
+// waitLoopFailures returns a message when the test files under root hold more
+// hand-written wait loops than the baseline.
+func waitLoopFailures(root string, baseline int) []string {
+	names, err := testFileNames(root)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var failures []string
+	count := 0
+	for _, name := range names {
+		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, name), nil, 0)
+		if err != nil {
+			failures = append(failures, err.Error())
+			continue
+		}
+		count += waitLoops(file)
+	}
+	if count > baseline {
+		failures = append(failures, fmt.Sprintf(
+			"test files hold %d loops that poll against a deadline, above the baseline of %d: wait with "+
+				"testenv.Eventually(t, what, holds), not with a loop of the test's own (docs/TESTING.md#conventions); "+
+				"when the count falls, lower waitLoopBaseline to it",
+			count, baseline))
+	}
+	return failures
+}
+
+// waitLoops counts the for loops of a file that compare time.Now() with a
+// deadline. A comparison counts for the innermost loop around it, and one in
+// a function literal for no loop outside the literal.
+func waitLoops(file *ast.File) int {
+	count := 0
+	ast.Inspect(file, func(n ast.Node) bool {
+		if loop, ok := n.(*ast.ForStmt); ok && checksDeadline(loop) {
+			count++
+		}
+		return true
+	})
+	return count
+}
+
+func checksDeadline(loop *ast.ForStmt) bool {
+	found := false
+	ast.Inspect(loop, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.ForStmt:
+			return n == loop
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			found = found || comparesNow(n)
+		}
+		return true
+	})
+	return found
+}
+
+// comparesNow reports time.Now().Before(x) and time.Now().After(x), and the
+// same with time.Now() as the argument.
+func comparesNow(call *ast.CallExpr) bool {
+	compare, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || len(call.Args) != 1 || compare.Sel.Name != "Before" && compare.Sel.Name != "After" {
+		return false
+	}
+	return isNow(compare.X) || isNow(call.Args[0])
+}
+
+func isNow(expr ast.Expr) bool {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	now, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || now.Sel.Name != "Now" {
+		return false
+	}
+	pkg, ok := now.X.(*ast.Ident)
+	return ok && pkg.Name == "time"
 }
 
 // helperRule is the convention of docs/TESTING.md that helperFailures holds

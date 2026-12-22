@@ -58,7 +58,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -392,7 +391,7 @@ func candidates(own, table string) []string {
 			found = append(found, name)
 		}
 	}
-	sort.Strings(found)
+	slices.Sort(found)
 	for _, name := range found {
 		add(name)
 	}
@@ -720,7 +719,7 @@ func isRunShell(cmdline []string) bool {
 // opened in it by hand goes with it.
 func (h *Host) Open(ctx context.Context, r revier.Realization) (revier.TargetRef, error) {
 	if r.Name == "" {
-		return revier.TargetRef{}, fmt.Errorf("kitty: realization has no name to give the OS window")
+		return revier.TargetRef{}, errors.New("kitty: realization has no name to give the OS window")
 	}
 	socket, err := h.workspaceKitty(ctx)
 	if err != nil {

@@ -18,6 +18,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -122,7 +123,7 @@ func private(dir string) string {
 		fatal(os.Unsetenv(name))
 	}
 	if exec.Command("systemctl", "--user", "--quiet", "show-environment").Run() == nil {
-		fatal(fmt.Errorf("systemctl --user still reaches a service manager; the core would start in the user's own"))
+		fatal(errors.New("systemctl --user still reaches a service manager; the core would start in the user's own"))
 	}
 	return sock
 }

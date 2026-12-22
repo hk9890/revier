@@ -1,9 +1,9 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
-	"sort"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -265,7 +265,7 @@ func (m Model) targetKeysOf(v revier.ProjectView) []targetKeyHelp {
 			out = append(out, targetKeyHelp{key: string(c), name: string(t.Name)})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
+	slices.SortFunc(out, func(a, b targetKeyHelp) int { return cmp.Compare(a.name, b.name) })
 	return out
 }
 

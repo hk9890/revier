@@ -1,11 +1,12 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/hk9890/revier/pkg/revier"
@@ -264,15 +265,14 @@ func wantedChords(projects []Project, trigger Chord) []KeyRow {
 
 	// The popup first, then targets by name, then by chord: the popup is
 	// the key a user checks first, and the rest has to be stable across runs.
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := rows[i], rows[j]
-		if (a.Target == PopupTarget) != (b.Target == PopupTarget) {
-			return a.Target == PopupTarget
+	slices.SortStableFunc(rows, func(a, b KeyRow) int {
+		switch aPopup, bPopup := a.Target == PopupTarget, b.Target == PopupTarget; {
+		case aPopup && !bPopup:
+			return -1
+		case bPopup && !aPopup:
+			return 1
 		}
-		if a.Target != b.Target {
-			return a.Target < b.Target
-		}
-		return a.Chord < b.Chord
+		return cmp.Or(cmp.Compare(a.Target, b.Target), cmp.Compare(a.Chord, b.Chord))
 	})
 	return rows
 }
@@ -377,6 +377,6 @@ func orphans(bindings []revier.Binding, wanted []KeyRow) []KeyRow {
 			Chord: ch, Status: status, HeldBy: b.Label, Command: b.Command,
 		})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Chord < out[j].Chord })
+	slices.SortFunc(out, func(a, b KeyRow) int { return cmp.Compare(a.Chord, b.Chord) })
 	return out
 }

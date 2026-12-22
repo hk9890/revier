@@ -263,27 +263,74 @@ func TestACtrlCStopsTheRestoreAfterTheTargetThatOpens(t *testing.T) {
 	}
 }
 
-// `revier session restore` ends the full shutdown on record as it starts,
-// also when it opens nothing; --dry-run opens nothing and ends nothing.
-func TestARestoreEndsTheShutdownOnRecordAndADryRunDoesNot(t *testing.T) {
-	for _, dry := range []bool{true, false} {
-		a, rt := demoDesktop(t, shutDownState(), "home")
-		if _, _, err := session.Save(a.stateRoot, session.Session{At: time.Now(), Projects: []session.Project{
-			{Name: "demo", Targets: []session.Target{{Name: "home"}}},
-		}}); err != nil {
-			t.Fatal(err)
+// ctrl+c during the survey of `revier session restore <name>` opens nothing
+// and says what it left. The restore had started, so the full shutdown is off
+// the record, from before the survey on.
+func TestACtrlCDuringTheSurveyOfARestoreByNameHasEndedTheShutdown(t *testing.T) {
+	a, rt := demoDesktop(t, shutDownState())
+	if _, _, err := session.Save(a.stateRoot, session.Session{Name: "work", At: time.Now(), Projects: []session.Project{
+		{Name: "demo", Targets: []session.Target{{Name: "home"}, {Name: "diff"}}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	cancel, _ := interruptedBy(t)
+	rt.OnInstances = func() {
+		if a.core.Ledger.State().ShutDown != nil {
+			t.Error("the shutdown is still on record during the survey")
 		}
-		var args []string
-		if dry {
-			args = []string{"--dry-run"}
-		}
+		cancel()
+	}
 
-		output(t, a, func() error { return cmdSessionRestore(context.Background(), a, args) })
-		if len(rt.Opened) != 0 {
-			t.Errorf("dry run %v: opened %v, want home kept as it is", dry, rt.Opened)
-		}
-		if onRecord := a.core.Ledger.State().ShutDown != nil; onRecord != dry {
-			t.Errorf("dry run %v: shutdown on record = %v, want %v", dry, onRecord, dry)
-		}
+	out := output(t, a, func() error { return cmdSessionRestore(t.Context(), a, []string{"work"}) })
+	if len(rt.Opened) != 0 {
+		t.Errorf("opened %v, want nothing", rt.Opened)
+	}
+	if !strings.Contains(out, "cancelled: 2 targets not reached") {
+		t.Errorf("output = %q, want both targets not reached", out)
+	}
+	if a.core.Ledger.State().ShutDown != nil {
+		t.Error("the shutdown is still on record after the cancelled restore")
+	}
+}
+
+// `revier session restore` ends the full shutdown on record as it starts,
+// with a name or without, also when it opens nothing. --dry-run opens nothing
+// and ends nothing, and neither does a restore that finds no session.
+func TestARestoreEndsTheShutdownOnRecordAndADryRunDoesNot(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		saved    bool
+		args     []string
+		onRecord bool
+	}{
+		{"plain", true, nil, false},
+		{"by name", true, []string{"work"}, false},
+		{"plain dry run", true, []string{"--dry-run"}, true},
+		{"dry run by name", true, []string{"work", "--dry-run"}, true},
+		{"plain with no session", false, nil, true},
+		{"unknown name", true, []string{"nosuch"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, rt := demoDesktop(t, shutDownState(), "home")
+			if tc.saved {
+				if _, _, err := session.Save(a.stateRoot, session.Session{Name: "work", At: time.Now(), Projects: []session.Project{
+					{Name: "demo", Targets: []session.Target{{Name: "home"}}},
+				}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			var err error
+			output(t, a, func() error { err = cmdSessionRestore(t.Context(), a, tc.args); return nil })
+			if unknown := tc.name == "unknown name"; (err != nil) != unknown {
+				t.Errorf("err = %v, want one only for the unknown name", err)
+			}
+			if len(rt.Opened) != 0 {
+				t.Errorf("opened %v, want home kept as it is", rt.Opened)
+			}
+			if onRecord := a.core.Ledger.State().ShutDown != nil; onRecord != tc.onRecord {
+				t.Errorf("shutdown on record = %v, want %v", onRecord, tc.onRecord)
+			}
+		})
 	}
 }

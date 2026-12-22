@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 
@@ -22,7 +23,7 @@ func cmdAttach(ctx context.Context, a *app, args []string) (err error) {
 		return err
 	}
 	if len(pos) > 0 {
-		return fmt.Errorf("usage: revier attach [-p <project>]")
+		return errors.New("usage: revier attach [-p <project>]")
 	}
 	var p core.Project
 	var ref revier.TargetRef
@@ -30,7 +31,7 @@ func cmdAttach(ctx context.Context, a *app, args []string) (err error) {
 		a.core.Ledger.Note(record.Line{Kind: record.KindAttach, Project: p.Name, Host: ref.Host, Ref: ref.ID}.Failed(err))
 	}()
 	if a.core.Window == nil {
-		return fmt.Errorf("attach needs a window host; none is available here")
+		return errors.New("attach needs a window host; none is available here")
 	}
 	if p, err = a.resolveProject(ctx, *project); err != nil {
 		return err
@@ -39,7 +40,7 @@ func cmdAttach(ctx context.Context, a *app, args []string) (err error) {
 		return err
 	}
 	if ref.IsZero() {
-		return fmt.Errorf("no window is focused")
+		return errors.New("no window is focused")
 	}
 	// The terminal inside the window is attached with it when the two pair
 	// beyond doubt: a window carries no panels, so the window alone leaves a

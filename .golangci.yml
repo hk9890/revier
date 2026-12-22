@@ -23,8 +23,22 @@ linters:
     - unused
     - govet
     - depguard
+    - perfsprint
 
   settings:
+    # Only its errorf check: an error with constant text is errors.New, so
+    # that fmt.Errorf always tells a reader to look for the value it formats.
+    # error-format turns errorf on; err-error is the other check it gates.
+    perfsprint:
+      integer-format: false
+      error-format: true
+      err-error: false
+      errorf: true
+      string-format: false
+      bool-format: false
+      hex-format: false
+      concat-loop: false
+
     depguard:
       # The import rules between the layers that docs/CODING.md names. The
       # globs start at ${base-path}: depguard matches them against the absolute

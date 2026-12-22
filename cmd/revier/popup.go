@@ -51,7 +51,7 @@ func popupPick(a *app, args []string) (core.PopupPick, error) {
 // nothing about why.
 func cmdPopup(ctx context.Context, a *app, pick core.PopupPick) error {
 	if _, err := exec.LookPath("kitty"); err != nil {
-		return fmt.Errorf("popup: kitty is not on PATH; the popup is the TUI in a kitty window (https://sw.kovidgoyal.net/kitty/)")
+		return errors.New("popup: kitty is not on PATH; the popup is the TUI in a kitty window (https://sw.kovidgoyal.net/kitty/)")
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -76,7 +76,7 @@ func cmdPopup(ctx context.Context, a *app, pick core.PopupPick) error {
 		return err
 	}
 	if _, lookErr := exec.LookPath("wctl"); lookErr != nil {
-		return fmt.Errorf("popup: wctl is not on PATH; the popup needs GNOME with the Window Control extension and its wctl (https://github.com/carlo9890/gnome-window-control)")
+		return errors.New("popup: wctl is not on PATH; the popup needs GNOME with the Window Control extension and its wctl (https://github.com/carlo9890/gnome-window-control)")
 	}
 	return fmt.Errorf("popup: %w; it needs GNOME with the Window Control extension enabled, and [hosts] window must allow gnome (https://github.com/carlo9890/gnome-window-control)", err)
 }
