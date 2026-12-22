@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/hk9890/revier/pkg/revier"
@@ -75,6 +76,9 @@ func (p *agentPane) take(msg detailsMsg) bool {
 		case d.Message == "" && before.Message != "":
 			d.Message, d.At = before.Message, before.At
 		}
+		// A conversation started afresh in the panel has no answer yet to
+		// name its model, and the agent keeps the one it was set to.
+		d.Model = cmp.Or(d.Model, p.details[k].Model)
 		said[k] = d
 	}
 	p.details = said

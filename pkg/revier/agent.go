@@ -400,12 +400,12 @@ type Titled interface {
 // Detailed is an optional capability of an AgentProbe, detected by type
 // assertion. Detail is the last thing the agent in a panel said, for the
 // surface, which orders its agents by when each spoke, and for `revier agent
-// read`, which prints it, with the turn the agent is in,
-// which nothing in revier draws, and the tokens and the cache of the
-// conversation, which every agent's row draws. It
-// is asked for every agent the surface shows - one project's beside the
-// project list, every project's on the agent list - each time the surface
-// refreshes, and never in a survey: keep it cheap, and read again only what
+// read`, which prints it, with the turn the agent is in, which nothing in
+// revier draws, the tokens and the cache of the conversation, which every
+// agent's row draws, and its model, which the agent list's pane draws. It is
+// asked for every agent the surface shows - one project's beside the project
+// list, every project's on the agent list - each time the surface refreshes,
+// and never in a survey: keep it cheap, and read again only what
 // changed since the last answer.
 //
 // The answer is display: no status, match or resume may depend on it. Its one
@@ -432,9 +432,9 @@ var ErrNoDetail = errors.New("the probe has no detail for this panel")
 var ErrDetailPending = errors.New("the probe cannot read this panel's detail yet")
 
 // AgentDetail is what an agent said last, and when, with the turn it is in:
-// what the user asked, and the tools the agent called since, and the tokens
-// and the cache of its conversation. Any of them is empty when the harness
-// does not say.
+// what the user asked, and the tools the agent called since, and the tokens,
+// the cache and the model of its conversation. Any of them is empty when the
+// harness does not say.
 type AgentDetail struct {
 	Message string    `json:"message,omitempty"`
 	At      time.Time `json:"at,omitzero"`
@@ -450,12 +450,16 @@ type AgentDetail struct {
 	// harness's prompt cache of the conversation goes cold.
 	Context    int       `json:"context,omitempty"`
 	CacheUntil time.Time `json:"cache_until,omitzero"`
+
+	// Model is the model the agent is set to, as the harness names it for
+	// the user.
+	Model string `json:"model,omitempty"`
 }
 
 // IsZero reports whether the probe had nothing to say about the agent.
 func (d AgentDetail) IsZero() bool {
 	return d.Message == "" && d.At.IsZero() && d.Prompt == "" && len(d.Tools) == 0 &&
-		d.Context == 0 && d.CacheUntil.IsZero()
+		d.Context == 0 && d.CacheUntil.IsZero() && d.Model == ""
 }
 
 // ToolCall is one tool an agent called: the tool under the harness's own

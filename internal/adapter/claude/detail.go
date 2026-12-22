@@ -30,10 +30,10 @@ const tailBytes = 512 << 10
 var errNoMessage = fmt.Errorf("%w: no prompt, message or tool call in the transcript's tail", revier.ErrNoDetail)
 
 // Detail is the last thing the agent in the panel said and the turn it is in,
-// with the tokens and the cache of its last answer that counted any,
-// read from the end of its transcript: ~/.claude/projects/<dir>/<session
-// id>.jsonl, the session named for the panel's pid by the listing Inspect
-// keeps. Detail never runs the listing and never waits for one, so no read can
+// with the tokens and the cache of its last answer that counted any and the
+// model it is set to, read from the end of its transcript:
+// ~/.claude/projects/<dir>/<session id>.jsonl, the session named for the
+// panel's pid by the listing Inspect keeps. Detail never runs the listing and never waits for one, so no read can
 // start a listing that its deadline kills or hold the lock a survey's Inspect
 // needs. Until a listing has answered, it returns revier.ErrDetailPending, with
 // the listing's error when the last one failed.
@@ -243,6 +243,7 @@ type entry struct {
 	Timestamp        time.Time `json:"timestamp"`
 	Message          struct {
 		Role    string          `json:"role"`
+		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"`
 		// Usage is read apart from the line, so a count Claude Code
 		// spells another way costs the tokens and not the message.
@@ -325,6 +326,11 @@ const briefRunes = 300
 // and an answer whose usage does not parse ends the count too: an older one's
 // would read as now.
 //
+// The model is the one the user set last with /model, or the one that wrote
+// the last answer where that is later. Claude Code writes no line for a
+// /model during a turn, so that one shows with the next answer. A compaction
+// changes no model, so the walk looks for it past one.
+//
 // A tail that gives no detail is errFormat, not errNoMessage, where no line of
 // it parses, or where it holds lines of the conversation and none of them
 // parses: the format changes between Claude Code releases, and this is one this
@@ -336,7 +342,7 @@ func lastSaid(tail []byte) (revier.AgentDetail, error) {
 	inTurn, counting := true, true
 	var lines, parsed, turns, broken int
 	split := bytes.Split(tail, []byte("\n"))
-	for i := len(split) - 1; i >= 0 && (inTurn || d.Message == "" || counting); i-- {
+	for i := len(split) - 1; i >= 0 && (inTurn || d.Message == "" || counting || d.Model == ""); i-- {
 		line := split[i]
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
@@ -365,6 +371,9 @@ func lastSaid(tail []byte) (revier.AgentDetail, error) {
 		text, blocks := contentOf(e.Message.Content)
 		switch e.Message.Role {
 		case "assistant":
+			if d.Model == "" && e.Message.Model != madeUp {
+				d.Model = modelName(e.Message.Model)
+			}
 			if counting {
 				u, ok := usageOf(e.Message.Usage)
 				switch {
@@ -387,6 +396,9 @@ func lastSaid(tail []byte) (revier.AgentDetail, error) {
 				}
 			}
 		case "user":
+			if set := modelSet.FindStringSubmatch(text); d.Model == "" && set != nil {
+				d.Model = set[1]
+			}
 			if !inTurn {
 				continue
 			}
@@ -449,6 +461,34 @@ var (
 	slashArgs    = regexp.MustCompile(`(?s)<command-args>(.*?)</command-args>`)
 	pasted       = regexp.MustCompile(`(?s)<pasted_content[^>]*>.*?</pasted_content[^>]*>`)
 )
+
+// madeUp is the model of an answer Claude Code makes up itself, for an
+// interrupt or an API error.
+const madeUp = "<synthetic>"
+
+var (
+	// modelSet is what /model prints once the user set a model, whose name is
+	// in backticks, or in bold in an older Claude Code. It names the model as
+	// modelName does, but for a context size after it, which no answer says
+	// and which is left out.
+	modelSet = regexp.MustCompile("^<local-command-stdout>Set model to (?:`|\x1b\\[1m)([^`(\x1b]*[^`(\x1b ])")
+	modelID  = regexp.MustCompile(`^claude-([a-z])([a-z]*)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$`)
+)
+
+// modelName is a model's id as Claude Code writes the model for the user:
+// "Opus 5.5" for claude-opus-5-5. An id of another form, such as a cloud
+// provider's, is the name itself.
+func modelName(id string) string {
+	part := modelID.FindStringSubmatch(id)
+	if part == nil {
+		return id
+	}
+	name := strings.ToUpper(part[1]) + part[2] + " " + part[3]
+	if part[4] != "" {
+		name += "." + part[4]
+	}
+	return name
+}
 
 // notPrompts open the user lines the user asked nothing in: what a local
 // command printed for the user alone, a shell command of the `!` mode and

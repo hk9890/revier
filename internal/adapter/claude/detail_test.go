@@ -411,3 +411,48 @@ func TestDetailOfATailWithNoLineThatParsesIsAnError(t *testing.T) {
 		})
 	}
 }
+
+// The model is the one /model set last, or the one that wrote the last answer
+// where that is later. An answer Claude Code made up, a subagent's answer, a
+// prompt that quotes the line and a compaction change none.
+func TestDetailNamesTheModelTheAgentIsSetTo(t *testing.T) {
+	answer := func(model string) string {
+		return `{"type":"assistant","message":{"role":"assistant","model":"` + model + `","content":"done","usage":{"input_tokens":5}}}`
+	}
+	user := func(text string) string {
+		return `{"type":"user","message":{"role":"user","content":"` + text + `"}}`
+	}
+	set := func(model string) string {
+		return user("<local-command-stdout>Set model to `" + model + "` and saved as your default for new sessions</local-command-stdout>")
+	}
+	for _, tc := range []struct {
+		name  string
+		lines []string
+		want  string
+	}{
+		{"the last answer's", []string{answer("claude-fable-5-2"), answer("claude-opus-5-5")}, "Opus 5.5"},
+		{"an id with a date", []string{answer("claude-haiku-4-5-20251001")}, "Haiku 4.5"},
+		{"an id with a date and no minor version", []string{answer("claude-sonnet-4-20250514")}, "Sonnet 4"},
+		{"an id of another form", []string{answer("us.anthropic.claude-opus-5-5-v1:0")}, "us.anthropic.claude-opus-5-5-v1:0"},
+		{"set since the last answer", []string{answer("claude-opus-5-5"), set("Opus 5.6")}, "Opus 5.6"},
+		{"set with a context size", []string{answer("claude-opus-5-5"), set("Opus 5.6 (1M context)")}, "Opus 5.6"},
+		{"set in an older Claude Code", []string{answer("claude-opus-4-8"), user(`<local-command-stdout>Set model to \u001b[1mSonnet 5\u001b[22m and saved as your default for new sessions</local-command-stdout>`)}, "Sonnet 5"},
+		{"set twice", []string{set("Opus 5.6"), set("Fable 5.2")}, "Fable 5.2"},
+		{"set before a prompt", []string{answer("claude-opus-5-5"), set("Opus 5.6"), user("go on")}, "Opus 5.6"},
+		{"answered since it was set", []string{set("Opus 5.6"), answer("claude-fable-5-2")}, "Fable 5.2"},
+		{"a made-up answer", []string{answer("claude-opus-5-5"), answer("<synthetic>")}, "Opus 5.5"},
+		{"a subagent's answer", []string{answer("claude-opus-5-5"), `{"type":"assistant","isSidechain":true,"message":{"role":"assistant","model":"claude-haiku-5-5","content":"found"}}`}, "Opus 5.5"},
+		{"a prompt that quotes the line", []string{answer("claude-opus-5-5"), user("it said: Set model to `Opus 5.6`")}, "Opus 5.5"},
+		{"a compaction", []string{answer("claude-opus-5-5"), `{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"continued"}}`}, "Opus 5.5"},
+		{"none said", []string{said("no model here")}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, root := transcripts(t)
+			writeTranscript(t, root, "-demo", "s1", tc.lines...)
+			d, err := p.Detail(t.Context(), revier.Panel{PID: 101})
+			if err != nil || d.Model != tc.want {
+				t.Errorf("Model = %q, %v; want %q", d.Model, err, tc.want)
+			}
+		})
+	}
+}
