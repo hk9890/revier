@@ -53,6 +53,14 @@ Each section is also the text of its release on the
   and the notes are a little brighter.**
 - **The log says once, not once per agent, that revier could not read what the
   agents said last**, when every read failed for the same reason.
+- **`revier session restore <name>` ends the offer of the last shutdown as it
+  starts.** Before, when you stopped it with ctrl+c while it still looked at
+  what is open, the next start of the TUI offered the restore again.
+- **ctrl+c while `revier session restore <name>` looks at what is open says how
+  many targets it did not reach**, and the command exits 0, as when you stop it
+  between two targets. Before, it ended with no message.
+- **`revier pause`, `revier session restore` and `revier shutdown` take `-n`
+  for `--dry-run`**, as `revier each` does.
 
 ## v0.41.0
 
