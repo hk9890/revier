@@ -172,10 +172,7 @@ func TestSessionSaveNamesAgentsItCannotResume(t *testing.T) {
 // save still succeeds.
 func TestSessionSaveSaysWhyItCouldNotAsk(t *testing.T) {
 	work(t)
-	broken := "#!/bin/sh\necho 'claude: not logged in' >&2\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(claudeBin, "claude"), []byte(broken), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Tool(t, "claude", "echo 'claude: not logged in' >&2\nexit 1")
 	save := capture(t, "session", "save")
 	if !strings.Contains(save, "1 agent without a conversation id") {
 		t.Errorf("save printed %q, want the unnamed agent counted", save)

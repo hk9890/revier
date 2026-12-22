@@ -2,6 +2,7 @@ package testenv_test
 
 import (
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -38,6 +39,29 @@ func TestShortNamesDifferWhereTheirTestNamesDo(t *testing.T) {
 		if names[0] == names[1] {
 			t.Errorf("%q and %q are both named %q", pair[0], pair[1], names[0])
 		}
+	}
+}
+
+// After NoTools, a test's Tools are the only tools found, each beside the
+// others, and a Tool named again replaces the one before it.
+func TestToolsAfterNoToolsAreTheOnlyOnes(t *testing.T) {
+	testenv.NoTools(t)
+	testenv.Tool(t, "one", "exit 1")
+	first, err := exec.LookPath("one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testenv.Tool(t, "two", "exit 1")
+	testenv.Tool(t, "one", "exit 2")
+	second, err := exec.LookPath("one")
+	if err != nil || second == first {
+		t.Errorf("one = %q, %v; want the later Tool, not %q", second, err, first)
+	}
+	if _, err := exec.LookPath("two"); err != nil {
+		t.Error(err)
+	}
+	if path, err := exec.LookPath("sh"); err == nil {
+		t.Errorf("sh found at %s, want the Tools alone", path)
 	}
 }
 

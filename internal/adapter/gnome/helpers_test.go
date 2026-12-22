@@ -3,12 +3,11 @@ package gnome_test
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/adapter/gnome"
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 // wctl stands in for the wctl binary: it records the arguments of every
@@ -49,15 +48,12 @@ func refused(args string, code int, stderr string) error {
 	return fmt.Errorf("wctl %s: exit status %d: %s", args, code, stderr)
 }
 
-// onGNOME puts a wctl on PATH and names GNOME as the desktop, so Probe gets
-// as far as asking the recorder.
+// onGNOME makes a wctl the only tool on PATH and names GNOME as the desktop,
+// so Probe gets as far as asking the recorder.
 func onGNOME(t *testing.T) {
 	t.Helper()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "wctl"), nil, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
+	testenv.NoTools(t)
+	testenv.Tool(t, "wctl", "exit 1")
 	t.Setenv("XDG_CURRENT_DESKTOP", "GNOME")
 }
 

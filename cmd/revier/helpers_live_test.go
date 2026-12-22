@@ -225,9 +225,8 @@ func work(t *testing.T) string {
 	return agent + ".args"
 }
 
-// claudeBin is the directory holding the fake claude, and sessionsDir the
-// sessions directory it answers from.
-var claudeBin, sessionsDir string
+// sessionsDir is the sessions directory the fake claude answers from.
+var sessionsDir string
 
 // fakeClaude puts a claude first on PATH whose `agents --json` lists the files
 // in a scratch sessions directory, one session each, and points
@@ -237,20 +236,15 @@ var claudeBin, sessionsDir string
 // sessions, and lets it run where Claude Code is not installed.
 func fakeClaude(t *testing.T) {
 	t.Helper()
-	claudeBin = t.TempDir()
 	home := t.TempDir()
 	sessionsDir = filepath.Join(home, "sessions")
 	if err := os.MkdirAll(sessionsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	script := "#!/bin/sh\n[ \"$1 $2\" = 'agents --json' ] || exit 2\n" +
-		"sep=''; printf '['\n" +
-		"for f in '" + sessionsDir + "'/*.json; do [ -e \"$f\" ] || continue; printf '%s' \"$sep\"; cat \"$f\"; sep=','; done\n" +
-		"printf ']'\n"
-	if err := os.WriteFile(filepath.Join(claudeBin, "claude"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", claudeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testenv.Tool(t, "claude", "[ \"$1 $2\" = 'agents --json' ] || exit 2\n"+
+		"sep=''; printf '['\n"+
+		"for f in '"+sessionsDir+"'/*.json; do [ -e \"$f\" ] || continue; printf '%s' \"$sep\"; cat \"$f\"; sep=','; done\n"+
+		"printf ']'")
 	t.Setenv("CLAUDE_CONFIG_DIR", home)
 }
 

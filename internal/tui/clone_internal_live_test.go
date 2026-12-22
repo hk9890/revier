@@ -22,6 +22,7 @@ import (
 	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/ledger"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -84,14 +85,9 @@ func TestACloneFailureCarriesGitsReason(t *testing.T) {
 // kills git.
 func sleepingGit(t *testing.T) (dir string, running func()) {
 	t.Helper()
-	bin := t.TempDir()
 	dir = t.TempDir()
 	pidFile := filepath.Join(dir, "pid")
-	script := "#!/bin/sh\necho $$ > " + pidFile + ".tmp && mv " + pidFile + ".tmp " + pidFile + "\nexec sleep 600\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testenv.Tool(t, "git", "echo $$ > "+pidFile+".tmp && mv "+pidFile+".tmp "+pidFile+"\nexec sleep 600")
 	return dir, func() {
 		var pid int
 		for deadline := time.Now().Add(10 * time.Second); pid == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {

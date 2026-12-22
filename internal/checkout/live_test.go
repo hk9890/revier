@@ -23,6 +23,7 @@ import (
 
 	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/internal/procgroup"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -102,11 +103,8 @@ func TestEnsureReportsACloneWithNoFatalLine(t *testing.T) {
 		{"", "exit status 1"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
-			bin := t.TempDir()
-			if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\n"+tc.says+"exit 1\n"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			t.Setenv("PATH", bin)
+			testenv.NoTools(t)
+			testenv.Tool(t, "git", tc.says+"exit 1")
 			p := revier.Project{Name: "demo", Path: filepath.Join(t.TempDir(), "demo"), GitURL: filepath.Join(t.TempDir(), "origin.git")}
 			_, err := checkout.Ensure(t.Context(), p, &bytes.Buffer{})
 			var ce *checkout.CloneError
@@ -184,12 +182,8 @@ func TestOriginEndsWithItsContext(t *testing.T) {
 // and then waits for the helper, which sleeps.
 func slowGit(t *testing.T) (pids string) {
 	t.Helper()
-	bin, pids := t.TempDir(), t.TempDir()
-	script := "#!/bin/sh\nsleep 600 &\necho $! > \"$PIDS/helper.tmp\" && mv \"$PIDS/helper.tmp\" \"$PIDS/helper\"\necho $$ > \"$PIDS/git.tmp\" && mv \"$PIDS/git.tmp\" \"$PIDS/git\"\nwait\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	pids = t.TempDir()
+	testenv.Tool(t, "git", "sleep 600 &\necho $! > \"$PIDS/helper.tmp\" && mv \"$PIDS/helper.tmp\" \"$PIDS/helper\"\necho $$ > \"$PIDS/git.tmp\" && mv \"$PIDS/git.tmp\" \"$PIDS/git\"\nwait")
 	t.Setenv("PIDS", pids)
 	t.Cleanup(func() {
 		for _, name := range []string{"git", "helper"} {
@@ -372,16 +366,9 @@ func TestOnlyTheEndOfRevierStopsMiseTrust(t *testing.T) {
 		}
 		return
 	}
-	bin, pids := t.TempDir(), t.TempDir()
-	for name, script := range map[string]string{
-		"git":  "exit 0",
-		"mise": "echo $$ > \"$PIDS/mise.tmp\" && mv \"$PIDS/mise.tmp\" \"$PIDS/mise\"\nexec sleep 600",
-	} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	pids := t.TempDir()
+	testenv.Tool(t, "git", "exit 0")
+	testenv.Tool(t, "mise", "echo $$ > \"$PIDS/mise.tmp\" && mv \"$PIDS/mise.tmp\" \"$PIDS/mise\"\nexec sleep 600")
 	t.Setenv("PIDS", pids)
 	t.Cleanup(func() {
 		if pid, ok := readPid(pids, "mise"); ok {
@@ -399,12 +386,8 @@ func TestOnlyTheEndOfRevierStopsMiseTrust(t *testing.T) {
 // in the caller's own process group: ctrl+c reaches git, and git may ask on
 // the terminal. Only a caller that keeps the terminal detaches git.
 func TestEnsureDetachesGitOnlyFromACallerThatKeepsTheTerminal(t *testing.T) {
-	bin, dir := t.TempDir(), t.TempDir()
-	script := "#!/bin/sh\ncut -d' ' -f5 /proc/$$/stat > \"$PIDS/pgid\"\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	dir := t.TempDir()
+	testenv.Tool(t, "git", "cut -d' ' -f5 /proc/$$/stat > \"$PIDS/pgid\"\nexit 1")
 	t.Setenv("PIDS", dir)
 	file, err := os.Create(filepath.Join(dir, "out"))
 	if err != nil {

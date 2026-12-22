@@ -344,7 +344,7 @@ func TestAHelpRequestProbesNoHost(t *testing.T) {
 	}
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	t.Setenv("REVIER_STATE_HOME", filepath.Join(root, "state"))
-	onPath(t, "herdr-core", "exit 1")
+	testenv.Tool(t, "herdr-core", "exit 1")
 	var probed atomic.Int32
 	t.Setenv("HC_SOCKET", listen(t, func(conn net.Conn) {
 		probed.Add(1)

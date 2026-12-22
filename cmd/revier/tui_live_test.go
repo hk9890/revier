@@ -15,6 +15,7 @@ import (
 
 	"github.com/hk9890/revier/internal/adapter/claude"
 	"github.com/hk9890/revier/internal/checkout"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -79,7 +80,7 @@ func TestTUIClonesAfterItsStartDirectoryWasRemoved(t *testing.T) {
 // The claude listing refuses to run in a removed directory, which blanked
 // every agent of a surface started in a worktree once it was removed.
 func TestTUIListsClaudeAgentsAfterItsStartDirectoryWasRemoved(t *testing.T) {
-	onPath(t, "claude", inHome+"\n"+`echo '[{"pid":101,"status":"busy"}]'`)
+	testenv.Tool(t, "claude", inHome+"\n"+`echo '[{"pid":101,"status":"busy"}]'`)
 	startedInRemovedWorktree(t)
 
 	p := &claude.Probe{SessionsDir: t.TempDir()}
@@ -97,7 +98,7 @@ func TestTUIListsClaudeAgentsAfterItsStartDirectoryWasRemoved(t *testing.T) {
 // removed worktree reported every agent unknown, because the listing it runs
 // refuses to start there.
 func TestACommandListsClaudeAgentsAfterItsStartDirectoryWasRemoved(t *testing.T) {
-	onPath(t, "claude", inHome+"\n"+`echo '[{"pid":101,"status":"busy"}]'`)
+	testenv.Tool(t, "claude", inHome+"\n"+`echo '[{"pid":101,"status":"busy"}]'`)
 	t.Setenv("HOME", t.TempDir())
 	worktree := filepath.Join(t.TempDir(), "worktree")
 	if err := os.Mkdir(worktree, 0o755); err != nil {

@@ -21,6 +21,7 @@ import (
 
 	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/adapter/proc"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -240,13 +241,12 @@ func TestTheCoreOpenStartsHasNoneOfTheTerminalsOwnEnvironment(t *testing.T) {
 func TestTheCoreStartsAsAServiceWithTheManagersEnvironment(t *testing.T) {
 	h := world(t)
 	bin := hcPath(t)
-	fake, argv := t.TempDir(), filepath.Join(t.TempDir(), "argv")
+	argv := filepath.Join(t.TempDir(), "argv")
 	var manager []string
 	for _, v := range []string{"PATH", "HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "SHELL"} {
 		manager = append(manager, v+"='"+os.Getenv(v)+"'")
 	}
-	script := `#!/bin/sh
-echo "$@" > '` + argv + `'
+	testenv.Tool(t, "systemd-run", `echo "$@" > '`+argv+`'
 set --  "$@" --end
 env=
 while [ "$1" != "--" ]; do
@@ -259,12 +259,7 @@ done
 shift
 cmd=
 while [ "$1" != "--end" ]; do cmd="$cmd '$1'"; shift; done
-eval exec env -i ` + strings.Join(manager, " ") + ` REVIER_HC_MANAGER=yes $env $cmd
-`
-	if err := os.WriteFile(filepath.Join(fake, "systemd-run"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", fake+":"+os.Getenv("PATH"))
+eval exec env -i `+strings.Join(manager, " ")+` REVIER_HC_MANAGER=yes $env $cmd`)
 	t.Setenv("REVIER_HC_LEAK", "yes")
 	t.Setenv("HC_SESSION", "rv")
 
@@ -298,10 +293,8 @@ func TestTheCoreOfEachSocketStartsAsAServiceOfItsOwn(t *testing.T) {
 	h := world(t)
 	other := &hc.Host{Socket: filepath.Join(filepath.Dir(h.Socket), "b.sock")}
 	t.Cleanup(func() { stop(other) })
-	fake, units := t.TempDir(), filepath.Join(t.TempDir(), "units")
-	manager := map[string]string{
-		"systemd-run": `#!/bin/sh
-env=
+	units := filepath.Join(t.TempDir(), "units")
+	testenv.Tool(t, "systemd-run", `env=
 while [ "$1" != "--" ]; do
 	case "$1" in
 	--unit=*) unit=${1#--unit=} ;;
@@ -310,21 +303,11 @@ while [ "$1" != "--" ]; do
 	shift
 done
 shift
-grep -qx "$unit" '` + units + `' 2>/dev/null && exit 1
-echo "$unit" >> '` + units + `'
-exec env $env "$@"
-`,
-		"systemctl": `#!/bin/sh
-for unit; do :; done
-grep -qx "$unit" '` + units + `'
-`,
-	}
-	for name, script := range manager {
-		if err := os.WriteFile(filepath.Join(fake, name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", fake+":"+os.Getenv("PATH"))
+grep -qx "$unit" '`+units+`' 2>/dev/null && exit 1
+echo "$unit" >> '`+units+`'
+exec env $env "$@"`)
+	testenv.Tool(t, "systemctl", `for unit; do :; done
+grep -qx "$unit" '`+units+`'`)
 
 	for i, host := range []*hc.Host{h, other} {
 		t.Setenv("HC_SESSION", "rv"+strconv.Itoa(i))
@@ -355,16 +338,12 @@ grep -qx "$unit" '` + units + `'
 func TestAProgramOnTheStartedCoresPATHAloneOpens(t *testing.T) {
 	h := world(t)
 	bin := hcPath(t)
-	coreOnly, wrapper := t.TempDir(), t.TempDir()
+	coreOnly := t.TempDir()
 	if err := os.WriteFile(filepath.Join(coreOnly, "coreonly"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	wrap := "#!/bin/sh\nPATH=" + coreOnly + ":$PATH exec " + bin + " \"$@\"\n"
 	// Named herdr-core, which the host runs before any hc.
-	if err := os.WriteFile(filepath.Join(wrapper, "herdr-core"), []byte(wrap), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", wrapper+":"+os.Getenv("PATH"))
+	testenv.Tool(t, "herdr-core", "PATH="+coreOnly+":$PATH exec "+bin+" \"$@\"")
 	if _, err := h.Open(ctx(t), revier.Realization{Name: "core", Launch: []string{"coreonly"}}); err != nil {
 		t.Errorf("Open = %v, want the program found on the core's PATH", err)
 	}

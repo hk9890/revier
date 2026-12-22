@@ -10,18 +10,17 @@ import (
 
 	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/fsutil"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
 // A start waits for the start of another process only as long as its context
 // runs, and then fails, starting no core.
 func TestACoreStartWaitsForAnotherOnlyWhileItsContextRuns(t *testing.T) {
-	bin, stateDir := t.TempDir(), t.TempDir()
-	started := filepath.Join(bin, "started")
-	if err := os.WriteFile(filepath.Join(bin, "herdr-core"), []byte("#!/bin/sh\n: > "+started+"\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin)
+	stateDir := t.TempDir()
+	started := filepath.Join(t.TempDir(), "started")
+	testenv.NoTools(t)
+	testenv.Tool(t, "herdr-core", ": > "+started+"\nexit 1")
 	t.Setenv("REVIER_STATE_HOME", stateDir)
 	other, _, err := fsutil.Lock(t.Context(), filepath.Join(stateDir, "hc-server-start.log"), 0o600)
 	if err != nil {

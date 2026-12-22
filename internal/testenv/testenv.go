@@ -3,9 +3,11 @@
 // against, and the kitty configuration, the window rules and the panel
 // extension `revier setup` writes. A package whose code reaches any of them calls Run from its
 // TestMain; see docs/TESTING.md. NoTools keeps one test off the tools on the
-// PATH, and NoServiceManager off the user's service manager. SocketDir is
-// a directory for a test's socket. Eventually waits for what a process or a
-// socket does. CaptureLog gives a test the lines it logs.
+// PATH, and NoServiceManager off the user's service manager. Tool puts a
+// script in a tool's place, and OwnGroup is the test that a tool runs in a
+// process group of its own. SocketDir is a directory for a test's socket.
+// Eventually waits for what a process or a socket does. CaptureLog gives a
+// test the lines it logs.
 package testenv
 
 import (
@@ -17,7 +19,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unicode"
@@ -86,6 +90,38 @@ func NoServiceManager(t *testing.T, run string) {
 func NoTools(t *testing.T) {
 	t.Helper()
 	t.Setenv("PATH", t.TempDir())
+}
+
+// Tool puts an executable called name first on PATH for the test, a script in
+// which sh runs body. The PATH behind it stays: a second Tool stands beside
+// the first, or before it under the same name. After NoTools, a test's Tools
+// are the only tools it finds.
+func Tool(t *testing.T, name, body string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// OwnGroup fails the test unless the tool called name, which run makes the
+// code under test start, runs in a process group of its own: the ctrl+c a
+// terminal sends to revier's group cancels a shutdown or a restore after its
+// step, and must not end the call that step makes. The tool is a Tool that
+// answers with an empty JSON list.
+func OwnGroup(t *testing.T, name string, run func()) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "pgrp")
+	Tool(t, name, "cut -d' ' -f5 /proc/$$/stat > '"+file+"'\necho '[]'")
+	run()
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("%s never ran: %v", name, err)
+	}
+	if pgrp, _ := strconv.Atoi(strings.TrimSpace(string(b))); pgrp == 0 || pgrp == syscall.Getpgrp() {
+		t.Errorf("%s's process group = %d, want one other than revier's (%d)", name, pgrp, syscall.Getpgrp())
+	}
 }
 
 // eventuallyLimit bounds Eventually.

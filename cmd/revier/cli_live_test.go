@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 func TestListWithNoProjectsRunning(t *testing.T) {
@@ -199,7 +200,7 @@ func TestNoProjectAnywhereHasItsOwnOutcome(t *testing.T) {
 // window host and not from a machine without kitty.
 func TestNoProjectWithPickerOpensThePopup(t *testing.T) {
 	scratch(t)
-	onPath(t, "kitty", "exit 1")
+	testenv.Tool(t, "kitty", "exit 1")
 
 	err := run(io.Discard, []string{"go", "home", "--picker"})
 	if err == nil || errors.Is(err, core.ErrNoProject) {
@@ -216,7 +217,7 @@ func TestNoProjectWithPickerOpensThePopup(t *testing.T) {
 func TestPopupRefusesArguments(t *testing.T) {
 	scratch(t)
 	launched := filepath.Join(t.TempDir(), "launched")
-	onPath(t, "kitty", "touch "+launched)
+	testenv.Tool(t, "kitty", "touch "+launched)
 	if err := run(io.Discard, []string{"popup", "extra"}); err == nil || !strings.Contains(err.Error(), "usage: revier popup") {
 		t.Errorf("err = %v, want the usage", err)
 	}

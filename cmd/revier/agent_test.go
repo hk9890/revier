@@ -18,6 +18,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -479,7 +480,7 @@ func TestAgentNewRefusesAnEmptyResumeAndItsEmptyDir(t *testing.T) {
 // responding, which no host call times out on by itself.
 func wedgedCore(t *testing.T) {
 	t.Helper()
-	onPath(t, "herdr-core", "exit 1")
+	testenv.Tool(t, "herdr-core", "exit 1")
 	sock := listen(t, func(conn net.Conn) { t.Cleanup(func() { _ = conn.Close() }) })
 	t.Setenv("HC_SOCKET", sock)
 	root := configRoot(t, "[hosts]\nruntime = [\"hc\"]\nview = [\"none\"]\nwindow = [\"none\"]\n", map[string]string{

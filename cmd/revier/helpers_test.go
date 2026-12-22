@@ -285,17 +285,13 @@ func fakeStores() func(context.Context, bool) setupStores {
 	}
 }
 
-// kittyOnPath puts a kitty and a kitten first on PATH that are never run,
-// and sets a display or none: what the kitty view probes for.
+// kittyOnPath makes a kitty and a kitten, which are never run, the only tools
+// on PATH, and sets a display or none: what the kitty view probes for.
 func kittyOnPath(t *testing.T, display bool) {
 	t.Helper()
-	bin := t.TempDir()
-	for _, name := range []string{"kitty", "kitten"} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", bin)
+	testenv.NoTools(t)
+	testenv.Tool(t, "kitty", "exit 1")
+	testenv.Tool(t, "kitten", "exit 1")
 	t.Setenv("DISPLAY", "")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	if display {
@@ -383,16 +379,6 @@ func hostWith(t *testing.T, names ...string) (*app, *hosttest.FakeRemote) {
 // sh is the argv that runs script with sh, its arguments after it.
 func sh(script string, args ...string) []string {
 	return append([]string{"sh", "-c", script, "sh"}, args...)
-}
-
-// onPath puts an executable named name first on PATH that runs body.
-func onPath(t *testing.T, name, body string) {
-	t.Helper()
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 const projectTOML = `

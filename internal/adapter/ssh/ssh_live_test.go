@@ -12,12 +12,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/hk9890/revier/internal/adapter/ssh"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -72,44 +71,26 @@ func onTheHost(t *testing.T, argv []string) []byte {
 	return line
 }
 
-// fakeSSH puts script first on PATH as ssh. It clears the runtime directory,
-// so each call runs the script and shares no connection.
-func fakeSSH(t *testing.T, script string) {
+// fakeSSH puts an ssh first on PATH that runs body. It clears the runtime
+// directory, so each call runs the script and shares no connection.
+func fakeSSH(t *testing.T, body string) {
 	t.Helper()
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testenv.Tool(t, "ssh", body)
 	t.Setenv("XDG_RUNTIME_DIR", "")
 }
 
-// ssh runs in a process group of its own, so the ctrl+c a terminal sends to
-// revier's group, which cancels a shutdown or a restore after its step, does
-// not end the call that step makes. The ssh is a script first on PATH.
+// ssh runs in a process group of its own.
 func TestSSHRunsInAProcessGroupOfItsOwn(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "pgrp")
-	script := "#!/bin/sh\ncut -d' ' -f5 /proc/$$/stat > '" + file + "'\necho '[]'\n"
-	fakeSSH(t, script)
-
-	_, _ = ssh.New("box").Survey(context.Background(), nil)
-	b, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatalf("ssh never ran: %v", err)
-	}
-	if pgrp, _ := strconv.Atoi(strings.TrimSpace(string(b))); pgrp == 0 || pgrp == syscall.Getpgrp() {
-		t.Errorf("ssh's process group = %d, want one other than revier's (%d)", pgrp, syscall.Getpgrp())
-	}
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	testenv.OwnGroup(t, "ssh", func() { _, _ = ssh.New("box").Survey(context.Background(), nil) })
 }
 
 // A remote revier that does not know one name lists the others and exits 1:
 // the call keeps what it wrote, so the survey still has the others. The ssh
 // is a script first on PATH that answers as that revier.
 func TestASurveyThatFailsForOneNameKeepsTheOthers(t *testing.T) {
-	script := "#!/bin/sh\n" +
-		`echo '[{"project":{"name":"demo","path":"/x"},"targets":[]}]'` + "\n" +
-		`echo 'revier: no project named "gone"' >&2` + "\nexit 1\n"
-	fakeSSH(t, script)
+	fakeSSH(t, `echo '[{"project":{"name":"demo","path":"/x"},"targets":[]}]'`+"\n"+
+		`echo 'revier: no project named "gone"' >&2`+"\nexit 1")
 
 	views, err := ssh.New("box").Survey(t.Context(), []revier.ProjectName{"demo", "gone"})
 	if err != nil || len(views) != 1 || views[0].Project.Name != "demo" {
@@ -121,10 +102,8 @@ func TestASurveyThatFailsForOneNameKeepsTheOthers(t *testing.T) {
 // survey. When the connection drops after it, ssh exits 255 and the host
 // failed, though the last line the remote revier wrote is that refusal.
 func TestASurveyWhoseConnectionDroppedAfterARefusalFailsTheHost(t *testing.T) {
-	script := "#!/bin/sh\n" +
-		`echo 'revier: no project named "gone"' >&2` + "\n" +
-		`echo 'Connection to box closed by remote host.' >&2` + "\nexit 255\n"
-	fakeSSH(t, script)
+	fakeSSH(t, `echo 'revier: no project named "gone"' >&2`+"\n"+
+		`echo 'Connection to box closed by remote host.' >&2`+"\nexit 255")
 
 	if views, err := ssh.New("box").Survey(t.Context(), []revier.ProjectName{"demo", "gone"}); err == nil {
 		t.Errorf("Survey = %+v, nil; want the host's failure", views)
@@ -155,17 +134,10 @@ func loginShells(t *testing.T) []string {
 // scratch, so no profile of the user's runs.
 func asTheHost(t *testing.T, login string) string {
 	t.Helper()
-	bin, home := t.TempDir(), t.TempDir()
+	home := t.TempDir()
 	argv := filepath.Join(home, "argv")
-	for name, script := range map[string]string{
-		"ssh":    "#!/bin/sh\nfor a; do last=$a; done\nexec \"$SHELL\" -c \"$last\"\n",
-		"revier": "#!/bin/sh\nprintf '%s\\0' \"$@\" > '" + argv + "'\necho '[]'\n",
-	} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testenv.Tool(t, "ssh", "for a; do last=$a; done\nexec \"$SHELL\" -c \"$last\"")
+	testenv.Tool(t, "revier", "printf '%s\\0' \"$@\" > '"+argv+"'\necho '[]'")
 	t.Setenv("SHELL", login)
 	t.Setenv("HOME", home)
 	t.Setenv("ZDOTDIR", home)
