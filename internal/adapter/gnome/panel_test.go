@@ -10,10 +10,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -524,6 +528,76 @@ func TestTheExtensionReadsTheMetersValue(t *testing.T) {
 	if want := "typeof seg." + key + " !== 'number'"; key == "" || !strings.Contains(string(data), want) {
 		t.Errorf("extension.js has no %q", want)
 	}
+}
+
+// The extension colours the levels the TUI does: a level renamed on one side
+// loses its colour in the bar.
+func TestTheExtensionKnowsTheSegmentLevels(t *testing.T) {
+	data, err := gnome.ExtensionFile("extension.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "const LEVEL_CLASS = {" + statusrun.LevelWarning + ": 'revier-warning', " + statusrun.LevelCritical + ": 'revier-critical'};"
+	if !strings.Contains(string(data), want) {
+		t.Errorf("extension.js has no %q", want)
+	}
+}
+
+// Each JSON key the extension reads of the summary is one `revier summary`
+// writes: a key renamed on one side leaves the bar at '?', at its default
+// place, or without the count or the status it held. The summary's structs
+// are in package main, which no test can import, so the tags are read from
+// the source.
+func TestTheExtensionReadsKeysTheSummaryHas(t *testing.T) {
+	data, err := gnome.ExtensionFile("extension.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary := filepath.Join("..", "..", "..", "cmd", "revier", "summary.go")
+	segment := filepath.Join("..", "..", "statusrun", "statusrun.go")
+	for _, tc := range []struct {
+		file, typ string
+		read      string // how the extension reads a key of the struct
+	}{
+		{summary, "summary", `\bsummary\??\.(\w+)`},
+		{summary, "agentCounts", `\{field: '(\w+)'`},
+		{summary, "panelSummary", `[^.]\bpanel\??\.(\w+)`},
+		{segment, "Segment", `\bseg\.(\w+)`},
+	} {
+		keys := jsonKeys(t, tc.file, tc.typ)
+		reads := regexp.MustCompile(tc.read).FindAllSubmatch(data, -1)
+		if len(reads) == 0 {
+			t.Errorf("extension.js has no match of %s", tc.read)
+		}
+		for _, read := range reads {
+			if key := string(read[1]); !slices.Contains(keys, key) {
+				t.Errorf("extension.js reads %q, which is no JSON key of %s: %q", key, tc.typ, keys)
+			}
+		}
+	}
+}
+
+// jsonKeys is the JSON key of each field of the struct typ that the Go file
+// at path declares.
+func jsonKeys(t *testing.T, path, typ string) []string {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		spec, ok := n.(*ast.TypeSpec)
+		if !ok || spec.Name.Name != typ {
+			return true
+		}
+		for _, field := range spec.Type.(*ast.StructType).Fields.List {
+			key, _, _ := strings.Cut(reflect.StructTag(strings.Trim(field.Tag.Value, "`")).Get("json"), ",")
+			keys = append(keys, key)
+		}
+		return false
+	})
+	return keys
 }
 
 // The version-name is the first 12 hex digits of the sha256 of every other
