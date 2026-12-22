@@ -6,7 +6,7 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
-## Unreleased
+## v0.42.0
 
 - **Action required: delete `[[probe]]` and `[agent_state]` from
   `config.toml`.** Both stop working: revier runs no probe of yours and reads
@@ -43,6 +43,12 @@ Each section is also the text of its release on the
 - **The agents of a link other than Claude Code are listed again.** This
   holds once the host runs this release, for an agent started after the
   upgrade: an agent that runs since before it is listed once it restarts.
+- **A key pressed over a window that no project owns, such as a browser, acts
+  on the workspace you used last.** Before, it acted on the project that revier
+  acted on last, which could be one you had left long ago. A jump to an agent
+  from the popup now also makes its project the current one.
+- **The agent pane shows the model of a Claude Code agent** on a `Model` row.
+  After `/model`, the row shows the new model at once.
 - **The popup's key opens the popup on the right project over more windows.**
   Before, a popup that ran already kept the row it showed last when the window
   you pressed over was attached to a project, or bound to one of its targets,
