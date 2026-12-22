@@ -1011,18 +1011,6 @@ func (c *Core) Details(ctx context.Context, agents []revier.AgentView) (details 
 	return out, complete
 }
 
-// errCut is the err of the line for a probe a walk's ctx cut: one text
-// whatever the read that was cut said, so an outage writes one line.
-var errCut = errors.New("the walk's deadline passed: its agents not yet read keep what they said before")
-
-// probeWalk is what one walk of Details read through one probe: the agents
-// read, whose reads failed, and left unread after a cut, and the error of the
-// cut read.
-type probeWalk struct {
-	read, failed, unread int
-	cut                  string
-}
-
 // StatusWord is an agent state as the surfaces say it, the TUI and the top
 // bar alike: a word for the person reading, not the name the JSON carries.
 // "blocked" is a field value; "needs you" is what it means. "failed" says
