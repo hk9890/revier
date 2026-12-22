@@ -24,12 +24,13 @@ func TestAPickWaitsForARoundOfEveryHostAskedSinceIt(t *testing.T) {
 		"asked since, still out": {rounds: map[string]time.Time{"buildbox": at}, polling: []string{"buildbox"}, want: false},
 		"asked since, answered":  {rounds: map[string]time.Time{"buildbox": at.Add(time.Second)}, want: true},
 	} {
-		m := Model{projects: []core.Project{link}, rounds: c.rounds, polling: c.polling}
-		if got := m.hostsAnsweredSince(at); got != c.want {
-			t.Errorf("%s: hostsAnsweredSince = %v, want %v", name, got, c.want)
+		m := Model{projects: []core.Project{link}, sched: schedule{rounds: c.rounds, polling: c.polling}}
+		if got := m.sched.answeredSince(m.linkedHosts(), at); got != c.want {
+			t.Errorf("%s: answeredSince = %v, want %v", name, got, c.want)
 		}
 	}
-	if !(Model{}).hostsAnsweredSince(at) {
+	m := Model{}
+	if !m.sched.answeredSince(m.linkedHosts(), at) {
 		t.Error("with no linked host the pick waited for one")
 	}
 }

@@ -34,7 +34,7 @@ func (m Model) WithPick(pick core.PopupPick) Model {
 	m.pick = popupPick{PopupPick: pick, at: m.now()}
 	// The linked hosts are asked again at the next survey, as after a press:
 	// an agent picked there may have started since their last answer.
-	m.askAgain()
+	m.sched.askAgain()
 	return m
 }
 
@@ -68,7 +68,7 @@ func socketMsg(msg core.PopupMessage) tea.Msg {
 // desktop may have hidden while it says nothing yet, and which the press
 // focuses next.
 func (m *Model) takePick() tea.Cmd {
-	if m.pick.IsZero() || m.hidden || m.blurred {
+	if m.pick.IsZero() || m.sched.hidden || m.sched.blurred {
 		return nil
 	}
 	if m.pick.Project != "" {
@@ -119,7 +119,7 @@ func (m *Model) takeAgentPick() tea.Cmd {
 		}
 	}
 	if len(keys) == 0 {
-		if m.pick.surveyed && m.hostsAnsweredSince(m.pick.at) {
+		if m.pick.surveyed && m.sched.answeredSince(m.linkedHosts(), m.pick.at) {
 			return m.endPick(fmt.Errorf("no agent holds %s", plain.Line(m.pick.Agent)))
 		}
 		return nil
@@ -143,19 +143,6 @@ func (m *Model) takeAgentPick() tea.Cmd {
 	m.agents.place = true
 	focus := m.agents.query.Focus()
 	return tea.Batch(focus, m.endPick(nil))
-}
-
-// hostsAnsweredSince reports every linked host asked a round at or after t
-// that has answered, or failed: an answer from before a pick cannot hold an
-// agent that started since.
-func (m Model) hostsAnsweredSince(t time.Time) bool {
-	for _, host := range m.linkedHosts() {
-		at, asked := m.rounds[host]
-		if !asked || at.Before(t) || slices.Contains(m.polling, host) {
-			return false
-		}
-	}
-	return true
 }
 
 // endPick drops the pending pick, with err in the footer when it named

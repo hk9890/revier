@@ -35,7 +35,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"maps"
 	"net"
 	"os/exec"
 	"slices"
@@ -91,7 +90,7 @@ type Model struct {
 	shared     []map[string]any // every [[target]] of config.toml, refused ones included, as the config screen edits them
 	named      []map[string]any // every [[agent]] of config.toml, which no screen edits
 	usable     config.Inherited // shared and agents without the ones config.toml's rules refuse, as a project file gets them
-	refresh    time.Duration
+	sched      schedule         // when the surface surveys next (schedule.go)
 	status     statuses
 	now        func() time.Time     // the clock the double-click window, a host's gap and a launch's claim are measured on; a test sets it
 	closeWait  time.Duration        // how long a shutdown waits for what it closed to go; a test shortens it
@@ -159,20 +158,11 @@ type Model struct {
 	endHung      func()                           // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
 	curtain      curtainArgv                      // the launch of a curtain a full shutdown or a restore runs under; nil for none
 	curtainLift  time.Duration                    // how long the curtains show a walk that went well; a test shortens it
-	hidden       bool                             // the popup is off the screen; nothing surveys until it is raised, unless a launch is coming up
 	errands      int                              // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
 	raisedAt     int                              // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
 	raises       int                              // the times the popup was raised; a close a del planned before the last raise asks nothing
-	idle         bool                             // a survey waits for the files read again: the chain ended while hidden, or a raise or a focus regained dropped its tick
-	blurred      bool                             // the terminal said its window lost the focus; the surface refreshes slowly until it is back
-	look         int                              // the blurs, focuses, hides and restores ended so far; a survey listed before the last says nothing of a hide by the desktop
-	surveying    bool                             // a survey is out, so a focus regained starts no second one
-	chain        int                              // the number of the refresh tick that is out; an older one is dropped
 	local        core.Report                      // the last survey of this machine, with no host's answer laid over
 	answers      core.RemoteAnswers               // what the linked hosts said last
-	polling      []string                         // the linked hosts that are being asked
-	rounds       map[string]time.Time             // when each linked host was last asked; one not in it is asked at the next survey
-	failed       map[string]int                   // the rounds in a row each linked host gave no answer to
 	cloneFailed  map[revier.ProjectName]cloneFail // the last clone of each project that failed, until one succeeds
 	cloning      revier.ProjectName               // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc               // ends the clone that runs; nil once del asked it to end, while git cleans up
@@ -250,7 +240,7 @@ func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cf
 	keys := newKeyMap(actions)
 	m := Model{
 		core: c, stateRoot: stateRoot, configRoot: configRoot, actions: actions,
-		life: context.Background(), refresh: refresh, now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift,
+		life: context.Background(), sched: newSchedule(refresh), now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift,
 		theme: &th, width: 80, height: 24,
 		plist: newProjectList(th),
 		link:  new(newLinkScreen(th, configRoot)), sessions: new(newSessionsScreen(th)),
@@ -266,8 +256,6 @@ func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cf
 		logs:    new(newLogsScreen(th)),
 		fscreen: new(newFilterScreen(th)),
 		shut:    &shutdown{}, pause: &pauseScreen{}, resume: &resumeScreen{}, restoreAsk: &restoreConfirm{},
-		// Init surveys.
-		surveying: true,
 	}
 	// The files go in through the one function that reads them, so what is
 	// derived from them is derived once and the first frame holds the same
@@ -439,7 +427,7 @@ func (m *Model) reloadViews() {
 // surveyMsg is one survey's answer.
 type surveyMsg struct {
 	report core.Report
-	look   int       // Model.look when the survey started
+	look   int       // schedule.look when the survey started
 	asked  time.Time // when the survey started
 }
 
@@ -460,12 +448,6 @@ type remotesMsg struct {
 // regained surveys at once and drops the tick that was out, so one chain
 // runs.
 type tickMsg struct{ chain int }
-
-// blurredRefresh is how often a surface whose window has no focus refreshes:
-// nobody reads it closely, and each refresh costs every linked host a survey
-// of its own. It slows and does not stop: a full stop
-// leaves rows of any age on a second screen.
-const blurredRefresh = 10 * time.Second
 
 // spinMsg advances the working spinner. It runs on its own timer, because
 // the survey's is seconds long and a spinner that fast does not read as one.
@@ -569,13 +551,7 @@ func (m Model) raiseAgain() tea.Cmd {
 // for the user; nor does one that walks a restore or a shutdown, which Esc
 // cannot hide either.
 func (m Model) takesHide() bool {
-	return m.popup && !m.hidden && m.screen == nil && m.confirm == "" && !m.shut.one && !m.walking()
-}
-
-// hideTaken is the popup's state once its window is off the screen, by Esc,
-// a go or the desktop: the raise that follows is one, whichever hid it.
-func (m *Model) hideTaken() {
-	m.hidden = true
+	return m.popup && !m.sched.hidden && m.screen == nil && m.confirm == "" && !m.shut.one && !m.walking()
 }
 
 // clearForRaise leaves what Esc leaves before it hides: no query and no
@@ -609,7 +585,7 @@ func (m *Model) clearForRaise() {
 // what it saw. A popup that does not takesHide logs no such line.
 func (m *Model) hiddenByDesktop() {
 	slog.Info("popup: hidden by the desktop")
-	m.hideTaken()
+	m.sched.hide()
 }
 
 // leave is Esc on the list with no query: the popup hides, any other
@@ -667,7 +643,7 @@ const localHostWait = 10 * time.Second
 // schedules nothing itself, so two surveys never run at once. A close painted
 // from its own result is no substitute: every other row still waits.
 func (m Model) Survey() tea.Cmd {
-	c, projects, look := m.core, m.projects, m.look
+	c, projects, look := m.core, m.projects, m.sched.look
 	return func() tea.Msg {
 		asked := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
@@ -685,8 +661,8 @@ func (m Model) Survey() tea.Cmd {
 // AskRemotes asks the hosts named about their projects, or every linked host
 // when none is named. The surface asks each host by itself, one round at a
 // time: the survey that answers while a host has no round running and its gap
-// has passed starts its next (due), so a host is asked at most once a gap,
-// and a host that is slow holds no other host's rows up.
+// has passed starts its next (schedule.due), so a host is asked at most once a
+// gap, and a host that is slow holds no other host's rows up.
 func (m Model) AskRemotes(hosts ...string) tea.Cmd {
 	if len(hosts) == 0 {
 		hosts = m.linkedHosts()
@@ -705,46 +681,6 @@ func (m Model) AskRemotes(hosts ...string) tea.Cmd {
 		c.Ledger.Sessions(c.Lay(local, answers).Views)
 		return remotesMsg{hosts: hosts, answers: answers}
 	}
-}
-
-// remoteGap is the least time between the starts of two rounds to one linked
-// host. Each round is a whole survey on that machine, and a surface with the
-// focus refreshes every second; the rows of this machine keep that refresh. The
-// timing is the surface's and not the core's: the surface is the one caller
-// that asks the hosts again and again, and core.PollRemotes asks each host once
-// per call, also one that gave no answer a moment ago.
-const remoteGap = 5 * time.Second
-
-// remoteGapMost bounds the gap of a host that gave no answer: each round in a
-// row it fails to answer doubles the gap, up to this.
-const remoteGapMost = time.Minute
-
-// due reports a linked host whose next round may start now.
-func (m *Model) due(host string, now time.Time) bool {
-	at, ok := m.rounds[host]
-	if !ok {
-		return true
-	}
-	gap := remoteGap << min(m.failed[host], 4)
-	return now.Sub(at) >= min(gap, remoteGapMost)
-}
-
-// startRound records at as the start of host's round, the time its gap counts
-// from, in a new map, as the model's maps are copied on write.
-func (m *Model) startRound(host string, at time.Time) {
-	m.rounds = maps.Clone(m.rounds)
-	if m.rounds == nil {
-		m.rounds = map[string]time.Time{}
-	}
-	m.rounds[host] = at
-}
-
-// askAgain lets the next survey ask each linked host that answered its last
-// round, whatever its gap. A host that gave no answer keeps its gap, so a
-// press or a refocus does not wait on it again.
-func (m *Model) askAgain() {
-	m.rounds = maps.Clone(m.rounds)
-	maps.DeleteFunc(m.rounds, func(host string, _ time.Time) bool { return m.failed[host] == 0 })
 }
 
 // linkedHosts is every host a project lives on, each once, in the projects'
@@ -778,16 +714,6 @@ func tick(d time.Duration, chain int) tea.Cmd {
 	return tea.Tick(d, func(time.Time) tea.Msg { return tickMsg{chain: chain} })
 }
 
-// interval is how long the surface waits for its next refresh: the refresh
-// with the focus, longer without it. A launch still coming up keeps the
-// refresh, because the survey is what claims its window.
-func (m *Model) interval() time.Duration {
-	if m.blurred && !m.claiming() {
-		return blurredRefresh
-	}
-	return m.refresh
-}
-
 // claiming reports a launch whose window the next surveys may claim, the
 // launch on record or a late one. A launch past its window is not: one for a
 // project this surface does not hold is never settled, and would keep the
@@ -800,21 +726,11 @@ func (m *Model) claiming() bool {
 	})
 }
 
-// nextTick starts the tick of the next refresh, and drops any that is out.
-func (m *Model) nextTick() tea.Cmd {
-	m.chain++
-	return tick(m.interval(), m.chain)
-}
-
-// surveyNow surveys at once, for a focus regained or a raise: the rows aged
-// while nobody looked. A survey that is out answers soon enough, and its answer
-// starts the next tick.
+// surveyNow surveys at once, unless a survey is out (schedule.surveyNow).
 func (m *Model) surveyNow() tea.Cmd {
-	if m.surveying {
+	if !m.sched.surveyNow() {
 		return nil
 	}
-	m.chain++
-	m.surveying = true
 	return m.Survey()
 }
 
@@ -825,7 +741,7 @@ func (m *Model) surveyNow() tea.Cmd {
 // moving pointer would rebuild the surface for each cell it crosses, so only
 // presses, the wheel and drags are reported until the focus is back.
 func (m Model) mouseMode() tea.MouseMode {
-	if m.blurred {
+	if m.sched.blurred {
 		return tea.MouseModeCellMotion
 	}
 	return tea.MouseModeAllMotion
@@ -998,7 +914,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, mirrorTick(m.mirrorEvery(), m.mirror.gen)
 	case surveyMsg:
-		m.surveying, m.mirror.held = false, false
+		m.mirror.held = false
 		// A host that could not list degraded the survey rather than
 		// failing it: the view stands, and the footer says which host.
 		m.surveyErr = msg.report.HostErr()
@@ -1021,55 +937,20 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		seen := m.observe(nil)
 		// The desktop hid the popup while it had no focus: it stops
 		// surveying, as after Esc.
-		if msg.look == m.look && m.blurred && m.takesHide() && msg.report.PopupMinimized() {
+		if m.sched.tellsOfHide(msg.look) && m.takesHide() && msg.report.PopupMinimized() {
 			m.hiddenByDesktop()
 		}
-		// Hidden, nobody reads the answer, and the chain ends here, and with
-		// it the rounds of the linked hosts that a survey starts: a round
-		// trip to each of them a second is for nothing. A launch still coming
-		// up keeps the chain until its window is claimed or the launch
-		// expires, since the survey is what claims it. A failure that
-		// recovers while the popup is hidden writes its "<msg>: recovered"
-		// line (logging.Repeat) at the next call that succeeds. A round or a
-		// survey already out at the hide can write it while hidden; once the
-		// chain ended, the next comes at the raise.
-		if m.hidden {
-			if !m.claiming() {
-				m.idle = true
-				return m, seen
-			}
-			return m, tea.Batch(seen, m.nextTick())
+		hosts, after, again := m.sched.surveyAnswered(m.claiming(), m.linkedHosts(), m.now())
+		if !again {
+			return m, seen
 		}
 		cmds := []tea.Cmd{seen, picked}
-		now := m.now()
-		for _, host := range m.linkedHosts() {
-			if !slices.Contains(m.polling, host) && m.due(host, now) {
-				// A new slice: the rounds that run hold the old one.
-				m.polling = append(slices.Clone(m.polling), host)
-				m.startRound(host, now)
-				cmds = append(cmds, m.AskRemotes(host))
-			}
+		for _, host := range hosts {
+			cmds = append(cmds, m.AskRemotes(host))
 		}
-		return m, tea.Batch(append(cmds, m.startSpin(), m.nextTick())...)
+		return m, tea.Batch(append(cmds, m.startSpin(), tick(after, m.sched.chain))...)
 	case remotesMsg:
-		m.polling = slices.DeleteFunc(slices.Clone(m.polling), func(host string) bool { return slices.Contains(msg.hosts, host) })
-		m.failed = maps.Clone(m.failed)
-		for _, host := range msg.hosts {
-			if msg.answers.Failed() {
-				if m.failed == nil {
-					m.failed = map[string]int{}
-				}
-				m.failed[host]++
-				// A press or a refocus while the round ran forgot when it
-				// started. A host that gave no answer still waits its gap,
-				// counted here from the failure.
-				if _, ok := m.rounds[host]; !ok {
-					m.startRound(host, m.now())
-				}
-			} else {
-				delete(m.failed, host)
-			}
-		}
+		m.sched.roundEnded(msg.hosts, msg.answers.Failed(), m.now())
 		m.answers = m.answers.With(msg.hosts, msg.answers)
 		if !m.surveyed {
 			return m, nil
@@ -1084,21 +965,16 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// redraw, and while hidden or without the focus, where nobody watches
 		// it; the next survey that finds a working agent where somebody
 		// watches, or the next close walk, starts it again.
-		if m.hidden || m.blurred || !m.anySpins() {
+		if m.sched.hidden || m.sched.blurred || !m.anySpins() {
 			m.spinning = false
 			return m, nil
 		}
 		m.frame++
 		return m, spin()
 	case tickMsg:
-		if msg.chain != m.chain {
+		if !m.sched.ticked(msg.chain, m.claiming()) {
 			return m, nil
 		}
-		if m.hidden && !m.claiming() {
-			m.idle = true
-			return m, nil
-		}
-		m.surveying = true
 		return m, m.Survey()
 	case startMsg:
 		// The user's own cursor wins: a keystroke, a query or a dialog in
@@ -1114,7 +990,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A press is about to raise the hidden popup: the raise opens on the
 		// project of the window the key was pressed over. One that comes once
 		// the popup is up again is late, and the cursor stays the user's.
-		if m.hidden || m.blurred {
+		if m.sched.hidden || m.sched.blurred {
 			m.raisedOver = msg.project
 		}
 		return m, m.awaitSwitch()
@@ -1146,13 +1022,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			slog.Warn("popup hide, quitting instead", "err", msg.err)
 			return m, m.quit()
 		}
-		m.hideTaken()
+		m.sched.hide()
 		return m, nil
 	case tea.BlurMsg:
 		// The window lost the focus: the surface refreshes slowly, and the
 		// spinner and the hover stop, until the focus is back.
-		m.blurred = true
-		m.look++
+		m.sched.blur()
 		return m, nil
 	case tea.FocusMsg:
 		// A press that raised the popup from minimized raises it as after
@@ -1163,26 +1038,24 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		over := m.raisedOver
 		m.raisedOver = ""
-		refocused := m.blurred
-		m.blurred = false
-		m.look++
+		raised, aged := m.sched.focus()
 		// A raise, also of a popup still on the screen, is the next errand.
 		// A raise by the key, of a hidden popup or one the press found
 		// minimized, is the user asking for the popup back.
 		m.errands++
-		if m.hidden || pressed {
+		if raised || pressed {
 			m.raisedAt = m.errands
 		}
 		// The raise: the files again, then one survey, then the chain as
 		// before. A chain still running while hidden goes on by itself.
-		if m.hidden {
+		if raised {
 			// The surface opens on the projects, a raise included: the press
 			// that raises it is the one that opened it, on the project of the
 			// window it was pressed over. A press that picked
 			// an agent or a project opens on it, below (takePick). A
 			// delete, or a close a del planned, still asked from before the
 			// hide is not asked again, nor once a plan still out lands.
-			m.hidden, m.agents.shown = false, false
+			m.agents.shown = false
 			m.clearForRaise()
 			m.raises++
 			m.confirm, m.ctarget = "", ""
@@ -1190,15 +1063,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.shut.leave().apply(&m)
 			}
 			m.offerResume()
-			m.askAgain()
 			m.mirror.restart()
 			m.mirror.held = true
-			// A tick still out was set while nobody looked, up to the slow
-			// refresh away: it is dropped, and the reload surveys instead.
-			if !m.surveying {
-				m.chain++
-				m.idle = true
-			}
 			// The project a raise opens on is listed whatever the filter
 			// says until a raise opens on another, so a popup kept open
 			// all day lists no more than one such project.
@@ -1210,7 +1076,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// what the raise cleared.
 			return m, tea.Batch(m.reloadFiles(), m.takePick())
 		}
-		if !refocused {
+		if !aged {
 			return m, nil
 		}
 		// The focus is back on a surface that refreshed slowly: it surveys
@@ -1221,11 +1087,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// survey runs on what they say now, and a config.toml it left that
 		// does not load is said here, as after the hand-over.
 		m.mirror.restart()
-		m.askAgain()
-		if !m.surveying {
-			m.chain++
-			m.idle = true
-		}
 		// A pick that came while the focus was away is shown now.
 		return m, tea.Batch(m.reloadAssisted(), m.takePick())
 	case reloadedMsg:
@@ -1258,11 +1119,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A read that failed is a read too: the pick waits for no other.
 		m.pick.read = !m.pick.IsZero()
 		picked := m.takePick()
-		if m.idle {
-			m.idle = false
-			return m, tea.Batch(m.surveyNow(), status, picked)
+		var survey tea.Cmd
+		if m.sched.filesRead() {
+			survey = m.Survey()
 		}
-		return m, tea.Batch(status, picked)
+		return m, tea.Batch(survey, status, picked)
 	case statusBeatMsg:
 		return m, m.beat()
 	case statusMsg:
@@ -1284,7 +1145,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.takeState()
 		// What a press changed on a linked host is asked for at the next
 		// survey, not at the end of the host's gap.
-		m.askAgain()
+		m.sched.askAgain()
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A
 		// failure stays on the screen to be read, and a raise, a press, a click
@@ -1295,7 +1156,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// over the window the go brought up, and the keys typed next reach
 		// the popup. After any other errand the user may have moved to
 		// another window on purpose, so the popup is left where it is.
-		if msg.went && msg.err == nil && m.popup && !m.hidden {
+		if msg.went && msg.err == nil && m.popup && !m.sched.hidden {
 			switch {
 			case msg.errands == m.errands:
 				return m, m.hide(true)
@@ -2028,7 +1889,7 @@ func (m *Model) redrawSpin() {
 // startSpin starts the spinner when an agent works, or a close walk runs,
 // where somebody watches.
 func (m *Model) startSpin() tea.Cmd {
-	if m.spinning || m.hidden || m.blurred || !m.anySpins() {
+	if m.spinning || m.sched.hidden || m.sched.blurred || !m.anySpins() {
 		return nil
 	}
 	m.spinning = true
@@ -2040,7 +1901,7 @@ func (m *Model) startSpin() tea.Cmd {
 // agent shows the theme's own glyph.
 func (m Model) spun() theme.Theme {
 	th := *m.theme
-	if len(th.Spinner) > 0 && !m.blurred {
+	if len(th.Spinner) > 0 && !m.sched.blurred {
 		th.Glyphs.Working = th.Spinner[m.frame%len(th.Spinner)]
 	}
 	return th

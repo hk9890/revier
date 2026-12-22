@@ -90,7 +90,7 @@ func mirrorTick(d time.Duration, gen int) tea.Cmd {
 // mirrorEvery is how often the mirror reads the panel: once a second with
 // the focus, as often as the surface refreshes without it.
 func (m Model) mirrorEvery() time.Duration {
-	if m.blurred {
+	if m.sched.blurred {
 		return blurredRefresh
 	}
 	return m.mirrorGap
@@ -109,7 +109,7 @@ func (mi *mirror) restart() {
 // pane's cursor. None is a pane off the screen, a screen standing over it, or
 // a project with no agent.
 func (m Model) mirrored() (listedKey, revier.AgentView, bool) {
-	if m.hidden || m.screen != nil || m.paneCols() == 0 {
+	if m.sched.hidden || m.screen != nil || m.paneCols() == 0 {
 		return listedKey{}, revier.AgentView{}, false
 	}
 	if m.agents.shown {
