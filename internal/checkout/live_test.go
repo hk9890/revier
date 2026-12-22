@@ -205,7 +205,8 @@ func readPid(dir, name string) (int, bool) {
 	return pid, err == nil
 }
 
-// waitPid waits for slowGit to write the pid under name.
+// waitPid waits for a script on PATH, such as slowGit, to write the pid under
+// name.
 func waitPid(t *testing.T, dir, name string) int {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
@@ -213,7 +214,7 @@ func waitPid(t *testing.T, dir, name string) int {
 			return pid
 		}
 	}
-	t.Fatalf("the git on PATH wrote no %s pid", name)
+	t.Fatalf("no script on PATH wrote the %s pid", name)
 	return 0
 }
 

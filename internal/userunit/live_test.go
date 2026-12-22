@@ -98,14 +98,10 @@ func TestAnEndingRevierStartsNothingDetached(t *testing.T) {
 		go func() {
 			done <- userunit.Start(t.Context(), userunit.Unit{Name: "revier-x"}, []string{"/bin/prog"}, func(context.Context) error { return detached })
 		}()
-		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-			if _, err := os.Stat(asked); err == nil {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("systemctl never ran")
-			}
-		}
+		testenv.Eventually(t, "systemctl is asked", func() bool {
+			_, err := os.Stat(asked)
+			return err == nil
+		})
 		procgroup.KillAll()
 		select {
 		case err := <-done:

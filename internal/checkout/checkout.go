@@ -283,8 +283,9 @@ func gitCause(said string) (string, bool) {
 // refusal is printed to out as a warning. mise ends at ctx's end, and with
 // revier, as at procgroup.KillAll.
 //
-// A refusal logs "mise trust" at Warn with dir, err and out, what mise said:
-// out may be nowhere, as the TUI's is.
+// A run that fails logs "mise trust" at Warn with dir, err and out, what mise
+// said: out may be nowhere, as the TUI's is. mise refused, or ctx or the end
+// of revier stopped it, which err then says.
 func Trust(ctx context.Context, dir string, out io.Writer) {
 	if _, err := exec.LookPath("mise"); err != nil {
 		return
