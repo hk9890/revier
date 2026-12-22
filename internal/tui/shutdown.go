@@ -258,9 +258,11 @@ func (m Model) shutRows() int {
 
 // shutMove moves the cursor by, and the plan in view follows it to a
 // project's part. Cancel keeps the plan last shown, and so does every step
-// but the confirm's choice: the result shows the plan that ran.
+// but the confirm's choice: the result shows the plan that ran. A scrolled
+// body goes back to its top, where the choices are.
 func (m *Model) shutMove(by int) {
 	s := &m.shut
+	m.body.SetYOffset(0)
 	s.row = min(max(s.row+by, 0), max(m.shutRows()-1, 0))
 	if s.step == shutConfirm && !s.running && s.parts() && s.row < len(s.plans) {
 		s.plan, s.scope = s.plans[s.row], projectParts[s.row]
@@ -277,8 +279,9 @@ func (m Model) offersPause() bool {
 }
 
 // shutHelp is the confirm's footer: its rows' keys, and alt+p while it
-// offers the pause; with no row to choose, as on its result or with nothing
-// to close, only the way back.
+// offers the pause, and the page keys while the body is longer than the
+// screen; with no row to choose, as on its result or with nothing to close,
+// only the way back.
 func (m Model) shutHelp() []key.Binding {
 	back := []key.Binding{helpKey("esc", "back"), m.keys.Quit}
 	if m.shut.step != shutConfirm || m.shutRows() == 0 {
@@ -287,6 +290,9 @@ func (m Model) shutHelp() []key.Binding {
 	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm")}
 	if m.offersPause() {
 		keys = append(keys, helpKey(pauseKey, "pause first"))
+	}
+	if m.bodyScrolls() {
+		keys = append(keys, helpKey("pgup/pgdown", "scroll"))
 	}
 	return append(keys, back...)
 }
@@ -307,7 +313,9 @@ func (m Model) shutToPause() (tea.Model, tea.Cmd) {
 }
 
 // shutdownKey is every press on the confirm. A shutdown that runs never gets
-// here: the surface holds every press but its cancel (lockedKey).
+// here: the surface holds every press but its cancel (lockedKey). The page
+// keys scroll a body longer than the screen, as the plan under the choices is
+// on a terminal with no pane.
 func (m Model) shutdownKey(msg keyPress) (tea.Model, tea.Cmd) {
 	s := &m.shut
 	if s.quitting {
@@ -328,6 +336,8 @@ func (m Model) shutdownKey(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.shutEnter()
 	case key.Matches(msg, m.keys.Pause) && m.offersPause():
 		return m.shutToPause()
+	default:
+		m.scrollBody(msg)
 	}
 	return m, nil
 }
@@ -547,6 +557,7 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 		}
 		s.row = m.cancelRow()
 		m.dialog = dialogShutdown
+		m.body.SetYOffset(0)
 		return m, s.walk.curtain.finish(m.core, curtain.End{Title: "Shutdown stopped", Summary: m.err.Error()}, m.curtainLift, s.walk.curtain.back(m.core, m.popup))
 	}
 	if s.one {

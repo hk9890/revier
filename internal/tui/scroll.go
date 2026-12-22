@@ -47,8 +47,12 @@ func (m *Model) syncBody() {
 			return
 		}
 	case dialogShutdown:
+		// With no pane, the plan under its choices can be longer than the
+		// body, and the offset is the reader's, as on the pause confirm.
+		offset := m.body.YOffset()
 		m.body.SetContent(m.shutdownScreen())
-		m.body.SetYOffset(0)
+		m.body.SetYOffset(offset)
+		m.markMore()
 		return
 	case dialogResume:
 		m.body.SetContent(m.resumeScreenRows())

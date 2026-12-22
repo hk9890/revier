@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -344,5 +345,34 @@ func TestTheSaveBeforeACloseNamesTheSessionByItsName(t *testing.T) {
 	named := session.Session{ID: "2026-12-17T01-33-11", Name: "first-save"}
 	if got, want := savedNote(&app.Saved{Session: named}), "session first-save already holds what was open"; got != want {
 		t.Errorf("note = %q, want %q", got, want)
+	}
+}
+
+// A close asked for over a list scrolled down, by its plan or by the refusal
+// of one that ran with no confirm, asks from the top: its choices are in view.
+func TestACloseOverAScrolledListAsksFromTheTop(t *testing.T) {
+	step := homeStep
+	for range 40 {
+		step.Agents = append(step.Agents, revier.AgentView{State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking}})
+	}
+	plan := []core.CloseStep{step}
+	for name, ask := range map[string]func(Model) (tea.Model, tea.Cmd){
+		"planned": func(m Model) (tea.Model, tea.Cmd) {
+			return m.closePlanned(closePlannedMsg{project: "demo", label: "demo", plan: plan})
+		},
+		"refused": func(m Model) (tea.Model, tea.Cmd) {
+			m.shut = shutdown{step: shutConfirm, planned: true, running: true, one: true, project: "demo", plan: plan}
+			return m.shutDown(shutdownMsg{recheck: plan})
+		},
+	} {
+		m := onTerminal(t, nil, t.TempDir(), 80, 24)
+		m.body.SetContent(strings.Repeat("a row\n", 100))
+		m.body.SetYOffset(50)
+		next, _ := ask(m)
+		m = next.(Model)
+		m.syncBody()
+		if got := ansi.Strip(m.body.View()); !strings.Contains(got, "Cancel") {
+			t.Errorf("%s: body = %q, want the choices", name, got)
+		}
 	}
 }

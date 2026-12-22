@@ -82,10 +82,10 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			m.press.copy = m.copyAt[m.over.index].text
 		}
 	}
-	// The help screen, a log line read in full and the pause confirm, its
-	// plan under the choices on a terminal with no pane, have more lines
-	// than a short terminal holds, and no list rows: the wheel scrolls them,
-	// and a click does nothing there. So does a step of the new-project
+	// The help screen, a log line read in full and the pause and shutdown
+	// confirms, their plan under the choices on a terminal with no pane, have
+	// more lines than a short terminal holds, and no list rows: the wheel
+	// scrolls them, and a click does nothing there. So does a step of the new-project
 	// screen with no rows. The filter screen's clicks choose a value, open a
 	// key or press a button (clickAction).
 	// The config screen's wheel scrolls its body past the cursor, which
@@ -111,7 +111,7 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.dialog == dialogHelp || m.dialog == dialogPause || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogNew && !m.create.choosing() {
+	if m.dialog == dialogHelp || m.dialog == dialogPause || m.dialog == dialogShutdown || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogNew && !m.create.choosing() {
 		switch mouse.Button {
 		case tea.MouseWheelUp:
 			m.body.ScrollUp(1)

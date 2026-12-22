@@ -210,6 +210,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	m.shut.row = m.startRow()
 	if confirms(msg) {
 		m.dialog = dialogShutdown
+		m.body.SetYOffset(0)
 		return m, nil
 	}
 	return m.shutRun(false)
