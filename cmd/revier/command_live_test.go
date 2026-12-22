@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 // childOf is the pid a script wrote to file, killed when the test ends.
@@ -108,7 +110,7 @@ func TestAChildHoldingStderrDoesNotHoldTheRun(t *testing.T) {
 	if took >= time.Second {
 		t.Errorf("run took %s, want it to end with the command", took)
 	}
-	eventually(t, "the child's write after the run", func() bool {
+	testenv.Eventually(t, "the child's write after the run", func() bool {
 		_, err := os.Stat(wrote)
 		return err == nil
 	})

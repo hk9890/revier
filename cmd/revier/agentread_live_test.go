@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -23,7 +24,7 @@ func TestAgentSendKeysTypesIntoTheAgentAndTheScreenShowsIt(t *testing.T) {
 	capture(t, "agent", "send-keys", "agents:home", "h", "i", "space", "!")
 
 	var screen string
-	eventually(t, "the typed keys on the agent's screen", func() bool {
+	testenv.Eventually(t, "the typed keys on the agent's screen", func() bool {
 		screen = capture(t, "agent", "read", "agents:home", "--screen")
 		return strings.Contains(screen, "hi !")
 	})
@@ -35,7 +36,7 @@ func TestAgentSendKeysTypesIntoTheAgentAndTheScreenShowsIt(t *testing.T) {
 	}
 
 	capture(t, "agent", "send-keys", "agents:home", "enter")
-	eventually(t, "the line the keys made, read by the agent", func() bool {
+	testenv.Eventually(t, "the line the keys made, read by the agent", func() bool {
 		read, _ := os.ReadFile(got)
 		return string(read) == "hi !"
 	})
@@ -46,7 +47,7 @@ func TestAgentSendKeysTypesIntoTheAgentAndTheScreenShowsIt(t *testing.T) {
 func TestAgentSendKeysReachesAnAgentWaitingForAnAnswer(t *testing.T) {
 	agents(t)
 	capture(t, "agent", "send-keys", "agents:asker", "1")
-	eventually(t, "the key on the asker's screen", func() bool {
+	testenv.Eventually(t, "the key on the asker's screen", func() bool {
 		return strings.Contains(capture(t, "agent", "read", "agents:asker", "--screen"), "1")
 	})
 
@@ -117,7 +118,7 @@ func TestAgentNewWithNoFocusLeavesTheCurrentTabAndPrintsTheAddress(t *testing.T)
 	if panel := strings.TrimPrefix(address, "work:home:"); revier.PanelID(panel) != got[1][0].ID {
 		t.Errorf("address names %s, want the new tab's agent %s", panel, got[1][0].ID)
 	}
-	eventually(t, "the printed address naming the new agent", func() bool {
+	testenv.Eventually(t, "the printed address naming the new agent", func() bool {
 		return run(io.Discard, []string{"agent", "read", address, "--screen"}) == nil
 	})
 }

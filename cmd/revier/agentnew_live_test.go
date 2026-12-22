@@ -15,6 +15,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/events"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -33,7 +34,7 @@ func TestAgentNewOpensATabInTheWorkspace(t *testing.T) {
 	// The declared agent writes its own line whenever it gets to run, before
 	// or after this one, so the new agent is its line among the lines.
 	want := dir + " --resume abc-123"
-	eventually(t, "an agent started as "+want, func() bool {
+	testenv.Eventually(t, "an agent started as "+want, func() bool {
 		read, _ := os.ReadFile(agent + ".started")
 		return slices.Contains(strings.Split(strings.TrimSpace(string(read)), "\n"), want)
 	})

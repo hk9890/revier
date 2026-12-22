@@ -4,7 +4,8 @@
 // extension `revier setup` writes. A package whose code reaches any of them calls Run from its
 // TestMain; see docs/TESTING.md. NoTools keeps one test off the tools on the
 // PATH, and NoServiceManager off the user's service manager. SocketDir is
-// a directory for a test's socket. CaptureLog gives a test the lines it logs.
+// a directory for a test's socket. Eventually waits for what a process or a
+// socket does. CaptureLog gives a test the lines it logs.
 package testenv
 
 import (
@@ -18,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 )
 
@@ -84,6 +86,23 @@ func NoServiceManager(t *testing.T, run string) {
 func NoTools(t *testing.T) {
 	t.Helper()
 	t.Setenv("PATH", t.TempDir())
+}
+
+// eventuallyLimit bounds Eventually.
+const eventuallyLimit = 5 * time.Second
+
+// Eventually polls until holds reports true, for what a process or a socket
+// does a moment later, and fails the test at once when it does not within the
+// limit. what names it in the failure.
+func Eventually(t *testing.T, what string, holds func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(eventuallyLimit)
+	for !holds() {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: not within %s", what, eventuallyLimit)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // SocketDir is a directory for a Unix socket of the test, removed when the

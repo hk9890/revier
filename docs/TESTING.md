@@ -85,6 +85,8 @@ host maintained for nobody.
     probes this machine and writes its desktop keys.
 - Call `testenv.NoTools(t)` in a test that must start no tool, such as git or
   mise, rather than setting PATH inline.
+- Wait for what a process or a socket does with
+  `testenv.Eventually(t, what, holds)`, not with a loop of the test's own.
 - Call `testenv.CaptureLog(t)` in a test that reads what it logs, and assert
   on its JSON lines, rather than setting the default logger inline. Install a
   handler of the test's own only when it needs one, as

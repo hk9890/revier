@@ -55,3 +55,12 @@ func TestASocketDirIsShortWhateverTheTestsName(t *testing.T) {
 		t.Errorf("%s after the test: err = %v, want it removed", dir, err)
 	}
 }
+
+// Eventually asks again until the answer is yes, and then returns.
+func TestEventuallyAsksUntilItHolds(t *testing.T) {
+	asked := 0
+	testenv.Eventually(t, "the third answer", func() bool { asked++; return asked == 3 })
+	if asked != 3 {
+		t.Errorf("asked %d times, want 3", asked)
+	}
+}
