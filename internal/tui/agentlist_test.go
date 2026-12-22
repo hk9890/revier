@@ -608,6 +608,19 @@ func TestTheAgentPaneSaysTheAddressAndTheHarnessName(t *testing.T) {
 	}
 }
 
+// The pane says the model under the harness, as plain text; an agent whose
+// harness says none has no such line.
+func TestTheAgentPaneSaysTheModel(t *testing.T) {
+	m, _, _ := listedWorld(t, 160, 30, listed{project: "alpha", status: revier.StatusIdle, on: "one", model: "\x1b[31mOpus 5.5\x07"})
+	if body := pane(m); !strings.Contains(body, "Model    Opus 5.5") || strings.Contains(body, "\x07") {
+		t.Errorf("pane does not say the model as plain text:\n%q", body)
+	}
+	m, _, _ = listedWorld(t, 160, 30, listed{project: "alpha", status: revier.StatusIdle, on: "one"})
+	if body := pane(m); strings.Contains(body, "Model ") {
+		t.Errorf("pane has a model line for an agent whose harness says none:\n%s", body)
+	}
+}
+
 // The name is the harness's text, so what would move the cursor or recolour
 // the terminal is dropped before the pane draws it.
 func TestTheAgentPaneDrawsTheHarnessNameAsPlainText(t *testing.T) {

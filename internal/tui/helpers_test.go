@@ -543,6 +543,7 @@ type listed struct {
 	tokens  int              // the tokens its conversation holds, with a cache warm for an hour after at
 	cache   time.Time        // when its prompt cache goes cold, in place of the hour after at
 	session revier.SessionID // the conversation it holds
+	model   string           // the model it is set to
 }
 
 // listedWorld is listedSurface with the agent list in view and its asks
@@ -570,7 +571,7 @@ func listedSurface(t *testing.T, width, height int, agents ...listed) (tui.Model
 		id := revier.PanelID(fmt.Sprint(i + 1))
 		p := hosttest.NewDetailedProbe("claude", marker)
 		p.State = revier.AgentState{Harness: "claude", Status: a.status, Activity: a.on, Dir: a.dir, Name: a.name, Session: a.session}
-		said := revier.AgentDetail{Message: a.said, At: a.at}
+		said := revier.AgentDetail{Message: a.said, At: a.at, Model: a.model}
 		if a.tokens != 0 {
 			said.Context, said.CacheUntil = a.tokens, a.at.Add(time.Hour)
 		}

@@ -895,6 +895,9 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w, lit int) (string
 		b.WriteString(row)
 	}
 	line("Harness", harnessOf(it.agent), th.Path)
+	if model := plain.Line(it.detail.Model); model != "" {
+		line("Model", model, th.Path)
+	}
 	// A harness with a form to message the agent by gives its name in that
 	// form, the one to copy into a prompt; any other shows the name as it is.
 	if mention := plain.Line(it.agent.State.Mention); mention != "" {
