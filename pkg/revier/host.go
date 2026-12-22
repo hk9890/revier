@@ -337,14 +337,13 @@ type BesideOpener interface {
 // The runtime ends its panels and cannot reach those, so the close of a tab
 // reads them before it and closes them after it.
 type TabRestCloser interface {
-	// TabRest lists the view's windows that show no runtime panel in the tab
-	// of the view's window panel; none for an id that is no window of the
-	// view's.
-	TabRest(ctx context.Context, panel PanelID) ([]PanelID, error)
-	// CloseTabRest closes the tab that still holds one of windows as the
-	// terminal's own key does, which asks first where the person set it to.
-	// It does nothing when all of them are gone.
-	CloseTabRest(ctx context.Context, windows []PanelID) error
+	// TabRest is the view's id of the tab that holds the view's window panel,
+	// when a window there shows no runtime panel; "" when none does, and for
+	// an id that is no window of the view's.
+	TabRest(ctx context.Context, panel PanelID) (tab string, err error)
+	// CloseTabRest closes that tab as the terminal's own key does, which asks
+	// first where the person set it to. It does nothing when the tab is gone.
+	CloseTabRest(ctx context.Context, tab string) error
 }
 
 // Closer is an optional capability of a Host or a Runtime, detected by type

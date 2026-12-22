@@ -7,7 +7,9 @@ package kitty_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -144,5 +146,37 @@ for instance, panel, focused in [('c/1', 't1', True), ('c/1', 't2', True), ('c/2
 	}
 	if got := v.LastFocused(t.Context(), revier.TargetRef{Host: "hc", ID: "c/2"}); !slices.Equal(got, []revier.PanelID{"t9"}) {
 		t.Errorf("LastFocused(c/2) = %v, want t9", got)
+	}
+}
+
+// The close key's script, run by sh as kitty runs it: a close that worked runs
+// no command of kitty's, which on a kitty before 0.50 would close whatever tab
+// is active by then. A close that failed focuses the window and closes its
+// tab, and closes none where the window is gone.
+func TestTheCloseKeysScriptFallsBackOnlyWhenRevierFails(t *testing.T) {
+	dir := kittyDir(t)
+	closeKey := revier.TermBinding{Chord: "ctrl+shift+q", Args: []string{"tab", "close"}, ViewOnly: true, Fallback: revier.TermCloseTab}
+	if err := (kitty.TermKeyWriter{}).Write(t.Context(), []revier.TermBinding{closeKey}); err != nil {
+		t.Fatal(err)
+	}
+	script := posixWords(t, strings.Split(read(t, filepath.Join(dir, "revier.conf")), "\n")[1])[9]
+	for _, tc := range []struct{ name, revier, kitten, want string }{
+		{"closed", "exit 0", "exit 0", ""},
+		{"failed", "exit 1", "exit 0", "@ focus-window --match id:7\n@ action --match id:7 close_tab\n"},
+		{"failed, the window gone", "exit 1", "exit 1", "@ focus-window --match id:7\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ran := filepath.Join(t.TempDir(), "ran")
+			testenv.Tool(t, "revier", tc.revier)
+			testenv.Tool(t, "kitten", "echo \"$@\" >> '"+ran+"'\n"+tc.kitten)
+			_ = exec.CommandContext(t.Context(), "sh", "-c", script, "sh", "7").Run()
+			got, err := os.ReadFile(ran)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatal(err)
+			}
+			if string(got) != tc.want {
+				t.Errorf("kitten ran %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

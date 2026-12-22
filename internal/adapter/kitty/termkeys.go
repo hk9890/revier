@@ -48,10 +48,12 @@ const (
 // of kitty's own it falls back to: kitty's own tab beside the window, or the
 // close of the window's tab. That close is the action kitty's own key runs and
 // not `kitten @ close-tab`, which never asks: a split of kitty's own in the
-// tab can hold a program kitty asks about.
+// tab can hold a program kitty asks about. The window is focused first, as a
+// kitty before 0.50 runs an action on its active window whatever --match says;
+// where the window is gone that fails, and no other tab closes.
 var scriptFallback = map[revier.TermAction]string{
 	revier.TermNewTab:   " || kitten @ launch --type=tab --cwd=current",
-	revier.TermCloseTab: ` || kitten @ action --match "id:$1" close_tab`,
+	revier.TermCloseTab: ` || { kitten @ focus-window --match "id:$1" && kitten @ action --match "id:$1" close_tab; }`,
 }
 
 // ConfigDir is kitty's configuration directory, found as kitty finds it:

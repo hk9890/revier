@@ -1,9 +1,11 @@
 package core_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -225,5 +227,52 @@ func TestATabRowClosesOnlyATabOfItsProject(t *testing.T) {
 		if plan := c.ClosePlan(r, "revier", row); plan != nil {
 			t.Errorf("%s: plan = %+v, want none", name, plan)
 		}
+	}
+}
+
+// The panel the key was pressed in can end between the plan and the close,
+// as a shell that exits. The rest of its tab still closes, the working agent
+// with it, and the other tab stays.
+func TestATabCloseWhosePanelEndedSinceClosesTheRest(t *testing.T) {
+	c, rt, projects := viewedTabs(t)
+	tc, err := c.TabClosePlan(t.Context(), projects, "w1")
+	if err != nil {
+		t.Fatalf("TabClosePlan: %v", err)
+	}
+	if err := rt.ClosePanel(t.Context(), tc.Plan[0].Ref, "1"); err != nil {
+		t.Fatal(err)
+	}
+	rt.ClosedPanels = nil
+	out, err := c.Shutdown(t.Context(), tc.Plan, 0, core.ShutdownOpts{Projects: projects, Force: true})
+	if err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if closed, open, _ := out.Counts(); closed != 1 || open != 0 || !slices.Equal(rt.ClosedPanels, []revier.PanelID{"2"}) {
+		t.Errorf("%d closed, %d open, panels closed %v; want the agent's panel 2 closed", closed, open, rt.ClosedPanels)
+	}
+}
+
+// The view's own windows of the tab close also where the survey used up the
+// command's time: they are read before it, and closed on a budget of their
+// own.
+func TestATabsRestClosesWhenTheSurveyUsedUpTheTime(t *testing.T) {
+	c, rt, projects := viewedTabs(t)
+	view := c.View.(*hosttest.FakeView)
+	view.Rest = map[revier.PanelID]string{"w2": "tab4"}
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	lists := 0
+	rt.OnInstances = func() {
+		// The second listing is the plan's survey.
+		if lists++; lists == 2 {
+			<-ctx.Done()
+		}
+	}
+	tc, err := c.TabClosePlan(ctx, projects, "w2")
+	if err != nil {
+		t.Fatalf("TabClosePlan: %v", err)
+	}
+	if err := c.CloseTabRest(ctx, tc); err != nil || !slices.Equal(view.RestClosed, []string{"tab4"}) {
+		t.Errorf("CloseTabRest = %v, closed %q; want tab4 closed", err, view.RestClosed)
 	}
 }

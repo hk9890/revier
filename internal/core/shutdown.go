@@ -969,7 +969,13 @@ func (c *Core) panelsOf(instances []revier.Instance, s CloseStep) []revier.Panel
 		return s.Panels
 	}
 	if s.Target != "" || s.Tab {
-		return tabAt(inst, s.Panel)
+		// The panel the plan knew the tab by can have ended since, and the
+		// rest of the tab still closes.
+		at := s.Panel
+		if i := slices.IndexFunc(s.Panels, func(p revier.PanelID) bool { return holdsPanel(inst, p) }); i >= 0 && !holdsPanel(inst, at) {
+			at = s.Panels[i]
+		}
+		return tabAt(inst, at)
 	}
 	return agentPanels(inst, s.Panel)
 }

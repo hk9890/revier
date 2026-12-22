@@ -15,9 +15,9 @@ type TabClose struct {
 	Report  Report
 	Plan    []CloseStep
 
-	// rest is the view's own windows in the tab, which no step closes, and
-	// restErr why the view could not list them.
-	rest    []revier.PanelID
+	// rest is the view's tab when it also holds windows of the view's own,
+	// which no step closes, and restErr why the view could not say.
+	rest    string
 	restErr error
 }
 
@@ -33,26 +33,30 @@ func (c *Core) TabClosePlan(ctx context.Context, projects []Project, panel revie
 	if err != nil {
 		return TabClose{}, err
 	}
-	report := c.SurveyToClose(ctx, []Project{w.Project}, w.Project.Name)
-	plan := c.ClosePlan(report, w.Project.Name, CloseRow{Tab: w.Ref, Panel: w.panel})
-	if len(plan) == 0 {
-		return TabClose{}, fmt.Errorf("%w %s", ErrNoPanel, panel)
-	}
-	tc := TabClose{Project: w.Project, Report: report, Plan: plan}
-	// Read now: the window panel names goes with the terminal it shows.
+	tc := TabClose{Project: w.Project}
+	// Read before the survey, which can use up ctx on a link's host, and
+	// before the close: the window panel names goes with its terminal.
 	if rest, ok := c.View.(revier.TabRestCloser); ok {
 		tc.rest, tc.restErr = rest.TabRest(ctx, panel)
+	}
+	tc.Report = c.SurveyToClose(ctx, []Project{w.Project}, w.Project.Name)
+	tc.Plan = c.ClosePlan(tc.Report, w.Project.Name, CloseRow{Tab: w.Ref, Panel: w.panel})
+	if len(tc.Plan) == 0 {
+		return TabClose{}, fmt.Errorf("%w %s", ErrNoPanel, panel)
 	}
 	return tc, nil
 }
 
 // CloseTabRest closes what the view itself still holds of a tab whose plan is
 // closed, as a split of the terminal's own beside the panels: the key closes
-// the whole tab.
+// the whole tab. It has a budget of its own, as each phase of the close has:
+// the survey can have used up ctx, and the terminals ended all the same.
 func (c *Core) CloseTabRest(ctx context.Context, tc TabClose) error {
 	rest, ok := c.View.(revier.TabRestCloser)
-	if !ok || len(tc.rest) == 0 {
+	if !ok || tc.rest == "" {
 		return tc.restErr
 	}
-	return rest.CloseTabRest(ctx, tc.rest)
+	closing, stop := phaseContext(ctx, CloseListBudget)
+	defer stop()
+	return rest.CloseTabRest(closing, tc.rest)
 }
