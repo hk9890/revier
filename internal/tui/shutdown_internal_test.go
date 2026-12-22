@@ -73,7 +73,7 @@ func TestAPlannedCloseIsNotMarkedAsASkip(t *testing.T) {
 func TestARunningCloseSaysItsKeyOnlyInTheFooter(t *testing.T) {
 	m := shutdownOver(t, shutdown{step: shutConfirm, running: true, plan: []core.CloseStep{homeStep},
 		walk: walk{last: core.Progress{Phase: core.PhaseClose, N: 1, Of: 1, Label: "home"}}}, 120, 40)
-	if rows := ansi.Strip(m.shutdownScreen()); strings.Contains(rows, "ctrl+c") || !strings.Contains(rows, "closing 1 of 1: home") {
+	if rows := ansi.Strip(shutRowsText(m)); strings.Contains(rows, "ctrl+c") || !strings.Contains(rows, "closing 1 of 1: home") {
 		t.Errorf("rows = %q, want what runs and no key", rows)
 	}
 	if foot := ansi.Strip(m.footer()); !strings.Contains(foot, "ctrl+c cancels") {
@@ -89,7 +89,7 @@ func TestAShutdownCancelledWhileWaitingSaysSo(t *testing.T) {
 		walk: walk{cancelled: true}}, 120, 40)
 	next, _ := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
 	m = next.(Model)
-	rows := m.shutdownScreen()
+	rows := shutRowsText(m)
 	if !strings.Contains(rows, m.theme.Attention.Render("closed 0, 1 still open")) {
 		t.Errorf("rows = %q, want the result in the attention colour", rows)
 	}
@@ -166,7 +166,7 @@ func TestTheBusyAgentsAreCountedWholeOverTheChoices(t *testing.T) {
 	}
 	for _, width := range []int{40, 80, 120} {
 		m := shutdownOver(t, shutdown{step: shutConfirm, whole: true, planned: true, plan: []core.CloseStep{step}, pauses: &core.PauseScope{}}, width, 40)
-		rows := ansi.Strip(m.shutdownScreen())
+		rows := ansi.Strip(shutRowsText(m))
 		if said := strings.Join(strings.Fields(rows), " "); !strings.Contains(said, "1 working · 1 needs you") || !strings.Contains(said, "Shut down every project anyway") {
 			t.Errorf("at %d columns rows = %q, want the count whole and the choice", width, rows)
 		}
@@ -255,7 +255,7 @@ func TestAChosenLongProjectEndsACellShortOfTheBorder(t *testing.T) {
 	for _, cols := range []int{40, 60, 80, 120} {
 		plan := []core.CloseStep{homeStep}
 		m := shutdownOver(t, shutdown{project: long, planned: true, plan: plan, plans: [][]core.CloseStep{plan, nil, nil}}, cols, 30)
-		row, _, _ := strings.Cut(m.shutdownScreen(), "\n")
+		row, _, _ := strings.Cut(shutRowsText(m), "\n")
 		w := m.listWidth()
 		buf := uv.NewScreenBuffer(w, 1)
 		uv.NewStyledString(row).Draw(buf, buf.Bounds())

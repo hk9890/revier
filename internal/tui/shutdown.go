@@ -65,6 +65,9 @@ var projectParts = []core.ShutdownScope{core.ShutdownAll, core.ShutdownAgents, c
 type shutdown struct {
 	step shutStep
 	row  int
+	// reading is a body the reader scrolled, which stays where they left it
+	// until the cursor moves.
+	reading bool
 	// whole is a shutdown of every project, all of each: the one the state
 	// records. A del never sets it. Neither whole nor one is the shutdown of
 	// project, whose rows are its parts.
@@ -259,10 +262,10 @@ func (m Model) shutRows() int {
 // shutMove moves the cursor by, and the plan in view follows it to a
 // project's part. Cancel keeps the plan last shown, and so does every step
 // but the confirm's choice: the result shows the plan that ran. A scrolled
-// body goes back to its top, where the choices are.
+// body goes back to the cursor.
 func (m *Model) shutMove(by int) {
 	s := &m.shut
-	m.body.SetYOffset(0)
+	s.reading = false
 	s.row = min(max(s.row+by, 0), max(m.shutRows()-1, 0))
 	if s.step == shutConfirm && !s.running && s.parts() && s.row < len(s.plans) {
 		s.plan, s.scope = s.plans[s.row], projectParts[s.row]
@@ -281,8 +284,8 @@ func (m Model) offersPause() bool {
 // shutHelp is the confirm's footer: its rows' keys, and alt+p while it
 // offers the pause, and the page keys while the body is longer than the
 // screen. They stand behind esc, so a footer too narrow for all of them drops
-// the page keys and keeps the way back. With no row to choose, as on its result or with nothing to close,
-// only the way back.
+// the page keys and keeps the way back. With no row to choose, as on its
+// result or with nothing to close, only the way back.
 func (m Model) shutHelp() []key.Binding {
 	if m.shut.step != shutConfirm || m.shutRows() == 0 {
 		return []key.Binding{helpKey("esc", "back"), m.keys.Quit}
@@ -338,6 +341,7 @@ func (m Model) shutdownKey(msg keyPress) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Pause) && m.offersPause():
 		return m.shutToPause()
 	default:
+		s.reading = true
 		m.scrollBody(msg)
 	}
 	return m, nil
@@ -557,8 +561,8 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 			s.plans[i] = msg.recheck
 		}
 		s.row = m.cancelRow()
+		s.reading = false
 		m.dialog = dialogShutdown
-		m.body.SetYOffset(0)
 		return m, s.walk.curtain.finish(m.core, curtain.End{Title: "Shutdown stopped", Summary: m.err.Error()}, m.curtainLift, s.walk.curtain.back(m.core, m.popup))
 	}
 	if s.one {
@@ -669,8 +673,9 @@ func (m Model) shutdownTitle() string {
 	return "Shut down " + string(s.project) + "?"
 }
 
-// shutdownScreen is the confirm's rows, in the list's place.
-func (m Model) shutdownScreen() string {
+// shutdownScreen is the confirm's rows, in the list's place, and the line the
+// cursor is on, 0 where there is no cursor.
+func (m Model) shutdownScreen() (string, int) {
 	th, s, w := *m.theme, m.shut, m.listWidth()
 	say := func(st lipgloss.Style, text string) string {
 		return sayIn(st, text, w)
@@ -680,11 +685,11 @@ func (m Model) shutdownScreen() string {
 		switch {
 		case s.running:
 			// The footer says how to stop it.
-			return say(th.Meta, s.walk.now())
+			return say(th.Meta, s.walk.now()), 0
 		case !s.planned:
-			return say(th.Meta, "surveying")
+			return say(th.Meta, "surveying"), 0
 		case m.shutRows() == 0:
-			return say(th.NameDim, "Nothing to close.")
+			return say(th.NameDim, "Nothing to close."), 0
 		}
 		// The agents a close ends are said on a line of their own over the
 		// choices, where it wraps: in the choice's label a narrow list cut
@@ -700,13 +705,14 @@ func (m Model) shutdownScreen() string {
 		for _, why := range unreadLines(s.plan) {
 			ask += say(th.Attention, why) + "\n"
 		}
+		at := strings.Count(ask, "\n") + s.row
 		ask += choiceRows(th, m.shutChoices(), s.row, w)
 		// With no pane beside the list, the plan the pane would show goes
 		// under the choices, a line a project.
 		if m.paneCols() == 0 {
 			ask += "\n\n" + shortPlan(th, s.plan, w)
 		}
-		return ask
+		return ask, at
 	case shutDone:
 		n, open, failed := s.closed.Counts()
 		if s.walk.cancelled {
@@ -732,9 +738,9 @@ func (m Model) shutdownScreen() string {
 		if s.quitting {
 			done += "\n\n" + say(th.NameDim, "revier quits; the next start offers the restore")
 		}
-		return done
+		return done, 0
 	}
-	return ""
+	return "", 0
 }
 
 // shortPlan is the plan on a terminal too narrow for the pane: a line a

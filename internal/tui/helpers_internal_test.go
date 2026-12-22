@@ -38,6 +38,12 @@ func bare(m Model) Model {
 	return m
 }
 
+// shutRowsText is the text of the shutdown confirm.
+func shutRowsText(m Model) string {
+	text, _ := m.shutdownScreen()
+	return text
+}
+
 // onTerminal is a model over projects, with its state under root, on a terminal
 // of w by h cells.
 func onTerminal(t *testing.T, projects []core.Project, root string, w, h int) Model {

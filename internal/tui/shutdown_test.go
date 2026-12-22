@@ -220,6 +220,24 @@ func TestANarrowBusyConfirmKeepsTheWayBackInItsFooter(t *testing.T) {
 	}
 }
 
+// On a terminal too short for the busy line, the choices and the plan, the
+// row the cursor is on stays in view over the mark, at the start and as it
+// moves.
+func TestAShortShutdownConfirmKeepsItsCursorInView(t *testing.T) {
+	for h := 8; h <= 14; h++ {
+		m, _ := pauseWorld(t)
+		m = run(press(resize(m, 80, h), "alt+q"))
+		for i, k := range []string{"", "up", "up", "up", "down", "down", "down"} {
+			if k != "" {
+				m, _ = press(m, k)
+			}
+			if body := strings.Join(rows(m), "\n"); !strings.Contains(body, theme.Default().Glyphs.Cursor) {
+				t.Errorf("height %d, press %d %q: rows = %q, want the cursor in them", h, i, k, body)
+			}
+		}
+	}
+}
+
 // The busy line counts the agents in the attention colour and offers alt+p
 // in the help colour, as every key hint is.
 func TestTheBusyLineDrawsItsKeyHintInTheHelpColour(t *testing.T) {

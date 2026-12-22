@@ -112,6 +112,9 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.dialog == dialogHelp || m.dialog == dialogPause || m.dialog == dialogShutdown || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogNew && !m.create.choosing() {
+		if m.dialog == dialogShutdown {
+			m.shut.reading = true
+		}
 		switch mouse.Button {
 		case tea.MouseWheelUp:
 			m.body.ScrollUp(1)
