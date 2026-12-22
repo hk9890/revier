@@ -24,9 +24,7 @@ implementation pays its bootstrap there.
   Runtime   View      Window host  AgentProbe   Remote     KeyBinder  TermKeys   WindowRules  ShellPanel
   │         │         │            │            │          │          │          │            │
   kitty     kitty     gnome        claude       ssh        gnome      kitty      gnome        gnome
-  hc                  hyprland*    opencode
-                                   program status
-                                   aider*
+  hc                  hyprland*    program status
 
   * not built
 ```
@@ -38,7 +36,7 @@ implementation pays its bootstrap there.
 | **Runtime** | What runs, in which instances and panels; how do I start one, type into it, read it, close it? | hc, beside kitty |
 | **View** | Which window and tab shows an instance; how do I show one, focus one, and which has the focus? | Another terminal that can list and focus its tabs |
 | **Window host** | What OS windows exist, how do I open one, how do I raise one? | Another compositor |
-| **AgentProbe** | What is this agent doing right now? | opencode, then any other harness |
+| **AgentProbe** | What is this agent doing right now? | program status, for every agent that reports its state to the terminal |
 | **Remote** | What does the revier on that machine know about these projects? | ssh. Another transport would be a second one; a second revier is not needed. |
 | **KeyBinder** | Which keyboard shortcuts does the desktop hold? | Another desktop's shortcut store. A shortcut store is not a **Window host**. |
 | **TermKeys** | Which keys does the terminal's configuration hold for revier? | Another terminal's configuration. |
@@ -116,12 +114,12 @@ What a setup without the kitty runtime does not read:
 **AgentProbe** reads a panel and reports the agent's state. It receives the
 whole panel rather than one signal, because which signal is trustworthy
 differs per harness and changes: the Claude probe moved from the title to
-Claude Code's own agent listing and the port did not change. Only a probe says
-whether a program is an agent; a runtime says shell or tool (decisions/0119).
-Many agents report their own state to the terminal, which keeps it on the
-panel. The probe that reads these reports gives the status of every agent that
-sent one, and the probe that matched the panel keeps the rest
-(decisions/0226).
+Claude Code's own agent listing and the port did not change. Claude Code is
+an agent in any panel; any other program is one only in a panel its project
+declares an agent's, while no shell runs in its foreground (decisions/0228).
+Many agents report their own state to the terminal, which keeps it
+on the panel: those reports give the status of the agent in the panel, Claude
+Code included, and a declared agent with none is idle (decisions/0228).
 Whether a harness reads a prompt typed while it works is a fact of the harness,
 so the probe that matched the panel says it, and a pause asks only such an
 agent to stop (decisions/0215).

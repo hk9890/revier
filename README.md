@@ -86,11 +86,10 @@ Early, but usable. Linux only.
   agents outlive the kitty window, or with no display, as over ssh. Ghostty
   works through hc.
 - **Desktop:** GNOME, for window targets, desktop keys and the top-bar button.
-- **Agents:** Claude Code 2.1.212 or newer reports its state. Codex,
-  opencode, Qwen Code, Crush, Pi, Kimi Code, Goose and MiniMax Code report
-  their state over OSC 7501 ([What revier
-  sees](docs/user-guide/agents.md#what-revier-sees)). An external probe adds
-  any other tool.
+- **Agents:** Claude Code 2.1.212 or newer reports its state. Any other
+  agent that reports its state over OSC 7501, such as Codex, opencode or
+  Goose, does so in an agent panel ([What revier
+  sees](docs/user-guide/agents.md#what-revier-sees)).
 - **Commands:** every command in the
   [command line reference](docs/user-guide/cli.md).
 
@@ -139,7 +138,7 @@ revier                         # every project, its agent state, its targets
 The [user guide](docs/user-guide/README.md) covers the rest: getting started,
 the concepts, the TUI and every key, projects, agents, projects on another
 machine, the configuration reference, every command, troubleshooting,
-statuses and agent probes, and how to set revier up with kitty,
+statuses, and how to set revier up with kitty,
 hc, Ghostty, GNOME, Claude Code and opencode.
 
 ## Building

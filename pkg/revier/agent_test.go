@@ -1,6 +1,7 @@
 package revier_test
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/hk9890/revier/pkg/revier"
@@ -31,6 +32,25 @@ func TestPanelRunsTheProgramNotAnArgument(t *testing.T) {
 				t.Errorf("Runs(claude) on %q = %v, want %v", tc.command, got, tc.want)
 			}
 		})
+	}
+}
+
+// Program names what a panel runs as Runs reads it, so a declared agent with no
+// record is named after its script and not after the interpreter that runs it.
+func TestPanelProgramIsWhatRunsReads(t *testing.T) {
+	for _, tc := range []struct {
+		command []string
+		want    string
+	}{
+		{[]string{"/usr/bin/codex", "--yolo"}, "codex"},
+		{[]string{"node", "--no-warnings", "/opt/lib/qwen/cli.js"}, "cli.js"},
+		{[]string{"python3", "-m"}, "python3"},
+		{[]string{"bun"}, "bun"},
+		{nil, ""},
+	} {
+		if got := (revier.Panel{Command: tc.command}).Program(); got != tc.want {
+			t.Errorf("Program() of %q = %q, want %q", tc.command, got, tc.want)
+		}
 	}
 }
 
@@ -104,5 +124,31 @@ func TestLeadingRecord(t *testing.T) {
 	}
 	if _, ok := revier.Leading([]revier.ProgramStatus{root("working")}, func(revier.ProgramStatus) bool { return false }); ok {
 		t.Error("Leading found a record that keep refuses")
+	}
+}
+
+// A host sets the tab's vars on each panel, the agent's declaration on an
+// agent's panel, and the link's mark on a panel the core opened for a link,
+// and leaves the tab's vars as they were.
+func TestPanelVarsAddTheDeclarationAndTheLinksMark(t *testing.T) {
+	tab := map[string]string{"revier_target": "agent"}
+	cases := []struct {
+		name string
+		spec revier.PanelSpec
+		want map[string]string
+	}{
+		{"a shell", revier.PanelSpec{Kind: revier.PanelShell}, tab},
+		{"an agent", revier.PanelSpec{Kind: revier.PanelAgent}, map[string]string{"revier_target": "agent", revier.PanelKindVar: "agent"}},
+		{"a link's shell", revier.PanelSpec{Kind: revier.PanelShell, Link: true}, map[string]string{"revier_target": "agent", revier.PanelLinkVar: "1"}},
+		{"a link's agent", revier.PanelSpec{Kind: revier.PanelAgent, Link: true},
+			map[string]string{"revier_target": "agent", revier.PanelKindVar: "agent", revier.PanelLinkVar: "1"}},
+	}
+	for _, tc := range cases {
+		if got := tc.spec.PanelVars(tab); !maps.Equal(got, tc.want) {
+			t.Errorf("%s: PanelVars = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	if len(tab) != 1 {
+		t.Errorf("tab vars = %v, want them unchanged", tab)
 	}
 }

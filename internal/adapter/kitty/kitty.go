@@ -205,8 +205,8 @@ type window struct {
 // programStatus is one of a window's OSC 7501 records, as kitty reports them
 // from 0.50, its app inherited. kitty sends null for no kind and for no
 // progress, and "" for no msg and no title (verified on kitty 0.51.1). The host passes
-// them on unread, and the program-status probe reads the records of agent
-// apps (decisions/0226).
+// them on unread, and the program-status probe reads them as the status of
+// the agent a panel holds (decisions/0228).
 type programStatus struct {
 	ID       string `json:"id"`
 	State    string `json:"state"`
@@ -604,9 +604,8 @@ func dirOf(w window, pid int) string {
 // kitty's `run-shell` wrapper nor a shell: a `--hold` window wraps its command
 // in both, and a program the panel runs stays the command while it runs a
 // tool of its own. Whether that program is an agent is the probes' to say, so
-// no harness is named here - a probe declared in config is for one this
-// adapter was not written with. With nothing but wrappers and shells, the
-// panel is a shell.
+// no harness is named here: the program is whatever the project declares.
+// With nothing but wrappers and shells, the panel is a shell.
 //
 // Up to kitty 0.49 the wrapper is root (verified on kitty 0.48). From kitty
 // 0.50 `ls` reports the program the wrapper runs as the window's process, so

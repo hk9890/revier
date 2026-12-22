@@ -5,17 +5,26 @@ Code.
 
 ## What revier sees
 
-A probe reads each agent panel and reports one of six
-[states](concepts.md#agents): `blocked`, `error`, `done`, `working`, `idle`
-or `unknown`.
-Claude Code reports every state, its conversation and its last answer; see
-[Claude Code](integrations/claude-code.md). Many other agents report their
-state to the terminal (see below). For an agent that does not, write a probe:
-[Agent probes](extending/probes.md).
+revier shows each agent in one of six [states](concepts.md#agents):
+`blocked`, `error`, `done`, `working`, `idle` or `unknown`.
 
-Many agents also report their state to the terminal with OSC 7501. These
-agents get their state from their reports, under kitty 0.50 or later and
-under hc:
+- Claude Code is an agent in every panel, also in a shell tab where you start
+  it by hand. revier reads its state, its conversation and its last answer;
+  see [Claude Code](integrations/claude-code.md). Outside an agent panel,
+  only the records Claude Code sends give its state: a record that another
+  program sent in that panel does not.
+- Any other program is an agent only in an agent panel: a panel with
+  [`kind = "agent"`](configuration.md#panels), or the tab that
+  `revier agent new` or an agent's [`key`](configuration.md#named-agents)
+  opens.
+- An agent other than Claude Code that you start by hand in a shell tab is
+  not listed, and no count or shutdown plan includes it. To see it, start it
+  in an agent tab, such as `revier agent new dtop -p shop`.
+
+An agent other than Claude Code gets its state from the records it sends to
+the terminal with OSC 7501, under kitty 0.50 or later and under hc. Claude
+Code gets its state from them too, when it sends them. Each agent that sends
+them works with no setting. These agents send them:
 
 | Agent | Reports from version |
 |---|---|
@@ -29,9 +38,23 @@ under hc:
 | Goose | 1.56.0 |
 | MiniMax Code | 0.7.2 |
 
-What each agent keeps, and how to add another one:
-[`[agent_state]`](configuration.md#agent_state).
-Inside tmux, most agents send no report.
+Inside tmux, most agents send no record.
+
+- A record in a state word that OSC 7501 does not have counts as no record.
+- When the panel holds several records, a `blocked` one gives the state.
+  Else the program's main record gives it, so a part of the work that
+  finished or failed does not hide a program that works. With no main
+  record, the most urgent one gives it.
+- The agent's name is the program its panel runs, not the app its record
+  names. What it does is the record's message, else its title.
+- kitty drops a `done` or an `error` record when the window gets the focus,
+  and the agent is `idle` again. A record that arrives while you look at that
+  window stays until the window loses the focus and gets it again. Under hc,
+  revier reads this from the kitty window that shows the agent: see
+  [hc](integrations/hc.md#what-changes).
+- A program that sends records in a panel with no agent, such as terraform
+  in a shell tab, is no agent: it shows as a program
+  ([Agents](concepts.md#agents)).
 
 ## Drive an agent from a script
 
@@ -184,14 +207,14 @@ Which agent a restore starts, and where:
   that panel's command.
 - A [named agent](configuration.md#named-agents) comes back as that agent.
   When its project no longer declares it, the restore skips it and says so.
-- An agent past the panels with no name, such as `dtop` you started in a
-  shell panel, comes back in a tab of its own as the agent that runs that
+- An agent past the panels with no name, such as Claude Code you started in
+  a shell panel, comes back in a tab of its own as the agent that runs that
   program: the default agent, or else a named agent. When no agent of the
   project runs it, the restore skips it and says so.
-- When no probe reads an agent's `command`, as with a `zsh -ilc` wrapper, the
-  named agent whose name is the program runs it. When the default agent is
-  such a wrapper, only that named agent takes its place, and otherwise the
-  default agent comes back.
+- When revier cannot read the program in an agent's `command`, as with a
+  `zsh -ilc` wrapper, the named agent whose name is the program runs it.
+  When the default agent is such a wrapper, only that named agent takes its
+  place, and otherwise the default agent comes back.
 
 ## Let an agent configure revier
 
@@ -210,8 +233,8 @@ errors first. `/clear` in Claude Code starts a new conversation.
 
 - `revier assist --print-brief` prints what the agent is told.
 - `revier assist --reference` prints the configuration reference:
-  [Configuration](configuration.md), [Status commands](extending/status.md) and
-  [Agent probes](extending/probes.md).
+  [Configuration](configuration.md) and
+  [Status commands](extending/status.md).
 
 `revier assist` needs `claude` on your `PATH`.
 

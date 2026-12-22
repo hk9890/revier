@@ -95,8 +95,37 @@ func TestANamedAgentIsMarkedWithItsName(t *testing.T) {
 	fake(t, root, 200, 1, []string{"dtop"}, append(tagged("box.9", "session:demo"), proc.AgentVar+"=dtop")...)
 
 	panels := instances(t, root)[0].Panels
-	if len(panels) != 2 || panels[0].Vars != nil || panels[1].Vars[revier.PanelAgentVar] != "dtop" {
+	if len(panels) != 2 || panels[0].Vars[revier.PanelAgentVar] != "" || panels[1].Vars[revier.PanelAgentVar] != "dtop" {
 		t.Fatalf("panels = %+v, want box.7 unmarked and box.9 marked dtop", panels)
+	}
+}
+
+// A panel `revier agent exec` started carries the kind a runtime sets on a
+// panel its project declares an agent's, for the default agent and a named
+// one. A panel `revier shell exec` started carries none, also when a program
+// that is no shell runs in it, and also under a kind inherited from the
+// environment it ran in.
+func TestAPanelStartedAsAnAgentsIsMarkedAsOne(t *testing.T) {
+	root := t.TempDir()
+	agent := proc.KindVar + "=" + string(revier.PanelAgent)
+	shell := proc.KindVar + "=" + string(revier.PanelShell)
+	fake(t, root, 100, 1, []string{"claude"}, append(tagged("box.7", "session:demo"), agent)...)
+	fake(t, root, 200, 1, []string{"dtop"}, append(tagged("box.9", "session:demo"), agent, proc.AgentVar+"=dtop")...)
+	fake(t, root, 300, 1, []string{"terraform", "apply"}, append(tagged("box.11", "session:demo"), agent, shell)...)
+
+	panels := instances(t, root)[0].Panels
+	want := []map[string]string{
+		{revier.PanelKindVar: string(revier.PanelAgent)},
+		{revier.PanelKindVar: string(revier.PanelAgent), revier.PanelAgentVar: "dtop"},
+		nil,
+	}
+	if len(panels) != len(want) {
+		t.Fatalf("panels = %+v, want box.7, box.9 and box.11", panels)
+	}
+	for i, p := range panels {
+		if !maps.Equal(p.Vars, want[i]) {
+			t.Errorf("%s vars = %v, want %v", p.ID, p.Vars, want[i])
+		}
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -617,8 +618,8 @@ func TestServeResumesOnlyIntoThePanelsOwnHarness(t *testing.T) {
 }
 
 // What `revier agent exec` becomes is the project's agent panel as a restore
-// would start it, named for the workspace it belongs to; `revier shell exec`
-// the declared shell.
+// would start it, named for the workspace it belongs to and served as an
+// agent's panel; `revier shell exec` the declared shell, served as a shell's.
 func TestServeStartsTheDeclaredPanels(t *testing.T) {
 	dir := t.TempDir()
 	p := prepared(t, revier.Project{Name: "demo", Path: dir, Targets: []revier.Target{
@@ -635,7 +636,7 @@ func TestServeStartsTheDeclaredPanels(t *testing.T) {
 
 	agent, err := c.ServeAgent(p, core.Resume{Session: "abc-123", Dir: dir})
 	want := []string{"claude", "--model", "opus", "--resume", "abc-123"}
-	if err != nil || agent.Workspace != "session:demo" || agent.Dir != dir || !slices.Equal(agent.Argv, want) || agent.Outcome != core.AgentResumed {
+	if err != nil || agent.Workspace != "session:demo" || agent.Kind != revier.PanelAgent || agent.Dir != dir || !slices.Equal(agent.Argv, want) || agent.Outcome != core.AgentResumed {
 		t.Errorf("ServeAgent = %+v, %v; want %q in %s for session:demo", agent, err, want, dir)
 	}
 	gone, err := c.ServeAgent(p, core.Resume{Session: "abc-123", Dir: dir + "/gone"})
@@ -643,7 +644,7 @@ func TestServeStartsTheDeclaredPanels(t *testing.T) {
 		t.Errorf("ServeAgent = %+v, %v; want the agent empty in the project", gone, err)
 	}
 	shell, err := c.ServeShell(p, "")
-	if err != nil || shell.Workspace != "session:demo" || shell.Dir != dir || !slices.Equal(shell.Argv, []string{"zsh", "-l"}) {
+	if err != nil || shell.Workspace != "session:demo" || shell.Kind != revier.PanelShell || shell.Dir != dir || !slices.Equal(shell.Argv, []string{"zsh", "-l"}) {
 		t.Errorf("ServeShell = %+v, %v; want zsh -l in %s", shell, err, dir)
 	}
 }
@@ -850,7 +851,7 @@ func TestServeRunsTheNamedAgent(t *testing.T) {
 	c := &core.Core{Probes: []revier.AgentProbe{resumable()}}
 
 	s, err := c.ServeAgent(p, core.Resume{Agent: "dtop"})
-	if err != nil || !slices.Equal(s.Argv, []string{"dtop", "--watch"}) || s.Agent != "dtop" {
+	if err != nil || !slices.Equal(s.Argv, []string{"dtop", "--watch"}) || s.Agent != "dtop" || s.Kind != revier.PanelAgent {
 		t.Errorf("ServeAgent = %+v, %v; want dtop --watch, served as dtop", s, err)
 	}
 	if _, err := c.ServeAgent(p, core.Resume{Agent: "review"}); !errors.Is(err, core.ErrUnknownAgent) {
@@ -884,5 +885,117 @@ func TestALinksAddressIsRefusedAsALocalOneIs(t *testing.T) {
 	}
 	if _, err := c.Agent(context.Background(), p, "logs:9"); err == nil || !strings.Contains(err.Error(), "far:logs:9 is not running") {
 		t.Errorf("Agent(far:logs:9) err = %v, want not running", err)
+	}
+}
+
+// declaredProbe claims a panel its project declares an agent's and reads it
+// idle, as the program-status probe of declared panels does.
+type declaredProbe struct{}
+
+func (declaredProbe) Name() string { return "program-status" }
+func (declaredProbe) Match(p revier.Panel) bool {
+	return p.Vars[revier.PanelKindVar] == string(revier.PanelAgent)
+}
+func (declaredProbe) Inspect(_ context.Context, p revier.Panel) (revier.AgentState, error) {
+	return revier.AgentState{Harness: p.Program(), Status: revier.StatusIdle}, nil
+}
+
+// declaredHere marks the panels of a link's workspace as the link's file
+// declares them: agent panels, with the tab mark given.
+func declaredHere(rt *hosttest.FakeRuntime, tab revier.TargetName) {
+	for _, id := range []revier.PanelID{"9", "10"} {
+		pid := map[revier.PanelID]int{"9": 4242, "10": 4250}[id]
+		rt.Replace(revier.Panel{ID: id, Kind: revier.PanelTool, PID: pid, Command: []string{"ssh", "-t", "buildbox"},
+			Vars: map[string]string{revier.PanelKindVar: string(revier.PanelAgent), core.PanelTargetVar: string(tab)}})
+	}
+}
+
+// A link's panel that the link declares an agent's runs the ssh to the
+// agent on its host. In a terminal attached by hand it is read as declared
+// by nobody, so the ssh is no idle agent that hides the one the host reports.
+func TestALinksDeclaredPanelIsNoAgentHere(t *testing.T) {
+	c, rt, _, pane := linked(t, hostAgent("box.4242", revier.StatusWorking))
+	declaredHere(rt, "home")
+	c.Probes = []revier.AgentProbe{declaredProbe{}}
+	p := linkProject(t)
+	c.Ledger = attachments(map[revier.ProjectName][]revier.TargetRef{p.Name: {pane}})
+
+	agents := c.Survey(t.Context(), []core.Project{p}).Views[0].Agents
+	if len(agents) != 1 || agents[0].Panel != "9" || agents[0].State.Harness != "claude" || agents[0].State.Status != revier.StatusWorking {
+		t.Errorf("agents = %+v, want the host's working claude on panel 9 alone", agents)
+	}
+}
+
+// A save records no agent of its own for a link's tab its workspace does not
+// list: the panel runs the ssh to the agent on the host, which the host
+// names.
+func TestASaveRecordsNoAgentForALinksDeclaredTab(t *testing.T) {
+	c, rt, _, _ := linked(t)
+	declaredHere(rt, "review")
+	c.Probes = []revier.AgentProbe{declaredProbe{}}
+	p := linkProject(t)
+	p = prepared(t, revier.Project{Name: p.Name, Remote: p.Remote, Targets: append(slices.Clone(p.Targets),
+		revier.Target{Name: "review", Runtime: &revier.Realization{Inside: "home", Panels: []revier.PanelSpec{{Kind: revier.PanelAgent}}}})})
+
+	s, _ := c.Session(t.Context(), c.Survey(t.Context(), []core.Project{p}))
+	var review *session.Target
+	for i, target := range s.Projects[0].Targets {
+		if target.Name == "review" {
+			review = &s.Projects[0].Targets[i]
+		}
+	}
+	if review == nil || len(review.Agents) != 0 {
+		t.Errorf("session = %+v, want the review tab with no agent", s)
+	}
+}
+
+// A link's agent tab the user moved into a local project's window still runs
+// the ssh to the agent on the link's host, and carries the link's mark from
+// its Open. That project's survey and save find no agent in it, and the
+// link's own survey reports the host's agent as before.
+func TestALinksPanelMovedIntoALocalWindowIsNoAgentThere(t *testing.T) {
+	c, rt, _, pane := linked(t, hostAgent("box.4242", revier.StatusWorking))
+	c.Probes = []revier.AgentProbe{declaredProbe{}}
+	link := linkProject(t)
+	local := prepared(t, agentProject())
+	here := rt.Add("session:revier", "", revier.Panel{ID: "1", Kind: revier.PanelShell, Command: []string{"zsh"}})
+	linkAgents := func() []revier.AgentView {
+		return survey(t, c, []core.Project{link, local}, nil).Views[0].Agents
+	}
+	before := linkAgents()
+
+	if _, err := press(t.Context(), c, link, "agent"); err != nil {
+		t.Fatalf("press: %v", err)
+	}
+	var ssh revier.Panel
+	for _, in := range survey(t, c, []core.Project{link}, nil).Instances {
+		for _, p := range in.Panels {
+			if p.ID == rt.Tabs[0].Panel {
+				ssh = p
+			}
+		}
+	}
+	if ssh.Vars[revier.PanelLinkVar] == "" || ssh.Vars[revier.PanelKindVar] != string(revier.PanelAgent) {
+		t.Fatalf("agent tab's panel = %+v, want the link's mark beside the agent's", ssh)
+	}
+	if err := rt.ClosePanel(t.Context(), pane, ssh.ID); err != nil {
+		t.Fatal(err)
+	}
+	rt.AddPanel(here, ssh)
+
+	report := survey(t, c, []core.Project{link, local}, nil)
+	if agents := report.Views[1].Agents; len(agents) != 0 {
+		t.Errorf("local agents = %+v, want none: the moved panel runs the link's ssh", agents)
+	}
+	if after := report.Views[0].Agents; len(after) != len(before) || after[0].Panel != before[0].Panel || after[0].State != before[0].State {
+		t.Errorf("link agents = %+v, want %+v as before the move", after, before)
+	}
+	s, _ := c.Session(t.Context(), report)
+	for _, p := range s.Projects {
+		for _, target := range p.Targets {
+			if p.Name == local.Name && len(target.Agents) != 0 {
+				t.Errorf("saved %s target %s = %+v, want no agent", p.Name, target.Name, target.Agents)
+			}
+		}
 	}
 }

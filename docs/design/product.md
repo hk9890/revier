@@ -179,7 +179,7 @@ the list of projects is revier's.
 - Toggle back to home on a second keypress
 - Attached instances through the project-scoped picker
 - Agent state for Claude Code, and for the agents that report their state to
-  the terminal (decisions/0226), shown per project
+  the terminal in an agent panel (decisions/0228), shown per project
 - kitty as runtime and view, GNOME window control, Claude probe
 - The popup the desktop key opens: the TUI in kitty on GNOME, hidden and
   raised again

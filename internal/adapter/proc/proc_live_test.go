@@ -10,8 +10,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"slices"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -46,9 +44,9 @@ func onPty(t *testing.T, env ...string) {
 	cmd := exec.Command("sleep", "600")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
-	// A name this test runs under, inside an agent served here, would mark
-	// the unnamed one.
-	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, proc.AgentVar+"=") }), env...)
+	// A name or a kind this test runs under, inside an agent served here,
+	// would mark the unnamed one.
+	cmd.Env = append(proc.Without(os.Environ(), []string{proc.AgentVar, proc.KindVar}), env...)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

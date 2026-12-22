@@ -5,8 +5,9 @@
 // Such a process runs under sshd and in no terminal this machine has, so no
 // runtime lists it. It carries variables in its environment instead: the
 // workspace it was started for, the tag the terminal that started it knows it
-// by, and the named agent it runs, if any. One instance is reported per
-// workspace, with one panel per tag, marked with its named agent.
+// by, the kind of panel it was started as, and the named agent it runs, if
+// any. One instance is reported per workspace, with one panel per tag, marked
+// as an agent's when it was started as one, and with its named agent.
 //
 // The host lists and does nothing else. What it lists is shown in a terminal
 // elsewhere, so there is nothing here to open or to focus.
@@ -46,6 +47,12 @@ const (
 	// and a shell carry it empty, so a name inherited from the environment
 	// `revier agent exec` ran in does not mark them.
 	AgentVar = "REVIER_AGENT"
+
+	// KindVar names the kind of panel the process was started as: an
+	// agent's for `revier agent exec`, a shell's for `revier shell exec`.
+	// The shell carries its own, so a kind inherited from the environment
+	// `revier shell exec` ran in does not mark it an agent's.
+	KindVar = "REVIER_KIND"
 )
 
 // AgentSessionVars name what Claude Code sets in the environment of each
@@ -97,7 +104,7 @@ var TerminalVars = []string{
 // CommandVars name what a revier command sets in what it starts. A server
 // started under one hands them to every program it starts, and this host
 // then lists that program under a tag that is not its own.
-var CommandVars = []string{TagVar, WorkspaceVar, AgentVar}
+var CommandVars = []string{TagVar, WorkspaceVar, AgentVar, KindVar}
 
 // Without is env without the variables names name. env itself is left as it
 // was.
@@ -139,14 +146,14 @@ func (h *Host) Probe(context.Context) error {
 
 type process struct {
 	pid, ppid, pgrp, tty, tpgid int
-	tag, workspace, agent       string
+	tag, workspace, agent, kind string
 	cmdline                     []string
 }
 
 // Instances reads /proc once. A process of another user refuses the read of
 // its environment and is passed over, as is one that ended meanwhile.
 func (h *Host) Instances(context.Context) ([]revier.Instance, error) {
-	scanned, err := scan(h.root(), TagVar, WorkspaceVar, AgentVar)
+	scanned, err := scan(h.root(), TagVar, WorkspaceVar, AgentVar, KindVar)
 	if err != nil {
 		return nil, fmt.Errorf("proc: %w", err)
 	}
@@ -163,10 +170,7 @@ func (h *Host) Instances(context.Context) ([]revier.Instance, error) {
 		if !ok {
 			continue
 		}
-		panel := revier.Panel{ID: revier.PanelID(tag), Kind: kindOf(p.cmdline), PID: p.pid, Command: p.cmdline}
-		if p.agent != "" {
-			panel.Vars = map[string]string{revier.PanelAgentVar: p.agent}
-		}
+		panel := revier.Panel{ID: revier.PanelID(tag), Kind: kindOf(p.cmdline), PID: p.pid, Command: p.cmdline, Vars: marks(p)}
 		panels[p.workspace] = append(panels[p.workspace], panel)
 	}
 	out := make([]revier.Instance, 0, len(panels))
@@ -187,8 +191,27 @@ func (h *Host) read(pid int, vars map[string]string) (process, bool) {
 		return process{}, false
 	}
 	p, ok := readProcess(h.root(), pid)
-	p.tag, p.workspace, p.agent = vars[TagVar], vars[WorkspaceVar], vars[AgentVar]
+	p.tag, p.workspace, p.agent, p.kind = vars[TagVar], vars[WorkspaceVar], vars[AgentVar], vars[KindVar]
 	return p, ok
+}
+
+// marks is the panel variables of a served process, as a runtime sets them on
+// a panel it opened: the agent's kind on a panel started as an agent's, which
+// makes a program in it that is no shell an agent (decisions/0228), and the
+// name of the named agent it runs. A shell's panel, and the default agent's
+// name, carry none.
+func marks(p process) map[string]string {
+	vars := map[string]string{}
+	if p.kind == string(revier.PanelAgent) {
+		vars[revier.PanelKindVar] = string(revier.PanelAgent)
+	}
+	if p.agent != "" {
+		vars[revier.PanelAgentVar] = p.agent
+	}
+	if len(vars) == 0 {
+		return nil
+	}
+	return vars
 }
 
 // readProcess reads one process from the /proc tree at root. One that ended

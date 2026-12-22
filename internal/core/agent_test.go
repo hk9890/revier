@@ -893,8 +893,8 @@ func TestPromptSaysAnAgentExitedToItsShell(t *testing.T) {
 }
 
 // StatusProbe's status replaces the matched probe's on every panel it
-// claims, in a survey, an address and the reread of a wait, and the matched
-// probe keeps the harness and the activity (decisions/0226). A panel it does
+// claims, in a survey, an address and the reread of a wait (decisions/0228),
+// and the matched probe keeps the harness and the activity. A panel it does
 // not claim keeps its probe's status.
 func TestTheStatusProbeGivesTheStatusOfAPanelItClaims(t *testing.T) {
 	c, rt := agentCore(agentPanel("1", "agent busy tests"), agentPanel("2", "agent busy build"))

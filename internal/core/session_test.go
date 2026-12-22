@@ -172,8 +172,8 @@ func TestSessionRecordsNoAgentWithAShellInTheForeground(t *testing.T) {
 
 // A save records the name of the probe that claimed the panel, not the
 // harness the probe read in it, for the agent of the instance and of a tab
-// target alike: a restore finds the agent that runs it by that name, and an
-// exec probe may report any harness its program detects, such as codex.
+// target alike: a restore finds the agent that runs it by that name, and a
+// probe may report any harness it reads in the panel, such as codex.
 func TestSessionRecordsTheProbeThatClaimedTheAgent(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("session:revier", "kitty",
@@ -958,8 +958,8 @@ func TestASaveMarksAnAgentNeverPromptedUnfiled(t *testing.T) {
 	}
 }
 
-// An exec probe can report a harness under another name than its own, and a
-// save records the probe's name, not the harness it reported. An agent so
+// A probe can report a harness under another name than its own, and a save
+// records the probe's name, not the harness it reported. An agent so
 // recorded with no name comes back as the default agent that probe reads.
 func TestRestoreKeepsTheDefaultForAHarnessItsProbeReportedUnderAnotherName(t *testing.T) {
 	proj := agentProject()
@@ -993,8 +993,8 @@ func TestRestoreKeepsTheDefaultForAHarnessItsProbeReportedUnderAnotherName(t *te
 }
 
 // A default agent whose probe cannot resume does not take an agent another
-// probe claimed: an unnamed aider agent past the layout, whose exec probe
-// reports another harness name, comes back as the named aider agent and not
+// probe claimed: an unnamed aider agent past the layout, whose probe reports
+// another harness name, comes back as the named aider agent and not
 // as the default opencode.
 func TestAnUnnamedAgentOfAProbeThatReportsAnotherNameComesBackAsItsNamedAgent(t *testing.T) {
 	proj := agentProject()

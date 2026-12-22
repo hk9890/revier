@@ -99,13 +99,13 @@ func TestTheBriefNamesTheProjectAndItsProblems(t *testing.T) {
 }
 
 // The format comes from the binary, so it is the one this version reads: the
-// reference pages of the user guide, statuses and probes included.
+// reference pages of the user guide, statuses included.
 func TestTheReferenceIsTheConfigurationFormat(t *testing.T) {
 	var out strings.Builder
 	if err := run(&out, []string{"assist", "--reference"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"[[target]]", "[target.runtime]", "config.toml", "[[status]]", "[[probe]]"} {
+	for _, want := range []string{"[[target]]", "[target.runtime]", "config.toml", "[[status]]"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("reference does not hold %q", want)
 		}

@@ -29,20 +29,30 @@ type PanelSpec struct {
 	// for an agent that worked in a worktree of the project rather than in the
 	// project itself, and so does `revier agent new`.
 	Dir string `toml:"-" json:"dir,omitempty"`
+
+	// Link marks a panel the core opens for a link: it runs the ssh that
+	// reaches the link's host. No project file sets it: the core sets it on
+	// every panel of a link's tab, so a host reads it as it reads Dir.
+	Link bool `toml:"-" json:"link,omitempty"`
 }
 
 // PanelVars is vars, the variables a host sets on every panel of a tab, with
-// PanelKindVar added for a panel of kind PanelAgent: the vars a host sets on
-// this panel.
+// PanelKindVar added for a panel of kind PanelAgent and PanelLinkVar for a
+// panel of a link: the vars a host sets on this panel.
 func (s PanelSpec) PanelVars(vars map[string]string) map[string]string {
-	if s.Kind != PanelAgent {
+	if s.Kind != PanelAgent && !s.Link {
 		return vars
 	}
-	out := make(map[string]string, len(vars)+1)
+	out := make(map[string]string, len(vars)+2)
 	for k, v := range vars {
 		out[k] = v
 	}
-	out[PanelKindVar] = string(PanelAgent)
+	if s.Kind == PanelAgent {
+		out[PanelKindVar] = string(PanelAgent)
+	}
+	if s.Link {
+		out[PanelLinkVar] = "1"
+	}
 	return out
 }
 
@@ -58,7 +68,7 @@ const (
 // its program. A login shell carries a leading dash in argv[0]. Every runtime
 // asks here, so a panel has the same kind whichever host reports it. A host
 // never reports PanelAgent for a live panel: whether a program is an agent is
-// the probes' to say (decisions/0119).
+// the probes' to say.
 func IsShell(program string) bool {
 	switch strings.TrimPrefix(baseName(program), "-") {
 	case "sh", "bash", "zsh", "fish", "dash", "ksh", "ash", "mksh", "tcsh", "csh", "nu", "elvish", "xonsh", "pwsh":
@@ -91,9 +101,9 @@ type Panel struct {
 	// with OSC 7501, as the runtime keeps it, and empty on a runtime that
 	// keeps none. A record names a program, not always an agent, so the host
 	// passes the records on unread: whether a program is an agent is a
-	// probe's to say (decisions/0119). The built-in program-status probe
-	// says it of a record of an agent app, and reads its word as the agent's
-	// status (decisions/0226).
+	// probe's to say. The program-status probe reads the leading record's
+	// word as the status of the agent the panel holds, and in a panel that
+	// holds none the record is a program's (decisions/0228).
 	ProgramStatus []ProgramStatus `json:"program_status,omitempty"`
 }
 
@@ -186,9 +196,16 @@ const PanelAgentVar = "revier_agent"
 // panel whose spec declares it an agent's, and on no other. A terminal's own
 // configuration reads it to tell an agent's window from the shell beside it,
 // as a kitty watcher that names a tab after its agent does. It says what the
-// project file declared, not what runs: only a probe says whether a program
-// is an agent (decisions/0119).
+// project file declared, not what runs: a program that is no shell in such a
+// panel is an agent (decisions/0228).
 const PanelKindVar = "revier_kind"
+
+// PanelLinkVar is the panel variable a runtime sets on each panel the core
+// opened for a link (PanelSpec.Link). The panel runs the ssh to an agent on
+// the link's host, which that host reports, so the core claims no agent in it
+// whatever project the panel is in now: a tab the user moved into another
+// project's window would otherwise make the ssh an idle agent of that project.
+const PanelLinkVar = "revier_link"
 
 // Runs reports whether the panel's foreground command is the program called
 // name: its argv[0], or the script an interpreter was started on - `node
@@ -199,19 +216,26 @@ func (p Panel) Runs(name string) bool {
 	if len(p.Command) == 0 {
 		return false
 	}
-	program := baseName(p.Command[0])
-	if program == name {
-		return true
+	return baseName(p.Command[0]) == name || p.Program() == name
+}
+
+// Program is the name of the program the panel's foreground command runs, as
+// Runs reads it: the script's base name where an interpreter runs one, else
+// argv[0]'s. It is empty when the runtime reports no command.
+func (p Panel) Program() string {
+	if len(p.Command) == 0 {
+		return ""
 	}
+	program := baseName(p.Command[0])
 	if !interpreter(program) {
-		return false
+		return program
 	}
 	for _, arg := range p.Command[1:] {
 		if !strings.HasPrefix(arg, "-") {
-			return baseName(arg) == name
+			return baseName(arg)
 		}
 	}
-	return false
+	return program
 }
 
 func interpreter(program string) bool {
@@ -320,8 +344,7 @@ var statusNames = map[Status]string{
 }
 
 // formerNames are the words revier wrote before it took the protocol's. A
-// revier on a linked host that is older than this one, and a user's probe
-// written for it, still send them.
+// revier on a linked host that is older than this one still sends them.
 var formerNames = map[string]Status{
 	"attention": StatusBlocked,
 	"running":   StatusWorking,
@@ -340,8 +363,8 @@ func (s Status) WaitsForYou() bool {
 	return s == StatusBlocked || s == StatusError || s == StatusDone
 }
 
-// MarshalJSON writes the status as its name. External probes exchange these
-// names, so the wire form is part of the extension contract.
+// MarshalJSON writes the status as its name. The survey a linked host sends
+// carries these names, so the wire form is part of that contract.
 func (s Status) MarshalJSON() ([]byte, error) { return json.Marshal(s.String()) }
 
 func (s *Status) UnmarshalJSON(b []byte) error {

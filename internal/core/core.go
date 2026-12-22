@@ -49,9 +49,10 @@ type Core struct {
 	Window  revier.WindowController
 	Probes  []revier.AgentProbe
 
-	// StatusProbe gives the status of every agent whose panel it claims: its
-	// read replaces the status of the probe that matched the panel, and that
-	// probe keeps every other field, such as the session (decisions/0226).
+	// StatusProbe gives the status of every agent whose panel it claims, as
+	// the panel's OSC 7501 records say it (decisions/0228): its read replaces
+	// the status of the probe that matched the panel, and that probe keeps
+	// every other field, such as the session.
 	// It claims a panel no probe of Probes claims only where Probes lists
 	// it. Nil keeps each probe's own status.
 	StatusProbe revier.AgentProbe
@@ -352,25 +353,28 @@ func (c *Core) resolveAt(p Project, i int) (revier.Host, revier.Realization, rev
 // knows no transport, and every consumer of the tab - a launch, an agent tab,
 // a resume - sees one argv. A panel the link declared with a command of its own
 // keeps it, and a project that is not a link keeps every panel as declared.
+// Every panel of a link carries the link's mark (revier.PanelLinkVar), so
+// agentProbe knows it in whatever window it is moved to.
 func (c *Core) linkPanels(p Project, real revier.Realization) (revier.Realization, error) {
-	if p.Remote == nil {
+	if p.Remote == nil || len(real.Panels) == 0 {
 		return real, nil
 	}
 	needs := func(spec revier.PanelSpec) bool {
 		return len(spec.Command) == 0 && (spec.Kind == revier.PanelAgent || spec.Kind == revier.PanelShell)
 	}
-	if !slices.ContainsFunc(real.Panels, needs) {
-		return real, nil
-	}
-	remote, err := c.remote(p.Remote.Host)
-	if err != nil {
-		return revier.Realization{}, err
+	var remote revier.Remote
+	if slices.ContainsFunc(real.Panels, needs) {
+		var err error
+		if remote, err = c.remote(p.Remote.Host); err != nil {
+			return revier.Realization{}, err
+		}
 	}
 	real.Panels = slices.Clone(real.Panels)
 	for i, spec := range real.Panels {
 		if needs(spec) {
 			real.Panels[i].Command = remote.PanelCommand(p.Remote.Project, spec.Kind, "")
 		}
+		real.Panels[i].Link = true
 	}
 	return real, nil
 }
@@ -2082,7 +2086,14 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 	probe := func(inst revier.Instance, target revier.TargetName) {
 		if k := key(inst.Ref); !seen[k] {
 			seen[k] = true
-			for _, a := range c.agentsOf(ctx, probed, inst) {
+			read := inst
+			if !local {
+				read.Panels = make([]revier.Panel, len(inst.Panels))
+				for i, panel := range inst.Panels {
+					read.Panels[i] = linkPanel(panel)
+				}
+			}
+			for _, a := range c.agentsOf(ctx, probed, read) {
 				a.State.Dir = elsewhere(p.Path, a.State.Dir)
 				a.Target = target
 				v.Agents = append(v.Agents, a)
@@ -2172,7 +2183,9 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 	// An attachment is probed for a link too: it is a
 	// terminal of this machine, and taking the host's word as the project's
 	// whole answer ended an agent in it unasked. An agent both sides report
-	// is dropped to one by dropDoubles, on the panel it landed on.
+	// is dropped to one by dropDoubles, on the panel it landed on. A panel the
+	// link declares an agent's is read as declared by nobody, as linkPanel
+	// says.
 	for _, ref := range attached {
 		if inst, ok := byRef(snap, ref); ok && !window[key(ref)] {
 			v.Targets = append(v.Targets, revier.TargetView{Host: ref.Host, Ref: inst.Ref, Attached: true, Available: true})
@@ -2196,7 +2209,7 @@ func panelKey(ref revier.TargetRef, panel revier.PanelID) string {
 // inspect runs the first matching probe over every panel of an instance,
 // with the status statusOf gives. A
 // probe's Match decides what an agent panel is, not the host's PanelKind: a
-// host says shell or tool and names no harness (decisions/0119). A shell
+// host says shell or tool and names no harness. A shell
 // in the foreground is the one thing that overrules a probe, as it does for
 // `revier agent`: the marker a harness leaves outlives it in a --hold window.
 // Each read is one of the survey's walk, as probeReads.read says.

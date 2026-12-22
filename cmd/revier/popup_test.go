@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/popupswitch"
 )
@@ -20,7 +19,7 @@ func TestThePopupListensWhereThePressSendsTheSwitch(t *testing.T) {
 		t.Fatal("listenForSwitch: no socket in a runtime directory")
 	}
 	defer func() { _ = ln.Close() }()
-	c := newCore(&config.Config{}, nil, nil, nil)
+	c := newCore(nil, nil, nil)
 	if err := c.SwitchPopup(t.Context()); err != nil {
 		t.Fatalf("SwitchPopup: %v", err)
 	}
@@ -107,7 +106,7 @@ func TestThePopupListensWhereThePressSendsAPick(t *testing.T) {
 		t.Fatal("listenForSwitch: no socket in a runtime directory")
 	}
 	defer func() { _ = ln.Close() }()
-	c := newCore(&config.Config{}, nil, nil, nil)
+	c := newCore(nil, nil, nil)
 	if err := c.PickPopup(t.Context(), core.PopupPick{Project: "demo"}); err != nil {
 		t.Fatalf("PickPopup: %v", err)
 	}

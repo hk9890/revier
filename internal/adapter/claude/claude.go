@@ -18,6 +18,11 @@
 // each time: it is asked once for a resume, and a kept answer can miss an agent
 // started since.
 //
+// An OSC 7501 record that Claude Code sends to its terminal, which the
+// runtime keeps on the panel, gives the status over the listing's in any
+// panel: Claude Code's own record, and no other program's, as terraform's in
+// the same shell tab (decisions/0228).
+//
 // The pane title supplies the activity line only: the listing names a session
 // but carries no summary of the turn. The title is no state signal: it does
 // not always reach revier, and an agent at a permission prompt then shows idle.
@@ -53,6 +58,9 @@ const (
 	// the session to show, and what the built-in assistant's panel is titled
 	// before Claude titles it. It names the tool, not what the tool is doing.
 	DefaultTitle = "Claude Code"
+
+	// App is the app Claude Code names itself by in its OSC 7501 records.
+	App = "claude-code"
 )
 
 // MaxAge is the longest a listing is used without running the command again,
@@ -120,9 +128,9 @@ func (p *Probe) Match(panel revier.Panel) bool {
 	return panel.Runs("claude") || panel.Runs("claude-code")
 }
 
-// Inspect reports the status the listing gives the panel's process. A panel
-// with no session in it is unknown: Claude is running there, but revier
-// cannot see what it does.
+// Inspect reports the status of the panel's leading record of Claude Code,
+// else the one the listing gives the panel's process. A panel with neither is
+// unknown: Claude is running there, but revier cannot see what it does.
 func (p *Probe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentState, error) {
 	listed, _, err := p.load(ctx)
 	if err != nil {
@@ -133,6 +141,9 @@ func (p *Probe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentSt
 		state.Status, state.Dir, state.Session, state.Name = Status(s.Status), s.Cwd, revier.SessionID(s.SessionID), s.Name
 		state.Mention = Mention(s.Name)
 		logStatus(panel, s, state.Status)
+	}
+	if r, ok := revier.Leading(panel.ProgramStatus, func(r revier.ProgramStatus) bool { return r.App == App }); ok {
+		state.Status, _ = r.Status()
 	}
 	return state, nil
 }

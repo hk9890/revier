@@ -33,7 +33,7 @@ A command target is the one exception: a press runs your command. See
 revier drives three kinds of program, called hosts:
 
 - **The runtime host** runs terminals: kitty, or the experimental hc. It
-  opens the workspace and its tabs, and lets a probe read each panel.
+  opens the workspace and its tabs, and lets revier read each panel.
 - **The view** shows the runtime's terminals: kitty, or none. It draws the
   tabs and focuses a target.
 - **The window host** manages desktop windows: GNOME, through `wctl`. It opens
@@ -136,8 +136,7 @@ window. A workspace holds tabs, and a tab holds panels. A panel is one pane: an 
 ## Agents
 
 An agent is a panel that runs a coding agent. The **harness** is the agent
-program, such as Claude Code or opencode. A **probe** knows one harness and
-reads its state. The states are the words of the Program Status Protocol
+program, such as Claude Code or opencode. The states are the words of the Program Status Protocol
 (OSC 7501), which many agents send, and `unknown`. They are listed most
 urgent first, and the TUI sorts by that order:
 
@@ -148,21 +147,19 @@ urgent first, and the TUI sorts by that order:
 | `done` | done, green | check mark, `◈`, `#` | The agent finished a piece of work that you have not seen yet. |
 | `working` | working, blue | spinner, `⠋`, `\|` | The agent is in a turn. |
 | `idle` | idle, sky blue | pause, `◇`, `.` | The agent waits for its next prompt. |
-| `unknown` | unknown, gray | question mark, `?`, `?` | A probe knows the agent but cannot read its state. |
+| `unknown` | unknown, gray | question mark, `?`, `?` | revier cannot read the state of a Claude Code agent. |
 
 An agent that is `blocked`, `error` or `done` waits for you: its project sorts
 first, and the top bar counts it.
 
-A program that no probe knows is not an agent, and revier does not list it
-among the agents. When such a program reports its state with OSC 7501, as
-terraform does while it waits for its yes, the TUI pane shows that state
-under Programs, and `revier list --json` under `programs`. It counts
-nowhere: not in the top bar, the agent list or the shutdown check.
-revier reads [Claude Code](integrations/claude-code.md) with nothing to
-install. Many agents, opencode 2.1.0 and later among them, report their
-state to the terminal, and revier reads it: see
-[Agents](agents.md#what-revier-sees). To read another harness, write a
-[probe](extending/probes.md).
+Claude Code is an agent in every panel. Any other program is an agent only
+in an agent panel, and gets its state from what it reports to the terminal:
+see [Agents](agents.md#what-revier-sees). A program in another panel is not
+an agent, and revier does not list it among the agents. When such a program
+reports its state with OSC 7501, as terraform does while it waits for its
+yes, the TUI pane shows that state under Programs, and `revier list --json`
+under `programs`. It counts nowhere: not in the top bar, the agent list or
+the shutdown check.
 
 ## Attached windows
 

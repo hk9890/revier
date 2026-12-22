@@ -1,6 +1,6 @@
 # Extending
 
-Three levels, in the order most people need them.
+Two levels, in the order most people need them.
 
 ## Level 1 — configuration
 
@@ -17,19 +17,7 @@ The format is built to keep three things true:
   company tool — is a target, an action or a status. It never becomes code
   in this repository.
 
-## Level 2 — an external agent probe
-
-An external probe lets a user add a coding agent revier does not know yet,
-without writing Go. The contract is the user guide's
-[agent probes](../user-guide/extending/probes.md) page. A probe runs for every
-panel on every refresh, so it stays cheap or it becomes the reason the surface
-feels slow.
-
-Of the ports, only the agent probe has a subprocess form. A runtime, a view
-and a window host are stateful and sit in the latency path of every
-keystroke, so each is Go or nothing.
-
-## Level 3 — a Go runtime, view or window host
+## Level 2 — a Go runtime, view or window host
 
 A new terminal runtime, terminal view or compositor is a Go adapter behind
 one of the three ports that run and show programs
@@ -39,6 +27,16 @@ raises OS windows. Each reports whether it can work where it runs
 ([architecture.md](architecture.md#adapter-selection)). What an adapter must
 never decide is in
 [CODING.md](../CODING.md#adapters-hold-no-policy).
+
+No port has a subprocess form. A runtime, a view and a window host are
+stateful and sit in the latency path of every keystroke, so each is Go or
+nothing.
+
+## A coding agent
+
+A coding agent needs neither level. It reports its state to the terminal
+with OSC 7501, and [architecture.md](architecture.md#the-other-ports) says
+which panel's records revier takes as an agent's.
 
 ## What is not extensible, on purpose
 

@@ -14,8 +14,8 @@ import (
 
 // serve replaces this process with what a project serves. The process keeps
 // its pid, and everything it starts inherits the variables, which is how the
-// served-processes host finds the agent again under its tag, with the named
-// agent's mark. It asks no host anything: the project file alone says what
+// served-processes host finds the agent again under its tag, marked as an
+// agent's panel or not, with the named agent's mark. It asks no host anything: the project file alone says what
 // runs.
 func serve(project, tag string, what func(*core.Core, core.Project) (core.Served, error)) error {
 	cfgRoot, err := config.Root()
@@ -36,7 +36,7 @@ func serve(project, tag string, what func(*core.Core, core.Project) (core.Served
 	if p := projects[i]; p.Invalid != nil {
 		return p.Invalid
 	}
-	s, err := what(newCore(cfg, nil, nil, nil), projects[i])
+	s, err := what(newCore(nil, nil, nil), projects[i])
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func serve(project, tag string, what func(*core.Core, core.Project) (core.Served
 	}
 	env := os.Environ()
 	if tag != "" {
-		env = append(env, proc.TagVar+"="+tag, proc.WorkspaceVar+"="+s.Workspace, proc.AgentVar+"="+s.Agent)
+		env = append(env, proc.TagVar+"="+tag, proc.WorkspaceVar+"="+s.Workspace, proc.AgentVar+"="+s.Agent, proc.KindVar+"="+string(s.Kind))
 	}
 	return syscall.Exec(path, s.Argv, env)
 }

@@ -253,5 +253,5 @@ func assistContext(cfgRoot, project string) (string, error) {
 // assistReference is the configuration format as this build reads it: the
 // reference pages of the user guide, in the order the guide reads them.
 func assistReference() string {
-	return userguide.Configuration + "\n" + userguide.Status + "\n" + userguide.Probes
+	return userguide.Configuration + "\n" + userguide.Status
 }
