@@ -91,6 +91,8 @@ host maintained for nobody.
   `testenv.OwnGroup(t, name, run)`.
 - Wait for what a process or a socket does with
   `testenv.Eventually(t, what, holds)`, not with a loop of the test's own.
+  `internal/testcheck` counts the loops that poll against a `time.Now()`
+  deadline, and fails when the count grows past `waitLoopBaseline`.
 - Call `testenv.CaptureLog(t)` in a test that reads what it logs, and assert
   on its JSON lines, rather than setting the default logger inline. Install a
   handler of the test's own only when it needs one, as
