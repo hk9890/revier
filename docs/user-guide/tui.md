@@ -375,8 +375,9 @@ next refresh, on the project list with no query.
 Anything you open before that, with a desktop key, `revier go`,
 `revier open` or `revier run`, ends the shutdown, and the dialog does not
 show. `revier session restore` ends it as it starts, also when it opens
-nothing or you cancel it. A dry run, or a restore that finds no session, does
-not end it.
+nothing or you cancel it. A dry run does not end it, and neither does a
+restore without a name that finds no session, or that you cancel while it
+still looks for one.
 
 ## After an end without a shutdown
 

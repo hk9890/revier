@@ -95,7 +95,7 @@ func TestARestoreAsksTheHostOfALinkOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		output(t, a, func() error { return cmdSessionRestore(context.Background(), a, args) })
+		output(t, a, func() error { return cmdSessionRestore(t.Context(), a, args) })
 		if len(remote.Asked) != 1 {
 			t.Errorf("restore %v asked the host %d times, want once", args, len(remote.Asked))
 		}

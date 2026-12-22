@@ -281,7 +281,7 @@ func TestACtrlCDuringTheSurveyOfARestoreByNameHasEndedTheShutdown(t *testing.T) 
 		cancel()
 	}
 
-	out := output(t, a, func() error { return cmdSessionRestore(context.Background(), a, []string{"work"}) })
+	out := output(t, a, func() error { return cmdSessionRestore(t.Context(), a, []string{"work"}) })
 	if len(rt.Opened) != 0 {
 		t.Errorf("opened %v, want nothing", rt.Opened)
 	}
@@ -321,7 +321,7 @@ func TestARestoreEndsTheShutdownOnRecordAndADryRunDoesNot(t *testing.T) {
 			}
 
 			var err error
-			output(t, a, func() error { err = cmdSessionRestore(context.Background(), a, tc.args); return nil })
+			output(t, a, func() error { err = cmdSessionRestore(t.Context(), a, tc.args); return nil })
 			if unknown := tc.name == "unknown name"; (err != nil) != unknown {
 				t.Errorf("err = %v, want one only for the unknown name", err)
 			}
