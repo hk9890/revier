@@ -14,7 +14,7 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-const shutdownUsage = "usage: revier shutdown [<project>] [--agents | --targets] [--force] [--no-session-save] [--dry-run]"
+const shutdownUsage = "usage: revier shutdown [<project>] [--agents | --targets] [--force] [--no-session-save] [-n]"
 
 // errShutdownBusy is a shutdown refused because an agent is working or
 // waiting for an answer. The agents are printed before it.
@@ -51,7 +51,7 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	targets := fs.Bool("targets", false, "close only the targets that hold no agent")
 	force := fs.Bool("force", false, "close busy agents too, and the links whose host does not answer")
 	noSave := fs.Bool("no-session-save", false, "do not save the session first")
-	dry := fs.Bool("dry-run", false, "print what it would close, and close nothing")
+	dry := dryRunFlag(fs, "print what it would close, and close nothing")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err

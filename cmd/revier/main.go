@@ -173,17 +173,19 @@ const commandUsage = `  revier list [--json [--conversations] | --agents [--json
                                 becomes the agent, as the built-in project
                                 revier-config-assistant runs it
   revier shutdown [<project>] [--agents | --targets] [--force]
-      [--no-session-save] [--dry-run]
+      [--no-session-save] [-n]
                                 save the session when it changed, then close
                                 what runs in the terminal, or one project's;
                                 --agents closes only the agents, --targets
                                 only what holds no agent; refuses while an
                                 agent is busy unless --force, which also
-                                closes a link whose host does not answer
-  revier pause [<project>|<address>] [--dry-run] [--json]
+                                closes a link whose host does not answer;
+                                -n, --dry-run prints what it would close and
+                                closes nothing
+  revier pause [<project>|<address>] [-n] [--json]
                                 ask every working agent here, or one project's,
                                 or one agent, once, to finish its step and
-                                stop; revier keeps nothing of it; --dry-run
+                                stop; revier keeps nothing of it; -n, --dry-run
                                 prints what it would ask and types nothing
   revier tags [--json]          every tag key and value the project files carry
                                 or tags.md describes, the projects that carry
@@ -659,6 +661,14 @@ func projectFlag(fs *flag.FlagSet) *string {
 	fs.Func("project", "act on this project", set)
 	fs.Func("p", "act on this project (shorthand)", set)
 	return &p
+}
+
+// dryRunFlag registers -n/--dry-run on a flag set.
+func dryRunFlag(fs *flag.FlagSet, usage string) *bool {
+	var dry bool
+	fs.BoolVar(&dry, "dry-run", false, usage)
+	fs.BoolVar(&dry, "n", false, usage+" (shorthand)")
+	return &dry
 }
 
 // panelFlag registers --panel on a flag set. An empty value fails the parse:

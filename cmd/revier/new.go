@@ -27,7 +27,7 @@ func cmdNew(ctx context.Context, out io.Writer, args []string) error {
 		return err
 	}
 	if len(pos) > 1 {
-		return fmt.Errorf("usage: revier new [<name>]")
+		return errors.New("usage: revier new [<name>]")
 	}
 	if len(pos) == 1 && pos[0] == "" {
 		return errors.New("the project name is empty")

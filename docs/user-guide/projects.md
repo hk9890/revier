@@ -210,7 +210,7 @@ restore it after:
 revier session save --name work   # the name is optional
 revier session list
 revier session restore            # the newest session that holds every open project
-revier session restore work --dry-run
+revier session restore work --dry-run   # or -n: print what it would open, open nothing
 ```
 
 A shutdown, and closing a whole project in the TUI, save a session for you.
@@ -264,7 +264,7 @@ shutdown, pause it:
 revier pause                       # every agent on this machine
 revier pause shop                  # the agents of shop
 revier pause shop:agent:8          # one agent, by its address
-revier pause shop --dry-run        # print what it would ask, type nothing
+revier pause shop --dry-run        # or -n: print what it would ask, type nothing
 ```
 
 A pause types one message into each working agent of its scope: finish the
@@ -299,7 +299,7 @@ once.
 ```bash
 revier shutdown                  # every open project
 revier shutdown shop --agents    # only the agents of shop; an agent tab closes with its shell
-revier shutdown --dry-run        # print the plan, close nothing
+revier shutdown --dry-run        # or -n: print the plan, close nothing
 ```
 
 A shutdown first saves the session when it changed, so `revier session

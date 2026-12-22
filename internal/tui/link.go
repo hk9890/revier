@@ -805,7 +805,7 @@ func (s *linkScreen) nameKey(sf surface, msg keyPress) (linkResult, tea.Cmd) {
 func (s *linkScreen) nameFault(projects []core.Project) error {
 	name := s.nameValue()
 	if name == "" {
-		return fmt.Errorf("give the link a name")
+		return errors.New("give the link a name")
 	}
 	if err := config.ValidateName(name); err != nil {
 		return err

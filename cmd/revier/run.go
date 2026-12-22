@@ -22,7 +22,7 @@ func cmdRun(ctx context.Context, a *app, args []string) error {
 		return err
 	}
 	if len(pos) != 1 {
-		return fmt.Errorf("usage: revier run <action> [-p <project>]")
+		return errors.New("usage: revier run <action> [-p <project>]")
 	}
 	p, err := a.resolveProject(ctx, *project)
 	if err != nil {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -29,7 +30,7 @@ import (
 // (decisions/0085).
 func cmdDoctor(out io.Writer, args []string) error {
 	if len(args) != 0 {
-		return fmt.Errorf("usage: revier doctor")
+		return errors.New("usage: revier doctor")
 	}
 	root, err := config.Root()
 	if err != nil {

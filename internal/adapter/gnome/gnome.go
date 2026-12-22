@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -275,7 +276,7 @@ func (h *Host) decode(raw []byte, active func() (int, bool)) ([]revier.Instance,
 // title carrying the project name.
 func (h *Host) Open(ctx context.Context, r revier.Realization) (revier.TargetRef, error) {
 	if len(r.Launch) == 0 {
-		return revier.TargetRef{}, fmt.Errorf("gnome: realization has no launch argv")
+		return revier.TargetRef{}, errors.New("gnome: realization has no launch argv")
 	}
 	// Detach: the launched application outlives the revier process that
 	// started it, and must not die when a keypress-sized process exits. So no
@@ -300,7 +301,7 @@ func (h *Host) Open(ctx context.Context, r revier.Realization) (revier.TargetRef
 // the loaded extension reports 'activate-no-animation'.
 func (h *Host) Focus(ctx context.Context, ref revier.TargetRef) error {
 	if ref.ID == "" {
-		return fmt.Errorf("gnome: cannot focus a zero ref")
+		return errors.New("gnome: cannot focus a zero ref")
 	}
 	return h.onWindow(ctx, "activate", ref.ID, h.quietFocus)
 }
@@ -309,7 +310,7 @@ func (h *Host) Focus(ctx context.Context, ref revier.TargetRef) error {
 // with unsaved work may keep it open to ask.
 func (h *Host) Close(ctx context.Context, ref revier.TargetRef) error {
 	if ref.ID == "" {
-		return fmt.Errorf("gnome: cannot close a zero ref")
+		return errors.New("gnome: cannot close a zero ref")
 	}
 	_, err := h.wctl(ctx, "close", ref.ID)
 	return err
@@ -322,7 +323,7 @@ func (h *Host) Close(ctx context.Context, ref revier.TargetRef) error {
 // with the animation.
 func (h *Host) Hide(ctx context.Context, ref revier.TargetRef) error {
 	if ref.ID == "" {
-		return fmt.Errorf("gnome: cannot hide a zero ref")
+		return errors.New("gnome: cannot hide a zero ref")
 	}
 	return h.onWindow(ctx, "minimize", ref.ID, h.quietHide)
 }
@@ -350,7 +351,7 @@ func (h *Host) onWindow(ctx context.Context, command, id string, quiet bool) err
 // followed succeeded either way.
 func (h *Host) Place(ctx context.Context, ref revier.TargetRef, geometry []string) error {
 	if ref.ID == "" {
-		return fmt.Errorf("gnome: cannot place a zero ref")
+		return errors.New("gnome: cannot place a zero ref")
 	}
 	if len(geometry) != 4 {
 		return fmt.Errorf("gnome: place needs four tokens, got %d", len(geometry))
@@ -454,7 +455,7 @@ func decodeMonitors(raw []byte) ([]revier.Monitor, error) {
 // fullscreen covers one monitor only.
 func (h *Host) Cover(ctx context.Context, ref revier.TargetRef, monitor int) error {
 	if ref.ID == "" {
-		return fmt.Errorf("gnome: cannot cover with a zero ref")
+		return errors.New("gnome: cannot cover with a zero ref")
 	}
 	for _, args := range [][]string{
 		{"move-to-monitor", ref.ID, strconv.Itoa(monitor)},
@@ -475,7 +476,7 @@ func (h *Host) Cover(ctx context.Context, ref revier.TargetRef, monitor int) err
 // window that maps under it, so a hide turns it off first.
 func (h *Host) Above(ctx context.Context, ref revier.TargetRef, on bool) error {
 	if ref.ID == "" {
-		return fmt.Errorf("gnome: cannot set above on a zero ref")
+		return errors.New("gnome: cannot set above on a zero ref")
 	}
 	state := "off"
 	if on {

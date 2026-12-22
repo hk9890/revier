@@ -30,8 +30,8 @@ with the correct form.
   written and which fields it carries. A new or changed state record kind has
   the same in the comment of its `Kind` constant in `internal/record`.
   [MONITORING.md](MONITORING.md) reads a line's meaning from that comment
-  alone. Flag a `msg` or a kind without one, or a comment the change made
-  false.
+  alone. Flag a `msg` without one, or a comment the change made false.
+  `TestEveryKindHasAComment` fails a kind without one.
 - **Docs with the behaviour**: a change to behaviour updates every place that
   describes it: `README.md`, the page of `docs/user-guide/` that covers it,
   package doc comments, test comments. Flag a change that leaves one of them

@@ -19,6 +19,7 @@ package proc
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,7 +27,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -175,14 +175,14 @@ func (h *Host) Instances(context.Context) ([]revier.Instance, error) {
 	}
 	out := make([]revier.Instance, 0, len(panels))
 	for workspace, ps := range panels {
-		sort.Slice(ps, func(i, j int) bool { return ps[i].PID < ps[j].PID })
+		slices.SortFunc(ps, func(a, b revier.Panel) int { return cmp.Compare(a.PID, b.PID) })
 		out = append(out, revier.Instance{
 			Ref:    revier.TargetRef{Host: h.Name(), ID: workspace, Title: workspace},
 			Title:  workspace,
 			Panels: ps,
 		})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Ref.ID < out[j].Ref.ID })
+	slices.SortFunc(out, func(a, b revier.Instance) int { return cmp.Compare(a.Ref.ID, b.Ref.ID) })
 	return out, nil
 }
 
@@ -273,11 +273,8 @@ func nearest(tagged []process) (process, bool) {
 			p, d = parent, d+1
 		}
 	}
-	sort.Slice(tagged, func(i, j int) bool {
-		if di, dj := depth(tagged[i]), depth(tagged[j]); di != dj {
-			return di < dj
-		}
-		return tagged[i].pid < tagged[j].pid
+	slices.SortFunc(tagged, func(a, b process) int {
+		return cmp.Or(cmp.Compare(depth(a), depth(b)), cmp.Compare(a.pid, b.pid))
 	})
 	tty := 0
 	for _, p := range tagged {

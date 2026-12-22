@@ -399,7 +399,7 @@ func splitWords(s string) ([]string, error) {
 		case c == '\'':
 			end := strings.IndexByte(s[i+1:], '\'')
 			if end < 0 {
-				return nil, fmt.Errorf("unclosed quote")
+				return nil, errors.New("unclosed quote")
 			}
 			word.WriteString(s[i+1 : i+1+end])
 			i += end + 1
@@ -412,7 +412,7 @@ func splitWords(s string) ([]string, error) {
 				word.WriteByte(s[i])
 			}
 			if i >= len(s) {
-				return nil, fmt.Errorf("unclosed quote")
+				return nil, errors.New("unclosed quote")
 			}
 		case c == '\\' && i+1 < len(s):
 			i++
