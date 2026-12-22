@@ -173,8 +173,8 @@ func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (
 //
 // A press that picks nothing and raises the hidden popup tells it the
 // project of the window the key was pressed over (FocusedPopup), the one of
-// projects whose targets match that window, so the raise opens on it as a
-// launch does. The window is in the listing the press made already, so the
+// projects whose targets match that window, else the one whose binding or
+// attachment holds it, so the raise opens on it as a launch does. The window is in the listing the press made already, so the
 // raise pays for no other.
 func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, argv func(context.Context) []string) (revier.TargetRef, error) {
 	if c.Window == nil {
@@ -426,8 +426,9 @@ func (c *Core) pickPopup(ctx context.Context, pick PopupPick) error {
 // raisedOver is the project the hidden popup w opens on at a raise: the one
 // of the window over, the focused window, as windows lists it. It is empty
 // for a press that picks, which opens on its pick, for a popup on the
-// screen, whose cursor is the user's, and for a window no project's target
-// matches, where the popup shows what it showed.
+// screen, whose cursor is the user's, and for a window that no project's
+// target matches and no binding or attachment holds, where the popup shows
+// what it showed.
 func (c *Core) raisedOver(projects []Project, pick PopupPick, windows []revier.Instance, over revier.TargetRef, w revier.Instance) revier.ProjectName {
 	if !pick.IsZero() || !w.Minimized || over.IsZero() {
 		return ""
@@ -436,7 +437,10 @@ func (c *Core) raisedOver(projects []Project, pick PopupPick, windows []revier.I
 	if i < 0 || c.isPopup(windows[i]) {
 		return ""
 	}
-	p, _ := c.projectOf(projects, windows[i])
+	p, ok := c.projectOf(projects, windows[i])
+	if !ok {
+		p, _ = c.projectHolding(projects, windows[i].Ref)
+	}
 	return p.Name
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -183,27 +184,39 @@ func (f *focusedTold) focusedPopup(_ context.Context, project revier.ProjectName
 
 // A press that raises the hidden popup tells it, before the raise, the
 // project of the window the key was pressed over, so the popup opens on it
-// as a launch does. A popup on the screen keeps the user's cursor, a press
+// as a launch does: also over a window that no rule matches and a binding or
+// an attachment holds. A popup on the screen keeps the user's cursor, a press
 // that picks opens on its pick, and a window of no project tells nothing.
 func TestARaiseOfTheHiddenPopupTellsItTheFocusedWindowsProject(t *testing.T) {
 	projects := []core.Project{prepared(t, project())}
+	none := func(revier.TargetRef) state.State { return state.State{} }
+	bound := func(w revier.TargetRef) state.State {
+		return state.State{Bound: map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"revier": {"editor": w}}}
+	}
+	attached := func(w revier.TargetRef) state.State {
+		return state.State{Attached: map[revier.ProjectName][]revier.TargetRef{"revier": {w}}}
+	}
 	for _, c := range []struct {
 		name      string
 		minimized bool
 		class     string
+		holds     func(revier.TargetRef) state.State
 		pick      core.PopupPick
 		want      []revier.ProjectName
 	}{
-		{"hidden, over the editor", true, "code", core.PopupPick{}, []revier.ProjectName{"revier"}},
-		{"on the screen", false, "code", core.PopupPick{}, nil},
-		{"over a window of no project", true, "firefox", core.PopupPick{}, nil},
-		{"a pick", true, "code", core.PopupPick{Project: "revier"}, nil},
+		{"hidden, over the editor", true, "code", none, core.PopupPick{}, []revier.ProjectName{"revier"}},
+		{"over a bound window no rule matches", true, "firefox", bound, core.PopupPick{}, []revier.ProjectName{"revier"}},
+		{"over an attached window no rule matches", true, "firefox", attached, core.PopupPick{}, []revier.ProjectName{"revier"}},
+		{"on the screen", false, "code", none, core.PopupPick{}, nil},
+		{"over a window of no project", true, "firefox", none, core.PopupPick{}, nil},
+		{"a pick", true, "code", none, core.PopupPick{Project: "revier"}, nil},
 	} {
 		wm := hosttest.New("wm")
 		open := wm.AddInstance(revier.Instance{Title: "revier", Class: core.PopupClass, Minimized: c.minimized})
-		wm.SetFocus(wm.Add("main.go", c.class))
+		over := wm.Add("main.go", c.class)
+		wm.SetFocus(over)
 		told := &focusedTold{wm: wm}
-		cc := &core.Core{Window: wm, FocusedPopup: told.focusedPopup, PickPopup: (&picks{wm: wm}).pickPopup}
+		cc := &core.Core{Window: wm, Ledger: &hosttest.FakeLedger{Stored: c.holds(over)}, FocusedPopup: told.focusedPopup, PickPopup: (&picks{wm: wm}).pickPopup}
 
 		if ref, err := cc.PopupOn(t.Context(), c.pick, projects, popupArgv); err != nil || ref != open {
 			t.Fatalf("%s: PopupOn = %v, %v; want the open popup", c.name, ref, err)
