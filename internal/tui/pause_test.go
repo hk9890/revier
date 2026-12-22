@@ -243,6 +243,26 @@ func TestAQuitWhileThePauseRunsWaitsForIt(t *testing.T) {
 	}
 }
 
+// A raise with a shutdown on record leaves a pause that runs on the screen:
+// over it, the start dialog would lead to a second pause, which the first
+// one's answer closes. The next raise after the pause offers the dialog.
+func TestARaiseKeepsAPauseThatRuns(t *testing.T) {
+	rt, l, projects := pauseSurface(t)
+	m := resize(refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil), 200, 40)
+	m, _ = press(m, "alt+p")
+	m, asks := press(m, "enter")
+	l.Stored.MarkShutDown(time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
+
+	m = m.Raised()
+	if s := screen(m); !strings.Contains(s, "asking 1 agent to stop") {
+		t.Fatalf("screen = %q after the raise, want the pause that runs", s)
+	}
+	m = run(m, asks)
+	if s := screen(m.Raised()); !strings.Contains(s, "revier was shut down at 2026-09-15 18:30.") {
+		t.Errorf("screen = %q after the next raise, want the start dialog", s)
+	}
+}
+
 // Before the first survey the confirm has no plan, and Enter types nothing;
 // the survey draws the plan under it.
 func TestTheConfirmBeforeTheFirstSurveyWaitsForIt(t *testing.T) {

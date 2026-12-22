@@ -361,7 +361,8 @@ shut everything down while the popup was hidden, the next raise shows it. The
 pane, titled with the session's name, or its ID when it has none, shows what
 the saved session holds.
 A TUI left open while `revier shutdown` runs elsewhere shows the dialog at its
-next refresh, on the project list with no query.
+next refresh, on the project list with no query. A raise of the popup while a
+pause runs shows the pause; the next raise after it shows the dialog.
 
 - **Restore this session** restores the session the shutdown saved. While
   anything is open, it asks first, as Enter on the sessions screen does. The
@@ -392,5 +393,6 @@ dialog in its place.
 The dialog stays until you choose, and a later start does not offer the
 session again, unless you chose Not now: then the next start, or the next
 raise of the popup, offers it again, until you restore or save a session,
-start fresh or open anything. See
+start fresh or open anything. A raise while a pause runs shows the pause; the
+next raise after it offers the session. See
 [Save and restore sessions](projects.md#save-and-restore-sessions).
