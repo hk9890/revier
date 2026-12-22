@@ -399,7 +399,7 @@ func notAgentReason(panel revier.Panel) string {
 	if panel.Kind == revier.PanelShell {
 		return "its foreground is a shell, not an agent"
 	}
-	return "no probe recognises what runs in it"
+	return "it is no agent panel, and what runs in it is not Claude Code"
 }
 
 // held is a running instance and the target it backs.
@@ -887,7 +887,7 @@ func leftBehind(panel revier.Panel) string {
 	if panel.Kind == revier.PanelShell {
 		return "it exited, and its panel runs a shell now"
 	}
-	return "no probe recognises what its panel runs now"
+	return "what its panel runs now is not Claude Code, and the panel is no agent panel"
 }
 
 // Details is what each agent in the views said last, in the views' order, for

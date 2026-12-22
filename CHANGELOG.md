@@ -24,7 +24,8 @@ Each section is also the text of its release on the
 - **opencode before 2.1.0 shows `idle`, not `unknown`.** `revier agent
   prompt` no longer refuses it.
 - **The agents of a link other than Claude Code are listed again.** This
-  holds once the host runs this release.
+  holds once the host runs this release, for an agent started after the
+  upgrade: an agent that runs since before it is listed once it restarts.
 
 ## v0.41.0
 

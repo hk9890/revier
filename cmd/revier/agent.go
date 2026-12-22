@@ -121,9 +121,9 @@ text the user has not sent, prompt types nothing and exits with status 8,
 since both would go out as one
 message. It refuses a panel that is not an agent's, an agent blocked on an
 answer, where the Enter would pick an option in its dialog, and an agent
-whose state is unknown, as the state of opencode before 2.1.0 is, since
-it may be showing such a dialog: send-keys reaches an agent in either
-state. It refuses an empty or blank prompt too, which starts no turn.
+whose state is unknown, since it may be showing such a dialog: send-keys
+reaches an agent in either state. It refuses an empty or blank prompt too,
+which starts no turn.
 
 read prints the last thing the agent said, where its harness keeps a
 conversation revier can read: Claude Code's does. --screen prints the text
