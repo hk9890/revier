@@ -15,6 +15,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/curtain"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -78,12 +79,7 @@ func (w *watcher) waitFor(t *testing.T, what string, cond func(curtain.State) bo
 // underCurtain come on, the primary one first.
 func curtained(t *testing.T, n int) (*hosttest.FakeRuntime, *hosttest.Fake, *core.Core, []core.Project, chan *watcher) {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "rc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
 	rt, wm, c, projects := world(t, n)
 	wm.MonitorList = []revier.Monitor{{Index: 0}, {Index: 1, Primary: true}}
 	wm.Add("revier", core.PopupClass)

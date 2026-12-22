@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/hc"
-	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -34,14 +33,7 @@ func TestAStartThatExitedWhileTheCoreHoldsStderrWorked(t *testing.T) {
 	}
 	t.Setenv("PATH", bin)
 	t.Setenv("REVIER_STATE_HOME", t.TempDir())
-	// Named after the test, cut short: a Unix socket path longer than 107
-	// bytes cannot be bound, and t.TempDir carries the test's whole name.
-	dir, err := os.MkdirTemp("", "rvhc-"+testenv.ShortName(t)+"-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	sock := filepath.Join(dir, "s.sock")
+	sock := socketFile(t)
 	c := newFakeCore()
 	// The core answers once the start ran, as hc's does.
 	listening := make(chan net.Listener, 1)

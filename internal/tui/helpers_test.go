@@ -1367,7 +1367,7 @@ func withNotes(p core.Project) core.Project {
 // own, where popupswitch.Surface tells it a message, and closes it at the end.
 func popupSocket(t *testing.T) net.Listener {
 	t.Helper()
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
 	path, err := popupswitch.Path()
 	if err != nil {
 		t.Fatalf("Path: %v", err)

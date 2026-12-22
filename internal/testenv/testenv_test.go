@@ -1,6 +1,8 @@
 package testenv_test
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/testenv"
@@ -36,5 +38,20 @@ func TestShortNamesDifferWhereTheirTestNamesDo(t *testing.T) {
 		if names[0] == names[1] {
 			t.Errorf("%q and %q are both named %q", pair[0], pair[1], names[0])
 		}
+	}
+}
+
+// A SocketDir is short however long the test's name is, so a socket path in it
+// stays within its 107 bytes, and it is gone once the test ends.
+func TestASocketDirIsShortWhateverTheTestsName(t *testing.T) {
+	var dir string
+	t.Run(strings.Repeat("a long name ", 12), func(t *testing.T) {
+		dir = testenv.SocketDir(t)
+		if name := strings.TrimPrefix(dir, os.TempDir()); len(name) > 60 {
+			t.Errorf("%s takes %d bytes under the temporary directory, want at most 60", name, len(name))
+		}
+	})
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("%s after the test: err = %v, want it removed", dir, err)
 	}
 }

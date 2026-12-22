@@ -34,11 +34,7 @@ import (
 // never stopped.
 func scratch(t *testing.T) string {
 	t.Helper()
-	// Short, and not t.TempDir: a socket path over 107 bytes cannot be bound.
-	dir, err := os.MkdirTemp("", "rv-"+testenv.ShortName(t)+"-")
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := testenv.SocketDir(t)
 	run := filepath.Join(dir, "run")
 	if err := os.Mkdir(run, 0o700); err != nil {
 		t.Fatal(err)
@@ -53,10 +49,7 @@ func scratch(t *testing.T) string {
 	}
 	// Registered after the environment it needs, so it runs before that is
 	// restored: the core it stops is this test's.
-	t.Cleanup(func() {
-		stopCore(t)
-		_ = os.RemoveAll(dir)
-	})
+	t.Cleanup(func() { stopCore(t) })
 	if err := (&hc.Host{Socket: liveSocket}).Probe(t.Context()); err != nil {
 		t.Skipf("hc is not usable; the CLI live layer needs it: %v", err)
 	}

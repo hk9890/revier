@@ -117,17 +117,10 @@ func newFakeCore() *fakeCore {
 	return &fakeCore{id: "core1", features: []string{"framed", "attach", "automatic_input"}}
 }
 
-// socketFile is a path for a socket in a directory of the test's own. Not
-// t.TempDir: a test's long name would take the path past the 107 bytes a
-// Unix socket allows.
+// socketFile is a path for a socket in a directory of the test's own.
 func socketFile(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "rvhc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return filepath.Join(dir, "s.sock")
+	return filepath.Join(testenv.SocketDir(t), "s.sock")
 }
 
 // serveOn answers every connection l accepts, until the test ends.

@@ -3,8 +3,8 @@
 // against, and the kitty configuration, the window rules and the panel
 // extension `revier setup` writes. A package whose code reaches any of them calls Run from its
 // TestMain; see docs/TESTING.md. NoTools keeps one test off the tools on the
-// PATH, and NoServiceManager off the user's service manager. ShortName names
-// a live test's socket. CaptureLog gives a test the lines it logs.
+// PATH, and NoServiceManager off the user's service manager. SocketDir is
+// a directory for a test's socket. CaptureLog gives a test the lines it logs.
 package testenv
 
 import (
@@ -84,6 +84,20 @@ func NoServiceManager(t *testing.T, run string) {
 func NoTools(t *testing.T) {
 	t.Helper()
 	t.Setenv("PATH", t.TempDir())
+}
+
+// SocketDir is a directory for a Unix socket of the test, removed when the
+// test ends. A socket path is at most 107 bytes, and a long test name in
+// t.TempDir's leaves too few of them for a long socket name, as a curtain's is.
+// This one is short, and its ShortName tells which test left it behind.
+func SocketDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "rv-"+ShortName(t)+"-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
 }
 
 // CaptureLog sends the default logger's lines, as JSON at Info and above, to

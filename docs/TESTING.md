@@ -110,8 +110,10 @@ host maintained for nobody.
 - An adapter test that needs no recorded output and no tool stays untagged, so
   `mise run test` runs it: `internal/adapter/kitty/ref_internal_test.go`,
   `internal/adapter/gnome/keyswrite_test.go`.
-- A live test starts its substrate on a socket named after itself and kills it
-  in `t.Cleanup`, so suites cannot collide.
+- Bind a test's Unix socket in `testenv.SocketDir(t)`, not in `t.TempDir()`:
+  a long test name there can take the path past the 107 bytes a socket allows.
+- A live test starts its substrate on such a socket and kills it in
+  `t.Cleanup`, so suites cannot collide.
 - A missing substrate skips (`t.Skip`), never fails: `mise run test:live` must
   stay green on a machine without hc.
 - Keep hc pinned in `.github/workflows/ci.yml`: it is pre-1.0. To

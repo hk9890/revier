@@ -2,7 +2,6 @@ package tui
 
 import (
 	"image/color"
-	"os"
 	"testing"
 	"time"
 
@@ -13,20 +12,16 @@ import (
 	"github.com/hk9890/revier/internal/curtain"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/statusrun"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// curtainServer is a curtain server on a real socket. The runtime directory
-// is the test's own and short enough for a socket path.
+// curtainServer is a curtain server on a real socket, in a runtime directory
+// of the test's own.
 func curtainServer(t *testing.T) *curtain.Server {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "rc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
 	s, err := curtain.Listen()
 	if err != nil {
 		t.Fatal(err)

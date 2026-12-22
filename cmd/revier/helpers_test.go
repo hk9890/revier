@@ -426,19 +426,12 @@ key = "ctrl-o"
 // accepts to accepted, which keeps it or closes it.
 func listen(t *testing.T, accepted func(net.Conn)) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "rvl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sock := filepath.Join(dir, "s.sock")
+	sock := filepath.Join(testenv.SocketDir(t), "s.sock")
 	l, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_ = l.Close()
-		_ = os.RemoveAll(dir)
-	})
+	t.Cleanup(func() { _ = l.Close() })
 	go func() {
 		for {
 			conn, err := l.Accept()

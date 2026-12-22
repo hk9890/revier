@@ -9,13 +9,14 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/popupswitch"
+	"github.com/hk9890/revier/internal/testenv"
 )
 
 // listen binds the socket in a runtime directory of the test's own and closes
 // it at the end.
 func listen(t *testing.T) (*net.UnixListener, string) {
 	t.Helper()
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
 	path, err := popupswitch.Path()
 	if err != nil {
 		t.Fatalf("Path: %v", err)
