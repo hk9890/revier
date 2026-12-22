@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/core"
@@ -254,6 +255,42 @@ func TestPopupLaunchesAndPlacesByTheWorkarea(t *testing.T) {
 		if !slices.Equal(wm.Focuses, []revier.TargetRef{ref}) {
 			t.Errorf("width %d: focuses = %v, want the new popup", tc.width, wm.Focuses)
 		}
+	}
+}
+
+// A press that cannot bring up the popup fails with the reason, and places no
+// window. A listing that fails launches nothing: the popup can be open and
+// unseen. A raise refused after the launch still names the popup's window.
+func TestAPopupThatCannotComeUpFailsThePress(t *testing.T) {
+	shortBindWait(t)
+	for name, tc := range map[string]struct {
+		set      func(*hosttest.Fake)
+		want     string
+		launches int
+		up       bool
+	}{
+		"the listing fails":           {func(wm *hosttest.Fake) { wm.InstancesErr = errors.New("wctl timed out") }, "wctl timed out", 0, false},
+		"the terminal does not start": {func(wm *hosttest.Fake) { wm.OpenErr = errors.New("no kitty") }, "no kitty", 1, false},
+		"no window appears":           {nil, "no window of class " + core.PopupClass, 1, false},
+		"the raise fails":             {func(wm *hosttest.Fake) { wm.FocusErr = errors.New("focus refused") }, "focus refused", 1, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wm := hosttest.NewLateWindows("wm")
+			c := &core.Core{Window: wm}
+			if tc.set != nil {
+				wm.Detached = true
+				tc.set(wm.Fake)
+				c.Window = wm.Fake
+			}
+
+			ref, err := c.PopupOn(t.Context(), core.PopupPick{}, nil, popupArgv)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || ref.IsZero() == tc.up {
+				t.Errorf("PopupOn = %v, %v; want an error with %q", ref, err, tc.want)
+			}
+			if len(wm.Opened) != tc.launches || len(wm.Placements) != 0 {
+				t.Errorf("opened %v, placements %v; want %d launches and no placement", wm.Opened, wm.Placements, tc.launches)
+			}
+		})
 	}
 }
 

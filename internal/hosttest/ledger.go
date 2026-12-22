@@ -38,6 +38,9 @@ type FakeLedger struct {
 	PopupHidden bool
 	// Waited makes HoldPress report a press that waited for another.
 	Waited bool
+	// HoldErr makes HoldPress fail, as a press whose context ends while
+	// another press holds the lock.
+	HoldErr error
 }
 
 // State is a clone of Stored.
@@ -72,8 +75,11 @@ func (l *FakeLedger) Update(apply func(*state.State) bool) *state.State {
 	return l.Stored.Clone()
 }
 
-// HoldPress takes no lock, and reports Waited.
+// HoldPress takes no lock, and reports Waited, or fails with HoldErr.
 func (l *FakeLedger) HoldPress(context.Context, revier.ProjectName) (func(), bool, error) {
+	if l.HoldErr != nil {
+		return nil, l.Waited, l.HoldErr
+	}
 	return func() {}, l.Waited, nil
 }
 

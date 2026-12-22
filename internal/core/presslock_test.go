@@ -88,6 +88,22 @@ func TestTwoCoresPressingAClosedProjectLaunchOnce(t *testing.T) {
 	}
 }
 
+// A press that never got the lock opens nothing: the press that holds it may
+// be starting the same target.
+func TestAPressWithoutTheLockFailsAndOpensNothing(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	l := &hosttest.FakeLedger{HoldErr: errors.New("another press holds its lock")}
+	c := &core.Core{Runtime: rt, View: rt, Ledger: l}
+
+	res, err := press(t.Context(), c, prepared(t, runtimeProject()), "home")
+	if !errors.Is(err, l.HoldErr) || !res.Ref.IsZero() || res.Launched {
+		t.Errorf("press = %+v, %v; want the lock's failure and no launch", res, err)
+	}
+	if len(rt.Opened) != 0 || len(l.Writes) != 0 {
+		t.Errorf("opened %v, wrote %v; want neither", rt.Opened, l.Writes)
+	}
+}
+
 // The lock is released before the wait for a detached launch's window, so a
 // second press answers at once that the launch is coming up.
 func TestASecondPressDoesNotWaitForTheFirstsWindow(t *testing.T) {
