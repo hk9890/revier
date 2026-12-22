@@ -73,9 +73,8 @@ func cmdTabClose(out io.Writer, args []string) error {
 	return err
 }
 
-// closeTab closes every panel of the tab that holds panel, forced: a press of
-// the close key has no terminal to ask in (decisions/0229). It names the
-// project that held the tab.
+// closeTab closes every panel of the tab that holds panel, with no busy guard
+// (decisions/0229). It names the project that held the tab.
 func (a *app) closeTab(ctx context.Context, panel revier.PanelID) (revier.ProjectName, error) {
 	tc, err := a.core.TabClosePlan(ctx, a.projects, panel)
 	if err != nil {

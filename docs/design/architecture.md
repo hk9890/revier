@@ -107,10 +107,10 @@ What a setup without the kitty runtime does not read:
 
 - **The user's own kitty windows.** Under hc revier reads no kitty but the
   view, so a terminal attached by hand there is its window alone.
-- **A plain tab.** Outside a workspace a terminal key opens kitty's own shell,
-  since an hc terminal no instance holds would list as an instance of its own.
-  Under a mark the survey skips, it would keep a program running that nothing
-  shows or reaches.
+- **A plain tab.** Outside a workspace a terminal key that opens a tab opens
+  kitty's own shell, since an hc terminal no instance holds would list as an
+  instance of its own. Under a mark the survey skips, it would keep a program
+  running that nothing shows or reaches.
 
 ## The other ports
 
@@ -143,8 +143,8 @@ window host's tool even on one desktop.
 and one include of it in the terminal's own configuration. It is not
 **KeyBinder**: that store is shared with other programs, and taking a key there
 displaces one of theirs; a terminal key opens a tab beside the window it was
-pressed in. It is not the **View** either: the view is the terminal's remote
-control, this is its configuration file.
+pressed in, or closes that window's tab. It is not the **View** either: the
+view is the terminal's remote control, this is its configuration file.
 
 **WindowRules** reads and writes the window host's placement rules, of which
 revier owns one file whole, the popup's. It is not the **Window host**:

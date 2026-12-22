@@ -15,7 +15,8 @@ import (
 )
 
 // CloseRequest is a close of what a plan names, as either surface asks for
-// it: a shutdown of every project or of one, or the close of one agent.
+// it: a shutdown of every project or of one, or the close of one agent or of
+// one tab.
 type CloseRequest struct {
 	Core      *core.Core
 	StateRoot string

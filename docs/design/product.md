@@ -132,7 +132,8 @@ the next press is a cold start that offers the restore.
 A shutdown is the moment before a restart, so it saves the session first. It
 refuses while an agent works or waits for an answer, because that agent would
 lose its turn. The guard sits in the close path, so every way to close
-passes it. Nothing is killed, except under hc.
+passes it. The terminal's key that closes a tab is the exception: it never
+refuses (decisions/0229). Nothing is killed, except under hc.
 
 A shutdown, a project's close, a save and a restore act only on what revier
 starts in its runtime: the workspaces, their tabs and panels, and the agents

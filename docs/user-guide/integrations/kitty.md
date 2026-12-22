@@ -88,9 +88,10 @@ with `stow --restow`.
   the project. An agent tab starts in the project, so from a worktree the
   agent can still enter any worktree.
 - In a window that is no project's workspace, `outside` in
-  [`[terminal]`](../configuration.md#terminal) sets what a key does. When
-  revier itself fails, for example on an agent whose command uses a
-  template, kitty's own new tab opens.
+  [`[terminal]`](../configuration.md#terminal) sets what a key that opens a
+  tab does. When revier itself fails, for example on an agent whose command
+  uses a template, kitty's own new tab opens. The same section says what
+  ctrl+shift+q does there.
 
 ## Tell an agent's window from its shell
 
