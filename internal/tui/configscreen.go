@@ -94,16 +94,28 @@ func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScre
 	return configScreen{root: root, ui: cfg.UI, runtime: cfg.Hosts.Runtime, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
 }
 
-// configResult is what a press on the screen leaves for the surface. The
-// screen has written config.toml; the surface takes what the file now holds.
-type configResult struct {
-	err     error                  // the footer's
-	closed  bool                   // Esc on the rows: back to the surface
+// configWritten is a change the screen wrote to config.toml or to tags.md,
+// applied the moment it is written: the surface takes what the file now
+// holds.
+type configWritten struct {
 	theme   *theme.Theme           // [ui] changed: the theme to repaint in
 	actions *[]config.Action       // the actions changed: the ones to bind
 	targets *config.TargetsWritten // the shared targets changed: they, and the projects loaded with them
 	tags    bool                   // tags.md written: the surface reads it again
-	over    bool                   // Up on the first row: the body scrolls a line up, into the problems over it
+}
+
+func (w configWritten) apply(m *Model) tea.Cmd {
+	switch {
+	case w.theme != nil:
+		m.applyTheme(*w.theme)
+	case w.actions != nil:
+		m.setActions(*w.actions)
+	case w.targets != nil:
+		m.setFiles(w.targets.Shared, m.named, w.targets.Projects)
+	case w.tags:
+		m.tagDoc, m.tagDocErr = readTagDoc(m.configRoot)
+	}
+	return nil
 }
 
 // WithRuntimes gives the config screen the runtime hosts it offers and the
@@ -127,35 +139,8 @@ func (m Model) openConfig() (tea.Model, tea.Cmd) {
 	m.toList()
 	m.config.open()
 	m.body.SetYOffset(0)
-	m.dialog = dialogConfig
+	m.screen = m.config
 	return m, nil
-}
-
-// configKey is every press on the config screen, and what it left for the
-// surface: a change is applied the moment it is written.
-func (m Model) configKey(msg keyPress) (tea.Model, tea.Cmd) {
-	res, cmd := m.config.key(m.surface(), msg)
-	m.err = res.err
-	m.config.reading = res.over
-	if res.over {
-		m.body.ScrollUp(1)
-	}
-	switch {
-	case res.theme != nil:
-		m.applyTheme(*res.theme)
-	case res.actions != nil:
-		m.setActions(*res.actions)
-	case res.targets != nil:
-		m.setFiles(res.targets.Shared, m.named, res.targets.Projects)
-	case res.closed:
-		m.dialog = dialogNone
-		// The screen took the pane's width; the list gets its own back.
-		m.layout()
-	}
-	if res.tags {
-		m.tagDoc, m.tagDocErr = readTagDoc(m.configRoot)
-	}
-	return m, cmd
 }
 
 // runtimeSwitched takes a probed choice: the core is swapped for one over
@@ -200,8 +185,10 @@ func (cs *configScreen) open() {
 }
 
 // key is every press on the config screen. Left and right change the row's
-// value; Enter does the same, or opens the trigger key for typing.
-func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
+// value; Enter does the same, or opens the trigger key for typing. Up on the
+// first row scrolls the body a line up, into the problems over it.
+func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	cs.reading = false
 	switch {
 	case cs.chord.Focused():
 		return cs.chordKey(sf, msg)
@@ -214,15 +201,15 @@ func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
 		if form.save != nil {
 			return cs.saveTarget(sf, *form.save), cmd
 		}
-		return configResult{err: form.err}, cmd
+		return outcome{err: form.err}, cmd
 	case cs.drop.open && key.Matches(msg, sf.keys.Quit):
-		return configResult{err: sf.err}, tea.Quit
+		return outcome{err: sf.err}, tea.Quit
 	case cs.drop.open && cs.drop.target != nil:
 		return cs.dropTarget(sf, msg), nil
 	case cs.drop.open:
 		return cs.dropAction(sf, msg), nil
 	}
-	var res configResult
+	var res outcome
 	a, onAction := cs.actionRow(sf)
 	t, onTarget := cs.targetRow(sf)
 	tag, onTag := cs.tagRow(sf)
@@ -230,9 +217,11 @@ func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.closed = true
+		// The screen took the pane's width; the list gets its own back.
+		res.then = goes{layout: true}
 	case cs.row == int(rowTheme) && key.Matches(msg, sf.keys.Up):
-		res.over = true
+		cs.reading = true
+		res.scroll = -1
 	case key.Matches(msg, sf.keys.Up):
 		cs.row = max(cs.row-1, 0)
 	case key.Matches(msg, sf.keys.Down):
@@ -272,8 +261,8 @@ func (cs *configScreen) key(sf surface, msg keyPress) (configResult, tea.Cmd) {
 
 // chordKey is a press while the trigger key is typed. Enter writes it, Esc
 // leaves it as it was.
-func (cs *configScreen) chordKey(sf surface, msg keyPress) (configResult, tea.Cmd) {
-	res := configResult{err: sf.err}
+func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
@@ -301,7 +290,7 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (configResult, tea.Cm
 }
 
 // change steps the value of the row under the cursor.
-func (cs *configScreen) change(step int) (configResult, tea.Cmd) {
+func (cs *configScreen) change(step int) (outcome, tea.Cmd) {
 	ui := cs.ui
 	switch configRow(cs.row) {
 	case rowTheme:
@@ -312,23 +301,23 @@ func (cs *configScreen) change(step int) (configResult, tea.Cmd) {
 		return cs.setUI(ui, "glyphs", ui.Glyphs), nil
 	case rowRuntime:
 		cmd, err := cs.switchRuntime(step)
-		return configResult{err: err}, cmd
+		return outcome{err: err}, cmd
 	}
-	return configResult{}, nil
+	return outcome{}, nil
 }
 
 // setUI writes one key of [ui], and hands back the theme the surface is
 // repainted in.
-func (cs *configScreen) setUI(ui config.UI, key, value string) configResult {
+func (cs *configScreen) setUI(ui config.UI, key, value string) outcome {
 	th, err := theme.Lookup(ui.Theme, ui.Glyphs)
 	if err != nil {
-		return configResult{err: err}
+		return outcome{err: err}
 	}
 	if err := cs.set("ui", key, value); err != nil {
-		return configResult{err: err}
+		return outcome{err: err}
 	}
 	cs.ui = ui
-	return configResult{theme: &th}
+	return outcome{then: configWritten{theme: &th}}
 }
 
 // switchRuntime probes the next runtime choice, off the update loop: a probe
@@ -464,18 +453,73 @@ func cycle(values []string, current string, step int) string {
 // configLabelWidth is the column the values start in.
 const configLabelWidth = 14
 
+// shape is text over the whole width: the screen is about no project.
+func (cs *configScreen) shape() shape { return shape{at: overSetting(cs.rowAt)} }
+
+// overSetting is what the pointer is over on a settings screen: the row drawn
+// on the line, where rowAt has one that takes a click.
+func overSetting(rowAt func(line int) (int, bool)) func(x, line int) hovered {
+	return func(_, line int) hovered {
+		row, ok := rowAt(line)
+		if !ok {
+			return hovered{}
+		}
+		return hovered{kind: hoverSetting, index: row}
+	}
+}
+
+func (cs *configScreen) header(sf surface) header {
+	h := header{
+		title:    "Configuration",
+		subtitle: pathNote(sf.theme, "written to ", config.ContractHome(config.File(sf.configRoot)), " as it changes", sf.list-1),
+		unruled:  true,
+	}
+	if cs.drop.open {
+		h.asks = cs.dropPrompt(sf, sf.foot)
+	}
+	return h
+}
+
+func (cs *configScreen) body(sf surface) bodyText {
+	text, top, at := cs.screen(sf)
+	return bodyText{text: text, offset: cs.offset(sf, text, top, at)}
+}
+
+// mouse is the wheel and a click on a row. The wheel scrolls the body past
+// the cursor, which stays: the problems over the first row are read so on a
+// short terminal, and the next key or click brings the cursor's row back. A
+// click puts the cursor on its row, and a second one runs it as Enter does.
+func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	if p.wheel != 0 {
+		cs.reading = true
+		return outcome{err: sf.err, scroll: p.wheel}, nil
+	}
+	if p.over.kind != hoverSetting {
+		return outcome{err: sf.err}, nil
+	}
+	cs.row, cs.reading = p.over.index, false
+	if !p.twice {
+		return outcome{}, nil
+	}
+	sf.err = nil
+	return cs.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
+}
+
+func (cs *configScreen) help(sf surface) []key.Binding {
+	return sf.keys.helpForConfig(cs.helpKind(sf))
+}
+
 // screen stands in the list's place while the screen is up, and the lines
-// the body keeps in view, from top to at, the line the cursor is on. hover is
-// the row under the pointer, -1 for none.
+// the body keeps in view, from top to at, the line the cursor is on.
 //
 // The lines kept are more than the cursor's where the cursor alone would
 // leave something out of reach: a section's first row keeps its heading, and
 // a form just opened keeps all of its lines. The problems over the first row
 // are reached by Up on it and by the wheel, not kept: on a short terminal
 // they would push the cursor out of view.
-func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int) {
+func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	th := sf.theme
-	w := sf.list
+	w, hover := sf.list, sf.over.at(hoverSetting)
 	var b strings.Builder
 	cs.lines = map[int]int{}
 	cs.headings = map[int]bool{}
@@ -593,32 +637,33 @@ func (cs *configScreen) screen(sf surface, hover int) (text string, top, at int)
 	return b.String(), top, at
 }
 
-// scrollConfig keeps the config screen's lines top to at in view, at the
-// least scroll that does it. Lines more than the body holds show from top.
-// A heading left alone on the last line, its rows under the screen, reads
-// as an empty section, so the body scrolls on a line to show its first row
-// when that keeps top in view.
-func (m *Model) scrollConfig(top, at int) {
-	if m.config.reading {
-		return
+// offset is the first line in view of text, the screen as drawn, that keeps
+// the lines top to at in view, at the least scroll that does it. Lines more
+// than the body holds show from top. A heading left alone on the last line,
+// its rows under the screen, reads as an empty section, so the body scrolls on
+// a line to show its first row when that keeps top in view.
+func (cs *configScreen) offset(sf surface, text string, top, at int) int {
+	if cs.reading {
+		return sf.offset
 	}
-	offset, h := m.body.YOffset(), m.body.Height()
+	h, last := sf.room, lastOffset(text, sf.room)
+	offset := min(sf.offset, last)
 	switch {
 	case at-top+1 > h, top < offset:
 		offset = top
 	case at >= offset+h:
 		offset = at + 1 - h
 	}
-	if m.config.headings[offset+h-1] && top > offset {
+	if cs.headings[offset+h-1] && top > offset {
 		offset++
 	}
 	// A heading's blank line on the first line stands under the subtitle's
 	// own: two empty lines of a short body. The heading takes its place when
 	// that keeps top in view.
-	if m.config.headings[offset+1] && top > offset && offset+h < m.body.TotalLineCount() {
+	if cs.headings[offset+1] && top > offset && offset < last {
 		offset++
 	}
-	m.body.SetYOffset(offset)
+	return offset
 }
 
 // rowAt is the row drawn on a body line. A form, a value being typed and a

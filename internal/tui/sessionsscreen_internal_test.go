@@ -41,15 +41,15 @@ func TestTheSessionsScreenListsAndNamesWithNoRootModel(t *testing.T) {
 	if res, _ := sc.key(sf, save); res.err != nil || !sc.naming {
 		t.Fatalf("naming = %v, err = %v, want the name step", sc.naming, res.err)
 	}
-	if res, _ := sc.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.closed || sc.naming {
-		t.Fatalf("naming = %v, closed = %v, want Esc back on the sessions", sc.naming, res.closed)
+	if res, _ := sc.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.then != nil || sc.naming {
+		t.Fatalf("naming = %v, asked %v, want Esc back on the sessions", sc.naming, res.then)
 	}
 
 	sc.saving = true
 	if res, _ := sc.key(sf, save); res.err == nil || sc.naming {
 		t.Errorf("err = %v, want a second save refused while one runs", res.err)
 	}
-	if res, _ := sc.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); !res.closed {
+	if res, _ := sc.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.then != (goes{}) {
 		t.Errorf("result = %+v, want Esc on the sessions to close the screen", res)
 	}
 }

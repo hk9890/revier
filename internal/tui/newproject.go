@@ -61,18 +61,22 @@ func newCreateScreen(th theme.Theme) createScreen {
 	return createScreen{path: in, row: -1}
 }
 
-// created is a project the screen wrote.
+// created is a project the screen wrote. It is a row of the surface the
+// moment it lands, and is cloned when its folder is to come from a
+// repository.
 type created struct {
 	project core.Project
 	exists  bool // its directory is there
 	clone   bool // its directory is to be cloned from the project's URL
 }
 
-// createResult is what a press on the screen leaves for the surface.
-type createResult struct {
-	err     error    // the footer's
-	closed  bool     // Esc on the field: back to the surface
-	created *created // the project the press wrote
+func (c created) apply(m *Model) tea.Cmd {
+	// Provisional, until the survey answers: nothing of it is running.
+	m.addProject(c.project, revier.ProjectView{Project: c.project.Project, PathExists: c.exists})
+	if !c.clone {
+		return nil
+	}
+	return m.becomes(m.clone(c.project))
 }
 
 // openCreate is the "new" button and alt+n. The cursor comes back to the
@@ -81,43 +85,8 @@ func (m Model) openCreate() (tea.Model, tea.Cmd) {
 	m.err = nil
 	cmd := m.create.open()
 	m.toList()
-	m.dialog = dialogNew
+	m.screen = m.create
 	m.body.SetYOffset(0)
-	return m, cmd
-}
-
-// createKey is every press on the new-project screen, and what it left for
-// the surface: the screen closed, or a project that is a row the moment it
-// lands, and is cloned when its folder is to come from a repository. A step
-// with no row to choose is text, which ↑ and ↓ scroll: on a short terminal
-// it runs past the body. Each step is read from its top.
-func (m Model) createKey(msg keyPress) (tea.Model, tea.Cmd) {
-	if !m.create.choosing() {
-		switch {
-		case key.Matches(msg, m.keys.Up):
-			m.body.ScrollUp(1)
-			return m, nil
-		case key.Matches(msg, m.keys.Down):
-			m.body.ScrollDown(1)
-			return m, nil
-		}
-	}
-	step := m.create.step
-	res, cmd := m.create.key(m.surface(), msg)
-	if m.create.step != step {
-		m.body.SetYOffset(0)
-	}
-	m.err = res.err
-	if res.closed {
-		m.dialog = dialogNone
-	}
-	if c := res.created; c != nil {
-		// Provisional, until the survey answers: nothing of it is running.
-		m.addProject(c.project, revier.ProjectView{Project: c.project.Project, PathExists: c.exists})
-		if c.clone {
-			return m.clone(c.project)
-		}
-	}
 	return m, cmd
 }
 
@@ -146,7 +115,7 @@ func (m *Model) addProject(p core.Project, view revier.ProjectView) {
 	}
 	slices.SortStableFunc(views, func(a, b revier.ProjectView) int { return cmp.Compare(place(a), place(b)) })
 	m.views = m.sorted(views)
-	m.dialog = dialogNone
+	m.screen = nil
 	m.keepListed(p.Name)
 	m.reload()
 	m.selectName(p.Name)
@@ -160,10 +129,30 @@ func (s *createScreen) open() tea.Cmd {
 	return s.path.Focus()
 }
 
-// key is every press on the screen. Esc goes back a step, and from the field
-// closes the screen.
-func (s *createScreen) key(sf surface, msg keyPress) (createResult, tea.Cmd) {
-	res := createResult{err: sf.err}
+// key is every press on the screen: it closes, or writes a project. A step
+// with no row to choose is text, which ↑ and ↓ scroll: on a short terminal
+// it runs past the body. Each step is read from its top.
+func (s *createScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	if !s.choosing() {
+		switch {
+		case key.Matches(msg, sf.keys.Up):
+			return outcome{err: sf.err, scroll: -1}, nil
+		case key.Matches(msg, sf.keys.Down):
+			return outcome{err: sf.err, scroll: 1}, nil
+		}
+	}
+	step := s.step
+	res, cmd := s.stepKey(sf, msg)
+	if s.step != step {
+		res.scroll = -allRows
+	}
+	return res, cmd
+}
+
+// stepKey is a press on the step in view. Esc goes back a step, and from the
+// field closes the screen.
+func (s *createScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	if key.Matches(msg, sf.keys.Quit) {
 		return res, tea.Quit
 	}
@@ -175,7 +164,7 @@ func (s *createScreen) key(sf surface, msg keyPress) (createResult, tea.Cmd) {
 	}
 	switch {
 	case key.Matches(msg, sf.keys.Back):
-		res.closed = true
+		res.then = goes{}
 		s.path.Blur()
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
@@ -203,8 +192,8 @@ func (s *createScreen) key(sf surface, msg keyPress) (createResult, tea.Cmd) {
 }
 
 // rootKey is the step that chooses the folder a name or a clone goes in.
-func (s *createScreen) rootKey(sf surface, msg keyPress) (createResult, tea.Cmd) {
-	res := createResult{err: sf.err}
+func (s *createScreen) rootKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	switch {
 	case key.Matches(msg, sf.keys.Back):
 		res.err = nil
@@ -224,12 +213,12 @@ func (s *createScreen) rootKey(sf surface, msg keyPress) (createResult, tea.Cmd)
 // addOrMake adds dir when it is a folder, and clones into it or creates it
 // when it is not there, with no question: the step already said what Enter
 // does, and a new name's folder is never there.
-func (s *createScreen) addOrMake(sf surface, dir string) createResult {
+func (s *createScreen) addOrMake(sf surface, dir string) outcome {
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		return s.addOrAsk(sf, dir)
 	}
 	if err := config.CanCreate(sf.projects, config.NameFor(dir), dir); err != nil {
-		return createResult{err: err}
+		return outcome{err: err}
 	}
 	return s.make(sf, dir)
 }
@@ -242,11 +231,11 @@ func (s *createScreen) choosing() bool {
 
 // mkdirKey is the question whether to create the folder a full path names.
 // Esc goes back to the field.
-func (s *createScreen) mkdirKey(sf surface, msg keyPress) (createResult, tea.Cmd) {
+func (s *createScreen) mkdirKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	switch {
 	case key.Matches(msg, sf.keys.Back):
 		s.step = newField
-		return createResult{}, s.path.Focus()
+		return outcome{}, s.path.Focus()
 	case key.Matches(msg, sf.keys.Enter):
 		// A folder that appeared since the question is added as one that was
 		// there.
@@ -255,12 +244,12 @@ func (s *createScreen) mkdirKey(sf surface, msg keyPress) (createResult, tea.Cmd
 		}
 		return s.make(sf, s.dir), nil
 	}
-	return createResult{err: sf.err}, nil
+	return outcome{err: sf.err}, nil
 }
 
 // make writes the project for dir, which is not there: cloned from the URL
 // in the field, else created.
-func (s *createScreen) make(sf surface, dir string) createResult {
+func (s *createScreen) make(sf surface, dir string) outcome {
 	if url := s.typed(); isCloneURL(url) {
 		return s.cloneInto(sf, dir, url)
 	}
@@ -269,25 +258,25 @@ func (s *createScreen) make(sf surface, dir string) createResult {
 
 // mkdirProject writes the project for dir, then creates dir. The file comes
 // first, so a file that cannot be written leaves no folder behind.
-func (s *createScreen) mkdirProject(sf surface, dir string) createResult {
+func (s *createScreen) mkdirProject(sf surface, dir string) outcome {
 	p, err := s.write(sf, dir, "")
 	if err != nil {
-		return createResult{err: err}
+		return outcome{err: err}
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return createResult{created: &created{project: p}, err: fmt.Errorf("project %q is written, but its folder is not: %w", p.Name, err)}
+		return outcome{then: created{project: p}, err: fmt.Errorf("project %q is written, but its folder is not: %w", p.Name, err)}
 	}
-	return createResult{created: &created{project: p, exists: true}}
+	return outcome{then: created{project: p, exists: true}}
 }
 
 // cloneInto writes the project for url at dir, which is not there yet, to be
 // cloned; git creates the folder.
-func (s *createScreen) cloneInto(sf surface, dir, url string) createResult {
+func (s *createScreen) cloneInto(sf surface, dir, url string) outcome {
 	p, err := s.write(sf, dir, url)
 	if err != nil {
-		return createResult{err: err}
+		return outcome{err: err}
 	}
-	return createResult{created: &created{project: p, clone: true}}
+	return outcome{then: created{project: p, clone: true}}
 }
 
 func (s *createScreen) typed() string { return strings.TrimSpace(s.path.Value()) }
@@ -335,27 +324,27 @@ func (s *createScreen) completePath() {
 
 // submitField is Enter in the field: a full path is added, or asked about;
 // a name or a clone URL goes on to choose its folder.
-func (s *createScreen) submitField(sf surface) createResult {
+func (s *createScreen) submitField(sf surface) outcome {
 	typed := s.typed()
 	switch {
 	case typed == "":
-		return createResult{err: errors.New("give a full path, a name, or a clone URL")}
+		return outcome{err: errors.New("give a full path, a name, or a clone URL")}
 	case isFullPath(typed):
 		typed = s.fieldPath()
 		dir := config.ExpandHome(typed)
 		if !filepath.IsAbs(dir) {
-			return createResult{err: fmt.Errorf("%s is not a full path", typed)}
+			return outcome{err: fmt.Errorf("%s is not a full path", typed)}
 		}
 		return s.addOrAsk(sf, filepath.Clean(dir))
 	}
 	if err := s.nameFault(sf.projects); err != nil {
-		return createResult{err: err}
+		return outcome{err: err}
 	}
 	s.step = newRoot
 	s.rows = projectRoots(sf.projects)
 	s.row = 0
 	s.path.Blur()
-	return createResult{}
+	return outcome{}
 }
 
 // nameFault is why Enter refuses the name or the clone URL in the field, nil
@@ -380,9 +369,9 @@ func (s *createScreen) nameFault(projects []core.Project) error {
 
 // addOrAsk adds dir when it is a folder, and asks to create it when it is
 // not there.
-func (s *createScreen) addOrAsk(sf surface, dir string) createResult {
+func (s *createScreen) addOrAsk(sf surface, dir string) outcome {
 	if err := config.CanCreate(sf.projects, config.NameFor(dir), dir); err != nil {
-		return createResult{err: err}
+		return outcome{err: err}
 	}
 	info, err := os.Stat(dir)
 	switch {
@@ -391,25 +380,25 @@ func (s *createScreen) addOrAsk(sf surface, dir string) createResult {
 		s.step = newMkdir
 		s.path.Blur()
 	case err != nil:
-		return createResult{err: err}
+		return outcome{err: err}
 	case !info.IsDir():
-		return createResult{err: fmt.Errorf("%s is not a folder", config.ContractHome(dir))}
+		return outcome{err: fmt.Errorf("%s is not a folder", config.ContractHome(dir))}
 	default:
 		return s.addFolder(sf, dir)
 	}
-	return createResult{}
+	return outcome{}
 }
 
 // addFolder writes the project for a folder that is there. Its origin is
 // recorded, as `revier new` records it, so the project can be cloned on the
 // next machine. A clone URL that is not that origin is not recorded, and the
 // footer says so.
-func (s *createScreen) addFolder(sf surface, dir string) createResult {
+func (s *createScreen) addFolder(sf surface, dir string) outcome {
 	p, err := s.write(sf, dir, "")
 	if err != nil {
-		return createResult{err: err}
+		return outcome{err: err}
 	}
-	res := createResult{created: &created{project: p, exists: true}}
+	res := outcome{then: created{project: p, exists: true}}
 	if url := s.typed(); isCloneURL(url) && sameRepo(url) != sameRepo(p.GitURL) {
 		res.err = fmt.Errorf("%s was already there and its origin is not %s: the URL is ignored", config.ContractHome(dir), url)
 	}
@@ -569,7 +558,8 @@ func isCloneURL(s string) bool {
 
 // help is the footer of the step the screen is at. It offers enter only
 // where Enter acts: a field the screen refuses has no enter.
-func (s *createScreen) help(k keyMap, projects []core.Project) []key.Binding {
+func (s *createScreen) help(sf surface) []key.Binding {
+	k := sf.keys
 	back := helpKey("esc", "back")
 	typed := s.typed()
 	switch {
@@ -581,11 +571,11 @@ func (s *createScreen) help(k keyMap, projects []core.Project) []key.Binding {
 		return []key.Binding{helpKey("enter", "add the project"), helpKey("↑↓", "choose"), back, k.Quit}
 	case isFullPath(typed):
 		keys := []key.Binding{helpKey("tab", "complete"), helpKey("↑↓", "choose"), back, k.Quit}
-		if s.pathFault(projects) != nil {
+		if s.pathFault(sf.projects) != nil {
 			return keys
 		}
 		return append([]key.Binding{helpKey("enter", "add the project")}, keys...)
-	case typed == "" || s.nameFault(projects) != nil:
+	case typed == "" || s.nameFault(sf.projects) != nil:
 		return []key.Binding{back, k.Quit}
 	}
 	return []key.Binding{helpKey("enter", "choose its folder"), back, k.Quit}
@@ -599,6 +589,33 @@ func (s *createScreen) pathFault(projects []core.Project) error {
 		return fmt.Errorf("%s is not a full path", s.fieldPath())
 	}
 	return config.CanCreate(projects, config.NameFor(dir), dir)
+}
+
+// shape is text over the whole width: a new project's pane had nothing to
+// show, and the split cut the screen's sentences.
+func (s *createScreen) shape() shape { return shape{} }
+
+func (s *createScreen) header(surface) header {
+	return header{title: "Add a project on this machine", subtitle: " " + inputView(s.path)}
+}
+
+// body keeps the chosen row in view, from the top of the step. With no row
+// chosen the offset is the reader's.
+func (s *createScreen) body(sf surface) bodyText {
+	text, at := s.screen(sf)
+	if at < 0 {
+		return bodyText{text: text, offset: sf.offset}
+	}
+	return bodyText{text: text, offset: followed(text, 0, at, sf.room)}
+}
+
+// mouse is the wheel on a step with no row to choose, which scrolls it.
+func (s *createScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
+	if !s.choosing() {
+		res.scroll = p.wheel
+	}
+	return res, nil
 }
 
 // screen is what stands in the list's place while the screen is up: what the

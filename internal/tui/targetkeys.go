@@ -173,7 +173,7 @@ func (m Model) goNamed(p core.Project, name revier.TargetName) (Model, tea.Cmd) 
 // (core.Core.GoInPopup). A screen or a question over the list takes no
 // target key, and takes none here.
 func (m Model) goPressed(name revier.TargetName) (Model, tea.Cmd) {
-	if m.confirm != "" || m.dialog != dialogNone {
+	if m.confirm != "" || m.screen != nil {
 		return m, nil
 	}
 	m.err = nil

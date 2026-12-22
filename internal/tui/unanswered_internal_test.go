@@ -22,13 +22,13 @@ func TestADelOnALinkWhoseHostDidNotAnswerAsksAndSaysWhy(t *testing.T) {
 	next, _ := m.closePlanned(closePlannedMsg{project: "demo", row: core.CloseRow{Target: "home"}, label: "home",
 		plan: []core.CloseStep{step}, raises: m.raises})
 	m = next.(Model)
-	if m.dialog != dialogShutdown {
-		t.Fatalf("dialog = %v, want the confirm", m.dialog)
+	if m.screen != m.shut {
+		t.Fatalf("screen = %T, want the confirm", m.screen)
 	}
-	if m.shut.row != m.cancelRow() {
+	if m.shut.row != m.shut.cancelRow() {
 		t.Errorf("row = %d, want the cursor on Cancel", m.shut.row)
 	}
-	if got := m.shutChoices()[0]; !strings.HasSuffix(got, " anyway") {
+	if got := m.shut.choices(m.projects)[0]; !strings.HasSuffix(got, " anyway") {
 		t.Errorf("first choice = %q, want it to say it closes anyway", got)
 	}
 	if screen := ansi.Strip(shutRowsText(m)); !strings.Contains(strings.Join(strings.Fields(screen), " "), "hostname does not resolve; its agents are not read") {
@@ -40,8 +40,8 @@ func TestADelOnALinkWhoseHostDidNotAnswerAsksAndSaysWhy(t *testing.T) {
 // session is saved, and the footer names the session the save made.
 func TestTheSessionsScreenSaysASaveRunsAndWhatItMade(t *testing.T) {
 	m := onTerminal(t, nil, t.TempDir(), 120, 40)
-	m.dialog, m.sessions.saving = dialogSessions, true
-	if empty := ansi.Strip(m.empty()); !strings.Contains(empty, "saving the projects open now") || strings.Contains(empty, "No saved sessions") {
+	m.screen, m.sessions.saving = m.sessions, true
+	if empty := ansi.Strip(m.sessions.body(m.surface()).text); !strings.Contains(empty, "saving the projects open now") || strings.Contains(empty, "No saved sessions") {
 		t.Errorf("empty list = %q, want the save said", empty)
 	}
 	if !m.anySpins() {

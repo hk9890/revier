@@ -645,14 +645,14 @@ func (m Model) switchButton() barAction {
 	if m.agents.shown {
 		label = "projects"
 	}
-	return barAction{label: label, key: m.switchKey(), run: Model.switchList}
+	return barAction{label: label, key: switchKey(m.popup, m.config.ui), run: Model.switchList}
 }
 
 // switchKey is the key that switches lists, as the user presses it: the
 // desktop's trigger key in the popup, and alt+space in any other terminal.
-func (m Model) switchKey() string {
-	if m.popup {
-		if trigger, err := (&config.Config{UI: m.config.ui}).TriggerKey(); err == nil {
+func switchKey(popup bool, ui config.UI) string {
+	if popup {
+		if trigger, err := (&config.Config{UI: ui}).TriggerKey(); err == nil {
 			return string(trigger)
 		}
 	}
@@ -959,8 +959,9 @@ func (al *agentList) help(k keyMap, filtered bool, esc string) []key.Binding {
 	}
 }
 
-// paneButton is a button of the agent list's pane: what it says, and the
-// press a click on it is, so a click does what its key does.
+// paneButton is a button of the agent list's pane, or of a screen's own bar:
+// what it says, and the press a click on it is, so a click does what its key
+// does.
 type paneButton struct {
 	label string
 	press tea.KeyPressMsg

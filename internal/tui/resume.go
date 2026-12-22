@@ -40,17 +40,17 @@ type resumeScreen struct {
 // restore starts (runRestore), so none when the restore confirm is
 // cancelled; "start dialog: pick another session", "start dialog: start
 // fresh" or "start dialog: not now".
-func (r resumeScreen) said() []any {
+func (r *resumeScreen) said() []any {
 	if r.unclean {
 		return []any{"unclean", true}
 	}
 	return nil
 }
 
-// resumeRow is one choice of the dialog.
+// resumeRow is one choice of the dialog, and what it asks of the surface.
 type resumeRow struct {
 	label string
-	run   func(Model) (tea.Model, tea.Cmd)
+	then  effect
 }
 
 // openResume puts the dialog up over the surface for the shutdown on record.
@@ -65,21 +65,21 @@ func (m *Model) openResume(sd state.ShutDown) {
 			s, _ = session.Load(m.stateRoot, "")
 		}
 	}
-	m.resume = resumeScreen{at: sd.At, session: s}
-	m.dialog = dialogResume
+	*m.resume = resumeScreen{at: sd.At, session: s}
+	m.screen = m.resume
 }
 
-// resumeRows are the dialog's choices. With no session saved there is
+// rows are the dialog's choices. With no session saved there is
 // nothing to restore, and the row is left out.
-func (m Model) resumeRows() []resumeRow {
+func (r *resumeScreen) rows() []resumeRow {
 	var rows []resumeRow
-	if m.resume.session.ID != "" {
-		rows = append(rows, resumeRow{"Restore this session", Model.resumeRestore})
+	if r.session.ID != "" {
+		rows = append(rows, resumeRow{"Restore this session", resumeRestore{}})
 	}
 	return append(rows,
-		resumeRow{"Pick another session", Model.resumePick},
-		resumeRow{"Start fresh", Model.startFresh},
-		resumeRow{"Not now", Model.notNow})
+		resumeRow{"Pick another session", resumePick{}},
+		resumeRow{"Start fresh", startFresh{}},
+		resumeRow{"Not now", notNow{}})
 }
 
 // setAside is the dialog for the end with no shutdown that Not now set
@@ -97,68 +97,117 @@ func (m Model) setAside(u state.Unclean) resumeScreen {
 // ended reports a dialog built from an end set aside whose record has
 // ended: something opened, a restore or a save was made, or another surface
 // chose.
-func (r resumeScreen) ended(st *state.State) bool {
+func (r *resumeScreen) ended(st *state.State) bool {
 	return r.setAside && (st.Unclean == nil || !st.Unclean.At.Equal(r.at))
 }
 
-// resumeKey is every press on the dialog. Esc is Not now.
-func (m Model) resumeKey(msg keyPress) (tea.Model, tea.Cmd) {
-	m.err = nil
-	r := &m.resume
-	rows := m.resumeRows()
+// key is every press on the dialog. Esc is Not now.
+func (r *resumeScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	var res outcome
+	rows := r.rows()
 	switch {
-	case key.Matches(msg, m.keys.Quit):
-		return m, tea.Quit
-	case key.Matches(msg, m.keys.Back):
-		return m.notNow()
-	case key.Matches(msg, m.keys.Up):
+	case key.Matches(msg, sf.keys.Quit):
+		return res, tea.Quit
+	case key.Matches(msg, sf.keys.Back):
+		res.then = notNow{}
+	case key.Matches(msg, sf.keys.Up):
 		r.row = max(r.row-1, 0)
-	case key.Matches(msg, m.keys.Down):
+	case key.Matches(msg, sf.keys.Down):
 		r.row = min(r.row+1, len(rows)-1)
-	case key.Matches(msg, m.keys.Enter):
-		return rows[r.row].run(m)
+	case key.Matches(msg, sf.keys.Enter):
+		res.then = rows[r.row].then
 	}
-	return m, nil
+	return res, nil
 }
 
 // resumeRestore restores the session the dialog offers, on the sessions
 // screen, which shows the walk as it goes, after the restore confirm while
 // anything is open. The restore ends the shutdown on record as it starts.
-func (m Model) resumeRestore() (tea.Model, tea.Cmd) {
+type resumeRestore struct{}
+
+func (resumeRestore) apply(m *Model) tea.Cmd {
 	if m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID); m.err != nil {
-		m.dialog = dialogSessions
-		return m, nil
+		m.screen = m.sessions
+		return nil
 	}
-	return m.restoreHere(dialogResume)
+	return m.becomes(m.restoreHere(m.resume))
 }
 
 // resumePick is the sessions screen, with the cursor on the session the
 // dialog offered. The shutdown stays on record until something opens.
-func (m Model) resumePick() (tea.Model, tea.Cmd) {
+type resumePick struct{}
+
+func (resumePick) apply(m *Model) tea.Cmd {
 	slog.Info("start dialog: pick another session", m.resume.said()...)
-	m.dialog = dialogSessions
+	m.screen = m.sessions
 	m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID)
-	return m, nil
+	return nil
 }
 
 // startFresh is the surface as it is. It ends the shutdown on record, when
 // one is; it deletes no session.
-func (m Model) startFresh() (tea.Model, tea.Cmd) {
+type startFresh struct{}
+
+func (startFresh) apply(m *Model) tea.Cmd {
 	slog.Info("start dialog: start fresh", m.resume.said()...)
 	app.ClearShutDown(m.core)
-	m.dialog = dialogNone
-	return m, nil
+	m.screen = nil
+	return nil
 }
 
-// resumeTitle is the line over the rule: when revier was shut down, or when
+// notNow closes the surface and changes nothing: the popup hides, and any
+// other surface quits. The shutdown on record stays, so the next start, or
+// the next raise, offers the dialog again. An end with no shutdown is set
+// aside in the state, since its offer took what was last seen off the disk.
+type notNow struct{}
+
+func (notNow) apply(m *Model) tea.Cmd {
+	slog.Info("start dialog: not now", m.resume.said()...)
+	if r := m.resume; r.unclean {
+		app.SetUncleanAside(m.core, r.at, r.session.ID)
+	}
+	m.screen = nil
+	return m.leave()
+}
+
+// shape is a text with the session the dialog offers in the pane.
+func (r *resumeScreen) shape() shape {
+	return shape{pane: r.detail}
+}
+
+func (r *resumeScreen) header(sf surface) header {
+	title := "Welcome back"
+	if r.unclean {
+		title = "revier ended unexpectedly"
+	}
+	return header{title: title, subtitle: " " + sf.theme.Meta.Render(r.when(sf))}
+}
+
+// body is the dialog's choices.
+func (r *resumeScreen) body(sf surface) bodyText {
+	var labels []string
+	for _, row := range r.rows() {
+		labels = append(labels, row.label)
+	}
+	return bodyText{text: choiceRows(sf.theme, labels, r.row, sf.list)}
+}
+
+func (r *resumeScreen) mouse(sf surface, _ pointing) (outcome, tea.Cmd) {
+	return outcome{err: sf.err}, nil
+}
+
+func (r *resumeScreen) help(sf surface) []key.Binding {
+	return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm"), helpKey("esc", "not now"), sf.keys.Quit}
+}
+
+// when is the line over the rule: when revier was shut down, or when
 // what was last seen of an end with no shutdown last changed. What the
 // session holds is the pane's, which wraps; this line is one line in the
 // list's column.
-func (m Model) resumeTitle() string {
-	r := m.resume
+func (r *resumeScreen) when(sf surface) string {
 	at := r.at.Local()
 	when := at.Format("15:04")
-	if now := m.now().Local(); at.YearDay() != now.YearDay() || at.Year() != now.Year() {
+	if now := sf.now().Local(); at.YearDay() != now.YearDay() || at.Year() != now.Year() {
 		when = at.Format("2006-01-02 15:04")
 	}
 	long, short := "revier was shut down at "+when+".", "Shut down at "+when
@@ -167,26 +216,16 @@ func (m Model) resumeTitle() string {
 	}
 	// A narrow list cuts the line's end, which is the time: the short form
 	// keeps it.
-	if lipgloss.Width(long) > m.listWidth()-1 {
+	if lipgloss.Width(long) > sf.list-1 {
 		return short
 	}
 	return long
 }
 
-// resumeScreenRows is the dialog's choices, in the list's place.
-func (m Model) resumeScreenRows() string {
-	var labels []string
-	for _, r := range m.resumeRows() {
-		labels = append(labels, r.label)
-	}
-	return choiceRows(*m.theme, labels, m.resume.row, m.listWidth())
-}
-
-// resumeDetail is the pane: the session the dialog offers, and what each
+// detail is the pane: the session the dialog offers, and what each
 // choice does.
-func (m Model) resumeDetail() string {
-	th, s := *m.theme, m.resume.session
-	w := m.paneCols() - paneChrome
+func (r *resumeScreen) detail(sf surface) string {
+	th, s, w := sf.theme, r.session, sf.pane
 	var b strings.Builder
 	say := func(style lipgloss.Style, text string) {
 		b.WriteString(hang("", text, w, style) + "\n")
@@ -199,7 +238,7 @@ func (m Model) resumeDetail() string {
 		title = s.Name
 	case s.ID != "":
 		title = s.ID
-	case m.resume.unclean:
+	case r.unclean:
 		title = "Ended"
 	}
 	b.WriteString(th.Header.Render(ellipsis(title, w)) + "\n")
@@ -209,7 +248,7 @@ func (m Model) resumeDetail() string {
 		for _, row := range [][2]string{{"ID", s.ID}, {"Holds", sessionCounts(s)}} {
 			b.WriteString(hang(th.Label.Render(pad(row[0], detailLabelWidth)), row[1], w, th.Path) + "\n")
 		}
-		if m.resume.unclean {
+		if r.unclean {
 			say(th.Meta, "\nIt holds what revier last saw open, and some of that is not open now.")
 		}
 		say(th.Meta, "\nRestore opens what it recorded, and shows each step as it goes.")
@@ -219,22 +258,9 @@ func (m Model) resumeDetail() string {
 	say(th.Meta, "Pick another session lists every saved session.")
 	say(th.Meta, "Start fresh opens nothing and deletes no session.")
 	closes, again := "quits", "start"
-	if m.popup {
+	if sf.popup {
 		closes, again = "hides the popup", "raise"
 	}
 	say(th.Meta, "Not now "+closes+" and changes nothing: the next "+again+" shows this dialog again. Esc does the same.")
 	return b.String()
-}
-
-// notNow closes the surface and changes nothing: the popup hides, and any
-// other surface quits. The shutdown on record stays, so the next start, or
-// the next raise, offers the dialog again. An end with no shutdown is set
-// aside in the state, since its offer took what was last seen off the disk.
-func (m Model) notNow() (tea.Model, tea.Cmd) {
-	slog.Info("start dialog: not now", m.resume.said()...)
-	if r := m.resume; r.unclean {
-		app.SetUncleanAside(m.core, r.at, r.session.ID)
-	}
-	m.dialog = dialogNone
-	return m, m.leave()
 }

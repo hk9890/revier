@@ -32,14 +32,15 @@ func TestTheNewProjectScreenWritesAProjectWithNoRootModel(t *testing.T) {
 	s.open()
 	s.path.SetValue(dir)
 
-	if res, _ := s.key(sf, enter); res.err != nil || res.created != nil || s.step != newMkdir {
+	if res, _ := s.key(sf, enter); res.err != nil || res.then != nil || s.step != newMkdir {
 		t.Fatalf("step = %v, result = %+v, want the question about the folder", s.step, res)
 	}
 	res, _ := s.key(sf, enter)
-	if res.err != nil || res.created == nil {
+	c, ok := res.then.(created)
+	if res.err != nil || !ok {
 		t.Fatalf("result = %+v, want the project written", res)
 	}
-	if c := res.created; c.project.Name != "widget" || !c.exists || c.clone {
+	if c.project.Name != "widget" || !c.exists || c.clone {
 		t.Errorf("created = %+v, want widget with its folder there", c)
 	}
 	if _, err := os.Stat(config.ProjectFile(root, "widget")); err != nil {
@@ -50,7 +51,7 @@ func TestTheNewProjectScreenWritesAProjectWithNoRootModel(t *testing.T) {
 	}
 
 	s.open()
-	if res, _ := s.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); !res.closed {
+	if res, _ := s.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.then != (goes{}) {
 		t.Errorf("result = %+v, want Esc on the field to close the screen", res)
 	}
 }
@@ -70,13 +71,13 @@ func TestEnterOnTheFolderListClonesAtOnce(t *testing.T) {
 	s.open()
 	s.path.SetValue(url)
 	s.key(sf, enter)
-	if help := s.help(sf.keys, nil); len(help) == 0 || help[0].Help().Desc != "add the project" {
+	if help := s.help(sf); len(help) == 0 || help[0].Help().Desc != "add the project" {
 		t.Errorf("footer = %+v, want Enter to add the project", help)
 	}
 	s.rows, s.row = []string{parent}, 0
 
 	res, _ := s.key(sf, enter)
-	if res.err != nil || res.created == nil || !res.created.clone {
+	if c, ok := res.then.(created); res.err != nil || !ok || !c.clone {
 		t.Fatalf("step = %v, result = %+v, want the project written to be cloned", s.step, res)
 	}
 	if _, err := os.Stat(config.ProjectFile(root, "widget")); err != nil {
@@ -106,7 +107,7 @@ func TestAFolderThatIsThereKeepsTheURLInSight(t *testing.T) {
 	}
 
 	res, _ := s.key(sf, enter)
-	if res.created == nil || res.created.clone || !res.created.exists {
+	if c, ok := res.then.(created); !ok || c.clone || !c.exists {
 		t.Fatalf("result = %+v, want the folder added as it is, with no clone", res)
 	}
 	if res.err == nil || !strings.Contains(res.err.Error(), url) {

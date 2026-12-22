@@ -281,7 +281,7 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	if !ok || p.File == "" {
 		return nil
 	}
-	verb := m.deleteVerb(name)
+	verb := deleteVerb(m.projects, name)
 	if err := app.DeleteProject(m.core.Ledger, p); err != nil {
 		return err
 	}
@@ -418,14 +418,14 @@ func (m *Model) known(views []revier.ProjectView) []revier.ProjectView {
 // and then the hints take their short form, and last the question is cut.
 func (m Model) deletePrompt() string {
 	th, width := *m.theme, m.help.Width()
-	verb := m.deleteVerb(m.confirm)
+	verb := deleteVerb(m.projects, m.confirm)
 	question := verb + " " + string(m.confirm)
 	if m.ctarget != "" {
 		verb, question = "delete", fmt.Sprintf("delete target %q of %s", m.ctarget, m.confirm)
 	}
 	head := " " + question + "? "
 	hints := keyHints(th, keyHint{"y", verb}, keyHint{"any other key", "keep"})
-	does, file, tail := m.dropNote(m.confirm, m.ctarget)
+	does, file, tail := dropNote(m.projects, m.confirm, m.ctarget)
 	if tail != "" {
 		tail = "; " + tail
 	}
@@ -444,8 +444,8 @@ func (m Model) deletePrompt() string {
 }
 
 // deleteVerb is what deleting the project is: for a link, unlinking.
-func (m Model) deleteVerb(name revier.ProjectName) string {
-	if p, ok := m.project(name); ok && p.Remote != nil {
+func deleteVerb(projects []core.Project, name revier.ProjectName) string {
+	if p, ok := core.ProjectNamed(projects, name); ok && p.Remote != nil {
 		return "unlink"
 	}
 	return "delete"
@@ -455,8 +455,8 @@ func (m Model) deleteVerb(name revier.ProjectName) string {
 // changes on disk: what it does to the file, the file, and for a link what
 // it leaves, since the project on the host is not touched. The parts are
 // apart, so a line too narrow cuts the path and keeps the words.
-func (m Model) dropNote(name revier.ProjectName, target revier.TargetName) (does, file, tail string) {
-	p, ok := m.project(name)
+func dropNote(projects []core.Project, name revier.ProjectName, target revier.TargetName) (does, file, tail string) {
+	p, ok := core.ProjectNamed(projects, name)
 	if !ok {
 		return "", "", ""
 	}

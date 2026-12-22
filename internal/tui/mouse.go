@@ -54,7 +54,8 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	// the question names one project or machine, and a wheel moving the
 	// highlight to another would leave the user answering about a row they
 	// are no longer looking at. A second click would be Enter, the answer.
-	if m.confirm != "" || m.dialog == dialogLink && m.link.removing != "" {
+	s, sh := m.screen, m.shape()
+	if m.confirm != "" || sh.still {
 		return m, nil
 	}
 	mouse := msg.Mouse()
@@ -82,49 +83,16 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			m.press.copy = m.copyAt[m.over.index].text
 		}
 	}
-	// The help screen, a log line read in full and the pause and shutdown
-	// confirms, their plan under the choices on a terminal with no pane, have
-	// more lines than a short terminal holds, and no list rows: the wheel
-	// scrolls them, and a click does nothing there. So does a step of the new-project
-	// screen with no rows. The filter screen's clicks choose a value, open a
-	// key or press a button (clickAction).
-	// The config screen's wheel scrolls its body past the cursor, which
-	// stays: the problems over its first row are read so on a short
-	// terminal. The next key or click brings the cursor's row back.
-	if m.dialog == dialogConfig && (mouse.Button == tea.MouseWheelUp || mouse.Button == tea.MouseWheelDown) {
-		m.config.reading = true
-		if mouse.Button == tea.MouseWheelUp {
-			m.body.ScrollUp(1)
-		} else {
-			m.body.ScrollDown(1)
-		}
-		return m, nil
+	turned := 0
+	switch mouse.Button {
+	case tea.MouseWheelUp:
+		turned = -1
+	case tea.MouseWheelDown:
+		turned = 1
 	}
-	// The filter screen's wheel scrolls its values, and its keys stay.
-	if m.dialog == dialogFilter {
-		rows := len(m.fscreen.rows(m.tagEntries()))
-		switch mouse.Button {
-		case tea.MouseWheelUp:
-			m.fscreen.scroll(-1, rows)
-		case tea.MouseWheelDown:
-			m.fscreen.scroll(1, rows)
-		}
-		return m, nil
-	}
-	if m.dialog == dialogHelp || m.dialog == dialogPause || m.dialog == dialogShutdown || m.dialog == dialogLogs && m.logs.reading || m.dialog == dialogNew && !m.create.choosing() {
-		if m.dialog == dialogShutdown {
-			m.shut.reading = true
-		}
-		switch mouse.Button {
-		case tea.MouseWheelUp:
-			m.body.ScrollUp(1)
-		case tea.MouseWheelDown:
-			m.body.ScrollDown(1)
-		}
-		return m, nil
-	}
-	if !m.hasRows() {
-		return m, nil
+	// A screen of text says itself what the wheel and a press do there.
+	if s != nil && sh.list == nil {
+		return m.point(pointing{wheel: turned})
 	}
 	if mouse.Button == tea.MouseLeft && m.over.kind != hoverRow && m.over.kind != hoverNone {
 		return m, nil
@@ -146,47 +114,52 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		m.detail, _ = m.detail.Update(msg)
 		return m, nil
 	}
-	switch mouse.Button {
-	case tea.MouseWheelUp:
-		if m.scrolled() {
-			m.body.ScrollUp(1)
-		} else {
-			m.bodyList().CursorUp()
-		}
-	case tea.MouseWheelDown:
-		if m.scrolled() {
-			m.body.ScrollDown(1)
-		} else {
-			m.bodyList().CursorDown()
-		}
-	case tea.MouseLeft:
+	switch {
+	case turned != 0 && s != nil && len(sh.list.VisibleItems()) == 0:
+		return m.point(pointing{wheel: turned})
+	case turned != 0 && m.hint():
+		m.body.SetYOffset(m.body.YOffset() + turned)
+	case turned < 0:
+		m.bodyList().CursorUp()
+	case turned > 0:
+		m.bodyList().CursorDown()
+	case mouse.Button == tea.MouseLeft:
 		index, ok := m.rowAt(mouse.X, mouse.Y)
 		if !ok {
 			return m, nil
 		}
 		m.err = nil
-		if m.dialog == dialogNone {
+		if m.screen == nil {
 			m.toList()
 		}
 		m.bodyList().Select(index)
-		// A log line opens at one click: it runs nothing.
-		if m.dialog == dialogLogs {
-			m.logs.reading = true
-			m.body.SetYOffset(0)
-			return m, nil
-		}
-		last := m.last
-		m.last = click{index: index, row: clicked(m.bodyList().SelectedItem()), at: m.now()}
-		if last.index == index && last.row == m.last.row && m.last.at.Sub(last.at) < doubleClick {
-			m.last = click{}
-			// A second click on a screen's row is its Enter.
-			if m.dialog != dialogNone {
+		// A second click on a screen's row is its Enter, and so is one click
+		// where a row opens at one: opening it runs nothing.
+		if sh.opens || m.again(index, clicked(m.bodyList().SelectedItem())) {
+			if m.screen != nil {
 				return m.key(pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
 			}
 			return m.enter()
 		}
 	}
 	return m, nil
+}
+
+// point hands the screen in view what the pointer did over it.
+func (m Model) point(p pointing) (tea.Model, tea.Cmd) {
+	return m.take(m.screen.mouse(m.surface(), p))
+}
+
+// again records a click on a row and reports whether it is the second of a
+// double click on it.
+func (m *Model) again(index int, row any) bool {
+	last := m.last
+	m.last = click{index: index, row: row, at: m.now()}
+	if last.index != index || last.row != row || m.last.at.Sub(last.at) >= doubleClick {
+		return false
+	}
+	m.last = click{}
+	return true
 }
 
 // clickAction runs the button or pane target a click was released on, when
@@ -200,10 +173,13 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 	switch m.over.kind {
 	case hoverFooter:
 		return m.openLogs()
-	case hoverTagRow, hoverTagKey, hoverFilterButton:
-		return m.clickFilter(m.over)
-	case hoverSetting:
-		return m.clickSetting(m.over.index)
+	case hoverNone, hoverBar, hoverFilter:
+	default:
+		// All else over a screen of text is what its shape.at found.
+		if m.shape().at != nil {
+			twice := m.again(m.over.index, m.screen)
+			return m.point(pointing{over: m.over, twice: twice})
+		}
 	}
 	if !m.hasRows() {
 		return m, nil
@@ -265,42 +241,6 @@ func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m, nil
-}
-
-// clickSetting puts the cursor of the config or the project screen on a
-// row, and a second click on the same row runs it as Enter does.
-func (m Model) clickSetting(row int) (tea.Model, tea.Cmd) {
-	m.err = nil
-	if m.dialog == dialogConfig {
-		m.config.row, m.config.reading = row, false
-	} else {
-		m.proj.row = row
-	}
-	last := m.last
-	m.last = click{index: row, row: m.dialog, at: m.now()}
-	if last.index != row || last.row != m.last.row || m.last.at.Sub(last.at) >= doubleClick {
-		return m, nil
-	}
-	m.last = click{}
-	return m.key(pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
-}
-
-// settingAt is the row of the config or the project screen drawn on a body
-// line, if one is and it takes a click.
-func (m Model) settingAt(line int) (int, bool) {
-	if m.dialog == dialogConfig {
-		return m.config.rowAt(line)
-	}
-	return m.proj.rowAt(line)
-}
-
-// hoveredSetting is the row of the config or the project screen under the
-// pointer, -1 for none.
-func (m Model) hoveredSetting() int {
-	if m.over.kind != hoverSetting {
-		return -1
-	}
-	return m.over.index
 }
 
 // paneClick is the last click on a pane row, for telling a double click: the

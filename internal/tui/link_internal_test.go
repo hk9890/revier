@@ -125,7 +125,7 @@ func TestTheLinkScreenWalksItsStepsWithNoRootModel(t *testing.T) {
 	if _, err := s.open(sf.core); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.count(th); s.step != linkHosts || got == "" {
+	if got := s.count(); s.step != linkHosts || got == "" {
 		t.Fatalf("step = %v, count = %q, want the machines counted", s.step, got)
 	}
 
@@ -144,10 +144,11 @@ func TestTheLinkScreenWalksItsStepsWithNoRootModel(t *testing.T) {
 		t.Fatalf("step = %v, err = %v, want the step that names the link", s.step, res.err)
 	}
 	res, _ := s.key(sf, enter)
-	if res.err != nil || res.linked == nil {
+	link, ok := res.then.(linked)
+	if res.err != nil || !ok {
 		t.Fatalf("result = %+v, want the link written", res)
 	}
-	if got := res.linked.project.Name; got != "rs-buildbox-alpha" {
+	if got := link.project.Name; got != "rs-buildbox-alpha" {
 		t.Errorf("link = %q, want the offered name", got)
 	}
 	if _, err := os.Stat(config.ProjectFile(root, "rs-buildbox-alpha")); err != nil {
@@ -157,7 +158,7 @@ func TestTheLinkScreenWalksItsStepsWithNoRootModel(t *testing.T) {
 	if _, err := s.open(sf.core); err != nil {
 		t.Fatal(err)
 	}
-	if res, _ := s.key(sf, esc); !res.closed {
+	if res, _ := s.key(sf, esc); res.then != (goes{}) {
 		t.Errorf("result = %+v, want Esc on the machines to close the dialog", res)
 	}
 }

@@ -41,6 +41,14 @@ func (h hovered) is(k hoverKind, index int) bool {
 	return h.kind == k && h.index == index
 }
 
+// at is the index of what the pointer is on where that is of kind k, else -1.
+func (h hovered) at(k hoverKind) int {
+	if h.kind != k {
+		return -1
+	}
+	return h.index
+}
+
 // hoverAt is what a terminal cell is over. The bar is asked first: it is the
 // one thing above the rows, and a button is small.
 func (m Model) hoverAt(x, y int) hovered {
@@ -53,24 +61,16 @@ func (m Model) hoverAt(x, y int) hovered {
 	if m.overFilterButton(x, y) {
 		return hovered{kind: hoverFilter}
 	}
-	if m.dialog == dialogFilter {
+	if at := m.shape().at; at != nil {
 		if line, ok := m.bodyLine(y); ok {
 			_, mc := m.margins()
-			return m.fscreen.filterAt(x-mc, line)
-		}
-		return hovered{}
-	}
-	if m.dialog == dialogConfig || m.dialog == dialogProject {
-		if line, ok := m.bodyLine(y); ok {
-			if i, ok := m.settingAt(line + m.body.YOffset()); ok {
-				return hovered{kind: hoverSetting, index: i}
-			}
+			return at(x-mc, line+m.body.YOffset())
 		}
 		return hovered{}
 	}
 	// The project query is over the list's column, or, where the pane stands
 	// in the list's place, over the whole width the pane then covers.
-	if mr, _ := m.margins(); m.dialog == dialogNone && y == mr+queryRow && (m.paneWidth() == 0 || !m.overPane(x)) {
+	if mr, _ := m.margins(); m.screen == nil && y == mr+queryRow && (m.paneWidth() == 0 || !m.overPane(x)) {
 		return hovered{kind: hoverField, index: int(focusList)}
 	}
 	if m.overPane(x) {
@@ -104,13 +104,13 @@ func (m Model) paneAt(x, y int) hovered {
 	line, ok := m.paneLine(y)
 	v, selected := m.selected()
 	// The agent list's pane holds no row: its buttons alone are clicked.
-	if m.dialog == dialogNone && m.agents.shown && ok {
+	if m.screen == nil && m.agents.shown && ok {
 		if line == m.actionsAt {
 			return m.actionAt(x)
 		}
 		return m.copyButtonAt(x, line)
 	}
-	if m.dialog != dialogNone || m.agents.shown || !ok || !selected {
+	if m.screen != nil || m.agents.shown || !ok || !selected {
 		return hovered{}
 	}
 	line += m.detail.YOffset()
@@ -148,7 +148,7 @@ func (m Model) paneAt(x, y int) hovered {
 // footerAt reports whether a terminal cell is on the footer's error. On the
 // logs screen the error opens nothing: the screen is up.
 func (m Model) footerAt(x, y int) bool {
-	if _, err := m.footerErr(); err == nil || m.dialog == dialogLogs {
+	if _, err := m.footerErr(); err == nil || m.screen == m.logs {
 		return false
 	}
 	mr, mc := m.margins()

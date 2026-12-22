@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/theme"
 )
 
 // The pause confirm shows what a pause would do to each agent of its scope,
@@ -36,7 +37,7 @@ type pauseScreen struct {
 	row    int
 	asking bool
 	quits  bool // the user quit while it asks: the surface goes once it has ended
-	back   dialog
+	back   screen
 }
 
 // pausedMsg is a pause's answer.
@@ -70,11 +71,6 @@ func (m Model) pauseHere() (tea.Model, tea.Cmd) {
 	return m.openPause(core.PauseScope{Project: v.Project.Name})
 }
 
-// pauseAll is alt+p on the sessions screen: every agent of this machine.
-func (m Model) pauseAll() (tea.Model, tea.Cmd) {
-	return m.openPause(core.PauseScope{})
-}
-
 // agentPause is the scope of one agent row.
 func agentPause(it agentItem) core.PauseScope {
 	return core.PauseScopeOf(it.project.Name, it.agent)
@@ -84,33 +80,30 @@ func agentPause(it agentItem) core.PauseScope {
 // types nothing.
 func (m Model) openPause(s core.PauseScope) (tea.Model, tea.Cmd) {
 	m.err = nil
-	m.pause = pauseScreen{scope: s, back: m.dialog}
-	m.planPause()
-	if !m.pauseOffered() {
-		m.pause.row = pauseCancelRow
-	}
-	m.dialog = dialogPause
+	*m.pause = pauseScreen{scope: s, back: m.screen}
+	m.pause.plan(m.surface())
+	m.screen = m.pause
 	m.body.SetYOffset(0)
 	return m, nil
 }
 
-// planPause draws the plan again from the last survey of this machine. Before
+// plan draws the plan again from the last survey of this machine. Before
 // the first one there is no plan to draw. A plan that asks no agent moves the
 // cursor to Cancel, so a quick Enter offers no pause that does nothing.
-func (m *Model) planPause() {
-	if m.surveyed && !m.pause.asking {
-		m.pause.rows = m.core.PausePlan(m.local, m.pause.scope)
-		if !m.pauseOffered() {
-			m.pause.row = pauseCancelRow
+func (p *pauseScreen) plan(sf surface) {
+	if sf.settled.Surveyed && !p.asking {
+		p.rows = sf.core.PausePlan(sf.local, p.scope)
+		if !p.offered(sf) {
+			p.row = pauseCancelRow
 		}
 	}
 }
 
-// pauseOffered reports whether the confirm offers its pause: before the
-// first survey nothing is known, and after it only a plan that asks an agent
-// offers one.
-func (m Model) pauseOffered() bool {
-	return !m.surveyed || pauseAsks(m.pause.rows) > 0
+// offered reports whether the confirm offers its pause: before the first
+// survey nothing is known, and after it only a plan that asks an agent offers
+// one.
+func (p *pauseScreen) offered(sf surface) bool {
+	return !sf.settled.Surveyed || pauseAsks(p.rows) > 0
 }
 
 // quitPause is a quit while the pause runs. It waits for the pause: the surface's
@@ -124,49 +117,49 @@ func (m Model) quitPause() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// pauseKeyPress is every press on the confirm. While the pause runs none is
-// taken but a quit (quitPause). The page keys scroll a
-// body longer than the screen, as the plan under the choices is on a terminal
-// with no pane.
-func (m Model) pauseKeyPress(msg keyPress) (tea.Model, tea.Cmd) {
-	p := &m.pause
+// key is every press on the confirm. While the pause runs none is taken but a
+// quit, which the root holds back (quitPause). The page keys scroll a body
+// longer than the screen, as the plan under the choices is on a terminal with
+// no pane.
+func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	switch {
-	case key.Matches(msg, m.keys.Quit):
-		return m, tea.Quit
+	case key.Matches(msg, sf.keys.Quit):
+		return res, tea.Quit
 	case p.asking:
-	case key.Matches(msg, m.keys.Back):
-		m.dialog = p.back
-	case key.Matches(msg, m.keys.Up) && m.pauseOffered():
+	case key.Matches(msg, sf.keys.Back):
+		res.then = goes{to: p.back}
+	case key.Matches(msg, sf.keys.Up) && p.offered(sf):
 		p.row = max(p.row-1, 0)
-	case key.Matches(msg, m.keys.Down):
+	case key.Matches(msg, sf.keys.Down):
 		p.row = min(p.row+1, pauseCancelRow)
-	case key.Matches(msg, m.keys.Enter):
-		return m.pauseEnter()
+	case key.Matches(msg, sf.keys.Enter):
+		return p.enter(sf)
 	default:
-		m.scrollBody(msg)
+		res.scroll, _ = sf.keys.move(msg, func(int) int { return sf.page })
 	}
-	return m, nil
+	return res, nil
 }
 
-// pauseEnter takes the row under the cursor: Cancel goes back, and the pause
-// types the stop message into each agent the plan asks. A plan that asks
-// none types nothing and says so.
-func (m Model) pauseEnter() (tea.Model, tea.Cmd) {
-	p := &m.pause
+// enter takes the row under the cursor: Cancel goes back, and the pause types
+// the stop message into each agent the plan asks. A plan that asks none types
+// nothing and says so.
+func (p *pauseScreen) enter(sf surface) (outcome, tea.Cmd) {
+	res := outcome{err: sf.err}
 	switch {
 	case p.row == pauseCancelRow:
-		m.dialog = p.back
-		return m, nil
-	case !m.surveyed:
-		return m, nil
+		res.then = goes{to: p.back}
+		return res, nil
+	case !sf.settled.Surveyed:
+		return res, nil
 	case pauseAsks(p.rows) == 0:
-		m.said, m.dialog = "no agent to ask", p.back
-		return m, nil
+		res.then = goes{to: p.back, said: "no agent to ask"}
+		return res, nil
 	}
 	p.asking = true
-	ctx, cancel := context.WithTimeout(m.life, pauseWait)
-	c, r, s := m.core, m.local, p.scope
-	return m, func() tea.Msg {
+	ctx, cancel := context.WithTimeout(sf.life, pauseWait)
+	c, r, s := sf.core, sf.local, p.scope
+	return res, func() tea.Msg {
 		defer cancel()
 		return pausedMsg{rows: c.Pause(ctx, r, s)}
 	}
@@ -180,7 +173,7 @@ func (m Model) pausedAnswer(msg pausedMsg) (tea.Model, tea.Cmd) {
 	if m.pause.quits {
 		return m, tea.Quit
 	}
-	if m.under() == dialogPause {
+	if m.under() == m.pause {
 		m.setUnder(m.pause.back)
 	}
 	asked := 0
@@ -228,32 +221,48 @@ func pauseWhat(s core.PauseScope) string {
 	return "every agent"
 }
 
-// pauseQuestion is the subtitle.
-func (m Model) pauseQuestion() string {
-	return "Pause " + pauseWhat(m.pause.scope) + "?"
+// shape is a text with the plan in the pane.
+func (p *pauseScreen) shape() shape {
+	return shape{pane: p.detail}
 }
 
-// pauseSummary is the line over the choices: how many agents the pause asks,
+func (p *pauseScreen) header(sf surface) header {
+	return header{title: "Pause", subtitle: " " + sf.theme.Meta.Render("Pause "+pauseWhat(p.scope)+"?")}
+}
+
+// body is the choices. With no pane, the plan under them can be longer than
+// the body, and scrolls as the help does: a survey arriving under the reader
+// must not move it.
+func (p *pauseScreen) body(sf surface) bodyText {
+	return bodyText{text: p.choices(sf), offset: sf.offset}
+}
+
+// mouse is the wheel, which scrolls the body.
+func (p *pauseScreen) mouse(sf surface, at pointing) (outcome, tea.Cmd) {
+	return outcome{err: sf.err, scroll: at.wheel}, nil
+}
+
+// summary is the line over the choices: how many agents the pause asks,
 // and how many the person stops.
-func (m Model) pauseSummary() string {
+func (p *pauseScreen) summary(sf surface) string {
 	switch {
-	case m.pause.asking:
-		text := fmt.Sprintf("asking %s to stop", core.Count(pauseAsks(m.pause.rows), "agent"))
-		if m.pause.quits {
+	case p.asking:
+		text := fmt.Sprintf("asking %s to stop", core.Count(pauseAsks(p.rows), "agent"))
+		if p.quits {
 			text += ", then quitting; ctrl+c quits now"
 		}
 		return text
-	case !m.surveyed:
+	case !sf.settled.Surveyed:
 		return "surveying"
 	}
 	skips := 0
-	for _, r := range m.pause.rows {
+	for _, r := range p.rows {
 		if r.Verb == core.PauseSkip {
 			skips++
 		}
 	}
 	text := "nothing to ask"
-	if n := pauseAsks(m.pause.rows); n > 0 {
+	if n := pauseAsks(p.rows); n > 0 {
 		text = fmt.Sprintf("asks %d", n)
 	}
 	if skips > 0 {
@@ -262,57 +271,56 @@ func (m Model) pauseSummary() string {
 	return text
 }
 
-// pauseScreenRows is the body: the summary, and the choices under it. A
-// pause that asks no agent is drawn dim, and the cursor cannot reach it. With
-// no pane beside the list, the plan and the message the pane would show go
-// under them.
-func (m Model) pauseScreenRows() string {
-	th, w := *m.theme, m.listWidth()
-	out := sayIn(th.Meta, m.pauseSummary(), w)
-	if m.pause.asking {
+// choices is the body: the summary, and the choices under it. A pause that
+// asks no agent is drawn dim, and the cursor cannot reach it. With no pane
+// beside the list, the plan and the message the pane would show go under
+// them.
+func (p *pauseScreen) choices(sf surface) string {
+	th, w := sf.theme, sf.list
+	out := sayIn(th.Meta, p.summary(sf), w)
+	if p.asking {
 		return out
 	}
 	off := -1
-	if !m.pauseOffered() {
+	if !p.offered(sf) {
 		off = 0
 	}
-	out += "\n" + offChoiceRows(th, []string{"Pause " + pauseWhat(m.pause.scope), "Cancel"}, m.pause.row, off, w)
-	if m.paneCols() == 0 {
-		out += "\n\n" + m.pausePlanRows(w) + "\n" + sayIn(th.Meta, core.StopPrompt, w)
+	out += "\n" + offChoiceRows(th, []string{"Pause " + pauseWhat(p.scope), "Cancel"}, p.row, off, w)
+	if sf.pane <= 0 {
+		out += "\n\n" + p.planRows(sf) + "\n" + sayIn(th.Meta, core.StopPrompt, w)
 	}
 	return out
 }
 
-// pauseDetail is the pane: the plan, a block per project, then the message
+// detail is the pane: the plan, a block per project, then the message
 // the pause types.
-func (m Model) pauseDetail() string {
-	th := *m.theme
-	w := m.paneCols() - paneChrome
+func (p *pauseScreen) detail(sf surface) string {
+	th, w := sf.theme, sf.pane
 	var b strings.Builder
 	b.WriteString(paneHeading(th, "Pause plan", w))
 	tail := heading(th, "Message", w) + hang("", core.StopPrompt, w, th.Meta) + "\n"
-	if len(m.pause.rows) == 0 {
-		b.WriteString(hang("", m.pauseNone(), w, th.Meta) + "\n")
+	if len(p.rows) == 0 {
+		b.WriteString(hang("", p.none(sf), w, th.Meta) + "\n")
 		return b.String() + tail
 	}
-	room := m.detail.Height() - lineCount(b.String()) - lineCount(tail)
-	b.WriteString(fitPlan(th, m.pauseBlocks(w), room, w, false))
+	room := sf.rows - lineCount(b.String()) - lineCount(tail)
+	b.WriteString(fitPlan(th, p.blocks(th, w), room, w, false))
 	return b.String() + tail
 }
 
-// pausePlanRows is the plan with no room to fold it in: every block whole.
-func (m Model) pausePlanRows(w int) string {
-	if len(m.pause.rows) == 0 {
-		return sayIn(m.theme.Meta, m.pauseNone(), w)
+// planRows is the plan with no room to fold it in: every block whole.
+func (p *pauseScreen) planRows(sf surface) string {
+	if len(p.rows) == 0 {
+		return sayIn(sf.theme.Meta, p.none(sf), sf.list)
 	}
-	return fitPlan(*m.theme, m.pauseBlocks(w), 0, w, false)
+	return fitPlan(sf.theme, p.blocks(sf.theme, sf.list), 0, sf.list, false)
 }
 
-// pauseNone says why a plan holds no agent.
-func (m Model) pauseNone() string {
-	s := m.pause.scope
+// none says why a plan holds no agent.
+func (p *pauseScreen) none(sf surface) string {
+	s := p.scope
 	switch {
-	case !m.surveyed:
+	case !sf.settled.Surveyed:
 		return "surveying"
 	case s.OneAgent():
 		return "the last survey of this machine found no such agent: an agent of a linked machine is paused where it runs, or by hand"
@@ -322,12 +330,11 @@ func (m Model) pauseNone() string {
 	return "no agent runs on this machine"
 }
 
-// pauseBlocks is the plan a block per project: ask, skip with its reason on
+// blocks is the plan a block per project: ask, skip with its reason on
 // the line under it, or leave, each with the agent's state.
-func (m Model) pauseBlocks(w int) []planBlock {
-	th := *m.theme
+func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
 	blocks := newStepBlocks(th, w)
-	for _, r := range m.pause.rows {
+	for _, r := range p.rows {
 		name := agentName(r)
 		state := statusStyle(th, r.Status).Render(statusLabel(th, r.Status))
 		var op, rows string
@@ -365,28 +372,28 @@ func agentWhere(r core.PauseRow) string {
 	return string(r.Project)
 }
 
-// pauseHelp is the confirm's footer. While the pause runs only a quit is
+// help is the confirm's footer. While the pause runs only a quit is
 // taken. The page keys are offered only while the body is longer than the
 // screen.
-func (m Model) pauseHelp() []key.Binding {
-	if m.pause.asking {
-		return []key.Binding{m.keys.Quit}
+func (p *pauseScreen) help(sf surface) []key.Binding {
+	if p.asking {
+		return []key.Binding{sf.keys.Quit}
 	}
 	enter := "pause"
-	if m.pause.row == pauseCancelRow {
+	if p.row == pauseCancelRow {
 		enter = "back"
 	}
 	// A plan that asks no agent locks the cursor on Cancel: there is
 	// nothing to choose.
 	var keys []key.Binding
-	if m.pauseOffered() {
+	if p.offered(sf) {
 		keys = append(keys, helpKey("↑↓", "choose"))
 	}
 	keys = append(keys, helpKey("enter", enter))
-	if m.bodyScrolls() {
+	if sf.scrolls {
 		keys = append(keys, helpKey("pgup/pgdown", "scroll"))
 	}
-	return append(keys, helpKey("esc", "back"), m.keys.Quit)
+	return append(keys, helpKey("esc", "back"), sf.keys.Quit)
 }
 
 // agentPauseAsksNothing reports whether the agent row's pause would ask the

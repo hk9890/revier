@@ -188,7 +188,7 @@ func (m Model) edit(msg keyPress) (Model, tea.Cmd) {
 // longer line wraps in the wide pane and moves every row under it off the
 // line a click finds it on.
 func (m Model) fieldView(in textinput.Model, f focus) string {
-	if m.focus == f && m.dialog == dialogNone {
+	if m.focus == f && m.screen == nil {
 		return inputView(in)
 	}
 	text := in.Value()

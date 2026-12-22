@@ -219,15 +219,15 @@ func targetIndex(targets []revier.Target, t revier.Target) int {
 // saveTarget writes the form's target, and hands back the shared targets and
 // the projects loaded again with it. A target changed that left config.toml
 // is not written, and the form stays.
-func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) configResult {
+func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 	i, ok := cs.tform.sharedAt(sf.targets)
 	if !ok {
-		return configResult{err: fmt.Errorf("target %q is no longer in config.toml as the form read it; Esc and open it again", cs.tform.base.Name)}
+		return outcome{err: fmt.Errorf("target %q is no longer in config.toml as the form read it; Esc and open it again", cs.tform.base.Name)}
 	}
 	t := edit.Target
 	for j, other := range sf.targets {
 		if j != i && other.Name == t.Name {
-			return configResult{err: fmt.Errorf("a shared target named %q exists already", t.Name)}
+			return outcome{err: fmt.Errorf("a shared target named %q exists already", t.Name)}
 		}
 	}
 	var written config.TargetsWritten
@@ -240,11 +240,11 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) configRes
 		return err
 	})
 	if err != nil {
-		return configResult{err: err}
+		return outcome{err: err}
 	}
 	cs.tform = targetForm{}
 	cs.row = int(configRows) + i
-	return configResult{targets: &written}
+	return outcome{then: configWritten{targets: &written}}
 }
 
 // dropTarget takes the key that answers the delete question for a shared
@@ -252,8 +252,8 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) configRes
 // refused and named; ctrl+c quits before it gets here. A target that left
 // config.toml, or changed, while the question waited is not deleted, nor is
 // the one now in its place.
-func (cs *configScreen) dropTarget(sf surface, msg keyPress) configResult {
-	res := configResult{err: sf.err}
+func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
+	res := outcome{err: sf.err}
 	t := *cs.drop.target
 	cs.drop = dropQuestion{}
 	if msg.String() != "y" {
@@ -273,7 +273,7 @@ func (cs *configScreen) dropTarget(sf surface, msg keyPress) configResult {
 		res.err = err
 		return res
 	}
-	res.targets = &written
+	res.then = configWritten{targets: &written}
 	return res
 }
 

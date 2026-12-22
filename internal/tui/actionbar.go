@@ -58,24 +58,29 @@ const barLine = 0
 const barSeparator = "·"
 
 // buttons are the bar's buttons on the screen in view: the surface's, or the
-// sessions or remote screen's own. Every other screen has none.
+// screen's own, which most screens have none of.
 func (m Model) buttons() []barAction {
 	switch {
 	case m.confirm != "":
 		return nil
-	case m.dialog == dialogNone:
+	case m.screen == nil:
 		// The switch to the other list leads: it is the one button about
 		// what the surface shows, and its label changes with it.
 		return append([]barAction{m.switchButton()}, barActions...)
-	case m.dialog == dialogSessions && !m.sessions.naming:
-		return sessionActions
-	case m.dialog == dialogLink && m.link.hasBar() && len(m.link.hosts.Items()) == 0:
-		// No machine to remove: "new" alone.
-		return remoteActions[:1]
-	case m.dialog == dialogLink && m.link.hasBar():
-		return remoteActions
 	}
-	return nil
+	return screenBar(m.header().buttons)
+}
+
+// screenBar is a screen's own buttons as the bar runs them: a click on one is
+// the press of its key.
+func screenBar(buttons []paneButton) []barAction {
+	out := make([]barAction, len(buttons))
+	for i, b := range buttons {
+		out[i] = barAction{label: b.label, key: b.press.String(), run: func(m Model) (tea.Model, tea.Cmd) {
+			return m.key(pressedKey(b.press))
+		}}
+	}
+	return out
 }
 
 // barLead is what stands on the bar before the buttons: the name of the
@@ -83,11 +88,8 @@ func (m Model) buttons() []barAction {
 // shares (barModifier).
 func (m Model) barLead() string {
 	lead := ""
-	switch {
-	case m.dialog == dialogSessions && !m.sessions.naming:
-		lead = " " + m.theme.Header.Render("Sessions") + "  "
-	case m.dialog == dialogLink && m.link.hasBar():
-		lead = " " + m.theme.Header.Render("Remote machines") + "  "
+	if h := m.header(); len(h.buttons) > 0 {
+		lead = " " + m.theme.Header.Render(h.title) + "  "
 	}
 	if modifier := m.barModifier(); modifier != "" {
 		if lead == "" {
@@ -192,7 +194,7 @@ func barText(a barAction, modifier string) (label, key string) {
 // stands whole. A screen's own bar keeps its keys whole: it has few buttons
 // and a name in front of them.
 func (m Model) barModifier() string {
-	if m.dialog != dialogNone {
+	if m.screen != nil {
 		return ""
 	}
 	buttons := m.buttons()

@@ -49,7 +49,7 @@ func TestTheLogsScreenReadsALineWithNoRootModel(t *testing.T) {
 		t.Fatalf("cursor on %q, want the newest line of this process at the error's time", it.line.Msg)
 	}
 
-	if res, _ := sc.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})); res.closed || !sc.reading {
+	if res, _ := sc.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})); res.then != nil || !sc.reading {
 		t.Fatal("enter did not show the line")
 	}
 	full := sc.full(sf)
@@ -57,10 +57,10 @@ func TestTheLogsScreenReadsALineWithNoRootModel(t *testing.T) {
 		t.Errorf("the line in full = %q, want its err as text", full)
 	}
 	esc := pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})
-	if res, _ := sc.key(sf, esc); res.closed || sc.reading {
-		t.Errorf("esc on the line: closed %v, reading %v; want the lines", res.closed, sc.reading)
+	if res, _ := sc.key(sf, esc); res.then != nil || sc.reading {
+		t.Errorf("esc on the line: asked %v, reading %v; want the lines", res.then, sc.reading)
 	}
-	if res, _ := sc.key(sf, esc); !res.closed {
+	if res, _ := sc.key(sf, esc); res.then != (logsClosed{}) {
 		t.Error("esc on the lines did not close the screen")
 	}
 }

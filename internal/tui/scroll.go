@@ -25,113 +25,33 @@ func (m *Model) syncBody() {
 	m.body.SetHeight(h)
 	m.bodyMore = false
 	// A screen with no list rows draws its own text in the body.
-	switch m.dialog {
-	case dialogNew:
-		text, at := m.create.screen(m.surface())
-		m.body.SetContent(text)
-		if at >= 0 {
-			m.body.SetYOffset(0)
-			m.follow(at, 1)
-		}
-		return
-	case dialogLink:
-		if m.link.list() == nil {
-			m.body.SetContent(m.link.nameScreen(m.surface()))
-			m.body.SetYOffset(0)
+	if s := m.screen; s != nil {
+		body := s.body(m.surface())
+		if rows := s.shape().list; rows == nil || len(rows.VisibleItems()) == 0 {
+			m.body.SetContent(body.text)
+			m.body.SetYOffset(body.offset)
+			if body.more {
+				m.markMore()
+			}
 			return
 		}
-	case dialogSessions:
-		if m.sessions.naming {
-			m.body.SetContent(m.sessions.nameScreen(m.surface()))
-			m.body.SetYOffset(0)
-			return
-		}
-	case dialogShutdown:
-		// With no pane, the plan under its choices can be longer than the
-		// body. The offset is the reader's once a wheel or a page key moved
-		// it, as on the pause confirm; until then the cursor's row is in view,
-		// with a line under it for the mark.
-		offset := m.body.YOffset()
-		text, at := m.shutdownScreen()
-		m.body.SetContent(text)
-		if !m.shut.reading {
-			offset = max(at+2-h, 0)
-		}
-		m.body.SetYOffset(offset)
-		m.markMore()
-		return
-	case dialogResume:
-		m.body.SetContent(m.resumeScreenRows())
-		m.body.SetYOffset(0)
-		return
-	case dialogPause:
-		// With no pane, the plan under its choices can be longer than the
-		// body, and scrolls as the help does: a survey arriving under the
-		// reader must not move it.
-		offset := m.body.YOffset()
-		m.body.SetContent(m.pauseScreenRows())
-		m.body.SetYOffset(offset)
-		return
-	case dialogRestore:
-		m.body.SetContent(m.restoreScreenRows())
-		m.body.SetYOffset(0)
-		return
-	case dialogConfig:
-		m.body.SetWidth(m.listWidth())
-		text, top, at := m.config.screen(m.surface(), m.hoveredSetting())
-		m.body.SetContent(text)
-		m.scrollConfig(top, at)
-		return
-	case dialogProject:
-		m.body.SetWidth(m.listWidth())
-		text, at := m.proj.screen(m.surface(), m.hoveredSetting())
-		m.body.SetContent(text)
-		m.follow(at, 1)
-		return
-	case dialogFilter:
-		// The screen fits its body: the value column scrolls inside it, so
-		// the keys beside it stay.
-		m.body.SetContent(m.filterBody(m.listWidth(), h))
-		m.body.SetYOffset(0)
-		return
-	}
-	// The help screen and a log line read in full scroll themselves: the
-	// offset is the reader's, and a survey arriving under it must not move
-	// it.
-	if m.dialog == dialogHelp || m.dialog == dialogLogs && m.logs.reading {
-		// Neither has a pane beside it, so each is wider than the list it
-		// stands over.
-		m.body.SetWidth(m.listWidth())
-		offset := m.body.YOffset()
-		if m.dialog == dialogHelp {
-			m.body.SetContent(m.helpScreen())
-		} else {
-			m.body.SetContent(m.logs.full(m.surface()))
-		}
-		m.body.SetYOffset(offset)
-		return
 	}
 	// The delegate renders the rows and is handed nothing but the row, so
 	// the hovered one is set on it before the list draws.
-	row := -1
-	if m.over.kind == hoverRow {
-		row = m.over.index
-	}
+	row := m.over.at(hoverRow)
 	// The project column is measured against the width the rows are drawn
 	// in, so each table has it before it is measured. The body takes it
 	// back too from a screen with no pane, which was wider.
 	m.body.SetWidth(m.listWidth())
 	m.plist.SetWidth(m.listWidth())
-	m.link.remote.SetWidth(m.listWidth())
 	m.plist.SetDelegate(projectDelegate{theme: m.spun(), hover: row, rest: m.focus != focusList}.measured(m.plist))
-	m.link.light(m.spun(), row)
 	m.agents.list.SetDelegate(agentDelegate{theme: m.spun(), hover: row})
 	l, itemHeight := m.bodyList(), m.itemHeight()
 
 	n := len(l.VisibleItems())
 	if n < 1 {
 		m.body.SetContent(m.empty())
-		if !m.scrolled() {
+		if !m.hint() {
 			m.body.SetYOffset(0)
 			return
 		}
@@ -179,17 +99,12 @@ func (m *Model) syncBody() {
 	m.follow(top, itemHeight)
 }
 
-// bodyList is the list the body scrolls: the rows of the remote, sessions
-// or logs screen while it is up, and otherwise the list the surface shows, the projects or the agents.
+// bodyList is the list the body scrolls: the rows of the screen in view, and
+// otherwise the list the surface shows, the projects or the agents.
 // It is a pointer because the cursor moves on it.
 func (m *Model) bodyList() *list.Model {
-	switch m.dialog {
-	case dialogLink:
-		return m.link.list()
-	case dialogSessions:
-		return &m.sessions.list
-	case dialogLogs:
-		return &m.logs.list
+	if rows := m.shape().list; rows != nil {
+		return rows
 	}
 	if m.agents.shown {
 		return &m.agents.list
@@ -197,11 +112,11 @@ func (m *Model) bodyList() *list.Model {
 	return &m.plist
 }
 
-// itemHeight is how many lines one row of the list takes.
+// itemHeight is how many lines one row of the body takes: one in a screen of
+// text.
 func (m Model) itemHeight() int {
-	switch {
-	case m.dialog == dialogSessions, m.dialog == dialogLogs, m.dialog == dialogLink && m.link.oneLine():
-		return 1 // a host is one line, a session one line of counts, a log line one line
+	if m.screen != nil {
+		return max(m.shape().height, 1)
 	}
 	return projectDelegate{}.Height()
 }

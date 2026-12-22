@@ -23,7 +23,7 @@ import (
 func shutdownOver(t *testing.T, s shutdown, w, h int) Model {
 	t.Helper()
 	m := onTerminal(t, nil, t.TempDir(), w, h)
-	m.dialog, m.shut = dialogShutdown, s
+	m.screen, *m.shut = m.shut, s
 	return m
 }
 
@@ -40,7 +40,7 @@ func TestAStepNotClosedYetDrawsNoCheck(t *testing.T) {
 		walk: walk{closed: core.Closed{{CloseStep: homeStep}}, last: core.Progress{Phase: core.PhaseClose, Label: "editor"}},
 	}, 120, 40)
 	g := m.theme.Glyphs
-	p := ansi.Strip(m.shutdownDetail())
+	p := ansi.Strip(m.shut.detail(m.surface()))
 	if strings.Contains(p, g.Keep) || strings.Contains(p, g.Start) {
 		t.Errorf("pane = %q, want no step marked done or started while it runs", p)
 	}
@@ -49,7 +49,7 @@ func TestAStepNotClosedYetDrawsNoCheck(t *testing.T) {
 	}
 
 	m.shut.running, m.shut.step, m.shut.closed = false, shutDone, core.Closed{{CloseStep: homeStep}}
-	done := m.shutdownDetail()
+	done := m.shut.detail(m.surface())
 	if !strings.Contains(done, m.theme.Running.Render(g.Keep+" closed")) {
 		t.Errorf("pane = %q, want the step closed drawn with the check", done)
 	}
@@ -61,7 +61,7 @@ func TestAStepNotClosedYetDrawsNoCheck(t *testing.T) {
 func TestAPlannedCloseIsNotMarkedAsASkip(t *testing.T) {
 	m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, plan: []core.CloseStep{homeStep}}, 120, 40)
 	g := m.theme.Glyphs
-	p := ansi.Strip(m.shutdownDetail())
+	p := ansi.Strip(m.shut.detail(m.surface()))
 	if !strings.Contains(p, g.Close+" close") || strings.Contains(p, g.Skip) {
 		t.Errorf("pane = %q, want the close marked %q and no skip mark %q", p, g.Close, g.Skip)
 	}
@@ -102,14 +102,16 @@ func TestAShutdownCancelledWhileWaitingSaysSo(t *testing.T) {
 // cancel, rather than a bare count of steps still open.
 func TestADelCancelledWhileWaitingNamesItAndTheCancel(t *testing.T) {
 	m := onTerminal(t, nil, t.TempDir(), 120, 40)
-	m.shut = shutdown{step: shutConfirm, running: true, one: true, project: "demo", plan: []core.CloseStep{homeStep},
+	closing := shutdown{step: shutConfirm, running: true, one: true, project: "demo", plan: []core.CloseStep{homeStep},
 		walk: walk{cancelled: true}}
+	*m.shut = closing
 	next, _ := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
 	if err := next.(Model).err; err == nil || err.Error() != "demo: close cancelled while waiting; the next survey shows what closed" {
 		t.Errorf("err = %v, want the project and the cancel of the wait named", err)
 	}
 
-	m.shut.walk.cancelled = false
+	closing.walk.cancelled = false
+	*m.shut = closing
 	next, _ = m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
 	if err := next.(Model).err; err == nil || err.Error() != "demo: 1 step still open: home still open" {
 		t.Errorf("err = %v, want the project and the step left open named", err)
@@ -123,7 +125,7 @@ func TestAClosePlanOfAnAgentNamesItOnce(t *testing.T) {
 	step := core.CloseStep{Project: "demo", Ref: homeStep.Ref, Panel: "2", Agents: []revier.AgentView{agent}}
 	m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, one: true, project: "demo",
 		pick: core.CloseRow{Agent: homeStep.Ref, Panel: "2"}, label: "claude", plan: []core.CloseStep{step}}, 120, 40)
-	p := ansi.Strip(m.shutdownDetail())
+	p := ansi.Strip(m.shut.detail(m.surface()))
 	if n := strings.Count(p, "claude"); n != 1 {
 		t.Errorf("pane names claude %d times, want once:\n%s", n, p)
 	}
@@ -138,7 +140,7 @@ func TestAClosePlanPutsThePathOnItsOwnLine(t *testing.T) {
 	m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, project: "demo", plan: []core.CloseStep{homeStep}}, 120, 40)
 	root := "/tmp/a/worktrees/tui-fixes-lookmax/hako-private/state"
 	m.stateRoot = root
-	p := strings.Split(ansi.Strip(m.shutdownDetail()), "\n")
+	p := strings.Split(ansi.Strip(m.shut.detail(m.surface())), "\n")
 	for i, line := range p {
 		if strings.Contains(line, "the session is saved first when it changed, in") {
 			if i+1 >= len(p) || !strings.HasPrefix(p[i+1], "/tmp/a/") {
@@ -361,7 +363,7 @@ func TestACloseOverAScrolledListAsksFromTheTop(t *testing.T) {
 			return m.closePlanned(closePlannedMsg{project: "demo", label: "demo", plan: plan})
 		},
 		"refused": func(m Model) (tea.Model, tea.Cmd) {
-			m.shut = shutdown{step: shutConfirm, planned: true, running: true, one: true, project: "demo", plan: plan}
+			*m.shut = shutdown{step: shutConfirm, planned: true, running: true, one: true, project: "demo", plan: plan}
 			return m.shutDown(shutdownMsg{recheck: plan})
 		},
 	} {

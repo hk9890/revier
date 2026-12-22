@@ -54,11 +54,11 @@ func TestAProjectItsFileRefusedIsAFailure(t *testing.T) {
 // logs screen up, and Esc goes back to the surface, not to a finished confirm.
 func TestAShutdownThatEndsUnderTheLogsScreenClosesItsConfirm(t *testing.T) {
 	m := bare(Model{})
-	m.dialog, m.logs.from = dialogLogs, dialogShutdown
+	m.screen, m.logs.from = m.logs, m.shut
 	next, _ := m.closed(shutdownMsg{}, false)
 	got := next.(Model)
-	if got.dialog != dialogLogs || got.logs.from != dialogNone {
-		t.Errorf("dialog %v over %v, want the logs screen over the surface", got.dialog, got.logs.from)
+	if got.screen != m.logs || got.logs.from != nil {
+		t.Errorf("screen %T over %T, want the logs screen over the surface", got.screen, got.logs.from)
 	}
 }
 
