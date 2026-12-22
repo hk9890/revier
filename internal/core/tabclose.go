@@ -14,6 +14,11 @@ type TabClose struct {
 	Project Project
 	Report  Report
 	Plan    []CloseStep
+
+	// rest is the view's own windows in the tab, which no step closes, and
+	// restErr why the view could not list them.
+	rest    []revier.PanelID
+	restErr error
 }
 
 // TabClosePlan decides what closing the tab of panel closes. panel is the id
@@ -33,5 +38,21 @@ func (c *Core) TabClosePlan(ctx context.Context, projects []Project, panel revie
 	if len(plan) == 0 {
 		return TabClose{}, fmt.Errorf("%w %s", ErrNoPanel, panel)
 	}
-	return TabClose{Project: w.Project, Report: report, Plan: plan}, nil
+	tc := TabClose{Project: w.Project, Report: report, Plan: plan}
+	// Read now: the window panel names goes with the terminal it shows.
+	if rest, ok := c.View.(revier.TabRestCloser); ok {
+		tc.rest, tc.restErr = rest.TabRest(ctx, panel)
+	}
+	return tc, nil
+}
+
+// CloseTabRest closes what the view itself still holds of a tab whose plan is
+// closed, as a split of the terminal's own beside the panels: the key closes
+// the whole tab.
+func (c *Core) CloseTabRest(ctx context.Context, tc TabClose) error {
+	rest, ok := c.View.(revier.TabRestCloser)
+	if !ok || len(tc.rest) == 0 {
+		return tc.restErr
+	}
+	return rest.CloseTabRest(ctx, tc.rest)
 }

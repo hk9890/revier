@@ -65,8 +65,8 @@ func cmdTabClose(out io.Writer, args []string) error {
 	start := time.Now()
 	project, err := a.closeTab(ctx, revier.PanelID(*panel))
 	// Logs "tab close" with panel, the id the key passed, and project, empty
-	// when no workspace holds the panel; err when nothing closed or a panel
-	// of the tab is still open. A panel a workspace holds first writes
+	// when no workspace holds the panel; err when nothing closed, or a panel
+	// or a window of the view's own is still open in the tab. A panel a workspace holds first writes
 	// "shutdown survey", then "shutdown recheck", "shutdown step" and
 	// "shutdown". It writes no "shutdown save" or "session saved".
 	logging.Op("tab close", start, err, "panel", *panel, "project", project)
@@ -90,6 +90,9 @@ func (a *app) closeTab(ctx context.Context, panel revier.PanelID) (revier.Projec
 	}
 	if r := res.Closed[0]; r.Action.Leaves() || r.Err != nil || r.Open {
 		return name, fmt.Errorf("panel %s: %s", panel, r.Note())
+	}
+	if err := a.core.CloseTabRest(ctx, tc); err != nil {
+		return name, fmt.Errorf("panel %s: its terminals ended, the rest of the tab is open: %w", panel, err)
 	}
 	return name, nil
 }

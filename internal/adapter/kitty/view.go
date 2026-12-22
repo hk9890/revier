@@ -559,6 +559,72 @@ func (v *View) OpenBeside(ctx context.Context, panel revier.PanelID, spec revier
 	return err
 }
 
+// TabRest lists the kitty windows that attach no runtime panel in the tab of
+// the kitty window panel, in the kitty the key was pressed in.
+func (v *View) TabRest(ctx context.Context, panel revier.PanelID) ([]revier.PanelID, error) {
+	socket := v.kitty.here()
+	if socket == "" {
+		return nil, nil
+	}
+	own, _, err := v.tabWith(ctx, socket, []revier.PanelID{panel})
+	return own, err
+}
+
+// restWait is the time the windows of ended panels have to leave their tab.
+const restWait = time.Second
+
+// CloseTabRest runs kitty's own close_tab on the tab that holds one of
+// windows, so kitty asks where confirm_os_window_close says to. It waits for
+// the windows of the panels that just ended to go first: kitty would count
+// each as a running program and ask about it. A window that attaches a panel
+// of another tab, moved there by hand, stays, and is closed with the tab.
+func (v *View) CloseTabRest(ctx context.Context, windows []revier.PanelID) error {
+	socket := v.kitty.here()
+	if socket == "" {
+		return nil
+	}
+	for deadline := time.Now().Add(restWait); ; {
+		own, attached, err := v.tabWith(ctx, socket, windows)
+		if err != nil || len(own) == 0 {
+			return err
+		}
+		if attached == 0 || time.Now().After(deadline) {
+			_, err := v.kitty.kitten(ctx, socket, "action", "--match", "id:"+own[0].String(), "close_tab")
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// tabWith reads the first tab on socket that holds one of the kitty windows
+// ids: its windows that attach no runtime panel, and how many attach one.
+func (v *View) tabWith(ctx context.Context, socket string, ids []revier.PanelID) (own []revier.PanelID, attached int, err error) {
+	windows, err := v.kitty.ls(ctx, socket)
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, w := range windows {
+		for _, t := range w.Tabs {
+			if !slices.ContainsFunc(t.Windows, func(win window) bool { return slices.Contains(ids, revier.PanelID(strconv.Itoa(win.ID))) }) {
+				continue
+			}
+			for _, win := range t.Windows {
+				if win.UserVars[viewPanelVar] != "" {
+					attached++
+				} else {
+					own = append(own, revier.PanelID(strconv.Itoa(win.ID)))
+				}
+			}
+			return own, attached, nil
+		}
+	}
+	return nil, 0, nil
+}
+
 // windowDir is the directory of the kitty window panel on socket, or "" when
 // it is no directory now, as one removed since.
 func (v *View) windowDir(ctx context.Context, socket string, panel revier.PanelID) (string, error) {

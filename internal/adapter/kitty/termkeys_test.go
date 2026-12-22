@@ -573,7 +573,7 @@ func TestTheCloseKeysMapHoldsInTheViewsWindowsAlone(t *testing.T) {
 	if err := (kitty.TermKeyWriter{}).Write(t.Context(), append(slices.Clone(bindings), closeKey)); err != nil {
 		t.Fatal(err)
 	}
-	want := `map --when-focus-on var:REVIER_VIEW_PANEL ctrl+shift+q launch --type=background --copy-env sh -c 'revier tab close --panel "$1" || kitten @ close-tab --match "window_id:$1"' sh @active-kitty-window-id`
+	want := `map --when-focus-on var:REVIER_VIEW_PANEL ctrl+shift+q launch --type=background --copy-env sh -c 'revier tab close --panel "$1" || kitten @ action --match "id:$1" close_tab' sh @active-kitty-window-id`
 	line := strings.Split(read(t, filepath.Join(dir, "revier.conf")), "\n")[4]
 	if line != want {
 		t.Fatalf("close line =\n%s\nwant\n%s", line, want)
@@ -583,7 +583,7 @@ func TestTheCloseKeysMapHoldsInTheViewsWindowsAlone(t *testing.T) {
 		t.Fatalf("kitty reads %q", words)
 	}
 	script := posixWords(t, words[9])
-	if wantScript := []string{"revier", "tab", "close", "--panel", "$1", "||", "kitten", "@", "close-tab", "--match", "window_id:$1"}; !slices.Equal(script, wantScript) {
+	if wantScript := []string{"revier", "tab", "close", "--panel", "$1", "||", "kitten", "@", "action", "--match", "id:$1", "close_tab"}; !slices.Equal(script, wantScript) {
 		t.Errorf("sh reads %q\nwant %q", script, wantScript)
 	}
 	got := state(t).Bindings

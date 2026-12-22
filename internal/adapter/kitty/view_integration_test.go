@@ -76,15 +76,21 @@ func hiddenOnly(t *testing.T) string {
 // the test's own, and returns its path.
 func editedListing(t *testing.T, edit func(string) string) string {
 	t.Helper()
+	path := t.TempDir() + "/ls.json"
+	if err := os.WriteFile(path, []byte(edit(recorded(t))), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// recorded is the recorded listing.
+func recorded(t *testing.T) string {
+	t.Helper()
 	raw, err := os.ReadFile("testdata/ls-hc-view.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := t.TempDir() + "/ls.json"
-	if err := os.WriteFile(path, []byte(edit(string(raw))), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	return string(raw)
 }
 
 // launches is the arguments of every launch, in order.
@@ -336,6 +342,59 @@ func TestOpenBesideIsAKittyTabBesideTheKeysWindow(t *testing.T) {
 	}
 	if len(got) != 2 || !slices.Equal(got[0], want[0]) || !slices.Equal(got[1], want[1]) {
 		t.Errorf("launches = %q, want %q", got, want)
+	}
+}
+
+// ownSplit is the fixture with window 4 a split of kitty's own beside window
+// 3, which shows t2.
+func ownSplit(raw string) string {
+	return strings.Replace(raw, `{"REVIER_VIEW_PANEL": "t3", "REVIER_VIEW_INSTANCE": "core1/0a1b2c3d4e5f6a7b"}`, "{}", 1)
+}
+
+// The rest of a tab is its windows that attach no terminal: a split of kitty's
+// own. A tab of terminals alone, an hc address and a command outside kitty
+// have none.
+func TestTabRestIsTheWindowsThatAttachNoTerminal(t *testing.T) {
+	v, _ := viewOn(t, editedListing(t, ownSplit))
+	for panel, want := range map[revier.PanelID][]revier.PanelID{"3": {"4"}, "2": nil, "t2": nil} {
+		if got, err := v.TabRest(t.Context(), panel); err != nil || !slices.Equal(got, want) {
+			t.Errorf("TabRest(%s) = %v, %v; want %v", panel, got, err, want)
+		}
+	}
+	v.Kitty().SetOwnSocket(func() string { return "" })
+	if got, err := v.TabRest(t.Context(), "3"); err != nil || got != nil {
+		t.Errorf("TabRest from no kitty = %v, %v; want none", got, err)
+	}
+}
+
+// The rest of a tab closes by the action kitty's own key runs, which asks
+// where the person set kitty to, once the windows of the ended terminals are
+// gone. Windows gone since close nothing.
+func TestCloseTabRestRunsKittysOwnCloseOnceTheTerminalsAreGone(t *testing.T) {
+	split := []byte(ownSplit(recorded(t)))
+	ended := []byte(strings.Replace(string(split), `{"REVIER_VIEW_PANEL": "t2", "REVIER_VIEW_INSTANCE": "core1/0a1b2c3d4e5f6a7b"}`, "{}", 1))
+	v, _ := viewOn(t, "testdata/ls-hc-view.json")
+	var ran []string
+	v.Kitty().SetRunner(func(_ context.Context, _, _ string, args ...string) ([]byte, error) {
+		ran = append(ran, strings.Join(args, " "))
+		if args[0] != "ls" {
+			return nil, nil
+		}
+		// The terminal's window is there on the first listing alone.
+		if len(ran) == 1 {
+			return split, nil
+		}
+		return ended, nil
+	})
+	if err := v.CloseTabRest(t.Context(), []revier.PanelID{"4"}); err != nil {
+		t.Fatalf("CloseTabRest: %v", err)
+	}
+	if len(ran) != 3 || !strings.HasPrefix(ran[0], "ls") || !strings.HasPrefix(ran[1], "ls") || ran[2] != "action --match id:3 close_tab" {
+		t.Errorf("ran %q, want a second listing, then close_tab on a window of the tab", ran)
+	}
+	ran = nil
+	if err := v.CloseTabRest(t.Context(), []revier.PanelID{"99"}); err != nil || len(ran) != 1 {
+		t.Errorf("windows gone since: %v, ran %q; want one listing and no close", err, ran)
 	}
 }
 

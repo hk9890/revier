@@ -38,6 +38,12 @@ type FakeView struct {
 	// Beside is every tab OpenBeside opened, with the window it opened by.
 	Beside []BesideTab
 
+	// Rest maps a window id a key passes to the view's own windows in its
+	// tab.
+	Rest map[revier.PanelID][]revier.PanelID
+	// RestClosed is the windows of each CloseTabRest, in order.
+	RestClosed [][]revier.PanelID
+
 	// LastFocusedErr fails LastFocusedInstance.
 	LastFocusedErr error
 
@@ -255,6 +261,21 @@ func (v *FakeView) KeptRecords(context.Context) ([]revier.KeptRecords, error) {
 	defer v.mu.Unlock()
 	v.KeptReads++
 	return v.Kept, v.KeptErr
+}
+
+// TabRest answers Rest.
+func (v *FakeView) TabRest(_ context.Context, panel revier.PanelID) ([]revier.PanelID, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.Rest[panel], nil
+}
+
+// CloseTabRest records the windows.
+func (v *FakeView) CloseTabRest(_ context.Context, windows []revier.PanelID) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.RestClosed = append(v.RestClosed, windows)
+	return nil
 }
 
 // OpenBeside records the tab.

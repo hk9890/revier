@@ -499,7 +499,10 @@ outside   = "tab"
 - Write a key in the [key](#keys) form. An empty string turns that key off.
 - A named agent's key is its `key` in `[[agent]]`.
 - `outside` does not apply to `close_key`. When the window is in no
-  workspace, or revier fails, kitty closes the tab and ends no program.
+  workspace, or revier fails, kitty closes the tab as its own key does, and
+  the programs in its hc terminals run on.
+- A split of kitty's own in the tab closes with it. For its program, kitty
+  asks when `confirm_os_window_close` says so.
 - With `outside = "agent"`, in a window of no workspace, `agent_key` opens a
   tab that runs the first `[[agent]]` of `config.toml`, and a named agent's
   key that agent, each in the window's directory. The shell key still opens

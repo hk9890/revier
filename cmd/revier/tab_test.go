@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -41,6 +42,32 @@ func TestTabCloseEndsTheTabsTerminalsAndPrintsNothing(t *testing.T) {
 	}
 	if !slices.Equal(rt.ClosedPanels, []revier.PanelID{"1", "2"}) {
 		t.Errorf("panels closed = %v, want the workspace's own tab whole", rt.ClosedPanels)
+	}
+}
+
+// A split of kitty's own in the tab goes with it: the key closes the whole
+// tab. When a terminal stays open, the split stays with it.
+func TestTabCloseClosesTheViewsOwnWindowsOfTheTab(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		closeErr error
+		want     [][]revier.PanelID
+	}{
+		{"terminals ended", nil, [][]revier.PanelID{{"9"}}},
+		{"a terminal still open", errors.New("terminal.close refused"), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, rt := viewedDesktop(t, revier.StatusIdle)
+			rt.CloseErr = tc.closeErr
+			view := a.core.View.(*hosttest.FakeView)
+			view.Rest = map[revier.PanelID][]revier.PanelID{"7": {"9"}}
+			if _, err := a.closeTab(t.Context(), "7"); (err != nil) != (tc.closeErr != nil) {
+				t.Fatalf("closeTab: %v", err)
+			}
+			if !reflect.DeepEqual(view.RestClosed, tc.want) {
+				t.Errorf("rest closed = %v, want %v", view.RestClosed, tc.want)
+			}
+		})
 	}
 }
 
