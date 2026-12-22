@@ -329,6 +329,32 @@ func TestAResizeKeepsTheCursorOfAFieldInView(t *testing.T) {
 	}
 }
 
+// The query of the list under the new-project screen fits the list's column
+// again once the screen closes, by Esc or by a project added: a resize while
+// the screen is up gives the fields the whole width.
+func TestTheQueryFitsItsColumnAfterTheNewProjectScreen(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	testenv.NoTools(t)
+	long := strings.Repeat("folder-", 8) + "end"
+	typed := func() tui.Model {
+		_, _, c, projects := world(t, 1)
+		return typeInto(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 200, 30), long)
+	}
+	want := query(resize(typed(), 120, 30))
+	if !strings.Contains(want, "-end") || !strings.Contains(want, "filter") {
+		t.Fatalf("query = %q with no screen over it, want its end and the filter button", want)
+	}
+	for name, closes := range map[string]func(tui.Model) tui.Model{
+		"esc":             func(m tui.Model) tui.Model { return step(m, "esc") },
+		"a project added": func(m tui.Model) tui.Model { return step(typeInto(m, t.TempDir()), "enter") },
+	} {
+		m := closes(resize(step(typed(), "alt+n"), 120, 30))
+		if q := query(m); q != want {
+			t.Errorf("query = %q after %s, want %q", q, name, want)
+		}
+	}
+}
+
 // The question whether to create a folder runs past a short terminal's body:
 // ↓ and the wheel scroll it to the project file Enter writes, ↑ back to its
 // top, and the footer keeps esc.

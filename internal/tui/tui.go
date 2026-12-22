@@ -1331,9 +1331,10 @@ func (m *Model) plain() bool {
 // while the popup is hidden: the popup outlives that shutdown. The raise is a
 // new errand, so it offers the dialog at once and over any screen, also a
 // shutdown the popup offered before; a refresh offers only one it has not
-// (keep). A walk that runs keeps its screen.
+// (keep). A walk that runs keeps its screen, and so does a pause: a second one
+// opened from the dialog would end with the first one's answer.
 func (m *Model) offerResume() {
-	if m.walking() {
+	if m.walking() || m.pause.asking {
 		return
 	}
 	switch st := m.core.Ledger.State(); {

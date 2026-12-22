@@ -116,6 +116,7 @@ func (m *Model) addProject(p core.Project, view revier.ProjectView) {
 	slices.SortStableFunc(views, func(a, b revier.ProjectView) int { return cmp.Compare(place(a), place(b)) })
 	m.views = m.sorted(views)
 	m.screen = nil
+	m.layout()
 	m.keepListed(p.Name)
 	m.reload()
 	m.selectName(p.Name)
@@ -164,7 +165,7 @@ func (s *createScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	}
 	switch {
 	case key.Matches(msg, sf.keys.Back):
-		res.then = goes{}
+		res.then = goes{layout: true}
 		s.path.Blur()
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
