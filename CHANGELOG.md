@@ -48,7 +48,8 @@ Each section is also the text of its release on the
   acted on last, which could be one you had left long ago. A jump to an agent
   from the popup now also makes its project the current one.
 - **The agent pane shows the model of a Claude Code agent** on a `Model` row.
-  After `/model`, the row shows the new model at once.
+  A switch with `/model` while the agent is at rest shows at once, any other
+  change with the agent's next answer.
 - **The popup's key opens the popup on the right project over more windows.**
   Before, a popup that ran already kept the row it showed last when the window
   you pressed over was attached to a project, or bound to one of its targets,
