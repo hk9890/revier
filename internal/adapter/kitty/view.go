@@ -559,6 +559,92 @@ func (v *View) OpenBeside(ctx context.Context, panel revier.PanelID, spec revier
 	return err
 }
 
+// TabRest is the id of the kitty tab that holds the window panel, in the kitty
+// the key was pressed in, when a window there attaches no runtime panel.
+func (v *View) TabRest(ctx context.Context, panel revier.PanelID) (string, error) {
+	socket := v.kitty.here()
+	if socket == "" {
+		return "", nil
+	}
+	t, err := v.tabWhere(ctx, socket, func(t tab) bool {
+		return slices.ContainsFunc(t.Windows, func(w window) bool { return strconv.Itoa(w.ID) == panel.String() })
+	})
+	if _, ok := ownWindow(t); err != nil || !ok {
+		return "", err
+	}
+	return strconv.Itoa(t.ID), nil
+}
+
+// restWait is the time the windows of ended panels have to leave their tab.
+const restWait = time.Second
+
+// CloseTabRest runs kitty's own close_tab on the tab, so kitty asks where
+// confirm_os_window_close says to. It waits for the windows of the panels
+// that just ended to go first: kitty would count each as a running program
+// and ask about it. A window that attaches a panel of another tab, moved
+// there by hand, stays, and is closed with the tab. The tab is found by its
+// own id and not by a window of it: kitty moves a window docked to the OS
+// window into the next tab when its tab ends.
+func (v *View) CloseTabRest(ctx context.Context, id string) error {
+	socket := v.kitty.here()
+	if socket == "" {
+		return nil
+	}
+	for deadline := time.Now().Add(restWait); ; {
+		t, err := v.tabWhere(ctx, socket, func(t tab) bool { return strconv.Itoa(t.ID) == id })
+		own, ok := ownWindow(t)
+		if err != nil || !ok {
+			return err
+		}
+		attached := slices.ContainsFunc(t.Windows, func(w window) bool { return w.UserVars[viewPanelVar] != "" })
+		if !attached || time.Now().After(deadline) {
+			return v.closeTabOf(ctx, socket, own)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// closeTabOf runs kitty's close_tab on the tab of win. A kitty before 0.50
+// runs every action on its active window, whatever --match says, so there
+// win is made active first. Such a kitty lists no program status.
+func (v *View) closeTabOf(ctx context.Context, socket string, win window) error {
+	match := "id:" + strconv.Itoa(win.ID)
+	if win.Status == nil {
+		if _, err := v.kitty.kitten(ctx, socket, "focus-window", "--match", match); err != nil {
+			return err
+		}
+	}
+	_, err := v.kitty.kitten(ctx, socket, "action", "--match", match, "close_tab")
+	return err
+}
+
+// tabWhere is the first tab on socket that is holds for, or a zero tab.
+func (v *View) tabWhere(ctx context.Context, socket string, is func(tab) bool) (tab, error) {
+	windows, err := v.kitty.ls(ctx, socket)
+	if err != nil {
+		return tab{}, err
+	}
+	for _, w := range windows {
+		if i := slices.IndexFunc(w.Tabs, is); i >= 0 {
+			return w.Tabs[i], nil
+		}
+	}
+	return tab{}, nil
+}
+
+// ownWindow is the first window of the tab that attaches no runtime panel.
+func ownWindow(t tab) (window, bool) {
+	i := slices.IndexFunc(t.Windows, func(w window) bool { return w.UserVars[viewPanelVar] == "" })
+	if i < 0 {
+		return window{}, false
+	}
+	return t.Windows[i], true
+}
+
 // windowDir is the directory of the kitty window panel on socket, or "" when
 // it is no directory now, as one removed since.
 func (v *View) windowDir(ctx context.Context, socket string, panel revier.PanelID) (string, error) {

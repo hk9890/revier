@@ -579,35 +579,6 @@ func TestATabIsClosedOnlyWhenNoPanelOfItIsListed(t *testing.T) {
 	}
 }
 
-// addedTab is a workspace whose declared layout - a shell and an agent - is
-// its own tab, with the tab `revier agent new` opened beside it: an agent and
-// a shell of its own, neither carrying a target mark.
-func addedTab(t *testing.T) (*core.Core, *hosttest.FakeRuntime, []core.Project) {
-	t.Helper()
-	rt := hosttest.NewRuntime("rt")
-	shell := revier.Panel{ID: "1", Kind: revier.PanelShell, Title: "zsh", Tab: "t1"}
-	declared := agent("2", "", "")
-	declared.Tab = "t1"
-	added := agent("3", "", "")
-	added.Tab = "t2"
-	beside := revier.Panel{ID: "4", Kind: revier.PanelShell, Title: "zsh", Tab: "t2"}
-	rt.Add("session:revier", "kitty", shell, declared, added, beside)
-	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}}
-	return &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}, rt, []core.Project{prepared(t, agentProject())}
-}
-
-// agentOn is the agent view of a panel.
-func agentOn(t *testing.T, r core.Report, panel revier.PanelID) revier.AgentView {
-	t.Helper()
-	for _, a := range r.Views[0].Agents {
-		if a.Panel == panel {
-			return a
-		}
-	}
-	t.Fatalf("no agent in panel %s: %+v", panel, r.Views[0].Agents)
-	return revier.AgentView{}
-}
-
 // del on an agent `revier agent new` opened closes the tab it opened, so the
 // shell beside it goes too: that tab carries no target mark of its own to be
 // closed by.

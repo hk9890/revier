@@ -429,3 +429,28 @@ func listen(t *testing.T, accepted func(net.Conn)) string {
 	}()
 	return sock
 }
+
+// agentDesktop is the demo workspace open on the runtime: its own tab holds
+// a shell and the declared agent, panels 1 and 2, and the tab `revier agent
+// new` added holds an agent and the shell beside it, panels 3 and 4. Every
+// agent reports status.
+func agentDesktop(t *testing.T, status revier.Status) (*app, *hosttest.FakeRuntime) {
+	t.Helper()
+	p := core.PrepareProject(revier.Project{Name: "demo", Path: t.TempDir(), Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "home", Match: revier.Match{Title: "^home$"}, Tabs: []revier.TargetName{"agent"}}},
+		{Name: "agent", Runtime: &revier.Realization{
+			Inside: "home", Panels: []revier.PanelSpec{{Kind: revier.PanelAgent}, {Kind: revier.PanelShell}}}},
+	}})
+	rt := hosttest.NewRuntime("hc")
+	rt.Add("home", "",
+		revier.Panel{ID: "1", Kind: revier.PanelShell, Title: "zsh", Tab: "t1"},
+		revier.Panel{ID: "2", Kind: revier.PanelAgent, Title: "claude", Tab: "t1"},
+		revier.Panel{ID: "3", Kind: revier.PanelAgent, Title: "claude", Tab: "t2"},
+		revier.Panel{ID: "4", Kind: revier.PanelShell, Title: "zsh", Tab: "t2"},
+	)
+	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: status}}
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
+	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{p}, stateRoot: t.TempDir(), core: c}, &state.State{})
+	return a, rt
+}

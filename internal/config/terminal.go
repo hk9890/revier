@@ -12,18 +12,22 @@ import (
 type Terminal struct {
 	ShellKey *string      `toml:"shell_key"`
 	AgentKey *string      `toml:"agent_key"`
+	CloseKey *string      `toml:"close_key"`
 	Outside  core.Outside `toml:"outside"`
 }
 
 // The defaults of [terminal]. The shell and agent keys are the chords the
-// guide's hand-written terminal maps used.
+// guide's hand-written terminal maps used; the close key is kitty's own
+// close of a tab, whose meaning it keeps.
 const (
 	DefaultShellKey = "ctrl+shift+t"
 	DefaultAgentKey = "ctrl+shift+z"
+	DefaultCloseKey = "ctrl+shift+q"
 )
 
 // TermKeys is the terminal keys config.toml declares and no rule refused:
-// the shell's, the default agent's, then each named agent's, in file order.
+// the shell's, the default agent's, the close key, then each named agent's,
+// in file order.
 func (c *Config) TermKeys() []core.TermKey { return c.termKeys }
 
 // Outside is what a terminal key does outside a workspace: core.OutsideTab,
@@ -92,6 +96,7 @@ func (c *Config) validateTerminal(refused []error) []error {
 	}
 	take("terminal.shell_key", orDefault(c.Terminal.ShellKey, DefaultShellKey), core.TermKey{Shell: true})
 	take("terminal.agent_key", orDefault(c.Terminal.AgentKey, DefaultAgentKey), core.TermKey{})
+	take("terminal.close_key", orDefault(c.Terminal.CloseKey, DefaultCloseKey), core.TermKey{Close: true})
 	for i, t := range c.Agents {
 		if refused[i] != nil {
 			continue

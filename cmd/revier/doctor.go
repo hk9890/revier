@@ -212,7 +212,7 @@ func duplicates(projects []core.Project) []duplicate {
 	return out
 }
 
-// outsideProblems is each terminal key that fails at every press outside a
+// outsideProblems is each agent key that fails at every press outside a
 // workspace, because the agent it runs there cannot run in no project. kitty's
 // own new tab hides the failure, so doctor says it; every other command does
 // not, since the configuration loaded whole. A key `revier setup install` does
@@ -225,7 +225,7 @@ func outsideProblems(cfg *config.Config, projects []core.Project) []error {
 	}
 	var errs []error
 	for _, k := range core.InstalledTermKeys(cfg.TermKeys(), projects, trigger) {
-		if k.Shell {
+		if k.Shell || k.Close {
 			continue
 		}
 		if err := cfg.OutsideKey(k.Agent).Refusal(); err != nil {

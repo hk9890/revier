@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -23,14 +24,6 @@ var bindings = []revier.TermBinding{
 	{Chord: "ctrl+shift+d", Args: []string{"agent", "new", "dtop"}},
 }
 
-// kittyDir points KITTY_CONFIG_DIRECTORY at dir, a fresh directory.
-func kittyDir(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("KITTY_CONFIG_DIRECTORY", dir)
-	return dir
-}
-
 func write(t *testing.T, path, text string, mode os.FileMode) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -46,15 +39,6 @@ func link(t *testing.T, target, path string) {
 	if err := os.Symlink(target, path); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func read(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
 }
 
 func install(t *testing.T) {
@@ -144,58 +128,6 @@ func TestTheGeneratedScriptQuotesEveryArgument(t *testing.T) {
 	if got := state(t).Bindings; len(got) != 1 || got[0].Args[2] != name {
 		t.Errorf("read back %+v, want the name whole", got)
 	}
-}
-
-// posixWords splits a line as sh does, with its quotes: what kitty does to a
-// map's arguments, and sh to the script. "$1" keeps its dollar sign: sh
-// expands it when the script runs, which this does not.
-func posixWords(t *testing.T, s string) []string {
-	t.Helper()
-	var out []string
-	var w strings.Builder
-	started := false
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; c {
-		case ' ':
-			if started {
-				out, started = append(out, w.String()), false
-				w.Reset()
-			}
-			continue
-		case '\'':
-			j := strings.IndexByte(s[i+1:], '\'')
-			if j < 0 {
-				t.Fatalf("unclosed ' in %s", s)
-			}
-			w.WriteString(s[i+1 : i+1+j])
-			i += j + 1
-		case '"':
-			for i++; i < len(s) && s[i] != '"'; i++ {
-				if s[i] == '$' && i+1 < len(s) && s[i+1] != '1' {
-					t.Fatalf("a $ sh would expand inside double quotes: %s", s)
-				}
-				if s[i] == '\\' {
-					i++
-				}
-				w.WriteByte(s[i])
-			}
-			if i >= len(s) {
-				t.Fatalf(`unclosed " in %s`, s)
-			}
-		case '\\':
-			i++
-			w.WriteByte(s[i])
-		case '$', '`', ';', '&', '(', ')', '<', '>':
-			t.Fatalf("unquoted %c in %s", c, s)
-		default:
-			w.WriteByte(c)
-		}
-		started = true
-	}
-	if started {
-		out = append(out, w.String())
-	}
-	return out
 }
 
 // Read gives back what Write wrote, the chord in a spelling the core parses
@@ -559,4 +491,56 @@ func TestTheConfigDirectoryIsFoundAsKittyFindsIt(t *testing.T) {
 	check(filepath.Join(home, ".config", "kitty"))
 	write(t, filepath.Join(xdg, "kitty", "kitty.conf"), "", 0o644)
 	check(filepath.Join(xdg, "kitty"))
+}
+
+// The close key's map holds only in a window of the view over another
+// runtime, each of which carries REVIER_VIEW_PANEL: in every other window
+// kitty's own map of the key stays. When revier fails, the script closes the
+// window's tab, as kitty's own key does. Read back, it is the binding
+// written.
+func TestTheCloseKeysMapHoldsInTheViewsWindowsAlone(t *testing.T) {
+	dir := kittyDir(t)
+	closeKey := revier.TermBinding{Chord: "ctrl+shift+q", Args: []string{"tab", "close"}, ViewOnly: true, Fallback: revier.TermCloseTab}
+	if err := (kitty.TermKeyWriter{}).Write(t.Context(), append(slices.Clone(bindings), closeKey)); err != nil {
+		t.Fatal(err)
+	}
+	want := `map --when-focus-on var:REVIER_VIEW_PANEL ctrl+shift+q launch --type=background --copy-env sh -c 'revier tab close --panel "$1" || { kitten @ focus-window --match "id:$1" && kitten @ action --match "id:$1" close_tab; }' sh @active-kitty-window-id`
+	line := strings.Split(read(t, filepath.Join(dir, "revier.conf")), "\n")[4]
+	if line != want {
+		t.Fatalf("close line =\n%s\nwant\n%s", line, want)
+	}
+	words := posixWords(t, line)
+	if len(words) != 12 || words[1] != "--when-focus-on" || words[3] != "ctrl+shift+q" {
+		t.Fatalf("kitty reads %q", words)
+	}
+	if script := `revier tab close --panel "$1" || { kitten @ focus-window --match "id:$1" && kitten @ action --match "id:$1" close_tab; }`; words[9] != script {
+		t.Errorf("sh runs %q\nwant %q", words[9], script)
+	}
+	got := state(t).Bindings
+	if len(got) != 4 || !reflect.DeepEqual(got[3], closeKey) {
+		t.Fatalf("read back %+v, want the close key as written last", got)
+	}
+	for _, b := range got[:3] {
+		if b.ViewOnly || b.Fallback != revier.TermNewTab {
+			t.Errorf("%s reads back as %+v, want it in every window, falling back to a new tab", b.Chord, b)
+		}
+	}
+}
+
+// A map with a condition revier does not write is no binding of revier's,
+// so the next install rewrites it; one with revier's condition reads its
+// script's fallback as written.
+func TestAMapWithAnotherConditionReadsAsNoBinding(t *testing.T) {
+	dir := kittyDir(t)
+	script := `'revier tab close --panel "$1" || kitten @ launch --type=tab --cwd=current'`
+	write(t, filepath.Join(dir, "revier.conf"), "# header\n"+
+		"map --when-focus-on var:in_tmux ctrl+shift+q launch --type=background --copy-env sh -c "+script+" sh @active-kitty-window-id\n"+
+		"map --when-focus-on var:REVIER_VIEW_PANEL ctrl+shift+w launch --type=background --copy-env sh -c "+script+" sh @active-kitty-window-id\n", 0o644)
+	got := state(t).Bindings
+	if len(got) != 2 || got[0].Chord != "ctrl+shift+q" || got[0].Args != nil {
+		t.Fatalf("bindings = %+v, want ctrl+shift+q with no arguments first", got)
+	}
+	if b := got[1]; !b.ViewOnly || b.Fallback != revier.TermNewTab || !slices.Equal(b.Args, []string{"tab", "close"}) {
+		t.Errorf("binding = %+v, want ctrl+shift+w in the view's windows, falling back to a new tab", b)
+	}
 }

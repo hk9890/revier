@@ -69,23 +69,28 @@ func termIncludeNote(r core.TermKeyReport) string {
 }
 
 // termRowNote is why a key is not what it looks like: a desktop key on it,
-// or a map of the user's that wins over revier's.
+// a key that holds only in the windows of the view, or a map of the user's
+// that wins over revier's.
 func termRowNote(r core.TermKeyReport, row core.TermKeyRow) string {
 	if row.Status == core.TermKeyRefused {
 		return "refused: " + row.Refused + " is on it, and the desktop takes the press first"
 	}
-	if len(row.Shadowed) == 0 {
-		return ""
+	var notes []string
+	if row.ViewOnly {
+		notes = append(notes, "only in a kitty window that shows an hc terminal")
 	}
-	conf := filepath.Base(r.Config)
-	at := make([]string, len(row.Shadowed))
-	for i, s := range row.Shadowed {
-		at[i] = fmt.Sprintf("%s:%d", conf, s.Line)
-		if s.Condition != "" {
-			at[i] += " " + s.Condition
+	if len(row.Shadowed) > 0 {
+		conf := filepath.Base(r.Config)
+		at := make([]string, len(row.Shadowed))
+		for i, s := range row.Shadowed {
+			at[i] = fmt.Sprintf("%s:%d", conf, s.Line)
+			if s.Condition != "" {
+				at[i] += " " + s.Condition
+			}
 		}
+		notes = append(notes, "shadowed by "+strings.Join(at, ", "))
 	}
-	return "shadowed by " + strings.Join(at, ", ")
+	return strings.Join(notes, "; ")
 }
 
 // printTermPlan prints the plan, or what became of it. before is the plan as

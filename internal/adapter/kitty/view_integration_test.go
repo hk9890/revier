@@ -76,15 +76,21 @@ func hiddenOnly(t *testing.T) string {
 // the test's own, and returns its path.
 func editedListing(t *testing.T, edit func(string) string) string {
 	t.Helper()
+	path := t.TempDir() + "/ls.json"
+	if err := os.WriteFile(path, []byte(edit(recorded(t))), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// recorded is the recorded listing.
+func recorded(t *testing.T) string {
+	t.Helper()
 	raw, err := os.ReadFile("testdata/ls-hc-view.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := t.TempDir() + "/ls.json"
-	if err := os.WriteFile(path, []byte(edit(string(raw))), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	return string(raw)
 }
 
 // launches is the arguments of every launch, in order.
@@ -336,6 +342,93 @@ func TestOpenBesideIsAKittyTabBesideTheKeysWindow(t *testing.T) {
 	}
 	if len(got) != 2 || !slices.Equal(got[0], want[0]) || !slices.Equal(got[1], want[1]) {
 		t.Errorf("launches = %q, want %q", got, want)
+	}
+}
+
+// ownSplit is the fixture with window 4 a split of kitty's own beside window
+// 3, which shows t2.
+func ownSplit(raw string) string {
+	return strings.Replace(raw, `{"REVIER_VIEW_PANEL": "t3", "REVIER_VIEW_INSTANCE": "core1/0a1b2c3d4e5f6a7b"}`, "{}", 1)
+}
+
+// A tab has a rest when a window of it attaches no terminal: a split of
+// kitty's own. A tab of terminals alone, an hc address and a command outside
+// kitty have none.
+func TestTabRestIsTheTabThatHoldsAWindowOfKittysOwn(t *testing.T) {
+	v, _ := viewOn(t, editedListing(t, ownSplit))
+	for panel, want := range map[revier.PanelID]string{"3": "3", "2": "", "t2": ""} {
+		if got, err := v.TabRest(t.Context(), panel); err != nil || got != want {
+			t.Errorf("TabRest(%s) = %q, %v; want %q", panel, got, err, want)
+		}
+	}
+	v.Kitty().SetOwnSocket(func() string { return "" })
+	if got, err := v.TabRest(t.Context(), "3"); err != nil || got != "" {
+		t.Errorf("TabRest from no kitty = %q, %v; want none", got, err)
+	}
+}
+
+// restOn is a view whose kitty answers each listing with the next of
+// listings, the last one again after that, and the commands it ran.
+func restOn(t *testing.T, listings ...string) (*kitty.View, *[]string) {
+	t.Helper()
+	v, _ := viewOn(t, "testdata/ls-hc-view.json")
+	ran, lists := &[]string{}, 0
+	v.Kitty().SetRunner(func(_ context.Context, _, _ string, args ...string) ([]byte, error) {
+		if args[0] != "ls" {
+			*ran = append(*ran, strings.Join(args, " "))
+			return nil, nil
+		}
+		*ran = append(*ran, "ls")
+		lists++
+		return []byte(listings[min(lists, len(listings))-1]), nil
+	})
+	return v, ran
+}
+
+// The rest of a tab closes by the action kitty's own key runs, which asks
+// where the person set kitty to, once the windows of the ended terminals are
+// gone. A kitty before 0.50, which lists no program status, runs an action on
+// its active window alone, so the window is focused first there.
+func TestCloseTabRestRunsKittysOwnCloseOnceTheTerminalsAreGone(t *testing.T) {
+	split := ownSplit(recorded(t))
+	ended := strings.Replace(split, `{"REVIER_VIEW_PANEL": "t2", "REVIER_VIEW_INSTANCE": "core1/0a1b2c3d4e5f6a7b"}`, "{}", 1)
+	status := func(raw string) string {
+		return strings.ReplaceAll(raw, `"user_vars": {}`, `"program_status": [], "user_vars": {}`)
+	}
+	for _, tc := range []struct {
+		name     string
+		listings []string
+		want     []string
+	}{
+		{"kitty 0.50", []string{status(split), status(ended)}, []string{"ls", "ls", "action --match id:3 close_tab"}},
+		{"kitty before 0.50", []string{split, ended}, []string{"ls", "ls", "focus-window --match id:3", "action --match id:3 close_tab"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v, ran := restOn(t, tc.listings...)
+			if err := v.CloseTabRest(t.Context(), "3"); err != nil {
+				t.Fatalf("CloseTabRest: %v", err)
+			}
+			if !slices.Equal(*ran, tc.want) {
+				t.Errorf("ran %q, want %q", *ran, tc.want)
+			}
+		})
+	}
+}
+
+// A tab gone since closes nothing, also where a window it held is in another
+// tab now: kitty moves a window docked to the OS window into the next tab
+// when its tab ends.
+func TestCloseTabRestLeavesTheTabADockMovedTo(t *testing.T) {
+	split := ownSplit(recorded(t))
+	moved := strings.Replace(split, `"id": 3,
+        "title"`, `"id": 33,
+        "title"`, 1)
+	if moved == split {
+		t.Fatal("tab 3 is not in the listing")
+	}
+	v, ran := restOn(t, moved)
+	if err := v.CloseTabRest(t.Context(), "3"); err != nil || !slices.Equal(*ran, []string{"ls"}) {
+		t.Errorf("CloseTabRest = %v, ran %q; want one listing and no close", err, *ran)
 	}
 }
 

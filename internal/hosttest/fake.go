@@ -115,6 +115,9 @@ type Fake struct {
 	ClosedPanels []revier.PanelID
 	CloseErr     error
 	Refuses      map[string]bool
+	// EndsEmpty makes a FakeRuntime end an instance when ClosePanel closes
+	// its last panel, as hc ends a session with its last terminal.
+	EndsEmpty bool
 	// Hidden records every ref passed to Hide, in order. HideErr makes it
 	// fail.
 	Hidden  []revier.TargetRef
@@ -437,6 +440,7 @@ func (f *Fake) setMinimized(ref revier.TargetRef, minimized bool) {
 }
 
 // ClosePanel removes the panel from its instance and records the call.
+// Under EndsEmpty the instance ends with its last panel.
 func (f *FakeRuntime) ClosePanel(_ context.Context, ref revier.TargetRef, panel revier.PanelID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -453,6 +457,10 @@ func (f *FakeRuntime) ClosePanel(_ context.Context, ref revier.TargetRef, panel 
 			if p.ID != panel {
 				live = append(live, p)
 			}
+		}
+		if live == nil && f.EndsEmpty {
+			f.instances = slices.Delete(f.instances, i, i+1)
+			return nil
 		}
 		f.instances[i].Panels = live
 	}

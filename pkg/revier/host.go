@@ -331,6 +331,21 @@ type BesideOpener interface {
 	OpenBeside(ctx context.Context, panel PanelID, spec PanelSpec) error
 }
 
+// TabRestCloser is an optional capability of a View, detected by type
+// assertion. A tab of the view can hold windows of the view's own beside the
+// runtime's panels, as a split the person opened with the terminal's own key.
+// The runtime ends its panels and cannot reach those, so the close of a tab
+// reads them before it and closes them after it.
+type TabRestCloser interface {
+	// TabRest is the view's id of the tab that holds the view's window panel,
+	// when a window there shows no runtime panel; "" when none does, and for
+	// an id that is no window of the view's.
+	TabRest(ctx context.Context, panel PanelID) (tab string, err error)
+	// CloseTabRest closes that tab as the terminal's own key does, which asks
+	// first where the person set it to. It does nothing when the tab is gone.
+	CloseTabRest(ctx context.Context, tab string) error
+}
+
 // Closer is an optional capability of a Host or a Runtime, detected by type
 // assertion. A host that implements it can close an instance it holds: a
 // runtime's is how a shutdown or a project's close ends a workspace, and a

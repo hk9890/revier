@@ -32,13 +32,29 @@ const (
 	// includeMarker names the command that wrote the include before revier
 	// setup took it over. revier finds its own include by this line, so an
 	// include written then is still revier's, and the line does not change.
-	includeMarker  = "# revier term install: revier's keys; your own maps below win"
-	includeRevier  = "include " + revierConf
-	launchPrefix   = "launch --type=background --copy-env sh -c "
-	launchSuffix   = " sh @active-kitty-window-id"
-	scriptPanel    = ` --panel "$1"`
-	scriptFallback = " || kitten @ launch --type=tab --cwd=current"
+	includeMarker = "# revier term install: revier's keys; your own maps below win"
+	includeRevier = "include " + revierConf
+	launchPrefix  = "launch --type=background --copy-env sh -c "
+	launchSuffix  = " sh @active-kitty-window-id"
+	scriptPanel   = ` --panel "$1"`
+	// whenFocusOn and viewWindow are the condition of a binding that holds
+	// only in the view's windows: every window the view opens over another
+	// runtime carries viewPanelVar, and no other window does.
+	whenFocusOn = "--when-focus-on"
+	viewWindow  = "var:" + viewPanelVar
 )
+
+// scriptFallback is what the script runs when revier fails, by the action
+// of kitty's own it falls back to: kitty's own tab beside the window, or the
+// close of the window's tab. That close is the action kitty's own key runs and
+// not `kitten @ close-tab`, which never asks: a split of kitty's own in the
+// tab can hold a program kitty asks about. The window is focused first, as a
+// kitty before 0.50 runs an action on its active window whatever --match says;
+// where the window is gone that fails, and no other tab closes.
+var scriptFallback = map[revier.TermAction]string{
+	revier.TermNewTab:   " || kitten @ launch --type=tab --cwd=current",
+	revier.TermCloseTab: ` || { kitten @ focus-window --match "id:$1" && kitten @ action --match "id:$1" close_tab; }`,
+}
 
 // ConfigDir is kitty's configuration directory, found as kitty finds it:
 // KITTY_CONFIG_DIRECTORY when it is set, else $XDG_CONFIG_HOME/kitty when that
@@ -256,17 +272,25 @@ func renderBindings(bindings []revier.TermBinding) string {
 // the window, --cwd=current, fails to start sh at all once that directory is
 // removed. revier opens the tab beside the window, and reads the window's
 // directory itself. When revier fails - it is not on the
-// PATH, or its configuration does not load - the fallback opens kitty's own
-// tab, so the key still gives a terminal. No --allow-remote-control: a launched
+// PATH, or its configuration does not load - the fallback does what kitty's
+// own key does: it opens kitty's own tab, so the key still gives a terminal,
+// or it closes the window's tab. No --allow-remote-control: a launched
 // process that has it is answered by the kitty it runs in, and that kitty
 // cannot find the window revier is asked about.
+//
+// A binding for the view's windows alone is a conditional map: in every
+// other window kitty's own map of the key holds.
 func renderBinding(tb revier.TermBinding) string {
 	words := make([]string, len(tb.Args))
 	for i, a := range tb.Args {
 		words[i] = shellQuote(a)
 	}
-	script := "revier " + strings.Join(words, " ") + scriptPanel + scriptFallback
-	return "map " + kittyChord(tb.Chord) + " " + launchPrefix + shellQuote(script) + launchSuffix
+	script := "revier " + strings.Join(words, " ") + scriptPanel + scriptFallback[tb.Fallback]
+	when := ""
+	if tb.ViewOnly {
+		when = whenFocusOn + " " + viewWindow + " "
+	}
+	return "map " + when + kittyChord(tb.Chord) + " " + launchPrefix + shellQuote(script) + launchSuffix
 }
 
 // plainWord is a word sh and kitty both read as itself.
@@ -292,33 +316,67 @@ func parseBindings(text string) []revier.TermBinding {
 		if err != nil || len(words) < 3 || words[0] != "map" {
 			continue
 		}
-		out = append(out, revier.TermBinding{Chord: readChord(words[1], defaultKittyMod), Args: revierArgs(words[2:])})
+		if b, ok := parseBinding(words[1:]); ok {
+			out = append(out, b)
+		}
 	}
 	return out
 }
 
-// revierArgs is revier's argv in the launch revier writes, or nil when words
-// are not that launch.
-func revierArgs(words []string) []string {
+// parseBinding reads the words after "map": the condition revier writes for
+// the view's windows, then the key and the launch. Any other option makes it
+// a map revier does not write.
+func parseBinding(words []string) (revier.TermBinding, bool) {
+	var b revier.TermBinding
+	ours := true
+	for len(words) > 0 && strings.HasPrefix(words[0], "--") {
+		if len(words) > 1 && words[0] == whenFocusOn && words[1] == viewWindow {
+			b.ViewOnly, words = true, words[2:]
+			continue
+		}
+		// Every option of a map takes a value, after "=" or as the next word.
+		ours = false
+		if strings.Contains(words[0], "=") || len(words) == 1 {
+			words = words[1:]
+		} else {
+			words = words[2:]
+		}
+	}
+	if len(words) < 2 {
+		return b, false
+	}
+	b.Chord = readChord(words[0], defaultKittyMod)
+	if ours {
+		b.Args, b.Fallback = revierArgs(words[1:])
+	}
+	return b, true
+}
+
+// revierArgs is revier's argv in the launch revier writes, and the action of
+// kitty's own its script falls back to; nil when words are not that launch.
+func revierArgs(words []string) ([]string, revier.TermAction) {
 	want, _ := splitWords(launchPrefix + "x" + launchSuffix)
 	if len(words) != len(want) {
-		return nil
+		return nil, 0
 	}
 	for i, w := range want {
 		if w != "x" && words[i] != w {
-			return nil
+			return nil, 0
 		}
 	}
 	script := words[len(want)-3]
-	rest, ok := strings.CutSuffix(script, scriptPanel+scriptFallback)
-	if !ok {
-		return nil
+	for action, fallback := range scriptFallback {
+		rest, ok := strings.CutSuffix(script, scriptPanel+fallback)
+		if !ok {
+			continue
+		}
+		args, err := splitWords(rest)
+		if err != nil || len(args) < 2 || args[0] != "revier" {
+			return nil, 0
+		}
+		return args[1:], action
 	}
-	args, err := splitWords(rest)
-	if err != nil || len(args) < 2 || args[0] != "revier" {
-		return nil
-	}
-	return args[1:]
+	return nil, 0
 }
 
 // splitWords splits a line as sh does, and kitty with it: blanks separate,

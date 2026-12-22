@@ -40,10 +40,13 @@ runtime does not read hc's terminals.
 
 ## What changes
 
-- Each panel shows one hc terminal. Closing a panel, a tab or the whole
-  kitty ends no program. The next press, or `revier session restore`, brings
-  back what you closed, over the running terminals, on the tab and the panel
-  you left it on.
+- Each panel shows one hc terminal. Closing a panel, or the whole kitty OS
+  window with its close button, ends no program. The next press, or
+  `revier session restore`, brings back what you closed, over the running
+  terminals, on the tab and the panel you left it on.
+- ctrl+shift+q closes the tab and ends every program in it, the agents too,
+  and asks nothing: see `close_key` in
+  [`[terminal]`](../configuration.md#terminal).
 - To end a program, close it in revier: `revier shutdown` or `revier agent
   close`. Its panel then closes.
 - When a panel's command ends on its own, as an agent that exits or fails,

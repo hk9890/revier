@@ -32,9 +32,9 @@ var errShutdownTurnedBusy = errors.New("agents turned busy since the plan was ma
 // program still holds it open.
 var errShutdownIncomplete = errors.New("shutdown incomplete; not safe to leave")
 
-// closeWait is how long a shutdown or an agent close waits for what it
-// closed to go. A variable, so a test of a target that stays does not wait
-// the whole core.CloseWait.
+// closeWait is how long a shutdown, an agent close or a tab close waits for
+// what it closed to go. A variable, so a test of a target that stays does not
+// wait the whole core.CloseWait.
 var closeWait = core.CloseWait
 
 // cmdShutdown closes what runs in the terminal: every project's runtime

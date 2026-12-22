@@ -1,0 +1,62 @@
+package core
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/hk9890/revier/pkg/revier"
+)
+
+// TabClose is what the close of a tab a terminal key asks for closes: the
+// project whose workspace holds the tab, the survey the plan was drawn
+// from, and the plan, one step that closes the whole tab.
+type TabClose struct {
+	Project Project
+	Report  Report
+	Plan    []CloseStep
+
+	// rest is the view's tab when it also holds windows of the view's own,
+	// which no step closes, and restErr why the view could not say.
+	rest    string
+	restErr error
+}
+
+// TabClosePlan decides what closing the tab of panel closes. panel is the id
+// a terminal key passes, which the view maps to the runtime's panel, as
+// PanelOwner does for a new tab. The step closes every panel of the tab,
+// whatever runs there, and the caller closes it forced: the key closes a
+// tab whose agent works (decisions/0229). A panel that no project's
+// open workspace holds is an error that wraps ErrNoWorkspace or ErrNoPanel,
+// and closes nothing. So is a tab gone between the key and the plan.
+func (c *Core) TabClosePlan(ctx context.Context, projects []Project, panel revier.PanelID) (TabClose, error) {
+	w, err := c.PanelOwner(ctx, projects, panel)
+	if err != nil {
+		return TabClose{}, err
+	}
+	tc := TabClose{Project: w.Project}
+	// Read before the survey, which can use up ctx on a link's host, and
+	// before the close: the window panel names goes with its terminal.
+	if rest, ok := c.View.(revier.TabRestCloser); ok {
+		tc.rest, tc.restErr = rest.TabRest(ctx, panel)
+	}
+	tc.Report = c.SurveyToClose(ctx, []Project{w.Project}, w.Project.Name)
+	tc.Plan = c.ClosePlan(tc.Report, w.Project.Name, CloseRow{Tab: w.Ref, Panel: w.panel})
+	if len(tc.Plan) == 0 {
+		return TabClose{}, fmt.Errorf("%w %s", ErrNoPanel, panel)
+	}
+	return tc, nil
+}
+
+// CloseTabRest closes what the view itself still holds of a tab whose plan is
+// closed, as a split of the terminal's own beside the panels: the key closes
+// the whole tab. It has a budget of its own, as each phase of the close has:
+// the survey can have used up ctx, and the terminals ended all the same.
+func (c *Core) CloseTabRest(ctx context.Context, tc TabClose) error {
+	rest, ok := c.View.(revier.TabRestCloser)
+	if !ok || tc.rest == "" {
+		return tc.restErr
+	}
+	closing, stop := phaseContext(ctx, CloseListBudget)
+	defer stop()
+	return rest.CloseTabRest(closing, tc.rest)
+}

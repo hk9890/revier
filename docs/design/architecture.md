@@ -63,10 +63,11 @@ same realization's match finds.
   panel id a terminal key passes to the runtime panel behind it, and reports
   which instances it shows. Every call takes and returns the runtime's refs
   and panel ids, so the core never holds an id of the view's own. It
-  says whether its windows are OS windows the window host lists. It
-  closes windows, never programs. A view of another runtime can also say which
-  status records its windows still keep: a record of finished work that its
-  window dropped was seen, which a runtime that draws nothing cannot know.
+  says whether its windows are OS windows the window host lists. It ends
+  no program of the runtime's; a window of the view's own ends with its program
+  when its tab closes (decisions/0229). A view of another runtime can also say
+  which status records its windows still keep: a record of finished work that
+  its window dropped was seen, which a runtime that draws nothing cannot know.
 - **Window host** lists, opens and raises OS windows, and reports the one with
   the focus. The terminal's split leaves it as it was.
 
@@ -99,15 +100,18 @@ first: which window of a tab is current is kitty's to draw (decisions/0216). A w
 ends with its panel, and a tab with its last one. A panel's command
 that ends holds its window, as the kitty runtime holds it: the window shows
 what the command left and how it ended, until the person dismisses it.
+The view's close of a window ends no program, but the terminal's key that
+closes a tab ends the tab's panels in the runtime, as it does under the
+kitty runtime (decisions/0229).
 
 What a setup without the kitty runtime does not read:
 
 - **The user's own kitty windows.** Under hc revier reads no kitty but the
   view, so a terminal attached by hand there is its window alone.
-- **A plain tab.** Outside a workspace a terminal key opens kitty's own shell,
-  since an hc terminal no instance holds would list as an instance of its own.
-  Under a mark the survey skips, it would keep a program running that nothing
-  shows or reaches.
+- **A plain tab.** Outside a workspace a terminal key that opens a tab opens
+  kitty's own shell, since an hc terminal no instance holds would list as an
+  instance of its own. Under a mark the survey skips, it would keep a program
+  running that nothing shows or reaches.
 
 ## The other ports
 
@@ -140,8 +144,8 @@ window host's tool even on one desktop.
 and one include of it in the terminal's own configuration. It is not
 **KeyBinder**: that store is shared with other programs, and taking a key there
 displaces one of theirs; a terminal key opens a tab beside the window it was
-pressed in. It is not the **View** either: the view is the terminal's remote
-control, this is its configuration file.
+pressed in, or closes that window's tab. It is not the **View** either: the
+view is the terminal's remote control, this is its configuration file.
 
 **WindowRules** reads and writes the window host's placement rules, of which
 revier owns one file whole, the popup's. It is not the **Window host**:

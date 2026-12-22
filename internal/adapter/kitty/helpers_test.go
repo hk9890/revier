@@ -1,12 +1,13 @@
-// The recorded calls, the process tree, the host, the workspace and the hc
-// instance the tests of this package share, and the scratch kitty directory
-// every one of them runs in.
+// The recorded calls, the process tree, the host, the workspace, the hc
+// instance and the readers of a written map the tests of this package share,
+// and the scratch kitty directory every one of them runs in.
 package kitty_test
 
 import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -90,4 +91,73 @@ func (attaching) Name() string { return "hc" }
 
 func (attaching) AttachPanel(panel revier.PanelID) ([]string, error) {
 	return []string{"env", "HC_SOCKET=/s.sock", "/bin/hc", "attach", panel.String()}, nil
+}
+
+// kittyDir points KITTY_CONFIG_DIRECTORY at dir, a fresh directory.
+func kittyDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("KITTY_CONFIG_DIRECTORY", dir)
+	return dir
+}
+
+// posixWords splits a line as sh does, with its quotes: what kitty does to a
+// map's arguments, and sh to the script. "$1" keeps its dollar sign: sh
+// expands it when the script runs, which this does not.
+func posixWords(t *testing.T, s string) []string {
+	t.Helper()
+	var out []string
+	var w strings.Builder
+	started := false
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; c {
+		case ' ':
+			if started {
+				out, started = append(out, w.String()), false
+				w.Reset()
+			}
+			continue
+		case '\'':
+			j := strings.IndexByte(s[i+1:], '\'')
+			if j < 0 {
+				t.Fatalf("unclosed ' in %s", s)
+			}
+			w.WriteString(s[i+1 : i+1+j])
+			i += j + 1
+		case '"':
+			for i++; i < len(s) && s[i] != '"'; i++ {
+				if s[i] == '$' && i+1 < len(s) && s[i+1] != '1' {
+					t.Fatalf("a $ sh would expand inside double quotes: %s", s)
+				}
+				if s[i] == '\\' {
+					i++
+				}
+				w.WriteByte(s[i])
+			}
+			if i >= len(s) {
+				t.Fatalf(`unclosed " in %s`, s)
+			}
+		case '\\':
+			i++
+			w.WriteByte(s[i])
+		case '$', '`', ';', '&', '(', ')', '<', '>':
+			t.Fatalf("unquoted %c in %s", c, s)
+		default:
+			w.WriteByte(c)
+		}
+		started = true
+	}
+	if started {
+		out = append(out, w.String())
+	}
+	return out
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

@@ -69,6 +69,7 @@ open and close
   revier run               * run a configured action in a project
   revier popup             * the TUI in a window of its own
   revier shell new         * add a shell tab to an open workspace
+  revier tab close         * close a tab and end every terminal in it
   revier session save        record the projects that are open now
   revier session restore   * open what a saved session recorded
   revier session list        the saved sessions, newest first
@@ -465,6 +466,9 @@ func run(out io.Writer, args []string) error {
 		// Its own app, as agent new has: the hosts are probed and listed
 		// inside the command's own bound.
 		return cmdShell(out, args)
+	case "tab":
+		// Its own app, as shell new has.
+		return cmdTab(out, args)
 	case "setup":
 		// No app for refresh: an upgrade's hook runs it on any machine, and
 		// a configured host this one lacks must not fail it.
@@ -569,6 +573,7 @@ func printHelp(out io.Writer, args []string) error {
 var familyUsage = map[string]string{
 	"agent":   agentUsage,
 	"shell":   shellUsage,
+	"tab":     tabUsage,
 	"session": sessionUsage,
 	"setup":   setupUsage,
 	"each":    eachUsage,
@@ -615,13 +620,13 @@ func usageEntries(text string, keep func(line string) bool) string {
 // anywhere before `--`, which is what the flag parser reads it as. A first
 // argument of help counts only where nothing names a project, a target or an
 // action: in a family, and in link, whose first argument is a host. Given
-// nothing, agent, shell, session, setup and each answer with their usage too:
-// none of them does anything with no subcommand. events and state given
+// nothing, agent, shell, tab, session, setup and each answer with their usage
+// too: none of them does anything with no subcommand. events and state given
 // nothing run.
 func asksHelp(cmd string, args []string) bool {
 	_, family := familyUsage[cmd]
 	if len(args) == 0 {
-		return cmd == "agent" || cmd == "shell" || cmd == "session" || cmd == "setup" || cmd == "each"
+		return cmd == "agent" || cmd == "shell" || cmd == "tab" || cmd == "session" || cmd == "setup" || cmd == "each"
 	}
 	if args[0] == "help" && (family || cmd == "link") {
 		return true

@@ -485,6 +485,7 @@ change one.
 [terminal]
 shell_key = "ctrl+shift+t"
 agent_key = "ctrl+shift+z"
+close_key = "ctrl+shift+q"
 outside   = "tab"
 ```
 
@@ -492,10 +493,16 @@ outside   = "tab"
 |---|---|---|
 | `shell_key` | `ctrl+shift+t` | Opens a shell tab in the workspace of the focused window, as `revier shell new` does. |
 | `agent_key` | `ctrl+shift+z` | Opens a tab with the workspace's agent, as `revier agent new` does. |
+| `close_key` | `ctrl+shift+q` | Under the hc runtime, closes the tab and ends every program in it, the agents too, as `revier tab close` does. It asks nothing about them, whatever kitty's `confirm_os_window_close` says. It holds only in a kitty window that shows an hc terminal: in every other window, kitty's own key stays. |
 | `outside` | `tab` | What a key does in a window of no workspace: `tab` opens a plain tab beside it, `none` does nothing, `agent` runs the agent the key opens. |
 
 - Write a key in the [key](#keys) form. An empty string turns that key off.
 - A named agent's key is its `key` in `[[agent]]`.
+- `outside` does not apply to `close_key`. When the window is in no
+  workspace, or revier fails, kitty closes the tab as its own key does, and
+  the programs in its hc terminals run on.
+- A split of kitty's own in the tab closes with it. For its program, kitty
+  asks when `confirm_os_window_close` says so.
 - With `outside = "agent"`, in a window of no workspace, `agent_key` opens a
   tab that runs the first `[[agent]]` of `config.toml`, and a named agent's
   key that agent, each in the window's directory. The shell key still opens

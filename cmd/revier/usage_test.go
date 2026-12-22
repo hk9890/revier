@@ -125,7 +125,7 @@ func TestTheFlagColumnOfAFamilyHelpIsAligned(t *testing.T) {
 // each exited 1 where session, setup, agent and shell exited 0.
 func TestABareFamilyPrintsItsUsage(t *testing.T) {
 	configRoot(t, "", nil)
-	for _, family := range []string{"agent", "shell", "session", "setup", "each"} {
+	for _, family := range []string{"agent", "shell", "tab", "session", "setup", "each"} {
 		var out bytes.Buffer
 		if err := run(&out, []string{family}); err != nil || !strings.Contains(out.String(), "revier "+family) {
 			t.Errorf("revier %s: err = %v, printed %q; want its usage and no error", family, err, out.String())
@@ -247,6 +247,7 @@ func TestAnUnknownSubcommandIsRefusedInOneLine(t *testing.T) {
 	for family, call := range map[string]func(sub string) error{
 		"agent":   func(sub string) error { return run(io.Discard, []string{"agent", sub}) },
 		"shell":   func(sub string) error { return run(io.Discard, []string{"shell", sub}) },
+		"tab":     func(sub string) error { return run(io.Discard, []string{"tab", sub}) },
 		"session": func(sub string) error { return cmdSession(t.Context(), a, []string{sub}) },
 		"setup":   func(sub string) error { return cmdSetup(t.Context(), a, []string{sub}) },
 	} {
@@ -372,6 +373,7 @@ var dispatchers = map[string]string{
 	"run":        "",
 	"cmdAgent":   "agent",
 	"cmdShell":   "shell",
+	"cmdTab":     "tab",
 	"cmdSession": "session",
 	"cmdSetup":   "setup",
 	"cmdEach":    "each",

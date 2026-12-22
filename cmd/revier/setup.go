@@ -24,9 +24,9 @@ usage:
 The parts:
   desktop keys   the project and target keys, and the popup's trigger key,
                  as GNOME shortcuts
-  terminal keys  [terminal] shell_key and agent_key, and the key of each
-                 [[agent]], in revier.conf in kitty's configuration directory
-                 and one include of it at the top of kitty.conf
+  terminal keys  [terminal] shell_key, agent_key and close_key, and the key
+                 of each [[agent]], in revier.conf in kitty's configuration
+                 directory and one include of it at the top of kitty.conf
   popup rules    the window control extension's rules for the popup's
                  window, which size and place it before it is drawn, in
                  rules.d/revier.json beside your rules.json. A rule of yours
