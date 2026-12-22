@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"syscall"
 	"time"
 
+	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -381,10 +381,6 @@ func writeWatcher() (string, error) {
 // launches, and a file per instance would stay behind for each.
 const showLockName = "kitty-view.lock"
 
-// showLockPoll is how often showLock tries the lock while a Show of another
-// process holds it.
-const showLockPoll = 20 * time.Millisecond
-
 // showLock takes the lock Show runs under, waiting for a Show of another
 // process to end, or for ctx to end, and returns its release.
 func showLock(ctx context.Context) (func(), error) {
@@ -392,33 +388,11 @@ func showLock(ctx context.Context) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(filepath.Join(root, showLockName), os.O_RDWR|os.O_CREATE, 0o600)
+	f, _, err := fsutil.Lock(ctx, filepath.Join(root, showLockName), 0o600)
 	if err != nil {
 		return nil, err
 	}
-	for {
-		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) {
-			_ = f.Close()
-			return nil, err
-		}
-		select {
-		case <-ctx.Done():
-			_ = f.Close()
-			return nil, fmt.Errorf("another show holds %s: %w", showLockName, ctx.Err())
-		case <-time.After(showLockPoll):
-		}
-	}
-	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-		_ = f.Close()
-	}, nil
+	return func() { fsutil.Unlock(f) }, nil
 }
 
 // tabsOf is the panels of an instance by tab, in the order of the first

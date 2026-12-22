@@ -1,11 +1,12 @@
 // Package fsutil holds the file-system idioms revier shares: the atomic write,
 // the write through a link, the append and the read of JSON lines, the listen on a
-// private socket file, the runtime directory such a file lies in, and
-// RealPath, the path behind every link.
+// private socket file, the runtime directory such a file lies in, the lock
+// between processes, and RealPath, the path behind every link.
 package fsutil
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -124,6 +125,48 @@ func ReadJSONLines[T any](path string, each func(v T, line []byte), bad func(n i
 		each(v, line)
 	}
 	return nil
+}
+
+// lockPoll is how often Lock tries a lock that is held.
+const lockPoll = 20 * time.Millisecond
+
+// Lock takes the lock on path, a flock, so a crash releases it, and returns
+// the locked file for Unlock. It makes the directory and the file, with mode,
+// when they are missing. It waits for another holder to release the lock, and
+// reports whether it had to; the wait ends with ctx, whose error the returned
+// one then wraps.
+func Lock(ctx context.Context, path string, mode os.FileMode) (f *os.File, waited bool, err error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, false, err
+	}
+	f, err = os.OpenFile(path, os.O_RDWR|os.O_CREATE, mode)
+	if err != nil {
+		return nil, false, err
+	}
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return f, waited, nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			_ = f.Close()
+			return nil, waited, err
+		}
+		waited = true
+		select {
+		case <-ctx.Done():
+			_ = f.Close()
+			return nil, waited, fmt.Errorf("%s is locked: %w", filepath.Base(path), ctx.Err())
+		case <-time.After(lockPoll):
+		}
+	}
+}
+
+// Unlock releases the lock Lock took on f and closes f. The close alone does
+// not release it while a program that was given f keeps it open.
+func Unlock(f *os.File) {
+	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	_ = f.Close()
 }
 
 // RuntimeDir is XDG_RUNTIME_DIR, the directory that is the user's alone, and ""

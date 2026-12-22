@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hk9890/revier/internal/adapter/proc"
+	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/internal/panelstart"
 	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/internal/state"
@@ -319,14 +320,11 @@ func (h *Host) startCore(ctx context.Context) (*session, error) {
 	// stderr is a file, not a pipe: a core that keeps the start's stderr
 	// then holds neither the wait open nor a pipe whose reader went away,
 	// which would fail its next write.
-	stderr, err := startLog()
+	stderr, err := startLog(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("hc: %s server start: %w", bin, err)
 	}
-	defer func() {
-		_ = syscall.Flock(int(stderr.Fd()), syscall.LOCK_UN)
-		_ = stderr.Close()
-	}()
+	defer fsutil.Unlock(stderr)
 	service := userunit.Unit{
 		Name:       coreUnit(h.socket()),
 		Properties: []string{"Type=forking", "StandardOutput=null", "StandardError=append:" + stderr.Name()},
@@ -373,27 +371,20 @@ const startLogName = "hc-server-start.log"
 // startLog opens the start's stderr file for writing and for reading back,
 // locked and truncated. The lock keeps a start that another revier process
 // runs at the same time from truncating this start's output before it is
-// read back; the caller unlocks it by hand, since a core that keeps the
-// start's stderr keeps the file open.
-func startLog() (*os.File, error) {
+// read back; the wait for that start ends with ctx. The caller releases it
+// with fsutil.Unlock, since a core that keeps the start's stderr keeps the
+// file open.
+func startLog(ctx context.Context) (*os.File, error) {
 	root, err := state.Root()
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(filepath.Join(root, startLogName), os.O_RDWR|os.O_CREATE, 0o600)
+	f, _, err := fsutil.Lock(ctx, filepath.Join(root, startLogName), 0o600)
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		_ = f.Close()
-		return nil, err
-	}
 	if err := f.Truncate(0); err != nil {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-		_ = f.Close()
+		fsutil.Unlock(f)
 		return nil, err
 	}
 	return f, nil
