@@ -652,9 +652,10 @@ func (c *Core) NewShell(ctx context.Context, w Workspace, dir string) error {
 	return c.newShell(ctx, w, dir, false)
 }
 
-// tabMarks are the vars every panel of a tab carries, read from one panel of
-// it. What marks that panel alone, as an agent's or a link's, is not a mark of
-// the tab.
+// tabMarks are the vars that say which target a tab is, read from one panel of
+// it. The mark of a named agent is not one: an agent started in the split would
+// be saved, and restored, as the agent beside it. What marks that panel alone,
+// as an agent's or a link's, is none either.
 func tabMarks(w Workspace) map[string]string {
 	inst, _ := byRef(w.snap, w.Ref)
 	i := slices.IndexFunc(inst.Panels, func(p revier.Panel) bool { return p.ID == w.panel })
@@ -662,7 +663,7 @@ func tabMarks(w Workspace) map[string]string {
 		return nil
 	}
 	marks := map[string]string{}
-	for _, name := range []string{PanelTargetVar, PanelHomeVar, revier.PanelAgentVar} {
+	for _, name := range []string{PanelTargetVar, PanelHomeVar} {
 		if v := inst.Panels[i].Vars[name]; v != "" {
 			marks[name] = v
 		}

@@ -77,6 +77,26 @@ func TestAFailedSplitLeavesTheTab(t *testing.T) {
 	}
 }
 
+// Two splits that start at once read the same last place, so one that fails
+// finds its own terminal by its name, not by its place in the tab: here t4
+// holds the place the failed split t5 has too.
+func TestAFailedSplitLeavesASplitOfTheSamePlace(t *testing.T) {
+	c, sock := newCore(t)
+	h := &hc.Host{Socket: sock}
+	ref := twoTabs(t, h)
+	c.panelOf = map[int]string{4: "2", 5: "2"}
+	if _, err := h.SplitPanel(t.Context(), ref, "t2", revier.PanelSpec{Command: []string{"sh"}}, nil); err != nil {
+		t.Fatalf("SplitPanel: %v", err)
+	}
+	c.exitRun = 5
+	if _, err := h.SplitPanel(t.Context(), ref, "t2", revier.PanelSpec{Command: []string{"true"}}, nil); err == nil {
+		t.Error("a split whose program ended at once passed")
+	}
+	if got := c.records(); !slices.Equal(got, []string{"t1", "t2", "t3", "t4"}) {
+		t.Errorf("terminals = %v, want the other split t4 left", got)
+	}
+}
+
 func TestSplitPanelRefusesWhatIsNoPanelOfTheInstance(t *testing.T) {
 	c, sock := newCore(t)
 	h := &hc.Host{Socket: sock}

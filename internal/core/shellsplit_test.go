@@ -32,8 +32,8 @@ func splitDesktop(t *testing.T, demo core.Project, dir string) (*core.Core, *hos
 
 // A split is the project's shell in the tab of the panel the key was pressed
 // in, in that panel's directory, drawn and made current. It carries the marks
-// of the tab, and not the ones of the panel beside it: marked an agent's, an
-// editor in it would count as one.
+// of the target, and none of the agent beside it: an editor in it would count
+// as an agent, and a Claude started in it would be restored as that agent.
 func TestAShellSplitJoinsTheTabOfThePanel(t *testing.T) {
 	demo := placeProject(t, "demo")
 	here := mkdir(t, filepath.Join(demo.Path, "wt"))
@@ -47,8 +47,8 @@ func TestAShellSplitJoinsTheTabOfThePanel(t *testing.T) {
 	if split.Ref != ref || split.Beside != "1" || split.Spec.Kind != revier.PanelShell || split.Spec.Dir != here {
 		t.Errorf("split = %+v, want a shell beside panel 1 in %s", split, here)
 	}
-	if want := map[string]string{core.PanelTargetVar: "agent", core.PanelHomeVar: "home", revier.PanelAgentVar: "dtop"}; !maps.Equal(split.Vars, want) {
-		t.Errorf("vars = %v, want the tab's marks %v", split.Vars, want)
+	if want := map[string]string{core.PanelTargetVar: "agent", core.PanelHomeVar: "home"}; !maps.Equal(split.Vars, want) {
+		t.Errorf("vars = %v, want the target's marks %v", split.Vars, want)
 	}
 	view := c.View.(*hosttest.FakeView)
 	if shown, _ := view.Showing(ref); !slices.Equal(shown, []revier.PanelID{"1", split.Panel}) {

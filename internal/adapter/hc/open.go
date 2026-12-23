@@ -99,7 +99,7 @@ func (h *Host) Open(ctx context.Context, r revier.Realization) (revier.TargetRef
 	}
 	tab := map[string]string{instanceLabel: id, nameLabel: r.Name, tabLabel: token, tabPlaceLabel: "0"}
 	name := func(i int) string { return terminalName(id, i) }
-	if _, err := start(s, 0, tab, r.Vars, panels, commands, runEnv(h.root(), s.pid), name); err != nil {
+	if _, err := start(s, tab, r.Vars, panels, commands, runEnv(h.root(), s.pid), name); err != nil {
 		// It finds the terminals by the instance label, so one whose run was
 		// not answered goes too.
 		h.closeAfter(ctx, s.hello.Core.ID, map[string]string{instanceLabel: id})
@@ -161,7 +161,7 @@ func (h *Host) OpenTab(ctx context.Context, r revier.TargetRef, real revier.Real
 		instanceLabel: ref.key, nameLabel: titleOf(list.Terminals[0]), tabLabel: token, tabPlaceLabel: strconv.Itoa(last + 1),
 	}
 	name := func(i int) string { return tabTerminalName(ref.key, token, i) }
-	first, err := start(s, 0, tab, vars, panels, commands, runEnv(h.root(), s.pid), name)
+	first, err := start(s, tab, vars, panels, commands, runEnv(h.root(), s.pid), name)
 	if err != nil {
 		h.closeAfter(ctx, ref.core, map[string]string{instanceLabel: ref.key, tabLabel: token})
 		return "", err
@@ -215,18 +215,53 @@ func (h *Host) SplitPanel(ctx context.Context, r revier.TargetRef, panel revier.
 	if err != nil {
 		return "", err
 	}
-	tab := map[string]string{
+	labels := map[string]string{
 		instanceLabel: ref.key, nameLabel: titleOf(beside), tabLabel: beside.Labels[tabLabel], tabPlaceLabel: beside.Labels[tabPlaceLabel],
+		panelLabel: strconv.Itoa(last + 1),
 	}
-	at := last + 1
-	name := func(i int) string { return tabTerminalName(ref.key, token, i) }
-	split, err := start(s, at, tab, vars, []revier.PanelSpec{spec}, commands, runEnv(h.root(), s.pid), name)
+	name := tabTerminalName(ref.key, token, last+1)
+	split, err := run(s, labels, name, spec, vars, commands[0], runEnv(h.root(), s.pid))
+	if err == nil {
+		err = stillRuns(s, split, spec)
+	}
 	if err != nil {
-		h.closeAfter(ctx, ref.core, map[string]string{instanceLabel: ref.key, tabLabel: tab[tabLabel], panelLabel: strconv.Itoa(at)})
+		h.closeNamed(ctx, r, name)
 		return "", err
 	}
 	s.sweep(time.Now())
 	return revier.PanelID(split), nil
+}
+
+// stillRuns fails for a terminal whose program ended by now, as start does
+// for a tab's.
+func stillRuns(s *session, address string, p revier.PanelSpec) error {
+	var t terminal
+	err := s.call("terminal.get", map[string]string{"terminal": address}, &t)
+	if isNotFound(err) || err == nil && t.State != "live" {
+		return panelstart.ExitedAtOnce(p)
+	}
+	return err
+}
+
+// closeNamed ends the one terminal of the instance that has the name, after a
+// split that failed. Two splits of a tab that start at once can hold the same
+// place in it, so the labels do not tell them apart. It has a bound of its
+// own, as closeAfter has.
+func (h *Host) closeNamed(ctx context.Context, r revier.TargetRef, name string) {
+	closing, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	s, ref, err := h.session(closing, r, false)
+	if err != nil {
+		return
+	}
+	defer s.close()
+	var list listResult
+	if s.call("terminal.list", map[string]any{"labels": map[string]string{instanceLabel: ref.key}, "all": true}, &list) != nil {
+		return
+	}
+	if i := slices.IndexFunc(list.Terminals, func(t terminal) bool { return t.Name == name }); i >= 0 {
+		_ = s.end(list.Terminals[i].Address)
+	}
 }
 
 // closeAfter closes the terminals that carry labels, live or finished, after
@@ -238,36 +273,22 @@ func (h *Host) closeAfter(ctx context.Context, core string, labels map[string]st
 	_ = h.closeLabelled(closing, core, labels)
 }
 
-// start runs the panels in one tab from place at on, each with its command and
-// env, under the tab's labels, its place as revier.panel, its title as
-// revier.title, and vars, with revier.PanelKindVar on an agent's panel, and
-// checks, in one listing, that each still runs: one that ended is
+// start runs the panels of one tab, each with its command and env, under the
+// tab's labels, its place as revier.panel, its title as revier.title, and
+// vars, with revier.PanelKindVar on an agent's panel, and checks, in one listing, that each still runs: one that ended is
 // finished, or missing when it was a shell, which hc removes as it exits. It
-// returns the address of the first terminal it ran.
+// returns the address of the tab's first terminal.
 //
 // The check sees only a program that ended before the listing: one that ends
 // a moment later leaves a tab without that panel. A terminal whose
 // revier.panel label names no place among the panels, as one a user labelled
 // by hand, is none of them.
-func start(s *session, at int, tab, vars map[string]string, panels []revier.PanelSpec, commands [][]string, env map[string]string, name func(int) string) (string, error) {
+func start(s *session, tab, vars map[string]string, panels []revier.PanelSpec, commands [][]string, env map[string]string, name func(int) string) (string, error) {
 	for i, p := range panels {
 		labels := maps.Clone(tab)
-		labels[panelLabel] = strconv.Itoa(at + i)
-		if p.Title != "" {
-			labels[titleLabel] = p.Title
-		}
-		maps.Copy(labels, p.PanelVars(vars))
-		params := map[string]any{
-			"labels": labels, "name": name(at + i), "no_parent": true, "keep": false, "rm": len(p.Command) == 0, "env": env,
-		}
-		if commands[i] != nil {
-			params["argv"] = commands[i]
-		}
-		if p.Dir != "" {
-			params["cwd"] = p.Dir
-		}
-		if err := s.call("terminal.run", params, nil); err != nil {
-			return "", notStarted(err, p)
+		labels[panelLabel] = strconv.Itoa(i)
+		if _, err := run(s, labels, name(i), p, vars, commands[i], env); err != nil {
+			return "", err
 		}
 	}
 
@@ -279,7 +300,6 @@ func start(s *session, at int, tab, vars map[string]string, panels []revier.Pane
 	running := make([]string, len(panels))
 	for _, t := range list.Terminals {
 		i, err := strconv.Atoi(t.Labels[panelLabel])
-		i -= at
 		if t.State == "live" && err == nil && i >= 0 && i < len(panels) {
 			running[i] = t.Address
 		}
@@ -290,6 +310,29 @@ func start(s *session, at int, tab, vars map[string]string, panels []revier.Pane
 		}
 	}
 	return running[0], nil
+}
+
+// run starts one terminal for p under labels, to which it adds the panel's
+// title and vars, and returns its address.
+func run(s *session, labels map[string]string, name string, p revier.PanelSpec, vars map[string]string, command []string, env map[string]string) (string, error) {
+	if p.Title != "" {
+		labels[titleLabel] = p.Title
+	}
+	maps.Copy(labels, p.PanelVars(vars))
+	params := map[string]any{
+		"labels": labels, "name": name, "no_parent": true, "keep": false, "rm": len(p.Command) == 0, "env": env,
+	}
+	if command != nil {
+		params["argv"] = command
+	}
+	if p.Dir != "" {
+		params["cwd"] = p.Dir
+	}
+	var t terminal
+	if err := s.call("terminal.run", params, &t); err != nil {
+		return "", notStarted(err, p)
+	}
+	return t.Address, nil
 }
 
 // notStarted words hc's spawn_failed as the panel's start failure. Its
