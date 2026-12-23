@@ -80,15 +80,15 @@ func Await(ln net.Listener) (core.PopupMessage, error) {
 		_ = conn.SetReadDeadline(time.Now().Add(readWait))
 		line, _ := bufio.NewReader(conn).ReadString('\n')
 		_ = conn.Close()
-		if msg, ok := parse(strings.TrimSpace(line)); ok {
+		if msg, ok := Parse(strings.TrimSpace(line)); ok {
 			return msg, nil
 		}
 	}
 }
 
-// parse reads one press's line, and reports whether it said anything the
+// Parse reads one press's line, and reports whether it said anything the
 // surface takes.
-func parse(line string) (core.PopupMessage, bool) {
+func Parse(line string) (core.PopupMessage, bool) {
 	if line == message {
 		return core.PopupSwitch{}, true
 	}
@@ -121,15 +121,15 @@ func (Surface) Tell(ctx context.Context, msg core.PopupMessage) error {
 	if err != nil {
 		return err
 	}
-	line, err := lineOf(msg)
+	line, err := Line(msg)
 	if err != nil {
 		return err
 	}
 	return say(ctx, path, line)
 }
 
-// lineOf is the line that says msg.
-func lineOf(msg core.PopupMessage) (string, error) {
+// Line is the line that says msg, without its end.
+func Line(msg core.PopupMessage) (string, error) {
 	var line string
 	switch msg := msg.(type) {
 	case core.PopupSwitch:

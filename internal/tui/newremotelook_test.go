@@ -134,7 +134,7 @@ func TestALongHostNameLeavesEveryStateWhole(t *testing.T) {
 	m = step(m, "alt+r")
 	for _, width := range []int{40, 80, 120} {
 		m = resize(m, width, 20)
-		r := rows(m)
+		r := machineRows(m)
 		if len(r) < 2 || !strings.Contains(r[0], "revier 0.21.0") || !strings.Contains(r[1], "revier 0.21.0") || !strings.Contains(r[1], "…") {
 			t.Errorf("at %d columns rows = %q, want each state whole and the long name cut with …", width, r)
 		}
@@ -153,11 +153,11 @@ func TestAWideStateLeavesTheNameHalfTheRow(t *testing.T) {
 	m, _ := machinesWorld(t, "[[machine]]\nhost = \""+longHost+"\"\n", "", map[string]*hosttest.FakeRemote{longHost: dev})
 	m = resize(m, 40, 10)
 	m = step(m, "alt+r")
-	if r := rows(m); len(r) < 1 || !strings.Contains(r[0], "a-very-long") || !strings.Contains(r[0], "revier v0.3") || !strings.HasSuffix(strings.TrimSpace(r[0]), "…") {
+	if r := machineRows(m); len(r) < 1 || !strings.Contains(r[0], "a-very-long") || !strings.Contains(r[0], "revier v0.3") || !strings.HasSuffix(strings.TrimSpace(r[0]), "…") {
 		t.Errorf("rows = %q, want the name kept and the state cut with …", r)
 	}
 	m = resize(m, 120, 20)
-	if r := rows(m); len(r) < 1 || !strings.Contains(r[0], "│") || !strings.HasSuffix(strings.Split(r[0], "│")[0], " ") {
+	if r := machineRows(m); len(r) < 1 || !strings.Contains(r[0], "│") || !strings.HasSuffix(strings.Split(r[0], "│")[0], " ") {
 		t.Errorf("rows = %q, want a blank cell before the pane's border", r)
 	}
 }
@@ -218,7 +218,7 @@ func TestNewWithNoSshHostSaysWhyInTheList(t *testing.T) {
 func TestTheRemoteFooterOffersNoRefusedEnter(t *testing.T) {
 	m, _, _ := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha", "beta")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	if f := footer(m); strings.Contains(f, "name the link") {
 		t.Errorf("footer = %q on a linked project, want no enter", f)
 	}
@@ -246,7 +246,7 @@ func TestTheHostsProjectPaneWritesItsHomeAsTilde(t *testing.T) {
 	remote.Views = []revier.ProjectView{{Project: revier.Project{Name: "delta", Path: "/home/someone/dev/delta"}, PathExists: true}}
 	m = resize(m, 120, 20)
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	if p := pane(m); !strings.Contains(p, "~/dev/delta") || strings.Contains(p, "/home/someone") {
 		t.Errorf("pane = %q, want the path under ~", p)
 	}
@@ -289,7 +289,7 @@ func TestTheNewScreensPathsBreakAfterASlash(t *testing.T) {
 func TestTheLinkNameStepKeepsItsPathAndMarksItsTitle(t *testing.T) {
 	m, _, _ := linkWorld(t, nil, "a-project-with-a-rather-long-name")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m = step(m, "enter")
 	// A file name wider than the line is cut where the line ends, wherever
 	// that is: the name typed fits it.
@@ -320,7 +320,7 @@ func TestAResizeKeepsTheCursorOfAFieldInView(t *testing.T) {
 	m, _, _ = linkWorld(t, nil, "alpha")
 	m = resize(m, 120, 20)
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m = step(m, "enter")
 	m = typeInto(m, long)
 	m = resize(m, 40, 20)

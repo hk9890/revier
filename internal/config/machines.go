@@ -44,6 +44,15 @@ func (c *Config) MachineHosts() []string {
 	return slices.DeleteFunc(slices.Clone(c.machines), ThisMachine().Is)
 }
 
+// OwnName is what the list of machines calls this one: the host of its own
+// entry, else its hostname.
+func (c *Config) OwnName() string {
+	if i := slices.IndexFunc(c.machines, ThisMachine().Is); i >= 0 {
+		return c.machines[i]
+	}
+	return ThisMachine().name
+}
+
 // Declares reports a host that a [[machine]] table names, this machine's
 // own entry included.
 func (c *Config) Declares(host string) bool {

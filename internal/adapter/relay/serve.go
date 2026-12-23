@@ -36,6 +36,10 @@ type Desktop struct {
 	View    Drawer
 	// Window raises the OS windows; nil raises none.
 	Window revier.WindowController
+	// Popup is the popup the command's terminal is in, nil in any other, and
+	// Presses each press of a desktop key over it.
+	Popup   revier.PopupHost
+	Presses <-chan string
 }
 
 // atOnce is how many calls the desktop answers at a time.
@@ -59,7 +63,7 @@ func (d *Desktop) Serve(ctx context.Context, conn net.Conn, greeted func()) erro
 		_ = writeLine(conn, welcome{Version: Version, Err: err.Error()})
 		return err
 	}
-	if err := writeLine(conn, welcome{Version: Version}); err != nil {
+	if err := writeLine(conn, welcome{Version: Version, Machine: d.Machine, Popup: d.Popup != nil}); err != nil {
 		return err
 	}
 	_ = conn.SetDeadline(time.Time{})
@@ -68,6 +72,27 @@ func (d *Desktop) Serve(ctx context.Context, conn net.Conn, greeted func()) erro
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var writing sync.Mutex
+	say := func(a answer) {
+		writing.Lock()
+		defer writing.Unlock()
+		_ = conn.SetWriteDeadline(time.Now().Add(callWait))
+		if writeLine(conn, a) != nil {
+			_ = conn.Close()
+		}
+	}
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case press, open := <-d.Presses:
+				if !open {
+					return
+				}
+				say(answer{Press: press})
+			}
+		}
+	}()
 	slots := make(chan struct{}, atOnce)
 	for {
 		var q request
@@ -77,13 +102,7 @@ func (d *Desktop) Serve(ctx context.Context, conn net.Conn, greeted func()) erro
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots }()
-			a := d.answer(ctx, q)
-			writing.Lock()
-			defer writing.Unlock()
-			_ = conn.SetWriteDeadline(time.Now().Add(callWait))
-			if writeLine(conn, a) != nil {
-				_ = conn.Close()
-			}
+			say(d.answer(ctx, q))
 		}()
 	}
 }
@@ -115,6 +134,14 @@ func (d *Desktop) run(ctx context.Context, q request) (answer, error) {
 	switch q.Call {
 	case callPing:
 		return a, nil
+	case callHidePopup, callRaisePopup:
+		if d.Popup == nil {
+			return a, errors.New("the command is in no popup")
+		}
+		if q.Call == callRaisePopup {
+			return a, d.Popup.RaisePopup(ctx)
+		}
+		return a, d.Popup.HidePopup(ctx)
 	case callFocused:
 		ref, err := d.View.Focused(ctx)
 		a.Ref, _ = d.own(ref.ID)

@@ -439,6 +439,8 @@ func run(out io.Writer, args []string) error {
 	case onFlag:
 		// No app: the revier of the other machine has one.
 		return cmdOn(out, args)
+	case visitCmd:
+		return cmdVisit(out, args)
 	case thereCmd:
 		return cmdThere(out, args)
 	case windowCmd:

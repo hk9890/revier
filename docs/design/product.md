@@ -129,6 +129,13 @@ is too slow for the one keystroke the product promises. A full shutdown is the
 exception: it quits the popup, because nothing is left to raise it over, and
 the next press is a cold start that offers the restore.
 
+Another machine takes the surface's place, whole: its own surface, in the same
+window, until the person leaves it (decisions/0231). A list of both machines at
+once would need a remote form of every act on a row. The switch is one key, and
+nothing else changes the machine, so the person always knows whose project a key
+acts on: the bar names the machine, and a key pressed over it is never kept for
+this one.
+
 A shutdown is the moment before a restart, so it saves the session first. It
 refuses while an agent works or waits for an answer, because that agent would
 lose its turn. The guard sits in the close path, so every way to close

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -26,14 +27,21 @@ import (
 	"github.com/hk9890/revier/internal/adapter/ssh"
 	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/internal/procgroup"
+	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
 // onFlag is the first argument of a run on another machine: its revier runs
 // the command, and the windows it opens are on this desktop.
 const onFlag = "--on"
+
+// visitCmd is what the surface runs to show another machine in its place: `revier
+// --on`, told whether the surface is the popup, and with each press of a desktop
+// key over the popup as a line on file 3.
+const visitCmd = "_visit"
 
 // thereCmd is what `revier --on` runs on the machine. Its first argument is the
 // version of the relay, so that a revier which does not know the command, or
@@ -66,7 +74,74 @@ func cmdOn(out io.Writer, args []string) error {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return errors.New(onUsage)
 	}
-	host, command := args[0], args[1:]
+	err := on(out, args[0], args[1:], func(*relay.Desktop) {})
+	var end farEnd
+	if errors.As(err, &end) && end == tui.LeftForMachines {
+		// No surface here waits to show the list.
+		return nil
+	}
+	return err
+}
+
+// cmdVisit is visitCmd.
+func cmdVisit(out io.Writer, args []string) error {
+	if len(args) != 2 {
+		return fmt.Errorf("usage: revier %s <machine> popup|terminal", visitCmd)
+	}
+	presses := make(chan string)
+	go func() {
+		defer close(presses)
+		lines := bufio.NewScanner(os.NewFile(3, "presses"))
+		for lines.Scan() {
+			presses <- lines.Text()
+		}
+	}()
+	_, _ = fmt.Fprintf(out, "\x1b[2J\x1b[H\r\n  Connecting to %s ...", args[0])
+	return on(out, args[0], nil, func(d *relay.Desktop) {
+		if args[1] == visitPopup {
+			d.Popup, d.Presses = &core.Core{Window: d.Window}, presses
+		}
+	})
+}
+
+// visitPopup is visitCmd's word for a surface that is the popup.
+const visitPopup = "popup"
+
+// reachFrom is what the surface runs to show a machine, itself the popup or
+// not.
+func reachFrom(popup bool) tui.Reach {
+	in := "terminal"
+	if popup {
+		in = visitPopup
+	}
+	return func(ctx context.Context, host string) (*exec.Cmd, io.WriteCloser, error) {
+		self, err := os.Executable()
+		if err != nil {
+			return nil, nil, err
+		}
+		r, w, err := os.Pipe()
+		if err != nil {
+			return nil, nil, err
+		}
+		c := exec.CommandContext(ctx, self, visitCmd, host, in)
+		c.Cancel = func() error { return c.Process.Signal(syscall.SIGTERM) }
+		c.ExtraFiles = []*os.File{r}
+		return c, bothEnds{w, r}, nil
+	}
+}
+
+// bothEnds is a pipe's end to write to, whose close closes the other one too,
+// which a process started with it holds a copy of.
+type bothEnds struct {
+	io.WriteCloser
+	other io.Closer
+}
+
+func (b bothEnds) Close() error { return errors.Join(b.WriteCloser.Close(), b.other.Close()) }
+
+// on is one run on another machine. in says more of the desktop than its
+// windows, before the machine is asked.
+func on(out io.Writer, host string, command []string, in func(*relay.Desktop)) error {
 	remote, err := remoteMachine(host)
 	if err != nil {
 		return err
@@ -75,6 +150,7 @@ func cmdOn(out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	in(desktop)
 	here, there, err := relaySockets()
 	if err != nil {
 		return err

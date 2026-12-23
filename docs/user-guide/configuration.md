@@ -39,7 +39,7 @@ Which file can hold which table:
   agent's `key` in a project file, and a key or table that a release removed. If a field has no effect, check its
   spelling.
 - `revier new`, `revier link`, `revier rename`, `revier tag`, the project
-  screen (alt+e), the config screen (alt+c) and the remote screen (alt+r) also
+  screen (alt+e), the config screen (alt+c) and the machine list (alt+r) also
   write these files. They keep your comments.
 - Every TUI reads the files again when it gets the focus; the popup, when
   you raise it. After you change `[ui]` or `[hosts]` by hand, restart
@@ -444,8 +444,8 @@ revier adds what the file leaves out:
 
 ## Machines
 
-The machines the remote screen (alt+r) and `revier link` list. Only in
-`config.toml`. The remote screen's `new` (alt+n) writes a table, and its
+The machines the machine list (alt+r) and `revier link` show. Only in
+`config.toml`. The list's `new` (alt+n) writes a table, and its
 `remove` (alt+d) deletes one.
 
 ```toml

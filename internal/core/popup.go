@@ -590,6 +590,9 @@ func (c *Core) RaiseSelf(ctx context.Context) error {
 // asked, so it is raised under every runtime. It is
 // ErrNoPopupHost with no window host.
 func (c *Core) RaisePopup(ctx context.Context) error {
+	if host, ok := c.View.(revier.PopupHost); ok {
+		return host.RaisePopup(ctx)
+	}
 	if c.Window == nil {
 		return ErrNoPopupHost
 	}
@@ -615,6 +618,9 @@ func (c *Core) RaisePopup(ctx context.Context) error {
 // ErrNoPopupHost where the window host cannot hide, and an error when no
 // popup is open; the surface exits on either.
 func (c *Core) HidePopup(ctx context.Context) error {
+	if host, ok := c.View.(revier.PopupHost); ok {
+		return host.HidePopup(ctx)
+	}
 	hider, ok := c.Window.(revier.Hider)
 	if !ok {
 		return ErrNoPopupHost

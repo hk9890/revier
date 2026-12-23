@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,6 +11,7 @@ import (
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/session"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // What the surface last saw: while it runs, it keeps what its surveys find
@@ -118,7 +120,9 @@ func (m *Model) takeRecovered(msg recoveredMsg) {
 		return
 	}
 	m.recovered, m.seen = true, session.Session{}
-	if msg.ok {
+	// Another machine's desktop shows this surface at each switch, which is no
+	// start of a day: with something open here the offer is left out.
+	if msg.ok && (m.leaves == nil || !slices.ContainsFunc(m.views, revier.ProjectView.Held)) {
 		m.uncleanOffer = &resumeScreen{at: msg.at, session: msg.offer, unclean: true}
 		m.offerUnclean()
 	}

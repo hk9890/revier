@@ -36,8 +36,8 @@ func TestAMachineStillCheckedHoldsNoOtherRow(t *testing.T) {
 	}
 
 	s.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyDown}))
-	if _, ask := s.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})); ask == nil || s.asking != "farbox" {
-		t.Errorf("asking = %q, want Enter on farbox to ask it while buildbox is checked", s.asking)
+	if _, ask := s.key(sf, pressedKey(tea.KeyPressMsg{Code: 'k', Mod: tea.ModAlt})); ask == nil || s.asking != "farbox" {
+		t.Errorf("asking = %q, want alt+k on farbox to ask it while buildbox is checked", s.asking)
 	}
 }
 
@@ -129,8 +129,8 @@ func TestTheLinkScreenWalksItsStepsWithNoRootModel(t *testing.T) {
 		t.Fatalf("step = %v, count = %q, want the machines counted", s.step, got)
 	}
 
-	if _, ask := s.key(sf, enter); ask == nil || s.asking != "buildbox" {
-		t.Fatalf("asking = %q, want Enter on the host to ask it", s.asking)
+	if _, ask := s.key(sf, pressedKey(tea.KeyPressMsg{Code: 'k', Mod: tea.ModAlt})); ask == nil || s.asking != "buildbox" {
+		t.Fatalf("asking = %q, want alt+k on the host to ask it", s.asking)
 	}
 	alpha := revier.ProjectView{Project: revier.Project{Name: "alpha", Path: "/home/user/alpha"}, PathExists: true}
 	if _, err := s.asked(nil, askedMsg{host: "buildbox", views: []revier.ProjectView{alpha}}); err != nil {
@@ -158,7 +158,7 @@ func TestTheLinkScreenWalksItsStepsWithNoRootModel(t *testing.T) {
 	if _, err := s.open(sf.core); err != nil {
 		t.Fatal(err)
 	}
-	if res, _ := s.key(sf, esc); res.then != (goes{}) {
+	if res, _ := s.key(sf, esc); res.then != (shows{here: true}) {
 		t.Errorf("result = %+v, want Esc on the machines to close the dialog", res)
 	}
 }

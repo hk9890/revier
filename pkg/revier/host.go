@@ -372,6 +372,14 @@ type Raiser interface {
 	Raise(ctx context.Context, ref TargetRef) error
 }
 
+// PopupHost is an optional capability of a View, detected by type assertion. A
+// view that draws on another machine's desktop can be in the popup of that
+// desktop, whose window only that desktop hides and raises.
+type PopupHost interface {
+	HidePopup(ctx context.Context) error
+	RaisePopup(ctx context.Context) error
+}
+
 // PanelHider is an optional capability of a View, detected by type assertion.
 // The runtime can take a while to end a program, and a window of the view goes
 // with its program, so the close of a tab hides the tab's panels first.

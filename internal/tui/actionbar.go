@@ -29,7 +29,7 @@ type barAction struct {
 
 var barActions = []barAction{
 	{label: "new", key: "alt+n", run: Model.openCreate},
-	{label: "remote", key: "alt+r", run: Model.openLink},
+	{label: "machines", key: "alt+r", run: Model.openLink},
 	{label: "sessions", key: sessionsBarKey, run: Model.openSessions},
 	{label: "config", key: "alt+c", run: Model.openConfig},
 	{label: "logs", key: logsKey, run: Model.openLogs},
@@ -87,7 +87,7 @@ func screenBar(buttons []paneButton) []barAction {
 // screen, where a screen has buttons of its own, then the modifier every key
 // shares (barModifier).
 func (m Model) barLead() string {
-	lead := ""
+	lead := m.machineLead()
 	if h := m.header(); len(h.buttons) > 0 {
 		lead = " " + m.theme.Header.Render(h.title) + "  "
 	}

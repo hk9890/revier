@@ -30,7 +30,7 @@ func TestEachMachineShowsWhatItAnswered(t *testing.T) {
 	m, _ := machinesWorld(t, text, "", map[string]*hosttest.FakeRemote{"buildbox": up, "farbox": bare, "deadbox": down})
 
 	m = step(m, "alt+r")
-	r := rows(m)
+	r := machineRows(m)
 	for i, want := range []string{"revier 0.21.0", "no revier", "does not answer"} {
 		if len(r) <= i || !strings.Contains(r[i], want) {
 			t.Errorf("rows = %q, want row %d to say %q", r, i, want)
@@ -100,7 +100,7 @@ func TestNewAddsAHostFromTheSshConfiguration(t *testing.T) {
 	if !strings.Contains(got, "# my machines") || !strings.Contains(got, "host = \"router\"") {
 		t.Errorf("config.toml =\n%s\nwant router added and the comment kept", got)
 	}
-	r = rows(m)
+	r = machineRows(m)
 	if len(r) < 2 || !strings.Contains(r[1], "router") || !strings.Contains(r[1], "revier 0.21.0") {
 		t.Errorf("rows = %q, want router on the list, asked", r)
 	}
@@ -118,7 +118,7 @@ func TestNewWithEveryHostOnTheListSaysSo(t *testing.T) {
 	if f := footer(m); !strings.Contains(f, "every host in") {
 		t.Errorf("footer = %q, want every host said to be on the list", f)
 	}
-	if h := barLine(m); !strings.Contains(h, "Remote machines") {
+	if h := barLine(m); !strings.Contains(h, "Machines") {
 		t.Errorf("header = %q, want the machines still up", h)
 	}
 }
@@ -155,7 +155,7 @@ func TestRemoveOnTheLastRowKeepsTheCursorThereAndAsksAMachineAddedByHand(t *test
 	if row := selectedRow(t, m); !strings.Contains(row, "router") {
 		t.Errorf("selected %q, want the cursor on the new last row", row)
 	}
-	if r := rows(m); len(r) < 3 || !strings.Contains(r[2], "router") || !strings.Contains(r[2], "revier 0.21.0") {
+	if r := machineRows(m); len(r) < 3 || !strings.Contains(r[2], "router") || !strings.Contains(r[2], "revier 0.21.0") {
 		t.Errorf("rows = %q, want router listed and asked", r)
 	}
 }
@@ -198,7 +198,7 @@ func TestRemoveAsksFirstForAMachineALinkNames(t *testing.T) {
 	if f := footer(m); !strings.Contains(f, `take "buildbox" off the list? 1 link to it stays`) || !strings.Contains(f, "y take it off") {
 		t.Fatalf("footer = %q, want the question, and the link said to stay", f)
 	}
-	for _, keep := range []string{"esc", "enter"} {
+	for _, keep := range []string{"esc", "alt+k"} {
 		m = step(m, keep)
 		cfg, err := config.Read(root)
 		if err != nil {

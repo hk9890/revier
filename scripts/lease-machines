@@ -36,6 +36,10 @@ within() {
 	done
 }
 
+# key <one|two> <key>..: pressed as a person at that desktop presses them.
+key() { local id; id=$(lease "$1"); shift; werft --json key "$id" "$@" >/dev/null; }
+typed() { local id; id=$(lease "$1"); werft --json type "$id" "$2" >/dev/null; }
+
 # ---- setup -----------------------------------------------------------------
 
 # The functions of a machine's own side of the checks.
@@ -50,15 +54,19 @@ panel() { k ls 2>/dev/null | jq -r --arg t "$1" "[.[]|select(.wm_name==\$t)][0].
 panels() { k ls 2>/dev/null | jq -r --arg t "$1" '[.[]|select(.wm_name==$t)|.tabs[]|[.windows[].user_vars.REVIER_VIEW_PANEL]|join("+")]|join(",")'; }
 win() { k ls | jq -r --arg t "$1" --arg p "$2" '[.[]|select(.wm_name==$t)|.tabs[].windows[]|select(.user_vars.REVIER_VIEW_PANEL==$p).id][0]'; }
 text() { k get-text --match "id:$(win "$1" "$2")"; }
+# The popup's own kitty: its text, and whether it is on the screen.
+popup_text() { for s in "$XDG_RUNTIME_DIR"/kitty-*; do [ -S "$s" ] && kitten @ --to "unix:$s" ls 2>/dev/null | jq -e '.[0].wm_class=="revier-popup"' >/dev/null && kitten @ --to "unix:$s" get-text 2>/dev/null; done; }
+popup_up() { wctl focused --json 2>/dev/null | jq -r 'if .title=="revier" then "yes" else "no" end'; }
+popup_says() { popup_text | grep -q -- "$1" && echo yes; }
 send() { k send-text --match "id:$(win "$1" "$2")" "$3"; }
 front() { wctl focused --json 2>/dev/null | jq -r '.title // empty'; }
 desktop() { wctl list --json | jq -r '[.[].title]|sort|join(",")'; }
 live() { hc ls --json 2>/dev/null | jq -r '[.terminals[].address]|sort|join(" ")'; }
 log() { cat ~/work/"$1".log 2>/dev/null; }
 clean() {
-	pkill -f 'revier --on' ; pkill -f 'revier _window'; revier shutdown --force >/dev/null 2>&1; hc server stop >/dev/null 2>&1
+	pkill -f 'class revier-popup'; pkill -f 'revier --on' ; pkill -f 'revier _window'; revier shutdown --force >/dev/null 2>&1; hc server stop >/dev/null 2>&1
 	for s in "$XDG_RUNTIME_DIR"/revier-kitty-*; do [ -S "$s" ] && timeout 5 kitten @ --to "unix:$s" close-window --match all >/dev/null 2>&1; done
-	pkill -f gnome-text-editor; rm -rf ~/work; mkdir -p ~/work; rm -rf ~/.local/state/revier/sessions; sleep 0.5
+	pkill -f gnome-text-editor; rm -rf ~/work; mkdir -p ~/work; rm -rf ~/.local/state/revier; sleep 0.5
 }
 E
 
@@ -344,8 +352,52 @@ a_reboot_there() {
 	nothing_shows $o "$me"
 }
 
-BOTH="open_a_closed_project both_on_one_project save_and_restore refusals"
-ONCE="lost_lines a_broken_revier_there an_awkward_ssh_configuration unseen_over_a_cut many_windows a_reboot_there"
+the_popup() {
+	local me=$1 o=$2 a
+	at $o "env -u WAYLAND_DISPLAY -u DISPLAY revier open beta" >/dev/null
+	key $me alt+space; within 8 "$me: the key opens the popup" yes $me popup_up
+	within 5 "$me: on this machine, named" yes $me "popup_says '^ *$me  alt'"
+	key $me alt+r; within 3 "$me: alt+r lists the machines" yes $me "popup_says '$me *this machine'"
+	key $me enter; within 6 "$me: Enter shows $o in the popup" yes $me "popup_says '$o  alt'"
+	within 6 "$me: with what runs there first" yes $me "popup_text | sed -n 5,6p | grep -q beta && echo yes"
+	key $me esc; within 3 "$me: Esc hides the popup" no $me popup_up
+	key $me alt+space; within 3 "$me: the key brings it back" yes $me popup_up
+	within 3 "$me: on $o still" yes $me "popup_says '$o  alt'"
+	key $me alt+space; within 3 "$me: the second press switches the list there" yes $me "popup_says 'projects'"
+	key $me alt+space; sleep 1
+	typed $me alpha; within 3 "$me: a query filters there" yes $me "popup_says '1/'"
+	key $me enter
+	within 10 "$me: Enter opens the project of $o here" "$o: alpha" $me front
+	is "$me: and the popup is gone" "$(at $me popup_up)" no
+	nothing_shows $o "$me"; nothing_runs $me "$me"
+	key $me alt+space; within 3 "$me: the next press shows $o again" yes $me "popup_says '$o  alt'"
+	key $me alt+r; within 3 "$me: alt+r there lists the machines here" yes $me "popup_says '$me *this machine'"
+	key $me enter; within 3 "$me: Enter is this machine again" yes $me "popup_says '^ *$me  alt'"
+	typed $me alpha; sleep .5; key $me enter
+	within 8 "$me: whose projects are its own" "session:alpha" $me front
+	nothing_shows $o "$me"
+}
+
+the_popup_over_a_lost_line() {
+	local me=$1 o=$2
+	key $me alt+space; within 8 "the popup is up" yes $me popup_up; sleep 1
+	key $me alt+r; sleep .5; key $me enter; within 6 "on $o" yes $me "popup_says '$o  alt'"
+	cut_line $o $me
+	typed $me alpha; key $me enter; key $me alt+space
+	within 25 "the list of machines says why" yes $me "popup_text | grep '$o ' | grep -q 'does not answer' && echo yes"
+	sleep 1; nothing_runs $me "nothing typed meanwhile acts here"
+	is "and nothing opened" "$(at $me shown)" ""
+	typed $me alpha; sleep .5; key $me enter; typed $me beta; key $me enter; sleep 9
+	nothing_runs $me "nor while it connects again"
+	key $me esc; key $me esc; sleep 1; is "Esc hides the popup" "$(at $me popup_up)" no
+	key $me alt+space; within 3 "the popup is up on this machine" yes $me "popup_says '^ *$me  alt'"
+	key $me alt+r; sleep .5; key $me enter; sleep 8
+	mend_line $o; at $me "$editor" >/dev/null
+	key $me alt+space; within 8 "the next press tries the machine again first" yes $me "popup_says '$o  alt'"
+}
+
+BOTH="the_popup open_a_closed_project both_on_one_project save_and_restore refusals"
+ONCE="lost_lines a_broken_revier_there an_awkward_ssh_configuration unseen_over_a_cut many_windows the_popup_over_a_lost_line a_reboot_there"
 
 setup
 [ $# -gt 0 ] || set -- $BOTH $ONCE

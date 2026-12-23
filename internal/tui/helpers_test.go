@@ -244,6 +244,9 @@ func rows(m tui.Model) []string {
 // the list.
 const chromeLines = 4
 
+// machineRows is the rows of the machines screen after this machine's own.
+func machineRows(m tui.Model) []string { return rows(m)[1:] }
+
 // column is the screen column text sits in, which is not its byte offset: a
 // rule is drawn out of three-byte dashes.
 func column(line, text string) int {

@@ -26,7 +26,7 @@ func TestTheActionBarNamesEveryButtonAndItsKey(t *testing.T) {
 	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 20)
 
 	bar := barLine(m)
-	for _, want := range []string{"alt+ agents space", "new n", "remote r", "config c", "logs l", "help h"} {
+	for _, want := range []string{"alt+ agents space", "new n", "machines r", "config c", "logs l", "help h"} {
 		if !strings.Contains(bar, want) {
 			t.Errorf("bar = %q, want it to name %q", bar, want)
 		}
@@ -659,7 +659,7 @@ func TestAVeryNarrowBarTurnsThroughEveryButtonWhole(t *testing.T) {
 		if bar != first {
 			t.Fatalf("at %d columns the burger never turned the bar back to %q", width, first)
 		}
-		for _, want := range []string{"agents space", "new n", "remote r", "sessions s", "config c", "logs l", "assist a", "help h"} {
+		for _, want := range []string{"agents space", "new n", "machines r", "sessions s", "config c", "logs l", "assist a", "help h"} {
 			if !strings.Contains(seen.String(), want) {
 				t.Errorf("at %d columns no page shows %q whole: %q", width, want, seen.String())
 			}

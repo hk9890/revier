@@ -14,20 +14,20 @@ import (
 )
 
 // alt+r lists the machines config.toml declares, and not every host the ssh
-// configuration names; Enter on one asks it and shows its projects, with the
+// configuration names; "link" on one asks it and shows its projects, with the
 // link here that already points at each.
-func TestAltRListsTheMachinesAndEnterListsTheHostsProjects(t *testing.T) {
+func TestAltRListsTheMachinesAndLinkListsTheHostsProjects(t *testing.T) {
 	m, remote, _ := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha", "beta")
 
 	m = step(m, "alt+r")
-	if r := rows(m); len(r) < 2 || !strings.Contains(r[0], "buildbox") || !strings.Contains(r[1], "farbox") || strings.Contains(screen(m), "github.com") {
+	if r := machineRows(m); len(r) < 2 || !strings.Contains(r[0], "buildbox") || !strings.Contains(r[1], "farbox") || strings.Contains(screen(m), "github.com") {
 		t.Fatalf("rows = %q, want the two machines and not github.com", r)
 	}
-	if h := barLine(m); !strings.Contains(h, "Remote machines") || !strings.Contains(h, "new alt+n") {
+	if h := barLine(m); !strings.Contains(h, "Machines") || !strings.Contains(h, "new alt+n") {
 		t.Errorf("header = %q, want the screen named, and its bar", h)
 	}
 
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	if last := remote.Asked[len(remote.Asked)-1]; len(last) != 0 {
 		t.Errorf("asked %v, want the dialog's ask to be for every project", remote.Asked)
 	}
@@ -57,7 +57,7 @@ func TestEnterOnAHostsProjectWritesTheLinkUnderTheOfferedName(t *testing.T) {
 	m, _, root := linkWorld(t, nil, "beta")
 
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m = step(m, "enter")
 	if q := query(m); !strings.Contains(q, "rs-buildbox-beta") {
 		t.Fatalf("field = %q, want the offered name", q)
@@ -86,7 +86,7 @@ func TestANewLinksRowCountsNoAgentUntilAPanelHereShowsOne(t *testing.T) {
 		{Panel: "box.4242", State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked}}}
 
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m = step(m, "enter")
 	m = step(m, "enter")
 
@@ -105,7 +105,7 @@ func TestANewLinksRowCountsNoAgentUntilAPanelHereShowsOne(t *testing.T) {
 func TestATakenLinkNameIsSaidWhileTypedAndNotWritten(t *testing.T) {
 	m, _, root := linkWorld(t, remoteOnDisk(t, "alpha"), "beta")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m = step(m, "enter")
 
 	m, _ = press(m, "alph")
@@ -141,7 +141,7 @@ func TestATakenLinkNameIsSaidWhileTypedAndNotWritten(t *testing.T) {
 func TestALinkNameWithAColonIsSaidWhileTypedAndNotWritten(t *testing.T) {
 	m, _, root := linkWorld(t, nil, "beta")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m = step(m, "enter")
 
 	m, _ = press(m, "a:b")
@@ -165,7 +165,7 @@ func TestALinkNameRefusalIsShownWhole(t *testing.T) {
 	m, _, _ := linkWorld(t, nil, "beta")
 	m = resize(m, 120, 20)
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m = step(m, "enter")
 
 	m, _ = press(m, "a:b")
@@ -183,7 +183,7 @@ func TestALinkNameRefusalIsShownWhole(t *testing.T) {
 func TestEscOnTheLinkNameGoesBackToTheHostsProjects(t *testing.T) {
 	m, _, _ := linkWorld(t, nil, "beta", "gamma")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m, _ = press(m, "down")
 	m = step(m, "enter")
 	m, _ = press(m, "esc")
@@ -201,7 +201,7 @@ func TestEscOnTheLinkNameGoesBackToTheHostsProjects(t *testing.T) {
 func TestTypingFiltersTheHostsProjects(t *testing.T) {
 	m, _, _ := linkWorld(t, nil, "alpha", "beta", "gamma")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m, _ = press(m, "down")
 
 	m = typeInto(m, "gam")
@@ -236,7 +236,7 @@ func TestTypingFiltersTheHostsProjects(t *testing.T) {
 	}
 
 	m, _ = press(m, "esc")
-	if r := rows(m); len(r) < 1 || !strings.Contains(r[0], "buildbox") {
+	if r := machineRows(m); len(r) < 1 || !strings.Contains(r[0], "buildbox") {
 		t.Errorf("rows = %q, want the hosts again", r)
 	}
 }
@@ -246,17 +246,17 @@ func TestTypingFiltersTheHostsProjects(t *testing.T) {
 func TestEscClosesTheHostsAfterALinkWrittenFromAQuery(t *testing.T) {
 	m, _, _ := linkWorld(t, nil, "alpha", "beta")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m = typeInto(m, "bet")
 	m = step(m, "enter")
 	m = step(m, "enter")
 
 	m = step(m, "alt+r")
-	if h := barLine(m); !strings.Contains(h, "Remote machines") {
+	if h := barLine(m); !strings.Contains(h, "Machines") {
 		t.Fatalf("header = %q, want the machines up", h)
 	}
 	m, _ = press(m, "esc")
-	if h := barLine(m); strings.Contains(h, "Remote machines") {
+	if h := barLine(m); strings.Contains(h, "Machines") {
 		t.Errorf("header = %q, want the dialog closed by the first esc", h)
 	}
 }
@@ -265,7 +265,7 @@ func TestEscClosesTheHostsAfterALinkWrittenFromAQuery(t *testing.T) {
 func TestAQueryMatchingNoneOfTheHostsProjectsSaysSo(t *testing.T) {
 	m, _, _ := linkWorld(t, nil, "alpha")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m = typeInto(m, "zz")
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, `No project on buildbox matches "zz"`) {
 		t.Errorf("rows = %q, want the empty match said", rows(m))
@@ -279,7 +279,7 @@ func TestAHostsMissingCheckoutShowsTheMissingFolder(t *testing.T) {
 	m, remote, _ := linkWorld(t, nil)
 	remote.Views = []revier.ProjectView{{Project: revier.Project{Name: "delta", Path: "/home/someone/dev/delta"}}}
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	r := rows(m)
 	if len(r) < 2 || !strings.Contains(r[0], theme.Default().Glyphs.NoFolder) || strings.Contains(r[1], "not on") {
 		t.Errorf("rows = %q, want the missing-folder glyph and no note", r)
@@ -292,7 +292,7 @@ func TestAHostsPathIsWrittenAgainstItsHome(t *testing.T) {
 	m, remote, _ := linkWorld(t, nil)
 	remote.Views = []revier.ProjectView{{Project: revier.Project{Name: "delta", Path: "/home/someone/dev/delta"}, PathExists: true}}
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	if r := rows(m); len(r) < 2 || !strings.Contains(r[1], "~/dev/delta") {
 		t.Errorf("rows = %q, want the path under ~", r)
 	}
@@ -302,7 +302,7 @@ func TestAHostsPathIsWrittenAgainstItsHome(t *testing.T) {
 func TestEnterOnALinkedProjectIsRefused(t *testing.T) {
 	m, _, root := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m = step(m, "enter")
 	if f := footer(m); !strings.Contains(f, "already linked as alpha") {
 		t.Errorf("footer = %q, want the existing link named", f)
@@ -317,9 +317,9 @@ func TestEnterOnALinkedProjectIsRefused(t *testing.T) {
 func TestEscWalksBackThroughTheDialog(t *testing.T) {
 	m, _, _ := linkWorld(t, nil, "beta")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m, _ = press(m, "esc")
-	if r := rows(m); len(r) < 1 || !strings.Contains(r[0], "buildbox") {
+	if r := machineRows(m); len(r) < 1 || !strings.Contains(r[0], "buildbox") {
 		t.Errorf("rows = %q, want the hosts again", r)
 	}
 	m, _ = press(m, "esc")
@@ -334,11 +334,11 @@ func TestAHostThatDoesNotAnswerIsSaidInTheFooter(t *testing.T) {
 	m, remote, _ := linkWorld(t, nil)
 	remote.Err = errors.New("buildbox: connection refused")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	if f := footer(m); !strings.Contains(f, "connection refused") {
 		t.Errorf("footer = %q, want the failure", f)
 	}
-	if r := rows(m); len(r) < 1 || !strings.Contains(r[0], "buildbox") {
+	if r := machineRows(m); len(r) < 1 || !strings.Contains(r[0], "buildbox") {
 		t.Errorf("rows = %q, want the hosts still", r)
 	}
 }
@@ -356,8 +356,8 @@ func TestAltRLeavesThisMachineOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = step(m, "alt+r")
-	if body := strings.Join(rows(m), "\n"); strings.Contains(body, machine) || !strings.Contains(body, "buildbox") {
-		t.Errorf("rows = %q, want the machines without this one", body)
+	if body := strings.Join(rows(m), "\n"); strings.Count(body, machine) != 1 || !strings.Contains(body, "this machine") || !strings.Contains(body, "buildbox") {
+		t.Errorf("rows = %q, want this machine once, as itself", body)
 	}
 }
 
@@ -376,7 +376,7 @@ func TestAltRWithNoMachinesSaysHowToAddOne(t *testing.T) {
 	if strings.Contains(f, "no ") {
 		t.Errorf("footer = %q, want no error", f)
 	}
-	if strings.Contains(f, "enter") || strings.Contains(f, "alt+d") || !strings.Contains(f, "alt+n") {
+	if strings.Contains(f, "alt+k") || strings.Contains(f, "alt+d") || !strings.Contains(f, "alt+n") {
 		t.Errorf("footer = %q on no machines, want alt+n and no enter or alt+d", f)
 	}
 	if h := barLine(m); strings.Contains(h, "remove") || !strings.Contains(h, "new alt+n") {
@@ -388,7 +388,7 @@ func TestAltRWithNoMachinesSaysHowToAddOne(t *testing.T) {
 func TestTheRemoteRuleCountsOneProject(t *testing.T) {
 	m, _, _ := linkWorld(t, nil, "alpha")
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	if rule := ruleLine(m); !strings.Contains(rule, "1 project ") {
 		t.Errorf("rule = %q, want 1 project", rule)
 	}
@@ -400,7 +400,7 @@ func TestTheRemoteRuleCountsOneProject(t *testing.T) {
 func TestEscDuringAnAskAbandonsIt(t *testing.T) {
 	m, _, _ := linkWorld(t, nil, "beta")
 	m = step(m, "alt+r")
-	m, cmd := press(m, "enter")
+	m, cmd := press(m, "alt+k")
 	if cmd == nil {
 		t.Fatal("Enter on a host started no ask")
 	}
@@ -422,7 +422,7 @@ func TestALinkSurvivesASurveyThatPredatesIt(t *testing.T) {
 	stale := m.Survey()
 
 	m = step(m, "alt+r")
-	m = step(m, "enter")
+	m = step(m, "alt+k")
 	m = step(m, "enter")
 	m = step(m, "enter")
 
@@ -441,10 +441,10 @@ func TestTheDialogOwnsTheKeys(t *testing.T) {
 
 	m, _ = press(m, "a")
 	m, _ = press(m, "tab")
-	if r := rows(m); len(r) < 2 || !strings.Contains(r[0], "buildbox") || !strings.Contains(r[1], "farbox") {
+	if r := machineRows(m); len(r) < 2 || !strings.Contains(r[0], "buildbox") || !strings.Contains(r[1], "farbox") {
 		t.Errorf("rows = %q, want the hosts untouched", r)
 	}
-	if f := footer(m); !strings.Contains(f, "list its projects") {
+	if f := footer(m); !strings.Contains(f, "show it") {
 		t.Errorf("footer = %q, want the dialog's own legend", f)
 	}
 }
@@ -454,7 +454,7 @@ func TestTheDialogOwnsTheKeys(t *testing.T) {
 func TestTheFooterSaysAnAskIsOutUnderTheLogsScreen(t *testing.T) {
 	m, _, _ := linkWorld(t, nil, "beta")
 	m = step(m, "alt+r")
-	m, _ = press(m, "enter")
+	m, _ = press(m, "alt+k")
 	m, _ = press(m, "alt+l")
 	if top := barLine(m); !strings.Contains(top, "Logs") {
 		t.Fatalf("top line = %q, want the logs screen", top)

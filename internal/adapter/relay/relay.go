@@ -38,6 +38,8 @@ const (
 	callKept         = "kept-records"
 	callHide         = "hide-panels"
 	callRaise        = "raise"
+	callHidePopup    = "hide-popup"
+	callRaisePopup   = "raise-popup"
 )
 
 // callWait bounds one call, and showWait a show, which can start the kitty
@@ -70,6 +72,10 @@ type hello struct {
 type welcome struct {
 	Version int    `json:"version"`
 	Err     string `json:"err,omitempty"`
+	// Machine is what the desktop calls the machine, and Popup says that the
+	// command's terminal is the popup's.
+	Machine string `json:"machine,omitempty"`
+	Popup   bool   `json:"popup,omitempty"`
 }
 
 type request struct {
@@ -89,7 +95,10 @@ type panel struct {
 	Kind string         `json:"kind,omitempty"`
 }
 
+// answer is what the desktop says: to the request of its ID, or, with none, a
+// press of a desktop key over the popup, as internal/popupswitch writes one.
 type answer struct {
+	Press  string           `json:"press,omitempty"`
 	ID     int              `json:"id"`
 	Err    string           `json:"err,omitempty"`
 	Opened bool             `json:"opened,omitempty"`
