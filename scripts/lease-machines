@@ -228,7 +228,7 @@ lost_lines() {
 	is "the agent never stopped" "$(at $o "kill -0 $pid && cat ~/work/$a.pid")" "$pid"
 	is "no window takes the focus as it returns" "$(at $me front)" "$other"
 
-	at $me "pkill -f 'ssh .*_terminal'"; sleep 1
+	sleep 3; at $me "pkill -f 'ssh .*_terminal'"; sleep 1
 	is "ssh killed: every window stays" "$(at $me "panels '$T'")" "$before"
 	within 5 "ssh killed: back at once" yes $me "$(answers $me "$T" $a again)"
 

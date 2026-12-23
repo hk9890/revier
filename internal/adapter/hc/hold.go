@@ -86,7 +86,9 @@ func (h *Host) Attach(ctx context.Context, bin string, panel revier.PanelID, ref
 		if t, answered := h.title(ctx, panel, out); answered && !t.is(ref) {
 			return nil
 		}
-		if !first {
+		// A window's first attach comes with the window, but over a line that
+		// takes its time.
+		if !first || h.Now != nil {
 			MarkAttached(out, h.now())
 		}
 		began := time.Now()

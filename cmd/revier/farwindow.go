@@ -56,10 +56,8 @@ const (
 	spread       = 500 * time.Millisecond
 )
 
-// reattach is how long after a new connection began its attach may still not
-// have passed on what the terminal reported: ssh, the login shell there and
-// hc's attach come first.
-const reattach = 10 * time.Second
+// clocksAgree is the most two clocks differ that are taken for one.
+const clocksAgree = 5 * time.Second
 
 // restoreTerminal undoes what the far program set in this terminal, when the
 // line was cut before its attach could: any sequence that was cut, the
@@ -132,7 +130,8 @@ func (w farWindow) show() error {
 	defer signal.Stop(connected)
 	wait := firstRetry
 	for {
-		hc.MarkAttached(w.out, time.Now().Add(reattach))
+		// Until the attach there marks the window, it hears nothing.
+		hc.MarkAttached(w.out, time.Time{})
 		var said bytes.Buffer
 		c := w.connect()
 		c.Stdin, c.Stdout, c.Stderr = w.in, w.out, &said
@@ -225,7 +224,12 @@ func cmdTerminal(args []string) error {
 	if err != nil {
 		return fmt.Errorf("%q is no time", args[3])
 	}
+	// The time was read before the connection was made, so a small difference
+	// is the line's and not the clocks'.
 	ahead := time.Until(time.Unix(0, desktop))
+	if ahead.Abs() < clocksAgree {
+		ahead = 0
+	}
 	bin, err := hc.Program()
 	if err == nil {
 		bin, err = exec.LookPath(bin)
