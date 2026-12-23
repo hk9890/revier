@@ -6,6 +6,17 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.43.1
+
+- **A kitty key that opens a tab, an agent or a split no longer opens two.**
+  When revier's own had opened but its window could not be brought to the
+  front, kitty opened one of its own beside it. Under hc, an agent started in
+  that second one was in no list and not saved with the session.
+- **A new tab or split that cannot be shown no longer runs on unseen.** When
+  kitty could not draw it or give it the focus, its programs kept running with
+  no window. Now revier ends them, and the key opens a plain kitty tab or split
+  in its place.
+
 ## v0.43.0
 
 - **Under hc, ctrl+shift+q takes the tab off the screen at once.** Before, the
