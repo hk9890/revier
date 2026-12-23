@@ -13,11 +13,11 @@ Each section is also the text of its release on the
   in a link whose host did not answer. The programs still get about a second to
   save. Until they have ended, the key closes no other tab of the project.
 - **Under hc, a tab can be split with a shell that belongs to the workspace:
-  `revier shell new --split`.** An agent you start in the split is listed and
-  saved with the session, and ctrl+shift+q closes the split with its tab. An
-  agent in a split that kitty opens itself is still not listed. To put the
-  command on ctrl+shift+enter, add the line from the hc page of the user guide
-  to `kitty.conf`.
+  `revier shell new --split`.** A Claude Code you start in the split is listed
+  and saved with the session, and ctrl+shift+q closes the split with its tab.
+  One in a split that kitty opens itself is still not listed. To put the command
+  on ctrl+shift+enter, add the line from the hc page of the user guide to
+  `kitty.conf`.
 - **`revier panel close` closes one panel and ends its program.** The rest of
   the tab stays. It asks nothing, also while an agent works. Under hc, kitty's
   own close of a window still leaves the program running. The hc page has the
