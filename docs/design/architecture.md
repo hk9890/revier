@@ -116,15 +116,13 @@ one window go through the runtime too, by commands a person maps
 
 Under the relay, each call of the view goes over one connection to the revier
 of the desktop, which carries it out with its own kitty view and window host.
-The two sides trust each other unequally: this side acts on that machine as the
-person would, and that machine can only show windows here. So a call holds ids,
-titles and tabs, the desktop checks each, and builds every command itself. A
-window belongs to its machine by name, in its title and in the ref it carries,
-so no call reaches a window of the desktop's own. The relay raises a window
-itself, as the runtime's machine has no window host that lists it, and offers
-nothing that reads the terminal a key was pressed in. Each window attaches its
-terminal over a connection of its own, and makes it again when it is lost: the
-command that opened the window has ended by then.
+What that machine may ask is the record's (decisions/0231): windows, and
+nothing else. A window belongs to its machine by name, in its title and in the
+ref it carries, so no call reaches a window of the desktop's own. The relay
+raises a window itself, as the runtime's machine has no window host that lists
+it, and offers nothing that reads the terminal a key was pressed in. Each window
+attaches its terminal over a connection of its own, and makes it again when it
+is lost: the command that opened the window has ended by then.
 
 What a setup without the kitty runtime does not read:
 
@@ -222,7 +220,8 @@ policy:
   focus what they show and some do not, so the core focuses on the run path.
   Without it the raise half of run-or-raise holds only by accident of the view.
 - **Raising a terminal's OS window.** A terminal on Wayland cannot raise
-  itself, so the core raises a view's OS window through the window host.
+  itself, so the core raises a view's OS window through the window host. A view
+  whose windows are on another machine raises them itself.
 - **A view that is gone.** Under hc the runtime outlives the view, so
   run-or-raise on a live instance that no view shows opens a view over its
   terminals and starts nothing, as a restore that finds it running does. That
@@ -248,7 +247,8 @@ Each adapter reports whether it can work in the current environment. An
 adapter the config names and that cannot work is an error, because the user
 asked for it by name. Otherwise the first adapter in the preference list that
 can work is chosen. A prototype adapter stays out of that list, so it runs
-only where the config names it. The view is selected after the
+only where the config names it. A run for another machine's desktop has the relay as its view and
+no window host, whatever the lists say. Else the view is selected after the
 runtime, by a list of its own; left out, it is the runtime's own view, as
 under kitty, then kitty where it can show the runtime, else none, as under
 hc. The list is the view's own because a default alone could

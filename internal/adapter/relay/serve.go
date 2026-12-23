@@ -158,6 +158,9 @@ func (d *Desktop) run(ctx context.Context, q request) (answer, error) {
 	case callHide:
 		ids := make([]revier.PanelID, 0, len(q.Panels))
 		for _, p := range q.Panels {
+			if !panelID.MatchString(p.ID.String()) {
+				return a, fmt.Errorf("%q is no terminal", p.ID)
+			}
 			ids = append(ids, p.ID)
 		}
 		return a, d.View.HidePanels(ctx, ref, ids)

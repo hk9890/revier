@@ -34,19 +34,17 @@ terminals, and the one you type in sets the size.
 
 ## When the network goes
 
-A window whose connection is lost stays open and says so. The program runs on.
-The window connects again by itself: at once, then less often, at most every
-30 seconds. Enter tries now, and so does the next command that reaches the
-machine.
+A window whose connection is lost stays open, and the program runs on. The
+window connects again by itself: at once, then less often, at most every 30
+seconds. Enter tries now, and so does the next command that reaches the machine.
 
-- For about ten seconds, a window cannot know that the network is gone. What
-  you type then arrives when it returns within that time, and is lost if not.
-- After that, what you type in the window is dropped.
-- When the machine refuses your key, or its host key changed, the window waits
-  for Enter.
+For about ten seconds, a window cannot know that the network is gone. What you
+type then arrives when it returns within that time, and is lost if not.
 
 ## Limits
 
 - The `place` of a target, and targets that are windows of the desktop, such as
   a graphical editor, do nothing for another machine.
+- revier's own terminal keys, such as ctrl+shift+t, act on this machine in every
+  window. In a window of another machine, use the commands above.
 - `revier popup` runs only on the desktop you sit at.

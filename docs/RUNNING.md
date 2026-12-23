@@ -381,9 +381,8 @@ gsettings get org.gnome.shell disabled-extensions # no revier entry
 
 ## Drive the work on another machine
 
-`scripts/lease-machines` runs every scenario of `revier --on` on two werft
-leases, from the first to the second and back: two GNOME desktops, real ssh
-between them, network cuts and a reboot. Each check prints PASS or FAIL.
+Run `scripts/lease-machines` on two werft leases after a change to
+`revier --on`.
 
 1. Take two leases, as
    [Drive the desktop on a werft lease](#drive-the-desktop-on-a-werft-lease)

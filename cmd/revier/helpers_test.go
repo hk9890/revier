@@ -25,7 +25,7 @@ import (
 // as the revier of another machine or as a window's, which a live test's
 // stand-in ssh does, the binary is revier.
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && slices.Contains([]string{thereCmd, windowCmd, terminalCmd}, os.Args[1]) {
+	if len(os.Args) > 1 && slices.Contains([]string{thereCmd, windowCmd, terminalCmd, connectedCmd}, os.Args[1]) {
 		main()
 		os.Exit(0)
 	}

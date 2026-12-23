@@ -446,6 +446,8 @@ func run(out io.Writer, args []string) error {
 		return cmdWindow(args)
 	case terminalCmd:
 		return cmdTerminal(args)
+	case connectedCmd:
+		return cmdConnected(args)
 	case hc.AttachCmd:
 		// No app: a view's window runs it, with no configuration to read.
 		return cmdHcAttach(args)

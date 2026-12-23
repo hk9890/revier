@@ -9,12 +9,12 @@ import (
 	"math/rand/v2"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
 	"github.com/hk9890/revier/internal/adapter/hc"
@@ -25,10 +25,12 @@ import (
 )
 
 // windowCmd is what a kitty window here runs to show a terminal of another
-// machine, and terminalCmd what that runs there.
+// machine, terminalCmd what that runs there, and connectedCmd what its ssh
+// runs here once the machine let it in.
 const (
-	windowCmd   = "_window"
-	terminalCmd = "_terminal"
+	windowCmd    = "_window"
+	terminalCmd  = "_terminal"
+	connectedCmd = "_connected"
 )
 
 // terminalEnded is the status terminalCmd ends with once the terminal is over
@@ -37,10 +39,13 @@ const (
 const terminalEnded = 90
 
 // The wait before the window tries the machine again: the first, doubled on
-// each failure up to the last. A machine that let the window in starts over.
+// each failure up to the last. A connection that holds for steady after the
+// machine let it in starts over: the revier there runs, and did not end at
+// once.
 const (
 	firstRetry = 250 * time.Millisecond
 	lastRetry  = 30 * time.Second
+	steady     = 2 * time.Second
 )
 
 // answeredPoll is how often a window that waits looks whether the machine
@@ -78,15 +83,34 @@ func cmdWindow(args []string) error {
 	if err != nil {
 		return err
 	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
 	w := farWindow{machine: args[0], answered: answered, in: os.Stdin, out: os.Stdout, reason: remote.Reason, connect: func() *exec.Cmd {
-		return remote.Window(answered, "revier", terminalCmd, strconv.Itoa(relay.Version), args[1], args[2])
+		return remote.Window([]string{self, connectedCmd, strconv.Itoa(os.Getpid())},
+			"revier", terminalCmd, strconv.Itoa(relay.Version), args[1], args[2], strconv.FormatInt(time.Now().UnixNano(), 10))
 	}}
 	return w.show()
 }
 
+// cmdConnected tells the window that its ssh is let in, and drops what was
+// typed until then: ssh passes on every key it finds.
+func cmdConnected(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: revier %s <pid>", connectedCmd)
+	}
+	pid, err := strconv.Atoi(args[0])
+	if err != nil {
+		return err
+	}
+	hc.DropTyped(os.Stdin)
+	return syscall.Kill(pid, syscall.SIGUSR1)
+}
+
 // farWindow is one window, with what a test puts in place of ssh. answered is
-// the file whose time says when the machine last let one of its windows or a
-// command in.
+// the file whose time says when the machine last answered a command here, or
+// held a window's connection.
 type farWindow struct {
 	machine  string
 	answered string
@@ -95,36 +119,55 @@ type farWindow struct {
 	reason   func(stderr string, err error) (error, bool)
 }
 
+// show keeps the window's terminal raw throughout: a key that a cooked one
+// makes a signal of would end the window while it connects.
 func (w farWindow) show() error {
-	saved, err := term.GetState(int(w.in.Fd()))
+	cooked, err := term.MakeRaw(int(w.in.Fd()))
 	if err != nil {
 		return err
 	}
+	defer func() { _ = term.Restore(int(w.in.Fd()), cooked) }()
+	connected := make(chan os.Signal, 1)
+	signal.Notify(connected, syscall.SIGUSR1)
+	defer signal.Stop(connected)
 	wait := firstRetry
-	for first := true; ; first = false {
-		if !first {
-			hc.MarkAttached(w.out, time.Now().Add(reattach))
-		}
-		before := w.answeredAt()
+	for {
+		hc.MarkAttached(w.out, time.Now().Add(reattach))
 		var said bytes.Buffer
 		c := w.connect()
 		c.Stdin, c.Stdout, c.Stderr = w.in, w.out, &said
-		err := procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}.Run(c)
-		_ = term.Restore(int(w.in.Fd()), saved)
+		done := make(chan error, 1)
+		go func() { done <- procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}.Run(c) }()
+		held, err := w.watch(connected, done)
+		if held {
+			wait = firstRetry
+		}
 		if code, ended := ssh.Ended(err); ended && code == terminalEnded {
 			return nil
 		}
 		hc.MarkAttached(w.out, time.Time{})
-		if w.answeredAt().After(before) {
-			wait = firstRetry
-		}
 		why, refused := w.reason(said.String(), err)
 		if err := w.await(why, refused, wait); err != nil {
-			_ = term.Restore(int(w.in.Fd()), saved)
 			return err
 		}
-		_ = term.Restore(int(w.in.Fd()), saved)
 		wait = min(2*wait, lastRetry)
+	}
+}
+
+// watch waits for the ssh to end, and reports whether its connection held. One
+// that does marks the machine as answering, for the windows that wait.
+func (w farWindow) watch(connected <-chan os.Signal, done <-chan error) (held bool, err error) {
+	var settled <-chan time.Time
+	for {
+		select {
+		case err := <-done:
+			return held, err
+		case <-connected:
+			settled = time.After(steady)
+		case <-settled:
+			held = true
+			markAnswered(w.machine)
+		}
 	}
 }
 
@@ -133,9 +176,6 @@ func (w farWindow) show() error {
 // machine that just answered another command, end the wait at once. It returns
 // an error once the window has no terminal left.
 func (w farWindow) await(why error, refused bool, wait time.Duration) error {
-	if _, err := term.MakeRaw(int(w.in.Fd())); err != nil {
-		return err
-	}
 	next := "connecting again"
 	if refused {
 		next = "press Enter to try again"
@@ -158,7 +198,7 @@ func (w farWindow) await(why error, refused bool, wait time.Duration) error {
 			break
 		}
 	}
-	return unix.IoctlSetInt(int(w.in.Fd()), unix.TCFLSH, unix.TCIFLUSH)
+	return nil
 }
 
 func (w farWindow) answeredAt() time.Time {
@@ -172,14 +212,20 @@ func (w farWindow) answeredAt() time.Time {
 // cmdTerminal shows a terminal of this machine to a window on another one, and
 // ends with terminalEnded once hc says that it is over. The instance it was in
 // says that it is the same terminal: hc gives an address to another one only
-// when its state was wiped.
+// when its state was wiped. The desktop reads the window's marks by its own
+// clock, so it sends its time.
 func cmdTerminal(args []string) error {
-	if len(args) != 3 {
-		return fmt.Errorf("usage: revier %s <version> <terminal> <instance>", terminalCmd)
-	}
-	if args[0] != strconv.Itoa(relay.Version) {
+	if len(args) == 0 || args[0] != strconv.Itoa(relay.Version) {
 		return errors.New("the reviers do not match; update the older one")
 	}
+	if len(args) != 4 {
+		return fmt.Errorf("usage: revier %s <version> <terminal> <instance> <time>", terminalCmd)
+	}
+	desktop, err := strconv.ParseInt(args[3], 10, 64)
+	if err != nil {
+		return fmt.Errorf("%q is no time", args[3])
+	}
+	ahead := time.Until(time.Unix(0, desktop))
 	bin, err := hc.Program()
 	if err == nil {
 		bin, err = exec.LookPath(bin)
@@ -187,7 +233,8 @@ func cmdTerminal(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := (&hc.Host{}).Attach(context.Background(), bin, revier.PanelID(args[1]), args[2], os.Stdin, os.Stdout); err != nil {
+	h := &hc.Host{Now: func() time.Time { return time.Now().Add(ahead) }}
+	if err := h.Attach(context.Background(), bin, revier.PanelID(args[1]), args[2], os.Stdin, os.Stdout); err != nil {
 		return err
 	}
 	return farEnd(terminalEnded)

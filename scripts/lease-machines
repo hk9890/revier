@@ -220,7 +220,7 @@ lost_lines() {
 
 	cut_line $o $me; sleep 20
 	has "a long silence: the window says so" "$(at $me "text '$T' $a")" "The connection to $o is lost"
-	at $me "send '$T' $a 'into the void\r'"; sleep 20
+	at $me "for i in 1 2 3 4 5 6 7 8; do send '$T' $a 'into the void\r'; send '$T' $a \$'\x03'; sleep 1; done"; sleep 10
 	is "40 s of silence: every window stays" "$(at $me "panels '$T'")" "$before"
 	mend_line $o
 	within 35 "the window is back by itself" yes $me "$(answers $me "$T" $a back)"
@@ -243,6 +243,30 @@ lost_lines() {
 	at $o "kill $pid"; sleep 1.5
 	at $me "send '$T' $a '\r'"; sleep 1.5
 	is "a program that ends closes its window alone" "$(at $me "panels '$T'")" "$(echo "$before" | sed "s/^$a+//")"
+}
+
+a_broken_revier_there() {
+	local me=$1 o=$2 a n before T="$2: alpha"
+	at $me "revier --on $o open alpha" >/dev/null; sleep 1
+	before=$(at $me "panels '$T'"); a=$(at $me "panel '$T' 0 0")
+	at $o "mv ~/.local/bin/revier ~/rv.away; printf '#!/bin/sh\nexit 1\n' > ~/.local/bin/revier; chmod +x ~/.local/bin/revier"
+	at $me "pkill -f 'ssh .*_terminal'"
+	n=$(at $o "date +%s"); sleep 25
+	n=$(at $o "sudo -n journalctl -q --since=@$n -u ssh -u 'ssh@*' | grep -c 'Accepted publickey'")
+	if [ "$n" -gt 2 ] && [ "$n" -lt 30 ]; then pass "3 windows try less and less often"; else fail "3 windows try less and less often" "$n logins in 25 s"; fi
+	is "and all stay" "$(at $me "panels '$T'")" "$before"
+	at $o "mv ~/rv.away ~/.local/bin/revier"; at $me "revier --on $o list" >/dev/null
+	within 6 "back once the revier there runs again" yes $me "$(answers $me "$T" $a again)"
+}
+
+an_awkward_ssh_configuration() {
+	local me=$1 o=$2
+	at $me "cp ~/.ssh/config ~/sshconfig"
+	at $me "(nc -l 127.0.0.1 15432 || python3 -m http.server -b 127.0.0.1 15432) >/dev/null 2>&1 & sleep 1"
+	at $me "awk -v h='Host $o' '1; \$0==h{print \"  RemoteCommand tmux attach\n  RequestTTY yes\n  LocalForward 15432 localhost:22\"}' ~/sshconfig > ~/.ssh/config"
+	is "a command and a taken port of the user's own configuration" "$(at $me "revier --on $o open alpha >/dev/null; echo \$?")" 0
+	within 5 "and the windows attach" yes $me "$(answers $me "$o: alpha" "$(at $me "panel '$o: alpha' 0 0")" up)"
+	at $me "cp ~/sshconfig ~/.ssh/config; pkill -x nc; pkill -f http.server"
 }
 
 unseen_over_a_cut() {
@@ -321,7 +345,7 @@ a_reboot_there() {
 }
 
 BOTH="open_a_closed_project both_on_one_project save_and_restore refusals"
-ONCE="lost_lines unseen_over_a_cut many_windows a_reboot_there"
+ONCE="lost_lines a_broken_revier_there an_awkward_ssh_configuration unseen_over_a_cut many_windows a_reboot_there"
 
 setup
 [ $# -gt 0 ] || set -- $BOTH $ONCE

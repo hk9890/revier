@@ -321,16 +321,15 @@ func attachOn(t *testing.T, socket string) int {
 }
 
 // On a core whose state was wiped an address names another terminal: a window
-// of the one before ends, and leaves the program there alone.
-func TestAWindowNeverAttachesAgainToAnotherTerminalOfItsAddress(t *testing.T) {
+// of the one before ends, and never shows the program there.
+func TestAWindowNeverAttachesAnotherTerminalOfItsAddress(t *testing.T) {
 	h := world(t)
 	ref, panel := echoing(t, h)
-	typed, shown, ended := viewWindow(t, h, revier.TargetRef{Host: ref.Host, ID: "another" + ref.ID}, panel)
-	answers(t, typed, shown, "before")
-	if _, err := io.WriteString(typed, "\x1c"); err != nil {
-		t.Fatal(err)
-	}
+	_, shown, ended := viewWindow(t, h, revier.TargetRef{Host: ref.Host, ID: "another" + ref.ID}, panel)
 	ends(t, shown, ended)
+	if strings.Contains(shown.String(), "\x1b[2J") {
+		t.Errorf("the window drew the other terminal: %q", shown.String())
+	}
 	waitForRecords(t, ctx(t), h, ref, "live")
 }
 

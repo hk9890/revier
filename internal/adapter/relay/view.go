@@ -49,7 +49,7 @@ func Dial(ctx context.Context, socket, host, build string) (*View, error) {
 	conn, err := d.DialContext(ctx, "unix", socket)
 	_ = os.Remove(socket)
 	if err != nil {
-		return nil, fmt.Errorf("relay: %w", err)
+		return nil, fmt.Errorf("the connection did not carry the desktop's socket; sshd here must allow it (AllowStreamLocalForwarding): %w", err)
 	}
 	return Greet(ctx, conn, host, build)
 }

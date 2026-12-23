@@ -43,7 +43,7 @@ func farMachine(t *testing.T) (desktop *hosttest.FakeView, down string) {
 	}
 	testenv.Tool(t, "loginctl", "echo Linger=yes")
 	testenv.Tool(t, "ssh", "[ -e "+shell.Quote(down)+" ] && { echo 'ssh: connect to host box port 22: Connection timed out' >&2; exit 255; }\n"+
-		"while [ \"$1\" != -- ]; do [ \"$1\" = -R ] && ln -s \"${2#*:}\" \"${2%%:*}\"; shift; done\n"+
+		"while [ \"$1\" != -- ]; do case $1 in LocalCommand=*) sh -c \"${1#*=}\";; esac; [ \"$1\" = -R ] && ln -s \"${2#*:}\" \"${2%%:*}\"; shift; done\n"+
 		"PATH="+shell.Quote(bin)+":$PATH SHELL="+shell.Quote(loginShell)+" sh -c \"$3\"")
 	desktop = hosttest.NewView("kitty")
 	real := desktopFor
@@ -94,7 +94,7 @@ func TestAMachineThatCannotBeWorkedOnSaysWhy(t *testing.T) {
 		}
 	}
 	refused("runs on the desktop it is for", "popup")
-	testenv.Tool(t, "loginctl", "echo Linger=no; echo Display=")
+	testenv.Tool(t, "loginctl", "echo Linger=no; echo Display=7; echo Type=tty")
 	refused("enable-linger", "open", "demo")
 	if err := os.WriteFile(down, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -184,7 +184,7 @@ func TestAWindowOfAnotherMachineOutlivesItsLine(t *testing.T) {
 	if err := os.WriteFile(down, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command("pkill", "-KILL", "-f", "_terminal 1 "+panel.String()+" "+ref.ID[strings.LastIndex(ref.ID, "/")+1:]).CombinedOutput(); err != nil {
+	if out, err := exec.Command("pkill", "-KILL", "-f", "_terminal 1 "+panel.String()+" "+ref.ID).CombinedOutput(); err != nil {
 		t.Fatalf("pkill: %v: %s", err, out)
 	}
 	testenv.Eventually(t, "the window says that box does not answer", func() bool {

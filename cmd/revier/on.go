@@ -96,7 +96,7 @@ func cmdOn(out io.Writer, args []string) error {
 			return
 		}
 		greeting <- desktop.Serve(ctx, conn, func() {
-			answered(host)
+			markAnswered(host)
 			close(greeted)
 		})
 	}()
@@ -111,6 +111,9 @@ func cmdOn(out io.Writer, args []string) error {
 	case <-greeted:
 		if code, ended := ssh.Ended(err); ended {
 			return farStatus(code)
+		}
+		if tty {
+			_, _ = io.WriteString(out, restoreTerminal)
 		}
 		why, _ := remote.Reason(said.String(), err)
 		return why
@@ -257,8 +260,13 @@ type farTerminals struct{ host, self string }
 func (farTerminals) Name() string { return "hc" }
 
 func (f farTerminals) AttachPanel(ref revier.TargetRef, panel revier.PanelID) ([]string, error) {
-	key := ref.ID[strings.LastIndex(ref.ID, "/")+1:]
-	return []string{f.self, windowCmd, f.host, panel.String(), key}, nil
+	argv := []string{f.self, windowCmd, f.host, panel.String(), strings.TrimPrefix(ref.ID, f.host+"/")}
+	// The window's kitty can run in a session that knows nothing of the ssh
+	// agent this command reached the machine with.
+	if agent := os.Getenv("SSH_AUTH_SOCK"); agent != "" {
+		argv = append([]string{"env", "SSH_AUTH_SOCK=" + agent}, argv...)
+	}
+	return argv, nil
 }
 
 // relayed is the view on another machine's desktop that this process draws
@@ -332,18 +340,32 @@ func nameOfHost(rt revier.Runtime) string {
 
 // outlivesLogin reports whether what the user's service manager runs goes on
 // once the connection is closed: the user lingers, or is at the desktop of the
-// machine. A machine without systemd-logind ends nothing.
+// machine. The session of the connection itself is no such login. A machine
+// without systemd-logind ends nothing.
 func outlivesLogin(ctx context.Context) bool {
-	out, err := exec.CommandContext(ctx, "loginctl", "show-user", strconv.Itoa(os.Getuid()), "--property=Linger", "--property=Display").Output()
-	if err != nil {
+	user, err := loginctl(ctx, "show-user", strconv.Itoa(os.Getuid()))
+	if err != nil || user["Linger"] == "yes" {
 		return true
 	}
-	for l := range strings.Lines(string(out)) {
-		if k, v, _ := strings.Cut(strings.TrimSpace(l), "="); k == "Linger" && v == "yes" || k == "Display" && v != "" {
-			return true
-		}
+	if user["Display"] == "" {
+		return false
 	}
-	return false
+	session, err := loginctl(ctx, "show-session", user["Display"])
+	return err == nil && (session["Type"] == "wayland" || session["Type"] == "x11")
+}
+
+// loginctl is the properties a show command of loginctl prints.
+func loginctl(ctx context.Context, show, of string) (map[string]string, error) {
+	out, err := exec.CommandContext(ctx, "loginctl", show, of).Output()
+	if err != nil {
+		return nil, err
+	}
+	properties := map[string]string{}
+	for l := range strings.Lines(string(out)) {
+		k, v, _ := strings.Cut(strings.TrimSpace(l), "=")
+		properties[k] = v
+	}
+	return properties, nil
 }
 
 // endWithDesktop ends this process once its desktop is gone, as the end of its
@@ -354,9 +376,10 @@ func endWithDesktop(view *relay.View) {
 	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
-// answered marks that the machine just answered, for the windows that wait to
-// try it again. A mark it cannot leave costs them the wait.
-func answered(host string) {
+// markAnswered marks that the machine just answered, for the windows that wait
+// to try it again. A mark it cannot leave costs them the wait, and logs a WARN
+// "relay: mark the machine as answering" with machine and err.
+func markAnswered(host string) {
 	path, err := answeredPath(host)
 	if err == nil {
 		err = os.WriteFile(path, nil, 0o600)

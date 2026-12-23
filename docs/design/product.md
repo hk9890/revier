@@ -204,7 +204,7 @@ the list of projects is revier's.
 - `revier doctor` (decisions/0085), `revier each` and `revier events`
   (decisions/0112)
 - The config assistant
-- The hc runtime, shown by kitty or by no view
+- The hc runtime, shown by kitty, on the desktop of another machine, or by no view
 
 **Out, deliberately**
 

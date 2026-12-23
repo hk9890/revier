@@ -245,6 +245,7 @@ func TestTheDesktopRefusesWhatIsNoId(t *testing.T) {
 		"too many panels":                show(farID, "demo", many),
 		"a call there is none of":        `{"id": 1, "call": "run", "ref": "` + farID + `", "panel": "t1"}`,
 		"a focus of what is no terminal": `{"id": 1, "call": "focus-panel", "ref": "` + farID + `", "panel": "id:1 or id:2"}`,
+		"a hide of what is no terminal":  `{"id": 1, "call": "hide-panels", "ref": "` + farID + `", "panels": [{"id": "1 or all"}]}`,
 	} {
 		if got := box.say(line); got["err"] == nil {
 			t.Errorf("%s was taken: %v", name, got)

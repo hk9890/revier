@@ -14,10 +14,10 @@ import (
 func TestTheWaysToAMachine(t *testing.T) {
 	r := ssh.New("buildbox")
 	relay := r.Relay("/tmp/there.sock", "/run/here.sock", false, "revier", "_there", "1", "it's")
-	window := r.Window("/run/100%/box", "revier", "_terminal", "1", "t7", "abc")
+	window := r.Window([]string{"/opt/100%/revier", "_connected"}, "revier", "_terminal", "1", "t7", "abc")
 	for name, argv := range map[string][]string{"relay": relay.Args, "window": window.Args} {
 		line := strings.Join(argv, " ")
-		for _, want := range []string{"BatchMode=yes", "ConnectTimeout=5", "ServerAliveInterval=3", "ControlPath=none", "ControlMaster=no", " -e none ", " -a ", " -x "} {
+		for _, want := range []string{"BatchMode=yes", "ConnectTimeout=5", "ServerAliveInterval=3", "ControlPath=none", "ControlMaster=no", "RemoteCommand=none", " -e none ", " -a ", " -x "} {
 			if !strings.Contains(line, want) {
 				t.Errorf("%s = %q, want %q in it", name, argv, want)
 			}
@@ -26,8 +26,8 @@ func TestTheWaysToAMachine(t *testing.T) {
 			t.Errorf("%s = %q, want the host and one command after --", name, argv)
 		}
 	}
-	if i := slices.Index(relay.Args, "-R"); i < 0 || relay.Args[i+1] != "/tmp/there.sock:/run/here.sock" || !slices.Contains(relay.Args, "ExitOnForwardFailure=yes") || !slices.Contains(relay.Args, "-T") {
-		t.Errorf("relay = %q, want its socket carried or a failure, and no terminal", relay.Args)
+	if i := slices.Index(relay.Args, "-R"); i < 0 || relay.Args[i+1] != "/tmp/there.sock:/run/here.sock" || slices.Contains(relay.Args, "ExitOnForwardFailure=yes") || !slices.Contains(relay.Args, "-T") {
+		t.Errorf("relay = %q, want its socket carried, no end on a forwarding of the user's, and no terminal", relay.Args)
 	}
 	if got, want := relay.Args[len(relay.Args)-1], ssh.Quiet(`revier _there 1 'it'\''s'`); got != want {
 		t.Errorf("relay runs %q, want %q", got, want)
@@ -38,8 +38,8 @@ func TestTheWaysToAMachine(t *testing.T) {
 	if !slices.Contains(window.Args, "ClearAllForwardings=yes") || !slices.Contains(window.Args, "-tt") || slices.Contains(window.Args, "-R") {
 		t.Errorf("window = %q, want a terminal and no forwarding", window.Args)
 	}
-	if !slices.Contains(window.Args, "PermitLocalCommand=yes") || !slices.Contains(window.Args, "LocalCommand=touch '/run/100%%/box'") {
-		t.Errorf("window = %q, want the file touched as it connects", window.Args)
+	if !slices.Contains(window.Args, "PermitLocalCommand=yes") || !slices.Contains(window.Args, "LocalCommand='/opt/100%%/revier' _connected") {
+		t.Errorf("window = %q, want the command run as it connects", window.Args)
 	}
 }
 

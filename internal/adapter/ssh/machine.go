@@ -21,25 +21,31 @@ import (
 // about ten seconds of silence.
 var own = []string{
 	"-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=3", "-o", "ServerAliveCountMax=3",
-	"-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "LogLevel=ERROR", "-e", "none", "-a", "-x",
+	"-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "LogLevel=ERROR", "-o", "RemoteCommand=none", "-e", "none", "-a", "-x",
 }
 
 // Relay is the ssh that runs args on the machine, and carries the socket at
-// here to there on it. With tty the command gets a terminal.
+// here to there on it. With tty the command gets a terminal. A socket that is
+// not carried is the command's to miss: ssh ends on a forwarding that fails
+// only for all of them, the user's own included, whose port another connection
+// can hold.
 func (r *Remote) Relay(there, here string, tty bool, args ...string) *exec.Cmd {
-	flags := append(append([]string{}, own...), "-o", "ExitOnForwardFailure=yes", "-R", there+":"+here)
+	flags := append(append([]string{}, own...), "-o", "ExitOnForwardFailure=no", "-R", there+":"+here)
 	return r.command(flags, tty, args)
 }
 
 // Window is the ssh that shows one terminal of the machine: args run there on
-// this terminal. It touches the file connected once the machine let it in. No
-// forwarding of the user's ssh configuration is made, since a second window
-// could not make it again.
-func (r *Remote) Window(connected string, args ...string) *exec.Cmd {
-	// ssh expands a % in the command.
-	touch := "touch " + strings.ReplaceAll(shell.Quote(connected), "%", "%%")
+// this terminal. Once the machine let it in, and before args run, it runs
+// connected here, on this terminal. No forwarding of the user's ssh
+// configuration is made, since a second window could not make it again.
+func (r *Remote) Window(connected []string, args ...string) *exec.Cmd {
+	words := make([]string, len(connected))
+	for i, w := range connected {
+		// ssh expands a % in the command.
+		words[i] = strings.ReplaceAll(shell.Quote(w), "%", "%%")
+	}
 	return r.command(append(append([]string{}, own...), "-o", "ClearAllForwardings=yes",
-		"-o", "PermitLocalCommand=yes", "-o", "LocalCommand="+touch), true, args)
+		"-o", "PermitLocalCommand=yes", "-o", "LocalCommand="+strings.Join(words, " ")), true, args)
 }
 
 func (r *Remote) command(flags []string, tty bool, args []string) *exec.Cmd {
