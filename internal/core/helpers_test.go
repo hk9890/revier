@@ -312,7 +312,8 @@ func newAgent(t *testing.T, c *core.Core, p core.Project, target revier.TargetNa
 	if err != nil {
 		t.Fatalf("AgentWorkspace: %v", err)
 	}
-	return c.NewAgent(context.Background(), w, r)
+	_, outcome, err := c.NewAgent(context.Background(), w, r)
+	return outcome, err
 }
 
 // linkProject is a link to far on buildbox, as a link's file loads: its home

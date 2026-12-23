@@ -557,9 +557,8 @@ func holdsPanel(inst revier.Instance, panel revier.PanelID) bool {
 // An OS window the window host does not list is refused before the tab
 // opens, as a press refuses it: a focus with no raise is a GNOME "is ready"
 // notice.
-func (c *Core) NewAgent(ctx context.Context, w Workspace, r Resume) (AgentOutcome, error) {
-	_, outcome, err := c.newAgent(ctx, w, r, true)
-	return outcome, err
+func (c *Core) NewAgent(ctx context.Context, w Workspace, r Resume) (revier.PanelID, AgentOutcome, error) {
+	return c.newAgent(ctx, w, r, true)
 }
 
 // AddAgent opens the tab NewAgent opens and leaves the keyboard where it is:

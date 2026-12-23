@@ -3,6 +3,7 @@
 package core_test
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -448,6 +449,49 @@ func TestPlaceTabAtAPanelFailsWhenNothingOpened(t *testing.T) {
 	for _, kind := range []revier.PanelKind{revier.PanelShell, revier.PanelAgent} {
 		if _, err := c.PlaceTab(t.Context(), []core.Project{demo}, core.TabRequest{Kind: kind, Panel: "1"}); !errors.Is(err, errRuntimeGone) {
 			t.Errorf("%s: err = %v, want the failure", kind, err)
+		}
+	}
+}
+
+// goneAtFocus is a runtime that goes away between the open of a tab and its
+// focus.
+type goneAtFocus struct{ *hosttest.FakeRuntime }
+
+func (g goneAtFocus) FocusPanel(context.Context, revier.TargetRef, revier.PanelID) error {
+	g.SetInstancesErr(errRuntimeGone)
+	return errRuntimeGone
+}
+
+// A tab whose panel is gone when its focus fails is not there for the key, so
+// the fallback runs: its agent ended at once, or the runtime went away.
+func TestPlaceTabAtAPanelFailsWhenWhatOpenedIsGone(t *testing.T) {
+	demo := placeProject(t, "demo")
+	outside := core.OutsideKey{Outside: core.OutsideTab}
+	for what, req := range map[string]core.TabRequest{
+		"shell tab":   {Kind: revier.PanelShell, Panel: "1"},
+		"shell split": {Kind: revier.PanelShell, Panel: "1", Split: true},
+		"agent tab":   {Kind: revier.PanelAgent, Panel: "1"},
+		"plain tab":   {Kind: revier.PanelShell, Panel: "9", Outside: outside},
+	} {
+		for how, wrap := range map[string]func(*hosttest.FakeRuntime) *core.Core{
+			"its program ended": func(rt *hosttest.FakeRuntime) *core.Core {
+				return &core.Core{Runtime: endingTab{rt}, View: endingTab{rt}}
+			},
+			"the runtime went away": func(rt *hosttest.FakeRuntime) *core.Core {
+				return &core.Core{Runtime: goneAtFocus{rt}, View: goneAtFocus{rt}}
+			},
+		} {
+			t.Run(what+", "+how, func(t *testing.T) {
+				rt := hosttest.NewRuntime("hc")
+				rt.Add("demo", "", revier.Panel{ID: "1", Kind: revier.PanelShell, Tab: "t1"})
+				rt.Add("a window of no project", "", revier.Panel{ID: "9"})
+				if _, err := wrap(rt).PlaceTab(t.Context(), []core.Project{demo}, req); err == nil {
+					t.Error("PlaceTab passed, want the failure")
+				}
+				if opened := len(rt.Tabs) + len(rt.Splits); opened != 1 {
+					t.Errorf("%d opened, want the one that went", opened)
+				}
+			})
 		}
 	}
 }

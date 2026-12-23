@@ -290,7 +290,7 @@ func TestAnAgentTabOfALinkIsTheSSHPanelWithTheResume(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AgentWorkspace: %v", err)
 	}
-	outcome, err := c.NewAgent(context.Background(), w, core.Resume{Session: "abc-123", Dir: "/srv/far/wt", Harness: "claude"})
+	_, outcome, err := c.NewAgent(context.Background(), w, core.Resume{Session: "abc-123", Dir: "/srv/far/wt", Harness: "claude"})
 	if err != nil || outcome != core.AgentResumed {
 		t.Fatalf("NewAgent = %v, %v; want resumed", outcome, err)
 	}
@@ -310,7 +310,7 @@ func TestAnAgentTabOfALinkIsTheSSHPanelWithTheResume(t *testing.T) {
 	// A word a shell would read is not sent, and no tab opens: the
 	// conversation without its directory would carry on in the wrong checkout.
 	for _, r := range []core.Resume{{Session: "abc; rm -rf /"}, {Session: "abc-123", Dir: "/srv/far/my wt"}} {
-		outcome, err = c.NewAgent(context.Background(), w, r)
+		_, outcome, err = c.NewAgent(context.Background(), w, r)
 		if err == nil || outcome != core.AgentNotAdded || len(rt.Tabs) != 1 {
 			t.Errorf("NewAgent(%+v) = %v, %v with %d tabs; want it refused and no second tab", r, outcome, err, len(rt.Tabs))
 		}
@@ -385,7 +385,7 @@ func TestPanelOwnerTakesTheTargetThatDeclaresAnAgent(t *testing.T) {
 	if w.Target != "home" || w.Ref != ref {
 		t.Errorf("owner = %s %+v, want home %+v", w.Target, w.Ref, ref)
 	}
-	if _, err := c.NewAgent(context.Background(), w, core.Resume{}); err != nil {
+	if _, _, err := c.NewAgent(context.Background(), w, core.Resume{}); err != nil {
 		t.Errorf("NewAgent: %v, want the tab opened", err)
 	}
 }

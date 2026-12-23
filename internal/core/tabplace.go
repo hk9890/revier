@@ -66,9 +66,9 @@ type PlacedTab struct {
 // no Dir, a shell tab's directory is the panel's own, and
 // an agent tab's is the project's. Outside a workspace, with outside =
 // "agent", an agent tab starts in the panel's directory.
-// With a Panel, a failure after the tab or split opened, such as of its focus,
-// is logged and not returned: the key's fallback would open the terminal's own
-// tab beside the one that is there.
+// With a Panel, a failure to focus or raise a tab or split that opened and still
+// runs is logged and not returned: the key's fallback would open the terminal's
+// own tab beside the one that is there.
 // A workspace's agent tab skips the panel's directory: Claude Code takes the
 // directory it starts in as its project, and then enters no other worktree.
 func (c *Core) PlaceTab(ctx context.Context, projects []Project, req TabRequest) (PlacedTab, error) {
@@ -180,29 +180,34 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 	if req.Kind != revier.PanelAgent {
 		panel, err := c.newShell(ctx, w, dir, req.Split)
 		logging.Op(op, start, err, "project", w.Project.Name, "target", w.Target, "ref", w.Ref, "dir", dir, "split", req.Split)
-		if req.Panel != "" && panel != "" {
-			return PlacedTab{}, nil
-		}
-		return PlacedTab{}, err
+		return PlacedTab{}, c.unlessOpen(ctx, w, req, panel, err)
 	}
 	r := req.Resume
 	r.Dir = dir
 	var placed PlacedTab
+	var panel revier.PanelID
 	var err error
 	if req.NoFocus {
-		var panel revier.PanelID
 		panel, placed.Outcome, err = c.AddAgent(ctx, w, r)
 		if panel != "" {
 			placed.Address = c.AddressIn(w, panel)
 		}
 	} else {
-		placed.Outcome, err = c.NewAgent(ctx, w, r)
+		panel, placed.Outcome, err = c.NewAgent(ctx, w, r)
 	}
 	logging.Op(op, start, err, "project", w.Project.Name, "target", w.Target, "ref", w.Ref, "agent", r.Agent, "session", r.Session, "dir", dir, "outcome", placed.Outcome.String())
-	if req.Panel != "" && placed.Outcome != AgentNotAdded {
-		return placed, nil
+	return placed, c.unlessOpen(ctx, w, req, panel, err)
+}
+
+// unlessOpen is err, or nil where req has a Panel and the runtime still lists
+// the panel that opened for it, as PlaceTab says. An agent that ended at once,
+// or a runtime that went away, left nothing the key asked for, so its fallback
+// runs.
+func (c *Core) unlessOpen(ctx context.Context, w Workspace, req TabRequest, panel revier.PanelID, err error) error {
+	if err != nil && req.Panel != "" && panel != "" && stillListed(ctx, c.Runtime, w.Ref, panel) {
+		return nil
 	}
-	return placed, err
+	return err
 }
 
 // resumeDir refuses the directory of a conversation where the tab would not
@@ -277,7 +282,11 @@ func (c *Core) tabOutside(ctx context.Context, w Workspace, req TabRequest) erro
 		if ended(ctx, c.Runtime, w.Ref, opened, tab.Panels) {
 			return fmt.Errorf("%s: %s: %w", c.Runtime.Name(), what, panelstart.ExitedAtOnce(spec))
 		}
-		slog.Warn("tab outside a workspace", "panel", req.Panel, "ref", w.Ref, "err", fmt.Errorf("%s: focus the %s: %w", c.Runtime.Name(), what, err))
+		err = fmt.Errorf("%s: focus the %s: %w", c.Runtime.Name(), what, err)
+		if !stillListed(ctx, c.Runtime, w.Ref, opened) {
+			return err
+		}
+		slog.Warn("tab outside a workspace", "panel", req.Panel, "ref", w.Ref, "err", err)
 	}
 	return nil
 }

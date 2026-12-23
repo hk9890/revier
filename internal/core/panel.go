@@ -533,6 +533,17 @@ func lost(ctx context.Context, host revier.Runtime, ref revier.TargetRef, panel 
 	return false
 }
 
+// stillListed reports whether the runtime lists the instance and the panel in it.
+// It is not the inverse of lost: a runtime that cannot list says neither.
+func stillListed(ctx context.Context, host revier.Runtime, ref revier.TargetRef, panel revier.PanelID) bool {
+	instances, err := host.Instances(ctx)
+	if err != nil {
+		return false
+	}
+	in, ok := instanceIn(instances, ref)
+	return ok && holdsPanel(in, panel)
+}
+
 // tabVars is the mark on the panels of a tab its key opens: the tab's own. The
 // active tab of an instance that was there, and that has lost every panel
 // with the home mark, gets that mark again: every other tab of such an
@@ -582,7 +593,7 @@ func (c *Core) goHomeFromTab(ctx context.Context, p Project, snap snapshot, in r
 	return c.goTo(ctx, p, home.Name, bound)
 }
 
-// holds reports whether the named target's instance is in.
+// stillListed reports whether the named target's instance is in.
 func (c *Core) holds(snap snapshot, p Project, name revier.TargetName, bound Bindings, in revier.Instance) bool {
 	i, ok := p.index(name)
 	if !ok {
