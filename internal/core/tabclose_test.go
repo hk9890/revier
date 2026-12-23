@@ -25,6 +25,15 @@ func viewedTabs(t *testing.T) (*core.Core, *hosttest.FakeRuntime, []core.Project
 	return c, rt, projects
 }
 
+// tabClosePlan finds the tab of panel and plans its close.
+func tabClosePlan(ctx context.Context, c *core.Core, projects []core.Project, panel revier.PanelID) (core.TabClose, error) {
+	tc, err := c.FindTab(ctx, projects, panel)
+	if err != nil {
+		return core.TabClose{}, err
+	}
+	return c.TabClosePlan(ctx, tc)
+}
+
 // The close key in a window of a declared tab closes every panel of the
 // tab, the declared shell and the working agent with it, as a terminal's
 // own close of a tab ends every program in it. An agent's close there takes
@@ -32,7 +41,7 @@ func viewedTabs(t *testing.T) (*core.Core, *hosttest.FakeRuntime, []core.Project
 // the other tab stays.
 func TestATabCloseEndsEveryPanelOfTheTab(t *testing.T) {
 	c, rt, projects := viewedTabs(t)
-	tc, err := c.TabClosePlan(t.Context(), projects, "w2")
+	tc, err := tabClosePlan(t.Context(), c, projects, "w2")
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}
@@ -68,7 +77,7 @@ func TestATabCloseEndsEveryPanelOfTheTab(t *testing.T) {
 // the close means the tab, not the panels it held when the plan was drawn.
 func TestATabCloseTakesAPanelAddedSince(t *testing.T) {
 	c, rt, projects := viewedTabs(t)
-	tc, err := c.TabClosePlan(t.Context(), projects, "w3")
+	tc, err := tabClosePlan(t.Context(), c, projects, "w3")
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}
@@ -90,7 +99,7 @@ func TestATabCloseOutsideAWorkspaceClosesNothing(t *testing.T) {
 	rt.Add("htop", "kitty", revier.Panel{ID: "9", Kind: revier.PanelTool, Title: "htop"})
 	c.View.(*hosttest.FakeView).Keys["w9"] = "9"
 	for _, window := range []revier.PanelID{"w8", "w9"} {
-		if _, err := c.TabClosePlan(t.Context(), projects, window); !errors.Is(err, core.ErrNoWorkspace) {
+		if _, err := tabClosePlan(t.Context(), c, projects, window); !errors.Is(err, core.ErrNoWorkspace) {
 			t.Errorf("%s: err = %v, want ErrNoWorkspace", window, err)
 		}
 	}
@@ -114,7 +123,7 @@ func TestATabCloseOfTheLastTabEndsTheWorkspace(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: view, Probes: []revier.AgentProbe{probe}}
 	projects := []core.Project{prepared(t, agentProject())}
 
-	tc, err := c.TabClosePlan(t.Context(), projects, "w2")
+	tc, err := tabClosePlan(t.Context(), c, projects, "w2")
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}
@@ -160,7 +169,7 @@ func TestATabCloseOfALinkWhoseHostDidNotAnswer(t *testing.T) {
 			c := &core.Core{Runtime: rt, View: view, Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
 			projects := []core.Project{linkProject(t)}
 
-			plan, err := c.TabClosePlan(t.Context(), projects, "w9")
+			plan, err := tabClosePlan(t.Context(), c, projects, "w9")
 			if err != nil {
 				t.Fatalf("TabClosePlan: %v", err)
 			}
@@ -196,7 +205,7 @@ func TestATabGoneBeforeThePlanClosesNothing(t *testing.T) {
 			rt.Remove(ref)
 		}
 	}
-	if _, err := c.TabClosePlan(t.Context(), projects, "w2"); !errors.Is(err, core.ErrNoPanel) {
+	if _, err := tabClosePlan(t.Context(), c, projects, "w2"); !errors.Is(err, core.ErrNoPanel) {
 		t.Errorf("err = %v, want ErrNoPanel", err)
 	}
 	if len(rt.ClosedPanels) != 0 {
@@ -235,7 +244,7 @@ func TestATabRowClosesOnlyATabOfItsProject(t *testing.T) {
 // with it, and the other tab stays.
 func TestATabCloseWhosePanelEndedSinceClosesTheRest(t *testing.T) {
 	c, rt, projects := viewedTabs(t)
-	tc, err := c.TabClosePlan(t.Context(), projects, "w1")
+	tc, err := tabClosePlan(t.Context(), c, projects, "w1")
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}
@@ -268,7 +277,7 @@ func TestATabsRestClosesWhenTheSurveyUsedUpTheTime(t *testing.T) {
 			<-ctx.Done()
 		}
 	}
-	tc, err := c.TabClosePlan(ctx, projects, "w2")
+	tc, err := tabClosePlan(ctx, c, projects, "w2")
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}

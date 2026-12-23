@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/kitty"
+	"github.com/hk9890/revier/internal/fsutil"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -346,7 +347,8 @@ func TestOpenBesideIsAKittyTabBesideTheKeysWindow(t *testing.T) {
 }
 
 // Hiding panels closes the windows that attach them in one command, and
-// nothing when no window shows them.
+// nothing when no window shows them. It lists the key's own kitty alone, and
+// waits for a Show that runs.
 func TestHidePanelsClosesTheWindowsOfThePanelsAlone(t *testing.T) {
 	ref := revier.TargetRef{Host: "hc", ID: "core1/0a1b2c3d4e5f6a7b"}
 	for _, tc := range []struct {
@@ -359,7 +361,6 @@ func TestHidePanelsClosesTheWindowsOfThePanelsAlone(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v, ran := restOn(t, recorded(t))
-			v.Kitty().SetSockets(func() []string { return []string{workspace} })
 			if err := v.HidePanels(t.Context(), ref, tc.panels); err != nil {
 				t.Fatalf("HidePanels: %v", err)
 			}
@@ -368,6 +369,19 @@ func TestHidePanelsClosesTheWindowsOfThePanelsAlone(t *testing.T) {
 			}
 		})
 	}
+	t.Run("while a Show runs", func(t *testing.T) {
+		v, ran := restOn(t, recorded(t))
+		lock, _, err := fsutil.Lock(t.Context(), filepath.Join(os.Getenv("REVIER_STATE_HOME"), "kitty-view.lock"), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer fsutil.Unlock(lock)
+		ctx, cancel := context.WithTimeout(t.Context(), 60*time.Millisecond)
+		defer cancel()
+		if err := v.HidePanels(ctx, ref, []revier.PanelID{"t2"}); !errors.Is(err, context.DeadlineExceeded) || len(*ran) != 0 {
+			t.Errorf("HidePanels = %v, ran %q; want it to wait for the lock", err, *ran)
+		}
+	})
 }
 
 // ownSplit is the fixture with window 4 a split of kitty's own beside window

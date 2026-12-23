@@ -46,7 +46,8 @@ runtime does not read hc's terminals.
   terminals, on the tab and the panel you left it on.
 - ctrl+shift+q closes the tab and ends every program in it, the agents too,
   and asks nothing. The tab goes at once, and its programs end just after it.
-  See `close_key` in [`[terminal]`](../configuration.md#terminal).
+  Until they have ended, the key closes no other tab of the project. See
+  `close_key` in [`[terminal]`](../configuration.md#terminal).
 - To end a program, close it in revier: `revier shutdown` or `revier agent
   close`. Its panel then closes.
 - When a panel's command ends on its own, as an agent that exits or fails,

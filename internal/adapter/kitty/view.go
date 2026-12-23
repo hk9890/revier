@@ -561,19 +561,37 @@ func (v *View) OpenBeside(ctx context.Context, panel revier.PanelID, spec revier
 }
 
 // HidePanels closes the kitty windows that attach the panels, in one command,
-// so the tab goes whole.
+// so the tab goes whole. It lists the kitty the key was pressed in alone, so
+// another that does not answer costs the press nothing. It takes Show's lock:
+// Show opens each window by one it listed.
 func (v *View) HidePanels(ctx context.Context, ref revier.TargetRef, panels []revier.PanelID) error {
-	at, err := v.windowsOf(ctx, ref)
+	socket := v.kitty.here()
+	if socket == "" {
+		return nil
+	}
+	unlock, err := showLock(ctx)
+	if err != nil {
+		return fmt.Errorf("kitty: hide panels of %s: %w", ref.ID, err)
+	}
+	defer unlock()
+	windows, err := v.kitty.ls(ctx, socket)
+	if err != nil {
+		return err
+	}
 	var match []string
-	for _, p := range panels {
-		if win, ok := at.panels[p]; ok {
-			match = append(match, "id:"+strconv.Itoa(win))
+	for _, w := range windows {
+		for _, t := range w.Tabs {
+			for _, win := range t.Windows {
+				if win.UserVars[viewInstanceVar] == ref.ID && slices.Contains(panels, revier.PanelID(win.UserVars[viewPanelVar])) {
+					match = append(match, "id:"+strconv.Itoa(win.ID))
+				}
+			}
 		}
 	}
 	if len(match) == 0 {
-		return err
+		return nil
 	}
-	_, err = v.kitty.kitten(ctx, at.socket, "close-window", "--match", strings.Join(match, " or "))
+	_, err = v.kitty.kitten(ctx, socket, "close-window", "--match", strings.Join(match, " or "))
 	return err
 }
 

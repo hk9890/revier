@@ -83,6 +83,11 @@ func (l *FakeLedger) HoldPress(context.Context, revier.ProjectName) (func(), boo
 	return func() {}, l.Waited, nil
 }
 
+// TryTabClose takes no lock.
+func (l *FakeLedger) TryTabClose(revier.ProjectName) (func(), bool) {
+	return func() {}, true
+}
+
 func (l *FakeLedger) Record(e revier.Event) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

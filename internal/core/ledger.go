@@ -35,6 +35,9 @@ type Ledger interface {
 	// holds it from its listing through the write of what it did. It fails only
 	// when ctx ends first.
 	HoldPress(ctx context.Context, p revier.ProjectName) (release func(), waited bool, err error)
+	// TryTabClose takes the project's tab close lock without a wait, and
+	// reports false when another close of a tab of the project holds it.
+	TryTabClose(p revier.ProjectName) (release func(), ok bool)
 	// Record appends one event.
 	Record(e revier.Event)
 	// Note appends one line to the state record: what an operation did,

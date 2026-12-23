@@ -100,6 +100,46 @@ func TestTabCloseHidesTheTabBeforeItsProgramsEnd(t *testing.T) {
 	})
 }
 
+// The tab is hidden before the survey of the close, which waits for a link's
+// host.
+func TestTabCloseHidesTheTabBeforeItsSurvey(t *testing.T) {
+	a, rt := viewedDesktop(t, revier.StatusIdle)
+	view := a.core.View.(*hosttest.FakeView)
+	lists, hidden := 0, 0
+	rt.OnInstances = func() {
+		// The first listing finds the tab; the second is the survey's.
+		if lists++; lists == 2 {
+			hidden = len(view.Hidden)
+		}
+	}
+	if _, err := a.closeTab(t.Context(), "7"); err != nil {
+		t.Fatalf("closeTab: %v", err)
+	}
+	if hidden != 2 {
+		t.Errorf("%d panels hidden at the survey, want the tab's 2", hidden)
+	}
+}
+
+// A press while another tab of the project closes does nothing, as a repeat of
+// a key held too long. It passes: the key's fallback would close kitty's tab.
+func TestTabCloseWhileAnotherRunsDoesNothing(t *testing.T) {
+	a, rt := viewedDesktop(t, revier.StatusWorking)
+	release, ok := a.core.Ledger.TryTabClose("demo")
+	if !ok {
+		t.Fatal("the lock is held before the test took it")
+	}
+	if project, err := a.closeTab(t.Context(), "7"); err != nil || project != "demo" {
+		t.Fatalf("closeTab = %q, %v; want demo and no error", project, err)
+	}
+	if hidden := a.core.View.(*hosttest.FakeView).Hidden; len(hidden) != 0 || len(rt.ClosedPanels) != 0 {
+		t.Errorf("hidden %v, closed %v; want nothing", hidden, rt.ClosedPanels)
+	}
+	release()
+	if _, err := a.closeTab(t.Context(), "7"); err != nil || len(rt.ClosedPanels) != 2 {
+		t.Errorf("after the release: %v, closed %v; want the tab closed", err, rt.ClosedPanels)
+	}
+}
+
 // A window no workspace holds closes nothing and fails, so the key's
 // fallback closes kitty's tab.
 func TestTabCloseOfAWindowNoWorkspaceHoldsFails(t *testing.T) {

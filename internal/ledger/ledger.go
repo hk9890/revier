@@ -178,6 +178,27 @@ func (f File) HoldPress(ctx context.Context, p revier.ProjectName) (release func
 	}
 }
 
+// TryTabClose takes the project's tab close lock, a flock on one file per
+// project under the root, so a crash releases it. It does not wait, and
+// reports false when another process holds it.
+//
+// A lock file that cannot be opened or locked must not cost the close, so the
+// close runs unguarded. That writes "tab close lock" with root, project and
+// err through logging.Repeat, once per project.
+func (f File) TryTabClose(p revier.ProjectName) (release func(), ok bool) {
+	noWait, cancel := context.WithCancel(context.Background())
+	cancel()
+	lock, _, err := fsutil.Lock(noWait, filepath.Join(f.Root, "tab-close-locks", string(p)+".lock"), 0o644)
+	if errors.Is(err, context.Canceled) {
+		return nil, false
+	}
+	logging.Repeat("tab close lock:"+string(p), "tab close lock", err, "root", f.Root, "project", p)
+	if err != nil {
+		return func() {}, true
+	}
+	return func() { fsutil.Unlock(lock) }, true
+}
+
 // Update applies a change to the state on disk and returns the state after
 // it. apply reports whether it changed anything; it runs under the lock, so
 // it does no I/O. A change that could not be started changed nothing, and
