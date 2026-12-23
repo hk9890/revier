@@ -46,15 +46,14 @@ func TestTabCloseEndsTheTabsTerminalsAndPrintsNothing(t *testing.T) {
 }
 
 // A split of kitty's own in the tab goes with it: the key closes the whole
-// tab. When a terminal stays open, the split stays with it.
+// tab, also when a terminal of it does not end (decisions/0229).
 func TestTabCloseClosesTheViewsOwnWindowsOfTheTab(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		closeErr error
-		want     []string
 	}{
-		{"terminals ended", nil, []string{"tab4"}},
-		{"a terminal still open", errors.New("terminal.close refused"), nil},
+		{"terminals ended", nil},
+		{"a terminal still open", errors.New("terminal.close refused")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, rt := viewedDesktop(t, revier.StatusIdle)
@@ -64,8 +63,8 @@ func TestTabCloseClosesTheViewsOwnWindowsOfTheTab(t *testing.T) {
 			if _, err := a.closeTab(t.Context(), "7"); (err != nil) != (tc.closeErr != nil) {
 				t.Fatalf("closeTab: %v", err)
 			}
-			if !slices.Equal(view.RestClosed, tc.want) {
-				t.Errorf("rest closed = %v, want %v", view.RestClosed, tc.want)
+			if !slices.Equal(view.RestClosed, []string{"tab4"}) {
+				t.Errorf("rest closed = %v, want tab4", view.RestClosed)
 			}
 		})
 	}

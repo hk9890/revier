@@ -95,13 +95,18 @@ func (a *app) closeTab(ctx context.Context, panel revier.PanelID) (revier.Projec
 		Force: true, CloseUnread: true, Wait: closeWait,
 	})
 	if err != nil {
-		return name, fmt.Errorf("panel %s: %w; nothing closed", panel, err)
+		err = fmt.Errorf("%w; no terminal ended", err)
+	} else if r := res.Closed[0]; r.Action.Leaves() || r.Err != nil || r.Open {
+		err = errors.New(r.Note())
 	}
-	if r := res.Closed[0]; r.Action.Leaves() || r.Err != nil || r.Open {
-		return name, fmt.Errorf("panel %s: %s", panel, r.Note())
+	// The rest closes also where a terminal did not end: the key's fallback
+	// closes the tab by the window of the press, which is hidden.
+	restErr := a.core.CloseTabRest(ctx, tc)
+	if restErr != nil {
+		restErr = fmt.Errorf("the rest of the tab is open: %w", restErr)
 	}
-	if err := a.core.CloseTabRest(ctx, tc); err != nil {
-		return name, fmt.Errorf("panel %s: its terminals ended, the rest of the tab is open: %w", panel, err)
+	if err := errors.Join(err, restErr); err != nil {
+		return name, fmt.Errorf("panel %s: %w", panel, err)
 	}
 	return name, nil
 }

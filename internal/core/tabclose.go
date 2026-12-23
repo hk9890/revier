@@ -67,10 +67,10 @@ func (c *Core) HideTab(ctx context.Context, tc TabClose) {
 	}
 }
 
-// CloseTabRest closes what the view itself still holds of a tab whose plan is
-// closed, as a split of the terminal's own beside the panels: the key closes
-// the whole tab. It has a budget of its own, as each phase of the close has:
-// the survey can have used up ctx, and the terminals ended all the same.
+// CloseTabRest closes what the view itself still holds of a tab whose plan
+// ran, as a split of the terminal's own beside the panels: the key closes the
+// whole tab, also where a panel did not end (decisions/0229). It has a budget
+// of its own, as each phase of the close has: the survey can have used up ctx.
 func (c *Core) CloseTabRest(ctx context.Context, tc TabClose) error {
 	rest, ok := c.View.(revier.TabRestCloser)
 	if !ok || tc.rest == "" {
