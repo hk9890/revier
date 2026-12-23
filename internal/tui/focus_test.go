@@ -327,9 +327,10 @@ func TestAHideThatAnswersAfterTheRaiseHidesNothing(t *testing.T) {
 		since  []tea.Msg
 		hidden bool
 	}{
-		"before the blur": {nil, true},
-		"after the blur":  {[]tea.Msg{tea.BlurMsg{}}, true},
-		"after the raise": {[]tea.Msg{tea.BlurMsg{}, tea.FocusMsg{}}, false},
+		"before the blur":            {nil, true},
+		"after the blur":             {[]tea.Msg{tea.BlurMsg{}}, true},
+		"after the raise":            {[]tea.Msg{tea.BlurMsg{}, tea.FocusMsg{}}, false},
+		"after the raise and a blur": {[]tea.Msg{tea.BlurMsg{}, tea.FocusMsg{}, tea.BlurMsg{}}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, wm, co, projects := world(t, 2)

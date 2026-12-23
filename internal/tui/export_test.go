@@ -130,7 +130,7 @@ func ScreenLines(text string, w int) []string { return screenLines(text, w) }
 // Raised is the popup hidden and raised again, without the window host.
 func (m Model) Raised() Model {
 	m.popup = true
-	next, _ := m.Update(hiddenMsg{look: m.sched.look})
+	next, _ := m.Update(hiddenMsg{focuses: m.sched.focuses})
 	next, _ = next.Update(tea.FocusMsg{})
 	return next.(Model)
 }
@@ -201,7 +201,7 @@ func GoPressed(target revier.TargetName) tea.Msg { return goMsg{target: target} 
 // HiddenByEsc is the popup after its hide, not yet raised.
 func (m Model) HiddenByEsc() Model {
 	m.popup = true
-	next, _ := m.Update(hiddenMsg{look: m.sched.look})
+	next, _ := m.Update(hiddenMsg{focuses: m.sched.focuses})
 	return next.(Model)
 }
 
