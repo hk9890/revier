@@ -90,7 +90,7 @@ func TestTheCoreOpensTabsOnHcAndTheViewDrawsThem(t *testing.T) {
 		t.Fatalf("AgentWorkspace: %v", err)
 	}
 	for range 2 {
-		if _, _, err := cr.NewAgent(c, w, core.Resume{}); err != nil {
+		if _, err := cr.NewAgent(c, w, core.Resume{}); err != nil {
 			t.Fatalf("NewAgent: %v", err)
 		}
 	}

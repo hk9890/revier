@@ -3,7 +3,6 @@
 package core_test
 
 import (
-	"context"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -395,47 +394,69 @@ func TestPlaceTabRefusesToResumeInAnotherDirectory(t *testing.T) {
 	}
 }
 
-// A key's fallback opens the terminal's own tab when revier fails, so a tab or
-// split that opened passes also where its focus or the raise of its window
-// failed. The log has the failure. Without a panel a caller gets it.
-func TestPlaceTabAtAPanelPassesOnceItOpened(t *testing.T) {
-	for what, fail := range map[string]func(*hosttest.FakeRuntime, *hosttest.Fake){
-		"the focus fails": func(rt *hosttest.FakeRuntime, _ *hosttest.Fake) { rt.FocusPanelErr = errRuntimeGone },
-		"the raise fails": func(_ *hosttest.FakeRuntime, wm *hosttest.Fake) { wm.FocusErr = errRuntimeGone },
-	} {
-		for msg, req := range map[string]core.TabRequest{
-			"shell tab":   {Kind: revier.PanelShell},
-			"shell split": {Kind: revier.PanelShell, Split: true},
-			"agent tab":   {Kind: revier.PanelAgent},
-		} {
-			t.Run(what+", "+msg, func(t *testing.T) {
-				logged := testenv.CaptureLog(t)
-				demo := placeProject(t, "demo")
-				rt := hosttest.NewRuntime("kitty")
-				rt.SetCapabilities(revier.Capabilities{OSWindows: true})
-				rt.Add("demo", "kitty", revier.Panel{ID: "1", Kind: revier.PanelShell, Tab: "t1"})
-				wm := hosttest.New("wm")
-				wm.AddInstance(revier.Instance{Title: "demo", Class: "kitty", PID: 1001})
-				fail(rt, wm)
-				c := &core.Core{Runtime: rt, View: rt, Window: wm}
+// keyedTabs is each tab and split a terminal key asks for in panel 1.
+var keyedTabs = map[string]core.TabRequest{
+	"shell tab":   {Kind: revier.PanelShell, Panel: "1"},
+	"shell split": {Kind: revier.PanelShell, Panel: "1", Split: true},
+	"agent tab":   {Kind: revier.PanelAgent, Panel: "1"},
+}
 
-				req.Panel = "1"
-				placeTab(t, c, []core.Project{demo}, req)
-				if opened := len(rt.Tabs) + len(rt.Splits); opened != 1 {
-					t.Errorf("tabs %+v, splits %+v; want one opened", rt.Tabs, rt.Splits)
-				}
-				if !strings.Contains(logged.String(), errRuntimeGone.Error()) {
-					t.Errorf("log = %s, want the failure in it", logged)
-				}
-				if req.Split {
-					return
-				}
-				req.Panel, req.Project = "", "demo"
-				if _, err := c.PlaceTab(t.Context(), []core.Project{demo}, req); !errors.Is(err, errRuntimeGone) {
-					t.Errorf("without a panel: err = %v, want the failure", err)
-				}
-			})
-		}
+// A tab or split that cannot be focused can be one no window shows. It is ended
+// whole and the key fails, so its fallback opens the one the person sees. What
+// was there before stays.
+func TestPlaceTabEndsWhatItCannotFocus(t *testing.T) {
+	for what, req := range keyedTabs {
+		t.Run(what, func(t *testing.T) {
+			demo := placeProject(t, "demo")
+			rt := hosttest.NewRuntime("hc")
+			rt.Add("demo", "", revier.Panel{ID: "1", Kind: revier.PanelShell, Tab: "t1"})
+			rt.FocusPanelErr = errRuntimeGone
+			c := &core.Core{Runtime: rt, View: rt}
+			if _, err := c.PlaceTab(t.Context(), []core.Project{demo}, req); !errors.Is(err, errRuntimeGone) {
+				t.Errorf("err = %v, want the focus failure", err)
+			}
+			if opened := len(rt.Tabs) + len(rt.Splits); opened != 1 {
+				t.Errorf("%d opened, want one", opened)
+			}
+			instances, err := rt.Instances(t.Context())
+			if err != nil || len(instances) != 1 || len(instances[0].Panels) != 1 || instances[0].Panels[0].ID != "1" {
+				t.Errorf("instances = %+v, %v; want panel 1 alone", instances, err)
+			}
+		})
+	}
+}
+
+// A tab or split whose window cannot be raised is there, so a key passes and
+// its fallback opens no second one. The log has the failure. Without a panel
+// the caller gets it.
+func TestPlaceTabAtAPanelPassesWhenOnlyTheRaiseFails(t *testing.T) {
+	for what, req := range keyedTabs {
+		t.Run(what, func(t *testing.T) {
+			logged := testenv.CaptureLog(t)
+			demo := placeProject(t, "demo")
+			rt := hosttest.NewRuntime("kitty")
+			rt.SetCapabilities(revier.Capabilities{OSWindows: true})
+			rt.Add("demo", "kitty", revier.Panel{ID: "1", Kind: revier.PanelShell, Tab: "t1"})
+			wm := hosttest.New("wm")
+			wm.AddInstance(revier.Instance{Title: "demo", Class: "kitty", PID: 1001})
+			wm.FocusErr = errRuntimeGone
+			c := &core.Core{Runtime: rt, View: rt, Window: wm}
+
+			placeTab(t, c, []core.Project{demo}, req)
+			if opened := len(rt.Tabs) + len(rt.Splits); opened != 1 || len(rt.ClosedPanels) != 0 {
+				t.Errorf("%d opened, closed %v; want one that stays", opened, rt.ClosedPanels)
+			}
+			if !strings.Contains(logged.String(), errRuntimeGone.Error()) {
+				t.Errorf("log = %s, want the failure in it", logged)
+			}
+			if req.Split {
+				return
+			}
+			req.Panel, req.Project = "", "demo"
+			if _, err := c.PlaceTab(t.Context(), []core.Project{demo}, req); !errors.Is(err, errRuntimeGone) {
+				t.Errorf("without a panel: err = %v, want the failure", err)
+			}
+		})
 	}
 }
 
@@ -449,49 +470,6 @@ func TestPlaceTabAtAPanelFailsWhenNothingOpened(t *testing.T) {
 	for _, kind := range []revier.PanelKind{revier.PanelShell, revier.PanelAgent} {
 		if _, err := c.PlaceTab(t.Context(), []core.Project{demo}, core.TabRequest{Kind: kind, Panel: "1"}); !errors.Is(err, errRuntimeGone) {
 			t.Errorf("%s: err = %v, want the failure", kind, err)
-		}
-	}
-}
-
-// goneAtFocus is a runtime that goes away between the open of a tab and its
-// focus.
-type goneAtFocus struct{ *hosttest.FakeRuntime }
-
-func (g goneAtFocus) FocusPanel(context.Context, revier.TargetRef, revier.PanelID) error {
-	g.SetInstancesErr(errRuntimeGone)
-	return errRuntimeGone
-}
-
-// A tab whose panel is gone when its focus fails is not there for the key, so
-// the fallback runs: its agent ended at once, or the runtime went away.
-func TestPlaceTabAtAPanelFailsWhenWhatOpenedIsGone(t *testing.T) {
-	demo := placeProject(t, "demo")
-	outside := core.OutsideKey{Outside: core.OutsideTab}
-	for what, req := range map[string]core.TabRequest{
-		"shell tab":   {Kind: revier.PanelShell, Panel: "1"},
-		"shell split": {Kind: revier.PanelShell, Panel: "1", Split: true},
-		"agent tab":   {Kind: revier.PanelAgent, Panel: "1"},
-		"plain tab":   {Kind: revier.PanelShell, Panel: "9", Outside: outside},
-	} {
-		for how, wrap := range map[string]func(*hosttest.FakeRuntime) *core.Core{
-			"its program ended": func(rt *hosttest.FakeRuntime) *core.Core {
-				return &core.Core{Runtime: endingTab{rt}, View: endingTab{rt}}
-			},
-			"the runtime went away": func(rt *hosttest.FakeRuntime) *core.Core {
-				return &core.Core{Runtime: goneAtFocus{rt}, View: goneAtFocus{rt}}
-			},
-		} {
-			t.Run(what+", "+how, func(t *testing.T) {
-				rt := hosttest.NewRuntime("hc")
-				rt.Add("demo", "", revier.Panel{ID: "1", Kind: revier.PanelShell, Tab: "t1"})
-				rt.Add("a window of no project", "", revier.Panel{ID: "9"})
-				if _, err := wrap(rt).PlaceTab(t.Context(), []core.Project{demo}, req); err == nil {
-					t.Error("PlaceTab passed, want the failure")
-				}
-				if opened := len(rt.Tabs) + len(rt.Splits); opened != 1 {
-					t.Errorf("%d opened, want the one that went", opened)
-				}
-			})
 		}
 	}
 }

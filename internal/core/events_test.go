@@ -167,7 +167,7 @@ func TestATabOpenedInAWorkspaceIsOneEvent(t *testing.T) {
 
 	// The event names the conversation the tab holds: one that was resumed,
 	// and none for an agent that started empty.
-	if _, _, err := c.NewAgent(context.Background(), w, core.Resume{Session: "abc-123", Dir: dir}); err != nil {
+	if _, err := c.NewAgent(context.Background(), w, core.Resume{Session: "abc-123", Dir: dir}); err != nil {
 		t.Fatalf("NewAgent: %v", err)
 	}
 	if _, _, err := c.AddAgent(context.Background(), w, core.Resume{}); err != nil {
@@ -197,7 +197,7 @@ func TestATabThatDidNotOpenIsNoEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := c.NewAgent(context.Background(), w, core.Resume{}); err == nil {
+	if _, err := c.NewAgent(context.Background(), w, core.Resume{}); err == nil {
 		t.Fatal("NewAgent: no error for a tab that did not open")
 	}
 	if err := c.NewShell(context.Background(), w, ""); err == nil {

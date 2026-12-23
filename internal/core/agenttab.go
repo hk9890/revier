@@ -550,15 +550,16 @@ func holdsPanel(inst revier.Instance, panel revier.PanelID) bool {
 // current in it, and raises the OS window around it: what a key pressed in a
 // workspace asks for. The agent starts as a restored one would, from r, but a
 // conversation it cannot be started on, or that already runs, is an error and
-// opens no tab: the caller asked for that conversation alone. An error before
-// the tab opened comes with AgentNotAdded, and one after it with what the agent
-// in the open tab came to.
+// opens no tab: the caller asked for that conversation alone. An error with no
+// tab left open comes with AgentNotAdded, and one of the raise with what the
+// agent in the open tab came to.
 //
 // An OS window the window host does not list is refused before the tab
 // opens, as a press refuses it: a focus with no raise is a GNOME "is ready"
 // notice.
-func (c *Core) NewAgent(ctx context.Context, w Workspace, r Resume) (revier.PanelID, AgentOutcome, error) {
-	return c.newAgent(ctx, w, r, true)
+func (c *Core) NewAgent(ctx context.Context, w Workspace, r Resume) (AgentOutcome, error) {
+	_, outcome, err := c.newAgent(ctx, w, r, true)
+	return outcome, err
 }
 
 // AddAgent opens the tab NewAgent opens and leaves the keyboard where it is:
@@ -740,8 +741,10 @@ func (c *Core) tabRuntime(w Workspace) (tabRuntime, error) {
 // from one before. With focus it refuses an OS window it cannot raise, then
 // focuses the panel, makes the project the current one, as a press does, and
 // raises the OS window; without, the focus stays where open left it, and
-// so does the current project. A tab of one panel whose command exited before its focus
-// runs nothing, so its panel is empty and the error says the command exited.
+// so does the current project. A panel that cannot be focused can be one no
+// window shows, so what opened is ended and the panel is empty. A tab of one
+// panel whose command exited before its focus runs nothing, so the error says
+// the command exited.
 func (c *Core) openPanels(ctx context.Context, w Workspace, t tabRuntime, tab revier.Realization, open func() (revier.PanelID, error), what string, focus bool) (revier.PanelID, error) {
 	host, opener := t.host, t.opener
 	var osw revier.TargetRef
@@ -763,8 +766,33 @@ func (c *Core) openPanels(ctx context.Context, w Workspace, t tabRuntime, tab re
 		if ended(ctx, c.Runtime, w.Ref, panel, tab.PanelSpecs()) {
 			return "", fmt.Errorf("%s: %s: %w", host.Name(), what, panelstart.ExitedAtOnce(tab.PanelSpecs()[0]))
 		}
-		return panel, fmt.Errorf("%s: focus the %s: %w", host.Name(), what, err)
+		return "", errors.Join(fmt.Errorf("%s: focus the %s: %w", host.Name(), what, err), c.endOpened(ctx, w.Ref, panel, tab))
 	}
 	c.update(func(st *state.State) { st.Current = w.Project.Name })
 	return panel, c.raise(ctx, osw, w.Target)
+}
+
+// endOpened ends the panels of tab, just opened in the instance with panel its
+// first. A split is a tab of one panel here: the rest of the tab it is in
+// stays. It has a budget of its own: the end of ctx may be what failed the
+// focus.
+func (c *Core) endOpened(ctx context.Context, ref revier.TargetRef, panel revier.PanelID, tab revier.Realization) error {
+	closing, stop := phaseContext(ctx, CloseListBudget)
+	defer stop()
+	panels := []revier.PanelID{panel}
+	if len(tab.PanelSpecs()) > 1 {
+		instances, err := c.Runtime.Instances(closing)
+		if err != nil {
+			return fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
+		}
+		inst, _ := instanceIn(instances, ref)
+		panels = tabAt(inst, panel)
+	}
+	var failed error
+	for _, p := range panels {
+		if err := c.Runtime.ClosePanel(closing, ref, p); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("%s: end panel %s: %w", c.Runtime.Name(), p, err))
+		}
+	}
+	return failed
 }

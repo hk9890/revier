@@ -35,8 +35,9 @@ the tab is a shell there, and --dir, a path on this machine, is dropped. With
 --panel in a window that is no project's open workspace, it opens what
 [terminal] outside says: a plain shell tab beside the window, or nothing. With
 --split it opens nothing there and fails, so a key can fall back to the
-terminal's own split. With --panel, a shell that opened and could not be
-focused exits 0 and the log says why, so a key's fallback opens no second one.
+terminal's own split. A shell that cannot be focused is ended, and the
+command fails. With --panel, a window that cannot be raised is no failure: the
+shell is there, and the log says why.
 
 exec becomes the project's shell in this terminal. It is what the shell panel
 of a link runs on the project's machine over ssh; --tag is that panel's name
