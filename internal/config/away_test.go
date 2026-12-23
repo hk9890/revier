@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -134,6 +135,11 @@ func TestTheDesktopsTargetIsItsOwnWithTheMachinesFacts(t *testing.T) {
 	if err != nil || strings.Join(code.Targets[0].Window.Launch, " ") != "code --remote ssh-remote+box /home/user/demo" {
 		t.Errorf("code = %+v, %v; want the remote window", code.Targets, err)
 	}
+	spaced := on
+	spaced.Path = "/home/user/My Project (old)"
+	if _, err := cfg.DesktopTarget("box", "web", spaced); err != nil {
+		t.Errorf("web of a project in a directory it does not read: %v", err)
+	}
 	for name, tc := range map[string]struct {
 		target revier.TargetName
 		on     revier.Project
@@ -183,10 +189,11 @@ home = true
   [target.runtime]
   name = "session"
   match = { title = "^session$" }
-  tabs = ["notes"]
-  [target.remote.window]
-  launch = ["code", "{{.Remote.Host}}"]
-  match = { title = "x" }
+  tabs = ["notes", "log"]
+  [target.remote.runtime]
+  name = "h"
+  match = { title = "^h$" }
+  launch = ["ssh", "{{.Remote.Host}}"]
 [[target]]
 name = "notes"
   [target.runtime]
@@ -209,8 +216,31 @@ prefer = "window"
 name = "web"
   [target.command]
   run = ["shared"]
+[[target]]
+name = "edit"
+  [target.command]
+  run = ["shared"]
+  [target.remote.runtime]
+  name = "e"
+  match = { title = "^e$" }
+  launch = ["nvim"]
+[[target]]
+name = "log"
+  [target.runtime]
+  inside = "home"
+  launch = ["less"]
+  [target.remote.window]
+  launch = ["code", "{{.Remote.Host}}"]
+  match = { title = "x" }
 `
-	targets, problems := loadedAway(t, cfg, "path = \"/home/user/demo\"\n[[target]]\nname = \"web\"\n  [target.command]\n  run = [\"own\"]\n")
+	const own = "[[target]]\nname = \"%s\"\n  [target.command]\n  run = [\"own\"]\n"
+	targets, problems := loadedAway(t, cfg, "path = \"/home/user/demo\"\n"+fmt.Sprintf(own, "web")+fmt.Sprintf(own, "edit"))
+	if l := targets["log"]; l.Runtime == nil || l.Command != nil {
+		t.Errorf("log = %+v, want the tab of the workspace", l)
+	}
+	if e := targets["edit"]; e.Runtime == nil || strings.Contains(problems, `"edit"`) {
+		t.Errorf("edit = %+v, problems %q; want nvim, which no command stands in for", e, problems)
+	}
 	if h := targets["home"]; h.Runtime == nil || h.Command != nil {
 		t.Errorf("home = %+v, want the workspace", h)
 	}
@@ -248,6 +278,24 @@ func TestAnEditFromAwaySeesWhatTheFileSays(t *testing.T) {
 		t.Fatal(err)
 	}
 	if web, _ := p.Target("web"); web.Command == nil || web.Command.Run[0] != config.DesktopRun {
+		t.Errorf("web after the edit = %+v, want it asked of the desktop still", web)
+	}
+}
+
+// The shared targets an edit wrote are given back as this process runs them.
+func TestAnEditOfTheSharedTargetsKeepsTheViewFromAway(t *testing.T) {
+	loadAway(t)
+	root := projectsRoot(t, awayConfig, map[string]string{"demo.toml": "path = \"/home/user/demo\"\n"})
+	cfg, _, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(cfg.Targets, func(target map[string]any) bool { return target["name"] == "diff" })
+	written, err := config.RemoveTarget(root, i, cfg.Targets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if web, _ := written.Projects[0].Target("web"); web.Command == nil || web.Command.Run[0] != config.DesktopRun {
 		t.Errorf("web after the edit = %+v, want it asked of the desktop still", web)
 	}
 }

@@ -32,6 +32,8 @@ func TestMain(m *testing.M) {
 	// doctor reads no top-bar button: the user's shell answers otherwise,
 	// whatever XDG_DATA_HOME says. A test that wants one sets a fake.
 	doctorPanel = func(context.Context) revier.ShellPanel { return nil }
+	// Nor does a command ask the user's kitty which window is another machine's.
+	awayFinder = func() revier.AwayFinder { return nil }
 	os.Exit(testenv.Run(m))
 }
 

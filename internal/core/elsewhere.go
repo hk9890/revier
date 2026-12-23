@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/hk9890/revier/pkg/revier"
@@ -38,25 +39,29 @@ func awayOf(ref revier.TargetRef, panel revier.PanelID) error {
 }
 
 // awayFocused is what the finder says of the windows of other machines. One that
-// cannot say has none.
+// cannot say has none, and logs a WARN "resolve: window of another machine" with
+// err.
 func (c *Core) awayFocused(ctx context.Context) (now, last revier.TargetRef) {
 	if c.Away == nil {
 		return revier.TargetRef{}, revier.TargetRef{}
 	}
-	now, last, _ = c.Away.AwayFocused(ctx)
+	now, last, err := c.Away.AwayFocused(ctx)
+	if err != nil {
+		slog.Warn("resolve: window of another machine", "err", err)
+	}
 	return now, last
 }
 
 // awayPanel is Elsewhere for a key pressed in a window of another machine. It
 // reads this desktop alone, so it answers also while this machine's runtime does
-// not.
+// not. A window it cannot tell from one of this machine ends the key.
 func (c *Core) awayPanel(ctx context.Context, panel revier.PanelID) error {
 	if c.Away == nil {
 		return nil
 	}
 	ref, own, err := c.Away.AwayPanel(ctx, panel)
 	if err != nil {
-		return nil
+		return fmt.Errorf("panel %s: is it of another machine: %w", panel, err)
 	}
 	return awayOf(ref, own)
 }
@@ -78,8 +83,9 @@ func (c *Core) awayHolding(ref revier.TargetRef) error {
 		}
 		for _, held := range bound {
 			if key(held) == key(ref) {
-				machine, name, _ := strings.Cut(rest, ":")
-				return Elsewhere{Machine: machine, Project: revier.ProjectName(name)}
+				// An address can hold a colon, and a project's name none.
+				at := strings.LastIndex(rest, ":")
+				return Elsewhere{Machine: rest[:at], Project: revier.ProjectName(rest[at+1:])}
 			}
 		}
 	}
@@ -94,7 +100,11 @@ func (c *Core) inFront(ctx context.Context, projects []Project) (Project, error)
 		return Project{}, err
 	}
 	if inst, ok := byRef(snap, c.Front); ok {
-		if p, ok := c.projectOf(projects, inst); ok {
+		p, ok := c.projectOf(projects, inst)
+		if !ok {
+			p, ok = c.projectHolding(projects, inst.Ref)
+		}
+		if ok {
 			return p, nil
 		}
 	}

@@ -449,7 +449,12 @@ the_keys_over_a_lost_line() {
 	key $me enter; sleep 1
 	key $me ctrl+shift+q; sleep 8; key $me enter; sleep 1
 	is "and changed nothing" "$(at $me "panels '$T'")" "$before"
+	key $me ctrl+shift+t; sleep 7; key $me ctrl+shift+q; sleep 7
+	is "nor does the close key over what it says close it here" "$(at $me "panels '$T' | tr -d ,+ | grep -o t | wc -l")" 3
+	key $me enter; sleep 1
 	key $me ctrl+shift+o; within 12 "a target key says so too" yes $me "k ls | jq -r '.[]|select(.wm_name==\"$T\").tabs[].windows[].id' | while read i; do k get-text --match id:\$i; done | grep -q 'revier go' && echo yes"
+	key $me ctrl+shift+t; sleep 7
+	is "and a tab key over that opens nothing here" "$(at $me "k ls | jq '[.[]|select(.wm_name==\"$T\").tabs[].windows[]|select(.user_vars.REVIER_VIEW_PANEL==null and .user_vars.REVIER_VIEW_PANEL_NOTE==null)]|length'")" 0
 	key $me enter; sleep 1; key $me ctrl+shift+i; sleep 7; key $me enter; sleep 1
 	nothing_runs $me "no key acted here"
 	is "and no page opened" "$(at $me "cat ~/work/web 2>/dev/null | wc -l")" 0

@@ -14,9 +14,11 @@ import (
 // their vars whatever runtime this machine uses.
 type Away struct{ kitty Host }
 
-// noteVar marks the window Tell opens with the instance and the panel it
-// stands over, which a key pressed in it means.
-const noteVar = "REVIER_VIEW_NOTE"
+// noteVar marks the window Tell opens with the panel and the instance it stands
+// over, which a key pressed in it means. Its name begins with viewPanelVar's, as
+// kitty looks for a var by a part of its name: a key that holds only in a window
+// of the view, as the close key's (viewWindow), holds in this one.
+const noteVar = viewPanelVar + "_NOTE"
 
 func (a *Away) AwayFocused(ctx context.Context) (now, last revier.TargetRef, err error) {
 	for _, socket := range a.kitty.socketList() {
@@ -87,8 +89,8 @@ func (a *Away) AwayPanel(ctx context.Context, panel revier.PanelID) (revier.Targ
 
 // Tell shows text over the window that shows the panel, or with none over the
 // active window of the instance, until Enter. It is for a key pressed there that
-// did nothing: the key has no terminal to say so in. A window that says
-// something already is left at that.
+// did nothing: the key has no terminal to say so in. A panel that has such a
+// text over it already is left at that.
 func (a *Away) Tell(ctx context.Context, ref revier.TargetRef, panel revier.PanelID, text string) error {
 	for _, socket := range a.kitty.socketList() {
 		windows, err := a.kitty.ls(ctx, socket)
@@ -99,21 +101,50 @@ func (a *Away) Tell(ctx context.Context, ref revier.TargetRef, panel revier.Pane
 			if instanceIn(w) != ref.ID {
 				continue
 			}
-			over, _ := activeWindow(w)
-			for _, t := range w.Tabs {
-				for _, win := range t.Windows {
-					if win.UserVars[noteVar] != "" {
-						return nil
-					}
-					if panel != "" && win.UserVars[viewPanelVar] == panel.String() {
-						over = win.ID
-					}
-				}
+			over, panel := noteOver(w, panel)
+			note := panel + " " + ref.ID
+			if noted(w, note) {
+				return nil
 			}
-			_, err := a.kitty.launch(ctx, socket, "--type=overlay", "--match", "window_id:"+strconv.Itoa(over), "--var", noteVar+"="+panel.String()+" "+ref.ID,
+			id := strconv.Itoa(over)
+			_, err := a.kitty.launch(ctx, socket, "--type=overlay", "--match", "window_id:"+id, "--next-to", "id:"+id, "--var", noteVar+"="+note,
 				"sh", "-c", `printf '\n %s\n\n Press Enter.' "$1"; read -r _`, "sh", text)
 			return err
 		}
 	}
 	return fmt.Errorf("kitty: %s: %w", ref.ID, errNotShown)
+}
+
+// noteOver is the kitty window a note about the panel stands over, and that
+// window's panel: the active window's with none, or with one that is gone.
+func noteOver(w osWindow, panel revier.PanelID) (window int, own string) {
+	active, _ := activeWindow(w)
+	for _, t := range w.Tabs {
+		for _, win := range t.Windows {
+			shows := win.UserVars[viewPanelVar]
+			if panel != "" && shows == panel.String() {
+				return win.ID, shows
+			}
+			if win.ID != active {
+				continue
+			}
+			window, own = win.ID, shows
+			if note, ok := win.UserVars[noteVar]; ok {
+				own, _, _ = strings.Cut(note, " ")
+			}
+		}
+	}
+	return window, own
+}
+
+// noted reports a note in the OS window that says so already.
+func noted(w osWindow, note string) bool {
+	for _, t := range w.Tabs {
+		for _, win := range t.Windows {
+			if win.UserVars[noteVar] == note {
+				return true
+			}
+		}
+	}
+	return false
 }

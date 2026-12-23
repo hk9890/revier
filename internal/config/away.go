@@ -49,17 +49,22 @@ func toRun(p core.Project, file string, data []byte, inh Inherited) core.Project
 // seenFromAway is a target of a local project as another machine's desktop
 // shows it: its remote runtime part here, else what the desktop shows of it,
 // else the target as it is. A remote part that starts nothing, as an empty one,
-// says that there is no difference. So does one that would take a tab out of
-// the workspace that lists it, as a link's own ssh does: the tab runs here.
+// says that there is no difference. The workspace stays one, whatever a remote
+// part written for links says of it: its home, and each tab in the place that
+// lists it.
 func seenFromAway(target, remote map[string]any) map[string]any {
 	runtime, _ := remote["runtime"].(map[string]any)
 	local, _ := target["runtime"].(map[string]any)
-	if starts(runtime) && (local["inside"] == nil || local["inside"] == runtime["inside"]) {
+	inside, tab := local["inside"]
+	switch home, _ := target["home"].(bool); {
+	case home, tab && (!starts(runtime) || runtime["inside"] != inside):
+		return target
+	case starts(runtime):
 		return with(target, "runtime", runtime)
 	}
 	window, _ := remote["window"].(map[string]any)
 	command, _ := target["command"].(map[string]any)
-	if home, _ := target["home"].(bool); home || !starts(window) && command == nil {
+	if !starts(window) && command == nil {
 		return target
 	}
 	name, _ := target["name"].(string)
@@ -76,17 +81,26 @@ func seenFromAway(target, remote map[string]any) map[string]any {
 	return asked
 }
 
-// refuseOwnCommands lays on each target whose command the project file writes
-// itself why it does not run from another machine: the desktop has its own
-// config.toml and not this file, and would run the shared command in its place.
-func refuseOwnCommands(own []map[string]any, parts map[revier.TargetName]error) {
+// refuseOwnCommands lays on each target whose command the desktop would have to
+// run, and the project file writes itself, why it does not run from another
+// machine: the desktop has its own config.toml and not this file, and would run
+// the shared command in its place. targets are the project's, merged.
+func refuseOwnCommands(own, targets []map[string]any, parts map[revier.TargetName]error) {
 	for _, t := range own {
+		name, _ := t["name"].(string)
 		if _, ok := t["command"]; !ok {
 			continue
 		}
-		name, _ := t["name"].(string)
-		parts[revier.TargetName(name)] = errors.Join(parts[revier.TargetName(name)],
-			fmt.Errorf("target %q: its [target.command] is in the project file, which the desktop you sit at does not have; only a command of config.toml runs from another machine", name))
+		for _, merged := range targets {
+			remote, _ := merged["remote"].(map[string]any)
+			window, _ := remote["window"].(map[string]any)
+			seen, _ := seenFromAway(merged, remote)["command"].(map[string]any)
+			if merged["name"] != name || seen == nil || starts(window) {
+				continue
+			}
+			parts[revier.TargetName(name)] = errors.Join(parts[revier.TargetName(name)],
+				fmt.Errorf("target %q: its [target.command] is in the project file, which the desktop you sit at does not have; only a command of config.toml runs from another machine", name))
+		}
 	}
 }
 
@@ -143,6 +157,11 @@ func (c *Config) DesktopTarget(machine string, target revier.TargetName, on revi
 		var shown map[string]any
 		switch {
 		case starts(window):
+			if reads(window, ".Path") {
+				if err := checkPath(on.Path); err != nil {
+					return core.Project{}, fmt.Errorf("%s: %w", machine, err)
+				}
+			}
 			shown = with(t, "window", window)
 		case command != nil:
 			if reads(command, ".Path") {
@@ -191,19 +210,27 @@ func checkFacts(on revier.Project) error {
 			return fmt.Errorf("git_url: %w", err)
 		}
 	}
-	if on.Path != "" && !path.IsAbs(on.Path) {
-		return fmt.Errorf("path %q is not absolute", on.Path)
+	return errors.Join(checkFact("name", string(on.Name)), checkFact("git_url", on.GitURL))
+}
+
+// checkPath is checkFacts for the path, asked only where a target reads it: a
+// path with a space is a good one for every other target.
+func checkPath(p string) error {
+	if !path.IsAbs(p) {
+		return fmt.Errorf("path %q is not absolute", p)
 	}
-	for what, value := range map[string]string{"name": string(on.Name), "path": on.Path, "git_url": on.GitURL} {
-		if err := oneWord(value); err != nil {
-			return fmt.Errorf("%s: %w", what, err)
-		}
-		if strings.HasPrefix(value, "-") {
-			return fmt.Errorf("%s %q starts with a dash, which a command reads as an option", what, value)
-		}
-		if strings.ContainsAny(value, shellWords) {
-			return fmt.Errorf("%s %q contains a shell metacharacter", what, value)
-		}
+	return checkFact("path", p)
+}
+
+func checkFact(what, value string) error {
+	if err := oneWord(value); err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if strings.HasPrefix(value, "-") {
+		return fmt.Errorf("%s %q starts with a dash, which a command reads as an option", what, value)
+	}
+	if strings.ContainsAny(value, shellWords) {
+		return fmt.Errorf("%s %q contains a shell metacharacter", what, value)
 	}
 	return nil
 }

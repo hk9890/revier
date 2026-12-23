@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,14 +17,15 @@ import (
 type awayWindows struct {
 	now, last, key revier.TargetRef
 	panel          revier.PanelID
+	err            error
 }
 
 func (a *awayWindows) AwayFocused(context.Context) (now, last revier.TargetRef, err error) {
-	return a.now, a.last, nil
+	return a.now, a.last, a.err
 }
 
 func (a *awayWindows) AwayPanel(context.Context, revier.PanelID) (revier.TargetRef, revier.PanelID, error) {
-	return a.key, a.panel, nil
+	return a.key, a.panel, a.err
 }
 
 // A window of another machine's project means that project: a command that asks
@@ -58,6 +60,11 @@ func TestAWindowOfAnotherMachineIsNoProjectHere(t *testing.T) {
 	win.SetFocus(code)
 	windows.last = revier.TargetRef{}
 	want("a window opened for it", "shop")
+	led.Stored.Bound = map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{core.AwayProject("fd00::5", "shop"): {"code": code}}
+	var away core.Elsewhere
+	if _, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); !errors.As(err, &away) || away.Machine != "fd00::5" || away.Project != "shop" {
+		t.Errorf("a machine named by its address: %v (%+v), want fd00::5 and shop", err, away)
+	}
 	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Name: "demo", Away: true}); err != nil || p.Name != "demo" {
 		t.Errorf("a project named: %s, %v; want it obeyed", p.Name, err)
 	}
@@ -94,6 +101,10 @@ func TestAKeyInAWindowOfAnotherMachineActsOnNothingHere(t *testing.T) {
 	want("a tab close", err)
 	_, err = c.ClosePanel(t.Context(), projects, "7")
 	want("a panel close", err)
+	c.Away = &awayWindows{err: errors.New("kitty does not answer")}
+	if _, err := c.PlaceTab(t.Context(), projects, core.TabRequest{Kind: revier.PanelShell, Panel: "7"}); err == nil || !strings.Contains(err.Error(), "does not answer") {
+		t.Errorf("a key in a window nobody can tell = %v, want it refused", err)
+	}
 	if len(rt.Tabs) != 0 {
 		t.Errorf("tabs %+v, want nothing opened here", rt.Tabs)
 	}
@@ -108,6 +119,12 @@ func TestTheWindowInFrontThereNamesTheProject(t *testing.T) {
 	projects := []core.Project{prepared(t, revier.Project{Name: "other", Path: "/o"}), prepared(t, diffProject())}
 	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Dir: "/o", Away: true}); err != nil || p.Name != "revier" {
 		t.Errorf("project = %s, %v; want the one of the window", p.Name, err)
+	}
+	// One that the person bound to the project by hand.
+	c.Front = rt.Add("by hand", "kitty")
+	c.Ledger = &hosttest.FakeLedger{Stored: state.State{Attached: map[revier.ProjectName][]revier.TargetRef{"revier": {c.Front}}}}
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); err != nil || p.Name != "revier" {
+		t.Errorf("project of a terminal attached by hand = %s, %v; want revier", p.Name, err)
 	}
 	c.Front.ID = "gone"
 	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); !errors.Is(err, core.ErrNoProject) {
@@ -131,6 +148,9 @@ func TestATargetShownElsewhereLeavesTheWindowHereAlone(t *testing.T) {
 	}
 	if got := led.State().Bound["revier"]["diff"]; got != window {
 		t.Errorf("bound to %+v, want the window still", got)
+	}
+	if got := led.State().Launch; got == nil || got.Target != "diff" {
+		t.Errorf("launch on record = %+v, want the window still awaited", got)
 	}
 }
 

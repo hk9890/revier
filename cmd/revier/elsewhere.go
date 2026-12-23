@@ -17,6 +17,7 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/ledger"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -50,6 +51,8 @@ func follow(out io.Writer, args []string, e core.Elsewhere) error {
 	// The farEnd in err keeps its text from the terminal: that machine has not
 	// written there.
 	why, _, _ := strings.Cut(err.Error(), "\n")
+	// It can be text of that machine, for a terminal of this one.
+	why = plain.Line(why)
 	err = errors.New(why)
 	if e.Ref.IsZero() {
 		return err
@@ -134,9 +137,15 @@ func desktopRunner(machine string, cfg *config.Config, win revier.WindowControll
 			return true, nil
 		}
 		// The press is for a project there. The one this machine used last
-		// stays the one it used last.
+		// stays that, unless the person went to another one meanwhile.
 		current := records.State().Current
-		defer records.Update(func(st *state.State) bool { st.Current = current; return true })
+		defer records.Update(func(st *state.State) bool {
+			if st.Current != p.Name {
+				return false
+			}
+			st.Current = current
+			return true
+		})
 		_, _, err = c.ActivateWaiting(ctx, p, f.Target, nil)
 		return false, err
 	}

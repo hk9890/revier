@@ -542,6 +542,17 @@ func markAnswered(host string) {
 	}
 }
 
+// reachedAny reports whether a machine answered since the login, as
+// markAnswered marks it: `revier --on` takes one that is not on the list too.
+func reachedAny() bool {
+	dir := fsutil.RuntimeDir()
+	if dir == "" {
+		return false
+	}
+	marks, _ := filepath.Glob(filepath.Join(dir, "revier", "answered-*"))
+	return len(marks) > 0
+}
+
 func answeredPath(host string) (string, error) {
 	dir, err := relayDir()
 	if err != nil {

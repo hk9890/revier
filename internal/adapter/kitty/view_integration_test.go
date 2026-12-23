@@ -289,7 +289,7 @@ func TestTellStandsOverItsWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := launches(rec)
-	if len(got) != 1 || !slices.Equal(got[0][:3], []string{"--type=overlay", "--match", "window_id:2"}) || got[0][len(got[0])-1] != text {
+	if len(got) != 1 || !slices.Equal(got[0][:5], []string{"--type=overlay", "--match", "window_id:2", "--next-to", "id:2"}) || got[0][len(got[0])-1] != text {
 		t.Fatalf("launches = %q, want the text over window 2", got)
 	}
 	note := got[0][slices.Index(got[0], "--var")+1]
@@ -303,6 +303,19 @@ func TestTellStandsOverItsWindow(t *testing.T) {
 	}
 	if err := away.Tell(t.Context(), ref, "t1", text); err != nil || len(launches(rec)) != 0 {
 		t.Errorf("a second Tell = %v, launches %q; want none", err, launches(rec))
+	}
+	// Over another panel it is said again, and a key that named no panel means
+	// the active one.
+	if err := away.Tell(t.Context(), ref, "t3", text); err != nil || len(launches(rec)) != 1 {
+		t.Errorf("Tell over t3 = %v, launches %q; want one", err, launches(rec))
+	}
+	away, rec, ref = awayOn(t, func(raw string) string { return raw })
+	if err := away.Tell(t.Context(), ref, "", text); err != nil {
+		t.Fatal(err)
+	}
+	active := launches(rec)[0]
+	if note := active[slices.Index(active, "--var")+1]; !strings.HasPrefix(note, name+"=t") {
+		t.Errorf("a note over the active window is %q, want its panel named", note)
 	}
 	if err := away.Tell(t.Context(), revier.TargetRef{Host: "hc", ID: "gone"}, "", text); err == nil {
 		t.Error("Tell with no window said nothing of it")

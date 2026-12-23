@@ -126,10 +126,11 @@ func decodeProjectFor(data []byte, shared []map[string]any, away bool) (revier.P
 		name, _ := t["name"].(string)
 		declared[name] = true
 	}
+	targets := mergeByName(shared, ownTargets)
 	if away && !isLink {
-		refuseOwnCommands(ownTargets, parts)
+		refuseOwnCommands(ownTargets, targets, parts)
 	}
-	raw["target"] = partsFor(mergeByName(shared, ownTargets), declared, isLink, away)
+	raw["target"] = partsFor(targets, declared, isLink, away)
 	var merged revier.Project
 	if err := recode(raw, &merged); err != nil {
 		if p, ownErr := own(); ownErr != nil {

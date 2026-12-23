@@ -181,6 +181,15 @@ func editTargets(root string, was []map[string]any, change func(lines []string, 
 	if err := replaceFile(path, []byte(text)); err != nil {
 		return TargetsWritten{}, err
 	}
+	if forDesktop {
+		// As this process runs them, like Load.
+		inh := next.Inherited()
+		inh.Away = true
+		if projects, err = LoadProjects(dir, inh); err != nil {
+			return TargetsWritten{}, err
+		}
+		projects, _ = elsewhere(projects)
+	}
 	return TargetsWritten{Shared: next.Targets, Projects: projects}, nil
 }
 

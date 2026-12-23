@@ -38,6 +38,10 @@ type app struct {
 	stores func(ctx context.Context, write bool) setupStores
 }
 
+// awayFinder finds the windows of other machines on this desktop. A variable, so
+// no test asks the user's own.
+var awayFinder = func() revier.AwayFinder { return &kitty.Away{} }
+
 func newApp(ctx context.Context, out io.Writer) (*app, error) {
 	cfgRoot, err := config.Root()
 	if err != nil {
@@ -61,10 +65,10 @@ func newApp(ctx context.Context, out io.Writer) (*app, error) {
 	// `revier setup` reads one. cmdSetup selects it when it is needed.
 	c := newCore(rt, view, win)
 	c.Front = windowInFront
-	// Without another machine on the list no window here is one's, and no key
-	// pays for the look.
-	if relayed == nil && len(cfg.MachineHosts()) > 0 {
-		c.Away = &kitty.Away{}
+	// Where no other machine is on the list and none was reached since the
+	// login, no window here is one's, and no key pays for the look.
+	if relayed == nil && (len(cfg.MachineHosts()) > 0 || reachedAny()) {
+		c.Away = awayFinder()
 	}
 	c.Ledger = ledger.File{Root: stateRoot, Cmd: invoked, Failed: warnState}
 	return &app{
