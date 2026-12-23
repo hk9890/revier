@@ -13,8 +13,8 @@ import (
 // the timers; the schedule draws nothing and starts nothing.
 //
 // The events alone write its fields. The surface reads hidden and blurred for
-// what else rests while nobody looks, chain for the tick it sets, and look for
-// the survey it starts.
+// what else rests while nobody looks, chain for the tick it sets, look for the
+// survey it starts, and focuses for the hide it starts.
 //
 // One chain runs: a survey's answer sets one tick, and the tick starts the next
 // survey, so two surveys never run at once. The linked hosts are asked in
@@ -25,6 +25,7 @@ type schedule struct {
 	hidden    bool          // the popup is off the screen; nothing surveys until it is raised, unless a launch is coming up
 	blurred   bool          // the terminal said its window lost the focus; the surface refreshes slowly until it is back
 	look      int           // the blurs, focuses and restores ended so far; a survey listed before the last says nothing of a hide by the desktop
+	focuses   int           // the focus reports so far; a hide started before the last says nothing of the window now
 	surveying bool          // a survey is out, so a focus regained starts no second one
 	idle      bool          // a survey waits for the files read again: the chain ended while hidden, or a raise or a focus regained dropped its tick
 	chain     int           // the number of the refresh tick that is out; an older one is dropped
@@ -159,6 +160,7 @@ func (s *schedule) focus() (raised, aged bool) {
 	raised, aged = s.hidden, s.hidden || s.blurred
 	s.hidden, s.blurred = false, false
 	s.look++
+	s.focuses++
 	if !aged {
 		return false, false
 	}

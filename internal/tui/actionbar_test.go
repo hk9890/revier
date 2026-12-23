@@ -471,6 +471,25 @@ func TestTheNewProjectPreviewSaysWhatEnterRefuses(t *testing.T) {
 	}
 }
 
+// What Enter refused goes with the screen: Esc leaves the list with its keys
+// in the footer.
+func TestEscFromTheNewProjectScreenDropsItsError(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+
+	m, _ = press(m, "alt+n")
+	m = typeInto(m, "/p/project-00")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "already") {
+		t.Fatalf("footer = %q, want the project refused", f)
+	}
+	m, _ = press(m, "esc")
+	if f := footer(m); strings.Contains(f, "already") || !strings.Contains(f, "ctrl+c quit") {
+		t.Errorf("footer = %q after esc, want the list's keys", f)
+	}
+}
+
 // A low terminal shows the screen's help from its first line: with no row
 // chosen there is nothing below it to scroll to.
 func TestTheNewProjectHelpStartsAtItsFirstLineInALowTerminal(t *testing.T) {
