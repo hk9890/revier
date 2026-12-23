@@ -82,7 +82,7 @@ func TestAnAttachedPanelEndsWithItsTerminal(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	panel := waitFor(t, h, func(in []revier.Instance) bool { return len(in) == 1 })[0].Panels[0].ID
-	argv, err := h.AttachPanel(panel)
+	argv, err := h.AttachPanel(ref, panel)
 	if err != nil {
 		t.Fatalf("AttachPanel: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestAnAttachThatIsHungUpOrKilledLeavesItsTerminal(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	panel := waitFor(t, h, func(in []revier.Instance) bool { return len(in) == 1 })[0].Panels[0].ID
-	argv, err := h.AttachPanel(panel)
+	argv, err := h.AttachPanel(ref, panel)
 	if err != nil {
 		t.Fatalf("AttachPanel: %v", err)
 	}

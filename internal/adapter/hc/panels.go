@@ -222,14 +222,14 @@ func (h *Host) AttachCommand(r revier.TargetRef) ([]string, error) {
 	return argv, nil
 }
 
-// AttachPanel is the argv a view's window runs to show one terminal: hc's
+// AttachPanel is the argv a view's window runs to show one terminal of ref: hc's
 // attach of its address, through revier's Attach, which titles the window,
 // attaches again after a restart of the core, and holds the window once the
 // terminal's program ends. The window
 // starts in the view's own environment, not this process's, so the argv
 // names hc and revier by their paths and the core by its socket, even when
 // none was set here.
-func (h *Host) AttachPanel(panel revier.PanelID) ([]string, error) {
+func (h *Host) AttachPanel(ref revier.TargetRef, panel revier.PanelID) ([]string, error) {
 	bin, err := Program()
 	if err != nil {
 		return nil, err
@@ -249,5 +249,5 @@ func (h *Host) AttachPanel(panel revier.PanelID) ([]string, error) {
 	if _, err := os.Stat(h.Revier); h.Revier == "" || err != nil {
 		return append(argv, path, "attach", panel.String()), nil
 	}
-	return append(argv, h.Revier, AttachCmd, path, panel.String()), nil
+	return append(argv, h.Revier, AttachCmd, path, panel.String(), ref.ID), nil
 }

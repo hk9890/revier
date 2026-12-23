@@ -89,7 +89,7 @@ type attaching struct{}
 
 func (attaching) Name() string { return "hc" }
 
-func (attaching) AttachPanel(panel revier.PanelID) ([]string, error) {
+func (attaching) AttachPanel(_ revier.TargetRef, panel revier.PanelID) ([]string, error) {
 	return []string{"env", "HC_SOCKET=/s.sock", "/bin/hc", "attach", panel.String()}, nil
 }
 

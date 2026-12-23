@@ -46,7 +46,7 @@ const (
 // command: hc, whose attach shows one terminal.
 type Attachable interface {
 	Name() string
-	AttachPanel(panel revier.PanelID) ([]string, error)
+	AttachPanel(ref revier.TargetRef, panel revier.PanelID) ([]string, error)
 }
 
 // View is the kitty View of a Runtime that is not kitty: hc, which draws
@@ -95,7 +95,10 @@ func (v *View) Capabilities() revier.Capabilities {
 // whether an OS window of that kitty has the keyboard. left is an OS window of
 // the instance's title that shows no instance, on leftSocket, as one the view
 // opened whose attach windows are gone while a window of kitty's own keeps it
-// open.
+// open. waiting is, by socket, a match of each window under the instance's title
+// that shows another instance and has no attach (revier.AttachedVar): the
+// workspace as it was before its runtime stopped, waiting to hear what became
+// of it.
 type shown struct {
 	socket     string
 	window     *osWindow
@@ -103,13 +106,14 @@ type shown struct {
 	focused    bool
 	left       *osWindow
 	leftSocket string
+	waiting    map[string][]string
 }
 
 // windowsOf finds what shows the instance ref names in the workspace kitties
 // that answer. A kitty that does not answer shows nothing, and failed is
 // why each did not.
 func (v *View) windowsOf(ctx context.Context, ref revier.TargetRef) (found shown, failed error) {
-	found = shown{panels: map[revier.PanelID]int{}}
+	found = shown{panels: map[revier.PanelID]int{}, waiting: map[string][]string{}}
 	for _, socket := range v.workspaces() {
 		windows, err := v.kitty.ls(ctx, socket)
 		if err != nil {
@@ -123,7 +127,10 @@ func (v *View) windowsOf(ctx context.Context, ref revier.TargetRef) (found shown
 			}
 			for _, t := range windows[i].Tabs {
 				for _, win := range t.Windows {
-					if win.UserVars[viewInstanceVar] != ref.ID {
+					if of := win.UserVars[viewInstanceVar]; of != ref.ID {
+						if of != "" && windows[i].WMName == ref.Title && win.UserVars[revier.AttachedVar] == "0" {
+							found.waiting[socket] = append(found.waiting[socket], "id:"+strconv.Itoa(win.ID))
+						}
 						continue
 					}
 					if found.window == nil {
@@ -235,6 +242,9 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 	}
 	defer unlock()
 	at, failed := v.windowsOf(ctx, inst.Ref)
+	if at.window == nil && open && v.closeWaiting(ctx, at.waiting) {
+		at, failed = v.windowsOf(ctx, inst.Ref)
+	}
 	socket, anchor := at.socket, 0
 	if at.window != nil {
 		anchor, _ = activeWindow(*at.window)
@@ -290,7 +300,7 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 			if p.Dir != "" {
 				args = append(args, "--cwd", p.Dir)
 			}
-			attach, err := v.Runtime.AttachPanel(p.ID)
+			attach, err := v.Runtime.AttachPanel(inst.Ref, p.ID)
 			if err != nil {
 				return opened, err
 			}
@@ -335,6 +345,19 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 		}
 	}
 	return true, nil
+}
+
+// closeWaiting closes the kitty windows that shown.waiting names, and reports
+// whether it closed one. Left open, one would be raised and placed in place of
+// the window Show opens, and would end just after.
+func (v *View) closeWaiting(ctx context.Context, waiting map[string][]string) bool {
+	closed := false
+	for socket, match := range waiting {
+		if _, err := v.kitty.kitten(ctx, socket, "close-window", "--match", strings.Join(match, " or ")); err == nil {
+			closed = true
+		}
+	}
+	return closed
 }
 
 // currentIn is the panel of tab that comes first in recalled, else the tab's

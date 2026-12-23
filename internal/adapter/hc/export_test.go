@@ -44,10 +44,10 @@ func (h *Host) CorePID(ctx context.Context) (int, error) {
 }
 
 // Hold is hold of the terminal as the core answers it now.
-func (h *Host) Hold(ctx context.Context, panel revier.PanelID, in io.Reader, out io.Writer) (bool, error) {
+func (h *Host) Hold(ctx context.Context, panel revier.PanelID, in *os.File, out io.Writer) error {
 	t, err := h.ask(ctx, panel)
 	if err != nil {
-		return false, err
+		return err
 	}
 	return h.hold(ctx, t, panel, in, out)
 }

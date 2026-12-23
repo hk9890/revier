@@ -14,8 +14,13 @@ import (
 // the terminal's program ends. The window sets the core's socket as HC_SOCKET
 // and names hc by its path. It has no deadline: it lasts as long as the window.
 func cmdHcAttach(args []string) error {
-	if len(args) != 2 {
-		return fmt.Errorf("usage: revier %s <hc> <terminal>", hc.AttachCmd)
+	if len(args) != 2 && len(args) != 3 {
+		return fmt.Errorf("usage: revier %s <hc> <terminal> [<instance>]", hc.AttachCmd)
 	}
-	return (&hc.Host{}).Attach(context.Background(), args[0], revier.PanelID(args[1]), os.Stdin, os.Stdout)
+	// A surface that an older revier started names no instance.
+	instance := ""
+	if len(args) == 3 {
+		instance = args[2]
+	}
+	return (&hc.Host{}).Attach(context.Background(), args[0], revier.PanelID(args[1]), instance, os.Stdin, os.Stdout)
 }

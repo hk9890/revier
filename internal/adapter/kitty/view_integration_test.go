@@ -238,6 +238,40 @@ func TestShowDrawsInTheWindowATabOfKittysOwnKeptOpen(t *testing.T) {
 	}
 }
 
+// After its runtime stopped, a workspace's windows wait for the next one under
+// the title the workspace opens with again. The new window takes their place:
+// the raise finds a window by its title. One that shows a live terminal of
+// another instance stays.
+func TestShowClosesTheWindowsThatWaitUnderItsTitle(t *testing.T) {
+	again := demo
+	again.Ref.ID = "core1/fedcba9876543210"
+	for name, tc := range map[string]struct {
+		attached string
+		want     []string
+	}{
+		"no attach":         {"0", []string{"close-window", "--match", "id:2"}},
+		"an attach runs on": {"1", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v, rec := viewOn(t, editedListing(t, func(raw string) string {
+				return strings.Replace(raw, `"user_vars": {"REVIER_VIEW_PANEL": "t1"`, `"user_vars": {"revier_attached": "`+tc.attached+`", "REVIER_VIEW_PANEL": "t1"`, 1)
+			}))
+			if _, err := v.Show(t.Context(), again, true); err != nil {
+				t.Fatalf("Show: %v", err)
+			}
+			var closed []string
+			for _, c := range rec.all() {
+				if i := slices.Index(c.args, "close-window"); i >= 0 {
+					closed = c.args[i:]
+				}
+			}
+			if !slices.Equal(closed, tc.want) {
+				t.Errorf("closed %q, want %q", closed, tc.want)
+			}
+		})
+	}
+}
+
 // A window starts in its panel's directory, where kitty opens what a key of
 // the user's opens beside it; a panel with none leaves it to kitty.
 func TestShowStartsEachWindowInItsPanelsDirectory(t *testing.T) {

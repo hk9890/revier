@@ -3,6 +3,7 @@ package hc_test
 import (
 	"bytes"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/hc"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -43,9 +45,8 @@ func TestAWindowHoldsATerminalWhoseProgramEnded(t *testing.T) {
 			term.ExitCode, term.Signal = tc.exit, tc.sig
 			c.terminals = []*fakeTerminal{term}
 			var out bytes.Buffer
-			held, err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", strings.NewReader("\r"), &out)
-			if err != nil || !held {
-				t.Fatalf("Hold = %v, %v; want held", held, err)
+			if err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
+				t.Fatalf("Hold: %v", err)
 			}
 			if want := "boom: no such file\n" + tc.wantEnding; out.String() != want {
 				t.Errorf("the window shows %q, want %q", out.String(), want)
@@ -72,8 +73,8 @@ func TestAWindowWhoseReadFailsStillShowsTheEnd(t *testing.T) {
 	term.ExitCode = new(1)
 	c.terminals = []*fakeTerminal{term}
 	var out bytes.Buffer
-	if held, err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", strings.NewReader("\n"), &out); err != nil || !held {
-		t.Fatalf("Hold = %v, %v; want held", held, err)
+	if err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", typed(t, "\n"), &out); err != nil {
+		t.Fatalf("Hold: %v", err)
 	}
 	if want := "(revier could not read what it left)\n[claude exited with code 1; press Enter to close]"; out.String() != want {
 		t.Errorf("the window shows %q, want %q", out.String(), want)
@@ -85,12 +86,9 @@ func TestAWindowWhoseReadFailsStillShowsTheEnd(t *testing.T) {
 func TestAHeldWindowEndsWhenRevierRemovesItsTerminal(t *testing.T) {
 	c, sock := newCore(t)
 	c.terminals = []*fakeTerminal{revierTerminal("t1", "finished", "exited")}
-	never, _ := io.Pipe()
+	never := typed(t, "")
 	done := make(chan error, 1)
-	go func() {
-		_, err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", never, io.Discard)
-		done <- err
-	}()
+	go func() { done <- (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", never, io.Discard) }()
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
 	deadline := time.After(5 * time.Second)
@@ -119,14 +117,13 @@ func TestAHeldWindowEndsWhenRevierRemovesItsTerminal(t *testing.T) {
 	}
 }
 
-// A detach leaves a live terminal, a close kills one, a shell hc removes as
-// it exits, and a terminal started by hand is the user's: none of them holds
-// the window, and nothing is removed, as the close removes its own.
-func TestAWindowIsNotHeldAfterADetachACloseAShellsExitOrForAUsersTerminal(t *testing.T) {
+// A close kills a terminal, a shell hc removes as it exits, and a terminal
+// started by hand is the user's: none of them holds the window, and nothing is
+// removed, as the close removes its own.
+func TestAWindowIsNotHeldAfterACloseAShellsExitOrForAUsersTerminal(t *testing.T) {
 	byHand := revierTerminal("t1", "finished", "exited")
 	byHand.Labels = map[string]string{}
 	for name, terminals := range map[string][]*fakeTerminal{
-		"a detach":     {revierTerminal("t1", "live", "")},
 		"a close":      {revierTerminal("t1", "finished", "killed")},
 		"a shell exit": nil,
 		"by hand":      {byHand},
@@ -135,9 +132,8 @@ func TestAWindowIsNotHeldAfterADetachACloseAShellsExitOrForAUsersTerminal(t *tes
 			c, sock := newCore(t)
 			c.terminals = terminals
 			var out bytes.Buffer
-			held, err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", strings.NewReader(""), &out)
-			if err != nil || held || out.Len() != 0 {
-				t.Errorf("Hold = %v, %v and showed %q; want not held, nothing shown", held, err, out.String())
+			if err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", typed(t, ""), &out); err != nil || out.Len() != 0 {
+				t.Errorf("Hold = %v and showed %q; want not held, nothing shown", err, out.String())
 			}
 			if len(c.records()) != len(terminals) || len(c.paramsOf("terminal.label")) != 0 {
 				t.Errorf("records = %q, labels set %v; want the terminal left as it was", c.records(), c.paramsOf("terminal.label"))
@@ -188,8 +184,8 @@ func TestAWindowWaitsForItsCore(t *testing.T) {
 // would.
 func TestAWindowWithNoCoreEndsOnTheEnterItAskedFor(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "s.sock")
-	in, typed := pipe(t)
-	if _, err := typed.WriteString("\r"); err != nil {
+	in, keys := pipe(t)
+	if _, err := keys.WriteString("\r"); err != nil {
 		t.Fatal(err)
 	}
 	out := &notice{said: make(chan struct{})}
@@ -208,7 +204,16 @@ func TestAWindowWithNoCoreEndsOnTheEnterItAskedFor(t *testing.T) {
 	if !strings.Contains(out.String(), "no core running") {
 		t.Errorf("the window shows %q, want the reason", out.String())
 	}
-	if _, err := typed.WriteString("\r"); err != nil {
+	// A paste holds an Enter and is none.
+	if _, err := keys.WriteString("ls\r"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+		t.Fatal("a pasted line closed the window")
+	case <-time.After(500 * time.Millisecond):
+	}
+	if _, err := keys.WriteString("\r"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -243,14 +248,60 @@ func (n *notice) String() string {
 	return n.b.String()
 }
 
-func pipe(t *testing.T) (in, typed *os.File) {
+func pipe(t *testing.T) (in, keys *os.File) {
 	t.Helper()
-	in, typed, err := os.Pipe()
+	in, keys, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = in.Close(); _ = typed.Close() })
-	return in, typed
+	t.Cleanup(func() { _ = in.Close(); _ = keys.Close() })
+	return in, keys
+}
+
+// typed is a window's input that holds keys and stays open.
+func typed(t *testing.T, keys string) *os.File {
+	t.Helper()
+	in, w := pipe(t)
+	if _, err := w.WriteString(keys); err != nil {
+		t.Fatal(err)
+	}
+	return in
+}
+
+// A held window that is dismissed while no core answers waits for the next one
+// to remove the terminal: left there, the workspace would list it on.
+func TestAHeldWindowDismissedWithNoCoreRemovesItsTerminalLater(t *testing.T) {
+	sock := socketFile(t)
+	c := newFakeCore()
+	c.terminals = []*fakeTerminal{revierTerminal("t1", "finished", "exited")}
+	first, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.serveOn(t, first)
+	in, keys := pipe(t)
+	done := make(chan error, 1)
+	go func() { done <- (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", in, io.Discard) }()
+	testenv.Eventually(t, "the terminal is held", func() bool { return len(c.paramsOf("terminal.read")) == 1 })
+	_ = first.Close()
+	time.Sleep(100 * time.Millisecond)
+	if _, err := keys.WriteString("\r"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+		t.Fatal("the window ended before a core removed its terminal")
+	case <-time.After(700 * time.Millisecond):
+	}
+	second, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.serveOn(t, second)
+	testenv.Eventually(t, "the window ends", func() bool { return len(done) == 1 })
+	if got := c.records(); len(got) != 0 {
+		t.Errorf("records = %q, want the terminal removed", got)
+	}
 }
 
 // An Open removes each terminal of revier's that ended over a minute ago,
@@ -284,16 +335,16 @@ func TestAttachPanelRunsRevierToHoldTheWindow(t *testing.T) {
 	dir := hcLink(t)
 	t.Setenv("PATH", dir)
 	self := filepath.Join(fakeBin(t, "revier"), "revier")
-	got, err := (&hc.Host{Socket: "/s.sock", Revier: self}).AttachPanel("t7")
-	if want := []string{"env", "HC_SOCKET=/s.sock", self, hc.AttachCmd, filepath.Join(dir, "hc"), "t7"}; err != nil || !slices.Equal(got, want) {
+	got, err := (&hc.Host{Socket: "/s.sock", Revier: self}).AttachPanel(revier.TargetRef{Host: "hc", ID: "core1/0123456789abcdef"}, "t7")
+	if want := []string{"env", "HC_SOCKET=/s.sock", self, hc.AttachCmd, filepath.Join(dir, "hc"), "t7", "core1/0123456789abcdef"}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("AttachPanel = %q, %v; want %q", got, err, want)
 	}
-	if _, err := (&hc.Host{Socket: "/s.sock", Revier: "/opt/a=b/revier"}).AttachPanel("t7"); err == nil {
+	if _, err := (&hc.Host{Socket: "/s.sock", Revier: "/opt/a=b/revier"}).AttachPanel(revier.TargetRef{Host: "hc", ID: "core1/0123456789abcdef"}, "t7"); err == nil {
 		t.Error("AttachPanel with a \"=\" in revier's path passed; env would read it as a variable")
 	}
 	// An upgrade can remove the binary under a running revier: the window
 	// then shows the terminal untitled and unheld rather than not at all.
-	got, err = (&hc.Host{Socket: "/s.sock", Revier: filepath.Join(t.TempDir(), "gone")}).AttachPanel("t7")
+	got, err = (&hc.Host{Socket: "/s.sock", Revier: filepath.Join(t.TempDir(), "gone")}).AttachPanel(revier.TargetRef{Host: "hc", ID: "core1/0123456789abcdef"}, "t7")
 	if want := []string{"env", "HC_SOCKET=/s.sock", filepath.Join(dir, "hc"), "attach", "t7"}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("AttachPanel with revier gone = %q, %v; want %q", got, err, want)
 	}

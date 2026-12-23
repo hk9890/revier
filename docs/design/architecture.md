@@ -102,8 +102,8 @@ that ends holds its window, as the kitty runtime holds it: the window shows
 what the command left and how it ended, until the person dismisses it. A lost
 connection to the runtime is no end: a window closes by itself only on the
 runtime's own answer that the terminal ended, so a restart of the runtime,
-which ends no program, ends no window either. The person can still detach it,
-or dismiss it while no runtime answers. A window without its attach heard nothing of
+which ends no program, ends no window either. The person can dismiss it while
+no runtime answers. A window without its attach heard nothing of
 its panel meanwhile, so it does not say that the person saw a result.
 The view's close of a window ends no program, but the terminal's key that
 closes a tab ends the tab's panels in the runtime, as it does under the
