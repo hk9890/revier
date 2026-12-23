@@ -822,7 +822,7 @@ func helpersFileFor(name string, file *ast.File) string {
 // feedRule is the convention of docs/TESTING.md that inlineFeedFailures
 // holds the test files of internal/tui to.
 const feedRule = "feed a command back to the model with a helper from internal/tui/helpers_test.go, " +
-	"such as deliver or run, not with an inline m.Update(cmd()) (docs/TESTING.md#conventions)"
+	"such as deliver or run, not with an inline m.Update(cmd()) or update(m, cmd()) (docs/TESTING.md#conventions)"
 
 // tuiDir holds the only package feedRule is about.
 const tuiDir = "internal/tui"
@@ -893,6 +893,8 @@ func TestFeedsInline(t *testing.T) {
 	}{
 		{"a command a call returned", "_, cmd := press(m)\nm.Update(cmd())", true},
 		{"a command in a condition", "_, asks := press(m)\nif _, cmd := m.Update(asks()); cmd == nil { fail() }", true},
+		{"a command run into the update helper", "_, cmd := press(m)\nm, _ = update(m, cmd())", true},
+		{"a message in the update helper", "m, _ = update(m, tick{})", false},
 		{"a command the test asks for itself", "m.Update(m.Survey()())", false},
 		{"a message a function builds", "m.Update(spin())", false},
 		{"a message", "m.Update(tick{})", false},
@@ -956,22 +958,31 @@ func inlineFeedFailures(root string, exemptions []exemption) []string {
 	return failures
 }
 
-// feedsInline reports m.Update(cmd()) where cmd is a variable. It leaves out
+// feedsInline reports m.Update(cmd()) and update(m, cmd()) where cmd is a
+// variable: neither expands a batch the command answers with. It leaves out
 // m.Update(m.Survey()()), whose command no key press or Update returned, and
 // a message fed from a variable, which a test can assert on first.
 func feedsInline(n ast.Node) bool {
-	update, ok := n.(*ast.CallExpr)
-	if !ok || len(update.Args) != 1 {
+	call, ok := n.(*ast.CallExpr)
+	if !ok || !takesMessage(call) {
 		return false
 	}
-	method, ok := update.Fun.(*ast.SelectorExpr)
-	if !ok || method.Sel.Name != "Update" {
-		return false
-	}
-	ran, ok := update.Args[0].(*ast.CallExpr)
+	ran, ok := call.Args[len(call.Args)-1].(*ast.CallExpr)
 	if !ok || len(ran.Args) != 0 {
 		return false
 	}
 	cmd, ok := ran.Fun.(*ast.Ident)
 	return ok && cmd.Obj != nil && cmd.Obj.Kind == ast.Var
+}
+
+// takesMessage reports a call of a model's Update, or of the update helper of
+// internal/tui: the message is the last argument of both.
+func takesMessage(call *ast.CallExpr) bool {
+	switch fun := call.Fun.(type) {
+	case *ast.SelectorExpr:
+		return fun.Sel.Name == "Update" && len(call.Args) == 1
+	case *ast.Ident:
+		return fun.Name == "update" && len(call.Args) == 2
+	}
+	return false
 }

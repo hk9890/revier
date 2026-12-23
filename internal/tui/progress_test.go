@@ -57,7 +57,7 @@ func readReports(t *testing.T, m tui.Model, wait tea.Cmd, n int) tui.Model {
 		if wait == nil {
 			t.Fatal("the model stopped waiting for the walk's reports")
 		}
-		m, wait = update(m, wait())
+		m, wait = deliver(m, wait)
 	}
 	return m
 }
