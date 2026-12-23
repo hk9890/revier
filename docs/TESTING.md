@@ -101,8 +101,8 @@ host maintained for nobody.
   before cleanups run.
 - In `internal/tui`, feed a command that a key press or an `Update` returned
   back to the model with a helper from `internal/tui/helpers_test.go`, not with
-  an inline `m.Update(cmd())`. Feed by hand only to assert between the run and
-  the feed, as `TestEnterOnATargetRunsGo` does.
+  an inline `m.Update(cmd())` or `update(m, cmd())`. Feed by hand only to
+  assert between the run and the feed, as `TestEnterOnATargetRunsGo` does.
 - In an external `internal/tui` test, build a model that the test clicks with
   `refreshed` or `projectSurface`, whose clocks stand still, or give it the
   `clocked` helper's clock: on the real clock the double-click window in
