@@ -13,9 +13,11 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -74,9 +76,9 @@ func cmdOn(out io.Writer, args []string) error {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return errors.New(onUsage)
 	}
-	err := on(out, args[0], args[1:], func(*relay.Desktop) {})
+	err := awayRun{host: args[0], command: args[1:], out: out}.on(context.Background())
 	var end farEnd
-	if errors.As(err, &end) && end == tui.LeftForMachines {
+	if len(args) == 1 && errors.As(err, &end) && end == tui.LeftForMachines {
 		// No surface here waits to show the list.
 		return nil
 	}
@@ -88,20 +90,30 @@ func cmdVisit(out io.Writer, args []string) error {
 	if len(args) != 2 {
 		return fmt.Errorf("usage: revier %s <machine> popup|terminal", visitCmd)
 	}
-	presses := make(chan string)
+	// The surface that waits ends this one with SIGTERM, and needs its terminal
+	// back whole.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	defer stop()
+	_, _ = fmt.Fprintf(out, "\x1b[2J\x1b[H\r\n  Connecting to %s ...", args[0])
+	presses := make(chan string, 8)
+	greeted := make(chan struct{})
 	go func() {
-		defer close(presses)
 		lines := bufio.NewScanner(os.NewFile(3, "presses"))
 		for lines.Scan() {
-			presses <- lines.Text()
+			// A key pressed before the machine's surface is there was pressed
+			// over nothing: it would act on a row the person never saw.
+			select {
+			case <-greeted:
+				presses <- lines.Text()
+			default:
+			}
 		}
 	}()
-	_, _ = fmt.Fprintf(out, "\x1b[2J\x1b[H\r\n  Connecting to %s ...", args[0])
-	return on(out, args[0], nil, func(d *relay.Desktop) {
+	return awayRun{host: args[0], out: out, visit: true, desktop: func(d *relay.Desktop) {
 		if args[1] == visitPopup {
 			d.Popup, d.Presses = &core.Core{Window: d.Window}, presses
 		}
-	})
+	}, greeted: func() { close(greeted) }}.on(ctx)
 }
 
 // visitPopup is visitCmd's word for a surface that is the popup.
@@ -139,9 +151,22 @@ type bothEnds struct {
 
 func (b bothEnds) Close() error { return errors.Join(b.WriteCloser.Close(), b.other.Close()) }
 
-// on is one run on another machine. in says more of the desktop than its
-// windows, before the machine is asked.
-func on(out io.Writer, host string, command []string, in func(*relay.Desktop)) error {
+// awayRun is one run of another machine's revier: the TUI, or command. visit is
+// one that shows its TUI in place of the surface here. desktop says more of this
+// desktop than its windows, before the machine is asked, and greeted hears that
+// it answered.
+type awayRun struct {
+	host    string
+	command []string
+	out     io.Writer
+	visit   bool
+	desktop func(*relay.Desktop)
+	greeted func()
+}
+
+// on runs it until it ends, or ctx does.
+func (r awayRun) on(ctx context.Context) error {
+	host := r.host
 	remote, err := remoteMachine(host)
 	if err != nil {
 		return err
@@ -150,7 +175,11 @@ func on(out io.Writer, host string, command []string, in func(*relay.Desktop)) e
 	if err != nil {
 		return err
 	}
-	in(desktop)
+	if r.desktop != nil {
+		r.desktop(desktop)
+	}
+	var failed atomic.Pointer[string]
+	desktop.Failed = func(why string) { failed.Store(&why) }
 	here, there, err := relaySockets()
 	if err != nil {
 		return err
@@ -160,7 +189,7 @@ func on(out io.Writer, host string, command []string, in func(*relay.Desktop)) e
 		return err
 	}
 	defer func() { _ = ln.Close() }()
-	ctx, end := context.WithCancel(context.Background())
+	ctx, end := context.WithCancel(ctx)
 	defer end()
 	greeting := make(chan error, 1)
 	greeted := make(chan struct{})
@@ -174,22 +203,29 @@ func on(out io.Writer, host string, command []string, in func(*relay.Desktop)) e
 		greeting <- desktop.Serve(ctx, conn, func() {
 			markAnswered(host)
 			close(greeted)
+			if r.greeted != nil {
+				r.greeted()
+			}
 		})
 	}()
 
-	shown, ok := out.(*os.File)
+	shown, ok := r.out.(*os.File)
 	tty := ok && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(shown.Fd()))
-	c := remote.Relay(there, here, tty, append([]string{"revier", thereCmd, strconv.Itoa(relay.Version), there}, command...)...)
+	c := remote.Relay(ctx, there, here, tty, append([]string{"revier", thereCmd, strconv.Itoa(relay.Version), there}, r.command...)...)
 	said := &heldBack{greeted: greeted, out: os.Stderr}
-	c.Stdin, c.Stdout, c.Stderr = os.Stdin, out, said
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, r.out, said
 	err = procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}.Run(c)
 	select {
 	case <-greeted:
 		if code, ended := ssh.Ended(err); ended {
+			// What the machine wrote to the terminal went with its surface.
+			if why := failed.Load(); r.visit && why != nil {
+				return fmt.Errorf("%w: %s: %s", errFailedThere, host, *why)
+			}
 			return farStatus(code)
 		}
 		if tty {
-			_, _ = io.WriteString(out, restoreTerminal)
+			_, _ = io.WriteString(r.out, restoreTerminal)
 		}
 		why, _ := remote.Reason(said.String(), err)
 		return why
@@ -254,6 +290,10 @@ func whyNot(remote *ssh.Remote, host, said string, err error) error {
 	}
 	return fmt.Errorf("%s: its revier ended before it greeted this desktop: %w", host, err)
 }
+
+// errFailedThere is a surface on the other machine that came up and failed. Its
+// status tells the surface that waits here so.
+var errFailedThere = errors.New("its revier failed")
 
 // farEnd is the status the command on the other machine ended with, once it
 // has said why itself.
@@ -380,7 +420,13 @@ func cmdThere(out io.Writer, args []string) error {
 	}
 	relayed = view
 	go endWithDesktop(view)
-	return run(out, command)
+	err = run(out, command)
+	if _, say := outcome(err); err != nil && say {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = view.Fail(ctx, err)
+	}
+	return err
 }
 
 // workable refuses a machine whose terminals a desktop elsewhere cannot show,

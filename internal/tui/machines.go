@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"golang.org/x/sys/unix"
@@ -26,6 +27,10 @@ import (
 // LeftForMachines is the status that machine's surface ends with when the
 // person asks for the list of machines there: this one opens it.
 const LeftForMachines = 91
+
+// FailedThere is the status of a visit whose revier came up there and failed:
+// the machine answers.
+const FailedThere = 92
 
 // Reach is the command that shows the machine called host on this terminal,
 // and where each press of a desktop key over it is written, one line each.
@@ -54,6 +59,7 @@ type visit struct {
 	on      bool
 	presses io.WriteCloser
 	end     func()
+	left    bool // this surface ended it, for a press meant for this machine
 }
 
 func (v *visit) start(presses io.WriteCloser, end func()) {
@@ -62,13 +68,16 @@ func (v *visit) start(presses io.WriteCloser, end func()) {
 	v.on, v.presses, v.end = true, presses, end
 }
 
-func (v *visit) stop() {
+// stop is the end of the visit, and reports whether this surface ended it.
+func (v *visit) stop() (left bool) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.presses != nil {
 		_ = v.presses.Close()
 	}
-	v.on, v.presses, v.end = false, nil, nil
+	left = v.left
+	v.on, v.presses, v.end, v.left = false, nil, nil, false
+	return left
 }
 
 func (v *visit) is() bool {
@@ -89,6 +98,7 @@ func (v *visit) takes(msg core.PopupMessage) bool {
 	}
 	switch msg.(type) {
 	case core.PopupPick:
+		v.left = true
 		v.end()
 		return false
 	case core.PopupFocused:
@@ -169,21 +179,27 @@ type backMsg struct {
 // next raise tries the machine again first, since the popup stays on a machine
 // until the person leaves it.
 func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
-	m.visit.stop()
+	left := m.visit.stop()
 	// The marks of the raises over that machine are none for this surface.
 	m.core.TakePopupHidden()
 	m.errands++
 	m.raisedOver = ""
 	files := m.reloadAssisted()
 	m.sched.askAgain()
-	var exit *exec.ExitError
-	if msg.err == nil {
+	if msg.err == nil || left {
 		m.screen = nil
 		return m, files
 	}
 	next, list := m.openLink()
 	m = next.(Model)
-	if errors.As(msg.err, &exit) && exit.ExitCode() == LeftForMachines {
+	status := 0
+	if exit, ok := errors.AsType[interface {
+		error
+		ExitCode() int
+	}](msg.err); ok {
+		status = exit.ExitCode()
+	}
+	if status == LeftForMachines {
 		m.link.hosts.Select(0)
 		return m, tea.Batch(files, list)
 	}
@@ -194,11 +210,33 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	// Logs "machine: lost" at Warn with machine and err: the surface of
 	// another machine ended by itself, or never came up.
 	slog.Warn("machine: lost", "machine", msg.host, "err", why)
-	m.link.lost(msg.host, why)
+	m.link.lost(msg.host, why, status == FailedThere)
 	m.redial = msg.host
-	// Whether the popup is on the screen now, only a survey says.
-	m.sched.blur()
-	return m, tea.Batch(files, list)
+	return m, tea.Batch(files, list, m.offScreen())
+}
+
+// offScreen asks whether the popup is hidden: the machine's surface hid it, and
+// this one did not see that. It answers as this surface's own hide does.
+func (m Model) offScreen() tea.Cmd {
+	if !m.popup {
+		return nil
+	}
+	c, focuses := m.core, m.sched.focuses
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if hidden, err := c.PopupHidden(ctx); err != nil || !hidden {
+			return nil
+		}
+		return hiddenMsg{focuses: focuses}
+	}
+}
+
+// keepsRedial reports whether the lost machine is still what the list in view
+// is about: once the person is on another screen, or took the machine off the
+// list, nothing goes back to it.
+func (m Model) keepsRedial() bool {
+	return m.redial != "" && m.screen == m.link && m.link.step == linkHosts && m.link.has(m.redial)
 }
 
 // lastSaid is the last line revier wrote about a failure, nil for none.
@@ -214,16 +252,21 @@ func lastSaid(stderr string) error {
 
 // lost puts on the machine's row why it could not be shown, in place of the
 // ask the screen just sent.
-func (s *linkScreen) lost(host string, why error) {
+func (s *linkScreen) lost(host string, why error, failed bool) {
 	for i, item := range s.hosts.Items() {
 		if it, ok := item.(hostItem); ok && it.host == host && !it.check.self {
 			s.asks++
-			c := machineCheck{ask: s.asks, answered: true, err: why}
+			c := machineCheck{ask: s.asks, answered: true, err: why, failed: failed}
 			s.checks[host] = c
 			s.hosts.SetItem(i, hostItem{host: host, check: &c})
 			s.hosts.Select(i)
 		}
 	}
+}
+
+func (s *linkScreen) has(host string) bool {
+	_, ok := s.checks[host]
+	return ok
 }
 
 // machineLead names the machine on the bar, once there is another one to take

@@ -58,8 +58,10 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier version` | The installed version. |
 
 `revier agent exec` and `revier shell exec` are what a link's panels run on the
-host, `revier _hc-attach` is what a kitty window over hc runs, `revier _window`
-is what a window of another machine runs, `revier _there` and
+host, `revier _hc-attach` is what a kitty window over hc runs, `revier _visit`
+is what the TUI runs to show another machine, `revier _window` what a window of
+another machine runs, `revier _connected` what tells it that the machine
+answered, `revier _there` and
 `revier _terminal` are what they run on that machine, and `revier _curtain` is
 what a curtain window runs. You do not run them by hand.
 

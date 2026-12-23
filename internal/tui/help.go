@@ -152,9 +152,10 @@ func helpSections(sf surface) []helpSection {
 			{key: "esc", desc: "end a search, or drop the expression typed; then back, with the filter as it was"},
 		}},
 		{title: "Top bar", entries: barHelpEntries()},
-		{title: "Remote machines", entries: []helpEntry{
-			{key: "enter", desc: "list the machine's projects, to link one here"},
+		{title: "Machines", entries: []helpEntry{
+			{key: "enter", desc: "show the machine in place of this one: its projects and agents, with their windows on this desktop. alt+r there comes back to the machines"},
 			{key: addMachineKey, desc: "add a machine from the ssh configuration"},
+			{key: linkKey, desc: "list the machine's projects, to link one here"},
 			{key: "alt+d", desc: "take the machine off the list; a link to it stays"},
 			{key: "esc", desc: "back to the projects"},
 		}},
@@ -215,7 +216,7 @@ const barBack = "on a later page of the top line, back to its first page; then "
 func barHelpEntries() []helpEntry {
 	descs := map[string]string{
 		"new":      "add a project on this machine",
-		"remote":   "the machines you added: whether each runs revier, and its projects to link",
+		"machines": "this machine and the ones you added: show another one in place of this one",
 		"sessions": "save, restore and shut down the set of open projects",
 		"config":   "change the configuration, the filter revier starts with, and what each tag means",
 		"assist":   "raise revier-config-assistant, the coding agent briefed to configure revier",

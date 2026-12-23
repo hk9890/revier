@@ -122,10 +122,10 @@ func cmdDoctor(out io.Writer, args []string) error {
 			_, _ = fmt.Fprintf(out, "  %s\n", file)
 		}
 	}
-	// Not a problem either: the link works, and the remote screen does not
+	// Not a problem either: the link works, and the machine list does not
 	// list its machine.
 	if off := offList(cfg, projects); len(off) > 0 {
-		_, _ = fmt.Fprintf(out, "%s to a machine not on the remote screen (a link works without it):\n", core.Count(len(off), "link"))
+		_, _ = fmt.Fprintf(out, "%s to a machine not on the machine list (a link works without it):\n", core.Count(len(off), "link"))
 		for _, p := range off {
 			_, _ = fmt.Fprintf(out, "  %s (%s)\n", p.File, p.Remote.Host)
 		}

@@ -60,8 +60,8 @@ func (i projectItem) rowPath() string {
 }
 
 // tableRow is an item the project table draws: the projects here, and the
-// projects of a host in the remote screen. The two differ in whose home a path
-// is written against, and in the link mark a remote screen row has under the
+// projects of a host in the machines screen. The two differ in whose home a path
+// is written against, and in the link mark a machines screen row has under the
 // counts.
 type tableRow interface {
 	rowView() revier.ProjectView
@@ -71,7 +71,7 @@ type tableRow interface {
 	rowUnsurveyed() bool
 	// rowHeld reports the project open, which decides the row's mark. A
 	// project here is held by an attachment too, which the survey
-	// lists no row of; a host's project in the remote screen is held by what the host said
+	// lists no row of; a host's project in the machines screen is held by what the host said
 	// and nothing of this machine's.
 	rowHeld() bool
 	// rowBuiltin reports the project revier builds in, which takes the

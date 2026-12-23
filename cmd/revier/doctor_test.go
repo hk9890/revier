@@ -112,7 +112,7 @@ func TestDoctorNamesTheLinksToThisMachineItSkipped(t *testing.T) {
 	}
 }
 
-// A link to a machine the remote screen does not list still works, so it is
+// A link to a machine the machines screen does not list still works, so it is
 // no problem; doctor names it, and not a link to a machine on the list.
 func TestDoctorNamesTheLinksToAMachineNotOnTheList(t *testing.T) {
 	t.Setenv("REVIER_SSH_CONFIG", filepath.Join(t.TempDir(), "none"))
@@ -129,7 +129,7 @@ func TestDoctorNamesTheLinksToAMachineNotOnTheList(t *testing.T) {
 		t.Fatalf("cmdDoctor: %v", err)
 	}
 	far := filepath.Join(root, "projects", "far.toml")
-	if want := "1 link to a machine not on the remote screen (a link works without it):\n  " + far + " (farbox)\n"; !strings.Contains(out.String(), want) {
+	if want := "1 link to a machine not on the machine list (a link works without it):\n  " + far + " (farbox)\n"; !strings.Contains(out.String(), want) {
 		t.Errorf("report should contain %q:\n%s", want, out.String())
 	}
 	if strings.Contains(out.String(), "near.toml") {

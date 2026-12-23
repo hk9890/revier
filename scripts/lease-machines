@@ -394,6 +394,14 @@ the_popup_over_a_lost_line() {
 	key $me alt+r; sleep .5; key $me enter; sleep 8
 	mend_line $o; at $me "$editor" >/dev/null
 	key $me alt+space; within 8 "the next press tries the machine again first" yes $me "popup_says '$o  alt'"
+
+	at $me "revier popup -p beta" >/dev/null
+	within 5 "a pick of a project here ends the visit" yes $me "popup_says '^ *$me  alt'"
+	key $me alt+r; sleep .5; key $me enter; within 6 "and the machine is one key away" yes $me "popup_says '$o  alt'"
+	key $me esc; within 3 "hidden on $o" no $me popup_up
+	cut_line $o $me; sleep 22; mend_line $o
+	key $me alt+space; within 8 "a line lost behind the hidden popup is made again at the press" yes $me "popup_says '$o  alt'"
+
 }
 
 BOTH="the_popup open_a_closed_project both_on_one_project save_and_restore refusals"

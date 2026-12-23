@@ -564,7 +564,7 @@ func kindMark(th theme.Theme, row targetRow, style func(lipgloss.Style) lipgloss
 	return style(th.Count).Render(glyph) + style(lipgloss.NewStyle()).Render(" ")
 }
 
-// detailAgent is one row of the remote screen's Agents: an agent on the host,
+// detailAgent is one row of the machines screen's Agents: an agent on the host,
 // on the pane's grid: the harness, the state glyph and words, and the
 // activity wrapped under itself. It carries no address: the host's address
 // for the agent names nothing on this machine.
@@ -620,7 +620,7 @@ func gridRest(w int) int {
 
 // The pane's columns. Narrower than the list's, because the pane is. The lead
 // is the cursor bar, a space, and a target's kind mark and a space, which the
-// remote screen's agent row leaves blank. The state column fits the widest state, a
+// machines screen's agent row leaves blank. The state column fits the widest state, a
 // glyph and "no host here", and a gap, so the key or activity after it has the
 // room.
 const (

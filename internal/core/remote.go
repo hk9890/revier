@@ -49,13 +49,13 @@ func (c *Core) remote(host string) (revier.Remote, error) {
 }
 
 // ProjectsOn lists every project the revier on a host has, as it sees them:
-// what the remote screen offers to link.
+// what the machines screen offers to link.
 func (c *Core) ProjectsOn(ctx context.Context, host string) ([]revier.ProjectView, error) {
 	return c.survey(ctx, host, nil)
 }
 
 // VersionOn is the version of the revier on a host: whether a machine on the
-// remote screen answers and runs one. It is no survey,
+// machines screen answers and runs one. It is no survey,
 // so it is no round of the host's.
 func (c *Core) VersionOn(ctx context.Context, host string) (string, error) {
 	r, err := c.remote(host)
@@ -122,7 +122,7 @@ var HostWait = 10 * time.Second
 // close asks a link's host for its plan, again to read the agents before the
 // close, and again for the conversations its save records, and a host that
 // is gone cost each of them the whole wait. Any survey the host answers ends
-// it, the remote screen's included. It is longer than the longest gap
+// it, the machines screen's included. It is longer than the longest gap
 // between two rounds of a surface (PollRemotes), so a surface that keeps
 // asking a host keeps it current. A variable so a test can shorten it.
 var HostDownFor = 2 * time.Minute

@@ -35,6 +35,8 @@ Each row says what the machine answered when the screen opened:
 | `revier 0.21.0` | The machine answers and runs that version of revier. In the warning colour, it is not this machine's version, and the pane names this machine's: the two may not read each other's answers. |
 | `no revier` | The machine answers, but revier is not on the `PATH` of its login shell. |
 | `does not answer` | ssh failed. The pane on the right says why. |
+| `revier failed` | The machine answers, but its revier could not be shown here. The pane says why. |
+| `this machine` | The one you sit at. Enter comes back to it. |
 
 To take a machine off the list, press **alt+d** (`remove`) on its row. If a
 link still names the machine, revier asks first in the footer: **y** takes it

@@ -24,7 +24,8 @@ import (
 const Version = 1
 
 // The names of the calls, each the View method it stands for, but ping, which
-// asks whether the line still carries an answer.
+// asks whether the line still carries an answer, and failed, which says why the
+// command is about to end.
 const (
 	callPing         = "ping"
 	callShow         = "show"
@@ -40,6 +41,7 @@ const (
 	callRaise        = "raise"
 	callHidePopup    = "hide-popup"
 	callRaisePopup   = "raise-popup"
+	callFailed       = "failed"
 )
 
 // callWait bounds one call, and showWait a show, which can start the kitty

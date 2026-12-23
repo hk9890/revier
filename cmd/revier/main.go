@@ -28,6 +28,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/tui"
 )
 
 // usage is the index: one line per command, so an agent or a person finds the
@@ -354,6 +355,8 @@ func outcome(err error) (status int, say bool) {
 	var ended signalEnd
 	var far farEnd
 	switch {
+	case errors.Is(err, errFailedThere):
+		return tui.FailedThere, true
 	// The command on the other machine has said why itself.
 	case errors.As(err, &far):
 		return int(far), false

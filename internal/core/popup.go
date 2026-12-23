@@ -638,6 +638,18 @@ func (c *Core) HidePopup(ctx context.Context) error {
 	return hider.Hide(ctx, w.Ref)
 }
 
+// PopupHidden reports whether the popup is off the screen now.
+func (c *Core) PopupHidden(ctx context.Context) (bool, error) {
+	if c.Window == nil {
+		return false, ErrNoPopupHost
+	}
+	windows, err := c.Window.Instances(ctx)
+	if err != nil {
+		return false, err
+	}
+	return Report{Windows: windows}.PopupMinimized(), nil
+}
+
 // TakePopupHidden reports whether the press that raised the popup found it
 // minimized, and takes it off the record: the surface asks at each focus, so
 // the next focus, with no press, finds none.

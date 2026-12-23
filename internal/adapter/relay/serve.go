@@ -40,6 +40,8 @@ type Desktop struct {
 	// Presses each press of a desktop key over it.
 	Popup   revier.PopupHost
 	Presses <-chan string
+	// Failed takes why the command ended, just before it does; nil for none.
+	Failed func(why string)
 }
 
 // atOnce is how many calls the desktop answers at a time.
@@ -133,6 +135,11 @@ func (d *Desktop) run(ctx context.Context, q request) (answer, error) {
 	var a answer
 	switch q.Call {
 	case callPing:
+		return a, nil
+	case callFailed:
+		if d.Failed != nil {
+			d.Failed(cut(plain.Line(q.Title)))
+		}
 		return a, nil
 	case callHidePopup, callRaisePopup:
 		if d.Popup == nil {
@@ -255,10 +262,14 @@ func (d *Desktop) title(s string) string {
 	if s == "" {
 		return ""
 	}
+	return d.Machine + ": " + cut(s)
+}
+
+func cut(s string) string {
 	if r := []rune(s); len(r) > maxTitle {
-		s = string(r[:maxTitle])
+		return string(r[:maxTitle])
 	}
-	return d.Machine + ": " + s
+	return s
 }
 
 // raiseWait is how long a raise waits for a window the drawer just opened, and

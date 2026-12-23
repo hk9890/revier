@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os/exec"
 	"strings"
@@ -63,6 +64,16 @@ func (v *visitor) send(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
+// raise is a press of the desktop's key on the hidden popup.
+func (v *visitor) raise(t *testing.T) {
+	t.Helper()
+	v.send(tea.BlurMsg{})
+	if err := v.m.core.Ledger.MarkPopupHidden(); err != nil {
+		t.Fatal(err)
+	}
+	v.send(tea.FocusMsg{})
+}
+
 func (v *visitor) press(k tea.KeyPressMsg) tea.Cmd { return v.send(k) }
 
 var (
@@ -72,11 +83,11 @@ var (
 	keyEsc   = tea.KeyPressMsg{Code: tea.KeyEscape}
 )
 
-// exitWith is how the process that showed a machine ended.
-func exitWith(t *testing.T, status string) error {
-	t.Helper()
-	return exec.Command("sh", "-c", "exit "+status).Run()
-}
+// exitStatus is the end of a process with that status.
+type exitStatus int
+
+func (e exitStatus) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+func (e exitStatus) ExitCode() int { return int(e) }
 
 // alt+r Enter goes to the other machine, and alt+r there and Enter here come
 // back: the cursor is on the machine that is not on the screen.
@@ -89,7 +100,7 @@ func TestAltREnterGoesToTheOtherMachineAndBack(t *testing.T) {
 	if cmd := v.press(keyEnter); cmd == nil || len(v.reached) != 1 || v.reached[0] != "buildbox" {
 		t.Fatalf("reached %q, want buildbox", v.reached)
 	}
-	v.send(backMsg{host: "buildbox", err: exitWith(t, "91")})
+	v.send(backMsg{host: "buildbox", err: exitStatus(LeftForMachines)})
 	if v.m.screen != v.m.link {
 		t.Fatal("alt+r there opened no list of machines here")
 	}
@@ -101,7 +112,7 @@ func TestAltREnterGoesToTheOtherMachineAndBack(t *testing.T) {
 	v.press(keyAltR)
 	v.press(tea.KeyPressMsg{Code: tea.KeyDown})
 	v.press(keyEnter)
-	v.send(backMsg{host: "farbox", err: exitWith(t, "91")})
+	v.send(backMsg{host: "farbox", err: exitStatus(LeftForMachines)})
 	v.press(keyEsc)
 	v.press(keyAltR)
 	v.press(keyEnter)
@@ -135,7 +146,11 @@ func TestWhatIsPressedOverAnotherMachineNeverActsHere(t *testing.T) {
 	if v.m.visit.takes(core.PopupPick{Agent: "abc"}) || v.ctx.Err() == nil {
 		t.Error("a pick of an agent here did not end the visit")
 	}
-	v.send(backMsg{host: "buildbox"})
+	// The pick is what the surface shows then, and not a lost machine.
+	v.send(backMsg{host: "buildbox", err: exitStatus(-1)})
+	if v.m.screen != nil || v.m.redial != "" {
+		t.Errorf("screen %v, redial %q; want this machine's surface for the pick", v.m.screen, v.m.redial)
+	}
 	if v.m.visit.takes(core.PopupSwitch{}) {
 		t.Error("a press after the visit still goes to the machine")
 	}
@@ -147,7 +162,7 @@ func TestALostMachineSaysWhyAndIsTriedAtTheNextRaise(t *testing.T) {
 	v := newVisitor(t)
 	v.press(keyAltR)
 	v.press(keyEnter)
-	v.send(backMsg{host: "buildbox", err: exitWith(t, "1"), said: "revier: warning: x\nrevier: buildbox: no answer on port 22\n"})
+	v.send(backMsg{host: "buildbox", err: exitStatus(1), said: "revier: warning: x\nrevier: buildbox: no answer on port 22\n"})
 	it, ok := v.m.link.other()
 	if !ok || it.host != "buildbox" || it.check.err == nil || it.check.err.Error() != "buildbox: no answer on port 22" {
 		t.Fatalf("row = %+v, want buildbox with the reason", it)
@@ -157,21 +172,25 @@ func TestALostMachineSaysWhyAndIsTriedAtTheNextRaise(t *testing.T) {
 	if it, _ := v.m.link.other(); it.check.err == nil {
 		t.Error("an answer to an earlier ask took the reason off the row")
 	}
+	// A focus that no press of the key gave is the person at work elsewhere.
 	v.send(tea.BlurMsg{})
 	v.send(tea.FocusMsg{})
+	if len(v.reached) != 1 {
+		t.Fatalf("reached %q, want no try at a focus alone", v.reached)
+	}
+	v.raise(t)
 	if got := strings.Join(v.reached, " "); got != "buildbox buildbox" {
 		t.Fatalf("reached %q, want buildbox tried again at the raise", got)
 	}
-	v.send(backMsg{host: "buildbox", err: exitWith(t, "1")})
+	v.send(backMsg{host: "buildbox", err: exitStatus(1)})
 	v.send(switchMsg{})
 	if len(v.reached) != 3 {
 		t.Fatalf("reached %q, want buildbox tried again at a press over the popup", v.reached)
 	}
-	v.send(backMsg{host: "buildbox", err: exitWith(t, "1")})
+	v.send(backMsg{host: "buildbox", err: exitStatus(1)})
 	v.press(keyUp)
 	v.press(keyEnter)
-	v.send(tea.BlurMsg{})
-	v.send(tea.FocusMsg{})
+	v.raise(t)
 	if len(v.reached) != 3 || v.m.screen != nil {
 		t.Errorf("reached %q, want this machine kept once the person chose it", v.reached)
 	}
@@ -204,5 +223,77 @@ func TestAMachineThatCannotBeReachedSaysSo(t *testing.T) {
 	v.press(keyAltR)
 	if v.press(keyEnter); v.m.err == nil || v.m.visit.is() {
 		t.Errorf("err = %v, visiting %v; want the failure and no visit", v.m.err, v.m.visit.is())
+	}
+}
+
+// Once the person turned to something else, nothing goes back to a machine that
+// was lost: not after another screen, and not once it is off the list.
+func TestALostMachineIsForgottenOnceThePersonMovesOn(t *testing.T) {
+	for name, movesOn := range map[string]func(*visitor){
+		"another machine's projects": func(v *visitor) {
+			v.press(tea.KeyPressMsg{Code: tea.KeyDown})
+			v.press(tea.KeyPressMsg{Code: 'k', Mod: tea.ModAlt})
+			v.send(askedMsg{host: "farbox", views: []revier.ProjectView{{Project: revier.Project{Name: "x"}}}})
+		},
+		"taken off the list": func(v *visitor) { v.press(tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt}) },
+		"a pick":             func(v *visitor) { v.send(pickMsg{pick: core.PopupPick{Agent: "abc"}}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := newVisitor(t)
+			v.press(keyAltR)
+			v.press(keyEnter)
+			v.send(backMsg{host: "buildbox", err: exitStatus(1)})
+			movesOn(v)
+			v.raise(t)
+			v.send(switchMsg{})
+			if len(v.reached) != 1 {
+				t.Errorf("reached %q, want buildbox left alone", v.reached)
+			}
+		})
+	}
+}
+
+// A machine whose revier came up and failed answers: the row says so, with the
+// reason, and does not send the person to look at ssh.
+func TestAMachineWhoseRevierFailedIsNotOneThatDoesNotAnswer(t *testing.T) {
+	v := newVisitor(t)
+	v.press(keyAltR)
+	v.press(keyEnter)
+	v.send(backMsg{host: "buildbox", err: exitStatus(FailedThere), said: "revier: its revier failed: buildbox: unknown theme \"nope\"\n"})
+	it, _ := v.m.link.other()
+	state, _ := it.check.state(theme.Default())
+	if state != "revier failed" || !strings.Contains(it.check.err.Error(), "unknown theme") {
+		t.Errorf("row says %q, %v; want the failure of its revier", state, it.check.err)
+	}
+}
+
+// On another desktop, the end of the surface would end a clone it runs, and a
+// target key before the first rows would act on a row nobody saw.
+func TestASurfaceOnAnotherDesktopLosesNoWorkAndGuessesNoRow(t *testing.T) {
+	v := newVisitor(t)
+	left := false
+	v.m = v.m.WithDesktop("box", func() { left = true })
+	v.m.cloning = "shop"
+	if v.press(keyAltR); left || v.m.err == nil || !strings.Contains(v.m.err.Error(), "shop") {
+		t.Errorf("left %v, err %v; want the clone named and the surface kept", left, v.m.err)
+	}
+	before := v.m.errands
+	if v.send(goMsg{target: "editor"}); v.m.errands != before {
+		t.Error("a target key before the first survey acted on a row")
+	}
+}
+
+// An ask of a machine's projects ends with the list it was sent from.
+func TestAnAskEndsWithTheListOfMachines(t *testing.T) {
+	v := newVisitor(t)
+	v.press(keyAltR)
+	v.press(tea.KeyPressMsg{Code: 'k', Mod: tea.ModAlt})
+	if v.m.link.asking != "buildbox" {
+		t.Fatalf("asking %q, want buildbox", v.m.link.asking)
+	}
+	v.press(keyUp)
+	v.press(keyEnter)
+	if v.m.link.asking != "" {
+		t.Errorf("asking %q after the list closed, want none", v.m.link.asking)
 	}
 }

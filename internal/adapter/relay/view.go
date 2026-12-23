@@ -103,6 +103,13 @@ func (v *View) RaisePopup(ctx context.Context) error {
 	return err
 }
 
+// Fail tells the desktop why the command ends: what it writes to a terminal
+// that a surface had is gone with the surface.
+func (v *View) Fail(ctx context.Context, why error) error {
+	_, err := v.call(ctx, request{Call: callFailed, Title: why.Error()})
+	return err
+}
+
 // Lost is closed once the line is gone.
 func (v *View) Lost() <-chan struct{} { return v.lost }
 

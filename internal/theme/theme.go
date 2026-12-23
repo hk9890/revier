@@ -43,7 +43,7 @@ type Theme struct {
 	Cursor      lipgloss.Style // the selected row, and the curtain's button
 	Hover       lipgloss.Style // the row or button under the pointer
 	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, the agent pane's copy buttons' glyph, a tag value on the filter screen, and the tag a search there finds, and a tag expression that does not parse
-	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, a tag value on the filter screen that no project has under the other choices, with its count, and the name of this machine on the bar
+	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, a tag value on the filter screen that no project has under the other choices, with its count, the name of this machine on the bar, and the state of its own row among the machines
 	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, an agent's address, model, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, why a close step's agents could not be read, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, the message a pause types, the line of the pane, the body or the curtain that says more is below, and a step's name and the count of steps on the curtain
@@ -116,13 +116,13 @@ type Glyphs struct {
 	// row, and gives the name the room; the pane says it.
 	Folder   string
 	NoFolder string
-	// Remote stands in front of a machine on the remote screen. A set that
+	// Remote stands in front of a machine on the machines screen, and on the bar. A set that
 	// draws the folder draws this too.
 	Remote string
 	// Builtin takes the folder column for the project revier builds in and
 	// no file declares. A set that draws the folder draws this too.
 	Builtin string
-	// Linked takes the folder column for a link, and on the remote screen for
+	// Linked takes the folder column for a link, and on the machines screen for
 	// a host's project that a link here names already. A set with no folder
 	// column marks the host's project beside the counts; every set draws it.
 	Linked string

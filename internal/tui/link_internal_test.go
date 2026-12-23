@@ -41,7 +41,7 @@ func TestAMachineStillCheckedHoldsNoOtherRow(t *testing.T) {
 	}
 }
 
-// machinesScreen is a remote screen opened over config.toml's machines
+// machinesScreen is a machines screen opened over config.toml's machines
 // buildbox and farbox, with an ssh configuration that names router too.
 func machinesScreen(t *testing.T) (*linkScreen, surface) {
 	t.Helper()
@@ -109,7 +109,7 @@ func TestAnAnswerOfAnEarlierVisitIsNotTaken(t *testing.T) {
 	}
 }
 
-// The remote screen runs with no root model: its three steps, the link the
+// The machines screen runs with no root model: its three steps, the link the
 // last one writes, and Esc on the first one, which is all it tells the
 // surface.
 func TestTheLinkScreenWalksItsStepsWithNoRootModel(t *testing.T) {

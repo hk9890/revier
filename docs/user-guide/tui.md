@@ -14,7 +14,8 @@ the `revier list` table and exits.
 ## The screen
 
 - **The top line** has a button for each thing that is not about one project:
-  agents, new, machines, sessions, config, logs, assist and help. Each
+  agents, new, machines, sessions, config, logs, assist and help. Once you
+  added a [machine](machines.md), the name of the one you see is in front. Each
   button shows its key. The line writes `alt+` once, in front of the
   buttons, so `new n` means alt+n; in the popup, when the trigger key does
   not start with `alt+`, each button shows its whole key. In a narrow

@@ -20,10 +20,7 @@ revier checks all of it first, and names what is missing.
 
 ## Switch in the TUI
 
-Add the machine once: press **alt+r**, then **alt+n**, and pick it from your
-`~/.ssh/config` ([Machines](configuration.md#machines)).
-
-Then **alt+r** lists your machines, and Enter shows one in place of this one.
+Add the machine once ([Add the machine](links.md#add-the-machine)). Then **alt+r** lists your machines, and Enter shows one in place of this one.
 The TUI is now that machine's: its name is at the top left, and every key does
 what it does there. Press alt+r and Enter again to come back.
 

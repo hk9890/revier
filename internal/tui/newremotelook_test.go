@@ -15,7 +15,7 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// The rendered cells of the new-project and remote screens: what stays
+// The rendered cells of the new-project and machines screens: what stays
 // readable when the text is wider than its room, and what the footer offers.
 
 // newScreen is the surface over n projects in files, width columns wide,
@@ -212,7 +212,7 @@ func TestNewWithNoSshHostSaysWhyInTheList(t *testing.T) {
 	}
 }
 
-// The remote screen's footer offers Enter only where it acts: not on a
+// The machines screen's footer offers Enter only where it acts: not on a
 // project already linked, not on a query that left none, not on a name that
 // is taken.
 func TestTheRemoteFooterOffersNoRefusedEnter(t *testing.T) {

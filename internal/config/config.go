@@ -57,7 +57,7 @@ type Config struct {
 	// Terminal is the terminal's keys and what they do outside a workspace
 	// (terminal.go).
 	Terminal Terminal `toml:"terminal"`
-	// Machines are the machines the remote screen lists (machines.go).
+	// Machines are the machines the machines screen lists (machines.go).
 	Machines []RemoteMachine `toml:"machine"`
 	// Filter is the tag filter the TUI starts with, and that a listing
 	// applies when it is asked to.

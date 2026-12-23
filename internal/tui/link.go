@@ -37,13 +37,13 @@ import (
 // enough that a host that is down is a message, not a wait.
 const askWait = 15 * time.Second
 
-// addMachineKey is the remote screen's "new", and linkKey its "link".
+// addMachineKey is the machines screen's "new", and linkKey its "link".
 const (
 	addMachineKey = "alt+n"
 	linkKey       = "alt+k"
 )
 
-// remoteActions are the remote screen's own buttons.
+// remoteActions are the machines screen's own buttons.
 var remoteActions = []paneButton{
 	{label: "new", press: pressOf('n', tea.ModAlt)},
 	{label: "link", press: pressOf('k', tea.ModAlt)},
@@ -69,6 +69,7 @@ type machineCheck struct {
 	answered bool
 	version  string
 	err      error
+	failed   bool // the machine answers, and err is why its revier could not be shown
 }
 
 // state is what the machine's row says of it. A version other than this
@@ -81,6 +82,8 @@ func (c machineCheck) state(th theme.Theme) (string, lipgloss.Style) {
 		return "checking…", th.NameDim
 	case errors.Is(c.err, revier.ErrNoRevier):
 		return "no revier", th.Attention
+	case c.failed:
+		return "revier failed", th.Attention
 	case c.err != nil:
 		return "does not answer", th.Attention
 	case c.differs():
@@ -246,7 +249,7 @@ const (
 	linkNaming                 // what to name the link
 )
 
-// linkScreen is the remote screen while it is up.
+// linkScreen is the machines screen while it is up.
 type linkScreen struct {
 	self     string // what this machine is called on the list
 	last     string // the machine shown last in this surface's place
@@ -295,6 +298,14 @@ func (l linked) apply(m *Model) tea.Cmd {
 func (m Model) openLink() (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	if m.leaves != nil {
+		// The end of this surface ends what it runs.
+		switch {
+		case m.cloning != "":
+			m.err = fmt.Errorf("%s is still cloned; the machines come once it is done", m.cloning)
+			return m, nil
+		case m.walking():
+			return m, nil
+		}
 		m.leaves()
 		return m, tea.Quit
 	}
@@ -355,7 +366,7 @@ func (s *linkScreen) open(c *core.Core) (tea.Cmd, error) {
 	// A link written last time left its query behind; Esc here would clear
 	// it instead of closing the dialog.
 	s.setFilter("")
-	s.step, s.removing, s.noAdd = linkHosts, "", nil
+	s.step, s.removing, s.noAdd, s.asking = linkHosts, "", nil, ""
 	return cmd, nil
 }
 
@@ -620,6 +631,7 @@ func (s *linkScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		switch s.step {
 		case linkHosts:
 			if it, ok := s.hosts.SelectedItem().(hostItem); ok {
+				s.asking = ""
 				res.then = shows{host: it.host, here: it.check.self}
 			}
 			return res, nil

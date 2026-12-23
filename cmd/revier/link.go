@@ -14,7 +14,7 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// cmdLink is the remote screen as a command: with
+// cmdLink is the machine list as a command: with
 // nothing, the machines config.toml declares; with a host, the projects the
 // revier there has; with a host and a project, a link to it written here. A
 // host need not be declared to be linked.
@@ -35,7 +35,7 @@ func cmdLink(ctx context.Context, a *app, args []string) error {
 	case 0:
 		hosts := a.cfg.MachineHosts()
 		if len(hosts) == 0 {
-			_, _ = fmt.Fprintf(a.out, "no machines in %s; add a [[machine]] table there, or one with alt+n on the remote screen\n", config.File(a.cfgRoot))
+			_, _ = fmt.Fprintf(a.out, "no machines in %s; add a [[machine]] table there, or one with alt+n on the machine list (alt+r)\n", config.File(a.cfgRoot))
 			return nil
 		}
 		for _, h := range hosts {

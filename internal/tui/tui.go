@@ -215,7 +215,7 @@ type Model struct {
 	// holds nothing, so it has no field. The large ones are held by pointer:
 	// Model is copied on every message, and past 64 KB each copy is a heap
 	// allocation rather than a copy on the stack.
-	link     *linkScreen     // the remote screen (link.go)
+	link     *linkScreen     // the machines screen (link.go)
 	visit    *visit          // the other machine in this surface's place (machines.go)
 	create   *createScreen   // the new-project screen (newproject.go)
 	sessions *sessionsScreen // the sessions screen, and its save or restore (sessions.go)
@@ -791,7 +791,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(switchMsg); ok {
 		// Over the list that says why a machine is lost, the press asks for
 		// that machine, as a raise does.
-		if m.redial != "" {
+		if m.keepsRedial() {
 			return m, tea.Batch(m.goTo(m.redial), m.awaitSwitch())
 		}
 		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Mod: tea.ModAlt})
@@ -1033,6 +1033,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.awaitSwitch()
 	case goMsg:
+		// On another desktop a key can come before the first rows do, and the
+		// person has seen no row for it.
+		if m.leaves != nil && !m.surveyed {
+			return m, m.awaitSwitch()
+		}
 		// A target key the desktop took over the popup is a press of the
 		// user's, as the key on the surface is.
 		m.errands++
@@ -1040,6 +1045,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		next, cmd := m.goPressed(msg.target)
 		return next, tea.Batch(cmd, m.awaitSwitch())
 	case pickMsg:
+		m.redial = ""
 		// A pick replaces any pick before it. A popup on the screen shows it
 		// at once, or once a survey holds it; a hidden one at its raise. The
 		// wait for the next press goes on.
@@ -1088,7 +1094,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.raisedOver = ""
 		raised, aged := m.sched.focus()
 		// The popup stays on the machine it showed until the person leaves it.
-		if m.redial != "" {
+		if m.popup && (raised || pressed) && m.keepsRedial() {
 			return m, m.goTo(m.redial)
 		}
 		// A raise, also of a popup still on the screen, is the next errand.
