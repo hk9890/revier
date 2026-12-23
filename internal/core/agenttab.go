@@ -382,8 +382,11 @@ func (c *Core) AgentWorkspace(ctx context.Context, p Project, name revier.Target
 // ErrNoWorkspace, and the Workspace that comes with it holds only that
 // instance: where PlaceTab opens a tab outside a workspace. So is a window
 // of a view that opens tabs beside its own windows, which no instance holds,
-// and its Workspace holds no instance.
+// and its Workspace holds no instance. A window of another machine is Elsewhere.
 func (c *Core) PanelOwner(ctx context.Context, projects []Project, panel revier.PanelID) (Workspace, error) {
+	if err := c.awayPanel(ctx, panel); err != nil {
+		return Workspace{}, err
+	}
 	bound := c.state().Bound
 	if c.Runtime == nil {
 		return Workspace{}, fmt.Errorf("%w: no runtime holds panels", ErrNoHost)
@@ -445,7 +448,7 @@ func (c *Core) findPanel(ctx context.Context, instances []revier.Instance, panel
 	if finder, ok := c.View.(revier.PanelFinder); ok {
 		ref, own, err = finder.FindPanel(ctx, instances, panel)
 		if err == nil {
-			return ref, own, true, awayOf(ref, own)
+			return ref, own, true, nil
 		}
 		if !errors.Is(err, revier.ErrNoViewPanel) {
 			return revier.TargetRef{}, "", false, fmt.Errorf("%s: find panel %s: %w", c.View.Name(), panel, err)

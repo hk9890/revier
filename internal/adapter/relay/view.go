@@ -103,11 +103,10 @@ func (v *View) RaisePopup(ctx context.Context) error {
 	return err
 }
 
-// Run runs the target of that name of the desktop's own configuration there,
-// for a project of this machine, and reports whether what it shows was in front
-// already.
-func (v *View) Run(ctx context.Context, target revier.TargetName, p revier.Project) (inFront bool, err error) {
-	a, err := v.call(ctx, request{Call: callRun, Target: target, Project: p.Name, Path: p.Path, GitURL: p.GitURL})
+// Run runs a target of the desktop's own configuration there, for a project of
+// this machine, and reports whether what it shows was in front already.
+func (v *View) Run(ctx context.Context, f Facts) (inFront bool, err error) {
+	a, err := v.call(ctx, request{Call: callRun, Target: f.Target, Project: f.Name, Path: f.Path, GitURL: f.GitURL})
 	return a.InFront, err
 }
 

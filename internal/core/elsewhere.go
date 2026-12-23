@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -13,8 +14,11 @@ import (
 // that does not know of it acts on a project of this machine instead.
 type Elsewhere struct {
 	Machine string
-	// Ref is the instance the window shows, as this desktop knows it.
-	Ref revier.TargetRef
+	// Ref is the instance the window shows, as this desktop knows it. It is
+	// zero for a window this desktop opened for a project there, which Project
+	// names then.
+	Ref     revier.TargetRef
+	Project revier.ProjectName
 	// Panel is the runtime's panel behind the window a key was pressed in,
 	// "" for a command that named none.
 	Panel revier.PanelID
@@ -33,17 +37,68 @@ func awayOf(ref revier.TargetRef, panel revier.PanelID) error {
 	return Elsewhere{Machine: machine, Ref: ref, Panel: panel}
 }
 
-// focusedElsewhere is Elsewhere where the view's window with the keyboard shows
-// an instance of another machine. A view that cannot say has none.
-func (c *Core) focusedElsewhere(ctx context.Context) error {
-	if c.View == nil {
+// awayFocused is what the finder says of the windows of other machines. One that
+// cannot say has none.
+func (c *Core) awayFocused(ctx context.Context) (now, last revier.TargetRef) {
+	if c.Away == nil {
+		return revier.TargetRef{}, revier.TargetRef{}
+	}
+	now, last, _ = c.Away.AwayFocused(ctx)
+	return now, last
+}
+
+// awayPanel is Elsewhere for a key pressed in a window of another machine. It
+// reads this desktop alone, so it answers also while this machine's runtime does
+// not.
+func (c *Core) awayPanel(ctx context.Context, panel revier.PanelID) error {
+	if c.Away == nil {
 		return nil
 	}
-	ref, err := c.View.Focused(ctx)
+	ref, own, err := c.Away.AwayPanel(ctx, panel)
 	if err != nil {
 		return nil
 	}
-	return awayOf(ref, "")
+	return awayOf(ref, own)
+}
+
+// AwayProject is the name this desktop's state has for a project of another
+// machine: what its press of a target opened there is on record under it. No
+// project file can have the name.
+func AwayProject(machine string, name revier.ProjectName) revier.ProjectName {
+	return revier.ProjectName("@" + machine + ":" + string(name))
+}
+
+// awayHolding is Elsewhere for a window that this desktop opened for a project
+// of another machine, by its binding on record.
+func (c *Core) awayHolding(ref revier.TargetRef) error {
+	for project, bound := range c.state().Bound {
+		rest, ok := strings.CutPrefix(string(project), "@")
+		if !ok {
+			continue
+		}
+		for _, held := range bound {
+			if key(held) == key(ref) {
+				machine, name, _ := strings.Cut(rest, ":")
+				return Elsewhere{Machine: machine, Project: revier.ProjectName(name)}
+			}
+		}
+	}
+	return nil
+}
+
+// inFront is the project of the instance Front names, for a command that
+// another machine's desktop sent for the window in front there.
+func (c *Core) inFront(ctx context.Context, projects []Project) (Project, error) {
+	snap, err := c.answered(ctx, nameOf(c.Runtime))
+	if err != nil {
+		return Project{}, err
+	}
+	if inst, ok := byRef(snap, c.Front); ok {
+		if p, ok := c.projectOf(projects, inst); ok {
+			return p, nil
+		}
+	}
+	return Project{}, fmt.Errorf("%w: the window's workspace is no project's any more", ErrNoProject)
 }
 
 // ErrInFront is a run of a command target (Core.Run) that ran nothing, since

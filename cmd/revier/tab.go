@@ -72,6 +72,7 @@ func cmdTabClose(out io.Writer, args []string) error {
 	if errors.As(err, new(core.Elsewhere)) {
 		return err
 	}
+	// A panel of another machine writes no line here: that machine's log has it.
 	// Logs "tab close" with panel, the id the key passed, and project, empty
 	// when no workspace holds the panel; err when nothing closed, a panel of
 	// the tab is still open, or the view could not list its own windows of

@@ -71,7 +71,9 @@ type Ask struct {
 // "resolve: last focused workspace" with err, and the last project is tried
 // next. No project found writes no "resolve" line. A focused window, or a
 // workspace focused last, of a project on another machine ends the steps with
-// Elsewhere: the person means that project, and never one of this machine.
+// Elsewhere: the person means that project, and never one of this machine. For a
+// command sent for the window in front on another desktop, Front decides after
+// step 1, by window in front.
 func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Project, error) {
 	if ask.Name != "" {
 		p, ok := ProjectCalled(projects, ask.Name)
@@ -80,6 +82,13 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 		}
 		slog.Info("resolve", "project", p.Name, "by", "flag")
 		return p, nil
+	}
+	if !c.Front.IsZero() {
+		p, err := c.inFront(ctx, projects)
+		if err == nil {
+			slog.Info("resolve", "project", p.Name, "by", "window in front")
+		}
+		return p, err
 	}
 	if ask.Dir != "" {
 		if p, ok := projectAt(projects, ask.Dir); ok {
@@ -100,7 +109,14 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 	if focused && ask.Popup && c.isPopup(inst) {
 		return Project{}, ErrOverPopup
 	}
+	now, last := c.awayFocused(ctx)
+	if err := awayOf(now, ""); err != nil {
+		return Project{}, err
+	}
 	if focused {
+		if err := c.awayHolding(inst.Ref); err != nil {
+			return Project{}, err
+		}
 		p, ok := c.projectOf(projects, inst)
 		if !ok {
 			p, ok = c.projectHolding(projects, inst.Ref)
@@ -110,14 +126,10 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 			return p, nil
 		}
 	}
-	if err := c.focusedElsewhere(ctx); err != nil {
+	if err := awayOf(last, ""); err != nil {
 		return Project{}, err
 	}
-	p, ok, err := c.lastFocusedProject(ctx, projects)
-	if err != nil {
-		return Project{}, err
-	}
-	if ok {
+	if p, ok := c.lastFocusedProject(ctx, projects); ok {
 		slog.Info("resolve", "project", p.Name, "by", "last focused workspace")
 		return p, nil
 	}
@@ -153,19 +165,15 @@ func (c *Core) projectHolding(projects []Project, ref revier.TargetRef) (Project
 // the focus last, as the view reports it (revier.InstanceRecaller), when a
 // project claims that instance. A view that cannot say, or a runtime that
 // cannot list, logs a WARN "resolve: last focused workspace" with err, and
-// the caller goes on to the last project. An instance of another machine is
-// Elsewhere.
-func (c *Core) lastFocusedProject(ctx context.Context, projects []Project) (Project, bool, error) {
+// the caller goes on to the last project.
+func (c *Core) lastFocusedProject(ctx context.Context, projects []Project) (Project, bool) {
 	recaller, ok := c.View.(revier.InstanceRecaller)
 	if !ok || c.Runtime == nil {
-		return Project{}, false, nil
+		return Project{}, false
 	}
 	ref, err := recaller.LastFocusedInstance(ctx)
 	if err == nil && ref.IsZero() {
-		return Project{}, false, nil
-	}
-	if away := awayOf(ref, ""); away != nil {
-		return Project{}, false, away
+		return Project{}, false
 	}
 	var snap snapshot
 	if err == nil {
@@ -173,14 +181,13 @@ func (c *Core) lastFocusedProject(ctx context.Context, projects []Project) (Proj
 	}
 	if err != nil {
 		slog.Warn("resolve: last focused workspace", "err", err)
-		return Project{}, false, nil
+		return Project{}, false
 	}
 	inst, ok := byRef(snap, ref)
 	if !ok {
-		return Project{}, false, nil
+		return Project{}, false
 	}
-	p, ok := c.projectOf(projects, inst)
-	return p, ok, nil
+	return c.projectOf(projects, inst)
 }
 
 // noProjectAt is a directory in no project, asked for without Away: a tab is

@@ -14,3 +14,6 @@ func Validate(p revier.Project) error {
 	errs := []error{validateProject(p)}
 	return errors.Join(append(errs, validateTargets(p, core.PrepareProject(p))...)...)
 }
+
+// WorkForThisMachine takes WorkForDesktop back.
+func WorkForThisMachine() { forDesktop = false }

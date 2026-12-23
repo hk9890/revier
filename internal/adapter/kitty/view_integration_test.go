@@ -238,24 +238,74 @@ func TestShowDrawsInTheWindowATabOfKittysOwnKeptOpen(t *testing.T) {
 	}
 }
 
-// A key's window that shows an instance of another machine is that instance's:
-// it is no plain window of kitty's, beside which a tab of this machine opens. What
-// the key could not do there is said over that window.
-func TestAKeysWindowOfAnotherMachineNamesItsInstance(t *testing.T) {
-	away := revier.TargetRef{Host: "hc", ID: "c0re/0123"}.OnMachine("box")
+// awayOn is awayWindows over a recorded listing whose workspace shows an
+// instance of box.
+func awayOn(t *testing.T, edit func(string) string) (*kitty.Away, *recorder, revier.TargetRef) {
+	t.Helper()
+	ref := revier.TargetRef{Host: "hc", ID: "c0re/0123"}.OnMachine("box")
 	v, rec := viewOn(t, editedListing(t, func(raw string) string {
-		return strings.ReplaceAll(raw, demo.Ref.ID, away.ID)
+		return edit(strings.ReplaceAll(raw, demo.Ref.ID, ref.ID))
 	}))
-	ref, panel, err := v.FindPanel(t.Context(), []revier.Instance{demo}, "2")
-	if err != nil || ref.ID != away.ID || panel != "t1" {
-		t.Fatalf("FindPanel = %+v, %q, %v; want t1 of %s", ref, panel, err, away.ID)
+	return kitty.AwayOver(v), rec, ref
+}
+
+// The windows of another machine are found by their vars, whatever runtime this
+// machine uses, and a key's window names its panel there.
+func TestAwayFindsTheWindowsOfAnotherMachine(t *testing.T) {
+	away, _, ref := awayOn(t, func(raw string) string { return raw })
+	if got, panel, err := away.AwayPanel(t.Context(), "2"); err != nil || got.ID != ref.ID || panel != "t1" {
+		t.Errorf("AwayPanel = %+v, %q, %v; want t1 of %s", got, panel, err, ref.ID)
 	}
-	if err := v.Tell(t.Context(), ref, panel, "box: no answer; $(reboot)"); err != nil {
+	if got, panel, err := away.AwayPanel(t.Context(), "6"); err != nil || !got.IsZero() || panel != "" {
+		t.Errorf("AwayPanel of kitty's own window = %+v, %q, %v; want none", got, panel, err)
+	}
+	if now, _, err := away.AwayFocused(t.Context()); err != nil || now.ID != ref.ID {
+		t.Errorf("AwayFocused = %+v, %v; want %s", now, err, ref.ID)
+	}
+	away, _, ref = awayOn(t, func(raw string) string {
+		return strings.Replace(raw, "\n    \"is_focused\": true,", "\n    \"is_focused\": false,\n    \"last_focused\": true,", 1)
+	})
+	if now, last, err := away.AwayFocused(t.Context()); err != nil || !now.IsZero() || last.ID != ref.ID {
+		t.Errorf("AwayFocused with another program in front = %+v, %+v, %v; want %s last", now, last, err, ref.ID)
+	}
+
+	v, _ := viewOn(t, "testdata/ls-hc-view.json")
+	own := kitty.AwayOver(v)
+	if now, last, err := own.AwayFocused(t.Context()); err != nil || !now.IsZero() || !last.IsZero() {
+		t.Errorf("AwayFocused with a window of this machine = %+v, %+v, %v; want none", now, last, err)
+	}
+	if got, _, err := own.AwayPanel(t.Context(), "2"); err != nil || !got.IsZero() {
+		t.Errorf("AwayPanel in a window of this machine = %+v, %v; want none", got, err)
+	}
+}
+
+// What a key could not do on the other machine is said over its window, as an
+// argument and no script. The next key is pressed in what says so, and still
+// means the window under it; it says nothing twice.
+func TestTellStandsOverItsWindow(t *testing.T) {
+	away, rec, ref := awayOn(t, func(raw string) string { return raw })
+	const text = "box: no answer; $(reboot)"
+	if err := away.Tell(t.Context(), ref, "t1", text); err != nil {
 		t.Fatal(err)
 	}
 	got := launches(rec)
-	if len(got) != 1 || !slices.Equal(got[0][:3], []string{"--type=overlay", "--match", "window_id:2"}) || got[0][len(got[0])-1] != "box: no answer; $(reboot)" {
-		t.Errorf("launches = %q, want the text as an argument over window 2", got)
+	if len(got) != 1 || !slices.Equal(got[0][:3], []string{"--type=overlay", "--match", "window_id:2"}) || got[0][len(got[0])-1] != text {
+		t.Fatalf("launches = %q, want the text over window 2", got)
+	}
+	note := got[0][slices.Index(got[0], "--var")+1]
+	name, value, _ := strings.Cut(note, "=")
+
+	away, rec, ref = awayOn(t, func(raw string) string {
+		return strings.ReplaceAll(raw, `"user_vars": {}`, `"user_vars": {"`+name+`": "`+value+`"}`)
+	})
+	if got, panel, err := away.AwayPanel(t.Context(), "6"); err != nil || got.ID != ref.ID || panel != "t1" {
+		t.Errorf("AwayPanel in the note = %+v, %q, %v; want t1 of %s", got, panel, err, ref.ID)
+	}
+	if err := away.Tell(t.Context(), ref, "t1", text); err != nil || len(launches(rec)) != 0 {
+		t.Errorf("a second Tell = %v, launches %q; want none", err, launches(rec))
+	}
+	if err := away.Tell(t.Context(), revier.TargetRef{Host: "hc", ID: "gone"}, "", text); err == nil {
+		t.Error("Tell with no window said nothing of it")
 	}
 }
 

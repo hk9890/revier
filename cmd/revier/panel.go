@@ -68,6 +68,7 @@ func (a *app) closePanel(ctx context.Context, panel revier.PanelID) error {
 	if errors.As(err, new(core.Elsewhere)) {
 		return err
 	}
+	// A panel of another machine writes no line here: that machine's log has it.
 	// Logs "panel close" with panel, the id the key passed, project, empty when
 	// no workspace holds the panel, and err when nothing closed.
 	logging.Op("panel close", start, err, "panel", panel, "project", project)

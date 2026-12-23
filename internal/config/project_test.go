@@ -282,7 +282,7 @@ func TestSetProjectValue(t *testing.T) {
 
 // A link's project screen shows the shared targets it has through their
 // remote part, and an edit of one is written under [target.remote]
-// (decisions/0082).
+// (decisions/0232).
 func TestProjectScreenWritesALinksOverrideUnderRemote(t *testing.T) {
 	root := projectsRoot(t, sharedConfig+`
 [[target]]

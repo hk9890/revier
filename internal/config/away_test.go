@@ -1,6 +1,8 @@
 package config_test
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,6 +51,11 @@ name = "tree"
   run = ["open-tree", "{{.Path}}"]
 
 [[target]]
+name = "board"
+  [target.command]
+  run = ["open-page", "{{.Vars.board}}"]
+
+[[target]]
 name = "diff"
   [target.window]
   launch = ["meld", "{{.Path}}"]
@@ -59,7 +66,7 @@ name = "diff"
 // the desktop of another one.
 func loadAway(t *testing.T) (cfg *config.Config, here, away map[revier.TargetName]revier.Target) {
 	t.Helper()
-	root := projectsRoot(t, awayConfig, map[string]string{"demo.toml": "path = \"/home/user/demo\"\ngit_url = \"https://example.com/demo.git\"\n"})
+	root := projectsRoot(t, awayConfig, map[string]string{"demo.toml": "path = \"/home/user/demo\"\ngit_url = \"https://example.com/demo.git\"\n[vars]\nboard = \"b\"\n"})
 	load := func() map[revier.TargetName]revier.Target {
 		c, projects, err := config.Load(root)
 		if err != nil || len(projects) != 1 {
@@ -144,5 +151,103 @@ func TestTheDesktopsTargetIsItsOwnWithTheMachinesFacts(t *testing.T) {
 		if _, err := cfg.DesktopTarget("box", tc.target, tc.on); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want %q", name, err, tc.want)
 		}
+	}
+}
+
+// loadedAway is the one project of the configuration as a desktop elsewhere sees
+// it, with its problems.
+func loadedAway(t *testing.T, cfg, project string) (map[revier.TargetName]revier.Target, string) {
+	t.Helper()
+	root := projectsRoot(t, cfg, map[string]string{"demo.toml": project})
+	config.WorkForDesktop()
+	t.Cleanup(config.WorkForThisMachine)
+	_, projects, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[revier.TargetName]revier.Target{}
+	for _, target := range projects[0].Targets {
+		out[target.Name] = target
+	}
+	return out, errors.Join(config.Problems(projects[0])...).Error()
+}
+
+// What a remote part written for links says must not take the workspace apart: a
+// tab of the workspace stays one, and the home stays a workspace. A preference
+// between hosts goes with the hosts.
+func TestARemotePartLeavesTheWorkspaceWhole(t *testing.T) {
+	const cfg = `
+[[target]]
+name = "home"
+home = true
+  [target.runtime]
+  name = "session"
+  match = { title = "^session$" }
+  tabs = ["notes"]
+  [target.remote.window]
+  launch = ["code", "{{.Remote.Host}}"]
+  match = { title = "x" }
+[[target]]
+name = "notes"
+  [target.runtime]
+  inside = "home"
+  launch = ["vi"]
+  [target.remote.runtime]
+  name = "n"
+  match = { title = "^n$" }
+  launch = ["ssh", "{{.Remote.Host}}", "vi"]
+[[target]]
+name = "code"
+prefer = "window"
+  [target.window]
+  launch = ["code"]
+  match = { class = "^Code$" }
+  [target.remote.window]
+  launch = ["code", "{{.Remote.Host}}"]
+  match = { title = "x" }
+[[target]]
+name = "web"
+  [target.command]
+  run = ["shared"]
+`
+	targets, problems := loadedAway(t, cfg, "path = \"/home/user/demo\"\n[[target]]\nname = \"web\"\n  [target.command]\n  run = [\"own\"]\n")
+	if h := targets["home"]; h.Runtime == nil || h.Command != nil {
+		t.Errorf("home = %+v, want the workspace", h)
+	}
+	if n := targets["notes"]; n.Runtime == nil || n.Runtime.Launch[0] != "vi" {
+		t.Errorf("notes = %+v, want the tab of the workspace", n)
+	}
+	if c := targets["code"]; c.Command == nil || c.Command.Timeout != "30s" {
+		t.Errorf("code = %+v, want it asked of the desktop, for as long as a window takes", c)
+	}
+	// The desktop would run the shared command in place of the project's own.
+	if !strings.Contains(problems, "is in the project file") || strings.Contains(problems, "code") || strings.Contains(problems, "home") {
+		t.Errorf("problems = %q, want the project's own command alone", problems)
+	}
+}
+
+// An edit made on the surface that another desktop shows works on the file as it
+// is written, and gives back the project as that surface runs it.
+func TestAnEditFromAwaySeesWhatTheFileSays(t *testing.T) {
+	loadAway(t)
+	root := projectsRoot(t, awayConfig, map[string]string{"demo.toml": "path = \"/home/user/demo\"\n"})
+	cfg, projects, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := config.ReadProject(projects[0].File, cfg.Inherited())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(text.Targets, func(target config.ProjectTarget) bool { return target.Target.Name == "web" })
+	if i < 0 || text.Targets[i].Target.Command == nil || text.Targets[i].Target.Command.Run[0] != "open-page" {
+		t.Errorf("the project screen shows %+v, want the command as the file has it", text.Targets)
+	}
+	p, err := config.SetProjectValue(projects[0].File, "git_url", "https://example.com/x.git", cfg.Inherited())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if web, _ := p.Target("web"); web.Command == nil || web.Command.Run[0] != config.DesktopRun {
+		t.Errorf("web after the edit = %+v, want it asked of the desktop still", web)
 	}
 }

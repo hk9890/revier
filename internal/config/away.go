@@ -14,7 +14,7 @@ import (
 // A process that works for the desktop of another machine (decisions/0231)
 // reads the same files, and takes the remote part of each shared target: what
 // the target is for a person who looks at the project from another machine
-// (decisions/0082). A window or a command is then the desktop's to show, and
+// (decisions/0232). A window or a command is then the desktop's to show, and
 // this machine only names the target.
 
 // DesktopRun is the program of the command a target gets in place of what the
@@ -32,33 +32,62 @@ const (
 // forDesktop says that this process works for another machine's desktop.
 var forDesktop bool
 
-// WorkForDesktop has every project loaded from now on take the targets a
-// desktop on another machine shows.
+// WorkForDesktop has Load, from now on, give each project the targets a desktop
+// on another machine shows. What an edit reads and checks stays what the files
+// say.
 func WorkForDesktop() { forDesktop = true }
 
-// WorkForThisMachine takes WorkForDesktop back.
-func WorkForThisMachine() { forDesktop = false }
+// toRun is p, which an edit loaded from data, as this process runs it.
+func toRun(p core.Project, file string, data []byte, inh Inherited) core.Project {
+	if !forDesktop {
+		return p
+	}
+	inh.Away = true
+	return loadProject(file, data, inh)
+}
 
 // seenFromAway is a target of a local project as another machine's desktop
 // shows it: its remote runtime part here, else what the desktop shows of it,
 // else the target as it is. A remote part that starts nothing, as an empty one,
-// says that there is no difference.
+// says that there is no difference. So does one that would take a tab out of
+// the workspace that lists it, as a link's own ssh does: the tab runs here.
 func seenFromAway(target, remote map[string]any) map[string]any {
 	runtime, _ := remote["runtime"].(map[string]any)
-	if starts(runtime) {
+	local, _ := target["runtime"].(map[string]any)
+	if starts(runtime) && (local["inside"] == nil || local["inside"] == runtime["inside"]) {
 		return with(target, "runtime", runtime)
 	}
 	window, _ := remote["window"].(map[string]any)
 	command, _ := target["command"].(map[string]any)
-	if !starts(window) && command == nil {
+	if home, _ := target["home"].(bool); home || !starts(window) && command == nil {
 		return target
 	}
 	name, _ := target["name"].(string)
 	run := map[string]any{"run": []any{DesktopRun, name, desktopName + "{{.Name}}", desktopGitURL + "{{.GitURL}}"}}
-	if timeout, ok := command["timeout"]; ok {
+	switch timeout, ok := command["timeout"]; {
+	case starts(window):
+		// The desktop waits for the window as for one of its own.
+		run["timeout"] = core.MaxRunWait.String()
+	case ok:
 		run["timeout"] = timeout
 	}
-	return with(target, "command", run)
+	asked := with(target, "command", run)
+	delete(asked, "prefer")
+	return asked
+}
+
+// refuseOwnCommands lays on each target whose command the project file writes
+// itself why it does not run from another machine: the desktop has its own
+// config.toml and not this file, and would run the shared command in its place.
+func refuseOwnCommands(own []map[string]any, parts map[revier.TargetName]error) {
+	for _, t := range own {
+		if _, ok := t["command"]; !ok {
+			continue
+		}
+		name, _ := t["name"].(string)
+		parts[revier.TargetName(name)] = errors.Join(parts[revier.TargetName(name)],
+			fmt.Errorf("target %q: its [target.command] is in the project file, which the desktop you sit at does not have; only a command of config.toml runs from another machine", name))
+	}
 }
 
 // starts reports a realization that says what to start.
@@ -101,19 +130,8 @@ func DesktopFacts(argv []string) (target revier.TargetName, p revier.Project, ok
 // be, so what this machine records of the run is never taken for a project of
 // its own.
 func (c *Config) DesktopTarget(machine string, target revier.TargetName, on revier.Project) (core.Project, error) {
-	if err := errors.Join(ValidateName(on.Name), CanAddress(on.Name)); err != nil {
-		return core.Project{}, err
-	}
-	if on.GitURL != "" {
-		if err := ValidateGitURL(on.GitURL); err != nil {
-			return core.Project{}, fmt.Errorf("git_url: %w", err)
-		}
-	}
-	if on.Path != "" && !path.IsAbs(on.Path) {
-		return core.Project{}, fmt.Errorf("path %q is not absolute", on.Path)
-	}
-	if err := validatePath(on.Path); err != nil {
-		return core.Project{}, err
+	if err := checkFacts(on); err != nil {
+		return core.Project{}, fmt.Errorf("%s: %w", machine, err)
 	}
 	for _, t := range Usable(c.Targets) {
 		if t["name"] != string(target) {
@@ -129,6 +147,9 @@ func (c *Config) DesktopTarget(machine string, target revier.TargetName, on revi
 		case command != nil:
 			if reads(command, ".Path") {
 				return core.Project{}, fmt.Errorf("target %q reads {{.Path}}, which is a directory on %s", target, machine)
+			}
+			if reads(command, ".Vars") {
+				return core.Project{}, fmt.Errorf("target %q reads {{.Vars}}, which %s keeps in the project's file", target, machine)
 			}
 			shown = with(t, "command", command)
 		default:
@@ -148,7 +169,7 @@ func (c *Config) DesktopTarget(machine string, target revier.TargetName, on revi
 		if err := prepared.TargetErr(0); err != nil {
 			return core.Project{}, err
 		}
-		prepared.Name = revier.ProjectName("@" + machine + ":" + string(on.Name))
+		prepared.Name = core.AwayProject(machine, on.Name)
 		if prepared.Targets[0].Command != nil {
 			// A command starts in the project's path, which is not here.
 			prepared.Path = ""
@@ -156,6 +177,35 @@ func (c *Config) DesktopTarget(machine string, target revier.TargetName, on revi
 		return prepared, nil
 	}
 	return core.Project{}, noDesktopTarget(target)
+}
+
+// checkFacts refuses what another machine says of a project where a command of
+// this desktop could take it for more than a value: an option, a second word,
+// or a word a shell reads. That machine can be one that somebody else runs.
+func checkFacts(on revier.Project) error {
+	if err := errors.Join(ValidateName(on.Name), CanAddress(on.Name)); err != nil {
+		return err
+	}
+	if on.GitURL != "" {
+		if err := ValidateGitURL(on.GitURL); err != nil {
+			return fmt.Errorf("git_url: %w", err)
+		}
+	}
+	if on.Path != "" && !path.IsAbs(on.Path) {
+		return fmt.Errorf("path %q is not absolute", on.Path)
+	}
+	for what, value := range map[string]string{"name": string(on.Name), "path": on.Path, "git_url": on.GitURL} {
+		if err := oneWord(value); err != nil {
+			return fmt.Errorf("%s: %w", what, err)
+		}
+		if strings.HasPrefix(value, "-") {
+			return fmt.Errorf("%s %q starts with a dash, which a command reads as an option", what, value)
+		}
+		if strings.ContainsAny(value, shellWords) {
+			return fmt.Errorf("%s %q contains a shell metacharacter", what, value)
+		}
+	}
+	return nil
 }
 
 func noDesktopTarget(target revier.TargetName) error {

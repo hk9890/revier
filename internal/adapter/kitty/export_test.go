@@ -31,3 +31,6 @@ func WriteWatcher() (string, error) { return writeWatcher() }
 // Kitty is the kitty plumbing of the view, for the tests to inject recorders
 // into as they do into a Host.
 func (v *View) Kitty() *Host { return &v.kitty }
+
+// AwayOver is an Away over the kitties a view is.
+func AwayOver(v *View) *Away { return &Away{kitty: v.kitty} }

@@ -47,13 +47,17 @@ func follow(out io.Writer, args []string, e core.Elsewhere) error {
 	// Logs "elsewhere" at Error with machine, args, err and duration_ms: a key
 	// pressed in a window of another machine did nothing there.
 	slog.Error("elsewhere", "machine", e.Machine, "args", args, "err", err, "duration_ms", time.Since(start).Milliseconds())
-	if e.Panel == "" {
+	// The farEnd in err keeps its text from the terminal: that machine has not
+	// written there.
+	why, _, _ := strings.Cut(err.Error(), "\n")
+	err = errors.New(why)
+	if e.Ref.IsZero() {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	why, _, _ := strings.Cut(err.Error(), "\n")
-	if told := (&kitty.View{Runtime: farTerminals{host: e.Machine}}).Tell(ctx, e.Ref, e.Panel, "revier "+strings.Join(args[:min(2, len(args))], " ")+": "+why); told != nil {
+	told := (&kitty.Away{}).Tell(ctx, e.Ref, e.Panel, "revier "+strings.Join(args[:min(2, len(args))], " ")+": "+why)
+	if told != nil || e.Panel == "" {
 		return errors.Join(err, told)
 	}
 	return nil
@@ -73,7 +77,12 @@ func followOnto(out io.Writer, said *bytes.Buffer, args []string, e core.Elsewhe
 	if !slices.Contains(cfg.MachineHosts(), e.Machine) {
 		return fmt.Errorf("%s is not on the list of machines", e.Machine)
 	}
-	return awayRun{host: e.Machine, command: onPanel(args, e.Panel), out: out, errOut: said}.on(context.Background())
+	args = onPanel(args, e.Panel)
+	if e.Project != "" {
+		args = append(args, "-p", string(e.Project))
+	}
+	_, front := e.Ref.Machine()
+	return awayRun{host: e.Machine, command: args, front: front.ID, out: out, errOut: said}.on(context.Background())
 }
 
 // onPanel is args with the panel of the key's window as the machine knows it, in
@@ -98,8 +107,7 @@ func runOnDesktop(view *relay.View) func(context.Context, []string, string) erro
 		if !ok {
 			return runTargetCommand(ctx, argv, dir)
 		}
-		p.Path = dir
-		inFront, err := view.Run(ctx, target, p)
+		inFront, err := view.Run(ctx, relay.Facts{Target: target, Name: p.Name, Path: dir, GitURL: p.GitURL})
 		if err == nil && inFront {
 			return core.ErrInFront
 		}
@@ -110,9 +118,9 @@ func runOnDesktop(view *relay.View) func(context.Context, []string, string) erro
 // desktopRunner runs a target of this desktop's config.toml for a project of
 // machine: the press the core makes of any target, on a project that is here for
 // that press alone.
-func desktopRunner(machine string, cfg *config.Config, win revier.WindowController) func(context.Context, revier.TargetName, revier.Project) (bool, error) {
-	return func(ctx context.Context, target revier.TargetName, on revier.Project) (bool, error) {
-		p, err := cfg.DesktopTarget(machine, target, on)
+func desktopRunner(machine string, cfg *config.Config, win revier.WindowController) func(context.Context, relay.Facts) (bool, error) {
+	return func(ctx context.Context, f relay.Facts) (bool, error) {
+		p, err := cfg.DesktopTarget(machine, f.Target, revier.Project{Name: f.Name, Path: f.Path, GitURL: f.GitURL})
 		if err != nil {
 			return false, err
 		}
@@ -120,11 +128,16 @@ func desktopRunner(machine string, cfg *config.Config, win revier.WindowControll
 		if err != nil {
 			return false, err
 		}
-		c := &core.Core{Window: win, Run: runTargetCommand, Ledger: ledger.File{Root: root, Cmd: invoked}}
-		if c.InFront(ctx, p, target) {
+		records := ledger.File{Root: root, Cmd: invoked}
+		c := &core.Core{Window: win, Run: runTargetCommand, Ledger: records}
+		if c.InFront(ctx, p, f.Target) {
 			return true, nil
 		}
-		_, _, err = c.ActivateWaiting(ctx, p, target, nil)
+		// The press is for a project there. The one this machine used last
+		// stays the one it used last.
+		current := records.State().Current
+		defer records.Update(func(st *state.State) bool { st.Current = current; return true })
+		_, _, err = c.ActivateWaiting(ctx, p, f.Target, nil)
 		return false, err
 	}
 }

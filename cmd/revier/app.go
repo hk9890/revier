@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/hk9890/revier/internal/adapter/claude"
+	"github.com/hk9890/revier/internal/adapter/kitty"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/ledger"
@@ -59,6 +60,12 @@ func newApp(ctx context.Context, out io.Writer) (*app, error) {
 	// No keybinder: probing the desktop costs a process, and only
 	// `revier setup` reads one. cmdSetup selects it when it is needed.
 	c := newCore(rt, view, win)
+	c.Front = windowInFront
+	// Without another machine on the list no window here is one's, and no key
+	// pays for the look.
+	if relayed == nil && len(cfg.MachineHosts()) > 0 {
+		c.Away = &kitty.Away{}
+	}
 	c.Ledger = ledger.File{Root: stateRoot, Cmd: invoked, Failed: warnState}
 	return &app{
 		cfg: cfg, cfgRoot: cfgRoot, projects: projects, assistant: assistant,

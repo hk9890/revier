@@ -50,10 +50,10 @@ type TargetsWritten struct {
 
 // targetsFor is the shared targets a project of one kind has, as typed
 // targets: the realization of its kind taken from the part that holds it,
-// and a target with no part of that kind left out (decisions/0082). A
+// and a target with no part of that kind left out (decisions/0232). A
 // link's have no list of tabs, as its own targets have none.
 func targetsFor(shared []map[string]any, isLink bool) ([]revier.Target, error) {
-	targets, err := DecodeTargets(partsFor(shared, nil, isLink))
+	targets, err := DecodeTargets(partsFor(shared, nil, isLink, false))
 	if err == nil && isLink {
 		dropTabs(targets)
 	}
@@ -220,7 +220,7 @@ func sameTargets(a, b []revier.Target) bool {
 // applyTarget writes into entry i every value of e.Target that differs from
 // old. raw is the entry as TOML decoded it, for the keys of a match the
 // screen does not show; base is the table its realizations sit under,
-// "target" or, for a link, "target.remote" (decisions/0082).
+// "target" or, for a link, "target.remote" (decisions/0232).
 func applyTarget(lines []string, i int, old revier.Target, raw map[string]any, base string, e TargetEdit) ([]string, error) {
 	t := e.Target
 	var err error

@@ -235,7 +235,7 @@ type projectFile struct {
 }
 
 // base is the table a target's realizations sit under in this file: a link
-// writes them under [target.remote] (decisions/0082).
+// writes them under [target.remote] (decisions/0232).
 func (f projectFile) base() string {
 	if f.link {
 		return "target.remote"
@@ -262,7 +262,7 @@ func editProject(file string, inh Inherited, change func([]string, projectFile) 
 	if err != nil {
 		return core.Project{}, err
 	}
-	return p, replaceFile(file, text)
+	return toRun(p, file, text, inh), replaceFile(file, text)
 }
 
 // editedProject is editProject's change and its checks, with nothing

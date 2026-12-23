@@ -395,6 +395,21 @@ type Raiser interface {
 	Raise(ctx context.Context, ref TargetRef) error
 }
 
+// AwayFinder finds the windows on this desktop that show a project of another
+// machine, whatever runtime and view this machine's own projects use: another
+// revier than theirs opened them. Every ref names its machine
+// (TargetRef.Machine).
+type AwayFinder interface {
+	// AwayFocused is the instance of the window with the keyboard, and of the
+	// one of the terminal's windows that had it last; each zero for a window
+	// that shows a project of this machine, or none.
+	AwayFocused(ctx context.Context) (now, last TargetRef, err error)
+	// AwayPanel is the instance and the panel behind the window whose id a key
+	// passes, zero for any other window. What stands over such a window is part
+	// of it.
+	AwayPanel(ctx context.Context, panel PanelID) (TargetRef, PanelID, error)
+}
+
 // PopupHost is an optional capability of a View, detected by type assertion. A
 // view that draws on another machine's desktop can be in the popup of that
 // desktop, whose window only that desktop hides and raises.

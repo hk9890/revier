@@ -61,7 +61,8 @@ func (c *Core) holdingPress(ctx context.Context, p Project, press func(st *state
 		defer release()
 		waited = held
 	}
-	res, err := press(c.state(), waited)
+	before := c.state()
+	res, err := press(before, waited)
 	if res.Launched && res.Ref.IsZero() && err == nil {
 		at := time.Now()
 		var class string
@@ -74,11 +75,27 @@ func (c *Core) holdingPress(ctx context.Context, p Project, press func(st *state
 	}
 	switch {
 	case !res.Ref.IsZero() && (res.Launched || res.Opened):
-		c.update(func(st *state.State) { st.Landed(p.Name, res.Target, res.Ref) })
+		c.update(func(st *state.State) {
+			st.Landed(p.Name, res.Target, res.Ref)
+			c.keepWindowBinding(st, before, p.Name, res)
+		})
 	case !res.Ref.IsZero():
-		c.update(func(st *state.State) { st.Reached(p.Name, res.Target, res.Ref) })
+		c.update(func(st *state.State) {
+			st.Reached(p.Name, res.Target, res.Ref)
+			c.keepWindowBinding(st, before, p.Name, res)
+		})
 	}
 	return res, err
+}
+
+// keepWindowBinding leaves a target bound to its window where this process sees
+// no windows, as for another machine's desktop or over ssh: the terminal the
+// press landed on is found by its name again, and the window, whose title can
+// have changed, by its binding alone (decisions/0190).
+func (c *Core) keepWindowBinding(st, before *state.State, p revier.ProjectName, res Result) {
+	if old := before.Bound[p][res.Target]; c.Window == nil && !old.IsZero() && old.Host != res.Ref.Host {
+		st.Bind(p, res.Target, old)
+	}
 }
 
 // comingUp reports whether the launch on record of the target name, when
@@ -91,7 +108,9 @@ func (c *Core) holdingPress(ctx context.Context, p Project, press func(st *state
 // A check that fails logs "go: is the pending launch up" at Error with
 // project, target and err, and the press fails.
 func (c *Core) comingUp(ctx context.Context, p Project, name revier.TargetName, bound Bindings, pending bool) (bool, error) {
-	if !pending {
+	// A view on another machine's desktop shows the target its own way: what
+	// this machine's desktop still opens of it is no launch to wait for.
+	if _, elsewhere := c.View.(revier.Raiser); !pending || elsewhere {
 		return false, nil
 	}
 	// Every binding of a target consumes its launch, so a launch still on

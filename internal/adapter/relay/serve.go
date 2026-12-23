@@ -40,10 +40,10 @@ type Desktop struct {
 	// Presses each press of a desktop key over it.
 	Popup   revier.PopupHost
 	Presses <-chan string
-	// Run runs the target of that name of this desktop's own configuration, for a
-	// project of the machine, and reports whether what it shows was in front
-	// already. Nil runs none.
-	Run func(ctx context.Context, target revier.TargetName, p revier.Project) (inFront bool, err error)
+	// Run runs a target of this desktop's own configuration for a project of the
+	// machine, and reports whether what it shows was in front already. It checks
+	// the facts. Nil runs none.
+	Run func(ctx context.Context, f Facts) (inFront bool, err error)
 	// Failed takes why the command ended, just before it does; nil for none.
 	Failed func(why string)
 }
@@ -150,7 +150,7 @@ func (d *Desktop) run(ctx context.Context, q request) (answer, error) {
 			return a, errors.New("this desktop runs no target for another machine")
 		}
 		var err error
-		a.InFront, err = d.Run(ctx, q.Target, revier.Project{Name: q.Project, Path: q.Path, GitURL: q.GitURL})
+		a.InFront, err = d.Run(ctx, Facts{Target: q.Target, Name: q.Project, Path: q.Path, GitURL: q.GitURL})
 		return a, err
 	case callHidePopup, callRaisePopup:
 		if d.Popup == nil {

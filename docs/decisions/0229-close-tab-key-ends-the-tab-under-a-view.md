@@ -1,4 +1,4 @@
-# 0229: In a window a view draws over another runtime, the terminal's close-tab key ends every panel of the tab through the runtime, with no busy guard; everywhere else, and when revier fails, the terminal's own close of the tab runs.
+# 0229: In a window a view draws over another runtime, the terminal's close-tab key ends every panel of the tab through the runtime, with no busy guard; everywhere else, and when revier fails, the terminal's own close of the tab runs. In a window of another machine, whose key never falls back (decisions/0231), it does not.
 
 Under the kitty runtime that key ends the programs of the tab, and under hc kitty's own close ends none, so the next press draws the tab again.
 A split of the terminal's own in that tab closes after the panels, by the terminal's own close, because the key closes the whole tab.

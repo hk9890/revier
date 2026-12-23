@@ -267,25 +267,24 @@ func (p *fakePopup) RaisePopup(context.Context) error { p.said += "raise "; retu
 // and the facts of the project, and hears whether it was in front.
 func TestTheDesktopRunsATargetOfItsOwn(t *testing.T) {
 	here, there := net.Pipe()
-	var ran revier.TargetName
-	var on revier.Project
-	d := &relay.Desktop{Machine: "box", View: hosttest.NewView("kitty"), Run: func(_ context.Context, target revier.TargetName, p revier.Project) (bool, error) {
-		ran, on = target, p
-		return target == "web", nil
+	var ran relay.Facts
+	d := &relay.Desktop{Machine: "box", View: hosttest.NewView("kitty"), Run: func(_ context.Context, f relay.Facts) (bool, error) {
+		ran = f
+		return f.Target == "web", nil
 	}}
 	go func() { _ = d.Serve(t.Context(), here, func() {}) }()
 	v, err := relay.Greet(t.Context(), there, "hc", "v1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := revier.Project{Name: "demo", Path: "/p", GitURL: "https://example.com/demo.git"}
-	if inFront, err := v.Run(t.Context(), "web", p); err != nil || !inFront || ran != "web" || !reflect.DeepEqual(on, p) {
-		t.Errorf("Run = %v, %v, ran %q for %+v; want web in front for %+v", inFront, err, ran, on, p)
+	web := relay.Facts{Target: "web", Name: "demo", Path: "/p", GitURL: "https://example.com/demo.git"}
+	if inFront, err := v.Run(t.Context(), web); err != nil || !inFront || ran != web {
+		t.Errorf("Run = %v, %v, ran %+v; want %+v in front", inFront, err, ran, web)
 	}
-	if inFront, err := v.Run(t.Context(), "docs", p); err != nil || inFront {
+	if inFront, err := v.Run(t.Context(), relay.Facts{Target: "docs", Name: "demo"}); err != nil || inFront {
 		t.Errorf("Run = %v, %v; want docs run", inFront, err)
 	}
-	if _, err := dialled(t, hosttest.NewView("kitty"), nil).Run(t.Context(), "web", p); err == nil {
+	if _, err := dialled(t, hosttest.NewView("kitty"), nil).Run(t.Context(), web); err == nil {
 		t.Error("a desktop with no runner ran a target")
 	}
 }

@@ -150,7 +150,7 @@ func resolved(t *testing.T, dir string) string {
 
 // tuiApp is an app that knows one local project, at dir.
 func tuiApp(dir string) *app {
-	return &app{cfg: &config.Config{}, projects: []core.Project{
+	return &app{core: &core.Core{}, cfg: &config.Config{}, projects: []core.Project{
 		core.PrepareProject(revier.Project{Name: "demo", Path: dir}),
 	}}
 }

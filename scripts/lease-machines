@@ -444,14 +444,32 @@ the_keys_over_a_lost_line() {
 	a=$(at $me "panel '$T' 0 0"); before=$(at $me "panels '$T'")
 	cut_line $o $me
 	key $me ctrl+shift+t; within 12 "a key that cannot reach $o says so over its window" yes $me "k ls | jq -r '.[]|select(.wm_name==\"$T\").tabs[].windows[].id' | while read i; do k get-text --match id:\$i; done | grep -q 'no answer on port 22' && echo yes"
+	key $me ctrl+shift+t; key $me ctrl+shift+z; sleep 8
+	is "a second press over what it says opens nothing here either" "$(at $me "k ls | jq '[.[]|select(.wm_name==\"$T\").tabs[].windows[]|select(.user_vars.REVIER_VIEW_PANEL==null)]|length'")" 1
 	key $me enter; sleep 1
 	key $me ctrl+shift+q; sleep 8; key $me enter; sleep 1
 	is "and changed nothing" "$(at $me "panels '$T'")" "$before"
-	key $me ctrl+shift+o; key $me ctrl+shift+i; sleep 8
+	key $me ctrl+shift+o; within 12 "a target key says so too" yes $me "k ls | jq -r '.[]|select(.wm_name==\"$T\").tabs[].windows[].id' | while read i; do k get-text --match id:\$i; done | grep -q 'revier go' && echo yes"
+	key $me enter; sleep 1; key $me ctrl+shift+i; sleep 7; key $me enter; sleep 1
 	nothing_runs $me "no key acted here"
 	is "and no page opened" "$(at $me "cat ~/work/web 2>/dev/null | wc -l")" 0
 	is "the window is in front" "$(at $me front)" "$T"
 	mend_line $o
+}
+
+# A desktop whose own projects run in kitty, which has no view over hc.
+the_keys_on_a_kitty_desktop() {
+	local me=$1 o=$2 T="$2: alpha"
+	at $me "sed -i 's/runtime = .*/runtime = [\"kitty\"]/' ~/.config/revier/config.toml"
+	at $me "revier open beta" >/dev/null; within 5 "a project of $me in kitty" session:beta $me front
+	at $me "revier --on $o open alpha" >/dev/null; within 5 "the project of $o is in front" "$T" $me front
+	key $me ctrl+shift+t; within 5 "a new shell tab, there" "x+x,x,x" $me "panels '$T' | sed 's/t[0-9a-z]*/x/g'"
+	key $me ctrl+shift+o; within 6 "the editor key opens the one that runs on $o" "$o: editor:alpha" $me front
+	key $me ctrl+shift+o; within 4 "and the same key goes back" "$T" $me front
+	key $me ctrl+shift+q; within 5 "the close key ends the tab there" "x+x,x" $me "panels '$T' | sed 's/t[0-9a-z]*/x/g'"
+	is "only the project of $me runs on $me" "$(at $me "revier list --json | jq -r '[.[]|select(.running).project.name]|join(\",\")'")" beta
+	at $me "revier shutdown --force" >/dev/null
+	at $me "sed -i 's/runtime = .*/runtime = [\"hc\"]/' ~/.config/revier/config.toml"
 }
 
 the_popup_over_a_lost_line() {
@@ -481,7 +499,7 @@ the_popup_over_a_lost_line() {
 }
 
 BOTH="the_popup the_keys open_a_closed_project both_on_one_project save_and_restore refusals"
-ONCE="lost_lines a_broken_revier_there an_awkward_ssh_configuration unseen_over_a_cut many_windows the_popup_over_a_lost_line the_keys_over_a_lost_line a_reboot_there"
+ONCE="lost_lines a_broken_revier_there an_awkward_ssh_configuration unseen_over_a_cut many_windows the_popup_over_a_lost_line the_keys_over_a_lost_line the_keys_on_a_kitty_desktop a_reboot_there"
 
 setup
 [ $# -gt 0 ] || set -- $BOTH $ONCE

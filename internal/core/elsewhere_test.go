@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -11,57 +12,70 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// awayInstance is a workspace of the machine box, shown on this desktop.
-func awayInstance() revier.Instance {
-	return revier.Instance{
-		Ref: revier.TargetRef{Host: "rt", ID: "c0re/0123"}.OnMachine("box"), Title: "box: demo",
-		Panels: []revier.Panel{{ID: "t1"}},
-	}
+// awayWindows are this desktop's windows of other machines.
+type awayWindows struct {
+	now, last, key revier.TargetRef
+	panel          revier.PanelID
+}
+
+func (a *awayWindows) AwayFocused(context.Context) (now, last revier.TargetRef, err error) {
+	return a.now, a.last, nil
+}
+
+func (a *awayWindows) AwayPanel(context.Context, revier.PanelID) (revier.TargetRef, revier.PanelID, error) {
+	return a.key, a.panel, nil
 }
 
 // A window of another machine's project means that project: a command that asks
 // for the project in front never falls back to one of this machine.
 func TestAWindowOfAnotherMachineIsNoProjectHere(t *testing.T) {
-	rt, view := hosttest.NewRuntime("rt"), hosttest.NewView("kitty")
-	c := &core.Core{Runtime: rt, View: view, Ledger: &hosttest.FakeLedger{Stored: state.State{Current: "revier"}}}
-	projects := []core.Project{prepared(t, splitProject())}
-	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); err != nil || p.Name != "revier" {
+	win, windows := hosttest.New("gnome"), &awayWindows{}
+	// A project of this machine whose rule would take the window by its title.
+	local := revier.Project{Name: "demo", Path: "/p", Targets: []revier.Target{{Name: "home", Home: true, Window: &revier.Realization{Launch: []string{"x"}, Match: revier.Match{Title: "demo"}}}}}
+	led := &hosttest.FakeLedger{Stored: state.State{Current: "demo", Bound: map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{}}}
+	c := &core.Core{Window: win, Away: windows, Ledger: led}
+	projects := []core.Project{prepared(t, local)}
+	want := func(what string, project revier.ProjectName) {
+		t.Helper()
+		p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true})
+		var away core.Elsewhere
+		if !errors.As(err, &away) || away.Machine != "box" || away.Project != project {
+			t.Errorf("%s: %s, %v; want box named", what, p.Name, err)
+		}
+	}
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); err != nil || p.Name != "demo" {
 		t.Fatalf("with no window: %s, %v; want the last project", p.Name, err)
 	}
-	inst := awayInstance()
-	if _, err := view.Show(t.Context(), inst, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := view.Focus(t.Context(), inst.Ref); err != nil {
-		t.Fatal(err)
-	}
-	for _, where := range []string{"focused", "focused last"} {
-		_, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true})
-		var away core.Elsewhere
-		if !errors.As(err, &away) || away.Machine != "box" || away.Ref.ID != inst.Ref.ID {
-			t.Errorf("%s: %v, want box named", where, err)
-		}
-		view.Blur()
-	}
-	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Name: "revier", Away: true}); err != nil || p.Name != "revier" {
+	win.SetFocus(win.Add("box: demo", "kitty"))
+	windows.now = awayInstance()
+	want("in front", "")
+	windows.now, windows.last = revier.TargetRef{}, awayInstance()
+	win.SetFocus(win.Add("a page", "browser"))
+	want("in front last", "")
+	// A window this desktop opened for a target of the project there.
+	code := win.Add("demo [SSH: box]", "Code")
+	led.Stored.Bound[core.AwayProject("box", "shop")] = map[revier.TargetName]revier.TargetRef{"code": code}
+	win.SetFocus(code)
+	windows.last = revier.TargetRef{}
+	want("a window opened for it", "shop")
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Name: "demo", Away: true}); err != nil || p.Name != "demo" {
 		t.Errorf("a project named: %s, %v; want it obeyed", p.Name, err)
 	}
 }
 
-// awayFinder is a view whose key window 7 shows a panel of another machine.
-type awayFinder struct{ *hosttest.FakeView }
-
-func (awayFinder) FindPanel(context.Context, []revier.Instance, revier.PanelID) (revier.TargetRef, revier.PanelID, error) {
-	return awayInstance().Ref, "t1", nil
+// awayInstance is a workspace of the machine box, as this desktop knows it.
+func awayInstance() revier.TargetRef {
+	return revier.TargetRef{Host: "hc", ID: "c0re/0123"}.OnMachine("box")
 }
 
 // A key pressed in a window of another machine opens and closes nothing here,
-// whatever the key does outside a workspace.
+// whatever the key does outside a workspace, and also while this machine's own
+// runtime does not answer.
 func TestAKeyInAWindowOfAnotherMachineActsOnNothingHere(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("home", "kitty", revier.Panel{ID: "t1"})
-	view := awayFinder{hosttest.NewView("kitty")}
-	c := &core.Core{Runtime: rt, View: view}
+	rt.SetInstancesErr(errors.New("down"))
+	c := &core.Core{Runtime: rt, View: rt, Away: &awayWindows{key: awayInstance(), panel: "t1"}}
 	projects := []core.Project{prepared(t, splitProject())}
 	want := func(what string, err error) {
 		t.Helper()
@@ -80,8 +94,43 @@ func TestAKeyInAWindowOfAnotherMachineActsOnNothingHere(t *testing.T) {
 	want("a tab close", err)
 	_, err = c.ClosePanel(t.Context(), projects, "7")
 	want("a panel close", err)
-	if len(rt.Tabs) != 0 || len(view.Beside) != 0 || len(rt.Opened) != 0 {
-		t.Errorf("tabs %+v, beside %+v; want nothing opened here", rt.Tabs, view.Beside)
+	if len(rt.Tabs) != 0 {
+		t.Errorf("tabs %+v, want nothing opened here", rt.Tabs)
+	}
+}
+
+// A command that another desktop sent for its window in front is for the project
+// of that window, wherever the person went meanwhile.
+func TestTheWindowInFrontThereNamesTheProject(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	diff := rt.Add("diff", "kitty")
+	c := &core.Core{Runtime: rt, View: rt, Front: diff, Ledger: &hosttest.FakeLedger{Stored: state.State{Current: "other"}}}
+	projects := []core.Project{prepared(t, revier.Project{Name: "other", Path: "/o"}), prepared(t, diffProject())}
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Dir: "/o", Away: true}); err != nil || p.Name != "revier" {
+		t.Errorf("project = %s, %v; want the one of the window", p.Name, err)
+	}
+	c.Front.ID = "gone"
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); !errors.Is(err, core.ErrNoProject) {
+		t.Errorf("project = %s, %v; want none guessed for a window that is gone", p.Name, err)
+	}
+}
+
+// The machine's own desktop has the target in a window; another desktop shows it
+// in a terminal. The one is no launch the other waits for, and the terminal does
+// not take the window's binding, by which alone it is found again.
+func TestATargetShownElsewhereLeavesTheWindowHereAlone(t *testing.T) {
+	window := revier.TargetRef{Host: "gnome", ID: "42"}
+	led := &hosttest.FakeLedger{Stored: state.State{
+		Launch: &state.Launch{Project: "revier", Target: "diff", At: time.Now()},
+		Bound:  map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"revier": {"diff": window}},
+	}}
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), View: &raisingView{FakeView: hosttest.NewView("relay")}, Ledger: led}
+	ref, _, err := c.ActivateWaiting(t.Context(), prepared(t, diffProject()), "diff", nil)
+	if err != nil || ref.Host != "rt" {
+		t.Fatalf("landed on %+v, %v; want the terminal opened", ref, err)
+	}
+	if got := led.State().Bound["revier"]["diff"]; got != window {
+		t.Errorf("bound to %+v, want the window still", got)
 	}
 }
 

@@ -3,9 +3,10 @@
 // View sends each call over one connection to the revier of the desktop, which
 // answers it with its own view (Serve). ssh carries the connection.
 //
-// The calls hold data alone: ids, titles, tabs. The desktop's side trusts none
-// of it: it checks every id, cleans every title, builds every command itself,
-// and reaches only the windows it opened for that machine.
+// The calls hold data alone: ids, titles, tabs, and for a target the desktop
+// runs its name and the facts of the project. The desktop's side trusts none of
+// it: it checks every id, cleans every title, and builds every command itself.
+// It shows, focuses and closes only the windows it opened for that machine.
 package relay
 
 import (
@@ -105,6 +106,15 @@ type panel struct {
 	ID   revier.PanelID `json:"id"`
 	Tab  string         `json:"tab,omitempty"`
 	Kind string         `json:"kind,omitempty"`
+}
+
+// Facts are what a desktop needs of a project of the machine to run a target of
+// its own configuration for it.
+type Facts struct {
+	Target revier.TargetName
+	Name   revier.ProjectName
+	Path   string
+	GitURL string
 }
 
 // answer is what the desktop says: to the request of its ID, or, with none, a

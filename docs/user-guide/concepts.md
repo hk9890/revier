@@ -66,6 +66,10 @@ revier finds the project you mean in this order:
 5. The project revier took you to last: a target it opened or raised, an
    agent it went to, or a tab it added and went to.
 
+When the window of step 3 or 4 shows a project of
+[another machine](machines.md), the search ends there: a target key acts on that
+project, and any other command says which machine it is.
+
 A desktop key has no useful directory, so it starts at step 3.
 `revier agent new` and `revier shell new` without `--panel` stop at step 2,
 and read `--dir` in place of the current directory: from a directory in no
