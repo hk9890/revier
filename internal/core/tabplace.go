@@ -66,6 +66,9 @@ type PlacedTab struct {
 // no Dir, a shell tab's directory is the panel's own, and
 // an agent tab's is the project's. Outside a workspace, with outside =
 // "agent", an agent tab starts in the panel's directory.
+// With a Panel, a failure after the tab or split opened, such as of its focus,
+// is logged and not returned: the key's fallback would open the terminal's own
+// tab beside the one that is there.
 // A workspace's agent tab skips the panel's directory: Claude Code takes the
 // directory it starts in as its project, and then enters no other worktree.
 func (c *Core) PlaceTab(ctx context.Context, projects []Project, req TabRequest) (PlacedTab, error) {
@@ -150,7 +153,8 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 	// for an agent tab. Both carry project, target, ref and dir; a shell also
 	// carries split, and an agent tab agent, session and outcome. A --panel directory outside the
 	// project logs op at Warn with err, project and dir, and the tab opens
-	// in the project. A directory resumeDir refuses writes no op line.
+	// in the project. An err with a tab that opened is a focus or a raise that
+	// failed. A directory resumeDir refuses writes no op line.
 	op := "shell new"
 	if req.Kind == revier.PanelAgent {
 		op = "agent new"
@@ -174,8 +178,11 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 	}
 	start := time.Now()
 	if req.Kind != revier.PanelAgent {
-		err := c.newShell(ctx, w, dir, req.Split)
+		panel, err := c.newShell(ctx, w, dir, req.Split)
 		logging.Op(op, start, err, "project", w.Project.Name, "target", w.Target, "ref", w.Ref, "dir", dir, "split", req.Split)
+		if req.Panel != "" && panel != "" {
+			return PlacedTab{}, nil
+		}
 		return PlacedTab{}, err
 	}
 	r := req.Resume
@@ -192,6 +199,9 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 		placed.Outcome, err = c.NewAgent(ctx, w, r)
 	}
 	logging.Op(op, start, err, "project", w.Project.Name, "target", w.Target, "ref", w.Ref, "agent", r.Agent, "session", r.Session, "dir", dir, "outcome", placed.Outcome.String())
+	if req.Panel != "" && placed.Outcome != AgentNotAdded {
+		return placed, nil
+	}
 	return placed, err
 }
 
@@ -221,7 +231,9 @@ func resumeDir(projects []Project, p Project, req TabRequest) error {
 // so the key's own fallback runs; so is an
 // agent that cannot run there, as OutsideKey's agent says. The key sits on the
 // terminal's new-tab chord and most windows are no project's, so a plain tab
-// there is the result asked for and no failure.
+// there is the result asked for and no failure. A plain tab or an agent tab of
+// the runtime's that opened and could not be focused is no failure either, as
+// PlaceTab says.
 //
 // Before anything opens, it logs "tab outside a workspace" at Info in place
 // of the "shell new" or "agent new" line, with panel, ref (empty for a
@@ -229,7 +241,8 @@ func resumeDir(projects []Project, p Project, req TabRequest) error {
 // for a shell key) and dir. With outside "none" nothing opens. With outside
 // "agent", an agent key that names no agent where config.toml declares no
 // [[agent]] to run logs the same msg at Warn with err, and the tab is a
-// plain shell.
+// plain shell. A tab of the runtime's that opened and could not be focused
+// logs it at Warn with panel, ref and err.
 func (c *Core) tabOutside(ctx context.Context, w Workspace, req TabRequest) error {
 	dir, outside := panelTabDir(w, req, true), req.Outside
 	slog.Info("tab outside a workspace", "panel", req.Panel, "ref", w.Ref, "outside", string(outside.Outside), "kind", string(req.Kind), "agent", outside.Agent, "dir", dir)
@@ -264,7 +277,7 @@ func (c *Core) tabOutside(ctx context.Context, w Workspace, req TabRequest) erro
 		if ended(ctx, c.Runtime, w.Ref, opened, tab.Panels) {
 			return fmt.Errorf("%s: %s: %w", c.Runtime.Name(), what, panelstart.ExitedAtOnce(spec))
 		}
-		return fmt.Errorf("%s: focus the %s: %w", c.Runtime.Name(), what, err)
+		slog.Warn("tab outside a workspace", "panel", req.Panel, "ref", w.Ref, "err", fmt.Errorf("%s: focus the %s: %w", c.Runtime.Name(), what, err))
 	}
 	return nil
 }

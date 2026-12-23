@@ -16,6 +16,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
+var errRuntimeGone = errors.New("the runtime went away")
+
 // prepared is the form Go and Survey take: rendered and compiled once, as
 // config.Load does for a real project file.
 func prepared(t *testing.T, p revier.Project) core.Project {

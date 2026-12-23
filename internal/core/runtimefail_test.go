@@ -15,10 +15,9 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
-
-var errRuntimeGone = errors.New("the runtime went away")
 
 // The text arrived and the Enter did not. The error says so, because a caller
 // that prompts again types the text a second time.
@@ -436,17 +435,22 @@ func TestAPlainTabWhoseShellEndedBeforeItsFocusSaysItExited(t *testing.T) {
 	}
 }
 
-// A plain tab whose shell still runs when its focus fails opened: the focus
-// failure stands, and the shell is not called exited.
-func TestAPlainTabWhoseFocusFailsWhileItsShellRunsReportsTheFocus(t *testing.T) {
+// A plain tab whose shell still runs when its focus fails opened, so the key
+// passes and its fallback opens no second tab. The log has the focus failure,
+// and the shell is not called exited.
+func TestAPlainTabWhoseFocusFailsWhileItsShellRunsPasses(t *testing.T) {
+	logged := testenv.CaptureLog(t)
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("a kitty window of no project", "", revier.Panel{ID: "9"})
 	rt.FocusPanelErr = errRuntimeGone
 	c := &core.Core{Runtime: rt, View: rt}
 
 	_, err := c.PlaceTab(context.Background(), nil, core.TabRequest{Kind: revier.PanelShell, Panel: "9", Outside: core.OutsideKey{Outside: core.OutsideTab}})
-	if !errors.Is(err, errRuntimeGone) || !strings.Contains(err.Error(), "focus the plain tab") {
-		t.Fatalf("PlaceTab = %v, want the focus failure of the plain tab", err)
+	if err != nil || len(rt.Tabs) != 1 {
+		t.Fatalf("PlaceTab = %v with tabs %+v, want one tab and no error", err, rt.Tabs)
+	}
+	if !strings.Contains(logged.String(), "focus the plain tab: "+errRuntimeGone.Error()) {
+		t.Errorf("log = %s, want the focus failure of the plain tab", logged)
 	}
 }
 

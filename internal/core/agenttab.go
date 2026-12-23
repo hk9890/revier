@@ -649,7 +649,8 @@ func (c *Core) notRunning(ctx context.Context, p Project, r Resume) error {
 // or else where the panel starts. A tab that opened is one EventShellNew; the
 // state record has the tab failed or not.
 func (c *Core) NewShell(ctx context.Context, w Workspace, dir string) error {
-	return c.newShell(ctx, w, dir, false)
+	_, err := c.newShell(ctx, w, dir, false)
+	return err
 }
 
 // tabMarks are the vars that say which target a tab is, read from one panel of
@@ -674,11 +675,12 @@ func tabMarks(w Workspace) map[string]string {
 // newShell is NewShell, or with split the same shell as a split beside the
 // panel PanelOwner found w by. The split carries the marks of its tab, so it
 // is a part of it: the tab is found by the split when the split is all that is
-// left of it, and closes with it.
-func (c *Core) newShell(ctx context.Context, w Workspace, dir string, split bool) error {
+// left of it, and closes with it. The panel is the shell's, empty while none is
+// running, as openPanels returns it.
+func (c *Core) newShell(ctx context.Context, w Workspace, dir string, split bool) (revier.PanelID, error) {
 	t, err := c.tabRuntime(w)
 	if err != nil {
-		return err
+		return "", err
 	}
 	shell, ok := declared(t.layout, revier.PanelShell)
 	if !ok {
@@ -695,12 +697,12 @@ func (c *Core) newShell(ctx context.Context, w Workspace, dir string, split bool
 			return t.opener.SplitPanel(ctx, w.Ref, w.panel, shell, tabMarks(w))
 		}
 	}
-	_, err = c.openPanels(ctx, w, t, tab, open, what, true)
+	panel, err := c.openPanels(ctx, w, t, tab, open, what, true)
 	if err == nil {
 		c.record(revier.Event{Kind: revier.EventShellNew, Project: w.Project.Name, Target: w.Target, Dir: dir})
 	}
 	c.note(record.Line{Kind: record.KindShellNew, Project: w.Project.Name, Target: w.Target, Dir: dir}.Failed(err))
-	return err
+	return panel, err
 }
 
 // tabRuntime is the workspace's target as a tab opens in it: the runtime that
