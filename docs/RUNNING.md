@@ -379,6 +379,20 @@ revier setup uninstall                            # the button leaves the bar at
 gsettings get org.gnome.shell disabled-extensions # no revier entry
 ```
 
+## Drive the work on another machine
+
+`scripts/lease-machines` runs every scenario of `revier --on` on two werft
+leases, from the first to the second and back: two GNOME desktops, real ssh
+between them, network cuts and a reboot. Each check prints PASS or FAIL.
+
+1. Take two leases, as
+   [Drive the desktop on a werft lease](#drive-the-desktop-on-a-werft-lease)
+   says. Together they take 8 GB of memory: look at `free -m` first.
+2. Run `mise run build`, then `scripts/lease-desktop <lease-id>` for each,
+   again after each rebuild.
+3. Run `scripts/lease-machines <lease-id> <lease-id>`: about 10 minutes. Name
+   scenarios after the leases to run those alone.
+
 ## Verify a keybinding without pressing it
 
 A binding is a command. Run `./bin/revier setup status --json` to print the one

@@ -12,12 +12,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
 	"github.com/hk9890/revier/internal/plain"
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -88,7 +90,9 @@ func (h *Host) Attach(ctx context.Context, bin string, panel revier.PanelID, ref
 		began := time.Now()
 		attach := exec.CommandContext(ctx, bin, "attach", panel.String())
 		attach.Stdin, attach.Stdout, attach.Stderr = in, out, out
-		_ = attach.Run()
+		// An attach that outlived this process would take the keys typed for
+		// what the window runs next.
+		_ = procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}.Run(attach)
 		MarkAttached(out, time.Time{})
 		t, answered := h.untilAnswered(ctx, panel, in, out)
 		if !answered || !t.is(ref) {

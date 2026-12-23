@@ -362,6 +362,16 @@ type TabRestCloser interface {
 	CloseTabRest(ctx context.Context, tab string) error
 }
 
+// Raiser is an optional capability of a View, detected by type assertion. A
+// view whose OS windows no window host of this machine lists, as one that draws
+// on another machine's desktop, raises them itself. Raise brings the window
+// that shows the instance to the front; it waits for one that Show just opened.
+// It is apart from Focus, since a restore focuses each window it opens and
+// raises the last alone. ref carries the instance's title.
+type Raiser interface {
+	Raise(ctx context.Context, ref TargetRef) error
+}
+
 // PanelHider is an optional capability of a View, detected by type assertion.
 // The runtime can take a while to end a program, and a window of the view goes
 // with its program, so the close of a tab hides the tab's panels first.

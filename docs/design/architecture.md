@@ -24,7 +24,7 @@ implementation pays its bootstrap there.
   Runtime   View      Window host  AgentProbe   Remote     KeyBinder  TermKeys   WindowRules  ShellPanel
   │         │         │            │            │          │          │          │            │
   kitty     kitty     gnome        claude       ssh        gnome      kitty      gnome        gnome
-  hc                  hyprland*    program status
+  hc        relay     hyprland*    program status
 
   * not built
 ```
@@ -34,7 +34,7 @@ implementation pays its bootstrap there.
 | Port | Answers | Second implementation |
 |---|---|---|
 | **Runtime** | What runs, in which instances and panels; how do I start one, type into it, read it, close it? | hc, beside kitty |
-| **View** | Which window and tab shows an instance; how do I show one, focus one, and which has the focus? | Another terminal that can list and focus its tabs |
+| **View** | Which window and tab shows an instance; how do I show one, focus one, and which has the focus? | The desktop of another machine, beside kitty |
 | **Window host** | What OS windows exist, how do I open one, how do I raise one? | Another compositor |
 | **AgentProbe** | What is this agent doing right now? | program status, for every agent that reports its state to the terminal |
 | **Remote** | What does the revier on that machine know about these projects? | ssh. Another transport would be a second one; a second revier is not needed. |
@@ -78,13 +78,14 @@ have given.
 
 ### Setups
 
-A runtime is shown by the view that follows it, and three setups work:
+A runtime is shown by the view that follows it, and four setups work:
 
 | Runtime | View | What the setup gives |
 |---|---|---|
 | kitty | kitty | The same kitty processes run and draw, so a kitty window id names a runtime panel directly, and nothing more is installed |
 | hc | kitty | An agent outlives the window that shows it; tabs, focus and the terminal keys are kitty's |
 | hc | none | Over ssh or with no display: every panel runs and is listed, read and typed into, and a terminal reaches one by attaching to it; no tab is drawn and nothing is focused |
+| hc | relay | Work from another machine: this revier runs whole, and its windows are drawn on the desktop of the machine the person sits at (decisions/0231) |
 
 A kitty runtime in another view is not a setup, because kitty runs programs
 in its own windows.
@@ -112,6 +113,18 @@ the panels: a program can take a while to end, and a key that seems to do
 nothing is pressed again, on the tab that comes next. A split and the close of
 one window go through the runtime too, by commands a person maps
 (decisions/0230).
+
+Under the relay, each call of the view goes over one connection to the revier
+of the desktop, which carries it out with its own kitty view and window host.
+The two sides trust each other unequally: this side acts on that machine as the
+person would, and that machine can only show windows here. So a call holds ids,
+titles and tabs, the desktop checks each, and builds every command itself. A
+window belongs to its machine by name, in its title and in the ref it carries,
+so no call reaches a window of the desktop's own. The relay raises a window
+itself, as the runtime's machine has no window host that lists it, and offers
+nothing that reads the terminal a key was pressed in. Each window attaches its
+terminal over a connection of its own, and makes it again when it is lost: the
+command that opened the window has ended by then.
 
 What a setup without the kitty runtime does not read:
 

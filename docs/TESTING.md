@@ -169,5 +169,10 @@ A change under `internal/adapter/gnome`, to kitty's `Open` or `Focus` or the
 kitty view, or to the top-bar button is green only after an L6 run on a werft
 lease as well ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)).
 
+A change to `internal/adapter/relay`, to `internal/adapter/ssh/machine.go` or
+to `cmd/revier/on.go` and `farwindow.go` is green only after
+`scripts/lease-machines` passes on two leases
+([RUNNING.md](RUNNING.md#drive-the-work-on-another-machine)).
+
 Driving the product by hand is [RUNNING.md](RUNNING.md)'s, and it is never a
 substitute for a layer.

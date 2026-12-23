@@ -1,0 +1,140 @@
+// Package relay shows the hc terminals of one machine on the desktop of
+// another. The revier of the machine where the programs run draws nothing: its
+// View sends each call over one connection to the revier of the desktop, which
+// answers it with its own view (Serve). ssh carries the connection.
+//
+// The calls hold data alone: ids, titles, tabs. The desktop's side trusts none
+// of it: it checks every id, cleans every title, builds every command itself,
+// and reaches only the windows it opened for that machine.
+package relay
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/hk9890/revier/pkg/revier"
+)
+
+// Version is the version of what the two sides say to each other. Each side
+// refuses another one.
+const Version = 1
+
+// The names of the calls, each the View method it stands for, but ping, which
+// asks whether the line still carries an answer.
+const (
+	callPing         = "ping"
+	callShow         = "show"
+	callFocus        = "focus"
+	callFocused      = "focused"
+	callFocusPanel   = "focus-panel"
+	callFocusTab     = "focus-tab"
+	callFocusedPanel = "focused-panel"
+	callLastFocused  = "last-focused"
+	callLastInstance = "last-instance"
+	callKept         = "kept-records"
+	callHide         = "hide-panels"
+	callRaise        = "raise"
+)
+
+// callWait bounds one call, and showWait a show, which can start the kitty
+// that draws the windows.
+const (
+	callWait = 5 * time.Second
+	showWait = 20 * time.Second
+)
+
+func waitOf(call string) time.Duration {
+	if call == callShow {
+		return showWait
+	}
+	return callWait
+}
+
+// The largest line a side reads, and the most panels one instance has.
+const (
+	maxLine   = 1 << 20
+	maxPanels = 64
+)
+
+// hello is the first line, from the machine to the desktop, and welcome the
+// answer.
+type hello struct {
+	Version int    `json:"version"`
+	Revier  string `json:"revier"`
+}
+
+type welcome struct {
+	Version int    `json:"version"`
+	Err     string `json:"err,omitempty"`
+}
+
+type request struct {
+	ID     int            `json:"id"`
+	Call   string         `json:"call"`
+	Ref    string         `json:"ref,omitempty"`
+	Title  string         `json:"title,omitempty"`
+	Panel  revier.PanelID `json:"panel,omitempty"`
+	Panels []panel        `json:"panels,omitempty"`
+	Open   bool           `json:"open,omitempty"`
+}
+
+// panel is what a window needs to know of the terminal it shows.
+type panel struct {
+	ID   revier.PanelID `json:"id"`
+	Tab  string         `json:"tab,omitempty"`
+	Kind string         `json:"kind,omitempty"`
+}
+
+type answer struct {
+	ID     int              `json:"id"`
+	Err    string           `json:"err,omitempty"`
+	Opened bool             `json:"opened,omitempty"`
+	Ref    string           `json:"ref,omitempty"`
+	Panel  revier.PanelID   `json:"panel,omitempty"`
+	Panels []revier.PanelID `json:"panels,omitempty"`
+	Kept   []kept           `json:"kept,omitempty"`
+}
+
+type kept struct {
+	Ref     string                 `json:"ref"`
+	Panel   revier.PanelID         `json:"panel"`
+	Records []revier.ProgramStatus `json:"records,omitempty"`
+}
+
+var errTooLong = errors.New("relay: a line longer than 1 MB")
+
+// readLine decodes the next line of r into v.
+func readLine(r *bufio.Reader, v any) error {
+	var line []byte
+	for {
+		part, err := r.ReadSlice('\n')
+		if len(line)+len(part) > maxLine {
+			return errTooLong
+		}
+		line = append(line, part...)
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		break
+	}
+	if err := json.Unmarshal(line, v); err != nil {
+		return fmt.Errorf("relay: %w", err)
+	}
+	return nil
+}
+
+func writeLine(w io.Writer, v any) error {
+	line, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(append(line, '\n'))
+	return err
+}

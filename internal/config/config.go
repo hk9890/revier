@@ -631,7 +631,7 @@ func validateProject(p revier.Project) error {
 		}
 	}
 	if p.Remote != nil {
-		if err := validateHost(p.Remote.Host); err != nil {
+		if err := ValidHost(p.Remote.Host); err != nil {
 			errs = append(errs, fmt.Errorf("remote.host: %w", err))
 		}
 	}
@@ -1037,11 +1037,11 @@ func pageRepo(u string) (string, bool) {
 	return "", false
 }
 
-// validateHost refuses a host ssh would read as something other than a
+// ValidHost refuses a host ssh would read as something other than a
 // destination. The name is handed to ssh as one argument after "--", so a
 // shell character is harmless; a space or a control character is a name no
 // ssh config holds, and a leading dash is a flag.
-func validateHost(h string) error {
+func ValidHost(h string) error {
 	if strings.HasPrefix(h, "-") {
 		return fmt.Errorf("%q starts with a dash, which ssh reads as a flag", h)
 	}

@@ -21,8 +21,14 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// TestMain keeps every test off the user's own revier files (testenv.Run).
+// TestMain keeps every test off the user's own revier files (testenv.Run). Run
+// as the revier of another machine or as a window's, which a live test's
+// stand-in ssh does, the binary is revier.
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && slices.Contains([]string{thereCmd, windowCmd, terminalCmd}, os.Args[1]) {
+		main()
+		os.Exit(0)
+	}
 	// doctor reads no top-bar button: the user's shell answers otherwise,
 	// whatever XDG_DATA_HOME says. A test that wants one sets a fake.
 	doctorPanel = func(context.Context) revier.ShellPanel { return nil }

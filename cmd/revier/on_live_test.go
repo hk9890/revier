@@ -1,0 +1,220 @@
+//go:build live
+
+package main
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/hk9890/revier/internal/adapter/hc"
+	"github.com/hk9890/revier/internal/adapter/relay"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/shell"
+	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/pkg/revier"
+)
+
+// farMachine makes the scratch world the machine "box", which a stand-in ssh
+// reaches: it carries the socket by a link and runs the command here, with a
+// login shell that keeps the test's PATH. The desktop is a view that opens no
+// window. While the file it returns as down is there, box does not answer.
+func farMachine(t *testing.T) (desktop *hosttest.FakeView, down string) {
+	t.Helper()
+	scratch(t)
+	bin := t.TempDir()
+	down = filepath.Join(bin, "down")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(self, filepath.Join(bin, "revier")); err != nil {
+		t.Fatal(err)
+	}
+	loginShell := filepath.Join(bin, "loginsh")
+	if err := os.WriteFile(loginShell, []byte("#!/bin/sh\nshift\nexec sh -c \"$1\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testenv.Tool(t, "loginctl", "echo Linger=yes")
+	testenv.Tool(t, "ssh", "[ -e "+shell.Quote(down)+" ] && { echo 'ssh: connect to host box port 22: Connection timed out' >&2; exit 255; }\n"+
+		"while [ \"$1\" != -- ]; do [ \"$1\" = -R ] && ln -s \"${2#*:}\" \"${2%%:*}\"; shift; done\n"+
+		"PATH="+shell.Quote(bin)+":$PATH SHELL="+shell.Quote(loginShell)+" sh -c \"$3\"")
+	desktop = hosttest.NewView("kitty")
+	real := desktopFor
+	desktopFor = func(host string) (*relay.Desktop, error) { return &relay.Desktop{Machine: host, View: desktop}, nil }
+	t.Cleanup(func() { desktopFor = real })
+	return desktop, down
+}
+
+// The other machine's revier runs the command, its hc the programs, and this
+// desktop shows them: opened once, raised after, closed with a shutdown.
+func TestACommandOnAnotherMachineDrawsItsWindowsHere(t *testing.T) {
+	desktop, _ := farMachine(t)
+	capture(t, "--on", "box", "open", "demo")
+	if len(desktop.Opened) != 1 || desktop.Opened[0].Title != "box: home" || !strings.HasPrefix(desktop.Opened[0].ID, "box/") {
+		t.Fatalf("opened %+v, want the workspace of box", desktop.Opened)
+	}
+	if len(liveView.Opened) != 0 {
+		t.Errorf("box drew %+v on its own desktop", liveView.Opened)
+	}
+	before := workspaces(t)
+	capture(t, "--on", "box", "open", "demo")
+	if len(desktop.Opened) != 1 || workspaces(t) != before {
+		t.Errorf("a second open opened %+v over %q, want the same workspace", desktop.Opened, workspaces(t))
+	}
+	if got := capture(t, "--on", "box", "list"); !strings.Contains(got, "demo") || !strings.Contains(got, "second") {
+		t.Errorf("list = %q, want the projects of box", got)
+	}
+}
+
+// A command that fails there has said why, and its status is this one's.
+func TestAFailureOnAnotherMachineKeepsItsWordsAndStatus(t *testing.T) {
+	farMachine(t)
+	said, err := stderrOf(t, func() error { return run(io.Discard, []string{"--on", "box", "go", "nothing", "-p", "demo"}) })
+	status, say := outcome(err)
+	if status != 1 || say || !strings.Contains(said, "nothing") {
+		t.Errorf("status %d, say %v, stderr %q; want box's own words once", status, say, said)
+	}
+}
+
+// What stands in the way is told in one line, before any window opens.
+func TestAMachineThatCannotBeWorkedOnSaysWhy(t *testing.T) {
+	desktop, down := farMachine(t)
+	refused := func(want string, args ...string) {
+		t.Helper()
+		said, err := stderrOf(t, func() error { return run(io.Discard, append([]string{"--on", "box"}, args...)) })
+		if err == nil || !strings.Contains(err.Error(), want) || said != "" {
+			t.Errorf("--on box %q = %v, and wrote %q; want %q alone", args, err, said, want)
+		}
+	}
+	refused("runs on the desktop it is for", "popup")
+	testenv.Tool(t, "loginctl", "echo Linger=no; echo Display=")
+	refused("enable-linger", "open", "demo")
+	if err := os.WriteFile(down, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refused("no answer on port 22", "open", "demo")
+	if len(desktop.Opened) != 0 {
+		t.Errorf("opened %+v, want nothing", desktop.Opened)
+	}
+}
+
+// farWindowOf runs the window of the panel here on a terminal of its own, over
+// the stand-in ssh.
+func farWindowOf(t *testing.T, ref revier.TargetRef, panel revier.PanelID) (keys io.Writer, shown *lockedBuffer, ended <-chan error) {
+	t.Helper()
+	script, err := exec.LookPath("script")
+	if err != nil {
+		t.Skip("script is not installed; the window needs a terminal")
+	}
+	argv, err := farTerminals{host: "box", self: os.Args[0]}.AttachPanel(ref, panel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := make([]string, len(argv))
+	for i, a := range argv {
+		words[i] = shell.Quote(a)
+	}
+	c := exec.Command(script, "-qec", strings.Join(words, " "), "/dev/null")
+	in, err := c.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown = &lockedBuffer{}
+	c.Stdout = shown
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- c.Wait() }()
+	t.Cleanup(func() { _ = c.Process.Kill() })
+	return in, shown, done
+}
+
+// lockedBuffer is a buffer a process writes and a test reads at once.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// A window of another machine outlives its line: it says that the line is lost
+// and why, drops what is typed meanwhile, and shows the same program again once
+// the machine answers. It ends with its terminal alone.
+func TestAWindowOfAnotherMachineOutlivesItsLine(t *testing.T) {
+	_, down := farMachine(t)
+	h := &hc.Host{Socket: liveSocket}
+	ref, err := h.Open(t.Context(), revier.Realization{Name: "echo", Launch: []string{"sh", "-c", `while read -r l; do echo "<$l>"; done`}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := instance(t, "echo").Panels[0].ID
+	keys, shown, ended := farWindowOf(t, ref, panel)
+	answers := func(line string) {
+		t.Helper()
+		testenv.Eventually(t, "the program answers "+line, func() bool {
+			_, _ = io.WriteString(keys, line+"\r")
+			time.Sleep(200 * time.Millisecond)
+			return strings.Contains(shown.String(), "<"+line+">")
+		})
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("shown %q", shown.String())
+		}
+	})
+	answers("before")
+	if err := os.WriteFile(down, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("pkill", "-KILL", "-f", "_terminal 1 "+panel.String()+" "+ref.ID[strings.LastIndex(ref.ID, "/")+1:]).CombinedOutput(); err != nil {
+		t.Fatalf("pkill: %v: %s", err, out)
+	}
+	testenv.Eventually(t, "the window says that box does not answer", func() bool {
+		return strings.Contains(shown.String(), "The connection to box is lost") && strings.Contains(shown.String(), "no answer on port 22")
+	})
+	if _, err := io.WriteString(keys, "dropped\x03\x04"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if err := os.Remove(down); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(keys, "\r"); err != nil {
+		t.Fatal(err)
+	}
+	answers("after")
+	if strings.Contains(shown.String(), "<dropped") {
+		t.Error("what was typed with no line reached the program")
+	}
+	select {
+	case err := <-ended:
+		t.Fatalf("the window ended with its program alive: %v", err)
+	default:
+	}
+	if err := h.ClosePanel(t.Context(), ref, panel); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the window outlives its terminal; it shows %q", shown.String())
+	}
+}

@@ -22,6 +22,7 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier` | The TUI. See [The TUI](tui.md). |
 | `revier guide` | Print how an agent or a script uses revier, on one page. |
 | `revier popup` | The TUI in a kitty window of its own. See [The popup](tui.md#the-popup). |
+| `revier --on <machine> [<command>]` | Run the TUI or a command with the revier of another machine, and show its windows here. See [Work on another machine](machines.md). |
 | `revier list` | Print every project, its state, agents and targets. |
 | `revier summary` | Print how many of this machine's agents wait for you (blocked, error or done), work, are idle or unknown, and the answer of the `panel` status: what the GNOME [top-bar button](integrations/gnome.md#the-top-bar-button) shows. |
 | `revier tag` | Set, remove or print the tags of a project, or of every project `-t` or `--match` selects. See [Tag projects](projects.md#tag-projects). |
@@ -57,8 +58,10 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier version` | The installed version. |
 
 `revier agent exec` and `revier shell exec` are what a link's panels run on the
-host, `revier _hc-attach` is what a kitty window over hc runs, and
-`revier _curtain` is what a curtain window runs. You do not run them by hand.
+host, `revier _hc-attach` is what a kitty window over hc runs, `revier _window`
+is what a window of another machine runs, `revier _there` and
+`revier _terminal` are what they run on that machine, and `revier _curtain` is
+what a curtain window runs. You do not run them by hand.
 
 [Agents](agents.md) and [Projects](projects.md) show these commands in use.
 
