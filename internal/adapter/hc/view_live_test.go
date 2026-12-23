@@ -211,7 +211,7 @@ func TestATabCloseEndsTheTerminalsOfItsTab(t *testing.T) {
 
 // A split asked for in the agent's window is a terminal of hc's in that tab,
 // in the panel's directory, and the view draws it there. Closed as a panel, it
-// ends alone; it outlives the view, and ends with its tab.
+// ends alone; else it ends with its tab.
 func TestAShellSplitIsATerminalOfTheTab(t *testing.T) {
 	h, c := world(t), ctx(t)
 	view := hosttest.NewView("kitty")
@@ -255,7 +255,10 @@ func TestAShellSplitIsATerminalOfTheTab(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}
-	if want := append(ids(before[1:]), second.ID); !slices.Equal(tc.Plan[0].Panels, want) {
-		t.Errorf("the close of the split's tab takes %v, want the whole tab %v", tc.Plan[0].Panels, want)
+	if _, err := cr.Shutdown(c, tc.Plan, 5*time.Second, core.ShutdownOpts{Projects: projects, Force: true}); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if got := ids(listing(t, h, res.Ref)); !slices.Equal(got, ids(before[:1])) {
+		t.Errorf("terminals after the close of the split's tab = %v, want the other tab's %v", got, ids(before[:1]))
 	}
 }

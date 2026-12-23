@@ -312,8 +312,10 @@ func terminalName(id string, i int) string {
 }
 
 // tabTerminalName is the name of the terminal at place i of a tab OpenTab
-// starts: the instance id and the first 8 hex digits of the tab's token, so
-// two tabs never share a name and the name stays within 32 characters.
+// or SplitPanel starts: the instance id and the first 8 hex digits of token,
+// so no two share a name and the name stays within 32 characters. token is the
+// tab's for OpenTab, and one of the split's own for SplitPanel, whose tab its
+// revier.tab label names.
 func tabTerminalName(id, token string, i int) string {
 	return "rv-" + id + "-" + token[:8] + "-" + strconv.Itoa(i)
 }

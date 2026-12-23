@@ -13,7 +13,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// TabRequest is the tab `revier agent new` or `revier shell new` asks for.
+// TabRequest is the tab or split `revier agent new` or `revier shell new` asks
+// for.
 type TabRequest struct {
 	// Kind is revier.PanelAgent or revier.PanelShell.
 	Kind revier.PanelKind
@@ -39,7 +40,8 @@ type TabRequest struct {
 	// NoFocus opens an agent tab and leaves the focus where it is: AddAgent,
 	// not NewAgent.
 	NoFocus bool
-	// Outside is what a Panel no project's workspace holds gets.
+	// Outside is what a Panel no project's workspace holds gets, without
+	// Split.
 	Outside OutsideKey
 }
 
@@ -58,8 +60,9 @@ type PlacedTab struct {
 // PlaceTab opens the tab req asks for in the open workspace the core places
 // it in. The place is the owner of Panel; or the project req names, else the
 // one Dir is in, or without Dir the one Cwd is in, with req's target or the
-// kind's. A Panel that no project's workspace holds gets what Outside says,
-// with Outside.Agent the named agent an agent tab asks for. With a Panel and
+// kind's. A Panel that no project's workspace holds gets what Outside says, with
+// Outside.Agent the named agent an agent tab asks for; with Split it is
+// ErrNoWorkspace and opens nothing. With a Panel and
 // no Dir, a shell tab's directory is the panel's own, and
 // an agent tab's is the project's. Outside a workspace, with outside =
 // "agent", an agent tab starts in the panel's directory.

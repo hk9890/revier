@@ -91,8 +91,8 @@ func (v *View) Capabilities() revier.Capabilities {
 // instance: the socket of the first that does, its OS window, the kitty
 // window of each panel shown, across every OS window that shows one, and
 // whether an OS window of that kitty has the keyboard. left is an OS window of
-// the instance's title that shows no instance, on leftSocket: one the view
-// opened, whose attach windows are gone while a window of kitty's own keeps it
+// the instance's title that shows no instance, on leftSocket, as one the view
+// opened whose attach windows are gone while a window of kitty's own keeps it
 // open.
 type shown struct {
 	socket     string

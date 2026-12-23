@@ -47,10 +47,10 @@ runtime does not read hc's terminals.
 - ctrl+shift+q closes the tab and ends every program in it, the agents too,
   and asks nothing: see `close_key` in
   [`[terminal]`](../configuration.md#terminal).
-- kitty's own split and close of one window do not reach hc. Map both keys to
-  revier, as [Split and close a panel](#split-and-close-a-panel) shows.
-- To end a program, close it in revier: `revier shutdown` or `revier agent
-  close`. Its panel then closes.
+- To split a tab or close one window, map two keys: see
+  [Split and close a panel](#split-and-close-a-panel).
+- To end a program, close it in revier: `revier shutdown`, `revier agent
+  close`, or `revier panel close` for any one panel. Its panel then closes.
 - When a panel's command ends on its own, as an agent that exits or fails,
   the panel stays open with what the command printed and its exit code, and
   closes when you press Enter. Until then the panel is still the
