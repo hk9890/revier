@@ -61,7 +61,8 @@ type Attachable interface {
 // A window only attaches, so closing one ends no program, and the runtime
 // lists the instance on. The window runs what the runtime's
 // AttachPanel gives, which ends with its panel, and the window with it: hc's
-// holds a command that ended until Enter.
+// holds a command that ended until Enter, and attaches again after a restart
+// of the core.
 type View struct {
 	Runtime Attachable
 
@@ -147,12 +148,13 @@ const attachTime = 2 * time.Second
 // reports on, and kitty drops a done record once the window gets the focus. A
 // kitty before 0.50 keeps none and says so by leaving the field out, and a
 // kitty that does not answer shows nothing; neither gives an entry. Nor does a
-// window younger than attachTime: the attach may not have passed the reports
-// on yet, and a window that never had one dropped none.
+// window whose attach is younger than attachTime, or one with no attach: the
+// attach may not have passed the reports on yet, and a window that never had
+// one dropped none.
 func (v *View) KeptRecords(ctx context.Context) ([]revier.KeptRecords, error) {
 	var out []revier.KeptRecords
 	var failed error
-	attached := time.Now().Add(-attachTime).UnixNano()
+	settled := time.Now().Add(-attachTime).UnixNano()
 	for _, socket := range v.workspaces() {
 		windows, err := v.kitty.ls(ctx, socket)
 		if err != nil {
@@ -163,7 +165,7 @@ func (v *View) KeptRecords(ctx context.Context) ([]revier.KeptRecords, error) {
 			for _, t := range w.Tabs {
 				for _, win := range t.Windows {
 					ref, panel := win.UserVars[viewInstanceVar], win.UserVars[viewPanelVar]
-					if ref == "" || panel == "" || win.Status == nil || win.Created > attached {
+					if ref == "" || panel == "" || win.Status == nil || !attachedBefore(win, settled) {
 						continue
 					}
 					out = append(out, revier.KeptRecords{
@@ -174,6 +176,17 @@ func (v *View) KeptRecords(ctx context.Context) ([]revier.KeptRecords, error) {
 		}
 	}
 	return out, failed
+}
+
+// attachedBefore reports whether the attach the window runs started before at,
+// in ns since the epoch: with the window, or later as revier.AttachedVar says.
+func attachedBefore(win window, at int64) bool {
+	since, again := win.UserVars[revier.AttachedVar]
+	if !again {
+		return win.Created <= at
+	}
+	started, err := strconv.ParseInt(since, 10, 64)
+	return err == nil && started != 0 && started <= at
 }
 
 // workspaces is the sockets of the workspace kitties: the one kitty the view

@@ -3,9 +3,11 @@ package hc_test
 import (
 	"bytes"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -164,15 +166,91 @@ func TestInstancesListAHeldTerminal(t *testing.T) {
 	}
 }
 
-// Once the core is gone, as after "hc server stop", the window ends: it
-// dials the socket alone, as any hc command would start a core.
-func TestAWindowIsNotHeldWhenTheCoreIsGone(t *testing.T) {
-	sock := filepath.Join(t.TempDir(), "s.sock")
-	var out bytes.Buffer
-	held, err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", strings.NewReader(""), &out)
-	if err != nil || held || out.Len() != 0 {
-		t.Errorf("Hold = %v, %v and showed %q; want not held", held, err, out.String())
+// A window whose core does not answer stays, and says why only once a restart
+// would be over; the core that answers next says what became of the terminal.
+func TestAWindowWaitsForItsCore(t *testing.T) {
+	in, _ := pipe(t)
+	for name, terminals := range map[string][]*fakeTerminal{
+		"live": {revierTerminal("t1", "live", "")},
+		"":     nil,
+	} {
+		c, sock := newCore(t)
+		c.terminals = terminals
+		var out bytes.Buffer
+		if state, answered := (&hc.Host{Socket: sock}).UntilAnswered(t.Context(), "t1", in, &out); !answered || state != name || out.Len() != 0 {
+			t.Errorf("a core that answers: %q, %v and showed %q; want %q, answered, nothing shown", state, answered, out.String(), name)
+		}
 	}
+}
+
+// With no core, an Enter meant for the program closes nothing: only one typed
+// after the window said why it waits does. It starts no core, as any hc command
+// would.
+func TestAWindowWithNoCoreEndsOnTheEnterItAskedFor(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "s.sock")
+	in, typed := pipe(t)
+	if _, err := typed.WriteString("\r"); err != nil {
+		t.Fatal(err)
+	}
+	out := &notice{said: make(chan struct{})}
+	done := make(chan bool, 1)
+	go func() {
+		_, answered := (&hc.Host{Socket: sock}).UntilAnswered(t.Context(), "t1", in, out)
+		done <- answered
+	}()
+	select {
+	case <-out.said:
+	case <-done:
+		t.Fatal("the window ended before it said why it waits")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the window never said why it waits")
+	}
+	if !strings.Contains(out.String(), "no core running") {
+		t.Errorf("the window shows %q, want the reason", out.String())
+	}
+	if _, err := typed.WriteString("\r"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case answered := <-done:
+		if answered {
+			t.Error("the wait was answered with no core")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the window still waits after Enter")
+	}
+}
+
+// notice is a window that says when something is first shown.
+type notice struct {
+	mu   sync.Mutex
+	b    bytes.Buffer
+	said chan struct{}
+}
+
+func (n *notice) Write(p []byte) (int, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.b.Len() == 0 {
+		close(n.said)
+	}
+	return n.b.Write(p)
+}
+
+func (n *notice) String() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.b.String()
+}
+
+func pipe(t *testing.T) (in, typed *os.File) {
+	t.Helper()
+	in, typed, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = in.Close(); _ = typed.Close() })
+	return in, typed
 }
 
 // An Open removes each terminal of revier's that ended over a minute ago,

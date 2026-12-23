@@ -57,6 +57,10 @@ runtime does not read hc's terminals.
   closes when you press Enter. Until then the panel is still the
   workspace's, and `revier agent close` or `revier shutdown` closes it. A
   shell's panel closes when the shell exits.
+- When hc restarts, as an update of hc does, the windows stay open and show
+  their programs again once hc is back. What you type until then is dropped.
+  While no hc runs, as after `hc server stop`, a window says so, and Enter
+  closes it.
 - `revier agent new --no-focus` adds the tab to the window that shows the
   workspace, and opens no window where none shows it.
 - An agent is `done` or `error` until you look at its kitty window, as on
