@@ -237,7 +237,7 @@ func TestAQuitWhileThePauseRunsWaitsForIt(t *testing.T) {
 		if _, cmd := send(m, ctrlC); cmd == nil || cmd() != (tea.QuitMsg{}) {
 			t.Errorf("over %q, the second ctrl+c did not quit", over)
 		}
-		if _, cmd := m.Update(asks()); cmd == nil || cmd() != (tea.QuitMsg{}) {
+		if _, cmd := deliver(m, asks); cmd == nil || cmd() != (tea.QuitMsg{}) {
 			t.Errorf("over %q, the end of the pause did not quit", over)
 		}
 	}

@@ -818,3 +818,160 @@ func helpersFileFor(name string, file *ast.File) string {
 	}
 	return helpers + "_test.go"
 }
+
+// feedRule is the convention of docs/TESTING.md that inlineFeedFailures
+// holds the test files of internal/tui to.
+const feedRule = "feed a command back to the model with a helper from internal/tui/helpers_test.go, " +
+	"such as deliver or run, not with an inline m.Update(cmd()) (docs/TESTING.md#conventions)"
+
+// tuiDir holds the only package feedRule is about.
+const tuiDir = "internal/tui"
+
+// feedExemptions are the functions that may feed a command inline. Give each
+// its reason.
+var feedExemptions = []exemption{
+	{tuiDir + "/export_test.go", "Said", "it is in the package, where the helpers of the external test package are out of reach"},
+}
+
+func TestCommandsAreFedByAHelper(t *testing.T) {
+	for _, failure := range inlineFeedFailures(repositoryRoot, feedExemptions) {
+		t.Error(failure)
+	}
+}
+
+func TestInlineFeedFailures(t *testing.T) {
+	const inline = "package x_test\n\nfunc feeds(m model, cmd func() any) {\n\tm.Update(cmd())\n}\n"
+	cases := []struct {
+		name, file, content string
+		exemptions          []exemption
+		want                []string
+	}{
+		{
+			name: "a command fed inline", file: tuiDir + "/a_test.go", content: inline,
+			want: []string{"a_test.go:4", "feeds", feedRule},
+		},
+		{
+			name: "an exempt function", file: tuiDir + "/a_test.go", content: inline,
+			exemptions: []exemption{{tuiDir + "/a_test.go", "feeds", "a reason"}},
+		},
+		{name: "a helper", file: tuiDir + "/helpers_test.go", content: inline},
+		{name: "no test file of the TUI", file: "a_test.go", content: inline, want: []string{tuiDir}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, c.file)
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(c.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got := inlineFeedFailures(dir, c.exemptions)
+			if len(c.want) == 0 {
+				if len(got) != 0 {
+					t.Errorf("failures = %q, want none", got)
+				}
+				return
+			}
+			if len(got) != 1 {
+				t.Fatalf("failures = %q, want one", got)
+			}
+			for _, part := range c.want {
+				if !strings.Contains(got[0], part) {
+					t.Errorf("failure = %q, want it to contain %q", got[0], part)
+				}
+			}
+		})
+	}
+}
+
+func TestFeedsInline(t *testing.T) {
+	cases := []struct {
+		name, body string
+		want       bool
+	}{
+		{"a command a call returned", "_, cmd := press(m)\nm.Update(cmd())", true},
+		{"a command in a condition", "_, asks := press(m)\nif _, cmd := m.Update(asks()); cmd == nil { fail() }", true},
+		{"a command the test asks for itself", "m.Update(m.Survey()())", false},
+		{"a message a function builds", "m.Update(spin())", false},
+		{"a message", "m.Update(tick{})", false},
+		{"an assertion between the run and the feed", "_, cmd := press(m)\nmsg := cmd()\ncheck()\nm.Update(msg)", false},
+		{"a helper", "_, cmd := press(m)\ndeliver(m, cmd)", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			file, err := parser.ParseFile(token.NewFileSet(), "x_test.go", "package x_test\n\nfunc f() {\n"+c.body+"\n}\n", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := false
+			ast.Inspect(file, func(n ast.Node) bool {
+				got = got || feedsInline(n)
+				return true
+			})
+			if got != c.want {
+				t.Errorf("feedsInline = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// inlineFeedFailures returns one message for each inline feed of a command
+// in a test file of the TUI under root, unless the file is a helpers file or
+// an exemption names the function around it.
+func inlineFeedFailures(root string, exemptions []exemption) []string {
+	names, err := testFileNames(filepath.Join(root, tuiDir))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var failures []string
+	fset := token.NewFileSet()
+	for _, name := range names {
+		if isSharedHelpers(name) {
+			continue
+		}
+		name = filepath.Join(tuiDir, name)
+		file, err := parser.ParseFile(fset, filepath.Join(root, name), nil, 0)
+		if err != nil {
+			failures = append(failures, err.Error())
+			continue
+		}
+		for _, decl := range file.Decls {
+			function, ok := decl.(*ast.FuncDecl)
+			if !ok || slices.ContainsFunc(exemptions, func(e exemption) bool {
+				return filepath.FromSlash(e.file) == name && e.name == function.Name.Name
+			}) {
+				continue
+			}
+			ast.Inspect(function, func(n ast.Node) bool {
+				if feedsInline(n) {
+					failures = append(failures, fmt.Sprintf("%s:%d, in %s: %s",
+						name, fset.Position(n.Pos()).Line, function.Name.Name, feedRule))
+				}
+				return true
+			})
+		}
+	}
+	return failures
+}
+
+// feedsInline reports m.Update(cmd()) where cmd is a variable. It leaves out
+// m.Update(m.Survey()()), whose command no key press or Update returned, and
+// a message fed from a variable, which a test can assert on first.
+func feedsInline(n ast.Node) bool {
+	update, ok := n.(*ast.CallExpr)
+	if !ok || len(update.Args) != 1 {
+		return false
+	}
+	method, ok := update.Fun.(*ast.SelectorExpr)
+	if !ok || method.Sel.Name != "Update" {
+		return false
+	}
+	ran, ok := update.Args[0].(*ast.CallExpr)
+	if !ok || len(ran.Args) != 0 {
+		return false
+	}
+	cmd, ok := ran.Fun.(*ast.Ident)
+	return ok && cmd.Obj != nil && cmd.Obj.Kind == ast.Var
+}
