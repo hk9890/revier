@@ -277,6 +277,9 @@ func main() {
 	args := os.Args[1:]
 	openLog(args)
 	err := run(os.Stdout, args)
+	if away, ok := errors.AsType[core.Elsewhere](err); ok && relayed == nil {
+		err = follow(os.Stdout, args, away)
+	}
 	if err == nil {
 		logging.Op("command", start, nil, "args", args, "exit", 0)
 		return

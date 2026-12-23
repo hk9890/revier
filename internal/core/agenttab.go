@@ -445,7 +445,7 @@ func (c *Core) findPanel(ctx context.Context, instances []revier.Instance, panel
 	if finder, ok := c.View.(revier.PanelFinder); ok {
 		ref, own, err = finder.FindPanel(ctx, instances, panel)
 		if err == nil {
-			return ref, own, true, nil
+			return ref, own, true, awayOf(ref, own)
 		}
 		if !errors.Is(err, revier.ErrNoViewPanel) {
 			return revier.TargetRef{}, "", false, fmt.Errorf("%s: find panel %s: %w", c.View.Name(), panel, err)

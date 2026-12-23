@@ -111,7 +111,7 @@ func decodeProject(data []byte, shared []map[string]any) (revier.Project, map[re
 	_, isLink := raw["remote"]
 	ownTargets := tablesOf(raw["target"])
 	parts := validateParts(ownTargets, isLink)
-	if len(shared) == 0 && !isLink {
+	if len(shared) == 0 && !isLink && !forDesktop {
 		p, err := own()
 		return p, parts, err
 	}
@@ -131,9 +131,11 @@ func decodeProject(data []byte, shared []map[string]any) (revier.Project, map[re
 	return merged, parts, nil
 }
 
-// A target carries a realization for a local project under [target.window]
-// and [target.runtime], and one for a link under [target.remote.window] and
-// [target.remote.runtime] (decisions/0082). Both parts together are only
+// A target carries a realization for a person at the project's machine under
+// [target.window] and [target.runtime], and one for a person who looks at the
+// project from another machine under [target.remote.window] and
+// [target.remote.runtime] (decisions/0082): in a link, and on the desktop of
+// another machine. Both parts together are only
 // ever written in config.toml, where one target serves every project: a
 // project file is one kind or the other, and writes the part of its kind. A
 // command, [target.command], is a local part alone: a link has no command
@@ -146,6 +148,9 @@ func decodeProject(data []byte, shared []map[string]any) (revier.Project, map[re
 // declared names the targets the project file writes itself: those stay
 // whatever they hold, so a target of its own with no realization is refused
 // by Validate against its own file rather than disappearing.
+//
+// For another machine's desktop a local project's targets are as that desktop
+// shows them (seenFromAway).
 func partsFor(targets []map[string]any, declared map[string]bool, isLink bool) []map[string]any {
 	out := make([]map[string]any, 0, len(targets))
 	for _, t := range targets {
@@ -165,6 +170,8 @@ func partsFor(targets []map[string]any, declared map[string]bool, isLink bool) [
 					flat[k] = v
 				}
 			}
+		} else if forDesktop {
+			flat = seenFromAway(flat, remote)
 		}
 		name, _ := flat["name"].(string)
 		_, window := flat["window"]

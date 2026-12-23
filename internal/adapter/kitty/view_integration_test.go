@@ -238,6 +238,27 @@ func TestShowDrawsInTheWindowATabOfKittysOwnKeptOpen(t *testing.T) {
 	}
 }
 
+// A key's window that shows an instance of another machine is that instance's:
+// it is no plain window of kitty's, beside which a tab of this machine opens. What
+// the key could not do there is said over that window.
+func TestAKeysWindowOfAnotherMachineNamesItsInstance(t *testing.T) {
+	away := revier.TargetRef{Host: "hc", ID: "c0re/0123"}.OnMachine("box")
+	v, rec := viewOn(t, editedListing(t, func(raw string) string {
+		return strings.ReplaceAll(raw, demo.Ref.ID, away.ID)
+	}))
+	ref, panel, err := v.FindPanel(t.Context(), []revier.Instance{demo}, "2")
+	if err != nil || ref.ID != away.ID || panel != "t1" {
+		t.Fatalf("FindPanel = %+v, %q, %v; want t1 of %s", ref, panel, err, away.ID)
+	}
+	if err := v.Tell(t.Context(), ref, panel, "box: no answer; $(reboot)"); err != nil {
+		t.Fatal(err)
+	}
+	got := launches(rec)
+	if len(got) != 1 || !slices.Equal(got[0][:3], []string{"--type=overlay", "--match", "window_id:2"}) || got[0][len(got[0])-1] != "box: no answer; $(reboot)" {
+		t.Errorf("launches = %q, want the text as an argument over window 2", got)
+	}
+}
+
 // After its runtime stopped, a workspace's windows wait for the next one under
 // the title the workspace opens with again. The new window takes their place:
 // the raise finds a window by its title. One that shows a live terminal of

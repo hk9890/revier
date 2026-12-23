@@ -90,7 +90,7 @@ page.
 | `[target.window]` | table | none | How the window host (GNOME) opens and finds it. |
 | `[target.runtime]` | table | none | How the runtime host opens and finds it. |
 | `[target.command]` | table | none | A command that shows the target in place of a host. See [Command targets](#command-targets). |
-| `[target.remote.window]`, `[target.remote.runtime]` | tables | none | The same, for a link. Only in a link file and in `config.toml`. |
+| `[target.remote.window]`, `[target.remote.runtime]` | tables | none | The same, for a project you look at from another machine. Only in a link file and in `config.toml`. See [From another machine](#from-another-machine). |
 
 A target needs at least one realization, or a command. A realization with no
 host on this machine reports that it is unavailable.
@@ -329,10 +329,47 @@ name = "editor"
 
 - `[target.window]`, `[target.runtime]` and `[target.command]` reach local
   projects; `[target.remote.window]` and `[target.remote.runtime]` reach
-  links. A shared target with no part for a kind of project does not reach
+  links, and local projects you look at from
+  [another machine](#from-another-machine). A shared target with no part for a kind of project does not reach
   it, so a shared command target reaches no link.
 - A shared `home` gives every project its home. Override it by name; a second
   target with `home = true` is refused.
+
+## From another machine
+
+One `config.toml` serves every machine you use. A target can be one thing where
+the project lives and another one when you look at the project from
+[another machine](machines.md):
+
+```toml
+# config.toml
+[[target]]
+name = "editor"
+key  = "ctrl-shift-o"
+  [target.window]                # you sit at the project's machine
+  launch = ["idea", "{{.Path}}"]
+  match  = { class = "^jetbrains-idea", title = "^{{.Name}}( |$)" }
+  [target.remote.runtime]        # you sit at another machine
+  name   = "editor:{{.Name}}"
+  match  = { title = "^editor:{{.Name}}$" }
+  launch = ["nvim", "."]
+```
+
+| Part | Where it runs when you look from another machine |
+|---|---|
+| `[target.remote.runtime]` | In a terminal on the project's machine, shown here. |
+| `[target.remote.window]` | As a window on the desktop you sit at. `{{.Remote.Host}}` is the project's machine. |
+| `[target.command]` | On the desktop you sit at, with the name and the `git_url` of the project. A command that reads `{{.Path}}` is refused: that directory is on the other machine. |
+| `[target.runtime]` | On the project's machine, as always. An empty remote part changes nothing. |
+| only `[target.window]` | Nowhere: the key says that the target is unavailable. |
+
+The project's machine reads its `config.toml` for what runs there, and the
+desktop you sit at reads its own for its windows and commands.
+
+A [link](links.md) reads the same remote parts, but runs
+`[target.remote.runtime]` on this machine, so its `launch` needs an ssh of its
+own. A part for one is wrong for the other: use links or the machine list for a
+target, not both.
 
 ## Named agents
 

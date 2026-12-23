@@ -341,7 +341,11 @@ func popupRules(win revier.WindowController) revier.WindowRules {
 
 func newCore(rt revier.Runtime, view revier.View, win revier.WindowController) *core.Core {
 	all, status := probes()
-	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: runTargetCommand, PopupSurface: popupswitch.Surface{}, Probes: all, StatusProbe: status, NewRemote: sshRemote}
+	run := runTargetCommand
+	if relayed != nil {
+		run = runOnDesktop(relayed)
+	}
+	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: run, PopupSurface: popupswitch.Surface{}, Probes: all, StatusProbe: status, NewRemote: sshRemote}
 }
 
 // servedProcesses lists what `revier agent exec` started here for a terminal

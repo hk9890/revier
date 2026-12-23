@@ -557,7 +557,9 @@ func (v *View) FocusedPanel(ctx context.Context, ref revier.TargetRef) (revier.P
 // pressed in, which KITTY_LISTEN_ON names, to the runtime panel that window
 // attaches, and to the instance of instances that holds it. A window that
 // attaches no panel, as kitty's own, is a zero ref: a tab outside a
-// workspace opens beside it. An id that is no window of
+// workspace opens beside it. One that shows an instance of another machine is
+// that instance's, which no listing here holds (revier.TargetRef.Machine). An
+// id that is no window of
 // that kitty, one passed from no kitty, and one from a kitty that does not
 // answer, are the runtime's to look up, as an hc address a script passes is
 // (revier.ErrNoViewPanel).
@@ -582,11 +584,32 @@ func (v *View) FindPanel(ctx context.Context, instances []revier.Instance, panel
 						return in.Ref, own, nil
 					}
 				}
+				ref := revier.TargetRef{Host: v.Runtime.Name(), ID: win.UserVars[viewInstanceVar], Title: w.WMName}
+				if machine, _ := ref.Machine(); machine != "" {
+					return ref, own, nil
+				}
 				return revier.TargetRef{}, "", nil
 			}
 		}
 	}
 	return revier.TargetRef{}, "", fmt.Errorf("kitty: window %s is none of %s: %w", panel, socket, revier.ErrNoViewPanel)
+}
+
+// Tell shows text over the kitty window that shows the panel, or with none over
+// the active window of the instance, until Enter. It is for a key pressed there
+// that did nothing: the key has no terminal to say so in.
+func (v *View) Tell(ctx context.Context, ref revier.TargetRef, panel revier.PanelID, text string) error {
+	at, _ := v.windowsOf(ctx, ref)
+	if at.window == nil {
+		return fmt.Errorf("kitty: %s: %w", ref.ID, errNotShown)
+	}
+	win, ok := at.panels[panel]
+	if !ok {
+		win, _ = activeWindow(*at.window)
+	}
+	_, err := v.kitty.launch(ctx, at.socket, "--type=overlay", "--match", "window_id:"+strconv.Itoa(win),
+		"sh", "-c", `printf '\n %s\n\n Press Enter.' "$1"; read -r _`, "sh", text)
+	return err
 }
 
 // OpenBeside opens a kitty tab beside the window panel, in the kitty the key

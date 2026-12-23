@@ -63,6 +63,9 @@ func remoteMachine(host string) (*ssh.Remote, error) {
 	if err := config.ValidHost(host); err != nil {
 		return nil, err
 	}
+	if strings.Contains(host, "/") {
+		return nil, fmt.Errorf("%q is no host name: a \"/\" ends the machine in what its windows carry", host)
+	}
 	if config.ThisMachine().Is(host) {
 		return nil, fmt.Errorf("%s is this machine", host)
 	}
@@ -159,6 +162,7 @@ type awayRun struct {
 	host    string
 	command []string
 	out     io.Writer
+	errOut  io.Writer // what the command writes to stderr; nil is this one's own
 	visit   bool
 	desktop func(*relay.Desktop)
 	greeted func()
@@ -213,6 +217,9 @@ func (r awayRun) on(ctx context.Context) error {
 	tty := ok && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(shown.Fd()))
 	c := remote.Relay(ctx, there, here, tty, append([]string{"revier", thereCmd, strconv.Itoa(relay.Version), there}, r.command...)...)
 	said := &heldBack{greeted: greeted, out: os.Stderr}
+	if r.errOut != nil {
+		said.out = r.errOut
+	}
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, r.out, said
 	err = procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}.Run(c)
 	select {
@@ -367,6 +374,7 @@ func kittyDesktop(host string) (*relay.Desktop, error) {
 	if win != nil {
 		d.Window = win
 	}
+	d.Run = desktopRunner(host, cfg, win)
 	return d, nil
 }
 
@@ -376,7 +384,8 @@ type farTerminals struct{ host, self string }
 func (farTerminals) Name() string { return "hc" }
 
 func (f farTerminals) AttachPanel(ref revier.TargetRef, panel revier.PanelID) ([]string, error) {
-	argv := []string{f.self, windowCmd, f.host, panel.String(), strings.TrimPrefix(ref.ID, f.host+"/")}
+	_, there := ref.Machine()
+	argv := []string{f.self, windowCmd, f.host, panel.String(), there.ID}
 	// The window's kitty can run in a session that knows nothing of the ssh
 	// agent this command reached the machine with.
 	if agent := os.Getenv("SSH_AUTH_SOCK"); agent != "" {
@@ -419,6 +428,7 @@ func cmdThere(out io.Writer, args []string) error {
 		return err
 	}
 	relayed = view
+	config.WorkForDesktop()
 	go endWithDesktop(view)
 	err = run(out, command)
 	if _, say := outcome(err); err != nil && say {

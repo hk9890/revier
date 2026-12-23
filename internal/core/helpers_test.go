@@ -823,3 +823,25 @@ func viewedTabs(t *testing.T) (*core.Core, *hosttest.FakeRuntime, []core.Project
 	c.View = view
 	return c, rt, projects
 }
+
+// diffProject is a home and a diff on the runtime, each found by its name.
+func diffProject() revier.Project {
+	real := func(name string) *revier.Realization {
+		return &revier.Realization{Name: name, Launch: []string{"x"}, Match: revier.Match{Title: "^" + name + "$"}}
+	}
+	return revier.Project{Name: "revier", Path: "/p", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: real("home")}, {Name: "diff", Runtime: real("diff")},
+	}}
+}
+
+// splitProject is a workspace home and a target beside it, both on the
+// runtime, and a tab inside home.
+func splitProject() revier.Project {
+	return revier.Project{Name: "revier", Path: "/p", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "home", Launch: []string{"x"}, Match: revier.Match{Title: "^session:revier$"}}},
+		{Name: "diff", Key: "ctrl-shift-d", Runtime: &revier.Realization{
+			Name: "diff", Launch: []string{"x"}, Match: revier.Match{Title: "^diff:revier$"}}},
+		{Name: "tickets", Runtime: &revier.Realization{Inside: "home", Launch: []string{"taskmgr-ui"}}},
+	}}
+}

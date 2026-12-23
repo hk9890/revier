@@ -120,7 +120,12 @@ What that machine may ask is the record's (decisions/0231): windows, and
 nothing else. A window belongs to its machine by name, in its title and in the
 ref it carries, so no call reaches a window of the desktop's own. The relay
 raises a window itself, as the runtime's machine has no window host that lists
-it, and offers nothing that reads the terminal a key was pressed in. Each window
+it, and offers nothing that reads the terminal a key was pressed in. A key
+pressed in such a window means the project of its machine: the core names that
+machine in place of a project, and the command runs there, so no fallback of the
+core reaches a project of this one. A target that a desktop shows comes back the
+other way: that machine names it with the facts of the project, and the desktop
+runs its own (decisions/0082). Each window
 attaches its terminal over a connection of its own, and makes it again when it
 is lost: the command that opened the window has ended by then.
 

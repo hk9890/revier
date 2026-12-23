@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -64,6 +65,9 @@ func cmdPanelClose(out io.Writer, args []string) error {
 func (a *app) closePanel(ctx context.Context, panel revier.PanelID) error {
 	start := time.Now()
 	project, err := a.core.ClosePanel(ctx, a.projects, panel)
+	if errors.As(err, new(core.Elsewhere)) {
+		return err
+	}
 	// Logs "panel close" with panel, the id the key passed, project, empty when
 	// no workspace holds the panel, and err when nothing closed.
 	logging.Op("panel close", start, err, "panel", panel, "project", project)

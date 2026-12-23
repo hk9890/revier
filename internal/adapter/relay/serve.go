@@ -40,6 +40,10 @@ type Desktop struct {
 	// Presses each press of a desktop key over it.
 	Popup   revier.PopupHost
 	Presses <-chan string
+	// Run runs the target of that name of this desktop's own configuration, for a
+	// project of the machine, and reports whether what it shows was in front
+	// already. Nil runs none.
+	Run func(ctx context.Context, target revier.TargetName, p revier.Project) (inFront bool, err error)
 	// Failed takes why the command ended, just before it does; nil for none.
 	Failed func(why string)
 }
@@ -141,6 +145,13 @@ func (d *Desktop) run(ctx context.Context, q request) (answer, error) {
 			d.Failed(cut(plain.Line(q.Title)))
 		}
 		return a, nil
+	case callRun:
+		if d.Run == nil {
+			return a, errors.New("this desktop runs no target for another machine")
+		}
+		var err error
+		a.InFront, err = d.Run(ctx, q.Target, revier.Project{Name: q.Project, Path: q.Path, GitURL: q.GitURL})
+		return a, err
 	case callHidePopup, callRaisePopup:
 		if d.Popup == nil {
 			return a, errors.New("the command is in no popup")
@@ -151,16 +162,16 @@ func (d *Desktop) run(ctx context.Context, q request) (answer, error) {
 		return a, d.Popup.HidePopup(ctx)
 	case callFocused:
 		ref, err := d.View.Focused(ctx)
-		a.Ref, _ = d.own(ref.ID)
+		a.Ref, _ = d.own(ref)
 		return a, err
 	case callLastInstance:
 		ref, err := d.View.LastFocusedInstance(ctx)
-		a.Ref, _ = d.own(ref.ID)
+		a.Ref, _ = d.own(ref)
 		return a, err
 	case callKept:
 		all, err := d.View.KeptRecords(ctx)
 		for _, k := range all {
-			if id, ok := d.own(k.Ref.ID); ok {
+			if id, ok := d.own(k.Ref); ok {
 				a.Kept = append(a.Kept, kept{Ref: id, Panel: k.Panel, Records: k.Records})
 			}
 		}
@@ -169,7 +180,7 @@ func (d *Desktop) run(ctx context.Context, q request) (answer, error) {
 	if !instanceID.MatchString(q.Ref) {
 		return a, fmt.Errorf("%q is no instance", q.Ref)
 	}
-	ref := revier.TargetRef{Host: d.View.Name(), ID: d.Machine + "/" + q.Ref}
+	ref := revier.TargetRef{Host: d.View.Name(), ID: q.Ref}.OnMachine(d.Machine)
 	switch q.Call {
 	case callShow:
 		inst, err := d.instance(ref, q)
@@ -213,12 +224,12 @@ func (d *Desktop) run(ctx context.Context, q request) (answer, error) {
 
 // own is the machine's id of a ref of the drawer's, and "" and false for a
 // window that is not the machine's.
-func (d *Desktop) own(id string) (string, bool) {
-	own, ok := strings.CutPrefix(id, d.Machine+"/")
-	if !ok {
+func (d *Desktop) own(ref revier.TargetRef) (string, bool) {
+	machine, there := ref.Machine()
+	if machine != d.Machine {
 		return "", false
 	}
-	return own, true
+	return there.ID, true
 }
 
 // instance is what the drawer draws of what the machine sent: the ids once

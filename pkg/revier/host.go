@@ -3,6 +3,7 @@ package revier
 import (
 	"context"
 	"errors"
+	"strings"
 )
 
 // Host provides instances of targets. A compositor provides them as OS
@@ -188,6 +189,28 @@ type TargetRef struct {
 
 // IsZero reports whether the ref points at nothing.
 func (r TargetRef) IsZero() bool { return r.Host == "" && r.ID == "" }
+
+// away starts the id of an instance that runs on another machine, before the
+// machine's name: "@box/<id there>". No runtime's own id starts so.
+const away = "@"
+
+// OnMachine is the ref as the desktop of another machine knows it, where a
+// window shows the instance: machine is what that desktop calls this one.
+func (r TargetRef) OnMachine(machine string) TargetRef {
+	r.ID = away + machine + "/" + r.ID
+	return r
+}
+
+// Machine is the machine an OnMachine ref names, and the ref there. It is ""
+// for an instance of this machine.
+func (r TargetRef) Machine() (machine string, there TargetRef) {
+	rest, ok := strings.CutPrefix(r.ID, away)
+	if !ok {
+		return "", r
+	}
+	machine, r.ID, _ = strings.Cut(rest, "/")
+	return machine, r
+}
 
 // WindowPlacer is an optional capability, detected by type assertion. A host
 // that implements it can position a window it did not open, which is how a
