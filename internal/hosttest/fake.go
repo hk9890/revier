@@ -85,12 +85,13 @@ type Fake struct {
 	Screens     map[revier.PanelID]string
 	ScreenErr   error
 	ScreenReads []ScreenRead
-	// Tabs records every tab a FakeRuntime was asked to open, and
-	// PanelFocuses every panel it was asked to focus, in order.
+	// Tabs records every tab a FakeRuntime was asked to open, Splits every
+	// split, and PanelFocuses every panel it was asked to focus, in order.
 	Tabs         []Tab
+	Splits       []Split
 	PanelFocuses []revier.PanelID
-	// OpenTabErr makes OpenTab fail, for a tab that does not open in an
-	// instance that did.
+	// OpenTabErr makes OpenTab and SplitPanel fail, for a tab or a split that
+	// does not open in an instance that did.
 	OpenTabErr error
 	current    map[string]revier.PanelID
 	// OnSend runs after each SendText, so a test can make the agent react to
@@ -290,6 +291,41 @@ func (f *FakeRuntime) OpenTab(_ context.Context, ref revier.TargetRef, r revier.
 		return first, nil
 	}
 	return "", fmt.Errorf("%s: no instance %s", f.name, ref.ID)
+}
+
+// Split is one SplitPanel call.
+type Split struct {
+	Ref    revier.TargetRef
+	Beside revier.PanelID
+	Spec   revier.PanelSpec
+	Vars   map[string]string
+	Panel  revier.PanelID
+}
+
+// SplitPanel adds a panel to the tab that holds beside, after the instance's
+// others, and records the call. It fails with OpenTabErr, and with
+// ErrPanelGone for a panel the instance does not hold.
+func (f *FakeRuntime) SplitPanel(_ context.Context, ref revier.TargetRef, beside revier.PanelID, spec revier.PanelSpec, vars map[string]string) (revier.PanelID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.OpenTabErr != nil {
+		return "", f.OpenTabErr
+	}
+	for i := range f.instances {
+		at := slices.IndexFunc(f.instances[i].Panels, func(p revier.Panel) bool { return p.ID == beside })
+		if f.instances[i].Ref.ID != ref.ID || at < 0 {
+			continue
+		}
+		f.nextID++
+		panel := revier.Panel{
+			ID: revier.PanelID("split" + strconv.Itoa(f.nextID)), Kind: liveKind(spec), Title: spec.Title, Command: spec.Command,
+			Tab: f.instances[i].Panels[at].Tab, Vars: spec.PanelVars(vars),
+		}
+		f.instances[i].Panels = append(slices.Clone(f.instances[i].Panels), panel)
+		f.Splits = append(f.Splits, Split{Ref: ref, Beside: beside, Spec: spec, Vars: vars, Panel: panel.ID})
+		return panel.ID, nil
+	}
+	return "", fmt.Errorf("%s: panel %s of %s: %w", f.name, beside, ref.ID, revier.ErrPanelGone)
 }
 
 // FocusPanel records the panel and makes it current in its instance, or fails

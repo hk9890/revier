@@ -108,6 +108,20 @@ type Runtime interface {
 	ClosePanel(ctx context.Context, ref TargetRef, panel PanelID) error
 }
 
+// PanelSplitter is an optional capability of a Runtime, detected by type
+// assertion. A runtime that draws nothing gets a split from its view's own key
+// as a window it does not run, so the core asks the runtime for the panel
+// instead. A runtime that is its own view, as kitty, lists the split its own
+// key makes, and needs none.
+type PanelSplitter interface {
+	// SplitPanel starts spec in its Dir as one more panel of the tab that
+	// holds panel, after the panels that tab holds, with vars set on it, and
+	// returns it. A panel the instance no longer holds is ErrPanelGone. A
+	// SplitPanel that fails leaves the tab as it was. The focus stays where it
+	// was, as OpenTab leaves it.
+	SplitPanel(ctx context.Context, ref TargetRef, panel PanelID, spec PanelSpec, vars map[string]string) (PanelID, error)
+}
+
 // View shows a Runtime's instances: it focuses one and reports which one has
 // the focus. Every call takes and returns the runtime's refs and panel ids, so
 // no id of the view's own reaches the core. A runtime that
@@ -269,8 +283,9 @@ type Shower interface {
 	// view closed by hand opens again over the live panels and starts
 	// nothing. Without open, only a window that shows
 	// the instance already gets what is missing, and none is opened. opened
-	// says a window was opened now, which the window host lists only after
-	// a wait.
+	// says no window showed the instance and one does now: a new one, which
+	// the window host lists only after a wait, or one that was left with the
+	// view's own windows alone.
 	Show(ctx context.Context, inst Instance, open bool) (opened bool, err error)
 }
 

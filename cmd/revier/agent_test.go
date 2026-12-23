@@ -287,7 +287,7 @@ func TestATabFromAWorkingDirectoryInNoProjectFails(t *testing.T) {
 	nowhere := t.TempDir()
 	t.Chdir(nowhere)
 
-	err := a.newShell(t.Context(), "", "", "")
+	err := a.newShell(t.Context(), "", "", "", false)
 	if !errors.Is(err, core.ErrNoProject) || !strings.Contains(err.Error(), nowhere) {
 		t.Errorf("shell new in %s: err = %v, want core.ErrNoProject naming the directory", nowhere, err)
 	}
@@ -302,7 +302,7 @@ func TestATabOpensInTheProjectOfItsWorkingDirectory(t *testing.T) {
 	a, rt, demo, home := focusedOther(t)
 	t.Chdir(demo.Path)
 
-	if err := a.newShell(t.Context(), "", "", ""); err != nil {
+	if err := a.newShell(t.Context(), "", "", "", false); err != nil {
 		t.Fatalf("shell new in %s: %v", demo.Path, err)
 	}
 	if len(rt.Tabs) != 1 || rt.Tabs[0].Ref != home {
@@ -317,7 +317,7 @@ func TestATabForATargetAloneOpensInTheProjectOfItsWorkingDirectory(t *testing.T)
 	diff := rt.Add("diff", "")
 	t.Chdir(demo.Path)
 
-	if err := a.newShell(t.Context(), ":diff", "", ""); err != nil {
+	if err := a.newShell(t.Context(), ":diff", "", "", false); err != nil {
 		t.Fatalf("shell new -p :diff in %s: %v", demo.Path, err)
 	}
 	if len(rt.Tabs) != 1 || rt.Tabs[0].Ref != diff {
@@ -332,7 +332,7 @@ func TestATabFromADirOpensInItsProject(t *testing.T) {
 	a, rt, demo, home := focusedOther(t)
 	t.Chdir(t.TempDir())
 
-	if err := a.newShell(t.Context(), "", "", demo.Path); err != nil {
+	if err := a.newShell(t.Context(), "", "", demo.Path, false); err != nil {
 		t.Fatalf("shell new --dir %s: %v", demo.Path, err)
 	}
 	if len(rt.Tabs) != 1 || rt.Tabs[0].Ref != home {

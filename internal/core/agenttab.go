@@ -30,6 +30,10 @@ var (
 	// holds no tab to add an agent or a shell in.
 	ErrNoTabsToOpen = errors.New("host has no tabs to open an agent or a shell in")
 
+	// ErrNoSplit means the runtime adds no panel to a tab that is open. Its
+	// view is then the runtime, whose own split is a panel already.
+	ErrNoSplit = errors.New("the runtime adds no split to an open tab")
+
 	// ErrUnknownAgent means no named agent of that name is declared: by the
 	// project, or by config.toml for a key outside a workspace.
 	ErrUnknownAgent = errors.New("no agent named")
@@ -609,7 +613,8 @@ func (c *Core) openAgent(ctx context.Context, w Workspace, r Resume, focus bool)
 			return "", AgentNotAdded, err
 		}
 	}
-	panel, err := c.openTab(ctx, w, t, tab, agentVars(r), "agent tab", focus)
+	open := func() (revier.PanelID, error) { return t.opener.OpenTab(ctx, w.Ref, tab, agentVars(r)) }
+	panel, err := c.openPanels(ctx, w, t, tab, open, "agent tab", focus)
 	if panel == "" {
 		return "", AgentNotAdded, err
 	}
@@ -644,6 +649,33 @@ func (c *Core) notRunning(ctx context.Context, p Project, r Resume) error {
 // or else where the panel starts. A tab that opened is one EventShellNew; the
 // state record has the tab failed or not.
 func (c *Core) NewShell(ctx context.Context, w Workspace, dir string) error {
+	return c.newShell(ctx, w, dir, false)
+}
+
+// tabMarks are the vars that say which target a tab is, read from one panel of
+// it. The mark of a named agent is not one: an agent started in the split would
+// be saved, and restored, as the agent beside it. What marks that panel alone,
+// as an agent's or a link's, is none either.
+func tabMarks(w Workspace) map[string]string {
+	inst, _ := byRef(w.snap, w.Ref)
+	i := slices.IndexFunc(inst.Panels, func(p revier.Panel) bool { return p.ID == w.panel })
+	if i < 0 {
+		return nil
+	}
+	marks := map[string]string{}
+	for _, name := range []string{PanelTargetVar, PanelHomeVar} {
+		if v := inst.Panels[i].Vars[name]; v != "" {
+			marks[name] = v
+		}
+	}
+	return marks
+}
+
+// newShell is NewShell, or with split the same shell as a split beside the
+// panel PanelOwner found w by. The split carries the marks of its tab, so it
+// is a part of it: the tab is found by the split when the split is all that is
+// left of it, and closes with it.
+func (c *Core) newShell(ctx context.Context, w Workspace, dir string, split bool) error {
 	t, err := c.tabRuntime(w)
 	if err != nil {
 		return err
@@ -655,7 +687,15 @@ func (c *Core) NewShell(ctx context.Context, w Workspace, dir string) error {
 	if dir != "" {
 		shell.Dir = dir
 	}
-	_, err = c.openTab(ctx, w, t, revier.Realization{Dir: shell.Dir, Panels: []revier.PanelSpec{shell}}, nil, "shell tab", true)
+	tab, what := revier.Realization{Dir: shell.Dir, Panels: []revier.PanelSpec{shell}}, "shell tab"
+	open := func() (revier.PanelID, error) { return t.opener.OpenTab(ctx, w.Ref, tab, nil) }
+	if split {
+		what = "shell split"
+		open = func() (revier.PanelID, error) {
+			return t.opener.SplitPanel(ctx, w.Ref, w.panel, shell, tabMarks(w))
+		}
+	}
+	_, err = c.openPanels(ctx, w, t, tab, open, what, true)
 	if err == nil {
 		c.record(revier.Event{Kind: revier.EventShellNew, Project: w.Project.Name, Target: w.Target, Dir: dir})
 	}
@@ -693,15 +733,15 @@ func (c *Core) tabRuntime(w Workspace) (tabRuntime, error) {
 	return tabRuntime{host: host, opener: opener, real: real, layout: layout}, nil
 }
 
-// openTab opens the tab, with vars on its panels, in the workspace and
-// returns its first panel, which
-// is empty while no tab is running, so an error after the tab opened is told
+// openPanels runs open, which opens the panels of tab in the workspace, as a
+// tab or as a split of one, and returns the first of them, which
+// is empty while none is running, so an error after they opened is told
 // from one before. With focus it refuses an OS window it cannot raise, then
 // focuses the panel, makes the project the current one, as a press does, and
-// raises the OS window; without, the focus stays where OpenTab left it, and
+// raises the OS window; without, the focus stays where open left it, and
 // so does the current project. A tab of one panel whose command exited before its focus
 // runs nothing, so its panel is empty and the error says the command exited.
-func (c *Core) openTab(ctx context.Context, w Workspace, t tabRuntime, tab revier.Realization, vars map[string]string, what string, focus bool) (revier.PanelID, error) {
+func (c *Core) openPanels(ctx context.Context, w Workspace, t tabRuntime, tab revier.Realization, open func() (revier.PanelID, error), what string, focus bool) (revier.PanelID, error) {
 	host, opener := t.host, t.opener
 	var osw revier.TargetRef
 	if focus {
@@ -711,7 +751,7 @@ func (c *Core) openTab(ctx context.Context, w Workspace, t tabRuntime, tab revie
 			return "", err
 		}
 	}
-	panel, err := opener.OpenTab(ctx, w.Ref, tab, vars)
+	panel, err := open()
 	if err != nil {
 		return "", fmt.Errorf("%s: %s: %w", host.Name(), what, err)
 	}

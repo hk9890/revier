@@ -13,7 +13,8 @@ const (
 	EventGoAgent = "go agent"
 	// EventAgentNew is an agent tab added to an open workspace.
 	EventAgentNew = "agent new"
-	// EventShellNew is a shell tab added to an open workspace.
+	// EventShellNew is a shell added to an open workspace, in a tab of its
+	// own or as a split.
 	EventShellNew = "shell new"
 	// EventAction is a configured action that ran and exited 0.
 	EventAction = "action"

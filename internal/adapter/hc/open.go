@@ -170,6 +170,100 @@ func (h *Host) OpenTab(ctx context.Context, r revier.TargetRef, real revier.Real
 	return revier.PanelID(first), nil
 }
 
+// SplitPanel starts one more terminal in the tab that holds panel. It carries
+// the tab's labels, the place after the last panel the tab holds, a held one
+// too, the panel's title when it has one, and vars as labels of its own. So a
+// view draws it in that tab, after the others. Its name has a token of its
+// own: hc refuses a name a live terminal has, and two splits can start at
+// once. A split that fails closes its own terminal alone, as the tab's others
+// run on.
+func (h *Host) SplitPanel(ctx context.Context, r revier.TargetRef, panel revier.PanelID, spec revier.PanelSpec, vars map[string]string) (revier.PanelID, error) {
+	if err := keeps(vars); err != nil {
+		return "", err
+	}
+	if spec.Dir != "" && !isDir(spec.Dir) {
+		return "", fmt.Errorf("hc: directory %q does not exist", spec.Dir)
+	}
+	s, ref, err := h.session(ctx, r, false)
+	if err != nil {
+		return "", err
+	}
+	defer s.close()
+	if ref.byHand() {
+		return "", fmt.Errorf("hc: %s is a terminal started by hand, not an instance of revier's, and takes no split", ref.key)
+	}
+	var list listResult
+	if err := s.call("terminal.list", map[string]any{"labels": map[string]string{instanceLabel: ref.key}, "all": true}, &list); err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(list.Terminals, func(t terminal) bool { return t.Address == panel.String() })
+	if i < 0 {
+		return "", fmt.Errorf("hc: panel %s of %s: %w", panel, r.ID, revier.ErrPanelGone)
+	}
+	beside := list.Terminals[i]
+	last := 0
+	for _, t := range list.Terminals {
+		if t.Labels[tabLabel] == beside.Labels[tabLabel] {
+			last = max(last, place(t, panelLabel))
+		}
+	}
+	commands, err := panelstart.CommandsOn([]revier.PanelSpec{spec}, proc.ServerPATH(h.root(), s.pid))
+	if err != nil {
+		return "", err
+	}
+	token, err := instanceID()
+	if err != nil {
+		return "", err
+	}
+	labels := map[string]string{
+		instanceLabel: ref.key, nameLabel: titleOf(beside), tabLabel: beside.Labels[tabLabel], tabPlaceLabel: beside.Labels[tabPlaceLabel],
+		panelLabel: strconv.Itoa(last + 1),
+	}
+	name := tabTerminalName(ref.key, token, last+1)
+	split, err := run(s, labels, name, spec, vars, commands[0], runEnv(h.root(), s.pid))
+	if err == nil {
+		err = stillRuns(s, split, spec)
+	}
+	if err != nil {
+		h.closeNamed(ctx, r, name)
+		return "", err
+	}
+	s.sweep(time.Now())
+	return revier.PanelID(split), nil
+}
+
+// stillRuns fails for a terminal whose program ended by now, as start does
+// for a tab's.
+func stillRuns(s *session, address string, p revier.PanelSpec) error {
+	var t terminal
+	err := s.call("terminal.get", map[string]string{"terminal": address}, &t)
+	if isNotFound(err) || err == nil && t.State != "live" {
+		return panelstart.ExitedAtOnce(p)
+	}
+	return err
+}
+
+// closeNamed ends the one terminal of the instance that has the name, after a
+// split that failed. Two splits of a tab that start at once can hold the same
+// place in it, so the labels do not tell them apart. It has a bound of its
+// own, as closeAfter has.
+func (h *Host) closeNamed(ctx context.Context, r revier.TargetRef, name string) {
+	closing, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	s, ref, err := h.session(closing, r, false)
+	if err != nil {
+		return
+	}
+	defer s.close()
+	var list listResult
+	if s.call("terminal.list", map[string]any{"labels": map[string]string{instanceLabel: ref.key}, "all": true}, &list) != nil {
+		return
+	}
+	if i := slices.IndexFunc(list.Terminals, func(t terminal) bool { return t.Name == name }); i >= 0 {
+		_ = s.end(list.Terminals[i].Address)
+	}
+}
+
 // closeAfter closes the terminals that carry labels, live or finished, after
 // a start that failed. The close has a bound and a session of its own: the
 // end of ctx may be what failed the start.
@@ -193,21 +287,8 @@ func start(s *session, tab, vars map[string]string, panels []revier.PanelSpec, c
 	for i, p := range panels {
 		labels := maps.Clone(tab)
 		labels[panelLabel] = strconv.Itoa(i)
-		if p.Title != "" {
-			labels[titleLabel] = p.Title
-		}
-		maps.Copy(labels, p.PanelVars(vars))
-		params := map[string]any{
-			"labels": labels, "name": name(i), "no_parent": true, "keep": false, "rm": len(p.Command) == 0, "env": env,
-		}
-		if commands[i] != nil {
-			params["argv"] = commands[i]
-		}
-		if p.Dir != "" {
-			params["cwd"] = p.Dir
-		}
-		if err := s.call("terminal.run", params, nil); err != nil {
-			return "", notStarted(err, p)
+		if _, err := run(s, labels, name(i), p, vars, commands[i], env); err != nil {
+			return "", err
 		}
 	}
 
@@ -231,6 +312,29 @@ func start(s *session, tab, vars map[string]string, panels []revier.PanelSpec, c
 	return running[0], nil
 }
 
+// run starts one terminal for p under labels, to which it adds the panel's
+// title and vars, and returns its address.
+func run(s *session, labels map[string]string, name string, p revier.PanelSpec, vars map[string]string, command []string, env map[string]string) (string, error) {
+	if p.Title != "" {
+		labels[titleLabel] = p.Title
+	}
+	maps.Copy(labels, p.PanelVars(vars))
+	params := map[string]any{
+		"labels": labels, "name": name, "no_parent": true, "keep": false, "rm": len(p.Command) == 0, "env": env,
+	}
+	if command != nil {
+		params["argv"] = command
+	}
+	if p.Dir != "" {
+		params["cwd"] = p.Dir
+	}
+	var t terminal
+	if err := s.call("terminal.run", params, &t); err != nil {
+		return "", notStarted(err, p)
+	}
+	return t.Address, nil
+}
+
 // notStarted words hc's spawn_failed as the panel's start failure. Its
 // program was found on the core's PATH before the run, and the directory
 // checked, so hc's own reason, such as an interpreter its first line names
@@ -251,8 +355,10 @@ func terminalName(id string, i int) string {
 }
 
 // tabTerminalName is the name of the terminal at place i of a tab OpenTab
-// starts: the instance id and the first 8 hex digits of the tab's token, so
-// two tabs never share a name and the name stays within 32 characters.
+// or SplitPanel starts: the instance id and the first 8 hex digits of token,
+// so no two share a name and the name stays within 32 characters. token is the
+// tab's for OpenTab, and one of the split's own for SplitPanel, whose tab its
+// revier.tab label names.
 func tabTerminalName(id, token string, i int) string {
 	return "rv-" + id + "-" + token[:8] + "-" + strconv.Itoa(i)
 }
