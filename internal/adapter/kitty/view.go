@@ -90,12 +90,17 @@ func (v *View) Capabilities() revier.Capabilities {
 // shown is the windows of the workspace kitties that show a runtime
 // instance: the socket of the first that does, its OS window, the kitty
 // window of each panel shown, across every OS window that shows one, and
-// whether an OS window of that kitty has the keyboard.
+// whether an OS window of that kitty has the keyboard. left is an OS window of
+// the instance's title that shows no instance, on leftSocket: one the view
+// opened, whose attach windows are gone while a window of kitty's own keeps it
+// open.
 type shown struct {
-	socket  string
-	window  *osWindow
-	panels  map[revier.PanelID]int
-	focused bool
+	socket     string
+	window     *osWindow
+	panels     map[revier.PanelID]int
+	focused    bool
+	left       *osWindow
+	leftSocket string
 }
 
 // windowsOf finds what shows the instance ref names in the workspace kitties
@@ -111,6 +116,9 @@ func (v *View) windowsOf(ctx context.Context, ref revier.TargetRef) (found shown
 		}
 		focused := slices.ContainsFunc(windows, func(w osWindow) bool { return w.IsFocused })
 		for i := range windows {
+			if found.left == nil && windows[i].WMName == ref.Title && instanceIn(windows[i]) == "" {
+				found.left, found.leftSocket = &windows[i], socket
+			}
 			for _, t := range windows[i].Tabs {
 				for _, win := range t.Windows {
 					if win.UserVars[viewInstanceVar] != ref.ID {
@@ -176,7 +184,9 @@ func (v *View) workspaces() []string {
 // Show draws the instance in the workspace kitty, starting that kitty when
 // none answers: an OS window for it where none shows it and open says it may,
 // a kitty tab for each of its tabs, and a kitty window for each panel, in the
-// runtime's order. A panel shown already is left as it is, so a window
+// runtime's order. Each kitty window starts in its panel's directory, so what
+// kitty itself opens beside it, as a split of the user's own key, starts there
+// too. A panel shown already is left as it is, so a window
 // closed by hand comes back over the live panels and starts nothing. A tab
 // of which no panel is shown opens last; a panel of a tab shown splits into
 // that tab.
@@ -192,7 +202,10 @@ func (v *View) workspaces() []string {
 // its panel's vars as user vars, as a window of the kitty runtime does: a
 // kitty watcher of the user's can read revier.PanelKindVar there.
 //
-// Two windows of one title make every later raise of the instance fail, so
+// Two windows of one title make every later raise of the instance fail. So an
+// OS window of that title that a tab of kitty's own keeps open, after every
+// window that attached a panel is gone, takes the instance's tabs after its
+// own and counts as opened. And
 // one Show runs at a time across revier's processes, under a lock in
 // revier's state directory, and lists the kitties once it holds it: two
 // presses at once open one window. A workspace kitty that does not answer
@@ -218,7 +231,10 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 		if !open {
 			return false, nil
 		}
-		if socket, err = v.kitty.workspaceKitty(ctx); err != nil {
+		if at.left != nil {
+			socket = at.leftSocket
+			anchor, _ = activeWindow(*at.left)
+		} else if socket, err = v.kitty.workspaceKitty(ctx); err != nil {
 			return false, err
 		}
 	}
@@ -257,6 +273,9 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 			if anchor != 0 && at.focused {
 				args = append(args, "--keep-focus")
 			}
+			if p.Dir != "" {
+				args = append(args, "--cwd", p.Dir)
+			}
 			attach, err := v.Runtime.AttachPanel(p.ID)
 			if err != nil {
 				return opened, err
@@ -267,8 +286,9 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 				return opened, err
 			}
 			if anchor == 0 {
-				anchor, opened = id, true
+				anchor = id
 			}
+			opened = at.window == nil
 			if in == 0 {
 				in = id
 			}
