@@ -6,6 +6,43 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.43.0
+
+- **Under hc, ctrl+shift+q takes the tab off the screen at once.** Before, the
+  tab stayed until its programs had ended, which took about a second, or five
+  in a link whose host did not answer. The programs still get about a second to
+  save. Until they have ended, the key closes no other tab of the project.
+- **Under hc, a tab can be split with a shell that belongs to the workspace:
+  `revier shell new --split`.** An agent you start in the split is listed and
+  saved with the session, and ctrl+shift+q closes the split with its tab. An
+  agent in a split that kitty opens itself is still not listed. To put the
+  command on ctrl+shift+enter, add the line from the hc page of the user guide
+  to `kitty.conf`.
+- **`revier panel close` closes one panel and ends its program.** The rest of
+  the tab stays. It asks nothing, also while an agent works. Under hc, kitty's
+  own close of a window still leaves the program running. The hc page has the
+  line that puts the command on ctrl+shift+w.
+- **Under hc, a kitty key that opens a split or a tab in the current directory,
+  such as `launch --cwd=current`, starts in the directory of the panel.**
+  Before, it started in your home directory.
+- **Under hc, a tab of kitty's own that is left in a workspace's window no
+  longer breaks the workspace.** Before, the next press opened a second window
+  of the same title, and every press after it failed. Now the workspace comes
+  back in the window that is there.
+- **The dialog after a shutdown or an unclean end no longer covers a pause that
+  runs.** A second pause started from there ended too early, and ctrl+c then
+  quit before the stop message was sent. The next raise of the popup shows the
+  dialog.
+- **A popup that fails to hide while a pause runs quits only once the pause has
+  ended.** Before, it quit at once, and the stop message could stay unsent.
+- **A popup raised again right after it was hidden keeps its list up to date.**
+  Before, the list could stand still until you left the popup and came back.
+- **The filter button stays in its place after "Add a project".** After a
+  resize or a look at the logs on that screen, a long query was cut and the
+  button was gone until the next resize.
+- **Esc from "Add a project" also clears its error.** Before, the error stayed
+  in the footer, in the place of the key help, until the next key press.
+
 ## v0.42.0
 
 - **Action required: delete `[[probe]]` and `[agent_state]` from
