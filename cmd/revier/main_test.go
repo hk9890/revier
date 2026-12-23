@@ -216,6 +216,7 @@ func TestAnEmptyPanelFlagFailsAtTheParse(t *testing.T) {
 		{"agent", "new", "--panel="},
 		{"shell", "new", "--panel", ""},
 		{"tab", "close", "--panel", ""},
+		{"panel", "close", "--panel", ""},
 	} {
 		err := run(io.Discard, args)
 		if err == nil || !strings.Contains(err.Error(), "flag --panel") {

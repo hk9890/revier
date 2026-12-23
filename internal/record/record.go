@@ -118,10 +118,11 @@ const (
 	// resumed. A request refused before the tab is tried, such as a directory
 	// that is not there, writes none.
 	KindAgentNew = "agent new"
-	// KindShellNew is a shell tab opened in a workspace, or one that failed to
-	// open, with project, target, the workspace's, and dir, the directory the
-	// caller asked for. A request refused before the tab is tried, such as one
-	// in a target that takes no tab, writes none.
+	// KindShellNew is a shell opened in a workspace, in a tab of its own or as
+	// a split, or one that failed to open, with project, target, the
+	// workspace's, and dir, the directory the caller asked for. A request
+	// refused before the shell is tried, such as one in a target that takes no
+	// tab, writes none.
 	KindShellNew = "shell new"
 	// KindAction is an action that ended, with project, action, its name, and
 	// machine, the linked host it ran on. One refused before it started
@@ -140,11 +141,11 @@ const (
 	// removed what it had cloned. A clone git was done with before the
 	// cancel is a KindClone.
 	KindCloneCancelled = "clone cancelled"
-	// KindClose is one step of a close - of everything, of a project or of an
-	// agent - whose host was asked to close it, with project, target, host, ref
-	// and panel. target is empty for an attached window and for an agent.
-	// panel is set when panels close and not the instance: the agent's, or one
-	// of the tab. err is the host's; an instance that stayed open after the
+	// KindClose is one step of a close - of everything, of a project, of an
+	// agent or of one panel - whose host was asked to close it, with project, target, host, ref
+	// and panel. target is empty for an attached window, for an agent and for one
+	// panel. panel is set when panels close and not the instance: the agent's,
+	// one of the tab, or the one that closed. err is the host's; an instance that stayed open after the
 	// close carries none. A step left open without a close writes none.
 	KindClose = "close"
 	// KindShutdown is the end of a close, of an agent or a project as well as

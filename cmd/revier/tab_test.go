@@ -14,17 +14,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// viewedDesktop is agentDesktop drawn by a view of its own, as kitty draws
-// hc: window 7 shows the declared agent, panel 2.
-func viewedDesktop(t *testing.T, status revier.Status) (*app, *hosttest.FakeRuntime) {
-	t.Helper()
-	a, rt := agentDesktop(t, status)
-	view := hosttest.NewView("kitty")
-	view.Keys = map[revier.PanelID]revier.PanelID{"7": "2"}
-	a.core.View = view
-	return a, rt
-}
-
 // The close key in the window of a working agent ends every terminal of its
 // tab, the declared shell beside it too, asks nothing and prints nothing:
 // a kitty key runs it, with no terminal to read it in.

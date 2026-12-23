@@ -14,11 +14,14 @@ import (
 const shellUsage = `revier shell - open a shell in a workspace
 
 usage:
-  revier shell new [-p <project>[:<target>] | --panel <id>] [--dir <path>]
+  revier shell new [-p <project>[:<target>]] [--dir <path>]
+  revier shell new --panel <id> [--split] [--dir <path>]
   revier shell exec -p <project> [--tag <tag>] [--dir <path>]
 
   --panel    the open workspace that holds this panel; kitty's
              @active-kitty-window-id is the window a key was pressed in
+  --split    open the shell as a split beside the panel, not as a tab; the
+             runtime must be hc: under kitty, kitty's own split is a panel
   --dir      start the shell here, not where the target's shell starts;
              with --panel, the default is the directory the runtime
              reports for that panel
@@ -30,7 +33,9 @@ one --dir is in, or without --dir the one this directory is in; a directory
 in no project is an error, which exits 3. For a project on another machine
 the tab is a shell there, and --dir, a path on this machine, is dropped. With
 --panel in a window that is no project's open workspace, it opens what
-[terminal] outside says: a plain shell tab beside the window, or nothing.
+[terminal] outside says: a plain shell tab beside the window, or nothing. With
+--split it opens nothing there and fails, so a key can fall back to the
+terminal's own split.
 
 exec becomes the project's shell in this terminal. It is what the shell panel
 of a link runs on the project's machine over ssh; --tag is that panel's name
@@ -52,19 +57,20 @@ func cmdShell(out io.Writer, args []string) error {
 	}
 }
 
-// cmdShellNew adds a shell tab to an open workspace. Like `revier agent new`
+// cmdShellNew adds a shell tab, or with --split a split, to an open workspace. Like `revier agent new`
 // it is what a kitty key runs, so it prints nothing on success.
 func cmdShellNew(out io.Writer, args []string) error {
 	fs := flag.NewFlagSet("shell new", flag.ContinueOnError)
 	project := projectFlag(fs)
 	panel := panelFlag(fs)
+	split := fs.Bool("split", false, "open a split beside the panel, not a tab")
 	dir := fs.String("dir", "", "the directory the shell starts in")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
 	}
-	if len(pos) != 0 || (*project != "" && *panel != "") {
-		return errors.New("usage: revier shell new [-p <project>[:<target>] | --panel <id>] [--dir <path>]")
+	if len(pos) != 0 || (*project != "" && *panel != "") || (*split && *panel == "") {
+		return errors.New("usage: revier shell new [-p <project>[:<target>] | --panel <id> [--split]] [--dir <path>]")
 	}
 	if *dir != "" {
 		if *dir, err = filepath.Abs(*dir); err != nil {
@@ -78,16 +84,16 @@ func cmdShellNew(out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	return a.newShell(ctx, *project, *panel, *dir)
+	return a.newShell(ctx, *project, *panel, *dir, *split)
 }
 
-// newShell opens the shell tab where the core places it.
-func (a *app) newShell(ctx context.Context, project, panel, dir string) error {
+// newShell opens the shell tab or split where the core places it.
+func (a *app) newShell(ctx context.Context, project, panel, dir string, split bool) error {
 	req, err := tabRequest(revier.PanelShell, project, panel, dir)
 	if err != nil {
 		return err
 	}
-	req.Outside = a.cfg.OutsideKey("")
+	req.Outside, req.Split = a.cfg.OutsideKey(""), split
 	_, err = a.core.PlaceTab(ctx, a.projects, req)
 	return err
 }

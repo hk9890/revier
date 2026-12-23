@@ -102,7 +102,8 @@ that ends holds its window, as the kitty runtime holds it: the window shows
 what the command left and how it ended, until the person dismisses it.
 The view's close of a window ends no program, but the terminal's key that
 closes a tab ends the tab's panels in the runtime, as it does under the
-kitty runtime (decisions/0229).
+kitty runtime (decisions/0229). A split and the close of one window go through
+the runtime too, by commands a person maps (decisions/0230).
 
 What a setup without the kitty runtime does not read:
 
@@ -215,9 +216,10 @@ policy:
   caller that stands for an agent the focused window does not name; the
   surface finds the agent on its own survey, so the press pays for none.
 
-Each process settles its own working directory before it starts anything, so
-no runtime sets a directory for what it launches. A directory set per
-adapter fixed only the adapters that set one.
+Each process settles its own working directory before it starts anything. A
+panel starts in the directory its spec names, and a view starts the window
+that shows it in the panel's directory, so what the terminal itself opens
+beside it starts there too.
 
 ## Adapter selection
 

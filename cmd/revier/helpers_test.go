@@ -454,3 +454,14 @@ func agentDesktop(t *testing.T, status revier.Status) (*app, *hosttest.FakeRunti
 	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{p}, stateRoot: t.TempDir(), core: c}, &state.State{})
 	return a, rt
 }
+
+// viewedDesktop is agentDesktop drawn by a view of its own, as kitty draws
+// hc: window 7 shows the declared agent, panel 2.
+func viewedDesktop(t *testing.T, status revier.Status) (*app, *hosttest.FakeRuntime) {
+	t.Helper()
+	a, rt := agentDesktop(t, status)
+	view := hosttest.NewView("kitty")
+	view.Keys = map[revier.PanelID]revier.PanelID{"7": "2"}
+	a.core.View = view
+	return a, rt
+}
