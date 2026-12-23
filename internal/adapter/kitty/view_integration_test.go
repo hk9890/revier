@@ -348,7 +348,7 @@ func TestOpenBesideIsAKittyTabBesideTheKeysWindow(t *testing.T) {
 
 // Hiding panels closes the windows that attach them in one command, and
 // nothing when no window shows them. It lists the key's own kitty alone, and
-// waits for a Show that runs.
+// closes nothing beside a Show that holds on to the lock.
 func TestHidePanelsClosesTheWindowsOfThePanelsAlone(t *testing.T) {
 	ref := revier.TargetRef{Host: "hc", ID: "core1/0a1b2c3d4e5f6a7b"}
 	for _, tc := range []struct {
@@ -376,10 +376,8 @@ func TestHidePanelsClosesTheWindowsOfThePanelsAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer fsutil.Unlock(lock)
-		ctx, cancel := context.WithTimeout(t.Context(), 60*time.Millisecond)
-		defer cancel()
-		if err := v.HidePanels(ctx, ref, []revier.PanelID{"t2"}); !errors.Is(err, context.DeadlineExceeded) || len(*ran) != 0 {
-			t.Errorf("HidePanels = %v, ran %q; want it to wait for the lock", err, *ran)
+		if err := v.HidePanels(t.Context(), ref, []revier.PanelID{"t2"}); !errors.Is(err, context.DeadlineExceeded) || len(*ran) != 0 {
+			t.Errorf("HidePanels = %v, ran %q; want it to give up the wait for the lock", err, *ran)
 		}
 	})
 }

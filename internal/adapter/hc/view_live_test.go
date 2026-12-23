@@ -175,11 +175,8 @@ func TestATabCloseEndsTheTerminalsOfItsTab(t *testing.T) {
 	}
 	view.Keys = map[revier.PanelID]revier.PanelID{"41": panels[1].ID}
 
-	tc, err := cr.FindTab(c, projects, "41")
+	tc, err := cr.TabClosePlan(c, projects, "41")
 	if err != nil {
-		t.Fatalf("FindTab: %v", err)
-	}
-	if tc, err = cr.TabClosePlan(c, tc); err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}
 	if len(tc.Plan) != 1 || !slices.Equal(tc.Plan[0].Panels, ids(panels[1:])) {
@@ -198,10 +195,7 @@ func TestATabCloseEndsTheTerminalsOfItsTab(t *testing.T) {
 
 	// The last tab's close ends the workspace on hc, and reads as closed.
 	view.Keys["42"] = panels[0].ID
-	if tc, err = cr.FindTab(c, projects, "42"); err != nil {
-		t.Fatalf("FindTab of the last tab: %v", err)
-	}
-	if tc, err = cr.TabClosePlan(c, tc); err != nil {
+	if tc, err = cr.TabClosePlan(c, projects, "42"); err != nil {
 		t.Fatalf("TabClosePlan of the last tab: %v", err)
 	}
 	if out, err = cr.Shutdown(c, tc.Plan, 5*time.Second, core.ShutdownOpts{Projects: projects, Force: true}); err != nil {

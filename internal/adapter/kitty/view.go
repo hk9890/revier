@@ -560,6 +560,11 @@ func (v *View) OpenBeside(ctx context.Context, panel revier.PanelID, spec revier
 	return err
 }
 
+// hideWait is how long HidePanels waits for a Show that runs. A Show can hold
+// the lock for as long as a kitty that hangs, and the programs of the tab end
+// only after the hide.
+const hideWait = 500 * time.Millisecond
+
 // HidePanels closes the kitty windows that attach the panels, in one command,
 // so the tab goes whole. It lists the kitty the key was pressed in alone, so
 // another that does not answer costs the press nothing. It takes Show's lock:
@@ -569,7 +574,9 @@ func (v *View) HidePanels(ctx context.Context, ref revier.TargetRef, panels []re
 	if socket == "" {
 		return nil
 	}
-	unlock, err := showLock(ctx)
+	locking, cancel := context.WithTimeout(ctx, hideWait)
+	defer cancel()
+	unlock, err := showLock(locking)
 	if err != nil {
 		return fmt.Errorf("kitty: hide panels of %s: %w", ref.ID, err)
 	}

@@ -100,14 +100,13 @@ func TestTabCloseHidesTheTabBeforeItsProgramsEnd(t *testing.T) {
 	})
 }
 
-// The tab is hidden before the survey of the close, which waits for a link's
-// host.
+// The tab is hidden before the close surveys.
 func TestTabCloseHidesTheTabBeforeItsSurvey(t *testing.T) {
 	a, rt := viewedDesktop(t, revier.StatusIdle)
 	view := a.core.View.(*hosttest.FakeView)
 	lists, hidden := 0, 0
 	rt.OnInstances = func() {
-		// The first listing finds the tab; the second is the survey's.
+		// The first listing finds the tab; the second is the close's.
 		if lists++; lists == 2 {
 			hidden = len(view.Hidden)
 		}

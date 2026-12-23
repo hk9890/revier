@@ -25,15 +25,6 @@ func viewedTabs(t *testing.T) (*core.Core, *hosttest.FakeRuntime, []core.Project
 	return c, rt, projects
 }
 
-// tabClosePlan finds the tab of panel and plans its close.
-func tabClosePlan(ctx context.Context, c *core.Core, projects []core.Project, panel revier.PanelID) (core.TabClose, error) {
-	tc, err := c.FindTab(ctx, projects, panel)
-	if err != nil {
-		return core.TabClose{}, err
-	}
-	return c.TabClosePlan(ctx, tc)
-}
-
 // The close key in a window of a declared tab closes every panel of the
 // tab, the declared shell and the working agent with it, as a terminal's
 // own close of a tab ends every program in it. An agent's close there takes
@@ -41,7 +32,7 @@ func tabClosePlan(ctx context.Context, c *core.Core, projects []core.Project, pa
 // the other tab stays.
 func TestATabCloseEndsEveryPanelOfTheTab(t *testing.T) {
 	c, rt, projects := viewedTabs(t)
-	tc, err := tabClosePlan(t.Context(), c, projects, "w2")
+	tc, err := c.TabClosePlan(t.Context(), projects, "w2")
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}
@@ -49,11 +40,12 @@ func TestATabCloseEndsEveryPanelOfTheTab(t *testing.T) {
 		t.Fatalf("project %q, plan %+v; want one step of revier", tc.Project.Name, tc.Plan)
 	}
 	step := tc.Plan[0]
-	if !step.Tab || step.Action != core.ClosePanel || !slices.Equal(step.Panels, []revier.PanelID{"1", "2"}) || !step.Busy() {
-		t.Fatalf("step = %+v, want the declared tab whole, its working agent in it", step)
+	if !step.Tab || step.Action != core.ClosePanel || !slices.Equal(step.Panels, []revier.PanelID{"1", "2"}) {
+		t.Fatalf("step = %+v, want the declared tab whole", step)
 	}
-	a := agentOn(t, tc.Report, "2")
-	if agentStep := c.ClosePlan(tc.Report, "revier", core.CloseRow{Agent: a.Ref, Panel: a.Panel}); !slices.Equal(agentStep[0].Panels, []revier.PanelID{"2"}) {
+	r := c.Survey(t.Context(), projects)
+	a := agentOn(t, r, "2")
+	if agentStep := c.ClosePlan(r, "revier", core.CloseRow{Agent: a.Ref, Panel: a.Panel}); !slices.Equal(agentStep[0].Panels, []revier.PanelID{"2"}) {
 		t.Errorf("the agent's close takes %v, want its panel alone", agentStep[0].Panels)
 	}
 
@@ -77,7 +69,7 @@ func TestATabCloseEndsEveryPanelOfTheTab(t *testing.T) {
 // the close means the tab, not the panels it held when the plan was drawn.
 func TestATabCloseTakesAPanelAddedSince(t *testing.T) {
 	c, rt, projects := viewedTabs(t)
-	tc, err := tabClosePlan(t.Context(), c, projects, "w3")
+	tc, err := c.TabClosePlan(t.Context(), projects, "w3")
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}
@@ -99,7 +91,7 @@ func TestATabCloseOutsideAWorkspaceClosesNothing(t *testing.T) {
 	rt.Add("htop", "kitty", revier.Panel{ID: "9", Kind: revier.PanelTool, Title: "htop"})
 	c.View.(*hosttest.FakeView).Keys["w9"] = "9"
 	for _, window := range []revier.PanelID{"w8", "w9"} {
-		if _, err := tabClosePlan(t.Context(), c, projects, window); !errors.Is(err, core.ErrNoWorkspace) {
+		if _, err := c.TabClosePlan(t.Context(), projects, window); !errors.Is(err, core.ErrNoWorkspace) {
 			t.Errorf("%s: err = %v, want ErrNoWorkspace", window, err)
 		}
 	}
@@ -123,7 +115,7 @@ func TestATabCloseOfTheLastTabEndsTheWorkspace(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: view, Probes: []revier.AgentProbe{probe}}
 	projects := []core.Project{prepared(t, agentProject())}
 
-	tc, err := tabClosePlan(t.Context(), c, projects, "w2")
+	tc, err := c.TabClosePlan(t.Context(), projects, "w2")
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}
@@ -142,100 +134,35 @@ func TestATabCloseOfTheLastTabEndsTheWorkspace(t *testing.T) {
 	}
 }
 
-// The close key in the workspace of a link whose host did not answer marks
-// the step as one whose agents could not be read. The close told to close
-// such a step closes the tab's panels here; without it the tab stays.
-func TestATabCloseOfALinkWhoseHostDidNotAnswer(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		unread bool
-		closed int
-		panels []revier.PanelID
-	}{
-		{"closed unread", true, 1, []revier.PanelID{"9", "10"}},
-		{"left unread", false, 0, nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			remote := hosttest.NewRemote("buildbox")
-			remote.Err = errors.New("buildbox: hostname does not resolve")
-			rt := hosttest.NewRuntime("rt")
-			ssh := []string{"ssh", "-t", "buildbox"}
-			rt.Add("far", "",
-				revier.Panel{ID: "9", Kind: revier.PanelTool, Command: ssh, Tab: "t1"},
-				revier.Panel{ID: "10", Kind: revier.PanelTool, Command: ssh, Tab: "t1"},
-				revier.Panel{ID: "11", Kind: revier.PanelShell, Title: "zsh", Tab: "t2"})
-			view := hosttest.NewView("kitty")
-			view.Keys = map[revier.PanelID]revier.PanelID{"w9": "9"}
-			c := &core.Core{Runtime: rt, View: view, Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
-			projects := []core.Project{linkProject(t)}
+// The close key in the workspace of a link closes the tab's panels here and
+// asks the link's host nothing, so a host that is slow or gone does not hold
+// it.
+func TestATabCloseOfALinkAsksNoHost(t *testing.T) {
+	remote := hosttest.NewRemote("buildbox")
+	rt := hosttest.NewRuntime("rt")
+	ssh := []string{"ssh", "-t", "buildbox"}
+	rt.Add("far", "",
+		revier.Panel{ID: "9", Kind: revier.PanelTool, Command: ssh, Tab: "t1"},
+		revier.Panel{ID: "10", Kind: revier.PanelTool, Command: ssh, Tab: "t1"},
+		revier.Panel{ID: "11", Kind: revier.PanelShell, Title: "zsh", Tab: "t2"})
+	view := hosttest.NewView("kitty")
+	view.Keys = map[revier.PanelID]revier.PanelID{"w9": "9"}
+	c := &core.Core{Runtime: rt, View: view, Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
+	projects := []core.Project{linkProject(t)}
 
-			plan, err := tabClosePlan(t.Context(), c, projects, "w9")
-			if err != nil {
-				t.Fatalf("TabClosePlan: %v", err)
-			}
-			if step := plan.Plan[0]; step.Unread == "" || step.Action != core.CloseUnread {
-				t.Fatalf("step = %+v, want it marked as one whose agents could not be read", step)
-			}
-			out, err := c.Shutdown(t.Context(), plan.Plan, 0, core.ShutdownOpts{Projects: projects, Force: true, CloseUnread: tc.unread})
-			if err != nil {
-				t.Fatalf("Shutdown: %v", err)
-			}
-			if closed, _, _ := out.Counts(); closed != tc.closed || !slices.Equal(rt.ClosedPanels, tc.panels) {
-				t.Errorf("closed %d, panels closed %v; want %d, %v", closed, rt.ClosedPanels, tc.closed, tc.panels)
-			}
-		})
-	}
-}
-
-// A tab gone between the key and the plan closes nothing: the plan's survey
-// finds no tab of the panel, and the key's fallback closes the terminal's
-// tab.
-func TestATabGoneBeforeThePlanClosesNothing(t *testing.T) {
-	c, rt, projects := viewedTabs(t)
-	listed, err := rt.Instances(t.Context())
+	tc, err := c.TabClosePlan(t.Context(), projects, "w9")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("TabClosePlan: %v", err)
 	}
-	ref := listed[0].Ref
-	lists := 0
-	rt.OnInstances = func() {
-		// The first listing is the one that finds the panel's workspace; the
-		// second is the plan's survey.
-		if lists++; lists == 2 {
-			rt.Remove(ref)
-		}
+	out, err := c.Shutdown(t.Context(), tc.Plan, 0, core.ShutdownOpts{Projects: projects, Force: true, CloseUnread: true})
+	if err != nil {
+		t.Fatalf("Shutdown: %v", err)
 	}
-	if _, err := tabClosePlan(t.Context(), c, projects, "w2"); !errors.Is(err, core.ErrNoPanel) {
-		t.Errorf("err = %v, want ErrNoPanel", err)
+	if closed, _, _ := out.Counts(); closed != 1 || !slices.Equal(rt.ClosedPanels, []revier.PanelID{"9", "10"}) {
+		t.Errorf("closed %d, panels closed %v; want the tab's two", closed, rt.ClosedPanels)
 	}
-	if len(rt.ClosedPanels) != 0 {
-		t.Errorf("panels closed = %v, want none", rt.ClosedPanels)
-	}
-}
-
-// A tab row closes nothing of an instance that does not hold its panel, is
-// not listed, or is no target of the project the row is of.
-func TestATabRowClosesOnlyATabOfItsProject(t *testing.T) {
-	c, rt, projects := viewedTabs(t)
-	other := rt.Add("session:other", "kitty", revier.Panel{ID: "7", Kind: revier.PanelShell, Title: "zsh", Tab: "t1"})
-	projects = append(projects, prepared(t, otherProject()))
-	r := c.Survey(t.Context(), projects)
-	i := slices.IndexFunc(r.Instances, func(in revier.Instance) bool { return in.Title == "session:revier" })
-	if i < 0 {
-		t.Fatalf("instances = %+v, want revier's workspace", r.Instances)
-	}
-	own := r.Instances[i].Ref
-	if plan := c.ClosePlan(r, "other", core.CloseRow{Tab: other, Panel: "7"}); len(plan) != 1 || !plan[0].Tab {
-		t.Fatalf("other's own tab: plan = %+v, want one tab step", plan)
-	}
-	for name, row := range map[string]core.CloseRow{
-		"another project's instance": {Tab: other, Panel: "7"},
-		"a panel it does not hold":   {Tab: own, Panel: "7"},
-		"an instance not listed":     {Tab: revier.TargetRef{Host: "rt", ID: "99"}, Panel: "1"},
-	} {
-		if plan := c.ClosePlan(r, "revier", row); plan != nil {
-			t.Errorf("%s: plan = %+v, want none", name, plan)
-		}
+	if len(remote.Asked) != 0 {
+		t.Errorf("host asked for %v, want nothing", remote.Asked)
 	}
 }
 
@@ -244,7 +171,7 @@ func TestATabRowClosesOnlyATabOfItsProject(t *testing.T) {
 // with it, and the other tab stays.
 func TestATabCloseWhosePanelEndedSinceClosesTheRest(t *testing.T) {
 	c, rt, projects := viewedTabs(t)
-	tc, err := tabClosePlan(t.Context(), c, projects, "w1")
+	tc, err := c.TabClosePlan(t.Context(), projects, "w1")
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}
@@ -262,25 +189,18 @@ func TestATabCloseWhosePanelEndedSinceClosesTheRest(t *testing.T) {
 }
 
 // The tab is hidden, and the view's own windows of it close, also where the
-// survey used up the command's time: each runs on a budget of its own, and the
-// view's own windows are read before the survey.
-func TestATabsRestClosesWhenTheSurveyUsedUpTheTime(t *testing.T) {
-	c, rt, projects := viewedTabs(t)
+// command's time is used up: each runs on a budget of its own.
+func TestATabGoesWhenTheTimeIsUsedUp(t *testing.T) {
+	c, _, projects := viewedTabs(t)
 	view := c.View.(*hosttest.FakeView)
 	view.Rest = map[revier.PanelID]string{"w2": "tab4"}
-	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
-	lists := 0
-	rt.OnInstances = func() {
-		// The second listing is the plan's survey.
-		if lists++; lists == 2 {
-			<-ctx.Done()
-		}
-	}
-	tc, err := tabClosePlan(ctx, c, projects, "w2")
+	tc, err := c.TabClosePlan(ctx, projects, "w2")
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
 	}
+	<-ctx.Done()
 	if c.HideTab(ctx, tc); !slices.Equal(view.Hidden, []revier.PanelID{"1", "2"}) {
 		t.Errorf("hidden = %v, want the tab's panels", view.Hidden)
 	}
