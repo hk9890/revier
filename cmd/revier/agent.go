@@ -76,7 +76,9 @@ agent by, which names an agent once the harness in the tab has started. The
 workspace's window, when it does not have the focus, still shows the new tab.
 With --panel in a window that is no project's open workspace, it opens what
 [terminal] outside says: a plain shell tab beside the window, the agent in
-the window's directory, or nothing.
+the window's directory, or nothing. An agent that cannot be focused is ended
+with its tab, and the command fails. With --panel, a window that cannot be
+raised is no failure: the agent is there, and the log says why.
 For a project on another machine the tab's agent runs there, and --dir, a path
 on this machine, is dropped.
 With --resume it opens no tab and fails when the agent cannot be started on

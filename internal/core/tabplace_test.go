@@ -12,6 +12,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -390,5 +391,85 @@ func TestPlaceTabRefusesToResumeInAnotherDirectory(t *testing.T) {
 				t.Errorf("err = %v with %d tabs, want %q and no tab", err, len(rt.Tabs), c.want)
 			}
 		})
+	}
+}
+
+// keyedTabs is each tab and split a terminal key asks for in panel 1.
+var keyedTabs = map[string]core.TabRequest{
+	"shell tab":   {Kind: revier.PanelShell, Panel: "1"},
+	"shell split": {Kind: revier.PanelShell, Panel: "1", Split: true},
+	"agent tab":   {Kind: revier.PanelAgent, Panel: "1"},
+}
+
+// A tab or split that cannot be focused can be one no window shows. It is ended
+// whole and the key fails, so its fallback opens the one the person sees. What
+// was there before stays.
+func TestPlaceTabEndsWhatItCannotFocus(t *testing.T) {
+	for what, req := range keyedTabs {
+		t.Run(what, func(t *testing.T) {
+			demo := placeProject(t, "demo")
+			rt := hosttest.NewRuntime("hc")
+			rt.Add("demo", "", revier.Panel{ID: "1", Kind: revier.PanelShell, Tab: "t1"})
+			rt.FocusPanelErr = errRuntimeGone
+			c := &core.Core{Runtime: rt, View: rt}
+			if _, err := c.PlaceTab(t.Context(), []core.Project{demo}, req); !errors.Is(err, errRuntimeGone) {
+				t.Errorf("err = %v, want the focus failure", err)
+			}
+			if opened := len(rt.Tabs) + len(rt.Splits); opened != 1 {
+				t.Errorf("%d opened, want one", opened)
+			}
+			instances, err := rt.Instances(t.Context())
+			if err != nil || len(instances) != 1 || len(instances[0].Panels) != 1 || instances[0].Panels[0].ID != "1" {
+				t.Errorf("instances = %+v, %v; want panel 1 alone", instances, err)
+			}
+		})
+	}
+}
+
+// A tab or split whose window cannot be raised is there, so a key passes and
+// its fallback opens no second one. The log has the failure. Without a panel
+// the caller gets it.
+func TestPlaceTabAtAPanelPassesWhenOnlyTheRaiseFails(t *testing.T) {
+	for what, req := range keyedTabs {
+		t.Run(what, func(t *testing.T) {
+			logged := testenv.CaptureLog(t)
+			demo := placeProject(t, "demo")
+			rt := hosttest.NewRuntime("kitty")
+			rt.SetCapabilities(revier.Capabilities{OSWindows: true})
+			rt.Add("demo", "kitty", revier.Panel{ID: "1", Kind: revier.PanelShell, Tab: "t1"})
+			wm := hosttest.New("wm")
+			wm.AddInstance(revier.Instance{Title: "demo", Class: "kitty", PID: 1001})
+			wm.FocusErr = errRuntimeGone
+			c := &core.Core{Runtime: rt, View: rt, Window: wm}
+
+			placeTab(t, c, []core.Project{demo}, req)
+			if opened := len(rt.Tabs) + len(rt.Splits); opened != 1 || len(rt.ClosedPanels) != 0 {
+				t.Errorf("%d opened, closed %v; want one that stays", opened, rt.ClosedPanels)
+			}
+			if !strings.Contains(logged.String(), errRuntimeGone.Error()) {
+				t.Errorf("log = %s, want the failure in it", logged)
+			}
+			if req.Split {
+				return
+			}
+			req.Panel, req.Project = "", "demo"
+			if _, err := c.PlaceTab(t.Context(), []core.Project{demo}, req); !errors.Is(err, errRuntimeGone) {
+				t.Errorf("without a panel: err = %v, want the failure", err)
+			}
+		})
+	}
+}
+
+// A tab that never opened fails at a panel too, so the key's fallback runs.
+func TestPlaceTabAtAPanelFailsWhenNothingOpened(t *testing.T) {
+	demo := placeProject(t, "demo")
+	rt := hosttest.NewRuntime("kitty")
+	rt.Add("demo", "", revier.Panel{ID: "1", Kind: revier.PanelShell, Tab: "t1"})
+	rt.OpenTabErr = errRuntimeGone
+	c := &core.Core{Runtime: rt, View: rt}
+	for _, kind := range []revier.PanelKind{revier.PanelShell, revier.PanelAgent} {
+		if _, err := c.PlaceTab(t.Context(), []core.Project{demo}, core.TabRequest{Kind: kind, Panel: "1"}); !errors.Is(err, errRuntimeGone) {
+			t.Errorf("%s: err = %v, want the failure", kind, err)
+		}
 	}
 }

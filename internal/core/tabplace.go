@@ -66,6 +66,10 @@ type PlacedTab struct {
 // no Dir, a shell tab's directory is the panel's own, and
 // an agent tab's is the project's. Outside a workspace, with outside =
 // "agent", an agent tab starts in the panel's directory.
+// A tab or split that cannot be focused is ended, and the failure returned, so a
+// key's fallback opens the terminal's own in its place. With a Panel, a failed
+// raise of the window around it is logged and not returned: the fallback would
+// open a second one beside it.
 // A workspace's agent tab skips the panel's directory: Claude Code takes the
 // directory it starts in as its project, and then enters no other worktree.
 func (c *Core) PlaceTab(ctx context.Context, projects []Project, req TabRequest) (PlacedTab, error) {
@@ -150,7 +154,8 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 	// for an agent tab. Both carry project, target, ref and dir; a shell also
 	// carries split, and an agent tab agent, session and outcome. A --panel directory outside the
 	// project logs op at Warn with err, project and dir, and the tab opens
-	// in the project. A directory resumeDir refuses writes no op line.
+	// in the project. An err with a Panel and a tab that stays is a raise that
+	// failed. A directory resumeDir refuses writes no op line.
 	op := "shell new"
 	if req.Kind == revier.PanelAgent {
 		op = "agent new"
@@ -174,8 +179,11 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 	}
 	start := time.Now()
 	if req.Kind != revier.PanelAgent {
-		err := c.newShell(ctx, w, dir, req.Split)
+		panel, err := c.newShell(ctx, w, dir, req.Split)
 		logging.Op(op, start, err, "project", w.Project.Name, "target", w.Target, "ref", w.Ref, "dir", dir, "split", req.Split)
+		if req.Panel != "" && panel != "" {
+			return PlacedTab{}, nil
+		}
 		return PlacedTab{}, err
 	}
 	r := req.Resume
@@ -192,6 +200,9 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 		placed.Outcome, err = c.NewAgent(ctx, w, r)
 	}
 	logging.Op(op, start, err, "project", w.Project.Name, "target", w.Target, "ref", w.Ref, "agent", r.Agent, "session", r.Session, "dir", dir, "outcome", placed.Outcome.String())
+	if req.Panel != "" && placed.Outcome != AgentNotAdded {
+		return placed, nil
+	}
 	return placed, err
 }
 
@@ -264,7 +275,7 @@ func (c *Core) tabOutside(ctx context.Context, w Workspace, req TabRequest) erro
 		if ended(ctx, c.Runtime, w.Ref, opened, tab.Panels) {
 			return fmt.Errorf("%s: %s: %w", c.Runtime.Name(), what, panelstart.ExitedAtOnce(spec))
 		}
-		return fmt.Errorf("%s: focus the %s: %w", c.Runtime.Name(), what, err)
+		return errors.Join(fmt.Errorf("%s: focus the %s: %w", c.Runtime.Name(), what, err), c.endOpened(ctx, w.Ref, opened, tab))
 	}
 	return nil
 }

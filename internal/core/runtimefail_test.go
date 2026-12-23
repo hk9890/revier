@@ -18,8 +18,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-var errRuntimeGone = errors.New("the runtime went away")
-
 // The text arrived and the Enter did not. The error says so, because a caller
 // that prompts again types the text a second time.
 func TestAPromptWhoseEnterIsLostSaysTheTextSitsUnsent(t *testing.T) {
@@ -228,9 +226,9 @@ func TestARestoreTellsTheTabFailureWithTheFocusFailureAfterIt(t *testing.T) {
 	}
 }
 
-// The tab runs although it could not be shown. The outcome says the agent was
-// added, so the caller does not open it a second time.
-func TestANewAgentThatCannotBeFocusedIsStillAdded(t *testing.T) {
+// An agent that cannot be focused is ended with its tab. The outcome says it
+// was not added, so a caller that opens it again has one.
+func TestANewAgentThatCannotBeFocusedIsEnded(t *testing.T) {
 	c, rt, p, _ := openWorkspace(t)
 	rt.FocusPanelErr = errRuntimeGone
 
@@ -238,15 +236,36 @@ func TestANewAgentThatCannotBeFocusedIsStillAdded(t *testing.T) {
 	if !errors.Is(err, errRuntimeGone) {
 		t.Fatalf("err = %v, want the focus failure", err)
 	}
-	if outcome == core.AgentNotAdded || len(rt.Tabs) != 1 {
-		t.Errorf("outcome = %v, tabs = %d; want the one tab that opened reported as added", outcome, len(rt.Tabs))
+	if outcome != core.AgentNotAdded || len(rt.Tabs) != 1 || len(rt.ClosedPanels) != 2 {
+		t.Errorf("outcome = %v, tabs = %d, closed = %v; want the agent and its shell ended, and not added", outcome, len(rt.Tabs), rt.ClosedPanels)
 	}
 }
 
-// The agent's command exited before the focus, but the tab's shell still
-// runs: the tab opened, so the agent counts as added and the focus failure
-// stands.
-func TestANewAgentWhoseCommandEndedBesideItsShellIsStillAdded(t *testing.T) {
+// unlistedAtFocus is a runtime that cannot list from the focus on.
+type unlistedAtFocus struct{ *hosttest.FakeRuntime }
+
+func (u unlistedAtFocus) FocusPanel(context.Context, revier.TargetRef, revier.PanelID) error {
+	u.SetInstancesErr(errRuntimeGone)
+	return errPaneGone
+}
+
+// Without a listing the panels beside the agent are unknown, and the agent is
+// ended all the same.
+func TestANewAgentThatCannotBeFocusedIsEndedWithoutAListing(t *testing.T) {
+	c, rt, p, _ := openWorkspace(t)
+	c.Runtime, c.View = unlistedAtFocus{rt}, unlistedAtFocus{rt}
+
+	if _, err := newAgent(t, c, p, "home", core.Resume{}); !errors.Is(err, errPaneGone) || !errors.Is(err, errRuntimeGone) {
+		t.Fatalf("err = %v, want the focus and the listing failure", err)
+	}
+	if len(rt.Tabs) != 1 || !slices.Equal(rt.ClosedPanels, []revier.PanelID{rt.Tabs[0].Panel}) {
+		t.Errorf("closed %v of tabs %+v; want the agent's panel", rt.ClosedPanels, rt.Tabs)
+	}
+}
+
+// The agent's command exited before the focus: no agent runs, so it was not
+// added, and the focus failure stands.
+func TestANewAgentWhoseCommandEndedBesideItsShellIsNotAdded(t *testing.T) {
 	c, rt, p, _ := openWorkspace(t)
 	c.Runtime = endingTab{rt}
 	c.View = endingTab{rt}
@@ -255,8 +274,8 @@ func TestANewAgentWhoseCommandEndedBesideItsShellIsStillAdded(t *testing.T) {
 	if !errors.Is(err, errPaneGone) {
 		t.Fatalf("err = %v, want the focus failure", err)
 	}
-	if outcome == core.AgentNotAdded {
-		t.Error("outcome = not added, want the tab whose shell runs reported as added")
+	if outcome != core.AgentNotAdded {
+		t.Errorf("outcome = %v, want the ended agent not added", outcome)
 	}
 }
 
@@ -436,9 +455,10 @@ func TestAPlainTabWhoseShellEndedBeforeItsFocusSaysItExited(t *testing.T) {
 	}
 }
 
-// A plain tab whose shell still runs when its focus fails opened: the focus
-// failure stands, and the shell is not called exited.
-func TestAPlainTabWhoseFocusFailsWhileItsShellRunsReportsTheFocus(t *testing.T) {
+// A plain tab that cannot be focused is ended while its shell runs, so the key's
+// fallback opens the one tab. The error is the focus failure, and the shell is
+// not called exited.
+func TestAPlainTabWhoseFocusFailsWhileItsShellRunsIsEnded(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("a kitty window of no project", "", revier.Panel{ID: "9"})
 	rt.FocusPanelErr = errRuntimeGone
@@ -447,6 +467,9 @@ func TestAPlainTabWhoseFocusFailsWhileItsShellRunsReportsTheFocus(t *testing.T) 
 	_, err := c.PlaceTab(context.Background(), nil, core.TabRequest{Kind: revier.PanelShell, Panel: "9", Outside: core.OutsideKey{Outside: core.OutsideTab}})
 	if !errors.Is(err, errRuntimeGone) || !strings.Contains(err.Error(), "focus the plain tab") {
 		t.Fatalf("PlaceTab = %v, want the focus failure of the plain tab", err)
+	}
+	if len(rt.Tabs) != 1 || !slices.Equal(rt.ClosedPanels, []revier.PanelID{rt.Tabs[0].Panel}) {
+		t.Errorf("tabs %+v, closed %v; want the tab ended", rt.Tabs, rt.ClosedPanels)
 	}
 }
 
