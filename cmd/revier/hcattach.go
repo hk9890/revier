@@ -10,9 +10,9 @@ import (
 )
 
 // cmdHcAttach is what a kitty window over hc runs: hc's attach of one
-// terminal, titled first, and held once its program ends. The window sets
-// the core's socket as HC_SOCKET and names hc by its path. It has no
-// deadline: the attach lasts as long as the window.
+// terminal, titled first, run again after a restart of the core, and held once
+// the terminal's program ends. The window sets the core's socket as HC_SOCKET
+// and names hc by its path. It has no deadline: it lasts as long as the window.
 func cmdHcAttach(args []string) error {
 	if len(args) != 2 {
 		return fmt.Errorf("usage: revier %s <hc> <terminal>", hc.AttachCmd)

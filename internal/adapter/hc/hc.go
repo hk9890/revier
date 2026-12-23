@@ -53,8 +53,9 @@ var ownLabels = []string{instanceLabel, nameLabel, tabLabel, tabPlaceLabel, pane
 type Host struct {
 	Socket string
 	// Revier is the revier binary a view's window runs to attach a terminal,
-	// title the window, and hold it once its program ends. With none, the
-	// window runs hc's attach alone, and ends with its program.
+	// title the window, attach again after a restart of the core, and hold
+	// the window once its program ends. With none, the window runs hc's attach
+	// alone, and ends with its program or with the core.
 	Revier string
 
 	// procRoot replaces /proc in tests.
