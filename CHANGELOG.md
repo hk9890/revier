@@ -13,9 +13,9 @@ Each section is also the text of its release on the
   front, kitty opened one of its own beside it. Under hc, an agent started in
   that second one was in no list and not saved with the session.
 - **A new tab or split that cannot be shown no longer runs on unseen.** When
-  kitty could not draw it or give it the focus, its programs kept running with
-  no window. Now revier ends them, and the key opens a plain kitty tab or split
-  in its place.
+  kitty could not draw it, its programs kept running with no window. Now revier
+  ends a tab or split that it cannot give the focus, and the key opens a plain
+  kitty tab or split in its place.
 
 ## v0.43.0
 
