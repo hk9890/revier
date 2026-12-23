@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -45,6 +46,25 @@ func (c *Core) TabClosePlan(ctx context.Context, projects []Project, panel revie
 		return TabClose{}, fmt.Errorf("%w %s", ErrNoPanel, panel)
 	}
 	return tc, nil
+}
+
+// HideTab closes the view's windows of the tab's panels, so the tab leaves the
+// screen at the press and not when its last program has ended. The caller
+// ends the programs next. It has a budget of its own, as CloseTabRest has. A
+// view that fails leaves the windows to go with their programs.
+func (c *Core) HideTab(ctx context.Context, tc TabClose) {
+	hider, ok := c.View.(revier.PanelHider)
+	if !ok {
+		return
+	}
+	hiding, stop := phaseContext(ctx, CloseListBudget)
+	defer stop()
+	step := tc.Plan[0]
+	if err := hider.HidePanels(hiding, step.Ref, step.closes()); err != nil {
+		// Logs "tab hide" at Warn with project, ref, panel and err when the view
+		// could not close the tab's windows. The close of the tab goes on.
+		slog.Warn("tab hide", "project", tc.Project.Name, "ref", step.Ref, "panel", step.Panel, "err", err)
+	}
 }
 
 // CloseTabRest closes what the view itself still holds of a tab whose plan is

@@ -11,6 +11,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -70,6 +71,36 @@ func TestTabCloseClosesTheViewsOwnWindowsOfTheTab(t *testing.T) {
 	}
 }
 
+// The tab leaves the screen before its programs end: a terminal that does not
+// end has its window closed all the same. A view that cannot close the windows
+// does not keep the programs from ending.
+func TestTabCloseHidesTheTabBeforeItsProgramsEnd(t *testing.T) {
+	t.Run("a terminal still open", func(t *testing.T) {
+		a, rt := viewedDesktop(t, revier.StatusIdle)
+		rt.CloseErr = errors.New("terminal.kill refused")
+		if _, err := a.closeTab(t.Context(), "7"); err == nil {
+			t.Fatal("closeTab passed, want the runtime's refusal")
+		}
+		if hidden := a.core.View.(*hosttest.FakeView).Hidden; !slices.Equal(hidden, []revier.PanelID{"1", "2"}) {
+			t.Errorf("hidden = %v, want the tab's panels", hidden)
+		}
+	})
+	t.Run("the view fails", func(t *testing.T) {
+		a, rt := viewedDesktop(t, revier.StatusIdle)
+		a.core.View.(*hosttest.FakeView).HideErr = errors.New("kitty does not answer")
+		logged := testenv.CaptureLog(t)
+		if _, err := a.closeTab(t.Context(), "7"); err != nil {
+			t.Fatalf("closeTab: %v", err)
+		}
+		if !slices.Equal(rt.ClosedPanels, []revier.PanelID{"1", "2"}) {
+			t.Errorf("panels closed = %v, want the tab's", rt.ClosedPanels)
+		}
+		if !strings.Contains(logged.String(), `"msg":"tab hide"`) {
+			t.Errorf("log = %s, want the view's failure", logged)
+		}
+	})
+}
+
 // A window no workspace holds closes nothing and fails, so the key's
 // fallback closes kitty's tab.
 func TestTabCloseOfAWindowNoWorkspaceHoldsFails(t *testing.T) {
@@ -96,8 +127,7 @@ func TestTabCloseNeedsAPanel(t *testing.T) {
 	}
 }
 
-// A tab the runtime does not close fails and names the panel, so the key
-// falls back to kitty's own close of the tab.
+// A tab the runtime does not close fails and names the panel.
 func TestTabCloseThatLeavesAPanelOpenFails(t *testing.T) {
 	a, rt := viewedDesktop(t, revier.StatusIdle)
 	rt.CloseErr = errors.New("terminal.close refused")

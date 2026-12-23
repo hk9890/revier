@@ -43,6 +43,7 @@ func TestTheKittyViewOverAnotherRuntimeIsAViewAlone(t *testing.T) {
 		"PanelFinder":   is[revier.PanelFinder](view),
 		"BesideOpener":  is[revier.BesideOpener](view),
 		"TabRestCloser": is[revier.TabRestCloser](view),
+		"PanelHider":    is[revier.PanelHider](view),
 		"RecordKeeper":  is[revier.RecordKeeper](view),
 	} {
 		if !ok {

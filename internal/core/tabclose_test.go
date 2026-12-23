@@ -252,9 +252,9 @@ func TestATabCloseWhosePanelEndedSinceClosesTheRest(t *testing.T) {
 	}
 }
 
-// The view's own windows of the tab close also where the survey used up the
-// command's time: they are read before it, and closed on a budget of their
-// own.
+// The tab is hidden, and the view's own windows of it close, also where the
+// survey used up the command's time: each runs on a budget of its own, and the
+// view's own windows are read before the survey.
 func TestATabsRestClosesWhenTheSurveyUsedUpTheTime(t *testing.T) {
 	c, rt, projects := viewedTabs(t)
 	view := c.View.(*hosttest.FakeView)
@@ -271,6 +271,9 @@ func TestATabsRestClosesWhenTheSurveyUsedUpTheTime(t *testing.T) {
 	tc, err := c.TabClosePlan(ctx, projects, "w2")
 	if err != nil {
 		t.Fatalf("TabClosePlan: %v", err)
+	}
+	if c.HideTab(ctx, tc); !slices.Equal(view.Hidden, []revier.PanelID{"1", "2"}) {
+		t.Errorf("hidden = %v, want the tab's panels", view.Hidden)
 	}
 	if err := c.CloseTabRest(ctx, tc); err != nil || !slices.Equal(view.RestClosed, []string{"tab4"}) {
 		t.Errorf("CloseTabRest = %v, closed %q; want tab4 closed", err, view.RestClosed)

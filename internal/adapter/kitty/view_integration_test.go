@@ -345,6 +345,31 @@ func TestOpenBesideIsAKittyTabBesideTheKeysWindow(t *testing.T) {
 	}
 }
 
+// Hiding panels closes the windows that attach them in one command, and
+// nothing when no window shows them.
+func TestHidePanelsClosesTheWindowsOfThePanelsAlone(t *testing.T) {
+	ref := revier.TargetRef{Host: "hc", ID: "core1/0a1b2c3d4e5f6a7b"}
+	for _, tc := range []struct {
+		name   string
+		panels []revier.PanelID
+		want   []string
+	}{
+		{"a tab of two", []revier.PanelID{"t2", "t3"}, []string{"ls", "close-window --match id:3 or id:4"}},
+		{"shown by no window", []revier.PanelID{"t99"}, []string{"ls"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v, ran := restOn(t, recorded(t))
+			v.Kitty().SetSockets(func() []string { return []string{workspace} })
+			if err := v.HidePanels(t.Context(), ref, tc.panels); err != nil {
+				t.Fatalf("HidePanels: %v", err)
+			}
+			if !slices.Equal(*ran, tc.want) {
+				t.Errorf("ran %q, want %q", *ran, tc.want)
+			}
+		})
+	}
+}
+
 // ownSplit is the fixture with window 4 a split of kitty's own beside window
 // 3, which shows t2.
 func ownSplit(raw string) string {

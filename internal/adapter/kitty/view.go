@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/hk9890/revier/internal/fsutil"
@@ -556,6 +557,23 @@ func (v *View) OpenBeside(ctx context.Context, panel revier.PanelID, spec revier
 		args = append(args, "--cwd", dir)
 	}
 	_, err := v.kitty.launch(ctx, socket, append(args, spec.Command...)...)
+	return err
+}
+
+// HidePanels closes the kitty windows that attach the panels, in one command,
+// so the tab goes whole.
+func (v *View) HidePanels(ctx context.Context, ref revier.TargetRef, panels []revier.PanelID) error {
+	at, err := v.windowsOf(ctx, ref)
+	var match []string
+	for _, p := range panels {
+		if win, ok := at.panels[p]; ok {
+			match = append(match, "id:"+strconv.Itoa(win))
+		}
+	}
+	if len(match) == 0 {
+		return err
+	}
+	_, err = v.kitty.kitten(ctx, at.socket, "close-window", "--match", strings.Join(match, " or "))
 	return err
 }
 

@@ -1,6 +1,7 @@
 package hosttest
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -43,6 +44,10 @@ type FakeView struct {
 	Rest map[revier.PanelID]string
 	// RestClosed is the tab of each CloseTabRest, in order.
 	RestClosed []string
+
+	// Hidden is every panel HidePanels hid, in order, and HideErr fails it.
+	Hidden  []revier.PanelID
+	HideErr error
 
 	// LastFocusedErr fails LastFocusedInstance.
 	LastFocusedErr error
@@ -278,6 +283,18 @@ func (v *FakeView) CloseTabRest(ctx context.Context, tab string) error {
 		return err
 	}
 	v.RestClosed = append(v.RestClosed, tab)
+	return nil
+}
+
+// HidePanels records the panels, or fails with HideErr or on a context that
+// ended.
+func (v *FakeView) HidePanels(ctx context.Context, _ revier.TargetRef, panels []revier.PanelID) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if err := cmp.Or(v.HideErr, ctx.Err()); err != nil {
+		return err
+	}
+	v.Hidden = append(v.Hidden, panels...)
 	return nil
 }
 
