@@ -241,6 +241,28 @@ func TestANewAgentThatCannotBeFocusedIsEnded(t *testing.T) {
 	}
 }
 
+// unlistedAtFocus is a runtime that cannot list from the focus on.
+type unlistedAtFocus struct{ *hosttest.FakeRuntime }
+
+func (u unlistedAtFocus) FocusPanel(context.Context, revier.TargetRef, revier.PanelID) error {
+	u.SetInstancesErr(errRuntimeGone)
+	return errPaneGone
+}
+
+// Without a listing the panels beside the agent are unknown, and the agent is
+// ended all the same.
+func TestANewAgentThatCannotBeFocusedIsEndedWithoutAListing(t *testing.T) {
+	c, rt, p, _ := openWorkspace(t)
+	c.Runtime, c.View = unlistedAtFocus{rt}, unlistedAtFocus{rt}
+
+	if _, err := newAgent(t, c, p, "home", core.Resume{}); !errors.Is(err, errPaneGone) || !errors.Is(err, errRuntimeGone) {
+		t.Fatalf("err = %v, want the focus and the listing failure", err)
+	}
+	if len(rt.Tabs) != 1 || !slices.Equal(rt.ClosedPanels, []revier.PanelID{rt.Tabs[0].Panel}) {
+		t.Errorf("closed %v of tabs %+v; want the agent's panel", rt.ClosedPanels, rt.Tabs)
+	}
+}
+
 // The agent's command exited before the focus: no agent runs, so it was not
 // added, and the focus failure stands.
 func TestANewAgentWhoseCommandEndedBesideItsShellIsNotAdded(t *testing.T) {

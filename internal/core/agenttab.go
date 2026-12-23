@@ -774,21 +774,22 @@ func (c *Core) openPanels(ctx context.Context, w Workspace, t tabRuntime, tab re
 
 // endOpened ends the panels of tab, just opened in the instance with panel its
 // first. A split is a tab of one panel here: the rest of the tab it is in
-// stays. It has a budget of its own: the end of ctx may be what failed the
+// stays. A runtime that cannot list still ends the first panel, the agent of an
+// agent tab. It has a budget of its own: the end of ctx may be what failed the
 // focus.
 func (c *Core) endOpened(ctx context.Context, ref revier.TargetRef, panel revier.PanelID, tab revier.Realization) error {
-	closing, stop := phaseContext(ctx, CloseListBudget)
+	closing, stop := phaseContext(ctx, CloseBudget)
 	defer stop()
 	panels := []revier.PanelID{panel}
+	var failed error
 	if len(tab.PanelSpecs()) > 1 {
 		instances, err := c.Runtime.Instances(closing)
 		if err != nil {
-			return fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
+			failed = fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
 		}
 		inst, _ := instanceIn(instances, ref)
 		panels = tabAt(inst, panel)
 	}
-	var failed error
 	for _, p := range panels {
 		if err := c.Runtime.ClosePanel(closing, ref, p); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("%s: end panel %s: %w", c.Runtime.Name(), p, err))
