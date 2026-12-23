@@ -208,3 +208,57 @@ func TestATabCloseEndsTheTerminalsOfItsTab(t *testing.T) {
 		t.Errorf("after the last tab = %+v, %v; want no terminal", got, err)
 	}
 }
+
+// A split asked for in the agent's window is a terminal of hc's in that tab,
+// in the panel's directory, and the view draws it there. Closed as a panel, it
+// ends alone; else it ends with its tab.
+func TestAShellSplitIsATerminalOfTheTab(t *testing.T) {
+	h, c := world(t), ctx(t)
+	view := hosttest.NewView("kitty")
+	cr := &core.Core{Runtime: h, View: view}
+	p := workspace(t)
+	projects := []core.Project{p}
+
+	res, err := press(c, cr, p, "home")
+	if err != nil {
+		t.Fatalf("press home: %v", err)
+	}
+	before := listing(t, h, res.Ref)
+	view.Keys = map[revier.PanelID]revier.PanelID{"41": before[1].ID}
+	split := func() revier.Panel {
+		t.Helper()
+		if _, err := cr.PlaceTab(c, projects, core.TabRequest{Kind: revier.PanelShell, Panel: "41", Split: true}); err != nil {
+			t.Fatalf("PlaceTab: %v", err)
+		}
+		panels := listing(t, h, res.Ref)
+		return panels[len(panels)-1]
+	}
+
+	first := split()
+	if first.Tab != before[1].Tab || first.Dir != p.Path || first.Vars[core.PanelTargetVar] != "agent" || first.Vars[revier.PanelKindVar] != "" {
+		t.Errorf("split = %+v, want a shell of the agent tab in %s", first, p.Path)
+	}
+	if shown, _ := view.Showing(res.Ref); !slices.Contains(shown, first.ID) {
+		t.Errorf("view shows %v, want the split %s", shown, first.ID)
+	}
+	view.Keys["42"] = first.ID
+	if _, err := cr.ClosePanel(c, projects, "42"); err != nil {
+		t.Fatalf("ClosePanel: %v", err)
+	}
+	if got := ids(listing(t, h, res.Ref)); !slices.Equal(got, ids(before)) {
+		t.Errorf("terminals after the close = %v, want %v", got, ids(before))
+	}
+
+	second := split()
+	view.Keys["43"] = second.ID
+	tc, err := cr.TabClosePlan(c, projects, "43")
+	if err != nil {
+		t.Fatalf("TabClosePlan: %v", err)
+	}
+	if _, err := cr.Shutdown(c, tc.Plan, 5*time.Second, core.ShutdownOpts{Projects: projects, Force: true}); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if got := ids(listing(t, h, res.Ref)); !slices.Equal(got, ids(before[:1])) {
+		t.Errorf("terminals after the close of the split's tab = %v, want the other tab's %v", got, ids(before[:1]))
+	}
+}

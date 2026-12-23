@@ -27,7 +27,7 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// The labels Open and OpenTab give each terminal of an instance: the
+// The labels Open, OpenTab and SplitPanel give each terminal of an instance: the
 // instance's id, the realization's name, the tab's token, the tab's place
 // among the tabs, the terminal's place among the panels of its tab, and the
 // panel's title when it has one. The token is the tab's own, so two tabs of

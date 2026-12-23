@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -787,4 +788,36 @@ func agentOn(t *testing.T, r core.Report, panel revier.PanelID) revier.AgentView
 	}
 	t.Fatalf("no agent in panel %s: %+v", panel, r.Views[0].Agents)
 	return revier.AgentView{}
+}
+
+// mkdir is a new directory at path.
+func mkdir(t *testing.T, path string) string {
+	t.Helper()
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// placeTab runs PlaceTab and fails the test on an error.
+func placeTab(t *testing.T, c *core.Core, projects []core.Project, req core.TabRequest) core.PlacedTab {
+	t.Helper()
+	placed, err := c.PlaceTab(t.Context(), projects, req)
+	if err != nil {
+		t.Fatalf("PlaceTab(%+v): %v", req, err)
+	}
+	return placed
+}
+
+// viewedTabs is addedTab's workspace drawn by a view of its own, as kitty
+// draws hc, with its agents working: window w1 shows panel 1, w2 panel 2,
+// and w3 panel 3.
+func viewedTabs(t *testing.T) (*core.Core, *hosttest.FakeRuntime, []core.Project) {
+	t.Helper()
+	c, rt, projects := addedTab(t)
+	c.Probes[0].(*hosttest.FakeProbe).State.Status = revier.StatusWorking
+	view := hosttest.NewView("kitty")
+	view.Keys = map[revier.PanelID]revier.PanelID{"w1": "1", "w2": "2", "w3": "3"}
+	c.View = view
+	return c, rt, projects
 }

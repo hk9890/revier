@@ -12,19 +12,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// viewedTabs is addedTab's workspace drawn by a view of its own, as kitty
-// draws hc, with its agents working: window w1 shows panel 1, w2 panel 2,
-// and w3 panel 3.
-func viewedTabs(t *testing.T) (*core.Core, *hosttest.FakeRuntime, []core.Project) {
-	t.Helper()
-	c, rt, projects := addedTab(t)
-	c.Probes[0].(*hosttest.FakeProbe).State.Status = revier.StatusWorking
-	view := hosttest.NewView("kitty")
-	view.Keys = map[revier.PanelID]revier.PanelID{"w1": "1", "w2": "2", "w3": "3"}
-	c.View = view
-	return c, rt, projects
-}
-
 // The close key in a window of a declared tab closes every panel of the
 // tab, the declared shell and the working agent with it, as a terminal's
 // own close of a tab ends every program in it. An agent's close there takes

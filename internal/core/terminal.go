@@ -68,13 +68,33 @@ func (t tabs) OpenTab(ctx context.Context, ref revier.TargetRef, r revier.Realiz
 	if err != nil || t.launching {
 		return panel, err
 	}
-	// When the view cannot draw the tab, OpenTab logs a WARN "show the new tab"
-	// with view, ref and err. The tab runs, and the next press that shows the
-	// instance draws it.
+	t.draw(ctx, ref)
+	return panel, nil
+}
+
+// SplitPanel is the runtime's, drawn as OpenTab's tab is. A runtime without
+// the capability is ErrNoSplit.
+func (t tabs) SplitPanel(ctx context.Context, ref revier.TargetRef, beside revier.PanelID, spec revier.PanelSpec, vars map[string]string) (revier.PanelID, error) {
+	splitter, ok := t.c.Runtime.(revier.PanelSplitter)
+	if !ok {
+		return "", ErrNoSplit
+	}
+	panel, err := splitter.SplitPanel(ctx, ref, beside, spec, vars)
+	if err != nil {
+		return "", err
+	}
+	t.draw(ctx, ref)
+	return panel, nil
+}
+
+// draw has the view draw what the runtime just started in the instance.
+func (t tabs) draw(ctx context.Context, ref revier.TargetRef) {
+	// When the view cannot draw a new tab or a new split, it logs a WARN "show
+	// the new tab" with view, ref and err. The panel runs, and the next press
+	// that shows the instance draws it.
 	if _, err := t.c.show(ctx, ref, false); err != nil {
 		slog.Warn("show the new tab", "view", t.c.View.Name(), "ref", ref, "err", err)
 	}
-	return panel, nil
 }
 
 func (t tabs) FocusPanel(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {

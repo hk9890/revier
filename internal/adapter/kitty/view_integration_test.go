@@ -191,6 +191,73 @@ func TestTheViewNamesTheInstanceOfTheWindowFocusedLast(t *testing.T) {
 	}
 }
 
+// leftOver is the fixture with every window that attached a terminal gone and
+// the tab of kitty's own keeping the OS window open.
+func leftOver(raw string) string {
+	start := strings.Index(raw, "      {\n        \"id\": 2,\n        \"title\": \"taskmgr-ui\"")
+	end := strings.Index(raw, "      {\n        \"id\": 4,\n        \"title\": \"zsh\"")
+	return raw[:start] + raw[end:]
+}
+
+// An OS window of the workspace's title that a tab of kitty's own keeps open
+// takes the workspace back: a second window of the title would make every
+// later raise fail. A script's Show without open leaves it alone.
+func TestShowDrawsInTheWindowATabOfKittysOwnKeptOpen(t *testing.T) {
+	v, rec := viewOn(t, editedListing(t, leftOver))
+	if opened, err := v.Show(t.Context(), demo, false); err != nil || opened || len(launches(rec)) != 0 {
+		t.Fatalf("Show without open = %v, %v, launches %q; want nothing", opened, err, launches(rec))
+	}
+	opened, err := v.Show(t.Context(), demo, true)
+	if err != nil || !opened {
+		t.Fatalf("Show = %v, %v; want the instance shown now", opened, err)
+	}
+	got := launches(rec)
+	heads := [][]string{
+		{"--type=tab", "--location=last", "--match", "window_id:6"},
+		{"--type=tab", "--location=last", "--match", "window_id:6"},
+		{"--type=window", "--match", "window_id:11"},
+	}
+	if len(got) != len(heads) {
+		t.Fatalf("launches = %q, want the tabs in the window that is there", got)
+	}
+	for i, head := range heads {
+		if !slices.Equal(got[i][:len(head)], head) {
+			t.Errorf("launch %d = %q, want it to open with %q", i, got[i], head)
+		}
+	}
+
+	other := demo
+	other.Title, other.Ref.Title = "session:other", "session:other"
+	v, rec = viewOn(t, editedListing(t, leftOver))
+	if _, err := v.Show(t.Context(), other, true); err != nil {
+		t.Fatalf("Show of another workspace: %v", err)
+	}
+	if got := launches(rec); len(got) == 0 || got[0][0] != "--type=os-window" {
+		t.Errorf("launches = %q, want a window of its own for another title", got)
+	}
+}
+
+// A window starts in its panel's directory, where kitty opens what a key of
+// the user's opens beside it; a panel with none leaves it to kitty.
+func TestShowStartsEachWindowInItsPanelsDirectory(t *testing.T) {
+	v, rec := viewOn(t, hiddenOnly(t))
+	inst := demo
+	inst.Panels = slices.Clone(demo.Panels)
+	inst.Panels[1].Dir = "/home/user/dev/demo"
+	if _, err := v.Show(t.Context(), inst, true); err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	for i, args := range launches(rec) {
+		at := slices.Index(args, "--cwd")
+		if i != 1 && at >= 0 {
+			t.Errorf("launch %d = %q, want no directory", i, args)
+		}
+		if i == 1 && (at < 0 || args[at+1] != "/home/user/dev/demo") {
+			t.Errorf("launch %d = %q, want its panel's directory", i, args)
+		}
+	}
+}
+
 // Without open, an instance no window shows opens none: a script's tab opens
 // no window.
 func TestShowWithoutOpenOpensNoWindow(t *testing.T) {

@@ -47,8 +47,10 @@ runtime does not read hc's terminals.
 - ctrl+shift+q closes the tab and ends every program in it, the agents too,
   and asks nothing: see `close_key` in
   [`[terminal]`](../configuration.md#terminal).
-- To end a program, close it in revier: `revier shutdown` or `revier agent
-  close`. Its panel then closes.
+- To split a tab or close one window, map two keys: see
+  [Split and close a panel](#split-and-close-a-panel).
+- To end a program, close it in revier: `revier shutdown`, `revier agent
+  close`, or `revier panel close` for any one panel. Its panel then closes.
 - When a panel's command ends on its own, as an agent that exits or fails,
   the panel stays open with what the command printed and its exit code, and
   closes when you press Enter. Until then the panel is still the
@@ -64,6 +66,27 @@ runtime does not read hc's terminals.
 - In a kitty OS window that shows no workspace, the shell key opens a plain kitty
   tab, as `outside = "tab"` says. revier does not list it, and it ends with
   kitty.
+
+## Split and close a panel
+
+Under hc, a split that kitty opens itself is no part of the workspace: revier
+does not list an agent you start in it. kitty's own close of a window ends no
+program. To split and close as on kitty, add these lines to `kitty.conf`,
+below the include of `revier.conf` and below your own maps of the same keys:
+
+```
+map --when-focus-on var:REVIER_VIEW_PANEL ctrl+shift+enter launch --type=background --copy-env sh -c 'revier shell new --split --panel "$1" || kitten @ launch --type=window --match "window_id:$1" --cwd=current' sh @active-kitty-window-id
+map --when-focus-on var:REVIER_VIEW_PANEL ctrl+shift+w launch --type=background --copy-env sh -c 'revier panel close --panel "$1" || kitten @ close-window --match "id:$1"' sh @active-kitty-window-id
+```
+
+They hold only in a kitty window that shows an hc terminal. In every other
+window your own map runs, or else kitty's.
+
+- ctrl+shift+enter opens the project's shell beside the panel, in the panel's
+  directory while that is in the project. The split is part of the tab:
+  ctrl+shift+q closes it too, and a restore does not bring it back.
+- ctrl+shift+w ends the program in the window, an agent too, and asks nothing.
+  The rest of the tab stays.
 
 ## Without a view
 

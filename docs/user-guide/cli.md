@@ -2,7 +2,7 @@
 
 `revier` with no command opens the TUI. Every other command does one thing and
 exits. `revier help` lists the commands, one line each. `revier <command>
---help`, or `revier help <command>`, gives the usage of one command. `revier agent help`, `shell help`, `tab help`,
+--help`, or `revier help <command>`, gives the usage of one command. `revier agent help`, `shell help`, `tab help`, `panel help`,
 `session help`, `setup help`, `each help`, `events help` and `state help` give each family
 in full, and `revier agent <subcommand> --help` gives one subcommand.
 
@@ -35,7 +35,7 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier link` | List the machines you added, list a host's projects, or link one. See [Projects on another machine](links.md). |
 | `revier run <action>` | Run an `[[action]]` in the project. |
 | `revier each -- <cmd>` | Run a command in every project's directory. `revier each log` shows past runs. |
-| `revier agent new` / `revier shell new` | Add an agent tab, of the default agent or a named one, or a shell tab to an open workspace. |
+| `revier agent new` / `revier shell new` | Add an agent tab, of the default agent or a named one, or a shell tab to an open workspace. `revier shell new --split` adds the shell as a split under hc. |
 | `revier agent prompt` | Type one line into an agent and submit it. |
 | `revier agent wait` | Wait for an agent to reach a state. |
 | `revier agent read` | Print an agent's last reply, or its screen. |
@@ -43,6 +43,7 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier agent focus` | Go to an agent's tab. |
 | `revier agent close` | End one agent: close the tab `agent new` opened, or in a declared tab its panel alone. |
 | `revier tab close` | Close a tab and end every program in it. This is what the close key runs under hc. |
+| `revier panel close` | Close one panel and end its program. See [hc](integrations/hc.md#split-and-close-a-panel). |
 | `revier session save` / `restore` / `list` | Record the open projects, open them again, list the saves. See [Save and restore sessions](projects.md#save-and-restore-sessions). |
 | `revier pause` | Ask the working agents here, of one project or one agent, once, to finish their step and stop. See [Pause agents](projects.md#pause-agents). |
 | `revier shutdown` | Save the session, then close what runs in the terminal; windows stay open. See [Shut everything down](projects.md#shut-everything-down). |

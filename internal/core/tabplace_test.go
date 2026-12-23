@@ -4,7 +4,6 @@ package core_test
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,15 +14,6 @@ import (
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
-
-// mkdir is a new directory at path.
-func mkdir(t *testing.T, path string) string {
-	t.Helper()
-	if err := os.Mkdir(path, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
 
 // tabDirs is the directory of each tab the runtime opened, in order.
 func tabDirs(rt *hosttest.FakeRuntime) []string {
@@ -41,16 +31,6 @@ func tabRefs(rt *hosttest.FakeRuntime) []revier.TargetRef {
 		refs = append(refs, tab.Ref)
 	}
 	return refs
-}
-
-// placeTab runs PlaceTab and fails the test on an error.
-func placeTab(t *testing.T, c *core.Core, projects []core.Project, req core.TabRequest) core.PlacedTab {
-	t.Helper()
-	placed, err := c.PlaceTab(t.Context(), projects, req)
-	if err != nil {
-		t.Fatalf("PlaceTab(%+v): %v", req, err)
-	}
-	return placed
 }
 
 // focusedOther is two open workspaces, demo's and other's. other's is

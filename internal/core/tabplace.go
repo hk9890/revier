@@ -13,7 +13,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// TabRequest is the tab `revier agent new` or `revier shell new` asks for.
+// TabRequest is the tab or split `revier agent new` or `revier shell new` asks
+// for.
 type TabRequest struct {
 	// Kind is revier.PanelAgent or revier.PanelShell.
 	Kind revier.PanelKind
@@ -24,6 +25,11 @@ type TabRequest struct {
 	Target  revier.TargetName
 	// Panel is the panel a terminal key was pressed in.
 	Panel revier.PanelID
+	// Split opens a shell as a split of the tab that holds Panel, not as a
+	// tab. It needs a Panel, and one that no project's workspace holds is
+	// refused whatever Outside says: the terminal's own split is what fits
+	// there.
+	Split bool
 	// Dir is the directory the tab starts in, or "".
 	Dir string
 	// Cwd is the command's working directory, which the core does not read:
@@ -34,7 +40,8 @@ type TabRequest struct {
 	// NoFocus opens an agent tab and leaves the focus where it is: AddAgent,
 	// not NewAgent.
 	NoFocus bool
-	// Outside is what a Panel no project's workspace holds gets.
+	// Outside is what a Panel no project's workspace holds gets, without
+	// Split.
 	Outside OutsideKey
 }
 
@@ -53,8 +60,9 @@ type PlacedTab struct {
 // PlaceTab opens the tab req asks for in the open workspace the core places
 // it in. The place is the owner of Panel; or the project req names, else the
 // one Dir is in, or without Dir the one Cwd is in, with req's target or the
-// kind's. A Panel that no project's workspace holds gets what Outside says,
-// with Outside.Agent the named agent an agent tab asks for. With a Panel and
+// kind's. A Panel that no project's workspace holds gets what Outside says, with
+// Outside.Agent the named agent an agent tab asks for; with Split it is
+// ErrNoWorkspace and opens nothing. With a Panel and
 // no Dir, a shell tab's directory is the panel's own, and
 // an agent tab's is the project's. Outside a workspace, with outside =
 // "agent", an agent tab starts in the panel's directory.
@@ -69,7 +77,7 @@ func (c *Core) PlaceTab(ctx context.Context, projects []Project, req TabRequest)
 		return c.openPlaced(ctx, projects, w, req, req.Dir)
 	}
 	w, err := c.PanelOwner(ctx, projects, req.Panel)
-	if errors.Is(err, ErrNoWorkspace) {
+	if errors.Is(err, ErrNoWorkspace) && !req.Split {
 		return PlacedTab{Outside: true}, c.tabOutside(ctx, w, req)
 	}
 	if err != nil {
@@ -138,9 +146,9 @@ func panelTabDir(w Workspace, req TabRequest, outside bool) string {
 // anywhere. With a conversation to resume, resumeDir refuses such a Dir, and no
 // tab opens.
 func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, req TabRequest, dir string) (PlacedTab, error) {
-	// op is the log's msg: "shell new" for a shell tab, "agent new" for an
-	// agent tab. Both carry project, target, ref and dir; an agent tab also
-	// carries agent, session and outcome. A --panel directory outside the
+	// op is the log's msg: "shell new" for a shell tab or split, "agent new"
+	// for an agent tab. Both carry project, target, ref and dir; a shell also
+	// carries split, and an agent tab agent, session and outcome. A --panel directory outside the
 	// project logs op at Warn with err, project and dir, and the tab opens
 	// in the project. A directory resumeDir refuses writes no op line.
 	op := "shell new"
@@ -166,8 +174,8 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 	}
 	start := time.Now()
 	if req.Kind != revier.PanelAgent {
-		err := c.NewShell(ctx, w, dir)
-		logging.Op(op, start, err, "project", w.Project.Name, "target", w.Target, "ref", w.Ref, "dir", dir)
+		err := c.newShell(ctx, w, dir, req.Split)
+		logging.Op(op, start, err, "project", w.Project.Name, "target", w.Target, "ref", w.Ref, "dir", dir, "split", req.Split)
 		return PlacedTab{}, err
 	}
 	r := req.Resume

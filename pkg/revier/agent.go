@@ -185,8 +185,9 @@ func Leading(records []ProgramStatus, keep func(ProgramStatus) bool) (ProgramSta
 }
 
 // PanelAgentVar is the panel variable that names the named agent an agent tab
-// runs. Every panel of the tab carries it, as OpenTab sets a tab's vars on
-// each; a tab holds one agent, so the tab's mark is its agent's. The default
+// runs. Every panel the tab opened with carries it, as OpenTab sets a tab's
+// vars on each; a tab holds one agent, so the tab's mark is its agent's. A
+// split added later carries none. The default
 // agent's tab carries none. A host that reports a panel
 // it did not open, such as one served to a link, sets it from the name the
 // panel's process was started with.
