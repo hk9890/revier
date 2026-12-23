@@ -448,6 +448,40 @@ func TestHoldPressWithNoLockFileLetsThePressRun(t *testing.T) {
 	release()
 }
 
+// One close of a tab of a project runs at a time, and the next does not wait.
+// Another project's runs beside it, and a lock file that cannot be made does
+// not cost the close.
+func TestTryTabCloseHoldsOneProject(t *testing.T) {
+	f := ledger.File{Root: t.TempDir()}
+	release, ok := f.TryTabClose("work")
+	if !ok {
+		t.Fatal("the free lock was not taken")
+	}
+	if _, ok := f.TryTabClose("work"); ok {
+		t.Error("the held lock was taken twice")
+	}
+	if other, ok := f.TryTabClose("other"); !ok {
+		t.Error("another project's lock is held")
+	} else {
+		other()
+	}
+	release()
+	if again, ok := f.TryTabClose("work"); !ok {
+		t.Error("the released lock is still held")
+	} else {
+		again()
+	}
+	root := filepath.Join(t.TempDir(), "a-file")
+	if err := os.WriteFile(root, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unguarded, ok := ledger.File{Root: root}.TryTabClose("work")
+	if !ok {
+		t.Fatal("no lock file: want the close to run")
+	}
+	unguarded()
+}
+
 // The mark of a raise of the minimized popup is taken once, and leaves the
 // state file as it was: it is no part of the state.
 func TestFileTakesThePopupMarkOnce(t *testing.T) {

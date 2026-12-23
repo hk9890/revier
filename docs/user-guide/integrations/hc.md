@@ -45,8 +45,9 @@ runtime does not read hc's terminals.
   `revier session restore`, brings back what you closed, over the running
   terminals, on the tab and the panel you left it on.
 - ctrl+shift+q closes the tab and ends every program in it, the agents too,
-  and asks nothing: see `close_key` in
-  [`[terminal]`](../configuration.md#terminal).
+  and asks nothing. The tab goes at once, and its programs end just after it.
+  Until they have ended, the key closes no other tab of the project. See
+  `close_key` in [`[terminal]`](../configuration.md#terminal).
 - To split a tab or close one window, map two keys: see
   [Split and close a panel](#split-and-close-a-panel).
 - To end a program, close it in revier: `revier shutdown`, `revier agent

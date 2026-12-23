@@ -102,8 +102,11 @@ that ends holds its window, as the kitty runtime holds it: the window shows
 what the command left and how it ended, until the person dismisses it.
 The view's close of a window ends no program, but the terminal's key that
 closes a tab ends the tab's panels in the runtime, as it does under the
-kitty runtime (decisions/0229). A split and the close of one window go through
-the runtime too, by commands a person maps (decisions/0230).
+kitty runtime (decisions/0229). The view drops the tab before the runtime ends
+the panels: a program can take a while to end, and a key that seems to do
+nothing is pressed again, on the tab that comes next. A split and the close of
+one window go through the runtime too, by commands a person maps
+(decisions/0230).
 
 What a setup without the kitty runtime does not read:
 
