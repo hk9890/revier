@@ -238,6 +238,40 @@ func TestShowDrawsInTheWindowATabOfKittysOwnKeptOpen(t *testing.T) {
 	}
 }
 
+// After its runtime stopped, a workspace's windows wait for the next one under
+// the title the workspace opens with again. The new window takes their place:
+// the raise finds a window by its title. One that shows a live terminal of
+// another instance stays.
+func TestShowClosesTheWindowsThatWaitUnderItsTitle(t *testing.T) {
+	again := demo
+	again.Ref.ID = "core1/fedcba9876543210"
+	for name, tc := range map[string]struct {
+		attached string
+		want     []string
+	}{
+		"no attach":         {"0", []string{"close-window", "--match", "id:2"}},
+		"an attach runs on": {"1", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v, rec := viewOn(t, editedListing(t, func(raw string) string {
+				return strings.Replace(raw, `"user_vars": {"REVIER_VIEW_PANEL": "t1"`, `"user_vars": {"revier_attached": "`+tc.attached+`", "REVIER_VIEW_PANEL": "t1"`, 1)
+			}))
+			if _, err := v.Show(t.Context(), again, true); err != nil {
+				t.Fatalf("Show: %v", err)
+			}
+			var closed []string
+			for _, c := range rec.all() {
+				if i := slices.Index(c.args, "close-window"); i >= 0 {
+					closed = c.args[i:]
+				}
+			}
+			if !slices.Equal(closed, tc.want) {
+				t.Errorf("closed %q, want %q", closed, tc.want)
+			}
+		})
+	}
+}
+
 // A window starts in its panel's directory, where kitty opens what a key of
 // the user's opens beside it; a panel with none leaves it to kitty.
 func TestShowStartsEachWindowInItsPanelsDirectory(t *testing.T) {
@@ -596,8 +630,7 @@ func TestShowKeepsATabWhoseFirstWindowActionFailed(t *testing.T) {
 // The view says which records each of its windows still keeps of the panel it
 // attaches: an empty list for one that dropped them, and no entry for a window
 // opened so late that its attach may not have passed the records on, nor for a
-// window of the user's. It is one
-// listing per kitty, whatever the panels.
+// window of the user's. It is one listing per kitty, whatever the panels.
 func TestKeptRecordsAreTheWindowsOwn(t *testing.T) {
 	window := func(raw, panel, status string) string {
 		at := `"user_vars": {"REVIER_VIEW_PANEL": "` + panel + `"`
@@ -626,6 +659,33 @@ func TestKeptRecordsAreTheWindowsOwn(t *testing.T) {
 	}
 	if n := len(rec.all()); n != 1 {
 		t.Errorf("%d calls, want one listing of the one workspace kitty", n)
+	}
+}
+
+// A window whose attach the core's restart ended hears nothing of its panel, so
+// it says nothing of what was seen: not while it has no attach, and not until
+// the next one had the time to pass the records on.
+func TestAWindowWithoutItsAttachKeepsNoRecords(t *testing.T) {
+	for _, tc := range []struct {
+		name, attached string
+		kept           int
+	}{
+		{"no attach", "0", 0},
+		{"an attach just started", strconv.FormatInt(time.Now().Add(time.Hour).UnixNano(), 10), 0},
+		{"an attach that runs a while", "1", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v, _ := viewOn(t, editedListing(t, func(raw string) string {
+				at := `"user_vars": {"REVIER_VIEW_PANEL": "t1"`
+				if !strings.Contains(raw, at) {
+					t.Fatal("no window of t1 in the listing")
+				}
+				return strings.Replace(raw, at, `"program_status": [], "user_vars": {"revier_attached": "`+tc.attached+`", "REVIER_VIEW_PANEL": "t1"`, 1)
+			}))
+			if got, err := v.KeptRecords(t.Context()); err != nil || len(got) != tc.kept {
+				t.Errorf("kept = %+v, %v; want %d entries", got, err, tc.kept)
+			}
+		})
 	}
 }
 

@@ -4,16 +4,21 @@ package hc_test
 
 import (
 	"bytes"
+	"encoding/base64"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/hc"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -48,31 +53,17 @@ func endedPanel(t *testing.T, h *hc.Host) (revier.TargetRef, revier.PanelID) {
 func TestAWindowShowsWhatAnEndedCommandLeft(t *testing.T) {
 	h := world(t)
 	ref, panel := endedPanel(t, h)
-	in, enter, err := os.Pipe()
-	if err != nil {
+	keys, shown, ended := viewWindow(t, h, ref, panel)
+	testenv.Eventually(t, "the window holds", func() bool {
+		return strings.Contains(shown.String(), "[sh exited with code 3; press Enter to close]")
+	})
+	if !strings.Contains(shown.String(), "no such config") {
+		t.Errorf("the window shows %q, want the program's line", shown.String())
+	}
+	if _, err := io.WriteString(keys, "\r"); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = in.Close() }()
-	if _, err := enter.WriteString("\n"); err != nil {
-		t.Fatal(err)
-	}
-	_ = enter.Close()
-	out, err := os.Create(filepath.Join(t.TempDir(), "window"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = out.Close() }()
-
-	if err := h.Attach(ctx(t), hcPath(t), panel, in, out); err != nil {
-		t.Fatalf("Attach: %v", err)
-	}
-	shown, err := os.ReadFile(out.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(shown), "no such config") || !strings.HasSuffix(string(shown), "[sh exited with code 3; press Enter to close]") {
-		t.Errorf("the window shows %q, want the program's line and its exit code", shown)
-	}
+	ends(t, shown, ended)
 	waitForRecords(t, ctx(t), h, ref, "")
 }
 
@@ -88,8 +79,8 @@ func TestAClosedTerminalHoldsNoWindow(t *testing.T) {
 		t.Fatalf("ClosePanel: %v", err)
 	}
 	var out strings.Builder
-	if held, err := h.Hold(c, panel, strings.NewReader(""), &out); err != nil || held || out.Len() != 0 {
-		t.Errorf("Hold = %v, %v and showed %q; want not held", held, err, out.String())
+	if err := h.Hold(c, panel, nil, &out); err != nil || out.Len() != 0 {
+		t.Errorf("Hold = %v and showed %q; want not held", err, out.String())
 	}
 }
 
@@ -105,10 +96,7 @@ func TestAHeldWindowEndsWithTheCloseOfItsTerminal(t *testing.T) {
 	}
 	defer func() { _ = never.Close(); _ = wait.Close() }()
 	done := make(chan error, 1)
-	go func() {
-		_, err := h.Hold(ctx(t), panel, never, &bytes.Buffer{})
-		done <- err
-	}()
+	go func() { done <- h.Hold(ctx(t), panel, never, &bytes.Buffer{}) }()
 	got := waitFor(t, h, func(in []revier.Instance) bool { return len(in) == 1 })
 	if got[0].Ref != ref || len(got[0].Panels) != 1 || got[0].Panels[0].ID != panel {
 		t.Fatalf("Instances = %+v, want the held terminal's instance", got)
@@ -127,19 +115,223 @@ func TestAHeldWindowEndsWithTheCloseOfItsTerminal(t *testing.T) {
 	waitForRecords(t, ctx(t), h, ref, "")
 }
 
-// Once "hc server stop" ended the core, a window ends and starts no core: any
-// hc command would.
-func TestAWindowStartsNoCoreOnceItIsGone(t *testing.T) {
+// viewWindow runs the panel's window as a view does, on a terminal of its own.
+// The test binary is revier here.
+func viewWindow(t *testing.T, h *hc.Host, ref revier.TargetRef, panel revier.PanelID) (typed io.Writer, shown *syncBuffer, ended <-chan error) {
+	t.Helper()
+	script, err := exec.LookPath("script")
+	if err != nil {
+		t.Skip("script is not installed; the attach needs a terminal")
+	}
+	h.Revier = os.Args[0]
+	argv, err := h.AttachPanel(ref, panel)
+	if err != nil {
+		t.Fatalf("AttachPanel: %v", err)
+	}
+	window := windowCmd(script, argv)
+	in, err := window.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown = &syncBuffer{}
+	window.Stdout = shown
+	if err := window.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- window.Wait() }()
+	t.Cleanup(func() { _ = window.Process.Kill() })
+	return in, shown, done
+}
+
+// echoing opens an instance whose program prints each line it reads between
+// brackets, and returns its panel.
+func echoing(t *testing.T, h *hc.Host) (revier.TargetRef, revier.PanelID) {
+	t.Helper()
+	ref, err := h.Open(ctx(t), revier.Realization{Name: "home", Launch: []string{"sh", "-c", `while read -r l; do echo "<$l>"; done`}})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	return ref, waitFor(t, h, func(in []revier.Instance) bool { return len(in) == 1 })[0].Panels[0].ID
+}
+
+// answers types line until the window shows what the program made of it: the
+// attach takes no input before it runs.
+func answers(t *testing.T, typed io.Writer, shown *syncBuffer, line string) {
+	t.Helper()
+	testenv.Eventually(t, "the program answers "+line+" in the window", func() bool {
+		if strings.Contains(shown.String(), "<"+line+">") {
+			return true
+		}
+		_, _ = io.WriteString(typed, line+"\r")
+		time.Sleep(200 * time.Millisecond)
+		return strings.Contains(shown.String(), "<"+line+">")
+	})
+}
+
+func stillOpen(t *testing.T, shown *syncBuffer, ended <-chan error) {
+	t.Helper()
+	select {
+	case err := <-ended:
+		t.Fatalf("the window ended: %v; it showed %q", err, shown.String())
+	case <-time.After(500 * time.Millisecond):
+	}
+}
+
+func ends(t *testing.T, shown *syncBuffer, ended <-chan error) {
+	t.Helper()
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the window still runs; it showed %q", shown.String())
+	}
+}
+
+// A restart of the core, as an update of hc makes, ends every attach and no
+// program: the window attaches again, to the same program, and says to the view
+// that its attach is a new one.
+func TestAWindowAttachesAgainAfterTheCoreRestarts(t *testing.T) {
 	h := world(t)
-	_, panel := endedPanel(t, h)
+	ref, panel := echoing(t, h)
+	typed, shown, ended := viewWindow(t, h, ref, panel)
+	answers(t, typed, shown, "before")
+	was, err := h.CorePID(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"after", "again"} {
+		if out, err := exec.CommandContext(ctx(t), hcPath(t), "server", "restart").CombinedOutput(); err != nil {
+			t.Fatalf("hc server restart: %v: %s", err, out)
+		}
+		testenv.Eventually(t, "another core answers", func() bool {
+			pid, err := h.CorePID(ctx(t))
+			if err != nil || pid == was {
+				return false
+			}
+			was = pid
+			return true
+		})
+		stillOpen(t, shown, ended)
+		answers(t, typed, shown, line)
+	}
+	if got := attachedIn(shown.String()); len(got) != 4 || got[0] != "0" || got[1] == "0" || got[2] != "0" || got[3] == "0" {
+		t.Errorf("the window marked its attaches %q, want none, a time, none, a time", got)
+	}
+}
+
+// attachedIn is each value of revier.AttachedVar a window's output sets.
+func attachedIn(output string) []string {
+	var values []string
+	for _, m := range regexp.MustCompile("SetUserVar="+revier.AttachedVar+"=([^\x07]*)").FindAllStringSubmatch(output, -1) {
+		v, _ := base64.StdEncoding.DecodeString(m[1])
+		values = append(values, string(v))
+	}
+	return values
+}
+
+// "hc server stop" ends every program, and no core answers for them: the window
+// waits and starts none, as any hc command would. The next core says that the
+// terminal ended, and the window ends.
+func TestAWindowWaitsForTheNextCoreAndStartsNone(t *testing.T) {
+	h := world(t)
+	ref, panel := echoing(t, h)
+	typed, shown, ended := viewWindow(t, h, ref, panel)
+	answers(t, typed, shown, "before")
 	stop(h)
-	var out strings.Builder
-	if held, err := h.Hold(ctx(t), panel, strings.NewReader(""), &out); err != nil || held {
-		t.Errorf("Hold = %v, %v; want not held", held, err)
-	}
+	testenv.Eventually(t, "the window says why it waits", func() bool {
+		return strings.Contains(shown.String(), "attaches again once hc answers")
+	})
 	if _, err := h.CorePID(ctx(t)); err == nil {
-		t.Error("a core answers after the window ended; want none started")
+		t.Error("a core answers; want none started")
 	}
+	stillOpen(t, shown, ended)
+	if _, err := h.Open(ctx(t), revier.Realization{Name: "other", Launch: []string{"sh", "-c", "exec sleep 30"}}); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	ends(t, shown, ended)
+}
+
+// Nothing but the end of its terminal closes a window whose core answers: not
+// hc's detach key, and not an attach that is killed. A close of the panel does.
+func TestAWindowEndsWithItsTerminalAndNotWithItsAttach(t *testing.T) {
+	h := world(t)
+	ref, panel := echoing(t, h)
+	typed, shown, ended := viewWindow(t, h, ref, panel)
+	answers(t, typed, shown, "before")
+	if _, err := io.WriteString(typed, "\x1c"); err != nil {
+		t.Fatal(err)
+	}
+	stillOpen(t, shown, ended)
+	answers(t, typed, shown, "detached")
+	if err := syscall.Kill(attachOn(t, h.Socket), syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	stillOpen(t, shown, ended)
+	answers(t, typed, shown, "killed")
+	if err := h.ClosePanel(ctx(t), ref, panel); err != nil {
+		t.Fatalf("ClosePanel: %v", err)
+	}
+	ends(t, shown, ended)
+}
+
+// A key that a terminal makes a signal of is the program's: typed while no
+// attach runs, it is dropped and ends nothing.
+func TestAKeyThatSendsASignalClosesNoWaitingWindow(t *testing.T) {
+	h := world(t)
+	ref, panel := echoing(t, h)
+	typed, shown, ended := viewWindow(t, h, ref, panel)
+	answers(t, typed, shown, "before")
+	stop(h)
+	testenv.Eventually(t, "the window says why it waits", func() bool {
+		return strings.Contains(shown.String(), "attaches again once hc answers")
+	})
+	for _, key := range []string{"\x03", "\x04", "\x1c", "\x1a"} {
+		if _, err := io.WriteString(typed, key); err != nil {
+			t.Fatal(err)
+		}
+		stillOpen(t, shown, ended)
+	}
+	if _, err := io.WriteString(typed, "\r"); err != nil {
+		t.Fatal(err)
+	}
+	ends(t, shown, ended)
+}
+
+// attachOn is the pid of the hc attach on the test's own core: the user's hc
+// runs attaches of the same addresses.
+func attachOn(t *testing.T, socket string) int {
+	t.Helper()
+	dirs, err := filepath.Glob("/proc/[0-9]*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range dirs {
+		argv, _ := os.ReadFile(filepath.Join(dir, "cmdline"))
+		env, _ := os.ReadFile(filepath.Join(dir, "environ"))
+		if args := strings.Split(string(argv), "\x00"); len(args) > 1 && args[1] == "attach" && strings.Contains(string(env), "HC_SOCKET="+socket+"\x00") {
+			pid, err := strconv.Atoi(filepath.Base(dir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return pid
+		}
+	}
+	t.Fatal("no attach runs on the test's core")
+	return 0
+}
+
+// On a core whose state was wiped an address names another terminal: a window
+// of the one before ends, and leaves the program there alone.
+func TestAWindowNeverAttachesAgainToAnotherTerminalOfItsAddress(t *testing.T) {
+	h := world(t)
+	ref, panel := echoing(t, h)
+	typed, shown, ended := viewWindow(t, h, revier.TargetRef{Host: ref.Host, ID: "another" + ref.ID}, panel)
+	answers(t, typed, shown, "before")
+	if _, err := io.WriteString(typed, "\x1c"); err != nil {
+		t.Fatal(err)
+	}
+	ends(t, shown, ended)
+	waitForRecords(t, ctx(t), h, ref, "live")
 }
 
 // A finished terminal no window took is removed by the next sweep once a
@@ -170,7 +362,7 @@ func TestAViewsWindowIsHeldUntilEnterOnceItsCommandEnds(t *testing.T) {
 	h, c := world(t), ctx(t)
 	h.Revier = os.Args[0]
 	ref, panel, done := endingPanel(t, h)
-	argv, err := h.AttachPanel(panel)
+	argv, err := h.AttachPanel(ref, panel)
 	if err != nil {
 		t.Fatalf("AttachPanel: %v", err)
 	}
@@ -265,7 +457,7 @@ func TestAViewsWindowIsTitledUntilItsProgramTitlesIt(t *testing.T) {
 				t.Fatalf("Open: %v", err)
 			}
 			titled := func(in []revier.Instance) bool { return len(in) == 1 && in[0].Panels[0].Title == tc.own }
-			argv, err := h.AttachPanel(waitFor(t, h, titled)[0].Panels[0].ID)
+			argv, err := h.AttachPanel(revier.TargetRef{}, waitFor(t, h, titled)[0].Panels[0].ID)
 			if err != nil {
 				t.Fatalf("AttachPanel: %v", err)
 			}

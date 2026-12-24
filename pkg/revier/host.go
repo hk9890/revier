@@ -322,8 +322,9 @@ type InstanceRecaller interface {
 type RecordKeeper interface {
 	// KeptRecords lists every runtime panel a window of the view shows and
 	// keeps records for, one entry per window, at a cost that does not grow
-	// with the panels. A panel no window shows, and one of a view too old to
-	// keep records, has no entry: nothing says whether it was seen.
+	// with the panels. A panel no window shows, one of a view too old to keep
+	// records, and one whose window does not receive the panel's records, or
+	// only just started to, has no entry: nothing says whether it was seen.
 	KeptRecords(ctx context.Context) ([]KeptRecords, error)
 }
 

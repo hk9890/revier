@@ -252,7 +252,7 @@ func TestAShowWhoseKittyDoesNotAnswerOpensNothing(t *testing.T) {
 // attachingRuntime is the fake hc runtime as the view attaches it.
 type attachingRuntime struct{ *hosttest.FakeRuntime }
 
-func (attachingRuntime) AttachPanel(panel revier.PanelID) ([]string, error) {
+func (attachingRuntime) AttachPanel(_ revier.TargetRef, panel revier.PanelID) ([]string, error) {
 	return []string{"hc", "attach", panel.String()}, nil
 }
 

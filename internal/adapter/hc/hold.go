@@ -3,16 +3,19 @@ package hc
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
+	"golang.org/x/term"
 
 	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/pkg/revier"
@@ -35,30 +38,162 @@ const heldLines = 1000
 // window waits for a person, not for the core.
 const heldWait = 5 * time.Second
 
-// titleWait bounds the call that titles a window: the attach waits for it,
-// and until it runs the window echoes what is typed.
+// titleWait bounds the call that titles a window: the attach waits for it.
 const titleWait = 300 * time.Millisecond
 
 // heldPoll is how often a held window asks whether revier removed its
 // terminal, as a close or a shutdown does.
 const heldPoll = 500 * time.Millisecond
 
-// Attach titles the window, see title, runs hc's attach of panel on the
-// terminal in and out are, then holds the window when the terminal is
-// revier's and its program ended on its own: see hold. Input typed before the
-// hold is dropped, so a key meant for the program does not close the window.
-// Beside the attach it never starts a core: it dials the socket alone.
-func (h *Host) Attach(ctx context.Context, bin string, panel revier.PanelID, in, out *os.File) error {
-	h.title(ctx, panel, out)
-	attach := exec.CommandContext(ctx, bin, "attach", panel.String())
-	attach.Stdin, attach.Stdout, attach.Stderr = in, out, out
-	attachErr := attach.Run()
-	_ = unix.IoctlSetInt(int(in.Fd()), unix.TCFLSH, unix.TCIFLUSH)
-	held, err := h.hold(ctx, panel, in, out)
-	if err != nil || held {
-		return err
+// lostNotice is how long a window without its core stays silent: a restart of
+// the core is over sooner.
+const lostNotice = time.Second
+
+// lostPoll is how often a window without its core asks for it.
+const lostPoll = 250 * time.Millisecond
+
+// An attach that ends within briefAttach of its start did not work: the next
+// one waits, lostPoll first and at most slowestAttach.
+const (
+	briefAttach   = time.Second
+	slowestAttach = 5 * time.Second
+)
+
+// Attach titles the window, see title, and runs hc's attach of panel on the
+// terminal in and out are, again and again while the program lives: a restart
+// of the core, as an update of hc makes, a lost connection and hc's own detach
+// key all end an attach and no program. It ends when the core says that the
+// terminal ended, after the hold where that is revier's to hold, see holdable,
+// and when the person closes a window whose core does not answer.
+//
+// ref is the instance the panel is in, by its ref's id, which says that the
+// address still names the same terminal; "" checks nothing. The window's
+// terminal is raw but for a hold: a key typed while no attach runs, meant for
+// the program, is dropped and sends this process no signal. The window carries
+// revier.AttachedVar, since a window without an attach hears nothing of its
+// program. Beside the attach, Attach never starts a core: it dials the socket
+// alone.
+func (h *Host) Attach(ctx context.Context, bin string, panel revier.PanelID, ref string, in, out *os.File) error {
+	cooked, err := term.MakeRaw(int(in.Fd()))
+	if err != nil {
+		return fmt.Errorf("hc: the window has no terminal: %w", err)
 	}
-	return attachErr
+	defer func() { _ = term.Restore(int(in.Fd()), cooked) }()
+	pause := lostPoll
+	for first := true; ; first = false {
+		h.title(ctx, panel, out)
+		if !first {
+			MarkAttached(out, time.Now())
+		}
+		began := time.Now()
+		attach := exec.CommandContext(ctx, bin, "attach", panel.String())
+		attach.Stdin, attach.Stdout, attach.Stderr = in, out, out
+		_ = attach.Run()
+		MarkAttached(out, time.Time{})
+		t, answered := h.untilAnswered(ctx, panel, in, out)
+		if !answered || !t.is(ref) {
+			return nil
+		}
+		if t.State == "finished" {
+			_ = term.Restore(int(in.Fd()), cooked)
+			return h.hold(ctx, t, panel, in, out)
+		}
+		if time.Since(began) > briefAttach {
+			pause = lostPoll
+		} else {
+			time.Sleep(pause)
+			pause = min(2*pause, slowestAttach)
+		}
+		dropTyped(in)
+	}
+}
+
+// answeredTerminal is a terminal as a core answered it: with no State for one
+// that is gone.
+type answeredTerminal struct {
+	terminal
+	core string // the permanent id of the core that answered
+}
+
+// is reports whether the terminal is there and in the instance of ref, the id
+// of a revier.TargetRef: on another core, or in another instance, the address
+// names a terminal that is not the window's. Every terminal is in "".
+func (t answeredTerminal) is(ref string) bool {
+	if t.State == "" {
+		return false
+	}
+	core, key, ok := strings.Cut(ref, "/")
+	if !ok {
+		return true
+	}
+	return t.core == core && cmp.Or(t.Labels[instanceLabel], t.Address) == key
+}
+
+// ask reads the terminal in a session of its own.
+func (h *Host) ask(ctx context.Context, panel revier.PanelID) (answeredTerminal, error) {
+	s, err := h.dial(ctx, false)
+	if err != nil {
+		return answeredTerminal{}, err
+	}
+	defer s.close()
+	t := answeredTerminal{core: s.hello.Core.ID}
+	if err := s.call("terminal.get", map[string]any{"terminal": panel.String()}, &t.terminal); err != nil && !isNotFound(err) {
+		return answeredTerminal{}, err
+	}
+	return t, nil
+}
+
+// untilAnswered asks the core for the terminal until it answers. After
+// lostNotice it says on out why it waits, and from then on Enter ends the
+// wait: it reports false then, and when in ended.
+func (h *Host) untilAnswered(ctx context.Context, panel revier.PanelID, in *os.File, out io.Writer) (answeredTerminal, bool) {
+	dropTyped(in)
+	lost, said := time.Now(), false
+	for {
+		calls, cancel := context.WithTimeout(ctx, heldWait)
+		t, err := h.ask(calls, panel)
+		cancel()
+		if err == nil {
+			return t, true
+		}
+		if !said && time.Since(lost) > lostNotice {
+			dropTyped(in)
+			_, _ = fmt.Fprintf(out, "\r\n[%s; this window attaches again once hc answers; press Enter to close it]\r\n", oneLine(err.Error()))
+			said = true
+		}
+		enter, ended := EnterWithin(in, lostPoll)
+		if ended || said && enter || ctx.Err() != nil {
+			return answeredTerminal{}, false
+		}
+	}
+}
+
+// EnterWithin waits up to d for input on in, takes it, and reports whether it
+// is an Enter alone, which a pasted text that holds one is not, and whether in
+// has ended.
+func EnterWithin(in *os.File, d time.Duration) (enter, ended bool) {
+	fds := []unix.PollFd{{Fd: int32(in.Fd()), Events: unix.POLLIN}}
+	if n, err := unix.Poll(fds, int(d.Milliseconds())); n < 1 || err != nil {
+		return false, false
+	}
+	b := make([]byte, 256)
+	n, err := in.Read(b)
+	return n == 1 && (b[0] == '\r' || b[0] == '\n'), err != nil
+}
+
+// dropTyped drops the input in holds that nothing read.
+func dropTyped(in *os.File) {
+	_ = unix.IoctlSetInt(int(in.Fd()), unix.TCFLSH, unix.TCIFLUSH)
+}
+
+// MarkAttached sets revier.AttachedVar on the window: when its attach started,
+// zero for no attach.
+func MarkAttached(out io.Writer, since time.Time) {
+	value := "0"
+	if !since.IsZero() {
+		value = strconv.FormatInt(since.UnixNano(), 10)
+	}
+	_, _ = fmt.Fprintf(out, "\x1b]1337;SetUserVar=%s=%s\x07", revier.AttachedVar, base64.StdEncoding.EncodeToString([]byte(value)))
 }
 
 // title gives the window the panel's title, or the name of the program hc
@@ -71,16 +206,11 @@ func (h *Host) Attach(ctx context.Context, bin string, panel revier.PanelID, in,
 func (h *Host) title(ctx context.Context, panel revier.PanelID, out io.Writer) {
 	calls, cancel := context.WithTimeout(ctx, titleWait)
 	defer cancel()
-	s, err := h.dial(calls, false)
-	if err != nil {
+	t, err := h.ask(calls, panel)
+	if err != nil || t.State == "" {
 		return
 	}
-	defer s.close()
-	var t terminal
-	if err := s.call("terminal.get", map[string]any{"terminal": panel.String()}, &t); err != nil {
-		return
-	}
-	_, _ = fmt.Fprintf(out, "\x1b]2;%s\x1b\\", cmp.Or(oneLine(t.Labels[titleLabel]), oneLine(programOf(t))))
+	_, _ = fmt.Fprintf(out, "\x1b]2;%s\x1b\\", cmp.Or(oneLine(t.Labels[titleLabel]), oneLine(programOf(t.terminal))))
 }
 
 // oneLine is s as one line of plain text: a control character would end the
@@ -89,111 +219,98 @@ func oneLine(s string) string {
 	return strings.Join(strings.Fields(plain.Text(s)), " ")
 }
 
-// hold shows what a finished terminal of revier's left on out, with how its
-// program ended, and waits for Enter on in, then removes the terminal. A
-// terminal revier removes meanwhile, as a close or a shutdown does, ends the
-// hold too. The terminal carries heldLabel while held. It reports whether it
-// held: a live terminal, one that is gone, one a kill ended, one started by
-// hand and a core that is not running are not held.
-func (h *Host) hold(ctx context.Context, panel revier.PanelID, in io.Reader, out io.Writer) (bool, error) {
-	calls, cancel := context.WithTimeout(ctx, heldWait)
-	defer cancel()
-	s, err := h.dial(calls, false)
-	if errors.Is(err, errNoServer) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	defer s.close()
-	var t terminal
-	err = s.call("terminal.get", map[string]any{"terminal": panel.String()}, &t)
-	if isNotFound(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if t.State != "finished" || t.Reason != "exited" || !isInstanceID(t.Labels[instanceLabel]) {
-		return false, nil
-	}
-	if err := s.call("terminal.label", map[string]any{"terminal": panel.String(), "labels": map[string]string{heldLabel: "1"}}, nil); isNotFound(err) {
-		return false, nil
-	}
-	text := "(revier could not read what it left)"
-	var read struct {
-		Text string `json:"text"`
-	}
-	if err := s.call("terminal.read", map[string]any{"terminal": panel.String(), "lines": heldLines}, &read); err == nil {
-		text = strings.TrimSuffix(read.Text, "\n")
-	}
-	s.close()
-	_, _ = fmt.Fprintf(out, "%s\n[%s %s; press Enter to close]", text, programOf(t), endOf(t))
-
-	if h.waitForEnter(ctx, panel, in) {
-		h.remove(ctx, panel)
-	}
-	return true, nil
+// holdable reports a finished terminal that its window holds until Enter: one
+// of revier's whose program ended on its own. One a kill ended and one started
+// by hand are not held.
+func (t answeredTerminal) holdable() bool {
+	return t.State == "finished" && t.Reason == "exited" && isInstanceID(t.Labels[instanceLabel])
 }
 
-// waitForEnter waits for Enter on in, '\r' or '\n' as the terminal's mode
-// gives it, and reports true; or for the terminal to be gone, or the core,
-// and reports false.
-func (h *Host) waitForEnter(ctx context.Context, panel revier.PanelID, in io.Reader) bool {
-	entered := make(chan struct{})
-	go func() {
-		b := make([]byte, 1)
-		for {
-			n, err := in.Read(b)
-			if err != nil || (n == 1 && (b[0] == '\r' || b[0] == '\n')) {
-				close(entered)
-				return
-			}
+// hold shows what t, a finished terminal, left on out, with how its program
+// ended, and waits for Enter on in, then removes the terminal. A terminal
+// revier removes meanwhile, as a close or a shutdown does, ends the hold too.
+// The terminal carries heldLabel while held. Input typed before the hold is
+// dropped, so a key meant for the program does not close the window. A core
+// that goes away takes no window with it: the hold waits for the next one, to
+// read what the program left, and to remove the terminal.
+func (h *Host) hold(ctx context.Context, t answeredTerminal, panel revier.PanelID, in *os.File, out io.Writer) error {
+	if !t.holdable() {
+		return nil
+	}
+	text, held := h.whileAnswered(ctx, panel, in, out, func(s *session) (string, error) {
+		if err := s.call("terminal.label", map[string]any{"terminal": panel.String(), "labels": map[string]string{heldLabel: "1"}}, nil); err != nil {
+			return "", err
 		}
-	}()
-	tick := time.NewTicker(heldPoll)
-	defer tick.Stop()
+		var read struct {
+			Text string `json:"text"`
+		}
+		err := s.call("terminal.read", map[string]any{"terminal": panel.String(), "lines": heldLines}, &read)
+		if refused(err) {
+			return "(revier could not read what it left)", nil
+		}
+		return strings.TrimSuffix(read.Text, "\n"), err
+	})
+	if !held {
+		return nil
+	}
+	_, _ = fmt.Fprintf(out, "%s\n[%s %s; press Enter to close]", text, programOf(t.terminal), endOf(t.terminal))
+	dropTyped(in)
 	for {
-		select {
-		case <-entered:
-			return true
-		case <-ctx.Done():
-			return false
-		case <-tick.C:
-			if !h.stillHeld(ctx, panel) {
-				return false
-			}
+		enter, ended := EnterWithin(in, heldPoll)
+		switch {
+		case ended || ctx.Err() != nil:
+			return nil
+		case enter:
+			h.whileAnswered(ctx, panel, in, out, func(s *session) (string, error) {
+				return "", s.call("terminal.rm", map[string]any{"terminal": panel.String()}, nil)
+			})
+			return nil
+		case !h.stillHeld(ctx, panel):
+			return nil
+		}
+	}
+}
+
+// refused reports an error the core answered with, unlike one of a core that
+// went away.
+func refused(err error) bool {
+	return errors.As(err, new(*apiError))
+}
+
+// whileAnswered runs calls on a session, again on the next core's when the one
+// it runs on goes away. It reports false once the core refuses a call, as it
+// does for a terminal that is gone, and once the person ends the wait for a
+// core.
+func (h *Host) whileAnswered(ctx context.Context, panel revier.PanelID, in *os.File, out io.Writer, calls func(*session) (string, error)) (string, bool) {
+	for {
+		bounded, cancel := context.WithTimeout(ctx, heldWait)
+		s, err := h.dial(bounded, false)
+		var got string
+		if err == nil {
+			got, err = calls(s)
+			s.close()
+		}
+		cancel()
+		if err == nil {
+			return got, true
+		}
+		if refused(err) {
+			return "", false
+		}
+		if _, answered := h.untilAnswered(ctx, panel, in, out); !answered {
+			return "", false
 		}
 	}
 }
 
 // stillHeld reports whether the core still holds the terminal. One that does not
-// answer still holds it: the window keeps what it shows.
+// answer, as while it restarts, still holds it: the window keeps what it
+// shows.
 func (h *Host) stillHeld(ctx context.Context, panel revier.PanelID) bool {
 	calls, cancel := context.WithTimeout(ctx, heldWait)
 	defer cancel()
-	s, err := h.dial(calls, false)
-	if errors.Is(err, errNoServer) {
-		return false
-	}
-	if err != nil {
-		return true
-	}
-	defer s.close()
-	return !isNotFound(s.call("terminal.get", map[string]any{"terminal": panel.String()}, nil))
-}
-
-// remove removes the terminal; one the sweep or a close removed is gone
-// already.
-func (h *Host) remove(ctx context.Context, panel revier.PanelID) {
-	calls, cancel := context.WithTimeout(ctx, heldWait)
-	defer cancel()
-	s, err := h.dial(calls, false)
-	if err != nil {
-		return
-	}
-	defer s.close()
-	_ = s.call("terminal.rm", map[string]any{"terminal": panel.String()}, nil)
+	t, err := h.ask(calls, panel)
+	return err != nil || t.State != ""
 }
 
 // programOf is the name of the program a terminal ran.

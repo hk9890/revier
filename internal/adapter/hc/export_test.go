@@ -3,6 +3,7 @@ package hc
 import (
 	"context"
 	"io"
+	"os"
 	"time"
 
 	"github.com/hk9890/revier/pkg/revier"
@@ -42,9 +43,19 @@ func (h *Host) CorePID(ctx context.Context) (int, error) {
 	return s.pid, nil
 }
 
-// Hold is hold, for the live tests of a held window.
-func (h *Host) Hold(ctx context.Context, panel revier.PanelID, in io.Reader, out io.Writer) (bool, error) {
-	return h.hold(ctx, panel, in, out)
+// Hold is hold of the terminal as the core answers it now.
+func (h *Host) Hold(ctx context.Context, panel revier.PanelID, in *os.File, out io.Writer) error {
+	t, err := h.ask(ctx, panel)
+	if err != nil {
+		return err
+	}
+	return h.hold(ctx, t, panel, in, out)
+}
+
+// UntilAnswered is untilAnswered, and reports the terminal's state.
+func (h *Host) UntilAnswered(ctx context.Context, panel revier.PanelID, in *os.File, out io.Writer) (string, bool) {
+	t, answered := h.untilAnswered(ctx, panel, in, out)
+	return t.State, answered
 }
 
 // Title is title, for the tests of a window's title.

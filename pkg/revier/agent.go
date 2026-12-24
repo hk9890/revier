@@ -208,6 +208,14 @@ const PanelKindVar = "revier_kind"
 // project's window would otherwise make the ssh an idle agent of that project.
 const PanelLinkVar = "revier_link"
 
+// AttachedVar is the variable a view's window carries once the attach that
+// draws its panel has ended: "0" while none runs, else when the attach that
+// runs now started, in ns since the epoch. A window without it runs its first
+// attach since it opened. The runtime's attach sets it from inside the window,
+// and the view reads it: a window without an attach hears nothing of its
+// panel, so what it lacks says nothing of what the person saw.
+const AttachedVar = "revier_attached"
+
 // Runs reports whether the panel's foreground command is the program called
 // name: its argv[0], or the script an interpreter was started on - `node
 // .../bin/claude` and `python3 -m aider` are how an npm or a pip install runs

@@ -99,7 +99,12 @@ A window drawn again gives each tab the panel last focused in it, else its
 first: which window of a tab is current is kitty's to draw (decisions/0216). A window
 ends with its panel, and a tab with its last one. A panel's command
 that ends holds its window, as the kitty runtime holds it: the window shows
-what the command left and how it ended, until the person dismisses it.
+what the command left and how it ended, until the person dismisses it. A lost
+connection to the runtime is no end: a window closes by itself only on the
+runtime's own answer that the terminal ended, so a restart of the runtime,
+which ends no program, ends no window either. The person can dismiss it while
+no runtime answers. A window without its attach heard nothing of
+its panel meanwhile, so it does not say that the person saw a result.
 The view's close of a window ends no program, but the terminal's key that
 closes a tab ends the tab's panels in the runtime, as it does under the
 kitty runtime (decisions/0229). The view drops the tab before the runtime ends

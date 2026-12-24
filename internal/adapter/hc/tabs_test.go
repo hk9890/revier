@@ -178,11 +178,11 @@ func TestAttachPanelNamesTheSocketAndHcByItsPath(t *testing.T) {
 	dir := hcLink(t)
 	t.Setenv("PATH", dir)
 	t.Setenv("HC_SOCKET", "/run/s.sock")
-	got, err := (&hc.Host{}).AttachPanel("t7")
+	got, err := (&hc.Host{}).AttachPanel(revier.TargetRef{}, "t7")
 	if err != nil || !slices.Equal(got, []string{"env", "HC_SOCKET=/run/s.sock", filepath.Join(dir, "hc"), "attach", "t7"}) {
 		t.Errorf("AttachPanel = %q, %v", got, err)
 	}
-	got, err = (&hc.Host{Socket: "/s.sock"}).AttachPanel("t7")
+	got, err = (&hc.Host{Socket: "/s.sock"}).AttachPanel(revier.TargetRef{}, "t7")
 	if err != nil || got[1] != "HC_SOCKET=/s.sock" {
 		t.Errorf("AttachPanel with a socket of its own = %q, %v", got, err)
 	}

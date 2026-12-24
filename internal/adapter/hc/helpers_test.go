@@ -441,8 +441,8 @@ func hcLink(t *testing.T) string {
 // attach of one terminal: a live test gives the test binary as the host's
 // Revier.
 func TestMain(m *testing.M) {
-	if len(os.Args) == 4 && os.Args[1] == hc.AttachCmd {
-		if err := (&hc.Host{}).Attach(context.Background(), os.Args[2], revier.PanelID(os.Args[3]), os.Stdin, os.Stdout); err != nil {
+	if len(os.Args) == 5 && os.Args[1] == hc.AttachCmd {
+		if err := (&hc.Host{}).Attach(context.Background(), os.Args[2], revier.PanelID(os.Args[3]), os.Args[4], os.Stdin, os.Stdout); err != nil {
 			os.Exit(1)
 		}
 		os.Exit(0)
