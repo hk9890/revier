@@ -48,7 +48,7 @@ func TestAWindowHoldsATerminalWhoseProgramEnded(t *testing.T) {
 			if err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
 				t.Fatalf("Hold: %v", err)
 			}
-			if want := "boom: no such file\n" + tc.wantEnding; out.String() != want {
+			if want := "boom: no such file\r\n" + tc.wantEnding; out.String() != want {
 				t.Errorf("the window shows %q, want %q", out.String(), want)
 			}
 			if labels := c.paramsOf("terminal.label"); len(labels) != 1 || asMap(labels[0]["labels"])["revier.held"] != "1" {
@@ -76,7 +76,7 @@ func TestAWindowWhoseReadFailsStillShowsTheEnd(t *testing.T) {
 	if err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", typed(t, "\n"), &out); err != nil {
 		t.Fatalf("Hold: %v", err)
 	}
-	if want := "(revier could not read what it left)\n[claude exited with code 1; press Enter to close]"; out.String() != want {
+	if want := "(revier could not read what it left)\r\n[claude exited with code 1; press Enter to close]"; out.String() != want {
 		t.Errorf("the window shows %q, want %q", out.String(), want)
 	}
 }

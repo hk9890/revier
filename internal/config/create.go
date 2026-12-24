@@ -162,7 +162,7 @@ func SharedHome(shared []map[string]any) bool {
 // there, empty for the link's own name, and the path and repository a target
 // here renders.
 func CreateLink(root string, name revier.ProjectName, host string, on revier.Project) (core.Project, error) {
-	if err := validateHost(host); err != nil {
+	if err := ValidHost(host); err != nil {
 		return core.Project{}, fmt.Errorf("host: %w", err)
 	}
 	if err := validatePath(on.Path); err != nil {

@@ -93,6 +93,11 @@ window your own map runs, or else kitty's.
 - ctrl+shift+w ends the program in the window, an agent too, and asks nothing.
   The rest of the tab stays.
 
+## From another machine
+
+hc's terminals can be shown on the desktop of another machine: see
+[Work on another machine](../machines.md).
+
 ## Without a view
 
 Set `view = ["none"]` under `[hosts]`, or run revier over ssh. revier opens,

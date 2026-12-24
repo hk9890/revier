@@ -12,12 +12,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
 	"github.com/hk9890/revier/internal/plain"
+	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -68,8 +70,8 @@ const (
 //
 // ref is the instance the panel is in, by its ref's id, which says that the
 // address still names the same terminal; "" checks nothing. The window's
-// terminal is raw but for a hold: a key typed while no attach runs, meant for
-// the program, is dropped and sends this process no signal. The window carries
+// terminal is raw: a key typed while no attach runs, meant for the program, is
+// dropped and sends this process no signal. The window carries
 // revier.AttachedVar, since a window without an attach hears nothing of its
 // program. Beside the attach, Attach never starts a core: it dials the socket
 // alone.
@@ -81,21 +83,26 @@ func (h *Host) Attach(ctx context.Context, bin string, panel revier.PanelID, ref
 	defer func() { _ = term.Restore(int(in.Fd()), cooked) }()
 	pause := lostPoll
 	for first := true; ; first = false {
-		h.title(ctx, panel, out)
-		if !first {
-			MarkAttached(out, time.Now())
+		if t, answered := h.title(ctx, panel, out); answered && !t.is(ref) {
+			return nil
+		}
+		// A window's first attach comes with the window, but over a line that
+		// takes its time.
+		if !first || h.Now != nil {
+			MarkAttached(out, h.now())
 		}
 		began := time.Now()
 		attach := exec.CommandContext(ctx, bin, "attach", panel.String())
 		attach.Stdin, attach.Stdout, attach.Stderr = in, out, out
-		_ = attach.Run()
+		// An attach that outlived this process would take the keys typed for
+		// what the window runs next.
+		_ = procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}.Run(attach)
 		MarkAttached(out, time.Time{})
 		t, answered := h.untilAnswered(ctx, panel, in, out)
 		if !answered || !t.is(ref) {
 			return nil
 		}
 		if t.State == "finished" {
-			_ = term.Restore(int(in.Fd()), cooked)
 			return h.hold(ctx, t, panel, in, out)
 		}
 		if time.Since(began) > briefAttach {
@@ -104,7 +111,7 @@ func (h *Host) Attach(ctx context.Context, bin string, panel revier.PanelID, ref
 			time.Sleep(pause)
 			pause = min(2*pause, slowestAttach)
 		}
-		dropTyped(in)
+		DropTyped(in)
 	}
 }
 
@@ -147,7 +154,7 @@ func (h *Host) ask(ctx context.Context, panel revier.PanelID) (answeredTerminal,
 // lostNotice it says on out why it waits, and from then on Enter ends the
 // wait: it reports false then, and when in ended.
 func (h *Host) untilAnswered(ctx context.Context, panel revier.PanelID, in *os.File, out io.Writer) (answeredTerminal, bool) {
-	dropTyped(in)
+	DropTyped(in)
 	lost, said := time.Now(), false
 	for {
 		calls, cancel := context.WithTimeout(ctx, heldWait)
@@ -157,7 +164,7 @@ func (h *Host) untilAnswered(ctx context.Context, panel revier.PanelID, in *os.F
 			return t, true
 		}
 		if !said && time.Since(lost) > lostNotice {
-			dropTyped(in)
+			DropTyped(in)
 			_, _ = fmt.Fprintf(out, "\r\n[%s; this window attaches again once hc answers; press Enter to close it]\r\n", oneLine(err.Error()))
 			said = true
 		}
@@ -181,8 +188,8 @@ func EnterWithin(in *os.File, d time.Duration) (enter, ended bool) {
 	return n == 1 && (b[0] == '\r' || b[0] == '\n'), err != nil
 }
 
-// dropTyped drops the input in holds that nothing read.
-func dropTyped(in *os.File) {
+// DropTyped drops the input in holds that nothing read.
+func DropTyped(in *os.File) {
 	_ = unix.IoctlSetInt(int(in.Fd()), unix.TCFLSH, unix.TCIFLUSH)
 }
 
@@ -202,15 +209,16 @@ func MarkAttached(out io.Writer, since time.Time) {
 // attach sends the title a program set already, which replaces this one. It
 // is written to the window alone, never to hc's terminal, whose title a probe
 // reads. A core that does not answer leaves the window untitled, as the attach
-// is what matters.
-func (h *Host) title(ctx context.Context, panel revier.PanelID, out io.Writer) {
+// is what matters. It returns the terminal, where a core answered.
+func (h *Host) title(ctx context.Context, panel revier.PanelID, out io.Writer) (answeredTerminal, bool) {
 	calls, cancel := context.WithTimeout(ctx, titleWait)
 	defer cancel()
 	t, err := h.ask(calls, panel)
 	if err != nil || t.State == "" {
-		return
+		return t, err == nil
 	}
 	_, _ = fmt.Fprintf(out, "\x1b]2;%s\x1b\\", cmp.Or(oneLine(t.Labels[titleLabel]), oneLine(programOf(t.terminal))))
+	return t, true
 }
 
 // oneLine is s as one line of plain text: a control character would end the
@@ -253,8 +261,10 @@ func (h *Host) hold(ctx context.Context, t answeredTerminal, panel revier.PanelI
 	if !held {
 		return nil
 	}
-	_, _ = fmt.Fprintf(out, "%s\n[%s %s; press Enter to close]", text, programOf(t.terminal), endOf(t.terminal))
-	dropTyped(in)
+	left := fmt.Sprintf("%s\n[%s %s; press Enter to close]", text, programOf(t.terminal), endOf(t.terminal))
+	// The terminal is raw, so a newline alone returns to no margin.
+	_, _ = io.WriteString(out, strings.ReplaceAll(left, "\n", "\r\n"))
+	DropTyped(in)
 	for {
 		enter, ended := EnterWithin(in, heldPoll)
 		switch {

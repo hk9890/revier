@@ -27,7 +27,7 @@ func validateMachines(machines []RemoteMachine) []error {
 		case seen[m.Host]:
 			out[i] = fmt.Errorf("machine %q: listed twice", m.Host)
 		default:
-			if err := validateHost(m.Host); err != nil {
+			if err := ValidHost(m.Host); err != nil {
 				out[i] = fmt.Errorf("machine %q: host %w", m.Host, err)
 			}
 		}

@@ -2,20 +2,12 @@ package ssh_test
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/adapter/ssh"
 	"github.com/hk9890/revier/pkg/revier"
 )
-
-// exitStatus stands for the *exec.ExitError a failed ssh returns: an error
-// that carries the status the command exited with.
-type exitStatus int
-
-func (e exitStatus) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
-func (e exitStatus) ExitCode() int { return int(e) }
 
 // What ssh says is not what the reader needs to know. Each of its usual
 // failures is one line naming the cause and what to do about it.

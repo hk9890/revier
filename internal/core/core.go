@@ -891,7 +891,13 @@ var ErrUnraisable = errors.New("cannot raise: the window host lists no window fo
 // A window host that did not answer lists no window for anything, so that
 // refusal would tell the user the window is gone. What went wrong is named
 // instead, as every refusal a host's silence causes is.
+//
+// A view that raises its windows itself (revier.Raiser) is asked through the
+// instance's own ref.
 func (c *Core) raisable(snap snapshot, failed hostErrs, inst revier.Instance, name revier.TargetName) (revier.TargetRef, error) {
+	if _, ok := c.raiser(inst.Ref); ok {
+		return titled(inst), nil
+	}
 	if !c.bridged(inst) {
 		return revier.TargetRef{}, nil
 	}
@@ -910,10 +916,33 @@ func (c *Core) raise(ctx context.Context, osw revier.TargetRef, name revier.Targ
 	if osw.IsZero() {
 		return nil
 	}
+	if raiser, ok := c.raiser(osw); ok {
+		if err := raiser.Raise(ctx, osw); err != nil {
+			return fmt.Errorf("%s: raise %s: %w", c.View.Name(), name, err)
+		}
+		return nil
+	}
 	if err := c.Window.Focus(ctx, osw); err != nil {
 		return fmt.Errorf("%s: raise %s: %w", c.Window.Name(), name, err)
 	}
 	return nil
+}
+
+// raiser is the view, where it raises the OS windows itself and ref is an
+// instance of the runtime it shows.
+func (c *Core) raiser(ref revier.TargetRef) (revier.Raiser, bool) {
+	raiser, ok := c.View.(revier.Raiser)
+	if !ok || c.Runtime == nil || ref.Host != c.Runtime.Name() {
+		return nil, false
+	}
+	return raiser, true
+}
+
+// titled is the instance's ref with its title.
+func titled(inst revier.Instance) revier.TargetRef {
+	ref := inst.Ref
+	ref.Title = inst.Title
+	return ref
 }
 
 // Running reports whether a target has an instance to raise: its binding while
@@ -1091,6 +1120,12 @@ func (c *Core) awaitNew(ctx context.Context, before []revier.Instance, wait, pol
 // ref and err.
 func (c *Core) raiseNew(ctx context.Context, res Result) {
 	ref, name := res.Ref, res.Target
+	if _, ok := c.raiser(ref); ok {
+		if err := c.raise(ctx, ref, name); err != nil {
+			slog.Warn("raise new", "ref", ref, "err", err)
+		}
+		return
+	}
 	if !c.bridged(revier.Instance{Ref: ref}) {
 		return
 	}

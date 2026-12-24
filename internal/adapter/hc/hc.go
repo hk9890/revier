@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hk9890/revier/internal/adapter/proc"
 	"github.com/hk9890/revier/pkg/revier"
@@ -58,8 +59,20 @@ type Host struct {
 	// alone, and ends with its program or with the core.
 	Revier string
 
+	// Now is the clock a window's marks are written by (revier.AttachedVar):
+	// that of the desktop the window is on, which can be another machine. Nil
+	// is this machine's.
+	Now func() time.Time
+
 	// procRoot replaces /proc in tests.
 	procRoot string
+}
+
+func (h *Host) now() time.Time {
+	if h.Now == nil {
+		return time.Now()
+	}
+	return h.Now()
 }
 
 func (h *Host) Name() string { return "hc" }

@@ -196,13 +196,15 @@ the list of projects is revier's.
   list is partial (decisions/0203). On the surface, a project with an agent
   that waits for the user shows through any filter, because reaching that
   agent is the job; a command makes no such exception
+- Work on another machine: its own revier, with its windows on this desktop
+  (decisions/0231)
 - Projects on another machine, surveyed by the revier installed there
   (decisions/0040)
 - Saved sessions, pause, and shutdown
 - `revier doctor` (decisions/0085), `revier each` and `revier events`
   (decisions/0112)
 - The config assistant
-- The hc runtime, shown by kitty or by no view
+- The hc runtime, shown by kitty, on the desktop of another machine, or by no view
 
 **Out, deliberately**
 

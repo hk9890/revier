@@ -1,11 +1,12 @@
 // Package ssh implements a Remote over an ssh command line: the revier on
 // another machine is run there, and its answers read back.
 //
-// It is the only adapter that speaks to another revier, and the JSON that
-// `revier list --json` and `revier events` print is the whole contract
-// between the two. Nothing
-// about the remote machine's terminal, its runtime or its agents is interpreted
-// here; the revier there did that.
+// It reaches another revier in two ways. For a link it asks a question, and the
+// JSON that `revier list --json` and `revier events` print is the whole
+// contract between the two. To work on the machine it runs the revier there
+// (machine.go), and what the two say then is the relay adapter's. Nothing about
+// the remote machine's terminal, its runtime or its agents is interpreted here;
+// the revier there did that.
 package ssh
 
 import (
@@ -45,7 +46,7 @@ func New(host string) *Remote {
 
 func (r *Remote) Name() string { return r.host }
 
-// options are the flags every call carries. BatchMode refuses to ask for a
+// options are the flags every call that reads an answer carries. BatchMode refuses to ask for a
 // password, which a survey in the TUI could not answer; the connect timeout
 // bounds a host that is down, where ssh would otherwise wait for the kernel
 // to give up.
@@ -57,8 +58,8 @@ var options = []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=5"}
 // call opened it, so every call carries them.
 var alive = []string{"-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"}
 
-// connection are the flags of the connection every call makes: probed, and
-// shared with every other call to the host. A survey runs on every refresh,
+// connection are the flags of the connection every such call and every panel of
+// a link makes: probed, and shared with every other one to the host. A survey runs on every refresh,
 // and a handshake is a quarter of a second where a call over the master is
 // under ten milliseconds. The master outlives the process that opened it by
 // ControlPersist, so a popup raised minutes later still surveys over it. The

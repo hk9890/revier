@@ -113,6 +113,11 @@ func selectHosts(ctx context.Context, cfg *config.Config) (revier.Runtime, revie
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	// The desktop this process draws on is another machine's, and so are its
+	// windows.
+	if relayed != nil {
+		return rt, view, nil, nil
+	}
 	win, err := selectHost(ctx, "window", cfg.Hosts.Window, defaultWindowOrder, windowAdapters())
 	if err != nil {
 		return nil, nil, nil, err
@@ -166,10 +171,14 @@ func showWith(ctx context.Context, name string, rt revier.Runtime) (revier.View,
 // an error; among the defaults such a view is passed over, and finding none
 // leaves the runtime unshown: hc with no kitty, or no display, as over ssh.
 // With no runtime there is nothing to show, and no view is selected, whatever
-// the list names.
+// the list names. A run for another machine's desktop draws there, whatever the
+// list names.
 func selectView(ctx context.Context, want []string, rt revier.Runtime) (revier.View, error) {
 	if rt == nil {
 		return nil, nil
+	}
+	if relayed != nil {
+		return relayed, nil
 	}
 	if len(want) == 0 {
 		for _, name := range views {

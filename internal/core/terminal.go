@@ -245,6 +245,9 @@ func (c *Core) shownAgain(ctx context.Context, inst revier.Instance, name revier
 			return revier.TargetRef{}, fmt.Errorf("%s: focus panel %s of %s: %w", c.View.Name(), panel, name, err)
 		}
 	}
+	if _, ok := c.raiser(inst.Ref); ok {
+		return titled(inst), nil
+	}
 	if !c.bridged(inst) {
 		return revier.TargetRef{}, nil
 	}

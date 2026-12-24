@@ -9,7 +9,7 @@ A findability map: where things live, and how to search for them.
 | `pkg/revier/` | The ports and the types that cross them, the project model included. |
 | `internal/core/` | All policy: resolution, matching, run-or-raise, toggle-back, survey. |
 | `internal/app/` | The use cases that cross stores, for both surfaces. |
-| `internal/adapter/<tool>/` | One package per tool or mechanism: `kitty` (runtime, view, terminal keys), `hc` (runtime), `gnome` (window, key binder, window rules, shell panel), `proc` (processes), `claude` (probe, assistant launcher), `programstatus` (probe), `ssh` (remote). |
+| `internal/adapter/<tool>/` | One package per tool or mechanism: `kitty` (runtime, view, terminal keys), `hc` (runtime), `gnome` (window, key binder, window rules, shell panel), `proc` (processes), `claude` (probe, assistant launcher), `programstatus` (probe), `ssh` (remote, and the way to another machine), `relay` (view on another machine's desktop). |
 | `internal/panelstart/` | Why a panel's command did not start. |
 | `internal/config/` | Configuration loading and validation. |
 | `internal/state/` | What revier learned at runtime. |
@@ -41,6 +41,7 @@ A findability map: where things live, and how to search for them.
 | `scripts/drive/` | The manual headless driver. |
 | `scripts/recordnumbers/` | The record-number check that `pr-text.yml` runs on PR text. |
 | `scripts/lease-desktop` | A werft lease made into a desktop revier can drive. |
+| `scripts/lease-machines` | The end-to-end run of the work on another machine, on two such leases. |
 | `scripts/release-notes` | The release text of one version. |
 | `scripts/demo/` | The recording of the README's clips. |
 | `docs/design/` | What revier is meant to be, and why; [its README](design/README.md) says which doc owns what. |

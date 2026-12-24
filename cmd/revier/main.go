@@ -41,6 +41,8 @@ usage: revier [<command>]
   revier                     the TUI: every project, its agents and its targets
   revier guide               how an agent or a script uses revier, on one page
   revier help <command>      the usage of one command, as <command> --help
+  revier --on <machine> [<command>]
+                             the same on another machine, with its windows here
 
 A command marked * opens, raises or closes a window or a tab.
 
@@ -102,7 +104,12 @@ flags of most commands
 
 // commandUsage is the usage of each command that has no page of its own in
 // familyUsage, in full.
-const commandUsage = `  revier list [--json [--conversations] | --agents [--json]]
+const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
+                                run the TUI or the command with the revier of
+                                another machine, over ssh; the windows it opens
+                                are on this desktop, and its programs go on
+                                there when the connection ends
+  revier list [--json [--conversations] | --agents [--json]]
       [[-t <key>=<value>].. [--filter <expr>] [--default-filter]
       [--match <word>] | <name>..]
                                 what the TUI shows, printed once, or for the
@@ -345,7 +352,11 @@ var invoked string
 func outcome(err error) (status int, say bool) {
 	var exit *exec.ExitError
 	var ended signalEnd
+	var far farEnd
 	switch {
+	// The command on the other machine has said why itself.
+	case errors.As(err, &far):
+		return int(far), false
 	// An action's own exit status passes through, so whatever bound the key
 	// sees the failure the command reported and not a generic one. The action
 	// has said why on the terminal it was given. A tool a host drives fails
@@ -425,6 +436,18 @@ func run(out io.Writer, args []string) error {
 	case "new":
 		// No deadline: git and mise run on the directory as long as they take.
 		return cmdNew(context.Background(), out, args)
+	case onFlag:
+		// No app: the revier of the other machine has one.
+		return cmdOn(out, args)
+	case thereCmd:
+		return cmdThere(out, args)
+	case windowCmd:
+		// No app, as hc.AttachCmd has none.
+		return cmdWindow(args)
+	case terminalCmd:
+		return cmdTerminal(args)
+	case connectedCmd:
+		return cmdConnected(args)
 	case hc.AttachCmd:
 		// No app: a view's window runs it, with no configuration to read.
 		return cmdHcAttach(args)

@@ -1,0 +1,358 @@
+#!/bin/bash
+# Drives the work on another machine from end to end, on two werft leases that
+# scripts/lease-desktop made into desktops: ./bin/revier on both, one identical
+# configuration, ssh with a key in both directions.
+#
+#   scripts/lease-machines <lease> <lease> [<scenario>..]
+#
+# It runs every scenario from the first machine to the second, and those of
+# BOTH from the second to the first too. Each check reads a fact on one of the
+# machines and prints PASS or FAIL; the exit status is the number of FAILs, at
+# most 100. Run it again whole after a change: the leases keep their setup.
+set -u
+cd "$(dirname "$0")/.."
+[ $# -ge 2 ] || { sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2; }
+one=$1 two=$2; shift 2
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+fails=0
+
+cfg() { echo "$HOME/.local/state/werft/leases/$1/ssh_config"; }
+lease() { case $1 in one) echo "$one";; two) echo "$two";; esac; }
+# at <one|two> <script>: runs the script in the machine's desktop session.
+at() { local id; id=$(lease "$1"); { echo '. ./session.sh; . ./e2e.sh'; echo "$2"; } | ssh -F "$(cfg "$id")" -o ControlMaster=auto -o ControlPath="$work/%C" -o ControlPersist=60 "$id" bash -s 2>&1; }
+pass() { echo "PASS $1"; }
+fail() { echo "FAIL $1: $2"; fails=$((fails + 1)); }
+# is <what> <got> <want>
+is() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1" "got '$2', want '$3'"; fi; }
+has() { case $2 in *"$3"*) pass "$1";; *) fail "$1" "got '$2', want it to hold '$3'";; esac; }
+# within <seconds> <what> <want> <machine> <script>: the script prints want in time.
+within() {
+	local until=$((SECONDS + $1)) got
+	while :; do
+		got=$(at "$4" "$5")
+		[ "$got" = "$3" ] && { pass "$2"; return; }
+		[ $SECONDS -ge $until ] && { fail "$2" "got '$got', want '$3' within $1 s"; return; }
+		sleep 0.3
+	done
+}
+
+# ---- setup -----------------------------------------------------------------
+
+# The functions of a machine's own side of the checks.
+cat > "$work/e2e.sh" <<'E'
+export KITTY_LISTEN_ON=
+ws() { for s in "$XDG_RUNTIME_DIR"/revier-kitty-*; do [ -S "$s" ] && kitten @ --to "unix:$s" ls >/dev/null 2>&1 && echo "unix:$s"; done | head -1; }
+k() { kitten @ --to "$(ws)" "$@"; }
+# The OS windows of the workspace kitty that show an instance, by title.
+shown() { k ls 2>/dev/null | jq -r '[.[]|select(any(.tabs[].windows[]; .user_vars.REVIER_VIEW_PANEL))|.wm_name]|sort|join(",")'; }
+# panel <title> <tab from 0> <window from 0>: its terminal.
+panel() { k ls 2>/dev/null | jq -r --arg t "$1" "[.[]|select(.wm_name==\$t)][0].tabs[$2].windows[$3].user_vars.REVIER_VIEW_PANEL // empty"; }
+panels() { k ls 2>/dev/null | jq -r --arg t "$1" '[.[]|select(.wm_name==$t)|.tabs[]|[.windows[].user_vars.REVIER_VIEW_PANEL]|join("+")]|join(",")'; }
+win() { k ls | jq -r --arg t "$1" --arg p "$2" '[.[]|select(.wm_name==$t)|.tabs[].windows[]|select(.user_vars.REVIER_VIEW_PANEL==$p).id][0]'; }
+text() { k get-text --match "id:$(win "$1" "$2")"; }
+send() { k send-text --match "id:$(win "$1" "$2")" "$3"; }
+front() { wctl focused --json 2>/dev/null | jq -r '.title // empty'; }
+desktop() { wctl list --json | jq -r '[.[].title]|sort|join(",")'; }
+live() { hc ls --json 2>/dev/null | jq -r '[.terminals[].address]|sort|join(" ")'; }
+log() { cat ~/work/"$1".log 2>/dev/null; }
+clean() {
+	pkill -f 'revier --on' ; pkill -f 'revier _window'; revier shutdown --force >/dev/null 2>&1; hc server stop >/dev/null 2>&1
+	for s in "$XDG_RUNTIME_DIR"/revier-kitty-*; do [ -S "$s" ] && timeout 5 kitten @ --to "unix:$s" close-window --match all >/dev/null 2>&1; done
+	pkill -f gnome-text-editor; rm -rf ~/work; mkdir -p ~/work; rm -rf ~/.local/state/revier/sessions; sleep 0.5
+}
+E
+
+cat > "$work/agent" <<'E'
+#!/usr/bin/python3
+# An agent's stand-in: it writes each line it reads to a file, and reports its
+# state as OSC 7501.
+import os, sys, time, signal
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+at = os.path.expanduser('~/work/') + os.environ['HC_TERMINAL_ID']
+open(at + '.pid', 'w').write(str(os.getpid()))
+def state(s):
+    sys.stdout.write('\x1b]7501;state=%s:app=agent\x1b\\' % s); sys.stdout.flush()
+print('agent on', os.uname().nodename, 'in', os.getcwd(), flush=True)
+for line in sys.stdin:
+    line = line.rstrip('\n'); open(at + '.log', 'a').write(line + '\n'); print('<%s>' % line, flush=True)
+    if line == 'work': state('working')
+    if line.startswith('turn'): time.sleep(float(line.split()[1])); state('working'); time.sleep(.1); state('done')
+    if line == 'flood':
+        for i in range(200000): print('line', i, 'x' * 60)
+        print('flood is over', flush=True)
+    if line == 'bye': sys.exit(3)
+E
+
+mkdir -p "$work/config/projects"
+cat > "$work/config/config.toml" <<'E'
+[hosts]
+runtime = ["hc"]
+[[machine]]
+host = "one"
+[[machine]]
+host = "two"
+[[target]]
+name = "home"
+home = true
+  [target.runtime]
+  name = "session:{{.Name}}"
+  match = { title = "^session:\\Q{{.Name}}\\E$" }
+  tabs = ["agent", "notes"]
+[[target]]
+name = "agent"
+key = "ctrl-shift-a"
+  [target.runtime]
+  inside = "home"
+    [[target.runtime.panels]]
+    kind = "agent"
+    command = ["{{.Home}}/bin/agent"]
+    [[target.runtime.panels]]
+    kind = "shell"
+[[target]]
+name = "notes"
+  [target.runtime]
+  inside = "home"
+  launch = ["{{.Home}}/bin/agent"]
+E
+for p in alpha beta; do printf 'path = "~/dev/%s"\ngit_url = "https://github.com/acme/%s.git"\n' $p $p > "$work/config/projects/$p.toml"; done
+
+setup() {
+	local m id other addr
+	for m in one two; do
+		id=$(lease $m)
+		sed -i "s#{{.Home}}#/home/$(ssh -F "$(cfg "$id")" "$id" 'echo $USER')#" "$work/config/config.toml"
+		tar -C "$work" -cf - config agent e2e.sh | ssh -F "$(cfg "$id")" "$id" 'mkdir -p up bin && tar -C up -xf - && cp up/e2e.sh . && install -m 755 up/agent bin/agent && rm -rf .config/revier && cp -r up/config .config/revier && mkdir -p dev/alpha dev/beta && echo "a note" > dev/alpha/note.txt && loginctl enable-linger; [ -f .ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N "" -f .ssh/id_ed25519; sudo -n systemctl enable -q --now ssh.socket ssh 2>/dev/null; true'
+		ssh -F "$(cfg "$id")" "$id" 'cat .ssh/id_ed25519.pub' > "$work/$m.pub"
+		ssh -F "$(cfg "$id")" "$id" "ip -4 -o addr show scope global | awk '{split(\$4,a,\"/\"); print a[1]; exit}'; hostname" | paste -sd' ' > "$work/$m.addr"
+	done
+	for m in one two; do
+		[ $m = one ] && other=two || other=one
+		id=$(lease $m)
+		{ cat "$work/$other.pub"; } | ssh -F "$(cfg "$id")" "$id" 'cat > /tmp/k; grep -qxFf /tmp/k .ssh/authorized_keys || cat /tmp/k >> .ssh/authorized_keys'
+		{
+			for x in one two; do read -r addr host < "$work/$x.addr"; printf 'Host %s\n  HostName %s\n' $x "$host"; done
+		} | ssh -F "$(cfg "$id")" "$id" 'cat > .ssh/config; chmod 600 .ssh/config'
+		cat "$work"/*.addr | ssh -F "$(cfg "$id")" "$id" "sudo -n sed -i '/# e2e\$/d' /etc/hosts; sed 's/\$/ # e2e/' | sudo -n tee -a /etc/hosts >/dev/null"
+		at $m "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new $other hostname" > /dev/null
+	done
+	is "both machines have one configuration" "$(at one 'cd .config/revier; cat config.toml projects/* | sha256sum')" "$(at two 'cd .config/revier; cat config.toml projects/* | sha256sum')"
+}
+
+# ---- scenarios -------------------------------------------------------------
+# Each takes the machine the person sits at and the other one.
+
+fresh() { at one clean >/dev/null; at two clean >/dev/null; }
+nothing_runs() { is "$2: no terminal runs on $1" "$(at "$1" live)" ""; }
+nothing_shows() { is "$2: no window opens on $1" "$(at "$1" desktop)" ""; }
+editor='gnome-text-editor --new-window >/dev/null 2>&1 & sleep 3'
+# answers <me> <title> <terminal> <word>: types the word and says yes once the
+# window shows the agent's answer.
+answers() { echo "send '$2' $3 '$4\r'; sleep .5; text '$2' $3 | grep -q '<$4>' && echo yes"; }
+
+open_a_closed_project() {
+	local me=$1 o=$2 before a T="$2: alpha"
+	is "$me: open succeeds" "$(at $me "revier --on $o open alpha >/dev/null; echo \$?")" 0
+	within 5 "$me: the window has the focus" "$T" $me front
+	is "$me: every panel is shown, in its tab" "$(at $me "panels '$T' | sed 's/t[0-9a-z]*/x/g'")" "x+x,x"
+	is "$me: the terminals run on $o" "$(at $o "live | wc -w")" 3
+	nothing_runs $me "$me"; nothing_shows $o "$me"
+	a=$(at $me "panel '$T' 0 0")
+	at $me "send '$T' $a 'hello there\r'" >/dev/null
+	within 3 "$me: typed text reaches the agent on $o" "hello there" $o "log $a"
+	has "$me: the agent runs in its project there" "$(at $me "text '$T' $a")" "/dev/alpha"
+	before=$(at $o live)
+	at $me "$editor" >/dev/null
+	at $me "revier --on $o open alpha" >/dev/null
+	within 3 "$me: a second open raises the window" "$T" $me front
+	is "$me: a second open starts nothing" "$(at $o live)" "$before"
+	is "$me: a second open opens no window" "$(at $me "wctl list --json | jq '[.[]|select(.title==\"$T\")]|length'")" 1
+	at $me "revier --on $o go notes -p alpha" >/dev/null
+	within 3 "$me: a target key goes to its tab" 1 $me "T='$T'; k ls | jq \"[.[]|select(.wm_name==\\\"\$T\\\")][0].tabs|map(.is_active)|index(true)\""
+	at $me "revier --on $o go agent -p alpha" >/dev/null
+	within 3 "$me: and another goes back" 0 $me "T='$T'; k ls | jq \"[.[]|select(.wm_name==\\\"\$T\\\")][0].tabs|map(.is_active)|index(true)\""
+	has "$me: list says what is there" "$(at $me "revier --on $o list")" "alpha"
+	is "$me: a failure keeps its status" "$(at $me "revier --on $o go nothing -p alpha >/dev/null 2>&1; echo \$?")" 1
+	at $me "revier --on $o shutdown --force" >/dev/null
+	within 5 "$me: a shutdown closes the windows here" "" $me shown
+	is "$me: and ends the terminals there" "$(at $o live)" ""
+}
+
+both_on_one_project() {
+	local me=$1 o=$2 a T="$2: beta"
+	at $o "revier open beta" >/dev/null; sleep 1
+	at $me "revier --on $o open beta" >/dev/null; sleep 1
+	is "$me and $o show the same terminals" "$(at $me "panels '$T'")" "$(at $o "panels session:beta")"
+	a=$(at $me "panel '$T' 0 0")
+	at $me "send '$T' $a 'from afar\r'"; sleep .5; at $o "send session:beta $a 'from here\r'"; sleep 1
+	is "both type into one agent" "$(at $o "log $a | paste -sd,")" "from afar,from here"
+	at $me "k close-window --match 'var:REVIER_VIEW_INSTANCE=^$o/'"; sleep 1
+	is "$me: its close takes its windows" "$(at $me shown)" ""
+	is "$me: and leaves the one on $o" "$(at $o shown)" "session:beta"
+	is "$me: and the terminals" "$(at $o "live | wc -w")" 3
+	at $me "revier open beta" >/dev/null; sleep 1; at $me "revier --on $o open beta" >/dev/null; sleep 1
+	is "$me: its own project of the name is another window" "$(at $me shown | tr , '\n' | grep -c beta)" 2
+	is "$me: with terminals of its own" "$(at $me "live | wc -w")" 3
+}
+
+save_and_restore() {
+	local me=$1 o=$2
+	at $me "revier --on $o open alpha; revier --on $o open beta" >/dev/null
+	at $me "revier --on $o session save --name e2e" >/dev/null
+	at $me "revier --on $o shutdown --force" >/dev/null; sleep 1
+	at $me "revier --on $o session restore e2e" >/dev/null
+	within 10 "$me: a restore opens both here" "$o: alpha,$o: beta" $me shown
+	within 3 "$me: the project the save was made on has the focus" "$o: beta" $me front
+	nothing_shows $o "$me"; nothing_runs $me "$me"
+}
+
+# The network between the machines, cut without a word: packets are dropped.
+cut_line() { at $1 "for r in 'INPUT -s' 'OUTPUT -d'; do sudo -n iptables -I \$r $(sed 's/ .*//' "$work/$2.addr") -j DROP; done" >/dev/null; }
+mend_line() { at $1 "sudo -n iptables -F" >/dev/null; }
+
+lost_lines() {
+	local me=$1 o=$2 a pid before other T="$2: alpha"
+	at $me "revier --on $o open alpha" >/dev/null; sleep 1
+	a=$(at $me "panel '$T' 0 0"); pid=$(at $o "cat ~/work/$a.pid"); before=$(at $me "panels '$T'")
+	at $me "$editor" >/dev/null; other=$(at $me front)
+
+	cut_line $o $me; at $me "send '$T' $a 'in a short gap\r'"; sleep 5; mend_line $o
+	within 10 "5 s of silence: what was typed arrives" "in a short gap" $o "log $a | tail -1"
+
+	cut_line $o $me; sleep 20
+	has "a long silence: the window says so" "$(at $me "text '$T' $a")" "The connection to $o is lost"
+	at $me "for i in 1 2 3 4 5 6 7 8; do send '$T' $a 'into the void\r'; send '$T' $a \$'\x03'; sleep 1; done"; sleep 10
+	is "40 s of silence: every window stays" "$(at $me "panels '$T'")" "$before"
+	mend_line $o
+	within 35 "the window is back by itself" yes $me "$(answers $me "$T" $a back)"
+	is "nothing typed in the silence arrives" "$(at $o "log $a | grep -c void")" 0
+	is "the agent never stopped" "$(at $o "kill -0 $pid && cat ~/work/$a.pid")" "$pid"
+	is "no window takes the focus as it returns" "$(at $me front)" "$other"
+
+	sleep 3; at $me "pkill -f 'ssh .*_terminal'"; sleep 1
+	is "ssh killed: every window stays" "$(at $me "panels '$T'")" "$before"
+	within 5 "ssh killed: back at once" yes $me "$(answers $me "$T" $a again)"
+
+	at $o "hc server restart" >/dev/null; sleep 1
+	is "hc restarts there: every window stays" "$(at $me "panels '$T'")" "$before"
+	within 5 "hc restarts there: back at once" yes $me "$(answers $me "$T" $a third)"
+
+	cut_line $o $me; sleep 45; mend_line $o
+	at $me "revier --on $o list" >/dev/null
+	within 5 "a command that reaches the machine brings its windows back at once" yes $me "$(answers $me "$T" $a fourth)"
+
+	at $o "kill $pid"; sleep 1.5
+	at $me "send '$T' $a '\r'"; sleep 1.5
+	is "a program that ends closes its window alone" "$(at $me "panels '$T'")" "$(echo "$before" | sed "s/^$a+//")"
+}
+
+a_broken_revier_there() {
+	local me=$1 o=$2 a n before T="$2: alpha"
+	at $me "revier --on $o open alpha" >/dev/null; sleep 1
+	before=$(at $me "panels '$T'"); a=$(at $me "panel '$T' 0 0")
+	at $o "mv ~/.local/bin/revier ~/rv.away; printf '#!/bin/sh\nexit 1\n' > ~/.local/bin/revier; chmod +x ~/.local/bin/revier"
+	at $me "pkill -f 'ssh .*_terminal'"
+	n=$(at $o "date +%s"); sleep 25
+	n=$(at $o "sudo -n journalctl -q --since=@$n -u ssh -u 'ssh@*' | grep -c 'Accepted publickey'")
+	if [ "$n" -gt 2 ] && [ "$n" -lt 30 ]; then pass "3 windows try less and less often"; else fail "3 windows try less and less often" "$n logins in 25 s"; fi
+	is "and all stay" "$(at $me "panels '$T'")" "$before"
+	at $o "mv ~/rv.away ~/.local/bin/revier"; at $me "revier --on $o list" >/dev/null
+	within 6 "back once the revier there runs again" yes $me "$(answers $me "$T" $a again)"
+}
+
+an_awkward_ssh_configuration() {
+	local me=$1 o=$2
+	at $me "cp ~/.ssh/config ~/sshconfig"
+	at $me "(nc -l 127.0.0.1 15432 || python3 -m http.server -b 127.0.0.1 15432) >/dev/null 2>&1 & sleep 1"
+	at $me "awk -v h='Host $o' '1; \$0==h{print \"  RemoteCommand tmux attach\n  RequestTTY yes\n  LocalForward 15432 localhost:22\"}' ~/sshconfig > ~/.ssh/config"
+	is "a command and a taken port of the user's own configuration" "$(at $me "revier --on $o open alpha >/dev/null; echo \$?")" 0
+	within 5 "and the windows attach" yes $me "$(answers $me "$o: alpha" "$(at $me "panel '$o: alpha' 0 0")" up)"
+	at $me "cp ~/sshconfig ~/.ssh/config; pkill -x nc; pkill -f http.server"
+}
+
+unseen_over_a_cut() {
+	local me=$1 o=$2 a T="$2: alpha"
+	at $me "revier --on $o open alpha" >/dev/null; sleep 1
+	a=$(at $me "panel '$T' 0 0")
+	st() { at $me "revier --on $o list --agents --json alpha 2>/dev/null | jq -r '.[]|select(.panel==\"$a\").status'"; }
+	at $me "$editor" >/dev/null
+	at $me "send '$T' $a 'turn 0\r'"; sleep 1
+	is "a turn that ended behind another window is done" "$(st)" done
+	at $me "revier --on $o agent focus alpha:agent:$a" >/dev/null; sleep 1
+	is "an agent looked at is idle" "$(st)" idle
+	at $me "$editor" >/dev/null
+	at $me "send '$T' $a 'turn 15\r'"; sleep 1
+	cut_line $o $me; sleep 20; mend_line $o
+	is "a turn that ended while the line was lost is unseen" "$(st)" done
+	sleep 3; is "as the window returns too" "$(st)" done
+	sleep 15; is "and later" "$(st)" done
+}
+
+refusals() {
+	local me=$1 o=$2 t
+	why() { at $me "s=\$SECONDS; revier --on $o open alpha 2>&1 >/dev/null; r=\$?; echo; echo status \$r in \$((SECONDS-s)) s"; }
+	at $o "mv ~/.ssh/authorized_keys ~/.ssh/ak"; has "a refused key" "$(why)" "refused the key"; at $o "mv ~/.ssh/ak ~/.ssh/authorized_keys"
+	at $me "cp ~/.ssh/known_hosts ~/kh; rm -f /tmp/hk*; ssh-keygen -q -t ed25519 -N '' -f /tmp/hk; K=\$(cut -d' ' -f2 /tmp/hk.pub); sed -i \"s#\\(ssh-ed25519\\) .*#\\1 \$K#\" ~/.ssh/known_hosts"
+	has "a changed host key" "$(why)" "host key"; at $me "cp ~/kh ~/.ssh/known_hosts"
+	at $o "sed -i 's/runtime = .*/runtime = [\"kitty\"]/' ~/.config/revier/config.toml"; has "no hc in use there" "$(why)" "only hc can show"
+	at $o "sed -i 's/runtime = .*/runtime = [\"hc\"]/' ~/.config/revier/config.toml"
+	at $o "mv ~/.local/bin/herdr-core ~/hc.away"; has "hc not installed there" "$(why)" "herdr-core not found"; at $o "mv ~/hc.away ~/.local/bin/herdr-core"
+	at $o "mv ~/.local/bin/revier ~/rv.away; printf '%s\n' '#!/bin/sh' 'echo \"revier: unknown command \\\"\$1\\\"; revier help lists the commands\" >&2; exit 1' > ~/.local/bin/revier; chmod +x ~/.local/bin/revier"
+	has "an older revier there" "$(why)" "update revier on $o"
+	at $o "rm ~/.local/bin/revier"; has "no revier there" "$(why)" "no revier on the PATH"; at $o "mv ~/rv.away ~/.local/bin/revier"
+	at $o "loginctl disable-linger"; is "no linger, but the person is logged in at $o" "$(at $me "revier --on $o list >/dev/null; echo \$?")" 0; at $o "loginctl enable-linger"
+	is "this machine is no other one" "$(at $me "revier --on $me list 2>&1")" "revier: $me is this machine"
+	has "a popup is not relayed" "$(at $me "revier --on $o popup 2>&1")" "runs on the desktop it is for"
+	cut_line $o $me; t=$(why); mend_line $o
+	has "a machine that does not answer" "$t" "no answer on port 22"
+	case $t in *"in "[0-7]" s"*) pass "and says so within 7 s";; *) fail "and says so within 7 s" "$t";; esac
+	is "no window was opened by any of them" "$(at $me shown)" ""
+	nothing_runs $me "$me"
+	is "the line works again after them" "$(at $me "revier --on $o list >/dev/null; echo \$?")" 0
+}
+
+many_windows() {
+	local me=$1 o=$2 n t
+	at $o 'for i in $(seq 11); do mkdir -p ~/dev/g$i; printf "path = \"~/dev/g%s\"\n" $i > ~/.config/revier/projects/g$i.toml; done'
+	at $me "for i in \$(seq 11); do revier --on $o open g\$i >/dev/null; done"
+	count() { at $me "k ls | jq '[.[].tabs[].windows[]|select(.user_vars.REVIER_VIEW_PANEL)]|length'"; }
+	is "33 windows open" "$(count)" 33
+	at $me "pkill -f 'ssh .*_terminal'"
+	t=$SECONDS; sleep .5
+	within 20 "33 windows are back after every line was cut" 33 $o "pgrep -c -f 'revier _terminal'"
+	echo "     in about $((SECONDS - t)) s"
+	is "and none was lost" "$(count)" 33
+	n=$(at $me "panel '$o: g1' 0 0")
+	at $me "send '$o: g1' $n 'flood\r'"
+	within 90 "a large output comes through" yes $me "text '$o: g1' $n | grep -q 'flood is over' && echo yes"
+	echo "     a press on an open project, over the line: $(at $me "for i in 1 2 3 4 5; do s=\$(date +%s%N); revier --on $o open g\$i >/dev/null; echo -n \"\$(( (\$(date +%s%N)-s)/1000000 )) ms \"; done")"
+	echo "     memory in use: $me $(at $me "free -m | awk '/Mem/{print \$3}'") MB, $o $(at $o "free -m | awk '/Mem/{print \$3}'") MB"
+	at $me "revier --on $o shutdown --force" >/dev/null
+	at $o 'rm ~/.config/revier/projects/g*.toml'
+}
+
+a_reboot_there() {
+	local me=$1 o=$2 a
+	at $me "revier --on $o open alpha; revier --on $o open beta; revier --on $o session save --name reboot" >/dev/null
+	ssh -F "$(cfg "$(lease $o)")" -o ControlPath="$work/%C" -O exit "$(lease $o)" 2>/dev/null
+	werft --json reboot "$(lease $o)" >/dev/null 2>&1; at $o 'gnome_wait' >/dev/null
+	# Whether hc or the line ended first decides whether the windows are still here.
+	at $me "revier --on $o session restore reboot" >/dev/null
+	within 15 "a restore from here brings both back" "$o: alpha,$o: beta" $me shown
+	is "one window each" "$(at $me "wctl list --json | jq '[.[]|select(.title|startswith(\"$o: \"))]|length'")" 2
+	a=$(at $me "panel '$o: beta' 0 0")
+	within 5 "and they are live" yes $me "$(answers $me "$o: beta" $a up)"
+	nothing_shows $o "$me"
+}
+
+BOTH="open_a_closed_project both_on_one_project save_and_restore refusals"
+ONCE="lost_lines a_broken_revier_there an_awkward_ssh_configuration unseen_over_a_cut many_windows a_reboot_there"
+
+setup
+[ $# -gt 0 ] || set -- $BOTH $ONCE
+for s in "$@"; do
+	echo "== $s: one looks at two"; fresh; "$s" one two
+	case " $BOTH " in *" $s "*) echo "== $s: two looks at one"; fresh; "$s" two one;; esac
+done
+fresh
+echo "$fails failed"
+exit $((fails > 100 ? 100 : fails))

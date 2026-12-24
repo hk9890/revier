@@ -24,7 +24,7 @@ implementation pays its bootstrap there.
   Runtime   View      Window host  AgentProbe   Remote     KeyBinder  TermKeys   WindowRules  ShellPanel
   │         │         │            │            │          │          │          │            │
   kitty     kitty     gnome        claude       ssh        gnome      kitty      gnome        gnome
-  hc                  hyprland*    program status
+  hc        relay     hyprland*    program status
 
   * not built
 ```
@@ -34,7 +34,7 @@ implementation pays its bootstrap there.
 | Port | Answers | Second implementation |
 |---|---|---|
 | **Runtime** | What runs, in which instances and panels; how do I start one, type into it, read it, close it? | hc, beside kitty |
-| **View** | Which window and tab shows an instance; how do I show one, focus one, and which has the focus? | Another terminal that can list and focus its tabs |
+| **View** | Which window and tab shows an instance; how do I show one, focus one, and which has the focus? | The desktop of another machine, beside kitty |
 | **Window host** | What OS windows exist, how do I open one, how do I raise one? | Another compositor |
 | **AgentProbe** | What is this agent doing right now? | program status, for every agent that reports its state to the terminal |
 | **Remote** | What does the revier on that machine know about these projects? | ssh. Another transport would be a second one; a second revier is not needed. |
@@ -78,13 +78,14 @@ have given.
 
 ### Setups
 
-A runtime is shown by the view that follows it, and three setups work:
+A runtime is shown by the view that follows it, and four setups work:
 
 | Runtime | View | What the setup gives |
 |---|---|---|
 | kitty | kitty | The same kitty processes run and draw, so a kitty window id names a runtime panel directly, and nothing more is installed |
 | hc | kitty | An agent outlives the window that shows it; tabs, focus and the terminal keys are kitty's |
 | hc | none | Over ssh or with no display: every panel runs and is listed, read and typed into, and a terminal reaches one by attaching to it; no tab is drawn and nothing is focused |
+| hc | relay | Work from another machine: this revier runs whole, and its windows are drawn on the desktop of the machine the person sits at (decisions/0231) |
 
 A kitty runtime in another view is not a setup, because kitty runs programs
 in its own windows.
@@ -112,6 +113,16 @@ the panels: a program can take a while to end, and a key that seems to do
 nothing is pressed again, on the tab that comes next. A split and the close of
 one window go through the runtime too, by commands a person maps
 (decisions/0230).
+
+Under the relay, each call of the view goes over one connection to the revier
+of the desktop, which carries it out with its own kitty view and window host.
+What that machine may ask is the record's (decisions/0231): windows, and
+nothing else. A window belongs to its machine by name, in its title and in the
+ref it carries, so no call reaches a window of the desktop's own. The relay
+raises a window itself, as the runtime's machine has no window host that lists
+it, and offers nothing that reads the terminal a key was pressed in. Each window
+attaches its terminal over a connection of its own, and makes it again when it
+is lost: the command that opened the window has ended by then.
 
 What a setup without the kitty runtime does not read:
 
@@ -209,7 +220,8 @@ policy:
   focus what they show and some do not, so the core focuses on the run path.
   Without it the raise half of run-or-raise holds only by accident of the view.
 - **Raising a terminal's OS window.** A terminal on Wayland cannot raise
-  itself, so the core raises a view's OS window through the window host.
+  itself, so the core raises a view's OS window through the window host. A view
+  whose windows are on another machine raises them itself.
 - **A view that is gone.** Under hc the runtime outlives the view, so
   run-or-raise on a live instance that no view shows opens a view over its
   terminals and starts nothing, as a restore that finds it running does. That
@@ -235,7 +247,8 @@ Each adapter reports whether it can work in the current environment. An
 adapter the config names and that cannot work is an error, because the user
 asked for it by name. Otherwise the first adapter in the preference list that
 can work is chosen. A prototype adapter stays out of that list, so it runs
-only where the config names it. The view is selected after the
+only where the config names it. A run for another machine's desktop has the relay as its view and
+no window host, whatever the lists say. Else the view is selected after the
 runtime, by a list of its own; left out, it is the runtime's own view, as
 under kitty, then kitty where it can show the runtime, else none, as under
 hc. The list is the view's own because a default alone could
