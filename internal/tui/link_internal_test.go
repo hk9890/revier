@@ -36,12 +36,12 @@ func TestAMachineStillCheckedHoldsNoOtherRow(t *testing.T) {
 	}
 
 	s.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyDown}))
-	if _, ask := s.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})); ask == nil || s.asking != "farbox" {
-		t.Errorf("asking = %q, want Enter on farbox to ask it while buildbox is checked", s.asking)
+	if _, ask := s.key(sf, pressedKey(tea.KeyPressMsg{Code: 'k', Mod: tea.ModAlt})); ask == nil || s.asking != "farbox" {
+		t.Errorf("asking = %q, want alt+k on farbox to ask it while buildbox is checked", s.asking)
 	}
 }
 
-// machinesScreen is a remote screen opened over config.toml's machines
+// machinesScreen is a machines screen opened over config.toml's machines
 // buildbox and farbox, with an ssh configuration that names router too.
 func machinesScreen(t *testing.T) (*linkScreen, surface) {
 	t.Helper()
@@ -109,7 +109,7 @@ func TestAnAnswerOfAnEarlierVisitIsNotTaken(t *testing.T) {
 	}
 }
 
-// The remote screen runs with no root model: its three steps, the link the
+// The machines screen runs with no root model: its three steps, the link the
 // last one writes, and Esc on the first one, which is all it tells the
 // surface.
 func TestTheLinkScreenWalksItsStepsWithNoRootModel(t *testing.T) {
@@ -129,8 +129,8 @@ func TestTheLinkScreenWalksItsStepsWithNoRootModel(t *testing.T) {
 		t.Fatalf("step = %v, count = %q, want the machines counted", s.step, got)
 	}
 
-	if _, ask := s.key(sf, enter); ask == nil || s.asking != "buildbox" {
-		t.Fatalf("asking = %q, want Enter on the host to ask it", s.asking)
+	if _, ask := s.key(sf, pressedKey(tea.KeyPressMsg{Code: 'k', Mod: tea.ModAlt})); ask == nil || s.asking != "buildbox" {
+		t.Fatalf("asking = %q, want alt+k on the host to ask it", s.asking)
 	}
 	alpha := revier.ProjectView{Project: revier.Project{Name: "alpha", Path: "/home/user/alpha"}, PathExists: true}
 	if _, err := s.asked(nil, askedMsg{host: "buildbox", views: []revier.ProjectView{alpha}}); err != nil {
@@ -158,7 +158,7 @@ func TestTheLinkScreenWalksItsStepsWithNoRootModel(t *testing.T) {
 	if _, err := s.open(sf.core); err != nil {
 		t.Fatal(err)
 	}
-	if res, _ := s.key(sf, esc); res.then != (goes{}) {
+	if res, _ := s.key(sf, esc); res.then != (shows{here: true}) {
 		t.Errorf("result = %+v, want Esc on the machines to close the dialog", res)
 	}
 }

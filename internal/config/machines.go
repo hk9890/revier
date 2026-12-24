@@ -7,7 +7,7 @@ import (
 )
 
 // RemoteMachine is one [[machine]] table of config.toml: a machine the
-// remote screen and `revier link` list. Host is the ssh
+// machines screen and `revier link` list. Host is the ssh
 // destination, as a link's host is. The list is declared and not read from the
 // ssh config, which also names forges and routers that run no revier.
 type RemoteMachine struct {
@@ -36,12 +36,21 @@ func validateMachines(machines []RemoteMachine) []error {
 	return out
 }
 
-// MachineHosts is the hosts the remote screen and `revier link` list: every
+// MachineHosts is the hosts the machines screen and `revier link` list: every
 // machine config.toml declares and no rule refused, in file order, without
 // this machine. The file can be shared between machines, so each one is on
 // the list and leaves itself off it.
 func (c *Config) MachineHosts() []string {
 	return slices.DeleteFunc(slices.Clone(c.machines), ThisMachine().Is)
+}
+
+// OwnName is what the list of machines calls this one: the host of its own
+// entry, else its hostname.
+func (c *Config) OwnName() string {
+	if i := slices.IndexFunc(c.machines, ThisMachine().Is); i >= 0 {
+		return c.machines[i]
+	}
+	return ThisMachine().name
 }
 
 // Declares reports a host that a [[machine]] table names, this machine's

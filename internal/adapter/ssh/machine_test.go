@@ -13,7 +13,7 @@ import (
 // and a window carries none, whatever the user's ssh configuration forwards.
 func TestTheWaysToAMachine(t *testing.T) {
 	r := ssh.New("buildbox")
-	relay := r.Relay("/tmp/there.sock", "/run/here.sock", false, "revier", "_there", "1", "it's")
+	relay := r.Relay(t.Context(), "/tmp/there.sock", "/run/here.sock", false, "revier", "_there", "1", "it's")
 	window := r.Window([]string{"/opt/100%/revier", "_connected"}, "revier", "_terminal", "1", "t7", "abc")
 	for name, argv := range map[string][]string{"relay": relay.Args, "window": window.Args} {
 		line := strings.Join(argv, " ")
@@ -32,7 +32,7 @@ func TestTheWaysToAMachine(t *testing.T) {
 	if got, want := relay.Args[len(relay.Args)-1], ssh.Quiet(`revier _there 1 'it'\''s'`); got != want {
 		t.Errorf("relay runs %q, want %q", got, want)
 	}
-	if tty := r.Relay("/a", "/b", true, "revier").Args; !slices.Contains(tty, "-tt") {
+	if tty := r.Relay(t.Context(), "/a", "/b", true, "revier").Args; !slices.Contains(tty, "-tt") {
 		t.Errorf("relay on a terminal = %q, want one there", tty)
 	}
 	if !slices.Contains(window.Args, "ClearAllForwardings=yes") || !slices.Contains(window.Args, "-tt") || slices.Contains(window.Args, "-R") {

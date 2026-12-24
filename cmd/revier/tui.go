@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"golang.org/x/term"
 
+	"github.com/hk9890/revier/internal/adapter/relay"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/ledger"
 	"github.com/hk9890/revier/internal/popupswitch"
@@ -48,6 +49,10 @@ func cmdTUI(ctx context.Context, a *app) error {
 		WithRuntimes(slices.Concat(defaultRuntimeOrder, optInRuntimes, []string{hostNone}), func(ctx context.Context, want []string) (revier.Runtime, revier.View, error) {
 			return selectTerminal(ctx, a.cfg, want)
 		})
+	if relayed != nil {
+		return surfaceThere(m, relayed)
+	}
+	m = m.WithMachines(a.cfg.OwnName(), len(a.cfg.MachineHosts()) > 0, reachFrom(popup))
 	if popup {
 		m = m.WithPopup().WithPick(pick)
 		// A full shutdown or a restore from the popup runs under a curtain
@@ -68,6 +73,33 @@ func cmdTUI(ctx context.Context, a *app) error {
 		}
 	}
 	return runSurface(m, colourOf(os.Getenv)...)
+}
+
+// surfaceThere runs the surface for another machine's desktop. It is the popup
+// where its terminal is that desktop's, with neither a socket nor a curtain:
+// both are the desktop's. It ends with tui.LeftForMachines when the person asks
+// for the list of machines, which is the desktop's too.
+func surfaceThere(m tui.Model, view *relay.View) error {
+	leaves := false
+	m = m.WithDesktop(view.Machine(), func() { leaves = true })
+	if view.InPopup() {
+		m = m.WithPopup().WithPresses(func() (core.PopupMessage, error) {
+			for {
+				select {
+				case line := <-view.Presses():
+					if msg, ok := popupswitch.Parse(line); ok {
+						return msg, nil
+					}
+				case <-view.Lost():
+					return nil, net.ErrClosed
+				}
+			}
+		})
+	}
+	if err := runSurface(m, colourOf(os.Getenv)...); err != nil || !leaves {
+		return err
+	}
+	return farEnd(tui.LeftForMachines)
 }
 
 // listenForSwitch is the socket the popup's surface takes the second press

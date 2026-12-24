@@ -34,6 +34,10 @@ type View struct {
 	conn net.Conn
 	lost chan struct{}
 
+	machine string
+	popup   bool
+	presses chan string
+
 	mu      sync.Mutex
 	next    int
 	pending map[int]chan answer
@@ -71,10 +75,39 @@ func Greet(ctx context.Context, conn net.Conn, host, build string) (*View, error
 		return nil, fmt.Errorf("relay: the desktop refused: %w", err)
 	}
 	stop()
-	v := &View{host: host, conn: conn, lost: make(chan struct{}), pending: map[int]chan answer{}, heard: time.Now()}
+	v := &View{host: host, conn: conn, lost: make(chan struct{}), pending: map[int]chan answer{}, heard: time.Now(),
+		machine: w.Machine, popup: w.Popup, presses: make(chan string, 8)}
 	go v.read(r)
 	go v.beat()
 	return v, nil
+}
+
+// Machine is what the desktop calls this machine.
+func (v *View) Machine() string { return v.machine }
+
+// InPopup reports whether the terminal of this command is the desktop's popup.
+func (v *View) InPopup() bool { return v.popup }
+
+// Presses is each press of a desktop key over the popup.
+func (v *View) Presses() <-chan string { return v.presses }
+
+// HidePopup takes the desktop's popup off the screen, and RaisePopup brings it
+// back.
+func (v *View) HidePopup(ctx context.Context) error {
+	_, err := v.call(ctx, request{Call: callHidePopup})
+	return err
+}
+
+func (v *View) RaisePopup(ctx context.Context) error {
+	_, err := v.call(ctx, request{Call: callRaisePopup})
+	return err
+}
+
+// Fail tells the desktop why the command ends: what it writes to a terminal
+// that a surface had is gone with the surface.
+func (v *View) Fail(ctx context.Context, why error) error {
+	_, err := v.call(ctx, request{Call: callFailed, Title: why.Error()})
+	return err
 }
 
 // Lost is closed once the line is gone.
@@ -92,6 +125,13 @@ func (v *View) read(r *bufio.Reader) {
 		c := v.pending[a.ID]
 		delete(v.pending, a.ID)
 		v.mu.Unlock()
+		if a.Press != "" {
+			// A surface that takes no press lets the key go.
+			select {
+			case v.presses <- a.Press:
+			default:
+			}
+		}
 		if c != nil {
 			c <- a
 		}

@@ -18,7 +18,19 @@ To put single projects of another machine into your own list, use
 
 revier checks all of it first, and names what is missing.
 
-## Open a project there
+## Switch in the TUI
+
+Add the machine once ([Add the machine](links.md#add-the-machine)). Then **alt+r** lists your machines, and Enter shows one in place of this one.
+The TUI is now that machine's: its name is at the top left, and every key does
+what it does there. Press alt+r and Enter again to come back.
+
+The popup stays on the machine you chose. Esc hides it, and the next press
+shows the same machine again. When the machine does not answer, the list says
+why, and the next press tries it again first.
+
+Theme, keys and actions are those of the other machine's configuration.
+
+## Open a project from a shell
 
 ```bash
 revier --on workstation list          # the projects of workstation

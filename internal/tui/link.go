@@ -25,24 +25,28 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// The remote screen: alt+r lists the machines config.toml
+// The machines screen: alt+r lists this machine and the machines config.toml
 // declares, each with what its revier answered when the screen opened. Enter
-// on one asks the revier there for its projects, Enter on a project asks what
-// to name the link, and Enter on the name writes it here, which is then a row
-// like any other. Three steps in the list's own place, with the pane beside
-// them. The bar's "new" adds a machine from the ssh configuration, a step of
+// on one shows that machine in this surface's place (machines.go). "link" asks
+// the revier there for its projects, Enter on a project asks what to name the
+// link, and Enter on the name writes it here, which is then a row like any
+// other. Three steps in the list's own place, with the pane beside them. The bar's "new" adds a machine from the ssh configuration, a step of
 // its own, and "remove" takes the one under the cursor off the list.
 
 // askWait bounds one ask of a host. Long enough for a cold ssh; short
 // enough that a host that is down is a message, not a wait.
 const askWait = 15 * time.Second
 
-// addMachineKey is the remote screen's "new".
-const addMachineKey = "alt+n"
+// addMachineKey is the machines screen's "new", and linkKey its "link".
+const (
+	addMachineKey = "alt+n"
+	linkKey       = "alt+k"
+)
 
-// remoteActions are the remote screen's own buttons.
+// remoteActions are the machines screen's own buttons.
 var remoteActions = []paneButton{
 	{label: "new", press: pressOf('n', tea.ModAlt)},
+	{label: "link", press: pressOf('k', tea.ModAlt)},
 	{label: "remove", press: pressOf('d', tea.ModAlt)},
 }
 
@@ -60,20 +64,26 @@ func (i hostItem) FilterValue() string { return i.host }
 // version, or why it gave none. Unanswered, it is an ask still out. ask
 // numbers the ask, so an answer to an earlier one is not taken for it.
 type machineCheck struct {
+	self     bool // this machine, which is not asked
 	ask      int
 	answered bool
 	version  string
 	err      error
+	failed   bool // the machine answers, and err is why its revier could not be shown
 }
 
 // state is what the machine's row says of it. A version other than this
 // machine's is a warning: the two reviers may not read each other's answers.
 func (c machineCheck) state(th theme.Theme) (string, lipgloss.Style) {
 	switch {
+	case c.self:
+		return "this machine", th.NameDim
 	case !c.answered:
 		return "checking…", th.NameDim
 	case errors.Is(c.err, revier.ErrNoRevier):
 		return "no revier", th.Attention
+	case c.failed:
+		return "revier failed", th.Attention
 	case c.err != nil:
 		return "does not answer", th.Attention
 	case c.differs():
@@ -239,8 +249,10 @@ const (
 	linkNaming                 // what to name the link
 )
 
-// linkScreen is the remote screen while it is up.
+// linkScreen is the machines screen while it is up.
 type linkScreen struct {
+	self     string // what this machine is called on the list
+	last     string // the machine shown last in this surface's place
 	root     string // the configuration root, whose config.toml is read again at each change, so a machine added by hand is listed
 	step     linkStep
 	hosts    list.Model              // the machines, the first step
@@ -280,13 +292,27 @@ func (l linked) apply(m *Model) tea.Cmd {
 	return nil
 }
 
-// openLink is alt+r. The cursor comes back to the list first, so the surface
+// openLink is alt+r. On another machine's desktop the list is that desktop's,
+// and this surface ends for it. The cursor comes back to the list first, so the surface
 // the dialog stands over is the one it is left on.
 func (m Model) openLink() (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
+	if m.leaves != nil {
+		// The end of this surface ends what it runs.
+		switch {
+		case m.cloning != "":
+			m.err = fmt.Errorf("%s is still cloned; the machines come once it is done", m.cloning)
+			return m, nil
+		case m.walking():
+			return m, nil
+		}
+		m.leaves()
+		return m, tea.Quit
+	}
 	if cmd, m.err = m.link.open(m.core); m.err != nil {
 		return m, nil
 	}
+	m.others = len(m.link.hosts.Items()) > 0
 	m.toList()
 	m.screen = m.link
 	m.body.SetYOffset(0)
@@ -331,21 +357,31 @@ func (s *linkScreen) open(c *core.Core) (tea.Cmd, error) {
 		return nil, err
 	}
 	s.checks = map[string]machineCheck{}
-	cmd := s.load(c, cfg.MachineHosts(), "")
-	s.hosts.Select(0)
+	hosts := cfg.MachineHosts()
+	s.self = cfg.OwnName()
+	// The cursor is on the machine shown last, else on the first other one:
+	// this one is on the screen already.
+	s.hosts.Select(min(1, len(hosts)))
+	cmd := s.load(c, hosts, s.last)
 	// A link written last time left its query behind; Esc here would clear
 	// it instead of closing the dialog.
 	s.setFilter("")
-	s.step, s.removing, s.noAdd = linkHosts, "", nil
+	s.step, s.removing, s.noAdd, s.asking = linkHosts, "", nil, ""
 	return cmd, nil
 }
 
 // load lists hosts as the machines, each with what it answered this visit,
 // with the cursor on at where at is one of them. A machine not asked this
 // visit, one added by hand among them, is asked now.
+//
+// This machine leads the list, once there is another one: it is how the person
+// comes back from one.
 func (s *linkScreen) load(c *core.Core, hosts []string, at string) tea.Cmd {
 	var cmds []tea.Cmd
-	items := make([]list.Item, 0, len(hosts))
+	items := make([]list.Item, 0, len(hosts)+1)
+	if len(hosts) > 0 {
+		items = append(items, hostItem{host: s.self, check: &machineCheck{self: true}})
+	}
 	for _, h := range hosts {
 		if _, ok := s.checks[h]; !ok {
 			cmds = append(cmds, s.check(c, h))
@@ -355,7 +391,7 @@ func (s *linkScreen) load(c *core.Core, hosts []string, at string) tea.Cmd {
 	}
 	_ = s.hosts.SetItems(items)
 	if i := slices.Index(hosts, at); i >= 0 {
-		s.hosts.Select(i)
+		s.hosts.Select(i + 1)
 	}
 	return tea.Batch(cmds...)
 }
@@ -453,7 +489,7 @@ func (s *linkScreen) add(c *core.Core) (tea.Cmd, error) {
 // the list; any other one goes at once. The question abandons an ask still
 // out, whose answer would open a host's projects under it.
 func (s *linkScreen) remove(c *core.Core, projects []core.Project) (tea.Cmd, error) {
-	it, ok := s.hosts.SelectedItem().(hostItem)
+	it, ok := s.other()
 	if !ok {
 		return nil, nil
 	}
@@ -462,6 +498,12 @@ func (s *linkScreen) remove(c *core.Core, projects []core.Project) (tea.Cmd, err
 		return nil, nil
 	}
 	return s.drop(c, it.host)
+}
+
+// other is the machine under the cursor, and false on this one.
+func (s *linkScreen) other() (hostItem, bool) {
+	it, ok := s.hosts.SelectedItem().(hostItem)
+	return it, ok && !it.check.self
 }
 
 // linksTo is how many of projects are links to host.
@@ -495,7 +537,7 @@ func (s *linkScreen) drop(c *core.Core, host string) (tea.Cmd, error) {
 	at := s.hosts.Index()
 	hosts := cfg.MachineHosts()
 	cmd := s.load(c, hosts, "")
-	s.hosts.Select(max(0, min(at, len(hosts)-1)))
+	s.hosts.Select(min(at, len(hosts)))
 	return cmd, nil
 }
 
@@ -540,6 +582,8 @@ func (s *linkScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		case key.Matches(msg, sf.keys.Delete):
 			cmd, err := s.remove(sf.core, sf.projects)
 			return outcome{err: err}, cmd
+		case msg.String() == linkKey:
+			return outcome{}, s.ask(sf.core)
 		}
 	}
 	if s.noMachines() {
@@ -580,13 +624,17 @@ func (s *linkScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 			return res, nil
 		}
 		if s.back() {
-			res.then = goes{}
+			res.then = shows{here: true}
 		}
 	case key.Matches(msg, sf.keys.Enter):
 		var cmd tea.Cmd
 		switch s.step {
 		case linkHosts:
-			return res, s.ask(sf.core)
+			if it, ok := s.hosts.SelectedItem().(hostItem); ok {
+				s.asking = ""
+				res.then = shows{host: it.host, here: it.check.self}
+			}
+			return res, nil
 		case linkAdding:
 			cmd, res.err = s.add(sf.core)
 		default:
@@ -678,7 +726,7 @@ func (s *linkScreen) noMachines() bool { return s.step == linkHosts && len(s.hos
 // ask is Enter on a host: the host is asked for its projects, off the
 // terminal, and the answer opens the second step.
 func (s *linkScreen) ask(c *core.Core) tea.Cmd {
-	it, ok := s.hosts.SelectedItem().(hostItem)
+	it, ok := s.other()
 	if !ok {
 		return nil
 	}
@@ -837,7 +885,7 @@ func (s *linkScreen) shape() shape {
 func (s *linkScreen) header(sf surface) header {
 	h := header{title: s.title(), subtitle: s.subtitle(sf.theme), count: s.count()}
 	if s.hasBar() {
-		h.title, h.buttons = "Remote machines", remoteActions
+		h.title, h.buttons = "Machines", remoteActions
 		if len(s.hosts.Items()) == 0 {
 			// No machine to remove: "new" alone.
 			h.buttons = remoteActions[:1]
@@ -948,7 +996,7 @@ func (s *linkScreen) empty(th theme.Theme, w int) string {
 		return out
 	case s.noMachines():
 		return sayIn(th.NameDim, "No machines on the list.", w) + "\n" +
-			sayIn(th.Meta, "A machine is another computer you reach over ssh that runs revier. Its projects can be linked here: each link is a row of the list, and its agents show as this machine's do.", w) + "\n" +
+			sayIn(th.Meta, "A machine is another computer you reach over ssh that runs revier. This surface can show it in this machine's place, with its windows on this desktop, and link single projects of it into the list here.", w) + "\n" +
 			sayIn(th.NameDim, addMachineKey+" adds one from the ssh configuration.", w)
 	case s.step == linkRemote && s.filter != "":
 		return sayIn(th.NameDim, fmt.Sprintf("No project on %s matches %q.", s.host, s.filter), w)
@@ -977,7 +1025,10 @@ func (s *linkScreen) help(sf surface) []key.Binding {
 	case s.step == linkHosts && len(s.hosts.Items()) == 0:
 		return []key.Binding{helpKey(addMachineKey, "new"), helpKey("esc", "back"), k.Quit}
 	case s.step == linkHosts:
-		return []key.Binding{helpKey("enter", "list its projects"), helpKey(addMachineKey, "new"), helpKey("alt+d", "remove"), helpKey("esc", "back"), k.Quit}
+		if _, ok := s.other(); !ok {
+			return []key.Binding{helpKey("enter", "show it"), helpKey(addMachineKey, "new"), helpKey("esc", "back"), k.Quit}
+		}
+		return []key.Binding{helpKey("enter", "show it"), helpKey(addMachineKey, "new"), helpKey(linkKey, "link a project"), helpKey("alt+d", "remove"), helpKey("esc", "back"), k.Quit}
 	case s.step == linkAdding:
 		return []key.Binding{helpKey("enter", "add it"), helpKey("esc", "back"), k.Quit}
 	case s.step == linkRemote:
@@ -1091,6 +1142,9 @@ func (s *linkScreen) machineDetail(sf surface, line func(label, value string, st
 	out := th.Header.Render(ellipsis(it.host, w)) + "\n"
 	state, style := it.check.state(th)
 	out += line("Status", state, style)
+	if it.check.self {
+		return out + th.Meta.Render(ellipsis("Enter: back to its projects", w)) + "\n"
+	}
 	if it.check.differs() {
 		out += line("", "differs from this machine ("+build.Version+")", th.Warning)
 	}
@@ -1098,7 +1152,7 @@ func (s *linkScreen) machineDetail(sf surface, line func(label, value string, st
 		out += line("Reason", it.check.err.Error(), th.Meta)
 	}
 	out += line("Links", core.Count(linksTo(sf.projects, it.host), "link")+" here", th.NameDim)
-	return out + th.Meta.Render(ellipsis("Enter: list its projects", w)) + "\n"
+	return out + th.Meta.Render(ellipsis("Enter: show it here", w)) + "\n"
 }
 
 // askingLine is the footer while an ask is out.

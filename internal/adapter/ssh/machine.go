@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+	"syscall"
 
 	"github.com/hk9890/revier/internal/shell"
 )
@@ -29,9 +30,11 @@ var own = []string{
 // not carried is the command's to miss: ssh ends on a forwarding that fails
 // only for all of them, the user's own included, whose port another connection
 // can hold.
-func (r *Remote) Relay(there, here string, tty bool, args ...string) *exec.Cmd {
+//
+// The end of ctx asks ssh to end, which gives the terminal back as it found it.
+func (r *Remote) Relay(ctx context.Context, there, here string, tty bool, args ...string) *exec.Cmd {
 	flags := append(append([]string{}, own...), "-o", "ExitOnForwardFailure=no", "-R", there+":"+here)
-	return r.command(flags, tty, args)
+	return r.command(ctx, flags, tty, args)
 }
 
 // Window is the ssh that shows one terminal of the machine: args run there on
@@ -44,11 +47,11 @@ func (r *Remote) Window(connected []string, args ...string) *exec.Cmd {
 		// ssh expands a % in the command.
 		words[i] = strings.ReplaceAll(shell.Quote(w), "%", "%%")
 	}
-	return r.command(append(append([]string{}, own...), "-o", "ClearAllForwardings=yes",
+	return r.command(context.Background(), append(append([]string{}, own...), "-o", "ClearAllForwardings=yes",
 		"-o", "PermitLocalCommand=yes", "-o", "LocalCommand="+strings.Join(words, " ")), true, args)
 }
 
-func (r *Remote) command(flags []string, tty bool, args []string) *exec.Cmd {
+func (r *Remote) command(ctx context.Context, flags []string, tty bool, args []string) *exec.Cmd {
 	words := make([]string, len(args))
 	for i, a := range args {
 		words[i] = shell.Quote(a)
@@ -57,7 +60,10 @@ func (r *Remote) command(flags []string, tty bool, args []string) *exec.Cmd {
 	if tty {
 		there, pty = login(strings.Join(words, " ")), "-tt"
 	}
-	return exec.Command("ssh", append(flags, pty, "--", r.host, there)...)
+	c := exec.CommandContext(ctx, "ssh", append(flags, pty, "--", r.host, there)...)
+	c.Cancel = func() error { return c.Process.Signal(syscall.SIGTERM) }
+	c.WaitDelay = waitDelay
+	return c
 }
 
 // Ended reports whether err is the end of the command on the machine, and its

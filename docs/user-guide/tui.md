@@ -14,7 +14,8 @@ the `revier list` table and exits.
 ## The screen
 
 - **The top line** has a button for each thing that is not about one project:
-  agents, new, remote, sessions, config, logs, assist and help. Each
+  agents, new, machines, sessions, config, logs, assist and help. Once you
+  added a [machine](machines.md), the name of the one you see is in front. Each
   button shows its key. The line writes `alt+` once, in front of the
   buttons, so `new n` means alt+n; in the popup, when the trigger key does
   not start with `alt+`, each button shows its whole key. In a narrow
@@ -328,7 +329,7 @@ Each screen takes the place of the list. Esc goes back one step.
 | Key | Screen | Does |
 |---|---|---|
 | alt+n | new | Add a project. Type a path, a name, or a git URL to clone. |
-| alt+r | remote | The machines you added, each with its revier version, in the warning colour where it is not this machine's. Pick a machine, a project, a name to link a project there. On the screen, alt+n adds a machine from `~/.ssh/config` and alt+d removes one, after y in the footer where a link names it. See [links.md](links.md). |
+| alt+r | machines | This machine and the ones you added, each with its revier version, in the warning colour where it is not this machine's. Enter shows a machine in place of this one: see [Work on another machine](machines.md). On the screen, alt+n adds a machine from `~/.ssh/config`, alt+k [links](links.md) one of its projects, and alt+d removes the machine, after y in the footer where a link names it. |
 | alt+e | project | Edit the project's name, path, git URL, targets and tags. Each change is written at once. The targets stand in the order of their files, so the row of a tab names the target it opens inside, as `agent in home`. While you type a tag, it suggests the keys and values in use or described, with their descriptions. |
 | alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+p | pause | Ask the working agents of what the cursor is on to finish their step and stop: the agent of an agent row, the project of a project row, every agent on the sessions screen. The footer names it. A confirm shows what the pause asks of each agent, and the message; nothing is typed before Enter. When it asks no agent, its pause is dim and the cursor stays on Cancel. See [projects.md](projects.md#pause-agents). |

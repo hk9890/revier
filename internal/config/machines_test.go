@@ -17,7 +17,7 @@ host = "buildbox" # the fast one
 host = "farbox"
 `
 
-// The remote screen lists the machines config.toml declares, in file order.
+// The machines screen lists the machines config.toml declares, in file order.
 func TestMachineHostsAreTheDeclaredMachines(t *testing.T) {
 	cfg, err := config.Read(writeConfig(t, twoMachines))
 	if err != nil {

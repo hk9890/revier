@@ -590,6 +590,9 @@ func (c *Core) RaiseSelf(ctx context.Context) error {
 // asked, so it is raised under every runtime. It is
 // ErrNoPopupHost with no window host.
 func (c *Core) RaisePopup(ctx context.Context) error {
+	if host, ok := c.View.(revier.PopupHost); ok {
+		return host.RaisePopup(ctx)
+	}
 	if c.Window == nil {
 		return ErrNoPopupHost
 	}
@@ -615,6 +618,9 @@ func (c *Core) RaisePopup(ctx context.Context) error {
 // ErrNoPopupHost where the window host cannot hide, and an error when no
 // popup is open; the surface exits on either.
 func (c *Core) HidePopup(ctx context.Context) error {
+	if host, ok := c.View.(revier.PopupHost); ok {
+		return host.HidePopup(ctx)
+	}
 	hider, ok := c.Window.(revier.Hider)
 	if !ok {
 		return ErrNoPopupHost
@@ -630,6 +636,18 @@ func (c *Core) HidePopup(ctx context.Context) error {
 	// Logs "popup: hide" with ref: Esc, or a go, hides the popup.
 	slog.Info("popup: hide", "ref", w.Ref)
 	return hider.Hide(ctx, w.Ref)
+}
+
+// PopupHidden reports whether the popup is off the screen now.
+func (c *Core) PopupHidden(ctx context.Context) (bool, error) {
+	if c.Window == nil {
+		return false, ErrNoPopupHost
+	}
+	windows, err := c.Window.Instances(ctx)
+	if err != nil {
+		return false, err
+	}
+	return Report{Windows: windows}.PopupMinimized(), nil
 }
 
 // TakePopupHidden reports whether the press that raised the popup found it

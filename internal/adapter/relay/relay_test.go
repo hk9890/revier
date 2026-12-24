@@ -224,6 +224,45 @@ func TestARaiseTakesTheOneWindowOfTheTitle(t *testing.T) {
 	}
 }
 
+// The popup is the desktop's: the machine hides and raises it where its command
+// runs there, hears the keys pressed over it, and says why its surface failed.
+func TestAMachineInThePopup(t *testing.T) {
+	here, there := net.Pipe()
+	popup, presses, failed := &fakePopup{}, make(chan string, 1), make(chan string, 1)
+	d := &relay.Desktop{Machine: "box", View: hosttest.NewView("kitty"), Popup: popup, Presses: presses, Failed: func(why string) { failed <- why }}
+	go func() { _ = d.Serve(t.Context(), here, func() {}) }()
+	v, err := relay.Greet(t.Context(), there, "hc", "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Machine() != "box" || !v.InPopup() {
+		t.Errorf("machine %q, in the popup %v; want box in the popup", v.Machine(), v.InPopup())
+	}
+	if err := errors.Join(v.HidePopup(t.Context()), v.RaisePopup(t.Context())); err != nil || popup.said != "hide raise " {
+		t.Errorf("popup did %q, %v; want hide and raise", popup.said, err)
+	}
+	presses <- "go editor"
+	if got := <-v.Presses(); got != "go editor" {
+		t.Errorf("heard %q, want the target key", got)
+	}
+	if err := v.Fail(t.Context(), errors.New("no\x1b[2J theme")); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-failed; got != "no theme" {
+		t.Errorf("failed with %q, want the reason clean", got)
+	}
+
+	other := dialled(t, hosttest.NewView("kitty"), nil)
+	if err := other.HidePopup(t.Context()); err == nil || other.InPopup() {
+		t.Error("a command in no popup hid one")
+	}
+}
+
+type fakePopup struct{ said string }
+
+func (p *fakePopup) HidePopup(context.Context) error  { p.said += "hide "; return nil }
+func (p *fakePopup) RaisePopup(context.Context) error { p.said += "raise "; return nil }
+
 // The desktop takes data alone, and checks all of it: nothing that is no id,
 // no title and no tab gets to the view.
 func TestTheDesktopRefusesWhatIsNoId(t *testing.T) {
