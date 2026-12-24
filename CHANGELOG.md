@@ -8,6 +8,8 @@ Each section is also the text of its release on the
 
 ## v0.44.0
 
+- **Action required: after the upgrade, quit the popup with ctrl+c and open it
+  again.** Until then it runs the old release, without the keys below.
 - **Action required: press alt+k on the alt+r screen to link a project.** Enter
   on a machine now shows that machine, see below. The screen is now called
   machines, and lists this machine too.
@@ -41,7 +43,8 @@ Each section is also the text of its release on the
 - **Under hc, the windows stay open when hc restarts, as an update of hc
   does.** Before, every window of every workspace closed. Now each shows its
   programs again once hc is back. What you type until then is dropped. A window
-  that was open before this release still closes: open it again first.
+  that was open before this release still closes: before you update hc, close it
+  with its close button and open the workspace again.
 - **A target you press over ssh no longer makes the desktop forget its window.**
   For a target with both a window and a terminal part, the next press at the
   desktop could then open a second window.
