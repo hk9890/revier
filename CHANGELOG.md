@@ -6,6 +6,41 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.44.0
+
+- **Work on another machine from the TUI: alt+r lists your machines, and Enter
+  shows one in place of this one.** You see its projects, agents and sessions,
+  every key does what it does there, and only the windows open here. Each
+  window has the machine in its title, as in `workstation: demo`. Both machines
+  need this release. The other one needs hc as its runtime and
+  `loginctl enable-linger`, and `ssh <machine>` must work without a question.
+  The guide's new page "Work on another machine" has the steps.
+- **On the alt+r screen, Enter no longer links a project.** Press alt+k there
+  to link one. The screen is now called machines, and shows this machine too.
+- **`revier --on <machine> <command>` runs a command with the revier of
+  another machine and shows its windows here**, such as
+  `revier --on workstation open demo`. With no command it shows the TUI of that
+  machine.
+- **A window of another machine survives a lost network and a machine that
+  slept.** It stays open, its programs run on, and it connects again by itself.
+  What you type while it says that the connection is lost is dropped.
+- **revier's keys in a window of another machine act on its project.** New
+  tabs, agents and splits open on that machine. A target's `[target.command]`,
+  such as the page of a repository, runs on the desktop you sit at. A key that
+  cannot reach the machine says so over the window.
+- **A target can be another program when you sit at another machine.** Give a
+  shared target a `[target.remote.runtime]` in `config.toml`, and the editor key
+  opens nvim there and your graphical editor at the project's own machine. One
+  `config.toml` serves both. A link reads the same table, but runs it on this
+  machine: use one of the two for a target.
+- **Under hc, the windows stay open when hc restarts, as an update of hc
+  does.** Before, every window of every workspace closed. Now each shows its
+  programs again once hc is back. What you type until then is dropped. A window
+  that was open before this release still closes: open it again first.
+- **Under hc, hc's own detach key no longer closes a window.** The window shows
+  its program again at once. ctrl+shift+q closes the tab, and ctrl+shift+w a
+  panel where you have put `revier panel close` on it.
+
 ## v0.43.1
 
 - **A kitty key that opens a tab, an agent or a split no longer opens two.**
