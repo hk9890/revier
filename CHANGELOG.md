@@ -8,6 +8,13 @@ Each section is also the text of its release on the
 
 ## v0.44.0
 
+- **Action required: press alt+k on the alt+r screen to link a project.** Enter
+  on a machine now shows that machine, see below. The screen is now called
+  machines, and lists this machine too.
+- **Action required: under hc, close a window with kitty's own close, not with
+  hc's detach key.** After the detach key, the window now shows its program
+  again at once. The close button of the kitty window still ends no program.
+  ctrl+shift+q ends every program in the tab.
 - **Work on another machine from the TUI: alt+r lists your machines, and Enter
   shows one in place of this one.** You see its projects, agents and sessions,
   every key does what it does there, and only the windows open here. Each
@@ -15,8 +22,6 @@ Each section is also the text of its release on the
   need this release. The other one needs hc as its runtime and
   `loginctl enable-linger`, and `ssh <machine>` must work without a question.
   The guide's new page "Work on another machine" has the steps.
-- **On the alt+r screen, Enter no longer links a project.** Press alt+k there
-  to link one. The screen is now called machines, and shows this machine too.
 - **`revier --on <machine> <command>` runs a command with the revier of
   another machine and shows its windows here**, such as
   `revier --on workstation open demo`. With no command it shows the TUI of that
@@ -25,9 +30,9 @@ Each section is also the text of its release on the
   slept.** It stays open, its programs run on, and it connects again by itself.
   What you type while it says that the connection is lost is dropped.
 - **revier's keys in a window of another machine act on its project.** New
-  tabs, agents and splits open on that machine. A target's `[target.command]`,
-  such as the page of a repository, runs on the desktop you sit at. A key that
-  cannot reach the machine says so over the window.
+  tabs, agents and splits open on that machine. A `[target.command]` of your
+  `config.toml`, such as the page of a repository, runs on the desktop you sit
+  at. A key that cannot reach the machine says so over the window.
 - **A target can be another program when you sit at another machine.** Give a
   shared target a `[target.remote.runtime]` in `config.toml`, and the editor key
   opens nvim there and your graphical editor at the project's own machine. One
@@ -37,9 +42,9 @@ Each section is also the text of its release on the
   does.** Before, every window of every workspace closed. Now each shows its
   programs again once hc is back. What you type until then is dropped. A window
   that was open before this release still closes: open it again first.
-- **Under hc, hc's own detach key no longer closes a window.** The window shows
-  its program again at once. ctrl+shift+q closes the tab, and ctrl+shift+w a
-  panel where you have put `revier panel close` on it.
+- **A target you press over ssh no longer makes the desktop forget its window.**
+  For a target with both a window and a terminal part, the next press at the
+  desktop could then open a second window.
 
 ## v0.43.1
 
