@@ -90,7 +90,7 @@ page.
 | `[target.window]` | table | none | How the window host (GNOME) opens and finds it. |
 | `[target.runtime]` | table | none | How the runtime host opens and finds it. |
 | `[target.command]` | table | none | A command that shows the target in place of a host. See [Command targets](#command-targets). |
-| `[target.remote.window]`, `[target.remote.runtime]` | tables | none | The same, for a link. Only in a link file and in `config.toml`. |
+| `[target.remote.window]`, `[target.remote.runtime]` | tables | none | The same, for a project you look at from another machine. Only in a link file and in `config.toml`. See [From another machine](#from-another-machine). |
 
 A target needs at least one realization, or a command. A realization with no
 host on this machine reports that it is unavailable.
@@ -153,7 +153,7 @@ key  = "ctrl-shift-i"
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `run` | list of strings | required | The command, an argv list with [templates](#templates). Runs in the project's `path`. |
+| `run` | list of strings | required | The command, an argv list with [templates](#templates). Runs in the project's `path`, or for a project of [another machine](#from-another-machine) in no directory of its own. |
 | `timeout` | string | `"10s"` | How long a run may take, as a duration such as `"5s"` or `"500ms"`. More than zero, at most `"30s"`. |
 
 A press runs the command and waits for it to end. When it ends with status 0,
@@ -203,7 +203,7 @@ revier fills in `{{...}}` before it runs a command. Templates work in
 | `{{.Path}}` | The project's `path`, with `~` expanded. On a link, the path on the host. |
 | `{{.GitURL}}` | The project's `git_url`. |
 | `{{.Vars.<key>}}` | A value from `[vars]`. |
-| `{{.Remote.Host}}` | A link's host. Only in `[target.remote.*]`. |
+| `{{.Remote.Host}}` | The project's machine: a link's host, or in `[target.remote.window]` the [other machine](#from-another-machine). Only in `[target.remote.*]`. |
 | `{{.Remote.Project}}` | The project's name on the host. Only in `[target.remote.*]`. |
 
 A template that reads a missing key, or an argument that renders empty,
@@ -329,10 +329,54 @@ name = "editor"
 
 - `[target.window]`, `[target.runtime]` and `[target.command]` reach local
   projects; `[target.remote.window]` and `[target.remote.runtime]` reach
-  links. A shared target with no part for a kind of project does not reach
+  links, and local projects you look at from
+  [another machine](#from-another-machine). A shared target with no part for a kind of project does not reach
   it, so a shared command target reaches no link.
 - A shared `home` gives every project its home. Override it by name; a second
   target with `home = true` is refused.
+
+## From another machine
+
+One `config.toml` serves every machine you use. A target can be one thing where
+the project lives and another one when you look at the project from
+[another machine](machines.md):
+
+```toml
+# config.toml
+[[target]]
+name = "editor"
+key  = "ctrl-shift-o"
+  [target.window]                # you sit at the project's machine
+  launch = ["idea", "{{.Path}}"]
+  match  = { class = "^jetbrains-idea", title = "^{{.Name}}( |$)" }
+  [target.remote.runtime]        # you sit at another machine
+  name   = "editor:{{.Name}}"
+  match  = { title = "^editor:{{.Name}}$" }
+  launch = ["nvim", "."]
+```
+
+| Part | Where it runs when you look from another machine |
+|---|---|
+| `[target.remote.runtime]` | In a terminal on the project's machine, shown here. |
+| `[target.remote.window]` | As a window on the desktop you sit at. `{{.Remote.Host}}` is the project's machine. |
+| `[target.command]` | On the desktop you sit at, with the name and the `git_url` of the project. A command that reads `{{.Path}}` or `{{.Vars}}` is refused, and so is one from a project file: all three are on the other machine. |
+| `[target.runtime]` | On the project's machine, as always. An empty remote part changes nothing. |
+| only `[target.window]` | Nowhere: the key says that the target is unavailable. |
+
+A tab of the workspace keeps its place there: a remote part applies to it only
+with the same `inside`. The home is always the workspace.
+
+A program that `[target.remote.runtime]` opened belongs to the view from another
+machine. At the project's own machine no list shows it, and `revier shutdown`
+leaves it running: close it where you opened it.
+
+The project's machine reads its `config.toml` for what runs there, and the
+desktop you sit at reads its own for its windows and commands.
+
+A [link](links.md) reads the same remote parts, but runs
+`[target.remote.runtime]` on this machine, so its `launch` needs an ssh of its
+own. A part for one is wrong for the other: use links or the machine list for a
+target, not both.
 
 ## Named agents
 
@@ -500,7 +544,9 @@ outside   = "tab"
 - A named agent's key is its `key` in `[[agent]]`.
 - `outside` does not apply to `close_key`. When the window is in no
   workspace, or revier fails, kitty closes the tab as its own key does, and
-  the programs in its hc terminals run on.
+  the programs in its hc terminals run on. In a window of
+  [another machine](machines.md) a key that fails says so, and kitty does
+  nothing.
 - A split of kitty's own in the tab closes with it. For its program, kitty
   asks when `confirm_os_window_close` says so.
 - With `outside = "agent"`, in a window of no workspace, `agent_key` opens a

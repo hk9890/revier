@@ -57,7 +57,7 @@ func farMachine(t *testing.T) (desktop *hosttest.FakeView, down string) {
 func TestACommandOnAnotherMachineDrawsItsWindowsHere(t *testing.T) {
 	desktop, _ := farMachine(t)
 	capture(t, "--on", "box", "open", "demo")
-	if len(desktop.Opened) != 1 || desktop.Opened[0].Title != "box: home" || !strings.HasPrefix(desktop.Opened[0].ID, "box/") {
+	if len(desktop.Opened) != 1 || desktop.Opened[0].Title != "box: home" || !strings.HasPrefix(desktop.Opened[0].ID, "@box/") {
 		t.Fatalf("opened %+v, want the workspace of box", desktop.Opened)
 	}
 	if len(liveView.Opened) != 0 {

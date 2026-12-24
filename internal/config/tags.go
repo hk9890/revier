@@ -129,7 +129,7 @@ func WriteTags(file string, set []core.Tag, remove []string, inh Inherited) (cor
 		delete(want, "tags")
 	}
 	if reflect.DeepEqual(before, want) {
-		return loadProject(file, data, inh), nil
+		return toRun(loadProject(file, data, inh), file, data, inh), nil
 	}
 	change := func(lines []string, _ projectFile) ([]string, error) {
 		for i, t := range set {

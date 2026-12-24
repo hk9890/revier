@@ -90,7 +90,8 @@ func (c *Core) runCommand(ctx context.Context, p Project, i int, st *state.State
 		return Result{}, err
 	}
 	before, read := c.focusedNow(ctx)
-	if home, ok := p.Home(); ok && onRun(st.LastRun, p.Name, name, before) {
+	home, hasHome := p.Home()
+	goHome := func() (Result, error) {
 		// The way home can launch it, so it holds the lock a press does.
 		return c.holdingPress(ctx, p, func(st *state.State, _ bool) (Result, error) {
 			bound := st.Bound[p.Name]
@@ -100,6 +101,9 @@ func (c *Core) runCommand(ctx context.Context, p Project, i int, st *state.State
 			return c.goTo(ctx, p, home.Name, bound)
 		})
 	}
+	if hasHome && onRun(st.LastRun, p.Name, name, before) {
+		return goHome()
+	}
 	if c.Run == nil {
 		return Result{}, fmt.Errorf("%s: no command runner is configured", name)
 	}
@@ -107,6 +111,9 @@ func (c *Core) runCommand(ctx context.Context, p Project, i int, st *state.State
 	runCtx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	if err := c.Run(runCtx, p.Targets[i].Command.Run, p.Path); err != nil {
+		if errors.Is(err, ErrInFront) && hasHome {
+			return goHome()
+		}
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			// What the command said follows the deadline's text, as Run
 			// returns it.

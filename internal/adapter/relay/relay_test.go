@@ -25,7 +25,7 @@ import (
 // The instance of the machine's hc, and the one a window here shows it as.
 const (
 	farID  = "c0re/0123456789abcdef"
-	hereID = "box/" + farID
+	hereID = "@box/" + farID
 )
 
 func demo() revier.Instance {
@@ -185,7 +185,7 @@ func TestTheMachineHearsNothingOfOtherWindows(t *testing.T) {
 	}
 	view.Kept = []revier.KeptRecords{
 		{Ref: own.Ref, Panel: "t1"},
-		{Ref: revier.TargetRef{Host: "hc", ID: "third/" + farID}, Panel: "t1"},
+		{Ref: revier.TargetRef{Host: "hc", ID: "@third/" + farID}, Panel: "t1"},
 		{Ref: revier.TargetRef{Host: "hc", ID: hereID}, Panel: "t2", Records: []revier.ProgramStatus{{ID: "a", State: "done"}}},
 	}
 	if got, err := v.Focused(c); err != nil || !got.IsZero() {
@@ -262,6 +262,32 @@ type fakePopup struct{ said string }
 
 func (p *fakePopup) HidePopup(context.Context) error  { p.said += "hide "; return nil }
 func (p *fakePopup) RaisePopup(context.Context) error { p.said += "raise "; return nil }
+
+// A target the desktop shows is the desktop's to run: the machine sends its name
+// and the facts of the project, and hears whether it was in front.
+func TestTheDesktopRunsATargetOfItsOwn(t *testing.T) {
+	here, there := net.Pipe()
+	var ran relay.Facts
+	d := &relay.Desktop{Machine: "box", View: hosttest.NewView("kitty"), Run: func(_ context.Context, f relay.Facts) (bool, error) {
+		ran = f
+		return f.Target == "web", nil
+	}}
+	go func() { _ = d.Serve(t.Context(), here, func() {}) }()
+	v, err := relay.Greet(t.Context(), there, "hc", "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := relay.Facts{Target: "web", Name: "demo", Path: "/p", GitURL: "https://example.com/demo.git"}
+	if inFront, err := v.Run(t.Context(), web); err != nil || !inFront || ran != web {
+		t.Errorf("Run = %v, %v, ran %+v; want %+v in front", inFront, err, ran, web)
+	}
+	if inFront, err := v.Run(t.Context(), relay.Facts{Target: "docs", Name: "demo"}); err != nil || inFront {
+		t.Errorf("Run = %v, %v; want docs run", inFront, err)
+	}
+	if _, err := dialled(t, hosttest.NewView("kitty"), nil).Run(t.Context(), web); err == nil {
+		t.Error("a desktop with no runner ran a target")
+	}
+}
 
 // The desktop takes data alone, and checks all of it: nothing that is no id,
 // no title and no tab gets to the view.

@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/hk9890/revier/internal/state"
@@ -74,11 +75,36 @@ func (c *Core) holdingPress(ctx context.Context, p Project, press func(st *state
 	}
 	switch {
 	case !res.Ref.IsZero() && (res.Launched || res.Opened):
-		c.update(func(st *state.State) { st.Landed(p.Name, res.Target, res.Ref) })
+		c.update(func(st *state.State) {
+			c.besideTheDesktop(st, p.Name, res, st.Landed)
+		})
 	case !res.Ref.IsZero():
-		c.update(func(st *state.State) { st.Reached(p.Name, res.Target, res.Ref) })
+		c.update(func(st *state.State) {
+			c.besideTheDesktop(st, p.Name, res, st.Reached)
+		})
 	}
 	return res, err
+}
+
+// besideTheDesktop records where a press landed. Where this process sees no
+// windows, as for another machine's desktop or over ssh, the desktop here keeps
+// what it has of the target: a binding to its window, whose title can have
+// changed, by which alone it is found again (decisions/0190), and a launch whose
+// window is still to come. The terminal the press landed on is found by its
+// name.
+func (c *Core) besideTheDesktop(st *state.State, p revier.ProjectName, res Result, landed func(revier.ProjectName, revier.TargetName, revier.TargetRef)) {
+	window, launch, late := st.Bound[p][res.Target], st.Launch, slices.Clone(st.Late)
+	landed(p, res.Target, res.Ref)
+	if c.Window != nil {
+		return
+	}
+	if !window.IsZero() && window.Host != res.Ref.Host {
+		st.Bind(p, res.Target, window)
+	}
+	// Only a window is launched and awaited.
+	if _, elsewhere := c.View.(revier.Raiser); elsewhere {
+		st.Launch, st.Late = launch, late
+	}
 }
 
 // comingUp reports whether the launch on record of the target name, when
@@ -91,7 +117,9 @@ func (c *Core) holdingPress(ctx context.Context, p Project, press func(st *state
 // A check that fails logs "go: is the pending launch up" at Error with
 // project, target and err, and the press fails.
 func (c *Core) comingUp(ctx context.Context, p Project, name revier.TargetName, bound Bindings, pending bool) (bool, error) {
-	if !pending {
+	// A view on another machine's desktop shows the target its own way: what
+	// this machine's desktop still opens of it is no launch to wait for.
+	if _, elsewhere := c.View.(revier.Raiser); !pending || elsewhere {
 		return false, nil
 	}
 	// Every binding of a target consumes its launch, so a launch still on

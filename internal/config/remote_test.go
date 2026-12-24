@@ -228,7 +228,7 @@ home = true
 }
 
 // A shared target reaches a link through its remote part alone. One with no
-// remote part is a local target, and no link has it (decisions/0082).
+// remote part is a local target, and no link has it (decisions/0232).
 func TestSharedTargetsReachALinkThroughTheirRemotePart(t *testing.T) {
 	root := projectsRoot(t, `
 [[target]]

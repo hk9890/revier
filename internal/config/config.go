@@ -177,7 +177,9 @@ func Load(root string) (*Config, []core.Project, error) {
 		return nil, nil, err
 	}
 
-	projects, err := LoadProjects(ProjectsDir(root), cfg.Inherited())
+	inh := cfg.Inherited()
+	inh.Away = forDesktop
+	projects, err := LoadProjects(ProjectsDir(root), inh)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -476,7 +478,7 @@ func invalid(path string, err error) core.Project {
 // loadProject is LoadProject on the text the file at path has, or is about
 // to have.
 func loadProject(path string, data []byte, inh Inherited) core.Project {
-	p, parts, err := decodeProject(data, inh.Targets)
+	p, parts, err := decodeProjectFor(data, inh.Targets, inh.Away)
 	if err != nil {
 		// Its tags still select it: a listing by tag must show the project
 		// and its reason, not leave it out (decisions/0085).
@@ -968,6 +970,9 @@ func validateTabs(p revier.Project, t revier.Target, kind revier.HostKind, r *re
 	return errs
 }
 
+// shellWords are the characters a shell reads as more than text.
+const shellWords = "`\"'\\$;|&<>(){}"
+
 // ValidateGitURL refuses a clone URL that is unsafe to hand to git or to keep
 // in a file shared between machines: no whitespace, no control characters,
 // no shell metacharacters, and no credentials in an http or https URL.
@@ -984,7 +989,7 @@ func ValidateGitURL(u string) error {
 	if err := oneWord(u); err != nil {
 		return err
 	}
-	if strings.ContainsAny(u, "`\"'\\$;|&<>(){}") {
+	if strings.ContainsAny(u, shellWords) {
 		return fmt.Errorf("%q contains a shell metacharacter", u)
 	}
 	return nil

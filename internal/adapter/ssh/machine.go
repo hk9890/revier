@@ -3,6 +3,7 @@ package ssh
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -112,18 +113,18 @@ func (r *Remote) Refusal(stderr string, err error) error {
 	if isNotFound(strings.ToLower(stderr), err) {
 		return classify(context.Background(), r.host, []string{"revier"}, stderr, err)
 	}
-	if said := lastError(stderr); said != "" {
-		return errors.New(r.host + ": " + said)
+	if said := Said(stderr); said != nil {
+		return fmt.Errorf("%s: %w", r.host, said)
 	}
 	return nil
 }
 
-// lastError is the last line revier wrote about a failure, without its prefix.
-func lastError(stderr string) string {
-	said := ""
+// Said is the last line revier wrote to stderr about a failure, nil for none.
+func Said(stderr string) error {
+	var said error
 	for l := range strings.Lines(stderr) {
 		if m, ok := strings.CutPrefix(strings.TrimSpace(l), "revier: "); ok && !strings.HasPrefix(m, "warning: ") {
-			said = m
+			said = errors.New(m)
 		}
 	}
 	return said

@@ -120,7 +120,7 @@ func TestAnOverrideDoesNotReachAnotherProject(t *testing.T) {
 }
 
 // A shared target with no remote part is local-only, so a link is left with
-// the derived home and its tab onto the host alone (decisions/0082). The
+// the derived home and its tab onto the host alone (decisions/0232). The
 // one it lacks is recorded, for a press on it to say why.
 func TestALinkDoesNotGetALocalOnlySharedTarget(t *testing.T) {
 	p := sharedRoot(t, map[string]string{"far": "[remote]\nhost = \"buildbox\"\n"})[0]

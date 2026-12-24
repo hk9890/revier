@@ -20,8 +20,8 @@ revier checks all of it first, and names what is missing.
 
 ## Switch in the TUI
 
-Add the machine once ([Add the machine](links.md#add-the-machine)). Then **alt+r** lists your machines, and Enter shows one in place of this one.
-The TUI is now that machine's: its name is at the top left, and every key does
+Add the machine once ([Add the machine](links.md#add-the-machine)). Then
+**alt+r** lists your machines, and Enter shows one in place of this one. The TUI is now that machine's: its name is at the top left, and every key does
 what it does there. Press alt+r and Enter again to come back.
 
 The popup stays on the machine you chose. Esc hides it, and the next press
@@ -29,6 +29,21 @@ shows the same machine again. When the machine does not answer, the list says
 why, and the next press tries it again first.
 
 Theme, keys and actions are those of the other machine's configuration.
+
+## Keys in a window of another machine
+
+A key acts where the window belongs. In `workstation: demo`, revier's terminal
+keys open and close tabs, agents and splits on the workstation, and a target key
+is a target of that project:
+
+- An editor can be another one than at the project's own machine, such as nvim
+  in place of a graphical one. See
+  [From another machine](configuration.md#from-another-machine).
+- A [command target](configuration.md#command-targets), such as the one that
+  shows the project's page in your browser, runs on the desktop you sit at.
+
+A key that cannot reach the machine says so over the window. It never acts on a
+project of this machine. Keys reach only machines on your list (alt+r).
 
 ## Open a project from a shell
 
@@ -55,8 +70,6 @@ type then arrives when it returns within that time, and is lost if not.
 
 ## Limits
 
-- The `place` of a target, and targets that are windows of the desktop, such as
-  a graphical editor, do nothing for another machine.
-- revier's own terminal keys, such as ctrl+shift+t, act on this machine in every
-  window. In a window of another machine, use the commands above.
+- The `place` of a target does nothing for another machine.
+- A target with only a graphical window needs a remote part to show here.
 - `revier popup` runs only on the desktop you sit at.

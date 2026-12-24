@@ -3,9 +3,10 @@
 // View sends each call over one connection to the revier of the desktop, which
 // answers it with its own view (Serve). ssh carries the connection.
 //
-// The calls hold data alone: ids, titles, tabs. The desktop's side trusts none
-// of it: it checks every id, cleans every title, builds every command itself,
-// and reaches only the windows it opened for that machine.
+// The calls hold data alone: ids, titles, tabs, and for a target the desktop
+// runs its name and the facts of the project. The desktop's side trusts none of
+// it: it checks every id, cleans every title, and builds every command itself.
+// It shows, focuses and closes only the windows it opened for that machine.
 package relay
 
 import (
@@ -25,7 +26,7 @@ const Version = 1
 
 // The names of the calls, each the View method it stands for, but ping, which
 // asks whether the line still carries an answer, and failed, which says why the
-// command is about to end.
+// command is about to end, and run, which runs a target of the desktop's.
 const (
 	callPing         = "ping"
 	callShow         = "show"
@@ -42,18 +43,23 @@ const (
 	callHidePopup    = "hide-popup"
 	callRaisePopup   = "raise-popup"
 	callFailed       = "failed"
+	callRun          = "run"
 )
 
-// callWait bounds one call, and showWait a show, which can start the kitty
-// that draws the windows.
+// callWait bounds one call, showWait a show, which can start the kitty that
+// draws the windows, and runWait a run, which its target bounds sooner.
 const (
 	callWait = 5 * time.Second
 	showWait = 20 * time.Second
+	runWait  = 35 * time.Second
 )
 
 func waitOf(call string) time.Duration {
-	if call == callShow {
+	switch call {
+	case callShow:
 		return showWait
+	case callRun:
+		return runWait
 	}
 	return callWait
 }
@@ -88,6 +94,11 @@ type request struct {
 	Panel  revier.PanelID `json:"panel,omitempty"`
 	Panels []panel        `json:"panels,omitempty"`
 	Open   bool           `json:"open,omitempty"`
+	// The facts of a run: what a target's templates read.
+	Target  revier.TargetName  `json:"target,omitempty"`
+	Project revier.ProjectName `json:"project,omitempty"`
+	Path    string             `json:"path,omitempty"`
+	GitURL  string             `json:"git_url,omitempty"`
 }
 
 // panel is what a window needs to know of the terminal it shows.
@@ -97,17 +108,27 @@ type panel struct {
 	Kind string         `json:"kind,omitempty"`
 }
 
+// Facts are what a desktop needs of a project of the machine to run a target of
+// its own configuration for it.
+type Facts struct {
+	Target revier.TargetName
+	Name   revier.ProjectName
+	Path   string
+	GitURL string
+}
+
 // answer is what the desktop says: to the request of its ID, or, with none, a
 // press of a desktop key over the popup, as internal/popupswitch writes one.
 type answer struct {
-	Press  string           `json:"press,omitempty"`
-	ID     int              `json:"id"`
-	Err    string           `json:"err,omitempty"`
-	Opened bool             `json:"opened,omitempty"`
-	Ref    string           `json:"ref,omitempty"`
-	Panel  revier.PanelID   `json:"panel,omitempty"`
-	Panels []revier.PanelID `json:"panels,omitempty"`
-	Kept   []kept           `json:"kept,omitempty"`
+	InFront bool             `json:"in_front,omitempty"`
+	Press   string           `json:"press,omitempty"`
+	ID      int              `json:"id"`
+	Err     string           `json:"err,omitempty"`
+	Opened  bool             `json:"opened,omitempty"`
+	Ref     string           `json:"ref,omitempty"`
+	Panel   revier.PanelID   `json:"panel,omitempty"`
+	Panels  []revier.PanelID `json:"panels,omitempty"`
+	Kept    []kept           `json:"kept,omitempty"`
 }
 
 type kept struct {

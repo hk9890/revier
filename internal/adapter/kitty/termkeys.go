@@ -274,7 +274,9 @@ func renderBindings(bindings []revier.TermBinding) string {
 // directory itself. When revier fails - it is not on the
 // PATH, or its configuration does not load - the fallback does what kitty's
 // own key does: it opens kitty's own tab, so the key still gives a terminal,
-// or it closes the window's tab. No --allow-remote-control: a launched
+// or it closes the window's tab. A key that failed in a window of another
+// machine is no failure here: revier has said so over the window. No
+// --allow-remote-control: a launched
 // process that has it is answered by the kitty it runs in, and that kitty
 // cannot find the window revier is asked about.
 //

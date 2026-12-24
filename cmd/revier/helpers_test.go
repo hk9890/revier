@@ -32,6 +32,8 @@ func TestMain(m *testing.M) {
 	// doctor reads no top-bar button: the user's shell answers otherwise,
 	// whatever XDG_DATA_HOME says. A test that wants one sets a fake.
 	doctorPanel = func(context.Context) revier.ShellPanel { return nil }
+	// Nor does a command ask the user's kitty which window is another machine's.
+	awayFinder = func() revier.AwayFinder { return nil }
 	os.Exit(testenv.Run(m))
 }
 
@@ -150,7 +152,7 @@ func resolved(t *testing.T, dir string) string {
 
 // tuiApp is an app that knows one local project, at dir.
 func tuiApp(dir string) *app {
-	return &app{cfg: &config.Config{}, projects: []core.Project{
+	return &app{core: &core.Core{}, cfg: &config.Config{}, projects: []core.Project{
 		core.PrepareProject(revier.Project{Name: "demo", Path: dir}),
 	}}
 }

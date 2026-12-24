@@ -103,6 +103,13 @@ func (v *View) RaisePopup(ctx context.Context) error {
 	return err
 }
 
+// Run runs a target of the desktop's own configuration there, for a project of
+// this machine, and reports whether what it shows was in front already.
+func (v *View) Run(ctx context.Context, f Facts) (inFront bool, err error) {
+	a, err := v.call(ctx, request{Call: callRun, Target: f.Target, Project: f.Name, Path: f.Path, GitURL: f.GitURL})
+	return a.InFront, err
+}
+
 // Fail tells the desktop why the command ends: what it writes to a terminal
 // that a surface had is gone with the surface.
 func (v *View) Fail(ctx context.Context, why error) error {

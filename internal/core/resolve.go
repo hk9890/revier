@@ -69,7 +69,11 @@ type Ask struct {
 // the last focused workspace is tried next. A view that cannot say which
 // workspace that is, or a runtime that cannot list it, logs a WARN
 // "resolve: last focused workspace" with err, and the last project is tried
-// next. No project found writes no "resolve" line.
+// next. No project found writes no "resolve" line. A focused window, or a
+// workspace focused last, of a project on another machine ends the steps with
+// Elsewhere: the person means that project, and never one of this machine. For a
+// command sent for the window in front on another desktop, Front decides after
+// step 1, by window in front.
 func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Project, error) {
 	if ask.Name != "" {
 		p, ok := ProjectCalled(projects, ask.Name)
@@ -78,6 +82,13 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 		}
 		slog.Info("resolve", "project", p.Name, "by", "flag")
 		return p, nil
+	}
+	if !c.Front.IsZero() {
+		p, err := c.inFront(ctx, projects)
+		if err == nil {
+			slog.Info("resolve", "project", p.Name, "by", "window in front")
+		}
+		return p, err
 	}
 	if ask.Dir != "" {
 		if p, ok := projectAt(projects, ask.Dir); ok {
@@ -98,7 +109,14 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 	if focused && ask.Popup && c.isPopup(inst) {
 		return Project{}, ErrOverPopup
 	}
+	now, last := c.awayFocused(ctx)
+	if err := awayOf(now, ""); err != nil {
+		return Project{}, err
+	}
 	if focused {
+		if err := c.awayHolding(inst.Ref); err != nil {
+			return Project{}, err
+		}
 		p, ok := c.projectOf(projects, inst)
 		if !ok {
 			p, ok = c.projectHolding(projects, inst.Ref)
@@ -107,6 +125,9 @@ func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Pro
 			slog.Info("resolve", "project", p.Name, "by", "focused window")
 			return p, nil
 		}
+	}
+	if err := awayOf(last, ""); err != nil {
+		return Project{}, err
 	}
 	if p, ok := c.lastFocusedProject(ctx, projects); ok {
 		slog.Info("resolve", "project", p.Name, "by", "last focused workspace")

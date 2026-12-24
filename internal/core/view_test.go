@@ -8,18 +8,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// splitProject is a workspace home and a target beside it, both on the
-// runtime, and a tab inside home.
-func splitProject() revier.Project {
-	return revier.Project{Name: "revier", Path: "/p", Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{
-			Name: "home", Launch: []string{"x"}, Match: revier.Match{Title: "^session:revier$"}}},
-		{Name: "diff", Key: "ctrl-shift-d", Runtime: &revier.Realization{
-			Name: "diff", Launch: []string{"x"}, Match: revier.Match{Title: "^diff:revier$"}}},
-		{Name: "tickets", Runtime: &revier.Realization{Inside: "home", Launch: []string{"taskmgr-ui"}}},
-	}}
-}
-
 // The view focuses and reports the focus, and the runtime starts and lists:
 // a press reaches the view with the runtime's ref, and asks the runtime to
 // focus nothing.

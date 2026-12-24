@@ -60,13 +60,3 @@ func TestARaiseThatFailsInTheViewFailsThePressOfAnOpenWindow(t *testing.T) {
 		t.Errorf("a press whose raise failed = %v, want %v", err, view.err)
 	}
 }
-
-// diffProject is a home and a diff on the runtime, each found by its name.
-func diffProject() revier.Project {
-	real := func(name string) *revier.Realization {
-		return &revier.Realization{Name: name, Launch: []string{"x"}, Match: revier.Match{Title: "^" + name + "$"}}
-	}
-	return revier.Project{Name: "revier", Path: "/p", Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: real("home")}, {Name: "diff", Runtime: real("diff")},
-	}}
-}

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -50,7 +51,10 @@ const visitCmd = "_visit"
 // speaks another version, refuses and never runs without this desktop.
 const thereCmd = "_there"
 
-const thereUsage = "usage: revier _there <version> <socket> [<command>..]"
+const thereUsage = "usage: revier _there <version> <socket> <instance in front, or -> [<command>..]"
+
+// noFront is a command for no window in particular.
+const noFront = "-"
 
 // checkSocket is the socket of a run that greets no desktop: it only says
 // whether the machine can be worked on.
@@ -62,6 +66,9 @@ const onUsage = "usage: revier --on <machine> [<command> [<argument>..]]"
 func remoteMachine(host string) (*ssh.Remote, error) {
 	if err := config.ValidHost(host); err != nil {
 		return nil, err
+	}
+	if strings.Contains(host, "/") {
+		return nil, fmt.Errorf("%q is no host name: a \"/\" ends the machine in what its windows carry", host)
 	}
 	if config.ThisMachine().Is(host) {
 		return nil, fmt.Errorf("%s is this machine", host)
@@ -154,11 +161,15 @@ func (b bothEnds) Close() error { return errors.Join(b.WriteCloser.Close(), b.ot
 // awayRun is one run of another machine's revier: the TUI, or command. visit is
 // one that shows its TUI in place of the surface here. desktop says more of this
 // desktop than its windows, before the machine is asked, and greeted hears that
-// it answered.
+// it answered. front is the instance of the window here the command is for, by
+// its id there, "" for none: the person can be in another window by the time
+// the machine asks.
 type awayRun struct {
+	front   string
 	host    string
 	command []string
 	out     io.Writer
+	errOut  io.Writer // what the command writes to stderr; nil is this one's own
 	visit   bool
 	desktop func(*relay.Desktop)
 	greeted func()
@@ -211,8 +222,11 @@ func (r awayRun) on(ctx context.Context) error {
 
 	shown, ok := r.out.(*os.File)
 	tty := ok && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(shown.Fd()))
-	c := remote.Relay(ctx, there, here, tty, append([]string{"revier", thereCmd, strconv.Itoa(relay.Version), there}, r.command...)...)
+	c := remote.Relay(ctx, there, here, tty, append([]string{"revier", thereCmd, strconv.Itoa(relay.Version), there, cmp.Or(r.front, noFront)}, r.command...)...)
 	said := &heldBack{greeted: greeted, out: os.Stderr}
+	if r.errOut != nil {
+		said.out = r.errOut
+	}
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, r.out, said
 	err = procgroup.Spec{Place: procgroup.RevierGroup, End: syscall.SIGTERM}.Run(c)
 	select {
@@ -285,7 +299,7 @@ func whyNot(remote *ssh.Remote, host, said string, err error) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
 	defer cancel()
-	if why := remote.Check(ctx, "revier", thereCmd, strconv.Itoa(relay.Version), checkSocket); why != nil {
+	if why := remote.Check(ctx, "revier", thereCmd, strconv.Itoa(relay.Version), checkSocket, noFront); why != nil {
 		return why
 	}
 	return fmt.Errorf("%s: its revier ended before it greeted this desktop: %w", host, err)
@@ -367,6 +381,7 @@ func kittyDesktop(host string) (*relay.Desktop, error) {
 	if win != nil {
 		d.Window = win
 	}
+	d.Run = desktopRunner(host, cfg, win)
 	return d, nil
 }
 
@@ -376,7 +391,8 @@ type farTerminals struct{ host, self string }
 func (farTerminals) Name() string { return "hc" }
 
 func (f farTerminals) AttachPanel(ref revier.TargetRef, panel revier.PanelID) ([]string, error) {
-	argv := []string{f.self, windowCmd, f.host, panel.String(), strings.TrimPrefix(ref.ID, f.host+"/")}
+	_, there := ref.Machine()
+	argv := []string{f.self, windowCmd, f.host, panel.String(), there.ID}
 	// The window's kitty can run in a session that knows nothing of the ssh
 	// agent this command reached the machine with.
 	if agent := os.Getenv("SSH_AUTH_SOCK"); agent != "" {
@@ -389,11 +405,15 @@ func (f farTerminals) AttachPanel(ref revier.TargetRef, panel revier.PanelID) ([
 // in, nil for its own.
 var relayed *relay.View
 
+// windowInFront is the instance of the window there that the command of this
+// process is for, zero for none.
+var windowInFront revier.TargetRef
+
 // cmdThere is `revier --on` on the machine whose programs run: it checks that
 // the machine can be worked on, connects to the desktop, and runs the command
 // as any revier here does, but for its view.
 func cmdThere(out io.Writer, args []string) error {
-	if len(args) < 2 {
+	if len(args) == 0 {
 		return errors.New(thereUsage)
 	}
 	// The login shell hands on a copy of the connection's output. An hc core
@@ -407,7 +427,13 @@ func cmdThere(out io.Writer, args []string) error {
 	if err := workable(ctx); err != nil {
 		return err
 	}
-	socket, command := args[1], args[2:]
+	if len(args) < 3 {
+		return errors.New(thereUsage)
+	}
+	socket, front, command := args[1], args[2], args[3:]
+	if front != noFront {
+		windowInFront = revier.TargetRef{Host: "hc", ID: front}
+	}
 	if socket == checkSocket {
 		return nil
 	}
@@ -419,6 +445,7 @@ func cmdThere(out io.Writer, args []string) error {
 		return err
 	}
 	relayed = view
+	config.WorkForDesktop()
 	go endWithDesktop(view)
 	err = run(out, command)
 	if _, say := outcome(err); err != nil && say {
@@ -513,6 +540,17 @@ func markAnswered(host string) {
 	if err != nil {
 		slog.Warn("relay: mark the machine as answering", "machine", host, "err", err)
 	}
+}
+
+// reachedAny reports whether a machine answered since the login, as
+// markAnswered marks it: `revier --on` takes one that is not on the list too.
+func reachedAny() bool {
+	dir := fsutil.RuntimeDir()
+	if dir == "" {
+		return false
+	}
+	marks, _ := filepath.Glob(filepath.Join(dir, "revier", "answered-*"))
+	return len(marks) > 0
 }
 
 func answeredPath(host string) (string, error) {

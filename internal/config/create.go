@@ -146,7 +146,7 @@ func agentTabFree(shared []map[string]any) error {
 // part is a link's alone. A command target is refused as a home, so it gives
 // none.
 func SharedHome(shared []map[string]any) bool {
-	for _, t := range partsFor(shared, nil, false) {
+	for _, t := range partsFor(shared, nil, false, false) {
 		if _, cmd := t["command"]; cmd {
 			continue
 		}
@@ -175,7 +175,7 @@ func CreateLink(root string, name revier.ProjectName, host string, on revier.Pro
 		return core.Project{}, fmt.Errorf("%q on %s is itself a link to %s; link the project on %s instead", on.Name, host, on.Remote.Host, on.Remote.Host)
 	}
 	// A link gets the shared targets through their remote part
-	// (decisions/0082), so it is loaded back with them: the project handed to
+	// (decisions/0232), so it is loaded back with them: the project handed to
 	// the caller is the one the next start reads, and a shared target that
 	// would refuse the link is caught here rather than after the file is
 	// written.
@@ -236,7 +236,7 @@ func writeUnless(root string, name revier.ProjectName, body string, inh Inherite
 	// Logs "project file written" with project and path: the file of a new
 	// project, a new link, or a renamed project.
 	slog.Info("project file written", "project", name, "path", path)
-	return p, nil
+	return toRun(p, path, []byte(body), inh), nil
 }
 
 // projectTOML is a new project: a workspace whose one tab has an agent beside

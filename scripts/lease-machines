@@ -64,7 +64,7 @@ desktop() { wctl list --json | jq -r '[.[].title]|sort|join(",")'; }
 live() { hc ls --json 2>/dev/null | jq -r '[.terminals[].address]|sort|join(" ")'; }
 log() { cat ~/work/"$1".log 2>/dev/null; }
 clean() {
-	pkill -f 'class revier-popup'; pkill -f 'revier --on' ; pkill -f 'revier _window'; revier shutdown --force >/dev/null 2>&1; hc server stop >/dev/null 2>&1
+	pkill -f 'title page'; pkill -f 'class revier-popup'; pkill -f 'revier --on' ; pkill -f 'revier _window'; revier shutdown --force >/dev/null 2>&1; hc server stop >/dev/null 2>&1
 	for s in "$XDG_RUNTIME_DIR"/revier-kitty-*; do [ -S "$s" ] && timeout 5 kitten @ --to "unix:$s" close-window --match all >/dev/null 2>&1; done
 	pkill -f gnome-text-editor; rm -rf ~/work; mkdir -p ~/work; rm -rf ~/.local/state/revier; sleep 0.5
 }
@@ -121,6 +121,27 @@ name = "notes"
   [target.runtime]
   inside = "home"
   launch = ["{{.Home}}/bin/agent"]
+[[target]]
+name = "editor"
+key = "ctrl-shift-o"
+  [target.window]
+  launch = ["gnome-text-editor", "--new-window", "{{.Path}}/note.txt"]
+  match = { class = "^org\\.gnome\\.TextEditor$", title = "/{{.Name}}\\b" }
+  [target.remote.runtime]
+  name = "editor:{{.Name}}"
+  match = { title = "^editor:\\Q{{.Name}}\\E$" }
+  launch = ["sh", "-c", "echo pretends to be nvim on $(uname -n); cat note.txt; exec cat"]
+[[target]]
+name = "web"
+key = "ctrl-shift-i"
+  [target.command]
+  run = ["sh", "-c", "echo \"$1 $2\" >> ~/work/web; exec ~/bin/page", "sh", "{{.Name}}", "{{.GitURL}}"]
+E
+# A page's stand-in: a window two projects share, which the command raises.
+cat > "$work/page" <<'E'
+#!/bin/sh
+wctl list --json | jq -e '.[]|select(.title=="page")' >/dev/null || { setsid kitty -o confirm_os_window_close=0 --title page sh -c 'exec cat' </dev/null >/dev/null 2>&1 & sleep 1.5; }
+wctl focus "$(wctl list --json | jq -r '[.[]|select(.title=="page")][0].id')"
 E
 for p in alpha beta; do printf 'path = "~/dev/%s"\ngit_url = "https://github.com/acme/%s.git"\n' $p $p > "$work/config/projects/$p.toml"; done
 
@@ -129,7 +150,7 @@ setup() {
 	for m in one two; do
 		id=$(lease $m)
 		sed -i "s#{{.Home}}#/home/$(ssh -F "$(cfg "$id")" "$id" 'echo $USER')#" "$work/config/config.toml"
-		tar -C "$work" -cf - config agent e2e.sh | ssh -F "$(cfg "$id")" "$id" 'mkdir -p up bin && tar -C up -xf - && cp up/e2e.sh . && install -m 755 up/agent bin/agent && rm -rf .config/revier && cp -r up/config .config/revier && mkdir -p dev/alpha dev/beta && echo "a note" > dev/alpha/note.txt && loginctl enable-linger; [ -f .ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N "" -f .ssh/id_ed25519; sudo -n systemctl enable -q --now ssh.socket ssh 2>/dev/null; true'
+		tar -C "$work" -cf - config agent page e2e.sh | ssh -F "$(cfg "$id")" "$id" 'mkdir -p up bin && tar -C up -xf - && cp up/e2e.sh . && install -m 755 up/agent up/page bin/ && rm -rf .config/revier && cp -r up/config .config/revier && rm -rf dev && mkdir -p dev/alpha dev/beta && echo "a note" > dev/alpha/note.txt && loginctl enable-linger; [ -f .ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N "" -f .ssh/id_ed25519; sudo -n systemctl enable -q --now ssh.socket ssh 2>/dev/null; true'
 		ssh -F "$(cfg "$id")" "$id" 'cat .ssh/id_ed25519.pub' > "$work/$m.pub"
 		ssh -F "$(cfg "$id")" "$id" "ip -4 -o addr show scope global | awk '{split(\$4,a,\"/\"); print a[1]; exit}'; hostname" | paste -sd' ' > "$work/$m.addr"
 	done
@@ -143,6 +164,11 @@ setup() {
 		cat "$work"/*.addr | ssh -F "$(cfg "$id")" "$id" "sudo -n sed -i '/# e2e\$/d' /etc/hosts; sed 's/\$/ # e2e/' | sudo -n tee -a /etc/hosts >/dev/null"
 		at $m "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new $other hostname" > /dev/null
 	done
+	for m in one two; do at $m 'revier setup install --force >/dev/null 2>&1
+		grep -q "shell new --split" ~/.config/kitty/kitty.conf || cat >> ~/.config/kitty/kitty.conf <<"K"
+map --when-focus-on var:REVIER_VIEW_PANEL ctrl+shift+enter launch --type=background --copy-env sh -c "revier shell new --split --panel \"$1\" || kitten @ launch --type=window --match \"window_id:$1\" --cwd=current" sh @active-kitty-window-id
+map --when-focus-on var:REVIER_VIEW_PANEL ctrl+shift+w launch --type=background --copy-env sh -c "revier panel close --panel \"$1\" || kitten @ close-window --match \"id:$1\"" sh @active-kitty-window-id
+K'; done
 	is "both machines have one configuration" "$(at one 'cd .config/revier; cat config.toml projects/* | sha256sum')" "$(at two 'cd .config/revier; cat config.toml projects/* | sha256sum')"
 }
 
@@ -193,7 +219,7 @@ both_on_one_project() {
 	a=$(at $me "panel '$T' 0 0")
 	at $me "send '$T' $a 'from afar\r'"; sleep .5; at $o "send session:beta $a 'from here\r'"; sleep 1
 	is "both type into one agent" "$(at $o "log $a | paste -sd,")" "from afar,from here"
-	at $me "k close-window --match 'var:REVIER_VIEW_INSTANCE=^$o/'"; sleep 1
+	at $me "k close-window --match 'var:REVIER_VIEW_INSTANCE=^@$o/'"; sleep 1
 	is "$me: its close takes its windows" "$(at $me shown)" ""
 	is "$me: and leaves the one on $o" "$(at $o shown)" "session:beta"
 	is "$me: and the terminals" "$(at $o "live | wc -w")" 3
@@ -378,6 +404,79 @@ the_popup() {
 	nothing_shows $o "$me"
 }
 
+# The keys of one desktop, in a window of the project's own machine and of the
+# other one.
+the_keys() {
+	local me=$1 o=$2 T="$2: alpha" before
+	at $me "revier open alpha" >/dev/null; within 5 "$me: a project of $me is in front" session:alpha $me front
+	key $me ctrl+shift+o; within 8 "$me: the editor key opens the editor of the desktop" yes $me "wctl focused --json | jq -r .wm_class | grep -q TextEditor && echo yes"
+	key $me ctrl+shift+o; within 4 "$me: and the same key goes back" session:alpha $me front
+	key $me ctrl+shift+i; within 6 "$me: the page key shows the page" page $me front
+	sleep 1; key $me ctrl+shift+i; within 4 "$me: and goes back" session:alpha $me front
+	is "$me: the page was asked for once" "$(at $me "cat ~/work/web")" "alpha https://github.com/acme/alpha.git"
+
+	# Two machines seldom have one home directory: the project's is not here.
+	at $me "mv ~/dev/alpha ~/dev/alpha.away"
+	at $me "revier --on $o open alpha" >/dev/null; within 5 "$me: the project of $o is in front" "$T" $me front
+	before=$(at $me live)
+	key $me ctrl+shift+o; within 6 "$me: the editor key opens the one that runs on $o" "$o: editor:alpha" $me front
+	within 3 "$me: with the file there" yes $me "text '$o: editor:alpha' \$(panel '$o: editor:alpha' 0 0) | grep -q 'a note' && echo yes"
+	key $me ctrl+shift+o; within 4 "$me: and the same key goes back" "$T" $me front
+	key $me ctrl+shift+i; within 6 "$me: the page key shows the page here" page $me front
+	sleep 1; key $me ctrl+shift+i; within 5 "$me: and goes back to $o" "$T" $me front
+	is "$me: the page was asked for on $me alone" "$(at $me "wc -l < ~/work/web"),$(at $o "cat ~/work/web 2>/dev/null | wc -l")" "2,0"
+
+	key $me ctrl+shift+t; within 5 "$me: a new shell tab, there" "x+x,x,x" $me "panels '$T' | sed 's/t[0-9a-z]*/x/g'"
+	typed $me 'uname -n > ~/work/where'; key $me enter
+	within 3 "$me: the shell runs on $o" "$(at $o hostname)" $o "cat ~/work/where"
+	key $me ctrl+shift+enter; within 5 "$me: a split, there" "x+x,x,x+x" $me "panels '$T' | sed 's/t[0-9a-z]*/x/g'"
+	key $me ctrl+shift+w; within 5 "$me: the split's key closes the split" "x+x,x,x" $me "panels '$T' | sed 's/t[0-9a-z]*/x/g'"
+	key $me ctrl+shift+z; within 5 "$me: a new agent, there" 2 $o "revier list --agents --json alpha | jq length"
+	key $me ctrl+shift+q; within 5 "$me: the close key ends the tab and its agent" 1 $o "revier list --agents --json alpha | jq length"
+	at $me "mv ~/dev/alpha.away ~/dev/alpha"
+	is "$me: nothing of $me changed" "$(at $me live)" "$before"
+	nothing_shows $o "$me"
+}
+
+the_keys_over_a_lost_line() {
+	local me=$1 o=$2 T="$2: alpha" before a
+	at $me "revier --on $o open alpha" >/dev/null; within 5 "the project of $o is in front" "$T" $me front
+	a=$(at $me "panel '$T' 0 0"); before=$(at $me "panels '$T'")
+	cut_line $o $me
+	key $me ctrl+shift+t; within 12 "a key that cannot reach $o says so over its window" yes $me "k ls | jq -r '.[]|select(.wm_name==\"$T\").tabs[].windows[].id' | while read i; do k get-text --match id:\$i; done | grep -q 'no answer on port 22' && echo yes"
+	key $me ctrl+shift+t; key $me ctrl+shift+z; sleep 8
+	is "a second press over what it says opens nothing here either" "$(at $me "k ls | jq '[.[]|select(.wm_name==\"$T\").tabs[].windows[]|select(.user_vars.REVIER_VIEW_PANEL==null)]|length'")" 1
+	key $me enter; sleep 1
+	key $me ctrl+shift+q; sleep 8; key $me enter; sleep 1
+	is "and changed nothing" "$(at $me "panels '$T'")" "$before"
+	key $me ctrl+shift+t; sleep 7; key $me ctrl+shift+q; sleep 7
+	is "nor does the close key over what it says close it here" "$(at $me "panels '$T' | tr -d ,+ | grep -o t | wc -l")" 3
+	key $me enter; sleep 1
+	key $me ctrl+shift+o; within 12 "a target key says so too" yes $me "k ls | jq -r '.[]|select(.wm_name==\"$T\").tabs[].windows[].id' | while read i; do k get-text --match id:\$i; done | grep -q 'revier go' && echo yes"
+	key $me ctrl+shift+t; sleep 7
+	is "and a tab key over that opens nothing here" "$(at $me "k ls | jq '[.[]|select(.wm_name==\"$T\").tabs[].windows[]|select(.user_vars.REVIER_VIEW_PANEL==null and .user_vars.REVIER_VIEW_PANEL_NOTE==null)]|length'")" 0
+	key $me enter; sleep 1; key $me ctrl+shift+i; sleep 7; key $me enter; sleep 1
+	nothing_runs $me "no key acted here"
+	is "and no page opened" "$(at $me "cat ~/work/web 2>/dev/null | wc -l")" 0
+	is "the window is in front" "$(at $me front)" "$T"
+	mend_line $o
+}
+
+# A desktop whose own projects run in kitty, which has no view over hc.
+the_keys_on_a_kitty_desktop() {
+	local me=$1 o=$2 T="$2: alpha"
+	at $me "sed -i 's/runtime = .*/runtime = [\"kitty\"]/' ~/.config/revier/config.toml"
+	at $me "revier open beta" >/dev/null; within 5 "a project of $me in kitty" session:beta $me front
+	at $me "revier --on $o open alpha" >/dev/null; within 5 "the project of $o is in front" "$T" $me front
+	key $me ctrl+shift+t; within 5 "a new shell tab, there" "x+x,x,x" $me "panels '$T' | sed 's/t[0-9a-z]*/x/g'"
+	key $me ctrl+shift+o; within 6 "the editor key opens the one that runs on $o" "$o: editor:alpha" $me front
+	key $me ctrl+shift+o; within 4 "and the same key goes back" "$T" $me front
+	key $me ctrl+shift+q; within 5 "the close key ends the tab there" "x+x,x" $me "panels '$T' | sed 's/t[0-9a-z]*/x/g'"
+	is "only the project of $me runs on $me" "$(at $me "revier list --json | jq -r '[.[]|select(.running).project.name]|join(\",\")'")" beta
+	at $me "revier shutdown --force" >/dev/null
+	at $me "sed -i 's/runtime = .*/runtime = [\"hc\"]/' ~/.config/revier/config.toml"
+}
+
 the_popup_over_a_lost_line() {
 	local me=$1 o=$2
 	key $me alt+space; within 8 "the popup is up" yes $me popup_up; sleep 1
@@ -404,8 +503,8 @@ the_popup_over_a_lost_line() {
 
 }
 
-BOTH="the_popup open_a_closed_project both_on_one_project save_and_restore refusals"
-ONCE="lost_lines a_broken_revier_there an_awkward_ssh_configuration unseen_over_a_cut many_windows the_popup_over_a_lost_line a_reboot_there"
+BOTH="the_popup the_keys open_a_closed_project both_on_one_project save_and_restore refusals"
+ONCE="lost_lines a_broken_revier_there an_awkward_ssh_configuration unseen_over_a_cut many_windows the_popup_over_a_lost_line the_keys_over_a_lost_line the_keys_on_a_kitty_desktop a_reboot_there"
 
 setup
 [ $# -gt 0 ] || set -- $BOTH $ONCE

@@ -15,7 +15,7 @@ import (
 // A shared target is a [[target]] table in config.toml. Every project file
 // gets it, merged with the project's own target of the same name
 // (decisions/0059). A local project takes its local part, and a link its
-// remote part (decisions/0082). The merge is on the tables as TOML decoded
+// remote part (decisions/0232). The merge is on the tables as TOML decoded
 // them, not on revier.Target, because a decoded struct cannot tell a field
 // the project left out from one it set to its zero value.
 //
@@ -96,6 +96,12 @@ var errNameKey = errors.New("name is not read: the file name is the project's na
 // part for, by name (validateParts): they decode without that part, and the
 // caller that prepares the project refuses each.
 func decodeProject(data []byte, shared []map[string]any) (revier.Project, map[revier.TargetName]error, error) {
+	return decodeProjectFor(data, shared, false)
+}
+
+// decodeProjectFor is decodeProject, with away for another machine's desktop
+// (Inherited.Away).
+func decodeProjectFor(data []byte, shared []map[string]any, away bool) (revier.Project, map[revier.TargetName]error, error) {
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {
 		return revier.Project{}, nil, err
@@ -111,7 +117,7 @@ func decodeProject(data []byte, shared []map[string]any) (revier.Project, map[re
 	_, isLink := raw["remote"]
 	ownTargets := tablesOf(raw["target"])
 	parts := validateParts(ownTargets, isLink)
-	if len(shared) == 0 && !isLink {
+	if len(shared) == 0 && !isLink && !away {
 		p, err := own()
 		return p, parts, err
 	}
@@ -120,7 +126,11 @@ func decodeProject(data []byte, shared []map[string]any) (revier.Project, map[re
 		name, _ := t["name"].(string)
 		declared[name] = true
 	}
-	raw["target"] = partsFor(mergeByName(shared, ownTargets), declared, isLink)
+	targets := mergeByName(shared, ownTargets)
+	if away && !isLink {
+		refuseOwnCommands(ownTargets, targets, parts)
+	}
+	raw["target"] = partsFor(targets, declared, isLink, away)
 	var merged revier.Project
 	if err := recode(raw, &merged); err != nil {
 		if p, ownErr := own(); ownErr != nil {
@@ -131,9 +141,11 @@ func decodeProject(data []byte, shared []map[string]any) (revier.Project, map[re
 	return merged, parts, nil
 }
 
-// A target carries a realization for a local project under [target.window]
-// and [target.runtime], and one for a link under [target.remote.window] and
-// [target.remote.runtime] (decisions/0082). Both parts together are only
+// A target carries a realization for a person at the project's machine under
+// [target.window] and [target.runtime], and one for a person who looks at the
+// project from another machine under [target.remote.window] and
+// [target.remote.runtime] (decisions/0232): in a link, and on the desktop of
+// another machine. Both parts together are only
 // ever written in config.toml, where one target serves every project: a
 // project file is one kind or the other, and writes the part of its kind. A
 // command, [target.command], is a local part alone: a link has no command
@@ -146,7 +158,10 @@ func decodeProject(data []byte, shared []map[string]any) (revier.Project, map[re
 // declared names the targets the project file writes itself: those stay
 // whatever they hold, so a target of its own with no realization is refused
 // by Validate against its own file rather than disappearing.
-func partsFor(targets []map[string]any, declared map[string]bool, isLink bool) []map[string]any {
+//
+// For another machine's desktop a local project's targets are as that desktop
+// shows them (seenFromAway).
+func partsFor(targets []map[string]any, declared map[string]bool, isLink, away bool) []map[string]any {
 	out := make([]map[string]any, 0, len(targets))
 	for _, t := range targets {
 		flat := maps.Clone(t)
@@ -165,6 +180,8 @@ func partsFor(targets []map[string]any, declared map[string]bool, isLink bool) [
 					flat[k] = v
 				}
 			}
+		} else if away {
+			flat = seenFromAway(flat, remote)
 		}
 		name, _ := flat["name"].(string)
 		_, window := flat["window"]

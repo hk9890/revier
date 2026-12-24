@@ -47,7 +47,14 @@ type Core struct {
 	Runtime revier.Runtime
 	View    revier.View
 	Window  revier.WindowController
-	Probes  []revier.AgentProbe
+
+	// Away finds this desktop's windows of other machines, nil for a desktop
+	// that shows none. Front is the instance a command from another machine's
+	// desktop is for, zero for any other command.
+	Away  revier.AwayFinder
+	Front revier.TargetRef
+
+	Probes []revier.AgentProbe
 
 	// StatusProbe gives the status of every agent whose panel it claims, as
 	// the panel's OSC 7501 records say it (decisions/0228): its read replaces
@@ -174,6 +181,8 @@ func (c *Core) clone() *Core {
 		Runtime:       c.Runtime,
 		View:          c.View,
 		Window:        c.Window,
+		Away:          c.Away,
+		Front:         c.Front,
 		Probes:        c.Probes,
 		StatusProbe:   c.StatusProbe,
 		Served:        c.Served,

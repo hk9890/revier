@@ -277,6 +277,9 @@ func main() {
 	args := os.Args[1:]
 	openLog(args)
 	err := run(os.Stdout, args)
+	if away, ok := errors.AsType[core.Elsewhere](err); ok && relayed == nil {
+		err = follow(os.Stdout, args, away)
+	}
 	if err == nil {
 		logging.Op("command", start, nil, "args", args, "exit", 0)
 		return
@@ -291,7 +294,9 @@ func main() {
 
 // logCommand records a command that ended with err and status. A run that
 // ended as it should is no failure, whatever its status: a surface a signal
-// closed, and a doctor that found problems, which is its report.
+// closed, and a doctor that found problems, which is its report. Nor is a key
+// that failed on another machine and said so over its window: its "elsewhere"
+// line has the error.
 func logCommand(start time.Time, args []string, err error, status int) {
 	attrs := []any{"args", args, "exit", status}
 	var ended signalEnd

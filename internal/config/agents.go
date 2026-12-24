@@ -26,6 +26,9 @@ import (
 type Inherited struct {
 	Targets []map[string]any
 	Agents  []map[string]any
+	// Away loads a project's targets as another machine's desktop shows them
+	// (away.go), to run them; an edit works on what the files say.
+	Away bool
 }
 
 // Inherited is what config.toml gives every project file.
