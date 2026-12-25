@@ -41,6 +41,16 @@ name = "code"
   match = { title = "SSH: {{.Remote.Host}}" }
 
 [[target]]
+name = "page"
+  [target.window]
+  launch = ["page"]
+  match = { class = "^Page$" }
+  [target.remote.window]
+  dir = "{{.GitURL}}"
+  launch = ["page", "{{.Name}}"]
+  match = { class = "^Page$" }
+
+[[target]]
 name = "web"
   [target.command]
   run = ["open-page", "{{.GitURL}}", "{{.Name}}"]
@@ -137,6 +147,15 @@ func TestTheDesktopsTargetIsItsOwnWithTheMachinesFacts(t *testing.T) {
 	}
 	if dir := code.Targets[0].Window.Dir; dir != "" {
 		t.Errorf("code starts in %q, a directory of box; want none", dir)
+	}
+	bare := on
+	bare.GitURL = ""
+	page, err := cfg.DesktopTarget("box", "page", bare)
+	if err != nil {
+		t.Fatalf("page: %v", err)
+	}
+	if dir := page.Targets[0].Window.Dir; dir != "" {
+		t.Errorf("page, whose dir renders to nothing, starts in %q, a directory of box; want none", dir)
 	}
 	spaced := on
 	spaced.Path = "/home/user/My Project (old)"

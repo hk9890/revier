@@ -14,7 +14,7 @@ import (
 //
 // The embedded Project is the rendered one: its realizations are what a host
 // receives, and what --json prints. The zero value is unusable; construct one
-// with PrepareProject.
+// with PrepareProject or PrepareElsewhere.
 type Project struct {
 	revier.Project
 
@@ -133,7 +133,8 @@ func Prepare(projects []revier.Project) []Project {
 	return out
 }
 
-// PrepareProject renders one project's templates and compiles its matches.
+// PrepareProject renders one project's templates and compiles its matches. A
+// realization that names no Dir starts in the project's path.
 //
 // A template referring to a missing key, a pattern that does not parse, and a
 // match that constrains nothing are all failures of one target. Each is
@@ -141,8 +142,15 @@ func Prepare(projects []revier.Project) []Project {
 // the reason; the project's other targets are prepared and work. Refusing the
 // whole project costs the user every target that was written correctly
 // (decisions/0085).
-func PrepareProject(p revier.Project) Project {
-	rendered, errs := Render(p)
+func PrepareProject(p revier.Project) Project { return prepare(p, p.Path) }
+
+// PrepareElsewhere is PrepareProject for a project whose path is a directory of
+// another machine: the path is template data alone, and a realization that
+// names no Dir gets none.
+func PrepareElsewhere(p revier.Project) Project { return prepare(p, "") }
+
+func prepare(p revier.Project, dir string) Project {
+	rendered, errs := Render(p, dir)
 	compiled := make([]compiledTarget, len(rendered.Targets))
 	for i, t := range rendered.Targets {
 		if errs[i] != nil {

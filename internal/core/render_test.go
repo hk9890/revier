@@ -260,6 +260,6 @@ func TestRenderLeavesAnEmptyFieldNoArgumentRenders(t *testing.T) {
 // what a project renders to, not which of its targets a failure belongs to,
 // which TestPrepareReportsBadPatternsAndTemplates covers.
 func renderAll(p revier.Project) (revier.Project, error) {
-	out, errs := core.Render(p)
+	out, errs := core.Render(p, p.Path)
 	return out, errors.Join(errs...)
 }

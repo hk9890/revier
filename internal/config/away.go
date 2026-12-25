@@ -185,11 +185,8 @@ func (c *Config) DesktopTarget(machine string, target revier.TargetName, on revi
 		}
 		p.Name, p.Path, p.GitURL = on.Name, on.Path, on.GitURL
 		p.Remote = &revier.Link{Host: machine, Project: on.Name}
-		prepared := core.PrepareProject(p)
+		prepared := core.PrepareElsewhere(p)
 		prepared.Remote = nil
-		if w := prepared.Targets[0].Window; w != nil && p.Targets[0].Window.Dir == "" {
-			w.Dir = ""
-		}
 		if err := validateTargets(p, prepared)[0]; err != nil {
 			return core.Project{}, err
 		}
