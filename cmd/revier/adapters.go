@@ -52,6 +52,10 @@ func windowAdapters() map[string]revier.WindowController {
 	}
 }
 
+// retiredHosts is the runtime an older release ran workspaces in, whose refs a
+// state file can still hold. kitty is a view now, and a view has no refs.
+var retiredHosts = []string{"kitty"}
+
 // probes lists the Claude probe, which claims Claude Code in any panel, then
 // the probe of the panels a project declares an agent's. The status probe
 // gives the status of every agent in such a panel that carries an OSC 7501
@@ -238,5 +242,5 @@ func newCore(rt revier.Runtime, view revier.View, win revier.WindowController) *
 	if relayed != nil {
 		run = runOnDesktop(relayed)
 	}
-	return &core.Core{Runtime: rt, View: view, Window: win, Self: proc.RunsUnder(), Run: run, PopupSurface: popupswitch.Surface{}, Probes: all, StatusProbe: status}
+	return &core.Core{Runtime: rt, View: view, Window: win, Retired: retiredHosts, Self: proc.RunsUnder(), Run: run, PopupSurface: popupswitch.Surface{}, Probes: all, StatusProbe: status}
 }

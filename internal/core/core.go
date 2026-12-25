@@ -48,6 +48,10 @@ type Core struct {
 	View    revier.View
 	Window  revier.WindowController
 
+	// Retired is the hosts an older release had and no adapter provides now.
+	// Nothing lists them, so a settle drops every ref on one.
+	Retired []string
+
 	// Away finds this desktop's windows of other machines, nil for a desktop
 	// that shows none. Front is the instance a command from another machine's
 	// desktop is for, zero for any other command.
@@ -137,6 +141,7 @@ func (c *Core) WithLedger(l Ledger) *Core {
 		Runtime:       c.Runtime,
 		View:          c.View,
 		Window:        c.Window,
+		Retired:       c.Retired,
 		Away:          c.Away,
 		Front:         c.Front,
 		Probes:        c.Probes,

@@ -21,6 +21,7 @@ func configured(t *testing.T) *core.Core {
 		Runtime:      hosttest.NewRuntime("rt"),
 		View:         hosttest.NewRuntime("view"),
 		Window:       hosttest.New("wm"),
+		Retired:      []string{"gone"},
 		Away:         &awayWindows{},
 		Front:        revier.TargetRef{Host: "rt", ID: "1"},
 		Probes:       []revier.AgentProbe{hosttest.NewResumableProbe("claude", "claude")},
