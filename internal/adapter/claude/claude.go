@@ -361,9 +361,8 @@ func (p *Probe) list(ctx context.Context) (map[int]listedSession, error) {
 // Inspect reads: a guess from the newest transcript under ~/.claude/projects
 // would mix up two agents in one repository.
 //
-// The pid is the Claude process itself. kitty and hc report the foreground
-// process, which is Claude when it is the panel's command - as revier
-// launches it.
+// The pid is the Claude process itself. hc reports the foreground process,
+// which is Claude when it is the panel's command - as revier launches it.
 //
 // The directory is the session's cwd as the listing gives it, which is where
 // Claude works and not where its pane was opened: an agent that entered a

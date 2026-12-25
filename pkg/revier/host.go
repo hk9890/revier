@@ -223,8 +223,8 @@ type Capabilities struct {
 	OSWindows bool
 }
 
-// Instance is one live thing a host holds: a kitty OS window, the hc
-// terminals of one workspace, a Meld window. Panels is populated by runtime
+// Instance is one live thing a host holds: the hc terminals of one
+// workspace, a Meld window. Panels is populated by runtime
 // hosts only. Minimized is set only by a window host that can tell a
 // minimized window apart; any other host leaves it false.
 type Instance struct {
