@@ -52,11 +52,10 @@ const (
 // names are left out when they are empty.
 const (
 	// KindSnapshot is a whole survey, in Seen: at the first survey a surface
-	// makes, the first of a day, and one that
-	// sees another project list (Observer.Saw), and at each save app.store
-	// makes, with Saved. A last-seen save, and a save that failed, write none.
-	// Every other kind of this block but KindSurvey is one change since the
-	// surface's last survey.
+	// makes, the first of a day, and one that sees another project list
+	// (Observer.Saw), and at each save app.store makes, with Saved. A last-seen
+	// save, and a save that failed, write none. Every other kind of this block
+	// but KindSurvey is one change since the surface's last survey.
 	KindSnapshot = "snapshot"
 	// KindInstanceOpened is an instance a host of this machine lists that the
 	// last survey did not have, with host, ref and title. KindInstanceClosed
@@ -82,8 +81,8 @@ const (
 	// session".
 	KindAgentSession = "agent session"
 	// KindHostUnreachable is a host that stopped listing (host), with err;
-	// KindHostBack is one that lists again, with the same host. Until then a replay keeps what was last seen
-	// of it, marked unknown (carry).
+	// KindHostBack is one that lists again, with the same host. Until then a
+	// replay keeps what was last seen of it, marked unknown (carry).
 	KindHostUnreachable = "host unreachable"
 	KindHostBack        = "host back"
 	// KindSurvey is a survey that saw no change, written once a Beat,
@@ -211,9 +210,9 @@ const (
 )
 
 // Line is one line of the record. Machine is the linked host a line of release
-// 0.44 or older is about, empty for this machine; Host is the revier host (kitty, gnome, hc)
-// and Ref the instance on it. Pid and Cmd are the log's, so a line
-// joins with the log of the process that wrote it.
+// 0.44 or older is about, empty for this machine; Host is the revier host
+// (kitty, gnome, hc) and Ref the instance on it. Pid and Cmd are the log's, so
+// a line joins with the log of the process that wrote it.
 type Line struct {
 	Time     time.Time          `json:"time"`
 	Kind     string             `json:"kind"`

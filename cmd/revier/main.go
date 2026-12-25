@@ -254,10 +254,10 @@ const exitComposerBusy = 8
 // only tells the one that waits for it that its terminal is over, or that the
 // person went to the list of machines (meantEnd). `revier list` logs only at
 // Warn and above, so only its failure writes the line, and `revier summary`
-// never writes it (openLog). A process with no "command" line was killed, is still running,
-// ended at a second interrupt, or replaced itself with another program:
-// `revier assist --exec` logs "assist" in its place (becomeAgent), and `revier
-// open --attach` logs "attach" (app.attach).
+// never writes it (openLog). A process with no "command" line was killed, is
+// still running, ended at a second interrupt, or replaced itself with another
+// program: `revier assist --exec` logs "assist" in its place (becomeAgent), and
+// `revier open --attach` logs "attach" (app.attach).
 func main() {
 	start := time.Now()
 	args := os.Args[1:]

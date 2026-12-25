@@ -82,11 +82,10 @@ type compiledTarget struct {
 }
 
 // refuse records why a target cannot be used and leaves it matching nothing.
-// Every match is blanked, not only the one that failed: the zero
-// CompiledMatch is the opposite of matchesNothing - it constrains nothing and
-// takes every instance - and the lookups that read a match without resolving
-// first (Core.declared) would then hand this target every
-// instance the host lists.
+// Every match is blanked, not only the one that failed: the zero CompiledMatch
+// is the opposite of matchesNothing - it constrains nothing and takes every
+// instance - and the lookups that read a match without resolving first
+// (Core.declared) would then hand this target every instance the host lists.
 func (c *compiledTarget) refuse(err error) {
 	c.err = err
 	c.runtime, c.window, c.windowClass = matchesNothing, matchesNothing, matchesNothing

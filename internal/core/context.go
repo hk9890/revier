@@ -42,9 +42,9 @@ func WithoutDeadline(parent context.Context) (context.Context, context.CancelFun
 //
 // It does not inherit the caller's deadline. The recheck survey can wait on a
 // host that hangs and take most of a caller's bound. Whatever runs next would
-// be handed a context already done - a save that fails, closes that fail on steps that
-// would have closed - so each phase counts its own budget from where it
-// starts.
+// be handed a context already done - a save that fails, closes that fail on
+// steps that would have closed - so each phase counts its own budget from where
+// it starts.
 func phaseContext(parent context.Context, budget time.Duration) (context.Context, context.CancelFunc) {
 	base, stop := WithoutDeadline(parent)
 	ctx, cancel := context.WithTimeout(base, budget)

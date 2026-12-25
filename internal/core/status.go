@@ -40,11 +40,12 @@ type Status struct {
 	Every time.Duration
 }
 
-// StatusOf is the pane statuses of a project: each shared one merged with
-// the project's own at the same place, then the project's own at a place no
-// shared one fills. A project with no path, such as one whose file did not
-// load, takes its own alone: a shared command would read whatever directory revier runs in as its checkout. The errors are
-// the merged statuses that still run nothing; each is left out.
+// StatusOf is the pane statuses of a project: each shared one merged with the
+// project's own at the same place, then the project's own at a place no shared
+// one fills. A project with no path, such as one whose file did not load, takes
+// its own alone: a shared command would read whatever directory revier runs in
+// as its checkout. The errors are the merged statuses that still run nothing;
+// each is left out.
 func (p Project) StatusOf(shared []Status) ([]Status, []error) {
 	var merged []Status
 	if p.Path != "" {

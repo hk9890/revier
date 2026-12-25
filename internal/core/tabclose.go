@@ -20,12 +20,13 @@ type TabClose struct {
 	restErr error
 }
 
-// TabClosePlan decides what closing the tab of panel closes. panel is the id
-// a terminal key passes, which the view maps to the runtime's panel, as
+// TabClosePlan decides what closing the tab of panel closes. panel is the id a
+// terminal key passes, which the view maps to the runtime's panel, as
 // PanelOwner does for a new tab. The step closes every panel of the tab,
-// whatever runs there, and the caller closes it forced: the key closes a
-// tab whose agent works (decisions/0229). So the plan needs no survey. A panel that no project's open workspace holds is an error that wraps
-// ErrNoWorkspace or ErrNoPanel, and closes nothing.
+// whatever runs there, and the caller closes it forced: the key closes a tab
+// whose agent works (decisions/0229). So the plan needs no survey. A panel that
+// no project's open workspace holds is an error that wraps ErrNoWorkspace or
+// ErrNoPanel, and closes nothing.
 func (c *Core) TabClosePlan(ctx context.Context, projects []Project, panel revier.PanelID) (TabClose, error) {
 	w, err := c.PanelOwner(ctx, projects, panel)
 	if err != nil {

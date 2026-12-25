@@ -177,8 +177,7 @@ func Leading(records []ProgramStatus, keep func(ProgramStatus) bool) (ProgramSta
 // PanelAgentVar is the panel variable that names the named agent an agent tab
 // runs. Every panel the tab opened with carries it, as OpenTab sets a tab's
 // vars on each; a tab holds one agent, so the tab's mark is its agent's. A
-// split added later carries none. The default
-// agent's tab carries none.
+// split added later carries none. The default agent's tab carries none.
 const PanelAgentVar = "revier_agent"
 
 // PanelKindVar is the panel variable a runtime sets to PanelAgent on each
@@ -495,11 +494,11 @@ type Resumable interface {
 // Holder is an optional capability of a Resumable probe, detected by type
 // assertion. A harness that files a conversation late, or prunes old ones,
 // refuses a resume of one it does not keep and ends at once; a restore asks a
-// Holder first and starts that agent empty instead. A save that asks the
-// probes asks it too, and marks a conversation it does not
-// keep, as one never prompted, so a restore that still finds it not kept does
-// not say it is gone. What a surface last saw asks no probe and marks none.
-// A Resumable probe that is no Holder has every conversation resumed.
+// Holder first and starts that agent empty instead. A save that asks the probes
+// asks it too, and marks a conversation it does not keep, as one never
+// prompted, so a restore that still finds it not kept does not say it is gone.
+// What a surface last saw asks no probe and marks none. A Resumable probe that
+// is no Holder has every conversation resumed.
 type Holder interface {
 	// Holds reports whether the harness still keeps the conversation, the
 	// agent having worked in dir, so a resume of it opens it.

@@ -94,10 +94,9 @@ type AgentView struct {
 	// Ref is the instance holding the panel. A panel id is unique only within
 	// the process that numbers it, so the two together name one agent.
 	Ref TargetRef `json:"ref,omitzero"`
-	// Target is the project's target the agent is addressed through, which
-	// with the project and the panel is the agent's one address:
-	// <project>:<target>:<panel>. It is empty for an
-	// agent no target holds.
+	// Target is the project's target the agent is addressed through, which with
+	// the project and the panel is the agent's one address:
+	// <project>:<target>:<panel>. It is empty for an agent no target holds.
 	Target TargetName `json:"target,omitempty"`
 	State  AgentState `json:"state"`
 }

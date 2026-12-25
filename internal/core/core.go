@@ -121,8 +121,8 @@ type Core struct {
 	// Nil leaves `revier setup` with no panel button.
 	ShellPanel revier.ShellPanel
 
-	// Poll is how often an agent is read again: the interval PollEvery gives
-	// Wait and Prompt, and StartedAgent's. Zero is AgentPoll.
+	// Poll is how often Wait, Prompt and StartedAgent read an agent again.
+	// Zero is AgentPoll.
 	Poll time.Duration
 }
 
@@ -1497,8 +1497,7 @@ func dirExists(path string) bool {
 // it: the directory when it is not the project's own, and nothing when it is.
 // The two are compared with symbolic links resolved: a project reached through
 // a link and an agent that reports the physical directory are in the same
-// place. A path that cannot be resolved is compared
-// as written.
+// place. A path that cannot be resolved is compared as written.
 func elsewhere(project, dir string) string {
 	if dir == "" || sameDir(project, dir) {
 		return ""

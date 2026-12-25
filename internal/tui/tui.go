@@ -15,13 +15,12 @@
 // a full shutdown or a restore from the popup runs.
 //
 // Every project, target and agent it draws comes from core.SurveyDeclared,
-// refreshed on a timer that never overlaps itself and that slows down while
-// the terminal has no focus, and every action goes through the same core paths
-// the CLI commands use. The three reads outside that path
-// are core.Details, when an agent spoke last and what it said, which
-// the surface asks for on its own and no survey carries, core.Screen, the
-// mirror's, and the [[status]] commands, which it runs on a timer of their
-// own.
+// refreshed on a timer that never overlaps itself and that slows down while the
+// terminal has no focus, and every action goes through the same core paths the
+// CLI commands use. The three reads outside that path are core.Details, when an
+// agent spoke last and what it said, which the surface asks for on its own and
+// no survey carries, core.Screen, the mirror's, and the [[status]] commands,
+// which it runs on a timer of their own.
 //
 // It is also where claim-on-appear runs, because it is the one long-lived
 // process: successive surveys are diffed, and a window that opens shortly
@@ -91,7 +90,7 @@ type Model struct {
 	usable     config.Inherited // shared and agents without the ones config.toml's rules refuse, as a project file gets them
 	sched      schedule         // when the surface surveys next (schedule.go)
 	status     statuses
-	now        func() time.Time     // the clock the double-click window, a host's gap and a launch's claim are measured on; a test sets it
+	now        func() time.Time     // the clock the double-click window and a launch's claim are measured on; a test sets it
 	closeWait  time.Duration        // how long a shutdown waits for what it closed to go; a test shortens it
 	mirrorGap  time.Duration        // how often the mirror reads the panel with the focus; a test shortens it
 	theme      *theme.Theme         // the palette and glyphs, held by pointer as the large screens are

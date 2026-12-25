@@ -286,7 +286,7 @@ func shellPanel(id string) revier.Panel {
 func agentCore(panels ...revier.Panel) (*core.Core, *hosttest.FakeRuntime) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty", panels...)
-	return &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}, rt
+	return &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}, Poll: time.Millisecond}, rt
 }
 
 // agentsOf is the agents a survey reports for the one project.

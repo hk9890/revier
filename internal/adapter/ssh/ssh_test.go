@@ -82,11 +82,10 @@ func TestOptionsNeverAskForAPassword(t *testing.T) {
 }
 
 // Every call to a host goes over one connection: a handshake is most of what a
-// call costs. Every call
-// probes the connection too, since the keepalives are the master's and any
-// call may be the one that opens it. The socket's directory exists before
-// ssh is asked to write there, is the user's alone, and its path stays under
-// the limit a unix socket path has.
+// call costs. Every call probes the connection too, since the keepalives are
+// the master's and any call may be the one that opens it. The socket's
+// directory exists before ssh is asked to write there, is the user's alone, and
+// its path stays under the limit a unix socket path has.
 func TestEveryCallSharesOneConnection(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	line := strings.Join(ssh.Flags(), " ")

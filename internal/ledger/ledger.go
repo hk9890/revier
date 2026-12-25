@@ -319,8 +319,8 @@ func (f File) Note(l record.Line) {
 	f.stateRecord().Write(l)
 }
 
-// Saw appends what a surface's survey saw to the state record
-// under the root (record.Writer.Saw).
+// Saw appends what a surface's survey saw to the state record under the root
+// (record.Writer.Saw).
 func (f File) Saw(seen record.Seen) { f.stateRecord().Saw(seen) }
 
 // Sessions records the conversation each surveyed agent holds, as events in

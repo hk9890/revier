@@ -1107,10 +1107,9 @@ func (c ctxRuntime) Instances(ctx context.Context) ([]revier.Instance, error) {
 }
 
 // A shutdown whose caller has no time left still closes. The survey the plan
-// was drawn from is paid for out of the same bound, and a host that
-// hangs spends most of it; a recheck
-// handed the remains reads no host, marks every step unread and closes
-// nothing.
+// was drawn from is paid for out of the same bound, and a host that hangs
+// spends most of it; a recheck handed the remains reads no host, marks every
+// step unread and closes nothing.
 func TestShutdownRechecksOnItsOwnBudgetAfterASlowPlan(t *testing.T) {
 	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)

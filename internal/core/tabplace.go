@@ -145,8 +145,8 @@ func panelTabDir(w Workspace, req TabRequest, outside bool) string {
 
 // openPlaced opens the tab req asks for in the workspace w, started in dir,
 // else where the project's tab starts. With a Panel, a directory outside the
-// project that holds it is dropped: a panel's shell can sit anywhere. With a conversation to resume, resumeDir refuses such a Dir, and no
-// tab opens.
+// project that holds it is dropped: a panel's shell can sit anywhere. With a
+// conversation to resume, resumeDir refuses such a Dir, and no tab opens.
 func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, req TabRequest, dir string) (PlacedTab, error) {
 	// op is the log's msg: "shell new" for a shell tab or split, "agent new"
 	// for an agent tab. Both carry project, target, ref and dir; a shell also

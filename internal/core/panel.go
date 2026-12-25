@@ -68,13 +68,12 @@ func (p Project) listed(real revier.Realization) []revier.Target {
 	return tabs
 }
 
-// layout is the panels a workspace declares, which is where its agent panel
-// and its shell panel are read from: the panels of the tabs it lists, in
-// their order. So the first panel of a kind is the one of
-// the first listed tab that declares it, and a target that lists no tab has
-// no layout: panels are on a tab alone. Every reader of a workspace's
-// declared panels that starts one takes them from here: an agent tab, a
-// shell tab, a restore.
+// layout is the panels a workspace declares, which is where its agent panel and
+// its shell panel are read from: the panels of the tabs it lists, in their
+// order. So the first panel of a kind is the one of the first listed tab that
+// declares it, and a target that lists no tab has no layout: panels are on a
+// tab alone. Every reader of a workspace's declared panels that starts one
+// takes them from here: an agent tab, a shell tab, a restore.
 func (p Project) layout(real revier.Realization) []revier.PanelSpec {
 	var panels []revier.PanelSpec
 	for _, tab := range p.listed(real) {

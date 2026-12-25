@@ -21,10 +21,11 @@ type State struct {
 }
 
 // Machine is what was last seen of one scope: this machine first, then each
-// linked host of the lines release 0.44 or older wrote. Seen is its last survey line. StaleSince is set once it went
-// Stale with no line, and Unknown when the host gave no answer or no survey
-// of it is recorded. Then its entries are what was last seen, not what was
-// open; so are those of a host or a link marked unknown.
+// linked host of the lines release 0.44 or older wrote. Seen is its last survey
+// line. StaleSince is set once it went Stale with no line, and Unknown when the
+// host gave no answer or no survey of it is recorded. Then its entries are what
+// was last seen, not what was open; so are those of a host or a link marked
+// unknown.
 type Machine struct {
 	Machine      string                        `json:"machine,omitempty"`
 	Seen         time.Time                     `json:"seen,omitzero"`

@@ -46,8 +46,8 @@ var (
 	ErrNoWriter = errors.New("no runtime here holds the agent's panel")
 
 	// ErrNoMessage means nothing here can say what the agent said last: its
-	// probe reads no conversation, or it has said nothing yet. It is a normal outcome, and what the agent's
-	// panel shows can still be read (Screen).
+	// probe reads no conversation, or it has said nothing yet. It is a normal
+	// outcome, and what the agent's panel shows can still be read (Screen).
 	ErrNoMessage = errors.New("the agent's last message cannot be read")
 
 	// ErrStillIdle means a prompt was delivered and the agent was still at
@@ -69,8 +69,8 @@ var (
 // (Core.Poll).
 const AgentPoll = 500 * time.Millisecond
 
-// PollEvery is how often an agent is read again.
-func (c *Core) PollEvery() time.Duration {
+// pollEvery is how often an agent is read again.
+func (c *Core) pollEvery() time.Duration {
 	if c.Poll > 0 {
 		return c.Poll
 	}
@@ -445,13 +445,13 @@ func (c *Core) agentProbe(panel revier.Panel) (revier.AgentProbe, bool) {
 // Wait blocks until the agent's status is one of until, and returns the state
 // that matched. When ctx ends first it returns ctx's error with the last state
 // read, which is how a caller tells a timeout from a failure.
-func (c *Core) Wait(ctx context.Context, a Agent, until []revier.Status, poll time.Duration) (revier.AgentState, error) {
+func (c *Core) Wait(ctx context.Context, a Agent, until []revier.Status) (revier.AgentState, error) {
 	state := a.State
 	for !slices.Contains(until, state.Status) {
 		select {
 		case <-ctx.Done():
 			return state, ctx.Err()
-		case <-time.After(poll):
+		case <-time.After(c.pollEvery()):
 		}
 		next, err := c.reread(ctx, a)
 		if err != nil {
@@ -466,11 +466,11 @@ func (c *Core) Wait(ctx context.Context, a Agent, until []revier.Status, poll ti
 	return state, nil
 }
 
-// StartedAgent is the agent addr names in p, once its harness has started.
-// The panel of a new agent tab is a shell until then, so a panel that is not
-// an agent's is looked up again, every PollEvery, until
-// ctx ends, and the refusal it ended on is returned. Only a panel address is
-// refused with ErrNotAgent: an address with no agent in it fails at once.
+// StartedAgent is the agent addr names in p, once its harness has started. The
+// panel of a new agent tab is a shell until then, so a panel that is not an
+// agent's is looked up again, every pollEvery, until ctx ends, and the refusal
+// it ended on is returned. Only a panel address is refused with ErrNotAgent: an
+// address with no agent in it fails at once.
 func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent, error) {
 	var notAgent error
 	for {
@@ -488,7 +488,7 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 		select {
 		case <-ctx.Done():
 			return Agent{}, notAgent
-		case <-time.After(c.PollEvery()):
+		case <-time.After(c.pollEvery()):
 		}
 	}
 }
@@ -515,7 +515,7 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 // (ErrBlocked) or whose state is unknown, and one whose input the user typed
 // into meanwhile get no Enter, and neither does one whose ctx ends: the text is
 // typed and sits unsent, so prompting again would type it twice.
-func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Duration) (revier.AgentState, error) {
+func (c *Core) Prompt(ctx context.Context, a Agent, text string) (revier.AgentState, error) {
 	w, err := c.writer(a)
 	if err != nil {
 		return a.State, err
@@ -570,7 +570,7 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string, poll time.Durat
 		select {
 		case <-ctx.Done():
 			return a.State, ErrStillIdle
-		case <-time.After(poll):
+		case <-time.After(c.pollEvery()):
 		}
 		// Any other failed read proves nothing about a text already delivered,
 		// so it only costs a poll. A probe that failed reads as unknown, not
@@ -621,7 +621,6 @@ func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, compos
 	var since time.Time // when the input first held hidden
 	start := time.Now()
 	checked := start
-	every := max(EnterCheck, c.PollEvery())
 	for time.Since(start) < EnterWait {
 		screen, err := w.ReadPanel(ctx, a.Ref, a.Panel.ID, true)
 		if errors.Is(err, revier.ErrPanelGone) {
@@ -641,7 +640,7 @@ func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, compos
 		case time.Since(since) >= EnterGap:
 			return nil
 		}
-		if time.Since(checked) >= every {
+		if time.Since(checked) >= EnterCheck {
 			look, cancel := context.WithDeadline(ctx, start.Add(EnterWait))
 			now, err := c.reread(look, a)
 			cancel()
@@ -824,10 +823,10 @@ func leftBehind(panel revier.Panel) string {
 // the ones the last listing found, so a detail asks no host anything; an
 // agent that listing did not hold has no detail until the next survey.
 //
-// A detail is empty for an agent whose probe does not say, and one whose
-// probe failed: the detail is display, and the failure
-// is logged rather than shown. A probe with nothing to read
-// (revier.ErrNoDetail) has not failed, and is not logged either.
+// A detail is empty for an agent whose probe does not say, and one whose probe
+// failed: the detail is display, and the failure is logged rather than shown. A
+// probe with nothing to read (revier.ErrNoDetail) has not failed, and is not
+// logged either.
 //
 // The walk's reads, and what the log says of them, are probeWalk's: a cut, or
 // a failure every read of a probe shares, is one WARN "detail" for the probe,

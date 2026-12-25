@@ -42,14 +42,14 @@ func New(host string) *Remote {
 // minute.
 //
 // The calls to one host share one connection, whose master outlives the process
-// that opened it by ControlPersist: a handshake is a quarter of a second where a
-// call over the master is under ten milliseconds. The keepalives are the
-// master's, so every call carries them. The
-// socket lives under the runtime directory, which is the user's alone and is
-// gone at logout; the path must stay under the socket limit, so its name is
-// a hash of the destination. Without the directory - no runtime directory,
-// or one that refuses a subdirectory - every call connects on its own: a
-// directory under /tmp is not the user's alone.
+// that opened it by ControlPersist: a handshake is a quarter of a second where
+// a call over the master is under ten milliseconds. The keepalives are the
+// master's, so every call carries them. The socket lives under the runtime
+// directory, which is the user's alone and is gone at logout; the path must
+// stay under the socket limit, so its name is a hash of the destination.
+// Without the directory - no runtime directory, or one that refuses a
+// subdirectory - every call connects on its own: a directory under /tmp is not
+// the user's alone.
 func flags() []string {
 	flags := []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"}
 	dir := fsutil.RuntimeDir()

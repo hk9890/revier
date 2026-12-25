@@ -231,8 +231,8 @@ func (c *Core) Seen(r Report) (session.Session, bool) {
 // terminal killed before the surface lists as closed, not as failed, for the
 // moment before the surface goes too. hold is the survey to keep back for the
 // next.
-func (c *Core) KeepSeen(local Report, last, held session.Session) (keep session.Session, ok bool, hold session.Session) {
-	s, ok := c.Seen(local)
+func (c *Core) KeepSeen(r Report, last, held session.Session) (keep session.Session, ok bool, hold session.Session) {
+	s, ok := c.Seen(r)
 	if !ok || len(s.Projects) == 0 || s.SameAs(last) {
 		return session.Session{}, false, session.Session{}
 	}
@@ -316,11 +316,11 @@ func (c *Core) Lost(seen session.Session, r Report) bool {
 	return slices.ContainsFunc(c.RestorePlan(seen, r), func(step RestoreStep) bool { return step.Action == RestoreLaunch })
 }
 
-// sessionOf is the walk a save and a snapshot share, so the two cannot
-// disagree on the order of the agents, on tabs, on attachments or on the
-// named agents. name is the conversation of each agent panel, in order, with
-// why a probe could not say. asks says that each probe is also
-// asked whether its harness filed the conversation it named.
+// sessionOf is the walk a save and a snapshot share, so the two cannot disagree
+// on the order of the agents, on tabs, on attachments or on the named agents.
+// name is the conversation of each agent panel, in order, with why a probe
+// could not say. asks says that each probe is also asked whether its harness
+// filed the conversation it named.
 func (c *Core) sessionOf(r Report, asks bool,
 	name func([]agentPanel) ([]revier.Conversation, []error),
 ) (session.Session, SessionGaps) {

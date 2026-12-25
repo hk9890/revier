@@ -61,9 +61,9 @@ func stateFixture(t *testing.T) (time.Time, session.Session) {
 	return at, s
 }
 
-// `revier state --at` prints each machine: this one with its host, the
-// target and its agent, and the instance no project holds, which the OS
-// window of the workspace is not; the linked host a line of release 0.44 is of, apart; and
+// `revier state --at` prints each machine: this one with its host, the target
+// and its agent, and the instance no project holds, which the OS window of the
+// workspace is not; the linked host a line of release 0.44 is of, apart; and
 // the go no survey has seen yet, with its error.
 func TestStatePrintsEachMachine(t *testing.T) {
 	at, _ := stateFixture(t)
@@ -124,8 +124,8 @@ func TestStateSessionComparesTheSave(t *testing.T) {
 }
 
 // `revier list` is a one-shot survey, and a script can run it every few
-// seconds: it records nothing it saw, and only what a
-// prune changed in the state.
+// seconds: it records nothing it saw, and only what a prune changed in the
+// state.
 func TestListWritesNoRecord(t *testing.T) {
 	wm := hosttest.New("gnome")
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Window: wm}

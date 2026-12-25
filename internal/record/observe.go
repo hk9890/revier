@@ -25,11 +25,12 @@ type Observer struct {
 }
 
 // Saw returns the lines a survey of s at now writes. The first survey, the
-// first of a day and one that sees another project list are a whole snapshot, so a replay can start there. Any other is the difference
-// from the last: what opened, closed or changed its conversation, and which
-// host stopped or started answering. A survey that sees no change writes
-// nothing, unless a Beat went by with no line. Titles and an agent's
-// status are not compared: they change on every refresh.
+// first of a day and one that sees another project list are a whole snapshot,
+// so a replay can start there. Any other is the difference from the last: what
+// opened, closed or changed its conversation, and which host stopped or started
+// answering. A survey that sees no change writes nothing, unless a Beat went by
+// with no line. Titles and an agent's status are not compared: they change on
+// every refresh.
 func (o *Observer) Saw(s Seen, now time.Time) []Line {
 	next := carry(o.base, s)
 	var lines []Line
@@ -52,11 +53,11 @@ func (o *Observer) Saw(s Seen, now time.Time) []Line {
 	return lines
 }
 
-// carry is what is known after a survey s: what s saw, and of last what s
-// could not see, because its host did not list or, in a line about a linked
-// host, that host did not answer. That is not gone, and is kept as it was last
-// seen. A snapshot already holds
-// what its writer kept, so a replay that starts there keeps it too.
+// carry is what is known after a survey s: what s saw, and of last what s could
+// not see, because its host did not list or, in a line about a linked host,
+// that host did not answer. That is not gone, and is kept as it was last seen.
+// A snapshot already holds what its writer kept, so a replay that starts there
+// keeps it too.
 func carry(last, s Seen) Seen {
 	held := func(host string, project revier.ProjectName) bool {
 		_, unlisted := s.Unlisted[host]

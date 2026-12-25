@@ -110,11 +110,11 @@ func (c *Core) besideTheDesktop(st *state.State, p revier.ProjectName, res Resul
 // comingUp reports whether the launch on record of the target name, when
 // pending, has not produced its instance yet. A press or a restore step then
 // launches nothing and logs "go: launch still coming up, not launched again"
-// with project and target. target is the pressed target, or the home for
-// the second press of a command target. A press of any other target writes no "go" line then; the second
-// press of a command target writes its "go" line after it, with ran false.
-// A check that fails logs "go: is the pending launch up" at Error with
-// project, target and err, and the press fails.
+// with project and target. target is the pressed target, or the home for the
+// second press of a command target. A press of any other target writes no "go"
+// line then; the second press of a command target writes its "go" line after
+// it, with ran false. A check that fails logs "go: is the pending launch up" at
+// Error with project, target and err, and the press fails.
 func (c *Core) comingUp(ctx context.Context, p Project, name revier.TargetName, bound Bindings, pending bool) (bool, error) {
 	// A view on another machine's desktop shows the target its own way: what
 	// this machine's desktop still opens of it is no launch to wait for.

@@ -258,7 +258,7 @@ func waitFor(ctx context.Context, out io.Writer, open func(context.Context, io.W
 	if err != nil {
 		return revier.AgentState{}, err
 	}
-	state, err := a.core.Wait(ctx, ag, until, a.core.PollEvery())
+	state, err := a.core.Wait(ctx, ag, until)
 	if err != nil {
 		return state, fmt.Errorf("%s: %w", address, err)
 	}
@@ -295,7 +295,7 @@ func agentPrompt(out io.Writer, args []string, open func(context.Context, io.Wri
 	// sits unsent, and not the process without a word.
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
 	defer stop()
-	_, err = a.core.Prompt(ctx, ag, pos[1], a.core.PollEvery())
+	_, err = a.core.Prompt(ctx, ag, pos[1])
 	if errors.Is(err, core.ErrStillIdle) {
 		fmt.Fprintf(os.Stderr, "revier: warning: %s was still at rest after the prompt was delivered; check the panel before waiting on it\n", pos[0])
 	}

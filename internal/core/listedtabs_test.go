@@ -830,8 +830,7 @@ func twoAgentTabsProject() revier.Project {
 }
 
 // The first panel of a kind is the one of the first listed tab that declares
-// it, in the order of `tabs` and not of the file: an agent
-// tab copies that one.
+// it, in the order of `tabs` and not of the file: an agent tab copies that one.
 func TestTheAgentPanelOfAWorkspaceIsTheOneOfItsFirstListedTab(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}

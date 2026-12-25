@@ -161,16 +161,15 @@ func TestASpawnFailureIsThePanelsStartFailureWithHcsReason(t *testing.T) {
 	}
 }
 
-// Every run sets empty, since hc's env cannot remove a variable, what a
-// program must not inherit from whatever started the core: the terminal, the
+// Every run sets empty, since hc's env cannot remove a variable, what a program
+// must not inherit from whatever started the core: the terminal, the
 // multiplexer and the agent session it ran in. Of the terminal and the
-// multiplexer, only what the core's own
-// environment holds is set: a tool that tests a variable for being set takes
-// an empty one as set. Every agent session variable is set, held or not:
-// Claude Code reads an empty one as unset, and a core after "hc server
-// restart" holds a saved environment /proc does not show. hc sets its own
-// HC_TERMINAL_ID over the run's, and Claude Code's configuration is the
-// user's.
+// multiplexer, only what the core's own environment holds is set: a tool that
+// tests a variable for being set takes an empty one as set. Every agent session
+// variable is set, held or not: Claude Code reads an empty one as unset, and a
+// core after "hc server restart" holds a saved environment /proc does not show.
+// hc sets its own HC_TERMINAL_ID over the run's, and Claude Code's
+// configuration is the user's.
 func TestEveryRunClearsTheVariablesTheCoreHolds(t *testing.T) {
 	c, sock := newCore(t)
 	held := []string{"KITTY_WINDOW_ID", "WINDOWID", "TMUX", "HERDR_TAB_ID", "HC_TERMINAL_ID", "AI_AGENT", "CLAUDECODE"}
@@ -196,9 +195,8 @@ func TestEveryRunClearsTheVariablesTheCoreHolds(t *testing.T) {
 	}
 }
 
-// A core whose environment cannot be read is given the agent session
-// variables empty alone: a terminal's variable set empty would
-// read as set.
+// A core whose environment cannot be read is given the agent session variables
+// empty alone: a terminal's variable set empty would read as set.
 func TestARunOfACoreWhoseEnvironmentIsUnreadClearsTheAgentSessionAlone(t *testing.T) {
 	c, sock := newCore(t)
 	h := &hc.Host{Socket: sock}

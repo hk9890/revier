@@ -39,16 +39,16 @@ func TestARepeatedFailureIsLoggedOnceAndItsRecoveryOnce(t *testing.T) {
 	r, buf := capture(time.Now)
 	down, other := errors.New("host down"), errors.New("auth refused")
 	for _, err := range []error{down, down, down, other, nil, nil} {
-		r.repeat("remote a", "remote survey", err, nil)
+		r.repeat("instances a", "instances", err, nil)
 	}
-	r.repeat("remote b", "remote survey", down, nil)
+	r.repeat("instances b", "instances", down, nil)
 
 	got := lines(t, buf)
 	want := []struct{ level, msg, err string }{
-		{"WARN", "remote survey", "host down"},
-		{"WARN", "remote survey", "auth refused"},
-		{"INFO", "remote survey: recovered", ""},
-		{"WARN", "remote survey", "host down"},
+		{"WARN", "instances", "host down"},
+		{"WARN", "instances", "auth refused"},
+		{"INFO", "instances: recovered", ""},
+		{"WARN", "instances", "host down"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d lines, want %d:\n%s", len(got), len(want), buf)
@@ -68,16 +68,16 @@ func TestAFailureThatAlternatesLogsEachCauseOnce(t *testing.T) {
 	r, buf := capture(time.Now)
 	reset, closed, refused := errors.New("connection reset"), errors.New("connection closed"), errors.New("key refused")
 	for _, err := range []error{reset, closed, reset, refused, closed, refused, reset, nil, reset} {
-		r.repeat("remote a", "remote survey", err, nil)
+		r.repeat("instances a", "instances", err, nil)
 	}
 
 	got := lines(t, buf)
 	want := []struct{ level, msg, key, text string }{
-		{"WARN", "remote survey", "err", "connection reset"},
-		{"WARN", "remote survey", "err", "connection closed"},
-		{"WARN", "remote survey", "err", "key refused"},
-		{"INFO", "remote survey: recovered", "was", "connection reset"},
-		{"WARN", "remote survey", "err", "connection reset"},
+		{"WARN", "instances", "err", "connection reset"},
+		{"WARN", "instances", "err", "connection closed"},
+		{"WARN", "instances", "err", "key refused"},
+		{"INFO", "instances: recovered", "was", "connection reset"},
+		{"WARN", "instances", "err", "connection reset"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d lines, want %d:\n%s", len(got), len(want), buf)
@@ -97,16 +97,16 @@ func TestARecoverySaysHowManyPollsFailedAndWhenTheLastDid(t *testing.T) {
 	r, buf := capture(func() time.Time { return now })
 	down, late := errors.New("host down"), errors.New("no answer")
 	for _, err := range []error{down, late, down} {
-		r.repeat("remote a", "remote survey", err, nil)
+		r.repeat("instances a", "instances", err, nil)
 		now = now.Add(time.Minute)
 	}
 	lastFailed := now.Add(-time.Minute)
 	now = now.Add(24 * time.Hour)
-	r.repeat("remote a", "remote survey", nil, nil)
+	r.repeat("instances a", "instances", nil, nil)
 
 	got := lines(t, buf)
 	rec := got[len(got)-1]
-	if rec["msg"] != "remote survey: recovered" || rec["was"] != "host down" || rec["failures"] != float64(3) || rec["last_failed"] != lastFailed.Format(time.RFC3339) {
+	if rec["msg"] != "instances: recovered" || rec["was"] != "host down" || rec["failures"] != float64(3) || rec["last_failed"] != lastFailed.Format(time.RFC3339) {
 		t.Errorf("recovery = %v, want was host down, 3 failures, the last at %s", rec, lastFailed.Format(time.RFC3339))
 	}
 }

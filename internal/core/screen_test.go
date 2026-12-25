@@ -34,10 +34,10 @@ func TestScreenReadsThePanelThatShowsTheAgent(t *testing.T) {
 
 // An agent in no panel of the runtime has no screen to read, which is a normal
 // outcome and no read at all.
-func TestScreenOfAnAgentElsewhereIsNoScreen(t *testing.T) {
+func TestScreenOfAnAgentInNoPanelOfTheRuntimeIsNoScreen(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	for name, c := range map[string]*core.Core{"no runtime": {}, "another host's agent": {Runtime: rt, View: rt}} {
-		agent := revier.AgentView{Ref: revier.TargetRef{Host: "proc", ID: "1"}, Panel: "7"}
+		agent := revier.AgentView{Ref: revier.TargetRef{Host: "other", ID: "1"}, Panel: "7"}
 		if _, err := c.Screen(context.Background(), agent, false); !errors.Is(err, core.ErrNoScreen) {
 			t.Errorf("%s: err = %v, want ErrNoScreen", name, err)
 		}

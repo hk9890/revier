@@ -27,7 +27,7 @@ func TestAPromptWhoseEnterIsLostSaysTheTextSitsUnsent(t *testing.T) {
 	}
 	rt.SendErr, rt.SendsBeforeErr = errRuntimeGone, 1
 
-	state, err := c.Prompt(context.Background(), a, "hello", time.Millisecond)
+	state, err := c.Prompt(context.Background(), a, "hello")
 	if !errors.Is(err, errRuntimeGone) || !strings.Contains(err.Error(), "sits unsent in the composer") {
 		t.Fatalf("err = %v, want the runtime's failure, named as a text left unsent", err)
 	}
@@ -49,7 +49,7 @@ func TestAPromptThatTypesNothingIsThePlainFailure(t *testing.T) {
 	}
 	rt.SendErr = errRuntimeGone
 
-	_, err = c.Prompt(context.Background(), a, "hello", time.Millisecond)
+	_, err = c.Prompt(context.Background(), a, "hello")
 	if !errors.Is(err, errRuntimeGone) || strings.Contains(err.Error(), "unsent") {
 		t.Fatalf("err = %v, want the runtime's failure and no word of a text left unsent", err)
 	}

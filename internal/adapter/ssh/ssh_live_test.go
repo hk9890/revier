@@ -61,10 +61,9 @@ func loginShells(t *testing.T) []string {
 }
 
 // asTheHost puts a stand-in ssh first on PATH that hands its last word to
-// login, as sshd hands the command line to the user's login shell with
-// SHELL set to it, and a stand-in revier that writes its arguments to the
-// file it returns. HOME and ZDOTDIR are
-// scratch, so no profile of the user's runs.
+// login, as sshd hands the command line to the user's login shell with SHELL
+// set to it, and a stand-in revier that writes its arguments to the file it
+// returns. HOME and ZDOTDIR are scratch, so no profile of the user's runs.
 func asTheHost(t *testing.T, login string) string {
 	t.Helper()
 	home := t.TempDir()

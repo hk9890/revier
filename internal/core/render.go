@@ -15,8 +15,8 @@ import (
 //
 // The fields available are those of revier.Project: {{.Name}}, {{.Path}}, and
 // {{.Vars.<key>}}, and in PrepareElsewhere {{.Remote.Host}} and
-// {{.Remote.Project}} beside them. A realization whose Dir is empty once rendered gets dir, and
-// every panel of a tab gets the tab's Dir.
+// {{.Remote.Project}} beside them. A realization whose Dir is empty once
+// rendered gets dir, and every panel of a tab gets the tab's Dir.
 //
 // A target whose templates do not render is returned as it was written, and
 // its error sits at the same index of the returned slice. The other targets

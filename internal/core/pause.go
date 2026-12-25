@@ -273,7 +273,7 @@ func (c *Core) askOne(ctx context.Context, a Agent) error {
 		return fmt.Errorf("%w: it is %s now, so nothing was typed", errMovedOn, now.Status)
 	}
 	a.State = now
-	_, err = c.Prompt(ctx, a, StopPrompt, c.PollEvery())
+	_, err = c.Prompt(ctx, a, StopPrompt)
 	return err
 }
 

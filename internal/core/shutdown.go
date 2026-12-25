@@ -600,13 +600,12 @@ var CloseListBudget = 5 * time.Second
 // the moment the recheck is done.
 const SaveBudget = 30 * time.Second
 
-// RecheckBudget is how long the survey the busy guard takes may run. It is
-// the first phase, and it needs a budget of its own for the reason the
-// others do: the caller's bound also paid for the survey the plan was drawn
-// from, and a recheck handed what is left of it after a host that hangs reads
-// no host at all. Every step would then be one the
-// recheck could not read, and a shutdown that closes nothing is not what a
-// slow host should cost.
+// RecheckBudget is how long the survey the busy guard takes may run. It is the
+// first phase, and it needs a budget of its own for the reason the others do:
+// the caller's bound also paid for the survey the plan was drawn from, and a
+// recheck handed what is left of it after a host that hangs reads no host at
+// all. Every step would then be one the recheck could not read, and a shutdown
+// that closes nothing is not what a slow host should cost.
 const RecheckBudget = 30 * time.Second
 
 // ShutdownOpts is what a close needs beyond its plan: whether a busy agent
@@ -668,14 +667,13 @@ func (r *BusyRefusal) Unwrap() error { return ErrAgentBusy }
 // every step it closed is gone or wait has passed. One step's failure is not
 // the shutdown's: the others still close, and the one that did not is named.
 //
-// Every plan was made from a survey that has aged since, by a confirm the
-// user read, so the agents are read again here, the one place every close
-// goes through, forced or not. The order c.Self asks for and the session
-// opts.Before saves come from that survey (see ShutdownOpts.Force,
-// ShutdownOpts.Before). A busy agent then closes
-// nothing at all unless forced. A step the recheck could not read closes
-// nothing either, and that one is its own refusal: the rest of the plan
-// still closes.
+// Every plan was made from a survey that has aged since, by a confirm the user
+// read, so the agents are read again here, the one place every close goes
+// through, forced or not. The order c.Self asks for and the session opts.Before
+// saves come from that survey (see ShutdownOpts.Force, ShutdownOpts.Before). A
+// busy agent then closes nothing at all unless forced. A step the recheck could
+// not read closes nothing either, and that one is its own refusal: the rest of
+// the plan still closes.
 //
 // The closes and the wait after them then each run on a budget of their own,
 // counted from where each starts, so however long the recheck took, the save
