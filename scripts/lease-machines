@@ -93,8 +93,6 @@ E
 
 mkdir -p "$work/config/projects"
 cat > "$work/config/config.toml" <<'E'
-[hosts]
-runtime = ["hc"]
 [[machine]]
 host = "one"
 [[machine]]
@@ -327,8 +325,6 @@ refusals() {
 	at $o "mv ~/.ssh/authorized_keys ~/.ssh/ak"; has "a refused key" "$(why)" "refused the key"; at $o "mv ~/.ssh/ak ~/.ssh/authorized_keys"
 	at $me "cp ~/.ssh/known_hosts ~/kh; rm -f /tmp/hk*; ssh-keygen -q -t ed25519 -N '' -f /tmp/hk; K=\$(cut -d' ' -f2 /tmp/hk.pub); sed -i \"s#\\(ssh-ed25519\\) .*#\\1 \$K#\" ~/.ssh/known_hosts"
 	has "a changed host key" "$(why)" "host key"; at $me "cp ~/kh ~/.ssh/known_hosts"
-	at $o "sed -i 's/runtime = .*/runtime = [\"kitty\"]/' ~/.config/revier/config.toml"; has "no hc in use there" "$(why)" "only hc can show"
-	at $o "sed -i 's/runtime = .*/runtime = [\"hc\"]/' ~/.config/revier/config.toml"
 	at $o "mv ~/.local/bin/herdr-core ~/hc.away"; has "hc not installed there" "$(why)" "herdr-core not found"; at $o "mv ~/hc.away ~/.local/bin/herdr-core"
 	at $o "mv ~/.local/bin/revier ~/rv.away; printf '%s\n' '#!/bin/sh' 'echo \"revier: unknown command \\\"\$1\\\"; revier help lists the commands\" >&2; exit 1' > ~/.local/bin/revier; chmod +x ~/.local/bin/revier"
 	has "an older revier there" "$(why)" "update revier on $o"
@@ -462,19 +458,19 @@ the_keys_over_a_lost_line() {
 	mend_line $o
 }
 
-# A desktop whose own projects run in kitty, which has no view over hc.
-the_keys_on_a_kitty_desktop() {
+# A project of the desktop's own beside one of the other machine, each with its
+# window here.
+the_keys_beside_an_own_project() {
 	local me=$1 o=$2 T="$2: alpha"
-	at $me "sed -i 's/runtime = .*/runtime = [\"kitty\"]/' ~/.config/revier/config.toml"
-	at $me "revier open beta" >/dev/null; within 5 "a project of $me in kitty" session:beta $me front
+	at $me "revier open beta" >/dev/null; within 5 "a project of $me is in front" session:beta $me front
 	at $me "revier --on $o open alpha" >/dev/null; within 5 "the project of $o is in front" "$T" $me front
+	is "the windows of both are here" "$(at $me shown)" "session:beta,$T"
 	key $me ctrl+shift+t; within 5 "a new shell tab, there" "x+x,x,x" $me "panels '$T' | sed 's/t[0-9a-z]*/x/g'"
 	key $me ctrl+shift+o; within 6 "the editor key opens the one that runs on $o" "$o: editor:alpha" $me front
 	key $me ctrl+shift+o; within 4 "and the same key goes back" "$T" $me front
 	key $me ctrl+shift+q; within 5 "the close key ends the tab there" "x+x,x" $me "panels '$T' | sed 's/t[0-9a-z]*/x/g'"
 	is "only the project of $me runs on $me" "$(at $me "revier list --json | jq -r '[.[]|select(.running).project.name]|join(\",\")'")" beta
 	at $me "revier shutdown --force" >/dev/null
-	at $me "sed -i 's/runtime = .*/runtime = [\"hc\"]/' ~/.config/revier/config.toml"
 }
 
 the_popup_over_a_lost_line() {
@@ -504,7 +500,7 @@ the_popup_over_a_lost_line() {
 }
 
 BOTH="the_popup the_keys open_a_closed_project both_on_one_project save_and_restore refusals"
-ONCE="lost_lines a_broken_revier_there an_awkward_ssh_configuration unseen_over_a_cut many_windows the_popup_over_a_lost_line the_keys_over_a_lost_line the_keys_on_a_kitty_desktop a_reboot_there"
+ONCE="lost_lines a_broken_revier_there an_awkward_ssh_configuration unseen_over_a_cut many_windows the_popup_over_a_lost_line the_keys_over_a_lost_line the_keys_beside_an_own_project a_reboot_there"
 
 setup
 [ $# -gt 0 ] || set -- $BOTH $ONCE

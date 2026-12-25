@@ -48,7 +48,7 @@ the diff viewer *is* depends on which host can provide it:
 | Host | The same target, realized |
 |---|---|
 | Compositor (GNOME) | a Meld window, found by its window class, raised by the compositor |
-| Runtime (kitty, hc) | a diff in nvim, in a panel, found by what the runtime reports of it, shown and focused by the view |
+| Runtime (hc) | a diff in nvim, in a panel, found by what the runtime reports of it, shown and focused by the view |
 
 The key, the name, and the promise are identical. Only the resolution differs.
 This is why the same binding works on a desktop and on a headless SSH box, and
@@ -117,9 +117,8 @@ A pane shows one agent's panel as the terminal draws it. No
 harness renders a running session for another process, and a transcript is one
 harness's format; the panel is what every harness draws. The mirror shows the
 whole screen, the harness's own frame included, because a cut by one
-harness's layout breaks on its next layout. Only colour passes from the screen
-to the surface, so what an agent printed cannot repaint the surface that shows
-it.
+harness's layout breaks on its next layout. Only text passes from the screen to
+the surface, so what an agent printed cannot repaint the surface that shows it.
 
 The popup is the surface in a window revier places and run-or-raises,
 sized by the window host's rules before it is drawn.
@@ -138,7 +137,8 @@ A shutdown is the moment before a restart, so it saves the session first. It
 refuses while an agent works or waits for an answer, because that agent would
 lose its turn. The guard sits in the close path, so every way to close
 passes it. The terminal's key that closes a tab is the exception: it never
-refuses (decisions/0229). Nothing is killed, except under hc.
+refuses (decisions/0229). A close gives each program a moment to save, and
+then hc kills it.
 
 A shutdown, a project's close, a save and a restore act only on what revier
 starts in its runtime: the workspaces, their tabs and panels, and the agents
@@ -183,7 +183,8 @@ the list of projects is revier's.
 - Attached instances through the project-scoped picker
 - Agent state for Claude Code, and for the agents that report their state to
   the terminal in an agent panel (decisions/0228), shown per project
-- kitty as runtime and view, GNOME window control, Claude probe
+- hc as the runtime, shown by kitty, on the desktop of another machine, or by no
+  view; GNOME window control; the Claude probe
 - The popup the desktop key opens: the TUI in kitty on GNOME, hidden and
   raised again
 - A count in the desktop's top bar (GNOME) of the agents in each state
@@ -204,20 +205,19 @@ the list of projects is revier's.
 - `revier doctor` (decisions/0085), `revier each` and `revier events`
   (decisions/0112)
 - The config assistant
-- The hc runtime, shown by kitty, on the desktop of another machine, or by no view
 
 **Out, deliberately**
 
 | Left out | Why |
 |---|---|
 | Dev container execution | The heaviest, least general transport. It belongs to whatever launches the shell, not to a project switcher. |
-| The contents of a pane across a reboot | The runtime owns persistence. hc keeps a panel when its view closes but not across a reboot, kitty keeps neither, and revier does not paper over the difference. The *set* of open projects is revier's own model and is recorded. |
+| The contents of a pane across a reboot | The runtime owns persistence. hc keeps a panel when its view closes but not across a reboot, and revier does not paper over that. The *set* of open projects is revier's own model and is recorded. |
 | Browser tabs | A tab cannot be enumerated or activated from outside the browser. An app-mode window can, which is what a bound page is. A command target can hand a tab to a tool that drives the browser; revier still knows no tab. |
 
 ## Non-goals
 
 revier is not a terminal multiplexer and does not replace one. It sits above
-a runtime, kitty or hc, and gives it a project-shaped surface.
+a runtime, hc, and gives it a project-shaped surface.
 
 revier does not wrap your agent or proxy its output. It starts the program a
 panel declares, then observes the panel and reports what it sees. What it
@@ -235,14 +235,14 @@ runs on any machine, and what it can reach there is its own concern.
 
 | Environment | What works |
 |---|---|
-| kitty and GNOME | every target, both realizations |
-| hc shown by kitty, GNOME | every target, both realizations; an agent outlives the window that shows it |
+| hc shown by kitty, GNOME | every target, both realizations |
 | hc over SSH, no desktop, no view | every target with a runtime realization runs and is monitored, and a terminal reaches a panel by attaching to it; window-only targets are unavailable |
-| kitty, unsupported compositor | home and agent monitoring; window-only targets are unavailable, and under Wayland the home opens but is not raised |
+| No hc | the project list, and window-only and command targets |
+| hc shown by kitty, unsupported compositor | home and agent monitoring; window-only targets are unavailable, and under Wayland the home opens but is not raised |
 
-Under hc, a pane's mirror has no colour and no history, a view that attaches
-again loses the images a program drew, and a large output lags. Each is hc's,
-and revier does not work around it.
+A pane's mirror has no colour and no history, a prompt cannot see text the
+person has not sent, a view that attaches again loses the images a program drew,
+and a large output lags. Each is hc's, and revier does not work around it.
 
 The mechanism is portable. An individual target may not be, and its config says
 so by which realizations it declares.

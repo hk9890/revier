@@ -105,7 +105,7 @@ machine's agents alone, those in terminals you attached included. It shows `?` w
 25 seconds, for example when `revier` is not on the login shell's PATH, or
 your shell profile waits for input. It also shows `?` for the counts when
 `revier summary` cannot list this machine's terminals, for example when
-kitty does not answer, and says why in the `error` field of its JSON.
+hc does not answer, and says why in the `error` field of its JSON.
 
 A click, a tap, or Enter on the button runs `revier popup`, as the desktop
 key does. The button has no menu.

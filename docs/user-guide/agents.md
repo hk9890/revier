@@ -22,7 +22,7 @@ revier shows each agent in one of six [states](concepts.md#agents):
   in an agent tab, such as `revier agent new dtop -p shop`.
 
 An agent other than Claude Code gets its state from the records it sends to
-the terminal with OSC 7501, under kitty 0.50 or later and under hc. Claude
+the terminal with OSC 7501. Claude
 Code gets its state from them too, when it sends them. Each agent that sends
 them works with no setting. These agents send them:
 
@@ -47,11 +47,11 @@ Inside tmux, most agents send no record.
   record, the most urgent one gives it.
 - The agent's name is the program its panel runs, not the app its record
   names. What it does is the record's message, else its title.
-- kitty drops a `done` or an `error` record when the window gets the focus,
-  and the agent is `idle` again. A record that arrives while you look at that
-  window stays until the window loses the focus and gets it again. Under hc,
-  revier reads this from the kitty window that shows the agent: see
-  [hc](integrations/hc.md#what-changes).
+- kitty drops a `done` or an `error` record when the window that shows the
+  agent gets the focus, and the agent is `idle` again. A record that arrives
+  while you look at that window stays until the window loses the focus and
+  gets it again. This needs kitty 0.50 or later: see
+  [hc](integrations/hc.md#how-it-works).
 - A program that sends records in a panel with no agent, such as terraform
   in a shell tab, is no agent: it shows as a program
   ([Agents](concepts.md#agents)).
@@ -85,9 +85,8 @@ has no address: go to it from the agent list.
   `send-keys` for those. When the agent is still at rest (`idle`, `done` or
   `error`) after the text arrived, and said nothing new, it warns and
   exits [`7`](cli.md#exit-codes), so a `prompt && wait` chain stops there.
-  When the agent exits instead, it says so and exits `1`. When Claude Code's
-  input holds text you typed and did not send, it types nothing and exits
-  [`8`](cli.md#exit-codes), because both would go out as one message.
+  When the agent exits instead, it says so and exits `1`. Text you typed in the
+  agent and did not send goes out together with the prompt.
 - `wait --until` takes a state, `idle`, `working`, `done`, `error` or
   `blocked`, or `stopped`: `idle`, `done`, `error` or `blocked`, the turn
   stopped and the agent did not exit. `unknown` does not end it. An agent
@@ -242,4 +241,5 @@ in: the same agent, in a workspace of its own beside the TUI. Its row has a
 cog where other rows have a folder. It shows in the agent list, and a saved
 session restores it. It is not told which project the cursor is on: name it.
 What the TUI reads again after its edits is in [Files](configuration.md#files).
-With no runtime host, alt+a hands the terminal over, as `revier assist` does.
+Where no workspace opens, as with no hc on this machine, alt+a hands the
+terminal over, as `revier assist` does.

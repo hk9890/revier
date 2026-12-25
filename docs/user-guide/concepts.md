@@ -32,19 +32,19 @@ A command target is the one exception: a press runs your command. See
 
 revier drives three kinds of program, called hosts:
 
-- **The runtime host** runs terminals: kitty, or the experimental hc. It
-  opens the workspace and its tabs, and lets revier read each panel.
+- **The runtime host** runs terminals: hc. It starts the workspace and its
+  tabs, and lets revier read each panel.
 - **The view** shows the runtime's terminals: kitty, or none. It draws the
   tabs and focuses a target.
 - **The window host** manages desktop windows: GNOME, through `wctl`. It opens
   and raises window targets, and tells which window has the focus.
 
-revier uses kitty as the runtime host and GNOME as the window host when it
-finds them ([Hosts](configuration.md#hosts)). There is no daemon: each keypress is one
+revier uses kitty as the view and GNOME as the window host when it finds them
+([Hosts](configuration.md#hosts)). There is no daemon: each keypress is one
 revier process.
 
 A missing host costs only the targets that need it, unless you write your own
-`[hosts]` list ([Hosts](configuration.md#hosts)). Over ssh with hc and no
+`[hosts]` list ([Hosts](configuration.md#hosts)). Over ssh with no
 desktop, every target with a runtime part works, and window-only targets do
 not. In the same way, a configuration mistake costs only one target or one
 project, with two exceptions ([Mistakes](configuration.md#mistakes)).
@@ -134,9 +134,9 @@ The fields of each kind are in [Targets](configuration.md#targets) and
 
 ## Home, tabs and panels
 
-Each project has one home target: the workspace you return to. In kitty it is
-an OS window. In hc it is a set of terminals, which kitty shows as one OS
-window. A workspace holds tabs, and a tab holds panels. A panel is one pane: an agent, a shell or another tool.
+Each project has one home target: the workspace you return to. It is a set of
+hc terminals, which kitty shows as one OS window. A workspace holds tabs, and a
+tab holds panels. A panel is one pane: an agent, a shell or another tool.
 
 ## Agents
 

@@ -53,7 +53,6 @@ theme = "catppuccin-mocha"
 glyphs = "nerd"
 
 [hosts]
-runtime = ["kitty"]
 window = ["gnome"]
 
 [[target]]

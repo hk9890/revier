@@ -100,9 +100,9 @@ host on this machine reports that it is unavailable.
 |---|---|---|---|
 | `launch` | list of strings | both | The command revier runs when `match` finds nothing. An argv list, not a shell string. Required, except on a runtime part with `tabs`, and on a tab with `panels`. |
 | `match` | inline table | both | How revier finds an open instance. Required, except on a tab. |
-| `name` | string | runtime; required, except on a tab | The name of the instance revier opens: the kitty OS window title, the name of the hc workspace. `match` must find this name. |
+| `name` | string | runtime; required, except on a tab | The name of the instance revier opens: the name of the hc workspace, and the title of the kitty OS window that shows it. `match` must find this name. |
 | `dir` | string | both | The directory `launch` and the panels start in. Default: the project's `path`. |
-| `place` | string | both | Where a new window goes: x, y, width, height as `wctl place` reads them, for example `"right top 75% 100%"`. Needs GNOME. Applies on launch only, and under hc also to the window that opens again over a running workspace. A window that opens maximized keeps its size, and the log says why. A rule of the Window Control extension for the same window must name the same position, or the window jumps from the rule's position to this one. |
+| `place` | string | both | Where a new window goes: x, y, width, height as `wctl place` reads them, for example `"right top 75% 100%"`. Needs GNOME. Applies on launch only, and to the window that opens again over a running workspace. A window that opens maximized keeps its size, and the log says why. A rule of the Window Control extension for the same window must name the same position, or the window jumps from the rule's position to this one. |
 | `inside` | string | runtime | Makes the target a tab of the named target. See [Tabs](#tabs). |
 | `tabs` | list of strings | runtime | The tabs a new instance opens with, in order. |
 | `active` | string | runtime | The entry of `tabs` that has the focus in a new instance. Default: the first. |
@@ -221,8 +221,8 @@ project cannot share a key. A target named `popup` or `picker` cannot have a key
 
 ### Tabs
 
-`inside` opens the target as a tab of another target's instance: a kitty tab,
-or hc terminals that kitty shows as one. `tabs` on the outer target opens a
+`inside` opens the target as a tab of another target's instance: hc terminals
+that kitty shows as one tab. `tabs` on the outer target opens a
 new instance with those tabs.
 
 ```toml
@@ -265,7 +265,6 @@ name = "agent"
 - When a tab of `tabs` fails to open, the tabs after it do not open. The
   instance stays open with the tabs it has.
 - A tab that is not in `tabs` opens when you press its key.
-- Tabs need a runtime host.
 
 ### Panels
 
@@ -483,7 +482,7 @@ outside   = "tab"
 |---|---|---|
 | `shell_key` | `ctrl+shift+t` | Opens a shell tab in the workspace of the focused window, as `revier shell new` does. |
 | `agent_key` | `ctrl+shift+z` | Opens a tab with the workspace's agent, as `revier agent new` does. |
-| `close_key` | `ctrl+shift+q` | Under the hc runtime, closes the tab and ends every program in it, the agents too, as `revier tab close` does. It asks nothing about them, whatever kitty's `confirm_os_window_close` says. It holds only in a kitty window that shows an hc terminal: in every other window, kitty's own key stays. |
+| `close_key` | `ctrl+shift+q` | Closes the tab and ends every program in it, the agents too, as `revier tab close` does. It asks nothing about them, whatever kitty's `confirm_os_window_close` says. It holds only in a kitty window that shows an hc terminal: in every other window, kitty's own key stays. |
 | `outside` | `tab` | What a key does in a window of no workspace: `tab` opens a plain tab beside it, `none` does nothing, `agent` runs the agent the key opens. |
 
 - Write a key in the [key](#keys) form. An empty string turns that key off.
@@ -513,34 +512,29 @@ works.
 
 ```toml
 [hosts]
-runtime = ["hc"]
-window  = ["none"]
+view   = ["none"]
+window = ["none"]
 ```
 
 | Key | Values | Default |
 |---|---|---|
-| `runtime` | `kitty`, `hc`, `none` | `["kitty"]` |
-| `view` | `kitty`, `none` | the runtime's own; for `hc`, `kitty` where it works |
+| `view` | `kitty`, `none` | `["kitty"]` |
 | `window` | `gnome`, `none` | `["gnome"]` |
 
-The `runtime` runs your workspaces' programs, and the `view` shows them: it
-draws the tabs, focuses a target and tells revier where you are. The kitty
-view shows the kitty runtime. hc shows
-nothing itself, so the kitty view shows it, in kitty windows that attach to
-hc's terminals; it works where kitty is installed and a display is set
-([hc](integrations/hc.md)). With no view, revier opens and lists the
-workspaces, and a press focuses nothing. With `runtime = ["none"]` there is
-nothing to show, and revier ignores `view`.
+[hc](integrations/hc.md) runs your workspaces' programs; there is no other
+runtime to name. The `view` shows them: it draws the tabs, focuses a target and
+tells revier where you are. The kitty view works where kitty is installed and a
+display is set. With no view, revier opens and lists the workspaces, and a press
+focuses nothing.
 
 - A key you leave out uses its default, and revier skips a default host that
   does not work, without a message.
-- `hc` is experimental, and revier uses it only where you name it.
 - A list you write is strict: revier tries the names in order and stops at
   the first that works, or at `none`, which turns that kind off.
 - When it reaches an unknown name first, or no name works, every command that
   opens, raises or lists stops with an error.
-- `revier doctor` reports every unknown name, wherever it is in the list; it
-  does not check whether a host works.
+- `revier doctor` reports every unknown name, wherever it is in the list. Of
+  the hosts it checks hc alone.
 
 ## `tags.md`
 

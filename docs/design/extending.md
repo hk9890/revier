@@ -17,20 +17,19 @@ The format is built to keep three things true:
   company tool — is a target, an action or a status. It never becomes code
   in this repository.
 
-## Level 2 — a Go runtime, view or window host
+## Level 2 — a Go view or window host
 
-A new terminal runtime, terminal view or compositor is a Go adapter behind
-one of the three ports that run and show programs
-([architecture.md](architecture.md#ports)): a runtime lists and starts
-terminals, a view shows and focuses them, and a window host lists, opens and
-raises OS windows. Each reports whether it can work where it runs
+A new terminal view or compositor is a Go adapter behind a port
+([architecture.md](architecture.md#ports)): a view shows and focuses the
+runtime's terminals, and a window host lists, opens and raises OS windows. Each
+reports whether it can work where it runs
 ([architecture.md](architecture.md#adapter-selection)). What an adapter must
 never decide is in
-[CODING.md](../CODING.md#adapters-hold-no-policy).
+[CODING.md](../CODING.md#adapters-hold-no-policy). The runtime is hc alone
+(decisions/0233).
 
-No port has a subprocess form. A runtime, a view and a window host are
-stateful and sit in the latency path of every keystroke, so each is Go or
-nothing.
+No port has a subprocess form. A view and a window host are stateful and sit in
+the latency path of every keystroke, so each is Go or nothing.
 
 ## A coding agent
 

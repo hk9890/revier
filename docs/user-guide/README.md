@@ -35,9 +35,9 @@ once. Read the other pages when you need them.
 
 | Tool | Read |
 |---|---|
-| kitty: workspaces and the popup | [kitty](integrations/kitty.md) |
-| hc: agents that outlive kitty, shown in kitty, or with no display, as over ssh; experimental | [hc](integrations/hc.md) |
-| Ghostty: revier has no host for it | [Ghostty](integrations/ghostty.md) |
+| kitty: shows your workspaces and the popup | [kitty](integrations/kitty.md) |
+| hc: runs your agents, which outlive the window that shows them, also with no display, as over ssh | [hc](integrations/hc.md) |
+| Ghostty: attached to a workspace | [Ghostty](integrations/ghostty.md) |
 | GNOME: window targets, desktop keys and the top-bar button | [GNOME](integrations/gnome.md) |
 | Claude Code: the agent revier reads the most from | [Claude Code](integrations/claude-code.md) |
 | opencode: its state from 2.1.0 | [opencode](integrations/opencode.md) |

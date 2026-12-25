@@ -9,15 +9,17 @@ full-screen view in a terminal. [Concepts](concepts.md) explains the rest.
 ## What you need
 
 - Linux, `x64` or `arm64`.
-- kitty. revier opens your workspaces in it. With no display, as over ssh,
-  use hc instead; see [hc](integrations/hc.md).
+- hc, as `herdr-core` on your `PATH`. It runs the programs of your workspaces.
+  [hc](integrations/hc.md#what-you-need) names the version and where to get it.
+- kitty. It shows your workspaces. With no display, as over ssh, you do not
+  need it.
 - Claude Code, in the version
   [Claude Code](integrations/claude-code.md#what-you-need) names, as `claude`
   on your `PATH`. The project that `revier new` writes runs it in its agent
   tab.
 - For window targets, desktop keys and the popup: GNOME with the Window
   Control extension and its `wctl`. See [GNOME](integrations/gnome.md) to
-  install it. The popup also needs kitty.
+  install it.
 
 ## Install
 
@@ -52,11 +54,12 @@ proves the archive matches them.
 
 ## Set up your terminal
 
-- **kitty**: give kitty a control socket, as step 1 of
-  [kitty](integrations/kitty.md#set-it-up) shows, then restart kitty. Without
-  it, revier still opens workspaces, but cannot reach your own kitty windows.
-- **Ghostty**: revier cannot drive it; run hc and attach it in Ghostty, as
-  [Ghostty](integrations/ghostty.md) shows.
+- Run `revier doctor`. It says when hc is missing, or not a version revier can
+  use.
+- **kitty**: nothing to set. To use revier's terminal keys in a kitty you start
+  yourself too, see [kitty](integrations/kitty.md#set-it-up).
+- **Ghostty**: attach it to a workspace, as [Ghostty](integrations/ghostty.md)
+  shows.
 
 ## Give your editor a key
 
@@ -93,14 +96,14 @@ Code beside a shell. Your shared `editor` is the third target. When
 `editor` instead.
 
 Run `revier status` to check which hosts revier found: the `runtime` line
-names the terminal host, the `view` line what shows it, the `window` line
-gnome, and `-` means none.
+names hc, the `view` line what shows it, the `window` line gnome, and `-`
+means none.
 
 ## Open it
 
 Run `revier open`. revier opens the workspace with the `agent` tab. Run it
 again, and revier raises the same window instead of a second one. This is
-run-or-raise. From another directory, run `revier open demo`. On hc,
+run-or-raise. From another directory, run `revier open demo`.
 `revier open --attach` puts your terminal on the workspace.
 
 ## Install the desktop keys

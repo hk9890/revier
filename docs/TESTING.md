@@ -18,9 +18,9 @@ Only L6 ever reaches one. L5 was retired and its number is not reused.
 |---|---|---|---|
 | L1 | none — pure functions | — | matching, status encoding, project lookup (`pkg/revier`) |
 | L2 | `internal/hosttest.Fake` | — | resolution, run-or-raise, toggle-back, survey, probe dispatch (`internal/core`) |
-| L3 | recorded tool output | `integration` | adapter parsing: `kitten @ ls` JSON, `wctl list --json`, `gnome-extensions info`, hc `hello` and `terminal.list`; the kitty view over hc on a listing built from a recorded one |
+| L3 | recorded tool output | `integration` | adapter parsing: `kitten @ ls` JSON, `wctl list --json`, `gnome-extensions info`, hc `hello` and `terminal.list` |
 | L4 | real processes: hc on private sockets, `sh` scripts | `live` | the hc host, the core and the CLI against a real hc core beside `hosttest.FakeView`, the adapters that run a shell (`claude`, `ssh`), and the process group of what `kitty` and `gnome` run |
-| L6 | a werft lease's GNOME session ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)) | manual | the GNOME host, the kitty host's `Open` and `Focus`, the kitty view over hc, and the top-bar button |
+| L6 | a werft lease's GNOME session ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)) | manual | the GNOME host, the kitty view, and the top-bar button |
 
 Start no process in an L1 or L2 test. Keep the repository gates
 `internal/doccheck`, `internal/fixturecheck` and `internal/testcheck`
@@ -32,9 +32,6 @@ Pin core behaviour at L2 with `hosttest.Fake`.
 L2 does not replace L4. L4 pins that a press on a real hc core focuses what
 `Open` made, as `hosttest.FakeView` reports the focus. Check at L6 whether a
 real view moves the focus, and a read's history: neither has a headless test.
-
-Keep hc the one headless runtime: a second runtime kept for tests alone is a
-host maintained for nobody.
 
 ## What every host test must cover
 
@@ -66,8 +63,8 @@ host maintained for nobody.
     build tag, when only tests of that tag use it.
   - Leave one that a single test file uses in that file.
 - Give each package whose code reaches `config.Root`, `state.Root`,
-  `sshconfig.Path` or `kitty.ConfigDir`, by its own call or through another
-  package, a `TestMain` in its `helpers_test.go` that runs
+  `sshconfig.Path`, `kitty.ConfigDir` or the socket of `hc.Host`, by its own
+  call or through another package, a `TestMain` in its `helpers_test.go` that runs
   `os.Exit(testenv.Run(m))`. The comment of `testenv.Run` says what it sets.
   - Set a new `REVIER_*` override in `testenv.Run`, and name it in the
     failure message there.
@@ -114,21 +111,23 @@ host maintained for nobody.
   own. An `_internal_test.go` file cannot reach `clocked`: set the model's
   `now` to a clock of its own.
 - An adapter test that needs no recorded output and no tool stays untagged, so
-  `mise run test` runs it: `internal/adapter/kitty/ref_internal_test.go`,
+  `mise run test` runs it: `internal/adapter/kitty/workspace_internal_test.go`,
   `internal/adapter/gnome/keyswrite_test.go`.
 - Bind a test's Unix socket in `testenv.SocketDir(t)`, not in `t.TempDir()`:
   a long test name there can take the path past the 107 bytes a socket allows.
 - A live test starts its substrate on such a socket and kills it in
   `t.Cleanup`, so suites cannot collide.
 - A missing substrate skips (`t.Skip`), never fails: `mise run test:live` must
-  stay green on a machine without hc.
+  stay green on a machine without hc. A test of another layer that needs hc on
+  PATH puts a stand-in there, as `doctor` in `cmd/revier/helpers_test.go` does.
 - Keep hc pinned in `.github/workflows/ci.yml`: it is pre-1.0. To
   bump the pin, take the `linux-x86_64` URL and digest from
   `https://releases.herdr.dev/core/<version>/manifest.json`, and record a new
   `internal/adapter/hc/testdata/hc-<version>/`: `hello.json` and `list.json`,
   the `hello` and `terminal.list` answers of the private core in
   [RUNNING.md](RUNNING.md#drive-the-cli-against-a-scratch-configuration), with terminals that carry
-  revier's labels. Point the paths in `hc_integration_test.go` at them.
+  revier's labels. Set `Version` in `internal/adapter/hc` and the version in
+  [the user guide](user-guide/integrations/hc.md#what-you-need) to it.
 - Run hc in a live test on a private core only, with the helper of
   `internal/adapter/hc/helpers_live_test.go` or
   `cmd/revier/helpers_live_test.go`. Wait there for a panel's program before a
@@ -138,9 +137,9 @@ host maintained for nobody.
   - Assert that a panel whose program exits at once fails the start only on
     the fake core of `internal/adapter/hc/helpers_test.go`; a live test
     accepts either outcome.
-- Build a `kitten @ ls` listing of the kitty view over hc from a recorded
-  one, as `internal/adapter/kitty/testdata/ls-hc-view.json` is: recording
-  one opens windows on a desktop. Run an `hc` command only as
+- Build a `kitten @ ls` listing of the kitty view from a recorded one, as
+  `internal/adapter/kitty/testdata/ls-hc-view.json` is: recording one opens
+  windows on a desktop. Run an `hc` command only as
   [RUNNING.md](RUNNING.md#drive-the-cli-against-a-scratch-configuration) says.
 - Call `testenv.NoServiceManager(t, dir)` in a live test that reaches a start
   through `internal/userunit` with the real `systemd-run` on PATH, as `world`
@@ -165,8 +164,8 @@ A change is green when `mise run quality:full` passes: `quality` alone skips
 L4, the only headless layer that proves an adapter drives its tool. Run
 `mise run quality` before each commit.
 
-A change under `internal/adapter/gnome`, to kitty's `Open` or `Focus` or the
-kitty view, or to the top-bar button is green only after an L6 run on a werft
+A change under `internal/adapter/gnome`, to the kitty view, or to the top-bar
+button is green only after an L6 run on a werft
 lease as well ([RUNNING.md](RUNNING.md#drive-the-desktop-on-a-werft-lease)).
 
 A change to `internal/adapter/relay`, to `internal/adapter/ssh/machine.go` or
