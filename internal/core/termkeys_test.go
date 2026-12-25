@@ -308,8 +308,8 @@ func TestTermKeysNeedATerminalAndAWriter(t *testing.T) {
 	}
 }
 
-// The close key runs revier's close of a tab only in the windows a view
-// draws over another runtime, and falls back to the terminal's own close of
+// The close key runs revier's close of a tab only in the windows the
+// view draws of a workspace, and falls back to the terminal's own close of
 // the tab. A file that holds it in every window, or with another fallback,
 // does not hold the key config.toml wants: install rewrites it.
 func TestTheCloseKeyHoldsInTheViewsWindowsAlone(t *testing.T) {

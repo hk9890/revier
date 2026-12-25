@@ -64,9 +64,8 @@ func (k TermKey) Opens() string {
 }
 
 // binding is the map revier's key file holds for the key. The close key
-// holds only in the windows a view draws over another runtime: in every
-// other window the terminal's own close of a tab ends the tab's programs
-// already. When revier fails, it falls back to that close (decisions/0229).
+// holds only in the windows the view draws of a workspace: in every other
+// window the terminal's own close of a tab ends the tab's programs already. When revier fails, it falls back to that close (decisions/0229).
 func (k TermKey) binding() revier.TermBinding {
 	b := revier.TermBinding{Chord: string(k.Chord), Args: k.Args()}
 	if k.Close {
@@ -135,8 +134,8 @@ type TermKeyRow struct {
 	Chord Chord    `json:"chord"`
 	Opens string   `json:"opens"`
 	Args  []string `json:"args"`
-	// ViewOnly is a key that holds only in the windows a view draws over
-	// another runtime's terminals.
+	// ViewOnly is a key that holds only in the windows the view draws of a
+	// workspace.
 	ViewOnly bool          `json:"view_only,omitempty"`
 	Status   TermKeyStatus `json:"status"`
 	// Refused names the desktop key on the chord, when Status is refused.

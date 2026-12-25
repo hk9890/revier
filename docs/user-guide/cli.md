@@ -32,14 +32,14 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier attach` | Bind the focused window to the project. |
 | `revier run <action>` | Run an `[[action]]` in the project. |
 | `revier each -- <cmd>` | Run a command in every project's directory. `revier each log` shows past runs. |
-| `revier agent new` / `revier shell new` | Add an agent tab, of the default agent or a named one, or a shell tab to an open workspace. `revier shell new --split` adds the shell as a split under hc. |
+| `revier agent new` / `revier shell new` | Add an agent tab, of the default agent or a named one, or a shell tab to an open workspace. `revier shell new --split` adds the shell as a split. |
 | `revier agent prompt` | Type one line into an agent and submit it. |
 | `revier agent wait` | Wait for an agent to reach a state. |
 | `revier agent read` | Print an agent's last reply, or its screen. |
 | `revier agent send-keys` | Type keys into an agent, such as `esc` or `enter`. |
 | `revier agent focus` | Go to an agent's tab. |
 | `revier agent close` | End one agent: close the tab `agent new` opened, or in a declared tab its panel alone. |
-| `revier tab close` | Close a tab and end every program in it. This is what the close key runs under hc. |
+| `revier tab close` | Close a tab and end every program in it. This is what the close key runs. |
 | `revier panel close` | Close one panel and end its program. See [hc](integrations/hc.md#split-and-close-a-panel). |
 | `revier session save` / `restore` / `list` | Record the open projects, open them again, list the saves. See [Save and restore sessions](projects.md#save-and-restore-sessions). |
 | `revier pause` | Ask the working agents here, of one project or one agent, once, to finish their step and stop. See [Pause agents](projects.md#pause-agents). |
@@ -47,13 +47,13 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier setup status` / `install` / `uninstall` | Show, write or remove what revier puts in this machine's configuration: the desktop keys, the terminal keys, the popup's window rules, and the GNOME top-bar button. |
 | `revier setup refresh` | Update the installed GNOME top-bar button after an upgrade, and change nothing else. See [GNOME](integrations/gnome.md#after-an-upgrade). |
 | `revier status` | The project revier finds here (directory, focused window, last workspace, last project), and the hosts it uses. |
-| `revier doctor` | Every configuration problem, and its fix. |
+| `revier doctor` | Every configuration problem, and why no workspace opens, each with its fix. |
 | `revier assist` | Start Claude Code, briefed on your revier configuration. See [Agents](agents.md#let-an-agent-configure-revier). |
 | `revier events` | Each time you used a project, as JSON lines, or with `--by-project` how much you used each. |
 | `revier state` | What revier had open at a moment, per machine, and why a saved session differs from what was open when it was saved. |
 | `revier version` | The installed version. |
 
-`revier _hc-attach` is what a kitty window over hc runs, `revier _visit`
+`revier _hc-attach` is what a kitty window of a workspace runs, `revier _visit`
 is what the TUI runs to show another machine, `revier _window` what a window of
 another machine runs, `revier _connected` what tells it that the machine
 answered, `revier _there` and
@@ -79,14 +79,13 @@ doctor` says why), `?` its host did not answer.
 | Code | Means |
 |---|---|
 | `0` | Success. |
-| `1` | Failure. A `-p` or an address that names no project exits `1`, and a name too on commands that act on an existing project; `revier open` and `revier new` create the project instead. `revier doctor` also exits `1` when a file has a problem, `revier shutdown` when a target is still open or ctrl+c left a step, and `revier pause` when its message did not reach an agent. |
+| `1` | Failure. A `-p` or an address that names no project exits `1`, and a name too on commands that act on an existing project; `revier open` and `revier new` create the project instead. `revier doctor` also exits `1` when a file has a problem or no workspace opens, `revier shutdown` when a target is still open or ctrl+c left a step, and `revier pause` when its message did not reach an agent. |
 | `2` | `revier agent wait` timed out. |
 | `3` | No project found: not from the directory, the focused window, the last workspace or the last project. For `revier agent new` and `revier shell new` without `-p` or `--panel`: the directory is in no project. |
 | `4` | `revier setup install`, `refresh` or `uninstall`: some key, rule or the top-bar button is not as asked, or install skipped a part this machine does not have, such as the button where GNOME's settings switch off your extensions. |
 | `5` | `revier each`: the command failed in at least one project. |
 | `6` | `revier assist`: `claude` is not on `PATH`. |
 | `7` | `revier agent prompt`: the text was delivered, but the agent was still at rest (`idle`, `done` or `error`) when revier stopped watching, and had said nothing new. Check the panel before you prompt again. |
-| `8` | `revier agent prompt`: nothing was typed, because the agent's input holds text you typed and did not send. Prompt again once you sent or deleted it. |
 | other | `revier run` passes on the action's own exit status. |
 
 ## Environment variables

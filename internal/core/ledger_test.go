@@ -182,6 +182,29 @@ func TestSettleKeepsARefWrittenSinceTheSurveyStarted(t *testing.T) {
 	}
 }
 
+// A state file of an older release can hold refs on a host no adapter provides
+// any more. No survey lists that host, so the first settle drops them. A ref on
+// a host that is only not here, as over ssh, stays.
+func TestTheFirstSettleDropsTheRefsOfARetiredHost(t *testing.T) {
+	retired, away := revier.TargetRef{Host: "old", ID: "1"}, revier.TargetRef{Host: "wm", ID: "2"}
+	l := &hosttest.FakeLedger{}
+	for _, ref := range []revier.TargetRef{retired, away} {
+		l.Stored.Attach("revier", ref)
+	}
+	l.Stored.Bind("revier", "home", retired)
+	l.Stored.Bind("revier", "editor", away)
+
+	settling(t, &core.Core{Runtime: hosttest.NewRuntime("rt"), Retired: []string{"old"}}, l, time.Now())()
+
+	st := l.State()
+	if got := st.Attached["revier"]; !slices.Equal(got, []revier.TargetRef{away}) {
+		t.Errorf("attached = %v, want only %v", got, away)
+	}
+	if got := st.Bound["revier"]; len(got) != 1 || got["editor"] != away {
+		t.Errorf("bound = %v, want only the editor on %v", got, away)
+	}
+}
+
 // A launch stamped after the settle's clock was read was written since, by a
 // press in another process. It is not past its window: the settle keeps it,
 // or the next press would launch the target a second time.

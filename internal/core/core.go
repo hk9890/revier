@@ -37,16 +37,20 @@ var (
 	ErrUnboundedMatch = errors.New("realization match constrains nothing")
 )
 
-// Core orchestrates hosts and probes. Runtime may be nil on a machine with no
-// usable terminal, and Window may be nil on one with no window control;
-// targets degrade individually rather than the product failing as a whole.
-// View shows the runtime's instances, and is nil where
+// Core orchestrates hosts and probes. Window may be nil on a machine with no
+// window control, and a Runtime that cannot answer fails the targets it serves
+// alone: targets degrade individually rather than the product failing as a
+// whole. A core that only reads a setup has no Runtime. View shows the runtime's instances, and is nil where
 // nothing shows them: a press then starts what is missing and focuses
 // nothing, and nothing reports the runtime's focus.
 type Core struct {
 	Runtime revier.Runtime
 	View    revier.View
 	Window  revier.WindowController
+
+	// Retired is the hosts an older release had and no adapter provides now.
+	// Nothing lists them, so a settle drops every ref on one.
+	Retired []string
 
 	// Away finds this desktop's windows of other machines, nil for a desktop
 	// that shows none. Front is the instance a command from another machine's
@@ -126,33 +130,18 @@ type Core struct {
 	Poll time.Duration
 }
 
-// WithRuntime is the same core over another runtime and the view that shows
-// it. It is a new core and not a changed field, so a survey still running on
-// the old one reads the runtime it started with.
-func (c *Core) WithRuntime(rt revier.Runtime, view revier.View) *Core {
-	out := c.clone()
-	out.Runtime, out.View = rt, view
-	return out
-}
-
-// WithLedger is the same core over another ledger: a new core, as
-// WithRuntime's is. A surface uses it for a restore whose writes it wants to
-// hear of.
+// WithLedger is the same core over another ledger, with the window listing it
+// last settled. It is a new core and not a changed field, so a survey still
+// running on the old one writes to the ledger it started with. A surface uses it
+// for a restore whose writes it wants to hear of.
 func (c *Core) WithLedger(l Ledger) *Core {
-	out := c.clone()
-	out.Ledger = l
-	return out
-}
-
-// clone copies what a core is configured with and the window listing it last
-// settled, which is of the window host and so stands for the copy too.
-func (c *Core) clone() *Core {
 	c.seenMu.Lock()
 	defer c.seenMu.Unlock()
 	return &Core{
 		Runtime:       c.Runtime,
 		View:          c.View,
 		Window:        c.Window,
+		Retired:       c.Retired,
 		Away:          c.Away,
 		Front:         c.Front,
 		Probes:        c.Probes,
@@ -163,7 +152,7 @@ func (c *Core) clone() *Core {
 		windows:       c.windows,
 		listedWindows: c.listedWindows,
 		settled:       c.settled,
-		Ledger:        c.Ledger,
+		Ledger:        l,
 		KeyBinder:     c.KeyBinder,
 		TermKeys:      c.TermKeys,
 		WindowRules:   c.WindowRules,
@@ -358,80 +347,10 @@ func (c *Core) listing(ctx context.Context) (snapshot, hostErrs) {
 		}
 		s[h.Name()] = in
 	}
-	c.identify(s)
 	c.seenMu.Lock()
 	c.seen = s
 	c.seenMu.Unlock()
 	return s, failed
-}
-
-// identify gives a runtime instance with no identity of its own the title the
-// window host reports for the same process.
-//
-// It is policy, not an adapter's business: neither host can do it alone. The
-// runtime knows the window has no name; only the window host knows what the
-// window manager calls it.
-//
-// The pairing is by process, and it is refused unless that process owns
-// exactly one unnamed window on the runtime side and exactly one window on the
-// window host's side that no named runtime window already claims by title, and
-// every named runtime window of the process is found there by its title, one
-// window per named window, so two named windows of one title need two. The
-// process id was rejected for pairing a pane to a window, because every OS
-// window of one kitty process shares its pid; that objection is exactly
-// this refusal, so an ambiguous process is left as it was rather than guessed
-// at. A named window the window host does not list could
-// be the one left over, and its title would then be lent to the wrong window.
-func (c *Core) identify(s snapshot) {
-	if c.Runtime == nil || c.Window == nil || !c.osWindows() {
-		return
-	}
-	runtimes, windows := s[c.Runtime.Name()], s[c.Window.Name()]
-
-	unnamed := map[int]int{}
-	claimed := map[int]map[string]int{}
-	for _, r := range runtimes {
-		if r.PID == 0 {
-			continue
-		}
-		if r.Title == "" {
-			unnamed[r.PID]++
-			continue
-		}
-		if claimed[r.PID] == nil {
-			claimed[r.PID] = map[string]int{}
-		}
-		claimed[r.PID][r.Title]++
-	}
-	byPID := map[int]revier.Instance{}
-	seen := map[int]int{}
-	found := map[int]map[string]int{}
-	for _, w := range windows {
-		if w.PID == 0 {
-			continue
-		}
-		if claimed[w.PID][w.Title] > 0 {
-			if found[w.PID] == nil {
-				found[w.PID] = map[string]int{}
-			}
-			found[w.PID][w.Title]++
-			continue
-		}
-		seen[w.PID]++
-		byPID[w.PID] = w
-	}
-
-	for i, r := range runtimes {
-		if r.Title != "" || r.PID == 0 || unnamed[r.PID] != 1 || seen[r.PID] != 1 || !maps.Equal(found[r.PID], claimed[r.PID]) {
-			continue
-		}
-		w := byPID[r.PID]
-		runtimes[i].Title = w.Title
-		runtimes[i].Ref.Title = w.Title
-		if runtimes[i].Class == "" {
-			runtimes[i].Class = w.Class
-		}
-	}
 }
 
 // ProjectOfFocused reports the project the focused window belongs to.
@@ -564,8 +483,8 @@ func (c *Core) locate(snap snapshot, p Project, i int, host revier.Host, m revie
 // is to survive a title the rule no longer matches (decisions/0190): an
 // editor window is bound while its title still says the file it opened with.
 // A target that declares no class is trusted, and so is a runtime
-// binding: a runtime id is never handed back out, because the kitty and hc
-// hosts put the process or the core that assigned it into it.
+// binding: a runtime id is never handed back out, because hc puts the core that
+// assigned it into it.
 func (c *Core) bindingHolds(p Project, i int, host revier.Host, inst revier.Instance) bool {
 	if c.Window == nil || host.Name() != c.Window.Name() {
 		return true
@@ -734,16 +653,15 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 					// next press raises it instead of opening another. The
 					// agents of the tabs that opened started; no other did.
 					res.Agents = notAdded(append(agents, make([]AgentOutcome, len(extra))...), tabs.laid[len(res.Tabs)-1])
-					// A view that draws its own windows has drawn none yet.
-					_, noWindow = c.shower(ref)
+					// The view has drawn no window yet.
+					noWindow = true
 					return fmt.Errorf("%s: %w", host.Name(), err)
 				}
 			}
 			added, as, err := c.addAgents(ctx, host, p, p.layout(real), ref, extra)
 			res.Agents, res.AgentErr = append(agents, added...), err
 			res.As = append(make([]string, len(agents)), as...)
-			// A view that opens its own windows draws the instance once every
-			// tab of it runs.
+			// The view draws the instance once every tab of it runs.
 			if opened, err := c.show(ctx, ref, true); err != nil {
 				noWindow = !opened
 				return fmt.Errorf("%s: show new %s: %w", c.View.Name(), name, err)
@@ -854,7 +772,7 @@ func (c *Core) raise(ctx context.Context, osw revier.TargetRef, name revier.Targ
 // instance of the runtime it shows.
 func (c *Core) raiser(ref revier.TargetRef) (revier.Raiser, bool) {
 	raiser, ok := c.View.(revier.Raiser)
-	if !ok || c.Runtime == nil || ref.Host != c.Runtime.Name() {
+	if !ok || ref.Host != c.Runtime.Name() {
 		return nil, false
 	}
 	return raiser, true
@@ -1167,8 +1085,7 @@ func (c *Core) classOK(p Project, i int, w revier.Instance) bool {
 // osWindowOf finds the window-host instance that is the OS window of a runtime
 // instance. Only a runtime whose view reports OSWindows takes part: it gives
 // each instance the title a window host reports for the same window, so the two
-// listings describe one window from two sides. The pid is a filter on top -
-// every OS window of one kitty process shares it - never the identity.
+// listings describe one window from two sides.
 //
 // It refuses as soon as two windows answer to one terminal, as runtimeOf read
 // the other way does and for the same reason: the window that is raised, and
@@ -1184,21 +1101,18 @@ func (c *Core) osWindowOf(snap snapshot, inst revier.Instance) (revier.Instance,
 		if w.Title != inst.Title {
 			continue
 		}
-		if w.PID != 0 && inst.PID != 0 && w.PID != inst.PID {
-			continue
-		}
 		found, n = w, n+1
 	}
 	return found, n == 1
 }
 
 // runtimeOf finds the runtime instance that is the terminal inside an OS
-// window. It is osWindowOf read the other way, through the same identity -
-// the title the two listings share, with the pid as a filter - and it refuses
+// window. It is osWindowOf read the other way, through the same identity,
+// the title the two listings share, and it refuses
 // as soon as two runtime instances answer to it, because a guess here would
 // attach a project to the wrong terminal.
 func (c *Core) runtimeOf(instances []revier.Instance, w revier.Instance) (revier.Instance, bool) {
-	if c.Runtime == nil || c.Window == nil || !c.osWindows() ||
+	if c.Window == nil || !c.osWindows() ||
 		w.Ref.Host != c.Window.Name() || w.Title == "" {
 		return revier.Instance{}, false
 	}
@@ -1206,9 +1120,6 @@ func (c *Core) runtimeOf(instances []revier.Instance, w revier.Instance) (revier
 	n := 0
 	for _, r := range instances {
 		if r.Ref.Host != c.Runtime.Name() || r.Title != w.Title {
-			continue
-		}
-		if r.PID != 0 && w.PID != 0 && r.PID != w.PID {
 			continue
 		}
 		found, n = r, n+1
@@ -1246,7 +1157,7 @@ func (c *Core) attachment(instances []revier.Instance, ref revier.TargetRef) []r
 // bridged reports whether inst lives in an OS window the window host raises:
 // it is the runtime's, and its view reports OSWindows.
 func (c *Core) bridged(inst revier.Instance) bool {
-	return c.Window != nil && c.Runtime != nil && inst.Ref.Host == c.Runtime.Name() && c.osWindows()
+	return c.Window != nil && c.osWindows() && inst.Ref.Host == c.Runtime.Name()
 }
 
 // Focus activates a ref on the host that produced it and raises the OS window
@@ -1657,7 +1568,7 @@ func panelKey(ref revier.TargetRef, panel revier.PanelID) string {
 // probe's Match decides what an agent panel is, not the host's PanelKind: a
 // host says shell or tool and names no harness. A shell
 // in the foreground is the one thing that overrules a probe, as it does for
-// `revier agent`: the marker a harness leaves outlives it in a --hold window.
+// `revier agent`: the marker a harness leaves outlives it.
 // Each read is one of the survey's walk, as probeWalk.read says.
 func (c *Core) inspect(ctx context.Context, probed probeCache, inst revier.Instance) []revier.AgentView {
 	var out []revier.AgentView

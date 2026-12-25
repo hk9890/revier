@@ -1,7 +1,6 @@
-// Package hc implements a Runtime host over hc, herdr-core
+// Package hc implements the Runtime over hc, herdr-core
 // (https://github.com/herdrdev/herdr-core): a headless terminal runtime
-// whose core owns every terminal and gives each a permanent address. It is a
-// prototype that a user opts into by name.
+// whose core owns every terminal and gives each a permanent address.
 //
 // hc has no object that groups terminals. An instance is the set of live
 // terminals that carry the same revier.instance label, which Open gives every
@@ -84,6 +83,29 @@ func (h *Host) root() string {
 	return "/proc"
 }
 
+// Version is the hc revier is tested with, and the one it names to a user whose
+// hc it cannot use.
+const Version = "0.1.23"
+
+// getIt is where to get an hc revier works with, and getItRunning the same for
+// a machine whose core runs already, which an install alone leaves as it is.
+const (
+	getIt        = "install hc " + Version + " from https://github.com/herdrdev/herdr-core"
+	getItRunning = getIt + ", then run hc server restart"
+)
+
+// Unusable is an hc revier cannot work with: none on this machine, or a core
+// that is too old or too new. It is a revier.ErrNoRuntime.
+type Unusable struct {
+	Why string
+	// Fix is what the user does about it.
+	Fix string
+}
+
+func (e *Unusable) Error() string { return e.Why + "; " + e.Fix }
+
+func (e *Unusable) Unwrap() error { return revier.ErrNoRuntime }
+
 // Probe reports hc usable when herdr-core is on PATH and the core, when one
 // listens, is one this host can work with. It does not require a running
 // core: Open starts one. It never runs hc itself: every hc command starts a
@@ -113,12 +135,12 @@ func Program() (string, error) {
 	}
 	path, err := exec.LookPath("hc")
 	if err != nil {
-		return "", errors.New("hc: herdr-core not found on PATH")
+		return "", &Unusable{Why: "hc is not installed: herdr-core not found on PATH", Fix: getIt}
 	}
 	if target, err := filepath.EvalSymlinks(path); err == nil && filepath.Base(target) == "herdr-core" {
 		return "hc", nil
 	}
-	return "", errors.New("hc: herdr-core not found (an hc on PATH is not herdr-core)")
+	return "", &Unusable{Why: "hc is not installed: herdr-core not found on PATH, and the hc there is another program", Fix: getIt}
 }
 
 // Instances lists every live terminal of this machine's core, and each
@@ -127,7 +149,8 @@ func Program() (string, error) {
 // instance id, as one a user started by hand, is an instance of its own,
 // named by its address, so it is seen too. A terminal
 // on another machine is left out: its process is not on this machine, where
-// a probe reads it.
+// a probe reads it. With no core running nothing is listed, and where there
+// is no hc to start one with it is Unusable.
 //
 // One connection, one hello and one terminal.list, whatever the project
 // count: the list carries every terminal with its labels and its foreground
@@ -138,7 +161,8 @@ func Program() (string, error) {
 func (h *Host) Instances(ctx context.Context) ([]revier.Instance, error) {
 	s, err := h.dial(ctx, false)
 	if errors.Is(err, errNoServer) {
-		return nil, nil
+		_, err := Program()
+		return nil, err
 	}
 	if err != nil {
 		return nil, err
@@ -220,7 +244,7 @@ func (h *Host) panelOf(t terminal) revier.Panel {
 // programStatusOf is the terminal's records as the panel carries them: the
 // root first, with the id "", then the others in the order of their ids. A
 // record that names no app has the app of the nearest record above it, as
-// the protocol says and kitty reports it; hc keeps each as it was sent. A
+// the protocol says; hc keeps each as it was sent. A
 // record that does not decode is left out, and the others stay.
 func programStatusOf(t terminal) []revier.ProgramStatus {
 	var raw map[string]json.RawMessage
@@ -271,7 +295,7 @@ func place(t terminal, label string) int {
 }
 
 // kindOf classifies a terminal by its command: a shell or a tool. A terminal
-// with no command read is a shell, as the kitty and proc hosts report one.
+// with no command read is a shell, as the proc adapter reports one.
 func kindOf(argv []string) revier.PanelKind {
 	if len(argv) == 0 || revier.IsShell(argv[0]) {
 		return revier.PanelShell

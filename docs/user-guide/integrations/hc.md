@@ -1,10 +1,9 @@
 # hc
 
-hc ([herdr-core](https://github.com/herdrdev/herdr-core)) is an experimental
-runtime host. hc runs your workspaces' programs headless, and kitty shows
-them. Your agents keep running when you close kitty, or when it crashes; the
-next press opens the window again over them. Until you name hc, kitty runs
-and shows your workspaces.
+hc ([herdr-core](https://github.com/herdrdev/herdr-core)) runs your
+workspaces' programs headless, and [kitty](kitty.md) shows them. Your agents
+keep running when you close kitty, or when it crashes; the next press opens the
+window again over them.
 
 ## What you need
 
@@ -13,32 +12,12 @@ and shows your workspaces.
   because `hc` can also be Holochain's CLI. If you set `socket` in hc's
   `config.toml`, set `HC_SOCKET` to the same path for revier.
 - kitty, to see the workspaces. Without kitty, or with no display, as over
-  ssh, revier runs hc with no view.
+  ssh, revier runs hc with [no view](#without-a-view).
 
-## Switch to hc
+Nothing to set: `revier doctor` says when revier cannot use your hc, and what
+to do.
 
-1. Close the workspaces kitty runs with `revier shutdown`. Once you switch,
-   revier does not see them, and a window left open has the title of the
-   hc workspace's window, so a press cannot tell the two apart.
-
-2. Name hc in `~/.config/revier/config.toml`
-   (see [`[hosts]`](../configuration.md#hosts)):
-
-   ```toml
-   [hosts]
-   runtime = ["hc"]
-   ```
-
-3. Run `revier doctor` to check the setup.
-
-Your project files stay as they are. A press opens the workspace in a kitty
-OS window, with its tabs, panels and keys as on kitty, and a second press
-goes home.
-
-To switch back, run `revier shutdown` first, then remove the line: the kitty
-runtime does not read hc's terminals.
-
-## What changes
+## How it works
 
 - Each panel shows one hc terminal. Closing a panel, or the whole kitty OS
   window with its close button, ends no program. The next press, or
@@ -63,8 +42,8 @@ runtime does not read hc's terminals.
   closes it.
 - `revier agent new --no-focus` adds the tab to the window that shows the
   workspace, and opens no window where none shows it.
-- An agent is `done` or `error` until you look at its kitty window, as on
-  kitty. Only that window knows you looked. An agent with no window, as
+- An agent is `done` or `error` until you look at its kitty window. Only that
+  window knows you looked. An agent with no window, as
   without a view or after you close the window, shows the state until its
   next turn, or until you look at it in a new window. If it does not change
   when the window opens, leave the window and come back.
@@ -74,9 +53,9 @@ runtime does not read hc's terminals.
 
 ## Split and close a panel
 
-Under hc, a split that kitty opens itself is no part of the workspace: revier
-does not list an agent you start in it. kitty's own close of a window ends no
-program. To split and close as on kitty, add these lines to `kitty.conf`,
+A split that kitty opens itself is no part of the workspace: revier does not
+list an agent you start in it. kitty's own close of a window ends no program. To
+split and close a panel of the workspace, add these lines to `kitty.conf`,
 below the include of `revier.conf` and below your own maps of the same keys:
 
 ```
@@ -139,9 +118,8 @@ run `hc server restart --fresh` from a terminal outside tmux to replace it.
 - A program that writes a lot of output at once lags in its window.
 - The TUI and `revier agent read --screen` show the screen without its
   colours and without the lines above it.
-- `revier agent prompt` and `revier pause` cannot see text you typed in
-  Claude Code and did not send: without colours it looks like a hint. Their
-  text goes out together with yours.
+- `revier agent prompt` and `revier pause` cannot see text you typed in an
+  agent and did not send. Their text goes out together with yours.
 - A close gives a program about a second to save before hc kills it.
 - hc does not bring a program back after a reboot. Run
   `revier session restore` to open the workspaces again.

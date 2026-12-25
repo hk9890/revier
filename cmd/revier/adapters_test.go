@@ -15,13 +15,13 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-func TestSelectRuntimeFallsThroughThePreferenceList(t *testing.T) {
-	broken := hosttest.NewRuntime("broken")
+func TestSelectHostFallsThroughThePreferenceList(t *testing.T) {
+	broken := hosttest.New("broken")
 	broken.ProbeErr = errors.New("not here")
-	working := hosttest.NewRuntime("working")
-	adapters := map[string]revier.Runtime{"broken": broken, "working": working}
+	working := hosttest.New("working")
+	adapters := map[string]revier.WindowController{"broken": broken, "working": working}
 
-	got, err := selectHost(context.Background(), "runtime", []string{"broken", "working"}, defaultRuntimeOrder, adapters)
+	got, err := selectHost(t.Context(), "window", []string{"broken", "working"}, defaultWindowOrder, adapters)
 	if err != nil {
 		t.Fatalf("selectHost: %v", err)
 	}
@@ -30,43 +30,28 @@ func TestSelectRuntimeFallsThroughThePreferenceList(t *testing.T) {
 	}
 }
 
-// A probe error that names its host already, as every error of the hc host
-// does, is not given the name a second time: "hc: hc: herdr-core not found".
-// One that does not is given it. The error names every failed host: silently
-// running with no host would hide a broken setup the user described by name.
-func TestSelectRuntimeNamesEachHostOnce(t *testing.T) {
-	hc := hosttest.NewRuntime("hc")
-	hc.ProbeErr = errors.New("hc: dial unix /run/hc.sock: connect: permission denied")
-	kit := hosttest.NewRuntime("kitty")
-	kit.ProbeErr = errors.New("not on PATH")
-	adapters := map[string]revier.Runtime{"hc": hc, "kitty": kit}
+// A probe error that names its host already, as the kitty view's does, is not
+// given the name a second time. One that does not is given it. The error names
+// every failed host: silently running with no host would hide a broken setup
+// the user described by name.
+func TestSelectHostNamesEachHostOnce(t *testing.T) {
+	kit := hosttest.New("kitty")
+	kit.ProbeErr = errors.New("kitty: no display to show a window on")
+	other := hosttest.New("other")
+	other.ProbeErr = errors.New("not on PATH")
+	adapters := map[string]revier.WindowController{"kitty": kit, "other": other}
 
-	_, err := selectHost(t.Context(), "runtime", []string{"hc", "kitty"}, defaultRuntimeOrder, adapters)
-	want := "no configured runtime host is usable: hc: dial unix /run/hc.sock: connect: permission denied\nkitty: not on PATH"
+	_, err := selectHost(t.Context(), "window", []string{"kitty", "other"}, defaultWindowOrder, adapters)
+	want := "no configured window host is usable: kitty: no display to show a window on\nother: not on PATH"
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %q, want %q", err, want)
 	}
 }
 
-func TestSelectRuntimeRejectsAnUnknownName(t *testing.T) {
-	_, err := selectHost(context.Background(), "runtime", []string{"nosuch"}, defaultRuntimeOrder, map[string]revier.Runtime{})
-	if err == nil || !strings.Contains(err.Error(), "nosuch") {
-		t.Fatalf("err = %v, want it to name the unknown host", err)
-	}
-}
-
-// A config written for a release that had the herdr or the tmux runtime is
-// told it was removed and what to name instead, not that it is an unknown
-// name.
-func TestSelectRuntimeSaysARemovedRuntimeWasRemoved(t *testing.T) {
-	for _, name := range []string{"herdr", "tmux"} {
-		_, err := selectHost(t.Context(), "runtime", []string{name, "kitty"}, defaultRuntimeOrder, runtimeAdapters())
-		if !errors.As(err, new(hostRemoved)) {
-			t.Fatalf("%s: err = %v, want a removed runtime", name, err)
-		}
-		if want := "hosts.runtime: the " + name + " runtime was removed; use hc or kitty"; err.Error() != want {
-			t.Errorf("err = %q, want %q", err, want)
-		}
+func TestSelectHostRejectsAnUnknownName(t *testing.T) {
+	_, err := selectHost(t.Context(), "view", []string{"ghostty"}, defaultViewOrder, viewAdapters(newRuntime()))
+	if want := `hosts.view: unknown host "ghostty"; known: kitty, none`; err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
 	}
 }
 
@@ -145,90 +130,53 @@ func TestARecordInADeclaredPanelGivesTheStatus(t *testing.T) {
 
 // selectHost skips a default it cannot find without a word, so a name spelled
 // one way in the order and another in the registry drops that adapter, and an
-// adapter left out of the order is never tried, unless it is one a user opts
-// into by name.
+// adapter left out of the order is never tried.
 func TestEveryAdapterIsInItsDefaultOrder(t *testing.T) {
 	check := func(kind string, registry, order []string) {
 		if !slices.Equal(registry, slices.Sorted(slices.Values(order))) {
 			t.Errorf("%s adapters %q, default order %q: want the same names", kind, registry, order)
 		}
 	}
-	check("runtime", slices.Sorted(maps.Keys(runtimeAdapters())), slices.Concat(defaultRuntimeOrder, optInRuntimes))
-	for _, name := range optInRuntimes {
-		if slices.Contains(defaultRuntimeOrder, name) {
-			t.Errorf("opt-in runtime %q is in the default order %q: selection would try it unnamed", name, defaultRuntimeOrder)
-		}
-	}
+	check("view", slices.Sorted(maps.Keys(viewAdapters(nil))), defaultViewOrder)
 	check("window", slices.Sorted(maps.Keys(windowAdapters())), defaultWindowOrder)
 }
 
-// A runtime that draws its own instances is its own view, and with no list
-// it is the one chosen: kitty shows itself. hc draws nothing, so with no
-// list it is shown by kitty where kitty and a display are, and by no view
-// where they are not, as over ssh.
-func TestTheDefaultViewIsTheRuntimesOwn(t *testing.T) {
-	kittyOnPath(t, false)
-	for name, rt := range runtimeAdapters() {
-		view, err := selectView(t.Context(), nil, rt)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		own, isView := rt.(revier.View)
-		switch {
-		case isView && view != own:
-			t.Errorf("%s: view %v, want the runtime itself", name, view)
-		case !isView && view != nil:
-			t.Errorf("%s with no display: view %v, want none", name, view)
-		}
-	}
-	if view, err := selectView(t.Context(), nil, nil); view != nil || err != nil {
-		t.Errorf("no runtime: view %v, %v; want none", view, err)
-	}
-
-	kittyOnPath(t, true)
-	hcRT := runtimeAdapters()["hc"]
-	view, err := selectView(t.Context(), nil, hcRT)
-	if kv, ok := view.(*kitty.View); err != nil || !ok || kv.Runtime != hcRT.(kitty.Attachable) {
-		t.Errorf("hc with kitty and a display: view %#v, %v; want the kitty view over hc", view, err)
-	}
-}
-
-// A configured view is a preference order: "none" leaves the runtime unshown,
-// and a view that cannot show the runtime is refused by name, as an unknown
-// name is. With runtime "none" there is nothing to show, and the view is
-// none, so every command still runs.
-func TestAConfiguredViewIsTriedInOrder(t *testing.T) {
-	adapters := runtimeAdapters()
-	kittyRT, hcRT := adapters["kitty"], adapters["hc"]
-	ctx := t.Context()
-	if view, err := selectView(ctx, []string{hostNone}, kittyRT); view != nil || err != nil {
-		t.Errorf("none: view %v, %v; want none", view, err)
-	}
-	if view, err := selectView(ctx, []string{"kitty"}, kittyRT); err != nil || view != kittyRT.(revier.View) {
-		t.Errorf("kitty over kitty: view %v, %v; want kitty", view, err)
-	}
-	cfg := &config.Config{}
-	cfg.Hosts.View = []string{"kitty"}
-	if rt, view, err := selectTerminal(ctx, cfg, []string{hostNone}); rt != nil || view != nil || err != nil {
-		t.Errorf("kitty over runtime none: %v, %v, %v; want no runtime and no view, and no error", rt, view, err)
-	}
-	if _, err := selectView(ctx, []string{"tmux"}, kittyRT); err == nil || err.Error() != "hosts.view: the tmux view was removed; use kitty" {
-		t.Errorf("tmux: err = %v, want it named removed", err)
-	}
-	if _, err := selectView(ctx, []string{"ghostty"}, kittyRT); err == nil || err.Error() != `hosts.view: unknown host "ghostty"; known: kitty, none` {
-		t.Errorf("ghostty: err = %v, want it named unknown", err)
-	}
-
-	kittyOnPath(t, false)
-	if _, err := selectView(ctx, []string{"kitty"}, hcRT); err == nil || !strings.Contains(err.Error(), "no display") || strings.Contains(err.Error(), "kitty: kitty:") {
-		t.Errorf("kitty over hc with no display: err = %v, want the kitty view refused for it, named once", err)
-	}
-	if view, err := selectView(ctx, []string{"kitty", hostNone}, hcRT); view != nil || err != nil {
-		t.Errorf("kitty, none over hc with no display: view %v, %v; want none", view, err)
-	}
-	kittyOnPath(t, true)
-	view, err := selectView(ctx, []string{"kitty"}, hcRT)
-	if _, ok := view.(*kitty.View); err != nil || !ok {
-		t.Errorf("kitty over hc with a display: view %v, %v; want the kitty view", view, err)
+// With no list hc is shown by kitty where kitty and a display are, and by no
+// view where they are not, as over ssh. A configured view is a preference order:
+// kitty that cannot show hc is refused with the reason, and "none" leaves hc
+// unshown.
+func TestWhichViewShowsHc(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		want    []string
+		display bool
+		shown   bool
+		refused string
+	}{
+		{"no list, a display", nil, true, true, ""},
+		{"no list, no display", nil, false, false, ""},
+		{"kitty, a display", []string{"kitty"}, true, true, ""},
+		{"kitty, no display", []string{"kitty"}, false, false, "no configured view host is usable: kitty: no display"},
+		{"kitty or none, no display", []string{"kitty", hostNone}, false, false, ""},
+		{"none, a display", []string{hostNone}, true, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kittyOnPath(t, tc.display)
+			rt := newRuntime()
+			cfg := &config.Config{Hosts: config.Hosts{View: tc.want, Window: []string{hostNone}}}
+			view, win, err := selectHosts(t.Context(), cfg, rt)
+			if tc.refused != "" {
+				if err == nil || !strings.HasPrefix(err.Error(), tc.refused) {
+					t.Fatalf("err = %v, want %q", err, tc.refused)
+				}
+				return
+			}
+			if err != nil || win != nil {
+				t.Fatalf("window %v, err %v; want none", win, err)
+			}
+			if kv, ok := view.(*kitty.View); ok != tc.shown || (view != nil) != tc.shown || ok && kv.Runtime != rt {
+				t.Errorf("view %#v, want the kitty view over hc: %v", view, tc.shown)
+			}
+		})
 	}
 }

@@ -34,7 +34,7 @@ func (c *Core) TabClosePlan(ctx context.Context, projects []Project, panel revie
 	}
 	inst, _ := instanceIn(w.snap[c.Runtime.Name()], w.Ref)
 	step := CloseStep{Project: w.Project.Name, Ref: w.Ref, Panel: w.panel, Panels: tabAt(inst, w.panel), Tab: true}
-	tc := TabClose{Project: w.Project, Plan: []CloseStep{c.closeStep(step)}}
+	tc := TabClose{Project: w.Project, Plan: []CloseStep{closeStep(step)}}
 	// Read before the tab is hidden: the window panel names goes then.
 	if rest, ok := c.View.(revier.TabRestCloser); ok {
 		tc.rest, tc.restErr = rest.TabRest(ctx, panel)
@@ -57,14 +57,13 @@ func (c *Core) HoldTabClose(tc TabClose) (release func(), ok bool) {
 // ends the programs next. It has a budget of its own, as CloseTabRest has. A
 // view that fails leaves the windows to go with their programs.
 func (c *Core) HideTab(ctx context.Context, tc TabClose) {
-	hider, ok := c.View.(revier.PanelHider)
-	if !ok {
+	if c.View == nil {
 		return
 	}
 	hiding, stop := phaseContext(ctx, CloseListBudget)
 	defer stop()
 	step := tc.Plan[0]
-	if err := hider.HidePanels(hiding, step.Ref, step.Panels); err != nil {
+	if err := c.View.HidePanels(hiding, step.Ref, step.Panels); err != nil {
 		// Logs "tab hide" at Warn with project, ref, panel and err when the view
 		// could not close the tab's windows. The close of the tab goes on.
 		slog.Warn("tab hide", "project", tc.Project.Name, "ref", step.Ref, "panel", step.Panel, "err", err)

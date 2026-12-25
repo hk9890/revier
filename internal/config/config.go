@@ -119,9 +119,8 @@ const DefaultTriggerKey = "alt-space"
 // Hosts names adapter preference in order. An empty list means "the first
 // adapter that probes successfully", which is the normal case.
 type Hosts struct {
-	Runtime []string `toml:"runtime"`
-	View    []string `toml:"view"`
-	Window  []string `toml:"window"`
+	View   []string `toml:"view"`
+	Window []string `toml:"window"`
 }
 
 // Action is a command bound to a key that produces no instance to return to:
@@ -252,6 +251,9 @@ func parse(data []byte) (*Config, error) {
 	md, err := toml.Decode(string(data), cfg)
 	if err != nil {
 		return nil, err
+	}
+	if md.IsDefined("hosts", "runtime") {
+		cfg.Removed = append(cfg.Removed, "hosts.runtime was removed: hc runs every workspace, whatever the line names; delete the line")
 	}
 	if md.IsDefined("agent_state", "source") {
 		cfg.Removed = append(cfg.Removed, "agent_state.source was removed: revier takes the state of every agent that sends OSC 7501 reports from them; delete the line")

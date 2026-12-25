@@ -1,7 +1,6 @@
 package tui_test
 
 import (
-	"context"
 	"errors"
 	"os"
 	"strings"
@@ -9,23 +8,12 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/config"
-	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
-	"github.com/hk9890/revier/pkg/revier"
 )
 
-// onRuntimeRow opens the config screen with the cursor on the runtime row.
-func onRuntimeRow(m tui.Model) tui.Model {
-	m, _ = press(m, "alt+c")
-	for range 3 {
-		m, _ = press(m, "down")
-	}
-	return m
-}
-
-// alt+c opens the screen: every setting with its value, the runtime in use,
-// and the window host as information. Esc goes back to the surface.
+// alt+c opens the screen: every setting with its value, and the window
+// host as information. Esc goes back to the surface.
 func TestAltCOpensTheConfigScreen(t *testing.T) {
 	configRoot(t, "")
 	_, _, c, projects := world(t, 2)
@@ -35,7 +23,7 @@ func TestAltCOpensTheConfigScreen(t *testing.T) {
 	if head := barLine(m); !strings.Contains(head, "Configuration") {
 		t.Fatalf("top line = %q, want the config screen", head)
 	}
-	for _, want := range []string{"catppuccin-mocha", "nerd", "alt-space", "auto", "in use: rt", "wm", "detected at start"} {
+	for _, want := range []string{"catppuccin-mocha", "nerd", "alt-space", "wm", "detected at start"} {
 		if !strings.Contains(screen(m), want) {
 			t.Errorf("config screen does not say %q:\n%s", want, screen(m))
 		}
@@ -144,7 +132,7 @@ func TestAClickSelectsAConfigRowAndASecondActsAsEnter(t *testing.T) {
 func TestTheConfigScreenNamesAProblemOfConfigTomlUntilItIsMended(t *testing.T) {
 	root := configRoot(t, "[ui]\ntheme = \"dracula\"\n")
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 30)
 
 	m, _ = press(m, "alt+c")
 	if !strings.Contains(screen(m), `ui.theme: unknown theme "dracula"`) {
@@ -217,92 +205,6 @@ func TestTheConfigScreenWritesTheTriggerKey(t *testing.T) {
 	}
 	if !strings.Contains(screen(m), "alt-j") {
 		t.Errorf("config screen does not show the new key:\n%s", screen(m))
-	}
-}
-
-// A runtime choice is probed first, then written, and the surface runs on
-// the host it selected.
-func TestTheConfigScreenSwitchesTheRuntime(t *testing.T) {
-	root := configRoot(t, "")
-	_, _, c, projects := world(t, 1)
-	hc := hosttest.NewRuntime("hc")
-	var asked []string
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20).
-		WithRuntimes([]string{"hc", "none"}, func(_ context.Context, want []string) (revier.Runtime, revier.View, error) {
-			asked = want
-			return hc, hc, nil
-		})
-
-	m, cmd := press(onRuntimeRow(m), "right")
-	if cmd == nil {
-		t.Fatal("no probe for the runtime choice")
-	}
-	if got := fileText(t, config.File(root)); got != "" {
-		t.Errorf("config.toml = %q before the probe answered, want it untouched", got)
-	}
-	m = run(m, cmd)
-	if len(asked) != 1 || asked[0] != "hc" {
-		t.Errorf("probed %v, want [hc]", asked)
-	}
-	if got, want := fileText(t, config.File(root)), "[hosts]\nruntime = [\"hc\"]\n"; got != want {
-		t.Errorf("config.toml = %q, want %q", got, want)
-	}
-	if !strings.Contains(screen(m), "in use: hc") {
-		t.Errorf("config screen does not show the new runtime:\n%s", screen(m))
-	}
-}
-
-// A choice whose host does not probe is named, and not written: written, it
-// would refuse the next start.
-func TestTheConfigScreenKeepsARuntimeThatDoesNotProbe(t *testing.T) {
-	root := configRoot(t, "")
-	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20).
-		WithRuntimes([]string{"hc"}, func(context.Context, []string) (revier.Runtime, revier.View, error) {
-			return nil, nil, errors.New("hc: not installed")
-		})
-
-	m, cmd := press(onRuntimeRow(m), "right")
-	m = run(m, cmd)
-	if f := footer(m); !strings.Contains(f, "not installed") {
-		t.Errorf("footer = %q, want the probe failure", f)
-	}
-	if got := fileText(t, config.File(root)); got != "" {
-		t.Errorf("config.toml = %q, want it untouched", got)
-	}
-	if !strings.Contains(screen(m), "in use: rt") {
-		t.Errorf("config screen does not show the old runtime still in use:\n%s", screen(m))
-	}
-}
-
-// A host that does not probe is stepped past: the next press in the same
-// direction offers the choice after it, not the refused one again.
-func TestTheConfigScreenStepsPastARuntimeThatDoesNotProbe(t *testing.T) {
-	root := configRoot(t, "")
-	_, _, c, projects := world(t, 1)
-	var asked [][]string
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20).
-		WithRuntimes([]string{"kitty", "hc"}, func(_ context.Context, want []string) (revier.Runtime, revier.View, error) {
-			asked = append(asked, want)
-			if len(want) == 1 && want[0] == "kitty" {
-				return nil, nil, errors.New("kitty: no remote control")
-			}
-			rt := hosttest.NewRuntime(want[0])
-			return rt, rt, nil
-		})
-
-	m, cmd := press(onRuntimeRow(m), "right")
-	m = run(m, cmd)
-	m, cmd = press(m, "right")
-	m = run(m, cmd)
-	if !strings.Contains(screen(m), "in use: hc") {
-		t.Errorf("config screen does not show hc in use:\n%s", screen(m))
-	}
-	if len(asked) != 2 || asked[1][0] != "hc" {
-		t.Fatalf("probed %v, want kitty and then hc", asked)
-	}
-	if got, want := fileText(t, config.File(root)), "[hosts]\nruntime = [\"hc\"]\n"; got != want {
-		t.Errorf("config.toml = %q, want %q", got, want)
 	}
 }
 

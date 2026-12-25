@@ -13,8 +13,8 @@ import "context"
 type TermBinding struct {
 	Chord string
 	Args  []string
-	// ViewOnly limits the binding to the windows a view draws over another
-	// runtime's terminals; in every other window the terminal's own map of
+	// ViewOnly limits the binding to the windows the view draws of a
+	// workspace; in every other window the terminal's own map of
 	// the chord stays. How the terminal tells such a window is the
 	// adapter's.
 	ViewOnly bool

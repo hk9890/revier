@@ -57,7 +57,8 @@ func newApp(ctx context.Context, out io.Writer) (*app, error) {
 		return nil, err
 	}
 	assistant := withAssistant(&projects, cfgRoot, stateRoot)
-	rt, view, win, err := selectHosts(ctx, cfg)
+	rt := newRuntime()
+	view, win, err := selectHosts(ctx, cfg, rt)
 	if err != nil {
 		return nil, err
 	}
@@ -225,6 +226,13 @@ func (a *app) commit(p revier.ProjectName, apply func(s *state.State)) {
 		apply(s)
 		return true
 	})
+}
+
+// surveyRuntime is the survey of a command that acts on what hc runs. It fails
+// where hc could not list: nothing listed is not nothing open (decisions/0206).
+func (a *app) surveyRuntime(ctx context.Context, projects []core.Project) (core.Report, error) {
+	report := a.core.Survey(ctx, projects)
+	return report, report.Failed[a.core.Runtime.Name()]
 }
 
 // goTarget is the whole press of one target, as core.ActivateWaiting walks

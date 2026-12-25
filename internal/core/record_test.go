@@ -86,7 +86,7 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 // project in the event file.
 func TestAFailedGoIsRecordedWithItsError(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
-	rt.OpenErr = errors.New("kitty: no socket")
+	rt.OpenErr = errors.New("hc: no socket")
 	l := &hosttest.FakeLedger{}
 	c := &core.Core{Runtime: rt, View: rt, Ledger: l}
 	if _, err := press(context.Background(), c, prepared(t, project()), "home"); err == nil {

@@ -1,7 +1,7 @@
 //go:build integration
 
 // Layer L3: the hello and terminal.list readers, against answers recorded
-// from a private hc 0.1.23 core and served on a socket of the test's own. No
+// from a private core of hc.Version and served on a socket of the test's own. No
 // hc, no display. The recording holds an instance revier opened, two
 // terminals whose name carries a pipe, a newline and an '=', one running a
 // program and one the core's shell; a terminal made by hand; and a finished
@@ -23,8 +23,8 @@ import (
 
 func TestInstancesReadARecordedList(t *testing.T) {
 	sock, asked := serveRecorded(t, map[string]string{
-		"hello":         "testdata/hc-0.1.23/hello.json",
-		"terminal.list": "testdata/hc-0.1.23/list.json",
+		"hello":         "testdata/hc-" + hc.Version + "/hello.json",
+		"terminal.list": "testdata/hc-" + hc.Version + "/list.json",
 	})
 
 	h := &hc.Host{Socket: sock}

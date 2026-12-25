@@ -30,11 +30,13 @@ func (m Model) reloadAssisted() tea.Cmd {
 }
 
 // openAssist raises the built-in assistant beside the surface, as a target
-// key raises a project's tab. With no runtime to open it in, or no built-in
-// listed - none given, or a file of its name in its place - the surface hands
-// the terminal over instead.
+// key raises a project's tab. Where no runtime can be used, as with no hc on
+// this machine, nothing opens it, and with no built-in listed - none given, or a
+// file of its name in its place - there is none to open: the surface hands the
+// terminal over instead. A listing that failed for once hands nothing over: the
+// assistant can run in its workspace already, and a second would start.
 func (m Model) openAssist() (tea.Model, tea.Cmd) {
-	if !m.isAssistant(m.assistant.Name) || m.core.Runtime == nil {
+	if !m.isAssistant(m.assistant.Name) || errors.Is(m.report.Failed[m.core.Runtime.Name()], revier.ErrNoRuntime) {
 		return m.handOverAssist()
 	}
 	m.err = nil

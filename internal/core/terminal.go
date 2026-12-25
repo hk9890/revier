@@ -49,15 +49,12 @@ func (c *Core) osWindows() bool {
 }
 
 // tabs is the runtime's tabs as the view shows them: it opens a tab in the
-// runtime and focuses a panel, or the tab that holds it, in the view. With a
-// view that cannot focus a panel, a tab opens and stays where it is, and no
-// panel is current.
-// A view that opens its own windows draws a tab that opened in an instance
-// it shows already; one it does not show it leaves alone, so a script's tab
-// opens no window. A tab of an instance being opened is
-// drawn by nothing: the launch draws the instance once every tab runs. Until
-// then no panel of it is current, and the launch makes its active tab current
-// after.
+// runtime and focuses a panel, or the tab that holds it, in the view. With no
+// view, a tab opens and no panel is current.
+// The view draws a tab that opened in an instance it shows already; one it does
+// not show it leaves alone, so a script's tab opens no window. A tab of an
+// instance being opened is drawn by nothing: the launch draws the instance once
+// every tab runs, and makes its active tab current after.
 type tabs struct {
 	c         *Core
 	launching bool
@@ -72,14 +69,9 @@ func (t tabs) OpenTab(ctx context.Context, ref revier.TargetRef, r revier.Realiz
 	return panel, nil
 }
 
-// SplitPanel is the runtime's, drawn as OpenTab's tab is. A runtime without
-// the capability is ErrNoSplit.
+// SplitPanel is the runtime's, drawn as OpenTab's tab is.
 func (t tabs) SplitPanel(ctx context.Context, ref revier.TargetRef, beside revier.PanelID, spec revier.PanelSpec, vars map[string]string) (revier.PanelID, error) {
-	splitter, ok := t.c.Runtime.(revier.PanelSplitter)
-	if !ok {
-		return "", ErrNoSplit
-	}
-	panel, err := splitter.SplitPanel(ctx, ref, beside, spec, vars)
+	panel, err := t.c.Runtime.SplitPanel(ctx, ref, beside, spec, vars)
 	if err != nil {
 		return "", err
 	}
@@ -98,31 +90,26 @@ func (t tabs) draw(ctx context.Context, ref revier.TargetRef) {
 }
 
 func (t tabs) FocusPanel(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
-	f, ok := t.c.View.(revier.PanelFocuser)
-	if !ok {
+	if t.c.View == nil {
 		return nil
 	}
-	return f.FocusPanel(ctx, ref, panel)
+	return t.c.View.FocusPanel(ctx, ref, panel)
 }
 
 // FocusTab makes the tab that holds the panel current, on the panel the view
-// kept current in it, or with a view that keeps none on the panel itself.
+// kept current in it.
 func (t tabs) FocusTab(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) error {
-	if f, ok := t.c.View.(revier.TabFocuser); ok {
-		return f.FocusTab(ctx, ref, panel)
+	if t.c.View == nil {
+		return nil
 	}
-	return t.FocusPanel(ctx, ref, panel)
+	return t.c.View.FocusTab(ctx, ref, panel)
 }
 
 func (t tabs) FocusedPanel(ctx context.Context, ref revier.TargetRef) (revier.PanelID, error) {
-	f, ok := t.c.View.(revier.PanelFocuser)
-	if !ok {
+	if t.c.View == nil {
 		return "", nil
 	}
-	if _, draws := t.c.shower(ref); draws && t.launching {
-		return "", nil
-	}
-	return f.FocusedPanel(ctx, ref)
+	return t.c.View.FocusedPanel(ctx, ref)
 }
 
 // tabsOf is the runtime's tabs when host is the runtime. launching is for the
@@ -134,14 +121,12 @@ func (c *Core) tabsOf(host revier.Host, launching bool) (tabs, bool) {
 	return tabs{c: c, launching: launching}, true
 }
 
-// show has a view that opens windows of its own draw the runtime instance
-// ref names, from a listing of the runtime alone, and reports whether it
-// opened a window now. With open it opens one where none shows the
-// instance: a press, which raises it. Every other view shows every instance
-// it is the runtime of, and nothing is done.
+// show has the view draw the runtime instance ref names, from a listing of the
+// runtime alone, and reports whether it opened a window now. With open it
+// opens one where none shows the instance: a press, which raises it. With no
+// view nothing is drawn.
 func (c *Core) show(ctx context.Context, ref revier.TargetRef, open bool) (bool, error) {
-	shower, ok := c.shower(ref)
-	if !ok {
+	if !c.draws(ref) {
 		return false, nil
 	}
 	instances, err := c.Runtime.Instances(ctx)
@@ -152,31 +137,26 @@ func (c *Core) show(ctx context.Context, ref revier.TargetRef, open bool) (bool,
 	if !ok {
 		return false, fmt.Errorf("%s: %s is not listed to show", c.Runtime.Name(), ref.ID)
 	}
-	return shower.Show(ctx, inst, open)
+	return c.View.Show(ctx, inst, open)
 }
 
 // showListed is show for an instance a listing of this press holds already,
 // so the runtime is not listed again.
 func (c *Core) showListed(ctx context.Context, inst revier.Instance, open bool) (bool, error) {
-	shower, ok := c.shower(inst.Ref)
-	if !ok {
+	if !c.draws(inst.Ref) {
 		return false, nil
 	}
-	return shower.Show(ctx, inst, open)
+	return c.View.Show(ctx, inst, open)
 }
 
-// shower is the view that opens windows of its own, when ref is an
-// instance of the runtime it shows.
-func (c *Core) shower(ref revier.TargetRef) (revier.Shower, bool) {
-	shower, ok := c.View.(revier.Shower)
-	if !ok || c.Runtime == nil || ref.Host != c.Runtime.Name() {
-		return nil, false
-	}
-	return shower, true
+// draws reports that there is a view, and that ref is an instance of the
+// runtime, which it draws.
+func (c *Core) draws(ref revier.TargetRef) bool {
+	return c.View != nil && c.onRuntime(ref)
 }
 
-// raisableShown is raisable for a press on an instance that is open: a view
-// that opens its own windows first opens one where none shows it, and the OS
+// raisableShown is raisable for a press on an instance that is open: the view
+// first opens a window where none shows it, and the OS
 // window is then the new one, which the window host lists only after a
 // wait. A new window it never lists is not raised, as a launch's is not
 // (raiseNew). place is where the instance's target puts a window it starts,
@@ -200,15 +180,14 @@ func (c *Core) raisableShown(ctx context.Context, snap snapshot, failed hostErrs
 }
 
 // recalled is the panels of the instance that held the focus in the view's
-// windows, the most recent first, or none when the view does not recall
-// them. It is read before a show, whose windows take the focus as they are
-// drawn.
+// windows, the most recent first, or none with no view or when the view does
+// not recall them. It is read before a show, whose windows take the focus as
+// they are drawn.
 func (c *Core) recalled(ctx context.Context, ref revier.TargetRef) []revier.PanelID {
-	recaller, ok := c.View.(revier.FocusRecaller)
-	if !ok {
+	if c.View == nil {
 		return nil
 	}
-	return recaller.LastFocused(ctx, ref)
+	return c.View.LastFocused(ctx, ref)
 }
 
 // landing is the panel a window opened again over inst makes current: of

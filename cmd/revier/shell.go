@@ -18,8 +18,7 @@ usage:
 
   --panel    the open workspace that holds this panel; kitty's
              @active-kitty-window-id is the window a key was pressed in
-  --split    open the shell as a split beside the panel, not as a tab; the
-             runtime must be hc: under kitty, kitty's own split is a panel
+  --split    open the shell as a split beside the panel, not as a tab
   --dir      start the shell here, not where the target's shell starts;
              with --panel, the default is the directory the runtime
              reports for that panel

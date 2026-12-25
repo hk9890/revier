@@ -459,6 +459,8 @@ func restoreEnd(msg restoredMsg, cancelled bool) curtain.End {
 	opened, pending, failed := msg.restored.Counts()
 	summary := summarize(fmt.Sprintf("%d opened", opened), tally{pending, "not up yet"}, tally{failed, "failed"}, tally{msg.notReached, "not reached"})
 	switch {
+	case msg.err != nil:
+		return curtain.End{Title: "Restore failed", Summary: msg.err.Error()}
 	case cancelled:
 		return curtain.End{Title: "Restore cancelled", Summary: summary}
 	case failed > 0:

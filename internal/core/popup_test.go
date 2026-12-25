@@ -17,7 +17,7 @@ import (
 // focused, its panel current, and its window raised, as a press on an agent
 // brings that agent's.
 func TestRaiseSelfRaisesTheTerminalThisProcessRunsIn(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	rt.Add("session:demo", "kitty", shellPanel("1"))
 	own := rt.Add("revier", "kitty", shellPanel("2"), shellPanel("3"))
@@ -38,9 +38,7 @@ func TestRaiseSelfRaisesTheTerminalThisProcessRunsIn(t *testing.T) {
 }
 
 // The popup is raised by its class through the window host, as the press
-// that raises it is, and no runtime is asked: it is raised under every
-// runtime, and a runtime that lists no popup leaves it where the restore hid
-// it all the same.
+// that raises it is, and no runtime is asked, which lists no popup.
 func TestRaisePopupRaisesThePopupByItsClassAlone(t *testing.T) {
 	rt := hosttest.NewRuntime("hc")
 	wm := hosttest.New("wm")
@@ -79,7 +77,7 @@ func TestRaiseSelfRaisesNothingWhereItRunsInNoListedTerminal(t *testing.T) {
 		"no Self":          nil,
 		"in no panel here": func(revier.Panel) bool { return false },
 	} {
-		rt := hosttest.NewRuntime("kitty")
+		rt := hosttest.NewRuntime("hc")
 		rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 		rt.Add("session:demo", "kitty", shellPanel("1"))
 		wm := hosttest.New("wm")
@@ -477,7 +475,7 @@ func TestALaunchRecordsTheWorkarea(t *testing.T) {
 // A press on the popup that is the focused window already is the second
 // press of its key: the popup is told over its socket to switch its list, and
 // nothing is raised. The popup is found by its class alone, so no runtime is
-// asked, and the switch works under every runtime.
+// asked.
 func TestPopupSwitchesItsListWhenItIsFocusedAlready(t *testing.T) {
 	wm := hosttest.New("wm")
 	open := wm.Add("revier", core.PopupClass)

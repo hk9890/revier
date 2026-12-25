@@ -480,8 +480,8 @@ type Dropped struct {
 
 // Prune drops attachments and bindings whose instances are gone and returns
 // each one it dropped, so that a later open of a target whose binding went
-// has a line that says why. hosts are the hosts a survey listed and instances
-// what it found. A ref on any other host is kept: a survey that did not ask
+// has a line that says why. hosts are the hosts a survey listed, and those
+// no adapter provides any more, and instances what it found. A ref on any other host is kept: a survey that did not ask
 // its host - a TUI started over SSH, a window host that did not probe -
 // cannot tell a closed window from one it never looked for.
 //

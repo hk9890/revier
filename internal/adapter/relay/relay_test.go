@@ -39,7 +39,7 @@ func demo() revier.Instance {
 }
 
 // desktop serves the machine box on a socket, and returns the socket.
-func desktop(t *testing.T, view relay.Drawer, win revier.WindowController) (socket string, served <-chan error) {
+func desktop(t *testing.T, view revier.View, win revier.WindowController) (socket string, served <-chan error) {
 	t.Helper()
 	socket = filepath.Join(testenv.SocketDir(t), "s")
 	ln, err := net.Listen("unix", socket)
@@ -59,7 +59,7 @@ func desktop(t *testing.T, view relay.Drawer, win revier.WindowController) (sock
 }
 
 // dialled is the machine's view of a desktop that draws in view.
-func dialled(t *testing.T, view relay.Drawer, win revier.WindowController) *relay.View {
+func dialled(t *testing.T, view revier.View, win revier.WindowController) *relay.View {
 	t.Helper()
 	socket, _ := desktop(t, view, win)
 	v, err := relay.Dial(t.Context(), socket, "hc", "v1")

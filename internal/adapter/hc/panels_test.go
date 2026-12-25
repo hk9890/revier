@@ -78,10 +78,10 @@ func TestSendTextAndReadPanelRefuseATerminalOfAnotherInstance(t *testing.T) {
 	if err := h.SendText(t.Context(), revier.TargetRef{Host: "hc", ID: "core1/t3"}, "t7", "x"); !refused(err) {
 		t.Errorf("SendText into t7 on the instance t3 = %v, want a refusal", err)
 	}
-	if _, err := h.ReadPanel(t.Context(), home, "t3", false); !refused(err) {
+	if _, err := h.ReadPanel(t.Context(), home, "t3"); !refused(err) {
 		t.Errorf("ReadPanel of another instance's terminal = %v, want a refusal", err)
 	}
-	if _, err := h.ReadPanel(t.Context(), revier.TargetRef{Host: "hc", ID: "core1/t3"}, "t7", false); !refused(err) {
+	if _, err := h.ReadPanel(t.Context(), revier.TargetRef{Host: "hc", ID: "core1/t3"}, "t7"); !refused(err) {
 		t.Errorf("ReadPanel of t7 on the instance t3 = %v, want a refusal", err)
 	}
 	if calls := c.called(); slices.Contains(calls, "terminal.attach") || slices.Contains(calls, "terminal.read") {
@@ -127,7 +127,7 @@ func TestReadPanelOfATerminalACloseRemovedSaysThePanelIsGone(t *testing.T) {
 	if err := h.ClosePanel(t.Context(), home, "t7"); err != nil {
 		t.Fatalf("ClosePanel: %v", err)
 	}
-	if _, err := h.ReadPanel(t.Context(), home, "t7", false); !errors.Is(err, revier.ErrPanelGone) {
+	if _, err := h.ReadPanel(t.Context(), home, "t7"); !errors.Is(err, revier.ErrPanelGone) {
 		t.Errorf("ReadPanel of a removed terminal = %v, want ErrPanelGone", err)
 	}
 	if calls := c.called(); slices.Contains(calls, "terminal.read") {
@@ -135,22 +135,19 @@ func TestReadPanelOfATerminalACloseRemovedSaysThePanelIsGone(t *testing.T) {
 	}
 }
 
-// The read is the screen, with scrollback or without: hc reads the history of
-// a full-screen program by scrolling it.
+// The read is the screen alone: hc reads the history of a full-screen program by
+// scrolling it.
 func TestReadPanelAsksForTheScreenAlone(t *testing.T) {
 	c, sock := homeCore(t)
 	c.read = "line 1\nline 2\n"
 	h := &hc.Host{Socket: sock}
-	got, err := h.ReadPanel(t.Context(), home, "t7", false)
+	got, err := h.ReadPanel(t.Context(), home, "t7")
 	if err != nil || got != "line 1\nline 2" {
 		t.Errorf("ReadPanel = %q, %v; want the two lines", got, err)
 	}
-	if _, err := h.ReadPanel(t.Context(), home, "t7", true); err != nil {
-		t.Fatalf("ReadPanel with scrollback: %v", err)
-	}
 	reads := c.paramsOf("terminal.read")
-	if len(reads) != 2 || reads[0]["lines"] != 0.0 || reads[1]["lines"] != 0.0 || reads[0]["terminal"] != "t7" {
-		t.Errorf("reads = %v, want t7 with no history, twice", reads)
+	if len(reads) != 1 || reads[0]["lines"] != 0.0 || reads[0]["terminal"] != "t7" {
+		t.Errorf("reads = %v, want t7 with no history", reads)
 	}
 }
 
@@ -166,11 +163,11 @@ func TestReadPanelOfATerminalHcNoLongerHoldsSaysThePanelIsGone(t *testing.T) {
 	}
 
 	failWith(notFound)
-	if _, err := h.ReadPanel(t.Context(), home, "t7", false); !errors.Is(err, revier.ErrPanelGone) || !strings.Contains(err.Error(), "not_found") {
+	if _, err := h.ReadPanel(t.Context(), home, "t7"); !errors.Is(err, revier.ErrPanelGone) || !strings.Contains(err.Error(), "not_found") {
 		t.Errorf("ReadPanel of a terminal hc no longer holds = %v, want ErrPanelGone with hc's reason", err)
 	}
 	failWith(map[string]any{"code": -32000, "message": "no machine m1", "data": map[string]string{"kind": "machine_unknown"}})
-	if _, err := h.ReadPanel(t.Context(), home, "t7", false); err == nil || errors.Is(err, revier.ErrPanelGone) {
+	if _, err := h.ReadPanel(t.Context(), home, "t7"); err == nil || errors.Is(err, revier.ErrPanelGone) {
 		t.Errorf("ReadPanel on a machine hc does not know = %v, want a failure that is not ErrPanelGone", err)
 	}
 }
@@ -286,7 +283,7 @@ func TestARefOfAnotherCoreIsRefused(t *testing.T) {
 	if err := h.SendText(t.Context(), other, "t1", "x"); err == nil {
 		t.Error("SendText passed")
 	}
-	if _, err := h.ReadPanel(t.Context(), other, "t1", false); err == nil {
+	if _, err := h.ReadPanel(t.Context(), other, "t1"); err == nil {
 		t.Error("ReadPanel passed")
 	}
 	if err := h.ClosePanel(t.Context(), revier.TargetRef{Host: "kitty", ID: "1"}, "t1"); err == nil {

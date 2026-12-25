@@ -16,6 +16,12 @@ every other command fails, `revier doctor` still prints the error, and
 `revier assist` still starts. It hands the terminal to Claude Code, briefed to find and fix the
 problem. See [Agents](agents.md#let-an-agent-configure-revier).
 
+## No workspace opens
+
+`revier doctor` says `no workspace opens` when it cannot use hc, with the
+reason and the fix. The TUI still opens, and its footer says the same. See
+[hc](integrations/hc.md#what-you-need).
+
 ## A key does nothing
 
 ```
@@ -48,11 +54,9 @@ When the key is `active` and still does nothing:
 
 No host on this machine can open the target.
 
-- A window target needs GNOME with the Window Control extension and `wctl`.
-  See [integrations/gnome.md](integrations/gnome.md).
-- A tab target needs a runtime host.
-
-The config screen (alt+c) shows which hosts revier uses.
+A window target needs GNOME with the Window Control extension and `wctl`. See
+[integrations/gnome.md](integrations/gnome.md). `revier status` prints which
+hosts revier uses.
 
 ## An agent shows no state
 

@@ -54,7 +54,7 @@ S=$PWD/hako-private/scratch; mkdir -p "$S/projects" "$S/state"   # fixed, so eac
 C=/tmp/hc.$(id -u).$(printf %s "$PWD" | md5sum | cut -c1-8)        # short: a socket path over 107 bytes cannot be bound
 mkdir -p -m 700 "$C" "$C/run"
 hcp() { env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET -u HC_SESSION SHELL=/bin/sh XDG_CONFIG_HOME=$C XDG_STATE_HOME=$C XDG_RUNTIME_DIR=$C/run HC_SOCKET=$C/s.sock "$@"; }
-printf '[hosts]\nruntime = ["hc"]\nview = ["none"]\nwindow = ["none"]\n' > "$S/config.toml"   # never touch a real window
+printf '[hosts]\nview = ["none"]\nwindow = ["none"]\n' > "$S/config.toml"   # never touch a real window
 cat > "$S/projects/demo.toml" <<EOF
 path = "$S"
 [[target]]
@@ -78,7 +78,7 @@ export REVIER_CONFIG_HOME=$S REVIER_STATE_HOME=$S/state REVIER_SSH_CONFIG=$S/ssh
 tabs() { for a in $(hcp hc ls --json | jq -r '.terminals[].address'); do hcp hc get "$a" --json | jq -c '{address, tab: .labels["revier.tab"], place: .labels["revier.tabplace"], argv: .foreground.argv}'; done; }
 # end of the setup lines
 
-hcp ./bin/revier status -p demo    # which hosts were selected
+hcp ./bin/revier status -p demo    # which hosts are in use
 hcp ./bin/revier doctor            # what did not load whole, and its fix; last line: runtime hc is shown by no view
 hcp ./bin/revier open demo         # run-or-raise the workspace: its tabs as hc terminals
 tabs                               # each terminal, its tab's token and place
@@ -86,10 +86,9 @@ hcp ./bin/revier list              # agent state and target availability
 hcp ./bin/revier list --json       # what both renderers read
 ```
 
-Keep the `[hosts]` lines. Without `runtime = ["hc"]` the workspace opens as
-a real kitty OS window; without `view = ["none"]` kitty shows hc in windows
-on the user's desktop; without `window = ["none"]` a window target launches a
-real application and moves the user's focus.
+Keep the `[hosts]` lines. Without `view = ["none"]` kitty shows the workspace in
+windows on the user's desktop; without `window = ["none"]` a window target
+launches a real application and moves the user's focus.
 
 Leave the core and `$S` in place for the recipes below;
 [Clean up](#clean-up) removes them. Run Clean up before the first recipe of a
@@ -253,9 +252,8 @@ with no window host, which is the expected headless result and not a failure.
 
 ## Drive the desktop on a werft lease
 
-The GNOME host, kitty's `Open` and `Focus`, the kitty view over hc, the
-desktop keys and a real reboot need a GNOME session. Drive them on a werft
-lease, a disposable VM.
+The GNOME host, the kitty view, the desktop keys and a real reboot need a GNOME
+session. Drive them on a werft lease, a disposable VM.
 
 Call the Skill tool with `werft:werft` for the lease flow.
 **Local delta:**
@@ -284,30 +282,18 @@ Call the Skill tool with `werft:werft` for the lease flow.
 
 Write the demo project of the scratch configuration recipe in the lease as
 `~/.config/revier/projects/demo.toml`, with `path` set to the lease's `$HOME`.
-Then verify the kitty host:
+Then verify the kitty view:
 
 ```bash
 . ./session.sh
-printf '[hosts]\nruntime = ["kitty"]\nwindow = ["gnome"]\n' > ~/.config/revier/config.toml   # gnome raises the OS window
-revier open demo                                  # a kitty OS window titled home
-wctl focused --json | jq .title                   # home
-W=$(kitty_socket)
-kitten @ --to "$W" ls | jq '.[] | select(.wm_name=="home") | .tabs[].windows[] | {id, title, user_vars}'
-revier go agent -p demo; revier go agent -p demo  # the agent tab, and back to home
-env PATH=/usr/bin:/bin sh -lc 'revier go agent -p demo'; wctl focused --json | jq .title   # home: the login shell the desktop runs a key in finds revier
-hyperfine --warmup 3 -N 'revier go home -p demo'  # the keypress budget
-for id in $(kitten @ --to "$W" ls | jq '.[] | select(.wm_name=="home") | .tabs[].windows[].id'); do kitten @ --to "$W" close-window --match id:$id; done
-```
-
-Then the kitty view over hc:
-
-```bash
-. ./session.sh
-printf '[hosts]\nruntime = ["hc"]\nwindow = ["gnome"]\n' > ~/.config/revier/config.toml
+printf '[hosts]\nview = ["kitty"]\nwindow = ["gnome"]\n' > ~/.config/revier/config.toml   # gnome raises the OS window
 revier open demo                                  # one kitty OS window titled home, a tab per tab
+wctl focused --json | jq .title                   # home
 W=$(kitty_socket)
 kitten @ --to "$W" ls | jq '.[] | select(.wm_name=="home") | .tabs[].windows[] | {id, user_vars}'   # REVIER_VIEW_PANEL names each terminal
 revier go agent -p demo; revier go agent -p demo  # the agent tab, and back to home
+env PATH=/usr/bin:/bin sh -lc 'revier go agent -p demo'; wctl focused --json | jq .title   # home: the login shell the desktop runs a key in finds revier
+hyperfine --warmup 3 -N 'revier go home -p demo'  # the keypress budget
 for id in $(kitten @ --to "$W" ls | jq '.[] | select(.wm_name=="home") | .tabs[].windows[].id'); do kitten @ --to "$W" close-window --match id:$id; done
 hc ls --json | jq '.terminals | length'           # 2: the terminals run on
 revier open demo                                  # the window again, over the same terminals

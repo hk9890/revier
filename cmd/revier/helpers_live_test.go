@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net"
 	"os"
@@ -25,11 +24,9 @@ import (
 
 // scratch builds an isolated config and state root and points the process at
 // them, and gives the test an hc core of its own, shown in a view that opens
-// no window. The runtime is hc and the view is named
-// kitty, as a user who switched to hc writes them; viewOf hands every run
-// the test's one FakeView in kitty's place, so what it shows outlives a
-// run, as kitty's windows do. hc's config, state, runtime directory and
-// socket are the test's, and no service manager is reached, so the core the
+// no window: viewAdapters hands every run the test's one FakeView in kitty's
+// place, so what it shows outlives a run, as kitty's windows do. hc's config,
+// state, runtime directory and socket are the test's, and no service manager is reached, so the core the
 // first open starts runs detached: the user's own core is never seen, and
 // never stopped.
 func scratch(t *testing.T) string {
@@ -54,14 +51,9 @@ func scratch(t *testing.T) string {
 		t.Skipf("hc is not usable; the CLI live layer needs it: %v", err)
 	}
 	liveView = hosttest.NewView("kitty")
-	shownWith := viewOf
-	viewOf = func(ctx context.Context, name string, rt revier.Runtime) (revier.View, error) {
-		if name == "kitty" && rt.Name() == "hc" {
-			return liveView, nil
-		}
-		return shownWith(ctx, name, rt)
-	}
-	t.Cleanup(func() { viewOf = shownWith })
+	real := viewAdapters
+	viewAdapters = func(*hc.Host) map[string]revier.View { return map[string]revier.View{"kitty": liveView} }
+	t.Cleanup(func() { viewAdapters = real })
 
 	root := t.TempDir()
 	projects := config.ProjectsDir(root)
@@ -73,11 +65,11 @@ func scratch(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(projects, "demo.toml"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Pin the runtime to hc and disable the window host. This machine may
+	// Pin the view and disable the window host. This machine may
 	// have a working kitty and a working GNOME adapter, and a test that
 	// behaves differently depending on the ambient desktop is not a test. It
 	// also keeps the suite from ever opening or touching a real window.
-	cfg := "[hosts]\nruntime = [\"hc\"]\nview = [\"kitty\"]\nwindow = [\"none\"]\n" +
+	cfg := "[hosts]\nview = [\"kitty\"]\nwindow = [\"none\"]\n" +
 		"[[action]]\nkey = \"ctrl-y\"\nname = \"say\"\nrun = [\"sh\", \"-c\", \"echo action:$0:$1\", \"{{.Name}}\", \"{{.Path}}\"]\n" +
 		"[[action]]\nkey = \"ctrl-x\"\nname = \"fail\"\nrun = [\"sh\", \"-c\", \"exit 3\"]\n"
 	if err := os.WriteFile(config.File(root), []byte(cfg), 0o644); err != nil {

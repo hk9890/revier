@@ -143,9 +143,8 @@ func TestAWindowIsNotHeldAfterACloseAShellsExitOrForAUsersTerminal(t *testing.T)
 }
 
 // A held terminal is still its workspace's panel, so a press raises the
-// workspace and a key in the held window is the workspace's, as a held
-// kitty window is; a finished one no window holds is
-// no instance.
+// workspace and a key in the held window is the workspace's; a finished one no
+// window holds is no instance.
 func TestInstancesListAHeldTerminal(t *testing.T) {
 	c, sock := newCore(t)
 	held := revierTerminal("t1", "finished", "exited")
@@ -183,6 +182,7 @@ func TestAWindowWaitsForItsCore(t *testing.T) {
 // after the window said why it waits does. It starts no core, as any hc command
 // would.
 func TestAWindowWithNoCoreEndsOnTheEnterItAskedFor(t *testing.T) {
+	testenv.NoTools(t)
 	sock := filepath.Join(t.TempDir(), "s.sock")
 	in, keys := pipe(t)
 	if _, err := keys.WriteString("\r"); err != nil {

@@ -37,13 +37,19 @@ type Host interface {
 	// for the host that owns OS focus, so the core prefers a
 	// WindowController's answer when one is configured.
 	Focused(ctx context.Context) (TargetRef, error)
+
+	// Close closes an instance, which is how the close of a window's own row ends
+	// that window. It is the polite close the tool offers: an application may keep
+	// its window open to ask about unsaved work. Whether it is gone is read from
+	// the next listing, not from Close.
+	Close(ctx context.Context, ref TargetRef) error
 }
 
 // Runtime runs a terminal's programs: its instances, their panels, and the
 // panels an AgentProbe reads. It is the only port whose instances carry
-// panels. It starts and lists instances, opens tabs, and types into, reads
-// and closes panels, and shows nothing: focusing an instance or a tab is the
-// View's.
+// panels. It starts and lists instances, opens tabs and splits, and types into,
+// reads and closes panels, and shows nothing: focusing an instance or a tab is
+// the View's.
 type Runtime interface {
 	Name() string
 
@@ -80,52 +86,52 @@ type Runtime interface {
 	// panel's input as given, as if typed: no escape is interpreted and no
 	// key is added, so a submit is a "\r" of its own. Whether a panel may be
 	// typed into is the core's decision. ref names the instance holding the
-	// panel, because on some runtimes a panel id means nothing without it: a
-	// kitty window id is scoped to its kitty process.
+	// panel: a runtime types into no panel of another one.
 	SendText(ctx context.Context, ref TargetRef, panel PanelID, text string) error
 
 	// ReadPanel is what a panel shows, which is how a pane mirrors the agent
 	// under its cursor and what `revier agent read --screen` prints: the
-	// panel's screen as text, a line per row, with the colour and style of
-	// each run as SGR sequences and nothing else of the terminal's.
-	// scrollback asks for the lines above the screen too, and for the end of
-	// them wherever the user scrolled to. A prompt reads the panel as well,
-	// for text the user has not sent (Composer): it types nothing when that
-	// read fails, and without the colours it finds none. Once it typed, it
-	// reads the panel again and again until the text shows, needs no colours
-	// for that, and takes a read that fails for a text not shown yet. What is drawn
-	// is the surface's decision; the runtime hands it over as the terminal
-	// holds it. A runtime that can tell a panel that is no longer open may
-	// return an error that wraps ErrPanelGone for it; any other error stays a
-	// failure.
-	ReadPanel(ctx context.Context, ref TargetRef, panel PanelID, scrollback bool) (string, error)
+	// panel's screen as plain text, a line per row. A prompt reads the panel as
+	// well, until the text it typed shows (Composer), and takes a read that
+	// fails for a text not shown yet. A runtime that can tell a panel that is no
+	// longer open may return an error that wraps ErrPanelGone for it; any other
+	// error stays a failure.
+	ReadPanel(ctx context.Context, ref TargetRef, panel PanelID) (string, error)
+
+	// Close ends an instance with every panel in it, which is how a shutdown or a
+	// project's close ends a workspace. Whether it is gone is read from the next
+	// listing, as for Host.Close.
+	Close(ctx context.Context, ref TargetRef) error
 
 	// ClosePanel closes one panel of an instance and leaves the rest, which
 	// is how a shutdown of the agents alone ends an agent without its
 	// workspace, and how a whole tab ends: the core closes each panel of the
-	// tab, and the tab goes with the last of them. ref names the instance,
-	// because a panel id can be one runtime process's.
+	// tab, and the tab goes with the last of them.
 	ClosePanel(ctx context.Context, ref TargetRef, panel PanelID) error
-}
 
-// PanelSplitter is an optional capability of a Runtime, detected by type
-// assertion. A runtime that draws nothing gets a split from its view's own key
-// as a window it does not run, so the core asks the runtime for the panel
-// instead. A runtime that is its own view, as kitty, lists the split its own
-// key makes, and needs none.
-type PanelSplitter interface {
 	// SplitPanel starts spec in its Dir as one more panel of the tab that
 	// holds panel, after the panels that tab holds, with vars set on it, and
 	// returns it. A panel the instance no longer holds is ErrPanelGone. A
 	// SplitPanel that fails leaves the tab as it was. The focus stays where it
 	// was, as OpenTab leaves it.
 	SplitPanel(ctx context.Context, ref TargetRef, panel PanelID, spec PanelSpec, vars map[string]string) (PanelID, error)
+
+	// AttachCommand is the argv that puts the calling terminal onto an
+	// instance, which is how `revier open --attach` ends. The caller execs it
+	// in the terminal it holds; the runtime never takes over a terminal itself.
+	AttachCommand(ref TargetRef) ([]string, error)
 }
 
-// View shows a Runtime's instances: it focuses one and reports which one has
-// the focus. Every call takes and returns the runtime's refs and panel ids, so
-// no id of the view's own reaches the core. A runtime that
-// draws its own instances, as kitty does, is its own view.
+// ErrNoRuntime means the runtime cannot be used at all, as where its program is
+// not installed or is a version revier does not work with. A listing that
+// failed for another reason, such as a runtime that did not answer in time, is
+// not one: the next can succeed.
+var ErrNoRuntime = errors.New("no usable runtime")
+
+// View shows a Runtime's instances in windows it opens itself, which the
+// runtime outlives: it draws them, focuses one, and reports which one has the
+// focus. Every call takes and returns the runtime's refs and panel ids, so
+// no id of the view's own reaches the core.
 type View interface {
 	Name() string
 
@@ -143,6 +149,60 @@ type View interface {
 	// authoritative only for a view that owns OS focus, so the core prefers
 	// a WindowController's answer when one is configured.
 	Focused(ctx context.Context) (TargetRef, error)
+
+	// Show draws the instance, from the runtime's listing: a window for it, a
+	// tab for each of its tabs, a pane for each panel, in the runtime's order. A
+	// panel shown already stays as it is, and only what is missing is added, so a
+	// view closed by hand opens again over the live panels and starts nothing.
+	// Without open, only a window that shows the instance already gets what is
+	// missing, and none is opened. opened says no window showed the instance and
+	// one does now: a new one, which the window host lists only after a wait, or
+	// one that was left with the view's own windows alone.
+	Show(ctx context.Context, inst Instance, open bool) (opened bool, err error)
+
+	// FocusPanel makes the panel current inside its instance, switching tab
+	// when it has to. Raising the OS window is not part of it.
+	FocusPanel(ctx context.Context, ref TargetRef, panel PanelID) error
+
+	// FocusTab makes current the tab that holds the panel, on the panel that was
+	// current in that tab, so a press that returns to a tab lands where the
+	// person left it. Raising the OS window is not part of it.
+	FocusTab(ctx context.Context, ref TargetRef, panel PanelID) error
+
+	// FocusedPanel reports the panel that is current inside the instance.
+	FocusedPanel(ctx context.Context, ref TargetRef) (PanelID, error)
+
+	// LastFocused reports the panels of an instance that held the focus in the
+	// view's windows, the most recent first, also after the windows that showed
+	// them closed, so a window opened again over a live instance gets back the
+	// panel the person left it on. A view that does not know reports none.
+	LastFocused(ctx context.Context, ref TargetRef) []PanelID
+
+	// LastFocusedInstance reports the runtime instance whose window had the
+	// keyboard last among the view's windows, also while a window of another
+	// program has it now, as a browser does. It is a zero ref when the view
+	// cannot tell: none of its windows had the keyboard, or more than one of the
+	// terminal processes it draws in says one of its own did, and their order is
+	// unknown.
+	LastFocusedInstance(ctx context.Context) (TargetRef, error)
+
+	// KeptRecords lists every runtime panel a window of the view shows and
+	// keeps status records for (ProgramStatus), one entry per window, at a cost
+	// that does not grow with the panels. A view drops the record of finished
+	// work once the person has seen it, as kitty does when the window gets the
+	// focus, and the runtime, which draws nothing, keeps it, so this is how the
+	// core tells a finished agent that was seen from one that was not. A panel no
+	// window shows, one of a view too old to keep records, and one whose window
+	// does not receive the panel's records, or only just started to, has no
+	// entry: nothing says whether it was seen.
+	KeptRecords(ctx context.Context) ([]KeptRecords, error)
+
+	// HidePanels closes the view's windows that show these panels of the
+	// instance, and a tab left with none goes with them. The runtime can take a
+	// while to end a program, so the close of a tab hides its panels first. It
+	// ends no program: a panel that still runs is drawn again by the next Show. A
+	// panel no window shows is hidden already.
+	HidePanels(ctx context.Context, ref TargetRef, panels []PanelID) error
 }
 
 // WindowController hosts foreign OS windows. It adds nothing to Host; the named
@@ -163,8 +223,8 @@ type Capabilities struct {
 	OSWindows bool
 }
 
-// Instance is one live thing a host holds: a kitty OS window, the hc
-// terminals of one workspace, a Meld window. Panels is populated by runtime
+// Instance is one live thing a host holds: the hc terminals of one
+// workspace, a Meld window. Panels is populated by runtime
 // hosts only. Minimized is set only by a window host that can tell a
 // minimized window apart; any other host leaves it false.
 type Instance struct {
@@ -248,41 +308,17 @@ type Size struct {
 // logs once per panel as INFO and not as a failure.
 var ErrPanelGone = errors.New("the panel is not open")
 
-// PanelFocuser is an optional capability of a View, detected by type
-// assertion. A view that implements it can make one panel of an instance
-// current and say which one is, which is how a press reaches a tab. A view
-// that does not leaves the tab where it is, and a second press on a tab does
-// not go home.
-type PanelFocuser interface {
-	// FocusPanel makes the panel current inside its instance, switching tab
-	// when it has to. Raising the OS window is not part of it.
-	FocusPanel(ctx context.Context, ref TargetRef, panel PanelID) error
-
-	// FocusedPanel reports the panel that is current inside the instance.
-	FocusedPanel(ctx context.Context, ref TargetRef) (PanelID, error)
-}
-
-// TabFocuser is an optional capability of a View, detected by type
-// assertion. FocusTab makes current the tab that holds the panel, on the
-// panel that was current in that tab, so a press that returns to a tab lands
-// where the person left it. Raising the OS window is not part of it. A view
-// without it lands such a press on the panel it is given, through
-// PanelFocuser.
-type TabFocuser interface {
-	FocusTab(ctx context.Context, ref TargetRef, panel PanelID) error
-}
-
 // PanelFinder is an optional capability of a View, detected by type
 // assertion. FindPanel reports which of the instances the runtime just listed
 // holds a panel id as the calling process names it, and the runtime's id of
 // that panel, or a zero ref when none does. It exists because the id a
 // terminal key passes is the view's: a kitty window id is one kitty
 // process's, and means a window of the kitty the key was pressed in, which
-// only the view can tell from the environment it started the command with;
-// under hc that window attaches a terminal, whose address is the panel. It is
+// only the view can tell from the environment it started the command with. That
+// window attaches a terminal of hc's, whose address is the panel. It is
 // handed the runtime's listing rather than taking its own, so a key press lists
-// the runtime once. A view whose ids are the runtime's, and unique, needs no
-// finder.
+// the runtime once. A view that draws on another machine's desktop has no
+// finder: no key pressed there reaches this process.
 //
 // An id that is no window of the view's, as a runtime's own id a script
 // passes or one a command outside the view passes, is no failure: FindPanel
@@ -296,64 +332,6 @@ type PanelFinder interface {
 // the view's, so it is the runtime's to look up.
 var ErrNoViewPanel = errors.New("no window of the view has this id")
 
-// Shower is an optional capability of a View, detected by type assertion. A
-// view that implements it draws a runtime's instances in windows it opens
-// itself, which the runtime outlives: kitty over hc. Its
-// windows are opened from the runtime's listing, not by the runtime's Open.
-// A view that is the runtime, as kitty over kitty, has a window for every
-// instance it lists, and needs none.
-type Shower interface {
-	// Show draws the instance in the view: a window for it, a tab for each
-	// of its tabs, a pane for each panel, in the runtime's order. A panel
-	// shown already stays as it is, and only what is missing is added, so a
-	// view closed by hand opens again over the live panels and starts
-	// nothing. Without open, only a window that shows
-	// the instance already gets what is missing, and none is opened. opened
-	// says no window showed the instance and one does now: a new one, which
-	// the window host lists only after a wait, or one that was left with the
-	// view's own windows alone.
-	Show(ctx context.Context, inst Instance, open bool) (opened bool, err error)
-}
-
-// FocusRecaller is an optional capability of a View, detected by type
-// assertion. LastFocused reports the panels of an instance that held the
-// focus in the view's windows, the most recent first, also after the windows
-// that showed them closed. A view that draws a runtime it outlives, as a
-// Shower does, opens a window again over a live instance, and the core makes
-// current there the panel the person left it on. A view that does not know
-// reports none.
-type FocusRecaller interface {
-	LastFocused(ctx context.Context, ref TargetRef) []PanelID
-}
-
-// InstanceRecaller is an optional capability of a View, detected by type
-// assertion. LastFocusedInstance reports the runtime instance whose window
-// had the keyboard last among the view's windows, also while a window of
-// another program has it now, as a browser does. It is a zero ref when the
-// view cannot tell: none of its windows had the keyboard, or more than one of
-// the terminal processes it draws in says one of its own did, and their
-// order is unknown. A view without it leaves the core to the project revier
-// acted on last.
-type InstanceRecaller interface {
-	LastFocusedInstance(ctx context.Context) (TargetRef, error)
-}
-
-// RecordKeeper is an optional capability of a View, detected by type
-// assertion. A view that keeps the status records of the programs it shows
-// (ProgramStatus) drops one the person has seen, as kitty drops a done record
-// once its window gets the focus, while a runtime that draws nothing keeps
-// every record as it was sent. KeptRecords is what the view still keeps, so
-// the core can tell a finished agent that was seen from one that was not. A
-// view that is the runtime needs none: its panels carry what it keeps.
-type RecordKeeper interface {
-	// KeptRecords lists every runtime panel a window of the view shows and
-	// keeps records for, one entry per window, at a cost that does not grow
-	// with the panels. A panel no window shows, one of a view too old to keep
-	// records, and one whose window does not receive the panel's records, or
-	// only just started to, has no entry: nothing says whether it was seen.
-	KeptRecords(ctx context.Context) ([]KeptRecords, error)
-}
-
 // KeptRecords is the records one window of a view keeps of the runtime panel
 // it shows, empty when it keeps none of them any more.
 type KeptRecords struct {
@@ -365,10 +343,8 @@ type KeptRecords struct {
 // BesideOpener is an optional capability of a View, detected by type
 // assertion. OpenBeside opens a tab of the view's own beside the window
 // panel, a view's id that no runtime instance holds, running spec, which is
-// how a terminal key pressed outside a workspace gives a plain tab under a
-// runtime that is not the view: such a tab is in no instance, so no survey
-// lists it. Without it the key does what the runtime's
-// tab outside a workspace does.
+// how a terminal key pressed outside a workspace gives a plain tab: such a tab
+// is in no instance, so no survey lists it.
 type BesideOpener interface {
 	OpenBeside(ctx context.Context, panel PanelID, spec PanelSpec) error
 }
@@ -399,8 +375,7 @@ type Raiser interface {
 }
 
 // AwayFinder finds the windows on this desktop that show a project of another
-// machine, whatever runtime and view this machine's own projects use: another
-// revier than theirs opened them. Every ref names its machine
+// machine: another revier than this machine's own opened them. Every ref names its machine
 // (TargetRef.Machine).
 type AwayFinder interface {
 	// AwayFocused is the instance of the window with the keyboard, and of the
@@ -419,30 +394,6 @@ type AwayFinder interface {
 type PopupHost interface {
 	HidePopup(ctx context.Context) error
 	RaisePopup(ctx context.Context) error
-}
-
-// PanelHider is an optional capability of a View, detected by type assertion.
-// The runtime can take a while to end a program, and a window of the view goes
-// with its program, so the close of a tab hides the tab's panels first.
-type PanelHider interface {
-	// HidePanels closes the view's windows that show these panels of the
-	// instance, and a tab left with none goes with them. It ends no program: a
-	// panel that still runs is drawn again by the next Show. A panel no window
-	// shows is hidden already.
-	HidePanels(ctx context.Context, ref TargetRef, panels []PanelID) error
-}
-
-// Closer is an optional capability of a Host or a Runtime, detected by type
-// assertion. A host that implements it can close an instance it holds: a
-// runtime's is how a shutdown or a project's close ends a workspace, and a
-// window host's is how the close of a window's own row ends that window. A
-// host that does not leaves its instances open, and the close names them.
-//
-// A close is the polite one the tool offers: an application may keep its
-// window open to ask about unsaved work. Whether it is gone is read from the
-// next listing, not from Close.
-type Closer interface {
-	Close(ctx context.Context, ref TargetRef) error
 }
 
 // Hider is an optional capability of a WindowController, detected by type
@@ -476,16 +427,4 @@ type Coverer interface {
 	// Above keeps the window over every other window, or lets other windows
 	// over it again.
 	Above(ctx context.Context, ref TargetRef, on bool) error
-}
-
-// Attacher is an optional capability of a Runtime, detected by type
-// assertion. A runtime that implements it can put the calling terminal onto
-// one of its instances, which is how `revier open --attach` ends: an hc
-// terminal is attached to. A runtime whose instances are OS windows of their
-// own has nothing to attach to, and does not implement it.
-//
-// AttachCommand returns the argv that does it, for the caller to exec in the
-// terminal it holds; the runtime never takes over a terminal itself.
-type Attacher interface {
-	AttachCommand(ref TargetRef) ([]string, error)
 }

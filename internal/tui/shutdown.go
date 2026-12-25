@@ -914,24 +914,21 @@ func (s *shutdown) detail(sf surface) string {
 		}
 		blocks := newStepBlocks(th, w)
 		for _, step := range s.plan {
-			op, rest := planOp(th, "close"), ""
-			if step.Action == core.CloseUnsupported {
-				op, rest = keepOp(th, "keep"), "its host cannot close it"
-			}
+			op := planOp(th, "close")
 			state := func(a revier.AgentView) string {
 				return statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status))
 			}
 			// A step that closes one agent's own panel is that agent: its
 			// state goes on the step's row, which named it once already.
-			if own := ownAgent(step); own != nil && rest == "" {
+			if own := ownAgent(step); own != nil {
 				blocks.add(step.Project, step.Name(), op, planRow(op, th.ProjectName.Render(step.Name()), state(*own), own.State.Activity, th.Path, w), false)
 				continue
 			}
-			rows := planRow(op, th.ProjectName.Render(step.Name()), "", rest, th.PathMissing, w)
+			rows := planRow(op, th.ProjectName.Render(step.Name()), "", "", th.PathMissing, w)
 			for _, a := range step.Agents {
 				rows += "\n" + planRow("", th.ProjectName.Render(a.State.Harness), state(a), a.State.Activity, th.Path, w)
 			}
-			blocks.add(step.Project, step.Name(), op, rows, rest == "" && len(step.Agents) == 0)
+			blocks.add(step.Project, step.Name(), op, rows, len(step.Agents) == 0)
 		}
 		// A path goes on lines of its own, broken after its slashes: inside
 		// the sentence it broke at a hyphen in a directory's name.

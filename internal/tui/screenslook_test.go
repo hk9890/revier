@@ -147,8 +147,8 @@ func TestASectionsFirstRowKeepsItsHeading(t *testing.T) {
 	m, _ := targetsSurface(t)
 	m = resize(m, 60, 12)
 	m, _ = press(m, "alt+c")
-	m = downs(m, 9)
-	for range 5 { // up to the first target, the fifth row
+	m = downs(m, 8)
+	for range 5 { // up to the first target, the fourth row
 		m, _ = press(m, "up")
 	}
 	if s := screen(m); !strings.Contains(s, "Targets ─") {

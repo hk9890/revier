@@ -114,24 +114,6 @@ func TestSendKeysTypesNothingWhenAKeyIsUnknown(t *testing.T) {
 	}
 }
 
-// An agent no runtime here holds is not typed into.
-func TestSendKeysNeedsTheAgentOnThisRuntime(t *testing.T) {
-	fake := hosttest.NewRuntime("rt")
-	fake.Add("session:revier", "kitty", agentPanel("1", "idle"))
-	c := &core.Core{Runtime: fake, View: fake, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
-	a, err := c.Agent(t.Context(), prepared(t, project()), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.Ref.Host = "elsewhere"
-	if err := c.SendKeys(t.Context(), a, []string{"esc"}, time.Millisecond); !errors.Is(err, core.ErrNoWriter) {
-		t.Fatalf("err = %v, want ErrNoWriter", err)
-	}
-	if len(fake.Sent) != 0 {
-		t.Errorf("sent %+v, want nothing", fake.Sent)
-	}
-}
-
 // A script's tab: the same agent tab, with nothing made current and nothing
 // raised, and the new agent's panel returned to find it by.
 func TestAddAgentOpensTheTabAndLeavesTheFocus(t *testing.T) {

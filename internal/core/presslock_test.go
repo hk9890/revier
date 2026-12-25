@@ -311,23 +311,28 @@ func TestALaunchWhoseShowFailsIsPlacedOnce(t *testing.T) {
 	}
 }
 
-// A workspace whose tab fails is placed, starts no agent past the tabs that
-// opened, and reports the tab failure.
-func TestALaunchWhoseTabFailsIsPlaced(t *testing.T) {
+// A workspace whose tab fails reports the failure and has no window yet, so
+// nothing is placed. The next press opens its window and places it once.
+func TestALaunchWhoseTabFailsIsPlacedByTheNextPress(t *testing.T) {
 	proj := viewedProject()
 	proj.Targets[0].Runtime.Place = strings.Join(placeAt, " ")
-	rt := hosttest.NewRuntime("kitty")
-	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
+	rt, wm := hosttest.NewRuntime("hc"), &countingPlacer{Fake: hosttest.New("wm")}
 	rt.OpenTabErr = errors.New("no room")
-	wm := &countingPlacer{Fake: hosttest.New("wm")}
-	osw := wm.AddInstance(revier.Instance{Title: "session:revier", Class: "kitty", PID: 1001})
-	c := &core.Core{Runtime: rt, View: rt, Window: wm}
+	view := &osWindowView{FakeView: hosttest.NewView("kitty"), wm: wm.Fake, windows: map[string]revier.TargetRef{}}
+	c := &core.Core{Runtime: rt, View: view, Window: wm, Ledger: &hosttest.FakeLedger{}}
+	p := prepared(t, proj)
 
-	res, err := press(t.Context(), c, prepared(t, proj), "home")
+	res, err := press(t.Context(), c, p, "home")
 	if !errors.Is(err, rt.OpenTabErr) {
 		t.Fatalf("err = %v, want the tab failure", err)
 	}
-	if res.Ref.IsZero() || !slices.Equal(wm.Placements[osw.ID], placeAt) || wm.places.Load() != 1 {
-		t.Errorf("ref %v, placed %v in %d calls; want the window placed once", res.Ref, wm.Placements[osw.ID], wm.places.Load())
+	if res.Ref.IsZero() || wm.places.Load() != 0 {
+		t.Errorf("ref %v, %d placements; want the instance named and no window placed", res.Ref, wm.places.Load())
+	}
+	if _, err := press(t.Context(), c, p, "home"); err != nil {
+		t.Fatalf("second press: %v", err)
+	}
+	if got := wm.Placements[view.windows[res.Ref.ID].ID]; !slices.Equal(got, placeAt) || wm.places.Load() != 1 {
+		t.Errorf("placed %v in %d calls, want %v once", got, wm.places.Load(), placeAt)
 	}
 }

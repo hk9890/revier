@@ -21,6 +21,7 @@ func configured(t *testing.T) *core.Core {
 		Runtime:      hosttest.NewRuntime("rt"),
 		View:         hosttest.NewRuntime("view"),
 		Window:       hosttest.New("wm"),
+		Retired:      []string{"gone"},
 		Away:         &awayWindows{},
 		Front:        revier.TargetRef{Host: "rt", ID: "1"},
 		Probes:       []revier.AgentProbe{hosttest.NewResumableProbe("claude", "claude")},
@@ -70,9 +71,4 @@ func assertKeeps(t *testing.T, was, got *core.Core, changed ...string) {
 func TestWithLedgerKeepsEveryOtherField(t *testing.T) {
 	c := configured(t)
 	assertKeeps(t, c, c.WithLedger(&hosttest.FakeLedger{}), "Ledger")
-}
-
-func TestWithRuntimeKeepsEveryOtherField(t *testing.T) {
-	c := configured(t)
-	assertKeeps(t, c, c.WithRuntime(hosttest.NewRuntime("other"), hosttest.NewRuntime("other")), "Runtime", "View")
 }

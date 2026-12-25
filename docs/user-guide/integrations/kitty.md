@@ -1,19 +1,14 @@
 # kitty
 
-kitty is a runtime host: the terminal that holds a project's workspace. revier
-opens each workspace as a kitty OS window, opens its tabs and split windows,
-and reads every kitty window to find the agents and their state. The popup is
-also a kitty window, whatever your runtime host is. Under the hc runtime,
-kitty only shows the workspaces, and your agents run in hc
-([hc](hc.md)).
+kitty shows your workspaces, and [hc](hc.md) runs the programs in them. revier
+opens each workspace as a kitty OS window, with a kitty tab for each of its tabs
+and a kitty window for each panel. The popup is also a kitty window.
 
-- Your workspaces run in revier's own kitty, never in one you started. Where
-  systemd runs your session it is the user service `revier-kitty`, and it
-  takes your desktop session's environment, not your shell's: an activated
-  virtualenv does not reach your workspaces.
-- An OS window you open yourself in revier's kitty is not listed, and revier
-  shows no agents in it. To work beside a workspace, add a tab to it with a
-  kitty key.
+- revier opens your workspaces in a kitty of its own, never in one you
+  started. Where systemd runs your session it is the user service
+  `revier-kitty`.
+- An OS window you open yourself in revier's kitty is no workspace. To work
+  beside a workspace, add a tab to it with a kitty key.
 - To make revier's kitty read a changed `kitty.conf`, or to use an updated
   kitty, stop it; the next workspace you open starts it again:
 
@@ -21,7 +16,7 @@ kitty only shows the workspaces, and your agents run in hc
 systemctl --user stop revier-kitty
 ```
 
-This closes every workspace in it.
+This closes the windows of every workspace. Your programs go on in hc.
 
 ## What you need
 
@@ -32,28 +27,23 @@ This closes every workspace in it.
 
 ## Set it up
 
-1. Let revier reach every kitty you start. Add to
-   `~/.config/kitty/kitty.conf`:
+Run `revier open demo`. The workspace opens in revier's kitty, which revier
+starts when it is not running.
 
-   ```
-   allow_remote_control socket-only
-   listen_on unix:${XDG_RUNTIME_DIR}/kitty
-   ```
+To use the keys below in a kitty you start yourself too, let revier reach it.
+Add to `~/.config/kitty/kitty.conf`, then restart kitty:
 
-2. Restart kitty.
-3. Run `revier open demo`. The workspace opens in revier's kitty, which
-   revier starts when it is not running.
-
-Without step 1, revier still opens workspaces, but your own kitty windows stay
-out of its reach: `revier attach` reads no agents in them, and the trigger key
-does not switch a TUI you run in them.
+```
+allow_remote_control socket-only
+listen_on unix:${XDG_RUNTIME_DIR}/kitty
+```
 
 ## Add tabs from a kitty key
 
 kitty keys add a tab to the workspace you are in: ctrl+shift+z an agent tab,
 ctrl+shift+t a shell tab, and the `key` of each named agent a tab of that
-agent. Under the hc runtime, ctrl+shift+q closes a tab and ends its programs
-([hc](hc.md#what-changes)). [`[terminal]`](../configuration.md#terminal)
+agent. In a workspace, ctrl+shift+q closes a tab and ends its programs
+([hc](hc.md#how-it-works)). [`[terminal]`](../configuration.md#terminal)
 sets them. To write them into kitty's configuration:
 
 ```bash
@@ -96,7 +86,7 @@ with `stow --restow`.
 ## Tell an agent's window from its shell
 
 revier gives the kitty window of each agent panel the user variable
-`revier_kind=agent`, under the kitty runtime and under hc. A kitty watcher
+`revier_kind=agent`. A kitty watcher
 or a custom tab bar of yours can read it, for example to name a tab after its
 agent while you work in the shell beside it:
 
@@ -105,16 +95,11 @@ if window.user_vars.get("revier_kind") == "agent":
     ...
 ```
 
-Under hc, a variable your agent's program sets itself, with a `SetUserVar`
+A variable your agent's program sets itself, with a `SetUserVar`
 escape when it starts, does not reach kitty: hc starts the program before
 kitty shows it, and does not send the variable again.
 
 ## What does not work
 
-- A kitty window does not keep its contents after kitty exits. Use
-  `revier session save` and `revier session restore`; see
-  [Projects](../projects.md).
-- `revier open --attach` needs hc.
-- A window you opened yourself in a kitty of your own is no workspace until
-  you run `revier attach` in it. revier reads its agents only when it is the
-  one unnamed window of its kitty process.
+- revier sees no agent in a kitty window you opened yourself, also when you
+  attached it. Start the agent in a workspace.

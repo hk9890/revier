@@ -49,6 +49,10 @@ func cmdOpen(ctx context.Context, a *app, args []string) error {
 		if project, host, _ := strings.Cut(name, "@"); project != "" && host != "" {
 			return fmt.Errorf("no project named %q; to open project %q of machine %q, run `revier --on %s open %s`", name, project, host, host, project)
 		}
+		// With no hc the workspace cannot open, and a file is not left behind.
+		if err := a.core.Runtime.Probe(ctx); err != nil {
+			return err
+		}
 		// Without the command's deadline: git and mise run as long as they
 		// take, as for revier new.
 		p, err := createProject(context.WithoutCancel(ctx), a.out, a.cfgRoot, a.core.Ledger, a.projects, revier.ProjectName(name))
@@ -105,22 +109,12 @@ func (a *app) openProject(ctx context.Context, name string, attach bool) error {
 // attach ends the command with this terminal on the instance: the process
 // becomes the runtime's attach, so the pane that ran `revier open --attach`
 // is the workspace from here on, for a user who starts revier inside a
-// terminal. Only a runtime that can attach a terminal offers it; a runtime
-// whose instances are windows of their own has been raised already, and
-// there is nothing to become.
+// terminal.
 func (a *app) attach(ref revier.TargetRef) error {
-	att, ok := a.core.Runtime.(revier.Attacher)
-	if !ok {
-		name := "none"
-		if a.core.Runtime != nil {
-			name = a.core.Runtime.Name()
-		}
-		return fmt.Errorf("--attach: the %s runtime cannot put a terminal on a workspace; it takes hc", name)
-	}
 	if ref.IsZero() {
 		return errors.New("--attach: the workspace has not come up yet, so there is nothing to attach to")
 	}
-	argv, err := att.AttachCommand(ref)
+	argv, err := a.core.Runtime.AttachCommand(ref)
 	if err != nil {
 		return err
 	}

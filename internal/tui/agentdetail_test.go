@@ -204,7 +204,7 @@ func TestNoPanelIsReadBeforeThePaneChoosesAmongEquals(t *testing.T) {
 	}
 	m = m.Said().Mirrored()
 	for _, read := range rt.ScreenReads {
-		if read.Panel != "2" {
+		if read != "2" {
 			t.Errorf("reads = %v, want the panel of the agent that spoke last alone", rt.ScreenReads)
 		}
 	}
@@ -354,21 +354,11 @@ func TestTheProjectPaneShowsTheEndOfTheScreenAndFollowsIt(t *testing.T) {
 	}
 }
 
-// The wheel over the project pane scrolls the mirror into the panel's
-// scrollback, as it does beside the agent list, and the facts above it stay.
+// The wheel over the project pane scrolls the mirror over the agent's screen, as
+// it does beside the agent list, and the facts above it stay.
 func TestTheWheelOverTheProjectPaneScrollsTheMirror(t *testing.T) {
-	screen := numbered("row", 80)
-	m, rt, _ := shownWorld(t, 140, 30, shownAgent{status: revier.StatusIdle, screen: strings.Join(screen[60:], "\n")})
-	rt.Screens["1"] = strings.Join(screen, "\n")
-	border := paneBorder(t, m)
-	next, cmd := m.Update(tea.MouseWheelMsg{X: border + 4, Y: 12, Button: tea.MouseWheelUp})
-	if cmd == nil {
-		t.Fatal("the wheel over the mirror asked for nothing, want a read of the scrollback")
-	}
-	m = run(next.(tui.Model), cmd)
-	if last := rt.ScreenReads[len(rt.ScreenReads)-1]; !last.Scrollback {
-		t.Errorf("last read = %+v, want the scrollback", last)
-	}
+	m, _, _ := shownWorld(t, 140, 30, shownAgent{status: revier.StatusIdle, screen: strings.Join(numbered("row", 80), "\n")})
+	m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelUp)
 	body := pane(m)
 	if strings.Contains(body, "row 79") || !strings.Contains(body, "row 76") {
 		t.Errorf("pane is not scrolled up by a notch:\n%s", body)
@@ -405,7 +395,7 @@ func TestTheWheelOverTheFactsBesideTheMirrorScrollsThePane(t *testing.T) {
 	for i := range agents {
 		agents[i] = shownAgent{status: revier.StatusWorking, screen: "at work"}
 	}
-	agents[0].status = revier.StatusIdle
+	agents[0] = shownAgent{status: revier.StatusIdle, screen: strings.Join(numbered("row", 60), "\n")}
 	m, _, _ := shownWorld(t, 300, 12, agents...)
 	border := paneBorder(t, m)
 
@@ -415,9 +405,9 @@ func TestTheWheelOverTheFactsBesideTheMirrorScrollsThePane(t *testing.T) {
 		t.Errorf("the wheel over the facts did not scroll the pane:\n%s", body)
 	}
 
-	_, cmd := m.Update(tea.MouseWheelMsg{X: border + 120, Y: 8, Button: tea.MouseWheelUp})
-	if cmd == nil {
-		t.Error("the wheel over the mirror asked for nothing, want a read of the scrollback")
+	m = wheel(m, border+120, tea.MouseWheelUp)
+	if body := pane(m); strings.Contains(body, "row 59") || !strings.Contains(body, "row 56") {
+		t.Errorf("the wheel over the mirror did not scroll it by a notch:\n%s", body)
 	}
 }
 
@@ -448,18 +438,6 @@ func TestAReadThatFailsKeepsTheScreenShown(t *testing.T) {
 	m = m.Mirrored()
 	if body := pane(m); !strings.Contains(body, "all tests pass") {
 		t.Errorf("pane = %q after a read that failed, want the screen it showed", body)
-	}
-}
-
-// A panel nothing here can read leaves the mirror a note, and the facts
-// stand.
-func TestAPanelTheProjectPaneCannotReadLeavesANote(t *testing.T) {
-	m, rt, _ := shownWorld(t, 140, 30, shownAgent{status: revier.StatusIdle, screen: "never shown again"})
-	rt.ScreenErr = core.ErrNoScreen
-	m = m.Mirrored()
-	body := pane(m)
-	if !strings.Contains(body, "cannot be read") || !strings.Contains(body, "agent-0 task") {
-		t.Errorf("pane = %q, want the facts and a note in the mirror's place", body)
 	}
 }
 
@@ -602,13 +580,4 @@ func TestTheFirstCompleteAnswerReplacesAForcedChoice(t *testing.T) {
 	if body := pane(m); !strings.Contains(body, "the newer screen") || strings.Contains(body, "the older screen") {
 		t.Errorf("pane = %q, want the agent that spoke last", body)
 	}
-}
-
-// numbered is n lines of an agent's screen, each the prefix and its number.
-func numbered(prefix string, n int) []string {
-	var out []string
-	for i := range n {
-		out = append(out, fmt.Sprintf("%s %02d", prefix, i))
-	}
-	return out
 }

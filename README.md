@@ -41,7 +41,7 @@ territory.
 **Open a project and its tools**
 
 - **Search and open a workspace.** Type to find a project, and Enter opens its
-  kitty workspace with its tabs, or raises it. See
+  workspace with its tabs, or raises it. See
   [Tabs](docs/user-guide/configuration.md#tabs).
 - **One key per tool.** Each tool, such as the editor, has its own key: a
   press opens or raises it, and a second press goes back to the workspace. See
@@ -83,9 +83,9 @@ territory.
 
 Early, but usable. Linux only.
 
-- **Terminals:** kitty, and hc as an experiment, shown in kitty, whose
-  agents outlive the kitty window, or with no display, as over ssh. Ghostty
-  works through hc.
+- **Terminals:** hc runs the agents, and kitty shows them. An agent outlives
+  its kitty window, and runs with no display too, as over ssh. Ghostty attaches
+  to hc.
 - **Desktop:** GNOME, for window targets, desktop keys and the top-bar button.
 - **Agents:** Claude Code 2.1.212 or newer reports its state. Any other
   agent that reports its state over OSC 7501, such as Codex, opencode or
@@ -99,6 +99,9 @@ the model, its boundaries and the reasons. The decisions behind it are in
 [docs/decisions/](docs/decisions/).
 
 ## Install
+
+revier needs [hc](docs/user-guide/integrations/hc.md#what-you-need), which runs
+your workspaces, and kitty, which shows them.
 
 With [mise](https://mise.jdx.dev), which reads the releases page and puts
 `revier` on your PATH:

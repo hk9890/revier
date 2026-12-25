@@ -15,8 +15,7 @@ import (
 // current and the window holding it is raised.
 //
 // The agent is named by its instance and its panel, as the survey saw it, and
-// not looked up again by panel id: a panel id is one process's, and two kitty
-// processes of one project can each hold a panel 1.
+// not looked up again: an address can name more than one.
 func (c *Core) GoAgent(ctx context.Context, project revier.ProjectName, a revier.AgentView) error {
 	start := time.Now()
 	err := c.FocusAgent(ctx, project, a)
@@ -29,10 +28,8 @@ func (c *Core) GoAgent(ctx context.Context, project revier.ProjectName, a revier
 // FocusAgent focuses the instance that holds the panel, makes the panel
 // current in it and raises that instance's window. The instance comes first:
 // a panel current in an instance is seen only in that instance's window, and
-// focusing the instance is what brings the window up. A runtime that
-// cannot focus a panel stops at the instance, which is as near the agent as it
-// can bring the user. An instance or a panel gone since it was reported is
-// ErrAgentGone.
+// focusing the instance is what brings the window up. With no view nothing is
+// focused. An instance or a panel gone since it was reported is ErrAgentGone.
 //
 // An agent that was reached is one EventGoAgent of the project, recorded here
 // and nowhere else, so every way to an agent records it; the state record has

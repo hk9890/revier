@@ -40,7 +40,7 @@ func TestAnIncompleteKeysInstallEndsWithStatusFourAndNoMoreWords(t *testing.T) {
 func TestAnExtraArgumentIsRefused(t *testing.T) {
 	// No host is probed: the scratch config names none, so nothing here can
 	// reach the desktop this runs on.
-	root := configRoot(t, "[hosts]\nruntime = [\"none\"]\nwindow = [\"none\"]\n", nil)
+	root := configRoot(t, "[hosts]\nview = [\"none\"]\nwindow = [\"none\"]\n", nil)
 	t.Setenv("REVIER_STATE_HOME", filepath.Join(root, "state"))
 	t.Chdir(t.TempDir())
 

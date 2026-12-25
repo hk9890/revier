@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -293,13 +294,13 @@ func kittyOnPath(t *testing.T, display bool) {
 	}
 }
 
-// attachingRuntime is a runtime that attaches with argv.
-type attachingRuntime struct {
-	*hosttest.FakeRuntime
-	argv []string
+// doctor runs `revier doctor` on a machine that has hc, with no core running. The
+// hc is never run.
+func doctor(t *testing.T, out io.Writer) error {
+	t.Helper()
+	testenv.Tool(t, "herdr-core", "exit 1")
+	return cmdDoctor(out, nil)
 }
-
-func (r attachingRuntime) AttachCommand(revier.TargetRef) ([]string, error) { return r.argv, nil }
 
 // listApp is the demo project, open with an agent at work on Dtop, and tm,
 // a closed project in task-manager whose repository is taskmgr.
@@ -445,4 +446,10 @@ func viewedDesktop(t *testing.T, status revier.Status) (*app, *hosttest.FakeRunt
 	view.Keys = map[revier.PanelID]revier.PanelID{"7": "2"}
 	a.core.View = view
 	return a, rt
+}
+
+// soundAt is the sound project at path, so two fixtures that are not meant to
+// name one directory do not draw the warning for it.
+func soundAt(path string) string {
+	return strings.Replace(sound, `path = "/tmp/sound"`, `path = "`+path+`"`, 1)
 }

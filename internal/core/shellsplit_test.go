@@ -75,20 +75,6 @@ func TestAShellSplitOutsideAWorkspaceFails(t *testing.T) {
 	}
 }
 
-// plainRuntime is a runtime that adds no panel to an open tab, as kitty,
-// whose own split is one.
-type plainRuntime struct{ revier.Runtime }
-
-func TestAShellSplitOnARuntimeWithoutOneFails(t *testing.T) {
-	demo := placeProject(t, "demo")
-	c, rt, _ := splitDesktop(t, demo, demo.Path)
-	c.Runtime = plainRuntime{rt}
-	_, err := c.PlaceTab(t.Context(), []core.Project{demo}, core.TabRequest{Kind: revier.PanelShell, Panel: "w1", Split: true})
-	if !errors.Is(err, core.ErrNoSplit) || len(rt.Tabs) != 0 {
-		t.Errorf("err = %v, tabs %+v; want ErrNoSplit and no tab in its place", err, rt.Tabs)
-	}
-}
-
 // The close of a panel ends that panel alone, a working agent too, also in a
 // tab agent new opened, where the agent's own close takes the tab.
 func TestAPanelCloseEndsThePanelAlone(t *testing.T) {

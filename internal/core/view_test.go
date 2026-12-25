@@ -106,7 +106,7 @@ func TestWithNoViewATabOpensAndIsNotFocused(t *testing.T) {
 // not raised through the window host, whatever the runtime itself says.
 func TestOSWindowsIsTheViewsClaim(t *testing.T) {
 	rt, wm, _, _ := osWindowHosts()
-	view := hosttest.NewRuntime("kitty")
+	view := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: view, Window: wm}
 
 	if _, err := press(t.Context(), c, prepared(t, project()), "home"); err != nil {

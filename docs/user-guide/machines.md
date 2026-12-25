@@ -8,7 +8,7 @@ shut the laptop ends no agent.
 ## What you need
 
 - On both machines: revier, of a version that speaks to the other one.
-- On the other machine: [hc](integrations/hc.md) as the runtime, and
+- On the other machine: [hc](integrations/hc.md), and
   `loginctl enable-linger`, so that its programs go on when you log out.
 - On this machine: kitty.
 - An ssh key: `ssh <machine>` must work without a question. revier cannot type

@@ -23,8 +23,8 @@ usage:
 
 close ends the program in the panel, an agent too, and leaves the rest of its
 tab. It asks nothing, also while an agent works, saves no session and prints
-nothing. It is what a kitty key for one window runs under hc, where kitty's own
-close of a window ends no program. A panel that no project's open workspace
+nothing. It is what a kitty key for one window runs, as kitty's own close of a
+window ends no program. A panel that no project's open workspace
 holds closes nothing, and the command fails.
 `
 

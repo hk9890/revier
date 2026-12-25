@@ -75,7 +75,10 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 		scope = core.ShutdownTargets
 	}
 
-	report := a.core.Survey(ctx, a.projects)
+	report, err := a.surveyRuntime(ctx, a.projects)
+	if err != nil {
+		return err
+	}
 	plan := a.core.ShutdownPlan(report, only, scope)
 	if len(plan) == 0 {
 		_, _ = fmt.Fprintln(a.out, "nothing to close")
@@ -223,8 +226,6 @@ func printClosePlan(out io.Writer, plan []core.CloseStep) error {
 	for _, s := range plan {
 		note := "close"
 		switch {
-		case s.Action == core.CloseUnsupported:
-			note = "leave open: its host cannot close it"
 		case s.Busy():
 			note = "close, " + busyNote(s.BusyAgents())
 		// A step that ends one agent's panel is named by that agent.

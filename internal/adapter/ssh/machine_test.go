@@ -83,9 +83,9 @@ func TestOnlySshsOwnStatusIsNoEndOfTheCommand(t *testing.T) {
 func TestARefusalIsTheMachinesOwnReason(t *testing.T) {
 	r := ssh.New("buildbox")
 	for stderr, want := range map[string]string{
-		"welcome\nrevier: warning: 1 file with problems\nrevier: its runtime is kitty": "buildbox: its runtime is kitty",
-		"revier: unknown command \"_there\"; revier help lists the commands":           "update revier on buildbox",
-		"zsh:1: command not found: revier":                                             "no revier on the PATH",
+		"welcome\nrevier: warning: 1 file with problems\nrevier: its programs end when you log out there": "buildbox: its programs end when you log out there",
+		"revier: unknown command \"_there\"; revier help lists the commands":                              "update revier on buildbox",
+		"zsh:1: command not found: revier":                                                                "no revier on the PATH",
 	} {
 		if got := r.Refusal(stderr, exitStatus(1)); got == nil || !strings.Contains(got.Error(), want) {
 			t.Errorf("Refusal(%q) = %v, want %q", stderr, got, want)

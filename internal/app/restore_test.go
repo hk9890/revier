@@ -24,17 +24,24 @@ func demoRestore(c *core.Core, projects []core.Project) app.RestoreRequest {
 	}
 }
 
-// A restore ends the shutdown on record as it starts, before the walk its
-// caller runs later has begun.
-func TestAStartedRestoreHasEndedTheShutdownBeforeItsWalk(t *testing.T) {
+// Where the runtime cannot be used, a restore stops with that one error before
+// it surveys, and leaves the shutdown on record for the next start to offer.
+func TestARestoreWithNoUsableRuntimeStopsAndKeepsTheShutdown(t *testing.T) {
 	c, rt, _, projects := desktop(t)
+	rt.ProbeErr = errors.New("hc is not installed")
+	req := demoRestore(c, projects)
+	req.Planned = func([]core.RestoreStep) { t.Error("the restore made a plan") }
 	listed := rt.InstancesCalls
-	app.StartRestore(demoRestore(c, projects))
-	if shutDownOnRecord(c) {
-		t.Error("the shutdown is still on record once the restore started")
+
+	res := app.Restore(t.Context(), req)
+	if !errors.Is(res.Err, rt.ProbeErr) || len(res.Restored) != 0 || res.Back != nil {
+		t.Errorf("result = %+v, want the runtime's error alone", res)
 	}
 	if rt.InstancesCalls != listed {
-		t.Error("the restore surveyed before its walk ran")
+		t.Error("the restore surveyed a runtime it cannot use")
+	}
+	if !shutDownOnRecord(c) {
+		t.Error("the restore that started nothing ended the shutdown on record")
 	}
 }
 
@@ -72,7 +79,7 @@ func TestARestoreEndsTheShutdownThenSurveysPlansAndOpens(t *testing.T) {
 	}
 	rt.OnOpen = func(revier.Realization) { step("launch") }
 
-	res := app.StartRestore(req)(t.Context())
+	res := app.Restore(t.Context(), req)
 	if len(did) != 3 || did[0] != "survey" || did[1] != "plan" || did[2] != "launch" {
 		t.Errorf("did %v, want the survey, the plan and the launch", did)
 	}
@@ -85,7 +92,7 @@ func TestARestoreEndsTheShutdownThenSurveysPlansAndOpens(t *testing.T) {
 // record all the same.
 func TestARestoreThatOpensNothingEndsTheShutdown(t *testing.T) {
 	c, rt, _, projects := desktop(t)
-	app.StartRestore(demoRestore(c, projects))(t.Context())
+	app.Restore(t.Context(), demoRestore(c, projects))
 	if len(rt.Opened) != 0 {
 		t.Errorf("opened %v, want nothing", rt.Opened)
 	}
@@ -107,7 +114,7 @@ func TestARestorePlansFromTheSurveyItIsGiven(t *testing.T) {
 			t.Errorf("the runtime was listed %d times before the plan, want none", rt.InstancesCalls-listed)
 		}
 	}
-	app.StartRestore(req)(t.Context())
+	app.Restore(t.Context(), req)
 	if !planned {
 		t.Error("the restore made no plan")
 	}
@@ -124,7 +131,7 @@ func TestARestoreCancelledDuringItsSurveyHasEndedTheShutdown(t *testing.T) {
 	defer cancel()
 	rt.OnInstances = cancel
 
-	res := app.StartRestore(demoRestore(c, projects))(ctx)
+	res := app.Restore(ctx, demoRestore(c, projects))
 	if len(res.Restored) != 0 || res.NotReached != 2 || !errors.Is(res.Back, core.ErrHomeCancelled) {
 		t.Errorf("result = %+v, want two steps not reached and no return home", res)
 	}

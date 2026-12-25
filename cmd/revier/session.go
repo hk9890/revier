@@ -79,7 +79,10 @@ func cmdSessionSave(ctx context.Context, a *app, args []string) error {
 	if len(pos) > 0 {
 		return errors.New("usage: revier session save [--name <label>]")
 	}
-	report := a.core.Survey(ctx, a.projects)
+	report, err := a.surveyRuntime(ctx, a.projects)
+	if err != nil {
+		return err
+	}
 	stored, path, gaps, err := usecase.SaveSession(ctx, a.core, a.stateRoot, report, *name, time.Now())
 	if errors.Is(err, usecase.ErrNothingOpen) {
 		_, _ = fmt.Fprintln(a.out, err)
@@ -144,7 +147,10 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 			return err
 		}
 	} else {
-		report := a.core.Survey(ctx, a.projects)
+		report, err := a.surveyRuntime(ctx, a.projects)
+		if err != nil {
+			return err
+		}
 		found = &report
 	}
 	// After an end with no shutdown, what a surface last saw is saved first,
@@ -176,7 +182,10 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 
 	if *dry {
 		if found == nil {
-			report := a.core.Survey(ctx, a.projects)
+			report, err := a.surveyRuntime(ctx, a.projects)
+			if err != nil {
+				return err
+			}
 			found = &report
 		}
 		// A dry run logs "session restore" with dry_run true, and each step and
@@ -200,7 +209,7 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	// Each target is named before it opens, so a launch that hangs is the
 	// line left on the screen, and what came of it follows on that line.
 	pw, tw := 0, 0
-	walk := usecase.StartRestore(usecase.RestoreRequest{
+	res := usecase.Restore(walking, usecase.RestoreRequest{
 		Core: a.core, Session: s, Projects: a.projects, Report: found, SurveyWait: commandWait,
 		Planned: func(plan []core.RestoreStep) {
 			for _, step := range plan {
@@ -217,7 +226,9 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 			}
 		},
 	})
-	res := walk(walking)
+	if res.Err != nil {
+		return res.Err
+	}
 	if res.Back != nil {
 		_, _ = fmt.Fprintln(a.out, res.Back)
 	}
@@ -320,7 +331,11 @@ func plainRestore(ctx context.Context, a *app) (session.Session, bool, error) {
 	if err != nil {
 		return session.Session{}, false, err
 	}
-	s, pending, err := usecase.Opens(a.core, a.stateRoot, a.core.Survey(ctx, a.projects))
+	report, err := a.surveyRuntime(ctx, a.projects)
+	if err != nil {
+		return session.Session{}, false, err
+	}
+	s, pending, err := usecase.Opens(a.core, a.stateRoot, report)
 	if errors.Is(err, session.ErrNoSession) {
 		return session.Session{}, false, nil
 	}

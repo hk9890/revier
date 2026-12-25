@@ -77,9 +77,8 @@ type Panel struct {
 	PID     int               `json:"pid,omitempty"`
 	Command []string          `json:"command,omitempty"`
 
-	// Tab is the tab of the instance that holds the panel: a kitty tab id, an
-	// hc tab's token. It is empty on a runtime that has no
-	// tabs.
+	// Tab is the tab of the instance that holds the panel: the token hc's
+	// panels of one tab share. It is empty on a runtime that has no tabs.
 	Tab string `json:"tab,omitempty"`
 
 	// Dir is the panel's working directory, as the runtime reports it, and
@@ -526,22 +525,15 @@ type Steerable interface {
 }
 
 // Composer is an optional capability of an AgentProbe, detected by type
-// assertion. A probe that implements it finds, at the end of what a panel
-// holds as Runtime.ReadPanel gives it with the scrollback, text the user typed into the harness's input
-// and has not sent. A prompt to such an agent is refused: typed after that
-// text, both would go out as one message. It also tells when the text of a
-// prompt stands in the input, so that the Enter follows it and is not read as a
-// part of it. An agent whose probe is no Composer is prompted without the check,
-// and its Enter follows after a fixed pause.
+// assertion. A probe that implements it tells, from a panel's screen as
+// Runtime.ReadPanel gives it, when the text of a prompt stands in the harness's
+// input, so that the Enter follows it and is not read as a part of it. An agent
+// whose probe is no Composer gets its Enter after a fixed pause.
 type Composer interface {
-	// HoldsDraft reports whether the input holds unsent text. It is false
-	// where the screen does not tell: no input is on it, or it has no
-	// colours, so a hint the harness draws in the input reads as typed text.
-	HoldsDraft(screen string) bool
-
 	// Shows reports how the input shows text, one line that was just typed into
-	// it, and what the input holds, by which two reads of it compare. It needs
-	// no colours, but for TextMixed.
+	// it, and what the input holds, by which two reads of it compare. Text
+	// behind it counts as none: a hint the harness draws there reads as typed
+	// text.
 	Shows(screen, text string) (TextShown, string)
 }
 
@@ -551,12 +543,9 @@ type TextShown uint8
 const (
 	// TextUnseen is an input that does not show the text, or not all of it.
 	TextUnseen TextShown = iota
-	// TextShownWhole is an input that shows the text to its end and nothing
-	// behind it.
+	// TextShownWhole is an input that shows the text to its end.
 	TextShownWhole
 	// TextHidden is an input that holds something and does not show whether it
 	// is all of the text: a mark stands in its place, or the screen ends.
 	TextHidden
-	// TextMixed is an input with other text behind the typed one.
-	TextMixed
 )

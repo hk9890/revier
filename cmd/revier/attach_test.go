@@ -16,7 +16,7 @@ import (
 // `revier attach` records the window the user is looking at and the terminal
 // inside it, so the survey has panels to probe for the agent in it.
 func TestAttachRecordsTheTerminalInTheWindow(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	term := rt.AddInstance(revier.Instance{Title: "scratch", Class: "kitty", PID: 4242})
 	wm := hosttest.New("gnome")
@@ -45,7 +45,7 @@ func TestAttachRecordsTheTerminalInTheWindow(t *testing.T) {
 // unnamed terminals of one process cannot be told apart, and attaching the
 // wrong one is worse than attaching none.
 func TestAttachRecordsAnAmbiguousWindowAlone(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	for range 2 {
 		rt.AddInstance(revier.Instance{Title: "scratch", Class: "kitty", PID: 4242})

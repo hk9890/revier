@@ -6,7 +6,6 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"slices"
 	"syscall"
 	"time"
 
@@ -46,10 +45,7 @@ func cmdTUI(ctx context.Context, a *app) error {
 	m := tui.New(a.core.WithLedger(ledger.File{Root: a.stateRoot, Cmd: invoked}), a.projects, a.stateRoot, a.cfgRoot, a.cfg, time.Second, th, start).
 		WithAssistant(a.assistant).
 		WithLife(life).
-		WithHungEnd(procgroup.KillAll).
-		WithRuntimes(slices.Concat(defaultRuntimeOrder, optInRuntimes, []string{hostNone}), func(ctx context.Context, want []string) (revier.Runtime, revier.View, error) {
-			return selectTerminal(ctx, a.cfg, want)
-		})
+		WithHungEnd(procgroup.KillAll)
 	if relayed != nil {
 		return surfaceThere(m, relayed)
 	}

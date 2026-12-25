@@ -38,8 +38,8 @@ const (
 	launchSuffix  = " sh @active-kitty-window-id"
 	scriptPanel   = ` --panel "$1"`
 	// whenFocusOn and viewWindow are the condition of a binding that holds
-	// only in the view's windows: every window the view opens over another
-	// runtime carries viewPanelVar, and no other window does.
+	// only in the view's windows: every window the view opens carries
+	// viewPanelVar, and no other window does.
 	whenFocusOn = "--when-focus-on"
 	viewWindow  = "var:" + viewPanelVar
 )

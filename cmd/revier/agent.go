@@ -43,8 +43,7 @@ usage:
              is the id of the conversation the agent holds, empty when its
              harness does not name it
   --screen   print what the agent's panel shows, not what the agent said
-  --lines    with --screen, the last <n> lines of the panel and its
-             scrollback
+  --lines    with --screen, the last <n> lines of it
   <name>     one of the project's named agents, the [[agent]] tables of its
              configuration; without it, the project's default agent
   <key>      esc, enter, tab, shift+tab, space, backspace, up, down, left,
@@ -104,14 +103,12 @@ waits for that turn. Claude Code reports a turn that started a background
 task working until the task ends, so such a wait needs a --timeout. An
 agent still at rest after the text was delivered, and that said nothing
 new, gets a warning and exit status 7: the text is in the panel, so check
-the panel before you prompt again. Where the composer of Claude Code holds
-text the user has not sent, prompt types nothing and exits with status 8,
-since both would go out as one
-message. It refuses a panel that is not an agent's, an agent blocked on an
-answer, where the Enter would pick an option in its dialog, and an agent
-whose state is unknown, since it may be showing such a dialog: send-keys
-reaches an agent in either state. It refuses an empty or blank prompt too,
-which starts no turn.
+the panel before you prompt again. Text the user typed in the agent's input
+and has not sent goes out together with the prompt. It refuses a panel that
+is not an agent's, an agent blocked on an answer, where the Enter would pick
+an option in its dialog, and an agent whose state is unknown, since it may be
+showing such a dialog: send-keys reaches an agent in either state. It refuses
+an empty or blank prompt too, which starts no turn.
 
 read prints the last thing the agent said, where its harness keeps a
 conversation revier can read: Claude Code's does. --screen prints the text
@@ -313,7 +310,7 @@ func agentPrompt(out io.Writer, args []string, open func(context.Context, io.Wri
 func cmdAgentRead(out io.Writer, args []string) error {
 	fs := flag.NewFlagSet("agent read", flag.ContinueOnError)
 	screen := fs.Bool("screen", false, "what the agent's panel shows")
-	lines := fs.Int("lines", 0, "with --screen, the last lines of the panel and its scrollback")
+	lines := fs.Int("lines", 0, "with --screen, the last lines of it")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
@@ -344,7 +341,7 @@ func cmdAgentRead(out io.Writer, args []string) error {
 		_, _ = fmt.Fprintln(out, strings.TrimRight(plain.Text(said.Message), "\n"))
 		return nil
 	}
-	text, err := a.core.Screen(ctx, revier.AgentView{Ref: ag.Ref, Panel: ag.Panel.ID}, *lines > 0)
+	text, err := a.core.Runtime.ReadPanel(ctx, ag.Ref, ag.Panel.ID)
 	if err != nil {
 		return fmt.Errorf("%s: %w", pos[0], err)
 	}

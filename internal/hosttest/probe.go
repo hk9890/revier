@@ -203,25 +203,17 @@ func (p SessionProbe) Inspect(ctx context.Context, panel revier.Panel) (revier.A
 func (p SessionProbe) ReadsPromptWhileWorking() bool { return p.Steer }
 
 // ComposerProbe is TitleProbe whose harness draws an input: the last line of
-// the screen that starts with "❯", and the text after it is a draft
-// (revier.Composer).
+// the screen that starts with "❯" (revier.Composer).
 type ComposerProbe struct{ TitleProbe }
 
-func (p ComposerProbe) HoldsDraft(screen string) bool {
-	_, input, _ := strings.Cut(screen[strings.LastIndex("\n"+screen, "\n❯"):], "❯")
-	return strings.TrimSpace(input) != ""
-}
-
-// Shows compares the draft with text: the same, text with more behind it, or
+// Shows compares the input with text: text and what stands behind it, or
 // "[paste]", which hides it.
 func (p ComposerProbe) Shows(screen, text string) (revier.TextShown, string) {
 	_, input, _ := strings.Cut(screen[strings.LastIndex("\n"+screen, "\n❯"):], "❯")
 	input = strings.TrimSpace(input)
 	switch {
-	case input == text:
-		return revier.TextShownWhole, input
 	case strings.HasPrefix(input, text):
-		return revier.TextMixed, input
+		return revier.TextShownWhole, input
 	case strings.HasPrefix(input, "[paste]"):
 		return revier.TextHidden, input
 	}

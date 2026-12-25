@@ -1,9 +1,8 @@
 # Ghostty
 
-revier has no Ghostty host: it cannot open a workspace as a Ghostty window or
-see into one. Run your workspaces in hc instead, with no view, and put a
-Ghostty window on one with `revier open --attach`. revier sees every agent
-through hc.
+revier cannot open a workspace as a Ghostty window. Your workspaces run in hc,
+so leave out the view, and put a Ghostty window on one with
+`revier open --attach`. revier sees every agent through hc.
 
 ## What you need
 
@@ -15,14 +14,12 @@ through hc.
 
 ## Set it up
 
-1. Name hc as the runtime host, and no view, in
-   `~/.config/revier/config.toml`
+1. Name no view in `~/.config/revier/config.toml`
    (see [`[hosts]`](../configuration.md#hosts)):
 
    ```toml
    [hosts]
-   runtime = ["hc"]
-   view    = ["none"]
+   view = ["none"]
    ```
 
 2. In a Ghostty window, run `revier open demo --attach`. The window now shows

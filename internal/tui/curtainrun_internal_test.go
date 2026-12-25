@@ -57,18 +57,21 @@ func TestARestoreStepIsDoneOnceItsTargetIsUp(t *testing.T) {
 }
 
 // A restore with a window that did not come up is no success: its summary
-// stays, as that of a shutdown with a step still open does.
-func TestARestoreWithAWindowNotUpEndsWithProblems(t *testing.T) {
+// stays, as that of a shutdown with a step still open does. One that started
+// nothing says why.
+func TestARestoresEndSaysWhatItCameTo(t *testing.T) {
 	up := core.RestoreResult{Ref: revier.TargetRef{Host: "wm", ID: "1"}}
 	for _, tc := range []struct {
 		name     string
 		restored core.Restored
+		err      error
 		want     curtain.End
 	}{
-		{"all up", core.Restored{up}, curtain.End{OK: true, Title: "Restore done", Summary: "1 opened"}},
-		{"one not up", core.Restored{up, {}}, curtain.End{Title: "Restore finished with problems", Summary: "1 opened · 1 not up yet"}},
+		{"all up", core.Restored{up}, nil, curtain.End{OK: true, Title: "Restore done", Summary: "1 opened"}},
+		{"one not up", core.Restored{up, {}}, nil, curtain.End{Title: "Restore finished with problems", Summary: "1 opened · 1 not up yet"}},
+		{"no usable runtime", nil, errors.New("hc is not installed"), curtain.End{Title: "Restore failed", Summary: "hc is not installed"}},
 	} {
-		if got := restoreEnd(restoredMsg{restored: tc.restored}, false); got != tc.want {
+		if got := restoreEnd(restoredMsg{restored: tc.restored, err: tc.err}, false); got != tc.want {
 			t.Errorf("%s: end = %+v, want %+v", tc.name, got, tc.want)
 		}
 	}

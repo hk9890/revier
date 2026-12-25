@@ -81,10 +81,10 @@ type Fake struct {
 	// Sent records every text a FakeRuntime was asked to type, in order.
 	Sent []Sent
 	// Screens is what a FakeRuntime's ReadPanel answers, by panel, and
-	// ScreenErr makes it fail. ScreenReads records every call, in order.
+	// ScreenErr makes it fail. ScreenReads records the panel of every call, in order.
 	Screens     map[revier.PanelID]string
 	ScreenErr   error
-	ScreenReads []ScreenRead
+	ScreenReads []revier.PanelID
 	// Tabs records every tab a FakeRuntime was asked to open, Splits every
 	// split, and PanelFocuses every panel it was asked to focus, in order.
 	Tabs         []Tab
@@ -93,7 +93,9 @@ type Fake struct {
 	// OpenTabErr makes OpenTab and SplitPanel fail, for a tab or a split that
 	// does not open in an instance that did.
 	OpenTabErr error
-	current    map[string]revier.PanelID
+	// Attach is what a FakeRuntime's AttachCommand answers.
+	Attach  []string
+	current map[string]revier.PanelID
 	// OnSend runs after each SendText, so a test can make the agent react to
 	// its prompt the way a real one does.
 	OnSend func(panel revier.PanelID, text string)
@@ -103,11 +105,10 @@ type Fake struct {
 	// that fails types nothing: it is not in Sent and OnSend does not run.
 	SendErr        error
 	SendsBeforeErr int
-	// FocusPanelErr makes FocusPanel fail and FocusedPanelErr makes
-	// FocusedPanel fail, for a runtime that goes away between opening a tab
-	// and showing it. A FocusPanel that fails is still in PanelFocuses.
-	FocusPanelErr   error
-	FocusedPanelErr error
+	// FocusPanelErr makes FocusPanel fail, for a view that goes away between
+	// opening a tab and showing it. A FocusPanel that fails is still in
+	// PanelFocuses.
+	FocusPanelErr error
 
 	// Closed records every ref passed to Close and ClosedPanels every panel
 	// passed to ClosePanel, in order. CloseErr makes both fail. Refuses holds
@@ -147,7 +148,8 @@ func New(name string) *Fake {
 }
 
 // NewRuntime returns a fake that satisfies revier.Runtime and revier.View: a
-// test gives it to the core as both, as kitty is both, or as one of them.
+// test gives it to the core as both, where it says nothing of the two apart, or
+// as one of them.
 func NewRuntime(name string) *FakeRuntime { return &FakeRuntime{Fake: New(name)} }
 
 // FakeRuntime is a Fake that also reports a view's capabilities.
@@ -158,6 +160,9 @@ func (f *FakeRuntime) Capabilities() revier.Capabilities { return f.caps }
 // SetCapabilities changes what the view reports, for tests of a view whose
 // instances are OS windows.
 func (f *FakeRuntime) SetCapabilities(c revier.Capabilities) { f.caps = c }
+
+// AttachCommand answers Attach.
+func (f *FakeRuntime) AttachCommand(revier.TargetRef) ([]string, error) { return f.Attach, nil }
 
 // Sent is one SendText call.
 type Sent struct {
@@ -182,19 +187,17 @@ func (f *FakeRuntime) SendText(_ context.Context, ref revier.TargetRef, panel re
 	return nil
 }
 
-// ReadPanel reports Screens for the panel, or ScreenErr. The scrollback asked
-// for is recorded in ScreenReads, so a test can tell a read of the screen
-// from one of all of it.
-func (f *FakeRuntime) ReadPanel(_ context.Context, _ revier.TargetRef, panel revier.PanelID, scrollback bool) (string, error) {
+// ReadPanel reports Screens for the panel, or ScreenErr.
+func (f *FakeRuntime) ReadPanel(_ context.Context, _ revier.TargetRef, panel revier.PanelID) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.ScreenReads = append(f.ScreenReads, ScreenRead{Panel: panel, Scrollback: scrollback})
+	f.ScreenReads = append(f.ScreenReads, panel)
 	return f.Screens[panel], f.ScreenErr
 }
 
-// Show makes ReadPanel answer screen for the panel from now on, as a program
+// Draw makes ReadPanel answer screen for the panel from now on, as a program
 // that draws what was typed does.
-func (f *FakeRuntime) Show(panel revier.PanelID, screen string) {
+func (f *FakeRuntime) Draw(panel revier.PanelID, screen string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.Screens == nil {
@@ -203,10 +206,24 @@ func (f *FakeRuntime) Show(panel revier.PanelID, screen string) {
 	f.Screens[panel] = screen
 }
 
-// ScreenRead is one ReadPanel call.
-type ScreenRead struct {
-	Panel      revier.PanelID
-	Scrollback bool
+// Show opens nothing: as a view, a FakeRuntime shows every instance already. A
+// test of a window that opens gives the core a FakeView.
+func (f *FakeRuntime) Show(context.Context, revier.Instance, bool) (bool, error) { return false, nil }
+
+// LastFocused recalls no panel.
+func (f *FakeRuntime) LastFocused(context.Context, revier.TargetRef) []revier.PanelID { return nil }
+
+// LastFocusedInstance cannot tell.
+func (f *FakeRuntime) LastFocusedInstance(context.Context) (revier.TargetRef, error) {
+	return revier.TargetRef{}, nil
+}
+
+// KeptRecords says of no record whether it was seen.
+func (f *FakeRuntime) KeptRecords(context.Context) ([]revier.KeptRecords, error) { return nil, nil }
+
+// HidePanels hides nothing.
+func (f *FakeRuntime) HidePanels(context.Context, revier.TargetRef, []revier.PanelID) error {
+	return nil
 }
 
 // Tab is one OpenTab call.
@@ -380,14 +397,10 @@ func (f *Fake) tabOf(ref revier.TargetRef, panel revier.PanelID) string {
 func (f *FakeRuntime) FocusedPanel(_ context.Context, ref revier.TargetRef) (revier.PanelID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.FocusedPanelErr != nil {
-		return "", f.FocusedPanelErr
-	}
 	return f.current[ref.ID], nil
 }
 
-// Close removes the instance and records the call. Fake implements
-// revier.Closer; CloseErr makes it fail, and Refuses keeps the instance listed
+// Close removes the instance and records the call. CloseErr makes it fail, and Refuses keeps the instance listed
 // as an application that asks about unsaved work does.
 func (f *Fake) Close(_ context.Context, ref revier.TargetRef) error {
 	f.mu.Lock()

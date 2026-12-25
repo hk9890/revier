@@ -8,6 +8,43 @@ Each section is also the text of its release on the
 
 ## Unreleased
 
+- **Action required: hc runs every workspace now, and kitty only shows them.
+  Install hc 0.1.23 as `herdr-core` on your PATH
+  (https://github.com/herdrdev/herdr-core).** Without it no workspace opens:
+  each command that needs one says what is missing, `revier doctor` says it too,
+  and the TUI still opens. Your agents now keep running when you close kitty,
+  or when it crashes.
+- **Action required: quit the popup with ctrl+c before the update, and open it
+  again after it.** A popup left open runs the old release, and a restore from
+  it opens your workspaces in kitty.
+- **Action required where your workspaces run in kitty: move them before the
+  update.** With the old release, run `revier session save`, then
+  `revier shutdown`, and quit the popup. Update revier, install hc, and run
+  `revier session restore`. This revier does not see a workspace that still runs
+  in kitty, and its window has the title of the new one, so close such a window
+  by hand.
+- **`runtime` under `[hosts]` does nothing any more.** revier reads a
+  `config.toml` that has the line, whatever it names, and `revier doctor` says
+  to delete it. The config screen (alt+c) offers no runtime.
+- **Action required where you used to work in kitty alone: the close button of a
+  workspace's window ends no program, and a split that kitty opens itself is no
+  part of the workspace.** ctrl+shift+q ends a tab with its programs, and the hc
+  page of the user guide has two keys to split and to close one panel. The same
+  page lists what hc does not do.
+- **Action required where a script reads it: `revier agent prompt` no longer
+  exits with status 8.** Text you typed in an agent and did not send goes out
+  together with the prompt, as it did with hc before. The same holds for the
+  message of `revier pause`, which no longer passes over such an agent.
+- **The pane shows an agent's screen as plain text, and the wheel scrolls over
+  the screen alone.** This is what it did with hc before. `revier agent read
+  --screen --lines` prints lines of the screen, not of the scrollback.
+- **`revier session save`, `revier shutdown` and `revier pause` fail when hc
+  does not answer.** They said that nothing is open. A plain
+  `revier session restore`, and `revier session list` after revier ended with no
+  shutdown, fail too: they cannot tell which session to open. A restore in the TUI stops with the
+  reason too, and the next start offers the session again.
+- **After a restore, a TUI in a terminal window of your own no longer comes to
+  the front.** The popup still does.
 - **Action required: links are gone. Delete each project file with a `[remote]`
   table, and work on the other machine with alt+r or
   `revier --on <machine>`.** Such a file stays in the list, marked as one that

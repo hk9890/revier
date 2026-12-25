@@ -528,8 +528,7 @@ var ErrNoPopupSocket = errors.New("no socket to the popup")
 // switchPopup tells the popup to switch its list when it is the focused
 // window, and reports whether it did. focused is the window host's focused
 // window, zero for none, and windows its listing: the popup is found by its
-// class alone, so no runtime is asked and the switch works under every
-// runtime. A switch the popup does not take leaves the press what it was before
+// class alone, so no runtime is asked. A switch the popup does not take leaves the press what it was before
 // the surface had a second list: the popup, raised.
 func (c *Core) switchPopup(ctx context.Context, windows []revier.Instance, focused revier.TargetRef) bool {
 	if focused.IsZero() {
@@ -562,7 +561,7 @@ func (c *Core) switchPopup(ctx context.Context, windows []revier.Instance, focus
 // view opened that the host never lists writes the Warn of placeShown, then
 // the line at Info: nothing is raised.
 func (c *Core) RaiseSelf(ctx context.Context) error {
-	if c.Self == nil || c.Runtime == nil {
+	if c.Self == nil {
 		return nil
 	}
 	start := time.Now()
@@ -587,8 +586,7 @@ func (c *Core) RaiseSelf(ctx context.Context) error {
 // RaiseSelf does for any other surface, and over the window a go brought up
 // after the user raised the popup again with its key. The popup is found by its class
 // through the window host, as the press that raises it is: no runtime is
-// asked, so it is raised under every runtime. It is
-// ErrNoPopupHost with no window host.
+// asked. It is ErrNoPopupHost with no window host.
 func (c *Core) RaisePopup(ctx context.Context) error {
 	if host, ok := c.View.(revier.PopupHost); ok {
 		return host.RaisePopup(ctx)

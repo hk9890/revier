@@ -301,9 +301,9 @@ func TestAnUnknownFlagIsNotPrintedByTheParser(t *testing.T) {
 }
 
 // A doctor that found problems exits 1 and says nothing more, and its
-// command line in the log is its outcome: at Info, with how many files.
+// command line in the log is its outcome: at Info, with how many problems.
 func TestADoctorThatFoundProblemsIsLoggedAsItsOutcome(t *testing.T) {
-	found := problemsFound{files: 2}
+	found := problemsFound{count: 2}
 	if status, say := outcome(found); status != 1 || say {
 		t.Errorf("outcome = %d, %v; want 1, silent", status, say)
 	}
@@ -356,11 +356,11 @@ func TestACommandBetweenMachinesThatEndedAsMeantIsNoFailureInTheLog(t *testing.T
 // A help request is answered before any host is probed: `revier popup
 // --help` opens no window, and no command asks hc anything. The probe of hc
 // connects to its core's socket, which here is one the test listens on and
-// closes each connection of; the status run at the end proves it would have
+// closes each connection of; the list at the end proves it would have
 // seen a probe.
 func TestAHelpRequestProbesNoHost(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(config.File(root), []byte("[hosts]\nruntime = [\"hc\"]\nview = [\"none\"]\nwindow = [\"none\"]\n"), 0o644); err != nil {
+	if err := os.WriteFile(config.File(root), []byte("[hosts]\nview = [\"none\"]\nwindow = [\"none\"]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("REVIER_CONFIG_HOME", root)
@@ -381,9 +381,9 @@ func TestAHelpRequestProbesNoHost(t *testing.T) {
 	if probed.Load() != 0 {
 		t.Fatal("a help request asked hc")
 	}
-	_ = run(io.Discard, []string{"status"})
+	_ = run(io.Discard, []string{"list"})
 	if probed.Load() == 0 {
-		t.Error("revier status asked no hc, so this test proves nothing")
+		t.Error("revier list asked no hc, so this test proves nothing")
 	}
 }
 

@@ -25,15 +25,9 @@ func prepared(t *testing.T, p revier.Project) core.Project {
 	return core.PrepareProject(p)
 }
 
-// bareRuntime is a runtime with no optional capability, bareView a
-// view with none, and bareWindow a window host with none: the port interface
-// alone is embedded, so the fake's optional methods are not promoted. A test
-// that needs a host without one capability - no Closer, no PanelFocuser, no
-// WindowPlacer - wraps the fake in one of these.
-type bareRuntime struct{ revier.Runtime }
-
-type bareView struct{ revier.View }
-
+// bareWindow is a window host with no optional capability, such as
+// WindowPlacer: the port interface alone is embedded, so the fake's optional
+// methods are not promoted.
 type bareWindow struct{ revier.WindowController }
 
 // otherProject is a second project, whose home workspace is "session:other".
@@ -82,17 +76,15 @@ func project() revier.Project {
 	}
 }
 
-// osWindowHosts builds a runtime, its own view reporting OSWindows, and a
+// osWindowHosts builds a runtime, a view that reports OSWindows, and a
 // window host that sees the same two windows, and returns the window host's
 // refs for them.
 func osWindowHosts() (*hosttest.FakeRuntime, *hosttest.Fake, revier.TargetRef, revier.TargetRef) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	wm := hosttest.New("wm")
 	rt.Add("session:revier", "kitty")
 	rt.Add("diff:revier", "kitty")
-	// The window host reports the pid the runtime reports (hosttest assigns
-	// 1000+id), because every OS window of one kitty process shares it.
 	homeWm := wm.AddInstance(revier.Instance{Title: "session:revier", Class: "kitty", PID: 1001})
 	diffWm := wm.AddInstance(revier.Instance{Title: "diff:revier", Class: "kitty", PID: 1002})
 	wm.AddInstance(revier.Instance{Title: "Some Editor", Class: "code", PID: 4242})
@@ -362,11 +354,11 @@ func tabProject() revier.Project {
 	}}
 }
 
-// tabHosts is a kitty-like runtime holding the workspace, and a window host
+// tabHosts is a runtime holding the workspace, and a window host
 // that lists its OS window.
 func tabHosts(t *testing.T) (*hosttest.FakeRuntime, *hosttest.Fake, revier.TargetRef) {
 	t.Helper()
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	rt.Add("session:revier", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool})
 	wm := hosttest.New("wm")
@@ -545,8 +537,8 @@ func degraded(t *testing.T, failing string) (*core.Core, []core.Project) {
 	return &core.Core{Runtime: rt, View: rt, Window: wm}, []core.Project{prepared(t, project())}
 }
 
-// osWindowProject is a workspace and a runtime-only diff target, as a kitty
-// user has them: both are OS windows a window host also lists.
+// osWindowProject is a workspace and a runtime-only diff target:
+// both are OS windows a window host also lists.
 func osWindowProject() revier.Project {
 	return revier.Project{Name: "revier", Path: "/p", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{

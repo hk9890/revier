@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"time"
@@ -36,11 +37,8 @@ const (
 	// ClosePanel closes the step's panels of the instance through the
 	// runtime, one by one.
 	ClosePanel
-	// CloseUnsupported is a step whose host cannot close it. It is a normal
-	// outcome: the shutdown names it and leaves it open.
-	CloseUnsupported
 	// CloseUnread is a step whose agents the recheck could not read. It is a
-	// normal outcome too: the shutdown names it, leaves it open, and closes
+	// normal outcome: the shutdown names it, leaves it open, and closes
 	// the rest of the plan.
 	CloseUnread
 	// CloseUnplanned is no step of the plan: a live runtime instance a shut
@@ -55,7 +53,7 @@ const (
 // waits on, or draws a step, so an action added later cannot be missed at one
 // of them.
 func (a CloseAction) Leaves() bool {
-	return a == CloseUnsupported || a == CloseUnread || a == CloseUnplanned
+	return a == CloseUnread || a == CloseUnplanned
 }
 
 // CloseStep is one thing a shutdown closes. Target is empty for an attached
@@ -185,7 +183,7 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 				for _, p := range panels {
 					seen[panelKey(a.Ref, p)] = true
 				}
-				plan = append(plan, c.closeStep(CloseStep{Project: v.Project.Name, Ref: a.Ref, Panel: a.Panel, Panels: panels, Agents: agentsIn(v.Agents, a.Ref, panels)}))
+				plan = append(plan, closeStep(CloseStep{Project: v.Project.Name, Ref: a.Ref, Panel: a.Panel, Panels: panels, Agents: agentsIn(v.Agents, a.Ref, panels)}))
 			}
 			continue
 		}
@@ -206,7 +204,7 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 			}
 			if k := key(tv.Ref); !seen[k] {
 				seen[k] = true
-				plan = append(plan, c.closeStep(CloseStep{Project: v.Project.Name, Target: tv.Name, Ref: tv.Ref, Agents: held, Whole: scope == ShutdownAll && !tv.Attached}))
+				plan = append(plan, closeStep(CloseStep{Project: v.Project.Name, Target: tv.Name, Ref: tv.Ref, Agents: held, Whole: scope == ShutdownAll && !tv.Attached}))
 			}
 		}
 		for _, tv := range tabs {
@@ -223,7 +221,7 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 			if scope == ShutdownTargets && len(held) > 0 {
 				continue
 			}
-			plan = append(plan, c.closeStep(CloseStep{Project: v.Project.Name, Target: tv.Name, Ref: tv.Ref, Panel: panel, Panels: panels, Agents: held}))
+			plan = append(plan, closeStep(CloseStep{Project: v.Project.Name, Target: tv.Name, Ref: tv.Ref, Panel: panel, Panels: panels, Agents: held}))
 		}
 	}
 	return plan
@@ -332,7 +330,7 @@ func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []C
 		}
 	}
 	step.Agents = agentsIn(v.Agents, step.Ref, panels)
-	return []CloseStep{c.closeStep(step)}
+	return []CloseStep{closeStep(step)}
 }
 
 // WindowsLeft counts the open windows of a project, which its close leaves
@@ -407,41 +405,26 @@ func agentsIn(agents []revier.AgentView, ref revier.TargetRef, panels []revier.P
 	return out
 }
 
-// closeStep sets how the step closes: through the host that listed the
-// instance, when it can.
-func (c *Core) closeStep(s CloseStep) CloseStep {
-	s.Action = CloseUnsupported
-	if s.Unread != "" {
+// closeStep sets how the step closes.
+func closeStep(s CloseStep) CloseStep {
+	switch {
+	case s.Unread != "":
 		s.Action = CloseUnread
-		return s
-	}
-	if s.Panel != "" {
-		if c.onRuntime(s.Ref) {
-			s.Action = ClosePanel
-		}
-		return s
-	}
-	if _, ok := c.closer(s.Ref); ok {
+	case s.Panel != "":
+		s.Action = ClosePanel
+	default:
 		s.Action = CloseInstance
 	}
 	return s
 }
 
-// closer is the host that holds ref, when it can close an instance. The host
-// a runtime ref resolves to is the terminal, which wraps the runtime and
-// hides its Close, so a runtime ref asks the runtime itself; every other ref
-// asks its host.
-func (c *Core) closer(ref revier.TargetRef) (revier.Closer, bool) {
-	var h any = c.Runtime
-	if !c.onRuntime(ref) {
-		named, ok := c.hostNamed(ref.Host)
-		if !ok {
-			return nil, false
-		}
-		h = named
+// closeInstance closes the instance of ref through the host that listed it.
+func (c *Core) closeInstance(ctx context.Context, ref revier.TargetRef) error {
+	h, ok := c.hostNamed(ref.Host)
+	if !ok {
+		return fmt.Errorf("%w: no host named %q", ErrNoHost, ref.Host)
 	}
-	closer, ok := h.(revier.Closer)
-	return closer, ok
+	return h.Close(ctx, ref)
 }
 
 // onRuntime reports whether ref is an instance of this machine's runtime, the
@@ -530,8 +513,6 @@ func (r CloseResult) Note() string {
 		return r.Unread
 	case r.Action == CloseUnread:
 		return "left open: " + r.Unread
-	case r.Action == CloseUnsupported:
-		return "left open: its host cannot close it"
 	case r.Err != nil:
 		return r.Err.Error()
 	case r.Open:
@@ -545,7 +526,7 @@ func (r CloseResult) Note() string {
 type Closed []CloseResult
 
 // Counts is how many steps closed, how many are still open, and how many
-// failed. A step whose host cannot close it counts as open.
+// failed. A step the recheck could not read counts as open.
 func (cs Closed) Counts() (closed, open, failed int) {
 	for _, r := range cs {
 		switch {
@@ -703,9 +684,7 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 	plan = CloseLast(plan, r.Instances, c.Self)
 	// A shutdown with nothing left to close changes nothing, so there is
 	// nothing to record: the save is skipped rather than writing a session
-	// saying the desktop had been shut down. What leaves is read from each
-	// step's action, so a step no host can close counts too - it carries no
-	// reason, and closes nothing all the same.
+	// saying the desktop had been shut down.
 	closes := slices.ContainsFunc(plan, func(s CloseStep) bool { return !s.Action.Leaves() })
 	if opts.Before != nil && closes {
 		opts.report(Progress{Phase: PhaseSave, Of: len(plan)})
@@ -733,14 +712,11 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 		if cancelled() {
 			break
 		}
-		// The plan may come from a core whose hosts have changed since, as the
-		// TUI's does after a runtime switch: a host that is gone cannot close.
-		res := CloseResult{CloseStep: c.closeStep(s)}
+		res := CloseResult{CloseStep: s}
 		opts.report(Progress{Phase: PhaseClose, N: i + 1, Of: len(plan), Label: s.Name(), Closed: res})
 		switch res.Action {
 		case CloseInstance:
-			closer, _ := c.closer(s.Ref)
-			res.Err = closer.Close(closing, s.Ref)
+			res.Err = c.closeInstance(closing, s.Ref)
 		case ClosePanel:
 			// A tab closes as its panels: the runtime ends the tab with the
 			// last of them.
@@ -750,10 +726,9 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 		}
 		// One Info line for each step the walk reached, also one that failed:
 		// its project, target, ref and panel; panels, the count of panels the
-		// step closes; agents, its agent count; busy; unsupported, true when no
-		// host can close it; unread, why its agents could not be read; and err.
+		// step closes; agents, its agent count; busy; unread, why its agents could not be read; and err.
 		slog.Info("shutdown step", "project", s.Project, "target", s.Target, "ref", s.Ref, "panel", s.Panel, "panels", len(res.closes()),
-			"agents", len(s.Agents), "busy", s.Busy(), "unsupported", res.Action == CloseUnsupported,
+			"agents", len(s.Agents), "busy", s.Busy(),
 			"unread", s.Unread, "err", res.Err)
 		// A step left open was never asked to close, so the state record has
 		// no close of it.
@@ -773,8 +748,9 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 	walked := len(out)
 	// A cancel that ended the wait with a step still listed wants out now, and
 	// that step already makes the shutdown incomplete. app.Close withdraws a
-	// full shutdown's record then, as this check did not run. A step no host
-	// can close is not listed as open, so it does not skip the check.
+	// full shutdown's record then, as this check did not run. A step the
+	// recheck could not read is not listed as open, so it does not skip the
+	// check.
 	stillListed := slices.ContainsFunc(out, func(r CloseResult) bool { return r.Open })
 	if closes && walked == len(plan) && (!cancelled() || !stillListed) {
 		out = append(out, c.leftOpen(ctx, r, out, opts.Projects)...)
@@ -859,7 +835,7 @@ func (c *Core) rechecked(r Report, plan []CloseStep) []CloseStep {
 		// The action is set from what this survey read, so a step the
 		// recheck could not answer for counts as one that leaves, wherever
 		// the close asks.
-		out[i] = c.closeStep(step)
+		out[i] = closeStep(step)
 	}
 	return out
 }
@@ -899,7 +875,7 @@ func (c *Core) panelsOf(instances []revier.Instance, s CloseStep) []revier.Panel
 // is judged by that listing, whatever another host did. A
 // close that failed on something the listing no longer holds is closed all
 // the same: whether it is gone is the listing's word, not Close's
-// (revier.Closer).
+// (revier.Host.Close).
 //
 // ctx ends the wait at once, a listing that runs included: it is done when
 // the caller cancels or the wait's budget is spent. A wait with no step asked

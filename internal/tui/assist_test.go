@@ -3,6 +3,7 @@ package tui_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -114,6 +115,43 @@ func TestAltAHandsOverWhenAFileTookTheBuiltinsName(t *testing.T) {
 	cmd()
 	if len(rt.Opened) != 0 {
 		t.Errorf("runtime Opened = %v, want nothing: the built-in is not listed", rt.Opened)
+	}
+}
+
+// Where hc cannot be used, as on a machine without it, alt+a hands the terminal
+// over: the assistant can still find out why.
+func TestAltAHandsOverWhereNoWorkspaceOpens(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	rt.SetInstancesErr(fmt.Errorf("hc is not installed: %w", revier.ErrNoRuntime))
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
+	if f := footer(m); !strings.Contains(f, "hc is not installed") {
+		t.Errorf("footer = %q, want why no workspace opens", f)
+	}
+	_, cmd := press(m, "alt+a")
+	if cmd == nil {
+		t.Fatal("alt+a returned no command")
+	}
+	if msg := fmt.Sprintf("%T", cmd()); !strings.Contains(msg, "exec") {
+		t.Errorf("alt+a gave %s, want the terminal handed over", msg)
+	}
+}
+
+// A listing that failed for once, as by a timeout, says nothing of whether the
+// assistant runs: alt+a goes to its workspace, and starts no second one here.
+func TestAltAGoesToTheAssistantAfterOneFailedListing(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	rt.SetInstancesErr(errors.New("i/o timeout"))
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
+	rt.SetInstancesErr(nil)
+	_, cmd := press(m, "alt+a")
+	if cmd == nil {
+		t.Fatal("alt+a returned no command")
+	}
+	cmd()
+	if len(rt.Opened) != 1 || rt.Opened[0].Name != string(config.Assistant) {
+		t.Errorf("runtime Opened = %v, want the assistant's workspace", rt.Opened)
 	}
 }
 

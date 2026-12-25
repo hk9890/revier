@@ -98,17 +98,12 @@ func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.overPane(mouse.X) {
-		// The wheel over a pane that mirrors an agent scrolls the mirror
-		// through the panel's scrollback, and what stands over it stays. A
+		// The wheel over a pane that mirrors an agent scrolls the mirror over
+		// the agent's screen, and what stands over it stays. A
 		// pane too short for the mirror scrolls as a whole, and so does one
 		// with the mirror beside the facts while the pointer is on the facts.
-		if _, a, ok := m.mirroring(); ok && m.overMirror(mouse.X) {
-			switch mouse.Button {
-			case tea.MouseWheelUp:
-				return m, m.mirror.scroll(m.core, a, mirrorNotch)
-			case tea.MouseWheelDown:
-				return m, m.mirror.scroll(m.core, a, -mirrorNotch)
-			}
+		if _, _, ok := m.mirroring(); ok && m.overMirror(mouse.X) {
+			m.mirror.scroll(-turned * mirrorNotch)
 			return m, nil
 		}
 		m.detail, _ = m.detail.Update(msg)

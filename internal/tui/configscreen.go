@@ -2,10 +2,8 @@ package tui
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 
@@ -22,9 +20,8 @@ import (
 // The config screen, alt+c: one row per key of config.toml it can change.
 // A change is written the moment it is made, with the file's comments kept
 // (config.Set), and applied the moment it is written: the theme and the
-// glyphs repaint the surface, and a runtime host is swapped in for the next
-// survey. The window host is shown and not offered: which one a machine has
-// is its desktop's, not a choice. The Tags section is configtags.go's.
+// glyphs repaint the surface. The window host is shown and not offered: which one a
+// machine has is its desktop's, not a choice. The Tags section is configtags.go's.
 
 // configRow is a row of the screen the cursor can be on.
 type configRow int
@@ -33,26 +30,8 @@ const (
 	rowTheme configRow = iota
 	rowGlyphs
 	rowTrigger
-	rowRuntime
 	configRows
 )
-
-// autoRuntime is the runtime choice that writes no host: startup searches the
-// compiled-in hosts in their default order.
-const autoRuntime = "auto"
-
-// RuntimeSelector picks the runtime for a configured preference list, and the
-// view that shows it, probing as startup does. An empty list is the default
-// search.
-type RuntimeSelector func(ctx context.Context, want []string) (revier.Runtime, revier.View, error)
-
-// runtimeMsg is a runtime choice probed: the host it selected, or why none.
-type runtimeMsg struct {
-	want    []string
-	runtime revier.Runtime
-	view    revier.View
-	err     error
-}
 
 // configScreen is the config screen: where its cursor is, the forms it has
 // open, and the keys of config.toml it changes itself.
@@ -60,11 +39,6 @@ type configScreen struct {
 	root      string          // the configuration root config.toml and tags.md are under
 	ui        config.UI       // [ui] as Load resolved it: an unknown theme or glyph set is empty
 	problems  []error         // what config.toml declares that nothing can use, read at the open, after each write and with the files
-	runtime   []string        // [hosts] runtime as config.toml holds it
-	runtimes  []string        // the runtime hosts the screen offers besides auto
-	pick      RuntimeSelector // probes a runtime choice, as startup does
-	switching string          // the runtime choice being probed
-	refused   string          // the last runtime choice that did not probe, stepped from next
 	row       int             // the row the cursor is on
 	chord     textinput.Model // the trigger key, while it is typed
 	aform     actionForm      // the action being added or changed, while its form is up
@@ -91,7 +65,7 @@ type dropQuestion struct {
 func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScreen {
 	text := newFieldInput(th)
 	text.CharLimit = 0
-	return configScreen{root: root, ui: cfg.UI, runtime: cfg.Hosts.Runtime, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
+	return configScreen{root: root, ui: cfg.UI, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
 }
 
 // configWritten is a change the screen wrote to config.toml or to tags.md,
@@ -118,14 +92,6 @@ func (w configWritten) apply(m *Model) tea.Cmd {
 	return nil
 }
 
-// WithRuntimes gives the config screen the runtime hosts it offers and the
-// selector that probes them. The adapters are wired in cmd/revier alone, so
-// the surface is handed both rather than naming a host itself.
-func (m Model) WithRuntimes(choices []string, pick RuntimeSelector) Model {
-	m.config.runtimes, m.config.pick = choices, pick
-	return m
-}
-
 func newChordInput(th theme.Theme) textinput.Model {
 	in := newFieldInput(th)
 	in.Placeholder = config.DefaultTriggerKey
@@ -140,20 +106,6 @@ func (m Model) openConfig() (tea.Model, tea.Cmd) {
 	m.config.open()
 	m.body.SetYOffset(0)
 	m.screen = m.config
-	return m, nil
-}
-
-// runtimeSwitched takes a probed choice: the core is swapped for one over
-// the host it selected. The next survey reads the new host.
-func (m Model) runtimeSwitched(msg runtimeMsg) (tea.Model, tea.Cmd) {
-	if err := m.config.switched(msg); err != nil {
-		m.err = err
-		return m, nil
-	}
-	m.core = m.core.WithRuntime(msg.runtime, msg.view)
-	// Logs "runtime switched" with want, the runtime asked for, empty for
-	// auto, and runtime and view, the hosts the core uses now, none for no host.
-	slog.Info("runtime switched", "want", msg.want, "runtime", hostName(msg.runtime), "view", hostName(msg.view))
 	return m, nil
 }
 
@@ -176,7 +128,6 @@ func (m *Model) applyTheme(th theme.Theme) {
 // problems of config.toml as it is now.
 func (cs *configScreen) open() {
 	cs.row = int(rowTheme)
-	cs.refused = ""
 	cs.aform = actionForm{}
 	cs.tform = targetForm{}
 	cs.drop = dropQuestion{}
@@ -252,9 +203,9 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		cs.chord.CursorEnd()
 		return res, cs.chord.Focus()
 	case msg.bare(tea.KeyLeft):
-		return cs.change(-1)
+		return cs.change(-1), nil
 	case msg.bare(tea.KeyRight), key.Matches(msg, sf.keys.Enter):
-		return cs.change(+1)
+		return cs.change(+1), nil
 	}
 	return res, nil
 }
@@ -290,20 +241,17 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 }
 
 // change steps the value of the row under the cursor.
-func (cs *configScreen) change(step int) (outcome, tea.Cmd) {
+func (cs *configScreen) change(step int) outcome {
 	ui := cs.ui
 	switch configRow(cs.row) {
 	case rowTheme:
 		ui.Theme = cycle(theme.Themes(), cmp.Or(ui.Theme, theme.DefaultTheme), step)
-		return cs.setUI(ui, "theme", ui.Theme), nil
+		return cs.setUI(ui, "theme", ui.Theme)
 	case rowGlyphs:
 		ui.Glyphs = cycle(theme.GlyphSets(), cmp.Or(ui.Glyphs, theme.DefaultGlyphs), step)
-		return cs.setUI(ui, "glyphs", ui.Glyphs), nil
-	case rowRuntime:
-		cmd, err := cs.switchRuntime(step)
-		return outcome{err: err}, cmd
+		return cs.setUI(ui, "glyphs", ui.Glyphs)
 	}
-	return outcome{}, nil
+	return outcome{}
 }
 
 // setUI writes one key of [ui], and hands back the theme the surface is
@@ -318,68 +266,6 @@ func (cs *configScreen) setUI(ui config.UI, key, value string) outcome {
 	}
 	cs.ui = ui
 	return outcome{then: configWritten{theme: &th}}
-}
-
-// switchRuntime probes the next runtime choice, off the update loop: a probe
-// runs the host's own tool. The choice is written only once a host answers,
-// because a configured host that probes badly is a startup error, and the
-// next start must not be refused over a choice made here.
-func (cs *configScreen) switchRuntime(step int) (tea.Cmd, error) {
-	if cs.pick == nil {
-		return nil, errors.New("this surface has no runtime hosts to choose from")
-	}
-	if cs.switching != "" {
-		return nil, nil
-	}
-	// A choice that did not probe is stepped from, not the configured one:
-	// stepping from the configured one would offer the refused choice again,
-	// and a direction with a broken host in it would go nowhere.
-	from := cs.runtimeChoice()
-	if cs.refused != "" {
-		from = cs.refused
-	}
-	next := cycle(append([]string{autoRuntime}, cs.runtimes...), from, step)
-	want := []string{}
-	if next != autoRuntime {
-		want = []string{next}
-	}
-	cs.switching = next
-	pick := cs.pick
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
-		defer cancel()
-		rt, view, err := pick(ctx, want)
-		return runtimeMsg{want: want, runtime: rt, view: view, err: err}
-	}, nil
-}
-
-// switched takes a probed choice, and writes it when a host answered.
-func (cs *configScreen) switched(msg runtimeMsg) error {
-	tried := cs.switching
-	cs.switching = ""
-	if msg.err != nil {
-		cs.refused = tried
-		return msg.err
-	}
-	cs.refused = ""
-	if err := cs.set("hosts", "runtime", msg.want); err != nil {
-		return err
-	}
-	cs.runtime = msg.want
-	return nil
-}
-
-// runtimeChoice is the configured runtime preference as the screen names it:
-// auto for none, the host for one it offers, and the list as written for
-// anything else.
-func (cs *configScreen) runtimeChoice() string {
-	switch {
-	case len(cs.runtime) == 0:
-		return autoRuntime
-	case len(cs.runtime) == 1 && slices.Contains(cs.runtimes, cs.runtime[0]):
-		return cs.runtime[0]
-	}
-	return strings.Join(cs.runtime, ", ")
 }
 
 // helpKind is what the cursor is on, which decides the footer.
@@ -585,11 +471,6 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	row(int(rowTrigger), "Trigger key", trigger, triggerNote, false)
 
 	heading(screenHeading(th, "Hosts", w))
-	note := "in use: " + hostName(sf.core.Runtime)
-	if cs.switching != "" {
-		note = "checking " + cs.switching + "…"
-	}
-	row(int(rowRuntime), "Runtime", "‹ "+cs.runtimeChoice()+" ›", note, false)
 	info("Window", hostName(sf.core.Window), "detected at start")
 
 	heading(screenHeading(th, "Targets", w))

@@ -96,7 +96,7 @@ func (c *Core) note(l record.Line) {
 }
 
 // Settle is what a survey settles in state, under one write: refs to windows
-// the listing no longer holds are pruned; the window that appeared since the
+// the listing no longer holds, and refs on a retired host, are pruned; the window that appeared since the
 // previous listing is claimed for the last launch (claim-on-appear); a
 // launch past its window expires, into the late launches when it is a
 // target's; a late launch is bound to the window it awaits, or ends past
@@ -176,10 +176,10 @@ func LogReplacedLaunch(replaced *state.Launch, p revier.ProjectName, t revier.Ta
 // settle is one pass of Settle over st. say takes the log line of a dropped
 // binding, of a claim or of an expiry.
 func (c *Core) settle(st *state.State, r Report, prev []revier.Instance, surveyed bool, projects []Project, now time.Time, say func(msg string, args ...any)) bool {
-	dropped := st.Prune(r.Hosts, r.Instances, r.before)
+	dropped := st.Prune(slices.Concat(r.Hosts, c.Retired), r.Instances, r.before)
 	for _, d := range dropped {
-		// Logs "binding dropped" for each ref the survey found gone, with
-		// project, target and ref (state.Dropped).
+		// Logs "binding dropped" for each ref the survey found gone, or that
+		// is on a retired host, with project, target and ref (state.Dropped).
 		say("binding dropped", "project", d.Project, "target", d.Target, "ref", d.Ref)
 	}
 	changed := c.claimLate(st, r, projects, now, say) || len(dropped) > 0

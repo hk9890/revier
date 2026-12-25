@@ -138,7 +138,8 @@ A restore ends on the project list, with the cursor on the project the
 session was left on. When the session does not hold that project, the cursor
 is on the first project the session holds. The footer names what did not open, or how many targets
 a cancel did not reach. When the restore ends, failed or cancelled too, the
-TUI brings its own window to the front once.
+popup comes back to the front once, and so does a TUI you started inside a
+workspace. A TUI in a terminal window of your own stays where it is.
 
 Closing a whole project saves the session first. You cannot rename a project
 while something in it runs: close it first.
@@ -330,7 +331,7 @@ Each screen takes the place of the list. Esc goes back one step.
 | alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+p | pause | Ask the working agents of what the cursor is on to finish their step and stop: the agent of an agent row, the project of a project row, every agent on the sessions screen. The footer names it. A confirm shows what the pause asks of each agent, and the message; nothing is typed before Enter. When it asks no agent, its pause is dim and the cursor stays on Cancel. See [projects.md](projects.md#pause-agents). |
 | alt+q | shutdown | Close what the cursor is on: the agent of an agent row, the project of a project row, every project on the sessions screen. The footer names it. For a project, choose all of it, only its agents, or only its targets with no agent. It shows the plan; a shutdown of a project or of every project saves the session first. When the plan ends an agent that works or waits for an answer, it says how many, the cursor starts on Cancel, and, when a pause can ask one of them, alt+p opens the pause of the same agents first. On a terminal too narrow for the pane, the plan stands under the choices; when it is longer than the screen, pgup, pgdown, home, end and the wheel scroll it. Esc goes back to where you opened it. |
-| alt+c | config | Change theme, glyphs, trigger key, runtime host, shared targets and actions. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
+| alt+c | config | Change theme, glyphs, trigger key, shared targets and actions. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
 | alt+h | help | Every key the TUI knows, including your target keys and actions |
@@ -374,8 +375,8 @@ Anything you open before that, with a desktop key, `revier go`,
 `revier open` or `revier run`, ends the shutdown, and the dialog does not
 show. `revier session restore` ends it as it starts, also when it opens
 nothing or you cancel it. A dry run does not end it, and neither does a
-restore without a name that finds no session, or that you cancel while it
-still looks for one.
+restore that stops because hc cannot be used, or one without a name that finds
+no session, or that you cancel while it still looks for one.
 
 ## After an end without a shutdown
 

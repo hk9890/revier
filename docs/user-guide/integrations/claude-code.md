@@ -9,9 +9,8 @@ hook and no plugin.
 
 - Claude Code 2.1.212 or newer, as `claude` on your PATH. revier asks it
   `claude agents --json` for the state of every session. Claude Code
-  2.1.295 and newer also reports its state to the terminal: under kitty 0.50
-  or later and under hc, the state comes from that report, and the rest
-  still from `claude agents`.
+  2.1.295 and newer also reports its state to the terminal: the state then
+  comes from that report, and the rest still from `claude agents`.
 - The agent in a workspace. `revier new` writes one.
 
 revier reads Claude Code's files where `CLAUDE_CONFIG_DIR` says

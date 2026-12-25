@@ -23,8 +23,8 @@ implementation pays its bootstrap there.
   │         │         │            │            │          │          │            │
   Runtime   View      Window host  AgentProbe   KeyBinder  TermKeys   WindowRules  ShellPanel
   │         │         │            │            │          │          │            │
-  kitty     kitty     gnome        claude       gnome      kitty      gnome        gnome
-  hc        relay     hyprland*    program status
+  hc        kitty     gnome        claude       gnome      kitty      gnome        gnome
+            relay     hyprland*    program status
 
   * not built
 ```
@@ -33,7 +33,7 @@ implementation pays its bootstrap there.
 
 | Port | Answers | Second implementation |
 |---|---|---|
-| **Runtime** | What runs, in which instances and panels; how do I start one, type into it, read it, close it? | hc, beside kitty |
+| **Runtime** | What runs, in which instances and panels; how do I start one, type into it, read it, close it? | None: hc is the one runtime (decisions/0233). The port keeps every fact of hc's out of the core. |
 | **View** | Which window and tab shows an instance; how do I show one, focus one, and which has the focus? | The desktop of another machine, beside kitty |
 | **Window host** | What OS windows exist, how do I open one, how do I raise one? | Another compositor |
 | **AgentProbe** | What is this agent doing right now? | program status, for every agent that reports its state to the terminal |
@@ -43,15 +43,15 @@ implementation pays its bootstrap there.
 | **ShellPanel** | Does the desktop shell's top bar carry revier's button, and does the shell run it? | Another desktop's panel or status bar. |
 
 **Runtime** and **View** are the two halves of a terminal: one runs programs,
-the other draws them. kitty does both, and hc only the first, so each
-half is a port. Run-or-raise stays one operation of the core: it asks the
+the other draws them. The programs outlive the windows, and the windows can be
+on another machine, so each half is a port. Run-or-raise stays one operation of the core: it asks the
 runtime what runs, starts what is missing there, has the view show it, and
 focuses it. The invariant it relies on is that what the runtime opens, the
 same realization's match finds.
 
 - **Runtime** lists its instances, each with its panels and each panel's
   process, command, directory and marks; starts terminals in a new or a live
-  instance; and types into, reads and closes a panel or an instance. It is the
+  instance; puts the calling terminal on one; and types into, reads and closes a panel or an instance. It is the
   only port whose instances carry panels, because only it can see inside a
   terminal. A tab is its fact, kept in the marks of the panels, so every view
   draws the same tabs.
@@ -64,41 +64,36 @@ same realization's match finds.
   and panel ids, so the core never holds an id of the view's own. It
   says whether its windows are OS windows the window host lists. It ends
   no program of the runtime's; a window of the view's own ends with its program
-  when its tab closes (decisions/0229). A view of another runtime can also say
-  which status records its windows still keep: a record of finished work that
-  its window dropped was seen, which a runtime that draws nothing cannot know.
+  when its tab closes (decisions/0229). It can also say which status records its
+  windows still keep: a record of finished work that its window dropped was seen,
+  which the runtime cannot know.
 - **Window host** lists, opens and raises OS windows, and reports the one with
   the focus. The terminal's split leaves it as it was.
 
-Each port can also offer optional capabilities: a runtime may close an
-instance; a view may focus a tab; a window host may hide or place a window.
+A port can also offer optional capabilities: a view may raise its own windows,
+or say what a key was pressed in; a window host may hide or place a window.
 The core detects each one, and an adapter without it loses only what it would
-have given.
+have given. The runtime has none, as hc is the one there is.
 
 ### Setups
 
-A runtime is shown by the view that follows it, and four setups work:
+hc runs every workspace, and three setups differ in what shows it:
 
-| Runtime | View | What the setup gives |
-|---|---|---|
-| kitty | kitty | The same kitty processes run and draw, so a kitty window id names a runtime panel directly, and nothing more is installed |
-| hc | kitty | An agent outlives the window that shows it; tabs, focus and the terminal keys are kitty's |
-| hc | none | Over ssh or with no display: every panel runs and is listed, read and typed into, and a terminal reaches one by attaching to it; no tab is drawn and nothing is focused |
-| hc | relay | Work from another machine: this revier runs whole, and its windows are drawn on the desktop of the machine the person sits at (decisions/0231) |
+| View | What the setup gives |
+|---|---|
+| kitty | An agent outlives the window that shows it; tabs, focus and the terminal keys are kitty's |
+| none | Over ssh or with no display: every panel runs and is listed, read and typed into, and a terminal reaches one by attaching to it; no tab is drawn and nothing is focused |
+| relay | Work from another machine: this revier runs whole, and its windows are drawn on the desktop of the machine the person sits at (decisions/0231) |
 
-A kitty runtime in another view is not a setup, because kitty runs programs
-in its own windows.
-
-Under hc, the kitty view opens one kitty OS window per instance, one kitty tab
+The kitty view opens one kitty OS window per instance, one kitty tab
 per tab, and one kitty window per panel of a tab, each running hc's attach for
 its terminal. Each kitty window carries the hc address it attaches, so
 a kitty window id maps to its terminal and a terminal to its window. It
-also carries its panel's variables, as a window of the kitty runtime does,
-so a kitty configuration reads the same marks under both (decisions/0217).
-A window drawn again gives each tab the panel last focused in it, else its
-first: which window of a tab is current is kitty's to draw (decisions/0216). A window
-ends with its panel, and a tab with its last one. A panel's command
-that ends holds its window, as the kitty runtime holds it: the window shows
+also carries its panel's variables, which a kitty configuration can read
+(decisions/0217). A window drawn again gives each tab the panel last focused in
+it, else its first: which window of a tab is current is kitty's to draw
+(decisions/0216). A window ends with its panel, and a tab with its last one. A
+panel's command that ends holds its window: the window shows
 what the command left and how it ended, until the person dismisses it. A lost
 connection to the runtime is no end: a window closes by itself only on the
 runtime's own answer that the terminal ended, so a restart of the runtime,
@@ -106,12 +101,11 @@ which ends no program, ends no window either. The person can dismiss it while
 no runtime answers. A window without its attach heard nothing of
 its panel meanwhile, so it does not say that the person saw a result.
 The view's close of a window ends no program, but the terminal's key that
-closes a tab ends the tab's panels in the runtime, as it does under the
-kitty runtime (decisions/0229). The view drops the tab before the runtime ends
-the panels: a program can take a while to end, and a key that seems to do
-nothing is pressed again, on the tab that comes next. A split and the close of
-one window go through the runtime too, by commands a person maps
-(decisions/0230).
+closes a tab ends the tab's panels in the runtime (decisions/0229). The view
+drops the tab before the runtime ends the panels: a program can take a while to
+end, and a key that seems to do nothing is pressed again, on the tab that comes
+next. A split and the close of one window go through the runtime too, by
+commands a person maps (decisions/0230).
 
 Under the relay, each call of the view goes over one connection to the revier
 of the desktop, which carries it out with its own kitty view and window host.
@@ -128,10 +122,10 @@ runs its own (decisions/0232). Each window
 attaches its terminal over a connection of its own, and makes it again when it
 is lost: the command that opened the window has ended by then.
 
-What a setup without the kitty runtime does not read:
+What revier does not read:
 
-- **The user's own kitty windows.** Under hc revier reads no kitty but the
-  view, so a terminal attached by hand there is its window alone.
+- **The user's own kitty windows.** revier reads no kitty but the view, so a
+  terminal opened by hand elsewhere is its window alone.
 - **A plain tab.** Outside a workspace a terminal key that opens a tab opens
   kitty's own shell, since an hc terminal no instance holds would list as an
   instance of its own. Under a mark the survey skips, it would keep a program
@@ -220,7 +214,7 @@ policy:
 - **Raising a terminal's OS window.** A terminal on Wayland cannot raise
   itself, so the core raises a view's OS window through the window host. A view
   whose windows are on another machine raises them itself.
-- **A view that is gone.** Under hc the runtime outlives the view, so
+- **A view that is gone.** The runtime outlives the view, so
   run-or-raise on a live instance that no view shows opens a view over its
   terminals and starts nothing, as a restore that finds it running does. That
   window is one revier starts, so it is placed as a launch's. It lands where
@@ -228,7 +222,7 @@ policy:
   recalls it (decisions/0216).
 - **The popup's second press.** The popup's surface listens on a socket of its
   own, and the press finds the popup through the window host, by its class.
-  No runtime is asked, so the popup works under every runtime. A target key
+  No runtime is asked. A target key
   pressed over the popup goes over that socket too (decisions/0221). The same
   socket carries a press that names an agent or a project to open on, for a
   caller that stands for an agent the focused window does not name; the
@@ -241,17 +235,17 @@ beside it starts there too.
 
 ## Adapter selection
 
-Each adapter reports whether it can work in the current environment. An
-adapter the config names and that cannot work is an error, because the user
-asked for it by name. Otherwise the first adapter in the preference list that
-can work is chosen. A prototype adapter stays out of that list, so it runs
-only where the config names it. A run for another machine's desktop has the relay as its view and
-no window host, whatever the lists say. Else the view is selected after the
-runtime, by a list of its own; left out, it is the runtime's own view, as
-under kitty, then kitty where it can show the runtime, else none, as under
-hc. The list is the view's own because a default alone could
-not keep hc unshown on a machine where kitty works, nor say which view a
-headless test runs over. With no window host the core runs without one, and
+hc is wired as the runtime, and nothing selects it (decisions/0233). Where it is
+missing, or not a version revier can work with, each command that needs it fails
+with what is wrong and where to get it, and the rest runs: the surface opens, and
+shows the same reason.
+
+A view and a window host each report whether they can work in the current
+environment. One the config names and that cannot work is an error, because the
+user asked for it by name. Otherwise the first in the preference list that can
+work is chosen. A run for another machine's desktop has the relay as its view and
+no window host, whatever the lists say. With no view the runtime runs unshown.
+With no window host the core runs without one, and
 window-only targets report as unavailable rather than failing at the
 keystroke.
 

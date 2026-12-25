@@ -11,8 +11,8 @@ import (
 
 // Away is the windows of the workspace kitties that show a project of another
 // machine. The View that drew them ran in a process of its own, so this reads
-// their vars whatever runtime this machine uses.
-type Away struct{ kitty Host }
+// their vars.
+type Away struct{ kitty remote }
 
 // noteVar marks the window Tell opens with the panel and the instance it stands
 // over, which a key pressed in it means. Its name begins with viewPanelVar's, as
@@ -21,10 +21,7 @@ type Away struct{ kitty Host }
 const noteVar = viewPanelVar + "_NOTE"
 
 func (a *Away) AwayFocused(ctx context.Context) (now, last revier.TargetRef, err error) {
-	for _, socket := range a.kitty.socketList() {
-		if !workspaceSocket.MatchString(socket) {
-			continue
-		}
+	for _, socket := range a.kitty.workspaces() {
 		windows, err := a.kitty.ls(ctx, socket)
 		if err != nil {
 			continue
@@ -35,7 +32,7 @@ func (a *Away) AwayFocused(ctx context.Context) (now, last revier.TargetRef, err
 			}
 		}
 	}
-	_, w, err := a.kitty.lastFocused(ctx)
+	w, err := a.kitty.lastFocused(ctx)
 	if err != nil || w == nil {
 		return now, revier.TargetRef{}, err
 	}
@@ -47,8 +44,7 @@ func awayIn(w osWindow) revier.TargetRef {
 	return awayRef(instanceIn(w), w.WMName)
 }
 
-// awayRef is the ref a window's var holds, zero for one of this machine. hc's is
-// the one runtime whose instances another machine shows.
+// awayRef is the ref a window's var holds, zero for one of this machine.
 func awayRef(id, title string) revier.TargetRef {
 	ref := revier.TargetRef{Host: "hc", ID: id, Title: title}
 	if machine, _ := ref.Machine(); machine == "" {
@@ -92,7 +88,7 @@ func (a *Away) AwayPanel(ctx context.Context, panel revier.PanelID) (revier.Targ
 // did nothing: the key has no terminal to say so in. A panel that has such a
 // text over it already is left at that.
 func (a *Away) Tell(ctx context.Context, ref revier.TargetRef, panel revier.PanelID, text string) error {
-	for _, socket := range a.kitty.socketList() {
+	for _, socket := range a.kitty.workspaces() {
 		windows, err := a.kitty.ls(ctx, socket)
 		if err != nil {
 			continue

@@ -69,15 +69,18 @@ func TestNoStartDialogWithoutAShutdown(t *testing.T) {
 	}
 }
 
-// Restore takes the shutdown off the record as it starts, so a restore that
-// never ends does not bring the dialog back, and the sessions screen shows
-// the walk. It opens what the session recorded and ends on the project list.
+// Restore takes the shutdown off the record before it opens anything, so a
+// restore that never ends does not bring the dialog back, and the sessions
+// screen shows the walk. It opens what the session recorded and ends on the
+// project list.
 func TestRestoreOnTheStartDialogClearsTheShutdownAndRestores(t *testing.T) {
 	m, rt, root, _ := shutDownWorld(t)
-	m, cmd := restoreConfirmed(t, m)
-	if sd := shutDownOnRecord(t, root); sd != nil {
-		t.Errorf("shutdown on record = %+v once the restore started, want none", sd)
+	rt.OnOpen = func(revier.Realization) {
+		if sd := shutDownOnRecord(t, root); sd != nil {
+			t.Errorf("shutdown on record = %+v at the first open, want none", sd)
+		}
 	}
+	m, cmd := restoreConfirmed(t, m)
 	if bar := barLine(m); !strings.Contains(bar, "Sessions") {
 		t.Errorf("bar = %q, want the sessions screen", bar)
 	}
@@ -214,6 +217,26 @@ func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 	}
 	if foot := footer(m); !strings.Contains(foot, "the restore of "+s.ID+": project-00:home did not open (alt+l for details)") {
 		t.Errorf("footer = %q, want the target that did not open said", foot)
+	}
+}
+
+// Where the runtime cannot be used, a restore opens nothing and says why once,
+// and the shutdown stays on record: the next start offers it again.
+func TestARestoreWithNoUsableRuntimeSaysWhyAndKeepsTheOffer(t *testing.T) {
+	m, rt, root, s := shutDownWorld(t)
+	rt.ProbeErr = errors.New("hc is not installed")
+
+	m, cmd := restoreConfirmed(t, m)
+	m = run(m, cmd)
+
+	if foot := footer(m); !strings.Contains(foot, "the restore of "+s.ID+": hc is not installed (alt+l for details)") {
+		t.Errorf("footer = %q, want the runtime's error", foot)
+	}
+	if len(rt.Opened) != 0 {
+		t.Errorf("opened %v, want nothing", rt.Opened)
+	}
+	if shutDownOnRecord(t, root) == nil {
+		t.Error("the shutdown is no longer on record, want it kept for the next start")
 	}
 }
 

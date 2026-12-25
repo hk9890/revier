@@ -383,7 +383,7 @@ func TestReadPanelReadsTheScreen(t *testing.T) {
 	panel := waitFor(t, h, func(in []revier.Instance) bool { return len(in) == 1 })[0].Panels[0].ID
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		screen, err := h.ReadPanel(c, ref, panel, false)
+		screen, err := h.ReadPanel(c, ref, panel)
 		if err != nil {
 			t.Fatalf("ReadPanel: %v", err)
 		}
@@ -394,9 +394,6 @@ func TestReadPanelReadsTheScreen(t *testing.T) {
 			t.Fatalf("screen = %q, want the two lines as plain text", screen)
 		}
 		time.Sleep(50 * time.Millisecond)
-	}
-	if all, err := h.ReadPanel(c, ref, panel, true); err != nil || !strings.Contains(all, "ready marker") {
-		t.Errorf("ReadPanel with scrollback = %q, %v", all, err)
 	}
 }
 
@@ -442,7 +439,7 @@ func TestACommandThatEndsLeavesItsTerminalFinished(t *testing.T) {
 	}
 	waitForRecords(t, c, h, ref, "finished")
 
-	if got, err := h.ReadPanel(c, ref, panel, false); err != nil || !strings.Contains(got, "left-behind") {
+	if got, err := h.ReadPanel(c, ref, panel); err != nil || !strings.Contains(got, "left-behind") {
 		t.Errorf("ReadPanel of %s = %q, %v; want what it left", panel, got, err)
 	}
 	if got, err := h.Instances(c); err != nil || len(got) != 0 {
@@ -450,8 +447,7 @@ func TestACommandThatEndsLeavesItsTerminalFinished(t *testing.T) {
 	}
 }
 
-// A shell that exits leaves no record: hc removes it at the exit, as the
-// kitty runtime holds no shell, and a read of it is a panel that is gone.
+// A shell that exits leaves no record: hc removes it at the exit, and a read of it is a panel that is gone.
 func TestAShellThatExitsLeavesNoRecord(t *testing.T) {
 	h, c := world(t), ctx(t)
 	ref, err := h.Open(c, revier.Realization{Name: "shell", Panels: []revier.PanelSpec{{Kind: revier.PanelShell}}})
@@ -464,7 +460,7 @@ func TestAShellThatExitsLeavesNoRecord(t *testing.T) {
 	}
 	waitForRecords(t, c, h, ref, "")
 
-	if _, err := h.ReadPanel(c, ref, panel, false); !errors.Is(err, revier.ErrPanelGone) {
+	if _, err := h.ReadPanel(c, ref, panel); !errors.Is(err, revier.ErrPanelGone) {
 		t.Errorf("ReadPanel of %s = %v, want ErrPanelGone", panel, err)
 	}
 }

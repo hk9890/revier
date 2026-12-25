@@ -171,8 +171,8 @@ func TestDoctorNamesABrokenTagsMdAndDefaultFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out strings.Builder
-	err := cmdDoctor(&out, nil)
-	if err != (problemsFound{files: 2}) {
+	err := doctor(t, &out)
+	if err != (problemsFound{count: 2}) {
 		t.Fatalf("err = %v, want problems in 2 files\n%s", err, out.String())
 	}
 	for _, want := range []string{config.File(root), "filter.default", config.TagDocFile(root) + "\n", "  tags.md "} {

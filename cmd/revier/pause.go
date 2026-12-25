@@ -48,7 +48,10 @@ func cmdPause(ctx context.Context, a *app, args []string) error {
 		}
 		projects = []core.Project{p}
 	}
-	report := a.core.Survey(ctx, projects)
+	report, err := a.surveyRuntime(ctx, projects)
+	if err != nil {
+		return err
+	}
 	var rows []core.PauseRow
 	if *dry {
 		rows = a.core.PausePlan(report, scope)

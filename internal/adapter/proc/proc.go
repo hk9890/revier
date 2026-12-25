@@ -1,6 +1,6 @@
 // Package proc reads the processes of this machine from /proc: a process's
-// parent, children, environment and peer, for the kitty and hc hosts and the
-// order of a shutdown.
+// parent, children, environment and peer, for hc, the kitty view and the order
+// of a shutdown.
 package proc
 
 import (

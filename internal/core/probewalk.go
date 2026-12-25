@@ -177,9 +177,7 @@ func (r *probeRun) shared() error {
 // logPanel logs what one read of a panel through the probe named came to. A
 // failure is one Warn msg, "probe" or "detail", per probe, panel and
 // different err, with probe, ref, panel and err; the first success after it
-// writes "probe: recovered" or "detail: recovered". A panel id is unique only
-// within its instance - a kitty window id within one kitty process - so the
-// instance names the panel too. In a walk over several panels, a read its ctx
+// writes "probe: recovered" or "detail: recovered". In a walk over several panels, a read its ctx
 // cut, and a failure every read of the walk shares, write no such line:
 // probeWalk.log writes one for the probe.
 func logPanel(msg, probe string, ref revier.TargetRef, panel revier.PanelID, err error) {
