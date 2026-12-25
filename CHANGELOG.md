@@ -13,8 +13,9 @@ Each section is also the text of its release on the
   `revier --on <machine>`.** Such a file stays in the list, marked as one that
   does not load. The pane and `revier doctor` say what to do, and alt+d on its
   row deletes the file. Nothing on the other machine changes. Before the update,
-  close the workspace of each link: afterwards revier no longer knows the
-  windows that are still open, and you close them by hand.
+  close the workspace of each link, and each tab of one that you moved to
+  another window: afterwards revier no longer knows the windows that are still
+  open, and you close them by hand.
 - **Action required where you type a link as `<project>@<machine>`:
   `revier open` refuses the name, and makes no project of it.** It prints the
   command to run instead, `revier --on <machine> open <project>`. A project

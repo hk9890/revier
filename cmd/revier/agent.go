@@ -472,8 +472,12 @@ func (a *app) closeAgent(ctx context.Context, address string, force bool) error 
 	projects := []core.Project{p}
 	report := a.core.Survey(ctx, projects)
 	plan := a.core.ClosePlan(report, p.Name, core.CloseRow{Agent: ag.Ref, Panel: ag.Panel.ID})
-	// The agent ended since the address found it.
+	// The agent ended since the address found it, unless the runtime did not
+	// list: then nobody knows.
 	if len(plan) == 0 {
+		if err := report.HostErr(); err != nil {
+			return fmt.Errorf("%s: %w; nothing closed", address, err)
+		}
 		return fmt.Errorf("%s: %w; nothing closed", address, core.ErrAgentGone)
 	}
 	if busy := core.Busy(plan); len(busy) > 0 && !force {

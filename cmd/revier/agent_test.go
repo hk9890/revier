@@ -143,6 +143,32 @@ func TestAgentCloseRefusesABusyAgentUnlessForced(t *testing.T) {
 	}
 }
 
+// goesDeaf is a runtime that lists once and fails from then on.
+type goesDeaf struct {
+	*hosttest.FakeRuntime
+	listed bool
+}
+
+func (g *goesDeaf) Instances(ctx context.Context) ([]revier.Instance, error) {
+	if g.listed {
+		return nil, errors.New("no answer")
+	}
+	g.listed = true
+	return g.FakeRuntime.Instances(ctx)
+}
+
+// A runtime that stops to list says nothing about the agent, so the close
+// does not call it gone.
+func TestAgentCloseCallsNoAgentGoneThatItCouldNotRead(t *testing.T) {
+	a, rt := agentDesktop(t, revier.StatusIdle)
+	a.core.Runtime = &goesDeaf{FakeRuntime: rt}
+
+	_, err := closeAgent(a, "demo:home:3", false)
+	if err == nil || errors.Is(err, core.ErrAgentGone) || !strings.Contains(err.Error(), "no answer") {
+		t.Errorf("err = %v, want the runtime's own failure", err)
+	}
+}
+
 // A panel that runs no agent is refused with that said, and nothing closes.
 func TestAgentCloseRefusesAPanelThatRunsNoAgent(t *testing.T) {
 	a, rt := agentDesktop(t, revier.StatusIdle)
