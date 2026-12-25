@@ -267,8 +267,8 @@ func (m Machine) unknown(host string, project revier.ProjectName) string {
 
 // Why a save and the state it was made in differ.
 const (
-	// NotAsked is a linked host the save did not ask: a close asks only the
-	// hosts it is about.
+	// NotAsked is a linked host that a save of release 0.44 or older did not
+	// ask: a close then asked only the hosts it was about.
 	NotAsked = "not asked by the save"
 	// UnreachableAtSave is a host that did not list, or did not answer, for
 	// the save.
