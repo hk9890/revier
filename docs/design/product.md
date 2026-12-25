@@ -54,41 +54,27 @@ The key, the name, and the promise are identical. Only the resolution differs.
 This is why the same binding works on a desktop and on a headless SSH box, and
 why a terminal TUI and a GUI application are not two features.
 
-## Two tiers of reach
-
-**Keyed targets** are declared in the project's config and hold a fixed key.
-Press it and you land there. Press it again and you are back at home. The same
-key always means the same target.
-
-**Attached instances** arrive at runtime — you opened a link, a tool spawned a
-viewer. They get no key. One key opens the list of everything bound to the
-current project, and you pick from it.
-
-A key is a promise about where you land. Only a declared target can make that
-promise, which is why the two tiers exist.
-
 ## How an instance becomes bound
 
-| Mechanism | Reliability | Used for |
-|---|---|---|
-| revier launches it | Deterministic in the launch's wait; a late window is bound at best effort (decisions/0208) | Keyed targets |
-| You attach it | Deterministic. You bind the focused instance to the current project | Anything |
-| Claim on appear | Best effort. After an action runs, revier claims the one new instance that no target matches | An action that opens a link |
+A target's match rule finds the instance that is already open, and a press binds
+the target to it (decisions/0190). When nothing matches, revier launches the
+target and binds the window that appears: deterministic in the launch's wait,
+and at best effort for a late window (decisions/0208). No host reports window
+events, so past the wait the TUI, the one long-lived process, finds the new
+window by comparing one survey with the next.
 
-The third mechanism exists because the interesting case is the unreliable one.
-Opening a link hands off to a browser that is already running, so no new process
-appears to correlate against, and the result may even be a tab rather than a
-window. Claim-on-appear runs in the TUI, the one long-lived process. No host
-reports window events, so the TUI finds the new instance by comparing one
-survey with the next.
+Only a declared target binds. A key is a promise about where you land: press it
+and you are there, press it again and you are back at home, and the same key
+always means the same target. Only a declaration can make that promise. So a
+window that no target describes belongs to no project, however it was opened.
 
 A command target binds nothing. Its window is shared with other projects, so a
 binding would claim that window for one of them. revier records only the
 window the run left the focus on, which is enough to judge the second press.
 
-Declared targets live in the project's configuration as match rules.
-Attachments live in revier's own state and last until the application
-restarts, because instance ids do not survive a restart.
+Targets live in the project's configuration as match rules. Bindings live in
+revier's own state and last until the application restarts, because instance
+ids do not survive a restart.
 
 ## Surface
 
@@ -180,7 +166,6 @@ the list of projects is revier's.
 - Project inventory from TOML files
 - Run-or-raise for every target, both realizations
 - Toggle back to home on a second keypress
-- Attached instances through the project-scoped picker
 - Agent state for Claude Code, and for the agents that report their state to
   the terminal in an agent panel (decisions/0228), shown per project
 - hc as the runtime, shown by kitty, on the desktop of another machine, or by no
@@ -213,6 +198,8 @@ the list of projects is revier's.
 | Dev container execution | The heaviest, least general transport. It belongs to whatever launches the shell, not to a project switcher. |
 | The contents of a pane across a reboot | The runtime owns persistence. hc keeps a panel when its view closes but not across a reboot, and revier does not paper over that. The *set* of open projects is revier's own model and is recorded. |
 | Browser tabs | A tab cannot be enumerated or activated from outside the browser. An app-mode window can, which is what a bound page is. A command target can hand a tab to a tool that drives the browser; revier still knows no tab. |
+| A window bound to a project by hand | It has no key, and the binding dies with its application. A target with a match finds the same window each time. |
+| A command with nothing to reach | A key of revier's goes to a thing. A sync or a copy goes nowhere, so it is the shell's. |
 
 ## Non-goals
 

@@ -4,7 +4,7 @@ Two levels, in the order most people need them.
 
 ## Level 1 — configuration
 
-No code. New projects, their targets, actions and statuses are configuration;
+No code. New projects, their targets and statuses are configuration;
 the format is the user guide's [configuration reference](../user-guide/configuration.md).
 
 The format is built to keep three things true:
@@ -14,8 +14,8 @@ The format is built to keep three things true:
 - Every command is an argument list, never a shell string, so there is no
   quoting to get wrong and no shell to inject into.
 - Anything one person needs — an editor, a ticket viewer, a browser, a
-  company tool — is a target, an action or a status. It never becomes code
-  in this repository.
+  company tool — is a target or a status. It never becomes code in this
+  repository.
 
 ## Level 2 — a Go view or window host
 
