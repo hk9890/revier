@@ -166,17 +166,27 @@ func TestASwitchBeforeTheFocusReportOfItsRaiseStands(t *testing.T) {
 		"Esc": func(m tui.Model) tui.Model { return m.HiddenByEsc() },
 		"the desktop": func(m tui.Model) tui.Model {
 			m, _ = update(m, tea.BlurMsg{})
-			if err := m.Core().Ledger.MarkPopupHidden(); err != nil {
-				t.Fatal(err)
-			}
 			return m
 		},
 	} {
-		m, _ := update(hidden(pickWorld(t)), tui.SwitchPressed())
+		m := hidden(pickWorld(t))
+		if err := m.Core().Ledger.MarkPopupHidden(); err != nil {
+			t.Fatal(err)
+		}
+		m, _ = update(m, tui.SwitchPressed())
 		m, _ = update(m, tea.FocusMsg{})
 		if q := query(m); !strings.Contains(q, "filter agents") {
 			t.Errorf("hidden by %s: query line = %q, want the agent list", name, q)
 		}
+	}
+}
+
+// A switch that comes as the popup leaves the screen is no raise: with no press
+// that raised it, the popup stays hidden and surveys nothing.
+func TestASwitchWithNoRaiseLeavesThePopupHidden(t *testing.T) {
+	m, _ := update(pickWorld(t).HiddenByEsc(), tui.SwitchPressed())
+	if !m.Hidden() {
+		t.Error("the switch took the hidden popup as raised")
 	}
 }
 

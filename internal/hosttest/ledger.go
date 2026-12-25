@@ -84,9 +84,16 @@ func (l *FakeLedger) HoldPress(context.Context, revier.ProjectName) (func(), boo
 	return func() {}, l.Waited, nil
 }
 
-// HoldPopup waits for the press that holds the popup's lock, as the file's does.
-func (l *FakeLedger) HoldPopup(context.Context) (func(), error) {
-	l.popup.Lock()
+// HoldPopup waits for the press that holds the popup's lock, or for the end of
+// ctx, as the file's does.
+func (l *FakeLedger) HoldPopup(ctx context.Context) (func(), error) {
+	for !l.popup.TryLock() {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Millisecond):
+		}
+	}
 	return l.popup.Unlock, nil
 }
 

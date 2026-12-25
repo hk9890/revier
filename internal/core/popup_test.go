@@ -264,7 +264,7 @@ func TestPopupLaunchesAndPlacesByTheWorkarea(t *testing.T) {
 func TestAPressDuringALaunchOpensNoSecondPopup(t *testing.T) {
 	wm := hosttest.New("wm")
 	wm.Detached = true
-	surface := &hosttest.FakePopupSurface{}
+	surface := &hosttest.FakePopupSurface{Starting: 2}
 	c := &core.Core{Window: wm, Ledger: &hosttest.FakeLedger{}, PopupSurface: surface}
 	second := make(chan error, 1)
 
@@ -282,6 +282,32 @@ func TestAPressDuringALaunchOpensNoSecondPopup(t *testing.T) {
 	}
 	if len(wm.Opened) != 1 || !slices.Equal(surface.Told, []core.PopupMessage{core.PopupSwitch{}}) {
 		t.Errorf("opened %d popups and told %v, want one popup and one switch", len(wm.Opened), surface.Told)
+	}
+	if surface.Starting != 0 {
+		t.Error("the launch let the next press go before its surface listened")
+	}
+}
+
+// A press before that hangs, as a launch whose window never comes does, holds
+// the key no longer than PopupHoldWait.
+func TestAPressDoesNotWaitOutAnotherThatHangs(t *testing.T) {
+	was := core.PopupHoldWait
+	core.PopupHoldWait = 20 * time.Millisecond
+	t.Cleanup(func() { core.PopupHoldWait = was })
+	wm := hosttest.New("wm")
+	open := wm.Add("revier", core.PopupClass)
+	l := &hosttest.FakeLedger{}
+	release, err := l.HoldPopup(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+
+	if _, err := (&core.Core{Window: wm, Ledger: l}).Popup(t.Context(), popupArgv); err != nil {
+		t.Fatalf("Popup: %v", err)
+	}
+	if !slices.Equal(wm.Focuses, []revier.TargetRef{open}) {
+		t.Errorf("focuses = %v, want the popup raised", wm.Focuses)
 	}
 }
 
