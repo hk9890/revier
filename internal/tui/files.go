@@ -49,11 +49,11 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	// New lists, not writes into the old ones: a survey still running reads
 	// the old list on another goroutine.
 	projects := slices.Clone(m.projects)
-	views, local := m.views, m.local.Views
+	views := m.views
 	// A rename onto the built-in's name takes its place.
 	if name != p.Name && slices.ContainsFunc(projects, func(q core.Project) bool { return q.Name == p.Name && config.IsBuiltin(q) }) {
 		projects = without(projects, p.Name)
-		views, local = withoutView(views, p.Name), withoutView(local, p.Name)
+		views, m.local.Views = withoutView(views, p.Name), withoutView(m.local.Views, p.Name)
 	}
 	for i := range projects {
 		if projects[i].Name == name {
@@ -64,9 +64,7 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	if m.assistant.Name != "" {
 		projects = config.WithBuiltin(projects, m.assistant)
 	}
-	// The last survey takes the change as the rows do: the pause plan and the
-	// restore confirm read it until the next one.
-	m.projects, m.views, m.local.Views = projects, rewritten(views, name, p), rewritten(local, name, p)
+	m.projects, m.views = projects, rewritten(views, name, p)
 	m.setKeys()
 	m.keepListed(p.Name)
 	m.reloadViews()

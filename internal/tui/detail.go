@@ -542,30 +542,6 @@ func kindMark(th theme.Theme, row targetRow, style func(lipgloss.Style) lipgloss
 	return style(th.Count).Render(glyph) + style(lipgloss.NewStyle()).Render(" ")
 }
 
-// detailAgent is one row of the machines screen's Agents: an agent on the host,
-// on the pane's grid: the harness, the state glyph and words, and the
-// activity wrapped under itself. It carries no address: the host's address
-// for the agent names nothing on this machine.
-func detailAgent(th theme.Theme, a revier.AgentView, w int) string {
-	lead := strings.Repeat(" ", detailLeadWidth)
-	head := clipTo(gridHead(lead, th.ProjectName.Render(harnessOf(a)),
-		statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status)), lipgloss.NewStyle()), w)
-	parts := wrap(a.State.Activity, gridRest(w))
-	if len(parts) == 0 {
-		return head
-	}
-	indent := strings.Repeat(" ", lipgloss.Width(head))
-	lines := make([]string, len(parts))
-	for i, part := range parts {
-		start := indent
-		if i == 0 {
-			start = head
-		}
-		lines[i] = start + th.Path.Render(part)
-	}
-	return strings.Join(lines, "\n")
-}
-
 // within is the matches that fall in n bytes from start, counted from start.
 func within(matches []int, start, n int) []int {
 	var out []int
