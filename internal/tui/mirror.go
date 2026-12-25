@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -32,9 +30,8 @@ import (
 // window is wider than the pane: a line that does not fit continues on the
 // next at a word, under its own first word, and a rule is shortened to fit
 // instead. A cut line would lose the end of every sentence. The screen is
-// shown whole. The colours are kept, and nothing else the terminal was
-// told: only an SGR sequence is passed on, and every line is closed, so what
-// an agent's screen holds cannot repaint the surface that shows it.
+// shown whole, as text alone: what an agent's screen holds cannot repaint the
+// surface that shows it.
 
 // mirrorInterval is how often the mirror reads the panel. It has its own
 // timer: a survey lists every host here, and the mirror must not wait for
@@ -46,26 +43,23 @@ const mirrorNotch = 3
 
 // mirror is the screen of one agent as last read.
 type mirror struct {
-	key      listedKey       // the agent it shows
-	text     string          // the screen as read
-	textDeep bool            // whether text holds the scrollback
-	err      error           // why the last read gave none
-	read     bool            // a read for key has answered
-	deep     bool            // the scrollback is asked for: the user scrolled up
-	off      int             // the lines the view is scrolled up from the end
-	room     int             // the lines the pane last had for it
-	width    int             // the columns the pane last set its lines at
-	seq      int             // the number of the last read asked for
-	took     int             // the number of the last read taken
-	ticking  bool            // whether a tick is out, so a switch starts no second one
-	gen      int             // the number of the tick that is out; an older one is dropped
-	held     bool            // reads wait for the survey a raise asked for: the last one is from before the hide
-	masked   bool            // the screen is drawn as mirrorCell, for the mask a drag tells the agent's text by (selection.go)
-	gone     map[string]bool // the panels a read found closed, each logged once
+	key     listedKey       // the agent it shows
+	text    string          // the screen as read
+	err     error           // why the last read gave none
+	read    bool            // a read for key has answered
+	off     int             // the lines the view is scrolled up from the end
+	room    int             // the lines the pane last had for it
+	width   int             // the columns the pane last set its lines at
+	seq     int             // the number of the last read asked for
+	took    int             // the number of the last read taken
+	ticking bool            // whether a tick is out, so a switch starts no second one
+	gen     int             // the number of the tick that is out; an older one is dropped
+	held    bool            // reads wait for the survey a raise asked for: the last one is from before the hide
+	masked  bool            // the screen is drawn as mirrorCell, for the mask a drag tells the agent's text by (selection.go)
+	gone    map[string]bool // the panels a read found closed, each logged once
 
 	// The lines text was last set as, and the width they were set at: the
-	// pane is drawn again on every message, and a scrollback is long. A read
-	// that brings another text drops them; one that brings the same text, as
+	// pane is drawn again on every message. A read that brings another text drops them; one that brings the same text, as
 	// every read of an agent at rest does, keeps them.
 	lines  []string
 	linesW int
@@ -75,7 +69,6 @@ type mirror struct {
 type mirroredMsg struct {
 	key  listedKey
 	seq  int
-	deep bool
 	text string
 	err  error
 }
@@ -164,18 +157,18 @@ func (mi *mirror) ask(c *core.Core, key listedKey, a revier.AgentView, msg tea.M
 // readScreen is one read of the agent's panel, off the update loop.
 func (mi *mirror) readScreen(c *core.Core, a revier.AgentView) tea.Cmd {
 	mi.seq++
-	key, seq, deep := mi.key, mi.seq, mi.deep
+	key, seq := mi.key, mi.seq
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), detailWait)
 		defer cancel()
-		text, err := c.Screen(ctx, a, deep)
-		return mirroredMsg{key: key, seq: seq, deep: deep, text: text, err: err}
+		text, err := c.Screen(ctx, a)
+		return mirroredMsg{key: key, seq: seq, text: text, err: err}
 	}
 }
 
 // take takes in a read. One for an agent the cursor has since left is
 // dropped, and so is one older than the read already taken. A read that
-// failed keeps the screen the mirror was showing: one kitty call that timed
+// failed keeps the screen the mirror was showing: one hc call that timed
 // out must not blank it. While the user is scrolled up, the view stays on the
 // lines it shows as more are written under them.
 func (mi *mirror) take(msg mirroredMsg) {
@@ -215,50 +208,26 @@ func (mi *mirror) take(msg mirroredMsg) {
 	if msg.err != nil {
 		return
 	}
-	// The first read with the scrollback adds lines above the view, which a
-	// view counted from the end does not move for; a later one adds them
-	// under it.
-	grew := msg.deep && mi.textDeep
 	if msg.text != mi.text {
 		mi.text, mi.lines = msg.text, nil
 	}
-	mi.textDeep = msg.deep
-	if mi.off > 0 && grew {
+	if mi.off > 0 {
 		mi.off += max(len(mi.screenLines())-before, 0)
 	}
 	mi.boundScroll()
 }
 
 // scroll moves the mirror's view of the agent's screen by lines, up for a
-// positive count. The first move up asks for the scrollback, which the mirror
-// does not read while it follows the end; back at the end it stops reading
-// it. Until the scrollback is here there is nothing above the screen to stop
-// at, so the moves are kept as they come. After a raise the scrollback is
-// read once the raise's survey answers, as ask reads.
-func (mi *mirror) scroll(c *core.Core, a revier.AgentView, by int) tea.Cmd {
-	if by > 0 && !mi.deep {
-		mi.deep, mi.off = true, by
-		if mi.held {
-			return nil
-		}
-		return mi.readScreen(c, a)
-	}
+// positive count.
+func (mi *mirror) scroll(by int) {
 	mi.off = max(mi.off+by, 0)
 	mi.boundScroll()
-	return nil
 }
 
-// boundScroll keeps the view within the scrollback once it is here, and has
-// the mirror follow the end again when the view is at it: a scrollback with
-// nothing above the pane leaves no line to hold, and a view that held one
-// would stand still while the panel wrote on under it.
+// boundScroll keeps the view within the screen. At its end the mirror follows
+// what the panel writes.
 func (mi *mirror) boundScroll() {
-	if mi.textDeep {
-		mi.off = min(mi.off, max(len(mi.screenLines())-mi.room, 0))
-	}
-	if mi.off == 0 {
-		mi.deep = false
-	}
+	mi.off = min(mi.off, max(len(mi.screenLines())-mi.room, 0))
 }
 
 // screenLines is the mirror's text as the pane's lines, at the width the pane
@@ -311,41 +280,33 @@ func (mi *mirror) view(th theme.Theme, key listedKey, w, rows int) string {
 	return strings.Join(shown, "\n")
 }
 
-// sgrReset closes a line that carries a style, so the style ends with it.
-const sgrReset = "\x1b[m"
-
 // screenLines sets a panel's screen as lines no wider than w. A row too long
 // continues on the next line at a space, under the row's first word, and
 // mid-word only where a word is wider than the line; a rule is shortened to
-// fit instead. Each line starts in the style the one before it ended in. Of
-// what the terminal was told only the SGR sequences are kept - colour, and
-// bold and its kin - and every other escape and control character is
-// dropped, so a line is as wide measured as it is drawn and can do nothing
-// but be read. The blank lines a screen ends in are
-// dropped, so the mirror ends on the last thing the agent's terminal shows.
+// fit instead. Every escape and control character is dropped, so a line is as
+// wide measured as it is drawn and can do nothing but be read. The blank lines a
+// screen ends in are dropped, so the mirror ends on the last thing the agent's
+// terminal shows.
 func screenLines(text string, w int) []string {
 	if w < 1 || text == "" {
 		return nil
 	}
 	var out []string
-	var style sgrState
 	var cells []cell
-	for _, row := range strings.Split(text, "\n") {
+	for row := range strings.SplitSeq(plainText(text), "\n") {
 		cells = screenCells(row, cells[:0])
-		out = append(out, setRow(cells, w, &style)...)
+		out = append(out, setRow(cells, w)...)
 	}
-	for len(out) > 0 && ansi.StringWidth(strings.TrimSpace(ansi.Strip(out[len(out)-1]))) == 0 {
+	for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
 		out = out[:len(out)-1]
 	}
 	return out
 }
 
-// cell is one thing a row of the screen holds: a character as wide as it is
-// drawn, or an SGR sequence, which takes no column.
+// cell is a character of a row of the screen, as wide as it is drawn.
 type cell struct {
 	s     string
 	width int
-	sgr   []string // the sequence's parameters; nil for a character
 }
 
 func (c cell) space() bool { return c.s == " " }
@@ -353,45 +314,27 @@ func (c cell) space() bool { return c.s == " " }
 // visible reports a cell that draws something: a character but a space.
 func visible(c cell) bool { return c.width > 0 && !c.space() }
 
-// screenCells is one row of a screen as cells, appended to cells: a screen is
-// set a row at a time into one slice. A tab is the spaces it is drawn as;
-// every escape but an SGR sequence, and every control character, is dropped.
+// screenCells is one row of plain text as cells, appended to cells: a screen is
+// set a row at a time into one slice.
 func screenCells(row string, cells []cell) []cell {
 	for i := 0; i < len(row); {
-		r, size := utf8.DecodeRuneInString(row[i:])
-		switch {
-		case r == '\x1b':
-			seq, n := escapeAt(row[i:])
-			i += n
-			if params, ok := sgrParams(seq); ok {
-				cells = append(cells, cell{s: seq, sgr: params})
-			}
-			continue
-		case r == '\t':
-			for range tabWidth {
-				cells = append(cells, cell{s: " ", width: 1})
-			}
-		case r == utf8.RuneError && size == 1:
-			cells = append(cells, cell{s: string(r), width: 1})
-		case unicode.IsControl(r):
-		case r < utf8.RuneSelf && (i+1 == len(row) || row[i+1] < utf8.RuneSelf):
+		if row[i] < utf8.RuneSelf && (i+1 == len(row) || row[i+1] < utf8.RuneSelf) {
 			cells = append(cells, cell{s: row[i : i+1], width: 1})
-		default:
-			// A character is measured with what joins it, as the terminal
-			// draws it: an emoji and its variation selector are one, two
-			// cells wide, where the two measured apart come to one.
-			cluster, cols := ansi.FirstGraphemeCluster(row[i:], ansi.GraphemeWidth)
-			cells = append(cells, cell{s: cluster, width: cols})
-			size = len(cluster)
+			i++
+			continue
 		}
-		i += size
+		// A character is measured with what joins it, as the terminal draws
+		// it: an emoji and its variation selector are one, two cells wide,
+		// where the two measured apart come to one.
+		cluster, cols := ansi.FirstGraphemeCluster(row[i:], ansi.GraphemeWidth)
+		cells = append(cells, cell{s: cluster, width: cols})
+		i += len(cluster)
 	}
 	return cells
 }
 
-// setRow sets one row of the screen as lines no wider than w, and leaves
-// style as the row ends in.
-func setRow(cells []cell, w int, style *sgrState) []string {
+// setRow sets one row of the screen as lines no wider than w.
+func setRow(cells []cell, w int) []string {
 	cells = fitRule(cells, w)
 	// A line under the indent has room for a wide character, and for more
 	// than the indent.
@@ -405,15 +348,8 @@ func setRow(cells []cell, w int, style *sgrState) []string {
 		end, next := breakAt(cells, start, w-pad)
 		// A row indented past the line, as a harness centres a word, shows
 		// the word and not a line of its indent.
-		if next < len(cells) && !slices.ContainsFunc(cells[start:end], visible) {
-			end = start
-		} else {
-			out = append(out, setLine(cells[start:end], pad, style))
-		}
-		for _, c := range cells[end:next] {
-			if c.sgr != nil {
-				style.apply(c.sgr)
-			}
+		if next == len(cells) || slices.ContainsFunc(cells[start:end], visible) {
+			out = append(out, setLine(cells[start:end], pad))
 		}
 		if next == len(cells) {
 			return out
@@ -451,7 +387,7 @@ func breakAt(cells []cell, start, room int) (end, next int) {
 			end = i + 1 // one character wider than the whole line
 		}
 		next = end
-		for next < len(cells) && (cells[next].space() || cells[next].sgr != nil) {
+		for next < len(cells) && cells[next].space() {
 			next++
 		}
 		return end, next
@@ -459,24 +395,12 @@ func breakAt(cells []cell, start, room int) (end, next int) {
 	return len(cells), len(cells)
 }
 
-// setLine draws one line: indent columns of plain space, then the cells, in
-// the style the line before ended in. A line that carries a style is closed,
-// so the style ends with it.
-func setLine(cells []cell, indent int, style *sgrState) string {
+// setLine is one line: indent columns of space, then the cells.
+func setLine(cells []cell, indent int) string {
 	var b strings.Builder
 	b.WriteString(strings.Repeat(" ", indent))
-	seq := style.seq()
-	b.WriteString(seq)
-	styled := seq != ""
 	for _, c := range cells {
-		if c.sgr != nil {
-			style.apply(c.sgr)
-			styled = true
-		}
 		b.WriteString(c.s)
-	}
-	if styled {
-		b.WriteString(sgrReset)
 	}
 	return b.String()
 }
@@ -494,9 +418,6 @@ func hangingIndent(cells []cell) int {
 	)
 	lead, col, at := 0, 0, inIndent
 	for _, c := range cells {
-		if c.sgr != nil {
-			continue
-		}
 		digit := len(c.s) == 1 && c.s[0] >= '0' && c.s[0] <= '9'
 		switch {
 		case at == inIndent && c.space():
@@ -573,131 +494,4 @@ func isRule(s string) bool {
 		return true
 	}
 	return false
-}
-
-// escapeSeq is an escape sequence in the text an agent wrote or its terminal
-// shows: a CSI with its parameters, an OSC up to its terminator, or a
-// two-character escape.
-var escapeSeq = regexp.MustCompile("\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)?|[@-Z\\\\-_])")
-
-// escapeAt is the escape sequence (escapeSeq) a text starts with, and its
-// length. An escape cut short by the end of the text is the rest of it.
-func escapeAt(s string) (string, int) {
-	if loc := escapeSeq.FindStringIndex(s); loc != nil && loc[0] == 0 {
-		return s[:loc[1]], loc[1]
-	}
-	return s[:1], 1
-}
-
-// sgrParams is the parameters of an SGR sequence, and whether the escape is
-// one: a CSI that ends in m and holds digits and their separators alone. A
-// CSI that ends in m with a private marker - CSI > 4 ; 2 m sets how the
-// terminal reports keys - is no SGR, and is dropped with the rest.
-func sgrParams(seq string) ([]string, bool) {
-	body, ok := strings.CutPrefix(seq, "\x1b[")
-	if ok {
-		body, ok = strings.CutSuffix(body, "m")
-	}
-	if !ok {
-		return nil, false
-	}
-	for _, r := range body {
-		if (r < '0' || r > '9') && r != ';' && r != ':' {
-			return nil, false
-		}
-	}
-	return strings.Split(body, ";"), true
-}
-
-// sgrState is the style a run of the screen is drawn in: what an SGR
-// sequence set and none since took back. It is what a line cut in the middle
-// of a run starts its second half with.
-type sgrState struct {
-	attrs  map[string]string // by the attribute's own code: "1" bold, "4" underline
-	fg, bg string
-	ul     string // the underline's colour
-}
-
-// sgrOff is the attributes each resetting code takes back.
-var sgrOff = map[string][]string{
-	"22": {"1", "2"}, "23": {"3"}, "24": {"4"}, "25": {"5"}, "27": {"7"}, "28": {"8"}, "29": {"9"},
-}
-
-// apply takes one SGR sequence's parameters into the state. A colour set with
-// semicolons spans several parameters (38;5;n and 38;2;r;g;b); one set with
-// colons is a single parameter, and so is a styled underline (4:3).
-func (s *sgrState) apply(params []string) {
-	for i := 0; i < len(params); i++ {
-		p := params[i]
-		code, _, _ := strings.Cut(p, ":")
-		switch code {
-		case "", "0":
-			*s = sgrState{}
-		case "1", "2", "3", "4", "5", "7", "8", "9":
-			if s.attrs == nil {
-				s.attrs = map[string]string{}
-			}
-			s.attrs[code] = p
-		case "22", "23", "24", "25", "27", "28", "29":
-			for _, attr := range sgrOff[code] {
-				delete(s.attrs, attr)
-			}
-		case "38", "48", "58":
-			if code == p {
-				n := 0
-				if i+1 < len(params) {
-					switch params[i+1] {
-					case "5":
-						n = 2
-					case "2":
-						n = 4
-					}
-				}
-				end := min(i+1+n, len(params))
-				p = strings.Join(params[i:end], ";")
-				i = end - 1
-			}
-			switch code {
-			case "38":
-				s.fg = p
-			case "48":
-				s.bg = p
-			default:
-				s.ul = p
-			}
-		case "39":
-			s.fg = ""
-		case "49":
-			s.bg = ""
-		case "59":
-			s.ul = ""
-		default:
-			switch n, _ := strconv.Atoi(code); {
-			case n >= 30 && n <= 37, n >= 90 && n <= 97:
-				s.fg = p
-			case n >= 40 && n <= 47, n >= 100 && n <= 107:
-				s.bg = p
-			}
-		}
-	}
-}
-
-// seq is the one SGR sequence that sets the state, empty for the default
-// style.
-func (s sgrState) seq() string {
-	var parts []string
-	for _, code := range []string{"1", "2", "3", "4", "5", "7", "8", "9"} {
-		if p, ok := s.attrs[code]; ok {
-			parts = append(parts, p)
-		}
-	}
-	for _, p := range []string{s.fg, s.bg, s.ul} {
-		if p != "" {
-			parts = append(parts, p)
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return "\x1b[" + strings.Join(parts, ";") + "m"
 }

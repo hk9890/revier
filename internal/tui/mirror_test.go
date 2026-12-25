@@ -81,62 +81,39 @@ func TestTheRaiseReadsThePanelOnceItsSurveyAnswers(t *testing.T) {
 	}
 }
 
-// A wheel up over a screen with nothing above it has no line to hold: the
-// mirror follows the end again, and reads the scrollback no more.
-func TestAWheelWithNothingAboveTheScreenLeavesTheMirrorFollowing(t *testing.T) {
+// A wheel up over a screen with nothing above the pane has no line to hold: the
+// mirror goes on to follow the end.
+func TestAWheelWithNothingAboveThePaneLeavesTheMirrorFollowing(t *testing.T) {
 	m, rt, _ := listedWorld(t, 160, 30,
 		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: "only line"})
-	border := paneBorder(t, m)
-	next, cmd := m.Update(tea.MouseWheelMsg{X: border + 4, Y: 12, Button: tea.MouseWheelUp})
-	if cmd == nil {
-		t.Fatal("the wheel over the mirror asked for nothing, want a read of the scrollback")
-	}
-	m = run(next.(tui.Model), cmd)
-
-	var screen []string
-	for i := range 80 {
-		screen = append(screen, fmt.Sprintf("row %02d", i))
-	}
-	rt.Screens["1"] = strings.Join(screen, "\n")
+	m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelUp)
+	rt.Screens["1"] = strings.Join(numbered("row", 80), "\n")
 	m = m.Mirrored()
-	if last := rt.ScreenReads[len(rt.ScreenReads)-1]; last.Scrollback {
-		t.Errorf("last read = %+v, want the screen alone once nothing is above it", last)
-	}
 	if body := pane(m); !strings.Contains(body, "row 79") {
 		t.Errorf("pane does not follow the end of the screen:\n%s", body)
 	}
 }
 
-// A screen longer than the pane shows its end; the wheel scrolls back into
-// the panel's scrollback, which is read only then.
-func TestTheWheelScrollsTheMirrorIntoTheScrollback(t *testing.T) {
-	var screen []string
-	for i := range 80 {
-		screen = append(screen, fmt.Sprintf("row %02d", i))
-	}
+// A screen longer than the pane shows its end; the wheel scrolls up over it, and
+// stays on the lines it shows as more are written under them.
+func TestTheWheelScrollsTheMirrorOverTheScreen(t *testing.T) {
+	screen := numbered("row", 90)
 	m, rt, _ := listedWorld(t, 160, 30,
-		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: strings.Join(screen[60:], "\n")})
-	if body := pane(m); !strings.Contains(body, "row 79") || strings.Contains(body, "row 59") {
+		listed{project: "alpha", status: revier.StatusWorking, on: "one", screen: strings.Join(screen[:80], "\n")})
+	if body := pane(m); !strings.Contains(body, "row 79") || strings.Contains(body, "row 10") {
 		t.Fatalf("pane does not show the end of the screen:\n%s", body)
 	}
-	for _, r := range rt.ScreenReads {
-		if r.Scrollback {
-			t.Fatalf("reads = %+v, want none of the scrollback before the user scrolls", rt.ScreenReads)
+	m = wheel(m, paneBorder(t, m)+4, tea.MouseWheelUp)
+	scrolled := func(when string) {
+		t.Helper()
+		if body := pane(m); strings.Contains(body, "row 77") || !strings.Contains(body, "row 76") {
+			t.Errorf("pane is not scrolled up by a notch %s:\n%s", when, body)
 		}
 	}
+	scrolled("at the wheel")
 	rt.Screens["1"] = strings.Join(screen, "\n")
-	border := paneBorder(t, m)
-	next, cmd := m.Update(tea.MouseWheelMsg{X: border + 4, Y: 12, Button: tea.MouseWheelUp})
-	if cmd == nil {
-		t.Fatal("the wheel over the mirror asked for nothing, want a read of the scrollback")
-	}
-	m = run(next.(tui.Model), cmd)
-	if last := rt.ScreenReads[len(rt.ScreenReads)-1]; !last.Scrollback {
-		t.Errorf("last read = %+v, want the scrollback", last)
-	}
-	if body := pane(m); strings.Contains(body, "row 79") || !strings.Contains(body, "row 76") {
-		t.Errorf("pane is not scrolled up by a notch:\n%s", body)
-	}
+	m = m.Mirrored()
+	scrolled("once more is written")
 }
 
 // A panel nothing here can read leaves the mirror a note, and the head
@@ -170,24 +147,13 @@ func TestAReadOfAPanelThatClosedIsLoggedOnceAsInfo(t *testing.T) {
 	}
 }
 
-// The mirror keeps colour and drops everything else a screen carries: a line
-// too long continues on the next in the style it was cut in, and every line
-// is closed.
-func TestScreenLinesKeepColourAndNothingElse(t *testing.T) {
-	red := "\x1b[31m"
-	got := tui.ScreenLines(red+"abcdef\x1b[39m\n"+
+// The mirror draws text alone: whatever escape or control character a screen
+// carries is dropped, and a line too long continues on the next.
+func TestScreenLinesKeepTextAndNothingElse(t *testing.T) {
+	got := tui.ScreenLines("\x1b[31mabcdef\x1b[39m\n"+
 		"\x1b]8;;http://x\x1b\\link\x1b]8;;\x1b\\ \x1b[2Jcleared\x1b[>4;2m\r\n"+
-		"\x1b[1;38;5;208mbold\x1b[0m plain\n\n\n", 4)
-	want := []string{
-		red + "abcd\x1b[m",
-		red + "ef\x1b[39m\x1b[m",
-		"link",
-		"clea",
-		"red",
-		"\x1b[1;38;5;208mbold\x1b[0m\x1b[m",
-		"plai",
-		"n",
-	}
+		"a\tb\n\n\n", 5)
+	want := []string{"abcde", "f", "link", "clear", "ed", "a", "b"}
 	if !slices.Equal(got, want) {
 		t.Errorf("lines = %q\nwant    %q", got, want)
 	}

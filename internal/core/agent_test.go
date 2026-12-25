@@ -293,43 +293,6 @@ func TestPromptTypesSubmitsAndWaitsForTheTurn(t *testing.T) {
 	}
 }
 
-// A prompt reads the composer of the agent's panel before it types. Text the
-// user typed there and has not sent refuses the prompt, with nothing typed; an
-// empty composer under sent prompts does not.
-func TestPromptRefusesAComposerThatHoldsADraft(t *testing.T) {
-	for name, tc := range map[string]struct {
-		screen string
-		want   error
-		sent   int
-	}{
-		"draft":                 {"❯ run the tests\n● ok\n❯ ok can", core.ErrComposerBusy, 0},
-		"empty under a history": {"❯ run the tests\n● ok\n❯ ", nil, 2},
-	} {
-		t.Run(name, func(t *testing.T) {
-			c, rt := agentCore(shellPanel("1"), agentPanel("2", "idle"))
-			c.Probes = []revier.AgentProbe{hosttest.ComposerProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}}}
-			rt.Screens = map[revier.PanelID]string{"2": tc.screen}
-			rt.OnSend = func(panel revier.PanelID, text string) {
-				rt.Show(panel, "❯ "+text)
-				rt.Retitle(panel, "busy")
-			}
-			a, err := c.Agent(t.Context(), prepared(t, project()), "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := c.Prompt(t.Context(), a, "hello"); !errors.Is(err, tc.want) {
-				t.Errorf("err = %v, want %v", err, tc.want)
-			}
-			if len(rt.Sent) != tc.sent {
-				t.Errorf("sent = %+v, want %d", rt.Sent, tc.sent)
-			}
-			if want := (hosttest.ScreenRead{Panel: "2", Scrollback: true}); len(rt.ScreenReads) == 0 || slices.ContainsFunc(rt.ScreenReads, func(r hosttest.ScreenRead) bool { return r != want }) {
-				t.Errorf("read = %+v, want %+v: the agent's panel, wherever the user scrolled it to", rt.ScreenReads, want)
-			}
-		})
-	}
-}
-
 // An Enter that the agent reads together with the text submits nothing, so it
 // goes out only once the text stands in the input, however long a busy agent
 // takes to draw it. A mark in place of the text has to stand for EnterGap, as more
@@ -357,7 +320,7 @@ func TestPromptPressesEnterOnceTheTextStandsInTheInput(t *testing.T) {
 		"a mark":            {composer, "❯ ", shows("❯ [paste]"), late + core.EnterGap},
 		"a mark, then more": {composer, "❯ ", shows("❯ [paste]", "❯ [paste][paste]"), late + core.EnterGap/2 + core.EnterGap},
 		"never drawn":       {composer, "❯ ", shows(), core.EnterWait},
-		"a hint like it":    {hintProbe{composer}, "❯ hello", shows(), core.EnterGap},
+		"a hint like it":    {composer, "❯ hello", shows(), core.EnterGap},
 		"no input read":     {composer.TitleProbe, "❯ ", shows(), core.EnterGap},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -374,9 +337,8 @@ func TestPromptPressesEnterOnceTheTextStandsInTheInput(t *testing.T) {
 	}
 }
 
-// No Enter follows the text where it would do harm: behind words the user typed
-// meanwhile, which would go out too, in the shell of an agent that exited, or over
-// a question. The caller hears of it as soon as it is seen, and not after EnterWait.
+// No Enter follows the text where it would do harm: in the shell of an agent that
+// exited, or over a question. The caller hears of it as soon as it is seen, and not after EnterWait.
 func TestPromptPressesNoEnterWhereItDoesHarm(t *testing.T) {
 	const late = 700 * time.Millisecond
 	unseen := late + core.EnterCheck + 2*core.EnterPoll
@@ -386,10 +348,9 @@ func TestPromptPressesNoEnterWhereItDoesHarm(t *testing.T) {
 		is    error
 		most  time.Duration
 	}{
-		"the user typed behind it": {func(rt *hosttest.FakeRuntime) { rt.Show("1", "❯ hello and more") }, "the user typed behind it", nil, late + 2*core.EnterPoll},
-		"exited":                   {func(rt *hosttest.FakeRuntime) { rt.Replace(shellPanel("1")) }, "", core.ErrAgentGone, unseen},
-		"asks something":           {func(rt *hosttest.FakeRuntime) { rt.Retitle("1", "ask permission") }, "sits unsent", core.ErrBlocked, unseen},
-		"state unknown":            {func(rt *hosttest.FakeRuntime) { rt.Retitle("1", "mystery") }, "its state is unknown", nil, core.EnterWait + 2*core.EnterPoll},
+		"exited":         {func(rt *hosttest.FakeRuntime) { rt.Replace(shellPanel("1")) }, "", core.ErrAgentGone, unseen},
+		"asks something": {func(rt *hosttest.FakeRuntime) { rt.Retitle("1", "ask permission") }, "sits unsent", core.ErrBlocked, unseen},
+		"state unknown":  {func(rt *hosttest.FakeRuntime) { rt.Retitle("1", "mystery") }, "its state is unknown", nil, core.EnterWait + 2*core.EnterPoll},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -421,12 +382,6 @@ func TestPromptEndsWhereThePanelClosedAfterTheText(t *testing.T) {
 	}
 }
 
-// hintProbe is a ComposerProbe that takes nothing for a draft, as a screen with
-// no colours does not tell a hint from one.
-type hintProbe struct{ hosttest.ComposerProbe }
-
-func (hintProbe) HoldsDraft(string) bool { return false }
-
 // promptInto prompts "hello" into an idle agent whose input shows before. typed
 // runs late after the text. It returns how long after the text the Enter went out,
 // and what was sent.
@@ -453,8 +408,9 @@ func promptInto(t *testing.T, probe revier.AgentProbe, before string, late time.
 	return after, rt.Sent, err
 }
 
-// A composer that cannot be read may hold a draft, so nothing is typed.
-func TestPromptTypesNothingWhereTheComposerCannotBeRead(t *testing.T) {
+// Where the panel cannot be read nothing is typed: nothing could tell when the
+// Enter may follow.
+func TestPromptTypesNothingWhereThePanelCannotBeRead(t *testing.T) {
 	c, rt := agentCore(agentPanel("1", "idle"))
 	c.Probes = []revier.AgentProbe{hosttest.ComposerProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}}}
 	rt.ScreenErr = errors.New("no answer")

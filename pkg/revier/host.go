@@ -85,19 +85,12 @@ type Runtime interface {
 
 	// ReadPanel is what a panel shows, which is how a pane mirrors the agent
 	// under its cursor and what `revier agent read --screen` prints: the
-	// panel's screen as text, a line per row, with the colour and style of
-	// each run as SGR sequences and nothing else of the terminal's.
-	// scrollback asks for the lines above the screen too, and for the end of
-	// them wherever the user scrolled to. A prompt reads the panel as well,
-	// for text the user has not sent (Composer): it types nothing when that
-	// read fails, and without the colours it finds none. Once it typed, it
-	// reads the panel again and again until the text shows, needs no colours
-	// for that, and takes a read that fails for a text not shown yet. What is drawn
-	// is the surface's decision; the runtime hands it over as the terminal
-	// holds it. A runtime that can tell a panel that is no longer open may
-	// return an error that wraps ErrPanelGone for it; any other error stays a
-	// failure.
-	ReadPanel(ctx context.Context, ref TargetRef, panel PanelID, scrollback bool) (string, error)
+	// panel's screen as plain text, a line per row. A prompt reads the panel as
+	// well, until the text it typed shows (Composer), and takes a read that
+	// fails for a text not shown yet. A runtime that can tell a panel that is no
+	// longer open may return an error that wraps ErrPanelGone for it; any other
+	// error stays a failure.
+	ReadPanel(ctx context.Context, ref TargetRef, panel PanelID) (string, error)
 
 	// ClosePanel closes one panel of an instance and leaves the rest, which
 	// is how a shutdown of the agents alone ends an agent without its

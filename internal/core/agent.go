@@ -56,10 +56,6 @@ var (
 	// panel, so prompting again can type it twice.
 	ErrStillIdle = errors.New("the agent was still at rest after the prompt was delivered")
 
-	// ErrComposerBusy refuses a prompt to an agent whose input holds text the
-	// user typed and has not sent: the Enter would submit both as one message.
-	ErrComposerBusy = errors.New("the composer holds text the user has not sent; nothing was typed")
-
 	// errUnsubmitted marks a prompt whose text reached the panel and whose
 	// Enter did not: typing it again would type the text twice.
 	errUnsubmitted = errors.New("the text reached the panel but the Enter did not, so it sits unsent in the composer")
@@ -495,10 +491,9 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 // Prompt types one line into an agent and submits it. It refuses an agent that
 // is waiting for the human, and one whose state is unknown, since either may
 // be showing a dialog the Enter would answer. It refuses an empty or blank
-// text too, whose Enter starts no turn that a wait could follow. An agent
-// whose composer holds the user's unsent text is refused with ErrComposerBusy.
-// The panel is read for it directly before the text is typed: what the caller
-// read earlier misses a user who started to type since.
+// text too, whose Enter starts no turn that a wait could follow. Text the user
+// typed into the agent's input and has not sent goes out together with the
+// prompt: nothing here can tell it from a hint the harness draws there.
 //
 // It returns once an agent at rest (idle, done or error) has left the state
 // it was in for another that is not idle, so a following Wait sees the turn
@@ -511,9 +506,9 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 //
 // The Enter follows the text once the input shows it, EnterWait later at the
 // latest (awaitTyped). An agent found gone, one that asks something by then
-// (ErrBlocked) or whose state is unknown, and one whose input the user typed
-// into meanwhile get no Enter, and neither does one whose ctx ends: the text is
-// typed and sits unsent, so prompting again would type it twice.
+// (ErrBlocked) or whose state is unknown get no Enter, and neither does one
+// whose ctx ends: the text is typed and sits unsent, so prompting again would
+// type it twice.
 func (c *Core) Prompt(ctx context.Context, a Agent, text string) (revier.AgentState, error) {
 	w, err := c.writer(a)
 	if err != nil {
@@ -535,13 +530,8 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string) (revier.AgentSt
 	composer, reads := c.composerOf(a)
 	var before string
 	if reads {
-		// With the scrollback: without it, a runtime gives the view the user
-		// scrolled to, which can show no composer.
-		if before, err = w.ReadPanel(ctx, a.Ref, a.Panel.ID, true); err != nil {
-			return a.State, fmt.Errorf("the composer could not be read, so nothing was typed: %w", err)
-		}
-		if composer.HoldsDraft(before) {
-			return a.State, ErrComposerBusy
+		if before, err = w.ReadPanel(ctx, a.Ref, a.Panel.ID); err != nil {
+			return a.State, fmt.Errorf("the panel could not be read, so nothing was typed: %w", err)
 		}
 	}
 	if err := w.SendText(ctx, a.Ref, a.Panel.ID, text); err != nil {
@@ -596,8 +586,7 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string) (revier.AgentSt
 // Else it follows once the input shows the text to its end, or has hidden it
 // behind the same mark for EnterGap: more of a long text can be on its way. An
 // input that shows neither within EnterWait gets the Enter all the same. None
-// follows where the user typed behind the text, as it would submit both, and
-// none where the agent has gone or asks something since, or its state is not
+// follows where the agent has gone or asks something since, or its state is not
 // known at the end: the Enter would run the text in the shell the agent left, or
 // answer the question.
 func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, composer revier.Composer, before, text string) error {
@@ -621,7 +610,7 @@ func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, compos
 	start := time.Now()
 	checked := start
 	for time.Since(start) < EnterWait {
-		screen, err := w.ReadPanel(ctx, a.Ref, a.Panel.ID, true)
+		screen, err := w.ReadPanel(ctx, a.Ref, a.Panel.ID)
 		if errors.Is(err, revier.ErrPanelGone) {
 			return fmt.Errorf("%w: its panel is closed", ErrAgentGone)
 		}
@@ -630,8 +619,6 @@ func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, compos
 		case err != nil:
 		case shown == revier.TextShownWhole:
 			return nil
-		case shown == revier.TextMixed:
-			return fmt.Errorf("%w: the user typed behind it since", errUnsubmitted)
 		case shown != revier.TextHidden:
 			since = time.Time{}
 		case since.IsZero() || holds != hidden:

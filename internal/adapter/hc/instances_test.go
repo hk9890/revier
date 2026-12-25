@@ -240,7 +240,7 @@ func TestALabelThatIsNoInstanceIDIsATerminalOfItsOwn(t *testing.T) {
 	if len(got) != 2 || got[0].Ref.ID != "core1/t1" || got[1].Ref.ID != "core1/t2" || len(got[0].Panels) != 1 {
 		t.Fatalf("instances = %+v, want t1 and t2, each of its own", got)
 	}
-	if _, err := h.ReadPanel(t.Context(), got[0].Ref, "t1", false); err != nil {
+	if _, err := h.ReadPanel(t.Context(), got[0].Ref, "t1"); err != nil {
 		t.Errorf("ReadPanel of t1 by its ref = %v", err)
 	}
 	if err := h.Close(t.Context(), got[0].Ref); err != nil {

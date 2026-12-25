@@ -144,9 +144,9 @@ func (h *Host) SendText(ctx context.Context, r revier.TargetRef, panel revier.Pa
 const typedChunk = 64 << 10
 
 // ReadPanel is the terminal's screen as plain text, a "\n" between two
-// lines. hc reads no colour, so the text carries no SGR.
+// lines: hc reads no colour.
 //
-// It reads no history, with scrollback or without: to read the history of a
+// It reads no history: to read the history of a
 // full-screen program, such as an agent's TUI on the alternate screen, hc
 // scrolls the program with wheel input, which a person attached to it sees,
 // and hc's terminal record does not say which program is full-screen.
@@ -154,7 +154,7 @@ const typedChunk = 64 << 10
 // A terminal hc says not_found of is a panel that is gone: the read wraps
 // revier.ErrPanelGone. hc reads a finished terminal it
 // still holds as it was left. A terminal of another instance is refused.
-func (h *Host) ReadPanel(ctx context.Context, r revier.TargetRef, panel revier.PanelID, _ bool) (string, error) {
+func (h *Host) ReadPanel(ctx context.Context, r revier.TargetRef, panel revier.PanelID) (string, error) {
 	s, ref, err := h.session(ctx, r, false)
 	if err != nil {
 		return "", err

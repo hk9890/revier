@@ -81,10 +81,10 @@ type Fake struct {
 	// Sent records every text a FakeRuntime was asked to type, in order.
 	Sent []Sent
 	// Screens is what a FakeRuntime's ReadPanel answers, by panel, and
-	// ScreenErr makes it fail. ScreenReads records every call, in order.
+	// ScreenErr makes it fail. ScreenReads records the panel of every call, in order.
 	Screens     map[revier.PanelID]string
 	ScreenErr   error
-	ScreenReads []ScreenRead
+	ScreenReads []revier.PanelID
 	// Tabs records every tab a FakeRuntime was asked to open, Splits every
 	// split, and PanelFocuses every panel it was asked to focus, in order.
 	Tabs         []Tab
@@ -188,13 +188,11 @@ func (f *FakeRuntime) SendText(_ context.Context, ref revier.TargetRef, panel re
 	return nil
 }
 
-// ReadPanel reports Screens for the panel, or ScreenErr. The scrollback asked
-// for is recorded in ScreenReads, so a test can tell a read of the screen
-// from one of all of it.
-func (f *FakeRuntime) ReadPanel(_ context.Context, _ revier.TargetRef, panel revier.PanelID, scrollback bool) (string, error) {
+// ReadPanel reports Screens for the panel, or ScreenErr.
+func (f *FakeRuntime) ReadPanel(_ context.Context, _ revier.TargetRef, panel revier.PanelID) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.ScreenReads = append(f.ScreenReads, ScreenRead{Panel: panel, Scrollback: scrollback})
+	f.ScreenReads = append(f.ScreenReads, panel)
 	return f.Screens[panel], f.ScreenErr
 }
 
@@ -207,12 +205,6 @@ func (f *FakeRuntime) Show(panel revier.PanelID, screen string) {
 		f.Screens = map[revier.PanelID]string{}
 	}
 	f.Screens[panel] = screen
-}
-
-// ScreenRead is one ReadPanel call.
-type ScreenRead struct {
-	Panel      revier.PanelID
-	Scrollback bool
 }
 
 // Tab is one OpenTab call.

@@ -47,8 +47,6 @@ Exit status 2 of wait is a timeout: the agent still works, or has not started.
 Exit status 7 of prompt: the text arrived and no turn was seen. Do not send it
 again, and do not trust the next wait. Look with read --screen: where the text
 is still in the input line, the user must press Enter there.
-Exit status 8 of prompt: the input line holds unsent text, and nothing was
-typed. Tell the user.
 
 Resume a conversation
   revier agent new --no-focus -p <name> --resume <session> [--dir <dir>]

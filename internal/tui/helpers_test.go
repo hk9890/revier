@@ -1313,3 +1313,12 @@ func popupSocket(t *testing.T) net.Listener {
 	t.Cleanup(func() { _ = ln.Close() })
 	return ln
 }
+
+// numbered is n lines of an agent's screen, each the prefix and its number.
+func numbered(prefix string, n int) []string {
+	var out []string
+	for i := range n {
+		out = append(out, fmt.Sprintf("%s %02d", prefix, i))
+	}
+	return out
+}
