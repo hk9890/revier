@@ -384,14 +384,3 @@ func TestACloseOverAScrolledListAsksFromTheTop(t *testing.T) {
 		}
 	}
 }
-
-// A plan a close refused can hold a step the recheck could not read. The
-// confirm says that the step stays, and why.
-func TestAStepTheRecheckCouldNotReadIsKept(t *testing.T) {
-	unread := homeStep
-	unread.Action, unread.Unread = core.CloseUnread, "demo is no longer surveyed"
-	m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, whole: true, plan: []core.CloseStep{unread}}, 120, 40)
-	if p := ansi.Strip(m.shut.detail(m.surface())); !strings.Contains(p, m.theme.Glyphs.Keep+" keep") || !strings.Contains(p, "demo is no longer surveyed") {
-		t.Errorf("pane = %q, want the step kept, with the reason", p)
-	}
-}

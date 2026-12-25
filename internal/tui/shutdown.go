@@ -915,10 +915,7 @@ func (s *shutdown) detail(sf surface) string {
 		blocks := newStepBlocks(th, w)
 		for _, step := range s.plan {
 			op, rest := planOp(th, "close"), ""
-			switch {
-			case step.Unread != "":
-				op, rest = keepOp(th, "keep"), step.Unread
-			case step.Action == core.CloseUnsupported:
+			if step.Action == core.CloseUnsupported {
 				op, rest = keepOp(th, "keep"), "its host cannot close it"
 			}
 			state := func(a revier.AgentView) string {
