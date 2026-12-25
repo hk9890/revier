@@ -75,7 +75,8 @@ name = "agent"
     kind = "shell"
 `
 
-// link is a project on another machine, in the smallest file that says so.
+// link is the smallest file that earlier releases read as a link to a project
+// on another machine.
 const link = `
 [remote]
 host = "buildbox"
@@ -175,15 +176,6 @@ func target(t *testing.T, p core.Project, name revier.TargetName) revier.Target 
 	}
 	t.Fatalf("project %s has no target %q", p.Name, name)
 	return revier.Target{}
-}
-
-// names is the names of a loaded project's targets, in order.
-func names(p core.Project) []revier.TargetName {
-	var out []revier.TargetName
-	for _, tg := range p.Targets {
-		out = append(out, tg.Name)
-	}
-	return out
 }
 
 // refusalOf is why the named target of a loaded project was refused, or nil.

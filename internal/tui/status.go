@@ -205,15 +205,9 @@ func (m Model) paneStatuses(p core.Project) []core.Status {
 	return out
 }
 
-// projectEnv tells a pane's command which project it runs for. A link's
-// path is the one on its host, and the host is named, so the command can
-// reach it there.
+// projectEnv tells a pane's command which project it runs for.
 func projectEnv(p core.Project) []string {
-	env := []string{"REVIER_PROJECT=" + string(p.Name), "REVIER_PROJECT_PATH=" + p.Path}
-	if p.Remote != nil {
-		env = append(env, "REVIER_PROJECT_HOST="+p.Remote.Host)
-	}
-	return env
+	return []string{"REVIER_PROJECT=" + string(p.Name), "REVIER_PROJECT_PATH=" + p.Path}
 }
 
 // runStatus runs one command through statusrun.Run.

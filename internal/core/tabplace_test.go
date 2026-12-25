@@ -146,40 +146,6 @@ func TestPlaceTabShellRefusesAProjectWithNoHome(t *testing.T) {
 	}
 }
 
-// An agent or a shell asked for a remote project opens here, as a tab of the
-// link's workspace that reaches the host itself: by -p, or by the panel a key
-// was pressed in. A Dir is a path on this machine and is dropped, not
-// checked, where no conversation is resumed. The host is asked nothing.
-func TestPlaceTabOfARemoteProjectOpensHereAndDropsDir(t *testing.T) {
-	far := prepared(t, revier.Project{Name: "far", Path: "~/dev/far", Remote: &revier.Link{Host: "buildbox", Project: "far"}, Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{
-			Name: "far", Match: revier.Match{Title: "^far$"}, Tabs: []revier.TargetName{"agent"}}},
-		{Name: "agent", Runtime: &revier.Realization{
-			Inside: "home", Panels: []revier.PanelSpec{{Kind: revier.PanelAgent}, {Kind: revier.PanelShell}}}},
-	}})
-	remote := hosttest.NewRemote("buildbox")
-	rt := hosttest.NewRuntime("hc")
-	pane := rt.Add("far", "", revier.Panel{ID: "%7", Kind: revier.PanelTool})
-	c := &core.Core{Runtime: rt, View: rt, Remotes: map[string]revier.Remote{"buildbox": remote}}
-	projects := []core.Project{placeProject(t, "demo"), far}
-
-	placeTab(t, c, projects, core.TabRequest{Kind: revier.PanelAgent, Project: "far", Resume: core.Resume{Session: "abc-123"}})
-	placeTab(t, c, projects, core.TabRequest{Kind: revier.PanelShell, Panel: "%7", Dir: "/srv/only-on-the-host"})
-	if len(rt.Tabs) != 2 || rt.Tabs[0].Ref != pane || rt.Tabs[1].Ref != pane {
-		t.Fatalf("tabs = %+v, want two in %v", rt.Tabs, pane)
-	}
-	agent, shell := rt.Tabs[0].Real.Panels[0], rt.Tabs[1].Real.Panels[0]
-	if want := append(remote.PanelCommand("far", revier.PanelAgent, ""), "--resume", "abc-123"); agent.Kind != revier.PanelAgent || !slices.Equal(agent.Command, want) {
-		t.Errorf("agent tab = %+v, want the agent panel running %q", agent, want)
-	}
-	if want := remote.PanelCommand("far", revier.PanelShell, ""); shell.Kind != revier.PanelShell || shell.Dir != "" || !slices.Equal(shell.Command, want) {
-		t.Errorf("shell tab = %+v, want the shell panel running %q with no directory here", shell, want)
-	}
-	if len(remote.Asked) != 0 {
-		t.Errorf("the host was asked %v, want nothing", remote.Asked)
-	}
-}
-
 // A Dir outside the project of the panel opens the tab where no Dir would;
 // one inside it is kept.
 func TestPlaceTabAtAPanelDropsADirOutsideItsProject(t *testing.T) {

@@ -70,22 +70,13 @@ func TestAConfirmedCloseClosesALinkWhoseHostDidNotAnswer(t *testing.T) {
 }
 
 // A host that gave no answer is not asked again at once: a save, a close's
-// plan and its recheck each paid its whole ssh wait. A surface's own round
-// asks it all the same, and an answer ends it.
+// plan and its recheck each paid its whole ssh wait.
 func TestAHostThatGaveNoAnswerIsNotAskedAgainAtOnce(t *testing.T) {
 	c, _, remote, projects := gone(t)
 	c.AskRemotes(t.Context(), projects)
 	failed := c.AskRemotes(t.Context(), projects)
 	if len(remote.Asked) != 1 || !failed.Failed() {
 		t.Fatalf("asked %d times, failed %v; want one ask and the failure standing", len(remote.Asked), failed.Failed())
-	}
-
-	remote.Err = nil
-	if c.PollRemotes(t.Context(), projects).Failed() || len(remote.Asked) != 2 {
-		t.Fatalf("asked %d times, want a surface's round to ask the host", len(remote.Asked))
-	}
-	if c.AskRemotes(t.Context(), projects).Failed() || len(remote.Asked) != 3 {
-		t.Errorf("asked %d times, want the host asked again once it answered", len(remote.Asked))
 	}
 }
 

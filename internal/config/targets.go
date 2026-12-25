@@ -48,16 +48,10 @@ type TargetsWritten struct {
 	Projects []core.Project
 }
 
-// targetsFor is the shared targets a project of one kind has, as typed
-// targets: the realization of its kind taken from the part that holds it,
-// and a target with no part of that kind left out (decisions/0232). A
-// link's have no list of tabs, as its own targets have none.
-func targetsFor(shared []map[string]any, isLink bool) ([]revier.Target, error) {
-	targets, err := DecodeTargets(partsFor(shared, nil, isLink, false))
-	if err == nil && isLink {
-		dropTabs(targets)
-	}
-	return targets, err
+// targetsFor is the shared targets a project has, as typed targets: a target
+// with a remote part alone is left out (decisions/0232).
+func targetsFor(shared []map[string]any) ([]revier.Target, error) {
+	return DecodeTargets(partsFor(shared, nil, false))
 }
 
 // DecodeTargets is shared targets as typed targets.
@@ -91,7 +85,7 @@ func AddTarget(root string, was []map[string]any, t revier.Target) (TargetsWritt
 	return editTargets(root, was, func(lines []string, have []revier.Target, raw []map[string]any) ([]string, []revier.Target, error) {
 		lines = appendTarget(lines, t.Name)
 		old := revier.Target{Name: t.Name}
-		lines, err := applyTarget(lines, len(have), old, map[string]any{}, "target", TargetEdit{Target: t, PanelFrom: newPanels(panelCount(t))})
+		lines, err := applyTarget(lines, len(have), old, map[string]any{}, TargetEdit{Target: t, PanelFrom: newPanels(panelCount(t))})
 		return lines, append(slices.Clone(have), t), err
 	})
 }
@@ -102,7 +96,7 @@ func ReplaceTarget(root string, i int, was []map[string]any, e TargetEdit) (Targ
 		if i >= len(have) {
 			return nil, nil, ErrTargetsChanged
 		}
-		lines, err := applyTarget(lines, i, have[i], raw[i], "target", e)
+		lines, err := applyTarget(lines, i, have[i], raw[i], e)
 		want := slices.Clone(have)
 		want[i] = e.Target
 		return lines, want, err
@@ -162,19 +156,16 @@ func editTargets(root string, was []map[string]any, change func(lines []string, 
 	// be able to lock the config screen against every other edit. The two
 	// loads read the same files, so before is taken first: a file changed
 	// between them must read as the change this write did not make, not as a
-	// breakage it did. The projects are the ones Load gives, without the
-	// links to this machine.
+	// breakage it did.
 	dir := ProjectsDir(root)
 	before, err := LoadProjects(dir, cfg.Inherited())
 	if err != nil {
 		return TargetsWritten{}, err
 	}
-	before, _ = elsewhere(before)
 	projects, err := LoadProjects(dir, next.Inherited())
 	if err != nil {
 		return TargetsWritten{}, err
 	}
-	projects, _ = elsewhere(projects)
 	if err := brokenBy(before, projects); err != nil {
 		return TargetsWritten{}, fmt.Errorf("not written, it would break %w", err)
 	}
@@ -188,7 +179,6 @@ func editTargets(root string, was []map[string]any, change func(lines []string, 
 		if projects, err = LoadProjects(dir, inh); err != nil {
 			return TargetsWritten{}, err
 		}
-		projects, _ = elsewhere(projects)
 	}
 	return TargetsWritten{Shared: next.Targets, Projects: projects}, nil
 }
@@ -228,9 +218,8 @@ func sameTargets(a, b []revier.Target) bool {
 
 // applyTarget writes into entry i every value of e.Target that differs from
 // old. raw is the entry as TOML decoded it, for the keys of a match the
-// screen does not show; base is the table its realizations sit under,
-// "target" or, for a link, "target.remote" (decisions/0232).
-func applyTarget(lines []string, i int, old revier.Target, raw map[string]any, base string, e TargetEdit) ([]string, error) {
+// screen does not show.
+func applyTarget(lines []string, i int, old revier.Target, raw map[string]any, e TargetEdit) ([]string, error) {
 	t := e.Target
 	var err error
 	for _, kv := range []struct {
@@ -253,7 +242,7 @@ func applyTarget(lines []string, i int, old revier.Target, raw map[string]any, b
 		{"runtime", old.Runtime, t.Runtime},
 		{"window", old.Window, t.Window},
 	} {
-		path := base + "." + r.kind
+		path := "target." + r.kind
 		if r.new == nil {
 			if r.old != nil {
 				lines = dropTables(lines, i, path)
@@ -288,7 +277,7 @@ func applyTarget(lines []string, i int, old revier.Target, raw map[string]any, b
 			}
 		}
 		if r.kind == "runtime" {
-			if lines, err = putPanels(lines, i, base, o.Panels, r.new.Panels, e.PanelFrom); err != nil {
+			if lines, err = putPanels(lines, i, o.Panels, r.new.Panels, e.PanelFrom); err != nil {
 				return nil, err
 			}
 		}
@@ -296,8 +285,7 @@ func applyTarget(lines []string, i int, old revier.Target, raw map[string]any, b
 	return putCommand(lines, i, old.Command, t.Command)
 }
 
-// putCommand writes a target's command, [target.command]: a local part
-// alone, so it has no table under [target.remote].
+// putCommand writes a target's command, [target.command].
 func putCommand(lines []string, i int, old, c *revier.Command) ([]string, error) {
 	const path = "target.command"
 	if c == nil {
@@ -427,8 +415,8 @@ func inlineTable(t map[string]any) (string, error) {
 // putPanels writes a runtime realization's panels. A panel deleted on the
 // screen loses its entry, a kept one is changed value by value, and a new one
 // is added after the last.
-func putPanels(lines []string, i int, base string, old, panels []revier.PanelSpec, from []int) ([]string, error) {
-	path := base + ".runtime.panels"
+func putPanels(lines []string, i int, old, panels []revier.PanelSpec, from []int) ([]string, error) {
+	const path = "target.runtime.panels"
 	if len(arrayTables(lines, i, path)) != len(old) {
 		return nil, fmt.Errorf("the panels are not written as [[%s]] tables; change them by hand", path)
 	}

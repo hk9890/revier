@@ -172,7 +172,7 @@ func (r tagValueRow) label(search bool) string {
 // tagEntries is every key a project carries, tags.md describes or a choice
 // names, in the order tags.md writes them and then by name. Each holds the
 // values of the same three, the most used first, then the projects without
-// the key. The projects are those of the survey, the links' too, as the
+// the key. The projects are those of the survey, as the
 // count on the rule counts them.
 func (fs *filterScreen) tagEntries(sf surface) []tagEntry {
 	totals := map[string]map[string]int{}

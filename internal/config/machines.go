@@ -2,13 +2,49 @@ package config
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
+
+	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/sshconfig"
 )
 
+// Machine knows the ssh destinations that are the machine revier runs on, by
+// their own name or by the HostName the ssh configuration gives them. It reads
+// the hostname and the ssh configuration once, for every host a caller then
+// asks about.
+type Machine struct {
+	name string
+	ssh  sshconfig.File
+}
+
+// ThisMachine is the Machine revier runs on. A hostname it cannot read is no
+// machine, so no host is this one; an ssh configuration it cannot read gives
+// no host a HostName, so a host is this machine by its own name only. An
+// Include it cannot read costs only the HostNames that Include gives.
+func ThisMachine() Machine {
+	var m Machine
+	m.name, _ = os.Hostname()
+	if path, err := sshconfig.Path(); err == nil {
+		m.ssh, _ = sshconfig.Read(path)
+	}
+	return m
+}
+
+// Is reports a host that is this machine. A user in the destination is
+// ssh's login, not the machine, so it is left out of the name.
+func (m Machine) Is(host string) bool {
+	host = host[strings.LastIndex(host, "@")+1:]
+	names := []string{host}
+	if name := m.ssh.HostName(host); name != "" {
+		names = append(names, name)
+	}
+	return core.ThisMachine(m.name, names...)
+}
+
 // RemoteMachine is one [[machine]] table of config.toml: a machine the
-// machines screen and `revier link` list. Host is the ssh
-// destination, as a link's host is. The list is declared and not read from the
+// machines screen lists. Host is the ssh destination. The list is declared and not read from the
 // ssh config, which also names forges and routers that run no revier.
 type RemoteMachine struct {
 	Host string `toml:"host"`
@@ -36,8 +72,7 @@ func validateMachines(machines []RemoteMachine) []error {
 	return out
 }
 
-// MachineHosts is the hosts the machines screen and `revier link` list: every
-// machine config.toml declares and no rule refused, in file order, without
+// MachineHosts is the hosts the machines screen lists: every machine config.toml declares and no rule refused, in file order, without
 // this machine. The file can be shared between machines, so each one is on
 // the list and leaves itself off it.
 func (c *Config) MachineHosts() []string {

@@ -40,45 +40,6 @@ type projectItem struct {
 // a reason for.
 func (i projectItem) FilterValue() string { return string(i.view.Project.Name) }
 
-func (i projectItem) rowView() revier.ProjectView { return i.view }
-func (i projectItem) rowLinked() bool             { return false }
-func (i projectItem) rowUnsurveyed() bool         { return i.unsurveyed }
-func (i projectItem) rowHeld() bool               { return i.held }
-func (i projectItem) rowBuiltin() bool            { return i.builtin }
-
-// rowPath is the line under the name. A link has no path here: it shows its
-// path on the host once the host has said it, and the host until then.
-func (i projectItem) rowPath() string {
-	p := i.view.Project
-	switch {
-	case p.Path != "" || p.Remote == nil:
-		return config.ContractHome(p.Path)
-	case i.view.HostPath != "":
-		return remoteHome(i.view.HostPath)
-	}
-	return "on " + p.Remote.Host
-}
-
-// tableRow is an item the project table draws: the projects here, and the
-// projects of a host in the machines screen. The two differ in whose home a path
-// is written against, and in the link mark a machines screen row has under the
-// counts.
-type tableRow interface {
-	rowView() revier.ProjectView
-	rowPath() string
-	// rowLinked reports a host's project that a link here names already.
-	rowLinked() bool
-	rowUnsurveyed() bool
-	// rowHeld reports the project open, which decides the row's mark. A
-	// project here is held by an attachment too, which the survey
-	// lists no row of; a host's project in the machines screen is held by what the host said
-	// and nothing of this machine's.
-	rowHeld() bool
-	// rowBuiltin reports the project revier builds in, which takes the
-	// folder column.
-	rowBuiltin() bool
-}
-
 // newProjectList is the picker. Filtering is on but its own filter bar is
 // hidden, because the surface renders the filter in the header and feeds the
 // text in itself (setFilter) - the list never sees a rune key.
@@ -129,7 +90,7 @@ func (d projectDelegate) Spacing() int                        { return 0 }
 func (d projectDelegate) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
 
 func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.Item) {
-	it, ok := item.(tableRow)
+	it, ok := item.(projectItem)
 	if !ok {
 		return
 	}
@@ -140,22 +101,18 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 
 	style := rowStyle(th, sel, over)
 
-	v, path, linked := it.rowView(), it.rowPath(), it.rowLinked()
+	v := it.view
 	width := m.Width()
 	// The mark says whether the project is open, and nothing else: what its
 	// agents are doing is the right-hand side's, as counts by state.
 	mark, markStyle, name := th.Glyphs.Stopped, th.Path, th.NameDim
 	switch {
-	case it.rowUnsurveyed():
+	case it.unsurveyed:
 		mark = strings.Repeat(" ", lipgloss.Width(mark))
-	case it.rowHeld():
+	case it.held:
 		mark, markStyle, name = th.Glyphs.Running, th.Open, th.ProjectName
 	}
-	// A row linked already is one Enter has nothing to do on.
-	if linked {
-		name = th.NameDim
-	}
-	if p, ok := it.(projectItem); ok && p.outside {
+	if it.outside {
 		name = th.Outside
 	}
 	if cur {
@@ -167,17 +124,13 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	gap := style(th.Path).Render(" ")
 	prefix := bar + gap + style(markStyle).Render(mark) + gap
 	if th.Glyphs.Folder != "" {
-		// The column says where the checkout is: here, not here, or on a
-		// host through a link; or that there is none, revier's own project.
-		// A host's project that a link here names already is marked as the
-		// link is. Every row draws it: a blank on the rows here and a mark
+		// The column says where the checkout is: here or not here; or that
+		// there is none, revier's own project. Every row draws it: a blank on the rows here and a mark
 		// on the others read as a column with gaps, not as the others
 		// standing out.
 		folder, folderStyle := th.Glyphs.Folder, th.Count
 		switch {
-		case linked || v.Project.Remote != nil:
-			folder, folderStyle = th.Glyphs.Linked, th.Remote
-		case it.rowBuiltin():
+		case it.builtin:
 			folder, folderStyle = th.Glyphs.Builtin, th.Accent
 		case !v.PathExists:
 			folder, folderStyle = th.Glyphs.NoFolder, th.PathMissing
@@ -227,11 +180,6 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 
 	// A missing path stays grey: a third of the rows in PathMissing's colour
 	// from end to end read as a list of errors.
-	// A set with no folder column marks a linked row beside the counts.
-	note := ""
-	if linked && th.Glyphs.Folder == "" {
-		note = style(th.Remote).Render(th.Glyphs.Linked)
-	}
 
 	// The name has the room up to the row's first count, so the slots of
 	// the states the row has no agent in are the name's, and a row with no
@@ -242,25 +190,18 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 		room := projectCol + pieces[0].at
 		first = prefix + cell(nameIn(room), room+gridGap) + agentColumn(th, pieces, pieces[0].at, style)
 	}
-	// The path line holds nothing else but a note, so the path has the row's
+	// The path line holds nothing else, so the path has the row's
 	// room to the edge's margin: cut to the name column, it lost its middle
 	// as the agent column came and got it back as the column went.
 	// A file that did not load has no path, and the pane that says why is
 	// off the screen on a narrow terminal: the line says it, and where the
 	// reason is.
 	pathCol := width - indent - rowMargin
-	if note != "" && agentCol > 0 {
-		pathCol = projectCol
-	}
-	under := style(th.Path).Render(elide(path, pathCol))
+	under := style(th.Path).Render(elide(config.ContractHome(v.Project.Path), pathCol))
 	if v.Project.Path == "" && v.Invalid != "" {
 		under = style(th.PathMissing).Render(ellipsis(invalidNote, pathCol))
 	}
 	second := bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) + under
-	if note != "" && agentCol > 0 {
-		second = bar + style(th.Path).Render(strings.Repeat(" ", indent-1)) +
-			cell(under, projectCol+gridGap) + note
-	}
 
 	// The list renders into a strings.Builder, which cannot fail.
 	_, _ = fmt.Fprint(w, fill(first, width, style)+"\n"+fill(second, width, style))
@@ -344,12 +285,12 @@ func rowIndent(th theme.Theme) int {
 func (d projectDelegate) projectColumn(m list.Model) int {
 	col, agents := 0, false
 	for _, item := range m.VisibleItems() {
-		it, ok := item.(tableRow)
+		it, ok := item.(projectItem)
 		if !ok {
 			continue
 		}
-		col = max(col, min(lipgloss.Width(it.rowView().Project.Label()), maxNameWidth), lipgloss.Width(it.rowPath()))
-		agents = agents || !it.rowUnsurveyed() && len(it.rowView().Agents) > 0
+		col = max(col, min(lipgloss.Width(it.view.Project.Label()), maxNameWidth), lipgloss.Width(config.ContractHome(it.view.Project.Path)))
+		agents = agents || !it.unsurveyed && len(it.view.Agents) > 0
 	}
 	col = min(col, maxProjectWidth)
 	if !agents {
@@ -605,16 +546,7 @@ func (m *Model) reload() {
 	// is the project that needs the user most. After that the user's own
 	// selection wins.
 	moved := hadSelection && was.unsurveyed && m.plist.Index() != 0 && was.view.Project.Name != m.start
-	// The top row is the project that needs the user most only once every
-	// linked host has said what its links hold: an answer can put a link
-	// above the row the survey of this machine put first. So a cursor nobody
-	// moved off the top row stays on the top row until the last host answers.
-	waiting := slices.ContainsFunc(m.views, func(v revier.ProjectView) bool { return !m.answered(v) })
-	m.onTop = m.onTop && at == 0 && m.filter == "" && m.focus == focusList
 	switch {
-	case m.onTop:
-		m.plist.Select(0)
-		m.onTop = waiting
 	case hadSelection && (!was.unsurveyed || moved):
 		// A project that closed, or that left the list - deleted here, or
 		// its file gone while the popup was hidden - hands the cursor to the
@@ -637,7 +569,6 @@ func (m *Model) reload() {
 		m.placing = m.selectName(m.start)
 	default:
 		m.plist.Select(0)
-		m.onTop = m.surveyed && waiting && m.filter == ""
 	}
 	m.reloadAgents()
 }

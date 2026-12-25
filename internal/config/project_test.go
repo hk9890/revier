@@ -36,21 +36,6 @@ func TestReadProjectSaysWhereEachTargetComesFrom(t *testing.T) {
 	}
 }
 
-func TestReadProjectMarksALinksDerivedHome(t *testing.T) {
-	file, shared := projectRoot(t, link)
-	p, err := config.ReadProject(file, config.Inherited{Targets: shared})
-	if err != nil {
-		t.Fatalf("ReadProject: %v", err)
-	}
-	if p.Remote == nil || p.Remote.Host != "buildbox" || p.Remote.Project != "demo" {
-		t.Errorf("remote = %+v, want the host and the derived name there", p.Remote)
-	}
-	if len(p.Targets) != 2 || p.Targets[0].Source != config.Derived || !p.Targets[0].Target.Home ||
-		p.Targets[1].Source != config.Derived || p.Targets[1].Target.Name != "agent" {
-		t.Errorf("targets = %+v, want only the derived home and its tab: no shared target here has a remote part", p.Targets)
-	}
-}
-
 // A shared target changed on the screen is written as what differs from
 // config.toml, next to the comments, and nothing else.
 func TestSaveProjectTargetWritesOnlyWhatDiffersFromShared(t *testing.T) {
@@ -165,85 +150,6 @@ func TestAProjectIsRepairedOneTargetAtATime(t *testing.T) {
 	}
 }
 
-// Editing a link's derived home declares one, which the derived name, match
-// and tab still fill. The list of tabs it was shown with is derived again at
-// every load, so it is not written.
-func TestSaveProjectTargetDeclaresALinksHome(t *testing.T) {
-	file, shared := projectRoot(t, link)
-	p, _ := config.ReadProject(file, config.Inherited{Targets: shared})
-	home := p.Targets[0].Target
-	home.Key = "ctrl-h"
-
-	loaded, err := config.SaveProjectTarget(file, "home", config.TargetEdit{Target: home, PanelFrom: nil}, config.Inherited{Targets: shared})
-	if err != nil {
-		t.Fatalf("SaveProjectTarget: %v", err)
-	}
-	if got, _ := loaded.Home(); got.Key != "ctrl-h" || !slices.Equal(got.Runtime.Tabs, []revier.TargetName{"agent"}) {
-		t.Errorf("home = %+v, want the declared one, with the derived tab", got)
-	}
-	if probs := config.Problems(loaded); len(probs) > 0 {
-		t.Errorf("Problems = %v, want none", probs)
-	}
-	want := link + "\n[[target]]\nname = \"home\"\nkey = \"ctrl-h\"\nhome = true\n    [target.remote.runtime]\n    name = \"session:demo\"\n    match = { title = \"^session:demo$\" }\n"
-	if got := read(t, file); got != want {
-		t.Errorf("file =\n%s\nwant\n%s", got, want)
-	}
-}
-
-// Editing a link's derived agent tab declares it, with its panels by kind
-// alone: the argv that reaches the host is the remote port's, and a declared
-// tab with kind-only panels gets it as the derived one does.
-func TestSaveProjectTargetDeclaresALinksAgentTab(t *testing.T) {
-	file, shared := projectRoot(t, link)
-	p, _ := config.ReadProject(file, config.Inherited{Targets: shared})
-	tab := p.Targets[1].Target
-	tab.Key = "ctrl-a"
-
-	loaded, err := config.SaveProjectTarget(file, "agent", config.TargetEdit{Target: tab, PanelFrom: []int{-1, -1}}, config.Inherited{Targets: shared})
-	if err != nil {
-		t.Fatalf("SaveProjectTarget: %v", err)
-	}
-	if probs := config.Problems(loaded); len(probs) > 0 {
-		t.Errorf("Problems = %v, want none", probs)
-	}
-	if got := target(t, loaded, "agent"); got.Key != "ctrl-a" || got.Runtime.Inside != "home" || len(got.Runtime.Panels) != 2 {
-		t.Errorf("agent = %+v, want the declared tab of home", got)
-	}
-	got := read(t, file)
-	if !strings.Contains(got, "[target.remote.runtime]\n    inside = \"home\"\n") || !strings.Contains(got, "[[target.remote.runtime.panels]]\n      kind = \"agent\"") || strings.Contains(got, "ssh") {
-		t.Errorf("file =\n%s\nwant the tab written under [target.remote.runtime], by panel kind", got)
-	}
-}
-
-// A link's agent tab that the file declares with no panels is shown with the
-// derived two, and the form says each came from the file. The file has none,
-// so a save writes both as new and does not read a panel the file lacks.
-func TestSaveProjectTargetWritesTheDerivedPanelsOfALinksDeclaredAgentTab(t *testing.T) {
-	file, shared := projectRoot(t, link+"\n[[target]]\nname = \"agent\"\nkey = \"ctrl-a\"\n  [target.remote.runtime]\n  inside = \"home\"\n")
-	p, _ := config.ReadProject(file, config.Inherited{Targets: shared})
-	tab := p.Targets[1]
-	if tab.Target.Name != "agent" || tab.Source != config.FromProject || len(tab.Target.Runtime.Panels) != 2 {
-		t.Fatalf("agent = %+v, want the file's tab shown with the derived panels", tab)
-	}
-	edited := tab.Target
-	edited.Key = "ctrl-b"
-
-	loaded, err := config.SaveProjectTarget(file, "agent", config.TargetEdit{Target: edited, PanelFrom: []int{0, 1}}, config.Inherited{Targets: shared})
-	if err != nil {
-		t.Fatalf("SaveProjectTarget: %v", err)
-	}
-	if probs := config.Problems(loaded); len(probs) > 0 {
-		t.Errorf("Problems = %v, want none", probs)
-	}
-	if got := target(t, loaded, "agent"); got.Key != "ctrl-b" || len(got.Runtime.Panels) != 2 {
-		t.Errorf("agent = %+v, want the new key and the two panels", got)
-	}
-	got := read(t, file)
-	if !strings.Contains(got, "kind = \"agent\"") || !strings.Contains(got, "kind = \"shell\"") || strings.Contains(got, "ssh") {
-		t.Errorf("file =\n%s\nwant the two panels written by kind", got)
-	}
-}
-
 func TestRemoveProjectTargetResetsAnOverride(t *testing.T) {
 	file, shared := projectRoot(t, overriding)
 	p, err := config.RemoveProjectTarget(file, "editor", config.Inherited{Targets: shared})
@@ -277,48 +183,6 @@ func TestSetProjectValue(t *testing.T) {
 	}
 	if got := read(t, file); got != overriding {
 		t.Errorf("file =\n%s\nwant it as it started", got)
-	}
-}
-
-// A link's project screen shows the shared targets it has through their
-// remote part, and an edit of one is written under [target.remote]
-// (decisions/0232).
-func TestProjectScreenWritesALinksOverrideUnderRemote(t *testing.T) {
-	root := projectsRoot(t, sharedConfig+`
-[[target]]
-name = "remote-editor"
-  [target.remote.window]
-  launch = ["code", "--remote", "ssh-remote+{{.Remote.Host}}", "{{.Path}}"]
-  match = { class = "^Code$" }
-`, map[string]string{"far.toml": "path = \"/srv/far\"\n" + link})
-	file, shared := config.ProjectFile(root, "far"), sharedOf(t, root)
-
-	text, err := config.ReadProject(file, config.Inherited{Targets: shared})
-	if err != nil {
-		t.Fatalf("ReadProject: %v", err)
-	}
-	var editor config.ProjectTarget
-	for _, pt := range text.Targets {
-		if pt.Target.Name == "remote-editor" {
-			editor = pt
-		}
-	}
-	if editor.Source != config.FromShared || editor.Shared == nil {
-		t.Fatalf("editor = %+v, want the shared target's remote part", editor)
-	}
-
-	want := editor.Target
-	want.Window.Match.Title = "^far \\[SSH: buildbox\\]"
-	loaded, err := config.SaveProjectTarget(file, "remote-editor", config.TargetEdit{Target: want}, config.Inherited{Targets: shared})
-	if err != nil {
-		t.Fatalf("SaveProjectTarget: %v", err)
-	}
-	if got := read(t, file); !strings.Contains(got, "[target.remote.window]") {
-		t.Errorf("file =\n%s\nwant the override under [target.remote.window]", got)
-	}
-	got, _ := loaded.Target("remote-editor")
-	if got.Window.Match.Title != "^far \\[SSH: buildbox\\]" || got.Window.Launch[0] != "code" {
-		t.Errorf("editor = %+v, want the title overridden and the shared launch kept", got.Window)
 	}
 }
 

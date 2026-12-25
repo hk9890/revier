@@ -74,20 +74,31 @@ An agent other than Claude Code is listed only when it runs in an agent
 panel. Start it in an agent tab, such as with `revier agent new`: see
 [Agents](agents.md#what-revier-sees).
 
-## A link will not connect
+## Another machine does not answer
 
-The project shows `unreachable`, and the pane says what ssh said and what to
-do. revier cannot type a password: set up key authentication, and run
-`ssh <host>` once to accept the host key. revier must be on the PATH of your
-login shell on the host. Check it:
+The machine list (alt+r) shows `does not answer` or `no revier`, and the pane
+says what ssh said and what to do. revier cannot type a password: set up key
+authentication, and run `ssh <machine>` once to accept the host key. revier must
+be on the PATH of your login shell on the machine. Check it:
 
 ```
-ssh <host> '$SHELL -lc "command -v revier"'
+ssh <machine> '$SHELL -lc "command -v revier"'
 ```
 
-When the link hangs after a VPN change or a suspend, close the shared ssh
-connection as [The ssh connection](links.md#the-ssh-connection) shows. The
-next call opens a new one.
+The list asks each machine over an ssh connection that stays open for ten
+minutes. When it says `does not answer` after a VPN change or a suspend, and
+`ssh <machine>` works, close that connection. The next visit to the list opens a
+new one:
+
+```sh
+ssh -O exit -o ControlPath="$XDG_RUNTIME_DIR/revier/ssh-%C" <machine>
+```
+
+## A project says that links are gone
+
+Its file has a `[remote]` table, which made it a link to a project on another
+machine. revier no longer reads such a file. Delete it, with alt+d on its row or
+by hand, and [work on that machine](machines.md) instead.
 
 ## The top-bar button does not show, or shows ?
 
@@ -136,5 +147,5 @@ L=${REVIER_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/revier}/logs/revier
 jq -c 'select(.level != "INFO")' "$L"     # everything that went wrong
 ```
 
-Use `pid` to tell the processes apart. A linked project logs on its host. To
+Use `pid` to tell the processes apart. A project of another machine logs there. To
 see what revier did in each project, run `revier events --days 3`.

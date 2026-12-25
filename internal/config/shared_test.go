@@ -2,7 +2,6 @@ package config_test
 
 import (
 	"errors"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -116,22 +115,6 @@ func TestAnOverrideDoesNotReachAnotherProject(t *testing.T) {
 	}
 	if title := target(t, b, "editor").Window.Match.Title; title != "^b( |$)" {
 		t.Errorf("b editor title = %q, want the shared one", title)
-	}
-}
-
-// A shared target with no remote part is local-only, so a link is left with
-// the derived home and its tab onto the host alone (decisions/0232). The
-// one it lacks is recorded, for a press on it to say why.
-func TestALinkDoesNotGetALocalOnlySharedTarget(t *testing.T) {
-	p := sharedRoot(t, map[string]string{"far": "[remote]\nhost = \"buildbox\"\n"})[0]
-	if got := names(p); !slices.Equal(got, []revier.TargetName{"home", "agent"}) {
-		t.Fatalf("targets = %v, want the derived home and its tab alone", got)
-	}
-	if want := map[revier.TargetName]bool{"editor": false}; !maps.Equal(p.LocalOnly, want) {
-		t.Errorf("local-only = %v, want %v", p.LocalOnly, want)
-	}
-	if panels := target(t, p, "agent").Runtime.Panels; len(panels) != 2 || len(panels[0].Command) != 0 {
-		t.Errorf("agent panels = %v, want the derived agent and shell, not the shared ones", panels)
 	}
 }
 
@@ -273,4 +256,13 @@ name = "tickets"
 	if got := target(t, loaded[0], "tickets").Runtime; got.Inside != "home" || len(got.Launch) != 1 {
 		t.Errorf("tickets runtime = %+v, want the shared launch inside home", got)
 	}
+}
+
+// names is the names of a loaded project's targets, in order.
+func names(p core.Project) []revier.TargetName {
+	var out []revier.TargetName
+	for _, tg := range p.Targets {
+		out = append(out, tg.Name)
+	}
+	return out
 }

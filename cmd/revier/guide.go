@@ -19,9 +19,7 @@ Find
                                          there only while the project is open
   revier events --by-project --days 3    the projects used lately, the one used
                                          on most days first, each with its
-                                         conversations and their directories;
-                                         one with .host was used on that
-                                         machine, whatever its name is here
+                                         conversations and their directories
 Your own row of list --agents --json has the session $CLAUDE_CODE_SESSION_ID.
 An agent with no address cannot be reached. One with no dir works in the
 project's path.
@@ -66,15 +64,15 @@ The resume holds only where session is the one you asked for. Where it is
 empty, the agent is not matched yet: run the wait again, for a minute at most.
 With another session, or on blocked, error or a timeout, read --screen
 and report what it shows.
-For a project on another machine nothing is checked first, and --dir is
-refused: look whether list --agents --json has the session before you resume it.
 
 Rules
 - A command marked * in revier help moves the user's windows. Do not run it:
   give it to the user. agent new --no-focus is the exception.
 - Another project's checkout is read-only for you: no build, and no git
   command that writes. Its agent or the user makes the change.
-- A project with .project.remote is on another machine, and so is its path.
+- A project on another machine is not in these lists. To reach one, put
+  --on <machine> before the command: revier --on <machine> list --json. The
+  [[machine]] tables of config.toml name the machines.
 
 More: revier help lists every command, revier <command> --help explains one.
 `

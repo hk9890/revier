@@ -17,28 +17,25 @@ revier reads `config.toml`, `tags.md` and `projects/*.toml` from one directory:
 - `tags.md` describes your [tags](#tagsmd). It is optional.
 - `projects/<name>.toml` is one project. The file name is the project's name.
   revier ignores subdirectories of `projects/`.
-- A link file is a project file with a `[remote]` table: a project on another
-  machine.
 
 Which file can hold which table:
 
-| Table or key | `config.toml` | project file | link file |
-|---|---|---|---|
-| `path`, `git_url`, `[vars]`, `[tags]` | no | yes | yes |
-| `[remote]` | no | no (it makes the file a link) | yes |
-| `[[target]]` with `[target.window]`, `[target.runtime]`, `[target.command]` | yes, shared | yes | no |
-| `[[target]]` with `[target.remote.window]`, `[target.remote.runtime]` | yes, shared | no | yes |
-| `[[status]]` at `rule-left`, `rule-right`, `panel` | yes | no | no |
-| `[[status]]` at `project-line`, `project` | yes, shared with local projects only | yes | yes |
-| `[[agent]]` | yes, shared with local projects only | yes, without `key` | no |
-| `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[action]]`, `[[machine]]` | yes | no | no |
+| Table or key | `config.toml` | project file |
+|---|---|---|
+| `path`, `git_url`, `[vars]`, `[tags]` | no | yes |
+| `[[target]]` with `[target.window]`, `[target.runtime]`, `[target.command]` | yes, shared | yes |
+| `[[target]]` with `[target.remote.window]`, `[target.remote.runtime]` | yes, shared | no |
+| `[[status]]` at `rule-left`, `rule-right`, `panel` | yes | no |
+| `[[status]]` at `project-line`, `project` | yes, shared | yes |
+| `[[agent]]` | yes, shared | yes, without `key` |
+| `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[action]]`, `[[machine]]` | yes | no |
 
 - revier ignores an unknown key, and a table in a file that does not take it.
   `revier doctor` reports only a `[[status]]` at a rule place or at
-  `panel`, a target part in the wrong file, an `[[agent]]` in a link file, an
+  `panel`, a remote target part in a project file, an
   agent's `key` in a project file, and a key or table that a release removed. If a field has no effect, check its
   spelling.
-- `revier new`, `revier link`, `revier rename`, `revier tag`, the project
+- `revier new`, `revier rename`, `revier tag`, the project
   screen (alt+e), the config screen (alt+c) and the machine list (alt+r) also
   write these files. They keep your comments.
 - Every TUI reads the files again when it gets the focus; the popup, when
@@ -61,7 +58,7 @@ board = "https://github.com/example/shop/projects/1"
 | `path` | string | required | The project's directory, written in full or from `~`, your home directory. revier refuses a relative path. |
 | `git_url` | string | none | The repository `path` is a clone of. When `path` is missing, opening the project clones it. No whitespace, no shell metacharacters, no user or token in an `http(s)` URL, and no link to a page of the repository, such as `.../tree/main`. |
 | `[vars]` | table of strings | none | Your own values for [templates](#templates): `{{.Vars.board}}`. |
-| `[tags]` | table of strings | none | Your own marks on the project, such as `type = "work"`. `revier tag` and the project screen (alt+e) write them, `revier list -t type=work` and `revier each -t type=work` select by them, as does a [filter](#filter-expressions), and `revier tags` lists them. [`tags.md`](#tagsmd) says what they mean. A link's tags are those in its file on this machine. revier leaves out a tag whose value is not a string, or whose key is empty or holds `=`, and `revier doctor` names it; the rest of the project loads. |
+| `[tags]` | table of strings | none | Your own marks on the project, such as `type = "work"`. `revier tag` and the project screen (alt+e) write them, `revier list -t type=work` and `revier each -t type=work` select by them, as does a [filter](#filter-expressions), and `revier tags` lists them. [`tags.md`](#tagsmd) says what they mean. revier leaves out a tag whose value is not a string, or whose key is empty or holds `=`, and `revier doctor` names it; the rest of the project loads. |
 | `[[target]]` | array of tables | none | The project's [targets](#targets). |
 | `[[status]]` | array of tables | none | Statuses in this project's pane. See [extending/status.md](extending/status.md). |
 
@@ -90,7 +87,7 @@ page.
 | `[target.window]` | table | none | How the window host (GNOME) opens and finds it. |
 | `[target.runtime]` | table | none | How the runtime host opens and finds it. |
 | `[target.command]` | table | none | A command that shows the target in place of a host. See [Command targets](#command-targets). |
-| `[target.remote.window]`, `[target.remote.runtime]` | tables | none | The same, for a project you look at from another machine. Only in a link file and in `config.toml`. See [From another machine](#from-another-machine). |
+| `[target.remote.window]`, `[target.remote.runtime]` | tables | none | The same, for a project you look at from another machine. Only in `config.toml`. See [From another machine](#from-another-machine). |
 
 A target needs at least one realization, or a command. A realization with no
 host on this machine reports that it is unavailable.
@@ -184,8 +181,7 @@ space until that program ends.
 
 A command target cannot have a `[target.window]` or `[target.runtime]` part,
 `home = true`, or `prefer`, and no tab can name it in `inside`. revier does not
-save it in a session, and a restore or a shutdown skips it. A link has no
-command target.
+save it in a session, and a restore or a shutdown skips it.
 
 An [action](#actions) also runs a command, but it is no target: its key works
 only in the TUI, and a second press runs it again. Use
@@ -200,11 +196,11 @@ revier fills in `{{...}}` before it runs a command. Templates work in
 | Template | Value |
 |---|---|
 | `{{.Name}}` | The project's name. |
-| `{{.Path}}` | The project's `path`, with `~` expanded. On a link, the path on the host. |
+| `{{.Path}}` | The project's `path`, with `~` expanded. |
 | `{{.GitURL}}` | The project's `git_url`. |
 | `{{.Vars.<key>}}` | A value from `[vars]`. |
-| `{{.Remote.Host}}` | The project's machine: a link's host, or in `[target.remote.window]` the [other machine](#from-another-machine). Only in `[target.remote.*]`. |
-| `{{.Remote.Project}}` | The project's name on the host. Only in `[target.remote.*]`. |
+| `{{.Remote.Host}}` | The project's machine, for a project you look at [from another machine](#from-another-machine). Only in `[target.remote.window]`. |
+| `{{.Remote.Project}}` | The project's name on that machine. Only in `[target.remote.window]`. |
 
 A template that reads a missing key, or an argument that renders empty,
 refuses the target. An argument you write as `""` stays empty.
@@ -274,8 +270,7 @@ name = "agent"
 ### Panels
 
 Panels are the panes of one tab. Write them only on a target with `inside`,
-as `[[target.runtime.panels]]` (`[[target.remote.runtime.panels]]` in a link
-file).
+as `[[target.runtime.panels]]`.
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -325,13 +320,10 @@ name = "editor"
 | Table | Merges key by key, at any depth. The example keeps the shared `class`. |
 | Any other value (string, bool, list such as `launch`, `tabs`, `panels`) | Replaces the shared value. |
 | Order | Shared targets first, in `config.toml` order, then the project's new targets. |
-| Removal | Not possible: every project gets every shared target that has a part for its kind. A project can change every field, its `key` included. |
+| Removal | Not possible: every project gets every shared target that has more than a remote part. A project can change every field, its `key` included. |
 
-- `[target.window]`, `[target.runtime]` and `[target.command]` reach local
-  projects; `[target.remote.window]` and `[target.remote.runtime]` reach
-  links, and local projects you look at from
-  [another machine](#from-another-machine). A shared target with no part for a kind of project does not reach
-  it, so a shared command target reaches no link.
+- `[target.remote.window]` and `[target.remote.runtime]` apply only to a
+  project you look at [from another machine](#from-another-machine).
 - A shared `home` gives every project its home. Override it by name; a second
   target with `home = true` is refused.
 
@@ -373,15 +365,10 @@ leaves it running: close it where you opened it.
 The project's machine reads its `config.toml` for what runs there, and the
 desktop you sit at reads its own for its windows and commands.
 
-A [link](links.md) reads the same remote parts, but runs
-`[target.remote.runtime]` on this machine, so its `launch` needs an ssh of its
-own. A part for one is wrong for the other: use links or the machine list for a
-target, not both.
-
 ## Named agents
 
 An `[[agent]]` names a program an agent panel runs. Declare it in
-`config.toml`, and every local project has it:
+`config.toml`, and every project has it:
 
 ```toml
 # config.toml
@@ -420,9 +407,6 @@ A project file can declare `[[agent]]` too:
 - A `key` in a project file is refused: the terminal's keys are one file per
   machine. The agent keeps its command.
 
-A link has no named agents of its own: its host runs them, and the host's
-configuration names them.
-
 ## Actions
 
 An action is a command with nothing to raise: a script, a sync, a clipboard
@@ -447,49 +431,11 @@ list. A key the TUI uses itself (alt+h lists them) is refused. A key the TUI
 cannot read, such as `XF86Tools`, does nothing: `revier doctor` names it, and
 `revier run <name>` still runs the action.
 
-`revier run <name> -p <project>` runs an action from a shell. For a link, it
-runs the action of that name from the host's `config.toml`.
-
-## Link file
-
-A link is a project on another machine. `revier link` writes the file; see
-[links.md](links.md).
-
-```toml
-# ~/.config/revier/projects/far.toml
-path    = "/home/user/dev/far"
-git_url = "git@github.com:example/far.git"
-
-[remote]
-host    = "buildbox"
-project = "far"
-```
-
-| Key | Default | Meaning |
-|---|---|---|
-| `path` | none | The project's path on the host. Write it in full: `~` is not expanded. |
-| `git_url` | none | The host's repository. |
-| `[remote] host` | required | The ssh destination. No leading `-`, no whitespace. |
-| `[remote] project` | the file's name | The project's name on the host. |
-
-revier adds what the file leaves out:
-
-| Derived | What it is |
-|---|---|
-| Target `home` | A runtime instance `session:<name>` with one tab, `agent`. A home you write keeps its fields; revier fills `name` and `match`. A home with a `launch` gets no tab. |
-| Tab `agent` | Inside the home: an agent panel and a shell panel, each an ssh to the host that runs `revier agent exec` or `revier shell exec` there. |
-
-- revier drops `tabs` and `active` on a link's targets. The home cannot be
-  named `agent`, and cannot have panels.
-- revier skips a link whose host is this machine (by name, or by `HostName`
-  in `~/.ssh/config`), so both machines can share the project files.
-- A link works also when its host is not one of your
-  [machines](#machines). `revier doctor` names such a link.
+`revier run <name> -p <project>` runs an action from a shell.
 
 ## Machines
 
-The machines the machine list (alt+r) and `revier link` show. Only in
-`config.toml`. The list's `new` (alt+n) writes a table, and its
+The machines the machine list (alt+r) shows. Only in `config.toml`. The list's `new` (alt+n) writes a table, and its
 `remove` (alt+d) deletes one.
 
 ```toml
@@ -499,7 +445,7 @@ host = "buildbox"
 
 | Key | Default | Meaning |
 |---|---|---|
-| `host` | required | The ssh destination, as for `[remote] host`: a `Host` of `~/.ssh/config`, or `user@machine`. No leading `-`, no whitespace. |
+| `host` | required | The ssh destination: a `Host` of `~/.ssh/config`, or `user@machine`. No leading `-`, no whitespace. |
 
 - revier does not list a machine that is this machine (by name, or by
   `HostName` in `~/.ssh/config`), so both machines can share `config.toml`.

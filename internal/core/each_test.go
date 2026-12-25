@@ -48,15 +48,13 @@ func TestSelectRunsEveryProjectThatHasADirectory(t *testing.T) {
 	}
 }
 
-// A project on another machine has no directory here to run in, whatever
-// its path resolves to on this one: the path is in the host's terms.
-func TestSelectLeavesARemoteProjectOut(t *testing.T) {
-	far := projectAt("far", "/a")
-	far.Remote = &revier.Link{Host: "buildbox", Project: "far"}
-	picks := core.Select([]core.Project{far, projectAt("a", "/a")}, dirs(map[string]string{"/a": "/a"}), nil)
+// A project with no path, as one whose file does not load, runs nowhere: its
+// empty path resolves to the directory revier runs in.
+func TestSelectLeavesOutAProjectWithNoPath(t *testing.T) {
+	picks := core.Select([]core.Project{projectAt("bad", ""), projectAt("a", "/a")}, dirs(map[string]string{"": "/a", "/a": "/a"}), nil)
 
-	if got := skips(picks); got["far"] != core.SkipRemote || got["a"] != "" {
-		t.Errorf("skips = %v, want far remote and a run", got)
+	if got := skips(picks); got["bad"] != core.SkipMissing || got["a"] != "" {
+		t.Errorf("skips = %v, want bad missing and a run", got)
 	}
 }
 

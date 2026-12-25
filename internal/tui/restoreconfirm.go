@@ -60,12 +60,11 @@ func (m Model) runRestore(from screen) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// openNow counts the projects of this machine with anything open at the last
-// survey.
+// openNow counts the projects with anything open at the last survey.
 func openNow(sf surface) int {
 	n := 0
 	for _, v := range sf.local.Views {
-		if v.Project.Remote == nil && heldHere(sf.settled.Attached, v) {
+		if heldHere(sf.settled.Attached, v) {
 			n++
 		}
 	}

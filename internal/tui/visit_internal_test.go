@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -38,6 +40,11 @@ type visitor struct {
 
 func newVisitor(t *testing.T) *visitor {
 	t.Helper()
+	sshConfig := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(sshConfig, []byte("Host router\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("REVIER_SSH_CONFIG", sshConfig)
 	root := t.TempDir()
 	for _, host := range []string{"buildbox", "farbox"} {
 		if err := config.AddMachine(root, host); err != nil {
@@ -101,7 +108,7 @@ func TestAltREnterGoesToTheOtherMachineAndBack(t *testing.T) {
 		t.Fatalf("reached %q, want buildbox", v.reached)
 	}
 	v.send(backMsg{host: "buildbox", err: exitStatus(LeftForMachines)})
-	if v.m.screen != v.m.link {
+	if v.m.screen != v.m.machines {
 		t.Fatal("alt+r there opened no list of machines here")
 	}
 	v.press(keyEnter)
@@ -131,7 +138,7 @@ func TestWhatIsPressedOverAnotherMachineNeverActsHere(t *testing.T) {
 	for _, msg := range []tea.Msg{keyEnter, keyEsc, tea.PasteMsg{Content: "x"}, tea.MouseClickMsg{}, tea.FocusMsg{}, switchMsg{}, goMsg{target: "editor"}, focusedMsg{project: "demo"}} {
 		v.send(msg)
 	}
-	if v.m.errands != before || v.m.screen != v.m.link || v.m.filter != "" || v.m.agents.shown {
+	if v.m.errands != before || v.m.screen != v.m.machines || v.m.filter != "" || v.m.agents.shown {
 		t.Errorf("a press acted here: errands %d after %d, agents %v", v.m.errands, before, v.m.agents.shown)
 	}
 	for _, msg := range []core.PopupMessage{core.PopupSwitch{}, core.PopupFocused{Project: "demo"}, core.PopupGo{Target: "editor"}} {
@@ -163,13 +170,13 @@ func TestALostMachineSaysWhyAndIsTriedAtTheNextRaise(t *testing.T) {
 	v.press(keyAltR)
 	v.press(keyEnter)
 	v.send(backMsg{host: "buildbox", err: exitStatus(1), said: "revier: warning: x\nrevier: buildbox: no answer on port 22\n"})
-	it, ok := v.m.link.other()
+	it, ok := v.m.machines.other()
 	if !ok || it.host != "buildbox" || it.check.err == nil || it.check.err.Error() != "buildbox: no answer on port 22" {
 		t.Fatalf("row = %+v, want buildbox with the reason", it)
 	}
 	// The version ask sent as the list opened must not hide the reason.
 	v.send(checkedMsg{host: "buildbox", ask: 1, version: "1"})
-	if it, _ := v.m.link.other(); it.check.err == nil {
+	if it, _ := v.m.machines.other(); it.check.err == nil {
 		t.Error("an answer to an earlier ask took the reason off the row")
 	}
 	// A focus that no press of the key gave is the person at work elsewhere.
@@ -230,11 +237,7 @@ func TestAMachineThatCannotBeReachedSaysSo(t *testing.T) {
 // was lost: not after another screen, and not once it is off the list.
 func TestALostMachineIsForgottenOnceThePersonMovesOn(t *testing.T) {
 	for name, movesOn := range map[string]func(*visitor){
-		"another machine's projects": func(v *visitor) {
-			v.press(tea.KeyPressMsg{Code: tea.KeyDown})
-			v.press(tea.KeyPressMsg{Code: 'k', Mod: tea.ModAlt})
-			v.send(askedMsg{host: "farbox", views: []revier.ProjectView{{Project: revier.Project{Name: "x"}}}})
-		},
+		"the ssh hosts":      func(v *visitor) { v.press(tea.KeyPressMsg{Code: 'n', Mod: tea.ModAlt}) },
 		"taken off the list": func(v *visitor) { v.press(tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt}) },
 		"a pick":             func(v *visitor) { v.send(pickMsg{pick: core.PopupPick{Agent: "abc"}}) },
 	} {
@@ -260,7 +263,7 @@ func TestAMachineWhoseRevierFailedIsNotOneThatDoesNotAnswer(t *testing.T) {
 	v.press(keyAltR)
 	v.press(keyEnter)
 	v.send(backMsg{host: "buildbox", err: exitStatus(FailedThere), said: "revier: its revier failed: buildbox: unknown theme \"nope\"\n"})
-	it, _ := v.m.link.other()
+	it, _ := v.m.machines.other()
 	state, _ := it.check.state(theme.Default())
 	if state != "revier failed" || !strings.Contains(it.check.err.Error(), "unknown theme") {
 		t.Errorf("row says %q, %v; want the failure of its revier", state, it.check.err)
@@ -280,20 +283,5 @@ func TestASurfaceOnAnotherDesktopLosesNoWorkAndGuessesNoRow(t *testing.T) {
 	before := v.m.errands
 	if v.send(goMsg{target: "editor"}); v.m.errands != before {
 		t.Error("a target key before the first survey acted on a row")
-	}
-}
-
-// An ask of a machine's projects ends with the list it was sent from.
-func TestAnAskEndsWithTheListOfMachines(t *testing.T) {
-	v := newVisitor(t)
-	v.press(keyAltR)
-	v.press(tea.KeyPressMsg{Code: 'k', Mod: tea.ModAlt})
-	if v.m.link.asking != "buildbox" {
-		t.Fatalf("asking %q, want buildbox", v.m.link.asking)
-	}
-	v.press(keyUp)
-	v.press(keyEnter)
-	if v.m.link.asking != "" {
-		t.Errorf("asking %q after the list closed, want none", v.m.link.asking)
 	}
 }

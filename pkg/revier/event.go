@@ -29,17 +29,9 @@ const (
 type Event struct {
 	// Time is when it was asked for: the press of a go, the start of an
 	// action, and for an EventAgentSession the survey that saw it.
-	Time time.Time `json:"time"`
-	Kind string    `json:"event"`
-	// Host is the machine whose revier recorded the event, as a project file
-	// here names it. It is empty for this machine, and set only by the read
-	// that asked the host.
-	Host    string      `json:"host,omitempty"`
+	Time    time.Time   `json:"time"`
+	Kind    string      `json:"event"`
 	Project ProjectName `json:"project"`
-	// Link is the project here that links to Project on Host: the first by
-	// name where several do. It is empty where none does, and set only by
-	// the read that asked the host.
-	Link ProjectName `json:"link,omitempty"`
 	// Target is where an EventGo landed - the tab it made current, else the
 	// target - and the workspace a new tab opened in.
 	Target TargetName `json:"target,omitempty"`
@@ -53,7 +45,6 @@ type Event struct {
 	// the named agent the tab runs, empty for the default agent.
 	Agent   string    `json:"agent,omitempty"`
 	Session SessionID `json:"session,omitempty"`
-	// Dir is the directory an agent works in or a tab started in. For a link
-	// it is a path on the link's host, as Session is a conversation there.
+	// Dir is the directory an agent works in or a tab started in.
 	Dir string `json:"dir,omitempty"`
 }

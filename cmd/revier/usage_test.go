@@ -59,18 +59,6 @@ func TestEveryCommandAnswersHelpWithItsUsage(t *testing.T) {
 	}
 }
 
-// `revier link help` is a request for the usage, not a host called help.
-func TestLinkHelpPrintsTheUsage(t *testing.T) {
-	t.Setenv("REVIER_SSH_CONFIG", filepath.Join(t.TempDir(), "none"))
-	var out bytes.Buffer
-	if err := run(&out, []string{"link", "help"}); err != nil {
-		t.Fatalf("err = %v, want the usage", err)
-	}
-	if !strings.Contains(out.String(), "revier link [<host> [<project>]]") {
-		t.Errorf("printed %q, want the link usage", out.String())
-	}
-}
-
 // Every line of help fits 80 columns, as a terminal of that width shows it.
 // A paragraph wrapped by hand ran to 121, and the top help to 142.
 func TestEveryLineOfHelpFitsEightyColumns(t *testing.T) {

@@ -140,40 +140,11 @@ key = "ctrl-shift-i"
   timeout = "5s"
 `
 
-// A shared command target reaches every local project, and no link: a link
-// runs no command target.
-func TestASharedCommandTargetReachesNoLink(t *testing.T) {
-	_, loaded, err := config.Load(projectsRoot(t, commandConfig, map[string]string{
-		"demo.toml": "path = \"/tmp/demo\"\n",
-		"far.toml":  link,
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range loaded {
-		_, has := p.Target("web")
-		if has == (p.Remote != nil) {
-			t.Errorf("%s: has web = %v, want it on the local project alone", p.Name, has)
-		}
-		if command, local := p.LocalOnly["web"]; local != (p.Remote != nil) || command != local {
-			t.Errorf("%s: local-only web = %v, %v; want it recorded as a command on the link alone", p.Name, command, local)
-		}
-	}
-}
-
-// A link that writes a command, at the top of a target or under
-// [target.remote], has that target refused.
-func TestALinksCommandIsRefused(t *testing.T) {
-	for name, body := range map[string]string{
-		"command":        "\n[[target]]\nname = \"web\"\n  [target.command]\n  run = [\"x\"]\n",
-		"remote command": "\n[[target]]\nname = \"web\"\n  [target.remote.command]\n  run = [\"x\"]\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, p := loadOne(t, "", link+body)
-			if err := refusalOf(p, "web"); err == nil || !strings.Contains(err.Error(), "a link runs no command target") {
-				t.Errorf("web refused for %v, want a link's refusal", err)
-			}
-		})
+// A shared command target reaches every project.
+func TestASharedCommandTargetReachesAProject(t *testing.T) {
+	_, p := loadOne(t, commandConfig, "path = \"/tmp/demo\"\n")
+	if web := target(t, p, "web"); web.Command == nil || web.Command.Run[1] != "demo" {
+		t.Errorf("web = %+v, want the shared command rendered for the project", web)
 	}
 }
 

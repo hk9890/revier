@@ -135,6 +135,9 @@ func TestTheDesktopsTargetIsItsOwnWithTheMachinesFacts(t *testing.T) {
 	if err != nil || strings.Join(code.Targets[0].Window.Launch, " ") != "code --remote ssh-remote+box /home/user/demo" {
 		t.Errorf("code = %+v, %v; want the remote window", code.Targets, err)
 	}
+	if dir := code.Targets[0].Window.Dir; dir != "" {
+		t.Errorf("code starts in %q, a directory of box; want none", dir)
+	}
 	spaced := on
 	spaced.Path = "/home/user/My Project (old)"
 	if _, err := cfg.DesktopTarget("box", "web", spaced); err != nil {
@@ -178,7 +181,7 @@ func loadedAway(t *testing.T, cfg, project string) (map[revier.TargetName]revier
 	return out, errors.Join(config.Problems(projects[0])...).Error()
 }
 
-// What a remote part written for links says must not take the workspace apart: a
+// What a remote part says must not take the workspace apart: a
 // tab of the workspace stays one, and the home stays a workspace. A preference
 // between hosts goes with the hosts.
 func TestARemotePartLeavesTheWorkspaceWhole(t *testing.T) {

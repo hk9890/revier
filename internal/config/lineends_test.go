@@ -55,14 +55,14 @@ func TestAWriteLeavesAMixedFileMixed(t *testing.T) {
 	}
 }
 
-// A rename writes a link's name on the host, with the file's own line ends.
+// A rename keeps the file's own line ends.
 func TestARenameKeepsCRLFLineEnds(t *testing.T) {
-	root := projectsRoot(t, "", map[string]string{"far.toml": crlf("[remote]\nhost = \"box\"\n")})
+	root := projectsRoot(t, "", map[string]string{"far.toml": crlf(valid)})
 	p, err := config.Rename(root, "far", "near", config.Inherited{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := read(t, p.File), crlf("[remote]\nhost = \"box\"\nproject = \"far\"\n"); got != want {
+	if got, want := read(t, p.File), crlf(valid); got != want {
 		t.Errorf("file = %q, want %q", got, want)
 	}
 }

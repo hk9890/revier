@@ -28,7 +28,7 @@ func TestADelOnALinkWhoseHostDidNotAnswerAsksAndSaysWhy(t *testing.T) {
 	if m.shut.row != m.shut.cancelRow() {
 		t.Errorf("row = %d, want the cursor on Cancel", m.shut.row)
 	}
-	if got := m.shut.choices(m.projects)[0]; !strings.HasSuffix(got, " anyway") {
+	if got := m.shut.choices()[0]; !strings.HasSuffix(got, " anyway") {
 		t.Errorf("first choice = %q, want it to say it closes anyway", got)
 	}
 	if screen := ansi.Strip(shutRowsText(m)); !strings.Contains(strings.Join(strings.Fields(screen), " "), "hostname does not resolve; its agents are not read") {

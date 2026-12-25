@@ -16,6 +16,88 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
+const twoMachines = "[[machine]]\nhost = \"buildbox\"\n\n[[machine]]\nhost = \"farbox\"\n"
+
+// alt+r lists the machines config.toml declares, and not every host the ssh
+// configuration names.
+func TestAltRListsTheMachines(t *testing.T) {
+	m, _ := machinesWorld(t, twoMachines, "Host buildbox\nHost farbox\nHost github.com\n", nil)
+
+	m = step(m, "alt+r")
+	if r := machineRows(m); len(r) < 2 || !strings.Contains(r[0], "buildbox") || !strings.Contains(r[1], "farbox") || strings.Contains(screen(m), "github.com") {
+		t.Fatalf("rows = %q, want the two machines and not github.com", r)
+	}
+	if h := barLine(m); !strings.Contains(h, "Machines") || !strings.Contains(h, "new alt+n") {
+		t.Errorf("header = %q, want the screen named, and its bar", h)
+	}
+}
+
+// A config.toml shared with the other machines declares this one too, and the
+// screen lists it once, as itself.
+func TestAltRListsThisMachineOnce(t *testing.T) {
+	machine, err := os.Hostname()
+	if err != nil {
+		t.Skip("no hostname:", err)
+	}
+	m, _ := machinesWorld(t, twoMachines+"\n[[machine]]\nhost = \""+machine+"\"\n", "", nil)
+	m = step(m, "alt+r")
+	if body := strings.Join(rows(m), "\n"); strings.Count(body, machine) != 1 || !strings.Contains(body, "this machine") || !strings.Contains(body, "buildbox") {
+		t.Errorf("rows = %q, want this machine once, as itself", body)
+	}
+}
+
+// With no machines declared the screen opens, with no error, and says how to
+// add one. The footer offers no key that acts on a machine: there is none.
+func TestAltRWithNoMachinesSaysHowToAddOne(t *testing.T) {
+	m, _ := machinesWorld(t, "", "", nil)
+	m = step(m, "alt+r")
+	if body := oneLine(m); !strings.Contains(body, "No machines on the list.") || !strings.Contains(body, "A machine is another computer you reach over ssh that runs revier.") || !strings.Contains(body, "alt+n adds one") {
+		t.Errorf("screen =\n%s\nwant what a machine is and how to add one", screen(m))
+	}
+	f := footer(m)
+	if strings.Contains(f, "no ") {
+		t.Errorf("footer = %q, want no error", f)
+	}
+	if strings.Contains(f, "enter") || strings.Contains(f, "alt+d") || !strings.Contains(f, "alt+n") {
+		t.Errorf("footer = %q on no machines, want alt+n and no enter or alt+d", f)
+	}
+	if h := barLine(m); strings.Contains(h, "remove") || !strings.Contains(h, "new alt+n") {
+		t.Errorf("header = %q on no machines, want new and no remove", h)
+	}
+}
+
+// Esc walks back a level at a time: the ssh hosts, the machines, the list.
+func TestEscWalksBackFromTheSshHosts(t *testing.T) {
+	m, _ := machinesWorld(t, twoMachines, "Host router\n", nil)
+	m = step(m, "alt+r")
+	m = step(m, "alt+n")
+	m = step(m, "esc")
+	if r := machineRows(m); len(r) < 1 || !strings.Contains(r[0], "buildbox") {
+		t.Errorf("rows = %q, want the machines again", r)
+	}
+	m = step(m, "esc")
+	if h := barLine(m); strings.Contains(h, "Machines") {
+		t.Errorf("header = %q, want the project list", h)
+	}
+}
+
+// The screen stands over the surface and owns the keys: a letter does not
+// filter the list behind it, and Tab does not move a cursor that is not on
+// the surface.
+func TestTheMachinesScreenOwnsTheKeys(t *testing.T) {
+	m, _ := machinesWorld(t, twoMachines, "", nil)
+	m = step(m, "alt+r")
+
+	m, _ = press(m, "a")
+	m, _ = press(m, "tab")
+	if r := machineRows(m); len(r) < 2 || !strings.Contains(r[0], "buildbox") || !strings.Contains(r[1], "farbox") {
+		t.Errorf("rows = %q, want the machines untouched", r)
+	}
+	if f := footer(m); !strings.Contains(f, "show it") {
+		t.Errorf("footer = %q, want the screen's own legend", f)
+	}
+}
+
 // Each machine says what its revier answered before it is picked: its
 // version, that the machine answers and runs none, or that it does not
 // answer, and the pane says why.
@@ -123,9 +205,9 @@ func TestNewWithEveryHostOnTheListSaysSo(t *testing.T) {
 	}
 }
 
-// "remove" takes a machine no link names off the list at once, and its
-// table out of config.toml; the file's comments stay.
-func TestRemoveTakesAMachineWithNoLinkOffAtOnce(t *testing.T) {
+// "remove" takes a machine off the list at once, and its table out of
+// config.toml; the file's comments stay.
+func TestRemoveTakesAMachineOffAtOnce(t *testing.T) {
 	text := "# my machines\n[[machine]]\nhost = \"buildbox\"\n\n[[machine]]\nhost = \"farbox\" # the far one\n"
 	m, root := machinesWorld(t, text, "", nil)
 	m = step(m, "alt+r")
@@ -157,86 +239,6 @@ func TestRemoveOnTheLastRowKeepsTheCursorThereAndAsksAMachineAddedByHand(t *test
 	}
 	if r := machineRows(m); len(r) < 3 || !strings.Contains(r[2], "router") || !strings.Contains(r[2], "revier 0.21.0") {
 		t.Errorf("rows = %q, want router listed and asked", r)
-	}
-}
-
-// A remove's question holds the rows still: a second click on a row is no
-// Enter that answers it.
-func TestARemoveQuestionHoldsTheRowsStill(t *testing.T) {
-	m, _, root := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha")
-	m = step(m, "alt+r")
-	m = step(m, "alt+d")
-	_, x := margins(m)
-	y := -1
-	for i, line := range strings.Split(drawn(m), "\n") {
-		if left, _, _ := strings.Cut(line, "│"); strings.Contains(left, "buildbox") {
-			y = i
-			break
-		}
-	}
-	m = clickAt(m, x+5, y)
-	m = clickAt(m, x+5, y)
-	cfg, err := config.Read(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !cfg.Declares("buildbox") {
-		t.Error("a double click under the question took buildbox off the list")
-	}
-	if f := footer(m); !strings.Contains(f, `take "buildbox" off the list? 1 link to it stays`) {
-		t.Errorf("footer = %q, want the question still up", f)
-	}
-}
-
-// "remove" on a machine a link names asks first in the footer, as a delete
-// asks, and says the link stays; Esc and Enter keep the machine, and y takes
-// it off with the link left here.
-func TestRemoveAsksFirstForAMachineALinkNames(t *testing.T) {
-	m, _, root := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha")
-	m = step(m, "alt+r")
-	m = step(m, "alt+d")
-	if f := footer(m); !strings.Contains(f, `take "buildbox" off the list? 1 link to it stays`) || !strings.Contains(f, "y take it off") {
-		t.Fatalf("footer = %q, want the question, and the link said to stay", f)
-	}
-	for _, keep := range []string{"esc", "alt+k"} {
-		m = step(m, keep)
-		cfg, err := config.Read(root)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !cfg.Declares("buildbox") {
-			t.Fatalf("%s took buildbox off the list, want it kept", keep)
-		}
-		m = step(m, "esc")
-		m = step(m, "alt+r")
-		m = step(m, "alt+d")
-	}
-
-	m = step(m, "y")
-	cfg, err := config.Read(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Declares("buildbox") {
-		t.Error("buildbox is still declared, want it off the list")
-	}
-	m = step(m, "esc")
-	if body := screen(m); !strings.Contains(body, "alpha") {
-		t.Errorf("screen =\n%s\nwant the link still a row", body)
-	}
-}
-
-// The wheel under a remove's question moves no cursor: the question names the
-// machine the cursor is on.
-func TestTheWheelUnderARemoveQuestionLeavesTheCursor(t *testing.T) {
-	m, _, _ := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha")
-	m = step(m, "alt+r")
-	if row := cursorOn(wheel(m, 2, tea.MouseWheelDown)); !strings.Contains(row, "farbox") {
-		t.Fatalf("cursor on %q after the wheel, want farbox", row)
-	}
-	m = step(m, "alt+d")
-	if row := cursorOn(wheel(m, 2, tea.MouseWheelDown)); !strings.Contains(row, "buildbox") {
-		t.Errorf("cursor on %q after the wheel under the question, want buildbox", row)
 	}
 }
 

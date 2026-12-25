@@ -7,9 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/app"
-	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/logging"
-	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -29,32 +27,24 @@ type recoveredMsg struct {
 	err   error
 }
 
-// observe is what the surface does with each survey it shows: the survey of
-// this machine, or answered, the answers of the linked hosts a round asked.
-// It records what the survey saw in the state record (decisions/0151),
-// and keeps it as what the surface last saw (keepSeen). Both are written by
-// the command it returns, never in Update.
-func (m *Model) observe(answered *core.RemoteAnswers) tea.Cmd {
-	return tea.Batch(m.recordSaw(answered), m.keepSeen(answered == nil))
+// observe is what the surface does with each survey it shows. It records what
+// the survey saw in the state record (decisions/0151), and keeps it as what the
+// surface last saw (keepSeen). Both are written by the command it returns,
+// never in Update.
+func (m *Model) observe() tea.Cmd {
+	return tea.Batch(m.recordSaw(), m.keepSeen())
 }
 
 // recordSaw is the state record's lines of a survey: what changed since the
-// surface's last survey of each scope it saw, which the record works out.
-// The surface is the one caller of the ledger's Saw. A hidden popup writes the
-// lines of a survey or a round already out at the hide, then none until its
-// next raise; a launch coming up keeps this machine's survey going, and no
-// round to a linked host. A change made meanwhile carries the time of the
-// next survey of its scope after the raise.
-func (m Model) recordSaw(answered *core.RemoteAnswers) tea.Cmd {
-	var saw []record.Seen
-	if answered == nil {
-		saw = []record.Seen{m.core.SeenHere(m.local, m.attached)}
-	} else {
-		saw = m.core.SeenThere(m.core.Lay(m.local, *answered))
-	}
-	l := m.core.Ledger
+// surface's last survey, which the record works out. The surface is the one
+// caller of the ledger's Saw. A hidden popup writes the lines of a survey
+// already out at the hide, then none until its next raise, unless a launch
+// coming up keeps the surveys going. A change made meanwhile carries the time
+// of the next survey after the raise.
+func (m Model) recordSaw() tea.Cmd {
+	l, saw := m.core.Ledger, m.core.SeenHere(m.local, m.attached)
 	return func() tea.Msg {
-		l.Saw(saw...)
+		l.Saw(saw)
 		return nil
 	}
 }
@@ -63,9 +53,8 @@ func (m Model) recordSaw(answered *core.RemoteAnswers) tea.Cmd {
 // survey in which every host here listed checks whether revier ended without
 // a shutdown, before anything is written over what was last seen. After that
 // it keeps what the survey saw, unless a walk runs, a full shutdown is on
-// record, or the core's KeepSeen keeps nothing. surveyed is false for the
-// answers of a linked host.
-func (m *Model) keepSeen(surveyed bool) tea.Cmd {
+// record, or the core's KeepSeen keeps nothing.
+func (m *Model) keepSeen() tea.Cmd {
 	if !m.recovered {
 		if m.checking || len(m.local.Failed) > 0 {
 			return nil
@@ -76,7 +65,7 @@ func (m *Model) keepSeen(surveyed bool) tea.Cmd {
 	if m.walking() || m.onRecord {
 		return nil
 	}
-	s, ok, held := m.core.KeepSeen(m.local, m.answers, m.seen, m.shrink, surveyed)
+	s, ok, held := m.core.KeepSeen(m.local, m.seen, m.shrink)
 	m.shrink = held
 	if !ok {
 		return nil

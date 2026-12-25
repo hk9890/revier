@@ -47,8 +47,6 @@ revier agent read demo --screen   # the text of its panel
 
 ## What does not work
 
-- A linked project: see
-  [What does not work over a link](../links.md#what-does-not-work-over-a-link).
 - `revier assist` with an agent other than Claude Code.
 
 **Every agent shows `unknown`.** Run `claude agents --json` in your shell.

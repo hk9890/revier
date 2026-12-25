@@ -266,37 +266,6 @@ command = ["c", "{{.Vars.missing}}"]
 	}
 }
 
-// A link runs its host's agents: it inherits none, a table of its own is
-// refused, and a panel's name is left for the host to resolve.
-func TestALinkHasNoNamedAgents(t *testing.T) {
-	_, p := loadOne(t, agentsConfig, link+`
-[[agent]]
-name = "mine"
-command = ["mine"]
-
-[[target]]
-name = "agent"
-  [target.remote.runtime]
-  inside = "home"
-    [[target.remote.runtime.panels]]
-    kind = "agent"
-    agent = "dtop"
-`)
-	if len(p.Agents) != 0 {
-		t.Errorf("Agents = %+v, want none", p.Agents)
-	}
-	if len(p.AgentRefused) != 1 || !strings.Contains(p.AgentRefused[0].Error(), "agents of its host") {
-		t.Errorf("AgentRefused = %v, want the link's own table refused", p.AgentRefused)
-	}
-	panel := target(t, p, "agent").Runtime.Panels[0]
-	if panel.Agent != "dtop" || len(panel.Command) != 0 {
-		t.Errorf("panel = %+v, want the name kept and no command", panel)
-	}
-	if err := refusalOf(p, "agent"); err != nil {
-		t.Errorf("agent refused: %v", err)
-	}
-}
-
 // The assistant revier builds in has no named agents of config.toml's.
 func TestTheAssistantInheritsNoAgent(t *testing.T) {
 	if p := config.Builtin(t.TempDir(), []string{"revier", "assist", "--exec"}, ""); len(p.Agents) != 0 {

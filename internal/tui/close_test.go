@@ -504,23 +504,6 @@ func TestAltDelRefusesASharedTarget(t *testing.T) {
 	}
 }
 
-// alt+del on a link unlinks it: the question says the host is not touched,
-// and y removes the link's file alone.
-func TestAltDelOnALinkUnlinks(t *testing.T) {
-	projects := remoteOnDisk(t, "alpha")
-	m, _, _ := linkWorld(t, projects, "alpha")
-	m = resize(m, 200, 20)
-
-	m, _ = press(m, "alt+delete")
-	if f := footer(m); !strings.Contains(f, "unlink alpha?") || !strings.Contains(f, "nothing on buildbox changes") {
-		t.Fatalf("footer = %q, want the unlink question", f)
-	}
-	press(m, "y")
-	if _, err := os.Stat(projects[0].File); !os.IsNotExist(err) {
-		t.Errorf("the link's file is still there: %v", err)
-	}
-}
-
 // alt+del on the running home target is refused before anything closes: the
 // file cannot lose its home, and the close would end the workspace for a
 // delete that then does not happen.

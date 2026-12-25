@@ -15,9 +15,6 @@ const (
 	SkipDuplicate Skip = "duplicate"
 	// SkipFiltered: the --test shell test failed in the project's directory.
 	SkipFiltered Skip = "filtered"
-	// SkipRemote: the project lives on another machine (decisions/0040),
-	// and its path is in that machine's terms.
-	SkipRemote Skip = "remote"
 )
 
 // Pick is one project and whether a run in every project reaches it.
@@ -41,15 +38,12 @@ func Select(projects []Project, resolve func(path string) (string, bool), keep f
 	owner := map[string]revier.ProjectName{}
 	for _, p := range projects {
 		pick := Pick{Project: p}
-		if p.Remote != nil {
-			pick.Skip = SkipRemote
-			picks = append(picks, pick)
-			continue
-		}
 		real, ok := resolve(p.Path)
 		first, taken := owner[real]
 		switch {
-		case !ok:
+		case !ok, p.Path == "":
+			// An empty path, as of a file that does not load, resolves to the
+			// directory revier runs in.
 			pick.Skip = SkipMissing
 		case taken:
 			pick.Skip, pick.SameAs = SkipDuplicate, first

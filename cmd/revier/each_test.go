@@ -39,6 +39,24 @@ func TestEachDryRunPrintsTheSelectionAndRunsNothing(t *testing.T) {
 	}
 }
 
+// A file that was a link names a directory of another machine, and one that does
+// not parse names none: no command runs for either, in that directory or in the
+// one revier runs in.
+func TestEachRunsNothingForARefusedFile(t *testing.T) {
+	configRoot(t, "", map[string]string{
+		"far.toml": "path = \"" + t.TempDir() + "\"\n[remote]\nhost = \"buildbox\"\n",
+		"bad.toml": "path = \n",
+	})
+	t.Setenv("REVIER_STATE_HOME", t.TempDir())
+	var out strings.Builder
+	if err := cmdEach(&out, []string{"--dry-run", "--", "true"}); err != nil {
+		t.Fatalf("each --dry-run: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "0 would run, 2 skipped") {
+		t.Errorf("dry run =\n%s\nwant neither file's project run", out.String())
+	}
+}
+
 // The command goes after `--`. Without the rule, `revier each log` and a
 // command named log would be the same words.
 func TestEachWantsTheCommandAfterTheSeparator(t *testing.T) {

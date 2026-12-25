@@ -11,9 +11,8 @@ import (
 )
 
 // Matches reports whether word finds the project v shows: a part of its name,
-// of its checkout's directory name, of its repository's name or, for a link,
-// of its name on the host; a part of an agent's activity, or the whole of the
-// name an agent's harness gives it. Case does not count,
+// of its checkout's directory name or of its repository's name; a part of an
+// agent's activity, or the whole of the name an agent's harness gives it. Case does not count,
 // and an empty word finds nothing. It is how a word a user gives, such as a
 // tool's name, finds the project it lives in. The name counts whole because a
 // part, such as a shared prefix, finds unrelated agents; no address is made of
@@ -26,9 +25,6 @@ func Matches(v revier.ProjectView, word string) bool {
 	has := func(s string) bool { return strings.Contains(strings.ToLower(s), w) }
 	p := v.Project
 	if has(string(p.Name)) || has(dirName(p.Path)) || has(RepoName(p.GitURL)) {
-		return true
-	}
-	if p.Remote != nil && has(string(p.Remote.Project)) {
 		return true
 	}
 	for _, a := range v.Agents {

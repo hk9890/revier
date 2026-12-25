@@ -61,9 +61,7 @@ func renderRealization(p revier.Project, r revier.Realization) (revier.Realizati
 	if out.Dir, err = expand(p, r.Dir); err != nil {
 		return revier.Realization{}, fmt.Errorf("dir: %w", err)
 	}
-	// A remote project's path is on its host, and a local launch started in
-	// it would fail before reaching the host; it starts where revier did.
-	if out.Dir == "" && p.Remote == nil {
+	if out.Dir == "" {
 		out.Dir = p.Path
 	}
 	if out.Match.Class, err = expand(p, r.Match.Class); err != nil {
@@ -129,7 +127,7 @@ func expand(p revier.Project, s string) (string, error) {
 
 // expandArgv renders an argv list, and refuses an argument that renders to
 // nothing. A template over a value the project leaves
-// empty - a link with no path recorded, a var written blank - hands the
+// empty - a git_url it does not record, a var written blank - hands the
 // program an empty argument, which it reads as the current directory, an
 // empty pattern or a missing operand, and nothing says why. The error names
 // the index, because an argv is read by position. A word written empty is

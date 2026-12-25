@@ -14,8 +14,7 @@ import (
 
 // A shared target is a [[target]] table in config.toml. Every project file
 // gets it, merged with the project's own target of the same name
-// (decisions/0059). A local project takes its local part, and a link its
-// remote part (decisions/0232). The merge is on the tables as TOML decoded
+// (decisions/0059). The merge is on the tables as TOML decoded
 // them, not on revier.Target, because a decoded struct cannot tell a field
 // the project left out from one it set to its zero value.
 //
@@ -64,10 +63,8 @@ func validateShared(shared []map[string]any) []error {
 }
 
 // validateRemoteKeys refuses a key under [target.remote] that is not one of
-// the two realizations. partsFor lifts the remote table onto the target for a
-// link, so a key beside them would silently change that target's name, key or
-// home for every link and for no local project. A command has no remote part:
-// a link runs no command target.
+// the two realizations: nothing reads it there. A command has no remote part,
+// because the desktop the person sits at runs the target's one command.
 func validateRemoteKeys(name string, remote map[string]any) []error {
 	var errs []error
 	// Sorted: problemsAdded compares the joined text of two parses.
@@ -75,7 +72,7 @@ func validateRemoteKeys(name string, remote map[string]any) []error {
 		switch k {
 		case "window", "runtime":
 		case "command":
-			errs = append(errs, fmt.Errorf("target %q: [target.remote] holds no command; a link runs no command target", name))
+			errs = append(errs, fmt.Errorf("target %q: [target.remote] holds no command; [target.command] runs on the desktop you sit at, wherever the project is", name))
 		default:
 			errs = append(errs, fmt.Errorf("target %q: [target.remote] holds a window and a runtime realization; %q belongs on the target itself", name, k))
 		}
@@ -88,13 +85,26 @@ func validateRemoteKeys(name string, remote map[string]any) []error {
 // would be ignored without a word.
 var errNameKey = errors.New("name is not read: the file name is the project's name; delete the line")
 
+// errLink refuses a project file with a [remote] table, which earlier releases
+// read as a link to a project on another machine. Such a file must act on
+// nothing here: its path is a directory of that machine.
+func errLink(remote any) error {
+	machine := "<machine>"
+	if table, ok := remote.(map[string]any); ok {
+		if host, ok := table["host"].(string); ok && ValidHost(host) == nil {
+			machine = host
+		}
+	}
+	return fmt.Errorf("[remote] is not read: links are gone; delete the file, and reach the project on its machine with alt+r or `revier --on %s`", machine)
+}
+
 // decodeProject is the text of a project file with the shared targets merged
 // in. It is parsed once as tables; the typed decode of the file alone runs
-// only where it is the answer - a local project with no shared targets - or
-// where the merge failed, so an error in the file is still reported against
-// its own lines. The second answer is the targets the file writes the wrong
-// part for, by name (validateParts): they decode without that part, and the
-// caller that prepares the project refuses each.
+// only where it is the answer - with no shared targets - or where the merge
+// failed, so an error in the file is still reported against its own lines. The
+// second answer is the targets the file writes a [target.remote] for, by name
+// (refuseRemoteParts): they decode without it, and the caller that prepares the
+// project refuses each.
 func decodeProject(data []byte, shared []map[string]any) (revier.Project, map[revier.TargetName]error, error) {
 	return decodeProjectFor(data, shared, false)
 }
@@ -106,6 +116,9 @@ func decodeProjectFor(data []byte, shared []map[string]any, away bool) (revier.P
 	if _, err := toml.Decode(string(data), &raw); err != nil {
 		return revier.Project{}, nil, err
 	}
+	if remote, ok := raw["remote"]; ok {
+		return revier.Project{}, nil, errLink(remote)
+	}
 	if _, ok := raw["name"]; ok {
 		return revier.Project{}, nil, errNameKey
 	}
@@ -114,10 +127,9 @@ func decodeProjectFor(data []byte, shared []map[string]any, away bool) (revier.P
 		_, err := toml.Decode(string(data), &p)
 		return p, err
 	}
-	_, isLink := raw["remote"]
 	ownTargets := tablesOf(raw["target"])
-	parts := validateParts(ownTargets, isLink)
-	if len(shared) == 0 && !isLink && !away {
+	parts := refuseRemoteParts(ownTargets)
+	if len(shared) == 0 && !away {
 		p, err := own()
 		return p, parts, err
 	}
@@ -127,10 +139,10 @@ func decodeProjectFor(data []byte, shared []map[string]any, away bool) (revier.P
 		declared[name] = true
 	}
 	targets := mergeByName(shared, ownTargets)
-	if away && !isLink {
+	if away {
 		refuseOwnCommands(ownTargets, targets, parts)
 	}
-	raw["target"] = partsFor(targets, declared, isLink, away)
+	raw["target"] = partsFor(targets, declared, away)
 	var merged revier.Project
 	if err := recode(raw, &merged); err != nil {
 		if p, ownErr := own(); ownErr != nil {
@@ -143,44 +155,23 @@ func decodeProjectFor(data []byte, shared []map[string]any, away bool) (revier.P
 
 // A target carries a realization for a person at the project's machine under
 // [target.window] and [target.runtime], and one for a person who looks at the
-// project from another machine under [target.remote.window] and
-// [target.remote.runtime] (decisions/0232): in a link, and on the desktop of
-// another machine. Both parts together are only
-// ever written in config.toml, where one target serves every project: a
-// project file is one kind or the other, and writes the part of its kind. A
-// command, [target.command], is a local part alone: a link has no command
-// target.
+// project from the desktop of another machine under [target.remote.window] and
+// [target.remote.runtime] (decisions/0232). The remote part is only ever
+// written in config.toml, where one target serves every project.
 //
-// partsFor is the targets of one project with the part of its kind taken as
-// the realization. A shared target with no part of that kind is not a target
-// of that project at all - one with no remote part is local-only and no link
-// has it, one with no local part is a link's and no local project has it.
+// partsFor is the targets of one project without their remote part, or, with
+// away, as another machine's desktop shows them (seenFromAway). A shared target
+// that is left with nothing to run is not a target of the project at all.
 // declared names the targets the project file writes itself: those stay
 // whatever they hold, so a target of its own with no realization is refused
 // by Validate against its own file rather than disappearing.
-//
-// For another machine's desktop a local project's targets are as that desktop
-// shows them (seenFromAway).
-func partsFor(targets []map[string]any, declared map[string]bool, isLink, away bool) []map[string]any {
+func partsFor(targets []map[string]any, declared map[string]bool, away bool) []map[string]any {
 	out := make([]map[string]any, 0, len(targets))
 	for _, t := range targets {
 		flat := maps.Clone(t)
 		remote, _ := flat["remote"].(map[string]any)
 		delete(flat, "remote")
-		if isLink {
-			// The two realizations alone: any other key under [target.remote]
-			// is refused by name (validateRemoteKeys), and lifted it would
-			// change the name the refusal is laid on.
-			// A command is a local part alone, and a link drops it.
-			delete(flat, "window")
-			delete(flat, "runtime")
-			delete(flat, "command")
-			for _, k := range []string{"window", "runtime"} {
-				if v, ok := remote[k]; ok {
-					flat[k] = v
-				}
-			}
-		} else if away {
+		if away {
 			flat = seenFromAway(flat, remote)
 		}
 		name, _ := flat["name"].(string)
@@ -195,55 +186,23 @@ func partsFor(targets []map[string]any, declared map[string]bool, isLink, away b
 	return out
 }
 
-// localOnly is the shared targets a link does not get, by name, and true for
-// a command target (core.Project.LocalOnly). A target the link writes itself
-// is its own, whatever config.toml holds of it.
-func localOnly(shared []map[string]any, link revier.Project) map[revier.TargetName]bool {
-	out := map[revier.TargetName]bool{}
-	for _, t := range shared {
-		name, _ := t["name"].(string)
-		if _, has := link.Target(revier.TargetName(name)); has {
-			continue
-		}
-		_, command := t["command"]
-		out[revier.TargetName(name)] = command
-	}
-	return out
-}
-
-// validateParts refuses a target that writes the part of the other kind: a
-// realization nothing would ever read is a target that silently does
-// nothing, which is exactly what loading catches. The refusals are by target
-// name, one target's mistake costing that target and not the project
-// (decisions/0085): the part is dropped by partsFor either way, and
-// loadProject lays the reason on the target once the project is prepared.
-func validateParts(targets []map[string]any, isLink bool) map[revier.TargetName]error {
+// refuseRemoteParts refuses each target of a project file that writes a
+// [target.remote], which is read from config.toml alone. The refusals are by
+// target name, one target's mistake costing that target and not the project
+// (decisions/0085): partsFor drops the part, and loadProject lays the reason on
+// the target once the project is prepared.
+func refuseRemoteParts(targets []map[string]any) map[revier.TargetName]error {
 	out := map[revier.TargetName]error{}
 	for i, t := range targets {
+		if _, ok := t["remote"]; !ok {
+			continue
+		}
 		name, _ := t["name"].(string)
 		shown := name
 		if shown == "" {
 			shown = fmt.Sprintf("%d", i+1)
 		}
-		var errs []error
-		if isLink {
-			for _, k := range []string{"window", "runtime"} {
-				if _, ok := t[k]; ok {
-					errs = append(errs, fmt.Errorf("target %q: a link declares its realization under [target.remote.%s], because it reaches a project on another machine", shown, k))
-				}
-			}
-			if _, ok := t["command"]; ok {
-				errs = append(errs, fmt.Errorf("target %q: a link runs no command target", shown))
-			}
-			if remote, ok := t["remote"].(map[string]any); ok {
-				errs = append(errs, validateRemoteKeys(shown, remote)...)
-			}
-		} else if _, ok := t["remote"]; ok {
-			errs = append(errs, fmt.Errorf("target %q: [target.remote] is for a link, and this project is local; declare [target.window], [target.runtime] or [target.command]", shown))
-		}
-		if len(errs) > 0 {
-			out[revier.TargetName(name)] = errors.Join(append([]error{out[revier.TargetName(name)]}, errs...)...)
-		}
+		out[revier.TargetName(name)] = fmt.Errorf("target %q: [target.remote] goes in config.toml, not in a project file; declare [target.window], [target.runtime] or [target.command]", shown)
 	}
 	return out
 }

@@ -10,9 +10,8 @@ import (
 )
 
 // The action bar is the top line: what the surface can do that is not about
-// the row under the cursor. Adding a project, linking one on another machine
-// and opening the configuration are all about the installation, so none of
-// them has a row to hang off, and none of them can take a bare letter -
+// the row under the cursor. Adding a project, going to another machine and
+// opening the configuration are all about the installation, so none of them has a row to hang off, and none of them can take a bare letter -
 // every printable rune is a filter character.
 //
 // A button carries its key. The bar is a second way to reach the same thing,
@@ -29,7 +28,7 @@ type barAction struct {
 
 var barActions = []barAction{
 	{label: "new", key: "alt+n", run: Model.openCreate},
-	{label: "machines", key: "alt+r", run: Model.openLink},
+	{label: "machines", key: "alt+r", run: Model.openMachines},
 	{label: "sessions", key: sessionsBarKey, run: Model.openSessions},
 	{label: "config", key: "alt+c", run: Model.openConfig},
 	{label: "logs", key: logsKey, run: Model.openLogs},

@@ -42,8 +42,7 @@ type screen interface {
 	// is cheap: hit tests ask it too.
 	header(sf surface) header
 	// body is the text in the list's place. The root asks it on every sync,
-	// before it draws the rows, so the link screen sets its row delegate
-	// here. The text is used only where shape has no list, or the list has no
+	// before it draws the rows. The text is used only where shape has no list, or the list has no
 	// visible row.
 	body(sf surface) bodyText
 	// help is the footer's keys. It is apart from header, because the
@@ -57,7 +56,6 @@ type shape struct {
 	height int                       // the lines of one of list's rows
 	opens  bool                      // one click on a row is Enter; otherwise two are
 	at     func(x, line int) hovered // what of a text body a click reaches; line counts from the text's top; nil for nothing
-	still  bool                      // a question names the row under the cursor: the pointer does nothing
 }
 
 type header struct {

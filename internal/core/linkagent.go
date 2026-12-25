@@ -149,7 +149,7 @@ func (c *Core) Shown(views []revier.ProjectView) []revier.ProjectView {
 
 // hostAgents asks a link's host for its agents, as the host names them.
 func (c *Core) hostAgents(ctx context.Context, p Project) ([]revier.AgentView, error) {
-	a := c.askRemote(ctx, p.Remote.Host, []Project{p}, false)[p.Name]
+	a := c.askRemote(ctx, p.Remote.Host, []Project{p})[p.Name]
 	var v revier.ProjectView
 	merge(&v, a)
 	if v.Unreachable != "" {

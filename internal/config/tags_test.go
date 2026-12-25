@@ -40,14 +40,6 @@ active = true
 	}
 }
 
-// A link's tags load from its own file.
-func TestALinkKeepsItsTags(t *testing.T) {
-	_, p := loadOne(t, "", "[remote]\nhost = \"far\"\n[tags]\ntype = \"work\"\n")
-	if p.Tags["type"] != "work" || len(config.Problems(p)) != 0 {
-		t.Errorf("Tags = %v, problems %v; want type=work and none", p.Tags, config.Problems(p))
-	}
-}
-
 // A project one value makes invalid keeps its tags, so a listing by tag
 // shows it and its reason.
 func TestAnInvalidProjectKeepsItsTags(t *testing.T) {

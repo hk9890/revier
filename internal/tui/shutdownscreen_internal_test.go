@@ -68,8 +68,8 @@ func TestARefusedShutdownAsksAgainOnCancel(t *testing.T) {
 	idle, _ := agentSurface(t, "agent idle")
 	back := &sessionsScreen{}
 	s := projectShutdown(t, idle, back)
-	if s.row != 0 || strings.Contains(s.choices(idle.projects)[0], "anyway") {
-		t.Fatalf("row = %d of %q, want the cursor on the shutdown", s.row, s.choices(idle.projects))
+	if s.row != 0 || strings.Contains(s.choices()[0], "anyway") {
+		t.Fatalf("row = %d of %q, want the cursor on the shutdown", s.row, s.choices())
 	}
 	s.reading = true
 

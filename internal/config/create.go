@@ -67,9 +67,7 @@ func ProjectFile(root string, name revier.ProjectName) string {
 
 // CanCreate is why a project named name cannot be made for dir, or nil. Two
 // directories are refused, and a name already taken. A directory that is
-// already a local project's path would become two projects fighting over
-// it; a link's path is on its host, so a directory here of the same name is
-// some other checkout. The home directory would own every directory under
+// already a project's path would become two projects fighting over it. The home directory would own every directory under
 // it that no other project claims, so a keypress in any of them would
 // resolve to it instead of reporting no project.
 func CanCreate(projects []core.Project, name revier.ProjectName, dir string) error {
@@ -77,7 +75,7 @@ func CanCreate(projects []core.Project, name revier.ProjectName, dir string) err
 		return errors.New("refusing to make the home directory a project; run this in the project's own directory")
 	}
 	for _, p := range projects {
-		if p.Remote == nil && filepath.Clean(p.Path) == dir {
+		if filepath.Clean(p.Path) == dir {
 			return fmt.Errorf("%s is already project %q", ContractHome(dir), p.Name)
 		}
 		// A file of another name can declare this project name, and the load
@@ -116,6 +114,9 @@ func Create(root string, name revier.ProjectName, dir, gitURL string) (core.Proj
 	return write(root, name, projectTOML(name, dir, gitURL, inh.Targets), inh)
 }
 
+// agentTab is the name of the tab `revier new` writes.
+const agentTab revier.TargetName = "agent"
+
 // agentTabFree refuses a new project whose agent tab would merge with a
 // shared target of its name that is no tab: one with a window or a command,
 // or with a runtime that launches or lists tabs of its own. A shared target
@@ -125,7 +126,7 @@ func agentTabFree(shared []map[string]any) error {
 	if SharedHome(shared) {
 		return nil
 	}
-	targets, err := targetsFor(shared, false)
+	targets, err := targetsFor(shared)
 	if err != nil {
 		return err
 	}
@@ -141,12 +142,12 @@ func agentTabFree(shared []map[string]any) error {
 	return nil
 }
 
-// SharedHome is whether the usable shared targets give a local project its
-// home, so a new project file needs no home of its own. A home with no local
-// part is a link's alone. A command target is refused as a home, so it gives
+// SharedHome is whether the usable shared targets give a project its home, so a
+// new project file needs no home of its own. A home with a remote part alone
+// gives none. A command target is refused as a home, so it gives
 // none.
 func SharedHome(shared []map[string]any) bool {
-	for _, t := range partsFor(shared, nil, false, false) {
+	for _, t := range partsFor(shared, nil, false) {
 		if _, cmd := t["command"]; cmd {
 			continue
 		}
@@ -155,35 +156,6 @@ func SharedHome(shared []map[string]any) bool {
 		}
 	}
 	return false
-}
-
-// CreateLink writes a link file for a project on another machine, and loads it
-// back as Create does. on is the project as the host reports it: its name
-// there, empty for the link's own name, and the path and repository a target
-// here renders.
-func CreateLink(root string, name revier.ProjectName, host string, on revier.Project) (core.Project, error) {
-	if err := ValidHost(host); err != nil {
-		return core.Project{}, fmt.Errorf("host: %w", err)
-	}
-	if err := validatePath(on.Path); err != nil {
-		return core.Project{}, err
-	}
-	// A project that is itself a link on the host has its checkout and its
-	// agents on a third machine, which `revier agent exec` there refuses to
-	// serve (internal/checkout); the link belongs on that machine.
-	if on.Remote != nil {
-		return core.Project{}, fmt.Errorf("%q on %s is itself a link to %s; link the project on %s instead", on.Name, host, on.Remote.Host, on.Remote.Host)
-	}
-	// A link gets the shared targets through their remote part
-	// (decisions/0232), so it is loaded back with them: the project handed to
-	// the caller is the one the next start reads, and a shared target that
-	// would refuse the link is caught here rather than after the file is
-	// written.
-	inh, err := inherited(root)
-	if err != nil {
-		return core.Project{}, err
-	}
-	return write(root, name, linkTOML(name, host, on), inh)
 }
 
 // write puts body under the project's file name and loads it back. An
@@ -234,7 +206,7 @@ func writeUnless(root string, name revier.ProjectName, body string, inh Inherite
 		return core.Project{}, errors.Join(probs...)
 	}
 	// Logs "project file written" with project and path: the file of a new
-	// project, a new link, or a renamed project.
+	// project or a renamed one.
 	slog.Info("project file written", "project", name, "path", path)
 	return toRun(p, path, []byte(body), inh), nil
 }

@@ -50,12 +50,12 @@ func clicked(it list.Item) any {
 // before it is, until a key is pressed (Update). A drag selects text instead
 // (selection.go).
 func (m Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	// A delete or a remove waiting for its answer holds the screen still:
-	// the question names one project or machine, and a wheel moving the
+	// A delete waiting for its answer holds the screen still:
+	// the question names one project, and a wheel moving the
 	// highlight to another would leave the user answering about a row they
 	// are no longer looking at. A second click would be Enter, the answer.
 	s, sh := m.screen, m.shape()
-	if m.confirm != "" || sh.still {
+	if m.confirm != "" {
 		return m, nil
 	}
 	mouse := msg.Mouse()

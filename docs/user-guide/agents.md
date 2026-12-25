@@ -77,9 +77,8 @@ sits inside the home: `shop:agent:8`, never `shop:home:8`. Two
 short forms name the one agent there is: `shop`, the project's only agent, and
 `shop:agent`, the only agent in the target `agent`. Beside
 named agents, both name the default agent, the one that runs no named agent.
-An agent in a window no target holds, such as a terminal you attached
-or a link's tab you moved to another window, has no address: go to it from
-the agent list.
+An agent in a window no target holds, such as a terminal you attached,
+has no address: go to it from the agent list.
 
 - `prompt` types one line and submits it. It refuses an agent that is
   `blocked` or `unknown`, because the Enter would answer a dialog. Use
@@ -113,8 +112,9 @@ the agent list.
 - `revier agent focus shop` brings the agent to the front. Unlike the
   commands above, it moves the keyboard.
 
-For a project on another machine, see
-[What does not work over a link](links.md#what-does-not-work-over-a-link).
+For a project on another machine, put `--on <machine>` in front, as in
+`revier --on workstation agent wait shop`
+([Work on another machine](machines.md)).
 
 ## Open more agent and shell tabs
 
@@ -198,8 +198,7 @@ in this order:
 A save by hand, at shutdown or at a project close notes an agent on this
 machine that never got a prompt. Its restore starts it fresh and does not say
 that its conversation is gone, or resumes it when it got its first prompt
-after the save. A `last seen` save and an agent on a linked host carry no
-such note.
+after the save. A `last seen` save carries no such note.
 
 Which agent a restore starts, and where:
 

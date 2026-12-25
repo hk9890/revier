@@ -275,25 +275,20 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 	return s, true
 }
 
-// KeepSeen is what a surface writes as what it last saw, from its survey of
-// this machine and the answers of its linked hosts, given last, what it wrote
-// last, and held, a smaller survey kept back. It keeps nothing when Seen
-// records nothing, nothing is open, or nothing changed. A survey that holds
-// less than last is kept only when the next survey of this machine agrees: a
+// KeepSeen is what a surface writes as what it last saw, from its survey,
+// given last, what it wrote last, and held, a smaller survey kept back. It
+// keeps nothing when Seen records nothing, nothing is open, or nothing changed.
+// A survey that holds less than last is kept only when the next one agrees: a
 // terminal killed before the surface lists as closed, not as failed, for the
-// moment before the surface goes too. surveyed is false
-// for the answers of a linked host, which are laid over the same listing and
-// so are no second look at it. hold is the survey to keep back for the next.
-func (c *Core) KeepSeen(local Report, answers RemoteAnswers, last, held session.Session, surveyed bool) (keep session.Session, ok bool, hold session.Session) {
-	s, ok := c.Seen(local, answers, last)
+// moment before the surface goes too. hold is the survey to keep back for the
+// next.
+func (c *Core) KeepSeen(local Report, last, held session.Session) (keep session.Session, ok bool, hold session.Session) {
+	s, ok := c.Seen(local, RemoteAnswers{}, last)
 	if !ok || len(s.Projects) == 0 || s.SameAs(last) {
 		return session.Session{}, false, session.Session{}
 	}
-	if lacks(s, last) && (!surveyed || !s.SameAs(held)) {
-		if surveyed {
-			return session.Session{}, false, s
-		}
-		return session.Session{}, false, held
+	if lacks(s, last) && !s.SameAs(held) {
+		return session.Session{}, false, s
 	}
 	return s, true, session.Session{}
 }

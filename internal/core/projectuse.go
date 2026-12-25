@@ -12,12 +12,6 @@ import (
 // events --by-project` prints.
 type ProjectUse struct {
 	Project revier.ProjectName `json:"project"`
-	// Host is the linked host that recorded the use, and HostProject the
-	// project's name there, which is empty for a project of the host that no
-	// project here links to: Project is then the host's own name. Such a
-	// project can be a link itself, which its host's events do not say.
-	Host        string             `json:"host,omitempty"`
-	HostProject revier.ProjectName `json:"host_project,omitempty"`
 	// Days are the days, on this machine's clock, on which revier did
 	// something there. An open agent alone makes no day: an idle one is
 	// recorded on each day too.
@@ -40,40 +34,14 @@ type UsedSession struct {
 // used first: by days, then by go presses, then by the newest event. Presses
 // do not come first, since a project toggled often is not one worked in all
 // day. The events are given oldest first.
-//
-// A link and the project it points to are one project, under the link's name,
-// and so are two links to one project: the host records the same agent under
-// its own name.
-func UseByProject(events []revier.Event, projects []Project) []ProjectUse {
-	links := linkNames(projects)
-	remote := map[revier.ProjectName]revier.Link{}
-	for _, p := range projects {
-		if p.Remote != nil {
-			remote[p.Name] = *p.Remote
-		}
-	}
-
-	type key struct {
-		project     revier.ProjectName
-		host        string
-		hostProject revier.ProjectName
-	}
+func UseByProject(events []revier.Event) []ProjectUse {
 	var uses []*ProjectUse
-	byKey := map[key]*ProjectUse{}
+	byProject := map[revier.ProjectName]*ProjectUse{}
 	for _, e := range events {
-		k := key{project: e.Project, host: e.Host}
-		if link, ok := remote[e.Project]; ok && e.Host == "" {
-			k = key{links[link], link.Host, link.Project}
-		} else if e.Link != "" {
-			k = key{e.Link, e.Host, e.Project}
-		}
-		use := byKey[k]
+		use := byProject[e.Project]
 		if use == nil {
-			use = &ProjectUse{
-				Project: k.project, Host: k.host, HostProject: k.hostProject,
-				Days: []string{}, Events: map[string]int{}, Sessions: []UsedSession{},
-			}
-			byKey[k] = use
+			use = &ProjectUse{Project: e.Project, Days: []string{}, Events: map[string]int{}, Sessions: []UsedSession{}}
+			byProject[e.Project] = use
 			uses = append(uses, use)
 		}
 		use.add(e)

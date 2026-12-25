@@ -11,8 +11,7 @@
 // What a failure costs is the smallest thing that is wrong (decisions/0085).
 // validateTargets refuses one target, validateProject refuses one project,
 // validateStatuses refuses one [[status]] table, and loading refuses nothing:
-// every file becomes a project, marked with what could not be read, except a
-// link to this machine, which Load leaves out and lists in SelfLinks. Nothing
+// every file becomes a project, marked with what could not be read. Nothing
 // here returns an error for a mistake in a project file, because there is no
 // caller that mistake should stop - revier is how a user reaches the project
 // they have to fix. The write paths are the exception, and ask Problems before
@@ -28,7 +27,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"unicode"
 
 	"github.com/BurntSushi/toml"
@@ -77,10 +75,6 @@ type Config struct {
 	// this one does not, with what replaced it. A removed key costs nothing,
 	// so it is no problem: `revier doctor` notes it.
 	Removed []string `toml:"-"`
-
-	// SelfLinks is the files of the links whose host is this machine, which
-	// Load leaves out. `revier doctor` says how many.
-	SelfLinks []string `toml:"-"`
 
 	statuses []core.Status  // Status without the tables a rule refused
 	termKeys []core.TermKey // the terminal keys no rule refused
@@ -167,8 +161,7 @@ func Root() (string, error) {
 	return filepath.Join(home, ".config", "revier"), nil
 }
 
-// Load reads the global config and every project under <root>/projects,
-// without the links to this machine, whose files it lists in SelfLinks. A
+// Load reads the global config and every project under <root>/projects. A
 // missing root or a missing config.toml is not an error: revier starts with no
 // projects rather than refusing to run.
 func Load(root string) (*Config, []core.Project, error) {
@@ -183,7 +176,6 @@ func Load(root string) (*Config, []core.Project, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	projects, cfg.SelfLinks = elsewhere(projects)
 	// A table that changes a shared status refuses only once merged with
 	// config.toml's, so the merge's refusals are laid on the project here,
 	// where every reader of Problems sees them.
@@ -207,26 +199,6 @@ func Read(root string) (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return cfg, nil
-}
-
-// elsewhere is projects without the links to this machine, and the files of
-// the ones it left out. The project files are shared between machines, so a
-// link that is right on one machine names the other one itself. Leaving one
-// out is not a refusal: nothing in the file is wrong, and on the other
-// machine the same file is a working link. The machine is read at the first
-// link, so a load with no link, on every command, reads no ssh configuration.
-func elsewhere(projects []core.Project) ([]core.Project, []string) {
-	here := sync.OnceValue(ThisMachine)
-	var self []string
-	out := projects[:0:0]
-	for _, p := range projects {
-		if p.Remote != nil && here().Is(p.Remote.Host) {
-			self = append(self, p.File)
-			continue
-		}
-		out = append(out, p)
-	}
-	return out, self
 }
 
 // Usable is the shared targets a project gets out of every [[target]]
@@ -489,14 +461,8 @@ func loadProject(path string, data []byte, inh Inherited) core.Project {
 	p.Name = nameOf(path)
 	// A path is expanded once, here, so every consumer - templates, working
 	// directories, the cwd lookup - sees an absolute path and none of them
-	// hands a literal "~" to a program that does not expand it. A link's
-	// path is the host's, kept as written: the home directory here says
-	// nothing about the one there.
-	if p.Remote == nil {
-		p.Path = ExpandHome(p.Path)
-	} else {
-		link(&p)
-	}
+	// hands a literal "~" to a program that does not expand it.
+	p.Path = ExpandHome(p.Path)
 	for _, t := range p.Targets {
 		for _, r := range []*revier.Realization{t.Window, t.Runtime} {
 			if r != nil {
@@ -504,13 +470,10 @@ func loadProject(path string, data []byte, inh Inherited) core.Project {
 			}
 		}
 	}
-	agents, declared, agentRefused := agentsOf(data, inh.Agents, p.Remote != nil)
+	agents, declared, agentRefused := agentsOf(data, inh.Agents)
 	named := nameAgents(&p, agents, declared)
 	prepared := core.PrepareProject(p)
 	prepared.File = path
-	if p.Remote != nil {
-		prepared.LocalOnly = localOnly(inh.Targets, p)
-	}
 	prepared.Status, prepared.StatusRefused = projectStatuses(data)
 	prepared.Tags, prepared.TagRefused = projectTags(data)
 	var unrendered []error
@@ -521,9 +484,9 @@ func loadProject(path string, data []byte, inh Inherited) core.Project {
 	}
 	// A rule's refusal wins over a rendering failure of the same target: both
 	// name the same mistake, and the rule says which key to look for in the
-	// file, where the template only says that it rendered to nothing. A part
-	// of the other kind is a rule about the target too, and so is a panel
-	// that names no agent the project can run.
+	// file, where the template only says that it rendered to nothing. A
+	// [target.remote] in the file is a rule about the target too, and so is a
+	// panel that names no agent the project can run.
 	for i, err := range validateTargets(p, prepared) {
 		name := p.Targets[i].Name
 		if part := parts[name]; part != nil {
@@ -613,12 +576,12 @@ func nameOf(path string) revier.ProjectName {
 func validateProject(p revier.Project) error {
 	var errs []error
 
-	if p.Path == "" && p.Remote == nil {
+	if p.Path == "" {
 		errs = append(errs, errors.New("project has no path"))
 	}
 	// A relative path names another directory for each working directory
-	// revier runs in. A link's path is the host's, kept as written.
-	if p.Path != "" && p.Remote == nil && !filepath.IsAbs(p.Path) {
+	// revier runs in.
+	if p.Path != "" && !filepath.IsAbs(p.Path) {
 		errs = append(errs, fmt.Errorf("path %q is not absolute; write it in full or from ~", p.Path))
 	}
 	if err := ValidateName(p.Name); err != nil {
@@ -630,11 +593,6 @@ func validateProject(p revier.Project) error {
 	if p.GitURL != "" {
 		if err := ValidateGitURL(p.GitURL); err != nil {
 			errs = append(errs, fmt.Errorf("git_url: %w", err))
-		}
-	}
-	if p.Remote != nil {
-		if err := ValidHost(p.Remote.Host); err != nil {
-			errs = append(errs, fmt.Errorf("remote.host: %w", err))
 		}
 	}
 	homes := 0
@@ -725,13 +683,7 @@ func validateTargets(p revier.Project, prepared core.Project) []error {
 		if t.Command != nil {
 			errs = append(errs, validateCommand(t)...)
 		}
-		switch {
-		case t.Window != nil || t.Runtime != nil || t.Command != nil:
-		case p.Remote != nil:
-			// A link's part is under [target.remote]; a local part was
-			// dropped and refused by validateParts, and is not the fix.
-			errs = append(errs, fmt.Errorf("target %q declares no realization under [target.remote.window] or [target.remote.runtime]", t.Name))
-		default:
+		if t.Window == nil && t.Runtime == nil && t.Command == nil {
 			errs = append(errs, fmt.Errorf("target %q declares no realization", t.Name))
 		}
 		tab := t.Runtime != nil && t.Runtime.Inside != ""
@@ -762,15 +714,16 @@ func validateTargets(p revier.Project, prepared core.Project) []error {
 				errs = append(errs, fmt.Errorf("target %q %s realization has an empty match", t.Name, kind))
 			}
 			if len(r.Launch) == 0 && len(r.Panels) == 0 && len(r.Tabs) == 0 {
-				errs = append(errs, nothingToStart(p, t, kind))
+				errs = append(errs, fmt.Errorf("target %q %s realization has no launch argv and no tabs", t.Name, kind))
 			}
 			if len(r.Panels) > 0 && kind == revier.HostWindow {
 				errs = append(errs, fmt.Errorf("target %q window realization declares panels; only a runtime has them", t.Name))
 			}
 			if len(r.Panels) > 0 && kind == revier.HostRuntime {
 				// Panels are what a tab starts, and a realization that is no
-				// tab has none.
-				errs = append(errs, panelsOffATab(p, t))
+				// tab has none. A second form of a workspace would give each
+				// reader of the agent and shell panels a branch for it.
+				errs = append(errs, fmt.Errorf("target %q runtime realization declares panels; only a tab has them, so move them into a target with inside = %q and list it in tabs", t.Name, t.Name))
 			}
 			if r.Name == "" && kind == revier.HostRuntime {
 				// A runtime host gives the instance it opens this name, and
@@ -831,48 +784,6 @@ func validateCommand(t revier.Target) []error {
 		errs = append(errs, fmt.Errorf("target %q: %w", t.Name, err))
 	}
 	return errs
-}
-
-// nothingToStart refuses a realization of t with no launch and no tabs. On a
-// link the reason is the link's: the home alone has a list of tabs, the
-// derived one. A home with the name of the derived tab
-// gets none; one that also has a window gets none under any name.
-func nothingToStart(p revier.Project, t revier.Target, kind revier.HostKind) error {
-	if p.Remote != nil && kind == revier.HostRuntime {
-		switch {
-		case !t.Home:
-			return fmt.Errorf("target %q runtime realization has no launch argv, and on a link only the home has tabs", t.Name)
-		case t.Name == agentTab && t.Window == nil:
-			return fmt.Errorf("target %q is the home of a link, and %q is the name of the tab a link opens with; give the home another name", t.Name, agentTab)
-		}
-	}
-	return fmt.Errorf("target %q %s realization has no launch argv and no tabs", t.Name, kind)
-}
-
-// panelsOffATab refuses panels on a runtime realization of t that is no tab,
-// with the move that repairs it. A second form of a workspace would give each
-// reader of the agent and shell panels a branch for it. On a link the move is
-// another one: the home lists the tab named agent alone, and no other target
-// lists tabs. A home that also has a window opens no tab, and a home named
-// agent cannot hold the tab of that name, so neither is told to move panels
-// into one.
-func panelsOffATab(p revier.Project, t revier.Target) error {
-	const what = "target %q runtime realization declares panels; only a tab has them, "
-	if p.Remote == nil {
-		return fmt.Errorf(what+"so move them into a target with inside = %q and list it in tabs", t.Name, t.Name)
-	}
-	home, ok := p.Home()
-	switch {
-	case !ok || home.Runtime == nil:
-		return fmt.Errorf(what+"and the home of this link has no runtime realization to open a tab in", t.Name)
-	case home.Window != nil:
-		return fmt.Errorf(what+"and the home of this link also has a window realization, so no tab opens in it", t.Name)
-	case t.Name != home.Name:
-		return fmt.Errorf(what+"and on a link only the home has tabs, so move them into a target with inside = %q", t.Name, home.Name)
-	case t.Name == agentTab:
-		return fmt.Errorf(what+"and a link opens with the tab %q, so give the home another name, and move them into a target named %q inside it", t.Name, agentTab, agentTab)
-	}
-	return fmt.Errorf(what+"and a link opens with the tab %q, so move them into a target named %q with inside = %q", t.Name, agentTab, agentTab, t.Name)
 }
 
 // validateTab checks a target declared inside another. Each rule is a tab
@@ -957,9 +868,6 @@ func validateTabs(p revier.Project, t revier.Target, kind revier.HostKind, r *re
 		switch {
 		case !ok:
 			errs = append(errs, fmt.Errorf("target %q lists tab %q, which the project does not declare", t.Name, name))
-		case p.Remote != nil && name == agentTab && (entry.Runtime == nil || entry.Runtime.Inside != t.Name):
-			// The list is the derived one, so the fix is on the other target.
-			errs = append(errs, fmt.Errorf("target %q opens a link with the tab %q, and target %q is not a tab of it; give that target another name, or inside = %q", t.Name, name, name, t.Name))
 		case entry.Runtime == nil || entry.Runtime.Inside != t.Name:
 			errs = append(errs, fmt.Errorf("target %q lists tab %q, which is not inside it; give that target inside = %q", t.Name, name, t.Name))
 		}

@@ -739,7 +739,7 @@ func (c *Core) goToResuming(ctx context.Context, p Project, name revier.TargetNa
 func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName, bound Bindings, resumes []Resume, raiseOnly bool) (Result, error) {
 	i, ok := p.index(name)
 	if !ok {
-		return Result{}, p.noTarget(name)
+		return Result{}, noTarget(name)
 	}
 	if p.isTab(i) {
 		return c.goTab(ctx, p, i, bound, resumes, raiseOnly)
@@ -966,7 +966,7 @@ func (c *Core) Running(ctx context.Context, p Project, name revier.TargetName) (
 func (c *Core) isUp(ctx context.Context, p Project, name revier.TargetName, bound Bindings) (bool, error) {
 	i, ok := p.index(name)
 	if !ok {
-		return false, p.noTarget(name)
+		return false, noTarget(name)
 	}
 	if p.isTab(i) {
 		snap, err := c.answered(ctx, nameOf(c.Runtime))
@@ -1485,8 +1485,7 @@ func (r Report) HostErr() error { return hostErrs(r.Failed).err() }
 // survey is the one place a user reads why something is not there.
 //
 // It answers when the slowest linked host has. A surface that refreshes takes
-// the two parts apart instead, SurveyLocal and PollRemotes, and lays one over
-// the other with Lay.
+// SurveyLocal.
 //
 // Its line, "survey", is written only when the survey was slow
 // (slowSurvey), at most once a minute, with slow true. A fast survey writes

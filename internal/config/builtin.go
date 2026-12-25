@@ -60,14 +60,6 @@ func IsBuiltin(p core.Project) bool {
 	return p.Name == Assistant && p.File == ""
 }
 
-// Linkable is what a host lists that a link may name: all but its built-in
-// assistant, which writes that host's configuration and not this one's. The
-// host's list says no more than a name, so a project file there of the same
-// name is left out with it.
-func Linkable(views []revier.ProjectView) []revier.ProjectView {
-	return slices.DeleteFunc(slices.Clone(views), func(v revier.ProjectView) bool { return v.Project.Name == Assistant })
-}
-
 // WithBuiltin is projects with the assistant after them. A project file of
 // the same name wins: the user has said what assist is on this machine.
 func WithBuiltin(projects []core.Project, builtin core.Project) []core.Project {

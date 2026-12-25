@@ -181,9 +181,6 @@ const (
 	// KindProjectCreated is a project file written for a directory, or one
 	// refused, with project and dir, the project's directory.
 	KindProjectCreated = "project created"
-	// KindProjectLinked is a link written to a project of a linked host, or one
-	// refused, with project, the link's name here, and machine, the host.
-	KindProjectLinked = "project linked"
 	// KindProjectRenamed is a project renamed, or one refused, with project,
 	// the new name, and from, the old one.
 	KindProjectRenamed = "project renamed"

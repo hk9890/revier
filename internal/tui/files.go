@@ -64,9 +64,8 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	if m.assistant.Name != "" {
 		projects = config.WithBuiltin(projects, m.assistant)
 	}
-	// The last survey of this machine takes the change as the rows do: the
-	// next answer of the linked hosts is laid over it, and would otherwise
-	// put the project back as it was before its file was written.
+	// The last survey takes the change as the rows do: the pause plan and the
+	// restore confirm read it until the next one.
 	m.projects, m.views, m.local.Views = projects, rewritten(views, name, p), rewritten(local, name, p)
 	m.setKeys()
 	m.keepListed(p.Name)
@@ -123,8 +122,7 @@ func provisional(v revier.ProjectView, p core.Project) revier.ProjectView {
 }
 
 // askDelete is alt+del: it deletes what the configuration holds of the row
-// under the cursor. On the list that is the project's file, which for a link
-// is the link alone: the project on its host is not touched. In the pane it
+// under the cursor. On the list that is the project's file. In the pane it
 // is a target's entry in the project file; a target of config.toml is every
 // project's, and an agent or an attached window is in no file. What is open
 // of it closes first, as del closes it, so no window outlives the only entry
@@ -200,8 +198,6 @@ func (m Model) askDropTarget(v revier.ProjectView) (tea.Model, tea.Cmd) {
 		err = fmt.Errorf("target %q is config.toml's, shared by every project; the config screen changes it", name)
 	case text.Targets[i].Source == config.Overridden:
 		err = fmt.Errorf("target %q is config.toml's, shared by every project; the project screen drops this project's changes to it", name)
-	case text.Targets[i].Source == config.Derived:
-		err = fmt.Errorf("target %q comes with the link and is in no file", name)
 	default:
 		// Asked before anything closes: a delete the file refuses must not
 		// cost the windows and agents the close ends first.
@@ -281,13 +277,12 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	if !ok || p.File == "" {
 		return nil
 	}
-	verb := deleteVerb(m.projects, name)
 	if err := app.DeleteProject(m.core.Ledger, p); err != nil {
 		return err
 	}
 	// The file's directories give way from their middle, so the name of the
 	// file deleted stays in the footer.
-	said := fmt.Sprintf("%s: %s ", name, pastTense(verb))
+	said := fmt.Sprintf("%s: deleted ", name)
 	m.said = said + elide(config.ContractHome(p.File), m.help.Width()-1-lipgloss.Width(said))
 	// A file of the built-in's name gives its place back.
 	m.projects = without(m.projects, name)
@@ -298,14 +293,6 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	m.setKeys()
 	m.reloadViews()
 	return nil
-}
-
-// pastTense is what deleteVerb did.
-func pastTense(verb string) string {
-	if verb == "delete" {
-		return "deleted"
-	}
-	return verb + "ed"
 }
 
 // removeTarget deletes the target's entry in the project's file.
@@ -377,7 +364,7 @@ func without(projects []core.Project, name revier.ProjectName) []core.Project {
 }
 
 // uncovered carries the rows of projects the survey did not cover. A survey
-// started before a link was written answers after it, from the list it began
+// started before a project was written answers after it, from the list it began
 // with, and would otherwise take the new row off the screen - and the cursor
 // with it - until the next refresh answered.
 func (m Model) uncovered(views []revier.ProjectView) []revier.ProjectView {
@@ -418,24 +405,20 @@ func (m *Model) known(views []revier.ProjectView) []revier.ProjectView {
 // and then the hints take their short form, and last the question is cut.
 func (m Model) deletePrompt() string {
 	th, width := *m.theme, m.help.Width()
-	verb := deleteVerb(m.projects, m.confirm)
-	question := verb + " " + string(m.confirm)
+	question := "delete " + string(m.confirm)
 	if m.ctarget != "" {
-		verb, question = "delete", fmt.Sprintf("delete target %q of %s", m.ctarget, m.confirm)
+		question = fmt.Sprintf("delete target %q of %s", m.ctarget, m.confirm)
 	}
 	head := " " + question + "? "
-	hints := keyHints(th, keyHint{"y", verb}, keyHint{"any other key", "keep"})
-	does, file, tail := dropNote(m.projects, m.confirm, m.ctarget)
-	if tail != "" {
-		tail = "; " + tail
-	}
-	room := width - lipgloss.Width(head+does+" "+tail+"  "+hints)
+	hints := keyHints(th, keyHint{"y", "delete"}, keyHint{"any other key", "keep"})
+	does, file := dropNote(m.projects, m.confirm, m.ctarget)
+	room := width - lipgloss.Width(head+does+"   "+hints)
 	// elide needs four cells, and a path cut to fewer says nothing.
 	if file != "" && room >= min(lipgloss.Width(file), 8) {
-		return th.Attention.Render(head+does+" "+elide(file, room)+tail+"  ") + hints
+		return th.Attention.Render(head+does+" "+elide(file, room)+"  ") + hints
 	}
 	if lipgloss.Width(head+hints) > width {
-		hints = keyHints(th, keyHint{"y", verb}, keyHint{"", "else keep"})
+		hints = keyHints(th, keyHint{"y", "delete"}, keyHint{"", "else keep"})
 	}
 	if over := lipgloss.Width(head+hints) - width; over > 0 {
 		head = " " + ellipsis(question+"?", lipgloss.Width(question)+1-over) + " "
@@ -443,31 +426,20 @@ func (m Model) deletePrompt() string {
 	return th.Attention.Render(head) + hints
 }
 
-// deleteVerb is what deleting the project is: for a link, unlinking.
-func deleteVerb(projects []core.Project, name revier.ProjectName) string {
-	if p, ok := core.ProjectNamed(projects, name); ok && p.Remote != nil {
-		return "unlink"
-	}
-	return "delete"
-}
-
 // dropNote says what deleting the project, or its target when one is named,
-// changes on disk: what it does to the file, the file, and for a link what
-// it leaves, since the project on the host is not touched. The parts are
+// changes on disk: what it does to the file, and the file. The parts are
 // apart, so a line too narrow cuts the path and keeps the words.
-func dropNote(projects []core.Project, name revier.ProjectName, target revier.TargetName) (does, file, tail string) {
+func dropNote(projects []core.Project, name revier.ProjectName, target revier.TargetName) (does, file string) {
 	p, ok := core.ProjectNamed(projects, name)
 	if !ok {
-		return "", "", ""
+		return "", ""
 	}
-	file = config.ContractHome(p.File)
-	switch {
-	case target != "":
-		return "removes it from", file, ""
-	case p.Remote != nil:
-		return "removes", file, "nothing on " + p.Remote.Host + " changes"
+	if target != "" {
+		does = "removes it from"
+	} else {
+		does = "removes"
 	}
-	return "removes", file, ""
+	return does, config.ContractHome(p.File)
 }
 
 // clone runs the clone of a project whose directory is missing, and opens

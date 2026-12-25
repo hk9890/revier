@@ -340,7 +340,7 @@ func (c *Core) AgentWorkspace(ctx context.Context, p Project, name revier.Target
 	bound := c.state().Bound[p.Name]
 	i, ok := p.index(name)
 	if !ok {
-		return Workspace{}, p.noTarget(name)
+		return Workspace{}, noTarget(name)
 	}
 	if t := p.Targets[i]; panelTab(p.Project, t) {
 		name = t.Runtime.Inside

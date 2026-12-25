@@ -81,7 +81,6 @@ open and close
 
 projects and configuration
   revier new                 write a project file for this directory
-  revier link                list the other machines, or link a project of one
   revier rename              give a project a new name
   revier attach              bind the focused window to a project
   revier each                run one command in every project's directory
@@ -122,10 +121,10 @@ const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
                                 adds [filter] default of config.toml, which
                                 list applies only when asked; a filtered list
                                 names its filter on stderr; --match lists the
-                                projects whose name, directory, repository,
-                                name on a link's host or agent activity holds
-                                the word, or whose agent has the word as the
-                                whole name its harness gives it; --agents
+                                projects whose name, directory, repository or
+                                agent activity holds the word, or whose agent
+                                has the word as the whole name its harness
+                                gives it; --agents
                                 prints one row per agent, with the address
                                 revier agent takes, and with --json the
                                 session, the id of the conversation it holds;
@@ -133,8 +132,8 @@ const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
                                 agent holds
   revier summary [--json]       how many agents here are in each state, and the
                                 panel status's answer, for the desktop's top
-                                bar; asks no linked host, writes no state file
-                                and keeps only the panel status's answer
+                                bar; writes no state file and keeps only the
+                                panel status's answer
   revier open [<name>] [--attach]
                                 run-or-raise a project's workspace; an unknown
                                 name becomes a new project for this directory,
@@ -145,11 +144,6 @@ const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
   revier rename <old> <new>     give a project a new name: its file, its state
                                 and the saved sessions move with it; refused
                                 while anything of it runs
-  revier link [<host> [<project>]] [--name <name>]
-                                the machines config.toml declares, other than
-                                this machine; a host's projects; or a link to
-                                one, written here under --name or the project's
-                                own
   revier go <target> [-p <project>] [--picker]
                                 run-or-raise a target, or run its command;
                                 pressing it again returns home; --picker opens
@@ -187,10 +181,8 @@ const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
                                 what runs in the terminal, or one project's;
                                 --agents closes only the agents, --targets
                                 only what holds no agent; refuses while an
-                                agent is busy unless --force, which also
-                                closes a link whose host does not answer;
-                                -n, --dry-run prints what it would close and
-                                closes nothing
+                                agent is busy unless --force; -n, --dry-run
+                                prints what it would close and closes nothing
   revier pause [<project>|<address>] [-n] [--json]
                                 ask every working agent here, or one project's,
                                 or one agent, once, to finish its step and
@@ -207,9 +199,8 @@ const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
                                 set and remove tags of this directory's
                                 project, of the named one, or of every project
                                 selected; --match finds a project by its name,
-                                directory, repository or name on a link's
-                                host, not by its agents; with nothing to
-                                write, print the tags
+                                directory or repository, not by its agents;
+                                with nothing to write, print the tags
   revier tag --describe <key>[=<value>] <text>
                                 write what a tag key, or one value of it,
                                 means to tags.md; "" removes it
@@ -328,9 +319,8 @@ var meantEnd = map[string]farEnd{
 // openLog starts the day's log for this process. A log that cannot be opened
 // costs the record, not the command.
 //
-// `list` records only what went wrong. A surface with a linked project runs
-// `revier list` on that host every few seconds, so its successes would bury
-// the host's own log.
+// `list` records only what went wrong. A script can run it every few seconds,
+// and its successes would then bury the rest of the log.
 //
 // `summary` records only its panel status's own lines (logPanel). The top
 // bar's extension runs it every 10 seconds, each time as a new process, so
@@ -569,8 +559,6 @@ func run(out io.Writer, args []string) error {
 		return cmdRun(ctx, a, args)
 	case "attach":
 		return cmdAttach(ctx, a, args)
-	case "link":
-		return cmdLink(ctx, a, args)
 	case "rename":
 		// An app: the rename is refused while the project runs, which the
 		// hosts are listed to know.
@@ -671,9 +659,8 @@ func usageEntries(text string, keep func(line string) bool) string {
 
 // asksHelp reports whether args ask cmd for its usage. A help flag counts
 // anywhere before `--`, which is what the flag parser reads it as. A first
-// argument of help counts only where nothing names a project, a target or an
-// action: in a family, and in link, whose first argument is a host. Given
-// nothing, agent, shell, tab, panel, session, setup and each answer with their usage
+// argument of help counts only in a family: elsewhere it can name a project, a
+// target or an action. Given nothing, agent, shell, tab, panel, session, setup and each answer with their usage
 // too: none of them does anything with no subcommand. events and state given
 // nothing run.
 func asksHelp(cmd string, args []string) bool {
@@ -681,7 +668,7 @@ func asksHelp(cmd string, args []string) bool {
 	if len(args) == 0 {
 		return cmd == "agent" || cmd == "shell" || cmd == "tab" || cmd == "panel" || cmd == "session" || cmd == "setup" || cmd == "each"
 	}
-	if args[0] == "help" && (family || cmd == "link") {
+	if args[0] == "help" && family {
 		return true
 	}
 	for _, a := range args {

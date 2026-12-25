@@ -306,17 +306,15 @@ func TestFailedIsAHostThatGaveNoAnswer(t *testing.T) {
 }
 
 // A host with no remote yet gets one from the factory, once, and keeps it:
-// a link written while the surface runs, or a host the dialog asks about,
-// needs no restart.
+// a machine added while the surface runs needs no restart.
 func TestARemoteIsMadeOnDemandAndKept(t *testing.T) {
 	made := 0
 	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), NewRemote: func(host string) revier.Remote {
 		made++
 		return hosttest.NewRemote(host, answer("far", revier.StatusIdle))
 	}}
-	views, err := c.ProjectsOn(context.Background(), "buildbox")
-	if err != nil || len(views) != 1 || views[0].Project.Name != "far" {
-		t.Fatalf("ProjectsOn = %+v, %v; want the host's one project", views, err)
+	if _, err := c.VersionOn(t.Context(), "buildbox"); err != nil {
+		t.Fatalf("VersionOn: %v", err)
 	}
 	c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("far"))})
 	if made != 1 {
@@ -329,19 +327,6 @@ func TestSurveyReportsAHostNothingIsWiredFor(t *testing.T) {
 	report := c.Survey(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
 	if u := report.Views[0].Unreachable; !strings.Contains(u, "buildbox") {
 		t.Errorf("unreachable = %q, want the host named", u)
-	}
-}
-
-// A launch started in the project's path would fail here, where the path is
-// not: a remote project's launches start where revier did.
-func TestRemoteProjectLaunchesStartWhereRevierRuns(t *testing.T) {
-	p := prepared(t, remoteProject("demo"))
-	if dir := p.Targets[0].Runtime.Dir; dir != "" {
-		t.Errorf("dir = %q, want none", dir)
-	}
-	local := prepared(t, project())
-	if dir := local.Targets[0].Runtime.Dir; dir != local.Path {
-		t.Errorf("a local project's launch starts in its path, got %q", dir)
 	}
 }
 
@@ -377,53 +362,18 @@ func TestSurveyLocalAsksNoHostAndLayPutsItsAnswerOver(t *testing.T) {
 }
 
 // An answer is for the link as its file named it when the host was asked: a
-// local project has none, and a link pointed at another project since has
-// none until that one is asked for.
+// link pointed at another project since has none.
 func TestAnAnswerIsForTheLinkThatWasAsked(t *testing.T) {
 	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusIdle))
 	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{"buildbox": remote}}
 	link := prepared(t, remoteProject("demo"))
 	answers := c.AskRemotes(context.Background(), []core.Project{link, prepared(t, project())})
 
-	if !answers.Has(link.Project) {
-		t.Error("the link has no answer, want its host's")
-	}
-	if answers.Has(project()) {
-		t.Error("a local project has an answer, want none")
-	}
 	moved := remoteProject("demo")
 	moved.Remote.Project = "other"
-	if answers.Has(moved) {
-		t.Error("a link pointed at another project has the old one's answer")
-	}
 	local := c.SurveyLocal(context.Background(), []core.Project{prepared(t, moved)})
 	if v := c.Lay(local, answers).Views[0]; v.PathExists || len(v.Agents) != 0 {
 		t.Errorf("view = %+v, want nothing laid over a link the answer is not for", v)
-	}
-}
-
-// One host answers by itself: its answer takes the place of what it said
-// last, and what another host said stands.
-func TestAnAnswerOfOneHostLeavesTheOthersStanding(t *testing.T) {
-	near, far := remoteProject("near"), remoteProject("far")
-	far.Remote.Host = "farbox"
-	nearbox := hosttest.NewRemote("buildbox", answer("near", revier.StatusIdle))
-	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{
-		"buildbox": nearbox, "farbox": hosttest.NewRemote("farbox", answer("far", revier.StatusIdle)),
-	}}
-	projects := []core.Project{prepared(t, near), prepared(t, far)}
-	all := c.AskRemotes(context.Background(), projects)
-
-	nearbox.Err = errors.New("buildbox: connection refused")
-	all = all.With([]string{"buildbox"}, c.AskRemotes(context.Background(), projects[:1]))
-
-	local := c.SurveyLocal(context.Background(), projects)
-	views := c.Lay(local, all).Views
-	if !strings.Contains(views[0].Unreachable, "connection refused") {
-		t.Errorf("near = %+v, want what buildbox said last", views[0])
-	}
-	if views[1].Unreachable != "" || len(views[1].Agents) != 1 {
-		t.Errorf("far = %+v, want what farbox said standing", views[1])
 	}
 }
 

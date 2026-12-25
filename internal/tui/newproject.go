@@ -471,7 +471,7 @@ func projectRoots(projects []core.Project) []string {
 	home, _ := os.UserHomeDir()
 	count := map[string]int{"~": 0}
 	for _, p := range projects {
-		if p.Remote != nil || p.Path == "" || config.IsBuiltin(p) {
+		if p.Path == "" || config.IsBuiltin(p) {
 			continue
 		}
 		parent := filepath.Dir(config.ExpandHome(p.Path))

@@ -76,9 +76,7 @@ func (m *Model) layout() {
 	if m.paneWidth() > 0 {
 		query = m.listWidth()
 	}
-	refit(&m.link.query, query-lipgloss.Width(promptMark)-2)
-	refit(&m.link.name, m.link.query.Width())
-	refit(&m.sessions.name, m.link.query.Width())
+	refit(&m.sessions.name, query-lipgloss.Width(promptMark)-2)
 	// The two lists' queries end where the filter button starts, in the
 	// line withFilterButton draws them in: typed into, the field must leave
 	// the button its place, or the button moves a column with the focus.
@@ -413,11 +411,11 @@ func (m Model) ruleTotals() (int, []agentPiece) {
 	}
 	counts := map[revier.Status]int{}
 	for _, item := range m.plist.VisibleItems() {
-		row, ok := item.(tableRow)
-		if !ok || row.rowUnsurveyed() {
+		row, ok := item.(projectItem)
+		if !ok || row.unsurveyed {
 			continue
 		}
-		for _, a := range row.rowView().Agents {
+		for _, a := range row.view.Agents {
 			counts[a.State.Status]++
 		}
 	}
@@ -520,9 +518,6 @@ func (m Model) footerPrompt() (string, bool) {
 	}
 	if asks := m.header().asks; asks != "" {
 		return asks, true
-	}
-	if m.link.asking != "" {
-		return m.link.askingLine(*m.theme), true
 	}
 	return "", false
 }

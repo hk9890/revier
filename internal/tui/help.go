@@ -126,7 +126,7 @@ func helpSections(sf surface) []helpSection {
 			{key: k.Close.Help().Key, desc: "close what runs of it in the terminal, after a confirm; its windows stay"},
 			{key: k.Pause.Help().Key, desc: "pause its agents, after a confirm"},
 			{key: k.Shutdown.Help().Key, desc: "shut it down, all of it, only its agents or only its targets with no agent, after a confirm"},
-			{key: k.Delete.Help().Key + " / alt+d", desc: "delete its project file, closing what runs of it in the terminal first; its windows stay; for a link, unlink it and change nothing on its host"},
+			{key: k.Delete.Help().Key + " / alt+d", desc: "delete its project file, closing what runs of it in the terminal first; its windows stay"},
 		}},
 		{title: "Agent list", entries: []helpEntry{
 			{key: switchKey(sf.popup, sf.ui), desc: "switch between the projects and the agents of every project"},
@@ -155,8 +155,7 @@ func helpSections(sf surface) []helpSection {
 		{title: "Machines", entries: []helpEntry{
 			{key: "enter", desc: "show the machine in place of this one: its projects and agents, with their windows on this desktop. alt+r there comes back to the machines"},
 			{key: addMachineKey, desc: "add a machine from the ssh configuration"},
-			{key: linkKey, desc: "list the machine's projects, to link one here"},
-			{key: "alt+d", desc: "take the machine off the list; a link to it stays"},
+			{key: "alt+d", desc: "take the machine off the list"},
 			{key: "esc", desc: "back to the projects"},
 		}},
 		{title: "Sessions", entries: []helpEntry{
