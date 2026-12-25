@@ -81,6 +81,18 @@ func TestLoadCorruptIsEmptyAndSaysSo(t *testing.T) {
 	}
 }
 
+// A launch with no target, which an older release recorded, awaits no window.
+func TestAnOlderStateLosesItsLaunchWithNoTarget(t *testing.T) {
+	root := t.TempDir()
+	older := `{"current":"demo","launch":{"project":"demo","at":"2026-01-02T03:04:05Z"}}`
+	if err := os.WriteFile(filepath.Join(root, "state.json"), []byte(older), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := state.Load(root); err != nil || got.Current != "demo" || got.Launch != nil {
+		t.Errorf("Load = %+v, %v; want the state with no launch", got, err)
+	}
+}
+
 // An update of a corrupt state starts from the empty one and replaces the
 // file, so a hand edit gone wrong does not refuse every write after it. It
 // says so with ErrCorrupt, so the loss can be logged.

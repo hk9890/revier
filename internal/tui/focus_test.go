@@ -128,7 +128,7 @@ func TestALaunchComingUpKeepsTheRefresh(t *testing.T) {
 	m := popupOf(c, projects, root)
 	m = survey(m)
 	st, _ := state.Load(root)
-	st.Launch = &state.Launch{Project: "project-00", At: time.Now()}
+	st.Launch = &state.Launch{Project: "project-00", Target: "home", At: time.Now()}
 	if err := st.Save(root); err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestALaunchPastItsWindowKeepsNoRefresh(t *testing.T) {
 	m := tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
 	m = survey(m)
 	st, _ := state.Load(root)
-	st.Launch = &state.Launch{Project: "not-here", At: time.Now().Add(-time.Hour)}
+	st.Launch = &state.Launch{Project: "not-here", Target: "editor", At: time.Now().Add(-time.Hour)}
 	if err := st.Save(root); err != nil {
 		t.Fatal(err)
 	}

@@ -190,7 +190,9 @@ var ErrCorrupt = errors.New("state file does not parse; starting from an empty s
 // first run of revier has none. A file that does not parse is discarded
 // rather than fatal: Load returns an empty state and ErrCorrupt. Refusing to
 // start over it would be worse than losing what it held, the bindings and a
-// shutdown on record included, but the loss is the caller's to log.
+// shutdown on record included, but the loss is the caller's to log. A launch
+// with no target, which release 0.44 and older recorded, is dropped: no window
+// binds to it, and it would hold back a rename or delete of its project.
 func Load(stateRoot string) (*State, error) {
 	b, err := os.ReadFile(path(stateRoot))
 	if err != nil {
@@ -202,6 +204,9 @@ func Load(stateRoot string) (*State, error) {
 	var s State
 	if err := json.Unmarshal(b, &s); err != nil {
 		return &State{}, fmt.Errorf("%w: %s: %w", ErrCorrupt, path(stateRoot), err)
+	}
+	if s.Launch != nil && s.Launch.Target == "" {
+		s.Launch = nil
 	}
 	return &s, nil
 }
