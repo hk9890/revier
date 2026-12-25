@@ -93,8 +93,9 @@ Each section is also the text of its release on the
   no project lists it any more. A new window that no target describes is no
   longer added to the project you are in.
 - **Action required where a script reads them: `revier list --json` marks no
-  target `attached`, and `revier events` writes no `action`.** Every agent that
-  `revier list --agents` prints has an address now.
+  target `attached`, and `revier events` writes no `action`.** `revier state`
+  shows no attached window either, also for a time before the update. Every
+  agent that `revier list --agents` prints has an address now.
 - **A status command no longer gets `REVIER_PROJECT_HOST`.** Every project is on
   the machine the command runs on.
 - **A command on a project whose file does not load says why.** `revier go`,
