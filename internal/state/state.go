@@ -192,7 +192,10 @@ var ErrCorrupt = errors.New("state file does not parse; starting from an empty s
 // start over it would be worse than losing what it held, the bindings and a
 // shutdown on record included, but the loss is the caller's to log. A launch
 // with no target, which release 0.44 and older recorded, is dropped: no window
-// binds to it, and it would hold back a rename or delete of its project.
+// binds to it, and it would hold back a rename or delete of its project. So is
+// a binding on kitty, which those releases could run workspaces in: no host
+// lists it, so no settle would ever drop it, and on a machine with no window
+// host it would stand in front of the instance a press opened.
 func Load(stateRoot string) (*State, error) {
 	b, err := os.ReadFile(path(stateRoot))
 	if err != nil {
@@ -207,6 +210,9 @@ func Load(stateRoot string) (*State, error) {
 	}
 	if s.Launch != nil && s.Launch.Target == "" {
 		s.Launch = nil
+	}
+	for _, targets := range s.Bound {
+		maps.DeleteFunc(targets, func(_ revier.TargetName, ref revier.TargetRef) bool { return ref.Host == "kitty" })
 	}
 	return &s, nil
 }

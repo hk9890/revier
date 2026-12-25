@@ -93,6 +93,20 @@ func TestAnOlderStateLosesItsLaunchWithNoTarget(t *testing.T) {
 	}
 }
 
+// No host lists what an older release ran in kitty, so its bindings go, and
+// those beside them stay.
+func TestAnOlderStateLosesItsBindingsOnKitty(t *testing.T) {
+	root := t.TempDir()
+	older := `{"bound":{"demo":{"home":{"host":"kitty","id":"3"},"editor":{"host":"gnome","id":"7"}}}}`
+	if err := os.WriteFile(filepath.Join(root, "state.json"), []byte(older), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := state.Load(root)
+	if err != nil || len(got.Bound["demo"]) != 1 || got.Bound["demo"]["editor"].Host != "gnome" {
+		t.Errorf("Load = %+v, %v; want the editor's binding alone", got, err)
+	}
+}
+
 // An update of a corrupt state starts from the empty one and replaces the
 // file, so a hand edit gone wrong does not refuse every write after it. It
 // says so with ErrCorrupt, so the loss can be logged.
