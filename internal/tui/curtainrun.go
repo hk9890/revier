@@ -209,7 +209,7 @@ func (r *curtainRun) refocus(c *core.Core) {
 	if !r.up() {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
+	ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 	defer cancel()
 	_ = c.FocusCurtain(ctx)
 }
@@ -301,7 +301,7 @@ func (r *curtainRun) hide(c *core.Core) tea.Cmd {
 		if r.ended() {
 			return nil
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
+		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
 		_ = c.HideCurtains(ctx)
 		return nil
@@ -313,7 +313,7 @@ func (r *curtainRun) show(c *core.Core) tea.Cmd {
 	return func() tea.Msg {
 		r.shade.Lock()
 		defer r.shade.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
+		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
 		_ = c.ShowCurtains(ctx)
 		return nil

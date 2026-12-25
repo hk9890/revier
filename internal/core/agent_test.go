@@ -157,7 +157,7 @@ func TestWaitReturnsWhenTheStatusArrives(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	state, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle}, time.Millisecond)
+	state, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle})
 	if err != nil || state.Status != revier.StatusIdle {
 		t.Fatalf("Wait = %v, %v; want idle", state.Status, err)
 	}
@@ -174,7 +174,7 @@ func TestWaitTimesOutWithTheLastState(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 
-	state, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle}, time.Millisecond)
+	state, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle})
 	if !errors.Is(err, context.DeadlineExceeded) || state.Status != revier.StatusWorking {
 		t.Fatalf("Wait = %v, %v; want the deadline and running", state.Status, err)
 	}
@@ -192,7 +192,7 @@ func TestWaitEndsWhenTheAgentIsGone(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if _, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle}, time.Millisecond); !errors.Is(err, core.ErrAgentGone) {
+	if _, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle}); !errors.Is(err, core.ErrAgentGone) {
 		t.Fatalf("err = %v, want ErrAgentGone", err)
 	}
 }
@@ -230,7 +230,6 @@ func TestStartedAgentEndsOnItsContextWithTheRefusal(t *testing.T) {
 // AgentPoll.
 func TestStartedAgentLooksAPanelUpAgainAtTheCoresPoll(t *testing.T) {
 	c, rt := agentCore(shellPanel("1"))
-	c.Poll = time.Millisecond
 	go func() {
 		time.Sleep(20 * time.Millisecond)
 		rt.Replace(agentPanel("1", "agent idle"))
@@ -278,7 +277,7 @@ func TestPromptTypesSubmitsAndWaitsForTheTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	state, err := c.Prompt(context.Background(), a, `fix the \n bug`, time.Millisecond)
+	state, err := c.Prompt(context.Background(), a, `fix the \n bug`)
 	if err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}
@@ -318,7 +317,7 @@ func TestPromptRefusesAComposerThatHoldsADraft(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, tc.want) {
+			if _, err := c.Prompt(t.Context(), a, "hello"); !errors.Is(err, tc.want) {
 				t.Errorf("err = %v, want %v", err, tc.want)
 			}
 			if len(rt.Sent) != tc.sent {
@@ -417,7 +416,7 @@ func TestPromptEndsWhereThePanelClosedAfterTheText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrAgentGone) || len(rt.Sent) != 1 || len(rt.ScreenReads) != 2 {
+	if _, err := c.Prompt(t.Context(), a, "hello"); !errors.Is(err, core.ErrAgentGone) || len(rt.Sent) != 1 || len(rt.ScreenReads) != 2 {
 		t.Errorf("err = %v, sent %+v, %d reads; want the agent gone, the text alone, and one read after it", err, rt.Sent, len(rt.ScreenReads))
 	}
 }
@@ -450,7 +449,7 @@ func promptInto(t *testing.T, probe revier.AgentProbe, before string, late time.
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = c.Prompt(t.Context(), a, "hello", time.Millisecond)
+	_, err = c.Prompt(t.Context(), a, "hello")
 	return after, rt.Sent, err
 }
 
@@ -463,7 +462,7 @@ func TestPromptTypesNothingWhereTheComposerCannotBeRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, rt.ScreenErr) || len(rt.Sent) != 0 {
+	if _, err := c.Prompt(t.Context(), a, "hello"); !errors.Is(err, rt.ScreenErr) || len(rt.Sent) != 0 {
 		t.Errorf("err = %v, sent %+v; want the failed read and nothing sent", err, rt.Sent)
 	}
 }
@@ -475,7 +474,7 @@ func TestPromptReportsAnAgentThatStaysIdle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err := c.Prompt(context.Background(), a, "hello", time.Millisecond)
+	state, err := c.Prompt(context.Background(), a, "hello")
 	if !errors.Is(err, core.ErrStillIdle) || state.Status != revier.StatusIdle {
 		t.Fatalf("Prompt = %v, %v; want idle and ErrStillIdle", state.Status, err)
 	}
@@ -510,7 +509,7 @@ func TestPromptTakesANewMessageForTheTurn(t *testing.T) {
 					t.Fatal(err)
 				}
 				probe.Said["1"] = revier.AgentDetail{Message: tc.said, At: time.Now().Add(tc.at)}
-				if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, tc.want) {
+				if _, err := c.Prompt(t.Context(), a, "hello"); !errors.Is(err, tc.want) {
 					t.Errorf("Prompt err = %v, want %v", err, tc.want)
 				}
 			})
@@ -597,7 +596,7 @@ func TestPromptDoesNotTakeAnUnknownReadForTheTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err := c.Prompt(context.Background(), a, "hello", time.Millisecond)
+	state, err := c.Prompt(context.Background(), a, "hello")
 	if !errors.Is(err, core.ErrStillIdle) || state.Status != revier.StatusIdle {
 		t.Fatalf("Prompt = %v, %v; want idle and ErrStillIdle: an unknown read is not the turn", state.Status, err)
 	}
@@ -618,7 +617,7 @@ func TestPromptToADoneAgentWaitsForTheNewTurn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, want) {
+		if _, err := c.Prompt(t.Context(), a, "hello"); !errors.Is(err, want) {
 			t.Errorf("done, then %s: Prompt err = %v, want %v", after, err, want)
 		}
 	}
@@ -633,7 +632,7 @@ func TestPromptRefusesAnAgentThatMayShowADialog(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = c.Prompt(context.Background(), a, "yes", time.Millisecond)
+		_, err = c.Prompt(context.Background(), a, "yes")
 		if err == nil || !strings.Contains(err.Error(), "agent send-keys") {
 			t.Errorf("%q: err = %v, want a refusal that names what reaches the agent", title, err)
 		}
@@ -649,7 +648,7 @@ func TestPromptRefusesAnAgentThatMayShowADialog(t *testing.T) {
 func TestPromptRefusesMoreThanOneLine(t *testing.T) {
 	c, rt := agentCore(agentPanel("1", "idle"))
 	a, _ := c.Agent(context.Background(), prepared(t, project()), "")
-	if _, err := c.Prompt(context.Background(), a, "one\ntwo", time.Millisecond); err == nil || len(rt.Sent) != 0 {
+	if _, err := c.Prompt(context.Background(), a, "one\ntwo"); err == nil || len(rt.Sent) != 0 {
 		t.Fatalf("err = %v, sent %+v; want a refusal and nothing sent", err, rt.Sent)
 	}
 }
@@ -663,7 +662,7 @@ func TestPromptRefusesAnEmptyOrBlankText(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := c.Prompt(t.Context(), a, text, time.Millisecond); err == nil || !strings.Contains(err.Error(), "a prompt has text") || len(rt.Sent) != 0 {
+		if _, err := c.Prompt(t.Context(), a, text); err == nil || !strings.Contains(err.Error(), "a prompt has text") || len(rt.Sent) != 0 {
 			t.Errorf("Prompt(%q): err = %v, sent %+v; want a refusal and nothing sent", text, err, rt.Sent)
 		}
 	}
@@ -691,7 +690,7 @@ func TestPromptToAWorkingAgentReturnsOnceTheEnterIsOut(t *testing.T) {
 				}
 				rt.OnSend = func(panel revier.PanelID, _ string) { rt.Retitle(panel, "agent "+tc.meanwhile) }
 				before := rt.InstancesCalls
-				if _, err := c.Prompt(t.Context(), a, "and then the docs", time.Millisecond); !errors.Is(err, tc.want) {
+				if _, err := c.Prompt(t.Context(), a, "and then the docs"); !errors.Is(err, tc.want) {
 					t.Errorf("Prompt err = %v, want %v", err, tc.want)
 				}
 				if looks := rt.InstancesCalls - before; len(rt.Sent) != 2 || looks != tc.looks {
@@ -702,8 +701,6 @@ func TestPromptToAWorkingAgentReturnsOnceTheEnterIsOut(t *testing.T) {
 	}
 }
 
-// An agent no runtime here holds, as one this machine serves to a terminal
-// elsewhere, is not typed into.
 // An agent on a host that is not this machine's runtime is not typed into.
 func TestPromptNeedsTheAgentOnThisRuntime(t *testing.T) {
 	fake := hosttest.NewRuntime("rt")
@@ -714,7 +711,7 @@ func TestPromptNeedsTheAgentOnThisRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Ref.Host = "elsewhere"
-	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrNoWriter) {
+	if _, err := c.Prompt(t.Context(), a, "hello"); !errors.Is(err, core.ErrNoWriter) {
 		t.Fatalf("err = %v, want ErrNoWriter", err)
 	}
 	if len(fake.Sent) != 0 {
@@ -722,9 +719,7 @@ func TestPromptNeedsTheAgentOnThisRuntime(t *testing.T) {
 	}
 }
 
-// With no runtime, as on a machine that only serves its agents to terminals
-// elsewhere, a prompt is refused rather than sent to a runtime that is not
-// there.
+// With no runtime, a prompt is refused.
 func TestPromptWithNoRuntimeIsRefused(t *testing.T) {
 	fake := hosttest.NewRuntime("rt")
 	fake.Add("session:revier", "kitty", agentPanel("1", "idle"))
@@ -734,7 +729,7 @@ func TestPromptWithNoRuntimeIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Runtime, c.View = nil, nil
-	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrNoWriter) {
+	if _, err := c.Prompt(t.Context(), a, "hello"); !errors.Is(err, core.ErrNoWriter) {
 		t.Fatalf("err = %v, want ErrNoWriter", err)
 	}
 	if len(fake.Sent) != 0 {
@@ -867,7 +862,7 @@ func TestPromptReportsAnAgentThatExits(t *testing.T) {
 		}
 	}
 
-	if _, err := c.Prompt(t.Context(), a, "hello", time.Millisecond); !errors.Is(err, core.ErrAgentGone) {
+	if _, err := c.Prompt(t.Context(), a, "hello"); !errors.Is(err, core.ErrAgentGone) {
 		t.Fatalf("err = %v, want ErrAgentGone", err)
 	}
 }
@@ -886,7 +881,7 @@ func TestPromptSaysAnAgentExitedToItsShell(t *testing.T) {
 		}
 	}
 
-	_, err = c.Prompt(t.Context(), a, "exit", time.Millisecond)
+	_, err = c.Prompt(t.Context(), a, "exit")
 	if want := "the agent is gone: it exited, and its panel runs a shell now"; !errors.Is(err, core.ErrAgentGone) || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)
 	}
@@ -920,7 +915,7 @@ func TestTheStatusProbeGivesTheStatusOfAPanelItClaims(t *testing.T) {
 	rt.Retitle("1", "agent idle tests")
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
-	if state, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle}, time.Millisecond); err == nil {
+	if state, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle}); err == nil {
 		t.Errorf("Wait = %+v, want the done of the status probe to hold it until the timeout", state)
 	}
 }

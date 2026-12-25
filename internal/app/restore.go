@@ -53,7 +53,7 @@ func StartRestore(req RestoreRequest) (walk func(context.Context) RestoreResult)
 		report := req.Report
 		if report == nil {
 			surveying, cancel := context.WithTimeout(ctx, req.SurveyWait)
-			r := c.SurveyToRestore(surveying, req.Projects, req.Session)
+			r := c.Survey(surveying, req.Projects)
 			cancel()
 			report = &r
 		}

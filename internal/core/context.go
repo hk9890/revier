@@ -40,12 +40,11 @@ func WithoutDeadline(parent context.Context) (context.Context, context.CancelFun
 // phaseContext is what one phase of a shutdown runs on: a budget of its own,
 // and the caller's cancellation as WithoutDeadline follows it.
 //
-// It does not inherit the caller's deadline. The recheck survey waits on
-// the host of every link its plan names and can take most of a caller's
-// bound; the save then asks the host of every link open here. Whatever runs next would be handed
-// a context already done - a save that fails, closes that fail on steps that
-// would have closed - so each phase counts its own budget from where it
-// starts.
+// It does not inherit the caller's deadline. The recheck survey can wait on a
+// host that hangs and take most of a caller's bound. Whatever runs next would
+// be handed a context already done - a save that fails, closes that fail on
+// steps that would have closed - so each phase counts its own budget from where
+// it starts.
 func phaseContext(parent context.Context, budget time.Duration) (context.Context, context.CancelFunc) {
 	base, stop := WithoutDeadline(parent)
 	ctx, cancel := context.WithTimeout(base, budget)

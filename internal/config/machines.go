@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/sshconfig"
 )
 
@@ -40,7 +39,18 @@ func (m Machine) Is(host string) bool {
 	if name := m.ssh.HostName(host); name != "" {
 		names = append(names, name)
 	}
-	return core.ThisMachine(m.name, names...)
+	return calls(m.name, names...)
+}
+
+// calls reports whether a name is one of the machine with that hostname. A name
+// is the machine by its first label, so dt and dt.local are one machine. A
+// loopback name is not: ssh reaches a VM or a tunnel through one, by its port.
+func calls(machine string, names ...string) bool {
+	short := func(name string) string {
+		label, _, _ := strings.Cut(strings.ToLower(strings.TrimSuffix(name, ".")), ".")
+		return label
+	}
+	return machine != "" && slices.ContainsFunc(names, func(name string) bool { return short(name) == short(machine) })
 }
 
 // RemoteMachine is one [[machine]] table of config.toml: a machine the

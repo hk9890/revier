@@ -18,14 +18,14 @@ var sharedStatuses = []core.Status{
 	{At: core.StatusProject, Title: "Info", Run: []string{"info"}, Every: time.Minute},
 }
 
-func statusProject(remote *revier.Link, own ...core.Status) core.Project {
-	p := core.PrepareProject(revier.Project{Name: "revier", Path: "/src/revier", Remote: remote})
+func statusProject(own ...core.Status) core.Project {
+	p := core.PrepareProject(revier.Project{Name: "revier", Path: "/src/revier"})
 	p.Status = own
 	return p
 }
 
 func TestStatusOfTakesTheSharedPaneStatusesAndNotTheRule(t *testing.T) {
-	got, errs := statusProject(nil).StatusOf(sharedStatuses)
+	got, errs := statusProject().StatusOf(sharedStatuses)
 	if len(errs) != 0 {
 		t.Fatalf("errors = %v, want none", errs)
 	}
@@ -36,7 +36,7 @@ func TestStatusOfTakesTheSharedPaneStatusesAndNotTheRule(t *testing.T) {
 }
 
 func TestStatusOfMergesAProjectTableIntoTheSharedOneFieldByField(t *testing.T) {
-	p := statusProject(nil,
+	p := statusProject(
 		core.Status{At: core.StatusProject, Title: "Build"},
 		core.Status{At: core.StatusProjectLine, Run: []string{"ci", "--branch"}},
 	)
@@ -56,7 +56,7 @@ func TestStatusOfMergesAProjectTableIntoTheSharedOneFieldByField(t *testing.T) {
 func TestStatusOfAddsAProjectTableAtAPlaceNoSharedOneFills(t *testing.T) {
 	shared := []core.Status{sharedStatuses[0], sharedStatuses[2]}
 	own := core.Status{At: core.StatusProject, Title: "Deploy", Run: []string{"deploy-state"}}
-	got, errs := statusProject(nil, own).StatusOf(shared)
+	got, errs := statusProject(own).StatusOf(shared)
 	if len(errs) != 0 {
 		t.Fatalf("errors = %v, want none", errs)
 	}
@@ -66,36 +66,22 @@ func TestStatusOfAddsAProjectTableAtAPlaceNoSharedOneFills(t *testing.T) {
 	}
 }
 
-func TestStatusOfOfALinkTakesItsOwnAlone(t *testing.T) {
-	own := core.Status{At: core.StatusProject, Run: []string{"remote-info"}}
-	got, errs := statusProject(&revier.Link{Host: "buildbox"}, own).StatusOf(sharedStatuses)
-	if len(errs) != 0 {
-		t.Fatalf("errors = %v, want none", errs)
-	}
-	if want := []core.Status{own}; !reflect.DeepEqual(got, want) {
-		t.Errorf("StatusOf = %+v, want %+v", got, want)
-	}
-}
-
-func TestStatusOfOfALinkWithNoTableOfItsOwnIsEmpty(t *testing.T) {
-	got, errs := statusProject(&revier.Link{Host: "buildbox"}).StatusOf(sharedStatuses)
-	if len(got) != 0 || len(errs) != 0 {
-		t.Errorf("StatusOf = %+v, %v; want nothing", got, errs)
-	}
-}
-
 // A project with no path, such as one whose file did not load, has no
-// checkout for a shared command to read.
+// checkout for a shared command to read: it takes its own status alone.
 func TestStatusOfOfAProjectWithNoPathTakesNoSharedStatus(t *testing.T) {
 	p := core.PrepareProject(revier.Project{Name: "broken"})
 	if got, errs := p.StatusOf(sharedStatuses); len(got) != 0 || len(errs) != 0 {
 		t.Errorf("StatusOf = %+v, %v; want nothing", got, errs)
 	}
+	p.Status = []core.Status{{At: core.StatusProject, Run: []string{"info"}}}
+	if got, errs := p.StatusOf(sharedStatuses); !reflect.DeepEqual(got, p.Status) || len(errs) != 0 {
+		t.Errorf("StatusOf = %+v, %v; want its own", got, errs)
+	}
 }
 
 func TestStatusOfLeavesOutAStatusThatRunsNothing(t *testing.T) {
 	shared := []core.Status{sharedStatuses[2]}
-	p := statusProject(nil,
+	p := statusProject(
 		core.Status{At: core.StatusProject, Title: "Build"},
 		core.Status{At: core.StatusProjectLine, Every: 10 * time.Second},
 	)
@@ -109,20 +95,9 @@ func TestStatusOfLeavesOutAStatusThatRunsNothing(t *testing.T) {
 	}
 }
 
-func TestStatusOfOfALinkLeavesOutItsTableThatRunsNothing(t *testing.T) {
-	p := statusProject(&revier.Link{Host: "buildbox"}, core.Status{At: core.StatusProjectLine, Every: 10 * time.Second})
-	got, errs := p.StatusOf(sharedStatuses)
-	if len(got) != 0 {
-		t.Errorf("StatusOf = %+v, want nothing: a link does not take the shared run", got)
-	}
-	if len(errs) != 1 {
-		t.Errorf("errors = %v, want one", errs)
-	}
-}
-
 func TestStatusOfDoesNotChangeTheSharedStatuses(t *testing.T) {
 	shared := []core.Status{{At: core.StatusProject, Title: "Info", Run: []string{"info"}}}
-	statusProject(nil, core.Status{At: core.StatusProject, Title: "Build"}).StatusOf(shared)
+	statusProject(core.Status{At: core.StatusProject, Title: "Build"}).StatusOf(shared)
 	if shared[0].Title != "Info" {
 		t.Errorf("shared title = %q, want Info", shared[0].Title)
 	}

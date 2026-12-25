@@ -7,10 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
-	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -164,35 +162,5 @@ func TestTabCloseThatLeavesAPanelOpenFails(t *testing.T) {
 	}
 	if status, say := outcome(err); status == 0 || !say {
 		t.Errorf("outcome = %d, %v; want a failure, printed", status, say)
-	}
-}
-
-// The close key in the workspace of a link whose host does not answer closes
-// the tab all the same: the key asks nothing, also when the agents there
-// cannot be read. It was the workspace's last tab, so the workspace ends
-// with it.
-func TestTabCloseOfALinkWhoseHostDoesNotAnswerClosesTheTab(t *testing.T) {
-	dead := hosttest.NewRemote("buildbox")
-	dead.Err = errors.New("buildbox: hostname does not resolve")
-	rt := hosttest.NewRuntime("hc")
-	rt.EndsEmpty = true
-	ssh := []string{"ssh", "-t", "buildbox"}
-	rt.Add("far", "",
-		revier.Panel{ID: "1", Kind: revier.PanelTool, Command: ssh, Tab: "t1"},
-		revier.Panel{ID: "2", Kind: revier.PanelTool, Command: ssh, Tab: "t1"})
-	view := hosttest.NewView("kitty")
-	view.Keys = map[revier.PanelID]revier.PanelID{"7": "2"}
-	c := &core.Core{Runtime: rt, View: view, Remotes: map[string]revier.Remote{"buildbox": dead}}
-	a := withState(t, &app{out: io.Discard, cfg: &config.Config{}, projects: []core.Project{remoteProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})
-
-	project, err := a.closeTab(t.Context(), "7")
-	if err != nil || project != "far" {
-		t.Fatalf("closeTab = %q, %v; want far closed", project, err)
-	}
-	if !slices.Equal(rt.ClosedPanels, []revier.PanelID{"1", "2"}) {
-		t.Errorf("panels closed = %v, want the link's tab whole", rt.ClosedPanels)
-	}
-	if left, err := rt.Instances(t.Context()); err != nil || len(left) != 0 {
-		t.Errorf("instances after = %+v, %v; want none", left, err)
 	}
 }

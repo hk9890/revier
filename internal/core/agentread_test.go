@@ -66,25 +66,6 @@ func TestSaidOfAnAgentWithNoMessageIsNoMessage(t *testing.T) {
 	}
 }
 
-// A link's agent keeps its conversation on its host, and the panel here runs
-// an ssh: there is no message to read here, whatever a probe would make of
-// the panel.
-func TestSaidOfALinksAgentIsNoMessage(t *testing.T) {
-	c, _, _, _ := linked(t, hostAgent("box.4242", revier.StatusIdle))
-	probe := hosttest.NewDetailedProbe("claude", "ssh")
-	c.Probes = []revier.AgentProbe{probe}
-	a, err := c.Agent(context.Background(), linkProject(t), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.Said(context.Background(), a); !errors.Is(err, core.ErrNoMessage) || !strings.Contains(err.Error(), "buildbox") {
-		t.Errorf("err = %v, want ErrNoMessage naming the host", err)
-	}
-	if probe.DetailCalls() != 0 {
-		t.Errorf("the probe was asked %d times, want none", probe.DetailCalls())
-	}
-}
-
 // Each key is typed by itself, in order, as the bytes a terminal sends for
 // it; one character stands for itself.
 func TestSendKeysTypesEachKeyInOrder(t *testing.T) {

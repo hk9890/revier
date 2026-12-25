@@ -41,22 +41,21 @@ const (
 // through Saw; a save that app.store makes writes a snapshot of its own. With
 // no surface running, only such a save writes a "saw" line.
 //
-// A hidden popup writes the lines of a survey or a round already out at the
-// hide, then none, KindSurvey included, until its next raise. A launch coming
-// up keeps this machine's survey going, but starts no round to a linked host.
-// A change made meanwhile carries the time of the next survey of its scope
-// after the raise. With no other surface surveying the scope, a replay calls
-// it stale in between.
+// A hidden popup writes the lines of a survey already out at the hide, then
+// none, KindSurvey included, until its next raise, unless a launch coming up
+// keeps the surveys going. A change made meanwhile carries the time of the next
+// survey after the raise. With no other surface surveying, a replay calls the
+// machine stale in between.
 //
-// Each line carries machine when its scope is a linked host. The fields a kind
+// A line written by release 0.44 or older can carry machine: a linked host it
+// is of, and not of this machine. No line carries one now. The fields a kind
 // names are left out when they are empty.
 const (
-	// KindSnapshot is a whole survey of one scope, Machine, in Seen: at the
-	// first survey a surface makes of it, the first of a day, and one that
-	// sees another project list (Observer.Saw), and at each save app.store
-	// makes, with Saved. A last-seen save, and a save that failed, write none.
-	// Every other kind of this block but KindSurvey is one change since the
-	// surface's last survey of the scope.
+	// KindSnapshot is a whole survey, in Seen: at the first survey a surface
+	// makes, the first of a day, and one that sees another project list
+	// (Observer.Saw), and at each save app.store makes, with Saved. A last-seen
+	// save, and a save that failed, write none. Every other kind of this block
+	// but KindSurvey is one change since the surface's last survey.
 	KindSnapshot = "snapshot"
 	// KindInstanceOpened is an instance a host of this machine lists that the
 	// last survey did not have, with host, ref and title. KindInstanceClosed
@@ -72,9 +71,8 @@ const (
 	KindTargetOpened = "target opened"
 	KindTargetClosed = "target closed"
 	// KindAgentOpened is an agent in a panel that held none, with project,
-	// host, ref, panel, harness, session, dir and agent, the named agent. An
-	// agent of a linked host carries no agent. KindAgentClosed is one that is
-	// gone, with the same fields as last seen.
+	// host, ref, panel, harness, session, dir and agent, the named agent.
+	// KindAgentClosed is one that is gone, with the same fields as last seen.
 	KindAgentOpened = "agent opened"
 	KindAgentClosed = "agent closed"
 	// KindAgentSession is an agent in the same panel whose harness,
@@ -82,15 +80,13 @@ const (
 	// KindAgentOpened as they are now. It is not the event file's "agent
 	// session".
 	KindAgentSession = "agent session"
-	// KindHostUnreachable is a host of the scope that stopped listing (host),
-	// a linked host that stopped answering, or a link it stopped answering
-	// for (project), with err; KindHostBack is one that answers again, with
-	// the same host or project. Until then a replay keeps what was last seen
-	// of it, marked unknown (carry).
+	// KindHostUnreachable is a host that stopped listing (host), with err;
+	// KindHostBack is one that lists again, with the same host. Until then a
+	// replay keeps what was last seen of it, marked unknown (carry).
 	KindHostUnreachable = "host unreachable"
 	KindHostBack        = "host back"
-	// KindSurvey is a survey that saw no change, written once a scope went a
-	// Beat, five minutes, with no line. A replay calls a scope with no line
+	// KindSurvey is a survey that saw no change, written once a Beat,
+	// five minutes, went by with no line. A replay calls a machine with no line
 	// for Stale, six minutes, unknown. It has no fields of its own.
 	KindSurvey = "survey"
 )
@@ -107,9 +103,7 @@ const (
 	// step of a restore writes one, nor does its return home.
 	KindGo = "go"
 	// KindGoAgent is a focus of an agent's panel, with project, host, ref,
-	// panel, harness and session. An agent that no panel here shows, and one of
-	// a link whose workspace is still coming up, are refused or held back
-	// before it and write none.
+	// panel, harness and session.
 	KindGoAgent = "go agent"
 	// KindAgentNew is an agent tab opened in a workspace, or one that failed to
 	// open, with project, target, the workspace's, and panel, the new agent's,
@@ -124,9 +118,8 @@ const (
 	// refused before the shell is tried, such as one in a target that takes no
 	// tab, writes none.
 	KindShellNew = "shell new"
-	// KindAction is an action that ended, with project, action, its name, and
-	// machine, the linked host it ran on. One refused before it started
-	// writes none.
+	// KindAction is an action that ended, with project and action, its name.
+	// One refused before it started writes none.
 	KindAction = "action"
 	// KindAttach is a run of `revier attach`, with project, and host and ref of
 	// the window that had the focus. One that failed carries what it had found
@@ -216,10 +209,10 @@ const (
 	KindRan = "ran"
 )
 
-// Line is one line of the record. Machine is the linked host a line is
-// about, empty for this machine; Host is the revier host (kitty, gnome, hc)
-// and Ref the instance on it. Pid and Cmd are the log's, so a line
-// joins with the log of the process that wrote it.
+// Line is one line of the record. Machine is the linked host a line of release
+// 0.44 or older is about, empty for this machine; Host is the revier host
+// (kitty, gnome, hc) and Ref the instance on it. Pid and Cmd are the log's, so
+// a line joins with the log of the process that wrote it.
 type Line struct {
 	Time     time.Time          `json:"time"`
 	Kind     string             `json:"kind"`
@@ -275,14 +268,14 @@ type Outcome struct {
 	Outcome string `json:"outcome,omitempty"`
 }
 
-// Seen is what one survey saw of one scope: this machine when Machine is
-// empty, else one linked host. Projects is every project loaded here, or for
-// a linked host the links to it. Hosts is the hosts that listed; Unlisted
-// says why each other one did not, Unreachable why the linked host gave no
-// answer, and Unknown why it gave none for a link. What they hold is not in
-// the survey, and is not gone.
+// Seen is what one survey saw. Projects is every project loaded. Hosts is the
+// hosts that listed, and Unlisted says why each other one did not. What an
+// unlisted host holds is not in the survey, and is not gone.
+//
+// Unreachable and Unknown are of a line about a linked host alone, which
+// release 0.44 or older wrote, and Projects is then the links to it: why the
+// host gave no answer, and why it gave none for a link.
 type Seen struct {
-	Machine string `json:"machine,omitempty"`
 	// Current is the project selected here, so a replay that starts at a
 	// snapshot knows it without the line that selected it.
 	Current     revier.ProjectName            `json:"current,omitempty"`
@@ -348,13 +341,13 @@ type Writer struct {
 	dir      string
 	pid      int
 	cmd      string
-	observer *Observer
+	observer Observer
 }
 
 // NewWriter is a writer to the record under stateRoot, with cmd as the log
 // names the process. With no root it writes nothing.
 func NewWriter(stateRoot, cmd string) *Writer {
-	w := &Writer{pid: os.Getpid(), cmd: cmd, observer: NewObserver()}
+	w := &Writer{pid: os.Getpid(), cmd: cmd}
 	if stateRoot != "" {
 		w.dir = Dir(stateRoot)
 	}
@@ -370,19 +363,15 @@ func (w *Writer) Write(lines ...Line) {
 	w.write(lines)
 }
 
-// Saw records what a surface's survey saw of each scope: the difference from
-// the writer's last survey of that scope, a snapshot, or nothing
-// (Observer.Saw).
-func (w *Writer) Saw(seen ...Seen) {
+// Saw records what a surface's survey saw: the difference from the writer's
+// last survey, a snapshot, or nothing (Observer.Saw).
+func (w *Writer) Saw(seen Seen) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.dir == "" {
 		return
 	}
-	at := now()
-	for _, s := range seen {
-		w.write(w.observer.Saw(s, at))
-	}
+	w.write(w.observer.Saw(seen, now()))
 }
 
 func (w *Writer) write(lines []Line) {

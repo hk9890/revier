@@ -20,14 +20,13 @@ type TabClose struct {
 	restErr error
 }
 
-// TabClosePlan decides what closing the tab of panel closes. panel is the id
-// a terminal key passes, which the view maps to the runtime's panel, as
+// TabClosePlan decides what closing the tab of panel closes. panel is the id a
+// terminal key passes, which the view maps to the runtime's panel, as
 // PanelOwner does for a new tab. The step closes every panel of the tab,
-// whatever runs there, and the caller closes it forced: the key closes a
-// tab whose agent works (decisions/0229). So the plan needs no survey, and the
-// step of a link is marked Unread, which keeps the close from asking its
-// host. A panel that no project's open workspace holds is an error that wraps
-// ErrNoWorkspace or ErrNoPanel, and closes nothing.
+// whatever runs there, and the caller closes it forced: the key closes a tab
+// whose agent works (decisions/0229). So the plan needs no survey. A panel that
+// no project's open workspace holds is an error that wraps ErrNoWorkspace or
+// ErrNoPanel, and closes nothing.
 func (c *Core) TabClosePlan(ctx context.Context, projects []Project, panel revier.PanelID) (TabClose, error) {
 	w, err := c.PanelOwner(ctx, projects, panel)
 	if err != nil {
@@ -35,9 +34,6 @@ func (c *Core) TabClosePlan(ctx context.Context, projects []Project, panel revie
 	}
 	inst, _ := instanceIn(w.snap[c.Runtime.Name()], w.Ref)
 	step := CloseStep{Project: w.Project.Name, Ref: w.Ref, Panel: w.panel, Panels: tabAt(inst, w.panel), Tab: true}
-	if w.Project.Remote != nil {
-		step.Unread = "its host is not asked"
-	}
 	tc := TabClose{Project: w.Project, Plan: []CloseStep{c.closeStep(step)}}
 	// Read before the tab is hidden: the window panel names goes then.
 	if rest, ok := c.View.(revier.TabRestCloser); ok {

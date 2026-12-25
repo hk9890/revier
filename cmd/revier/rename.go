@@ -36,7 +36,7 @@ func cmdRename(ctx context.Context, a *app, args []string) error {
 	case p.File == "":
 		return fmt.Errorf("%s is built in and in no file; there is nothing to rename", from)
 	}
-	report := a.core.SurveyLocal(ctx, []core.Project{p})
+	report := a.core.SurveyDeclared(ctx, []core.Project{p})
 	// The first settle of this process: no window is new to it, so it claims
 	// nothing and expires nothing for the launch on record, and it prunes the
 	// refs to windows that are gone, which the guard would otherwise read as

@@ -205,7 +205,7 @@ func (i agentItem) where(inPane bool) string {
 	if inPane {
 		return wt
 	}
-	out := plain.Line(i.project.Label())
+	out := plain.Line(string(i.project.Name))
 	if wt != "" {
 		out += " · " + wt
 	}
@@ -370,7 +370,7 @@ func agentLines(th theme.Theme, it agentItem, matches []int, width int, cur, ove
 	// the list's second lines are read down for.
 	text := ellipsis(where, room)
 	cut := 0
-	if project := plain.Line(it.project.Label()); !inPane {
+	if project := plain.Line(string(it.project.Name)); !inPane {
 		cut = len(text)
 		if strings.HasPrefix(text, project) {
 			cut = len(project)
@@ -777,7 +777,7 @@ func goAgent(c *core.Core, p core.Project, agent revier.AgentView, errands int) 
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), core.BindWait)
 		defer cancel()
-		_, err := c.ActivateAgentWaiting(ctx, p, agent)
+		err := c.GoAgent(ctx, p.Name, agent)
 		if !refused(p, err) {
 			err = fail("go to agent", p.Name, err)
 		}
@@ -869,7 +869,7 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w, lit int) (string
 	if status == revier.StatusUnknown {
 		line("", "if a probe failed, "+logsKey+" shows why in the log", th.Meta)
 	}
-	line("Project", it.project.Label(), th.ProjectName)
+	line("Project", string(it.project.Name), th.ProjectName)
 	if it.agent.Target != "" {
 		copyLine("Address", plain.Line(core.Address(it.project.Name, it.agent.Target, it.agent.Panel)), th.Path)
 	}

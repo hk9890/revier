@@ -7,30 +7,23 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/record"
-	"github.com/hk9890/revier/pkg/revier"
 )
 
-func TestTheFirstSurveyOfAScopeIsASnapshot(t *testing.T) {
-	o := record.NewObserver()
+func TestTheFirstSurveyIsASnapshot(t *testing.T) {
+	o := &record.Observer{}
 	now := at("2026-10-16", "09:00:00")
-	dt := record.Seen{Machine: "dt", Projects: []revier.ProjectName{"far"}}
-
 	here := o.Saw(desktop(), now)
-	there := o.Saw(dt, now)
 
 	if len(here) != 1 || here[0].Kind != record.KindSnapshot || !reflect.DeepEqual(*here[0].Seen, desktop()) {
-		t.Errorf("first survey here = %+v, want one snapshot of the whole survey", here)
+		t.Errorf("first survey = %+v, want one snapshot of the whole survey", here)
 	}
 	if here[0].By != record.BySaw || !here[0].Time.Equal(now) {
 		t.Errorf("snapshot = %+v, want a saw line at %v", here[0], now)
 	}
-	if len(there) != 1 || there[0].Kind != record.KindSnapshot || there[0].Machine != "dt" {
-		t.Errorf("first survey of dt = %+v, want a snapshot of its own", there)
-	}
 }
 
 func TestAHostThatCannotListClosesNothing(t *testing.T) {
-	o := record.NewObserver()
+	o := &record.Observer{}
 	now := at("2026-10-16", "09:00:00")
 	o.Saw(desktop(), now)
 
@@ -54,28 +47,8 @@ func TestAHostThatCannotListClosesNothing(t *testing.T) {
 	}
 }
 
-func TestAnUnreachableMachineClosesNothing(t *testing.T) {
-	o := record.NewObserver()
-	now := at("2026-10-16", "09:00:00")
-	dt := record.Seen{Machine: "dt", Projects: []revier.ProjectName{"far"}, Agents: []record.Agent{
-		{Project: "far", Host: "kitty", Ref: "5", Panel: "2", Harness: "claude", Session: "s9"},
-	}}
-	o.Saw(dt, now)
-
-	gone := record.Seen{Machine: "dt", Projects: dt.Projects, Unreachable: "ssh: connect to host dt: timeout"}
-	down := o.Saw(gone, now.Add(time.Minute))
-	back := o.Saw(dt, now.Add(2*time.Minute))
-
-	if !slices.Equal(kinds(down), []string{record.KindHostUnreachable}) || down[0].Machine != "dt" || down[0].Host != "" {
-		t.Errorf("survey while dt is unreachable = %+v, want one host unreachable for dt", down)
-	}
-	if !slices.Equal(kinds(back), []string{record.KindHostBack}) {
-		t.Errorf("survey once dt answers = %+v, want one host back and nothing opened", back)
-	}
-}
-
 func TestAChangeIsWrittenAsWhatOpenedAndClosed(t *testing.T) {
-	o := record.NewObserver()
+	o := &record.Observer{}
 	now := at("2026-10-16", "09:00:00")
 	o.Saw(desktop(), now)
 
@@ -99,7 +72,7 @@ func TestAChangeIsWrittenAsWhatOpenedAndClosed(t *testing.T) {
 }
 
 func TestNoChangeWritesOnlyAHeartbeat(t *testing.T) {
-	o := record.NewObserver()
+	o := &record.Observer{}
 	now := at("2026-10-16", "09:00:00")
 	o.Saw(desktop(), now)
 
@@ -115,7 +88,7 @@ func TestNoChangeWritesOnlyAHeartbeat(t *testing.T) {
 }
 
 func TestTheFirstSurveyOfADayIsASnapshot(t *testing.T) {
-	o := record.NewObserver()
+	o := &record.Observer{}
 	o.Saw(desktop(), at("2026-10-16", "23:59:50"))
 
 	if got := o.Saw(desktop(), at("2026-10-17", "00:00:00")); !slices.Equal(kinds(got), []string{record.KindSnapshot}) {
@@ -124,7 +97,7 @@ func TestTheFirstSurveyOfADayIsASnapshot(t *testing.T) {
 }
 
 func TestAChangedProjectListIsASnapshot(t *testing.T) {
-	o := record.NewObserver()
+	o := &record.Observer{}
 	now := at("2026-10-16", "09:00:00")
 	o.Saw(desktop(), now)
 
@@ -141,7 +114,7 @@ func TestAChangedProjectListIsASnapshot(t *testing.T) {
 }
 
 func TestATitleChangeWritesNothing(t *testing.T) {
-	o := record.NewObserver()
+	o := &record.Observer{}
 	now := at("2026-10-16", "09:00:00")
 	o.Saw(desktop(), now)
 

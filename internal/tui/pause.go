@@ -92,7 +92,7 @@ func (m Model) openPause(s core.PauseScope) (tea.Model, tea.Cmd) {
 // cursor to Cancel, so a quick Enter offers no pause that does nothing.
 func (p *pauseScreen) plan(sf surface) {
 	if sf.settled.Surveyed && !p.asking {
-		p.rows = sf.core.PausePlan(sf.local, p.scope)
+		p.rows = sf.core.PausePlan(sf.report, p.scope)
 		if !p.offered(sf) {
 			p.row = pauseCancelRow
 		}
@@ -158,7 +158,7 @@ func (p *pauseScreen) enter(sf surface) (outcome, tea.Cmd) {
 	}
 	p.asking = true
 	ctx, cancel := context.WithTimeout(sf.life, pauseWait)
-	c, r, s := sf.core, sf.local, p.scope
+	c, r, s := sf.core, sf.report, p.scope
 	return res, func() tea.Msg {
 		defer cancel()
 		return pausedMsg{rows: c.Pause(ctx, r, s)}
@@ -404,6 +404,6 @@ func (m Model) agentPauseAsksNothing(it agentItem) bool {
 	if !m.surveyed {
 		return false
 	}
-	rows := m.core.PausePlan(m.local, agentPause(it))
+	rows := m.core.PausePlan(m.report, agentPause(it))
 	return len(rows) == 0 || rows[0].Verb != core.PauseAsk
 }

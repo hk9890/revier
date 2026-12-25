@@ -3,9 +3,9 @@
 // appends to the same file - a keybinding's, the TUI, a restore - so each line
 // carries the pid and the command that wrote it.
 //
-// Op, Poll and PollAt time an operation from its start, and every line they
-// write carries duration_ms. Poll, PollAt and Repeat keep a poll that recurs
-// from writing a line on every refresh.
+// Op and Poll time an operation from its start, and every line they write
+// carries duration_ms. Poll and Repeat keep a poll that recurs from writing a
+// line on every refresh.
 //
 // Read is the one reader of it: the WARN and ERROR lines the TUI's logs
 // screen lists.
@@ -33,12 +33,6 @@ const Keep = 14
 // wait for a launched window - may take before it is worth a line. Below it a
 // poll is the normal heartbeat, and a line a second would bury the operations.
 const SlowPoll = 500 * time.Millisecond
-
-// SlowRemotePoll is SlowPoll for a survey that waits for a linked host. Its
-// time holds the ssh round trip and the host's own revier list, about 500 ms
-// on a healthy host, so at SlowPoll it would write a line almost every minute
-// and hide the survey that is slow.
-const SlowRemotePoll = time.Second
 
 const (
 	prefix = "revier-"
@@ -92,13 +86,7 @@ const SlowEvery = time.Minute
 // success writes nothing, a slow one writes at most once per SlowEvery, and a
 // failure is Repeat's.
 func Poll(key, op string, start time.Time, err error, attrs ...any) {
-	recurring.poll(key, op, SlowPoll, time.Since(start), err, attrs)
-}
-
-// PollAt is Poll for a poll that is slow at slow, such as SlowRemotePoll for
-// one that waits for a linked host.
-func PollAt(key, op string, slow time.Duration, start time.Time, err error, attrs ...any) {
-	recurring.poll(key, op, slow, time.Since(start), err, attrs)
+	recurring.poll(key, op, time.Since(start), err, attrs)
 }
 
 // Repeat logs the failure of something that recurs once, at Warn, and again
@@ -132,10 +120,10 @@ type failure struct {
 	logged   map[string]bool // every error the run has logged
 }
 
-func (r *repeats) poll(key, op string, slow, took time.Duration, err error, attrs []any) {
+func (r *repeats) poll(key, op string, took time.Duration, err error, attrs []any) {
 	attrs = append(attrs, "duration_ms", took.Milliseconds())
 	r.repeat(key, op, err, attrs)
-	if err != nil || took < slow {
+	if err != nil || took < SlowPoll {
 		return
 	}
 	r.mu.Lock()

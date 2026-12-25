@@ -92,7 +92,7 @@ type PauseRow struct {
 	Err     string             `json:"error,omitempty"`  // the message did not reach the agent (Pause only)
 }
 
-// pauseAgent is one agent of this machine the pause sees in a survey.
+// pauseAgent is one agent the pause sees in a survey.
 type pauseAgent struct {
 	project revier.ProjectName
 	agent   Agent
@@ -100,9 +100,7 @@ type pauseAgent struct {
 	steer   bool // its probe reads a prompt typed while it works
 }
 
-// pauseAgents are the agents of this machine in a survey that the scope
-// covers: the ones a panel of its runtime shows, of projects that are no
-// link's. A link's agent works on its host, so a pause here leaves it alone.
+// pauseAgents are the agents in a survey that the scope covers.
 func (c *Core) pauseAgents(r Report, s PauseScope) []pauseAgent {
 	instances := make(map[string]revier.Instance, len(r.Instances))
 	for _, inst := range r.Instances {
@@ -110,10 +108,10 @@ func (c *Core) pauseAgents(r Report, s PauseScope) []pauseAgent {
 	}
 	var out []pauseAgent
 	for _, v := range r.Views {
-		if v.Project.Remote != nil || s.Project != "" && v.Project.Name != s.Project {
+		if s.Project != "" && v.Project.Name != s.Project {
 			continue
 		}
-		for _, a := range c.agentsHere(v) {
+		for _, a := range v.Agents {
 			panel, ok := panelIn(instances[key(a.Ref)], a.Panel)
 			if !ok {
 				continue
@@ -125,7 +123,7 @@ func (c *Core) pauseAgents(r Report, s PauseScope) []pauseAgent {
 			st, steer := probe.(revier.Steerable)
 			pa := pauseAgent{
 				project: v.Project.Name,
-				agent:   Agent{Ref: a.Ref, Panel: panel, State: a.State, target: a.Target},
+				agent:   Agent{Ref: a.Ref, Panel: panel, State: a.State},
 				steer:   steer && st.ReadsPromptWhileWorking(),
 			}
 			if a.Target != "" {
@@ -275,7 +273,7 @@ func (c *Core) askOne(ctx context.Context, a Agent) error {
 		return fmt.Errorf("%w: it is %s now, so nothing was typed", errMovedOn, now.Status)
 	}
 	a.State = now
-	_, err = c.Prompt(ctx, a, StopPrompt, c.PollOf(a))
+	_, err = c.Prompt(ctx, a, StopPrompt)
 	return err
 }
 

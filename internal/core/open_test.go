@@ -23,7 +23,6 @@ func TestOpenDecidesFromTheProjectAndWhetherItRuns(t *testing.T) {
 		refused string
 	}{
 		"a checkout here":                   {revier.Project{Name: "p", Path: here, Targets: []revier.Target{home}}, never, core.OpenGo, ""},
-		"a link":                            {revier.Project{Name: "p", Path: "/on/the/host", Remote: &revier.Link{Host: "box"}, Targets: []revier.Target{home}}, never, core.OpenGo, ""},
 		"a missing checkout with a git_url": {revier.Project{Name: "p", Path: "/gone", GitURL: "git@x:p.git", Targets: []revier.Target{home}}, never, core.OpenClone, ""},
 		"a missing checkout that runs":      {revier.Project{Name: "p", Path: "/gone", Targets: []revier.Target{home}}, answer(true, nil), core.OpenGo, ""},
 		"a missing checkout, stopped":       {revier.Project{Name: "p", Path: "/gone", Targets: []revier.Target{home}}, answer(false, nil), 0, "git_url"},

@@ -30,7 +30,7 @@ func cmdRun(ctx context.Context, a *app, args []string) error {
 	}
 	name := pos[0]
 	var run []string
-	known := p.Remote != nil // a remote project's actions are its host's to know
+	known := false
 	for _, act := range a.cfg.Actions {
 		if act.Name == name {
 			if act.Refused != nil {

@@ -14,14 +14,13 @@
 // that NewCurtain builds: it runs in a window of its own on each monitor while
 // a full shutdown or a restore from the popup runs.
 //
-// Every project, target and agent it draws comes from core.SurveyLocal,
-// refreshed on a timer that never overlaps itself and that slows down while
-// the terminal has no focus, and every action goes through the same core paths
-// the CLI commands use. The three reads outside that path
-// are core.Details, when an agent spoke last and what it said, which
-// the surface asks for on its own and no survey carries, core.Screen, the
-// mirror's, and the [[status]] commands, which it runs on a timer of their
-// own.
+// Every project, target and agent it draws comes from core.SurveyDeclared,
+// refreshed on a timer that never overlaps itself and that slows down while the
+// terminal has no focus, and every action goes through the same core paths the
+// CLI commands use. The three reads outside that path are core.Details, when an
+// agent spoke last and what it said, which the surface asks for on its own and
+// no survey carries, core.Screen, the mirror's, and the [[status]] commands,
+// which it runs on a timer of their own.
 //
 // It is also where claim-on-appear runs, because it is the one long-lived
 // process: successive surveys are diffed, and a window that opens shortly
@@ -91,7 +90,7 @@ type Model struct {
 	usable     config.Inherited // shared and agents without the ones config.toml's rules refuse, as a project file gets them
 	sched      schedule         // when the surface surveys next (schedule.go)
 	status     statuses
-	now        func() time.Time     // the clock the double-click window, a host's gap and a launch's claim are measured on; a test sets it
+	now        func() time.Time     // the clock the double-click window and a launch's claim are measured on; a test sets it
 	closeWait  time.Duration        // how long a shutdown waits for what it closed to go; a test shortens it
 	mirrorGap  time.Duration        // how often the mirror reads the panel with the focus; a test shortens it
 	theme      *theme.Theme         // the palette and glyphs, held by pointer as the large screens are
@@ -165,7 +164,7 @@ type Model struct {
 	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
 	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
 	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
-	local        core.Report                       // the last survey
+	report       core.Report                       // the last survey
 	cloneFailed  map[revier.ProjectName]cloneFail  // the last clone of each project that failed, until one succeeds
 	cloning      revier.ProjectName                // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc                // ends the clone that runs; nil once del asked it to end, while git cleans up
@@ -645,10 +644,10 @@ func (m Model) agentsEsc() string {
 	return "quit"
 }
 
-// localHostWait bounds one round of host calls - a survey, one focus, or the
+// hostWait bounds one round of host calls - a survey, one focus, or the
 // probe of a runtime host - so a hung wctl or kitty socket costs one refresh
 // and not the surface.
-const localHostWait = 10 * time.Second
+const hostWait = 10 * time.Second
 
 // Survey is one refresh: one bulk listing per host, matched locally. It
 // is a command so the terminal stays responsive while hosts answer, and it
@@ -658,9 +657,9 @@ func (m Model) Survey() tea.Cmd {
 	c, projects, look := m.core, m.projects, m.sched.look
 	return func() tea.Msg {
 		asked := time.Now()
-		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
+		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
-		report := c.SurveyLocal(ctx, projects)
+		report := c.SurveyDeclared(ctx, projects)
 		// The surface is the one caller of the ledger's Sessions, so no
 		// "agent session" event is written while none runs, or while a
 		// hidden popup surveys nothing.
@@ -671,7 +670,7 @@ func (m Model) Survey() tea.Cmd {
 
 // show puts the last survey on the screen.
 func (m *Model) show() {
-	m.views = m.sorted(m.known(m.uncovered(m.core.Shown(m.local.Views))))
+	m.views = m.sorted(m.known(m.uncovered(m.report.Views)))
 	m.reload()
 }
 
@@ -902,7 +901,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the core's, on the state on disk: the launch may have been
 		// written by another process.
 		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
-		m.local, m.surveyed = msg.report, true
+		m.report, m.surveyed = msg.report, true
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true
 		}
@@ -1609,7 +1608,7 @@ func (m Model) targetRows() []targetRow {
 	}
 	p, _ := m.project(v.Project.Name)
 	all := treeRows(v.Targets, p.Targets)
-	for _, ref := range m.core.AttachedRows(m.local, m.attached[v.Project.Name]) {
+	for _, ref := range m.core.AttachedRows(m.report, m.attached[v.Project.Name]) {
 		all = append(all, targetRow{attached: ref})
 	}
 	return all
@@ -1707,7 +1706,7 @@ func (m Model) goRow(i int) tea.Cmd {
 	if ref := row.attached; !ref.IsZero() {
 		c, errands, project := m.core, m.errands, v.Project.Name
 		return func() tea.Msg {
-			ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
+			ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 			defer cancel()
 			start := time.Now()
 			err := c.Focus(ctx, ref)

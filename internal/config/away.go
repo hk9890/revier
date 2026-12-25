@@ -142,7 +142,7 @@ func DesktopFacts(argv []string) (target revier.TargetName, p revier.Project, ok
 //
 // The path is template data and nothing more: no window starts in it, since it
 // is no directory here. {{.Remote.Host}} and {{.Remote.Project}} are template
-// data too, and what is returned carries neither.
+// data too.
 //
 // The project it returns is named "@<machine>:<name>", as no project file can
 // be, so what this machine records of the run is never taken for a project of
@@ -184,9 +184,7 @@ func (c *Config) DesktopTarget(machine string, target revier.TargetName, on revi
 			return core.Project{}, err
 		}
 		p.Name, p.Path, p.GitURL = on.Name, on.Path, on.GitURL
-		p.Remote = &revier.Link{Host: machine, Project: on.Name}
-		prepared := core.PrepareElsewhere(p)
-		prepared.Remote = nil
+		prepared := core.PrepareElsewhere(p, machine)
 		if err := validateTargets(p, prepared)[0]; err != nil {
 			return core.Project{}, err
 		}

@@ -346,7 +346,7 @@ func (cs *configScreen) switchRuntime(step int) (tea.Cmd, error) {
 	cs.switching = next
 	pick := cs.pick
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
+		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
 		rt, view, err := pick(ctx, want)
 		return runtimeMsg{want: want, runtime: rt, view: view, err: err}

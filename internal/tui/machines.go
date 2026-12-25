@@ -168,15 +168,16 @@ func cursor(th theme.Theme, sel bool) string {
 
 // machinesScreen is the machines screen while it is up.
 type machinesScreen struct {
-	self   string // what this machine is called on the list
-	last   string // the machine shown last in this surface's place
-	root   string // the configuration root, whose config.toml is read again at each change, so a machine added by hand is listed
-	hosts  list.Model
-	checks map[string]machineCheck // what each machine answered this visit
-	asks   int                     // the version asks made so far, which numbers each one
-	adds   bool                    // "new" is up: which ssh host to add as a machine
-	adding list.Model              // the ssh hosts "new" offers
-	noAdd  error                   // why "new" had no ssh host to offer, said in place of an empty list of machines
+	self    string  // what this machine is called on the list
+	last    string  // the machine shown last in this surface's place
+	version Version // asks a machine for its revier's version
+	root    string  // the configuration root, whose config.toml is read again at each change, so a machine added by hand is listed
+	hosts   list.Model
+	checks  map[string]machineCheck // what each machine answered this visit
+	asks    int                     // the version asks made so far, which numbers each one
+	adds    bool                    // "new" is up: which ssh host to add as a machine
+	adding  list.Model              // the ssh hosts "new" offers
+	noAdd   error                   // why "new" had no ssh host to offer, said in place of an empty list of machines
 }
 
 func newMachinesScreen(th theme.Theme, root string) machinesScreen {
@@ -200,7 +201,7 @@ func (m Model) openMachines() (tea.Model, tea.Cmd) {
 		m.leaves()
 		return m, tea.Quit
 	}
-	if cmd, m.err = m.machines.open(m.core); m.err != nil {
+	if cmd, m.err = m.machines.open(); m.err != nil {
 		return m, nil
 	}
 	m.others = len(m.machines.hosts.Items()) > 0
@@ -220,7 +221,7 @@ func (m Model) checked(msg checkedMsg) (tea.Model, tea.Cmd) {
 // revier's version. Each visit asks again, and every ask is its own command, so
 // no machine holds the screen or another machine's row. With no machines, the
 // screen says how to add one.
-func (s *machinesScreen) open(c *core.Core) (tea.Cmd, error) {
+func (s *machinesScreen) open() (tea.Cmd, error) {
 	cfg, err := config.Read(s.root)
 	if err != nil {
 		return nil, err
@@ -231,7 +232,7 @@ func (s *machinesScreen) open(c *core.Core) (tea.Cmd, error) {
 	// The cursor is on the machine shown last, else on the first other one:
 	// this one is on the screen already.
 	s.hosts.Select(min(1, len(hosts)))
-	cmd := s.load(c, hosts, s.last)
+	cmd := s.load(hosts, s.last)
 	s.adds, s.noAdd = false, nil
 	return cmd, nil
 }
@@ -242,7 +243,7 @@ func (s *machinesScreen) open(c *core.Core) (tea.Cmd, error) {
 //
 // This machine leads the list, once there is another one: it is how the person
 // comes back from one.
-func (s *machinesScreen) load(c *core.Core, hosts []string, at string) tea.Cmd {
+func (s *machinesScreen) load(hosts []string, at string) tea.Cmd {
 	var cmds []tea.Cmd
 	items := make([]list.Item, 0, len(hosts)+1)
 	if len(hosts) > 0 {
@@ -250,7 +251,7 @@ func (s *machinesScreen) load(c *core.Core, hosts []string, at string) tea.Cmd {
 	}
 	for _, h := range hosts {
 		if _, ok := s.checks[h]; !ok {
-			cmds = append(cmds, s.check(c, h))
+			cmds = append(cmds, s.check(h))
 		}
 		answer := s.checks[h]
 		items = append(items, hostItem{host: h, check: &answer})
@@ -263,14 +264,15 @@ func (s *machinesScreen) load(c *core.Core, hosts []string, at string) tea.Cmd {
 }
 
 // check asks a machine for its revier's version, off the terminal.
-func (s *machinesScreen) check(c *core.Core, host string) tea.Cmd {
+func (s *machinesScreen) check(host string) tea.Cmd {
 	s.asks++
 	ask := s.asks
 	s.checks[host] = machineCheck{ask: ask}
+	version := s.version
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), askWait)
 		defer cancel()
-		v, err := c.VersionOn(ctx, host)
+		v, err := version(ctx, host)
 		return checkedMsg{host: host, ask: ask, version: v, err: err}
 	}
 }
@@ -328,7 +330,7 @@ func (s *machinesScreen) openAdd() error {
 // add is Enter on an ssh host: a [[machine]] table for it in config.toml,
 // at once, and the machines again, with the cursor on it and an ask out to
 // it.
-func (s *machinesScreen) add(c *core.Core) (tea.Cmd, error) {
+func (s *machinesScreen) add() (tea.Cmd, error) {
 	it, ok := s.adding.SelectedItem().(hostItem)
 	if !ok {
 		return nil, nil
@@ -341,13 +343,13 @@ func (s *machinesScreen) add(c *core.Core) (tea.Cmd, error) {
 		return nil, err
 	}
 	s.adds = false
-	return s.load(c, cfg.MachineHosts(), it.host), nil
+	return s.load(cfg.MachineHosts(), it.host), nil
 }
 
 // remove is "remove": the machine under the cursor goes off the list, its
 // [[machine]] table out of config.toml, at once. The cursor keeps its place, or
 // goes to the new last row where it was on the last.
-func (s *machinesScreen) remove(c *core.Core) (tea.Cmd, error) {
+func (s *machinesScreen) remove() (tea.Cmd, error) {
 	it, ok := s.other()
 	if !ok {
 		return nil, nil
@@ -362,7 +364,7 @@ func (s *machinesScreen) remove(c *core.Core) (tea.Cmd, error) {
 	delete(s.checks, it.host)
 	at := s.hosts.Index()
 	hosts := cfg.MachineHosts()
-	cmd := s.load(c, hosts, "")
+	cmd := s.load(hosts, "")
 	s.hosts.Select(min(at, len(hosts)))
 	return cmd, nil
 }
@@ -394,7 +396,7 @@ func (s *machinesScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		case msg.String() == addMachineKey:
 			return s.addMachine(), nil
 		case key.Matches(msg, sf.keys.Delete):
-			cmd, err := s.remove(sf.core)
+			cmd, err := s.remove()
 			return outcome{err: err}, cmd
 		}
 	}
@@ -432,7 +434,7 @@ func (s *machinesScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Enter):
 		if s.adds {
 			var cmd tea.Cmd
-			cmd, res.err = s.add(sf.core)
+			cmd, res.err = s.add()
 			return res, cmd
 		}
 		if it, ok := s.hosts.SelectedItem().(hostItem); ok {

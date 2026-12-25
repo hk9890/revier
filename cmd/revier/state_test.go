@@ -37,8 +37,8 @@ func stateFixture(t *testing.T) (time.Time, session.Session) {
 		Agents:    []record.Agent{{Project: "revier", Host: "kitty", Ref: "3", Panel: "7", Harness: "claude", Session: "s1", Dir: "/src/revier"}},
 	}
 	there := record.Seen{
-		Machine: "buildbox", Projects: []revier.ProjectName{"far"},
-		Agents: []record.Agent{{Project: "far", Host: "kitty", Ref: "5", Panel: "2", Harness: "claude", Session: "s2"}},
+		Projects: []revier.ProjectName{"far"},
+		Agents:   []record.Agent{{Project: "far", Host: "kitty", Ref: "5", Panel: "2", Harness: "claude", Session: "s2"}},
 	}
 	w.Write(
 		record.Line{Time: at.Add(-2 * time.Minute), Kind: record.KindSnapshot, By: record.BySaw, Seen: &here},
@@ -61,9 +61,9 @@ func stateFixture(t *testing.T) (time.Time, session.Session) {
 	return at, s
 }
 
-// `revier state --at` prints each machine: this one with its host, the
-// target and its agent, and the instance no project holds, which the OS
-// window of the workspace is not; the linked host with its link's agent; and
+// `revier state --at` prints each machine: this one with its host, the target
+// and its agent, and the instance no project holds, which the OS window of the
+// workspace is not; the linked host a line of release 0.44 is of, apart; and
 // the go no survey has seen yet, with its error.
 func TestStatePrintsEachMachine(t *testing.T) {
 	at, _ := stateFixture(t)
@@ -123,9 +123,9 @@ func TestStateSessionComparesTheSave(t *testing.T) {
 	}
 }
 
-// `revier list` is a one-shot survey, and a surface that links to this
-// machine runs it every refresh: it records nothing it saw, and only what a
-// prune changed in the state.
+// `revier list` is a one-shot survey, and a script can run it every few
+// seconds: it records nothing it saw, and only what a prune changed in the
+// state.
 func TestListWritesNoRecord(t *testing.T) {
 	wm := hosttest.New("gnome")
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Window: wm}

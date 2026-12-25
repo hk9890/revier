@@ -15,10 +15,8 @@ import (
 
 	usecase "github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/ledger"
 	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/plain"
-	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -33,8 +31,6 @@ usage:
       [--resume <id>] [--dir <path>] [--no-focus]
   revier agent focus <agent>
   revier agent close <agent> [--force]
-  revier agent exec -p <project> [--agent <name>] [--tag <tag>]
-      [--resume <id>] [--dir <path>]
 
   <agent>    <project>:<target>:<panel>, the agent's address as
              revier list --agents and agent new --no-focus give it; or
@@ -55,7 +51,6 @@ usage:
              right, ctrl+c, or one character
   --panel    the open workspace that holds this panel; kitty's
              @active-kitty-window-id is the window a key was pressed in
-  --agent    with exec, run this named agent, not the default agent
   --resume   start the agent on this conversation
   --dir      start the agent and its shell here, not in the project;
              without --dir, --panel starts them in the project too,
@@ -95,10 +90,6 @@ It prints which of the two it did. Unless --force is given, it refuses while
 an agent in what it closes, the tab's other agents included, is working or
 waiting for an answer. It refuses a panel that runs no agent, and saves no
 session.
-
-exec becomes the project's agent in this terminal. It is what the agent panel
-of a link runs on the project's machine over ssh; --tag is that panel's name
-for the agent, which a survey there reports it under.
 
 wait prints the status it ended on, and with --json the id of the
 conversation the agent holds as well: how a script learns it for an agent
@@ -185,8 +176,6 @@ func cmdAgent(out io.Writer, args []string) error {
 		return cmdAgentFocus(out, args)
 	case "close":
 		return cmdAgentClose(out, args)
-	case "exec":
-		return cmdAgentExec(args)
 	default:
 		return unknownSubcommand("agent", sub)
 	}
@@ -269,7 +258,7 @@ func waitFor(ctx context.Context, out io.Writer, open func(context.Context, io.W
 	if err != nil {
 		return revier.AgentState{}, err
 	}
-	state, err := a.core.Wait(ctx, ag, until, a.core.PollOf(ag))
+	state, err := a.core.Wait(ctx, ag, until)
 	if err != nil {
 		return state, fmt.Errorf("%s: %w", address, err)
 	}
@@ -306,7 +295,7 @@ func agentPrompt(out io.Writer, args []string, open func(context.Context, io.Wri
 	// sits unsent, and not the process without a word.
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
 	defer stop()
-	_, err = a.core.Prompt(ctx, ag, pos[1], a.core.PollOf(ag))
+	_, err = a.core.Prompt(ctx, ag, pos[1])
 	if errors.Is(err, core.ErrStillIdle) {
 		fmt.Fprintf(os.Stderr, "revier: warning: %s was still at rest after the prompt was delivered; check the panel before waiting on it\n", pos[0])
 	}
@@ -461,8 +450,7 @@ func cmdAgentClose(out io.Writer, args []string) error {
 	start := time.Now()
 	err = a.closeAgent(ctx, pos[0], *force)
 	// Logs "agent close" with address and force, and err when the close failed
-	// or was refused. An address that names an agent first writes
-	// "shutdown survey". A close past the busy check in closeAgent adds
+	// or was refused. A close past the busy check in closeAgent first writes
 	// "shutdown recheck", then "shutdown refused", or "shutdown step" and
 	// "shutdown". It writes no "shutdown save" or "session saved".
 	logging.Op("agent close", start, err, "address", pos[0], "force", *force)
@@ -482,12 +470,15 @@ func (a *app) closeAgent(ctx context.Context, address string, force bool) error 
 	name, _, _ := strings.Cut(address, ":")
 	p, _ := a.project(revier.ProjectName(name))
 	projects := []core.Project{p}
-	report := a.core.SurveyToClose(ctx, projects, p.Name)
+	report := a.core.Survey(ctx, projects)
 	plan := a.core.ClosePlan(report, p.Name, core.CloseRow{Agent: ag.Ref, Panel: ag.Panel.ID})
-	// The address also finds an agent this machine serves to a terminal on
-	// another one, which only that terminal closes.
+	// The agent ended since the address found it, unless the runtime did not
+	// list: then nobody knows.
 	if len(plan) == 0 {
-		return fmt.Errorf("%s: no panel of this machine shows the agent; nothing closed", address)
+		if err := report.HostErr(); err != nil {
+			return fmt.Errorf("%s: %w; nothing closed", address, err)
+		}
+		return fmt.Errorf("%s: %w; nothing closed", address, core.ErrAgentGone)
 	}
 	if busy := core.Busy(plan); len(busy) > 0 && !force {
 		return busyAgent(address, busy)
@@ -622,38 +613,4 @@ func (a *app) addressed(address string) (core.Project, string, error) {
 		return core.Project{}, "", fmt.Errorf("no project named %q", name)
 	}
 	return p, addr, nil
-}
-
-// cmdAgentExec becomes the project's agent, for a terminal on another machine:
-// it is what the agent panel of a link runs here over ssh (decisions/0084).
-func cmdAgentExec(args []string) error {
-	fs := flag.NewFlagSet("agent exec", flag.ContinueOnError)
-	project := projectFlag(fs)
-	agent := fs.String("agent", "", "the named agent to run, else the project's default agent")
-	tag := fs.String("tag", "", "the name the terminal that shows the agent knows it by")
-	resume := fs.String("resume", "", "the conversation to start the agent on")
-	dir := fs.String("dir", "", "the directory the agent starts in")
-	pos, err := parseArgs(fs, args)
-	if err != nil {
-		return err
-	}
-	if len(pos) != 0 || *project == "" {
-		return errors.New("usage: revier agent exec -p <project> [--agent <name>] [--tag <tag>] [--resume <id>] [--dir <path>]")
-	}
-	return serve(*project, *tag, func(c *core.Core, p core.Project) (core.Served, error) {
-		// A checkout that is missing here is cloned by the agent's panel
-		// alone: the shell's starts beside it, and two clones into one
-		// directory fail each other. serve's core keeps no state, but the
-		// clone's line still goes to the state record. With no state root
-		// the clone records nothing, as openLog then opens no log.
-		root, _ := state.Root()
-		if _, err := usecase.Clone(context.Background(), ledger.File{Root: root, Cmd: invoked}, p.Project, os.Stderr); err != nil {
-			return core.Served{}, err
-		}
-		s, err := c.ServeAgent(p, core.Resume{Session: revier.SessionID(*resume), Dir: *dir, Agent: *agent})
-		if err == nil && *resume != "" && s.Outcome != core.AgentResumed {
-			fmt.Fprintf(os.Stderr, "revier: warning: %s was not resumed (%s); the agent starts empty\n", *resume, s.Outcome)
-		}
-		return s, err
-	})
 }

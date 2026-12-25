@@ -3,15 +3,11 @@ package main
 import (
 	"context"
 	"errors"
-	"io"
 	"strings"
 	"testing"
 
-	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
-	"github.com/hk9890/revier/pkg/revier"
 )
 
 // `revier shutdown` says when it starts to wait for what it closed to go,
@@ -112,57 +108,6 @@ func TestAShutdownThatLeavesASecondInstanceFails(t *testing.T) {
 		}
 		if a.core.Ledger.State().ShutDown != nil {
 			t.Errorf("args %v: the shutdown is on record with an instance still open", args)
-		}
-	}
-}
-
-// A forced shutdown of a link whose host does not answer waits for that host
-// once: the plan's survey asks it, and neither the recheck nor the save's
-// conversations ask it again. The save asks the host of every other link open
-// here once, as it records their agents, and no host of a link not open here.
-func TestAForcedShutdownAsksADeadHostOnce(t *testing.T) {
-	dead := hosttest.NewRemote("buildbox")
-	dead.Err = errors.New("buildbox: hostname does not resolve")
-	other, idle := hosttest.NewRemote("slowbox"), hosttest.NewRemote("idlebox")
-	remotes := map[string]*hosttest.FakeRemote{"buildbox": dead, "slowbox": other, "idlebox": idle}
-	rt := hosttest.NewRuntime("hc")
-	rt.Add("far", "")
-	rt.Add("near", "")
-	c := &core.Core{Runtime: rt, View: rt, NewRemote: func(host string) revier.Remote { return remotes[host] }}
-	link := func(name, host string) core.Project {
-		return core.PrepareProject(revier.Project{Name: revier.ProjectName(name), Path: "~/dev/" + name,
-			Remote: &revier.Link{Host: host, Project: revier.ProjectName(name)}, Targets: []revier.Target{
-				{Name: "home", Home: true, Runtime: &revier.Realization{Name: name, Match: revier.Match{Title: "^" + name + "$"}}},
-			}})
-	}
-	a := withState(t, &app{out: io.Discard, cfg: &config.Config{}, stateRoot: t.TempDir(), core: c,
-		projects: []core.Project{remoteProject(t), link("near", "slowbox"), link("idle", "idlebox")}}, &state.State{})
-
-	if err := cmdShutdown(t.Context(), a, []string{"far", "--force"}); err != nil {
-		t.Fatalf("shutdown far --force: %v", err)
-	}
-	for host, want := range map[string]int{"buildbox": 1, "slowbox": 1, "idlebox": 0} {
-		r := remotes[host]
-		if asks := len(r.Asked) + len(r.Conversed); asks != want {
-			t.Errorf("%s asked %d times (surveys %v, conversations %v), want %d", host, asks, r.Asked, r.Conversed, want)
-		}
-	}
-}
-
-// A dry run with --force says it closes a link whose host did not answer, as
-// the forced shutdown does; without --force it says the link stays open.
-func TestAForcedDryRunSaysItClosesALinkThatDidNotAnswer(t *testing.T) {
-	plan := []core.CloseStep{{Project: "demo", Target: "box", Unread: "box did not answer", Action: core.CloseUnread}}
-	for force, want := range map[bool]string{
-		true:  "close: box did not answer; its agents are not read",
-		false: "leave open: box did not answer",
-	} {
-		var out strings.Builder
-		if err := printClosePlan(&out, plan, force); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("force %v printed %q, want %q", force, out.String(), want)
 		}
 	}
 }

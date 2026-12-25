@@ -29,6 +29,12 @@ func shutdownOver(t *testing.T, s shutdown, w, h int) Model {
 
 var homeStep = core.CloseStep{Project: "demo", Target: "home", Ref: revier.TargetRef{Host: "rt", ID: "1"}}
 
+// shutRowsText is the text of the shutdown confirm.
+func shutRowsText(m Model) string {
+	text, _ := m.shut.text(m.surface())
+	return text
+}
+
 // A step the walk asked to close and still waits for, and the step that
 // runs, draw the spinner's frame and not the check a done step has; a step
 // the wait confirmed closed draws the check in the colour of a step that

@@ -6,8 +6,7 @@ import (
 	"strings"
 )
 
-// Host provides instances of targets. A compositor provides them as OS
-// windows, and the process host of a link's panels as processes. The core
+// Host provides instances of targets, as a compositor does its OS windows. The core
 // asks a terminal, its Runtime and its View together, the same questions it
 // asks a Host, which is why run-or-raise is one mechanism rather than two.
 //
@@ -211,6 +210,10 @@ func (r TargetRef) Machine() (machine string, there TargetRef) {
 	machine, r.ID, _ = strings.Cut(rest, "/")
 	return machine, r
 }
+
+// ErrNoRevier is a machine that answers and has no revier to run: what a call
+// to another machine wraps where the shell there could not find it.
+var ErrNoRevier = errors.New("no revier there")
 
 // WindowPlacer is an optional capability, detected by type assertion. A host
 // that implements it can position a window it did not open, which is how a

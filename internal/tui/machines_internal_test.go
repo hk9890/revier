@@ -31,7 +31,7 @@ func openedMachines(t *testing.T) (*machinesScreen, surface) {
 	th := theme.Default()
 	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{}, list: 60, pane: 40, page: 5}
 	s := newMachinesScreen(th, root)
-	if _, err := s.open(sf.core); err != nil {
+	if _, err := s.open(); err != nil {
 		t.Fatal(err)
 	}
 	return &s, sf
@@ -72,7 +72,7 @@ func TestAMachineStillCheckedHoldsNoOtherRow(t *testing.T) {
 func TestAnAnswerOfAnEarlierVisitIsNotTaken(t *testing.T) {
 	s, sf := openedMachines(t)
 	earlier := s.checks["buildbox"].ask
-	if _, err := s.open(sf.core); err != nil {
+	if _, err := s.open(); err != nil {
 		t.Fatal(err)
 	}
 	s.checked(checkedMsg{host: "buildbox", ask: earlier, err: errors.New("buildbox: no answer on port 22")})

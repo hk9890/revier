@@ -21,10 +21,11 @@ type State struct {
 }
 
 // Machine is what was last seen of one scope: this machine first, then each
-// linked host. Seen is its last survey line. StaleSince is set once it went
-// Stale with no line, and Unknown when the host gave no answer or no survey
-// of it is recorded. Then its entries are what was last seen, not what was
-// open; so are those of a host or a link marked unknown.
+// linked host of the lines release 0.44 or older wrote. Seen is its last survey
+// line. StaleSince is set once it went Stale with no line, and Unknown when the
+// host gave no answer or no survey of it is recorded. Then its entries are what
+// was last seen, not what was open; so are those of a host or a link marked
+// unknown.
 type Machine struct {
 	Machine      string                        `json:"machine,omitempty"`
 	Seen         time.Time                     `json:"seen,omitzero"`
@@ -58,7 +59,7 @@ type known struct {
 // was known of its scope, but keeps what a host that did not list held, and
 // a difference is a set operation, so a line two surfaces both wrote changes
 // nothing. A host that did not list, or a scope with no line for Stale, is
-// unknown and never empty.
+// unknown and never empty (decisions/0206).
 func Replay(lines []Line, at time.Time) State {
 	lines = slices.Clone(lines)
 	slices.SortStableFunc(lines, func(a, b Line) int { return a.Time.Compare(b.Time) })
@@ -266,8 +267,8 @@ func (m Machine) unknown(host string, project revier.ProjectName) string {
 
 // Why a save and the state it was made in differ.
 const (
-	// NotAsked is a linked host the save did not ask: a close asks only the
-	// hosts it is about.
+	// NotAsked is a linked host that a save of release 0.44 or older did not
+	// ask: a close then asked only the hosts it was about.
 	NotAsked = "not asked by the save"
 	// UnreachableAtSave is a host that did not list, or did not answer, for
 	// the save.

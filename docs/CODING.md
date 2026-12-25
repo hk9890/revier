@@ -20,7 +20,7 @@ the behaviour associated with it.
 | Any other fake, such as a port that fails or blocks | the test files of its package, as [TESTING.md](TESTING.md#conventions) says |
 
 Keep the project model in `pkg/revier`: `Project`, `Target`, and the types of
-their fields, such as `Command`, `Link` and `HostKind`.
+their fields, such as `Command` and `HostKind`.
 
 Put every other new type in `internal/` unless an adapter must name it: a
 public type widens the surface an out-of-tree adapter depends on.

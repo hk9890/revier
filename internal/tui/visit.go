@@ -37,10 +37,15 @@ const FailedThere = 92
 // The end of ctx ends it.
 type Reach func(ctx context.Context, host string) (*exec.Cmd, io.WriteCloser, error)
 
-// WithMachines lets the surface show another machine in its place. name is
-// what this one is called, which the bar says where the list has others.
-func (m Model) WithMachines(name string, others bool, reach Reach) Model {
-	m.machine, m.others, m.reach = name, others, reach
+// Version asks the machine called host for the version of its revier, and is
+// revier.ErrNoRevier where the machine answers and has none.
+type Version func(ctx context.Context, host string) (string, error)
+
+// WithMachines lets the surface show another machine in its place, and the
+// list of machines say what each one's revier answers. name is what this one
+// is called, which the bar says where the list has others.
+func (m Model) WithMachines(name string, others bool, reach Reach, version Version) Model {
+	m.machine, m.others, m.reach, m.machines.version = name, others, reach, version
 	return m
 }
 

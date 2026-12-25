@@ -11,14 +11,6 @@ type ProjectView struct {
 	// it, a directory that was deleted - and a target launched into a path
 	// that is not there fails in the tool rather than in revier.
 	PathExists bool `json:"path_exists"`
-	// HostPath is a link's project directory on its host, as the host's
-	// answer gave it: the link's own file names none. Empty until the host
-	// answers, and for a project here.
-	HostPath string `json:"host_path,omitempty"`
-	// Unreachable says why a remote project's host gave no answer: the
-	// text of the failure, empty when it answered. Its agents and its
-	// checkout are then unknown, and the view carries none of either.
-	Unreachable string `json:"unreachable,omitempty"`
 	// Invalid says why nothing in this project can run: its file did not
 	// parse, or a rule about the project as a whole refused it. The project
 	// is listed anyway, because a file that vanishes from the surface takes
@@ -102,13 +94,9 @@ type AgentView struct {
 	// Ref is the instance holding the panel. A panel id is unique only within
 	// the process that numbers it, so the two together name one agent.
 	Ref TargetRef `json:"ref,omitzero"`
-	// Target is the project's target the agent is addressed through, which
-	// with the project and the panel is the agent's one address:
-	// <project>:<target>:<panel>. It is empty for an
-	// agent no target of this machine holds.
+	// Target is the project's target the agent is addressed through, which with
+	// the project and the panel is the agent's one address:
+	// <project>:<target>:<panel>. It is empty for an agent no target holds.
 	Target TargetName `json:"target,omitempty"`
 	State  AgentState `json:"state"`
-	// Conversation is set only in the answer to Remote.Conversations: what a
-	// save records for an agent whose process is on another machine.
-	Conversation *Conversation `json:"conversation,omitempty"`
 }

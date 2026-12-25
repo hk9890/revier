@@ -312,29 +312,6 @@ func TestAnActionThatFailedIsNoEvent(t *testing.T) {
 	}
 }
 
-// A link's action runs on its host: it opens no window here, so it writes no
-// launch, and it is the event of the revier there, so it is none here.
-func TestALinksActionIsNoLaunchAndNoEventHere(t *testing.T) {
-	remote := hosttest.NewRemote("buildbox")
-	remote.RunArgv = []string{"ssh", "buildbox", "revier", "run", "sync", "-p", "far"}
-	l := &hosttest.FakeLedger{}
-	c := &core.Core{Ledger: l, Remotes: map[string]revier.Remote{"buildbox": remote}}
-	p := core.PrepareProject(revier.Project{Name: "far", Remote: &revier.Link{Host: "buildbox", Project: "far"}})
-
-	act, err := app.PlanAction(c, p, "sync", nil)
-	if err != nil {
-		t.Fatalf("PlanAction: %v", err)
-	}
-	act.Done(nil)
-
-	if strings.Join(act.Argv, " ") != strings.Join(remote.RunArgv, " ") || act.Dir != "" {
-		t.Errorf("command = %q in %q, want the host's in no directory", act.Argv, act.Dir)
-	}
-	if l.Stored.Launch != nil || len(l.Events) != 0 {
-		t.Errorf("launch = %+v, events = %+v; want neither", l.Stored.Launch, l.Events)
-	}
-}
-
 // An action that cannot be planned writes nothing.
 func TestAnActionThatRunsNothingWritesNoLaunch(t *testing.T) {
 	l := &hosttest.FakeLedger{}

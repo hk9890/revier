@@ -14,7 +14,6 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
-	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -28,7 +27,7 @@ func TestAPromptWhoseEnterIsLostSaysTheTextSitsUnsent(t *testing.T) {
 	}
 	rt.SendErr, rt.SendsBeforeErr = errRuntimeGone, 1
 
-	state, err := c.Prompt(context.Background(), a, "hello", time.Millisecond)
+	state, err := c.Prompt(context.Background(), a, "hello")
 	if !errors.Is(err, errRuntimeGone) || !strings.Contains(err.Error(), "sits unsent in the composer") {
 		t.Fatalf("err = %v, want the runtime's failure, named as a text left unsent", err)
 	}
@@ -50,7 +49,7 @@ func TestAPromptThatTypesNothingIsThePlainFailure(t *testing.T) {
 	}
 	rt.SendErr = errRuntimeGone
 
-	_, err = c.Prompt(context.Background(), a, "hello", time.Millisecond)
+	_, err = c.Prompt(context.Background(), a, "hello")
 	if !errors.Is(err, errRuntimeGone) || strings.Contains(err.Error(), "unsent") {
 		t.Fatalf("err = %v, want the runtime's failure and no word of a text left unsent", err)
 	}
@@ -513,19 +512,18 @@ func TestAnAgentWhoseTabCannotBeFocusedIsNotRaised(t *testing.T) {
 // The surface's press of an agent: its tab is made current, the press is one
 // agent event, and the ledger gets no launch and no landing, only the
 // agent's project as the current one.
-func TestActivateAgentWaitingFocusesTheAgentAndWritesOnlyTheCurrentProject(t *testing.T) {
+func TestGoAgentFocusesTheAgentAndWritesOnlyTheCurrentProject(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	ref := rt.Add("diff:revier", "kitty", shellPanel("1"), agentPanel("2", "idle"))
 	c := &core.Core{Runtime: rt, View: rt}
 	a := revier.AgentView{Panel: "2", Ref: ref, State: revier.AgentState{Harness: "agent", Session: "abc"}}
 	l := pendingLaunch("revier", "home")
 
-	// A pending launch of a project on this machine does not hold its agent:
-	// home is not up, and the agent is in the diff window, which is.
+	// A pending launch of the project does not hold its agent: home is not
+	// up, and the agent is in the diff window, which is.
 	c.Ledger = l
-	res, err := c.ActivateAgentWaiting(context.Background(), prepared(t, project()), a)
-	if err != nil || res.ComingUp {
-		t.Fatalf("ActivateAgentWaiting = %+v, %v; want the agent reached", res, err)
+	if err := c.GoAgent(context.Background(), "revier", a); err != nil {
+		t.Fatalf("GoAgent: %v; want the agent reached", err)
 	}
 	if !slices.Equal(rt.PanelFocuses, []revier.PanelID{"2"}) {
 		t.Errorf("panel focuses = %v, want panel 2", rt.PanelFocuses)
@@ -542,51 +540,8 @@ func TestActivateAgentWaitingFocusesTheAgentAndWritesOnlyTheCurrentProject(t *te
 	}
 }
 
-// A link's agent is shown by a panel of the link's workspace. While that
-// workspace is still coming up from an earlier press, the press of the agent
-// waits with it: nothing is focused and no event is recorded.
-func TestActivateAgentWaitingLeavesALinkThatIsComingUp(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	c := &core.Core{Runtime: rt, View: rt, Machine: "box"}
-	a := revier.AgentView{Panel: "9", Ref: revier.TargetRef{Host: "rt", ID: "1"}, State: revier.AgentState{Harness: "claude"}}
-
-	l := pendingLaunch("far", "home")
-	c.Ledger = l
-	res, err := c.ActivateAgentWaiting(context.Background(), linkProject(t), a)
-	if err != nil || !res.ComingUp || res.Target != "home" {
-		t.Fatalf("ActivateAgentWaiting = %+v, %v; want home coming up", res, err)
-	}
-	if len(rt.PanelFocuses) != 0 || len(rt.Focuses) != 0 || len(rt.Opened) != 0 {
-		t.Errorf("panel focuses = %v, focuses = %v, opened = %v; want nothing done", rt.PanelFocuses, rt.Focuses, rt.Opened)
-	}
-	if got := l.Recorded(); len(got) != 0 {
-		t.Errorf("events = %+v, want none", got)
-	}
-}
-
-// A link's workspace that landed is up by its binding, whatever its title
-// says now. The press reads the binding from the ledger, so a launch of home
-// still on record does not hold the agent.
-func TestActivateAgentWaitingFindsALinksWorkspaceByItsBinding(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	ref := rt.Add("renamed", "kitty", agentPanel("9", "idle"))
-	c := &core.Core{Runtime: rt, View: rt, Machine: "box"}
-	a := revier.AgentView{Panel: "9", Ref: ref, State: revier.AgentState{Harness: "claude"}}
-	l := bindings("far", core.Bindings{"home": ref})
-	l.Stored.Launch = &state.Launch{Project: "far", Target: "home", At: time.Now()}
-
-	c.Ledger = l
-	res, err := c.ActivateAgentWaiting(context.Background(), linkProject(t), a)
-	if err != nil || res.ComingUp {
-		t.Fatalf("ActivateAgentWaiting = %+v, %v; want the agent reached", res, err)
-	}
-	if !slices.Equal(rt.PanelFocuses, []revier.PanelID{"9"}) {
-		t.Errorf("panel focuses = %v, want panel 9", rt.PanelFocuses)
-	}
-}
-
 // An agent that could not be reached was not used: no event.
-func TestActivateAgentWaitingRecordsNoEventForAFailure(t *testing.T) {
+func TestGoAgentRecordsNoEventForAFailure(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	ref := rt.Add("session:revier", "kitty", agentPanel("1", "idle"))
 	rt.FocusPanelErr = errRuntimeGone
@@ -595,7 +550,7 @@ func TestActivateAgentWaitingRecordsNoEventForAFailure(t *testing.T) {
 
 	l := &hosttest.FakeLedger{}
 	c.Ledger = l
-	if _, err := c.ActivateAgentWaiting(context.Background(), prepared(t, project()), a); !errors.Is(err, errRuntimeGone) {
+	if err := c.GoAgent(context.Background(), "revier", a); !errors.Is(err, errRuntimeGone) {
 		t.Fatalf("err = %v, want the focus failure", err)
 	}
 	if got := l.Recorded(); len(got) != 0 {

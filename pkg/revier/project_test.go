@@ -69,19 +69,16 @@ func TestStatusJSONRoundTrip(t *testing.T) {
 	}
 }
 
-// ParseStatus reads the six words of the Program Status Protocol and
-// unknown, and the two words revier wrote before: a revier on a linked host
-// older than this one still sends attention and running.
-func TestParseStatusReadsTheNewWordsAndTheFormerOnes(t *testing.T) {
+// ParseStatus reads the words of the Program Status Protocol and unknown, and
+// no other.
+func TestParseStatusReadsTheProtocolsWords(t *testing.T) {
 	for name, want := range map[string]revier.Status{
-		"blocked":   revier.StatusBlocked,
-		"error":     revier.StatusError,
-		"done":      revier.StatusDone,
-		"working":   revier.StatusWorking,
-		"idle":      revier.StatusIdle,
-		"unknown":   revier.StatusUnknown,
-		"attention": revier.StatusBlocked,
-		"running":   revier.StatusWorking,
+		"blocked": revier.StatusBlocked,
+		"error":   revier.StatusError,
+		"done":    revier.StatusDone,
+		"working": revier.StatusWorking,
+		"idle":    revier.StatusIdle,
+		"unknown": revier.StatusUnknown,
 	} {
 		if got, err := revier.ParseStatus(name); err != nil || got != want {
 			t.Errorf("ParseStatus(%q) = %v, %v; want %v", name, got, err, want)
@@ -91,7 +88,7 @@ func TestParseStatusReadsTheNewWordsAndTheFormerOnes(t *testing.T) {
 		t.Errorf("ParseStatus(clear) = %v, want an error", got)
 	}
 	if revier.StatusBlocked.String() != "blocked" || revier.StatusWorking.String() != "working" {
-		t.Error("a status writes its new word, never the former one")
+		t.Error("a status does not write its word")
 	}
 }
 
@@ -129,19 +126,6 @@ func TestAnUnknownStatusValueIsNamedUnknown(t *testing.T) {
 	var got revier.Status
 	if err := got.UnmarshalJSON(b); err != nil || got != revier.StatusUnknown {
 		t.Errorf("round trip of %s = %v, %v; want StatusUnknown", b, got, err)
-	}
-}
-
-// A label is the name, and for a project on another machine the name and its
-// host, so two of one name stay apart in a listing.
-func TestLabelNamesTheHostOfARemoteProject(t *testing.T) {
-	local := revier.Project{Name: "revier"}
-	if local.Label() != "revier" {
-		t.Errorf("local Label() = %q, want revier", local.Label())
-	}
-	remote := revier.Project{Name: "revier", Remote: &revier.Link{Host: "buildbox"}}
-	if remote.Label() != "revier@buildbox" {
-		t.Errorf("remote Label() = %q, want revier@buildbox", remote.Label())
 	}
 }
 

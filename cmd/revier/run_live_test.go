@@ -16,7 +16,6 @@ import (
 	"github.com/hk9890/revier/internal/events"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/ledger"
-	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -55,28 +54,6 @@ func TestAnActionThatRanIsAnEvent(t *testing.T) {
 	}
 }
 
-// A link's action runs as a `revier run` on its host, which records it there:
-// one here as well would be a second line of `revier events` for one action.
-func TestALinksActionIsNoEventHere(t *testing.T) {
-	root := t.TempDir()
-	recordingTo(t, root)
-	remote := hosttest.NewRemote("buildbox")
-	remote.RunArgv = []string{"true"}
-	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Remotes: map[string]revier.Remote{"buildbox": remote}}
-
-	if err := cmdRun(context.Background(), acting(root, remoteProject(t), c), []string{"sync", "-p", "far"}); err != nil {
-		t.Fatalf("run: %v", err)
-	}
-
-	got, err := events.Read(root, time.Time{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 0 {
-		t.Errorf("events = %+v, want none: the host recorded it", got)
-	}
-}
-
 // An action is stamped when it started: an editor exits hours after the press
 // that opened it.
 func TestAnActionsEventCarriesTheTimeItStarted(t *testing.T) {
@@ -96,21 +73,5 @@ func TestAnActionsEventCarriesTheTimeItStarted(t *testing.T) {
 	}
 	if len(got) != 1 || exited.Sub(got[0].Time) < ran {
 		t.Errorf("events = %+v, want one action stamped before the %s it ran, which ended at %s", got, ran, exited)
-	}
-}
-
-// An action on a remote project runs on the host, through the remote's
-// command, and needs no action of that name in the configuration here.
-func TestRunOnARemoteProjectRunsOnTheHost(t *testing.T) {
-	remote := hosttest.NewRemote("buildbox")
-	remote.RunArgv = []string{"true"}
-	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Remotes: map[string]revier.Remote{"buildbox": remote}}
-	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{remoteProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})
-
-	if err := cmdRun(context.Background(), a, []string{"sync", "-p", "far"}); err != nil {
-		t.Fatalf("run: %v", err)
-	}
-	if len(remote.Runs) != 1 || remote.Runs[0] != (hosttest.Run{Project: "far", Action: "sync"}) {
-		t.Errorf("runs = %+v, want sync on far", remote.Runs)
 	}
 }

@@ -27,7 +27,6 @@ func TestASurveyDegradesToTheHostsThatAnswered(t *testing.T) {
 	}{
 		{"rt", "home", "editor", []string{"wm"}},
 		{"wm", "editor", "home", []string{"rt"}},
-		{"served", "", "home", []string{"wm", "rt"}},
 	} {
 		t.Run(tc.failing, func(t *testing.T) {
 			c, projects := degraded(t, tc.failing)

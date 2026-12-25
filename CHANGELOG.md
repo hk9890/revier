@@ -13,8 +13,9 @@ Each section is also the text of its release on the
   `revier --on <machine>`.** Such a file stays in the list, marked as one that
   does not load. The pane and `revier doctor` say what to do, and alt+d on its
   row deletes the file. Nothing on the other machine changes. Before the update,
-  close the workspace of each link: afterwards revier no longer knows the
-  windows that are still open, and you close them by hand.
+  close the workspace of each link, and each tab of one that you moved to
+  another window: afterwards revier no longer knows the windows that are still
+  open, and you close them by hand.
 - **Action required where you type a link as `<project>@<machine>`:
   `revier open` refuses the name, and makes no project of it.** It prints the
   command to run instead, `revier --on <machine> open <project>`. A project
@@ -26,6 +27,20 @@ Each section is also the text of its release on the
   and its lines have no `host`, `link` and `host_project`.** It prints what this
   machine recorded, which is what `--local` did. For another machine, run
   `revier --on <machine> events`.
+- **Action required on each machine that still has a link to this one: update
+  revier there too.** This release has no `revier agent exec` and no
+  `revier shell exec`, which an older revier runs here for the agent and the
+  shell of a link, so such a link opens an error in place of them.
+- **Action required where a script reads them: `revier list` has no
+  `--conversations`, and its JSON has no `remote`, `host_path`,
+  `unreachable` and `conversation`.** `revier list --agents --json` names the
+  conversation of each agent as `session`. For another machine, run
+  `revier --on <machine> list --json`.
+- **Action required where a target or a command reads `{{.Remote}}` outside
+  `[target.remote.window]`, or `{{.Label}}` anywhere: revier refuses it.** This
+  includes a test such as `{{if .Remote}}`, which chose between a link and a
+  project here. Remove the test and keep its part for a project here, and write
+  `{{.Name}}` for `{{.Label}}`. `revier doctor` names each such target.
 - **A status command no longer gets `REVIER_PROJECT_HOST`.** Every project is on
   the machine the command runs on.
 - **A command on a project whose file does not load says why.** `revier go`,

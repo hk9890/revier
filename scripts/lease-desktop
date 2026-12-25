@@ -39,7 +39,9 @@ kitty_socket() { for s in "$XDG_RUNTIME_DIR"/revier-kitty-*; do kitten @ --to "u
 gnome_wait() { until gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell -m org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1; do sleep 2; . ~/session.sh; done; }
 E
 
-guest 'mkdir -p ~/.local/share/fonts && curl -fsSL -o /tmp/font.zip https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip && unzip -qo /tmp/font.zip -d ~/.local/share/fonts/JetBrainsMono && fc-cache -f >/dev/null'
+# The desktop's first login writes the same font cache, and fc-cache fails when
+# the two meet. A program that finds no cache reads the fonts themselves.
+guest 'mkdir -p ~/.local/share/fonts && curl -fsSL -o /tmp/font.zip https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip && unzip -qo /tmp/font.zip -d ~/.local/share/fonts/JetBrainsMono && { fc-cache -f >/dev/null || true; }'
 guest "curl -fsSL https://github.com/carlo9890/gnome-window-control/releases/download/$wctl_version/install-wctl.sh | WCTL_VERSION=$wctl_version bash >/dev/null"
 guest "d=~/.local/share/gnome-shell/extensions/$ext && curl -fsSL -o /tmp/ext.zip https://github.com/carlo9890/gnome-window-control/releases/download/$wctl_version/${ext}_$wctl_version.zip && rm -rf \$d && mkdir -p \$d && unzip -qo /tmp/ext.zip -d \$d && glib-compile-schemas \$d/schemas"
 

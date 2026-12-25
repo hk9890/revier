@@ -286,7 +286,7 @@ func shellPanel(id string) revier.Panel {
 func agentCore(panels ...revier.Panel) (*core.Core, *hosttest.FakeRuntime) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty", panels...)
-	return &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}, rt
+	return &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}, Poll: time.Millisecond}, rt
 }
 
 // agentsOf is the agents a survey reports for the one project.
@@ -313,59 +313,6 @@ func newAgent(t *testing.T, c *core.Core, p core.Project, target revier.TargetNa
 		t.Fatalf("AgentWorkspace: %v", err)
 	}
 	return c.NewAgent(context.Background(), w, r)
-}
-
-// linkProject is a link to far on buildbox, as a link's file loads: its home
-// lists the tab agent, whose panels are the agent and the shell on the host by
-// kind alone, so the core gives each the ssh that reaches it. logs is a window
-// of its own on this machine.
-func linkProject(t *testing.T) core.Project {
-	t.Helper()
-	return prepared(t, revier.Project{Name: "far", Remote: &revier.Link{Host: "buildbox", Project: "far-there"}, Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "far", Match: revier.Match{Title: "^far$"},
-			Tabs: []revier.TargetName{"agent"}}},
-		{Name: "logs", Runtime: &revier.Realization{Name: "far-logs", Match: revier.Match{Title: "^far-logs$"},
-			Launch: []string{"zsh"}}},
-		{Name: "agent", Runtime: &revier.Realization{Inside: "home",
-			Panels: []revier.PanelSpec{{Kind: revier.PanelAgent}, {Kind: revier.PanelShell}}}},
-	}})
-}
-
-// sshArgv is the argv hosttest.FakeRemote gives a panel of linkProject, with
-// what the core appended to it.
-func sshArgv(kind revier.PanelKind, appended ...string) []string {
-	return append([]string{"ssh", "buildbox", "revier", string(kind), "exec", "-p", "far-there"}, appended...)
-}
-
-// hostAgent is one agent as a link's host reports it: under the tag its panel
-// on the other machine gave it, in the instance of the served processes.
-func hostAgent(tag string, status revier.Status) revier.AgentView {
-	return revier.AgentView{
-		Panel: revier.PanelID(tag),
-		Ref:   revier.TargetRef{Host: "proc", ID: "session:far-there"},
-		State: revier.AgentState{Harness: "claude", Status: status},
-	}
-}
-
-// linked is the link's workspace open here with one ssh panel on pid 4242, and
-// the host answering with the agents given.
-func linked(t *testing.T, agents ...revier.AgentView) (*core.Core, *hosttest.FakeRuntime, *hosttest.FakeRemote, revier.TargetRef) {
-	t.Helper()
-	remote := hosttest.NewRemote("buildbox", revier.ProjectView{Project: revier.Project{Name: "far-there"}, PathExists: true, Agents: agents})
-	rt := hosttest.NewRuntime("rt")
-	pane := rt.Add("far", "",
-		revier.Panel{ID: "9", Kind: revier.PanelTool, PID: 4242, Title: "fixing the build", Command: []string{"ssh", "-t", "buildbox"}},
-		revier.Panel{ID: "10", Kind: revier.PanelTool, PID: 4250, Command: []string{"ssh", "-t", "buildbox"}})
-	c := &core.Core{Runtime: rt, View: rt, Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
-	return c, rt, remote, pane
-}
-
-func stepFor(plan []core.CloseStep, ref revier.TargetRef) (core.CloseStep, bool) {
-	i := slices.IndexFunc(plan, func(s core.CloseStep) bool { return s.Ref == ref })
-	if i < 0 {
-		return core.CloseStep{}, false
-	}
-	return plan[i], true
 }
 
 // openDesktop is agentProject with every target open: the workspace holds a
@@ -432,24 +379,6 @@ var placeAt = []string{"right", "top", "75%", "100%"}
 
 func popupArgv(context.Context) []string {
 	return []string{"kitty", "--class", core.PopupClass, "-e", "revier"}
-}
-
-// remoteProject is a project on buildbox: its home target here is the ssh
-// pane onto the workspace there.
-func remoteProject(name string) revier.Project {
-	return revier.Project{
-		Name:   revier.ProjectName(name),
-		Path:   "~/dev/" + name,
-		Remote: &revier.Link{Host: "buildbox", Project: revier.ProjectName(name)},
-		Targets: []revier.Target{{
-			Name: "home", Home: true,
-			Runtime: &revier.Realization{
-				Name:   "session:" + name,
-				Launch: []string{"ssh", "-t", "buildbox", "revier", "open", name, "--attach"},
-				Match:  revier.Match{Title: "^session:" + name + "$"},
-			},
-		}},
-	}
 }
 
 // restoreOf surveys the agent project and restores s over it.
@@ -599,22 +528,21 @@ func row(t *testing.T, report core.KeyReport, chord core.Chord) core.KeyRow {
 	return core.KeyRow{}
 }
 
-// degraded is a runtime holding home, a window host holding the editor, and
-// a served host, with the named one failing to list.
+// degraded is a runtime holding home and a window host holding the editor,
+// with the named one failing to list.
 func degraded(t *testing.T, failing string) (*core.Core, []core.Project) {
 	t.Helper()
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty")
 	wm := hosttest.New("wm")
 	wm.Add("Visual Studio Code", "code")
-	served := hosttest.New("served")
 	fail := errors.New("went away")
-	for _, h := range []*hosttest.Fake{rt.Fake, wm, served} {
+	for _, h := range []*hosttest.Fake{rt.Fake, wm} {
 		if h.Name() == failing {
 			h.InstancesErr = fail
 		}
 	}
-	return &core.Core{Runtime: rt, View: rt, Window: wm, Served: served}, []core.Project{prepared(t, project())}
+	return &core.Core{Runtime: rt, View: rt, Window: wm}, []core.Project{prepared(t, project())}
 }
 
 // osWindowProject is a workspace and a runtime-only diff target, as a kitty

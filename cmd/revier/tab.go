@@ -80,7 +80,7 @@ func cmdTabClose(out io.Writer, args []string) error {
 	// can stay open with no err. A panel a workspace holds first writes
 	// "tab hide" when the view could not close the tab's windows, then
 	// "shutdown recheck", "shutdown step" and "shutdown". It writes no
-	// "shutdown survey", "shutdown save" or "session saved".
+	// "shutdown save" or "session saved".
 	logging.Op("tab close", start, err, "panel", *panel, "project", project)
 	return err
 }
@@ -123,7 +123,7 @@ func (a *app) closeTab(ctx context.Context, panel revier.PanelID) (revier.Projec
 func (a *app) endTab(ctx context.Context, tc core.TabClose) error {
 	res, err := usecase.Close(ctx, usecase.CloseRequest{
 		Core: a.core, Plan: tc.Plan, Projects: []core.Project{tc.Project}, Project: tc.Project.Name,
-		Force: true, CloseUnread: true, Wait: closeWait,
+		Force: true, Wait: closeWait,
 	})
 	if err != nil {
 		return fmt.Errorf("%w; no terminal ended", err)

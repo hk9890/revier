@@ -27,8 +27,7 @@ var ErrOverPopup = errors.New("the focused window is the popup")
 
 // Ask is what a command knows when it asks which project it acts on.
 type Ask struct {
-	// Name is the project named by the user, by its name or by a link's
-	// name@host (ProjectCalled), and when set the only step.
+	// Name is the project named by the user, and when set the only step.
 	Name revier.ProjectName
 	// Dir is a directory on this machine: the project is the one whose path
 	// holds it. The caller reads it, so the core reads no working directory.
@@ -76,7 +75,7 @@ type Ask struct {
 // step 1, by window in front.
 func (c *Core) ProjectFor(ctx context.Context, projects []Project, ask Ask) (Project, error) {
 	if ask.Name != "" {
-		p, ok := ProjectCalled(projects, ask.Name)
+		p, ok := ProjectNamed(projects, ask.Name)
 		if !ok {
 			return Project{}, fmt.Errorf("no project named %q", ask.Name)
 		}
@@ -220,11 +219,6 @@ func projectAt(projects []Project, dir string) (Project, bool) {
 func projectContaining(projects []Project, dir string, form func(string) string) (Project, bool) {
 	best, bestLen := Project{}, -1
 	for _, p := range projects {
-		// A remote project's path is on its host; a directory here of the
-		// same name is some other checkout.
-		if p.Remote != nil {
-			continue
-		}
 		root := form(p.Path)
 		if dir == root || strings.HasPrefix(dir, root+string(filepath.Separator)) {
 			if len(root) > bestLen {

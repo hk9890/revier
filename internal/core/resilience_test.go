@@ -144,10 +144,10 @@ func TestAnInvalidProjectRefusesWithItsReason(t *testing.T) {
 }
 
 // A refused target matches nothing, in every lookup and not only in the ones
-// that resolve. Core.declared and Core.served read a compiled match directly,
-// so a refused target whose match was left at the zero CompiledMatch - which
-// constrains nothing and takes every instance - would quietly claim every
-// window on the machine for this project.
+// that resolve. Core.declared reads a compiled match directly, so a refused
+// target whose match was left at the zero CompiledMatch - which constrains
+// nothing and takes every instance - would quietly claim every window on the
+// machine for this project.
 func TestARefusedTargetMatchesNothing(t *testing.T) {
 	p := project()
 	// The window match does not compile; the runtime match beside it is

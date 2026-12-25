@@ -104,7 +104,7 @@ func (w *Writer) Sessions(views []revier.ProjectView) {
 			}
 			w.seen[key] = true
 			dir := a.State.Dir
-			if dir == "" && v.Project.Remote == nil {
+			if dir == "" {
 				dir = v.Project.Path
 			}
 			w.record(revier.Event{

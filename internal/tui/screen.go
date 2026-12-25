@@ -167,7 +167,7 @@ type surface struct {
 	stateRoot  string
 	configRoot string               // Model.configRoot, where every screen reads and writes the configuration
 	views      []revier.ProjectView // the last survey's
-	local      core.Report          // the last survey of this machine, with no host's answer laid over
+	report     core.Report          // the last survey
 	settled    core.Settled         // whether a survey has answered, and what runs here beside the views
 	projects   []core.Project
 	actions    []config.Action
@@ -203,7 +203,7 @@ func (m Model) surface() surface {
 	_, room := m.inner()
 	return surface{
 		theme: *m.theme, spun: m.spun(), keys: m.keys, core: m.core, stateRoot: m.stateRoot, configRoot: m.configRoot,
-		views: m.views, local: m.local, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable,
+		views: m.views, report: m.report, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable,
 		actions: m.actions, shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands,
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
 		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,

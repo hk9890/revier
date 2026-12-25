@@ -18,7 +18,6 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
-	"github.com/hk9890/revier/pkg/revier"
 )
 
 // closing is a buffer that says when it was closed.
@@ -38,6 +37,9 @@ type visitor struct {
 	ctx     context.Context
 }
 
+// noVersion is a machine whose check says nothing a visit reads.
+func noVersion(context.Context, string) (string, error) { return "", nil }
+
 func newVisitor(t *testing.T) *visitor {
 	t.Helper()
 	sshConfig := filepath.Join(t.TempDir(), "config")
@@ -55,13 +57,13 @@ func newVisitor(t *testing.T) *visitor {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &core.Core{Ledger: &hosttest.FakeLedger{}, NewRemote: func(host string) revier.Remote { return hosttest.NewRemote(host) }}
+	c := &core.Core{Ledger: &hosttest.FakeLedger{}}
 	v := &visitor{presses: &closing{}}
 	v.m = New(c, projects, t.TempDir(), root, cfg, 0, theme.Default(), "").WithPopup().
 		WithMachines("here", true, func(ctx context.Context, host string) (*exec.Cmd, io.WriteCloser, error) {
 			v.reached, v.ctx = append(v.reached, host), ctx
 			return exec.CommandContext(ctx, "true"), v.presses, nil
-		})
+		}, noVersion)
 	return v
 }
 
@@ -226,7 +228,7 @@ func TestAMachineThatCannotBeReachedSaysSo(t *testing.T) {
 	v := newVisitor(t)
 	v.m = v.m.WithMachines("here", true, func(context.Context, string) (*exec.Cmd, io.WriteCloser, error) {
 		return nil, nil, errors.New("no pipe")
-	})
+	}, noVersion)
 	v.press(keyAltR)
 	if v.press(keyEnter); v.m.err == nil || v.m.visit.is() {
 		t.Errorf("err = %v, visiting %v; want the failure and no visit", v.m.err, v.m.visit.is())

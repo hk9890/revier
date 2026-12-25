@@ -241,7 +241,7 @@ func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 // it is, which is where it was.
 func raiseSelf(c *core.Core, popup bool) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
+		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
 		if popup {
 			_ = c.RaisePopup(ctx)
@@ -375,7 +375,7 @@ func (sc *sessionsScreen) save(sf surface) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), saveWait)
 		defer cancel()
-		report := c.SurveyToSave(ctx, projects)
+		report := c.Survey(ctx, projects)
 		stored, _, gaps, err := app.SaveSession(ctx, c, root, report, name, time.Now())
 		if err != nil {
 			return savedMsg{err: err}
@@ -437,7 +437,7 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 	// ended before the surface reads the state again, so the start dialog does
 	// not come back over the walk.
 	walk := app.StartRestore(app.RestoreRequest{
-		Core: c, Session: s, Projects: projects, SurveyWait: localHostWait,
+		Core: c, Session: s, Projects: projects, SurveyWait: hostWait,
 		Planned: func(plan []core.RestoreStep) { run.plan(restoreRows(plan)) },
 		Progress: func(p core.Progress) {
 			run.take(p)

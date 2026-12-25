@@ -167,7 +167,7 @@ func TestTheCoreOpenStartsHasNoneOfTheTerminalsOwnEnvironment(t *testing.T) {
 			t.Fatal(err)
 		}
 		start := exec.Command(bin, "server", "start")
-		start.Env = append(os.Environ(), "TMUX=/tmp/tmux-1/default,1,0", "KITTY_WINDOW_ID=99", "REVIER_TAG=t9", "REVIER_HC_KEPT=yes")
+		start.Env = append(os.Environ(), "TMUX=/tmp/tmux-1/default,1,0", "KITTY_WINDOW_ID=99", "REVIER_HC_KEPT=yes")
 		for _, name := range proc.AgentSessionVars {
 			start.Env = append(start.Env, name+"=leaked")
 		}
@@ -177,12 +177,12 @@ func TestTheCoreOpenStartsHasNoneOfTheTerminalsOwnEnvironment(t *testing.T) {
 			t.Fatalf("hc server start: %v: %s", err, out)
 		}
 		env := envOf(t, h)
-		for _, kv := range []string{"TMUX=/tmp/tmux-1/default,1,0", "KITTY_WINDOW_ID=99", "REVIER_TAG=t9", "=leaked\n"} {
+		for _, kv := range []string{"TMUX=/tmp/tmux-1/default,1,0", "KITTY_WINDOW_ID=99", "=leaked\n"} {
 			if strings.Contains(env, kv) {
 				t.Errorf("the program's environment carries %s of the terminal the core was started from:\n%s", kv, env)
 			}
 		}
-		for _, name := range []string{"TMUX", "REVIER_TAG", "AI_AGENT"} {
+		for _, name := range []string{"TMUX", "AI_AGENT"} {
 			if !strings.Contains(env, "\n"+name+"=\n") {
 				t.Errorf("the program's environment does not set %s empty:%s", name, env)
 			}

@@ -40,16 +40,15 @@ type Status struct {
 	Every time.Duration
 }
 
-// StatusOf is the pane statuses of a project: each shared one merged with
-// the project's own at the same place, then the project's own at a place no
-// shared one fills. A link takes its own alone: a shared command is written
-// against a checkout here, and a link's checkout is on its host. A project with
-// no path, such as one whose file did not load, takes none either: the command
-// would read whatever directory revier runs in as its checkout. The errors are
-// the merged statuses that still run nothing; each is left out.
+// StatusOf is the pane statuses of a project: each shared one merged with the
+// project's own at the same place, then the project's own at a place no shared
+// one fills. A project with no path, such as one whose file did not load, takes
+// its own alone: a shared command would read whatever directory revier runs in
+// as its checkout. The errors are the merged statuses that still run nothing;
+// each is left out.
 func (p Project) StatusOf(shared []Status) ([]Status, []error) {
 	var merged []Status
-	if p.Remote == nil && p.Path != "" {
+	if p.Path != "" {
 		for _, s := range shared {
 			if s.At.OfProject() {
 				merged = append(merged, s)
@@ -67,11 +66,7 @@ func (p Project) StatusOf(shared []Status) ([]Status, []error) {
 	out := merged[:0]
 	var errs []error
 	for _, s := range merged {
-		switch {
-		case len(s.Run) == 0 && p.Remote != nil:
-			errs = append(errs, fmt.Errorf("status %q: runs nothing; a link takes no status from config.toml, so its table gives run itself", s.At))
-			continue
-		case len(s.Run) == 0:
+		if len(s.Run) == 0 {
 			errs = append(errs, fmt.Errorf("status %q: runs nothing, and config.toml has no status there for it to change", s.At))
 			continue
 		}

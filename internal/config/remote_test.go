@@ -48,7 +48,7 @@ home = true
 			if p.Name != "demo" || p.File == "" || p.Tags["type"] != "work" {
 				t.Errorf("project = %q in %q tagged %v, want it listed as the file says", p.Name, p.File, p.Tags)
 			}
-			if p.Path != "" || p.GitURL != "" || p.Remote != nil || len(p.Targets) != 0 || len(p.Agents) != 0 {
+			if p.Path != "" || p.GitURL != "" || len(p.Targets) != 0 || len(p.Agents) != 0 {
 				t.Errorf("project = %+v, want nothing that acts here", p)
 			}
 		})

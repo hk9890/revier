@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
 )
@@ -147,9 +146,7 @@ func TestALongHostNameLeavesEveryStateWhole(t *testing.T) {
 // A state as wide as the row leaves the name half the room: a row with no
 // name says nothing, and the state's cut is marked.
 func TestAWideStateLeavesTheNameHalfTheRow(t *testing.T) {
-	dev := hosttest.NewRemote(longHost)
-	dev.Revier = "v0.34.0-11-g6ddf300e-dirty"
-	m, _ := machinesWorld(t, "[[machine]]\nhost = \""+longHost+"\"\n", "", map[string]*hosttest.FakeRemote{longHost: dev})
+	m, _ := machinesWorld(t, "[[machine]]\nhost = \""+longHost+"\"\n", "", map[string]versionAnswer{longHost: {version: "v0.34.0-11-g6ddf300e-dirty"}})
 	m = resize(m, 40, 10)
 	m = step(m, "alt+r")
 	if r := machineRows(m); len(r) < 1 || !strings.Contains(r[0], "a-very-long") || !strings.Contains(r[0], "revier v0.3") || !strings.HasSuffix(strings.TrimSpace(r[0]), "…") {

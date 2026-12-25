@@ -93,10 +93,6 @@ projects and configuration
   revier setup uninstall     remove them
   revier version             the installed version
 
-run by revier on the host of a link
-  revier agent exec          become the project's agent in this terminal
-  revier shell exec          become the project's shell in this terminal
-
 flags of most commands
   -p, --project <project>    act on this project instead of the resolved one
   -h, --help                 the usage of the command, or of its family
@@ -109,7 +105,7 @@ const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
                                 another machine, over ssh; the windows it opens
                                 are on this desktop, and its programs go on
                                 there when the connection ends
-  revier list [--json [--conversations] | --agents [--json]]
+  revier list [--json | --agents [--json]]
       [[-t <key>=<value>].. [--filter <expr>] [--default-filter]
       [--match <word>] | <name>..]
                                 what the TUI shows, printed once, or for the
@@ -127,9 +123,7 @@ const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
                                 gives it; --agents
                                 prints one row per agent, with the address
                                 revier agent takes, and with --json the
-                                session, the id of the conversation it holds;
-                                --conversations names the conversation each
-                                agent holds
+                                session, the id of the conversation it holds
   revier summary [--json]       how many agents here are in each state, and the
                                 panel status's answer, for the desktop's top
                                 bar; writes no state file and keeps only the
@@ -260,11 +254,10 @@ const exitComposerBusy = 8
 // only tells the one that waits for it that its terminal is over, or that the
 // person went to the list of machines (meantEnd). `revier list` logs only at
 // Warn and above, so only its failure writes the line, and `revier summary`
-// never writes it (openLog). A process with no "command" line was killed, is still running,
-// ended at a second interrupt, or replaced itself with another program:
-// `revier assist --exec` logs "assist" in its place (becomeAgent), `revier
-// open --attach` logs "attach" (app.attach), and `revier agent exec` and
-// `revier shell exec` write no line in its place (serve).
+// never writes it (openLog). A process with no "command" line was killed, is
+// still running, ended at a second interrupt, or replaced itself with another
+// program: `revier assist --exec` logs "assist" in its place (becomeAgent), and
+// `revier open --attach` logs "attach" (app.attach).
 func main() {
 	start := time.Now()
 	args := os.Args[1:]

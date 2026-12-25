@@ -74,28 +74,9 @@ func TestListMatchTakesNoNames(t *testing.T) {
 	}
 }
 
-// --conversations has effect only on the projects' JSON, so anywhere else it
-// is refused rather than ignored.
-func TestListConversationsNeedsTheProjectsJSON(t *testing.T) {
-	a := listApp(t)
-	for _, args := range [][]string{{"--conversations"}, {"--agents", "--conversations"}, {"--agents", "--json", "--conversations"}} {
-		var out bytes.Buffer
-		a.out = &out
-		err := cmdList(t.Context(), a, args)
-		if err == nil || !strings.HasPrefix(err.Error(), "usage:") || out.Len() != 0 {
-			t.Errorf("list %q: err = %v, printed %q; want a usage error and nothing printed", args, err, out.String())
-		}
-	}
-	a.out = &bytes.Buffer{}
-	if err := cmdList(t.Context(), a, []string{"--json", "--conversations"}); err != nil {
-		t.Errorf("list --json --conversations: %v", err)
-	}
-}
-
 // Names a list does not know cost the names it knows nothing: those are
 // listed, each unknown one has its line on stderr with the project it
-// probably meant, and the exit fails, so a revier on another machine still
-// reports a missing project file.
+// probably meant, and the exit fails.
 func TestListOfKnownAndUnknownNamesListsTheKnown(t *testing.T) {
 	a := listApp(t)
 	a.projects = append(a.projects, core.PrepareProject(revier.Project{Name: "task-manager-ui", Path: "/x/task-manager-ui"}))
@@ -130,17 +111,15 @@ func TestListOfKnownAndUnknownNamesListsTheKnown(t *testing.T) {
 	}
 }
 
-// --agents is one row per agent, with the address `revier agent` takes. A
-// link's agent is addressed by the link's name, not its label, and an agent
-// no target holds has no address, in the table or in the JSON.
+// --agents is one row per agent, with the address `revier agent` takes. An
+// agent no target holds has no address, in the table or in the JSON.
 func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
-	link := revier.Project{Name: "far", Remote: &revier.Link{Host: "buildbox", Project: "far"}}
 	views := []revier.ProjectView{
 		{Project: revier.Project{Name: "demo"}, Running: true, Agents: []revier.AgentView{
 			{Panel: "7", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusWorking, Activity: "tests", Name: "dynatui-94", Session: "abc-123"}},
 			{Panel: "8", Target: "home", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Dir: "/x/demo/wt"}},
 		}},
-		{Project: link, Running: true, Agents: []revier.AgentView{
+		{Project: revier.Project{Name: "far"}, Running: true, Agents: []revier.AgentView{
 			{Panel: "2", Target: "agent", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}},
 			{Panel: "20", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}},
 		}},
@@ -175,7 +154,7 @@ func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	if len(lines) != 5 || !strings.HasPrefix(lines[1], "demo:home:7 ") || !strings.Contains(lines[1], "dynatui-94") || !strings.Contains(lines[2], "/x/demo/wt") ||
-		!strings.HasPrefix(lines[4], "- (far panel 20) ") || strings.Contains(out.String(), "@buildbox") {
+		!strings.HasPrefix(lines[4], "- (far panel 20) ") {
 		t.Errorf("table =\n%s\nwant a header and one row per agent", out.String())
 	}
 }
@@ -235,11 +214,11 @@ func TestTheTargetsColumnMarksWhyEachTargetIsTheWayItIs(t *testing.T) {
 	}
 }
 
-// `revier list <name>` is that project alone, which is how a revier on
-// another machine is asked about the projects there.
+// `revier list <name>` is that project alone.
 func TestListNamedProjectsIsThoseAlone(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("hc")}
-	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{demoProject(t), remoteProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})
+	far := core.PrepareProject(revier.Project{Name: "far", Path: "/x/far"})
+	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{demoProject(t), far}, stateRoot: t.TempDir(), core: c}, &state.State{})
 
 	out := output(t, a, func() error { return cmdList(t.Context(), a, []string{"--json", "far"}) })
 	var views []revier.ProjectView
@@ -248,20 +227,5 @@ func TestListNamedProjectsIsThoseAlone(t *testing.T) {
 	}
 	if len(views) != 1 || views[0].Project.Name != "far" {
 		t.Errorf("views = %+v, want far alone", views)
-	}
-}
-
-// The table says which host a project is on and when the host did not
-// answer, so a glance at `revier list` tells the two apart from a stopped
-// local project.
-func TestListTableShowsTheHostAndAnUnreachableOne(t *testing.T) {
-	remote := hosttest.NewRemote("buildbox")
-	remote.Err = errors.New("buildbox: connection refused")
-	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Remotes: map[string]revier.Remote{"buildbox": remote}}
-	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{remoteProject(t)}, stateRoot: t.TempDir(), core: c}, &state.State{})
-
-	out := output(t, a, func() error { return cmdList(t.Context(), a, nil) })
-	if !strings.Contains(out, "far@buildbox") || !strings.Contains(out, "unreachable") {
-		t.Errorf("table = %q, want the host on the name and the state unreachable", out)
 	}
 }

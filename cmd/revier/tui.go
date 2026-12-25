@@ -15,6 +15,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/hk9890/revier/internal/adapter/relay"
+	"github.com/hk9890/revier/internal/adapter/ssh"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/ledger"
 	"github.com/hk9890/revier/internal/popupswitch"
@@ -52,7 +53,7 @@ func cmdTUI(ctx context.Context, a *app) error {
 	if relayed != nil {
 		return surfaceThere(m, relayed)
 	}
-	m = m.WithMachines(a.cfg.OwnName(), len(a.cfg.MachineHosts()) > 0, reachFrom(popup))
+	m = m.WithMachines(a.cfg.OwnName(), len(a.cfg.MachineHosts()) > 0, reachFrom(popup), versionOn)
 	if popup {
 		m = m.WithPopup().WithPick(pick)
 		// A full shutdown or a restore from the popup runs under a curtain
@@ -74,6 +75,9 @@ func cmdTUI(ctx context.Context, a *app) error {
 	}
 	return runSurface(m, colourOf(os.Getenv)...)
 }
+
+// versionOn asks the revier on host for its version.
+func versionOn(ctx context.Context, host string) (string, error) { return ssh.New(host).Version(ctx) }
 
 // surfaceThere runs the surface for another machine's desktop. It is the popup
 // where its terminal is that desktop's, with neither a socket nor a curtain:

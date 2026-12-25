@@ -121,38 +121,6 @@ func TestATabCloseOfTheLastTabEndsTheWorkspace(t *testing.T) {
 	}
 }
 
-// The close key in the workspace of a link closes the tab's panels here and
-// asks the link's host nothing, so a host that is slow or gone does not hold
-// it.
-func TestATabCloseOfALinkAsksNoHost(t *testing.T) {
-	remote := hosttest.NewRemote("buildbox")
-	rt := hosttest.NewRuntime("rt")
-	ssh := []string{"ssh", "-t", "buildbox"}
-	rt.Add("far", "",
-		revier.Panel{ID: "9", Kind: revier.PanelTool, Command: ssh, Tab: "t1"},
-		revier.Panel{ID: "10", Kind: revier.PanelTool, Command: ssh, Tab: "t1"},
-		revier.Panel{ID: "11", Kind: revier.PanelShell, Title: "zsh", Tab: "t2"})
-	view := hosttest.NewView("kitty")
-	view.Keys = map[revier.PanelID]revier.PanelID{"w9": "9"}
-	c := &core.Core{Runtime: rt, View: view, Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
-	projects := []core.Project{linkProject(t)}
-
-	tc, err := c.TabClosePlan(t.Context(), projects, "w9")
-	if err != nil {
-		t.Fatalf("TabClosePlan: %v", err)
-	}
-	out, err := c.Shutdown(t.Context(), tc.Plan, 0, core.ShutdownOpts{Projects: projects, Force: true, CloseUnread: true})
-	if err != nil {
-		t.Fatalf("Shutdown: %v", err)
-	}
-	if closed, _, _ := out.Counts(); closed != 1 || !slices.Equal(rt.ClosedPanels, []revier.PanelID{"9", "10"}) {
-		t.Errorf("closed %d, panels closed %v; want the tab's two", closed, rt.ClosedPanels)
-	}
-	if len(remote.Asked) != 0 {
-		t.Errorf("host asked for %v, want nothing", remote.Asked)
-	}
-}
-
 // The panel the key was pressed in can end between the plan and the close,
 // as a shell that exits. The rest of its tab still closes, the working agent
 // with it, and the other tab stays.

@@ -142,8 +142,8 @@ func TestAPressOfAnAgentIsAGoAgentEventWithItsConversation(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt, Ledger: l}
 	a := revier.AgentView{Panel: "1", Ref: ref, State: revier.AgentState{Harness: "claude", Session: "abc"}}
 
-	if _, err := c.ActivateAgentWaiting(context.Background(), prepared(t, project()), a); err != nil {
-		t.Fatalf("ActivateAgentWaiting: %v", err)
+	if err := c.GoAgent(context.Background(), "revier", a); err != nil {
+		t.Fatalf("GoAgent: %v", err)
 	}
 
 	want := []revier.Event{{Kind: revier.EventGoAgent, Project: "revier", Agent: "claude", Session: "abc"}}

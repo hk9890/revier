@@ -120,10 +120,10 @@ func (l *FakeLedger) Note(n record.Line) {
 	l.Notes = append(l.Notes, n)
 }
 
-func (l *FakeLedger) Saw(seen ...record.Seen) {
+func (l *FakeLedger) Saw(seen record.Seen) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.Seen = append(l.Seen, seen...)
+	l.Seen = append(l.Seen, seen)
 }
 
 func (l *FakeLedger) Sessions(views []revier.ProjectView) {

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -136,7 +137,9 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 	c := m.core
 	asked.projects, asked.raises = projects, m.raises
 	return m, func() tea.Msg {
-		r := surveyToClose(c, projects, project)
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
+		defer cancel()
+		r := c.Survey(ctx, projects)
 		if whole {
 			asked.windows = c.WindowsLeft(r, project)
 			asked.shared = c.SharedWith(r, project)
@@ -221,11 +224,9 @@ func (m Model) deletable(project revier.ProjectName) bool {
 }
 
 // confirms reports a close to ask about first: alt+q's, a delete, a project,
-// a target that holds an agent, an agent in a turn, or a link whose host did
-// not answer, whose agents the close cannot read: a close with no confirm
-// would leave it open.
+// a target that holds an agent, or an agent in a turn.
 func confirms(msg closePlannedMsg) bool {
-	if msg.agent || msg.drop || msg.row == (core.CloseRow{}) || closesAnyway(msg.plan) {
+	if msg.agent || msg.drop || msg.row == (core.CloseRow{}) || len(core.Busy(msg.plan)) > 0 {
 		return true
 	}
 	if msg.row.Panel != "" {

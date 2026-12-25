@@ -20,7 +20,7 @@ type PanelSpec struct {
 	// Agent names one of the project's named agents, the [[agent]] tables
 	// of its configuration. Loading gives the panel that agent's command,
 	// and its name as the title when the panel has none, so a host reads
-	// Command alone. On a link the name is the host's to resolve.
+	// Command alone.
 	Agent string `toml:"agent" json:"agent,omitempty"`
 
 	// Dir is where this panel starts. No project file sets it: the core fills
@@ -29,30 +29,20 @@ type PanelSpec struct {
 	// for an agent that worked in a worktree of the project rather than in the
 	// project itself, and so does `revier agent new`.
 	Dir string `toml:"-" json:"dir,omitempty"`
-
-	// Link marks a panel the core opens for a link: it runs the ssh that
-	// reaches the link's host. No project file sets it: the core sets it on
-	// every panel of a link's tab, so a host reads it as it reads Dir.
-	Link bool `toml:"-" json:"link,omitempty"`
 }
 
 // PanelVars is vars, the variables a host sets on every panel of a tab, with
-// PanelKindVar added for a panel of kind PanelAgent and PanelLinkVar for a
-// panel of a link: the vars a host sets on this panel.
+// PanelKindVar added for a panel of kind PanelAgent: the vars a host sets on
+// this panel.
 func (s PanelSpec) PanelVars(vars map[string]string) map[string]string {
-	if s.Kind != PanelAgent && !s.Link {
+	if s.Kind != PanelAgent {
 		return vars
 	}
-	out := make(map[string]string, len(vars)+2)
+	out := make(map[string]string, len(vars)+1)
 	for k, v := range vars {
 		out[k] = v
 	}
-	if s.Kind == PanelAgent {
-		out[PanelKindVar] = string(PanelAgent)
-	}
-	if s.Link {
-		out[PanelLinkVar] = "1"
-	}
+	out[PanelKindVar] = string(PanelAgent)
 	return out
 }
 
@@ -187,10 +177,7 @@ func Leading(records []ProgramStatus, keep func(ProgramStatus) bool) (ProgramSta
 // PanelAgentVar is the panel variable that names the named agent an agent tab
 // runs. Every panel the tab opened with carries it, as OpenTab sets a tab's
 // vars on each; a tab holds one agent, so the tab's mark is its agent's. A
-// split added later carries none. The default
-// agent's tab carries none. A host that reports a panel
-// it did not open, such as one served to a link, sets it from the name the
-// panel's process was started with.
+// split added later carries none. The default agent's tab carries none.
 const PanelAgentVar = "revier_agent"
 
 // PanelKindVar is the panel variable a runtime sets to PanelAgent on each
@@ -200,13 +187,6 @@ const PanelAgentVar = "revier_agent"
 // project file declared, not what runs: a program that is no shell in such a
 // panel is an agent (decisions/0228).
 const PanelKindVar = "revier_kind"
-
-// PanelLinkVar is the panel variable a runtime sets on each panel the core
-// opened for a link (PanelSpec.Link). The panel runs the ssh to an agent on
-// the link's host, which that host reports, so the core claims no agent in it
-// whatever project the panel is in now: a tab the user moved into another
-// project's window would otherwise make the ssh an idle agent of that project.
-const PanelLinkVar = "revier_link"
 
 // AttachedVar is the variable a view's window carries once the attach that
 // draws its panel has ended: "0" while none runs, else when the attach that
@@ -291,17 +271,14 @@ type AgentState struct {
 	//
 	// A probe reports the directory as the harness names it. A project's
 	// view keeps it only when it is not the project's own directory, which
-	// the core decides on the machine that read the agent, where both are
-	// paths of one file system.
+	// the core decides.
 	Dir string `json:"dir,omitempty"`
 
 	// Session is the conversation the agent holds, empty when the harness
 	// does not say or the probe would pay a process to learn it: a survey
 	// reads it every refresh. It is what the event file records an agent by
-	// (decisions/0112). A save on this machine asks Resumable instead,
-	// which answers for that moment. A save on another machine records it,
-	// with Dir, as the survey that answered the save read them, and asks
-	// Resumable about an agent whose read named no Session or no Dir.
+	// (decisions/0112). A save asks Resumable instead, which answers for that
+	// moment.
 	Session SessionID `json:"session,omitempty"`
 
 	// Name is what the harness calls the agent, empty when it names none:
@@ -352,13 +329,6 @@ var statusNames = map[Status]string{
 	StatusBlocked: "blocked",
 }
 
-// formerNames are the words revier wrote before it took the protocol's. A
-// revier on a linked host that is older than this one still sends them.
-var formerNames = map[string]Status{
-	"attention": StatusBlocked,
-	"running":   StatusWorking,
-}
-
 func (s Status) String() string {
 	if n, ok := statusNames[s]; ok {
 		return n
@@ -372,8 +342,7 @@ func (s Status) WaitsForYou() bool {
 	return s == StatusBlocked || s == StatusError || s == StatusDone
 }
 
-// MarshalJSON writes the status as its name. The survey a linked host sends
-// carries these names, so the wire form is part of that contract.
+// MarshalJSON writes the status as its name.
 func (s Status) MarshalJSON() ([]byte, error) { return json.Marshal(s.String()) }
 
 func (s *Status) UnmarshalJSON(b []byte) error {
@@ -389,16 +358,12 @@ func (s *Status) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ParseStatus reads a status from its name, the word String writes, or from
-// a word revier wrote before: attention is blocked, running is working.
+// ParseStatus reads a status from its name, the word String writes.
 func ParseStatus(name string) (Status, error) {
 	for v, n := range statusNames {
 		if n == name {
 			return v, nil
 		}
-	}
-	if v, ok := formerNames[name]; ok {
-		return v, nil
 	}
 	return StatusUnknown, fmt.Errorf("unknown agent status %q", name)
 }
@@ -416,17 +381,8 @@ type SessionID string
 // worktrees, and resumed anywhere else it carries on in the wrong checkout.
 // Either is empty when the harness does not say.
 type Conversation struct {
-	ID  SessionID `json:"id,omitempty"`
-	Dir string    `json:"dir,omitempty"`
-}
-
-// Titled is an optional capability of an AgentProbe, detected by type
-// assertion. Activity is the activity line a harness writes into its panel's
-// title, read from the title alone: what a survey shows for an agent whose
-// process is on another machine, where the title crosses the ssh and nothing
-// else does. A probe without it shows no activity there.
-type Titled interface {
-	Activity(title string) string
+	ID  SessionID
+	Dir string
 }
 
 // Detailed is an optional capability of an AgentProbe, detected by type
@@ -538,11 +494,11 @@ type Resumable interface {
 // Holder is an optional capability of a Resumable probe, detected by type
 // assertion. A harness that files a conversation late, or prunes old ones,
 // refuses a resume of one it does not keep and ends at once; a restore asks a
-// Holder first and starts that agent empty instead. A save that asks the
-// probes on this machine asks it too, and marks a conversation it does not
-// keep, as one never prompted, so a restore that still finds it not kept does
-// not say it is gone. What a surface last saw asks no probe and marks none.
-// A Resumable probe that is no Holder has every conversation resumed.
+// Holder first and starts that agent empty instead. A save that asks the probes
+// asks it too, and marks a conversation it does not keep, as one never
+// prompted, so a restore that still finds it not kept does not say it is gone.
+// What a surface last saw asks no probe and marks none. A Resumable probe that
+// is no Holder has every conversation resumed.
 type Holder interface {
 	// Holds reports whether the harness still keeps the conversation, the
 	// agent having worked in dir, so a resume of it opens it.

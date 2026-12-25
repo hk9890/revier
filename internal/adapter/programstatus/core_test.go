@@ -47,7 +47,7 @@ func panel(kind revier.PanelKind, program string, records ...revier.ProgramStatu
 // newCore is the core as the wiring builds it: the Claude probe first, then
 // the probe of declared agent panels, and the status probe beside them.
 func newCore(rt revier.Runtime, view revier.View) *core.Core {
-	return &core.Core{Runtime: rt, View: view, Probes: []revier.AgentProbe{claude(), programstatus.Declared()}, StatusProbe: programstatus.New()}
+	return &core.Core{Runtime: rt, View: view, Probes: []revier.AgentProbe{claude(), programstatus.Declared()}, StatusProbe: programstatus.New(), Poll: time.Millisecond}
 }
 
 // coreOver is newCore over a runtime that holds the one panel.
@@ -317,7 +317,7 @@ func TestAWaitReadsASeenRecordAsAtRest(t *testing.T) {
 	view.Kept = []revier.KeptRecords{{Ref: ref, Panel: "1"}}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	got, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle, revier.StatusDone}, time.Millisecond)
+	got, err := c.Wait(ctx, a, []revier.Status{revier.StatusIdle, revier.StatusDone})
 	if err != nil || got.Status != revier.StatusIdle {
 		t.Errorf("wait = %+v, %v; want idle", got, err)
 	}

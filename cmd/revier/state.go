@@ -28,13 +28,14 @@ usage:
   --json     the same as one JSON document
 
 It reads the state record of this machine, $STATE/record, and asks no host.
-It prints the current project, the project count, then for this machine and
-each linked host the hosts, the targets, the instances and the agents. Then
-it prints what revier did after the last survey of this machine, which no
+It prints the current project, the project count, then the hosts, the
+targets, the instances and the agents of this machine. Release 0.44 and older
+recorded linked hosts too, and what they recorded prints after it. Then it
+prints what revier did after the last survey of this machine, which no
 survey has seen yet.
 
-What a host held while it did not list, or while a linked host did not
-answer, is printed as last seen and marked unknown: it is not known to be
+What a host held while it did not list is printed as last seen and marked
+unknown: it is not known to be
 gone. A machine with no survey line for six minutes is stale, since no
 surface was there to see it: what it printed last is marked so. A moment
 before the first record line is unknown.

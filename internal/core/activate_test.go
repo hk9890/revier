@@ -8,7 +8,6 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
-	"github.com/hk9890/revier/pkg/revier"
 )
 
 // A press while the target's launch is still coming up does nothing - also
@@ -58,24 +57,5 @@ func TestActivateWaitingLaunchesWhenNothingIsPending(t *testing.T) {
 	}
 	if !res.Launched || len(wm.Opened) != 1 {
 		t.Errorf("result = %+v, opened %d; want one launch", res, len(wm.Opened))
-	}
-}
-
-// A link's workspace still coming up is not launched again by a press on one
-// of its agents.
-func TestActivateAgentWaitingWaitsForAPaneOntoTheHostStillComingUp(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
-	remote := hosttest.NewRemote("buildbox")
-	c := &core.Core{Runtime: rt, View: rt, Remotes: map[string]revier.Remote{"buildbox": remote}, Ledger: pendingLaunch("demo", "home")}
-
-	res, err := c.ActivateAgentWaiting(context.Background(), prepared(t, remoteProject("demo")), revier.AgentView{Panel: "1"})
-	if err != nil {
-		t.Fatalf("ActivateAgentWaiting: %v", err)
-	}
-	if !res.ComingUp || res.Target != "home" {
-		t.Errorf("result = %+v, want home coming up", res)
-	}
-	if len(rt.Opened) != 0 {
-		t.Errorf("opened %d, want none", len(rt.Opened))
 	}
 }
