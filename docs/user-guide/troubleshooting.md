@@ -94,12 +94,6 @@ new one:
 ssh -O exit -o ControlPath="$XDG_RUNTIME_DIR/revier/ssh-%C" <machine>
 ```
 
-## A project says that links are gone
-
-Its file has a `[remote]` table, which made it a link to a project on another
-machine. revier no longer reads such a file. Delete it, with alt+d on its row or
-by hand, and [work on that machine](machines.md) instead.
-
 ## The top-bar button does not show, or shows ?
 
 ```

@@ -77,10 +77,9 @@ there are, or a tag too long for the line ends in …: click it to show every
 tag whole, with the description [`tags.md`](configuration.md#tagsmd) gives
 it, and click it again to close it.
 
-When a file does not load or a host does not answer, the pane gives the
-reason. In a terminal too narrow for the pane, the project's second line says
-that the file does not load; press Enter on it, then alt+l, to read the
-reason on the logs screen.
+When a file does not load, the pane gives the reason. In a terminal too narrow
+for the pane, the project's second line says that the file does not load; press
+Enter on it, then alt+l, to read the reason on the logs screen.
 
 When the project directory is missing and the project has a `git_url`, Enter
 clones it. To cancel the clone, press del on the project's row. git cannot ask
