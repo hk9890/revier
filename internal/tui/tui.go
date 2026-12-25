@@ -735,10 +735,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.keepsRedial() {
 			return m, tea.Batch(m.goTo(m.redial), m.awaitSwitch())
 		}
+		// The press found the popup focused, so a focus not reported yet is on
+		// its way. The raise it stands for comes first: after the switch, it
+		// would put the project list back.
+		var raise tea.Cmd
+		if m.sched.hidden || m.sched.blurred {
+			var raised tea.Model
+			raised, raise = m.Update(tea.FocusMsg{})
+			m = raised.(Model)
+		}
 		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Mod: tea.ModAlt})
 		switched := next.(Model)
 		switched.raisedAt = switched.errands
-		return switched, tea.Batch(cmd, m.awaitSwitch())
+		return switched, tea.Batch(raise, cmd, m.awaitSwitch())
 	}
 	// A press of the user's drops a pick still waiting: the cursor is theirs.
 	switch msg.(type) {
