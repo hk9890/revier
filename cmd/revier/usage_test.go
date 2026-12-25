@@ -22,6 +22,7 @@ import (
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/internal/tui"
 )
 
 // `revier help` names every command the dispatch accepts, and a family's own
@@ -331,6 +332,36 @@ func TestADoctorThatFoundProblemsIsLoggedAsItsOutcome(t *testing.T) {
 	}
 	if _, ok := line["err"]; ok {
 		t.Errorf("logged %s, want no err", b.String())
+	}
+}
+
+// A command between two machines ends with a status of its own when its
+// terminal is over or the person went to the list of machines. That is no
+// failure in the log. Any other status is one, and so is the same number from
+// a command that `revier --on` ran.
+func TestACommandBetweenMachinesThatEndedAsMeantIsNoFailureInTheLog(t *testing.T) {
+	for _, c := range []struct {
+		cmd    string
+		status farEnd
+		level  string
+	}{
+		{terminalCmd, terminalEnded, "INFO"},
+		{thereCmd, tui.LeftForMachines, "INFO"},
+		{visitCmd, tui.LeftForMachines, "INFO"},
+		{visitCmd, 1, "ERROR"},
+		{onFlag, terminalEnded, "ERROR"},
+	} {
+		b := testenv.CaptureLog(t)
+		status, _ := outcome(c.status)
+		logCommand(time.Now(), []string{c.cmd}, c.status, status)
+
+		var line map[string]any
+		if err := json.Unmarshal(b.Bytes(), &line); err != nil {
+			t.Fatalf("%v: %s", err, b.String())
+		}
+		if _, failed := line["err"]; line["level"] != c.level || failed != (c.level == "ERROR") || line["exit"] != float64(c.status) {
+			t.Errorf("%s with status %d logged %s, want %s with that exit, and err only at ERROR", c.cmd, c.status, b.String(), c.level)
+		}
 	}
 }
 

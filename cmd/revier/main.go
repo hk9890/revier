@@ -265,9 +265,11 @@ const exitComposerBusy = 8
 // failed. A surface that a signal ended, as a closed terminal does, adds signal
 // (hangup or terminated) and exits 128 plus its number; a doctor that found
 // problems adds problems, the count of files with problems, and exits 1. Both
-// are at Info (logCommand). `revier list` logs only at Warn and above, so
-// only its failure writes the line, and `revier summary` never writes it
-// (openLog). A process with no "command" line was killed, is still running,
+// are at Info (logCommand). So is a command between two machines whose status
+// only tells the one that waits for it that its terminal is over, or that the
+// person went to the list of machines (meantEnd). `revier list` logs only at
+// Warn and above, so only its failure writes the line, and `revier summary`
+// never writes it (openLog). A process with no "command" line was killed, is still running,
 // ended at a second interrupt, or replaced itself with another program:
 // `revier assist --exec` logs "assist" in its place (becomeAgent), `revier
 // open --attach` logs "attach" (app.attach), and `revier agent exec` and
@@ -294,20 +296,33 @@ func main() {
 
 // logCommand records a command that ended with err and status. A run that
 // ended as it should is no failure, whatever its status: a surface a signal
-// closed, and a doctor that found problems, which is its report. Nor is a key
+// closed, a doctor that found problems, which is its report, and a command that
+// told the one that waits for it, with its status, how it ended. Nor is a key
 // that failed on another machine and said so over its window: its "elsewhere"
 // line has the error.
 func logCommand(start time.Time, args []string, err error, status int) {
 	attrs := []any{"args", args, "exit", status}
 	var ended signalEnd
 	var found problemsFound
+	var far farEnd
 	switch {
+	case errors.As(err, &far) && len(args) > 0 && far == meantEnd[args[0]]:
+		err = nil
 	case errors.As(err, &ended):
 		err, attrs = nil, append(attrs, "signal", ended.sig.String())
 	case errors.As(err, &found):
 		err, attrs = nil, append(attrs, "problems", found.files)
 	}
 	logging.Op("command", start, err, attrs...)
+}
+
+// meantEnd is the status other than 0 that each command between two machines
+// ends with when nothing failed. `revier --on` has none: its status is the
+// command's own.
+var meantEnd = map[string]farEnd{
+	terminalCmd: terminalEnded,
+	thereCmd:    tui.LeftForMachines,
+	visitCmd:    tui.LeftForMachines,
 }
 
 // openLog starts the day's log for this process. A log that cannot be opened
