@@ -71,8 +71,3 @@ func TestWithLedgerKeepsEveryOtherField(t *testing.T) {
 	c := configured(t)
 	assertKeeps(t, c, c.WithLedger(&hosttest.FakeLedger{}), "Ledger")
 }
-
-func TestWithRuntimeKeepsEveryOtherField(t *testing.T) {
-	c := configured(t)
-	assertKeeps(t, c, c.WithRuntime(hosttest.NewRuntime("other"), hosttest.NewRuntime("other")), "Runtime", "View")
-}

@@ -450,8 +450,7 @@ func TestACommandThatEndsLeavesItsTerminalFinished(t *testing.T) {
 	}
 }
 
-// A shell that exits leaves no record: hc removes it at the exit, as the
-// kitty runtime holds no shell, and a read of it is a panel that is gone.
+// A shell that exits leaves no record: hc removes it at the exit, and a read of it is a panel that is gone.
 func TestAShellThatExitsLeavesNoRecord(t *testing.T) {
 	h, c := world(t), ctx(t)
 	ref, err := h.Open(c, revier.Realization{Name: "shell", Panels: []revier.PanelSpec{{Kind: revier.PanelShell}}})

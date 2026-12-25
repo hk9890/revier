@@ -571,27 +571,21 @@ func TestACancelThatEndsTheWaitWithdrawsTheRecord(t *testing.T) {
 	}
 }
 
-// closelessRuntime is a runtime that cannot close an instance.
-type closelessRuntime struct{ revier.Runtime }
-
 // A step no host can close does not skip the check on a cancel: a second copy
-// still takes the full shutdown off the record. The runtime loses its close
-// after the first step, as a core whose runtime changed since the plan does.
+// still takes the full shutdown off the record.
 func TestACancelWithAStepNoHostClosesStillChecksForASecondCopy(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:demo", "kitty")
 	rt.Add("session:demo", "kitty")
-	rt.Add("notes:demo", "kitty")
 	c := &core.Core{Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}}
 	projects := []core.Project{core.PrepareProject(revier.Project{Name: "demo", Path: "/src/demo", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "session:demo", Match: revier.Match{Title: "^session:demo$"}}},
-		{Name: "notes", Runtime: &revier.Realization{Name: "notes:demo", Match: revier.Match{Title: "^notes:demo$"}}},
 	}})}
-	plan := c.ShutdownPlan(surveyed(t, c, projects), "", core.ShutdownAll)
+	plan := append(c.ShutdownPlan(surveyed(t, c, projects), "", core.ShutdownAll),
+		core.CloseStep{Project: "demo", Target: "editor", Ref: revier.TargetRef{Host: "wm", ID: "9"}})
 	if len(plan) != 2 {
-		t.Fatalf("plan = %+v, want two steps", plan)
+		t.Fatalf("plan = %+v, want the workspace and the step no host closes", plan)
 	}
-	rt.OnClose = func(revier.TargetRef) { c.Runtime = closelessRuntime{rt} }
 	req := fullShutdown(c, t.TempDir(), plan, projects)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

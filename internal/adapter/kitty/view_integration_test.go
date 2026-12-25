@@ -1,10 +1,10 @@
 //go:build integration
 
-// Layer L3: the kitty view over hc against a `kitten @ ls` of the workspace
+// Layer L3: the kitty view against a `kitten @ ls` of the workspace
 // kitty that shows an hc instance, and a recording runner. The listing is
-// built from the recorded kitty 0.48 one in ls.json, with the windows that
-// attach hc terminals and the vars the view gives them: a real view opens
-// windows on a desktop, which no test may reach.
+// built from a recorded kitty 0.48 one, with the windows that attach hc
+// terminals and the vars the view gives them: a real view opens windows on a
+// desktop, which no test may reach.
 package kitty_test
 
 import (
@@ -39,19 +39,16 @@ func viewOn(t *testing.T, file string) (*kitty.View, *recorder) {
 	}
 	v := &kitty.View{Runtime: attaching{}}
 	k := v.Kitty()
-	*k = *newHost()
+	*k = *newRemote()
 	rec := &recorder{}
 	var mu sync.Mutex
 	next := 10
-	k.SetSockets(func() []string { return []string{"unix:/run/user/1000/kitty-4000", workspace} })
+	k.SetSockets(func() []string { return []string{workspace} })
 	k.SetOwnSocket(func() string { return workspace })
-	k.SetRunner(func(_ context.Context, socket, _ string, args ...string) ([]byte, error) {
+	k.SetRunner(func(_ context.Context, socket string, args ...string) ([]byte, error) {
 		rec.add(socket, args)
 		switch args[0] {
 		case "ls":
-			if socket != workspace {
-				return []byte("[]"), nil
-			}
 			return raw, nil
 		case "launch":
 			mu.Lock()
@@ -99,9 +96,6 @@ func launches(rec *recorder) [][]string {
 	var out [][]string
 	for _, c := range rec.all() {
 		if c.args[0] == "launch" {
-			if c.socket != workspace {
-				return append(out, []string{"on another kitty: " + c.socket})
-			}
 			out = append(out, c.args[1:])
 		}
 	}
@@ -192,6 +186,30 @@ func TestTheViewNamesTheInstanceOfTheWindowFocusedLast(t *testing.T) {
 	}
 }
 
+// Two workspace kitties that each mark a window leave no order between them,
+// so none is reported. One that does not answer may hold the mark, and fails
+// the search.
+func TestTheInstanceFocusedLastNeedsTheOneMark(t *testing.T) {
+	const second = "unix:/run/user/1000/revier-kitty-7000"
+	raw := strings.Replace(recorded(t), "\n    \"is_focused\": true,", "\n    \"is_focused\": false,\n    \"last_focused\": true,", 1)
+	v, _ := viewOn(t, "testdata/ls-hc-view.json")
+	v.Kitty().SetSockets(func() []string { return []string{workspace, second} })
+	answers := true
+	v.Kitty().SetRunner(func(_ context.Context, socket string, _ ...string) ([]byte, error) {
+		if socket == second && !answers {
+			return nil, os.ErrNotExist
+		}
+		return []byte(raw), nil
+	})
+	if ref, err := v.LastFocusedInstance(t.Context()); err != nil || !ref.IsZero() {
+		t.Errorf("LastFocusedInstance over two marks = %+v, %v; want none", ref, err)
+	}
+	answers = false
+	if ref, err := v.LastFocusedInstance(t.Context()); err == nil {
+		t.Errorf("LastFocusedInstance with a workspace kitty that does not answer = %+v; want an error", ref)
+	}
+}
+
 // leftOver is the fixture with every window that attached a terminal gone and
 // the tab of kitty's own keeping the OS window open.
 func leftOver(raw string) string {
@@ -249,8 +267,7 @@ func awayOn(t *testing.T, edit func(string) string) (*kitty.Away, *recorder, rev
 	return kitty.AwayOver(v), rec, ref
 }
 
-// The windows of another machine are found by their vars, whatever runtime this
-// machine uses, and a key's window names its panel there.
+// The windows of another machine are found by their vars, and a key's window names its panel there.
 func TestAwayFindsTheWindowsOfAnotherMachine(t *testing.T) {
 	away, _, ref := awayOn(t, func(raw string) string { return raw })
 	if got, panel, err := away.AwayPanel(t.Context(), "2"); err != nil || got.ID != ref.ID || panel != "t1" {
@@ -508,8 +525,8 @@ func TestFindPanelMapsAKittyWindowToTheTerminalItAttaches(t *testing.T) {
 }
 
 // A tab outside a workspace is kitty's own, beside the key's window, in the
-// kitty the key was pressed in: a shell unheld, an agent held as the kitty
-// runtime holds a panel's command. With no directory asked for, it starts in
+// kitty the key was pressed in: a shell unheld, an agent held once it
+// ends. With no directory asked for, it starts in
 // the key's window's, which kitty alone lists.
 func TestOpenBesideIsAKittyTabBesideTheKeysWindow(t *testing.T) {
 	dir := t.TempDir()
@@ -595,7 +612,7 @@ func restOn(t *testing.T, listings ...string) (*kitty.View, *[]string) {
 	t.Helper()
 	v, _ := viewOn(t, "testdata/ls-hc-view.json")
 	ran, lists := &[]string{}, 0
-	v.Kitty().SetRunner(func(_ context.Context, _, _ string, args ...string) ([]byte, error) {
+	v.Kitty().SetRunner(func(_ context.Context, _ string, args ...string) ([]byte, error) {
 		if args[0] != "ls" {
 			*ran = append(*ran, strings.Join(args, " "))
 			return nil, nil
@@ -686,12 +703,9 @@ func TestShowKeepsATabWhoseFirstWindowActionFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := 10
-	v.Kitty().SetRunner(func(_ context.Context, socket, _ string, args ...string) ([]byte, error) {
+	v.Kitty().SetRunner(func(_ context.Context, _ string, args ...string) ([]byte, error) {
 		switch args[0] {
 		case "ls":
-			if socket != workspace {
-				return []byte("[]"), nil
-			}
 			return raw, nil
 		case "launch":
 			next++

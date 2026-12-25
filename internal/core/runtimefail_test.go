@@ -82,7 +82,7 @@ func TestSendKeysThatStopPartWaySayHowManyArrived(t *testing.T) {
 // next press does not open another. The workspace lists no tab here, so the
 // focus that fails is the tab's and not the one of the workspace's own tabs.
 func TestATabThatCannotBeFocusedInTheWorkspaceItOpenedReportsTheWorkspace(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.FocusPanelErr = errRuntimeGone
 	c := &core.Core{Runtime: rt, View: rt}
 	proj := tabProject()
@@ -443,12 +443,12 @@ func TestATabThatLosesItsFirstPanelAtItsFocusLandsOnTheRest(t *testing.T) {
 // A terminal key's plain tab is one shell panel: when the runtime's shell
 // exits before the focus, the error says the shell exited, not the focus.
 func TestAPlainTabWhoseShellEndedBeforeItsFocusSaysItExited(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
-	rt.Add("a kitty window of no project", "", revier.Panel{ID: "9"})
+	rt := hosttest.NewRuntime("hc")
+	rt.Add("a terminal of no project", "", revier.Panel{ID: "9"})
 	c := &core.Core{Runtime: endingTab{rt}, View: endingTab{rt}}
 
 	_, err := c.PlaceTab(context.Background(), nil, core.TabRequest{Kind: revier.PanelShell, Panel: "9", Outside: core.OutsideKey{Outside: core.OutsideTab}})
-	want := `kitty: plain tab: the shell panel's shell exited as soon as it started`
+	want := `hc: plain tab: the shell panel's shell exited as soon as it started`
 	if err == nil || err.Error() != want {
 		t.Fatalf("PlaceTab = %v, want %q", err, want)
 	}
@@ -458,8 +458,8 @@ func TestAPlainTabWhoseShellEndedBeforeItsFocusSaysItExited(t *testing.T) {
 // fallback opens the one tab. The error is the focus failure, and the shell is
 // not called exited.
 func TestAPlainTabWhoseFocusFailsWhileItsShellRunsIsEnded(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
-	rt.Add("a kitty window of no project", "", revier.Panel{ID: "9"})
+	rt := hosttest.NewRuntime("hc")
+	rt.Add("a terminal of no project", "", revier.Panel{ID: "9"})
 	rt.FocusPanelErr = errRuntimeGone
 	c := &core.Core{Runtime: rt, View: rt}
 
@@ -492,7 +492,7 @@ func TestATabWhoseFirstCommandEndedBesideAnotherReportsTheFocus(t *testing.T) {
 // An agent whose tab cannot be made current is not raised: the OS window would
 // come up showing another tab.
 func TestAnAgentWhoseTabCannotBeFocusedIsNotRaised(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	workspace := rt.Add("session:revier", "kitty", shellPanel("1"), agentPanel("2", "idle"))
 	wm := hosttest.New("wm")

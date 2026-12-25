@@ -75,7 +75,7 @@ func TestADetachedLaunchKeepsAWindowItCouldNotRaise(t *testing.T) {
 // A workspace opened for a tab and not focused still exists. Its ref comes
 // back with the error, as Go's does.
 func TestATabKeepsTheWorkspaceItOpenedAndCouldNotFocus(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	rt.FocusErr = errors.New("no such window")
 	c := &core.Core{Runtime: rt, View: rt}

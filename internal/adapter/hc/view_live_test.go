@@ -155,9 +155,8 @@ func TestAClosedViewEndsNoTerminalAndComesBackOverThem(t *testing.T) {
 }
 
 // The close key in a window of the view ends every terminal of its tab on
-// hc, as kitty's own close of a tab ends its programs under the kitty
-// runtime, and leaves the other tabs running. The close of the last tab
-// ends the workspace.
+// hc, and leaves the other tabs running. The close of the last tab ends the
+// workspace.
 func TestATabCloseEndsTheTerminalsOfItsTab(t *testing.T) {
 	h, c := world(t), ctx(t)
 	view := hosttest.NewView("kitty")

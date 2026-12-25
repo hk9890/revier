@@ -316,7 +316,7 @@ func TestALaunchWhoseShowFailsIsPlacedOnce(t *testing.T) {
 func TestALaunchWhoseTabFailsIsPlaced(t *testing.T) {
 	proj := viewedProject()
 	proj.Targets[0].Runtime.Place = strings.Join(placeAt, " ")
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	rt.OpenTabErr = errors.New("no room")
 	wm := &countingPlacer{Fake: hosttest.New("wm")}

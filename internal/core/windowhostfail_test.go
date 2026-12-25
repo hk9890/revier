@@ -69,7 +69,7 @@ func TestNewAgentNamesTheWindowHostThatDidNotAnswer(t *testing.T) {
 }
 
 func TestGoingToAnAgentNamesTheWindowHostThatDidNotAnswer(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	ref := rt.Add("session:revier", "kitty", agent("2", "abc-123", ""))
 	wm := hosttest.New("wm")

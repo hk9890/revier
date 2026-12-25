@@ -301,8 +301,7 @@ func TestSurveyReportsABlockedAgent(t *testing.T) {
 }
 
 // A shell in the foreground is not an agent, even where a probe still
-// recognises the panel: the marker a harness sets outlives it in a --hold
-// window, and the dashboard would report the gone agent's last state - here,
+// recognises the panel: the marker a harness sets outlives it, and the dashboard would report the gone agent's last state - here,
 // that it wants the human - for as long as the window stays open. `revier
 // agent` refuses the same panel.
 func TestSurveySkipsAShellLeftWhereAnAgentWas(t *testing.T) {
@@ -423,7 +422,7 @@ func TestGoRaisesTheOSWindowOfARuntimeTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Go: %v", err)
 	}
-	if res.Ref.Host != "kitty" {
+	if res.Ref.Host != "hc" {
 		t.Fatalf("landed on %s, want the runtime target", res.Ref.Host)
 	}
 	if len(rt.Focuses) != 1 {
@@ -492,48 +491,6 @@ func TestNoBridgeWithoutOSWindows(t *testing.T) {
 	}
 	if len(wm.Focuses) != 0 {
 		t.Errorf("window focuses = %v, want none", wm.Focuses)
-	}
-}
-
-// Same title, different process: not the same window. The pid filter is what
-// keeps a stray window with a matching title from being raised, and with no
-// window of its own to raise the press is refused rather than half done.
-func TestBridgeRejectsAPIDMismatch(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
-	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
-	wm := hosttest.New("wm")
-	rt.Add("diff:revier", "kitty") // pid 1001
-	rt.Add("session:revier", "kitty")
-	other := wm.AddInstance(revier.Instance{Title: "diff:revier", Class: "kitty", PID: 9999})
-	wm.SetFocus(other)
-	c := &core.Core{Runtime: rt, View: rt, Window: wm}
-
-	_, err := press(context.Background(), c, prepared(t, osWindowProject()), "diff")
-	if !errors.Is(err, core.ErrUnraisable) {
-		t.Fatalf("err = %v, want ErrUnraisable: the only window of that title belongs to another process", err)
-	}
-	if len(wm.Focuses) != 0 || len(rt.Focuses) != 0 {
-		t.Errorf("focuses = %v %v, want none: nothing moves when the window cannot be raised", wm.Focuses, rt.Focuses)
-	}
-}
-
-// Two unnamed windows in one process cannot be told apart, so neither is
-// raised. Focusing inside the terminal anyway is what made GNOME show "is
-// ready" in place of the window.
-func TestAnUnidentifiedOSWindowIsNotFocusedInsideTheTerminal(t *testing.T) {
-	rt := unnamedRuntime(t, 4242)
-	wm := hosttest.New("wm")
-	for _, title := range []string{"session:revier", "session:setup"} {
-		wm.AddInstance(revier.Instance{Title: title, Class: "kitty", PID: 4242})
-	}
-	c := &core.Core{Runtime: rt, View: rt, Window: wm, Ledger: bindings("revier", core.Bindings{"home": {Host: "rt", ID: "1"}})}
-
-	_, err := press(context.Background(), c, prepared(t, project()), "home")
-	if !errors.Is(err, core.ErrUnraisable) {
-		t.Fatalf("err = %v, want ErrUnraisable", err)
-	}
-	if len(rt.Focuses) != 0 || len(wm.Focuses) != 0 {
-		t.Errorf("focuses = %v %v, want none", rt.Focuses, wm.Focuses)
 	}
 }
 
@@ -918,174 +875,6 @@ func TestSurveyReportsWhetherTheProjectPathExists(t *testing.T) {
 	}
 }
 
-// unnamedRuntime is a runtime that owns OS windows, as kitty does, with one
-// instance that has no identity of its own - the state a window kitty opened
-// from a session file is in.
-func unnamedRuntime(t *testing.T, pid int) *hosttest.FakeRuntime {
-	t.Helper()
-	rt := hosttest.NewRuntime("rt")
-	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
-	rt.AddInstance(revier.Instance{
-		PID:    pid,
-		Panels: []revier.Panel{{ID: "1", Kind: revier.PanelTool, Title: "claude"}},
-	})
-	return rt
-}
-
-// A window kitty opened from a session file has kitty's default name, so the
-// runtime reports no title and no rule can match it. The window manager sees
-// the title. The core pairs them by process, and the project reads as running.
-func TestAnUnnamedRuntimeWindowTakesTheWindowManagersTitle(t *testing.T) {
-	rt := unnamedRuntime(t, 4242)
-	wm := hosttest.New("wm")
-	wm.AddInstance(revier.Instance{
-		Title: "session:revier", Class: "kitty", PID: 4242,
-	})
-	c := &core.Core{Runtime: rt, View: rt, Window: wm, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
-		Harness: "claude", Marker: "claude",
-		State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle},
-	}}}
-
-	report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
-	v := report.Views[0]
-	if !v.Running {
-		t.Fatal("project should be running: its window is open, under a name only the window manager sees")
-	}
-	if len(v.Agents) != 1 {
-		t.Errorf("agents = %+v, want the one the runtime reports: identity must not cost the panels", v.Agents)
-	}
-}
-
-// The point of finding it is that the next press raises it. A second window
-// beside the one already open is the failure this fixes.
-func TestGoRaisesAnUnnamedWindowInsteadOfOpeningASecond(t *testing.T) {
-	rt := unnamedRuntime(t, 4242)
-	wm := hosttest.New("wm")
-	wm.AddInstance(revier.Instance{
-		Title: "session:revier", Class: "kitty", PID: 4242,
-	})
-	c := &core.Core{Runtime: rt, View: rt, Window: wm}
-
-	if _, err := press(context.Background(), c, prepared(t, project()), "home"); err != nil {
-		t.Fatalf("Go: %v", err)
-	}
-	if len(rt.Opened) != 0 {
-		t.Errorf("runtime opened %d instances, want none: the window was already there", len(rt.Opened))
-	}
-	if len(rt.Focuses) == 0 && len(wm.Focuses) == 0 {
-		t.Error("nothing was focused, so nothing was raised")
-	}
-}
-
-// The process id was rejected for pairing a pane to a window, because one
-// kitty process can own several OS windows. That case is
-// refused here rather than guessed at: a wrong title would send a keypress to
-// the wrong window.
-func TestTwoWindowsOfOneProcessAreLeftUnidentified(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
-	for range 2 {
-		rt.AddInstance(revier.Instance{PID: 4242})
-	}
-	wm := hosttest.New("wm")
-	for _, title := range []string{"session:revier", "session:setup"} {
-		wm.AddInstance(revier.Instance{
-			Title: title, Class: "kitty", PID: 4242,
-		})
-	}
-	c := &core.Core{Runtime: rt, View: rt, Window: wm}
-
-	report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
-	if report.Views[0].Running {
-		t.Error("a process owning two windows must not lend either title to the other")
-	}
-}
-
-// A named window launched into the same process - a ticket viewer beside the
-// session - claims its own title, which leaves one unnamed window and one
-// title. The pairing is not ambiguous, and the next press raises the session.
-func TestANamedSiblingWindowDoesNotHideTheUnnamedOne(t *testing.T) {
-	rt := unnamedRuntime(t, 4242)
-	rt.AddInstance(revier.Instance{
-		Title: "tickets:revier", PID: 4242,
-	})
-	wm := hosttest.New("wm")
-	for _, title := range []string{"tickets:revier", "session:revier"} {
-		wm.AddInstance(revier.Instance{
-			Title: title, Class: "kitty", PID: 4242,
-		})
-	}
-	c := &core.Core{Runtime: rt, View: rt, Window: wm}
-
-	if _, err := press(context.Background(), c, prepared(t, project()), "home"); err != nil {
-		t.Fatalf("Go: %v", err)
-	}
-	if len(rt.Opened) != 0 {
-		t.Errorf("runtime opened %d instances, want none: the window was already there", len(rt.Opened))
-	}
-	if len(wm.Focuses) != 1 || wm.Focuses[0].Title != "session:revier" {
-		t.Errorf("window host focused %+v, want session:revier raised", wm.Focuses)
-	}
-}
-
-// A named window the window host does not list may be the window that is
-// left over, under a title the named window was not given. Lending that title
-// to the unnamed window would raise the named one on the next press. Two named
-// windows of one title are two windows to find, not one.
-func TestAnUnlistedNamedSiblingLeavesTheUnnamedOneUnidentified(t *testing.T) {
-	for name, named := range map[string]int{"its only named sibling": 1, "one of two named siblings of one title": 2} {
-		t.Run(name, func(t *testing.T) {
-			rt := unnamedRuntime(t, 4242)
-			wm := hosttest.New("wm")
-			for n := range named {
-				rt.AddInstance(revier.Instance{
-					Title: "tickets:revier", PID: 4242,
-				})
-				if n > 0 {
-					wm.AddInstance(revier.Instance{Title: "tickets:revier", Class: "kitty", PID: 4242})
-				}
-			}
-			wm.AddInstance(revier.Instance{Title: "taskmgr", Class: "kitty", PID: 4242})
-			c := &core.Core{Runtime: rt, View: rt, Window: wm}
-
-			report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
-			for _, inst := range report.Instances {
-				if inst.Ref.Host == "rt" && inst.Ref.ID == "1" && inst.Title != "" {
-					t.Errorf("the unnamed window took %q, which may be its named sibling's window", inst.Title)
-				}
-			}
-		})
-	}
-}
-
-// With no window host there is nothing to ask: an unnamed window stays
-// unidentified.
-func TestWithNoWindowHostAnUnnamedWindowStaysUnidentified(t *testing.T) {
-	c := &core.Core{Runtime: unnamedRuntime(t, 4242)}
-
-	report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
-	if report.Views[0].Running {
-		t.Error("without a window host the title cannot be learned")
-	}
-}
-
-// A view that does not own OS windows is untouched by this: its instances
-// have no window manager title.
-func TestARuntimeWithoutOSWindowsIsNotIdentified(t *testing.T) {
-	rt := hosttest.NewRuntime("rt") // no OSWindows capability
-	rt.AddInstance(revier.Instance{PID: 4242})
-	wm := hosttest.New("wm")
-	wm.AddInstance(revier.Instance{
-		Title: "session:revier", Class: "kitty", PID: 4242,
-	})
-	c := &core.Core{Runtime: rt, View: rt, Window: wm}
-
-	report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
-	if report.Views[0].Running {
-		t.Error("a pane is not an OS window; its process tells nothing about a window title")
-	}
-}
-
 // A desktop key has no useful working directory, so the project comes from
 // the window in front of the user. The rules a project already declares are
 // the mapping.
@@ -1275,7 +1064,7 @@ func TestAPlacedNewWindowIsRaisedWithOneLookForIt(t *testing.T) {
 func openPlaced(t *testing.T, raw revier.Project, target revier.TargetName, place string) (*hosttest.Fake, revier.TargetRef) {
 	t.Helper()
 	raw.Targets[0].Runtime.Place = place
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	wm := hosttest.New("wm")
 	var osw revier.TargetRef

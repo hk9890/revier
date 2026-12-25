@@ -105,7 +105,8 @@ func cmdPopup(ctx context.Context, a *app, pick core.PopupPick) error {
 // control is on for that socket alone. With none, kitty.conf decides both: a
 // socket it names may be one every user can reach. revier does not reach
 // the popup through it: the switch of its list comes over the surface's own
-// socket, and the raise after a restore by its class.
+// socket, and the raise after a restore by its class. scripts/lease-machines
+// reads the popup's text there.
 func popupArgv(self string, start revier.ProjectName, agent, listenOn string) []string {
 	surface := []string{"env", core.PopupEnv + "=" + string(start)}
 	if agent != "" {

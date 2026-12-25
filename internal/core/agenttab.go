@@ -30,10 +30,6 @@ var (
 	// holds no tab to add an agent or a shell in.
 	ErrNoTabsToOpen = errors.New("host has no tabs to open an agent or a shell in")
 
-	// ErrNoSplit means the runtime adds no panel to a tab that is open. Its
-	// view is then the runtime, whose own split is a panel already.
-	ErrNoSplit = errors.New("the runtime adds no split to an open tab")
-
 	// ErrUnknownAgent means no named agent of that name is declared: by the
 	// project, or by config.toml for a key outside a workspace.
 	ErrUnknownAgent = errors.New("no agent named")
@@ -303,7 +299,7 @@ type Workspace struct {
 	snap    snapshot
 	failed  hostErrs
 	// panel is the runtime's id of the panel PanelOwner found the workspace
-	// by, which is not the id a key passes where the view is not the runtime.
+	// by, which is not the id a key passes: that is the view's.
 	panel revier.PanelID
 	// beside says the id PanelOwner was handed is a window of a view that
 	// opens tabs of its own beside its windows.
@@ -348,16 +344,9 @@ func (c *Core) AgentWorkspace(ctx context.Context, p Project, name revier.Target
 
 // PanelOwner finds the project, target and open instance that hold a panel,
 // which is how the kitty key that knows only the window it was pressed in
-// reaches its workspace.
-//
-// A panel id can be one runtime process's - a kitty window id is - so the
-// same id can name a window in each of two kitty processes. A runtime whose
-// ids are like that says which instance the id means, as a PanelFinder; so
-// does a view whose window ids are not the runtime's. Without one, and for an
-// id that is no window of the view's, as an hc address a script passes, the
-// id must be held by exactly one instance, and two are refused rather than
-// guessed at: a guess opens the tab in a workspace the key was not pressed
-// in.
+// reaches its workspace. The view maps the id of its window, as a PanelFinder.
+// An id that is no window of the view's is the runtime's own, as an hc address
+// a script passes.
 //
 // One instance can back two targets. The target is the first of them that
 // declares an agent panel, because only that one has an agent tab to give; a
@@ -423,8 +412,7 @@ func (c *Core) PanelOwner(ctx context.Context, projects []Project, panel revier.
 // findPanel is the instance that holds the panel id a terminal key or a
 // script passes, the runtime's id of that panel, and whether the id named a
 // window of the view's. The view's finder maps its own window ids; an id
-// that is none of them, and every id with no finder, is the runtime's, held
-// by at most one instance.
+// that is none of them, and every id with no finder, is the runtime's.
 func (c *Core) findPanel(ctx context.Context, instances []revier.Instance, panel revier.PanelID) (ref revier.TargetRef, own revier.PanelID, viewed bool, err error) {
 	if finder, ok := c.View.(revier.PanelFinder); ok {
 		ref, own, err = finder.FindPanel(ctx, instances, panel)
@@ -435,19 +423,12 @@ func (c *Core) findPanel(ctx context.Context, instances []revier.Instance, panel
 			return revier.TargetRef{}, "", false, fmt.Errorf("%s: find panel %s: %w", c.View.Name(), panel, err)
 		}
 	}
-	var found []revier.TargetRef
 	for _, inst := range instances {
 		if holdsPanel(inst, panel) {
-			found = append(found, inst.Ref)
+			return inst.Ref, panel, false, nil
 		}
 	}
-	switch len(found) {
-	case 0:
-		return revier.TargetRef{}, panel, false, nil
-	case 1:
-		return found[0], panel, false, nil
-	}
-	return revier.TargetRef{}, "", false, fmt.Errorf("panel %s: %w: %d instances hold it", panel, ErrAmbiguous, len(found))
+	return revier.TargetRef{}, panel, false, nil
 }
 
 // Outside is what a terminal key does in a panel that no project's open

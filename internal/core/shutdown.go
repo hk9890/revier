@@ -733,9 +733,7 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 		if cancelled() {
 			break
 		}
-		// The plan may come from a core whose hosts have changed since, as the
-		// TUI's does after a runtime switch: a host that is gone cannot close.
-		res := CloseResult{CloseStep: c.closeStep(s)}
+		res := CloseResult{CloseStep: s}
 		opts.report(Progress{Phase: PhaseClose, N: i + 1, Of: len(plan), Label: s.Name(), Closed: res})
 		switch res.Action {
 		case CloseInstance:

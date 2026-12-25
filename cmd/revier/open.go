@@ -105,22 +105,12 @@ func (a *app) openProject(ctx context.Context, name string, attach bool) error {
 // attach ends the command with this terminal on the instance: the process
 // becomes the runtime's attach, so the pane that ran `revier open --attach`
 // is the workspace from here on, for a user who starts revier inside a
-// terminal. Only a runtime that can attach a terminal offers it; a runtime
-// whose instances are windows of their own has been raised already, and
-// there is nothing to become.
+// terminal.
 func (a *app) attach(ref revier.TargetRef) error {
-	att, ok := a.core.Runtime.(revier.Attacher)
-	if !ok {
-		name := "none"
-		if a.core.Runtime != nil {
-			name = a.core.Runtime.Name()
-		}
-		return fmt.Errorf("--attach: the %s runtime cannot put a terminal on a workspace; it takes hc", name)
-	}
 	if ref.IsZero() {
 		return errors.New("--attach: the workspace has not come up yet, so there is nothing to attach to")
 	}
-	argv, err := att.AttachCommand(ref)
+	argv, err := a.core.Runtime.AttachCommand(ref)
 	if err != nil {
 		return err
 	}

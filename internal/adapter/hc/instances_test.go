@@ -4,8 +4,11 @@
 package hc_test
 
 import (
+	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/adapter/hc"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -159,7 +163,7 @@ func TestAnAgentAScriptRunsWithoutExecIsThePanel(t *testing.T) {
 
 // A terminal's OSC 7501 records reach its panel unread: the root record as
 // the id "", then each record below it. A child that names no app has its
-// parent's, as kitty reports it. A terminal whose program reported nothing,
+// parent's. A terminal whose program reported nothing,
 // with no fields or null ones, carries none.
 func TestAPanelCarriesItsTerminalsProgramStatus(t *testing.T) {
 	c, sock := newCore(t)
@@ -260,7 +264,7 @@ func TestProbeTakesHerdrCoreAlone(t *testing.T) {
 	}
 	other := fakeBin(t, "hc")
 	t.Setenv("PATH", other)
-	if err := (&hc.Host{Socket: sock}).Probe(t.Context()); err == nil || err.Error() != "hc: herdr-core not found (an hc on PATH is not herdr-core)" {
+	if err := (&hc.Host{Socket: sock}).Probe(t.Context()); !errors.As(err, new(*hc.Unusable)) || !strings.Contains(err.Error(), "the hc there is another program") {
 		t.Errorf("Probe with another hc = %v, want it refused", err)
 	}
 	if _, err := (&hc.Host{}).AttachCommand(home); err == nil {
@@ -273,9 +277,73 @@ func TestProbeTakesHerdrCoreAlone(t *testing.T) {
 
 // No core is no instances, not an error: Open starts one.
 func TestInstancesWithNoCoreAreNone(t *testing.T) {
+	t.Setenv("PATH", fakeBin(t, "herdr-core"))
 	got, err := (&hc.Host{Socket: filepath.Join(t.TempDir(), "none.sock")}).Instances(t.Context())
 	if err != nil || got != nil {
 		t.Errorf("Instances = %+v, %v; want none and no error", got, err)
+	}
+}
+
+// Where hc is not installed, every call that needs a core fails with the one
+// error that says so and where to get it, a listing too: no instances would
+// read as every workspace closed.
+func TestWithNoHcEveryCallSaysWhereToGetIt(t *testing.T) {
+	testenv.NoTools(t)
+	h := &hc.Host{Socket: filepath.Join(t.TempDir(), "none.sock")}
+	const want = "hc is not installed: herdr-core not found on PATH; install hc " + hc.Version + " from https://github.com/herdrdev/herdr-core"
+	for name, call := range map[string]func() error{
+		"Probe":     func() error { return h.Probe(t.Context()) },
+		"Instances": func() error { _, err := h.Instances(t.Context()); return err },
+		"Open": func() error {
+			_, err := h.Open(t.Context(), revier.Realization{Name: "home"})
+			return err
+		},
+		"OpenTab": func() error {
+			_, err := h.OpenTab(t.Context(), home, revier.Realization{Launch: []string{"sh"}}, nil)
+			return err
+		},
+		"AttachCommand": func() error { _, err := h.AttachCommand(home); return err },
+	} {
+		if err := call(); err == nil || err.Error() != want {
+			t.Errorf("%s = %v, want %q", name, err, want)
+		}
+	}
+}
+
+// A core of another protocol generation, one that answers the hello and one
+// that refuses it, and one with a method missing are refused by every call,
+// with what is wrong and where to get an hc that works.
+func TestACoreTooOldOrTooNewSaysWhereToGetOneThatWorks(t *testing.T) {
+	t.Setenv("PATH", fakeBin(t, "herdr-core"))
+	const fix = "; install hc " + hc.Version + " from https://github.com/herdrdev/herdr-core, then run hc server restart"
+	for name, tc := range map[string]struct{ answer, want string }{
+		"another generation": {`{"result":{"generation":2,"version":"9.0.0"}}`, "hc 9.0.0 speaks protocol generation 2, and revier speaks 1" + fix},
+		"refuses the hello":  {`{"error":{"message":"no such generation","data":{"kind":"unsupported"}}}`, "hc hello: no such generation (unsupported)" + fix},
+		"a missing method":   {`{"result":{"generation":1,"version":"0.0.1","methods":["hello"]}}`, "hc 0.0.1 has no terminal.run method, which revier calls" + fix},
+	} {
+		sock := filepath.Join(testenv.SocketDir(t), "s.sock")
+		ln, err := net.Listen("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ln.Close() })
+		go func() {
+			for {
+				conn, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				_, _ = bufio.NewReader(conn).ReadBytes('\n')
+				_, _ = conn.Write([]byte(tc.answer + "\n"))
+			}
+		}()
+		h := &hc.Host{Socket: sock}
+		if err := h.Probe(t.Context()); err == nil || err.Error() != tc.want {
+			t.Errorf("%s: Probe = %v, want %q", name, err, tc.want)
+		}
+		if _, err := h.Instances(t.Context()); !errors.As(err, new(*hc.Unusable)) {
+			t.Errorf("%s: Instances = %v, want it refused the same", name, err)
+		}
 	}
 }
 

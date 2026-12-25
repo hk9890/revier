@@ -429,24 +429,11 @@ func TestShutdownCountsAFailedCloseOfWhatIsGoneAsClosed(t *testing.T) {
 	}
 }
 
-// A plan made before its host went is not closed through that host: the TUI
-// can switch the runtime between the plan and the confirm.
-func TestShutdownLeavesOpenWhatAHostThatWentPlanned(t *testing.T) {
-	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
-
-	other := hosttest.NewRuntime("other")
-	out, _ := c.WithRuntime(other, other).Shutdown(context.Background(), plan, 0, reading(projects))
-	if closed, open, _ := out.Counts(); closed != 0 || open != 2 || len(rt.Closed) != 0 || len(other.Closed) != 0 {
-		t.Errorf("counts = %d closed, %d open, closed %v and %v; want both workspaces left", closed, open, rt.Closed, other.Closed)
-	}
-}
-
 // A tab lives in its workspace. A full shutdown closes the workspace once;
 // closing only the targets closes the tab alone when the workspace holds an
 // agent.
 func TestShutdownClosesATabWithItsWorkspaceOrAlone(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("session:revier", "kitty",
 		agent("1", "", ""),
 		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "taskmgr-ui", Vars: map[string]string{core.PanelTargetVar: "tickets"}},
@@ -481,7 +468,7 @@ func TestClosePlanClosesOneTarget(t *testing.T) {
 
 // A tab target closes its tab and leaves the workspace it lives in.
 func TestClosePlanClosesATabAlone(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("session:revier", "kitty",
 		agent("1", "", ""),
 		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "taskmgr-ui", Vars: map[string]string{core.PanelTargetVar: "tickets"}},
@@ -499,7 +486,7 @@ func TestClosePlanClosesATabAlone(t *testing.T) {
 // the target is found by, and an agent beside it in the same tab.
 func groupTab(t *testing.T, status revier.Status) (*core.Core, *hosttest.FakeRuntime, []core.Project) {
 	t.Helper()
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	home := agent("1", "", "")
 	home.Tab = "t1"
 	marked := revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "taskmgr-ui", Tab: "t2", Vars: map[string]string{core.PanelTargetVar: "tickets"}}
@@ -851,24 +838,6 @@ func TestShutdownOrdersItsOwnStepLastFromTheRecheck(t *testing.T) {
 				t.Errorf("closed in %v, want %v: the workspace this process runs under goes last", got, want)
 			}
 		})
-	}
-}
-
-// The config screen swaps the core for one over the runtime it selected. That
-// core is the same process, so a shutdown after the switch still closes the
-// terminal it runs in last.
-func TestACoreOverAnotherRuntimeStillClosesItsOwnStepLast(t *testing.T) {
-	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
-	c.Self = func(p revier.Panel) bool { return p.ID == "1" }
-	c = c.WithRuntime(rt, rt)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
-
-	out, err := c.Shutdown(context.Background(), plan, 0, reading(projects))
-	if err != nil {
-		t.Fatalf("shutdown: %v", err)
-	}
-	if got, want := closedNames(out), []string{"notes", "editor", "home"}; !slices.Equal(got, want) {
-		t.Errorf("closed in %v, want %v: the switch dropped the panel this process runs under", got, want)
 	}
 }
 

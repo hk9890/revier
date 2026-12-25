@@ -24,8 +24,8 @@ var (
 
 	// ErrNotAgent refuses a panel no probe claims, or one whose foreground is
 	// a shell, which holds no agent to type to or read. A probe can still claim a
-	// shell - the kitty marker outlives the agent in a `--hold` window - which
-	// is why the foreground is checked as well.
+	// shell, by a marker its agent left, which is why the foreground is checked
+	// as well.
 	ErrNotAgent = errors.New("not an agent panel")
 
 	// ErrAmbiguous refuses an address that names more than one agent.
@@ -276,8 +276,7 @@ func (c *Core) ambiguous(snap snapshot, p Project, bound Bindings, where string,
 }
 
 // Address is an agent's address: its project, the target that holds it and
-// its panel. A panel id is one process's - a kitty window
-// id is - and the target names the process, so the three name one agent.
+// its panel.
 func Address(project revier.ProjectName, target revier.TargetName, panel revier.PanelID) string {
 	return string(project) + ":" + string(target) + ":" + panel.String()
 }

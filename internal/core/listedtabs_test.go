@@ -34,7 +34,7 @@ func marks(t *testing.T, rt *hosttest.FakeRuntime) []string {
 // opens the instance under the workspace's name, and the second is the tab
 // after it. The active tab has the focus and the home mark.
 func TestAWorkspaceOpensWithTheTabsItListsAndTheActiveOneCurrent(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt}
 
 	res, err := press(context.Background(), c, prepared(t, listedTabsProject("agent")), "home")
@@ -74,7 +74,7 @@ func TestAWorkspaceOpensWithTheTabsItListsAndTheActiveOneCurrent(t *testing.T) {
 func TestAWorkspaceEndsOnItsFirstTabWhenThatIsActiveOrNoneIs(t *testing.T) {
 	for _, active := range []revier.TargetName{"tickets", ""} {
 		t.Run("active="+string(active), func(t *testing.T) {
-			rt := hosttest.NewRuntime("kitty")
+			rt := hosttest.NewRuntime("hc")
 			c := &core.Core{Runtime: rt, View: rt}
 
 			res, err := press(context.Background(), c, prepared(t, listedTabsProject(active)), "home")
@@ -95,7 +95,7 @@ func TestAWorkspaceEndsOnItsFirstTabWhenThatIsActiveOrNoneIs(t *testing.T) {
 // workspace, which brings the tab: the press stays on it and opens no other.
 // The second press goes home, which is the active tab.
 func TestAPressOnAListedTabOfAClosedWorkspaceEndsOnThatTab(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt}
 	p := prepared(t, listedTabsProject("agent"))
 
@@ -131,7 +131,7 @@ func TestAPressOnAListedTabOfAClosedWorkspaceEndsOnThatTab(t *testing.T) {
 // An entry that is refused in this project is skipped: the next one opens the
 // instance. An active tab that was skipped leaves the first opened tab active.
 func TestAListedTabThatIsRefusedIsSkipped(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt}
 	p := prepared(t, listedTabsProject("tickets"))
 	p.Refuse(1, errors.New("tickets is refused"))
@@ -164,7 +164,7 @@ type failingTabs struct {
 func (f *failingTabs) OpenTab(ctx context.Context, ref revier.TargetRef, r revier.Realization, vars map[string]string) (revier.PanelID, error) {
 	f.calls++
 	if f.calls == f.failAt {
-		return "", errors.New("kitty went away")
+		return "", errors.New("hc went away")
 	}
 	return f.FakeRuntime.OpenTab(ctx, ref, r, vars)
 }
@@ -173,7 +173,7 @@ func (f *failingTabs) OpenTab(ctx context.Context, ref revier.TargetRef, r revie
 // tabs it has, and reported with the failure, so the next press raises it and
 // opens no second one.
 func TestAListedTabThatDoesNotOpenStopsTheRestAndTheWorkspaceIsKept(t *testing.T) {
-	rt := &failingTabs{FakeRuntime: hosttest.NewRuntime("kitty"), failAt: 1}
+	rt := &failingTabs{FakeRuntime: hosttest.NewRuntime("hc"), failAt: 1}
 	c := &core.Core{Runtime: rt, View: rt}
 	project := listedTabsProject("agent")
 	project.Targets[0].Runtime.Tabs = append(project.Targets[0].Runtime.Tabs, "logs")
@@ -185,7 +185,7 @@ func TestAListedTabThatDoesNotOpenStopsTheRestAndTheWorkspaceIsKept(t *testing.T
 	if err == nil {
 		t.Fatal("Go succeeded, want the failure of the agent tab")
 	}
-	for _, want := range []string{"kitty went away", "tab agent", "home"} {
+	for _, want := range []string{"hc went away", "tab agent", "home"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want it to name %q", err, want)
 		}
@@ -214,7 +214,7 @@ func TestAListedTabThatDoesNotOpenStopsTheRestAndTheWorkspaceIsKept(t *testing.T
 // tabs and active apply when the instance is created. One that is open is
 // raised as it stands.
 func TestAnOpenWorkspaceIsNotChangedByTheTabsItsTargetLists(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	ref := rt.Add("session:revier", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool})
 	c := &core.Core{Runtime: rt, View: rt}
 
@@ -245,7 +245,7 @@ func (u unmarkedOpen) Open(ctx context.Context, r revier.Realization) (revier.Ta
 func TestATabThatCreatedTheWorkspaceIsFoundWithoutItsMark(t *testing.T) {
 	for _, key := range []revier.TargetName{"home", "tickets"} {
 		t.Run(string(key), func(t *testing.T) {
-			rt := hosttest.NewRuntime("kitty")
+			rt := hosttest.NewRuntime("hc")
 			c := &core.Core{Runtime: unmarkedOpen{rt}, View: unmarkedOpen{rt}}
 			active := revier.TargetName("tickets")
 			if key == "tickets" {
@@ -267,8 +267,7 @@ func TestATabThatCreatedTheWorkspaceIsFoundWithoutItsMark(t *testing.T) {
 }
 
 // firstUnmarked is a runtime that lists the panels of Open as one tab whose
-// first panel lost its mark, as kitty does when set-user-vars fails on the
-// first window and the launch of the second carried its vars.
+// first panel lost its mark.
 type firstUnmarked struct{ *hosttest.FakeRuntime }
 
 func (f firstUnmarked) Instances(ctx context.Context) ([]revier.Instance, error) {
@@ -291,7 +290,7 @@ func (f firstUnmarked) Instances(ctx context.Context) ([]revier.Instance, error)
 // later panel of it carries the mark: the press ends on the agent, not on the
 // shell beside it.
 func TestATabThatCreatedTheWorkspaceStartsAtItsFirstPanelWhenThatLostItsMark(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: firstUnmarked{rt}, View: firstUnmarked{rt}}
 	project := listedTabsProject("agent")
 	project.Targets[0].Runtime.Tabs = []revier.TargetName{"agent", "tickets"}
@@ -309,7 +308,7 @@ func TestATabThatCreatedTheWorkspaceStartsAtItsFirstPanelWhenThatLostItsMark(t *
 // them. The plan has no step for it: the tab opens with its workspace, and a
 // press on it would leave it current in place of the active tab.
 func TestARestorePlanHasNoStepForAListedTab(t *testing.T) {
-	c := &core.Core{Runtime: hosttest.NewRuntime("kitty")}
+	c := &core.Core{Runtime: hosttest.NewRuntime("hc")}
 	report := c.Survey(context.Background(), []core.Project{prepared(t, listedTabsProject("agent"))})
 	s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{
 		{Name: "home"}, {Name: "tickets"},
@@ -324,7 +323,7 @@ func TestARestorePlanHasNoStepForAListedTab(t *testing.T) {
 // A listed tab comes back with its workspace, so a save records no step for
 // it. A tab the target does not list keeps its step.
 func TestASaveRecordsNoStepForAListedTab(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt}
 	project := listedTabsProject("agent")
 	project.Targets = append(project.Targets, revier.Target{Name: "logs", Runtime: &revier.Realization{
@@ -374,7 +373,7 @@ func markedPanels(t *testing.T, rt *hosttest.FakeRuntime, name revier.TargetName
 // outlives it. The key still finds the tab by the panel that is left, and
 // opens no second one.
 func TestATabIsFoundAfterItsFirstPanelHasEnded(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt}
 	p := prepared(t, listedTabsProject("tickets"))
 	res, err := press(context.Background(), c, p, "home")
@@ -404,7 +403,7 @@ func TestATabIsFoundAfterItsFirstPanelHasEnded(t *testing.T) {
 // The second press goes home from any panel of the tab, not only from its
 // first.
 func TestAPressOnATabGoesHomeFromItsSecondPanel(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt}
 	p := prepared(t, listedTabsProject("tickets"))
 	res, err := press(context.Background(), c, p, "home")
@@ -436,7 +435,7 @@ func TestAPressOnATabGoesHomeFromItsSecondPanel(t *testing.T) {
 // active one, on a runtime with a probe that can resume.
 func openListedTabs(t *testing.T) (*core.Core, *hosttest.FakeRuntime, core.Project, revier.TargetRef) {
 	t.Helper()
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	p := prepared(t, listedTabsProject("agent"))
 	res, err := press(context.Background(), c, p, "home")
@@ -501,7 +500,7 @@ func TestShellNewOpensTheShellOfAListedTab(t *testing.T) {
 // agent tab `revier agent new` added on the conversation by-hand.
 func savedListedTabs(t *testing.T, dir string) (session.Session, core.SessionGaps) {
 	t.Helper()
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	inTab := func(panel revier.Panel, tab string, marks map[string]string) revier.Panel {
 		panel.Tab = tab
 		if panel.Vars == nil {
@@ -528,7 +527,7 @@ func savedListedTabs(t *testing.T, dir string) (session.Session, core.SessionGap
 // the dry run said what the restore then did.
 func restoredInto(t *testing.T, project revier.Project, s session.Session) (*hosttest.FakeRuntime, core.Restored) {
 	t.Helper()
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}, Ledger: &hosttest.FakeLedger{}}
 	projects := []core.Project{prepared(t, project)}
 	report := survey(t, c, projects, nil)
@@ -636,7 +635,7 @@ func TestASessionOfListedTabsRestoresIntoAWorkspaceThatListsTheAgentTabAlone(t *
 // An agent laid over a tab that opened keeps its outcome when a later tab
 // fails: it started.
 func TestAnAgentOfAnOpenedTabIsReportedWhenALaterTabFails(t *testing.T) {
-	rt := &failingTabs{FakeRuntime: hosttest.NewRuntime("kitty"), failAt: 1}
+	rt := &failingTabs{FakeRuntime: hosttest.NewRuntime("hc"), failAt: 1}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	project := listedTabsProject("agent")
 	project.Targets[0].Runtime.Tabs = []revier.TargetName{"agent", "tickets"}
@@ -656,7 +655,7 @@ func TestAnAgentOfAnOpenedTabIsReportedWhenALaterTabFails(t *testing.T) {
 // beside its agent. In a workspace that lists its tabs that is the shell of
 // the tab that carries the home mark.
 func TestShutdownAgentsKeepsTheShellOfTheTabWithTheHomeMark(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "claude"}}}
 	projects := []core.Project{prepared(t, listedTabsProject("agent"))}
 	if _, err := press(context.Background(), c, projects[0], "home"); err != nil {
@@ -727,7 +726,7 @@ func TestAnActiveTabOpenedAgainByItsKeyHasTheHomeMark(t *testing.T) {
 // A tab its key opens beside a panel that has the home mark gets its own mark
 // alone: one tab of an instance is home.
 func TestATabOpenedByItsKeyBesideTheHomeMarkHasItsOwnMarkAlone(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt}
 	p := prepared(t, listedTabsProject("tickets"))
 	res, err := press(context.Background(), c, p, "home")
@@ -748,7 +747,7 @@ func TestATabOpenedByItsKeyBesideTheHomeMarkHasItsOwnMarkAlone(t *testing.T) {
 // its one workspace.
 func savedWith(t *testing.T, project revier.Project, panels ...revier.Panel) (session.Session, core.SessionGaps) {
 	t.Helper()
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("session:revier", "kitty", panels...)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	s, gaps := c.Session(context.Background(), survey(t, c, []core.Project{prepared(t, project)}, nil))
@@ -832,7 +831,7 @@ func twoAgentTabsProject() revier.Project {
 // The first panel of a kind is the one of the first listed tab that declares
 // it, in the order of `tabs` and not of the file: an agent tab copies that one.
 func TestTheAgentPanelOfAWorkspaceIsTheOneOfItsFirstListedTab(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	p := prepared(t, twoAgentTabsProject())
 	if _, err := press(context.Background(), c, p, "home"); err != nil {
@@ -854,7 +853,7 @@ func TestTheAgentPanelOfAWorkspaceIsTheOneOfItsFirstListedTab(t *testing.T) {
 // A restore lays the recorded agents over the agent panels of the listed
 // tabs in the order of the tabs: the first conversation is in the first tab.
 func TestARestoreLaysTheAgentsOverTheListedTabsInTheirOrder(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 
 	res, err := pressResuming(context.Background(), c, prepared(t, twoAgentTabsProject()), "home", []core.Resume{
@@ -880,7 +879,7 @@ func TestARestoreLaysTheAgentsOverTheListedTabsInTheirOrder(t *testing.T) {
 // A press on a tab that waited for another press's lock stays on the tab that
 // press focused.
 func TestAPressOnATabThatWaitedForTheLockDoesNotGoHome(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt}
 	p := prepared(t, listedTabsProject("tickets"))
 	res, err := press(t.Context(), c, p, "home")

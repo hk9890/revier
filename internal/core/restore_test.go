@@ -149,7 +149,7 @@ func TestARestoreLeavesAnOpenWindowAsItIs(t *testing.T) {
 // A terminal window a restore step opens is not raised either, though a press
 // that opens one raises it: the return home is still the one raise.
 func TestARestoreStepDoesNotRaiseTheTerminalWindowItOpens(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	rt.Add("session:revier", "kitty")
 	wm := hosttest.New("wm")

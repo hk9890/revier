@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/hk9890/revier/internal/adapter/gnome"
+	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/fsutil"
@@ -92,18 +93,24 @@ func cmdDoctor(out io.Writer, args []string) error {
 	_, _ = fmt.Fprintf(out, "\n%s, %s with problems\n", core.Count(len(projects), "project"), core.Count(bad, "file"))
 	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
 	defer cancel()
-	// A selection that fails says nothing here: every other command reports
-	// it.
-	if rt, view, err := selectTerminal(ctx, cfg, cfg.Hosts.Runtime); err == nil && rt != nil {
-		// Not a problem: under a runtime that draws nothing, which view
-		// shows it depends on the machine, and nothing
-		// else says so.
-		if line := shownBy(rt, view); line != "" {
-			_, _ = fmt.Fprintln(out, line)
+	rt := newRuntime()
+	if err := rt.Probe(ctx); err != nil {
+		bad++
+		why, fix := err.Error(), ""
+		if u, ok := errors.AsType[*hc.Unusable](err); ok {
+			why, fix = u.Why, "\n  fix: "+u.Fix
+		}
+		_, _ = fmt.Fprintf(out, "no workspace opens: %s%s\n", why, fix)
+	} else {
+		// Not a problem: which view shows hc depends on the machine, and
+		// nothing else says so. A selection that fails says nothing here:
+		// every other command reports it.
+		if view, err := selectHost(ctx, "view", cfg.Hosts.View, defaultViewOrder, viewAdapters(rt)); err == nil {
+			_, _ = fmt.Fprintln(out, shownBy(view))
 		}
 		// Not a problem either: the core runs while the user is logged in,
 		// and the logout that ends the last session ends it.
-		if line := coreLifetime(ctx, rt); line != "" {
+		if line := coreLifetime(ctx); line != "" {
 			_, _ = fmt.Fprintln(out, line)
 		}
 	}
@@ -134,7 +141,7 @@ func cmdDoctor(out io.Writer, args []string) error {
 	if bad > 0 {
 		// Exit 1, so a script that checks the configuration can act on it.
 		// Nothing is printed by the caller: the report above is the message.
-		return problemsFound{files: bad}
+		return problemsFound{count: bad}
 	}
 	return nil
 }
@@ -324,30 +331,22 @@ func renameFix(msg string) string {
 	return "rename the project: revier rename " + name + " <new name>"
 }
 
-// problemsFound is a doctor run that found files with problems. It ends the
+// problemsFound is a doctor run that found problems: count is the files with
+// problems, and one more for an hc revier cannot use. It ends the
 // command with status 1 and no further message, because the report is the
 // message, and it is logged as the outcome it is and not as a failure.
-type problemsFound struct{ files int }
+type problemsFound struct{ count int }
 
 func (e problemsFound) Error() string {
-	return core.Count(e.files, "file") + " with problems"
+	return core.Count(e.count, "problem")
 }
 
-// shownBy says which view shows a runtime that does not draw itself, as
-// [hosts] selects them on this machine, and "" for a runtime that is its own
-// view: a kitty user reads nothing new.
-func shownBy(rt revier.Runtime, view revier.View) string {
-	if own, ok := rt.(revier.View); ok && own == view {
-		return ""
-	}
+// shownBy says which view shows hc, as [hosts] selects it on this machine.
+func shownBy(view revier.View) string {
 	if view == nil {
-		line := fmt.Sprintf("runtime %s is shown by no view: nothing is focused", rt.Name())
-		if _, ok := rt.(revier.Attacher); ok {
-			line += "; revier open --attach puts a terminal on a workspace"
-		}
-		return line
+		return "runtime hc is shown by no view: nothing is focused; revier open --attach puts a terminal on a workspace"
 	}
-	return fmt.Sprintf("runtime %s is shown by the %s view", rt.Name(), view.Name())
+	return fmt.Sprintf("runtime hc is shown by the %s view", view.Name())
 }
 
 // doctorPanel is the top-bar button doctor reads, nil where this machine
@@ -393,12 +392,9 @@ func panelNotes(ctx context.Context, panel revier.ShellPanel) []string {
 }
 
 // coreLifetime says that the hc core ends with the user's last login
-// session, and every agent in it, where hc is the runtime in use and the
-// user's service manager, which runs the core, does not linger; "" otherwise.
-func coreLifetime(ctx context.Context, rt revier.Runtime) string {
-	if rt.Name() != "hc" {
-		return ""
-	}
+// session, and every agent in it, where the user's service manager, which
+// runs the core, does not linger; "" otherwise.
+func coreLifetime(ctx context.Context) string {
 	if lingers, known := userunit.Outlives(ctx); !known || lingers {
 		return ""
 	}

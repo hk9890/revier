@@ -21,21 +21,30 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// The compiled-in adapters. This list is the whole registry: adding one is a
-// line here and its name in defaultRuntimeOrder or optInRuntimes, not an
-// init() somewhere, so what a build contains is readable in one place.
-func runtimeAdapters() map[string]revier.Runtime {
+// newRuntime is hc, the one runtime (decisions/0233). Nothing probes it before a
+// command runs: a command that needs it fails with what is wrong (hc.Unusable), and any other,
+// the surface included, runs without it.
+func newRuntime() *hc.Host {
 	// Without its own path, a view's window over hc is not held once its
 	// program ends: nothing worse.
 	self, _ := os.Executable()
-	return map[string]revier.Runtime{
-		"kitty": &kitty.Host{},
-		"hc":    &hc.Host{Revier: self},
+	return &hc.Host{Revier: self}
+}
+
+// The compiled-in views and window hosts, by name. Adding one is a line here
+// and its name in the preference order below, not an init() somewhere, so what
+// a build contains is readable in one place.
+//
+// viewAdapters is a variable, so a live test shows hc in a view that opens no
+// window.
+var viewAdapters = func(rt *hc.Host) map[string]revier.View {
+	return map[string]revier.View{
+		"kitty": &kitty.View{Runtime: rt},
 	}
 }
 
 // popupListenOn is the control socket of the kitty the popup runs in.
-var popupListenOn = kitty.ListenOn
+var popupListenOn = kitty.PopupListenOn
 
 func windowAdapters() map[string]revier.WindowController {
 	return map[string]revier.WindowController{
@@ -53,46 +62,9 @@ func probes() (all []revier.AgentProbe, status revier.AgentProbe) {
 
 // preference order used when config names none.
 var (
-	defaultRuntimeOrder = []string{"kitty"}
-	defaultWindowOrder  = []string{"gnome"}
+	defaultViewOrder   = []string{"kitty"}
+	defaultWindowOrder = []string{"gnome"}
 )
-
-// optInRuntimes are registered and left out of defaultRuntimeOrder, which
-// TestEveryAdapterIsInItsDefaultOrder checks: selection tries a runtime
-// outside the default order only when config names it. hc is a prototype, and
-// must not take over a machine that has it installed.
-var optInRuntimes = []string{"hc"}
-
-// hostRemoved answers a config that still names a runtime or a view an
-// earlier release had, so that its user learns what to name instead of
-// "unknown host".
-type hostRemoved struct{ kind, name, use string }
-
-func (e hostRemoved) Error() string {
-	return fmt.Sprintf("the %s %s was removed; use %s", e.name, e.kind, e.use)
-}
-
-// removedHosts are the runtimes and the views an earlier release had, by
-// kind. Keeping herdr beside hc meant a second host and probe to track for
-// the same makers' product. Its interface may come back as a view over hc.
-var removedHosts = map[string][]string{"runtime": {"herdr", "tmux"}, "view": {"tmux"}}
-
-// unknownHost is the error for a name in [hosts] that none of the adapters
-// carries; it names theirs, and hostNone, as the names to use.
-func unknownHost(kind, name string, adapters []string) error {
-	if slices.Contains(removedHosts[kind], name) {
-		return hostRemoved{kind: kind, name: name, use: orList(adapters)}
-	}
-	return fmt.Errorf("unknown host %q; known: %s", name, strings.Join(slices.Concat(adapters, []string{hostNone}), ", "))
-}
-
-// orList joins names as "a, b or c".
-func orList(names []string) string {
-	if len(names) < 2 {
-		return strings.Join(names, "")
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
-}
 
 // hostNone disables a host class. Listing it is how a machine that HAS a usable
 // adapter runs without one anyway - a test that must not touch the desktop, or
@@ -100,108 +72,24 @@ func orList(names []string) string {
 // express this: it means "search the defaults".
 const hostNone = "none"
 
-// selectHosts picks the adapters for this machine.
-//
-// A configured list is a preference order: each name is tried until one probes
-// successfully. If none does, that is a hard error naming all of them - the
-// user asked for these by name, and silently falling back to an adapter they
-// did not list would hide a broken setup. With no list configured the defaults
-// are searched and finding nothing is survivable.
-func selectHosts(ctx context.Context, cfg *config.Config) (revier.Runtime, revier.View, revier.WindowController, error) {
-	rt, view, err := selectTerminal(ctx, cfg, cfg.Hosts.Runtime)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	// The desktop this process draws on is another machine's, and so are its
-	// windows.
+// selectHosts picks the view that shows rt and the window host of this machine.
+// A run for another machine's desktop draws there, whatever [hosts] names, and
+// its windows are that desktop's.
+func selectHosts(ctx context.Context, cfg *config.Config, rt *hc.Host) (revier.View, revier.WindowController, error) {
 	if relayed != nil {
-		return rt, view, nil, nil
+		return relayed, nil, nil
 	}
-	win, err := selectHost(ctx, "window", cfg.Hosts.Window, defaultWindowOrder, windowAdapters())
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	return rt, view, win, nil
-}
-
-// selectTerminal picks the runtime of the want list, or of the defaults when
-// it is empty, and the view [hosts] names for it.
-func selectTerminal(ctx context.Context, cfg *config.Config, want []string) (revier.Runtime, revier.View, error) {
-	rt, err := selectHost(ctx, "runtime", want, defaultRuntimeOrder, runtimeAdapters())
+	view, err := selectHost(ctx, "view", cfg.Hosts.View, defaultViewOrder, viewAdapters(rt))
 	if err != nil {
 		return nil, nil, err
 	}
-	view, err := selectView(ctx, cfg.Hosts.View, rt)
-	if err != nil {
-		return nil, nil, err
-	}
-	return rt, view, nil
+	win, err := selectWindow(ctx, cfg)
+	return view, win, err
 }
 
-// views are the compiled-in views. kitty is the one: it shows the kitty
-// runtime as that runtime, and hc in windows that attach its terminals.
-var views = []string{"kitty"}
-
-// viewOf is the view called name that shows rt. A variable, so a live test
-// shows a real runtime in a view that opens no window.
-var viewOf = showWith
-
-// showWith is the view called name that shows rt, or an error when it
-// cannot: a runtime that draws itself is its own view, which was probed as
-// the runtime, and kitty shows a runtime whose panels a window attaches, once
-// it probes usable.
-func showWith(ctx context.Context, name string, rt revier.Runtime) (revier.View, error) {
-	if view, ok := rt.(revier.View); ok && rt.Name() == name {
-		return view, nil
-	}
-	attachable, ok := rt.(kitty.Attachable)
-	if name != "kitty" || !ok {
-		return nil, fmt.Errorf("%s: cannot show the %s runtime", name, rt.Name())
-	}
-	view := &kitty.View{Runtime: attachable}
-	if err := view.Probe(ctx); err != nil {
-		return nil, probeErr(name, err)
-	}
-	return view, nil
-}
-
-// selectView picks the view that shows rt. A configured list is a preference
-// order, as selectHost reads one, and a view it names that cannot show rt is
-// an error; among the defaults such a view is passed over, and finding none
-// leaves the runtime unshown: hc with no kitty, or no display, as over ssh.
-// With no runtime there is nothing to show, and no view is selected, whatever
-// the list names. A run for another machine's desktop draws there, whatever the
-// list names.
-func selectView(ctx context.Context, want []string, rt revier.Runtime) (revier.View, error) {
-	if rt == nil {
-		return nil, nil
-	}
-	if relayed != nil {
-		return relayed, nil
-	}
-	if len(want) == 0 {
-		for _, name := range views {
-			if view, err := viewOf(ctx, name, rt); err == nil {
-				return view, nil
-			}
-		}
-		return nil, nil
-	}
-	var errs []error
-	for _, name := range want {
-		switch {
-		case name == hostNone:
-			return nil, nil
-		case !slices.Contains(views, name):
-			return nil, fmt.Errorf("hosts.view: %w", unknownHost("view", name, views))
-		}
-		view, err := viewOf(ctx, name, rt)
-		if err == nil {
-			return view, nil
-		}
-		errs = append(errs, err)
-	}
-	return nil, fmt.Errorf("no configured view is usable: %w", errors.Join(errs...))
+// selectWindow picks the window host.
+func selectWindow(ctx context.Context, cfg *config.Config) (revier.WindowController, error) {
+	return selectHost(ctx, "window", cfg.Hosts.Window, defaultWindowOrder, windowAdapters())
 }
 
 // hostProblems is every name in [hosts] that no compiled-in adapter carries,
@@ -213,25 +101,36 @@ func hostProblems(cfg *config.Config) []error {
 	check := func(kind string, want, adapters []string) {
 		for _, name := range want {
 			if name != hostNone && !slices.Contains(adapters, name) {
-				errs = append(errs, fmt.Errorf("hosts.%s: %w", kind, unknownHost(kind, name, adapters)))
+				errs = append(errs, unknownHost(kind, name, adapters))
 			}
 		}
 	}
-	check("runtime", cfg.Hosts.Runtime, slices.Sorted(maps.Keys(runtimeAdapters())))
-	check("view", cfg.Hosts.View, views)
+	check("view", cfg.Hosts.View, slices.Sorted(maps.Keys(viewAdapters(nil))))
 	check("window", cfg.Hosts.Window, slices.Sorted(maps.Keys(windowAdapters())))
 	return errs
 }
 
-// probed is an adapter that selectHost can try: a runtime or a window host.
+// unknownHost is the error for a name in [hosts] that none of the adapters
+// carries; it names theirs, and hostNone, as the names to use.
+func unknownHost(kind, name string, adapters []string) error {
+	return fmt.Errorf("hosts.%s: unknown host %q; known: %s", kind, name, strings.Join(slices.Concat(adapters, []string{hostNone}), ", "))
+}
+
+// probed is an adapter that selectHost can try: a view or a window host.
 type probed interface {
 	Name() string
 	Probe(ctx context.Context) error
 }
 
-// selectHost picks one host of a kind, "runtime" or "window". Finding none
-// among the defaults is survivable: without a runtime the window-only targets
-// still work, and without a window host they report unavailable.
+// selectHost picks one host of a kind, "view" or "window".
+//
+// A configured list is a preference order: each name is tried until one probes
+// successfully. If none does, that is a hard error naming all of them - the
+// user asked for these by name, and silently falling back to an adapter they
+// did not list would hide a broken setup (decisions/0085). With no list
+// configured the defaults are searched, and finding nothing is survivable:
+// without a view hc runs unshown, as over ssh, and without a window host
+// the window-only targets report unavailable.
 func selectHost[H probed](ctx context.Context, kind string, want, defaults []string, adapters map[string]H) (H, error) {
 	var none H
 	if len(want) > 0 {
@@ -242,7 +141,7 @@ func selectHost[H probed](ctx context.Context, kind string, want, defaults []str
 			}
 			h, ok := adapters[name]
 			if !ok {
-				return none, fmt.Errorf("hosts.%s: %w", kind, unknownHost(kind, name, slices.Sorted(maps.Keys(adapters))))
+				return none, unknownHost(kind, name, slices.Sorted(maps.Keys(adapters)))
 			}
 			if err := h.Probe(ctx); err != nil {
 				errs = append(errs, probeErr(name, err))
@@ -261,7 +160,7 @@ func selectHost[H probed](ctx context.Context, kind string, want, defaults []str
 }
 
 // probeErr is a host's probe error with the host's name before it, unless the
-// error starts with that name already, as every error of the hc host does.
+// error starts with that name already, as those of the kitty view do.
 func probeErr(name string, err error) error {
 	if s := err.Error(); strings.HasPrefix(s, name+":") || strings.HasPrefix(s, name+" ") {
 		return err

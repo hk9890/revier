@@ -6,44 +6,33 @@
 package main
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/testenv"
 )
 
-// Under hc, where the user's service manager runs the core and the user does
-// not linger, doctor says that the core ends at the last logout, and how to
-// keep it. A user who lingers, and a kitty user, read
-// nothing of it.
+// Where the user's service manager runs the core and the user does not linger,
+// doctor says that the core ends at the last logout, and how to keep it. A user
+// who lingers reads nothing of it.
 func TestDoctorSaysTheHcCoreEndsAtTheLastLogout(t *testing.T) {
-	t.Setenv("HC_SOCKET", filepath.Join(t.TempDir(), "s.sock"))
 	const line = "the hc core stops at your last logout, and every agent with it; run loginctl enable-linger to keep it running"
-	for _, c := range []struct {
-		runtime, linger string
-		want            bool
-	}{
-		{"hc", "no", true},
-		{"hc", "yes", false},
-		{"kitty", "no", false},
-	} {
+	for linger, want := range map[string]bool{"no": true, "yes": false} {
 		kittyOnPath(t, true)
 		for name, body := range map[string]string{
-			"herdr-core":  "exit 1",
 			"systemd-run": "exit 0",
 			"systemctl":   "exit 0",
-			"loginctl":    "echo " + c.linger,
+			"loginctl":    "echo " + linger,
 		} {
 			testenv.Tool(t, name, body)
 		}
-		configRoot(t, "[hosts]\nruntime = [\""+c.runtime+"\"]\nwindow = [\"none\"]\n", map[string]string{"sound.toml": sound})
+		configRoot(t, "[hosts]\nwindow = [\"none\"]\n", map[string]string{"sound.toml": sound})
 		var out strings.Builder
-		if err := cmdDoctor(&out, nil); err != nil {
+		if err := doctor(t, &out); err != nil {
 			t.Fatalf("cmdDoctor: %v", err)
 		}
-		if got := strings.Contains(out.String(), line); got != c.want {
-			t.Errorf("runtime %s, linger %s: says the core ends at the last logout = %v, want %v:\n%s", c.runtime, c.linger, got, c.want, out.String())
+		if got := strings.Contains(out.String(), line); got != want {
+			t.Errorf("linger %s: says the core ends at the last logout = %v, want %v:\n%s", linger, got, want, out.String())
 		}
 	}
 }

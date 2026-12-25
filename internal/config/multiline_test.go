@@ -13,7 +13,7 @@ import (
 // table.
 func TestSetReadsPastAMultiLineString(t *testing.T) {
 	for _, value := range []string{
-		`"""` + "\n[hosts]\nruntime = x # no comment\n" + `"""`,
+		`"""` + "\n[hosts]\nview = x # no comment\n" + `"""`,
 		`'''` + "\n[hosts]\n" + `'''`,
 		`"""` + "\n" + `say \"""` + "\n" + `"""`, // an escaped quote run is the string's own
 		`"""` + "a\n" + `b"""""`,                 // the two quotes before the closing three are the string's own

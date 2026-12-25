@@ -274,7 +274,7 @@ func (c *fakeCore) dispatch(req request) (any, map[string]any) {
 	switch req.Method {
 	case "hello":
 		return map[string]any{
-			"generation": 1, "version": "0.1.23", "core": map[string]string{"id": c.id, "name": "here"},
+			"generation": 1, "version": hc.Version, "core": map[string]string{"id": c.id, "name": "here"},
 			"framed": req.Params["framed"] == true, "features": c.features,
 			"methods": []string{"hello", "terminal.run", "terminal.list", "terminal.get", "terminal.kill", "terminal.rm", "terminal.read", "terminal.attach", "terminal.label"},
 		}, nil

@@ -79,7 +79,10 @@ func cmdSessionSave(ctx context.Context, a *app, args []string) error {
 	if len(pos) > 0 {
 		return errors.New("usage: revier session save [--name <label>]")
 	}
-	report := a.core.Survey(ctx, a.projects)
+	report, err := a.surveyRuntime(ctx, a.projects)
+	if err != nil {
+		return err
+	}
 	stored, path, gaps, err := usecase.SaveSession(ctx, a.core, a.stateRoot, report, *name, time.Now())
 	if errors.Is(err, usecase.ErrNothingOpen) {
 		_, _ = fmt.Fprintln(a.out, err)

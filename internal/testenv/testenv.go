@@ -1,7 +1,7 @@
 // Package testenv keeps a test binary off the user's own revier files: the
 // configuration, the state, the ssh configuration the machine list is checked
-// against, and the kitty configuration, the window rules and the panel
-// extension `revier setup` writes. A package whose code reaches any of them
+// against, the socket of the hc core, and the kitty configuration, the window
+// rules and the panel extension `revier setup` writes. A package whose code reaches any of them
 // calls Run from its TestMain; see docs/TESTING.md. NoTools keeps one test off the tools on the
 // PATH, and NoServiceManager off the user's service manager. Tool puts a
 // script in a tool's place, and OwnGroup is the test that a tool runs in a
@@ -28,14 +28,15 @@ import (
 )
 
 // noHosts is the scratch configuration: it names no host, so a test that
-// runs a command without its own configuration reaches no runtime and no
-// window. The key binder and key writer do not read it.
-const noHosts = "[hosts]\nruntime = [\"none\"]\nwindow = [\"none\"]\n"
+// runs a command without its own configuration reaches no window. The key binder
+// and key writer do not read it.
+const noHosts = "[hosts]\nview = [\"none\"]\nwindow = [\"none\"]\n"
 
 // Run runs the tests with REVIER_CONFIG_HOME, REVIER_STATE_HOME,
-// REVIER_SSH_CONFIG, KITTY_CONFIG_DIRECTORY, XDG_CONFIG_HOME and
-// XDG_DATA_HOME pointing into one scratch directory, and returns the exit
-// code for os.Exit. kitty's variable and the two XDG ones are the ones of
+// REVIER_SSH_CONFIG, KITTY_CONFIG_DIRECTORY, XDG_CONFIG_HOME, XDG_DATA_HOME and
+// HC_SOCKET pointing into one scratch directory, and returns the exit
+// code for os.Exit. No core listens on that socket, so no test reads or types
+// into the user's terminals. kitty's variable and the two XDG ones are the ones of
 // other tools set here: the user's kitty directory and wctl's rules file are
 // often links into a dotfiles repository, and a test that wrote through one
 // would change a tracked file; a test that wrote the panel extension under
@@ -58,10 +59,11 @@ func Run(m *testing.M) int {
 	_ = os.Setenv("KITTY_CONFIG_DIRECTORY", filepath.Join(dir, "kitty"))
 	_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "xdg"))
 	_ = os.Setenv("XDG_DATA_HOME", filepath.Join(dir, "xdg-data"))
+	_ = os.Setenv("HC_SOCKET", filepath.Join(dir, "hc.sock"))
 
 	code := m.Run()
 	if written := writtenSince(dir, config); len(written) > 0 {
-		fmt.Fprintf(os.Stderr, "FAIL: a test wrote outside its own roots; give it a t.Setenv of REVIER_CONFIG_HOME, REVIER_STATE_HOME, REVIER_SSH_CONFIG, KITTY_CONFIG_DIRECTORY, XDG_CONFIG_HOME or XDG_DATA_HOME:\n\t%s\n", strings.Join(written, "\n\t"))
+		fmt.Fprintf(os.Stderr, "FAIL: a test wrote outside its own roots; give it a t.Setenv of REVIER_CONFIG_HOME, REVIER_STATE_HOME, REVIER_SSH_CONFIG, KITTY_CONFIG_DIRECTORY, XDG_CONFIG_HOME, XDG_DATA_HOME or HC_SOCKET:\n\t%s\n", strings.Join(written, "\n\t"))
 		return 1
 	}
 	return code

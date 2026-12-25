@@ -68,10 +68,10 @@ window = ["none"]
 // there is created.
 func TestSetAddsAMissingTableAndAMissingFile(t *testing.T) {
 	root := writeConfig(t, "# only a comment\n")
-	if err := config.Set(root, "hosts", "runtime", []string{"hc"}); err != nil {
+	if err := config.Set(root, "hosts", "view", []string{"kitty"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := readConfig(t, root), "# only a comment\n\n[hosts]\nruntime = [\"hc\"]\n"; got != want {
+	if got, want := readConfig(t, root), "# only a comment\n\n[hosts]\nview = [\"kitty\"]\n"; got != want {
 		t.Errorf("config.toml = %q, want %q", got, want)
 	}
 
@@ -88,16 +88,16 @@ func TestSetAddsAMissingTableAndAMissingFile(t *testing.T) {
 // it are untouched.
 func TestSetReplacesAnArrayOverSeveralLines(t *testing.T) {
 	root := writeConfig(t, `[hosts]
-runtime = [
+view = [
   "kitty", # first
-  "hc",
+  "none",
 ]
 window = ["none"]
 `)
-	if err := config.Set(root, "hosts", "runtime", []string{}); err != nil {
+	if err := config.Set(root, "hosts", "view", []string{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := readConfig(t, root), "[hosts]\nruntime = []\nwindow = [\"none\"]\n"; got != want {
+	if got, want := readConfig(t, root), "[hosts]\nview = []\nwindow = [\"none\"]\n"; got != want {
 		t.Errorf("config.toml = %q, want %q", got, want)
 	}
 }
@@ -199,7 +199,7 @@ func TestSetAddsNoSecondTable(t *testing.T) {
 	}
 
 	for name, c := range map[string]struct{ text, want string }{
-		"a dotted key of another table": {"hosts.runtime = [\"hc\"]\n", "hosts.runtime = [\"hc\"]\n\n[ui]\nglyphs = \"ascii\"\n"},
+		"a dotted key of another table": {"hosts.view = [\"none\"]\n", "hosts.view = [\"none\"]\n\n[ui]\nglyphs = \"ascii\"\n"},
 		"a file that has both":          {"ui.theme = \"catppuccin-mocha\"\n\n[ui]\nglyphs = \"nerd\"\n", "ui.theme = \"catppuccin-mocha\"\n\n[ui]\nglyphs = \"ascii\"\n"},
 	} {
 		root := writeConfig(t, c.text)

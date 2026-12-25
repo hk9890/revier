@@ -101,13 +101,19 @@ type session struct {
 	framed bool
 }
 
-// dial connects to the core and says hello, framed or plain. A core that
-// speaks another generation, or lacks a method or the feature this host
-// needs, is refused. The end of ctx, by deadline or by cancel, ends every
+// dial connects to the core and says hello, framed or plain. With no core
+// running it is errNoServer, or Unusable where there is no hc to start one
+// with. A core that speaks another generation, or lacks a method or the feature
+// this host needs, is Unusable too. The end of ctx, by deadline or by cancel, ends every
 // exchange on the session: a core that accepts and never answers must not
 // hold the caller.
 func (h *Host) dial(ctx context.Context, framed bool) (*session, error) {
 	conn, err := connect(ctx, h.socket())
+	if errors.Is(err, errNoServer) {
+		if _, missing := Program(); missing != nil {
+			return nil, missing
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +127,10 @@ func (h *Host) dial(ctx context.Context, framed bool) (*session, error) {
 	params := map[string]any{"generation": generation, "framed": framed}
 	if err := s.call("hello", params, &s.hello); err != nil {
 		s.close()
+		// A core of another generation can refuse the hello itself.
+		if e, ok := errors.AsType[*apiError](err); ok {
+			return nil, &Unusable{Why: e.Error(), Fix: getItRunning}
+		}
 		return nil, err
 	}
 	if err := s.hello.supported(); err != nil {
@@ -365,17 +375,20 @@ func (s *session) untilClosed(st *stream) error {
 
 // supported refuses a core this host cannot work with.
 func (r helloResult) supported() error {
+	refuse := func(why string) error {
+		return &Unusable{Why: "hc " + r.Version + " " + why, Fix: getItRunning}
+	}
 	if r.Generation != generation {
-		return fmt.Errorf("hc %s speaks protocol generation %d; revier speaks %d", r.Version, r.Generation, generation)
+		return refuse(fmt.Sprintf("speaks protocol generation %d, and revier speaks %d", r.Generation, generation))
 	}
 	for _, m := range neededMethods {
 		if !slices.Contains(r.Methods, m) {
-			return fmt.Errorf("hc %s has no %s method, which revier calls", r.Version, m)
+			return refuse("has no " + m + " method, which revier calls")
 		}
 	}
 	for _, f := range neededFeatures {
 		if !slices.Contains(r.Features, f) {
-			return fmt.Errorf("hc %s lacks the %s feature, which revier types with", r.Version, f)
+			return refuse("lacks the " + f + " feature, which revier types with")
 		}
 	}
 	return nil

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -49,9 +50,8 @@ type Attachable interface {
 	AttachPanel(ref revier.TargetRef, panel revier.PanelID) ([]string, error)
 }
 
-// View is the kitty View of a Runtime that is not kitty: hc, which draws
-// nothing. It opens one kitty OS window per runtime
-// instance in the workspace kitty, titled as the instance, one kitty tab per
+// View shows the instances of hc, which draws nothing. It opens one kitty OS
+// window per instance in the workspace kitty, titled as the instance, one kitty tab per
 // tab of it, and one kitty window per panel, which runs the runtime's attach
 // of that panel, carries the panel's vars and the panel and the instance in
 // user vars, and loads focusWatcher. Every
@@ -66,16 +66,20 @@ type Attachable interface {
 type View struct {
 	Runtime Attachable
 
-	kitty Host
+	kitty remote
 }
 
 func (v *View) Name() string { return "kitty" }
 
 // Probe reports the view usable where kitty is and a display is to show it
-// on: over ssh or with no display, the runtime runs unshown.
-func (v *View) Probe(ctx context.Context) error {
-	if err := v.kitty.Probe(ctx); err != nil {
+// on: over ssh or with no display, the runtime runs unshown. It asks no
+// socket: a Show starts the workspace kitty when none answers.
+func (v *View) Probe(context.Context) error {
+	if _, err := kittenPath(); err != nil {
 		return err
+	}
+	if _, err := exec.LookPath("kitty"); err != nil {
+		return fmt.Errorf("kitty not on PATH: %w", err)
 	}
 	if os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("DISPLAY") == "" {
 		return errors.New("kitty: no display to show a window on: neither WAYLAND_DISPLAY nor DISPLAY is set")
@@ -114,7 +118,7 @@ type shown struct {
 // why each did not.
 func (v *View) windowsOf(ctx context.Context, ref revier.TargetRef) (found shown, failed error) {
 	found = shown{panels: map[revier.PanelID]int{}, waiting: map[string][]string{}}
-	for _, socket := range v.workspaces() {
+	for _, socket := range v.kitty.workspaces() {
 		windows, err := v.kitty.ls(ctx, socket)
 		if err != nil {
 			failed = errors.Join(failed, err)
@@ -162,7 +166,7 @@ func (v *View) KeptRecords(ctx context.Context) ([]revier.KeptRecords, error) {
 	var out []revier.KeptRecords
 	var failed error
 	settled := time.Now().Add(-attachTime).UnixNano()
-	for _, socket := range v.workspaces() {
+	for _, socket := range v.kitty.workspaces() {
 		windows, err := v.kitty.ls(ctx, socket)
 		if err != nil {
 			failed = errors.Join(failed, err)
@@ -176,7 +180,7 @@ func (v *View) KeptRecords(ctx context.Context) ([]revier.KeptRecords, error) {
 						continue
 					}
 					out = append(out, revier.KeptRecords{
-						Ref: revier.TargetRef{Host: v.Runtime.Name(), ID: ref}, Panel: revier.PanelID(panel), Records: programStatusOf(win.Status),
+						Ref: revier.TargetRef{Host: v.Runtime.Name(), ID: ref}, Panel: revier.PanelID(panel), Records: recordsOf(win),
 					})
 				}
 			}
@@ -196,12 +200,6 @@ func attachedBefore(win window, at int64) bool {
 	return err == nil && started != 0 && started <= at
 }
 
-// workspaces is the sockets of the workspace kitties: the one kitty the view
-// opens its windows in, and any that ran before it.
-func (v *View) workspaces() []string {
-	return slices.DeleteFunc(v.kitty.socketList(), func(s string) bool { return !workspaceSocket.MatchString(s) })
-}
-
 // Show draws the instance in the workspace kitty, starting that kitty when
 // none answers: an OS window for it where none shows it and open says it may,
 // a kitty tab for each of its tabs, and a kitty window for each panel, in the
@@ -212,16 +210,19 @@ func (v *View) workspaces() []string {
 // of which no panel is shown opens last; a panel of a tab shown splits into
 // that tab.
 //
-// The keyboard stays where it is while a window of the kitty has it, as
-// OpenTab of the kitty runtime leaves it; the core focuses what a press asks
-// for. A new OS window takes the keyboard as kitty gives it one, and ends on
+// The keyboard stays where it is while a window of the kitty has it: each
+// launch into a window that is there then carries --keep-focus, and the core
+// focuses what a press asks for. While none has it a launch moves no keyboard,
+// and --keep-focus is left off: kitty answers it by asking the desktop to focus
+// its last OS window, which is the request to avoid (read from kitty 0.49's
+// launch; not run against a live kitty). A new OS window takes the keyboard as kitty gives it one, and ends on
 // its first tab. In each of its tabs the panel current is the one that had
 // the focus last there, as LastFocused reports it from before the Show, else
 // the tab's first: kitty makes the window it launched last current, and the
 // tab would show the title of its last panel, not of its agent. Each window
 // loads focusWatcher, which records the focus for LastFocused, and carries
-// its panel's vars as user vars, as a window of the kitty runtime does: a
-// kitty watcher of the user's can read revier.PanelKindVar there.
+// its panel's vars as user vars: a kitty watcher of the user's can read
+// revier.PanelKindVar there.
 //
 // Two windows of one title make every later raise of the instance fail. So an
 // OS window of that title that a tab of kitty's own keeps open, after every
@@ -323,9 +324,8 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 		}
 	}
 	if !opened {
-		// A tab added to a window that was there ends on its first panel,
-		// as the kitty runtime's OpenTab leaves one: kitty made its last
-		// current, and titles the tab after it. The action runs in that tab
+		// A tab added to a window that was there ends on its first panel:
+		// kitty made its last current, and titles the tab after it. The action runs in that tab
 		// alone, so the keyboard stays where it is.
 		for _, first := range added {
 			v.kitty.firstCurrent(ctx, socket, first)
@@ -334,7 +334,7 @@ func (v *View) Show(ctx context.Context, inst revier.Instance, open bool) (bool,
 	}
 	// Each window launched took the keyboard, so in each tab the last is
 	// current, and the last tab: the tabs are walked from the last, so the
-	// window ends on its first, as a workspace the kitty runtime opens.
+	// window ends on its first.
 	for i := len(tabs) - 1; i >= 0; i-- {
 		if len(tabs[i]) == 1 && (i > 0 || len(tabs) == 1) {
 			continue
@@ -372,11 +372,10 @@ func currentIn(tab []revier.Panel, recalled []revier.PanelID) revier.PanelID {
 }
 
 // LastFocusedInstance reports the runtime instance that the workspace OS
-// window that had the keyboard last shows, as the kitty Host finds that
-// window, by the vars of its kitty windows; a zero ref when that window shows
-// none.
+// window that had the keyboard last shows, by the vars of its kitty windows; a
+// zero ref when that window shows none.
 func (v *View) LastFocusedInstance(ctx context.Context) (revier.TargetRef, error) {
-	_, w, err := v.kitty.lastFocused(ctx)
+	w, err := v.kitty.lastFocused(ctx)
 	if err != nil || w == nil {
 		return revier.TargetRef{}, err
 	}
@@ -483,7 +482,7 @@ func (v *View) Focus(ctx context.Context, ref revier.TargetRef) error {
 // across the workspace kitties, by the var its kitty windows carry; zero when
 // none does.
 func (v *View) Focused(ctx context.Context) (revier.TargetRef, error) {
-	for _, socket := range v.workspaces() {
+	for _, socket := range v.kitty.workspaces() {
 		windows, err := v.kitty.ls(ctx, socket)
 		if err != nil {
 			continue
@@ -591,10 +590,9 @@ func (v *View) FindPanel(ctx context.Context, instances []revier.Instance, panel
 
 // OpenBeside opens a kitty tab beside the window panel, in the kitty the key
 // was pressed in, running spec: kitty's own shell, or the agent spec runs,
-// held as the kitty runtime holds a panel's command. It is kitty's alone, so
-// the runtime lists no instance for it. Without spec.Dir
-// it starts in the window's directory, read as the kitty runtime reads a
-// panel's, while it is a directory: the runtime lists no such window, so the
+// held once it ends. It is kitty's alone, so the runtime lists no instance for
+// it. Without spec.Dir it starts in the directory of the program the window
+// runs, while that is a directory: the runtime lists no such window, so the
 // core cannot read it.
 func (v *View) OpenBeside(ctx context.Context, panel revier.PanelID, spec revier.PanelSpec) error {
 	socket := v.kitty.here()
@@ -751,14 +749,13 @@ func (v *View) windowDir(ctx context.Context, socket string, panel revier.PanelI
 	if err != nil {
 		return "", err
 	}
-	parent := v.kitty.parents()
 	for _, w := range windows {
 		for _, t := range w.Tabs {
 			for _, win := range t.Windows {
 				if strconv.Itoa(win.ID) != panel.String() {
 					continue
 				}
-				dir := panelOf(win, parent).Dir
+				dir := dirOf(win, v.kitty.parentOf)
 				if info, err := os.Stat(dir); dir == "" || err != nil || !info.IsDir() {
 					return "", nil
 				}

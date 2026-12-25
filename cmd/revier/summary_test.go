@@ -322,9 +322,9 @@ func TestSummarySaysWhyTheCountsMayLeaveAgentsOut(t *testing.T) {
 	if got := summaryJSON(t, a, time.Now()); got["error"] != nil {
 		t.Errorf("error = %v with every host listed, want none", got["error"])
 	}
-	a.core.Runtime.(*hosttest.FakeRuntime).SetInstancesErr(errors.New("kitty: no answer on the socket"))
+	a.core.Runtime.(*hosttest.FakeRuntime).SetInstancesErr(errors.New("no answer on the socket"))
 	got := summaryJSON(t, a, time.Now())
-	if e, _ := got["error"].(string); !strings.Contains(e, "kitty: no answer on the socket") {
+	if e, _ := got["error"].(string); !strings.Contains(e, "no answer on the socket") {
 		t.Errorf("error = %v, want the host's", got["error"])
 	}
 }

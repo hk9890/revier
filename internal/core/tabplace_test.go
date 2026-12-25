@@ -150,7 +150,7 @@ func TestPlaceTabShellRefusesAProjectWithNoHome(t *testing.T) {
 // one inside it is kept.
 func TestPlaceTabAtAPanelDropsADirOutsideItsProject(t *testing.T) {
 	demo := placeProject(t, "demo")
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("demo", "", revier.Panel{ID: "3", Kind: revier.PanelTool})
 	c := &core.Core{Runtime: rt, View: rt}
 
@@ -173,9 +173,9 @@ func TestPlaceTabAtAPanelShellStartsInThePanelsDirectory(t *testing.T) {
 	demo := placeProject(t, "demo")
 	here, given := mkdir(t, filepath.Join(demo.Path, "wt")), mkdir(t, filepath.Join(demo.Path, "given"))
 	gone, elsewhere := filepath.Join(demo.Path, "removed"), t.TempDir()
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("demo", "", revier.Panel{ID: "1", Dir: here}, revier.Panel{ID: "2", Dir: gone}, revier.Panel{ID: "5", Dir: elsewhere})
-	rt.Add("a kitty window of no project", "", revier.Panel{ID: "9", Dir: elsewhere})
+	rt.Add("a terminal of no project", "", revier.Panel{ID: "9", Dir: elsewhere})
 	c := &core.Core{Runtime: rt, View: rt}
 	projects := []core.Project{demo}
 
@@ -215,9 +215,9 @@ func TestPlaceTabAtAPanelAgentStartsInTheProject(t *testing.T) {
 	demo := placeProject(t, "demo")
 	worktree, given := mkdir(t, filepath.Join(demo.Path, "wt")), mkdir(t, filepath.Join(demo.Path, "given"))
 	gone, elsewhere := filepath.Join(demo.Path, "removed"), t.TempDir()
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("demo", "", revier.Panel{ID: "3", Dir: worktree})
-	rt.Add("a kitty window of no project", "", revier.Panel{ID: "9", Dir: elsewhere})
+	rt.Add("a terminal of no project", "", revier.Panel{ID: "9", Dir: elsewhere})
 	c := &core.Core{Runtime: rt, View: rt}
 	projects := []core.Project{demo}
 
@@ -249,7 +249,7 @@ func TestPlaceTabAtAPanelAgentStartsInTheProject(t *testing.T) {
 func TestPlaceTabRefusesADirThatIsNotADirectory(t *testing.T) {
 	demo := placeProject(t, "demo")
 	worktree, gone := mkdir(t, filepath.Join(demo.Path, "wt")), filepath.Join(demo.Path, "removed")
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("demo", "", revier.Panel{ID: "3", Dir: worktree})
 	c := &core.Core{Runtime: rt, View: rt}
 	projects := []core.Project{demo}
@@ -269,7 +269,7 @@ func TestPlaceTabRefusesADirThatIsNotADirectory(t *testing.T) {
 // script has to find it by.
 func TestPlaceTabNoFocusGivesTheAddress(t *testing.T) {
 	demo := placeProject(t, "demo")
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("demo", "")
 	c := &core.Core{Runtime: rt, View: rt}
 
@@ -292,7 +292,7 @@ func TestPlaceTabNoFocusGivesTheAddress(t *testing.T) {
 // resume is resumed, and one no probe can opens no tab.
 func TestPlaceTabReportsTheAgentOutcome(t *testing.T) {
 	demo := placeProject(t, "demo")
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("demo", "")
 	req := core.TabRequest{Kind: revier.PanelAgent, Project: "demo", Resume: core.Resume{Session: "abc-123"}}
 
@@ -336,7 +336,7 @@ func TestPlaceTabRefusesToResumeInAnotherDirectory(t *testing.T) {
 		"outside, at a panel": {t.TempDir(), "outside demo"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rt := hosttest.NewRuntime("kitty")
+			rt := hosttest.NewRuntime("hc")
 			ref := rt.Add("demo", "", revier.Panel{ID: "3"})
 			co := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 			req := core.TabRequest{Kind: revier.PanelAgent, Panel: panelIDs(t, rt, ref)[0], Dir: c.dir, Resume: core.Resume{Session: "abc-123"}}
@@ -388,7 +388,7 @@ func TestPlaceTabAtAPanelPassesWhenOnlyTheRaiseFails(t *testing.T) {
 		t.Run(what, func(t *testing.T) {
 			logged := testenv.CaptureLog(t)
 			demo := placeProject(t, "demo")
-			rt := hosttest.NewRuntime("kitty")
+			rt := hosttest.NewRuntime("hc")
 			rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 			rt.Add("demo", "kitty", revier.Panel{ID: "1", Kind: revier.PanelShell, Tab: "t1"})
 			wm := hosttest.New("wm")
@@ -417,7 +417,7 @@ func TestPlaceTabAtAPanelPassesWhenOnlyTheRaiseFails(t *testing.T) {
 // A tab that never opened fails at a panel too, so the key's fallback runs.
 func TestPlaceTabAtAPanelFailsWhenNothingOpened(t *testing.T) {
 	demo := placeProject(t, "demo")
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("demo", "", revier.Panel{ID: "1", Kind: revier.PanelShell, Tab: "t1"})
 	rt.OpenTabErr = errRuntimeGone
 	c := &core.Core{Runtime: rt, View: rt}

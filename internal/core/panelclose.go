@@ -9,7 +9,7 @@ import (
 
 // ClosePanel ends the program of one panel and leaves the rest of its tab, as
 // a terminal's own close of one window does: what a terminal key asks for in a
-// window a view draws over another runtime. panel is the id the key passes, as
+// window of a workspace. panel is the id the key passes, as
 // for TabClosePlan. It asks nothing, also while an agent works in the panel
 // (decisions/0230), and saves no session. It names the project whose workspace
 // held the panel. A panel that no project's open workspace holds is an error

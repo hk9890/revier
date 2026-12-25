@@ -1172,8 +1172,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.progressed(msg)
 	case curtainMsg:
 		return m.curtained(msg)
-	case runtimeMsg:
-		return m.runtimeSwitched(msg)
 	case clonedMsg:
 		return m.cloned(msg)
 	case keyPress:

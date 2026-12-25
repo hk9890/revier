@@ -41,9 +41,9 @@ type Host interface {
 
 // Runtime runs a terminal's programs: its instances, their panels, and the
 // panels an AgentProbe reads. It is the only port whose instances carry
-// panels. It starts and lists instances, opens tabs, and types into, reads
-// and closes panels, and shows nothing: focusing an instance or a tab is the
-// View's.
+// panels. It starts and lists instances, opens tabs and splits, and types into,
+// reads and closes panels, and shows nothing: focusing an instance or a tab is
+// the View's.
 type Runtime interface {
 	Name() string
 
@@ -80,8 +80,7 @@ type Runtime interface {
 	// panel's input as given, as if typed: no escape is interpreted and no
 	// key is added, so a submit is a "\r" of its own. Whether a panel may be
 	// typed into is the core's decision. ref names the instance holding the
-	// panel, because on some runtimes a panel id means nothing without it: a
-	// kitty window id is scoped to its kitty process.
+	// panel: a runtime types into no panel of another one.
 	SendText(ctx context.Context, ref TargetRef, panel PanelID, text string) error
 
 	// ReadPanel is what a panel shows, which is how a pane mirrors the agent
@@ -103,29 +102,25 @@ type Runtime interface {
 	// ClosePanel closes one panel of an instance and leaves the rest, which
 	// is how a shutdown of the agents alone ends an agent without its
 	// workspace, and how a whole tab ends: the core closes each panel of the
-	// tab, and the tab goes with the last of them. ref names the instance,
-	// because a panel id can be one runtime process's.
+	// tab, and the tab goes with the last of them.
 	ClosePanel(ctx context.Context, ref TargetRef, panel PanelID) error
-}
 
-// PanelSplitter is an optional capability of a Runtime, detected by type
-// assertion. A runtime that draws nothing gets a split from its view's own key
-// as a window it does not run, so the core asks the runtime for the panel
-// instead. A runtime that is its own view, as kitty, lists the split its own
-// key makes, and needs none.
-type PanelSplitter interface {
 	// SplitPanel starts spec in its Dir as one more panel of the tab that
 	// holds panel, after the panels that tab holds, with vars set on it, and
 	// returns it. A panel the instance no longer holds is ErrPanelGone. A
 	// SplitPanel that fails leaves the tab as it was. The focus stays where it
 	// was, as OpenTab leaves it.
 	SplitPanel(ctx context.Context, ref TargetRef, panel PanelID, spec PanelSpec, vars map[string]string) (PanelID, error)
+
+	// AttachCommand is the argv that puts the calling terminal onto an
+	// instance, which is how `revier open --attach` ends. The caller execs it
+	// in the terminal it holds; the runtime never takes over a terminal itself.
+	AttachCommand(ref TargetRef) ([]string, error)
 }
 
 // View shows a Runtime's instances: it focuses one and reports which one has
 // the focus. Every call takes and returns the runtime's refs and panel ids, so
-// no id of the view's own reaches the core. A runtime that
-// draws its own instances, as kitty does, is its own view.
+// no id of the view's own reaches the core.
 type View interface {
 	Name() string
 
@@ -278,8 +273,8 @@ type TabFocuser interface {
 // that panel, or a zero ref when none does. It exists because the id a
 // terminal key passes is the view's: a kitty window id is one kitty
 // process's, and means a window of the kitty the key was pressed in, which
-// only the view can tell from the environment it started the command with;
-// under hc that window attaches a terminal, whose address is the panel. It is
+// only the view can tell from the environment it started the command with. That
+// window attaches a terminal of hc's, whose address is the panel. It is
 // handed the runtime's listing rather than taking its own, so a key press lists
 // the runtime once. A view whose ids are the runtime's, and unique, needs no
 // finder.
@@ -298,10 +293,8 @@ var ErrNoViewPanel = errors.New("no window of the view has this id")
 
 // Shower is an optional capability of a View, detected by type assertion. A
 // view that implements it draws a runtime's instances in windows it opens
-// itself, which the runtime outlives: kitty over hc. Its
-// windows are opened from the runtime's listing, not by the runtime's Open.
-// A view that is the runtime, as kitty over kitty, has a window for every
-// instance it lists, and needs none.
+// itself, which the runtime outlives. Its windows are opened from the runtime's
+// listing, not by the runtime's Open.
 type Shower interface {
 	// Show draws the instance in the view: a window for it, a tab for each
 	// of its tabs, a pane for each panel, in the runtime's order. A panel
@@ -343,8 +336,7 @@ type InstanceRecaller interface {
 // (ProgramStatus) drops one the person has seen, as kitty drops a done record
 // once its window gets the focus, while a runtime that draws nothing keeps
 // every record as it was sent. KeptRecords is what the view still keeps, so
-// the core can tell a finished agent that was seen from one that was not. A
-// view that is the runtime needs none: its panels carry what it keeps.
+// the core can tell a finished agent that was seen from one that was not.
 type RecordKeeper interface {
 	// KeptRecords lists every runtime panel a window of the view shows and
 	// keeps records for, one entry per window, at a cost that does not grow
@@ -365,10 +357,8 @@ type KeptRecords struct {
 // BesideOpener is an optional capability of a View, detected by type
 // assertion. OpenBeside opens a tab of the view's own beside the window
 // panel, a view's id that no runtime instance holds, running spec, which is
-// how a terminal key pressed outside a workspace gives a plain tab under a
-// runtime that is not the view: such a tab is in no instance, so no survey
-// lists it. Without it the key does what the runtime's
-// tab outside a workspace does.
+// how a terminal key pressed outside a workspace gives a plain tab: such a tab
+// is in no instance, so no survey lists it.
 type BesideOpener interface {
 	OpenBeside(ctx context.Context, panel PanelID, spec PanelSpec) error
 }
@@ -399,8 +389,7 @@ type Raiser interface {
 }
 
 // AwayFinder finds the windows on this desktop that show a project of another
-// machine, whatever runtime and view this machine's own projects use: another
-// revier than theirs opened them. Every ref names its machine
+// machine: another revier than this machine's own opened them. Every ref names its machine
 // (TargetRef.Machine).
 type AwayFinder interface {
 	// AwayFocused is the instance of the window with the keyboard, and of the
@@ -476,16 +465,4 @@ type Coverer interface {
 	// Above keeps the window over every other window, or lets other windows
 	// over it again.
 	Above(ctx context.Context, ref TargetRef, on bool) error
-}
-
-// Attacher is an optional capability of a Runtime, detected by type
-// assertion. A runtime that implements it can put the calling terminal onto
-// one of its instances, which is how `revier open --attach` ends: an hc
-// terminal is attached to. A runtime whose instances are OS windows of their
-// own has nothing to attach to, and does not implement it.
-//
-// AttachCommand returns the argv that does it, for the caller to exec in the
-// terminal it holds; the runtime never takes over a terminal itself.
-type Attacher interface {
-	AttachCommand(ref TargetRef) ([]string, error)
 }

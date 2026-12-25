@@ -4,13 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -150,5 +155,49 @@ func TestListJSONCarriesAttachments(t *testing.T) {
 	}
 	if len(attached) != 1 || attached[0].Ref != stray {
 		t.Errorf("attached targets = %+v, want the stray window %v", attached, stray)
+	}
+}
+
+// On a machine with no hc every command that needs it fails with the one error
+// that says what is missing and where to get it. A listing degrades, and so does
+// the surface, which opens over the same app and shows the same error: the files
+// are still there to read.
+func TestWithNoHcACommandSaysWhereToGetItAndAListingStands(t *testing.T) {
+	testenv.NoTools(t)
+	root := configRoot(t, "[hosts]\nview = [\"none\"]\nwindow = [\"none\"]\n", map[string]string{"demo.toml": soundAt(t.TempDir())})
+	t.Setenv("REVIER_STATE_HOME", filepath.Join(root, "state"))
+	const missing = "hc is not installed: herdr-core not found on PATH; install hc " + hc.Version + " from https://github.com/herdrdev/herdr-core"
+
+	for _, args := range [][]string{
+		{"open", "demo"},
+		{"open", "demo", "--attach"},
+		{"go", "home", "-p", "demo"},
+		{"agent", "new", "-p", "demo:home"},
+		{"agent", "focus", "demo"},
+		{"agent", "prompt", "demo", "hello"},
+		{"shell", "new", "-p", "demo"},
+		{"tab", "close", "--panel", "t1"},
+		{"panel", "close", "--panel", "t1"},
+		{"session", "save"},
+		{"shutdown"},
+		{"pause"},
+	} {
+		if err := run(io.Discard, args); err == nil || strings.Count(err.Error(), missing) != 1 {
+			t.Errorf("revier %s: err = %v, want %q once", strings.Join(args, " "), err, missing)
+		}
+	}
+
+	var out strings.Builder
+	said, err := stderrOf(t, func() error { return run(&out, []string{"list"}) })
+	if err != nil || !strings.Contains(out.String(), "demo") || strings.Count(said, missing) != 1 {
+		t.Errorf("list = %v, printed %q and said %q; want demo listed and %q once", err, out.String(), said, missing)
+	}
+
+	a, err := newApp(t.Context(), io.Discard)
+	if err != nil {
+		t.Fatalf("newApp = %v, want the surface to open", err)
+	}
+	if err := a.core.SurveyDeclared(t.Context(), a.projects).HostErr(); err == nil || strings.Count(err.Error(), missing) != 1 {
+		t.Errorf("the surface's survey failed with %v, want %q", err, missing)
 	}
 }

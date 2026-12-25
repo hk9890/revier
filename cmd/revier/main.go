@@ -133,7 +133,7 @@ const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
                                 name becomes a new project for this directory,
                                 and a missing directory is cloned from
                                 git_url; --attach ends with this terminal on
-                                it (hc)
+                                it
   revier new [<name>]           write a project file for this directory
   revier rename <old> <new>     give a project a new name: its file, its state
                                 and the saved sessions move with it; refused
@@ -249,7 +249,7 @@ const exitComposerBusy = 8
 // exit and duration_ms: at Info when it succeeded, at Error with err when it
 // failed. A surface that a signal ended, as a closed terminal does, adds signal
 // (hangup or terminated) and exits 128 plus its number; a doctor that found
-// problems adds problems, the count of files with problems, and exits 1. Both
+// problems adds problems, their count (problemsFound), and exits 1. Both
 // are at Info (logCommand). So is a command between two machines whose status
 // only tells the one that waits for it that its terminal is over, or that the
 // person went to the list of machines (meantEnd). `revier list` logs only at
@@ -295,7 +295,7 @@ func logCommand(start time.Time, args []string, err error, status int) {
 	case errors.As(err, &ended):
 		err, attrs = nil, append(attrs, "signal", ended.sig.String())
 	case errors.As(err, &found):
-		err, attrs = nil, append(attrs, "problems", found.files)
+		err, attrs = nil, append(attrs, "problems", found.count)
 	}
 	logging.Op("command", start, err, attrs...)
 }

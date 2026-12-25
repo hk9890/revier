@@ -66,7 +66,7 @@ func TestASecondPressFocusesTheTabItOpened(t *testing.T) {
 }
 
 func TestATabOpensItsTargetFirst(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt}
 
 	if _, err := press(context.Background(), c, prepared(t, tabProject()), "tickets"); err != nil {
@@ -83,8 +83,8 @@ func TestATabOpensItsTargetFirst(t *testing.T) {
 // A workspace opened for a tab whose tab then fails is still reported, so the
 // caller pins it and the next press does not open another.
 func TestATabThatFailsInTheWorkspaceItOpenedReportsTheWorkspace(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
-	rt.OpenTabErr = errors.New("kitty went away")
+	rt := hosttest.NewRuntime("hc")
+	rt.OpenTabErr = errors.New("hc went away")
 	c := &core.Core{Runtime: rt, View: rt}
 
 	res, err := press(context.Background(), c, prepared(t, tabProject()), "tickets")
@@ -126,7 +126,7 @@ func TestAPressOnTheCurrentTabReturnsToHome(t *testing.T) {
 // tab can be without it while the shell beside it has it. A return home lands
 // in the first panel of that tab all the same.
 func TestAReturnHomeLandsInTheFirstPanelOfTheMarkedTab(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	ref := rt.Add("session:revier", "kitty",
 		revier.Panel{ID: "agent", Kind: revier.PanelTool, Tab: "own"},
 		revier.Panel{ID: "shell", Kind: revier.PanelShell, Tab: "own", Vars: map[string]string{core.PanelHomeVar: "home"}},
@@ -150,7 +150,7 @@ func TestAReturnHomeLandsInTheFirstPanelOfTheMarkedTab(t *testing.T) {
 // opened for, so the panel a return home lands in, the first of them, is
 // identified and not guessed at.
 func TestAnOpenedInstanceIsMarkedAtItsOwnPanel(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt}
 
 	if _, err := press(context.Background(), c, prepared(t, tabProject()), "home"); err != nil {
@@ -165,7 +165,7 @@ func TestAnOpenedInstanceIsMarkedAtItsOwnPanel(t *testing.T) {
 // workspace is opened through the host here, and the host reports its panels
 // back as a real one does, so the two halves are joined rather than assumed.
 func TestTheMarkSetOnOpenIsWhereAReturnHomeLands(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	wm := hosttest.New("wm")
 	var osw revier.TargetRef
@@ -228,7 +228,7 @@ func TestAReturnHomeLandsInTheMarkedPanel(t *testing.T) {
 		{"unmarked, the guess stands", revier.Panel{ID: "3", Tab: "t1"}, "1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rt := hosttest.NewRuntime("kitty")
+			rt := hosttest.NewRuntime("hc")
 			rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 			ref := rt.Add("session:revier", "kitty",
 				revier.Panel{ID: "1", Tab: "t2", Vars: map[string]string{core.PanelTargetVar: "tickets"}},
@@ -289,7 +289,7 @@ func TestTheSurveyReportsAnOpenTabOnce(t *testing.T) {
 func TestASessionRecordsATabAfterItsInstance(t *testing.T) {
 	proj := tabProject()
 	proj.Targets[0], proj.Targets[1] = proj.Targets[1], proj.Targets[0]
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("session:revier", "kitty",
 		agent("1", "abc-123", ""),
 		revier.Panel{ID: "2", Kind: revier.PanelTool, Vars: map[string]string{core.PanelTargetVar: "tickets"}},
@@ -309,7 +309,7 @@ func TestASessionRecordsATabAfterItsInstance(t *testing.T) {
 
 // A tab named in an agent address is its own panel, not the instance's.
 func TestAnAgentAddressedByATabIsTheTabsPanel(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("session:revier", "kitty",
 		agentPanel("1", "idle"),
 		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "busy", Command: []string{"agent"},
@@ -334,7 +334,7 @@ func TestAnAgentAddressedByAPanelTabIsThatTabsAgent(t *testing.T) {
 		"the agent declared first": {marked(agentPanel("1", "idle"), "", "agent"), marked(shellPanel("2"), "", "agent")},
 		"the shell declared first": {marked(shellPanel("2"), "", "agent"), marked(agentPanel("1", "idle"), "", "agent")},
 	} {
-		rt := hosttest.NewRuntime("kitty")
+		rt := hosttest.NewRuntime("hc")
 		rt.Add("session:revier", "kitty", append(tab, agentPanel("3", "busy"), shellPanel("4"))...)
 		c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
 		p := prepared(t, listedTabsProject(""))
@@ -365,7 +365,7 @@ func TestAnAgentAddressedByAPanelTabIsFoundWithoutItsMark(t *testing.T) {
 		p.Tab = tab
 		return p
 	}
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("session:revier", "kitty",
 		inRuntimeTab(agentPanel("1", "idle"), "7"), marked(shellPanel("2"), "7", "agent"),
 		inRuntimeTab(agentPanel("3", "busy"), "8"), inRuntimeTab(shellPanel("4"), "8"))
@@ -381,7 +381,7 @@ func TestAnAgentAddressedByAPanelTabIsFoundWithoutItsMark(t *testing.T) {
 // panel, so its agent stays with the instance rather than dropping out of the
 // save.
 func TestAnAgentInATabNoTargetRecordsStaysWithItsInstance(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	stale := agent("2", "old-7", "")
 	stale.Vars[core.PanelTargetVar] = "notes"
 	rt.Add("session:revier", "kitty", agent("1", "abc-123", ""), stale)
@@ -398,7 +398,7 @@ func TestAnAgentInATabNoTargetRecordsStaysWithItsInstance(t *testing.T) {
 // everything. A stray window is still a stray, and a focused window no target
 // declares still belongs to no project.
 func TestATabMatchesNoInstanceOnItsOwn(t *testing.T) {
-	rt, wm := hosttest.NewRuntime("kitty"), hosttest.New("wm")
+	rt, wm := hosttest.NewRuntime("hc"), hosttest.New("wm")
 	stray := rt.Add("htop", "kitty")
 	rt.SetFocus(stray)
 	c := &core.Core{Runtime: rt, View: rt, Window: wm}
@@ -418,7 +418,7 @@ func TestATabMatchesNoInstanceOnItsOwn(t *testing.T) {
 // which need not be the agent, and a resume flag added to it would start a
 // broken command. The save says so while the agent still runs.
 func TestATabTargetsAgentIsRecordedOnceAndNotResumed(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	tabAgent := agent("2", "tab-9", "")
 	tabAgent.Vars[core.PanelTargetVar] = "tickets"
 	rt.Add("session:revier", "kitty", agent("1", "abc-123", ""), tabAgent)
@@ -442,7 +442,7 @@ func TestATabTargetsAgentIsRecordedOnceAndNotResumed(t *testing.T) {
 	}
 
 	// A restore on a machine where the workspace is up and the tab is not.
-	restored := hosttest.NewRuntime("kitty")
+	restored := hosttest.NewRuntime("hc")
 	restored.Add("session:revier", "kitty", agent("1", "abc-123", ""))
 	c.Runtime = restored
 	c.View = restored
@@ -469,7 +469,7 @@ func TestATabTargetsAgentIsRecordedOnceAndNotResumed(t *testing.T) {
 // address the survey gives names its agent back, the tab's and the
 // workspace's.
 func TestATabsAgentIsAddressedThroughTheTab(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("session:revier", "kitty", marked(agentPanel("1", "idle"), "", "agent"), marked(shellPanel("2"), "", "agent"), agentPanel("3", "busy"))
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
 	p := prepared(t, listedTabsProject(""))
@@ -494,7 +494,7 @@ func TestATabsAgentIsAddressedThroughTheTab(t *testing.T) {
 // A press on a tab that is open lands on the panel last current in it, as
 // the person left the tab, not on its first panel.
 func TestAPressOnAnOpenTabLandsWhereItWasLeft(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
 	tickets := map[string]string{core.PanelTargetVar: "tickets"}
 	ref := rt.Add("session:revier", "kitty",

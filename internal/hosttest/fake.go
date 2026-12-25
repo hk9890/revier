@@ -93,7 +93,9 @@ type Fake struct {
 	// OpenTabErr makes OpenTab and SplitPanel fail, for a tab or a split that
 	// does not open in an instance that did.
 	OpenTabErr error
-	current    map[string]revier.PanelID
+	// Attach is what a FakeRuntime's AttachCommand answers.
+	Attach  []string
+	current map[string]revier.PanelID
 	// OnSend runs after each SendText, so a test can make the agent react to
 	// its prompt the way a real one does.
 	OnSend func(panel revier.PanelID, text string)
@@ -147,7 +149,8 @@ func New(name string) *Fake {
 }
 
 // NewRuntime returns a fake that satisfies revier.Runtime and revier.View: a
-// test gives it to the core as both, as kitty is both, or as one of them.
+// test gives it to the core as both, where it says nothing of the two apart, or
+// as one of them.
 func NewRuntime(name string) *FakeRuntime { return &FakeRuntime{Fake: New(name)} }
 
 // FakeRuntime is a Fake that also reports a view's capabilities.
@@ -158,6 +161,9 @@ func (f *FakeRuntime) Capabilities() revier.Capabilities { return f.caps }
 // SetCapabilities changes what the view reports, for tests of a view whose
 // instances are OS windows.
 func (f *FakeRuntime) SetCapabilities(c revier.Capabilities) { f.caps = c }
+
+// AttachCommand answers Attach.
+func (f *FakeRuntime) AttachCommand(revier.TargetRef) ([]string, error) { return f.Attach, nil }
 
 // Sent is one SendText call.
 type Sent struct {

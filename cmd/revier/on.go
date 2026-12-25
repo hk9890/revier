@@ -373,7 +373,7 @@ func kittyDesktop(host string) (*relay.Desktop, error) {
 	if err != nil {
 		return nil, err
 	}
-	win, err := selectHost(ctx, "window", cfg.Hosts.Window, defaultWindowOrder, windowAdapters())
+	win, err := selectWindow(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -456,35 +456,23 @@ func cmdThere(out io.Writer, args []string) error {
 	return err
 }
 
-// workable refuses a machine whose terminals a desktop elsewhere cannot show,
-// or whose programs would end with the connection.
+// workable refuses a machine whose configuration does not load, that has no hc
+// to run its programs, or whose programs would end with the connection.
 func workable(ctx context.Context) error {
 	root, err := config.Root()
 	if err != nil {
 		return err
 	}
-	cfg, _, err := config.Load(root)
-	if err != nil {
+	if _, _, err := config.Load(root); err != nil {
 		return err
 	}
-	rt, err := selectHost(ctx, "runtime", cfg.Hosts.Runtime, defaultRuntimeOrder, runtimeAdapters())
-	if err != nil {
+	if err := newRuntime().Probe(ctx); err != nil {
 		return err
-	}
-	if name := nameOfHost(rt); name != "hc" {
-		return fmt.Errorf("its runtime is %s; only hc can show its terminals elsewhere. Set runtime = [\"hc\"] under [hosts] there", name)
 	}
 	if !outlivesLogin(ctx) {
 		return errors.New("its programs end when you log out there, so they would end with this connection; run `loginctl enable-linger` there")
 	}
 	return nil
-}
-
-func nameOfHost(rt revier.Runtime) string {
-	if rt == nil {
-		return "none"
-	}
-	return rt.Name()
 }
 
 // outlivesLogin reports whether what the user's service manager runs goes on

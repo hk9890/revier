@@ -517,29 +517,28 @@ func TestPromptTakesANewMessageForTheTurn(t *testing.T) {
 	}
 }
 
-// A panel id is one process's: two kitty processes each number their windows
-// from 1. The target in the address names the process, so each of two agents
-// in a window 1 has an address of its own.
-func TestAPanelIDHeldTwiceIsNamedByItsTarget(t *testing.T) {
+// The agents of two targets are each named by an address that holds its target,
+// which reaches the one it names.
+func TestAgentsOfTwoTargetsAreNamedByTheirAddresses(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty", agentPanel("1", "idle"))
-	rt.Add("diff:revier", "kitty", agentPanel("1", "idle"))
+	rt.Add("diff:revier", "kitty", agentPanel("2", "idle"))
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
 	p := prepared(t, project())
 
 	_, err := c.Agent(context.Background(), p, "")
-	if !errors.Is(err, core.ErrAmbiguous) || !strings.Contains(err.Error(), "revier:home:1, revier:diff:1") {
+	if !errors.Is(err, core.ErrAmbiguous) || !strings.Contains(err.Error(), "revier:home:1, revier:diff:2") {
 		t.Errorf("Agent() = %v, want both agents named by their addresses", err)
 	}
-	for addr, title := range map[string]string{"home:1": "session:revier", "diff:1": "diff:revier"} {
+	for addr, title := range map[string]string{"home:1": "session:revier", "diff:2": "diff:revier"} {
 		if a, err := c.Agent(context.Background(), p, addr); err != nil || a.Ref.Title != title {
 			t.Errorf("Agent(%s) = %+v, %v; want the agent in %s", addr, a, err, title)
 		}
 	}
 }
 
-// A panel id alone is no address: the target that names the process the id
-// is unique in comes first, and the refusal says so.
+// A panel id alone is no address: the target comes first, and the refusal says
+// so.
 func TestAnAddressOfAPanelAloneIsRefused(t *testing.T) {
 	c, _ := agentCore(agentPanel("1", "idle"), agentPanel("2", "busy"))
 	_, err := c.Agent(context.Background(), prepared(t, project()), "2")

@@ -90,7 +90,7 @@ func TestOpenCreatesNoProjectNamedForAnotherMachine(t *testing.T) {
 
 // openAttach runs `revier open demo --attach` against rt, with the exec
 // recorded instead of done, and returns the argv exec'd.
-func openAttach(t *testing.T, rt attachingRuntime) []string {
+func openAttach(t *testing.T, rt *hosttest.FakeRuntime) []string {
 	t.Helper()
 	rt.Add("home", "")
 	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{demoProject(t)}, stateRoot: t.TempDir(), core: &core.Core{Runtime: rt, View: rt}}, &state.State{})
@@ -108,7 +108,9 @@ func openAttach(t *testing.T, rt attachingRuntime) []string {
 // The terminal becomes the runtime's attach.
 func TestOpenAttachExecsTheAttach(t *testing.T) {
 	argv := []string{"sh", "-c", "attach"}
-	if execd := openAttach(t, attachingRuntime{FakeRuntime: hosttest.NewRuntime("hc"), argv: argv}); !slices.Equal(execd, argv) {
+	rt := hosttest.NewRuntime("hc")
+	rt.Attach = argv
+	if execd := openAttach(t, rt); !slices.Equal(execd, argv) {
 		t.Errorf("exec'd %q, want %q", execd, argv)
 	}
 }
@@ -127,26 +129,11 @@ func TestOpenRefusesAnEmptyName(t *testing.T) {
 	}
 }
 
-// A runtime that cannot attach a terminal says so, naming what would: a
-// kitty window has been raised already, and there is nothing to become.
-func TestAttachRefusesARuntimeThatCannotAttach(t *testing.T) {
-	a := &app{core: &core.Core{Runtime: hosttest.NewRuntime("kitty")}}
-	err := a.attach(revier.TargetRef{Host: "kitty", ID: "1"})
-	if err == nil || !strings.Contains(err.Error(), "kitty") || !strings.Contains(err.Error(), "takes hc") {
-		t.Errorf("err = %v, want the runtime named and hc suggested", err)
-	}
-	a = &app{core: &core.Core{}}
-	if err := a.attach(revier.TargetRef{}); err == nil {
-		t.Error("want a refusal with no runtime")
-	}
-}
-
-// A command names the instance it landed on by its host and id apart: the
-// kitty runtime's id starts with its socket's path, and a slash between the
-// two read as one path.
+// A command names the instance it landed on by its host and id apart: an hc id
+// holds a slash, and one more between the two read as one path.
 func TestDescribeSetsTheHostApartFromItsID(t *testing.T) {
-	ref := revier.TargetRef{Host: "kitty", ID: "/run/user/1000/revier-kitty-4/2", Title: "session:teacher"}
-	if got, want := describe(ref), "session:teacher (kitty /run/user/1000/revier-kitty-4/2)"; got != want {
+	ref := revier.TargetRef{Host: "hc", ID: "290492ec/0a1b2c3d", Title: "session:teacher"}
+	if got, want := describe(ref), "session:teacher (hc 290492ec/0a1b2c3d)"; got != want {
 		t.Errorf("describe = %q, want %q", got, want)
 	}
 }

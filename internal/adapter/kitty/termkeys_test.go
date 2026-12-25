@@ -493,8 +493,8 @@ func TestTheConfigDirectoryIsFoundAsKittyFindsIt(t *testing.T) {
 	check(filepath.Join(xdg, "kitty"))
 }
 
-// The close key's map holds only in a window of the view over another
-// runtime, each of which carries REVIER_VIEW_PANEL: in every other window
+// The close key's map holds only in a window the view draws of a
+// workspace, each of which carries REVIER_VIEW_PANEL: in every other window
 // kitty's own map of the key stays. When revier fails, the script closes the
 // window's tab, as kitty's own key does. Read back, it is the binding
 // written.

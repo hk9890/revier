@@ -75,7 +75,10 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 		scope = core.ShutdownTargets
 	}
 
-	report := a.core.Survey(ctx, a.projects)
+	report, err := a.surveyRuntime(ctx, a.projects)
+	if err != nil {
+		return err
+	}
 	plan := a.core.ShutdownPlan(report, only, scope)
 	if len(plan) == 0 {
 		_, _ = fmt.Fprintln(a.out, "nothing to close")

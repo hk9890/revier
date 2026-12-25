@@ -175,7 +175,7 @@ func TestSessionRecordsNoAgentWithAShellInTheForeground(t *testing.T) {
 // target alike: a restore finds the agent that runs it by that name, and a
 // probe may report any harness it reads in the panel, such as codex.
 func TestSessionRecordsTheProbeThatClaimedTheAgent(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	rt.Add("session:revier", "kitty",
 		revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "codex"},
 		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "codex", Vars: map[string]string{core.PanelTargetVar: "tickets"}},
@@ -600,7 +600,7 @@ func TestRestoreOpensTheTabAgentNewOpens(t *testing.T) {
 // layout are named as not added, with the reason.
 func TestRestoreKeepsTheWorkspaceWhenAnAgentTabFails(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
-	rt.OpenTabErr = errors.New("kitty went away")
+	rt.OpenTabErr = errors.New("hc went away")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 
 	res, err := pressResuming(context.Background(), c, prepared(t, agentProject()), "home", []core.Resume{
@@ -615,7 +615,7 @@ func TestRestoreKeepsTheWorkspaceWhenAnAgentTabFails(t *testing.T) {
 	if want := []core.AgentOutcome{core.AgentResumed, core.AgentNotAdded, core.AgentNotAdded}; !slices.Equal(res.Agents, want) {
 		t.Errorf("Agents = %v, want %v", res.Agents, want)
 	}
-	if res.AgentErr == nil || !strings.Contains(res.AgentErr.Error(), "kitty went away") {
+	if res.AgentErr == nil || !strings.Contains(res.AgentErr.Error(), "hc went away") {
 		t.Errorf("AgentErr = %v, want the reason", res.AgentErr)
 	}
 	if n := len(rt.PanelFocuses); n == 0 || rt.PanelFocuses[n-1] != rt.FirstPanel(res.Ref) {

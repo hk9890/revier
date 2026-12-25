@@ -72,14 +72,9 @@ func (t tabs) OpenTab(ctx context.Context, ref revier.TargetRef, r revier.Realiz
 	return panel, nil
 }
 
-// SplitPanel is the runtime's, drawn as OpenTab's tab is. A runtime without
-// the capability is ErrNoSplit.
+// SplitPanel is the runtime's, drawn as OpenTab's tab is.
 func (t tabs) SplitPanel(ctx context.Context, ref revier.TargetRef, beside revier.PanelID, spec revier.PanelSpec, vars map[string]string) (revier.PanelID, error) {
-	splitter, ok := t.c.Runtime.(revier.PanelSplitter)
-	if !ok {
-		return "", ErrNoSplit
-	}
-	panel, err := splitter.SplitPanel(ctx, ref, beside, spec, vars)
+	panel, err := t.c.Runtime.SplitPanel(ctx, ref, beside, spec, vars)
 	if err != nil {
 		return "", err
 	}

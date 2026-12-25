@@ -15,8 +15,7 @@ import (
 // current and the window holding it is raised.
 //
 // The agent is named by its instance and its panel, as the survey saw it, and
-// not looked up again by panel id: a panel id is one process's, and two kitty
-// processes of one project can each hold a panel 1.
+// not looked up again: an address can name more than one.
 func (c *Core) GoAgent(ctx context.Context, project revier.ProjectName, a revier.AgentView) error {
 	start := time.Now()
 	err := c.FocusAgent(ctx, project, a)

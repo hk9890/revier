@@ -102,7 +102,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	if next, out := update(m, tea.MouseClickMsg{X: 3, Y: 0, Button: tea.MouseLeft}); out != nil || !strings.Contains(pane(next), "Closing") {
 		t.Error("a click while the shutdown runs did something, want it held")
 	}
-	rt.SetInstancesErr(errors.New("kitty went away"))
+	rt.SetInstancesErr(errors.New("hc went away"))
 	if foot := footer(survey(m)); !strings.Contains(foot, "closing 1 of 2: home") || !strings.Contains(foot, "ctrl+c cancels") {
 		t.Errorf("footer after a survey failed = %q, want the walk and its cancel kept", foot)
 	}

@@ -28,8 +28,7 @@ import (
 const AttachCmd = "_hc-attach"
 
 // heldLabel marks a finished terminal a window holds. Instances lists it, so
-// the workspace stays the one instance a press raises, as a held kitty
-// window does.
+// the workspace stays the one instance a press raises.
 const heldLabel = "revier.held"
 
 // heldLines is how much of a finished terminal's history a held window

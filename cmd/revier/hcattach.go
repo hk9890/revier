@@ -9,7 +9,7 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// cmdHcAttach is what a kitty window over hc runs: hc's attach of one
+// cmdHcAttach is what a kitty window of a workspace runs: hc's attach of one
 // terminal, titled first, run again after a restart of the core, and held once
 // the terminal's program ends. The window sets the core's socket as HC_SOCKET
 // and names hc by its path. It has no deadline: it lasts as long as the window.

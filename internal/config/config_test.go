@@ -518,7 +518,7 @@ func TestLoadMissingRootIsEmptyNotAnError(t *testing.T) {
 func TestLoadReadsConfigAndProjects(t *testing.T) {
 	root := projectsRoot(t, `
 [hosts]
-runtime = ["hc"]
+view = ["kitty"]
 window = ["gnome"]
 
 [[action]]
@@ -531,8 +531,8 @@ run = ["wl-copy", "{{.Path}}"]
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(cfg.Hosts.Runtime) != 1 || cfg.Hosts.Runtime[0] != "hc" {
-		t.Errorf("hosts.runtime = %v", cfg.Hosts.Runtime)
+	if !slices.Equal(cfg.Hosts.View, []string{"kitty"}) || !slices.Equal(cfg.Hosts.Window, []string{"gnome"}) {
+		t.Errorf("hosts = %+v", cfg.Hosts)
 	}
 	if len(cfg.Actions) != 1 || cfg.Actions[0].Key != "ctrl-y" {
 		t.Errorf("actions = %+v", cfg.Actions)
@@ -625,6 +625,25 @@ func TestLoadNamesTheRemovedProbeOnce(t *testing.T) {
 	}
 	if len(cfg.Removed) != 1 || !strings.HasPrefix(cfg.Removed[0], "probe was removed") {
 		t.Errorf("removed = %v, want probe named once", cfg.Removed)
+	}
+}
+
+// [hosts] runtime, which named the runtime while there were two, loads with any
+// value: the line of a user of hc, of kitty, and of one who had none is no
+// problem, and each is named in Removed. The hosts beside it are read.
+func TestLoadNamesTheRemovedRuntimeWhateverItNames(t *testing.T) {
+	for _, value := range []string{`["hc"]`, `["kitty"]`, `["none"]`, `["kitty", "hc"]`, `[]`} {
+		root := projectsRoot(t, "[hosts]\nruntime = "+value+"\nwindow = [\"none\"]\n", map[string]string{"demo.toml": valid})
+		cfg, projects, err := config.Load(root)
+		if err != nil {
+			t.Fatalf("runtime = %s: Load: %v", value, err)
+		}
+		if len(projects) != 1 || len(cfg.Problems) != 0 || !slices.Equal(cfg.Hosts.Window, []string{"none"}) {
+			t.Errorf("runtime = %s: %d projects, problems %v, hosts %+v; want everything else read and no problem", value, len(projects), cfg.Problems, cfg.Hosts)
+		}
+		if len(cfg.Removed) != 1 || !strings.HasPrefix(cfg.Removed[0], "hosts.runtime was removed: hc runs every workspace") {
+			t.Errorf("runtime = %s: removed = %v, want hosts.runtime named", value, cfg.Removed)
+		}
 	}
 }
 

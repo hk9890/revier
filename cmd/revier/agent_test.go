@@ -398,9 +398,9 @@ func (g goneAfterEnter) SendText(ctx context.Context, ref revier.TargetRef, pane
 // named agent's key opens a tab of that agent of config.toml in the window's
 // directory.
 func TestTabAtAPanelOutsideAWorkspaceRunsTheAgentTheKeyAsksFor(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
+	rt := hosttest.NewRuntime("hc")
 	dir := t.TempDir()
-	rt.Add("a kitty window of no project", "", revier.Panel{ID: "3", Dir: dir})
+	rt.Add("a terminal of no project", "", revier.Panel{ID: "3", Dir: dir})
 	cfg := &config.Config{Terminal: config.Terminal{Outside: core.OutsideAgent}, Agents: []map[string]any{
 		{"name": "claude", "command": []any{"claude"}},
 		{"name": "dtop", "command": []any{"dtop", "--fast"}},
@@ -421,8 +421,8 @@ func TestTabAtAPanelOutsideAWorkspaceRunsTheAgentTheKeyAsksFor(t *testing.T) {
 // Outside a workspace no tab resumes a conversation, so --resume there warns
 // that it was not resumed, whatever outside opens; without --resume nothing is said.
 func TestTabAtAPanelOutsideAWorkspaceSaysItDidNotResume(t *testing.T) {
-	rt := hosttest.NewRuntime("kitty")
-	rt.Add("a kitty window of no project", "", revier.Panel{ID: "3", Dir: t.TempDir()})
+	rt := hosttest.NewRuntime("hc")
+	rt.Add("a terminal of no project", "", revier.Panel{ID: "3", Dir: t.TempDir()})
 	a := withState(t, &app{projects: []core.Project{demoProject(t)}, stateRoot: t.TempDir(), core: &core.Core{Runtime: rt, View: rt}}, &state.State{})
 	ctx := t.Context()
 	for _, outside := range []core.Outside{core.OutsideTab, core.OutsideNone, core.OutsideAgent} {
@@ -476,15 +476,15 @@ func TestAgentNewRefusesAnEmptyResumeAndItsEmptyDir(t *testing.T) {
 }
 
 // wedgedCore points revier at an hc core that never answers: a socket that
-// accepts every connection and says nothing on it, with hc on PATH, so hc is
-// selected and every call to it hangs. It stands in for a core that stopped
+// accepts every connection and says nothing on it, so every call to
+// hc hangs. It stands in for a core that stopped
 // responding, which no host call times out on by itself.
 func wedgedCore(t *testing.T) {
 	t.Helper()
 	testenv.Tool(t, "herdr-core", "exit 1")
 	sock := listen(t, func(conn net.Conn) { t.Cleanup(func() { _ = conn.Close() }) })
 	t.Setenv("HC_SOCKET", sock)
-	root := configRoot(t, "[hosts]\nruntime = [\"hc\"]\nview = [\"none\"]\nwindow = [\"none\"]\n", map[string]string{
+	root := configRoot(t, "[hosts]\nview = [\"none\"]\nwindow = [\"none\"]\n", map[string]string{
 		"demo.toml": strings.ReplaceAll(projectTOML, "%PATH%", t.TempDir()),
 	})
 	t.Setenv("REVIER_STATE_HOME", filepath.Join(root, "state"))

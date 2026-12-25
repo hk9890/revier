@@ -3,6 +3,7 @@ package tui_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -114,6 +115,25 @@ func TestAltAHandsOverWhenAFileTookTheBuiltinsName(t *testing.T) {
 	cmd()
 	if len(rt.Opened) != 0 {
 		t.Errorf("runtime Opened = %v, want nothing: the built-in is not listed", rt.Opened)
+	}
+}
+
+// Where hc could not list, as on a machine without it, alt+a hands the terminal
+// over: the assistant can still find out why.
+func TestAltAHandsOverWhereNoWorkspaceOpens(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	rt.SetInstancesErr(errors.New("hc is not installed"))
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
+	if f := footer(m); !strings.Contains(f, "hc is not installed") {
+		t.Errorf("footer = %q, want why no workspace opens", f)
+	}
+	_, cmd := press(m, "alt+a")
+	if cmd == nil {
+		t.Fatal("alt+a returned no command")
+	}
+	if msg := fmt.Sprintf("%T", cmd()); !strings.Contains(msg, "exec") {
+		t.Errorf("alt+a gave %s, want the terminal handed over", msg)
 	}
 }
 

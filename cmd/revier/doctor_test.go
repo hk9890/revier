@@ -1,14 +1,17 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
@@ -25,12 +28,6 @@ func TestAContinuationLineHasNoLabel(t *testing.T) {
 	}
 }
 
-// soundAt is the sound project at path, so two fixtures that are not meant to
-// name one directory do not draw the warning for it.
-func soundAt(path string) string {
-	return strings.Replace(sound, `path = "/tmp/sound"`, `path = "`+path+`"`, 1)
-}
-
 // doctor reports each problem under the file that holds it, and ends non-zero
 // so a script can act on it. It is the one place the reasons are read in full:
 // no other command refuses to run over them (decisions/0085).
@@ -45,8 +42,8 @@ func TestDoctorReportsEachProblemUnderItsFile(t *testing.T) {
 	})
 
 	var out strings.Builder
-	err := cmdDoctor(&out, nil)
-	if err != (problemsFound{files: 3}) {
+	err := doctor(t, &out)
+	if err != (problemsFound{count: 3}) {
 		t.Fatalf("err = %v, want the silent non-zero end for 3 files", err)
 	}
 	got := out.String()
@@ -81,7 +78,7 @@ func TestDoctorEndsCleanWhenEverythingLoads(t *testing.T) {
 	configRoot(t, "", map[string]string{"sound.toml": sound})
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != nil {
+	if err := doctor(t, &out); err != nil {
 		t.Fatalf("cmdDoctor: %v", err)
 	}
 	if !strings.Contains(out.String(), "1 project, 0 files with problems") {
@@ -97,7 +94,7 @@ func TestDoctorSaysThatALinkIsGone(t *testing.T) {
 	})
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != (problemsFound{files: 1}) {
+	if err := doctor(t, &out); err != (problemsFound{count: 1}) {
 		t.Fatalf("err = %v, want one file with problems", err)
 	}
 	for _, want := range []string{
@@ -119,7 +116,7 @@ func TestDoctorReportsConfigProblemsUnderTheirFile(t *testing.T) {
 	}
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != (problemsFound{files: 1}) {
+	if err := doctor(t, &out); err != (problemsFound{count: 1}) {
 		t.Fatalf("err = %v, want the silent non-zero end for 1 file", err)
 	}
 	for _, want := range []string{"config.toml", `action "sync"`, "typed text", "1 project, 1 file with problems"} {
@@ -140,7 +137,7 @@ func TestDoctorNotesTheRemovedKeys(t *testing.T) {
 	}
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != nil {
+	if err := doctor(t, &out); err != nil {
 		t.Fatalf("err = %v, want none: a removed key is no problem", err)
 	}
 	for _, want := range []string{
@@ -178,7 +175,7 @@ every = "10s"
 	}
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != (problemsFound{files: 2}) {
+	if err := doctor(t, &out); err != (problemsFound{count: 2}) {
 		t.Fatalf("err = %v, want the silent non-zero end for 2 files", err)
 	}
 	got := out.String()
@@ -224,7 +221,7 @@ command = ["dtop"]
 key = "ctrl+shift+d"
 `})
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != (problemsFound{files: 1}) {
+	if err := doctor(t, &out); err != (problemsFound{count: 1}) {
 		t.Fatalf("err = %v, want the silent non-zero end for 1 file", err)
 	}
 	for _, want := range []string{"agents.toml", `agent "dtop"`, "config.toml alone"} {
@@ -261,7 +258,7 @@ key = "ctrl+shift+y"
 
 	write("agent")
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != (problemsFound{files: 1}) {
+	if err := doctor(t, &out); err != (problemsFound{count: 1}) {
 		t.Fatalf("err = %v, want the silent non-zero end for 1 file", err)
 	}
 	report := out.String()
@@ -276,7 +273,7 @@ key = "ctrl+shift+y"
 
 	write("tab")
 	out.Reset()
-	if err := cmdDoctor(&out, nil); err != nil {
+	if err := doctor(t, &out); err != nil {
 		t.Errorf("outside tab: err = %v, want a clean report:\n%s", err, out.String())
 	}
 }
@@ -296,7 +293,7 @@ command = ["review", "{{.Name}}"]
 key = "ctrl+alt+r"
 `, map[string]string{"sound.toml": sound})
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != nil {
+	if err := doctor(t, &out); err != nil {
 		t.Errorf("err = %v, want a clean report:\n%s", err, out.String())
 	}
 }
@@ -305,18 +302,15 @@ key = "ctrl+alt+r"
 // doctor reports it, in any position: after a host that works and after
 // none too, where host selection never reaches it.
 func TestDoctorReportsAnUnknownHostName(t *testing.T) {
-	configRoot(t, "[hosts]\nruntime = [\"none\", \"ghostty\", \"herdr\", \"tmux\"]\nview = [\"none\", \"ghostty\"]\nwindow = [\"sway\"]\n", map[string]string{"sound.toml": sound})
+	configRoot(t, "[hosts]\nview = [\"none\", \"ghostty\"]\nwindow = [\"sway\"]\n", map[string]string{"sound.toml": sound})
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); !errors.As(err, new(problemsFound)) {
+	if err := doctor(t, &out); !errors.As(err, new(problemsFound)) {
 		t.Fatalf("err = %v, want the silent non-zero end", err)
 	}
 	for _, want := range []string{
-		`hosts.runtime unknown host "ghostty"; known: hc, kitty, none`,
-		`hosts.runtime the herdr runtime was removed; use hc or kitty`,
-		`hosts.runtime the tmux runtime was removed; use hc or kitty`,
-		`hosts.view    unknown host "ghostty"; known: kitty, none`,
-		`hosts.window  unknown host "sway"; known: gnome, none`,
+		`hosts.view   unknown host "ghostty"; known: kitty, none`,
+		`hosts.window unknown host "sway"; known: gnome, none`,
 		"1 project, 1 file with problems",
 	} {
 		if !strings.Contains(out.String(), want) {
@@ -331,7 +325,7 @@ func TestDoctorTellsATypeMismatchFromASyntaxError(t *testing.T) {
 	root := configRoot(t, "", map[string]string{"typed.toml": "path = 5\n", "syntax.toml": "path = \n"})
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); !errors.As(err, new(problemsFound)) {
+	if err := doctor(t, &out); !errors.As(err, new(problemsFound)) {
 		t.Fatalf("err = %v, want the silent non-zero end", err)
 	}
 	ofSyntax, ofTyped, ok := strings.Cut(out.String(), filepath.Join(root, "projects", "typed.toml"))
@@ -357,7 +351,7 @@ func TestDoctorAdvisesARenameForARefusedName(t *testing.T) {
 	})
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != (problemsFound{files: 4}) {
+	if err := doctor(t, &out); err != (problemsFound{count: 4}) {
 		t.Fatalf("err = %v, want four files with problems", err)
 	}
 	if n := strings.Count(out.String(), "fix: rename"); n != 3 {
@@ -382,7 +376,7 @@ func TestDoctorColumnsARefusalWithNoColonByItsName(t *testing.T) {
 	configRoot(t, "[[action]]\nkey = \"ctrl-y\"\nname = \"c\"\n", map[string]string{"sound.toml": sound})
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); !errors.As(err, new(problemsFound)) {
+	if err := doctor(t, &out); !errors.As(err, new(problemsFound)) {
 		t.Fatalf("err = %v, want the silent non-zero end", err)
 	}
 	if want := "  action \"c\" runs nothing\n"; !strings.Contains(out.String(), want) {
@@ -431,7 +425,7 @@ func TestDoctorWarnsWhenLocalProjectsShareADirectory(t *testing.T) {
 	projects := filepath.Join(root, "projects")
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != nil {
+	if err := doctor(t, &out); err != nil {
 		t.Fatalf("cmdDoctor: %v, want a clean end: a warning is not a problem", err)
 	}
 	want := "warning: 3 project files name one directory, " + real + "; keep one file, delete the others:\n" +
@@ -461,23 +455,20 @@ func TestDoctorWarnsWhenLocalProjectsShareADirectory(t *testing.T) {
 	}
 }
 
-// Under hc, which draws nothing, doctor says which view shows it on this
-// machine: kitty where kitty and a display are, none where they are not, as
+// hc draws nothing, so doctor says which view shows it on this machine: kitty where kitty and a display are, none where they are not, as
 // over ssh. The kitty and hc on PATH are never run.
 func TestDoctorSaysWhichViewShowsHc(t *testing.T) {
-	t.Setenv("HC_SOCKET", filepath.Join(t.TempDir(), "s.sock"))
 	for _, c := range []struct {
 		display bool
 		want    string
 	}{
 		{true, "runtime hc is shown by the kitty view"},
-		{false, "runtime hc is shown by no view"},
+		{false, "runtime hc is shown by no view: nothing is focused; revier open --attach puts a terminal on a workspace"},
 	} {
 		kittyOnPath(t, c.display)
-		testenv.Tool(t, "herdr-core", "exit 1")
-		configRoot(t, "[hosts]\nruntime = [\"hc\"]\nwindow = [\"none\"]\n", map[string]string{"sound.toml": sound})
+		configRoot(t, "[hosts]\nwindow = [\"none\"]\n", map[string]string{"sound.toml": sound})
 		var out strings.Builder
-		if err := cmdDoctor(&out, nil); err != nil {
+		if err := doctor(t, &out); err != nil {
 			t.Fatalf("cmdDoctor: %v", err)
 		}
 		if !strings.Contains(out.String(), c.want) {
@@ -486,28 +477,48 @@ func TestDoctorSaysWhichViewShowsHc(t *testing.T) {
 	}
 }
 
-// A kitty user's runtime is its own view, and doctor says nothing of it.
-func TestDoctorSaysNothingOfARuntimeThatIsItsOwnView(t *testing.T) {
-	kittyOnPath(t, true)
-	configRoot(t, "[hosts]\nruntime = [\"kitty\"]\nwindow = [\"none\"]\n", map[string]string{"sound.toml": sound})
+// Without an hc that revier can use no workspace opens, so doctor says what is
+// wrong with it and the fix, and exits as for any problem, also where every file
+// is sound.
+func TestDoctorReportsAnHcItCannotUseWithItsFix(t *testing.T) {
+	configRoot(t, "[hosts]\nview = [\"none\"]\nwindow = [\"none\"]\n", map[string]string{"sound.toml": sound})
+	const get = "\n  fix: install hc " + hc.Version + " from https://github.com/herdrdev/herdr-core"
+
+	testenv.NoTools(t)
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != nil {
-		t.Fatalf("cmdDoctor: %v", err)
+	if err := cmdDoctor(&out, nil); err != (problemsFound{count: 1}) {
+		t.Errorf("err = %v, want the silent non-zero end", err)
 	}
-	if strings.Contains(out.String(), "shown by") {
-		t.Errorf("report names a view:\n%s", out.String())
+	want := "no workspace opens: hc is not installed: herdr-core not found on PATH" + get + "\n"
+	if !strings.Contains(out.String(), want) || strings.Contains(out.String(), "shown by") {
+		t.Errorf("report should contain %q and name no view:\n%s", want, out.String())
+	}
+
+	t.Setenv("HC_SOCKET", listen(t, func(conn net.Conn) {
+		defer func() { _ = conn.Close() }()
+		_, _ = bufio.NewReader(conn).ReadBytes('\n')
+		_, _ = conn.Write([]byte(`{"result":{"generation":2,"version":"9.0.0"}}` + "\n"))
+	}))
+	out.Reset()
+	if err := doctor(t, &out); err != (problemsFound{count: 1}) {
+		t.Errorf("err = %v, want the silent non-zero end", err)
+	}
+	want = "no workspace opens: hc 9.0.0 speaks protocol generation 2, and revier speaks 1" + get + ", then run hc server restart\n"
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("report should contain %q:\n%s", want, out.String())
 	}
 }
 
-// A runtime shown by no view gets the hint of `revier open --attach` only
-// where it can put a terminal on a workspace: kitty cannot.
-func TestDoctorNamesTheAttachOnlyForARuntimeThatAttaches(t *testing.T) {
-	const attach = "revier open --attach"
-	if line := shownBy(attachingRuntime{FakeRuntime: hosttest.NewRuntime("hc")}, nil); !strings.Contains(line, attach) {
-		t.Errorf("hc: %q, want the hint %q", line, attach)
+// A line of config.toml that names a runtime changes nothing, so doctor notes
+// that it can go and the exit status stays clean.
+func TestDoctorNotesTheRuntimeLineThatCanGo(t *testing.T) {
+	root := configRoot(t, "[hosts]\nruntime = [\"kitty\"]\nview = [\"none\"]\nwindow = [\"none\"]\n", map[string]string{"sound.toml": sound})
+	var out strings.Builder
+	if err := doctor(t, &out); err != nil {
+		t.Errorf("err = %v, want no problem", err)
 	}
-	if line := shownBy(hosttest.NewRuntime("kitty"), nil); line == "" || strings.Contains(line, attach) {
-		t.Errorf("kitty: %q, want no view named and no hint %q", line, attach)
+	if want := "note: " + config.File(root) + ": hosts.runtime was removed: hc runs every workspace"; !strings.Contains(out.String(), want) {
+		t.Errorf("report should contain %q:\n%s", want, out.String())
 	}
 }
 
@@ -518,7 +529,7 @@ func TestDoctorNotesAFileThatReplacesTheAssistant(t *testing.T) {
 	configRoot(t, "", map[string]string{"sound.toml": sound, file: soundAt("/tmp/own-assistant")})
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != nil {
+	if err := doctor(t, &out); err != nil {
 		t.Fatalf("err = %v, want no problem", err)
 	}
 	if !strings.Contains(out.String(), file+" replaces the built-in config assistant") {
@@ -527,7 +538,7 @@ func TestDoctorNotesAFileThatReplacesTheAssistant(t *testing.T) {
 
 	configRoot(t, "", map[string]string{"sound.toml": sound})
 	out.Reset()
-	if err := cmdDoctor(&out, nil); err != nil {
+	if err := doctor(t, &out); err != nil {
 		t.Fatalf("err = %v, want no problem", err)
 	}
 	if strings.Contains(out.String(), "built-in") {
@@ -575,7 +586,7 @@ func TestDoctorNotesTheTopBarButton(t *testing.T) {
 			panel := tc.panel
 			withPanel(t, &panel)
 			var out strings.Builder
-			if err := cmdDoctor(&out, nil); err != nil {
+			if err := doctor(t, &out); err != nil {
 				t.Fatalf("cmdDoctor = %v, want a clean exit:\n%s", err, out.String())
 			}
 			var got []string
