@@ -535,16 +535,15 @@ func (h *Host) waitCore(ctx context.Context) (*session, error) {
 }
 
 // foreignVars name what a program must not inherit from whatever started the
-// core: the terminal, the multiplexer, the agent session and the revier
-// command that process ran in. An agent that carried them would act on a
-// kitty window, a tmux pane, a herdr pane, a Claude Code session or a revier
-// tag that is not its own. hc replaces the terminal identity it knows, TERM
+// core: the terminal, the multiplexer and the agent session that process ran
+// in. An agent that carried them would act on a kitty window, a tmux pane, a
+// herdr pane or a Claude Code session that is not its own. hc replaces the terminal identity it knows, TERM
 // and its kin, and sets its own HC_TERMINAL_ID, HC_TERMINAL_SOCKET and
 // HC_SCOPE over a run's env, but none of the others. Each run sets empty
 // those the core holds, and the agent session's always (runEnv): a core
 // revier started holds none, and one started by hand from a terminal holds
 // that terminal's.
-var foreignVars = slices.Concat(proc.TerminalVars, proc.CommandVars, proc.AgentSessionVars)
+var foreignVars = slices.Concat(proc.TerminalVars, proc.AgentSessionVars)
 
 // closeLabelled kills and removes every terminal that carries labels, live
 // or finished, on the core called core, all at once: hc's kill can take a

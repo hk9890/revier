@@ -28,11 +28,6 @@ type Project struct {
 	// project file travels between machines, and the checkout does not.
 	GitURL string `toml:"git_url" json:"git_url,omitempty"`
 
-	// Remote is the other machine a project is on, for the templates of a
-	// target that this desktop shows for it: {{.Remote.Host}} and
-	// {{.Remote.Project}}. No project file sets it.
-	Remote *Link `toml:"-" json:"remote,omitempty"`
-
 	Targets []Target          `toml:"target" json:"targets"`
 	Vars    map[string]string `toml:"vars" json:"vars,omitempty"`
 
@@ -42,13 +37,6 @@ type Project struct {
 	// them from the file's [tags] table apart from the rest, so a tag it
 	// cannot select by is left out alone and the project still loads.
 	Tags map[string]string `toml:"-" json:"tags,omitempty"`
-}
-
-// Link is where a project on another machine is: the host as ssh knows it, and
-// the name the project has there.
-type Link struct {
-	Host    string      `json:"host"`
-	Project ProjectName `json:"project"`
 }
 
 // Home returns the project's workspace target, the one toggle-back returns to.
@@ -61,17 +49,6 @@ func (p Project) Home() (Target, bool) {
 		}
 	}
 	return Target{}, false
-}
-
-// Label is the name a listing shows: the project's, and its host after an @
-// for one on another machine, which tells two projects of one name apart.
-// The host follows the name, so a match position within the name still
-// points at the same letter of the label.
-func (p Project) Label() string {
-	if p.Remote != nil {
-		return string(p.Name) + "@" + p.Remote.Host
-	}
-	return string(p.Name)
 }
 
 // Target returns the named target.

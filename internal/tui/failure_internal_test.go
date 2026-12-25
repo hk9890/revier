@@ -27,10 +27,10 @@ func TestAFailedOperationIsOneLine(t *testing.T) {
 	}
 }
 
-// A go to an agent that no panel here shows is a refusal: the footer keeps its
-// own text, which says why.
-func TestAnAgentNoPanelShowsIsARefusal(t *testing.T) {
-	for _, err := range []error{core.ErrAgentElsewhere, core.ErrAgentGone, core.ErrNoHome} {
+// A go to an agent that is gone is a refusal: the footer keeps its own text,
+// which says why.
+func TestAnAgentThatIsGoneIsARefusal(t *testing.T) {
+	for _, err := range []error{core.ErrAgentGone, core.ErrNoHome} {
 		if !refused(core.Project{}, fmt.Errorf("alpha: %w", err)) {
 			t.Errorf("%v is named a failure", err)
 		}

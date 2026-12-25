@@ -36,6 +36,14 @@ func attachScratch(t *testing.T, c *core.Core, rt *hosttest.FakeRuntime, wm *hos
 	return term, map[revier.ProjectName][]revier.TargetRef{"revier": refs}
 }
 
+func stepFor(plan []core.CloseStep, ref revier.TargetRef) (core.CloseStep, bool) {
+	i := slices.IndexFunc(plan, func(s core.CloseStep) bool { return s.Ref == ref })
+	if i < 0 {
+		return core.CloseStep{}, false
+	}
+	return plan[i], true
+}
+
 // The window and the terminal in it are one attached row, the terminal's: the
 // side that holds the panels, so what the row closes is what holds the agent.
 func TestAnAttachedTerminalIsOneRow(t *testing.T) {
@@ -275,10 +283,10 @@ func TestFocusNamesTheWindowHostThatDidNotAnswer(t *testing.T) {
 	}
 }
 
-// Both local surveys list the agent of a terminal attached by hand, as the
-// state holds it, and write nothing to the state. SurveyLocal leaves the row to
+// Both surveys list the agent of a terminal attached by hand, as the
+// state holds it, and write nothing to the state. SurveyDeclared leaves the row to
 // the surface, which lists it from the state: AttachedRows gives the same one.
-func TestTheLocalSurveysListTheAttachedAgent(t *testing.T) {
+func TestBothSurveysListTheAttachedAgent(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusBlocked)
 	term, attached := attachScratch(t, c, rt, wm)
 	l := attachments(attached)
@@ -292,18 +300,18 @@ func TestTheLocalSurveysListTheAttachedAgent(t *testing.T) {
 		}
 		return out
 	}
-	bare, full := c.SurveyLocal(t.Context(), projects), c.SurveyLocalAttached(t.Context(), projects)
-	for name, r := range map[string]core.Report{"SurveyLocal": bare, "SurveyLocalAttached": full} {
+	bare, full := c.SurveyDeclared(t.Context(), projects), c.Survey(t.Context(), projects)
+	for name, r := range map[string]core.Report{"SurveyDeclared": bare, "Survey": full} {
 		if !slices.ContainsFunc(r.Views[0].Agents, func(a revier.AgentView) bool { return a.Panel == "9" }) {
 			t.Errorf("%s does not list the attached agent", name)
 		}
 	}
 	if got := rows(bare); len(got) != 0 {
-		t.Errorf("SurveyLocal rows = %v, want none", got)
+		t.Errorf("SurveyDeclared rows = %v, want none", got)
 	}
 	want := []revier.TargetRef{term}
 	if got := rows(full); !slices.Equal(got, want) {
-		t.Errorf("SurveyLocalAttached rows = %v, want %v", got, want)
+		t.Errorf("Survey rows = %v, want %v", got, want)
 	}
 	if got := c.AttachedRows(bare, attached["revier"]); !slices.Equal(got, want) {
 		t.Errorf("AttachedRows = %v, want %v", got, want)

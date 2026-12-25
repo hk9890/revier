@@ -204,18 +204,16 @@ func TestAnAgentThatNamesNoConversationIsNotRecorded(t *testing.T) {
 	}
 }
 
-// An agent in a worktree is found by its own directory. A link's agent has no
-// directory here, and the path of the link is one on its host.
-func TestTheDirectoryIsTheAgentsOwnElseTheLocalProjects(t *testing.T) {
+// An agent in a worktree is found by its own directory, and one with no
+// directory of its own by its project's.
+func TestTheDirectoryIsTheAgentsOwnElseTheProjects(t *testing.T) {
 	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
 	root, w := scratch(t, &at)
-	far := agent("far", "~/dev/far", "ghi", "")
-	far.Project.Remote = &revier.Link{Host: "buildbox", Project: "far"}
 
-	w.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "abc", "/src/demo/wt"), far})
+	w.Sessions([]revier.ProjectView{agent("demo", "/src/demo", "abc", "/src/demo/wt"), agent("far", "/src/far", "ghi", "")})
 
 	got := read(t, root, time.Time{})
-	if len(got) != 2 || got[0].Dir != "/src/demo/wt" || got[1].Dir != "" {
-		t.Errorf("events = %+v, want the worktree and no directory for the link", got)
+	if len(got) != 2 || got[0].Dir != "/src/demo/wt" || got[1].Dir != "/src/far" {
+		t.Errorf("events = %+v, want the worktree and the project's directory", got)
 	}
 }

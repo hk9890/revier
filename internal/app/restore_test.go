@@ -95,7 +95,7 @@ func TestARestoreThatOpensNothingEndsTheShutdown(t *testing.T) {
 }
 
 // A caller that surveyed to find the session hands that survey over, and the
-// restore plans from it: a second survey waits on the linked hosts again.
+// restore plans from it: a second survey lists the hosts again.
 func TestARestorePlansFromTheSurveyItIsGiven(t *testing.T) {
 	c, rt, report, projects := desktop(t)
 	req := demoRestore(c, projects)

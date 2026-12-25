@@ -496,22 +496,6 @@ func TestShellNewOpensTheShellOfAListedTab(t *testing.T) {
 	samePanels(t, "tab", rt.Tabs[len(rt.Tabs)-1].Real.Panels, []revier.PanelSpec{{Kind: revier.PanelShell, Dir: "/p"}})
 }
 
-// A panel served to a link is read from the same place, under the name of the
-// workspace that lists the tab.
-func TestServeTakesThePanelsOfAListedTab(t *testing.T) {
-	c := &core.Core{}
-	p := prepared(t, listedTabsProject("agent"))
-
-	agent, err := c.ServeAgent(p, core.Resume{})
-	if err != nil || agent.Workspace != "session:revier" || !slices.Equal(agent.Argv, []string{"claude"}) {
-		t.Errorf("ServeAgent = %+v, %v; want claude in session:revier", agent, err)
-	}
-	shell, err := c.ServeShell(p, "")
-	if err != nil || shell.Workspace != "session:revier" || shell.Dir != "/p" {
-		t.Errorf("ServeShell = %+v, %v; want a shell of session:revier in /p", shell, err)
-	}
-}
-
 // savedListedTabs is the session a save records for the workspace that lists
 // its tabs, open with tickets, the agent tab on the conversation main, and an
 // agent tab `revier agent new` added on the conversation by-hand.
@@ -847,7 +831,7 @@ func twoAgentTabsProject() revier.Project {
 
 // The first panel of a kind is the one of the first listed tab that declares
 // it, in the order of `tabs` and not of the file: an agent
-// tab and a served agent copy that one.
+// tab copies that one.
 func TestTheAgentPanelOfAWorkspaceIsTheOneOfItsFirstListedTab(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
@@ -865,10 +849,6 @@ func TestTheAgentPanelOfAWorkspaceIsTheOneOfItsFirstListedTab(t *testing.T) {
 	}
 	if got, want := rt.Tabs[len(rt.Tabs)-1].Real.Panels[0].Command, []string{"claude"}; !slices.Equal(got, want) {
 		t.Errorf("agent tab runs %v, want %v, the agent of the first listed tab", got, want)
-	}
-	served, err := c.ServeAgent(p, core.Resume{})
-	if err != nil || !slices.Equal(served.Argv, []string{"claude"}) {
-		t.Errorf("ServeAgent = %+v, %v; want the agent of the first listed tab", served, err)
 	}
 }
 

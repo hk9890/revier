@@ -79,7 +79,7 @@ func cmdSessionSave(ctx context.Context, a *app, args []string) error {
 	if len(pos) > 0 {
 		return errors.New("usage: revier session save [--name <label>]")
 	}
-	report := a.core.SurveyToSave(ctx, a.projects)
+	report := a.core.Survey(ctx, a.projects)
 	stored, path, gaps, err := usecase.SaveSession(ctx, a.core, a.stateRoot, report, *name, time.Now())
 	if errors.Is(err, usecase.ErrNothingOpen) {
 		_, _ = fmt.Fprintln(a.out, err)
@@ -134,10 +134,9 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 		ref = pos[0]
 	}
 	// A session asked for by id or name is found without a survey, so one
-	// that names nothing fails before any host is asked, and the restore's own
-	// survey asks only the hosts of its links. Without a ref, a survey tells
-	// what a surface last saw apart from what is open, to pick the session, so
-	// it asks every host, and the restore plans from it.
+	// that names nothing fails before any host is listed. Without a ref, a
+	// survey tells what a surface last saw apart from what is open, to pick the
+	// session, and the restore plans from it.
 	var s session.Session
 	var found *core.Report
 	if ref != "" {
@@ -177,7 +176,7 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 
 	if *dry {
 		if found == nil {
-			report := a.core.SurveyToRestore(ctx, a.projects, s)
+			report := a.core.Survey(ctx, a.projects)
 			found = &report
 		}
 		// A dry run logs "session restore" with dry_run true, and each step and
@@ -310,7 +309,7 @@ func cmdSessionList(ctx context.Context, a *app, args []string) error {
 // it, and whether it is what a surface last saw. With no such snapshot it
 // is the newest whole save, found with no survey.
 func plainRestore(ctx context.Context, a *app) (session.Session, bool, error) {
-	seen, err := session.LoadSeen(a.stateRoot)
+	_, err := session.LoadSeen(a.stateRoot)
 	if errors.Is(err, session.ErrNoSession) {
 		s, err := session.Load(a.stateRoot, "")
 		if errors.Is(err, session.ErrNoSession) {
@@ -321,7 +320,7 @@ func plainRestore(ctx context.Context, a *app) (session.Session, bool, error) {
 	if err != nil {
 		return session.Session{}, false, err
 	}
-	s, pending, err := usecase.Opens(a.core, a.stateRoot, a.core.SurveyToRestore(ctx, a.projects, seen))
+	s, pending, err := usecase.Opens(a.core, a.stateRoot, a.core.Survey(ctx, a.projects))
 	if errors.Is(err, session.ErrNoSession) {
 		return session.Session{}, false, nil
 	}

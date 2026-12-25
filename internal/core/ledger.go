@@ -44,10 +44,9 @@ type Ledger interface {
 	// failed or not, or what a save saw. A line with no By is one an
 	// operation did.
 	Note(l record.Line)
-	// Saw records what a surface's survey saw of each scope in the state
-	// record: the difference from the last survey of that scope, a
-	// snapshot, or nothing.
-	Saw(seen ...record.Seen)
+	// Saw records what a surface's survey saw in the state record: the
+	// difference from the surface's last survey, a snapshot, or nothing.
+	Saw(seen record.Seen)
 	// Sessions records the conversation each surveyed agent holds, as
 	// events: each conversation once a day.
 	Sessions(views []revier.ProjectView)
@@ -96,23 +95,6 @@ func (c *Core) note(l record.Line) {
 	}
 }
 
-// ActivateAgentWaiting is one press of an agent: the agent is brought to the
-// front, unless the project is a link whose workspace is still coming up from
-// an earlier press. Only the current project is written to state, as
-// FocusAgent makes the agent's project the current one: an agent is focused
-// where the survey saw it, and a workspace still coming up is left to the
-// press that launched it.
-func (c *Core) ActivateAgentWaiting(ctx context.Context, p Project, a revier.AgentView) (Result, error) {
-	if home, ok := p.Home(); ok && p.Remote != nil {
-		st := c.state()
-		pending := st.Pending(p.Name, home.Name, time.Now())
-		if coming, err := c.comingUp(ctx, p, home.Name, st.Bound[p.Name], pending); err != nil || coming {
-			return Result{Target: home.Name, ComingUp: coming}, err
-		}
-	}
-	return c.goAgent(ctx, p, a)
-}
-
 // Settle is what a survey settles in state, under one write: refs to windows
 // the listing no longer holds are pruned; the window that appeared since the
 // previous listing is claimed for the last launch (claim-on-appear); a
@@ -127,8 +109,8 @@ func (c *Core) ActivateAgentWaiting(ctx context.Context, p Project, a revier.Age
 // report it settled: with none no window is new, so the first settle of a
 // process claims nothing and expires nothing of the launch on record; a late
 // launch needs no previous listing, as its window need not be new. The lock
-// is taken only when there is something to settle, since `revier list`
-// settles on every refresh of a surface that links to this machine.
+// is taken only when there is something to settle, since a script can
+// run `revier list`, which settles, every few seconds.
 func (c *Core) Settle(r Report, projects []Project, now time.Time) *state.State {
 	prev, surveyed := c.lastWindows(r, projects)
 	st := c.state()

@@ -11,7 +11,6 @@ import (
 
 	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
-	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -102,14 +101,12 @@ func TestTheMachinesScreenOwnsTheKeys(t *testing.T) {
 // version, that the machine answers and runs none, or that it does not
 // answer, and the pane says why.
 func TestEachMachineShowsWhatItAnswered(t *testing.T) {
-	up := hosttest.NewRemote("buildbox")
-	up.Revier = "0.21.0"
-	bare := hosttest.NewRemote("farbox")
-	bare.Err = fmt.Errorf("farbox: no revier on the PATH ssh gives: %w", revier.ErrNoRevier)
-	down := hosttest.NewRemote("deadbox")
-	down.Err = errors.New("deadbox: no answer on port 22")
 	text := "[[machine]]\nhost = \"buildbox\"\n\n[[machine]]\nhost = \"farbox\"\n\n[[machine]]\nhost = \"deadbox\"\n"
-	m, _ := machinesWorld(t, text, "", map[string]*hosttest.FakeRemote{"buildbox": up, "farbox": bare, "deadbox": down})
+	m, _ := machinesWorld(t, text, "", map[string]versionAnswer{
+		"buildbox": {version: "0.21.0"},
+		"farbox":   {err: fmt.Errorf("farbox: no revier on the PATH ssh gives: %w", revier.ErrNoRevier)},
+		"deadbox":  {err: errors.New("deadbox: no answer on port 22")},
+	})
 
 	m = step(m, "alt+r")
 	r := machineRows(m)
@@ -133,12 +130,8 @@ func TestEachMachineShowsWhatItAnswered(t *testing.T) {
 func TestAMachineOnAnotherVersionIsAWarning(t *testing.T) {
 	inColour(t)
 	th := theme.Default()
-	same := hosttest.NewRemote("farbox")
-	same.Revier = build.Version
-	other := hosttest.NewRemote("buildbox")
-	other.Revier = "0.21.0"
 	text := "[[machine]]\nhost = \"farbox\"\n\n[[machine]]\nhost = \"buildbox\"\n"
-	m, _ := machinesWorld(t, text, "", map[string]*hosttest.FakeRemote{"farbox": same, "buildbox": other})
+	m, _ := machinesWorld(t, text, "", map[string]versionAnswer{"farbox": {version: build.Version}, "buildbox": {version: "0.21.0"}})
 	m = resize(m, 120, 20)
 	m = step(m, "alt+r")
 

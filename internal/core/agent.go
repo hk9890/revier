@@ -46,8 +46,7 @@ var (
 	ErrNoWriter = errors.New("no runtime here holds the agent's panel")
 
 	// ErrNoMessage means nothing here can say what the agent said last: its
-	// probe reads no conversation, the conversation is on another machine, or
-	// it has said nothing yet. It is a normal outcome, and what the agent's
+	// probe reads no conversation, or it has said nothing yet. It is a normal outcome, and what the agent's
 	// panel shows can still be read (Screen).
 	ErrNoMessage = errors.New("the agent's last message cannot be read")
 
@@ -67,12 +66,16 @@ var (
 )
 
 // AgentPoll is how often a core whose Poll is zero reads an agent again
-// (Core.Poll). LinkPoll is how often a link's agent is read again, whose
-// every read is an ssh to its host.
-const (
-	AgentPoll = 500 * time.Millisecond
-	LinkPoll  = 2 * time.Second
-)
+// (Core.Poll).
+const AgentPoll = 500 * time.Millisecond
+
+// PollEvery is how often an agent is read again.
+func (c *Core) PollEvery() time.Duration {
+	if c.Poll > 0 {
+		return c.Poll
+	}
+	return AgentPoll
+}
 
 // KeyGap is the pause between two keys of one SendKeys call. Two keys that reach
 // a terminal program in one read are one key to it: an Esc directly before a
@@ -84,7 +87,7 @@ const KeyGap = 50 * time.Millisecond
 // text and submits nothing, which a busy machine makes likely. EnterPoll is how
 // often the input is read for it, and EnterWait how long: a screen the probe
 // cannot read never shows the text. EnterCheck is how often it looks meanwhile
-// whether the agent is still there, a link's as often as LinkPoll. EnterGap is the pause before the Enter for an
+// whether the agent is still there. EnterGap is the pause before the Enter for an
 // agent whose probe reads no input, and how long a mark in place of the text has
 // to stand.
 const (
@@ -106,25 +109,8 @@ type Agent struct {
 	Panel revier.Panel
 	State revier.AgentState
 
-	// target is the target the agent was found through, empty for a link's
-	// agent no target here holds.
+	// target is the target the agent was found through.
 	target revier.TargetName
-	// link is set for an agent of a link: its state is its host's to say.
-	link *Project
-}
-
-// PollOf is how often the agent is read again: over ssh for a link's.
-func (c *Core) PollOf(a Agent) time.Duration { return c.pollOf(a.link != nil) }
-
-// pollOf is how often an agent is read again, a link's or another.
-func (c *Core) pollOf(link bool) time.Duration {
-	switch {
-	case link:
-		return LinkPoll
-	case c.Poll > 0:
-		return c.Poll
-	}
-	return AgentPoll
 }
 
 // untils are the statuses a wait can ask for: each state by its name, and
@@ -178,9 +164,8 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 		return Agent{}, err
 	}
 	bound := c.state().Bound[p.Name]
-	// Agents are panels, and only the runtime and the served processes
-	// list instances with panels.
-	snap, err := c.answered(ctx, nameOf(c.Runtime), nameOf(c.Served))
+	// Agents are panels, and only the runtime lists instances with panels.
+	snap, err := c.answered(ctx, nameOf(c.Runtime))
 	if err != nil {
 		return Agent{}, err
 	}
@@ -193,9 +178,6 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 		if err := c.inAnotherTab(snap, p, bound, a, scope); err != nil {
 			return Agent{}, err
 		}
-	}
-	if p.Remote != nil {
-		return c.linkAgent(ctx, p, a, scope, snap, bound)
 	}
 
 	var found []Agent
@@ -279,31 +261,18 @@ func (c *Core) inAnotherTab(snap snapshot, p Project, bound Bindings, a address,
 }
 
 // ambiguous refuses where, which names every agent of found, with the
-// address of each. An agent no target holds - a link's tab moved to another
-// window - has none, and is named by its panel, which only the agent list
-// reaches.
+// address of each.
 func (c *Core) ambiguous(snap snapshot, p Project, bound Bindings, where string, found []Agent) error {
 	tabs := c.tabPlaces(snap, p, bound)
-	var addrs, loose []string
-	for _, a := range found {
+	addrs := make([]string, len(found))
+	for i, a := range found {
 		t := tabs.of(a.Ref, a.Panel.ID)
 		if t == "" {
 			t = a.target
 		}
-		if t != "" {
-			addrs = append(addrs, Address(p.Name, t, a.Panel.ID))
-		} else {
-			loose = append(loose, a.Panel.ID.String())
-		}
+		addrs[i] = Address(p.Name, t, a.Panel.ID)
 	}
-	var hints []string
-	if len(addrs) > 0 {
-		hints = append(hints, "use one of "+strings.Join(addrs, ", "))
-	}
-	if len(loose) > 0 {
-		hints = append(hints, fmt.Sprintf("no target of %s holds panel %s, which only the agent list reaches", p.Name, strings.Join(loose, ", ")))
-	}
-	return fmt.Errorf("%s %w: %s", where, ErrAmbiguous, strings.Join(hints, "; "))
+	return fmt.Errorf("%s %w: use one of %s", where, ErrAmbiguous, strings.Join(addrs, ", "))
 }
 
 // Address is an agent's address: its project, the target that holds it and
@@ -425,10 +394,6 @@ func (c *Core) running(snap snapshot, p Project, bound Bindings, only revier.Tar
 			}
 			continue
 		}
-		if inst, ok := c.served(snap, p, i); ok && !seen[key(inst.Ref)] {
-			seen[key(inst.Ref)] = true
-			out = append(out, held{target: t.Name, inst: inst})
-		}
 		host, _, m, err := c.resolveAt(p, i)
 		if err != nil {
 			continue
@@ -468,33 +433,11 @@ func tabIn(in revier.Instance, name revier.TargetName, tab revier.PanelID) held 
 	return held{target: name, inst: in}
 }
 
-// linkPanel is a panel of a link as the probes read it: with no
-// declaration of an agent. The link declares the agent on its host, and the
-// panel here runs the ssh that reaches it, so the declaration would make the
-// ssh an agent beside the one the host reports. agentProbe reads a panel
-// with the link's mark (revier.PanelLinkVar) so wherever it is; the callers
-// that know the panel's project is a link read it so too, for a panel an
-// older build opened without the mark.
-func linkPanel(panel revier.Panel) revier.Panel {
-	if _, declared := panel.Vars[revier.PanelKindVar]; !declared {
-		return panel
-	}
-	panel.Vars = maps.Clone(panel.Vars)
-	delete(panel.Vars, revier.PanelKindVar)
-	return panel
-}
-
 // agentProbe returns the probe that reads the panel, when the panel is an
-// agent's: a probe claims it and its foreground is not a shell. A panel the
-// core opened for a link is asked about as linkPanel says, whatever project's
-// window holds it now: a tab moved into a local project's window still runs
-// the ssh, whose agent is the link's host's to report.
+// agent's: a probe claims it and its foreground is not a shell.
 func (c *Core) agentProbe(panel revier.Panel) (revier.AgentProbe, bool) {
 	if panel.Kind == revier.PanelShell {
 		return nil, false
-	}
-	if panel.Vars[revier.PanelLinkVar] != "" {
-		panel = linkPanel(panel)
 	}
 	return c.probeFor(panel)
 }
@@ -525,7 +468,7 @@ func (c *Core) Wait(ctx context.Context, a Agent, until []revier.Status, poll ti
 
 // StartedAgent is the agent addr names in p, once its harness has started.
 // The panel of a new agent tab is a shell until then, so a panel that is not
-// an agent's is looked up again, as often as Wait reads an agent of p, until
+// an agent's is looked up again, every PollEvery, until
 // ctx ends, and the refusal it ended on is returned. Only a panel address is
 // refused with ErrNotAgent: an address with no agent in it fails at once.
 func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent, error) {
@@ -545,7 +488,7 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 		select {
 		case <-ctx.Done():
 			return Agent{}, notAgent
-		case <-time.After(c.pollOf(p.Remote != nil)):
+		case <-time.After(c.PollEvery()):
 		}
 	}
 }
@@ -678,7 +621,7 @@ func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, compos
 	var since time.Time // when the input first held hidden
 	start := time.Now()
 	checked := start
-	every := max(EnterCheck, c.pollOf(a.link != nil))
+	every := max(EnterCheck, c.PollEvery())
 	for time.Since(start) < EnterWait {
 		screen, err := w.ReadPanel(ctx, a.Ref, a.Panel.ID, true)
 		if errors.Is(err, revier.ErrPanelGone) {
@@ -733,27 +676,15 @@ func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, compos
 }
 
 // spokeSince reports whether the agent's last message is from after t. It is
-// false where no probe here reads the conversation, a linked agent's
-// included.
+// false where no probe here reads the conversation.
 func (c *Core) spokeSince(ctx context.Context, a Agent, t time.Time) bool {
 	said, err := c.Said(ctx, a)
 	return err == nil && said.At.After(t)
 }
 
-// composerOf is the agent's probe as it reads the composer. The panel of a
-// link's agent runs an ssh, which no probe claims as the agent, so its probe
-// is the one of the harness the host reported.
+// composerOf is the agent's probe as it reads the composer.
 func (c *Core) composerOf(a Agent) (revier.Composer, bool) {
 	probe, _ := c.agentProbe(a.Panel)
-	if a.link != nil {
-		probe = nil
-		for _, p := range c.Probes {
-			if p.Name() == a.State.Harness {
-				probe = p
-				break
-			}
-		}
-	}
 	composer, ok := probe.(revier.Composer)
 	return composer, ok
 }
@@ -833,9 +764,6 @@ func (c *Core) SendKeys(ctx context.Context, a Agent, names []string, gap time.D
 // (revier.Detailed): what `revier agent read` prints. An agent with no
 // message to read answers ErrNoMessage; any other error is a probe that broke.
 func (c *Core) Said(ctx context.Context, a Agent) (revier.AgentDetail, error) {
-	if a.link != nil {
-		return revier.AgentDetail{}, fmt.Errorf("%w: its conversation is on %s", ErrNoMessage, a.link.Remote.Host)
-	}
 	probe, ok := c.agentProbe(a.Panel)
 	if !ok {
 		return revier.AgentDetail{}, fmt.Errorf("%s is %w: %s", a.Panel.ID, ErrNotAgent, notAgentReason(a.Panel))
@@ -853,16 +781,8 @@ func (c *Core) Said(ctx context.Context, a Agent) (revier.AgentDetail, error) {
 
 // reread reads the agent's panel again, from one listing of its host.
 func (c *Core) reread(ctx context.Context, a Agent) (revier.AgentState, error) {
-	if a.link != nil {
-		return c.rereadLink(ctx, a)
-	}
-	var host revier.Host
-	for _, h := range c.allHosts() {
-		if h.Name() == a.Ref.Host {
-			host = h
-		}
-	}
-	if host == nil {
+	host, ok := c.hostNamed(a.Ref.Host)
+	if !ok {
 		return revier.AgentState{}, fmt.Errorf("%w: no host named %q", ErrNoHost, a.Ref.Host)
 	}
 	instances, err := host.Instances(ctx)
@@ -904,8 +824,8 @@ func leftBehind(panel revier.Panel) string {
 // the ones the last listing found, so a detail asks no host anything; an
 // agent that listing did not hold has no detail until the next survey.
 //
-// A detail is empty for an agent whose probe does not say, one on another
-// machine, and one whose probe failed: the detail is display, and the failure
+// A detail is empty for an agent whose probe does not say, and one whose
+// probe failed: the detail is display, and the failure
 // is logged rather than shown. A probe with nothing to read
 // (revier.ErrNoDetail) has not failed, and is not logged either.
 //

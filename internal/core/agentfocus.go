@@ -11,25 +11,19 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// goAgent brings an agent the survey reported to the front: its tab becomes
-// current and the window holding it is raised. A link's agent is reached the
-// same way, in the panel here that shows it (decisions/0084). One that no
-// panel here shows - a link's started from another machine, or one this
-// machine serves to a terminal elsewhere - is ErrAgentElsewhere.
+// GoAgent brings an agent the survey reported to the front: its tab becomes
+// current and the window holding it is raised.
 //
 // The agent is named by its instance and its panel, as the survey saw it, and
 // not looked up again by panel id: a panel id is one process's, and two kitty
 // processes of one project can each hold a panel 1.
-func (c *Core) goAgent(ctx context.Context, p Project, a revier.AgentView) (res Result, err error) {
+func (c *Core) GoAgent(ctx context.Context, project revier.ProjectName, a revier.AgentView) error {
 	start := time.Now()
-	// When it returns, logs "go agent" with project, ref, panel and
-	// duration_ms: at Info when it succeeded, at Error with err when it failed
-	// (logging.Op).
-	defer func() { logging.Op("go agent", start, err, "project", p.Name, "ref", a.Ref, "panel", a.Panel) }()
-	if !c.here(a) {
-		return Result{}, fmt.Errorf("agent %s: %w", a.Panel, ErrAgentElsewhere)
-	}
-	return Result{}, c.FocusAgent(ctx, p.Name, a)
+	err := c.FocusAgent(ctx, project, a)
+	// Logs "go agent" with project, ref, panel and duration_ms: at Info when
+	// it succeeded, at Error with err when it failed (logging.Op).
+	logging.Op("go agent", start, err, "project", project, "ref", a.Ref, "panel", a.Panel)
+	return err
 }
 
 // FocusAgent focuses the instance that holds the panel, makes the panel

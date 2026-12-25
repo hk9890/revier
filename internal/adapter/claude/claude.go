@@ -115,10 +115,6 @@ type listedSession struct {
 
 func (p *Probe) Name() string { return "claude" }
 
-// Activity is the title's activity line, for a panel whose process is not on
-// this machine (revier.Titled).
-func (p *Probe) Activity(title string) string { return Activity(title) }
-
 // ReadsPromptWhileWorking is true: Claude Code queues a prompt submitted
 // during a turn and reads it after the tool call it is in (revier.Steerable).
 func (p *Probe) ReadsPromptWhileWorking() bool { return true }

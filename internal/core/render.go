@@ -14,14 +14,18 @@ import (
 // every adapter.
 //
 // The fields available are those of revier.Project: {{.Name}}, {{.Path}}, and
-// {{.Vars.<key>}}. A realization whose Dir is empty once rendered gets dir, and
+// {{.Vars.<key>}}, and in PrepareElsewhere {{.Remote.Host}} and
+// {{.Remote.Project}} beside them. A realization whose Dir is empty once rendered gets dir, and
 // every panel of a tab gets the tab's Dir.
 //
 // A target whose templates do not render is returned as it was written, and
 // its error sits at the same index of the returned slice. The other targets
 // are rendered and usable: one launch argv that cannot be built is that
 // target's problem and no other's (decisions/0085).
-func Render(p revier.Project, dir string) (revier.Project, []error) {
+func Render(p revier.Project, dir string) (revier.Project, []error) { return render(p, dir, p) }
+
+// render is Render against data, what a template reads.
+func render(p revier.Project, dir string, data any) (revier.Project, []error) {
 	out := p
 	out.Targets = make([]revier.Target, len(p.Targets))
 	copy(out.Targets, p.Targets)
@@ -32,7 +36,7 @@ func Render(p revier.Project, dir string) (revier.Project, []error) {
 			if *slot == nil {
 				continue
 			}
-			r, err := renderRealization(p, **slot, dir)
+			r, err := renderRealization(data, **slot, dir)
 			if err != nil {
 				errs[i] = fmt.Errorf("target %q: %w", out.Targets[i].Name, err)
 				break
@@ -40,7 +44,7 @@ func Render(p revier.Project, dir string) (revier.Project, []error) {
 			*slot = &r
 		}
 		if cmd := out.Targets[i].Command; cmd != nil && errs[i] == nil {
-			run, err := expandArgv(p, cmd.Run)
+			run, err := expandArgv(data, cmd.Run)
 			if err != nil {
 				errs[i] = fmt.Errorf("target %q: command run%w", out.Targets[i].Name, err)
 				continue
@@ -51,30 +55,30 @@ func Render(p revier.Project, dir string) (revier.Project, []error) {
 	return out, errs
 }
 
-func renderRealization(p revier.Project, r revier.Realization, dir string) (revier.Realization, error) {
+func renderRealization(data any, r revier.Realization, dir string) (revier.Realization, error) {
 	out := r
 	var err error
 
-	if out.Name, err = expand(p, r.Name); err != nil {
+	if out.Name, err = expand(data, r.Name); err != nil {
 		return revier.Realization{}, fmt.Errorf("name: %w", err)
 	}
-	if out.Dir, err = expand(p, r.Dir); err != nil {
+	if out.Dir, err = expand(data, r.Dir); err != nil {
 		return revier.Realization{}, fmt.Errorf("dir: %w", err)
 	}
 	if out.Dir == "" {
 		out.Dir = dir
 	}
-	if out.Match.Class, err = expand(p, r.Match.Class); err != nil {
+	if out.Match.Class, err = expand(data, r.Match.Class); err != nil {
 		return revier.Realization{}, fmt.Errorf("match class: %w", err)
 	}
-	if out.Match.Title, err = expand(p, r.Match.Title); err != nil {
+	if out.Match.Title, err = expand(data, r.Match.Title); err != nil {
 		return revier.Realization{}, fmt.Errorf("match title: %w", err)
 	}
-	if out.Place, err = expand(p, r.Place); err != nil {
+	if out.Place, err = expand(data, r.Place); err != nil {
 		return revier.Realization{}, fmt.Errorf("place: %w", err)
 	}
 	if len(r.Launch) > 0 {
-		if out.Launch, err = expandArgv(p, r.Launch); err != nil {
+		if out.Launch, err = expandArgv(data, r.Launch); err != nil {
 			return revier.Realization{}, fmt.Errorf("launch%w", err)
 		}
 	}
@@ -82,7 +86,7 @@ func renderRealization(p revier.Project, r revier.Realization, dir string) (revi
 		out.Panels = make([]revier.PanelSpec, len(r.Panels))
 		copy(out.Panels, r.Panels)
 		for i, spec := range r.Panels {
-			if out.Panels[i].Title, err = expand(p, spec.Title); err != nil {
+			if out.Panels[i].Title, err = expand(data, spec.Title); err != nil {
 				return revier.Realization{}, fmt.Errorf("panel[%d] title: %w", i, err)
 			}
 			// Every panel starts where the realization does unless a restore
@@ -94,7 +98,7 @@ func renderRealization(p revier.Project, r revier.Realization, dir string) (revi
 			if len(spec.Command) == 0 {
 				continue
 			}
-			cmd, err := expandArgv(p, spec.Command)
+			cmd, err := expandArgv(data, spec.Command)
 			if err != nil {
 				return revier.Realization{}, fmt.Errorf("panel[%d] command%w", i, err)
 			}
@@ -110,7 +114,7 @@ func readsTemplate(s string) bool { return strings.Contains(s, "{{") }
 // expand renders one string. A template referring to a missing key is an
 // error rather than an empty string: a launch argv silently losing an argument
 // is far harder to diagnose than a refusal at load.
-func expand(p revier.Project, s string) (string, error) {
+func expand(data any, s string) (string, error) {
 	if !readsTemplate(s) {
 		return s, nil
 	}
@@ -119,7 +123,7 @@ func expand(p revier.Project, s string) (string, error) {
 		return "", err
 	}
 	var b strings.Builder
-	if err := t.Execute(&b, p); err != nil {
+	if err := t.Execute(&b, data); err != nil {
 		return "", err
 	}
 	return b.String(), nil
@@ -132,11 +136,11 @@ func expand(p revier.Project, s string) (string, error) {
 // empty pattern or a missing operand, and nothing says why. The error names
 // the index, because an argv is read by position. A word written empty is
 // not rendered and stays: the file says so, and `-m ""` is an argument.
-func expandArgv(p revier.Project, argv []string) ([]string, error) {
+func expandArgv(data any, argv []string) ([]string, error) {
 	out := make([]string, len(argv))
 	for i, arg := range argv {
 		var err error
-		if out[i], err = expand(p, arg); err != nil {
+		if out[i], err = expand(data, arg); err != nil {
 			return nil, fmt.Errorf("[%d]: %w", i, err)
 		}
 		if out[i] == "" && arg != "" {

@@ -29,7 +29,7 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt, Window: wm, Probes: []revier.AgentProbe{probe}, Ledger: l}
 	p := prepared(t, project())
 	projects := []core.Project{p}
-	observer := record.NewObserver()
+	observer := &record.Observer{}
 	var saw []record.Line
 	step := func(what string) {
 		t.Helper()
@@ -117,49 +117,6 @@ func TestAGoLineCarriesTheTimeOfThePress(t *testing.T) {
 	got := l.Noted(record.KindGo)
 	if len(got) != 1 || got[0].Time.IsZero() || waited.Sub(got[0].Time) < core.BindWait {
 		t.Errorf("go lines = %+v, want one stamped before the wait of %s that ended at %s", got, core.BindWait, waited)
-	}
-}
-
-// A linked host that gave no answer is unreachable, with why, and holds the
-// links to it; one that answered holds its agents by the panel here that
-// shows them.
-func TestSeenThereOfAnUnansweredHostIsUnreachable(t *testing.T) {
-	c, rt, remote, pane := linked(t, hostAgent("box.4242", revier.StatusIdle))
-	projects := []core.Project{linkProject(t)}
-	ctx := context.Background()
-
-	answered := c.SeenThere(c.SurveyToClose(ctx, projects, "far"))
-	want := record.Agent{Project: "far", Host: rt.Name(), Ref: pane.ID, Panel: "9", Harness: "claude"}
-	if len(answered) != 1 || answered[0].Machine != "buildbox" || answered[0].Unreachable != "" || !slices.Equal(answered[0].Agents, []record.Agent{want}) {
-		t.Errorf("SeenThere = %+v, want buildbox with far's agent in panel 9", answered)
-	}
-
-	remote.Err = errors.New("buildbox: connection refused")
-	unanswered := c.SeenThere(c.SurveyToClose(ctx, projects, "far"))
-	if len(unanswered) != 1 || !strings.Contains(unanswered[0].Unreachable, "connection refused") ||
-		!slices.Equal(unanswered[0].Projects, []revier.ProjectName{"far"}) {
-		t.Errorf("SeenThere = %+v, want buildbox unreachable, holding far", unanswered)
-	}
-}
-
-// A survey that asked one linked host says nothing of another: what it has
-// of that host's links is the window here that reaches them.
-func TestSeenThereLeavesOutAHostNotAsked(t *testing.T) {
-	c, _, _, _ := linked(t, hostAgent("box.4242", revier.StatusIdle))
-	c.Remotes["devbox"] = hosttest.NewRemote("devbox", revier.ProjectView{Project: revier.Project{Name: "near"}, PathExists: true})
-	near := prepared(t, revier.Project{Name: "near", Remote: &revier.Link{Host: "devbox", Project: "near"}, Targets: []revier.Target{
-		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "near", Match: revier.Match{Title: "^near$"}}},
-	}})
-	projects := []core.Project{linkProject(t), near}
-	ctx := context.Background()
-
-	got := c.SeenThere(c.SurveyToClose(ctx, projects, "far"))
-	if len(got) != 1 || got[0].Machine != "buildbox" {
-		t.Errorf("SeenThere = %+v, want buildbox alone", got)
-	}
-	local := c.SurveyLocal(ctx, projects)
-	if got := c.SeenThere(local); len(got) != 0 {
-		t.Errorf("SeenThere of a survey that asked no host = %+v, want none", got)
 	}
 }
 

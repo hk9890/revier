@@ -64,13 +64,6 @@ type Core struct {
 	// it. Nil keeps each probe's own status.
 	StatusProbe revier.AgentProbe
 
-	// Served lists what `revier agent exec` started here for a terminal on
-	// another machine, where no runtime of this machine holds it
-	// (decisions/0084). Its instances are matched by a target's runtime
-	// realization and probed beside the instance the runtime holds. It opens
-	// and focuses nothing, and no target resolves to it. Nil without one.
-	Served revier.Host
-
 	// Self reports a panel this process runs under: the panel's process is
 	// this process or one of its ancestors. Shutdown puts the steps that
 	// would end this process last (CloseLast), so a shutdown run from a
@@ -90,23 +83,6 @@ type Core struct {
 	// listens on. The socket is a fact about this machine, so the wiring
 	// supplies it; nil is a popup that cannot be told anything (tellPopup).
 	PopupSurface PopupSurface
-
-	// Machine is this machine's name, as `uname -n` prints it: the first half
-	// of the tag a link's panel gives what it starts on a host. Empty reads
-	// it from the kernel.
-	Machine string
-
-	// Remotes are the revier installations on other machines, by host
-	// (decisions/0040). NewRemote makes one for a host not yet here - a
-	// link written while the surface runs, or a host the machines screen asks
-	// about - and the result is kept. With no NewRemote, a host with no
-	// entry is reported unreachable, not refused.
-	Remotes   map[string]revier.Remote
-	NewRemote func(host string) revier.Remote
-	remotesMu sync.Mutex
-	// down is each linked host that gave no answer to its last survey, and
-	// why (HostDownFor). Guarded by remotesMu.
-	down map[string]hostDown
 
 	// seen is the last listing of every host: where Details finds an agent's
 	// panel, so a detail costs no listing of its own.
@@ -145,16 +121,14 @@ type Core struct {
 	// Nil leaves `revier setup` with no panel button.
 	ShellPanel revier.ShellPanel
 
-	// Poll is how often an agent of this machine is read again: the
-	// interval PollOf gives Wait and Prompt, and StartedAgent's. Zero is
-	// AgentPoll. A link's agent is read every LinkPoll whatever Poll is.
+	// Poll is how often an agent is read again: the interval PollEvery gives
+	// Wait and Prompt, and StartedAgent's. Zero is AgentPoll.
 	Poll time.Duration
 }
 
 // WithRuntime is the same core over another runtime and the view that shows
 // it. It is a new core and not a changed field, so a survey still running on
-// the old one reads the runtime it started with, and the two never share a
-// mutable map: the remotes known so far are copied.
+// the old one reads the runtime it started with.
 func (c *Core) WithRuntime(rt revier.Runtime, view revier.View) *Core {
 	out := c.clone()
 	out.Runtime, out.View = rt, view
@@ -173,8 +147,6 @@ func (c *Core) WithLedger(l Ledger) *Core {
 // clone copies what a core is configured with and the window listing it last
 // settled, which is of the window host and so stands for the copy too.
 func (c *Core) clone() *Core {
-	c.remotesMu.Lock()
-	defer c.remotesMu.Unlock()
 	c.seenMu.Lock()
 	defer c.seenMu.Unlock()
 	return &Core{
@@ -185,14 +157,9 @@ func (c *Core) clone() *Core {
 		Front:         c.Front,
 		Probes:        c.Probes,
 		StatusProbe:   c.StatusProbe,
-		Served:        c.Served,
 		Self:          c.Self,
 		Run:           c.Run,
 		PopupSurface:  c.PopupSurface,
-		Machine:       c.Machine,
-		Remotes:       maps.Clone(c.Remotes),
-		down:          maps.Clone(c.down),
-		NewRemote:     c.NewRemote,
 		windows:       c.windows,
 		listedWindows: c.listedWindows,
 		settled:       c.settled,
@@ -216,25 +183,6 @@ func (c *Core) hosts() []revier.Host {
 		out = append(out, c.terminal())
 	}
 	return out
-}
-
-// allHosts is every host a snapshot lists: the configured ones, and the served
-// processes.
-func (c *Core) allHosts() []revier.Host {
-	out := c.hosts()
-	if c.Served != nil {
-		out = append(out, c.Served)
-	}
-	return out
-}
-
-// served is the instance of the served processes that the i-th target's
-// runtime realization matches.
-func (c *Core) served(snap snapshot, p Project, i int) (revier.Instance, bool) {
-	if c.Served == nil || p.Targets[i].Runtime == nil {
-		return revier.Instance{}, false
-	}
-	return find(snap, c.Served, p.compiled[i].runtime)
 }
 
 // Resolve reports which host and realization serve a target. It returns
@@ -337,37 +285,6 @@ func (c *Core) resolveAt(p Project, i int) (revier.Host, revier.Realization, rev
 	return host, real, m, nil
 }
 
-// linkPanels gives the panels of a link's tab the argv that reaches the host:
-// the remote port's, asked here so that config, which derives the panels,
-// knows no transport, and every consumer of the tab - a launch, an agent tab,
-// a resume - sees one argv. A panel the link declared with a command of its own
-// keeps it, and a project that is not a link keeps every panel as declared.
-// Every panel of a link carries the link's mark (revier.PanelLinkVar), so
-// agentProbe knows it in whatever window it is moved to.
-func (c *Core) linkPanels(p Project, real revier.Realization) (revier.Realization, error) {
-	if p.Remote == nil || len(real.Panels) == 0 {
-		return real, nil
-	}
-	needs := func(spec revier.PanelSpec) bool {
-		return len(spec.Command) == 0 && (spec.Kind == revier.PanelAgent || spec.Kind == revier.PanelShell)
-	}
-	var remote revier.Remote
-	if slices.ContainsFunc(real.Panels, needs) {
-		var err error
-		if remote, err = c.remote(p.Remote.Host); err != nil {
-			return revier.Realization{}, err
-		}
-	}
-	real.Panels = slices.Clone(real.Panels)
-	for i, spec := range real.Panels {
-		if needs(spec) {
-			real.Panels[i].Command = remote.PanelCommand(p.Remote.Project, spec.Kind, "")
-		}
-		real.Panels[i].Link = true
-	}
-	return real, nil
-}
-
 // snapshot is one bulk listing per host, taken once and matched against every
 // project locally. This is why a refresh costs one call per host rather than
 // one per project.
@@ -422,7 +339,7 @@ func (e hostErrs) err() error {
 // The hosts are independent and listed at once, so a listing costs the slowest
 // host and not the sum of them.
 func (c *Core) listing(ctx context.Context) (snapshot, hostErrs) {
-	hosts := c.allHosts()
+	hosts := c.hosts()
 	lists := make([][]revier.Instance, len(hosts))
 	errs := make([]error, len(hosts))
 	var wg sync.WaitGroup
@@ -770,18 +687,14 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 			extra  []Resume
 			tabs   opening
 		)
-		layout, err := c.layout(p, real)
-		if err != nil {
-			return Result{}, err
-		}
 		if listsTabs {
 			// A target that lists its tabs opens as the first of them, under
 			// that tab's mark, and the others open after it: the order of the
 			// tabs is the order they are opened in.
-			if tabs, err = c.opening(p, name, real); err != nil {
+			if tabs, err = p.opening(name, real); err != nil {
 				return Result{}, err
 			}
-			tabs, agents, extra = c.resumingTabs(tabs, resumes, p.Remote != nil)
+			tabs, agents, extra = c.resumingTabs(tabs, resumes)
 			launch = tabs.first(real)
 		} else {
 			// A target that lists no tab has no agent panel to lay a recorded
@@ -826,7 +739,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 					return fmt.Errorf("%s: %w", host.Name(), err)
 				}
 			}
-			added, as, err := c.addAgents(ctx, host, p, layout, ref, extra)
+			added, as, err := c.addAgents(ctx, host, p, p.layout(real), ref, extra)
 			res.Agents, res.AgentErr = append(agents, added...), err
 			res.As = append(make([]string, len(agents)), as...)
 			// A view that opens its own windows draws the instance once every
@@ -1311,7 +1224,7 @@ func (c *Core) runtimeOf(instances []revier.Instance, w revier.Instance) (revier
 func (c *Core) Attachment(ctx context.Context, ref revier.TargetRef) []revier.TargetRef {
 	snap, _ := c.listing(ctx)
 	var instances []revier.Instance
-	for _, h := range c.allHosts() {
+	for _, h := range c.hosts() {
 		instances = append(instances, snap[h.Name()]...)
 	}
 	return c.attachment(instances, ref)
@@ -1448,23 +1361,9 @@ type Report struct {
 	// Failed is why each host that could not list is missing, by host name.
 	// Its targets are in the views marked Unknown.
 	Failed map[string]error
-	// tags is where the runtime here shows each panel a linked host can name:
-	// what places a host's agents, whenever its answer is laid over.
-	tags map[revier.PanelID]shown
-	// places is the target each link's panels here are addressed through:
-	// what labels a host's agents once localise placed them.
-	places map[revier.ProjectName]places
-	// asked is each linked host an answer laid over the report came from,
-	// with why it gave no answer, or "" when it answered: what a record of
-	// the survey says of each host (decisions/0206).
-	asked map[string]string
 	// before is the state the survey started from: what Settle may judge. A
 	// ref written since is to a window the listing may have missed.
 	before *state.State
-	// read is each instance's agents as their probes read them, before a
-	// view left out a directory for being the project's own: what
-	// NameConversations records.
-	read probeCache
 }
 
 // HostErr is every failure a survey degraded over, joined, or nil: what a
@@ -1472,11 +1371,10 @@ type Report struct {
 func (r Report) HostErr() error { return hostErrs(r.Failed).err() }
 
 // Survey builds the view every renderer reads: one bulk listing per host, then
-// local matching for every project, with what each linked host says laid over
-// its projects. The ledger says where each project's targets last landed; a
-// bound instance that is still listed is its target. It also says what was
-// bound to each project by hand or by a claim; an attachment that is still
-// listed follows the project's targets, marked Attached.
+// local matching for every project. The ledger says where each project's
+// targets last landed; a bound instance that is still listed is its target. It
+// also says what was bound to each project by hand or by a claim; an attachment
+// that is still listed follows the project's targets, marked Attached.
 //
 // Every project here is already rendered and compiled, so the survey does no
 // work that a previous refresh did not also have to do. What could not be
@@ -1484,152 +1382,45 @@ func (r Report) HostErr() error { return hostErrs(r.Failed).err() }
 // and a refused target each carry their reason into the view, because the
 // survey is the one place a user reads why something is not there.
 //
-// It answers when the slowest linked host has. A surface that refreshes takes
-// SurveyLocal.
-//
-// Its line, "survey", is written only when the survey was slow
-// (slowSurvey), at most once a minute, with slow true. A fast survey writes
-// nothing, and a survey never fails. The line carries projects, hosts,
-// instances and duration_ms, and the fields surveyLine adds. It names the
-// linked hosts as a close's survey does: a slow survey is most often a host
-// elsewhere, whose own Warn may be another survey's.
-func (c *Core) Survey(ctx context.Context, projects []Project) (r Report) {
+// It logs "survey" through logging.Poll, with projects, hosts, instances and
+// duration_ms: a fast survey writes nothing, and a survey never fails.
+func (c *Core) Survey(ctx context.Context, projects []Project) Report {
 	start := time.Now()
-	var answers RemoteAnswers
-	var local time.Duration
-	defer func() {
-		logging.PollAt("survey", "survey", slowSurvey(answers, local), start, nil, surveyLine(len(projects), r, answers, local)...)
-	}()
-	// The remote hosts are asked while the local ones are listed and the
-	// local agents probed: a round trip to another machine is the slow part,
-	// and nothing local waits for it.
-	remote := make(chan RemoteAnswers, 1)
-	go func() { remote <- c.AskRemotes(ctx, projects) }()
 	st := c.state()
-	r = c.listed(ctx, projects, st, st.Attached)
-	local = time.Since(start)
-	answers = <-remote
-	c.lay(&r, answers)
+	snap, failed := c.listing(ctx)
+	snap = c.unseen(ctx, snap)
+	r := Report{Views: make([]revier.ProjectView, 0, len(projects)), before: st}
+	if len(failed) > 0 {
+		r.Failed = failed
+	}
+	probed := newProbeCache()
+	for _, p := range projects {
+		r.Views = append(r.Views, c.view(ctx, snap, failed, p, st.Bound[p.Name], st.Attached[p.Name], probed))
+	}
+	probed.reads.log()
+	for _, h := range c.hosts() {
+		if failed[h.Name()] != nil {
+			continue
+		}
+		r.Hosts = append(r.Hosts, h.Name())
+		r.Instances = append(r.Instances, snap[h.Name()]...)
+	}
+	if c.Window != nil {
+		r.Windows = snap[c.Window.Name()]
+	}
+	logging.Poll("survey", "survey", start, nil, "projects", len(projects), "hosts", r.Hosts, "instances", len(r.Instances))
 	return r
 }
 
-// slowSurvey is the time at which a survey is slow, given how long its
-// listing of this machine took. One that waited for a linked host holds that
-// host's ssh round trip, as its remote survey does, so it is slow at the same
-// time, unless the listing of this machine alone was slow already.
-func slowSurvey(answers RemoteAnswers, local time.Duration) time.Duration {
-	if len(answers.hosts()) > 0 && local < logging.SlowPoll {
-		return logging.SlowRemotePoll
-	}
-	return logging.SlowPoll
-}
-
-// surveyLine is what the line of a survey says: asked, unanswered and
-// local_ms, the time of the listing of this machine, only when it waited for
-// a linked host, so their presence says it did.
-func surveyLine(projects int, r Report, answers RemoteAnswers, local time.Duration) []any {
-	line := []any{"projects", projects, "hosts", r.Hosts, "instances", len(r.Instances)}
-	if asked := answers.hosts(); len(asked) > 0 {
-		line = append(line, "asked", asked, "unanswered", answers.failures(), "local_ms", local.Milliseconds())
-	}
-	return line
-}
-
-// SurveyToClose is the survey a close draws its plan from: this machine
-// listed, then only the linked hosts the close is about asked. A close of one
-// project asks that project's host. A close of every project asks the hosts of
-// the links with something open here: a link with nothing open has nothing a
-// close could end, so its host is not waited for, and a host that is gone costs
-// a close of something else nothing. Shorter phase budgets are no answer: they
-// cut a slow desktop short and still wait once a phase.
-//
-// An agent of a link in a panel of an instance the link no longer holds - its
-// tab moved to another window - is therefore missing from a plan of every
-// project. A close of its own project still finds it.
-func (c *Core) SurveyToClose(ctx context.Context, projects []Project, only revier.ProjectName) Report {
-	start := time.Now()
-	r, answers := c.surveyAsking(ctx, projects, func(v revier.ProjectView) bool {
-		if only != "" {
-			return v.Project.Name == only
-		}
-		return v.Held()
-	})
-	// Logs "shutdown survey" at Info when the plan's survey ends: project,
-	// the project a close of one project closes, empty for a close of every
-	// project; asked, the linked hosts waited for; unanswered, why a host gave
-	// no answer for a link; and duration_ms.
-	logging.Op("shutdown survey", start, nil, "project", only, "asked", answers.hosts(), "unanswered", answers.failures())
-	return r
-}
-
-// SurveyToSave is the survey a save records: this machine listed, then only
-// the linked hosts of the links with something open here asked. A save
-// records nothing of a link with nothing open, so its host is not waited for,
-// and a host that is gone costs a save that holds none of its links nothing.
-func (c *Core) SurveyToSave(ctx context.Context, projects []Project) Report {
-	start := time.Now()
-	r, answers := c.surveyAsking(ctx, projects, revier.ProjectView.Held)
-	// Logs "save survey" at Info when the save's survey ends: asked, the
-	// linked hosts waited for; unanswered, why a host gave no answer for a
-	// link; and duration_ms.
-	logging.Op("save survey", start, nil, "asked", answers.hosts(), "unanswered", answers.failures())
-	return r
-}
-
-// surveyAsking is a survey that asks only the hosts of the links ask picks
-// from the listing of this machine, and returns what they said beside it.
-// The other links keep the view of the window that reaches them, as
-// SurveyLocal leaves it.
-func (c *Core) surveyAsking(ctx context.Context, projects []Project, ask func(revier.ProjectView) bool) (Report, RemoteAnswers) {
-	st := c.state()
-	r := c.listed(ctx, projects, st, st.Attached)
-	var links []Project
-	for i, p := range projects {
-		if p.Remote != nil && ask(r.Views[i]) {
-			links = append(links, p)
-		}
-	}
-	answers := c.AskRemotes(ctx, links)
-	c.lay(&r, answers)
-	return r, answers
-}
-
-// SurveyLocal is the part of a survey this machine answers by itself: the
-// hosts here listed, every project matched, the agents here probed. A linked
-// project's view is the one of the window that reaches it, with nothing of
-// its host's yet. No linked host is asked, so it costs what the hosts here
-// cost however a host elsewhere answers.
-//
-// It lists no attachment as a target either: a surface lists them from the
-// state Settle returns, which a claim changes between surveys, so a claimed
-// window shows at once and not a refresh later (AttachedRows). The agents in
-// the attachments of the state the survey read are listed, as an agent is
-// read in a survey alone.
-//
-// The TUI surveys every refresh, so it logs "survey" as Survey describes,
-// slow at 500 ms (logging.Poll), and with no asked, unanswered or local_ms.
-func (c *Core) SurveyLocal(ctx context.Context, projects []Project) Report {
-	return c.surveyLocal(ctx, projects, false)
-}
-
-// SurveyLocalAttached is SurveyLocal with the attachments the state holds
-// listed as they are, settled by nothing: what a command that reads once and
-// writes no state lists. It logs as SurveyLocal does.
-func (c *Core) SurveyLocalAttached(ctx context.Context, projects []Project) Report {
-	return c.surveyLocal(ctx, projects, true)
-}
-
-func (c *Core) surveyLocal(ctx context.Context, projects []Project, attachments bool) (r Report) {
-	start := time.Now()
-	defer func() {
-		logging.Poll("local survey", "survey", start, nil, "projects", len(projects), "hosts", r.Hosts, "instances", len(r.Instances))
-	}()
-	st := c.state()
-	r = c.listed(ctx, projects, st, st.Attached)
-	if !attachments {
-		for i := range r.Views {
-			r.Views[i].Targets = slices.DeleteFunc(r.Views[i].Targets, func(tv revier.TargetView) bool { return tv.Attached })
-		}
+// SurveyDeclared is Survey with no attachment listed as a target: a surface
+// lists them from the state Settle returns, which a claim changes between
+// surveys, so a claimed window shows at once and not a refresh later
+// (AttachedRows). The agents in the attachments of the state the survey read
+// are listed, as an agent is read in a survey alone.
+func (c *Core) SurveyDeclared(ctx context.Context, projects []Project) Report {
+	r := c.Survey(ctx, projects)
+	for i := range r.Views {
+		r.Views[i].Targets = slices.DeleteFunc(r.Views[i].Targets, func(tv revier.TargetView) bool { return tv.Attached })
 	}
 	return r
 }
@@ -1674,29 +1465,6 @@ func (c *Core) terminalWindows(terminals, windows []revier.Instance, attached []
 	return folded
 }
 
-// lay lays each answer over the view of the link it is for, in place.
-func (c *Core) lay(r *Report, answers RemoteAnswers) {
-	for i := range r.Views {
-		v := &r.Views[i]
-		a, ok := answers.of(v.Project)
-		if !ok {
-			continue
-		}
-		if r.asked == nil {
-			r.asked = map[string]string{}
-		}
-		r.asked[a.link.Host] = ""
-		if a.unreached {
-			r.asked[a.link.Host] = a.err.Error()
-		}
-		at := len(v.Agents)
-		added := merge(v, a)
-		c.localise(r.tags, added)
-		r.places[v.Project.Name].label(added)
-		dropDoubles(v, at)
-	}
-}
-
 // Unsurveyed is the view of every project before any host has answered: what
 // the files alone say - the name, the path and whether it is here, each target
 // and whether a host here could realize it - with nothing running and no agent.
@@ -1713,45 +1481,6 @@ func (c *Core) Unsurveyed(projects []Project) []revier.ProjectView {
 	return views
 }
 
-// listed is the local part of a survey, from the state st: its bindings, and
-// the attachments the caller takes of it.
-func (c *Core) listed(ctx context.Context, projects []Project, st *state.State, attached map[revier.ProjectName][]revier.TargetRef) Report {
-	snap, failed := c.listing(ctx)
-	snap = c.unseen(ctx, snap)
-	bound := st.Bound
-	r := Report{Views: make([]revier.ProjectView, 0, len(projects)), tags: c.tags(snap), places: map[revier.ProjectName]places{}, before: st}
-	if len(failed) > 0 {
-		r.Failed = failed
-	}
-	probed := newProbeCache()
-	for _, p := range projects {
-		v := c.view(ctx, snap, failed, p, bound[p.Name], attached[p.Name], probed)
-		// view labelled each agent it probed. A link's agents are its host's,
-		// placed once they are laid over, through the targets the link holds
-		// here: a link that holds none places nothing.
-		if p.Remote != nil && v.Held() {
-			r.places[p.Name] = c.places(snap, p, bound[p.Name])
-		}
-		r.Views = append(r.Views, v)
-	}
-	probed.reads.log()
-	r.read = probed
-	for _, h := range c.hosts() {
-		if failed[h.Name()] != nil {
-			continue
-		}
-		r.Hosts = append(r.Hosts, h.Name())
-		r.Instances = append(r.Instances, snap[h.Name()]...)
-	}
-	if c.Served != nil {
-		r.Instances = append(r.Instances, snap[c.Served.Name()]...)
-	}
-	if c.Window != nil {
-		r.Windows = snap[c.Window.Name()]
-	}
-	return r
-}
-
 // dirExists is one stat per project per survey. It scales with the project
 // count, which the Instances rule forbids for host calls; a stat is not a host
 // call and costs microseconds on a local filesystem, which is where a project
@@ -1766,10 +1495,9 @@ func dirExists(path string) bool {
 
 // elsewhere is the directory an agent works in as its project's view carries
 // it: the directory when it is not the project's own, and nothing when it is.
-// The two are compared where both are paths of one
-// machine, the one that read the agent, and with symbolic links resolved: a
-// project reached through a link and an agent that reports the physical
-// directory are in the same place. A path that cannot be resolved is compared
+// The two are compared with symbolic links resolved: a project reached through
+// a link and an agent that reports the physical directory are in the same
+// place. A path that cannot be resolved is compared
 // as written.
 func elsewhere(project, dir string) string {
 	if dir == "" || sameDir(project, dir) {
@@ -1813,11 +1541,7 @@ func (c *Core) agentsOf(ctx context.Context, probed probeCache, inst revier.Inst
 }
 
 func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Project, bound Bindings, attached []revier.TargetRef, probed probeCache) revier.ProjectView {
-	// A remote project's checkout, agents and programs are its host's word,
-	// laid over this view by merge; the path is in the host's terms, and the
-	// pane here that reaches the project is not the agent in it.
-	local := p.Remote == nil
-	v := revier.ProjectView{Project: p.Project, PathExists: local && dirExists(p.Path)}
+	v := revier.ProjectView{Project: p.Project, PathExists: dirExists(p.Path)}
 	if p.Invalid != nil {
 		v.Invalid = p.Invalid.Error()
 	}
@@ -1832,35 +1556,18 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 	//
 	// Each agent is labelled with the target its instance was first found
 	// for, and then with the first open tab that lists its panel: the rule
-	// places keeps for revier agent. An agent of a link that this side read
-	// itself, in a terminal attached by hand, has none: the link's address
-	// reaches the agents its host lists alone.
+	// places keeps for revier agent.
 	seen := map[string]bool{}
 	var tabs places
 	probe := func(inst revier.Instance, target revier.TargetName) {
 		if k := key(inst.Ref); !seen[k] {
 			seen[k] = true
-			read := inst
-			if !local {
-				read.Panels = make([]revier.Panel, len(inst.Panels))
-				for i, panel := range inst.Panels {
-					read.Panels[i] = linkPanel(panel)
-				}
-			}
-			for _, a := range c.agentsOf(ctx, probed, read) {
+			for _, a := range c.agentsOf(ctx, probed, inst) {
 				a.State.Dir = elsewhere(p.Path, a.State.Dir)
 				a.Target = target
 				v.Agents = append(v.Agents, a)
 			}
 			v.Programs = append(v.Programs, c.programs(inst)...)
-		}
-	}
-	// A link's targets are panels running an ssh, and what the agent on the
-	// far side is doing is its host's word, added by merge. Probing them
-	// here would read the ssh.
-	probeOnce := func(inst revier.Instance, target revier.TargetName) {
-		if local {
-			probe(inst, target)
 		}
 	}
 
@@ -1890,12 +1597,6 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 			v.Targets = append(v.Targets, tv)
 			continue
 		}
-		// What this machine serves to a terminal elsewhere is probed whether
-		// or not a host here can realize the target: a machine reached over
-		// ssh alone has no runtime.
-		if inst, ok := c.served(snap, p, i); ok {
-			probeOnce(inst, t.Name)
-		}
 		host, _, m, err := c.resolveAt(p, i)
 		// A target no host here can realize is the expected headless result,
 		// and Available already says it. A Reason is set only for the other
@@ -1919,7 +1620,7 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 				if t.Home {
 					v.Running, v.Home = true, inst.Ref
 				}
-				probeOnce(inst, t.Name)
+				probe(inst, t.Name)
 			}
 		}
 		v.Targets = append(v.Targets, tv)
@@ -1934,21 +1635,13 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 	// side that holds the panels, so the agents of the row and the close that
 	// ends them are the same instance's.
 	window := c.terminalWindows(snap[nameOf(c.Runtime)], snap[nameOf(c.Window)], attached)
-	// An attachment is probed for a link too: it is a
-	// terminal of this machine, and taking the host's word as the project's
-	// whole answer ended an agent in it unasked. An agent both sides report
-	// is dropped to one by dropDoubles, on the panel it landed on. A panel the
-	// link declares an agent's is read as declared by nobody, as linkPanel
-	// says.
 	for _, ref := range attached {
 		if inst, ok := byRef(snap, ref); ok && !window[key(ref)] {
 			v.Targets = append(v.Targets, revier.TargetView{Host: ref.Host, Ref: inst.Ref, Attached: true, Available: true})
 			probe(inst, "")
 		}
 	}
-	if local {
-		tabs.label(v.Agents)
-	}
+	tabs.label(v.Agents)
 	return v
 }
 

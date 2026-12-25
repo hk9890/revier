@@ -893,9 +893,8 @@ func (h ctxCloser) Close(ctx context.Context, ref revier.TargetRef) error {
 }
 
 // The closes have a budget of their own, so whatever the recheck and the save
-// spent of the caller's, every step is still asked to close. Ninety projects
-// and a link host that does not answer is where a caller's bound runs out
-// before the first close.
+// spent of the caller's, every step is still asked to close. A host that is
+// slow to list is where a caller's bound runs out before the first close.
 func TestShutdownClosesOnItsOwnBudgetAfterASlowSave(t *testing.T) {
 	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
 	c.Runtime = ctxCloser{rt}
@@ -915,9 +914,9 @@ func TestShutdownClosesOnItsOwnBudgetAfterASlowSave(t *testing.T) {
 	}
 }
 
-// The save runs on a budget of its own too. Both surveys reach every link
-// host, and a caller's bound spent on them left the save asking those hosts
-// on a context already done, which failed the save and closed nothing.
+// The save runs on a budget of its own too. A caller's bound spent on the two
+// surveys left the save asking its probes on a context already done, which
+// failed the save and closed nothing.
 func TestShutdownSavesOnItsOwnBudgetAfterASlowRecheck(t *testing.T) {
 	c, _, _, projects := runtimeEditor(t, revier.StatusIdle)
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
@@ -1097,7 +1096,7 @@ func TestAnAgentClosesAloneWhenTheInstanceNamesNoOwnPanel(t *testing.T) {
 }
 
 // ctxRuntime is a runtime that refuses to list on a context that is done, as
-// a host reached over ssh does and the fake by itself does not.
+// a host asked over a process does and the fake by itself does not.
 type ctxRuntime struct{ *hosttest.FakeRuntime }
 
 func (c ctxRuntime) Instances(ctx context.Context) ([]revier.Instance, error) {
@@ -1108,8 +1107,8 @@ func (c ctxRuntime) Instances(ctx context.Context) ([]revier.Instance, error) {
 }
 
 // A shutdown whose caller has no time left still closes. The survey the plan
-// was drawn from is paid for out of the same bound, and on ninety projects
-// with a link host that does not answer it spends most of it; a recheck
+// was drawn from is paid for out of the same bound, and a host that
+// hangs spends most of it; a recheck
 // handed the remains reads no host, marks every step unread and closes
 // nothing.
 func TestShutdownRechecksOnItsOwnBudgetAfterASlowPlan(t *testing.T) {

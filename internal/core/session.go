@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"time"
 
-	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -87,9 +85,7 @@ const (
 	AgentEmpty
 	// AgentUnresumable starts empty although a conversation was recorded: no
 	// probe here can resume that harness, or the panel it starts in runs
-	// another harness, whose command a resume flag would break; or, for a
-	// link, the conversation or its directory is a word the panel's ssh
-	// cannot carry to the host.
+	// another harness, whose command a resume flag would break.
 	AgentUnresumable
 	// AgentDirGone starts empty in the project, because the directory it
 	// worked in is gone - a worktree removed since the save. Resuming it
@@ -181,12 +177,7 @@ type RestoreStep struct {
 // window is open.
 func (c *Core) Session(ctx context.Context, r Report) (session.Session, SessionGaps) {
 	current := c.state().Current
-	// The hosts have HostWait and not the whole of the save's bound: the
-	// agents on this machine are asked after them, on what is left of it.
-	asking, stop := context.WithTimeout(ctx, HostWait)
-	there, failed := c.conversationsThere(asking, r.Views)
-	stop()
-	s, gaps := c.sessionOf(r, there, true, func(agents []agentPanel) ([]revier.Conversation, []error) {
+	s, gaps := c.sessionOf(r, true, func(agents []agentPanel) ([]revier.Conversation, []error) {
 		return c.conversations(ctx, agents)
 	})
 	s.Current = c.focusedProject(ctx, r)
@@ -194,7 +185,6 @@ func (c *Core) Session(ctx context.Context, r Report) (session.Session, SessionG
 		s.Current = current
 	}
 	s.Current = s.LeftOn()
-	gaps.Failed = append(failed, gaps.Failed...)
 	return s, gaps
 }
 
@@ -220,7 +210,7 @@ func (c *Core) Seen(r Report) (session.Session, bool) {
 			conversations[panelKey(a.Ref, a.Panel)] = held
 		}
 	}
-	s, _ := c.sessionOf(r, nil, false, func(agents []agentPanel) ([]revier.Conversation, []error) {
+	s, _ := c.sessionOf(r, false, func(agents []agentPanel) ([]revier.Conversation, []error) {
 		out := make([]revier.Conversation, len(agents))
 		for i, a := range agents {
 			out[i] = conversations[panelKey(a.ref, a.panel.ID)]
@@ -328,11 +318,10 @@ func (c *Core) Lost(seen session.Session, r Report) bool {
 
 // sessionOf is the walk a save and a snapshot share, so the two cannot
 // disagree on the order of the agents, on tabs, on attachments or on the
-// named agents. there is each link's agents by the tag of the panel here
-// that shows it, and name is the conversation of each agent panel here, in
-// order, with why a probe could not say. asks says that each probe is also
+// named agents. name is the conversation of each agent panel, in order, with
+// why a probe could not say. asks says that each probe is also
 // asked whether its harness filed the conversation it named.
-func (c *Core) sessionOf(r Report, there map[revier.ProjectName]map[revier.PanelID]session.Agent, asks bool,
+func (c *Core) sessionOf(r Report, asks bool,
 	name func([]agentPanel) ([]revier.Conversation, []error),
 ) (session.Session, SessionGaps) {
 	byRef := make(map[string]revier.Instance, len(r.Instances))
@@ -388,9 +377,6 @@ func (c *Core) sessionOf(r Report, there map[revier.ProjectName]map[revier.Panel
 					if !open || panel.ID != id {
 						continue
 					}
-					if v.Project.Remote != nil {
-						panel = linkPanel(panel)
-					}
 					if probe, ok := c.agentProbe(panel); ok {
 						tab.Agents = append(tab.Agents, session.Agent{Harness: harness(inst.Ref, panel, probe)})
 						gaps.InTab = append(gaps.InTab, fmt.Sprintf("%s:%s", v.Project.Name, tv.Name))
@@ -409,21 +395,6 @@ func (c *Core) sessionOf(r Report, there map[revier.ProjectName]map[revier.Panel
 				continue
 			}
 			recorded[key(inst.Ref)] = true
-			if v.Project.Remote != nil {
-				// A link's agents are its host's to name, each under the panel
-				// here that shows it, in the order the runtime lists the panels.
-				// Which named agent it runs is the panel's mark here.
-				for _, panel := range inst.Panels {
-					if a, ok := there[v.Project.Name][c.tagOf(panel)]; ok {
-						if a.Session == "" {
-							gaps.Unnamed++
-						}
-						a.Name = panel.Vars[revier.PanelAgentVar]
-						targets[len(targets)-1].Agents = append(targets[len(targets)-1].Agents, a)
-					}
-				}
-				continue
-			}
 			for _, panel := range inst.Panels {
 				// A tab's panel is its tab target's, and a restore of the
 				// instance would otherwise open it a second time. The panels
@@ -561,36 +532,6 @@ func unfiled(probe revier.AgentProbe, named revier.Conversation) bool {
 	return ok && named.ID != "" && !holder.Holds(named.ID, named.Dir)
 }
 
-// SurveyToRestore is the survey a restore of s draws its plan from: this
-// machine listed, and only the hosts of the links s records asked, while it
-// lists, as Survey asks them. The plan reads no other project, so a linked
-// host that is asleep or gone costs a restore that holds none of its links
-// nothing, where the curtain would wait for it.
-func (c *Core) SurveyToRestore(ctx context.Context, projects []Project, s session.Session) Report {
-	start := time.Now()
-	recorded := make(map[revier.ProjectName]bool, len(s.Projects))
-	for _, p := range s.Projects {
-		recorded[p.Name] = true
-	}
-	var links []Project
-	for _, p := range projects {
-		if p.Remote != nil && recorded[p.Name] {
-			links = append(links, p)
-		}
-	}
-	remote := make(chan RemoteAnswers, 1)
-	go func() { remote <- c.AskRemotes(ctx, links) }()
-	st := c.state()
-	r := c.listed(ctx, projects, st, st.Attached)
-	answers := <-remote
-	c.lay(&r, answers)
-	// Logs "restore survey" at Info when the plan's survey ends: id, the
-	// session restored; asked, the linked hosts waited for; unanswered, why a
-	// host gave no answer for a link; and duration_ms.
-	logging.Op("restore survey", start, nil, "id", s.ID, "asked", answers.hosts(), "unanswered", answers.failures())
-	return r
-}
-
 // RestorePlan decides what each recorded target means on this machine now. It
 // is the whole of restore's policy; the caller walks the plan and presses
 // every RestoreLaunch, in order.
@@ -685,21 +626,16 @@ func (c *Core) wouldResume(p Project, name revier.TargetName, resumes []Resume) 
 		return nil, nil
 	}
 	_, listsTabs := c.tabsHost(real)
-	link := p.Remote != nil
 	var outcomes []AgentOutcome
 	extra := resumes
 	if listsTabs {
-		tabs, err := c.opening(p, name, real)
+		tabs, err := p.opening(name, real)
 		if err != nil {
 			return nil, nil
 		}
-		_, outcomes, extra = c.resumingTabs(tabs, resumes, link)
+		_, outcomes, extra = c.resumingTabs(tabs, resumes)
 	}
-	layout, err := c.layout(p, real)
-	if err != nil {
-		return nil, nil
-	}
-	_, added, chosen := c.agentTabs(host, p, layout, extra)
+	_, added, chosen := c.agentTabs(host, p, p.layout(real), extra)
 	return append(outcomes, added...), append(make([]string, len(outcomes)), chosenAs(extra, chosen)...)
 }
 
@@ -711,7 +647,7 @@ func (c *Core) wouldResume(p Project, name revier.TargetName, resumes []Resume) 
 // returned: each is added to the open instance as an agent tab, which is what
 // `revier agent new` adds, so an agent opened by hand beside a workspace comes
 // back the way it was opened.
-func (c *Core) layAgents(layout []revier.PanelSpec, resumes []Resume, link bool) ([]revier.PanelSpec, []AgentOutcome, []Resume) {
+func (c *Core) layAgents(layout []revier.PanelSpec, resumes []Resume) ([]revier.PanelSpec, []AgentOutcome, []Resume) {
 	panels := append([]revier.PanelSpec(nil), layout...)
 	var outcomes []AgentOutcome
 	n := 0
@@ -719,7 +655,7 @@ func (c *Core) layAgents(layout []revier.PanelSpec, resumes []Resume, link bool)
 		if panels[i].Kind != revier.PanelAgent || n == len(resumes) {
 			continue
 		}
-		outcomes = append(outcomes, c.startAgent(&panels[i], resumes[n], link))
+		outcomes = append(outcomes, c.startAgent(&panels[i], resumes[n]))
 		n++
 	}
 	return panels, outcomes, resumes[n:]
@@ -739,13 +675,7 @@ func (c *Core) layAgents(layout []revier.PanelSpec, resumes []Resume, link bool)
 // The conversation is resumed only into a panel that runs its harness: a
 // claude conversation laid over an opencode panel would start `opencode
 // --resume <claude id>`. A panel no probe claims - a wrapper - is trusted.
-//
-// A link's agent panel is an ssh onto the host (decisions/0084), and the
-// host resumes.
-func (c *Core) startAgent(spec *revier.PanelSpec, r Resume, link bool) AgentOutcome {
-	if link {
-		return startLinkAgent(spec, r)
-	}
+func (c *Core) startAgent(spec *revier.PanelSpec, r Resume) AgentOutcome {
 	if r.Dir != "" && !dirExists(r.Dir) {
 		return AgentDirGone
 	}

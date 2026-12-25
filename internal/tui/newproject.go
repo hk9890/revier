@@ -105,7 +105,7 @@ func (m *Model) addProject(p core.Project, view revier.ProjectView) {
 	}
 	m.projects = slices.Insert(rest, at, p)
 	m.setKeys()
-	m.local.Views = withoutView(m.local.Views, p.Name)
+	m.report.Views = withoutView(m.report.Views, p.Name)
 	views := append(withoutView(m.views, p.Name), view)
 	place := func(v revier.ProjectView) int {
 		if i := slices.IndexFunc(m.projects, func(o core.Project) bool { return o.Name == v.Project.Name }); i >= 0 {

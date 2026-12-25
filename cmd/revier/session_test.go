@@ -82,39 +82,6 @@ func TestSessionRestoreWithoutRefSkipsAProjectClose(t *testing.T) {
 	}
 }
 
-// hostWith is an app whose only host, buildbox, has the named projects.
-func hostWith(t *testing.T, names ...string) (*app, *hosttest.FakeRemote) {
-	t.Helper()
-	var views []revier.ProjectView
-	for _, n := range names {
-		views = append(views, revier.ProjectView{Project: revier.Project{Name: revier.ProjectName(n), Path: "/home/user/dev/" + n}, PathExists: true})
-	}
-	remote := hosttest.NewRemote("buildbox", views...)
-	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), NewRemote: func(string) revier.Remote { return remote }}
-	a := withState(t, &app{cfg: &config.Config{}, cfgRoot: t.TempDir(), stateRoot: t.TempDir(), core: c}, &state.State{})
-	return a, remote
-}
-
-// A plain restore plans from the survey that found its session, and a restore
-// by name makes its own: each asks a recorded link's host once.
-func TestARestoreAsksTheHostOfALinkOnce(t *testing.T) {
-	for _, args := range [][]string{nil, {"work"}} {
-		a, remote := hostWith(t, "far")
-		a.projects = []core.Project{remoteProject(t)}
-		a.core.Runtime.(*hosttest.FakeRuntime).Add("far", "")
-		if _, _, err := session.Save(a.stateRoot, session.Session{Name: "work", At: time.Now(), Projects: []session.Project{
-			{Name: "far", Targets: []session.Target{{Name: "home"}}},
-		}}); err != nil {
-			t.Fatal(err)
-		}
-
-		output(t, a, func() error { return cmdSessionRestore(t.Context(), a, args) })
-		if len(remote.Asked) != 1 {
-			t.Errorf("restore %v asked the host %d times, want once", args, len(remote.Asked))
-		}
-	}
-}
-
 // With only closes saved, a plain restore opens none of them and says where
 // they are, as an empty store does: no failure.
 func TestSessionRestoreWhenOnlyClosesWereSaved(t *testing.T) {

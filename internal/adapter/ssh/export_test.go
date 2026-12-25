@@ -14,16 +14,10 @@ func Login(line string) string { return login(line) }
 // Quiet exposes quiet.
 func Quiet(line string) string { return quiet(line) }
 
-// Options exposes the flags every call that reads an answer carries.
-func Options() []string { return flags() }
-
-// Connection exposes the flags of the connection every call makes.
-func Connection() []string { return connection() }
+// Flags exposes the flags every call that reads an answer carries.
+func Flags() []string { return flags() }
 
 // Classify exposes classify, with a context a test does not have to make.
 func Classify(host string, args []string, stderr string, err error) error {
 	return classify(context.Background(), host, args, stderr, err)
 }
-
-// FailedThere is err as a call that the remote revier ended itself returns it.
-func FailedThere(err error) error { return failedThere{err} }

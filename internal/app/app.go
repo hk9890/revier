@@ -127,8 +127,6 @@ type Action struct {
 	Dir  string
 
 	project revier.ProjectName
-	machine string
-	here    bool
 	name    string
 	start   time.Time
 	ledger  core.Ledger
@@ -140,26 +138,18 @@ type Action struct {
 // moment of the plan, so its claim window runs from the action's start and
 // not from its exit, which for an editor is hours later. The caller runs the
 // command and then calls Done.
-//
-// A link's action runs on its host and opens no window here, so it writes no
-// launch.
 func PlanAction(c *core.Core, p core.Project, name string, run []string) (Action, error) {
 	argv, dir, err := c.ActionCommand(p, name, run)
 	if err != nil {
 		return Action{}, err
 	}
-	a := Action{Argv: argv, Dir: dir, project: p.Name, here: p.Remote == nil, name: name, start: time.Now(), ledger: c.Ledger}
-	if p.Remote != nil {
-		a.machine = p.Remote.Host
-	}
-	if a.here {
-		var replaced *state.Launch
-		a.ledger.Update(func(st *state.State) bool {
-			replaced = st.Launched(a.project, "", "", a.start)
-			return true
-		})
-		core.LogReplacedLaunch(replaced, a.project, "", a.start)
-	}
+	a := Action{Argv: argv, Dir: dir, project: p.Name, name: name, start: time.Now(), ledger: c.Ledger}
+	var replaced *state.Launch
+	a.ledger.Update(func(st *state.State) bool {
+		replaced = st.Launched(a.project, "", "", a.start)
+		return true
+	})
+	core.LogReplacedLaunch(replaced, a.project, "", a.start)
 	return a, nil
 }
 
@@ -167,13 +157,11 @@ func PlanAction(c *core.Core, p core.Project, name string, run []string) (Action
 // argv and duration_ms: at Info when it succeeded, at Error with err when it
 // failed. An action that succeeded is one event, stamped with its start as
 // the launch is: an action runs as long as it runs, and it was asked for when
-// it began. A link's action is the event of the revier that ran it on its
-// host, which `revier events` prints with that host, so it is no second one
-// here. The state record has every action, failed or not, a link's too.
+// it began. The state record has every action, failed or not.
 func (a Action) Done(err error) {
 	logging.Op("action", a.start, err, "project", a.project, "action", a.name, "argv", a.Argv)
-	if err == nil && a.here {
+	if err == nil {
 		a.ledger.Record(revier.Event{Time: a.start, Kind: revier.EventAction, Project: a.project, Action: a.name})
 	}
-	a.ledger.Note(record.Line{Kind: record.KindAction, Project: a.project, Machine: a.machine, Action: a.name}.Failed(err))
+	a.ledger.Note(record.Line{Kind: record.KindAction, Project: a.project, Action: a.name}.Failed(err))
 }

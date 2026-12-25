@@ -54,7 +54,7 @@ type Theme struct {
 	Working     lipgloss.Style // an agent or a program in a turn
 	Done        lipgloss.Style // an agent or a program done with a result the user has not seen
 	Idle        lipgloss.Style // an agent or a program at rest
-	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, a step of a walk that failed, a status its command says is critical, why a default filter being typed does not parse, the count of agents a close would end, the confirm's line of why a close could not read a link's agents, and a close that left projects open
+	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, a step of a walk that failed, a status its command says is critical, why a default filter being typed does not parse, the count of agents a close would end, and a close that left projects open
 	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one; bold only where its red and the text share a slot
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators, and the part of the curtain's progress bar still to do

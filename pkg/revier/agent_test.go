@@ -127,10 +127,9 @@ func TestLeadingRecord(t *testing.T) {
 	}
 }
 
-// A host sets the tab's vars on each panel, the agent's declaration on an
-// agent's panel, and the link's mark on a panel the core opened for a link,
-// and leaves the tab's vars as they were.
-func TestPanelVarsAddTheDeclarationAndTheLinksMark(t *testing.T) {
+// A host sets the tab's vars on each panel, and the agent's declaration on an
+// agent's panel, and leaves the tab's vars as they were.
+func TestPanelVarsAddTheDeclaration(t *testing.T) {
 	tab := map[string]string{"revier_target": "agent"}
 	cases := []struct {
 		name string
@@ -139,9 +138,6 @@ func TestPanelVarsAddTheDeclarationAndTheLinksMark(t *testing.T) {
 	}{
 		{"a shell", revier.PanelSpec{Kind: revier.PanelShell}, tab},
 		{"an agent", revier.PanelSpec{Kind: revier.PanelAgent}, map[string]string{"revier_target": "agent", revier.PanelKindVar: "agent"}},
-		{"a link's shell", revier.PanelSpec{Kind: revier.PanelShell, Link: true}, map[string]string{"revier_target": "agent", revier.PanelLinkVar: "1"}},
-		{"a link's agent", revier.PanelSpec{Kind: revier.PanelAgent, Link: true},
-			map[string]string{"revier_target": "agent", revier.PanelKindVar: "agent", revier.PanelLinkVar: "1"}},
 	}
 	for _, tc := range cases {
 		if got := tc.spec.PanelVars(tab); !maps.Equal(got, tc.want) {

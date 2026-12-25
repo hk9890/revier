@@ -424,7 +424,7 @@ func tagLine(w io.Writer, p core.Project) {
 	for _, t := range core.SortedTags(p.Tags) {
 		words = append(words, plain.Line(t.String()))
 	}
-	_, _ = fmt.Fprintf(w, "%s\t%s\n", p.Label(), dash(strings.Join(words, " ")))
+	_, _ = fmt.Fprintf(w, "%s\t%s\n", p.Name, dash(strings.Join(words, " ")))
 }
 
 // describeTag writes the description of a key, or of one value of it where

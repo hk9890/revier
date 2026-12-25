@@ -42,7 +42,7 @@ func (m *Model) observe() tea.Cmd {
 // coming up keeps the surveys going. A change made meanwhile carries the time
 // of the next survey after the raise.
 func (m Model) recordSaw() tea.Cmd {
-	l, saw := m.core.Ledger, m.core.SeenHere(m.local, m.attached)
+	l, saw := m.core.Ledger, m.core.SeenHere(m.report, m.attached)
 	return func() tea.Msg {
 		l.Saw(saw)
 		return nil
@@ -56,7 +56,7 @@ func (m Model) recordSaw() tea.Cmd {
 // record, or the core's KeepSeen keeps nothing.
 func (m *Model) keepSeen() tea.Cmd {
 	if !m.recovered {
-		if m.checking || len(m.local.Failed) > 0 {
+		if m.checking || len(m.report.Failed) > 0 {
 			return nil
 		}
 		m.checking = true
@@ -65,7 +65,7 @@ func (m *Model) keepSeen() tea.Cmd {
 	if m.walking() || m.onRecord {
 		return nil
 	}
-	s, ok, held := m.core.KeepSeen(m.local, m.seen, m.shrink)
+	s, ok, held := m.core.KeepSeen(m.report, m.seen, m.shrink)
 	m.shrink = held
 	if !ok {
 		return nil
@@ -86,7 +86,7 @@ func (m *Model) keepSeen() tea.Cmd {
 // recover asks whether revier ended without a shutdown, on the survey the
 // surface has.
 func (m Model) recover() tea.Cmd {
-	c, root, r := m.core, m.stateRoot, m.local
+	c, root, r := m.core, m.stateRoot, m.report
 	return func() tea.Msg {
 		offer, at, ok, err := app.Recover(c, root, r)
 		return recoveredMsg{offer: offer, at: at, ok: ok, err: err}

@@ -265,18 +265,6 @@ func TestProjectForANestedProjectReachedThroughASymlinkWins(t *testing.T) {
 	}
 }
 
-// A link's path is on its host: a directory here of the same name is some
-// other checkout.
-func TestProjectForSkipsALinksPath(t *testing.T) {
-	dir := t.TempDir()
-	linked := placed("linked", dir)
-	linked.Remote = &revier.Link{Host: "box", Project: "linked"}
-	_, err := (&core.Core{}).ProjectFor(t.Context(), []core.Project{linked}, core.Ask{Dir: dir})
-	if !errors.Is(err, core.ErrNoProject) {
-		t.Errorf("ProjectFor(%s) err = %v; want core.ErrNoProject, not the link", dir, err)
-	}
-}
-
 // A directory that does not exist yet is still placed, by its path as text.
 func TestProjectForPlacesADirectoryThatDoesNotExistYet(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "not-yet")

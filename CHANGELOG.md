@@ -26,6 +26,15 @@ Each section is also the text of its release on the
   and its lines have no `host`, `link` and `host_project`.** It prints what this
   machine recorded, which is what `--local` did. For another machine, run
   `revier --on <machine> events`.
+- **Action required on each machine that still has a link to this one: update
+  revier there too.** This release has no `revier agent exec` and no
+  `revier shell exec`, which an older revier runs here for the agent and the
+  shell of a link, so such a link opens an error in place of them.
+- **Action required where a script reads them: `revier list` has no
+  `--conversations`, and its JSON has no `remote`, `host_path`,
+  `unreachable` and `conversation`.** `revier list --agents --json` names the
+  conversation of each agent as `session`. For another machine, run
+  `revier --on <machine> list --json`.
 - **A status command no longer gets `REVIER_PROJECT_HOST`.** Every project is on
   the machine the command runs on.
 - **A command on a project whose file does not load says why.** `revier go`,

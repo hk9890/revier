@@ -53,7 +53,7 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	// A rename onto the built-in's name takes its place.
 	if name != p.Name && slices.ContainsFunc(projects, func(q core.Project) bool { return q.Name == p.Name && config.IsBuiltin(q) }) {
 		projects = without(projects, p.Name)
-		views, m.local.Views = withoutView(views, p.Name), withoutView(m.local.Views, p.Name)
+		views, m.report.Views = withoutView(views, p.Name), withoutView(m.report.Views, p.Name)
 	}
 	for i := range projects {
 		if projects[i].Name == name {
@@ -287,7 +287,7 @@ func (m *Model) removeProject(name revier.ProjectName) error {
 	if m.assistant.Name != "" {
 		m.projects = config.WithBuiltin(m.projects, m.assistant)
 	}
-	m.views, m.local.Views = withoutView(m.views, name), withoutView(m.local.Views, name)
+	m.views, m.report.Views = withoutView(m.views, name), withoutView(m.report.Views, name)
 	m.setKeys()
 	m.reloadViews()
 	return nil

@@ -22,7 +22,6 @@ import (
 func cmdList(ctx context.Context, a *app, args []string) error {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "emit the view as JSON")
-	conversations := fs.Bool("conversations", false, "with --json, name the conversation each agent holds")
 	match := fs.String("match", "", "only the projects this word finds")
 	agents := fs.Bool("agents", false, "one row per agent, with its address")
 	var sel selection
@@ -37,17 +36,8 @@ func cmdList(ctx context.Context, a *app, args []string) error {
 	if sel.given() && len(pos) > 0 {
 		return errors.New("usage: revier list --tag, --filter and --default-filter take no project names")
 	}
-	if *conversations && (!*asJSON || *agents) {
-		return errors.New("usage: revier list --conversations needs --json and no --agents")
-	}
-	// Named, the list is those projects alone. This is how a revier on
-	// another machine is asked about the projects that live there
-	// (decisions/0040), and a name it does not know is an error, so a
-	// missing project file there is reported, not shown as nothing. The
-	// names it knows are listed all the same, for the person who asked about
-	// several at once and for the revier that asked about its links: it
-	// reports a stale link alone, by the line written for it here, which
-	// the ssh adapter reads.
+	// Named, the list is those projects alone. A name that is no project's is
+	// an error, and the names that are one are listed all the same.
 	projects := a.projects
 	var unknown []string
 	if len(pos) > 0 {
@@ -66,7 +56,7 @@ func cmdList(ctx context.Context, a *app, args []string) error {
 		}
 	}
 	// A tag is in the project file, so the selection is made before the
-	// survey, which then asks the hosts about the chosen projects alone.
+	// survey, which then matches the chosen projects alone.
 	if projects, _, err = sel.apply(a.cfgRoot, a.cfg, projects); err != nil {
 		return err
 	}
@@ -93,19 +83,12 @@ func cmdList(ctx context.Context, a *app, args []string) error {
 	}
 	views := report.Views
 
-	// As with projects, the agent table says only what a panel here shows, and
-	// the JSON every agent the survey found.
 	switch {
 	case *agents && *asJSON:
 		err = a.printJSON(agentRows(views))
 	case *agents:
-		err = a.agentTable(a.core.Shown(views))
+		err = a.agentTable(views)
 	case *asJSON:
-		// What a save on another machine records for its link to a project
-		// here.
-		if *conversations {
-			a.core.NameConversations(ctx, report)
-		}
 		err = a.printJSON(views)
 	default:
 		err = a.table(views)
@@ -219,11 +202,9 @@ func (a *app) table(views []revier.ProjectView) error {
 	}
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "PROJECT\tSTATE\tAGENT\tTARGETS")
-	// Only what a panel here shows (core.Shown); the JSON that cmdList
-	// prints carries every view.
-	for _, v := range a.core.Shown(views) {
+	for _, v := range views {
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
-			v.Project.Label(), runState(v), agentSummary(v), targetSummary(v))
+			v.Project.Name, runState(v), agentSummary(v), targetSummary(v))
 	}
 	return w.Flush()
 }
@@ -232,8 +213,6 @@ func runState(v revier.ProjectView) string {
 	switch {
 	case v.Invalid != "":
 		return "invalid"
-	case v.Unreachable != "":
-		return "unreachable"
 	case v.Held():
 		return "running"
 	}

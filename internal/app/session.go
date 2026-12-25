@@ -88,9 +88,8 @@ func store(c *core.Core, stateRoot string, r core.Report, s session.Session, gap
 	}
 	logSaved(stored, path, gaps)
 	noteSaved(c, stored, gaps)
-	for _, seen := range append([]record.Seen{c.SeenHere(r, c.Ledger.State().Attached)}, c.SeenThere(r)...) {
-		c.Ledger.Note(record.Line{Kind: record.KindSnapshot, By: record.BySaw, Machine: seen.Machine, Saved: stored.ID, Seen: &seen})
-	}
+	seen := c.SeenHere(r, c.Ledger.State().Attached)
+	c.Ledger.Note(record.Line{Kind: record.KindSnapshot, By: record.BySaw, Saved: stored.ID, Seen: &seen})
 	return stored, path, nil
 }
 
@@ -115,10 +114,7 @@ func noteSaved(c *core.Core, stored session.Session, gaps core.SessionGaps) {
 // One WARN "session save: probe could not be asked" with err follows per
 // probe here that failed or answered for a number of panels other than it
 // was asked, such as claude not on the PATH: its agents are saved with no
-// conversation. One also follows per linked host that did not answer, and
-// per link its host answered for and did not list, with err
-// `<host> did not list project "<name>"`: that link's target is saved with
-// no agents. A last-seen save has no gaps and writes none.
+// conversation. A last-seen save has no gaps and writes none.
 func logSaved(stored session.Session, path string, gaps core.SessionGaps) {
 	slog.Info("session saved", "id", stored.ID, "name", stored.Name, "path", path, "by", string(stored.Reason),
 		"projects", len(stored.Projects), "targets", stored.Targets(), "conversations", stored.Conversations(),

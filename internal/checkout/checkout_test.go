@@ -17,25 +17,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// A link records the host's path and repository for its targets to render, so
-// both name a directory on another machine and neither is cloned here. The
-// refusal names the host that holds the checkout.
-func TestEnsureRefusesToCloneALink(t *testing.T) {
-	p := revier.Project{
-		Name:   "far",
-		Path:   "/srv/far",
-		GitURL: "git@github.com:example/far.git",
-		Remote: &revier.Link{Host: "buildbox", Project: "far"},
-	}
-	cloned, err := checkout.Ensure(t.Context(), p, io.Discard)
-	if cloned {
-		t.Error("cloned a link")
-	}
-	if err == nil || !strings.Contains(err.Error(), "buildbox") {
-		t.Errorf("err = %v, want the clone refused, naming the host that holds the checkout", err)
-	}
-}
-
 // A git_url written by hand as a forge's page link is refused before git
 // runs, naming the repository to clone instead, and nothing is created.
 func TestEnsureRefusesAPageLink(t *testing.T) {

@@ -47,8 +47,7 @@ var (
 // workspace's layout declares as an agent, started as startAgent says, and a
 // copy of the first declared shell panel beside it, in the same directory. A
 // named agent's tab is that copy with the named agent's command, and its name
-// as the title; a link's named agent is the host's, which the remote's panel
-// command names to it. A layout with no agent panel has no tab to give, and
+// as the title. A layout with no agent panel has no tab to give, and
 // the agent is dropped. A name the project does not declare has none either:
 // another program in its place is not that agent.
 func (c *Core) agentTab(p Project, layout []revier.PanelSpec, r Resume) (revier.Realization, AgentOutcome) {
@@ -57,33 +56,19 @@ func (c *Core) agentTab(p Project, layout []revier.PanelSpec, r Resume) (revier.
 		return revier.Realization{}, AgentDropped
 	}
 	if r.Agent != "" {
-		switch named, ok := p.namedAgent(r.Agent); {
-		case p.Remote != nil:
-			remote, err := c.remote(p.Remote.Host)
-			if err != nil {
-				return revier.Realization{}, AgentDropped
-			}
-			agent.Command = remote.PanelCommand(p.Remote.Project, revier.PanelAgent, r.Agent)
-		case !ok:
+		named, ok := p.namedAgent(r.Agent)
+		if !ok {
 			return revier.Realization{}, AgentUnknown
-		default:
-			agent.Command = named.Command
 		}
-		agent.Title = r.Agent
+		agent.Command, agent.Title = named.Command, r.Agent
 	}
 	if r.Harness == "" {
 		r.Harness = c.harnessOf(agent)
 	}
-	link := p.Remote != nil
-	outcome := c.startAgent(&agent, r, link)
+	outcome := c.startAgent(&agent, r)
 	tab := revier.Realization{Dir: agent.Dir, Panels: []revier.PanelSpec{agent}}
 	if shell, ok := declared(layout, revier.PanelShell); ok {
 		shell.Dir = agent.Dir
-		if link {
-			// The shell starts on the host, where the directory is: it
-			// carries the same argument the agent's ssh does.
-			shell.Command = append(append([]string(nil), shell.Command...), linkDir(r)...)
-		}
 		tab.Panels = append(tab.Panels, shell)
 	}
 	return tab, outcome
@@ -181,11 +166,10 @@ func (c *Core) agentTabs(host revier.Host, p Project, layout []revier.PanelSpec,
 // agent comes back as the default, not as another agent of its harness. When
 // no agent runs the harness, a default agent that is a wrapper is trusted, as
 // startAgent trusts it; any other default agent runs another program, which
-// is not the agent that ran. A link's agents are its
-// host's to name.
+// is not the agent that ran.
 func (c *Core) agentRunning(p Project, layout []revier.PanelSpec, r Resume) (Resume, bool) {
 	agent, ok := declared(layout, revier.PanelAgent)
-	if !ok || r.Agent != "" || r.Harness == "" || p.Remote != nil {
+	if !ok || r.Agent != "" || r.Harness == "" {
 		return r, true
 	}
 	harness := c.harnessOf(agent)
@@ -295,10 +279,8 @@ func (c *Core) AgentTarget(p Project) (revier.TargetName, error) {
 	var found []revier.TargetName
 	for i, t := range p.Targets {
 		if _, real, _, err := c.resolveAt(p, i); err == nil {
-			if layout, err := c.layout(p, real); err == nil {
-				if _, ok := declared(layout, revier.PanelAgent); ok {
-					found = append(found, t.Name)
-				}
+			if _, ok := declared(p.layout(real), revier.PanelAgent); ok {
+				found = append(found, t.Name)
 			}
 		}
 	}
@@ -424,11 +406,7 @@ func (c *Core) PanelOwner(ctx context.Context, projects []Project, panel revier.
 				continue
 			}
 			w := Workspace{Project: p, Target: t.Name, Ref: ref, snap: snap, failed: failed, panel: own}
-			layout, err := c.layout(p, real)
-			if err != nil {
-				continue
-			}
-			if _, ok := declared(layout, revier.PanelAgent); ok {
+			if _, ok := declared(p.layout(real), revier.PanelAgent); ok {
 				return w, nil
 			}
 			if owner.Ref.IsZero() {
@@ -598,9 +576,7 @@ func (c *Core) newAgent(ctx context.Context, w Workspace, r Resume, focus bool) 
 }
 
 func (c *Core) openAgent(ctx context.Context, w Workspace, r Resume, focus bool) (revier.PanelID, AgentOutcome, error) {
-	// A link's host resolves the name, so only a local project refuses it
-	// here.
-	if _, ok := w.Project.namedAgent(r.Agent); r.Agent != "" && !ok && w.Project.Remote == nil {
+	if _, ok := w.Project.namedAgent(r.Agent); r.Agent != "" && !ok {
 		return "", AgentNotAdded, w.Project.unknownAgent(r.Agent)
 	}
 	t, err := c.tabRuntime(w)
@@ -615,7 +591,7 @@ func (c *Core) openAgent(ctx context.Context, w Workspace, r Resume, focus bool)
 		if outcome != AgentResumed {
 			return "", AgentNotAdded, fmt.Errorf("%s cannot be resumed, so no tab opened: %s", r.Session, outcome)
 		}
-		if err := c.notRunning(ctx, w.Project, r); err != nil {
+		if err := c.notRunning(ctx, r); err != nil {
 			return "", AgentNotAdded, err
 		}
 	}
@@ -628,12 +604,8 @@ func (c *Core) openAgent(ctx context.Context, w Workspace, r Resume, focus bool)
 }
 
 // notRunning refuses a conversation an agent on this machine already holds: a
-// second one on it would write the same transcript. A link's conversations are
-// its host's, which is not asked.
-func (c *Core) notRunning(ctx context.Context, p Project, r Resume) error {
-	if p.Remote != nil {
-		return nil
-	}
+// second one on it would write the same transcript.
+func (c *Core) notRunning(ctx context.Context, r Resume) error {
 	res, _ := c.resumer(r.Harness)
 	finder, ok := res.(revier.RunningFinder)
 	if !ok {
@@ -662,7 +634,7 @@ func (c *Core) NewShell(ctx context.Context, w Workspace, dir string) error {
 // tabMarks are the vars that say which target a tab is, read from one panel of
 // it. The mark of a named agent is not one: an agent started in the split would
 // be saved, and restored, as the agent beside it. What marks that panel alone,
-// as an agent's or a link's, is none either.
+// as an agent's, is none either.
 func tabMarks(w Workspace) map[string]string {
 	inst, _ := byRef(w.snap, w.Ref)
 	i := slices.IndexFunc(inst.Panels, func(p revier.Panel) bool { return p.ID == w.panel })
@@ -734,11 +706,7 @@ func (c *Core) tabRuntime(w Workspace) (tabRuntime, error) {
 	if !ok {
 		return tabRuntime{}, fmt.Errorf("%s: %w", host.Name(), ErrNoTabsToOpen)
 	}
-	layout, err := c.layout(w.Project, real)
-	if err != nil {
-		return tabRuntime{}, err
-	}
-	return tabRuntime{host: host, opener: opener, real: real, layout: layout}, nil
+	return tabRuntime{host: host, opener: opener, real: real, layout: w.Project.layout(real)}, nil
 }
 
 // openPanels runs open, which opens the panels of tab in the workspace, as a

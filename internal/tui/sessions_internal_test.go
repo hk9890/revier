@@ -1,11 +1,15 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/ledger"
+	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
@@ -86,5 +90,23 @@ func TestAToldLedgerDoesNotBlockOnAnUnreadWrite(t *testing.T) {
 	}
 	if len(written) != 1 {
 		t.Errorf("signals = %d, want 1", len(written))
+	}
+}
+
+// While a save runs, the sessions screen says it saves rather than that no
+// session is saved, and the footer names the session the save made.
+func TestTheSessionsScreenSaysASaveRunsAndWhatItMade(t *testing.T) {
+	m := onTerminal(t, nil, t.TempDir(), 120, 40)
+	m.screen, m.sessions.saving = m.sessions, true
+	if empty := ansi.Strip(m.sessions.body(m.surface()).text); !strings.Contains(empty, "saving the projects open now") || strings.Contains(empty, "No saved sessions") {
+		t.Errorf("empty list = %q, want the save said", empty)
+	}
+	if !m.anySpins() {
+		t.Error("a running save draws no spinner")
+	}
+
+	next, _ := m.saved(savedMsg{stored: session.Session{ID: "2026-12-17T08-00-00"}})
+	if said := next.(Model).said; said != "saved as session 2026-12-17T08-00-00" {
+		t.Errorf("said = %q, want the session the save made", said)
 	}
 }

@@ -29,6 +29,12 @@ func shutdownOver(t *testing.T, s shutdown, w, h int) Model {
 
 var homeStep = core.CloseStep{Project: "demo", Target: "home", Ref: revier.TargetRef{Host: "rt", ID: "1"}}
 
+// shutRowsText is the text of the shutdown confirm.
+func shutRowsText(m Model) string {
+	text, _ := m.shut.text(m.surface())
+	return text
+}
+
 // A step the walk asked to close and still waits for, and the step that
 // runs, draw the spinner's frame and not the check a done step has; a step
 // the wait confirmed closed draws the check in the colour of a step that
@@ -376,5 +382,16 @@ func TestACloseOverAScrolledListAsksFromTheTop(t *testing.T) {
 		if got := ansi.Strip(m.body.View()); !strings.Contains(got, "Cancel") {
 			t.Errorf("%s: body = %q, want the choices", name, got)
 		}
+	}
+}
+
+// A plan a close refused can hold a step the recheck could not read. The
+// confirm says that the step stays, and why.
+func TestAStepTheRecheckCouldNotReadIsKept(t *testing.T) {
+	unread := homeStep
+	unread.Action, unread.Unread = core.CloseUnread, "demo is no longer surveyed"
+	m := shutdownOver(t, shutdown{step: shutConfirm, planned: true, whole: true, plan: []core.CloseStep{unread}}, 120, 40)
+	if p := ansi.Strip(m.shut.detail(m.surface())); !strings.Contains(p, m.theme.Glyphs.Keep+" keep") || !strings.Contains(p, "demo is no longer surveyed") {
+		t.Errorf("pane = %q, want the step kept, with the reason", p)
 	}
 }

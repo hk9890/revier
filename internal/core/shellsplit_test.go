@@ -23,7 +23,7 @@ func splitDesktop(t *testing.T, demo core.Project, dir string) (*core.Core, *hos
 	t.Helper()
 	rt := hosttest.NewRuntime("hc")
 	ref := rt.Add("demo", "", revier.Panel{ID: "1", Kind: revier.PanelTool, Tab: "t1", Dir: dir, Vars: map[string]string{
-		core.PanelTargetVar: "agent", core.PanelHomeVar: "home", revier.PanelAgentVar: "dtop", revier.PanelKindVar: "agent", revier.PanelLinkVar: "1",
+		core.PanelTargetVar: "agent", core.PanelHomeVar: "home", revier.PanelAgentVar: "dtop", revier.PanelKindVar: "agent",
 	}})
 	view := hosttest.NewView("kitty")
 	view.Keys = map[revier.PanelID]revier.PanelID{"w1": "1"}

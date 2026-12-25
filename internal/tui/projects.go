@@ -170,7 +170,7 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// A name cut to its column ends in a mark: a cut with none reads as the
 	// whole name, and a wrong name is how the wrong editor opens.
 	nameIn := func(w int) string {
-		label := v.Project.Label()
+		label := string(v.Project.Name)
 		text, matches := ellipsis(label, w), m.MatchesForItem(index)
 		if text != label {
 			matches = within(matches, 0, len(text)-len("…"))
@@ -287,7 +287,7 @@ func (d projectDelegate) projectColumn(m list.Model) int {
 		if !ok {
 			continue
 		}
-		col = max(col, min(lipgloss.Width(it.view.Project.Label()), maxNameWidth), lipgloss.Width(config.ContractHome(it.view.Project.Path)))
+		col = max(col, min(lipgloss.Width(string(it.view.Project.Name)), maxNameWidth), lipgloss.Width(config.ContractHome(it.view.Project.Path)))
 		agents = agents || !it.unsurveyed && len(it.view.Agents) > 0
 	}
 	col = min(col, maxProjectWidth)

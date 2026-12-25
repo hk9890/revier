@@ -297,8 +297,8 @@ func (r *boundedRuntime) Instances(ctx context.Context) ([]revier.Instance, erro
 	return r.FakeRuntime.Instances(ctx)
 }
 
-// `revier | grep` prints the table under the bound `revier list` has: a
-// linked host whose remote revier hangs must not block the pipe for good.
+// `revier | grep` prints the table under the bound `revier list` has: a host
+// that hangs must not block the pipe for good.
 func TestThePipedTableHasTheBoundOfList(t *testing.T) {
 	rt := &boundedRuntime{FakeRuntime: hosttest.NewRuntime("hc")}
 	a := tuiApp(t.TempDir())

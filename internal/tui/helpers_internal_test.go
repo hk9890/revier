@@ -39,12 +39,6 @@ func bare(m Model) Model {
 	return m
 }
 
-// shutRowsText is the text of the shutdown confirm.
-func shutRowsText(m Model) string {
-	text, _ := m.shut.text(m.surface())
-	return text
-}
-
 // onTerminal is a model over projects, with its state under root, on a terminal
 // of w by h cells.
 func onTerminal(t *testing.T, projects []core.Project, root string, w, h int) Model {
@@ -68,11 +62,11 @@ func agentSurface(t *testing.T, title string) (surface, *hosttest.FakeRuntime) {
 	projects := core.Prepare([]revier.Project{{Name: "demo", Path: t.TempDir(), Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})
-	r := c.SurveyToClose(t.Context(), projects, "")
+	r := c.Survey(t.Context(), projects)
 	th := theme.Default()
 	return surface{
 		theme: th, spun: th, keys: newKeyMap(nil), core: c, stateRoot: t.TempDir(), projects: projects,
-		views: r.Views, local: r, settled: core.Settled{Surveyed: true}, list: 60, pane: 60, rows: 30, page: 5, room: 20, life: t.Context(),
+		views: r.Views, report: r, settled: core.Settled{Surveyed: true}, list: 60, pane: 60, rows: 30, page: 5, room: 20, life: t.Context(),
 	}, rt
 }
 

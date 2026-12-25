@@ -199,8 +199,7 @@ func (m Model) refuseSave() error {
 }
 
 // choices are the confirm's rows, the last one Cancel. A row whose plan ends
-// an agent in a turn, or closes a link whose agents could not be read, says
-// it closes anyway.
+// an agent in a turn says it closes anyway.
 func (s *shutdown) choices() []string {
 	var rows []string
 	switch {
@@ -212,18 +211,11 @@ func (s *shutdown) choices() []string {
 		rows = []string{"Shut down " + string(s.project), "Only its agents", "Only targets with no agent"}
 	}
 	for i := range rows {
-		if closesAnyway(s.planOf(i)) {
+		if len(core.Busy(s.planOf(i))) > 0 {
 			rows[i] += " anyway"
 		}
 	}
 	return append(rows, "Cancel")
-}
-
-// closesAnyway reports a plan whose confirm closes what the guard would keep:
-// an agent in a turn, or a link whose host did not answer, so its agents
-// could not be read.
-func closesAnyway(plan []core.CloseStep) bool {
-	return len(core.Busy(plan)) > 0 || len(core.UnreadSteps(plan)) > 0
 }
 
 // planOf is the plan of the confirm's row i.
@@ -244,11 +236,10 @@ func (s *shutdown) cancelRow() int {
 }
 
 // startRow is the row the confirm's cursor starts on: Cancel when the plan
-// ends an agent in a turn, as after the recheck, or closes a link whose
-// agents could not be read, so that a quick Enter keeps them; else the
-// first.
+// ends an agent in a turn, as after the recheck, so that a quick Enter keeps
+// it; else the first.
 func (s *shutdown) startRow() int {
-	if closesAnyway(s.plan) {
+	if len(core.Busy(s.plan)) > 0 {
 		return s.cancelRow()
 	}
 	return 0
@@ -275,11 +266,11 @@ func (s *shutdown) move(by int) {
 }
 
 // offersPause reports a confirm whose plan ends an agent in a turn and has a
-// scope to pause first, whose pause asks at least one agent: a linked
-// project's agents, and agents a pause skips, it cannot ask.
+// scope to pause first, whose pause asks at least one agent: agents a pause
+// skips, it cannot ask.
 func (s *shutdown) offersPause(sf surface) bool {
 	return s.pauses != nil && s.step == shutConfirm && s.planned && !s.running && len(core.Busy(s.plan)) > 0 &&
-		sf.settled.Surveyed && pauseAsks(sf.core.PausePlan(sf.local, *s.pauses)) > 0
+		sf.settled.Surveyed && pauseAsks(sf.core.PausePlan(sf.report, *s.pauses)) > 0
 }
 
 // help is the confirm's footer: its rows' keys, and alt+p while it
@@ -417,21 +408,14 @@ func (s *shutdown) survey(c *core.Core, projects []core.Project) tea.Cmd {
 		scopes = []core.ShutdownScope{core.ShutdownAll}
 	}
 	return func() tea.Msg {
-		r := surveyToClose(c, projects, asked.project)
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
+		defer cancel()
+		r := c.Survey(ctx, projects)
 		for _, scope := range scopes {
 			asked.plans = append(asked.plans, c.ShutdownPlan(r, asked.project, scope))
 		}
 		return asked
 	}
-}
-
-// surveyToClose surveys what is open now, attachments included. Of the linked
-// hosts it waits only for the ones the close is about (core.SurveyToClose).
-// It runs off the update loop.
-func surveyToClose(c *core.Core, projects []core.Project, only revier.ProjectName) core.Report {
-	ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
-	defer cancel()
-	return c.SurveyToClose(ctx, projects, only)
 }
 
 // planned takes the plan's survey. An answer for a confirm that has gone, or
@@ -458,8 +442,7 @@ func (s *shutdown) takePlans(plans [][]core.CloseStep) {
 // Confirming a plan that already names a busy agent is the TUI's --force; every
 // other close is refused by app.Close when one of the plan's agents turned busy
 // since the plan was drawn, and the confirm shows the plan again with the agents
-// that refused it. Confirming a plan that names a link whose agents could not
-// be read closes that link; a close that runs with no confirm leaves it open.
+// that refused it.
 //
 // Only the plan the confirm drew goes in. Every close, the forced one too,
 // reads the agents again inside app.Close, and the order and the session
@@ -483,7 +466,7 @@ func (s *shutdown) run(sf surface, confirmed bool) effect {
 	s.record = app.NewShutdownRecord(c, sf.stateRoot)
 	req := app.CloseRequest{
 		Core: c, StateRoot: sf.stateRoot, Plan: plan, Projects: s.projects,
-		Project: s.project, Scope: s.scope, Force: confirmed && len(core.Busy(plan)) > 0, CloseUnread: confirmed,
+		Project: s.project, Scope: s.scope, Force: confirmed && len(core.Busy(plan)) > 0,
 		Save: s.saves(), Wait: sf.closeWait, Record: s.record,
 		Progress: func(p core.Progress) {
 			run.take(p)
@@ -764,9 +747,6 @@ func (s *shutdown) text(sf surface) (string, int) {
 			}
 			ask = say(th.Attention, line) + "\n"
 		}
-		for _, why := range unreadLines(s.plan) {
-			ask += say(th.Attention, why) + "\n"
-		}
 		at := strings.Count(ask, "\n") + s.row
 		ask += choiceRows(th, s.choices(), s.row, w)
 		// With no pane beside the list, the plan the pane would show goes
@@ -824,18 +804,6 @@ func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
 		}
 	}
 	return strings.Join(lines, "\n")
-}
-
-// unreadLines say, once each, why the plan could not read the agents of a
-// step it closes anyway.
-func unreadLines(plan []core.CloseStep) []string {
-	var out []string
-	for _, s := range core.UnreadSteps(plan) {
-		if line := s.Unread + "; its agents are not read"; !slices.Contains(out, line) {
-			out = append(out, line)
-		}
-	}
-	return out
 }
 
 // styledWords is text with each word drawn in st on its own, so that a line
@@ -947,11 +915,9 @@ func (s *shutdown) detail(sf surface) string {
 		blocks := newStepBlocks(th, w)
 		for _, step := range s.plan {
 			op, rest := planOp(th, "close"), ""
-			// A step whose agents could not be read closes on the confirm,
-			// which says so: the row says why they could not be read.
 			switch {
 			case step.Unread != "":
-				rest = step.Unread
+				op, rest = keepOp(th, "keep"), step.Unread
 			case step.Action == core.CloseUnsupported:
 				op, rest = keepOp(th, "keep"), "its host cannot close it"
 			}

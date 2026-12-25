@@ -85,7 +85,7 @@ type compiledTarget struct {
 // Every match is blanked, not only the one that failed: the zero
 // CompiledMatch is the opposite of matchesNothing - it constrains nothing and
 // takes every instance - and the lookups that read a match without resolving
-// first (Core.served, Core.declared) would then hand this target every
+// first (Core.declared) would then hand this target every
 // instance the host lists.
 func (c *compiledTarget) refuse(err error) {
 	c.err = err
@@ -152,15 +152,25 @@ func Prepare(projects []revier.Project) []Project {
 // the reason; the project's other targets are prepared and work. Refusing the
 // whole project costs the user every target that was written correctly
 // (decisions/0085).
-func PrepareProject(p revier.Project) Project { return prepare(p, p.Path) }
+func PrepareProject(p revier.Project) Project { return prepare(Render(p, p.Path)) }
 
-// PrepareElsewhere is PrepareProject for a project whose path is a directory of
-// another machine: the path is template data alone, and a realization that
-// names no Dir gets none.
-func PrepareElsewhere(p revier.Project) Project { return prepare(p, "") }
+// PrepareElsewhere is PrepareProject for a project of the machine host, for a
+// target this desktop shows for it: the path is a directory there, so it is
+// template data alone, and a realization that names no Dir gets none. Its
+// templates also read {{.Remote.Host}}, the machine, and {{.Remote.Project}},
+// the name the project has there.
+func PrepareElsewhere(p revier.Project, host string) Project {
+	type remote struct {
+		Host    string
+		Project revier.ProjectName
+	}
+	return prepare(render(p, "", struct {
+		revier.Project
+		Remote remote
+	}{p, remote{host, p.Name}}))
+}
 
-func prepare(p revier.Project, dir string) Project {
-	rendered, errs := Render(p, dir)
+func prepare(rendered revier.Project, errs []error) Project {
 	compiled := make([]compiledTarget, len(rendered.Targets))
 	for i, t := range rendered.Targets {
 		if errs[i] != nil {

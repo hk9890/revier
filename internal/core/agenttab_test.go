@@ -279,63 +279,6 @@ func TestNewShellInAWindowHasNoTabsToOpen(t *testing.T) {
 	}
 }
 
-// An agent asked for a link opens here, as a tab of the link's workspace: the
-// ssh that runs the agent on the host, with the conversation to resume as its
-// arguments, since only the host can resume it.
-func TestAnAgentTabOfALinkIsTheSSHPanelWithTheResume(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	ref := rt.Add("far", "")
-	c := &core.Core{Runtime: rt, View: rt, Remotes: map[string]revier.Remote{"buildbox": hosttest.NewRemote("buildbox")}}
-	w, err := c.AgentWorkspace(context.Background(), linkProject(t), "home")
-	if err != nil {
-		t.Fatalf("AgentWorkspace: %v", err)
-	}
-	outcome, err := c.NewAgent(context.Background(), w, core.Resume{Session: "abc-123", Dir: "/srv/far/wt", Harness: "claude"})
-	if err != nil || outcome != core.AgentResumed {
-		t.Fatalf("NewAgent = %v, %v; want resumed", outcome, err)
-	}
-	if len(rt.Tabs) != 1 || rt.Tabs[0].Ref != ref {
-		t.Fatalf("tabs = %+v, want one in %v", rt.Tabs, ref)
-	}
-	got := rt.Tabs[0].Real.Panels[0]
-	want := sshArgv(revier.PanelAgent, "--resume", "abc-123", "--dir", "/srv/far/wt")
-	if !slices.Equal(got.Command, want) || got.Dir != "" {
-		t.Errorf("agent panel = %+v, want %q and no directory here", got, want)
-	}
-	// The shell beside it starts on the host too, in the same directory.
-	if shell := rt.Tabs[0].Real.Panels[1]; !slices.Equal(shell.Command, sshArgv(revier.PanelShell, "--dir", "/srv/far/wt")) {
-		t.Errorf("shell panel = %q, want the directory carried to the host", shell.Command)
-	}
-
-	// A word a shell would read is not sent, and no tab opens: the
-	// conversation without its directory would carry on in the wrong checkout.
-	for _, r := range []core.Resume{{Session: "abc; rm -rf /"}, {Session: "abc-123", Dir: "/srv/far/my wt"}} {
-		outcome, err = c.NewAgent(context.Background(), w, r)
-		if err == nil || outcome != core.AgentNotAdded || len(rt.Tabs) != 1 {
-			t.Errorf("NewAgent(%+v) = %v, %v with %d tabs; want it refused and no second tab", r, outcome, err, len(rt.Tabs))
-		}
-	}
-}
-
-// A shell asked for a link opens here too, as the ssh that runs the shell on
-// the host: the shell panel of the tab the link's home lists.
-func TestAShellTabOfALinkIsTheSSHPanel(t *testing.T) {
-	c, rt, _, pane := linked(t)
-	w, err := c.AgentWorkspace(context.Background(), linkProject(t), "home")
-	if err != nil {
-		t.Fatalf("AgentWorkspace: %v", err)
-	}
-	if err := c.NewShell(context.Background(), w, ""); err != nil {
-		t.Fatalf("NewShell: %v", err)
-	}
-	if len(rt.Tabs) != 1 || rt.Tabs[0].Ref != pane {
-		t.Fatalf("tabs = %+v, want one in %v", rt.Tabs, pane)
-	}
-	if got := rt.Tabs[0].Real.Panels; len(got) != 1 || got[0].Kind != revier.PanelShell || !slices.Equal(got[0].Command, sshArgv(revier.PanelShell)) {
-		t.Errorf("shell tab = %+v, want the one shell panel running %q", got, sshArgv(revier.PanelShell))
-	}
-}
-
 // twoWorkspaces is agentProject and a second project, each with its home
 // open, holding the given panels.
 func twoWorkspaces(t *testing.T, revierPanels, otherPanels []revier.Panel) (*core.Core, *hosttest.FakeRuntime, []core.Project, revier.TargetRef) {

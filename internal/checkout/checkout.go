@@ -140,12 +140,6 @@ func Cancelled(ctx context.Context, err error) bool {
 
 // ensure is Ensure up to the clone, which it reports.
 func ensure(ctx context.Context, p revier.Project, out io.Writer) (bool, error) {
-	if p.Remote != nil {
-		// A link records the host's path and repository for its targets to
-		// render. Cloning either here would put a second
-		// checkout under a path that names a directory on another machine.
-		return false, fmt.Errorf("project %q is a link: %s holds its checkout", p.Name, p.Remote.Host)
-	}
 	fi, err := os.Stat(p.Path)
 	switch {
 	case err == nil && fi.IsDir():

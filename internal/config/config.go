@@ -806,7 +806,7 @@ func validateTab(p revier.Project, t revier.Target) []error {
 	}
 	for i, panel := range r.Panels {
 		// A kind left out is a tool. Any other unknown kind is a typo that
-		// would cost an agent panel its role: no resume, no remote command,
+		// would cost an agent panel its role: no resume,
 		// no copy by `revier agent new`.
 		switch panel.Kind {
 		case "", revier.PanelAgent, revier.PanelShell, revier.PanelTool:

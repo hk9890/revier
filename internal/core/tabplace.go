@@ -144,10 +144,8 @@ func panelTabDir(w Workspace, req TabRequest, outside bool) string {
 }
 
 // openPlaced opens the tab req asks for in the workspace w, started in dir,
-// else where the project's tab starts. dir is a path on this machine, so a
-// link, whose tab starts on its host, drops it. With a Panel, a directory
-// outside the project that holds it is dropped too: a panel's shell can sit
-// anywhere. With a conversation to resume, resumeDir refuses such a Dir, and no
+// else where the project's tab starts. With a Panel, a directory outside the
+// project that holds it is dropped: a panel's shell can sit anywhere. With a conversation to resume, resumeDir refuses such a Dir, and no
 // tab opens.
 func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, req TabRequest, dir string) (PlacedTab, error) {
 	// op is the log's msg: "shell new" for a shell tab or split, "agent new"
@@ -164,9 +162,6 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 		if err := resumeDir(projects, w.Project, req); err != nil {
 			return PlacedTab{}, err
 		}
-	}
-	if w.Project.Remote != nil {
-		dir = ""
 	}
 	if req.Panel != "" && dir != "" {
 		if p, ok := projectAt(projects, dir); !ok || p.Name != w.Project.Name {
@@ -210,9 +205,6 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 // start in it. A tab with no conversation opens in the project instead; a
 // conversation would carry on there in the wrong checkout.
 func resumeDir(projects []Project, p Project, req TabRequest) error {
-	if p.Remote != nil {
-		return fmt.Errorf("--dir %s: %s is on %s, and a directory there cannot be given to --resume", req.Dir, p.Name, p.Remote.Host)
-	}
 	if !dirExists(req.Dir) {
 		return fmt.Errorf("--dir %s: not a directory", req.Dir)
 	}

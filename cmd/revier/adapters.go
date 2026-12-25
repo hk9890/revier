@@ -15,7 +15,6 @@ import (
 	"github.com/hk9890/revier/internal/adapter/kitty"
 	"github.com/hk9890/revier/internal/adapter/proc"
 	"github.com/hk9890/revier/internal/adapter/programstatus"
-	"github.com/hk9890/revier/internal/adapter/ssh"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/popupswitch"
@@ -318,11 +317,6 @@ func termKeys() revier.TermKeys { return kitty.TermKeys{} }
 
 func termKeyWriter() revier.TermKeyWriter { return kitty.TermKeyWriter{} }
 
-// sshRemote is the one remote adapter: the revier on a host, reached over
-// ssh. A host is not probed: whether it answers is learned when it is asked,
-// and reported on the projects that live there rather than refusing to start.
-func sshRemote(host string) revier.Remote { return ssh.New(host) }
-
 // popupRules reads the window host's rules where its extension reads the
 // rules revier writes for the popup, so that a launch leaves the popup's
 // place to them. Elsewhere it is nil, and the launch
@@ -345,17 +339,5 @@ func newCore(rt revier.Runtime, view revier.View, win revier.WindowController) *
 	if relayed != nil {
 		run = runOnDesktop(relayed)
 	}
-	return &core.Core{Runtime: rt, View: view, Window: win, Served: servedProcesses(), Self: proc.RunsUnder(), Run: run, PopupSurface: popupswitch.Surface{}, Probes: all, StatusProbe: status, NewRemote: sshRemote}
-}
-
-// servedProcesses lists what `revier agent exec` started here for a terminal
-// on another machine (decisions/0084). It is not selected: it holds what no
-// runtime does, beside whichever runtime was. It needs a /proc, and a machine
-// without one serves panels that no survey sees.
-func servedProcesses() revier.Host {
-	h := &proc.Host{}
-	if h.Probe(context.Background()) != nil {
-		return nil
-	}
-	return h
+	return &core.Core{Runtime: rt, View: view, Window: win, Self: proc.RunsUnder(), Run: run, PopupSurface: popupswitch.Surface{}, Probes: all, StatusProbe: status}
 }

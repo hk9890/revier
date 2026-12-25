@@ -19,11 +19,11 @@ implementation pays its bootstrap there.
          config ───────▶│     core     │  match, run-or-raise, toggle-back
                         └──────┬───────┘
                                │
-  ┌─────────┬─────────┬────────┴───┬────────────┬──────────┬──────────┬──────────┬────────────┐
-  │         │         │            │            │          │          │          │            │
-  Runtime   View      Window host  AgentProbe   Remote     KeyBinder  TermKeys   WindowRules  ShellPanel
-  │         │         │            │            │          │          │          │            │
-  kitty     kitty     gnome        claude       ssh        gnome      kitty      gnome        gnome
+  ┌─────────┬─────────┬────────┴───┬────────────┬──────────┬──────────┬────────────┐
+  │         │         │            │            │          │          │            │
+  Runtime   View      Window host  AgentProbe   KeyBinder  TermKeys   WindowRules  ShellPanel
+  │         │         │            │            │          │          │            │
+  kitty     kitty     gnome        claude       gnome      kitty      gnome        gnome
   hc        relay     hyprland*    program status
 
   * not built
@@ -37,7 +37,6 @@ implementation pays its bootstrap there.
 | **View** | Which window and tab shows an instance; how do I show one, focus one, and which has the focus? | The desktop of another machine, beside kitty |
 | **Window host** | What OS windows exist, how do I open one, how do I raise one? | Another compositor |
 | **AgentProbe** | What is this agent doing right now? | program status, for every agent that reports its state to the terminal |
-| **Remote** | What does the revier on that machine know about these projects? | ssh. Another transport would be a second one; a second revier is not needed. |
 | **KeyBinder** | Which keyboard shortcuts does the desktop hold? | Another desktop's shortcut store. A shortcut store is not a **Window host**. |
 | **TermKeys** | Which keys does the terminal's configuration hold for revier? | Another terminal's configuration. |
 | **WindowRules** | Which rules does the window host apply to a window as it appears? | Another compositor's window rules. |
@@ -156,12 +155,6 @@ What a panel reports comes from programs that run as the user, and revier takes
 it as it is: such a program can already do worse than show an agent that is not
 there.
 
-**Remote** is a revier on another machine, not a runtime: it answers with the
-survey the core produces, and lists, opens and focuses nothing here
-(decisions/0040). The core lays its answer over the local survey of the projects
-that live there. The panels that show a link's agents are this machine's
-runtime's (decisions/0084).
-
 **KeyBinder** reads and writes the desktop's shortcut store, which is not the
 window host's tool even on one desktop.
 
@@ -261,10 +254,6 @@ not keep hc unshown on a machine where kitty works, nor say which view a
 headless test runs over. With no window host the core runs without one, and
 window-only targets report as unavailable rather than failing at the
 keystroke.
-
-The host that lists what a link on another machine started here is not
-selected. It is wired beside whichever runtime was, because it holds what no
-runtime does, and no target resolves to it (decisions/0084).
 
 ## Package layout
 

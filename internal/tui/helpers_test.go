@@ -1142,9 +1142,16 @@ func listedName(m tui.Model, name string) bool {
 	return strings.Contains(listColumn(m), name)
 }
 
+// versionAnswer is what a machine answers when it is asked for its revier's
+// version.
+type versionAnswer struct {
+	version string
+	err     error
+}
+
 // machinesWorld is a surface whose config.toml is text, over an ssh
-// configuration of sshHosts, where each host is the fake remote of its name.
-func machinesWorld(t *testing.T, text, sshHosts string, remotes map[string]*hosttest.FakeRemote) (tui.Model, string) {
+// configuration of sshHosts, where each machine gives its answer, or 0.21.0.
+func machinesWorld(t *testing.T, text, sshHosts string, answers map[string]versionAnswer) (tui.Model, string) {
 	t.Helper()
 	root := configRoot(t, text)
 	sshConfig := filepath.Join(t.TempDir(), "config")
@@ -1152,15 +1159,14 @@ func machinesWorld(t *testing.T, text, sshHosts string, remotes map[string]*host
 		t.Fatal(err)
 	}
 	t.Setenv("REVIER_SSH_CONFIG", sshConfig)
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), NewRemote: func(host string) revier.Remote {
-		if r, ok := remotes[host]; ok {
-			return r
+	version := func(_ context.Context, host string) (string, error) {
+		if a, ok := answers[host]; ok {
+			return a.version, a.err
 		}
-		r := hosttest.NewRemote(host)
-		r.Revier = "0.21.0"
-		return r
-	}}
-	return resize(refreshed(t, c, nil, stateWith(t, nil), nil), 80, 20), root
+		return "0.21.0", nil
+	}
+	m := refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, stateWith(t, nil), nil).WithMachines("", false, nil, version)
+	return resize(m, 80, 20), root
 }
 
 // taggedWorld is a surface over four tagged projects: alpha and beta are
