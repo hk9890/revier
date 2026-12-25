@@ -48,6 +48,11 @@ Each section is also the text of its release on the
 - **`revier each` no longer runs its command for a project file that does not
   parse.** It ran in the directory you started it from. The project is now
   listed as missing.
+- **Two quick presses of the popup's key no longer open two popups.** When the
+  popup did not run yet, each press started one. Esc in one then hid the
+  other, and a press of the key switched the list in the one you did not look
+  at. When the popup ran but was hidden, the second of two quick presses could
+  be lost.
 
 ## v0.44.1
 

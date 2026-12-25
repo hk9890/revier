@@ -1,6 +1,6 @@
 // Package ledger is the state file, the event file, the state record and the
-// per-project press lock as the core uses them: the one implementation of
-// core.Ledger outside a test.
+// press locks, one per project and one of the popup, as the core uses them: the
+// one implementation of core.Ledger outside a test.
 //
 // It is the one caller of state.Load and state.Update outside a test, so
 // every state write takes the state lock in File.Update, and File.Update
@@ -176,6 +176,25 @@ func (f File) HoldPress(ctx context.Context, p revier.ProjectName) (release func
 		logging.Repeat(key, "press lock", err, "root", f.Root, "project", p)
 		return func() {}, waited, nil
 	}
+}
+
+// HoldPopup takes the popup's press lock, a flock on one file under the root,
+// so a crash releases it. It waits for another press to release it, and
+// returns an error only when ctx ends first.
+//
+// A lock file that cannot be opened or locked must not cost the press, so
+// the press runs unguarded. That writes "popup lock" with root and err through
+// logging.Repeat, and the first lock taken after it "popup lock: recovered".
+func (f File) HoldPopup(ctx context.Context) (release func(), err error) {
+	lock, _, err := fsutil.Lock(ctx, filepath.Join(f.Root, "popup.lock"), 0o644)
+	if cause := ctx.Err(); cause != nil && errors.Is(err, cause) {
+		return nil, fmt.Errorf("popup: another press holds its lock: %w", cause)
+	}
+	logging.Repeat("popup lock", "popup lock", err, "root", f.Root)
+	if err != nil {
+		return func() {}, nil
+	}
+	return func() { fsutil.Unlock(lock) }, nil
 }
 
 // TryTabClose takes the project's tab close lock, a flock on one file per

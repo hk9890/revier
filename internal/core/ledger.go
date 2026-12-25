@@ -35,6 +35,10 @@ type Ledger interface {
 	// holds it from its listing through the write of what it did. It fails only
 	// when ctx ends first.
 	HoldPress(ctx context.Context, p revier.ProjectName) (release func(), waited bool, err error)
+	// HoldPopup waits for the popup's press lock and returns its release. One
+	// press of the popup's key holds it from its listing until its popup is
+	// up. It fails only when ctx ends first.
+	HoldPopup(ctx context.Context) (release func(), err error)
 	// TryTabClose takes the project's tab close lock without a wait, and
 	// reports false when another close of a tab of the project holds it.
 	TryTabClose(p revier.ProjectName) (release func(), ok bool)

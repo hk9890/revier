@@ -184,6 +184,10 @@ const (
 // asked only for a launch: what it carries - the project the surface opens
 // on - costs a listing the raise must not pay. While a curtain is open the
 // press shows it again. It does nothing else.
+//
+// One press runs at a time. A press that comes while another launches or raises
+// the popup waits, and then finds that popup on the screen: without the wait
+// two quick presses launch two popups, or both raise it and none switches.
 func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (revier.TargetRef, error) {
 	return c.PopupOn(ctx, PopupPick{}, nil, argv)
 }
@@ -209,6 +213,13 @@ func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, 
 	area, ok := c.Window.(revier.WorkareaReader)
 	if _, placer := c.Window.(revier.WindowPlacer); !ok || !placer {
 		return revier.TargetRef{}, fmt.Errorf("%s: %w", c.Window.Name(), ErrNoPopupHost)
+	}
+	if c.Ledger != nil {
+		release, err := c.Ledger.HoldPopup(ctx)
+		if err != nil {
+			return revier.TargetRef{}, err
+		}
+		defer release()
 	}
 	before, err := c.Window.Instances(ctx)
 	if err != nil {
