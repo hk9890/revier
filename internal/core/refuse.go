@@ -51,13 +51,16 @@ func (c *Core) RefuseChange(v revier.ProjectView, s Settled, doing string) error
 // RefuseDelete refuses deleting a project as RefuseChange refuses a change,
 // but counts only what runs on the runtime. A window of the project is its
 // application's: the delete leaves it open, as a project's close does
-// (decisions/0214).
+// (decisions/0214). A project whose file does not load and names no target has
+// none a close here could reach, so what state still binds to it does not hold
+// the delete up: the file could otherwise not be deleted at all.
 func (c *Core) RefuseDelete(v revier.ProjectView, s Settled) error {
 	name := v.Project.Name
 	if !s.Surveyed {
 		return fmt.Errorf("no survey has answered yet; wait for it before deleting %s", name)
 	}
-	if c.runtimeHere(v, s.Bound[name]) {
+	nothingToClose := v.Invalid != "" && len(v.Targets) == 0
+	if !nothingToClose && c.runtimeHere(v, s.Bound[name]) {
 		return fmt.Errorf("%s is running; close its targets before deleting it", name)
 	}
 	return RefuseUnsettled(v, s, "deleting")

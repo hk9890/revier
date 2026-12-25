@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // A file that was a link to a project on another machine stays a row, whose
@@ -43,5 +45,34 @@ func TestARefusedLinkSaysWhatToDoAndCanBeDeleted(t *testing.T) {
 	press(m, "y")
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Errorf("the file is still there: %v", err)
+	}
+}
+
+// A link whose workspace was open at the update still has it bound in state,
+// and names no target that could be closed. alt+del deletes its file all the
+// same, and leaves the workspace.
+func TestARefusedLinkWithItsWorkspaceOpenCanBeDeleted(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	home := rt.Add("session:demo", "kitty")
+	m, file, root := projectSurface(t, "[remote]\nhost = \"buildbox\"\n", rt)
+	bound := map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"demo": {"home": home}}
+	if err := (&state.State{Bound: bound}).Save(root); err != nil {
+		t.Fatal(err)
+	}
+	m = survey(m)
+
+	m = step(m, "alt+delete")
+	if f := footer(m); !strings.Contains(f, "delete demo?") {
+		t.Fatalf("footer = %q, want the question", f)
+	}
+	m, _ = press(m, "y")
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("the file is still there: %v; footer = %q", err, footer(m))
+	}
+	if len(rt.Closed) != 0 {
+		t.Errorf("closed %v, want the workspace left open", rt.Closed)
+	}
+	if st, err := state.Load(root); err != nil || len(st.Bound["demo"]) != 0 {
+		t.Errorf("bound = %v, %v; want nothing left of demo", st.Bound, err)
 	}
 }
