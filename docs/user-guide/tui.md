@@ -138,7 +138,8 @@ A restore ends on the project list, with the cursor on the project the
 session was left on. When the session does not hold that project, the cursor
 is on the first project the session holds. The footer names what did not open, or how many targets
 a cancel did not reach. When the restore ends, failed or cancelled too, the
-TUI brings its own window to the front once.
+popup comes back to the front once, and so does a TUI you started inside a
+workspace. A TUI in a terminal window of your own stays where it is.
 
 Closing a whole project saves the session first. You cannot rename a project
 while something in it runs: close it first.

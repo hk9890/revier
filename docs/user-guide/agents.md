@@ -77,8 +77,6 @@ sits inside the home: `shop:agent:8`, never `shop:home:8`. Two
 short forms name the one agent there is: `shop`, the project's only agent, and
 `shop:agent`, the only agent in the target `agent`. Beside
 named agents, both name the default agent, the one that runs no named agent.
-An agent in a window no target holds, such as a terminal you attached,
-has no address: go to it from the agent list.
 
 - `prompt` types one line and submits it. It refuses an agent that is
   `blocked` or `unknown`, because the Enter would answer a dialog. Use
