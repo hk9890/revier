@@ -521,7 +521,7 @@ func (m *Model) reload() {
 			continue
 		}
 		items = append(items, projectItem{view: v, unsurveyed: !m.surveyed, builtin: builtin && v.Project.Name == m.assistant.Name, outside: outside})
-		groups = append(groups, m.need(v))
+		groups = append(groups, need(v))
 	}
 	m.plist.Filter = ranked(func(i int) int { return groups[i] })
 	// The command SetItems returns re-runs the filter asynchronously. The

@@ -114,7 +114,7 @@ func (m *Model) addProject(p core.Project, view revier.ProjectView) {
 		return len(m.projects)
 	}
 	slices.SortStableFunc(views, func(a, b revier.ProjectView) int { return cmp.Compare(place(a), place(b)) })
-	m.views = m.sorted(views)
+	m.views = sorted(views)
 	m.screen = nil
 	m.layout()
 	m.keepListed(p.Name)

@@ -403,8 +403,8 @@ func TestATabMatchesNoInstanceOnItsOwn(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt}
 	p := prepared(t, tabProject())
 
-	if _, found, err := c.ProjectOfFocused(context.Background(), []core.Project{p}); err != nil || found {
-		t.Errorf("ProjectOfFocused = %v, %v; want no project for a window no target declares", found, err)
+	if got, err := c.ProjectFor(t.Context(), []core.Project{p}, core.Ask{Away: true}); !errors.Is(err, core.ErrNoProject) {
+		t.Errorf("ProjectFor = %q, %v; want core.ErrNoProject for a window no target declares", got.Name, err)
 	}
 }
 

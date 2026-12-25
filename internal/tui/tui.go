@@ -429,7 +429,7 @@ func (m *Model) reloadViews() {
 			added = append(added, p)
 		}
 	}
-	m.views = m.sorted(append(m.known(m.views), m.core.Unsurveyed(added)...))
+	m.views = sorted(append(m.known(m.views), m.core.Unsurveyed(added)...))
 	m.reload()
 }
 
@@ -659,7 +659,7 @@ func (m Model) Survey() tea.Cmd {
 
 // show puts the last survey on the screen.
 func (m *Model) show() {
-	m.views = m.sorted(m.known(m.uncovered(m.report.Views)))
+	m.views = sorted(m.known(m.uncovered(m.report.Views)))
 	m.reload()
 }
 
@@ -1326,14 +1326,14 @@ func (m *Model) takeState() {
 // project starts, stops or an agent's state changes. Running above stopped is the picker's order
 // (os_list_json.py sorts on it too): with ninety projects the handful that are
 // open are what a search is almost always for.
-func (m *Model) sorted(views []revier.ProjectView) []revier.ProjectView {
+func sorted(views []revier.ProjectView) []revier.ProjectView {
 	type row struct {
 		view revier.ProjectView
 		need int
 	}
 	rows := make([]row, len(views))
 	for i, v := range views {
-		rows[i] = row{v, m.need(v)}
+		rows[i] = row{v, need(v)}
 	}
 	slices.SortStableFunc(rows, func(a, b row) int { return a.need - b.need })
 	out := make([]revier.ProjectView, len(rows))
@@ -1346,7 +1346,7 @@ func (m *Model) sorted(views []revier.ProjectView) []revier.ProjectView {
 // need is the group sorted puts a project in, the one that needs the user
 // most first: the groups of waits, then the projects held here, then the
 // rest. A query keeps its rows in these groups too (ranked).
-func (m *Model) need(v revier.ProjectView) int {
+func need(v revier.ProjectView) int {
 	if w, ok := waitGroup(v); ok {
 		return w
 	}

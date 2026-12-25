@@ -148,7 +148,7 @@ func (c *Core) settledProjects() []Project {
 	return c.settled
 }
 
-// LogReplacedLaunch writes the line of a launch still pending that the launch
+// logReplacedLaunch writes the line of a launch still pending that the launch
 // of p's target t, at at, replaced: it is set aside as late, and its window is
 // still bound when it comes.
 //
@@ -158,7 +158,7 @@ func (c *Core) settledProjects() []Project {
 // the replaced launch's age at at. A launch past BindWindow, still kept, that
 // another replaces before a settle set it aside is set aside with no line:
 // Launched returns only a launch still pending.
-func LogReplacedLaunch(replaced *state.Launch, p revier.ProjectName, t revier.TargetName, at time.Time) {
+func logReplacedLaunch(replaced *state.Launch, p revier.ProjectName, t revier.TargetName, at time.Time) {
 	if replaced == nil {
 		return
 	}
@@ -195,7 +195,7 @@ func (c *Core) settle(st *state.State, r Report, prev []revier.Instance, surveye
 	if !l.Pending(now) {
 		if l.Kept(now) {
 			// A launch past BindWindow with no window, and still
-			// kept: logs "claim: launch set aside" as LogReplacedLaunch
+			// kept: logs "claim: launch set aside" as logReplacedLaunch
 			// describes, with no by_project or by_target.
 			say("claim: launch set aside", "project", p.Name, "target", l.Target, "launched_at", l.At, "age_ms", now.Sub(l.At).Milliseconds())
 			st.SetAside(*l)

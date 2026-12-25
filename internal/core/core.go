@@ -348,27 +348,6 @@ func (c *Core) listing(ctx context.Context) (snapshot, hostErrs) {
 	return s, failed
 }
 
-// ProjectOfFocused reports the project the focused window belongs to.
-//
-// The match rules a project already declares are the mapping: a kitty window
-// titled `session:revier`, an editor window whose title carries the project
-// name, a browser window with the class the project gave it. Nothing is
-// declared twice.
-//
-// The host that owns the focused instance is not required to be the host that
-// would realize the target. The question here is which project a window
-// belongs to, not which host provides it: the focused window of a running
-// session is reported by the window host, while its home target is realized by
-// the runtime, and requiring agreement would answer nothing.
-func (c *Core) ProjectOfFocused(ctx context.Context, projects []Project) (Project, bool, error) {
-	inst, ok, err := c.focusedInstance(ctx)
-	if err != nil || !ok {
-		return Project{}, false, err
-	}
-	p, ok := c.projectOf(projects, inst)
-	return p, ok, nil
-}
-
 // focusedInstance is the instance the focus authority reports focused, as
 // its host lists it. It is false when nothing is focused or the host does
 // not list it.
@@ -393,6 +372,17 @@ func (c *Core) focusedInstance(ctx context.Context) (revier.Instance, bool, erro
 }
 
 // projectOf is the first project with a target whose match finds inst.
+//
+// The match rules a project already declares are the mapping: a kitty window
+// titled `session:revier`, an editor window whose title carries the project
+// name, a browser window with the class the project gave it. Nothing is
+// declared twice.
+//
+// The host that lists inst is not required to be the host that would realize
+// the target. The question here is which project a window belongs to, not which
+// host provides it: the focused window of a running session is reported by the
+// window host, while its home target is realized by the runtime, and requiring
+// agreement would answer nothing.
 func (c *Core) projectOf(projects []Project, inst revier.Instance) (Project, bool) {
 	for _, p := range projects {
 		for i := range p.Targets {

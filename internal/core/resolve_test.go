@@ -88,6 +88,52 @@ func TestProjectForAwayFallsBackToTheLastProject(t *testing.T) {
 	}
 }
 
+// A desktop key has no useful working directory, so the project comes from
+// the window in front of the user. The rules a project already declares are
+// the mapping.
+func TestProjectForAwayUsesTheDeclaredRules(t *testing.T) {
+	wm := hosttest.New("wm")
+	other := wm.Add("something else", "firefox")
+	editor := wm.Add("revier - README.md", "code")
+	c := &core.Core{Window: wm}
+	projects := []core.Project{prepared(t, project())}
+
+	wm.SetFocus(editor)
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); err != nil || p.Name != "revier" {
+		t.Errorf("ProjectFor = %q, %v; want revier, the project of the editor window", p.Name, err)
+	}
+
+	wm.SetFocus(other)
+	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); !errors.Is(err, core.ErrNoProject) {
+		t.Errorf("ProjectFor = %q, %v; want core.ErrNoProject for a window no rule claims", p.Name, err)
+	}
+}
+
+// The focused window is reported by the window host while the target it
+// matches may be realized by the runtime. Requiring the two hosts to agree
+// would answer nothing, so the rule is matched wherever the window came from.
+func TestProjectForAwayMatchesARuntimeRuleOnAWindow(t *testing.T) {
+	wm := hosttest.New("wm")
+	session := wm.AddInstance(revier.Instance{
+		Title: "session:revier", Class: "kitty", PID: 4242,
+	})
+	wm.SetFocus(session)
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
+
+	if p, err := c.ProjectFor(t.Context(), []core.Project{prepared(t, project())}, core.Ask{Away: true}); err != nil || p.Name != "revier" {
+		t.Errorf("ProjectFor = %q, %v; want revier: home's rule matches the session window", p.Name, err)
+	}
+}
+
+// With no host that can report focus there is nothing to ask, and no failure
+// to log.
+func TestProjectForAwayWithNoHostIsQuiet(t *testing.T) {
+	logged := testenv.CaptureLog(t)
+	if _, err := (&core.Core{}).ProjectFor(t.Context(), nil, core.Ask{Away: true}); !errors.Is(err, core.ErrNoProject) || logged.String() != "" {
+		t.Errorf("err = %v, log = %s; want core.ErrNoProject and nothing logged", err, logged)
+	}
+}
+
 // workspace is a project whose home is a workspace titled session:<name>.
 func workspace(name revier.ProjectName) core.Project {
 	title := "session:" + string(name)

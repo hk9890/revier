@@ -432,9 +432,9 @@ func TestAFocusedWindowIsNoCommandTargets(t *testing.T) {
 	if err := wm.Focus(context.Background(), chrome); err != nil {
 		t.Fatal(err)
 	}
-	p, ok, err := c.ProjectOfFocused(context.Background(), []core.Project{prepared(t, commandProject(""))})
-	if err != nil || ok {
-		t.Errorf("ProjectOfFocused = %s, %v, %v; want none", p.Name, ok, err)
+	p, err := c.ProjectFor(t.Context(), []core.Project{prepared(t, commandProject(""))}, core.Ask{Away: true})
+	if !errors.Is(err, core.ErrNoProject) {
+		t.Errorf("ProjectFor = %q, %v; want core.ErrNoProject", p.Name, err)
 	}
 }
 
