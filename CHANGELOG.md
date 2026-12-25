@@ -35,6 +35,11 @@ Each section is also the text of its release on the
   `unreachable` and `conversation`.** `revier list --agents --json` names the
   conversation of each agent as `session`. For another machine, run
   `revier --on <machine> list --json`.
+- **Action required where a target or a command reads `{{.Remote}}` outside
+  `[target.remote.window]`, or `{{.Label}}` anywhere: revier refuses it.** This
+  includes a test such as `{{if .Remote}}`, which chose between a link and a
+  project here. Remove the test and keep its part for a project here, and write
+  `{{.Name}}` for `{{.Label}}`. `revier doctor` names each such target.
 - **A status command no longer gets `REVIER_PROJECT_HOST`.** Every project is on
   the machine the command runs on.
 - **A command on a project whose file does not load says why.** `revier go`,
