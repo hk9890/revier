@@ -6,6 +6,12 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.44.1
+
+- **The log no longer names a normal end of the work on another machine an
+  error.** A window of another machine that you closed, and a visit that you
+  left, each wrote an error line. A real failure still does.
+
 ## v0.44.0
 
 - **Action required: after the upgrade, quit the popup with ctrl+c and open it
