@@ -737,9 +737,9 @@ func (c *Core) goToResuming(ctx context.Context, p Project, name revier.TargetNa
 }
 
 func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName, bound Bindings, resumes []Resume, raiseOnly bool) (Result, error) {
-	i, ok := p.index(name)
-	if !ok {
-		return Result{}, noTarget(name)
+	i, err := p.lookup(name)
+	if err != nil {
+		return Result{}, err
 	}
 	if p.isTab(i) {
 		return c.goTab(ctx, p, i, bound, resumes, raiseOnly)
@@ -964,9 +964,9 @@ func (c *Core) Running(ctx context.Context, p Project, name revier.TargetName) (
 }
 
 func (c *Core) isUp(ctx context.Context, p Project, name revier.TargetName, bound Bindings) (bool, error) {
-	i, ok := p.index(name)
-	if !ok {
-		return false, noTarget(name)
+	i, err := p.lookup(name)
+	if err != nil {
+		return false, err
 	}
 	if p.isTab(i) {
 		snap, err := c.answered(ctx, nameOf(c.Runtime))

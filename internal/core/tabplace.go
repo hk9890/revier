@@ -117,11 +117,11 @@ func (c *Core) tabWorkspace(ctx context.Context, projects []Project, req TabRequ
 // A project without one is loaded and listed all the same (decisions/0085),
 // and is refused here with its reason.
 func (p Project) homeTarget() (revier.TargetName, error) {
+	if p.Invalid != nil {
+		return "", p.Invalid
+	}
 	home, ok := p.Home()
 	if !ok || home.Name == "" {
-		if p.Invalid != nil {
-			return "", p.Invalid
-		}
 		return "", fmt.Errorf("project %q has no home target", p.Name)
 	}
 	return home.Name, nil

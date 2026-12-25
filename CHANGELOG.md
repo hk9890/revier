@@ -28,6 +28,8 @@ Each section is also the text of its release on the
   `revier --on <machine> events`.
 - **A status command no longer gets `REVIER_PROJECT_HOST`.** Every project is on
   the machine the command runs on.
+- **A command on a project whose file does not load says why.** `revier go`,
+  `revier agent` and a restore said that a target or an agent panel is missing.
 - **`revier each` no longer runs its command for a project file that does not
   parse.** It ran in the directory you started it from. The project is now
   listed as missing.

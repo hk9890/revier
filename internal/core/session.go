@@ -623,13 +623,15 @@ func (c *Core) RestorePlan(s session.Session, r Report) []RestoreStep {
 			default:
 				tv, declared := targetView(v, t.Name)
 				switch {
+				case v.Invalid != "":
+					step.Action = RestoreRefused
 				case !declared:
 					step.Action = RestoreNoTarget
 				case tv.Command:
 					step.Action = RestoreCommand
 				case tv.Available && !c.runsOnRuntime(tv.Host):
 					step.Action = RestoreWindow
-				case v.Invalid != "" || tv.Reason != "":
+				case tv.Reason != "":
 					step.Action = RestoreRefused
 				case !tv.Available:
 					step.Action = RestoreNoHost

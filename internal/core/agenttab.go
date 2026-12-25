@@ -289,6 +289,9 @@ func notAdded(outcomes []AgentOutcome, n int) []AgentOutcome {
 // workspace that lists two tabs with an agent panel is one target, and its
 // agent is the one of the first of them.
 func (c *Core) AgentTarget(p Project) (revier.TargetName, error) {
+	if p.Invalid != nil {
+		return "", p.Invalid
+	}
 	var found []revier.TargetName
 	for i, t := range p.Targets {
 		if _, real, _, err := c.resolveAt(p, i); err == nil {
@@ -338,9 +341,9 @@ func (c *Core) AddressIn(w Workspace, panel revier.PanelID) string {
 // inside: the tab is a part of that workspace's layout.
 func (c *Core) AgentWorkspace(ctx context.Context, p Project, name revier.TargetName) (Workspace, error) {
 	bound := c.state().Bound[p.Name]
-	i, ok := p.index(name)
-	if !ok {
-		return Workspace{}, noTarget(name)
+	i, err := p.lookup(name)
+	if err != nil {
+		return Workspace{}, err
 	}
 	if t := p.Targets[i]; panelTab(p.Project, t) {
 		name = t.Runtime.Inside
@@ -719,9 +722,9 @@ type tabRuntime struct {
 }
 
 func (c *Core) tabRuntime(w Workspace) (tabRuntime, error) {
-	i, ok := w.Project.index(w.Target)
-	if !ok {
-		return tabRuntime{}, fmt.Errorf("%w: %s", ErrNoTarget, w.Target)
+	i, err := w.Project.lookup(w.Target)
+	if err != nil {
+		return tabRuntime{}, err
 	}
 	host, real, _, err := c.resolveAt(w.Project, i)
 	if err != nil {

@@ -108,9 +108,19 @@ func (p Project) RenderErr(i int) error { return p.compiled[i].renderErr }
 // lookup and not only out of the ones that resolve.
 func (p *Project) Refuse(i int, err error) { p.compiled[i].refuse(err) }
 
-// noTarget is the refusal of a name the project has no target of.
-func noTarget(name revier.TargetName) error {
-	return fmt.Errorf("%w: %s", ErrNoTarget, name)
+// lookup is the position of the named target, for an operation that needs it.
+// A project its file refused as a whole answers with that reason: it can hold
+// no target at all, and a missing name would then be the wrong thing to fix
+// (decisions/0085).
+func (p Project) lookup(name revier.TargetName) (int, error) {
+	if p.Invalid != nil {
+		return 0, p.Invalid
+	}
+	i, ok := p.index(name)
+	if !ok {
+		return 0, fmt.Errorf("%w: %s", ErrNoTarget, name)
+	}
+	return i, nil
 }
 
 // index returns the position of the named target.

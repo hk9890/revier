@@ -713,6 +713,20 @@ func TestRestorePlanNamesARefusedTarget(t *testing.T) {
 	}
 }
 
+// A project whose file is refused can hold no target, and a recorded one is
+// then refused with it, not missing from it.
+func TestRestorePlanNamesARefusedProject(t *testing.T) {
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt")}
+	p := prepared(t, revier.Project{Name: "revier"})
+	p.Invalid = errors.New("revier.toml: expected a key at line 2")
+	report := c.Survey(t.Context(), []core.Project{p})
+	s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "home"}}}}}
+
+	if plan := c.RestorePlan(s, report); len(plan) != 1 || plan[0].Action != core.RestoreRefused {
+		t.Errorf("plan = %+v, want home refused", plan)
+	}
+}
+
 // One instance can back two targets. Its agents are recorded once, or a
 // restore would resume each conversation twice.
 func TestSessionRecordsTheAgentsOfASharedInstanceOnce(t *testing.T) {

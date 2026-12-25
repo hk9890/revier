@@ -117,6 +117,32 @@ func TestSurveyListsAnInvalidProject(t *testing.T) {
 	}
 }
 
+// A project whose file does not load holds no target, so every operation on it
+// answers with the file's reason and not with a target that is missing.
+func TestAnInvalidProjectRefusesWithItsReason(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	c := &core.Core{Runtime: rt, View: rt}
+	p := core.PrepareProject(revier.Project{Name: "broken"})
+	p.Invalid = errors.New("broken.toml: expected a key at line 2")
+
+	for name, op := range map[string]func() error{
+		"press":          func() error { _, err := press(t.Context(), c, p, "home"); return err },
+		"Running":        func() error { _, err := c.Running(t.Context(), p, "home"); return err },
+		"AgentWorkspace": func() error { _, err := c.AgentWorkspace(t.Context(), p, "home"); return err },
+		"AgentTarget":    func() error { _, err := c.AgentTarget(p); return err },
+		"Agent":          func() error { _, err := c.Agent(t.Context(), p, ""); return err },
+		"Agent home":     func() error { _, err := c.Agent(t.Context(), p, "home"); return err },
+		"PauseScopeIn":   func() error { _, err := core.PauseScopeIn(p, "home"); return err },
+	} {
+		if err := op(); !errors.Is(err, p.Invalid) {
+			t.Errorf("%s: err = %v, want the reason the file does not load", name, err)
+		}
+	}
+	if len(rt.Opened) != 0 {
+		t.Errorf("opened %v, want nothing", rt.Opened)
+	}
+}
+
 // A refused target matches nothing, in every lookup and not only in the ones
 // that resolve. Core.declared and Core.served read a compiled match directly,
 // so a refused target whose match was left at the zero CompiledMatch - which
