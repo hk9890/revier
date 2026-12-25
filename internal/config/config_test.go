@@ -520,11 +520,6 @@ func TestLoadReadsConfigAndProjects(t *testing.T) {
 [hosts]
 view = ["kitty"]
 window = ["gnome"]
-
-[[action]]
-key = "ctrl-y"
-name = "copy path"
-run = ["wl-copy", "{{.Path}}"]
 `, map[string]string{"revier.toml": valid})
 
 	cfg, projects, err := config.Load(root)
@@ -533,9 +528,6 @@ run = ["wl-copy", "{{.Path}}"]
 	}
 	if !slices.Equal(cfg.Hosts.View, []string{"kitty"}) || !slices.Equal(cfg.Hosts.Window, []string{"gnome"}) {
 		t.Errorf("hosts = %+v", cfg.Hosts)
-	}
-	if len(cfg.Actions) != 1 || cfg.Actions[0].Key != "ctrl-y" {
-		t.Errorf("actions = %+v", cfg.Actions)
 	}
 	if len(projects) != 1 {
 		t.Fatalf("got %d projects, want 1", len(projects))
@@ -769,6 +761,37 @@ command = ["dtop"]
 	}
 }
 
+// An [[action]] table, which a release removed, loads whatever it holds, is no
+// problem and is named in Removed. Its key is free: a target can take it.
+func TestLoadNamesTheRemovedActions(t *testing.T) {
+	root := projectsRoot(t, `
+[[action]]
+key = "ctrl-y"
+name = "sync"
+run = ["git", "pull"]
+
+[[action]]
+key = 7
+
+[[target]]
+name = "web"
+key = "ctrl-y"
+[target.command]
+run = ["xdg-open", "https://example.org"]
+`, map[string]string{"revier.toml": valid})
+	cfg, projects, err := config.Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(cfg.Problems) != 0 || len(cfg.Removed) != 1 || !strings.HasPrefix(cfg.Removed[0], "action was removed") {
+		t.Errorf("problems %v, removed %v; want no problem and action named", cfg.Problems, cfg.Removed)
+	}
+	web, ok := projects[0].Target("web")
+	if problems := config.Problems(projects[0]); !ok || web.Key != "ctrl-y" || len(problems) != 0 {
+		t.Errorf("web = %+v, problems = %v; want the target on the key", web, problems)
+	}
+}
+
 func TestLoadWithNoUITableGetsTheDefault(t *testing.T) {
 	cfg, _, err := config.Load(t.TempDir())
 	if err != nil {
@@ -969,88 +992,6 @@ func TestLoadNamesAnUnreadableTriggerKeyAndKeepsIt(t *testing.T) {
 		if got == nil || !strings.Contains(got.Error(), want) {
 			t.Errorf("problems = %v, want them to name %q", got, want)
 		}
-	}
-}
-
-// An action's key is the TUI's alone, so a key the TUI cannot receive, or
-// reads as filter text, is refused at load and named, rather than bound to a
-// key that does nothing. The action costs itself alone (decisions/0085):
-// it stays listed, carrying the reason, and the file is otherwise read.
-func TestLoadRefusesAnActionKeyTheTUICannotRun(t *testing.T) {
-	for key, want := range map[string]string{
-		"y":            "typed text",
-		"shift-y":      "typed text",
-		"ctrl-shift-y": "reaches a terminal as ctrl+y",
-		"super-y":      "never reaches a terminal",
-		"<Nonsense>y":  "Nonsense",
-		"alt-c":        "one of revier's own keys",
-		"ctrl-n":       "one of revier's own keys",
-		"End":          "one of revier's own keys",
-		"page_down":    "one of revier's own keys",
-		"alt-l":        "one of revier's own keys",
-	} {
-		root := t.TempDir()
-		write(t, root, "config.toml", "[[action]]\nkey = \""+key+"\"\nname = \"sync\"\nrun = [\"true\"]\n")
-		cfg, _, err := config.Load(root)
-		if err != nil {
-			t.Errorf("key %q: Load = %v, want the action refused alone", key, err)
-			continue
-		}
-		if len(cfg.Actions) != 1 || cfg.Actions[0].Refused == nil || len(cfg.Problems) != 1 {
-			t.Errorf("key %q: actions = %+v, problems = %v, want the one action listed and refused", key, cfg.Actions, cfg.Problems)
-			continue
-		}
-		for _, w := range []string{`action "sync"`, want} {
-			if err := cfg.Actions[0].Refused; !strings.Contains(err.Error(), w) {
-				t.Errorf("key %q: refused = %q, want it to say %q", key, err, w)
-			}
-		}
-	}
-}
-
-// A key the TUI cannot read costs the action that key alone: it is named, and
-// `revier run` still runs the action. A key the TUI reads costs nothing.
-func TestLoadNamesAnActionKeyTheTUICannotRead(t *testing.T) {
-	for key, read := range map[string]bool{"XF86Tools": false, "pause": true, "f21": true, "mediaplay": true} {
-		root := t.TempDir()
-		write(t, root, "config.toml", "[[action]]\nkey = \""+key+"\"\nname = \"sync\"\nrun = [\"true\"]\n")
-		cfg, _, err := config.Load(root)
-		if err != nil || len(cfg.Actions) != 1 || cfg.Actions[0].Refused != nil {
-			t.Errorf("key %q: Load = %+v, %v; want the action, not refused", key, cfg.Actions, err)
-			continue
-		}
-		if cfg.Actions[0].Bound() != read || (len(cfg.Problems) == 0) != read {
-			t.Errorf("key %q: bound = %v, problems = %v; want it read: %v", key, cfg.Actions[0].Bound(), cfg.Problems, read)
-		}
-	}
-}
-
-// An action with nothing to run is refused at load, not at the keypress.
-func TestLoadRefusesAnActionThatRunsNothing(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, "config.toml", "[[action]]\nkey = \"ctrl-y\"\nname = \"sync\"\n")
-	cfg, _, err := config.Load(root)
-	if err != nil {
-		t.Fatalf("Load = %v, want the action refused alone", err)
-	}
-	if err := cfg.Actions[0].Refused; err == nil || !strings.Contains(err.Error(), `action "sync" runs nothing`) {
-		t.Errorf("refused = %v, want the empty action named", err)
-	}
-}
-
-// A mistake in one action costs that action and nothing else: the sound
-// action beside it is not refused, and every project still loads.
-func TestABrokenActionCostsOnlyItself(t *testing.T) {
-	root := projectsRoot(t, "[[action]]\nkey = \"y\"\nname = \"bad\"\nrun = [\"true\"]\n\n[[action]]\nkey = \"ctrl-y\"\nname = \"sync\"\nrun = [\"true\"]\n", map[string]string{"revier.toml": valid})
-	cfg, projects, err := config.Load(root)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if len(projects) != 1 || projects[0].Invalid != nil {
-		t.Errorf("projects = %+v, want the one project loaded whole", projects)
-	}
-	if cfg.Actions[0].Refused == nil || cfg.Actions[1].Refused != nil {
-		t.Errorf("actions = %+v, want only the first refused", cfg.Actions)
 	}
 }
 

@@ -1,6 +1,6 @@
 // Package tui is the one surface: every project with its agent state, sorted
 // so the ones needing attention come first, and beside it a pane with the
-// project's targets, attached instances and agents, and the terminal of one of
+// project's targets and agents, and the terminal of one of
 // its agents, mirrored. Tab moves the cursor between the projects and the
 // agents, and alt+t to the targets. Enter activates. It is the picker and the
 // monitor at once. The key that opens it puts a
@@ -14,7 +14,7 @@
 // that NewCurtain builds: it runs in a window of its own on each monitor while
 // a full shutdown or a restore from the popup runs.
 //
-// Every project, target and agent it draws comes from core.SurveyDeclared,
+// Every project, target and agent it draws comes from core.Survey,
 // refreshed on a timer that never overlaps itself and that slows down while the
 // terminal has no focus, and every action goes through the same core paths the
 // CLI commands use. The three reads outside that path are core.Details, when an
@@ -22,11 +22,11 @@
 // no survey carries, core.Screen, the mirror's, and the [[status]] commands,
 // which it runs on a timer of their own.
 //
-// It is also where claim-on-appear runs, because it is the one long-lived
-// process: successive surveys are diffed, and a window that opens shortly
-// after a launch is claimed within two refresh intervals. State is re-read on
-// every refresh, because the launch that starts the clock is written by
-// another process.
+// It is also where a window that opens after its launch's wait is bound to its
+// target, because it is the one long-lived process: successive surveys are
+// diffed, and the new window is claimed within two refresh intervals. State is
+// re-read on every refresh, because the launch that starts the clock is written
+// by another process.
 package tui
 
 import (
@@ -34,7 +34,6 @@ import (
 	"errors"
 	"log/slog"
 	"net"
-	"os/exec"
 	"slices"
 	"time"
 
@@ -47,10 +46,8 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
 
-	"github.com/hk9890/revier/internal/app"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/popupswitch"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
@@ -83,8 +80,7 @@ type Model struct {
 	projects   []core.Project
 	assistant  core.Project // the built-in project alt+a raises, kept over a reload; zero when the surface was given none
 	stateRoot  string
-	configRoot string // where config.toml, tags.md and the project files are
-	actions    []config.Action
+	configRoot string           // where config.toml, tags.md and the project files are
 	shared     []map[string]any // every [[target]] of config.toml, refused ones included, as the config screen edits them
 	named      []map[string]any // every [[agent]] of config.toml, which no screen edits
 	usable     config.Inherited // shared and agents without the ones config.toml's rules refuse, as a project file gets them
@@ -98,9 +94,8 @@ type Model struct {
 	frame      int                  // the spinner frame a working agent shows
 	spinning   bool                 // whether a spin tick is out, so a survey starts no second one
 
-	views    []revier.ProjectView // the ones that wait for the user first, then config order
-	surveyed bool                 // whether a survey has answered: the counts are real
-	attached map[revier.ProjectName][]revier.TargetRef
+	views    []revier.ProjectView                 // the ones that wait for the user first, then config order
+	surveyed bool                                 // whether a survey has answered: the counts are real
 	bound    map[revier.ProjectName]core.Bindings // where targets last landed, from state
 	pending  *state.Launch                        // the launch still coming up, from state
 	late     []state.Launch                       // the late launches still awaiting a window, from state
@@ -238,16 +233,14 @@ type Model struct {
 // configuration lives: every screen reads and writes config.toml, tags.md and
 // the project files under it.
 func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cfg *config.Config, refresh time.Duration, th theme.Theme, start revier.ProjectName) Model {
-	actions := cfg.Actions
-	keys := newKeyMap(actions)
 	m := Model{
-		core: c, stateRoot: stateRoot, configRoot: configRoot, actions: actions,
+		core: c, stateRoot: stateRoot, configRoot: configRoot,
 		life: context.Background(), sched: newSchedule(refresh), now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift,
 		theme: &th, width: 80, height: 24,
 		plist:    newProjectList(th),
 		visit:    &visit{},
 		machines: new(newMachinesScreen(th, configRoot)), sessions: new(newSessionsScreen(th)),
-		keys: keys, help: newHelp(th), detail: newDetail(th),
+		keys: newKeyMap(), help: newHelp(th), detail: newDetail(th),
 		start: start, input: newPrompt(th, projectPlaceholder),
 		ainput: newPrompt(th, agentPlaceholder), afield: -1, actionsAt: -1,
 		agents:  new(newAgentScreen(th)),
@@ -369,7 +362,6 @@ type hiddenMsg struct {
 type reloadedMsg struct {
 	shared   []map[string]any
 	agents   []map[string]any
-	actions  []config.Action
 	statuses []core.Status
 	projects []core.Project
 	problems []error // config.toml's, for the config screen
@@ -395,7 +387,7 @@ func readFiles(root string) reloadedMsg {
 		msg.err = err
 		return msg
 	}
-	msg.shared, msg.agents, msg.actions, msg.statuses, msg.projects = cfg.Targets, cfg.Agents, cfg.Actions, cfg.Statuses(), projects
+	msg.shared, msg.agents, msg.statuses, msg.projects = cfg.Targets, cfg.Agents, cfg.Statuses(), projects
 	msg.problems = cfg.Problems
 	return msg
 }
@@ -470,14 +462,12 @@ func spin() tea.Cmd {
 	return tea.Tick(spinInterval, func(time.Time) tea.Msg { return spinMsg{} })
 }
 
-// actedMsg follows a press, a focus, or an action; the next survey shows the
-// result. An activation wrote what it learned through the ledger, and the
-// surface takes state in on the update loop. went is a press that brought a
-// target or an agent to the front, not an action that had the terminal.
-// errands is Model.errands at the press.
+// actedMsg follows a press that brought a target or an agent to the front, or
+// failed to; the next survey shows the result. An activation wrote what it
+// learned through the ledger, and the surface takes state in on the update
+// loop. errands is Model.errands at the press.
 type actedMsg struct {
 	err     error
-	went    bool
 	errands int
 }
 
@@ -658,7 +648,7 @@ func (m Model) Survey() tea.Cmd {
 		asked := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
-		report := c.SurveyDeclared(ctx, projects)
+		report := c.Survey(ctx, projects)
 		// The surface is the one caller of the ledger's Sessions, so no
 		// "agent session" event is written while none runs, or while a
 		// hidden popup surveys nothing.
@@ -749,7 +739,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	// A press is folded before anything reads it, a component included. The
-	// chord as it was pressed goes with it for a target key or an action that binds it so,
+	// chord as it was pressed goes with it for a target key that binds it so,
 	// also where a legacy terminal sends the press as no key; any other such
 	// press changes nothing.
 	if press, ok := msg.(tea.KeyPressMsg); ok {
@@ -853,8 +843,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // loggedAlready reports a message whose error the operation behind it has
-// logged: a press, a bind, a focus, an action, a clone, or a close that found
-// nothing to close. Every other error set on m.err - a form refused, a file
+// logged: a press, a bind, a focus, a clone, or a close that found nothing to
+// close. Every other error set on m.err - a form refused, a file
 // that did not load - is logged by Update. A host that failed a survey is
 // shown from m.surveyErr.
 func loggedAlready(msg tea.Msg) bool {
@@ -1082,7 +1072,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case msg.err == nil:
 			m.setFiles(msg.shared, msg.agents, msg.projects)
-			m.setActions(msg.actions)
 			// The config screen's rows are the files read again, so its
 			// problems are too.
 			m.config.problems = msg.problems
@@ -1138,7 +1127,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// over the window the go brought up, and the keys typed next reach
 		// the popup. After any other errand the user may have moved to
 		// another window on purpose, so the popup is left where it is.
-		if msg.went && msg.err == nil && m.popup && !m.sched.hidden {
+		if msg.err == nil && m.popup && !m.sched.hidden {
 			switch {
 			case msg.errands == m.errands:
 				return m, m.hide(true)
@@ -1243,7 +1232,7 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 // comes up as a held one does, once for each surface that has not offered it,
 // and goes, up or held, once its record ends, as the shutdown's dialog does.
 func (m *Model) keep(st *state.State) {
-	m.attached, m.bound, m.pending, m.late = st.Attached, st.Bound, st.Launch, st.Late
+	m.bound, m.pending, m.late = st.Bound, st.Launch, st.Late
 	m.onRecord = st.ShutDown != nil || st.Unclean != nil
 	if m.onRecord {
 		// The shutdown took what was last seen off the disk, so the next
@@ -1361,7 +1350,7 @@ func (m *Model) need(v revier.ProjectView) int {
 	if w, ok := waitGroup(v); ok {
 		return w
 	}
-	if m.heldHere(v) {
+	if v.Held() {
 		return len(waitOrder)
 	}
 	return len(waitOrder) + 1
@@ -1405,12 +1394,9 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 		return m.agentsKey(msg)
 	}
 	m.err = nil
-	// A key of an action or a target that the terminal delivers as pressed
-	// comes before every meaning of the key it folds to.
+	// A key of a target that the terminal delivers as pressed comes before
+	// every meaning of the key it folds to.
 	if msg.exact != "" {
-		if cmd, ok := m.action(msg.exact); ok {
-			return opened(m, cmd)
-		}
 		return m.goChord(msg.exact)
 	}
 	if by, ok := m.keys.move(msg, m.page); ok {
@@ -1457,11 +1443,6 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 	if next, cmd, ok := m.barKey(msg); ok {
 		return next, cmd
 	}
-	if c, ok := pressed(msg); ok {
-		if cmd, ok := m.action(c); ok {
-			return opened(m, cmd)
-		}
-	}
 	// A target key names a target of the highlighted project wherever the
 	// cursor is; it does not read the pane's cursor.
 	if next, cmd, ok := m.targetKey(msg); ok {
@@ -1487,14 +1468,12 @@ func (m Model) project(name revier.ProjectName) (core.Project, bool) {
 	return core.ProjectNamed(m.projects, name)
 }
 
-// targetRow is one row of the pane's Targets section: a declared target, or an
-// attached instance, which has a ref and no name. A tab is last when it ends
-// its container's branch.
+// targetRow is one row of the pane's Targets section. A tab is last when it
+// ends its container's branch.
 type targetRow struct {
-	target   revier.TargetView
-	attached revier.TargetRef
-	kind     targetKind
-	last     bool
+	target revier.TargetView
+	kind   targetKind
+	last   bool
 }
 
 // allRows is a move past either end of any section, which the cursor stops
@@ -1582,33 +1561,15 @@ func (m Model) agentsOnPage(dir int) int {
 	return max(n, 1)
 }
 
-// heldHere reports anything on this machine holding the project, as every surface
-// over this machine's projects draws it. It is ProjectView.Held plus the
-// instances attached by hand: the survey lists their agents and no row of
-// them, because the surface reads the rows from state, where a claim writes one
-// between surveys so a claimed window shows at once rather than a refresh
-// later.
-func (m *Model) heldHere(v revier.ProjectView) bool {
-	return heldHere(m.attached, v)
-}
-
-func heldHere(attached map[revier.ProjectName][]revier.TargetRef, v revier.ProjectView) bool {
-	return v.Held() || len(attached[v.Project.Name]) > 0
-}
-
 // targetRows is the pane's Targets section: every target, each tab under the
-// target it is inside, then every attached instance.
+// target it is inside.
 func (m Model) targetRows() []targetRow {
 	v, ok := m.selected()
 	if !ok {
 		return nil
 	}
 	p, _ := m.project(v.Project.Name)
-	all := treeRows(v.Targets, p.Targets)
-	for _, ref := range m.core.AttachedRows(m.report, m.attached[v.Project.Name]) {
-		all = append(all, targetRow{attached: ref})
-	}
-	return all
+	return treeRows(v.Targets, p.Targets)
 }
 
 // enter acts on the row under the cursor, by key or by double click.
@@ -1621,10 +1582,9 @@ func (m Model) enter() (Model, tea.Cmd) {
 }
 
 // opened ends the search once a press has something to run: Enter, a double
-// click, a click on a pane row, a target key or an action. The query was the
-// way to what now opens, so the surface comes back with empty fields. The
-// search ends also when the run fails later; the failure is said in the
-// footer.
+// click, a click on a pane row or a target key. The query was the way to what
+// now opens, so the surface comes back with empty fields. The search ends also
+// when the run fails later; the failure is said in the footer.
 func opened(m Model, cmd tea.Cmd) (Model, tea.Cmd) {
 	if cmd != nil {
 		m.endSearch()
@@ -1668,7 +1628,7 @@ func (m Model) act() (Model, tea.Cmd) {
 		// The last survey's word. A home its host could not list is
 		// neither running nor stopped, and the refusal says why.
 		for _, tv := range v.Targets {
-			if !tv.Attached && tv.Name == home.Name && tv.Unknown != "" {
+			if tv.Name == home.Name && tv.Unknown != "" {
 				return false, errors.New(tv.Unknown)
 			}
 		}
@@ -1691,33 +1651,18 @@ func (m Model) act() (Model, tea.Cmd) {
 	return m, m.goTarget(p, home.Name)
 }
 
-// goRow activates one row of the pane: an attached instance is focused
-// through the host that produced it, a target is run-or-raised.
+// goRow run-or-raises the target of one row of the pane.
 func (m Model) goRow(i int) tea.Cmd {
 	rows := m.targetRows()
 	if i < 0 || i >= len(rows) {
 		return nil
 	}
-	row := rows[i]
 	v, _ := m.selected()
-	if ref := row.attached; !ref.IsZero() {
-		c, errands, project := m.core, m.errands, v.Project.Name
-		return func() tea.Msg {
-			ctx, cancel := context.WithTimeout(context.Background(), hostWait)
-			defer cancel()
-			start := time.Now()
-			err := c.Focus(ctx, ref)
-			// Logs "focus attached" with ref and duration_ms, at Error with
-			// err when the focus failed.
-			logging.Op("focus attached", start, err, "ref", ref)
-			return actedMsg{err: fail("focus", project, err), went: true, errands: errands}
-		}
-	}
 	p, ok := m.project(v.Project.Name)
 	if !ok {
 		return nil
 	}
-	return m.goTarget(p, row.target.Name)
+	return m.goTarget(p, rows[i].target.Name)
 }
 
 // goTarget is one activation, the whole run-or-raise as core.ActivateWaiting
@@ -1743,56 +1688,8 @@ func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands i
 		if !refused(p, err) {
 			err = fail("go", p.Name, err)
 		}
-		return actedMsg{err: err, went: true, errands: errands}
+		return actedMsg{err: err, errands: errands}
 	}
-}
-
-// actionBound reports whether a press of the key runs an action.
-func (m Model) actionBound(c core.Chord) bool {
-	return slices.ContainsFunc(m.actions, func(act config.Action) bool { return act.Bound() && actionChord(act) == c })
-}
-
-// action runs the configured action bound to the key, if any, against the
-// selected project. The terminal is handed to the command while it runs, and
-// the command is resolved by the same rules `revier run` uses.
-func (m Model) action(c core.Chord) (tea.Cmd, bool) {
-	for _, act := range m.actions {
-		if !act.Bound() || actionChord(act) != c {
-			continue
-		}
-		v, ok := m.selected()
-		if !ok {
-			return nil, true
-		}
-		p, ok := m.project(v.Project.Name)
-		if !ok {
-			return nil, true
-		}
-		// An action runs in the project's folder.
-		if err := stillCloning(m.cloning, p.Name); err != nil {
-			return func() tea.Msg { return actedMsg{err: err} }, true
-		}
-		// The plan writes the action's launch, which makes its project the
-		// current one, as a command makes it: a desktop key pressed next on a
-		// window no rule names falls back to it.
-		// A plan that fails is a refusal: the project or the action leaves
-		// nothing to run, and its own text says why in the footer.
-		run, err := app.PlanAction(m.core, p, act.Name, act.Run)
-		if err != nil {
-			// Logs "action" at Error with project, action and err: the
-			// plan failed, so the line has no argv or duration_ms, unlike
-			// the one app.Action.Done writes.
-			slog.Error("action", "project", p.Name, "action", act.Name, "err", err)
-			return func() tea.Msg { return actedMsg{err: err} }, true
-		}
-		cmd := exec.Command(run.Argv[0], run.Argv[1:]...)
-		cmd.Dir = run.Dir
-		return execProcess(cmd, func(err error) tea.Msg {
-			run.Done(err)
-			return actedMsg{err: fail("action "+act.Name, p.Name, err)}
-		}), true
-	}
-	return nil, false
 }
 
 // anySpins reports a spinner on the surface: an agent in a turn anywhere,

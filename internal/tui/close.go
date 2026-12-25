@@ -18,8 +18,8 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// del closes the row under the cursor: a project, a target, a window attached
-// to the project, or an agent. The plan is made from a survey on the press,
+// del closes the row under the cursor: a project, a target or an agent. The
+// plan is made from a survey on the press,
 // by the core's ShutdownPlan for a project and ClosePlan for a row, and runs
 // as a shutdown runs. A close that ends a conversation, or ends more than one
 // thing, is confirmed on the shutdown screen first: a project, a target that
@@ -62,9 +62,6 @@ func (m Model) askClose() (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		r := rows[m.tcursor]
-		if !r.attached.IsZero() {
-			return m.closeRow(name, core.CloseRow{Attached: r.attached}, r.attached.Title, false)
-		}
 		// Whether it is open is not known: the host says,
 		// not a plan made without it.
 		if r.target.Unknown != "" {

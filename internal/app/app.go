@@ -12,12 +12,10 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"time"
 
 	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
-	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
@@ -118,50 +116,4 @@ func DeleteProject(ledger core.Ledger, p core.Project) error {
 		ledger.Update(func(st *state.State) bool { st.Forget(p.Name); return true })
 	}
 	return err
-}
-
-// Action is one run of an action a surface is about to make: the command, and
-// what to tell revier once it has ended.
-type Action struct {
-	Argv []string
-	Dir  string
-
-	project revier.ProjectName
-	name    string
-	start   time.Time
-	ledger  core.Ledger
-}
-
-// PlanAction is the command an action runs for a project, with its launch
-// already written: an action may open anything, and the window that appears
-// next is the project's (claim-on-appear). The launch is stamped with the
-// moment of the plan, so its claim window runs from the action's start and
-// not from its exit, which for an editor is hours later. The caller runs the
-// command and then calls Done.
-func PlanAction(c *core.Core, p core.Project, name string, run []string) (Action, error) {
-	argv, dir, err := c.ActionCommand(p, name, run)
-	if err != nil {
-		return Action{}, err
-	}
-	a := Action{Argv: argv, Dir: dir, project: p.Name, name: name, start: time.Now(), ledger: c.Ledger}
-	var replaced *state.Launch
-	a.ledger.Update(func(st *state.State) bool {
-		replaced = st.Launched(a.project, "", "", a.start)
-		return true
-	})
-	core.LogReplacedLaunch(replaced, a.project, "", a.start)
-	return a, nil
-}
-
-// Done takes how the command ended. It logs "action" with project, action,
-// argv and duration_ms: at Info when it succeeded, at Error with err when it
-// failed. An action that succeeded is one event, stamped with its start as
-// the launch is: an action runs as long as it runs, and it was asked for when
-// it began. The state record has every action, failed or not.
-func (a Action) Done(err error) {
-	logging.Op("action", a.start, err, "project", a.project, "action", a.name, "argv", a.Argv)
-	if err == nil {
-		a.ledger.Record(revier.Event{Time: a.start, Kind: revier.EventAction, Project: a.project, Action: a.name})
-	}
-	a.ledger.Note(record.Line{Kind: record.KindAction, Project: a.project, Action: a.name}.Failed(err))
 }

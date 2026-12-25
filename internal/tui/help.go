@@ -109,7 +109,7 @@ func helpSections(sf surface) []helpSection {
 		}},
 		{title: "Targets", entries: []helpEntry{
 			{key: "enter", desc: "go to the target"},
-			{key: k.Close.Help().Key, desc: "close the target or the attached window; asks first when it holds an agent"},
+			{key: k.Close.Help().Key, desc: "close the target; asks first when it holds an agent"},
 			{key: k.Delete.Help().Key, desc: "delete the target from the project file, closing it first; not a target of config.toml"},
 			{key: "esc", desc: barBack + "back to the projects"},
 		}},
@@ -196,13 +196,6 @@ func helpSections(sf surface) []helpSection {
 	}
 	if targets := targetHelpEntries(sf); len(targets) > 0 {
 		sections = append(sections, helpSection{title: "Target keys", entries: targets})
-	}
-	if len(k.actions) > 0 {
-		actions := helpSection{title: "Actions"}
-		for _, b := range k.actions {
-			actions.entries = append(actions.entries, helpEntry{key: b.Help().Key, desc: b.Help().Desc})
-		}
-		sections = append(sections, actions)
 	}
 	return append(sections, helpSection{title: "Desktop", entries: desktopHelpEntries(sf)})
 }

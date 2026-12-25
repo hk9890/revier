@@ -157,13 +157,6 @@ func (m Model) Assisted(err error) (Model, tea.Cmd) {
 	return next.(Model), cmd
 }
 
-// Acted is the model once an action the surface handed the terminal to has
-// exited with err, and the command that follows.
-func (m Model) Acted(err error) (Model, tea.Cmd) {
-	next, cmd := m.Update(actedMsg{err: err})
-	return next.(Model), cmd
-}
-
 // Cloned is the model once the clone of p has ended with err, and the
 // command that follows.
 func (m Model) Cloned(p core.Project, err error) (Model, tea.Cmd) {

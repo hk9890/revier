@@ -83,9 +83,9 @@ const (
 	expiringFrom = 5 * time.Minute
 )
 
-// listedKey names one row of the agent list across refreshes. An agent a
-// user attached to two projects is a row under each, so its panel alone does
-// not name the row.
+// listedKey names one row of the agent list across refreshes. An agent in a
+// workspace that two projects match is a row under each, so its panel alone
+// does not name the row.
 type listedKey struct {
 	project revier.ProjectName
 	agent   agentKey
@@ -661,8 +661,8 @@ func switchKey(popup bool, ui config.UI) string {
 
 // agentsKey is every press on the agent list, and what it left for the
 // surface. The rows are agents, so Enter goes to one and del closes one; the
-// keys that act on a project - its screen, its targets, the actions - have no
-// row to act on here.
+// keys that act on a project - its screen, its targets - have no row to act on
+// here.
 func (m Model) agentsKey(msg keyPress) (tea.Model, tea.Cmd) {
 	m.err = nil
 	// Esc turns a later page of the top line back first, as on the project
@@ -781,7 +781,7 @@ func goAgent(c *core.Core, p core.Project, agent revier.AgentView, errands int) 
 		if !refused(p, err) {
 			err = fail("go to agent", p.Name, err)
 		}
-		return actedMsg{err: err, went: true, errands: errands}
+		return actedMsg{err: err, errands: errands}
 	}
 }
 
@@ -870,9 +870,7 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w, lit int) (string
 		line("", "if a probe failed, "+logsKey+" shows why in the log", th.Meta)
 	}
 	line("Project", string(it.project.Name), th.ProjectName)
-	if it.agent.Target != "" {
-		copyLine("Address", plain.Line(core.Address(it.project.Name, it.agent.Target, it.agent.Panel)), th.Path)
-	}
+	copyLine("Address", plain.Line(core.Address(it.project.Name, it.agent.Target, it.agent.Panel)), th.Path)
 	path := it.project.Path
 	if it.agent.State.Dir != "" {
 		path = it.agent.State.Dir

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -111,7 +110,6 @@ func TestListSavesItsPrune(t *testing.T) {
 	p, root := demoProject(t), t.TempDir()
 	gone := revier.TargetRef{Host: "gnome", ID: "99"}
 	st := &state.State{}
-	st.Attach("demo", gone)
 	st.Bind("demo", "editor", gone)
 	if err := st.Save(root); err != nil {
 		t.Fatal(err)
@@ -128,35 +126,8 @@ func TestListSavesItsPrune(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Attached) != 0 || len(got.Bound) != 0 {
-		t.Errorf("state on disk = attached %v, bound %v; want both pruned", got.Attached, got.Bound)
-	}
-}
-
-// `revier list --json` carries what was attached to a project, marked so, as
-// the TUI lists it under the project.
-func TestListJSONCarriesAttachments(t *testing.T) {
-	wm := hosttest.New("gnome")
-	stray := wm.Add("Pull requests", "chromium")
-	c := &core.Core{Runtime: hosttest.NewRuntime("hc"), Window: wm}
-	p, root := demoProject(t), t.TempDir()
-	st := &state.State{}
-	st.Attach("demo", stray)
-	a := withState(t, &app{cfg: &config.Config{}, projects: []core.Project{p}, stateRoot: root, core: c}, st)
-
-	out := output(t, a, func() error { return cmdList(context.Background(), a, []string{"--json"}) })
-	var views []revier.ProjectView
-	if err := json.Unmarshal([]byte(out), &views); err != nil {
-		t.Fatal(err)
-	}
-	var attached []revier.TargetView
-	for _, tv := range views[0].Targets {
-		if tv.Attached {
-			attached = append(attached, tv)
-		}
-	}
-	if len(attached) != 1 || attached[0].Ref != stray {
-		t.Errorf("attached targets = %+v, want the stray window %v", attached, stray)
+	if len(got.Bound) != 0 {
+		t.Errorf("state on disk = bound %v, want it pruned", got.Bound)
 	}
 }
 
@@ -227,7 +198,7 @@ func TestWithNoHcACommandSaysWhereToGetItAndAListingStands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newApp = %v, want the surface to open", err)
 	}
-	if err := a.core.SurveyDeclared(t.Context(), a.projects).HostErr(); err == nil || strings.Count(err.Error(), missing) != 1 {
+	if err := a.core.Survey(t.Context(), a.projects).HostErr(); err == nil || strings.Count(err.Error(), missing) != 1 {
 		t.Errorf("the surface's survey failed with %v, want %q", err, missing)
 	}
 }

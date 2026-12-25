@@ -46,7 +46,7 @@ func TestATabCloseEndsEveryPanelOfTheTab(t *testing.T) {
 	if !slices.Equal(rt.ClosedPanels, []revier.PanelID{"1", "2"}) {
 		t.Errorf("panels closed = %v, want the shell and the agent of the tab", rt.ClosedPanels)
 	}
-	left := survey(t, c, projects, nil).Instances
+	left := survey(t, c, projects).Instances
 	if len(left) != 1 || len(left[0].Panels) != 2 || left[0].Panels[0].ID != "3" {
 		t.Errorf("instances after = %+v, want the added tab alone", left)
 	}
@@ -116,7 +116,7 @@ func TestATabCloseOfTheLastTabEndsTheWorkspace(t *testing.T) {
 	if closed, open, failed := out.Counts(); closed != 1 || open != 0 || failed != 0 || out[0].Open {
 		t.Errorf("counts = %d closed, %d open, %d failed, result %+v; want the step closed", closed, open, failed, out[0])
 	}
-	if left := survey(t, c, projects, nil).Instances; len(left) != 0 {
+	if left := survey(t, c, projects).Instances; len(left) != 0 {
 		t.Errorf("instances after = %+v, want none", left)
 	}
 }

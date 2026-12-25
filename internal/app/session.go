@@ -88,7 +88,7 @@ func store(c *core.Core, stateRoot string, r core.Report, s session.Session, gap
 	}
 	logSaved(stored, path, gaps)
 	noteSaved(c, stored, gaps)
-	seen := c.SeenHere(r, c.Ledger.State().Attached)
+	seen := c.SeenHere(r)
 	c.Ledger.Note(record.Line{Kind: record.KindSnapshot, By: record.BySaw, Saved: stored.ID, Seen: &seen})
 	return stored, path, nil
 }
@@ -100,14 +100,14 @@ func noteSaved(c *core.Core, stored session.Session, gaps core.SessionGaps) {
 		Kind: record.KindSessionSaved, Saved: stored.ID, Reason: stored.Reason, Projects: stored.Projects,
 		Counts: map[string]int{
 			"projects": len(stored.Projects), "targets": stored.Targets(), "conversations": stored.Conversations(),
-			"unnamed": gaps.Unnamed, "in_tab": len(gaps.InTab), "attached": gaps.Attached,
+			"unnamed": gaps.Unnamed, "in_tab": len(gaps.InTab),
 		},
 	})
 }
 
 // logSaved writes the "session saved" line of a save: id, name, path, the
-// counts projects, targets and conversations, and the gaps unnamed_agents,
-// agents_in_tab and attached_not_recorded. by is the save's Reason: saved
+// counts projects, targets and conversations, and the gaps unnamed_agents and
+// agents_in_tab. by is the save's Reason: saved
 // (by hand), shutdown, project-closed, or last-seen for what a surface last
 // saw, saved after an end with no shutdown.
 //
@@ -118,7 +118,7 @@ func noteSaved(c *core.Core, stored session.Session, gaps core.SessionGaps) {
 func logSaved(stored session.Session, path string, gaps core.SessionGaps) {
 	slog.Info("session saved", "id", stored.ID, "name", stored.Name, "path", path, "by", string(stored.Reason),
 		"projects", len(stored.Projects), "targets", stored.Targets(), "conversations", stored.Conversations(),
-		"unnamed_agents", gaps.Unnamed, "agents_in_tab", gaps.InTab, "attached_not_recorded", gaps.Attached)
+		"unnamed_agents", gaps.Unnamed, "agents_in_tab", gaps.InTab)
 	for _, err := range gaps.Failed {
 		slog.Warn("session save: probe could not be asked", "err", err)
 	}

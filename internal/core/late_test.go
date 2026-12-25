@@ -55,9 +55,8 @@ func TestAReplacedLaunchIsBoundToItsWindowWhenItComes(t *testing.T) {
 			t.Fatalf("press %s: %v", p.Name, err)
 		}
 	}
-	if !strings.Contains(out.String(), `"msg":"claim: launch set aside","project":"a","target":"editor"`) ||
-		strings.Contains(out.String(), "claim: launch replaced") {
-		t.Fatalf("log = %s, want a's launch set aside, not replaced", out)
+	if !strings.Contains(out.String(), `"msg":"claim: launch set aside","project":"a","target":"editor"`) {
+		t.Fatalf("log = %s, want a's launch set aside", out)
 	}
 	settleAt(t, c, projects, time.Now())
 
@@ -334,7 +333,6 @@ func TestAPressedWindowIsLaunchedThenLanded(t *testing.T) {
 // to its own project: no launch was lost to the next one.
 func TestColdEditorLaunchesBindEachWindowWhenItComes(t *testing.T) {
 	shortBindWait(t)
-	out := testenv.CaptureLog(t)
 	wm := hosttest.NewLateWindows("wm")
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &hosttest.FakeLedger{}}
 	projects := []core.Project{ideaProject(t, "a"), ideaProject(t, "b"), ideaProject(t, "c")}
@@ -343,9 +341,6 @@ func TestColdEditorLaunchesBindEachWindowWhenItComes(t *testing.T) {
 		if ref, _, err := c.ActivateWaiting(t.Context(), p, "editor", nil); err != nil || !ref.IsZero() {
 			t.Fatalf("press %s = %v, %v; want a launch with no window in its wait", p.Name, ref, err)
 		}
-	}
-	if strings.Contains(out.String(), "claim: launch replaced") {
-		t.Errorf("log = %s, want no editor's launch replaced", out)
 	}
 	settleAt(t, c, projects, time.Now())
 
@@ -372,7 +367,7 @@ func TestARestoreLaunchesNoEditorAndLeavesNothingLate(t *testing.T) {
 	wm := hosttest.NewLateWindows("wm")
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
 	projects := []core.Project{ideaProject(t, "a"), ideaProject(t, "b"), ideaProject(t, "c")}
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	l := &hosttest.FakeLedger{}
 	c.Ledger = l
 	var s session.Session

@@ -66,13 +66,12 @@ func cmdList(ctx context.Context, a *app, args []string) error {
 		fmt.Fprintf(os.Stderr, "revier: warning: %v\n", err)
 	}
 
-	// Drop attachments and bindings whose windows are gone, so state does not
-	// accumulate refs to closed windows forever. A list is the first settle
-	// of its process, so no window is new to it and it claims nothing for the
-	// launch on record; it can bind a late launch, which needs no new window,
-	// or end one past its time. A list is no surface and writes no "saw"
-	// line: the state record gets the "did" lines of what the settle changed
-	// in the state file.
+	// Drop bindings whose windows are gone, so state does not accumulate refs
+	// to closed windows forever. A list is the first settle of its process, so
+	// no window is new to it and it claims nothing for the launch on record; it
+	// can bind a late launch, which needs no new window, or end one past its
+	// time. A list is no surface and writes no "saw" line: the state record
+	// gets the "did" lines of what the settle changed in the state file.
 	a.core.Settle(report, a.projects, time.Now())
 
 	if *match != "" {
@@ -116,9 +115,8 @@ func printJSON(out io.Writer, v any) error {
 // agentRow is one agent as `revier list --agents --json` gives it: what a
 // script needs to reach the agent, without the project's configuration.
 type agentRow struct {
-	// Address is what `revier agent` takes; an agent no target holds has
-	// none.
-	Address string `json:"address,omitempty"`
+	// Address is what `revier agent` takes.
+	Address string `json:"address"`
 	// Name is what the harness calls the agent, shown beside the address, which
 	// `--match` finds the agent's project by.
 	Name string `json:"name,omitempty"`
@@ -139,32 +137,23 @@ func agentRows(views []revier.ProjectView) []agentRow {
 	rows := []agentRow{}
 	for _, v := range views {
 		for _, ag := range v.Agents {
-			row := agentRow{
-				Name: ag.State.Name, Session: ag.State.Session, Project: v.Project.Name, Target: ag.Target, Panel: ag.Panel,
+			rows = append(rows, agentRow{
+				Address: core.Address(v.Project.Name, ag.Target, ag.Panel), Name: ag.State.Name, Session: ag.State.Session, Project: v.Project.Name, Target: ag.Target, Panel: ag.Panel,
 				Status: ag.State.Status, Activity: ag.State.Activity, Harness: ag.State.Harness, Dir: ag.State.Dir,
-			}
-			if ag.Target != "" {
-				row.Address = core.Address(v.Project.Name, ag.Target, ag.Panel)
-			}
-			rows = append(rows, row)
+			})
 		}
 	}
 	return rows
 }
 
 // agentTable is the agents of views, one row each, as a person reads them,
-// and its header alone when there is none. An agent no target holds has no address, so its row names its project and
-// panel instead, for the agent list to find it by.
+// and its header alone when there is none.
 func (a *app) agentTable(views []revier.ProjectView) error {
 	rows := agentRows(views)
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "ADDRESS\tNAME\tSTATUS\tACTIVITY\tHARNESS\tDIR")
 	for _, r := range rows {
-		address := r.Address
-		if address == "" {
-			address = fmt.Sprintf("- (%s panel %s)", r.Project, r.Panel)
-		}
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", address, dash(r.Name), r.Status, dash(r.Activity), dash(r.Harness), dash(r.Dir))
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", r.Address, dash(r.Name), r.Status, dash(r.Activity), dash(r.Harness), dash(r.Dir))
 	}
 	return w.Flush()
 }
@@ -246,14 +235,10 @@ func targetSummary(v revier.ProjectView) string {
 		case !t.Ref.IsZero():
 			mark = "*" // running
 		}
-		name := string(t.Name)
-		if t.Attached {
-			name = "(" + t.Ref.Title + ")" // bound at runtime, so it has no name
-		}
 		if out != "" {
 			out += " "
 		}
-		out += mark + name
+		out += mark + string(t.Name)
 	}
 	return out
 }

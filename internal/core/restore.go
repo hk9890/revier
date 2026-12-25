@@ -462,11 +462,6 @@ func (g SessionGaps) Notes() []string {
 	for _, err := range g.Failed {
 		out = append(out, fmt.Sprintf("could not ask %v", err))
 	}
-	// An attachment is a live id with no launch argv anywhere in the model,
-	// so there is nothing that could bring one back.
-	if g.Attached > 0 {
-		out = append(out, fmt.Sprintf("%s not recorded; they have no name to be reopened by", Count(g.Attached, "attached instance")))
-	}
 	return out
 }
 

@@ -36,14 +36,12 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// Config is the global configuration: which adapters to prefer, the actions
-// the TUI exposes, the statuses it draws, and the targets every project
-// shares.
+// Config is the global configuration: which adapters to prefer, the statuses
+// the TUI draws, and the targets every project shares.
 type Config struct {
-	Hosts   Hosts         `toml:"hosts"`
-	UI      UI            `toml:"ui"`
-	Actions []Action      `toml:"action"`
-	Status  []StatusTable `toml:"status"`
+	Hosts  Hosts         `toml:"hosts"`
+	UI     UI            `toml:"ui"`
+	Status []StatusTable `toml:"status"`
 	// Targets are the shared targets, as TOML decoded them, so a project
 	// can override any one field of one (shared.go). Every [[target]] the
 	// file writes is here, so the config screen edits the file as it is;
@@ -61,13 +59,12 @@ type Config struct {
 	// applies when it is asked to.
 	Filter FilterTable `toml:"filter"`
 
-	// Problems is what config.toml declares that nothing can use, each with
-	// its reason: an action the TUI could never run, a shared target no
-	// project could take, a [ui] value that does not resolve. Each costs
-	// itself alone (decisions/0085): the action stays unbound, the target
-	// reaches no project, an unknown theme or glyph set is the default, a trigger key that does not
-	// parse refuses only the keys commands, and the file is otherwise read
-	// whole. `revier doctor` and the TUI's config screen are where these
+	// Problems is what config.toml declares that nothing can use, each with its
+	// reason: a shared target no project could take, a [ui] value that does not
+	// resolve. Each costs itself alone (decisions/0085): the target reaches no
+	// project, an unknown theme or glyph set is the default, a trigger key that
+	// does not parse refuses only the keys commands, and the file is otherwise
+	// read whole. `revier doctor` and the TUI's config screen are where these
 	// are read.
 	Problems []error `toml:"-"`
 
@@ -122,26 +119,6 @@ type Hosts struct {
 	View   []string `toml:"view"`
 	Window []string `toml:"window"`
 }
-
-// Action is a command bound to a key that produces no instance to return to:
-// a script, a sync, a clipboard copy. A command that opens something you come
-// back from is a target, not an action.
-type Action struct {
-	Key  string   `toml:"key"`
-	Name string   `toml:"name"`
-	Run  []string `toml:"run"`
-
-	// Refused is why the action is bound to nothing: a key the TUI cannot
-	// run, or nothing to run. The action is still listed, so the config
-	// screen can repair it, and a press of its name says this reason.
-	Refused error `toml:"-"`
-	// NoKey is why no press runs the action though `revier run` does: the TUI
-	// cannot read its key.
-	NoKey error `toml:"-"`
-}
-
-// Bound reports whether the TUI runs the action on its key.
-func (a Action) Bound() bool { return a.Refused == nil && a.NoKey == nil }
 
 // Root reports the configuration directory, honouring REVIER_CONFIG_HOME and
 // then XDG_CONFIG_HOME. The override exists so a test, and scripts/drive, can
@@ -216,7 +193,7 @@ func Usable(targets []map[string]any) []map[string]any {
 
 // problemsAdded is what after holds against config.toml's rules that before
 // did not: the reasons a write is refused for. A write is refused for what
-// it breaks and not for what was broken before it, else one bad action would
+// it breaks and not for what was broken before it, else one bad target would
 // lock the config screen against every other edit.
 func problemsAdded(before, after *Config) error {
 	had := map[string]bool{}
@@ -264,6 +241,9 @@ func parse(data []byte) (*Config, error) {
 	if md.IsDefined("probe") {
 		cfg.Removed = append(cfg.Removed, "probe was removed: revier reads the state of an agent in an agent panel from its OSC 7501 records, and a program in a shell tab is no agent; delete the [[probe]] tables")
 	}
+	if md.IsDefined("action") {
+		cfg.Removed = append(cfg.Removed, "action was removed: revier runs none, and the keys the tables name are free again; delete the [[action]] tables, and make a command you reach with a key a target with a [target.command]")
+	}
 
 	// A name that does not resolve is drawn with the default, so the
 	// surface still opens and says what it did not use.
@@ -283,18 +263,6 @@ func parse(data []byte) (*Config, error) {
 	// it, rather than bind the default in place of the key the user chose.
 	if _, err := cfg.TriggerKey(); err != nil {
 		cfg.Problems = append(cfg.Problems, fmt.Errorf("ui.trigger_key: %w", err))
-	}
-	for i, err := range validateActions(cfg.Actions) {
-		if err != nil {
-			cfg.Actions[i].Refused = err
-			cfg.Problems = append(cfg.Problems, err)
-			continue
-		}
-		act := &cfg.Actions[i]
-		if chord, err := core.ParseChord(act.Key); err == nil && !chord.Readable() {
-			act.NoKey = fmt.Errorf("action %q: the TUI cannot read key %q, so only `revier run %s` runs it; give it another", act.Name, act.Key, act.Name)
-			cfg.Problems = append(cfg.Problems, act.NoKey)
-		}
 	}
 	for _, err := range validateShared(cfg.Targets) {
 		if err != nil {
@@ -345,55 +313,6 @@ func (c *Config) TriggerKey() (core.Chord, error) {
 		return core.ParseChord(DefaultTriggerKey)
 	}
 	return core.ParseChord(c.UI.TriggerKey)
-}
-
-// SurfaceKeys are the chords the TUI answers to itself, ahead of any action:
-// moving, opening, stepping through sections, going to the targets, switching
-// between the projects and the agents, going back, quitting, editing, closing
-// and deleting, opening the log, opening the filter screen, the pause, and
-// the action bar's buttons. Typed text is not here: an action is refused that
-// key already.
-var SurfaceKeys = []core.Chord{
-	"up", "down", "ctrl+p", "ctrl+n", "home", "end", "pgup", "pgdown",
-	"enter", "tab", "shift+tab", "alt+t", "alt+space", "esc", "ctrl+c",
-	"alt+e", "delete", "alt+delete", "alt+d", "alt+l", "alt+f",
-	"alt+n", "alt+r", "alt+s", "alt+q", "alt+p", "alt+c", "alt+a", "alt+h",
-}
-
-// validateActions refuses an action the TUI can never run, one error per
-// action, parallel to actions and nil where the action is sound. An action's
-// key is the TUI's alone - no desktop binding carries it - so a key the
-// terminal does not deliver, one the filter takes as typed text, or one the
-// TUI takes for itself does nothing, and the only place to say so is here.
-func validateActions(actions []Action) []error {
-	out := make([]error, len(actions))
-	for i, act := range actions {
-		var errs []error
-		if len(act.Run) == 0 {
-			errs = append(errs, fmt.Errorf("action %q runs nothing", act.Name))
-		}
-		chord, err := core.ParseChord(act.Key)
-		if err != nil {
-			out[i] = errors.Join(append(errs, fmt.Errorf("action %q: %w", act.Name, err))...)
-			continue
-		}
-		// A key that a terminal without key disambiguation sends as another
-		// one is refused, so that an action's key works in every terminal
-		// that sends it.
-		sent, ok := chord.Terminal(false)
-		switch {
-		case chord.Typed():
-			errs = append(errs, fmt.Errorf("action %q: key %q is typed text, which the TUI filters on; give it ctrl or alt", act.Name, act.Key))
-		case !ok:
-			errs = append(errs, fmt.Errorf("action %q: key %q never reaches a terminal", act.Name, act.Key))
-		case sent != chord:
-			errs = append(errs, fmt.Errorf("action %q: key %q reaches a terminal as %s; bind that instead", act.Name, act.Key, sent))
-		case slices.Contains(SurfaceKeys, chord):
-			errs = append(errs, fmt.Errorf("action %q: key %q is one of revier's own keys; give it another", act.Name, act.Key))
-		}
-		out[i] = errors.Join(errs...)
-	}
-	return out
 }
 
 // LoadProjects reads every *.toml in dir, sorted by name so ordering is stable

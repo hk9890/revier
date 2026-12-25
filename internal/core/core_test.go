@@ -652,38 +652,61 @@ func TestSurveyUsesBindings(t *testing.T) {
 	}
 }
 
-// An attachment still listed follows the project's targets, marked attached
-// and carrying the title it has now; one whose window is gone is left out.
-func TestSurveyListsLiveAttachments(t *testing.T) {
-	wm := hosttest.New("wm")
-	live := wm.Add("Pull requests", "chromium")
-	gone := revier.TargetRef{Host: "wm", ID: "999", Title: "closed"}
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: attachments(
-		map[revier.ProjectName][]revier.TargetRef{"revier": {{Host: "wm", ID: live.ID, Title: "stale"}, gone}})}
-	report := c.Survey(context.Background(), []core.Project{prepared(t, project())})
-	var attached []revier.TargetView
-	for _, tv := range report.Views[0].Targets {
-		if tv.Attached {
-			attached = append(attached, tv)
+// Probing costs one read per agent panel and no host call per project: the
+// runtime lists once for 90 projects as for one, and a terminal is read once
+// however many projects are surveyed beside it.
+func TestSurveyProbesWithoutAPerProjectCost(t *testing.T) {
+	for _, tc := range []struct {
+		projects, open int
+	}{{1, 1}, {90, 1}, {90, 90}} {
+		rt := hosttest.NewRuntime("rt")
+		probe := &hosttest.FakeProbe{Harness: "claude", Marker: "claude"}
+		c := &core.Core{Runtime: rt, View: rt, Window: hosttest.New("wm"), Probes: []revier.AgentProbe{probe}}
+		projects := core.Prepare(benchProjects(tc.projects))
+		for i := range tc.open {
+			rt.Add(string(projects[i].Name), "kitty",
+				revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"},
+				revier.Panel{ID: "2", Kind: revier.PanelShell, Title: "zsh"},
+			)
 		}
-	}
-	if len(attached) != 1 || attached[0].Ref != live || attached[0].Host != "wm" || !attached[0].Available {
-		t.Errorf("attached = %+v, want the live window %v alone", attached, live)
+		c.Survey(t.Context(), projects)
+		if rt.InstancesCalls != 1 || probe.Reads() != tc.open {
+			t.Errorf("%d projects, %d open: %d listings, %d probe reads; want 1 listing and %d reads",
+				tc.projects, tc.open, rt.InstancesCalls, probe.Reads(), tc.open)
+		}
 	}
 }
 
-// A settle claims the one window that appeared after a launch. A target's
-// launch binds by class, title settled or not; an action's launch attaches a
-// window no declared target matches. Every bound is a way of claiming nothing
-// rather than the wrong thing.
+// A terminal that two projects match is read once a survey and listed under
+// both: the cache that spares the second read is the survey's, not one view's.
+func TestSurveyReadsATerminalOfTwoProjectsOnce(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}}
+	c := &core.Core{Runtime: rt, View: rt, Window: hosttest.New("wm"), Probes: []revier.AgentProbe{probe}}
+	other := agentProject()
+	other.Name = "other"
+	rt.Add("session:revier", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
+
+	report := c.Survey(t.Context(), []core.Project{prepared(t, agentProject()), prepared(t, other)})
+	if probe.Reads() != 1 {
+		t.Errorf("probe reads = %d, want one for the one terminal", probe.Reads())
+	}
+	for i, v := range report.Views {
+		if len(v.Agents) != 1 || v.Agents[0].Panel != "1" {
+			t.Errorf("view %d agents = %+v, want the agent listed under every project that matches its terminal", i, v.Agents)
+		}
+	}
+}
+
+// A settle claims the one window that appeared after a launch, by class, title
+// settled or not. Every bound is a way of claiming nothing rather than the wrong
+// thing.
 func TestClaimBounds(t *testing.T) {
 	p := prepared(t, project())
 	projects := []core.Project{p}
 	stray := revier.Instance{Title: "Pull requests", Class: "chromium"}
-	editor := revier.Instance{Title: "Visual Studio Code", Class: "code"}
 	unsettled := revier.Instance{Title: "", Class: "code"}
 	now := time.Now()
-	action := state.Launch{Project: "revier", At: now.Add(-time.Second)}
 	target := state.Launch{Project: "revier", Target: "editor", At: now.Add(-20 * time.Second)}
 
 	// settled is the state after a launch, a first settle of the windows
@@ -697,140 +720,70 @@ func TestClaimBounds(t *testing.T) {
 			wm.AddInstance(inst)
 		}
 		c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: &hosttest.FakeLedger{Stored: state.State{Launch: &l}}}
-		c.Settle(survey(t, c, projects, nil), projects, now)
+		c.Settle(survey(t, c, projects), projects, now)
 		var refs []revier.TargetRef
 		for _, inst := range appear {
 			refs = append(refs, wm.AddInstance(inst))
 		}
-		return c.Settle(survey(t, c, projects, nil), projects, now), refs
+		return c.Settle(survey(t, c, projects), projects, now), refs
 	}
 	claimed := func(st *state.State) bool {
-		return len(st.Bound["revier"]) > 0 || len(st.Attached["revier"]) > 0
+		return len(st.Bound["revier"]) > 0
 	}
 
-	st, refs := settled(action, nil, stray)
-	if got := st.Attached["revier"]; len(got) != 1 || got[0].ID != refs[0].ID || len(st.Bound) != 0 {
-		t.Errorf("action claim = %+v; want the stray attached", st)
-	}
-	if st, _ := settled(action, nil, editor); claimed(st) {
-		t.Error("an action's launch must not attach a declared target's window")
-	}
-	st, refs = settled(target, nil, unsettled)
-	if got := st.Bound["revier"]["editor"]; got.ID != refs[0].ID || len(st.Attached) != 0 {
+	st, refs := settled(target, nil, unsettled)
+	if got := st.Bound["revier"]["editor"]; got.ID != refs[0].ID {
 		t.Errorf("target claim = %+v; want the unsettled code window bound to editor", st)
 	}
 	if st, _ := settled(target, nil, stray); claimed(st) {
 		t.Error("a target's launch must not bind a window of another class")
 	}
-	stale := state.Launch{Project: "revier", At: now.Add(-state.ClaimWindow - time.Second)}
-	if st, _ := settled(stale, nil, stray); claimed(st) {
-		t.Error("an action's launch older than the claim window must not claim")
-	}
 	old := state.Launch{Project: "revier", Target: "editor", At: now.Add(-state.BindWindow - time.Second)}
 	if st, _ := settled(old, nil, unsettled); claimed(st) {
 		t.Error("a target's launch older than the bind window must not bind")
 	}
-	if st, _ := settled(action, nil, stray, revier.Instance{Class: "other"}); claimed(st) {
+	if st, _ := settled(target, nil, unsettled, unsettled); claimed(st) {
 		t.Error("two candidates at once is ambiguity, and claims nothing")
 	}
-	if st, _ := settled(action, []revier.Instance{stray}); claimed(st) {
+	if st, _ := settled(target, []revier.Instance{unsettled}); claimed(st) {
 		t.Error("a window already present is not new")
-	}
-	// A terminal's OS window carries the title its runtime rule matches, so
-	// another project's workspace opening after an action is declared too.
-	workspace := revier.Instance{Title: "session:revier", Class: "kitty"}
-	if st, _ := settled(action, nil, workspace); claimed(st) {
-		t.Error("an action's launch must not attach a window a runtime rule declares")
 	}
 }
 
 // A press launches one project's editor after another's. The window the
 // first step bound is still new to the next survey, and the class rule of the
 // second launch accepts it while its title is empty: a window another
-// project's binding or attachment holds is not the launch's to claim. One the
-// launch's own project attached still is; one it bound is not.
+// project's binding holds is not the launch's to claim.
 func TestClaimSkipsAWindowAnotherProjectHolds(t *testing.T) {
 	projects := []core.Project{prepared(t, project())}
 	now := time.Now()
-	editor := state.Launch{Project: "revier", Target: "editor", At: now.Add(-time.Second)}
-	action := state.Launch{Project: "revier", At: now.Add(-time.Second)}
-	bind := func(st *state.State, p revier.ProjectName, ref revier.TargetRef) { st.Bind(p, "editor", ref) }
-	attach := func(st *state.State, p revier.ProjectName, ref revier.TargetRef) { st.Attach(p, ref) }
+	code := revier.Instance{Title: "", Class: "code"}
 
 	// settled settles once before the windows appear and once after. Before
-	// the second settle, hold gives the first window to the project holder.
-	// It returns the state and the refs of the windows.
-	settled := func(l state.Launch, holder revier.ProjectName, hold func(*state.State, revier.ProjectName, revier.TargetRef), appear ...revier.Instance) (*state.State, []revier.TargetRef) {
+	// the second settle, the first window is bound to other's editor. It
+	// returns the state and the refs of the windows.
+	settled := func(appear ...revier.Instance) (*state.State, []revier.TargetRef) {
 		t.Helper()
 		wm := hosttest.New("wm")
 		wm.Add("old", "x")
-		led := &hosttest.FakeLedger{Stored: state.State{Launch: &l}}
+		led := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "revier", Target: "editor", At: now.Add(-time.Second)}}}
 		c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: led}
-		c.Settle(survey(t, c, projects, nil), projects, now)
+		c.Settle(survey(t, c, projects), projects, now)
 		var refs []revier.TargetRef
 		for _, inst := range appear {
 			refs = append(refs, wm.AddInstance(inst))
 		}
-		hold(&led.Stored, holder, refs[0])
-		return c.Settle(survey(t, c, projects, nil), projects, now), refs
+		led.Stored.Bind("other", "editor", refs[0])
+		return c.Settle(survey(t, c, projects), projects, now), refs
 	}
-	code := revier.Instance{Title: "", Class: "code"}
-	stray := revier.Instance{Title: "Pull requests", Class: "chromium"}
 
-	st, _ := settled(editor, "other", bind, code)
+	st, _ := settled(code)
 	if got, ok := st.Bound["revier"]["editor"]; ok || st.Launch == nil {
 		t.Errorf("bound %v, launch %v; want the window other/editor holds left alone and the launch still coming up", got, st.Launch)
 	}
-	st, refs := settled(editor, "other", bind, code, code)
+	st, refs := settled(code, code)
 	if got := st.Bound["revier"]["editor"]; got.ID != refs[1].ID {
 		t.Errorf("bound %v, want the one window nobody holds, %v", got, refs[1])
-	}
-	if st, _ := settled(editor, "other", attach, code); len(st.Bound["revier"]) != 0 {
-		t.Errorf("bound %v; want the window other's attachment holds left alone", st.Bound["revier"])
-	}
-	st, refs = settled(action, "revier", attach, stray)
-	if got := st.Attached["revier"]; len(got) != 1 || got[0].ID != refs[0].ID || st.Launch != nil {
-		t.Errorf("attached %v, launch %v; want the window revier holds claimed and the launch settled", got, st.Launch)
-	}
-}
-
-// A launch's bind takes its window by class before the title its rule
-// matches has settled. An action of the same project launched before the
-// next survey does not attach that window as well: it is the target's, and
-// the action's own window, new beside it, is the action's.
-func TestAnActionsClaimSkipsAWindowItsProjectBound(t *testing.T) {
-	projects := []core.Project{classAndTitle(t)}
-	now := time.Now()
-	for _, tc := range []struct {
-		name   string
-		stray  bool
-		attach bool
-	}{
-		{"the bound window alone is new", false, false},
-		{"the action's window is new beside it", true, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			wm := hosttest.New("wm")
-			led := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "revier", At: now.Add(-time.Second)}}}
-			c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: led}
-			settle := func() *state.State {
-				return c.Settle(survey(t, c, projects, nil), projects, now)
-			}
-			settle()
-			editor := wm.AddInstance(revier.Instance{Title: "", Class: "code"})
-			led.Stored.Bind("revier", "editor", editor)
-			var stray revier.TargetRef
-			if tc.stray {
-				stray = wm.AddInstance(revier.Instance{Title: "Pull requests", Class: "chromium"})
-			}
-			got := settle().Attached["revier"]
-			switch {
-			case tc.attach && (len(got) != 1 || got[0].ID != stray.ID):
-				t.Errorf("attached %v, want the action's own window %v alone", got, stray)
-			case !tc.attach && len(got) != 0:
-				t.Errorf("attached %v, want none: the window is the editor's", got)
-			}
-		})
 	}
 }
 

@@ -48,8 +48,6 @@ func TestAnExtraArgumentIsRefused(t *testing.T) {
 		{"new", "my", "project"},
 		{"open", "my", "project"},
 		{"go", "editor", "extra"},
-		{"run", "say", "extra"},
-		{"attach", "extra"},
 		{"status", "extra"},
 	} {
 		err := run(io.Discard, args)
@@ -81,16 +79,6 @@ func TestASubcommandRefusesAnExtraArgument(t *testing.T) {
 		if err := call(); err == nil || !strings.Contains(err.Error(), "usage: revier "+name) {
 			t.Errorf("revier %s extra: err = %v, want the usage", name, err)
 		}
-	}
-}
-
-// An action's own failure passes its status on and adds nothing: the action
-// has already said why, on the terminal it was given.
-func TestAnActionsFailurePassesItsStatusOn(t *testing.T) {
-	exit := &exec.ExitError{}
-	status, say := outcome(fmt.Errorf("%w: %w", errActionFailed, exit))
-	if say || status != exit.ExitCode() {
-		t.Errorf("outcome = %d, %v; want %d with nothing printed", status, say, exit.ExitCode())
 	}
 }
 

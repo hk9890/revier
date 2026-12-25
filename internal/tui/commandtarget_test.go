@@ -41,7 +41,7 @@ func commandWorld() (*core.Core, []core.Project, *[]ran) {
 // directory.
 func TestEnterOnACommandTargetRunsItsCommand(t *testing.T) {
 	c, projects, runs := commandWorld()
-	m := refreshed(t, c, projects, stateWith(t, nil), nil)
+	m := refreshed(t, c, projects, emptyState(t))
 	m, _ = press(m, "alt+t")
 	m, _ = press(m, "down") // web
 	row := selectedRow(t, m)
@@ -60,9 +60,9 @@ func TestEnterOnACommandTargetRunsItsCommand(t *testing.T) {
 // why, and does not call it stopped.
 func TestTheRestorePlanSkipsACommandTarget(t *testing.T) {
 	c, projects, runs := commandWorld()
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	saved(t, root, "work", 10, session.Project{Name: "work", Targets: []session.Target{{Name: "web"}}})
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	g := theme.Default().Glyphs

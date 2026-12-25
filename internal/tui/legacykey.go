@@ -17,7 +17,7 @@ type keyPress struct {
 	tea.KeyPressMsg
 	pasted bool
 	paste  string
-	exact  core.Chord // the chord as pressed, where a target key or an action binds it and it is not the folded one
+	exact  core.Chord // the chord as pressed, where a target key binds it and it is not the folded one
 }
 
 // pressedKey is a press as it reaches the screens.
@@ -85,12 +85,12 @@ func consoleKey(k tea.KeyPressMsg) tea.KeyPressMsg {
 // as tab, the keypad's enter as a key of its own. Every key of the surface,
 // every target key that core.Chord.Terminal folds and every query editing key
 // was chosen against the folded keys, so each press is folded back before any
-// of them is matched. Only a target key or an action that binds the press as
-// it was made comes first (Model.unfolded).
+// of them is matched. Only a target key that binds the press as it was made
+// comes first (Model.unfolded).
 //
 // The second return is false for a press whose legacy sequence the surface
 // reads as no key at all, such as ctrl+delete: that press does nothing, unless
-// a target key or an action binds it as pressed.
+// a target key binds it as pressed.
 func legacyKey(k tea.KeyPressMsg) (tea.KeyPressMsg, bool) {
 	mod := k.Mod &^ (tea.ModCapsLock | tea.ModNumLock | tea.ModScrollLock)
 	k.Mod = mod

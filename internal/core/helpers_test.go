@@ -106,11 +106,6 @@ func pendingLaunch(p revier.ProjectName, t revier.TargetName) *hosttest.FakeLedg
 	return &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: p, Target: t, At: time.Now()}}}
 }
 
-// attachments is a ledger that holds what was attached to each project.
-func attachments(attached map[revier.ProjectName][]revier.TargetRef) *hosttest.FakeLedger {
-	return &hosttest.FakeLedger{Stored: state.State{Attached: attached}}
-}
-
 // press is one press of a target, as every surface makes it.
 func press(ctx context.Context, c *core.Core, p core.Project, name revier.TargetName) (core.Result, error) {
 	_, res, err := c.ActivateWaiting(ctx, p, name, nil)
@@ -147,25 +142,6 @@ func longBindWait(t *testing.T) {
 	was := core.BindWait
 	core.BindWait = time.Hour
 	t.Cleanup(func() { core.BindWait = was })
-}
-
-// attachedAfterAction is what the project has attached once an action of it
-// launched and one window appeared on wm, the core's window host: a first
-// settle of the windows there before, then one with the new window.
-func attachedAfterAction(t *testing.T, c *core.Core, wm *hosttest.Fake, p core.Project, appear revier.Instance) []revier.TargetRef {
-	t.Helper()
-	now := time.Now()
-	projects := []core.Project{p}
-	c.Ledger = &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: p.Name, At: now}}}
-	for range 2 {
-		r := c.Survey(context.Background(), projects)
-		c.Settle(r, projects, now)
-		if appear.Class != "" {
-			wm.AddInstance(appear)
-			appear = revier.Instance{}
-		}
-	}
-	return c.Ledger.State().Attached[p.Name]
 }
 
 // agentProject is a workspace whose home lists one tab, agent, that holds an
@@ -284,7 +260,7 @@ func agentCore(panels ...revier.Panel) (*core.Core, *hosttest.FakeRuntime) {
 // agentsOf is the agents a survey reports for the one project.
 func agentsOf(t *testing.T, c *core.Core, p core.Project) []revier.AgentView {
 	t.Helper()
-	return survey(t, c, []core.Project{p}, nil).Views[0].Agents
+	return survey(t, c, []core.Project{p}).Views[0].Agents
 }
 
 // openWorkspace is agentProject with its home open on a fresh runtime.
@@ -332,11 +308,8 @@ func reading(projects []core.Project) core.ShutdownOpts {
 	return core.ShutdownOpts{Projects: projects}
 }
 
-func survey(t *testing.T, c *core.Core, projects []core.Project, attached map[revier.ProjectName][]revier.TargetRef) core.Report {
+func survey(t *testing.T, c *core.Core, projects []core.Project) core.Report {
 	t.Helper()
-	if attached != nil {
-		c.Ledger = attachments(attached)
-	}
 	return c.Survey(context.Background(), projects)
 }
 
@@ -377,7 +350,7 @@ func popupArgv(context.Context) []string {
 func restoreOf(t *testing.T, c *core.Core, s session.Session) (core.Restored, *hosttest.FakeLedger, error) {
 	t.Helper()
 	projects := []core.Project{prepared(t, agentProject())}
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	l := &hosttest.FakeLedger{}
 	c.Ledger = l
 	out, back := c.Restore(context.Background(), s, report, projects, core.RestoreOpts{})

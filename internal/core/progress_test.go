@@ -61,7 +61,7 @@ func logsDesktop(t *testing.T, status revier.Status) (*core.Core, *hosttest.Fake
 func TestShutdownReportsEachPhaseAndEachStepInTheOrderItCloses(t *testing.T) {
 	c, _, wm, projects := logsDesktop(t, revier.StatusIdle)
 	c.Self = func(p revier.Panel) bool { return p.ID == "1" }
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	var got progressLog
 	var closedAt []bool
 
@@ -100,7 +100,7 @@ func TestShutdownReportsEachPhaseAndEachStepInTheOrderItCloses(t *testing.T) {
 // recheck that refused it is all it did.
 func TestARefusedShutdownReportsNothingPastTheRecheck(t *testing.T) {
 	c, _, _, projects := logsDesktop(t, revier.StatusWorking)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	var got progressLog
 
 	_, err := c.Shutdown(t.Context(), plan, 0, core.ShutdownOpts{Projects: projects, Progress: got.add})
@@ -127,7 +127,7 @@ func TestRestoreReportsEachStepAndTheReturnHome(t *testing.T) {
 	var got progressLog
 	var failed []string
 
-	_, _ = c.Restore(context.Background(), s, survey(t, c, projects, nil), projects, core.RestoreOpts{Progress: func(p core.Progress) {
+	_, _ = c.Restore(context.Background(), s, survey(t, c, projects), projects, core.RestoreOpts{Progress: func(p core.Progress) {
 		got.add(p)
 		if p.Done && p.Restored.Err != nil {
 			failed = append(failed, p.Label)
@@ -179,7 +179,7 @@ func TestACancelledShutdownFinishesTheStepThatRunsAndListsItOnce(t *testing.T) {
 	c.Self = func(p revier.Panel) bool { return p.ID == "1" }
 	aware := cancelAware{FakeRuntime: rt}
 	c.Runtime, c.View = aware, aware
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	for _, s := range plan {
@@ -239,7 +239,7 @@ func TestACancelledRestoreStopsBeforeTheNextStep(t *testing.T) {
 	rt.OnOpen = func(revier.Realization) { cancel() }
 	var got progressLog
 
-	out, back := c.Restore(ctx, s, survey(t, c, projects, nil), projects, core.RestoreOpts{Progress: got.add})
+	out, back := c.Restore(ctx, s, survey(t, c, projects), projects, core.RestoreOpts{Progress: got.add})
 	if !errors.Is(back, core.ErrHomeCancelled) {
 		t.Errorf("back = %v, want the return home cancelled", back)
 	}
@@ -269,7 +269,7 @@ func TestARestoreCancelledOnItsLastStepCancelsTheReturnHomeAlone(t *testing.T) {
 	defer cancel()
 	rt.OnOpen = func(revier.Realization) { cancel() }
 
-	out, back := c.Restore(ctx, s, survey(t, c, projects, nil), projects, core.RestoreOpts{})
+	out, back := c.Restore(ctx, s, survey(t, c, projects), projects, core.RestoreOpts{})
 	if !errors.Is(back, core.ErrHomeCancelled) {
 		t.Errorf("back = %v, want the return home cancelled", back)
 	}
@@ -311,7 +311,7 @@ func restoreWithHungHome(t *testing.T, ctx context.Context, entered func()) (cor
 	c := &core.Core{Runtime: hangsOnList{FakeRuntime: rt, hang: hang, entered: entered}, View: hangsOnList{FakeRuntime: rt, hang: hang, entered: entered}}
 	projects := []core.Project{prepared(t, agentProject())}
 	s := session.Session{Current: "revier", Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "notes"}}}}}
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	type result struct {
 		out  core.Restored
 		back error
@@ -373,7 +373,7 @@ func TestACancelDuringTheReturnHomeLetsItFinish(t *testing.T) {
 	projects := []core.Project{prepared(t, agentProject())}
 	s := session.Session{Current: "revier", Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "notes"}}}}}
 
-	_, back := c.Restore(ctx, s, survey(t, c, projects, nil), projects, core.RestoreOpts{})
+	_, back := c.Restore(ctx, s, survey(t, c, projects), projects, core.RestoreOpts{})
 	if back != nil {
 		t.Errorf("back = %v, want the return home finished unaware of the cancel", back)
 	}

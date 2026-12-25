@@ -1,6 +1,8 @@
 package record_test
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -219,5 +221,33 @@ func TestAReplayLeavesTheSnapshotItStartsAtAsItWas(t *testing.T) {
 	}
 	if got := hostOf(machineOf(t, record.Replay(lines, start.Add(30*time.Second)), ""), "gnome"); got.Unknown == "" {
 		t.Errorf("gnome = %+v in a second replay before it listed again, want unknown", got)
+	}
+}
+
+// The lines release 0.44 or older wrote for a window attached by hand and for
+// an action still read: the window is no target, and what was done since the
+// last survey is listed under the kind it was written with.
+func TestTheLinesOfAnAttachedWindowAndAnActionStillRead(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(record.Dir(root), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lines := `{"time":"2026-10-16T09:00:00+02:00","kind":"snapshot","by":"saw","seen":{"projects":["demo"],"hosts":["gnome"],"instances":[{"host":"gnome","ref":"9"}],"targets":[{"project":"demo","host":"gnome","ref":"9","attached":true,"window":true}]}}
+{"time":"2026-10-16T09:01:00+02:00","kind":"target opened","by":"saw","project":"demo","host":"gnome","ref":"10","attached":true,"window":true}
+{"time":"2026-10-16T09:02:00+02:00","kind":"attached","by":"did","project":"demo","host":"gnome","ref":"11"}
+{"time":"2026-10-16T09:02:01+02:00","kind":"action","by":"did","project":"demo","action":"sync"}
+`
+	if err := os.WriteFile(filepath.Join(record.Dir(root), "2026-10-16.jsonl"), []byte(lines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	st := record.Replay(read(t, root, at("2026-10-16", "09:03:00")), at("2026-10-16", "09:03:00"))
+
+	here := machineOf(t, st, "")
+	if len(here.Instances) != 1 || len(here.Targets) != 0 {
+		t.Errorf("instances = %+v, targets = %+v; want the window listed and no target", here.Instances, here.Targets)
+	}
+	if got := kinds(st.Since); !slices.Equal(got, []string{"attached", "action"}) {
+		t.Errorf("since = %q, want both lines", got)
 	}
 }

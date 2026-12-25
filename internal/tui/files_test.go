@@ -25,7 +25,7 @@ func runningAlpha(t *testing.T) (*hosttest.FakeRuntime, tui.Model, string) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:alpha", "sh")
 	projects, dir := onDisk(t, []string{"alpha"}, nil, nil)
-	return rt, resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 120, 20), dir
+	return rt, resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 120, 20), dir
 }
 
 // Delete asks first and names the file it will remove; "y" removes the file
@@ -173,17 +173,33 @@ func TestDeleteClosesARunningProjectFirst(t *testing.T) {
 	}
 }
 
+// alphaWithAnEditor is onDisk's alpha with an editor target, any window of the
+// class code.
+func alphaWithAnEditor(t *testing.T) ([]core.Project, string) {
+	t.Helper()
+	_, dir := onDisk(t, []string{"alpha"}, nil, nil)
+	path := filepath.Join(dir, "alpha.toml")
+	body := fileText(t, path) + "\n[[target]]\nname = \"editor\"\n  [target.window]\n  launch = [\"code\"]\n  match = { class = \"^code$\" }\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	projects, err := config.LoadProjects(dir, config.Inherited{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return projects, dir
+}
+
 // A delete closes what runs of the project in the terminal, as del does, and
 // leaves its window open (decisions/0214); then the file goes.
 func TestDeleteClosesTheWorkspaceAndLeavesTheWindow(t *testing.T) {
 	wm := hosttest.New("wm")
-	ref := wm.Add("Pull requests", "chromium")
-	projects, dir := onDisk(t, []string{"alpha"}, nil, nil)
+	wm.Add("Visual Studio Code", "code")
+	projects, dir := alphaWithAnEditor(t)
 	rt := hosttest.NewRuntime("rt")
 	home := rt.Add("session:alpha", "kitty")
 	c := &core.Core{Runtime: rt, View: rt, Window: wm}
-	root := stateWith(t, map[revier.ProjectName][]revier.TargetRef{"alpha": {ref}})
-	m := resize(refreshed(t, c, projects, root, nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, cmd := press(m, "alt+delete")
 	m = run(m, cmd)
@@ -199,14 +215,13 @@ func TestDeleteClosesTheWorkspaceAndLeavesTheWindow(t *testing.T) {
 
 // A delete of a project whose only open thing is a window asks, closes
 // nothing, and removes the file: the window stays open (decisions/0214).
-func TestDeleteLeavesAnAttachedWindowOpenAndRemovesTheFile(t *testing.T) {
+func TestDeleteLeavesAWindowOpenAndRemovesTheFile(t *testing.T) {
 	wm := hosttest.New("wm")
-	ref := wm.Add("Pull requests", "chromium")
-	projects, dir := onDisk(t, []string{"alpha"}, nil, nil)
+	wm.Add("Visual Studio Code", "code")
+	projects, dir := alphaWithAnEditor(t)
 	rt := hosttest.NewRuntime("rt")
 	c := &core.Core{Runtime: rt, Window: wm}
-	root := stateWith(t, map[revier.ProjectName][]revier.TargetRef{"alpha": {ref}})
-	m := resize(refreshed(t, c, projects, root, nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, cmd := press(m, "alt+delete")
 	m = run(m, cmd)
@@ -283,7 +298,7 @@ func TestARaiseDropsACloseAndDeletePlannedBeforeTheHide(t *testing.T) {
 func TestDetailPaneShowsTheGitURL(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	projects, _ := onDisk(t, []string{"alpha"}, nil, map[string]string{"alpha": "git@github.com:hk9890/alpha.git"})
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 140, 30)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 140, 30)
 	if body := pane(m); !strings.Contains(body, "git@github.com:hk9890/alpha.git") {
 		t.Errorf("pane = %q, want the git URL", body)
 	}
@@ -295,7 +310,7 @@ func TestDetailPaneSaysWhatEnterDoesForAMissingDirectory(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	gone := map[string]string{"cloneable": "/nowhere/a", "stuck": "/nowhere/b"}
 	projects, _ := onDisk(t, []string{"cloneable", "stuck"}, gone, map[string]string{"cloneable": "/srv/git/a.git"})
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 140, 30)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 140, 30)
 
 	if body := pane(m); !strings.Contains(body, "Enter: clone and open") {
 		t.Errorf("pane = %q, want the clone offered", body)
@@ -312,7 +327,7 @@ func TestDetailPaneSaysWhyTheLastCloneFailed(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"},
 		map[string]string{"cloneable": "/srv/git/a.git"})
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 140, 30)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 140, 30)
 
 	m, _ = m.Cloned(projects[0], &checkout.CloneError{Project: "cloneable", URL: "/srv/git/a.git", Reason: "fatal: repository '/srv/git/a.git' does not exist"})
 	body := pane(m)
@@ -335,7 +350,7 @@ func TestDetailPaneOffersNoRetryOfARefusedClone(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"},
 		map[string]string{"cloneable": "/srv/git/a.git"})
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 140, 30)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 140, 30)
 
 	m, _ = m.Cloned(projects[0], errors.New(`project "cloneable": /nowhere/a exists and is not a directory`))
 	body := pane(m)
@@ -353,7 +368,7 @@ func TestDetailPaneSaysAPageLinkCannotBeCloned(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	projects, _ := onDisk(t, []string{"paged"}, map[string]string{"paged": "/nowhere/a"},
 		map[string]string{"paged": "https://github.com/o/r/tree/main/paged"})
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 160, 30)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 160, 30)
 
 	body := pane(m)
 	if !strings.Contains(body, "not a clone URL") || !strings.Contains(body, "https://github.com/o/r\n") {
@@ -373,7 +388,7 @@ func TestEnterOnAMissingDirectoryClonesBeforeLaunching(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"},
 		map[string]string{"cloneable": "/srv/git/a.git"})
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 160, 20)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 160, 20)
 
 	m, cmd := press(m, "enter")
 	if cmd == nil {
@@ -400,7 +415,7 @@ func TestDelOnTheCloningRowCancelsTheClone(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"},
 		map[string]string{"cloneable": "/srv/git/a.git"})
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 160, 20)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 160, 20)
 
 	m, clone := press(m, "enter")
 	if foot := footer(m); !strings.Contains(foot, "cloning cloneable… del cancel clone") {
@@ -428,7 +443,7 @@ func TestDelOnTheCloningRowCancelsTheClone(t *testing.T) {
 func TestEnterOnAMissingDirectoryWithoutGitURLOpensNothing(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	projects, _ := onDisk(t, []string{"stuck"}, map[string]string{"stuck": "/nowhere/b"}, nil)
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 160, 20)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 160, 20)
 
 	m, cmd := press(m, "enter")
 	if cmd != nil {
@@ -472,13 +487,6 @@ func TestCtrlCQuitsAtADeleteQuestion(t *testing.T) {
 			m, _ = press(onTargetRow(m, 1), "alt+d")
 			return m
 		},
-		"an action": func(t *testing.T) tui.Model {
-			configRoot(t, syncConfig)
-			_, _, c, projects := world(t, 1)
-			m := resize(refreshed(t, c, projects, stateWith(t, nil), []config.Action{syncAction}), 120, 30)
-			m, _ = press(onActionRow(m, 0), "alt+d")
-			return m
-		},
 		"a project's target": func(t *testing.T) tui.Model {
 			m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
 			m, _ = press(m, "alt+e")
@@ -509,7 +517,7 @@ func TestASecondEnterDuringTheCloneOpensNothing(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a")
 	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": path},
 		map[string]string{"cloneable": "/srv/git/a.git"})
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 160, 20)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 160, 20)
 
 	m, cmd := press(m, "enter")
 	if cmd == nil {
@@ -540,7 +548,7 @@ func TestACloneThatEndsDuringAShutdownOpensNothing(t *testing.T) {
 	for i := range projects {
 		projects[i].Path = t.TempDir()
 	}
-	m := fullShutdownPlanned(t, c, projects, stateWith(t, nil))
+	m := fullShutdownPlanned(t, c, projects, emptyState(t))
 	m, walk := press(m, "enter")
 	opened := len(rt.Opened)
 
@@ -559,7 +567,7 @@ func TestACloneThatEndsDuringAShutdownOpensNothing(t *testing.T) {
 // footer says why.
 func TestACloneOfAProjectThatWentOpensNothing(t *testing.T) {
 	rt, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 160, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 160, 20)
 	gone := core.Project{Project: revier.Project{Name: "gone", Path: t.TempDir(), Targets: projects[0].Targets}}
 
 	m, cmd := m.Cloned(gone, nil)
@@ -579,7 +587,7 @@ func TestAScreenOverARunningCloneKeepsItsKeys(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"},
 		map[string]string{"cloneable": "/srv/git/a.git"})
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 160, 20)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 160, 20)
 
 	m, _ = press(m, "enter")
 	m, _ = press(m, "alt+c")
@@ -600,7 +608,7 @@ func TestACloneThatEndsDuringACloseIsSaidAfterIt(t *testing.T) {
 	for i := range projects {
 		projects[i].Path = t.TempDir()
 	}
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m, cmd := press(m, "delete")
 	m = run(m, cmd)
 	m, _ = press(m, "up")

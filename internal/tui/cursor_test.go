@@ -5,12 +5,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
-	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -25,7 +22,7 @@ func openWorld(t *testing.T, n int, open ...string) (*hosttest.FakeRuntime, tui.
 	for _, name := range open {
 		refs[name] = rt.Add("session:"+name, "kitty")
 	}
-	return rt, resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30), refs
+	return rt, resize(refreshed(t, c, projects, emptyState(t)), 150, 30), refs
 }
 
 // A project that closes goes down among the stopped rows, and the cursor
@@ -97,23 +94,6 @@ func TestAHostThatCannotListDoesNotTakeTheCursorOffItsProject(t *testing.T) {
 	wantSelected(t, m, "project-01", "it is open, as it was")
 }
 
-// A row no survey has answered for drew nothing as open: an attachment in
-// state whose window is gone makes the first survey no close, and the cursor
-// stays on the project the user moved it to.
-func TestTheFirstSurveyDroppingAStaleAttachmentIsNoClose(t *testing.T) {
-	_, wm, c, projects := world(t, 4)
-	ref := wm.Add("Pull requests", "chrome")
-	wm.Remove(ref)
-	root := stateWith(t, map[revier.ProjectName][]revier.TargetRef{"project-01": {ref}})
-	m := resize(tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, theme.Default(), ""), 150, 30)
-
-	m, _ = press(m, "down")
-	wantSelected(t, m, "project-01", "the second row in file order")
-
-	m = survey(m)
-	wantSelected(t, m, "project-01", "the user moved the cursor to it before the survey")
-}
-
 // A stopped project was never closed under the cursor, so the cursor follows
 // it when a project opening above moves its row.
 func TestTheCursorFollowsAStoppedProjectWhenRowsMove(t *testing.T) {
@@ -172,7 +152,7 @@ func TestARowASurveyMovedOutOfViewKeepsTheRowsAboveIt(t *testing.T) {
 	for i := range 10 {
 		open(fmt.Sprintf("project-%02d", i))
 	}
-	m := resize(refreshed(t, c, core.Prepare(raw), stateWith(t, nil), nil), 160, 30)
+	m := resize(refreshed(t, c, core.Prepare(raw), emptyState(t)), 160, 30)
 	m, _ = press(m, "end")
 	wantSelected(t, m, "project-39", "the last row")
 

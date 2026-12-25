@@ -520,7 +520,7 @@ func savedListedTabs(t *testing.T, dir string) (session.Session, core.SessionGap
 		inTab(revier.Panel{ID: "5", Kind: revier.PanelShell, Title: "zsh"}, "t3", nil),
 	)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
-	return c.Session(context.Background(), survey(t, c, []core.Project{prepared(t, listedTabsProject("agent"))}, nil))
+	return c.Session(context.Background(), survey(t, c, []core.Project{prepared(t, listedTabsProject("agent"))}))
 }
 
 // restoredInto restores s over a project on a fresh runtime, and checks that
@@ -530,7 +530,7 @@ func restoredInto(t *testing.T, project revier.Project, s session.Session) (*hos
 	rt := hosttest.NewRuntime("hc")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}, Ledger: &hosttest.FakeLedger{}}
 	projects := []core.Project{prepared(t, project)}
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	preview := c.RestorePreview(s, report, projects)
 	out, back := c.Restore(context.Background(), s, report, projects, core.RestoreOpts{})
 	if back != nil {
@@ -663,7 +663,7 @@ func TestShutdownAgentsKeepsTheShellOfTheTabWithTheHomeMark(t *testing.T) {
 	}
 	panels, _ := markedPanels(t, rt, "agent")
 
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAgents)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAgents)
 	if len(plan) != 1 || !slices.Equal(plan[0].Panels, panels[:1]) {
 		t.Fatalf("plan = %+v, want the agent panel %s alone", plan, panels[0])
 	}
@@ -750,7 +750,7 @@ func savedWith(t *testing.T, project revier.Project, panels ...revier.Panel) (se
 	rt := hosttest.NewRuntime("hc")
 	rt.Add("session:revier", "kitty", panels...)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
-	s, gaps := c.Session(context.Background(), survey(t, c, []core.Project{prepared(t, project)}, nil))
+	s, gaps := c.Session(context.Background(), survey(t, c, []core.Project{prepared(t, project)}))
 	if len(s.Projects) != 1 {
 		t.Fatalf("session = %+v, want one project", s.Projects)
 	}

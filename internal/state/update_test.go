@@ -19,7 +19,7 @@ func TestUpdateLosesNoConcurrentChange(t *testing.T) {
 	for i := range writers {
 		wg.Go(func() {
 			_, err := state.Update(root, func(s *state.State) bool {
-				s.Attach("demo", revier.TargetRef{Host: "wm", ID: strconv.Itoa(i)})
+				s.Bind("demo", revier.TargetName(strconv.Itoa(i)), revier.TargetRef{Host: "wm", ID: strconv.Itoa(i)})
 				return true
 			})
 			if err != nil {
@@ -33,8 +33,8 @@ func TestUpdateLosesNoConcurrentChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(got.Attached["demo"]); n != writers {
-		t.Errorf("attached %d, want %d: a concurrent update was overwritten", n, writers)
+	if n := len(got.Bound["demo"]); n != writers {
+		t.Errorf("bound %d, want %d: a concurrent update was overwritten", n, writers)
 	}
 }
 
@@ -57,11 +57,10 @@ func TestUpdateSavesOnlyAChange(t *testing.T) {
 }
 
 // The one rule for a launch still pending: of this project's target, and not
-// older than its window - the bind window for a target, the claim window for
-// an action.
+// older than the bind window.
 func TestPendingIsTheTargetsLaunchInsideItsWindow(t *testing.T) {
 	now := time.Now()
-	target := &state.State{Launch: &state.Launch{Project: "demo", Target: "editor", At: now.Add(-state.ClaimWindow - time.Second)}}
+	target := &state.State{Launch: &state.Launch{Project: "demo", Target: "editor", At: now.Add(-time.Second)}}
 	if !target.Pending("demo", "editor", now) {
 		t.Error("a target's launch inside the bind window is pending")
 	}
@@ -70,10 +69,6 @@ func TestPendingIsTheTargetsLaunchInsideItsWindow(t *testing.T) {
 	}
 	if target.Pending("demo", "editor", now.Add(state.BindWindow)) {
 		t.Error("a target's launch older than the bind window has expired")
-	}
-	action := &state.Launch{Project: "demo", At: now.Add(-state.ClaimWindow)}
-	if !action.Pending(now) || action.Pending(now.Add(time.Second)) {
-		t.Error("an action's launch is pending for the claim window, and no longer")
 	}
 	if !(&state.Launch{Project: "demo", Target: "editor", At: now.Add(time.Minute)}).Pending(now) {
 		t.Error("a launch stamped after now is not over: a press must not launch it again")
@@ -114,18 +109,13 @@ func TestLandedConsumesOnlyItsOwnLaunch(t *testing.T) {
 	}
 }
 
-// A claim binds a target's launch and attaches an action's.
-func TestClaimBindsATargetAndAttachesAnAction(t *testing.T) {
+// A claim binds the target of the launch on record, and ends that launch.
+func TestClaimBindsTheTargetOfTheLaunch(t *testing.T) {
 	ref := revier.TargetRef{Host: "wm", ID: "7"}
 	s := &state.State{}
 	s.Launched("demo", "editor", "", time.Now())
-	s.Claim("editor", ref)
+	s.Claim(ref)
 	if s.Launch != nil || s.Bound["demo"]["editor"] != ref {
 		t.Errorf("state = %+v, want the editor bound and the launch consumed", s)
-	}
-	s.Launched("demo", "", "", time.Now())
-	s.Claim("", ref)
-	if s.Launch != nil || len(s.Attached["demo"]) != 1 {
-		t.Errorf("state = %+v, want the window attached and the launch consumed", s)
 	}
 }

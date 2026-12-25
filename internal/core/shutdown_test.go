@@ -77,7 +77,7 @@ func (f failingClose) Close(ctx context.Context, ref revier.TargetRef) error {
 // application's, and stays open (decisions/0214).
 func TestShutdownAllClosesEveryOpenRuntimeTarget(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 
 	if got, want := stepNames(plan), []string{"home", "notes"}; !slices.Equal(got, want) {
 		t.Fatalf("plan = %v, want %v", got, want)
@@ -93,7 +93,7 @@ func TestShutdownAllClosesEveryOpenRuntimeTarget(t *testing.T) {
 	if len(rt.Closed) != 2 || len(wm.Closed) != 0 {
 		t.Errorf("runtime closed %v, window host closed %v; want two and none", rt.Closed, wm.Closed)
 	}
-	if left := survey(t, c, projects, nil).Instances; len(left) != 1 || left[0].Ref.Host != "wm" {
+	if left := survey(t, c, projects).Instances; len(left) != 1 || left[0].Ref.Host != "wm" {
 		t.Errorf("instances after = %+v, want the editor's window alone", left)
 	}
 }
@@ -102,7 +102,7 @@ func TestShutdownAllClosesEveryOpenRuntimeTarget(t *testing.T) {
 // stays with its shell.
 func TestShutdownAgentsClosesOnlyTheAgentPanels(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAgents)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAgents)
 
 	if got := stepNames(plan); !slices.Equal(got, []string{"#2"}) || plan[0].Action != core.ClosePanel {
 		t.Fatalf("plan = %+v, want the agent panel alone", plan)
@@ -117,7 +117,7 @@ func TestShutdownAgentsClosesOnlyTheAgentPanels(t *testing.T) {
 // the agent stays, so no conversation ends.
 func TestShutdownTargetsLeavesWhatHoldsAnAgent(t *testing.T) {
 	c, _, _, projects := openDesktop(t, revier.StatusIdle)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownTargets)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownTargets)
 
 	if got, want := stepNames(plan), []string{"notes"}; !slices.Equal(got, want) {
 		t.Errorf("plan = %v, want %v", got, want)
@@ -129,7 +129,7 @@ func TestShutdownTargetsLeavesWhatHoldsAnAgent(t *testing.T) {
 func TestShutdownPlanMarksABusyAgent(t *testing.T) {
 	for _, status := range []revier.Status{revier.StatusWorking, revier.StatusBlocked} {
 		c, _, _, projects := openDesktop(t, status)
-		plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+		plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 		if busy := core.Busy(plan); len(busy) != 1 || busy[0].Target != "home" {
 			t.Errorf("status %v: busy = %v, want home", status, stepNames(busy))
 		}
@@ -141,7 +141,7 @@ func TestShutdownOfOneProjectLeavesTheOthers(t *testing.T) {
 	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
 	projects = withOther(t, rt, projects)
 
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "other", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "other", core.ShutdownAll)
 	if len(plan) != 1 || plan[0].Project != "other" {
 		t.Errorf("plan = %+v, want other's home alone", plan)
 	}
@@ -155,7 +155,7 @@ func TestShutdownOfOneProjectKeepsWhatAnotherHolds(t *testing.T) {
 	other.Name = "other"
 	other.Targets = other.Targets[:1]
 	projects = append(projects, prepared(t, other))
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 
 	if got, want := stepNames(c.ShutdownPlan(report, "revier", core.ShutdownAll)), []string{"notes"}; !slices.Equal(got, want) {
 		t.Errorf("revier alone = %v, want %v, the shared workspace kept", got, want)
@@ -176,7 +176,7 @@ func TestShutdownOfOneProjectKeepsWhatAnotherHolds(t *testing.T) {
 	third := agentProject()
 	third.Name = "third"
 	third.Targets = third.Targets[:1]
-	report = survey(t, c, append(projects, prepared(t, third)), nil)
+	report = survey(t, c, append(projects, prepared(t, third)))
 	if got := c.SharedWith(report, "revier"); !slices.Equal(got, []revier.ProjectName{"other", "third"}) {
 		t.Errorf("SharedWith(revier) = %v, want other and third, which both hold the workspace", got)
 	}
@@ -190,7 +190,7 @@ func TestAProjectsCloseNamesNoHolderOfASharedWindow(t *testing.T) {
 	other := agentProject()
 	other.Name = "other"
 	other.Targets = other.Targets[2:3]
-	report := survey(t, c, append(projects, prepared(t, other)), nil)
+	report := survey(t, c, append(projects, prepared(t, other)))
 
 	if got := c.SharedWith(report, "revier"); len(got) != 0 {
 		t.Errorf("SharedWith(revier) = %v, want nothing: the editor both match is a window", got)
@@ -200,28 +200,11 @@ func TestAProjectsCloseNamesNoHolderOfASharedWindow(t *testing.T) {
 	}
 }
 
-// An instance of the runtime attached to the project by hand closes with it;
-// an attached window is its application's and stays (decisions/0214).
-func TestShutdownClosesAnAttachedTerminalAndLeavesAnAttachedWindow(t *testing.T) {
-	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
-	terminal := rt.Add("htop", "kitty", revier.Panel{ID: "9", Kind: revier.PanelTool, Title: "htop"})
-	stray := wm.Add("Meld", "meld")
-	attached := map[revier.ProjectName][]revier.TargetRef{"revier": {terminal, stray}}
-
-	plan := c.ShutdownPlan(survey(t, c, projects, attached), "", core.ShutdownTargets)
-	if !slices.ContainsFunc(plan, func(s core.CloseStep) bool { return s.Ref == terminal && s.Target == "" }) {
-		t.Errorf("plan = %+v, want the attached terminal in it", plan)
-	}
-	if slices.ContainsFunc(plan, func(s core.CloseStep) bool { return s.Ref == stray }) {
-		t.Errorf("plan = %+v, want the attached window left out", plan)
-	}
-}
-
 // A program may keep its terminal open. The shutdown waits for it, and then
 // names it as still open.
 func TestShutdownNamesAnInstanceThatStayed(t *testing.T) {
 	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	rt.Refuses = map[string]bool{report.Views[0].Targets[1].Ref.ID: true}
 
 	out, _ := c.Shutdown(t.Context(), c.ShutdownPlan(report, "", core.ShutdownAll), 2*core.ClosePoll, reading(projects))
@@ -235,7 +218,7 @@ func TestShutdownNamesAnInstanceThatStayed(t *testing.T) {
 // within it is closed.
 func TestShutdownCountsAnInstanceThatGoesDuringTheWaitAsClosed(t *testing.T) {
 	c, rt, editor, projects := runtimeEditor(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	rt.Refuses = map[string]bool{editor.ID: true}
 	rt.OnClose = func(ref revier.TargetRef) {
 		time.AfterFunc(3*core.ClosePoll, func() { rt.Remove(ref) })
@@ -255,7 +238,7 @@ func TestShutdownCountsAnInstanceThatGoesDuringTheWaitAsClosed(t *testing.T) {
 // seconds lists a handful of times, not once each ClosePoll.
 func TestTheWaitListsLessOftenAsItGoesOn(t *testing.T) {
 	c, rt, editor, projects := runtimeEditor(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	rt.Refuses = map[string]bool{editor.ID: true}
 	var before int
 	rt.OnClose = func(ref revier.TargetRef) {
@@ -281,7 +264,7 @@ func TestTheWaitListsLessOftenAsItGoesOn(t *testing.T) {
 // and each instance no listing showed gone is reported still open.
 func TestShutdownEndsTheWaitWhenTheCallerCancels(t *testing.T) {
 	c, rt, editor, projects := runtimeEditor(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	hang := &atomic.Bool{}
 	c.Runtime = hangingRuntime{FakeRuntime: rt, hang: hang}
 	c.View = hangingRuntime{FakeRuntime: rt, hang: hang}
@@ -334,7 +317,7 @@ func TestAListingTheWaitCutsShortLeavesTheStepOpen(t *testing.T) {
 	t.Cleanup(func() { core.CloseListBudget = was })
 	core.CloseListBudget = 2 * core.ClosePoll
 	c, rt, editor, projects := runtimeEditor(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	hang := &atomic.Bool{}
 	c.Runtime = hangingRuntime{FakeRuntime: rt, hang: hang}
 	c.View = hangingRuntime{FakeRuntime: rt, hang: hang}
@@ -357,7 +340,7 @@ func TestAListingTheWaitCutsShortLeavesTheStepOpen(t *testing.T) {
 func TestShutdownGoesOnPastAFailedClose(t *testing.T) {
 	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
 	c.Runtime = failingClose{rt, map[string]bool{"1": true, "2": true}, errors.New("socket gone")}
-	out, _ := c.Shutdown(context.Background(), c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll), 0, reading(projects))
+	out, _ := c.Shutdown(context.Background(), c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll), 0, reading(projects))
 	if closed, _, failed := out.Counts(); failed != 2 || closed != 1 {
 		t.Errorf("counts = %d closed, %d failed; want the editor closed past two failures", closed, failed)
 	}
@@ -370,7 +353,7 @@ func TestAShutdownRecordsEachClose(t *testing.T) {
 	l := &hosttest.FakeLedger{}
 	c.Ledger = l
 	c.Runtime = failingClose{rt, map[string]bool{"1": true, "2": true}, errors.New("socket gone")}
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	if _, err := c.Shutdown(context.Background(), plan, 0, reading(projects)); err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +370,7 @@ func TestAShutdownRecordsEachClose(t *testing.T) {
 	busy, _, _, projects := openDesktop(t, revier.StatusWorking)
 	refused := &hosttest.FakeLedger{}
 	busy.Ledger = refused
-	plan = busy.ShutdownPlan(survey(t, busy, projects, nil), "", core.ShutdownAll)
+	plan = busy.ShutdownPlan(survey(t, busy, projects), "", core.ShutdownAll)
 	if _, err := busy.Shutdown(context.Background(), plan, 0, reading(projects)); err == nil {
 		t.Fatal("a shutdown over a busy agent went ahead")
 	}
@@ -400,7 +383,7 @@ func TestAShutdownRecordsEachClose(t *testing.T) {
 // Close, says whether it went.
 func TestShutdownCountsAFailedCloseOfWhatIsGoneAsClosed(t *testing.T) {
 	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	plan := c.ShutdownPlan(report, "", core.ShutdownAll)
 	rt.Remove(plan[1].Ref)
 	c.Runtime = failingClose{rt, map[string]bool{plan[0].Ref.ID: true, plan[1].Ref.ID: true}, errors.New("no such window")}
@@ -423,7 +406,7 @@ func TestShutdownClosesATabWithItsWorkspaceOrAlone(t *testing.T) {
 	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "claude"}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
 	projects := []core.Project{prepared(t, tabProject())}
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 
 	if got := stepNames(c.ShutdownPlan(report, "", core.ShutdownAll)); !slices.Equal(got, []string{"home"}) {
 		t.Errorf("all = %v, want the workspace once", got)
@@ -436,7 +419,7 @@ func TestShutdownClosesATabWithItsWorkspaceOrAlone(t *testing.T) {
 // del on a target closes that target alone, with the agent it holds.
 func TestClosePlanClosesOneTarget(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 
 	plan := c.ClosePlan(report, "revier", core.CloseRow{Target: "home"})
 	if got := stepNames(plan); !slices.Equal(got, []string{"home"}) || len(plan[0].Agents) != 1 {
@@ -458,7 +441,7 @@ func TestClosePlanClosesATabAlone(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt}
 	projects := []core.Project{prepared(t, tabProject())}
 
-	plan := c.ClosePlan(survey(t, c, projects, nil), "revier", core.CloseRow{Target: "tickets"})
+	plan := c.ClosePlan(survey(t, c, projects), "revier", core.CloseRow{Target: "tickets"})
 	if got := stepNames(plan); !slices.Equal(got, []string{"tickets#2"}) || plan[0].Action != core.ClosePanel {
 		t.Errorf("plan = %+v, want the tab's panel", plan)
 	}
@@ -484,7 +467,7 @@ func groupTab(t *testing.T, status revier.Status) (*core.Core, *hosttest.FakeRun
 // shutdown of the targets alone leaves the tab.
 func TestATabStepHoldsTheAgentsOfEveryPanelInTheTab(t *testing.T) {
 	c, _, projects := groupTab(t, revier.StatusWorking)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 
 	plan := c.ClosePlan(report, "revier", core.CloseRow{Target: "tickets"})
 	if len(plan) != 1 || plan[0].Action != core.ClosePanel || len(plan[0].Agents) != 1 || plan[0].Agents[0].Panel != "3" || !plan[0].Busy() {
@@ -502,7 +485,7 @@ func TestATabStepHoldsTheAgentsOfEveryPanelInTheTab(t *testing.T) {
 // workspace's own panel stays, and the step is closed.
 func TestShutdownClosesTheWholeTab(t *testing.T) {
 	c, rt, projects := groupTab(t, revier.StatusIdle)
-	plan := c.ClosePlan(survey(t, c, projects, nil), "revier", core.CloseRow{Target: "tickets"})
+	plan := c.ClosePlan(survey(t, c, projects), "revier", core.CloseRow{Target: "tickets"})
 
 	out, _ := c.Shutdown(context.Background(), plan, 0, reading(projects))
 	if closed, open, failed := out.Counts(); closed != 1 || open != 0 || failed != 0 {
@@ -511,7 +494,7 @@ func TestShutdownClosesTheWholeTab(t *testing.T) {
 	if !slices.Equal(rt.ClosedPanels, []revier.PanelID{"2", "3"}) {
 		t.Errorf("panels closed = %v, want both panels of the tab", rt.ClosedPanels)
 	}
-	left := survey(t, c, projects, nil).Instances
+	left := survey(t, c, projects).Instances
 	if len(left) != 1 || len(left[0].Panels) != 1 || left[0].Panels[0].ID != "1" {
 		t.Errorf("instances after = %+v, want the workspace with its own panel", left)
 	}
@@ -537,7 +520,7 @@ func TestATabIsClosedOnlyWhenNoPanelOfItIsListed(t *testing.T) {
 	c, rt, projects := groupTab(t, revier.StatusIdle)
 	c.Runtime = keepsPanel{rt, "3"}
 	c.View = keepsPanel{rt, "3"}
-	plan := c.ClosePlan(survey(t, c, projects, nil), "revier", core.CloseRow{Target: "tickets"})
+	plan := c.ClosePlan(survey(t, c, projects), "revier", core.CloseRow{Target: "tickets"})
 
 	out, _ := c.Shutdown(context.Background(), plan, 0, reading(projects))
 	if !slices.Equal(rt.ClosedPanels, []revier.PanelID{"2"}) {
@@ -553,7 +536,7 @@ func TestATabIsClosedOnlyWhenNoPanelOfItIsListed(t *testing.T) {
 // closed by.
 func TestClosePlanClosesAnAddedAgentWithItsTab(t *testing.T) {
 	c, rt, projects := addedTab(t)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	a := agentOn(t, report, "3")
 
 	plan := c.ClosePlan(report, "revier", core.CloseRow{Agent: a.Ref, Panel: a.Panel})
@@ -564,7 +547,7 @@ func TestClosePlanClosesAnAddedAgentWithItsTab(t *testing.T) {
 	if !slices.Equal(rt.ClosedPanels, []revier.PanelID{"3", "4"}) {
 		t.Errorf("panels closed = %v, want the agent and the shell beside it", rt.ClosedPanels)
 	}
-	left := survey(t, c, projects, nil).Instances
+	left := survey(t, c, projects).Instances
 	if len(left) != 1 || len(left[0].Panels) != 2 {
 		t.Errorf("instances after = %+v, want the workspace tab with its shell and agent", left)
 	}
@@ -575,7 +558,7 @@ func TestClosePlanClosesAnAddedAgentWithItsTab(t *testing.T) {
 // declares beside it.
 func TestShutdownAgentsClosesAnAddedTabAndKeepsTheDeclaredShell(t *testing.T) {
 	c, rt, projects := addedTab(t)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAgents)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAgents)
 
 	if got := stepNames(plan); !slices.Equal(got, []string{"#2", "#3"}) {
 		t.Fatalf("plan = %v, want a step for each agent", got)
@@ -584,7 +567,7 @@ func TestShutdownAgentsClosesAnAddedTabAndKeepsTheDeclaredShell(t *testing.T) {
 		t.Fatalf("panels = %v and %v, want the declared agent alone and the added tab whole", plan[0].Panels, plan[1].Panels)
 	}
 	_, _ = c.Shutdown(context.Background(), plan, 0, reading(projects))
-	left := survey(t, c, projects, nil).Instances
+	left := survey(t, c, projects).Instances
 	if len(left) != 1 || len(left[0].Panels) != 1 || left[0].Panels[0].ID != "1" {
 		t.Errorf("instances after = %+v, want the workspace shell alone", left)
 	}
@@ -596,7 +579,7 @@ func TestShutdownAgentsClosesAnAddedTabAndKeepsTheDeclaredShell(t *testing.T) {
 // An agent closes its panel; the workspace and its shell stay.
 func TestClosePlanClosesOneAgent(t *testing.T) {
 	c, _, _, projects := openDesktop(t, revier.StatusWorking)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	a := report.Views[0].Agents[0]
 
 	plan := c.ClosePlan(report, "revier", core.CloseRow{Agent: a.Ref, Panel: a.Panel})
@@ -605,28 +588,12 @@ func TestClosePlanClosesOneAgent(t *testing.T) {
 	}
 }
 
-// A row names what it closes, so the row of an attached terminal and the row
-// of an attached window each close it (decisions/0214).
-func TestClosePlanClosesAnAttachedTerminalAndAnAttachedWindow(t *testing.T) {
-	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
-	terminal := rt.Add("htop", "kitty", revier.Panel{ID: "9", Kind: revier.PanelTool, Title: "htop"})
-	stray := wm.Add("Meld", "meld")
-	report := survey(t, c, projects, map[revier.ProjectName][]revier.TargetRef{"revier": {terminal, stray}})
-
-	for _, ref := range []revier.TargetRef{terminal, stray} {
-		plan := c.ClosePlan(report, "revier", core.CloseRow{Attached: ref})
-		if len(plan) != 1 || plan[0].Ref != ref || plan[0].Action != core.CloseInstance {
-			t.Errorf("plan of %s = %+v, want the attached instance", ref.Title, plan)
-		}
-	}
-}
-
 // del on a window target's row closes its window: the row names it
 // (decisions/0214). A shutdown of the project leaves it, and WindowsLeft
 // counts it.
 func TestTheRowOfAWindowTargetClosesItAndTheProjectsCloseLeavesIt(t *testing.T) {
 	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	editor := report.Windows[0].Ref
 
 	plan := c.ClosePlan(report, "revier", core.CloseRow{Target: "editor"})
@@ -653,7 +620,7 @@ func TestClosePlanOfWhatIsNotOpenIsEmpty(t *testing.T) {
 	projects := []core.Project{prepared(t, agentProject())}
 	empty := hosttest.NewRuntime("rt")
 	c.Runtime, c.View = empty, empty
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 
 	for _, row := range []core.CloseRow{{Target: "home"}, {Target: "nothing"}, {Agent: revier.TargetRef{Host: "rt", ID: "1"}, Panel: "2"}} {
 		if plan := c.ClosePlan(report, "revier", row); len(plan) != 0 {
@@ -666,7 +633,7 @@ func TestClosePlanOfWhatIsNotOpenIsEmpty(t *testing.T) {
 // everything else is closed.
 func TestCloseLastPutsTheCallersOwnTerminalAtTheEnd(t *testing.T) {
 	c, _, _, projects := runtimeEditor(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	plan := c.ShutdownPlan(report, "", core.ShutdownAll)
 
 	self := func(p revier.Panel) bool { return p.ID == "1" }
@@ -680,7 +647,7 @@ func TestCloseLastPutsTheCallersOwnTerminalAtTheEnd(t *testing.T) {
 func TestShutdownClosesTheCallersOwnPanelOfATabLast(t *testing.T) {
 	c, rt, projects := groupTab(t, revier.StatusIdle)
 	c.Self = func(p revier.Panel) bool { return p.ID == "2" }
-	plan := c.ClosePlan(survey(t, c, projects, nil), "revier", core.CloseRow{Target: "tickets"})
+	plan := c.ClosePlan(survey(t, c, projects), "revier", core.CloseRow{Target: "tickets"})
 
 	if _, err := c.Shutdown(context.Background(), plan, 0, reading(projects)); err != nil {
 		t.Fatalf("shutdown: %v", err)
@@ -695,7 +662,7 @@ func TestShutdownClosesTheCallersOwnPanelOfATabLast(t *testing.T) {
 // close.
 func TestShutdownRefusesABusyAgentBesideTheMarkedPanelOfATab(t *testing.T) {
 	c, _, projects := groupTab(t, revier.StatusIdle)
-	plan := c.ClosePlan(survey(t, c, projects, nil), "revier", core.CloseRow{Target: "tickets"})
+	plan := c.ClosePlan(survey(t, c, projects), "revier", core.CloseRow{Target: "tickets"})
 	if len(plan) != 1 {
 		t.Fatalf("plan = %+v, want one tab step", plan)
 	}
@@ -718,7 +685,7 @@ func TestShutdownLeavesOpenAStepTheRecheckCannotRead(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
 	l := &hosttest.FakeLedger{}
 	c.Ledger = l
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 
 	out, err := c.Shutdown(context.Background(), plan, 0, core.ShutdownOpts{})
 	if err != nil {
@@ -743,7 +710,7 @@ func TestShutdownLeavesOpenAStepTheRecheckCannotRead(t *testing.T) {
 func TestShutdownClosesTheProjectsTheRecheckCouldRead(t *testing.T) {
 	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
 	projects = withOther(t, rt, projects)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 
 	// Only "other" is surveyed again, so every step of "revier" is unread.
 	out, err := c.Shutdown(context.Background(), plan, 0, core.ShutdownOpts{Projects: projects[1:]})
@@ -765,7 +732,7 @@ func TestShutdownClosesTheProjectsTheRecheckCouldRead(t *testing.T) {
 func TestAForcedCloseReadsAStepARefusalCouldNotRead(t *testing.T) {
 	c, rt, _, projects := openDesktop(t, revier.StatusWorking)
 	projects = withOther(t, rt, projects)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 
 	_, err := c.Shutdown(context.Background(), plan, 0, reading(projects[:1]))
 	var refused *core.BusyRefusal
@@ -806,7 +773,7 @@ func TestShutdownOrdersItsOwnStepLastFromTheRecheck(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _, _, projects := runtimeEditor(t, tc.status)
 			c.Self = self
-			plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+			plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 			if got, want := stepNames(plan), []string{"home", "notes", "editor"}; !slices.Equal(got, want) {
 				t.Fatalf("plan = %v, want %v", got, want)
 			}
@@ -849,7 +816,7 @@ func (h ctxCloser) Close(ctx context.Context, ref revier.TargetRef) error {
 func TestShutdownClosesOnItsOwnBudgetAfterASlowSave(t *testing.T) {
 	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
 	c.Runtime = ctxCloser{rt}
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 
@@ -870,7 +837,7 @@ func TestShutdownClosesOnItsOwnBudgetAfterASlowSave(t *testing.T) {
 // failed the save and closed nothing.
 func TestShutdownSavesOnItsOwnBudgetAfterASlowRecheck(t *testing.T) {
 	c, _, _, projects := runtimeEditor(t, revier.StatusIdle)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	time.Sleep(30 * time.Millisecond) // the caller's bound passes before the save
@@ -895,7 +862,7 @@ func TestShutdownSavesOnItsOwnBudgetAfterASlowRecheck(t *testing.T) {
 // closed with no session to restore loses what was open.
 func TestShutdownClosesNothingWhenTheSaveFails(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	full := errors.New("disk full")
 
 	_, err := c.Shutdown(context.Background(), plan, 0, core.ShutdownOpts{Projects: projects, Before: func(context.Context, core.Report) error {
@@ -914,7 +881,7 @@ func TestShutdownClosesNothingWhenTheSaveFails(t *testing.T) {
 // step rather than asking each host to close on a context already done.
 func TestShutdownStopsClosingWhenTheCallerCancels(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -937,7 +904,7 @@ func TestShutdownStopsClosingWhenTheCallerCancels(t *testing.T) {
 // open while the result called it closed.
 func TestTheRecheckReadsTheTabAgainAndRefusesAnAgentAddedToIt(t *testing.T) {
 	c, rt, projects := groupTab(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	plan := c.ClosePlan(report, "revier", core.CloseRow{Target: "tickets"})
 	if len(plan) != 1 || !slices.Equal(plan[0].Panels, []revier.PanelID{"2", "3"}) {
 		t.Fatalf("plan = %+v, want the tab as it was listed", plan)
@@ -968,7 +935,7 @@ func TestTheRecheckReadsTheTabAgainAndRefusesAnAgentAddedToIt(t *testing.T) {
 // force says not to refuse a busy agent and nothing else.
 func TestAForcedCloseClosesTheTabTheRecheckReadAgain(t *testing.T) {
 	c, rt, projects := groupTab(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	plan := c.ClosePlan(report, "revier", core.CloseRow{Target: "tickets"})
 	rt.AddPanel(report.Instances[0].Ref, revier.Panel{ID: "4", Kind: revier.PanelTool, Title: "less", Tab: "t2"})
 
@@ -985,7 +952,7 @@ func TestAForcedCloseClosesTheTabTheRecheckReadAgain(t *testing.T) {
 // desktop had been closed.
 func TestAShutdownThatClosesNothingSavesNothing(t *testing.T) {
 	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	if len(plan) == 0 {
 		t.Fatal("plan is empty; want steps the recheck cannot read")
 	}
@@ -1026,7 +993,7 @@ func TestAnAgentClosesAloneWhenTheInstanceNamesNoOwnPanel(t *testing.T) {
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
 	projects := []core.Project{prepared(t, tabProject())}
 
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	a := agentOn(t, report, "2")
 	plan := c.ClosePlan(report, "revier", core.CloseRow{Agent: a.Ref, Panel: a.Panel})
 	if len(plan) != 1 || !slices.Equal(plan[0].Panels, []revier.PanelID{"2"}) {
@@ -1058,7 +1025,7 @@ func (c ctxRuntime) Instances(ctx context.Context) ([]revier.Instance, error) {
 // step unread and closes nothing.
 func TestShutdownRechecksOnItsOwnBudgetAfterASlowPlan(t *testing.T) {
 	c, rt, _, projects := runtimeEditor(t, revier.StatusIdle)
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	c.Runtime = ctxRuntime{rt}
 	c.View = ctxRuntime{rt}
 
@@ -1082,7 +1049,7 @@ func TestShutdownRechecksOnItsOwnBudgetAfterASlowPlan(t *testing.T) {
 func TestShutdownStopsWhenTheCallerCancelledBeforeIt(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
 	ctx, cancel := context.WithCancel(context.Background())
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	cancel()
 
 	out, err := c.Shutdown(ctx, plan, 0, reading(projects))
@@ -1114,7 +1081,7 @@ func TestAShutdownCountsAnInstanceItsPlanDidNotNameAsOpen(t *testing.T) {
 	for _, force := range []bool{false, true} {
 		c, rt, projects, second := twoHomes(t)
 		logged := testenv.CaptureLog(t)
-		plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+		plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 		if len(plan) != 1 {
 			t.Fatalf("plan = %+v, want one step", plan)
 		}
@@ -1144,7 +1111,7 @@ func TestAShutdownCountsAnInstanceItsPlanDidNotNameAsOpen(t *testing.T) {
 // leave instances open on purpose: none of them reports what stays.
 func TestACloseThatIsNotWholeReportsNoExtraInstance(t *testing.T) {
 	c, _, _, projects := openDesktop(t, revier.StatusIdle)
-	r := survey(t, c, projects, nil)
+	r := survey(t, c, projects)
 	for name, plan := range map[string][]core.CloseStep{
 		"agents":  c.ShutdownPlan(r, "", core.ShutdownAgents),
 		"targets": c.ShutdownPlan(r, "", core.ShutdownTargets),
@@ -1175,7 +1142,7 @@ func TestAShutdownOfOneProjectDoesNotReportWhatAnotherHolds(t *testing.T) {
 			{Name: "home", Home: true, Runtime: &revier.Realization{Name: "session:two", Match: revier.Match{Title: "^session:two$"}}},
 		}}),
 	}
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "one", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "one", core.ShutdownAll)
 
 	out, err := c.Shutdown(t.Context(), plan, 0, reading(projects))
 	if err != nil {
@@ -1207,7 +1174,7 @@ func TestAShutdownWhoseLastListingFailsIsNotComplete(t *testing.T) {
 	host := failsLater{FakeRuntime: rt, calls: &atomic.Int32{}, from: &atomic.Int32{}}
 	host.from.Store(1 << 30)
 	c := &core.Core{Runtime: host, View: host}
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	rt.OnClose = func(revier.TargetRef) { host.from.Store(host.calls.Load() + 2) }
 
 	out, err := c.Shutdown(t.Context(), plan, 0, reading(projects))
@@ -1232,7 +1199,7 @@ func TestAShutdownNeitherClosesNorCountsTheWindowsOfAWindowTarget(t *testing.T) 
 	projects := []core.Project{prepared(t, revier.Project{Name: "demo", Path: "/p", Targets: []revier.Target{
 		{Name: "browser", Home: true, Window: &revier.Realization{Launch: []string{"firefox"}, Match: revier.Match{Class: "firefox"}}},
 	}})}
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
 	if len(plan) != 0 {
 		t.Fatalf("plan = %v, want no step", stepNames(plan))
 	}
@@ -1261,7 +1228,7 @@ func TestClosePlanKeepsTheShellOfADeclaredTabThatIsNotTheOwnOne(t *testing.T) {
 	rt.Add("session:revier", "kitty", declared, shell, own)
 	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}}
 	c, projects := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}, []core.Project{prepared(t, agentProject())}
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	a := agentOn(t, report, "2")
 
 	plan := c.ClosePlan(report, "revier", core.CloseRow{Agent: a.Ref, Panel: a.Panel})

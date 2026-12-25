@@ -44,9 +44,12 @@ func saveOf(seen record.Seen, s session.Session) []record.Line {
 	}
 }
 
-func TestAnAttachmentAndAnUnnamedAgentAreExplained(t *testing.T) {
+// A window attached by hand, which release 0.44 or older recorded as a target
+// with no name, is no difference: a replay leaves it out. Nor is an agent with
+// no conversation, which matches one saved with none.
+func TestAnAttachedWindowAndAnUnnamedAgentAreNoDifference(t *testing.T) {
 	seen := desktop()
-	seen.Targets = append(seen.Targets, record.Target{Project: "revier", Host: "kitty", Ref: "9", Attached: true})
+	seen.Targets = append(seen.Targets, record.Target{Project: "revier", Host: "kitty", Ref: "9"})
 	seen.Agents = append(seen.Agents, record.Agent{Project: "revier", Host: "kitty", Ref: "3", Panel: "8", Harness: "claude"})
 	s := session.Session{ID: "2026-10-16T09-00-00", At: at("2026-10-16", "09:00:00"), Projects: []session.Project{
 		{Name: "revier", Targets: []session.Target{{Name: "workspace", Agents: []session.Agent{
@@ -57,8 +60,8 @@ func TestAnAttachmentAndAnUnnamedAgentAreExplained(t *testing.T) {
 
 	_, diffs := record.Compare(saveOf(seen, s), s)
 
-	if len(diffs) != 1 || diffs[0].Why != record.AttachedByHand || diffs[0].Target == nil || diffs[0].Target.Ref != "9" {
-		t.Errorf("differences = %+v, want the attachment alone: an agent with no conversation matches one saved with none", diffs)
+	if len(diffs) != 0 {
+		t.Errorf("differences = %+v, want none", diffs)
 	}
 }
 

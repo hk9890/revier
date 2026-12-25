@@ -69,9 +69,7 @@ func scratch(t *testing.T) string {
 	// have a working kitty and a working GNOME adapter, and a test that
 	// behaves differently depending on the ambient desktop is not a test. It
 	// also keeps the suite from ever opening or touching a real window.
-	cfg := "[hosts]\nview = [\"kitty\"]\nwindow = [\"none\"]\n" +
-		"[[action]]\nkey = \"ctrl-y\"\nname = \"say\"\nrun = [\"sh\", \"-c\", \"echo action:$0:$1\", \"{{.Name}}\", \"{{.Path}}\"]\n" +
-		"[[action]]\nkey = \"ctrl-x\"\nname = \"fail\"\nrun = [\"sh\", \"-c\", \"exit 3\"]\n"
+	cfg := "[hosts]\nview = [\"kitty\"]\nwindow = [\"none\"]\n"
 	if err := os.WriteFile(config.File(root), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}

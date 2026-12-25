@@ -8,8 +8,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// holders counts the commands that hold the terminal now: an action or the
-// assistant.
+// holders counts the commands that hold the terminal now: the assistant, or a
+// visit to another machine.
 var holders atomic.Int32
 
 // Held reports a command that holds the terminal. The surface has given the

@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/tui"
@@ -57,7 +56,7 @@ func webOn(t *testing.T, key core.Chord) (*hosttest.Fake, tui.Model) {
 	}}}
 	wm := hosttest.New("wm")
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
-	return wm, refreshed(t, c, core.Prepare(raw), stateWith(t, nil), nil)
+	return wm, refreshed(t, c, core.Prepare(raw), emptyState(t))
 }
 
 // A target key reaches the surface as pressed where the terminal reports key
@@ -84,65 +83,13 @@ func TestATargetKeyRunsAsTheTerminalReportsIt(t *testing.T) {
 	}
 }
 
-// An action's key runs it as the terminal reports the press, also where a
-// legacy terminal sends that press as no key or as another one: shift+f1 is
-// the f13 of one.
-func TestAnActionRunsOnEveryKeyItMayHave(t *testing.T) {
-	for _, tc := range []struct {
-		key   string
-		press tea.KeyPressMsg
-	}{
-		{"ctrl-f5", tea.KeyPressMsg{Code: tea.KeyF5, Mod: tea.ModCtrl}},
-		{"shift-f9", tea.KeyPressMsg{Code: tea.KeyF9, Mod: tea.ModShift}},
-		{"shift-f1", tea.KeyPressMsg{Code: tea.KeyF1, Mod: tea.ModShift}},
-		{"f21", tea.KeyPressMsg{Code: tea.KeyF21}},
-		{"print", tea.KeyPressMsg{Code: tea.KeyPrintScreen}},
-		{"ctrl-pause", tea.KeyPressMsg{Code: tea.KeyPause, Mod: tea.ModCtrl}},
-		{"ctrl-enter", tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModCtrl}},
-		{"f8", tea.KeyPressMsg{Code: tea.KeyF8}},
-		{"alt-f14", tea.KeyPressMsg{Code: tea.KeyF14, Mod: tea.ModAlt}},
-		{"ctrl-g", tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl}},
-	} {
-		for _, unfolds := range []bool{false, true} {
-			_, _, c, projects := world(t, 1)
-			m := refreshed(t, c, projects, stateWith(t, nil), []config.Action{{Key: tc.key, Name: "sync"}})
-			if unfolds {
-				m = disambiguating(m)
-			}
-			after, cmd := send(m, tc.press)
-			if cmd == nil {
-				t.Errorf("%s, disambiguation %v: ran nothing", tc.key, unfolds)
-				continue
-			}
-			if after = run(after, cmd); !strings.Contains(footer(after), `action "sync"`) {
-				t.Errorf("%s, disambiguation %v: footer %q, want the action run", tc.key, unfolds, footer(after))
-			}
-		}
-	}
-}
-
-// Every key bubbletea names, the modifiers and the lock keys aside, is one an
-// action may have, so none is named unreadable that a press can be.
-func TestEveryKeyBubbleteaNamesIsReadable(t *testing.T) {
-	for code := tea.KeyUp; code <= tea.KeyMute; code++ {
-		if code == tea.KeyCapsLock || code == tea.KeyNumLock {
-			continue
-		}
-		name := tea.KeyPressMsg{Code: code}.String()
-		c, err := core.ParseChord(name)
-		if err != nil || !c.Readable() {
-			t.Errorf("%q: chord %q, %v; want a readable key", name, c, err)
-		}
-	}
-}
-
 // A ctrl+shift chord that no target binds does what ctrl and its letter do,
 // with key disambiguation or without: ctrl+shift+w deletes a word of the
 // query as ctrl+w does, and ctrl+shift+n moves down as ctrl+n does.
 func TestAnUnboundCtrlShiftChordDoesWhatCtrlDoes(t *testing.T) {
 	_, _, c, projects := world(t, 3)
 	for _, unfolds := range []bool{false, true} {
-		m := refreshed(t, c, projects, stateWith(t, nil), nil)
+		m := refreshed(t, c, projects, emptyState(t))
 		if unfolds {
 			m = disambiguating(m)
 		}
@@ -194,7 +141,7 @@ func TestAControlKeyInATextFieldIsItsLegacyKey(t *testing.T) {
 			t.Setenv(env, root)
 		}
 		_, _, c, projects := world(t, 2)
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 30)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 120, 30)
 		if unfolds {
 			m = disambiguating(m)
 		}
@@ -217,38 +164,39 @@ func TestAControlKeyInATextFieldIsItsLegacyKey(t *testing.T) {
 	}
 }
 
-// ctrl+o is an action's, and ctrl+shift+o the editor's. Where the terminal
-// reports key disambiguation, each press means its own; elsewhere
-// ctrl+shift+o reaches the surface as ctrl+o and runs the action, as it did
-// before the terminal could tell the two apart.
+// ctrl+o is the page's, and ctrl+shift+o the editor's. Where the terminal
+// reports key disambiguation, each press means its own; elsewhere ctrl+shift+o
+// reaches the surface as ctrl+o and goes to the page, as it did before the
+// terminal could tell the two apart.
 func TestACtrlShiftTargetKeyRunsOnlyWhereTheTerminalTellsItApart(t *testing.T) {
-	for _, unfolds := range []bool{false, true} {
-		_, wm, c, projects := world(t, 1)
-		m := refreshed(t, c, projects, stateWith(t, nil), []config.Action{{Key: "ctrl-o", Name: "sync"}})
-		if unfolds {
+	window := func(name revier.TargetName, key string) revier.Target {
+		return revier.Target{Name: name, Key: key, Window: &revier.Realization{
+			Launch: []string{string(name)}, Match: revier.Match{Class: "^" + string(name) + "$"}}}
+	}
+	projects := core.Prepare([]revier.Project{{Name: "solo", Path: "/p/solo", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Launch: []string{"x"}, Match: revier.Match{Title: "^session:solo$"}}},
+		window("page", "ctrl-o"), window("editor", "ctrl-shift-o"),
+	}}})
+	for _, tc := range []struct {
+		mod     tea.KeyMod
+		unfolds bool
+		want    string
+	}{
+		{tea.ModCtrl, false, "page"},
+		{tea.ModCtrl, true, "page"},
+		{tea.ModCtrl | tea.ModShift, false, "page"},
+		{tea.ModCtrl | tea.ModShift, true, "editor"},
+	} {
+		wm := hosttest.New("wm")
+		m := refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}, projects, emptyState(t))
+		if tc.unfolds {
 			m = disambiguating(m)
 		}
-
-		after, cmd := send(m, tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl | tea.ModShift})
-		if cmd == nil {
-			t.Fatalf("disambiguation %v: ctrl+shift+o ran nothing", unfolds)
-		}
-		after = run(after, cmd)
-		ranAction := strings.Contains(footer(after), `action "sync"`)
-		switch {
-		case unfolds && (len(wm.Opened) != 1 || ranAction):
-			t.Errorf("ctrl+shift+o with disambiguation: editor opened %d times, action ran %v; want the editor alone", len(wm.Opened), ranAction)
-		case !unfolds && (len(wm.Opened) != 0 || !ranAction):
-			t.Errorf("ctrl+shift+o without disambiguation: editor opened %d times, action ran %v; want the action alone", len(wm.Opened), ranAction)
-		}
-
-		opened := len(wm.Opened)
-		after, cmd = send(m, tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
-		if cmd == nil {
-			t.Fatalf("disambiguation %v: ctrl+o ran nothing", unfolds)
-		}
-		if after = run(after, cmd); len(wm.Opened) != opened || !strings.Contains(footer(after), `action "sync"`) {
-			t.Errorf("ctrl+o, disambiguation %v: footer %q, editor opened %d more; want the action alone", unfolds, footer(after), len(wm.Opened)-opened)
+		_, cmd := send(m, tea.KeyPressMsg{Code: 'o', Mod: tc.mod})
+		runAll(cmd)
+		if len(wm.Opened) != 1 || wm.Opened[0].Launch[0] != tc.want {
+			t.Errorf("%v+o, disambiguation %v: opened %v, want the %s alone", tc.mod, tc.unfolds, wm.Opened, tc.want)
 		}
 	}
 }
@@ -259,7 +207,7 @@ func TestACtrlShiftTargetKeyRunsOnlyWhereTheTerminalTellsItApart(t *testing.T) {
 // (TestFooterNamesTheHighlightedProjectsTargetKeys).
 func TestTheFooterNamesACtrlShiftKeyTheTerminalTellsApart(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := disambiguating(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 99, 20))
+	m := disambiguating(resize(refreshed(t, c, projects, emptyState(t)), 99, 20))
 	if f := footer(m); !strings.Contains(f, "ctrl+shift+u home") {
 		t.Errorf("footer = %q, want home's key", f)
 	}

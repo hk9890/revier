@@ -25,7 +25,7 @@ func TestASurveyRecordsTheConversationEachAgentHoldsOnce(t *testing.T) {
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})
 
-	m := refreshed(t, c, projects, root, nil)
+	m := refreshed(t, c, projects, root)
 	survey(m)
 
 	got, err := events.Read(root, time.Time{})

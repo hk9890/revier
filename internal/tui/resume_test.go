@@ -63,7 +63,7 @@ func TestTheStartDialogTitleKeepsClearOfThePane(t *testing.T) {
 // With no full shutdown on record the surface opens on the projects.
 func TestNoStartDialogWithoutAShutdown(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the surface", bar)
 	}
@@ -134,7 +134,7 @@ func TestRestoreOnTheStartDialogRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
 	root := t.TempDir()
 	s := saved(t, root, "", 10, homeOf("project-00"))
 	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 
 	m, cmd := press(m, "enter")
 	if p := pane(m); !strings.Contains(p, "Restoring") {
@@ -162,7 +162,7 @@ func TestARestoreFromTheStartDialogEndsOnTheListAndRaisesTheSurface(t *testing.T
 		t.Fatal(err)
 	}
 	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 
 	m, cmd := restoreConfirmed(t, m)
 	m, raise := deliver(m, cmd)
@@ -194,7 +194,7 @@ func TestARestoreOfASessionLeftOnAProjectItDoesNotHoldEndsOnOneItHolds(t *testin
 		t.Fatal(err)
 	}
 	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 
 	m, cmd := restoreConfirmed(t, m)
 	m, raise := deliver(m, cmd)
@@ -285,7 +285,7 @@ func TestNotNowQuitsAndTheNextStartOffersTheDialogAgain(t *testing.T) {
 		}
 
 		_, _, c, projects := world(t, 2)
-		next := resize(refreshed(t, c, projects, root, nil), 150, 30)
+		next := resize(refreshed(t, c, projects, root), 150, 30)
 		if sub := lines(next)[2]; !strings.Contains(sub, "revier was shut down at 2026-09-15 18:30.") {
 			t.Errorf("%v: subtitle = %q at the next start, want the start dialog again", keys, sub)
 		}
@@ -343,7 +343,7 @@ func TestAShutdownThatSavedNoSessionOffersNone(t *testing.T) {
 	root := t.TempDir()
 	saved(t, root, "", 10, session.Project{Name: "project-00", Targets: []session.Target{{Name: "home"}}})
 	shutDownAt(t, root, time.Now(), "")
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	if p := pane(m); !strings.Contains(p, "No session was saved.") {
 		t.Errorf("pane = %q, want no session named", p)
 	}
@@ -375,8 +375,8 @@ func TestAnOpenElsewhereTakesTheStartDialogDown(t *testing.T) {
 // they are back.
 func TestAVisibleSurfaceOffersTheRestoreOfAShutdownRunElsewhere(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+h")
 	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
 	offered := func(m tui.Model) bool {
@@ -397,8 +397,8 @@ func TestAVisibleSurfaceOffersTheRestoreOfAShutdownRunElsewhere(t *testing.T) {
 // agent does not restore a session.
 func TestAnAgentQueryHoldsTheStartDialogBack(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
-	m := switched(resize(refreshed(t, c, projects, root, nil), 150, 30))
+	root := emptyState(t)
+	m := switched(resize(refreshed(t, c, projects, root), 150, 30))
 	m, _ = press(m, "n")
 	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
 
@@ -440,8 +440,8 @@ func TestAShutdownOfferedOnceIsNotOfferedAgainOnARefresh(t *testing.T) {
 // it is hidden, offers the restore on its next raise.
 func TestARaisedPopupOffersTheRestoreOfAShutdownRecordedWhileHidden(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), "")
 
 	m = m.Raised()
@@ -455,8 +455,8 @@ func TestARaisedPopupOffersTheRestoreOfAShutdownRecordedWhileHidden(t *testing.T
 func TestARaiseDropsADeleteAskedBeforeTheHide(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt")}
 	projects, _ := onDisk(t, []string{"alpha"}, nil, nil)
-	root := stateWith(t, nil)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+d")
 	if f := footer(m); !strings.Contains(f, "y delete") {
 		t.Fatalf("footer = %q, want the delete question", f)
@@ -574,7 +574,7 @@ func setAsideWorld(t *testing.T) (tui.Model, string) {
 	root := t.TempDir()
 	s := saved(t, root, "", 10, homeOf("project-00"))
 	setAside(t, root, s.ID)
-	return resize(refreshed(t, c, projects, root, nil), 150, 30).WithPopup(), root
+	return resize(refreshed(t, c, projects, root), 150, 30).WithPopup(), root
 }
 
 // setAside writes an end with no shutdown, set aside on the start dialog and
@@ -618,7 +618,7 @@ func TestAHeldEndSetAsideGoesWithItsRecord(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	root := t.TempDir()
 	s := saved(t, root, "", 10, homeOf("project-00"))
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30).WithPopup()
+	m := resize(refreshed(t, c, projects, root), 150, 30).WithPopup()
 	m, _ = press(m, "x")
 	setAside(t, root, s.ID)
 	m = survey(m)
@@ -634,7 +634,7 @@ func TestAHeldEndSetAsideGoesWithItsRecord(t *testing.T) {
 		t.Errorf("subtitle = %q after Start fresh, want the dialog not back", sub)
 	}
 
-	held := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	held := resize(refreshed(t, c, projects, root), 150, 30)
 	held, _ = press(held, "x")
 	setAside(t, root, s.ID)
 	held = survey(held)
@@ -807,7 +807,7 @@ func TestTheStartDialogsPaneIsTitledWithTheSession(t *testing.T) {
 	root := t.TempDir()
 	s := saved(t, root, "friday-review", 10, homeOf("project-00"))
 	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	if bar := barLine(m); !strings.Contains(bar, "Welcome back") {
 		t.Errorf("top line = %q, want Welcome back after a shutdown", bar)
 	}

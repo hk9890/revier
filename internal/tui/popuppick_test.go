@@ -87,7 +87,7 @@ func TestAHiddenPopupShowsThePickAtItsRaise(t *testing.T) {
 func TestALaunchedPopupOpensOnTheAgentOnceSurveyed(t *testing.T) {
 	m := pickWorld(t)
 	c, projects := m.Core(), m.Projects()
-	fresh := popupOf(c, projects, stateWith(t, nil)).WithPick(core.PopupPick{Agent: "beta:home:2"})
+	fresh := popupOf(c, projects, emptyState(t)).WithPick(core.PopupPick{Agent: "beta:home:2"})
 	fresh = resize(survey(fresh), 160, 30)
 	onAgentList(t, fresh, "beta at rest", "the first survey holds the agent")
 }
@@ -151,7 +151,7 @@ func TestAPickWithoutTheFocusWaitsForTheRaise(t *testing.T) {
 func TestAProjectPickBeforeTheFirstSurveyStands(t *testing.T) {
 	m := pickWorld(t)
 	c, projects := m.Core(), m.Projects()
-	fresh := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{}, time.Second, theme.Default(), "gamma").WithPopup().StaticCursors()
+	fresh := tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), &config.Config{}, time.Second, theme.Default(), "gamma").WithPopup().StaticCursors()
 	fresh, _ = update(fresh, tui.Picked(core.PopupPick{Project: "alpha"}))
 	fresh = resize(survey(fresh), 160, 30)
 	wantSelected(t, fresh, "alpha", "the pick came after the launch")
@@ -187,7 +187,7 @@ func TestARaiseOpensOnTheProjectOfTheWindowItWasPressedOver(t *testing.T) {
 func TestATargetKeyOverThePopupRunsForTheSelectedRow(t *testing.T) {
 	_, wm, c, projects := world(t, 2)
 	wm.Add("revier", core.PopupClass)
-	m := resize(survey(popupOf(c, projects, stateWith(t, nil))), 160, 30)
+	m := resize(survey(popupOf(c, projects, emptyState(t))), 160, 30)
 	m, _ = press(m, "end")
 	wantSelected(t, m, "project-00", "the last row, below the open project")
 

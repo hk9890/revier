@@ -43,10 +43,9 @@ func (m Model) openAssist() (tea.Model, tea.Cmd) {
 	return m, m.goTarget(m.assistant, "agent")
 }
 
-// handOverAssist hands the terminal to `revier assist`, as an action is
-// handed it. The surface runs the command rather than starting the agent
-// itself, so the key and the shell reach one thing, and that thing still
-// starts when the surface does not.
+// handOverAssist hands the terminal to `revier assist`. The surface runs the
+// command rather than starting the agent itself, so the key and the shell reach
+// one thing, and that thing still starts when the surface does not.
 func (m Model) handOverAssist() (tea.Model, tea.Cmd) {
 	self, err := os.Executable()
 	if err != nil {

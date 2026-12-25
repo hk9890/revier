@@ -4,8 +4,8 @@
 //
 // It is the one caller of state.Load and state.Update outside a test, so
 // every state write takes the state lock in File.Update, and File.Update
-// writes each selection, run, binding and attachment that write changed as a
-// line of the state record (changes).
+// writes each selection, run and binding that write changed as a line of the
+// state record (changes).
 package ledger
 
 import (
@@ -15,7 +15,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 
 	"github.com/hk9890/revier/internal/events"
@@ -31,13 +30,12 @@ import (
 // writes launches to it - a desktop key while the surface runs - and a press
 // must find them.
 //
-// Losing the state costs bindings and a shutdown on record, not the
-// operation. A file that cannot be read is the state this process read from
-// it last, and an empty state before the first read: a surface reads the file
-// every refresh, and one failed read must not take its bindings and attached
-// windows off the screen. A file that does not parse is discarded: it is an
-// empty state, and the next write replaces it. A failure is logged once for
-// each cause, a discarded file as a failure to load.
+// Losing the state costs bindings and a shutdown on record, not the operation.
+// A file that cannot be read is the state this process read from it last, and
+// an empty state before the first read: a surface reads the file every refresh,
+// and one failed read must not take its bindings. A file that does not parse is
+// discarded: it is an empty state, and the next write replaces it. A failure is
+// logged once for each cause, a discarded file as a failure to load.
 //
 // The state record and the event file are the ones under Root, and each line
 // of the state record is stamped with Cmd. With no Root the ledger writes
@@ -260,10 +258,10 @@ func logShutDown(before, after *state.ShutDown) {
 }
 
 // changes is what a write did, as lines of the state record (decisions/0151):
-// the project it selected, the run of a command target it recorded, each target
-// it bound or unbound, and each instance it attached or detached. Every write
-// goes through here, so one place covers a landing, a claim, a run, an
-// attachment, a rename and a prune, in every process that writes the state.
+// the project it selected, the run of a command target it recorded, and each
+// target it bound or unbound. Every write goes through here, so one place covers
+// a landing, a claim, a run, a rename and a prune, in every process that writes
+// the state.
 func changes(was, is *state.State) []record.Line {
 	var out []record.Line
 	if is.Current != was.Current {
@@ -282,18 +280,6 @@ func changes(was, is *state.State) []record.Line {
 			}
 			if binds && (!bound || moved) {
 				out = append(out, record.Line{Kind: record.KindBound, Project: p, Target: t, Host: to.Host, Ref: to.ID})
-			}
-		}
-	}
-	for _, p := range record.SortedKeys(was.Attached, is.Attached) {
-		for _, ref := range was.Attached[p] {
-			if !slices.ContainsFunc(is.Attached[p], func(o revier.TargetRef) bool { return sameRef(o, ref) }) {
-				out = append(out, record.Line{Kind: record.KindDetached, Project: p, Host: ref.Host, Ref: ref.ID})
-			}
-		}
-		for _, ref := range is.Attached[p] {
-			if !slices.ContainsFunc(was.Attached[p], func(o revier.TargetRef) bool { return sameRef(o, ref) }) {
-				out = append(out, record.Line{Kind: record.KindAttached, Project: p, Host: ref.Host, Ref: ref.ID})
 			}
 		}
 	}

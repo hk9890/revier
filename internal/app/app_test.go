@@ -6,7 +6,6 @@ package app_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -111,14 +110,14 @@ func TestCreateRenameDeleteAreRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	editor := revier.TargetRef{Host: "gnome", ID: "7"}
-	l.Update(func(st *state.State) bool { st.Landed("dm", "editor", editor); st.Attach("dm", editor); return true })
+	l.Update(func(st *state.State) bool { st.Landed("dm", "editor", editor); return true })
 	if err := app.DeleteProject(l, renamed); err != nil {
 		t.Fatal(err)
 	}
-	// The editor window the delete left open is no binding or attachment of
-	// a project made later under the same name (decisions/0214).
-	if st := l.State(); st.Bound["dm"] != nil || st.Attached["dm"] != nil {
-		t.Errorf("state after the delete = bound %v, attached %v; want nothing of dm", st.Bound, st.Attached)
+	// The editor window the delete left open is no binding of a project made
+	// later under the same name (decisions/0214).
+	if st := l.State(); st.Bound["dm"] != nil {
+		t.Errorf("bound after the delete = %v, want nothing of dm", st.Bound)
 	}
 	if _, err := os.Stat(renamed.File); !os.IsNotExist(err) {
 		t.Errorf("project file: %v, want it removed", err)
@@ -257,72 +256,6 @@ func TestRenameProjectIsRefusedWhileTheProjectRuns(t *testing.T) {
 func renameIdle(l *hosttest.FakeLedger, cfgRoot, stateRoot string, from, to revier.ProjectName) (core.Project, error) {
 	v := revier.ProjectView{Project: revier.Project{Name: from}}
 	return app.RenameProject(&core.Core{Ledger: l}, cfgRoot, stateRoot, v, core.Settled{Surveyed: true}, to, config.Inherited{})
-}
-
-// An action of a project on this machine is one launch, written before the
-// command runs, and one event once it has succeeded, both stamped with the
-// moment of the plan.
-func TestAnActionIsOneLaunchAndOneEventStampedWithItsStart(t *testing.T) {
-	l := &hosttest.FakeLedger{}
-	c := &core.Core{Ledger: l}
-	p := core.Project{Project: revier.Project{Name: "demo", Path: "/src/demo"}}
-	before := time.Now()
-
-	act, err := app.PlanAction(c, p, "sync", []string{"git", "-C", "{{.Path}}", "pull"})
-	if err != nil {
-		t.Fatalf("PlanAction: %v", err)
-	}
-	if strings.Join(act.Argv, " ") != "git -C /src/demo pull" || act.Dir != "/src/demo" {
-		t.Errorf("command = %q in %q, want the action rendered in the checkout", act.Argv, act.Dir)
-	}
-	launch := l.Stored.Launch
-	if launch == nil || launch.Project != "demo" || launch.Target != "" || launch.At.Before(before) {
-		t.Fatalf("launch = %+v, want the action's launch written by the plan", launch)
-	}
-	if l.Stored.Current != "demo" {
-		t.Errorf("current = %q, want the action's project", l.Stored.Current)
-	}
-	if len(l.Events) != 0 {
-		t.Fatalf("events = %+v, want none before the command has ended", l.Events)
-	}
-
-	act.Done(nil)
-
-	want := revier.Event{Time: launch.At, Kind: revier.EventAction, Project: "demo", Action: "sync"}
-	if len(l.Events) != 1 || l.Events[0] != want {
-		t.Errorf("events = %+v, want %+v", l.Events, want)
-	}
-	if *l.Stored.Launch != *launch {
-		t.Errorf("launch = %+v, want the one launch %+v", l.Stored.Launch, launch)
-	}
-}
-
-func TestAnActionThatFailedIsNoEvent(t *testing.T) {
-	l := &hosttest.FakeLedger{}
-	p := core.Project{Project: revier.Project{Name: "demo", Path: "/src/demo"}}
-	act, err := app.PlanAction(&core.Core{Ledger: l}, p, "sync", []string{"false"})
-	if err != nil {
-		t.Fatalf("PlanAction: %v", err)
-	}
-
-	act.Done(errors.New("exit status 1"))
-
-	if len(l.Events) != 0 {
-		t.Errorf("events = %+v, want none", l.Events)
-	}
-}
-
-// An action that cannot be planned writes nothing.
-func TestAnActionThatRunsNothingWritesNoLaunch(t *testing.T) {
-	l := &hosttest.FakeLedger{}
-	p := core.Project{Project: revier.Project{Name: "demo", Path: "/src/demo"}}
-
-	if _, err := app.PlanAction(&core.Core{Ledger: l}, p, "sync", nil); err == nil {
-		t.Fatal("an action that runs nothing was planned")
-	}
-	if l.Stored.Launch != nil {
-		t.Errorf("launch = %+v, want none", l.Stored.Launch)
-	}
 }
 
 // A clone that cannot run is in the state record with its error, and a

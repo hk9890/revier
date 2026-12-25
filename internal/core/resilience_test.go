@@ -5,9 +5,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -144,10 +146,10 @@ func TestAnInvalidProjectRefusesWithItsReason(t *testing.T) {
 }
 
 // A refused target matches nothing, in every lookup and not only in the ones
-// that resolve. Core.declared reads a compiled match directly, so a refused
-// target whose match was left at the zero CompiledMatch - which constrains
-// nothing and takes every instance - would quietly claim every window on the
-// machine for this project.
+// that resolve. The bind of a late launch reads every compiled window rule
+// directly, so a refused target whose match was left at the zero CompiledMatch -
+// which constrains nothing and takes every instance - would match every window
+// on the machine, and no late launch would be bound again.
 func TestARefusedTargetMatchesNothing(t *testing.T) {
 	p := project()
 	// The window match does not compile; the runtime match beside it is
@@ -163,11 +165,13 @@ func TestARefusedTargetMatchesNothing(t *testing.T) {
 		t.Fatal("the target should be refused for its pattern")
 	}
 
-	wm := hosttest.New("wm")
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
+	now := time.Now()
+	wm, l := hosttest.New("wm"), &hosttest.FakeLedger{}
+	l.Stored.SetAside(state.Launch{Project: "revier", Target: "editor", At: now})
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm, Ledger: l}
+	editor := wm.Add("revier - code", "code")
 
-	got := attachedAfterAction(t, c, wm, prep, revier.Instance{Title: "notes", Class: "gedit"})
-	if len(got) != 1 || got[0].Title != "notes" {
-		t.Errorf("attached %+v, want the stray window: no target of this project matches it", got)
+	if st := settleAt(t, c, []core.Project{prep}, now); st.Bound["revier"]["editor"] != editor {
+		t.Errorf("bound %v, want the editor's window %v: no other target of this project matches it", st.Bound, editor)
 	}
 }

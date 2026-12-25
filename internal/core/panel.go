@@ -440,7 +440,7 @@ func (c *Core) goTabOnce(ctx context.Context, p Project, i int, bound Bindings, 
 	// is focused before its tab: a tab is seen only in its instance's window,
 	// and focusing the instance is what brings that window up.
 	if !opened {
-		if err := c.focus(ctx, in.Ref); err != nil {
+		if err := c.terminal().Focus(ctx, in.Ref); err != nil {
 			return Result{}, err
 		}
 	}

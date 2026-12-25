@@ -221,32 +221,6 @@ func TestSessionLeavesOutAProjectWithNothingOpen(t *testing.T) {
 	}
 }
 
-// An attachment is a live id with no launch argv anywhere in the model. It
-// cannot be recorded, and recording it under a name it does not have would
-// promise a restore that cannot happen.
-func TestSessionLeavesOutAttachedInstances(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	rt.Add("session:revier", "kitty")
-	stray := rt.Add("some tool nobody declared", "meld")
-	c := &core.Core{Runtime: rt, View: rt}
-
-	attached := map[revier.ProjectName][]revier.TargetRef{"revier": {stray}}
-	c.Ledger = attachments(attached)
-	report := c.Survey(context.Background(), []core.Project{prepared(t, agentProject())})
-	s, gaps := c.Session(context.Background(), report)
-	if gaps.Attached != 1 {
-		t.Errorf("gaps.Attached = %d, want the one attachment counted as left out", gaps.Attached)
-	}
-	for _, tv := range s.Projects[0].Targets {
-		if tv.Name == "" {
-			t.Errorf("an attachment was recorded: %+v", tv)
-		}
-	}
-	if len(s.Projects[0].Targets) != 1 {
-		t.Errorf("targets = %+v, want only home", s.Projects[0].Targets)
-	}
-}
-
 // A probe without the capability, and one that cannot say, both record the
 // agent with no conversation: it restores empty, which is the whole
 // degradation. Either way the save counts the agent as unnamed, so the gap is

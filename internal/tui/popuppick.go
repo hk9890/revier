@@ -103,8 +103,8 @@ func (m *Model) openOn(name revier.ProjectName) {
 }
 
 // takeAgentPick opens the agent list on the agent picked: the first of its
-// rows in the list's order, as an agent a user attached to two projects has
-// one under each. The rows are listed whatever the filter says.
+// rows in the list's order, as an agent in a workspace that two projects match
+// has one under each. The rows are listed whatever the filter says.
 func (m *Model) takeAgentPick() tea.Cmd {
 	var keys []listedKey
 	for _, v := range m.views {

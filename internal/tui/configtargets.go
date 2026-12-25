@@ -254,8 +254,8 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 // the one now in its place.
 func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
 	res := outcome{err: sf.err}
-	t := *cs.drop.target
-	cs.drop = dropQuestion{}
+	t := *cs.drop
+	cs.drop = nil
 	if msg.String() != "y" {
 		return res
 	}

@@ -169,7 +169,7 @@ func TestAFullShutdownFromThePopupRunsUnderACurtain(t *testing.T) {
 // screen of a popup under a curtain.
 func restoreUnder(t *testing.T, c *core.Core, projects []core.Project, root string, curtains chan *watcher) *loop {
 	t.Helper()
-	m := underCurtain(t, resize(refreshed(t, c, projects, root, nil), 150, 30), curtains)
+	m := underCurtain(t, resize(refreshed(t, c, projects, root), 150, 30), curtains)
 	m, _ = press(m, "alt+s")
 	m, cmd := restoreConfirmed(t, m)
 	return loopOf(t, m, cmd)
@@ -330,7 +330,7 @@ func TestARestoreWithoutACurtainOpensNone(t *testing.T) {
 	_, wm, c, projects, _ := curtained(t, 2)
 	root := t.TempDir()
 	saved(t, root, "", 10, homeOf("project-00"))
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30).WithPopup()
+	m := resize(refreshed(t, c, projects, root), 150, 30).WithPopup()
 	m, _ = press(m, "alt+s")
 	m, cmd := restoreConfirmed(t, m)
 	m = run(m, cmd)
@@ -361,8 +361,8 @@ func TestACurtainThatFailsToOpenDoesNotFailTheRestore(t *testing.T) {
 // curtain once it was dialed, nil before.
 func fullShutdownUnder(t *testing.T, rt *hosttest.FakeRuntime, c *core.Core, projects []core.Project, curtains chan *watcher, first func(*watcher)) (l *loop, seen func() *watcher) {
 	t.Helper()
-	root := stateWith(t, nil)
-	m := underCurtain(t, resize(refreshed(t, c, projects, root, nil), 150, 30), curtains)
+	root := emptyState(t)
+	m := underCurtain(t, resize(refreshed(t, c, projects, root), 150, 30), curtains)
 	m, _ = press(m, "alt+s")
 	m, cmd := press(m, "alt+q")
 	m = run(m, cmd)
@@ -494,7 +494,7 @@ func TestCurtainsThatNeverConnectedLeaveTheWalkWithoutThem(t *testing.T) {
 	rt.OpenErr = errors.New("kitty refused")
 	root := t.TempDir()
 	saved(t, root, "", 10, homeOf("project-00"))
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30).WithPopup().WithCurtain(func(_ revier.Monitor, socket string, _ bool) []string {
+	m := resize(refreshed(t, c, projects, root), 150, 30).WithPopup().WithCurtain(func(_ revier.Monitor, socket string, _ bool) []string {
 		return []string{"curtain", socket}
 	})
 	m, _ = press(m, "alt+s")

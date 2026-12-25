@@ -8,10 +8,10 @@
 // exists: it exposes no window list to an outside process, so the extension
 // supplies one.
 //
-// wctl reports no events, so claim-on-appear diffs successive Instances calls
-// on the refresh the TUI already runs. `wctl wait` is no
-// event either: it answers once, with the first window that matches, open or
-// new.
+// wctl reports no events, so the core finds the late window of a launch by
+// comparing successive Instances calls, on the refresh the TUI already runs.
+// `wctl wait` is no event either: it answers once, with the first window that
+// matches, open or new.
 package gnome
 
 import (
@@ -270,7 +270,7 @@ func (h *Host) decode(raw []byte, active func() (int, bool)) ([]revier.Instance,
 
 // Open launches the argv and returns a zero ref: the window does not exist yet
 // when the process starts, and correlating a launch to the window it produces
-// is claim-on-appear's job, not Open's. The core's next Instances call finds
+// is the core's job, not Open's. The core's next Instances call finds
 // the window through the realization's match, which is exactly why Open owes
 // Match a recognisable window - a browser needs its --class, an editor needs a
 // title carrying the project name.

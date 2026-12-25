@@ -4,7 +4,6 @@ package core_test
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,25 +59,6 @@ func TestALaunchOverAPendingOneOfAnotherTargetSaysItSetItAside(t *testing.T) {
 	}
 }
 
-// An action's launch that another replaces is lost, and says so: no rule
-// says which window is its.
-func TestALaunchOverAPendingActionSaysItReplacedIt(t *testing.T) {
-	shortBindWait(t)
-	logged := testenv.CaptureLog(t)
-	l := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "other", At: time.Now()}}}
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.NewLateWindows("wm"), Ledger: l}
-
-	if _, _, err := c.ActivateWaiting(t.Context(), prepared(t, project()), "editor", nil); err != nil {
-		t.Fatalf("ActivateWaiting: %v", err)
-	}
-	if !strings.Contains(logged.String(), `"msg":"claim: launch replaced","project":"other","target":""`) {
-		t.Errorf("log = %s, want other's action launch replaced", logged.String())
-	}
-	if late := l.State().Late; len(late) != 0 {
-		t.Errorf("late = %+v, want none", late)
-	}
-}
-
 // A press reads the ledger as it is when the press is made, so it sees what
 // another user of the ledger wrote since the core was built: here a launch
 // by a second core on the same ledger, as a desktop key's process is to the
@@ -111,35 +91,35 @@ func TestAnActivationSeesWhatASecondLedgerUserWrote(t *testing.T) {
 }
 
 // A survey settles state in one write: a gone ref is pruned, the window that
-// appeared after an action's launch is claimed, and a launch past its window
-// expires. This is claim-on-appear with no surface: the core keeps the
-// listing a window must be new since.
+// appeared after a launch is claimed, by its class while its title has not
+// settled, and a launch past its windows expires. No surface runs: the core
+// keeps the listing a window must be new since.
 func TestSettlePrunesClaimsAndExpires(t *testing.T) {
 	now := time.Now()
 	wm := hosttest.New("wm")
 	gone := revier.TargetRef{Host: "wm", ID: "99"}
-	l := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "revier", At: now}}}
-	l.Stored.Attach("revier", gone)
+	l := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "revier", Target: "editor", At: now}}}
+	l.Stored.Bind("revier", "diff", gone)
 	settle := settling(t, &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}, l, now)
 
 	// Before the first listing nothing is new: no claim and no expiry. The
 	// ref the listing lacks is pruned all the same.
-	if st := settle(); st.Launch == nil || len(st.Attached["revier"]) != 0 {
+	if st := settle(); st.Launch == nil || len(st.Bound["revier"]) != 0 {
 		t.Fatalf("state after the first settle = %+v; want the launch kept and the gone ref pruned", st)
 	}
-	stray := wm.Add("Pull requests - Chromium", "chromium")
+	editor := wm.Add("Untitled", "code")
 	st := settle()
-	if refs := st.Attached["revier"]; len(refs) != 1 || refs[0] != stray {
-		t.Errorf("attached = %v, want the stray window claimed", st.Attached)
+	if st.Bound["revier"]["editor"] != editor {
+		t.Errorf("bound = %v, want the new window of the class claimed", st.Bound)
 	}
 	if st.Launch != nil {
 		t.Error("a claim must consume the launch")
 	}
-	if on := l.State(); len(on.Attached["revier"]) != 1 || on.Launch != nil {
+	if on := l.State(); on.Bound["revier"]["editor"] != editor || on.Launch != nil {
 		t.Errorf("the ledger holds %+v, want what Settle returned", on)
 	}
 
-	l = &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "revier", At: now.Add(-state.ClaimWindow - time.Second)}}}
+	l = &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "revier", Target: "editor", At: now.Add(-state.LateWindow)}}}
 	settle = settling(t, &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}, l, now)
 	if st := settle(); st.Launch == nil {
 		t.Error("the first settle of a process expired a launch: with no previous listing nothing expires")
@@ -182,29 +162,6 @@ func TestSettleKeepsARefWrittenSinceTheSurveyStarted(t *testing.T) {
 	}
 }
 
-// A state file of an older release can hold refs on a host no adapter provides
-// any more. No survey lists that host, so the first settle drops them. A ref on
-// a host that is only not here, as over ssh, stays.
-func TestTheFirstSettleDropsTheRefsOfARetiredHost(t *testing.T) {
-	retired, away := revier.TargetRef{Host: "old", ID: "1"}, revier.TargetRef{Host: "wm", ID: "2"}
-	l := &hosttest.FakeLedger{}
-	for _, ref := range []revier.TargetRef{retired, away} {
-		l.Stored.Attach("revier", ref)
-	}
-	l.Stored.Bind("revier", "home", retired)
-	l.Stored.Bind("revier", "editor", away)
-
-	settling(t, &core.Core{Runtime: hosttest.NewRuntime("rt"), Retired: []string{"old"}}, l, time.Now())()
-
-	st := l.State()
-	if got := st.Attached["revier"]; !slices.Equal(got, []revier.TargetRef{away}) {
-		t.Errorf("attached = %v, want only %v", got, away)
-	}
-	if got := st.Bound["revier"]; len(got) != 1 || got["editor"] != away {
-		t.Errorf("bound = %v, want only the editor on %v", got, away)
-	}
-}
-
 // A launch stamped after the settle's clock was read was written since, by a
 // press in another process. It is not past its window: the settle keeps it,
 // or the next press would launch the target a second time.
@@ -220,27 +177,6 @@ func TestSettleKeepsALaunchWrittenSinceItsClockWasRead(t *testing.T) {
 
 	if st := settle(); !st.Pending("revier", "editor", now.Add(time.Second)) {
 		t.Errorf("launch = %+v, want the launch written since the clock was read kept", st.Launch)
-	}
-}
-
-// A window claimed for an action's launch is attached with the terminal
-// inside it, exactly as `revier attach` records one, so the agent a launched
-// terminal holds is surveyed from the moment it is claimed.
-func TestSettleClaimsTheTerminalWithTheWindow(t *testing.T) {
-	now := time.Now()
-	rt := hosttest.NewRuntime("rt")
-	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
-	wm := hosttest.New("wm")
-	l := &hosttest.FakeLedger{Stored: state.State{Launch: &state.Launch{Project: "revier", At: now}}}
-	settle := settling(t, &core.Core{Runtime: rt, View: rt, Window: wm}, l, now)
-	settle()
-
-	term := rt.AddInstance(revier.Instance{Title: "scratch", Class: "kitty", PID: 4242})
-	window := wm.AddInstance(revier.Instance{Title: "scratch", Class: "kitty", PID: 4242})
-
-	want := []revier.TargetRef{window, term}
-	if st := settle(); !slices.Equal(st.Attached["revier"], want) {
-		t.Errorf("attached = %v, want %v", st.Attached["revier"], want)
 	}
 }
 

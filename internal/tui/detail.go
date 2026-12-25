@@ -305,7 +305,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	switch {
 	case v.Invalid != "":
 		status, style = "invalid", th.PathMissing
-	case m.heldHere(v):
+	case v.Held():
 		status, style = th.Glyphs.Running+" running", th.Open
 	case !v.PathExists:
 		status, style = "not available", th.PathMissing
@@ -350,7 +350,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 	// clone into: what is wrong with it is the reason printed above.
 	// git makes the directory as it starts, so a clone that runs is said
 	// also once a survey finds the directory there.
-	if m.cloning == v.Project.Name || !v.PathExists && !m.heldHere(v) && v.Invalid == "" {
+	if m.cloning == v.Project.Name || !v.PathExists && !v.Held() && v.Invalid == "" {
 		if !v.PathExists {
 			b.WriteString(th.PathMissing.Render(clipTo("Directory is not on this machine", w)))
 			b.WriteString("\n")
@@ -472,13 +472,12 @@ func screenHeading(th theme.Theme, title string, w int) string {
 	return "\n " + strings.TrimPrefix(heading(th, title, w-1), "\n")
 }
 
-// detailRow is one row of the Targets section: a target - its name, whether
-// it is up, and its key in the spelling the footer uses - or an attached
-// instance, which has a title and no key. A stopped target says "stopped"
-// rather than "-", which would read as a value that failed to load. The row under
-// the pane's cursor carries the list's bar and selection background across its
-// width, so the two cursors read as one; the row under the pointer carries the
-// hover background, because a click reaches it.
+// detailRow is one row of the Targets section: the target's name, whether it is
+// up, and its key in the spelling the footer uses. A stopped target says
+// "stopped" rather than "-", which would read as a value that failed to load.
+// The row under the pane's cursor carries the list's bar and selection
+// background across its width, so the two cursors read as one; the row under
+// the pointer carries the hover background, because a click reaches it.
 func (m Model) detailRow(row targetRow, w int, sel, over bool) string {
 	th := *m.theme
 	style := rowStyle(th, sel, over)
@@ -488,10 +487,6 @@ func (m Model) detailRow(row targetRow, w int, sel, over bool) string {
 	}
 	lead := bar + style(th.Path).Render(" ") + kindMark(th, row, style)
 	space := style(lipgloss.NewStyle())
-	if ref := row.attached; !ref.IsZero() {
-		head := gridHead(lead, style(th.NameDim).Render("attached"), style(th.Open).Render(th.Glyphs.Running+" running"), space)
-		return fill(clipTo(head+style(th.ProjectName).Render(ellipsis(ref.Title, gridRest(w))), w), w, style)
-	}
 	t := row.target
 	mark, state, stateStyle, name := th.Glyphs.Stopped, "stopped", th.Count, th.NameDim
 	switch {

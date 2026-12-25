@@ -48,10 +48,6 @@ type Core struct {
 	View    revier.View
 	Window  revier.WindowController
 
-	// Retired is the hosts an older release had and no adapter provides now.
-	// Nothing lists them, so a settle drops every ref on one.
-	Retired []string
-
 	// Away finds this desktop's windows of other machines, nil for a desktop
 	// that shows none. Front is the instance a command from another machine's
 	// desktop is for, zero for any other command.
@@ -141,7 +137,6 @@ func (c *Core) WithLedger(l Ledger) *Core {
 		Runtime:       c.Runtime,
 		View:          c.View,
 		Window:        c.Window,
-		Retired:       c.Retired,
 		Away:          c.Away,
 		Front:         c.Front,
 		Probes:        c.Probes,
@@ -830,9 +825,9 @@ const BindPoll = 50 * time.Millisecond
 // first frame while a title settles later, which is exactly when a rule would
 // miss it. A window the full rule matches is taken at once; otherwise a single
 // class candidate is taken and two at once are left alone, because the launch
-// does not say which. A class candidate a binding or an attachment holds is not
-// this launch's: a press in another process, or a late launch's claim, bound it
-// while this one waited. Nor is one of a class another target's pending launch
+// does not say which. A class candidate a binding holds is not this launch's: a
+// press in another process, or a late launch's claim, bound it while this one
+// waited. Nor is one of a class another target's pending launch
 // awaits. Nor is one of a class another target's late launch awaits: a cold
 // application opens the windows of earlier launches late and in any order
 // (decisions/0208). It gives up after wait and reports false. A window it
@@ -1087,10 +1082,8 @@ func (c *Core) classOK(p Project, i int, w revier.Instance) bool {
 // each instance the title a window host reports for the same window, so the two
 // listings describe one window from two sides.
 //
-// It refuses as soon as two windows answer to one terminal, as runtimeOf read
-// the other way does and for the same reason: the window that is raised, and
-// the window a row is folded into, are both the wrong one when the title is
-// shared and the pairing was a guess.
+// It refuses as soon as two windows answer to one terminal: the window that is
+// raised is the wrong one when the title is shared and the pairing was a guess.
 func (c *Core) osWindowOf(snap snapshot, inst revier.Instance) (revier.Instance, bool) {
 	if !c.bridged(inst) || inst.Title == "" {
 		return revier.Instance{}, false
@@ -1106,91 +1099,10 @@ func (c *Core) osWindowOf(snap snapshot, inst revier.Instance) (revier.Instance,
 	return found, n == 1
 }
 
-// runtimeOf finds the runtime instance that is the terminal inside an OS
-// window. It is osWindowOf read the other way, through the same identity,
-// the title the two listings share, and it refuses
-// as soon as two runtime instances answer to it, because a guess here would
-// attach a project to the wrong terminal.
-func (c *Core) runtimeOf(instances []revier.Instance, w revier.Instance) (revier.Instance, bool) {
-	if c.Window == nil || !c.osWindows() ||
-		w.Ref.Host != c.Window.Name() || w.Title == "" {
-		return revier.Instance{}, false
-	}
-	var found revier.Instance
-	n := 0
-	for _, r := range instances {
-		if r.Ref.Host != c.Runtime.Name() || r.Title != w.Title {
-			continue
-		}
-		found, n = r, n+1
-	}
-	return found, n == 1
-}
-
-// Attachment is what attaching an instance records: the ref the user pointed
-// at, and the terminal inside it when that window is one this machine's
-// runtime holds and the two listings pair beyond doubt. It
-// takes its own listing; a host that could not answer costs the pairing and
-// not the attachment, so the window alone is recorded.
-func (c *Core) Attachment(ctx context.Context, ref revier.TargetRef) []revier.TargetRef {
-	snap, _ := c.listing(ctx)
-	var instances []revier.Instance
-	for _, h := range c.hosts() {
-		instances = append(instances, snap[h.Name()]...)
-	}
-	return c.attachment(instances, ref)
-}
-
-// attachment is Attachment against a listing already taken.
-func (c *Core) attachment(instances []revier.Instance, ref revier.TargetRef) []revier.TargetRef {
-	refs := []revier.TargetRef{ref}
-	inst, ok := instanceIn(instances, ref)
-	if !ok {
-		return refs
-	}
-	if rt, ok := c.runtimeOf(instances, inst); ok {
-		refs = append(refs, rt.Ref)
-	}
-	return refs
-}
-
 // bridged reports whether inst lives in an OS window the window host raises:
 // it is the runtime's, and its view reports OSWindows.
 func (c *Core) bridged(inst revier.Instance) bool {
 	return c.Window != nil && c.osWindows() && inst.Ref.Host == c.Runtime.Name()
-}
-
-// Focus activates a ref on the host that produced it and raises the OS window
-// a terminal of it lives in. The picker uses it for an attached instance,
-// which has no target to resolve: the ref is all revier knows about it, and
-// since an attachment is the terminal as well as its window that ref can be a
-// terminal that cannot raise itself. A terminal whose window the window host
-// does not list is not focused at all, as an activation of one is not.
-func (c *Core) Focus(ctx context.Context, ref revier.TargetRef) error {
-	snap, failed := c.listing(ctx)
-	inst, ok := byRef(snap, ref)
-	if !ok {
-		return c.focus(ctx, ref)
-	}
-	name := revier.TargetName(ref.Title)
-	osw, err := c.raisableShown(ctx, snap, failed, inst, name, "")
-	if err != nil {
-		return err
-	}
-	if err := c.focus(ctx, ref); err != nil {
-		return err
-	}
-	return c.raise(ctx, osw, name)
-}
-
-// focus activates a bare ref on the host that produced it, and nothing else:
-// the caller has already decided what raising it takes.
-func (c *Core) focus(ctx context.Context, ref revier.TargetRef) error {
-	h, ok := c.hostNamed(ref.Host)
-	if !ok {
-		return fmt.Errorf("%w: no host named %q", ErrNoHost, ref.Host)
-	}
-	return h.Focus(ctx, ref)
 }
 
 // hostNamed is the configured host of that name: the one that produced a ref.
@@ -1257,11 +1169,11 @@ func (c *Core) focusedOn(ctx context.Context, snap snapshot, inst revier.Instanc
 }
 
 // Report is one survey: the view every renderer reads, every instance it was
-// built from, and the window host's part of that, which claim-on-appear diffs
-// between refreshes. Carrying the listings out keeps a refresh at one
-// Instances call per host, and gives state the live set to prune against.
-// Hosts names the hosts listed, because a ref on any other host is absent
-// from Instances whether or not it is alive.
+// built from, and the window host's part of that, which a settle diffs between
+// refreshes to find the window of a launch. Carrying the listings out keeps a
+// refresh at one Instances call per host, and gives state the live set to
+// prune against. Hosts names the hosts listed, because a ref on any other host
+// is absent from Instances whether or not it is alive.
 type Report struct {
 	Views     []revier.ProjectView
 	Instances []revier.Instance
@@ -1283,9 +1195,7 @@ func (r Report) HostErr() error { return hostErrs(r.Failed).err() }
 
 // Survey builds the view every renderer reads: one bulk listing per host, then
 // local matching for every project. The ledger says where each project's
-// targets last landed; a bound instance that is still listed is its target. It
-// also says what was bound to each project by hand or by a claim; an attachment
-// that is still listed follows the project's targets, marked Attached.
+// targets last landed; a bound instance that is still listed is its target.
 //
 // Every project here is already rendered and compiled, so the survey does no
 // work that a previous refresh did not also have to do. What could not be
@@ -1306,7 +1216,7 @@ func (c *Core) Survey(ctx context.Context, projects []Project) Report {
 	}
 	probed := newProbeCache()
 	for _, p := range projects {
-		r.Views = append(r.Views, c.view(ctx, snap, failed, p, st.Bound[p.Name], st.Attached[p.Name], probed))
+		r.Views = append(r.Views, c.view(ctx, snap, failed, p, st.Bound[p.Name], probed))
 	}
 	probed.reads.log()
 	for _, h := range c.hosts() {
@@ -1323,59 +1233,6 @@ func (c *Core) Survey(ctx context.Context, projects []Project) Report {
 	return r
 }
 
-// SurveyDeclared is Survey with no attachment listed as a target: a surface
-// lists them from the state Settle returns, which a claim changes between
-// surveys, so a claimed window shows at once and not a refresh later
-// (AttachedRows). The agents in the attachments of the state the survey read
-// are listed, as an agent is read in a survey alone.
-func (c *Core) SurveyDeclared(ctx context.Context, projects []Project) Report {
-	r := c.Survey(ctx, projects)
-	for i := range r.Views {
-		r.Views[i].Targets = slices.DeleteFunc(r.Views[i].Targets, func(tv revier.TargetView) bool { return tv.Attached })
-	}
-	return r
-}
-
-// AttachedRows is the attachments of a project as a surface lists them beside
-// the targets of the survey r: one for each, but none for a window whose
-// terminal is attached too, as a full survey lists them.
-func (c *Core) AttachedRows(r Report, attached []revier.TargetRef) []revier.TargetRef {
-	folded := c.terminalWindows(r.Instances, r.Windows, attached)
-	return slices.DeleteFunc(slices.Clone(attached), func(ref revier.TargetRef) bool { return folded[key(ref)] })
-}
-
-// terminalWindows is the attached windows whose terminal is attached too, by
-// key: the two are one row, the terminal's.
-//
-// The window is dropped by the pairing the attachment was recorded with,
-// read from the window's own side: runtimeOf refuses as soon as two
-// terminals answer to one window, and the terminal it names has to be
-// attached too. A window whose terminal cannot be named beyond doubt
-// keeps its row rather than being folded away against a guess. The
-// terminal's side cannot decide it, because a shared title names two
-// windows.
-func (c *Core) terminalWindows(terminals, windows []revier.Instance, attached []revier.TargetRef) map[string]bool {
-	if c.Window == nil || len(attached) == 0 {
-		return nil
-	}
-	folded := map[string]bool{}
-	held := map[string]bool{}
-	for _, ref := range attached {
-		held[key(ref)] = true
-	}
-	for _, ref := range attached {
-		if ref.Host != c.Window.Name() {
-			continue
-		}
-		if inst, ok := instanceIn(windows, ref); ok {
-			if rt, ok := c.runtimeOf(terminals, inst); ok && held[key(rt.Ref)] {
-				folded[key(ref)] = true
-			}
-		}
-	}
-	return folded
-}
-
 // Unsurveyed is the view of every project before any host has answered: what
 // the files alone say - the name, the path and whether it is here, each target
 // and whether a host here could realize it - with nothing running and no agent.
@@ -1387,7 +1244,7 @@ func (c *Core) Unsurveyed(projects []Project) []revier.ProjectView {
 	views := make([]revier.ProjectView, 0, len(projects))
 	probed := newProbeCache()
 	for _, p := range projects {
-		views = append(views, c.view(context.Background(), nil, nil, p, nil, nil, probed))
+		views = append(views, c.view(context.Background(), nil, nil, p, nil, probed))
 	}
 	return views
 }
@@ -1425,11 +1282,11 @@ func sameDir(a, b string) bool {
 	return errA == nil && errB == nil && ra == rb
 }
 
-// probeCache is what the survey has already read of each instance, by ref.
-// One terminal can be a target of one project and an attachment of another,
-// and both views list its agents; reading it once per survey rather than once
-// per view is what keeps the probe cost the instance count and not the
-// project count. reads is what the survey read through each probe.
+// probeCache is what the survey has already read of each instance, by ref. One
+// terminal can be a target of two projects, and both views list its agents;
+// reading it once per survey rather than once per view is what keeps the probe
+// cost the instance count and not the project count. reads is what the survey
+// read through each probe.
 type probeCache struct {
 	agents map[string][]revier.AgentView
 	reads  *probeWalk
@@ -1450,7 +1307,7 @@ func (c *Core) agentsOf(ctx context.Context, probed probeCache, inst revier.Inst
 	return agents
 }
 
-func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Project, bound Bindings, attached []revier.TargetRef, probed probeCache) revier.ProjectView {
+func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Project, bound Bindings, probed probeCache) revier.ProjectView {
 	v := revier.ProjectView{Project: p.Project, PathExists: dirExists(p.Path)}
 	if p.Invalid != nil {
 		v.Invalid = p.Invalid.Error()
@@ -1459,10 +1316,9 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 	// Probe every matched instance, not only home. An agent is wherever the
 	// user put it - a pane of the workspace, or a target of its own - and a
 	// dashboard that only looked at home would miss exactly the agent that had
-	// been given its own window. One instance can back two targets, or a
-	// target and an attachment; listing it twice would report the same agent
-	// twice, so each lands in a view once, and the read behind it is the
-	// survey's, not this view's.
+	// been given its own window. One instance can back two targets; listing it
+	// twice would report the same agent twice, so each lands in a view once,
+	// and the read behind it is the survey's, not this view's.
 	//
 	// Each agent is labelled with the target its instance was first found
 	// for, and then with the first open tab that lists its panel: the rule
@@ -1534,22 +1390,6 @@ func (c *Core) view(ctx context.Context, snap snapshot, failed hostErrs, p Proje
 			}
 		}
 		v.Targets = append(v.Targets, tv)
-	}
-	// A gone attachment is left out rather than shown dead: the caller prunes
-	// it from state against this same listing. A live one is probed like a
-	// target, so a shutdown sees the agent in an attached terminal and keeps
-	// it from ending unasked.
-	//
-	// A terminal attached by hand is recorded as the window and the terminal
-	// inside it, and is one row here: the terminal's, the
-	// side that holds the panels, so the agents of the row and the close that
-	// ends them are the same instance's.
-	window := c.terminalWindows(snap[nameOf(c.Runtime)], snap[nameOf(c.Window)], attached)
-	for _, ref := range attached {
-		if inst, ok := byRef(snap, ref); ok && !window[key(ref)] {
-			v.Targets = append(v.Targets, revier.TargetView{Host: ref.Host, Ref: inst.Ref, Attached: true, Available: true})
-			probe(inst, "")
-		}
 	}
 	tabs.label(v.Agents)
 	return v

@@ -42,7 +42,7 @@ func dragged(m tui.Model, fromX, fromY, toX, toY int) tui.Model {
 // underneath, here a resize, reaches the screen only after the release.
 func TestADragFreezesTheScreenUntilRelease(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	top := rowTop(m)
 	plain := ansi.Strip(drawn(m))
 
@@ -65,7 +65,7 @@ func TestADragFreezesTheScreenUntilRelease(t *testing.T) {
 // footer says how much was copied until the next press.
 func TestAReleaseCopiesTheBoxAndSaysSo(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	top := rowTop(m)
 	screen := strings.Split(ansi.Strip(drawn(m)), "\n")
 	var want []string
@@ -95,7 +95,7 @@ func TestTheBoxLeavesEveryLineItsWidthAndColour(t *testing.T) {
 	inColour(t)
 
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	top := rowTop(m)
 	before := strings.Split(drawn(m), "\n")
 
@@ -123,7 +123,7 @@ func TestTheBoxLeavesEveryLineItsWidthAndColour(t *testing.T) {
 // and nothing is copied.
 func TestAClickThatMovesACellStillRuns(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	x, y := barCell(t, m)
 
 	m = dragged(m, x, y, x+1, y)
@@ -147,7 +147,7 @@ func TestAMoveOfTwoCellsBeginsASelection(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, c, projects := world(t, 2)
-			m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+			m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 			x, y := barCell(t, m)
 
 			m = dragged(m, x, y, x+by.x, y+by.y)
@@ -170,7 +170,7 @@ func TestAMoveOfTwoCellsBeginsASelection(t *testing.T) {
 // nothing.
 func TestAPointerBackWithNoButtonSelectsNothing(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	top := rowTop(m)
 
 	m, _ = mouseAt(m, 4, top, leftPress)
@@ -188,7 +188,7 @@ func TestAPointerBackWithNoButtonSelectsNothing(t *testing.T) {
 // clipboard.
 func TestABlankBoxCopiesNothing(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	top := rowTop(m)
 
 	m = dragged(m, 0, top, 1, top+3) // the margin
@@ -208,7 +208,7 @@ func TestOtherButtonsLeaveADragStanding(t *testing.T) {
 	inColour(t)
 
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	top := rowTop(m)
 
 	m = dragged(m, 4, top, 12, top+1)
@@ -232,7 +232,7 @@ func TestOtherButtonsLeaveADragStanding(t *testing.T) {
 // release where it was pressed.
 func TestADragFromAButtonRunsNothing(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	x, y := barCell(t, m)
 
 	m = dragged(m, x, y, x+6, y)
@@ -248,7 +248,7 @@ func TestEscDropsTheSelection(t *testing.T) {
 	inColour(t)
 
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	top := rowTop(m)
 	plain := drawn(m)
 

@@ -13,9 +13,9 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// What a surface saw is what a save of the same moment records - the tab,
-// the listed tab's agent, the named agent, no attachment, and each agent's
-// directory - and the probe is asked nothing: the survey read it already.
+// What a surface saw is what a save of the same moment records - the tab, the
+// listed tab's agent, the named agent, and each agent's directory - and the
+// probe is asked nothing: the survey read it already.
 func TestSeenRecordsWhatSessionRecordsWithoutAskingAProbe(t *testing.T) {
 	marked := agent("3", "", "")
 	marked.Vars[revier.PanelAgentVar] = "dtop"
@@ -26,11 +26,8 @@ func TestSeenRecordsWhatSessionRecordsWithoutAskingAProbe(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:revier", "kitty", agent("1", "abc-123", "/p"),
 		revier.Panel{ID: "2", Kind: revier.PanelShell, Title: "zsh"}, marked, listed, tab)
-	stray := rt.Add("some tool nobody declared", "meld")
 	probe := resumable()
-	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}, Ledger: &hosttest.FakeLedger{Stored: state.State{
-		Current: "revier", Attached: map[revier.ProjectName][]revier.TargetRef{"revier": {stray}},
-	}}}
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}, Ledger: &hosttest.FakeLedger{Stored: state.State{Current: "revier"}}}
 	p := prepared(t, tabProject())
 	p.Agents = []core.NamedAgent{{Name: "dtop", Command: []string{"dtop"}}}
 	report := c.Survey(context.Background(), []core.Project{p})
@@ -42,9 +39,9 @@ func TestSeenRecordsWhatSessionRecordsWithoutAskingAProbe(t *testing.T) {
 	if probe.Calls != 0 {
 		t.Errorf("Sessions was called %d times, want none", probe.Calls)
 	}
-	saved, gaps := c.Session(context.Background(), report)
-	if gaps.Attached != 1 || len(saved.Projects) != 1 || len(saved.Projects[0].Targets) != 2 || saved.Agents() != 4 {
-		t.Fatalf("save = %+v, %+v, want home and the tab with four agents and one attachment left out", saved, gaps)
+	saved, _ := c.Session(context.Background(), report)
+	if len(saved.Projects) != 1 || len(saved.Projects[0].Targets) != 2 || saved.Agents() != 4 {
+		t.Fatalf("save = %+v, want home and the tab with four agents", saved)
 	}
 	if !seen.SameAs(saved) || seen.Current != saved.Current {
 		t.Errorf("seen = %+v, want what the save records: %+v", seen, saved)
@@ -85,7 +82,7 @@ func TestSeenTakesNothingWhileAHostHereCannotList(t *testing.T) {
 // window that closes loses nothing (decisions/0214).
 func TestLostIsATargetTheSnapshotHoldsThatIsNotOpen(t *testing.T) {
 	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	seen, ok := c.Seen(report)
 	if !ok || seen.Targets() != 2 {
 		t.Fatalf("Seen = %+v, %v, want home and notes, and not the editor window", seen, ok)
@@ -95,17 +92,17 @@ func TestLostIsATargetTheSnapshotHoldsThatIsNotOpen(t *testing.T) {
 	}
 
 	wm.Remove(revier.TargetRef{Host: "wm", ID: "1"})
-	if c.Lost(seen, survey(t, c, projects, nil)) {
+	if c.Lost(seen, survey(t, c, projects)) {
 		t.Error("Lost with the editor window closed, want false: the snapshot holds no window")
 	}
 
 	closed := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
-	if !closed.Lost(seen, survey(t, closed, projects, nil)) {
+	if !closed.Lost(seen, survey(t, closed, projects)) {
 		t.Error("Lost with nothing open, want true")
 	}
 
 	failing, projects := degraded(t, "rt")
-	if failing.Lost(seen, survey(t, failing, projects, nil)) {
+	if failing.Lost(seen, survey(t, failing, projects)) {
 		t.Error("Lost while rt cannot list, want false")
 	}
 }
@@ -115,16 +112,16 @@ func TestLostIsATargetTheSnapshotHoldsThatIsNotOpen(t *testing.T) {
 // nothing.
 func TestKeepSeenKeepsAShrinkOnlyWhenTheNextSurveyAgrees(t *testing.T) {
 	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
-	full, ok, _ := c.KeepSeen(survey(t, c, projects, nil), session.Session{}, session.Session{})
+	full, ok, _ := c.KeepSeen(survey(t, c, projects), session.Session{}, session.Session{})
 	if !ok || full.Targets() != 2 {
 		t.Fatalf("KeepSeen = %+v, %v, want the two open runtime targets", full, ok)
 	}
-	if _, ok, _ := c.KeepSeen(survey(t, c, projects, nil), full, session.Session{}); ok {
+	if _, ok, _ := c.KeepSeen(survey(t, c, projects), full, session.Session{}); ok {
 		t.Error("KeepSeen kept a survey that holds the same, want nothing")
 	}
 
 	rt.Remove(revier.TargetRef{Host: "rt", ID: "2"})
-	smaller := survey(t, c, projects, nil)
+	smaller := survey(t, c, projects)
 	_, ok, held := c.KeepSeen(smaller, full, session.Session{})
 	if ok || held.Targets() != 1 {
 		t.Fatalf("first smaller survey: kept %v, held %+v, want it held back", ok, held)

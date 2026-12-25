@@ -23,7 +23,7 @@ import (
 // from, and a border there met no rule.
 func TestThePaneInTheListsPlaceHasNoBorder(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 24)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 24)
 	m, _ = press(m, "alt+t")
 	if !strings.Contains(screen(m), "Targets") {
 		t.Fatalf("alt+t did not put the pane in the list's place:\n%s", screen(m))
@@ -40,7 +40,7 @@ func TestThePaneInTheListsPlaceHasNoBorder(t *testing.T) {
 func TestANarrowCloseShowsItsChoices(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {60, 20}} {
 		_, _, c, projects := world(t, 2)
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), size[0], size[1])
+		m := resize(refreshed(t, c, projects, emptyState(t)), size[0], size[1])
 		m, _ = press(m, "alt+t")
 		m, cmd := press(m, "delete")
 		m = run(m, cmd)
@@ -59,7 +59,7 @@ func TestNoProjectsWrapsTheDirectoryAfterItsSlashes(t *testing.T) {
 	}
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	_, _, c, _ := world(t, 1)
-	m := resize(refreshed(t, c, nil, stateWith(t, nil), nil), 40, 20)
+	m := resize(refreshed(t, c, nil, emptyState(t)), 40, 20)
 	s := screen(m)
 	if !strings.Contains(s, "No projects configured") {
 		t.Fatalf("screen = \n%s\nwant the note", s)
@@ -80,7 +80,7 @@ func TestTheHintWhereToAddAProjectScrolls(t *testing.T) {
 	_, _, c, _ := world(t, 1)
 	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
 	for _, width := range []int{40, 60, 80, 120} {
-		m := resize(refreshed(t, c, nil, stateWith(t, nil), nil).WithAssistant(builtin), width, 10)
+		m := resize(refreshed(t, c, nil, emptyState(t)).WithAssistant(builtin), width, 10)
 		for range 10 {
 			m, _ = press(m, "down")
 		}
@@ -109,14 +109,14 @@ func TestANarrowTerminalWrapsToItsWidth(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, _, c, projects := world(t, 1)
 	for _, width := range []int{12, 16, 19} {
-		m := resize(refreshed(t, c, nil, stateWith(t, nil), nil), width, 30)
+		m := resize(refreshed(t, c, nil, emptyState(t)), width, 30)
 		if s := strings.Join(strings.Fields(screen(m)), " "); !strings.Contains(s, "No projects configured. Add one as") {
 			t.Errorf("at %d, the sentence lost words:\n%s", width, screen(m))
 		}
 		fits(t, m, width)
 	}
 	for width := 1; width < 20; width++ {
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, 12)
+		m := resize(refreshed(t, c, projects, emptyState(t)), width, 12)
 		m, _ = press(m, "alt+t")
 		fits(t, m, width)
 	}
@@ -129,7 +129,7 @@ func TestAnUnparsedProjectsRowSaysItDoesNotLoad(t *testing.T) {
 	_, _, c, projects := world(t, 1)
 	projects = append(projects, core.Project{Project: revier.Project{Name: "broken"},
 		Invalid: errors.New("/cfg/projects/broken.toml: toml: line 3: expected '.' or ']'")})
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 24)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 24)
 	m = typeInto(m, "broken")
 	if s := screen(m); !strings.Contains(s, "does not load · enter") {
 		t.Fatalf("screen = \n%s\nwant the row to say the file does not load", s)
@@ -149,7 +149,7 @@ func TestAPaneWithNoTargetSaysSo(t *testing.T) {
 	_, _, c, projects := world(t, 1)
 	projects = append(projects, core.Project{Project: revier.Project{Name: "broken"},
 		Invalid: errors.New("/cfg/projects/broken.toml: toml: line 3")})
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m = typeInto(m, "broken")
 	if body := pane(m); !strings.Contains(body, "No targets: the file did not load.") {
 		t.Errorf("pane = \n%s\nwant the reason there are no targets", body)
@@ -161,7 +161,7 @@ func TestThePanesGitURLWrapsAfterItsSlashes(t *testing.T) {
 	url := "file:///home/u/dev/github/revier/.claude/worktrees/tui-fixes-lookmax/hako-private/origin.git"
 	projects, _ := onDisk(t, []string{"alpha"}, map[string]string{"alpha": "/nowhere/alpha"}, map[string]string{"alpha": url})
 	_, _, c, _ := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 40)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 40)
 	var got []string
 	in := false
 	for _, line := range strings.Split(pane(m), "\n") {
@@ -212,7 +212,7 @@ func TestAListTheFilterEmptiesNamesItsKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := hosttest.NewRuntime("rt")
-	m := resize(survey(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), configHome(), cfg, time.Second, theme.Default(), "")), 120, 40)
+	m := resize(survey(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, emptyState(t), configHome(), cfg, time.Second, theme.Default(), "")), 120, 40)
 	s := screen(m)
 	if !strings.Contains(s, "No project holds the filter type=nothing.") || !strings.Contains(s, " alt+f changes it.") {
 		t.Errorf("screen = \n%s\nwant the sentence and the key on a line of its own", s)
@@ -225,7 +225,7 @@ func TestAListTheFilterEmptiesNamesItsKey(t *testing.T) {
 // The logs screen with no line offers no key that moves to or opens one.
 func TestAnEmptyLogsScreenOffersNoLineKey(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 40)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 40)
 	m, _ = press(m, "alt+l")
 	if !strings.Contains(screen(m), "Nothing went wrong") {
 		t.Fatalf("screen = \n%s\nwant the empty logs screen", screen(m))

@@ -71,13 +71,11 @@ func inFiles(projects []core.Project) {
 	}
 }
 
-// stateWith writes a state file holding the given attachments and returns
-// its root.
-func stateWith(t *testing.T, attached map[revier.ProjectName][]revier.TargetRef) string {
+// emptyState writes a state file that holds nothing and returns its root.
+func emptyState(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	st := &state.State{Attached: attached}
-	if err := st.Save(root); err != nil {
+	if err := (&state.State{}).Save(root); err != nil {
 		t.Fatal(err)
 	}
 	return root
@@ -86,9 +84,9 @@ func stateWith(t *testing.T, attached map[revier.ProjectName][]revier.TargetRef)
 // refreshed builds the model over a state root and applies one survey, as the
 // timer does. Its clock stands still, so no test measures a window on the
 // machine's own speed: one that moves time takes clocked's hand.
-func refreshed(t *testing.T, c *core.Core, projects []core.Project, root string, actions []config.Action) tui.Model {
+func refreshed(t *testing.T, c *core.Core, projects []core.Project, root string) tui.Model {
 	t.Helper()
-	m, _ := clocked(tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{Actions: actions}, time.Second, theme.Default(), "").StaticCursors())
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, theme.Default(), "").StaticCursors())
 	return survey(m)
 }
 
@@ -597,7 +595,7 @@ func listedSurface(t *testing.T, width, height int, agents ...listed) (tui.Model
 		rt.Add("session:"+name, "kitty", panels[name]...)
 	}
 	c := &core.Core{Runtime: rt, View: rt, Probes: probes}
-	return resize(refreshed(t, c, core.Prepare(raw), stateWith(t, nil), nil), width, height), rt, fakes
+	return resize(refreshed(t, c, core.Prepare(raw), emptyState(t)), width, height), rt, fakes
 }
 
 // switched is the model after the key that switches between the two lists.
@@ -779,7 +777,7 @@ func projectSurfaceOver(t *testing.T, shared, body string, rt *hosttest.FakeRunt
 	if err != nil {
 		t.Fatal(err)
 	}
-	stateRoot := stateWith(t, nil)
+	stateRoot := emptyState(t)
 	m, _ := clocked(tui.NewWithoutWaits(&core.Core{Runtime: rt, View: rt}, projects, stateRoot, configHome(), cfg, time.Second, theme.Default(), ""))
 	next, _ := m.Update(m.Survey()())
 	return resize(next.(tui.Model), 140, 60), file, stateRoot
@@ -870,7 +868,7 @@ func saved(t *testing.T, root, name string, minute int, projects ...session.Proj
 // its steps, so a window that refuses to close is found still open.
 func fullShutdownPlanned(t *testing.T, c *core.Core, projects []core.Project, root string) tui.Model {
 	t.Helper()
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 	m, cmd := press(m, "alt+q")
 	m, _ = press(run(m, cmd), "up")
@@ -967,38 +965,6 @@ func motion(m tui.Model, x, y int) tui.Model {
 	return next.(tui.Model)
 }
 
-const syncConfig = `# my actions
-[[action]]
-key = "ctrl+g" # g for git
-name = "sync"
-run = ["git", "pull"]
-`
-
-var syncAction = config.Action{Key: "ctrl+g", Name: "sync", Run: []string{"git", "pull"}}
-
-// onActionRow opens the config screen with the cursor on the i-th action row,
-// or on the add row past the last. The model has no shared targets, so the
-// targets section is its add row alone.
-func onActionRow(m tui.Model, i int) tui.Model {
-	m, _ = press(m, "alt+c")
-	for range 4 + i {
-		m, _ = press(m, "down")
-	}
-	return m
-}
-
-// rowOf is the index of the row naming the project.
-func rowOf(t *testing.T, m tui.Model, name string) int {
-	t.Helper()
-	for i, r := range rows(m) {
-		if strings.Contains(r, name+" ") {
-			return i
-		}
-	}
-	t.Fatalf("no row names %s:\n%s", name, strings.Join(rows(m), "\n"))
-	return -1
-}
-
 // shutDownWorld is world with a full shutdown on record, naming a session of
 // project-00's home and its agent, and the surface built over that state.
 func shutDownWorld(t *testing.T) (m tui.Model, rt *hosttest.FakeRuntime, root string, s session.Session) {
@@ -1009,7 +975,7 @@ func shutDownWorld(t *testing.T) (m tui.Model, rt *hosttest.FakeRuntime, root st
 		{Name: "home", Agents: []session.Agent{{Harness: "claude"}}},
 	}})
 	shutDownAt(t, root, time.Date(2026, 9, 15, 18, 30, 0, 0, time.Local), s.ID)
-	return resize(refreshed(t, c, projects, root, nil), 150, 30), rt, root, s
+	return resize(refreshed(t, c, projects, root), 150, 30), rt, root, s
 }
 
 // checkedOut gives each project a directory that is there: Enter opens only
@@ -1098,7 +1064,7 @@ func countedWorld(t *testing.T, path string, statuses []revier.Status) tui.Model
 	}}})
 	rt.Add("session:duo", "kitty", panels...)
 	c := &core.Core{Runtime: rt, View: rt, Probes: probes}
-	return resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	return resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 }
 
 func fileWorld(t *testing.T, names ...string) (*hosttest.FakeRuntime, tui.Model, string) {
@@ -1106,7 +1072,7 @@ func fileWorld(t *testing.T, names ...string) (*hosttest.FakeRuntime, tui.Model,
 	rt := hosttest.NewRuntime("rt")
 	c := &core.Core{Runtime: rt, View: rt}
 	projects, dir := onDisk(t, names, nil, nil)
-	return rt, resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20), dir
+	return rt, resize(refreshed(t, c, projects, emptyState(t)), 120, 20), dir
 }
 
 // filterButtonCell is a terminal cell on the filter button, at the end of
@@ -1165,7 +1131,7 @@ func machinesWorld(t *testing.T, text, sshHosts string, answers map[string]versi
 		}
 		return "0.21.0", nil
 	}
-	m := refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, stateWith(t, nil), nil).WithMachines("", false, nil, version)
+	m := refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, emptyState(t)).WithMachines("", false, nil, version)
 	return resize(m, 80, 20), root
 }
 
@@ -1217,7 +1183,7 @@ func taggedWorldAt(t *testing.T, filter string, start revier.ProjectName) (tui.M
 		&hosttest.FakeProbe{Harness: "claude", Marker: "asking", State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked, Activity: "needs a decision"}},
 		&hosttest.FakeProbe{Harness: "claude", Marker: "resting", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Activity: "done for now"}},
 	}}
-	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), cfg, time.Second, theme.Default(), start).StaticCursors())
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), cfg, time.Second, theme.Default(), start).StaticCursors())
 	return resize(survey(m), 140, 40), root
 }
 
@@ -1285,7 +1251,7 @@ func pauseCoreOn(rt *hosttest.FakeRuntime, l *hosttest.FakeLedger) *core.Core {
 func pauseWorld(t *testing.T, more ...string) (tui.Model, *hosttest.FakeRuntime) {
 	t.Helper()
 	rt, l, projects := pauseSurface(t, more...)
-	return resize(refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir(), nil), 200, 40), rt
+	return resize(refreshed(t, pauseCoreOn(rt, l), projects(), t.TempDir()), 200, 40), rt
 }
 
 // withNotes is p with a notes target of the runtime, which holds no agent,

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 func TestRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	s := &state.State{Current: "revier"}
-	s.Attach("revier", revier.TargetRef{Host: "gnome", ID: "7", Title: "Pull requests"})
+	s.Bind("revier", "editor", revier.TargetRef{Host: "gnome", ID: "7", Title: "Pull requests"})
 	if err := s.Save(root); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -28,8 +29,28 @@ func TestRoundTrip(t *testing.T) {
 	if got.Current != "revier" {
 		t.Errorf("Current = %q", got.Current)
 	}
-	if len(got.Attached["revier"]) != 1 || got.Attached["revier"][0].ID != "7" {
-		t.Errorf("Attached = %+v", got.Attached)
+	if got.Bound["revier"]["editor"].ID != "7" {
+		t.Errorf("Bound = %+v", got.Bound)
+	}
+}
+
+// A state file of release 0.44 or older can hold windows attached by hand. It
+// loads whole, and the next save writes it without them.
+func TestAnOlderStateLosesItsAttachedWindows(t *testing.T) {
+	root := t.TempDir()
+	older := `{"current":"demo","attached":{"demo":[{"host":"gnome","id":"9"}]},"bound":{"demo":{"editor":{"host":"gnome","id":"7"}}}}`
+	if err := os.WriteFile(filepath.Join(root, "state.json"), []byte(older), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := state.Load(root)
+	if err != nil || got.Current != "demo" || got.Bound["demo"]["editor"].ID != "7" {
+		t.Fatalf("Load = %+v, %v; want the rest of the state", got, err)
+	}
+	if err := got.Save(root); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := os.ReadFile(filepath.Join(root, "state.json")); err != nil || strings.Contains(string(saved), "attached") {
+		t.Errorf("saved %s, %v; want no attached windows", saved, err)
 	}
 }
 
@@ -38,8 +59,8 @@ func TestLoadMissingIsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if s.Current != "" || s.Attached == nil {
-		t.Errorf("state = %+v, want empty with a usable map", s)
+	if s.Current != "" || s.Bound != nil {
+		t.Errorf("state = %+v, want empty", s)
 	}
 }
 
@@ -55,8 +76,8 @@ func TestLoadCorruptIsEmptyAndSaysSo(t *testing.T) {
 	if !errors.Is(err, state.ErrCorrupt) {
 		t.Errorf("err = %v, want ErrCorrupt", err)
 	}
-	if s == nil || s.Current != "" || s.Attached == nil {
-		t.Errorf("state = %+v, want empty with a usable map", s)
+	if s == nil || s.Current != "" || s.Bound != nil {
+		t.Errorf("state = %+v, want empty", s)
 	}
 }
 
@@ -79,19 +100,8 @@ func TestUpdateReplacesACorruptState(t *testing.T) {
 	}
 }
 
-func TestAttachIsIdempotent(t *testing.T) {
-	s := &state.State{}
-	ref := revier.TargetRef{Host: "gnome", ID: "7"}
-	s.Attach("p", ref)
-	s.Attach("p", ref)
-	if len(s.Attached["p"]) != 1 {
-		t.Errorf("got %d attachments, want 1", len(s.Attached["p"]))
-	}
-}
-
-// A launch says which launch of another target, still pending, it replaced:
-// a target's is set aside as late, and an action's is lost. A launch past its
-// window, or of the same target again, replaced nothing.
+// A launch says which launch of another target, still pending, it replaced. A
+// launch past its window, or of the same target again, replaced nothing.
 func TestALaunchSaysWhichPendingLaunchItReplaced(t *testing.T) {
 	now := time.Now()
 	s := &state.State{}
@@ -141,8 +151,7 @@ func TestAShutdownKeepsTheLateLaunches(t *testing.T) {
 }
 
 // A target's launch that another replaces is set aside as late, with its
-// class, for its window to be bound when it comes; an action's is lost, since
-// no rule says which window is its.
+// class, for its window to be bound when it comes.
 func TestAReplacedTargetLaunchIsKeptAsLate(t *testing.T) {
 	now := time.Now()
 	s := &state.State{}
@@ -151,11 +160,6 @@ func TestAReplacedTargetLaunchIsKeptAsLate(t *testing.T) {
 	want := []state.Launch{{Project: "p", Target: "editor", Class: "^code$", At: now}}
 	if replaced == nil || !slices.Equal(s.Late, want) {
 		t.Fatalf("replaced %+v, late %+v; want p's editor returned and kept as %+v", replaced, s.Late, want)
-	}
-
-	s.Launched("q", "", "", now.Add(2*time.Second))
-	if s.Launched("r", "editor", "^code$", now.Add(3*time.Second)) == nil || len(s.Late) != 2 || s.Late[1].Project != "q" || s.Late[1].Target != "editor" {
-		t.Errorf("late = %+v, want q's editor kept and q's action lost", s.Late)
 	}
 }
 
@@ -209,7 +213,6 @@ func TestALateLaunchIsKeptForLateWindow(t *testing.T) {
 func TestCloneHoldsEveryFieldAndSharesNone(t *testing.T) {
 	ref := revier.TargetRef{Host: "gnome", ID: "7"}
 	s := &state.State{}
-	s.Attach("p", ref)
 	s.Bind("p", "editor", ref)
 	s.Launched("p", "home", "", time.Now())
 	s.MarkShutDown(time.Now(), "s1")
@@ -229,8 +232,8 @@ func TestCloneHoldsEveryFieldAndSharesNone(t *testing.T) {
 		t.Fatalf("clone = %+v, want %+v", c, s)
 	}
 	other := revier.TargetRef{Host: "gnome", ID: "9"}
-	c.Attached["p"][0], c.Bound["p"]["editor"], c.Launch.Project, c.Late[0].Project, c.ShutDown.Session, c.Unclean.Session, c.LastRun.Focused, c.Popup.Window = other, other, "q", "q", "s2", "s9", other, "4"
-	if s.Attached["p"][0] != ref || s.Bound["p"]["editor"] != ref || s.Launch.Project != "p" || s.Late[0].Project != "p" || s.ShutDown.Session != "s1" || s.Unclean.Session != "s0" || s.LastRun.Focused != ref || s.Popup.Window != "3" {
+	c.Bound["p"]["editor"], c.Launch.Project, c.Late[0].Project, c.ShutDown.Session, c.Unclean.Session, c.LastRun.Focused, c.Popup.Window = other, "q", "q", "s2", "s9", other, "4"
+	if s.Bound["p"]["editor"] != ref || s.Launch.Project != "p" || s.Late[0].Project != "p" || s.ShutDown.Session != "s1" || s.Unclean.Session != "s0" || s.LastRun.Focused != ref || s.Popup.Window != "3" {
 		t.Errorf("state = %+v, launch = %+v after its clone changed, want it as it was", s, s.Launch)
 	}
 }
@@ -270,8 +273,7 @@ func TestAFullShutdownEndsAnEndSetAside(t *testing.T) {
 func TestRenameMovesEverythingRecordedUnderTheProject(t *testing.T) {
 	s := &state.State{}
 	ref := revier.TargetRef{Host: "gnome", ID: "7"}
-	s.Attach("old", ref)
-	s.Attach("other", ref)
+	s.Landed("other", "editor", ref)
 	s.Landed("old", "editor", ref)
 	s.Launched("old", "notes", "", time.Now())
 	s.Launched("old", "home", "", time.Now())
@@ -281,11 +283,8 @@ func TestRenameMovesEverythingRecordedUnderTheProject(t *testing.T) {
 	if s.Current != "new" || s.Launch.Project != "new" || s.Late[0].Project != "new" {
 		t.Errorf("current %q, launch %q, late %+v, want new", s.Current, s.Launch.Project, s.Late)
 	}
-	if _, ok := s.Attached["old"]; ok || len(s.Attached["new"]) != 1 || len(s.Attached["other"]) != 1 {
-		t.Errorf("attached = %v, want old's moved to new and other's kept", s.Attached)
-	}
-	if _, ok := s.Bound["old"]; ok || s.Bound["new"]["editor"] != ref {
-		t.Errorf("bound = %v, want old's moved to new", s.Bound)
+	if _, ok := s.Bound["old"]; ok || s.Bound["new"]["editor"] != ref || s.Bound["other"]["editor"] != ref {
+		t.Errorf("bound = %v, want old's moved to new and other's kept", s.Bound)
 	}
 }
 
@@ -294,8 +293,6 @@ func TestRenameMovesEverythingRecordedUnderTheProject(t *testing.T) {
 func TestForgetDropsEverythingRecordedUnderTheProject(t *testing.T) {
 	s := &state.State{}
 	ref := revier.TargetRef{Host: "gnome", ID: "7"}
-	s.Attach("old", ref)
-	s.Attach("other", ref)
 	s.Landed("other", "editor", ref)
 	s.Landed("old", "editor", ref)
 	s.Launched("old", "notes", "", time.Now())
@@ -305,9 +302,6 @@ func TestForgetDropsEverythingRecordedUnderTheProject(t *testing.T) {
 
 	if s.Current != "" || s.Launch != nil || len(s.Late) != 0 {
 		t.Errorf("current %q, launch %+v, late %+v, want none", s.Current, s.Launch, s.Late)
-	}
-	if _, ok := s.Attached["old"]; ok || len(s.Attached["other"]) != 1 {
-		t.Errorf("attached = %v, want old's gone and other's kept", s.Attached)
 	}
 	if _, ok := s.Bound["old"]; ok || s.Bound["other"]["editor"] != ref {
 		t.Errorf("bound = %v, want old's gone and other's kept", s.Bound)
@@ -331,40 +325,39 @@ func TestARaiseKeepsTheShutDownAndAnOpenEndsIt(t *testing.T) {
 	}
 }
 
-// Window ids do not survive an application restart, so a stale attachment must
+// Window ids do not survive an application restart, so a stale binding must
 // be dropped rather than pointing at whatever now holds that id.
 func TestPruneDropsDeadRefs(t *testing.T) {
 	s := &state.State{}
 	live := revier.TargetRef{Host: "gnome", ID: "7"}
 	dead := revier.TargetRef{Host: "gnome", ID: "9"}
-	s.Attach("p", live)
-	s.Attach("p", dead)
-	s.Attach("q", dead)
+	s.Bind("p", "editor", live)
+	s.Bind("p", "notes", dead)
+	s.Bind("q", "editor", dead)
 
 	s.Prune([]string{"gnome"}, []revier.Instance{{Ref: live}}, s)
 
-	if len(s.Attached["p"]) != 1 || s.Attached["p"][0].ID != "7" {
-		t.Errorf("p = %+v, want only the live ref", s.Attached["p"])
+	if len(s.Bound["p"]) != 1 || s.Bound["p"]["editor"] != live {
+		t.Errorf("p = %+v, want only the live ref", s.Bound["p"])
 	}
-	if _, ok := s.Attached["q"]; ok {
+	if _, ok := s.Bound["q"]; ok {
 		t.Error("q had only dead refs and should have been removed")
 	}
 }
 
 // A survey that did not list a host says nothing about its windows. A TUI
 // started where the window host does not probe must not throw away every
-// attachment and binding made on it.
+// binding made on it.
 func TestPruneKeepsRefsOnHostsItDidNotAsk(t *testing.T) {
 	s := &state.State{}
 	window := revier.TargetRef{Host: "gnome", ID: "7"}
-	s.Attach("p", window)
 	s.Bind("p", "editor", window)
 
 	if len(s.Prune([]string{"hc"}, nil, s)) > 0 {
 		t.Error("Prune reported a change for refs on a host it did not ask")
 	}
-	if len(s.Attached["p"]) != 1 || s.Bound["p"]["editor"] != window {
-		t.Errorf("state = %+v, want the gnome refs kept", s)
+	if s.Bound["p"]["editor"] != window {
+		t.Errorf("state = %+v, want the gnome ref kept", s)
 	}
 }
 
@@ -380,7 +373,6 @@ func TestPruneKeepsRefsWrittenAfterTheSurveyStarted(t *testing.T) {
 	fresh := revier.TargetRef{Host: "gnome", ID: "9"}
 	now.Bind("p", "home", old)
 	now.Bind("p", "editor", fresh)
-	now.Attach("p", fresh)
 
 	dropped := now.Prune([]string{"gnome"}, nil, before)
 
@@ -390,8 +382,8 @@ func TestPruneKeepsRefsWrittenAfterTheSurveyStarted(t *testing.T) {
 	if !slices.Equal(dropped, []state.Dropped{{Project: "p", Target: "home", Ref: old}}) {
 		t.Errorf("dropped %v, want only home's binding", dropped)
 	}
-	if now.Bound["p"]["editor"] != fresh || len(now.Attached["p"]) != 1 {
-		t.Errorf("state = %+v, want the refs written after the survey started kept", now)
+	if now.Bound["p"]["editor"] != fresh {
+		t.Errorf("state = %+v, want the binding written after the survey started kept", now)
 	}
 }
 
@@ -410,7 +402,7 @@ func TestRootHonoursOverride(t *testing.T) {
 func TestLaunchRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	at := time.Now().Truncate(time.Second)
-	s := &state.State{Launch: &state.Launch{Project: "revier", At: at}}
+	s := &state.State{Launch: &state.Launch{Project: "revier", Target: "editor", At: at}}
 	if err := s.Save(root); err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +410,7 @@ func TestLaunchRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Launch == nil || got.Launch.Project != "revier" || !got.Launch.At.Equal(at) {
+	if got.Launch == nil || got.Launch.Project != "revier" || got.Launch.Target != "editor" || !got.Launch.At.Equal(at) {
 		t.Errorf("launch = %+v", got.Launch)
 	}
 }

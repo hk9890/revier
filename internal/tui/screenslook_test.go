@@ -2,13 +2,13 @@ package tui_test
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/tui"
 )
@@ -16,14 +16,10 @@ import (
 // A field of a form typed past the row's end scrolls under its cursor: what
 // is typed shows, at the end of the row, and no line runs past the screen.
 func TestAFormFieldTypedPastTheRowScrolls(t *testing.T) {
-	configRoot(t, "")
-	long := syncAction
-	long.Name = "a very long action name that goes on and on past the row"
-	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), []config.Action{long}), 60, 20)
-	m, _ = press(onActionRow(m, 0), "enter")
-	m = typeInto(m, "XYZ")
-	if !strings.Contains(screen(m), "past the rowXYZ") {
+	m, _ := targetsSurface(t)
+	m, _ = press(onTargetRow(resize(m, 60, 20), 1), "enter")
+	m = typeInto(m, "-a-very-long-target-name-that-goes-on-and-on-past-the-rowXYZ")
+	if !strings.Contains(screen(m), "past-the-rowXYZ") {
 		t.Errorf("the typed letters are not in view:\n%s", screen(m))
 	}
 	fits(t, m, 60)
@@ -32,12 +28,10 @@ func TestAFormFieldTypedPastTheRowScrolls(t *testing.T) {
 // A form opened shows all of its lines, where the screen has room: the least
 // scroll to its first field left the others under the screen.
 func TestAnOpenedFormIsInViewWhole(t *testing.T) {
-	configRoot(t, syncConfig)
-	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), []config.Action{syncAction}), 60, 20)
-	m, _ = press(onActionRow(m, 0), "enter")
+	m, _ := targetsSurface(t)
+	m, _ = press(onTargetRow(resize(m, 100, 34), 1), "enter")
 	s := screen(m)
-	for _, want := range []string{"name", "command", "key           ctrl+g"} {
+	for _, want := range []string{"name", "ctrl-shift-o", "timeout"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the opened form does not show %q:\n%s", want, s)
 		}
@@ -70,7 +64,7 @@ func TestEveryFormSaysItsKeysAlike(t *testing.T) {
 func TestTheConfigScreenKeepsItsProblemsInReach(t *testing.T) {
 	configRoot(t, "[ui]\ntheme = \"nope\"\n")
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 40, 10)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 40, 10)
 	m, _ = press(m, "alt+c")
 	problem := func(m tui.Model) bool { return strings.Contains(screen(m), "unknown theme") }
 	cursorInView := func(m tui.Model) bool { return strings.Contains(cursorOn(m), "Theme") }
@@ -107,31 +101,19 @@ func TestTheConfigScreenKeepsItsProblemsInReach(t *testing.T) {
 	}
 }
 
-// An action's form opens under the action's row, which stays and says which
-// action the form changes, with its fields indented as a target form's are.
-// The add row stays over the form it opens too.
-func TestAnActionsFormOpensUnderItsRow(t *testing.T) {
-	configRoot(t, syncConfig)
-	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), []config.Action{syncAction}), 80, 30)
-	for i, row := range []string{"ctrl+g", "add an action"} {
-		m, _ = press(onActionRow(m, i), "enter")
+// A target's form opens under the target's row, which stays and says which
+// target the form changes. The add row stays over the form it opens too.
+func TestATargetsFormOpensUnderItsRow(t *testing.T) {
+	m, _ := targetsSurface(t)
+	for i, row := range map[int]string{1: "ctrl+shift+o", 3: "add a target"} {
+		m, _ = press(onTargetRow(m, i), "enter")
 		l := lines(m)
-		at := -1
-		for j, line := range l {
-			if strings.Contains(line, row) && !strings.Contains(line, "key ") {
-				at = j
-			}
-		}
+		at := slices.IndexFunc(l, func(line string) bool { return strings.Contains(line, row) })
 		if at < 0 || at+1 >= len(l) {
 			t.Fatalf("the row %q is not over its form:\n%s", row, screen(m))
 		}
 		if !strings.Contains(l[at+1], "name") {
 			t.Errorf("the line under %q = %q, want the form's first field:\n%s", row, l[at+1], screen(m))
-		}
-		label := column(l[at], strings.TrimLeft(strings.Fields(l[at])[0], "▌"))
-		if got := column(l[at+1], "name"); got != label+2 {
-			t.Errorf("the name field stands in column %d, want %d, indented under the row", got, label+2)
 		}
 		if strings.Contains(l[at], "▌") {
 			t.Errorf("the row %q carries the cursor while its form is open", row)
@@ -214,7 +196,7 @@ func TestTheFilterButtonDoesNotMoveWithTheFocus(t *testing.T) {
 // The help screen goes to its end and back to its top by key.
 func TestTheHelpScreenGoesToItsEnds(t *testing.T) {
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 40, 10)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 40, 10)
 	m, _ = press(m, "alt+h")
 	m, _ = press(m, "end")
 	if !strings.Contains(screen(m), "open revier") {

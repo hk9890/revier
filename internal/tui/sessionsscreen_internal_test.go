@@ -25,7 +25,7 @@ func TestTheSessionsScreenListsAndNamesWithNoRootModel(t *testing.T) {
 	}
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), stateRoot: root, list: 60, pane: 40}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), stateRoot: root, list: 60, pane: 40}
 	sc := newSessionsScreen(th)
 	if err := sc.open(root, th, ""); err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestTheSessionsPaneMarksACutName(t *testing.T) {
 		t.Fatal(err)
 	}
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), stateRoot: root, list: 60, pane: 20}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), stateRoot: root, list: 60, pane: 20}
 	sc := newSessionsScreen(th)
 	if err := sc.open(root, th, ""); err != nil {
 		t.Fatal(err)

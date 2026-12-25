@@ -122,7 +122,7 @@ func TestARestoreShowsARunningWorkspaceNoViewShows(t *testing.T) {
 	s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "home"}}}}}
 
 	for range 2 {
-		report := survey(t, c, projects, nil)
+		report := survey(t, c, projects)
 		listed := wm.InstancesCalls
 		out, back := c.Restore(t.Context(), s, report, projects, core.RestoreOpts{})
 		if back != nil || len(out) != 1 || out[0].Action != core.RestoreRunning {
@@ -177,7 +177,7 @@ func TestAWindowOpenedAgainLandsOnThePanelThatHadTheFocusLast(t *testing.T) {
 	c.Ledger = &hosttest.FakeLedger{}
 	projects := []core.Project{p}
 	s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "home"}}}}}
-	if out, back := c.Restore(t.Context(), s, survey(t, c, projects, nil), projects, core.RestoreOpts{}); back != nil || len(out) != 1 || out[0].Action != core.RestoreRunning {
+	if out, back := c.Restore(t.Context(), s, survey(t, c, projects), projects, core.RestoreOpts{}); back != nil || len(out) != 1 || out[0].Action != core.RestoreRunning {
 		t.Fatalf("restore = %+v, %v; want home running", out, back)
 	}
 	if cur, _ := view.FocusedPanel(t.Context(), res.Ref); cur != tickets {
@@ -375,7 +375,7 @@ func TestAViewWindowOpenedAgainGoesWhereALaunchGoes(t *testing.T) {
 			if again == "restore" {
 				c.Ledger = &hosttest.FakeLedger{}
 				s := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "home"}}}}}
-				if _, back := c.Restore(t.Context(), s, survey(t, c, projects, nil), projects, core.RestoreOpts{}); back != nil {
+				if _, back := c.Restore(t.Context(), s, survey(t, c, projects), projects, core.RestoreOpts{}); back != nil {
 					t.Fatalf("restore: %v", back)
 				}
 			} else if _, err := press(t.Context(), c, projects[0], revier.TargetName(again)); err != nil {

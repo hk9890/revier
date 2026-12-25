@@ -36,13 +36,13 @@ func cmdRename(ctx context.Context, a *app, args []string) error {
 	case p.File == "":
 		return fmt.Errorf("%s is built in and in no file; there is nothing to rename", from)
 	}
-	report := a.core.SurveyDeclared(ctx, []core.Project{p})
+	report := a.core.Survey(ctx, []core.Project{p})
 	// The first settle of this process: no window is new to it, so it claims
 	// nothing and expires nothing for the launch on record, and it prunes the
 	// refs to windows that are gone, which the guard would otherwise read as
 	// running. It can bind a late launch, or end one past its time.
 	st := a.core.Settle(report, a.projects, time.Now())
-	settled := core.Settled{Surveyed: true, Bound: st.Bound, Attached: st.Attached, Launch: st.Launch, Late: st.Late}
+	settled := core.Settled{Surveyed: true, Bound: st.Bound, Launch: st.Launch, Late: st.Late}
 	renamed, err := usecase.RenameProject(a.core, a.cfgRoot, a.stateRoot, report.Views[0], settled, to, a.cfg.Inherited())
 	if err != nil {
 		return err

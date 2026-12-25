@@ -17,7 +17,7 @@ import (
 func TestThePopupSwitchesItsListOnAPressOverItsSocket(t *testing.T) {
 	_, _, c, projects := world(t, 3)
 	ln := popupSocket(t)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithPopup().WithSwitchSocket(ln), 140, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)).WithPopup().WithSwitchSocket(ln), 140, 20)
 	if bar := barLine(m); !strings.Contains(bar, "agents ") {
 		t.Fatalf("bar = %q, want the switch to the agents on it", bar)
 	}
@@ -43,7 +43,7 @@ func TestThePopupSwitchesItsListOnAPressOverItsSocket(t *testing.T) {
 // A surface that is no popup has no socket, and waits on none.
 func TestASurfaceWithNoSocketWaitsForNoPress(t *testing.T) {
 	_, _, c, projects := world(t, 1)
-	if cmd := refreshed(t, c, projects, stateWith(t, nil), nil).AwaitSwitch(); cmd != nil {
+	if cmd := refreshed(t, c, projects, emptyState(t)).AwaitSwitch(); cmd != nil {
 		t.Error("a surface with no socket waits for a press")
 	}
 }
@@ -66,7 +66,7 @@ func (l *brokenListener) Close() error { l.closed = true; return nil }
 func TestAFailedSwitchSocketIsClosed(t *testing.T) {
 	_, _, c, projects := world(t, 1)
 	ln := &brokenListener{}
-	m := refreshed(t, c, projects, stateWith(t, nil), nil).WithPopup().WithSwitchSocket(ln)
+	m := refreshed(t, c, projects, emptyState(t)).WithPopup().WithSwitchSocket(ln)
 	if msg := m.AwaitSwitch()(); msg != nil {
 		t.Errorf("a failed wait delivered %T, want nothing", msg)
 	}

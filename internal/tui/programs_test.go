@@ -25,7 +25,7 @@ func TestAProgramThatIsNoAgentShowsItsStateInThePaneAndNotInTheAgentList(t *test
 	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
 		Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}}}}})
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 40)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
 
 	var row string
 	for _, line := range strings.Split(pane(m), "\n") {
@@ -59,7 +59,7 @@ func TestAProgramsAppIsDrawnAsText(t *testing.T) {
 	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
 		Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}}}}})
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 40)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
 
 	for _, line := range strings.Split(pane(m), "\n") {
 		if strings.Contains(line, "terraform") && strings.Contains(line, "apply?") {
@@ -80,7 +80,7 @@ func TestAWorkingProgramsGlyphTurns(t *testing.T) {
 	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
 		Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}}}}})
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 40)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
 	row := func(m tui.Model) string {
 		for _, line := range strings.Split(pane(m), "\n") {
 			if strings.Contains(line, "deploying") {
@@ -114,7 +114,7 @@ func TestAProgramWhoseRecordNamesNoAppShowsWhatItsPanelRuns(t *testing.T) {
 	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
 		Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}}}}})
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 40)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
 
 	for name, msg := range map[string]string{"terraform": "apply?", "nightly": "build failed"} {
 		found := false

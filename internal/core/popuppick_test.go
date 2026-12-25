@@ -48,11 +48,9 @@ func TestCheckPickRefusesWhatCanNameNothing(t *testing.T) {
 	}
 }
 
-// A pick names an agent by the session it holds or by its address; an agent
-// no target holds has no address, so only its session names it.
+// A pick names an agent by the session it holds or by its address.
 func TestAPickNamesAnAgentBySessionOrAddress(t *testing.T) {
 	held := revier.AgentView{Panel: "245", Target: "home", State: revier.AgentState{Session: "57a21de0"}}
-	loose := revier.AgentView{Panel: "9", State: revier.AgentState{Session: "ses_9"}}
 	for _, c := range []struct {
 		pick  core.PopupPick
 		agent revier.AgentView
@@ -62,8 +60,6 @@ func TestAPickNamesAnAgentBySessionOrAddress(t *testing.T) {
 		{core.PopupPick{Agent: "revier:home:245"}, held, true},
 		{core.PopupPick{Agent: "revier:home:246"}, held, false},
 		{core.PopupPick{Agent: "other:home:245"}, held, false},
-		{core.PopupPick{Agent: "ses_9"}, loose, true},
-		{core.PopupPick{Agent: "revier::9"}, loose, false},
 		{core.PopupPick{Project: "revier"}, held, false},
 		{core.PopupPick{Agent: ""}, revier.AgentView{}, false},
 	} {
@@ -162,17 +158,14 @@ func TestAPickWithNoPopupOpenLaunchesIt(t *testing.T) {
 
 // A press that raises the hidden popup tells it, before the raise, the
 // project of the window the key was pressed over, so the popup opens on it
-// as a launch does: also over a window that no rule matches and a binding or
-// an attachment holds. A popup on the screen keeps the user's cursor, a press
-// that picks opens on its pick, and a window of no project tells nothing.
+// as a launch does: also over a window that no rule matches and a binding
+// holds. A popup on the screen keeps the user's cursor, a press that picks
+// opens on its pick, and a window of no project tells nothing.
 func TestARaiseOfTheHiddenPopupTellsItTheFocusedWindowsProject(t *testing.T) {
 	projects := []core.Project{prepared(t, project())}
 	none := func(revier.TargetRef) state.State { return state.State{} }
 	bound := func(w revier.TargetRef) state.State {
 		return state.State{Bound: map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"revier": {"editor": w}}}
-	}
-	attached := func(w revier.TargetRef) state.State {
-		return state.State{Attached: map[revier.ProjectName][]revier.TargetRef{"revier": {w}}}
 	}
 	for _, c := range []struct {
 		name      string
@@ -184,7 +177,6 @@ func TestARaiseOfTheHiddenPopupTellsItTheFocusedWindowsProject(t *testing.T) {
 	}{
 		{"hidden, over the editor", true, "code", none, core.PopupPick{}, []core.PopupMessage{core.PopupFocused{Project: "revier"}}},
 		{"over a bound window no rule matches", true, "firefox", bound, core.PopupPick{}, []core.PopupMessage{core.PopupFocused{Project: "revier"}}},
-		{"over an attached window no rule matches", true, "firefox", attached, core.PopupPick{}, []core.PopupMessage{core.PopupFocused{Project: "revier"}}},
 		{"on the screen", false, "code", none, core.PopupPick{}, nil},
 		{"over a window of no project", true, "firefox", none, core.PopupPick{}, nil},
 		{"a pick", true, "code", none, core.PopupPick{Project: "revier"}, []core.PopupMessage{core.PopupPick{Project: "revier"}}},

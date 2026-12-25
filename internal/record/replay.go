@@ -149,7 +149,7 @@ func apply(s *Seen, l Line) {
 			s.Instances = append(s.Instances, i)
 		}
 	case KindTargetOpened, KindTargetClosed:
-		t := Target{Project: l.Project, Target: l.Target, Host: l.Host, Ref: l.Ref, Attached: l.Attached, Tab: l.Tab, Window: l.Window}
+		t := Target{Project: l.Project, Target: l.Target, Host: l.Host, Ref: l.Ref, Tab: l.Tab, Window: l.Window}
 		s.Targets = slices.DeleteFunc(s.Targets, func(o Target) bool { return o == t })
 		if l.Kind == KindTargetOpened {
 			s.Targets = append(s.Targets, t)
@@ -229,6 +229,7 @@ func machine(name string, sc *known, at time.Time) Machine {
 	}
 	slices.SortFunc(m.Hosts, func(a, b HostState) int { return strings.Compare(a.Host, b.Host) })
 	slices.SortFunc(m.Instances, func(a, b Instance) int { return strings.Compare(a.Host+"\x00"+a.Ref, b.Host+"\x00"+b.Ref) })
+	m.Targets = slices.DeleteFunc(m.Targets, func(t Target) bool { return t.Target == "" })
 	slices.SortFunc(m.Targets, func(a, b Target) int {
 		return strings.Compare(targetOrder(a), targetOrder(b))
 	})
@@ -273,9 +274,6 @@ const (
 	// UnreachableAtSave is a host that did not list, or did not answer, for
 	// the save.
 	UnreachableAtSave = "unreachable at the save"
-	// AttachedByHand is an instance attached by hand, which a save leaves
-	// out: it has no target name to come back as.
-	AttachedByHand = "attached"
 	// InItsInstance is a tab that comes back with the instance that holds
 	// it, which a save records as no target of its own.
 	InItsInstance = "a tab of its instance"
@@ -359,8 +357,6 @@ func (c *comparison) differences(s session.Session) []Difference {
 	for _, m := range c.state.Machines {
 		for _, t := range m.Targets {
 			switch {
-			case t.Attached:
-				c.add(m.Machine, &t, nil, "state", AttachedByHand)
 			case t.Tab && !targets[t.Project][t.Target]:
 				c.add(m.Machine, &t, nil, "state", InItsInstance)
 			case t.Window && !targets[t.Project][t.Target]:

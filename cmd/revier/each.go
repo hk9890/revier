@@ -189,7 +189,7 @@ func shellTest(test string) func(dir string) bool {
 // runIn runs argv in the project's directory with its output in the run's
 // file for the project. Stdin is empty, so a command that waits for input ends
 // instead of waiting on a terminal nobody is watching for it. There is no
-// deadline: a pull runs as long as it runs, as an action does.
+// deadline: a pull runs as long as it runs.
 func runIn(r *runlog.Run, p core.Project, argv []string) runlog.Result {
 	res := runlog.Result{Project: p.Name, Path: p.Path, Status: runlog.StatusFailed}
 	out, name, err := r.Output(p.Name)

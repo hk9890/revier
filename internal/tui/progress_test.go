@@ -75,7 +75,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	rt.Refuses = map[string]bool{ref.ID: true}
 	first := newHeld()
 	rt.OnClose = func(revier.TargetRef) { first.hold() }
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 
 	m, cmd := press(m, "enter")
@@ -159,7 +159,7 @@ func TestOnlyASecondCtrlCOnAHungStepEndsItsCommand(t *testing.T) {
 	rt.Refuses = map[string]bool{ref.ID: true}
 	first := newHeld()
 	rt.OnClose = func(revier.TargetRef) { first.hold() }
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	ended := 0
 	var onRecord *state.ShutDown
 	end := func() {
@@ -167,7 +167,7 @@ func TestOnlyASecondCtrlCOnAHungStepEndsItsCommand(t *testing.T) {
 		onRecord = shutDownOnRecord(t, root)
 	}
 
-	idle := resize(refreshed(t, c, projects, root, nil), 150, 30).WithHungEnd(end)
+	idle := resize(refreshed(t, c, projects, root), 150, 30).WithHungEnd(end)
 	if _, quit := send(idle, ctrlC); quit == nil {
 		t.Fatal("ctrl+c with nothing running did not quit")
 	}
@@ -204,7 +204,7 @@ func TestOnlyASecondCtrlCOnAHungStepEndsItsCommand(t *testing.T) {
 func TestASecondCtrlCBeforeTheRecordKeepsAnEarlierOne(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	rt.Add("session:project-00", "kitty")
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 	st, err := state.Load(root)
 	if err != nil {
@@ -239,7 +239,7 @@ func TestASecondCtrlCBeforeTheRecordKeepsAnEarlierOne(t *testing.T) {
 func TestASecondCtrlCAfterEveryStepKeepsTheRecord(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	rt.Add("session:project-00", "kitty")
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 
 	m, cmd := press(m, "enter")
@@ -260,13 +260,13 @@ func TestASecondCtrlCAfterEveryStepKeepsTheRecord(t *testing.T) {
 // reached.
 func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	rt, _, c, projects := world(t, 3)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	saved(t, root, "work", 10,
 		session.Project{Name: "project-00", Targets: []session.Target{{Name: "home"}}},
 		session.Project{Name: "project-01", Targets: []session.Target{{Name: "home"}}})
 	home := newHeld()
 	rt.OnOpen = func(revier.Realization) { home.hold() }
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := restoreConfirmed(t, m)
@@ -312,7 +312,7 @@ func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 // and the return home as cancelled, not a target as not opened.
 func TestARestoreCancelledOnItsLastTargetCancelsTheReturnHomeAlone(t *testing.T) {
 	rt, _, c, projects := world(t, 3)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	if _, _, err := session.Save(root, session.Session{
 		Current: "project-00", At: time.Date(2026, 9, 15, 18, 10, 0, 0, time.Local),
 		Projects: []session.Project{
@@ -324,7 +324,7 @@ func TestARestoreCancelledOnItsLastTargetCancelsTheReturnHomeAlone(t *testing.T)
 	}
 	last := newHeld()
 	rt.OnOpen = holdOpenOf("session:project-01", last)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := restoreConfirmed(t, m)
@@ -351,7 +351,7 @@ func TestACancelledShutdownCountsTheStepsNotReachedAsOpen(t *testing.T) {
 	rt.Add("session:project-00", "kitty")
 	first := newHeld()
 	rt.OnClose = func(revier.TargetRef) { first.hold() }
-	m := fullShutdownPlanned(t, c, projects, stateWith(t, nil))
+	m := fullShutdownPlanned(t, c, projects, emptyState(t))
 
 	m, cmd := press(m, "enter")
 	answer, wait := walkInBackground(t, cmd)
@@ -385,7 +385,7 @@ func TestUpAndDownOnACancelledShutdownsResultKeepIt(t *testing.T) {
 	rt.Add("docs:project-01", "kitty")
 	first := newHeld()
 	rt.OnClose = func(revier.TargetRef) { first.hold() }
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m = run(press(m, "alt+q"))
 	m, _ = press(m, "up")
@@ -415,7 +415,7 @@ func TestUpAndDownOnACancelledShutdownsResultKeepIt(t *testing.T) {
 func TestAShutdownWaitingForWhatItClosedSaysSo(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	rt.Add("session:project-00", "kitty")
-	m := fullShutdownPlanned(t, c, projects, stateWith(t, nil))
+	m := fullShutdownPlanned(t, c, projects, emptyState(t))
 
 	m, cmd := press(m, "enter")
 	answer, wait := walkInBackground(t, cmd)
@@ -453,7 +453,7 @@ func TestAShutdownCancelledDuringItsLastCloseQuitsAsAFullOne(t *testing.T) {
 			home.hold()
 		}
 	}
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 
 	m, cmd := press(m, "enter")
@@ -483,7 +483,7 @@ func TestADelCancelledDuringItsLastCloseLeavesNoStep(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	workspace := newHeld()
 	rt.OnClose = func(revier.TargetRef) { workspace.hold() }
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m, cmd := press(m, "delete")
 	m = run(m, cmd)
 
@@ -508,7 +508,7 @@ func TestADelCancelledDuringItsLastCloseLeavesNoStep(t *testing.T) {
 func TestAShutdownStepThatDidNotCloseIsSaidOnTheResult(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	rt.CloseErr = errors.New("kitty refused")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	// A project shutdown of project-01, all of it: it stays up to say what
 	// came of it.
 	m = run(press(m, "alt+q"))
@@ -527,13 +527,13 @@ func TestAShutdownStepThatDidNotCloseIsSaidOnTheResult(t *testing.T) {
 // state: the survey they would be read from is older than the step.
 func TestARestoreInProgressClaimsNoStateItHasNotRead(t *testing.T) {
 	rt, _, c, projects := world(t, 3)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	saved(t, root, "work", 10,
 		session.Project{Name: "project-00", Targets: []session.Target{{Name: "home", Agents: []session.Agent{{Harness: "claude"}}}}},
 		session.Project{Name: "project-01", Targets: []session.Target{{Name: "home"}}})
 	last := newHeld()
 	rt.OnOpen = holdOpenOf("session:project-01", last)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := restoreConfirmed(t, m)

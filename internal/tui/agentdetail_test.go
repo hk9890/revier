@@ -61,7 +61,7 @@ func unsaidWorld(t *testing.T, width, height int, agents ...shownAgent) (tui.Mod
 	}}})
 	rt.Add("session:duo", "kitty", panels...)
 	c := &core.Core{Runtime: rt, View: rt, Probes: probes}
-	return resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, height), rt, fakes
+	return resize(refreshed(t, c, projects, emptyState(t)), width, height), rt, fakes
 }
 
 // The pane mirrors an agent's panel without the cursor going there: of the
@@ -533,7 +533,7 @@ func TestClicksOnTwoProjectsRowsAreNotADoubleClick(t *testing.T) {
 		}})
 	}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "claude"}}}
-	m := resize(refreshed(t, c, core.Prepare(raw), stateWith(t, nil), nil), 140, 30)
+	m := resize(refreshed(t, c, core.Prepare(raw), emptyState(t)), 140, 30)
 
 	x, y := paneCell(t, m, "alpha work")
 	m, _ = clickCell(m, x, y)

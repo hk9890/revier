@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
@@ -20,7 +19,7 @@ import (
 // it, git made its folder, and a survey has seen the folder there. Its home
 // is a runtime target on ctrl-shift-u, its editor a window on ctrl-shift-o.
 // root is the state root, which may hold saved sessions.
-func cloningWorld(t *testing.T, root string, actions []config.Action) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model) {
+func cloningWorld(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model) {
 	t.Helper()
 	testenv.NoTools(t)
 	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
@@ -33,7 +32,7 @@ func cloningWorld(t *testing.T, root string, actions []config.Action) (*hosttest
 				Launch: []string{"code"}, Match: revier.Match{Class: "^code-cloneable$"}}},
 		}}})
 	inFiles(projects)
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt, Window: wm}, projects, root, actions), 150, 30)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt, Window: wm}, projects, root), 150, 30)
 	m, clone := press(m, "enter")
 	if clone == nil {
 		t.Fatal("Enter started no clone")
@@ -44,19 +43,19 @@ func cloningWorld(t *testing.T, root string, actions []config.Action) (*hosttest
 	return rt, wm, survey(m)
 }
 
-// Nothing starts in the folder of a project whose clone runs, whichever way
-// it is asked for: git fills that folder, and a target or an action would
-// start in a checkout that is half there. The footer says why.
+// Nothing starts in the folder of a project whose clone runs, whichever way it
+// is asked for: git fills that folder, and a target would start in a checkout
+// that is half there. The footer says why.
 func TestNothingStartsInTheFolderACloneFills(t *testing.T) {
 	presses := map[string]func(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model){
 		"a target key": func(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model) {
-			rt, wm, m := cloningWorld(t, root, nil)
+			rt, wm, m := cloningWorld(t, root)
 			m, cmd := send(m, tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl | tea.ModShift})
 			runAll(cmd)
 			return rt, wm, m
 		},
 		"a double click on a target row": func(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model) {
-			rt, wm, m := cloningWorld(t, root, nil)
+			rt, wm, m := cloningWorld(t, root)
 			x, y := paneCell(t, m, "editor")
 			m, cmd := clickCell(m, x, y)
 			runAll(cmd)
@@ -64,16 +63,9 @@ func TestNothingStartsInTheFolderACloneFills(t *testing.T) {
 			runAll(cmd)
 			return rt, wm, m
 		},
-		"an action key": func(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model) {
-			configRoot(t, syncConfig)
-			rt, wm, m := cloningWorld(t, root, []config.Action{syncAction})
-			m, cmd := send(m, tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
-			m, _ = deliver(m, cmd)
-			return rt, wm, m
-		},
 		"a restore": func(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.Fake, tui.Model) {
 			saved(t, root, "work", 10, homeOf("cloneable"))
-			rt, wm, m := cloningWorld(t, root, nil)
+			rt, wm, m := cloningWorld(t, root)
 			m, _ = press(m, "alt+s")
 			m, cmd := press(m, "enter")
 			if cmd != nil {
@@ -84,7 +76,7 @@ func TestNothingStartsInTheFolderACloneFills(t *testing.T) {
 	}
 	for what, ask := range presses {
 		t.Run(what, func(t *testing.T) {
-			rt, wm, m := ask(t, stateWith(t, nil))
+			rt, wm, m := ask(t, emptyState(t))
 			if len(rt.Opened) != 0 || len(wm.Opened) != 0 {
 				t.Errorf("runtime opened %v, window host opened %v during the clone, want nothing", rt.Opened, wm.Opened)
 			}
@@ -129,7 +121,7 @@ func TestTheFileOfACloningProjectStaysAsItIs(t *testing.T) {
 			file := filepath.Join(dir, "cloneable.toml")
 			before := fileText(t, file)
 			rt := hosttest.NewRuntime("rt")
-			m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 150, 30)
+			m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 150, 30)
 			m, _ = press(m, "enter")
 
 			m = edit(m)
@@ -154,7 +146,7 @@ func TestACloneCancelledAfterGitWasDoneOpensNothing(t *testing.T) {
 	for i := range projects {
 		projects[i].Path = t.TempDir()
 	}
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m, cmd := m.ClonedAfterCancel(projects[0], nil)
 	runAll(cmd)

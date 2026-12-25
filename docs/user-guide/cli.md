@@ -29,8 +29,6 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier rename <old> <new>` | Give a closed project a new name. See [Projects](projects.md). |
 | `revier open` | Run-or-raise the project's workspace. |
 | `revier go <target>` | Run-or-raise a target, or run its [command](configuration.md#command-targets). Run again, it returns to the home. This is what a desktop key runs. |
-| `revier attach` | Bind the focused window to the project. |
-| `revier run <action>` | Run an `[[action]]` in the project. |
 | `revier each -- <cmd>` | Run a command in every project's directory. `revier each log` shows past runs. |
 | `revier agent new` / `revier shell new` | Add an agent tab, of the default agent or a named one, or a shell tab to an open workspace. `revier shell new --split` adds the shell as a split. |
 | `revier agent prompt` | Type one line into an agent and submit it. |
@@ -86,7 +84,6 @@ doctor` says why), `?` its host did not answer.
 | `5` | `revier each`: the command failed in at least one project. |
 | `6` | `revier assist`: `claude` is not on `PATH`. |
 | `7` | `revier agent prompt`: the text was delivered, but the agent was still at rest (`idle`, `done` or `error`) when revier stopped watching, and had said nothing new. Check the panel before you prompt again. |
-| other | `revier run` passes on the action's own exit status. |
 
 ## Environment variables
 

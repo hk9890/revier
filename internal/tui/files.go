@@ -90,20 +90,14 @@ func rewritten(views []revier.ProjectView, name revier.ProjectName, p core.Proje
 
 // provisional is the view of a project as its file was just written, until
 // the next survey answers: the row the survey found for a target the file
-// still declares, a bare row for one it now declares, the attached windows,
-// and the file's own reason. A target the file no longer declares has no row
-// to run.
+// still declares, a bare row for one it now declares, and the file's own
+// reason. A target the file no longer declares has no row to run.
 func provisional(v revier.ProjectView, p core.Project) revier.ProjectView {
 	found := map[revier.TargetName]revier.TargetView{}
-	var attached []revier.TargetView
 	for _, tv := range v.Targets {
-		if tv.Attached {
-			attached = append(attached, tv)
-			continue
-		}
 		found[tv.Name] = tv
 	}
-	targets := make([]revier.TargetView, 0, len(p.Targets)+len(attached))
+	targets := make([]revier.TargetView, 0, len(p.Targets))
 	for _, t := range p.Targets {
 		tv, ok := found[t.Name]
 		if !ok {
@@ -112,7 +106,7 @@ func provisional(v revier.ProjectView, p core.Project) revier.ProjectView {
 		tv.Key = t.Key
 		targets = append(targets, tv)
 	}
-	v.Project, v.Targets, v.Invalid = p.Project, append(targets, attached...), ""
+	v.Project, v.Targets, v.Invalid = p.Project, targets, ""
 	if p.Invalid != nil {
 		v.Invalid = p.Invalid.Error()
 	}
@@ -122,9 +116,9 @@ func provisional(v revier.ProjectView, p core.Project) revier.ProjectView {
 // askDelete is alt+del: it deletes what the configuration holds of the row
 // under the cursor. On the list that is the project's file. In the pane it
 // is a target's entry in the project file; a target of config.toml is every
-// project's, and an agent or an attached window is in no file. What is open
-// of it closes first, as del closes it, so no window outlives the only entry
-// that can reach it; what is not open is deleted after a y.
+// project's, and an agent is in no file. What is open of it closes first, as
+// del closes it, so no window outlives the only entry that can reach it; what
+// is not open is deleted after a y.
 func (m Model) askDelete() (tea.Model, tea.Cmd) {
 	v, ok := m.selected()
 	if !ok {
@@ -174,10 +168,6 @@ func (m Model) askDropTarget(v revier.ProjectView) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	row := rows[m.tcursor]
-	if !row.attached.IsZero() {
-		m.err = errors.New("an attached window is in no file; del closes it")
-		return m, nil
-	}
 	name := row.target.Name
 	p, ok := m.project(v.Project.Name)
 	if !ok || p.File == "" {
@@ -322,7 +312,7 @@ func (m Model) refuseDelete(v revier.ProjectView) error {
 
 // settled is what the surface knows of what runs here beside its views.
 func (m Model) settled() core.Settled {
-	return core.Settled{Surveyed: m.surveyed, Bound: m.bound, Attached: m.attached, Launch: m.pending, Late: m.late}
+	return core.Settled{Surveyed: m.surveyed, Bound: m.bound, Launch: m.pending, Late: m.late}
 }
 
 // refuseStartedTarget refuses deleting the entry of a target that runs, or
@@ -333,7 +323,7 @@ func (m Model) refuseStartedTarget(project revier.ProjectName, target revier.Tar
 			continue
 		}
 		for _, tv := range v.Targets {
-			if tv.Attached || tv.Name != target {
+			if tv.Name != target {
 				continue
 			}
 			open, err := m.targetOpen(project, tv)
@@ -348,7 +338,7 @@ func (m Model) refuseStartedTarget(project revier.ProjectName, target revier.Tar
 
 // openHere reports a project with anything open that a close here reaches.
 func (m Model) openHere(v revier.ProjectView) bool {
-	return m.core.RunsHere(v, m.bound[v.Project.Name]) || m.core.AttachedHere(m.attached[v.Project.Name])
+	return m.core.RunsHere(v, m.bound[v.Project.Name])
 }
 
 func without(projects []core.Project, name revier.ProjectName) []core.Project {
@@ -484,7 +474,7 @@ func (m Model) cancelClone() Model {
 
 // stillCloning refuses what would touch the folder or the file of project
 // while its clone runs, and is nil for every other project. git fills the
-// folder from the clone's start: a target, an action or a restore would start
+// folder from the clone's start: a target or a restore would start
 // in a checkout that is half there, and a delete, a rename or a new path
 // would leave git filling a folder that no project file names.
 func stillCloning(cloning, project revier.ProjectName) error {

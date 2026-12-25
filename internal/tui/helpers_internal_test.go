@@ -65,7 +65,7 @@ func agentSurface(t *testing.T, title string) (surface, *hosttest.FakeRuntime) {
 	r := c.Survey(t.Context(), projects)
 	th := theme.Default()
 	return surface{
-		theme: th, spun: th, keys: newKeyMap(nil), core: c, stateRoot: t.TempDir(), projects: projects,
+		theme: th, spun: th, keys: newKeyMap(), core: c, stateRoot: t.TempDir(), projects: projects,
 		views: r.Views, report: r, settled: core.Settled{Surveyed: true}, list: 60, pane: 60, rows: 30, page: 5, room: 20, life: t.Context(),
 	}, rt
 }

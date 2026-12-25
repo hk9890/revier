@@ -229,7 +229,7 @@ func printClosePlan(out io.Writer, plan []core.CloseStep) error {
 		case s.Busy():
 			note = "close, " + busyNote(s.BusyAgents())
 		// A step that ends one agent's panel is named by that agent.
-		case len(s.Agents) > 0 && (s.Target != "" || s.Panel == ""):
+		case len(s.Agents) > 0 && s.Target != "":
 			note = "close, and " + core.Count(len(s.Agents), "agent") + " in it"
 		}
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", s.Project, s.Name(), note)

@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
@@ -22,7 +21,7 @@ import (
 func TestRunningProjectsSortAboveStoppedOnes(t *testing.T) {
 	rt, _, c, projects := world(t, 4) // project-03 needs the human
 	rt.Add("session:project-01", "kitty")
-	m := refreshed(t, c, projects, stateWith(t, nil), nil)
+	m := refreshed(t, c, projects, emptyState(t))
 
 	r := rows(m)
 	for i, want := range []string{"project-03", "project-01", "project-00", "project-02"} {
@@ -55,7 +54,7 @@ func TestProjectsSortByTheirMostUrgentAgent(t *testing.T) {
 // back on the project it was on when the query began.
 func TestClearingTheFilterRestoresTheCursor(t *testing.T) {
 	_, _, c, projects := world(t, 12)
-	m := refreshed(t, c, projects, stateWith(t, nil), nil)
+	m := refreshed(t, c, projects, emptyState(t))
 	m, _ = press(m, "down")
 	m, _ = press(m, "down")
 	before := selectedRow(t, m) // project-01: project-11 leads, then config order
@@ -87,7 +86,7 @@ func TestClearingTheFilterRestoresTheCursor(t *testing.T) {
 func TestEnterClearsTheQueryAndKeepsTheSelection(t *testing.T) {
 	_, _, c, projects := world(t, 12)
 	checkedOut(t, projects)
-	m := refreshed(t, c, projects, stateWith(t, nil), nil)
+	m := refreshed(t, c, projects, emptyState(t))
 	for _, r := range "project-07" {
 		m, _ = press(m, string(r))
 	}
@@ -101,7 +100,7 @@ func TestEnterClearsTheQueryAndKeepsTheSelection(t *testing.T) {
 // Enter in the pane leaves the cursor on the target it ran.
 func TestEnterInThePaneKeepsTheCursorOnTheTargetItRan(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	m, _ = press(m, "alt+t")
 	m, _ = press(m, "down") // editor, the second target
 	m, cmd := press(m, "enter")
@@ -117,7 +116,7 @@ func TestEnterInThePaneKeepsTheCursorOnTheTargetItRan(t *testing.T) {
 // and a letter is not taken by the project filter behind them either.
 func TestTypingOnTheTargetsFiltersNothing(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	m, _ = press(m, "alt+t")
 	m, _ = press(m, "e")
 	m, _ = press(m, "d")
@@ -137,7 +136,7 @@ func TestTypingOnTheTargetsFiltersNothing(t *testing.T) {
 func TestADoubleClickClearsTheQuery(t *testing.T) {
 	_, _, c, projects := world(t, 3)
 	checkedOut(t, projects)
-	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
+	m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 20))
 	m, _ = press(m, "0")
 	m, _ = press(m, "0")
 	m = clickAt(m, 5, rowTop(m)) // project-00, the only match
@@ -153,7 +152,7 @@ func TestADoubleClickClearsTheQuery(t *testing.T) {
 // A target key opens what it names, so it ends the search as Enter does.
 func TestATargetKeyClearsTheQuery(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := typeInto(refreshed(t, c, projects, stateWith(t, nil), nil), "00")
+	m := typeInto(refreshed(t, c, projects, emptyState(t)), "00")
 	m, cmd := send(m, tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl | tea.ModShift}) // editor
 	if cmd == nil {
 		t.Fatal("ctrl+shift+o ran nothing")
@@ -165,7 +164,7 @@ func TestATargetKeyClearsTheQuery(t *testing.T) {
 // pane cursor stays on the row clicked.
 func TestADoubleClickOnAPaneTargetClearsTheQuery(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := typeInto(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20), "00")
+	m := typeInto(resize(refreshed(t, c, projects, emptyState(t)), 120, 20), "00")
 	x, y := paneCell(t, m, "editor")
 	m, _ = clickCell(m, x, y)
 	m, cmd := clickCell(m, x, y)
@@ -178,16 +177,40 @@ func TestADoubleClickOnAPaneTargetClearsTheQuery(t *testing.T) {
 	}
 }
 
-// An action runs a command for the project, so it ends the search too.
-func TestAnActionClearsTheQuery(t *testing.T) {
-	_, _, c, projects := world(t, 3)
-	actions := []config.Action{{Key: "ctrl-y", Name: "sync", Run: []string{"true"}}}
-	m := typeInto(refreshed(t, c, projects, stateWith(t, nil), actions), "00")
-	m, cmd := send(m, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
-	if cmd == nil {
-		t.Fatal("ctrl+y ran no action")
+// rowOf is the index of the row naming the project.
+func rowOf(t *testing.T, m tui.Model, name string) int {
+	t.Helper()
+	for i, r := range rows(m) {
+		if strings.Contains(r, name+" ") {
+			return i
+		}
 	}
-	assertSearchEnded(t, m, "00", " 3 ", "project-00")
+	t.Fatalf("no row names %s:\n%s", name, strings.Join(rows(m), "\n"))
+	return -1
+}
+
+// A project whose only live instance is a window of a target that is not its
+// home is open: its row carries the running mark, its pane says running, and it
+// sorts with the projects that are up.
+func TestAProjectHeldOnlyByItsEditorReadsAsOpen(t *testing.T) {
+	_, wm, c, projects := world(t, 3)
+	wm.Add("Visual Studio Code", "code-project-01")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 24)
+
+	held, closed := rowOf(t, m, "project-01"), rowOf(t, m, "project-00")
+	if held > closed {
+		t.Errorf("the project with an open editor is row %d and the closed one row %d, want it above", held, closed)
+	}
+	th := theme.Default()
+	if mark := rows(m)[held]; !strings.Contains(mark, th.Glyphs.Running) {
+		t.Errorf("the row is %q, want the running mark", mark)
+	}
+
+	// The pane follows the cursor, so the facts are read on the row itself.
+	m, _ = press(m, "down")
+	if got := pane(m); !strings.Contains(got, "Status") || !strings.Contains(got, "running") {
+		t.Errorf("the pane says:\n%s\nwant a running status", got)
+	}
 }
 
 // Enter that has nothing to run leaves the search as it is: a project with
@@ -198,7 +221,7 @@ func TestEnterThatRunsNothingKeepsTheQuery(t *testing.T) {
 	homeless := core.Prepare([]revier.Project{{Name: "homeless", Path: "/p/homeless", Targets: []revier.Target{
 		{Name: "editor", Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}}},
 	}}})
-	m := typeInto(resize(refreshed(t, c, homeless, stateWith(t, nil), nil), 120, 20), "home")
+	m := typeInto(resize(refreshed(t, c, homeless, emptyState(t)), 120, 20), "home")
 	m, cmd := press(m, "enter")
 	if cmd != nil {
 		t.Fatal("enter on a project without home ran something")
@@ -208,7 +231,7 @@ func TestEnterThatRunsNothingKeepsTheQuery(t *testing.T) {
 	}
 
 	_, _, c, projects := world(t, 3) // /p/project-NN is not on this machine
-	m = typeInto(refreshed(t, c, projects, stateWith(t, nil), nil), "00")
+	m = typeInto(refreshed(t, c, projects, emptyState(t)), "00")
 	m, cmd = press(m, "enter")
 	if cmd != nil {
 		t.Fatal("enter on a missing checkout with nothing to clone from ran something")
@@ -228,7 +251,7 @@ func TestAFailedLaunchSaysSoInTheFooter(t *testing.T) {
 	rt, _, c, projects := world(t, 3)
 	checkedOut(t, projects)
 	rt.OpenErr = errors.New("kitty is not running")
-	m := typeInto(refreshed(t, c, projects, stateWith(t, nil), nil), "00")
+	m := typeInto(refreshed(t, c, projects, emptyState(t)), "00")
 	m, cmd := press(m, "enter")
 	if cmd == nil {
 		t.Fatal("enter on a project returned no command")
@@ -263,7 +286,7 @@ func TestAMissingCheckoutShowsTheMissingFolder(t *testing.T) {
 	gone := map[string]string{"cloneable": "/nowhere/a", "stuck": "/nowhere/b"}
 	projects, _ := onDisk(t, []string{"cloneable", "present", "stuck"}, gone,
 		map[string]string{"cloneable": "/srv/git/a.git"})
-	m := resize(refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, stateWith(t, nil), nil), 80, 20)
+	m := resize(refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, emptyState(t)), 80, 20)
 	g := theme.Default().Glyphs
 
 	r := rows(m)
@@ -284,7 +307,7 @@ func TestAMissingCheckoutKeepsItsPathOnANarrowRow(t *testing.T) {
 	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": long},
 		map[string]string{"cloneable": "/srv/git/a.git"})
 	// Room for the path, its indent and a gap.
-	m := resize(refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, stateWith(t, nil), nil), 58, 20)
+	m := resize(refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, emptyState(t)), 58, 20)
 
 	path := rows(m)[1]
 	if !strings.Contains(path, long) || strings.Contains(path, "not") {
@@ -296,7 +319,7 @@ func TestAMissingCheckoutKeepsItsPathOnANarrowRow(t *testing.T) {
 // state is what the row is there to show, and the activity is the pane's.
 func TestANarrowRowKeepsTheCountAndNoActivity(t *testing.T) {
 	c, projects := longWorld(t, "/p/long")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 60, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 60, 20)
 
 	first := rows(m)[0]
 	if !strings.Contains(first, theme.Default().Glyphs.Working+" 1") || strings.Contains(first, "Reading") {
@@ -315,7 +338,7 @@ func TestANarrowRowKeepsTheCountAndNoActivity(t *testing.T) {
 func TestALongPathKeepsItsStartAndItsEnd(t *testing.T) {
 	path := "/p/" + strings.Repeat("deeply-nested/", 10) + "checkout"
 	c, projects := longWorld(t, path)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 20)
 
 	second := strings.TrimSpace(strings.TrimLeft(rows(m)[1], theme.Default().Glyphs.Cursor))
 	if !strings.HasPrefix(second, "/p/…/deeply-nested/") || !strings.HasSuffix(second, "/deeply-nested/checkout") {
@@ -340,7 +363,7 @@ func TestThePathLineKeepsItsCutAsAgentsComeAndGo(t *testing.T) {
 // state by its glyph too.
 func TestTheMarkSaysOpenAndTheAgentSaysItNeedsYou(t *testing.T) {
 	_, _, c, projects := world(t, 2) // project-01 is open and its agent needs you
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 20)
 	g := theme.Default().Glyphs
 
 	first, _, _ := strings.Cut(rows(m)[0], "│")
@@ -366,7 +389,7 @@ func TestThePaneWaitsUntilTheListHasItsRoom(t *testing.T) {
 		width int
 		pane  bool
 	}{{96, false}, {120, true}} {
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), tc.width, 20)
+		m := resize(refreshed(t, c, projects, emptyState(t)), tc.width, 20)
 		split := false
 		for _, line := range lines(m) {
 			if strings.Contains(line, "│") {
@@ -384,7 +407,7 @@ func TestThePaneWaitsUntilTheListHasItsRoom(t *testing.T) {
 func TestAWideTerminalFillsTheWidthWithAGrid(t *testing.T) {
 	rt, _, c, projects := world(t, 3) // project-02 needs you
 	rt.Add("session:project-00", "kitty", revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "claude"})
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 380, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 380, 20)
 	g := theme.Default().Glyphs
 
 	widest := 0
@@ -420,7 +443,7 @@ func TestAWideTerminalFillsTheWidthWithAGrid(t *testing.T) {
 // three hundred and eighty columns the list is eighty.
 func TestTheListStopsAtItsTableWidth(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 380, 40)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 380, 40)
 	_, mc := margins(m)
 	// The border sits after the margin and the list.
 	if border := paneBorder(t, m); border != mc+80 {
@@ -442,7 +465,7 @@ func TestANarrowRowKeepsItsNeedsYouCountAndCutsTheName(t *testing.T) {
 		{30, false},
 	} {
 		c, projects := longNamedWorld(t)
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), tc.width, 20)
+		m := resize(refreshed(t, c, projects, emptyState(t)), tc.width, 20)
 		first := rows(m)[0]
 		if !strings.Contains(first, g.NeedsYou+" 1") {
 			t.Errorf("%d columns: row = %q, want the needs-you count", tc.width, first)
@@ -463,7 +486,7 @@ func TestAClickSelectsTheRowUnderIt(t *testing.T) {
 		w, h, top int // top is the terminal row the first project row is on
 	}{{120, 20, 5}, {140, 30, 6}} {
 		_, _, c, projects := world(t, 4) // project-03, then 00, 01, 02
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), tc.w, tc.h)
+		m := resize(refreshed(t, c, projects, emptyState(t)), tc.w, tc.h)
 		_, mc := margins(m)
 		x := mc + 5
 
@@ -484,7 +507,7 @@ func TestAClickSelectsTheRowUnderIt(t *testing.T) {
 func TestADoubleClickOpensTheRow(t *testing.T) {
 	rt, _, c, projects := world(t, 3) // project-02, then 00, 01
 	checkedOut(t, projects)
-	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
+	m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 20))
 
 	m = clickAt(m, 5, 5) // project-02
 	*now = now.Add(100 * time.Millisecond)
@@ -509,7 +532,7 @@ func TestADoubleClickOpensTheRow(t *testing.T) {
 func TestASecondClickAfterTheWindowOpensNothing(t *testing.T) {
 	rt, _, c, projects := world(t, 3)
 	checkedOut(t, projects)
-	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
+	m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 20))
 
 	m = clickAt(m, 5, 7) // project-00, which is stopped: opening it would show
 	*now = now.Add(400 * time.Millisecond)
@@ -529,7 +552,7 @@ func TestASecondClickAfterTheWindowOpensNothing(t *testing.T) {
 func TestASecondClickOnARowARefreshMovedOpensNothing(t *testing.T) {
 	rt, _, c, projects := world(t, 3) // project-02, which needs you, then 00, 01
 	checkedOut(t, projects)
-	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
+	m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 20))
 
 	m = clickAt(m, 5, 7) // project-00
 	rt.Add("session:project-01", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
@@ -554,7 +577,7 @@ func TestASecondClickOnARowARefreshMovedOpensNothing(t *testing.T) {
 func TestAClickOnTheRowARefreshMovedTheLastProjectToOpensNothing(t *testing.T) {
 	rt, _, c, projects := world(t, 3) // project-02, which needs you, then 00, 01
 	checkedOut(t, projects)
-	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20))
+	m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 20))
 
 	m = clickAt(m, 5, 7) // project-00
 	rt.Add("session:project-00", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
@@ -576,7 +599,7 @@ func TestAClickOnTheRowARefreshMovedTheLastProjectToOpensNothing(t *testing.T) {
 // A target with nothing up says "stopped".
 func TestAStoppedTargetSaysStopped(t *testing.T) {
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 20)
 
 	if body := pane(m); !strings.Contains(body, "stopped") {
 		t.Errorf("pane = %q, want the editor target stopped", body)
@@ -595,7 +618,7 @@ func TestARunningRowDoesNotNameItsOpenTargets(t *testing.T) {
 	}}})
 	rt.Add("session:alpha", "kitty")
 	wm.Add("editor", "code-alpha")
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt, Window: wm}, projects, stateWith(t, nil), nil), 96, 20)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt, Window: wm}, projects, emptyState(t)), 96, 20)
 	if path := rows(m)[1]; strings.Contains(path, "home") || strings.Contains(path, "editor") {
 		t.Errorf("path line = %q, want no targets named", path)
 	}
@@ -614,7 +637,7 @@ func TestARunningRowDoesNotNameItsOpenTargets(t *testing.T) {
 func TestAListThatScrollsEndsOnAWholeRow(t *testing.T) {
 	_, _, c, projects := world(t, 30)
 	for _, h := range []int{19, 20} {
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 60, h)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 60, h)
 		body := rows(m)
 		body = body[:len(body)-1] // the footer
 		for len(body) > 0 && body[len(body)-1] == "" {

@@ -62,10 +62,9 @@ const (
 	// is one that is gone, with the same fields as last seen.
 	KindInstanceOpened = "instance opened"
 	KindInstanceClosed = "instance closed"
-	// KindTargetOpened is a target now open on an instance of this machine, or
-	// an instance now attached to a project by hand, which has no target. It
-	// carries project, target, host, ref and, each when true, attached, tab
-	// and window, as Target says. KindTargetClosed is one that is gone, with
+	// KindTargetOpened is a target now open on an instance of this machine. It
+	// carries project, target, host, ref and, each when true, tab and window,
+	// as Target says. KindTargetClosed is one that is gone, with
 	// the same fields as last seen. A target with one field changed, such as
 	// its ref, is an opened line and a closed line.
 	KindTargetOpened = "target opened"
@@ -118,13 +117,6 @@ const (
 	// refused before the shell is tried, such as one in a target that takes no
 	// tab, writes none.
 	KindShellNew = "shell new"
-	// KindAction is an action that ended, with project and action, its name.
-	// One refused before it started writes none.
-	KindAction = "action"
-	// KindAttach is a run of `revier attach`, with project, and host and ref of
-	// the window that had the focus. One that failed carries what it had found
-	// by then. What it attached is in KindAttached lines.
-	KindAttach = "attach"
 	// KindClone is a clone of a project's repository that git ended, or one
 	// refused before git ran, with project and dir, the project's directory. A
 	// directory that is there already writes none.
@@ -135,11 +127,12 @@ const (
 	// cancel is a KindClone.
 	KindCloneCancelled = "clone cancelled"
 	// KindClose is one step of a close - of everything, of a project, of an
-	// agent or of one panel - whose host was asked to close it, with project, target, host, ref
-	// and panel. target is empty for an attached window, for an agent and for one
+	// agent or of one panel - whose host was asked to close it, with project,
+	// target, host, ref and panel. target is empty for an agent and for one
 	// panel. panel is set when panels close and not the instance: the agent's,
-	// one of the tab, or the one that closed. err is the host's; an instance that stayed open after the
-	// close carries none. A step left open without a close writes none.
+	// one of the tab, or the one that closed. err is the host's; an instance
+	// that stayed open after the close carries none. A step left open without a
+	// close writes none.
 	KindClose = "close"
 	// KindShutdown is the end of a close, of an agent or a project as well as
 	// of everything, with counts: the steps closed, open and failed. open also
@@ -166,10 +159,10 @@ const (
 	// KindSessionSaved is a save of a session, with saved, its id, reason, why
 	// it was saved, projects, what it holds, and counts: the projects, targets
 	// and conversations it holds, and what it could not record: unnamed, the
-	// agents with no conversation id, in_tab, the agents in a tab target, and
-	// attached, the instances attached by hand. Those three are 0 for the save
-	// of what a surface last saw. One that failed carries reason and err
-	// alone. A close that finds the newest save holds the same writes none.
+	// agents with no conversation id, and in_tab, the agents in a tab target.
+	// Those two are 0 for the save of what a surface last saw. One that failed
+	// carries reason and err alone. A close that finds the newest save holds
+	// the same writes none.
 	KindSessionSaved = "session saved"
 	// KindProjectCreated is a project file written for a directory, or one
 	// refused, with project and dir, the project's directory.
@@ -194,13 +187,6 @@ const (
 	// the project, write an unbound line and a bound line.
 	KindBound   = "bound"
 	KindUnbound = "unbound"
-	// KindAttached is an instance attached to a project by a write of the
-	// state file, with project, host and ref: `revier attach` attached it, or a
-	// survey claimed it for an action. KindDetached is an attachment a write
-	// took away, with the same fields: a survey found the instance gone, or the
-	// project was deleted. A rename of the project writes both.
-	KindAttached = "attached"
-	KindDetached = "detached"
 	// KindRan is a run of a command target that moved the focus, with
 	// project, target, and the host and ref the focus moved to. A write
 	// records it only when it differs from the run the state file held. It
@@ -225,7 +211,6 @@ type Line struct {
 	Title    string             `json:"title,omitempty"`
 	Project  revier.ProjectName `json:"project,omitempty"`
 	Target   revier.TargetName  `json:"target,omitempty"`
-	Attached bool               `json:"attached,omitempty"`
 	Tab      bool               `json:"tab,omitempty"`
 	Window   bool               `json:"window,omitempty"`
 	Panel    revier.PanelID     `json:"panel,omitempty"`
@@ -234,7 +219,6 @@ type Line struct {
 	Dir      string             `json:"dir,omitempty"`
 	Agent    string             `json:"agent,omitempty"`
 	Launched bool               `json:"launched,omitempty"`
-	Action   string             `json:"action,omitempty"`
 	// From is the name a rename or a selection left.
 	From string `json:"from,omitempty"`
 	// Saved is the session a save wrote or a restore opened. A save's own
@@ -296,19 +280,19 @@ type Instance struct {
 	Title string `json:"title,omitempty"`
 }
 
-// Target is a target open on an instance, or an instance attached to a
-// project by hand, which has no target name. Tab is a tab target that comes
+// Target is a target open on an instance. Tab is a tab target that comes
 // back with the instance that holds it, so a save records no step for it.
 // Window is an instance of a host other than the runtime, which a save
-// records no step for either (decisions/0214).
+// records no step for either (decisions/0214). Release 0.44 or older also wrote
+// one with no target name, for a window attached by hand, and a replay leaves
+// it out.
 type Target struct {
-	Project  revier.ProjectName `json:"project,omitempty"`
-	Target   revier.TargetName  `json:"target,omitempty"`
-	Host     string             `json:"host"`
-	Ref      string             `json:"ref"`
-	Attached bool               `json:"attached,omitempty"`
-	Tab      bool               `json:"tab,omitempty"`
-	Window   bool               `json:"window,omitempty"`
+	Project revier.ProjectName `json:"project,omitempty"`
+	Target  revier.TargetName  `json:"target,omitempty"`
+	Host    string             `json:"host"`
+	Ref     string             `json:"ref"`
+	Tab     bool               `json:"tab,omitempty"`
+	Window  bool               `json:"window,omitempty"`
 }
 
 // Agent is an agent in a panel of an instance. Agent is the named agent the

@@ -27,7 +27,7 @@ func TestTheAgentListFiltersAndHandsBackWithNoRootModel(t *testing.T) {
 	}
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), list: 60, pane: 40, page: 5}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), list: 60, pane: 40, page: 5}
 	al := newAgentScreen(th)
 	al.reload(agentItems(views, core.Filter{}, nil, nil, time.Now()))
 	if it, ok := al.selected(); !ok || it.project.Name != "alpha" {

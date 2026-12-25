@@ -14,7 +14,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -142,35 +141,6 @@ func TestOpenNamedProjectWins(t *testing.T) {
 	out := capture(t, "open", "second")
 	if !strings.HasPrefix(out, "second:") {
 		t.Fatalf("open acted on the wrong project:\n%s", out)
-	}
-}
-
-// An action runs its rendered argv in the project and needs no host at all:
-// the scratch config disables the window host, and the argv sees the project.
-func TestRunExecutesAnAction(t *testing.T) {
-	workdir := scratch(t)
-	out := capture(t, "run", "say", "-p", "demo")
-	if want := "action:demo:" + workdir; !strings.Contains(out, want) {
-		t.Fatalf("run printed %q, want %q: the argv must be rendered against the project", out, want)
-	}
-}
-
-// The action's own exit status is the command's, so a binding sees the failure
-// the action reported.
-func TestRunPropagatesTheExitStatus(t *testing.T) {
-	scratch(t)
-	err := run(io.Discard, []string{"run", "fail", "-p", "demo"})
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 3 {
-		t.Fatalf("err = %v, want the action's exit status 3", err)
-	}
-}
-
-func TestRunUnknownActionIsAnError(t *testing.T) {
-	scratch(t)
-	err := run(io.Discard, []string{"run", "nosuch", "-p", "demo"})
-	if err == nil || !strings.Contains(err.Error(), "nosuch") {
-		t.Fatalf("err = %v, want an error naming the action", err)
 	}
 }
 

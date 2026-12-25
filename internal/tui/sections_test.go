@@ -29,7 +29,7 @@ func agentWorld(t *testing.T) (*hosttest.FakeRuntime, tui.Model) {
 	}
 	projects := core.Prepare(raw)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "claude"}}}
-	return rt, resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 30).Said()
+	return rt, resize(refreshed(t, c, projects, emptyState(t)), 140, 30).Said()
 }
 
 // Beside the list the pane starts level with the project query, and its
@@ -228,7 +228,7 @@ func threeAgents(t *testing.T) (*hosttest.FakeRuntime, revier.TargetRef, tui.Mod
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "claude"}}}
-	m, now := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 30).Said())
+	m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 140, 30).Said())
 	return rt, ref, m, now
 }
 
@@ -337,7 +337,7 @@ func TestAPaneScrolledToItsLastRowSaysNoMore(t *testing.T) {
 			Name: "s-" + string(n), Launch: []string{"x"}, Match: revier.Match{Title: "^s-" + string(n) + "$"}}})
 	}
 	projects := core.Prepare([]revier.Project{{Name: "demo", Path: t.TempDir(), Targets: targets}})
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 140, 8)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 140, 8)
 	more := theme.Default().Glyphs.More + " more"
 
 	m, _ = press(m, "alt+t")

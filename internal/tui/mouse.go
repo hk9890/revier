@@ -5,8 +5,6 @@ import (
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/hk9890/revier/pkg/revier"
 )
 
 // doubleClick is how close two clicks on one row are to count as a double
@@ -246,17 +244,13 @@ type paneClick struct {
 	at   time.Time
 }
 
-// paneRow is what the pane row under the pointer shows: the agent, the
-// instance attached by hand, or the target.
+// paneRow is what the pane row under the pointer shows: the agent or the
+// target.
 func (m Model) paneRow() any {
 	if m.over.kind == hoverAgent {
 		return keyOf(m.agentRows()[m.over.index].agent)
 	}
-	row := m.targetRows()[m.over.index]
-	if !row.attached.IsZero() {
-		return revier.TargetRef{Host: row.attached.Host, ID: row.attached.ID}
-	}
-	return row.target.Name
+	return m.targetRows()[m.over.index].target.Name
 }
 
 // twice records a click on the pane row under the pointer and reports whether

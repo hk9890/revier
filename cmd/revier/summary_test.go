@@ -15,8 +15,6 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
-	"github.com/hk9890/revier/internal/ledger"
-	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/statusrun"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -337,23 +335,6 @@ func TestSummaryPrintsNoStaleMarkWithNoAnswer(t *testing.T) {
 	out := output(t, a, func() error { return a.summary(t.Context(), false, time.Now()) })
 	if out != "waiting 4 (blocked 1  error 1  done 2)  working 2  idle 1  unknown 1\n" {
 		t.Errorf("summary = %q, want the counts alone", out)
-	}
-}
-
-// The agent of a terminal attached by hand counts, as revier list lists it,
-// read from the state file and settled by nothing.
-func TestSummaryCountsAnAttachedAgent(t *testing.T) {
-	a := summaryApp(t, "")
-	rt := a.core.Runtime.(*hosttest.FakeRuntime)
-	ref := rt.AddInstance(revier.Instance{Title: "scratch", Panels: []revier.Panel{{ID: "9", Title: "claude ask attached"}}})
-	st := state.State{Attached: map[revier.ProjectName][]revier.TargetRef{"demo": {ref}}}
-	if err := st.Save(a.stateRoot); err != nil {
-		t.Fatal(err)
-	}
-	a.core.Ledger = ledger.File{Root: a.stateRoot}
-	got := summaryJSON(t, a, time.Now())
-	if c := got["agents"].(map[string]any); c["blocked"] != 2.0 || c["waiting"] != 5.0 {
-		t.Errorf("agents = %v, want the attached one counted", c)
 	}
 }
 

@@ -163,7 +163,7 @@ func TestAQuitSurfaceNamesNoSignal(t *testing.T) {
 	}
 }
 
-// ctrl+c in an action or the assistant interrupts that command, and
+// ctrl+c in the assistant interrupts that command, and
 // the terminal sends the surface the same interrupt. The surface goes on: it
 // ends when it is quit, and names no signal.
 func TestAnInterruptDoesNotEndTheSurface(t *testing.T) {
@@ -180,7 +180,7 @@ func TestAnInterruptDoesNotEndTheSurface(t *testing.T) {
 }
 
 // holds is a command that holds the terminal and outlives the signal that
-// ended the surface, as an action that ignores a hangup does.
+// ended the surface, as a program that ignores a hangup does.
 type holds struct {
 	t       *testing.T
 	release <-chan struct{}
@@ -218,7 +218,7 @@ func TestASignalEndsTheSurfaceUnderACommandThatGoesOn(t *testing.T) {
 }
 
 // endsOn is a command that holds the terminal and ends on the signal that
-// ends the surface, as an action does when the process group is terminated.
+// ends the surface, as a program does when the process group is terminated.
 type endsOn struct {
 	t   *testing.T
 	sig syscall.Signal

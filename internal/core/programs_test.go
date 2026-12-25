@@ -31,7 +31,7 @@ func TestAPanelThatRunsNoAgentIsAProgramWithItsLeadingRecord(t *testing.T) {
 		ProgramStatus: []revier.ProgramStatus{{State: "done"}}}
 
 	c, rt := agentCore(terraform, shell, claimed, unknownWord, agentPanel("6", "agent busy"), untitled)
-	v := survey(t, c, []core.Project{prepared(t, agentProject())}, nil).Views[0]
+	v := survey(t, c, []core.Project{prepared(t, agentProject())}).Views[0]
 
 	insts, err := rt.Instances(t.Context())
 	if err != nil {

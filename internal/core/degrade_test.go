@@ -109,7 +109,7 @@ func TestATabOfARuntimeThatCannotListIsUnknown(t *testing.T) {
 // editor's window is no step, so the window host closes nothing.
 func TestShutdownJudgesRuntimeStepsByTheRuntimeWhenTheWindowHostCannotList(t *testing.T) {
 	c, rt, wm, projects := openDesktop(t, revier.StatusIdle)
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	plan := c.ShutdownPlan(report, "", core.ShutdownAll)
 	rt.Refuses = map[string]bool{plan[0].Ref.ID: true}
 	// The window host answers the recheck and goes away as the first runtime

@@ -35,7 +35,7 @@ func pressed(msg keyPress) (core.Chord, bool) {
 // (core.Chord.Terminal). There ctrl+shift+o reaches the surface as ctrl+o, so
 // it is bound under ctrl+o - pressing the desktop key inside the surface then
 // does what it does outside - unless ctrl+o already means something here: one
-// of the surface's own keys, an action, a query editing key, or a target that
+// of the surface's own keys, a query editing key, or a target that
 // declares ctrl+o itself. Then it binds nothing here and stays a desktop key
 // only. Where the terminal disambiguates, unfolds is true and every chord is
 // bound as pressed.
@@ -121,9 +121,9 @@ func (m Model) targetKey(msg keyPress) (Model, tea.Cmd, bool) {
 }
 
 // unfolded is the chord pressed, where the press is not the key legacyKey
-// folded it to, and an action binds it, or a target key does and the terminal
-// reports key disambiguation: such a press is that action's or that target's.
-// Otherwise it is none, and the folded press is all the surface reads.
+// folded it to, a target key binds it and the terminal reports key
+// disambiguation: such a press is that target's. Otherwise it is none, and the
+// folded press is all the surface reads.
 func (m Model) unfolded(press, folded tea.KeyPressMsg) core.Chord {
 	press.Mod &^= tea.ModCapsLock | tea.ModNumLock | tea.ModScrollLock
 	c, ok := pressed(pressedKey(press))
@@ -133,7 +133,7 @@ func (m Model) unfolded(press, folded tea.KeyPressMsg) core.Chord {
 	if f, ok := pressed(pressedKey(folded)); ok && f == c {
 		return ""
 	}
-	if _, bound := m.tkeys[c]; bound && m.unfolds || m.actionBound(c) {
+	if _, bound := m.tkeys[c]; bound && m.unfolds {
 		return c
 	}
 	return ""

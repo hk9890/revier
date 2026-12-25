@@ -170,12 +170,8 @@ While a TUI is open, revier keeps the launch of an editor that starts cold for
 10 minutes, and binds it to the window whose title the target's `match` finds
 and no other target's `match` finds.
 
-While a TUI is open, the one new window that appears in the first seconds
-after an action, such as a browser page, and that no target matches, is
-attached to the project.
-
-To give a project a window no target describes, focus it and run
-`revier attach -p demo`.
+To give a project a window that no target describes, add a
+[target](../configuration.md#targets) whose `match` finds it.
 
 **The key launches a second window.** `match` does not find the window that
 `launch` opened. Compare it with `wctl list --json`. Give a browser window a
@@ -185,6 +181,6 @@ To give a project a window no target describes, focus it and run
 
 On another desktop, or with no display, a target with only a
 `[target.window]` part is unavailable, and a target that also has a
-`[target.runtime]` part uses that. `revier attach` and `revier popup` do not
-work, and `revier setup` writes no desktop keys, no rules and no top-bar
+`[target.runtime]` part uses that. `revier popup` does not work, and
+`revier setup` writes no desktop keys, no rules and no top-bar
 button. Workspaces, agent state and the TUI in a terminal still work.

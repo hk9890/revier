@@ -26,14 +26,14 @@ import (
 // of the agents counted.
 func TestAltSListsTheSavedSessionsNewestFirst(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	older := saved(t, root, "before-reboot", 10, homeOf("project-00"), homeOf("project-01"))
 	// Saved in the same second as the older one, so its id carries a suffix.
 	// Its agents name no conversation, and the pane counts them all the same.
 	agents := homeOf("project-00")
 	agents.Targets[0].Agents = []session.Agent{{Harness: "claude"}, {Harness: "claude"}}
 	newer := saved(t, root, "", 10, agents)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 
 	if bar := barLine(m); !strings.Contains(bar, "alt+ ") || !strings.Contains(bar, "sessions s") {
 		t.Errorf("bar = %q, want the sessions button and its key", bar)
@@ -79,7 +79,7 @@ func TestAltSListsTheSavedSessionsNewestFirst(t *testing.T) {
 // read as its name.
 func TestTheSessionsScreenShowsWhyEachSessionWasSavedInOneColumn(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	for minute, s := range []session.Session{
 		{Reason: session.ReasonSaved, Name: "kept"}, {Reason: session.ReasonProjectClosed}, {Reason: session.ReasonShutdown},
 	} {
@@ -88,7 +88,7 @@ func TestTheSessionsScreenShowsWhyEachSessionWasSavedInOneColumn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 	body := rows(m)
 	at := column(body[2], "saved by hand")
@@ -103,7 +103,7 @@ func TestTheSessionsScreenShowsWhyEachSessionWasSavedInOneColumn(t *testing.T) {
 // cells with thirty free after it.
 func TestALongSessionNameTakesTheRoomItsRowHas(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	const name = "a-very-long-session-name-to-check"
 	if _, _, err := session.Save(root, session.Session{
 		Name: name, At: time.Date(2026, 9, 15, 18, 0, 0, 0, time.Local), Projects: []session.Project{homeOf("project-00")},
@@ -111,7 +111,7 @@ func TestALongSessionNameTakesTheRoomItsRowHas(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, width := range []int{80, 120} {
-		m := resize(refreshed(t, c, projects, root, nil), width, 30)
+		m := resize(refreshed(t, c, projects, root), width, 30)
 		m, _ = press(m, "alt+s")
 		if row := rows(m)[0]; !strings.Contains(row, name) {
 			t.Errorf("at %d, row = %q, want the name whole", width, row)
@@ -122,7 +122,7 @@ func TestALongSessionNameTakesTheRoomItsRowHas(t *testing.T) {
 // With nothing saved the screen says how to save.
 func TestTheSessionsScreenWithNoneSaysHowToSave(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m, _ = press(m, "alt+s")
 	if view := drawn(m); !strings.Contains(view, "No saved sessions") {
 		t.Errorf("screen = %q, want it to say there are none", view)
@@ -135,12 +135,12 @@ func TestTheSessionsScreenWithNoneSaysHowToSave(t *testing.T) {
 // and what becomes of them.
 func TestTheSessionPaneShowsTheRestorePlan(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	down, up := homeOf("project-00"), homeOf("project-01")
 	down.Targets[0].Agents = []session.Agent{{Harness: "claude", Session: "abc12345-6789", Dir: "/w/feature"}}
 	up.Targets[0].Agents = []session.Agent{{Harness: "claude"}}
 	saved(t, root, "work", 10, down, up)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	body := pane(m)
@@ -187,11 +187,11 @@ func TestAPlannedResumeShowsItsConversation(t *testing.T) {
 			Inside: "home", Panels: []revier.PanelSpec{{Kind: revier.PanelAgent, Command: []string{"claude"}}},
 		}},
 	}}})
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	work := homeOf("work")
 	work.Targets[0].Agents = []session.Agent{{Harness: "claude", Session: "3f2a9c1e-77b0", Dir: worktree}}
 	saved(t, root, "", 10, work)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	g := theme.Default().Glyphs
@@ -215,12 +215,12 @@ func TestAPlannedResumeShowsItsConversation(t *testing.T) {
 // close saved after it, so Enter there is `revier session restore`.
 func TestTheSessionsScreenStartsOnWhatARestoreOpens(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	shut := saved(t, root, "", 10, homeOf("project-00"), homeOf("project-01"))
 	if _, _, err := session.Save(root, session.Session{Reason: session.ReasonProjectClosed, At: shut.At.Add(time.Minute), Projects: []session.Project{homeOf("project-01")}}); err != nil {
 		t.Fatal(err)
 	}
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	if holds := pane(m); !strings.Contains(holds, "2 projects") {
@@ -237,9 +237,9 @@ func TestTheSessionsScreenStartsOnWhatARestoreOpens(t *testing.T) {
 // project list.
 func TestEnterRestoresTheSession(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	s := saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := restoreConfirmed(t, m)
@@ -279,9 +279,9 @@ func TestEnterRestoresTheSession(t *testing.T) {
 func TestEnterRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	closeAll(t, rt)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	s := saved(t, root, "work", 10, homeOf("project-00"))
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := press(m, "enter")
@@ -300,9 +300,9 @@ func TestEnterRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
 // Restore, which runs the restore.
 func TestEnterAsksBeforeARestoreWhileAProjectIsOpen(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	s := saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := press(m, "enter")
@@ -342,9 +342,9 @@ func TestCancelOnTheRestoreConfirmOpensNothing(t *testing.T) {
 	for _, keys := range [][]string{{"down", "enter"}, {"esc"}} {
 		t.Run(strings.Join(keys, " "), func(t *testing.T) {
 			rt, _, c, projects := world(t, 2)
-			root := stateWith(t, nil)
+			root := emptyState(t)
 			saved(t, root, "work", 10, homeOf("project-00"))
-			m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+			m := resize(refreshed(t, c, projects, root), 150, 30)
 			m, _ = press(m, "alt+s")
 			m, _ = press(m, "enter")
 
@@ -369,9 +369,9 @@ func TestARestoreRaisesTheSurfaceOnceItEnds(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	self := rt.Add("revier", "kitty", revier.Panel{ID: "9", Kind: revier.PanelShell})
 	c.Self = func(p revier.Panel) bool { return p.ID == "9" }
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := restoreConfirmed(t, m)
@@ -393,9 +393,9 @@ func TestARestoreRaisesThePopupByItsClass(t *testing.T) {
 	rt, wm, c, projects := world(t, 2)
 	c.Self = func(revier.Panel) bool { return false }
 	popup := wm.Add("revier", core.PopupClass)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
-	m := resize(refreshed(t, c, projects, root, nil).WithPopup(), 150, 30)
+	m := resize(refreshed(t, c, projects, root).WithPopup(), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := restoreConfirmed(t, m)
@@ -417,9 +417,9 @@ func TestARestoreShowsItsResultBeforeItRaisesTheSurface(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	self := rt.Add("revier", "kitty", revier.Panel{ID: "9", Kind: revier.PanelShell})
 	c.Self = func(p revier.Panel) bool { return p.ID == "9" }
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := restoreConfirmed(t, m)
@@ -451,8 +451,8 @@ func TestARestoreShowsItsResultBeforeItRaisesTheSurface(t *testing.T) {
 // is a row under the cursor, and the pane says what the save could not record.
 func TestTheSaveButtonSavesWhatIsOpenUnderAName(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 	m, _ = press(m, "alt+s")
 	if bar := barLine(m); !strings.Contains(bar, "Save the projects open now") {
@@ -488,8 +488,8 @@ func TestASaveWithNothingOpenWritesNothing(t *testing.T) {
 	for _, inst := range insts {
 		rt.Remove(inst.Ref)
 	}
-	root := stateWith(t, nil)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 	m, _ = press(m, "alt+s")
 	m, cmd := press(m, "enter")
@@ -506,7 +506,7 @@ func TestASaveWithNothingOpenWritesNothing(t *testing.T) {
 // One click on the save button is the name step, as its key is.
 func TestOneClickOnTheSaveButtonAsksForTheName(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	line := barLine(m)
@@ -522,9 +522,9 @@ func TestOneClickOnTheSaveButtonAsksForTheName(t *testing.T) {
 // longer the restore plan of a session the name step hides.
 func TestTheNameStepPaneNamesWhatEnterSaves(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	saved(t, root, "work", 10, homeOf("project-00"))
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 	m, _ = press(m, "alt+s")
 
@@ -546,13 +546,13 @@ func TestTheNameStepPaneNamesWhatEnterSaves(t *testing.T) {
 func TestANamedSessionsRowGivesItsReasonAndWhatItHolds(t *testing.T) {
 	inColour(t)
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	for _, name := range []string{"friday-review", "monday"} {
 		if _, _, err := session.Save(root, session.Session{Name: name, Reason: session.ReasonSaved, Projects: []session.Project{homeOf("project-00")}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	m, _ := press(resize(refreshed(t, c, projects, root, nil), 160, 30), "alt+s")
+	m, _ := press(resize(refreshed(t, c, projects, root), 160, 30), "alt+s")
 	th := theme.Default()
 	// The row the cursor is not on: the cursor's row is drawn on the selection.
 	row := rows(m)[1]
@@ -572,7 +572,7 @@ func TestANamedSessionsRowGivesItsReasonAndWhatItHolds(t *testing.T) {
 // footer; a key that acts on the screen clears it.
 func TestEnterWithNoSessionLeavesTheError(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m, _ = press(m, "alt+s")
 	m = m.WithErr(errors.New("boom"))
 	if f := footer(step(m, "enter")); !strings.Contains(f, "boom") {

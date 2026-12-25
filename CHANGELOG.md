@@ -78,6 +78,23 @@ Each section is also the text of its release on the
   includes a test such as `{{if .Remote}}`, which chose between a link and a
   project here. Remove the test and keep its part for a project here, and write
   `{{.Name}}` for `{{.Label}}`. `revier doctor` names each such target.
+- **Action required where `config.toml` has an `[[action]]` table: actions and
+  `revier run` are gone, and the table does nothing.** For a command that shows
+  something you reach with a key, write a target with a `[target.command]`, as
+  the guide's page "Configuration" says. Run a sync, a copy or another one-off
+  in a shell, or in every project with `revier each`. The key that the action
+  had is free for a target. revier still reads a file that has the table, and
+  `revier doctor` says to delete it. The config screen (alt+c) offers no
+  actions.
+- **Action required where you use `revier attach`: it is gone, and so are the
+  attached windows under a project.** To keep a window with a project, give the
+  project a target whose `match` finds it. Such a target can have a key, and it
+  finds the window again after a restart. A window you attached stays open, but
+  no project lists it any more. A new window that no target describes is no
+  longer added to the project you are in.
+- **Action required where a script reads them: `revier list --json` marks no
+  target `attached`, and `revier events` writes no `action`.** Every agent that
+  `revier list --agents` prints has an address now.
 - **A status command no longer gets `REVIER_PROJECT_HOST`.** Every project is on
   the machine the command runs on.
 - **A command on a project whose file does not load says why.** `revier go`,

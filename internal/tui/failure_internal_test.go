@@ -19,11 +19,10 @@ func TestAFailedReturnHomeIsNotAFailedRestore(t *testing.T) {
 	}
 }
 
-// The footer is one line also for an action whose name has a line break.
-func TestAFailedOperationIsOneLine(t *testing.T) {
-	err := fail("action sync\nall", "alpha", errors.New("exit status 1"))
-	if got, _ := short(err, false); got != "action sync; all failed: alpha" {
-		t.Errorf("footer = %q, want %q", got, "action sync; all failed: alpha")
+// The footer is one line also for an error with a line break.
+func TestAnErrorInTheFooterIsOneLine(t *testing.T) {
+	if got, _ := short(errors.New("no such file\nor directory"), false); got != "no such file; or directory" {
+		t.Errorf("footer = %q, want %q", got, "no such file; or directory")
 	}
 }
 

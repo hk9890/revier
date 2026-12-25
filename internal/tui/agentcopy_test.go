@@ -46,7 +46,7 @@ func copyWorldProbed(t *testing.T, w int) (tui.Model, *hosttest.FakeProbe) {
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})
-	return switched(resize(refreshed(t, c, projects, stateWith(t, nil), nil), w, 40)), probe
+	return switched(resize(refreshed(t, c, projects, emptyState(t)), w, 40)), probe
 }
 
 // clipboard runs a command and returns what it wrote to the clipboard with

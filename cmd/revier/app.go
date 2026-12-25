@@ -215,19 +215,6 @@ func workingDir() string {
 	return cwd
 }
 
-// commit records the project a command acted on, so the next keybinding
-// pressed away from a terminal still knows where it is, plus whatever else
-// the command learned. The TUI writes claims to the state while a command
-// runs, and a launch can take seconds waiting for a socket, so the change
-// goes through the core's ledger to what is on disk now.
-func (a *app) commit(p revier.ProjectName, apply func(s *state.State)) {
-	a.core.Ledger.Update(func(s *state.State) bool {
-		s.Current = p
-		apply(s)
-		return true
-	})
-}
-
 // surveyRuntime is the survey of a command that acts on what hc runs. It fails
 // where hc could not list: nothing listed is not nothing open (decisions/0206).
 func (a *app) surveyRuntime(ctx context.Context, projects []core.Project) (core.Report, error) {

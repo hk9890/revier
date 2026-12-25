@@ -7,7 +7,6 @@ import (
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 
-	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
 )
@@ -38,13 +37,10 @@ type keyMap struct {
 	Pause    key.Binding
 	Logs     key.Binding
 	Filter   key.Binding
-
-	// actions are the configured action keys, in configuration order.
-	actions []key.Binding
 }
 
-func newKeyMap(actions []config.Action) keyMap {
-	k := keyMap{
+func newKeyMap() keyMap {
+	return keyMap{
 		Up:   key.NewBinding(key.WithKeys("up", "ctrl+p"), key.WithHelp("↑", "up")),
 		Down: key.NewBinding(key.WithKeys("down", "ctrl+n"), key.WithHelp("↓", "down")),
 		// Home and end move the cursor to the first and last row, not in the
@@ -61,9 +57,8 @@ func newKeyMap(actions []config.Action) keyMap {
 		Quit: key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
 		// Alt and a letter, because every other free key is spoken for: a
 		// bare letter filters, ctrl+e edits the query, and the ctrl chords are
-		// where target keys and configured actions live. The surface matches
-		// both before the query is offered the key, so the letter never
-		// reaches the filter.
+		// where target keys live. The surface matches both before the query is
+		// offered the key, so the letter never reaches the filter.
 		Edit: key.NewBinding(key.WithKeys("alt+e"), key.WithHelp("alt+e", "edit")),
 		// del closes what is open, and alt+del deletes what the configuration
 		// holds. del is the query's forward delete as well, and closes only
@@ -92,50 +87,12 @@ func newKeyMap(actions []config.Action) keyMap {
 		// the button at the end of the query line.
 		Filter: key.NewBinding(key.WithKeys(filterKey), key.WithHelp(filterKey, "filter")),
 	}
-	for _, act := range actions {
-		if !act.Bound() {
-			continue
-		}
-		c := actionChord(act)
-		k.actions = append(k.actions, key.NewBinding(
-			key.WithKeys(string(c)),
-			key.WithHelp(string(c), act.Name),
-		))
-	}
-	return k
 }
 
-// actionChord is an action's key in canonical form. A key that does not parse
-// is empty, which no press is; config.Load has refused the action already.
-func actionChord(act config.Action) core.Chord {
-	c, _ := core.ParseChord(act.Key)
-	return c
-}
-
-// claims reports whether a press on the surface is its own or an action's,
-// which the surface matches before any target key. The action bar's keys are
-// the surface's too: they are not on any binding, because a button carries
-// its own key.
+// claims reports whether a press on the surface is its own, which the surface
+// matches before any target key. The action bar's keys are the surface's too:
+// they are not on any binding, because a button carries its own key.
 func (k keyMap) claims(c core.Chord) bool {
-	var names []string
-	for _, b := range slices.Concat(k.own(), k.actions) {
-		names = append(names, b.Keys()...)
-	}
-	for _, a := range barActions {
-		names = append(names, a.key)
-	}
-	return holds(names, c)
-}
-
-// reserved reports whether an action may not take the key: one the surface
-// claims. config.SurfaceKeys refuses each of them for an action.
-func (k keyMap) reserved(c core.Chord) bool {
-	return holds(k.surfaceKeys(), c)
-}
-
-// surfaceKeys is every key of the surface's own: its bindings', and those of
-// the action bar's buttons.
-func (k keyMap) surfaceKeys() []string {
 	var names []string
 	for _, b := range k.own() {
 		names = append(names, b.Keys()...)
@@ -143,7 +100,7 @@ func (k keyMap) surfaceKeys() []string {
 	for _, a := range barActions {
 		names = append(names, a.key)
 	}
-	return names
+	return holds(names, c)
 }
 
 // holds reports whether one of the key names is the chord.
@@ -166,7 +123,7 @@ func (k keyMap) own() []key.Binding {
 // would answer nothing.
 //
 // Typing filters, which the query line says by its placeholder, so the footer
-// does not. The actions and quit are the caller's to add: quit last, since
+// does not. Quit is the caller's to add: last, since
 // every terminal program quits on ctrl+c, and a narrow footer cuts its end.
 // The words are short for the same reason: "next section" and "clear/quit"
 // cut the delete key off a footer of 140 columns, and "go to agent" the
@@ -201,15 +158,14 @@ func (k keyMap) helpFor(f focus, row, step bool, leave string) []key.Binding {
 type configHelp int
 
 const (
-	configOnSetting configHelp = iota // a row whose value left, right and Enter step
-	configTyping                      // the trigger key is typed
-	configInForm                      // an action's form is up
-	configOnAction
-	configOnAdd
-	configInPanelForm // a panel of a target's form is up
-	configOnFormPanel // the target form's cursor is on a panel
-	configOnFormHome  // the target form's cursor is on the home flag
-	configOnFormAdd   // the target form's cursor is on the row that adds a panel
+	configOnSetting   configHelp = iota // a row whose value left, right and Enter step
+	configTyping                        // the trigger key is typed
+	configOnTarget                      // a target's row
+	configOnAdd                         // the row that adds a target
+	configInPanelForm                   // a panel of a target's form is up
+	configOnFormPanel                   // the target form's cursor is on a panel
+	configOnFormHome                    // the target form's cursor is on the home flag
+	configOnFormAdd                     // the target form's cursor is on the row that adds a panel
 	configInTargetForm
 	configOnText // a row whose value Enter types in place
 )
@@ -223,7 +179,7 @@ func (k keyMap) helpForConfig(h configHelp) []key.Binding {
 	switch h {
 	case configTyping:
 		return []key.Binding{helpKey("enter", "save"), cancel, k.Quit}
-	case configInForm, configInTargetForm:
+	case configInTargetForm:
 		return []key.Binding{field, helpKey("enter", "save"), cancel, k.Quit}
 	case configOnFormHome:
 		return []key.Binding{field, helpKey("←→", "change"), helpKey("enter", "save"), cancel, k.Quit}
@@ -233,7 +189,7 @@ func (k keyMap) helpForConfig(h configHelp) []key.Binding {
 		return []key.Binding{field, helpKey("enter", "add"), cancel, k.Quit}
 	case configInPanelForm:
 		return []key.Binding{field, helpKey("←→", "kind"), helpKey("enter", "keep"), cancel, k.Quit}
-	case configOnAction:
+	case configOnTarget:
 		return []key.Binding{
 			helpKey("↑↓", "move"), helpKey("enter", "edit"), helpKey(k.Delete.Help().Key, "delete"),
 			helpKey("esc", "back"), k.Quit,

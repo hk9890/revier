@@ -94,15 +94,11 @@ func printPause(out io.Writer, rows []core.PauseRow, dry, asJSON bool) error {
 	}
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	for _, r := range rows {
-		where := r.Address
-		if where == "" {
-			where = string(r.Project)
-		}
 		why := r.Reason
 		if r.Err != "" {
 			why = r.Err
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", where, r.Harness, r.Verb, why)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", r.Address, r.Harness, r.Verb, why)
 	}
 	if err := tw.Flush(); err != nil {
 		return err

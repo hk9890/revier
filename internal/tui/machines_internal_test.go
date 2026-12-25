@@ -29,7 +29,7 @@ func openedMachines(t *testing.T) (*machinesScreen, surface) {
 	}
 	t.Setenv("REVIER_SSH_CONFIG", sshConfig)
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{}, list: 60, pane: 40, page: 5}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), core: &core.Core{}, list: 60, pane: 40, page: 5}
 	s := newMachinesScreen(th, root)
 	if _, err := s.open(); err != nil {
 		t.Fatal(err)

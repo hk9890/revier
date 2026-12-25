@@ -147,7 +147,39 @@ func RemoveMachine(root, host string) error {
 	})
 }
 
-// editMachines runs one change to the [[machine]] tables of config.toml.
+// editMachines runs one change to the [[machine]] tables of config.toml, and
+// writes the result only if it parses as Load parses it and decodes to the
+// machines the change meant. Machines written in another form, such as an
+// inline array, are refused: the line editor would not find them.
 func editMachines(root string, change func(lines []string, entries []table, have []RemoteMachine) ([]string, []RemoteMachine, error)) error {
-	return editEntries(root, "machine", func(c *Config) []RemoteMachine { return c.Machines }, func(a, b RemoteMachine) bool { return a == b }, change)
+	path := File(root)
+	old, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	cfg, err := parse(old)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	lines := strings.Split(string(old), "\n")
+	entries := slices.DeleteFunc(tables(lines), func(t table) bool { return !t.array || t.name != "machine" })
+	if len(entries) != len(cfg.Machines) {
+		return fmt.Errorf("%s: the machines are not written as [[machine]] tables; change them by hand", path)
+	}
+	lines, want, err := change(lines, entries, cfg.Machines)
+	if err != nil {
+		return err
+	}
+	text := strings.Join(lines, "\n")
+	got, err := parse([]byte(text))
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if err := problemsAdded(cfg, got); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if !slices.Equal(got.Machines, want) {
+		return fmt.Errorf("%s: the machines did not come out as written; change them by hand", path)
+	}
+	return replaceFile(path, []byte(text))
 }

@@ -1,6 +1,6 @@
 // Package state persists what revier learned at runtime rather than what the
-// user declared: which project was focused last, and which instances were
-// attached to a project by hand.
+// user declared: which project was focused last, and which instance each target
+// landed on.
 //
 // It is separate from config because it is written by revier and owned by the
 // machine, not edited by the user and owned by the repository.
@@ -29,22 +29,17 @@ type State struct {
 	// and not the workspace.
 	Current revier.ProjectName `json:"current,omitempty"`
 
-	// Attached maps a project to instances bound to it by hand. Instance ids
-	// do not survive an application restart, so these are validated against
-	// live instances on read and dropped when stale.
-	Attached map[revier.ProjectName][]revier.TargetRef `json:"attached,omitempty"`
-
 	// Bound maps a project's targets to the instance each last landed on.
 	// A key is stable across an application's title changes because of it:
-	// the rule finds a window once, the binding finds it after. Pruned like
-	// attachments.
+	// the rule finds a window once, the binding finds it after. Instance ids
+	// do not survive an application restart, so a binding is dropped once its
+	// instance is no longer listed.
 	Bound map[revier.ProjectName]map[revier.TargetName]revier.TargetRef `json:"bound,omitempty"`
 
 	// Launch is the last time revier launched a window without getting a ref
 	// to it, so the window that appears shortly after can be bound to the
-	// target, or attached to the project when an action launched it. The
-	// process that launches may exit before the window appears; the TUI
-	// reads this and finishes the job.
+	// target. The process that launches may exit before the window appears;
+	// the TUI reads this and finishes the job.
 	Launch *Launch `json:"launch,omitempty"`
 
 	// Late is every target's launch that left Launch with no window: another
@@ -127,10 +122,7 @@ func (s *State) ClearShutDown() bool {
 
 // Clone is a copy that shares nothing with s.
 func (s *State) Clone() *State {
-	c := &State{Current: s.Current, Attached: make(map[revier.ProjectName][]revier.TargetRef, len(s.Attached))}
-	for p, refs := range s.Attached {
-		c.Attached[p] = slices.Clone(refs)
-	}
+	c := &State{Current: s.Current}
 	if s.Bound != nil {
 		c.Bound = make(map[revier.ProjectName]map[revier.TargetName]revier.TargetRef, len(s.Bound))
 		for p, targets := range s.Bound {
@@ -161,12 +153,12 @@ func (s *State) Clone() *State {
 	return c
 }
 
-// Launch is one detached launch: which project, which target if any, when,
-// and the class pattern of the target's window rule, so that a window of the
+// Launch is one detached launch: which project, which target, when, and the
+// class pattern of the target's window rule, so that a window of the
 // class can be known for awaited without the project's rules.
 type Launch struct {
 	Project revier.ProjectName `json:"project"`
-	Target  revier.TargetName  `json:"target,omitempty"`
+	Target  revier.TargetName  `json:"target"`
 	Class   string             `json:"class,omitempty"`
 	At      time.Time          `json:"at"`
 }
@@ -203,16 +195,13 @@ func Load(stateRoot string) (*State, error) {
 	b, err := os.ReadFile(path(stateRoot))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return &State{Attached: map[revier.ProjectName][]revier.TargetRef{}}, nil
+			return &State{}, nil
 		}
 		return nil, fmt.Errorf("read state: %w", err)
 	}
 	var s State
 	if err := json.Unmarshal(b, &s); err != nil {
-		return &State{Attached: map[revier.ProjectName][]revier.TargetRef{}}, fmt.Errorf("%w: %s: %w", ErrCorrupt, path(stateRoot), err)
-	}
-	if s.Attached == nil {
-		s.Attached = map[revier.ProjectName][]revier.TargetRef{}
+		return &State{}, fmt.Errorf("%w: %s: %w", ErrCorrupt, path(stateRoot), err)
 	}
 	return &s, nil
 }
@@ -265,15 +254,9 @@ func (s *State) Save(stateRoot string) error {
 	return nil
 }
 
-// ClaimWindow is how long after an action's launch a window that appears is
-// attached to the project. Short on purpose: a wrong claim binds an unrelated
-// window to a project and is only visible later, when a key goes somewhere
-// surprising.
-const ClaimWindow = 5 * time.Second
-
 // BindWindow is how long after a target's launch a window of its class is
-// still bound to it. Longer than ClaimWindow because the class filter makes
-// a wrong binding unlikely and an editor's cold start takes this long.
+// still bound to it: an editor's cold start takes this long, and the class
+// filter makes a wrong binding unlikely.
 const BindWindow = 60 * time.Second
 
 // LateWindow is how long after a target's launch a late launch is kept for
@@ -293,11 +276,7 @@ func (l *Launch) Pending(now time.Time) bool {
 	if l == nil || l.At.IsZero() {
 		return false
 	}
-	limit := ClaimWindow
-	if l.Target != "" {
-		limit = BindWindow
-	}
-	return now.Sub(l.At) <= limit
+	return now.Sub(l.At) <= BindWindow
 }
 
 // Pending reports whether a launch of the project's target is still pending
@@ -311,18 +290,17 @@ func (s *State) Pending(p revier.ProjectName, t revier.TargetName, now time.Time
 }
 
 // Launched records a launch whose window has not appeared, and makes its
-// project the current one. An action's launch has no target and no class. It
-// is an open, so it ends the shutdown on record. A late launch of the same
-// target is over: this one takes its place.
+// project the current one. It is an open, so it ends the shutdown on record. A
+// late launch of the same target is over: this one takes its place.
 //
 // There is one launch on record, so the launch of another target it replaces
 // is set aside as late while it is kept, also past its window when no survey
-// set it aside before; an action's is lost. It returns the launch it replaced
-// that was still pending at at, which no claim can now take a window for, or
+// set it aside before. It returns the launch it replaced that was still
+// pending at at, whose window a claim can now take only by its full rule, or
 // nil.
 func (s *State) Launched(p revier.ProjectName, t revier.TargetName, class string, at time.Time) (replaced *Launch) {
 	if l := s.Launch; l != nil && (l.Project != p || l.Target != t) {
-		if l.Target != "" && l.Kept(at) {
+		if l.Kept(at) {
 			s.SetAside(*l)
 		}
 		if l.Pending(at) {
@@ -373,18 +351,10 @@ func (s *State) Reached(p revier.ProjectName, t revier.TargetName, ref revier.Ta
 	s.dropLate(p, t)
 }
 
-// Claim settles the pending launch with the window that appeared for it: bound
-// to the launched target, or attached to the project when an action launched
-// it. refs are what the attachment records - the window, and the terminal
-// inside it when the core paired one - of which a binding takes the first.
-func (s *State) Claim(t revier.TargetName, refs ...revier.TargetRef) {
-	if t != "" {
-		s.Bind(s.Launch.Project, t, refs[0])
-	} else {
-		for _, ref := range refs {
-			s.Attach(s.Launch.Project, ref)
-		}
-	}
+// Claim binds the window that appeared for the launch on record to its
+// target, and ends that launch.
+func (s *State) Claim(ref revier.TargetRef) {
+	s.Bind(s.Launch.Project, s.Launch.Target, ref)
 	s.Launch = nil
 	s.LastRun = nil
 }
@@ -402,27 +372,13 @@ func (s *State) RanCommand(p revier.ProjectName, t revier.TargetName, focused re
 	}
 }
 
-// Attach binds an instance to a project, ignoring a duplicate.
-func (s *State) Attach(p revier.ProjectName, ref revier.TargetRef) {
-	if s.Attached == nil {
-		s.Attached = map[revier.ProjectName][]revier.TargetRef{}
-	}
-	for _, existing := range s.Attached[p] {
-		if existing.Host == ref.Host && existing.ID == ref.ID {
-			return
-		}
-	}
-	s.Attached[p] = append(s.Attached[p], ref)
-}
-
 // Forget removes everything recorded under a project, for a delete: a
-// window the delete left open (decisions/0214) is then no binding or
-// attachment of a project made later under the same name.
+// window the delete left open (decisions/0214) is then no binding of a
+// project made later under the same name.
 func (s *State) Forget(p revier.ProjectName) {
 	if s.Current == p {
 		s.Current = ""
 	}
-	delete(s.Attached, p)
 	delete(s.Bound, p)
 	if s.Launch != nil && s.Launch.Project == p {
 		s.Launch = nil
@@ -437,10 +393,6 @@ func (s *State) Forget(p revier.ProjectName) {
 func (s *State) Rename(from, to revier.ProjectName) {
 	if s.Current == from {
 		s.Current = to
-	}
-	if refs, ok := s.Attached[from]; ok {
-		delete(s.Attached, from)
-		s.Attached[to] = refs
 	}
 	if targets, ok := s.Bound[from]; ok {
 		delete(s.Bound, from)
@@ -471,19 +423,19 @@ func (s *State) Bind(p revier.ProjectName, t revier.TargetName, ref revier.Targe
 }
 
 // Dropped is one ref Prune dropped: its project, the target it was bound to,
-// empty for an attachment, and the ref.
+// and the ref.
 type Dropped struct {
 	Project revier.ProjectName
 	Target  revier.TargetName
 	Ref     revier.TargetRef
 }
 
-// Prune drops attachments and bindings whose instances are gone and returns
-// each one it dropped, so that a later open of a target whose binding went
-// has a line that says why. hosts are the hosts a survey listed, and those
-// no adapter provides any more, and instances what it found. A ref on any other host is kept: a survey that did not ask
-// its host - a TUI started over SSH, a window host that did not probe -
-// cannot tell a closed window from one it never looked for.
+// Prune drops bindings whose instances are gone and returns each one it
+// dropped, so that a later open of a target whose binding went has a line that
+// says why. hosts are the hosts a survey listed and instances what it found.
+// A ref on any other host is kept: a survey that did not ask its host - a TUI
+// started over SSH, a window host that did not probe - cannot tell a closed
+// window from one it never looked for.
 //
 // before is the state the survey started from. A ref it does not hold was
 // written while the survey was listing, for a window that may have opened
@@ -512,26 +464,10 @@ func (s *State) Prune(hosts []string, instances []revier.Instance, before *State
 			delete(s.Bound, project)
 		}
 	}
-	for project, refs := range s.Attached {
-		kept := refs[:0]
-		for _, ref := range refs {
-			if !gone(ref) {
-				kept = append(kept, ref)
-				continue
-			}
-			dropped = append(dropped, Dropped{Project: project, Ref: ref})
-		}
-		if len(kept) == 0 {
-			delete(s.Attached, project)
-			continue
-		}
-		s.Attached[project] = kept
-	}
 	return dropped
 }
 
-// HeldByAnother reports whether a binding or an attachment of a project other
-// than p holds ref.
+// HeldByAnother reports whether a binding of a project other than p holds ref.
 func (s *State) HeldByAnother(p revier.ProjectName, ref revier.TargetRef) bool {
 	for project, targets := range s.Bound {
 		for _, bound := range targets {
@@ -540,20 +476,13 @@ func (s *State) HeldByAnother(p revier.ProjectName, ref revier.TargetRef) bool {
 			}
 		}
 	}
-	for project, refs := range s.Attached {
-		for _, attached := range refs {
-			if project != p && key(attached) == key(ref) {
-				return true
-			}
-		}
-	}
 	return false
 }
 
-// Held reports whether a binding or an attachment of any project holds ref.
+// Held reports whether a binding of any project holds ref.
 func (s *State) Held(ref revier.TargetRef) bool { return s.refs()[key(ref)] }
 
-// refs is every attached and bound ref, by key. A nil state holds none.
+// refs is every bound ref, by key. A nil state holds none.
 func (s *State) refs() map[string]bool {
 	out := map[string]bool{}
 	if s == nil {
@@ -561,11 +490,6 @@ func (s *State) refs() map[string]bool {
 	}
 	for _, targets := range s.Bound {
 		for _, ref := range targets {
-			out[key(ref)] = true
-		}
-	}
-	for _, refs := range s.Attached {
-		for _, ref := range refs {
 			out[key(ref)] = true
 		}
 	}

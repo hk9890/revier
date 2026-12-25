@@ -202,11 +202,11 @@ func outsideProblems(cfg *config.Config, projects []core.Project) []error {
 }
 
 // subject is what a refusal of config.toml or of a status table is about,
-// which is the column: the opening up to the name it quotes, as in `action
+// which is the column: the opening up to the name it quotes, as in `target
 // "c"`, or else up to the first colon. Some refusals put a colon after the
-// name and some do not, `action "c": key ...` and `action "c" runs nothing`,
-// so a cut at the colon alone would take the whole of the second as the
-// column.
+// name and some do not, `target "c": key ...` and `target "c" command has no
+// run argv`, so a cut at the colon alone would take the whole of the second as
+// the column.
 func subject(msg string) string {
 	kind, rest, _ := strings.Cut(msg, " ")
 	if name, err := strconv.QuotedPrefix(rest); err == nil {

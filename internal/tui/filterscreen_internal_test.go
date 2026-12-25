@@ -17,7 +17,7 @@ import (
 // type each, two of them work, with an error in its footer.
 func tagSurface() surface {
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), list: 100, page: 20, room: 20, err: errors.New("boom")}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), list: 100, page: 20, room: 20, err: errors.New("boom")}
 	for name, kind := range map[revier.ProjectName]string{"alpha": "work", "beta": "work", "gamma": "private"} {
 		sf.views = append(sf.views, revier.ProjectView{Project: revier.Project{Name: name, Tags: map[string]string{"type": kind}}})
 	}

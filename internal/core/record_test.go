@@ -35,7 +35,7 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 		t.Helper()
 		r := c.Survey(ctx, projects)
 		c.Settle(r, projects, time.Now())
-		seen := c.SeenHere(r, l.State().Attached)
+		seen := c.SeenHere(r)
 		if seen.Current != "revier" {
 			t.Errorf("%s: the survey saw the current project %q, want revier, the project the presses selected", what, seen.Current)
 		}
@@ -66,7 +66,7 @@ func TestReplayOfSurveysIsWhatEachSurveyFound(t *testing.T) {
 	wm.SetInstancesErr(errors.New("wctl list: timeout"))
 	r := c.Survey(ctx, projects)
 	at := time.Now()
-	saw = append(saw, observer.Saw(c.SeenHere(r, nil), at)...)
+	saw = append(saw, observer.Saw(c.SeenHere(r), at)...)
 	got := machineHere(t, record.Replay(append(slices.Clone(saw), l.Noted()...), at))
 	if !slices.ContainsFunc(got.Hosts, func(h record.HostState) bool {
 		return h.Host == "wm" && strings.Contains(h.Unknown, "wctl list: timeout")

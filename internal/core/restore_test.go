@@ -234,13 +234,12 @@ func TestSessionGapsNotesEveryGap(t *testing.T) {
 	}
 	gaps := core.SessionGaps{
 		Unnamed: 2, InTab: []string{"revier:tickets"},
-		Failed: []error{errors.New("claude: not found")}, Attached: 1,
+		Failed: []error{errors.New("claude: not found")},
 	}
 	want := []string{
 		"2 agents without a conversation id, to be restored empty",
 		"1 agent in a tab target, to be restored without its conversation: revier:tickets",
 		"could not ask claude: not found",
-		"1 attached instance not recorded; they have no name to be reopened by",
 	}
 	if notes := gaps.Notes(); !slices.Equal(notes, want) {
 		t.Errorf("notes = %q, want %q", notes, want)
@@ -280,7 +279,7 @@ func TestRestoreDoesNotReturnToAProjectTheSessionDoesNotHold(t *testing.T) {
 		{Name: "notes"},
 	}}}}
 
-	if _, back := c.Restore(t.Context(), s, survey(t, c, projects, nil), projects, core.RestoreOpts{}); back != nil {
+	if _, back := c.Restore(t.Context(), s, survey(t, c, projects), projects, core.RestoreOpts{}); back != nil {
 		t.Fatalf("back = %v", back)
 	}
 	if slices.Contains(rt.Focuses, running) {
@@ -299,7 +298,7 @@ func TestARestoreSaysTheNamedAgentAnAgentWithNoNameCameBackAs(t *testing.T) {
 	}}}}
 
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Probes: probes}
-	report := survey(t, c, projects, nil)
+	report := survey(t, c, projects)
 	if preview := c.RestorePreview(s, report, projects); len(preview) != 1 || !slices.Equal(preview[0].As, []string{"", "dtop"}) {
 		t.Errorf("preview = %+v, want the second agent as dtop", preview)
 	}
@@ -327,7 +326,7 @@ func TestTheReturnHomeLaunchesNoHomeThatOpensAWindow(t *testing.T) {
 	}})}
 	s := session.Session{Current: "revier", Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "home"}}}}}
 
-	out, back := c.Restore(t.Context(), s, survey(t, c, projects, nil), projects, core.RestoreOpts{})
+	out, back := c.Restore(t.Context(), s, survey(t, c, projects), projects, core.RestoreOpts{})
 	if back != nil || len(out) != 1 || out[0].Action != core.RestoreWindow {
 		t.Errorf("restore = %+v, back %v; want the home skipped as a window", out, back)
 	}

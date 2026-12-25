@@ -403,14 +403,14 @@ func TestAFailedRunRecordsNothing(t *testing.T) {
 // held.
 func TestTheSurveyShowsACommandTarget(t *testing.T) {
 	c, _, _, _ := commandDesktop(&hosttest.FakeLedger{})
-	r := survey(t, c, []core.Project{prepared(t, commandProject(""))}, nil)
+	r := survey(t, c, []core.Project{prepared(t, commandProject(""))})
 
 	tv, ok := viewOf(r, "web")
 	if !ok || !tv.Command || !tv.Available || tv.Host != "" || !tv.Ref.IsZero() || tv.Reason != "" {
 		t.Errorf("web = %+v, want an available command target with no host and no ref", tv)
 	}
 
-	refused := survey(t, c, []core.Project{prepared(t, commandProject("forever"))}, nil)
+	refused := survey(t, c, []core.Project{prepared(t, commandProject("forever"))})
 	if tv, _ := viewOf(refused, "web"); tv.Available || !strings.Contains(tv.Reason, "is no duration") {
 		t.Errorf("refused web = %+v, want it unavailable with the reason", tv)
 	}
@@ -442,7 +442,7 @@ func TestAFocusedWindowIsNoCommandTargets(t *testing.T) {
 // and an end that saw it lost nothing.
 func TestARestoreRunsNoCommand(t *testing.T) {
 	c, _, _, _ := commandDesktop(&hosttest.FakeLedger{})
-	report := survey(t, c, []core.Project{prepared(t, commandProject(""))}, nil)
+	report := survey(t, c, []core.Project{prepared(t, commandProject(""))})
 	saved := session.Session{Projects: []session.Project{{Name: "revier", Targets: []session.Target{{Name: "web"}}}}}
 
 	plan := c.RestorePlan(saved, report)
@@ -458,7 +458,7 @@ func TestARestoreRunsNoCommand(t *testing.T) {
 // the window its command raised is no one's.
 func TestAShutdownClosesNoCommandTarget(t *testing.T) {
 	c, _, _, _ := commandDesktop(&hosttest.FakeLedger{})
-	plan := c.ShutdownPlan(survey(t, c, []core.Project{prepared(t, commandProject(""))}, nil), "", core.ShutdownAll)
+	plan := c.ShutdownPlan(survey(t, c, []core.Project{prepared(t, commandProject(""))}), "", core.ShutdownAll)
 	for _, step := range plan {
 		if step.Target == "web" {
 			t.Errorf("plan has %+v, want no step for web", step)

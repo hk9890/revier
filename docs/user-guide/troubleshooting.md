@@ -43,8 +43,8 @@ When the key is `active` and still does nothing:
 
 - The focused window belongs to no project, so the key acts on the project
   of the workspace you were in last, else on the project revier took you to
-  last. Attach the window with `revier attach`, or give the target a `match`
-  for it. `revier status` says which project revier finds.
+  last. Give the project a [target](configuration.md#targets) whose `match`
+  finds the window. `revier status` says which project revier finds.
 - The project has no such target, or the target is `invalid`.
 - In the TUI, a terminal that does not report key disambiguation (kitty does)
   sends Ctrl+Shift+X as Ctrl+X. The TUI then runs the target only if Ctrl+X
