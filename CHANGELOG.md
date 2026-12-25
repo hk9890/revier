@@ -15,6 +15,10 @@ Each section is also the text of its release on the
   row deletes the file. Nothing on the other machine changes. Before the update,
   close the workspace of each link: afterwards revier no longer knows the
   windows that are still open, and you close them by hand.
+- **Action required where you type a link as `<project>@<machine>`:
+  `revier open` refuses the name, and makes no project of it.** It prints the
+  command to run instead, `revier --on <machine> open <project>`. A project
+  file that has such a name still opens.
 - **Action required: `revier link` is gone, and so is alt+k on the machine
   list.** `revier --on <machine> list` prints the projects of a machine. alt+n
   and alt+d still add and remove a machine, and alt+d no longer asks first.
