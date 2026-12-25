@@ -293,6 +293,27 @@ func TestACtrlCDuringTheSurveyOfARestoreByNameHasEndedTheShutdown(t *testing.T) 
 	}
 }
 
+// A restore by name where hc cannot be used fails with the reason, and leaves
+// the shutdown on record.
+func TestARestoreByNameWithNoUsableRuntimeKeepsTheShutdownOnRecord(t *testing.T) {
+	a, rt := demoDesktop(t, shutDownState(), "home")
+	rt.ProbeErr = errors.New("hc is not installed")
+	if _, _, err := session.Save(a.stateRoot, session.Session{Name: "work", At: time.Now(), Projects: []session.Project{
+		{Name: "demo", Targets: []session.Target{{Name: "home"}}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	var err error
+	output(t, a, func() error { err = cmdSessionRestore(t.Context(), a, []string{"work"}); return nil })
+	if !errors.Is(err, rt.ProbeErr) {
+		t.Errorf("err = %v, want the runtime's", err)
+	}
+	if a.core.Ledger.State().ShutDown == nil {
+		t.Error("the shutdown is no longer on record")
+	}
+}
+
 // `revier session restore` ends the full shutdown on record as it starts,
 // with a name or without, also when it opens nothing. --dry-run opens nothing
 // and ends nothing, and neither does a restore that finds no session.

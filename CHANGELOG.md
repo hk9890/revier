@@ -41,7 +41,8 @@ Each section is also the text of its release on the
 - **`revier session save`, `revier shutdown` and `revier pause` fail when hc
   does not answer.** They said that nothing is open. A plain
   `revier session restore`, and `revier session list` after revier ended with no
-  shutdown, fail too: they cannot tell which session to open.
+  shutdown, fail too: they cannot tell which session to open. A restore in the TUI stops with the
+  reason too, and the next start offers the session again.
 - **After a restore, a TUI in a terminal window of your own no longer comes to
   the front.** The popup still does.
 - **Action required: links are gone. Delete each project file with a `[remote]`

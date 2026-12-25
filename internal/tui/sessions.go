@@ -137,6 +137,7 @@ type restoredMsg struct {
 	restored   core.Restored
 	notReached int
 	back       error
+	err        error // why the restore started nothing
 }
 
 func newSessionList(th theme.Theme) list.Model { return plainList(sessionDelegate{theme: th}) }
@@ -216,13 +217,16 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 // raise follows the result rather than coming before it, so a slow host
 // holds neither the result nor the input. A dialog after an end with no
 // shutdown still held back goes: the user has acted on the sessions, and the
-// plain surface the restore ends on must not offer it after the fact.
+// plain surface the restore ends on must not offer it after the fact. After a
+// restore that started nothing it stays.
 func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 	if err := m.sessions.restored(msg); err != nil {
 		m.err = err
 	}
 	m.screen = nil
-	m.uncleanOffer = nil
+	if msg.err == nil {
+		m.uncleanOffer = nil
+	}
 	m.sched.restoreEnded()
 	w := m.sessions.walk
 	// A session can name no project it holds as the one it was left on, and
@@ -433,30 +437,27 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 	w.curtain = newCurtain(sf.curtain, "restore", nil, nil)
 	sc.walk = w
 	run, argv := w.curtain, sf.curtain
-	// Started here and walked off the terminal: the shutdown on record has
-	// ended before the surface reads the state again, so the start dialog does
-	// not come back over the walk.
-	walk := app.StartRestore(app.RestoreRequest{
+	req := app.RestoreRequest{
 		Core: c, Session: s, Projects: projects, SurveyWait: hostWait,
 		Planned: func(plan []core.RestoreStep) { run.plan(restoreRows(plan)) },
 		Progress: func(p core.Progress) {
 			run.take(p)
 			progress <- p
 		},
-	})
+	}
 	restoring := func() tea.Msg {
 		defer close(written)
 		defer close(progress)
 		defer w.cancel()
 		run.open(c, argv)
-		res := walk(cancelled)
+		res := app.Restore(cancelled, req)
 		// The return home took the keyboard from the curtain.
 		run.refocus(c)
 		holds := make([]revier.ProjectName, len(s.Projects))
 		for i, p := range s.Projects {
 			holds[i] = p.Name
 		}
-		return restoredMsg{id: s.ID, name: s.Name, current: s.LeftOn(), holds: holds, restored: res.Restored, notReached: res.NotReached, back: res.Back}
+		return restoredMsg{id: s.ID, name: s.Name, current: s.LeftOn(), holds: holds, restored: res.Restored, notReached: res.NotReached, back: res.Back, err: res.Err}
 	}
 	return tea.Batch(restoring, waitLedger(written), waitProgress(progress), waitCurtain(run)), nil
 }
@@ -469,8 +470,8 @@ func sessionTitle(s session.Session) string {
 	return s.ID
 }
 
-// restored takes a restore's answer: a cancel, a target that did not open,
-// or a failure to return to the saved project is the footer's. The footer
+// restored takes a restore's answer: a runtime that cannot be used, a cancel,
+// a target that did not open, or a failure to return to the saved project is the footer's. The footer
 // names a session by its name where it has one, and the targets that did not
 // open as project:target, the logs screen holding why.
 func (sc *sessionsScreen) restored(msg restoredMsg) error {
@@ -478,6 +479,9 @@ func (sc *sessionsScreen) restored(msg restoredMsg) error {
 	name := msg.id
 	if msg.name != "" {
 		name = msg.name
+	}
+	if msg.err != nil {
+		return failSaid(fmt.Errorf("the restore of %s: %w", name, msg.err))
 	}
 	if msg.notReached > 0 {
 		return fmt.Errorf("the restore of %s was cancelled: %s not reached", name, core.Count(msg.notReached, "target"))

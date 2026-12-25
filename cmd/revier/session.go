@@ -139,15 +139,11 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	// A session asked for by id or name is found without a survey, so one
 	// that names nothing fails before any host is listed. Without a ref, a
 	// survey tells what a surface last saw apart from what is open, to pick the
-	// session, and the restore plans from it. Where hc cannot be used the restore
-	// ends here, and not once for each target.
+	// session, and the restore plans from it.
 	var s session.Session
 	var found *core.Report
 	if ref != "" {
 		if s, err = session.Load(a.stateRoot, ref); err != nil {
-			return err
-		}
-		if err := a.core.Runtime.Probe(ctx); err != nil {
 			return err
 		}
 	} else {
@@ -213,7 +209,7 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	// Each target is named before it opens, so a launch that hangs is the
 	// line left on the screen, and what came of it follows on that line.
 	pw, tw := 0, 0
-	walk := usecase.StartRestore(usecase.RestoreRequest{
+	res := usecase.Restore(walking, usecase.RestoreRequest{
 		Core: a.core, Session: s, Projects: a.projects, Report: found, SurveyWait: commandWait,
 		Planned: func(plan []core.RestoreStep) {
 			for _, step := range plan {
@@ -230,7 +226,9 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 			}
 		},
 	})
-	res := walk(walking)
+	if res.Err != nil {
+		return res.Err
+	}
 	if res.Back != nil {
 		_, _ = fmt.Fprintln(a.out, res.Back)
 	}

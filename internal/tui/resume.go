@@ -122,7 +122,8 @@ func (r *resumeScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 
 // resumeRestore restores the session the dialog offers, on the sessions
 // screen, which shows the walk as it goes, after the restore confirm while
-// anything is open. The restore ends the shutdown on record as it starts.
+// anything is open. The restore ends the shutdown on record, unless the runtime
+// cannot be used.
 type resumeRestore struct{}
 
 func (resumeRestore) apply(m *Model) tea.Cmd {
