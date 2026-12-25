@@ -199,58 +199,28 @@ func (c *Core) Session(ctx context.Context, r Report) (session.Session, SessionG
 }
 
 // Seen is what a surface's survey saw open, as the session a save would
-// record: local is its last survey of this machine, and answers what the
-// linked hosts said last. It asks no probe and no host, since a surface
-// builds it on every refresh: each agent's conversation is the one its
-// survey read. A local agent's directory is the project's when the survey
-// left it out for being the project's own, as a save names it.
+// record. It asks no probe, since a surface builds it on every refresh: each
+// agent's conversation is the one its survey read, and its directory is the
+// project's when the survey left it out for being the project's own, as a save
+// names it.
 //
-// It records nothing while a host here could not list, since what that host
-// holds would be missing. A held link whose host gave no
-// answer keeps its entry of prev, what was last seen of it; with none it is
-// recorded as a save records it while its host does not answer, so a host
-// down for a whole run costs only its own agents.
-func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (session.Session, bool) {
-	if len(local.Failed) > 0 {
+// It records nothing while a host could not list, since what that host holds
+// would be missing.
+func (c *Core) Seen(r Report) (session.Session, bool) {
+	if len(r.Failed) > 0 {
 		return session.Session{}, false
 	}
-	r := c.Lay(local, answers)
-	tagged := make(map[string]revier.PanelID, len(r.tags))
-	for tag, at := range r.tags {
-		tagged[panelKey(at.ref, at.panel.ID)] = tag
-	}
-	there := map[revier.ProjectName]map[revier.PanelID]session.Agent{}
-	kept := map[revier.ProjectName]session.Project{}
 	conversations := map[string]revier.Conversation{}
 	for _, v := range r.Views {
-		if v.Project.Remote == nil {
-			for _, a := range v.Agents {
-				held := revier.Conversation{ID: a.State.Session, Dir: a.State.Dir}
-				if held.ID != "" && held.Dir == "" {
-					held.Dir = v.Project.Path
-				}
-				conversations[panelKey(a.Ref, a.Panel)] = held
-			}
-			continue
-		}
-		if !v.Held() {
-			continue
-		}
-		if a, ok := answers.of(v.Project); !ok || a.err != nil || a.view.Unreachable != "" {
-			if p, ok := projectOf(prev, v.Project.Name); ok {
-				kept[v.Project.Name] = p
-			}
-			continue
-		}
-		agents := map[revier.PanelID]session.Agent{}
 		for _, a := range v.Agents {
-			if tag, ok := tagged[panelKey(a.Ref, a.Panel)]; ok {
-				agents[tag] = session.Agent{Harness: a.State.Harness, Session: a.State.Session, Dir: a.State.Dir}
+			held := revier.Conversation{ID: a.State.Session, Dir: a.State.Dir}
+			if held.ID != "" && held.Dir == "" {
+				held.Dir = v.Project.Path
 			}
+			conversations[panelKey(a.Ref, a.Panel)] = held
 		}
-		there[v.Project.Name] = agents
 	}
-	s, _ := c.sessionOf(r, there, false, func(agents []agentPanel) ([]revier.Conversation, []error) {
+	s, _ := c.sessionOf(r, nil, false, func(agents []agentPanel) ([]revier.Conversation, []error) {
 		out := make([]revier.Conversation, len(agents))
 		for i, a := range agents {
 			out[i] = conversations[panelKey(a.ref, a.panel.ID)]
@@ -260,40 +230,24 @@ func (c *Core) Seen(local Report, answers RemoteAnswers, prev session.Session) (
 	if r.before != nil {
 		s.Current = r.before.Current
 	}
-	for i, p := range s.Projects {
-		if last, ok := kept[p.Name]; ok {
-			s.Projects[i] = last
-			delete(kept, p.Name)
-		}
-	}
-	for _, v := range r.Views {
-		if last, ok := kept[v.Project.Name]; ok {
-			s.Projects = append(s.Projects, last)
-		}
-	}
 	s.Current = s.LeftOn()
 	return s, true
 }
 
-// KeepSeen is what a surface writes as what it last saw, from its survey of
-// this machine and the answers of its linked hosts, given last, what it wrote
-// last, and held, a smaller survey kept back. It keeps nothing when Seen
-// records nothing, nothing is open, or nothing changed. A survey that holds
-// less than last is kept only when the next survey of this machine agrees: a
+// KeepSeen is what a surface writes as what it last saw, from its survey,
+// given last, what it wrote last, and held, a smaller survey kept back. It
+// keeps nothing when Seen records nothing, nothing is open, or nothing changed.
+// A survey that holds less than last is kept only when the next one agrees: a
 // terminal killed before the surface lists as closed, not as failed, for the
-// moment before the surface goes too. surveyed is false
-// for the answers of a linked host, which are laid over the same listing and
-// so are no second look at it. hold is the survey to keep back for the next.
-func (c *Core) KeepSeen(local Report, answers RemoteAnswers, last, held session.Session, surveyed bool) (keep session.Session, ok bool, hold session.Session) {
-	s, ok := c.Seen(local, answers, last)
+// moment before the surface goes too. hold is the survey to keep back for the
+// next.
+func (c *Core) KeepSeen(local Report, last, held session.Session) (keep session.Session, ok bool, hold session.Session) {
+	s, ok := c.Seen(local)
 	if !ok || len(s.Projects) == 0 || s.SameAs(last) {
 		return session.Session{}, false, session.Session{}
 	}
-	if lacks(s, last) && (!surveyed || !s.SameAs(held)) {
-		if surveyed {
-			return session.Session{}, false, s
-		}
-		return session.Session{}, false, held
+	if lacks(s, last) && !s.SameAs(held) {
+		return session.Session{}, false, s
 	}
 	return s, true, session.Session{}
 }
@@ -360,15 +314,6 @@ func (c *Core) focusedProject(ctx context.Context, r Report) revier.ProjectName 
 		}
 	}
 	return ""
-}
-
-func projectOf(s session.Session, name revier.ProjectName) (session.Project, bool) {
-	for _, p := range s.Projects {
-		if p.Name == name {
-			return p, true
-		}
-	}
-	return session.Project{}, false
 }
 
 // Lost reports whether what a surface last saw holds a target that is not
@@ -678,13 +623,15 @@ func (c *Core) RestorePlan(s session.Session, r Report) []RestoreStep {
 			default:
 				tv, declared := targetView(v, t.Name)
 				switch {
+				case v.Invalid != "":
+					step.Action = RestoreRefused
 				case !declared:
 					step.Action = RestoreNoTarget
 				case tv.Command:
 					step.Action = RestoreCommand
 				case tv.Available && !c.runsOnRuntime(tv.Host):
 					step.Action = RestoreWindow
-				case v.Invalid != "" || tv.Reason != "":
+				case tv.Reason != "":
 					step.Action = RestoreRefused
 				case !tv.Available:
 					step.Action = RestoreNoHost

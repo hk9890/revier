@@ -51,18 +51,13 @@ revier adds the variables below; at the other places, none:
 | Variable | Value |
 |---|---|
 | `REVIER_PROJECT` | The project's name. |
-| `REVIER_PROJECT_PATH` | The project's `path`. On a link, the path on the host. |
-| `REVIER_PROJECT_HOST` | A link's host. Not set for a local project. |
+| `REVIER_PROJECT_PATH` | The project's `path`. |
 
 To work in the checkout, run a shell that goes there first:
 
 ```toml
 run = ["sh", "-c", "cd \"$REVIER_PROJECT_PATH\" && git status --short"]
 ```
-
-On a link, that path is on the host and the command runs on this machine, so
-the command must reach the host itself, for example with
-`ssh "$REVIER_PROJECT_HOST"`.
 
 ## Output
 
@@ -108,9 +103,7 @@ title = "Pipeline"
 every = "30s"
 ```
 
-A project cannot turn off a shared status. A link file takes no status from
-`config.toml`: each of its tables needs a `run`, and the command runs on this
-machine.
+A project cannot turn off a shared status.
 
 ## Example: Claude Code usage limits
 

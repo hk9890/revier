@@ -172,11 +172,3 @@ func TestProjectStatusRefusesThePanel(t *testing.T) {
 		t.Errorf("Status = %+v, StatusRefused = %v; want the table refused for config.toml's alone", p.Status, p.StatusRefused)
 	}
 }
-
-func TestProjectStatusOfALinkIsRead(t *testing.T) {
-	_, p := loadOne(t, "", link+"\n[[status]]\nat = \"project\"\nrun = [\"remote-info\"]\n")
-	want := []core.Status{{At: core.StatusProject, Run: []string{"remote-info"}}}
-	if !reflect.DeepEqual(p.Status, want) {
-		t.Errorf("Status = %+v, want %+v", p.Status, want)
-	}
-}

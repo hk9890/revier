@@ -16,9 +16,8 @@
 //
 // Every project, target and agent it draws comes from core.SurveyLocal,
 // refreshed on a timer that never overlaps itself and that slows down while
-// the terminal has no focus, with what core.PollRemotes last brought
-// from the linked hosts laid over it, and every action goes through
-// the same core paths the CLI commands use. The three reads outside that path
+// the terminal has no focus, and every action goes through the same core paths
+// the CLI commands use. The three reads outside that path
 // are core.Details, when an agent spoke last and what it said, which
 // the surface asks for on its own and no survey carries, core.Screen, the
 // mirror's, and the [[status]] commands, which it runs on a timer of their
@@ -166,14 +165,12 @@ type Model struct {
 	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
 	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
 	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
-	local        core.Report                       // the last survey of this machine, with no host's answer laid over
-	answers      core.RemoteAnswers                // what the linked hosts said last
+	local        core.Report                       // the last survey
 	cloneFailed  map[revier.ProjectName]cloneFail  // the last clone of each project that failed, until one succeeds
 	cloning      revier.ProjectName                // the project a clone runs for, which the footer names until it ends
 	stopClone    context.CancelFunc                // ends the clone that runs; nil once del asked it to end, while git cleans up
 	cloneErrands int                               // errands at the Enter that started the clone; the go after the clone carries it, as a go carries its press's
 	life         context.Context                   // ends when the surface does, and the clone that runs with it
-	onTop        bool                              // the cursor is on the top row by nobody's choice, and stays on it until every linked host has answered
 	seen         session.Session                   // what the surface last wrote as what it saw (seen.go)
 	shrink       session.Session                   // a survey that holds less than seen, written when the next survey agrees
 	checking     bool                              // the check for an end with no shutdown is out
@@ -215,8 +212,8 @@ type Model struct {
 	// holds nothing, so it has no field. The large ones are held by pointer:
 	// Model is copied on every message, and past 64 KB each copy is a heap
 	// allocation rather than a copy on the stack.
-	link     *linkScreen     // the machines screen (link.go)
-	visit    *visit          // the other machine in this surface's place (machines.go)
+	machines *machinesScreen // the machines screen (machines.go)
+	visit    *visit          // the other machine in this surface's place (visit.go)
 	create   *createScreen   // the new-project screen (newproject.go)
 	sessions *sessionsScreen // the sessions screen, and its save or restore (sessions.go)
 	config   *configScreen   // the config screen (configscreen.go)
@@ -248,9 +245,9 @@ func New(c *core.Core, projects []core.Project, stateRoot, configRoot string, cf
 		core: c, stateRoot: stateRoot, configRoot: configRoot, actions: actions,
 		life: context.Background(), sched: newSchedule(refresh), now: time.Now, closeWait: core.CloseWait, mirrorGap: mirrorInterval, curtainLift: curtainLift,
 		theme: &th, width: 80, height: 24,
-		plist: newProjectList(th),
-		visit: &visit{},
-		link:  new(newLinkScreen(th, configRoot)), sessions: new(newSessionsScreen(th)),
+		plist:    newProjectList(th),
+		visit:    &visit{},
+		machines: new(newMachinesScreen(th, configRoot)), sessions: new(newSessionsScreen(th)),
 		keys: keys, help: newHelp(th), detail: newDetail(th),
 		start: start, input: newPrompt(th, projectPlaceholder),
 		ainput: newPrompt(th, agentPlaceholder), afield: -1, actionsAt: -1,
@@ -368,7 +365,7 @@ type hiddenMsg struct {
 }
 
 // reloadedMsg is the project files read again: on the raise of the popup,
-// what `revier new`, a link or an edit changed while it was hidden, and after
+// what `revier new` or an edit changed while it was hidden, and after
 // the assistant, what it wrote.
 type reloadedMsg struct {
 	shared   []map[string]any
@@ -457,12 +454,6 @@ type surveyMsg struct {
 type heldNote struct {
 	text  string
 	since time.Time
-}
-
-// remotesMsg is what the hosts asked said, each about its projects.
-type remotesMsg struct {
-	hosts   []string
-	answers core.RemoteAnswers
 }
 
 // tickMsg starts the next refresh. chain is the number of the tick: a focus
@@ -659,9 +650,7 @@ func (m Model) agentsEsc() string {
 // and not the surface.
 const localHostWait = 10 * time.Second
 
-// Survey is one refresh of what this machine answers by itself: one bulk
-// listing per host here, matched locally. The linked hosts are AskRemotes's,
-// so a host that is slow or gone holds no row here up. It
+// Survey is one refresh: one bulk listing per host, matched locally. It
 // is a command so the terminal stays responsive while hosts answer, and it
 // schedules nothing itself, so two surveys never run at once. A close painted
 // from its own result is no substitute: every other row still waits.
@@ -672,7 +661,6 @@ func (m Model) Survey() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
 		defer cancel()
 		report := c.SurveyLocal(ctx, projects)
-		// The agents here. A link's are recorded when its host answers.
 		// The surface is the one caller of the ledger's Sessions, so no
 		// "agent session" event is written while none runs, or while a
 		// hidden popup surveys nothing.
@@ -681,55 +669,9 @@ func (m Model) Survey() tea.Cmd {
 	}
 }
 
-// AskRemotes asks the hosts named about their projects, or every linked host
-// when none is named. The surface asks each host by itself, one round at a
-// time: the survey that answers while a host has no round running and its gap
-// has passed starts its next (schedule.due), so a host is asked at most once a
-// gap, and a host that is slow holds no other host's rows up.
-func (m Model) AskRemotes(hosts ...string) tea.Cmd {
-	if len(hosts) == 0 {
-		hosts = m.linkedHosts()
-	}
-	var links []core.Project
-	for _, p := range m.projects {
-		if p.Remote != nil && slices.Contains(hosts, p.Remote.Host) {
-			links = append(links, p)
-		}
-	}
-	c, local := m.core, m.local
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), localHostWait)
-		defer cancel()
-		answers := c.PollRemotes(ctx, links)
-		c.Ledger.Sessions(c.Lay(local, answers).Views)
-		return remotesMsg{hosts: hosts, answers: answers}
-	}
-}
-
-// linkedHosts is every host a project lives on, each once, in the projects'
-// order.
-func (m Model) linkedHosts() []string {
-	var hosts []string
-	for _, p := range m.projects {
-		if p.Remote != nil && !slices.Contains(hosts, p.Remote.Host) {
-			hosts = append(hosts, p.Remote.Host)
-		}
-	}
-	return hosts
-}
-
-// answered reports a view that says all a survey can say of its project: a
-// link's is the files' alone in what its host owns - the checkout and the
-// agents - until that host has been asked.
-func (m Model) answered(v revier.ProjectView) bool {
-	return v.Project.Remote == nil || m.answers.Has(v.Project)
-}
-
-// show puts the last local survey on the screen with the hosts' last answers
-// laid over it. Either half arrives by itself, and the rows are always both.
+// show puts the last survey on the screen.
 func (m *Model) show() {
-	views := m.core.Lay(m.local, m.answers).Views
-	m.views = m.sorted(m.known(m.uncovered(m.core.Shown(views))))
+	m.views = m.sorted(m.known(m.uncovered(m.core.Shown(m.local.Views))))
 	m.reload()
 }
 
@@ -972,29 +914,17 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.under() == m.pause {
 			m.pause.plan(m.surface())
 		}
-		seen := m.observe(nil)
+		seen := m.observe()
 		// The desktop hid the popup while it had no focus: it stops
 		// surveying, as after Esc.
 		if m.sched.tellsOfHide(msg.look) && m.takesHide() && msg.report.PopupMinimized() {
 			m.hiddenByDesktop()
 		}
-		hosts, after, again := m.sched.surveyAnswered(m.claiming(), m.linkedHosts(), m.now())
+		after, again := m.sched.surveyAnswered(m.claiming())
 		if !again {
 			return m, seen
 		}
-		cmds := []tea.Cmd{seen, picked}
-		for _, host := range hosts {
-			cmds = append(cmds, m.AskRemotes(host))
-		}
-		return m, tea.Batch(append(cmds, m.startSpin(), tick(after, m.sched.chain))...)
-	case remotesMsg:
-		m.sched.roundEnded(msg.hosts, msg.answers.Failed(), m.now())
-		m.answers = m.answers.With(msg.hosts, msg.answers)
-		if !m.surveyed {
-			return m, nil
-		}
-		m.show()
-		return m, tea.Batch(m.observe(&msg.answers), m.startSpin(), m.takePick())
+		return m, tea.Batch(seen, picked, m.startSpin(), tick(after, m.sched.chain))
 	case recoveredMsg:
 		m.takeRecovered(msg)
 		return m, nil
@@ -1018,7 +948,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The user's own cursor wins: a keystroke, a query or a dialog in
 		// the time the lookup took means they are already somewhere.
 		if msg.ok && m.start == "" && m.filter == "" && m.screen == nil && m.focus == focusList && m.plist.Index() == 0 {
-			m.start, m.onTop = msg.name, false
+			m.start = msg.name
 			m.keepListed(msg.name)
 			m.reload()
 			m.placing = m.selectName(msg.name)
@@ -1138,9 +1068,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		// The focus is back on a surface that refreshed slowly: it surveys
-		// again at once, the linked hosts that answered their last round and
-		// the mirror with it, so nobody reads rows that aged while nobody
-		// looked. The files are read again first, as on the raise: the
+		// again at once, and the mirror with it, so nobody reads rows that aged
+		// while nobody looked. The files are read again first, as on the raise: the
 		// assistant beside the surface writes them while it is away, so the
 		// survey runs on what they say now, and a config.toml it left that
 		// does not load is said here, as after the hand-over.
@@ -1201,9 +1130,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// where it landed through the ledger, so the surface takes state in.
 		m.err = msg.err
 		m.takeState()
-		// What a press changed on a linked host is asked for at the next
-		// survey, not at the end of the host's gap.
-		m.sched.askAgain()
 		// A press that brought a target or an agent to the front is done
 		// with the popup: it leaves the screen, and with it the refresh. A
 		// failure stays on the screen to be read, and a raise, a press, a click
@@ -1225,8 +1151,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case backMsg:
 		return m.back(msg)
-	case askedMsg:
-		return m.asked(msg)
 	case checkedMsg:
 		return m.checked(msg)
 	case pausedMsg:
@@ -1936,7 +1860,7 @@ func (m *Model) redrawSpin() {
 	}
 	if m.hasRows() {
 		for _, item := range m.bodyList().VisibleItems() {
-			if row, ok := item.(tableRow); ok && working(row.rowView()) {
+			if row, ok := item.(projectItem); ok && working(row.view) {
 				m.syncBody()
 				break
 			}

@@ -241,18 +241,19 @@ type address struct {
 	byPanel bool
 }
 
-// parseAddress refuses an address whose target the project does not declare
-// before any host is listed: the removed <project>:<panel> lands here.
+// parseAddress refuses an address in a project its file refused, with that
+// reason, and one whose target the project does not declare, before any host is
+// listed: the removed <project>:<panel> lands here.
 func parseAddress(p Project, addr string) (address, error) {
+	if p.Invalid != nil {
+		return address{}, p.Invalid
+	}
 	target, panel, byPanel := strings.Cut(addr, ":")
 	a := address{where: string(p.Name), target: revier.TargetName(target), panel: revier.PanelID(panel), byPanel: byPanel}
 	if addr == "" {
 		return a, nil
 	}
 	a.where += ":" + addr
-	if _, local := p.LocalOnly[a.target]; local {
-		return address{}, p.noTarget(a.target)
-	}
 	if _, ok := p.index(a.target); !ok {
 		return address{}, fmt.Errorf("%s has no target %q: an agent's address is <project>, <project>:<target> or <project>:<target>:<panel>", p.Name, target)
 	}

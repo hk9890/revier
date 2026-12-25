@@ -8,9 +8,6 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 
 - `-p <name>` names the project. Without it, revier finds the project as
   [Concepts](concepts.md#project) says.
-- A command that takes a project's name also takes a link by the
-  `<name>@<host>` that `revier list` shows, for example
-  `revier open far@buildbox`.
 - An agent is named by its [address](agents.md#drive-an-agent-from-a-script).
 - Put `--` before text that starts with a dash:
   `revier agent prompt demo -- "-v is the flag"`.
@@ -33,7 +30,6 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier open` | Run-or-raise the project's workspace. |
 | `revier go <target>` | Run-or-raise a target, or run its [command](configuration.md#command-targets). Run again, it returns to the home. This is what a desktop key runs. |
 | `revier attach` | Bind the focused window to the project. |
-| `revier link` | List the machines you added, list a host's projects, or link one. See [Projects on another machine](links.md). |
 | `revier run <action>` | Run an `[[action]]` in the project. |
 | `revier each -- <cmd>` | Run a command in every project's directory. `revier each log` shows past runs. |
 | `revier agent new` / `revier shell new` | Add an agent tab, of the default agent or a named one, or a shell tab to an open workspace. `revier shell new --split` adds the shell as a split under hc. |
@@ -57,8 +53,7 @@ in full, and `revier agent <subcommand> --help` gives one subcommand.
 | `revier state` | What revier had open at a moment, per machine, and why a saved session differs from what was open when it was saved. |
 | `revier version` | The installed version. |
 
-`revier agent exec` and `revier shell exec` are what a link's panels run on the
-host, `revier _hc-attach` is what a kitty window over hc runs, `revier _visit`
+`revier _hc-attach` is what a kitty window over hc runs, `revier _visit`
 is what the TUI runs to show another machine, `revier _window` what a window of
 another machine runs, `revier _connected` what tells it that the machine
 answered, `revier _there` and
@@ -104,5 +99,4 @@ doctor` says why), `?` its host did not answer.
 | `NO_COLOR` | A value that is not empty turns colour off in the TUI. |
 | `CLAUDE_CONFIG_DIR` | Where revier reads Claude Code's files. Default `~/.claude`. |
 
-revier sets `REVIER_PROJECT`, `REVIER_PROJECT_PATH` and `REVIER_PROJECT_HOST`
-for a status command; see [Statuses](extending/status.md#environment).
+revier sets `REVIER_PROJECT` and `REVIER_PROJECT_PATH` for a status command; see [Statuses](extending/status.md#environment).

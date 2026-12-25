@@ -32,9 +32,6 @@ type pickMsg struct{ pick core.PopupPick }
 // agent a launch of the popup was asked for.
 func (m Model) WithPick(pick core.PopupPick) Model {
 	m.pick = popupPick{PopupPick: pick, at: m.now()}
-	// The linked hosts are asked again at the next survey, as after a press:
-	// an agent picked there may have started since their last answer.
-	m.sched.askAgain()
 	return m
 }
 
@@ -61,12 +58,11 @@ func socketMsg(msg core.PopupMessage) tea.Msg {
 
 // takePick shows what the pending pick names, once the surface is on the
 // screen with the focus and holds it, and drops the pick then. An agent no
-// survey since the pick holds, once every linked host has answered a round
-// asked since, and a project the files read since do not name, end it with
-// an error the footer says. A popup still hidden waits for its raise, which
-// clears what Esc clears first; so does one without the focus, which the
-// desktop may have hidden while it says nothing yet, and which the press
-// focuses next.
+// survey since the pick holds, and a project the files read since do not name,
+// end it with an error the footer says. A popup still hidden waits for its
+// raise, which clears what Esc clears first; so does one without the focus,
+// which the desktop may have hidden while it says nothing yet, and which the
+// press focuses next.
 func (m *Model) takePick() tea.Cmd {
 	if m.pick.IsZero() || m.sched.hidden || m.sched.blurred {
 		return nil
@@ -101,7 +97,7 @@ func (m *Model) takeProjectPick() tea.Cmd {
 // whatever the filter says.
 func (m *Model) openOn(name revier.ProjectName) {
 	// The start too: the first survey after a launch puts the cursor on it.
-	m.start, m.onTop = name, false
+	m.start = name
 	m.reload()
 	m.placing = m.selectName(name)
 }
@@ -119,7 +115,7 @@ func (m *Model) takeAgentPick() tea.Cmd {
 		}
 	}
 	if len(keys) == 0 {
-		if m.pick.surveyed && m.sched.answeredSince(m.linkedHosts(), m.pick.at) {
+		if m.pick.surveyed {
 			return m.endPick(fmt.Errorf("no agent holds %s", plain.Line(m.pick.Agent)))
 		}
 		return nil

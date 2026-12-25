@@ -98,11 +98,9 @@ func popupOf(c *core.Core, projects []core.Project, root string) tui.Model {
 	return tui.NewWithoutWaits(c, projects, root, configHome(), &config.Config{}, time.Second, theme.Default(), "").WithPopup().StaticCursors()
 }
 
-// survey applies one whole refresh: the survey of this machine, then what
-// the linked hosts say.
+// survey applies one refresh.
 func survey(m tui.Model) tui.Model {
 	next, _ := m.Update(m.Survey()())
-	next, _ = next.Update(next.(tui.Model).AskRemotes()())
 	return next.(tui.Model)
 }
 
@@ -749,35 +747,6 @@ func onDisk(t *testing.T, names []string, path map[string]string, gitURL map[str
 	return projects, dir
 }
 
-// linkWorld is a surface whose config.toml declares the machines buildbox
-// and farbox, over an ssh configuration that names them and github.com, a
-// scratch configuration root to write links into, and a fake buildbox that
-// has the named projects.
-func linkWorld(t *testing.T, projects []core.Project, onHost ...string) (tui.Model, *hosttest.FakeRemote, string) {
-	t.Helper()
-	root := t.TempDir()
-	t.Setenv("REVIER_CONFIG_HOME", root)
-	sshConfig := filepath.Join(t.TempDir(), "config")
-	if err := os.WriteFile(sshConfig, []byte("Host buildbox\n  HostName 10.0.0.7\nHost farbox\nHost github.com\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("REVIER_SSH_CONFIG", sshConfig)
-	for _, host := range []string{"buildbox", "farbox"} {
-		if err := config.AddMachine(root, host); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	var views []revier.ProjectView
-	for _, n := range onHost {
-		views = append(views, revier.ProjectView{Project: revier.Project{Name: revier.ProjectName(n), Path: "/home/user/dev/" + n}, PathExists: true})
-	}
-	remote := hosttest.NewRemote("buildbox", views...)
-	remote.Revier = "0.21.0"
-	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), NewRemote: func(string) revier.Remote { return remote }}
-	return resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20), remote, root
-}
-
 const demoProject = `# demo
 path = "/tmp/demo"
 
@@ -823,50 +792,6 @@ func fileText(t *testing.T, file string) string {
 		t.Fatal(err)
 	}
 	return string(b)
-}
-
-// remoteFile is a project on buildbox: its path is in that machine's terms,
-// and the home target here is the derived one, whose tab reaches the
-// workspace there over ssh.
-const remoteFile = `
-[remote]
-host = "buildbox"
-`
-
-// remoteOnDisk writes one remote project file and loads it the way the CLI
-// does.
-func remoteOnDisk(t *testing.T, name string) []core.Project {
-	t.Helper()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, name+".toml"), []byte(remoteFile), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	projects, err := config.LoadProjects(dir, config.Inherited{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return projects
-}
-
-// hostSays is what the revier on buildbox answers about a project: the
-// checkout is there, and its one agent is in the given state. The agent is
-// named by the tag a panel of machine box on pid 4242 gave it, which is what
-// openHere opens.
-func hostSays(name string, status revier.Status) revier.ProjectView {
-	return revier.ProjectView{
-		Project:    revier.Project{Name: revier.ProjectName(name), Path: "/home/user/dev/" + name},
-		PathExists: true,
-		Agents:     []revier.AgentView{{Panel: "box.4242", State: revier.AgentState{Harness: "claude", Status: status}}},
-	}
-}
-
-// openHere is the link's workspace open on this machine: one panel running
-// the ssh, on the pid the host tags what that panel started with.
-func openHere(name string) *hosttest.FakeRuntime {
-	rt := hosttest.NewRuntime("rt")
-	rt.Add("session:"+name, "kitty", revier.Panel{ID: "9", Kind: revier.PanelTool, PID: 4242,
-		Command: []string{"ssh", "-t", "buildbox"}})
-	return rt
 }
 
 // clickAt is one press of the left button on a terminal cell.

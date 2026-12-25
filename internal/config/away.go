@@ -46,11 +46,11 @@ func toRun(p core.Project, file string, data []byte, inh Inherited) core.Project
 	return loadProject(file, data, inh)
 }
 
-// seenFromAway is a target of a local project as another machine's desktop
+// seenFromAway is a target of a project as another machine's desktop
 // shows it: its remote runtime part here, else what the desktop shows of it,
 // else the target as it is. A remote part that starts nothing, as an empty one,
 // says that there is no difference. The workspace stays one, whatever a remote
-// part written for links says of it: its home, and each tab in the place that
+// part says of it: its home, and each tab in the place that
 // lists it.
 func seenFromAway(target, remote map[string]any) map[string]any {
 	runtime, _ := remote["runtime"].(map[string]any)
@@ -140,6 +140,10 @@ func DesktopFacts(argv []string) (target revier.TargetName, p revier.Project, ok
 // program that reaches there, and a command that reads it is refused: it would
 // look for the directory here.
 //
+// The path is template data and nothing more: no window starts in it, since it
+// is no directory here. {{.Remote.Host}} and {{.Remote.Project}} are template
+// data too, and what is returned carries neither.
+//
 // The project it returns is named "@<machine>:<name>", as no project file can
 // be, so what this machine records of the run is never taken for a project of
 // its own.
@@ -181,7 +185,8 @@ func (c *Config) DesktopTarget(machine string, target revier.TargetName, on revi
 		}
 		p.Name, p.Path, p.GitURL = on.Name, on.Path, on.GitURL
 		p.Remote = &revier.Link{Host: machine, Project: on.Name}
-		prepared := core.PrepareProject(p)
+		prepared := core.PrepareElsewhere(p)
+		prepared.Remote = nil
 		if err := validateTargets(p, prepared)[0]; err != nil {
 			return core.Project{}, err
 		}

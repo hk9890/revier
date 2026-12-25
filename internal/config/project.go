@@ -29,7 +29,6 @@ const (
 	FromProject Source = iota // the project file alone
 	FromShared                // config.toml alone
 	Overridden                // config.toml, with values the project file changes
-	Derived                   // a link's home or its agent tab, which the file leaves out
 )
 
 // ProjectTarget is a target as the project has it, templates unrendered.
@@ -44,7 +43,6 @@ type ProjectTarget struct {
 type ProjectText struct {
 	Path    string
 	GitURL  string
-	Remote  *revier.Link // a link's host and the name there, the derived one included
 	Vars    map[string]string
 	Tags    map[string]string // the tags a selector can name; doctor reports the others
 	Targets []ProjectTarget
@@ -67,21 +65,11 @@ func ReadProject(file string, inh Inherited) (ProjectText, error) {
 	if err != nil {
 		return ProjectText{}, fmt.Errorf("%s: %w", file, err)
 	}
-	sharedTargets, err := targetsFor(shared, own.Remote != nil)
+	sharedTargets, err := targetsFor(shared)
 	if err != nil {
 		return ProjectText{}, err
 	}
-	targets := merged.Targets
-	if own.Remote != nil {
-		p := merged
-		p.Name = nameOf(file)
-		remote := *own.Remote
-		p.Remote = &remote
-		link(&p)
-		out.Remote = p.Remote
-		targets = p.Targets
-	}
-	for _, t := range targets {
+	for _, t := range merged.Targets {
 		pt := ProjectTarget{Target: t, Source: FromProject}
 		if s := findTarget(sharedTargets, t.Name); s >= 0 {
 			pt.Shared = &sharedTargets[s]
@@ -89,10 +77,6 @@ func ReadProject(file string, inh Inherited) (ProjectText, error) {
 			if findTarget(own.Targets, t.Name) >= 0 {
 				pt.Source = Overridden
 			}
-		} else if findTarget(own.Targets, t.Name) < 0 {
-			// The home or the agent tab onto the host, which neither
-			// the file nor config.toml declares.
-			pt.Source = Derived
 		}
 		out.Targets = append(out.Targets, pt)
 	}
@@ -128,22 +112,9 @@ func SetProjectValue(file, key, value string, inh Inherited) (core.Project, erro
 func SaveProjectTarget(file string, was revier.TargetName, e TargetEdit, inh Inherited) (core.Project, error) {
 	t := e.Target
 	return editProject(file, inh, func(lines []string, f projectFile) ([]string, error) {
-		sharedTargets, err := targetsFor(inh.Targets, f.link)
+		sharedTargets, err := targetsFor(inh.Targets)
 		if err != nil {
 			return nil, err
-		}
-		if f.link && t.Runtime != nil {
-			// The list of tabs a link's home was shown with is the derived
-			// one, which loading drops and derives again: it is not written,
-			// and another one, or one on another target, is refused where it
-			// would be dropped.
-			derived := t.Home && slices.Equal(t.Runtime.Tabs, []revier.TargetName{agentTab})
-			if t.Runtime.Active != "" || len(t.Runtime.Tabs) > 0 && !derived {
-				return nil, fmt.Errorf("target %q: a link opens with the tab %q alone, and has no tabs or active of its own", t.Name, agentTab)
-			}
-			r := *t.Runtime
-			r.Tabs, r.Active = nil, ""
-			t.Runtime = &r
 		}
 		if was != t.Name {
 			if findTarget(sharedTargets, was) >= 0 {
@@ -167,9 +138,8 @@ func SaveProjectTarget(file string, was revier.TargetName, e TargetEdit, inh Inh
 			}
 		}
 		if i < 0 || panelCount(f.targets[i]) == 0 {
-			// The panels the target was shown with are not the file's:
-			// config.toml's, or the ones a link's agent tab derives. Each is
-			// new to the file.
+			// The panels the target was shown with are config.toml's and not
+			// the file's. Each is new to the file.
 			from = newPanels(panelCount(own))
 		}
 		bare := own == revier.Target{Name: t.Name}
@@ -179,13 +149,13 @@ func SaveProjectTarget(file string, was revier.TargetName, e TargetEdit, inh Inh
 			}
 			i = len(f.targets)
 			lines = appendTarget(lines, t.Name)
-			return applyTarget(lines, i, revier.Target{Name: t.Name}, map[string]any{}, f.base(), TargetEdit{Target: own, PanelFrom: from})
+			return applyTarget(lines, i, revier.Target{Name: t.Name}, map[string]any{}, TargetEdit{Target: own, PanelFrom: from})
 		}
 		if bare {
 			e := targetEntries(lines)[i]
 			return dropLines(lines, e.start, e.end), nil
 		}
-		return applyTarget(lines, i, f.targets[i], f.rawOf(i), f.base(), TargetEdit{Target: own, PanelFrom: from})
+		return applyTarget(lines, i, f.targets[i], f.raw[i], TargetEdit{Target: own, PanelFrom: from})
 	}, func(decoded revier.Project, prepared core.Project) error {
 		if i := findTarget(decoded.Targets, t.Name); i < 0 || !sameTargets(decoded.Targets[i:i+1], []revier.Target{t}) {
 			return errors.New("the target did not come out as written; change it by hand")
@@ -227,31 +197,10 @@ func removeTarget(name revier.TargetName) func([]string, projectFile) ([]string,
 }
 
 // projectFile is a project file's own targets, as typed and as TOML decoded
-// them, and whether it is a link.
+// them.
 type projectFile struct {
 	targets []revier.Target
 	raw     []map[string]any
-	link    bool
-}
-
-// base is the table a target's realizations sit under in this file: a link
-// writes them under [target.remote] (decisions/0232).
-func (f projectFile) base() string {
-	if f.link {
-		return "target.remote"
-	}
-	return "target"
-}
-
-// rawOf is the i-th entry's realizations as TOML decoded them, under the
-// table of this file's kind.
-func (f projectFile) rawOf(i int) map[string]any {
-	raw := f.raw[i]
-	if !f.link {
-		return raw
-	}
-	remote, _ := raw["remote"].(map[string]any)
-	return remote
 }
 
 // editProject runs one change to a project file, and writes it only if the
@@ -284,7 +233,7 @@ func editedProject(file string, inh Inherited, change func([]string, projectFile
 	if len(targetEntries(lines)) != len(own.Targets) {
 		return core.Project{}, nil, fmt.Errorf("%s: the targets are not written as [[target]] tables; change them by hand", file)
 	}
-	lines, err = change(lines, projectFile{targets: own.Targets, raw: tablesOf(raw["target"]), link: own.Remote != nil})
+	lines, err = change(lines, projectFile{targets: own.Targets, raw: tablesOf(raw["target"])})
 	if err != nil {
 		return core.Project{}, nil, fmt.Errorf("%s: %w", file, err)
 	}
@@ -301,11 +250,6 @@ func editedProject(file string, inh Inherited, change func([]string, projectFile
 	if check != nil {
 		decoded, _, err := decodeProject(text, inh.Targets)
 		if err == nil {
-			if decoded.Remote != nil {
-				// As loading a link drops them, so the edit is checked
-				// without them.
-				dropTabs(decoded.Targets)
-			}
 			err = check(decoded, p)
 		}
 		if err != nil {

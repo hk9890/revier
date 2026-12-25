@@ -547,7 +547,7 @@ func (sc *sessionsScreen) body(sf surface) bodyText {
 	case sc.naming:
 		return bodyText{text: sc.nameScreen(sf)}
 	case sc.saving:
-		// A save waits for the linked hosts that hold part of it: until it
+		// A save reads what is open first: until it
 		// answers, the screen says it saves rather than that nothing is saved.
 		return bodyText{text: sayIn(sf.theme.Meta, sf.spun.Glyphs.Working+" saving the projects open now…", sf.list)}
 	}

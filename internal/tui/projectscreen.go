@@ -28,8 +28,7 @@ import (
 // A change is written as it is made, to the project file alone, and the
 // surface takes the project as it now loads.
 //
-// A name is the file's name, so a new one moves the file; a link's host
-// and its name there are the link's identity and are shown, not offered.
+// A name is the file's name, so a new one moves the file.
 
 // projectField is a row of the screen's first section.
 type projectField int
@@ -39,6 +38,9 @@ const (
 	projPath
 	projGitURL
 )
+
+// projectFields are the first section's rows.
+var projectFields = []projectField{projName, projPath, projGitURL}
 
 // projectFieldKeys are the file's keys for the fields a value is written to.
 var projectFieldKeys = map[projectField]string{projPath: "path", projGitURL: "git_url"}
@@ -77,12 +79,8 @@ type projectWritten struct {
 
 func (w projectWritten) apply(m *Model) tea.Cmd {
 	if w.project.Name != w.was {
-		// A rename moved what state holds under the old name. What a
-		// link's host said last is laid over the row at every refresh, so
-		// it follows the name too: the row would otherwise lose its
-		// agents until the host answers again.
+		// A rename moved what state holds under the old name.
 		m.takeState()
-		m.answers = m.answers.Renamed(w.was, w.project.Name)
 	}
 	m.replaceProject(w.was, w.project)
 	return nil
@@ -118,24 +116,15 @@ func (ps *projectScreen) open(p core.Project, usable config.Inherited) error {
 	return nil
 }
 
-// fields are the first section's rows. A link has no directory or checkout
-// here, only its name.
-func (ps *projectScreen) fields() []projectField {
-	if ps.text.Remote != nil {
-		return []projectField{projName}
-	}
-	return []projectField{projName, projPath, projGitURL}
-}
-
 // targetRow is the target the cursor is on, if any.
 func (ps *projectScreen) targetRow() (int, bool) {
-	i := ps.row - len(ps.fields())
+	i := ps.row - len(projectFields)
 	return i, i >= 0 && i < len(ps.text.Targets)
 }
 
 // addTargetRow is the row that adds a target.
 func (ps *projectScreen) addTargetRow() int {
-	return len(ps.fields()) + len(ps.text.Targets)
+	return len(projectFields) + len(ps.text.Targets)
 }
 
 // tagKeys are the tags' keys in the order the screen lists them.
@@ -214,7 +203,7 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return res, ps.startEdit(sf, "")
 	case onTarget && key.Matches(msg, sf.keys.Delete):
 		pt := ps.text.Targets[i]
-		if pt.Source == config.FromShared || pt.Source == config.Derived {
+		if pt.Source == config.FromShared {
 			res.err = fmt.Errorf("target %q is not in the project file; there is nothing to delete", pt.Target.Name)
 			return res, nil
 		}
@@ -224,7 +213,7 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case ps.row == ps.addTargetRow() && key.Matches(msg, sf.keys.Enter):
 		return res, ps.openTargetForm(sf.theme, len(ps.text.Targets))
 	case key.Matches(msg, sf.keys.Enter):
-		return res, ps.startEdit(sf, ps.value(ps.fields()[ps.row]))
+		return res, ps.startEdit(sf, ps.value(projectFields[ps.row]))
 	}
 	return res, nil
 }
@@ -323,7 +312,7 @@ func (ps *projectScreen) saveEdit(sf surface, typed string) outcome {
 	if !onTag {
 		typed = strings.TrimSpace(typed)
 		if ps.row != ps.addTagRow() {
-			return ps.saveField(sf, ps.fields()[ps.row], typed)
+			return ps.saveField(sf, projectFields[ps.row], typed)
 		}
 		var err error
 		if t, err = core.ParseTag(typed); err != nil {
@@ -413,16 +402,13 @@ func (ps *projectScreen) took(sf surface, p core.Project) outcome {
 }
 
 // openTargetForm opens the form for the project's target i, or for a new one
-// when i is past the last. A derived target is not in the file, so saving it
-// declares one.
+// when i is past the last.
 func (ps *projectScreen) openTargetForm(th theme.Theme, i int) tea.Cmd {
 	f := newTargetForm(th, nil)
 	if i < len(ps.text.Targets) {
 		pt := ps.text.Targets[i]
 		f = newTargetForm(th, &pt.Target)
-		if pt.Source != config.Derived {
-			f.was = pt.Target.Name
-		}
+		f.was = pt.Target.Name
 		if pt.Shared != nil {
 			v := valuesOf(*pt.Shared)
 			f.shared = &v
@@ -446,7 +432,7 @@ func (ps *projectScreen) saveTarget(sf surface, edit config.TargetEdit) outcome 
 	ps.tform = targetForm{}
 	for i, pt := range ps.text.Targets {
 		if pt.Target.Name == edit.Target.Name {
-			ps.row = len(ps.fields()) + i
+			ps.row = len(projectFields) + i
 		}
 	}
 	return res
@@ -523,8 +509,6 @@ func sourceNote(s config.Source) string {
 		return "config.toml"
 	case config.Overridden:
 		return "config.toml, changed here"
-	case config.Derived:
-		return "the link's own; saving it writes it here"
 	}
 	return "this project"
 }
@@ -599,7 +583,7 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		projPath:   "the directory",
 		projGitURL: "where Enter clones a missing directory from",
 	}
-	for r, f := range ps.fields() {
+	for r, f := range projectFields {
 		value, note := ps.value(f), notes[f]
 		switch {
 		case ps.edit.Focused() && ps.row == r:
@@ -609,19 +593,9 @@ func (ps *projectScreen) screen(sf surface) (string, int) {
 		}
 		row(r, labels[f], value, note, false)
 	}
-	if l := ps.text.Remote; l != nil {
-		info("Host", l.Host)
-		info("Name there", string(l.Project))
-		if ps.text.Path != "" {
-			info("Path there", ps.text.Path)
-		}
-		if ps.text.GitURL != "" {
-			info("Git URL there", ps.text.GitURL)
-		}
-	}
 
 	b.WriteString(screenHeading(th, "Targets", w))
-	base := len(ps.fields())
+	base := len(projectFields)
 	form := func() {
 		lines, line := ps.tform.lines(th, w)
 		at = strings.Count(b.String(), "\n") + line

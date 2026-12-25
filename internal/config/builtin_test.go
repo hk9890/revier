@@ -32,16 +32,6 @@ func TestTheBuiltinAssistantLoadsWhole(t *testing.T) {
 	}
 }
 
-// A host's built-in writes that host's configuration, so a link may not
-// name it; everything else the host lists stays.
-func TestAHostsBuiltinIsNotLinkable(t *testing.T) {
-	views := []revier.ProjectView{{Project: revier.Project{Name: "alpha"}}, {Project: revier.Project{Name: config.Assistant}}}
-	got := config.Linkable(views)
-	if len(got) != 1 || got[0].Project.Name != "alpha" || len(views) != 2 {
-		t.Errorf("Linkable = %v from %v, want alpha alone and the list it was given untouched", got, views)
-	}
-}
-
 // A project file of the built-in's name says what that project is on this
 // machine.
 func TestAProjectFileOfTheBuiltinsNameWinsOverIt(t *testing.T) {

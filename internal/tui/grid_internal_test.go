@@ -236,7 +236,6 @@ func TestAPaneRowFitsThePane(t *testing.T) {
 		rows := []string{
 			m.detailRow(targetRow{attached: revier.TargetRef{Host: "wm", ID: "2", Title: title}}, w, false, false),
 			m.detailRow(targetRow{target: revier.TargetView{Name: "a-long-target-name", Key: "ctrl+shift+alt+u"}}, w, false, false),
-			detailAgent(m.spun(), long.agent, w),
 			agentLines(m.spun(), long, nil, w, true, false, true, false),
 			agentLines(m.spun(), long, nil, w, true, false, true, true),
 		}

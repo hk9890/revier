@@ -120,7 +120,7 @@ func project(l Line, projects map[revier.ProjectName]bool, current *revier.Proje
 		return false
 	}
 	switch l.Kind {
-	case KindProjectCreated, KindProjectLinked:
+	case KindProjectCreated:
 		projects[l.Project] = true
 	case KindProjectRenamed:
 		delete(projects, revier.ProjectName(l.From))

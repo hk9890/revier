@@ -280,24 +280,6 @@ func TestTheProjectScreenDropsAnOverride(t *testing.T) {
 	}
 }
 
-// A link shows its host and its name there, and offers only its name; its
-// home and its tab are the derived ones until the file declares them.
-func TestTheProjectScreenShowsALink(t *testing.T) {
-	m, _, _ := projectSurface(t, "[remote]\nhost = \"buildbox\"\nproject = \"far\"\n", hosttest.NewRuntime("rt"))
-	m, _ = press(m, "alt+e")
-	s := screen(m)
-	for _, want := range []string{"buildbox", "far", "the link's own"} {
-		if !strings.Contains(s, want) {
-			t.Errorf("screen does not say %q:\n%s", want, s)
-		}
-	}
-	for _, unwanted := range []string{"git url", "config.toml ·"} {
-		if strings.Contains(s, unwanted) {
-			t.Errorf("screen says %q, which a link does not have:\n%s", unwanted, s)
-		}
-	}
-}
-
 // A write the file system refuses is named in the footer, and the field
 // stays open with what was typed: Enter again, once the file can be written,
 // writes it.

@@ -68,10 +68,9 @@ func (m Model) WithErr(err error) Model {
 // test delivers it without waiting it out.
 func ShutQuit() tea.Msg { return shutQuitMsg{} }
 
-// WithClock replaces the clock the double-click window, the gap between two
-// rounds to a linked host and a launch's claim are measured on, so a test
-// decides how far apart two clicks or two surveys were, and how old a launch
-// is.
+// WithClock replaces the clock the double-click window and a launch's claim are
+// measured on, so a test decides how far apart two clicks were, and how old a
+// launch is.
 func (m Model) WithClock(now func() time.Time) Model {
 	m.now = now
 	return m
@@ -139,7 +138,7 @@ func (m Model) Raised() Model {
 // command that sleeps half a second before it answers, and a test that runs
 // the command a focus returns would otherwise wait it out.
 func (m Model) StaticCursors() Model {
-	for _, in := range []*textinput.Model{&m.input, &m.ainput, &m.agents.query, &m.create.path, &m.link.name, &m.link.query, &m.sessions.name, &m.config.chord, &m.config.text, &m.proj.edit, &m.fscreen.search, &m.fscreen.text} {
+	for _, in := range []*textinput.Model{&m.input, &m.ainput, &m.agents.query, &m.create.path, &m.sessions.name, &m.config.chord, &m.config.text, &m.proj.edit, &m.fscreen.search, &m.fscreen.text} {
 		st := in.Styles()
 		st.Cursor.Blink = false
 		in.SetStyles(st)

@@ -20,7 +20,6 @@ once. Read the other pages when you need them.
 | Add a project, share a target, run an action, save a session | [Projects](projects.md) |
 | Drive an agent from a script, add agent and shell tabs | [Agents](agents.md) |
 | Work on another machine, with its windows here | [Work on another machine](machines.md) |
-| Put a project of another machine into my own list | [Projects on another machine](links.md) |
 | Find a field of `config.toml` or of a project file | [Configuration](configuration.md) |
 | Find a command, an exit code or an environment variable | [Command line](cli.md) |
 | Find out why something does not work | [Troubleshooting](troubleshooting.md) |

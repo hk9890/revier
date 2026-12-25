@@ -11,16 +11,15 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// A directory is refused for the local project that has it, and for a name
-// a project already holds; a link's path is on its host, so a directory here
-// of the same path is free. The home directory is refused whatever the
-// projects are.
-func TestCanCreateRefusesOnlyWhatALocalProjectHolds(t *testing.T) {
+// A directory is refused for the project that has it, and for a name a project
+// already holds. A refused link has no path here, so it holds no directory. The
+// home directory is refused whatever the projects are.
+func TestCanCreateRefusesOnlyWhatAProjectHolds(t *testing.T) {
 	dir := t.TempDir()
 	local := core.PrepareProject(revier.Project{Name: "app", Path: dir})
 	local.File = "/cfg/projects/app.toml"
-	link := core.PrepareProject(revier.Project{Name: "far", Path: dir, Remote: &revier.Link{Host: "buildbox"}})
-	projects := []core.Project{local, link}
+	far := config.LoadProject(write(t, t.TempDir(), "far.toml", "path = \""+dir+"\"\n"+link), config.Inherited{})
+	projects := []core.Project{local, far}
 
 	if err := config.CanCreate(projects, "other", dir); err == nil || !strings.Contains(err.Error(), `already project "app"`) {
 		t.Errorf("a local project's directory: err = %v, want it refused", err)
@@ -28,7 +27,7 @@ func TestCanCreateRefusesOnlyWhatALocalProjectHolds(t *testing.T) {
 	if err := config.CanCreate(projects, "app", filepath.Join(dir, "sub")); err == nil || !strings.Contains(err.Error(), `project "app" already exists`) {
 		t.Errorf("a taken name: err = %v, want it refused", err)
 	}
-	if err := config.CanCreate([]core.Project{link}, "other", dir); err != nil {
+	if err := config.CanCreate([]core.Project{far}, "other", dir); err != nil {
 		t.Errorf("a link's path: err = %v, want the directory free", err)
 	}
 	home, err := os.UserHomeDir()
@@ -120,19 +119,18 @@ func TestCreateEscapesAPath(t *testing.T) {
 }
 
 // A path with a control character would break the row that shows it, so no
-// writer takes it: not a new project, not a link, not an edit.
+// writer takes it: not a new project, not an edit.
 func TestNoWriterTakesAPathWithAControlCharacter(t *testing.T) {
 	const dir = "/srv/line\nbreak"
 	const want = `path "/srv/line\nbreak" contains a control character`
 	root := t.TempDir()
 	_, created := config.Create(root, "demo", dir, "")
-	_, linked := config.CreateLink(root, "far", "box", revier.Project{Name: "far", Path: dir})
 	p, err := config.Create(root, "good", "/srv/good", "")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	_, edited := config.SetProjectValue(p.File, "path", dir, config.Inherited{})
-	for name, err := range map[string]error{"Create": created, "CreateLink": linked, "SetProjectValue": edited} {
+	for name, err := range map[string]error{"Create": created, "SetProjectValue": edited} {
 		if err == nil || !strings.HasSuffix(err.Error(), want) {
 			t.Errorf("%s = %v, want %s", name, err, want)
 		}

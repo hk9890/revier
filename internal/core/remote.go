@@ -48,12 +48,6 @@ func (c *Core) remote(host string) (revier.Remote, error) {
 	return r, nil
 }
 
-// ProjectsOn lists every project the revier on a host has, as it sees them:
-// what the machines screen offers to link.
-func (c *Core) ProjectsOn(ctx context.Context, host string) ([]revier.ProjectView, error) {
-	return c.survey(ctx, host, nil)
-}
-
 // VersionOn is the version of the revier on a host: whether a machine on the
 // machines screen answers and runs one. It is no survey,
 // so it is no round of the host's.
@@ -65,13 +59,11 @@ func (c *Core) VersionOn(ctx context.Context, host string) (string, error) {
 	return r.Version(ctx)
 }
 
-// ThisMachine reports a link's host that names the machine revier runs on.
-// machine is this machine's hostname; names are what the link calls the
-// host, its own name and the HostName ssh connects to for it. A name is the
-// machine by its first label, so dt and dt.local are one machine. A loopback
-// name is not: ssh reaches a VM or a tunnel through one, by its port. A link
-// to this machine asks itself over ssh for what it lists already, so revier
-// knows no such link.
+// ThisMachine reports a host that is the machine revier runs on. machine is
+// this machine's hostname; names are what the host is called, its own name and
+// the HostName ssh connects to for it. A name is the machine by its first
+// label, so dt and dt.local are one machine. A loopback name is not: ssh
+// reaches a VM or a tunnel through one, by its port.
 func ThisMachine(machine string, names ...string) bool {
 	short := func(name string) string {
 		label, _, _ := strings.Cut(strings.ToLower(strings.TrimSuffix(name, ".")), ".")
@@ -83,29 +75,6 @@ func ThisMachine(machine string, names ...string) bool {
 		}
 	}
 	return false
-}
-
-// LinkedAs is the name of the link here to project on host: the first by
-// name where several link to it, and "" when nothing here does.
-func LinkedAs(projects []Project, host string, project revier.ProjectName) revier.ProjectName {
-	return linkNames(projects)[revier.Link{Host: host, Project: project}]
-}
-
-// linkNames is the name of the link here to each project of a host. The
-// first by name stands for a project that several link to, whatever the order
-// of the projects: the files are listed with their extension, which puts
-// `far-2` before `far`.
-func linkNames(projects []Project) map[revier.Link]revier.ProjectName {
-	names := map[revier.Link]revier.ProjectName{}
-	for _, p := range projects {
-		if p.Remote == nil {
-			continue
-		}
-		if first, ok := names[*p.Remote]; !ok || p.Name < first {
-			names[*p.Remote] = p.Name
-		}
-	}
-	return names
 }
 
 // HostWait is how long a save waits for the linked hosts to say what the
@@ -122,9 +91,7 @@ var HostWait = 10 * time.Second
 // close asks a link's host for its plan, again to read the agents before the
 // close, and again for the conversations its save records, and a host that
 // is gone cost each of them the whole wait. Any survey the host answers ends
-// it, the machines screen's included. It is longer than the longest gap
-// between two rounds of a surface (PollRemotes), so a surface that keeps
-// asking a host keeps it current. A variable so a test can shorten it.
+// it. A variable so a test can shorten it.
 var HostDownFor = 2 * time.Minute
 
 // hostDown is why a host gave no answer, and when.
@@ -180,48 +147,6 @@ type RemoteAnswers struct {
 	by map[revier.ProjectName]remoteAnswer
 }
 
-// Has reports an answer for the project: a local one has none, and a link
-// has none until its host was asked about it as the file names it now.
-func (a RemoteAnswers) Has(p revier.Project) bool {
-	_, ok := a.of(p)
-	return ok
-}
-
-// With returns the answers with what the hosts named said replaced by got:
-// one host answers by itself, and what the others said last stands.
-func (a RemoteAnswers) With(hosts []string, got RemoteAnswers) RemoteAnswers {
-	by := make(map[revier.ProjectName]remoteAnswer, len(a.by)+len(got.by))
-	for name, answer := range a.by {
-		if !slices.Contains(hosts, answer.link.Host) {
-			by[name] = answer
-		}
-	}
-	maps.Copy(by, got.by)
-	return RemoteAnswers{by: by}
-}
-
-// Failed reports answers in which the host gave no answer at all. A host
-// that answered and did not list a project is reachable, and has not failed.
-func (a RemoteAnswers) Failed() bool {
-	for _, answer := range a.by {
-		if !answer.unreached {
-			return false
-		}
-	}
-	return len(a.by) > 0
-}
-
-// Renamed returns the answers with the one for the link called from under to:
-// the file moved, and what its host said of the project stands.
-func (a RemoteAnswers) Renamed(from, to revier.ProjectName) RemoteAnswers {
-	by := maps.Clone(a.by)
-	if answer, ok := by[from]; ok {
-		delete(by, from)
-		by[to] = answer
-	}
-	return RemoteAnswers{by: by}
-}
-
 // hosts are the hosts that were asked, sorted, for the log line of the
 // survey that asked them.
 func (a RemoteAnswers) hosts() []string {
@@ -264,18 +189,6 @@ func (a RemoteAnswers) of(p revier.Project) (remoteAnswer, bool) {
 // project, and nothing for a local one. A host that gave no answer less
 // than HostDownFor ago is not asked again: its failure stands.
 func (c *Core) AskRemotes(ctx context.Context, projects []Project) RemoteAnswers {
-	return c.askRemotes(ctx, projects, false)
-}
-
-// PollRemotes is AskRemotes that asks every host, also one that gave no
-// answer a moment ago: the rounds a surface runs at its own pace, which are
-// how it learns that a host is back, and which keep what the others are
-// told current.
-func (c *Core) PollRemotes(ctx context.Context, projects []Project) RemoteAnswers {
-	return c.askRemotes(ctx, projects, true)
-}
-
-func (c *Core) askRemotes(ctx context.Context, projects []Project, fresh bool) RemoteAnswers {
 	byHost := map[string][]Project{}
 	for _, p := range projects {
 		if p.Remote != nil {
@@ -289,7 +202,7 @@ func (c *Core) askRemotes(ctx context.Context, projects []Project, fresh bool) R
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			answers := c.askRemote(ctx, host, links, fresh)
+			answers := c.askRemote(ctx, host, links)
 			mu.Lock()
 			maps.Copy(out, answers)
 			mu.Unlock()
@@ -312,19 +225,16 @@ func (c *Core) askRemotes(ctx context.Context, projects []Project, fresh bool) R
 // "remote survey: recovered". A host not asked, as its failure stands
 // (HostDownFor), adds one failure to the run with the err its WARN carried
 // already, so it writes no line of its own.
-func (c *Core) askRemote(ctx context.Context, host string, links []Project, fresh bool) map[revier.ProjectName]remoteAnswer {
+func (c *Core) askRemote(ctx context.Context, host string, links []Project) map[revier.ProjectName]remoteAnswer {
 	out := make(map[revier.ProjectName]remoteAnswer, len(links))
 	names := make([]revier.ProjectName, len(links))
 	for i, p := range links {
 		names[i] = p.Remote.Project
 	}
 	start := time.Now()
-	// A host that gave no answer a moment ago is not asked again, unless
-	// fresh: its failure stands for HostDownFor.
-	var err error
-	if !fresh {
-		err = c.downErr(host)
-	}
+	// A host that gave no answer a moment ago is not asked again: its failure
+	// stands for HostDownFor.
+	err := c.downErr(host)
 	var views []revier.ProjectView
 	if err == nil {
 		views, err = c.survey(ctx, host, names)
@@ -436,7 +346,7 @@ func dropDoubles(v *revier.ProjectView, at int) {
 	for i, a := range v.Agents[:at] {
 		held[panelKey(a.Ref, a.Panel)] = i
 	}
-	// A copy: the agents read here are the listing's, which Lay leaves as
+	// A copy: the agents read here are the listing's, which lay leaves as
 	// they were.
 	kept := slices.Clone(v.Agents[:at])
 	for _, a := range v.Agents[at:] {
@@ -448,56 +358,4 @@ func dropDoubles(v *revier.ProjectView, at int) {
 		}
 	}
 	v.Agents = kept
-}
-
-// RemoteEvents asks the revier on every host the projects name for what it
-// recorded in the last days, every host at once, and marks each event with
-// its host and with the project here that links to its project there.
-// A host that fails costs its own events and is returned
-// by name with why; the others answer.
-func (c *Core) RemoteEvents(ctx context.Context, projects []Project, days int) ([]revier.Event, map[string]error) {
-	hosts := map[string]bool{}
-	for _, p := range projects {
-		if p.Remote != nil {
-			hosts[p.Remote.Host] = true
-		}
-	}
-	links := linkNames(projects)
-	var out []revier.Event
-	failed := map[string]error{}
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	for host := range hosts {
-		wg.Go(func() {
-			recorded, err := c.eventsOn(ctx, host, days)
-			mu.Lock()
-			defer mu.Unlock()
-			if err != nil {
-				failed[host] = err
-				return
-			}
-			for _, e := range recorded {
-				e.Host = host
-				e.Link = links[revier.Link{Host: host, Project: e.Project}]
-				out = append(out, e)
-			}
-		})
-	}
-	wg.Wait()
-	return out, failed
-}
-
-func (c *Core) eventsOn(ctx context.Context, host string, days int) ([]revier.Event, error) {
-	start := time.Now()
-	r, err := c.remote(host)
-	if err != nil {
-		return nil, err
-	}
-	recorded, err := r.Events(ctx, days)
-	// One line per linked host that RemoteEvents asks, which only
-	// `revier events` does: at Info with host, days, events and duration_ms, or
-	// at Error with err as well. A host that no remote is wired for fails at
-	// c.remote and writes no line.
-	logging.Op("remote events", start, err, "host", host, "days", days, "events", len(recorded))
-	return recorded, err
 }

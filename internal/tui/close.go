@@ -82,16 +82,10 @@ func (m Model) askClose() (tea.Model, tea.Cmd) {
 }
 
 // agentClose is the close of an agent row's agent. asks is alt+q's, which
-// always asks. The confirm offers to pause the agent first only where it runs
-// on this machine.
+// always asks. The confirm offers to pause the agent first.
 func agentClose(it agentItem, asks bool) closePlannedMsg {
-	a := it.agent
-	asked := closePlannedMsg{project: it.project.Name, row: core.CloseRow{Agent: a.Ref, Panel: a.Panel}, label: agentLabel(it), agent: asks}
-	if it.project.Remote == nil {
-		scope := agentPause(it)
-		asked.pauses = &scope
-	}
-	return asked
+	a, scope := it.agent, agentPause(it)
+	return closePlannedMsg{project: it.project.Name, row: core.CloseRow{Agent: a.Ref, Panel: a.Panel}, label: agentLabel(it), agent: asks, pauses: &scope}
 }
 
 // agentLabel names an agent in the question a close asks: its harness, and
@@ -335,8 +329,8 @@ func firstOpen(closed core.Closed) string {
 // closeTitle is the question the confirm step asks for a close del, alt+del
 // or alt+q on an agent row asked for. del and alt+q on one agent ask the
 // same.
-func (s *shutdown) closeTitle(projects []core.Project) string {
-	return s.verb(projects) + " " + s.title() + "?"
+func (s *shutdown) closeTitle() string {
+	return s.verb() + " " + s.title() + "?"
 }
 
 // title names what a close del or alt+del asked for closes.
@@ -358,12 +352,9 @@ func (s *shutdown) titleIn(width int) string {
 }
 
 // verb is what the confirm step's first row does for a close.
-func (s *shutdown) verb(projects []core.Project) string {
-	switch {
-	case !s.drop:
-		return "Close"
-	case s.pick.Target != "":
+func (s *shutdown) verb() string {
+	if s.drop {
 		return "Close and delete"
 	}
-	return "Close and " + deleteVerb(projects, s.project)
+	return "Close"
 }

@@ -163,7 +163,7 @@ func (m Model) runtimeSwitched(msg runtimeMsg) (tea.Model, tea.Cmd) {
 func (m *Model) applyTheme(th theme.Theme) {
 	th = th.In(m.profile)
 	m.theme = &th
-	m.link.restyle(th)
+	m.machines.restyle(th)
 	m.help = newHelp(th)
 	m.detail.Style = newDetail(th).Style
 	for _, in := range []*textinput.Model{&m.input, &m.ainput, &m.agents.query, &m.create.path, &m.sessions.name, &m.config.chord, &m.config.text, &m.proj.edit, &m.fscreen.search, &m.fscreen.text} {

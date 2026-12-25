@@ -106,9 +106,8 @@ revier tag --match dynatrace type=work   # every project the word finds
 `revier tag` writes the `[tags]` table of the project file and keeps the rest
 of the file as it is. The project screen (alt+e) edits the tags too: Enter on
 a tag changes its value, alt+d removes it, and the last row adds one typed as
-`key=value`. `--match` finds a project by its name, directory, repository or
-name on a link's host, not by its agents. You can also write the table by
-hand:
+`key=value`. `--match` finds a project by its name, directory or
+repository, not by its agents. You can also write the table by hand:
 
 ```toml
 # ~/.config/revier/projects/shop.toml
@@ -286,8 +285,6 @@ A working agent whose input holds text you typed and did not send gets no
 message either: its row shows the error, and it works on. Send or delete the
 text, then pause it again.
 
-The agents of a project on another machine are left alone, and get no row.
-
 In the TUI, alt+p pauses what the cursor is on: the agent of an agent row,
 the project of a project row, every agent on the sessions screen. A confirm
 shows what the pause asks of each agent, and types nothing before Enter. Ctrl+C
@@ -345,10 +342,8 @@ ends too.
   is named `still open` too.
 - A shutdown of one project leaves open what another project also holds,
   such as a shared workspace.
-- When revier cannot read a step's agents, for example because a host did
-  not answer, that step stays open and is named. The rest closes. When the
-  plan already names a link whose host does not answer, `--force` closes it,
-  and so does the confirm in the TUI.
+- When revier cannot read a step's agents, for example because the terminal
+  did not answer, that step stays open and is named. The rest closes.
 
 ## See what revier did
 

@@ -32,7 +32,6 @@ func TestAThemeChangeRepaintsTheFieldOfEveryScreen(t *testing.T) {
 		"project query": m.input, "agent query": m.ainput, "agent list query": m.agents.query,
 		"new-project path": m.create.path, "session name": m.sessions.name,
 		"trigger key": m.config.chord, "project field": m.proj.edit,
-		"link query": m.link.query, "link name": m.link.name,
 	} {
 		if in.Styles().Focused.Prompt.GetForeground() != th.Accent.GetForeground() {
 			t.Errorf("the %s is still in the old theme's colours", name)

@@ -151,8 +151,7 @@ type agentRow struct {
 	Dir      string             `json:"dir"`
 }
 
-// agentRows is every agent of views, project by project. A link's agent is
-// addressed by the link's name here, not by its label.
+// agentRows is every agent of views, project by project.
 func agentRows(views []revier.ProjectView) []agentRow {
 	rows := []agentRow{}
 	for _, v := range views {

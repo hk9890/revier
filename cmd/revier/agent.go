@@ -79,16 +79,11 @@ With --panel in a window that is no project's open workspace, it opens what
 the window's directory, or nothing. An agent that cannot be focused is ended
 with its tab, and the command fails. With --panel, a window that cannot be
 raised is no failure: the agent is there, and the log says why.
-For a project on another machine the tab's agent runs there, and --dir, a path
-on this machine, is dropped.
 With --resume it opens no tab and fails when the agent cannot be started on
 that conversation: it is gone, the directory --dir names is gone, or an agent
 already holds it. Without --dir the conversation goes on in the project's
-checkout, wherever it was held before. For a project on another machine the
-tab opens all the same: the agent starts with no conversation when the host
-cannot resume it, nothing checks whether it already runs there, and --dir is
-refused. With --panel in a window that is no project's open workspace, nothing
-is resumed, and a warning says so.
+checkout, wherever it was held before. With --panel in a window that is no
+project's open workspace, nothing is resumed, and a warning says so.
 
 focus makes the agent's tab current and raises the window that holds it.
 
@@ -129,7 +124,7 @@ which starts no turn.
 
 read prints the last thing the agent said, where its harness keeps a
 conversation revier can read: Claude Code's does. --screen prints the text
-of the agent's panel, which every harness has, and the agent of a link too.
+of the agent's panel, which every harness has.
 
 send-keys types the keys in order, whatever the agent is doing: it is how a
 dialog is answered and a turn interrupted. Read the screen first; a key

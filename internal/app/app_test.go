@@ -93,29 +93,8 @@ func TestCreateProjectRefusesWhatCanCreateRefuses(t *testing.T) {
 	}
 }
 
-func TestLinkProjectTakesTheProjectsNameWhenNoneIsGiven(t *testing.T) {
-	root := t.TempDir()
-	on := revier.Project{Name: "far", Path: "/srv/far"}
-
-	p, err := app.LinkProject(root, &hosttest.FakeLedger{}, "", "buildbox", on)
-	if err != nil {
-		t.Fatalf("LinkProject: %v", err)
-	}
-	if p.Name != "far" || p.Remote == nil || p.Remote.Host != "buildbox" {
-		t.Errorf("link = %+v, want far on buildbox", p.Project)
-	}
-	if _, err := app.LinkProject(root, &hosttest.FakeLedger{}, "far", "buildbox", on); err == nil || !strings.Contains(err.Error(), "already exists") {
-		t.Errorf("err = %v, want the taken name refused", err)
-	}
-	named, err := app.LinkProject(root, &hosttest.FakeLedger{}, "build", "buildbox", on)
-	if err != nil || named.Name != "build" {
-		t.Errorf("LinkProject = %q, %v; want a second link under the name given", named.Name, err)
-	}
-}
-
-// The state record has each create, link, rename and delete, a refused one
-// with why.
-func TestCreateLinkRenameDeleteAreRecorded(t *testing.T) {
+// The state record has each create, rename and delete, a refused one with why.
+func TestCreateRenameDeleteAreRecorded(t *testing.T) {
 	testenv.NoTools(t)
 	root := t.TempDir()
 	l := &hosttest.FakeLedger{}
@@ -126,9 +105,6 @@ func TestCreateLinkRenameDeleteAreRecorded(t *testing.T) {
 	}
 	if _, err := app.CreateProject(t.Context(), root, l, []core.Project{p}, "other", dir, "", io.Discard); err == nil {
 		t.Fatal("a second project for one directory was not refused")
-	}
-	if _, err := app.LinkProject(root, l, "far", "buildbox", revier.Project{Name: "far", Path: "/srv/far"}); err != nil {
-		t.Fatal(err)
 	}
 	renamed, err := renameIdle(l, root, t.TempDir(), "demo", "dm")
 	if err != nil {
@@ -152,7 +128,7 @@ func TestCreateLinkRenameDeleteAreRecorded(t *testing.T) {
 	for _, n := range l.Notes {
 		got = append(got, strings.TrimSpace(fmt.Sprintf("%s %s %s %s", n.Kind, n.Project, n.From, n.Machine)))
 	}
-	want := []string{"project created demo", "project created other", "project linked far  buildbox", "project renamed dm demo", "project deleted dm"}
+	want := []string{"project created demo", "project created other", "project renamed dm demo", "project deleted dm"}
 	if !slices.Equal(got, want) {
 		t.Errorf("lines = %q, want %q", got, want)
 	}

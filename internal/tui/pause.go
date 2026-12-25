@@ -323,7 +323,7 @@ func (p *pauseScreen) none(sf surface) string {
 	case !sf.settled.Surveyed:
 		return "surveying"
 	case s.OneAgent():
-		return "the last survey of this machine found no such agent: an agent of a linked machine is paused where it runs, or by hand"
+		return "the last survey of this machine found no such agent"
 	case s.Project != "":
 		return "no agent of " + string(s.Project) + " runs on this machine"
 	}
@@ -401,10 +401,7 @@ func (p *pauseScreen) help(sf surface) []key.Binding {
 // the button opens says why. Before the first survey nothing is known, and
 // the button stays lit.
 func (m Model) agentPauseAsksNothing(it agentItem) bool {
-	switch {
-	case it.project.Remote != nil:
-		return true
-	case !m.surveyed:
+	if !m.surveyed {
 		return false
 	}
 	rows := m.core.PausePlan(m.local, agentPause(it))

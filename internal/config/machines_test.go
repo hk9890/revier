@@ -53,6 +53,22 @@ func TestThisMachineIsNotListed(t *testing.T) {
 	}
 }
 
+// A host is this machine by its hostname, with a login in front of it or not,
+// and by the HostName ssh connects to for it.
+func TestThisMachineIsKnownByItsAliasAndItsLogin(t *testing.T) {
+	machine, err := os.Hostname()
+	if err != nil {
+		t.Skip("no hostname:", err)
+	}
+	t.Setenv("REVIER_SSH_CONFIG", write(t, t.TempDir(), "config", "Host alias\n  HostName "+machine+".local\n"))
+	here := config.ThisMachine()
+	for host, want := range map[string]bool{machine: true, "alias": true, "me@" + machine: true, "buildbox": false} {
+		if got := here.Is(host); got != want {
+			t.Errorf("Is(%q) = %v, want %v", host, got, want)
+		}
+	}
+}
+
 // A table with no host, a host ssh reads as a flag, and a host listed twice
 // are each a problem of their own, and only they are left off the list.
 func TestABadMachineIsAProblemOfItsOwn(t *testing.T) {

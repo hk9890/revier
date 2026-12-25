@@ -14,15 +14,13 @@ import (
 
 // A named agent is an [[agent]] table: a name, the command an agent panel
 // that names it runs, and in config.toml the terminal key that opens it.
-// config.toml's tables reach every local project, merged by name with the
+// config.toml's tables reach every project, merged by name with the
 // project file's own key by key, as a shared target is (shared.go); a name
 // the file writes that config.toml does not is the project's alone. A
-// project cannot remove an agent it inherits. A link inherits none: its
-// agents are its host's.
+// project cannot remove an agent it inherits.
 
 // Inherited is what config.toml gives every project file, without the
-// tables its rules refuse: the shared targets, which reach a link through
-// their remote part, and the named agents, which reach no link.
+// tables its rules refuse: the shared targets and the named agents.
 type Inherited struct {
 	Targets []map[string]any
 	Agents  []map[string]any
@@ -103,21 +101,14 @@ func validateAgents(tables []map[string]any, inProject bool) (refused, keyErrs [
 // agentsOf is the named agents of a project file, as written: config.toml's
 // usable tables merged with the file's own, in that order, without the ones a
 // rule refuses, whose reasons are the third answer. declared is every name
-// the merged tables write, refused ones included. A link has none of its own
-// and inherits none, and each table its file writes is refused.
-func agentsOf(data []byte, inherited []map[string]any, isLink bool) (agents []agentTable, declared map[string]bool, errs []error) {
+// the merged tables write, refused ones included.
+func agentsOf(data []byte, inherited []map[string]any) (agents []agentTable, declared map[string]bool, errs []error) {
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err != nil {
 		// decodeProject reported it, and the project is refused for it.
 		return nil, nil, nil
 	}
 	own := tablesOf(raw["agent"])
-	if isLink {
-		for i, t := range own {
-			errs = append(errs, fmt.Errorf("agent %s: a link runs the agents of its host; declare it in the host's config.toml", agentLabel(t, i)))
-		}
-		return nil, nil, errs
-	}
 	refused, errs := validateAgents(own, true)
 	declared = map[string]bool{}
 	var sound []map[string]any
@@ -147,15 +138,6 @@ func agentsOf(data []byte, inherited []map[string]any, isLink bool) (agents []ag
 	return agents, declared, errs
 }
 
-// agentLabel is how a refusal names the i-th table: by its name, or by its
-// place when it has none.
-func agentLabel(t map[string]any, i int) string {
-	if name, _ := t["name"].(string); name != "" {
-		return fmt.Sprintf("%q", name)
-	}
-	return fmt.Sprintf("%d", i+1)
-}
-
 // renderAgents is agents with each command rendered against p, as a panel's
 // is, and why each that does not render is left out.
 func renderAgents(p revier.Project, agents []agentTable) ([]core.NamedAgent, []error) {
@@ -177,11 +159,8 @@ func renderAgents(p revier.Project, agents []agentTable) ([]core.NamedAgent, []e
 // renders it as it renders a panel's own. A panel with no title takes the
 // agent's name. The answer refuses, by target, a panel whose name is no agent
 // of the project, names a refused one, also writes a command, or is no agent
-// panel. A link resolves no name: its host does.
+// panel.
 func nameAgents(p *revier.Project, agents []agentTable, declared map[string]bool) map[revier.TargetName]error {
-	if p.Remote != nil {
-		return nil
-	}
 	out := map[revier.TargetName]error{}
 	for _, t := range p.Targets {
 		if t.Runtime == nil {

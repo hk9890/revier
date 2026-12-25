@@ -33,46 +33,6 @@ func TestRenameMovesTheFileAndKeepsItsText(t *testing.T) {
 	}
 }
 
-// A link that leaves its name on the host to default to its own would reach
-// another project there once renamed; the old name is written to keep it.
-func TestRenameKeepsTheProjectALinkReaches(t *testing.T) {
-	root := renameRoot(t, "far", link)
-	p, err := config.Rename(root, "far", "near", config.Inherited{})
-	if err != nil {
-		t.Fatalf("Rename: %v", err)
-	}
-	if p.Name != "near" || p.Remote.Host != "buildbox" || p.Remote.Project != "far" {
-		t.Errorf("link %q on %q reaches %q, want near on buildbox reaching far", p.Name, p.Remote.Host, p.Remote.Project)
-	}
-}
-
-// The name written for a link whose file declares the remote as dotted keys
-// would be a second [remote] table, which TOML refuses.
-func TestRenameRefusesALinkWhoseRemoteIsDottedKeys(t *testing.T) {
-	root := projectsRoot(t, "", map[string]string{"far.toml": "remote.host = \"box\"\n"})
-	if _, err := config.Rename(root, "far", "near", config.Inherited{}); err == nil {
-		t.Error("want an error")
-	}
-	if _, err := os.Stat(config.ProjectFile(root, "near")); !os.IsNotExist(err) {
-		t.Errorf("the new file: err = %v, want none written", err)
-	}
-	if got, want := read(t, config.ProjectFile(root, "far")), "remote.host = \"box\"\n"; got != want {
-		t.Errorf("file = %q, want %q", got, want)
-	}
-}
-
-func TestRenameLeavesALinkThatNamesTheHostsProject(t *testing.T) {
-	body := strings.Replace(link, `host = "buildbox"`, "host = \"buildbox\"\nproject = \"other\"", 1)
-	root := renameRoot(t, "far", body)
-	p, err := config.Rename(root, "far", "near", config.Inherited{})
-	if err != nil {
-		t.Fatalf("Rename: %v", err)
-	}
-	if got, _ := os.ReadFile(p.File); string(got) != body {
-		t.Errorf("file = %q, want it unchanged", got)
-	}
-}
-
 // `revier new` writes the name into a match pattern where a regexp would
 // read it, such as the dot in "example.com", under a name that renders
 // {{.Name}}. The pattern would look for the old name after the rename while
@@ -124,28 +84,6 @@ func TestRenameReadsOnlyWhatMatchReads(t *testing.T) {
 	root := renameRoot(t, "claude", valid)
 	if _, err := config.Rename(root, "claude", "cl", config.Inherited{}); err != nil {
 		t.Errorf("Rename: %v, want a project named after its program renamed", err)
-	}
-
-	pane := link + `
-[[target]]
-name = "home"
-home = true
-  [target.remote.runtime]
-  name = "session:far"
-  match = { title = "^session:far$" }
-
-[[target]]
-name = "agent"
-  [target.remote.runtime]
-  inside = "home"
-    [[target.remote.runtime.panels]]
-    kind = "agent"
-    command = ["sh", "-c", "exec ssh buildbox revier agent exec -p 'far'", "sh"]
-`
-	root = renameRoot(t, "far", pane)
-	p, err := config.Rename(root, "far", "near", config.Inherited{})
-	if err != nil || p.Remote.Project != "far" {
-		t.Errorf("Rename = %+v, %v; want the link's written-out home kept, reaching far", p.Project, err)
 	}
 }
 

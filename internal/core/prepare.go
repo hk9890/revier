@@ -14,7 +14,7 @@ import (
 //
 // The embedded Project is the rendered one: its realizations are what a host
 // receives, and what --json prints. The zero value is unusable; construct one
-// with PrepareProject.
+// with PrepareProject or PrepareElsewhere.
 type Project struct {
 	revier.Project
 
@@ -45,12 +45,6 @@ type Project struct {
 	// TagRefused is why each tag of the file's [tags] that a selector could
 	// not name is left out of Tags.
 	TagRefused []error
-
-	// LocalOnly is, for a link, each shared target of config.toml the link
-	// does not get because it has no [target.remote] part, by name, and true
-	// for a command target: a link runs no command target. A press on such
-	// a name says why the link has no target of that name.
-	LocalOnly map[revier.TargetName]bool
 
 	compiled []compiledTarget // parallel to Project.Targets
 }
@@ -114,18 +108,19 @@ func (p Project) RenderErr(i int) error { return p.compiled[i].renderErr }
 // lookup and not only out of the ones that resolve.
 func (p *Project) Refuse(i int, err error) { p.compiled[i].refuse(err) }
 
-// noTarget is the refusal of a name the project has no target of. A link
-// that lacks a shared target says why: else the target is in config.toml,
-// and a bare "no such target" points at the wrong file.
-func (p Project) noTarget(name revier.TargetName) error {
-	command, local := p.LocalOnly[name]
-	switch {
-	case local && command:
-		return fmt.Errorf("%w: %s; %s is a link, and a link runs no command target", ErrNoTarget, name, p.Name)
-	case local:
-		return fmt.Errorf("%w: %s; %s is a link, and the shared target %s has no [target.remote] part", ErrNoTarget, name, p.Name, name)
+// lookup is the position of the named target, for an operation that needs it.
+// A project its file refused as a whole answers with that reason: it can hold
+// no target at all, and a missing name would then be the wrong thing to fix
+// (decisions/0085).
+func (p Project) lookup(name revier.TargetName) (int, error) {
+	if p.Invalid != nil {
+		return 0, p.Invalid
 	}
-	return fmt.Errorf("%w: %s", ErrNoTarget, name)
+	i, ok := p.index(name)
+	if !ok {
+		return 0, fmt.Errorf("%w: %s", ErrNoTarget, name)
+	}
+	return i, nil
 }
 
 // index returns the position of the named target.
@@ -148,7 +143,8 @@ func Prepare(projects []revier.Project) []Project {
 	return out
 }
 
-// PrepareProject renders one project's templates and compiles its matches.
+// PrepareProject renders one project's templates and compiles its matches. A
+// realization that names no Dir starts in the project's path.
 //
 // A template referring to a missing key, a pattern that does not parse, and a
 // match that constrains nothing are all failures of one target. Each is
@@ -156,8 +152,15 @@ func Prepare(projects []revier.Project) []Project {
 // the reason; the project's other targets are prepared and work. Refusing the
 // whole project costs the user every target that was written correctly
 // (decisions/0085).
-func PrepareProject(p revier.Project) Project {
-	rendered, errs := Render(p)
+func PrepareProject(p revier.Project) Project { return prepare(p, p.Path) }
+
+// PrepareElsewhere is PrepareProject for a project whose path is a directory of
+// another machine: the path is template data alone, and a realization that
+// names no Dir gets none.
+func PrepareElsewhere(p revier.Project) Project { return prepare(p, "") }
+
+func prepare(p revier.Project, dir string) Project {
+	rendered, errs := Render(p, dir)
 	compiled := make([]compiledTarget, len(rendered.Targets))
 	for i, t := range rendered.Targets {
 		if errs[i] != nil {

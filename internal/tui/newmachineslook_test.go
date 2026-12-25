@@ -12,7 +12,6 @@ import (
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
-	"github.com/hk9890/revier/pkg/revier"
 )
 
 // The rendered cells of the new-project and machines screens: what stays
@@ -182,22 +181,6 @@ func TestALongSshHostIsCutBeforeTheBorder(t *testing.T) {
 	t.Errorf("rows = %q, want the long host listed", rows(m))
 }
 
-// The remove question stands in the footer and leaves the line over the
-// rule empty, and a narrow footer keeps the y that takes the machine off.
-func TestTheRemoveQuestionAsksInTheFooter(t *testing.T) {
-	m, _, _ := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha")
-	m = resize(m, 120, 20)
-	m = step(m, "alt+r")
-	m = step(m, "alt+d")
-	if s := strings.Join(lines(m)[:chromeLines], "\n"); strings.Contains(s, "off the list") {
-		t.Errorf("chrome =\n%s\nwant the question in the footer alone", s)
-	}
-	m = resize(m, 40, 10)
-	if f := footer(m); !strings.Contains(f, "y take it off") {
-		t.Errorf("footer = %q, want the y kept on a narrow line", f)
-	}
-}
-
 // With no host in the ssh configuration "new" says so in the list's place,
 // whole, and the footer keeps its keys.
 func TestNewWithNoSshHostSaysWhyInTheList(t *testing.T) {
@@ -209,46 +192,6 @@ func TestNewWithNoSshHostSaysWhyInTheList(t *testing.T) {
 	}
 	if f := footer(m); !strings.Contains(f, "alt+n new") || strings.Contains(f, "no hosts") {
 		t.Errorf("footer = %q, want the keys kept", f)
-	}
-}
-
-// The machines screen's footer offers Enter only where it acts: not on a
-// project already linked, not on a query that left none, not on a name that
-// is taken.
-func TestTheRemoteFooterOffersNoRefusedEnter(t *testing.T) {
-	m, _, _ := linkWorld(t, remoteOnDisk(t, "alpha"), "alpha", "beta")
-	m = step(m, "alt+r")
-	m = step(m, "alt+k")
-	if f := footer(m); strings.Contains(f, "name the link") {
-		t.Errorf("footer = %q on a linked project, want no enter", f)
-	}
-	m = step(m, "down")
-	if f := footer(m); !strings.Contains(f, "name the link") {
-		t.Errorf("footer = %q on a free project, want enter", f)
-	}
-	m = typeInto(m, "zzz")
-	if f := footer(m); strings.Contains(f, "name the link") {
-		t.Errorf("footer = %q with no project left, want no enter", f)
-	}
-	m = step(m, "esc")
-	m = step(m, "down")
-	m = step(m, "enter")
-	m = typeInto(m, "alpha")
-	if f := footer(m); strings.Contains(f, "enter") {
-		t.Errorf("footer = %q on a taken name, want no enter", f)
-	}
-}
-
-// A host's project in the pane is written against the host's home, as its
-// row is.
-func TestTheHostsProjectPaneWritesItsHomeAsTilde(t *testing.T) {
-	m, remote, _ := linkWorld(t, nil)
-	remote.Views = []revier.ProjectView{{Project: revier.Project{Name: "delta", Path: "/home/someone/dev/delta"}, PathExists: true}}
-	m = resize(m, 120, 20)
-	m = step(m, "alt+r")
-	m = step(m, "alt+k")
-	if p := pane(m); !strings.Contains(p, "~/dev/delta") || strings.Contains(p, "/home/someone") {
-		t.Errorf("pane = %q, want the path under ~", p)
 	}
 }
 
@@ -284,28 +227,6 @@ func TestTheNewScreensPathsBreakAfterASlash(t *testing.T) {
 	}
 }
 
-// The file a link's name writes breaks after a slash on a narrow screen,
-// and the title that names the link marks its cut.
-func TestTheLinkNameStepKeepsItsPathAndMarksItsTitle(t *testing.T) {
-	m, _, _ := linkWorld(t, nil, "a-project-with-a-rather-long-name")
-	m = step(m, "alt+r")
-	m = step(m, "alt+k")
-	m = step(m, "enter")
-	// A file name wider than the line is cut where the line ends, wherever
-	// that is: the name typed fits it.
-	m = typeInto(clearField(m), "my-link-name")
-	for width := 40; width <= 80; width++ {
-		m = resize(m, width, 20)
-		if line := brokenAtAHyphen(m); line != "" {
-			t.Fatalf("at %d columns line %q breaks at a hyphen:\n%s", width, line, screen(m))
-		}
-	}
-	m = resize(m, 40, 20)
-	if bar := strings.TrimSpace(barLine(m)); !strings.HasPrefix(bar, "Name the link") || !strings.HasSuffix(bar, "…") {
-		t.Errorf("title = %q, want it cut with …", bar)
-	}
-}
-
 // A field typed wider than a narrower screen scrolls under its cursor at the
 // resize, as the forms' fields do, and not at the next key.
 func TestAResizeKeepsTheCursorOfAFieldInView(t *testing.T) {
@@ -315,17 +236,6 @@ func TestAResizeKeepsTheCursorOfAFieldInView(t *testing.T) {
 	m = resize(m, 40, 20)
 	if q := query(m); !strings.Contains(q, "-end") || lipgloss.Width(q) > 40 {
 		t.Errorf("path field = %q after the resize, want its end in view", q)
-	}
-
-	m, _, _ = linkWorld(t, nil, "alpha")
-	m = resize(m, 120, 20)
-	m = step(m, "alt+r")
-	m = step(m, "alt+k")
-	m = step(m, "enter")
-	m = typeInto(m, long)
-	m = resize(m, 40, 20)
-	if q := query(m); !strings.Contains(q, "-end") || lipgloss.Width(q) > 40 {
-		t.Errorf("link name field = %q after the resize, want its end in view", q)
 	}
 }
 

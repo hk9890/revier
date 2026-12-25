@@ -5,24 +5,47 @@ uses the revier of the workstation: its projects, its agents, its sessions.
 Only the windows are on your laptop. To close one, to lose the network or to
 shut the laptop ends no agent.
 
-To put single projects of another machine into your own list, use
-[links](links.md).
-
 ## What you need
 
 - On both machines: revier, of a version that speaks to the other one.
 - On the other machine: [hc](integrations/hc.md) as the runtime, and
   `loginctl enable-linger`, so that its programs go on when you log out.
 - On this machine: kitty.
-- An ssh key: `ssh <machine>` must work without a question.
+- An ssh key: `ssh <machine>` must work without a question. revier cannot type
+  a password.
+- On the other machine: revier on the `PATH` of your **login** shell. revier
+  runs each command through `$SHELL -l`, so a `PATH` that only your
+  interactive shell sets is not enough.
 
-revier checks all of it first, and names what is missing.
+revier checks all of it first, and names what is missing. When it does not
+connect, see [Another machine does not
+answer](troubleshooting.md#another-machine-does-not-answer).
+
+## Add the machine
+
+The machine list shows the machines you added, not every host in
+`~/.ssh/config`. To add one, press **alt+r**, then **alt+n** (`new` on the
+screen's bar). Pick a host of your `~/.ssh/config`, and press Enter. revier
+writes it to `config.toml` at once ([Machines](configuration.md#machines)).
+
+Each row says what the machine answered when the screen opened:
+
+| Row | Means |
+|---|---|
+| `checking…` | No answer yet. The other rows do not wait for it. |
+| `revier 0.21.0` | The machine answers and runs that version of revier. In the warning colour, it is not this machine's version, and the pane names this machine's: the two may not work together. |
+| `no revier` | The machine answers, but revier is not on the `PATH` of its login shell. |
+| `does not answer` | ssh failed. The pane on the right says why. |
+| `revier failed` | The machine answers, but its revier could not be shown here. The pane says why. |
+| `this machine` | The one you sit at. Enter comes back to it. |
+
+To take a machine off the list, press **alt+d** (`remove`) on its row.
 
 ## Switch in the TUI
 
-Add the machine once ([Add the machine](links.md#add-the-machine)). Then
-**alt+r** lists your machines, and Enter shows one in place of this one. The TUI is now that machine's: its name is at the top left, and every key does
-what it does there. Press alt+r and Enter again to come back.
+**alt+r** lists your machines, and Enter shows one in place of this one. The TUI
+is now that machine's: its name is at the top left, and every key does what it
+does there. Press alt+r and Enter again to come back.
 
 The popup stays on the machine you chose. Esc hides it, and the next press
 shows the same machine again. When the machine does not answer, the list says

@@ -28,30 +28,27 @@ type Project struct {
 	// project file travels between machines, and the checkout does not.
 	GitURL string `toml:"git_url" json:"git_url,omitempty"`
 
-	// Remote is set for a link: a project that lives on another machine and
-	// is surveyed by the revier installed there (decisions/0040).
-	// Its runtime instances, its agents and its checkout are that machine's;
-	// what is here is the pane that reaches it, and any target the link
-	// declares. Path, when set, is the path on the host, kept as written for
-	// templates; a link has no directory here.
-	Remote *Link `toml:"remote" json:"remote,omitempty"`
+	// Remote is the other machine a project is on, for the templates of a
+	// target that this desktop shows for it: {{.Remote.Host}} and
+	// {{.Remote.Project}}. No project file sets it.
+	Remote *Link `toml:"-" json:"remote,omitempty"`
 
 	Targets []Target          `toml:"target" json:"targets"`
 	Vars    map[string]string `toml:"vars" json:"vars,omitempty"`
 
 	// Tags are the user's own key=value marks on the project, such as
 	// type=private, which a listing and a run in every project select by.
-	// A link's tags are its file's here, not the host's. The loader reads
+	// The loader reads
 	// them from the file's [tags] table apart from the rest, so a tag it
 	// cannot select by is left out alone and the project still loads.
 	Tags map[string]string `toml:"-" json:"tags,omitempty"`
 }
 
-// Link is where a remote project is: the host as ssh knows it, and the name
-// the project has there, which need not be the link's own name here.
+// Link is where a project on another machine is: the host as ssh knows it, and
+// the name the project has there.
 type Link struct {
-	Host    string      `toml:"host" json:"host"`
-	Project ProjectName `toml:"project" json:"project"`
+	Host    string      `json:"host"`
+	Project ProjectName `json:"project"`
 }
 
 // Home returns the project's workspace target, the one toggle-back returns to.

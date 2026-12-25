@@ -76,24 +76,6 @@ func Clone(ctx context.Context, ledger core.Ledger, p revier.Project, out io.Wri
 	return cloned, err
 }
 
-// LinkProject writes a link under name to the project a host reports as on,
-// or under the project's own name when name is empty. A name whose file is
-// there is refused, so no project is overwritten, and so is a host that is
-// this machine, since revier leaves such a link out.
-// The state record has the link, refused or not.
-func LinkProject(cfgRoot string, ledger core.Ledger, name revier.ProjectName, host string, on revier.Project) (p core.Project, err error) {
-	if name == "" {
-		name = on.Name
-	}
-	defer func() {
-		ledger.Note(record.Line{Kind: record.KindProjectLinked, Project: name, Machine: host}.Failed(err))
-	}()
-	if err := config.ThisMachine().RefuseLink(host); err != nil {
-		return core.Project{}, err
-	}
-	return config.CreateLink(cfgRoot, name, host, on)
-}
-
 // RenameProject moves a project to a new name in the three stores that hold
 // it by name: the project file, the state, and the saved sessions. It is
 // refused, before the file moves, while the project runs here or what of it

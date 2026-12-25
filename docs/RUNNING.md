@@ -191,34 +191,6 @@ hcp ./bin/revier shutdown --force                # saves when changed, then clos
 hcp hc ls                                        # no terminal left
 ```
 
-## Drive a link without a host
-
-Run the agent monitor recipe first: this one needs its `$S/bin` on PATH and its
-session file.
-
-Put a stand-in `ssh` first on PATH that runs the panel's command line here,
-under a second configuration that plays the host. Add the lines up to `ln` to
-`hako-private/scratch.sh`:
-
-```bash
-H=$S/host; mkdir -p "$H/projects" "$H/state"                 # the host: no runtime, it is reached over ssh alone
-printf '[hosts]\nruntime = ["none"]\nwindow = ["none"]\n' > "$H/config.toml"
-cp "$S/projects/demo.toml" "$H/projects/demo.toml"           # with the demo's agent panel
-printf '[remote]\nhost = "fakehost"\nproject = "demo"\n' > "$S/projects/far.toml"
-printf '#!/bin/sh\nshift\nexec sh -c "$1"\n' > "$S/bin/loginsh"   # a login shell that keeps this PATH
-printf '#!/bin/sh\nwhile [ "$1" != "--" ]; do shift; done; shift; shift\nREVIER_CONFIG_HOME=%s REVIER_STATE_HOME=%s/state SHELL=%s/bin/loginsh exec sh -c "$1"\n' "$H" "$H" "$S" > "$S/bin/ssh"
-chmod +x "$S/bin/ssh" "$S/bin/loginsh"; ln -sf "$PWD/bin/revier" "$S/bin/revier"
-# end of the setup lines
-
-hcp ./bin/revier open far                                    # two terminals, each the stand-in ssh become the host's panel
-REVIER_CONFIG_HOME=$H ./bin/revier list --json demo          # the host's view: the agent under its tag, on host "proc"
-hcp ./bin/revier list --json far                             # the view here: the same agent, by its terminal here
-```
-
-The agent's pid for the session file is the process whose environment carries
-`REVIER_TAG`. `revier agent prompt`, `wait`, `new`, `session save` and
-`shutdown --agents` then run against `far` as they do against `demo`.
-
 ## Drive the TUI without a screen
 
 Call the Skill tool with `tui-dev:tui-drive`. **Local delta**, its launch

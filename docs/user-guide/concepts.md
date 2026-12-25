@@ -53,8 +53,9 @@ project, with two exceptions ([Mistakes](configuration.md#mistakes)).
 
 A project is a directory, a name and its targets, in one file:
 `projects/<name>.toml` in the configuration directory. Settings for all
-projects are in `config.toml` ([Files](configuration.md#files)). A project can
-also live on another machine ([Links](links.md)).
+projects are in `config.toml` ([Files](configuration.md#files)). The projects of
+another machine are that machine's; see [Work on another
+machine](machines.md).
 
 revier finds the project you mean in this order:
 

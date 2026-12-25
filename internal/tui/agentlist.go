@@ -772,9 +772,7 @@ func (al *agentList) goSelected(sf surface) tea.Cmd {
 	return goAgent(sf.core, p, it.agent, sf.errands)
 }
 
-// goAgent brings an agent to the front: the panel here that shows it, for a
-// link's agent too, unless the link's workspace is still coming up. errands
-// is Model.errands at the press.
+// goAgent brings an agent to the front. errands is Model.errands at the press.
 func goAgent(c *core.Core, p core.Project, agent revier.AgentView, errands int) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), core.BindWait)
@@ -868,14 +866,10 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w, lit int) (string
 
 	status := it.agent.State.Status
 	line("Status", statusLabel(th, status), statusStyle(th, status))
-	// A link's probe runs on its host, and its log is there.
-	if status == revier.StatusUnknown && it.project.Remote == nil {
+	if status == revier.StatusUnknown {
 		line("", "if a probe failed, "+logsKey+" shows why in the log", th.Meta)
 	}
 	line("Project", it.project.Label(), th.ProjectName)
-	if it.project.Remote != nil {
-		line("Host", it.project.Remote.Host, th.Path)
-	}
 	if it.agent.Target != "" {
 		copyLine("Address", plain.Line(core.Address(it.project.Name, it.agent.Target, it.agent.Panel)), th.Path)
 	}

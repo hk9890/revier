@@ -463,20 +463,6 @@ func TestAPanelTheProjectPaneCannotReadLeavesANote(t *testing.T) {
 	}
 }
 
-// A link's agent is in a panel here, so the pane mirrors it as any other:
-// the screen is this machine's terminal, and nothing is asked of the agent's
-// host for it.
-func TestALinksAgentIsMirroredFromItsPanelHere(t *testing.T) {
-	remote := hosttest.NewRemote("buildbox", hostSays("alpha", revier.StatusIdle))
-	rt := openHere("alpha")
-	rt.Screens = map[revier.PanelID]string{"9": "the far agent's screen"}
-	c := &core.Core{Runtime: rt, View: rt, Machine: "box", Remotes: map[string]revier.Remote{"buildbox": remote}}
-	m := resize(refreshed(t, c, remoteOnDisk(t, "alpha"), stateWith(t, nil), nil), 140, 30).Mirrored()
-	if body := pane(m); !strings.Contains(body, "the far agent's screen") {
-		t.Errorf("pane = %q, want the screen of the panel here that shows the link's agent", body)
-	}
-}
-
 // Nothing is read for a pane that is not on screen: on a terminal too narrow
 // for it beside the list, with the cursor on the list.
 func TestNothingIsReadWithoutAPaneToShowIt(t *testing.T) {

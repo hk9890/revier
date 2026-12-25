@@ -6,6 +6,34 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## Unreleased
+
+- **Action required: links are gone. Delete each project file with a `[remote]`
+  table, and work on the other machine with alt+r or
+  `revier --on <machine>`.** Such a file stays in the list, marked as one that
+  does not load. The pane and `revier doctor` say what to do, and alt+d on its
+  row deletes the file. Nothing on the other machine changes. Before the update,
+  close the workspace of each link: afterwards revier no longer knows the
+  windows that are still open, and you close them by hand.
+- **Action required where you type a link as `<project>@<machine>`:
+  `revier open` refuses the name, and makes no project of it.** It prints the
+  command to run instead, `revier --on <machine> open <project>`. A project
+  file that has such a name still opens.
+- **Action required: `revier link` is gone, and so is alt+k on the machine
+  list.** `revier --on <machine> list` prints the projects of a machine. alt+n
+  and alt+d still add and remove a machine, and alt+d no longer asks first.
+- **Action required where a script reads them: `revier events` has no `--local`,
+  and its lines have no `host`, `link` and `host_project`.** It prints what this
+  machine recorded, which is what `--local` did. For another machine, run
+  `revier --on <machine> events`.
+- **A status command no longer gets `REVIER_PROJECT_HOST`.** Every project is on
+  the machine the command runs on.
+- **A command on a project whose file does not load says why.** `revier go`,
+  `revier agent` and a restore said that a target or an agent panel is missing.
+- **`revier each` no longer runs its command for a project file that does not
+  parse.** It ran in the directory you started it from. The project is now
+  listed as missing.
+
 ## v0.44.1
 
 - **The log no longer names a normal end of the work on another machine an

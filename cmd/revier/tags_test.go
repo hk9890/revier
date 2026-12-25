@@ -99,20 +99,19 @@ func TestListTagRefusesNamesAndAMalformedTag(t *testing.T) {
 	}
 }
 
-// A link's tags are its own file's: the host is not asked for them.
-const taggedLinkTOML = `[remote]
-host = "far"
+// taggedBadTOML is a project file that does not load whole, with a tag.
+const taggedBadTOML = `path = 3
 [tags]
 type = "work"
 `
 
-// revier tags reads the files alone: a project file and a link file, and
+// revier tags reads the files alone, one that does not load whole too, and
 // the table and the JSON both say which projects carry each tag.
 func TestTagsListsEveryTagWithItsProjects(t *testing.T) {
 	configRoot(t, "", map[string]string{
 		"shop.toml": fmt.Sprintf("path = %q\n[tags]\ntype = \"work\"\nlanguage = \"go\"\n", t.TempDir()),
 		"blog.toml": fmt.Sprintf("path = %q\n[tags]\ntype = \"private\"\nlanguage = \"go\"\n", t.TempDir()),
-		"far.toml":  taggedLinkTOML,
+		"far.toml":  taggedBadTOML,
 	})
 	t.Setenv("REVIER_STATE_HOME", t.TempDir())
 

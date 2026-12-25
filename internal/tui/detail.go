@@ -298,31 +298,21 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 
 	// Before the first survey the view is the files' alone, and says nothing
 	// about what runs: the pane says so, as the rows do by carrying no mark.
-	// A link's view says nothing about its checkout until its host has
-	// answered, which is after the survey of this machine.
-	answered := m.answered(v)
 	status, style := th.Glyphs.Stopped+" stopped", th.NameDim
-	if !m.ready() || !answered {
+	if !m.ready() {
 		status, style = "surveying", th.NameDim
 	}
 	switch {
 	case v.Invalid != "":
 		status, style = "invalid", th.PathMissing
-	case v.Unreachable != "":
-		status, style = "unreachable", th.PathMissing
 	case m.heldHere(v):
 		status, style = th.Glyphs.Running+" running", th.Open
-	case !v.PathExists && answered:
+	case !v.PathExists:
 		status, style = "not available", th.PathMissing
 	}
 	line("Status", status, style)
-	if v.Project.Remote != nil {
-		line("Host", v.Project.Remote.Host, th.Path)
-	}
-
-	// A host that did not answer has said nothing about the checkout.
 	pathStyle := th.Path
-	if !v.PathExists && v.Unreachable == "" && answered {
+	if !v.PathExists {
 		pathStyle = th.PathMissing
 	}
 	// A file that did not parse has no path, and an empty Path row would
@@ -345,36 +335,24 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 			m.tagspan = lineSpan{start: start, end: strings.Count(b.String(), "\n")}
 		}
 	}
-	// A host that did not answer is said here, in full: the row says nothing
-	// about it, and this is where the reason is read. A reason stands in the
-	// value column, under the values of the rows over it.
-	valueIndent := strings.Repeat(" ", detailLabelWidth)
-	if v.Unreachable != "" {
-		b.WriteString(hang(valueIndent, v.Unreachable, w, th.PathMissing))
-		b.WriteString("\n")
-	}
-	// A file that did not load is read here for the same reason. The pane is
-	// the only place with room for it, and the project is listed precisely so
-	// that there is somewhere to read it.
+	// A file that did not load is said here, in full. The pane is the only
+	// place with room for it, and the project is listed precisely so that there
+	// is somewhere to read it. The reason stands in the value column, under the
+	// values of the rows over it.
 	if v.Invalid != "" {
-		b.WriteString(hang(valueIndent, config.ContractHomes(v.Invalid), w, th.PathMissing))
+		b.WriteString(hang(strings.Repeat(" ", detailLabelWidth), config.ContractHomes(v.Invalid), w, th.PathMissing))
 		b.WriteString("\n")
 	}
 	// Only worth saying when it is the reason nothing can start. A running
 	// project whose directory has since gone is a different problem, and the
-	// red path already says it. A remote project's host clones it on open,
-	// so Enter is the same answer there.
+	// red path already says it.
 	// A file that did not load has no path to be missing and nothing to
 	// clone into: what is wrong with it is the reason printed above.
 	// git makes the directory as it starts, so a clone that runs is said
 	// also once a survey finds the directory there.
-	if m.cloning == v.Project.Name || !v.PathExists && !m.heldHere(v) && v.Unreachable == "" && v.Invalid == "" && answered {
-		where, clone := "this machine", "Enter: clone and open"
-		if v.Project.Remote != nil {
-			where, clone = v.Project.Remote.Host, "Enter: clone there and open"
-		}
+	if m.cloning == v.Project.Name || !v.PathExists && !m.heldHere(v) && v.Invalid == "" {
 		if !v.PathExists {
-			b.WriteString(th.PathMissing.Render(clipTo("Directory is not on "+where, w)))
+			b.WriteString(th.PathMissing.Render(clipTo("Directory is not on this machine", w)))
 			b.WriteString("\n")
 		}
 		// What Enter does about it. After a clone that failed, why it failed
@@ -384,7 +362,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		// said before Enter is pressed.
 		last, cloneFailed := m.lastClone(v.Project)
 		var unclonable error
-		if v.Project.Remote == nil && v.Project.GitURL != "" {
+		if v.Project.GitURL != "" {
 			unclonable = config.ValidateCloneURL(v.Project.GitURL)
 		}
 		switch {
@@ -400,7 +378,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		case unclonable != nil:
 			b.WriteString(hang("", "git_url: "+unclonable.Error(), w, th.PathMissing))
 		case v.Project.GitURL != "":
-			b.WriteString(th.Meta.Render(clipTo(clone, w)))
+			b.WriteString(th.Meta.Render(clipTo("Enter: clone and open", w)))
 		default:
 			b.WriteString(th.PathMissing.Render(clipTo("No git_url recorded to clone it from", w)))
 		}
@@ -562,30 +540,6 @@ func kindMark(th theme.Theme, row targetRow, style func(lipgloss.Style) lipgloss
 		glyph = " "
 	}
 	return style(th.Count).Render(glyph) + style(lipgloss.NewStyle()).Render(" ")
-}
-
-// detailAgent is one row of the machines screen's Agents: an agent on the host,
-// on the pane's grid: the harness, the state glyph and words, and the
-// activity wrapped under itself. It carries no address: the host's address
-// for the agent names nothing on this machine.
-func detailAgent(th theme.Theme, a revier.AgentView, w int) string {
-	lead := strings.Repeat(" ", detailLeadWidth)
-	head := clipTo(gridHead(lead, th.ProjectName.Render(harnessOf(a)),
-		statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status)), lipgloss.NewStyle()), w)
-	parts := wrap(a.State.Activity, gridRest(w))
-	if len(parts) == 0 {
-		return head
-	}
-	indent := strings.Repeat(" ", lipgloss.Width(head))
-	lines := make([]string, len(parts))
-	for i, part := range parts {
-		start := indent
-		if i == 0 {
-			start = head
-		}
-		lines[i] = start + th.Path.Render(part)
-	}
-	return strings.Join(lines, "\n")
 }
 
 // within is the matches that fall in n bytes from start, counted from start.

@@ -98,10 +98,9 @@ func (m Model) detailsWanted() (revier.ProjectName, []revier.AgentView) {
 		return everyAgent, all
 	}
 	// Beside the project list the pane alone reads it: not on a terminal too
-	// narrow for the pane, and not for a remote project, whose agents speak
-	// on the other machine.
+	// narrow for the pane.
 	v, ok := m.selected()
-	if !ok || m.paneCols() == 0 || v.Project.Remote != nil {
+	if !ok || m.paneCols() == 0 {
 		return "", nil
 	}
 	return v.Project.Name, slices.Clone(v.Agents)

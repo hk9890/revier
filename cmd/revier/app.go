@@ -85,8 +85,7 @@ func newApp(ctx context.Context, out io.Writer) (*app, error) {
 // and `revier assist` says why.
 //
 // An assistant that cannot be made logs one WARN "built-in assistant left out"
-// with err for each command that builds its app. `revier list` builds one too,
-// so a linked host writes it on every refresh of the surface that asks it.
+// with err for each command that builds its app.
 func withAssistant(projects *[]core.Project, cfgRoot, stateRoot string) core.Project {
 	builtin, err := assistProject(cfgRoot, stateRoot)
 	if err != nil {
@@ -150,9 +149,9 @@ func warnState(err error) {
 // main configuration.
 //
 // `list` and `summary` are left out, for the reason openLog keeps their
-// successes out of the log: each runs every few seconds, `list` on a linked
-// host for a surface and `summary` for the top bar, and a configuration
-// problem is the same on every one of those runs. The output of `list`
+// successes out of the log: a script can run `list` every few seconds, as the
+// top bar runs `summary`, and a configuration problem is the same on every one
+// of those runs. The output of `list`
 // already marks the projects concerned.
 func warnProblems(cfg *config.Config, projects []core.Project) {
 	if invoked == "list" || invoked == "summary" {

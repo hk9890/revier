@@ -299,7 +299,7 @@ func cmdTag(w io.Writer, args []string) error {
 	// An empty word is refused: read as no --match, a script's empty
 	// variable would tag the project the directory resolves to.
 	var word string
-	fs.Func("match", "every project whose name, directory, repository or name on a link's host holds this word", func(value string) error {
+	fs.Func("match", "every project whose name, directory or repository holds this word", func(value string) error {
 		if value == "" {
 			return errors.New("it names no word")
 		}

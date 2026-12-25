@@ -98,9 +98,9 @@ func cmdSummary(out io.Writer, args []string) error {
 }
 
 // summary prints the agents' counts and the panel's status. It writes no
-// state file and settles nothing: it surveys this machine alone and asks no
-// linked host, so a poll every few seconds costs no lock and no state write
-// here or on a host (decisions/0205). It counts the agents of the terminals
+// state file and settles nothing: it surveys this machine alone
+// (decisions/0205), so a poll every few seconds costs no lock and no state
+// write. It counts the agents of the terminals
 // attached by hand as the state file holds them, unsettled. It writes only
 // the panel status: its command runs when it is due, and its last answer is
 // kept under the state root between runs.

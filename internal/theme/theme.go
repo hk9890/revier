@@ -44,7 +44,7 @@ type Theme struct {
 	Hover       lipgloss.Style // the row or button under the pointer
 	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, the agent pane's copy buttons' glyph, a tag value on the filter screen, and the tag a search there finds, and a tag expression that does not parse
 	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, a tag value on the filter screen that no project has under the other choices, with its count, the name of this machine on the bar, and the state of its own row among the machines
-	Path        lipgloss.Style // a project path, a link's path on its host or the host it is on, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, an agent's address, model, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
+	Path        lipgloss.Style // a project path, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, an agent's address, model, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a step that left something as it was, why a close step's agents could not be read, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, the message a pause types, the line of the pane, the body or the curtain that says more is below, and a step's name and the count of steps on the curtain
 	Label       lipgloss.Style // the label column in front of a value (Status, Path, a setting's name), a tag key on the filter screen, its also label, and the open key over its values, and the mark of the row a section keeps
@@ -122,10 +122,6 @@ type Glyphs struct {
 	// Builtin takes the folder column for the project revier builds in and
 	// no file declares. A set that draws the folder draws this too.
 	Builtin string
-	// Linked takes the folder column for a link, and on the machines screen for
-	// a host's project that a link here names already. A set with no folder
-	// column marks the host's project beside the counts; every set draws it.
-	Linked string
 
 	// Window and Container are a kind column in front of a target's name in
 	// the pane: a target that is a window of its own, and one whose instance
@@ -170,7 +166,7 @@ var glyphSets = map[string]Glyphs{
 	"unicode": {
 		Running: "\u25cf", Stopped: "\u25cb", Cursor: "\u258c", Kept: "\u258f",
 		NeedsYou: "\u25c6", Error: "\u2716", Done: "\u25c8", Working: "\u280b", Idle: "\u25c7", Unknown: "?",
-		Start: "\u25b6", Keep: "\u2713", Skip: "\u2715", Close: "\u25a0", Linked: "\u21c4",
+		Start: "\u25b6", Keep: "\u2713", Skip: "\u2715", Close: "\u25a0",
 		Window: "\u25a1", Container: "\u25a3", Branch: "\u251c", LastBranch: "\u2514",
 		Cache: "\u26c1", More: "\u2193", Copy: "\u29c9",
 	},
@@ -193,7 +189,6 @@ var glyphSets = map[string]Glyphs{
 		NoFolder:   "\uf114", // nf-fa-folder_o
 		Remote:     "\uf233", // nf-fa-server
 		Builtin:    "\uf013", // nf-fa-cog
-		Linked:     "\uf0c1", // nf-fa-link
 		Window:     "\uf2d0", // nf-fa-window_maximize
 		Container:  "\uf2d2", // nf-fa-window_restore
 		Branch:     "\u251c", // a box-drawing tee, as in the unicode set
@@ -205,7 +200,7 @@ var glyphSets = map[string]Glyphs{
 	"ascii": {
 		Running: "*", Stopped: "-", Cursor: ">", Kept: ":",
 		NeedsYou: "!", Error: "X", Done: "#", Working: "|", Idle: ".", Unknown: "?",
-		Start: "+", Keep: "=", Skip: "x", Close: "-", Linked: "~",
+		Start: "+", Keep: "=", Skip: "x", Close: "-",
 		Branch: "|", LastBranch: "`", Cache: "c", More: "v", Copy: "C",
 	},
 }

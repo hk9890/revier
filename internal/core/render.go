@@ -14,14 +14,14 @@ import (
 // every adapter.
 //
 // The fields available are those of revier.Project: {{.Name}}, {{.Path}}, and
-// {{.Vars.<key>}}. A realization that names no Dir gets the project path, and
+// {{.Vars.<key>}}. A realization whose Dir is empty once rendered gets dir, and
 // every panel of a tab gets the tab's Dir.
 //
 // A target whose templates do not render is returned as it was written, and
 // its error sits at the same index of the returned slice. The other targets
 // are rendered and usable: one launch argv that cannot be built is that
 // target's problem and no other's (decisions/0085).
-func Render(p revier.Project) (revier.Project, []error) {
+func Render(p revier.Project, dir string) (revier.Project, []error) {
 	out := p
 	out.Targets = make([]revier.Target, len(p.Targets))
 	copy(out.Targets, p.Targets)
@@ -32,7 +32,7 @@ func Render(p revier.Project) (revier.Project, []error) {
 			if *slot == nil {
 				continue
 			}
-			r, err := renderRealization(p, **slot)
+			r, err := renderRealization(p, **slot, dir)
 			if err != nil {
 				errs[i] = fmt.Errorf("target %q: %w", out.Targets[i].Name, err)
 				break
@@ -51,7 +51,7 @@ func Render(p revier.Project) (revier.Project, []error) {
 	return out, errs
 }
 
-func renderRealization(p revier.Project, r revier.Realization) (revier.Realization, error) {
+func renderRealization(p revier.Project, r revier.Realization, dir string) (revier.Realization, error) {
 	out := r
 	var err error
 
@@ -61,10 +61,8 @@ func renderRealization(p revier.Project, r revier.Realization) (revier.Realizati
 	if out.Dir, err = expand(p, r.Dir); err != nil {
 		return revier.Realization{}, fmt.Errorf("dir: %w", err)
 	}
-	// A remote project's path is on its host, and a local launch started in
-	// it would fail before reaching the host; it starts where revier did.
-	if out.Dir == "" && p.Remote == nil {
-		out.Dir = p.Path
+	if out.Dir == "" {
+		out.Dir = dir
 	}
 	if out.Match.Class, err = expand(p, r.Match.Class); err != nil {
 		return revier.Realization{}, fmt.Errorf("match class: %w", err)
@@ -129,7 +127,7 @@ func expand(p revier.Project, s string) (string, error) {
 
 // expandArgv renders an argv list, and refuses an argument that renders to
 // nothing. A template over a value the project leaves
-// empty - a link with no path recorded, a var written blank - hands the
+// empty - a git_url it does not record, a var written blank - hands the
 // program an empty argument, which it reads as the current directory, an
 // empty pattern or a missing operand, and nothing says why. The error names
 // the index, because an argv is read by position. A word written empty is

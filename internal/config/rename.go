@@ -13,13 +13,10 @@ import (
 )
 
 // Rename gives a project a new name by moving its file, since the file name is
-// the name, and loads it back under the new one. A link
-// that leaves its name on the host to be derived from its own gets that name
-// written first, so the link still reaches the project it reached; that write
-// is refused, and the rename with it, where the remote is dotted keys. An
-// existing file is never overwritten, and the old file is removed only once
-// the new one loads no worse than it did: what was wrong with the file before
-// is not the rename's to refuse.
+// the name, and loads it back under the new one. An existing file is never
+// overwritten, and the old file is removed only once the new one loads no worse
+// than it did: what was wrong with the file before is not the rename's to
+// refuse.
 func Rename(root string, from, to revier.ProjectName, inh Inherited) (core.Project, error) {
 	old := ProjectFile(root, from)
 	if info, err := os.Lstat(old); err == nil && info.Mode()&os.ModeSymlink != 0 {
@@ -39,16 +36,8 @@ func Rename(root string, from, to revier.ProjectName, inh Inherited) (core.Proje
 	if target, value, found := writesName(declared.Targets, from); found {
 		return core.Project{}, fmt.Errorf("target %q writes the name out as %q beside {{.Name}}; make it {{.Name}} there first, or the target would look for %q after the rename", target, value, from)
 	}
-	text := string(data)
-	if declared.Remote != nil && declared.Remote.Project == "" {
-		text = setKey(text, "remote", "project", quote(string(from)))
-		if addsSecondTable(string(data), text, "remote") {
-			return core.Project{}, fmt.Errorf("%s: %w", old, errDotted("remote"))
-		}
-		text = string(withLineEnds(data, []byte(text)))
-	}
 	before := loadProject(old, data, inh)
-	p, err := writeUnless(root, to, text, inh, func(p core.Project) []error { return newProblems(before, p) })
+	p, err := writeUnless(root, to, string(data), inh, func(p core.Project) []error { return newProblems(before, p) })
 	if err != nil {
 		return core.Project{}, err
 	}

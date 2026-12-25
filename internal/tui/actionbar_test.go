@@ -125,6 +125,27 @@ func TestTheNewProjectScreenWritesTheProjectFile(t *testing.T) {
 	}
 }
 
+// A survey that began before a project was written answers after it, from the
+// list it began with. The new row stays, and the cursor on it.
+func TestANewProjectSurvivesASurveyThatPredatesIt(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	testenv.NoTools(t)
+	dir := filepath.Join(t.TempDir(), "widget")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	stale := m.Survey()
+
+	m, _ = press(m, "alt+n")
+	m, _ = press(typeInto(m, dir), "enter")
+	m = run(m, stale)
+	if row := selectedRow(t, m); !strings.Contains(row, "widget") {
+		t.Errorf("selected %q, want the new project still under the cursor", row)
+	}
+}
+
 // Enter on a row chosen under the field adds that row's folder, not the
 // folder the field names.
 func TestEnterAddsTheChosenDirectory(t *testing.T) {

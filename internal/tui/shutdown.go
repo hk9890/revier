@@ -200,12 +200,12 @@ func (m Model) refuseSave() error {
 
 // choices are the confirm's rows, the last one Cancel. A row whose plan ends
 // an agent in a turn, or closes a link whose agents could not be read, says
-// it closes anyway. projects says what a delete of one is called (deleteVerb).
-func (s *shutdown) choices(projects []core.Project) []string {
+// it closes anyway.
+func (s *shutdown) choices() []string {
 	var rows []string
 	switch {
 	case s.one:
-		rows = []string{s.verb(projects)}
+		rows = []string{s.verb()}
 	case s.whole:
 		rows = []string{"Shut down every project"}
 	default:
@@ -693,7 +693,7 @@ func (s *shutdown) header(sf surface) header {
 	if s.one {
 		title = "Close"
 	}
-	return header{title: title, subtitle: " " + sf.theme.Meta.Render(s.question(sf.projects))}
+	return header{title: title, subtitle: " " + sf.theme.Meta.Render(s.question())}
 }
 
 // body is the choices. With no pane, the plan under them can be longer than
@@ -717,14 +717,14 @@ func (s *shutdown) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 }
 
 // question is what the confirm asks, on the line over the rule.
-func (s *shutdown) question(projects []core.Project) string {
+func (s *shutdown) question() string {
 	switch {
 	case s.running && s.one:
 		return "Closing " + s.title() + ": wait until it ends"
 	case s.running:
 		return "Shutting down: wait until it ends"
 	case s.one:
-		return s.closeTitle(projects)
+		return s.closeTitle()
 	}
 	switch {
 	case s.step == shutDone:
@@ -768,7 +768,7 @@ func (s *shutdown) text(sf surface) (string, int) {
 			ask += say(th.Attention, why) + "\n"
 		}
 		at := strings.Count(ask, "\n") + s.row
-		ask += choiceRows(th, s.choices(sf.projects), s.row, w)
+		ask += choiceRows(th, s.choices(), s.row, w)
 		// With no pane beside the list, the plan the pane would show goes
 		// under the choices, a line a project.
 		if sf.pane <= 0 {
@@ -972,20 +972,16 @@ func (s *shutdown) detail(sf surface) string {
 		}
 		// A path goes on lines of its own, broken after its slashes: inside
 		// the sentence it broke at a hyphen in a directory's name.
-		note := func(text, path, tail string) string {
-			out := hang("", "\n"+text, w, th.Meta) + "\n" + hangLines("", wrapPath(path, w), th.Path) + "\n"
-			if tail != "" {
-				out += hang("", tail, w, th.Meta) + "\n"
-			}
-			return out
+		note := func(text, path string) string {
+			return hang("", "\n"+text, w, th.Meta) + "\n" + hangLines("", wrapPath(path, w), th.Path) + "\n"
 		}
 		tail := ""
 		switch {
 		case s.saves():
-			tail = note("the session is saved first when it changed, in", config.ContractHome(session.Dir(sf.stateRoot)), "")
+			tail = note("the session is saved first when it changed, in", config.ContractHome(session.Dir(sf.stateRoot)))
 		case s.drop:
-			verb, file, rest := dropNote(sf.projects, s.project, s.pick.Target)
-			tail = note("then "+verb, file, rest)
+			verb, file := dropNote(sf.projects, s.project, s.pick.Target)
+			tail = note("then "+verb, file)
 		}
 		fit(blocks, tail, false)
 	default:

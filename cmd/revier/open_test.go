@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -54,23 +55,36 @@ func TestAFailedOpenNamesTheFileOnlyWhenItCreatedIt(t *testing.T) {
 	}
 }
 
-// A link is opened by the name@host a listing shows it by, as by its name:
-// the label is no new project to create.
-func TestOpenTakesTheLabelALinkIsListedBy(t *testing.T) {
+// A name of the form <project>@<host> asks for a project of another machine,
+// so an open makes no project of it here and says how to reach that one. A
+// project file that has such a name opens as any other.
+func TestOpenCreatesNoProjectNamedForAnotherMachine(t *testing.T) {
 	testenv.NoTools(t)
-	a, _ := hostWith(t, "far")
-	a.out = io.Discard
-	a.projects = []core.Project{remoteProject(t)}
-	rt := a.core.Runtime.(*hosttest.FakeRuntime)
+	root := configRoot(t, "", map[string]string{"near@desk.toml": fmt.Sprintf(eachProjectTOML, t.TempDir())})
+	t.Chdir(t.TempDir())
+	cfg, projects, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := hosttest.NewRuntime("hc")
+	a := withState(t, &app{out: io.Discard, cfg: cfg, cfgRoot: root, projects: projects, stateRoot: t.TempDir(), core: &core.Core{Runtime: rt, View: rt}}, &state.State{})
 
-	if err := cmdOpen(t.Context(), a, []string{"far@buildbox"}); err != nil {
-		t.Fatalf("open far@buildbox: %v", err)
+	err = cmdOpen(t.Context(), a, []string{"far@buildbox"})
+	if err == nil || !strings.Contains(err.Error(), "revier --on buildbox open far") {
+		t.Errorf("open far@buildbox: err = %v, want the command that opens it there", err)
 	}
-	if len(rt.Opened) == 0 {
-		t.Error("open far@buildbox opened nothing, want the link's workspace")
+	if _, err := os.Stat(config.ProjectFile(root, "far@buildbox")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the project file: %v, want none created", err)
 	}
-	if entries, _ := os.ReadDir(config.ProjectsDir(a.cfgRoot)); len(entries) != 0 {
-		t.Errorf("project files = %v, want none created", entries)
+	if len(rt.Opened) != 0 {
+		t.Errorf("opened %v, want nothing", rt.Opened)
+	}
+
+	if err := cmdOpen(t.Context(), a, []string{"near@desk"}); err != nil {
+		t.Fatalf("open near@desk: %v", err)
+	}
+	if len(rt.Opened) != 1 {
+		t.Errorf("opened %v, want the workspace of near@desk", rt.Opened)
 	}
 }
 

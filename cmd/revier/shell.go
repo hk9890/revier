@@ -30,14 +30,12 @@ new opens a tab in an open workspace: the target's shell panel, or the
 runtime's shell where it declares none. The target is the home target unless
 -p names one. Without a project in -p and without --panel the project is the
 one --dir is in, or without --dir the one this directory is in; a directory
-in no project is an error, which exits 3. For a project on another machine
-the tab is a shell there, and --dir, a path on this machine, is dropped. With
---panel in a window that is no project's open workspace, it opens what
-[terminal] outside says: a plain shell tab beside the window, or nothing. With
---split it opens nothing there and fails, so a key can fall back to the
-terminal's own split. A shell that cannot be focused is ended, and the
-command fails. With --panel, a window that cannot be raised is no failure: the
-shell is there, and the log says why.
+in no project is an error, which exits 3. With --panel in a window that is no
+project's open workspace, it opens what [terminal] outside says: a plain shell
+tab beside the window, or nothing. With --split it opens nothing there and
+fails, so a key can fall back to the terminal's own split. A shell that cannot
+be focused is ended, and the command fails. With --panel, a window that cannot
+be raised is no failure: the shell is there, and the log says why.
 
 exec becomes the project's shell in this terminal. It is what the shell panel
 of a link runs on the project's machine over ssh; --tag is that panel's name

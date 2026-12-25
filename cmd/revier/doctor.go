@@ -114,22 +114,6 @@ func cmdDoctor(out io.Writer, args []string) error {
 		_, _ = fmt.Fprintln(out, line)
 	}
 	panelCancel()
-	// Not a problem: the files are shared between machines, and the link is
-	// right on the other one.
-	if n := len(cfg.SelfLinks); n > 0 {
-		_, _ = fmt.Fprintf(out, "skipped %s to this machine:\n", core.Count(n, "link"))
-		for _, file := range cfg.SelfLinks {
-			_, _ = fmt.Fprintf(out, "  %s\n", file)
-		}
-	}
-	// Not a problem either: the link works, and the machine list does not
-	// list its machine.
-	if off := offList(cfg, projects); len(off) > 0 {
-		_, _ = fmt.Fprintf(out, "%s to a machine not on the machine list (a link works without it):\n", core.Count(len(off), "link"))
-		for _, p := range off {
-			_, _ = fmt.Fprintf(out, "  %s (%s)\n", p.File, p.Remote.Host)
-		}
-	}
 	// Not a problem: a file of the assistant's name is the user's own
 	// assistant, and alt+a raises it from then on.
 	if i := slices.IndexFunc(projects, func(p core.Project) bool { return p.Name == config.Assistant }); i >= 0 {
@@ -142,7 +126,7 @@ func cmdDoctor(out io.Writer, args []string) error {
 	// A warning, not a problem: the exit status stays what the problems make
 	// it.
 	for _, d := range duplicates(projects) {
-		_, _ = fmt.Fprintf(out, "warning: %s name %s; keep one file, delete the others:\n", core.Count(len(d.files), "project file"), d.what)
+		_, _ = fmt.Fprintf(out, "warning: %s name one directory, %s; keep one file, delete the others:\n", core.Count(len(d.files), "project file"), d.dir)
 		for _, file := range d.files {
 			_, _ = fmt.Fprintf(out, "  %s\n", file)
 		}
@@ -155,58 +139,33 @@ func cmdDoctor(out io.Writer, args []string) error {
 	return nil
 }
 
-// offList is the links whose host no [[machine]] table of config.toml names.
-func offList(cfg *config.Config, projects []core.Project) []core.Project {
-	var out []core.Project
-	for _, p := range projects {
-		if p.Remote != nil && !cfg.Declares(p.Remote.Host) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-// duplicate is two or more project files that name one checkout: what they
-// name, and the files.
+// duplicate is two or more project files that name one directory, and the
+// files.
 type duplicate struct {
-	what  string
+	dir   string
 	files []string
 }
 
-// duplicates is each group of local projects whose paths resolve to one
-// directory, and each group of links that name one project on one host. A
-// local project and a link are never compared: the path of a link is the
-// path on its host, so the same text there is normal. A relative path is
-// left out: the directory it names depends on where doctor runs.
+// duplicates is each group of projects whose paths resolve to one directory. A
+// relative path is left out: the directory it names depends on where doctor
+// runs.
 func duplicates(projects []core.Project) []duplicate {
-	type key struct {
-		link revier.Link
-		dir  string
-	}
-	var keys []key
-	groups := map[key]*duplicate{}
-	add := func(k key, what, file string) {
-		g, ok := groups[k]
-		if !ok {
-			g = &duplicate{what: what}
-			groups[k] = g
-			keys = append(keys, k)
-		}
-		g.files = append(g.files, file)
-	}
+	var dirs []string
+	files := map[string][]string{}
 	for _, p := range projects {
-		switch {
-		case p.Remote != nil:
-			add(key{link: *p.Remote}, fmt.Sprintf("one project, %s on %s", p.Remote.Project, p.Remote.Host), p.File)
-		case filepath.IsAbs(p.Path):
-			dir := fsutil.RealPath(p.Path)
-			add(key{dir: dir}, "one directory, "+dir, p.File)
+		if !filepath.IsAbs(p.Path) {
+			continue
 		}
+		dir := fsutil.RealPath(p.Path)
+		if files[dir] == nil {
+			dirs = append(dirs, dir)
+		}
+		files[dir] = append(files[dir], p.File)
 	}
 	var out []duplicate
-	for _, k := range keys {
-		if g := groups[k]; len(g.files) > 1 {
-			out = append(out, *g)
+	for _, dir := range dirs {
+		if len(files[dir]) > 1 {
+			out = append(out, duplicate{dir: dir, files: files[dir]})
 		}
 	}
 	return out
@@ -320,9 +279,7 @@ func advise(msg string) string {
 	case strings.Contains(msg, "runtime realization has no name"):
 		return "give the runtime realization the `name` its match finds"
 	case strings.Contains(msg, "project has no path"):
-		return "add `path = \"...\"`, or `[remote]` if the project lives on another machine"
-	case strings.Contains(msg, "declares no realization under [target.remote"):
-		return "give the target a `[target.remote.window]` or `[target.remote.runtime]` table"
+		return "add `path = \"...\"`"
 	case strings.Contains(msg, "declares no realization"):
 		return "give the target a `[target.window]` or `[target.runtime]` table"
 	case strings.Contains(msg, "error parsing regexp"):

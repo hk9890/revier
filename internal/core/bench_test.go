@@ -8,7 +8,6 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
-	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -52,7 +51,7 @@ func BenchmarkSeen90(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, ok := c.Seen(r, core.RemoteAnswers{}, session.Session{}); !ok {
+		if _, ok := c.Seen(r); !ok {
 			b.Fatal("Seen took nothing")
 		}
 	}
@@ -79,7 +78,7 @@ func BenchmarkRender(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, errs := core.Render(p); errors.Join(errs...) != nil {
+		if _, errs := core.Render(p, p.Path); errors.Join(errs...) != nil {
 			b.Fatal(errors.Join(errs...))
 		}
 	}

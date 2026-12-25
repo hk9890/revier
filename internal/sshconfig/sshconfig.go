@@ -1,7 +1,7 @@
 // Package sshconfig reads the hosts an ssh configuration names: the list
 // `ssh <tab>` offers, and the list the machines screen's "new" offers. It also
-// reads the HostName ssh connects to for a host, by which revier knows a link
-// host that is this machine.
+// reads the HostName ssh connects to for a host, by which revier knows the entry
+// of the machine list that is this machine.
 package sshconfig
 
 import (
@@ -66,8 +66,8 @@ func (f File) hosts(seen map[string]bool, out *[]string) {
 const includeDepth = 16
 
 // File is an ssh configuration as far as Hosts and HostName read it, Include
-// lines followed, read once so that a caller can ask it about every link
-// host.
+// lines followed, read once so that a caller can ask it about every machine of
+// the machine list.
 type File struct{ lines []line }
 
 // line is one Host, Match, HostName or Include line; an Include carries the
@@ -205,9 +205,8 @@ func hostMatches(patterns []string, host string) bool {
 // into ~/.ssh/config writes. A home that cannot be resolved leaves the path
 // as it stands, which then matches nothing.
 //
-// It is config.ExpandHome again on purpose. This package reads one file and
-// imports nothing of revier, so config, core and session can each ask it
-// about a link's host; an import of config here would close that.
+// It is config.ExpandHome again on purpose: config asks this package which
+// machine of the machine list is this one, so it cannot import config.
 func expandHome(p string) string {
 	if p != "~" && !strings.HasPrefix(p, "~/") {
 		return p

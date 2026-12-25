@@ -13,9 +13,10 @@ doc reads what it already did.
   `log prune` `WARN` means some were not.
 - Every process appends to the same file: keybindings, the TUI, a restore. Split
   them by `pid`.
-- A remote project's operations run in the revier on its host, and log there.
-- `revier list` logs only `WARN` and `ERROR`: a surface with a linked project
-  runs it on that host every refresh.
+- What a person does on another machine (`revier --on`) runs in the revier there,
+  and logs there.
+- `revier list` logs only `WARN` and `ERROR`: a script can run it every few
+  seconds.
 - `revier summary` logs only its panel status, and no `command` line. Read a
   probe, host or configuration failure from the TUI's lines or `revier
   doctor`.
@@ -40,7 +41,7 @@ doc reads what it already did.
 - `INFO` — an operation that succeeded.
 - `ERROR` — an operation that failed. An error the TUI showed in its footer that no operation logged has `msg` `tui`.
 - `WARN` — an error revier carried on past: a state file it could not read or save, a probe that reported unknown, a window it could not place or bind.
-- A failure that recurs every refresh — a probe, a host's listing (`instances`), a remote host, the TUI's state file — is one `WARN` per different `err`, then one `INFO` `<msg>: recovered`. `go doc ./internal/logging Repeat` names the fields of both.
+- A failure that recurs every refresh — a probe, a host's listing (`instances`), the TUI's state file — is one `WARN` per different `err`, then one `INFO` `<msg>: recovered`. `go doc ./internal/logging Repeat` names the fields of both.
 - Silence after a `WARN` means no refresh of that process succeeded since: it still failed, with an `err` already written, or it did not refresh. Read the end of an outage from `last_failed`, not from the time of the line.
 
 ## Operations
@@ -61,7 +62,7 @@ search its comment for the same quoted text, without the closing quote.
   succeeded in a project; `revier events --help` lists them. It is never
   pruned (decisions/0112).
 - Read it with `revier events --days <n>`; `revier events --help` lists the
-  fields. `--local` leaves out the linked hosts.
+  fields.
 - A press is in the log and in the event file. Explain a failure from the
   log: a failed operation writes no event. Its error is in the state record.
 

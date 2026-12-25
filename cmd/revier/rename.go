@@ -36,8 +36,6 @@ func cmdRename(ctx context.Context, a *app, args []string) error {
 	case p.File == "":
 		return fmt.Errorf("%s is built in and in no file; there is nothing to rename", from)
 	}
-	// The hosts here alone: what a link's host says is never what the guard
-	// reads, and an unreachable one would hold the rename up for nothing.
 	report := a.core.SurveyLocal(ctx, []core.Project{p})
 	// The first settle of this process: no window is new to it, so it claims
 	// nothing and expires nothing for the launch on record, and it prunes the

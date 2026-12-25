@@ -737,9 +737,9 @@ func (c *Core) goToResuming(ctx context.Context, p Project, name revier.TargetNa
 }
 
 func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName, bound Bindings, resumes []Resume, raiseOnly bool) (Result, error) {
-	i, ok := p.index(name)
-	if !ok {
-		return Result{}, p.noTarget(name)
+	i, err := p.lookup(name)
+	if err != nil {
+		return Result{}, err
 	}
 	if p.isTab(i) {
 		return c.goTab(ctx, p, i, bound, resumes, raiseOnly)
@@ -964,9 +964,9 @@ func (c *Core) Running(ctx context.Context, p Project, name revier.TargetName) (
 }
 
 func (c *Core) isUp(ctx context.Context, p Project, name revier.TargetName, bound Bindings) (bool, error) {
-	i, ok := p.index(name)
-	if !ok {
-		return false, p.noTarget(name)
+	i, err := p.lookup(name)
+	if err != nil {
+		return false, err
 	}
 	if p.isTab(i) {
 		snap, err := c.answered(ctx, nameOf(c.Runtime))
@@ -1485,8 +1485,7 @@ func (r Report) HostErr() error { return hostErrs(r.Failed).err() }
 // survey is the one place a user reads why something is not there.
 //
 // It answers when the slowest linked host has. A surface that refreshes takes
-// the two parts apart instead, SurveyLocal and PollRemotes, and lays one over
-// the other with Lay.
+// SurveyLocal.
 //
 // Its line, "survey", is written only when the survey was slow
 // (slowSurvey), at most once a minute, with slow true. A fast survey writes
@@ -1673,23 +1672,6 @@ func (c *Core) terminalWindows(terminals, windows []revier.Instance, attached []
 		}
 	}
 	return folded
-}
-
-// Lay returns the report with what the linked hosts said laid over their
-// projects. The report is left as it was, so answers that arrive later are
-// laid over the same listing again.
-func (c *Core) Lay(r Report, answers RemoteAnswers) Report {
-	views := slices.Clone(r.Views)
-	for i := range views {
-		// An agent or a program appended into room the listing left would be
-		// written into the listing's own slice.
-		views[i].Agents = slices.Clip(views[i].Agents)
-		views[i].Programs = slices.Clip(views[i].Programs)
-	}
-	r.Views = views
-	r.asked = maps.Clone(r.asked)
-	c.lay(&r, answers)
-	return r
 }
 
 // lay lays each answer over the view of the link it is for, in place.

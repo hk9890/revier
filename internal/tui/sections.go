@@ -170,9 +170,7 @@ func (m Model) agentRows() []agentRow {
 	return out
 }
 
-// goAgentRow brings the agent of one row of the Agents section to the front:
-// the panel here that shows it, for a link's agent too, unless the link's
-// workspace is still coming up.
+// goAgentRow brings the agent of one row of the Agents section to the front.
 func (m Model) goAgentRow(i int) tea.Cmd {
 	rows := m.agentRows()
 	v, ok := m.selected()

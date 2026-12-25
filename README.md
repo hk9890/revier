@@ -68,9 +68,10 @@ territory.
 
 **Reach further**
 
-- **Projects on another machine.** A project on an ssh host is a row in your
-  list; its agents run on the host and show in your local terminal. See [Link
-  a project](docs/user-guide/links.md#link-a-project).
+- **Work on another machine.** alt+r shows a machine you reach over ssh in
+  place of this one: its projects and agents, with their windows on your
+  desktop. See [Work on another
+  machine](docs/user-guide/machines.md).
 - **Drive agents from a script.** Commands prompt, wait for, read and type
   into an agent without raising a window. See [Drive an agent from a
   script](docs/user-guide/agents.md#drive-an-agent-from-a-script).

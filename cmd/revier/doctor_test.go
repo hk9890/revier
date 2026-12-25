@@ -89,51 +89,24 @@ func TestDoctorEndsCleanWhenEverythingLoads(t *testing.T) {
 	}
 }
 
-// A link to this machine is left out of every load, and doctor says how many
-// it left and which files: a missing project is otherwise hard to explain. It
-// is no problem, since the link is right on the other machine.
-func TestDoctorNamesTheLinksToThisMachineItSkipped(t *testing.T) {
-	machine, err := os.Hostname()
-	if err != nil {
-		t.Skip("no hostname:", err)
-	}
-	t.Setenv("REVIER_SSH_CONFIG", filepath.Join(t.TempDir(), "none"))
-	root := configRoot(t, "", map[string]string{"sound.toml": sound, "self.toml": "[remote]\nhost = \"" + machine + "\"\n"})
+// A file that was a link is a problem of its own, with what to do about it.
+func TestDoctorSaysThatALinkIsGone(t *testing.T) {
+	root := configRoot(t, "", map[string]string{
+		"sound.toml": sound,
+		"far.toml":   "path = \"/srv/far\"\n[remote]\nhost = \"farbox\"\nproject = \"far\"\n",
+	})
 
 	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != nil {
-		t.Fatalf("cmdDoctor: %v", err)
+	if err := cmdDoctor(&out, nil); err != (problemsFound{files: 1}) {
+		t.Fatalf("err = %v, want one file with problems", err)
 	}
-	self := filepath.Join(root, "projects", "self.toml")
-	for _, want := range []string{"1 project, 0 files with problems", "skipped 1 link to this machine:\n  " + self + "\n"} {
+	for _, want := range []string{
+		filepath.Join(root, "projects", "far.toml") + "\n",
+		"links are gone; delete the file, and reach the project on its machine with alt+r or `revier --on farbox`",
+	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("report should contain %q:\n%s", want, out.String())
 		}
-	}
-}
-
-// A link to a machine the machines screen does not list still works, so it is
-// no problem; doctor names it, and not a link to a machine on the list.
-func TestDoctorNamesTheLinksToAMachineNotOnTheList(t *testing.T) {
-	t.Setenv("REVIER_SSH_CONFIG", filepath.Join(t.TempDir(), "none"))
-	root := configRoot(t, "", map[string]string{
-		"far.toml":  "[remote]\nhost = \"farbox\"\nproject = \"far\"\n",
-		"near.toml": "[remote]\nhost = \"buildbox\"\nproject = \"near\"\n",
-	})
-	if err := config.AddMachine(root, "buildbox"); err != nil {
-		t.Fatal(err)
-	}
-
-	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != nil {
-		t.Fatalf("cmdDoctor: %v", err)
-	}
-	far := filepath.Join(root, "projects", "far.toml")
-	if want := "1 link to a machine not on the machine list (a link works without it):\n  " + far + " (farbox)\n"; !strings.Contains(out.String(), want) {
-		t.Errorf("report should contain %q:\n%s", want, out.String())
-	}
-	if strings.Contains(out.String(), "near.toml") {
-		t.Errorf("a link to a machine on the list should not be named:\n%s", out.String())
 	}
 }
 
@@ -328,35 +301,6 @@ key = "ctrl+alt+r"
 	}
 }
 
-// A link declares its realization under [target.remote], so a link target
-// with none is never told to add the local table a line above told it to
-// move, and a local target keeps the local advice.
-func TestDoctorAdvisesALinkTargetTheRemoteTable(t *testing.T) {
-	t.Setenv("REVIER_SSH_CONFIG", filepath.Join(t.TempDir(), "none"))
-	root := configRoot(t, "", map[string]string{
-		"far.toml":  "path = \"/x\"\n[remote]\nhost = \"buildbox\"\n\n[[target]]\nname = \"ed\"\n  [target.window]\n  launch = [\"code\"]\n  match = { class = \"^code$\" }\n",
-		"near.toml": sound + "\n[[target]]\nname = \"ed\"\n",
-	})
-
-	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != (problemsFound{files: 2}) {
-		t.Fatalf("err = %v, want two files with problems", err)
-	}
-	ofFar, ofNear, ok := strings.Cut(out.String(), filepath.Join(root, "projects", "near.toml"))
-	if !ok {
-		t.Fatalf("report should name near.toml:\n%s", out.String())
-	}
-	if !strings.Contains(ofFar, "fix: give the target a `[target.remote.window]` or `[target.remote.runtime]` table") {
-		t.Errorf("far.toml should be advised on the remote tables:\n%s", out.String())
-	}
-	if strings.Contains(ofFar, "`[target.window]`") {
-		t.Errorf("far.toml should never be advised a local table:\n%s", out.String())
-	}
-	if !strings.Contains(ofNear, "fix: give the target a `[target.window]` or `[target.runtime]` table") {
-		t.Errorf("near.toml should keep the local advice:\n%s", out.String())
-	}
-}
-
 // An unknown name in [hosts] stops every command that lists or opens, so
 // doctor reports it, in any position: after a host that works and after
 // none too, where host selection never reaches it.
@@ -514,34 +458,6 @@ func TestDoctorWarnsWhenLocalProjectsShareADirectory(t *testing.T) {
 	}
 	if n := strings.Count(out.String(), "warning:"); n != 3 {
 		t.Errorf("%d warnings, want 3: other.toml matches no other file:\n%s", n, out.String())
-	}
-}
-
-// Two links that name one project on one host are one remote checkout under
-// two names. A local project with the same path text as a link is normal: the
-// link's path is the one on its host.
-func TestDoctorWarnsWhenLinksShareARemoteProject(t *testing.T) {
-	t.Setenv("REVIER_SSH_CONFIG", filepath.Join(t.TempDir(), "none"))
-	root := configRoot(t, "", map[string]string{
-		"far.toml":       "path = \"/tmp/sound\"\n[remote]\nhost = \"farbox\"\nproject = \"far\"\n",
-		"alias.toml":     "[remote]\nhost = \"farbox\"\nproject = \"far\"\n",
-		"elsewhere.toml": "[remote]\nhost = \"nearbox\"\nproject = \"far\"\n",
-		"sound.toml":     sound,
-	})
-	projects := filepath.Join(root, "projects")
-
-	var out strings.Builder
-	if err := cmdDoctor(&out, nil); err != nil {
-		t.Fatalf("cmdDoctor: %v, want a clean end: a warning is not a problem", err)
-	}
-	want := "warning: 2 project files name one project, far on farbox; keep one file, delete the others:\n" +
-		"  " + filepath.Join(projects, "alias.toml") + "\n" +
-		"  " + filepath.Join(projects, "far.toml") + "\n"
-	if !strings.Contains(out.String(), want) {
-		t.Errorf("report should contain %q:\n%s", want, out.String())
-	}
-	if n := strings.Count(out.String(), "warning:"); n != 1 {
-		t.Errorf("%d warnings, want 1: only the two links to far on farbox:\n%s", n, out.String())
 	}
 }
 

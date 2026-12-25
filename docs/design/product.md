@@ -124,7 +124,7 @@ it.
 The popup is the surface in a window revier places and run-or-raises,
 sized by the window host's rules before it is drawn.
 Leaving it hides it, and the next press raises the same process again. A cold start
-on every press — a terminal, the TUI, and a first survey of every linked host —
+on every press — a terminal, the TUI, and a first survey —
 is too slow for the one keystroke the product promises. A full shutdown is the
 exception: it quits the popup, because nothing is left to raise it over, and
 the next press is a cold start that offers the restore.
@@ -163,10 +163,7 @@ quits after it, and its next start opens on the restore of what it closed, or
 on a fresh start. Any open ends the memory, so a desktop key pressed in the
 meantime is never answered later by a dialog about a desktop that is gone.
 
-A surface without the focus refreshes slowly, since nobody reads it. A
-linked host is asked at a bounded rate, and less often while it does not
-answer, because each round is a whole survey on that host. This
-machine's rows never wait for a linked host.
+A surface without the focus refreshes slowly, since nobody reads it.
 
 The desktop's top bar carries a count of this machine's agents in each
 state, and opens the popup. It is not a surface: it reads through
@@ -203,8 +200,6 @@ the list of projects is revier's.
   agent is the job; a command makes no such exception
 - Work on another machine: its own revier, with its windows on this desktop
   (decisions/0231)
-- Projects on another machine, surveyed by the revier installed there
-  (decisions/0040)
 - Saved sessions, pause, and shutdown
 - `revier doctor` (decisions/0085), `revier each` and `revier events`
   (decisions/0112)

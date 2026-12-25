@@ -1,8 +1,8 @@
 // Package testenv keeps a test binary off the user's own revier files: the
-// configuration, the state, the ssh configuration a link is checked
+// configuration, the state, the ssh configuration the machine list is checked
 // against, and the kitty configuration, the window rules and the panel
-// extension `revier setup` writes. A package whose code reaches any of them calls Run from its
-// TestMain; see docs/TESTING.md. NoTools keeps one test off the tools on the
+// extension `revier setup` writes. A package whose code reaches any of them
+// calls Run from its TestMain; see docs/TESTING.md. NoTools keeps one test off the tools on the
 // PATH, and NoServiceManager off the user's service manager. Tool puts a
 // script in a tool's place, and OwnGroup is the test that a tool runs in a
 // process group of its own. SocketDir is a directory for a test's socket.

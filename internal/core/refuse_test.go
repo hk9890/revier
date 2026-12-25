@@ -87,6 +87,7 @@ func TestRefuseDelete(t *testing.T) {
 		return revier.ProjectView{Project: revier.Project{Name: "demo"}, Targets: []revier.TargetView{{Name: "editor", Ref: revier.TargetRef{Host: host, ID: "1"}}}}
 	}
 	idle := revier.ProjectView{Project: revier.Project{Name: "demo"}, Targets: []revier.TargetView{{Name: "editor"}}}
+	unloaded := revier.ProjectView{Project: revier.Project{Name: "demo"}, Invalid: "does not load"}
 	bound := func(host string) map[revier.ProjectName]map[revier.TargetName]revier.TargetRef {
 		return map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"demo": {"editor": {Host: host, ID: "1"}}}
 	}
@@ -103,6 +104,7 @@ func TestRefuseDelete(t *testing.T) {
 		{"the survey saw its window", view("gnome"), core.Settled{Surveyed: true}, ""},
 		{"state bound it on the runtime", idle, core.Settled{Surveyed: true, Bound: bound("hc")}, "demo is running"},
 		{"state bound its window", idle, core.Settled{Surveyed: true, Bound: bound("gnome")}, ""},
+		{"state bound a target of a file that does not load", unloaded, core.Settled{Surveyed: true, Bound: bound("hc")}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := c.RefuseDelete(tc.view, tc.settled)
