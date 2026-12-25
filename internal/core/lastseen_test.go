@@ -4,8 +4,6 @@ package core_test
 
 import (
 	"context"
-	"errors"
-	"slices"
 	"testing"
 
 	"github.com/hk9890/revier/internal/core"
@@ -37,7 +35,7 @@ func TestSeenRecordsWhatSessionRecordsWithoutAskingAProbe(t *testing.T) {
 	p.Agents = []core.NamedAgent{{Name: "dtop", Command: []string{"dtop"}}}
 	report := c.Survey(context.Background(), []core.Project{p})
 
-	seen, ok := c.Seen(report, core.RemoteAnswers{}, session.Session{})
+	seen, ok := c.Seen(report)
 	if !ok {
 		t.Fatal("Seen took nothing, want what the survey saw")
 	}
@@ -63,7 +61,7 @@ func TestASessionIsNotLeftOnAProjectItDoesNotHold(t *testing.T) {
 	report := c.Survey(t.Context(), []core.Project{prepared(t, project())})
 
 	saved, _ := c.Session(t.Context(), report)
-	seen, ok := c.Seen(report, core.RemoteAnswers{}, session.Session{})
+	seen, ok := c.Seen(report)
 	if !ok || len(saved.Projects) != 1 {
 		t.Fatalf("save = %+v, seen ok = %v, want revier recorded", saved, ok)
 	}
@@ -77,46 +75,8 @@ func TestASessionIsNotLeftOnAProjectItDoesNotHold(t *testing.T) {
 func TestSeenTakesNothingWhileAHostHereCannotList(t *testing.T) {
 	c, projects := degraded(t, "wm")
 	report := c.Survey(context.Background(), projects)
-	if s, ok := c.Seen(report, core.RemoteAnswers{}, session.Session{}); ok {
+	if s, ok := c.Seen(report); ok {
 		t.Errorf("Seen = %+v, want nothing while wm cannot list", s)
-	}
-}
-
-// A held link whose host gives no answer keeps what was last seen of it,
-// its agents and their conversations with it.
-func TestSeenKeepsALinkAsLastSeenWhileItsHostDoesNotAnswer(t *testing.T) {
-	answering := hostAgent("box.4242", revier.StatusIdle)
-	answering.State.Session, answering.State.Dir = "abc-123", "/srv/far/wt"
-	c, _, remote, _ := linked(t, answering)
-	projects := []core.Project{linkProject(t)}
-	local := c.SurveyLocal(context.Background(), projects)
-	prev, ok := c.Seen(local, c.AskRemotes(context.Background(), projects), session.Session{})
-	want := []session.Agent{{Harness: "claude", Session: "abc-123", Dir: "/srv/far/wt"}}
-	if !ok || len(prev.Projects) != 1 || !slices.Equal(prev.Projects[0].Targets[0].Agents, want) {
-		t.Fatalf("Seen = %+v, %v, want the link's home with the host's agent", prev, ok)
-	}
-
-	remote.Err = errors.New("buildbox: connection refused")
-	got, ok := c.Seen(local, c.AskRemotes(context.Background(), projects), prev)
-	if !ok || !got.SameAs(prev) {
-		t.Errorf("Seen = %+v, %v, want what was last seen of far: %+v", got, ok, prev)
-	}
-}
-
-// A held link whose host never answered while a surface ran is kept as a
-// save keeps it while its host is down: its window here, and none of its
-// agents. A host down for the whole run then costs its own agents, not the
-// snapshot of every other project.
-func TestSeenKeepsALinkNeverAnsweredWithoutItsAgents(t *testing.T) {
-	c, _, remote, _ := linked(t, hostAgent("box.4242", revier.StatusIdle))
-	remote.Err = errors.New("buildbox: connection refused")
-	projects := []core.Project{linkProject(t)}
-	local := c.SurveyLocal(context.Background(), projects)
-	for _, answers := range []core.RemoteAnswers{{}, c.AskRemotes(context.Background(), projects)} {
-		s, ok := c.Seen(local, answers, session.Session{})
-		if !ok || len(s.Projects) != 1 || s.Targets() == 0 || s.Agents() != 0 {
-			t.Errorf("Seen = %+v, %v, want the link's window and none of its agents", s, ok)
-		}
 	}
 }
 
@@ -126,7 +86,7 @@ func TestSeenKeepsALinkNeverAnsweredWithoutItsAgents(t *testing.T) {
 func TestLostIsATargetTheSnapshotHoldsThatIsNotOpen(t *testing.T) {
 	c, _, wm, projects := openDesktop(t, revier.StatusIdle)
 	report := survey(t, c, projects, nil)
-	seen, ok := c.Seen(report, core.RemoteAnswers{}, session.Session{})
+	seen, ok := c.Seen(report)
 	if !ok || seen.Targets() != 2 {
 		t.Fatalf("Seen = %+v, %v, want home and notes, and not the editor window", seen, ok)
 	}

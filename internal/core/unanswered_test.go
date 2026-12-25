@@ -74,9 +74,9 @@ func TestAConfirmedCloseClosesALinkWhoseHostDidNotAnswer(t *testing.T) {
 func TestAHostThatGaveNoAnswerIsNotAskedAgainAtOnce(t *testing.T) {
 	c, _, remote, projects := gone(t)
 	c.AskRemotes(t.Context(), projects)
-	failed := c.AskRemotes(t.Context(), projects)
-	if len(remote.Asked) != 1 || !failed.Failed() {
-		t.Fatalf("asked %d times, failed %v; want one ask and the failure standing", len(remote.Asked), failed.Failed())
+	got := c.Survey(t.Context(), projects).Views[0].Unreachable
+	if len(remote.Asked) != 1 || !strings.Contains(got, "hostname does not resolve") {
+		t.Fatalf("asked %d times, unreachable = %q; want one ask and the failure standing", len(remote.Asked), got)
 	}
 }
 

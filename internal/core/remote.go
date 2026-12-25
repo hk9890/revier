@@ -147,17 +147,6 @@ type RemoteAnswers struct {
 	by map[revier.ProjectName]remoteAnswer
 }
 
-// Failed reports answers in which the host gave no answer at all. A host
-// that answered and did not list a project is reachable, and has not failed.
-func (a RemoteAnswers) Failed() bool {
-	for _, answer := range a.by {
-		if !answer.unreached {
-			return false
-		}
-	}
-	return len(a.by) > 0
-}
-
 // hosts are the hosts that were asked, sorted, for the log line of the
 // survey that asked them.
 func (a RemoteAnswers) hosts() []string {
@@ -357,7 +346,7 @@ func dropDoubles(v *revier.ProjectView, at int) {
 	for i, a := range v.Agents[:at] {
 		held[panelKey(a.Ref, a.Panel)] = i
 	}
-	// A copy: the agents read here are the listing's, which Lay leaves as
+	// A copy: the agents read here are the listing's, which lay leaves as
 	// they were.
 	kept := slices.Clone(v.Agents[:at])
 	for _, a := range v.Agents[at:] {

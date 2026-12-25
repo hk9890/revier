@@ -282,29 +282,6 @@ func TestSurveyReportsAProjectItsHostDidNotList(t *testing.T) {
 	}
 }
 
-// Failed is a host that gave no answer at all, which the surface backs off
-// from. A host that answered and did not list the
-// project is reachable, so the next round asks it at the usual gap.
-func TestFailedIsAHostThatGaveNoAnswer(t *testing.T) {
-	down := hosttest.NewRemote("buildbox")
-	down.Err = errors.New("buildbox: connection refused")
-	up := hosttest.NewRemote("buildbox", answer("other", revier.StatusIdle))
-	for _, tc := range []struct {
-		name   string
-		remote revier.Remote
-		want   bool
-	}{
-		{"unreached", down, true},
-		{"did not list the project", up, false},
-	} {
-		c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{"buildbox": tc.remote}}
-		answers := c.AskRemotes(context.Background(), []core.Project{prepared(t, remoteProject("demo"))})
-		if got := answers.Failed(); got != tc.want {
-			t.Errorf("%s: Failed() = %v, want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
 // A host with no remote yet gets one from the factory, once, and keeps it:
 // a machine added while the surface runs needs no restart.
 func TestARemoteIsMadeOnDemandAndKept(t *testing.T) {
@@ -331,10 +308,8 @@ func TestSurveyReportsAHostNothingIsWiredFor(t *testing.T) {
 }
 
 // The survey of this machine asks no linked host, so it costs what the hosts
-// here cost. A link's view is the one of the window that reaches it, and the
-// host's answer is laid over it whenever it arrives, the same listing as often
-// as answers do.
-func TestSurveyLocalAsksNoHostAndLayPutsItsAnswerOver(t *testing.T) {
+// here cost. A link's view is the one of the window that reaches it.
+func TestSurveyLocalAsksNoHost(t *testing.T) {
 	rt := hosttest.NewRuntime("kitty")
 	rt.Add("session:demo", "kitty")
 	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusBlocked))
@@ -348,39 +323,11 @@ func TestSurveyLocalAsksNoHostAndLayPutsItsAnswerOver(t *testing.T) {
 	if v := local.Views[0]; !v.Running || len(v.Agents) != 0 || v.PathExists || v.Unreachable != "" {
 		t.Errorf("local view = %+v, want the window here and nothing of the host's", v)
 	}
-
-	answers := c.AskRemotes(context.Background(), projects)
-	for range 2 {
-		v := c.Lay(local, answers).Views[0]
-		if !v.WaitsForYou() || len(v.Agents) != 1 || !v.PathExists || !v.Running {
-			t.Errorf("laid view = %+v, want the host's one agent and checkout over the window here", v)
-		}
-	}
-	if v := local.Views[0]; len(v.Agents) != 0 || v.PathExists {
-		t.Errorf("local view after the lay = %+v, want it as it was listed", v)
-	}
-}
-
-// An answer is for the link as its file named it when the host was asked: a
-// link pointed at another project since has none.
-func TestAnAnswerIsForTheLinkThatWasAsked(t *testing.T) {
-	remote := hosttest.NewRemote("buildbox", answer("demo", revier.StatusIdle))
-	c := &core.Core{Runtime: hosttest.NewRuntime("kitty"), Remotes: map[string]revier.Remote{"buildbox": remote}}
-	link := prepared(t, remoteProject("demo"))
-	answers := c.AskRemotes(context.Background(), []core.Project{link, prepared(t, project())})
-
-	moved := remoteProject("demo")
-	moved.Remote.Project = "other"
-	local := c.SurveyLocal(context.Background(), []core.Project{prepared(t, moved)})
-	if v := c.Lay(local, answers).Views[0]; v.PathExists || len(v.Agents) != 0 {
-		t.Errorf("view = %+v, want nothing laid over a link the answer is not for", v)
-	}
 }
 
 // A program on a link's host, such as terraform waiting for its yes, is the
-// host's word as its agents are: the survey and a lay show it on the link,
-// without the host's ref, which names an instance there. The listing the lay
-// went over keeps none.
+// host's word as its agents are: the survey shows it on the link, without the
+// host's ref, which names an instance there.
 func TestALinkShowsTheProgramsItsHostReports(t *testing.T) {
 	apply := revier.ProgramStatus{ID: "apply", State: "blocked", App: "terraform", Msg: "apply?"}
 	host := answer("demo", revier.StatusIdle)
@@ -393,12 +340,5 @@ func TestALinkShowsTheProgramsItsHostReports(t *testing.T) {
 
 	if got := c.Survey(t.Context(), projects).Views[0].Programs; !slices.Equal(got, want) {
 		t.Errorf("surveyed programs = %+v, want %+v", got, want)
-	}
-	local := c.SurveyLocal(t.Context(), projects)
-	if got := c.Lay(local, c.AskRemotes(t.Context(), projects)).Views[0].Programs; !slices.Equal(got, want) {
-		t.Errorf("laid programs = %+v, want %+v", got, want)
-	}
-	if got := local.Views[0].Programs; len(got) != 0 {
-		t.Errorf("local programs after the lay = %+v, want none", got)
 	}
 }
