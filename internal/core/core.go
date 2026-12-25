@@ -648,16 +648,15 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 					// next press raises it instead of opening another. The
 					// agents of the tabs that opened started; no other did.
 					res.Agents = notAdded(append(agents, make([]AgentOutcome, len(extra))...), tabs.laid[len(res.Tabs)-1])
-					// A view that draws its own windows has drawn none yet.
-					_, noWindow = c.shower(ref)
+					// The view has drawn no window yet.
+					noWindow = true
 					return fmt.Errorf("%s: %w", host.Name(), err)
 				}
 			}
 			added, as, err := c.addAgents(ctx, host, p, p.layout(real), ref, extra)
 			res.Agents, res.AgentErr = append(agents, added...), err
 			res.As = append(make([]string, len(agents)), as...)
-			// A view that opens its own windows draws the instance once every
-			// tab of it runs.
+			// The view draws the instance once every tab of it runs.
 			if opened, err := c.show(ctx, ref, true); err != nil {
 				noWindow = !opened
 				return fmt.Errorf("%s: show new %s: %w", c.View.Name(), name, err)
@@ -768,7 +767,7 @@ func (c *Core) raise(ctx context.Context, osw revier.TargetRef, name revier.Targ
 // instance of the runtime it shows.
 func (c *Core) raiser(ref revier.TargetRef) (revier.Raiser, bool) {
 	raiser, ok := c.View.(revier.Raiser)
-	if !ok || c.Runtime == nil || ref.Host != c.Runtime.Name() {
+	if !ok || ref.Host != c.Runtime.Name() {
 		return nil, false
 	}
 	return raiser, true
@@ -1108,7 +1107,7 @@ func (c *Core) osWindowOf(snap snapshot, inst revier.Instance) (revier.Instance,
 // as soon as two runtime instances answer to it, because a guess here would
 // attach a project to the wrong terminal.
 func (c *Core) runtimeOf(instances []revier.Instance, w revier.Instance) (revier.Instance, bool) {
-	if c.Runtime == nil || c.Window == nil || !c.osWindows() ||
+	if c.Window == nil || !c.osWindows() ||
 		w.Ref.Host != c.Window.Name() || w.Title == "" {
 		return revier.Instance{}, false
 	}
@@ -1153,7 +1152,7 @@ func (c *Core) attachment(instances []revier.Instance, ref revier.TargetRef) []r
 // bridged reports whether inst lives in an OS window the window host raises:
 // it is the runtime's, and its view reports OSWindows.
 func (c *Core) bridged(inst revier.Instance) bool {
-	return c.Window != nil && c.Runtime != nil && inst.Ref.Host == c.Runtime.Name() && c.osWindows()
+	return c.Window != nil && c.osWindows() && inst.Ref.Host == c.Runtime.Name()
 }
 
 // Focus activates a ref on the host that produced it and raises the OS window

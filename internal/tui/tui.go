@@ -644,9 +644,8 @@ func (m Model) agentsEsc() string {
 	return "quit"
 }
 
-// hostWait bounds one round of host calls - a survey, one focus, or the
-// probe of a runtime host - so a hung wctl or kitty socket costs one refresh
-// and not the surface.
+// hostWait bounds one round of host calls - a survey or one focus - so a hung
+// wctl, hc or kitty socket costs one refresh and not the surface.
 const hostWait = 10 * time.Second
 
 // Survey is one refresh: one bulk listing per host, matched locally. It

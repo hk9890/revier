@@ -217,24 +217,6 @@ func TestShutdownClosesAnAttachedTerminalAndLeavesAnAttachedWindow(t *testing.T)
 	}
 }
 
-// A host that cannot close is not asked to: its step is named as left open.
-func TestShutdownLeavesOpenWhatItsHostCannotClose(t *testing.T) {
-	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
-	c.Runtime = bareRuntime{rt}
-	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
-
-	out, _ := c.Shutdown(context.Background(), plan, 0, reading(projects))
-	if len(rt.Closed) != 0 {
-		t.Errorf("runtime closed %v, want nothing asked of it", rt.Closed)
-	}
-	if closed, open, _ := out.Counts(); closed != 0 || open != 2 {
-		t.Errorf("counts = %d closed, %d open; want 0 and 2", closed, open)
-	}
-	if note := out[1].Note(); note != "left open: its host cannot close it" {
-		t.Errorf("note = %q", note)
-	}
-}
-
 // A program may keep its terminal open. The shutdown waits for it, and then
 // names it as still open.
 func TestShutdownNamesAnInstanceThatStayed(t *testing.T) {
@@ -1003,16 +985,11 @@ func TestAForcedCloseClosesTheTabTheRecheckReadAgain(t *testing.T) {
 // desktop had been closed.
 func TestAShutdownThatClosesNothingSavesNothing(t *testing.T) {
 	c, rt, _, projects := openDesktop(t, revier.StatusIdle)
-	c.Runtime, c.View = bareRuntime{rt}, bareView{rt}
 	plan := c.ShutdownPlan(survey(t, c, projects, nil), "", core.ShutdownAll)
 	if len(plan) == 0 {
-		t.Fatal("plan is empty; want steps no host can close")
+		t.Fatal("plan is empty; want steps the recheck cannot read")
 	}
-	for _, s := range plan {
-		if !s.Action.Leaves() {
-			t.Fatalf("step %s = %v, want every step one no host closes", s.Name(), s.Action)
-		}
-	}
+	rt.SetInstancesErr(errRuntimeGone)
 
 	saved := false
 	opts := reading(projects)

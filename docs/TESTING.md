@@ -31,7 +31,7 @@ Pin core behaviour at L2 with `hosttest.Fake`.
 
 L2 does not replace L4. L4 pins that a press on a real hc core focuses what
 `Open` made, as `hosttest.FakeView` reports the focus. Check at L6 whether a
-real view moves the focus, and a read's history: neither has a headless test.
+real view moves the focus: it has no headless test.
 
 ## What every host test must cover
 

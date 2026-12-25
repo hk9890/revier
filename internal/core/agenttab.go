@@ -210,12 +210,9 @@ func (c *Core) runsHarness(spec revier.PanelSpec, name, recorded string) bool {
 }
 
 // addAgents opens an agent tab in a workspace that has just opened, for each
-// agent, in order, and then makes the panel that was current before them
-// current again: a restore leaves the workspace as it opened, after a failed
-// tab too. Under a view that draws the workspace only once its tabs run, no
-// panel is current yet, and the launch makes its active tab current after
-// the view draws it. A tab that fails stops the rest, which are named as not added, and
-// the error is returned beside the outcomes: the workspace is open, so it is
+// agent, in order. The view draws the workspace once they all run, and the
+// launch then makes its active tab current. A tab that fails stops the rest,
+// which are named as not added, and the error is returned beside the outcomes: the workspace is open, so it is
 // not the launch's failure. A failed OpenTab leaves no tab behind, so the
 // agent it names is not running anywhere. as is the named agent each agent
 // recorded with no name came back as, as chosenAs says.
@@ -226,31 +223,15 @@ func (c *Core) addAgents(ctx context.Context, host revier.Host, p Project, layou
 	if !ok {
 		return outcomes, as, nil
 	}
-	var current revier.PanelID
-	opened := false
-	var failed error
 	for n, tab := range tabs {
 		if tab.Panels == nil {
 			continue
 		}
-		if !opened {
-			cur, err := opener.FocusedPanel(ctx, ref)
-			if err != nil {
-				return notAdded(outcomes, n), as, fmt.Errorf("%s: agent tab: %w", host.Name(), err)
-			}
-			current, opened = cur, true
-		}
 		if _, err := opener.OpenTab(ctx, ref, tab, agentVars(resumes[n])); err != nil {
-			outcomes, failed = notAdded(outcomes, n), fmt.Errorf("%s: agent tab: %w", host.Name(), err)
-			break
+			return notAdded(outcomes, n), as, fmt.Errorf("%s: agent tab: %w", host.Name(), err)
 		}
 	}
-	if opened && current != "" {
-		if err := opener.FocusPanel(ctx, ref, current); err != nil {
-			return outcomes, as, errors.Join(failed, fmt.Errorf("%s: focus the workspace after its agent tabs: %w", host.Name(), err))
-		}
-	}
-	return outcomes, as, failed
+	return outcomes, as, nil
 }
 
 // notAdded names the agent at n, and every later one that would have had a
@@ -362,9 +343,6 @@ func (c *Core) PanelOwner(ctx context.Context, projects []Project, panel revier.
 		return Workspace{}, err
 	}
 	bound := c.state().Bound
-	if c.Runtime == nil {
-		return Workspace{}, fmt.Errorf("%w: no runtime holds panels", ErrNoHost)
-	}
 	snap, failed := c.listing(ctx)
 	if err := failed[c.Runtime.Name()]; err != nil {
 		return Workspace{}, err
@@ -531,8 +509,8 @@ func (c *Core) NewAgent(ctx context.Context, w Workspace, r Resume) (AgentOutcom
 // what a script asks for, whose user is typing in another window. Nothing is
 // focused and nothing is raised, so a workspace whose OS window cannot be
 // raised takes the tab too; which tab that workspace shows afterwards is its
-// view's (PanelFocuser). The panel is the new agent's, which is all the
-// caller has to find it by.
+// view's. The panel is the new agent's, which is all the caller has to find it
+// by.
 func (c *Core) AddAgent(ctx context.Context, w Workspace, r Resume) (revier.PanelID, AgentOutcome, error) {
 	return c.newAgent(ctx, w, r, false)
 }

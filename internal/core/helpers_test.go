@@ -25,15 +25,9 @@ func prepared(t *testing.T, p revier.Project) core.Project {
 	return core.PrepareProject(p)
 }
 
-// bareRuntime is a runtime with no optional capability, bareView a
-// view with none, and bareWindow a window host with none: the port interface
-// alone is embedded, so the fake's optional methods are not promoted. A test
-// that needs a host without one capability - no Closer, no PanelFocuser, no
-// WindowPlacer - wraps the fake in one of these.
-type bareRuntime struct{ revier.Runtime }
-
-type bareView struct{ revier.View }
-
+// bareWindow is a window host with no optional capability, such as
+// WindowPlacer: the port interface alone is embedded, so the fake's optional
+// methods are not promoted.
 type bareWindow struct{ revier.WindowController }
 
 // otherProject is a second project, whose home workspace is "session:other".

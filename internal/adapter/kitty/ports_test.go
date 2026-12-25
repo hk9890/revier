@@ -17,14 +17,9 @@ import (
 func TestKittyIsAViewAlone(t *testing.T) {
 	var view revier.View = &kitty.View{}
 	for name, ok := range map[string]bool{
-		"Shower":        is[revier.Shower](view),
-		"PanelFocuser":  is[revier.PanelFocuser](view),
-		"TabFocuser":    is[revier.TabFocuser](view),
 		"PanelFinder":   is[revier.PanelFinder](view),
 		"BesideOpener":  is[revier.BesideOpener](view),
 		"TabRestCloser": is[revier.TabRestCloser](view),
-		"PanelHider":    is[revier.PanelHider](view),
-		"RecordKeeper":  is[revier.RecordKeeper](view),
 	} {
 		if !ok {
 			t.Errorf("the kitty view is no %s", name)

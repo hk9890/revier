@@ -561,7 +561,7 @@ func (c *Core) switchPopup(ctx context.Context, windows []revier.Instance, focus
 // view opened that the host never lists writes the Warn of placeShown, then
 // the line at Info: nothing is raised.
 func (c *Core) RaiseSelf(ctx context.Context) error {
-	if c.Self == nil || c.Runtime == nil {
+	if c.Self == nil {
 		return nil
 	}
 	start := time.Now()

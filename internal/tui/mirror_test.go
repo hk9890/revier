@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -8,7 +9,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
@@ -116,16 +116,13 @@ func TestTheWheelScrollsTheMirrorOverTheScreen(t *testing.T) {
 	scrolled("once more is written")
 }
 
-// A panel nothing here can read leaves the mirror a note, and the head
-// stands.
+// A panel whose first read fails leaves the mirror a note, and the head stands.
 func TestAPanelThatCannotBeReadLeavesANote(t *testing.T) {
-	m, rt, _ := listedWorld(t, 160, 30,
-		listed{project: "alpha", status: revier.StatusIdle, on: "one", screen: "never shown"})
-	rt.ScreenErr = core.ErrNoScreen
-	m, _ = press(m, "down")
-	m = switched(switched(m)).Mirrored()
+	m, rt, _ := listedSurface(t, 160, 30, listed{project: "alpha", status: revier.StatusIdle, on: "one"})
+	rt.ScreenErr = errors.New("hc timed out")
+	m = switched(m).Said().Mirrored()
 	body := pane(m)
-	if !strings.Contains(body, "cannot be read") || !strings.Contains(body, "Agent    one") {
+	if !strings.Contains(body, "could not be read") || !strings.Contains(body, "Agent    one") {
 		t.Errorf("pane = %q, want the head and a note in the mirror's place", body)
 	}
 }

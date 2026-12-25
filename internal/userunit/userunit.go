@@ -42,8 +42,8 @@ type Unit struct {
 // says whether u runs, Start starts nothing more and returns procgroup's error.
 //
 // The unit runs on when the kernel's OOM killer ends one of its processes:
-// the service manager's default stops the whole unit, and with the workspace
-// kitty every agent in it.
+// the service manager's default stops the whole unit, and with the hc core
+// every agent, with the workspace kitty every window.
 //
 // When systemd-run fails and u neither runs nor is starting, Start writes one
 // WARN "the service manager did not start the unit; starting it detached",

@@ -205,7 +205,7 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 	return out, back
 }
 
-// showRunning has a view that opens windows of its own show the instance of a
+// showRunning has the view show the instance of a
 // target the restore found running, as a press would: a view closed since
 // the save comes back over the live terminals on the panel that had the
 // focus last, else its own tab, and starts nothing. The window host does not
@@ -216,8 +216,7 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 // tab, target is the target the tab is inside. The target runs, and the next
 // press shows it.
 func (c *Core) showRunning(ctx context.Context, p Project, name revier.TargetName) {
-	shower, ok := c.View.(revier.Shower)
-	if !ok || c.Runtime == nil {
+	if c.View == nil {
 		return
 	}
 	i, ok := p.index(name)
@@ -248,7 +247,7 @@ func (c *Core) showRunning(ctx context.Context, p Project, name revier.TargetNam
 		return
 	}
 	recalled := c.recalled(ctx, inst.Ref)
-	opened, err := shower.Show(ctx, inst, true)
+	opened, err := c.View.Show(ctx, inst, true)
 	if err == nil && opened {
 		// The window opens again as a press opens it: on the panel it had
 		// the focus on last, and where a launch's goes.

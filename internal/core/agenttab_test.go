@@ -535,8 +535,8 @@ func TestOutsideKeyRefusalIsTheRefusalOfThePress(t *testing.T) {
 }
 
 // Every failure other than a window outside a workspace is returned, so the
-// key's own fallback runs: a panel the runtime does not hold, a plain tab
-// that does not open, and no runtime at all.
+// key's own fallback runs: a panel the runtime does not hold, and a plain tab
+// that does not open.
 func TestPlaceTabAtAPanelReturnsEveryOtherFailure(t *testing.T) {
 	c, rt, projects, _ := twoWorkspaces(t, []revier.Panel{{ID: "1"}}, nil)
 	if _, err := tabAtPanel(c, projects, "42", "", core.OutsideTab); !errors.Is(err, core.ErrNoPanel) {
@@ -549,9 +549,6 @@ func TestPlaceTabAtAPanelReturnsEveryOtherFailure(t *testing.T) {
 		t.Errorf("tab fails: err = %v, want it returned", err)
 	}
 
-	if _, err := tabAtPanel(&core.Core{}, projects, "9", "", core.OutsideTab); !errors.Is(err, core.ErrNoHost) {
-		t.Errorf("no runtime: err = %v, want ErrNoHost", err)
-	}
 	if len(rt.Tabs) != 0 {
 		t.Errorf("tabs = %+v, want none", rt.Tabs)
 	}

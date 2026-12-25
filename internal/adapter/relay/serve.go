@@ -16,24 +16,13 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// Drawer is the desktop's own view, which draws the windows.
-type Drawer interface {
-	revier.View
-	revier.Shower
-	revier.PanelFocuser
-	revier.TabFocuser
-	revier.FocusRecaller
-	revier.InstanceRecaller
-	revier.RecordKeeper
-	revier.PanelHider
-}
-
 // Desktop is the side the person sits at.
 type Desktop struct {
 	// Machine is what this side calls the other one. Every title begins with
-	// it, and every ref the drawer sees.
+	// it, and every ref View sees.
 	Machine string
-	View    Drawer
+	// View is the desktop's own, which draws the windows.
+	View revier.View
 	// Window raises the OS windows; nil raises none.
 	Window revier.WindowController
 	// Popup is the popup the command's terminal is in, nil in any other, and

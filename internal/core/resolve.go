@@ -161,16 +161,15 @@ func (c *Core) projectHolding(projects []Project, ref revier.TargetRef) (Project
 }
 
 // lastFocusedProject is the project of the runtime instance whose window had
-// the focus last, as the view reports it (revier.InstanceRecaller), when a
+// the focus last, as the view reports it (revier.View.LastFocusedInstance), when a
 // project claims that instance. A view that cannot say, or a runtime that
 // cannot list, logs a WARN "resolve: last focused workspace" with err, and
 // the caller goes on to the last project.
 func (c *Core) lastFocusedProject(ctx context.Context, projects []Project) (Project, bool) {
-	recaller, ok := c.View.(revier.InstanceRecaller)
-	if !ok || c.Runtime == nil {
+	if c.View == nil {
 		return Project{}, false
 	}
-	ref, err := recaller.LastFocusedInstance(ctx)
+	ref, err := c.View.LastFocusedInstance(ctx)
 	if err == nil && ref.IsZero() {
 		return Project{}, false
 	}

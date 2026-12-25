@@ -50,19 +50,3 @@ func TestGoAgentRefusesAnAgentThatIsGone(t *testing.T) {
 		t.Errorf("panel focuses = %v, want none", rt.PanelFocuses)
 	}
 }
-
-// A view that cannot focus a panel still brings the user to the instance the
-// agent is in.
-func TestGoAgentInAViewWithoutPanelFocusFocusesTheInstance(t *testing.T) {
-	rt := hosttest.NewRuntime("rt")
-	ref := rt.Add("session:revier", "kitty", agentPanel("2", "idle"))
-	c := &core.Core{Runtime: bareRuntime{rt}, View: bareView{rt}, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
-	p := prepared(t, project())
-
-	if err := c.GoAgent(context.Background(), p.Name, agentsOf(t, c, p)[0]); err != nil {
-		t.Fatalf("GoAgent: %v", err)
-	}
-	if len(rt.Focuses) != 1 || rt.Focuses[0] != ref {
-		t.Errorf("focuses = %v, want the instance %v", rt.Focuses, ref)
-	}
-}

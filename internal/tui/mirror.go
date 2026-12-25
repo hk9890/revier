@@ -161,7 +161,7 @@ func (mi *mirror) readScreen(c *core.Core, a revier.AgentView) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), detailWait)
 		defer cancel()
-		text, err := c.Screen(ctx, a)
+		text, err := c.Runtime.ReadPanel(ctx, a.Ref, a.Panel)
 		return mirroredMsg{key: key, seq: seq, text: text, err: err}
 	}
 }
@@ -178,7 +178,6 @@ func (mi *mirror) take(msg mirroredMsg) {
 	at := msg.key.agent
 	panel := "mirror\x00" + at.host + "\x00" + at.id + "\x00" + string(at.panel)
 	switch {
-	case errors.Is(msg.err, core.ErrNoScreen):
 	case errors.Is(msg.err, revier.ErrPanelGone):
 		// A panel that closed while it was read is no failure, as a close of
 		// its project reads it last as it ends. take logs "mirror: panel gone"
@@ -265,8 +264,6 @@ func (mi *mirror) view(th theme.Theme, key listedKey, w, rows int) string {
 	}
 	lines := mi.screenLines()
 	switch {
-	case errors.Is(mi.err, core.ErrNoScreen):
-		return note("The screen of this agent cannot be read here.")
 	case !mi.read:
 		return note("reading...")
 	case mi.err != nil && len(lines) == 0:

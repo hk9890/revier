@@ -161,30 +161,9 @@ func restoreWithAgentTabs(t *testing.T, fail func(*hosttest.FakeRuntime)) (core.
 	return res, rt, err
 }
 
-// A restore reads the current panel before its first agent tab, to make it
-// current again after them. When that read fails no tab is opened: every agent
-// past the layout is named as not added, with the reason beside them.
-func TestARestoreThatCannotReadTheCurrentPanelAddsNoAgentTab(t *testing.T) {
-	res, rt, err := restoreWithAgentTabs(t, func(rt *hosttest.FakeRuntime) { rt.FocusedPanelErr = errRuntimeGone })
-
-	if err != nil {
-		t.Errorf("ActivateWaiting: %v; the workspace opened, so an agent tab's failure is not the launch's", err)
-	}
-	if !errors.Is(res.AgentErr, errRuntimeGone) {
-		t.Errorf("AgentErr = %v, want the runtime's failure", res.AgentErr)
-	}
-	if want := []core.AgentOutcome{core.AgentResumed, core.AgentNotAdded, core.AgentNotAdded}; !slices.Equal(res.Agents, want) {
-		t.Errorf("Agents = %v, want %v", res.Agents, want)
-	}
-	if len(rt.Tabs) != 0 {
-		t.Errorf("tabs = %+v, want none", rt.Tabs)
-	}
-}
-
-// The tabs opened and the workspace's own panel could not be made current
-// again. The agents run, so each keeps its outcome, and the failure is told.
-// The active tab cannot be made current either, which is the launch's failure.
-func TestARestoreThatCannotFocusTheWorkspaceAgainKeepsItsAgents(t *testing.T) {
+// The tabs opened and the active tab could not be made current, which is the
+// launch's failure. The agents run, so each keeps its outcome.
+func TestARestoreThatCannotFocusTheActiveTabKeepsItsAgents(t *testing.T) {
 	whole, _, err := restoreWithAgentTabs(t, func(*hosttest.FakeRuntime) {})
 	if err != nil {
 		t.Fatalf("ActivateWaiting: %v", err)
@@ -194,8 +173,8 @@ func TestARestoreThatCannotFocusTheWorkspaceAgainKeepsItsAgents(t *testing.T) {
 	if !errors.Is(err, errRuntimeGone) || !strings.Contains(err.Error(), "focus tab agent of home") {
 		t.Errorf("err = %v, want the failure to focus the active tab", err)
 	}
-	if !errors.Is(res.AgentErr, errRuntimeGone) || !strings.Contains(res.AgentErr.Error(), "focus the workspace after its agent tabs") {
-		t.Errorf("AgentErr = %v, want the focus failure after the tabs", res.AgentErr)
+	if res.AgentErr != nil {
+		t.Errorf("AgentErr = %v, want none: every agent tab opened", res.AgentErr)
 	}
 	if !slices.Equal(res.Agents, whole.Agents) || slices.Contains(res.Agents, core.AgentNotAdded) {
 		t.Errorf("Agents = %v, want %v as with no failure", res.Agents, whole.Agents)
@@ -205,10 +184,10 @@ func TestARestoreThatCannotFocusTheWorkspaceAgainKeepsItsAgents(t *testing.T) {
 	}
 }
 
-// A tab that did not open and a workspace that could not be made current
-// again are two failures. The second does not replace the first, which is why
-// the agents are named as not added.
-func TestARestoreTellsTheTabFailureWithTheFocusFailureAfterIt(t *testing.T) {
+// An agent tab that did not open and an active tab that could not be made
+// current are two failures: the launch's does not replace the tab's, which is
+// why the agents are named as not added.
+func TestARestoreTellsTheTabFailureBesideTheFocusFailure(t *testing.T) {
 	errNoTab := errors.New("the tab did not open")
 	res, _, err := restoreWithAgentTabs(t, func(rt *hosttest.FakeRuntime) {
 		rt.OpenTabErr, rt.FocusPanelErr = errNoTab, errRuntimeGone
@@ -217,8 +196,8 @@ func TestARestoreTellsTheTabFailureWithTheFocusFailureAfterIt(t *testing.T) {
 	if !errors.Is(err, errRuntimeGone) || errors.Is(err, errNoTab) {
 		t.Errorf("err = %v, want the failure to focus the active tab alone: an agent tab's failure is not the launch's", err)
 	}
-	if !errors.Is(res.AgentErr, errNoTab) || !errors.Is(res.AgentErr, errRuntimeGone) {
-		t.Errorf("AgentErr = %v, want the tab's failure and the focus failure", res.AgentErr)
+	if !errors.Is(res.AgentErr, errNoTab) {
+		t.Errorf("AgentErr = %v, want the tab's failure", res.AgentErr)
 	}
 	if want := []core.AgentOutcome{core.AgentResumed, core.AgentNotAdded, core.AgentNotAdded}; !slices.Equal(res.Agents, want) {
 		t.Errorf("Agents = %v, want %v", res.Agents, want)

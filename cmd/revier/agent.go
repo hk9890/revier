@@ -341,7 +341,7 @@ func cmdAgentRead(out io.Writer, args []string) error {
 		_, _ = fmt.Fprintln(out, strings.TrimRight(plain.Text(said.Message), "\n"))
 		return nil
 	}
-	text, err := a.core.Screen(ctx, revier.AgentView{Ref: ag.Ref, Panel: ag.Panel.ID})
+	text, err := a.core.Runtime.ReadPanel(ctx, ag.Ref, ag.Panel.ID)
 	if err != nil {
 		return fmt.Errorf("%s: %w", pos[0], err)
 	}

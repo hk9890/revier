@@ -41,13 +41,10 @@ var (
 	// says which.
 	ErrAgentGone = errors.New("the agent is gone")
 
-	// ErrNoWriter means no runtime of this machine holds the agent's panel, so
-	// nothing here can type into it.
-	ErrNoWriter = errors.New("no runtime here holds the agent's panel")
-
 	// ErrNoMessage means nothing here can say what the agent said last: its
 	// probe reads no conversation, or it has said nothing yet. It is a normal
-	// outcome, and what the agent's panel shows can still be read (Screen).
+	// outcome, and what the agent's panel shows can still be read
+	// (revier.Runtime.ReadPanel).
 	ErrNoMessage = errors.New("the agent's last message cannot be read")
 
 	// ErrStillIdle means a prompt was delivered and the agent was still at
@@ -510,10 +507,6 @@ func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent,
 // whose ctx ends: the text is typed and sits unsent, so prompting again would
 // type it twice.
 func (c *Core) Prompt(ctx context.Context, a Agent, text string) (revier.AgentState, error) {
-	w, err := c.writer(a)
-	if err != nil {
-		return a.State, err
-	}
 	switch a.State.Status {
 	case revier.StatusBlocked:
 		return a.State, fmt.Errorf("%w: it shows a question or a permission dialog, where the Enter that submits a prompt would pick the highlighted option; answer it in the panel, or with agent send-keys", ErrBlocked)
@@ -530,14 +523,15 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string) (revier.AgentSt
 	composer, reads := c.composerOf(a)
 	var before string
 	if reads {
-		if before, err = w.ReadPanel(ctx, a.Ref, a.Panel.ID); err != nil {
+		var err error
+		if before, err = c.Runtime.ReadPanel(ctx, a.Ref, a.Panel.ID); err != nil {
 			return a.State, fmt.Errorf("the panel could not be read, so nothing was typed: %w", err)
 		}
 	}
-	if err := w.SendText(ctx, a.Ref, a.Panel.ID, text); err != nil {
+	if err := c.Runtime.SendText(ctx, a.Ref, a.Panel.ID, text); err != nil {
 		return a.State, err
 	}
-	if err := c.awaitTyped(ctx, w, a, composer, before, text); err != nil {
+	if err := c.awaitTyped(ctx, a, composer, before, text); err != nil {
 		return a.State, err
 	}
 	if a.State.Status == revier.StatusWorking {
@@ -548,7 +542,7 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string) (revier.AgentSt
 		}
 	}
 	sent := time.Now()
-	if err := w.SendText(ctx, a.Ref, a.Panel.ID, "\r"); err != nil {
+	if err := c.Runtime.SendText(ctx, a.Ref, a.Panel.ID, "\r"); err != nil {
 		// Say so: prompting again would type the text a second time.
 		return a.State, fmt.Errorf("%w; submit it there: %w", errUnsubmitted, err)
 	}
@@ -589,7 +583,7 @@ func (c *Core) Prompt(ctx context.Context, a Agent, text string) (revier.AgentSt
 // follows where the agent has gone or asks something since, or its state is not
 // known at the end: the Enter would run the text in the shell the agent left, or
 // answer the question.
-func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, composer revier.Composer, before, text string) error {
+func (c *Core) awaitTyped(ctx context.Context, a Agent, composer revier.Composer, before, text string) error {
 	wait := func(d time.Duration) error {
 		select {
 		case <-ctx.Done():
@@ -610,7 +604,7 @@ func (c *Core) awaitTyped(ctx context.Context, w revier.Runtime, a Agent, compos
 	start := time.Now()
 	checked := start
 	for time.Since(start) < EnterWait {
-		screen, err := w.ReadPanel(ctx, a.Ref, a.Panel.ID)
+		screen, err := c.Runtime.ReadPanel(ctx, a.Ref, a.Panel.ID)
 		if errors.Is(err, revier.ErrPanelGone) {
 			return fmt.Errorf("%w: its panel is closed", ErrAgentGone)
 		}
@@ -674,14 +668,6 @@ func (c *Core) composerOf(a Agent) (revier.Composer, bool) {
 	return composer, ok
 }
 
-// writer is the runtime as it types into the agent's panel.
-func (c *Core) writer(a Agent) (revier.Runtime, error) {
-	if c.Runtime == nil || a.Ref.Host != c.Runtime.Name() {
-		return nil, fmt.Errorf("%w: %s", ErrNoWriter, a.Ref.Host)
-	}
-	return c.Runtime, nil
-}
-
 // typedKeys are the keys SendKeys types by name, each as the bytes a terminal sends
 // for it.
 var typedKeys = map[string]string{
@@ -720,12 +706,9 @@ func keyBytes(name string) (string, error) {
 // An error after the first key says how many keys arrived: sending them again
 // would type those twice.
 func (c *Core) SendKeys(ctx context.Context, a Agent, names []string, gap time.Duration) error {
-	w, err := c.writer(a)
-	if err != nil {
-		return err
-	}
 	typed := make([]string, len(names))
 	for i, name := range names {
+		var err error
 		if typed[i], err = keyBytes(name); err != nil {
 			return err
 		}
@@ -738,7 +721,7 @@ func (c *Core) SendKeys(ctx context.Context, a Agent, names []string, gap time.D
 			case <-time.After(gap):
 			}
 		}
-		if err := w.SendText(ctx, a.Ref, a.Panel.ID, b); err != nil {
+		if err := c.Runtime.SendText(ctx, a.Ref, a.Panel.ID, b); err != nil {
 			return fmt.Errorf("%d of %d keys reached the panel: %w", i, len(typed), err)
 		}
 	}
@@ -764,20 +747,13 @@ func (c *Core) Said(ctx context.Context, a Agent) (revier.AgentDetail, error) {
 	return d, err
 }
 
-// reread reads the agent's panel again, from one listing of its host.
+// reread reads the agent's panel again, from one listing of the runtime.
 func (c *Core) reread(ctx context.Context, a Agent) (revier.AgentState, error) {
-	host, ok := c.hostNamed(a.Ref.Host)
-	if !ok {
-		return revier.AgentState{}, fmt.Errorf("%w: no host named %q", ErrNoHost, a.Ref.Host)
-	}
-	instances, err := host.Instances(ctx)
+	instances, err := c.Runtime.Instances(ctx)
 	if err != nil {
-		return revier.AgentState{}, fmt.Errorf("%s: instances: %w", host.Name(), err)
+		return revier.AgentState{}, fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
 	}
-	if c.Runtime != nil && host.Name() == c.Runtime.Name() {
-		instances = c.withoutSeen(ctx, instances)
-	}
-	for _, inst := range instances {
+	for _, inst := range c.withoutSeen(ctx, instances) {
 		if inst.Ref.ID != a.Ref.ID {
 			continue
 		}

@@ -571,9 +571,9 @@ func TestACancelThatEndsTheWaitWithdrawsTheRecord(t *testing.T) {
 	}
 }
 
-// A step no host can close does not skip the check on a cancel: a second copy
+// A step the recheck cannot read does not skip the check on a cancel: a second copy
 // still takes the full shutdown off the record.
-func TestACancelWithAStepNoHostClosesStillChecksForASecondCopy(t *testing.T) {
+func TestACancelWithAnUnreadStepStillChecksForASecondCopy(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	rt.Add("session:demo", "kitty")
 	rt.Add("session:demo", "kitty")
@@ -582,9 +582,9 @@ func TestACancelWithAStepNoHostClosesStillChecksForASecondCopy(t *testing.T) {
 		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "session:demo", Match: revier.Match{Title: "^session:demo$"}}},
 	}})}
 	plan := append(c.ShutdownPlan(surveyed(t, c, projects), "", core.ShutdownAll),
-		core.CloseStep{Project: "demo", Target: "editor", Ref: revier.TargetRef{Host: "wm", ID: "9"}})
+		core.CloseStep{Project: "deleted", Target: "home", Ref: revier.TargetRef{Host: "rt", ID: "9"}})
 	if len(plan) != 2 {
-		t.Fatalf("plan = %+v, want the workspace and the step no host closes", plan)
+		t.Fatalf("plan = %+v, want the workspace and the step of a project that is gone", plan)
 	}
 	req := fullShutdown(c, t.TempDir(), plan, projects)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -599,8 +599,8 @@ func TestACancelWithAStepNoHostClosesStillChecksForASecondCopy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if len(rt.Closed) != 1 || res.Closed[1].Action != core.CloseUnsupported {
-		t.Fatalf("runtime closed %v, result %+v; want the second step one no host closes", rt.Closed, res.Closed)
+	if len(rt.Closed) != 1 || res.Closed[1].Action != core.CloseUnread {
+		t.Fatalf("runtime closed %v, result %+v; want the second step left unread", rt.Closed, res.Closed)
 	}
 	if !slices.ContainsFunc(res.Closed, func(r core.CloseResult) bool { return r.Action == core.CloseUnplanned }) {
 		t.Errorf("result = %+v, want the second copy found", res.Closed)

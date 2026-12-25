@@ -305,7 +305,7 @@ func TestPromptPressesEnterOnceTheTextStandsInTheInput(t *testing.T) {
 	shows := func(screens ...string) func(*hosttest.FakeRuntime) {
 		return func(rt *hosttest.FakeRuntime) {
 			for i, s := range screens {
-				time.AfterFunc(time.Duration(i)*core.EnterGap/2, func() { rt.Show("1", s) })
+				time.AfterFunc(time.Duration(i)*core.EnterGap/2, func() { rt.Draw("1", s) })
 			}
 		}
 	}
@@ -371,7 +371,7 @@ func TestPromptPressesNoEnterWhereItDoesHarm(t *testing.T) {
 func TestPromptEndsWhereThePanelClosedAfterTheText(t *testing.T) {
 	c, rt := agentCore(agentPanel("1", "idle"))
 	c.Probes = []revier.AgentProbe{hosttest.ComposerProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}}}
-	rt.Show("1", "❯ ")
+	rt.Draw("1", "❯ ")
 	rt.OnSend = func(revier.PanelID, string) { rt.ScreenErr = revier.ErrPanelGone }
 	a, err := c.Agent(t.Context(), prepared(t, project()), "")
 	if err != nil {
@@ -389,7 +389,7 @@ func promptInto(t *testing.T, probe revier.AgentProbe, before string, late time.
 	t.Helper()
 	c, rt := agentCore(agentPanel("1", "idle"))
 	c.Probes = []revier.AgentProbe{probe}
-	rt.Show("1", before)
+	rt.Draw("1", before)
 	var at time.Time
 	rt.OnSend = func(panel revier.PanelID, text string) {
 		if text != "\r" {
@@ -653,42 +653,6 @@ func TestPromptToAWorkingAgentReturnsOnceTheEnterIsOut(t *testing.T) {
 				}
 			})
 		})
-	}
-}
-
-// An agent on a host that is not this machine's runtime is not typed into.
-func TestPromptNeedsTheAgentOnThisRuntime(t *testing.T) {
-	fake := hosttest.NewRuntime("rt")
-	fake.Add("session:revier", "kitty", agentPanel("1", "idle"))
-	c := &core.Core{Runtime: fake, View: fake, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
-	a, err := c.Agent(t.Context(), prepared(t, project()), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.Ref.Host = "elsewhere"
-	if _, err := c.Prompt(t.Context(), a, "hello"); !errors.Is(err, core.ErrNoWriter) {
-		t.Fatalf("err = %v, want ErrNoWriter", err)
-	}
-	if len(fake.Sent) != 0 {
-		t.Errorf("sent %+v, want nothing", fake.Sent)
-	}
-}
-
-// With no runtime, a prompt is refused.
-func TestPromptWithNoRuntimeIsRefused(t *testing.T) {
-	fake := hosttest.NewRuntime("rt")
-	fake.Add("session:revier", "kitty", agentPanel("1", "idle"))
-	c := &core.Core{Runtime: fake, View: fake, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
-	a, err := c.Agent(t.Context(), prepared(t, project()), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.Runtime, c.View = nil, nil
-	if _, err := c.Prompt(t.Context(), a, "hello"); !errors.Is(err, core.ErrNoWriter) {
-		t.Fatalf("err = %v, want ErrNoWriter", err)
-	}
-	if len(fake.Sent) != 0 {
-		t.Errorf("sent %+v, want nothing", fake.Sent)
 	}
 }
 

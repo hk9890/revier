@@ -226,8 +226,6 @@ func printClosePlan(out io.Writer, plan []core.CloseStep) error {
 	for _, s := range plan {
 		note := "close"
 		switch {
-		case s.Action == core.CloseUnsupported:
-			note = "leave open: its host cannot close it"
 		case s.Busy():
 			note = "close, " + busyNote(s.BusyAgents())
 		// A step that ends one agent's panel is named by that agent.

@@ -25,7 +25,7 @@ func (c *Core) unseen(ctx context.Context, snap snapshot) snapshot {
 
 // withoutSeen is the runtime's instances without the records the person has
 // seen: a done or an error record that a window of the view shows the panel
-// of, and no longer keeps (revier.RecordKeeper). A runtime that draws nothing,
+// of, and no longer keeps (revier.View.KeptRecords). A runtime that draws nothing,
 // as hc, keeps the record until the program sends the next one, so without
 // this an agent that finished would wait for the person after they looked at
 // it. Only a window that is open can say so: once it closes, the record of an
@@ -37,15 +37,14 @@ func (c *Core) unseen(ctx context.Context, snap snapshot) snapshot {
 // but this: the records stay as the runtime lists them. The instances are the
 // runtime's, so a panel that loses a record is a copy.
 func (c *Core) withoutSeen(ctx context.Context, instances []revier.Instance) []revier.Instance {
-	keeper, ok := c.View.(revier.RecordKeeper)
-	if !ok || !slices.ContainsFunc(instances, func(in revier.Instance) bool {
+	if c.View == nil || !slices.ContainsFunc(instances, func(in revier.Instance) bool {
 		return slices.ContainsFunc(in.Panels, func(p revier.Panel) bool { return slices.ContainsFunc(p.ProgramStatus, dropsOnceSeen) })
 	}) {
 		return instances
 	}
 	asking, stop := context.WithTimeout(ctx, keptWait)
 	defer stop()
-	kept, err := keeper.KeptRecords(asking)
+	kept, err := c.View.KeptRecords(asking)
 	// Logs "kept records" at Warn with view and err when the view could not
 	// say which records it keeps, once per cause, and "kept records:
 	// recovered" at the first read that succeeds after it.

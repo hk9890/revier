@@ -441,18 +441,6 @@ func TestAReadThatFailsKeepsTheScreenShown(t *testing.T) {
 	}
 }
 
-// A panel nothing here can read leaves the mirror a note, and the facts
-// stand.
-func TestAPanelTheProjectPaneCannotReadLeavesANote(t *testing.T) {
-	m, rt, _ := shownWorld(t, 140, 30, shownAgent{status: revier.StatusIdle, screen: "never shown again"})
-	rt.ScreenErr = core.ErrNoScreen
-	m = m.Mirrored()
-	body := pane(m)
-	if !strings.Contains(body, "cannot be read") || !strings.Contains(body, "agent-0 task") {
-		t.Errorf("pane = %q, want the facts and a note in the mirror's place", body)
-	}
-}
-
 // Nothing is read for a pane that is not on screen: on a terminal too narrow
 // for it beside the list, with the cursor on the list.
 func TestNothingIsReadWithoutAPaneToShowIt(t *testing.T) {

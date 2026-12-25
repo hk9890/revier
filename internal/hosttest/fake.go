@@ -105,11 +105,10 @@ type Fake struct {
 	// that fails types nothing: it is not in Sent and OnSend does not run.
 	SendErr        error
 	SendsBeforeErr int
-	// FocusPanelErr makes FocusPanel fail and FocusedPanelErr makes
-	// FocusedPanel fail, for a runtime that goes away between opening a tab
-	// and showing it. A FocusPanel that fails is still in PanelFocuses.
-	FocusPanelErr   error
-	FocusedPanelErr error
+	// FocusPanelErr makes FocusPanel fail, for a view that goes away between
+	// opening a tab and showing it. A FocusPanel that fails is still in
+	// PanelFocuses.
+	FocusPanelErr error
 
 	// Closed records every ref passed to Close and ClosedPanels every panel
 	// passed to ClosePanel, in order. CloseErr makes both fail. Refuses holds
@@ -196,15 +195,35 @@ func (f *FakeRuntime) ReadPanel(_ context.Context, _ revier.TargetRef, panel rev
 	return f.Screens[panel], f.ScreenErr
 }
 
-// Show makes ReadPanel answer screen for the panel from now on, as a program
+// Draw makes ReadPanel answer screen for the panel from now on, as a program
 // that draws what was typed does.
-func (f *FakeRuntime) Show(panel revier.PanelID, screen string) {
+func (f *FakeRuntime) Draw(panel revier.PanelID, screen string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.Screens == nil {
 		f.Screens = map[revier.PanelID]string{}
 	}
 	f.Screens[panel] = screen
+}
+
+// Show opens nothing: as a view, a FakeRuntime shows every instance already. A
+// test of a window that opens gives the core a FakeView.
+func (f *FakeRuntime) Show(context.Context, revier.Instance, bool) (bool, error) { return false, nil }
+
+// LastFocused recalls no panel.
+func (f *FakeRuntime) LastFocused(context.Context, revier.TargetRef) []revier.PanelID { return nil }
+
+// LastFocusedInstance cannot tell.
+func (f *FakeRuntime) LastFocusedInstance(context.Context) (revier.TargetRef, error) {
+	return revier.TargetRef{}, nil
+}
+
+// KeptRecords says of no record whether it was seen.
+func (f *FakeRuntime) KeptRecords(context.Context) ([]revier.KeptRecords, error) { return nil, nil }
+
+// HidePanels hides nothing.
+func (f *FakeRuntime) HidePanels(context.Context, revier.TargetRef, []revier.PanelID) error {
+	return nil
 }
 
 // Tab is one OpenTab call.
@@ -378,14 +397,10 @@ func (f *Fake) tabOf(ref revier.TargetRef, panel revier.PanelID) string {
 func (f *FakeRuntime) FocusedPanel(_ context.Context, ref revier.TargetRef) (revier.PanelID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.FocusedPanelErr != nil {
-		return "", f.FocusedPanelErr
-	}
 	return f.current[ref.ID], nil
 }
 
-// Close removes the instance and records the call. Fake implements
-// revier.Closer; CloseErr makes it fail, and Refuses keeps the instance listed
+// Close removes the instance and records the call. CloseErr makes it fail, and Refuses keeps the instance listed
 // as an application that asks about unsaved work does.
 func (f *Fake) Close(_ context.Context, ref revier.TargetRef) error {
 	f.mu.Lock()

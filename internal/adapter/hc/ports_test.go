@@ -13,7 +13,4 @@ func TestHcIsARuntimeAndNoView(t *testing.T) {
 	if _, ok := rt.(revier.View); ok {
 		t.Error("the hc runtime is a view")
 	}
-	if _, ok := rt.(revier.Closer); !ok {
-		t.Error("the hc runtime cannot close a workspace")
-	}
 }
