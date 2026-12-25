@@ -68,9 +68,6 @@ func classify(ctx context.Context, host string, args []string, stderr string, er
 	if isNotFound(low, err) {
 		return noRevier{reason(host, "no revier on the PATH ssh gives - put mise or asdf shims in ~/.zshenv")}
 	}
-	if isOlder(low) {
-		return reason(host, "the revier there has no `"+command(args)+"` - update revier on HOST")
-	}
 	if errors.Is(err, exec.ErrNotFound) {
 		return reason(host, "no ssh on this machine")
 	}
@@ -125,21 +122,7 @@ func isNotFound(low string, err error) bool {
 // its words for a command a newer revier added. Some releases print their whole
 // usage ahead of them.
 func isOlder(low string) bool {
-	return strings.Contains(low, `unknown command "`) || strings.Contains(low, `unknown agent command "`)
-}
-
-// command is the revier command args run, without its flags and arguments:
-// "shell new" of `revier shell new -p far`, and "agent focus" of `revier agent
-// focus far:agent:1`. A revier command is one word, or a group and one word.
-func command(args []string) string {
-	var words []string
-	for _, a := range args[1:min(len(args), 3)] {
-		if strings.HasPrefix(a, "-") {
-			break
-		}
-		words = append(words, a)
-	}
-	return strings.Join(words, " ")
+	return strings.Contains(low, `unknown command "`)
 }
 
 // noRevier is the line for a machine whose shell found no revier, which is
