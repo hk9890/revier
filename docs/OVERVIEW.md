@@ -13,7 +13,7 @@ A findability map: where things live, and how to search for them.
 | `internal/panelstart/` | Why a panel's command did not start. |
 | `internal/config/` | Configuration loading and validation. |
 | `internal/state/` | What revier learned at runtime. |
-| `internal/ledger/` | The core's persistence and its press lock. |
+| `internal/ledger/` | The core's persistence and its press locks. |
 | `internal/session/` | The saved sets of open projects. |
 | `internal/checkout/` | git and mise on a project's directory. |
 | `internal/userunit/` | Long-lived programs as user services. |

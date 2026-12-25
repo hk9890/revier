@@ -592,7 +592,8 @@ func (m *Model) clearForRaise() {
 // The desktop hides the popup by its overlay rule, when another window takes
 // the focus. hiddenByDesktop logs "popup: hidden by the desktop", with no
 // field of its own, at the focus a press gives the popup it raised from
-// minimized, or at a survey, listed since the last blur or focus, that lists
+// minimized, at a switch over the socket that comes before that focus is
+// reported, or at a survey, listed since the last blur or focus, that lists
 // the popup minimized while it has no focus. Until then the popup surveys
 // every blurredRefresh, ten seconds, unless a launch is coming up, and records
 // what it saw. A popup that does not takesHide logs no such line.

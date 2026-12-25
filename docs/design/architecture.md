@@ -232,10 +232,7 @@ policy:
   pressed over the popup goes over that socket too (decisions/0221). The same
   socket carries a press that names an agent or a project to open on, for a
   caller that stands for an agent the focused window does not name; the
-  surface finds the agent on its own survey, so the press pays for none. One
-  press runs at a time: a press that comes while another starts the popup waits
-  for it, since two popups would share one socket, and Esc in one would hide the
-  other.
+  surface finds the agent on its own survey, so the press pays for none.
 
 Each process settles its own working directory before it starts anything. A
 panel starts in the directory its spec names, and a view starts the window

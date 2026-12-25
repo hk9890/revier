@@ -187,7 +187,9 @@ const (
 //
 // One press runs at a time. A press that comes while another launches or raises
 // the popup waits, and then finds that popup on the screen: without the wait
-// two quick presses launch two popups, or both raise it and none switches.
+// two quick presses launch two popups, or both raise it and none switches. Two
+// popups share one socket, so a switch reaches the wrong one, and Esc in one
+// can hide the other.
 func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (revier.TargetRef, error) {
 	return c.PopupOn(ctx, PopupPick{}, nil, argv)
 }
