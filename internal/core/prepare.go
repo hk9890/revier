@@ -159,14 +159,24 @@ func PrepareProject(p revier.Project) Project { return prepare(Render(p, p.Path)
 // templates also read {{.Remote.Host}}, the machine, and {{.Remote.Project}},
 // the name the project has there.
 func PrepareElsewhere(p revier.Project, host string) Project {
-	type remote struct {
+	data := elsewhereData{Name: p.Name, Path: p.Path, GitURL: p.GitURL, Vars: p.Vars, Tags: p.Tags}
+	data.Remote.Host, data.Remote.Project = host, p.Name
+	return prepare(render(p, "", data))
+}
+
+// elsewhereData is what a template of PrepareElsewhere reads. It lists the fields
+// and embeds no revier.Project: the embedded name would be a field too, and
+// {{.Project}}, a slip for {{.Remote.Project}}, would render the whole struct.
+type elsewhereData struct {
+	Name   revier.ProjectName
+	Path   string
+	GitURL string
+	Vars   map[string]string
+	Tags   map[string]string
+	Remote struct {
 		Host    string
 		Project revier.ProjectName
 	}
-	return prepare(render(p, "", struct {
-		revier.Project
-		Remote remote
-	}{p, remote{host, p.Name}}))
 }
 
 func prepare(rendered revier.Project, errs []error) Project {

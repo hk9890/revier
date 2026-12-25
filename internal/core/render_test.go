@@ -259,3 +259,14 @@ func renderAll(p revier.Project) (revier.Project, error) {
 	out, errs := core.Render(p, p.Path)
 	return out, errors.Join(errs...)
 }
+
+// {{.Project}} is a slip for {{.Remote.Project}}: it is refused by name, and
+// never renders the project whole.
+func TestAProjectElsewhereRefusesATemplateThatNamesNoField(t *testing.T) {
+	p := core.PrepareElsewhere(revier.Project{Name: "demo", Path: "/srv/demo", Targets: []revier.Target{{
+		Name: "web", Window: &revier.Realization{Launch: []string{"open", "{{.Project}}"}, Match: revier.Match{Class: "^x$"}},
+	}}}, "buildbox")
+	if err := p.TargetErr(0); err == nil || !strings.Contains(err.Error(), "Project") {
+		t.Errorf("err = %v, want the target refused for {{.Project}}", err)
+	}
+}
