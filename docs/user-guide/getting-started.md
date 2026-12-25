@@ -97,7 +97,7 @@ Code beside a shell. Your shared `editor` is the third target. When
 
 Run `revier status` to check which hosts revier found: the `runtime` line
 names hc, the `view` line what shows it, the `window` line gnome, and `-`
-means none.
+means none. Where revier cannot use hc, the `runtime` line says why.
 
 ## Open it
 

@@ -185,6 +185,11 @@ func (h *Host) session(ctx context.Context, r revier.TargetRef, framed bool) (*s
 		return nil, ref, err
 	}
 	s, err := h.dial(ctx, framed)
+	if errors.Is(err, errNoServer) {
+		if _, missing := Program(); missing != nil {
+			err = missing
+		}
+	}
 	if err != nil {
 		return nil, ref, err
 	}

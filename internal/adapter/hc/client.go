@@ -102,18 +102,12 @@ type session struct {
 }
 
 // dial connects to the core and says hello, framed or plain. With no core
-// running it is errNoServer, or Unusable where there is no hc to start one
-// with. A core that speaks another generation, or lacks a method or the feature
-// this host needs, is Unusable too. The end of ctx, by deadline or by cancel, ends every
-// exchange on the session: a core that accepts and never answers must not
-// hold the caller.
+// running it is errNoServer. A core that speaks another generation, or lacks a
+// method or the feature this host needs, is Unusable. The end of ctx, by
+// deadline or by cancel, ends every exchange on the session: a core that
+// accepts and never answers must not hold the caller.
 func (h *Host) dial(ctx context.Context, framed bool) (*session, error) {
 	conn, err := connect(ctx, h.socket())
-	if errors.Is(err, errNoServer) {
-		if _, missing := Program(); missing != nil {
-			return nil, missing
-		}
-	}
 	if err != nil {
 		return nil, err
 	}

@@ -35,7 +35,9 @@ Each section is also the text of its release on the
   the screen alone.** This is what it did with hc before. `revier agent read
   --screen --lines` prints lines of the screen, not of the scrollback.
 - **`revier session save`, `revier shutdown` and `revier pause` fail when hc
-  does not answer.** They said that nothing is open.
+  does not answer.** They said that nothing is open. A plain
+  `revier session restore`, and `revier session list` after revier ended with no
+  shutdown, fail too: they cannot tell which session to open.
 - **Action required: links are gone. Delete each project file with a `[remote]`
   table, and work on the other machine with alt+r or
   `revier --on <machine>`.** Such a file stays in the list, marked as one that

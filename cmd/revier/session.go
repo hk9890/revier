@@ -139,15 +139,22 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 	// A session asked for by id or name is found without a survey, so one
 	// that names nothing fails before any host is listed. Without a ref, a
 	// survey tells what a surface last saw apart from what is open, to pick the
-	// session, and the restore plans from it.
+	// session, and the restore plans from it. Where hc cannot be used the restore
+	// ends here, and not once for each target.
 	var s session.Session
 	var found *core.Report
 	if ref != "" {
 		if s, err = session.Load(a.stateRoot, ref); err != nil {
 			return err
 		}
+		if err := a.core.Runtime.Probe(ctx); err != nil {
+			return err
+		}
 	} else {
-		report := a.core.Survey(ctx, a.projects)
+		report, err := a.surveyRuntime(ctx, a.projects)
+		if err != nil {
+			return err
+		}
 		found = &report
 	}
 	// After an end with no shutdown, what a surface last saw is saved first,
@@ -179,7 +186,10 @@ func cmdSessionRestore(ctx context.Context, a *app, args []string) error {
 
 	if *dry {
 		if found == nil {
-			report := a.core.Survey(ctx, a.projects)
+			report, err := a.surveyRuntime(ctx, a.projects)
+			if err != nil {
+				return err
+			}
 			found = &report
 		}
 		// A dry run logs "session restore" with dry_run true, and each step and
@@ -323,7 +333,11 @@ func plainRestore(ctx context.Context, a *app) (session.Session, bool, error) {
 	if err != nil {
 		return session.Session{}, false, err
 	}
-	s, pending, err := usecase.Opens(a.core, a.stateRoot, a.core.Survey(ctx, a.projects))
+	report, err := a.surveyRuntime(ctx, a.projects)
+	if err != nil {
+		return session.Session{}, false, err
+	}
+	s, pending, err := usecase.Opens(a.core, a.stateRoot, report)
 	if errors.Is(err, session.ErrNoSession) {
 		return session.Session{}, false, nil
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
@@ -168,6 +170,19 @@ func TestWithNoHcACommandSaysWhereToGetItAndAListingStands(t *testing.T) {
 	t.Setenv("REVIER_STATE_HOME", filepath.Join(root, "state"))
 	const missing = "hc is not installed: herdr-core not found on PATH; install hc " + hc.Version + " from https://github.com/herdrdev/herdr-core"
 
+	// What a surface saw last is newer than the save, and with no hc nothing says
+	// whether it was lost.
+	held := []session.Project{{Name: "demo", Targets: []session.Target{{Name: "home"}}}}
+	at := time.Date(2026, 10, 16, 22, 0, 0, 0, time.UTC)
+	saved, _, err := session.Save(filepath.Join(root, "state"), session.Session{Reason: session.ReasonShutdown, At: at, Projects: held})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.SaveSeen(filepath.Join(root, "state"), session.Session{At: at.Add(time.Hour), Projects: held}); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+
 	for _, args := range [][]string{
 		{"open", "demo"},
 		{"open", "demo", "--attach"},
@@ -181,13 +196,28 @@ func TestWithNoHcACommandSaysWhereToGetItAndAListingStands(t *testing.T) {
 		{"session", "save"},
 		{"shutdown"},
 		{"pause"},
+		{"session", "restore"},
+		{"session", "restore", "-n"},
+		{"session", "restore", saved.ID},
+		{"session", "restore", saved.ID, "-n"},
+		{"session", "list"},
+		{"open", "fresh"},
 	} {
 		if err := run(io.Discard, args); err == nil || strings.Count(err.Error(), missing) != 1 {
 			t.Errorf("revier %s: err = %v, want %q once", strings.Join(args, " "), err, missing)
 		}
 	}
 
+	if _, err := os.Stat(config.ProjectFile(root, "fresh")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the file of the project that did not open: %v, want none written", err)
+	}
+
 	var out strings.Builder
+	if err := run(&out, []string{"status", "-p", "demo"}); err != nil || !strings.Contains(out.String(), "runtime   - ("+missing+")") {
+		t.Errorf("status = %v, printed %q; want no runtime, and %q", err, out.String(), missing)
+	}
+
+	out.Reset()
 	said, err := stderrOf(t, func() error { return run(&out, []string{"list"}) })
 	if err != nil || !strings.Contains(out.String(), "demo") || strings.Count(said, missing) != 1 {
 		t.Errorf("list = %v, printed %q and said %q; want demo listed and %q once", err, out.String(), said, missing)

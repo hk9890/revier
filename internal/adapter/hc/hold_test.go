@@ -182,7 +182,7 @@ func TestAWindowWaitsForItsCore(t *testing.T) {
 // after the window said why it waits does. It starts no core, as any hc command
 // would.
 func TestAWindowWithNoCoreEndsOnTheEnterItAskedFor(t *testing.T) {
-	t.Setenv("PATH", fakeBin(t, "herdr-core"))
+	testenv.NoTools(t)
 	sock := filepath.Join(t.TempDir(), "s.sock")
 	in, keys := pipe(t)
 	if _, err := keys.WriteString("\r"); err != nil {

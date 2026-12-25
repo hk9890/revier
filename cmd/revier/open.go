@@ -49,6 +49,10 @@ func cmdOpen(ctx context.Context, a *app, args []string) error {
 		if project, host, _ := strings.Cut(name, "@"); project != "" && host != "" {
 			return fmt.Errorf("no project named %q; to open project %q of machine %q, run `revier --on %s open %s`", name, project, host, host, project)
 		}
+		// With no hc the workspace cannot open, and a file is not left behind.
+		if err := a.core.Runtime.Probe(ctx); err != nil {
+			return err
+		}
 		// Without the command's deadline: git and mise run as long as they
 		// take, as for revier new.
 		p, err := createProject(context.WithoutCancel(ctx), a.out, a.cfgRoot, a.core.Ledger, a.projects, revier.ProjectName(name))

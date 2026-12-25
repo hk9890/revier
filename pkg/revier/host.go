@@ -122,6 +122,12 @@ type Runtime interface {
 	AttachCommand(ref TargetRef) ([]string, error)
 }
 
+// ErrNoRuntime means the runtime cannot be used at all, as where its program is
+// not installed or is a version revier does not work with. A listing that
+// failed for another reason, such as a runtime that did not answer in time, is
+// not one: the next can succeed.
+var ErrNoRuntime = errors.New("no usable runtime")
+
 // View shows a Runtime's instances in windows it opens itself, which the
 // runtime outlives: it draws them, focuses one, and reports which one has the
 // focus. Every call takes and returns the runtime's refs and panel ids, so

@@ -95,7 +95,7 @@ const (
 )
 
 // Unusable is an hc revier cannot work with: none on this machine, or a core
-// that is too old or too new. Every call that needs hc fails with it.
+// that is too old or too new. It is a revier.ErrNoRuntime.
 type Unusable struct {
 	Why string
 	// Fix is what the user does about it.
@@ -103,6 +103,8 @@ type Unusable struct {
 }
 
 func (e *Unusable) Error() string { return e.Why + "; " + e.Fix }
+
+func (e *Unusable) Unwrap() error { return revier.ErrNoRuntime }
 
 // Probe reports hc usable when herdr-core is on PATH and the core, when one
 // listens, is one this host can work with. It does not require a running
@@ -147,7 +149,8 @@ func Program() (string, error) {
 // instance id, as one a user started by hand, is an instance of its own,
 // named by its address, so it is seen too. A terminal
 // on another machine is left out: its process is not on this machine, where
-// a probe reads it.
+// a probe reads it. With no core running nothing is listed, and where there
+// is no hc to start one with it is Unusable.
 //
 // One connection, one hello and one terminal.list, whatever the project
 // count: the list carries every terminal with its labels and its foreground
@@ -158,7 +161,8 @@ func Program() (string, error) {
 func (h *Host) Instances(ctx context.Context) ([]revier.Instance, error) {
 	s, err := h.dial(ctx, false)
 	if errors.Is(err, errNoServer) {
-		return nil, nil
+		_, err := Program()
+		return nil, err
 	}
 	if err != nil {
 		return nil, err
