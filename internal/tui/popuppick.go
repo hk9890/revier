@@ -59,10 +59,10 @@ func socketMsg(msg core.PopupMessage) tea.Msg {
 // takePick shows what the pending pick names, once the surface is on the
 // screen with the focus and holds it, and drops the pick then. An agent no
 // survey since the pick holds, and a project the files read since do not name,
-// end it with an error the footer says. A popup still hidden waits for its raise, which
-// clears what Esc clears first; so does one without the focus, which the
-// desktop may have hidden while it says nothing yet, and which the press
-// focuses next.
+// end it with an error the footer says. A popup still hidden waits for its
+// raise, which clears what Esc clears first; so does one without the focus,
+// which the desktop may have hidden while it says nothing yet, and which the
+// press focuses next.
 func (m *Model) takePick() tea.Cmd {
 	if m.pick.IsZero() || m.sched.hidden || m.sched.blurred {
 		return nil

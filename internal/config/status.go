@@ -26,7 +26,7 @@ type StatusTable struct {
 const MinStatusEvery = 5 * time.Second
 
 // Statuses is config.toml's [[status]] tables without the ones a rule
-// refused: the rule's own, and the pane's shared with every local project.
+// refused: the rule's own, and the pane's shared with every project.
 func (c *Config) Statuses() []core.Status {
 	return c.statuses
 }

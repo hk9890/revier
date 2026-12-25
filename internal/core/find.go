@@ -12,11 +12,11 @@ import (
 
 // Matches reports whether word finds the project v shows: a part of its name,
 // of its checkout's directory name or of its repository's name; a part of an
-// agent's activity, or the whole of the name an agent's harness gives it. Case does not count,
-// and an empty word finds nothing. It is how a word a user gives, such as a
-// tool's name, finds the project it lives in. The name counts whole because a
-// part, such as a shared prefix, finds unrelated agents; no address is made of
-// it, since that would reach Claude agents alone.
+// agent's activity, or the whole of the name an agent's harness gives it. Case
+// does not count, and an empty word finds nothing. It is how a word a user
+// gives, such as a tool's name, finds the project it lives in. The name counts
+// whole because a part, such as a shared prefix, finds unrelated agents; no
+// address is made of it, since that would reach Claude agents alone.
 func Matches(v revier.ProjectView, word string) bool {
 	if word == "" {
 		return false

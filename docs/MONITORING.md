@@ -41,7 +41,7 @@ doc reads what it already did.
 - `INFO` — an operation that succeeded.
 - `ERROR` — an operation that failed. An error the TUI showed in its footer that no operation logged has `msg` `tui`.
 - `WARN` — an error revier carried on past: a state file it could not read or save, a probe that reported unknown, a window it could not place or bind.
-- A failure that recurs every refresh — a probe, a host's listing (`instances`), a remote host, the TUI's state file — is one `WARN` per different `err`, then one `INFO` `<msg>: recovered`. `go doc ./internal/logging Repeat` names the fields of both.
+- A failure that recurs every refresh — a probe, a host's listing (`instances`), the TUI's state file — is one `WARN` per different `err`, then one `INFO` `<msg>: recovered`. `go doc ./internal/logging Repeat` names the fields of both.
 - Silence after a `WARN` means no refresh of that process succeeded since: it still failed, with an `err` already written, or it did not refresh. Read the end of an outage from `last_failed`, not from the time of the line.
 
 ## Operations

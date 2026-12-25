@@ -125,9 +125,9 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	prefix := bar + gap + style(markStyle).Render(mark) + gap
 	if th.Glyphs.Folder != "" {
 		// The column says where the checkout is: here or not here; or that
-		// there is none, revier's own project. Every row draws it: a blank on the rows here and a mark
-		// on the others read as a column with gaps, not as the others
-		// standing out.
+		// there is none, revier's own project. Every row draws it: a blank on
+		// the rows here and a mark on the others read as a column with gaps,
+		// not as the others standing out.
 		folder, folderStyle := th.Glyphs.Folder, th.Count
 		switch {
 		case it.builtin:
@@ -178,9 +178,6 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 		return highlight(text, matches, style(name), style(th.Match))
 	}
 
-	// A missing path stays grey: a third of the rows in PathMissing's colour
-	// from end to end read as a list of errors.
-
 	// The name has the room up to the row's first count, so the slots of
 	// the states the row has no agent in are the name's, and a row with no
 	// agent has the line to the edge's margin.
@@ -195,7 +192,8 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// as the agent column came and got it back as the column went.
 	// A file that did not load has no path, and the pane that says why is
 	// off the screen on a narrow terminal: the line says it, and where the
-	// reason is.
+	// reason is. A missing path stays grey: a third of the rows in PathMissing's
+	// colour from end to end read as a list of errors.
 	pathCol := width - indent - rowMargin
 	under := style(th.Path).Render(elide(config.ContractHome(v.Project.Path), pathCol))
 	if v.Project.Path == "" && v.Invalid != "" {

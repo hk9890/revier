@@ -463,9 +463,9 @@ func (s *createScreen) rootTarget(i int) string {
 	return filepath.Join(config.ExpandHome(s.rows[i]), s.newName())
 }
 
-// projectRoots is the folders the local projects live in, the one holding
-// the most first, with the home directory always among them. The built-in
-// assistant lives in revier's state folder, which is no place for a project. They are
+// projectRoots is the folders the projects live in, the one holding the most
+// first, with the home directory always among them. The built-in assistant
+// lives in revier's state folder, which is no place for a project. They are
 // written as the field takes them, with the home directory as ~.
 func projectRoots(projects []core.Project) []string {
 	home, _ := os.UserHomeDir()

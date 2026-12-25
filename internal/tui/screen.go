@@ -42,8 +42,8 @@ type screen interface {
 	// is cheap: hit tests ask it too.
 	header(sf surface) header
 	// body is the text in the list's place. The root asks it on every sync,
-	// before it draws the rows. The text is used only where shape has no list, or the list has no
-	// visible row.
+	// before it draws the rows. The text is used only where shape has no list,
+	// or the list has no visible row.
 	body(sf surface) bodyText
 	// help is the footer's keys. It is apart from header, because the
 	// new-project screen reads the disk for them.

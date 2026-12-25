@@ -13,9 +13,10 @@ import (
 )
 
 // Rename gives a project a new name by moving its file, since the file name is
-// the name, and loads it back under the new one. An existing file is never overwritten, and the old file is removed only once
-// the new one loads no worse than it did: what was wrong with the file before
-// is not the rename's to refuse.
+// the name, and loads it back under the new one. An existing file is never
+// overwritten, and the old file is removed only once the new one loads no worse
+// than it did: what was wrong with the file before is not the rename's to
+// refuse.
 func Rename(root string, from, to revier.ProjectName, inh Inherited) (core.Project, error) {
 	old := ProjectFile(root, from)
 	if info, err := os.Lstat(old); err == nil && info.Mode()&os.ModeSymlink != 0 {

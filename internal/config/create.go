@@ -67,9 +67,10 @@ func ProjectFile(root string, name revier.ProjectName) string {
 
 // CanCreate is why a project named name cannot be made for dir, or nil. Two
 // directories are refused, and a name already taken. A directory that is
-// already a project's path would become two projects fighting over it. The home directory would own every directory under
-// it that no other project claims, so a keypress in any of them would
-// resolve to it instead of reporting no project.
+// already a project's path would become two projects fighting over it. The
+// home directory would own every directory under it that no other project
+// claims, so a keypress in any of them would resolve to it instead of
+// reporting no project.
 func CanCreate(projects []core.Project, name revier.ProjectName, dir string) error {
 	if home, err := os.UserHomeDir(); err == nil && filepath.Clean(home) == dir {
 		return errors.New("refusing to make the home directory a project; run this in the project's own directory")

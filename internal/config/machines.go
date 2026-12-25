@@ -44,8 +44,9 @@ func (m Machine) Is(host string) bool {
 }
 
 // RemoteMachine is one [[machine]] table of config.toml: a machine the
-// machines screen lists. Host is the ssh destination. The list is declared and not read from the
-// ssh config, which also names forges and routers that run no revier.
+// machines screen lists. Host is the ssh destination. The list is declared and
+// not read from the ssh config, which also names forges and routers that run no
+// revier.
 type RemoteMachine struct {
 	Host string `toml:"host"`
 }
@@ -72,9 +73,10 @@ func validateMachines(machines []RemoteMachine) []error {
 	return out
 }
 
-// MachineHosts is the hosts the machines screen lists: every machine config.toml declares and no rule refused, in file order, without
-// this machine. The file can be shared between machines, so each one is on
-// the list and leaves itself off it.
+// MachineHosts is the hosts the machines screen lists: every machine
+// config.toml declares and no rule refused, in file order, without this
+// machine. The file can be shared between machines, so each one is on the list
+// and leaves itself off it.
 func (c *Config) MachineHosts() []string {
 	return slices.DeleteFunc(slices.Clone(c.machines), ThisMachine().Is)
 }

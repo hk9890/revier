@@ -11,8 +11,9 @@ import (
 
 // The action bar is the top line: what the surface can do that is not about
 // the row under the cursor. Adding a project, going to another machine and
-// opening the configuration are all about the installation, so none of them has a row to hang off, and none of them can take a bare letter -
-// every printable rune is a filter character.
+// opening the configuration are all about the installation, so none of them has
+// a row to hang off, and none of them can take a bare letter - every printable
+// rune is a filter character.
 //
 // A button carries its key. The bar is a second way to reach the same thing,
 // never the only way: an action with no key would be unreachable from the

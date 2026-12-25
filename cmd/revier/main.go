@@ -660,9 +660,9 @@ func usageEntries(text string, keep func(line string) bool) string {
 // asksHelp reports whether args ask cmd for its usage. A help flag counts
 // anywhere before `--`, which is what the flag parser reads it as. A first
 // argument of help counts only in a family: elsewhere it can name a project, a
-// target or an action. Given nothing, agent, shell, tab, panel, session, setup and each answer with their usage
-// too: none of them does anything with no subcommand. events and state given
-// nothing run.
+// target or an action. Given nothing, agent, shell, tab, panel, session, setup
+// and each answer with their usage too: none of them does anything with no
+// subcommand. events and state given nothing run.
 func asksHelp(cmd string, args []string) bool {
 	_, family := familyUsage[cmd]
 	if len(args) == 0 {

@@ -175,9 +175,9 @@ const maxLoggedStatus = 48
 // agent's process, and err, which holds the status quoted and cut. The
 // session's next known status writes "probe: recovered", so a status that
 // comes and goes writes both each time. A session that ends first writes no
-// "probe: recovered". Each `revier list` process has its own memory, so one
-// that a surface runs for a link at each refresh writes a Warn each time. The
-// key holds the session because the system can reuse a pid.
+// "probe: recovered". Each `revier list` process has its own memory, so a
+// script that runs it again and again writes a Warn each time. The key holds
+// the session because the system can reuse a pid.
 // Inspect still returns no error, so the state keeps the session's directory,
 // id and name.
 //

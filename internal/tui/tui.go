@@ -1068,8 +1068,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		// The focus is back on a surface that refreshed slowly: it surveys
-		// again at once, and the mirror with it, so nobody reads rows that aged while nobody
-		// looked. The files are read again first, as on the raise: the
+		// again at once, and the mirror with it, so nobody reads rows that aged
+		// while nobody looked. The files are read again first, as on the raise: the
 		// assistant beside the surface writes them while it is away, so the
 		// survey runs on what they say now, and a config.toml it left that
 		// does not load is said here, as after the hand-over.

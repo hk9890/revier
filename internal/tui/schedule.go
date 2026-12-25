@@ -71,9 +71,10 @@ func (s *schedule) surveyAnswered(claiming bool) (after time.Duration, again boo
 	return s.interval(claiming), true
 }
 
-// rests reports that the chain ends: hidden, nobody reads the answer. A launch still coming up keeps the chain
-// until its window is claimed or the launch expires, since the survey is what
-// claims it. The raise starts the chain again.
+// rests reports that the chain ends: hidden, nobody reads the answer. A launch
+// still coming up keeps the chain until its window is claimed or the launch
+// expires, since the survey is what claims it. The raise starts the chain
+// again.
 //
 // A failure that recovers while the popup is hidden writes its
 // "<msg>: recovered" line (logging.Repeat) at the next call that succeeds. A
