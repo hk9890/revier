@@ -28,12 +28,11 @@ usage:
 One JSON line per event, oldest first:
 
   time      when
-  event     go, go agent, agent new, shell new, action, agent session
+  event     go, go agent, agent new, shell new, agent session
   project   the project
   target    where a go landed: the tab, the target, or home on a press
             back; for a new tab, the workspace it opened in
   launched  true when a go started its target instead of raising it
-  action    the action that ran
   agent     the harness of the agent a go agent or an agent session is of;
             for an agent new, the named agent the tab runs, absent for the
             default agent
@@ -42,7 +41,7 @@ One JSON line per event, oldest first:
 
 An agent session is written when the surface first sees an agent hold a
 conversation, and once on each later day it still does. A session restore
-writes no go.
+writes no go. Release 0.44 and older also wrote an event named action.
 
 With --by-project, one JSON line per project, the one used on most days first:
 

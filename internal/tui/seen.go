@@ -42,7 +42,7 @@ func (m *Model) observe() tea.Cmd {
 // coming up keeps the surveys going. A change made meanwhile carries the time
 // of the next survey after the raise.
 func (m Model) recordSaw() tea.Cmd {
-	l, saw := m.core.Ledger, m.core.SeenHere(m.report, m.attached)
+	l, saw := m.core.Ledger, m.core.SeenHere(m.report)
 	return func() tea.Msg {
 		l.Saw(saw)
 		return nil

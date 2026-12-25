@@ -16,32 +16,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// column is the cell a word starts at in a rendered row.
-func column(t *testing.T, row, word string) int {
-	t.Helper()
-	plain := ansi.Strip(row)
-	i := strings.Index(plain, word)
-	if i < 0 {
-		t.Fatalf("row %q has no %q", plain, word)
-	}
-	return lipgloss.Width(plain[:i])
-}
-
-// The pane's targets and attached windows share one grid: the state glyph
-// starts in the same cell in both.
-func TestThePaneLinesUpTargetsAndAttachedWindows(t *testing.T) {
-	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, nil, "", t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
-	g := m.theme.Glyphs
-	const w = 60
-	target := m.detailRow(targetRow{target: revier.TargetView{
-		Name: "home", Key: "ctrl+shift+u", Available: true, Ref: revier.TargetRef{Host: "rt", ID: "1"},
-	}}, w, false, false)
-	attached := m.detailRow(targetRow{attached: revier.TargetRef{Host: "wm", ID: "2", Title: "Pull requests"}}, w, false, false)
-	if a, b := column(t, target, g.Running+" running"), column(t, attached, g.Running+" running"); a != b {
-		t.Errorf("target state at %d, attached state at %d", a, b)
-	}
-}
-
 // secondLine is the second line of the row of an agent of project p that said
 // d, w cells wide at now, as plain text.
 func secondLine(a revier.AgentView, p revier.ProjectName, d revier.AgentDetail, now time.Time, w int) string {
@@ -234,7 +208,6 @@ func TestAPaneRowFitsThePane(t *testing.T) {
 	}}, revier.Project{Name: "a-long-project-name"}, revier.AgentDetail{At: time.Now()}, time.Now())
 	for _, w := range []int{20, 42, 60} {
 		rows := []string{
-			m.detailRow(targetRow{attached: revier.TargetRef{Host: "wm", ID: "2", Title: title}}, w, false, false),
 			m.detailRow(targetRow{target: revier.TargetView{Name: "a-long-target-name", Key: "ctrl+shift+alt+u"}}, w, false, false),
 			agentLines(m.spun(), long, nil, w, true, false, true, false),
 			agentLines(m.spun(), long, nil, w, true, false, true, true),

@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/hk9890/revier/internal/core"
@@ -65,8 +66,8 @@ func TestWithNoViewAPressFocusesNothingAndDoesNotToggle(t *testing.T) {
 	if res.Ref != diff || len(rt.Focuses) != 0 {
 		t.Errorf("ref %v, runtime focused %v; want %v and no focus", res.Ref, rt.Focuses, diff)
 	}
-	if focused, ok, err := c.ProjectOfFocused(t.Context(), []core.Project{prepared(t, splitProject())}); err != nil || ok {
-		t.Errorf("ProjectOfFocused = %s, %v, %v; want none with no view", focused.Name, ok, err)
+	if focused, err := c.ProjectFor(t.Context(), []core.Project{prepared(t, splitProject())}, core.Ask{Away: true}); !errors.Is(err, core.ErrNoProject) {
+		t.Errorf("ProjectFor = %q, %v; want core.ErrNoProject with no view", focused.Name, err)
 	}
 }
 

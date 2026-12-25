@@ -111,8 +111,7 @@ func TestListOfKnownAndUnknownNamesListsTheKnown(t *testing.T) {
 	}
 }
 
-// --agents is one row per agent, with the address `revier agent` takes. An
-// agent no target holds has no address, in the table or in the JSON.
+// --agents is one row per agent, with the address `revier agent` takes.
 func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 	views := []revier.ProjectView{
 		{Project: revier.Project{Name: "demo"}, Running: true, Agents: []revier.AgentView{
@@ -121,7 +120,6 @@ func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 		}},
 		{Project: revier.Project{Name: "far"}, Running: true, Agents: []revier.AgentView{
 			{Panel: "2", Target: "agent", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}},
-			{Panel: "20", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle}},
 		}},
 	}
 
@@ -130,15 +128,12 @@ func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 	for _, r := range rows {
 		addresses = append(addresses, r.Address)
 	}
-	if want := []string{"demo:home:7", "demo:home:8", "far:agent:2", ""}; !slices.Equal(addresses, want) {
+	if want := []string{"demo:home:7", "demo:home:8", "far:agent:2"}; !slices.Equal(addresses, want) {
 		t.Errorf("addresses = %q, want %q", addresses, want)
 	}
-	encoded, err := json.Marshal(rows[3])
+	encoded, err := json.Marshal(rows[2])
 	if err != nil {
 		t.Fatal(err)
-	}
-	if strings.Contains(string(encoded), `"address"`) || !strings.Contains(string(encoded), `"panel":"20"`) {
-		t.Errorf("the agent no target holds = %s, want its panel and no address", encoded)
 	}
 	if rows[0].Session != "abc-123" || strings.Contains(string(encoded), `"session"`) {
 		t.Errorf("rows[0].Session = %q, the agent of no known conversation = %s; want abc-123, and no session", rows[0].Session, encoded)
@@ -153,8 +148,7 @@ func TestListAgentsIsOneRowPerAgentWithItsAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 5 || !strings.HasPrefix(lines[1], "demo:home:7 ") || !strings.Contains(lines[1], "dynatui-94") || !strings.Contains(lines[2], "/x/demo/wt") ||
-		!strings.HasPrefix(lines[4], "- (far panel 20) ") {
+	if len(lines) != 4 || !strings.HasPrefix(lines[1], "demo:home:7 ") || !strings.Contains(lines[1], "dynatui-94") || !strings.Contains(lines[2], "/x/demo/wt") {
 		t.Errorf("table =\n%s\nwant a header and one row per agent", out.String())
 	}
 }
@@ -198,7 +192,6 @@ func TestTheTargetsColumnMarksWhyEachTargetIsTheWayItIs(t *testing.T) {
 		{"its host could not list", revier.TargetView{Name: "a", Available: true, Unknown: "hc: no server"}, "?a"},
 		{"running", revier.TargetView{Name: "a", Available: true, Ref: running}, "*a"},
 		{"closed", revier.TargetView{Name: "a", Available: true}, " a"},
-		{"attached, named by its title", revier.TargetView{Available: true, Attached: true, Ref: running}, "*(home)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

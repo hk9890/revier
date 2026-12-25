@@ -28,23 +28,15 @@ type PauseScope struct {
 	Project revier.ProjectName // empty: every project of this machine
 	Target  revier.TargetName  // set: only the agents of this target of Project
 	Address string             // set: only the agent with this address (project:target:panel); Project is its project
-
-	// Ref and Panel, set together, are only the agent in that panel: one no
-	// target holds, as in a terminal attached by hand, has no address.
-	Ref   revier.TargetRef
-	Panel revier.PanelID
 }
 
 // PauseScopeOf is the scope of the one agent a of p.
 func PauseScopeOf(p revier.ProjectName, a revier.AgentView) PauseScope {
-	if a.Target == "" {
-		return PauseScope{Project: p, Ref: a.Ref, Panel: a.Panel}
-	}
 	return PauseScope{Project: p, Address: Address(p, a.Target, a.Panel)}
 }
 
 // OneAgent reports whether the scope is one agent.
-func (s PauseScope) OneAgent() bool { return s.Address != "" || s.Panel != "" }
+func (s PauseScope) OneAgent() bool { return s.Address != "" }
 
 // PauseScopeIn is the scope an address within p names: <target> is the agents
 // of that target, <target>:<panel> the one agent. It refuses a target p does
@@ -80,10 +72,9 @@ func (v PauseVerb) String() string { return pauseVerbs[v] }
 func (v PauseVerb) MarshalText() ([]byte, error) { return []byte(v.String()), nil }
 
 // PauseRow is one agent of a pause's scope, and what the pause does to it.
-// Address is empty for an agent no target holds.
 type PauseRow struct {
 	Project revier.ProjectName `json:"project"`
-	Address string             `json:"address,omitempty"`
+	Address string             `json:"address"`
 	Harness string             `json:"harness"`
 	Session revier.SessionID   `json:"session,omitempty"`
 	Status  revier.Status      `json:"status"`
@@ -124,13 +115,10 @@ func (c *Core) pauseAgents(r Report, s PauseScope) []pauseAgent {
 			pa := pauseAgent{
 				project: v.Project.Name,
 				agent:   Agent{Ref: a.Ref, Panel: panel, State: a.State},
+				address: Address(v.Project.Name, a.Target, a.Panel),
 				steer:   steer && st.ReadsPromptWhileWorking(),
 			}
-			if a.Target != "" {
-				pa.address = Address(v.Project.Name, a.Target, a.Panel)
-			}
-			if s.Address != "" && pa.address != s.Address || s.Target != "" && a.Target != s.Target ||
-				s.Panel != "" && panelKey(a.Ref, a.Panel) != panelKey(s.Ref, s.Panel) {
+			if s.Address != "" && pa.address != s.Address || s.Target != "" && a.Target != s.Target {
 				continue
 			}
 			out = append(out, pa)

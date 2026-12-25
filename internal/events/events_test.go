@@ -49,13 +49,13 @@ func TestTheLineNamesItsFieldsAndOmitsTheEmptyOnes(t *testing.T) {
 	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
 	root, w := scratch(t, &at)
 
-	w.Record(revier.Event{Kind: revier.EventAction, Project: "demo", Action: "sync"})
+	w.Record(revier.Event{Kind: revier.EventShellNew, Project: "demo", Target: "home"})
 
 	line, err := os.ReadFile(events.Path(root))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"time":"2026-10-05T09:00:00Z","event":"action","project":"demo","action":"sync"}` + "\n"
+	want := `{"time":"2026-10-05T09:00:00Z","event":"shell new","project":"demo","target":"home"}` + "\n"
 	if string(line) != want {
 		t.Errorf("line = %s, want %s", line, want)
 	}

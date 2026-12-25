@@ -398,7 +398,7 @@ func (s *shutdown) enter(sf surface) outcome {
 	return outcome{then: s.run(sf, true)}
 }
 
-// survey surveys what is open now, attachments included, and makes the plan
+// survey surveys what is open now, and makes the plan
 // of each of the confirm's rows from it.
 func (s *shutdown) survey(c *core.Core, projects []core.Project) tea.Cmd {
 	s.projects = projects

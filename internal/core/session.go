@@ -158,10 +158,6 @@ type RestoreStep struct {
 // with or without a conversation: the order is what a restore lays the agents
 // out by, and an agent left out would move every agent after it.
 //
-// Attached instances are left out and cannot be otherwise: an attachment is a
-// live id with no launch argv anywhere in the model, so there is nothing to
-// record that would bring one back. The gaps count how many were left out.
-//
 // What the save could not record is returned beside it, so a save can say so
 // while the agents are still running. A resume that cannot happen is
 // otherwise found after the reboot, which is the worst moment. None of it
@@ -317,7 +313,7 @@ func (c *Core) Lost(seen session.Session, r Report) bool {
 }
 
 // sessionOf is the walk a save and a snapshot share, so the two cannot disagree
-// on the order of the agents, on tabs, on attachments or on the named agents.
+// on the order of the agents, on tabs or on the named agents.
 // name is the conversation of each agent panel, in order, with why a probe
 // could not say. asks says that each probe is also asked whether its harness
 // filed the conversation it named.
@@ -347,14 +343,9 @@ func (c *Core) sessionOf(r Report, asks bool,
 	for _, v := range r.Views {
 		var targets, tabs []session.Target
 		for _, tv := range v.Targets {
-			// An attached instance has no name and no key, and so no way
-			// back. A target with no live ref was not open, and a window is
-			// its application's to bring back (decisions/0214).
-			if tv.Attached {
-				gaps.Attached++
-				continue
-			}
-			if tv.Name == "" || tv.Ref.IsZero() || !c.onRuntime(tv.Ref) {
+			// A target with no live ref was not open, and a window is its
+			// application's to bring back (decisions/0214).
+			if tv.Ref.IsZero() || !c.onRuntime(tv.Ref) {
 				continue
 			}
 			inst, listed := byRef[key(tv.Ref)]
@@ -463,13 +454,11 @@ func recordedAsTab(v revier.ProjectView, inst revier.Instance, panel revier.Pane
 // agents recorded without a conversation. Failed holds why a probe could not
 // answer at all - claude not on PATH - so those agents are not mistaken for
 // the ones no listing could match. InTab addresses the agents that run in a
-// tab target, which a restore opens without their conversation. Attached is
-// the instances attached by hand, which a save leaves out.
+// tab target, which a restore opens without their conversation.
 type SessionGaps struct {
-	Unnamed  int
-	Failed   []error
-	InTab    []string
-	Attached int
+	Unnamed int
+	Failed  []error
+	InTab   []string
 }
 
 // agentPanel is one panel a probe claimed, and the target of the session being
@@ -590,7 +579,7 @@ func (c *Core) RestorePlan(s session.Session, r Report) []RestoreStep {
 
 func targetView(v revier.ProjectView, name revier.TargetName) (revier.TargetView, bool) {
 	for _, tv := range v.Targets {
-		if !tv.Attached && tv.Name == name {
+		if tv.Name == name {
 			return tv, true
 		}
 	}

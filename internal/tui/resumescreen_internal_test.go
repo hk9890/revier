@@ -19,7 +19,7 @@ import (
 func TestTheStartDialogAsksWithNoRootModel(t *testing.T) {
 	at := time.Date(2026, 12, 5, 16, 1, 0, 0, time.Local)
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), list: 80, pane: 60, now: func() time.Time { return at }, popup: true, err: errors.New("boom")}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), list: 80, pane: 60, now: func() time.Time { return at }, popup: true, err: errors.New("boom")}
 	down, enter := pressedKey(tea.KeyPressMsg{Code: tea.KeyDown}), pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	r := &resumeScreen{at: at, session: session.Session{ID: "work"}}

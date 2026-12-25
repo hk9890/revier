@@ -55,8 +55,7 @@ The pane's top line holds the project's name, which opens the project screen.
 Under it the pane shows the project's status, path, git URL and
 [tags](projects.md#tag-projects), then these sections:
 
-- **Targets**: each target, its key and its state, then each window you
-  attached with `revier attach`.
+- **Targets**: each target, its key and its state.
 - **Agents**: each agent as the [agent list](#the-agent-list) shows it,
   without the project. What the agent does wraps to as many lines as it
   needs, and the second line is left out when it would be empty. Under the
@@ -115,9 +114,8 @@ tags: to select by tags, use the filter.
 | alt+t | Move to the Targets |
 | Enter | A project: open its home target; with no home target, move to its Targets. A target: run or raise it, or run its command. An agent: bring its tab to the front. |
 | a target's key | Run or raise that target of the selected project, or run its command |
-| an action's key | Run that action in the selected project |
 | del | Close the row: the project, the target or the agent. The close of a project leaves its windows, such as an editor, open; del on a window's own row closes it. It asks first when this closes a whole project, a target that holds an agent, or an agent that works or waits for an answer; when the close ends such an agent, the cursor starts on Cancel. The footer says what the close came to once the list shows it. |
-| alt+del, alt+d | Delete the project file, or the target's entry in it. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. A project's windows, such as its editor or an attached window, stay open: the delete closes what runs in the terminal, as del does. An agent is in no file. |
+| alt+del, alt+d | Delete the project file, or the target's entry in it. When nothing of it is open, it asks `y`; when something is open, it offers to close it and then delete. A project's windows, such as its editor, stay open: the delete closes what runs in the terminal, as del does. An agent is in no file. |
 | alt+space | Switch between the project list and the [agent list](#the-agent-list); in the popup, press the trigger key instead |
 | Esc | Turn the top line back to its first page. Then clear the query. Then, from the Targets or the Agents, go back to the project list. Then quit, or hide the popup. In the agent list, Esc with no query quits or hides at once. |
 | ctrl+c | Quit. While a shutdown, a close or a restore runs: cancel it; a second ctrl+c quits. |
@@ -331,10 +329,10 @@ Each screen takes the place of the list. Esc goes back one step.
 | alt+s | sessions | Restore a saved session with Enter, save the open projects with alt+s (the screen says the save runs, and the footer names the new session), pause every agent with alt+p, or shut down every project with alt+q. While anything is open, Enter asks first, and says that nothing closes: the projects open now that the session does not hold stay open. The cursor starts on the session `revier session restore` opens. Each row gives the session's name and why it was saved, and how many projects and agents it holds. Its top line has the save, pause and shut down buttons. See [projects.md](projects.md#save-and-restore-sessions). |
 | alt+p | pause | Ask the working agents of what the cursor is on to finish their step and stop: the agent of an agent row, the project of a project row, every agent on the sessions screen. The footer names it. A confirm shows what the pause asks of each agent, and the message; nothing is typed before Enter. When it asks no agent, its pause is dim and the cursor stays on Cancel. See [projects.md](projects.md#pause-agents). |
 | alt+q | shutdown | Close what the cursor is on: the agent of an agent row, the project of a project row, every project on the sessions screen. The footer names it. For a project, choose all of it, only its agents, or only its targets with no agent. It shows the plan; a shutdown of a project or of every project saves the session first. When the plan ends an agent that works or waits for an answer, it says how many, the cursor starts on Cancel, and, when a pause can ask one of them, alt+p opens the pause of the same agents first. On a terminal too narrow for the pane, the plan stands under the choices; when it is longer than the screen, pgup, pgdown, home, end and the wheel scroll it. Esc goes back to where you opened it. |
-| alt+c | config | Change theme, glyphs, trigger key, shared targets and actions. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
+| alt+c | config | Change theme, glyphs, trigger key and shared targets. Each change is written to `config.toml` at once. The row of a shared tab names the target it opens inside, as on the project screen. Its Tags section sets the default filter, says as you type where it does not parse, and lists every tag key and value with how many projects carry it and its description, which you can edit there; descriptions are written to `tags.md`. On a short terminal, the problems of `config.toml` stand over the rows: press ↑ on the first row, or turn the wheel, to read them. |
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
-| alt+h | help | Every key the TUI knows, including your target keys and actions |
+| alt+h | help | Every key the TUI knows, including your target keys |
 | alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first. Enter, or a click, shows every field of a line. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. The operations on another machine are in its own log. |
 
 In a form, Tab and ↑ ↓ move between fields, Enter saves, Esc cancels. The
@@ -371,10 +369,10 @@ pause runs shows the pause; the next raise after it shows the dialog.
   nothing: the shutdown stays, and the next start, or the next
   raise of the popup, shows the dialog again.
 
-Anything you open before that, with a desktop key, `revier go`,
-`revier open` or `revier run`, ends the shutdown, and the dialog does not
-show. `revier session restore` ends it as it starts, also when it opens
-nothing or you cancel it. A dry run does not end it, and neither does a
+Anything you open before that, with a desktop key, `revier go` or
+`revier open`, ends the shutdown, and the dialog does not show.
+`revier session restore` ends it as it starts, also when it opens nothing or you
+cancel it. A dry run does not end it, and neither does a
 restore that stops because hc cannot be used, or one without a name that finds
 no session, or that you cancel while it still looks for one.
 

@@ -105,9 +105,9 @@ window = ["none"]
 // A key of the same name in another table, or in an array of tables, is not
 // the one written.
 func TestSetWritesOnlyUnderItsOwnTable(t *testing.T) {
-	root := writeConfig(t, `[[action]]
-key = "ctrl+g"
+	root := writeConfig(t, `[[target]]
 name = "theme"
+[target.command]
 run = ["echo", "[ui]"]
 
 [ui]
@@ -121,7 +121,7 @@ glyphs = "nerd"
 		t.Errorf("config.toml =\n%s\nwant theme added under [ui] only", got)
 	}
 	if !strings.Contains(got, `run = ["echo", "[ui]"]`) {
-		t.Errorf("config.toml =\n%s\nwant the action untouched", got)
+		t.Errorf("config.toml =\n%s\nwant the target untouched", got)
 	}
 }
 

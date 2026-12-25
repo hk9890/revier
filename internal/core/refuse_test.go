@@ -23,9 +23,6 @@ func TestRefuseChange(t *testing.T) {
 	bound := func(host string) map[revier.ProjectName]map[revier.TargetName]revier.TargetRef {
 		return map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"demo": {"home": {Host: host, ID: "1"}}}
 	}
-	attached := func(host string) map[revier.ProjectName][]revier.TargetRef {
-		return map[revier.ProjectName][]revier.TargetRef{"demo": {{Host: host, ID: "9"}}}
-	}
 
 	for _, tc := range []struct {
 		name    string
@@ -39,10 +36,7 @@ func TestRefuseChange(t *testing.T) {
 		{"state bound it on a host here", idle, core.Settled{Surveyed: true, Bound: bound("hc")}, "demo is running"},
 		{"state bound it on another host", idle, core.Settled{Surveyed: true, Bound: bound("kitty")}, ""},
 		{"its host could not list", unknown, core.Settled{Surveyed: true}, "hc could not list; wait for the host before renaming it"},
-		{"a window attached here", idle, core.Settled{Surveyed: true, Attached: attached("gnome")}, "demo has an attached window open"},
-		{"a window attached on another host", idle, core.Settled{Surveyed: true, Attached: attached("other")}, ""},
 		{"a launch of it still to show its window", idle, core.Settled{Surveyed: true, Launch: &state.Launch{Project: "demo", Target: "home", At: time.Now()}}, "demo is coming up; wait for its window before renaming it"},
-		{"an action of it that ran a moment ago", idle, core.Settled{Surveyed: true, Launch: &state.Launch{Project: "demo", At: time.Now()}}, "an action of demo ran a moment ago and may still open a window; wait 5 seconds before renaming it"},
 		{"a launch of it past its window", idle, core.Settled{Surveyed: true, Launch: &state.Launch{Project: "demo", Target: "home", At: time.Now().Add(-time.Hour)}}, ""},
 		{"a launch of another project", idle, core.Settled{Surveyed: true, Launch: &state.Launch{Project: "other", Target: "home", At: time.Now()}}, ""},
 		{"a late launch of it kept", idle, core.Settled{Surveyed: true, Late: lateEditor("demo", time.Now())}, "demo: the late launch of editor waits for its window; wait for it before renaming the project"},

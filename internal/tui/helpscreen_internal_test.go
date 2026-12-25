@@ -9,7 +9,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // The help screen runs with no root model: it lists the keys of the
@@ -18,12 +20,13 @@ import (
 func TestTheHelpScreenReadsTheSurfaceWithNoRootModel(t *testing.T) {
 	th := theme.Default()
 	sf := surface{
-		theme: th, spun: th, keys: newKeyMap([]config.Action{{Key: "alt+g", Name: "git pull", Run: []string{"git", "pull"}}}), list: 100, page: 10, offset: 7,
+		theme: th, spun: th, keys: newKeyMap(), list: 100, page: 10, offset: 7,
+		tkeys: map[core.Chord]revier.TargetName{"ctrl+g": "pulls"},
 		popup: true, ui: config.UI{TriggerKey: "super+r"}, err: errors.New("boom"),
 	}
 	b := helpScreen{}.body(sf)
 	text := ansi.Strip(b.text)
-	for _, want := range []string{"git pull", "super+r", "hide the popup"} {
+	for _, want := range []string{"go to pulls", "super+r", "hide the popup"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the screen does not say %q", want)
 		}

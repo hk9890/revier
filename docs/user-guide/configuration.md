@@ -28,7 +28,7 @@ Which file can hold which table:
 | `[[status]]` at `rule-left`, `rule-right`, `panel` | yes | no |
 | `[[status]]` at `project-line`, `project` | yes, shared | yes |
 | `[[agent]]` | yes, shared | yes, without `key` |
-| `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[action]]`, `[[machine]]` | yes | no |
+| `[ui]`, `[terminal]`, `[hosts]`, `[filter]`, `[[machine]]` | yes | no |
 
 - revier ignores an unknown key, and a table in a file that does not take it.
   `revier doctor` reports only a `[[status]]` at a rule place or at
@@ -183,15 +183,11 @@ A command target cannot have a `[target.window]` or `[target.runtime]` part,
 `home = true`, or `prefer`, and no tab can name it in `inside`. revier does not
 save it in a session, and a restore or a shutdown skips it.
 
-An [action](#actions) also runs a command, but it is no target: its key works
-only in the TUI, and a second press runs it again. Use
-an action when the result is not a place to go.
-
 ### Templates
 
 revier fills in `{{...}}` before it runs a command. Templates work in
 `launch`, `name`, `dir`, `place`, `match.class`, `match.title`, a panel's
-`title` and `command`, a command target's `run`, and an action's `run`.
+`title` and `command`, and a command target's `run`.
 
 | Template | Value |
 |---|---|
@@ -405,32 +401,6 @@ A project file can declare `[[agent]]` too:
 - A project cannot remove an agent `config.toml` declares.
 - A `key` in a project file is refused: the terminal's keys are one file per
   machine. The agent keeps its command.
-
-## Actions
-
-An action is a command with nothing to raise: a script, a sync, a clipboard
-copy. Only in `config.toml`. For a command that shows a thing you reach with a
-desktop key, declare a [command target](#command-targets).
-
-```toml
-[[action]]
-key  = "ctrl-y"
-name = "copy path"
-run  = ["wl-copy", "{{.Path}}"]
-```
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `name` | string | none | The name `revier run <name>` and the help screen use. |
-| `key` | string | required | The TUI key that runs it on the selected project. |
-| `run` | list of strings | required | The command, an argv list with [templates](#templates). Runs in the project's directory. |
-
-The key works only in the TUI. Use ctrl or alt: a plain character filters the
-list. A key the TUI uses itself (alt+h lists them) is refused. A key the TUI
-cannot read, such as `XF86Tools`, does nothing: `revier doctor` names it, and
-`revier run <name>` still runs the action.
-
-`revier run <name> -p <project>` runs an action from a shell.
 
 ## Machines
 

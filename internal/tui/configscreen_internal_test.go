@@ -14,13 +14,13 @@ import (
 )
 
 // The config screen runs with no root model: a step on the theme row writes
-// config.toml and hands back the theme to repaint in, and an action saved in
-// its form comes back as the actions to bind.
+// config.toml and hands back the theme to repaint in, and a target saved in its
+// form comes back as the shared targets to load the projects with.
 func TestTheConfigScreenWritesAndHandsBackWithNoRootModel(t *testing.T) {
 	root := t.TempDir()
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), list: 80}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), list: 80}
 	enter := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	cs := newConfigScreen(th, &config.Config{}, root)
 	cs.open()
@@ -34,21 +34,19 @@ func TestTheConfigScreenWritesAndHandsBackWithNoRootModel(t *testing.T) {
 		t.Errorf("config.toml = %q, %v, want the theme %q written", written, err, cs.ui.Theme)
 	}
 
-	// With no target and no action the row that adds an action is the last.
-	cs.row = cs.addRow(sf)
-	if res, _ := cs.key(sf, enter); res.err != nil || !cs.aform.open {
-		t.Fatalf("form open = %v, err = %v, want the action form", cs.aform.open, res.err)
+	cs.row = cs.addTargetRow(sf)
+	if res, _ := cs.key(sf, enter); res.err != nil || !cs.tform.open {
+		t.Fatalf("form open = %v, err = %v, want the target form", cs.tform.open, res.err)
 	}
-	cs.aform.fields[fieldName].SetValue("sync")
-	cs.aform.fields[fieldCommand].SetValue("git pull")
-	cs.aform.fields[fieldKey].SetValue("ctrl+g")
+	cs.tform.fields[tfName].SetValue("web")
+	cs.tform.fields[tfCommandRun].SetValue("xdg-open https://example.org")
 	res, _ = cs.key(sf, enter)
-	bound, _ := res.then.(configWritten)
-	if res.err != nil || bound.actions == nil || cs.aform.open {
-		t.Fatalf("result = %+v, want the action saved and the form closed", res)
+	saved, _ := res.then.(configWritten)
+	if res.err != nil || saved.targets == nil || cs.tform.open {
+		t.Fatalf("result = %+v, want the target saved and the form closed", res)
 	}
-	if got := *bound.actions; len(got) != 1 || got[0].Name != "sync" || got[0].Key != "ctrl+g" {
-		t.Errorf("actions = %+v, want the one saved", got)
+	if got := saved.targets.Shared; len(got) != 1 || got[0]["name"] != "web" {
+		t.Errorf("shared targets = %+v, want the one saved", got)
 	}
 
 	if res, _ := cs.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.then != (goes{layout: true}) {
@@ -61,7 +59,7 @@ func TestTheConfigScreenWritesAndHandsBackWithNoRootModel(t *testing.T) {
 // a double click runs the row as Enter does.
 func TestThePointerOnTheConfigScreenWithNoRootModel(t *testing.T) {
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), core: &core.Core{}, list: 80, room: 20, err: errors.New("boom")}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), core: &core.Core{}, list: 80, room: 20, err: errors.New("boom")}
 	cs := newConfigScreen(th, &config.Config{}, t.TempDir())
 	cs.open()
 

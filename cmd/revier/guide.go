@@ -21,8 +21,7 @@ Find
                                          on most days first, each with its
                                          conversations and their directories
 Your own row of list --agents --json has the session $CLAUDE_CODE_SESSION_ID.
-An agent with no address cannot be reached. One with no dir works in the
-project's path.
+An agent with no dir works in the project's path.
 
 Ask an agent
 Use an agent of the list, or add one. Of several, take the one whose activity

@@ -17,7 +17,7 @@ import (
 // bar's first button names where it goes.
 func TestTheSwitchKeyShowsTheAgentListAndTheProjectsAgain(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 20)
 	if bar := barLine(m); !strings.Contains(bar, "agents space") {
 		t.Fatalf("bar = %q, want the switch to the agents on it", bar)
 	}
@@ -42,7 +42,7 @@ func TestTheSwitchKeyShowsTheAgentListAndTheProjectsAgain(t *testing.T) {
 // does not take the press as a space.
 func TestTheSwitchKeyOverAScreenTypesNothing(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 20)
 	m, _ = press(m, "alt+n")
 	m, _ = press(m, "x")
 	before := query(m)
@@ -501,7 +501,7 @@ func TestClicksOnAnAgentsRowsUnderTwoProjectsAreNotADoubleClick(t *testing.T) {
 		}})
 	}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "claude"}}}
-	m, now := clocked(switched(resize(refreshed(t, c, core.Prepare(raw), stateWith(t, nil), nil), 120, 20)))
+	m, now := clocked(switched(resize(refreshed(t, c, core.Prepare(raw), emptyState(t)), 120, 20)))
 	if rows := listedRows(m); len(rows) != 2 {
 		t.Fatalf("rows = %q, want the agent under each project", rows)
 	}

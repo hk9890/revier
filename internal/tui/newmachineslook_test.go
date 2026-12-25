@@ -24,7 +24,7 @@ func newScreen(t *testing.T, n, width int) tui.Model {
 	testenv.NoTools(t)
 	_, _, c, projects := world(t, n)
 	inFiles(projects)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), width, 20)
 	m, _ = press(m, "alt+n")
 	return m
 }
@@ -214,7 +214,7 @@ func TestTheNewScreensPathsBreakAfterASlash(t *testing.T) {
 	projects[0].File = "/cfg/a-folder-with-hyphens/another-hyphenated-folder/project-00.toml"
 	for width := 40; width <= 120; width++ {
 		for _, typed := range []string{"project-00", "a-project-with-a-name"} {
-			m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, 20)
+			m := resize(refreshed(t, c, projects, emptyState(t)), width, 20)
 			m, _ = press(m, "alt+n")
 			m = typeInto(m, typed)
 			if line := brokenAtAHyphen(m); line != "" {
@@ -245,7 +245,7 @@ func TestTheQueryFitsItsColumnAfterTheNewProjectScreen(t *testing.T) {
 	long := strings.Repeat("folder-", 8) + "end"
 	typed := func() tui.Model {
 		_, _, c, projects := world(t, 1)
-		return typeInto(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 200, 30), long)
+		return typeInto(resize(refreshed(t, c, projects, emptyState(t)), 200, 30), long)
 	}
 	want := query(resize(typed(), 120, 30))
 	if !strings.Contains(want, "-end") || !strings.Contains(want, "filter") {

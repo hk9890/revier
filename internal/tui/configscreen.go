@@ -10,6 +10,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -41,9 +42,8 @@ type configScreen struct {
 	problems  []error         // what config.toml declares that nothing can use, read at the open, after each write and with the files
 	row       int             // the row the cursor is on
 	chord     textinput.Model // the trigger key, while it is typed
-	aform     actionForm      // the action being added or changed, while its form is up
 	tform     targetForm      // the shared target being added or changed, while its form is up
-	drop      dropQuestion    // the target or action the delete question waits on a y for
+	drop      *revier.Target  // the shared target the delete question waits on a y for, nil for none
 	filter    string          // [filter] default as config.toml holds it
 	text      textinput.Model // the default filter or a tag's description, while it is typed
 	described *catalogRow     // the tag whose description text holds; nil for the default filter
@@ -51,15 +51,6 @@ type configScreen struct {
 	headings  map[int]bool    // the body lines a section's heading is drawn on
 	placeForm bool            // a form was opened, and has not been drawn since
 	reading   bool            // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the cursor moves
-}
-
-// dropQuestion is the shared target or action a delete question was asked
-// for. It keeps the entry, not its place: the files read again at the focus
-// can replace the lists while it waits.
-type dropQuestion struct {
-	open   bool
-	target *revier.Target // the shared target asked for; nil for an action
-	action config.Action
 }
 
 func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScreen {
@@ -73,7 +64,6 @@ func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScre
 // holds.
 type configWritten struct {
 	theme   *theme.Theme           // [ui] changed: the theme to repaint in
-	actions *[]config.Action       // the actions changed: the ones to bind
 	targets *config.TargetsWritten // the shared targets changed: they, and the projects loaded with them
 	tags    bool                   // tags.md written: the surface reads it again
 }
@@ -82,8 +72,6 @@ func (w configWritten) apply(m *Model) tea.Cmd {
 	switch {
 	case w.theme != nil:
 		m.applyTheme(*w.theme)
-	case w.actions != nil:
-		m.setActions(*w.actions)
 	case w.targets != nil:
 		m.setFiles(w.targets.Shared, m.named, w.targets.Projects)
 	case w.tags:
@@ -128,9 +116,8 @@ func (m *Model) applyTheme(th theme.Theme) {
 // problems of config.toml as it is now.
 func (cs *configScreen) open() {
 	cs.row = int(rowTheme)
-	cs.aform = actionForm{}
 	cs.tform = targetForm{}
-	cs.drop = dropQuestion{}
+	cs.drop = nil
 	cs.reading = false
 	cs.readProblems()
 }
@@ -145,23 +132,18 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return cs.chordKey(sf, msg)
 	case cs.text.Focused():
 		return cs.textKey(sf, msg)
-	case cs.aform.open:
-		return cs.actionFormKey(sf, msg)
 	case cs.tform.open:
 		form, cmd := cs.tform.key(sf, msg)
 		if form.save != nil {
 			return cs.saveTarget(sf, *form.save), cmd
 		}
 		return outcome{err: form.err}, cmd
-	case cs.drop.open && key.Matches(msg, sf.keys.Quit):
+	case cs.drop != nil && key.Matches(msg, sf.keys.Quit):
 		return outcome{err: sf.err}, tea.Quit
-	case cs.drop.open && cs.drop.target != nil:
+	case cs.drop != nil:
 		return cs.dropTarget(sf, msg), nil
-	case cs.drop.open:
-		return cs.dropAction(sf, msg), nil
 	}
 	var res outcome
-	a, onAction := cs.actionRow(sf)
 	t, onTarget := cs.targetRow(sf)
 	tag, onTag := cs.tagRow(sf)
 	switch {
@@ -189,15 +171,11 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 			return res, nil
 		}
 		return res, cmd
-	case onAction && key.Matches(msg, sf.keys.Delete):
-		cs.drop = dropQuestion{open: true, action: sf.actions[a]}
 	case onTarget && key.Matches(msg, sf.keys.Delete):
 		target := sf.targets[t]
-		cs.drop = dropQuestion{open: true, target: &target}
+		cs.drop = &target
 	case onTarget && key.Matches(msg, sf.keys.Enter), cs.row == cs.addTargetRow(sf) && key.Matches(msg, sf.keys.Enter):
 		return res, cs.openTargetForm(sf, cs.row-int(configRows))
-	case onAction && key.Matches(msg, sf.keys.Enter), cs.row == cs.addRow(sf) && key.Matches(msg, sf.keys.Enter):
-		return res, cs.openActionForm(sf, cs.row-cs.actionBase(sf))
 	case configRow(cs.row) == rowTrigger && key.Matches(msg, sf.keys.Enter):
 		cs.chord.SetValue(cs.ui.TriggerKey)
 		cs.chord.CursorEnd()
@@ -270,7 +248,6 @@ func (cs *configScreen) setUI(ui config.UI, key, value string) outcome {
 
 // helpKind is what the cursor is on, which decides the footer.
 func (cs *configScreen) helpKind(sf surface) configHelp {
-	_, onAction := cs.actionRow(sf)
 	_, onTarget := cs.targetRow(sf)
 	_, onTag := cs.tagRow(sf)
 	switch {
@@ -278,13 +255,11 @@ func (cs *configScreen) helpKind(sf surface) configHelp {
 		return configTyping
 	case onTag, cs.row == cs.filterRow(sf):
 		return configOnText
-	case cs.aform.open:
-		return configInForm
 	case cs.tform.open:
 		return cs.tform.helpKind()
-	case onAction, onTarget:
-		return configOnAction
-	case cs.row == cs.addRow(sf), cs.row == cs.addTargetRow(sf):
+	case onTarget:
+		return configOnTarget
+	case cs.row == cs.addTargetRow(sf):
 		return configOnAdd
 	case configRow(cs.row) == rowTrigger:
 		return configOnText
@@ -360,8 +335,8 @@ func (cs *configScreen) header(sf surface) header {
 		subtitle: pathNote(sf.theme, "written to ", config.ContractHome(config.File(sf.configRoot)), " as it changes", sf.list-1),
 		unruled:  true,
 	}
-	if cs.drop.open {
-		h.asks = cs.dropPrompt(sf, sf.foot)
+	if cs.drop != nil {
+		h.asks = dropLine(sf.theme, "delete target ", string(cs.drop.Name), " from every project?", sf.foot)
 	}
 	return h
 }
@@ -419,7 +394,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	}
 	marked := func(r int, label, value, mark, note string, isKey bool) {
 		// While a form is open its own cursor is the one on screen.
-		sel := cs.row == r && !cs.tform.open && !cs.aform.open
+		sel := cs.row == r && !cs.tform.open
 		line := strings.Count(b.String(), "\n")
 		cs.lines[line] = r
 		if sel {
@@ -432,9 +407,10 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		b.WriteString(markedLine(th, sel, r == hover, label, value, mark, note, w, isKey) + "\n")
 	}
 	row := func(r int, label, value, note string, isKey bool) { marked(r, label, value, "", note, isKey) }
-	// form draws a form's lines, and keeps its cursor's line in view, or
-	// every line of it the first time it is drawn.
-	form := func(lines []string, cursor int) {
+	// tform draws the target form's lines, and keeps its cursor's line in
+	// view, or every line of it the first time it is drawn.
+	tform := func() {
+		lines, cursor := cs.tform.lines(th, w)
 		start := strings.Count(b.String(), "\n")
 		top, at = start+cursor, start+cursor
 		if cs.placeForm {
@@ -474,7 +450,6 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	info("Window", hostName(sf.core.Window), "detected at start")
 
 	heading(screenHeading(th, "Targets", w))
-	tform := func() { form(cs.tform.lines(th, w)) }
 	// Where a form stands is found only while one is open: each render
 	// would otherwise compare every shared target for a form that is not
 	// there.
@@ -498,22 +473,6 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		tform()
 	}
 
-	heading(screenHeading(th, "Actions", w))
-	aform := func() { form(cs.aform.lines(th, w)) }
-	aat := -1
-	if cs.aform.open {
-		aat, _ = cs.aform.at(sf.actions)
-	}
-	for i, act := range sf.actions {
-		row(cs.actionBase(sf)+i, keyLabel(act.Key), act.Name, joinCommand(act.Run), true)
-		if aat == i {
-			aform()
-		}
-	}
-	row(cs.addRow(sf), "+", "add an action", "run in the selected project, bound to a key", true)
-	if aat == len(sf.actions) {
-		aform()
-	}
 	cs.tagsScreen(sf, &b, heading, row, hover)
 	return b.String(), top, at
 }
@@ -550,11 +509,27 @@ func (cs *configScreen) offset(sf surface, text string, top, at int) int {
 // rowAt is the row drawn on a body line. A form, a value being typed and a
 // delete question hold the screen, so no row takes a click while one is up.
 func (cs *configScreen) rowAt(line int) (int, bool) {
-	if cs.chord.Focused() || cs.text.Focused() || cs.aform.open || cs.tform.open || cs.drop.open {
+	if cs.chord.Focused() || cs.text.Focused() || cs.tform.open || cs.drop != nil {
 		return 0, false
 	}
 	r, ok := cs.lines[line]
 	return r, ok
+}
+
+// dropLine is a delete question in the footer that y answers, w columns
+// wide: the question, with the name it asks about quoted and cut to fit,
+// and its answers. The answers are never cut, as the y is the one key that
+// acts; a footer with no room for the name says them short.
+func dropLine(th theme.Theme, before, name, after string, w int) string {
+	hints := []keyHint{{"y", "delete"}, {"any other key", "keep"}}
+	room := func() int { return w - 3 - lipgloss.Width(keyHints(th, hints...)) }
+	quoted := func(name string) string { return before + fmt.Sprintf("%q", name) + after }
+	if lipgloss.Width(quoted(name)) > room() {
+		hints = []keyHint{{"y", "delete"}, {"other", "keep"}}
+	}
+	fixed := lipgloss.Width(quoted(""))
+	question := ellipsis(quoted(ellipsis(name, max(room()-fixed, 1))), room())
+	return th.Attention.Render(" "+question+"  ") + keyHints(th, hints...)
 }
 
 // hostName is a host's name, or "none" for no host.

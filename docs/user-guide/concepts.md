@@ -6,8 +6,8 @@ Read this page once. Each word below has one meaning in the whole guide.
 
 Every target is reached the same way: **run-or-raise it**, by revier or by a
 command you name. A desktop key, `revier go`, `revier open` and Enter in the
-TUI all do it. Actions and agent or shell tabs are not targets: each press
-runs or opens one more.
+TUI all do it. Agent and shell tabs are not targets: each press opens one
+more.
 
 A press of the key of a window or runtime target does one of three things:
 
@@ -105,7 +105,6 @@ Start from what one press of the key should do.
 | Reach a terminal workspace or a tab in it | a target with a `runtime` part | goes home |
 | Reach a program with its own window, such as an editor or a diff viewer | a target with a `window` part | goes home |
 | Show something in a window you share with other projects, such as a browser tab group | a target with a `command` part | goes home, if the focus is still where the command left it |
-| Run a script once, with nothing to reach, such as a sync or a copy | an `[[action]]` | runs it again |
 | Start one more agent or shell beside the open workspace | nothing; use the agent or shell tab key | opens one more |
 
 **Use a window or runtime part** when the program makes its own window or tab
@@ -126,11 +125,11 @@ key  = "ctrl-shift-i"
   run = ["repo-web", "{{.Name}}", "{{.GitURL}}"]
 ```
 
-**Use an action** when the result is not a place to go. Use
-`revier run <name>` to run one from a shell.
+**Use your shell** for a command with nothing to reach, such as a sync or a
+copy, or [`revier each`](projects.md#run-one-command-in-every-project) to run
+it in many projects.
 
-The fields of each kind are in [Targets](configuration.md#targets) and
-[Actions](configuration.md#actions).
+The fields of each kind are in [Targets](configuration.md#targets).
 
 ## Home, tabs and panels
 
@@ -165,10 +164,3 @@ reports its state with OSC 7501, as terraform does while it waits for its
 yes, the TUI pane shows that state under Programs, and `revier list --json`
 under `programs`. It counts nowhere: not in the top bar, the agent list or
 the shutdown check.
-
-## Attached windows
-
-A window you open while you work, such as a browser page, has no target.
-`revier attach` attaches the focused window to the current project. The TUI
-then lists it in the project's Targets, and Enter raises it. A session does
-not save it.

@@ -182,7 +182,7 @@ func (m Model) pausedAnswer(msg pausedMsg) (tea.Model, tea.Cmd) {
 		switch {
 		case r.Verb != core.PauseAsk:
 		case r.Err != "":
-			failed = append(failed, agentWhere(r)+": "+r.Err)
+			failed = append(failed, r.Address+": "+r.Err)
 		default:
 			asked++
 		}
@@ -355,21 +355,9 @@ func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
 	return blocks.done()
 }
 
-// agentName is a row's agent within its project: its target and panel, or
-// its harness where no target holds it.
+// agentName is a row's agent within its project: its target and panel.
 func agentName(r core.PauseRow) string {
-	if r.Address == "" {
-		return r.Harness
-	}
 	return strings.TrimPrefix(r.Address, string(r.Project)+":")
-}
-
-// agentWhere is a row's address, else its project.
-func agentWhere(r core.PauseRow) string {
-	if r.Address != "" {
-		return r.Address
-	}
-	return string(r.Project)
 }
 
 // help is the confirm's footer. While the pause runs only a quit is

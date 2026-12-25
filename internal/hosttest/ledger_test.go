@@ -20,18 +20,12 @@ func TestAFakeLedgerStateSharesNothingWithTheStore(t *testing.T) {
 		"Update": func(l *hosttest.FakeLedger) *state.State { return l.Update(func(*state.State) bool { return false }) },
 	} {
 		l := &hosttest.FakeLedger{Stored: state.State{
-			Attached: map[revier.ProjectName][]revier.TargetRef{"revier": {ref}},
-			Bound:    map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"revier": {"home": ref}},
+			Bound: map[revier.ProjectName]map[revier.TargetName]revier.TargetRef{"revier": {"home": ref}},
 		}}
 		st := read(l)
-		st.Attached["revier"][0] = revier.TargetRef{Host: "wm", ID: "2"}
-		st.Attached["other"] = []revier.TargetRef{ref}
 		st.Bound["revier"]["home"] = revier.TargetRef{Host: "wm", ID: "2"}
 		st.Bound["other"] = map[revier.TargetName]revier.TargetRef{"home": ref}
 
-		if got := l.Stored.Attached; len(got) != 1 || got["revier"][0] != ref {
-			t.Errorf("%s: stored attachments = %+v, want them as they were", name, got)
-		}
 		if got := l.Stored.Bound; len(got) != 1 || got["revier"]["home"] != ref {
 			t.Errorf("%s: stored bindings = %+v, want them as they were", name, got)
 		}

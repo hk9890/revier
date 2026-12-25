@@ -52,7 +52,7 @@ func TestAFilteredListKeepsOpenProjectsAboveStoppedOnes(t *testing.T) {
 	names := []string{"claude-code-podman", "cap-data-intelligence", "claude-plugins-official"}
 	rt, c, projects := named(t, names...)
 	rt.Add("session:cap-data-intelligence", "kitty", revier.Panel{ID: "1", Kind: revier.PanelShell, Title: "sh"})
-	m := typeInto(refreshed(t, c, projects, stateWith(t, nil), nil), "cap")
+	m := typeInto(refreshed(t, c, projects, emptyState(t)), "cap")
 
 	want := []string{"cap-data-intelligence", "claude-code-podman", "claude-plugins-official"}
 	if got := namedOrder(m, names...); !slices.Equal(got, want) {
@@ -65,7 +65,7 @@ func TestAFilteredListKeepsOpenProjectsAboveStoppedOnes(t *testing.T) {
 func TestAFilteredListPutsAWholeMatchAboveAScatteredOne(t *testing.T) {
 	names := []string{"claude-code-podman", "escape-data"}
 	_, c, projects := named(t, names...)
-	m := typeInto(refreshed(t, c, projects, stateWith(t, nil), nil), "cap")
+	m := typeInto(refreshed(t, c, projects, emptyState(t)), "cap")
 
 	want := []string{"escape-data", "claude-code-podman"}
 	if got := namedOrder(m, names...); !slices.Equal(got, want) {
@@ -84,7 +84,7 @@ func TestAFilteredListKeepsAProjectThatNeedsYouFirst(t *testing.T) {
 	}}
 	rt.Add("session:cap-data-intelligence", "kitty", revier.Panel{ID: "1", Kind: revier.PanelShell, Title: "sh"})
 	rt.Add("session:decay-maps", "kitty", revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "claude"})
-	m := typeInto(refreshed(t, c, projects, stateWith(t, nil), nil), "cap")
+	m := typeInto(refreshed(t, c, projects, emptyState(t)), "cap")
 
 	want := []string{"decay-maps", "cap-data-intelligence"}
 	if got := namedOrder(m, names...); !slices.Equal(got, want) {

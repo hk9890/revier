@@ -99,10 +99,9 @@ func cmdSummary(out io.Writer, args []string) error {
 
 // summary prints the agents' counts and the panel's status. It writes no
 // state file and settles nothing, so a poll every few seconds costs no lock and
-// no state write (decisions/0205). It counts the agents of the terminals
-// attached by hand as the state file holds them, unsettled. It writes only
-// the panel status: its command runs when it is due, and its last answer is
-// kept under the state root between runs.
+// no state write (decisions/0205). It writes only the panel status: its command
+// runs when it is due, and its last answer is kept under the state root between
+// runs.
 func (a *app) summary(ctx context.Context, asJSON bool, now time.Time) error {
 	report := a.core.Survey(ctx, a.projects)
 	s := summary{Agents: countAgents(report.Views), Position: a.cfg.PanelPosition()}

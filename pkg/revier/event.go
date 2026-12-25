@@ -3,7 +3,8 @@ package revier
 import "time"
 
 // The kinds of Event. They are a contract with whatever reads `revier
-// events`: a kind is added, never renamed.
+// events`: a kind is added, never renamed. A file can hold "action" lines too,
+// which release 0.44 or older wrote.
 const (
 	// EventGo is one press of a target that ran or raised it. A step of a
 	// restore is not one.
@@ -16,8 +17,6 @@ const (
 	// EventShellNew is a shell added to an open workspace, in a tab of its
 	// own or as a split.
 	EventShellNew = "shell new"
-	// EventAction is a configured action that ran and exited 0.
-	EventAction = "action"
 	// EventAgentSession is a surface seeing an agent hold a conversation:
 	// once when it first sees it, and once on each later day it still does.
 	EventAgentSession = "agent session"
@@ -27,8 +26,8 @@ const (
 // agent hold there: a line of the event file, and of `revier events`. It names
 // what happened and where, never what was said (decisions/0112).
 type Event struct {
-	// Time is when it was asked for: the press of a go, the start of an
-	// action, and for an EventAgentSession the survey that saw it.
+	// Time is when it was asked for, as the press of a go, and for an
+	// EventAgentSession the survey that saw it.
 	Time    time.Time   `json:"time"`
 	Kind    string      `json:"event"`
 	Project ProjectName `json:"project"`
@@ -37,8 +36,6 @@ type Event struct {
 	Target TargetName `json:"target,omitempty"`
 	// Launched reports that an EventGo started the target, not raised it.
 	Launched bool `json:"launched,omitempty"`
-	// Action is the name of the action an EventAction ran.
-	Action string `json:"action,omitempty"`
 	// Agent is the harness of the agent an EventGoAgent or an
 	// EventAgentSession is of, and Session the conversation it holds, which
 	// a tab resumed with --resume names too. For an EventAgentNew, Agent is

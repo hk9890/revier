@@ -101,7 +101,7 @@ func TestANarrowSessionRowMarksItsCutName(t *testing.T) {
 // empty screen points to keeps its place.
 func TestAnEmptySessionsScreenOffersNoRestore(t *testing.T) {
 	sc := newSessionsScreen(theme.Default())
-	for _, k := range sc.help(surface{keys: newKeyMap(nil)}) {
+	for _, k := range sc.help(surface{keys: newKeyMap()}) {
 		if k.Help().Desc == "restore" {
 			t.Errorf("footer offers %q with no session, want no restore", k.Help().Key)
 		}

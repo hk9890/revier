@@ -128,7 +128,6 @@ func TestFileHandsBackTheStateReadLastWhenTheFileCannotBeRead(t *testing.T) {
 	l := ledger.File{Root: root}
 	l.Update(func(st *state.State) bool {
 		st.Landed("work", "home", ref)
-		st.Attach("work", ref)
 		st.Launched("work", "editor", "", now)
 		return true
 	})
@@ -148,8 +147,7 @@ func TestFileHandsBackTheStateReadLastWhenTheFileCannotBeRead(t *testing.T) {
 	}
 
 	readLast := func(st *state.State) bool {
-		return st.Bound["work"]["home"] == ref && len(st.Attached["work"]) == 1 && st.Attached["work"][0] == ref &&
-			st.Current == "work" && st.Pending("work", "editor", now)
+		return st.Bound["work"]["home"] == ref && st.Current == "work" && st.Pending("work", "editor", now)
 	}
 	// Another ledger on the same root in this process read the same file.
 	st := ledger.File{Root: root}.State()
@@ -157,7 +155,7 @@ func TestFileHandsBackTheStateReadLastWhenTheFileCannotBeRead(t *testing.T) {
 		t.Errorf("state = %+v, launch = %+v, want the one read last", st, st.Launch)
 	}
 	// A survey settles the state it is handed in place, on every refresh.
-	st.Bound["work"]["home"], st.Attached["work"][0], st.Launch.Target = own, own, "home"
+	st.Bound["work"]["home"], st.Launch.Target = own, "home"
 	if st := (ledger.File{Root: root}).State(); !readLast(st) {
 		t.Errorf("state = %+v, launch = %+v, want the one read last, not what its caller made of it", st, st.Launch)
 	}
@@ -172,9 +170,9 @@ func TestFileHandsBackTheStateReadLastWhenTheFileCannotBeRead(t *testing.T) {
 }
 
 // A write records in the state record what it changed: a landing selects
-// the project and binds the target, a prune unbinds it, an attachment is
-// attached, a run of a command target that moved focus is a run, once, and a
-// write that changes nothing writes nothing.
+// the project and binds the target, a prune unbinds it, a run of a command
+// target that moved focus is a run, once, and a write that changes nothing
+// writes nothing.
 func TestAWriteRecordsWhatItChanged(t *testing.T) {
 	root := t.TempDir()
 	l := ledger.File{Root: root, Cmd: "go"}
@@ -182,10 +180,6 @@ func TestAWriteRecordsWhatItChanged(t *testing.T) {
 
 	l.Update(func(st *state.State) bool {
 		st.Landed("work", "home", ref)
-		return true
-	})
-	l.Update(func(st *state.State) bool {
-		st.Attach("work", revier.TargetRef{Host: "wm", ID: "0x2"})
 		return true
 	})
 	for range 2 {
@@ -222,7 +216,6 @@ func TestAWriteRecordsWhatItChanged(t *testing.T) {
 	want := []string{
 		"project selected work:  ",
 		"bound work:home rt 1",
-		"attached work: wm 0x2",
 		"ran work:web wm 0x3",
 		"unbound work:home rt 1",
 	}

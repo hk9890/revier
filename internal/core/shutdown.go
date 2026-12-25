@@ -17,14 +17,13 @@ import (
 type ShutdownScope uint8
 
 const (
-	// ShutdownAll closes every open target and attached instance of the
-	// runtime, and with them the agents they hold. No scope closes a window
-	// (decisions/0214).
+	// ShutdownAll closes every open target of the runtime, and with them the
+	// agents they hold. No scope closes a window (decisions/0214).
 	ShutdownAll ShutdownScope = iota
 	// ShutdownAgents closes the agent panels and leaves their workspaces.
 	ShutdownAgents
-	// ShutdownTargets closes the targets and attached instances of the
-	// runtime that hold no agent, so no conversation ends.
+	// ShutdownTargets closes the targets of the runtime that hold no agent, so
+	// no conversation ends.
 	ShutdownTargets
 )
 
@@ -56,12 +55,11 @@ func (a CloseAction) Leaves() bool {
 	return a == CloseUnread || a == CloseUnplanned
 }
 
-// CloseStep is one thing a shutdown closes. Target is empty for an attached
-// window, for an agent and for a tab a terminal key closes. Panel is set when
-// panels close rather than the instance, and names the step; Panels is every
-// panel that closes with it, which for a whole tab is the tab. Tab marks a
-// step that closes the whole tab of Panel, whatever the tab holds. Agents
-// are the agents that end with it.
+// CloseStep is one thing a shutdown closes. Target is empty for an agent and
+// for a tab a terminal key closes. Panel is set when panels close rather than
+// the instance, and names the step; Panels is every panel that closes with it,
+// which for a whole tab is the tab. Tab marks a step that closes the whole tab
+// of Panel, whatever the tab holds. Agents are the agents that end with it.
 type CloseStep struct {
 	Project revier.ProjectName
 	Target  revier.TargetName
@@ -102,23 +100,18 @@ func (s CloseStep) panels() []revier.PanelID {
 }
 
 // Name is how a step is named to the user: its target, the tab of the panel
-// a terminal key closed, the harness of the agent in the panel it ends, that
-// panel when no probe named one, or an attached window's title. A step that closes a whole instance is named by
-// the instance, not by an agent inside it: two attached terminals each
-// holding a claude would otherwise be one name twice.
+// a terminal key closed, the harness of the agent in the panel it ends, or that
+// panel when no probe named one.
 func (s CloseStep) Name() string {
 	switch {
 	case s.Target != "":
 		return string(s.Target)
 	case s.Tab:
 		return "the tab of panel " + s.Panel.String()
-	case s.Panel != "":
-		if len(s.Agents) > 0 {
-			return s.Agents[0].State.Harness
-		}
-		return "panel " + s.Panel.String()
+	case len(s.Agents) > 0:
+		return s.Agents[0].State.Harness
 	}
-	return s.Ref.Title
+	return "panel " + s.Panel.String()
 }
 
 // Busy reports an agent of the step that is working or waiting for an answer:
@@ -194,7 +187,7 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 			if tv.Ref.IsZero() || !c.onRuntime(tv.Ref) {
 				continue
 			}
-			if t, ok := v.Project.Target(tv.Name); ok && !tv.Attached && tabTarget(t) {
+			if t, ok := v.Project.Target(tv.Name); ok && tabTarget(t) {
 				tabs = append(tabs, tv)
 				continue
 			}
@@ -204,7 +197,7 @@ func (c *Core) ShutdownPlan(r Report, only revier.ProjectName, scope ShutdownSco
 			}
 			if k := key(tv.Ref); !seen[k] {
 				seen[k] = true
-				plan = append(plan, closeStep(CloseStep{Project: v.Project.Name, Target: tv.Name, Ref: tv.Ref, Agents: held, Whole: scope == ShutdownAll && !tv.Attached}))
+				plan = append(plan, closeStep(CloseStep{Project: v.Project.Name, Target: tv.Name, Ref: tv.Ref, Agents: held, Whole: scope == ShutdownAll}))
 			}
 		}
 		for _, tv := range tabs {
@@ -267,20 +260,19 @@ func (c *Core) SharedWith(r Report, only revier.ProjectName) []revier.ProjectNam
 	return out
 }
 
-// CloseRow is one row of a project that del closes: a target, a window
-// attached to the project, or the agent in a panel of an instance. One of
-// Target, Attached and Panel is set, and Agent with Panel.
+// CloseRow is one row of a project that del closes: a target, or the agent in
+// a panel of an instance. One of Target and Panel is set, and Agent with
+// Panel.
 type CloseRow struct {
-	Target   revier.TargetName
-	Attached revier.TargetRef
-	Agent    revier.TargetRef // the instance that holds the agent's panel
-	Panel    revier.PanelID
+	Target revier.TargetName
+	Agent  revier.TargetRef // the instance that holds the agent's panel
+	Panel  revier.PanelID
 }
 
 // ClosePlan decides what closing one row of a project closes. A tab target
 // closes its tab and leaves the workspace; an agent closes its panel. A row with
-// nothing open closes nothing. A window target or an attached window closes
-// too: the row names that window (decisions/0214).
+// nothing open closes nothing. A window target closes too: the row names that
+// window (decisions/0214).
 func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []CloseStep {
 	i := slices.IndexFunc(r.Views, func(v revier.ProjectView) bool { return v.Project.Name == project })
 	if i < 0 {
@@ -289,8 +281,7 @@ func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []C
 	v := r.Views[i]
 	step := CloseStep{Project: project}
 	var panels []revier.PanelID
-	switch {
-	case row.Panel != "":
+	if row.Panel != "" {
 		j := slices.IndexFunc(v.Agents, func(a revier.AgentView) bool { return key(a.Ref) == key(row.Agent) && a.Panel == row.Panel })
 		if j < 0 {
 			return nil
@@ -301,20 +292,12 @@ func (c *Core) ClosePlan(r Report, project revier.ProjectName, row CloseRow) []C
 			panels = agentPanels(inst, row.Panel)
 		}
 		step.Panels = panels
-	case !row.Attached.IsZero():
-		j := slices.IndexFunc(v.Targets, func(tv revier.TargetView) bool { return tv.Attached && key(tv.Ref) == key(row.Attached) })
-		if j < 0 {
+	} else {
+		tv, _ := targetView(v, row.Target)
+		if tv.Ref.IsZero() {
 			return nil
 		}
-		step.Ref = v.Targets[j].Ref
-	default:
-		j := slices.IndexFunc(v.Targets, func(tv revier.TargetView) bool {
-			return !tv.Attached && tv.Name == row.Target && !tv.Ref.IsZero()
-		})
-		if j < 0 {
-			return nil
-		}
-		step.Target, step.Ref = row.Target, v.Targets[j].Ref
+		step.Target, step.Ref = row.Target, tv.Ref
 		if t, ok := v.Project.Target(row.Target); ok && tabTarget(t) {
 			inst, ok := instanceIn(r.Instances, step.Ref)
 			if !ok {

@@ -16,7 +16,7 @@ import (
 // rune is a filter character.
 //
 // A button carries its key. The bar is a second way to reach the same thing,
-// never the only way: an action with no key would be unreachable from the
+// never the only way: a button with no key would be unreachable from the
 // keyboard, which is where this surface is driven from.
 
 // barAction is one button: what it says, the key that does the same, and

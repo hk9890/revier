@@ -17,7 +17,7 @@ import (
 func TestAltCOpensTheConfigScreen(t *testing.T) {
 	configRoot(t, "")
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+c")
 	if head := barLine(m); !strings.Contains(head, "Configuration") {
@@ -39,7 +39,7 @@ func TestAltCOpensTheConfigScreen(t *testing.T) {
 func TestLeavingTheConfigScreenRestoresTheListWidth(t *testing.T) {
 	configRoot(t, "")
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 30)
 	before := drawn(m)
 
 	m, _ = press(m, "alt+c")
@@ -58,7 +58,7 @@ func TestTheSurfaceWritesConfigUnderTheRootItWasGiven(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, c, projects := world(t, 1)
-	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), given, &config.Config{}, time.Second, theme.Default(), ""), 120, 20)
+	m := resize(tui.NewWithoutWaits(c, projects, emptyState(t), given, &config.Config{}, time.Second, theme.Default(), ""), 120, 20)
 
 	m, _ = press(m, "alt+c")
 	press(m, "right")
@@ -76,7 +76,7 @@ func TestTheConfigScreenWritesTheThemeAndKeepsComments(t *testing.T) {
 	root := configRoot(t, "# mine\n[ui]\ntheme = \"catppuccin-mocha\" # dark\n")
 	_, _, c, projects := world(t, 1)
 	cfg := &config.Config{UI: config.UI{Theme: "catppuccin-mocha"}}
-	m := resize(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), cfg, time.Second, theme.Default(), ""), 120, 20)
+	m := resize(tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), cfg, time.Second, theme.Default(), ""), 120, 20)
 
 	m, _ = press(m, "alt+c")
 	m, _ = press(m, "left")
@@ -102,7 +102,7 @@ func TestTheConfigScreenWritesTheThemeAndKeepsComments(t *testing.T) {
 func TestAClickSelectsAConfigRowAndASecondActsAsEnter(t *testing.T) {
 	root := configRoot(t, "")
 	_, _, c, projects := world(t, 1)
-	m, _ := clocked(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 30))
+	m, _ := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 30))
 	m, _ = press(m, "alt+c")
 
 	x, y := cellOf(t, m, "Glyphs")
@@ -118,11 +118,11 @@ func TestAClickSelectsAConfigRowAndASecondActsAsEnter(t *testing.T) {
 		t.Errorf("config.toml = %q after a double click, want the next glyph set written", got)
 	}
 
-	x, y = cellOf(t, m, "add an action")
+	x, y = cellOf(t, m, "add a target")
 	m = clickAt(m, x, y)
 	m = clickAt(m, x, y)
-	if !strings.Contains(screen(m), "git pull") {
-		t.Errorf("a double click on add an action did not open its form:\n%s", screen(m))
+	if !strings.Contains(screen(m), "match title") {
+		t.Errorf("a double click on add a target did not open its form:\n%s", screen(m))
 	}
 }
 
@@ -132,7 +132,7 @@ func TestAClickSelectsAConfigRowAndASecondActsAsEnter(t *testing.T) {
 func TestTheConfigScreenNamesAProblemOfConfigTomlUntilItIsMended(t *testing.T) {
 	root := configRoot(t, "[ui]\ntheme = \"dracula\"\n")
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 30)
 
 	m, _ = press(m, "alt+c")
 	if !strings.Contains(screen(m), `ui.theme: unknown theme "dracula"`) {
@@ -153,7 +153,7 @@ func TestTheConfigScreenNamesAProblemOfConfigTomlUntilItIsMended(t *testing.T) {
 func TestTheConfigScreenReadsTheProblemsAgainAtTheFocus(t *testing.T) {
 	root := configRoot(t, "[ui]\ntheme = \"dracula\"\n")
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+c")
 	m = rewritten(t, m, root, "[ui]\ntheme = \"catppuccin-latte\"\n")
@@ -167,7 +167,7 @@ func TestTheConfigScreenReadsTheProblemsAgainAtTheFocus(t *testing.T) {
 func TestTheConfigScreenWrapsALongProblem(t *testing.T) {
 	configRoot(t, "[ui]\nglyphs = 3\n")
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 30)
 
 	m, _ = press(m, "alt+c")
 	if got := strings.Join(strings.Fields(screen(m)), " "); !strings.Contains(got, "destination has type string") {
@@ -180,7 +180,7 @@ func TestTheConfigScreenWrapsALongProblem(t *testing.T) {
 func TestTheConfigScreenWritesTheTriggerKey(t *testing.T) {
 	root := configRoot(t, "")
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+c")
 	m, _ = press(m, "down")
@@ -214,7 +214,7 @@ func TestTheConfigScreenWritesTheTriggerKey(t *testing.T) {
 func TestTheConfigScreenKeepsTheTypedKeyWhenTheWriteFails(t *testing.T) {
 	root := configRoot(t, "")
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 300, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 300, 20)
 
 	m, _ = press(m, "alt+c")
 	m, _ = press(m, "down")

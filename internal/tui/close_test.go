@@ -26,8 +26,8 @@ import (
 // shutdown all the same: nothing records one, and the surface stays.
 func TestDelClosesAProjectAfterAConfirm(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 
 	m, cmd := press(m, "delete")
 	m = run(m, cmd)
@@ -66,7 +66,7 @@ func TestDelClosesAProjectAfterAConfirm(t *testing.T) {
 func TestDelDeclinedAtItsConfirmClosesNothingAndSaysSo(t *testing.T) {
 	for leave, msg := range map[string]tea.KeyPressMsg{"esc": {Code: tea.KeyEscape}, "ctrl+c": {Code: 'c', Mod: tea.ModCtrl}} {
 		rt, _, c, projects := world(t, 2)
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 		logged := testenv.CaptureLog(t)
 
 		m, cmd := press(m, "delete")
@@ -91,7 +91,7 @@ func TestDelDeclinedAtItsConfirmClosesNothingAndSaysSo(t *testing.T) {
 func TestADelAfterAFullShutdownLeavesItTheRestore(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	rt.Add("session:project-00", "kitty")
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 	m, cmd := press(m, "enter")
 	_, _ = deliver(m, cmd)
@@ -101,7 +101,7 @@ func TestADelAfterAFullShutdownLeavesItTheRestore(t *testing.T) {
 	}
 
 	rt.Add("session:project-01", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
-	m = resize(refreshed(t, c, projects, root, nil), 150, 30)
+	m = resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "esc")
 	m, cmd = press(m, "delete")
 	m = run(m, cmd)
@@ -128,8 +128,8 @@ func TestADelAfterAFullShutdownLeavesItTheRestore(t *testing.T) {
 func TestDelClosesATargetWithoutAnAgentAtOnce(t *testing.T) {
 	rt, wm, c, projects := world(t, 2)
 	home := rt.Add("session:project-00", "kitty")
-	root := stateWith(t, nil)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 
 	m, _ = press(m, "down")
 	m, _ = press(m, "alt+t")
@@ -165,7 +165,7 @@ func TestDelClosesATargetWithoutAnAgentAtOnce(t *testing.T) {
 func TestDelOnAWindowRowClosesTheWindow(t *testing.T) {
 	rt, wm, c, projects := world(t, 2)
 	editor := wm.Add("editor", "code-project-00")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m, _ = press(m, "down")
 	m, _ = press(m, "alt+t")
@@ -187,7 +187,7 @@ func TestDelOnAWindowRowClosesTheWindow(t *testing.T) {
 func TestDelOnAProjectWithOnlyAWindowOpenLeavesItAndSaysSo(t *testing.T) {
 	rt, wm, c, projects := world(t, 2)
 	wm.Add("editor", "code-project-00")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	logged := testenv.CaptureLog(t)
 
 	m, _ = press(m, "down")
@@ -208,7 +208,7 @@ func TestDelOnAProjectWithOnlyAWindowOpenLeavesItAndSaysSo(t *testing.T) {
 // shutdown.
 func TestTheCloseDialogIsTitledClose(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 24)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 24)
 	m, cmd := press(m, "delete")
 	m = run(m, cmd)
 	if bar := barLine(m); !strings.Contains(bar, "Close") || strings.Contains(bar, "Shutdown") {
@@ -220,7 +220,7 @@ func TestTheCloseDialogIsTitledClose(t *testing.T) {
 // it.
 func TestDelOnATargetWithAnAgentAsks(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m, _ = press(m, "alt+t")
 	m, cmd := press(m, "delete")
@@ -236,7 +236,7 @@ func TestDelClosesAnAgentsTab(t *testing.T) {
 	for _, status := range []revier.Status{revier.StatusBlocked, revier.StatusIdle} {
 		rt, _, c, projects := world(t, 2)
 		probeOf(c).State.Status = status
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 		m, _ = press(m, "tab")
 		m, cmd := press(m, "delete")
@@ -261,7 +261,7 @@ func TestDelClosesAnAgentsTab(t *testing.T) {
 func TestDelOnAnAgentThatTurnedBusyAsksFirst(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	probeOf(c).State.Status = revier.StatusIdle
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m, _ = press(m, "tab")
 	m, cmd := press(m, "delete")
@@ -292,7 +292,7 @@ func TestDelOnAnAgentThatTurnedBusyAsksFirst(t *testing.T) {
 // del with text right of the query's cursor is the query's forward delete.
 func TestDelInsideTheQueryDeletesACharacter(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m, _ = press(m, "p")
 	m, _ = press(m, "r")
@@ -311,7 +311,7 @@ func TestDelInsideTheQueryDeletesACharacter(t *testing.T) {
 func TestDelOnWhatIsNotOpenSaysSo(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	inFiles(projects)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m, _ = press(m, "down")
 	m, cmd := press(m, "delete")
@@ -328,7 +328,7 @@ func TestDelOnWhatIsNotOpenSaysSo(t *testing.T) {
 // no such key.
 func TestDelOnWhatIsNotOpenAndInNoFileNamesNoDelete(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m, _ = press(m, "down")
 	m, cmd := press(m, "delete")
@@ -350,7 +350,7 @@ func TestDelOnWhatAnotherProjectHoldsNamesIt(t *testing.T) {
 		}})
 	}
 	rt.Add("session:shared", "kitty")
-	m := resize(refreshed(t, c, core.Prepare(raw), stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, core.Prepare(raw), emptyState(t)), 150, 30)
 
 	m, cmd := press(m, "delete")
 	m = run(m, cmd)
@@ -365,7 +365,7 @@ func TestDelOnWhatAnotherProjectHoldsNamesIt(t *testing.T) {
 // alt+del on an agent deletes nothing: an agent is in no file.
 func TestAltDelOnAnAgentDeletesNothing(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m, _ = press(m, "tab")
 	m, _ = press(m, "alt+delete")
@@ -441,7 +441,7 @@ name = "viewer"
 	rt := hosttest.NewRuntime("rt")
 	wm := hosttest.New("wm")
 	viewer := wm.Add("diff", "meld")
-	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt, Window: wm}, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt, Window: wm}, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+t")
 	m, _ = press(m, "down")
@@ -481,7 +481,7 @@ name = "notes"
 	if err != nil {
 		t.Fatal(err)
 	}
-	return resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, stateWith(t, nil), nil), 120, 20), file
+	return resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 120, 20), file
 }
 
 // alt+del on a target of config.toml is refused: it is every project's.
@@ -532,7 +532,7 @@ func TestAltDelRefusesTheHomeTargetBeforeClosingIt(t *testing.T) {
 func TestAltDelWaitsForAHostThatCouldNotList(t *testing.T) {
 	rt, wm, c, projects := world(t, 2)
 	inFiles(projects)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	wm.InstancesErr = errors.New("went away")
 	m = survey(m)
 
@@ -604,7 +604,7 @@ func TestDelOnWhatIsNotOpenSaysSoAsANote(t *testing.T) {
 	inColour(t)
 	_, _, c, projects := world(t, 2)
 	inFiles(projects)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m, _ = press(m, "down")
 	m, cmd := press(m, "delete")

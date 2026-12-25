@@ -63,32 +63,12 @@ project screen in the TUI (alt+e). revier moves the file and changes the name
 in every saved session. Do not move the file by hand: the saved sessions keep
 the old name, and an open window of the project is no longer found.
 
-## Share targets and actions
+## Share targets
 
 A target that most projects have, such as an editor, goes once into
 `config.toml`, in the same form as in a project file. Every project then has
 it. Give its key there too. How a project changes a shared target is in
 [Shared targets](configuration.md#shared-targets).
-
-An action is a command that opens nothing to return to, such as a copy to the
-clipboard:
-
-```toml
-# config.toml
-[[action]]
-key  = "ctrl-y"
-name = "copy path"
-run  = ["wl-copy", "{{.Path}}"]
-```
-
-From a shell:
-
-```bash
-revier run "copy path"            # in the project of this directory
-revier run "copy path" -p shop    # in the project shop
-```
-
-The fields and rules are in [Actions](configuration.md#actions).
 
 ## Tag projects
 
@@ -251,8 +231,8 @@ A window, such as an editor, is not saved and not reopened: the application
 keeps its own windows, and the target's key raises the window or launches the
 application.
 When an agent resumes, when it starts fresh, and which agent comes back in
-which tab is in [Resume an agent](agents.md#resume-an-agent). An attached
-window is not saved. In the TUI, alt+s opens the sessions screen.
+which tab is in [Resume an agent](agents.md#resume-an-agent). In the TUI,
+alt+s opens the sessions screen.
 
 ## Pause agents
 
@@ -300,10 +280,9 @@ revier shutdown --dry-run        # or -n: print the plan, close nothing
 
 A shutdown first saves the session when it changed, so `revier session
 restore` brings back what it closed. It closes only what runs in the terminal:
-a window, such as an editor, stays open, and so does a window you attached.
-Close it in its application, or with del on its row in the TUI. While an agent works or waits for an
-answer, nothing closes and revier names the agent; `--force` closes it
-anyway. In the TUI, open the sessions screen with alt+s and press alt+q, or
+a window, such as an editor, stays open. Close it in its application, or with
+del on its row in the TUI. While an agent works or waits for an answer, nothing
+closes and revier names the agent; `--force` closes it anyway. In the TUI, open the sessions screen with alt+s and press alt+q, or
 press alt+q on a project row: it shows the plan before anything closes. When
 the plan ends a working agent that a pause can ask, alt+p there opens the
 [pause](#pause-agents) of the same agents first.
@@ -354,8 +333,7 @@ revier events --by-project --days 7
 
 It prints one JSON line per project, the one used on most days first.
 Without `--by-project`, `revier events` prints one JSON line each time you
-used a project: a target opened or raised, an agent or shell tab added, an
-action run.
+used a project: a target opened or raised, an agent or shell tab added.
 
 To see what was open at a moment, for example what a restore should have
 brought back:

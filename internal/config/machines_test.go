@@ -134,6 +134,17 @@ func TestAddMachineRefusesAHostOnTheList(t *testing.T) {
 	}
 }
 
+// A host the rules refuse is not written, so the add says why at once.
+func TestAddMachineRefusesAnInvalidHost(t *testing.T) {
+	root := writeConfig(t, twoMachines)
+	if err := config.AddMachine(root, "-x"); err == nil || !strings.Contains(err.Error(), `machine "-x": host`) {
+		t.Errorf("AddMachine(-x) = %v, want the host refused", err)
+	}
+	if got := readConfig(t, root); got != twoMachines {
+		t.Errorf("config.toml =\n%s\nwant it unchanged", got)
+	}
+}
+
 // A machine removed takes its table with it; the comments around it stay.
 func TestRemoveMachineKeepsTheComments(t *testing.T) {
 	root := writeConfig(t, twoMachines)

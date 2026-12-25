@@ -16,7 +16,7 @@ import (
 )
 
 // The shared targets of config.toml, written from the config screen. A
-// target is edited line by line, as an action is: only a value that changed
+// target is edited line by line, as a machine is: only a value that changed
 // is written, in place of the old one, so the comments in an entry and the
 // values the screen does not show stay as they were. A realization is a
 // sub-table of its entry, [target.runtime] or [target.window], and each panel

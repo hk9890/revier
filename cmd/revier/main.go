@@ -19,7 +19,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -69,7 +68,6 @@ drive an agent
 open and close
   revier open              * open or raise a project's workspace
   revier go                * open or raise a target, or run its command
-  revier run               * run a configured action in a project
   revier popup             * the TUI in a window of its own
   revier shell new         * add a shell tab or split to an open workspace
   revier panel close       * close one panel and end its program
@@ -82,7 +80,6 @@ open and close
 projects and configuration
   revier new                 write a project file for this directory
   revier rename              give a project a new name
-  revier attach              bind the focused window to a project
   revier each                run one command in every project's directory
   revier each log            what past runs of it did
   revier doctor              what is wrong in the configuration, and its fix
@@ -149,9 +146,6 @@ const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
                                 one open; --agent opens it on the agent that
                                 holds the session or has the address, -p on a
                                 project
-  revier run <action> [-p <project>]
-                                run a configured action in the project
-  revier attach [-p <project>]  bind the focused window to a project
   revier status [-p <project>]  the project of this directory, else of the
                                 focused window, else of the workspace focused
                                 last, else the last one used; and the hosts
@@ -349,7 +343,6 @@ var invoked string
 // outcome is the exit status a failed command ends with, and whether its
 // message is still to be printed.
 func outcome(err error) (status int, say bool) {
-	var exit *exec.ExitError
 	var ended signalEnd
 	var far farEnd
 	switch {
@@ -358,12 +351,6 @@ func outcome(err error) (status int, say bool) {
 	// The command on the other machine has said why itself.
 	case errors.As(err, &far):
 		return int(far), false
-	// An action's own exit status passes through, so whatever bound the key
-	// sees the failure the command reported and not a generic one. The action
-	// has said why on the terminal it was given. A tool a host drives fails
-	// with a status too, and that one is revier's failure: it is printed.
-	case errors.Is(err, errActionFailed) && errors.As(err, &exit):
-		return exit.ExitCode(), false
 	// A window or, for a tab, a directory that belongs to no project is a
 	// normal outcome with its own status, so a script can tell it from a
 	// failure.
@@ -475,7 +462,7 @@ func run(out io.Writer, args []string) error {
 		// No app: a run in every project needs the project list and the state
 		// root, and no host. Probing the desktop would be work, and a way to
 		// fail, that has nothing to do with running a command in directories.
-		// No deadline either, for the reason runAction has none.
+		// No deadline either: a pull in every project takes as long as it takes.
 		return cmdEach(out, args)
 	case "tags":
 		// No app: the tags are in the project files, and no host has them.
@@ -541,10 +528,6 @@ func run(out io.Writer, args []string) error {
 			return err
 		}
 		return cmdPopup(ctx, a, pick)
-	case "run":
-		return cmdRun(ctx, a, args)
-	case "attach":
-		return cmdAttach(ctx, a, args)
 	case "rename":
 		// An app: the rename is refused while the project runs, which the
 		// hosts are listed to know.
@@ -645,8 +628,8 @@ func usageEntries(text string, keep func(line string) bool) string {
 
 // asksHelp reports whether args ask cmd for its usage. A help flag counts
 // anywhere before `--`, which is what the flag parser reads it as. A first
-// argument of help counts only in a family: elsewhere it can name a project, a
-// target or an action. Given nothing, agent, shell, tab, panel, session, setup
+// argument of help counts only in a family: elsewhere it can name a project or
+// a target. Given nothing, agent, shell, tab, panel, session, setup
 // and each answer with their usage too: none of them does anything with no
 // subcommand. events and state given nothing run.
 func asksHelp(cmd string, args []string) bool {

@@ -120,8 +120,7 @@ func (p PopupPick) PickProject() revier.ProjectName {
 }
 
 // Picks reports whether the pick names agent a of project: the session the
-// agent holds, or its address. An agent no target holds has no address, and
-// only its session names it.
+// agent holds, or its address.
 func (p PopupPick) Picks(project revier.ProjectName, a revier.AgentView) bool {
 	if p.Agent == "" {
 		return false
@@ -129,7 +128,7 @@ func (p PopupPick) Picks(project revier.ProjectName, a revier.AgentView) bool {
 	if a.State.Session != "" && string(a.State.Session) == p.Agent {
 		return true
 	}
-	return a.Target != "" && Address(project, a.Target, a.Panel) == p.Agent
+	return Address(project, a.Target, a.Panel) == p.Agent
 }
 
 // PopupSurface is the surface of the open popup, as a press reaches it from
@@ -199,9 +198,9 @@ func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (
 //
 // A press that picks nothing and raises the hidden popup tells it the
 // project of the window the key was pressed over (PopupFocused), the one of
-// projects whose targets match that window, else the one whose binding or
-// attachment holds it, so the raise opens on it as a launch does. The window is in the listing the press made already, so the
-// raise pays for no other.
+// projects whose targets match that window, else the one whose binding holds
+// it, so the raise opens on it as a launch does. The window is in the listing
+// the press made already, so the raise pays for no other.
 func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, argv func(context.Context) []string) (revier.TargetRef, error) {
 	if c.Window == nil {
 		return revier.TargetRef{}, ErrNoPopupHost
@@ -474,7 +473,7 @@ func (c *Core) pickPopup(ctx context.Context, pick PopupPick) error {
 // of the window over, the focused window, as windows lists it. It is empty
 // for a press that picks, which opens on its pick, for a popup on the
 // screen, whose cursor is the user's, and for a window that no project's
-// target matches and no binding or attachment holds, where the popup shows
+// target matches and no binding holds, where the popup shows
 // what it showed.
 func (c *Core) raisedOver(projects []Project, pick PopupPick, windows []revier.Instance, over revier.TargetRef, w revier.Instance) revier.ProjectName {
 	if !pick.IsZero() || !w.Minimized || over.IsZero() {

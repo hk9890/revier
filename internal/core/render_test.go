@@ -138,7 +138,7 @@ func TestRenderFillsDirFromTheProjectPath(t *testing.T) {
 	}
 }
 
-// An action's argv renders by the same rules as a launch: one template
+// An agent's argv renders by the same rules as a launch: one template
 // language, and a missing key is refused rather than dropped.
 func TestRenderArgv(t *testing.T) {
 	p := revier.Project{Name: "revier", Path: "/p", Vars: map[string]string{"url": "https://example.invalid"}}

@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// An action's command is typed on one line and stored as an argv. The line is
+// A target's command is typed on one line and stored as an argv. The line is
 // split the way a shell splits words, without anything else a shell does:
 // whitespace separates words, quotes group them, and a backslash outside
 // single quotes takes the next character as it is. A template, {{ .Path }},

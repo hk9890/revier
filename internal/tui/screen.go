@@ -170,7 +170,6 @@ type surface struct {
 	report     core.Report          // the last survey
 	settled    core.Settled         // whether a survey has answered, and what runs here beside the views
 	projects   []core.Project
-	actions    []config.Action
 	shared     []map[string]any                 // every [[target]] of config.toml, as the config screen edits them
 	tkeys      map[core.Chord]revier.TargetName // press to target name, over every project
 	targets    []revier.Target                  // the shared targets, as config.toml holds them
@@ -204,7 +203,7 @@ func (m Model) surface() surface {
 	return surface{
 		theme: *m.theme, spun: m.spun(), keys: m.keys, core: m.core, stateRoot: m.stateRoot, configRoot: m.configRoot,
 		views: m.views, report: m.report, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable,
-		actions: m.actions, shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands,
+		shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands,
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
 		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,
 		life: m.life, over: m.over, foot: m.help.Width(), room: room, offset: m.body.YOffset(), scrolls: m.bodyScrolls(),

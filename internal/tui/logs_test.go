@@ -46,8 +46,8 @@ func writeLog(t *testing.T, root string, day time.Time, lines ...string) {
 func logged(t *testing.T) (tui.Model, []core.Project) {
 	t.Helper()
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
-	m, hand := clocked(resize(refreshed(t, c, projects, root, nil), 120, 30))
+	root := emptyState(t)
+	m, hand := clocked(resize(refreshed(t, c, projects, root), 120, 30))
 	me := os.Getpid()
 	writeLog(t, root, *hand,
 		logLine(t, hand.Add(-3*time.Second), "ERROR", "an older one", me, nil),
@@ -139,8 +139,8 @@ func TestALogLineNamesItsFileFromTheHome(t *testing.T) {
 	t.Setenv("HOME", home)
 	file := home + "/cfg/broken.toml"
 	_, _, c, projects := world(t, 1)
-	root := stateWith(t, nil)
-	m, hand := clocked(resize(refreshed(t, c, projects, root, nil), 120, 30))
+	root := emptyState(t)
+	m, hand := clocked(resize(refreshed(t, c, projects, root), 120, 30))
 	writeLog(t, root, *hand, logLine(t, hand.Add(-time.Second), "WARN", "config problem", os.Getpid(),
 		map[string]any{"file": file, "err": file + ": toml: line 4: bad"}))
 
@@ -161,8 +161,8 @@ func TestALogRowWritesItsErrorFromTheHome(t *testing.T) {
 	t.Setenv("HOME", home)
 	file := home + "/cfg/broken.toml"
 	_, _, c, projects := world(t, 1)
-	root := stateWith(t, nil)
-	m, hand := clocked(resize(refreshed(t, c, projects, root, nil), 160, 30))
+	root := emptyState(t)
+	m, hand := clocked(resize(refreshed(t, c, projects, root), 160, 30))
 	writeLog(t, root, *hand, logLine(t, hand.Add(-time.Second), "ERROR", "tui", os.Getpid(),
 		map[string]any{"err": file + ": toml: line 4: bad"}))
 
@@ -266,7 +266,7 @@ func TestLogsOnTheBarOpensTheScreen(t *testing.T) {
 // for again.
 func TestAShutdownPlanThatArrivesUnderTheLogsScreenIsKept(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m, plan := press(m, "alt+q")
 	if !strings.Contains(drawn(m), "surveying") {
 		t.Fatalf("the confirm does not wait for its plan:\n%s", drawn(m))
@@ -313,7 +313,7 @@ func TestAnErrorOnTheLogsScreenNamesNoKey(t *testing.T) {
 func TestARefusedGoSaysWhyInTheFooter(t *testing.T) {
 	_, _, c, projects := world(t, 1)
 	c.Window = nil
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m, _ = press(m, "alt+t")
 	m, _ = press(m, "down")
 	m, cmd := press(m, "enter")
@@ -330,7 +330,7 @@ func TestARefusedGoSaysWhyInTheFooter(t *testing.T) {
 func TestALongRefusalEndsInAnEllipsis(t *testing.T) {
 	_, _, c, projects := world(t, 1)
 	c.Window = nil
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m, _ = press(m, "alt+t")
 	m, _ = press(m, "down")
 	m, cmd := press(m, "enter")
@@ -399,8 +399,8 @@ func TestTheLogsScreenKeepsTheScrollOfTheScreenUnderIt(t *testing.T) {
 // terminal of 80 columns still shows whole.
 func TestTheUnreadableLinesAreCountedOnANarrowTerminal(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
-	m, hand := clocked(resize(refreshed(t, c, projects, root, nil), 80, 24))
+	root := emptyState(t)
+	m, hand := clocked(resize(refreshed(t, c, projects, root), 80, 24))
 	writeLog(t, root, *hand, logLine(t, hand.Add(-time.Second), "ERROR", "one", os.Getpid(), nil), "not json\n")
 	m, _ = press(m, "alt+l")
 	if rule := ruleLine(m); !strings.Contains(rule, "1 line, 1 unreadable") {

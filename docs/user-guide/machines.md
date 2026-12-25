@@ -51,7 +51,7 @@ The popup stays on the machine you chose. Esc hides it, and the next press
 shows the same machine again. When the machine does not answer, the list says
 why, and the next press tries it again first.
 
-Theme, keys and actions are those of the other machine's configuration.
+Theme and keys are those of the other machine's configuration.
 
 ## Keys in a window of another machine
 

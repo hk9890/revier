@@ -1,0 +1,87 @@
+package tui_test
+
+import (
+	"strings"
+	"testing"
+)
+
+// alt+t is offered where it does something. A project with no target row has
+// no Targets section to reach, and a key in the footer that answers nothing
+// is a key the user tries twice.
+func TestTheFooterOffersTheTargetsKeyOnlyWhereThereAreTargets(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 24)
+	if !strings.Contains(footer(m), "alt+t") {
+		t.Errorf("footer = %q, want alt+t for a project with targets", footer(m))
+	}
+
+	m = typeInto(m, "zzz")
+	if strings.Contains(footer(m), "alt+t") {
+		t.Errorf("footer = %q with no project selected, want no alt+t", footer(m))
+	}
+}
+
+// A filter that matches no project leaves no row under the cursor, and the
+// footer offers no key that acts on one: each would answer nothing. A filter
+// that matches the project offers them again.
+func TestTheFooterOffersTheRowKeysOnlyWhereThereIsARow(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 400, 24)
+
+	none := typeInto(m, "zzz")
+	got := footer(none)
+	if !strings.Contains(got, "esc") {
+		t.Errorf("footer = %q with no project selected, want esc", got)
+	}
+	for _, k := range []string{"open", "tab", "close", "alt+e", "alt+del"} {
+		if strings.Contains(got, k) {
+			t.Errorf("footer = %q with no project selected, want no %q", got, k)
+		}
+	}
+
+	got = footer(typeInto(m, "00"))
+	for _, k := range []string{"enter open", "del close", "alt+e edit", "alt+del delete"} {
+		if !strings.Contains(got, k) {
+			t.Errorf("footer = %q on a project, want %q", got, k)
+		}
+	}
+}
+
+// The footer's Esc says what Esc does now: with nothing typed it quits the
+// surface, and with a query it clears it.
+func TestTheFootersEscSaysQuitUntilAQueryIsTyped(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 400, 24)
+	if got := footer(m); !strings.Contains(got, "esc quit") {
+		t.Errorf("footer = %q with no query, want esc quit", got)
+	}
+	m = typeInto(m, "01")
+	if got := footer(m); !strings.Contains(got, "esc clear") || strings.Contains(got, "esc quit") {
+		t.Errorf("footer = %q with a query, want esc clear", got)
+	}
+}
+
+// A project with no agents has no Agents section, so Tab has nowhere to step
+// and the footer does not offer it.
+func TestTheFooterOffersNoTabOnAProjectWithNoAgents(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 400, 24)
+	if got := footer(m); !strings.Contains(got, "tab section") {
+		t.Errorf("footer = %q on a project with an agent, want tab", got)
+	}
+	m = typeInto(m, "00")
+	if got := footer(m); strings.Contains(got, "tab") || !strings.Contains(got, "enter open") {
+		t.Errorf("footer = %q on a project with no agents, want enter and no tab", got)
+	}
+}
+
+// Tab in the Targets section goes back to the projects, and the footer says
+// so: the targets are not a stop on the walk Tab makes.
+func TestTheTargetsFooterSaysTabGoesBackToTheProjects(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 24)
+	m, _ = press(m, "alt+t")
+	if got := footer(m); !strings.Contains(got, "back to projects") {
+		t.Errorf("footer = %q in the targets, want tab said to go back to the projects", got)
+	}
+}

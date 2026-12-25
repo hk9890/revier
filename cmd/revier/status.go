@@ -5,8 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-
-	"github.com/hk9890/revier/internal/core"
 )
 
 func cmdStatus(ctx context.Context, a *app, args []string) error {
@@ -29,9 +27,6 @@ func cmdStatus(ctx context.Context, a *app, args []string) error {
 		runtime = fmt.Sprintf("- (%v)", err)
 	}
 	_, _ = fmt.Fprintf(a.out, "runtime   %s\nview      %s\nwindow    %s\n", runtime, hostName(a.core.View), hostName(a.core.Window))
-	if attached := a.core.Ledger.State().Attached[p.Name]; len(attached) > 0 {
-		_, _ = fmt.Fprintf(a.out, "attached  %s\n", core.Count(len(attached), "window"))
-	}
 	return nil
 }
 

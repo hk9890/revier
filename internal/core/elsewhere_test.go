@@ -120,11 +120,11 @@ func TestTheWindowInFrontThereNamesTheProject(t *testing.T) {
 	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Dir: "/o", Away: true}); err != nil || p.Name != "revier" {
 		t.Errorf("project = %s, %v; want the one of the window", p.Name, err)
 	}
-	// One that the person bound to the project by hand.
-	c.Front = rt.Add("by hand", "kitty")
-	c.Ledger = &hosttest.FakeLedger{Stored: state.State{Attached: map[revier.ProjectName][]revier.TargetRef{"revier": {c.Front}}}}
+	// One bound to a target of the project, whose title moved on since.
+	c.Front = rt.Add("moved on", "kitty")
+	c.Ledger = bindings("revier", core.Bindings{"diff": c.Front})
 	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); err != nil || p.Name != "revier" {
-		t.Errorf("project of a terminal attached by hand = %s, %v; want revier", p.Name, err)
+		t.Errorf("project of a bound terminal = %s, %v; want revier", p.Name, err)
 	}
 	c.Front.ID = "gone"
 	if p, err := c.ProjectFor(t.Context(), projects, core.Ask{Away: true}); !errors.Is(err, core.ErrNoProject) {

@@ -23,7 +23,7 @@ import (
 // shares stands once, in front of the buttons.
 func TestTheActionBarNamesEveryButtonAndItsKey(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 140, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 20)
 
 	bar := barLine(m)
 	for _, want := range []string{"alt+ agents space", "new n", "machines r", "config c", "logs l", "help h"} {
@@ -41,7 +41,7 @@ func TestTheActionBarNamesEveryButtonAndItsKey(t *testing.T) {
 func TestAPopupWithAnotherTriggerKeyNamesEveryKeyWhole(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	cfg := &config.Config{UI: config.UI{TriggerKey: "super+space"}}
-	m, _ := clocked(tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), cfg, time.Second, theme.Default(), "").WithPopup().StaticCursors())
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), cfg, time.Second, theme.Default(), "").WithPopup().StaticCursors())
 	m = resize(survey(m), 140, 20)
 
 	bar := barLine(m)
@@ -59,7 +59,7 @@ func TestThePointerLightsTheButtonUnderIt(t *testing.T) {
 	inColour(t)
 
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	x, y := barCell(t, m)
 
 	plain := drawn(m)
@@ -76,7 +76,7 @@ func TestThePointerLightsTheButtonUnderIt(t *testing.T) {
 // One click on a button runs it: a button has no state worth selecting.
 func TestOneClickOnAButtonOpensItsScreen(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	x, y := barCell(t, m)
 	m = clickAt(m, x, y) // the first button, "new"
@@ -88,7 +88,7 @@ func TestOneClickOnAButtonOpensItsScreen(t *testing.T) {
 // alt+n reaches the same screen as the button, and Esc leaves it.
 func TestAltNOpensAndEscapesTheNewProjectScreen(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	if head := barLine(m); !strings.Contains(head, "Add a project") {
@@ -111,7 +111,7 @@ func TestTheNewProjectScreenWritesTheProjectFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, dir)
@@ -135,7 +135,7 @@ func TestANewProjectSurvivesASurveyThatPredatesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	stale := m.Survey()
 
 	m, _ = press(m, "alt+n")
@@ -157,7 +157,7 @@ func TestEnterAddsTheChosenDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 200, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 200, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, base+"/")
@@ -180,7 +180,7 @@ func TestTheHomeDirectoryIsRefused(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	testenv.NoTools(t)
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "~/")
@@ -207,7 +207,7 @@ func TestTheNewProjectScreenNamesItsOwnHomeAndTheSharedTargets(t *testing.T) {
 			"launch": []any{"firefox"}, "match": map[string]any{"class": "^firefox$"},
 		},
 	}}
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{Targets: shared}, time.Second, theme.Default(), "")
+	m := tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), &config.Config{Targets: shared}, time.Second, theme.Default(), "")
 	m = resize(m, 120, 20)
 
 	m, _ = press(m, "alt+n")
@@ -233,7 +233,7 @@ func TestTheNewProjectScreenNamesTheSharedTargetsWhenOneIsHome(t *testing.T) {
 			"name": "session:{{.Name}}", "match": map[string]any{"title": "^session:{{.Name}}$"},
 		},
 	}}
-	m := tui.NewWithoutWaits(c, projects, stateWith(t, nil), configHome(), &config.Config{Targets: shared}, time.Second, theme.Default(), "")
+	m := tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), &config.Config{Targets: shared}, time.Second, theme.Default(), "")
 	m = resize(m, 120, 20)
 
 	m, _ = press(m, "alt+n")
@@ -250,7 +250,7 @@ func TestTheNewProjectScreenNamesTheSharedTargetsWhenOneIsHome(t *testing.T) {
 func TestAnAltChordTypesNothing(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+x")
 	if q := query(m); strings.Contains(q, "x") {
@@ -276,7 +276,7 @@ func TestAMissingFullPathIsCreatedAfterAsking(t *testing.T) {
 	testenv.NoTools(t)
 	dir := filepath.Join(t.TempDir(), "fresh")
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, dir)
@@ -314,7 +314,7 @@ func TestANameIsAddedInTheChosenFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "widget")
@@ -342,7 +342,7 @@ func TestANameInAMissingFolderIsCreatedOnEnter(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	t.Setenv("HOME", home)
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "widget")
@@ -374,7 +374,7 @@ func TestTabCompletesADirectory(t *testing.T) {
 		}
 	}
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 200, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 200, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, base+"/")
@@ -402,7 +402,7 @@ func TestACloneURLWritesTheProjectAndClones(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	t.Setenv("HOME", t.TempDir())
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "git@github.com:owner/widget.git")
@@ -441,7 +441,7 @@ func TestAPageLinkIsRefusedAsACloneURL(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	t.Setenv("HOME", t.TempDir())
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 200, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 200, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "https://github.com/owner/widget/tree/main/widget")
@@ -462,7 +462,7 @@ func TestAFileURLIsCloned(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	t.Setenv("HOME", t.TempDir())
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "file:///srv/git/widget.git")
@@ -480,7 +480,7 @@ func TestAFileURLIsCloned(t *testing.T) {
 func TestTheNewProjectPreviewSaysWhatEnterRefuses(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	for _, field := range []string{"/p/project-00", "dev/widget", "project-00"} {
@@ -497,7 +497,7 @@ func TestTheNewProjectPreviewSaysWhatEnterRefuses(t *testing.T) {
 func TestEscFromTheNewProjectScreenDropsItsError(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "/p/project-00")
@@ -516,7 +516,7 @@ func TestEscFromTheNewProjectScreenDropsItsError(t *testing.T) {
 func TestTheNewProjectHelpStartsAtItsFirstLineInALowTerminal(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 40, 10)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 40, 10)
 
 	m, _ = press(m, "alt+n")
 	if body := screen(m); !strings.Contains(body, "A full path, starting with / or ~") {
@@ -536,7 +536,7 @@ func TestACloneURLAddsAnExistingFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, c, projects := world(t, 1)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "https://github.com/owner/widget")
@@ -573,7 +573,7 @@ func TestAFolderThatIsAProjectIsRefused(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	_, _, c, _ := world(t, 1)
 	projects := core.Prepare([]revier.Project{{Name: "other", Path: "/p/widget"}})
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
 	m = typeInto(m, "/p/widget/")
@@ -586,12 +586,11 @@ func TestAFolderThatIsAProjectIsRefused(t *testing.T) {
 	}
 }
 
-// alt+h lists every key: the surface's own, the target keys, the configured
-// actions and the desktop key that opens revier. Esc goes back to the list.
+// alt+h lists every key: the surface's own, the target keys and the desktop key
+// that opens revier. Esc goes back to the list.
 func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	actions := []config.Action{{Key: "ctrl-y", Name: "sync", Run: []string{"true"}}}
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), actions), 120, 140)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 140)
 
 	m, _ = press(m, "alt+h")
 	if head := barLine(m); !strings.Contains(head, "Help") {
@@ -600,7 +599,6 @@ func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 	help := screen(m)
 	for _, want := range []string{
 		"alt+n", "alt+r", "alt+s", "alt+q", "alt+c", "alt+h", "alt+e", "alt+d", "ctrl+w", "ctrl+c",
-		"ctrl+y", "sync",
 		"ctrl+shift+u", "go to home",
 		"alt+space", "open revier", "switch between the projects and the agents",
 	} {
@@ -621,7 +619,7 @@ func TestAltHListsEveryKeyAndEscLeaves(t *testing.T) {
 // screen, and the bar it comes back to is the first again.
 func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 20)
 	mr, _ := margins(m)
 
 	bar := barLine(m)
@@ -658,7 +656,7 @@ func TestANarrowBarKeepsItsLastButtonsBehindTheBurger(t *testing.T) {
 func TestAVeryNarrowBarTurnsThroughEveryButtonWhole(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	for _, width := range []int{30, 40, 50, 60} {
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, 20)
+		m := resize(refreshed(t, c, projects, emptyState(t)), width, 20)
 		mr, _ := margins(m)
 		first := barLine(m)
 
@@ -694,7 +692,7 @@ func TestAVeryNarrowBarTurnsThroughEveryButtonWhole(t *testing.T) {
 func TestEscTurnsTheBarBackToItsFirstPage(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	for _, agents := range []bool{false, true} {
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 80, 20)
 		if agents {
 			m = switched(m)
 		}
@@ -719,7 +717,7 @@ func TestEscTurnsTheBarBackToItsFirstPage(t *testing.T) {
 // does not reach the filter behind it.
 func TestAltHClosesTheHelpScreenAndFiltersNothing(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 40)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 40)
 
 	m, _ = press(m, "alt+h")
 	m, _ = press(m, "x")
@@ -738,7 +736,7 @@ func TestAltHClosesTheHelpScreenAndFiltersNothing(t *testing.T) {
 // only.
 func TestTheHelpSaysAnAgentInADeclaredTabClosesAlone(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 400, 300)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 400, 300)
 
 	m, _ = press(m, "alt+h")
 	help := strings.Join(strings.Fields(drawn(m)), " ")
@@ -753,7 +751,7 @@ func TestTheHelpSaysAnAgentInADeclaredTabClosesAlone(t *testing.T) {
 // On a terminal shorter than the list of keys, the arrows scroll the screen.
 func TestTheHelpScreenScrolls(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 16)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 16)
 
 	m, _ = press(m, "alt+h")
 	top := drawn(m)
@@ -770,7 +768,7 @@ func TestThePointerLightsARowAndATarget(t *testing.T) {
 	inColour(t)
 
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	_, mc := margins(m)
 
 	plain := drawn(m)
@@ -795,7 +793,7 @@ func TestThePointerBelowTheLastRowLightsNothing(t *testing.T) {
 	inColour(t)
 
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 30) // room under the rows
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 30) // room under the rows
 	_, mc := margins(m)
 	below := rowTop(m) + 3*2 // three rows of two lines each
 
@@ -816,7 +814,7 @@ func TestAKeyPressPutsThePointerLightOut(t *testing.T) {
 	inColour(t)
 
 	_, _, c, projects := world(t, 12)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 14)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 14)
 	_, mc := margins(m)
 	x, y := mc+6, rowTop(m)
 
@@ -836,7 +834,7 @@ func TestAKeyPressPutsThePointerLightOut(t *testing.T) {
 // Moving the pointer within one row redraws nothing that differs.
 func TestThePointerMovingWithinARowChangesNothing(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	_, mc := margins(m)
 
 	m = motion(m, mc+6, rowTop(m)+2)
@@ -850,7 +848,7 @@ func TestThePointerMovingWithinARowChangesNothing(t *testing.T) {
 // were moves no selection behind it, and runs nothing.
 func TestAClickOnTheNewProjectScreenReachesNoRow(t *testing.T) {
 	_, _, c, projects := world(t, 3)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	_, mc := margins(m)
 	was := selectedRow(t, m)
 
@@ -872,7 +870,7 @@ func TestTheBarCarriesTheVersionAtItsRightEdge(t *testing.T) {
 	inColour(t)
 
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 160, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 160, 20)
 
 	bar := barLine(m)
 	dim := theme.Default().Help.Render(build.Version)
@@ -895,7 +893,7 @@ func TestTheBarCarriesTheVersionAtItsRightEdge(t *testing.T) {
 // bar has none.
 func TestThe130ColumnBarHoldsEveryButton(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	bar := barLine(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 130, 38))
+	bar := barLine(resize(refreshed(t, c, projects, emptyState(t)), 130, 38))
 	if strings.Contains(bar, "≡") || !strings.Contains(bar, "help h") || !strings.HasSuffix(bar, build.Version) || strings.Contains(bar, "shut down") {
 		t.Errorf("bar = %q, want every button, no burger, no shutdown, and the version", bar)
 	}
@@ -907,7 +905,7 @@ func TestThe130ColumnBarHoldsEveryButton(t *testing.T) {
 // a key of its own, which the footer of the project list names.
 func TestTheFooterEndsInQuitAndLeavesTheFilterToTheQuery(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 300, 38)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 300, 38)
 	agents, _ := press(m, "alt+space")
 	for _, f := range []string{footer(m), footer(agents)} {
 		if strings.Contains(f, "type") || !strings.HasSuffix(f, "ctrl+c quit") {
@@ -929,7 +927,7 @@ func TestANarrowBarDropsTheVersion(t *testing.T) {
 	inColour(t)
 
 	_, _, c, projects := world(t, 2)
-	m := refreshed(t, c, projects, stateWith(t, nil), nil)
+	m := refreshed(t, c, projects, emptyState(t))
 	wide := resize(m, 160, 20)
 	// The buttons that fit in 52 columns, and the burger after them, end
 	// three columns short of the edge: less than the version and its air.
@@ -953,7 +951,7 @@ func TestTheVersionGivesWayBeforeItTouchesTheTitle(t *testing.T) {
 	t.Cleanup(func() { build.Version = was })
 
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 	m, _ = press(m, "alt+q")
 
 	build.Version = strings.Repeat("x", 200)
@@ -975,7 +973,7 @@ func TestTheVersionGivesWayBeforeItTouchesTheTitle(t *testing.T) {
 func TestAnotherListOrScreenStartsOnTheFirstPageOfItsBar(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	turned := func() tui.Model {
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 80, 20)
 		mr, _ := margins(m)
 		first := barLine(m)
 		m = clickAt(m, column(first, "≡"), mr)
@@ -984,7 +982,7 @@ func TestAnotherListOrScreenStartsOnTheFirstPageOfItsBar(t *testing.T) {
 		}
 		return m
 	}
-	agentsFirst := barLine(switched(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)))
+	agentsFirst := barLine(switched(resize(refreshed(t, c, projects, emptyState(t)), 80, 20)))
 
 	m := switched(turned())
 	if bar := barLine(m); bar != agentsFirst {

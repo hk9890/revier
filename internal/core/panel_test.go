@@ -395,20 +395,16 @@ func TestAnAgentInATabNoTargetRecordsStaysWithItsInstance(t *testing.T) {
 }
 
 // A tab has no match of its own, and must not be read as one that matches
-// everything. A stray window is still a stray, and a focused window no target
-// declares still belongs to no project.
+// everything: a focused window no target declares still belongs to no project.
 func TestATabMatchesNoInstanceOnItsOwn(t *testing.T) {
-	rt, wm := hosttest.NewRuntime("hc"), hosttest.New("wm")
+	rt := hosttest.NewRuntime("hc")
 	stray := rt.Add("htop", "kitty")
 	rt.SetFocus(stray)
-	c := &core.Core{Runtime: rt, View: rt, Window: wm}
+	c := &core.Core{Runtime: rt, View: rt}
 	p := prepared(t, tabProject())
 
-	if _, found, err := c.ProjectOfFocused(context.Background(), []core.Project{p}); err != nil || found {
-		t.Errorf("ProjectOfFocused = %v, %v; want no project for a window no target declares", found, err)
-	}
-	if got := attachedAfterAction(t, c, wm, p, revier.Instance{Title: "htop", Class: "kitty"}); len(got) != 1 {
-		t.Errorf("attached = %v; the stray was not claimed: a tab was taken to declare it", got)
+	if got, err := c.ProjectFor(t.Context(), []core.Project{p}, core.Ask{Away: true}); !errors.Is(err, core.ErrNoProject) {
+		t.Errorf("ProjectFor = %q, %v; want core.ErrNoProject for a window no target declares", got.Name, err)
 	}
 }
 

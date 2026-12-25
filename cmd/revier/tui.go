@@ -148,8 +148,8 @@ const quitWait = time.Second
 // signal: a surface whose terminal closed ended with no line in the log.
 //
 // An interrupt ends nothing. The surface reads ctrl+c as a key, so the
-// terminal sends an interrupt only while an action or the assistant holds
-// it, and that one is for the command.
+// terminal sends an interrupt only while a command holds it (tui.Held), and
+// that one is for the command.
 //
 // A signal quits the program through its event loop. Kill, from this
 // goroutine, races with the event loop giving the terminal to a command or

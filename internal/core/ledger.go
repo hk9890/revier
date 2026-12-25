@@ -96,11 +96,10 @@ func (c *Core) note(l record.Line) {
 }
 
 // Settle is what a survey settles in state, under one write: refs to windows
-// the listing no longer holds, and refs on a retired host, are pruned; the window that appeared since the
-// previous listing is claimed for the last launch (claim-on-appear); a
-// launch past its window expires, into the late launches when it is a
-// target's; a late launch is bound to the window it awaits, or ends past
-// LateWindow. It returns the state after it.
+// the listing no longer holds are pruned; the window that appeared since the
+// previous listing is claimed for the last launch: bound to its target; a
+// launch past its window is set aside as late; a late launch is bound to the
+// window it awaits, or ends past LateWindow. It returns the state after it.
 //
 // A ref written since the survey started is to a window the listing may have
 // missed, and is kept. A launch written since now was read is kept too:
@@ -149,37 +148,31 @@ func (c *Core) settledProjects() []Project {
 	return c.settled
 }
 
-// LogReplacedLaunch writes the line of a launch still pending that the launch
-// of p's target t, at at, replaced. A target's launch is set aside as late,
-// and its window is still bound when it comes; an action's is lost, because
-// the one launch on record is the only one a window is attached for.
+// logReplacedLaunch writes the line of a launch still pending that the launch
+// of p's target t, at at, replaced: it is set aside as late, and its window is
+// still bound when it comes.
 //
-// The line is "claim: launch set aside" for a target's launch, kept until
-// LateWindow after launched_at, and "claim: launch replaced" for an action's.
-// project, target and launched_at are the replaced launch's, by_project and
-// by_target the new one's, and age_ms is
-// the replaced launch's age at at. A target's launch past BindWindow, still
-// kept, that another replaces before a settle set it aside is set aside with no
-// line: Launched returns only a launch still pending.
-func LogReplacedLaunch(replaced *state.Launch, p revier.ProjectName, t revier.TargetName, at time.Time) {
+// The line is "claim: launch set aside", and the launch is kept until
+// LateWindow after launched_at. project, target and launched_at are the
+// replaced launch's, by_project and by_target the new one's, and age_ms is
+// the replaced launch's age at at. A launch past BindWindow, still kept, that
+// another replaces before a settle set it aside is set aside with no line:
+// Launched returns only a launch still pending.
+func logReplacedLaunch(replaced *state.Launch, p revier.ProjectName, t revier.TargetName, at time.Time) {
 	if replaced == nil {
 		return
 	}
-	msg := "claim: launch replaced"
-	if replaced.Target != "" {
-		msg = "claim: launch set aside"
-	}
-	slog.Info(msg, "project", replaced.Project, "target", replaced.Target, "launched_at", replaced.At,
+	slog.Info("claim: launch set aside", "project", replaced.Project, "target", replaced.Target, "launched_at", replaced.At,
 		"by_project", p, "by_target", t, "age_ms", at.Sub(replaced.At).Milliseconds())
 }
 
 // settle is one pass of Settle over st. say takes the log line of a dropped
 // binding, of a claim or of an expiry.
 func (c *Core) settle(st *state.State, r Report, prev []revier.Instance, surveyed bool, projects []Project, now time.Time, say func(msg string, args ...any)) bool {
-	dropped := st.Prune(slices.Concat(r.Hosts, c.Retired), r.Instances, r.before)
+	dropped := st.Prune(r.Hosts, r.Instances, r.before)
 	for _, d := range dropped {
-		// Logs "binding dropped" for each ref the survey found gone, or that
-		// is on a retired host, with project, target and ref (state.Dropped).
+		// Logs "binding dropped" for each ref the survey found gone, with
+		// project, target and ref (state.Dropped).
 		say("binding dropped", "project", d.Project, "target", d.Target, "ref", d.Ref)
 	}
 	changed := c.claimLate(st, r, projects, now, say) || len(dropped) > 0
@@ -192,31 +185,23 @@ func (c *Core) settle(st *state.State, r Report, prev []revier.Instance, surveye
 		return changed
 	}
 	if ref, ok := c.claim(prev, r.Windows, p, st, now, projects); ok {
-		// Logs "claim" with project, target and ref. An empty target is an
-		// action's launch, whose window is attached; else the window is bound.
-		// The first settle of a process claims nothing (Settle), so only the TUI
-		// writes this line.
+		// Logs "claim" with project, target and ref: the window is bound to
+		// the target. The first settle of a process claims nothing (Settle),
+		// so only the TUI writes this line.
 		say("claim", "project", p.Name, "target", l.Target, "ref", ref)
-		// An attachment records the terminal inside the window as well; a
-		// binding is of the window itself.
-		refs := []revier.TargetRef{ref}
-		if l.Target == "" {
-			refs = c.attachment(r.Instances, ref)
-		}
-		st.Claim(l.Target, refs...)
+		st.Claim(ref)
 		return true
 	}
 	if !l.Pending(now) {
-		if l.Target != "" && l.Kept(now) {
-			// A target's launch past BindWindow with no window, and still
-			// kept: logs "claim: launch set aside" as LogReplacedLaunch
+		if l.Kept(now) {
+			// A launch past BindWindow with no window, and still
+			// kept: logs "claim: launch set aside" as logReplacedLaunch
 			// describes, with no by_project or by_target.
 			say("claim: launch set aside", "project", p.Name, "target", l.Target, "launched_at", l.At, "age_ms", now.Sub(l.At).Milliseconds())
 			st.SetAside(*l)
 		} else {
-			// An action's launch past ClaimWindow, or a target's launch past
-			// LateWindow, ends here with no window claimed. The line carries
-			// project, target (empty for an action) and launched_at.
+			// A launch past LateWindow ends here with no window claimed. The
+			// line carries project, target and launched_at.
 			say("claim: launch expired with no window claimed", "project", p.Name, "target", l.Target, "launched_at", l.At)
 		}
 		st.Launch = nil
@@ -226,17 +211,13 @@ func (c *Core) settle(st *state.State, r Report, prev []revier.Instance, surveye
 }
 
 // claim finds the window that is new since the previous survey and belongs to
-// st's launch, which is of the project p. For a target's launch it is
-// a binding: the window the target's rule accepts by class, which the
-// activation may have missed because the window took longer than its wait.
-// For an action's launch, which has no target, it is an attachment: a window
-// no declared target of any project matches, since a declared one is reached
-// by its key already. Either way it claims nothing rather than the wrong
-// thing: nothing outside the window after the launch, nothing another
-// project's binding or attachment holds, for an action nothing a binding of
-// its own project holds, and nothing when more than one
-// candidate appeared at once. A restore launches one step after another, so
-// the window an earlier step bound can still be new to this survey.
+// st's launch, which is of the project p: the window the target's rule accepts
+// by class, which the activation may have missed because the window took longer
+// than its wait. It claims nothing rather than the wrong thing: nothing outside
+// the window after the launch, nothing another project's binding holds, and
+// nothing when more than one candidate appeared at once. A restore launches one
+// step after another, so the window an earlier step bound can still be new to
+// this survey.
 func (c *Core) claim(before, after []revier.Instance, p Project, st *state.State, now time.Time, projects []Project) (revier.TargetRef, bool) {
 	l := st.Launch
 	// A launch stamped after now was written after the listing was taken, so
@@ -260,35 +241,17 @@ func (c *Core) claim(before, after []revier.Instance, p Project, st *state.State
 	return candidates[0].Ref, true
 }
 
-// candidate reports whether inst may be the window of p's launch of target,
-// or of p's action when target is empty. A target's launch takes by class no
-// window of a class another target's late launch awaits.
-// An action's launch takes no window of such a class at all. A target's
-// launch takes by class no window that any binding or attachment holds: a
-// late launch's claim may have bound it to another target of p. An action's
-// launch takes no window a binding of p holds either: a launch's bind takes
-// its window by class, before the title its rule matches has settled. A
-// window p attached by hand before the survey is still the action's.
+// candidate reports whether inst may be the window of p's launch of target. The
+// launch takes by class no window of a class another target's late launch
+// awaits, and none that any binding holds: a late launch's claim may have bound
+// it to another target of p.
 func (c *Core) candidate(inst revier.Instance, p Project, target revier.TargetName, st *state.State, now time.Time, projects []Project) bool {
-	if target == "" {
-		return !c.declared(inst, projects) && !boundTo(st, p.Name, inst.Ref) && !awaitedElsewhere(st, p.Name, target, inst, now, projects)
-	}
 	i, ok := p.index(target)
 	if !ok || p.Targets[i].Window == nil {
 		return false
 	}
 	return p.compiled[i].window.Matches(inst) ||
 		(c.classOK(p, i, inst) && !st.Held(inst.Ref) && !awaitedElsewhere(st, p.Name, target, inst, now, projects))
-}
-
-// boundTo reports whether a binding of the project p holds ref.
-func boundTo(st *state.State, p revier.ProjectName, ref revier.TargetRef) bool {
-	for _, bound := range st.Bound[p] {
-		if key(bound) == key(ref) {
-			return true
-		}
-	}
-	return false
 }
 
 // awaitedElsewhere reports whether a launch of a target other than p's t
@@ -343,24 +306,6 @@ func Bindable(projects []Project, l state.Launch) bool {
 	}
 	i, ok := p.index(l.Target)
 	return ok && p.Targets[i].Window != nil
-}
-
-// declared reports whether any project's rule matches the instance: it is
-// then a declared target, not a stray. A runtime rule counts as well as a
-// window rule: a terminal's OS window carries the title its runtime rule
-// matches, and the window host lists it.
-func (c *Core) declared(inst revier.Instance, projects []Project) bool {
-	for _, p := range projects {
-		for i, t := range p.Targets {
-			if t.Window != nil && p.compiled[i].window.Matches(inst) {
-				return true
-			}
-			if t.Runtime != nil && p.compiled[i].runtime.Matches(inst) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // claimLate ends each late launch past LateWindow, then binds each one that
@@ -420,7 +365,7 @@ func (c *Core) claimLate(st *state.State, r Report, projects []Project, now time
 }
 
 // awaits reports whether w is the window the late launch l awaits: its
-// target's full window rule matches it, no binding or attachment holds it,
+// target's full window rule matches it, no binding holds it,
 // and no other target's window rule matches it. Its own rule is asked first,
 // so the rules of every project are asked only of the few windows it takes.
 func (c *Core) awaits(l state.Launch, w revier.Instance, st *state.State, projects []Project) bool {

@@ -111,7 +111,7 @@ func TestDoctorSaysThatALinkIsGone(t *testing.T) {
 // under its own, and costs only what it names: the projects still load.
 func TestDoctorReportsConfigProblemsUnderTheirFile(t *testing.T) {
 	root := configRoot(t, "", map[string]string{"sound.toml": sound})
-	if err := os.WriteFile(config.File(root), []byte("[[action]]\nkey = \"y\"\nname = \"sync\"\nrun = [\"true\"]\n"), 0o644); err != nil {
+	if err := os.WriteFile(config.File(root), []byte("[[machine]]\nhost = \"-x\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -119,19 +119,19 @@ func TestDoctorReportsConfigProblemsUnderTheirFile(t *testing.T) {
 	if err := doctor(t, &out); err != (problemsFound{count: 1}) {
 		t.Fatalf("err = %v, want the silent non-zero end for 1 file", err)
 	}
-	for _, want := range []string{"config.toml", `action "sync"`, "typed text", "1 project, 1 file with problems"} {
+	for _, want := range []string{"config.toml", `machine "-x"`, "starts with a dash", "1 project, 1 file with problems"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("report should contain %q:\n%s", want, out.String())
 		}
 	}
 }
 
-// A config.toml that still sets [agent_state] source or apps, or a [[probe]]
-// table, which releases removed, gets a note that names each key, and no
-// problem: whatever the keys say, the file loads whole.
+// A config.toml that still sets [agent_state] source or apps, or has a [[probe]]
+// or an [[action]] table, which releases removed, gets a note that names each
+// key, and no problem: whatever the keys say, the file loads whole.
 func TestDoctorNotesTheRemovedKeys(t *testing.T) {
 	root := configRoot(t, "", map[string]string{"sound.toml": sound})
-	removed := "[agent_state]\nsource = \"probe\"\napps = [\"terraform\"]\n\n[[probe]]\nname = \"aider\"\n\n[[probe]]\nname = \"goose\"\nexec = \"goose-probe\"\n"
+	removed := "[agent_state]\nsource = \"probe\"\napps = [\"terraform\"]\n\n[[probe]]\nname = \"aider\"\n\n[[probe]]\nname = \"goose\"\nexec = \"goose-probe\"\n\n[[action]]\nkey = \"y\"\nname = \"sync\"\nrun = [\"true\"]\n"
 	if err := os.WriteFile(config.File(root), []byte(removed), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestDoctorNotesTheRemovedKeys(t *testing.T) {
 	}
 	for _, want := range []string{
 		"note: ", "config.toml: agent_state.source was removed", "config.toml: agent_state.apps was removed",
-		"config.toml: probe was removed", "0 files with problems",
+		"config.toml: probe was removed", "config.toml: action was removed", "0 files with problems",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("report should contain %q:\n%s", want, out.String())
@@ -373,16 +373,16 @@ func TestDoctorAdvisesARenameForARefusedName(t *testing.T) {
 // A refusal names what it is about with a colon after the name or without
 // one. Either way the column is the name, and the message prints once.
 func TestDoctorColumnsARefusalWithNoColonByItsName(t *testing.T) {
-	configRoot(t, "[[action]]\nkey = \"ctrl-y\"\nname = \"c\"\n", map[string]string{"sound.toml": sound})
+	configRoot(t, "[[target]]\nname = \"c\"\n\n[[target]]\nname = \"c\"\n", map[string]string{"sound.toml": sound})
 
 	var out strings.Builder
 	if err := doctor(t, &out); !errors.As(err, new(problemsFound)) {
 		t.Fatalf("err = %v, want the silent non-zero end", err)
 	}
-	if want := "  action \"c\" runs nothing\n"; !strings.Contains(out.String(), want) {
+	if want := "  target \"c\" declared twice\n"; !strings.Contains(out.String(), want) {
 		t.Errorf("report should contain %q:\n%s", want, out.String())
 	}
-	if n := strings.Count(out.String(), "runs nothing"); n != 1 {
+	if n := strings.Count(out.String(), "declared twice"); n != 1 {
 		t.Errorf("the refusal is printed %d times, want once:\n%s", n, out.String())
 	}
 }

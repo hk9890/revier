@@ -69,10 +69,10 @@ func (c *Core) focusPanel(ctx context.Context, snap snapshot, failed hostErrs, r
 	if err != nil {
 		return err
 	}
-	if err := c.focus(ctx, ref); err != nil {
+	if err := c.terminal().Focus(ctx, ref); err != nil {
 		return err
 	}
-	if opener, ok := c.tabsOf(c.terminal(), false); ok && ref.Host == c.Runtime.Name() {
+	if opener, ok := c.tabsOf(c.terminal(), false); ok {
 		if err := opener.FocusPanel(ctx, ref, panel); err != nil {
 			return fmt.Errorf("%s: focus %s: %w", c.Runtime.Name(), name, err)
 		}

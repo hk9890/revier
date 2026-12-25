@@ -71,7 +71,7 @@ func (c *Core) holdingPress(ctx context.Context, p Project, press func(st *state
 		}
 		var replaced *state.Launch
 		c.update(func(st *state.State) { replaced = st.Launched(p.Name, res.Target, class, at) })
-		LogReplacedLaunch(replaced, p.Name, res.Target, at)
+		logReplacedLaunch(replaced, p.Name, res.Target, at)
 	}
 	switch {
 	case !res.Ref.IsZero() && (res.Launched || res.Opened):

@@ -495,7 +495,7 @@ func (ps *projectScreen) help(sf surface) []key.Binding {
 	case ps.tform.open:
 		return k.helpForConfig(ps.tform.helpKind())
 	case onTarget, onTag:
-		return k.helpForConfig(configOnAction)
+		return k.helpForConfig(configOnTarget)
 	case ps.row == ps.addTargetRow(), ps.row == ps.addTagRow():
 		return k.helpForConfig(configOnAdd)
 	}

@@ -44,8 +44,6 @@ Each difference --session names has one of these reasons:
 
   not asked by the save    a linked host a project close did not ask
   unreachable at the save  a host that did not list, or did not answer
-  attached                 an instance attached by hand: a session has no
-                           way to bring one back
   a tab of its instance    a tab that opens with the window that holds it,
                            so a session records no step for it
   a window                 a window target, which a session does not
@@ -230,11 +228,7 @@ func printMachine(w func(string, ...any), m record.Machine) {
 			w("  %s", p)
 		}
 		for _, t := range targets[p] {
-			name := string(t.Target)
-			if t.Attached {
-				name = "(attached)"
-			}
-			w("    %s  %s%s", name, instance(t.Host, t.Ref), unknownMark(m, t.Host, p))
+			w("    %s  %s%s", t.Target, instance(t.Host, t.Ref), unknownMark(m, t.Host, p))
 		}
 		for _, a := range agents[p] {
 			w("    agent  %s%s", describeAgent(a), unknownMark(m, a.Host, p))
@@ -323,14 +317,10 @@ func describeDifference(d record.Difference) string {
 	if name == "" {
 		name = "this machine"
 	}
-	switch {
-	case d.Target != nil && d.Target.Attached:
-		return fmt.Sprintf("%s %s attached %s %s", name, d.Target.Project, d.Target.Host, d.Target.Ref)
-	case d.Target != nil:
+	if d.Target != nil {
 		return fmt.Sprintf("%s %s:%s", name, d.Target.Project, d.Target.Target)
-	default:
-		return fmt.Sprintf("%s %s agent %s", name, d.Agent.Project, describeAgent(*d.Agent))
 	}
+	return fmt.Sprintf("%s %s agent %s", name, d.Agent.Project, describeAgent(*d.Agent))
 }
 
 func other(in string) string {
@@ -345,9 +335,7 @@ func openProjects(st record.State) int {
 	open := map[revier.ProjectName]bool{}
 	for _, m := range st.Machines {
 		for _, t := range m.Targets {
-			if !t.Attached {
-				open[t.Project] = true
-			}
+			open[t.Project] = true
 		}
 	}
 	return len(open)

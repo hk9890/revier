@@ -34,7 +34,7 @@ func TestTheLogsScreenReadsALineWithNoRootModel(t *testing.T) {
 	}
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), stateRoot: root, list: 60, page: 10}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), stateRoot: root, list: 60, page: 10}
 	sc := newLogsScreen(th)
 	if err := sc.open(sf, now, time.Time{}); err != nil {
 		t.Fatal(err)

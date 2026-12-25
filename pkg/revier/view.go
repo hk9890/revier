@@ -26,11 +26,11 @@ type ProjectView struct {
 }
 
 // Held reports whether anything on this machine holds the project: its home
-// target, any other target, or a terminal attached to it. Running alone is the
-// home target, which is what run-or-raise and a restore act on; a surface
-// draws Held, so a project with an attached terminal and no home reads as
-// open. Every agent a surface shows sits in a panel of an instance this
-// counts, so a project that reads as closed shows no agents.
+// target, or any other target. Running alone is the home target, which is what
+// run-or-raise and a restore act on; a surface draws Held, so a project with an
+// open editor and no home reads as open. Every agent a surface shows sits in a
+// panel of an instance this counts, so a project that reads as closed shows no
+// agents.
 func (v ProjectView) Held() bool {
 	if v.Running {
 		return true
@@ -55,14 +55,12 @@ func (v ProjectView) WaitsForYou() bool {
 }
 
 // TargetView is one target and the instance backing it, if any. Host names
-// which realization won. Attached is true for an instance bound at runtime
-// rather than declared in config, which has no Name and no Key.
+// which realization won.
 type TargetView struct {
-	Name      TargetName `json:"name,omitempty"`
+	Name      TargetName `json:"name"`
 	Key       string     `json:"key,omitempty"`
 	Host      string     `json:"host,omitempty"`
 	Ref       TargetRef  `json:"ref,omitzero"`
-	Attached  bool       `json:"attached,omitempty"`
 	Available bool       `json:"available"` // a host that can realize it is configured
 	// Reason says why Available is false. A target no host here can realize
 	// and a target its own config refused are both unavailable, and only the
@@ -95,7 +93,7 @@ type AgentView struct {
 	Ref TargetRef `json:"ref,omitzero"`
 	// Target is the project's target the agent is addressed through, which with
 	// the project and the panel is the agent's one address:
-	// <project>:<target>:<panel>. It is empty for an agent no target holds.
-	Target TargetName `json:"target,omitempty"`
+	// <project>:<target>:<panel>.
+	Target TargetName `json:"target"`
 	State  AgentState `json:"state"`
 }

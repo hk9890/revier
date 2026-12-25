@@ -65,8 +65,8 @@ func refused(p core.Project, err error) bool {
 
 // short is the footer's text for an error. An operation's names what failed
 // and, when asked, the key that opens the rest; any other error is its own
-// text, which a refusal words for the footer. Either is one line, an
-// action's name too: a second line pushes the frame past the terminal.
+// text, which a refusal words for the footer. Either is one line: a second line
+// pushes the frame past the terminal.
 //
 // It is the text and the key that shows the details, apart, so the footer
 // can draw the key as it draws every key.

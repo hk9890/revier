@@ -28,7 +28,7 @@ import (
 // screen of the surface's own.
 func TestAltAHandsTheTerminalToTheAssistant(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 160, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 160, 20)
 
 	if bar := barLine(m); !strings.Contains(bar, "assist a") {
 		t.Errorf("bar = %q, want it to name the assist button and its key", bar)
@@ -48,7 +48,7 @@ func TestAltAHandsTheTerminalToTheAssistant(t *testing.T) {
 func TestAltARaisesTheBuiltinAssistant(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)).WithAssistant(builtin), 160, 20)
 
 	m, cmd := press(m, "alt+a")
 	if cmd == nil {
@@ -69,7 +69,7 @@ func TestTheBuiltinAssistantRowHasItsOwnGlyph(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
 	cog := theme.Default().Glyphs.Builtin
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)).WithAssistant(builtin), 120, 20)
 
 	for _, row := range rows(m) {
 		if strings.Contains(row, cog) != strings.Contains(row, string(config.Assistant)) {
@@ -85,7 +85,7 @@ func TestTheBuiltinAssistantRowHasItsOwnGlyph(t *testing.T) {
 
 	mine := core.PrepareProject(revier.Project{Name: config.Assistant, Path: "/mine"})
 	mine.File = "/cfg/projects/" + string(config.Assistant) + ".toml"
-	m = resize(refreshed(t, c, append(projects, mine), stateWith(t, nil), nil).WithAssistant(builtin), 120, 20)
+	m = resize(refreshed(t, c, append(projects, mine), emptyState(t)).WithAssistant(builtin), 120, 20)
 	if body := strings.Join(rows(m), "\n"); strings.Contains(body, cog) {
 		t.Errorf("a file of the built-in's name drew the built-in glyph:\n%s", body)
 	}
@@ -98,7 +98,7 @@ func TestAltAHandsOverWhenAFileTookTheBuiltinsName(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	rt, _, c, projects := world(t, 2)
 	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)).WithAssistant(builtin), 160, 20)
 	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestAltAHandsOverWhereNoWorkspaceOpens(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	rt.SetInstancesErr(fmt.Errorf("hc is not installed: %w", revier.ErrNoRuntime))
 	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)).WithAssistant(builtin), 160, 20)
 	if f := footer(m); !strings.Contains(f, "hc is not installed") {
 		t.Errorf("footer = %q, want why no workspace opens", f)
 	}
@@ -143,7 +143,7 @@ func TestAltAGoesToTheAssistantAfterOneFailedListing(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	rt.SetInstancesErr(errors.New("i/o timeout"))
 	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)).WithAssistant(builtin), 160, 20)
 	rt.SetInstancesErr(nil)
 	_, cmd := press(m, "alt+a")
 	if cmd == nil {
@@ -164,7 +164,7 @@ func TestTheBuiltinComesBackWhenTheFileOfItsNameGoes(t *testing.T) {
 	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
 	mine := core.PrepareProject(revier.Project{Name: config.Assistant, Path: "/mine"})
 	mine.File = "/cfg/projects/" + string(config.Assistant) + ".toml"
-	m := resize(refreshed(t, c, append(projects, mine), stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
+	m := resize(refreshed(t, c, append(projects, mine), emptyState(t)).WithAssistant(builtin), 160, 20)
 
 	// The read finds no file of the name in the scratch configuration.
 	m, cmd := m.Assisted(nil)
@@ -184,13 +184,13 @@ func TestTheBuiltinComesBackWhenTheFileOfItsNameGoes(t *testing.T) {
 func TestTheBuiltinAloneSaysWhereToAddAProject(t *testing.T) {
 	_, _, c, _ := world(t, 1)
 	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
-	m := resize(refreshed(t, c, nil, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
+	m := resize(refreshed(t, c, nil, emptyState(t)).WithAssistant(builtin), 160, 20)
 
 	if body := listColumn(m); !strings.Contains(body, string(config.Assistant)) || !strings.Contains(body, "No projects configured") {
 		t.Errorf("list = %q, want the built-in's row and where to add a project", body)
 	}
 	_, _, c, projects := world(t, 1)
-	m = resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 160, 20)
+	m = resize(refreshed(t, c, projects, emptyState(t)).WithAssistant(builtin), 160, 20)
 	if body := listColumn(m); strings.Contains(body, "No projects configured") {
 		t.Errorf("list = %q, want no hint beside a project of the user's", body)
 	}
@@ -201,7 +201,7 @@ func TestTheBuiltinAssistantOutlivesAReload(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, _, c, projects := world(t, 2)
 	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil).WithAssistant(builtin), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)).WithAssistant(builtin), 120, 20)
 
 	m, cmd := m.Assisted(nil)
 	m, _ = deliver(m, cmd)
@@ -215,7 +215,7 @@ func TestTheBuiltinAssistantOutlivesAReload(t *testing.T) {
 // its project is not the one the user is looking at.
 func TestTheAssistantIsToldTheProjectUnderTheCursor(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 160, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 160, 20)
 
 	// The one agent is project-01's, which leads the list for it.
 	m, _ = press(m, "down")
@@ -234,7 +234,7 @@ func TestTheSurfaceReadsTheFilesAgainAfterTheAssistant(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	if err := os.MkdirAll(config.ProjectsDir(root), 0o755); err != nil {
 		t.Fatal(err)
@@ -258,7 +258,7 @@ func TestAConfigurationTheAssistantBrokeIsSaid(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 200, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 200, 20)
 
 	if err := os.WriteFile(config.File(root), []byte("this is not = = toml"), 0o644); err != nil {
 		t.Fatal(err)
@@ -280,7 +280,7 @@ func TestAConfigurationTheAssistantBrokeIsSaid(t *testing.T) {
 func TestTheSurfaceTakesTheMouseBackAfterTheAssistant(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	_, _, c, projects := world(t, 2)
-	m := refreshed(t, c, projects, stateWith(t, nil), nil)
+	m := refreshed(t, c, projects, emptyState(t))
 
 	m, _ = m.Assisted(nil)
 	if got := m.View().MouseMode; got != tea.MouseModeAllMotion {
@@ -288,18 +288,16 @@ func TestTheSurfaceTakesTheMouseBackAfterTheAssistant(t *testing.T) {
 	}
 }
 
-// An action has the terminal as the assistant has, and gives it back the
-// same way; the end of a clone, which runs under the surface, keeps the mode
-// too. Without the mouse a drag is the terminal's own selection, which the
+// The end of a clone, which runs under the surface, keeps the mouse mode.
+// Without the mouse a drag is the terminal's own selection, which the
 // next redraw clears.
-func TestTheSurfaceTakesTheMouseBackAfterAnActionAndAClone(t *testing.T) {
+func TestTheSurfaceKeepsTheMouseAfterAClone(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := refreshed(t, c, projects, stateWith(t, nil), nil)
+	m := refreshed(t, c, projects, emptyState(t))
 
-	acted, _ := m.Acted(nil)
 	cloned, _ := m.Cloned(projects[0], nil)
 	failed, _ := m.Cloned(projects[0], errors.New("no such repository"))
-	for name, back := range map[string]tui.Model{"an action": acted, "a clone": cloned, "a clone that failed": failed} {
+	for name, back := range map[string]tui.Model{"a clone": cloned, "a clone that failed": failed} {
 		if got := back.View().MouseMode; got != tea.MouseModeAllMotion {
 			t.Errorf("mouse mode after %s = %v, want every motion", name, got)
 		}

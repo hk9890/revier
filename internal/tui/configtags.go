@@ -21,8 +21,8 @@ import (
 // said there, and nothing is written to it from the screen until it is
 // mended.
 
-// filterRow is the row of the default filter, after the actions.
-func (cs *configScreen) filterRow(sf surface) int { return cs.addRow(sf) + 1 }
+// filterRow is the row of the default filter, after the targets.
+func (cs *configScreen) filterRow(sf surface) int { return cs.addTargetRow(sf) + 1 }
 
 // tagRow is the catalog row the cursor is on, if any.
 func (cs *configScreen) tagRow(sf surface) (catalogRow, bool) {

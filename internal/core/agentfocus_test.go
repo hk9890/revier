@@ -50,3 +50,20 @@ func TestGoAgentRefusesAnAgentThatIsGone(t *testing.T) {
 		t.Errorf("panel focuses = %v, want none", rt.PanelFocuses)
 	}
 }
+
+// An agent in a terminal the window host lists no window for is not focused
+// inside the terminal either: a focus with no raise becomes an "is ready" notice.
+func TestGoAgentInAnUnraisableTerminalMovesNothing(t *testing.T) {
+	rt, wm := hosttest.NewRuntime("hc"), hosttest.New("wm")
+	rt.SetCapabilities(revier.Capabilities{OSWindows: true})
+	rt.Add("session:revier", "kitty", agentPanel("1", "idle"))
+	c := &core.Core{Runtime: rt, View: rt, Window: wm, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
+	p := prepared(t, project())
+
+	if err := c.GoAgent(t.Context(), p.Name, agentsOf(t, c, p)[0]); !errors.Is(err, core.ErrUnraisable) {
+		t.Fatalf("err = %v, want ErrUnraisable", err)
+	}
+	if len(rt.Focuses) != 0 || len(wm.Focuses) != 0 {
+		t.Errorf("focuses = %v %v, want none", rt.Focuses, wm.Focuses)
+	}
+}

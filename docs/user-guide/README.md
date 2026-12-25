@@ -17,7 +17,7 @@ once. Read the other pages when you need them.
 | Install revier and open my first project | [Getting started](getting-started.md) |
 | Understand projects, targets, hosts, toggle-back and agent states | [Concepts](concepts.md) |
 | Use the TUI and the popup, or find a key | [The TUI](tui.md) |
-| Add a project, share a target, run an action, save a session | [Projects](projects.md) |
+| Add a project, share a target, save a session | [Projects](projects.md) |
 | Drive an agent from a script, add agent and shell tabs | [Agents](agents.md) |
 | Work on another machine, with its windows here | [Work on another machine](machines.md) |
 | Find a field of `config.toml` or of a project file | [Configuration](configuration.md) |

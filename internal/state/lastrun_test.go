@@ -58,7 +58,7 @@ func TestEveryOtherPressClearsTheRun(t *testing.T) {
 		"landing": func(s *state.State) { s.Landed("p", "home", revier.TargetRef{Host: "rt", ID: "1"}) },
 		"claim": func(s *state.State) {
 			s.Launch = &state.Launch{Project: "p", Target: "editor", At: time.Now()}
-			s.Claim("editor", revier.TargetRef{Host: "gnome", ID: "7"})
+			s.Claim(revier.TargetRef{Host: "gnome", ID: "7"})
 		},
 	}
 	for name, press := range presses {

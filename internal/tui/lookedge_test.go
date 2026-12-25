@@ -16,7 +16,7 @@ import (
 // the counts over it do: a path to the border ran into it.
 func TestAPathLineStopsShortOfThePane(t *testing.T) {
 	c, projects := longWorld(t, "/home/u/dev/github/revier/.claude/worktrees/tui-fixes-lookmax/hako-private/r4a/a-very-long-checkout-directory-name-for-the-path-line")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 40)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 40)
 	path := strings.Split(listColumn(m), "\n")[1]
 	if !strings.Contains(path, "…") || !strings.HasSuffix(path, " ") {
 		t.Errorf("path line = %q, want it cut and a blank before the border", path)
@@ -30,7 +30,7 @@ func TestANameTakesTheSlotsItsRowLeavesEmpty(t *testing.T) {
 	name := "a-project-name-of-forty-characters-long"
 	c, projects := longNamedWorld(t)
 	projects[0].Name = revier.ProjectName(name)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 40)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 40)
 	row := rows(m)[0]
 	if !strings.Contains(row, name) {
 		t.Errorf("row = %q, want the whole name", row)
@@ -46,7 +46,7 @@ func TestANameTakesTheSlotsItsRowLeavesEmpty(t *testing.T) {
 func TestTheBurgerStandsAtTheRightEdge(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	for _, width := range []int{40, 60, 80} {
-		m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), width, 20)
+		m := resize(refreshed(t, c, projects, emptyState(t)), width, 20)
 		bar := strings.TrimRight(barLine(m), " ")
 		if !strings.HasSuffix(bar, "≡") || strings.Contains(bar, "  ·") || strings.Contains(bar, "· ≡") {
 			t.Errorf("at %d columns bar = %q, want the burger alone at its end", width, bar)
@@ -62,7 +62,7 @@ func TestTheBurgerStandsAtTheRightEdge(t *testing.T) {
 func TestAProjectWithNothingOpenOffersNoClose(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	inFiles(projects)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m = typeInto(m, "project-00")
 	if f := footer(m); strings.Contains(f, "del close") || !strings.Contains(f, "alt+del delete") {
 		t.Errorf("footer = %q, want alt+del and no del", f)
@@ -79,7 +79,7 @@ func TestTheLoadErrorStandsInTheValueColumn(t *testing.T) {
 	_, _, c, projects := world(t, 1)
 	projects = append(projects, core.Project{Project: revier.Project{Name: "broken"},
 		Invalid: errors.New("/cfg/projects/broken.toml: toml: line 3: expected '.' or ']' and a long reason after it")})
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 120, 40)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 40)
 	m = typeInto(m, "broken")
 	value, reasons := -1, 0
 	for _, line := range lines(m) {

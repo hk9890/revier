@@ -24,9 +24,6 @@ import (
 type projectItem struct {
 	view       revier.ProjectView
 	unsurveyed bool
-	// held is what the surface, not the view alone, says holds the project:
-	// the delegate renders from the item and looks nothing up (Model.held).
-	held bool
 	// builtin is the project revier builds in, which no file declares.
 	builtin bool
 	// outside is a project the tag filter hides, listed because an agent
@@ -109,7 +106,7 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	switch {
 	case it.unsurveyed:
 		mark = strings.Repeat(" ", lipgloss.Width(mark))
-	case it.held:
+	case v.Held():
 		mark, markStyle, name = th.Glyphs.Running, th.Open, th.ProjectName
 	}
 	if it.outside {
@@ -523,8 +520,8 @@ func (m *Model) reload() {
 		if !show {
 			continue
 		}
-		items = append(items, projectItem{view: v, unsurveyed: !m.surveyed, held: m.heldHere(v), builtin: builtin && v.Project.Name == m.assistant.Name, outside: outside})
-		groups = append(groups, m.need(v))
+		items = append(items, projectItem{view: v, unsurveyed: !m.surveyed, builtin: builtin && v.Project.Name == m.assistant.Name, outside: outside})
+		groups = append(groups, need(v))
 	}
 	m.plist.Filter = ranked(func(i int) int { return groups[i] })
 	// The command SetItems returns re-runs the filter asynchronously. The
@@ -576,13 +573,13 @@ func (m *Model) reload() {
 // drew nothing as open, and a host that could not list has not said its
 // targets closed.
 func (m Model) closedSince(was projectItem) bool {
-	if was.unsurveyed || !was.held {
+	if !was.view.Held() {
 		return false
 	}
 	for _, v := range m.views {
 		if v.Project.Name == was.view.Project.Name {
 			unknown := slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool { return t.Unknown != "" })
-			return !unknown && !m.heldHere(v)
+			return !unknown && !v.Held()
 		}
 	}
 	return true

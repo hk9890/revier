@@ -150,9 +150,9 @@ func expandArgv(data any, argv []string) ([]string, error) {
 	return out, nil
 }
 
-// RenderArgv expands an argv list against a project, for a configured action
-// or an agent's command. It uses the rules that render a realization's launch
-// argv, so a user learns one template language.
+// RenderArgv expands an argv list against a project, for an agent's command. It
+// uses the rules that render a realization's launch argv, so a user learns one
+// template language.
 func RenderArgv(p revier.Project, argv []string) ([]string, error) {
 	out, err := expandArgv(p, argv)
 	if err != nil {

@@ -22,8 +22,8 @@ import (
 // on the next key.
 func TestAFullShutdownSavesThenClosesEverything(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 
 	if bar := barLine(m); strings.Contains(bar, "shut down") {
 		t.Errorf("bar = %q, want no shutdown button on the surface", bar)
@@ -76,7 +76,7 @@ func TestAFullShutdownSavesThenClosesEverything(t *testing.T) {
 // to the sessions screen.
 func TestTheSessionsScreenOpensTheShutdown(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m, _ = press(m, "alt+s")
 	if bar := barLine(m); !strings.Contains(bar, "save alt+s") || !strings.Contains(bar, "shut down alt+q") {
@@ -100,7 +100,7 @@ func TestTheSessionsScreenOpensTheShutdown(t *testing.T) {
 // rows: all of it, only its agents, only its targets with no agent.
 func TestAltQOnAProjectRowAsksAboutItsParts(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m = run(press(m, "alt+q"))
 	if sub := lines(m)[2]; !strings.Contains(sub, "Shut down project-01?") {
 		t.Errorf("subtitle = %q, want the project's question", sub)
@@ -125,7 +125,7 @@ func TestAltQOnAnAgentRowAlwaysAsks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rt, _, c, projects := world(t, 2)
 			probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusIdle}
-			m := tc.to(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30))
+			m := tc.to(resize(refreshed(t, c, projects, emptyState(t)), 150, 30))
 			m = run(press(m, "alt+q"))
 			if sub := lines(m)[2]; !strings.Contains(sub, "Close claude of project-01?") {
 				t.Fatalf("subtitle = %q, want the agent's question", sub)
@@ -145,7 +145,7 @@ func TestAltQOnAnAgentRowAlwaysAsks(t *testing.T) {
 // A click on the agent pane's close button asks as alt+q does.
 func TestAClickOnTheCloseButtonAsks(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := switched(resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30))
+	m := switched(resize(refreshed(t, c, projects, emptyState(t)), 150, 30))
 	x, y := cellOf(t, m, "close alt+q")
 	m, cmd := clickCell(m, x+1, y)
 	m = run(m, cmd)
@@ -159,7 +159,7 @@ func TestAClickOnTheCloseButtonAsks(t *testing.T) {
 func TestDelAndAltQAskTheSameOfAnAgent(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	probeOf(c).State.Status = revier.StatusWorking
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m, _ = press(m, "tab")
 
 	asked := func(k string) (string, []string) {
@@ -259,7 +259,7 @@ func TestTheBusyLineDrawsItsKeyHintInTheHelpColour(t *testing.T) {
 // nothing.
 func TestABusyShutdownOffersNoPauseThatAsksNothing(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m = run(press(m, "alt+q"))
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 needs you") || strings.Contains(body, "alt+p") {
 		t.Errorf("rows = %q, want the busy count and no pause", body)
@@ -282,7 +282,7 @@ func TestAShutdownWithNothingToCloseOffersNoEnter(t *testing.T) {
 	for _, inst := range open {
 		rt.Remove(inst.Ref)
 	}
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 	m = run(press(m, "alt+q"))
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Nothing to close.") {
 		t.Fatalf("rows = %q, want nothing to close", body)
@@ -295,7 +295,7 @@ func TestAShutdownWithNothingToCloseOffersNoEnter(t *testing.T) {
 // A full shutdown says what came of it, and quits once the wait is over.
 func TestAFullShutdownQuitsAfterItsResult(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 	m, cmd := press(m, "enter")
 	m, after := deliver(m, cmd)
@@ -311,7 +311,7 @@ func TestAFullShutdownQuitsAfterItsResult(t *testing.T) {
 // nothing, so the surface stays up: the next start would offer no restore.
 func TestAFullShutdownThatClosedNothingStaysUp(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 	rt.InstancesErr = errors.New("socket gone")
 	m, cmd := press(m, "enter")
@@ -334,7 +334,7 @@ func TestProjectShutdownOfOnlyTargetsKeepsTheAgent(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	projects[1] = withNotes(projects[1])
 	notes := rt.Add("notes:project-01", "kitty")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m = run(press(m, "alt+q"))
 	m, _ = press(m, "up")
@@ -359,7 +359,7 @@ func TestTheProjectShutdownPaneFollowsTheCursor(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	projects[1] = withNotes(projects[1])
 	rt.Add("notes:project-01", "kitty")
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m = run(press(m, "alt+q"))
 	for range 3 {
@@ -395,7 +395,7 @@ func TestTheProjectShutdownPaneFollowsTheCursor(t *testing.T) {
 // shutdown's survey that arrives on a project's confirm is dropped.
 func TestAStalePlanIsNotShownForAnotherShutdown(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m, _ = press(m, "alt+s")
 	m, full := press(m, "alt+q")
@@ -418,8 +418,8 @@ func TestAStalePlanIsNotShownForAnotherShutdown(t *testing.T) {
 func TestCancelAndEscCloseNothing(t *testing.T) {
 	for _, keys := range [][]string{{"enter"}, {"esc"}} {
 		rt, _, c, projects := world(t, 2)
-		root := stateWith(t, nil)
-		m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+		root := emptyState(t)
+		m := resize(refreshed(t, c, projects, root), 150, 30)
 		m = run(press(m, "alt+q"))
 		if row := selectedRow(t, m); !strings.Contains(row, "Cancel") {
 			t.Fatalf("row under the cursor = %q, want Cancel", row)
@@ -444,8 +444,8 @@ func TestCancelAndEscCloseNothing(t *testing.T) {
 // It records no shutdown, and the surface stays up.
 func TestAProjectShutdownStartsNoSecondSurveyAndStaysUp(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	root := stateWith(t, nil)
-	m := resize(refreshed(t, c, projects, root, nil), 150, 30)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
 
 	m = run(press(m, "alt+q"))
 	m = toFirstChoice(m)
@@ -471,7 +471,7 @@ func TestAProjectShutdownStartsNoSecondSurveyAndStaysUp(t *testing.T) {
 func TestConfirmClosesNothingWhenAnAgentTurnedBusy(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusIdle}
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 	if body := strings.Join(rows(m), "\n"); strings.Contains(body, "anyway") {
 		t.Fatalf("rows = %q, want a plan with no busy agent", body)
@@ -516,7 +516,7 @@ func TestTheSaveBeforeTheCloseRecordsWhatIsOpenAtTheConfirm(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusIdle}
 	home := rt.Add("session:project-00", "kitty")
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 	if plan := pane(m); !strings.Contains(plan, "project-00") {
 		t.Fatalf("pane = %q, want project-00's home in the plan", plan)
@@ -541,7 +541,7 @@ func TestTheSaveBeforeTheCloseRecordsWhatIsOpenAtTheConfirm(t *testing.T) {
 func TestTheForcedConfirmSavesWhatIsOpenAtTheConfirm(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	home := rt.Add("session:project-00", "kitty")
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 needs you") || !strings.Contains(body, "Shut down every project anyway") {
 		t.Fatalf("rows = %q, want the busy agent named, so the confirm is the force", body)
@@ -576,7 +576,7 @@ func savedProjects(s session.Session) []revier.ProjectName {
 func TestConfirmLeavesOpenWhatTheRecheckCannotRead(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusIdle}
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 
 	rt.InstancesErr = errors.New("no server running")
@@ -601,7 +601,7 @@ func TestConfirmLeavesOpenWhatTheRecheckCannotRead(t *testing.T) {
 func TestConfirmWithUnchangedAgentsCloses(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	probeOf(c).State = revier.AgentState{Harness: "claude", Status: revier.StatusIdle}
-	root := stateWith(t, nil)
+	root := emptyState(t)
 	m := fullShutdownPlanned(t, c, projects, root)
 
 	m, cmd := press(m, "enter")
@@ -618,7 +618,7 @@ func TestConfirmWithUnchangedAgentsCloses(t *testing.T) {
 // checked again: the agent, busy still in another way, is closed.
 func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
-	m := fullShutdownPlanned(t, c, projects, stateWith(t, nil))
+	m := fullShutdownPlanned(t, c, projects, emptyState(t))
 	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 needs you") || !strings.Contains(body, "Shut down every project anyway") {
 		t.Fatalf("rows = %q, want the forced confirm", body)
 	}
@@ -638,7 +638,7 @@ func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 // nothing, since nothing is left to choose.
 func TestTheShutdownFooterFollowsTheStep(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 150, 30)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m = run(press(m, "alt+q"))
 	if foot := footer(m); !strings.Contains(foot, "enter confirm") {
@@ -657,7 +657,7 @@ func TestTheShutdownFooterFollowsTheStep(t *testing.T) {
 // agent the close ends in a turn.
 func TestANarrowConfirmShowsThePlanUnderTheChoices(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 24)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 24)
 	m = run(press(m, "alt+q"))
 	body := strings.Join(rows(m), "\n")
 	for _, want := range []string{"Cancel\n\n project-01: home\n   claude ", "needs you"} {
@@ -678,7 +678,7 @@ func TestANarrowShutdownConfirmScrolls(t *testing.T) {
 	for i, p := range projects[:39] {
 		rt.Add("session:"+string(p.Name), "kitty", revier.Panel{ID: revier.PanelID(fmt.Sprintf("sh%d", i)), Kind: revier.PanelShell, Title: "sh"})
 	}
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 24)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 24)
 	m, _ = press(m, "alt+s")
 	m = run(press(m, "alt+q"))
 	more := theme.Default().Glyphs.More + " more"
@@ -720,7 +720,7 @@ func TestANarrowShutdownConfirmScrolls(t *testing.T) {
 // the lines in view rather than going to the cursor's row.
 func TestAClickOnTheShutdownConfirmHoldsItsScroll(t *testing.T) {
 	_, _, c, projects := world(t, 2)
-	m := resize(refreshed(t, c, projects, stateWith(t, nil), nil), 80, 20)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 20)
 	m = run(press(m, "alt+q"))
 	if row := selectedRow(t, m); !strings.Contains(row, "Cancel") {
 		t.Fatalf("cursor on %q, want Cancel, the last row", row)

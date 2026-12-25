@@ -635,7 +635,7 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 func openHere(sf surface) []revier.ProjectName {
 	var open []revier.ProjectName
 	for _, v := range sf.views {
-		if heldHere(sf.settled.Attached, v) {
+		if v.Held() {
 			open = append(open, v.Project.Name)
 		}
 	}
@@ -1058,7 +1058,7 @@ func targetView(views []revier.ProjectView, project revier.ProjectName, target r
 			continue
 		}
 		for _, tv := range v.Targets {
-			if !tv.Attached && tv.Name == target {
+			if tv.Name == target {
 				return tv, true
 			}
 		}

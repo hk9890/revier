@@ -26,7 +26,7 @@ func TestTheNewProjectScreenWritesAProjectWithNoRootModel(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "widget")
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
 	enter := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	s := newCreateScreen(th)
 	s.open()
@@ -65,7 +65,7 @@ func TestEnterOnTheFolderListClonesAtOnce(t *testing.T) {
 	const url = "https://example.com/owner/widget.git"
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
 	enter := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	s := newCreateScreen(th)
 	s.open()
@@ -95,7 +95,7 @@ func TestAFolderThatIsThereKeepsTheURLInSight(t *testing.T) {
 	const url = "https://example.com/owner/widget.git"
 
 	th := theme.Default()
-	sf := surface{theme: th, spun: th, keys: newKeyMap(nil), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
+	sf := surface{theme: th, spun: th, keys: newKeyMap(), configRoot: root, core: &core.Core{Ledger: ledger.File{Root: t.TempDir()}}, list: 60, life: t.Context()}
 	enter := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	s := newCreateScreen(th)
 	s.open()
