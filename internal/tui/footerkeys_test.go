@@ -107,8 +107,12 @@ func TestTheFooterOfAVisitSaysThatItGoesBack(t *testing.T) {
 		if f := footer(step(tc.m, "alt+s")); !strings.HasSuffix(f, tc.quit) {
 			t.Errorf("%s: footer of the sessions = %q, want %q", tc.name, f, tc.quit)
 		}
-		if s := oneLine(step(tc.m, "alt+h")); !strings.Contains(s, tc.help) {
-			t.Errorf("%s: help =\n%s\nwant %q", tc.name, s, tc.help)
+		s := oneLine(step(resize(tc.m, 400, 300), "alt+h"))
+		if !strings.Contains(s, tc.help) || !strings.Contains(s, "alt+c") {
+			t.Errorf("%s: help =\n%s\nwant all of it, with %q", tc.name, s, tc.help)
+		}
+		if tc.name != "from a shell" && strings.Contains(s, "quit") {
+			t.Errorf("%s: help =\n%s\nwant no key that quits", tc.name, s)
 		}
 	}
 }

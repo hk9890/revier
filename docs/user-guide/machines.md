@@ -55,9 +55,7 @@ you come back to.
 
 The popup stays on the machine you chose. Esc hides it, and the next press
 shows the same machine again. When the machine does not answer, the list says
-why, and the next press tries it again first. When this desktop cannot show
-another machine's windows, the machine's row stays as it is and the footer says
-why.
+why, and the next press tries it again first.
 
 Theme and keys are those of the other machine's configuration.
 
