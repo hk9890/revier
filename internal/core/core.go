@@ -27,7 +27,7 @@ var (
 	// It is a normal outcome, not a failure: a window-only target on a machine
 	// with no WindowController reports this rather than erroring at the
 	// keystroke.
-	ErrNoHost = errors.New("no host can realize this target")
+	ErrNoHost = errors.New("no host can open this target")
 
 	// ErrNoTarget is returned for a name the project does not declare.
 	ErrNoTarget = errors.New("no such target")
@@ -191,9 +191,9 @@ func (c *Core) hosts() []revier.Host {
 }
 
 // noHost is ErrNoHost for one target: which target, of which project, and the
-// kind of host it lacks. The message is built when it is read: a survey
-// resolves every target on every refresh, and drops this error for each one
-// no host here can realize.
+// kind of host it lacks, in few words, since the surface's footer shows it. The
+// message is built when it is read: a survey resolves every target on every
+// refresh, and drops this error for each one no host here can realize.
 type noHost struct {
 	target  revier.TargetName
 	project revier.ProjectName
@@ -201,7 +201,7 @@ type noHost struct {
 }
 
 func (e noHost) Error() string {
-	return fmt.Sprintf("%v: target %q of project %q %s", ErrNoHost, e.target, e.project, e.reason)
+	return fmt.Sprintf("%s of %s: %s", e.target, e.project, e.reason)
 }
 
 func (e noHost) Unwrap() error { return ErrNoHost }
@@ -210,11 +210,11 @@ func (e noHost) Unwrap() error { return ErrNoHost }
 func noHostReason(t revier.Target) string {
 	switch {
 	case t.Window != nil && t.Runtime != nil:
-		return "has a window and a runtime realization, and neither a window host nor a runtime is configured or available"
+		return "no window host and no runtime can open it"
 	case t.Window != nil:
-		return "has only a window realization, and no window host is configured or available"
+		return "no window host can open it"
 	case t.Runtime != nil:
-		return "has only a runtime realization, and no runtime is configured or available"
+		return "no runtime can open it"
 	}
 	return "declares no realization"
 }

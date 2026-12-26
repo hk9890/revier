@@ -117,10 +117,10 @@ func (k keyMap) own() []key.Binding {
 }
 
 // helpFor is the footer for a focus. Enter means something different in each
-// section - a project opens, a target runs, an agent comes to the front - so
-// the label comes from the focus and not from the binding. Enter is left out
-// with no row under the cursor, and tab with no section to step to: each
-// would answer nothing.
+// section - a project opens or is cloned, a target runs, an agent comes to the
+// front - so the label is the caller's (enterDoes) and not the binding's. Enter
+// is left out where it has none, as with no row under the cursor, and tab with
+// no section to step to: each would answer nothing.
 //
 // Typing filters, which the query line says by its placeholder, so the footer
 // does not. Quit is the caller's to add: last, since
@@ -130,8 +130,8 @@ func (k keyMap) own() []key.Binding {
 // filter key off the popup's. So the project list's Esc
 // says the one thing it does now: leave is what it does where nothing is
 // left to clear, as the caller knows, and clear otherwise.
-func (k keyMap) helpFor(f focus, row, step bool, leave string) []key.Binding {
-	enter, esc, tab := "open", "clear", "section"
+func (k keyMap) helpFor(f focus, enter string, step bool, leave string) []key.Binding {
+	esc, tab := "clear", "section"
 	if leave != "" {
 		esc = leave
 	}
@@ -139,12 +139,12 @@ func (k keyMap) helpFor(f focus, row, step bool, leave string) []key.Binding {
 	case focusTargets:
 		// Tab is not a step through the sections here: the targets are
 		// reached by alt+t and left by Tab.
-		enter, esc, tab = "go", "back", "back to projects"
+		esc, tab = "back", "back to projects"
 	case focusAgents:
-		enter, esc = "go", "clear/back"
+		esc = "clear/back"
 	}
 	var out []key.Binding
-	if row {
+	if enter != "" {
 		out = append(out, helpKey("enter", enter))
 	}
 	if step {

@@ -142,10 +142,7 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 	// A project in no file has nothing to delete, and a close first would
 	// end in nothing.
 	if p, ok := m.project(v.Project.Name); ok && p.File == "" {
-		m.err = fmt.Errorf("%s is in no file; del closes it", v.Project.Name)
-		if m.isAssistant(p.Name) {
-			m.err = fmt.Errorf("%s is built in and in no file; del closes it", p.Name)
-		}
+		m.err = fmt.Errorf("%w; del closes it", m.inNoFile(p.Name))
 		return m, nil
 	}
 	// Before the first survey the view is the files' alone, and says nothing
@@ -165,6 +162,14 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 	}
 	m.confirm = v.Project.Name
 	return m, nil
+}
+
+// inNoFile refuses an edit or a delete of a project that no file declares.
+func (m Model) inNoFile(name revier.ProjectName) error {
+	if m.isAssistant(name) {
+		return fmt.Errorf("%s is built in and in no file", name)
+	}
+	return fmt.Errorf("%s is in no file", name)
 }
 
 // askDropTarget is alt+del on a target row: its entry in the project file

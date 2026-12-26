@@ -112,7 +112,8 @@ func (e *Unusable) Unwrap() error { return revier.ErrNoRuntime }
 
 // Probe reports hc usable when herdr-core is on PATH and the core, when one
 // listens, is one this host can work with. It does not require a running
-// core: Open starts one. It never runs hc itself: every hc command starts a
+// core: Open starts one. A core that is away while its programs run on is no
+// answer, as in Instances. It never runs hc itself: every hc command starts a
 // core when none runs.
 func (h *Host) Probe(ctx context.Context) error {
 	if _, err := Program(); err != nil {
@@ -120,6 +121,9 @@ func (h *Host) Probe(ctx context.Context) error {
 	}
 	s, err := h.dial(ctx, false)
 	if errors.Is(err, errNoServer) {
+		if coreRestarts(ctx, h.socket()) {
+			return errRestarts
+		}
 		return nil
 	}
 	if err != nil {
@@ -154,7 +158,8 @@ func Program() (string, error) {
 // named by its address, so it is seen too. A terminal
 // on another machine is left out: its process is not on this machine, where
 // a probe reads it. With no core running nothing is listed, and where there
-// is no hc to start one with it is Unusable.
+// is no hc to start one with it is Unusable. A core that restarts fails the
+// listing: its programs run on (coreRestarts).
 //
 // One connection, one hello and one terminal.list, whatever the project
 // count: the list carries every terminal with its labels and its foreground
@@ -165,8 +170,13 @@ func Program() (string, error) {
 func (h *Host) Instances(ctx context.Context) ([]revier.Instance, error) {
 	s, err := h.dial(ctx, false)
 	if errors.Is(err, errNoServer) {
-		_, err := Program()
-		return nil, err
+		if _, err := Program(); err != nil {
+			return nil, err
+		}
+		if coreRestarts(ctx, h.socket()) {
+			return nil, errRestarts
+		}
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err

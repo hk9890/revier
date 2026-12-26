@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -283,6 +284,70 @@ func TestInstancesWithNoCoreAreNone(t *testing.T) {
 	got, err := (&hc.Host{Socket: filepath.Join(t.TempDir(), "none.sock")}).Instances(t.Context())
 	if err != nil || got != nil {
 		t.Errorf("Instances = %+v, %v; want none and no error", got, err)
+	}
+}
+
+// A core that restarts takes its socket away and leaves its programs to its
+// holder, which listens beside it: the listing fails, since no instances would
+// read as every workspace closed (decisions/0206). After a stop, no holder
+// listens, also where a killed one left its socket file.
+func TestInstancesOfACoreThatRestartsAreUnknown(t *testing.T) {
+	t.Setenv("PATH", fakeBin(t, "herdr-core"))
+	dir := testenv.SocketDir(t)
+	h := &hc.Host{Socket: filepath.Join(dir, "s.sock")}
+	for _, name := range []string{"s.holder.sock", "s.holder.b4e3a170.sock"} {
+		holder, err := net.Listen("unix", filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := h.Instances(t.Context()); err == nil || !strings.Contains(err.Error(), "the core is away") {
+			t.Errorf("Instances with a holder on %s = %+v, %v; want the restart as the error", name, got, err)
+		}
+		if err := h.Probe(t.Context()); err == nil || !strings.Contains(err.Error(), "the core is away") {
+			t.Errorf("Probe with a holder on %s = %v, want the restart as the error", name, err)
+		}
+		holder.(*net.UnixListener).SetUnlinkOnClose(false)
+		if err := holder.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := h.Instances(t.Context()); err != nil || got != nil {
+			t.Errorf("Instances with a dead holder's %s = %+v, %v; want none and no error", name, got, err)
+		}
+	}
+	// A holder too busy to take the connection is there.
+	busy, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, "s.holder.5e6f7a8b.sock")
+	if err := errors.Join(syscall.Bind(busy, &syscall.SockaddrUnix{Name: name}), syscall.Listen(busy, 0)); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 4 {
+		if _, err := h.Instances(t.Context()); err == nil {
+			t.Errorf("listing %d with a holder that takes no connection = no error, want the core away", i+1)
+		}
+	}
+	_ = syscall.Close(busy)
+	// Without hc, nothing can start the core again: the listing says so first.
+	alone, err := net.Listen("unix", filepath.Join(dir, "s.holder.0a1b2c3d.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if _, err := h.Instances(t.Context()); !errors.As(err, new(*hc.Unusable)) {
+		t.Errorf("Instances with a holder and no hc = %v, want hc said not installed", err)
+	}
+	_ = alone.Close()
+	t.Setenv("PATH", fakeBin(t, "herdr-core"))
+	// The holder of another session in the same directory is not this core's.
+	other, err := net.Listen("unix", filepath.Join(dir, "other.holder.b4e3a170.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Close() }()
+	if got, err := h.Instances(t.Context()); err != nil || got != nil {
+		t.Errorf("Instances beside another session's holder = %+v, %v; want none and no error", got, err)
 	}
 }
 
