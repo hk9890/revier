@@ -22,9 +22,9 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// cmdDoctor reports every project file that did not load whole, and what to do
-// about each problem. It also warns about project files that name one
-// checkout, which split its work across two names.
+// cmdDoctor reports each problem of config.toml, tags.md and the project files
+// under its file, and what to do about it. It also warns about project files
+// that name one checkout, which split its work across two names.
 //
 // Loading does not refuse a bad project file: it costs only itself, so doctor
 // is the one place that answers "what is wrong with my configuration" in full
@@ -42,12 +42,13 @@ func cmdDoctor(out io.Writer, args []string) error {
 		return err
 	}
 
+	sharedKeys, reasons := config.SharedKeyRefusals(projects, cfg.Inherited())
 	// A tabwriter, as `revier list` uses, so the column is as wide as the
 	// longest label under it. A fixed width fits `target "web"` and not
 	// `target "worktree"`, and a target name has no length limit.
 	w := tabwriter.NewWriter(out, 0, 0, 1, ' ', 0)
 	bad := 0
-	if problems := slices.Concat(hostProblems(cfg), cfg.Problems, outsideProblems(cfg, projects)); len(problems) > 0 {
+	if problems := slices.Concat(hostProblems(cfg), cfg.Problems, sharedKeys, outsideProblems(cfg, projects)); len(problems) > 0 {
 		bad++
 		_, _ = fmt.Fprintf(out, "\n%s\n", config.File(root))
 		for _, err := range problems {
@@ -63,8 +64,9 @@ func cmdDoctor(out io.Writer, args []string) error {
 		_, _ = fmt.Fprintf(out, "\n%s\n", config.TagDocFile(root))
 		problemLine(w, "tags.md", config.TagDocFile(root), err.Error())
 	}
-	for _, p := range projects {
-		if len(config.Problems(p)) == 0 {
+	for n, p := range projects {
+		refused := slices.Concat(p.StatusRefused, p.TagRefused, p.AgentRefused)
+		if p.Invalid == nil && strings.Join(reasons[n], "") == "" && len(refused) == 0 {
 			continue
 		}
 		bad++
@@ -75,15 +77,13 @@ func cmdDoctor(out io.Writer, args []string) error {
 		if p.Invalid != nil {
 			problemLine(w, "project", "", p.Invalid.Error())
 		}
-		for i := range p.Targets {
-			if err := p.TargetErr(i); err != nil {
-				// The column names the target, so the message need not
-				// repeat it; every target refusal opens with its own name.
-				what := fmt.Sprintf("target %q", p.Targets[i].Name)
-				problemLine(w, what, what, err.Error())
-			}
+		for i, t := range p.Targets {
+			// The column names the target, so the message need not
+			// repeat it; every target refusal opens with its own name.
+			what := fmt.Sprintf("target %q", t.Name)
+			problemLine(w, what, what, reasons[n][i])
 		}
-		for _, err := range slices.Concat(p.StatusRefused, p.TagRefused, p.AgentRefused) {
+		for _, err := range refused {
 			what := subject(err.Error())
 			problemLine(w, what, what, err.Error())
 		}

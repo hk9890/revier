@@ -139,6 +139,74 @@ func SharedRefusals(projects []core.Project, shared []map[string]any, inh Inheri
 	return out
 }
 
+// SharedKeyRefusals is the refusal of each key config.toml writes that is no
+// key, in the order of its targets, and each project's reasons without it:
+// parallel to projects, then to the project's targets, one reason per line and
+// empty where none is left. The refusal is taken off a project whose file
+// writes no key for the target, and one no project has is left out.
+func SharedKeyRefusals(projects []core.Project, inh Inherited) (refused []error, reasons [][]string) {
+	shared := ListTargets(inh.Targets)
+	broken := map[revier.TargetName]error{}
+	for _, t := range shared {
+		if _, err := chordOf(t); t.Key != "" && err != nil {
+			broken[t.Name] = err
+		}
+	}
+	inherited := map[revier.TargetName]bool{}
+	reasons = make([][]string, len(projects))
+	for n, p := range projects {
+		reasons[n] = make([]string, len(p.Targets))
+		keyed, err := keysWritten(p.File)
+		for i, t := range p.Targets {
+			if p.TargetErr(i) == nil {
+				continue
+			}
+			lines := strings.Split(p.TargetErr(i).Error(), "\n")
+			if refusal := broken[t.Name]; refusal != nil && err == nil && !keyed[t.Name] {
+				own := slices.DeleteFunc(slices.Clone(lines), func(line string) bool { return line == refusal.Error() })
+				inherited[t.Name] = inherited[t.Name] || len(own) < len(lines)
+				lines = own
+			}
+			reasons[n][i] = strings.Join(lines, "\n")
+		}
+	}
+	for _, t := range shared {
+		if inherited[t.Name] {
+			refused = append(refused, broken[t.Name])
+		}
+	}
+	return refused, reasons
+}
+
+// keysWritten is the targets the project file writes a key for.
+func keysWritten(file string) (map[revier.TargetName]bool, error) {
+	var written struct {
+		Target []struct {
+			Name revier.TargetName
+			Key  any
+		}
+	}
+	if _, err := toml.DecodeFile(file, &written); err != nil {
+		return nil, err
+	}
+	out := map[revier.TargetName]bool{}
+	for _, t := range written.Target {
+		if t.Key != nil {
+			out[t.Name] = true
+		}
+	}
+	return out, nil
+}
+
+// chordOf is the key of t, or the refusal of a key that is no key.
+func chordOf(t revier.Target) (core.Chord, error) {
+	chord, err := core.ParseChord(t.Key)
+	if err != nil {
+		return "", fmt.Errorf("target %q: %w", t.Name, err)
+	}
+	return chord, nil
+}
+
 func nameIn(table map[string]any) string {
 	name, _ := table["name"].(string)
 	return name

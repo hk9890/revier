@@ -154,7 +154,7 @@ const commandUsage = `  revier --on <machine> [<command> [<argument>..]]
                                 focused window, else of the workspace focused
                                 last, else the last one used; and the hosts
                                 revier uses
-  revier doctor                 every project file that did not load whole, and
+  revier doctor                 every configuration file with a problem, and
                                 what to do about each problem; warns about
                                 project files that name one checkout
   revier assist [-p <project>] [--print-brief | --reference |
