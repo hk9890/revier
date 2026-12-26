@@ -726,3 +726,20 @@ func TestASpaceInASearchIsText(t *testing.T) {
 		t.Errorf("expression = %q, want nothing chosen", e)
 	}
 }
+
+// A query with no match under a tag filter names the filter too: the project or
+// the agent can stand behind it.
+func TestAQueryWithNoMatchNamesTheFilterInForce(t *testing.T) {
+	m, _ := taggedWorld(t, "type=work")
+	hidden := typeInto(m, "delta")
+	if got := screen(hidden); !strings.Contains(got, `No project under the filter type=work matches "delta".`) || !strings.Contains(got, "alt+f changes it.") {
+		t.Errorf("screen = %q, want the filter and its key named", got)
+	}
+	if got := screen(typeInto(switched(m), "zzz")); !strings.Contains(got, `No agent under the filter type=work matches "zzz".`) || !strings.Contains(got, "alt+f changes it.") {
+		t.Errorf("agent list = %q, want the filter and its key named", got)
+	}
+	m, _ = taggedWorld(t, "")
+	if got := screen(typeInto(m, "zzz")); !strings.Contains(got, `No project matches "zzz".`) || strings.Contains(got, "changes it") {
+		t.Errorf("screen = %q with no filter, want the query alone blamed", got)
+	}
+}

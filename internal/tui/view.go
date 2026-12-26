@@ -454,17 +454,25 @@ func (m Model) empty() string {
 	if silent := runtimeSilent(m.core, m.report); m.agents.shown && silent != "" {
 		return say(th.NameDim, silent+", so which agents run is unknown.")
 	}
+	under := "under the filter " + plain.Line(m.tagFilter.String())
+	filtered := func(text string) string {
+		return say(th.NameDim, text) + "\n" + say(th.NameDim, filterChanges)
+	}
 	switch {
+	case m.agents.shown && m.agents.filter != "" && !m.tagFilter.Empty():
+		return filtered(fmt.Sprintf("No agent %s matches %q.", under, m.agents.filter))
 	case m.agents.shown && m.agents.filter != "":
 		return say(th.NameDim, fmt.Sprintf("No agent matches %q.", m.agents.filter))
 	case m.agents.shown && !m.tagFilter.Empty():
-		return say(th.NameDim, fmt.Sprintf("No agent runs under the filter %s.", plain.Line(m.tagFilter.String()))) + "\n" + say(th.NameDim, filterChanges)
+		return filtered(fmt.Sprintf("No agent runs %s.", under))
 	case m.agents.shown:
 		return say(th.NameDim, "No agent runs in an open project.")
 	case len(m.projects) == 0:
 		return m.noProjects()
 	case m.filter == "" && !m.tagFilter.Empty():
-		return say(th.NameDim, fmt.Sprintf("No project holds the filter %s.", plain.Line(m.tagFilter.String()))) + "\n" + say(th.NameDim, filterChanges)
+		return filtered(fmt.Sprintf("No project holds the filter %s.", plain.Line(m.tagFilter.String())))
+	case !m.tagFilter.Empty():
+		return filtered(fmt.Sprintf("No project %s matches %q.", under, m.filter))
 	default:
 		return say(th.NameDim, fmt.Sprintf("No project matches %q.", m.filter))
 	}
