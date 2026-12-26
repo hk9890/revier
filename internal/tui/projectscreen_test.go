@@ -880,6 +880,40 @@ func TestTheEndKeysBringBackARowTheWheelLeft(t *testing.T) {
 	}
 }
 
+// A project file that is gone while its screen is up leaves nothing to edit: the
+// list comes back, also from under the logs screen, and the footer names the
+// project.
+func TestTheProjectScreenClosesWhenItsFileIsGone(t *testing.T) {
+	for _, over := range []string{"", "alt+l"} {
+		m, file, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+e")
+		if over != "" {
+			m, _ = press(m, over)
+		}
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+		m = refocused(m)
+		if f := footer(m); !strings.Contains(f, "demo: its project file is gone") {
+			t.Errorf("over %q: footer = %q, want the project named", over, f)
+		}
+		if over != "" {
+			m, _ = press(m, "esc")
+		}
+		if s := screen(m); strings.Contains(s, "written to") || !strings.Contains(query(m), "filter projects") {
+			t.Errorf("over %q: screen =\n%s\nwant the project list", over, s)
+		}
+	}
+}
+
+// refocused is the surface once the focus was away and is back, and the files
+// are read again.
+func refocused(m tui.Model) tui.Model {
+	m, _ = update(m, tea.BlurMsg{})
+	m, cmd := update(m, tea.FocusMsg{})
+	return run(m, cmd)
+}
+
 // The target form's cursor goes round at both ends, as the panel form's does,
 // and the row it lands on is in view.
 func TestTheTargetFormsCursorGoesRound(t *testing.T) {

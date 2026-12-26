@@ -127,15 +127,17 @@ func (ps *projectScreen) open(p core.Project, usable config.Inherited) error {
 // reread takes the project's file as it is now, for a file changed elsewhere
 // while the screen is up. The cursor and an open form stay on what they were
 // on, and a value typed stays as typed; a field or a delete question whose row
-// is gone closes. A file that does not read leaves the screen as it was.
-func (ps *projectScreen) reread(projects []core.Project, usable config.Inherited) {
-	p, ok := core.ProjectNamed(projects, ps.name)
-	if !ok {
-		return
+// is gone closes. A file that does not read leaves the screen as it was. It is
+// false where no file declares the project any more, and nothing is left to edit;
+// the built-in can have its name then.
+func (ps *projectScreen) reread(projects []core.Project, usable config.Inherited) bool {
+	p, _ := core.ProjectNamed(projects, ps.name)
+	if p.File == "" {
+		return false
 	}
 	text, err := config.ReadProject(p.File, usable)
 	if err != nil {
-		return
+		return true
 	}
 	on, form := ps.rowID(ps.row), ""
 	if ps.tform.open {
@@ -156,6 +158,7 @@ func (ps *projectScreen) reread(projects []core.Project, usable config.Inherited
 		}
 		ps.formAt = row - len(projectFields)
 	}
+	return true
 }
 
 // rowID names what a row is about, whatever place the row has.

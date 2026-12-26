@@ -1254,7 +1254,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setFiles(msg.shared, msg.agents, msg.projects)
 			m.config.refused = msg.refused
 			m.config.readProblems()
-			m.proj.reread(m.projects, m.usable)
+			if m.under() == m.proj && !m.proj.reread(m.projects, m.usable) {
+				m.setUnder(nil)
+				m.layout()
+				m.err = fmt.Errorf("%s: its project file is gone", m.proj.name)
+			}
 			m.reloadViews()
 			statuses = msg.statuses
 		case msg.assisted:
