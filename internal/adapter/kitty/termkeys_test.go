@@ -136,12 +136,14 @@ func TestBindingsReadBackAsWritten(t *testing.T) {
 	dir := kittyDir(t)
 	want := append(slices.Clone(bindings), revier.TermBinding{Chord: "ctrl+shift+pgdown", Args: []string{"agent", "new", "x"}},
 		revier.TermBinding{Chord: "ctrl+alt+esc", Args: []string{"agent", "new", "y"}},
-		revier.TermBinding{Chord: "ctrl+shift+[", Args: []string{"agent", "new", "z"}})
+		revier.TermBinding{Chord: "ctrl+shift+[", Args: []string{"agent", "new", "z"}},
+		revier.TermBinding{Chord: "ctrl+print", Args: []string{"agent", "new", "p"}},
+		revier.TermBinding{Chord: "xf86audioplay", Args: []string{"agent", "new", "m"}})
 	if err := (kitty.TermKeyWriter{}).Write(context.Background(), want); err != nil {
 		t.Fatal(err)
 	}
 	text := read(t, filepath.Join(dir, "revier.conf"))
-	for _, k := range []string{"map ctrl+shift+page_down ", "map ctrl+alt+escape ", "map ctrl+shift+left_bracket "} {
+	for _, k := range []string{"map ctrl+shift+page_down ", "map ctrl+alt+escape ", "map ctrl+shift+left_bracket ", "map ctrl+print_screen ", "map media_play "} {
 		if !strings.Contains(text, k) {
 			t.Errorf("revier.conf has no %q:\n%s", k, text)
 		}

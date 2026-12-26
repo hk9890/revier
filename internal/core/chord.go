@@ -61,6 +61,12 @@ var keyAlias = map[string]string{
 	"printscreen": "print", // bubbletea's name
 	"return":      "enter", "escape": "esc",
 	"page_up": "pgup", "pageup": "pgup", "page_down": "pgdown", "pagedown": "pgdown",
+	// kitty's names, which a terminal key can use.
+	"print_screen": "print",
+	"media_play":   "xf86audioplay", "media_pause": "xf86audiopause", "media_stop": "xf86audiostop",
+	"media_track_next": "xf86audionext", "media_track_previous": "xf86audioprev",
+	"media_rewind": "xf86audiorewind", "media_fast_forward": "xf86audioforward", "media_record": "xf86audiorecord",
+	"lower_volume": "xf86audiolowervolume", "raise_volume": "xf86audioraisevolume", "mute_volume": "xf86audiomute",
 }
 
 // punctKeysym names the punctuation keys. A key is a character in a project
@@ -190,12 +196,16 @@ var keysyms = sync.OnceValue(func() map[string]bool {
 	return out
 })
 
+// The key codes a desktop on Linux gives its keys: the kernel's, 0 to 0x2ff,
+// each 8 more.
+const minKeycode, maxKeycode = 0x8, 0x307
+
 // numbered reports whether k is a key by its number, as GNOME reads one: u and
-// the code point of a character, or 0x and a key code.
+// the code point of a character, or 0x and a key code of two digits or more.
 func numbered(k string) bool {
 	if code, ok := strings.CutPrefix(k, "0x"); ok {
 		n, err := strconv.ParseUint(code, 16, 32)
-		return err == nil && n > 0
+		return err == nil && len(code) >= 2 && n >= minKeycode && n <= maxKeycode
 	}
 	point, ok := strings.CutPrefix(k, "u")
 	n, err := strconv.ParseUint(point, 16, 32)
@@ -203,10 +213,8 @@ func numbered(k string) bool {
 }
 
 // named reports whether GNOME has a name for the key k, as canonicalKey
-// lowercased it. GNOME reads a media key without its XF86 too.
-func named(k string) bool {
-	return gnomeKey[k] != "" || keysyms()[k] || keysyms()["xf86"+k] || numbered(k)
-}
+// lowercased it.
+func named(k string) bool { return gnomeKey[k] != "" || keysyms()[k] || numbered(k) }
 
 // canonicalKey is the one spelling of a key. A key GNOME has no name for is
 // refused here, so a project file that asks for one fails at load rather than
@@ -225,10 +233,14 @@ func canonicalKey(key string) (string, error) {
 	if c, ok := keyAlias[k]; ok {
 		return c, nil
 	}
-	if !named(k) {
-		return "", fmt.Errorf("%q is no GNOME key name", key)
+	if named(k) {
+		return k, nil
 	}
-	return k, nil
+	// GNOME reads a media key without its XF86 too, and with a line after it.
+	if media := "xf86" + strings.TrimPrefix(k, "xf86_"); named(media) {
+		return media, nil
+	}
+	return "", fmt.Errorf("%q is no GNOME key name", key)
 }
 
 // splitAngle reads the <Modifier> prefixes off a GNOME accelerator.

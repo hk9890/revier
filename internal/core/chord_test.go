@@ -46,7 +46,10 @@ func TestParseChordAcceptsEverySpelling(t *testing.T) {
 		{"ctrl-shift-f10", "ctrl+shift+f10"},
 		{"kp_enter", "kp_enter"},
 		{"xf86audioplay", "xf86audioplay"},
-		{"<Super>AudioPlay", "super+audioplay"},
+		{"<Super>AudioPlay", "super+xf86audioplay"},
+		{"XF86_AudioPlay", "xf86audioplay"},
+		{"media_play", "xf86audioplay"},
+		{"ctrl+print_screen", "ctrl+print"},
 		{"alt-pgdown", "alt+pgdown"},
 		{"alt-adiaeresis", "alt+adiaeresis"},
 		{"alt-u20ac", "alt+u20ac"},
@@ -71,7 +74,7 @@ func TestParseChordRejectsWhatItCannotRead(t *testing.T) {
 	for _, in := range []string{
 		"", "   ", "<Hyper", "u<Alt>", "<Nonsense>u", "ctrl-", "ctrl+", "<Alt>",
 		"alt-ä", "<Alt>a+b", "<Alt>page-up", "ctrl-shift-nope", "alt-spcae", "alt-pagedwn",
-		"alt-u110000", "alt-u0000", "alt-ud800", "alt-0x", "alt-0xzz", "alt-0x0",
+		"alt-u110000", "alt-u0000", "alt-ud800", "alt-0x", "alt-0xzz", "alt-0x0", "alt-0x9", "alt-0xffffffff", "xf86_nope",
 	} {
 		if got, err := core.ParseChord(in); err == nil {
 			t.Errorf("ParseChord(%q) = %q, want an error", in, got)
