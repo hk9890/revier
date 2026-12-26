@@ -51,16 +51,20 @@ const (
 var logPathFields = map[string]bool{"path": true, "git_url": true, "file": true, "dir": true}
 
 // logItem is one row of the screen. err is the row's error: its first line,
-// without the file it names first where the line's file field is that file,
-// since the project column names the project the file is, and with the home
-// directory written ~, as the reading view writes it.
+// with a mark where more lines follow, without the file it names first where
+// the line's file field is that file, since the project column names the project
+// the file is, and with the home directory written ~, as the reading view
+// writes it.
 type logItem struct {
 	line logging.Line
 	err  string
 }
 
 func newLogItem(l logging.Line) logItem {
-	err := firstLine(l.Err)
+	err, rest, _ := strings.Cut(plainText(l.Err), "\n")
+	if strings.TrimSpace(rest) != "" {
+		err += " …"
+	}
 	for _, f := range l.Fields() {
 		if f.Key == "file" {
 			err = strings.TrimPrefix(err, plainText(f.Value)+": ")

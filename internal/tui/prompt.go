@@ -267,7 +267,8 @@ func (m Model) edit(msg keyPress) (Model, tea.Cmd) {
 }
 
 // fieldView is a section's query field. The field the cursor is in shows its
-// cursor; the others are dim, so there is one place that looks typed into.
+// cursor; the others are dim, so there is one place that looks typed into, and
+// lit under the pointer, as a click moves the cursor there.
 // A dim field is cut to the width the field has when it is typed into: a
 // longer line wraps in the wide pane and moves every row under it off the
 // line a click finds it on.
@@ -283,5 +284,9 @@ func (m Model) fieldView(in textinput.Model, f focus) string {
 	if in.Width() > 0 {
 		line = ellipsis(line, lipgloss.Width(promptMark)+in.Width()+1)
 	}
-	return m.theme.NameDim.Render(line)
+	style := m.theme.NameDim
+	if m.over.is(hoverField, int(f)) {
+		style = m.theme.OnHover(style)
+	}
+	return style.Render(line)
 }

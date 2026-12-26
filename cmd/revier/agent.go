@@ -114,10 +114,11 @@ match at once, that is the first in the order you gave. An agent that ends or
 whose tab closes during the wait ends it as "<address> gone", with exit
 status 0. One whose program had ended before gives the same, at once, when you
 give its whole address, <project>:<target>:<panel>. An address that names no
-listed panel is an error for all. A timeout names every agent with its status.
-While hc does not answer, as when an update restarts it, a wait that runs
-already goes on until its timeout, and without --timeout it fails after 10
-seconds of that. A wait that starts while hc is away fails.
+listed panel is an error for all. A timeout names every agent with its status,
+or says that hc does not answer, once hc was silent for 2 seconds. While hc
+does not answer, as when an update restarts it, a wait that runs already goes
+on until its timeout, and without --timeout it fails after 10 seconds of that.
+A wait that starts while hc is away fails.
 
 prompt types one line and submits it, and returns once an agent at rest has
 started on it, so
