@@ -309,6 +309,11 @@ func agentPrompt(out io.Writer, args []string, open func(context.Context, io.Wri
 // reads this. The screen is not the default, because it hands the
 // caller a harness's chrome to parse.
 func cmdAgentRead(out io.Writer, args []string) error {
+	return agentRead(out, args, newApp)
+}
+
+// agentRead is cmdAgentRead on the app that open makes, as agentPrompt.
+func agentRead(out io.Writer, args []string, open func(context.Context, io.Writer) (*app, error)) error {
 	fs := flag.NewFlagSet("agent read", flag.ContinueOnError)
 	screen := fs.Bool("screen", false, "what the agent's panel shows")
 	lines := fs.Int("lines", 0, "with --screen, the last lines of it")
@@ -324,12 +329,13 @@ func cmdAgentRead(out io.Writer, args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
 	defer cancel()
-	a, err := newApp(ctx, out)
+	a, err := open(ctx, out)
 	if err != nil {
 		return err
 	}
 	ag, err := a.agent(ctx, pos[0])
-	if err != nil {
+	// The screen of an agent that failed says why, while its panel shows it.
+	if err != nil && (!*screen || !ag.Panel.Ended) {
 		return err
 	}
 	if !*screen {

@@ -150,7 +150,9 @@ func Worst(agents []revier.AgentView) (revier.AgentState, bool) {
 // <target>:<panel>, for that panel of the target, unless a tab of another
 // target holds it, whose address it is then. Where
 // several agents run in what addr names, the only one that is no named
-// agent's is the default agent, and the one meant.
+// agent's is the default agent, and the one meant. A panel whose program ended
+// is ErrAgentGone, and the Agent that comes with it holds that panel alone, for
+// a caller that reads what the program left.
 func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error) {
 	a, err := parseAddress(p, addr)
 	if err != nil {
@@ -186,7 +188,7 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 			probe, ok := c.agentProbe(panel)
 			if !ok {
 				if a.byPanel && panel.Ended {
-					return Agent{}, fmt.Errorf("%s: %w: %s", a.where, ErrAgentGone, leftBehind(panel))
+					return Agent{Ref: h.inst.Ref, Panel: panel}, fmt.Errorf("%s: %w: %s", a.where, ErrAgentGone, leftBehind(panel))
 				}
 				if a.byPanel {
 					return Agent{}, fmt.Errorf("%s is %w: %s", a.where, ErrNotAgent, notAgentReason(panel))
