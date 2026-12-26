@@ -38,6 +38,10 @@ type FilterError struct {
 
 func (e *FilterError) Error() string { return fmt.Sprintf("filter: at %d: %s", e.Column, e.Msg) }
 
+// FilterProblem is an error of ParseFilter as a message that names the filter
+// itself says it: where the expression stops, and why.
+func FilterProblem(err error) string { return strings.TrimPrefix(err.Error(), "filter: ") }
+
 // ParseFilter reads an expression. Only blanks is the empty Filter.
 func ParseFilter(given string) (Filter, error) {
 	text := strings.TrimSpace(given)
@@ -67,7 +71,7 @@ func parseFilter(text string) (filterNode, error) {
 		return nil, err
 	}
 	if t := p.peek(); t.kind != tokEnd {
-		return nil, &FilterError{Pos: t.pos, Msg: "expected and, or or the end, found " + t.show()}
+		return nil, &FilterError{Pos: t.pos, Msg: `expected "and", "or" or the end, found ` + t.show()}
 	}
 	return root, nil
 }
@@ -200,8 +204,6 @@ func (t filterToken) show() string {
 	switch t.kind {
 	case tokEnd:
 		return "the end"
-	case tokWord:
-		return fmt.Sprintf("%q", t.text)
 	case tokOpen:
 		return `"("`
 	case tokClose:
@@ -211,7 +213,7 @@ func (t filterToken) show() string {
 	case tokNotEqual:
 		return `"!="`
 	}
-	return t.text
+	return fmt.Sprintf("%q", t.text)
 }
 
 // filterKeyword is the operator a bare word is, or "" for none.
@@ -381,5 +383,5 @@ func (p *filterParser) primary() (filterNode, error) {
 		}
 		return filterEqual{key: t.text, value: v.text, negated: op.kind == tokNotEqual}, nil
 	}
-	return nil, &FilterError{Pos: t.pos, Msg: "expected a tag key, not, or \"(\", found " + t.show()}
+	return nil, &FilterError{Pos: t.pos, Msg: `expected a tag key, "not" or "(", found ` + t.show()}
 }

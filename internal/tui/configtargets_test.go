@@ -708,3 +708,94 @@ func TestTheConfigCursorHasARowOnceTheTargetsAreGone(t *testing.T) {
 		t.Errorf("cursor on %q, want the last row left", row)
 	}
 }
+
+// brokenTwins are two shared targets with one name and a key of the wrong
+// type each, which leaves nothing to tell them apart by.
+const brokenTwins = "[[target]]\nname = \"web\"\nkey = 3\n\n[[target]]\nname = \"web\"\nkey = 4\n"
+
+// Of two targets that read the same, y deletes the one the question was asked
+// on.
+func TestTheDeleteQuestionDeletesTheTwinUnderTheCursor(t *testing.T) {
+	for i, kept := range []string{"key = 4", "key = 3"} {
+		m, root := targetsSurfaceOver(t, brokenTwins)
+		m, _ = press(onTargetRow(m, i), "alt+d")
+		m, _ = press(m, "y")
+		if got := fileText(t, config.File(root)); strings.Count(got, "[[target]]") != 1 || !strings.Contains(got, kept) {
+			t.Errorf("config.toml =\n%s\nafter a delete on target %d, want the one with %s left\nfooter: %s", got, i, kept, footer(m))
+		}
+	}
+}
+
+// Once one of two targets that read the same is gone, the question deletes
+// neither: the one left is another, or nothing says which of them it is.
+func TestTheDeleteQuestionRefusesATwinLeftAlone(t *testing.T) {
+	const left = "[[target]]\nname = \"web\"\nkey = 3\n"
+	for _, twins := range []string{brokenTwins, left + left} {
+		m, root := targetsSurfaceOver(t, twins)
+		m, _ = press(onTargetRow(m, 1), "alt+d")
+		m = rewritten(t, m, root, left)
+		m, _ = press(m, "y")
+		if got := fileText(t, config.File(root)); got != left {
+			t.Errorf("config.toml =\n%s\nwant it untouched", got)
+		}
+		if f := footer(m); !strings.Contains(f, `target "web" is no longer in config.toml`) {
+			t.Errorf("footer = %q, want it to say that the target is not as it was", f)
+		}
+	}
+}
+
+// Two targets that read the same and change places while the question waits:
+// the one asked about is deleted.
+func TestTheDeleteQuestionFollowsATwinThatMoves(t *testing.T) {
+	m, root := targetsSurfaceOver(t, brokenTwins)
+	m, _ = press(onTargetRow(m, 1), "alt+d")
+	m = rewritten(t, m, root, strings.NewReplacer("3", "4", "4", "3").Replace(brokenTwins))
+	m, _ = press(m, "y")
+	if got := fileText(t, config.File(root)); strings.Contains(got, "key = 4") || !strings.Contains(got, "key = 3") {
+		t.Errorf("config.toml =\n%s\nwant the target with key = 4 gone\nfooter: %s", got, footer(m))
+	}
+}
+
+// The form saves to the one of two targets that read the same it was opened on,
+// and stands under it.
+func TestTheTargetFormSavesToTheTwinItWasOpenedOn(t *testing.T) {
+	keyless := strings.Replace(editorTarget, "key = \"ctrl-shift-o\"\n", "", 1)
+	m, root := targetsSurfaceOver(t, keyless+keyless)
+	m, _ = press(resize(onTargetRow(m, 1), 120, 60), "enter")
+	if rows := targetSection(m); !strings.Contains(rows[1], "invalid") {
+		t.Errorf("the form does not stand under the second target:\n%s", screen(m))
+	}
+	m, _ = press(typeInto(clearField(m), "code"), "enter")
+	want := keyless + strings.Replace(keyless, `"editor"`, `"code"`, 1)
+	if got := fileText(t, config.File(root)); got != want {
+		t.Errorf("config.toml =\n%s\nwant\n%s\nfooter: %s", got, want, footer(m))
+	}
+}
+
+// The notes of the Targets section start in one column, that of the add row
+// too, on both screens; a long name leaves the notes of the short ones in view.
+func TestTheNotesOfTheTargetsStandInOneColumn(t *testing.T) {
+	const web = "\n[[target]]\nname = \"web\"\n  [target.command]\n  run = [\"true\"]\n"
+	long := strings.Replace(web, "web", strings.Repeat("w", 50), 1)
+	for _, tc := range []struct{ shared, web string }{{sharedTargets, web}, {sharedTargets, long}, {editorTarget, web}} {
+		onConfig, _ := targetsSurfaceOver(t, tc.shared+tc.web)
+		onConfig, _ = press(onConfig, "alt+c")
+		onProject, _, _ := projectSurfaceOver(t, tc.shared, "path = \"/tmp/demo\"\n"+tc.web, hosttest.NewRuntime("rt"))
+		onProject, _ = press(onProject, "alt+e")
+		for _, screenOf := range []struct {
+			m           tui.Model
+			target, add string
+		}{{onConfig, "window: ", "every project has it"}, {onProject, "config.toml · window: ", "this project only"}} {
+			for _, width := range []int{60, 80, 140} {
+				m := resize(screenOf.m, width, 60)
+				target, add := -1, -1
+				for _, line := range targetSection(m) {
+					target, add = max(target, column(line, screenOf.target)), max(add, column(line, screenOf.add))
+				}
+				if target < 0 || target != add {
+					t.Errorf("at %d the note of editor starts at %d and that of the add row at %d:\n%s", width, target, add, screen(m))
+				}
+			}
+		}
+	}
+}

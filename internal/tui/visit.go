@@ -69,9 +69,10 @@ func (m Model) WithMachines(name string, others bool, reach Reach, version Versi
 
 // WithDesktop makes the surface that of a machine called name on another
 // one's desktop. Its key for the machines ends it, with leave called: the list
-// is the desktop's.
+// is the desktop's. No window host is used there, whatever [hosts] names.
 func (m Model) WithDesktop(name string, leave func()) Model {
 	m.machine, m.leaves = name, leave
+	m.config.windowSet = false
 	return m
 }
 
