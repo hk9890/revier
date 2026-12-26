@@ -105,7 +105,7 @@ func TestEachMachineShowsWhatItAnswered(t *testing.T) {
 	text := "[[machine]]\nhost = \"buildbox\"\n\n[[machine]]\nhost = \"farbox\"\n\n[[machine]]\nhost = \"deadbox\"\n"
 	m, _ := machinesWorld(t, text, "", map[string]versionAnswer{
 		"buildbox": {version: "0.21.0"},
-		"farbox":   {err: fmt.Errorf("farbox: no revier on the PATH ssh gives: %w", revier.ErrNoRevier)},
+		"farbox":   {err: fmt.Errorf("farbox: no revier on the PATH of the login shell there: %w", revier.ErrNoRevier)},
 		"deadbox":  {err: errors.New("deadbox: no answer on port 22")},
 	})
 

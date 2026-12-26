@@ -68,7 +68,7 @@ func classify(ctx context.Context, host string, args []string, stderr string, er
 		return reason(host, say)
 	}
 	if isNotFound(low, err) {
-		return noRevier{reason(host, "no revier on the PATH ssh gives - put mise or asdf shims in ~/.zshenv")}
+		return noRevier{reason(host, "no revier on the PATH of the login shell there - install it, or set PATH in that shell's profile")}
 	}
 	if errors.Is(err, exec.ErrNotFound) {
 		return reason(host, "no ssh on this machine")
@@ -103,7 +103,7 @@ func status(err error) int {
 // isNotFound reports whether the remote shell could not find revier. It is
 // not the same as revier not being installed, and the message does not say
 // it is: a shim under a version manager is on the PATH of an interactive
-// shell and not on the one an ssh command gets, so the machine that answers
+// shell and not on the one of a login shell, so the machine that answers
 // "command not found" is as often as not a machine with revier on it.
 //
 // The words count only where they name revier. A revier that ran, and failed

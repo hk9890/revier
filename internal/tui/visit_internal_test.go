@@ -428,9 +428,9 @@ func TestAMachineWithNoRevierStaysOneAfterEnter(t *testing.T) {
 	v := newVisitor(t)
 	v.press(keyAltR)
 	v.press(keyEnter)
-	v.send(backMsg{host: "buildbox", err: exitStatus(NoRevierThere), said: "revier: buildbox: no revier on the PATH ssh gives\n"})
+	v.send(backMsg{host: "buildbox", err: exitStatus(NoRevierThere), said: "revier: buildbox: no revier on the PATH of the login shell there\n"})
 	it, _ := v.m.machines.other()
-	if state, _ := it.check.state(theme.Default()); state != "no revier" || it.check.err.Error() != "buildbox: no revier on the PATH ssh gives" {
+	if state, _ := it.check.state(theme.Default()); state != "no revier" || it.check.err.Error() != "buildbox: no revier on the PATH of the login shell there" {
 		t.Errorf("row says %q, %v; want no revier, with the reason", state, it.check.err)
 	}
 }

@@ -55,8 +55,12 @@ func TestClassifySeesTheShellCannotFindRevier(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := ssh.Classify("box", nil, tc.stderr, tc.err)
-			if got := err.Error(); !strings.Contains(got, "PATH ssh gives") {
-				t.Errorf("classify = %q, want the PATH named", got)
+			got := err.Error()
+			if !strings.Contains(got, "PATH of the login shell") || !strings.Contains(got, "install it") {
+				t.Errorf("classify = %q, want the login shell's PATH named, and the install", got)
+			}
+			if strings.Contains(got, "zshenv") || strings.Contains(got, "mise") {
+				t.Errorf("classify = %q, want no advice for one shell alone", got)
 			}
 			if !errors.Is(err, revier.ErrNoRevier) {
 				t.Errorf("classify = %v, want it to be revier.ErrNoRevier", err)
@@ -77,7 +81,7 @@ func TestClassifyDoesNotReadAnotherMissingCommandAsRevier(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := ssh.Classify("box", []string{"revier", "list"}, tc.stderr, tc.err).Error()
-			if strings.Contains(got, "PATH ssh gives") || !strings.Contains(got, "mise") {
+			if strings.Contains(got, "login shell") || !strings.Contains(got, "mise") {
 				t.Errorf("classify = %q, want the remote's own words passed through", got)
 			}
 		})
