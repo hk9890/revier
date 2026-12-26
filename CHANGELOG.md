@@ -16,9 +16,8 @@ now. While hc restarts, your open projects no longer show as closed.
   again.** Until then it runs the old release.
 - **Action required: run `revier doctor` once.** revier now refuses a key that is
   no key name, such as `ctrl-shift-nope`. Before, it took any word, and the
-  desktop did nothing with it. Doctor names the target and the key, and says how
-  to correct it. It names a target of `config.toml` under each project that has
-  it. Until then only that target stops. When it is the home target, the workspace
+  desktop did nothing with it. Doctor names the file, the target and the key, and
+  says how to correct it. Until then only that target stops. When it is the home target, the workspace
   does not open. `revier setup install` and `revier setup status` refuse a
   misspelled `trigger_key`. `revier setup uninstall` still removes a shortcut that
   an older revier installed for such a key.
