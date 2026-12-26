@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -299,16 +300,42 @@ func remoteName(th theme.Theme, machine string) string {
 	return th.Remote.Render(th.Glyphs.Remote + " " + machine)
 }
 
-// machineLead names the machine on the bar, once there is another one to take
-// it for.
+// thisMachine is what a text calls the machine it stands on.
+const thisMachine = "this machine"
+
+// here is what the texts of the surface call the machine it runs on: by its
+// name on another one's desktop, where the list of machines calls that desktop
+// this machine.
+func (m Model) here() string {
+	if m.leaves != nil {
+		return m.machine
+	}
+	return thisMachine
+}
+
+// machineLead names the machine at the start of the top line, once there is
+// another one to take it for: on the lists, and on another one's desktop on
+// every screen. A name takes a third of the line at most, so that the buttons
+// after it have room.
 func (m Model) machineLead() string {
+	w, _ := m.inner()
+	name := ellipsis(m.machine, max(w/3, minLeadName))
 	switch {
-	case m.machine == "" || m.screen != nil:
+	case m.machine == "":
 		return ""
 	case m.leaves != nil:
-		return " " + remoteName(*m.theme, m.machine) + "  "
-	case !m.others:
+		return " " + remoteName(*m.theme, name) + "  "
+	case !m.others || m.screen != nil:
 		return ""
 	}
-	return " " + m.theme.NameDim.Render(m.machine) + "  "
+	return " " + m.theme.NameDim.Render(name) + "  "
+}
+
+// minLeadName is the columns a machine's name keeps on a narrow terminal.
+const minLeadName = 12
+
+// titled is the title of the screen in view after the machine's name, where it
+// has one there.
+func (m Model) titled() string {
+	return cmp.Or(m.machineLead(), " ") + m.theme.Header.Render(m.header().title)
 }

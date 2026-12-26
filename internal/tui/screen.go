@@ -161,6 +161,7 @@ func (m *Model) becomes(next tea.Model, cmd tea.Cmd) tea.Cmd {
 // surface is what a screen reads of the surface it stands over.
 type surface struct {
 	theme      theme.Theme
+	here       string      // Model.here
 	spun       theme.Theme // theme with the working glyph at the spinner's frame
 	keys       keyMap
 	core       *core.Core
@@ -201,7 +202,7 @@ type surface struct {
 func (m Model) surface() surface {
 	_, room := m.inner()
 	return surface{
-		theme: *m.theme, spun: m.spun(), keys: m.keys, core: m.core, stateRoot: m.stateRoot, configRoot: m.configRoot,
+		theme: *m.theme, here: m.here(), spun: m.spun(), keys: m.keys, core: m.core, stateRoot: m.stateRoot, configRoot: m.configRoot,
 		views: m.views, report: m.report, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable,
 		shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands,
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),

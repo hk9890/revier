@@ -83,13 +83,13 @@ func screenBar(buttons []paneButton) []barAction {
 	return out
 }
 
-// barLead is what stands on the bar before the buttons: the name of the
-// screen, where a screen has buttons of its own, then the modifier every key
+// barLead is what stands on the bar before the buttons: the machine's name and
+// that of the screen, where a screen has buttons of its own, then the modifier every key
 // shares (barModifier).
 func (m Model) barLead() string {
 	lead := m.machineLead()
-	if h := m.header(); len(h.buttons) > 0 {
-		lead = " " + m.theme.Header.Render(h.title) + "  "
+	if len(m.header().buttons) > 0 {
+		lead = m.titled() + "  "
 	}
 	if modifier := m.barModifier(); modifier != "" {
 		if lead == "" {

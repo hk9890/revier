@@ -293,7 +293,7 @@ func (sc *logsScreen) body(sf surface) bodyText {
 	if sc.reading {
 		return bodyText{text: sc.full(sf), offset: sf.offset}
 	}
-	return bodyText{text: sayIn(sf.theme.NameDim, fmt.Sprintf("Nothing went wrong on this machine in the last %d days.", logging.Keep), sf.list)}
+	return bodyText{text: sayIn(sf.theme.NameDim, fmt.Sprintf("Nothing went wrong on %s in the last %d days.", sf.here, logging.Keep), sf.list)}
 }
 
 // mouse is the wheel over a line read in full, which scrolls it.
@@ -356,7 +356,7 @@ func (sc *logsScreen) help(sf surface) []key.Binding {
 // subtitle is the line over the rule: what the rows are, and where they are
 // read from.
 func (sc *logsScreen) subtitle(sf surface) string {
-	return pathNote(sf.theme, "warnings and errors of this machine, newest first, from ", config.ContractHome(logging.Dir(sf.stateRoot)), "", sf.list-1)
+	return pathNote(sf.theme, "warnings and errors of "+sf.here+", newest first, from ", config.ContractHome(logging.Dir(sf.stateRoot)), "", sf.list-1)
 }
 
 // count is the rule's: the lines listed, and the lines of the log that could

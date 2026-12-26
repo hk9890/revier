@@ -182,11 +182,10 @@ func (m Model) bodyView() string {
 // line of its own, because none of the bar's buttons acts while one is up.
 func (m Model) top() string {
 	if m.screen != nil {
-		h := m.header()
-		if len(h.buttons) > 0 {
+		if len(m.header().buttons) > 0 {
 			return m.bar()
 		}
-		return " " + m.theme.Header.Render(h.title)
+		return m.titled()
 	}
 	return m.bar()
 }

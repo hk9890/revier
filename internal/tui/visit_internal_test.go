@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -220,6 +221,72 @@ func TestAltROnAnotherDesktopLeaves(t *testing.T) {
 	}
 	if _, quits := cmd().(tea.QuitMsg); !quits {
 		t.Error("alt+r did not end the surface")
+	}
+}
+
+// On another desktop every screen says which machine it is of, in front of its
+// title, and no text on it calls that machine this one. This machine's own
+// screens name none.
+func TestEveryScreenOfAnotherMachineNamesIt(t *testing.T) {
+	alt := func(k rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: k, Mod: tea.ModAlt} }
+	for name, keys := range map[string][]tea.KeyPressMsg{
+		"new": {alt('n')}, "sessions": {alt('s')}, "shutdown": {alt('s'), alt('q')}, "pause": {alt('s'), alt('p')},
+		"config": {alt('c')}, "filter": {alt('f')}, "help": {alt('h')}, "logs": {alt('l')},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, away := range []bool{true, false} {
+				v := newVisitor(t)
+				if away {
+					v.m = v.m.WithDesktop("box", func() {})
+				}
+				v.send(tea.WindowSizeMsg{Width: 80, Height: 200})
+				for _, k := range keys {
+					v.press(k)
+				}
+				if v.m.screen == nil {
+					t.Fatal("no screen opened")
+				}
+				text := ansi.Strip(v.m.View().Content)
+				first, _, _ := strings.Cut(text, "\n")
+				if named := strings.Contains(first, "box"); named != away || strings.Contains(first, "here") {
+					t.Errorf("away %v: first line = %q", away, first)
+				}
+				if away && strings.Contains(strings.Join(strings.Fields(text), " "), "this machine") {
+					t.Errorf("the screen calls box this machine:\n%s", text)
+				}
+			}
+		})
+	}
+}
+
+// The name in front of a screen's own buttons moves them, and a click still
+// finds each: at 80 columns every one of them is on the line.
+func TestTheSessionsButtonsStandAfterTheMachinesName(t *testing.T) {
+	v := newVisitor(t)
+	v.m = v.m.WithDesktop("workstation", func() {})
+	v.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	v.press(tea.KeyPressMsg{Code: 's', Mod: tea.ModAlt})
+	line := []rune(ansi.Strip(v.m.topLine(80)))
+	cells := v.m.barCells()
+	if len(cells) != len(v.m.header().buttons) {
+		t.Fatalf("%d buttons on %q, want all", len(cells), string(line))
+	}
+	for i, c := range cells {
+		if got := string(line[c.x0:c.x1]); !strings.Contains(got, c.action.label) || v.m.barAt(c.x0+1, 0) != i {
+			t.Errorf("button %d is %q at its columns, want %q", i, got, c.action.label)
+		}
+	}
+}
+
+// A long name leaves the bar its buttons.
+func TestALongMachineNameLeavesTheBarItsButtons(t *testing.T) {
+	v := newVisitor(t)
+	v.m = v.m.WithDesktop("workstation-in-the-office-of-the-platform-team.internal.example.com", func() {})
+	for _, w := range []int{50, 60, 80} {
+		v.send(tea.WindowSizeMsg{Width: w, Height: 14})
+		if line := ansi.Strip(v.m.topLine(w)); !strings.Contains(line, "workstation") || !strings.Contains(line, "…") || !strings.Contains(line, burgerLabel) {
+			t.Errorf("at %d columns the top line = %q, want the start of the name and the burger", w, line)
+		}
 	}
 }
 

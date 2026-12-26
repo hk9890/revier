@@ -68,7 +68,7 @@ type machineCheck struct {
 func (c machineCheck) state(th theme.Theme) (string, lipgloss.Style) {
 	switch {
 	case c.self:
-		return "this machine", th.NameDim
+		return thisMachine, th.NameDim
 	case !c.answered:
 		return "checking…", th.NameDim
 	case errors.Is(c.err, revier.ErrNoRevier):
@@ -554,7 +554,7 @@ func (s *machinesScreen) detail(sf surface) string {
 		return out + th.Meta.Render(ellipsis("Enter: back to its projects", w)) + "\n"
 	}
 	if it.check.differs() {
-		out += line("", "differs from this machine ("+build.Version+")", th.Warning)
+		out += line("", "differs from "+thisMachine+" ("+build.Version+")", th.Warning)
 	}
 	if it.check.err != nil {
 		out += line("Reason", it.check.err.Error(), th.Meta)
