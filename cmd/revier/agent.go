@@ -23,7 +23,7 @@ import (
 const agentUsage = `revier agent - drive one agent from a script
 
 usage:
-  revier agent wait <agent> --until <status> [--timeout <seconds>] [--json]
+  revier agent wait <agent>.. --until <status> [--timeout <seconds>] [--json]
   revier agent prompt <agent> [--] <text>
   revier agent read <agent> [--screen [--lines <n>]]
   revier agent send-keys <agent> [--] <key>..
@@ -41,7 +41,7 @@ usage:
   --timeout  give up after this many seconds and exit 2; 0 waits for good
   --json     with wait, print {"status": ..., "session": ...}: the session
              is the id of the conversation the agent holds, empty when its
-             harness does not name it
+             harness does not name it; with several agents, "address" too
   --screen   print what the agent's panel shows, not what the agent said
   --lines    with --screen, the last <n> lines of it
   <name>     one of the project's named agents, the [[agent]] tables of its
@@ -96,6 +96,11 @@ that agent new --no-focus started. On a panel that is not an agent's, such as
 the one agent new --no-focus prints before its harness has started, wait
 waits for the harness to start, within --timeout. It fails at once when the
 panel's program ended.
+With several agents, wait ends on the first that reaches the status and
+prints its address, as you gave it, in front of the status. Where several
+match at once, that is the first in the order you gave. An agent that ends or
+whose tab closes during the wait ends it as "<address> gone", with exit
+status 0. A timeout names every agent with its status.
 
 prompt types one line and submits it, and returns once an agent at rest has
 started on it, so
@@ -198,8 +203,8 @@ func agentWait(out io.Writer, args []string, open func(context.Context, io.Write
 	if err != nil {
 		return err
 	}
-	if len(pos) != 1 || *until == "" {
-		return errors.New("usage: revier agent wait <agent> --until <status> [--timeout <seconds>] [--json]")
+	if len(pos) == 0 || *until == "" {
+		return errors.New("usage: revier agent wait <agent>.. --until <status> [--timeout <seconds>] [--json]")
 	}
 	statuses, err := core.Until(*until)
 	if err != nil {
@@ -216,6 +221,28 @@ func agentWait(out io.Writer, args []string, open func(context.Context, io.Write
 		ctx, cancel = context.WithTimeout(context.Background(), time.Duration(*timeout*float64(time.Second)))
 	}
 	defer cancel()
+	if len(pos) > 1 {
+		agents, i, err := waitForAny(ctx, out, open, pos, statuses)
+		if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			last := make([]string, len(pos))
+			for j, address := range pos {
+				last[j] = address + " " + agents[j].State.Status.String()
+			}
+			return fmt.Errorf("%w after %gs waiting for one of these to be %s: %s", errWaitTimeout, *timeout, *until, strings.Join(last, ", "))
+		}
+		if err != nil {
+			return err
+		}
+		first := waitedAny{Address: pos[i], Status: agents[i].State.Status.String(), Session: agents[i].State.Session}
+		if agents[i].Gone {
+			first.Status = "gone"
+		}
+		if *asJSON {
+			return printJSON(out, first)
+		}
+		_, _ = fmt.Fprintln(out, first.Address, first.Status)
+		return nil
+	}
 	state, err := waitFor(ctx, out, open, pos[0], statuses)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		if errors.Is(err, core.ErrNotAgent) {
@@ -238,6 +265,36 @@ func agentWait(out io.Writer, args []string, open func(context.Context, io.Write
 type waited struct {
 	Status  revier.Status    `json:"status"`
 	Session revier.SessionID `json:"session"`
+}
+
+// waitedAny is what `revier agent wait --json` prints for several agents.
+type waitedAny struct {
+	Address string           `json:"address"`
+	Status  string           `json:"status"` // a status, or gone (core.Agent.Gone)
+	Session revier.SessionID `json:"session"`
+}
+
+// waitForAny finds the agents the addresses name, waits for the first of them
+// to reach one of the statuses, and returns its place (core.WaitAny). The
+// agents carry the last state read, zero where none was found.
+func waitForAny(ctx context.Context, out io.Writer, open func(context.Context, io.Writer) (*app, error), addresses []string, until []revier.Status) ([]core.Agent, int, error) {
+	unread := make([]core.Agent, len(addresses))
+	a, err := open(ctx, out)
+	if err != nil {
+		return unread, 0, err
+	}
+	named := make([]core.Addressed, len(addresses))
+	for i, address := range addresses {
+		if named[i].Project, named[i].Addr, err = a.addressed(address); err != nil {
+			return unread, 0, err
+		}
+	}
+	agents, err := a.core.Agents(ctx, named)
+	if err != nil {
+		return unread, 0, err
+	}
+	i, err := a.core.WaitAny(ctx, agents, until)
+	return agents, i, err
 }
 
 // waitFor finds the agent an address names and waits for one of the statuses.

@@ -287,6 +287,95 @@ func TestAgentWaitJSONPrintsTheConversation(t *testing.T) {
 	}
 }
 
+// severalAgents is the demo workspace with an agent in panels 1 and 2, each
+// with a conversation, and a shell in 3, and an open for agentWait.
+func severalAgents(t *testing.T, first, second string) (*hosttest.FakeRuntime, func(context.Context, io.Writer) (*app, error)) {
+	t.Helper()
+	rt := hosttest.NewRuntime("hc")
+	rt.Add("home", "",
+		revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "agent " + first, Command: []string{"agent"}, Vars: map[string]string{"session": "s1"}},
+		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "agent " + second, Command: []string{"agent"}, Vars: map[string]string{"session": "s2"}},
+		revier.Panel{ID: "3", Kind: revier.PanelShell, Title: "zsh", Command: []string{"zsh"}})
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}}}, Poll: testPoll}
+	a := withState(t, &app{cfg: &config.Config{}, stateRoot: t.TempDir(), core: c, projects: []core.Project{demoProject(t)}}, &state.State{})
+	return rt, func(_ context.Context, out io.Writer) (*app, error) {
+		a.out = out
+		return a, nil
+	}
+}
+
+// With several agents, wait names the one it ended on, and with --json its
+// address beside what one agent gives.
+func TestAgentWaitOnSeveralNamesTheOneItEndedOn(t *testing.T) {
+	rt, open := severalAgents(t, "busy", "busy")
+	listings := 0
+	rt.OnInstances = func() {
+		if listings++; listings == 3 {
+			rt.Retitle("2", "agent done")
+		}
+	}
+	args := []string{"demo:home:1", "demo:home:2", "--until", "stopped", "--timeout", "10"}
+	var out bytes.Buffer
+	if err := agentWait(&out, args, open); err != nil || out.String() != "demo:home:2 done\n" {
+		t.Errorf("wait printed %q, %v; want demo:home:2 done", out.String(), err)
+	}
+
+	out.Reset()
+	if err := agentWait(&out, append(args, "--json"), open); err != nil {
+		t.Fatalf("wait --json: %v", err)
+	}
+	var got map[string]string
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("wait printed %q, not JSON: %v", out.String(), err)
+	}
+	if want := map[string]string{"address": "demo:home:2", "status": "done", "session": "s2"}; !maps.Equal(got, want) {
+		t.Errorf("wait printed %v, want %v", got, want)
+	}
+}
+
+// An agent that ends during the wait is a result: the others still work.
+func TestAgentWaitOnSeveralSaysWhichIsGone(t *testing.T) {
+	rt, open := severalAgents(t, "busy", "busy")
+	listings := 0
+	rt.OnInstances = func() {
+		if listings++; listings == 2 {
+			rt.Replace(revier.Panel{ID: "2", Kind: revier.PanelShell, Title: "zsh"})
+		}
+	}
+	var out bytes.Buffer
+	if err := agentWait(&out, []string{"demo:home:1", "demo:home:2", "--until", "stopped", "--timeout", "10"}, open); err != nil || out.String() != "demo:home:2 gone\n" {
+		t.Errorf("wait printed %q, %v; want demo:home:2 gone", out.String(), err)
+	}
+}
+
+// A timeout names each agent with the last status read. A panel whose harness
+// never started has none, and does not end the wait.
+func TestAgentWaitOnSeveralTimesOutNamingEach(t *testing.T) {
+	_, open := severalAgents(t, "busy", "ask")
+	var out bytes.Buffer
+	err := agentWait(&out, []string{"demo:home:1", "demo:home:2", "demo:home:3", "--until", "idle", "--timeout", "0.3"}, open)
+	if !errors.Is(err, errWaitTimeout) || !strings.HasSuffix(err.Error(), ": demo:home:1 working, demo:home:2 blocked, demo:home:3 unknown") {
+		t.Errorf("err = %v, want the timeout, naming each agent with its status", err)
+	}
+	if status, _ := outcome(err); status != exitTimeout || out.Len() > 0 {
+		t.Errorf("exit %d and %q on stdout, want %d and nothing", status, out.String(), exitTimeout)
+	}
+}
+
+// An address that names no agent at the start is an error, one whose program
+// ended before the wait included, although another agent matches already.
+func TestAgentWaitOnSeveralRefusesAnAddressThatNamesNoAgent(t *testing.T) {
+	rt, open := severalAgents(t, "idle", "idle")
+	rt.Replace(revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "agent idle", Command: []string{"agent"}, Ended: true})
+	for _, address := range []string{"nosuch", "demo:home:9", "demo:home:2"} {
+		var out bytes.Buffer
+		err := agentWait(&out, []string{"demo:home:1", address, "--until", "idle", "--timeout", "10"}, open)
+		if err == nil || errors.Is(err, errWaitTimeout) || !strings.Contains(err.Error(), address) || out.Len() > 0 {
+			t.Errorf("wait on %s: err = %v, printed %q; want it refused by name", address, err, out.String())
+		}
+	}
+}
+
 // focusedOther is two open workspaces, demo's and other's. other's is
 // focused and other is the project revier acted on last, so the focused
 // window and the last project both answer other. It returns demo's home.

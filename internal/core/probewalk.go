@@ -9,8 +9,8 @@ import (
 )
 
 // probeWalk is one walk over panels, each read through its probe: a survey's,
-// the one that resolves an agent's address, or one of Details. runs is what it
-// read through each probe, by name.
+// the one that resolves agents' addresses, one poll of WaitAny, or one of
+// Details. runs is what it read through each probe, by name.
 type probeWalk struct {
 	msg    string // the msg of its log lines
 	cutErr error  // the err of the line for a probe its ctx cut
