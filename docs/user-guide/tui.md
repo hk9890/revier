@@ -149,7 +149,8 @@ query that its new name does not match, the rename clears the query.
 
 **Mouse.** A click selects, a double click acts as Enter, on a row of a list
 and on a choice of a question or of the start dialog. One click runs a
-button; a double click on it runs nothing on the screen it opened. A click on the
+button; a double click on it runs nothing on the screen or the page of buttons it
+opened, and on `≡` it turns two pages. A click on the
 error in the footer opens the logs screen, as alt+l does. The wheel
 scrolls the pane or an agent's terminal. A drag copies the text of a box to the
 clipboard (OSC 52, works over ssh), without the TUI's own rules and the empty
