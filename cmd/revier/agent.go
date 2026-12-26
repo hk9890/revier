@@ -568,7 +568,8 @@ func cmdAgentNew(out io.Writer, args []string) error {
 // agentTab opens an agent tab, started as r says, where the core places it.
 // With noFocus, it leaves the focus where it is and prints the address the new
 // agent answers to: the caller is a script, which has nothing else to find it
-// by. A workspace it had to start is named on stderr. A --panel no workspace holds resumes nothing, and says so.
+// by. A workspace it had to start is named on stderr. A --panel no workspace
+// holds resumes nothing, and says so.
 func (a *app) agentTab(ctx context.Context, project, panel, dir string, r core.Resume, noFocus bool) error {
 	req, err := tabRequest(revier.PanelAgent, project, panel, dir)
 	if err != nil {

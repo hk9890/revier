@@ -3,7 +3,6 @@
 package core_test
 
 import (
-	"context"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -239,7 +238,7 @@ func TestARestoreNamesTheConversationsOfARunningProjectItDidNotResume(t *testing
 		session.Agent{Harness: "claude", Session: "lost-2"},
 	)
 	report := survey(t, c, projects)
-	restored, _ := c.Restore(context.Background(), s, report, projects, core.RestoreOpts{})
+	restored, _ := c.Restore(t.Context(), s, report, projects, core.RestoreOpts{})
 	for what, out := range map[string]core.Restored{"preview": c.RestorePreview(s, report, projects), "restore": restored} {
 		if got, want := out[0].Note(), "running, 2 conversations not resumed: lost-1, lost-2"; got != want {
 			t.Errorf("%s: note = %q, want %q", what, got, want)

@@ -113,8 +113,9 @@ func (s *State) MarkShutDown(at time.Time, session string) {
 }
 
 // ClearShutDown ends the shutdown on record, and an end with no shutdown
-// set aside, and reports whether there was either. Anything opened since
-// ends them, so a launch and a landing clear them too.
+// set aside, and reports whether there was either. Anything the person opened
+// since ends them, so a launch and a landing clear them too; a workspace an
+// agent started does not (decisions/0234).
 func (s *State) ClearShutDown() bool {
 	had := s.ShutDown != nil || s.Unclean != nil
 	s.ShutDown, s.Unclean = nil, nil

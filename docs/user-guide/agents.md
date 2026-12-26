@@ -139,8 +139,8 @@ panel of its layout. With a name, the tab's agent panel runs that
 
 Without `-p` or `--panel`, the project is the one `--dir` is in, or without
 `--dir` the one the current directory is in. A directory in no project is an
-error. The workspace must be open already, unless you give `--no-focus`. With `--panel`, a window that is
-no project's workspace gets a plain shell tab beside it, nothing if you set
+error. The workspace must be open already, unless you give `--no-focus`. With
+`--panel`, a window that is no project's workspace gets a plain shell tab beside it, nothing if you set
 [`outside`](configuration.md#terminal) to `none`, or with `agent` a tab of
 the agent. To bind these commands to a
 kitty key, see [kitty](integrations/kitty.md).
@@ -158,9 +158,6 @@ The workspace starts with no window, and nothing takes the focus. The new agent
 is in a tab of its own, beside the tabs and the agent the workspace always opens
 with. Your next press on the project, or `revier open shop`, opens the window.
 `revier shutdown shop` ends it, as any open project.
-
-When the checkout is missing, the command fails: run `revier open shop`, which
-clones it.
 
 ## End an agent
 
