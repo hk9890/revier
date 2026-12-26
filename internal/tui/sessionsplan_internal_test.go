@@ -298,6 +298,19 @@ func TestTheNameStepsHintsKeepTheirLastWord(t *testing.T) {
 			t.Errorf("line %q holds one word alone", line)
 		}
 	}
+	silent := core.Report{Failed: map[string]error{"rt": errors.New("no answer")}}
+	for _, sf := range []surface{{}, {settled: core.Settled{Surveyed: true}}, {settled: core.Settled{Surveyed: true}, report: silent}} {
+		sf.theme, sf.list = th, 80
+		text := ansi.Strip(sc.nameScreen(sf))
+		for line := range strings.Lines(text) {
+			if first := strings.TrimSpace(line)[:1]; first != strings.ToUpper(first) {
+				t.Errorf("line %q starts in lower case", line)
+			}
+		}
+		if !strings.Contains(text, "A restore finds the session by its name too") {
+			t.Errorf("text = %q, want the session named", text)
+		}
+	}
 }
 
 // The start dialog's title takes its short form where the long one would

@@ -555,7 +555,7 @@ func TestASilentWindowHostLeavesTheSessionsScreenSure(t *testing.T) {
 	m, _ = press(m, "alt+s")
 
 	name, _ := press(m, "alt+s")
-	if view := screen(name); strings.Contains(view, "unknown") || strings.Count(view, "nothing is open to save") != 2 {
+	if view := screen(name); strings.Contains(view, "unknown") || strings.Count(view, "Nothing is open to save") != 2 {
 		t.Errorf("name step = %q, want nothing open said for sure", view)
 	}
 	m, _ = press(name, "esc")
@@ -782,20 +782,20 @@ func TestTheNameStepLeavesOutAProjectOnlyAWindowHolds(t *testing.T) {
 
 	closeAll(t, rt)
 	naming = step(step(survey(m), "alt+s"), "alt+s")
-	if s, p := listColumn(naming), pane(naming); !strings.Contains(s, "nothing is open to save") || !strings.Contains(p, "nothing is open to save") {
+	if s, p := listColumn(naming), pane(naming); !strings.Contains(s, "Nothing is open to save") || !strings.Contains(p, "Nothing is open to save") {
 		t.Errorf("name step = %q, pane = %q, want nothing open to save", s, p)
 	}
 
 	// Before the first survey nothing is known of what is open.
 	first := tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), &config.Config{}, time.Second, theme.Default(), "").StaticCursors()
 	naming = step(step(resize(first, 150, 30), "alt+s"), "alt+s")
-	if s, p := listColumn(naming), pane(naming); strings.Contains(s+p, "nothing is open") || !strings.Contains(s, "surveying") || !strings.Contains(p, "surveying") {
+	if s, p := listColumn(naming), pane(naming); strings.Contains(s+p, "Nothing is open") || !strings.Contains(s, "Surveying") || !strings.Contains(p, "Surveying") {
 		t.Errorf("name step = %q, pane = %q before the first survey, want it surveying", s, p)
 	}
 
 	// Whether its workspace runs too is unknown while the runtime is silent.
 	naming = step(step(silence(m, rt), "alt+s"), "alt+s")
-	if s := oneLine(naming); strings.Contains(s, "nothing is open") || !strings.Contains(s, "what is open now is unknown") {
+	if s := oneLine(naming); strings.Contains(s, "Nothing is open") || !strings.Contains(s, "What is open now is unknown") {
 		t.Errorf("name step = %q while the runtime is silent, want what is open unknown", s)
 	}
 }

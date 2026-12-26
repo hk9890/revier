@@ -768,7 +768,7 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 	}
 	return say(th.NameDim, "Enter saves the projects open now") + "\n" +
 		say(th.Meta, found) + "\n" +
-		say(th.Meta, "a restore finds it by name too")
+		say(th.Meta, "A restore finds the session by its name too")
 }
 
 // toSave is the projects a save records, those the runtime held at the last
@@ -790,11 +790,11 @@ func toSave(sf surface) (saves []revier.ProjectName, unknown int) {
 func noneToSave(sf surface, unknown int) string {
 	switch {
 	case !sf.settled.Surveyed:
-		return "surveying what is open now"
+		return "Surveying what is open now"
 	case unknown > 0:
-		return "what is open now is unknown"
+		return "What is open now is unknown"
 	}
-	return "nothing is open to save"
+	return "Nothing is open to save"
 }
 
 // detail is the pane on the screen: what the session under the cursor
