@@ -473,7 +473,7 @@ func TestTheConfigScreenSaysAFilterProblemWhileItIsTyped(t *testing.T) {
 	m, _ = press(m, "enter")
 	m = typeInto(clearField(m), "lang=go and (")
 	th := theme.Default()
-	want := th.OnSelection(th.Attention).Render(` at 14: expected a tag key, not, or "(", found the end`)
+	want := th.OnSelection(th.Attention).Render(` at 14: expected a tag key, "not" or "(", found the end`)
 	if !strings.Contains(drawn(m), want) {
 		t.Errorf("the Filter row does not say the problem in the colour of an error:\n%s", screen(m))
 	}
@@ -486,7 +486,7 @@ func TestTheConfigScreenSaysAFilterProblemWhileItIsTyped(t *testing.T) {
 // Where the row has no room beside the filter, the problem stands on lines of
 // its own under it, in view also on a terminal whose last line is the row.
 func TestTheConfigScreenSaysAFilterProblemUnderANarrowRow(t *testing.T) {
-	const problem = `at 14: expected a tag key, not, or "(", found the end`
+	const problem = `at 14: expected a tag key, "not" or "(", found the end`
 	inColour(t)
 	m, _ := taggedWorld(t, "")
 	m, _ = press(m, "alt+c")
@@ -507,7 +507,7 @@ func TestTheConfigScreenSaysAFilterProblemUnderANarrowRow(t *testing.T) {
 		}
 	}
 	th := theme.Default()
-	if want := th.Attention.Render(`at 14: expected a tag key, not, or "(",`); !strings.Contains(drawn(m), want) {
+	if want := th.Attention.Render(`at 14: expected a tag key, "not" or "(",`); !strings.Contains(drawn(m), want) {
 		t.Errorf("the problem is not in the colour of an error:\n%s", drawn(m))
 	}
 	if m = typeInto(m, "type=work)"); strings.Contains(screen(m), "expected a tag key") {

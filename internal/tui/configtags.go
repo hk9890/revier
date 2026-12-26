@@ -135,7 +135,7 @@ func (cs *configScreen) setFilter(typed string) error {
 func filterProblemNote(typed string) error {
 	_, err := core.ParseFilter(typed)
 	if fe, ok := errors.AsType[*core.FilterError](err); ok {
-		return fmt.Errorf("at %d: %s", fe.Column, fe.Msg)
+		return errors.New(fe.Problem())
 	}
 	return err
 }
