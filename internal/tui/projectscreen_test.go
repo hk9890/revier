@@ -774,3 +774,14 @@ func TestADoubleClickOnAScrolledSettingsScreenOpensItsRow(t *testing.T) {
 		}
 	}
 }
+
+// A row clicked is still in view after the terminal gets shorter.
+func TestAClickedSettingsRowStaysInViewOnAShorterTerminal(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 80, 14), "alt+e")
+	x, y := cellOf(t, m, "agent in home")
+	m = resize(clickAt(m, x, y), 80, 10)
+	if line := cursorOn(m); !strings.Contains(line, "agent in home") {
+		t.Errorf("the cursor's line = %q, want the clicked row in view:\n%s", line, screen(m))
+	}
+}

@@ -7,6 +7,7 @@ type settingsScroll struct {
 	headings  map[int]bool // the body lines a section's heading is drawn on
 	placeForm bool         // a form was opened, and has not been drawn since
 	reading   bool         // the pointer or Up on the first row moved last: the body stays where it is until the next key, so a row is under the second click of a double click too
+	room      int          // the lines the body had when it was drawn last
 }
 
 // offset is the first line in view of text, the screen as drawn, that keeps
@@ -15,6 +16,12 @@ type settingsScroll struct {
 // its rows under the screen, reads as an empty section, so the body scrolls on
 // a line to show its first row when that keeps top in view.
 func (s *settingsScroll) offset(sf surface, text string, top, at int) int {
+	// A shorter terminal can leave the cursor's row under the last line, which
+	// the footer's keys still act on.
+	if s.room != sf.room {
+		s.reading = false
+	}
+	s.room = sf.room
 	if s.reading {
 		return sf.offset
 	}
