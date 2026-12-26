@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -18,7 +19,9 @@ import (
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // closing is a buffer that says when it was closed.
@@ -229,9 +232,27 @@ func TestAltROnAnotherDesktopLeaves(t *testing.T) {
 // screens name none.
 func TestEveryScreenOfAnotherMachineNamesIt(t *testing.T) {
 	alt := func(k rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: k, Mod: tea.ModAlt} }
-	for name, keys := range map[string][]tea.KeyPressMsg{
-		"new": {alt('n')}, "sessions": {alt('s')}, "shutdown": {alt('s'), alt('q')}, "pause": {alt('s'), alt('p')},
-		"config": {alt('c')}, "filter": {alt('f')}, "help": {alt('h')}, "logs": {alt('l')},
+	pressed := func(keys ...tea.KeyPressMsg) func(*testing.T, *visitor) {
+		return func(_ *testing.T, v *visitor) {
+			for _, k := range keys {
+				v.press(k)
+			}
+		}
+	}
+	for name, open := range map[string]func(*testing.T, *visitor){
+		"new": pressed(alt('n')), "sessions": pressed(alt('s')), "shutdown": pressed(alt('s'), alt('q')), "pause": pressed(alt('s'), alt('p')),
+		"config": pressed(alt('c')), "filter": pressed(alt('f')), "help": pressed(alt('h')), "logs": pressed(alt('l')),
+		"the start dialog": func(_ *testing.T, v *visitor) { v.m.openResume(state.ShutDown{At: time.Now()}) },
+		"a project": func(t *testing.T, v *visitor) {
+			file := filepath.Join(t.TempDir(), "demo.toml")
+			if err := os.WriteFile(file, []byte("path = \"/p/demo\"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := v.m.proj.open(core.Project{Project: revier.Project{Name: "demo"}, File: file}, v.m.usable); err != nil {
+				t.Fatal(err)
+			}
+			v.m.screen = v.m.proj
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, away := range []bool{true, false} {
@@ -240,9 +261,7 @@ func TestEveryScreenOfAnotherMachineNamesIt(t *testing.T) {
 					v.m = v.m.WithDesktop("box", func() {})
 				}
 				v.send(tea.WindowSizeMsg{Width: 80, Height: 200})
-				for _, k := range keys {
-					v.press(k)
-				}
+				open(t, v)
 				if v.m.screen == nil {
 					t.Fatal("no screen opened")
 				}
@@ -280,12 +299,35 @@ func TestTheSessionsButtonsStandAfterTheMachinesName(t *testing.T) {
 
 // A long name leaves the bar its buttons.
 func TestALongMachineNameLeavesTheBarItsButtons(t *testing.T) {
-	v := newVisitor(t)
-	v.m = v.m.WithDesktop("workstation-in-the-office-of-the-platform-team.internal.example.com", func() {})
-	for _, w := range []int{50, 60, 80} {
-		v.send(tea.WindowSizeMsg{Width: w, Height: 14})
-		if line := ansi.Strip(v.m.topLine(w)); !strings.Contains(line, "workstation") || !strings.Contains(line, "…") || !strings.Contains(line, burgerLabel) {
-			t.Errorf("at %d columns the top line = %q, want the start of the name and the burger", w, line)
+	for name, named := range map[string]func(Model) Model{
+		"laptop": func(m Model) Model {
+			return m.WithMachines("laptop-of-the-platform-team-001", true, nil, noVersion)
+		},
+		"workstation": func(m Model) Model {
+			return m.WithDesktop("workstation-in-the-office-of-the-platform-team.internal.example.com", func() {})
+		},
+	} {
+		v := newVisitor(t)
+		v.m = named(v.m)
+		for _, w := range []int{50, 60, 80} {
+			v.send(tea.WindowSizeMsg{Width: w, Height: 14})
+			burger := -1
+			for page := range v.m.barPages() {
+				line, cells := ansi.Strip(v.m.topLine(w)), v.m.barCells()
+				last := cells[len(cells)-1]
+				if !strings.Contains(line, name) || !strings.Contains(line, "…") || last.action.label != burgerLabel || last.x1 > w || len(cells) < 2 {
+					t.Errorf("at %d columns page %d of the top line = %q, want the start of the name, a button and the burger", w, page, line)
+				}
+				if burger >= 0 && last.x0 != burger {
+					t.Errorf("at %d columns the burger moved from %d to %d", w, burger, last.x0)
+				}
+				burger = last.x0
+				v.send(tea.MouseClickMsg{X: burger + 1, Y: 0, Button: tea.MouseLeft})
+				v.send(tea.MouseReleaseMsg{X: burger + 1, Y: 0, Button: tea.MouseLeft})
+				if turned := v.m.barTurn; turned == page {
+					t.Errorf("at %d columns a click on the burger did not turn page %d", w, page)
+				}
+			}
 		}
 	}
 }
