@@ -335,6 +335,11 @@ func firstCell(s string) cell {
 
 // setRow sets one row of the screen as lines no wider than w.
 func setRow(cells []cell, w int) []string {
+	if overflow(cells, w) > 0 {
+		for len(cells) > 0 && cells[len(cells)-1].space() {
+			cells = cells[:len(cells)-1]
+		}
+	}
 	cells = fitBox(fitRule(cells, w), w)
 	// A line under the indent has room for a wide character, and for more
 	// than the indent.
@@ -486,21 +491,28 @@ func fitRule(cells []cell, w int) []cell {
 
 // fitBox shortens a row wider than w that ends in the right border of a box by
 // what the row overflows, out of the spaces in front of the border: they carry
-// no text, and the box stays one. A row with no space to spare is left to wrap.
+// no text, and the box stays one. A box in a box gives the widest spaces between
+// its text and the borders. A row with no space to spare is left to wrap.
 func fitBox(cells []cell, w int) []cell {
 	over := overflow(cells, w)
-	border := len(cells) - 1
-	if over <= 0 || !isBorder(cells[border].s) {
+	if over <= 0 || !isBorder(cells[len(cells)-1].s) {
 		return cells
 	}
-	text := border
-	for text > 0 && cells[text-1].space() {
-		text--
+	border, run := 0, 0
+	for i := len(cells) - 1; i > 0 && isBorder(cells[i].s); {
+		text := i
+		for text > 0 && cells[text-1].space() {
+			text--
+		}
+		if i-text > run {
+			border, run = i, i-text
+		}
+		i = text - 1
 	}
-	if border-text <= over {
+	if run <= over {
 		return cells
 	}
-	return append(slices.Clip(cells[:border-over]), cells[border])
+	return append(slices.Clip(cells[:border-over]), cells[border:]...)
 }
 
 // overflow is the columns a row takes past w, zero or less for one that fits.

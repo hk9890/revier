@@ -236,6 +236,32 @@ func TestScreenLinesShortenABox(t *testing.T) {
 	}
 }
 
+// A box keeps its form behind an indent, with blank columns after it, and with
+// another box in it.
+func TestScreenLinesShortenABoxInItsPlace(t *testing.T) {
+	got := tui.ScreenLines("  ┌────────────────────────┐    \n"+
+		"  │ hello                  │    \n"+
+		"  └────────────────────────┘    \n"+
+		"┌────────────────────────────┐\n"+
+		"│ ┌────────────────────────┐ │\n"+
+		"│ │ hello                  │ │\n"+
+		"│ └────────────────────────┘ │\n"+
+		"└────────────────────────────┘", 20)
+	want := []string{
+		"  ┌────────────────┐",
+		"  │ hello          │",
+		"  └────────────────┘",
+		"┌──────────────────┐",
+		"│ ┌──────────────┐ │",
+		"│ │ hello        │ │",
+		"│ └──────────────┘ │",
+		"└──────────────────┘",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("lines =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 // The text of a box is never cut: a row whose text leaves no space in front of
 // the border continues on the next line, as any row does.
 func TestScreenLinesKeepTheTextOfABox(t *testing.T) {
