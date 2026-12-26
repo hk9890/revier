@@ -379,7 +379,8 @@ pause runs shows the pause; the next raise after it shows the dialog.
   anything is open, or hc does not answer, it asks first, as Enter on the
   sessions screen does. The sessions screen shows each step, then the project
   list opens.
-- **Pick another session** opens the sessions screen.
+- **Pick another session** opens the sessions screen. Esc there goes back to
+  this dialog, until you save a session or open something.
 - **Start fresh** opens the project list. It deletes no session.
 - **Not now**, or Esc, quits the TUI, or hides the popup, and changes
   nothing: the shutdown stays, and the next start, or the next

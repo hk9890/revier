@@ -653,6 +653,7 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 		return m, s.walk.curtain.finish(m.core, failedEnd(cancelled, msg.err), m.curtainLift, s.walk.curtain.back(m.core, m.popup))
 	}
 	s.step, s.row, s.saved, s.closed = shutDone, 0, msg.saved, msg.closed
+	m.sessions.back = nil
 	// A cancel that came after the last step was walked left no step
 	// unreached: it can only have ended the wait, so the result is that of a
 	// shutdown nobody cancelled, with what was still listed open, and a full

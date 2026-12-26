@@ -1296,12 +1296,13 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 // reads, or a `revier shutdown` run elsewhere while it stays on the screen -
 // but only over the plain surface: a screen, a query, a question or a walk the
 // user is in is left alone, and the next state read after it offers the dialog.
-// A shutdown already offered is not offered again, so a user who went on to
-// pick a session and came back is not asked twice. A dialog up for an older
+// A shutdown already offered is not offered again, so a user whose restore of it
+// could not start is not asked twice. A dialog up for an older
 // shutdown is put up again for the newer one, so it never offers a session no
 // shutdown on record saved. A dialog under the logs screen is the dialog: Esc
-// goes back to what it became. The dialog after an end with no shutdown has no
-// record to go with, so only a choice takes it down; held back from a surface
+// goes back to what it became. Esc on the sessions screen the dialog opened goes
+// back to it only while its offer stands. The dialog after an end with no
+// shutdown has no record to go with, so only a choice takes it down; held back from a surface
 // that is not plain, it too comes up at the next state read that finds the
 // surface plain, unless a shutdown recorded since, or a restore or a save made
 // since, has taken its place. One that Not now set aside is on record: it
@@ -1327,6 +1328,9 @@ func (m *Model) keep(st *state.State) {
 		if logs {
 			m.screen = m.logs
 		}
+	}
+	if m.resume.ended(st) || !m.resume.unclean && st.ShutDown == nil {
+		m.sessions.back = nil
 	}
 	switch {
 	case m.under() == m.resume && m.resume.ended(st):

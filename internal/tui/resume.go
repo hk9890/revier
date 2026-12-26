@@ -128,6 +128,7 @@ func (r *resumeScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 type resumeRestore struct{}
 
 func (resumeRestore) apply(m *Model) tea.Cmd {
+	m.sessions.back = m.resume
 	if m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID); m.err != nil {
 		m.screen = m.sessions
 		return nil
@@ -136,12 +137,13 @@ func (resumeRestore) apply(m *Model) tea.Cmd {
 }
 
 // resumePick is the sessions screen, with the cursor on the session the
-// dialog offered. The shutdown stays on record until something opens.
+// dialog offered. The shutdown stays on record until something opens, and Esc
+// there comes back to the dialog.
 type resumePick struct{}
 
 func (resumePick) apply(m *Model) tea.Cmd {
 	slog.Info("start dialog: pick another session", m.resume.said()...)
-	m.screen = m.sessions
+	m.screen, m.sessions.back = m.sessions, m.resume
 	m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID)
 	return nil
 }

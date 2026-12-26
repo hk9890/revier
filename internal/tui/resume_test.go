@@ -413,15 +413,16 @@ func TestTheStartDialogFollowsALaterShutdown(t *testing.T) {
 }
 
 // A shutdown offered once is not offered again by the next state read: the
-// user who went on to the sessions screen and came back is not asked twice.
+// user whose restore of it could not start, which keeps it on record, is not
+// asked twice.
 func TestAShutdownOfferedOnceIsNotOfferedAgainOnARefresh(t *testing.T) {
-	m, _, _, _ := shutDownWorld(t)
-	m, _ = press(m, "down")
-	m, _ = press(m, "enter")
-	m, _ = press(m, "esc")
+	m, rt, root, _ := shutDownWorld(t)
+	rt.ProbeErr = errors.New("hc is not installed")
+	m, cmd := restoreConfirmed(t, m)
+	m = survey(run(m, cmd))
 
-	if m = survey(m); strings.Contains(lines(m)[2], "revier was shut down") {
-		t.Error("the start dialog came back on a refresh after the user left it")
+	if bar := barLine(m); shutDownOnRecord(t, root) == nil || !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q with the shutdown on record, want the project list kept on a refresh", bar)
 	}
 }
 
@@ -822,5 +823,78 @@ func TestTheDialogAfterAnUncleanEndSaysSoInItsTitle(t *testing.T) {
 	}
 	if title, _, _ := strings.Cut(pane(m), "\n"); title != all[0].ID {
 		t.Errorf("pane title = %q, want the session's ID %s", title, all[0].ID)
+	}
+}
+
+// Esc on the sessions screen that Pick another session opened goes back to the
+// start dialog, also after a confirm opened from that screen was left.
+func TestEscAfterPickAnotherSessionShowsTheStartDialogAgain(t *testing.T) {
+	for name, keys := range map[string][]string{
+		"at once":               nil,
+		"after a restore left":  {"enter", "esc"},
+		"after a shutdown left": {"alt+q", "esc"},
+		"after a name left":     {"alt+s", "esc"},
+	} {
+		m, _, _, _ := shutDownWorld(t)
+		for _, k := range append([]string{"down", "enter"}, keys...) {
+			m = step(m, k)
+		}
+		if bar := barLine(m); !strings.Contains(bar, "Sessions") {
+			t.Fatalf("%s: top line = %q, want the sessions screen", name, bar)
+		}
+		m, _ = press(m, "esc")
+		if bar, at := barLine(m), cursorOn(m); !strings.Contains(bar, "Welcome back") || !strings.Contains(at, "Pick another session") {
+			t.Errorf("%s: top line = %q, cursor on %q after Esc, want the start dialog where it was left", name, bar, at)
+		}
+	}
+}
+
+// The way back to the start dialog ends with its offer: once a save was made or
+// something opened elsewhere, Esc goes to the project list, as it does on a
+// sessions screen opened from there.
+func TestEscOnTheSessionsScreenGoesToTheListOnceTheOfferEnded(t *testing.T) {
+	m, _, root, _ := shutDownWorld(t)
+	m = step(step(m, "down"), "enter")
+	if err := (&state.State{}).Save(root); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(survey(m), "esc")
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q after an open elsewhere, want the project list", bar)
+	}
+
+	m, _, _, _ = shutDownWorld(t)
+	for _, k := range []string{"down", "enter", "alt+s", "enter", "esc"} {
+		m = step(m, k)
+	}
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q after a save, want the project list", bar)
+	}
+	m = step(step(m, "alt+s"), "esc")
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q after alt+s and Esc, want the project list", bar)
+	}
+}
+
+// The dialog after an end with no shutdown comes back in the same way, and Not
+// now on it still offers its session at the next start.
+func TestEscAfterPickAnotherSessionKeepsTheOfferOfAnUncleanEnd(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+	for _, k := range []string{"down", "enter", "esc"} {
+		m, _ = press(m, k)
+	}
+	if bar := barLine(m); !strings.Contains(bar, "revier ended unexpectedly") {
+		t.Fatalf("top line = %q, want the dialog again", bar)
+	}
+	if _, cmd := press(m, "esc"); !quits(cmd) {
+		t.Fatal("Not now did not quit")
+	}
+	next, _ := seenWorld(t, root)
+	next = seenSurvey(seenSurvey(next))
+	if bar := barLine(next); !strings.Contains(bar, "revier ended unexpectedly") {
+		t.Errorf("top line = %q at the next start, want the session offered again", bar)
 	}
 }

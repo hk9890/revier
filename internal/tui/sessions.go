@@ -191,6 +191,7 @@ func newSessionNameInput(th theme.Theme) textinput.Model {
 // sessionsScreen is the sessions screen, and the save or the restore it
 // started, which outlives the visit.
 type sessionsScreen struct {
+	back      screen          // the start dialog, while Esc goes back to its offer; nil for the project list
 	naming    bool            // the step that asks a new session's name
 	list      list.Model      // the saved sessions
 	name      textinput.Model // the name field of a session being saved
@@ -226,7 +227,7 @@ func (a asksRestore) apply(m *Model) tea.Cmd { return m.becomes(m.restoreHere(a.
 // on.
 func (m Model) openSessions() (tea.Model, tea.Cmd) {
 	m.toList()
-	m.screen = m.sessions
+	m.screen, m.sessions.back = m.sessions, nil
 	m.err = m.sessions.open(m.stateRoot, *m.theme, "")
 	return m, nil
 }
@@ -240,7 +241,7 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 		m.err = err
 	}
 	if msg.err == nil {
-		m.uncleanOffer = nil
+		m.uncleanOffer, m.sessions.back = nil, nil
 		m.said = "saved as session " + msg.stored.ID
 		return m, m.ended()
 	}
@@ -369,7 +370,7 @@ func (sc *sessionsScreen) listKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.then = goes{}
+		res.then = goes{to: sc.back}
 	case moves:
 		moveRow(&sc.list, by)
 	case msg.String() == sessionsBarKey:
