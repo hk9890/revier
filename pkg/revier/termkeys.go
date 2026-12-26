@@ -7,7 +7,7 @@ import "context"
 //
 // Chord is the core's canonical spelling (core.Chord). The adapter writes it
 // in the terminal's own key names, and reads it back in a spelling
-// core.ParseChord reads. Args is revier's argv after "revier", such as
+// core.ParseTermChord reads. Args is revier's argv after "revier", such as
 // ["agent", "new", "dtop"]; how the terminal passes its window to revier is
 // the adapter's.
 type TermBinding struct {
@@ -39,7 +39,7 @@ const (
 // TermMap is one key the terminal's main configuration maps itself, outside
 // revier's file.
 type TermMap struct {
-	// Chord is the key, in a spelling core.ParseChord reads.
+	// Chord is the key, in a spelling core.ParseTermChord reads.
 	Chord string
 	// Line is the line of the main configuration that maps it, from 1.
 	Line int

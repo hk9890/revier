@@ -136,12 +136,14 @@ func TestBindingsReadBackAsWritten(t *testing.T) {
 	dir := kittyDir(t)
 	want := append(slices.Clone(bindings), revier.TermBinding{Chord: "ctrl+shift+pgdown", Args: []string{"agent", "new", "x"}},
 		revier.TermBinding{Chord: "ctrl+alt+esc", Args: []string{"agent", "new", "y"}},
-		revier.TermBinding{Chord: "ctrl+shift+[", Args: []string{"agent", "new", "z"}})
+		revier.TermBinding{Chord: "ctrl+shift+[", Args: []string{"agent", "new", "z"}},
+		revier.TermBinding{Chord: "ctrl+print", Args: []string{"agent", "new", "p"}},
+		revier.TermBinding{Chord: "xf86audionext", Args: []string{"agent", "new", "m"}})
 	if err := (kitty.TermKeyWriter{}).Write(context.Background(), want); err != nil {
 		t.Fatal(err)
 	}
 	text := read(t, filepath.Join(dir, "revier.conf"))
-	for _, k := range []string{"map ctrl+shift+page_down ", "map ctrl+alt+escape ", "map ctrl+shift+left_bracket "} {
+	for _, k := range []string{"map ctrl+shift+page_down ", "map ctrl+alt+escape ", "map ctrl+shift+left_bracket ", "map ctrl+print_screen ", "map media_track_next "} {
 		if !strings.Contains(text, k) {
 			t.Errorf("revier.conf has no %q:\n%s", k, text)
 		}
@@ -151,7 +153,7 @@ func TestBindingsReadBackAsWritten(t *testing.T) {
 		t.Fatalf("read %d bindings, want %d: %+v", len(got), len(want), got)
 	}
 	for i := range want {
-		ch, err := core.ParseChord(got[i].Chord)
+		ch, err := core.ParseTermChord(got[i].Chord)
 		if err != nil || string(ch) != want[i].Chord || !slices.Equal(got[i].Args, want[i].Args) {
 			t.Errorf("binding %d = %+v (%v), want %+v", i, got[i], err, want[i])
 		}
@@ -542,5 +544,40 @@ func TestAMapWithAnotherConditionReadsAsNoBinding(t *testing.T) {
 	}
 	if b := got[1]; !b.ViewOnly || b.Fallback != revier.TermNewTab || !slices.Equal(b.Args, []string{"tab", "close"}) {
 		t.Errorf("binding = %+v, want ctrl+shift+w in the view's windows, falling back to a new tab", b)
+	}
+}
+
+// A key config.toml writes with kitty's own name reads back as the key it is: an
+// install followed by a status finds it, and the desktop key on the same chord
+// refuses it.
+func TestAKeyWithKittysNameIsTheSameKey(t *testing.T) {
+	for _, name := range []string{"left_bracket", "print_screen", "media_play", "grave_accent", "hyphen", "pgdn", "kp_plus"} {
+		t.Run(name, func(t *testing.T) {
+			kittyDir(t)
+			chord, err := core.ParseTermChord("ctrl+shift+" + name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			keys := []core.TermKey{{Chord: chord, Shell: true}}
+			c := &core.Core{TermKeys: kitty.TermKeyWriter{}}
+			plan, err := c.PlanInstallTermKeys(t.Context(), keys, nil, "alt+space")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if plan = c.ApplyTermKeys(t.Context(), plan); !plan.Done {
+				t.Fatalf("install: %s", plan.Err)
+			}
+			if got := plan.Report.Rows[0].Status; got != core.TermKeyWritten {
+				t.Errorf("status %q after the install, want written", got)
+			}
+			desktop, err := core.ParseChord(string(chord))
+			if err != nil {
+				t.Fatal(err)
+			}
+			report, err := c.TermKeyReport(t.Context(), keys, nil, desktop)
+			if err != nil || report.Rows[0].Status != core.TermKeyRefused {
+				t.Errorf("status %q (%v) with the trigger key on %s, want refused", report.Rows[0].Status, err, desktop)
+			}
+		})
 	}
 }

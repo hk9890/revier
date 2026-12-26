@@ -536,21 +536,19 @@ func parseMap(words []string, mod string) (revier.TermMap, bool) {
 }
 
 // kittyKey is how kitty names the canonical keys whose name it does not
-// share: kitty reads "pgdown" and most punctuation as no key.
+// share: kitty reads "pgdown", "print" and most punctuation as no key. It looks
+// up a desktop's key name in the case the desktop writes it, which a canonical
+// key has lost, so a media key needs kitty's own name.
 var kittyKey = map[string]string{
 	"esc": "escape", "pgup": "page_up", "pgdown": "page_down",
 	",": "comma", ".": "period", "/": "slash", `\`: "backslash", ";": "semicolon",
 	":": "colon", "'": "apostrophe", "`": "grave", "~": "tilde", "=": "equal",
 	"_": "underscore", "|": "bar", "*": "star", "[": "left_bracket", "]": "right_bracket",
-}
-
-// kittyKeyAlias is every kitty key name the core's chord parser does not
-// read, in the spelling it reads. kitty's own aliases go here too.
-var kittyKeyAlias = map[string]string{
-	"pgdn": "page_down", "arrowup": "up", "arrowdown": "down", "arrowleft": "left",
-	"arrowright": "right", "del": "delete", "left_bracket": "[", "right_bracket": "]",
-	"tilde": "~", "dot": ".", "hyphen": "minus", "star": "*", "multiply": "*",
-	"pipe": "|", "spc": "space", "grave_accent": "`",
+	"print":         "print_screen",
+	"xf86audioplay": "media_play", "xf86audiopause": "media_pause", "xf86audiostop": "media_stop",
+	"xf86audioforward": "media_fast_forward", "xf86audiorewind": "media_rewind", "xf86audiorecord": "media_record",
+	"xf86audionext": "media_track_next", "xf86audioprev": "media_track_previous",
+	"xf86audiolowervolume": "lower_volume", "xf86audioraisevolume": "raise_volume", "xf86audiomute": "mute_volume",
 }
 
 // kittyModAlias is every kitty modifier name the core's chord parser does
@@ -568,16 +566,14 @@ func kittyChord(chord string) string {
 	return strings.Join(parts, "+")
 }
 
-// readChord is a kitty key in a spelling the core's chord parser reads:
-// kitty_mod stands for mod, and kitty's own names are put back.
+// readChord is a kitty key in a spelling core.ParseTermChord reads, which knows
+// kitty's names of the keys: kitty_mod stands for mod, and kitty's own names of
+// the modifiers are put back.
 func readChord(key, mod string) string {
 	parts := strings.Split(strings.ToLower(key), "+")
 	var out []string
 	for i, p := range parts {
 		if i == len(parts)-1 {
-			if a, ok := kittyKeyAlias[p]; ok {
-				p = a
-			}
 			out = append(out, p)
 			continue
 		}

@@ -210,7 +210,7 @@ Write modifiers and a key joined by `-` or `+`: `ctrl-o`, `ctrl+shift+d`,
 | Part | Values |
 |---|---|
 | Modifiers | `ctrl` (`control`, `primary`), `alt` (`mod1`), `shift`, `super` (`mod4`, `meta`, `hyper`) |
-| Keys | a letter, a digit, `f1`-`f24`, `enter`, `esc`, `tab`, `backspace`, `delete`, `insert`, `up`, `down`, `left`, `right`, `home`, `end`, `pgup`, `pgdown`, `menu`, `print`, a punctuation character, any GNOME key name, such as `kp_enter` or `xf86audioplay` |
+| Keys | a letter, a digit, `f1`-`f24`, `enter`, `esc`, `tab`, `backspace`, `delete`, `insert`, `up`, `down`, `left`, `right`, `home`, `end`, `pgup`, `pgdown`, `menu`, `print`, a punctuation character, any GNOME key name, such as `kp_enter` or `xf86audioplay`; for a [terminal key](#terminal) also any kitty key name, such as `left_bracket` |
 
 A target with a key that GNOME has no name for, such as a misspelled one, is
 refused.
@@ -459,7 +459,8 @@ outside   = "tab"
 | `close_key` | `ctrl+shift+q` | Closes the tab and ends every program in it, the agents too, as `revier tab close` does. It asks nothing about them, whatever kitty's `confirm_os_window_close` says. It holds only in a kitty window that shows an hc terminal: in every other window, kitty's own key stays. |
 | `outside` | `tab` | What a key does in a window of no workspace: `tab` opens a plain tab beside it, `none` does nothing, `agent` runs the agent the key opens. |
 
-- Write a key in the [key](#keys) form. An empty string turns that key off.
+- Write a key in the [key](#keys) form. An empty string turns that key off. A
+  terminal key cannot be on the double quote.
 - A named agent's key is its `key` in `[[agent]]`.
 - `outside` does not apply to `close_key`. When the window is in no
   workspace, or revier fails, kitty closes the tab as its own key does, and

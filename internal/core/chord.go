@@ -101,9 +101,38 @@ func ParseChord(s string) (Chord, error) { return parseChord(s, named) }
 // keyShape is the shape of a key's name, on the desktop and in a terminal.
 var keyShape = regexp.MustCompile(`^[a-z0-9_]+$`)
 
+// termKeyAlias is a terminal's own name for a key the desktop has too: kitty's,
+// lowercased. "multiply" and "hyphen" name another character on the desktop.
+var termKeyAlias = map[string]string{
+	"pgdn": "pgdown", "arrowup": "up", "arrowdown": "down", "arrowleft": "left", "arrowright": "right",
+	"del": "delete", "spc": "space", "print_screen": "print", "kp_plus": "kp_add", "kp_minus": "kp_subtract",
+	"left_bracket": "[", "right_bracket": "]", "tilde": "~", "dot": ".", "hyphen": "minus",
+	"star": "*", "multiply": "*", "pipe": "|", "grave_accent": "`",
+	"media_play": "xf86audioplay", "media_pause": "xf86audiopause", "media_stop": "xf86audiostop",
+	"media_fast_forward": "xf86audioforward", "media_rewind": "xf86audiorewind", "media_record": "xf86audiorecord",
+	"media_track_next": "xf86audionext", "media_track_previous": "xf86audioprev",
+	"lower_volume": "xf86audiolowervolume", "raise_volume": "xf86audioraisevolume", "mute_volume": "xf86audiomute",
+}
+
 // ParseTermChord is ParseChord for a key of a terminal, which has key names of
-// its own: a name is taken by its shape, and the terminal judges it.
-func ParseTermChord(s string) (Chord, error) { return parseChord(s, keyShape.MatchString) }
+// its own: one for a key the desktop has too gives that key, and any other is
+// taken by its shape, for the terminal to judge. A key on the double quote is
+// refused: kitty has no name for it, and reads the character as the start of a
+// quoted word where a map has a condition.
+func ParseTermChord(s string) (Chord, error) {
+	c, err := parseChord(s, keyShape.MatchString)
+	if err != nil {
+		return "", err
+	}
+	key, held := c.split()
+	if key == `"` {
+		return "", fmt.Errorf("key %q: a terminal key cannot be on the double quote", s)
+	}
+	if own, ok := termKeyAlias[key]; ok {
+		return joinChord(held, own), nil
+	}
+	return c, nil
+}
 
 func parseChord(s string, known func(key string) bool) (Chord, error) {
 	raw := strings.TrimSpace(s)
