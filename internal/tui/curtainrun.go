@@ -67,6 +67,7 @@ type curtainRun struct {
 	steps   []stepKey // the step of each row, in the order of state.Rows
 	shown   walk      // the walk's reports, for the line the curtain says
 	after   tea.Cmd   // what runs once the curtains of a walk that ended are gone
+	hidden  bool      // the user put the curtains away while the walk runs, so the surface can be in sight
 	drawnAt time.Time
 	drawn   chan struct{} // closed once a survey that started at drawnAt or later is on the surface; nil for no wait
 }
@@ -234,15 +235,17 @@ func (r *curtainRun) up() bool {
 	return r.srv != nil
 }
 
-// coming reports curtains that are open or still opening, on a surface that
-// launches them.
+// coming reports curtains that cover the screen or are still opening, on a
+// surface that launches them.
 func (r *curtainRun) coming() bool {
 	if r == nil {
 		return false
 	}
 	select {
 	case <-r.opened:
-		return r.up()
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.srv != nil && !r.hidden
 	default:
 		return true
 	}
@@ -283,17 +286,20 @@ func (r *curtainRun) finish(c *core.Core, end curtain.End, lift time.Duration, a
 			r.mu.Lock()
 			raise := r.takeAfter()
 			r.mu.Unlock()
-			var raised tea.Msg
 			if raise != nil {
-				raised = raise()
+				raise()
 				time.Sleep(curtainDraw)
 			}
 			r.lift()
-			return raised
+			return liftedMsg{}
 		})
 	}
 	return r.show(c)
 }
+
+// liftedMsg follows curtains that lifted by themselves: the surface draws again,
+// also where no survey came in time.
+type liftedMsg struct{}
 
 // lift ends the curtains, each exits once its socket ends, and hands back
 // what runs once they are gone. The lift of a walk that went well, the
@@ -325,14 +331,14 @@ func (r *curtainRun) awaitSurvey() {
 	r.drawnAt, r.drawn = time.Now(), make(chan struct{})
 }
 
-// awaits reports curtains that wait for a survey.
+// awaits reports curtains that cover the screen and wait for a survey.
 func (r *curtainRun) awaits() bool {
 	if r == nil {
 		return false
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.drawn != nil
+	return r.drawn != nil && !r.hidden
 }
 
 // surveyed says that a survey which started at asked is on the surface.
@@ -458,6 +464,9 @@ func (m Model) curtained(msg curtainMsg) (tea.Model, tea.Cmd) {
 			return m.quitWalk()
 		}
 	case curtain.Hide:
+		msg.from.mu.Lock()
+		msg.from.hidden = true
+		msg.from.mu.Unlock()
 		return m, tea.Batch(next, msg.from.hide(m.core))
 	case curtain.Close, curtain.Gone:
 		return m, msg.from.lift()

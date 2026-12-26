@@ -1237,7 +1237,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.planned(msg)
 	case shutdownMsg:
 		return m.shutDown(msg)
-	case asksMsg:
+	case asksMsg, liftedMsg:
 		return m, nil
 	case shutQuitMsg:
 		return m.shutQuit()

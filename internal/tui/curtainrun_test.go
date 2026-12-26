@@ -355,6 +355,43 @@ func TestThePopupDrawsNoWalkUnderACurtain(t *testing.T) {
 	}
 }
 
+// Once the user put the curtain away, the popup draws the walk: it can be raised
+// then, and an empty window says nothing.
+func TestThePopupDrawsTheWalkOnceTheCurtainIsHidden(t *testing.T) {
+	rt, _, c, projects, curtains := curtained(t, 2)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	var seen *watcher
+	release := make(chan struct{})
+	rt.OnOpen = func(revier.Realization) {
+		seen = mainOf(t, curtains)
+		if err := seen.client.Send(curtain.Hide); err != nil {
+			t.Error(err)
+		}
+		<-release
+	}
+	l := restoreUnder(t, c, projects, root, curtains)
+	l.until("the walk drawn", func(m tui.Model) bool { return restoring(m) && strings.Contains(screen(m), "Restoring") })
+	close(release)
+	l.until("the project list", func(m tui.Model) bool { return !restoring(m) && strings.Contains(screen(m), "filter projects") })
+}
+
+// The popup draws again once the curtain lifted, also where no survey came in
+// time.
+func TestThePopupDrawsAgainWithNoSurveyInTime(t *testing.T) {
+	rt, _, c, projects, curtains := curtained(t, 2)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	var seen *watcher
+	rt.OnOpen = func(revier.Realization) { seen = mainOf(t, curtains) }
+	l := restoreUnder(t, c, projects, root, curtains)
+	l.until("the restore's end", func(m tui.Model) bool { return !restoring(m) })
+	l.until("the project list after the lift", func(m tui.Model) bool {
+		_, ended := seen.last()
+		return ended && strings.Contains(screen(m), "filter projects")
+	})
+}
+
 // A restore with a target that fails keeps the curtains up with the summary,
 // brings them back over everything, and raises the popup only once the user
 // closed the summary.

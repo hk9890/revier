@@ -318,7 +318,8 @@ kitty, and GNOME with the Window Control extension. See
   window takes the focus; see
   [The popup's window](integrations/gnome.md#the-popups-window). That hide
   acts as Esc. An error the popup showed stays, unless the raise opens on the
-  dialog [after a full shutdown](#after-a-full-shutdown), and a screen or a
+  dialog [after a full shutdown](#after-a-full-shutdown) or
+  [after an end without one](#after-an-end-without-a-shutdown). A screen or a
   question, such as the help or a delete, still waits for you.
 - A full shutdown or a restore that you start in the popup runs under a
   curtain on every monitor, so the windows that open and close stay out of
