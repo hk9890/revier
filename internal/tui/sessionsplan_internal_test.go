@@ -304,7 +304,7 @@ func TestTheNameStepsHintsKeepTheirLastWord(t *testing.T) {
 // lose the time at its end.
 func TestANarrowStartDialogTitleKeepsTheTime(t *testing.T) {
 	at := time.Date(2026, 12, 5, 16, 1, 0, 0, time.Local)
-	m := onTerminal(t, nil, t.TempDir(), 40, 10)
+	m := onTerminal(t, nil, t.TempDir(), 36, 10)
 	m.now = func() time.Time { return at }
 	m.screen, *m.resume = m.resume, resumeScreen{at: at, unclean: true}
 	if got := m.resume.when(m.surface()); got != "Ended without shutdown · 16:01" {
@@ -321,7 +321,7 @@ func TestANarrowStartDialogTitleKeepsTheTime(t *testing.T) {
 	m = onTerminal(t, nil, t.TempDir(), 120, 40)
 	m.now = func() time.Time { return at }
 	m.screen, *m.resume = m.resume, resumeScreen{at: at, unclean: true}
-	if got := m.resume.when(m.surface()); got != "revier ended without a shutdown; last changed 16:01." {
+	if got := m.resume.when(m.surface()); got != "What was open last changed at 16:01." {
 		t.Errorf("title = %q, want the long form where it fits", got)
 	}
 }
