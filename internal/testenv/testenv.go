@@ -126,8 +126,9 @@ func OwnGroup(t *testing.T, name string, run func()) {
 	}
 }
 
-// eventuallyLimit bounds Eventually.
-const eventuallyLimit = 5 * time.Second
+// eventuallyLimit bounds Eventually. It is what a loaded machine can take: the
+// live tests run beside the linter and the build.
+const eventuallyLimit = 20 * time.Second
 
 // Eventually polls until holds reports true, for what a process or a socket
 // does a moment later, and fails the test at once when it does not within the

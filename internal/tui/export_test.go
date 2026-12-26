@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"testing"
 	"time"
 
 	"charm.land/bubbles/v2/textinput"
@@ -20,12 +21,12 @@ func (m Model) AwaitSwitch() tea.Cmd { return m.awaitSwitch() }
 // comes over the popup's socket.
 func SwitchPressed() tea.Msg { return switchMsg{} }
 
-// NewWithoutWaits is New with no close wait, no mirror gap and no curtain lift, the model
-// every test builds: a shutdown whose host keeps a closed instance listed
-// does not wait out core.CloseWait, and the mirror's tick fires at once.
-// TestASurfaceWaitsTheCloseWaitAndTheMirrorInterval builds with New, so the
-// real ones stay pinned. A core with no ledger keeps its state under
-// stateRoot.
+// NewWithoutWaits is New with no close wait, no mirror gap, no curtain lift
+// and no wait before the quit of a full shutdown, the model every test
+// builds: a shutdown whose host keeps a closed instance listed does not wait
+// out core.CloseWait, and the mirror's tick fires at once.
+// TestASurfaceWaits builds with New, so the real ones stay pinned. A core with
+// no ledger keeps its state under stateRoot.
 func NewWithoutWaits(c *core.Core, projects []core.Project, stateRoot, configRoot string, cfg *config.Config, refresh time.Duration, th theme.Theme, start revier.ProjectName) Model {
 	if c.Ledger == nil {
 		c.Ledger = ledger.File{Root: stateRoot}
@@ -34,6 +35,7 @@ func NewWithoutWaits(c *core.Core, projects []core.Project, stateRoot, configRoo
 	m.closeWait = 0
 	m.mirrorGap = 0
 	m.curtainLift = 0
+	m.quitWait = 0
 	return m
 }
 
@@ -84,8 +86,27 @@ func (m Model) CloseWait() time.Duration { return m.closeWait }
 // focus.
 func (m Model) MirrorGap() time.Duration { return m.mirrorGap }
 
-// MirrorInterval is how often the mirror of a surface reads the panel.
-const MirrorInterval = mirrorInterval
+// CurtainLift is how long the curtains of the model show a walk that went
+// well, and QuitWait how long the result of a full shutdown stays.
+func (m Model) CurtainLift() time.Duration { return m.curtainLift }
+
+func (m Model) QuitWait() time.Duration { return m.quitWait }
+
+// MirrorInterval, CurtainLift and QuitAfterShutdown are those waits of a
+// surface that runs.
+const (
+	MirrorInterval    = mirrorInterval
+	CurtainLift       = curtainLift
+	QuitAfterShutdown = quitAfterShutdown
+)
+
+// ShortCurtainOpen makes a walk give up on its curtains after wait, for the
+// rest of the test.
+func ShortCurtainOpen(t *testing.T, wait time.Duration) {
+	was := curtainOpenWait
+	curtainOpenWait = wait
+	t.Cleanup(func() { curtainOpenWait = was })
+}
 
 // Said is the model once the pane's ask for what the agents of the project
 // under the cursor said has been answered, as the command it sends would

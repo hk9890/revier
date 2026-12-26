@@ -29,7 +29,8 @@ func fileScratch(t *testing.T) (root, workdir string) {
 	}
 	t.Setenv("MISE_STATE_DIR", t.TempDir())
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-	testenv.Tool(t, "claude", "exec sleep 300")
+	// It lists its agents at once, as the survey asks, and runs on as an agent.
+	testenv.Tool(t, "claude", `[ "$1" = agents ] && echo '[]' && exit; exec sleep 300`)
 	return os.Getenv("REVIER_CONFIG_HOME"), workdir
 }
 

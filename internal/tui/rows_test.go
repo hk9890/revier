@@ -218,7 +218,7 @@ func TestAProjectHeldOnlyByItsEditorReadsAsOpen(t *testing.T) {
 // directory is missing with nothing to clone from is refused.
 func TestEnterThatRunsNothingKeepsTheQuery(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
-	homeless := core.Prepare([]revier.Project{{Name: "homeless", Path: "/p/homeless", Targets: []revier.Target{
+	homeless := hosttest.Prepare([]revier.Project{{Name: "homeless", Path: "/p/homeless", Targets: []revier.Target{
 		{Name: "editor", Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}}},
 	}}})
 	m := typeInto(resize(refreshed(t, c, homeless, emptyState(t)), 120, 20), "home")
@@ -610,7 +610,7 @@ func TestAStoppedTargetSaysStopped(t *testing.T) {
 // table's right column is agent state only, and the targets are the pane's.
 func TestARunningRowDoesNotNameItsOpenTargets(t *testing.T) {
 	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
-	projects := core.Prepare([]revier.Project{{Name: "alpha", Path: t.TempDir(), Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "alpha", Path: t.TempDir(), Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:alpha", Launch: []string{"x"}, Match: revier.Match{Title: "^session:alpha$"}}},
 		{Name: "editor", Window: &revier.Realization{

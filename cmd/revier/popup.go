@@ -63,7 +63,7 @@ func cmdPopup(ctx context.Context, a *app, pick core.PopupPick) error {
 	// popup is up it is the focused window itself, and no target matches it.
 	// A launch alone pays for the resolve; a raise of the hidden popup finds
 	// the focused window's project in the listing the press made already.
-	_, err = a.core.PopupOn(ctx, pick, a.projects, func(ctx context.Context) []string {
+	_, err = a.core.Popup(ctx, pick, a.projects, func(ctx context.Context) []string {
 		start := pick.PickProject()
 		if start == "" {
 			if p, err := a.resolveProject(ctx, ""); err == nil {

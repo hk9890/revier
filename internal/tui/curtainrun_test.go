@@ -419,7 +419,7 @@ func TestAFullShutdownWithProblemsQuitsOnlyOnceItsSummaryIsClosed(t *testing.T) 
 		t.Fatalf("end = %+v, want a shutdown with problems", end)
 	}
 	start := time.Now()
-	l.until("the wait a full shutdown quits after", func(tui.Model) bool { return time.Since(start) > 2*time.Second })
+	l.until("a quit that does not wait for the summary", func(tui.Model) bool { return time.Since(start) > 100*time.Millisecond })
 	if _, ended := w.last(); l.quit || ended {
 		t.Fatalf("quit %v, curtains ended %v; want both held by the summary", l.quit, ended)
 	}
@@ -490,6 +490,7 @@ func TestCurtainsThatAllWentEndTheirRun(t *testing.T) {
 // no summary to wait on: the popup comes back, and the socket is free for the
 // next walk.
 func TestCurtainsThatNeverConnectedLeaveTheWalkWithoutThem(t *testing.T) {
+	tui.ShortCurtainOpen(t, 50*time.Millisecond)
 	rt, wm, c, projects, _ := curtained(t, 2)
 	rt.OpenErr = errors.New("kitty refused")
 	root := t.TempDir()

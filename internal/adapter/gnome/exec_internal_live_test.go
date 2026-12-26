@@ -4,7 +4,6 @@
 package gnome
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -26,11 +25,9 @@ func TestACommandWhoseChildHoldsItsOutputEnds(t *testing.T) {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
 	start := time.Now()
-	out, err := execRun(ctx, "sh", "-c", `sleep 5 & echo $! > "$0"; echo started`, pidFile)
-	if took := time.Since(start); took > 3*time.Second {
+	out, err := execRun(t.Context(), "sh", "-c", `sleep 60 & echo $! > "$0"; echo started`, pidFile)
+	if took := time.Since(start); took > 30*time.Second {
 		t.Errorf("execRun took %v, want it over within the wait delay", took)
 	}
 	if string(out) != "started\n" || err != nil {

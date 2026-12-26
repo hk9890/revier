@@ -109,16 +109,6 @@ func (f Filter) Holds(tags map[string]string) bool {
 	return f.root == nil || f.root.holds(tags)
 }
 
-// Keys is every tag key the expression names, each once, in the order of the
-// first mention.
-func (f Filter) Keys() []string {
-	var keys []string
-	if f.root != nil {
-		f.root.keys(&keys)
-	}
-	return keys
-}
-
 // Filtered is the projects the filter selects, in the order given.
 func Filtered(projects []Project, f Filter) []Project {
 	if f.Empty() {

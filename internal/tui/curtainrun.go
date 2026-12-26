@@ -30,8 +30,8 @@ import (
 const curtainLift = 1500 * time.Millisecond
 
 // curtainOpenWait bounds the opening of the curtains: the walk waits for them,
-// and never longer than this.
-const curtainOpenWait = 3 * time.Second
+// and never longer than this. A test shortens it.
+var curtainOpenWait = 3 * time.Second
 
 // curtainArgv is the launch of the curtain on monitor m, which reads the
 // walk at socket; main is the curtain that lists the steps.

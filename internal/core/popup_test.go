@@ -103,7 +103,7 @@ func TestPopupRaisesTheOneAlreadyOpen(t *testing.T) {
 	wm.Add("session:demo", "kitty")
 	c := &core.Core{Window: wm}
 
-	ref, err := c.Popup(context.Background(), popupArgv)
+	ref, err := c.Popup(context.Background(), core.PopupPick{}, nil, popupArgv)
 	if err != nil {
 		t.Fatalf("Popup: %v", err)
 	}
@@ -129,7 +129,7 @@ func TestHidePopupHidesTheOpenPopup(t *testing.T) {
 	if !slices.Equal(wm.Hidden, []revier.TargetRef{open}) {
 		t.Errorf("hidden = %v, want the popup alone", wm.Hidden)
 	}
-	ref, err := c.Popup(context.Background(), popupArgv)
+	ref, err := c.Popup(context.Background(), core.PopupPick{}, nil, popupArgv)
 	if err != nil || ref != open || len(wm.Opened) != 0 {
 		t.Errorf("Popup after the hide: ref %v, err %v, opened %v; want the hidden popup raised", ref, err, wm.Opened)
 	}
@@ -160,7 +160,7 @@ func TestARaiseOfAMinimizedPopupIsOnRecord(t *testing.T) {
 		rt.Add("revier", core.PopupClass, revier.Panel{ID: "9", Command: []string{"revier"}})
 		l := &hosttest.FakeLedger{}
 		surface := &hosttest.FakePopupSurface{}
-		if _, err := (&core.Core{Window: wm, Runtime: rt, View: rt, Ledger: l, PopupSurface: surface}).Popup(context.Background(), popupArgv); err != nil {
+		if _, err := (&core.Core{Window: wm, Runtime: rt, View: rt, Ledger: l, PopupSurface: surface}).Popup(context.Background(), core.PopupPick{}, nil, popupArgv); err != nil {
 			t.Fatalf("Popup: %v", err)
 		}
 		if !slices.Equal(wm.Focuses, []revier.TargetRef{open}) || len(surface.Told) != 0 {
@@ -186,7 +186,7 @@ func TestNoMarkOutlivesAFailedRaiseOrALaunch(t *testing.T) {
 	wm.AddInstance(revier.Instance{Title: "revier", Class: core.PopupClass, Minimized: true})
 	wm.FocusErr = errors.New("wctl: no answer")
 	l := &hosttest.FakeLedger{}
-	if _, err := (&core.Core{Window: wm, Ledger: l}).Popup(context.Background(), popupArgv); err == nil {
+	if _, err := (&core.Core{Window: wm, Ledger: l}).Popup(context.Background(), core.PopupPick{}, nil, popupArgv); err == nil {
 		t.Fatal("a raise whose focus failed reported no error")
 	}
 	if l.PopupHidden {
@@ -194,7 +194,7 @@ func TestNoMarkOutlivesAFailedRaiseOrALaunch(t *testing.T) {
 	}
 
 	l = &hosttest.FakeLedger{PopupHidden: true}
-	if _, err := (&core.Core{Window: hosttest.New("wm"), Ledger: l}).Popup(context.Background(), popupArgv); err != nil {
+	if _, err := (&core.Core{Window: hosttest.New("wm"), Ledger: l}).Popup(context.Background(), core.PopupPick{}, nil, popupArgv); err != nil {
 		t.Fatalf("launch: %v", err)
 	}
 	if l.PopupHidden {
@@ -241,7 +241,7 @@ func TestPopupLaunchesAndPlacesByTheWorkarea(t *testing.T) {
 		wm.Add("session:demo", "kitty")
 		c := &core.Core{Window: wm}
 
-		ref, err := c.Popup(context.Background(), popupArgv)
+		ref, err := c.Popup(context.Background(), core.PopupPick{}, nil, popupArgv)
 		if err != nil {
 			t.Fatalf("width %d: Popup: %v", tc.width, err)
 		}
@@ -266,9 +266,9 @@ func TestAPressDuringALaunchOpensNoSecondPopup(t *testing.T) {
 	c := &core.Core{Window: wm, Ledger: &hosttest.FakeLedger{}, PopupSurface: surface}
 	second := make(chan error, 1)
 
-	_, err := c.Popup(t.Context(), func(ctx context.Context) []string {
+	_, err := c.Popup(t.Context(), core.PopupPick{}, nil, func(ctx context.Context) []string {
 		go func() {
-			_, err := c.Popup(ctx, popupArgv)
+			_, err := c.Popup(ctx, core.PopupPick{}, nil, popupArgv)
 			second <- err
 		}()
 		// Time for a press that does not wait to list the windows.
@@ -301,7 +301,7 @@ func TestAPressDoesNotWaitOutAnotherThatHangs(t *testing.T) {
 	}
 	defer release()
 
-	if _, err := (&core.Core{Window: wm, Ledger: l}).Popup(t.Context(), popupArgv); err != nil {
+	if _, err := (&core.Core{Window: wm, Ledger: l}).Popup(t.Context(), core.PopupPick{}, nil, popupArgv); err != nil {
 		t.Fatalf("Popup: %v", err)
 	}
 	if !slices.Equal(wm.Focuses, []revier.TargetRef{open}) {
@@ -334,9 +334,9 @@ func TestAPopupThatCannotComeUpFailsThePress(t *testing.T) {
 				c.Window = wm.Fake
 			}
 
-			ref, err := c.PopupOn(t.Context(), core.PopupPick{}, nil, popupArgv)
+			ref, err := c.Popup(t.Context(), core.PopupPick{}, nil, popupArgv)
 			if err == nil || !strings.Contains(err.Error(), tc.want) || ref.IsZero() == tc.up {
-				t.Errorf("PopupOn = %v, %v; want an error with %q", ref, err, tc.want)
+				t.Errorf("Popup = %v, %v; want an error with %q", ref, err, tc.want)
 			}
 			if len(wm.Opened) != tc.launches || len(wm.Placements) != 0 {
 				t.Errorf("opened %v, placements %v; want %d launches and no placement", wm.Opened, wm.Placements, tc.launches)
@@ -366,7 +366,7 @@ func TestPopupLeavesThePlaceToRulesThatAreCurrent(t *testing.T) {
 	}{
 		{name: "current", rules: withOwn(core.PopupRules()), placed: false},
 		{name: "stale", rules: withOwn(core.PopupRules()[1:]), placed: true},
-		{name: "only in the user's file", rules: hosttest.NewWindowRules(core.PopupRules()...), placed: true},
+		{name: "none, and the user's place it", rules: hosttest.NewWindowRules(core.PopupRules()...), placed: false},
 		{name: "a rule ahead that places nothing", rules: withOwn(core.PopupRules(), overlayAhead), placed: true},
 		{name: "unread", rules: unread, placed: true},
 		{name: "none", rules: nil, placed: true},
@@ -377,7 +377,7 @@ func TestPopupLeavesThePlaceToRulesThatAreCurrent(t *testing.T) {
 		wm.Workarea = 2560
 		c := &core.Core{Window: wm, WindowRules: tc.rules}
 
-		ref, err := c.Popup(t.Context(), popupArgv)
+		ref, err := c.Popup(t.Context(), core.PopupPick{}, nil, popupArgv)
 		if err != nil {
 			t.Fatalf("%s: Popup: %v", tc.name, err)
 		}
@@ -433,7 +433,7 @@ func TestARaiseAfterAMonitorChangePlacesThePopupAgain(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, wm, l, ref := popupOver(tc.now, tc.rules)
-			if _, err := c.Popup(t.Context(), popupArgv); err != nil {
+			if _, err := c.Popup(t.Context(), core.PopupPick{}, nil, popupArgv); err != nil {
 				t.Fatalf("Popup: %v", err)
 			}
 			if got := wm.Placements[ref.ID]; !slices.Equal(got, tc.want) {
@@ -467,7 +467,7 @@ func TestARaiseFitsThePopupToItsOwnMonitor(t *testing.T) {
 		wm.Workareas = map[int]revier.Size{1: laptop}
 		ref := wm.AddInstance(revier.Instance{Class: core.PopupClass, Minimized: true, Monitor: 1})
 		l := &hosttest.FakeLedger{Stored: state.State{Popup: &state.Popup{Window: ref.ID, Workarea: tc.kept}}}
-		if _, err := (&core.Core{Window: wm, Ledger: l}).Popup(t.Context(), popupArgv); err != nil {
+		if _, err := (&core.Core{Window: wm, Ledger: l}).Popup(t.Context(), core.PopupPick{}, nil, popupArgv); err != nil {
 			t.Fatalf("%s: Popup: %v", tc.name, err)
 		}
 		if got := wm.Placements[ref.ID]; !slices.Equal(got, tc.want) || l.Stored.Popup.Workarea != laptop {
@@ -483,7 +483,7 @@ func TestARaiseRecordsTheWorkareaOfAPopupItDoesNotKnow(t *testing.T) {
 	for name, kept := range map[string]*state.Popup{"none": nil, "another window's": {Window: "other"}} {
 		c, wm, l, ref := popupOver(laptop, nil)
 		l.Stored.Popup = kept
-		if _, err := c.Popup(t.Context(), popupArgv); err != nil {
+		if _, err := c.Popup(t.Context(), core.PopupPick{}, nil, popupArgv); err != nil {
 			t.Fatalf("%s: Popup: %v", name, err)
 		}
 		if len(wm.Placements) != 0 || *l.Stored.Popup != (state.Popup{Window: ref.ID, Workarea: laptop}) {
@@ -501,7 +501,7 @@ func TestARaiseGoesOnWhereThePopupCannotBePlacedAgain(t *testing.T) {
 	} {
 		c, wm, l, ref := popupOver(revier.Size{Width: 1920, Height: 1048}, nil)
 		fail(wm)
-		if _, err := c.Popup(t.Context(), popupArgv); err != nil || !slices.Equal(wm.Focuses, []revier.TargetRef{ref}) {
+		if _, err := c.Popup(t.Context(), core.PopupPick{}, nil, popupArgv); err != nil || !slices.Equal(wm.Focuses, []revier.TargetRef{ref}) {
 			t.Errorf("%s: Popup = %v, focuses %v; want the popup raised", name, err, wm.Focuses)
 		}
 		if got := l.Stored.Popup.Workarea.Width; got != 5120 {
@@ -515,7 +515,7 @@ func TestALaunchRecordsTheWorkarea(t *testing.T) {
 	wm := hosttest.New("wm")
 	wm.Detached, wm.Workarea, wm.WorkareaHeight = true, 2560, 1408
 	l := &hosttest.FakeLedger{}
-	ref, err := (&core.Core{Window: wm, Ledger: l}).Popup(t.Context(), popupArgv)
+	ref, err := (&core.Core{Window: wm, Ledger: l}).Popup(t.Context(), core.PopupPick{}, nil, popupArgv)
 	if err != nil {
 		t.Fatalf("Popup: %v", err)
 	}
@@ -537,7 +537,7 @@ func TestPopupSwitchesItsListWhenItIsFocusedAlready(t *testing.T) {
 	surface := &hosttest.FakePopupSurface{}
 	c := &core.Core{Window: wm, Runtime: rt, View: rt, PopupSurface: surface}
 
-	ref, err := c.Popup(context.Background(), popupArgv)
+	ref, err := c.Popup(context.Background(), core.PopupPick{}, nil, popupArgv)
 	if err != nil || ref != open {
 		t.Fatalf("Popup = %v, %v; want the open popup", ref, err)
 	}
@@ -559,7 +559,7 @@ func TestPopupSwitchesNothingWhenItIsNotFocused(t *testing.T) {
 	surface := &hosttest.FakePopupSurface{}
 	c := &core.Core{Window: wm, PopupSurface: surface}
 
-	if _, err := c.Popup(t.Context(), popupArgv); err != nil {
+	if _, err := c.Popup(t.Context(), core.PopupPick{}, nil, popupArgv); err != nil {
 		t.Fatalf("Popup: %v", err)
 	}
 	if len(surface.Told) != 0 || !slices.Equal(wm.Focuses, []revier.TargetRef{open}) {
@@ -581,7 +581,7 @@ func TestPopupRaisesAFocusedPopupThatTakesNoSwitch(t *testing.T) {
 		"no surface listens on": {Window: wm, PopupSurface: refused},
 	} {
 		wm.Focuses = nil
-		ref, err := c.Popup(t.Context(), popupArgv)
+		ref, err := c.Popup(t.Context(), core.PopupPick{}, nil, popupArgv)
 		if err != nil || ref != open {
 			t.Fatalf("%s: Popup = %v, %v; want the open popup and no error", name, ref, err)
 		}
@@ -610,7 +610,7 @@ func TestPopupOpensOverAFocusedTerminalOfTheUsersOwn(t *testing.T) {
 		wm.Workarea = 5120
 		surface := &hosttest.FakePopupSurface{}
 		c := &core.Core{Window: wm, Runtime: rt, View: rt, PopupSurface: surface}
-		if _, err := c.Popup(t.Context(), popupArgv); err != nil {
+		if _, err := c.Popup(t.Context(), core.PopupPick{}, nil, popupArgv); err != nil {
 			t.Fatalf("%s: Popup: %v", name, err)
 		}
 		if len(surface.Told) != 0 || len(rt.Sent) != 0 || len(wm.Opened) != 1 {
@@ -628,11 +628,11 @@ func TestPopupOpensOverAFocusedTerminalOfTheUsersOwn(t *testing.T) {
 // The popup needs a window host that can measure and place a window. Without
 // one nothing is launched, so a key does not open a window in the wrong place.
 func TestPopupRefusesAHostThatCannotPlace(t *testing.T) {
-	if _, err := (&core.Core{}).Popup(context.Background(), popupArgv); !errors.Is(err, core.ErrNoPopupHost) {
+	if _, err := (&core.Core{}).Popup(context.Background(), core.PopupPick{}, nil, popupArgv); !errors.Is(err, core.ErrNoPopupHost) {
 		t.Errorf("no window host: err = %v, want ErrNoPopupHost", err)
 	}
 	fake := hosttest.New("wm")
-	if _, err := (&core.Core{Window: bareWindow{fake}}).Popup(context.Background(), popupArgv); !errors.Is(err, core.ErrNoPopupHost) {
+	if _, err := (&core.Core{Window: bareWindow{fake}}).Popup(context.Background(), core.PopupPick{}, nil, popupArgv); !errors.Is(err, core.ErrNoPopupHost) {
 		t.Errorf("host without placement: err = %v, want ErrNoPopupHost", err)
 	}
 	if len(fake.Opened) != 0 {
@@ -647,7 +647,7 @@ func TestPopupDoesNotLaunchWithoutTheWorkarea(t *testing.T) {
 	wm.WorkareaErr = errors.New("extension not running")
 	c := &core.Core{Window: wm}
 
-	if _, err := c.Popup(context.Background(), popupArgv); !errors.Is(err, wm.WorkareaErr) {
+	if _, err := c.Popup(context.Background(), core.PopupPick{}, nil, popupArgv); !errors.Is(err, wm.WorkareaErr) {
 		t.Fatalf("err = %v, want the workarea failure", err)
 	}
 	if len(wm.Opened) != 0 {

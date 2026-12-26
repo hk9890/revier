@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,7 +30,7 @@ func TestTheLogsScreenReadsALineWithNoRootModel(t *testing.T) {
 	}
 	text := line(now.Add(-time.Minute), "go", me, `,"err":"kitty said \u001b[31mred\u001b[0m"`) +
 		line(now.Add(time.Minute), "later", me, "")
-	if err := os.WriteFile(logging.File(root, now), []byte(text), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(logging.Dir(root), "revier-"+now.Format("2006-01-02")+".log"), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

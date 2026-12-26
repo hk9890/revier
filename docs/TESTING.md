@@ -2,12 +2,18 @@
 
 ```bash
 mise run test              # L1 + L2 + gates  fast, no display
-mise run test:integration  # L3               adapter parsing against recorded output
-mise run test:live         # L4               real processes: hc and sh, still headless
-mise run test:all          # everything runnable without a screen
-mise run quality           # fmt + vet + lint + tidy + build + release check + L1-L3   (pre-commit)
-mise run quality:full      # + L4                               (pre-handoff)
+mise run test:integration  # L1-L3            + adapter parsing against recorded output
+mise run test:live         # L1-L4            + real processes: hc and sh; everything runnable without a screen
+mise run quality           # fmt + vet + lint + tidy + build + release check + test:integration   (pre-commit)
+mise run quality:full      # the same with test:live in its place                                 (pre-handoff, and CI)
 ```
+
+Each `test` task runs the layers of the one above it too: run one of them, not
+several. Give a test file no negative build tag, such as `!live`: a wider run
+would then leave it out.
+
+CI runs `quality:full`, not the `quality` that the Go standard names: a
+`quality` beside a run of the live layer would run most tests twice.
 
 ## Layers
 
@@ -88,6 +94,11 @@ real view moves the focus: it has no headless test.
   `testenv.OwnGroup(t, name, run)`.
 - Wait for what a process or a socket does with
   `testenv.Eventually(t, what, holds)`, not with a loop of the test's own.
+- Give no process a deadline that it must beat to pass: the live tests run
+  beside the linter and the build, and a `sh` can take a second to start. End
+  a context on what the script wrote, as `cmd/revier/command_live_test.go` does,
+  and make the bound of "it returned at once" far shorter than the script's
+  sleep and far longer than a slow start.
 - Call `testenv.CaptureLog(t)` in a test that reads what it logs, and assert
   on its JSON lines, rather than setting the default logger inline. Install a
   handler of the test's own only when it needs one, as

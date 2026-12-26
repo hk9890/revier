@@ -36,10 +36,9 @@ revier uses GNOME when `XDG_CURRENT_DESKTOP` names GNOME (or is not set) and
 ## The popup's window
 
 `revier setup install` writes three rules for the popup's window into a file
-of its own, `~/.config/gnome-window-control/rules.d/revier.json`. It edits
-your `rules.json` only to take out the rules an older revier wrote there, and
-prints each one. The rules set the popup's size by the width of the
-monitor it opens on:
+of its own, `~/.config/gnome-window-control/rules.d/revier.json`. It does
+not change your `rules.json`. The rules set the popup's size by the width of
+the monitor it opens on:
 
 | Monitor width | Popup |
 |---|---|
@@ -62,10 +61,8 @@ hide it when another window takes the focus or the overview opens.
   your rule wins over revier's. `revier setup status` and `revier setup
   install` name each rule of yours that wins, and install leaves it. Do not
   edit `revier.json`: the next install writes it again.
-- An extension older than version 24 does not read `rules.d`, and
-  `revier setup install` skips the rules and says so. Upgrade the extension
-  and `wctl`. `revier setup uninstall` deletes `revier.json`, with or without
-  a running extension.
+- `revier setup uninstall` deletes `revier.json`, with or without a running
+  extension.
 
 ## The top-bar button
 

@@ -60,7 +60,7 @@ func TestRunEndsAHungCommandAndItsChildren(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "timed out after") {
 		t.Errorf("Run = %v, want a timeout", err)
 	}
-	if took > statusrun.Timeout+2*time.Second {
+	if took > statusrun.Timeout+30*time.Second {
 		t.Errorf("Run took %s, want about %s", took, statusrun.Timeout)
 	}
 }

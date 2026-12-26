@@ -420,6 +420,7 @@ while IFS= read -r line; do
   sleep 0.3
   status busy
   sleep 1
+  while [ -e "$0.long" ]; do sleep 0.05; done
   status idle
 done
 `

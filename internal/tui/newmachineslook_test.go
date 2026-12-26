@@ -212,11 +212,11 @@ func TestTheNewScreensPathsBreakAfterASlash(t *testing.T) {
 	testenv.NoTools(t)
 	_, _, c, projects := world(t, 1)
 	projects[0].File = "/cfg/a-folder-with-hyphens/another-hyphenated-folder/project-00.toml"
-	for width := 40; width <= 120; width++ {
-		for _, typed := range []string{"project-00", "a-project-with-a-name"} {
-			m := resize(refreshed(t, c, projects, emptyState(t)), width, 20)
-			m, _ = press(m, "alt+n")
-			m = typeInto(m, typed)
+	for _, typed := range []string{"project-00", "a-project-with-a-name"} {
+		m, _ := press(resize(refreshed(t, c, projects, emptyState(t)), 40, 20), "alt+n")
+		m = typeInto(m, typed)
+		for width := 40; width <= 120; width++ {
+			m = resize(m, width, 20)
 			if line := brokenAtAHyphen(m); line != "" {
 				t.Fatalf("at %d columns, %q: line %q breaks at a hyphen:\n%s", width, typed, line, screen(m))
 			}

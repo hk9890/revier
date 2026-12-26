@@ -286,7 +286,7 @@ func TestShutdownEndsTheWaitWhenTheCallerCancels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Shutdown: %v", err)
 	}
-	if lag := time.Since(time.Unix(0, cancelledAt.Load())); lag > 4*core.ClosePoll {
+	if lag := time.Since(time.Unix(0, cancelledAt.Load())); lag > core.CloseListBudget/2 {
 		t.Errorf("shutdown returned %v after the cancel; want it at once", lag)
 	}
 	if closed, open, _ := out.Counts(); closed != 0 || open != 3 {
@@ -456,7 +456,7 @@ func groupTab(t *testing.T, status revier.Status) (*core.Core, *hosttest.FakeRun
 	home.Tab = "t1"
 	marked := revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "taskmgr-ui", Tab: "t2", Vars: map[string]string{core.PanelTargetVar: "tickets"}}
 	sibling := agent("3", "", "")
-	sibling.Tab = "t2"
+	sibling.Tab, sibling.Vars[core.PanelTargetVar] = "t2", "tickets"
 	rt.Add("session:revier", "kitty", home, marked, sibling)
 	probe := &hosttest.FakeProbe{Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: status}}
 	return &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}, rt, []core.Project{prepared(t, tabProject())}
@@ -974,8 +974,8 @@ func TestAShutdownThatClosesNothingSavesNothing(t *testing.T) {
 }
 
 // An instance that names no own panel - every panel carries a target mark and
-// none carries the home one, as an instance opened before the mark existed
-// can - closes an agent as that panel alone. Reading it as a tab opened
+// none carries the home one, as an instance whose active tab was closed -
+// closes an agent as that panel alone. Reading it as a tab opened
 // beside the workspace is a guess, and the guess that is wrong takes the
 // shell the layout declares with it.
 func TestAnAgentClosesAloneWhenTheInstanceNamesNoOwnPanel(t *testing.T) {

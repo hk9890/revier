@@ -169,35 +169,21 @@ func (c *Core) hosts() []revier.Host {
 	return out
 }
 
-// Resolve reports which host and realization serve a target. It returns
-// ErrNoHost when the target declares no realization for any configured host.
-func (c *Core) Resolve(t revier.Target) (revier.Host, revier.Realization, error) {
-	host, real, _, err := c.resolve(t)
-	if err != nil {
-		return nil, revier.Realization{}, noHost{err: err, target: t.Name, reason: noHostReason(t)}
-	}
-	return host, real, nil
-}
-
 // noHost is ErrNoHost for one target: which target, of which project, and the
 // kind of host it lacks. The message is built when it is read: a survey
 // resolves every target on every refresh, and drops this error for each one
 // no host here can realize.
 type noHost struct {
-	err     error
 	target  revier.TargetName
 	project revier.ProjectName
 	reason  string
 }
 
 func (e noHost) Error() string {
-	if e.project == "" {
-		return fmt.Sprintf("%v: target %q %s", e.err, e.target, e.reason)
-	}
-	return fmt.Sprintf("%v: target %q of project %q %s", e.err, e.target, e.project, e.reason)
+	return fmt.Sprintf("%v: target %q of project %q %s", ErrNoHost, e.target, e.project, e.reason)
 }
 
-func (e noHost) Unwrap() error { return e.err }
+func (e noHost) Unwrap() error { return ErrNoHost }
 
 // noHostReason says which kind of host a target that resolved to none needs.
 func noHostReason(t revier.Target) string {
@@ -212,8 +198,10 @@ func noHostReason(t revier.Target) string {
 	return "declares no realization"
 }
 
-// resolve is Resolve plus which side of the host split answered, so the caller
-// can pick the compiled match that belongs to the winning realization.
+// resolve is the host and the realization that serve a target, and which side
+// of the host split answered, so the caller can pick the compiled match that
+// belongs to the winning realization. It returns ErrNoHost, and no other
+// error, when no configured host can realize the target.
 func (c *Core) resolve(t revier.Target) (revier.Host, revier.Realization, revier.HostKind, error) {
 	hasWindow := c.Window != nil && t.Window != nil
 	hasRuntime := c.Runtime != nil && t.Runtime != nil
@@ -260,7 +248,7 @@ func (c *Core) resolveAt(p Project, i int) (revier.Host, revier.Realization, rev
 	}
 	host, real, kind, err := c.resolve(p.Targets[i])
 	if err != nil {
-		return nil, revier.Realization{}, revier.CompiledMatch{}, noHost{err: err, target: p.Targets[i].Name, project: p.Name, reason: noHostReason(p.Targets[i])}
+		return nil, revier.Realization{}, revier.CompiledMatch{}, noHost{target: p.Targets[i].Name, project: p.Name, reason: noHostReason(p.Targets[i])}
 	}
 	m := p.compiled[i].runtime
 	if kind == revier.HostWindow {

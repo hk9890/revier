@@ -24,7 +24,7 @@ func named(t *testing.T, names ...string) (*hosttest.FakeRuntime, *core.Core, []
 				Name: "session:" + name, Launch: []string{"x"}, Match: revier.Match{Title: "^session:" + name + "$"}}},
 		}})
 	}
-	return rt, c, core.Prepare(raw)
+	return rt, c, hosttest.Prepare(raw)
 }
 
 // namedOrder is the projects on the list, top row first.

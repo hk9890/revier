@@ -24,7 +24,7 @@ import (
 // feeds the answers it needs.
 func statusSurface(t *testing.T, shared []core.Status, w, h int, own ...core.Status) Model {
 	t.Helper()
-	projects := core.Prepare([]revier.Project{{Name: "alpha", Path: "/p/alpha"}, {Name: "beta", Path: "/p/beta"}})
+	projects := hosttest.Prepare([]revier.Project{{Name: "alpha", Path: "/p/alpha"}, {Name: "beta", Path: "/p/beta"}})
 	projects[0].Status = own
 	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, t.TempDir(), t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	m.status = newStatuses(shared)
@@ -372,7 +372,7 @@ func TestStatusBeatEndsWithTheLastStatus(t *testing.T) {
 // New marks the beat out for Init, which runs on a copy: a reload after it
 // starts no second beat chain.
 func TestStatusInitBeatIsKept(t *testing.T) {
-	projects := core.Prepare([]revier.Project{{Name: "alpha", Path: "/p/alpha"}})
+	projects := hosttest.Prepare([]revier.Project{{Name: "alpha", Path: "/p/alpha"}})
 	projects[0].Status = []core.Status{{At: core.StatusProject, Run: []string{"p"}}}
 	m := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, t.TempDir(), t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	if m.firstBeat() == nil || !m.status.beating {
@@ -384,7 +384,7 @@ func TestStatusInitBeatIsKept(t *testing.T) {
 		}
 	}
 
-	none := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, core.Prepare([]revier.Project{{Name: "beta", Path: "/p/beta"}}), t.TempDir(), t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
+	none := NewWithoutWaits(&core.Core{Runtime: hosttest.NewRuntime("rt")}, hosttest.Prepare([]revier.Project{{Name: "beta", Path: "/p/beta"}}), t.TempDir(), t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
 	if none.firstBeat() != nil {
 		t.Error("a surface with no status started a beat")
 	}

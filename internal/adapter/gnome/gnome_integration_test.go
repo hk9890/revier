@@ -83,19 +83,17 @@ func TestDecodeFocused(t *testing.T) {
 
 // The listing of wctl 0.23.0, recorded from a scratch file: revier's two
 // rules, a rule that tiles, and the overlay rule the guide had users write by
-// hand. Each keeps all of what wctl printed of it.
+// hand.
 func TestDecodeRulesReadsTheRecordedListing(t *testing.T) {
 	got, err := gnome.DecodeRules(read(t, "rules.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []revier.WindowRule{
-		{Class: "revier-popup", MinWidth: 3400, Place: []string{"center", "top", "1800", "100%"}, Overlay: true,
-			Raw: `{"match":{"class":"revier-popup","min_width":3400},"place":["center","top","1800","100%"],"overlay":true}`},
-		{Class: "revier-popup", Place: []string{"left", "top", "100%", "100%"}, Overlay: true,
-			Raw: `{"match":{"class":"revier-popup"},"place":["left","top","100%","100%"],"overlay":true}`},
-		{Class: "code", Other: true, Raw: `{"match":{"class":"code"},"tile":"left"}`},
-		{Class: "revier-popup", Overlay: true, Raw: `{"match":{"class":"revier-popup"},"overlay":true}`},
+		{Class: "revier-popup", MinWidth: 3400, Place: []string{"center", "top", "1800", "100%"}, Overlay: true},
+		{Class: "revier-popup", Place: []string{"left", "top", "100%", "100%"}, Overlay: true},
+		{Class: "code", Other: true},
+		{Class: "revier-popup", Overlay: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("rules =\n%+v\nwant\n%+v", got, want)
@@ -154,14 +152,11 @@ func TestReadTakesTheRecordedCheck(t *testing.T) {
 	}
 	want := revier.WindowRuleSet{
 		User: revier.WindowRuleFile{Path: "/home/you/.config/gnome-window-control/rules.json", Rules: []revier.WindowRule{
-			{Class: "code", Other: true, Raw: `{"match":{"class":"code"},"tile":"left"}`}}},
+			{Class: "code", Other: true}}},
 		Earlier: []revier.WindowRuleFile{{Path: dir + "/0-other.json", Rules: []revier.WindowRule{
-			{Class: "revier-popup", Other: true, Raw: `{"match":{"class":"revier-popup"},"tile":"left"}`}}}},
+			{Class: "revier-popup", Other: true}}}},
 		Own:       revier.WindowRuleFile{Path: dir + "/revier.json"},
 		OwnExists: true,
-	}
-	for i := range set.Own.Rules {
-		set.Own.Rules[i].Raw = ""
 	}
 	if !reflect.DeepEqual(set.Own.Rules, popupTiers) {
 		t.Errorf("own = %+v, want the three tiers", set.Own.Rules)

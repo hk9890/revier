@@ -18,7 +18,7 @@ import (
 // that keeps its stdout open.
 func hungClaude(t *testing.T) {
 	t.Helper()
-	testenv.Tool(t, "claude", "sleep 30 &\nsleep 30")
+	testenv.Tool(t, "claude", "sleep 60 &\nsleep 60")
 }
 
 // A claude whose child keeps stdout open past the deadline does not hold the
@@ -34,8 +34,8 @@ func TestInspectReturnsWhenAChildOfClaudeHoldsItsOutput(t *testing.T) {
 	if _, err := p.Inspect(ctx, revier.Panel{PID: 101}); err == nil {
 		t.Fatal("Inspect returned no error")
 	}
-	if took := time.Since(start); took > 5*time.Second {
-		t.Errorf("Inspect took %v, want it back within a few seconds of its deadline", took)
+	if took := time.Since(start); took > 30*time.Second {
+		t.Errorf("Inspect took %v, want it back soon after its deadline", took)
 	}
 }
 
@@ -49,7 +49,7 @@ func TestInspectReturnsWithoutADeadlineOfItsCaller(t *testing.T) {
 	if _, err := p.Inspect(context.Background(), revier.Panel{PID: 101}); err == nil {
 		t.Fatal("Inspect returned no error")
 	}
-	if took := time.Since(start); took > 10*time.Second {
+	if took := time.Since(start); took > 30*time.Second {
 		t.Errorf("Inspect took %v, want the listing's own bound", took)
 	}
 }

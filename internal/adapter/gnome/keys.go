@@ -33,7 +33,6 @@ func (k *Keys) Name() string { return "gnome" }
 const (
 	customSchema = "org.gnome.settings-daemon.plugins.media-keys"
 	customPath   = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
-	customChild  = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding"
 )
 
 // builtinSchemas are the desktop's own shortcuts. A chord held here cannot be

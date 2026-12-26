@@ -35,15 +35,11 @@ func TestOpenOutlivesTheKeypress(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	var pid int
-	for deadline := time.Now().Add(2 * time.Second); pid == 0 && time.Now().Before(deadline); {
-		if b, err := os.ReadFile(pidFile); err == nil {
-			pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if pid == 0 {
-		t.Fatal("the launched command never started")
-	}
+	testenv.Eventually(t, "the launched command starts", func() bool {
+		b, _ := os.ReadFile(pidFile)
+		pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+		return pid != 0
+	})
 	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 
 	cancel()

@@ -42,7 +42,7 @@ func copyWorldProbed(t *testing.T, w int) (tui.Model, *hosttest.FakeProbe) {
 		},
 	}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
-	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})

@@ -29,7 +29,7 @@ func commandWorld() (*core.Core, []core.Project, *[]ran) {
 		runs = append(runs, ran{argv: argv, dir: dir})
 		return nil
 	}}
-	projects := core.Prepare([]revier.Project{{Name: "work", Path: "/p/work", Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "work", Path: "/p/work", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "work", Launch: []string{"x"}, Match: revier.Match{Title: "^work$"}}},
 		{Name: "web", Key: "ctrl-shift-i", Command: &revier.Command{Run: []string{"repo-web", "{{.Name}}"}}},
 	}}})

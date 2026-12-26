@@ -588,7 +588,7 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 	var quit tea.Cmd
 	if msg.recorded && !s.walk.cancelled {
 		s.quitting = true
-		quit = tea.Tick(quitAfterShutdown, func(time.Time) tea.Msg { return shutQuitMsg{} })
+		quit = tea.Tick(m.quitWait, func(time.Time) tea.Msg { return shutQuitMsg{} })
 	}
 	// The wait after the closes marks a step still open after its report.
 	s.walk.curtain.settle(s.closed)

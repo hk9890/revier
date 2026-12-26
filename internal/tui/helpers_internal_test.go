@@ -59,7 +59,7 @@ func agentSurface(t *testing.T, title string) (surface, *hosttest.FakeRuntime) {
 		Runtime: rt, View: rt, Ledger: &hosttest.FakeLedger{}, Poll: time.Millisecond,
 		Probes: []revier.AgentProbe{hosttest.SessionProbe{TitleProbe: hosttest.TitleProbe{Harness: "agent"}, Steer: true}},
 	}
-	projects := core.Prepare([]revier.Project{{Name: "demo", Path: t.TempDir(), Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "demo", Path: t.TempDir(), Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{Launch: []string{"kitty"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})
 	r := c.Survey(t.Context(), projects)

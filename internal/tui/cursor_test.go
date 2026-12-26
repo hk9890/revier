@@ -152,7 +152,7 @@ func TestARowASurveyMovedOutOfViewKeepsTheRowsAboveIt(t *testing.T) {
 	for i := range 10 {
 		open(fmt.Sprintf("project-%02d", i))
 	}
-	m := resize(refreshed(t, c, core.Prepare(raw), emptyState(t)), 160, 30)
+	m := resize(refreshed(t, c, hosttest.Prepare(raw), emptyState(t)), 160, 30)
 	m, _ = press(m, "end")
 	wantSelected(t, m, "project-39", "the last row")
 

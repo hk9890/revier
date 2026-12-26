@@ -200,16 +200,13 @@ var PopupHoldWait = 5 * time.Second
 // two quick presses launch two popups, or both raise it and none switches. Two
 // popups share one socket, so a switch reaches the wrong one, and Esc in one
 // can hide the other.
-func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (revier.TargetRef, error) {
-	return c.PopupOn(ctx, PopupPick{}, nil, argv)
-}
-
-// PopupOn is Popup for a press that picks an agent or a project. The pick
-// replaces the switch: a press that picks over the focused popup raises it as
-// any other does. An open popup is told the pick over its socket before the
-// raise, so the surface has it at the focus. A launch carries it
-// in what argv returns, which the caller builds from the same pick. While a
-// curtain is open the pick is dropped with the press. A pick no surface took
+//
+// A pick, of an agent or a project, replaces the switch: a press that picks
+// over the focused popup raises it as any other does. An open popup is told
+// the pick over its socket before the raise, so the surface has it at the
+// focus. A launch carries it in what argv returns, which the caller builds
+// from the same pick. While a curtain is open the pick is dropped with the
+// press. A pick no surface took
 // fails the press once the raise is done: the popup is up, and the caller
 // learns that it shows what it showed.
 //
@@ -218,7 +215,7 @@ func (c *Core) Popup(ctx context.Context, argv func(context.Context) []string) (
 // projects whose targets match that window, else the one whose binding holds
 // it, so the raise opens on it as a launch does. The window is in the listing
 // the press made already, so the raise pays for no other.
-func (c *Core) PopupOn(ctx context.Context, pick PopupPick, projects []Project, argv func(context.Context) []string) (revier.TargetRef, error) {
+func (c *Core) Popup(ctx context.Context, pick PopupPick, projects []Project, argv func(context.Context) []string) (revier.TargetRef, error) {
 	if c.Window == nil {
 		return revier.TargetRef{}, ErrNoPopupHost
 	}

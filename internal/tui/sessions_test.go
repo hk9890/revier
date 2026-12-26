@@ -179,7 +179,7 @@ func TestAPlannedResumeShowsItsConversation(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.NewResumableProbe("claude", "claude")}}
 	worktree := t.TempDir()
-	projects := core.Prepare([]revier.Project{{Name: "work", Path: "/p/work", Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "work", Path: "/p/work", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "work", Match: revier.Match{Title: "^work$"}, Tabs: []revier.TargetName{"agent"},
 		}},

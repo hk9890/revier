@@ -252,7 +252,7 @@ type entry struct {
 }
 
 // usage is the tokens one answer counted, and how long the cache it wrote
-// lives: the tokens written for five minutes and for an hour. It holds no
+// lives: whether any was written for five minutes. It holds no
 // session cost, whose one source is a copy of the status line's input that
 // every user would write, and no context share, whose size no transcript has.
 type usage struct {
@@ -261,7 +261,6 @@ type usage struct {
 	CacheCreate   int `json:"cache_creation_input_tokens"`
 	CacheCreation struct {
 		FiveMinutes int `json:"ephemeral_5m_input_tokens"`
-		OneHour     int `json:"ephemeral_1h_input_tokens"`
 	} `json:"cache_creation"`
 }
 
