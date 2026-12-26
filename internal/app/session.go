@@ -23,9 +23,13 @@ var ErrNothingOpen = errors.New("nothing is open; no session saved")
 // SaveSession records what r found open under stateRoot, named name and
 // stamped at, and returns the session as stored, the file it wrote, and what
 // the save could not record. It refuses with ErrNothingOpen when no project
-// is open. The command and the surface both save through here, so the
+// is open, and fails when the runtime did not answer r: what is open is then not
+// known. The command and the surface both save through here, so the
 // refusal and what is logged are decided once.
 func SaveSession(ctx context.Context, c *core.Core, stateRoot string, r core.Report, name string, at time.Time) (session.Session, string, core.SessionGaps, error) {
+	if err := c.RuntimeErr(r); err != nil {
+		return session.Session{}, "", core.SessionGaps{}, fmt.Errorf("no session saved: %w", err)
+	}
 	s, gaps := c.Session(ctx, r)
 	if len(s.Projects) == 0 {
 		return session.Session{}, "", gaps, ErrNothingOpen

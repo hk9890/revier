@@ -161,6 +161,7 @@ type savedMsg struct {
 	stored session.Session
 	gaps   core.SessionGaps
 	err    error
+	silent string // runtimeSilent of the save's survey, for a save that failed
 }
 
 // restoredMsg is a restore's answer.
@@ -425,7 +426,7 @@ func (sc *sessionsScreen) save(sf surface) tea.Cmd {
 		report := c.Survey(ctx, projects)
 		stored, _, gaps, err := app.SaveSession(ctx, c, root, report, name, time.Now())
 		if err != nil {
-			return savedMsg{err: err}
+			return savedMsg{err: err, silent: runtimeSilent(c, report)}
 		}
 		return savedMsg{stored: stored, gaps: gaps}
 	}
@@ -444,6 +445,9 @@ func (sc *sessionsScreen) saved(root string, th theme.Theme, msg savedMsg) error
 		// A save from this screen whose survey or write failed is an ERROR
 		// "session save" with err.
 		slog.Error("session save", "err", msg.err)
+		if msg.silent != "" {
+			return failSaid(errors.New("no session saved: " + msg.silent))
+		}
 		return fail("session save", "", msg.err)
 	}
 	err := sc.load(root, th, msg.stored.ID)

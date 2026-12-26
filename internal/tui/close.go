@@ -39,6 +39,7 @@ type closePlannedMsg struct {
 	windows  int                  // the open windows a project's close leaves to their applications
 	raises   int                  // Model.raises at the press
 	agent    bool                 // alt+q on an agent row: always asks
+	silent   error                // the host of what was to close did not answer the survey, so an empty plan is not nothing open
 	pauses   *core.PauseScope     // what alt+p on the confirm pauses, nil for none
 }
 
@@ -137,6 +138,7 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
 		defer cancel()
 		r := c.Survey(ctx, projects)
+		asked.silent = silentOver(c, r, asked)
 		if whole {
 			asked.windows = c.WindowsLeft(r, project)
 			asked.shared = c.SharedWith(r, project)
@@ -148,6 +150,22 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
+// silentOver is why the survey r cannot say whether what a close asked for is
+// open: the host of the target did not answer it, or, for a project and for an
+// agent, the runtime did not. It is nil where the host answered.
+func silentOver(c *core.Core, r core.Report, asked closePlannedMsg) error {
+	if asked.row.Target != "" {
+		if tv, ok := targetView(r.Views, asked.project, asked.row.Target); ok && tv.Unknown != "" {
+			return errors.New(tv.Unknown)
+		}
+		return nil
+	}
+	if silent := runtimeSilent(c, r); silent != "" {
+		return errors.New(silent)
+	}
+	return nil
+}
+
 // closePlanned takes the plan a del asked for. A screen opened since, a close
 // started since, a delete question open, a quit that waits, or a raise of the
 // popup since drops it, and nothing is asked: the press it answers is no longer the last. A
@@ -156,6 +174,20 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" || m.quits {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
+		return m, nil
+	}
+	if len(msg.plan) == 0 && msg.silent != nil {
+		// Nothing is known to be open, and nothing is known to be closed
+		// (decisions/0206): nothing closes and nothing is deleted. Logs
+		// "close: host did not answer" at Warn with project, target, empty for
+		// a project and for an agent, and err.
+		slog.Warn("close: host did not answer", "project", msg.project, "target", msg.row.Target, "err", msg.silent)
+		kept := "closed"
+		if msg.drop {
+			kept = "deleted"
+		}
+		rest := ": " + msg.silent.Error() + "; nothing was " + kept
+		m.err = errors.New(elide(msg.label, max(m.help.Width()-1-lipgloss.Width(rest), minTitleName)) + rest)
 		return m, nil
 	}
 	if len(msg.plan) == 0 && msg.drop {
@@ -336,12 +368,13 @@ func (s *shutdown) title() string {
 	return s.titleIn(math.MaxInt)
 }
 
+// minTitleName is the cells a name keeps in the footer's line. With less it names
+// nothing, and the footer cuts the line's end instead, with an ellipsis.
+const minTitleName = 12
+
 // titleIn is the title in width cells, the project's name cut in its middle
-// where the whole does not fit. The name keeps minTitleName cells: with less
-// it names nothing, and the footer cuts the line's end instead, with an
-// ellipsis.
+// where the whole does not fit, to minTitleName cells at least.
 func (s *shutdown) titleIn(width int) string {
-	const minTitleName = 12
 	label := ""
 	if s.pick != (core.CloseRow{}) {
 		label = s.label + " of "

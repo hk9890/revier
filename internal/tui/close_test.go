@@ -614,3 +614,27 @@ func TestDelOnWhatIsNotOpenSaysSoAsANote(t *testing.T) {
 		t.Errorf("footer = %q, want the note in the dim of a note, %q", f, want)
 	}
 }
+
+// del and alt+del on a project whose runtime stopped answering after the last
+// survey say so: nothing closes, nothing is deleted, and nothing is said to be
+// closed. Only a window of it is open for sure, and the word is not that.
+func TestDelWhileTheRuntimeIsSilentClaimsNothing(t *testing.T) {
+	for key, kept := range map[string]string{"delete": "closed", "alt+delete": "deleted"} {
+		rt, wm, c, projects := world(t, 1)
+		wm.Add("Code", "code-project-00")
+		inFiles(projects)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+		rt.SetInstancesErr(errors.New("socket timed out"))
+		m = run(press(m, key))
+		if f := footer(m); !strings.Contains(f, "project-00: rt does not answer; nothing was "+kept) {
+			t.Errorf("%s: footer = %q, want that rt does not answer", key, f)
+		}
+		narrow := run(press(resize(m, 58, 20), key))
+		if f := footer(narrow); !strings.Contains(f, "project-00: rt does not answer; nothing was "+kept) {
+			t.Errorf("%s: footer = %q on a narrow terminal, want it whole", key, f)
+		}
+		if len(rt.Closed) != 0 || strings.Contains(screen(m), "Close and delete") {
+			t.Errorf("%s: closed %v, want nothing closed and nothing asked:\n%s", key, rt.Closed, screen(m))
+		}
+	}
+}

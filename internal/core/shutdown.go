@@ -432,6 +432,19 @@ func (c *Core) RuntimeUnknown(v revier.ProjectView) bool {
 	})
 }
 
+// RuntimeErr is why the survey r says nothing of what the runtime runs, and nil
+// where the runtime answered it: nothing listed is then not nothing open
+// (decisions/0206).
+func (c *Core) RuntimeErr(r Report) error {
+	name := nameOf(c.Runtime)
+	switch err := r.Failed[name]; {
+	case err == nil, errors.Is(err, revier.ErrNoRuntime):
+		return err
+	default:
+		return fmt.Errorf("%s does not answer: %w", name, err)
+	}
+}
+
 // CloseLast moves the steps that would end the calling process to the end of
 // the plan, so a shutdown run from a terminal of a workspace closes everything
 // else before its own terminal. Inside a step that closes a tab, the panel the
