@@ -1,8 +1,10 @@
 package tui_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -583,6 +585,32 @@ func TestAnErrorLineAndAWarningLineHaveTheirOwnMarks(t *testing.T) {
 		mark := func(row string) string { return ansi.Cut(row, at-2, at-1) }
 		if mark(warn) == mark(failed) || strings.TrimSpace(mark(warn)) == "" {
 			t.Errorf("%s: an ERROR line has the mark %q and a WARN line %q", glyphs, mark(failed), mark(warn))
+		}
+	}
+}
+
+// The log line of a failed press says what the footer said: the operation
+// and the project. The footer sends the user to it.
+func TestAFailedPressIsLoggedByItsNameAndProject(t *testing.T) {
+	for pressed, want := range map[string]string{"enter": "open failed", "alt+e": "edit failed"} {
+		m, _, _ := projectSurface(t, "path = \"/tmp/demo\"\n[[target\nname = \"x\"\n", hosttest.NewRuntime("rt"))
+		var log bytes.Buffer
+		was := slog.Default()
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
+		t.Cleanup(func() { slog.SetDefault(was) })
+		m, cmd := press(m, pressed)
+		if cmd != nil {
+			m = run(m, cmd)
+		}
+		if !strings.Contains(footer(m), want+": demo") {
+			t.Fatalf("footer after %s = %q, want %q", pressed, footer(m), want)
+		}
+		var line struct{ Level, Msg, Project, Err string }
+		if err := json.Unmarshal(log.Bytes(), &line); err != nil {
+			t.Fatalf("log after %s = %q: %v", pressed, log.String(), err)
+		}
+		if line.Level != "ERROR" || line.Msg != want || line.Project != "demo" || line.Err == "" {
+			t.Errorf("log after %s = %+v, want an ERROR %q of project demo with its reason", pressed, line, want)
 		}
 	}
 }
