@@ -240,8 +240,12 @@ Each agent takes two lines:
   once the cache is cold:
   the next prompt to that agent then reads the whole conversation again.
 
-Type to filter by what the agent does, its project or its worktree. The pane
-shows the agent's [address](agents.md#drive-an-agent-from-a-script), its
+Type to filter by what the agent does, its project or its worktree. The
+cursor goes to an agent whose row holds what you typed in one piece, and only
+without one to an agent that holds the letters apart. Among several, it goes
+to one at rest before one that works.
+
+The pane shows the agent's [address](agents.md#drive-an-agent-from-a-script), its
 harness, its name, its conversation id, and its terminal. The Model row
 gives the model of a Claude Code agent, such as `Opus 5.5`, once the agent has
 answered or you set one with `/model`. A switch with `/model` while the

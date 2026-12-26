@@ -266,6 +266,29 @@ func TestAQueryOverTheAgentListGoesToTheWaitingMatch(t *testing.T) {
 	}
 }
 
+// A query goes to the agent whose row holds it whole, also when that agent
+// works: an agent at rest that holds its letters apart is not the one typed
+// for. Among agents that hold it whole, the one at rest is selected.
+func TestAQueryGoesToTheAgentThatHoldsItWhole(t *testing.T) {
+	working := listed{project: "infra", status: revier.StatusWorking, on: "move the zone"}
+	apart := listed{project: "observability", status: revier.StatusIdle, on: "in no form are any"}
+	m, _, _ := listedWorld(t, 140, 30, working, apart)
+	m, _ = press(m, "infra")
+	if rows := listedRows(m); len(rows) != 2 {
+		t.Fatalf("rows = %q, want both agents matched", rows)
+	}
+	if row := selectedRow(t, m); !strings.Contains(row, "move the zone") {
+		t.Errorf("selected = %q, want the agent of infra", row)
+	}
+
+	m, _, _ = listedWorld(t, 140, 30, working, apart,
+		listed{project: "infra", status: revier.StatusIdle, on: "the rester"})
+	m, _ = press(m, "infra")
+	if row := selectedRow(t, m); !strings.Contains(row, "the rester") {
+		t.Errorf("selected = %q, want the idle agent of infra", row)
+	}
+}
+
 // The cursor stays on its agent when a survey reorders the rows, so the
 // mirror beside it does not change under the reader.
 func TestTheCursorFollowsItsAgentThroughAReordering(t *testing.T) {
