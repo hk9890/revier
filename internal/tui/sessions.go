@@ -74,9 +74,13 @@ const minSessionName = 10
 
 // nameRoom is the width of the name column in room cells, which hold the name,
 // the reason and what the session holds: the widest name, or what the reasons
-// leave of the room, and the counts too where a name still fits beside them.
+// and a cell of air at the row's end leave of the room, and the counts too
+// where a name still fits beside them.
 func (d sessionDelegate) nameRoom(room int) int {
-	left := room - d.reasonWidth
+	left := room
+	if d.reasonWidth > 0 {
+		left -= d.reasonWidth + 1
+	}
 	if d.holdsWidth > 0 && left-d.holdsWidth-sessionHoldsGap >= minSessionName {
 		left -= d.holdsWidth + sessionHoldsGap
 	}
@@ -123,12 +127,13 @@ func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	row := lead + cell(s.Name, nameWidth, th.ProjectName)
 	// With room, the reason follows the name, and what the session holds
 	// stands at the row's right end, a column in; a named session's reason
-	// gives way first. A session with no name has its reason as its one
+	// gives way first, and stands where the counts have no room anyway. A session with no name has its reason as its one
 	// label, so it keeps it.
 	holds := sessionHolds(s)
 	need := lipgloss.Width(holds) + sessionHoldsGap
-	if reason := s.Reason.Text(); s.Name == "" || lipgloss.Width(row)+lipgloss.Width(reason)+need <= m.Width() {
-		row += style(th.NameDim).Render(ellipsis(reason, m.Width()-lipgloss.Width(row)))
+	left, reason := m.Width()-lipgloss.Width(row), s.Reason.Text()
+	if w := lipgloss.Width(reason); s.Name == "" || w+need <= left || (need > left && w < left) {
+		row += style(th.NameDim).Render(ellipsis(reason, left))
 	}
 	if gap := m.Width() - lipgloss.Width(row) - lipgloss.Width(holds) - 1; gap >= 2 {
 		row += style(th.Count).Render(strings.Repeat(" ", gap) + holds)

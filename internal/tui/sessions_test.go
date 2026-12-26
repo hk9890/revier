@@ -138,6 +138,9 @@ func TestALongSessionNameLeavesTheOtherRowsTheirColumns(t *testing.T) {
 		m := resize(refreshed(t, c, projects, root), width, 30)
 		m, _ = press(m, "alt+s")
 		body := rows(m)
+		if !strings.Contains(body[0], "saved by hand") || strings.Contains(body[2], "project closed│") {
+			t.Errorf("at %d, rows = %q, want the named session's reason too, and air before the border", width, body[:3])
+		}
 		if !strings.Contains(body[0], "before") || !strings.Contains(body[0], "…") {
 			t.Errorf("at %d, row = %q, want the long name cut with a mark", width, body[0])
 		}
