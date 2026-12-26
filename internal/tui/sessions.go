@@ -964,7 +964,7 @@ func planRow(th theme.Theme, op, name, state, rest string, restStyle lipgloss.St
 	for i := range parts {
 		parts[i] = indent + restStyle.Render(parts[i])
 	}
-	head = ansi.Truncate(head, lipgloss.Width(strings.TrimRight(ansi.Strip(head), " ")), "")
+	head = truncate(head, lipgloss.Width(strings.TrimRight(ansi.Strip(head), " ")), "")
 	return head + "\n" + strings.Join(parts, "\n")
 }
 

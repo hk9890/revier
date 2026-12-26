@@ -122,6 +122,28 @@ func TestAgentRefusesWhatIsNotAnAgent(t *testing.T) {
 	}
 }
 
+// A program that ended is no agent, although its window still shows it: the
+// survey lists the live agent beside it alone, and the workspace is still up.
+// An address that names the ended panel is refused with the reason, and at
+// once: nothing starts there again.
+func TestAProgramThatEndedIsNoAgent(t *testing.T) {
+	ended := agentPanel("1", "idle")
+	ended.Ended = true
+	c, _ := agentCore(ended, agentPanel("2", "idle"))
+	p := prepared(t, project())
+
+	v := survey(t, c, []core.Project{p}).Views[0]
+	if len(v.Agents) != 1 || v.Agents[0].Panel != "2" {
+		t.Errorf("agents = %+v, want the live agent alone", v.Agents)
+	}
+	if home := v.Targets[0]; home.Ref == (revier.TargetRef{}) {
+		t.Errorf("home = %+v, want it still up", home)
+	}
+	if _, err := c.StartedAgent(t.Context(), p, "home:1"); !errors.Is(err, core.ErrAgentGone) || !strings.Contains(err.Error(), "its program ended") {
+		t.Errorf("StartedAgent = %v, want ErrAgentGone with the reason", err)
+	}
+}
+
 // Each state is a wait of its own, and stopped is idle, done, error or
 // blocked, on the words of the Program Status Protocol: neither working nor
 // unknown ends it. A word revier wrote before

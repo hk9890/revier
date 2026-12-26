@@ -332,12 +332,16 @@ func highlight(text string, matches []int, plain, match lipgloss.Style) string {
 		hit[i] = true
 	}
 	var b strings.Builder
-	for i, r := range text {
-		if hit[i] {
-			b.WriteString(match.Render(string(r)))
-		} else {
-			b.WriteString(plain.Render(string(r)))
+	at := 0
+	for _, c := range screenCells(text, nil) {
+		st := plain
+		for i := range len(c.s) {
+			if hit[at+i] {
+				st = match
+			}
 		}
+		b.WriteString(st.Render(c.s))
+		at += len(c.s)
 	}
 	return b.String()
 }

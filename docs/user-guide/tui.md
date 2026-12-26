@@ -245,8 +245,12 @@ Each agent takes two lines:
   once the cache is cold:
   the next prompt to that agent then reads the whole conversation again.
 
-Type to filter by what the agent does, its project or its worktree. The pane
-shows the agent's [address](agents.md#drive-an-agent-from-a-script), its
+Type to filter by what the agent does, its project or its worktree. The
+cursor goes to an agent whose row holds what you typed in one piece, and only
+without one to an agent that holds the letters apart. Among several, it goes
+to one at rest before one that works.
+
+The pane shows the agent's [address](agents.md#drive-an-agent-from-a-script), its
 harness, its name, its conversation id, and its terminal. The Model row
 gives the model of a Claude Code agent, such as `Opus 5.5`, once the agent has
 answered or you set one with `/model`. A switch with `/model` while the
@@ -338,7 +342,7 @@ Each screen takes the place of the list. Esc goes back one step.
 | alt+f | filter | Change the [tag filter](#filter-by-tags), or save it as the default. |
 | alt+a | assist | Raise `revier-config-assistant`: Claude Code beside the TUI, briefed to fix your configuration. See [agents.md](agents.md#let-an-agent-configure-revier). |
 | alt+h | help | Every key the TUI knows, including your target keys |
-| alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first. Enter, or a click, shows every field of a line. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. The operations on another machine are in its own log. |
+| alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first. Enter, or a click, shows every field of a line. When revier cannot read the log or a part of it, the screen says so. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. The operations on another machine are in its own log. |
 
 In a form, Tab and ↑ ↓ move between fields, Enter saves, Esc cancels. The
 fields are those of [configuration.md](configuration.md).
