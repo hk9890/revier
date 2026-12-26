@@ -39,10 +39,13 @@ func TestTheSurfaceWritesWhatItSawOnlyWhenItChanges(t *testing.T) {
 		t.Fatalf("seen = %+v, %v, want project-01's home", s, ok)
 	}
 
-	forget(t, root)
+	kept := []byte("# kept\n")
+	if err := os.WriteFile(session.SeenPath(root), kept, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	m = seenSurvey(m)
-	if _, ok := seenOnDisk(t, root); ok {
-		t.Error("the same survey wrote again, want nothing written")
+	if got, err := os.ReadFile(session.SeenPath(root)); err != nil || string(got) != string(kept) {
+		t.Errorf("seen.toml = %q, %v after the same survey, want nothing written", got, err)
 	}
 
 	rt.Add("session:project-00", "kitty")
@@ -148,5 +151,28 @@ func TestTheSurfaceWritesTheSameSetAgainAfterAShutdownElsewhere(t *testing.T) {
 	seenSurvey(m)
 	if s, ok := seenOnDisk(t, root); !ok || len(s.Projects) != 1 {
 		t.Errorf("seen = %+v, %v after Start fresh, want project-01's home written again", s, ok)
+	}
+}
+
+// A full shutdown takes what was last seen off the disk before its first close.
+// One that then left everything open, here or in another process, does not leave
+// the surface without it: the same set is written again.
+func TestWhatWasSeenIsWrittenAgainAfterAShutdownThatClosedNothing(t *testing.T) {
+	root := emptyState(t)
+	m, rt := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+	if _, ok := seenOnDisk(t, root); !ok {
+		t.Fatal("nothing seen on disk before the shutdown")
+	}
+	rt.CloseErr = errors.New("hc: timeout")
+	m, _ = press(m, "alt+s")
+	m = run(press(m, "alt+q"))
+	m = run(press(toFirstChoice(m), "enter"))
+	if _, ok := seenOnDisk(t, root); ok {
+		t.Fatal("the shutdown left what was seen on disk")
+	}
+	seenSurvey(m)
+	if s, ok := seenOnDisk(t, root); !ok || len(s.Projects) != 1 {
+		t.Errorf("seen on disk = %+v, %v; want project-01 again", s, ok)
 	}
 }

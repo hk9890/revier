@@ -29,9 +29,9 @@ import (
 // the close del runs (close.go), and always asks. The pane shows the plan of
 // the row under the cursor. The run saves the session when it changed and
 // closes what the plan names, through app.Close, as `revier shutdown` does. A
-// project's shutdown leaves the surface up to say what came of it. A full one
-// says it briefly and quits, the popup included, so the next start offers the
-// restore.
+// project's shutdown leaves the surface up to say what came of it, and so does a
+// full one that left something open. One that did not says it briefly and quits,
+// the popup included, so the next start offers the restore.
 
 // shutdownBarKey opens the confirm.
 const shutdownBarKey = "alt+q"
@@ -99,6 +99,7 @@ type shutdown struct {
 	// ended only the wait, so what was still listed open may yet close.
 	waitEnded bool
 	quitting  bool   // a full shutdown is done: the surface quits on the next key or the wait
+	waitsKey  bool   // that quit has no wait: the result says what stayed open
 	back      screen // the screen the confirm was opened from, which Esc returns to; the surface for a close (one)
 
 	// one is a close del, alt+del or alt+q on an agent row asked for
@@ -263,8 +264,11 @@ func (s *shutdown) rows() int {
 // move moves the cursor by, and the plan in view follows it to a
 // project's part. Cancel keeps the plan last shown, and so does every step
 // but the confirm's choice: the result shows the plan that ran. A scrolled
-// body goes back to the cursor.
+// body goes back to the cursor, and stays where it is with no row to choose.
 func (s *shutdown) move(by int) {
+	if s.rows() == 0 {
+		return
+	}
 	s.reading = false
 	s.row = min(max(s.row+by, 0), max(s.rows()-1, 0))
 	if s.step == shutConfirm && !s.running && s.parts() && s.row < len(s.plans) {
@@ -284,16 +288,16 @@ func (s *shutdown) offersPause(sf surface, plan []core.CloseStep) bool {
 // offers the pause, and the page keys while the body is longer than the
 // screen. They stand behind esc, so a footer too narrow for all of them drops
 // the page keys and keeps the way back. With no row to choose, as on its
-// result or with nothing to close, only the way back, and after a full
-// shutdown the quit, which any key is.
+// result or with nothing to close, only the way back and the page keys, and
+// after a full shutdown the quit, which any key is.
 func (s *shutdown) help(sf surface) []key.Binding {
 	if s.quitting {
 		return []key.Binding{helpKey("any key", sf.keys.Quit.Help().Desc)}
 	}
-	if s.step != shutConfirm || s.rows() == 0 {
-		return []key.Binding{helpKey("esc", "back"), sf.keys.Quit}
+	var keys []key.Binding
+	if s.rows() > 0 {
+		keys = append(keys, helpKey("↑↓", "choose"), helpKey("enter", "confirm"))
 	}
-	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm")}
 	if s.offersPause(sf, s.plan) {
 		keys = append(keys, helpKey(pauseKey, "pause first"))
 	}
@@ -594,17 +598,36 @@ func closeAnswer(res app.CloseResult, err error) shutdownMsg {
 	return shutdownMsg{closed: res.Closed, recorded: res.Recorded}
 }
 
-// complete is the result of a shutdown that closed all it planned. Only a
-// shutdown of every project leaves nothing open, so only it says that it is
-// safe to leave.
+// complete is the result of a shutdown that closed all it planned, under the
+// line that names the project (outcome). Only a shutdown of every project leaves
+// nothing open, so only it says that it is safe to leave.
 func (s *shutdown) complete(n int) string {
-	switch {
-	case s.whole:
+	if s.whole {
 		return fmt.Sprintf("Shutdown complete: closed %d. It is safe to leave.", n)
-	case s.project != "" && s.scope == core.ShutdownAll && !s.one:
-		return fmt.Sprintf("%s is shut down: closed %d.", s.project, n)
 	}
 	return fmt.Sprintf("Closed %d.", n)
+}
+
+// outcome is how the shutdown ended, in width cells: a project's name gives way
+// from its middle, so that what came of it stays whole.
+func (s *shutdown) outcome(width int) string {
+	_, open, failed := s.closed.Counts()
+	switch {
+	case s.walk.cancelled:
+		return "Shutdown cancelled"
+	case open+failed > 0:
+		return "Shutdown finished with problems"
+	case s.whole:
+		return "Every project is shut down"
+	}
+	said := " is shut down"
+	switch s.scope {
+	case core.ShutdownAgents:
+		said = ": agents closed"
+	case core.ShutdownTargets:
+		said = ": targets with no agent closed"
+	}
+	return elide(string(s.project), max(width-lipgloss.Width(said), minTitleName)) + said
 }
 
 // savedNote is what the save before a close came to, as the result says it.
@@ -652,7 +675,7 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, s.walk.curtain.finish(m.core, failedEnd(cancelled, msg.err), m.curtainLift, s.walk.curtain.back(m.core, m.popup))
 	}
-	s.step, s.row, s.saved, s.closed = shutDone, 0, msg.saved, msg.closed
+	s.step, s.row, s.reading, s.saved, s.closed = shutDone, 0, false, msg.saved, msg.closed
 	// A cancel that came after the last step was walked left no step
 	// unreached: it can only have ended the wait, so the result is that of a
 	// shutdown nobody cancelled, with what was still listed open, and a full
@@ -678,6 +701,11 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 		// The quit counts from the end, beside the curtains' lift: it ends
 		// them too.
 		return m, tea.Batch(quit, s.walk.curtain.finish(m.core, end, m.curtainLift, nil))
+	case !s.walk.curtain.up():
+		// An agent's workspace stayed open: the result says so until a key, which
+		// quits.
+		s.waitsKey = true
+		return m, nil
 	}
 	// The summary of what went wrong stays until the user closed it, and the
 	// quit counts from then.
@@ -754,7 +782,7 @@ func (s *shutdown) header(sf surface) header {
 	if s.one {
 		title = "Close"
 	}
-	return header{title: title, subtitle: " " + sf.theme.Meta.Render(s.question())}
+	return header{title: title, subtitle: " " + sf.theme.Meta.Render(s.question(sf.list-2))}
 }
 
 // body is the choices. With no pane, the plan under them can be longer than
@@ -788,8 +816,9 @@ func (s *shutdown) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	return outcome{err: sf.err}, nil
 }
 
-// question is what the confirm asks, on the line over the rule.
-func (s *shutdown) question() string {
+// question is what the confirm asks, or how the shutdown ended, on the line over
+// the rule, which has width cells for it.
+func (s *shutdown) question(width int) string {
 	switch {
 	case s.running && s.one:
 		return "Closing " + s.title() + ": wait until it ends"
@@ -800,7 +829,7 @@ func (s *shutdown) question() string {
 	}
 	switch {
 	case s.step == shutDone:
-		return "Shut down"
+		return s.outcome(width)
 	case s.whole:
 		return "Shut down every project?"
 	}
@@ -839,11 +868,12 @@ func (s *shutdown) text(sf surface) (string, int) {
 		return ask, at
 	case shutDone:
 		n, open, failed := s.closed.Counts()
+		var unreached []core.CloseStep
 		if s.walk.cancelled {
-			open += len(s.unreached())
+			unreached = s.unreached()
 		}
-		result, style := fmt.Sprintf("closed %d, %d still open", n, open), th.Attention
-		if open == 0 && failed == 0 {
+		result, style := s.closed.Summary(len(unreached)), th.Attention
+		if open+failed+len(unreached) == 0 {
 			result, style = s.complete(n), th.Running
 		}
 		done := say(style, result)
@@ -851,19 +881,20 @@ func (s *shutdown) text(sf surface) (string, int) {
 			done += "\n" + say(th.Meta, "cancelled while waiting; they may still close")
 		}
 		done += "\n" + say(th.Meta, s.saved)
-		// What did not close, and what a cancel left, are said on the
-		// result's own rows, so the footer keeps the result's keys.
-		if failed > 0 {
-			done += "\n" + say(th.Attention, core.Count(failed, "step")+" did not close")
-		}
-		if s.walk.cancelled {
-			done += "\n" + say(th.Attention, s.notReached())
-			if n := s.closed.Pending(); n > 0 {
-				done += "\n" + say(th.Meta, core.Count(n, "step")+" asked to close may still close")
-			}
+		if pending := s.closed.Pending(); s.walk.cancelled && pending > 0 {
+			done += "\n" + say(th.Meta, core.Count(pending, "step")+" asked to close may still close")
 		}
 		if s.quitting {
-			done += "\n\n" + say(th.NameDim, "revier quits; the next start offers the restore")
+			quits := "revier quits"
+			if s.waitsKey {
+				quits = "press any key to quit"
+			}
+			done += "\n\n" + say(th.NameDim, quits+"; the next start offers the restore")
+		}
+		// With no pane beside the result, the steps the pane would show open
+		// go under it.
+		if left := s.shortLeft(th, w); sf.pane <= 0 && left != "" {
+			done += "\n\n" + left
 		}
 		return done, 0
 	}
@@ -919,10 +950,63 @@ func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
 			names = append(names, plan[i].Name())
 			busy = append(busy, plan[i].BusyAgents()...)
 		}
-		lines = append(lines, " "+hang(th.ProjectName.Render(string(project)+": "), strings.Join(names, ", "), w-1, th.Path))
+		lines = append(lines, shortRow(th, project, strings.Join(names, ", "), w, th.Path))
 		for _, a := range busy {
 			lines = append(lines, "   "+th.ProjectName.Render(a.State.Harness)+" "+statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status)))
 		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// shortRow is a project's line where there is no pane: its name, and beside it
+// what is said of it. A name that leaves that less than half of the line has it
+// on lines of its own, or its words broke in a column a few cells wide.
+func shortRow(th theme.Theme, project revier.ProjectName, said string, w int, style lipgloss.Style) string {
+	name := string(project) + ": "
+	if lipgloss.Width(name) <= w/2 || lipgloss.Width(name+said) < w {
+		return " " + hang(th.ProjectName.Render(name), said, w-1, style)
+	}
+	return " " + th.ProjectName.Render(elide(string(project), w-3)+":") + "\n" + hang(strings.Repeat(" ", planRestIndent), said, w-1, style)
+}
+
+// shortLeft is what the shutdown left open, on a terminal too narrow for the
+// pane: a line a project, with the steps that did not close and why.
+func (s *shutdown) shortLeft(th theme.Theme, w int) string {
+	type reason struct {
+		why   string
+		steps []string
+	}
+	var order []revier.ProjectName
+	left := map[revier.ProjectName][]reason{}
+	add := func(step core.CloseStep, why string) {
+		reasons, named := left[step.Project]
+		if !named {
+			order = append(order, step.Project)
+		}
+		i := slices.IndexFunc(reasons, func(r reason) bool { return r.why == why })
+		if i < 0 {
+			i, reasons = len(reasons), append(reasons, reason{why: why})
+		}
+		reasons[i].steps = append(reasons[i].steps, step.Name())
+		left[step.Project] = reasons
+	}
+	for _, r := range s.closed {
+		if r.Err != nil || r.Open || r.Action.Leaves() {
+			add(r.CloseStep, r.Note())
+		}
+	}
+	if s.walk.cancelled {
+		for _, step := range s.unreached() {
+			add(step, "not reached")
+		}
+	}
+	var lines []string
+	for _, project := range order {
+		var said []string
+		for _, r := range left[project] {
+			said = append(said, fmt.Sprintf("%s (%s)", strings.Join(r.steps, ", "), r.why))
+		}
+		lines = append(lines, shortRow(th, project, strings.Join(said, "; "), w, th.PathMissing))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -1020,7 +1104,7 @@ func (s *shutdown) detail(sf surface) string {
 		}
 		fit(blocks.done(), tail, true)
 	case s.step == shutDone:
-		b.WriteString(paneHeading(th, "Closed", w))
+		b.WriteString(paneHeading(th, "Result", w))
 		blocks := newStepBlocks(th, w)
 		closedRows(blocks, s.closed, true)
 		if s.walk.cancelled {

@@ -22,6 +22,7 @@ type schedule struct {
 	surveying bool          // a survey is out, so a focus regained starts no second one
 	idle      bool          // a survey waits for the files read again: the chain ended while hidden, or a raise or a focus regained dropped its tick
 	chain     int           // the number of the refresh tick that is out; an older one is dropped
+	owed      bool          // a survey that starts from now on is waited for: the chain goes on for it at once, also while hidden
 }
 
 // blurredRefresh is how often a surface whose window has no focus refreshes:
@@ -36,9 +37,13 @@ func newSchedule(refresh time.Duration) schedule {
 }
 
 // interval is how long the surface waits for its next refresh: the refresh
-// with the focus, longer without it. A launch still coming up (claiming) keeps
-// the refresh, because the survey is what claims its window.
+// with the focus, longer without it, and none for a survey owed. A launch
+// still coming up (claiming) keeps the refresh, because the survey is what claims
+// its window.
 func (s *schedule) interval(claiming bool) time.Duration {
+	if s.owed {
+		return 0
+	}
 	if s.blurred && !claiming {
 		return blurredRefresh
 	}
@@ -55,7 +60,7 @@ func (s *schedule) ticked(chain int, claiming bool) bool {
 		s.idle = true
 		return false
 	}
-	s.surveying = true
+	s.surveying, s.owed = true, false
 	return true
 }
 
@@ -81,7 +86,7 @@ func (s *schedule) surveyAnswered(claiming bool) (after time.Duration, again boo
 // survey already out at the hide can write it while hidden; once
 // the chain ended, the next comes at the raise.
 func (s *schedule) rests(claiming bool) bool {
-	return s.hidden && !claiming
+	return s.hidden && !claiming && !s.owed
 }
 
 // surveyNow asks for a survey at once, since the rows are out of date. It
@@ -92,7 +97,7 @@ func (s *schedule) surveyNow() bool {
 		return false
 	}
 	s.chain++
-	s.surveying = true
+	s.surveying, s.owed = true, false
 	return true
 }
 
@@ -145,6 +150,14 @@ func (s *schedule) filesRead() bool {
 // a survey that listed it minimized then is no hide by the desktop.
 func (s *schedule) restoreEnded() {
 	s.look++
+}
+
+// owe asks for a survey that starts from now on, also while hidden. It reports
+// whether to start it now: one that is out started too early, and its answer is
+// followed by the one owed.
+func (s *schedule) owe() bool {
+	s.owed = true
+	return s.surveyNow()
 }
 
 // tellsOfHide reports whether a survey that started at look can say that the

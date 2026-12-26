@@ -113,8 +113,16 @@ func (m Model) View() tea.View {
 	return v
 }
 
-// draw is the surface as text.
+// draw is the surface as text. It is empty while a walk runs under curtains, and
+// after a restore until the rows show what it opened: the curtains hide the
+// popup, and its window shows the picture it hid with for a moment when it is
+// raised, which would say that the walk still runs or that the projects are
+// stopped.
 func (m Model) draw() string {
+	restore := m.sessions.walk.curtain
+	if w := m.runningWalk(); w != nil && w.curtain.coming() || restore.awaits() && restore.coming() {
+		return ""
+	}
 	if m.sel.active {
 		return m.sel.view()
 	}
