@@ -280,10 +280,7 @@ func parse(data []byte) (*Config, error) {
 	cfg.statuses = statuses
 	cfg.Problems = append(cfg.Problems, errs...)
 	if f, err := core.ParseFilter(cfg.Filter.Default); err != nil {
-		if fe, ok := errors.AsType[*core.FilterError](err); ok {
-			err = errors.New(fe.Problem())
-		}
-		cfg.Problems = append(cfg.Problems, fmt.Errorf("filter.default: %w", err))
+		cfg.Problems = append(cfg.Problems, fmt.Errorf("filter.default: %s", core.FilterProblem(err)))
 	} else {
 		cfg.filter = f
 	}

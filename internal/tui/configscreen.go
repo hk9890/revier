@@ -44,7 +44,7 @@ type configScreen struct {
 	row       int             // the row the cursor is on
 	chord     textinput.Model // the trigger key, while it is typed
 	tform     targetForm      // the shared target being added or changed, while its form is up
-	drop      *sharedPlace    // the shared target the delete question waits on a y for, nil for none
+	drop      *dropQuestion   // the shared target the delete question waits on a y for, nil for none
 	filter    string          // [filter] default as config.toml holds it
 	text      textinput.Model // the default filter or a tag's description, while it is typed
 	opened    string          // what chord or text held as it opened, which Enter does not write: the file can hold another value by then
@@ -175,8 +175,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		}
 		return res, cmd
 	case onTarget && key.Matches(msg, sf.keys.Delete):
-		asked := placeOf(sf.targets, t)
-		cs.drop = &asked
+		cs.drop = &dropQuestion{name: sf.targets[t].Name, place: placeOf(sf.shared, t)}
 	case onTarget && key.Matches(msg, sf.keys.Enter), cs.row == cs.addTargetRow(sf) && key.Matches(msg, sf.keys.Enter):
 		return res, cs.openTargetForm(sf, cs.row-int(configRows))
 	case configRow(cs.row) == rowTrigger && key.Matches(msg, sf.keys.Enter):
@@ -287,21 +286,29 @@ func (cs *configScreen) write(write func(root string) error) error {
 	return nil
 }
 
+// dropQuestion is the shared target the delete question is about.
+type dropQuestion struct {
+	name  revier.TargetName
+	place sharedPlace
+}
+
 // configPlace is what the cursor is on: the rows under it can be more or fewer
 // once the files are read again.
 type configPlace struct {
-	row    int          // its index
-	filter int          // the index of the default filter's row then
-	target *sharedPlace // the shared target of the row, nil for none
-	nth    int          // how many targets of its name stand over it
-	tag    *catalogRow  // its tag, nil for none
+	row    int               // its index
+	filter int               // the index of the default filter's row then
+	target *sharedPlace      // the shared target of the row, nil for none
+	name   revier.TargetName // its name
+	nth    int               // how many targets of its name stand over it
+	tag    *catalogRow       // its tag, nil for none
 }
 
 func (cs *configScreen) place(sf surface) configPlace {
 	p := configPlace{row: cs.row, filter: cs.filterRow(sf)}
 	if i, ok := cs.targetRow(sf); ok {
-		target := placeOf(sf.targets, i)
-		p.target, p.nth = &target, len(sameName(sf.targets[:i], target.target.Name))
+		target := placeOf(sf.shared, i)
+		p.target, p.name = &target, sf.targets[i].Name
+		p.nth = len(sameName(sf.targets[:i], p.name))
 	}
 	if tag, ok := cs.tagRow(sf); ok {
 		p.tag = &tag
@@ -331,11 +338,11 @@ func (cs *configScreen) follow(sf surface, was configPlace) {
 	case was.target != nil:
 		// config.toml can hold a name twice, which revier refuses on the second:
 		// a target that changed is then the one in its place among them.
-		if i, ok := was.target.in(sf.targets); ok {
+		if i, ok := was.target.in(sf.shared); ok {
 			cs.row = int(configRows) + i
 			return
 		}
-		if same := sameName(sf.targets, was.target.target.Name); len(same) > 0 {
+		if same := sameName(sf.targets, was.name); len(same) > 0 {
 			cs.row = int(configRows) + same[min(was.nth, len(same)-1)]
 			return
 		}
@@ -480,7 +487,7 @@ func (cs *configScreen) header(sf surface) header {
 		unruled:  true,
 	}
 	if cs.drop != nil {
-		h.asks = dropLine(sf.theme, "delete target ", string(cs.drop.target.Name), " from every project?", sf.foot)
+		h.asks = dropLine(sf.theme, "delete target ", string(cs.drop.name), " from every project?", sf.foot)
 	}
 	return h
 }
@@ -608,7 +615,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	// there.
 	tat := -1
 	if cs.tform.open {
-		tat, _ = cs.tform.sharedAt(sf.targets)
+		tat, _ = cs.tform.sharedAt(sf.shared)
 	}
 	notes, noteStyles := make([]string, len(sf.targets)), make([]lipgloss.Style, len(sf.targets))
 	for i, t := range sf.targets {

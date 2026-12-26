@@ -133,11 +133,10 @@ func (cs *configScreen) setFilter(typed string) error {
 // filterProblemNote is why typed does not parse, said as the row names it:
 // its place in what was typed, and the parser's reason. Nil where it parses.
 func filterProblemNote(typed string) error {
-	_, err := core.ParseFilter(typed)
-	if fe, ok := errors.AsType[*core.FilterError](err); ok {
-		return errors.New(fe.Problem())
+	if _, err := core.ParseFilter(typed); err != nil {
+		return errors.New(core.FilterProblem(err))
 	}
-	return err
+	return nil
 }
 
 // undescribed is what a tag with no description shows before its count, which

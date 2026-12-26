@@ -285,8 +285,11 @@ func TestAnEmptyTriggerKeyIsTheDefault(t *testing.T) {
 		t.Errorf("footer = %q, want the field closed with no error", f)
 	}
 	cfg, err := config.Read(root)
-	if err != nil || len(cfg.Problems) > 0 {
-		t.Errorf("config.toml = %q reads as %v, problems %v; want none", fileText(t, config.File(root)), err, cfg.Problems)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Problems) > 0 {
+		t.Errorf("config.toml = %q has the problems %v, want none", fileText(t, config.File(root)), cfg.Problems)
 	}
 }
 
@@ -311,6 +314,10 @@ func TestTheWindowHostSaysWhereItComesFrom(t *testing.T) {
 	m, _ = press(m, "alt+c")
 	if s := oneLine(m); !strings.Contains(s, "Window none from [hosts] in config.toml") || strings.Contains(s, "detected at start") {
 		t.Errorf("config screen does not say that config.toml sets the window host:\n%s", screen(m))
+	}
+	there, _ := press(resize(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), "").WithDesktop("buildbox", func() {}), 120, 20), "alt+c")
+	if s := oneLine(there); strings.Contains(s, "from [hosts]") {
+		t.Errorf("on another machine's desktop, which reads no [hosts], the screen names it:\n%s", screen(there))
 	}
 }
 

@@ -726,19 +726,33 @@ func TestTheDeleteQuestionDeletesTheTwinUnderTheCursor(t *testing.T) {
 	}
 }
 
-// Once one of two targets that read the same is gone, nothing says which of them
-// the question was about: neither is deleted.
+// Once one of two targets that read the same is gone, the question deletes
+// neither: the one left is another, or nothing says which of them it is.
 func TestTheDeleteQuestionRefusesATwinLeftAlone(t *testing.T) {
+	const left = "[[target]]\nname = \"web\"\nkey = 3\n"
+	for _, twins := range []string{brokenTwins, left + left} {
+		m, root := targetsSurfaceOver(t, twins)
+		m, _ = press(onTargetRow(m, 1), "alt+d")
+		m = rewritten(t, m, root, left)
+		m, _ = press(m, "y")
+		if got := fileText(t, config.File(root)); got != left {
+			t.Errorf("config.toml =\n%s\nwant it untouched", got)
+		}
+		if f := footer(m); !strings.Contains(f, `target "web" is no longer in config.toml`) {
+			t.Errorf("footer = %q, want it to say that the target is not as it was", f)
+		}
+	}
+}
+
+// Two targets that read the same and change places while the question waits:
+// the one asked about is deleted.
+func TestTheDeleteQuestionFollowsATwinThatMoves(t *testing.T) {
 	m, root := targetsSurfaceOver(t, brokenTwins)
 	m, _ = press(onTargetRow(m, 1), "alt+d")
-	const left = "[[target]]\nname = \"web\"\nkey = 3\n"
-	m = rewritten(t, m, root, left)
+	m = rewritten(t, m, root, strings.NewReplacer("3", "4", "4", "3").Replace(brokenTwins))
 	m, _ = press(m, "y")
-	if got := fileText(t, config.File(root)); got != left {
-		t.Errorf("config.toml =\n%s\nwant it untouched", got)
-	}
-	if f := footer(m); !strings.Contains(f, `target "web" is no longer in config.toml`) {
-		t.Errorf("footer = %q, want it to say that the target is not as it was", f)
+	if got := fileText(t, config.File(root)); strings.Contains(got, "key = 4") || !strings.Contains(got, "key = 3") {
+		t.Errorf("config.toml =\n%s\nwant the target with key = 4 gone\nfooter: %s", got, footer(m))
 	}
 }
 

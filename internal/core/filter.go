@@ -36,11 +36,11 @@ type FilterError struct {
 	Msg    string
 }
 
-func (e *FilterError) Error() string { return "filter: " + e.Problem() }
+func (e *FilterError) Error() string { return fmt.Sprintf("filter: at %d: %s", e.Column, e.Msg) }
 
-// Problem is where the expression stops and why, for a message that names the
-// filter itself.
-func (e *FilterError) Problem() string { return fmt.Sprintf("at %d: %s", e.Column, e.Msg) }
+// FilterProblem is an error of ParseFilter as a message that names the filter
+// itself says it: where the expression stops, and why.
+func FilterProblem(err error) string { return strings.TrimPrefix(err.Error(), "filter: ") }
 
 // ParseFilter reads an expression. Only blanks is the empty Filter.
 func ParseFilter(given string) (Filter, error) {

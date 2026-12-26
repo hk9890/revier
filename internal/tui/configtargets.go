@@ -191,7 +191,7 @@ func (cs *configScreen) openTargetForm(sf surface, i int) tea.Cmd {
 	}
 	cs.tform = newTargetForm(sf.theme, t)
 	if t != nil {
-		cs.tform.at = placeOf(sf.targets, i)
+		cs.tform.at = placeOf(sf.shared, i)
 	}
 	cs.placeForm = true
 	return cs.tform.focus()
@@ -203,46 +203,46 @@ func (cs *configScreen) openTargetForm(sf surface, i int) tea.Cmd {
 // form. The form keeps the target, not its place: the files read again at
 // the focus can replace the list while the form is open, and its panels
 // point into the target as read.
-func (f targetForm) sharedAt(targets []revier.Target) (int, bool) {
+func (f targetForm) sharedAt(shared []map[string]any) (int, bool) {
 	if f.adds {
-		return len(targets), true
+		return len(shared), true
 	}
-	i, ok := f.at.in(targets)
+	i, ok := f.at.in(shared)
 	if !ok {
-		return len(targets), false
+		return len(shared), false
 	}
 	return i, true
 }
 
-// sharedPlace is a shared target as read, and which one it is of those that
-// read the same: two broken targets of one name can differ in nothing revier
-// reads.
+// sharedPlace is a [[target]] table of config.toml, and which one it is of those
+// that hold the same. It is the table and not the target read from it, which
+// lacks what is wrong with it: two broken targets of one name can read the same.
 type sharedPlace struct {
-	target   revier.Target
+	table    map[string]any
 	nth, all int
 }
 
-func placeOf(targets []revier.Target, i int) sharedPlace {
-	same := readAs(targets, targets[i])
-	return sharedPlace{target: targets[i], nth: slices.Index(same, i), all: len(same)}
+func placeOf(shared []map[string]any, i int) sharedPlace {
+	same := equalTables(shared, shared[i])
+	return sharedPlace{table: shared[i], nth: slices.Index(same, i), all: len(same)}
 }
 
-// in is where the target is in targets now. It is false where the target is not
-// there as it was read, or where more or fewer read the same: nothing says which
-// of them it is.
-func (p sharedPlace) in(targets []revier.Target) (int, bool) {
-	same := readAs(targets, p.target)
+// in is where the table is in shared now. It is false where the table is not
+// there as it was, or where more or fewer hold the same: nothing says which of
+// them it is.
+func (p sharedPlace) in(shared []map[string]any) (int, bool) {
+	same := equalTables(shared, p.table)
 	if len(same) == 0 || len(same) != p.all {
 		return 0, false
 	}
 	return same[p.nth], true
 }
 
-// readAs is the indices of the targets that read as t does.
-func readAs(targets []revier.Target, t revier.Target) []int {
+// equalTables is the indices of the tables of shared that hold what table does.
+func equalTables(shared []map[string]any, table map[string]any) []int {
 	var out []int
-	for i, have := range targets {
-		if reflect.DeepEqual(have, t) {
+	for i, have := range shared {
+		if reflect.DeepEqual(have, table) {
 			out = append(out, i)
 		}
 	}
@@ -269,7 +269,7 @@ func targetsRefused(err error, changed string) outcome {
 // form was open: the edit is kept where its target is still as the form read it.
 func (cs *configScreen) changedUnderForm() string {
 	if cfg, err := config.Read(cs.root); err == nil {
-		if _, ok := cs.tform.sharedAt(config.ListTargets(cfg.Targets)); ok {
+		if _, ok := cs.tform.sharedAt(cfg.Targets); ok {
 			return "config.toml changed elsewhere; Enter tries again"
 		}
 	}
@@ -280,7 +280,7 @@ func (cs *configScreen) changedUnderForm() string {
 // the projects loaded again with it. A target changed that left config.toml
 // is not written, and the form stays.
 func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
-	i, ok := cs.tform.sharedAt(sf.targets)
+	i, ok := cs.tform.sharedAt(sf.shared)
 	if !ok {
 		return outcome{err: fmt.Errorf("target %q is no longer in config.toml as the form read it; Esc and open it again", cs.tform.base.Name)}
 	}
@@ -319,9 +319,9 @@ func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
 	if msg.String() != "y" {
 		return res
 	}
-	i, ok := asked.in(sf.targets)
+	i, ok := asked.place.in(sf.shared)
 	if !ok {
-		res.err = fmt.Errorf("target %q is no longer in config.toml as the question read it; nothing is deleted", asked.target.Name)
+		res.err = fmt.Errorf("target %q is no longer in config.toml as the question read it; nothing is deleted", asked.name)
 		return res
 	}
 	var written config.TargetsWritten
@@ -748,6 +748,9 @@ func targetNames(th theme.Theme, targets []revier.Target, notes []string, addNot
 			names[i] = column.cut(names[i], max(refused-lipgloss.Width(marks[i]), least))
 		}
 		width = max(width, lipgloss.Width(names[i]+marks[i]))
+	}
+	if slices.ContainsFunc(notes, func(n string) bool { return strings.HasPrefix(n, invalid) }) {
+		width = min(width, refused)
 	}
 	cuts := func(name, note string) bool {
 		return lipgloss.Width(name) < width && width+lipgloss.Width(note) > room

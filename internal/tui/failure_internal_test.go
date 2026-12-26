@@ -75,6 +75,11 @@ func TestARefusedTargetsRowKeepsItsMark(t *testing.T) {
 	if row := ansi.Strip(markedLine(th, false, false, "", names[0], marks[0], note, th.PathMissing, 60, true)); !strings.Contains(row, "invalid…") {
 		t.Errorf("row = %q, want it to say invalid", row)
 	}
+	target.Name, target.Key = "web", "ctrl-shift-o"
+	names, marks, _ = targetNames(th, []revier.Target{target}, []string{note}, "this project only", 30)
+	if row := ansi.Strip(markedLine(th, false, false, keyCell(keyLabel(target.Key), keyColumn([]revier.Target{target}, 30)), names[0], marks[0], note, th.PathMissing, 30, true)); !strings.Contains(row, "invalid…") {
+		t.Errorf("row of a short name = %q, want it to say invalid", row)
+	}
 }
 
 // A go to an agent that is gone is a refusal: the footer keeps its own text,
