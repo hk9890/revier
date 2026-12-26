@@ -838,13 +838,8 @@ func typedSetting(th theme.Theme, in textinput.Model, note string, w int) (strin
 // problem with what is typed is said in the note's place.
 func typedSettingNote(th theme.Theme, in textinput.Model, note string, noteStyle lipgloss.Style, w int) (string, string) {
 	width, keep := typedWidth(w-lipgloss.Width(cursor(th, true))-configLabelWidth, note)
-	// A field that offers suggestions keeps its width: the one offered is
-	// drawn in it, after the text.
-	if !in.ShowSuggestions {
-		width = fitted(in, width)
-	}
 	style := rowStyle(th, true, false)
-	value := typedView(in, width, style)
+	value := typedView(in, fitted(in, width), style)
 	if keep {
 		value += style(noteStyle).Render(typedGap + note)
 	}

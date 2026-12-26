@@ -138,3 +138,20 @@ func TestTheProjectScreenRefusesATagWithNoValue(t *testing.T) {
 		t.Errorf("the screen does not say why:\n%s", screen(m))
 	}
 }
+
+// The format of a new tag stands beside the cursor of the field, also while a
+// tag is typed: the field is as wide as what it draws, the suggestion included.
+func TestTheFormatOfANewTagStandsBesideItsField(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject+"\n[tags]\ntype = \"work\"\n", hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 100, 30), "alt+e")
+	m = downs(m, 50)
+	start := column(cursorOn(m), "add a tag")
+	m, _ = press(m, "enter")
+	if at := column(cursorOn(m), "type key=value"); at < start || at > start+20 {
+		t.Errorf("the format is at column %d of a field at %d:\n%s", at, start, cursorOn(m))
+	}
+	m = typeInto(m, "type=w")
+	if line := cursorOn(m); !strings.Contains(line, "type=work  type key=value") {
+		t.Errorf("row = %q, want the suggestion whole and the format beside it", line)
+	}
+}
