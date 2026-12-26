@@ -1409,7 +1409,8 @@ func TestDetailPaneWrapsALongPathAndActivity(t *testing.T) {
 		t.Errorf("pane is %d of 150 columns, want at least 45%%", w)
 	}
 	body := pane(m)
-	if strings.Contains(body, "…") {
+	// The mirror under the fields says that it reads with one.
+	if fields, _, _ := strings.Cut(body, "Screen ─"); strings.Contains(fields, "…") {
 		t.Errorf("pane cut a field with an ellipsis:\n%s", body)
 	}
 	// The agent's row is the one the pane keeps, so its lines carry the

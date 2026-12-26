@@ -43,7 +43,7 @@ func TestTheScreenOfTheAgentTheCursorLeftIsNotShownUnderTheNext(t *testing.T) {
 		listed{project: "alpha", status: revier.StatusWorking, on: "two", screen: "the other panel"})
 	m, _ = press(m, "down")
 	body := pane(m)
-	if !strings.Contains(body, "Agent    two") || strings.Contains(body, "first screen") || !strings.Contains(body, "reading...") {
+	if !strings.Contains(body, "Agent    two") || strings.Contains(body, "first screen") || !strings.Contains(body, "reading…") {
 		t.Errorf("pane shows another agent's screen under this one's head:\n%s", body)
 	}
 }
