@@ -111,8 +111,9 @@ terminal.
 The row the keys act on has a bar and a band across it. The project list and
 the Agents each keep their row while the cursor is in another section: a thin
 bar marks it, so you see which project and which agent the pane shows. The row
-under the pointer has a weaker band; in a terminal of 16 colours, or with
-`NO_COLOR`, its text is underlined instead.
+or button under the pointer has a weaker band, and so has a query field that
+the cursor is not in; in a terminal of 16 colours, or with `NO_COLOR`, its text
+is underlined instead.
 
 Type to filter the project list or the Agents, where the cursor is. The
 Targets have no filter. The match is fuzzy. In the project list, the

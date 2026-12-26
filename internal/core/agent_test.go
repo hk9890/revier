@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -350,6 +351,47 @@ func TestAWaitOnARuntimeThatHangsEnds(t *testing.T) {
 		defer cancel()
 		if _, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle}); err == nil || !strings.Contains(err.Error(), "rt does not answer") {
 			t.Errorf("WaitAny with a timeout = %v, want that rt does not answer", err)
+		}
+		// Below the bound of a listing the timeout cuts the first one.
+		ctx, cancel = context.WithTimeout(t.Context(), core.AwayWait/2)
+		defer cancel()
+		if _, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle}); !errors.Is(err, core.ErrNoAnswer) {
+			t.Errorf("WaitAny with a short timeout = %v, want that rt does not answer", err)
+		}
+		ctx, cancel = context.WithTimeout(t.Context(), core.AwayWait/2)
+		defer cancel()
+		if _, err := c.Agents(ctx, addressed(t, "home:1")); !errors.Is(err, core.ErrNoAnswer) {
+			t.Errorf("Agents with a short timeout = %v, want that rt does not answer", err)
+		}
+		// A listing the timeout cuts before that can be a slow one.
+		ctx, cancel = context.WithTimeout(t.Context(), core.SilentAfter/2)
+		defer cancel()
+		if _, err := c.Agents(ctx, addressed(t, "home:1")); errors.Is(err, core.ErrNoAnswer) || !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Agents cut early = %v, want the timeout alone", err)
+		}
+		// The time between two listings is no silence.
+		c.Poll = core.SilentAfter
+		ctx, cancel = context.WithTimeout(t.Context(), core.SilentAfter+core.SilentAfter/2)
+		defer cancel()
+		if _, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle}); errors.Is(err, core.ErrNoAnswer) || !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("WaitAny cut early = %v, want the timeout alone", err)
+		}
+	})
+}
+
+// A runtime whose core is away says so itself: the end of the wait gives that
+// once, with no other word for it in front, and is ErrNoAnswer all the same.
+func TestAWaitSaysOnceThatTheRuntimeIsAway(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, rt := agentCore(agentPanel("1", "busy"))
+		agents, err := c.Agents(t.Context(), addressed(t, "home:1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt.SetInstancesErr(fmt.Errorf("the core is off; start it: %w", revier.ErrRuntimeAway))
+		_, err = c.WaitAny(t.Context(), agents, []revier.Status{revier.StatusIdle})
+		if want := "rt: instances: the core is off; start it: the runtime is away"; !errors.Is(err, core.ErrNoAnswer) || !errors.Is(err, revier.ErrRuntimeAway) || err.Error() != want {
+			t.Errorf("WaitAny = %v, want %q as ErrNoAnswer", err, want)
 		}
 	})
 }

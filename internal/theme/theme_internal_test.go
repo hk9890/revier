@@ -2,6 +2,7 @@ package theme
 
 import (
 	"image/color"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -423,8 +424,9 @@ func TestTheRowUnderThePointerDoesNotLookSelected(t *testing.T) {
 }
 
 // The selected row is the one being read: its path has no less contrast with
-// the band than the path of another row has with the background. In 256 colours
-// latte's falls short of it: its lifted text is no darker than its path there.
+// the band than the path of another row has with the background, or WCAG AA's
+// 4.5. In 256 colours latte's falls short of it: its lifted text is no
+// darker than its path there.
 func TestTheSelectedRowReadsAsWellAsTheOthers(t *testing.T) {
 	for _, name := range Themes() {
 		th, err := Lookup(name, DefaultGlyphs)
@@ -438,7 +440,7 @@ func TestTheSelectedRowReadsAsWellAsTheOthers(t *testing.T) {
 			in := th.In(p)
 			path := in.OnSelection(in.Path)
 			on, off := contrast(path.GetForeground(), path.GetBackground()), contrast(in.Path.GetForeground(), lipgloss.Color(flavors[name].Base().Hex))
-			if on < off {
+			if on < min(off, 4.5) {
 				t.Errorf("%s in %v: a path has a contrast of %.2f on the selected row and %.2f on another", name, p, on, off)
 			}
 		}
@@ -494,6 +496,44 @@ func TestLattesSelectedRowReadsIn16Colours(t *testing.T) {
 		}
 		if got := contrast(fg, bg); got < 4.5 {
 			t.Errorf("%s is %v on %v, a contrast of %.2f", role, fg, bg, got)
+		}
+	}
+}
+
+// A path and a key hint are the grey of the flavour's ladder whose contrast on
+// its base is nearest to WCAG AA's 4.5.
+func TestAPathIsTheGreyNearestToAAOnTheGround(t *testing.T) {
+	for _, name := range Themes() {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := flavors[name]
+		base := lipgloss.Color(f.Base().Hex)
+		nearest, off := "", math.Inf(1)
+		for _, grey := range []catppuccin.Color{f.Overlay0(), f.Overlay1(), f.Overlay2(), f.Subtext0(), f.Subtext1(), f.Text()} {
+			if d := math.Abs(contrast(lipgloss.Color(grey.Hex), base) - 4.5); d < off {
+				nearest, off = grey.Hex, d
+			}
+		}
+		for role, s := range map[string]lipgloss.Style{"Path": th.Path, "Help": th.Help} {
+			if got := s.GetForeground(); !sameColor(got, lipgloss.Color(nearest)) {
+				t.Errorf("%s: %s is %v, a contrast of %.2f; want %s", name, role, got, contrast(got, base), nearest)
+			}
+		}
+	}
+}
+
+// In the dark flavours a stopped project's name is told from an open one's at a
+// glance, as only the mark in front of it says it too.
+func TestAStoppedNameIsTellableFromAnOpenOne(t *testing.T) {
+	for _, name := range []string{"catppuccin-mocha", "catppuccin-macchiato", "catppuccin-frappe"} {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := contrast(th.ProjectName.GetForeground(), th.NameDim.GetForeground()); got < 1.4 {
+			t.Errorf("%s: a stopped name has a contrast of %.2f to an open one, want 1.4 at least", name, got)
 		}
 	}
 }

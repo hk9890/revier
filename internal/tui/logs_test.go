@@ -647,3 +647,18 @@ func TestAnOpenedLogLineThatGoesOnSaysSo(t *testing.T) {
 		t.Errorf("a line shown whole says more:\n%s", screen(m))
 	}
 }
+
+// The row of an error that goes on after its first line ends in a mark; one that
+// ends there, blank lines aside, has none.
+func TestARowMarksAnErrorOfMoreLines(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	root := emptyState(t)
+	m, hand := clocked(resize(refreshed(t, c, projects, root), 140, 40))
+	for text, want := range map[string]string{"one\ntwo": "one …", "one\n\ntwo": "one …", "one": "one", "one\n\n": "one"} {
+		writeLog(t, root, *hand, logLine(t, hand.Add(-time.Second), "ERROR", "the failure", os.Getpid(), map[string]any{"err": text}))
+		opened, _ := press(m, "alt+l")
+		if row := strings.TrimSpace(selectedRow(t, opened)); !strings.HasSuffix(row, "the failure  "+want) {
+			t.Errorf("the row of %q = %q, want it to end in %q", text, row, want)
+		}
+	}
+}

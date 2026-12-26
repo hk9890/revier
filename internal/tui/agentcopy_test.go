@@ -4,11 +4,13 @@ import (
 	"encoding/base64"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
@@ -182,6 +184,32 @@ func TestACopyButtonCopiesNothingWhenARefreshChangedItsValue(t *testing.T) {
 	m, cmd := update(m, tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
 	if cmd != nil || strings.Contains(footer(m), "Copied") {
 		t.Errorf("the release copied after the session under the button changed; footer %q", footer(m))
+	}
+}
+
+// An address too long for its line breaks between its parts, and inside a part
+// only where that part alone is too long. A click copies it in one piece.
+func TestALongAddressBreaksAfterAColon(t *testing.T) {
+	for project, want := range map[string][]string{
+		"observability-platform-metrics-and-tracing-collector": {"Address  observability-platform-metrics-and-tracing-collector:", "home:1 " + copyGlyph},
+		"alpha": {"Address  alpha:home:1 " + copyGlyph},
+	} {
+		m, _, _ := listedWorld(t, 140, 40, listed{project: project, status: revier.StatusIdle, on: "one"})
+		var got []string
+		for _, line := range strings.Split(pane(m), "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "Address") || len(got) > 0 && len(got) < len(want) {
+				got = append(got, line)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("the address of %s = %q, want %q", project, got, want)
+		}
+		x, y := cellOf(t, m, want[len(want)-1])
+		_, cmd := clickCell(m, x+lipgloss.Width(want[len(want)-1])-1, y)
+		if copied := clipboard(t, cmd); copied != project+":home:1" {
+			t.Errorf("a click copied %q", copied)
+		}
 	}
 }
 

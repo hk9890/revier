@@ -1036,15 +1036,18 @@ func pathLine(th theme.Theme, label, path string, width int, style lipgloss.Styl
 }
 
 // wrapPath breaks a path into lines no wider than width, after a slash: a
-// path broken at a hyphen inside a directory's name reads as two names. A
-// directory's name wider than the line is cut where the line ends.
-func wrapPath(path string, width int) []string {
+// path broken at a hyphen inside a directory's name reads as two names.
+func wrapPath(path string, width int) []string { return wrapAfter(path, "/", width) }
+
+// wrapAfter breaks text into lines no wider than width, after sep. A part
+// between two of them that is wider than the line is cut where the line ends.
+func wrapAfter(s, sep string, width int) []string {
 	if width < 1 {
 		return nil
 	}
 	var lines []string
 	line := ""
-	for _, seg := range strings.SplitAfter(path, "/") {
+	for _, seg := range strings.SplitAfter(s, sep) {
 		for lipgloss.Width(seg) > width {
 			if line != "" {
 				lines, line = append(lines, line), ""
