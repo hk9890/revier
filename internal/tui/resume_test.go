@@ -898,3 +898,43 @@ func TestEscAfterPickAnotherSessionKeepsTheOfferOfAnUncleanEnd(t *testing.T) {
 		t.Errorf("top line = %q at the next start, want the session offered again", bar)
 	}
 }
+
+// A save that ends after Esc went back to the start dialog ends its offer too:
+// the dialog would restore an older session than the one just saved, and Not now
+// would set the old end aside again.
+func TestASaveThatEndsUnderTheStartDialogTakesItDown(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	unclean, _ := seenWorld(t, root)
+	shut, _, _, _ := shutDownWorld(t)
+	for name, m := range map[string]tui.Model{"unclean": seenSurvey(seenSurvey(unclean)), "shutdown": shut} {
+		for _, k := range []string{"down", "enter", "alt+s"} {
+			m, _ = press(m, k)
+		}
+		m, saves := press(m, "enter")
+		m, _ = press(m, "esc")
+		if bar := barLine(m); strings.Contains(bar, "Sessions") {
+			t.Fatalf("%s: top line = %q, want the dialog while the save runs", name, bar)
+		}
+		m = run(m, saves)
+		if bar, f := barLine(m), footer(m); !strings.Contains(bar, "sessions s") || !strings.Contains(f, "saved as session") {
+			t.Errorf("%s: top line = %q, footer = %q after the save, want the project list and the session", name, bar, f)
+		}
+	}
+}
+
+// Esc on the sessions screen does not go back to the dialog of an older shutdown
+// than the one on record: the project list comes, and then the newer offer.
+func TestEscDoesNotGoBackToTheDialogOfAnOlderShutdown(t *testing.T) {
+	m, _, root, _ := shutDownWorld(t)
+	m = step(step(m, "down"), "enter")
+	later := saved(t, root, "", 20, homeOf("project-01"))
+	shutDownAt(t, root, time.Date(2026, 9, 16, 9, 15, 0, 0, time.Local), later.ID)
+	m, _ = press(survey(m), "esc")
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q, sub %q, want no dialog of the older shutdown", bar, lines(m)[2])
+	}
+	if sub := lines(survey(m))[2]; !strings.Contains(sub, "revier was shut down at 2026-09-16 09:15.") {
+		t.Errorf("subtitle = %q at the next refresh, want the newer shutdown offered", sub)
+	}
+}

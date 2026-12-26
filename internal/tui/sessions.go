@@ -233,15 +233,18 @@ func (m Model) openSessions() (tea.Model, tea.Cmd) {
 }
 
 // saved takes a save's answer, and the footer says the session it made. A
-// dialog after an end with no shutdown still held back goes once the save is
-// made: it would offer an older session than the one just saved, which a
-// start does not.
+// start dialog goes once the save is made, one held back and one that Esc went
+// back to while the save ran: it would offer an older session than the one just
+// saved, which a start does not.
 func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 	if err := m.sessions.saved(m.stateRoot, *m.theme, msg); err != nil {
 		m.err = err
 	}
 	if msg.err == nil {
 		m.uncleanOffer, m.sessions.back = nil, nil
+		if m.under() == m.resume {
+			m.setUnder(nil)
+		}
 		m.said = "saved as session " + msg.stored.ID
 		return m, m.ended()
 	}

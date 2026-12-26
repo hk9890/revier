@@ -161,6 +161,7 @@ type Model struct {
 	quitWait     time.Duration                     // how long the result of a full shutdown stays before the surface quits; a test shortens it
 	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
 	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
+	acts         int                               // the errands that are no focus regained: a close asks its question only when none came since its own press
 	closeAsked   closeAsk                          // the close whose survey is out, the zero one with none
 	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
 	report       core.Report                       // the last survey
@@ -633,6 +634,7 @@ func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
 		m.agents.shown = false
 		m.clearForRaise()
 		m.raises++
+		m.closeAsked = closeAsk{}
 		m.confirm, m.ctarget = "", ""
 		if m.shut.one && !m.shut.running {
 			m.shut.leave().apply(&m)
@@ -1077,7 +1079,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// A target key the desktop took over the popup is a press of the
 		// user's, as the key on the surface is.
-		m.errands++
+		m.acted()
 		m.pick = popupPick{}
 		next, cmd := m.goPressed(msg.target)
 		return next, tea.Batch(cmd, m.awaitSwitch())
@@ -1231,7 +1233,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clonedMsg:
 		return m.cloned(msg)
 	case keyPress:
-		m.errands++
+		m.acted()
 		return m.keyIn(msg)
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
@@ -1242,12 +1244,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setKeys()
 		return m, nil
 	case tea.PasteMsg:
-		m.errands++
+		m.acted()
 		return m.keyIn(pastedText(msg.Content))
 	case tea.MouseMsg:
 		switch msg.(type) {
 		case tea.MouseClickMsg, tea.MouseWheelMsg:
-			m.errands++
+			m.acted()
 		}
 		if m.walking() || m.quits {
 			m.press, m.sel = nil, selection{}
@@ -1262,6 +1264,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.ainput, cmds[1] = m.ainput.Update(msg)
 	m.agents.query, cmds[2] = m.agents.query.Update(msg)
 	return m, tea.Batch(cmds[:]...)
+}
+
+// acted counts a press, a paste, a click or a wheel turn: an errand that the
+// person meant for this surface.
+func (m *Model) acted() {
+	m.errands++
+	m.acts++
 }
 
 // keyIn is a press or a paste, which a drag in progress holds back.
@@ -1303,8 +1312,8 @@ func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 // shutdown on record saved. A dialog under the logs screen is the dialog: Esc
 // goes back to what it became. Esc on the sessions screen the dialog opened goes
 // back to it only while its offer stands. The dialog after an end with no
-// shutdown has no record to go with, so only a choice takes it down; held back from a surface
-// that is not plain, it too comes up at the next state read that finds the
+// shutdown has no record to go with, so only a choice takes it down; held back
+// from a surface that is not plain, it too comes up at the next state read that finds the
 // surface plain, unless a shutdown recorded since, or a restore or a save made
 // since, has taken its place. One that Not now set aside is on record: it
 // comes up as a held one does, once for each surface that has not offered it,
@@ -1330,7 +1339,9 @@ func (m *Model) keep(st *state.State) {
 			m.screen = m.logs
 		}
 	}
-	if m.resume.ended(st) || !m.resume.unclean && st.ShutDown == nil {
+	// The offer behind the sessions screen ends with its record. One that a
+	// newer shutdown replaced comes up as a new one does, on the plain surface.
+	if sd := st.ShutDown; m.resume.ended(st) || sd == nil && !m.resume.unclean || sd != nil && !sd.At.Equal(m.resume.at) {
 		m.sessions.back = nil
 	}
 	switch {
@@ -1810,9 +1821,9 @@ func working(v revier.ProjectView) bool {
 // redrawSpin redraws what a spinner frame changes, and nothing else: the
 // rows while one on the screen has a working agent or program, the pane
 // while its project has one, the shutdown pane alone while a close walk runs,
-// and the plan of a pause, a close or a restore that holds a working agent. A frame comes
-// eight times a second, and a working agent behind the filter or a dialog would
-// otherwise rebuild the whole surface for no glyph.
+// and the plan of a pause, a close or a restore that holds a working agent. A
+// frame comes eight times a second, and a working agent behind the filter or a
+// dialog would otherwise rebuild the whole surface for no glyph.
 func (m *Model) redrawSpin() {
 	if m.shut.running && m.screen == m.shut {
 		m.syncDetail()

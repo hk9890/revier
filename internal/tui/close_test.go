@@ -790,3 +790,23 @@ func TestASecondDelWhileTheFirstWaitsIsTheOneAsked(t *testing.T) {
 		t.Errorf("subtitle = %q, want the second del's question", sub)
 	}
 }
+
+// The focus lost and regained while a del waits is no press: the question comes,
+// and the wait stays said. A raise of the hidden popup ends both.
+func TestALateAnswerToDelStillAsksAfterTheFocusCameBack(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, cmd := press(m, "delete")
+	raised := m.Raised()
+	m, _ = update(m, tea.BlurMsg{})
+	m, _ = update(m, tea.FocusMsg{})
+	if f := footer(m); !strings.Contains(f, "project-01: waiting for rt") {
+		t.Errorf("footer = %q once the focus is back, want the wait still said", f)
+	}
+	if sub := lines(run(m, cmd))[2]; !strings.Contains(sub, "Close project-01?") {
+		t.Errorf("subtitle = %q, want the question", sub)
+	}
+	if f := footer(raised); strings.Contains(f, "waiting for rt") {
+		t.Errorf("footer = %q after a raise, want no wait for a question that will not come", f)
+	}
+}
