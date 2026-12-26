@@ -170,8 +170,10 @@ func connect(ctx context.Context, socket string) (net.Conn, error) {
 	}
 }
 
-// errRestarts is a core that is away while the programs it started run on.
-var errRestarts = errors.New("hc: the core restarts")
+// errRestarts is a core that is away while the programs it started run on. A
+// restart takes a moment. A core that crashed is started again by its holder,
+// which waits longer after each try that fails, so the user can do it too.
+var errRestarts = errors.New("hc: the core is away while its programs run on; it comes back by itself, or with hc server start")
 
 // coreRestarts reports that a holder of the core on socket still listens. hc
 // keeps each program under a holder, a process beside the core that starts the

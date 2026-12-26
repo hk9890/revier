@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -1339,6 +1340,15 @@ func namedOrder(m tui.Model, names ...string) []string {
 				out = append(out, name)
 			}
 		}
+	}
+	return out
+}
+
+// listedOrderOf is the names of the project list, from the top.
+func listedOrderOf(m tui.Model) []string {
+	var out []string
+	for _, row := range listedRows(m) {
+		out = append(out, regexp.MustCompile(`project-\d+`).FindString(row))
 	}
 	return out
 }

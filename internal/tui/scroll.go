@@ -82,6 +82,12 @@ func (m *Model) syncBody() {
 		m.agents.back = nil
 		m.body.SetYOffset(back.offset)
 	}
+	// The rows a small terminal scrolled away come back with the room for them:
+	// following the cursor alone lowers no scroll.
+	if m.grown > 0 {
+		m.body.SetYOffset(max(m.body.YOffset()-m.grown, 0) / itemHeight * itemHeight)
+	}
+	m.grown = 0
 	// Each list places itself around a row it chose. A dialog's rows
 	// standing over a list are neither placed nor allowed to spend its
 	// placement.

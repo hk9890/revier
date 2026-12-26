@@ -101,14 +101,16 @@ func refused(p core.Project, err error) bool {
 
 // surveyFailure is what the footer says of the hosts the survey could not
 // list: which, and what is not known without them. A runtime that cannot be
-// used says why itself, and what to do about it. It is nil where every host
-// answered.
+// used says why itself, and what to do about it, after any host that is silent.
+// It is nil where every host answered.
 func surveyFailure(c *core.Core, r core.Report) error {
 	var silent []string
+	var unusable error
 	unknown := "which windows are open"
 	for _, host := range slices.Sorted(maps.Keys(r.Failed)) {
 		if err := r.Failed[host]; errors.Is(err, revier.ErrNoRuntime) {
-			return errors.Unwrap(err)
+			unusable = errors.Unwrap(err)
+			continue
 		}
 		if c.Runtime != nil && host == c.Runtime.Name() {
 			unknown = "what is open"
@@ -116,13 +118,17 @@ func surveyFailure(c *core.Core, r core.Report) error {
 		silent = append(silent, host)
 	}
 	if len(silent) == 0 {
-		return nil
+		return unusable
 	}
 	verb := "does"
 	if len(silent) > 1 {
 		verb = "do"
 	}
-	return failSaid(fmt.Errorf("%s %s not answer; %s is not known", strings.Join(silent, " and "), verb, unknown))
+	said := fmt.Sprintf("%s %s not answer; %s is not known", strings.Join(silent, " and "), verb, unknown)
+	if unusable != nil {
+		said += "; " + unusable.Error()
+	}
+	return failSaid(errors.New(said))
 }
 
 // short is the footer's text for an error. An operation's names what failed

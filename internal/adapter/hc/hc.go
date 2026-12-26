@@ -162,11 +162,13 @@ func Program() (string, error) {
 func (h *Host) Instances(ctx context.Context) ([]revier.Instance, error) {
 	s, err := h.dial(ctx, false)
 	if errors.Is(err, errNoServer) {
+		if _, err := Program(); err != nil {
+			return nil, err
+		}
 		if coreRestarts(ctx, h.socket()) {
 			return nil, errRestarts
 		}
-		_, err := Program()
-		return nil, err
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err

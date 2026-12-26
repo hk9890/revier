@@ -299,7 +299,7 @@ func TestInstancesOfACoreThatRestartsAreUnknown(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := h.Instances(t.Context()); err == nil || !strings.Contains(err.Error(), "restarts") {
+		if got, err := h.Instances(t.Context()); err == nil || !strings.Contains(err.Error(), "the core is away") {
 			t.Errorf("Instances with a holder on %s = %+v, %v; want the restart as the error", name, got, err)
 		}
 		holder.(*net.UnixListener).SetUnlinkOnClose(false)
@@ -310,6 +310,17 @@ func TestInstancesOfACoreThatRestartsAreUnknown(t *testing.T) {
 			t.Errorf("Instances with a dead holder's %s = %+v, %v; want none and no error", name, got, err)
 		}
 	}
+	// Without hc, nothing can start the core again: the listing says so first.
+	alone, err := net.Listen("unix", filepath.Join(dir, "s.holder.0a1b2c3d.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if _, err := h.Instances(t.Context()); !errors.As(err, new(*hc.Unusable)) {
+		t.Errorf("Instances with a holder and no hc = %v, want hc said not installed", err)
+	}
+	_ = alone.Close()
+	t.Setenv("PATH", fakeBin(t, "herdr-core"))
 	// The holder of another session in the same directory is not this core's.
 	other, err := net.Listen("unix", filepath.Join(dir, "other.holder.b4e3a170.sock"))
 	if err != nil {

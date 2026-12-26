@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // alt+t is offered where it does something. A project with no target row has
@@ -311,5 +313,33 @@ func TestACutRefusalNamesTheLogsKey(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 160, 30).WithErr(refusal)
 	if got := footer(m); strings.Contains(got, "alt+l") || !strings.Contains(got, "find it again") {
 		t.Errorf("footer = %q with room for the refusal, want it whole and no key", got)
+	}
+}
+
+// A failed survey the footer did not show is not hidden by the next key: a
+// question held the line. A host that fails beside a runtime that cannot be used
+// is said too, though a key press hid the runtime's own words.
+func TestAFailedSurveyIsHiddenOnlyOnceItWasShown(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	inFiles(projects)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 160, 30)
+	m, _ = press(typeInto(m, "project-00"), "alt+delete")
+	m = silence(m, rt)
+	if got := footer(m); !strings.Contains(got, "delete project-00?") {
+		t.Fatalf("footer = %q, want the question over the failed survey", got)
+	}
+	m, _ = press(m, "n")
+	if got := footer(silence(m, rt)); !strings.Contains(got, "rt does not answer") {
+		t.Errorf("footer = %q once the question is answered, want the failed survey said", got)
+	}
+
+	rt.SetInstancesErr(fmt.Errorf("rt: %w", fmt.Errorf("rt is not installed: %w", revier.ErrNoRuntime)))
+	m, _ = press(survey(m), "down")
+	if got := footer(survey(m)); strings.Contains(got, "installed") {
+		t.Fatalf("footer = %q after a key press, want the keys", got)
+	}
+	wm.SetInstancesErr(errors.New("wctl: timed out"))
+	if got := footer(survey(m)); !strings.Contains(got, "wm does not answer; which windows are open is not known; rt") {
+		t.Errorf("footer = %q, want the window host said beside the runtime", got)
 	}
 }

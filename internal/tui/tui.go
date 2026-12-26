@@ -157,6 +157,7 @@ type Model struct {
 	pick         popupPick                         // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
 	raisedOver   revier.ProjectName                // the project of the window the key that raises the hidden popup was pressed over, until the raise opens on it
 	raisedOn     revier.ProjectName                // the project the last raise opened on, listed whatever the filter says until a raise opens on another or the filter changes
+	grown        int                               // the lines the body gained by resizes since rows were last drawn, below zero for lines lost
 	shifted      bool                              // a reload moved the cursor's row; the next body sync places the list around it if the row left the view
 	endHung      func()                            // ends the host command of a step that hangs, as the second ctrl+c quits; nil to leave it
 	curtain      curtainArgv                       // the launch of a curtain a full shutdown or a restore runs under; nil for none
@@ -989,11 +990,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		_, was := m.inner()
 		m.width, m.height = msg.Width, msg.Height
-		// The rows a small terminal scrolled away come back with the room for
-		// them: following the cursor alone lowers no scroll.
-		if _, now := m.inner(); now > was {
-			m.placing, m.agents.place = true, true
-		}
+		_, now := m.inner()
+		m.grown += now - was
 		// Another width splits the buttons into other pages.
 		m.barTurn = 0
 		m.layout()
@@ -1286,7 +1284,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
 	m.copied, m.said, m.closeNote = 0, "", heldNote{}
-	if m.surveyErr != nil && m.err == nil && m.screen == nil {
+	if _, shown := m.footerErr(); shown != nil && m.err == nil {
 		m.surveyErr, m.hushed = nil, m.surveyErr.Error()
 	}
 	if m.walking() {

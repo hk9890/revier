@@ -727,15 +727,6 @@ func TestAListThatScrollsEndsOnAWholeRow(t *testing.T) {
 	}
 }
 
-// listedOrderOf is the names of the project list, from the top.
-func listedOrderOf(m tui.Model) []string {
-	var out []string
-	for _, row := range listedRows(m) {
-		out = append(out, regexp.MustCompile(`project-\d+`).FindString(row))
-	}
-	return out
-}
-
 // A host that misses a survey has closed nothing: no row changes its place, and
 // the cursor stays on its project, whichever host it is and however the project
 // is open. A project that closed meanwhile goes down at the next answer, and the

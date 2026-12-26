@@ -3,6 +3,7 @@ package tui_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -249,5 +250,25 @@ func TestAnExactNameWinsOverALongerOne(t *testing.T) {
 	m = typeInto(m, "p")
 	if got := selectedRow(t, m); strings.Contains(got, "shop-api") {
 		t.Errorf("selected %q for shop, want the project of that name", got)
+	}
+}
+
+// A terminal that grows shows as much more above the cursor as it gained, and
+// no other row moves: the rows above a cursor far from the top come back after a
+// small terminal, and one line more does not jump the list.
+func TestAGrowingTerminalShowsOnlyWhatItGained(t *testing.T) {
+	_, m, _ := openWorld(t, 90)
+	m = downs(resize(m, 140, 40), 13)
+	first := rows(m)[0]
+	if got := rows(resize(resize(m, 40, 12), 140, 40))[0]; got != first {
+		t.Errorf("first row = %q after the terminal shrank and grew, want %q", got, first)
+	}
+	m = downs(m, 40)
+	for range 15 {
+		m, _ = press(m, "up")
+	}
+	was := listedOrderOf(m)
+	if got := listedOrderOf(resize(m, 140, 42)); !slices.Equal(got[1:], was) {
+		t.Errorf("rows = %q after two lines more, want one row more over %q", got, was)
 	}
 }
