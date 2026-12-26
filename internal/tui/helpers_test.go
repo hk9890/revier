@@ -1414,3 +1414,29 @@ func saysMore(m tui.Model) bool {
 	all := lines(m)
 	return strings.HasSuffix(all[len(all)-2], "↓ more")
 }
+
+// leftAction is what the left button does: go down, move held, or come up.
+type leftAction int
+
+const (
+	leftPress leftAction = iota
+	leftMotion
+	leftRelease
+)
+
+// mouseAt is one report of the left button at a cell.
+func mouseAt(m tui.Model, x, y int, action leftAction) (tui.Model, tea.Cmd) {
+	at := tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}
+	msg := map[leftAction]tea.Msg{
+		leftPress: tea.MouseClickMsg(at), leftMotion: tea.MouseMotionMsg(at), leftRelease: tea.MouseReleaseMsg(at),
+	}[action]
+	return update(m, msg)
+}
+
+// dragged is the left button pressed on one cell and moved to another, not
+// yet released.
+func dragged(m tui.Model, fromX, fromY, toX, toY int) tui.Model {
+	m, _ = mouseAt(m, fromX, fromY, leftPress)
+	m, _ = mouseAt(m, toX, toY, leftMotion)
+	return m
+}

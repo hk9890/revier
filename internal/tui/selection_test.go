@@ -12,32 +12,6 @@ import (
 	"github.com/hk9890/revier/pkg/revier"
 )
 
-// leftAction is what the left button does: go down, move held, or come up.
-type leftAction int
-
-const (
-	leftPress leftAction = iota
-	leftMotion
-	leftRelease
-)
-
-// mouseAt is one report of the left button at a cell.
-func mouseAt(m tui.Model, x, y int, action leftAction) (tui.Model, tea.Cmd) {
-	at := tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}
-	msg := map[leftAction]tea.Msg{
-		leftPress: tea.MouseClickMsg(at), leftMotion: tea.MouseMotionMsg(at), leftRelease: tea.MouseReleaseMsg(at),
-	}[action]
-	return update(m, msg)
-}
-
-// dragged is the left button pressed on one cell and moved to another, not
-// yet released.
-func dragged(m tui.Model, fromX, fromY, toX, toY int) tui.Model {
-	m, _ = mouseAt(m, fromX, fromY, leftPress)
-	m, _ = mouseAt(m, toX, toY, leftMotion)
-	return m
-}
-
 // A drag stands over the screen as it was when the drag began: a change
 // underneath, here a resize, reaches the screen only after the release.
 func TestADragFreezesTheScreenUntilRelease(t *testing.T) {
@@ -276,5 +250,60 @@ func TestACopyOfTheMirrorKeepsTheAgentsRulesAndBorders(t *testing.T) {
 	m = dragged(m, x, y, x+30, y+4)
 	if got := m.Selected(); got != table {
 		t.Errorf("copied %q, want the agent's text whole %q", got, table)
+	}
+}
+
+// A box whose edge falls inside a wide character takes the character whole, in
+// what it highlights and in what it copies, and moves nothing beside it.
+func TestABoxTakesAWideCharacterWhole(t *testing.T) {
+	inColour(t)
+	m, _, _ := listedSurface(t, 120, 36, listed{project: "alpha", status: revier.StatusWorking, on: "日本語 labels stay aligned \ue001"})
+	x, y := paneCell(t, m, "日本語")
+	before := strings.Split(ansi.Strip(drawn(m)), "\n")[y]
+	for _, tc := range []struct {
+		name     string
+		from, to int
+		want     string
+	}{
+		{"from the second cell", x + 1, x + 4, "日本語"},
+		{"to the first cell", x + 7, x + 2, "本語 l"},
+		{"within one character on another line", x + 3, x + 3, "本"},
+		{"over an icon of the private use area", x + 24, x + 27, "ed \ue001"},
+	} {
+		fromY := y
+		if tc.from == tc.to {
+			fromY = y - 2
+		}
+		on := dragged(m, tc.from, fromY, tc.to, y)
+		if got := ansi.Strip(strings.Split(drawn(on), "\n")[y]); got != before {
+			t.Errorf("%s: line = %q under the box, want %q", tc.name, got, before)
+		}
+		copied := strings.Split(on.Selected(), "\n")
+		if got := copied[len(copied)-1]; got != tc.want {
+			t.Errorf("%s: copied %q, want %q", tc.name, got, tc.want)
+		}
+		_, box, _ := strings.Cut(strings.Split(drawn(on), "\n")[y], "\x1b[0;7m")
+		if box, _, _ = strings.Cut(box, "\x1b[0m"); box != tc.want {
+			t.Errorf("%s: highlighted %q, want what is copied, %q", tc.name, box, tc.want)
+		}
+	}
+}
+
+// The pane's border is the surface's and not text: a drag from it copies what one
+// from the column after it does, and one from the list into the pane leaves it
+// out of the middle of each line. The same holds beside the pane of a screen.
+func TestACopyLeavesThePanesBorderOut(t *testing.T) {
+	_, _, c, projects := world(t, 3)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
+	shutdown := run(press(m, "alt+q"))
+	for name, m := range map[string]tui.Model{"list": m, "shutdown": shutdown} {
+		x, y := paneBorder(t, m), rowTop(m)
+		right := dragged(m, x+1, y, x+40, y+3).Selected()
+		if got := dragged(m, x, y, x+40, y+3).Selected(); got != right || strings.TrimSpace(got) == "" {
+			t.Errorf("%s: copied %q from the border, want %q as from the column after it", name, got, right)
+		}
+		if got := dragged(m, 2, y, x+40, y+3).Selected(); strings.Contains(got, "│") {
+			t.Errorf("%s: copied %q from the list into the pane, want no border", name, got)
+		}
 	}
 }

@@ -128,6 +128,11 @@ type Runtime interface {
 // not one: the next can succeed.
 var ErrNoRuntime = errors.New("no usable runtime")
 
+// ErrRuntimeAway means the runtime is down while the programs it runs live on:
+// what is open is not known. It can come back by itself, and the error that wraps
+// this one says in one short sentence what the user does when it does not.
+var ErrRuntimeAway = errors.New("the runtime is away")
+
 // View shows a Runtime's instances in windows it opens itself, which the
 // runtime outlives: it draws them, focuses one, and reports which one has the
 // focus. Every call takes and returns the runtime's refs and panel ids, so

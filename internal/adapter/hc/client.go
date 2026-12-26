@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/hk9890/revier/internal/adapter/proc"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // generation is the protocol generation this host speaks.
@@ -170,10 +171,19 @@ func connect(ctx context.Context, socket string) (net.Conn, error) {
 	}
 }
 
-// errRestarts is a core that is away while the programs it started run on. A
-// restart takes a moment. A core that crashed is started again by its holder,
-// which waits longer after each try that fails, so the user can do it too.
-var errRestarts = errors.New("hc: the core is away while its programs run on; it comes back by itself, or with hc server start")
+// restarts is a core that is away while the programs it started run on, a
+// revier.ErrRuntimeAway. A restart takes a moment. A core that crashed is started
+// again by its holder, which waits longer after each try that fails, so the user
+// can do it too.
+type restarts struct{}
+
+func (restarts) Error() string {
+	return "hc's core is away; if it stays away, run hc server start"
+}
+
+func (restarts) Unwrap() error { return revier.ErrRuntimeAway }
+
+var errRestarts error = restarts{}
 
 // coreRestarts reports that a holder of the core on socket still listens. hc
 // keeps each program under a holder, a process beside the core that starts the
