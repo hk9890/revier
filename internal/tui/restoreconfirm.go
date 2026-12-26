@@ -10,11 +10,11 @@ import (
 	"github.com/hk9890/revier/internal/core"
 )
 
-// The restore confirm stands before a restore while anything is open here:
-// Enter on a session, a double click on one, and the start dialog's "Restore
-// this session" ask first then, and restore at once while nothing is open. A
-// restore closes nothing, so the confirm says so, and the pane shows the
-// restore plan of the sessions screen.
+// The restore confirm stands before a restore while anything is open here, or
+// can be, as a host did not answer: Enter on a session, a double click on one,
+// and the start dialog's "Restore this session" ask first then, and restore at
+// once while nothing is open. A restore closes nothing, so the confirm says so,
+// and the pane shows the restore plan of the sessions screen.
 
 // restoreConfirm is the confirm while it is up: the cursor, and the screen it
 // was opened from, which Cancel and Esc go back to. The session is the one

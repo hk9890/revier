@@ -29,8 +29,8 @@ import (
 
 // The sessions screen: the saved sets of open projects, newest first, as
 // `revier session list` prints them. The pane says what restoring the one
-// under the cursor would do here now, Enter restores it, after a confirm
-// while anything is open (restoreconfirm.go), the save button records what is
+// under the cursor would do here now, Enter restores it, after its
+// confirm where one is due (restoreconfirm.go), the save button records what is
 // open now under an optional name, and the shutdown button opens the shutdown
 // confirm of every project (shutdown.go). They go through the core paths
 // `revier session save`, `revier session restore` and `revier shutdown` use.
@@ -180,7 +180,7 @@ type asksPause struct{}
 func (asksPause) apply(m *Model) tea.Cmd { return m.becomes(m.openPause(core.PauseScope{})) }
 
 // asksRestore is Enter on a session: the restore of the one under the cursor,
-// after its confirm while anything is open. from is the screen it is asked
+// after its confirm where one is due (restoreconfirm.go). from is the screen it is asked
 // from.
 type asksRestore struct{ from screen }
 
@@ -971,9 +971,9 @@ func planRow(th theme.Theme, op, name, state, rest string, restStyle lipgloss.St
 }
 
 // foldedRow is a project folded to one line: the operation, the project's
-// name whole, and what it holds, cut to what the name leaves. A name the
-// name column holds keeps the column, so the rows line up; a longer one
-// pushes what it holds right. Cut from its end, projects that share a prefix
+// name whole, and what it holds, cut to what the name leaves. A name shorter
+// than the least name column is padded to it, so short names line up; a longer
+// one pushes what it holds right. Cut from its end, projects that share a prefix
 // read as one, so a name wider than the line alone is cut in its middle and
 // keeps the end that tells it apart.
 func foldedRow(th theme.Theme, op string, project revier.ProjectName, holds string, w int) string {
