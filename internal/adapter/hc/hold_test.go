@@ -64,6 +64,28 @@ func TestAWindowHoldsATerminalWhoseProgramEnded(t *testing.T) {
 	}
 }
 
+// A window whose attach showed the output keeps it, colours included: only the
+// line hc ended its attach with goes, for how the program ended.
+func TestAWindowThatHasTheOutputKeepsIt(t *testing.T) {
+	c, sock := newCore(t)
+	term := revierTerminal("t1", "finished", "exited")
+	term.ExitCode = new(3)
+	c.terminals = []*fakeTerminal{term}
+	var out bytes.Buffer
+	if err := (&hc.Host{Socket: sock}).HoldShown(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
+		t.Fatalf("Hold: %v", err)
+	}
+	if want := "\x1b[A\r\x1b[J[claude exited with code 3; press Enter to close]"; out.String() != want {
+		t.Errorf("the window gets %q, want %q", out.String(), want)
+	}
+	if reads := c.paramsOf("terminal.read"); len(reads) != 0 {
+		t.Errorf("reads = %v, want none", reads)
+	}
+	if records := c.records(); len(records) != 0 || len(c.paramsOf("terminal.label")) != 1 {
+		t.Errorf("records = %q, want the terminal held, and removed on Enter", records)
+	}
+}
+
 // A read that fails still shows how the program ended: the window says so under
 // what the attach left there, which is all there is of the text.
 func TestAWindowWhoseReadFailsStillShowsTheEnd(t *testing.T) {
