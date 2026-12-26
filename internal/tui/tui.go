@@ -178,6 +178,7 @@ type Model struct {
 	body         viewport.Model                    // the scrolling window over the list
 	last         click                             // the last click on a row, for telling a double click
 	pclick       paneClick                         // the last click on a pane row, the same for the pane's targets and agents
+	sclick       surfaceClick                      // the last click on a button or a pane target
 	pane         agentPane                         // the agent pane's asks, answers and choice (agentpane.go)
 	mirror       mirror                            // the screen of the agent the pane shows, beside either list (mirror.go)
 	barTurn      int                               // the page of the bar in view, where a narrow terminal splits its buttons into pages

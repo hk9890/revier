@@ -1027,3 +1027,39 @@ func TestAnotherListOrScreenStartsOnTheFirstPageOfItsBar(t *testing.T) {
 		t.Errorf("bar = %q after the help screen, want the first page", bar)
 	}
 }
+
+// The second click of a double click lands on the bar the first one put under
+// the pointer, and runs nothing there: on "sessions" it asked to shut down
+// every project, and on "agents" it went back to the projects.
+func TestADoubleClickOnTheBarRunsOneButton(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	probeOf(c).State.Status = revier.StatusIdle
+	for button, want := range map[string]string{"sessions s": "Sessions", "agents space": "projects space"} {
+		t.Run(button, func(t *testing.T) {
+			m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 36))
+			mr, _ := margins(m)
+			x := column(barLine(m), button) + 1
+			for click := range 3 {
+				m = clickAt(m, x, mr)
+				if bar := barLine(m); !strings.Contains(bar, want) {
+					t.Fatalf("top line = %q after click %d, want %q on it", bar, click+1, want)
+				}
+				*now = now.Add(300 * time.Millisecond)
+			}
+		})
+	}
+}
+
+// Two clicks a second apart are two choices: the shutdown's button works on
+// the screen a click opened.
+func TestASlowSecondClickOnTheBarRunsItsButton(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 36))
+	mr, _ := margins(m)
+	m = clickAt(m, column(barLine(m), "sessions s"), mr)
+	*now = now.Add(time.Second)
+	m = clickAt(m, column(barLine(m), "shut down"), mr)
+	if s := screen(m); !strings.Contains(s, "Shut down every project?") {
+		t.Errorf("screen after the second click:\n%s\nwant the shutdown's confirm", s)
+	}
+}

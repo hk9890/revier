@@ -155,12 +155,34 @@ func (m *Model) again(index int, row any) bool {
 	return true
 }
 
+// surfaceClick is the last click on a button or a pane target, and what the
+// surface showed as it landed: the screen, and which of the two lists.
+type surfaceClick struct {
+	screen screen
+	agents bool
+	at     time.Time
+}
+
+// replaced records a click on a button or a pane target, and reports whether
+// it is the second of a double click whose first put another screen or list
+// under the pointer. The hand meant the button that is gone.
+func (m *Model) replaced() bool {
+	last, now := m.sclick, m.now()
+	m.sclick = surfaceClick{screen: m.screen, agents: m.agents.shown, at: now}
+	if now.Sub(last.at) >= doubleClick || last.screen == m.screen && last.agents == m.agents.shown {
+		return false
+	}
+	// A third click as fast is of the same movement.
+	m.sclick.screen, m.sclick.agents = last.screen, last.agents
+	return true
+}
+
 // clickAction runs the button or pane target a click was released on, when
 // it is still the one the press landed on: a survey between the two can move
 // another target under the pointer. The footer's error opens the logs screen
 // from any screen, one with no rows too.
 func (m Model) clickAction(p press) (tea.Model, tea.Cmd) {
-	if m.over != p.over {
+	if m.over != p.over || m.over.kind != hoverNone && m.replaced() {
 		return m, nil
 	}
 	switch m.over.kind {

@@ -145,7 +145,8 @@ Closing a whole project saves the session first. You cannot rename a project
 while something in it runs: close it first. When you found the project by a
 query that its new name does not match, the rename clears the query.
 
-**Mouse.** A click selects, a double click acts as Enter. A click on the
+**Mouse.** A click selects, a double click acts as Enter. One click runs a
+button; a double click on it runs nothing on the screen it opened. A click on the
 error in the footer opens the logs screen, as alt+l does. The wheel
 scrolls the pane or an agent's terminal. A drag copies the text of a box to the
 clipboard (OSC 52, works over ssh), without the TUI's own rules and the empty
