@@ -336,22 +336,27 @@ func (p *pauseScreen) none(sf surface) string {
 // blocks is the plan a block per project: ask, skip with its reason on
 // the line under it, or leave, each with the agent's state.
 func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
+	names := make([]string, len(p.rows))
+	for i, r := range p.rows {
+		names[i] = agentName(r)
+	}
+	nameWidth := planColumn(names, w)
 	blocks := newStepBlocks(th, w)
-	for _, r := range p.rows {
-		name := agentName(r)
+	for i, r := range p.rows {
+		name := names[i]
 		state := statusStyle(th, r.Status).Render(statusLabel(th, r.Status))
 		var op, rows string
 		switch r.Verb {
 		case core.PauseAsk:
 			op = startOp(th, "running")
-			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w)
+			rows = planRow(th, op, name, state, r.Harness, th.Path, nameWidth, w)
 		case core.PauseSkip:
 			op = skipOp(th, "skip")
-			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w) + "\n" +
+			rows = planRow(th, op, name, state, r.Harness, th.Path, nameWidth, w) + "\n" +
 				hang(strings.Repeat(" ", planRestIndent), r.Reason, w, th.NameDim)
 		default:
 			op = keepOp(th, "paused")
-			rows = planRow(op, th.ProjectName.Render(name), state, r.Harness, th.Path, w)
+			rows = planRow(th, op, name, state, r.Harness, th.Path, nameWidth, w)
 		}
 		blocks.add(r.Project, name, op, rows, r.Verb != core.PauseSkip)
 	}
