@@ -6,6 +6,156 @@ history readable from a checkout with no network.
 Each section is also the text of its release on the
 [GitHub Releases](https://github.com/hk9890/revier/releases) page.
 
+## v0.46.0
+
+This release goes over every page of the TUI. What it says about your projects,
+your agents and a shutdown is now true in the cases where it was not, and names,
+reasons and keys no longer get lost on the way to the screen. One agent can now
+lead others in all your projects.
+
+- **Action required: after the upgrade, quit the popup with ctrl+c and open it
+  again.** Until then it runs the old release.
+- **Action required: run `revier setup refresh`, then log out and in, where you
+  use the top-bar button.** With little room, the button covered the clock. It
+  now leaves out the words of the agent states, and then the last status
+  segments.
+- **Action required where a script closes agents:** `revier agent close` refuses
+  an agent whose status is `unknown`, as that agent can be working. Look at it
+  with `revier agent read <agent> --screen`, then add `--force`. It also no
+  longer closes the panel of an agent that has ended: press Enter in that panel.
+
+**One agent leads others**
+
+- **`revier agent new --no-focus` works for every project.** One that is not open
+  starts with no window and takes no focus, and your next press shows it. A
+  missing checkout is cloned first from its `git_url`. git asks for nothing
+  there: where it needs a password, the command fails, and `revier open` in a
+  terminal lets it ask. Before, the command refused both.
+- An agent started like this leaves the offer to restore your last session in
+  place. A restore does not resume a saved conversation in a project that runs
+  already: the plan in the TUI and `revier session restore` name it.
+- `revier guide` tells an agent how to lead others: start them, wait for the
+  first that needs something, read its answer and close it. Tell your agent to
+  use revier, and name the projects.
+- **`revier agent wait` takes several agents.** It ends on the first that reaches
+  the status and prints its address in front, as `docs:home:11 done`. An agent
+  that ends during the wait gives `gone` in place of a status.
+- **`revier list --agents --json` gives the `message` of each agent**: its result,
+  what it waits for, or the step it is on, in one line. It is empty when the
+  agent sent none.
+- Two clones of one checkout no longer run at the same time, and nothing starts
+  in a checkout while a clone still fills it. A second command waits for the
+  clone. Enter in the TUI fails meanwhile: press it again after the clone.
+
+**Shutdown, save and restore**
+
+- **A shutdown that you stop with ctrl+c says what it closed.** It said
+  "closed 0" and named every closed project "still open", in the TUI and in
+  `revier shutdown`. What was still closing at that moment is named as such.
+- **A restore says what it skipped, and why**: the projects whose file is gone,
+  the targets that cannot open here, and the agents it did not start. It ended
+  with no message, as if all were back. The popup's curtain stays up in that
+  case.
+- **Quitting while a session is saved no longer loses the session.** ctrl+c, and
+  Esc where it quits, wait for the save. A second ctrl+c quits at once. When the
+  save fails, the TUI stays open and says why.
+- **The confirm of a shutdown or a close follows your agents while it stands.**
+  When one starts to work, it is counted and the cursor goes to Cancel.
+- A plan that is too long for the pane always shows the projects with an agent
+  that works or needs you, and those that are skipped. What it leaves out is
+  counted, as `15 more projects · 2 working`.
+- A running shutdown names the project it closes, as
+  `closing 9 of 20: shop home`.
+- The choices of the shutdown, pause and restore questions and of the start
+  dialog take the mouse: a click selects, a double click acts as Enter.
+- One long session name no longer hides why the other sessions were saved and
+  what they hold.
+- The curtain of a full shutdown or a restore no longer starts in the top left
+  corner and jumps to the centre.
+
+**When hc does not answer**
+
+- **Your open projects no longer read as stopped.** They have no mark and the
+  status `unknown`, and no project changes its place in the list. The agent list
+  says that hc does not answer, and a restore asks first. `revier list` shows
+  `unknown` too, where it showed `-`: a script that reads the STATE column meets
+  this new word.
+- **The shutdown, del and a save no longer say that nothing is open.** Each says
+  that hc does not answer, and closes, deletes and saves nothing.
+- **del on the agent list no longer closes another agent than the one you chose.**
+  When hc missed one answer, the cursor was on another agent after it.
+
+**Agents**
+
+- **An agent that ended or crashed no longer counts as idle** while its window
+  waits for Enter. This was wrong for every agent but Claude Code.
+  `revier agent wait` on it alone fails at once, and `revier agent read --screen` with
+  its whole address still prints what it left.
+- **Typing on the agent list selects the agent whose title, project or worktree
+  holds what you typed.** Enter and del could act on another agent that only
+  held the same letters.
+- A window whose agent or tool ended shows its output once, with its colours. It
+  stood there twice, the second time with the first line shifted to the right. An
+  Enter you type as soon as the window asks for it now closes it. It was lost.
+- An agent title with a keycap emoji such as 1️⃣ no longer breaks the layout of
+  the whole screen.
+- `revier agent wait` goes on while hc restarts, as in an update. It said that
+  the agent was gone. When hc stays away, a wait without `--timeout` fails after
+  10 seconds. It also no longer takes an agent that a wrapper script starts for
+  ended between two programs of the script.
+
+**Project list and screens**
+
+- **A double click on `sessions` in the top line no longer opens the shutdown of
+  every project.** Each button of the line runs alone now.
+- Two targets whose names start alike no longer read the same in the pane and in
+  the plans. The names show whole where there is room, and else keep the part
+  that differs.
+- The project screen and the config screen mark a target whose configuration is
+  wrong as `invalid` and say why. Before, only `revier doctor` did. A target
+  that starts nothing no longer shows an empty `runtime:`.
+- The project screen and the default filter on the config screen show what
+  another program wrote to the file while they were open. Enter could write the
+  old value over the new one.
+- A value the project screen refuses says why in the footer, where the path of
+  the project file filled the line.
+- An error on the project, config and new-project screens goes at the next key
+  press. It stayed under a value you had corrected.
+- While you type the default filter, the config screen says where it does not
+  parse on an 80-column terminal too.
+- pgup, pgdown, home and end work on the config, project and sessions screens.
+- A project you found by a query and renamed stays in the list, under the cursor.
+- A pasted line that ends in a newline no longer leaves a space at the end of a
+  query or a tag's value.
+- A click on the blank line under the last row of a list does nothing. It
+  selected a row that was not on the screen.
+- The error of a target that failed stays until the next key. It went when
+  another target ended well.
+- When you close an editor with unsaved text with del, the footer says that it
+  may ask to save, and Enter shows it.
+- The logs screen says when it could not read the log. It said that nothing went
+  wrong.
+- A mouse drag that the terminal reports above the screen no longer ends the TUI.
+- Blocked and failed agents and critical statuses are red again in terminals with
+  16 or 256 colours, as over ssh. In 16 colours, the letters that match a query
+  are underlined and no longer red.
+
+**Other machines**
+
+- **The machine list no longer advises you to accept a host key that has
+  changed.** It says that the key is not the one this machine knows, and to read
+  what `ssh <machine>` says.
+- **Every screen of another machine shows that machine's name at the top left**,
+  also the shutdown confirm. A long name is cut, so the buttons after it stay.
+- While revier connects to a machine, it shows a page in your theme, and Esc goes
+  back to the list. The keys you typed stood on the screen, and Esc did nothing.
+- After you showed another machine and quit, your terminal shows what it showed
+  before revier. It was cleared.
+- A machine whose revier refuses to be shown here reads `revier failed` or
+  `no revier` after Enter. It read `does not answer`.
+- In a terminal too narrow for the pane, the machine list says under its rows why
+  a machine does not answer, or that its version differs.
+
 ## v0.45.0
 
 This release makes revier smaller. hc runs every workspace and kitty only shows
