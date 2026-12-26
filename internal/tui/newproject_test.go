@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/internal/tui"
 )
 
 // What the new-project screen says Enter does is what Enter does, and its rows
@@ -75,5 +77,80 @@ func TestTheNewScreenPromisesOnlyWhatEnterDoes(t *testing.T) {
 		if s := screen(m); !strings.Contains(s, "Enter writes") || strings.Contains(s, "nothing") || !strings.Contains(footer(m), "enter") {
 			t.Errorf("%s: the screen does not promise its file:\n%s", typed, s)
 		}
+	}
+}
+
+// newScreenAt is the new-project screen of a width by height terminal over one
+// project at each of paths, with typed in the field.
+func newScreenAt(t *testing.T, typed string, width, height int, paths ...string) tui.Model {
+	t.Helper()
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	testenv.NoTools(t)
+	_, _, c, projects := world(t, len(paths))
+	for i := range projects {
+		projects[i].Path = paths[i]
+	}
+	inFiles(projects)
+	m := resize(refreshed(t, c, projects, emptyState(t)), width, height)
+	return typeInto(step(m, "alt+n"), typed)
+}
+
+// folderStep is that screen on its folder step for name, with a project in
+// each of parents.
+func folderStep(t *testing.T, name string, width, height int, parents ...string) tui.Model {
+	t.Helper()
+	paths := make([]string, len(parents))
+	for i, parent := range parents {
+		paths[i] = filepath.Join(parent, fmt.Sprintf("project-%02d", i))
+	}
+	return step(newScreenAt(t, name, width, height, paths...), "enter")
+}
+
+// folderRows is the rows of the folder step: what stands between the blank
+// line under its text and the one after them.
+func folderRows(m tui.Model) []string {
+	var out []string
+	_, listed, _ := strings.Cut(strings.Join(rows(m), "\n"), "\n\n")
+	for _, line := range strings.Split(listed, "\n") {
+		if line == "" {
+			break
+		}
+		out = append(out, strings.TrimLeft(line, " ▌"))
+	}
+	return out
+}
+
+// The rows of the folder step differ in the folder chosen, so a name too long
+// for them is cut and not the folder: no two rows read the same, also where the
+// folders are too long themselves. A row that fits is whole.
+func TestTheFolderRowsShowWhereEachGoes(t *testing.T) {
+	name := "some-repository-" + strings.Repeat("name-", 6) + "end!"
+	for _, parents := range [][]string{
+		{"/srv/work/dev", "/srv/work/other"},
+		{"/srv/a-long-folder-for-work/dev-and-more-things/checkouts", "/srv/a-long-folder-for-home/dev-and-more-things/checkouts"},
+	} {
+		for _, width := range []int{40, 60, 80} {
+			m := folderStep(t, name, width, 40, parents...)
+			got := folderRows(m)
+			seen := map[string]bool{}
+			for _, row := range got {
+				seen[row] = true
+				if !strings.Contains(row, "/some-re") {
+					t.Errorf("at %d, row %q does not say what goes in the folder", width, row)
+				}
+			}
+			if len(got) != 3 || len(seen) != 3 {
+				t.Errorf("at %d, rows = %q, want one for each folder, all different:\n%s", width, got, screen(m))
+			}
+			fits(t, m, width)
+		}
+	}
+	got := folderRows(folderStep(t, name, 60, 40, "/srv/work/dev", "/srv/work/other"))
+	if len(got) != 3 || !strings.HasPrefix(got[0], "/srv/work/dev/some-") || !strings.HasPrefix(got[1], "/srv/work/other/some-") {
+		t.Errorf("rows = %q, want each folder whole", got)
+	}
+	got = folderRows(folderStep(t, name, 120, 40, "/srv/work/dev", "/srv/work/other"))
+	if len(got) != 3 || got[0] != "/srv/work/dev/"+name || got[1] != "/srv/work/other/"+name || got[2] != "~/"+name {
+		t.Errorf("rows = %q, want each path whole where it fits", got)
 	}
 }

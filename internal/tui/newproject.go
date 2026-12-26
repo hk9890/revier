@@ -487,6 +487,35 @@ func (s *createScreen) rootTarget(i int) string {
 	return filepath.Join(config.ExpandHome(s.rows[i]), s.newName())
 }
 
+// rootRows is the listed folders as rows, w wide: the path the name goes to in
+// each, and whether something is there already. A path too wide keeps its folder,
+// the one part the rows differ in, and the name, which every row has, is cut
+// first, to no less than a third of the row.
+func (s *createScreen) rootRows(w int) []string {
+	const alreadyThere = "  (already there)"
+	name := s.newName()
+	notes, room := make([]string, len(s.rows)), w
+	for i := range s.rows {
+		if _, err := os.Stat(s.rootTarget(i)); err == nil {
+			notes[i], room = alreadyThere, w-lipgloss.Width(alreadyThere)
+		}
+	}
+	folders := make([]string, len(s.rows))
+	for i, folder := range s.rows {
+		folders[i] = strings.TrimSuffix(folder, "/")
+	}
+	cut := cutApart(folders, room-1-min(lipgloss.Width(name), room/3))
+	rows := make([]string, len(s.rows))
+	for i, folder := range folders {
+		rows[i] = folder + "/" + name
+		if left := w - lipgloss.Width(notes[i]); lipgloss.Width(rows[i]) > left {
+			rows[i] = cut[folder] + "/" + ellipsis(name, left-1-lipgloss.Width(cut[folder]))
+		}
+		rows[i] += notes[i]
+	}
+	return rows
+}
+
 // projectRoots is the folders the projects live in, the one holding the most
 // first, with the home directory always among them. The built-in assistant
 // lives in revier's state folder, which is no place for a project. They are
@@ -696,15 +725,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		}
 		name := config.NameFor(s.newName())
 		lines = []string{say(th.NameDim, verb), file(name), say(th.Meta, newTargets(sf, name))}
-		rows = make([]string, len(s.rows))
-		for i := range s.rows {
-			dir := s.rootTarget(i)
-			there := ""
-			if _, err := os.Stat(dir); err == nil {
-				there = "  (already there)"
-			}
-			rows[i] = elide(config.ContractHome(dir), w-choiceChrome-lipgloss.Width(there)) + there
-		}
+		rows = s.rootRows(w - choiceChrome)
 	case typed == "":
 		lines = []string{
 			say(th.NameDim, "A full path, starting with / or ~, adds that folder."),
