@@ -40,15 +40,6 @@ var choiceScreens = []struct {
 	}, "Start fresh", "Welcome back"},
 }
 
-// sessionWorld is the surface over world with one session saved.
-func sessionWorld(t *testing.T, w, h int) tui.Model {
-	t.Helper()
-	_, _, c, projects := world(t, 2)
-	root := emptyState(t)
-	saved(t, root, "work", 10, homeOf("project-00"))
-	return resize(refreshed(t, c, projects, root), w, h)
-}
-
 // choiceCell is a cell of a choice in the list's column.
 func choiceCell(t *testing.T, m tui.Model, choice string) (x, y int) {
 	t.Helper()

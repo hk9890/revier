@@ -72,8 +72,8 @@ func TestTheRestoreConfirmAsksWithNoRootModel(t *testing.T) {
 	}
 
 	enter, esc := pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}), pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})
-	if res, _ := r.key(sf, enter); res.then != (restores{from: start}) || res.err != sf.err {
-		t.Errorf("Enter = %+v, want the restore, asked from the start dialog", res)
+	if res, _ := r.key(sf, enter); res.then != (restores{from: start}) || res.err != nil {
+		t.Errorf("Enter = %+v, want the restore, asked from the start dialog, and no error left", res)
 	}
 	if res, _ := r.key(sf, esc); res.then != (goes{to: start}) {
 		t.Errorf("Esc = %+v, want the start dialog back", res)

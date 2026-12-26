@@ -113,7 +113,7 @@ func (p *pauseScreen) offered(sf surface) bool {
 // page keys scroll a body longer than the screen, as the plan under the choices
 // is on a terminal with no pane.
 func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
@@ -135,7 +135,7 @@ func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 // the stop message into each agent the plan asks. A plan that asks none types
 // nothing and says so.
 func (p *pauseScreen) enter(sf surface) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case p.row == pauseCancelRow:
 		res.then = goes{to: p.back}

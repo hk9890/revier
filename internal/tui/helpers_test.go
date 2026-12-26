@@ -999,6 +999,15 @@ func shutDownWorld(t *testing.T) (m tui.Model, rt *hosttest.FakeRuntime, root st
 	return resize(refreshed(t, c, projects, root), 150, 30), rt, root, s
 }
 
+// sessionWorld is the surface over world with one session saved.
+func sessionWorld(t *testing.T, w, h int) tui.Model {
+	t.Helper()
+	_, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	saved(t, root, "work", 10, homeOf("project-00"))
+	return resize(refreshed(t, c, projects, root), w, h)
+}
+
 // checkedOut gives each project a directory that is there: Enter opens only
 // such a directory.
 func checkedOut(t *testing.T, projects []core.Project) {

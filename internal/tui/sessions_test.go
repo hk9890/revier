@@ -18,6 +18,7 @@ import (
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -759,6 +760,26 @@ func TestTheRestoreConfirmKeepsTheOpenCountBesideALongName(t *testing.T) {
 			line = strings.TrimSpace(line)
 			if !strings.HasSuffix(line, "? 24 projects are open now.") || strings.Contains(line, name) != whole || strings.Contains(line, "…?") == whole {
 				t.Errorf("at %v the confirm asks %q, want the open projects counted and %q cut only where it must be", size, line, name)
+			}
+		}
+	}
+}
+
+// An error of something else stays in the footer only until the next key press
+// on the confirms and on the name step too.
+func TestAKeyClearsTheErrorOnTheConfirmsAndTheNameStep(t *testing.T) {
+	for name, open := range map[string]func(tui.Model) tui.Model{
+		"pause":   func(m tui.Model) tui.Model { return step(m, "alt+p") },
+		"restore": func(m tui.Model) tui.Model { return step(step(m, "alt+s"), "enter") },
+		"name":    func(m tui.Model) tui.Model { return step(step(m, "alt+s"), "alt+s") },
+	} {
+		for _, k := range []string{"down", "pgdown", "alt+x"} {
+			m := open(sessionWorld(t, 150, 30)).WithErr(errors.New("boom"))
+			if f := footer(m); !strings.Contains(f, "boom") {
+				t.Fatalf("%s: footer = %q, want the error", name, f)
+			}
+			if f := footer(step(m, k)); strings.Contains(f, "boom") || !strings.Contains(f, "esc back") {
+				t.Errorf("%s: footer = %q after %s, want the keys back", name, f, k)
 			}
 		}
 	}

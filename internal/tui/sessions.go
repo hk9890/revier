@@ -392,12 +392,11 @@ func (sc *sessionsScreen) openName() (tea.Cmd, error) {
 // nameKey is every press while the name is typed. Enter saves, Esc goes back
 // to the sessions, and everything else is the field's.
 func (sc *sessionsScreen) nameKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.err = nil
 		sc.naming = false
 		sc.name.Blur()
 		return res, nil
@@ -407,7 +406,6 @@ func (sc *sessionsScreen) nameKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	if altRune(msg) {
 		return res, nil
 	}
-	res.err = nil
 	in, cmd := sc.name.Update(msg.input())
 	sc.name = in
 	return res, cmd

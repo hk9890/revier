@@ -86,7 +86,7 @@ func (r restores) apply(m *Model) tea.Cmd { return m.becomes(m.runRestore(r.from
 
 // key is every press on the confirm.
 func (r *restoreConfirm) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
