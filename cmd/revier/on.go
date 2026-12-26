@@ -499,8 +499,14 @@ func cmdThere(out io.Writer, args []string) error {
 	// The login shell hands on a copy of the connection's output. An hc core
 	// that this command starts would keep it, and ssh waits for its end.
 	_ = unix.CloseRange(3, math.MaxInt32, unix.CLOSE_RANGE_CLOEXEC)
-	if want := strconv.Itoa(relay.Version); args[0] != want {
-		return fmt.Errorf("the reviers do not match: this one speaks version %s of the relay and the desktop %s; update the older one", want, args[0])
+	// The desktop shows the reason, so "there" is this machine.
+	switch desktop, err := strconv.Atoi(args[0]); {
+	case err != nil:
+		return errors.New(thereUsage)
+	case desktop < relay.Version:
+		return errors.New("the revier there is newer than the desktop's; update revier on the desktop")
+	case desktop > relay.Version:
+		return errors.New("the revier there is older than the desktop's; update revier there")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
 	defer cancel()
