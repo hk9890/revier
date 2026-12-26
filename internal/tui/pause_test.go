@@ -229,7 +229,7 @@ func TestAQuitWhileThePauseRunsWaitsForIt(t *testing.T) {
 			m, _ = press(m, over)
 		}
 		m, cmd := send(m, ctrlC)
-		if cmd != nil || over == "" && !strings.Contains(screen(m), "then quitting") {
+		if cmd != nil || !strings.Contains(footer(m), "then quitting") {
 			t.Fatalf("over %q, the first ctrl+c: quits = %v, screen %q; want it to wait and to say so", over, cmd != nil, screen(m))
 		}
 		if _, cmd := send(m, ctrlC); cmd == nil || cmd() != (tea.QuitMsg{}) {

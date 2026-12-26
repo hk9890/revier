@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,13 +56,45 @@ type sessionItem struct{ session session.Session }
 func (i sessionItem) FilterValue() string { return i.session.ID }
 
 // sessionDelegate draws a row as columns, the id, the name and why the
-// session was saved, the first two as wide as the widest on the screen: two
-// saves in one second have ids of two widths. What a session holds is the
-// pane's.
+// session was saved, and what it holds where the row has room. The id is as wide
+// as the widest on the screen, since two saves in one second have ids of two
+// widths, and so is the name, up to what the others leave it (nameRoom).
+// reasonWidth is the widest reason, and holdsWidth the widest count, which a name longer than its room leaves to the
+// other rows; both are zero for a session alone on the screen.
 type sessionDelegate struct {
-	theme     theme.Theme
-	idWidth   int
-	nameWidth int
+	theme       theme.Theme
+	idWidth     int
+	nameWidth   int
+	reasonWidth int
+	holdsWidth  int
+}
+
+// minSessionName is the fewest cells the name column keeps for a name longer
+// than that, whatever the other columns want.
+const minSessionName = 10
+
+// nameRoom is the width of the name column in room cells, which hold the name,
+// the reason and what the session holds: the widest name, or what the reasons
+// and a cell of air at the row's end leave of the room, and the counts too
+// where a name still fits beside them.
+func (d sessionDelegate) nameRoom(room int) int {
+	left := room
+	if d.reasonWidth > 0 {
+		left -= d.reasonWidth + 1
+	}
+	if d.holdsWidth > 0 && left-d.holdsWidth-sessionHoldsGap >= minSessionName {
+		left -= d.holdsWidth + sessionHoldsGap
+	}
+	return max(min(d.nameWidth, max(left, minSessionName), room), 0)
+}
+
+// sessionHoldsGap parts what a session holds from the text before it and from
+// the row's end.
+const sessionHoldsGap = 3
+
+// sessionHolds is what a session holds, as its row says it.
+func sessionHolds(s session.Session) string {
+	return core.Count(len(s.Projects), "project") + " · " + core.Count(s.Agents(), "agent")
 }
 
 func (d sessionDelegate) Height() int                         { return 1 }
@@ -91,16 +124,17 @@ func (d sessionDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	lead := cursor(th, sel) + cell(s.ID, d.idWidth, th.Path)
 	// A list too narrow for the name column cuts the name with a mark, not
 	// the row at the list's edge.
-	nameWidth := max(min(d.nameWidth, m.Width()-lipgloss.Width(lead)-2), 0)
+	nameWidth := d.nameRoom(m.Width() - lipgloss.Width(lead) - 2)
 	row := lead + cell(s.Name, nameWidth, th.ProjectName)
 	// With room, the reason follows the name, and what the session holds
 	// stands at the row's right end, a column in; a named session's reason
-	// gives way first. A session with no name has its reason as its one
+	// gives way first, and stands where the counts have no room anyway. A session with no name has its reason as its one
 	// label, so it keeps it.
-	holds := core.Count(len(s.Projects), "project") + " · " + core.Count(s.Agents(), "agent")
-	need := lipgloss.Width(holds) + 3
-	if reason := s.Reason.Text(); s.Name == "" || lipgloss.Width(row)+lipgloss.Width(reason)+need <= m.Width() {
-		row += style(th.NameDim).Render(reason)
+	holds := sessionHolds(s)
+	need := lipgloss.Width(holds) + sessionHoldsGap
+	left, reason := m.Width()-lipgloss.Width(row), s.Reason.Text()
+	if w := lipgloss.Width(reason); s.Name == "" || w+need <= left || (need > left && w < left) {
+		row += style(th.NameDim).Render(ellipsis(reason, left))
 	}
 	if gap := m.Width() - lipgloss.Width(row) - lipgloss.Width(holds) - 1; gap >= 2 {
 		row += style(th.Count).Render(strings.Repeat(" ", gap) + holds)
@@ -207,7 +241,11 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 	if msg.err == nil {
 		m.uncleanOffer = nil
 		m.said = "saved as session " + msg.stored.ID
+		return m, m.ended()
 	}
+	// A quit that waited for the save is taken back: the session is not
+	// written, and the footer says why.
+	m.quits = false
 	return m, nil
 }
 
@@ -287,6 +325,11 @@ func (sc *sessionsScreen) load(root string, th theme.Theme, id string) error {
 	for _, s := range all {
 		d.idWidth = max(d.idWidth, len(s.ID))
 		d.nameWidth = max(d.nameWidth, lipgloss.Width(s.Name))
+		if len(all) == 1 {
+			break
+		}
+		d.holdsWidth = max(d.holdsWidth, lipgloss.Width(sessionHolds(s)))
+		d.reasonWidth = max(d.reasonWidth, lipgloss.Width(s.Reason.Text()))
 	}
 	sc.list.SetDelegate(d)
 	_ = sc.list.SetItems(items)
@@ -471,9 +514,10 @@ func sessionTitle(s session.Session) string {
 }
 
 // restored takes a restore's answer: a runtime that cannot be used, a cancel,
-// a target that did not open, or a failure to return to the saved project is the footer's. The footer
-// names a session by its name where it has one, and the targets that did not
-// open as project:target, the logs screen holding why.
+// a target that did not open, what was skipped (skipsOf), or a failure to
+// return to the saved project is the footer's. The footer names a session by
+// its name where it has one, and the targets that did not open as
+// project:target, the logs screen holding why.
 func (sc *sessionsScreen) restored(msg restoredMsg) error {
 	sc.restoring = ""
 	name := msg.id
@@ -486,22 +530,79 @@ func (sc *sessionsScreen) restored(msg restoredMsg) error {
 	if msg.notReached > 0 {
 		return fmt.Errorf("the restore of %s was cancelled: %s not reached", name, core.Count(msg.notReached, "target"))
 	}
-	var failed []string
+	var failed, said []string
 	for _, r := range msg.restored {
 		if r.Err != nil {
 			failed = append(failed, string(r.Project)+":"+string(r.Target))
 		}
 	}
 	if len(failed) > 0 {
-		return failSaid(fmt.Errorf("the restore of %s: %s did not open", name, namedFew(failed, 2)))
+		said = append(said, namedFew(failed, 2)+" did not open")
+	}
+	said = append(said, skipsOf(msg.restored)...)
+	if len(said) > 0 {
+		// The logs screen holds why a target or the return failed. Why
+		// something was skipped is said here whole.
+		says := func(err error) error { return err }
+		if len(failed) > 0 {
+			says = failSaid
+		}
+		switch {
+		case msg.back == nil:
+		case sc.walk.cancelled:
+			said = append(said, msg.back.Error())
+		default:
+			said, says = append(said, "return home failed: "+string(msg.current)), failSaid
+		}
+		return says(fmt.Errorf("the restore of %s: %s", name, strings.Join(said, "; ")))
 	}
 	// A return home the user cancelled did not fail, and says so itself.
 	if sc.walk.cancelled {
 		return msg.back
 	}
-	// Every target opened: what failed is the return to the project the
-	// session was left on.
+	// Every target opened or was kept: what failed is the return to the
+	// project the session was left on.
 	return fail("return home", msg.current, msg.back)
+}
+
+// skipsOf says what a restore left out, a part for each reason in the order
+// the restore met them: the targets by name, a project whose file is gone by
+// its own, and then the agents by their count.
+func skipsOf(restored core.Restored) []string {
+	var reasons, agentReasons []string
+	names, agents := map[string][]string{}, map[string]int{}
+	for _, r := range restored {
+		if r.Action.Skips() {
+			name, why := string(r.Project)+":"+string(r.Target), r.Action.String()
+			if r.Action == core.RestoreNoProject {
+				name = string(r.Project)
+			}
+			if len(names[why]) == 0 {
+				reasons = append(reasons, why)
+			}
+			if !slices.Contains(names[why], name) {
+				names[why] = append(names[why], name)
+			}
+		}
+		for i, o := range r.Agents {
+			if !o.Skips() {
+				continue
+			}
+			why := agentSkip(r, i)
+			if agents[why] == 0 {
+				agentReasons = append(agentReasons, why)
+			}
+			agents[why]++
+		}
+	}
+	var said []string
+	for _, why := range reasons {
+		said = append(said, fmt.Sprintf("%s skipped (%s)", namedFew(names[why], 2), why))
+	}
+	for _, why := range agentReasons {
+		said = append(said, fmt.Sprintf("%s skipped (%s)", core.Count(agents[why], "agent"), why))
+	}
+	return said
 }
 
 // namedFew names up to n of names, and counts the rest: the footer is one
@@ -627,7 +728,7 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 		return sayIn(s, text, w)
 	}
 	open := len(openHere(sf))
-	_, unknown := openNow(sf.report)
+	_, unknown := openNow(sf.core, sf.report)
 	found := core.Count(open, "project") + " open at the last survey"
 	switch {
 	case open == 0 && unknown > 0:
@@ -681,7 +782,7 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	if s.Name != "" {
 		title = s.Name
 	}
-	b.WriteString(th.Header.Render(ellipsis(title, w)) + "\n")
+	b.WriteString(hang("", title, w, th.Header) + "\n")
 	line("Saved", s.At.Local().Format("2006-01-02 15:04"), th.Path)
 	line("ID", s.ID, th.Path)
 	if on := s.LeftOn(); on != "" {
@@ -721,18 +822,50 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	return b.String()
 }
 
-// planBlock is one project of a restore's plan or walk: its rows, and the
-// one line it folds to when every step of it keeps or opened what it names.
+// planBlock is one project of a plan or a walk: its rows, and the one line it
+// folds to when its rows say nothing more than that line.
 type planBlock struct {
 	rows   string
-	folded string // empty for a project with a step worth reading
+	folded string   // empty for a project with a step worth reading
+	must   []string // a word for each thing the reader must see here, which a cut keeps longest and counts; empty for none
+}
+
+// The words of planBlock.must, in the order a count says them.
+const (
+	mustWorking = "working"
+	mustAnswer  = "needs you"
+	mustFailed  = "failed"
+	mustOpen    = "still open"
+	mustSkip    = "skipped"
+	mustRunning = "closing"
+)
+
+// countWords counts what must be read, as "3 working · 1 needs you".
+func countWords(words []string) string {
+	var says []string
+	for _, word := range []string{mustWorking, mustAnswer, mustFailed, mustOpen, mustSkip, mustRunning} {
+		n := 0
+		for _, w := range words {
+			if w == word {
+				n++
+			}
+		}
+		if word == mustAnswer && n > 1 {
+			word = "need you"
+		}
+		if n > 0 {
+			says = append(says, fmt.Sprintf("%d %s", n, word))
+		}
+	}
+	return strings.Join(says, " · ")
 }
 
 // fitPlan writes the projects in room lines, with room zero or less for a
-// pane of no known height. Where they do not fit, the projects that only keep
-// or opened fold to a line each, and then projects are cut, with a line that
-// counts them: the last ones while a walk runs (fromEnd), since what runs
-// now is under them, else the first ones.
+// pane of no known height. Where they do not fit, the projects with nothing to
+// read past their line fold to it, and then projects are cut, with a line that
+// counts them. A cut takes the last ones first, or the first ones while a walk
+// runs (fromEnd), since what runs now is under them, and it takes a project
+// that must be read only once no other is left.
 func fitPlan(th theme.Theme, blocks []planBlock, room, w int, fromEnd bool) string {
 	join := func(blocks []planBlock, fold bool) string {
 		var b strings.Builder
@@ -759,22 +892,36 @@ func fitPlan(th theme.Theme, blocks []planBlock, room, w int, fromEnd bool) stri
 	if lineCount(out) <= room {
 		return out
 	}
-	for n := len(blocks) - 1; n >= 0; n-- {
-		kept := blocks[:n]
-		if fromEnd {
-			kept = blocks[len(blocks)-n:]
+	kept, cut := slices.Clone(blocks), []string{}
+	for {
+		// The next to go: the last one, or the first with fromEnd, of those
+		// that need no reading, else of all.
+		at := -1
+		for i, p := range kept {
+			if len(p.must) == 0 && (at < 0 || !fromEnd) {
+				at = i
+			}
 		}
-		more := th.NameDim.Render(ellipsis("… "+core.Count(len(blocks)-n, "more project"), w)) + "\n"
+		if at < 0 && !fromEnd {
+			at = len(kept) - 1
+		}
+		at = max(at, 0)
+		cut = append(cut, kept[at].must...)
+		kept = slices.Delete(kept, at, at+1)
 		out = join(kept, true)
-		if lineCount(out)+1 > room && n > 0 {
+		if lineCount(out)+1 > room && len(kept) > 0 {
 			continue
 		}
+		more := "… " + core.Count(len(blocks)-len(kept), "more project")
+		if len(cut) > 0 {
+			more += " · " + countWords(cut)
+		}
+		more = th.NameDim.Render(ellipsis(more, w)) + "\n"
 		if fromEnd {
 			return more + out
 		}
 		return out + more
 	}
-	return ""
 }
 
 // lineCount is the lines of text that ends each of them in a line break.
@@ -791,7 +938,7 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 	open := openHere(sf)
 	if len(open) == 0 {
 		none := "nothing is open"
-		if _, unknown := openNow(sf.report); unknown > 0 {
+		if _, unknown := openNow(sf.core, sf.report); unknown > 0 {
 			none = openUnknown
 		}
 		b.WriteString(hang("", none, w, th.Meta) + "\n")
@@ -823,24 +970,26 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 	var blocks []planBlock
 	var b strings.Builder
 	var project revier.ProjectName
-	// fine is whether every step of the project so far keeps or opened what
-	// it names, and kept whether every one keeps it.
+	// fine is whether every step of the project so far keeps or opens what it
+	// names, kept whether every one keeps it, and must what of it must be read.
 	fine, kept, targets := true, true, 0
+	var must []string
 	end := func() {
 		if project == "" {
 			return
 		}
-		p := planBlock{rows: b.String()}
+		p := planBlock{rows: b.String(), must: must}
 		if fine {
-			op := startOp(th, "opened")
+			tense := planTense(steps[0])
+			op := startOp(th, tense("open", "opened"))
 			if kept {
-				op = keepOp(th, planTense(steps[0])("keep", "kept"))
+				op = keepOp(th, tense("keep", "kept"))
 			}
 			p.folded = foldedRow(th, op, project, core.Count(targets, "target"), w)
 		}
 		blocks = append(blocks, p)
 		b.Reset()
-		fine, kept, targets = true, true, 0
+		fine, kept, targets, must = true, true, 0, nil
 	}
 	for _, r := range steps {
 		if r.Project != project {
@@ -849,8 +998,14 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 			b.WriteString(th.ProjectName.Bold(true).Render(ellipsis(string(project), w)) + "\n")
 		}
 		targets++
-		opened := r.Action == core.RestoreLaunch && !r.Planned() && r.Err == nil && !r.Ref.IsZero()
-		fine = fine && (r.Action == core.RestoreRunning || opened)
+		opens := r.Action == core.RestoreLaunch && (r.Planned() || r.Err == nil && !r.Ref.IsZero())
+		fine = fine && (r.Action == core.RestoreRunning || opens)
+		switch {
+		case r.Err != nil:
+			must = append(must, mustFailed)
+		case r.Action.Skips():
+			must = append(must, mustSkip)
+		}
 		kept = kept && r.Action == core.RestoreRunning
 		var tv revier.TargetView
 		if surveyed {
@@ -885,9 +1040,12 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 			live = liveAgents(sf.views, r.Project, tv.Ref)
 		}
 		for i, a := range r.Resumes {
-			row, ok := planAgent(sf.projects, th, r, i, a, live, column, w, down)
+			row, ok, skips := planAgent(sf.projects, th, r, i, a, live, column, w, down)
 			b.WriteString(row + "\n")
 			fine = fine && ok
+			if skips {
+				must = append(must, mustSkip)
+			}
 		}
 	}
 	end()
@@ -898,18 +1056,21 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 // state and activity of the agent now running in its place, or, where none
 // runs, what the restore said about it or the conversation it holds. down is
 // the state it then shows, empty with no survey newer than the step. ok is an
-// agent kept or started as recorded, with nothing to say about it.
-func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, column nameColumn, w int, down string) (row string, ok bool) {
+// agent kept or started as recorded, with nothing to say about it, and skips
+// one the restore does not start.
+func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, column nameColumn, w int, down string) (row string, ok, skips bool) {
 	op, reason := agentOp(th, r, i)
+	skips = i < len(r.Agents) && r.Agents[i].Skips()
 	if i < len(live) {
 		s := live[i].State
 		return planRow(th, op, recordedHarness(a),
-			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, column, w), reason == ""
+			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, column, w), reason == "", skips
 	}
 	// A restore keeps a running target as it is, so an agent that no longer
 	// runs in it is not started.
 	if down != "" && r.Action == core.RestoreRunning {
 		op, reason = skipOp(th, planTense(r)("skip", "skipped")), "not running, and its target is kept as it is"
+		skips = true
 	}
 	ok = reason == ""
 	text, style := reason, th.PathMissing
@@ -922,7 +1083,7 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 			text += " in " + config.ContractHome(a.Dir)
 		}
 	}
-	return planRow(th, op, recordedHarness(a), down, text, style, column, w), ok
+	return planRow(th, op, recordedHarness(a), down, text, style, column, w), ok, skips
 }
 
 // recordedHarness names a recorded agent on its row: its harness, or "agent"
@@ -964,7 +1125,7 @@ func planRow(th theme.Theme, op, name, state, rest string, restStyle lipgloss.St
 	for i := range parts {
 		parts[i] = indent + restStyle.Render(parts[i])
 	}
-	head = ansi.Truncate(head, lipgloss.Width(strings.TrimRight(ansi.Strip(head), " ")), "")
+	head = truncate(head, lipgloss.Width(strings.TrimRight(ansi.Strip(head), " ")), "")
 	return head + "\n" + strings.Join(parts, "\n")
 }
 
@@ -1020,6 +1181,9 @@ func agentOp(th theme.Theme, r core.RestoreResult, i int) (op, reason string) {
 	case r.Action != core.RestoreLaunch, i >= len(r.Agents):
 		return skipOp(th, tense("skip", "skipped")), "its target is not opened"
 	}
+	if r.Agents[i].Skips() {
+		return skipOp(th, tense("skip", "skipped")), agentSkip(r, i)
+	}
 	switch r.Agents[i] {
 	case core.AgentResumed:
 		return startOp(th, tense("resume", "resumed")), ""
@@ -1036,19 +1200,24 @@ func agentOp(th theme.Theme, r core.RestoreResult, i int) (op, reason string) {
 		return startOp(th, tense("start", "started")), "empty: its harness cannot resume here"
 	case core.AgentInTab:
 		return startOp(th, tense("start", "started")), "without its conversation: it ran in a tab"
-	case core.AgentDropped:
-		return skipOp(th, tense("skip", "skipped")), "no agent panel to start it in"
-	case core.AgentUnknown:
-		if r.Resumes[i].Agent == "" {
-			return skipOp(th, tense("skip", "skipped")), fmt.Sprintf("no agent of its project runs %q", r.Resumes[i].Harness)
-		}
-		return skipOp(th, tense("skip", "skipped")), fmt.Sprintf("its project no longer declares the agent %q", r.Resumes[i].Agent)
-	case core.AgentNotAdded:
-		if r.AgentErr != nil {
-			return skipOp(th, tense("skip", "skipped")), "its tab did not open: " + r.AgentErr.Error()
-		}
 	}
 	return skipOp(th, tense("skip", "skipped")), r.Agents[i].String()
+}
+
+// agentSkip is why a restore does not start a step's i-th recorded agent.
+func agentSkip(r core.RestoreResult, i int) string {
+	switch o := r.Agents[i]; {
+	case o == core.AgentDropped:
+		return "no agent panel to start in"
+	case o == core.AgentUnknown && r.Resumes[i].Agent == "":
+		return fmt.Sprintf("no agent of its project runs %q", r.Resumes[i].Harness)
+	case o == core.AgentUnknown:
+		return fmt.Sprintf("its project no longer declares the agent %q", r.Resumes[i].Agent)
+	case o == core.AgentNotAdded && r.AgentErr != nil:
+		return "its tab did not open: " + r.AgentErr.Error()
+	default:
+		return o.String()
+	}
 }
 
 // planTense picks the word for a planned step or for one a restore walked.

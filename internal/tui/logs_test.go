@@ -409,6 +409,86 @@ func TestTheUnreadableLinesAreCountedOnANarrowTerminal(t *testing.T) {
 	}
 }
 
+// unreadLog is the logs screen at width over a log that cannot be read: a
+// file stands where its directory belongs, under the home.
+func unreadLog(t *testing.T, width int) tui.Model {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	_, _, c, projects := world(t, 2)
+	root := filepath.Join(home, "state")
+	if err := (&state.State{}).Save(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(logging.Dir(root), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := press(resize(refreshed(t, c, projects, root), width, 24), "alt+l")
+	return m
+}
+
+// A log that could not be read is no clean log: the screen says why in place
+// of the lines, once, and for as long as it is open.
+func TestALogThatCannotBeReadIsNoCleanLog(t *testing.T) {
+	m := unreadLog(t, 120)
+	for _, key := range []string{"", "down"} {
+		if key != "" {
+			m, _ = press(m, key)
+		}
+		screen := drawn(m)
+		if strings.Contains(screen, "Nothing went wrong") {
+			t.Errorf("after %q the screen says that nothing went wrong:\n%s", key, screen)
+		}
+		if got := strings.Count(screen, "The log could not be read: open ~/state/logs: not a directory"); got != 1 {
+			t.Errorf("after %q the screen says %d times why the log was not read, want once:\n%s", key, got, screen)
+		}
+	}
+}
+
+// Lines that did not decode are not read as good news either.
+func TestALogOfDamagedLinesIsNoCleanLog(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	m, hand := clocked(resize(refreshed(t, c, projects, root), 120, 24))
+	writeLog(t, root, *hand, "not json\n")
+	m, _ = press(m, "alt+l")
+	m, _ = press(m, "down")
+	screen := drawn(m)
+	if strings.Contains(screen, "Nothing went wrong") || !strings.Contains(screen, "1 line of the log could not be read") {
+		t.Errorf("the screen does not say that the log is damaged:\n%s", screen)
+	}
+}
+
+// A read that fails at one day keeps the lines of the days after it, and the
+// rule says for as long as the screen is open that they are not all.
+func TestALogReadInPartSaysSoOnTheRule(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	t.Setenv("HOME", root)
+	m, hand := clocked(resize(refreshed(t, c, projects, root), 80, 24))
+	writeLog(t, root, *hand, logLine(t, hand.Add(-time.Second), "ERROR", "one", os.Getpid(), nil))
+	if err := os.Mkdir(filepath.Join(logging.Dir(root), "revier-"+hand.AddDate(0, 0, -1).Format("2006-01-02")+".log"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(m, "alt+l")
+	if got := footer(m); !strings.Contains(got, "is a directory") {
+		t.Errorf("footer = %q, want why the rest was not read", got)
+	}
+	m, _ = press(m, "down")
+	if rule := ruleLine(m); !strings.Contains(rule, "1 line, not all read") {
+		t.Errorf("rule = %q, want it to say that lines are missing", rule)
+	}
+}
+
+// With nothing logged yet, the screen says that nothing went wrong.
+func TestAnAbsentLogIsACleanOne(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m, _ := press(resize(refreshed(t, c, projects, emptyState(t)), 120, 24), "alt+l")
+	if screen := drawn(m); !strings.Contains(screen, "Nothing went wrong on this machine in the last 14 days.") {
+		t.Errorf("the screen over no log:\n%s", screen)
+	}
+}
+
 // The pointer lights "logs" on the top bar and the error in the footer: both
 // are clicked.
 func TestThePointerLightsLogsAndTheFootersError(t *testing.T) {

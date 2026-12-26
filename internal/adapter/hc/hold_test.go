@@ -183,6 +183,24 @@ func TestInstancesListAHeldTerminal(t *testing.T) {
 	}
 }
 
+// A held terminal's panel says that its program ended, and a live one's does
+// not: the window stays open over both.
+func TestAPanelSaysThatItsProgramEnded(t *testing.T) {
+	c, sock := newCore(t)
+	held := revierTerminal("t1", "finished", "exited")
+	held.Labels["revier.held"] = "1"
+	live := revierTerminal("t2", "live", "")
+	live.Labels["revier.panel"] = "1"
+	c.terminals = []*fakeTerminal{held, live}
+	got, err := (&hc.Host{Socket: sock}).Instances(t.Context())
+	if err != nil || len(got) != 1 || len(got[0].Panels) != 2 {
+		t.Fatalf("Instances = %+v, %v; want one instance of two panels", got, err)
+	}
+	if panels := got[0].Panels; !panels[0].Ended || panels[1].Ended {
+		t.Errorf("ended = %v and %v, want the held panel ended and the live one not", panels[0].Ended, panels[1].Ended)
+	}
+}
+
 // A window whose core does not answer stays, and says why only once a restart
 // would be over; the core that answers next says what became of the terminal.
 func TestAWindowWaitsForItsCore(t *testing.T) {

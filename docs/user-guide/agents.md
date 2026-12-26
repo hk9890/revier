@@ -97,13 +97,16 @@ named agents, both name the default agent, the one that runs no named agent.
   timeout from a failure. On a panel address that is not an agent's yet, such
   as the one `agent new --no-focus` prints, `wait` first waits for an agent to
   start in the panel, within the same `--timeout`, so you can run it at once.
-  Without `--timeout`, a panel where no agent starts holds the wait for good.
+  Without `--timeout`, a panel that stays a shell holds the wait for good. When
+  the panel's program ended, `wait` fails at once.
   With `--json`, `wait` also prints the id of the conversation the agent
   holds, such as `{"status": "idle", "session": "..."}`. It is the id when
   the wait ends: Claude Code starts another conversation on `/clear`. A
   harness that does not name its conversation leaves it empty.
 - `read` needs a harness whose conversation revier can read, which today is
-  Claude Code. `--screen` works for every harness.
+  Claude Code. `--screen` works for every harness. For an agent that
+  ended, give the whole address, `shop:agent:8`: it prints what the agent left
+  while its panel is open.
 - `send-keys` types keys whatever the agent does, so read the screen first.
   `revier agent --help` lists the key names.
 - `revier agent focus shop` brings the agent to the front. Unlike the

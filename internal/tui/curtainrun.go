@@ -457,7 +457,13 @@ func shutdownEnd(closed core.Closed, unreached int, cancelled bool) curtain.End 
 // failure; one the cancel stopped is the cancel's.
 func restoreEnd(msg restoredMsg, cancelled bool) curtain.End {
 	opened, pending, failed := msg.restored.Counts()
-	summary := summarize(fmt.Sprintf("%d opened", opened), tally{pending, "not up yet"}, tally{failed, "failed"}, tally{msg.notReached, "not reached"})
+	skipped, agents := msg.restored.Skipped()
+	agentsSkipped := "agents skipped"
+	if agents == 1 {
+		agentsSkipped = "agent skipped"
+	}
+	summary := summarize(fmt.Sprintf("%d opened", opened), tally{pending, "not up yet"}, tally{failed, "failed"},
+		tally{skipped, "skipped"}, tally{agents, agentsSkipped}, tally{msg.notReached, "not reached"})
 	switch {
 	case msg.err != nil:
 		return curtain.End{Title: "Restore failed", Summary: msg.err.Error()}
@@ -467,7 +473,7 @@ func restoreEnd(msg restoredMsg, cancelled bool) curtain.End {
 		return curtain.End{Title: "Restore finished with problems", Summary: summary}
 	case msg.back != nil:
 		return curtain.End{Title: "Restore finished with problems", Summary: summary + " · " + msg.back.Error()}
-	case pending > 0:
+	case pending > 0 || skipped > 0 || agents > 0:
 		return curtain.End{Title: "Restore finished with problems", Summary: summary}
 	}
 	return curtain.End{OK: true, Title: "Restore done", Summary: summary}

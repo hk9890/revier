@@ -11,7 +11,7 @@ import (
 )
 
 // The restore confirm stands before a restore while anything is open here, or
-// can be, as a host did not answer: Enter on a session, a double click on one,
+// can be, as the runtime did not answer: Enter on a session, a double click on one,
 // and the start dialog's "Restore this session" ask first then, and restore at
 // once while nothing is open. A restore closes nothing, so the confirm says so,
 // and the pane shows the restore plan of the sessions screen.
@@ -22,6 +22,7 @@ import (
 // lands under the confirm moves it.
 type restoreConfirm struct {
 	row      int
+	choices  choiceList
 	back     screen
 	sessions *sessionsScreen
 }
@@ -31,13 +32,13 @@ const restoreCancelRow = 1
 
 // restoreHere restores the session under the sessions screen's cursor at
 // once when the last survey of this machine found nothing open, and else
-// asks first. What is open is not known before the first survey, nor of a
-// project whose host did not answer, so it asks then too.
+// asks first. What is open is not known before the first survey, nor
+// while the runtime does not answer, so it asks then too.
 func (m Model) restoreHere(back screen) (tea.Model, tea.Cmd) {
 	if _, ok := m.sessions.list.SelectedItem().(sessionItem); !ok {
 		return m, nil
 	}
-	if open, unknown := openNow(m.report); m.surveyed && open+unknown == 0 {
+	if open, unknown := openNow(m.core, m.report); m.surveyed && open+unknown == 0 {
 		return m.runRestore(back)
 	}
 	m.err = nil
@@ -63,13 +64,13 @@ func (m Model) runRestore(from screen) (tea.Model, tea.Cmd) {
 }
 
 // openNow counts the projects with anything open at the last survey, and
-// those of which it could not tell.
-func openNow(r core.Report) (open, unknown int) {
+// those of which the runtime could not tell.
+func openNow(c *core.Core, r core.Report) (open, unknown int) {
 	for _, v := range r.Views {
 		switch {
 		case v.Held():
 			open++
-		case v.Unknown():
+		case c.RuntimeUnknown(v):
 			unknown++
 		}
 	}
@@ -106,7 +107,7 @@ func (r *restoreConfirm) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 // shape is a text with the sessions screen's pane, which holds the restore
 // plan of the session.
 func (r *restoreConfirm) shape() shape {
-	return shape{pane: r.sessions.detail}
+	return shape{pane: r.sessions.detail, at: r.choices.at}
 }
 
 func (r *restoreConfirm) header(sf surface) header {
@@ -125,7 +126,7 @@ func (r *restoreConfirm) question(sf surface) string {
 	if !sf.settled.Surveyed {
 		return q
 	}
-	open, unknown := openNow(sf.report)
+	open, unknown := openNow(sf.core, sf.report)
 	if open == 0 && unknown > 0 {
 		return q + " What is open now is unknown."
 	}
@@ -143,12 +144,21 @@ func (r *restoreConfirm) question(sf surface) string {
 // body is the choices, and that nothing closes.
 func (r *restoreConfirm) body(sf surface) bodyText {
 	th, w := sf.theme, sf.list
-	return bodyText{text: choiceRows(th, []string{"Restore", "Cancel"}, r.row, w) + "\n\n" +
+	return bodyText{text: r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n" +
 		sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)}
 }
 
-func (r *restoreConfirm) mouse(sf surface, _ pointing) (outcome, tea.Cmd) {
-	return outcome{err: sf.err}, nil
+// mouse is a click on a choice, which puts the cursor on it, and the second one
+// of a double click, which is Enter.
+func (r *restoreConfirm) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	if p.over.kind != hoverChoice {
+		return outcome{err: sf.err}, nil
+	}
+	r.row = p.over.index
+	if !p.twice {
+		return outcome{err: sf.err}, nil
+	}
+	return r.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
 }
 
 // help is the confirm's footer.

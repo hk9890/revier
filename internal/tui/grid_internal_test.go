@@ -371,6 +371,22 @@ func TestNamesThatDifferInTheMiddleAreToldApart(t *testing.T) {
 	}
 }
 
+// Two names that the cut in the middle draws alike take the cut at the end, and
+// leave the other names of the table theirs: cut at the end too, two names that
+// differ at theirs would read as one.
+func TestNamesCutAlikeLeaveTheOthersTheirCut(t *testing.T) {
+	names := []string{"documentation-site", "documentation-api", "test-unit-watch", "test-e2e-watch"}
+	c := columnOf(names, detailNameWidth)
+	drawn := map[string]string{}
+	for _, name := range names {
+		got := c.cell(name, lipgloss.NewStyle(), lipgloss.NewStyle())
+		if other, ok := drawn[got]; ok {
+			t.Errorf("%s and %s are both drawn %q", other, name, got)
+		}
+		drawn[got] = name
+	}
+}
+
 // The mark that ends a cut text takes the style of the text it ends, so a
 // cut name on a selected row keeps its colour and the row's background.
 func TestEllipsisMarksTheCutInTheTextsStyle(t *testing.T) {

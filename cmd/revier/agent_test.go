@@ -60,6 +60,23 @@ func TestAgentPromptToAnAgentThatStaysIdleExitsSeven(t *testing.T) {
 	}
 }
 
+// An agent whose program ended is refused as gone, and its screen, which says
+// why it ended, is still read while its panel shows it.
+func TestAgentReadPrintsTheScreenAnEndedAgentLeft(t *testing.T) {
+	a, rt := agentDesktop(t, revier.StatusIdle)
+	rt.Replace(revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "claude", Tab: "t1", Ended: true})
+	rt.Draw("2", "fatal: no API key\n")
+	open := func(context.Context, io.Writer) (*app, error) { return a, nil }
+
+	var out strings.Builder
+	if err := agentRead(&out, []string{"demo:home:2"}, open); !errors.Is(err, core.ErrAgentGone) {
+		t.Errorf("err = %v, want core.ErrAgentGone", err)
+	}
+	if err := agentRead(&out, []string{"demo:home:2", "--screen"}, open); err != nil || out.String() != "fatal: no API key\n" {
+		t.Errorf("--screen printed %q, %v; want what the program left", out.String(), err)
+	}
+}
+
 // closeAgent runs `revier agent close` on the app, and returns what it
 // printed and its error.
 func closeAgent(a *app, address string, force bool) (string, error) {

@@ -54,9 +54,9 @@ func TestTheSessionsScreenListsAndNamesWithNoRootModel(t *testing.T) {
 	}
 }
 
-// A session name too long for the pane's title is cut with a mark, as its
-// row in the list is.
-func TestTheSessionsPaneMarksACutName(t *testing.T) {
+// The pane's title wraps a session name too long for one line: the row in the
+// list cuts it, so the pane is where it is read whole.
+func TestTheSessionsPaneHasALongNameWhole(t *testing.T) {
 	root := t.TempDir()
 	if _, _, err := session.Save(root, session.Session{Name: "a-rather-long-session-name-for-checking-the-title", At: time.Now()}); err != nil {
 		t.Fatal(err)
@@ -67,8 +67,8 @@ func TestTheSessionsPaneMarksACutName(t *testing.T) {
 	if err := sc.open(root, th, ""); err != nil {
 		t.Fatal(err)
 	}
-	title, _, _ := strings.Cut(ansi.Strip(sc.detail(sf)), "\n")
-	if title != "a-rather-long-sessi…" {
-		t.Errorf("title = %q, want the name cut to the pane with a mark", title)
+	title, _, _ := strings.Cut(ansi.Strip(sc.detail(sf)), "Saved")
+	if got := strings.Join(strings.Fields(title), ""); got != "a-rather-long-session-name-for-checking-the-title" || strings.Count(title, "\n") < 3 {
+		t.Errorf("title = %q, want the whole name on lines of its own", title)
 	}
 }

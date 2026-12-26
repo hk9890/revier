@@ -43,7 +43,7 @@ type Theme struct {
 	Cursor      lipgloss.Style // the selected row, and the curtain's button
 	Hover       lipgloss.Style // the row or button under the pointer
 	ProjectName lipgloss.Style // a project or target name, an agent's harness in a close plan, an agent's name in a pause plan, a program that reports its state, a session's name, a log line's message, what a key does in a hint, the filter button's label, the agent pane's copy buttons' glyph, a tag value on the filter screen, and the tag a search there finds, and a tag expression that does not parse
-	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, a tag value on the filter screen that no project has under the other choices, with its count, the name of this machine on the bar, and the state of its own row among the machines
+	NameDim     lipgloss.Style // the same name, for something not running, a state nothing is known of, a step that changes nothing or is only planned, a step a walk runs, waits for or skipped, the line that counts the projects a cut plan leaves out and what they hold, a text field's placeholder and suggestion, the hint where a list is empty, why a session was saved, a note the footer shows in place of its keys, why a pause plan skips an agent, the pause button of an agent it cannot ask, the pause choice of a confirm that asks no agent, a tag value on the filter screen that no project has under the other choices, with its count, the name of this machine on the bar, and the state of its own row among the machines
 	Path        lipgloss.Style // a project path, the note of a settings row, what a program reports it does, an agent's harness in a pause plan, a closed project's hollow mark, a session's ID, an agent's address, model, mention and conversation id in the agent pane, the steps of a plan under a confirm too narrow for the pane, and the dot between two key hints
 	PathMissing lipgloss.Style // a path whose directory does not exist, a project file that does not load (its row note and its reason in the pane), a target the configuration refuses (its state in the pane, its reason on the project and config screens), a step that left something as it was, why a close step's agents could not be read, and the line that says a folder is not there
 	Meta        lipgloss.Style // what a screen or a line says about itself: a subtitle, a note, what Enter does, what tags.md says a tag means, the message a pause types, the line of the pane, the body or the curtain that says more is below, and a step's name and the count of steps on the curtain
@@ -55,7 +55,7 @@ type Theme struct {
 	Done        lipgloss.Style // an agent or a program done with a result the user has not seen
 	Idle        lipgloss.Style // an agent or a program at rest
 	Attention   lipgloss.Style // an agent or a program blocked on the user or stopped on an error, errors, a step of a walk that failed, a status its command says is critical, why a default filter being typed does not parse, the count of agents a close would end, a question that deletes something, and a close that left projects open
-	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one; bold only where its red and the text share a slot
+	Expiring    lipgloss.Style // a cache in its last 5 minutes: red as an agent that needs you, but not bold, so it does not read as one
 	Warning     lipgloss.Style // a status its command says is near a limit, a cache in its last 20 minutes, the mark of a warning line in the logs, and a remote machine's revier version that differs from this machine's
 	Border      lipgloss.Style // pane separators, and the part of the curtain's progress bar still to do
 	Help        lipgloss.Style // every key hint: the legend, a button's key, a target key; also a status segment its command gives no level, the separator between two segments, the build version, and the curtain's button once the walk is cancelled
@@ -339,11 +339,18 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	if grey(working.GetForeground()) {
 		working = lipgloss.NewStyle().Foreground(ansi.Blue)
 	}
-	// In 16 colours mocha's red and its text share a slot: there an expiring
-	// cache keeps bold, or its minutes read as a name.
-	expiring := fg(f.Red())
-	if sameColor(c(f.Red()), c(f.Text())) {
-		expiring = expiring.Bold(true)
+	red := lipgloss.NewStyle().Foreground(attentionRed(f.Red().Hex, p))
+	// In 16 colours latte's yellow falls on bright red: a warning takes the
+	// terminal's own yellow there, so it does not read as an error.
+	yellow := accent(f.Yellow())
+	if sameColor(yellow.GetForeground(), red.GetForeground()) {
+		yellow = lipgloss.NewStyle().Foreground(ansi.Yellow)
+	}
+	// In 16 colours every Catppuccin peach falls on bright red: a match is
+	// underlined there, so its letters do not read as an alarm.
+	match := accent(f.Peach()).Bold(true)
+	if sameColor(match.GetForeground(), red.GetForeground()) {
+		match = fg(f.Text()).Bold(true).Underline(true)
 	}
 	// A dim name, a note and a label are a step under the text colour.
 	dim := min(first+2, len(ladder)-2)
@@ -357,14 +364,14 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		Header:      fg(f.Text()).Bold(true),
 		Heading:     fg(f.Blue()).Bold(true),
 		Count:       fg(step(first)),
-		Match:       accent(f.Peach()).Bold(true),
+		Match:       match,
 		Accent:      fg(f.Mauve()),
 		Cursor:      lipgloss.NewStyle().Foreground(c(f.Mauve())).Background(c(f.Surface1())).Bold(true),
 		Hover:       lipgloss.NewStyle().Background(c(f.Surface0())),
 		ProjectName: fg(f.Text()),
 		NameDim:     fg(step(dim)),
 		Path:        fg(step(first)),
-		PathMissing: accent(f.Yellow()),
+		PathMissing: yellow,
 		Meta:        fg(step(dim)),
 		Label:       fg(step(dim)),
 		Remote:      fg(f.Mauve()),
@@ -373,9 +380,9 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		Working:     working,
 		Done:        accent(f.Green()),
 		Idle:        accent(f.Sky()),
-		Attention:   fg(f.Red()).Bold(true),
-		Expiring:    expiring,
-		Warning:     accent(f.Yellow()),
+		Attention:   red.Bold(true),
+		Expiring:    red,
+		Warning:     yellow,
 		Border:      fg(f.Surface1()),
 		Help:        fg(step(first)),
 		Stale:       stale,

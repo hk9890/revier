@@ -166,6 +166,14 @@ func (r cancelAware) Focus(ctx context.Context, ref revier.TargetRef) error {
 	return errors.Join(r.FakeRuntime.Focus(ctx, ref), ctx.Err())
 }
 
+// Instances fails on a context that has ended.
+func (r cancelAware) Instances(ctx context.Context) ([]revier.Instance, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return r.FakeRuntime.Instances(ctx)
+}
+
 // Close fails on a context the caller cancelled while it ran.
 func (r cancelAware) Close(ctx context.Context, ref revier.TargetRef) error {
 	return errors.Join(r.FakeRuntime.Close(ctx, ref), ctx.Err())
@@ -221,6 +229,30 @@ func TestACancelledShutdownFinishesTheStepThatRunsAndListsItOnce(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("progress =\n%q\nwant\n%q", got, want)
+	}
+}
+
+// A cancel between two steps still lists what the steps before it closed: the
+// result says that they closed, and not that they are still open.
+func TestACancelBetweenTwoStepsStillSeesWhatClosed(t *testing.T) {
+	c, rt, _, projects := logsDesktop(t, revier.StatusIdle)
+	aware := cancelAware{FakeRuntime: rt}
+	c.Runtime, c.View = aware, aware
+	plan := c.ShutdownPlan(survey(t, c, projects), "", core.ShutdownAll)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	rt.OnClose = func(revier.TargetRef) {
+		if len(rt.Closed) == 2 {
+			cancel()
+		}
+	}
+
+	out, err := c.Shutdown(ctx, plan, time.Minute, core.ShutdownOpts{Projects: projects})
+	if err != nil {
+		t.Fatalf("shutdown: %v", err)
+	}
+	if closed, open, failed := out.Counts(); len(plan) != 3 || len(out) != 2 || closed != 2 || open != 0 || failed != 0 {
+		t.Errorf("walked %d of %d: closed %d, %d still open, %d failed; want the 2 steps walked closed", len(out), len(plan), closed, open, failed)
 	}
 }
 

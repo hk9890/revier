@@ -55,6 +55,76 @@ func TestWrapKeepsEachLineARunOfTheText(t *testing.T) {
 	}
 }
 
+// keycaps is text with two keycap emojis, each a digit, U+FE0F and U+20E3 and
+// two cells wide.
+const keycaps = "1️⃣2️⃣ keycaps and then some more text"
+
+// Every cut keeps to its width: a keycap emoji is two cells of the terminal.
+func TestACutIsNeverWiderThanItsWidth(t *testing.T) {
+	red := lipgloss.NewStyle().Foreground(lipgloss.Color("#ff0000"))
+	for width := 1; width <= 30; width++ {
+		cuts := map[string]string{
+			"ellipsis":           ellipsis(keycaps, width),
+			"ellipsis of styled": ellipsis(red.Render(keycaps), width),
+			"clipTo":             clipTo(keycaps, width),
+			"tailAtWidth":        tailAtWidth("then 1️⃣2️⃣3️⃣", width),
+		}
+		if width > 1 { // a character wider than the line has a line of its own
+			cuts["wrap"] = strings.Join(wrap(strings.Repeat("1️⃣", 20)+" "+keycaps, width), "\n")
+		}
+		for name, cut := range cuts {
+			if got := lipgloss.Width(cut); got > width {
+				t.Errorf("%s to %d is %d wide: %q", name, width, got, cut)
+			}
+		}
+	}
+	if got, want := ellipsis(keycaps, 7), "1️⃣2️⃣ k…"; got != want {
+		t.Errorf("ellipsis to 7 = %q, want %q", got, want)
+	}
+}
+
+// A match lit in a name leaves an emoji of several code points whole: cut
+// apart by the styles, a keycap measures one cell where the terminal draws two.
+func TestALitMatchLeavesAKeycapWhole(t *testing.T) {
+	red := lipgloss.NewStyle().Foreground(lipgloss.Color("#ff0000"))
+	at := strings.Index(keycaps, "keycaps")
+	if got := lipgloss.Width(highlight(keycaps, []int{at}, lipgloss.NewStyle().Bold(true), red)); got != lipgloss.Width(keycaps) {
+		t.Errorf("the lit text is %d wide, want %d", got, lipgloss.Width(keycaps))
+	}
+}
+
+// A terminal can report the pointer left of the screen or above it: the box
+// ends at the screen's edge, and moves nothing beside it.
+func TestABoxEndsAtTheEdgeOfTheScreen(t *testing.T) {
+	const screen = "one two\nsix ten"
+	for _, to := range []pointerCell{{x: -33, y: 1}, {x: 0, y: -33}, {x: -1, y: -1}} {
+		s := selection{screen: screen, from: pointerCell{x: 2, y: 1}, to: to}
+		want := "one\nsix"
+		if to.y == 1 {
+			want = "six"
+		}
+		if got := s.text(); got != want {
+			t.Errorf("to %+v: copied %q, want %q", to, got, want)
+		}
+		if got := ansi.Strip(s.view()); got != screen {
+			t.Errorf("to %+v: the screen reads %q with the box, want %q", to, got, screen)
+		}
+	}
+}
+
+// A box right of a keycap emoji holds the cells the pointer dragged over, and
+// moves nothing beside it.
+func TestABoxAfterAKeycapHoldsTheCellsUnderThePointer(t *testing.T) {
+	screen := lipgloss.NewStyle().Bold(true).Render("Step 1️⃣ of two") + " │ pane"
+	s := selection{screen: screen, from: pointerCell{x: 8}, to: pointerCell{x: 9}}
+	if got := s.text(); got != "of" {
+		t.Errorf("copied %q, want %q", got, "of")
+	}
+	if got, want := ansi.Strip(s.view()), ansi.Strip(screen); got != want {
+		t.Errorf("the line reads %q with the box, want %q", got, want)
+	}
+}
+
 // A drag copies text, not frame: the rule a heading runs to the edge with
 // and the empty lines at the box's top and bottom stay behind.
 func TestACopyLeavesTheRulesAndTheEmptyEdgeLines(t *testing.T) {

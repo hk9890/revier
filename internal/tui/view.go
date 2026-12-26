@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -515,14 +516,26 @@ func (m Model) onlyAssistant() bool {
 	return len(m.projects) == 1 && m.isAssistant(m.projects[0].Name)
 }
 
-// footerPrompt is the footer's line while a walk runs or a question waits
-// for its answer: the walk's says how to stop it, so no error hides it.
+// quitLine is the footer while a quit waits for a save or a pause to end.
+func (m Model) quitLine() string {
+	what := m.spun().Glyphs.Working + " saving"
+	if m.pause.asking {
+		what = "asking the agents to stop"
+	}
+	return m.theme.Meta.Render(" " + ellipsis(what+", then quitting; ctrl+c quits now", m.help.Width()-1))
+}
+
+// footerPrompt is the footer's line while a walk runs, a quit waits, or a
+// question waits for its answer: the first two say how to stop, so no error
+// hides them.
 func (m Model) footerPrompt() (string, bool) {
 	switch {
 	case m.sessions.restoring != "":
 		return m.sessions.progressLine(*m.theme, m.help.Width()), true
 	case m.shut.running:
 		return m.theme.Meta.Render(" " + m.shut.walk.line("", m.help.Width()-1)), true
+	case m.quits:
+		return m.quitLine(), true
 	case m.confirm != "":
 		return m.deletePrompt(), true
 	}
@@ -726,7 +739,28 @@ func clipTo(s string, width int) string {
 	if width < 1 {
 		return ""
 	}
-	return lipgloss.NewStyle().MaxWidth(width).Render(s)
+	return truncate(s, width, "")
+}
+
+// truncate cuts a line to a width, and ends a cut one in tail. ansi.Truncate
+// alone gives a line that is too wide: it counts a keycap emoji (a digit,
+// U+FE0F, U+20E3) as one cell, where the terminal draws two.
+func truncate(s string, width int, tail string) string {
+	cut := ansi.Truncate(s, width, tail)
+	for n := width - 1; n >= 0 && lipgloss.Width(cut) > width; n-- {
+		cut = ansi.Truncate(s, n, tail)
+	}
+	return cut
+}
+
+// truncateLeft cuts the first cells of a line, counted as truncate counts
+// them.
+func truncateLeft(s string, cells int) string {
+	rest, room := ansi.TruncateLeft(s, cells, ""), lipgloss.Width(s)-cells
+	for n := cells - 1; n >= 0 && lipgloss.Width(rest) < room; n-- {
+		rest = ansi.TruncateLeft(s, n, "")
+	}
+	return rest
 }
 
 // wrap breaks text into lines no wider than width, at its spaces and at its
@@ -853,13 +887,13 @@ func wrapPath(path string, width int) []string {
 // The first character stays in the head whatever its width, so a loop that
 // cuts the rest again ends.
 func cutAtWidth(s string, width int) (head, rest string) {
-	cols := 0
-	for i, r := range s {
-		w := lipgloss.Width(string(r))
-		if cols+w > width && i > 0 {
-			return s[:i], s[i:]
+	for cols, at := 0, 0; at < len(s); {
+		c := firstCell(s[at:])
+		if cols+c.width > width && at > 0 {
+			return s[:at], s[at:]
 		}
-		cols += w
+		cols += c.width
+		at += len(c.s)
 	}
 	return s, ""
 }
@@ -873,7 +907,7 @@ func ellipsis(s string, width int) string {
 	if width < 1 {
 		return ""
 	}
-	return ansi.Truncate(s, width, "…")
+	return truncate(s, width, "…")
 }
 
 // elide cuts a path in the middle: the start says where checkouts live, the
@@ -900,17 +934,15 @@ func elide(s string, width int) string {
 // tailAtWidth is the end of text no wider than width, cut between two
 // characters.
 func tailAtWidth(s string, width int) string {
-	r := []rune(s)
-	cols, i := 0, len(r)
-	for i > 0 {
-		w := lipgloss.Width(string(r[i-1]))
-		if cols+w > width {
+	cols, at := 0, len(s)
+	for _, c := range slices.Backward(screenCells(s, nil)) {
+		if cols+c.width > width {
 			break
 		}
-		cols += w
-		i--
+		cols += c.width
+		at -= len(c.s)
 	}
-	return string(r[i:])
+	return s[at:]
 }
 
 // elideDirs is a path's first directory, with the slash after it, and the

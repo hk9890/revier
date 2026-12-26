@@ -62,8 +62,6 @@ func readReports(t *testing.T, m tui.Model, wait tea.Cmd, n int) tui.Model {
 	return m
 }
 
-var ctrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
-
 // A shutdown names the step it closes while it closes it. While it runs the
 // surface takes no key and no click, and no error hides its footer; ctrl+c
 // cancels it rather than quitting, the close that runs finishes, and the
@@ -86,7 +84,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	}
 	// The recheck, the save, and project-00's close begun.
 	m = readReports(t, m, wait, 3)
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "closing 1 of 2: home") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "closing 1 of 2: project-00 home") {
 		t.Errorf("rows = %q, want the step that runs named", body)
 	}
 	if p := pane(m); !strings.Contains(p, "Closing") || !strings.Contains(p, "closing") || !strings.Contains(p, "1 step to go") {
@@ -103,7 +101,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Error("a click while the shutdown runs did something, want it held")
 	}
 	rt.SetInstancesErr(errors.New("hc went away"))
-	if foot := footer(survey(m)); !strings.Contains(foot, "closing 1 of 2: home") || !strings.Contains(foot, "ctrl+c cancels") {
+	if foot := footer(survey(m)); !strings.Contains(foot, "closing 1 of 2: project-00 home") || !strings.Contains(foot, "ctrl+c cancels") {
 		t.Errorf("footer after a survey failed = %q, want the walk and its cancel kept", foot)
 	}
 	rt.SetInstancesErr(nil)
@@ -133,7 +131,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Errorf("runtime closed %v, want project-01's home not reached after the cancel", rt.Closed)
 	}
 	body := strings.Join(rows(m), "\n")
-	for _, want := range []string{"closed 0, 2 still open", "cancelled: 1 step not reached"} {
+	for _, want := range []string{"closed 0, 2 still open", "cancelled: 1 step not reached", "1 step asked to close may still close"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("rows lack %q:\n%s", want, body)
 		}

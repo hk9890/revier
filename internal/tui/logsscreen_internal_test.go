@@ -37,15 +37,11 @@ func TestTheLogsScreenReadsALineWithNoRootModel(t *testing.T) {
 	th := theme.Default()
 	sf := surface{theme: th, spun: th, keys: newKeyMap(), stateRoot: root, list: 60, page: 10}
 	sc := newLogsScreen(th)
-	if err := sc.open(sf, now, time.Time{}); err != nil {
-		t.Fatal(err)
-	}
+	sc.open(sf, now, time.Time{})
 	if it := sc.list.SelectedItem().(logItem); it.line.Msg != "later" {
 		t.Errorf("with no error, cursor on %q, want the newest line", it.line.Msg)
 	}
-	if err := sc.open(sf, now, now); err != nil {
-		t.Fatal(err)
-	}
+	sc.open(sf, now, now)
 	if it := sc.list.SelectedItem().(logItem); it.line.Msg != "go" {
 		t.Fatalf("cursor on %q, want the newest line of this process at the error's time", it.line.Msg)
 	}

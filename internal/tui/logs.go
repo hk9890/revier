@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -166,6 +167,7 @@ func firstLine(s string) string {
 type logsScreen struct {
 	list    list.Model
 	skipped int    // the lines of the log that did not decode
+	unread  string // why the log, or a part of it, was not read; empty for all read
 	reading bool   // the line under the cursor is shown in full
 	from    screen // the screen it was opened from, which Esc goes back to
 	offset  int    // how far that screen was scrolled, which Esc gives back
@@ -200,7 +202,11 @@ func (c logsClosed) apply(m *Model) tea.Cmd {
 func (m Model) openLogs() (tea.Model, tea.Cmd) {
 	at, _ := m.footerErr()
 	m.logs.from, m.logs.offset = m.screen, m.body.YOffset()
-	m.err = m.logs.open(m.surface(), m.now(), at)
+	m.logs.open(m.surface(), m.now(), at)
+	m.err = nil
+	if m.logs.readInPart() {
+		m.err = errors.New(m.logs.unread)
+	}
 	m.body.SetYOffset(0)
 	m.screen = m.logs
 	m.layout()
@@ -213,10 +219,13 @@ func (m Model) openLogs() (tea.Model, tea.Cmd) {
 // it was set, so a warning this process wrote between the operation's line
 // and the footer would take the cursor. Finding the line
 // by its text is no fix, because a reworded error no longer matches.
-func (sc *logsScreen) open(sf surface, now, at time.Time) error {
+func (sc *logsScreen) open(sf surface, now, at time.Time) {
 	sc.reading = false
 	lines, skipped, err := logging.Read(sf.stateRoot, now)
-	sc.skipped = skipped
+	sc.skipped, sc.unread = skipped, ""
+	if err != nil {
+		sc.unread = config.ContractHomes(err.Error())
+	}
 	items := make([]list.Item, 0, len(lines))
 	d := logDelegate{theme: sf.theme, today: now}
 	cur, pid := -1, os.Getpid()
@@ -234,7 +243,6 @@ func (sc *logsScreen) open(sf surface, now, at time.Time) error {
 	sc.list.SetDelegate(d)
 	_ = sc.list.SetItems(items)
 	sc.list.Select(max(cur, 0))
-	return err
 }
 
 // key is every press on the screen: the movement keys walk the lines, Enter
@@ -293,7 +301,22 @@ func (sc *logsScreen) body(sf surface) bodyText {
 	if sc.reading {
 		return bodyText{text: sc.full(sf), offset: sf.offset}
 	}
-	return bodyText{text: sayIn(sf.theme.NameDim, fmt.Sprintf("Nothing went wrong on %s in the last %d days.", sf.here, logging.Keep), sf.list)}
+	return bodyText{text: sc.noLines(sf)}
+}
+
+// readInPart reports lines listed from a log of which the rest was not read.
+func (sc *logsScreen) readInPart() bool { return sc.unread != "" && len(sc.list.Items()) > 0 }
+
+// noLines says why the list is empty. A log that was not read, or only in
+// part, is no log with nothing in it.
+func (sc *logsScreen) noLines(sf surface) string {
+	switch {
+	case sc.unread != "":
+		return sayIn(sf.theme.Attention, "The log could not be read: "+sc.unread, sf.list)
+	case sc.skipped > 0:
+		return sayIn(sf.theme.NameDim, core.Count(sc.skipped, "line")+" of the log could not be read. No other is a warning or an error.", sf.list)
+	}
+	return sayIn(sf.theme.NameDim, fmt.Sprintf("Nothing went wrong on %s in the last %d days.", sf.here, logging.Keep), sf.list)
 }
 
 // mouse is the wheel over a line read in full, which scrolls it.
@@ -359,13 +382,16 @@ func (sc *logsScreen) subtitle(sf surface) string {
 	return pathNote(sf.theme, "warnings and errors of "+sf.here+", newest first, from ", config.ContractHome(logging.Dir(sf.stateRoot)), "", sf.list-1)
 }
 
-// count is the rule's: the lines listed, and the lines of the log that could
-// not be read. It is on the rule, which a narrow terminal does not cut, and
-// not after the path.
+// count is the rule's: the lines listed, the lines of the log that could not
+// be read, and whether a file of it was not. It is on the rule, which a narrow
+// terminal does not cut, and not after the path.
 func (sc *logsScreen) count() string {
 	text := core.Count(len(sc.list.Items()), "line")
 	if sc.skipped > 0 {
 		text += ", " + strconv.Itoa(sc.skipped) + " unreadable"
+	}
+	if sc.readInPart() {
+		text += ", not all read"
 	}
 	return text
 }

@@ -149,12 +149,12 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 }
 
 // closePlanned takes the plan a del asked for. A screen opened since, a close
-// started since, a delete question open, or a raise of the popup since drops
-// it, and nothing is asked: the press it answers is no longer the last. A
+// started since, a delete question open, a quit that waits, or a raise of the
+// popup since drops it, and nothing is asked: the press it answers is no longer the last. A
 // dropped plan writes the INFO line "close: plan dropped", with project and
 // target.
 func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
-	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" {
+	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" || m.quits {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
 		return m, nil
 	}
@@ -198,7 +198,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	*m.shut = shutdown{
-		step: shutConfirm, planned: true, projects: msg.projects, plan: msg.plan, pauses: msg.pauses,
+		step: shutConfirm, planned: true, planAt: time.Now(), projects: msg.projects, plan: msg.plan, pauses: msg.pauses,
 		one: true, project: msg.project, pick: msg.row, label: msg.label, drop: msg.drop, agent: msg.agent,
 		window: m.core.ClosesWindow(msg.plan),
 	}

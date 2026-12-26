@@ -195,6 +195,9 @@ func (m Model) openMachines() (tea.Model, tea.Cmd) {
 		case m.cloning != "":
 			m.err = fmt.Errorf("%s is still cloned; the machines come once it is done", m.cloning)
 			return m, nil
+		case m.sessions.saving:
+			m.err = errors.New("a save is still running; the machines come once it is done")
+			return m, nil
 		case m.walking():
 			return m, nil
 		}

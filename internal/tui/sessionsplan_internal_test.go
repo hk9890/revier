@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // A restore step that failed, with no state to claim while the walk runs,
@@ -67,6 +69,107 @@ func TestARestorePlanTallerThanThePaneFoldsAndCounts(t *testing.T) {
 	got = ansi.Strip(fitPlan(th, blocks, 5, 60, false))
 	if !strings.HasPrefix(got, "p0 kept") || !strings.HasSuffix(got, "… 4 more projects\n") {
 		t.Errorf("cut plan = %q, want the first projects and the count of the rest", got)
+	}
+}
+
+// A cut plan keeps the projects the reader must see, in the plan's order, and
+// drops the others first. Where those do not fit either, the line that counts
+// what is cut says what they hold.
+func TestACutPlanKeepsWhatMustBeRead(t *testing.T) {
+	th := theme.Default()
+	var blocks []planBlock
+	for i := range 8 {
+		blocks = append(blocks, planBlock{rows: fmt.Sprintf("p%d\n home\n claude\n", i), folded: fmt.Sprintf("p%d idle\n", i)})
+	}
+	for _, i := range []int{4, 7} {
+		blocks[i].folded, blocks[i].must = "", []string{mustWorking}
+	}
+	got := ansi.Strip(fitPlan(th, blocks, 10, 60, false))
+	if want := "p0 idle\n\np4\n home\n claude\n\np7\n home\n claude\n… 5 more projects\n"; got != want {
+		t.Errorf("cut plan = %q, want %q", got, want)
+	}
+	if got := ansi.Strip(fitPlan(th, blocks, 5, 60, false)); !strings.HasPrefix(got, "p4\n") || !strings.HasSuffix(got, "… 7 more projects · 1 working\n") {
+		t.Errorf("plan cut further = %q, want the first working project and the other one counted", got)
+	}
+	if got := ansi.Strip(fitPlan(th, blocks, 5, 60, true)); !strings.HasPrefix(got, "… 7 more projects · 1 working\n") || !strings.Contains(got, "p7\n") {
+		t.Errorf("cut while running = %q, want the last project kept", got)
+	}
+}
+
+// A project whose agents are at rest, and one that only opens as recorded,
+// fold to a line where the plan is too long; a project with a working agent or
+// with a skip does not, and is counted by it where it is cut.
+func TestAPlanFoldsWhatNeedsNoReading(t *testing.T) {
+	th := theme.Default()
+	plan := func(status revier.Status) planBlock {
+		s := shutdown{step: shutConfirm, planned: true, plan: []core.CloseStep{{Project: "shop", Target: "home",
+			Agents: []revier.AgentView{{State: revier.AgentState{Harness: "claude", Status: status}}}}}}
+		return s.planBlocks(th, 60)[0]
+	}
+	for _, at := range []revier.Status{revier.StatusIdle, revier.StatusDone, revier.StatusUnknown} {
+		if b := plan(at); !strings.Contains(ansi.Strip(b.folded), "shop") || len(b.must) != 0 {
+			t.Errorf("%v: folded %q, must %q; want one line", at, b.folded, b.must)
+		}
+	}
+	for at, word := range map[revier.Status]string{revier.StatusWorking: mustWorking, revier.StatusBlocked: mustAnswer} {
+		if b := plan(at); b.folded != "" || !slices.Equal(b.must, []string{word}) {
+			t.Errorf("%v: folded %q, must %q; want it whole and counted as %q", at, b.folded, b.must, word)
+		}
+	}
+
+	sf := surface{theme: th, spun: th}
+	c := &core.Core{}
+	saved := session.Session{Projects: []session.Project{{Name: "gone", Targets: []session.Target{{Name: "home"}}}}}
+	if b := restoreSteps(sf, c.RestorePreview(saved, core.Report{}, nil), 60, true)[0]; b.folded != "" || !slices.Equal(b.must, []string{mustSkip}) {
+		t.Errorf("skip: folded %q, must %q; want it whole and counted", b.folded, b.must)
+	}
+	// An agent that ended in a workspace still open is skipped too: the restore
+	// keeps the workspace as it is.
+	kept := core.Restored{{RestoreStep: core.RestoreStep{Project: "shop", Target: "home", Action: core.RestoreRunning, Resumes: []core.Resume{{Harness: "claude"}}}}}
+	if b := restoreSteps(sf, kept, 60, true)[0]; !slices.Equal(b.must, []string{mustSkip}) {
+		t.Errorf("an agent gone from an open workspace: must %q, want it counted", b.must)
+	}
+}
+
+// The footer names what a restore left out and why: a project whose file is
+// gone once, a target of any other by its project, and the agents by their
+// count. It names what failed first. A window, which no restore opens, and a
+// restore that opened or kept every target say nothing.
+func TestTheFooterNamesWhatARestoreSkipped(t *testing.T) {
+	step := func(project revier.ProjectName, target revier.TargetName, action core.RestoreAction) core.RestoreResult {
+		return core.RestoreResult{RestoreStep: core.RestoreStep{Project: project, Target: target, Action: action}}
+	}
+	failed := step("shop", "home", core.RestoreLaunch)
+	failed.Err = errors.New("broke")
+	half := step("shop", "home", core.RestoreLaunch)
+	half.Agents = []core.AgentOutcome{core.AgentResumed, core.AgentDropped, core.AgentDropped}
+	half.Resumes = make([]core.Resume, 3)
+	for _, tc := range []struct {
+		name     string
+		restored core.Restored
+		back     error
+		want     string
+	}{
+		{"projects gone", core.Restored{
+			step("deleted", "home", core.RestoreNoProject), step("deleted", "agent", core.RestoreNoProject),
+			step("billing", "home", core.RestoreRunning), step("renamed", "home", core.RestoreNoProject),
+		}, nil, "the restore of work: deleted, renamed skipped (no such project)"},
+		{"refused and failed", core.Restored{step("broken", "home", core.RestoreRefused), failed}, nil,
+			"the restore of work: shop:home did not open; broken:home skipped (refused by its project file; see revier doctor)"},
+		{"agents", core.Restored{half}, nil, "the restore of work: 2 agents skipped (no agent panel to start in)"},
+		{"no way home", core.Restored{step("deleted", "home", core.RestoreNoProject)}, errors.New("could not return to shop: boom"),
+			"the restore of work: deleted skipped (no such project); return home failed: shop"},
+		{"nothing skipped", core.Restored{step("a", "home", core.RestoreRunning), step("b", "home", core.RestoreLaunch), step("b", "editor", core.RestoreWindow)}, nil, ""},
+	} {
+		sc := newSessionsScreen(theme.Default())
+		err := sc.restored(restoredMsg{id: "1", name: "work", current: "shop", restored: tc.restored, back: tc.back})
+		got := ""
+		if err != nil {
+			got, _ = short(err, true)
+		}
+		if got != tc.want {
+			t.Errorf("%s: footer = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 

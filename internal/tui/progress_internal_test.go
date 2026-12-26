@@ -36,6 +36,16 @@ func TestANarrowWalkLineKeepsItsKeyWhole(t *testing.T) {
 	}
 }
 
+// A close names its project beside its target: every project's first target is
+// its home, so the target alone named no step.
+func TestARunningCloseNamesItsProject(t *testing.T) {
+	w := walk{last: core.Progress{Phase: core.PhaseClose, N: 1, Of: 25, Label: "home",
+		Closed: core.CloseResult{CloseStep: core.CloseStep{Project: "shop", Target: "home"}}}}
+	if got := w.now(); got != "closing 1 of 25: shop home" {
+		t.Errorf("now = %q, want the project before the target", got)
+	}
+}
+
 // A walk line one cell too long for the footer, whose step fills what the key
 // leaves exactly, still parts the step from the key: with no cut to mark,
 // "closing 6 of 20: viewer ctrl+c cancels" read the key as part of the step.

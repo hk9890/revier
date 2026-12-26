@@ -58,7 +58,7 @@ func inputView(in textinput.Model) string {
 	pad := 0
 	if w := in.Width(); w > 0 {
 		room := w + 1 - lipgloss.Width(first)
-		rest = ansi.Truncate(rest, room, "…")
+		rest = truncate(rest, room, "…")
 		pad = max(0, room-lipgloss.Width(rest))
 	}
 	in.Placeholder = first + rest

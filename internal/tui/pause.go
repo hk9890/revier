@@ -35,8 +35,8 @@ type pauseScreen struct {
 	scope  core.PauseScope
 	rows   []core.PauseRow
 	row    int
+	list   choiceList
 	asking bool
-	quits  bool // the user quit, or the popup could not hide, while it asks: the surface goes once it has ended
 	back   screen
 }
 
@@ -106,19 +106,8 @@ func (p *pauseScreen) offered(sf surface) bool {
 	return !sf.settled.Surveyed || pauseAsks(p.rows) > 0
 }
 
-// quitPause is a quit while the pause runs. It waits for the pause: the surface's
-// end would leave the message typed and unsent in an agent that has not shown it
-// yet. A second one does not wait.
-func (m Model) quitPause() (tea.Model, tea.Cmd) {
-	if m.pause.quits {
-		return m, tea.Quit
-	}
-	m.pause.quits = true
-	return m, nil
-}
-
 // key is every press on the confirm. While the pause runs none is taken but a
-// quit, which the root holds back (quitPause). The page keys scroll a body
+// quit, which the root holds back (quitOnceDone). The page keys scroll a body
 // longer than the screen, as the plan under the choices is on a terminal with
 // no pane.
 func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
@@ -170,8 +159,8 @@ func (p *pauseScreen) enter(sf surface) (outcome, tea.Cmd) {
 // confirm was opened from.
 func (m Model) pausedAnswer(msg pausedMsg) (tea.Model, tea.Cmd) {
 	m.pause.asking = false
-	if m.pause.quits {
-		return m, tea.Quit
+	if cmd := m.ended(); cmd != nil {
+		return m, cmd
 	}
 	if m.under() == m.pause {
 		m.setUnder(m.pause.back)
@@ -223,7 +212,7 @@ func pauseWhat(s core.PauseScope) string {
 
 // shape is a text with the plan in the pane.
 func (p *pauseScreen) shape() shape {
-	return shape{pane: p.detail}
+	return shape{pane: p.detail, at: p.list.at}
 }
 
 func (p *pauseScreen) header(sf surface) header {
@@ -237,9 +226,19 @@ func (p *pauseScreen) body(sf surface) bodyText {
 	return bodyText{text: p.choices(sf), offset: sf.offset}
 }
 
-// mouse is the wheel, which scrolls the body.
+// mouse is the wheel, which scrolls the body, and a click on a choice, which
+// puts the cursor on it. The second one of a double click is Enter, unless a
+// survey took the cursor off the choice since the first.
 func (p *pauseScreen) mouse(sf surface, at pointing) (outcome, tea.Cmd) {
-	return outcome{err: sf.err, scroll: at.wheel}, nil
+	if at.over.kind != hoverChoice {
+		return outcome{err: sf.err, scroll: at.wheel}, nil
+	}
+	enter := at.twice && p.row == at.over.index
+	p.row = at.over.index
+	if enter {
+		return p.enter(sf)
+	}
+	return outcome{err: sf.err}, nil
 }
 
 // summary is the line over the choices: how many agents the pause asks,
@@ -247,11 +246,7 @@ func (p *pauseScreen) mouse(sf surface, at pointing) (outcome, tea.Cmd) {
 func (p *pauseScreen) summary(sf surface) string {
 	switch {
 	case p.asking:
-		text := fmt.Sprintf("asking %s to stop", core.Count(pauseAsks(p.rows), "agent"))
-		if p.quits {
-			text += ", then quitting; ctrl+c quits now"
-		}
-		return text
+		return fmt.Sprintf("asking %s to stop", core.Count(pauseAsks(p.rows), "agent"))
 	case !sf.settled.Surveyed:
 		return "surveying"
 	}
@@ -279,13 +274,14 @@ func (p *pauseScreen) choices(sf surface) string {
 	th, w := sf.theme, sf.list
 	out := sayIn(th.Meta, p.summary(sf), w)
 	if p.asking {
+		p.list = choiceList{}
 		return out
 	}
 	off := -1
 	if !p.offered(sf) {
 		off = 0
 	}
-	out += "\n" + offChoiceRows(th, []string{"Pause " + pauseWhat(p.scope), "Cancel"}, p.row, off, w)
+	out = p.list.draw(sf, out+"\n", []string{"Pause " + pauseWhat(p.scope), "Cancel"}, p.row, off)
 	if sf.pane <= 0 {
 		out += "\n\n" + p.planRows(sf) + "\n" + sayIn(th.Meta, core.StopPrompt, w)
 	}
@@ -346,19 +342,20 @@ func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
 		name := names[i]
 		state := statusStyle(th, r.Status).Render(statusLabel(th, r.Status))
 		var op, rows string
+		var must []string
 		switch r.Verb {
 		case core.PauseAsk:
 			op = startOp(th, "running")
 			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w)
 		case core.PauseSkip:
-			op = skipOp(th, "skip")
+			op, must = skipOp(th, "skip"), []string{mustSkip}
 			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w) + "\n" +
 				hang(strings.Repeat(" ", planRestIndent), r.Reason, w, th.NameDim)
 		default:
 			op = keepOp(th, "paused")
 			rows = planRow(th, op, name, state, r.Harness, th.Path, column, w)
 		}
-		blocks.add(r.Project, name, op, rows, r.Verb != core.PauseSkip)
+		blocks.add(r.Project, name, op, rows, r.Verb != core.PauseSkip, must...)
 	}
 	return blocks.done()
 }

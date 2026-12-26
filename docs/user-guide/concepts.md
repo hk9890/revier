@@ -158,7 +158,9 @@ first, and the top bar counts it.
 
 Claude Code is an agent in every panel. Any other program is an agent only
 in an agent panel, and gets its state from what it reports to the terminal:
-see [Agents](agents.md#what-revier-sees). A program in another panel is not
+see [Agents](agents.md#what-revier-sees). An agent whose program ended leaves
+every list and count, also while its [panel stays
+open](integrations/hc.md#how-it-works). A program in another panel is not
 an agent, and revier does not list it among the agents. When such a program
 reports its state with OSC 7501, as terraform does while it waits for its
 yes, the TUI pane shows that state under Programs, and `revier list --json`
