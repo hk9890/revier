@@ -170,3 +170,44 @@ func TestARowASurveyMovedOutOfViewKeepsTheRowsAboveIt(t *testing.T) {
 		t.Errorf("rows in view %q, want rows above the selected one", listed)
 	}
 }
+
+// A terminal that shrinks scrolls the list to keep the cursor in view. Once it
+// grows again, the projects above come back: nobody scrolled them away.
+func TestTheRowsAboveComeBackWhenTheTerminalGrows(t *testing.T) {
+	_, m, _ := openWorld(t, 30, "project-01", "project-02", "project-03", "project-04", "project-05")
+	m = downs(resize(m, 140, 40), 5)
+	first, on := rows(m)[0], selectedRow(t, m)
+	small := resize(m, 40, 12)
+	if got := selectedRow(t, small); !strings.Contains(got, "project-05") {
+		t.Fatalf("cursor on %q in the small terminal, want project-05 in view", got)
+	}
+	m = resize(small, 140, 40)
+	if got := rows(m)[0]; got != first {
+		t.Errorf("first row = %q after the terminal grew, want %q", got, first)
+	}
+	if got := selectedRow(t, m); got != on {
+		t.Errorf("cursor on %q after the terminal grew, want %q", got, on)
+	}
+}
+
+// The agent list comes back the same way, also when the terminal grows while a
+// screen stands over it.
+func TestTheAgentsAboveComeBackWhenTheTerminalGrows(t *testing.T) {
+	var agents []listed
+	for i := range 30 {
+		agents = append(agents, listed{project: "beta", status: revier.StatusIdle, on: fmt.Sprintf("job %02d", i)})
+	}
+	m, _, _ := listedWorld(t, 140, 40, agents...)
+	m, _ = press(m, "home")
+	m = downs(m, 7)
+	first := listedRows(m)[0]
+	small := resize(m, 40, 12)
+	if got := listedRows(resize(small, 140, 40)); len(got) == 0 || got[0] != first {
+		t.Errorf("rows = %q after the terminal grew, want %q first", got, first)
+	}
+	over, _ := press(small, "alt+h")
+	back, _ := press(resize(over, 140, 40), "esc")
+	if got := listedRows(back); len(got) == 0 || got[0] != first {
+		t.Errorf("rows = %q after the terminal grew under the help, want %q first", got, first)
+	}
+}

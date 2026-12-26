@@ -973,7 +973,13 @@ func loggedAlready(msg tea.Msg) bool {
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		_, was := m.inner()
 		m.width, m.height = msg.Width, msg.Height
+		// The rows a small terminal scrolled away come back with the room for
+		// them: following the cursor alone lowers no scroll.
+		if _, now := m.inner(); now > was {
+			m.placing, m.agents.place = true, true
+		}
 		// Another width splits the buttons into other pages.
 		m.barTurn = 0
 		m.layout()
