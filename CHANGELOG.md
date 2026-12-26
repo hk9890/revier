@@ -64,13 +64,14 @@ reasons and keys no longer get lost on the way to the screen.
 
 - **An agent that ended or crashed no longer counts as idle** while its window
   waits for Enter. This was wrong for every agent but Claude Code.
-  `revier agent wait` on it fails at once, and `revier agent read --screen` with
+  `revier agent wait` on it alone fails at once, and `revier agent read --screen` with
   its whole address still prints what it left.
 - **Typing on the agent list selects the agent whose title, project or worktree
   holds what you typed.** Enter and del could act on another agent that only
   held the same letters.
 - A window whose agent or tool ended shows its output once, with its colours. It
-  stood there twice, the second time with the first line shifted to the right.
+  stood there twice, the second time with the first line shifted to the right. An
+  Enter you type as soon as the window asks for it now closes it. It was lost.
 - An agent title with a keycap emoji such as 1️⃣ no longer breaks the layout of
   the whole screen.
 - **`revier agent wait` takes several agents.** It ends on the first that reaches
@@ -78,7 +79,8 @@ reasons and keys no longer get lost on the way to the screen.
   that ends during the wait gives `gone` in place of a status.
 - `revier agent wait` goes on while hc restarts, as in an update. It said that
   the agent was gone. When hc stays away, a wait without `--timeout` fails after
-  10 seconds.
+  10 seconds. It also no longer takes an agent that a wrapper script starts for
+  ended between two programs of the script.
 - **`revier list --agents --json` gives the `message` of each agent**: its result,
   what it waits for, or the step it is on, in one line. It is empty when the
   agent sent none.
@@ -91,12 +93,15 @@ reasons and keys no longer get lost on the way to the screen.
   the plans. The names show whole where there is room, and else keep the part
   that differs.
 - The project screen and the config screen mark a target whose configuration is
-  wrong as `invalid` and say why. Before, only `revier doctor` did.
+  wrong as `invalid` and say why. Before, only `revier doctor` did. A target
+  that starts nothing no longer shows an empty `runtime:`.
 - The project screen and the default filter on the config screen show what
   another program wrote to the file while they were open. Enter could write the
   old value over the new one.
 - A value the project screen refuses says why in the footer, where the path of
-  the project file filled the line. The error goes at the next key press.
+  the project file filled the line.
+- An error on the project, config and new-project screens goes at the next key
+  press. It stayed under a value you had corrected.
 - While you type the default filter, the config screen says where it does not
   parse on an 80-column terminal too.
 - pgup, pgdown, home and end work on the config, project and sessions screens.
@@ -113,7 +118,8 @@ reasons and keys no longer get lost on the way to the screen.
   wrong.
 - A mouse drag that the terminal reports above the screen no longer ends the TUI.
 - Blocked and failed agents and critical statuses are red again in terminals with
-  16 or 256 colours, as over ssh.
+  16 or 256 colours, as over ssh. In 16 colours, the letters that match a query
+  are underlined and no longer red.
 
 **Other machines**
 
