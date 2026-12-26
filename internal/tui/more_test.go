@@ -10,13 +10,13 @@ import (
 )
 
 // manyTags is a project with more rows than a short terminal has lines.
-func manyTags(t *testing.T) tui.Model {
+func manyTags(t *testing.T, more ...string) tui.Model {
 	t.Helper()
 	var tags strings.Builder
 	for i := range 12 {
 		fmt.Fprintf(&tags, "tag%02d = \"v\"\n", i)
 	}
-	m, _, _ := projectSurface(t, demoProject+"\n[tags]\n"+tags.String(), hosttest.NewRuntime("rt"))
+	m, _, _ := projectSurface(t, demoProject+"\n[tags]\n"+tags.String()+strings.Join(more, ""), hosttest.NewRuntime("rt"))
 	return m
 }
 
@@ -104,9 +104,10 @@ func TestAPageLeavesNoLineOut(t *testing.T) {
 	}
 }
 
-// A page of the cursor on a settings screen shows each row on the way.
+// A page of the cursor on a settings screen shows each row on the way, also with
+// vars under the last row.
 func TestAPageOfTheCursorLeavesNoRowOut(t *testing.T) {
-	m, _ := press(manyTags(t), "alt+e")
+	m, _ := press(manyTags(t, "\n[vars]\na = \"1\"\nb = \"2\"\nc = \"3\"\nd = \"4\"\n"), "alt+e")
 	m = resize(m, 80, 14)
 	for _, key := range []string{"pgdown", "pgup"} {
 		seen := ""
@@ -140,13 +141,48 @@ func TestATagTypedIsInViewOverTheMark(t *testing.T) {
 	}
 }
 
-// The vars under the project screen's last row, which no row leads to, are in
-// view with the cursor on it, so the screen says more only of what is reached.
-func TestTheLastRowShowsTheVarsUnderIt(t *testing.T) {
-	m, _, _ := projectSurface(t, demoProject+"\n[vars]\nport = \"8080\"\nstage = \"dev\"\n", hosttest.NewRuntime("rt"))
-	m, _ = press(resize(m, 80, 14), "alt+e")
+// No row leads to the vars under the project screen's last row: down on that row
+// scrolls to them, and up brings the cursor's row back.
+func TestDownOnTheLastRowReadsTheVarsUnderIt(t *testing.T) {
+	m, _ := press(manyTags(t, "\n[vars]\nport = \"8080\"\nstage = \"dev\"\n"), "alt+e")
+	m = resize(m, 80, 14)
 	m, _ = press(m, "end")
-	if s := screen(m); saysMore(m) || !strings.Contains(s, "8080") || !strings.Contains(s, "stage") || !strings.Contains(cursorOn(m), "add a tag") {
-		t.Errorf("the vars are not in view with the last row:\n%s", s)
+	if !saysMore(m) || !strings.Contains(cursorOn(m), "add a tag") {
+		t.Fatalf("the last row is not over the mark:\n%s", screen(m))
+	}
+	for range 4 {
+		m, _ = press(m, "down")
+	}
+	if s := screen(m); saysMore(m) || !strings.Contains(s, "8080") || !strings.Contains(s, "stage") {
+		t.Errorf("down does not read on to the vars:\n%s", s)
+	}
+	if m, _ = press(m, "up"); !strings.Contains(cursorOn(m), "tag11") {
+		t.Errorf("up leaves the cursor's row out of view:\n%s", screen(m))
+	}
+}
+
+// A click on the last row leaves it under the pointer, so the second click of a
+// double click opens it.
+func TestADoubleClickOpensTheRowOverTheVars(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject+"\n[vars]\na = \"1\"\nb = \"2\"\nc = \"3\"\nd = \"4\"\ne = \"5\"\nf = \"6\"\n", hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	_, row := cellOf(t, resize(m, 80, 200), "add a tag")
+	m = resize(m, 80, row+4) // the row, a line, the mark and the footer
+	x, y := cellOf(t, m, "add a tag")
+	m = clickAt(clickAt(m, x, y), x, y)
+	if !strings.Contains(footer(m), "enter save") {
+		t.Errorf("the double click did not open the row:\n%s", screen(m))
+	}
+}
+
+// The reason why the filter typed does not parse is in view under its row on a
+// short terminal: the section's heading gives way to it.
+func TestTheFiltersProblemIsInViewOverTheMark(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m, _ = press(resize(m, 80, 8), "alt+c")
+	m, _ = press(configOn(t, m, "Filter"), "enter")
+	m = typeInto(m, "type=work and")
+	if s := screen(m); !strings.Contains(cursorOn(m), "type=work and") || !strings.Contains(s, "at 1") {
+		t.Errorf("the row and its problem are not both in view:\n%s", s)
 	}
 }

@@ -249,7 +249,7 @@ func (m Model) barCells() []barCell {
 }
 
 // bar is the buttons as they are drawn. The button under the pointer takes
-// the hover background, a step below the selected row's. A delete question
+// the hover's mark, a step below the selected row's. A delete question
 // blanks the line rather than removing it: the rows below must not jump by
 // one while an answer is waited for.
 func (m Model) bar() string {

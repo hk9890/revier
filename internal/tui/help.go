@@ -159,7 +159,7 @@ func helpSections(sf surface) []helpSection {
 			{key: "esc", desc: "back a step, then back to the projects"},
 		}},
 		{title: "Project screen", entries: []helpEntry{
-			{key: "↑↓", desc: "move through the values, the targets and the tags; in a form, through its fields; while a tag is typed, through the tags offered"},
+			{key: "↑↓", desc: "move through the values, the targets and the tags; in a form, through its fields; while a tag is typed, through the tags offered; ↓ on the last row scrolls to the vars under it"},
 			{key: "home / end", desc: "first / last row"},
 			{key: "pgup / pgdown", desc: "a page up / down"},
 			{key: "enter", desc: "type the value, edit the target, or add a target or a tag on its +; in a form, save it, edit the panel, or add one on its row"},

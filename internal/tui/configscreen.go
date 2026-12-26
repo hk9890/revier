@@ -431,9 +431,7 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		cs.lines[line] = r
 		if sel {
 			top, at = line, line
-			// A body of two lines has one for the mark that more is below,
-			// and none for the heading.
-			if headAt >= 0 && sf.room > 2 {
+			if headAt >= 0 {
 				top = headAt
 			}
 		}
@@ -523,6 +521,11 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 func (cs *configScreen) offset(sf surface, text string, top, at int) int {
 	if cs.reading {
 		return sf.offset
+	}
+	// The heading goes where the body has no room for it over the row, the
+	// lines under the row and the mark that says more is below.
+	if cs.headings[top] && at-top+1 > sf.room-1 {
+		top++
 	}
 	last := lastOffset(text, sf.room)
 	offset := inViewOverMore(text, sf.offset, top, at, sf.room)

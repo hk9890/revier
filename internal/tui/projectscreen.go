@@ -64,6 +64,7 @@ type projectScreen struct {
 	dropping bool               // whether the tag or target under the cursor waits on a y to be deleted
 	hints    map[string]string  // what each tag edit suggests means, as tags.md says it
 	lines    map[int]int        // the row drawn on each body line, for a click and a page key
+	reading  bool               // a key that moves on from the last row scrolled the body, to the vars under it: it stays so until the next key or click
 }
 
 func newProjectScreen(th theme.Theme) projectScreen {
@@ -114,6 +115,7 @@ func (ps *projectScreen) open(p core.Project, usable config.Inherited) error {
 	ps.edit.Blur()
 	ps.tform = targetForm{}
 	ps.dropping = false
+	ps.reading = false
 	return nil
 }
 
@@ -221,6 +223,7 @@ func (ps *projectScreen) value(f projectField) string {
 
 // key is every press on the project screen.
 func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
+	ps.reading = false
 	switch {
 	case ps.edit.Focused():
 		return ps.editKey(sf, msg)
@@ -244,6 +247,9 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back, sf.keys.Edit):
 		res.then = goes{layout: true}
+	case moves && by > 0 && ps.row == ps.addTagRow():
+		ps.reading = true
+		res.scroll = by
 	case moves:
 		ps.row = clampRow(ps.row+by, ps.addTagRow()+1)
 	case onTag && key.Matches(msg, sf.keys.Delete):
@@ -597,6 +603,9 @@ func (ps *projectScreen) header(sf surface) header {
 
 func (ps *projectScreen) body(sf surface) bodyText {
 	text, top, at := ps.screen(sf)
+	if ps.reading {
+		return bodyText{text: text, offset: sf.offset, more: true}
+	}
 	return bodyText{text: text, offset: inViewOverMore(text, sf.offset, top, at, sf.room), more: true}
 }
 
@@ -606,7 +615,7 @@ func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.over.kind != hoverSetting {
 		return outcome{err: sf.err}, nil
 	}
-	ps.row = p.over.index
+	ps.row, ps.reading = p.over.index, false
 	if !p.twice {
 		return outcome{}, nil
 	}
@@ -615,9 +624,8 @@ func (ps *projectScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 }
 
 // screen stands in the list's place while the screen is up, and the lines the
-// body keeps in view, from top, the line the cursor is on, to at. They are more
-// than one under a tag typed, for its suggestion, and on the last row, for the
-// vars under it that no row leads to.
+// body keeps in view, from top, the line the cursor is on, to at, the line under
+// it that offers a tag while one is typed.
 func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 	th := sf.theme
 	w, hover := sf.list, sf.over.at(hoverSetting)
@@ -716,9 +724,6 @@ func (ps *projectScreen) screen(sf surface) (text string, top, at int) {
 		b.WriteString(screenHeading(th, "Vars", w))
 		for _, name := range slices.Sorted(maps.Keys(ps.text.Vars)) {
 			info(name, ps.text.Vars[name])
-		}
-		if ps.row == ps.addTagRow() && !ps.edit.Focused() && !ps.tform.open {
-			at = strings.Count(b.String(), "\n") - 1
 		}
 	}
 	return strings.TrimSuffix(b.String(), "\n"), top, at

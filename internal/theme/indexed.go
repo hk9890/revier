@@ -15,8 +15,8 @@ import (
 // with, chosen as termenv chose it. The renderer's own choice is darker for
 // the greys. Some are chosen apart, as termenv's do not say what they mean: the
 // red of what needs the user (attentionRed), latte's yellow in 16 colours, the
-// band under the pointer (hoverBand), and latte's selected row in 16 colours
-// (cursorBand).
+// band under the pointer (hoverBand), and the selected row's in the dark
+// flavours in 256 colours and in latte in 16 (cursorBand).
 func (t Theme) In(p colorprofile.Profile) Theme {
 	in := fromFlavor(t.Name, flavors[t.Name], t.Glyphs, p)
 	in.Spinner = t.Spinner
