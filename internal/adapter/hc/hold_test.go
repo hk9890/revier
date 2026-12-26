@@ -48,7 +48,7 @@ func TestAWindowHoldsATerminalWhoseProgramEnded(t *testing.T) {
 			if err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
 				t.Fatalf("Hold: %v", err)
 			}
-			if want := "\x1b[H\x1b[2Jboom: no such file\r\n" + tc.wantEnding; out.String() != want {
+			if want := "\x1b[H\x1b[2J\x1b[3Jboom: no such file\r\n" + tc.wantEnding; out.String() != want {
 				t.Errorf("the window shows %q, want %q", out.String(), want)
 			}
 			if labels := c.paramsOf("terminal.label"); len(labels) != 1 || asMap(labels[0]["labels"])["revier.held"] != "1" {
@@ -64,8 +64,8 @@ func TestAWindowHoldsATerminalWhoseProgramEnded(t *testing.T) {
 	}
 }
 
-// A read that fails still shows how the program ended: the window says so
-// in place of the text.
+// A read that fails still shows how the program ended: the window says so under
+// what the attach left there, which is all there is of the text.
 func TestAWindowWhoseReadFailsStillShowsTheEnd(t *testing.T) {
 	c, sock := newCore(t)
 	c.readErr = map[string]any{"code": -32000, "message": "busy", "data": map[string]string{"kind": "busy"}}
@@ -76,7 +76,7 @@ func TestAWindowWhoseReadFailsStillShowsTheEnd(t *testing.T) {
 	if err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", typed(t, "\n"), &out); err != nil {
 		t.Fatalf("Hold: %v", err)
 	}
-	if want := "\x1b[H\x1b[2J(revier could not read what it left)\r\n[claude exited with code 1; press Enter to close]"; out.String() != want {
+	if want := "\r\n(revier could not read what it left)\r\n[claude exited with code 1; press Enter to close]"; out.String() != want {
 		t.Errorf("the window shows %q, want %q", out.String(), want)
 	}
 }

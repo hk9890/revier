@@ -233,21 +233,24 @@ func (t answeredTerminal) holdable() bool {
 	return t.State == "finished" && t.Reason == "exited" && isInstanceID(t.Labels[instanceLabel])
 }
 
-// clearScreen empties the screen, with the cursor at its top left.
-const clearScreen = "\x1b[H\x1b[2J"
+// clearWindow empties the window, its scrollback too, with the cursor at the top
+// left.
+const clearWindow = "\x1b[H\x1b[2J\x1b[3J"
 
 // hold shows what t, a finished terminal, left on out, with how its program
-// ended, in place of the last screen of the attach, which holds the end of the
-// same text and hc's own word for the end. It waits for Enter on in, then removes the terminal. A terminal
-// revier removes meanwhile, as a close or a shutdown does, ends the hold too.
-// The terminal carries heldLabel while held. Input typed before the hold is
-// dropped, so a key meant for the program does not close the window. A core
-// that goes away takes no window with it: the hold waits for the next one, to
-// read what the program left, and to remove the terminal.
+// ended, in place of what the attach showed, which is the same text and hc's
+// own word for the end; text that cannot be read again stays. It waits for Enter
+// on in, then removes the terminal. A terminal revier removes meanwhile, as a
+// close or a shutdown does, ends the hold too. The terminal carries heldLabel
+// while held. Input typed before the hold is dropped, so a key meant for the
+// program does not close the window. A core that goes away takes no window with
+// it: the hold waits for the next one, to read what the program left, and to
+// remove the terminal.
 func (h *Host) hold(ctx context.Context, t answeredTerminal, panel revier.PanelID, in *os.File, out io.Writer) error {
 	if !t.holdable() {
 		return nil
 	}
+	lead := clearWindow
 	text, held := h.whileAnswered(ctx, panel, in, out, func(s *session) (string, error) {
 		if err := s.call("terminal.label", map[string]any{"terminal": panel.String(), "labels": map[string]string{heldLabel: "1"}}, nil); err != nil {
 			return "", err
@@ -257,6 +260,7 @@ func (h *Host) hold(ctx context.Context, t answeredTerminal, panel revier.PanelI
 		}
 		err := s.call("terminal.read", map[string]any{"terminal": panel.String(), "lines": heldLines}, &read)
 		if refused(err) {
+			lead = "\r\n"
 			return "(revier could not read what it left)", nil
 		}
 		return strings.TrimSuffix(read.Text, "\n"), err
@@ -266,7 +270,7 @@ func (h *Host) hold(ctx context.Context, t answeredTerminal, panel revier.PanelI
 	}
 	left := fmt.Sprintf("%s\n[%s %s; press Enter to close]", text, programOf(t.terminal), endOf(t.terminal))
 	// The terminal is raw, so a newline alone returns to no margin.
-	_, _ = io.WriteString(out, clearScreen+strings.ReplaceAll(left, "\n", "\r\n"))
+	_, _ = io.WriteString(out, lead+strings.ReplaceAll(left, "\n", "\r\n"))
 	DropTyped(in)
 	for {
 		enter, ended := EnterWithin(in, heldPoll)
