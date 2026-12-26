@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -147,7 +148,8 @@ func surveyFailure(c *core.Core, failed map[string]error) error {
 // short is the footer's text for an error. An operation's names what failed
 // and, when asked, the key that opens the rest; any other error is its own
 // text, which a refusal words for the footer. Either is one line: a second line
-// pushes the frame past the terminal.
+// pushes the frame past the terminal. A path under the home is written from ~,
+// so it leaves the reason its room.
 //
 // It is the text and the key that shows the details, apart, so the footer
 // can draw the key as it draws every key.
@@ -167,5 +169,5 @@ func short(err error, withKey bool) (text, key string) {
 	if u, ok := err.(*unwritten); ok {
 		text = u.reason()
 	}
-	return strings.ReplaceAll(text, "\n", "; "), key
+	return strings.ReplaceAll(config.ContractHomes(text), "\n", "; "), key
 }
