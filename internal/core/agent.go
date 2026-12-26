@@ -242,8 +242,9 @@ func (c *Core) panels(ctx context.Context) (snapshot, error) {
 		ctx, stop = context.WithTimeout(ctx, AwayWait)
 		defer stop()
 	}
+	asked := time.Now()
 	snap, err := c.answered(ctx, nameOf(c.Runtime))
-	if err != nil && ctx.Err() != nil {
+	if err != nil && ctx.Err() != nil && time.Since(asked) >= c.pollEvery() {
 		return nil, c.noAnswer(err)
 	}
 	if err != nil {

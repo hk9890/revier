@@ -628,7 +628,7 @@ func wedgedCore(t *testing.T) {
 func TestAgentWaitTimesOutOnAHostThatNeverAnswers(t *testing.T) {
 	wedgedCore(t)
 	start := time.Now()
-	err := run(io.Discard, []string{"agent", "wait", "demo", "--until", "idle", "--timeout", "0.3"})
+	err := run(io.Discard, []string{"agent", "wait", "demo", "--until", "idle", "--timeout", "2"})
 	if !errors.Is(err, errWaitTimeout) {
 		t.Fatalf("err = %v, want the timeout, which exits %d", err, exitTimeout)
 	}

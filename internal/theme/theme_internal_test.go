@@ -38,7 +38,7 @@ func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 	for flavour, want := range map[string][]pair{
 		"catppuccin-mocha":     {{103, 12}, {146, 12}, {236, none}, {237, 8}, {189, 13}, {183, 13}, {211, 9}, {223, 11}, {117, 14}, {146, 12}},
 		"catppuccin-macchiato": {{103, 12}, {146, 12}, {237, none}, {238, 8}, {189, 13}, {183, 13}, {210, 9}, {223, 11}, {116, 14}, {146, 12}},
-		"catppuccin-frappe":    {{109, 12}, {146, 12}, {238, none}, {239, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {146, 12}},
+		"catppuccin-frappe":    {{103, 12}, {146, 12}, {238, none}, {239, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {146, 12}},
 		"catppuccin-latte":     {{60, 12}, {60, 12}, {254, none}, {188, none}, {59, 8}, {99, 12}, {161, 9}, {95, 3}, {67, 6}, {60, 12}},
 	} {
 		th, err := Lookup(flavour, DefaultGlyphs)
@@ -298,8 +298,8 @@ func TestOnlyAnAgentStateIsColoured(t *testing.T) {
 }
 
 // On the selected row a stopped project's name is still not an open one's, in
-// the dark flavours, where the ladder has a step between the dim grey and the
-// text. Latte has none: its dim name lifts to the text colour, as it did.
+// the dark flavours: its lift, where it has one, stays under the text colour.
+// Latte's dim name lifts to the text colour, as it did.
 func TestTheSelectedRowKeepsADimNameUnderTheText(t *testing.T) {
 	for _, name := range []string{"catppuccin-mocha", "catppuccin-macchiato", "catppuccin-frappe"} {
 		th, err := Lookup(name, DefaultGlyphs)
@@ -425,9 +425,8 @@ func TestTheRowUnderThePointerDoesNotLookSelected(t *testing.T) {
 
 // The selected row is the one being read: its path has no less contrast with
 // the band than the path of another row has with the background, or WCAG AA's
-// 4.5. In 256 colours two flavours fall short of it: latte's lifted text is no
-// darker than its path there, and frappe's path would have to be lifted past the
-// dim name over it.
+// 4.5. In 256 colours latte's falls short of it: its lifted text is no
+// darker than its path there.
 func TestTheSelectedRowReadsAsWellAsTheOthers(t *testing.T) {
 	for _, name := range Themes() {
 		th, err := Lookup(name, DefaultGlyphs)
@@ -435,7 +434,7 @@ func TestTheSelectedRowReadsAsWellAsTheOthers(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256} {
-			if (name == "catppuccin-latte" || name == "catppuccin-frappe") && p == colorprofile.ANSI256 {
+			if name == "catppuccin-latte" && p == colorprofile.ANSI256 {
 				continue
 			}
 			in := th.In(p)

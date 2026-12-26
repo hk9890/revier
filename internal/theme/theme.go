@@ -286,9 +286,9 @@ func Lookup(name, glyphs string) (Theme, error) {
 // then a dim name, a note, a label and an open mark, then a name. The first
 // step is the one nearest a WCAG AA contrast on the flavour's base. The dim
 // step is two above it: one step up, a dim name and the path under it were
-// too close to read as two greys. Frappe's ladder starts one step further up,
-// but not in 16 colours, where that step is cyan, next to the colour of an
-// agent at rest. A light flavour's greys are paler than its text, so its ladder
+// too close to read as two greys. Frappe's ladder starts one step further up in
+// true colour alone: in 256 and in 16 colours that step falls on a teal, the hue
+// of an agent at rest. A light flavour's greys are paler than its text, so its ladder
 // starts two steps further up, and its accents are taken towards its text: a
 // pale green on a pale ground does not read.
 //
@@ -320,7 +320,7 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		return false
 	}
 	first := 1
-	if f.Name() == "frappe" && p != colorprofile.ANSI {
+	if f.Name() == "frappe" && p == colorprofile.TrueColor {
 		first = 2
 	}
 	light := f.Name() == "latte"
@@ -498,8 +498,8 @@ func sameColor(a, b color.Color) bool {
 	return ar == br && ag == bg && ab == bb && aa == ba
 }
 
-// OnHover is a style as it renders inside the row or button the pointer is
-// on. It is a step below the selection: while the pointer moves, two rows can
+// OnHover is a style as it renders inside the row, button or query field the
+// pointer is on. It is a step below the selection: while the pointer moves, two rows can
 // be lit at once - the one the keys act on and the one the pointer is over -
 // and which of them Enter means has to be readable at a glance. A key press
 // puts the pointer out until it moves again.
