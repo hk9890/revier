@@ -68,7 +68,11 @@ Warnings and errors go to stderr, so stdout stays clean. When a tag filter
 selects the projects of `revier list` or `revier each`, one line on stderr
 names it, so a script or an agent knows the list is partial.
 
-The TARGETS column of `revier list` marks each target: `*` open, `x` no host
+The STATE column of `revier list` is `running`, `-` for a closed project,
+`unknown` while hc does not answer and no window of the project is open, or
+`invalid` for a project whose file is refused.
+
+The TARGETS column marks each target: `*` open, `x` no host
 on this machine can open it, `!` its configuration is refused (`revier
 doctor` says why), `?` its host did not answer.
 

@@ -307,7 +307,7 @@ func (m *Model) facts(v revier.ProjectView, w int) string {
 		status, style = "invalid", th.PathMissing
 	case v.Held():
 		status, style = th.Glyphs.Running+" running", th.Open
-	case v.Unknown():
+	case m.unknown(v):
 		status, style = "unknown", th.NameDim
 	case !v.PathExists:
 		status, style = "not available", th.PathMissing

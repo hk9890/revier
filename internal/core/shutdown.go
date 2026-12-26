@@ -423,9 +423,10 @@ func (c *Core) runsOnRuntime(host string) bool {
 }
 
 // RuntimeUnknown reports a project nothing is seen to hold, with a target of
-// the runtime, which did not answer: a save could record it and a restore could
-// find it open. A window host that did not answer leaves neither in doubt
-// (decisions/0214).
+// the runtime, which did not answer: it can be open, so a surface draws it
+// neither open nor stopped (decisions/0206), a save could record it, and a
+// restore could find it open. A window host that did not answer leaves a target
+// in doubt and not the project, whose workspace is the runtime's.
 func (c *Core) RuntimeUnknown(v revier.ProjectView) bool {
 	return !v.Held() && slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool {
 		return t.Unknown != "" && c.runsOnRuntime(t.Host)
