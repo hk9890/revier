@@ -65,8 +65,9 @@ Under it the pane shows the project's status, path, git URL and
 - **Targets**: each target, its key and its state.
 - **Agents**: each agent as the [agent list](#the-agent-list) shows it,
   without the project. What the agent does wraps to as many lines as it
-  needs, and the second line is left out when it would be empty. Under the
-  list is the terminal of the selected agent, as it is now.
+  needs. The second line is left out when it would be empty, but stays under an
+  agent that has a name, so that its row does not grow when its tokens come.
+  Under the list is the terminal of the selected agent, as it is now.
 - **Programs**: each panel that runs a program which is no agent and
   reports its state with OSC 7501, such as `terraform  blocked  apply?`: the
   name the program reports, else the panel's command, else its title; its
@@ -168,8 +169,8 @@ error in the footer opens the logs screen, as alt+l does. The wheel
 scrolls the pane, an agent's terminal, or the project or config screen; there
 the cursor stays on its row, and the next key brings that row back into view.
 A drag copies the text of a box to the
-clipboard (OSC 52, works over ssh), without the TUI's own rules and the empty
-lines at its top and bottom. An agent's terminal is copied as it shows,
+clipboard (OSC 52, works over ssh), without the TUI's own rules, the pane's
+border, the copy buttons and the empty lines at its top and bottom. An agent's terminal is copied as it shows,
 borders and rules included. Use shift+drag for the terminal's own
 selection.
 

@@ -289,8 +289,8 @@ func (m Model) rule(width int) string {
 	// line runs from where the last thing written ended to where the next one
 	// starts, keeping a space of air on each side of what it meets. The head
 	// brings its own air (pad0), and the right edge wants none. Between two
-	// totals in slots side by side there is no line: a dash between them read
-	// as a range, where they are a set of counts.
+	// totals in slots side by side, and between the last slot and the edge, there
+	// is no line: a dash there read as a range, or as a part of the count.
 	line := func(to int) string {
 		air := 0
 		if after {
@@ -300,7 +300,7 @@ func (m Model) rule(width int) string {
 			air++
 		}
 		n := max(to-col, 0)
-		if n <= air || after && to < width && n <= gridGap+1 {
+		if n <= air || after && n <= gridGap+1 {
 			return strings.Repeat(" ", n)
 		}
 		out := m.theme.Border.Render(strings.Repeat("─", n-air))
@@ -595,6 +595,9 @@ func (m Model) bodyScrolls() bool {
 	return m.body.TotalLineCount() > m.body.Height()
 }
 
+// logsHint is what the footer puts behind an error the logs screen has more of.
+const logsHint = " (" + logsKey + " for details)"
+
 // footer is the key legend, or the last failure. An error replaces the legend
 // rather than being added to it, until the next key press: the line has no
 // room for both. A prompt is the exception: no error hides it. A click
@@ -620,12 +623,12 @@ func (m Model) footer() string {
 		// stand: the logs screen shows it whole, where the log has it. The line
 		// keeps the text alone where it has no room for both.
 		logged := m.screen != m.logs && (m.err == nil || !m.errUnlogged)
-		hinted := lipgloss.Width(" ("+logsKey+" for details)") + minTitleName
+		hinted := lipgloss.Width(logsHint) + minTitleName
 		if logged && lipgloss.Width(text) > room && room >= hinted {
 			key = logsKey
 		}
 		if key != "" {
-			room -= lipgloss.Width(" (" + key + " for details)")
+			room -= lipgloss.Width(logsHint)
 		}
 		line := style.Render(" " + ellipsis(text, room))
 		if key != "" {

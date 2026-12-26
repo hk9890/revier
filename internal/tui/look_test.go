@@ -84,8 +84,14 @@ func TestTheHintWhereToAddAProjectScrolls(t *testing.T) {
 		for range 10 {
 			m, _ = press(m, "down")
 		}
-		if s := screen(m); !strings.Contains(s, "<name>.toml") {
-			t.Errorf("at %d, ↓ did not bring the end of the hint into view:\n%s", width, s)
+		read := screen(m)
+		if !strings.Contains(read, "<name>.toml") {
+			t.Errorf("at %d, ↓ did not bring the end of the hint into view:\n%s", width, read)
+		}
+		logs, _ := press(m, "alt+l")
+		logs, _ = press(logs, "esc")
+		if s := screen(logs); s != read {
+			t.Errorf("at %d, the hint after the logs:\n%s\nwant it as it was scrolled:\n%s", width, s, read)
 		}
 		for range 10 {
 			m, _ = press(m, "up")

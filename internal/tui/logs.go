@@ -174,7 +174,6 @@ type logsScreen struct {
 	reading bool        // the line under the cursor is shown in full
 	from    screen      // the screen it was opened from, which Esc goes back to
 	offset  int         // how far that screen was scrolled, which Esc gives back
-	grown   int         // the lines the terminal gained since, below zero for lines lost
 }
 
 func newLogsScreen(th theme.Theme) logsScreen {
@@ -185,21 +184,22 @@ func newLogsScreen(th theme.Theme) logsScreen {
 // logsClosed goes back to the screen the logs were opened from, scrolled as
 // it was left.
 type logsClosed struct {
-	to            screen
-	offset, grown int
+	to     screen
+	offset int
 }
 
 func (c logsClosed) apply(m *Model) tea.Cmd {
-	// The screen's own text first: a viewport holds no offset past
-	// the end of what it shows.
 	m.screen = c.to
 	m.layout()
+	// A list stands as after a resize to the size the terminal has now, from
+	// the view openLogs noted.
+	m.resizing = c.to == nil
+	// The screen's own text first: a viewport holds no offset past
+	// the end of what it shows.
 	m.syncBody()
-	// A list shows the lines gained above the rows it had, as in any resize.
-	if c.to == nil {
-		c.offset = resizedView{offset: c.offset}.offsetAt(c.grown / m.itemHeight() * m.itemHeight())
+	if c.to != nil || m.hint() {
+		m.body.SetYOffset(c.offset)
 	}
-	m.body.SetYOffset(c.offset)
 	return nil
 }
 
@@ -211,7 +211,8 @@ func (c logsClosed) apply(m *Model) tea.Cmd {
 func (m Model) openLogs() (tea.Model, tea.Cmd) {
 	at, _ := m.footerErr()
 	m.hush()
-	m.logs.from, m.logs.offset, m.logs.grown = m.screen, m.body.YOffset(), 0
+	m.noteView()
+	m.logs.from, m.logs.offset = m.screen, m.body.YOffset()
 	m.logs.open(m.surface(), m.now(), at)
 	m.err = nil
 	if m.logs.readInPart() {
@@ -268,7 +269,7 @@ func (sc *logsScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		}
 	}
 	var res outcome
-	closed := logsClosed{to: sc.from, offset: sc.offset, grown: sc.grown}
+	closed := logsClosed{to: sc.from, offset: sc.offset}
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit

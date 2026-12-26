@@ -169,6 +169,23 @@ func TestTheRuleKeepsTheTotalsItHasRoomFor(t *testing.T) {
 	}
 }
 
+// With no pane the rule ends at the last total: the two columns left hold no
+// line that reads as a part of the count. Where the last states have no agent, it
+// runs on to the edge.
+func TestTheRuleEndsAtTheLastTotal(t *testing.T) {
+	for _, tc := range []struct {
+		last revier.Status
+		line bool
+	}{{revier.StatusBlocked, false}, {revier.StatusDone, true}, {revier.StatusIdle, true}} {
+		m := countedWorld(t, "/p/duo", []revier.Status{revier.StatusWorking, tc.last})
+		for _, width := range []int{60, 80} {
+			if head := ruleLine(resize(m, width, 24)); strings.HasSuffix(head, "─") != tc.line {
+				t.Errorf("%s last at %d columns: rule = %q, want a line at its end: %v", tc.last, width, head, tc.line)
+			}
+		}
+	}
+}
+
 // A surface waits the core's close wait for what a shutdown closed, reads the
 // mirror once a mirror interval, and shows the end of a walk before it lifts
 // the curtains or quits. Every other test builds with NewWithoutWaits, which

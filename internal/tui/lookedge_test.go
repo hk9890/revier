@@ -7,8 +7,11 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/hk9890/revier/internal/checkout"
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -114,5 +117,45 @@ func TestTheFilterScreensValuesShowOnAShortTerminal(t *testing.T) {
 	s := screen(m)
 	if heading, problem := strings.Index(s, "type is"), strings.Index(s, "^"); problem < 0 || heading < problem {
 		t.Errorf("the problem is not said over the values:\n%s", s)
+	}
+}
+
+// What the pane says of a missing directory and of its clone explains the
+// path, so it stands in the path's column and not among the labels, on each line
+// it takes.
+func TestTheNotesOnAMissingDirectoryStandInTheValueColumn(t *testing.T) {
+	projects, _ := onDisk(t, []string{"cloneable", "paged", "stuck"},
+		map[string]string{"cloneable": "/nowhere/a", "paged": "/nowhere/p", "stuck": "/nowhere/s"},
+		map[string]string{"cloneable": "/srv/git/a.git", "paged": "https://github.com/o/r/tree/main/paged"})
+	rt := hosttest.NewRuntime("rt")
+	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 120, 40)
+	failed, _ := m.Cloned(projects[0], &checkout.CloneError{Project: "cloneable", Reason: "fatal: repository '/srv/git/a.git' does not exist, and a reason too long for one line"})
+	for name, tc := range map[string]struct {
+		on    tui.Model
+		notes []string
+	}{
+		"to clone":     {m, []string{"Directory is not", "Enter: clone and open"}},
+		"clone failed": {failed, []string{"Directory is not", "Clone failed:", "a.git' does not exist", "Enter: clone again"}},
+		"no clone URL": {downs(m, 1), []string{"Directory is not", "git_url:"}},
+		"no git_url":   {downs(m, 2), []string{"Directory is not", "No git_url"}},
+	} {
+		value, _ := paneCell(t, tc.on, "/nowhere")
+		for _, note := range tc.notes {
+			if x, _ := paneCell(t, tc.on, note); x != value {
+				t.Errorf("%s: %q starts at %d, want the column of the path %d", name, note, x, value)
+			}
+		}
+	}
+}
+
+// The sentence for an agents query that matches nothing starts under the query's
+// mark, where every line of the pane starts.
+func TestNoAgentMatchesStandsUnderTheQuery(t *testing.T) {
+	m, _, _ := listedSurface(t, 120, 40, listed{project: "alpha", status: revier.StatusIdle, on: "one"})
+	m, _ = press(m, "tab")
+	m = typeInto(m, "zzz")
+	mark, _ := paneCell(t, m, "❯ zzz")
+	if said, _ := paneCell(t, m, "No agent matches"); said != mark {
+		t.Errorf("the sentence starts at %d, want the column of the query's mark %d", said, mark)
 	}
 }

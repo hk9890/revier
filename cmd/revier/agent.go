@@ -535,8 +535,9 @@ func cmdAgentClose(out io.Writer, args []string) error {
 	err = a.closeAgent(ctx, pos[0], *force)
 	// Logs "agent close" with address and force, and err when the close failed
 	// or was refused. A close past the busy check in closeAgent first writes
-	// "shutdown recheck", then "shutdown refused", or "shutdown step" and
-	// "shutdown". It writes no "shutdown save" or "session saved".
+	// "shutdown recheck", then "shutdown refused", or "shutdown step",
+	// "shutdown: step did not close" when the step failed and is not known to be
+	// gone, and "shutdown". It writes no "shutdown save" or "session saved".
 	logging.Op("agent close", start, err, "address", pos[0], "force", *force)
 	return err
 }
