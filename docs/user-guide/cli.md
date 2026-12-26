@@ -69,8 +69,8 @@ selects the projects of `revier list` or `revier each`, one line on stderr
 names it, so a script or an agent knows the list is partial.
 
 The STATE column of `revier list` is `running`, `-` for a closed project,
-`unknown` while hc does not answer and no window of the project is open, or
-`invalid` for a project whose file is refused.
+`invalid` for a project whose file is refused, or `unknown`: hc does not
+answer, or revier cannot use it, and no window of the project is open.
 
 The TARGETS column marks each target: `*` open, `x` no host
 on this machine can open it, `!` its configuration is refused (`revier

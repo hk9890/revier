@@ -554,8 +554,8 @@ func (m *Model) reloadAgents() {
 // stay on, the cursor goes to the row the list opens on instead: a survey can
 // start the agent it was on working.
 //
-// silent is a runtime that did not answer. It has ended no agent
-// (decisions/0206), so its empty list leaves the cursor's agent held until it
+// silent is a runtime that did not answer: which agents run is unknown, not
+// none (decisions/0206). Its empty list leaves the cursor's agent held until it
 // answers. offset is how far the body is scrolled.
 func (al *agentList) reload(items []list.Item, silent bool, offset int) {
 	it, had := al.selected()

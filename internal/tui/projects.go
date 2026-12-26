@@ -599,10 +599,10 @@ func (m Model) closedSince(was projectItem) bool {
 }
 
 // recall is v with what each host that does not answer now said at its last
-// answer: its targets as they were then, up with their agents or not. Such a
-// host has closed nothing (decisions/0206), so the place of a row, the tag
-// filter's exception and the cursor go by it. What is drawn of a project comes
-// from v.
+// answer: its targets as they were then, up with their agents or not. What such
+// a host holds is unknown, not closed (decisions/0206). So that no row moves for
+// it, the place of a row, the tag filter's exception and the cursor go by the
+// last answer. What is drawn of a project comes from v.
 func (m Model) recall(v revier.ProjectView) revier.ProjectView {
 	heard := m.heard[v.Project.Name]
 	v.Targets, v.Agents = slices.Clone(v.Targets), slices.Clone(v.Agents)
