@@ -311,3 +311,14 @@ func TestANarrowPauseConfirmScrolls(t *testing.T) {
 		t.Errorf("rows = %q after pgdown, want them scrolled", got)
 	}
 }
+
+// While the runtime does not answer, which agents run is not known: the
+// confirm asks none, and does not say that none runs.
+func TestAPauseWhileTheRuntimeIsSilentClaimsNoAgentIsGone(t *testing.T) {
+	m, rt := pauseWorld(t)
+	rt.SetInstancesErr(errors.New("socket timed out"))
+	m, _ = press(survey(m), "alt+p")
+	if p := pane(m); strings.Contains(p, "no agent of demo runs") || !strings.Contains(p, "rt does not answer") {
+		t.Errorf("pane = %q, want that rt does not answer", p)
+	}
+}

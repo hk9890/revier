@@ -379,3 +379,14 @@ func TestATerminalHandedBackHasTheMouseAgain(t *testing.T) {
 		t.Errorf("the terminal came back without every motion reported:\n%q", after)
 	}
 }
+
+// An assistant that ended well says nothing of a press that failed: the
+// failure stays in the footer.
+func TestAnAssistantThatEndsWellKeepsTheErrorOfAPress(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := refreshed(t, c, projects, emptyState(t)).WithErr(errors.New("go failed: project-00"))
+	m, _ = m.Assisted(nil)
+	if f := footer(m); !strings.Contains(f, "go failed: project-00") {
+		t.Errorf("footer = %q, want the failure kept", f)
+	}
+}

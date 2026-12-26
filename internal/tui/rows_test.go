@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -593,6 +594,62 @@ func TestAClickOnTheRowARefreshMovedTheLastProjectToOpensNothing(t *testing.T) {
 	}
 	if row := selectedRow(t, m); !strings.Contains(row, "project-00") {
 		t.Errorf("selected %q, want the row clicked", row)
+	}
+}
+
+// A runtime that stops answering has not said that anything closed: the open
+// project's row carries no stopped mark, its Status is unknown, and the agent
+// list says who does not answer rather than that no agent runs. The next
+// answer brings the project and its agent back.
+func TestASilentRuntimeLeavesItsProjectsUnknown(t *testing.T) {
+	rt, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	g := theme.Default().Glyphs
+	if row := selectedRow(t, m); !strings.Contains(row, g.Running) {
+		t.Fatalf("row = %q, want the project open", row)
+	}
+
+	rt.SetInstancesErr(errors.New("socket timed out"))
+	m = survey(m)
+	list, _, _ := strings.Cut(selectedRow(t, m), "│")
+	if strings.Contains(list, g.Stopped) || strings.Contains(list, g.Running) {
+		t.Errorf("row = %q, want no mark", list)
+	}
+	status := ""
+	for _, line := range strings.Split(pane(m), "\n") {
+		if strings.HasPrefix(line, "Status") {
+			status = line
+		}
+	}
+	if !strings.Contains(status, "unknown") {
+		t.Errorf("Status line = %q, want unknown", status)
+	}
+	agents := switched(m)
+	if body := listColumn(agents); strings.Contains(body, "No agent runs") || !strings.Contains(body, "rt does not answer") {
+		t.Errorf("agent list = %q, want that rt does not answer", body)
+	}
+	if p := pane(agents); strings.Contains(p, "Enter on a project") || !strings.Contains(p, "rt") {
+		t.Errorf("agent pane = %q, want that the agents show once rt answers", p)
+	}
+	if r := ruleLine(agents); !strings.Contains(r, "unknown") {
+		t.Errorf("rule = %q, want no count of the agents", r)
+	}
+
+	rt.SetInstancesErr(nil)
+	m = survey(switched(agents))
+	if row := selectedRow(t, m); !strings.Contains(row, g.Running) || !strings.Contains(row, g.NeedsYou+" 1") {
+		t.Errorf("row = %q once rt answers, want the project open with its agent", row)
+	}
+}
+
+// A runtime that cannot be used, as where it is not installed, is not one that
+// is slow to answer: the agent list says so, and promises no answer.
+func TestAnUnusableRuntimeIsNotSaidToBeSilent(t *testing.T) {
+	rt, _, c, projects := world(t, 1)
+	rt.SetInstancesErr(fmt.Errorf("rt is not installed: %w", revier.ErrNoRuntime))
+	m := switched(resize(refreshed(t, c, projects, emptyState(t)), 150, 30))
+	if s := oneLine(m); !strings.Contains(s, "rt cannot be used here") || strings.Contains(s, "answer") {
+		t.Errorf("agent list = %q, want that rt cannot be used here", s)
 	}
 }
 

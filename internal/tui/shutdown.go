@@ -957,6 +957,12 @@ func (s *shutdown) detail(sf surface) string {
 		b.WriteString(fitPlan(th, blocks, room, w, fromEnd))
 		b.WriteString(tail)
 	}
+	// A walk's rows carry no state, so every step's name shares the column.
+	names := make([]string, len(s.plan))
+	for i, step := range s.plan {
+		names[i] = step.Name()
+	}
+	walked := planColumn(names, w)
 	// Until the wait after the closes has confirmed them, a step the walk
 	// asked to close is waited for, not closed.
 	closedRows := func(blocks *stepBlocks, closed core.Closed, confirmed bool) {
@@ -971,7 +977,7 @@ func (s *shutdown) detail(sf surface) string {
 			case !confirmed:
 				op = runOp(th, "waiting")
 			}
-			blocks.add(r.Project, r.Name(), op, planRow(op, th.ProjectName.Render(r.Name()), "", rest, th.PathMissing, w), rest == "", must...)
+			blocks.add(r.Project, r.Name(), op, planRow(th, op, r.Name(), "", rest, th.PathMissing, walked, w), rest == "", must...)
 		}
 	}
 	switch {
@@ -986,7 +992,7 @@ func (s *shutdown) detail(sf surface) string {
 		p := s.walk.last
 		if p.Phase == core.PhaseClose && !p.Done {
 			op := runOp(th, "closing")
-			blocks.add(p.Closed.Project, p.Label, op, planRow(op, th.ProjectName.Render(p.Label), "", "", th.Path, w), false, mustRunning)
+			blocks.add(p.Closed.Project, p.Label, op, planRow(th, op, p.Label, "", "", th.Path, walked, w), false, mustRunning)
 			left--
 		}
 		tail := ""
@@ -1004,7 +1010,7 @@ func (s *shutdown) detail(sf surface) string {
 		if s.walk.cancelled {
 			for _, step := range s.unreached() {
 				op := skipOp(th, "open")
-				blocks.add(step.Project, step.Name()+" not reached", op, planRow(op, th.ProjectName.Render(step.Name()), "", "not reached", th.PathMissing, w), true)
+				blocks.add(step.Project, step.Name()+" not reached", op, planRow(th, op, step.Name(), "", "not reached", th.PathMissing, walked, w), true)
 			}
 		}
 		fit(blocks.done(), "", false)
@@ -1041,6 +1047,19 @@ func (s *shutdown) detail(sf surface) string {
 // agent it ends with its state. An agent at rest needs no reading, and one the
 // close ends in a turn must be read.
 func (s *shutdown) planBlocks(th theme.Theme, w int) []planBlock {
+	// Only the rows with a state share the column. A target's step has none,
+	// and its name runs on.
+	var stated []string
+	for _, step := range s.plan {
+		if ownAgent(step) != nil {
+			stated = append(stated, step.Name())
+			continue
+		}
+		for _, a := range step.Agents {
+			stated = append(stated, a.State.Harness)
+		}
+	}
+	column := planColumn(stated, w)
 	blocks := newStepBlocks(th, w)
 	for _, step := range s.plan {
 		op := planOp(th, "close")
@@ -1058,11 +1077,11 @@ func (s *shutdown) planBlocks(th theme.Theme, w int) []planBlock {
 		// A step that closes one agent's own panel is that agent: its state
 		// goes on the step's row, which named it once already.
 		if own := ownAgent(step); own != nil {
-			rows = planRow(op, th.ProjectName.Render(step.Name()), state(*own), own.State.Activity, th.Path, w)
+			rows = planRow(th, op, step.Name(), state(*own), own.State.Activity, th.Path, column, w)
 		} else {
-			rows = planRow(op, th.ProjectName.Render(step.Name()), "", "", th.PathMissing, w)
+			rows = planRow(th, op, step.Name(), "", "", th.PathMissing, column, w)
 			for _, a := range step.Agents {
-				rows += "\n" + planRow("", th.ProjectName.Render(a.State.Harness), state(a), a.State.Activity, th.Path, w)
+				rows += "\n" + planRow(th, "", a.State.Harness, state(a), a.State.Activity, th.Path, column, w)
 			}
 		}
 		blocks.add(step.Project, step.Name(), op, rows, atRest, busyWords(step)...)
