@@ -7,6 +7,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -24,7 +25,7 @@ type selection struct {
 	active   bool
 	from, to pointerCell
 	screen   string // the surface as it was when the drag began
-	mask     string // screen with each cell of an agent's mirror drawn as mirrorCell; empty for none
+	mask     string // screen with the cells of an agent's mirror and of the frame marked (copyMask)
 }
 
 // box is the selection's corners, top left first, inclusive. A terminal can
@@ -38,23 +39,44 @@ func cutBox(line string, left, right int) string {
 	return truncateLeft(truncate(line, right+1, ""), left)
 }
 
+// around is the cells from left to right of a line of plain text, wider by the
+// other half of a wide character that either edge cuts: half a character can be
+// neither drawn nor copied.
+func around(line string, left, right int) (from, to int) {
+	from, to = left, right
+	at := 0
+	for _, c := range screenCells(line, nil) {
+		end := at + c.width - 1
+		if at < left && left <= end {
+			from = at
+		}
+		if at <= right && right < end {
+			to = end
+		}
+		at = end + 1
+	}
+	return from, to
+}
+
 // text is what the box holds, one line per row, without colour and without
 // the spaces a row is padded with. The surface's own drawing is left out
-// too: the rule a heading runs to the edge with, and the empty lines at the
-// box's top and bottom. They are frame, not text, and a copy that pasted
-// them was to be cleaned by hand. What an agent's mirror shows is the agent's
-// text, its tables and rules included, and is copied as it is.
+// too: the pane's border, the copy buttons, the rule a heading runs to the edge
+// with, and the empty lines at the box's top and bottom. They are frame, not
+// text, and a copy that pasted them was to be cleaned by hand. What an agent's
+// mirror shows is the agent's text, its tables and rules included, and is copied
+// as it is.
 func (s selection) text() string {
 	left, top, right, bottom := s.box()
 	lines, masks := strings.Split(s.screen, "\n"), strings.Split(s.mask, "\n")
 	var out []string
 	for y := top; y <= bottom && y < len(lines); y++ {
-		cut := cutBox(ansi.Strip(lines[y]), left, right)
+		line := ansi.Strip(lines[y])
+		from, to := around(line, left, right)
 		var mask string
 		if y < len(masks) {
-			mask = cutBox(masks[y], left, right)
+			mask = cutBox(masks[y], from, to)
 		}
-		out = append(out, trimFrame(cut, mask))
+		out = append(out, trimFrame(cutBox(line, from, to), mask))
 	}
 	for len(out) > 0 && out[0] == "" {
 		out = out[1:]
@@ -65,36 +87,34 @@ func (s selection) text() string {
 	return strings.Join(out, "\n")
 }
 
-// trimFrame is line without what its end holds after the text: the padding,
-// and a rule of the surface's own. mask is the same cells of the mask, where
-// a box-drawing character the mirror shows is the agent's, and stays.
+// trimFrame is line without the surface's own drawing in it, and without what its
+// end holds after the text: the padding, and a rule of the surface's own. mask is
+// the same cells of the mask: a frameCell there is left out, and a box-drawing
+// character the mirror shows is the agent's, and stays.
 func trimFrame(line, mask string) string {
-	var mirrored []bool
+	var marks []string
 	for _, c := range screenCells(mask, nil) {
 		for range c.width {
-			mirrored = append(mirrored, c.s == mirrorCell)
+			marks = append(marks, c.s)
 		}
-	}
-	cells := screenCells(line, nil)
-	end := 0
-	for _, c := range cells {
-		end += c.width
-	}
-	n := len(cells)
-	for ; n > 0; n-- {
-		c := cells[n-1]
-		start := end - c.width
-		agents := start < len(mirrored) && mirrored[start]
-		if !c.space() && (agents || !boxDrawing(c.s)) {
-			break
-		}
-		end = start
 	}
 	var b strings.Builder
-	for _, c := range cells[:n] {
+	at, end := 0, 0
+	for _, c := range screenCells(line, nil) {
+		mark := ""
+		if at < len(marks) {
+			mark = marks[at]
+		}
+		at += c.width
+		if mark == frameCell {
+			continue
+		}
 		b.WriteString(c.s)
+		if !c.space() && (mark == mirrorCell || !boxDrawing(c.s)) {
+			end = b.Len()
+		}
 	}
-	return b.String()
+	return b.String()[:end]
 }
 
 // boxDrawing reports a character of the box-drawing block, which a rule and
@@ -104,19 +124,24 @@ func boxDrawing(s string) bool {
 	return size == len(s) && r >= 0x2500 && r <= 0x257f
 }
 
-// mirrorCell is what the mask draws each cell of an agent's mirror as: a
-// character of the private use area, which no screen of the surface shows.
-const mirrorCell = "\ue000"
+// mirrorCell and frameCell are what the mask draws each cell of an agent's mirror
+// as, and each of the pane's border and of the copy buttons: characters of the
+// private use area that no screen of the surface shows.
+const (
+	mirrorCell = "\ue000"
+	frameCell  = "\ue001"
+)
 
-// mirrorMask is the screen as draw makes it, with each cell of an agent's
-// mirror drawn as mirrorCell, so a copy can tell the agent's text from the
-// surface's frame by where it stands. The mirror stands only beside the
-// lists, so a screen over them has no mask. m is a copy: its mirror and its
-// pane are drawn again for the mask alone.
-func (m Model) mirrorMask() string {
-	if m.screen != nil {
-		return ""
-	}
+// copyMask is the screen as draw makes it, with each cell of an agent's mirror
+// drawn as mirrorCell and each of the pane's border and the copy buttons as
+// frameCell, so a copy can tell the agent's text and the surface's frame by where
+// they stand: a button can be drawn as a letter, and an agent draws borders too.
+// m is a copy: its mirror and its pane are drawn again for the mask alone.
+func (m Model) copyMask() string {
+	th := *m.theme
+	th.Glyphs.Copy = frameCell
+	m.theme = &th
+	m.detail.Style = m.detail.Style.BorderStyle(lipgloss.Border{Left: frameCell})
 	m.mirror.masked = true
 	m.syncDetail()
 	return ansi.Strip(m.draw())
@@ -141,14 +166,14 @@ func masked(lines []string) []string {
 func (s selection) view() string {
 	left, top, right, bottom := s.box()
 	lines := strings.Split(s.screen, "\n")
-	width := right - left + 1
 	for y := top; y <= bottom && y < len(lines); y++ {
 		line := lines[y]
-		before := truncate(line, left, "")
-		inside := cutBox(ansi.Strip(line), left, right)
-		lines[y] = pad(before, left) +
-			"\x1b[0;7m" + pad(inside, width) + "\x1b[0m" +
-			truncateLeft(line, right+1)
+		from, to := around(ansi.Strip(line), left, right)
+		before := truncate(line, from, "")
+		inside := cutBox(ansi.Strip(line), from, to)
+		lines[y] = pad(before, from) +
+			"\x1b[0;7m" + pad(inside, to-from+1) + "\x1b[0m" +
+			truncateLeft(line, to+1)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -203,7 +228,7 @@ func (m Model) drag(mouse tea.Mouse) Model {
 		if max(abs(at.x-from.x), abs(at.y-from.y)) < dragFrom {
 			return m
 		}
-		m.sel = selection{active: true, from: from, screen: m.draw(), mask: m.mirrorMask()}
+		m.sel = selection{active: true, from: from, screen: m.draw(), mask: m.copyMask()}
 	}
 	m.sel.to = at
 	return m

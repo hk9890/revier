@@ -180,3 +180,33 @@ func TestACopyButtonCopiesNothingWhenARefreshChangedItsValue(t *testing.T) {
 		t.Errorf("the release copied after the session under the button changed; footer %q", footer(m))
 	}
 }
+
+// A copy button is no text of the agent: a drag over the values copies them with
+// no button and no blank after them, whatever the button is drawn as. A value
+// that ends in the ASCII button's letter keeps it.
+func TestADragOverTheFactsLeavesTheCopyButtonsOut(t *testing.T) {
+	m, probe := copyWorldProbed(t, 200)
+	probe.State.Session = "session-ABC"
+	for _, set := range theme.GlyphSets() {
+		th, err := theme.Lookup("", set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := survey(m).WithTheme(th)
+		for row, want := range map[string]string{
+			"Address ": "Address  demo:home:7",
+			"Message ": `Message  @"release notes"`,
+			"Session ": "Session  session-ABC",
+		} {
+			x, y := cellOf(t, m, row)
+			if !strings.Contains(lines(m)[y-1], want+" "+th.Glyphs.Copy) {
+				t.Fatalf("%s: line = %q, want %q and its button", set, lines(m)[y-1], want)
+			}
+			m = dragged(m, x, y, x+60, y)
+			if got := m.Selected(); got != want {
+				t.Errorf("%s: copied %q, want %q", set, got, want)
+			}
+			m, _ = press(m, "esc")
+		}
+	}
+}

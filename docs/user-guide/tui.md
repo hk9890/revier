@@ -168,8 +168,8 @@ error in the footer opens the logs screen, as alt+l does. The wheel
 scrolls the pane, an agent's terminal, or the project or config screen; there
 the cursor stays on its row, and the next key brings that row back into view.
 A drag copies the text of a box to the
-clipboard (OSC 52, works over ssh), without the TUI's own rules and the empty
-lines at its top and bottom. An agent's terminal is copied as it shows,
+clipboard (OSC 52, works over ssh), without the TUI's own rules, the pane's
+border, the copy buttons and the empty lines at its top and bottom. An agent's terminal is copied as it shows,
 borders and rules included. Use shift+drag for the terminal's own
 selection.
 
