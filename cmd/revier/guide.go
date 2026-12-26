@@ -25,9 +25,10 @@ An agent with no dir works in the project's path.
 
 Ask an agent
 Use an agent of the list, or add one. Of several, take the one whose activity
-fits, and ask the user where that does not decide. Only an open project takes a
-new agent. For one that is not open, give the user this command and stop:
-revier open <name>. It also clones a missing checkout.
+fits, and ask the user where that does not decide. A project that is not open
+takes a new agent too: it starts with no window, and the user's next press shows
+it. Where its checkout is missing, give the user this command and stop:
+revier open <name>. It clones the checkout.
   revier agent new --no-focus -p <name>    prints the address of the new agent,
                                            the <agent> of the lines below
   revier agent wait <agent> --until stopped --timeout 60

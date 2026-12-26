@@ -38,7 +38,8 @@ type TabRequest struct {
 	// Resume is how an agent tab's agent starts. PlaceTab sets its Dir.
 	Resume Resume
 	// NoFocus opens an agent tab and leaves the focus where it is: AddAgent,
-	// not NewAgent.
+	// not NewAgent. Without a Panel it also starts a workspace that is not
+	// open, shown in no window.
 	NoFocus bool
 	// Outside is what a Panel no project's workspace holds gets, without
 	// Split.
@@ -55,10 +56,15 @@ type PlacedTab struct {
 	// Address is, with NoFocus, the address of the new agent, also when the
 	// tab opened and then failed; "" while no tab opened.
 	Address string
+	// Started is the workspace, as <project>:<target>, that was not open and
+	// that NoFocus started with no window, also when the tab then failed; ""
+	// for none.
+	Started string
 }
 
 // PlaceTab opens the tab req asks for in the open workspace the core places
-// it in. The place is the owner of Panel; or the project req names, else the
+// it in. A workspace that is not open is refused with ErrNotOpen, unless NoFocus
+// starts it (openUnshown). The place is the owner of Panel; or the project req names, else the
 // one Dir is in, or without Dir the one Cwd is in, with req's target or the
 // kind's. A Panel that no project's workspace holds gets what Outside says, with
 // Outside.Agent the named agent an agent tab asks for; with Split it is
@@ -75,6 +81,9 @@ type PlacedTab struct {
 func (c *Core) PlaceTab(ctx context.Context, projects []Project, req TabRequest) (PlacedTab, error) {
 	if req.Panel == "" {
 		w, err := c.tabWorkspace(ctx, projects, req)
+		if errors.Is(err, ErrNotOpen) && req.NoFocus {
+			return c.placeUnshown(ctx, projects, w, req)
+		}
 		if err != nil {
 			return PlacedTab{}, err
 		}
@@ -90,10 +99,27 @@ func (c *Core) PlaceTab(ctx context.Context, projects []Project, req TabRequest)
 	return c.openPlaced(ctx, projects, w, req, panelTabDir(w, req, false))
 }
 
+// placeUnshown starts the workspace w, which is not open, with no window, and
+// opens the tab req asks for in it.
+func (c *Core) placeUnshown(ctx context.Context, projects []Project, w Workspace, req TabRequest) (PlacedTab, error) {
+	var placed PlacedTab
+	started, err := c.openUnshown(ctx, w, req)
+	if err == nil {
+		var open Workspace
+		if open, err = c.AgentWorkspace(ctx, w.Project, w.Target); err == nil {
+			placed, err = c.openPlaced(ctx, projects, open, req, req.Dir)
+		}
+	}
+	if started {
+		placed.Started = string(w.Project.Name) + ":" + string(w.Target)
+	}
+	return placed, err
+}
+
 // tabWorkspace is the open workspace a tab asked for with no Panel opens in.
 // Its project is never the focused window's or the last one: a tab is asked
 // for from a terminal or a script, which has a directory, so one in no
-// project fails.
+// project fails. One that is not open comes as AgentWorkspace gives it.
 func (c *Core) tabWorkspace(ctx context.Context, projects []Project, req TabRequest) (Workspace, error) {
 	p, err := c.ProjectFor(ctx, projects, Ask{Name: req.Project, Dir: cmp.Or(req.Dir, req.Cwd)})
 	if err != nil {
@@ -170,7 +196,7 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 		}
 	}
 	if dir != "" && !dirExists(dir) {
-		return PlacedTab{}, fmt.Errorf("--dir %s: not a directory", dir)
+		return PlacedTab{}, notADirectory(dir)
 	}
 	start := time.Now()
 	if req.Kind != revier.PanelAgent {
@@ -206,7 +232,7 @@ func (c *Core) openPlaced(ctx context.Context, projects []Project, w Workspace, 
 // conversation would carry on there in the wrong checkout.
 func resumeDir(projects []Project, p Project, req TabRequest) error {
 	if !dirExists(req.Dir) {
-		return fmt.Errorf("--dir %s: not a directory", req.Dir)
+		return notADirectory(req.Dir)
 	}
 	if at, ok := projectAt(projects, req.Dir); req.Panel != "" && (!ok || at.Name != p.Name) {
 		return fmt.Errorf("--dir %s: outside %s, the project of --panel", req.Dir, p.Name)

@@ -41,7 +41,8 @@ to do.
   While no hc runs, as after `hc server stop`, a window says so, and Enter
   closes it.
 - `revier agent new --no-focus` adds the tab to the window that shows the
-  workspace, and opens no window where none shows it.
+  workspace, and opens no window where none shows it. It also starts a
+  workspace that is not open, with no window.
 - An agent is `done` or `error` until you look at its kitty window. Only that
   window knows you looked. An agent with no window, as
   without a view or after you close the window, shows the state until its

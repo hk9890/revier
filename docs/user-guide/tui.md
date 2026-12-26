@@ -382,7 +382,9 @@ pause runs shows the pause; the next raise after it shows the dialog.
   raise of the popup, shows the dialog again.
 
 Anything you open before that, with a desktop key, `revier go` or
-`revier open`, ends the shutdown, and the dialog does not show.
+`revier open`, ends the shutdown, and the dialog does not show. A project that
+an agent [starts with no window](agents.md#start-an-agent-in-a-project-that-is-not-open)
+does not end it.
 `revier session restore` ends it as it starts, also when it opens nothing or you
 cancel it. A dry run does not end it, and neither does a
 restore that stops because hc cannot be used, or one without a name that finds

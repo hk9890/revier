@@ -1061,6 +1061,10 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, column nameColumn, w int, down string) (row string, ok, skips bool) {
 	op, reason := agentOp(th, r, i)
 	skips = i < len(r.Agents) && r.Agents[i].Skips()
+	if r.Action == core.RestoreRunning && skips {
+		// The agent that runs in its place holds another conversation.
+		return planRow(th, op, recordedHarness(a), down, string(a.Session)+" "+reason, th.PathMissing, column, w), false, true
+	}
 	if i < len(live) {
 		s := live[i].State
 		return planRow(th, op, recordedHarness(a),
@@ -1176,6 +1180,8 @@ func targetOp(th theme.Theme, r core.RestoreResult) (op, reason string) {
 func agentOp(th theme.Theme, r core.RestoreResult, i int) (op, reason string) {
 	tense := planTense(r)
 	switch {
+	case r.Action == core.RestoreRunning && i < len(r.Agents) && r.Agents[i].Skips():
+		return skipOp(th, tense("skip", "skipped")), agentSkip(r, i)
 	case r.Action == core.RestoreRunning:
 		return keepOp(th, tense("keep", "kept")), ""
 	case r.Action != core.RestoreLaunch, i >= len(r.Agents):
@@ -1215,6 +1221,8 @@ func agentSkip(r core.RestoreResult, i int) string {
 		return fmt.Sprintf("its project no longer declares the agent %q", r.Resumes[i].Agent)
 	case o == core.AgentNotAdded && r.AgentErr != nil:
 		return "its tab did not open: " + r.AgentErr.Error()
+	case o == core.AgentNotResumed:
+		return "not resumed: its workspace ran already"
 	default:
 		return o.String()
 	}

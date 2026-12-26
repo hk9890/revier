@@ -227,6 +227,12 @@ on the project revier acted on last.
 A session records names, not windows. A restore reads the project files as
 they are now, leaves open targets as they are, and steps over a project or
 target that is gone. The restore says how many agents it skipped, and why.
+A project that runs already keeps its agents, also when an agent
+[started it with no window](agents.md#start-an-agent-in-a-project-that-is-not-open)
+after your shutdown. The restore then names each saved conversation that it did
+not resume. To continue one, run
+`revier agent new -p shop --resume <conversation>`, with `--dir` when it worked
+in another directory than the project's.
 A window, such as an editor, is not saved and not reopened: the application
 keeps its own windows, and the target's key raises the window or launches the
 application.

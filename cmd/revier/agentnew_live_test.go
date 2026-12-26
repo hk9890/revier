@@ -8,13 +8,17 @@ package main
 import (
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/events"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -155,5 +159,98 @@ func TestAgentNewNeedsTheWorkspaceOpen(t *testing.T) {
 	err := run(io.Discard, []string{"agent", "new", "-p", "work"})
 	if err == nil || !strings.Contains(err.Error(), "not open") {
 		t.Errorf("err = %v, want the workspace named as not open", err)
+	}
+}
+
+// After a full shutdown, --no-focus starts the workspace on hc with no window,
+// prints the address of the agent it added beside the layout's, and says on
+// stderr that it started it. The shutdown stays on record, and the restore names
+// the conversation it does not resume. The next open shows every tab in one
+// window.
+func TestAgentNewNoFocusStartsAClosedProjectInNoWindow(t *testing.T) {
+	work(t)
+	agentStatus(t, "idle")
+	capture(t, "shutdown")
+	liveView = hosttest.NewView("kitty") // its windows went with their terminals
+
+	var address string
+	said, err := stderrOf(t, func() error {
+		address = strings.TrimSpace(capture(t, "agent", "new", "-p", "work", "--no-focus"))
+		return nil
+	})
+	if err != nil || said != "revier: work:home was not open: started with no window\n" {
+		t.Errorf("stderr = %q, %v; want the workspace said started", said, err)
+	}
+	workspace := instance(t, "work")
+	got := tabs(workspace)
+	if len(got) != 2 || len(got[1]) != 2 || address != "work:home:"+string(got[1][0].ID) {
+		t.Fatalf("address %q, tabs = %+v; want the layout, and the agent of the address beside a shell", address, got)
+	}
+	testenv.Eventually(t, "the layout's agent and the new one", func() bool { return len(agentPanes(t)) == 2 })
+	if focused, _ := liveView.Focused(t.Context()); len(liveView.Opened) != 0 || !focused.IsZero() {
+		t.Errorf("windows opened %v, focused %v; want none", liveView.Opened, focused)
+	}
+	if shutDownOnRecord(t) == nil {
+		t.Error("no shutdown on record, want it kept for the restore")
+	}
+
+	if out := capture(t, "session", "restore", "--dry-run"); !strings.Contains(out, "running, 1 conversation not resumed: abc-123") {
+		t.Errorf("restore --dry-run printed %q, want the conversation it leaves named", out)
+	}
+	capture(t, "open", "work")
+	if shown, _ := liveView.Showing(workspace.Ref); len(liveView.Opened) != 1 || len(shown) != len(workspace.Panels) {
+		t.Errorf("windows opened %v, panels shown %v; want one window with all %d", liveView.Opened, shown, len(workspace.Panels))
+	}
+	if shutDownOnRecord(t) != nil {
+		t.Error("the shutdown is on record after the open, want it ended")
+	}
+}
+
+// Processes that ask at once for an agent in one closed project make one
+// workspace and one agent each. The view is none, so none reaches a window.
+func TestConcurrentAgentsInAClosedProjectMakeOneWorkspace(t *testing.T) {
+	work(t)
+	reboot(t)
+	noView(t)
+	bin := filepath.Join(t.TempDir(), "revier")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+
+	var wg sync.WaitGroup
+	outs, errs := make([]string, 3), make([]error, 3)
+	for i := range outs {
+		wg.Go(func() {
+			out, err := exec.Command(bin, "agent", "new", "-p", "work", "--no-focus").Output()
+			outs[i], errs[i] = strings.TrimSpace(string(out)), err
+		})
+	}
+	wg.Wait()
+	slices.Sort(outs)
+	if slices.ContainsFunc(errs, func(err error) bool { return err != nil }) || len(slices.Compact(slices.Clone(outs))) != 3 {
+		t.Fatalf("addresses %q, errors %v; want three addresses", outs, errs)
+	}
+	if all := instances(t); len(all) != 1 || len(all[0].Panels) != 8 {
+		t.Errorf("instances = %+v, want one: the layout's agent and shell, and those of three tabs", all)
+	}
+}
+
+// A refused agent starts no workspace.
+func TestARefusedAgentNewLeavesAClosedProjectClosed(t *testing.T) {
+	work(t)
+	reboot(t)
+	gone := filepath.Join(t.TempDir(), "gone")
+	for want, args := range map[string][]string{
+		"no agent named":    {"nobody"},
+		"cannot be resumed": {"--resume", "never-filed"},
+		"not a directory":   {"--dir", gone},
+	} {
+		err := run(io.Discard, append([]string{"agent", "new", "-p", "work", "--no-focus"}, args...))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want %q", args, err, want)
+		}
+	}
+	if all := instances(t); len(all) != 0 {
+		t.Errorf("instances = %+v, want none", all)
 	}
 }

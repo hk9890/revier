@@ -51,8 +51,9 @@ type State struct {
 	// second launch. So a late window can still bind to the closed project.
 	Late []Launch `json:"late,omitempty"`
 
-	// ShutDown is the full shutdown on record, until anything opens again:
-	// the next surface offers to restore what it closed.
+	// ShutDown is the full shutdown on record, until the person opens anything
+	// again: the next surface offers to restore what it closed. A workspace an
+	// agent started keeps it (decisions/0234).
 	ShutDown *ShutDown `json:"shutdown,omitempty"`
 
 	// Unclean is an end with no shutdown that the start dialog offered and

@@ -35,10 +35,12 @@ recorded: its application keeps it.
 
 restore opens what the session recorded, leaves open what is open, and steps
 over a project or a target that is gone. An agent with a conversation is
-resumed on it. Without an argument it opens the newest session that holds
-every open project: one saved by hand, by a full shutdown, or as last seen. A
-project closed session holds only what was open before that one close, so a
-plain restore skips it: restore it by its id.
+resumed on it. Where its workspace is open already it is not resumed, and
+restore names the conversation unless an agent holds it. Without an argument
+it opens the newest session that holds every open project: one saved by hand,
+by a full shutdown, or as last seen. A project closed session holds only what
+was open before that one close, so a plain restore skips it: restore it by its
+id.
 
 last seen is what the TUI saw open last, saved when revier ended with no
 shutdown and something it saw is not open now. A plain restore saves it
