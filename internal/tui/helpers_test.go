@@ -682,6 +682,20 @@ func rewritten(t *testing.T, m tui.Model, root, text string) tui.Model {
 	return m
 }
 
+// docWritten writes text as tags.md while the surface is away, and is the
+// surface once the focus is back and the files are read again.
+func docWritten(t *testing.T, m tui.Model, root, text string) tui.Model {
+	t.Helper()
+	if err := os.WriteFile(config.TagDocFile(root), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return rewritten(t, m, root, fileText(t, config.File(root)))
+}
+
+// firstTag is a tag key that sorts before those of taggedDoc, at the head of
+// the frontmatter.
+const firstTag = "---\naaa:\n  description: New.\n"
+
 const sharedTargets = `[[target]]
 name = "home"
 home = true
@@ -710,6 +724,26 @@ name = "agent"
     [[target.runtime.panels]]
     kind = "shell"
     title = "shell"
+`
+
+// notesTarget is a shared target that config.toml gets above the others
+// while the surface is away.
+const notesTarget = `[[target]]
+name = "notes"
+  [target.window]
+  launch = ["notes"]
+  match = { class = "^notes$" }
+
+`
+
+// editorTarget is the editor of sharedTargets, as its text stands there.
+const editorTarget = `[[target]]
+name = "editor"
+key = "ctrl-shift-o"
+  [target.window]
+  launch = ["idea", "{{.Path}}"] # IntelliJ
+  match = { class = "^jetbrains-idea" }
+
 `
 
 func downs(m tui.Model, n int) tui.Model {

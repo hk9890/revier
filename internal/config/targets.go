@@ -32,7 +32,7 @@ import (
 
 // ErrTargetsChanged is an edit to shared targets that config.toml no longer
 // holds as the caller read them: the file was changed by hand since.
-var ErrTargetsChanged = errors.New("the shared targets in config.toml changed since revier read them; restart revier")
+var ErrTargetsChanged = errors.New("the shared targets in config.toml changed since revier read them")
 
 // TargetEdit is a shared target as the config screen changed it.
 type TargetEdit struct {

@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -344,26 +345,6 @@ func TestTheConfigScreenDeletesASharedTarget(t *testing.T) {
 	}
 }
 
-// notesTarget is a shared target that config.toml gets above the others
-// while the surface is away.
-const notesTarget = `[[target]]
-name = "notes"
-  [target.window]
-  launch = ["notes"]
-  match = { class = "^notes$" }
-
-`
-
-// editorTarget is the editor of sharedTargets, as its text stands there.
-const editorTarget = `[[target]]
-name = "editor"
-key = "ctrl-shift-o"
-  [target.window]
-  launch = ["idea", "{{.Path}}"] # IntelliJ
-  match = { class = "^jetbrains-idea" }
-
-`
-
 // The form saves to the target it was opened on, also when config.toml got a
 // target above it while the surface was away: the target now at the form's
 // old place is not written over.
@@ -531,5 +512,151 @@ func TestATargetWithNoLaunchNamesItsHostAlone(t *testing.T) {
 		if strings.HasSuffix(strings.TrimSpace(line), ":") {
 			t.Errorf("row %q ends in a colon", line)
 		}
+	}
+}
+
+// A save that finds config.toml changed since the form was opened reads the
+// files again and says how to go on: no restart, and no change of the focus.
+func TestASaveOverAChangedConfigReadsItAgain(t *testing.T) {
+	m, root := targetsSurface(t)
+	m, _ = press(onTargetRow(m, 1), "enter")
+	now := strings.Replace(sharedTargets, `"idea", `, `"zed", `, 1)
+	if err := os.WriteFile(config.File(root), []byte(now), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, cmd := press(m, "enter")
+	m, _ = deliver(m, cmd)
+	if f := footer(m); strings.Contains(f, "restart") || !strings.Contains(f, "config.toml changed; Esc and open the form again") {
+		t.Errorf("footer = %q, want it to say how to go on", f)
+	}
+	if got := fileText(t, config.File(root)); got != now {
+		t.Errorf("config.toml =\n%s\nwant it untouched", got)
+	}
+
+	m, _ = press(m, "esc")
+	m, _ = press(m, "enter")
+	if !strings.Contains(screen(m), "zed {{.Path}}") {
+		t.Fatalf("the form does not hold the new launch:\n%s", screen(m))
+	}
+	m = typeInto(clearField(downs(m, 1)), "ctrl-shift-e")
+	m, _ = press(m, "enter")
+	if got, want := fileText(t, config.File(root)), strings.Replace(now, "ctrl-shift-o", "ctrl-shift-e", 1); got != want {
+		t.Errorf("config.toml =\n%s\nwant\n%s\nfooter: %s", got, want, footer(m))
+	}
+}
+
+// A delete that finds config.toml changed since it asked deletes nothing, and
+// the next one is asked over the files read again.
+func TestADeleteOverAChangedConfigReadsItAgain(t *testing.T) {
+	m, root := targetsSurface(t)
+	m, _ = press(onTargetRow(m, 1), "alt+d")
+	if err := os.WriteFile(config.File(root), []byte(notesTarget+sharedTargets), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, cmd := press(m, "y")
+	m, _ = deliver(m, cmd)
+	if f := footer(m); !strings.Contains(f, "config.toml changed; nothing is deleted") {
+		t.Errorf("footer = %q, want it to say that nothing is deleted", f)
+	}
+	if row := selectedRow(t, m); !strings.Contains(row, "editor") {
+		t.Errorf("cursor on %q, want it on editor still", row)
+	}
+	m, _ = press(m, "alt+d")
+	press(m, "y")
+	if got := fileText(t, config.File(root)); strings.Contains(got, "editor") || !strings.Contains(got, "notes") {
+		t.Errorf("config.toml =\n%s\nwant editor gone and notes kept\nfooter: %s", got, footer(m))
+	}
+}
+
+// A target typed while config.toml changed is kept: nothing of it is in the
+// file, so the next Enter adds it over the files read again.
+func TestANewTargetIsKeptOverAChangedConfig(t *testing.T) {
+	m, root := targetsSurface(t)
+	m, _ = press(onTargetRow(m, 3), "enter")
+	m = downs(typeInto(m, "notes"), 13)
+	m = downs(typeInto(m, "notes"), 2)
+	m = typeInto(m, "^notes$") // the class it matches
+	now := strings.Replace(sharedTargets, `"idea", `, `"zed", `, 1)
+	if err := os.WriteFile(config.File(root), []byte(now), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, cmd := press(m, "enter")
+	m, _ = deliver(m, cmd)
+	if f := footer(resize(m, 60, 20)); !strings.Contains(f, "Enter tries again") {
+		t.Errorf("footer = %q, want it to say that Enter tries again", f)
+	}
+	m, _ = press(m, "enter")
+	if got := fileText(t, config.File(root)); !strings.HasPrefix(got, now) || !strings.Contains(got, `name = "notes"`) {
+		t.Errorf("config.toml =\n%s\nwant notes added to what it holds now\nfooter: %s", got, footer(m))
+	}
+}
+
+// An edit of a target that config.toml still holds as the form read it is kept
+// too, when another target changed.
+func TestAnEditIsKeptWhenAnotherTargetChanged(t *testing.T) {
+	m, root := targetsSurface(t)
+	m, _ = press(onTargetRow(m, 1), "enter")
+	m = typeInto(clearField(downs(m, 1)), "ctrl-shift-e")
+	if err := os.WriteFile(config.File(root), []byte(notesTarget+sharedTargets), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, cmd := press(m, "enter")
+	m, _ = deliver(m, cmd)
+	if f := footer(m); !strings.Contains(f, "Enter tries again") {
+		t.Errorf("footer = %q, want it to say that Enter tries again", f)
+	}
+	m, _ = press(m, "enter")
+	if got, want := fileText(t, config.File(root)), notesTarget+strings.Replace(sharedTargets, "ctrl-shift-o", "ctrl-shift-e", 1); got != want {
+		t.Errorf("config.toml =\n%s\nwant\n%s\nfooter: %s", got, want, footer(m))
+	}
+}
+
+// The cursor on the second of two targets with one name, which revier refuses,
+// stays on the second when the file changes: alt+d there must not delete the
+// good one.
+func TestTheConfigCursorStaysOnADuplicateTarget(t *testing.T) {
+	second := strings.Replace(editorTarget, `"idea"`, `"code"`, 1)
+	m, root := targetsSurfaceOver(t, sharedTargets+"\n"+second)
+	m = onTargetRow(m, 3)
+	if row := selectedRow(t, m); !strings.Contains(row, "invalid") {
+		t.Fatalf("row = %q, want the refused duplicate", row)
+	}
+	m = rewritten(t, m, root, notesTarget+sharedTargets+"\n"+strings.Replace(second, `"code"`, `"zed"`, 1))
+	if row := selectedRow(t, m); !strings.Contains(row, "invalid") {
+		t.Errorf("cursor on %q after a reload, want it on the duplicate:\n%s", row, screen(m))
+	}
+}
+
+// Two targets of one name that change places in the file keep the cursor on the
+// one it was on.
+func TestTheConfigCursorFollowsADuplicateTargetThatMoves(t *testing.T) {
+	second := strings.Replace(editorTarget, `"idea"`, `"code"`, 1)
+	m, root := targetsSurfaceOver(t, editorTarget+second)
+	m = onTargetRow(m, 0)
+	m = rewritten(t, m, root, second+editorTarget)
+	press(m, "alt+d")
+	press(m, "y")
+	if got := fileText(t, config.File(root)); !strings.Contains(got, `"code"`) || strings.Contains(got, `"idea"`) {
+		t.Errorf("config.toml =\n%s\nwant the target the cursor was on gone\nfooter: %s", got, footer(m))
+	}
+}
+
+// Of two targets that read the same, the cursor stays on the second when that
+// one is changed: the first is the good one.
+func TestTheConfigCursorStaysOnATwinThatChanges(t *testing.T) {
+	m, root := targetsSurfaceOver(t, editorTarget+editorTarget)
+	m = onTargetRow(m, 1)
+	m = rewritten(t, m, root, editorTarget+strings.Replace(editorTarget, `"idea"`, `"code"`, 1))
+	if row := selectedRow(t, m); !strings.Contains(row, "invalid") {
+		t.Errorf("cursor on %q, want it on the second, refused target:\n%s", row, screen(m))
+	}
+}
+
+// A file that lost every target leaves the cursor on a row the screen has.
+func TestTheConfigCursorHasARowOnceTheTargetsAreGone(t *testing.T) {
+	m, root := targetsSurface(t)
+	m = rewritten(t, onTargetRow(m, 2), root, "")
+	if row := selectedRow(t, m); !strings.Contains(row, "Filter") {
+		t.Errorf("cursor on %q, want the last row left", row)
 	}
 }
