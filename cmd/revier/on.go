@@ -124,7 +124,7 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 		}
 	}()
 	err = awayRun{host: args[0], page: page, out: out, visit: true, desktop: func(d *relay.Desktop) {
-		d.Visit = ownName()
+		d.Visit = true
 		if args[1] == visitPopup {
 			d.Popup, d.Presses = &core.Core{Window: d.Window}, pressed
 		}
@@ -133,20 +133,6 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 		return farEnd(tui.LeftConnecting)
 	}
 	return endOfVisit(err)
-}
-
-// ownName is what the list of machines calls this one, for a text on the
-// surface of another machine.
-func ownName() string {
-	root, err := config.Root()
-	if err != nil {
-		return "the desktop"
-	}
-	cfg, err := config.Read(root)
-	if err != nil {
-		return "the desktop"
-	}
-	return cmp.Or(cfg.OwnName(), "the desktop")
 }
 
 // visitPopup is visitCmd's word for a surface that is the popup.
@@ -276,6 +262,9 @@ func (r awayRun) on(ctx context.Context) error {
 	}
 	if _, ended := ssh.Ended(err); !ended {
 		why, _ := remote.Reason(said.String(), err)
+		if errors.Is(err, exec.ErrNotFound) {
+			return failedHere{why}
+		}
 		return why
 	}
 	select {
@@ -468,7 +457,7 @@ func kittyDesktop(ctx context.Context, host string) (*relay.Desktop, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &relay.Desktop{Machine: host, View: view}
+	d := &relay.Desktop{Machine: host, Name: cmp.Or(cfg.OwnName(), "the desktop"), View: view}
 	if win != nil {
 		d.Window = win
 	}

@@ -44,9 +44,10 @@ type keyMap struct {
 // returning is the keys of a surface whose end goes back to the one of machine.
 // What says quit elsewhere names the place: on a screen, Esc goes back too, but
 // to the list. The footer cuts a long name, to keep other keys on a narrow one.
+// config.toml can name a login in front of the machine, which says nothing here.
 func (k keyMap) returning(machine string) keyMap {
-	k.returns = machine
-	k.Quit.SetHelp(k.Quit.Help().Key, "back to "+ellipsis(machine, minLeadName))
+	k.returns = machine[strings.LastIndex(machine, "@")+1:]
+	k.Quit.SetHelp(k.Quit.Help().Key, "back to "+ellipsis(k.returns, minLeadName))
 	return k
 }
 

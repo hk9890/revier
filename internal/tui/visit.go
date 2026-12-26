@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -241,6 +242,9 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	}
 	if status == FailedHere {
 		// The list is as the person left it: no machine was asked.
+		if !strings.Contains(why.Error(), msg.host) {
+			why = fmt.Errorf("cannot show %s: %w", msg.host, why)
+		}
 		m.err, m.redial = failSaid(why), msg.host
 		return m, tea.Batch(files, m.offScreen())
 	}
@@ -288,7 +292,7 @@ func (m Model) offScreen() tea.Cmd {
 	}
 }
 
-// keepsRedial reports whether the lost machine is still what the list in view
+// keepsRedial reports whether the machine to try again is still what the list in view
 // is about: once the person is on another screen, or took the machine off the
 // list, nothing goes back to it.
 func (m Model) keepsRedial() bool {

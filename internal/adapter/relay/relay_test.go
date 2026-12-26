@@ -229,7 +229,7 @@ func TestARaiseTakesTheOneWindowOfTheTitle(t *testing.T) {
 func TestAMachineInThePopup(t *testing.T) {
 	here, there := net.Pipe()
 	popup, presses, failed := &fakePopup{}, make(chan string, 1), make(chan string, 1)
-	d := &relay.Desktop{Machine: "box", View: hosttest.NewView("kitty"), Popup: popup, Presses: presses, Visit: "laptop", Failed: func(why string) { failed <- why }}
+	d := &relay.Desktop{Machine: "box", View: hosttest.NewView("kitty"), Popup: popup, Presses: presses, Name: "laptop", Visit: true, Failed: func(why string) { failed <- why }}
 	go func() { _ = d.Serve(t.Context(), here, func() {}) }()
 	v, err := relay.Greet(t.Context(), there, "hc", "v1")
 	if err != nil {

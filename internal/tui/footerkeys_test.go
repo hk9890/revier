@@ -496,3 +496,27 @@ func TestTheNarrowFooterOfAVisitsScreensKeepsEsc(t *testing.T) {
 		}
 	}
 }
+
+// The name in the footer of a visit is the machine's, without the login that
+// config.toml can give in front of it, and a footer of one key cuts it too.
+func TestTheFooterOfAVisitNamesTheMachineInItsRoom(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	m := refreshed(t, c, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn("jane.miller@laptop")
+	if f := footer(resize(m, 140, 20)); !strings.HasSuffix(f, "ctrl+c back to laptop") {
+		t.Errorf("footer = %q, want the machine with no login", f)
+	}
+}
+
+// The machine's name gives way for the note of a clone that runs, too.
+func TestTheNoteOfACloneStandsInTheFooterOfAVisit(t *testing.T) {
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"}, map[string]string{"cloneable": "/srv/git/a.git"})
+	m := refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn("workstation")
+	m, _ = press(resize(m, 80, 24), "enter")
+	for w := 50; w <= 140; w++ {
+		if f := footer(resize(m, w, 24)); !strings.Contains(f, "cloning ") || !strings.Contains(f, "del cancel clone") || !strings.Contains(f, "ctrl+c back") || lipgloss.Width(f) > w {
+			t.Errorf("at %d columns the footer = %q, want the clone, its cancel and the way back", w, f)
+		}
+	}
+}

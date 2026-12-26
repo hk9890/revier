@@ -29,9 +29,10 @@ type Desktop struct {
 	// Presses each press of a desktop key over it.
 	Popup   revier.PopupHost
 	Presses <-chan string
-	// Visit is what this side is called, for a command that stands in the place
-	// of a surface here, which comes back once it ends; "" for any other.
-	Visit string
+	// Name is what this side is called, and Visit a command that stands in the
+	// place of a surface here, which comes back once it ends.
+	Name  string
+	Visit bool
 	// Run runs a target of this desktop's own configuration for a project of the
 	// machine, and reports whether what it shows was in front already. It checks
 	// the facts. Nil runs none.
@@ -63,7 +64,11 @@ func (d *Desktop) Serve(ctx context.Context, conn net.Conn, greeted func()) erro
 		return err
 	}
 	greeted()
-	if err := writeLine(conn, welcome{Version: Version, Machine: d.Machine, Popup: d.Popup != nil, Visit: d.Visit}); err != nil {
+	visit := ""
+	if d.Visit {
+		visit = d.Name
+	}
+	if err := writeLine(conn, welcome{Version: Version, Machine: d.Machine, Popup: d.Popup != nil, Visit: visit}); err != nil {
 		return err
 	}
 	_ = conn.SetDeadline(time.Time{})

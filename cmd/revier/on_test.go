@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/hk9890/revier/internal/adapter/relay"
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
 )
 
@@ -26,8 +27,23 @@ func TestAVisitThisDesktopCannotBeginBlamesNoMachine(t *testing.T) {
 	}
 }
 
-// The desktop tells the machine what the surface that comes back once its command
-// ends is of: this machine, after a visit, and not after `revier --on` from a shell.
+// A desktop with no ssh asked no machine either.
+func TestAVisitWithNoSshBlamesNoMachine(t *testing.T) {
+	real := desktopFor
+	t.Cleanup(func() { desktopFor = real })
+	desktopFor = func(_ context.Context, host string) (*relay.Desktop, error) {
+		return &relay.Desktop{Machine: host, View: hosttest.NewView("kitty")}, nil
+	}
+	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
+	testenv.NoTools(t)
+	err := cmdVisit(io.Discard, []string{"box", "terminal"}, strings.NewReader(""))
+	if status, say := outcome(err); status != tui.FailedHere || !say || !strings.Contains(err.Error(), "no ssh on this machine") {
+		t.Errorf("status %d, say %v, %v; want %d and the reason", status, say, err, tui.FailedHere)
+	}
+}
+
+// The desktop tells the machine whether a surface here comes back once its command
+// ends: after a visit, and not after `revier --on` from a shell.
 func TestTheDesktopSaysWhetherASurfaceComesBack(t *testing.T) {
 	real := desktopFor
 	t.Cleanup(func() { desktopFor = real })
@@ -38,26 +54,22 @@ func TestTheDesktopSaysWhetherASurfaceComesBack(t *testing.T) {
 	}
 	// With no directory for its socket, a run ends before it reaches ssh.
 	t.Setenv("XDG_RUNTIME_DIR", "")
-	here, err := os.Hostname()
-	if err != nil {
-		t.Skip("no hostname:", err)
-	}
 	for _, tc := range []struct {
 		name    string
 		run     func() error
-		returns string
+		returns bool
 	}{
 		{"a visit in a terminal", func() error {
 			return cmdVisit(io.Discard, []string{"box", "terminal"}, strings.NewReader(""))
-		}, here},
+		}, true},
 		{"a visit in the popup", func() error {
 			return cmdVisit(io.Discard, []string{"box", visitPopup}, strings.NewReader(""))
-		}, here},
-		{"a shell", func() error { return cmdOn(io.Discard, []string{"box"}) }, ""},
+		}, true},
+		{"a shell", func() error { return cmdOn(io.Discard, []string{"box"}) }, false},
 	} {
 		desktop = nil
 		if err := tc.run(); err == nil || desktop == nil || desktop.Visit != tc.returns {
-			t.Errorf("%s: %v, desktop %+v; want no connection, and Visit %q", tc.name, err, desktop, tc.returns)
+			t.Errorf("%s: %v, desktop %+v; want no connection, and Visit %v", tc.name, err, desktop, tc.returns)
 		}
 	}
 }

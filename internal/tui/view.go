@@ -767,6 +767,9 @@ func (m Model) listKeys(keys []key.Binding) string {
 	whole := m.help
 	whole.SetWidth(0)
 	sep := " " + barSeparator + " "
+	beside := m
+	beside.help.SetWidth(m.help.Width() - minCloneNote - lipgloss.Width(sep))
+	keys = beside.shortReturn(keys)
 	quit := whole.ShortHelpView(keys[len(keys)-1:])
 	// The name gives way to the keys that stay: quit, and on the clone's row
 	// the key that cancels it. Where that key does not fit beside the note, it
@@ -843,18 +846,18 @@ func (m Model) keyLine(keys []key.Binding) string {
 // out where no part of it has room. On a screen, esc needs the room beside the
 // first key alone, and on a list beside every key before it.
 func (m Model) shortReturn(keys []key.Binding) []key.Binding {
-	esc := slices.IndexFunc(keys, func(b key.Binding) bool { return b.Help().Key == m.keys.Back.Help().Key })
-	if m.keys.returns == "" || esc < 0 {
+	last := len(keys) - 1
+	if m.keys.returns == "" || !strings.HasPrefix(keys[last].Help().Desc, "back to ") {
 		return keys
 	}
+	esc := slices.IndexFunc(keys, func(b key.Binding) bool { return b.Help().Key == m.keys.Back.Help().Key })
 	whole := m.help
 	whole.SetWidth(0)
 	beside := keys[:esc+1]
 	if m.screen != nil && esc > 0 {
 		beside = []key.Binding{keys[0], keys[esc]}
 	}
-	last := len(keys) - 1
-	quit := m.keys.Quit.Help().Key
+	quit := keys[last].Help().Key
 	for n := minLeadName; n >= minReturnName; n-- {
 		short := append(slices.Clone(keys[:last]), helpKey(quit, "back to "+ellipsis(m.keys.returns, n)))
 		least := whole.ShortHelpView(append(slices.Clone(beside), short[last]))

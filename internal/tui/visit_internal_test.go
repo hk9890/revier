@@ -465,6 +465,18 @@ func TestAFailureOfThisDesktopLeavesTheMachinesRow(t *testing.T) {
 	}
 }
 
+// A failure of this desktop that does not name the machine says which visit it
+// ended, and in the log too.
+func TestAFailureOfThisDesktopNamesTheVisit(t *testing.T) {
+	v := newVisitor(t)
+	v.press(keyAltR)
+	v.press(keyEnter)
+	v.send(backMsg{host: "buildbox", err: exitStatus(FailedHere), said: "revier: no runtime directory\n"})
+	if v.m.err == nil || v.m.err.Error() != "cannot show buildbox: no runtime directory" {
+		t.Errorf("err = %v, want the visit named", v.m.err)
+	}
+}
+
 // The footer that says how to stop a run, or what waits for a save, says that the
 // surface of a visit goes back too.
 func TestAFooterThatWaitsSaysWhereAVisitEnds(t *testing.T) {

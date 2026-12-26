@@ -409,6 +409,13 @@ func TestAFullShutdownOnAVisitGoesBack(t *testing.T) {
 		if f := ansi.Strip(m.footer()); !strings.Contains(f, "any key back to laptop") {
 			t.Errorf("footer = %q, want the machine named", f)
 		}
+		m = m.WithReturn("laptop-of-the-platform-team-001")
+		for w := 24; w < 40; w++ {
+			m.help.SetWidth(w)
+			if f := ansi.Strip(m.footer()); lipgloss.Width(f) > w+1 || !strings.Contains(f, "any key back") {
+				t.Errorf("in %d columns the footer = %q, want the name cut to fit", w, f)
+			}
+		}
 	}
 }
 
