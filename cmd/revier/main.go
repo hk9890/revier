@@ -345,9 +345,10 @@ var invoked string
 func outcome(err error) (status int, say bool) {
 	var ended signalEnd
 	var far farEnd
+	var visit visitEnd
 	switch {
-	case errors.Is(err, errFailedThere):
-		return tui.FailedThere, true
+	case errors.As(err, &visit):
+		return visit.status, true
 	// The command on the other machine has said why itself.
 	case errors.As(err, &far):
 		return int(far), false

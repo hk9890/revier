@@ -116,11 +116,11 @@ func cmdVisit(out io.Writer, args []string) error {
 			}
 		}
 	}()
-	return awayRun{host: args[0], out: out, visit: true, desktop: func(d *relay.Desktop) {
+	return endOfVisit(awayRun{host: args[0], out: out, visit: true, desktop: func(d *relay.Desktop) {
 		if args[1] == visitPopup {
 			d.Popup, d.Presses = &core.Core{Window: d.Window}, presses
 		}
-	}, greeted: func() { close(greeted) }}.on(ctx)
+	}, greeted: func() { close(greeted) }}.on(ctx))
 }
 
 // visitPopup is visitCmd's word for a surface that is the popup.
@@ -234,7 +234,7 @@ func (r awayRun) on(ctx context.Context) error {
 		if code, ended := ssh.Ended(err); ended {
 			// What the machine wrote to the terminal went with its surface.
 			if why := failed.Load(); r.visit && why != nil {
-				return fmt.Errorf("%w: %s: %s", errFailedThere, host, *why)
+				return failedThere{fmt.Errorf("%s: %s", host, *why)}
 			}
 			return farStatus(code)
 		}
@@ -245,19 +245,19 @@ func (r awayRun) on(ctx context.Context) error {
 		return why
 	default:
 	}
+	if _, ended := ssh.Ended(err); !ended {
+		why, _ := remote.Reason(said.String(), err)
+		return why
+	}
 	select {
 	case refused := <-greeting:
 		if refused != nil {
-			return refused
+			return failedThere{refused}
 		}
 	default:
 	}
 	if err == nil {
-		return fmt.Errorf("%s: its revier ended before it greeted this desktop", host)
-	}
-	if _, ended := ssh.Ended(err); !ended {
-		why, _ := remote.Reason(said.String(), err)
-		return why
+		return failedThere{fmt.Errorf("%s: its revier ended before it greeted this desktop", host)}
 	}
 	return whyNot(remote, host, said.String(), err)
 }
@@ -295,19 +295,43 @@ func (h *heldBack) String() string { return h.kept.String() }
 // it is asked alone.
 func whyNot(remote *ssh.Remote, host, said string, err error) error {
 	if why := remote.Refusal(said, err); why != nil {
-		return why
+		return failedThere{why}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
 	defer cancel()
 	if why := remote.Check(ctx, "revier", thereCmd, strconv.Itoa(relay.Version), checkSocket, noFront); why != nil {
+		if ssh.RefusedThere(why) {
+			return failedThere{why}
+		}
 		return why
 	}
-	return fmt.Errorf("%s: its revier ended before it greeted this desktop: %w", host, err)
+	return failedThere{fmt.Errorf("%s: its revier ended before it greeted this desktop: %w", host, err)}
 }
 
-// errFailedThere is a surface on the other machine that came up and failed. Its
-// status tells the surface that waits here so.
-var errFailedThere = errors.New("its revier failed")
+// failedThere is why the revier of a machine that ssh reached could not be
+// shown: it refused, it is missing, or its surface came up and failed.
+type failedThere struct{ error }
+
+func (f failedThere) Unwrap() error { return f.error }
+
+// visitEnd is the end of a visit with a status of its own, which tells the
+// surface that waits here what became of it.
+type visitEnd struct {
+	error
+	status int
+}
+
+// endOfVisit is err with the status that tells a machine that answers from one
+// that ssh does not reach.
+func endOfVisit(err error) error {
+	switch {
+	case errors.Is(err, revier.ErrNoRevier):
+		return visitEnd{err, tui.NoRevierThere}
+	case errors.As(err, new(failedThere)):
+		return visitEnd{err, tui.FailedThere}
+	}
+	return err
+}
 
 // farEnd is the status the command on the other machine ended with, once it
 // has said why itself.

@@ -17,6 +17,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/popupswitch"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // Another machine in this surface's place: its own revier draws on this
@@ -28,9 +29,13 @@ import (
 // person asks for the list of machines there: this one opens it.
 const LeftForMachines = 91
 
-// FailedThere is the status of a visit whose revier came up there and failed:
-// the machine answers.
+// FailedThere is the status of a visit that the machine's own revier refused, or
+// whose surface came up there and failed: the machine answers.
 const FailedThere = 92
+
+// NoRevierThere is the status of a visit to a machine that answers and has no
+// revier.
+const NoRevierThere = 93
 
 // Reach is the command that shows the machine called host on this terminal,
 // and where each press of a desktop key over it is written, one line each.
@@ -211,6 +216,9 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	if why == nil {
 		why = msg.err
 	}
+	if status == NoRevierThere {
+		why = noRevier{why}
+	}
 	// Logs "machine: lost" at Warn with machine and err: the surface of
 	// another machine ended by itself, or never came up.
 	slog.Warn("machine: lost", "machine", msg.host, "err", why)
@@ -218,6 +226,12 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	m.redial = msg.host
 	return m, tea.Batch(files, list, m.offScreen())
 }
+
+// noRevier is why a machine that answers and has no revier could not be shown, in
+// the words of the visit's process.
+type noRevier struct{ error }
+
+func (noRevier) Unwrap() error { return revier.ErrNoRevier }
 
 // offScreen asks whether the popup is hidden: the machine's surface hid it, and
 // this one did not see that. It answers as this surface's own hide does.
