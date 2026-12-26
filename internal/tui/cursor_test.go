@@ -285,8 +285,13 @@ func TestAGrowingTerminalKeepsTheRowsItHad(t *testing.T) {
 	}
 	logs, _ := press(m, "alt+l")
 	logs, _ = press(resize(logs, 140, 60), "esc")
-	if got := selectedRow(t, logs); !strings.Contains(got, strings.Fields(selectedRow(t, m))[3]) {
-		t.Errorf("cursor on %q after a resize under the logs, want it kept", got)
+	if got := listedOrderOf(logs); !ended(got) || len(got) != len(was)+10 {
+		t.Errorf("rows = %q after a growth under the logs, want ten rows more over %q", got, was)
+	}
+	wider, _ := press(m, "alt+l")
+	wider, _ = press(resize(resize(wider, 141, 20), 141, 40), "esc")
+	if got := listedOrderOf(wider); !slices.Equal(got, was) {
+		t.Errorf("rows = %q after the logs were narrower for a time, want %q", got, was)
 	}
 
 	m, _ = press(m, "end")
@@ -320,4 +325,23 @@ func TestAnExactNameIsTheOneOfItsCase(t *testing.T) {
 	if got := selectedRow(t, m); !strings.Contains(got, "shop") {
 		t.Errorf("selected %q for shop, want the project of that case", got)
 	}
+}
+
+// A query shows its best matches, though the list was scrolled far down as it was
+// typed and the cursor goes to a row below them.
+func TestAQueryShowsTheTopOfItsMatches(t *testing.T) {
+	names := []string{"s00-h-o-p", "s01-h-o-p"}
+	for i := range 40 {
+		names = append(names, fmt.Sprintf("shop-%02d", i))
+	}
+	rt, c, projects := named(t, names...)
+	rt.Add("session:s00-h-o-p", "kitty")
+	rt.Add("session:s01-h-o-p", "kitty")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "end")
+	m = typeInto(m, "shop")
+	if got := rows(m)[0]; !strings.Contains(got, "s00-h-o-p") {
+		t.Errorf("first row = %q, want the open match in view", got)
+	}
+	wantSelected(t, m, "shop-00", "it holds the query whole")
 }

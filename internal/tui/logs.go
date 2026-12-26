@@ -170,6 +170,7 @@ type logsScreen struct {
 	reading bool        // the line under the cursor is shown in full
 	from    screen      // the screen it was opened from, which Esc goes back to
 	offset  int         // how far that screen was scrolled, which Esc gives back
+	grown   int         // the lines the terminal gained since, below zero for lines lost
 }
 
 func newLogsScreen(th theme.Theme) logsScreen {
@@ -180,8 +181,8 @@ func newLogsScreen(th theme.Theme) logsScreen {
 // logsClosed goes back to the screen the logs were opened from, scrolled as
 // it was left.
 type logsClosed struct {
-	to     screen
-	offset int
+	to            screen
+	offset, grown int
 }
 
 func (c logsClosed) apply(m *Model) tea.Cmd {
@@ -190,6 +191,10 @@ func (c logsClosed) apply(m *Model) tea.Cmd {
 	m.screen = c.to
 	m.layout()
 	m.syncBody()
+	// A list shows the lines gained above the rows it had, as in any resize.
+	if c.to == nil {
+		c.offset = resizedView{offset: c.offset}.offsetAt(c.grown / m.itemHeight() * m.itemHeight())
+	}
 	m.body.SetYOffset(c.offset)
 	return nil
 }
@@ -202,7 +207,7 @@ func (c logsClosed) apply(m *Model) tea.Cmd {
 func (m Model) openLogs() (tea.Model, tea.Cmd) {
 	at, _ := m.footerErr()
 	m.hush()
-	m.logs.from, m.logs.offset = m.screen, m.body.YOffset()
+	m.logs.from, m.logs.offset, m.logs.grown = m.screen, m.body.YOffset(), 0
 	m.logs.open(m.surface(), m.now(), at)
 	m.err = nil
 	if m.logs.readInPart() {
@@ -259,7 +264,7 @@ func (sc *logsScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		}
 	}
 	var res outcome
-	closed := logsClosed{to: sc.from, offset: sc.offset}
+	closed := logsClosed{to: sc.from, offset: sc.offset, grown: sc.grown}
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit

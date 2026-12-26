@@ -129,12 +129,9 @@ type resizedView struct {
 }
 
 // beginResize notes the view a resize starts from. A screen over the lists has
-// a scroll of its own, and the logs give back the one they came over: with other
-// room for the rows, following the cursor from the top finds it.
+// a scroll of its own.
 func (m *Model) beginResize() {
 	switch {
-	case m.screen == m.logs && m.logs.from == nil:
-		m.logs.offset = 0
 	case m.screen != nil:
 	case m.resized.agents != m.agents.shown || m.resized.left != m.body.YOffset() || m.resized.cursor != m.bodyList().Index():
 		m.resized = resizedView{offset: m.body.YOffset(), height: m.body.Height()}

@@ -108,6 +108,7 @@ type Model struct {
 	// refresh fails in the same way.
 	err         error
 	errAt       time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
+	errUnlogged bool      // err is an outcome the log has at INFO at most, which the logs screen does not show
 	surveyErr   error
 	surveyErrAt time.Time             // when the newest of the failures in surveyErr began: the logs screen opens on its line
 	outages     map[string]hostOutage // the hosts that do not answer, each until it does
@@ -798,13 +799,13 @@ func (m *Model) takeSurveyFailure(r core.Report) {
 
 // hush hides the failed survey the footer shows, until a host of it answers and
 // fails again, or fails in another way. One it does not show, as under a
-// question or a screen, nobody has read.
+// question, a screen or the frame a selection holds still, nobody has read.
 func (m *Model) hush() {
-	if _, shown := m.footerErr(); shown == nil || m.err != nil {
+	if _, shown := m.footerErr(); shown == nil || m.err != nil || m.sel.active {
 		return
 	}
 	m.hushOutages(true)
-	m.surveyErr = nil
+	m.surveyErr, m.surveyErrAt = nil, time.Time{}
 }
 
 // hushOutages marks each outage hidden or not, for the surveys to come. The map
@@ -953,6 +954,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			logFailure(mm.err)
 		}
 		mm.errAt = mm.now()
+		mm.errUnlogged = isOutcome(msg)
 	}
 	// The pointer moving within one row, or over nothing, changes nothing on
 	// the screen, and a terminal reports every cell it crosses.
@@ -1049,11 +1051,25 @@ func loggedAlready(msg tea.Msg) bool {
 	return false
 }
 
+// isOutcome reports a message whose plain error is what a walk or a save came to,
+// such as a target a restore skipped or a cancel: a normal end, at INFO in the
+// log. One that failed is a *failed, and is in the log as an error.
+func isOutcome(msg tea.Msg) bool {
+	switch msg.(type) {
+	case restoredMsg, savedMsg, shutdownMsg:
+		return true
+	}
+	return false
+}
+
 func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.beginResize()
+		_, was := m.inner()
 		m.width, m.height = msg.Width, msg.Height
+		_, now := m.inner()
+		m.logs.grown += now - was
 		// Another width splits the buttons into other pages.
 		m.barTurn = 0
 		m.layout()

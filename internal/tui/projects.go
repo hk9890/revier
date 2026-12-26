@@ -689,8 +689,12 @@ func (m *Model) setFilter(f string) {
 
 // selectMatch puts the cursor on the row whose name is the query, else is it but
 // for the case, else on the first whose name holds it whole, else on the first row: the matches keep the
-// list's groups, so an open project can stand above the project typed for.
+// list's groups, so an open project can stand above the project typed for. The
+// list shows its top, with the best matches, as far as the cursor lets it.
 func (m *Model) selectMatch() {
+	if m.screen == nil && !m.agents.shown {
+		m.body.SetYOffset(0)
+	}
 	whole, folded := -1, -1
 	for i, item := range m.plist.VisibleItems() {
 		it, ok := item.(projectItem)

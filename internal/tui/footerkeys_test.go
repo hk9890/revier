@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/checkout"
@@ -13,6 +14,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -373,5 +375,34 @@ func TestAFailedSurveyIsHiddenOnlyOnceItWasShown(t *testing.T) {
 	wm.SetInstancesErr(nil)
 	if got := footer(survey(m)); strings.Contains(got, "installed") {
 		t.Errorf("footer = %q once the window host answers, want the runtime left hidden", got)
+	}
+}
+
+// A failed survey under a drag is not hidden by the key that ends the drag: the
+// frame stood still. One that a key hid leaves the logs key nothing to open on.
+func TestAKeyThatEndsADragHidesNoFailure(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 30)
+	next, _ := m.Update(tea.MouseClickMsg{X: 5, Y: 6, Button: tea.MouseLeft})
+	next, _ = next.Update(tea.MouseMotionMsg{X: 20, Y: 8, Button: tea.MouseLeft})
+	m = silence(next.(tui.Model), rt)
+	m, _ = press(m, "esc")
+	if got := footer(silence(m, rt)); !strings.Contains(got, "rt does not answer") {
+		t.Errorf("footer = %q after the drag, want the failure nobody has read", got)
+	}
+	m, _ = press(silence(m, rt), "down")
+	if at := m.FooterErrAt(); !at.IsZero() {
+		t.Errorf("time = %v with no error in the footer, want none", at)
+	}
+}
+
+// What a restore came to is no error in the log, so the footer names no key for
+// one it cuts.
+func TestACutOutcomeNamesNoLogsKey(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 80, 30)
+	next, _ := m.Update(tui.RestoreCancelled(strings.Repeat("a long session name ", 4), 3))
+	if got := footer(next.(tui.Model)); !strings.HasSuffix(got, "…") || !strings.Contains(got, "the restore of a long") {
+		t.Errorf("footer = %q, want the outcome cut with no key", got)
 	}
 }

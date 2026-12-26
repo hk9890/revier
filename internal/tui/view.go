@@ -601,9 +601,11 @@ func (m Model) footer() string {
 		// hover.
 		room := m.help.Width() - 1
 		// A refusal too long for the line loses its end, where the reason can
-		// stand: the logs screen shows it whole. The line keeps the text where
-		// it has no room for both.
-		if m.screen != m.logs && lipgloss.Width(text) > room && room >= lipgloss.Width(" ("+logsKey+" for details)")+minTitleName {
+		// stand: the logs screen shows it whole, where the log has it. The line
+		// keeps the text alone where it has no room for both.
+		logged := m.screen != m.logs && (m.err == nil || !m.errUnlogged)
+		hinted := lipgloss.Width(" ("+logsKey+" for details)") + minTitleName
+		if logged && lipgloss.Width(text) > room && room >= hinted {
 			key = logsKey
 		}
 		if key != "" {
@@ -715,7 +717,7 @@ func (m Model) enterDoes(v revier.ProjectView) string {
 		return "go"
 	}
 	clones := m.enterClones(v)
-	if clones == "" && !v.PathExists && !v.Held() && v.Invalid == "" {
+	if clones == "" && !v.PathExists && !v.Running && v.Invalid == "" {
 		return ""
 	}
 	return cmp.Or(clones, "open")
