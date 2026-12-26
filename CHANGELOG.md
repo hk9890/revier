@@ -8,96 +8,101 @@ Each section is also the text of its release on the
 
 ## Unreleased
 
-- **Action required: hc runs every workspace now, and kitty only shows them.
-  Install hc 0.1.23 as `herdr-core` on your PATH
-  (https://github.com/herdrdev/herdr-core).** Without it no workspace opens:
-  each command that needs one says what is missing, `revier doctor` says it too,
-  and the TUI still opens. Your agents now keep running when you close kitty,
-  or when it crashes.
-- **Action required: quit the popup with ctrl+c before the update, and open it
-  again after it.** A popup left open runs the old release, and a restore from
-  it opens your workspaces in kitty.
-- **Action required where your workspaces run in kitty: move them before the
-  update.** With the old release, run `revier session save`, then
-  `revier shutdown`, and quit the popup. Update revier, install hc, and run
-  `revier session restore`. This revier does not see a workspace that still runs
-  in kitty, and its window has the title of the new one, so close such a window
-  by hand.
-- **`runtime` under `[hosts]` does nothing any more.** revier reads a
-  `config.toml` that has the line, whatever it names, and `revier doctor` says
-  to delete it. The config screen (alt+c) offers no runtime.
-- **Action required where you used to work in kitty alone: the close button of a
+This release makes revier smaller. hc runs every workspace and kitty only shows
+them, and links, actions and attached windows are gone. The steps below take you
+over; step 1 to 3 use the old release.
+
+1. **Action required: close the workspace of each link**, and each tab of one
+   that you moved to another window. revier no longer knows those windows after
+   the update, and you close what is still open by hand.
+2. **Action required where your workspaces run in kitty: run
+   `revier session save`, then `revier shutdown`.** The new release does not
+   see a workspace that still runs in kitty. Such a window has the title of the
+   new one: close it by hand.
+3. **Action required: quit the popup with ctrl+c.** A popup left open runs the
+   old release, and a restore from it opens your workspaces in kitty.
+4. **Action required: install hc 0.1.23 as `herdr-core` on your PATH**
+   (https://github.com/herdrdev/herdr-core). Without it no workspace opens: each
+   command that needs one says what is missing, and the TUI still opens.
+5. **Action required: update revier**, here and on each machine that has a link
+   to this one. The link of an older revier there opens an error in place of its
+   agent and its shell.
+6. Run `revier session restore` where you did step 2, and open the popup again.
+7. **Action required: run `revier doctor`, and change each file it names:**
+   - Delete each project file with a `[remote]` table. Its row stays in the
+     list as one that does not load, and alt+d on it deletes the file. Nothing
+     on the other machine changes.
+   - A target or a command that reads `{{.Remote}}` outside
+     `[target.remote.window]`, or `{{.Label}}` anywhere, is refused. Remove a
+     test such as `{{if .Remote}}` and keep its part for a project here, and
+     write `{{.Name}}` for `{{.Label}}`.
+   - Delete the `[[action]]` tables and the `runtime` line under `[hosts]`.
+     They do nothing, and the file loads with them.
+
+What is gone, and what to use:
+
+- **Action required where you used links: work on the other machine with alt+r
+  or `revier --on <machine>`.** `revier link` and alt+k on the machine list are
+  gone: `revier --on <machine> list` prints the projects of a machine.
+  `revier open <project>@<machine>` is refused and prints the command to run.
+- **Action required where you used actions: `[[action]]` and `revier run` are
+  gone.** For a command that shows something you reach with a key, write a
+  target with a `[target.command]`, as the guide's page "Configuration" says.
+  Run a sync, a copy or another one-off in a shell, or in every project with
+  `revier each`. The key of the action is free for a target.
+- **Action required where you used `revier attach`: it is gone, and so are the
+  attached windows under a project.** Give the project a target whose `match`
+  finds the window: it can have a key, and it finds the window again after a
+  restart. A new window that no target describes is no longer added to the
+  project you are in.
+- **Action required where you worked in kitty alone: the close button of a
   workspace's window ends no program, and a split that kitty opens itself is no
-  part of the workspace.** ctrl+shift+q ends a tab with its programs, and the hc
-  page of the user guide has two keys to split and to close one panel. The same
-  page lists what hc does not do.
-- **Action required where a script reads it: `revier agent prompt` no longer
-  exits with status 8.** Text you typed in an agent and did not send goes out
-  together with the prompt, as it did with hc before. The same holds for the
-  message of `revier pause`, which no longer passes over such an agent.
+  part of the workspace.** ctrl+shift+q ends a tab with its programs. The hc page
+  of the user guide has two keys to split and to close one panel, and lists what
+  hc does not do.
+- **Action required where your `rules.json` still holds the popup rules that
+  revier 0.28 wrote, or the overlay rule its guide showed: remove them.**
+  `revier setup install` no longer does. They win over revier's own rules, and
+  `revier setup status` names each one with its index for `wctl rules remove`.
+
+**Action required in a script that uses one of these:**
+
+- `revier agent prompt` no longer exits with status 8.
+- `revier events` has no `--local`, and prints what this machine recorded, as
+  `--local` did. Its lines have no `host`, `link` and `host_project`, and
+  revier writes no `action` line any more. For another machine, run
+  `revier --on <machine> events`.
+- `revier list` has no `--conversations`: `revier list --agents --json` names
+  the conversation of each agent as `session`. The JSON has no `remote`,
+  `host_path`, `unreachable`, `conversation` and `attached`. For another
+  machine, run `revier --on <machine> list --json`.
+- `revier setup status --json` and `revier setup install --json` have no
+  `legacy`, `moved`, `removed` and `raw` in the popup rules.
+- A status command no longer gets `REVIER_PROJECT_HOST`: every project is on the
+  machine the command runs on.
+
+What changed:
+
+- **Your agents keep running when you close kitty, or when it crashes.** This
+  now holds for every workspace.
+- **Text you typed in an agent and did not send goes out together with the
+  prompt of `revier agent prompt` and the message of `revier pause`**, as it did
+  with hc before. A pause no longer passes over such an agent.
 - **The pane shows an agent's screen as plain text, and the wheel scrolls over
-  the screen alone.** This is what it did with hc before. `revier agent read
-  --screen --lines` prints lines of the screen, not of the scrollback.
+  the screen alone**, as it did with hc before.
+  `revier agent read --screen --lines` prints lines of the screen, not of the
+  scrollback.
 - **`revier session save`, `revier shutdown` and `revier pause` fail when hc
   does not answer.** They said that nothing is open. A plain
   `revier session restore`, and `revier session list` after revier ended with no
-  shutdown, fail too: they cannot tell which session to open. A restore in the TUI stops with the
-  reason too, and the next start offers the session again.
+  shutdown, fail too: they cannot tell which session to open. A restore in the
+  TUI stops with the reason, and the next start offers the session again.
 - **After a restore, a TUI in a terminal window of your own no longer comes to
   the front.** The popup still does.
-- **Action required: links are gone. Delete each project file with a `[remote]`
-  table, and work on the other machine with alt+r or
-  `revier --on <machine>`.** Such a file stays in the list, marked as one that
-  does not load. The pane and `revier doctor` say what to do, and alt+d on its
-  row deletes the file. Nothing on the other machine changes. Before the update,
-  close the workspace of each link, and each tab of one that you moved to
-  another window: afterwards revier no longer knows the windows that are still
-  open, and you close them by hand.
-- **Action required where you type a link as `<project>@<machine>`:
-  `revier open` refuses the name, and makes no project of it.** It prints the
-  command to run instead, `revier --on <machine> open <project>`. A project
-  file that has such a name still opens.
-- **Action required: `revier link` is gone, and so is alt+k on the machine
-  list.** `revier --on <machine> list` prints the projects of a machine. alt+n
-  and alt+d still add and remove a machine, and alt+d no longer asks first.
-- **Action required where a script reads them: `revier events` has no `--local`,
-  and its lines have no `host`, `link` and `host_project`.** It prints what this
-  machine recorded, which is what `--local` did. For another machine, run
-  `revier --on <machine> events`.
-- **Action required on each machine that still has a link to this one: update
-  revier there too.** This release has no `revier agent exec` and no
-  `revier shell exec`, which an older revier runs here for the agent and the
-  shell of a link, so such a link opens an error in place of them.
-- **Action required where a script reads them: `revier list` has no
-  `--conversations`, and its JSON has no `remote`, `host_path`,
-  `unreachable` and `conversation`.** `revier list --agents --json` names the
-  conversation of each agent as `session`. For another machine, run
-  `revier --on <machine> list --json`.
-- **Action required where a target or a command reads `{{.Remote}}` outside
-  `[target.remote.window]`, or `{{.Label}}` anywhere: revier refuses it.** This
-  includes a test such as `{{if .Remote}}`, which chose between a link and a
-  project here. Remove the test and keep its part for a project here, and write
-  `{{.Name}}` for `{{.Label}}`. `revier doctor` names each such target.
-- **Action required where `config.toml` has an `[[action]]` table: actions and
-  `revier run` are gone, and the table does nothing.** For a command that shows
-  something you reach with a key, write a target with a `[target.command]`, as
-  the guide's page "Configuration" says. Run a sync, a copy or another one-off
-  in a shell, or in every project with `revier each`. The key that the action
-  had is free for a target. revier still reads a file that has the table, and
-  `revier doctor` says to delete it. The config screen (alt+c) offers no
-  actions.
-- **Action required where you use `revier attach`: it is gone, and so are the
-  attached windows under a project.** To keep a window with a project, give the
-  project a target whose `match` finds it. Such a target can have a key, and it
-  finds the window again after a restart. A window you attached stays open, but
-  no project lists it any more. A new window that no target describes is no
-  longer added to the project you are in.
-- **Action required where a script reads them: `revier list --json` marks no
-  target `attached`, and `revier events` writes no `action`.** `revier state`
-  shows no attached window either, also for a time before the update. Every
-  agent that `revier list --agents` prints has an address now.
-- **A status command no longer gets `REVIER_PROJECT_HOST`.** Every project is on
-  the machine the command runs on.
+- **alt+d on the machine list no longer asks before it removes a machine.**
+- **`revier state` shows no attached window, also for a time before the
+  update**, and every agent that `revier list --agents` prints has an address.
+- **The config screen (alt+c) offers no runtime and no actions.**
 - **A command on a project whose file does not load says why.** `revier go`,
   `revier agent` and a restore said that a target or an agent panel is missing.
 - **`revier each` no longer runs its command for a project file that does not

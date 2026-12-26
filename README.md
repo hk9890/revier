@@ -140,7 +140,7 @@ revier                         # every project, its agent state, its targets
 ## User guide
 
 The [user guide](docs/user-guide/README.md) covers the rest: getting started,
-the concepts, the TUI and every key, projects, agents, projects on another
+the concepts, the TUI and every key, projects, agents, work on another
 machine, the configuration reference, every command, troubleshooting,
 statuses, and how to set revier up with kitty,
 hc, Ghostty, GNOME, Claude Code and opencode.
