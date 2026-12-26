@@ -129,7 +129,7 @@ func (cs *configScreen) open() {
 
 // key is every press on the config screen. Left and right change the row's
 // value; Enter does the same, or opens the trigger key for typing. Up on the
-// first row scrolls the body a line up, into the problems over it.
+// first row scrolls the body a line up, into the problems over it, if any.
 func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	cs.reading = false
 	switch {
@@ -151,14 +151,14 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var res outcome
 	t, onTarget := cs.targetRow(sf)
 	tag, onTag := cs.tagRow(sf)
-	by, moves := sf.keys.move(msg, rowsOnPage(cs.lines, cs.row, sf.room))
+	by, moves := sf.keys.move(msg, rowsOnPage(cs.lines, cs.row, sf.page))
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
 		// The screen took the pane's width; the list gets its own back.
 		res.then = goes{layout: true}
-	case cs.row == int(rowTheme) && key.Matches(msg, sf.keys.Up):
+	case cs.row == int(rowTheme) && len(cs.problems) > 0 && key.Matches(msg, sf.keys.Up):
 		cs.reading = true
 		res.scroll = -1
 	case moves:
@@ -484,7 +484,7 @@ func (cs *configScreen) header(sf surface) header {
 
 func (cs *configScreen) body(sf surface) bodyText {
 	text, top, at := cs.screen(sf)
-	return bodyText{text: text, offset: cs.offset(sf, text, top, at)}
+	return bodyText{text: text, offset: cs.offset(sf, text, top, at), more: true}
 }
 
 // mouse is the wheel and a click on a row. The wheel scrolls the body past
@@ -623,27 +623,26 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		at = strings.Count(b.String(), "\n") - 1
 	}
 	cs.tagsScreen(sf, &b, heading, under, row, hover)
-	return b.String(), top, at
+	return strings.TrimSuffix(b.String(), "\n"), top, at
 }
 
 // offset is the first line in view of text, the screen as drawn, that keeps
-// the lines top to at in view, at the least scroll that does it. Lines more
-// than the body holds show from top. A heading left alone on the last line,
-// its rows under the screen, reads as an empty section, so the body scrolls on
-// a line to show its first row when that keeps top in view.
+// the lines top to at in view (inViewOverMore). A heading left alone on the last
+// line of the text, its rows under the mark that says more is below, reads as
+// an empty section, so the body scrolls on a line to show its first row when
+// that keeps top in view.
 func (cs *configScreen) offset(sf surface, text string, top, at int) int {
 	if cs.reading {
 		return sf.offset
 	}
-	h, last := sf.room, lastOffset(text, sf.room)
-	offset := min(sf.offset, last)
-	switch {
-	case at-top+1 > h, top < offset:
-		offset = top
-	case at >= offset+h:
-		offset = at + 1 - h
+	// The heading goes where the body has no room for it over the row, the
+	// lines under the row and the mark that says more is below.
+	if cs.headings[top] && at-top+1 > sf.room-1 {
+		top++
 	}
-	if cs.headings[offset+h-1] && top > offset {
+	last := lastOffset(text, sf.room)
+	offset := inViewOverMore(text, sf.offset, top, at, sf.room)
+	if cs.headings[offset+sf.room-2] && top > offset && offset < last {
 		offset++
 	}
 	// A heading's blank line on the first line stands under the subtitle's

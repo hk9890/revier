@@ -115,9 +115,9 @@ func helpSections(sf surface) []helpSection {
 		}},
 		{title: "Agents", entries: []helpEntry{
 			{key: "enter", desc: "go to the agent's tab"},
-			{key: k.Close.Help().Key, desc: "close the agent: the tab agent new opened, or in a tab the workspace declares its panel alone; asks first when it works or waits for an answer"},
+			{key: k.Close.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; asks first when it works or waits for an answer"},
 			{key: k.Pause.Help().Key, desc: "pause the agent, after a confirm"},
-			{key: k.Shutdown.Help().Key, desc: "close the agent: the tab agent new opened, or in a tab the workspace declares its panel alone, after a confirm"},
+			{key: k.Shutdown.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; always asks first"},
 			{key: "type", desc: "filter the agents"},
 			{key: "esc", desc: barBack + "clear the filter, or back to the projects"},
 		}},
@@ -131,9 +131,9 @@ func helpSections(sf surface) []helpSection {
 		{title: "Agent list", entries: []helpEntry{
 			{key: switchKey(sf.popup, sf.ui), desc: "switch between the projects and the agents of every project"},
 			{key: "enter", desc: "go to the agent's tab"},
-			{key: k.Close.Help().Key, desc: "close the agent: the tab agent new opened, or in a tab the workspace declares its panel alone; asks first when it works or waits for an answer"},
+			{key: k.Close.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; asks first when it works or waits for an answer"},
 			{key: k.Pause.Help().Key, desc: "pause the agent, after a confirm; the pause button in the pane does the same"},
-			{key: k.Shutdown.Help().Key, desc: "close the agent: the tab agent new opened, or in a tab the workspace declares its panel alone, after a confirm; the close button in the pane does the same"},
+			{key: k.Shutdown.Help().Key, desc: "close the agent, with its whole tab when \"revier agent new\" opened that tab, else its panel alone; always asks first; the close button in the pane does the same"},
 			{key: "type", desc: "filter the agents, by what each is on and by its project"},
 			{key: "wheel", desc: "over the agent's screen, scroll back through it"},
 			{key: "esc", desc: barBack + "clear the filter, or " + leaveWord(sf.popup)},
@@ -152,6 +152,33 @@ func helpSections(sf surface) []helpSection {
 			{key: "esc", desc: "end a search, or drop the expression typed; then back, with the filter as it was"},
 		}},
 		{title: "Top bar", entries: barHelpEntries(sf)},
+		{title: "New project", entries: []helpEntry{
+			{key: "enter", desc: "the next step: add the full path typed, or choose the folder for a name or a git URL; there, add the project"},
+			{key: "tab", desc: "complete the path typed"},
+			{key: "↑↓", desc: "choose a folder; with none to choose, scroll the text"},
+			{key: "esc", desc: "back a step, then back to the projects"},
+		}},
+		{title: "Project screen", entries: []helpEntry{
+			{key: "↑↓", desc: "move through the values, the targets and the tags; in a form, through its fields; while a tag is typed, through the tags offered; ↓ on the last row scrolls to the vars under it"},
+			{key: "home / end", desc: "first / last row"},
+			{key: "pgup / pgdown", desc: "a page up / down"},
+			{key: "enter", desc: "type the value, edit the target, or add a target or a tag on its +; in a form, save it, edit the panel, or add one on its row"},
+			{key: k.Delete.Help().Key + " / alt+d", desc: "delete the target or the tag, after a question that y answers; in a form, delete the panel"},
+			{key: "tab / shift+tab", desc: "in a form, the next or the previous field; tab takes the tag offered while one is typed"},
+			{key: "←→ / space", desc: "in a form, change the home setting or a panel's kind"},
+			{key: "esc", desc: "leave the value or the form as it was, or back to the projects, as " + k.Edit.Help().Key + " does"},
+		}},
+		{title: "Config", entries: []helpEntry{
+			{key: "↑↓", desc: "move through the settings, the targets and the tags; in a form, through its fields"},
+			{key: "home / end", desc: "first / last row"},
+			{key: "pgup / pgdown", desc: "a page up / down"},
+			{key: "←→", desc: "change the theme or the glyphs; in a form, the home setting or a panel's kind, as space does"},
+			{key: "enter", desc: "change the theme or the glyphs, type any other value, edit the target, or add one on its +; in a form, save it, edit the panel, or add one on its row"},
+			{key: k.Delete.Help().Key + " / alt+d", desc: "delete the target from every project, after a question that y answers; in a form, delete the panel"},
+			{key: "tab / shift+tab", desc: "in a form, the next or the previous field"},
+			{key: "esc", desc: "leave the value or the form as it was, or back to the projects"},
+			{key: k.Quit.Help().Key, desc: "quit"},
+		}},
 		{title: "Machines", entries: []helpEntry{
 			{key: "enter", desc: "show the machine in place of this one: its projects and agents, with their windows on this desktop. alt+r there comes back to the machines"},
 			{key: addMachineKey, desc: "add a machine from the ssh configuration"},
@@ -219,11 +246,11 @@ func barHelpEntries(sf surface) []helpEntry {
 		"logs":     "the warnings and errors of the log",
 		"help":     "show this screen",
 	}
-	out := make([]helpEntry, 0, len(barActions))
+	out := make([]helpEntry, 0, len(barActions)+1)
 	for _, a := range barActions {
 		out = append(out, helpEntry{key: a.key, desc: descs[a.label]})
 	}
-	return out
+	return append(out, helpEntry{key: burgerLabel, desc: "a click turns the top line to its next page of buttons, where a narrow terminal has no room for all of them"})
 }
 
 // targetHelpEntries is the target keys the surface binds, over every project.
@@ -300,5 +327,5 @@ func (helpScreen) body(sf surface) bodyText {
 			lines = append(lines, hang("  "+th.Help.Render(pad(e.key, keyWidth))+"  ", e.desc, w, th.ProjectName))
 		}
 	}
-	return bodyText{text: strings.Join(lines, "\n"), offset: sf.offset}
+	return bodyText{text: strings.Join(lines, "\n"), offset: sf.offset, more: true}
 }
