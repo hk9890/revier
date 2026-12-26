@@ -599,9 +599,10 @@ func (cs Closed) Counts() (closed, open, failed int) {
 	return closed, open, failed
 }
 
-// Closes is how many steps closed, by what each step of the shutdown ends: a
-// target, or one agent alone. Steps of neither kind, such as the tab of two
-// agents, are steps, and with no step walked nothing says which they were.
+// Closes is how many steps closed, by what each step of the shutdown was planned
+// to end: a target, or an agent, also one that the recheck did not find. Where a
+// step ends more agents than one they are steps, and with no step walked nothing
+// says which they were.
 func (cs Closed) Closes() string {
 	if len(cs) == 0 {
 		return "nothing"
@@ -611,7 +612,7 @@ func (cs Closed) Closes() string {
 		switch {
 		case r.Target != "":
 			targets++
-		case len(r.Agents) == 1:
+		case len(r.Agents) <= 1:
 			agents++
 		}
 	}

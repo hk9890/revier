@@ -1303,8 +1303,8 @@ func TestAProjectIsUnknownOnlyWhileTheRuntimeIsSilent(t *testing.T) {
 	}
 }
 
-// What closed has its noun: targets, agents where each step ends one agent
-// alone, and steps where one ends more agents or none.
+// What closed has its noun: targets, agents, one that the recheck did not find
+// included, and steps where one ends more agents.
 func TestWhatClosedIsCountedWithItsNoun(t *testing.T) {
 	ends := func(agents int) core.CloseResult {
 		return core.CloseResult{CloseStep: core.CloseStep{Panel: "1", Agents: make([]revier.AgentView, agents)}}
@@ -1316,7 +1316,7 @@ func TestWhatClosedIsCountedWithItsNoun(t *testing.T) {
 		"1 agent closed":                 {ends(1)},
 		"2 agents closed":                {ends(1), ends(1)},
 		"2 steps closed":                 {ends(1), ends(2)},
-		"1 step closed":                  {ends(0)},
+		"3 agents closed":                {ends(1), ends(0), ends(1)},
 		"2 targets closed":               {target, target},
 		"1 target closed · 1 still open": {target, open},
 		"nothing closed":                 nil,

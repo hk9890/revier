@@ -525,7 +525,7 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 // sessionTitle names a session by its name on one line where it has one, else by
 // its id.
 func sessionTitle(s session.Session) string {
-	return cmp.Or(plain.Line(s.Name), s.ID)
+	return cmp.Or(strings.TrimSpace(plain.Line(strings.ReplaceAll(s.Name, "\n", " "))), s.ID)
 }
 
 // restored takes a restore's answer: a runtime that cannot be used, a cancel,
