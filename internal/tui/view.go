@@ -484,11 +484,12 @@ func (m Model) empty() string {
 const filterChanges = filterKey + " changes it."
 
 // sayIn is a sentence of a screen in the list's place, w wide: it starts in
-// the gutter column every line starts in, and wraps, since a sentence cut at
-// the edge reads as a different one. It wraps as wrap does, so a path in the
+// the gutter column every line starts in, leaves the last column blank before
+// the pane's divider, and wraps, since a sentence cut at the edge reads as a
+// different one. It wraps as wrap does, so a path in the
 // sentence breaks after a slash and not at a hyphen in a directory's name.
 func sayIn(st lipgloss.Style, text string, w int) string {
-	lines := wrap(text, w-1)
+	lines := wrap(text, w-2)
 	for i, line := range lines {
 		lines[i] = st.PaddingLeft(1).Width(w).Render(line)
 	}
@@ -505,7 +506,7 @@ func (m Model) noProjects() string {
 	// The directory wraps after its slashes, as a path in the pane does: a
 	// break at a hyphen in a directory's name read as two names.
 	lines := []string{say(th.NameDim, "No projects configured. Add one as")}
-	for _, part := range wrapPath(where, m.listWidth()-1) {
+	for _, part := range wrapPath(where, m.listWidth()-2) {
 		lines = append(lines, say(th.Path, part))
 	}
 	return strings.Join(lines, "\n")
