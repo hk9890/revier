@@ -38,21 +38,31 @@ type keyMap struct {
 	Logs     key.Binding
 	Filter   key.Binding
 
-	returns bool // another surface comes back once this one ends (Model.WithReturn)
+	returns string // the machine whose surface comes back once this one ends (Model.WithReturn), empty for none
 }
 
-// returning is the keys of a surface whose end goes back to another one: what
-// says quit elsewhere says back.
-func (k keyMap) returning() keyMap {
-	k.returns = true
-	k.Quit.SetHelp(k.Quit.Help().Key, "back")
+// returning is the keys of a surface whose end goes back to the one of machine.
+// What says quit elsewhere names the place: on a screen, Esc goes back too, but
+// to the list. The footer cuts a long name, to keep other keys on a narrow one.
+func (k keyMap) returning(machine string) keyMap {
+	k.returns = machine
+	k.Quit.SetHelp(k.Quit.Help().Key, "back to "+ellipsis(machine, minLeadName))
 	return k
+}
+
+// leaves is what Esc does in one word on a list with no query, where it ends the
+// surface.
+func (k keyMap) leaves() string {
+	if k.returns != "" {
+		return "back"
+	}
+	return "quit"
 }
 
 // quits is what the end of the surface does, in the words of a footer that waits
 // for it.
 func (k keyMap) quits() string {
-	if k.returns {
+	if k.returns != "" {
 		return "goes back"
 	}
 	return "quits"
@@ -68,8 +78,8 @@ func (k keyMap) leaveWord(popup bool) string {
 
 // quitWord names what ctrl+c does, for the help.
 func (k keyMap) quitWord() string {
-	if k.returns {
-		return "back to the machine you came from"
+	if k.returns != "" {
+		return "back to " + k.returns
 	}
 	return "quit"
 }

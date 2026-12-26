@@ -29,9 +29,9 @@ type Desktop struct {
 	// Presses each press of a desktop key over it.
 	Popup   revier.PopupHost
 	Presses <-chan string
-	// Visit is a command that stands in the place of a surface here, which
-	// comes back once it ends.
-	Visit bool
+	// Visit is what this side is called, for a command that stands in the place
+	// of a surface here, which comes back once it ends; "" for any other.
+	Visit string
 	// Run runs a target of this desktop's own configuration for a project of the
 	// machine, and reports whether what it shows was in front already. It checks
 	// the facts. Nil runs none.

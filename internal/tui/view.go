@@ -523,8 +523,8 @@ func (m Model) quitLine() string {
 		what = "asking the agents to stop"
 	}
 	then := "quitting"
-	if m.keys.returns {
-		then = "going back"
+	if m.keys.returns != "" {
+		then = "back"
 	}
 	return m.theme.Meta.Render(" " + ellipsis(what+", then "+then+"; ctrl+c "+m.keys.quits()+" now", m.help.Width()-1))
 }

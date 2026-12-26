@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -36,7 +37,7 @@ type View struct {
 
 	machine string
 	popup   bool
-	visit   bool
+	visit   string
 	presses chan string
 
 	mu      sync.Mutex
@@ -77,7 +78,7 @@ func Greet(ctx context.Context, conn net.Conn, host, build string) (*View, error
 	}
 	stop()
 	v := &View{host: host, conn: conn, lost: make(chan struct{}), pending: map[int]chan answer{}, heard: time.Now(),
-		machine: w.Machine, popup: w.Popup, visit: w.Visit, presses: make(chan string, 8)}
+		machine: w.Machine, popup: w.Popup, visit: plain.Line(w.Visit), presses: make(chan string, 8)}
 	go v.read(r)
 	go v.beat()
 	return v, nil
@@ -89,9 +90,9 @@ func (v *View) Machine() string { return v.machine }
 // InPopup reports whether the terminal of this command is the desktop's popup.
 func (v *View) InPopup() bool { return v.popup }
 
-// InVisit reports whether a surface of the desktop comes back once this command
-// ends.
-func (v *View) InVisit() bool { return v.visit }
+// Visit is the desktop's name where a surface there comes back once this command
+// ends, and "" where none does.
+func (v *View) Visit() string { return v.visit }
 
 // Presses is each press of a desktop key over the popup.
 func (v *View) Presses() <-chan string { return v.presses }

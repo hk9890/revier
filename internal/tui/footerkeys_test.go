@@ -64,8 +64,8 @@ func TestTheFootersEscSaysQuitUntilAQueryIsTyped(t *testing.T) {
 }
 
 // The surface of a visit from another machine gives the terminal back to the
-// surface there, so its footers and its help say back where another one's say
-// quit, on both lists and on the screens over them. In the popup Esc hides, and
+// surface there, so its footers and its help say back, and to which machine,
+// where another one's say quit, on both lists and on the screens over them. In the popup Esc hides, and
 // `revier --on` from a shell quits.
 func TestTheFooterOfAVisitSaysThatItGoesBack(t *testing.T) {
 	_, _, c, projects := world(t, 2)
@@ -76,8 +76,8 @@ func TestTheFooterOfAVisitSaysThatItGoesBack(t *testing.T) {
 		esc, quit string
 		help      string
 	}{
-		{"visit", there(survey(refreshed(t, c, projects, emptyState(t)).WithReturn())), "esc back", "ctrl+c back", "back to the machine you came from"},
-		{"visit in the popup", there(survey(popupOf(c, projects, emptyState(t)).WithReturn())), "esc hide", "ctrl+c back", "back to the machine you came from"},
+		{"visit", there(survey(refreshed(t, c, projects, emptyState(t)).WithReturn("laptop"))), "esc back", "ctrl+c back to laptop", "ctrl+c back to laptop"},
+		{"visit in the popup", there(survey(popupOf(c, projects, emptyState(t)).WithReturn("laptop"))), "esc hide", "ctrl+c back to laptop", "ctrl+c back to laptop"},
 		{"from a shell", there(refreshed(t, c, projects, emptyState(t))), "esc quit", "ctrl+c quit", "ctrl+c quit"},
 	} {
 		m := tc.m
@@ -97,6 +97,23 @@ func TestTheFooterOfAVisitSaysThatItGoesBack(t *testing.T) {
 		}
 		if s := oneLine(step(tc.m, "alt+h")); !strings.Contains(s, tc.help) {
 			t.Errorf("%s: help =\n%s\nwant %q", tc.name, s, tc.help)
+		}
+	}
+}
+
+// A narrow footer of a visit names the machine whole, or the start of a long
+// name, and keeps another key.
+func TestTheNarrowFooterOfAVisitNamesTheMachine(t *testing.T) {
+	for name, want := range map[string]string{"laptop": "ctrl+c back to laptop", "laptop-of-the-platform-team-001": "ctrl+c back to laptop-of-t…"} {
+		_, _, c, projects := world(t, 1)
+		m := refreshed(t, c, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn(name)
+		for _, w := range []int{50, 60, 80} {
+			if f := footer(resize(m, w, 20)); !strings.HasSuffix(f, want) || !strings.Contains(f, "enter open") {
+				t.Errorf("at %d columns the footer = %q, want enter and %q", w, f, want)
+			}
+		}
+		if s := oneLine(step(resize(m, 120, 60), "alt+h")); !strings.Contains(s, "ctrl+c back to "+name) {
+			t.Errorf("help =\n%s\nwant %s named whole", s, name)
 		}
 	}
 }

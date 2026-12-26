@@ -124,7 +124,7 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 		}
 	}()
 	err = awayRun{host: args[0], page: page, out: out, visit: true, desktop: func(d *relay.Desktop) {
-		d.Visit = true
+		d.Visit = ownName()
 		if args[1] == visitPopup {
 			d.Popup, d.Presses = &core.Core{Window: d.Window}, pressed
 		}
@@ -133,6 +133,20 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 		return farEnd(tui.LeftConnecting)
 	}
 	return endOfVisit(err)
+}
+
+// ownName is what the list of machines calls this one, for a text on the
+// surface of another machine.
+func ownName() string {
+	root, err := config.Root()
+	if err != nil {
+		return "the desktop"
+	}
+	cfg, err := config.Read(root)
+	if err != nil {
+		return "the desktop"
+	}
+	return cmp.Or(cfg.OwnName(), "the desktop")
 }
 
 // visitPopup is visitCmd's word for a surface that is the popup.

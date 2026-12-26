@@ -469,12 +469,12 @@ func TestAFailureOfThisDesktopLeavesTheMachinesRow(t *testing.T) {
 // surface of a visit goes back too.
 func TestAFooterThatWaitsSaysWhereAVisitEnds(t *testing.T) {
 	for visit, want := range map[bool][2]string{
-		true:  {"then going back; ctrl+c goes back now", "ctrl+c again goes back"},
+		true:  {"then back; ctrl+c goes back now", "ctrl+c again goes back"},
 		false: {"then quitting; ctrl+c quits now", "ctrl+c again quits"},
 	} {
 		v := newVisitor(t)
 		if visit {
-			v.m = v.m.WithReturn()
+			v.m = v.m.WithReturn("laptop")
 		}
 		v.send(tea.WindowSizeMsg{Width: 120, Height: 24})
 		v.m.quits, v.m.sessions.saving = true, true

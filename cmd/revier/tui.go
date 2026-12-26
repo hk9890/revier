@@ -82,8 +82,8 @@ func versionOn(ctx context.Context, host string) (string, error) { return ssh.Ne
 func surfaceThere(m tui.Model, view *relay.View) error {
 	leaves := false
 	m = m.WithDesktop(view.Machine(), func() { leaves = true })
-	if view.InVisit() {
-		m = m.WithReturn()
+	if from := view.Visit(); from != "" {
+		m = m.WithReturn(from)
 	}
 	if view.InPopup() {
 		m = m.WithPopup().WithPresses(func() (core.PopupMessage, error) {

@@ -229,14 +229,14 @@ func TestARaiseTakesTheOneWindowOfTheTitle(t *testing.T) {
 func TestAMachineInThePopup(t *testing.T) {
 	here, there := net.Pipe()
 	popup, presses, failed := &fakePopup{}, make(chan string, 1), make(chan string, 1)
-	d := &relay.Desktop{Machine: "box", View: hosttest.NewView("kitty"), Popup: popup, Presses: presses, Visit: true, Failed: func(why string) { failed <- why }}
+	d := &relay.Desktop{Machine: "box", View: hosttest.NewView("kitty"), Popup: popup, Presses: presses, Visit: "laptop", Failed: func(why string) { failed <- why }}
 	go func() { _ = d.Serve(t.Context(), here, func() {}) }()
 	v, err := relay.Greet(t.Context(), there, "hc", "v1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Machine() != "box" || !v.InPopup() || !v.InVisit() {
-		t.Errorf("machine %q, in the popup %v, in a visit %v; want box on a visit in the popup", v.Machine(), v.InPopup(), v.InVisit())
+	if v.Machine() != "box" || !v.InPopup() || v.Visit() != "laptop" {
+		t.Errorf("machine %q, in the popup %v, from %q; want box in the popup of laptop", v.Machine(), v.InPopup(), v.Visit())
 	}
 	if err := errors.Join(v.HidePopup(t.Context()), v.RaisePopup(t.Context())); err != nil || popup.said != "hide raise " {
 		t.Errorf("popup did %q, %v; want hide and raise", popup.said, err)
@@ -253,7 +253,7 @@ func TestAMachineInThePopup(t *testing.T) {
 	}
 
 	other := dialled(t, hosttest.NewView("kitty"), nil)
-	if err := other.HidePopup(t.Context()); err == nil || other.InPopup() || other.InVisit() {
+	if err := other.HidePopup(t.Context()); err == nil || other.InPopup() || other.Visit() != "" {
 		t.Error("a command from a shell hid a popup, or stands in the place of a surface")
 	}
 }

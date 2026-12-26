@@ -74,10 +74,10 @@ func (m Model) WithDesktop(name string, leave func()) Model {
 	return m
 }
 
-// WithReturn says that the surface which showed this one waits, and comes back
-// once this one ends: what quits another surface goes back there.
-func (m Model) WithReturn() Model {
-	m.keys = m.keys.returning()
+// WithReturn says that the surface of machine, which showed this one, waits, and
+// comes back once this one ends: what quits another surface goes back there.
+func (m Model) WithReturn(machine string) Model {
+	m.keys = m.keys.returning(machine)
 	return m
 }
 

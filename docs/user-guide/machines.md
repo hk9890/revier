@@ -50,7 +50,8 @@ To take a machine off the list, press **alt+d** (`remove`) on its row.
 revier connects, Esc goes back to the list. The TUI is then that machine's: its
 name is at the top left of every screen, and every key does what it does there.
 To come back, press alt+r and Enter again, or ctrl+c. In a terminal, Esc with no
-query comes back too. The footer says `back` for each of these keys.
+query comes back too. The footer says `back`, and with ctrl+c it names the machine
+you come back to.
 
 The popup stays on the machine you chose. Esc hides it, and the next press
 shows the same machine again. When the machine does not answer, the list says

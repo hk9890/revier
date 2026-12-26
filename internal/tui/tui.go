@@ -710,12 +710,12 @@ func (m Model) escLeaves() string {
 	if m.popup {
 		return "hide"
 	}
-	return m.keys.Quit.Help().Desc
+	return m.keys.leaves()
 }
 
 // agentsEsc is what Esc does on the agent list, in the footer's one word: it
 // turns the top line back or clears the query first, then hides the popup, or
-// does what ctrl+c does.
+// ends the surface.
 func (m Model) agentsEsc() string {
 	switch {
 	case m.barTurned() || m.agents.filter != "":
@@ -723,7 +723,7 @@ func (m Model) agentsEsc() string {
 	case m.popup:
 		return "hide"
 	}
-	return m.keys.Quit.Help().Desc
+	return m.keys.leaves()
 }
 
 // hostWait bounds one round of host calls - a survey or one focus - so a hung
