@@ -190,27 +190,27 @@ func panelMarked(t *testing.T, rt *hosttest.FakeRuntime, ref revier.TargetRef, t
 	return ""
 }
 
-// A return home from a tab lands in the marked panel's tab, not in the shell
-// that sits beside the tab and carries no target mark of its own. Unmarked,
-// the guess is that shell, and the return lands in its tab on the panel last
-// focused there.
+// A return home from a tab lands in the marked panel, not in a shell tab the
+// person opened, which carries no target mark. Once the home tab is closed no
+// panel is marked, and the return lands in that shell tab.
 func TestAReturnHomeLandsInTheMarkedPanel(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		home revier.Panel
+		home []revier.Panel
 		want revier.PanelID
 	}{
-		{"marked", revier.Panel{ID: "3", Tab: "t1", Vars: map[string]string{core.PanelHomeVar: "home"}}, "3"},
-		{"unmarked, the guess stands", revier.Panel{ID: "3", Tab: "t1"}, "1"},
+		{"marked", []revier.Panel{{ID: "4", Tab: "t1", Vars: map[string]string{core.PanelHomeVar: "home"}}}, "4"},
+		{"the home tab closed", nil, "3"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rt := hosttest.NewRuntime("hc")
 			rt.SetCapabilities(revier.Capabilities{OSWindows: true})
-			ref := rt.Add("session:revier", "kitty",
-				revier.Panel{ID: "1", Tab: "t2", Vars: map[string]string{core.PanelTargetVar: "tickets"}},
-				revier.Panel{ID: "2", Tab: "t2", Kind: revier.PanelShell},
-				tc.home,
-			)
+			tickets := map[string]string{core.PanelTargetVar: "tickets"}
+			ref := rt.Add("session:revier", "kitty", append([]revier.Panel{
+				{ID: "1", Tab: "t2", Vars: tickets},
+				{ID: "2", Tab: "t2", Kind: revier.PanelShell, Vars: tickets},
+				{ID: "3", Tab: "t3", Kind: revier.PanelShell},
+			}, tc.home...)...)
 			wm := hosttest.New("wm")
 			wm.SetFocus(wm.AddInstance(revier.Instance{Title: "session:revier", Class: "kitty", PID: 1001}))
 			if err := rt.FocusPanel(context.Background(), ref, "1"); err != nil {

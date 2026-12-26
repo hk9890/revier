@@ -353,15 +353,15 @@ func agentPanels(in revier.Instance, panel revier.PanelID) []revier.PanelID {
 }
 
 // addedTab reports a panel in a tab the workspace opened beside its own and
-// does not declare, the tab an agent's close takes whole (agentPanels): no
-// panel of it carries a target mark.
+// does not declare, the tab an agent's close takes whole (agentPanels): the
+// panel carries no target mark, which every panel of a declared tab does.
 func addedTab(in revier.Instance, panel revier.PanelID) bool {
 	own, known := ownTab(in, panel)
 	if !known || own {
 		return false
 	}
-	return !slices.ContainsFunc(in.Panels, func(p revier.Panel) bool {
-		return p.Vars[PanelTargetVar] != "" && slices.Contains(tabAt(in, panel), p.ID)
+	return slices.ContainsFunc(in.Panels, func(p revier.Panel) bool {
+		return p.ID == panel && p.Vars[PanelTargetVar] == ""
 	})
 }
 
