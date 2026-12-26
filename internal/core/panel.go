@@ -409,7 +409,7 @@ func (c *Core) goTabOnce(ctx context.Context, p Project, i int, bound Bindings, 
 	if !open {
 		res.Agents = inTab(resumes)
 		if tab, err = opener.OpenTab(ctx, in.Ref, *t.Runtime, c.tabVars(p, t, in, opened)); err != nil {
-			return failed, fmt.Errorf("%s: open tab %s: %w", c.Runtime.Name(), t.Name, err)
+			return failed, &OpenError{Host: c.Runtime.Name(), Target: t.Name, Tab: true, Err: err}
 		}
 		res.Launched = true
 	}
@@ -430,7 +430,7 @@ func (c *Core) goTabOnce(ctx context.Context, p Project, i int, bound Bindings, 
 	}
 	if err := focus(ctx, in.Ref, tab); err != nil {
 		if !open && ended(ctx, c.Runtime, in.Ref, tab, t.Runtime.PanelSpecs()) {
-			return failed, fmt.Errorf("%s: open tab %s: %w", c.Runtime.Name(), t.Name, panelstart.ExitedAtOnce(t.Runtime.PanelSpecs()[0]))
+			return failed, &OpenError{Host: c.Runtime.Name(), Target: t.Name, Tab: true, Err: panelstart.ExitedAtOnce(t.Runtime.PanelSpecs()[0])}
 		}
 		err = fmt.Errorf("%s: focus tab %s: %w", c.Runtime.Name(), t.Name, err)
 		if open && !opened && lost(ctx, c.Runtime, in.Ref, tab) {

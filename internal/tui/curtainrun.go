@@ -430,13 +430,23 @@ func closeRow(r core.CloseResult) curtain.Row {
 func restoreRow(r core.RestoreResult) curtain.Row {
 	switch {
 	case r.Err != nil:
-		return curtain.Row{State: curtain.RowFailed, Note: r.Err.Error()}
+		return curtain.Row{State: curtain.RowFailed, Note: openReason(r)}
 	case r.Action == core.RestoreRunning:
 		return curtain.Row{State: curtain.RowDone}
 	case r.Action != core.RestoreLaunch || r.Ref.IsZero():
 		return curtain.Row{State: curtain.RowSkipped, Note: r.Note()}
 	}
 	return curtain.Row{State: curtain.RowDone}
+}
+
+// openReason is why a restore step failed, on a row that names its target: the
+// host's own reason where the error is the open of that target.
+func openReason(r core.RestoreResult) string {
+	var open *core.OpenError
+	if errors.As(r.Err, &open) && open.Target == r.Target {
+		return open.Err.Error()
+	}
+	return r.Err.Error()
 }
 
 // shutdownEnd is the curtain's end of a full shutdown: closed is what it

@@ -37,6 +37,27 @@ var (
 	ErrUnboundedMatch = errors.New("realization match constrains nothing")
 )
 
+// OpenError is a host that failed to open a target, or a target's tab. It names
+// the host and the target, for a line that names neither: the log's and the
+// command line's. Err alone is the host's reason, for a row that names the
+// target itself.
+type OpenError struct {
+	Host   string
+	Target revier.TargetName
+	Tab    bool
+	Err    error
+}
+
+func (e *OpenError) Error() string {
+	what := "open"
+	if e.Tab {
+		what = "open tab"
+	}
+	return fmt.Sprintf("%s: %s %s: %v", e.Host, what, e.Target, e.Err)
+}
+
+func (e *OpenError) Unwrap() error { return e.Err }
+
 // Core orchestrates hosts and probes. Window may be nil on a machine with no
 // window control, and a Runtime that cannot answer fails the targets it serves
 // alone: targets degrade individually rather than the product failing as a
@@ -602,7 +623,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 		}
 		ref, err := host.Open(ctx, launch)
 		if err != nil {
-			return Result{}, fmt.Errorf("%s: open %s: %w", host.Name(), name, err)
+			return Result{}, &OpenError{Host: host.Name(), Target: name, Err: err}
 		}
 		if listsTabs {
 			res.Tabs = []revier.TargetName{tabs.tabs[0].Name}

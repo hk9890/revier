@@ -242,7 +242,7 @@ func TestACurtainStaysOverARestoreThatFailedUntilItIsClosed(t *testing.T) {
 	if ended || st.End.OK || st.End.Title != "Restore finished with problems" || st.End.Summary != "0 opened · 1 failed" {
 		t.Errorf("end = %+v, ended %v; want the summary of a failed step, and the curtains up", st.End, ended)
 	}
-	if len(st.Rows) != 1 || st.Rows[0].State != curtain.RowFailed || !strings.Contains(st.Rows[0].Note, "kitty refused") {
+	if len(st.Rows) != 1 || st.Rows[0].State != curtain.RowFailed || st.Rows[0].Note != "kitty refused" {
 		t.Errorf("rows = %+v, want the failed step with why", st.Rows)
 	}
 	l.until("the curtains shown again", func(tui.Model) bool {

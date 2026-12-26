@@ -1224,7 +1224,7 @@ func targetOp(th theme.Theme, r core.RestoreResult) (op, reason string) {
 	case r.Planned():
 		return startOp(th, "open"), ""
 	case r.Err != nil:
-		return skipOp(th, "failed"), r.Err.Error()
+		return skipOp(th, "failed"), openReason(r)
 	case r.Ref.IsZero():
 		return startOp(th, "launched"), "not up yet"
 	}

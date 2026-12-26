@@ -8,6 +8,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/curtain"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -52,6 +53,30 @@ func TestARestoreStepIsDoneOnceItsTargetIsUp(t *testing.T) {
 	} {
 		if got := restoreRow(tc.res); got != tc.want {
 			t.Errorf("%s: row = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A failed step's row names its target already, so its reason is the host's
+// alone, on the curtain and on the sessions screen. An error that names another
+// target, as the workspace a tab opens in, stays whole, and so does any other.
+func TestAFailedRestoreStepNamesItsTargetOnce(t *testing.T) {
+	noDir := errors.New(`hc: directory "/x" does not exist`)
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"its own open", &core.OpenError{Host: "hc", Target: "home", Err: noDir}, `hc: directory "/x" does not exist`},
+		{"another target's", &core.OpenError{Host: "hc", Target: "work", Err: noDir}, `hc: open work: hc: directory "/x" does not exist`},
+		{"another error", errors.New("hc: open home: refused"), "hc: open home: refused"},
+	} {
+		r := core.RestoreResult{RestoreStep: core.RestoreStep{Project: "demo", Target: "home"}, Err: tc.err}
+		if got := restoreRow(r); got.State != curtain.RowFailed || got.Note != tc.want {
+			t.Errorf("%s: row = %+v, want the note %q", tc.name, got, tc.want)
+		}
+		if _, reason := targetOp(theme.Default(), r); reason != tc.want {
+			t.Errorf("%s: reason on the sessions screen = %q, want %q", tc.name, reason, tc.want)
 		}
 	}
 }
