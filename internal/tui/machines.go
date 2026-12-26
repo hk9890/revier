@@ -457,9 +457,10 @@ func (s *machinesScreen) list() *list.Model {
 // inside it.
 func (s *machinesScreen) noMachines() bool { return !s.adds && len(s.hosts.Items()) == 0 }
 
-// shape is the rows in view, with the pane beside them, or its facts under them.
+// shape is the rows in view, with the pane beside them, or what a row has no
+// room for under them.
 func (s *machinesScreen) shape() shape {
-	return shape{pane: s.detail, list: s.list(), height: 1, under: func(sf surface) string { return s.facts(sf, sf.list-1) }}
+	return shape{pane: s.detail, list: s.list(), height: 1, under: s.under}
 }
 
 // header is the bar on the machines, and the title over the ssh hosts. The
@@ -535,39 +536,47 @@ func (s *machinesScreen) restyle(th theme.Theme) {
 	s.adding.SetDelegate(hostDelegate{theme: th})
 }
 
-// detail is the pane on the machines: the facts, and what Enter does. It is
-// empty on the ssh hosts, which are not asked.
+// detail is the pane on the machines: what the machine under the cursor
+// answered, why where it gave no version, and what Enter does. It is empty on
+// the ssh hosts, which are not asked.
 func (s *machinesScreen) detail(sf surface) string {
-	facts := s.facts(sf, sf.pane)
-	if facts == "" {
-		return ""
-	}
-	does := "Enter: show it here"
-	if _, ok := s.other(); !ok {
-		does = "Enter: back to its projects"
-	}
-	return facts + sf.theme.Meta.Render(ellipsis(does, sf.pane)) + "\n"
-}
-
-// facts is what the machine under the cursor answered, and why where it gave no
-// version, w wide.
-func (s *machinesScreen) facts(sf surface, w int) string {
 	it, ok := s.list().SelectedItem().(hostItem)
 	if !ok || it.check == nil {
 		return ""
 	}
-	th := sf.theme
+	th, w := sf.theme, sf.pane
 	line := func(label, value string, style lipgloss.Style) string {
 		return hang(th.Label.Render(pad(label, detailLabelWidth)), value, w, style) + "\n"
 	}
 	out := th.Header.Render(ellipsis(it.host, w)) + "\n"
 	state, style := it.check.state(th)
 	out += line("Status", state, style)
+	if it.check.self {
+		return out + th.Meta.Render(ellipsis("Enter: back to its projects", w)) + "\n"
+	}
 	if it.check.differs() {
-		out += line("", "differs from "+thisMachine+" ("+build.Version+")", th.Warning)
+		out += line("", differs(), th.Warning)
 	}
 	if it.check.err != nil {
 		out += line("Reason", it.check.err.Error(), th.Meta)
 	}
-	return out
+	return out + th.Meta.Render(ellipsis("Enter: show it here", w)) + "\n"
 }
+
+// under is why the machine under the cursor gave no version, or that it runs
+// another one than this machine: what its row does not say.
+func (s *machinesScreen) under(sf surface) string {
+	it, ok := s.other()
+	switch {
+	case !ok || s.adds:
+		return ""
+	case it.check.err != nil:
+		return hang("", it.check.err.Error(), sf.list-1, sf.theme.Meta)
+	case it.check.differs():
+		return hang("", it.host+": "+differs(), sf.list-1, sf.theme.Warning)
+	}
+	return ""
+}
+
+// differs is what a machine with another version is told apart by.
+func differs() string { return "differs from " + thisMachine + " (" + build.Version + ")" }

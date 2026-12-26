@@ -14,6 +14,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
@@ -324,11 +325,23 @@ func (m Model) here() string {
 
 // machineLead names the machine at the start of the top line, once there is
 // another one to take it for: on the lists, and on another one's desktop on
-// every screen. A name takes a third of the line at most, so that the buttons
-// after it have room.
+// every screen. A long name is cut to a third of the line, and further where
+// the title and the widest button after it, with the burger, need the room.
 func (m Model) machineLead() string {
 	w, _ := m.inner()
-	name := ellipsis(m.machine, max(w/3, minLeadName))
+	room := max(w/3, minLeadName)
+	if buttons := m.buttons(); len(buttons) > 0 {
+		beside := lipgloss.Width("  "+m.theme.Glyphs.Remote+"  ") + lipgloss.Width(m.barModifier())
+		if title := m.header().title; title != "" {
+			beside += lipgloss.Width(title + "  ")
+		}
+		widest := 0
+		for _, b := range buttons {
+			widest = max(widest, barWidth([]barAction{b, {label: burgerLabel}}, m.barModifier()))
+		}
+		room = min(room, max(w-beside-widest, 1))
+	}
+	name := ellipsis(m.machine, room)
 	switch {
 	case m.machine == "":
 		return ""

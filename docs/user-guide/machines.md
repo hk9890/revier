@@ -39,8 +39,8 @@ Each row says what the machine answered when the screen opened:
 | `revier failed` | The machine answers, but its revier could not be shown here. The pane says why. |
 | `this machine` | The one you sit at. Enter comes back to it. |
 
-In a terminal too narrow for the pane, what the pane says stands under the
-rows.
+In a terminal too narrow for the pane, the reason or the other version stands
+under the rows.
 
 To take a machine off the list, press **alt+d** (`remove`) on its row.
 

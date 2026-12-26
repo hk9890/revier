@@ -133,7 +133,7 @@ func TestANarrowTerminalSaysWhyAMachineDoesNotAnswer(t *testing.T) {
 		"lostbox":  {err: errors.New("lostbox: its host key is not the one this machine knows - run `ssh lostbox` and read what it says")},
 	})
 	m = step(m, "alt+r")
-	for _, size := range [][2]int{{80, 24}, {60, 20}, {60, 16}, {100, 14}} {
+	for _, size := range [][2]int{{80, 24}, {60, 20}, {60, 16}, {60, 12}, {60, 10}, {100, 14}} {
 		m = step(resize(m, size[0], size[1]), "home")
 		for _, want := range []string{"this machine", "does not resolve", "differs from this machine (" + build.Version + ")", "0.21.0", "read what it says"} {
 			if body := oneLine(m); !strings.Contains(body, want) {
@@ -145,6 +145,9 @@ func TestANarrowTerminalSaysWhyAMachineDoesNotAnswer(t *testing.T) {
 			fits(t, m, size[0])
 			m = step(m, "down")
 		}
+	}
+	if s := screen(step(m, "home")); strings.Contains(s, "Status") {
+		t.Errorf("screen =\n%s\nwant no word of what the row says already", s)
 	}
 	if s := screen(resize(step(m, "home"), 120, 30)); strings.Count(s, "Status") != 1 {
 		t.Errorf("screen =\n%s\nwant the facts in the pane alone", s)

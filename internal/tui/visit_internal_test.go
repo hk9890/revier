@@ -309,6 +309,8 @@ func TestALongMachineNameLeavesTheBarItsButtons(t *testing.T) {
 	} {
 		v := newVisitor(t)
 		v.m = named(v.m)
+		still := time.Now()
+		v.m.now = func() time.Time { return still }
 		for _, w := range []int{50, 60, 80} {
 			v.send(tea.WindowSizeMsg{Width: w, Height: 14})
 			burger := -1
@@ -328,6 +330,28 @@ func TestALongMachineNameLeavesTheBarItsButtons(t *testing.T) {
 					t.Errorf("at %d columns a click on the burger did not turn page %d", w, page)
 				}
 			}
+		}
+	}
+}
+
+// A screen's title stands between the name and its buttons: on a narrow
+// terminal the name gives way for both, and every page keeps its burger.
+func TestTheNameLeavesAScreensButtonsTheirRoom(t *testing.T) {
+	for _, name := range []string{"workstation", "workstation-in-the-office-of-the-platform-team.internal.example.com"} {
+		v := newVisitor(t)
+		v.m = v.m.WithDesktop(name, func() {})
+		for _, w := range []int{40, 50, 60} {
+			v.send(tea.WindowSizeMsg{Width: w, Height: 14})
+			v.press(tea.KeyPressMsg{Code: 's', Mod: tea.ModAlt})
+			for range v.m.barPages() {
+				cells := v.m.barCells()
+				if last := cells[len(cells)-1]; last.action.label != burgerLabel || last.x1 > w {
+					t.Errorf("at %d columns the top line = %q, want the burger whole", w, ansi.Strip(v.m.topLine(w)))
+				}
+				v.m.barTurn++
+			}
+			v.press(keyEsc)
+			v.press(keyEsc)
 		}
 	}
 }
