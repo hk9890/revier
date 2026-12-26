@@ -560,7 +560,7 @@ func (s *machinesScreen) detail(sf surface) string {
 	state, style := it.check.state(th)
 	out += line("Status", state, style)
 	if it.check.self {
-		return out + th.Meta.Render(ellipsis("Enter: back to its projects", w)) + "\n"
+		return out + "\n" + th.Meta.Render(ellipsis("Enter: back to its projects", w)) + "\n"
 	}
 	if it.check.differs() {
 		out += line("", differs(), th.Warning)
@@ -568,7 +568,7 @@ func (s *machinesScreen) detail(sf surface) string {
 	if it.check.err != nil {
 		out += line("Reason", it.check.err.Error(), th.Meta)
 	}
-	return out + th.Meta.Render(ellipsis("Enter: show it here", w)) + "\n"
+	return out + "\n" + th.Meta.Render(ellipsis("Enter: show it here", w)) + "\n"
 }
 
 // under is why the machine under the cursor gave no version, or that it runs
