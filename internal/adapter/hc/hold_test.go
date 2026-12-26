@@ -48,7 +48,7 @@ func TestAWindowHoldsATerminalWhoseProgramEnded(t *testing.T) {
 			if err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
 				t.Fatalf("Hold: %v", err)
 			}
-			if want := "\x1b[H\x1b[2J\x1b[3Jboom: no such file\r\n" + tc.wantEnding; out.String() != want {
+			if want := "\x1b[H\x1b[2J\x1b[3Jboom: no such file\r\n" + tc.wantEnding + "\x1b[K"; out.String() != want {
 				t.Errorf("the window shows %q, want %q", out.String(), want)
 			}
 			if labels := c.paramsOf("terminal.label"); len(labels) != 1 || asMap(labels[0]["labels"])["revier.held"] != "1" {
@@ -75,7 +75,7 @@ func TestAWindowThatHasTheOutputKeepsIt(t *testing.T) {
 	if err := (&hc.Host{Socket: sock}).HoldShown(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
 		t.Fatalf("Hold: %v", err)
 	}
-	if want := "\x1b[A\r\x1b[2K[claude exited with code 3; press Enter to close]"; out.String() != want {
+	if want := "\x1b[A\r\x1b[2K[claude exited with code 3; press Enter to close]\x1b[K"; out.String() != want {
 		t.Errorf("the window gets %q, want %q", out.String(), want)
 	}
 	if records := c.records(); len(records) != 0 || len(c.paramsOf("terminal.label")) != 1 {
@@ -83,18 +83,25 @@ func TestAWindowThatHasTheOutputKeepsIt(t *testing.T) {
 	}
 }
 
-// What a program that was full screen left there went with the attach, its panic
-// too: the window shows it as hc reads it.
+// What a program left on the full screen went with the attach, its panic too: it
+// takes the screen, and what the window has goes into the scrollback. A terminal
+// that only printed more than hc keeps has lines over its screen, and keeps the
+// window as it is.
 func TestAWindowShowsWhatAFullScreenProgramLeft(t *testing.T) {
-	c, sock := newCore(t)
-	c.read, c.fullScreen = "panic: boom", true
-	c.terminals = []*fakeTerminal{revierTerminal("t1", "finished", "exited")}
-	var out bytes.Buffer
-	if err := (&hc.Host{Socket: sock}).HoldShown(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
-		t.Fatalf("Hold: %v", err)
-	}
-	if want := "\x1b[H\x1b[2J\x1b[3Jpanic: boom\r\n[claude ended; press Enter to close]"; out.String() != want {
-		t.Errorf("the window gets %q, want %q", out.String(), want)
+	for above, want := range map[string]string{
+		"":                 "\x1b[A\r\x1b[2K\x1b[22J\x1b[Hpanic: boom\r\n[claude ended; press Enter to close]\x1b[K",
+		"line 1\nline 2\n": "\x1b[A\r\x1b[2K[claude ended; press Enter to close]\x1b[K",
+	} {
+		c, sock := newCore(t)
+		c.above, c.read, c.partly = above, "panic: boom", true
+		c.terminals = []*fakeTerminal{revierTerminal("t1", "finished", "exited")}
+		var out bytes.Buffer
+		if err := (&hc.Host{Socket: sock}).HoldShown(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
+			t.Fatalf("Hold: %v", err)
+		}
+		if out.String() != want {
+			t.Errorf("with %q above the screen the window gets %q, want %q", above, out.String(), want)
+		}
 	}
 }
 
@@ -110,7 +117,7 @@ func TestAWindowWhoseReadFailsStillShowsTheEnd(t *testing.T) {
 	if err := (&hc.Host{Socket: sock}).Hold(t.Context(), "t1", typed(t, "\n"), &out); err != nil {
 		t.Fatalf("Hold: %v", err)
 	}
-	if want := "\r\n(revier could not read what it left)\r\n[claude exited with code 1; press Enter to close]"; out.String() != want {
+	if want := "\r\n(revier could not read what it left)\r\n[claude exited with code 1; press Enter to close]\x1b[K"; out.String() != want {
 		t.Errorf("the window shows %q, want %q", out.String(), want)
 	}
 }

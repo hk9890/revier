@@ -246,20 +246,23 @@ func (t answeredTerminal) holdable() bool {
 }
 
 // clearWindow empties the window, its scrollback too, with the cursor at the top
-// left, and clearLine the line above the cursor, with the cursor at its start:
-// hc's own word for the end, after its attach. A program can leave text under
-// it.
+// left. clearLine empties the line above the cursor, with the cursor at its
+// start: hc's own word for the end, after its attach. A program can leave text
+// under it. pushScreen moves the screen into kitty's scrollback, with the cursor
+// at the top left.
 const (
 	clearWindow = "\x1b[H\x1b[2J\x1b[3J"
 	clearLine   = "\x1b[A\r\x1b[2K"
+	pushScreen  = "\x1b[22J\x1b[H"
 )
 
 // hold shows how the program of t, a finished terminal, ended, in place of
 // hc's own word for it. Where shown says that the window's attach showed all that
-// the program printed, that stays, with its colours, unless the program was full
-// screen: what it left there went with the attach. Else it shows what t left as
-// plain text, which is all hc gives of it, in place of what the window has; text
-// that cannot be read stays as it is. It waits for Enter on in, then removes the
+// the program printed, that stays, with its colours. What a program left on the
+// full screen went with the attach, so where t can have ended there, its text
+// takes the screen and what the window has goes into the scrollback. A window
+// with no such attach shows what t left as plain text, which is all hc gives of
+// it, in place of what it has; text that cannot be read stays as it is. It waits for Enter on in, then removes the
 // terminal. A terminal revier removes meanwhile, as a close or a shutdown does,
 // ends the hold too. The terminal carries heldLabel while held. Input typed
 // before the hold is dropped, so a key meant for the program does not close the
@@ -273,25 +276,31 @@ func (h *Host) hold(ctx context.Context, t answeredTerminal, panel revier.PanelI
 		if err := s.call("terminal.label", map[string]any{"terminal": panel.String(), "labels": map[string]string{heldLabel: "1"}}, nil); err != nil {
 			return "", err
 		}
-		var read struct {
-			Text     string `json:"text"`
-			Complete bool   `json:"complete"` // false for a terminal that was full screen, which has no history of it
-		}
-		err := s.call("terminal.read", map[string]any{"terminal": panel.String(), "lines": heldLines}, &read)
+		text, whole, err := s.left(panel, heldLines)
 		switch {
-		case shown && (read.Complete || refused(err)):
+		case shown && (whole || refused(err)):
 			return clearLine, nil
 		case refused(err):
 			return "\n(revier could not read what it left)\n", nil
+		case err != nil:
+			return "", err
+		case !shown:
+			return clearWindow + text + "\n", nil
 		}
-		return clearWindow + strings.TrimSuffix(read.Text, "\n") + "\n", err
+		// The full screen has no lines above it. A terminal that has some ended
+		// off it, and hc only misses older ones.
+		screen, _, err := s.left(panel, 0)
+		if err != nil || strings.TrimSpace(screen) != strings.TrimSpace(text) {
+			return clearLine, err
+		}
+		return clearLine + pushScreen + text + "\n", nil
 	})
 	if !held {
 		return nil
 	}
 	left += fmt.Sprintf("[%s %s; press Enter to close]", programOf(t.terminal), endOf(t.terminal))
 	// The terminal is raw, so a newline alone returns to no margin.
-	_, _ = io.WriteString(out, strings.ReplaceAll(left, "\n", "\r\n"))
+	_, _ = io.WriteString(out, strings.ReplaceAll(left, "\n", "\r\n")+"\x1b[K")
 	DropTyped(in)
 	for {
 		enter, ended := EnterWithin(in, heldPoll)
@@ -307,6 +316,18 @@ func (h *Host) hold(ctx context.Context, t answeredTerminal, panel revier.PanelI
 			return nil
 		}
 	}
+}
+
+// left is the text a terminal left, with lines of history above its screen.
+// whole is false where hc misses some of it, and for a terminal that was full
+// screen at any time.
+func (s *session) left(panel revier.PanelID, lines int) (text string, whole bool, err error) {
+	var read struct {
+		Text     string `json:"text"`
+		Complete bool   `json:"complete"`
+	}
+	err = s.call("terminal.read", map[string]any{"terminal": panel.String(), "lines": lines}, &read)
+	return strings.TrimSuffix(read.Text, "\n"), read.Complete, err
 }
 
 // refused reports an error the core answered with, unlike one of a core that
