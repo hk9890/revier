@@ -37,7 +37,7 @@ const (
 // open, and the keys of config.toml it changes itself.
 type configScreen struct {
 	root      string          // the configuration root config.toml and tags.md are under
-	ui        config.UI       // [ui] as Load resolved it: an unknown theme or glyph set is empty
+	ui        config.UI       // [ui] as config.toml holds it, read with problems: an unknown theme or glyph set is empty
 	problems  []error         // what config.toml declares that nothing can use, read at the open, after each write and with the files
 	refused   []error         // why each shared target cannot be used, parallel to them and read with them (config.SharedRefusals)
 	row       int             // the row the cursor is on
@@ -46,7 +46,7 @@ type configScreen struct {
 	drop      *revier.Target  // the shared target the delete question waits on a y for, nil for none
 	filter    string          // [filter] default as config.toml holds it
 	text      textinput.Model // the default filter or a tag's description, while it is typed
-	opened    string          // what text held as it opened, which Enter does not write: the file can hold another value by then
+	opened    string          // what chord or text held as it opened, which Enter does not write: the file can hold another value by then
 	described *catalogRow     // the tag whose description text holds; nil for the default filter
 	lines     map[int]int     // the row drawn on each body line, for a click and a page key
 	headings  map[int]bool    // the body lines a section's heading is drawn on
@@ -77,7 +77,9 @@ func (w configWritten) apply(m *Model) tea.Cmd {
 		m.setFiles(w.targets.Shared, m.named, w.targets.Projects)
 		m.config.refused = config.SharedRefusals(m.projects, m.shared, m.usable)
 	case w.tags:
+		was := m.config.place(m.surface())
 		m.tagDoc, m.tagDocErr = readTagDoc(m.configRoot)
+		m.config.follow(m.surface(), was)
 	}
 	return nil
 }
@@ -180,6 +182,7 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return res, cs.openTargetForm(sf, cs.row-int(configRows))
 	case configRow(cs.row) == rowTrigger && key.Matches(msg, sf.keys.Enter):
 		cs.chord.SetValue(cs.ui.TriggerKey)
+		cs.opened = cs.chord.Value()
 		cs.chord.CursorEnd()
 		return res, cs.chord.Focus()
 	case msg.bare(tea.KeyLeft):
@@ -202,7 +205,7 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
 		raw := strings.TrimSpace(cs.chord.Value())
-		if raw != "" && raw == cs.ui.TriggerKey {
+		if raw != "" && raw == cs.opened {
 			// The file can hold another key by now, which nobody asked to lose.
 			cs.chord.Blur()
 			return res, nil
@@ -213,7 +216,6 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		if res.err = cs.set("ui", "trigger_key", raw); res.err != nil {
 			return res, nil
 		}
-		cs.ui.TriggerKey = raw
 		cs.chord.Blur()
 		return res, nil
 	case altRune(msg):
@@ -226,29 +228,25 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 
 // change steps the value of the row under the cursor.
 func (cs *configScreen) change(step int) outcome {
-	ui := cs.ui
 	switch configRow(cs.row) {
 	case rowTheme:
-		ui.Theme = cycle(theme.Themes(), cmp.Or(ui.Theme, theme.DefaultTheme), step)
-		return cs.setUI(ui, "theme", ui.Theme)
+		return cs.setUI("theme", cycle(theme.Themes(), cmp.Or(cs.ui.Theme, theme.DefaultTheme), step))
 	case rowGlyphs:
-		ui.Glyphs = cycle(theme.GlyphSets(), cmp.Or(ui.Glyphs, theme.DefaultGlyphs), step)
-		return cs.setUI(ui, "glyphs", ui.Glyphs)
+		return cs.setUI("glyphs", cycle(theme.GlyphSets(), cmp.Or(cs.ui.Glyphs, theme.DefaultGlyphs), step))
 	}
 	return outcome{}
 }
 
 // setUI writes one key of [ui], and hands back the theme the surface is
 // repainted in.
-func (cs *configScreen) setUI(ui config.UI, key, value string) outcome {
-	th, err := theme.Lookup(ui.Theme, ui.Glyphs)
-	if err != nil {
-		return outcome{err: err}
-	}
+func (cs *configScreen) setUI(key, value string) outcome {
 	if err := cs.set("ui", key, value); err != nil {
 		return outcome{err: err}
 	}
-	cs.ui = ui
+	th, err := theme.Lookup(cs.ui.Theme, cs.ui.Glyphs)
+	if err != nil {
+		return outcome{err: err}
+	}
 	return outcome{then: configWritten{theme: &th}}
 }
 
@@ -288,16 +286,88 @@ func (cs *configScreen) write(write func(root string) error) error {
 	return nil
 }
 
-// follow keeps the cursor on its row when the shared targets over it are read
-// again and are now more or fewer, as a value typed there is drawn on it.
-func (cs *configScreen) follow(was, now int) {
-	if cs.row >= int(configRows)+was {
-		cs.row += now - was
+// configPlace is what the cursor is on: the rows under it can be more or fewer
+// once the files are read again.
+type configPlace struct {
+	row    int            // its index
+	filter int            // the index of the default filter's row then
+	target *revier.Target // the shared target of the row, nil for none
+	nth    int            // how many targets of its name stand over it
+	twin   bool           // another target reads the same
+	tag    *catalogRow    // its tag, nil for none
+}
+
+func (cs *configScreen) place(sf surface) configPlace {
+	p := configPlace{row: cs.row, filter: cs.filterRow(sf)}
+	if i, ok := cs.targetRow(sf); ok {
+		p.target = &sf.targets[i]
+		p.nth = len(sameName(sf.targets[:i], p.target.Name))
+		p.twin = readTwice(sf.targets, *p.target)
 	}
+	if tag, ok := cs.tagRow(sf); ok {
+		p.tag = &tag
+	}
+	// A description just written, too: its tag can have had a row past the last.
+	if cs.described != nil && (cs.text.Focused() || cs.row > cs.lastRow(sf)) {
+		p.tag = cs.described
+	}
+	return p
+}
+
+// follow puts the cursor back on what it was on. What is gone leaves it on the
+// row now in its place, but a description being typed keeps a row of its own,
+// past the last.
+func (cs *configScreen) follow(sf surface, was configPlace) {
+	last := cs.lastRow(sf)
+	switch {
+	case was.tag != nil:
+		if i := cs.tagIndex(sf, *was.tag); i >= 0 {
+			cs.row = i
+			return
+		}
+		if cs.text.Focused() {
+			cs.row = last + 1
+			return
+		}
+	case was.target != nil:
+		// config.toml can hold a name twice, which revier refuses on the second:
+		// a target that changed is then the one in its place among them.
+		if i := targetIndex(sf.targets, *was.target); i >= 0 && !was.twin && !readTwice(sf.targets, *was.target) {
+			cs.row = int(configRows) + i
+			return
+		}
+		if same := sameName(sf.targets, was.target.Name); len(same) > 0 {
+			cs.row = int(configRows) + same[min(was.nth, len(same)-1)]
+			return
+		}
+		cs.row = min(cs.row, last)
+		return
+	case was.row < int(configRows):
+		return
+	}
+	cs.row = min(max(cs.filterRow(sf)+was.row-was.filter, cs.addTargetRow(sf)), last)
+}
+
+// readTwice reports whether two of targets are the same as t.
+func readTwice(targets []revier.Target, t revier.Target) bool {
+	i := targetIndex(targets, t)
+	return i >= 0 && targetIndex(targets[i+1:], t) >= 0
+}
+
+// sameName is the indices of the targets called name.
+func sameName(targets []revier.Target, name revier.TargetName) []int {
+	var out []int
+	for i, t := range targets {
+		if t.Name == name {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // readProblems takes the problems of config.toml as the file holds it now,
-// and its default filter.
+// its [ui] and its default filter. The surface keeps the theme it is drawn in
+// until one is chosen here.
 // A file that does not decode has that as its one problem.
 func (cs *configScreen) readProblems() {
 	cfg, err := config.Read(cs.root)
@@ -306,6 +376,7 @@ func (cs *configScreen) readProblems() {
 		return
 	}
 	cs.problems = cfg.Problems
+	cs.ui = cfg.UI
 	cs.filter = cfg.Filter.Default
 }
 
@@ -326,7 +397,51 @@ func cycle(values []string, current string, step int) string {
 const configLabelWidth = 14
 
 // shape is text over the whole width: the screen is about no project.
-func (cs *configScreen) shape() shape { return shape{at: overSetting(cs.rowAt)} }
+func (cs *configScreen) shape() shape { return shape{at: cs.settingAt} }
+
+// settingAt is the row under the pointer, and the arrow of its value.
+func (cs *configScreen) settingAt(x, line int) hovered {
+	over := overSetting(cs.rowAt)(x, line)
+	if over.kind != hoverSetting {
+		return over
+	}
+	switch at, width := x-2-configLabelWidth, lipgloss.Width(cs.stepped(configRow(over.index))); {
+	case at < 0 || at >= width:
+	case at < lipgloss.Width(stepBack):
+		over.step = -1
+	case at >= width-lipgloss.Width(stepOn):
+		over.step = 1
+	}
+	return over
+}
+
+// The arrows around a value that steps, each a button with the blank beside it.
+const (
+	stepBack = "‹ "
+	stepOn   = " ›"
+)
+
+// stepped is the value of a row whose arrows step it, empty for another row.
+// The value stands in the middle of the widest one's room, so an arrow stays
+// under the pointer that clicks it again.
+func (cs *configScreen) stepped(r configRow) string {
+	var value string
+	var values []string
+	switch r {
+	case rowTheme:
+		value, values = cmp.Or(cs.ui.Theme, theme.DefaultTheme), theme.Themes()
+	case rowGlyphs:
+		value, values = cmp.Or(cs.ui.Glyphs, theme.DefaultGlyphs), theme.GlyphSets()
+	default:
+		return ""
+	}
+	width := 0
+	for _, v := range values {
+		width = max(width, lipgloss.Width(v))
+	}
+	left := (width - lipgloss.Width(value)) / 2
+	return stepBack + pad(strings.Repeat(" ", left)+value, width) + stepOn
+}
 
 // overSetting is what the pointer is over on a settings screen: the row drawn
 // on the line, where rowAt has one that takes a click.
@@ -362,9 +477,13 @@ func rowsOnPage(lines map[int]int, row, room int) func(dir int) int {
 }
 
 func (cs *configScreen) header(sf surface) header {
+	file := config.File(sf.configRoot)
+	if cs.row > cs.filterRow(sf) {
+		file = config.TagDocFile(sf.configRoot)
+	}
 	h := header{
 		title:    "Configuration",
-		subtitle: pathNote(sf.theme, "written to ", config.ContractHome(config.File(sf.configRoot)), " as it changes", sf.list-1),
+		subtitle: pathNote(sf.theme, "written to ", config.ContractHome(file), " as it changes", sf.list-1),
 		unruled:  true,
 	}
 	if cs.drop != nil {
@@ -381,7 +500,8 @@ func (cs *configScreen) body(sf surface) bodyText {
 // mouse is the wheel and a click on a row. The wheel scrolls the body past
 // the cursor, which stays: the problems over the first row are read so on a
 // short terminal, and the next key or click brings the cursor's row back. A
-// click puts the cursor on its row, and a second one runs it as Enter does.
+// click puts the cursor on its row, and a second one runs it as Enter does. A
+// click on an arrow of the row's value steps it, each time.
 func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.wheel != 0 {
 		cs.reading = true
@@ -391,6 +511,9 @@ func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 		return outcome{err: sf.err}, nil
 	}
 	cs.row, cs.reading = p.over.index, false
+	if p.over.step != 0 {
+		return cs.change(p.over.step), nil
+	}
 	if !p.twice {
 		return outcome{}, nil
 	}
@@ -470,8 +593,8 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		first = strings.TrimPrefix(first, "\n")
 	}
 	heading(first)
-	row(int(rowTheme), "Theme", "‹ "+cmp.Or(cs.ui.Theme, theme.DefaultTheme)+" ›", "", false)
-	row(int(rowGlyphs), "Glyphs", "‹ "+cmp.Or(cs.ui.Glyphs, theme.DefaultGlyphs)+" ›", "", false)
+	row(int(rowTheme), "Theme", cs.stepped(rowTheme), "", false)
+	row(int(rowGlyphs), "Glyphs", cs.stepped(rowGlyphs), "", false)
 	trigger, triggerNote := cmp.Or(cs.ui.TriggerKey, config.DefaultTriggerKey), "the desktop key that opens revier"
 	if cs.chord.Focused() {
 		trigger, triggerNote = typedSetting(th, cs.chord, triggerNote, w)

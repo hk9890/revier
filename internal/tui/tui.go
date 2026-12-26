@@ -366,8 +366,9 @@ type hiddenMsg struct {
 }
 
 // reloadedMsg is the project files read again: on the raise of the popup,
-// what `revier new` or an edit changed while it was hidden, and after
-// the assistant, what it wrote.
+// what `revier new` or an edit changed while it was hidden, after
+// the assistant, what it wrote, and after a write that found config.toml
+// changed, what changed it (filesChanged).
 type reloadedMsg struct {
 	shared   []map[string]any
 	agents   []map[string]any
@@ -1030,7 +1031,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true
 		}
+		was := m.fscreen.place(m.surface())
 		m.show()
+		m.fscreen.stay(m.surface(), was)
 		picked := m.takePick()
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
@@ -1144,6 +1147,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The statuses run on whatever was read last: a failed read keeps
 		// the old ones running, as it keeps the old list.
 		statuses := m.status.config
+		onConfig, onFilter := m.config.place(m.surface()), m.fscreen.place(m.surface())
 		m.tagDoc, m.tagDocErr = msg.tagDoc, msg.tagErr
 		switch {
 		case msg.err == nil:
@@ -1151,7 +1155,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// again, so the rest they hold of the files is too. config.toml
 			// is read here once more: a screen can have written it since
 			// the read this message answers.
-			m.config.follow(len(m.shared), len(msg.shared))
 			m.setFiles(msg.shared, msg.agents, msg.projects)
 			m.config.refused = msg.refused
 			m.config.readProblems()
@@ -1167,9 +1170,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			// The old list stands: a file broken while hidden must not
 			// empty the popup. Logs "reload on raise" at Warn with err: the
-			// read of config.toml and the project files on the raise failed.
+			// read of config.toml and the project files failed, on the raise or
+			// the focus, or after a write that found config.toml changed.
 			slog.Warn("reload on raise", "err", msg.err)
 		}
+		m.config.follow(m.surface(), onConfig)
+		m.fscreen.stay(m.surface(), onFilter)
 		status := m.retakeStatuses(statuses)
 		// A read that failed is a read too: the pick waits for no other.
 		m.pick.read = !m.pick.IsZero()
