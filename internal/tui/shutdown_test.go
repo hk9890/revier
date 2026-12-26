@@ -717,7 +717,12 @@ func TestTheShutdownFooterFollowsTheStep(t *testing.T) {
 	if foot := footer(m); !strings.Contains(foot, "enter back") {
 		t.Errorf("footer = %q on Cancel, want enter back", foot)
 	}
-	for range 3 {
+	// No target without an agent is open, so Enter has nothing to shut down.
+	m, _ = press(m, "up")
+	if foot := footer(m); strings.Contains(foot, "enter") || !strings.Contains(foot, "choose") {
+		t.Errorf("footer = %q on a part with nothing to close, want no enter", foot)
+	}
+	for range 2 {
 		m, _ = press(m, "up")
 		if foot := footer(m); !strings.Contains(foot, "enter shut down") {
 			t.Errorf("footer = %q on %q, want enter shut down", foot, selectedRow(t, m))

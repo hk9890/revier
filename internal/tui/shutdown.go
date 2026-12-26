@@ -283,7 +283,8 @@ func (s *shutdown) offersPause(sf surface, plan []core.CloseStep) bool {
 // help is the confirm's footer: its rows' keys, and alt+p while it
 // offers the pause, and the page keys while the body is longer than the
 // screen. They stand behind esc, so a footer too narrow for all of them drops
-// the page keys and keeps the way back. With no row to choose, as on its
+// the page keys and keeps the way back. A part with nothing to close offers no
+// Enter. With no row to choose, as on its
 // result or with nothing to close, only the way back, and after a full
 // shutdown the quit, which any key is.
 func (s *shutdown) help(sf surface) []key.Binding {
@@ -300,7 +301,10 @@ func (s *shutdown) help(sf surface) []key.Binding {
 	case s.one:
 		enter = strings.ToLower(s.verb())
 	}
-	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", enter)}
+	keys := []key.Binding{helpKey("↑↓", "choose")}
+	if s.row == s.cancelRow() || len(s.plan) > 0 {
+		keys = append(keys, helpKey("enter", enter))
+	}
 	if s.offersPause(sf, s.plan) {
 		keys = append(keys, helpKey(pauseKey, "pause first"))
 	}
