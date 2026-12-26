@@ -92,8 +92,8 @@ func (m Model) openCreate() (tea.Model, tea.Cmd) {
 
 // addProject puts a project just written in as the selected row, at once and not a
 // refresh later, as its file alone gives it: no survey has looked for what of it
-// runs (Model.looked). The screen that wrote it closes. A file of the built-in's name takes its place. It goes
-// where the next start puts it: among the files by file name, before the
+// runs (Model.looked). The screen that wrote it closes, and a query that hides it
+// goes. A file of the built-in's name takes its place. It stands where the next start puts it: among the files by file name, before the
 // built-in, and its row among the rows that need the user as much.
 func (m *Model) addProject(p core.Project) {
 	rest := without(m.projects, p.Name)
@@ -120,7 +120,7 @@ func (m *Model) addProject(p core.Project) {
 	m.layout()
 	m.keepListed(p.Name)
 	m.reload()
-	m.selectName(p.Name)
+	m.selectListed(p.Name)
 }
 
 // open clears the field for a new visit.

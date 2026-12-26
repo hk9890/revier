@@ -614,3 +614,22 @@ func TestASurveyOfAnOlderProjectOfTheNameSaysNothingOfTheNewOne(t *testing.T) {
 		t.Errorf("pane =\n%s\nwant the new project surveyed", p)
 	}
 }
+
+// A query that hides the project just added goes, so the next Enter opens the new
+// project and not another one.
+func TestAQueryDoesNotHideAProjectJustAdded(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	testenv.NoTools(t)
+	dir := filepath.Join(t.TempDir(), "widget")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
+	m, _ = press(typeInto(m, "project-01"), "alt+n")
+	m, _ = press(typeInto(m, dir), "enter")
+	wantSelected(t, m, "widget", "it was just added")
+	if q := query(m); !strings.Contains(q, "filter projects") {
+		t.Errorf("query line = %q, want the query gone", q)
+	}
+}

@@ -80,9 +80,14 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	if m.before == name {
 		m.before = p.Name
 	}
-	if !m.selectName(p.Name) && m.filter != "" {
+	m.selectListed(p.Name)
+}
+
+// selectListed puts the cursor on the project. A query that hides it goes.
+func (m *Model) selectListed(name revier.ProjectName) {
+	if !m.selectName(name) && m.filter != "" {
 		m.setFilter("")
-		m.selectName(p.Name)
+		m.selectName(name)
 	}
 }
 
