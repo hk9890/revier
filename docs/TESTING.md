@@ -111,9 +111,6 @@ real view moves the focus: it has no headless test.
   back to the model with a helper from `internal/tui/helpers_test.go`, not with
   an inline `m.Update(cmd())` or `update(m, cmd())`. Feed by hand only to
   assert between the run and the feed, as `TestEnterOnATargetRunsGo` does.
-- In an external `internal/tui` test, put a path that is only set-up in its
-  field with `pathInto`, not `typeInto`: every character typed lists a
-  directory and draws the screen.
 - In an external `internal/tui` test, build a model that the test clicks with
   `refreshed` or `projectSurface`, whose clocks stand still, or give it the
   `clocked` helper's clock: on the real clock the double-click window in

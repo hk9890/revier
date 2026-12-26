@@ -547,7 +547,8 @@ func pathInto(m tui.Model, path string) tui.Model {
 	return typeInto(m, path[last:])
 }
 
-// typeInto types text into the screen's field, a rune at a time.
+// typeInto types text into the screen's field, a rune at a time. A path that is
+// only set-up goes in with pathInto.
 func typeInto(m tui.Model, text string) tui.Model {
 	for _, r := range text {
 		m, _ = press(m, string(r))

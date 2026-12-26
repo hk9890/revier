@@ -212,7 +212,7 @@ func TestTheNewProjectScreenNamesItsOwnHomeAndTheSharedTargets(t *testing.T) {
 	m = resize(m, 120, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, "~/dev/widget")
+	m = pathInto(m, "~/dev/widget")
 
 	body := screen(m)
 	if !strings.Contains(body, "its own home and shared targets: browser") {
@@ -238,7 +238,7 @@ func TestTheNewProjectScreenNamesTheSharedTargetsWhenOneIsHome(t *testing.T) {
 	m = resize(m, 120, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, "~/dev/widget")
+	m = pathInto(m, "~/dev/widget")
 
 	body := screen(m)
 	if !strings.Contains(body, "with the shared targets: home") || strings.Contains(body, "its own home") {
@@ -501,7 +501,7 @@ func TestEscFromTheNewProjectScreenDropsItsError(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, "/p/project-00")
+	m = pathInto(m, "/p/project-00")
 	m, _ = press(m, "enter")
 	if f := footer(m); !strings.Contains(f, "already") {
 		t.Fatalf("footer = %q, want the project refused", f)
@@ -577,7 +577,7 @@ func TestAFolderThatIsAProjectIsRefused(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, "/p/widget/")
+	m = pathInto(m, "/p/widget/")
 	m, _ = press(m, "enter")
 	if f := footer(m); !strings.Contains(f, `already project "other"`) {
 		t.Errorf("footer = %q, want the folder refused", f)
