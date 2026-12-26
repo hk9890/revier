@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
@@ -151,6 +152,38 @@ func TestThePlanNamesTheConversationARunningWorkspaceDoesNotResume(t *testing.T)
 	}
 	if !slices.Equal(b.must, []string{mustSkip}) {
 		t.Errorf("must = %q, want it counted as a skip", b.must)
+	}
+}
+
+// A recorded agent's row shows the live agent that holds its conversation,
+// wherever that one runs in the workspace. One the survey could not read makes
+// no claim.
+func TestThePlanPairsARecordedAgentWithTheOneThatHoldsItsConversation(t *testing.T) {
+	th := theme.Default()
+	ref := revier.TargetRef{Host: "hc", ID: "1"}
+	live := func(id revier.SessionID, activity string) revier.AgentView {
+		return revier.AgentView{Ref: ref, State: revier.AgentState{Harness: "claude", Session: id, Activity: activity}}
+	}
+	saved := session.Session{Projects: []session.Project{{Name: "shop", Targets: []session.Target{{Name: "home", Agents: []session.Agent{
+		{Harness: "claude", Session: "aaa"}, {Harness: "claude", Session: "bbb"},
+	}}}}}}
+	for name, tc := range map[string]struct {
+		agents []revier.AgentView
+		want   []string
+	}{
+		"the second alone": {[]revier.AgentView{live("bbb", "task b")}, []string{"aaa not resumed: its workspace ran already", "task b"}},
+		"in another order": {[]revier.AgentView{live("bbb", "task b"), live("aaa", "task a")}, []string{"task a", "task b"}},
+		"one not read":     {[]revier.AgentView{live("", "task c"), live("bbb", "task b")}, []string{"aaa unknown whether an agent holds it", "task b"}},
+	} {
+		sf := surface{theme: th, spun: th, views: []revier.ProjectView{{
+			Project: revier.Project{Name: "shop"}, Targets: []revier.TargetView{{Name: "home", Host: "hc", Available: true, Ref: ref}}, Agents: tc.agents,
+		}}}
+		c := &core.Core{Runtime: hosttest.NewRuntime("hc")}
+		rows := strings.Join(strings.Fields(ansi.Strip(restoreSteps(sf, c.RestorePreview(saved, core.Report{Views: sf.views}, nil), 100, true)[0].rows)), " ")
+		first, second := strings.Index(rows, tc.want[0]), strings.Index(rows, tc.want[1])
+		if first < 0 || second < first || strings.Contains(rows, "not running") {
+			t.Errorf("%s: rows = %q, want %q in order", name, rows, tc.want)
+		}
 	}
 }
 

@@ -124,6 +124,9 @@ const (
 	// target ran already: an agent's start runs a workspace with none of its
 	// conversations (decisions/0234). The session keeps it.
 	AgentNotResumed
+	// AgentMayRun is AgentNotResumed where the survey could not read the
+	// conversation of every agent of the target: one of them may hold it.
+	AgentMayRun
 )
 
 var agentNames = map[AgentOutcome]string{
@@ -138,6 +141,7 @@ var agentNames = map[AgentOutcome]string{
 	AgentConversationGone: "conversation gone",
 	AgentUnknown:          "no such agent",
 	AgentNotResumed:       "not resumed",
+	AgentMayRun:           "may run",
 }
 
 func (o AgentOutcome) String() string { return agentNames[o] }
@@ -331,6 +335,17 @@ func (c *Core) Lost(seen session.Session, r Report) bool {
 		return false
 	}
 	return slices.ContainsFunc(c.RestorePlan(seen, r), func(step RestoreStep) bool { return step.Action == RestoreLaunch })
+}
+
+// instanceOf is the instance the survey r found the target of step in, or zero.
+func instanceOf(step RestoreStep, r Report) revier.TargetRef {
+	for _, v := range r.Views {
+		if v.Project.Name == step.Project {
+			tv, _ := targetView(v, step.Target)
+			return tv.Ref
+		}
+	}
+	return revier.TargetRef{}
 }
 
 // sessionOf is the walk a save and a snapshot share, so the two cannot disagree

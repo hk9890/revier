@@ -165,7 +165,7 @@ func TestAgentNewNeedsTheWorkspaceOpen(t *testing.T) {
 // After a full shutdown, --no-focus starts the workspace on hc with no window,
 // prints the address of the agent it added beside the layout's, and says on
 // stderr that it started it. The shutdown stays on record, and the restore names
-// the conversation it does not resume. The next open shows every tab in one
+// the conversation it does not resume, once every agent there names its own. The next open shows every tab in one
 // window.
 func TestAgentNewNoFocusStartsAClosedProjectInNoWindow(t *testing.T) {
 	work(t)
@@ -194,6 +194,12 @@ func TestAgentNewNoFocusStartsAClosedProjectInNoWindow(t *testing.T) {
 		t.Error("no shutdown on record, want it kept for the restore")
 	}
 
+	if out := capture(t, "session", "restore", "--dry-run"); !strings.Contains(out, "running, unknown whether an agent holds 1 conversation: abc-123") {
+		t.Errorf("restore --dry-run printed %q, want no claim while the new agents name no conversation", out)
+	}
+	for _, pid := range agentPanes(t) {
+		listConversation(t, pid, "new-"+pid, "")
+	}
 	if out := capture(t, "session", "restore", "--dry-run"); !strings.Contains(out, "running, 1 conversation not resumed: abc-123") {
 		t.Errorf("restore --dry-run printed %q, want the conversation it leaves named", out)
 	}

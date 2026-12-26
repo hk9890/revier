@@ -371,6 +371,17 @@ func agentStatus(t *testing.T, status string) {
 	}
 }
 
+// listConversation makes the fake claude list the process pid as holding the
+// filed conversation id, worked on in dir.
+func listConversation(t *testing.T, pid, id, dir string) {
+	t.Helper()
+	fileConversation(t, id)
+	session := `{"pid": ` + pid + `, "kind": "interactive", "sessionId": "` + id + `", "cwd": "` + dir + `", "status": "idle"}`
+	if err := os.WriteFile(filepath.Join(sessionsDir, pid+".json"), []byte(session), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // shutDownOnRecord is the full shutdown the state records, nil with none.
 func shutDownOnRecord(t *testing.T) *state.ShutDown {
 	t.Helper()

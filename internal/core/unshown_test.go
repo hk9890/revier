@@ -271,3 +271,21 @@ func TestARestoreNamesTheConversationsOfAProjectStartedMeanwhile(t *testing.T) {
 		t.Errorf("opened %d, agents %v; want none opened and only the lost one not resumed", opened, out[0].Agents)
 	}
 }
+
+// An agent whose conversation the survey could not read may hold a recorded
+// one, so the restore does not say that it was not resumed.
+func TestARestoreSaysWhereItCannotTellIfAConversationRuns(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("session:revier", "kitty", agent("1", "runs", ""), agent("2", "", ""))
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
+	projects := []core.Project{prepared(t, agentProject())}
+	s := savedAgents(session.Agent{Harness: "claude", Session: "runs"}, session.Agent{Harness: "claude", Session: "abc-123"})
+
+	report := survey(t, c, projects)
+	restored, _ := c.Restore(t.Context(), s, report, projects, core.RestoreOpts{})
+	for what, out := range map[string]core.Restored{"preview": c.RestorePreview(s, report, projects), "restore": restored} {
+		if got, want := out[0].Note(), "running, unknown whether an agent holds 1 conversation: abc-123"; got != want {
+			t.Errorf("%s: note = %q, want %q", what, got, want)
+		}
+	}
+}
