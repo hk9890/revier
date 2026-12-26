@@ -315,8 +315,9 @@ kitty, and GNOME with the Window Control extension. See
 - `revier setup install` keeps the popup on top and hides it when another
   window takes the focus; see
   [The popup's window](integrations/gnome.md#the-popups-window). That hide
-  acts as Esc. An error the popup showed stays, and a screen or a question,
-  such as the help or a delete, still waits for you.
+  acts as Esc. An error the popup showed stays, unless the raise opens on the
+  dialog [after a full shutdown](#after-a-full-shutdown), and a screen or a
+  question, such as the help or a delete, still waits for you.
 - A full shutdown or a restore that you start in the popup runs under a
   curtain on every monitor, so the windows that open and close stay out of
   sight. The curtain on the main monitor lists each step; Tab shows it on one

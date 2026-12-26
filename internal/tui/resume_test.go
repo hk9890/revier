@@ -220,6 +220,38 @@ func TestARestoreWithTargetsThatFailEndsOnTheListAndSaysSo(t *testing.T) {
 	}
 }
 
+// The start dialog opens with its keys in the footer, and not with what an
+// earlier restore came to, which reads as an error of the dialog: on the raise,
+// on a refresh, and after an end with no shutdown.
+func TestTheStartDialogOpensWithNoMessageOfAnEarlierRestore(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		again func(root, session string)
+		opens func(tui.Model) tui.Model
+	}{
+		{"raise", func(root, session string) { shutDownAt(t, root, time.Now(), session) }, tui.Model.Raised},
+		{"refresh", func(root, session string) { shutDownAt(t, root, time.Now(), session) }, survey},
+		{"raise after an unclean end", func(root, session string) { setAside(t, root, session) }, tui.Model.Raised},
+		{"refresh after an unclean end", func(root, session string) { setAside(t, root, session) }, survey},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, rt, root, s := shutDownWorld(t)
+			rt.OpenErr = errors.New("kitty refused")
+			m, cmd := restoreConfirmed(t, m)
+			m = run(m, cmd)
+			if foot := footer(m); !strings.Contains(foot, "did not open") {
+				t.Fatalf("footer = %q, want the restore's failure", foot)
+			}
+
+			tc.again(root, s.ID)
+			m = tc.opens(m)
+			if foot := footer(m); strings.Contains(foot, "did not open") || !strings.Contains(foot, "enter confirm") {
+				t.Errorf("footer = %q, want the dialog's keys", foot)
+			}
+		})
+	}
+}
+
 // Where the runtime cannot be used, a restore opens nothing and says why once,
 // and the shutdown stays on record: the next start offers it again.
 func TestARestoreWithNoUsableRuntimeSaysWhyAndKeepsTheOffer(t *testing.T) {

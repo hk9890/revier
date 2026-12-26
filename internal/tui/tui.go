@@ -1405,7 +1405,7 @@ func (m *Model) offerResume() {
 	case st.ShutDown != nil:
 		m.openResume(*st.ShutDown)
 	case st.Unclean != nil:
-		*m.resume, m.screen = m.setAside(*st.Unclean), m.resume
+		m.showResume(m.setAside(*st.Unclean))
 		m.uncleanOffer = nil
 	}
 }
