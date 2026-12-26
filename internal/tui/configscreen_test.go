@@ -720,3 +720,32 @@ func TestTheCursorStaysOnATagDescribedInAMendedFile(t *testing.T) {
 		t.Errorf("cursor on %q, want it on rust with its description", row)
 	}
 }
+
+// The popup's switch button names the key the desktop holds: a trigger key
+// changed in the file is not installed yet, and only the config screen shows it.
+func TestATriggerKeyChangedInTheFileIsNamedOnTheConfigScreenAlone(t *testing.T) {
+	const text = "[ui]\ntrigger_key = \"super+%s\"\n"
+	root := configRoot(t, fmt.Sprintf(text, "space"))
+	_, _, c, projects := world(t, 1)
+	cfg, err := config.Read(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), "").WithPopup().StaticCursors())
+	m = resize(survey(m), 140, 20)
+	m = rewritten(t, m, root, fmt.Sprintf(text, "j"))
+	if bar := barLine(m); !strings.Contains(bar, "agents super+space") {
+		t.Errorf("bar = %q, want the key it started with", bar)
+	}
+	m, _ = press(m, "alt+c")
+	m = configOn(t, m, "Trigger key")
+	if row := selectedRow(t, m); !strings.Contains(row, "super+j") {
+		t.Errorf("row = %q, want the key of the file", row)
+	}
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(clearField(m), "super+k"), "enter")
+	m, _ = press(m, "esc")
+	if bar := barLine(m); !strings.Contains(bar, "agents super+k") {
+		t.Errorf("bar = %q, want the key chosen on the screen", bar)
+	}
+}

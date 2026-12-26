@@ -40,8 +40,7 @@ Which file can hold which table:
   write these files. They keep your comments.
 - Every TUI reads the files again when it gets the focus; the popup, when
   you raise it. After you change `[ui]` or `[hosts]` by hand, restart
-  the TUI: until then, it shows the new `[ui]` values on the config screen and
-  stays in its old theme.
+  the TUI: until then, only the config screen shows the new `[ui]` values.
 
 ## Project file
 

@@ -582,11 +582,47 @@ func TestANewTargetIsKeptOverAChangedConfig(t *testing.T) {
 	}
 	m, cmd := press(m, "enter")
 	m, _ = deliver(m, cmd)
-	if f := footer(resize(m, 60, 20)); !strings.Contains(f, "Enter adds the target") {
-		t.Errorf("footer = %q, want it to say that Enter adds the target", f)
+	if f := footer(resize(m, 60, 20)); !strings.Contains(f, "Enter saves the form") {
+		t.Errorf("footer = %q, want it to say that Enter saves the form", f)
 	}
 	m, _ = press(m, "enter")
 	if got := fileText(t, config.File(root)); !strings.HasPrefix(got, now) || !strings.Contains(got, `name = "notes"`) {
 		t.Errorf("config.toml =\n%s\nwant notes added to what it holds now\nfooter: %s", got, footer(m))
+	}
+}
+
+// An edit of a target that config.toml still holds as the form read it is kept
+// too, when another target changed.
+func TestAnEditIsKeptWhenAnotherTargetChanged(t *testing.T) {
+	m, root := targetsSurface(t)
+	m, _ = press(onTargetRow(m, 1), "enter")
+	m = typeInto(clearField(downs(m, 1)), "ctrl-shift-e")
+	if err := os.WriteFile(config.File(root), []byte(notesTarget+sharedTargets), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, cmd := press(m, "enter")
+	m, _ = deliver(m, cmd)
+	if f := footer(m); !strings.Contains(f, "Enter saves the form") {
+		t.Errorf("footer = %q, want it to say that Enter saves the form", f)
+	}
+	m, _ = press(m, "enter")
+	if got, want := fileText(t, config.File(root)), notesTarget+strings.Replace(sharedTargets, "ctrl-shift-o", "ctrl-shift-e", 1); got != want {
+		t.Errorf("config.toml =\n%s\nwant\n%s\nfooter: %s", got, want, footer(m))
+	}
+}
+
+// The cursor on the second of two targets with one name, which revier refuses,
+// stays on the second when the file changes: alt+d there must not delete the
+// good one.
+func TestTheConfigCursorStaysOnADuplicateTarget(t *testing.T) {
+	second := strings.Replace(editorTarget, `"idea"`, `"code"`, 1)
+	m, root := targetsSurfaceOver(t, sharedTargets+"\n"+second)
+	m = onTargetRow(m, 3)
+	if row := selectedRow(t, m); !strings.Contains(row, "invalid") {
+		t.Fatalf("row = %q, want the refused duplicate", row)
+	}
+	m = rewritten(t, m, root, notesTarget+sharedTargets+"\n"+strings.Replace(second, `"code"`, `"zed"`, 1))
+	if row := selectedRow(t, m); !strings.Contains(row, "invalid") {
+		t.Errorf("cursor on %q after a reload, want it on the duplicate:\n%s", row, screen(m))
 	}
 }

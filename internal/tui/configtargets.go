@@ -231,6 +231,17 @@ func targetsRefused(err error, changed string) outcome {
 	return outcome{err: err}
 }
 
+// changedUnderForm is what to do about a config.toml that changed while the
+// form was open: the edit is kept where its target is still as the form read it.
+func (cs *configScreen) changedUnderForm() string {
+	if cfg, err := config.Read(cs.root); err == nil {
+		if _, ok := cs.tform.sharedAt(config.ListTargets(cfg.Targets)); ok {
+			return "config.toml changed elsewhere; Enter saves the form"
+		}
+	}
+	return "config.toml changed; Esc and open the form again"
+}
+
 // saveTarget writes the form's target, and hands back the shared targets and
 // the projects loaded again with it. A target changed that left config.toml
 // is not written, and the form stays.
@@ -255,10 +266,7 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 		return err
 	})
 	if err != nil {
-		if cs.tform.adds {
-			return targetsRefused(err, "config.toml changed; Enter adds the target to it")
-		}
-		return targetsRefused(err, "config.toml changed; Esc and open the form again")
+		return targetsRefused(err, cs.changedUnderForm())
 	}
 	cs.tform = targetForm{}
 	cs.row = int(configRows) + i
