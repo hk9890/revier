@@ -299,8 +299,7 @@ func (p *pauseScreen) detail(sf surface) string {
 		b.WriteString(hang("", p.none(sf), w, th.Meta) + "\n")
 		return b.String() + tail
 	}
-	room := sf.rows - lineCount(b.String()) - lineCount(tail)
-	b.WriteString(fitPlan(th, p.blocks(th, w), room, w, false))
+	b.WriteString(fitPlan(th, p.blocks(th, w), planRoom(sf, b.String(), tail), w, false))
 	return b.String() + tail
 }
 

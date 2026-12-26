@@ -820,16 +820,16 @@ func (sc *sessionsScreen) detail(sf surface) string {
 		// stop it is the footer's.
 		b.WriteString(heading(th, "Restoring", w))
 		blocks := restoreSteps(sf, s, sc.walk.restored, w, false)
-		b.WriteString(fitPlan(th, blocks, sf.rows-lineCount(b.String())-2, w, true))
-		say(th.Meta, "\n"+sc.walk.now())
+		tail := hang("", "\n"+sc.walk.now(), w, th.Meta) + "\n"
+		b.WriteString(fitPlan(th, blocks, planRoom(sf, b.String(), tail), w, true) + tail)
 	case !sf.settled.Surveyed:
 		b.WriteString(heading(th, "Restore plan", w))
 		say(th.Meta, "surveying")
 	default:
 		b.WriteString(heading(th, "Restore plan", w))
 		blocks := restoreSteps(sf, s, sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects), w, true)
-		b.WriteString(fitPlan(th, blocks, sf.rows-lineCount(b.String())-2, w, false))
-		say(th.Meta, "\nEnter: restore")
+		tail := hang("", "\nEnter: restore", w, th.Meta) + "\n"
+		b.WriteString(fitPlan(th, blocks, planRoom(sf, b.String(), tail), w, false) + tail)
 	}
 	return b.String()
 }
@@ -935,6 +935,16 @@ func fitPlan(th theme.Theme, blocks []planBlock, room, w int, fromEnd bool) stri
 		}
 		return out + more
 	}
+}
+
+// planRoom is the lines a plan has in the pane between head and tail: at least
+// one, which counts the projects a pane this short cuts, and zero for a pane of
+// no known height.
+func planRoom(sf surface, head, tail string) int {
+	if sf.rows <= 0 {
+		return 0
+	}
+	return max(sf.rows-lineCount(head)-lineCount(tail), 1)
 }
 
 // lineCount is the lines of text that ends each of them in a line break.

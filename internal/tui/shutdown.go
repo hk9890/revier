@@ -977,9 +977,7 @@ func (s *shutdown) detail(sf surface) string {
 	var b strings.Builder
 	// fit writes the projects in the lines the pane has left over tail.
 	fit := func(blocks []planBlock, tail string, fromEnd bool) {
-		room := sf.rows - lineCount(b.String()) - lineCount(tail)
-		b.WriteString(fitPlan(th, blocks, room, w, fromEnd))
-		b.WriteString(tail)
+		b.WriteString(fitPlan(th, blocks, planRoom(sf, b.String(), tail), w, fromEnd) + tail)
 	}
 	// A walk's rows carry no state, so every step's name shares the column.
 	names := make([]string, len(s.plan))
