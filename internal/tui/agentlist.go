@@ -551,15 +551,15 @@ func (m *Model) reloadAgents() {
 
 // reload puts items into the list, keeping the query and the cursor's agent.
 // While the user has not acted on a list that just opened, or with no agent to
-// stay on, the cursor goes to the row the list opens on instead: a survey can
-// start the agent it was on working.
+// stay on, the cursor goes to the row the list opens on instead, or with a query
+// to the one the query chooses: a survey can start the agent it was on working.
 //
 // silent is a runtime that did not answer: which agents run is unknown, not
 // none (decisions/0206). Its empty list leaves the cursor's agent held until it
 // answers. offset is how far the body is scrolled.
 func (al *agentList) reload(items []list.Item, silent bool, offset int) {
 	it, had := al.selected()
-	if had {
+	if had && !al.top {
 		al.held = &heldRow{key: it.key(), at: al.list.Index(), offset: offset}
 	}
 	al.list.Filter = ranked(func(i int) int { return listedRank[items[i].(agentItem).agent.State.Status] })
@@ -571,8 +571,10 @@ func (al *agentList) reload(items []list.Item, silent bool, offset int) {
 		return
 	}
 	switch {
-	case al.top || al.held == nil:
+	case al.top || al.held == nil && al.filter == "":
 		al.selectOpenRow()
+	case al.held == nil:
+		al.selectWorthALook()
 	case !al.selectKey(al.held.key):
 		al.list.Select(clampRow(al.held.at, len(al.list.VisibleItems())))
 	}

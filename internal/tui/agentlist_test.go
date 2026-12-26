@@ -757,6 +757,15 @@ func TestAListWithNoAgentYetOpensOnItsRowAfterASilence(t *testing.T) {
 		t.Errorf("selected %q, want the agent at rest", row)
 	}
 
+	// The agent it was on when it was last open is no choice of this opening.
+	m, rt, _ = listedWorld(t, 140, 30, agents...)
+	m, _ = press(m, "up")
+	m = switched(silence(switched(m), rt))
+	m, _ = press(m, "down")
+	if row := selectedRow(t, survey(m)); !strings.Contains(row, "work of beta") {
+		t.Errorf("selected %q in a list opened again in a silence, want the agent at rest", row)
+	}
+
 	m, rt, _ = listedWorld(t, 140, 30, agents...)
 	m, _ = press(m, "up")
 	m = typeInto(silence(m, rt), "work")
@@ -780,5 +789,22 @@ func TestASilenceLeavesTheAgentListScrolledAsItWas(t *testing.T) {
 	before := listedRows(m)
 	if m = survey(silence(m, rt)); !slices.Equal(listedRows(m), before) {
 		t.Errorf("rows = %q, want %q", listedRows(m), before)
+	}
+}
+
+// A query typed while the runtime is silent chooses the agent that it chooses
+// while the runtime answers: a whole match before a done agent that holds the
+// letters apart.
+func TestAQueryTypedInASilenceChoosesAsAnyQuery(t *testing.T) {
+	m, rt, _ := listedWorld(t, 140, 30,
+		listed{project: "alpha", status: revier.StatusBlocked, on: "fix api"},
+		listed{project: "beta", status: revier.StatusDone, on: "a pretty icon"})
+	if row := selectedRow(t, typeInto(m, "api")); !strings.Contains(row, "fix api") {
+		t.Fatalf("selected %q, want the whole match", row)
+	}
+	m = switched(switched(m))
+	m = survey(typeInto(silence(m, rt), "api"))
+	if row := selectedRow(t, m); !strings.Contains(row, "fix api") {
+		t.Errorf("selected %q after a query in the silence, want the whole match", row)
 	}
 }

@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -636,5 +637,27 @@ func TestDelWhileTheRuntimeIsSilentClaimsNothing(t *testing.T) {
 		if len(rt.Closed) != 0 || strings.Contains(screen(m), "Close and delete") {
 			t.Errorf("%s: closed %v, want nothing closed and nothing asked:\n%s", key, rt.Closed, screen(m))
 		}
+	}
+}
+
+// The silence of the runtime hides nothing of a project that has windows alone:
+// del, alt+del and alt+q on it say what they say while the runtime answers.
+func TestASilentRuntimeSaysNothingOfAProjectOfWindows(t *testing.T) {
+	rt, wm, c, _ := world(t, 1)
+	wm.Add("Code", "code-notes")
+	projects := hosttest.Prepare([]revier.Project{{Name: "notes", Path: "/p/notes", Targets: []revier.Target{
+		{Name: "editor", Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code-notes$"}}},
+	}}})
+	inFiles(projects)
+	rt.SetInstancesErr(fmt.Errorf("rt is not installed: %w", revier.ErrNoRuntime))
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	if f := footer(run(press(m, "delete"))); strings.Contains(f, "nothing was closed") {
+		t.Errorf("del: footer = %q, want no claim that what is open is unknown", f)
+	}
+	if f := footer(run(press(m, "alt+delete"))); !strings.Contains(f, "delete notes?") {
+		t.Errorf("alt+del: footer = %q, want the delete asked", f)
+	}
+	if s := oneLine(run(press(m, "alt+q"))); !strings.Contains(s, "Nothing to close.") {
+		t.Errorf("alt+q: %q, want nothing to close", s)
 	}
 }

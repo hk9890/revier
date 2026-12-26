@@ -84,7 +84,7 @@ type shutdown struct {
 	projects []core.Project
 	plan     []core.CloseStep
 	plans    [][]core.CloseStep
-	silent   string // runtimeSilent of the plan's survey: with it, no step is not nothing open
+	silent   string // silentOver of the plan's survey: with it, no step is not nothing open
 	// pauses is what alt+p pauses when the plan ends an agent in a turn: the
 	// confirm's own scope, offered only while its pause asks an agent
 	// (offersPause). nil offers no pause: a target's close has no scope of
@@ -132,7 +132,7 @@ type plannedMsg struct {
 	whole   bool
 	project revier.ProjectName
 	plans   [][]core.CloseStep
-	silent  string // runtimeSilent of the survey they come from
+	silent  string // silentOver of the survey they come from
 }
 
 // shutdownMsg is a shutdown's answer. recheck is set instead when an agent
@@ -411,7 +411,7 @@ func (s *shutdown) survey(c *core.Core, projects []core.Project) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
 		defer cancel()
 		r := c.Survey(ctx, projects)
-		return plannedMsg{whole: of.whole, project: of.project, plans: of.plansOf(c, r), silent: runtimeSilent(c, r)}
+		return plannedMsg{whole: of.whole, project: of.project, plans: of.plansOf(c, r), silent: silentOver(c, r, of.project)}
 	}
 }
 
@@ -458,7 +458,7 @@ func (s *shutdown) refresh(c *core.Core, r core.Report, asked time.Time, project
 	if (s.pick == core.CloseRow{}) {
 		s.projects = projects
 	}
-	s.planAt, s.plans, s.plan, s.silent = asked, plans, plans[0], runtimeSilent(c, r)
+	s.planAt, s.plans, s.plan, s.silent = asked, plans, plans[0], silentOver(c, r, s.project)
 	if i := slices.Index(projectParts, s.scope); s.parts() {
 		s.plan = plans[i]
 	}

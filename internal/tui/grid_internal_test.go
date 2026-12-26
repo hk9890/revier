@@ -403,9 +403,11 @@ func TestNoTwoNamesOfAColumnReadAlike(t *testing.T) {
 		},
 		{
 			[]string{"integration-tests-api-watch", "integration-tests-web-watch", "integration-tests-api-serve", "integration-tests-web-serve"}, detailNameWidth,
-			[]string{"…api-wat…", "…web-wat…", "…api-ser…", "…web-ser…"},
+			[]string{"…pi-watch", "…eb-watch", "…pi-serve", "…eb-serve"},
 		},
-		{[]string{"collector-of-metrics-a-in-production", "collector-of-metrics-b-in-production"}, detailNameWidth, []string{"…a-in-pr…", "…b-in-pr…"}},
+		{[]string{"collector-of-metrics-a-in-production", "collector-of-metrics-b-in-production"}, detailNameWidth, []string{"…cs-a-in…", "…cs-b-in…"}},
+		{[]string{"release-1.1.1", "release-1.1.1.1"}, detailNameWidth, []string{"…1.1", "…1.1.1"}},
+		{[]string{"integration-tests-api-watch", "integration-tests-api-watch-api-watch"}, detailNameWidth, nil},
 		{wide, 13, nil},
 	} {
 		c := columnOf(tc.names, tc.width)

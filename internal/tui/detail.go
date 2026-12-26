@@ -607,8 +607,9 @@ func (c nameColumn) cut(name string, width int) string {
 // cutApart is each name cut to width. A cut is in the middle, as a folded
 // project's is: names that share their start differ at the end. Names that read
 // the same by that cut differ in the middle, and are cut at the end, which
-// shows more of it. Those that still read the same show the part from where
-// they differ. The others keep their cut.
+// shows more of it. Those that still read the same show the part where they
+// differ, after a few characters that they share: a name that is the start of
+// another has no more to show. The others keep their cut.
 func cutApart(names []string, width int) map[string]string {
 	cuts := make(map[string]string, len(names))
 	for _, name := range names {
@@ -630,7 +631,10 @@ func cutApart(names []string, width int) map[string]string {
 				}
 			}
 		}
-		cut = func(name string, shared int) string { return "…" + ellipsis(name[shared:], width-1) }
+		cut = func(name string, shared int) string {
+			context := tailAtWidth(name[:shared], 3)
+			return "…" + ellipsis(context+name[shared:], width-1)
+		}
 	}
 	return cuts
 }

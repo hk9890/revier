@@ -428,7 +428,14 @@ func (c *Core) runsOnRuntime(host string) bool {
 // restore could find it open. A window host that did not answer leaves a target
 // in doubt and not the project, whose workspace is the runtime's.
 func (c *Core) RuntimeUnknown(v revier.ProjectView) bool {
-	return !v.Held() && slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool {
+	return !v.Held() && c.RuntimeUnsaid(v)
+}
+
+// RuntimeUnsaid reports a project with a target of the runtime, which did not
+// answer, whatever else holds the project: what a close of it would close is
+// unknown. The runtime's silence says nothing of a project of windows alone.
+func (c *Core) RuntimeUnsaid(v revier.ProjectView) bool {
+	return slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool {
 		return t.Unknown != "" && c.runsOnRuntime(t.Host)
 	})
 }
