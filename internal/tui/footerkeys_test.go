@@ -1,8 +1,11 @@
 package tui_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"charm.land/lipgloss/v2"
 )
 
 // alt+t is offered where it does something. A project with no target row has
@@ -83,5 +86,22 @@ func TestTheTargetsFooterSaysTabGoesBackToTheProjects(t *testing.T) {
 	m, _ = press(m, "alt+t")
 	if got := footer(m); !strings.Contains(got, "back to projects") {
 		t.Errorf("footer = %q in the targets, want tab said to go back to the projects", got)
+	}
+}
+
+// A refusal the footer cuts names the key that shows it whole. One that fits
+// names none.
+func TestACutRefusalNamesTheLogsKey(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	refusal := errors.New("target \"diff\" runtime realization has an empty match; it has no launch argv and no tabs, and nothing can find it again")
+	for _, width := range []int{60, 80, 100} {
+		m := resize(refreshed(t, c, projects, emptyState(t)), width, 30).WithErr(refusal)
+		if got := footer(m); !strings.HasSuffix(got, "… (alt+l for details)") || lipgloss.Width(got) > width {
+			t.Errorf("at %d columns footer = %q, want the cut marked and the logs key", width, got)
+		}
+	}
+	m := resize(refreshed(t, c, projects, emptyState(t)), 160, 30).WithErr(refusal)
+	if got := footer(m); strings.Contains(got, "alt+l") || !strings.Contains(got, "find it again") {
+		t.Errorf("footer = %q with room for the refusal, want it whole and no key", got)
 	}
 }

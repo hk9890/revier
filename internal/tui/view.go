@@ -595,11 +595,14 @@ func (m Model) footer() string {
 		// after is drawn always, so the line does not change width on
 		// hover.
 		room := m.help.Width() - 1
+		// A refusal too long for the line loses its end, where the reason can
+		// stand: the logs screen shows it whole.
+		if m.screen != m.logs && lipgloss.Width(text) > room {
+			key = logsKey
+		}
 		if key != "" {
 			room -= lipgloss.Width(" (" + key + " for details)")
 		}
-		// A refusal too long for the line is cut where the line ends, and
-		// the mark says it goes on: the logs screen shows it whole.
 		line := style.Render(" " + ellipsis(text, room))
 		if key != "" {
 			// The key is drawn as every key is; the words stay the error's.
