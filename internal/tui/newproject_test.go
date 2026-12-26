@@ -427,12 +427,12 @@ func TestEnterTakesEveryChangeOfConfigToml(t *testing.T) {
 // A folder that has the name already takes room for its note on its own row
 // alone: the other rows keep as much of their folder as with no such row.
 func TestOneRowsNoteCutsNoOtherFolder(t *testing.T) {
-	long := filepath.Join(t.TempDir(), "a-folder-with-a-long-name", "checkouts")
+	long := filepath.Join(t.TempDir(), "one/two/three/four/five/six/seven/eight/nine/ten/checkouts")
 	const name = "a-project-of-twenty-c"
 	other := t.TempDir()
 	row := func() string {
 		for _, r := range folderRows(folderStep(t, name, 90, 40, long, other)) {
-			if strings.Contains(r, "checkouts") || strings.Contains(r, "a-folder-with") {
+			if strings.Contains(r, "checkouts") {
 				return r
 			}
 		}
