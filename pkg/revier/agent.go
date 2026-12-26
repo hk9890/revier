@@ -99,6 +99,11 @@ type Panel struct {
 	// word as the status of the agent the panel holds, and in a panel that
 	// holds none the record is a program's (decisions/0228).
 	ProgramStatus []ProgramStatus `json:"program_status,omitempty"`
+
+	// Seen is the done and error records the person has looked at, which the
+	// core takes out of ProgramStatus. They give no status any more: only the
+	// message of one still holds, for an agent at rest.
+	Seen []ProgramStatus `json:"seen,omitempty"`
 }
 
 // ProgramStatus is one record of the Program Status Protocol, OSC 7501: what
@@ -176,6 +181,18 @@ func Leading(records []ProgramStatus, keep func(ProgramStatus) bool) (ProgramSta
 		return root, true
 	}
 	return found, ok
+}
+
+// SeenResult is the seen record whose message still holds for an agent at rest,
+// among those keep accepts, and the zero record for none. Beside a record that
+// still leads it is the root record of the same app alone: a part's result is
+// not the agent's, and another app's is of a program that ran before.
+func SeenResult(p Panel, keep func(ProgramStatus) bool) ProgramStatus {
+	live, ok := Leading(p.ProgramStatus, keep)
+	seen, _ := Leading(p.Seen, func(r ProgramStatus) bool {
+		return keep(r) && (!ok || r.ID == "" && r.App == live.App)
+	})
+	return seen
 }
 
 // PanelAgentVar is the panel variable that names the named agent an agent tab
@@ -267,6 +284,13 @@ type AgentState struct {
 	Harness  string `json:"harness"`
 	Status   Status `json:"status"`
 	Activity string `json:"activity,omitempty"`
+
+	// Message is the line the harness reported with Status, as plain text:
+	// what it does, asks for or came to. An agent at rest keeps the line of
+	// the result the person has seen. It is empty when the harness sent none
+	// with that status. It is what was said, which the event file never holds
+	// (decisions/0112), and neither does the state record.
+	Message string `json:"message,omitempty"`
 
 	// Dir is the directory the agent works in, empty when the harness does
 	// not say. It is the agent's and not the panel's: an agent started in a

@@ -140,6 +140,40 @@ func TestInspectReadsClaudeCodesRecord(t *testing.T) {
 	}
 }
 
+// The message is the text of the record that gives the status. A result the
+// person has seen keeps its line while the listing says the session is at rest,
+// and in no other status.
+func TestInspectGivesTheMessageOfTheStatus(t *testing.T) {
+	p := &claude.Probe{SessionsDir: t.TempDir()}
+	p.SetAgents(agents(statusJSON, nil))
+	record := func(state, msg string) []revier.ProgramStatus {
+		return []revier.ProgramStatus{{State: state, App: claude.App, Msg: msg}}
+	}
+	seen := record("done", "PR 12 open; merge it?")
+	for name, tc := range map[string]struct {
+		panel  revier.Panel
+		status revier.Status
+		want   string
+	}{
+		"done":                               {revier.Panel{PID: 103, ProgramStatus: record("done", "\x1b[1mPR 12\x1b[0m open;\nmerge it?")}, revier.StatusDone, "PR 12 open; merge it?"},
+		"working, with a text":               {revier.Panel{PID: 101, ProgramStatus: record("working", "Reading the tests")}, revier.StatusWorking, "Reading the tests"},
+		"working, with none":                 {revier.Panel{PID: 101, ProgramStatus: record("working", "")}, revier.StatusWorking, ""},
+		"no record":                          {revier.Panel{PID: 103}, revier.StatusIdle, ""},
+		"seen, at rest":                      {revier.Panel{PID: 103, Seen: seen}, revier.StatusIdle, "PR 12 open; merge it?"},
+		"seen, and listed as busy":           {revier.Panel{PID: 101, Seen: seen}, revier.StatusWorking, ""},
+		"seen, and listed as waiting":        {revier.Panel{PID: 102, Seen: seen}, revier.StatusBlocked, ""},
+		"seen, and works again":              {revier.Panel{PID: 103, Seen: seen, ProgramStatus: record("working", "")}, revier.StatusWorking, ""},
+		"seen, beside a part at rest":        {revier.Panel{PID: 103, Seen: seen, ProgramStatus: []revier.ProgramStatus{{ID: "task/1", State: "idle", App: claude.App}}}, revier.StatusIdle, "PR 12 open; merge it?"},
+		"a seen part, beside a root at rest": {revier.Panel{PID: 103, Seen: []revier.ProgramStatus{{ID: "task/1", State: "done", App: claude.App, Msg: "part done"}}, ProgramStatus: record("idle", "")}, revier.StatusIdle, ""},
+		"another program's, and seen":        {revier.Panel{PID: 103, Seen: []revier.ProgramStatus{{State: "done", App: "terraform", Msg: "applied"}}}, revier.StatusIdle, ""},
+	} {
+		got, err := p.Inspect(t.Context(), tc.panel)
+		if err != nil || got.Status != tc.status || got.Message != tc.want {
+			t.Errorf("%s: Inspect = %+v, %v; want %s with the message %q", name, got, err, tc.status, tc.want)
+		}
+	}
+}
+
 // The directory is the one the listing gives the session, which is the
 // agent's and not its panel's: an agent that entered a worktree works there.
 // A panel the listing does not hold has none.

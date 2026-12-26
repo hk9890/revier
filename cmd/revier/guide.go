@@ -12,7 +12,8 @@ agents that run in it. The user types in one of those windows while you work.
 Find
   revier list --match <word>             the projects a word names
   revier list --agents --json [<name>]   agents: address, name, status,
-                                         activity, session, dir
+                                         activity, session, dir, and message:
+                                         its result or question in one line
   revier list --json <name>              one project: .[0].project.path and
                                          .git_url; .[0].path_exists is false
                                          where it is not cloned; .[0].home is
