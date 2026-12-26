@@ -5,44 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
-	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
-
-// named is a world of projects with the names given, in that file order, none
-// of them open.
-func named(t *testing.T, names ...string) (*hosttest.FakeRuntime, *core.Core, []core.Project) {
-	t.Helper()
-	rt := hosttest.NewRuntime("rt")
-	c := &core.Core{Runtime: rt, View: rt, Window: hosttest.New("wm")}
-	var raw []revier.Project
-	for _, name := range names {
-		raw = append(raw, revier.Project{Name: revier.ProjectName(name), Path: "/p/" + name, Targets: []revier.Target{
-			{Name: "home", Home: true, Runtime: &revier.Realization{
-				Name: "session:" + name, Launch: []string{"x"}, Match: revier.Match{Title: "^session:" + name + "$"}}},
-		}})
-	}
-	return rt, c, hosttest.Prepare(raw)
-}
-
-// namedOrder is the projects on the list, top row first.
-func namedOrder(m tui.Model, names ...string) []string {
-	var out []string
-	for _, row := range rows(m) {
-		// A row's second line is its path, which ends in the name too.
-		if strings.Contains(row, "/p/") {
-			continue
-		}
-		for _, name := range names {
-			if strings.Contains(row, name) {
-				out = append(out, name)
-			}
-		}
-	}
-	return out
-}
 
 // A query is a view over the list, so its rows keep the list's order: an open
 // project that matches stands above a stopped one, whatever the fuzzy scorer

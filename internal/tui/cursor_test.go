@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -209,5 +212,29 @@ func TestTheAgentsAboveComeBackWhenTheTerminalGrows(t *testing.T) {
 	back, _ := press(resize(over, 140, 40), "esc")
 	if got := listedRows(back); len(got) == 0 || got[0] != first {
 		t.Errorf("rows = %q after the terminal grew under the help, want %q first", got, first)
+	}
+}
+
+// A project typed by its name is the one Enter opens, though an open project
+// that holds the letters apart stands above it: also when the name was typed
+// before the first survey said which are open.
+func TestATypedNameSelectsItsProject(t *testing.T) {
+	const apart = "observability-platform-metrics-and-tracing-collector"
+	rt, c, projects := named(t, "ledger", apart)
+	checkedOut(t, projects)
+	rt.Add("session:"+apart, "kitty")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	early := tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), &config.Config{}, time.Second, theme.Default(), apart).StaticCursors()
+	early = survey(typeInto(resize(early, 150, 30), "ledger"))
+	for when, m := range map[string]tui.Model{"after": typeInto(m, "ledger"), "before": early} {
+		if got := namedOrder(m, apart, "ledger")[0]; got != apart {
+			t.Fatalf("typed %s the first survey: first row = %q, want the open project first", when, got)
+		}
+		wantSelected(t, m, "ledger", "typed "+when+" the first survey")
+		_, cmd := press(m, "enter")
+		runAll(cmd)
+		if n := len(rt.Opened); n == 0 || rt.Opened[n-1].Name != "session:ledger" {
+			t.Errorf("typed %s the first survey: Enter opened %v, want ledger", when, rt.Opened)
+		}
 	}
 }
