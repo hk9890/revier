@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"testing"
 	"time"
 
 	"github.com/hk9890/revier/pkg/revier"
@@ -17,6 +18,13 @@ var CoreEnv = coreEnv
 
 // CoreUnit is coreUnit, for the live tests of the core's start.
 var CoreUnit = coreUnit
+
+// SetHelloWait replaces helloWait for one test.
+func SetHelloWait(t *testing.T, d time.Duration) {
+	was := helloWait
+	helloWait = d
+	t.Cleanup(func() { helloWait = was })
+}
 
 // SetProcRoot replaces /proc.
 func (h *Host) SetProcRoot(root string) { h.procRoot = root }

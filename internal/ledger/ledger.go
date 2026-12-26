@@ -256,6 +256,13 @@ func (f File) HoldClone(ctx context.Context, path string) (release func(done boo
 // not seen.
 func (f File) Cloning(path string) bool { return fsutil.Locked(f.cloneLock(path)) }
 
+// Unfinished reports whether the last holder of path's clone lock was not done
+// with path, or holds it still. A clone that ran unguarded is not seen.
+func (f File) Unfinished(path string) bool {
+	info, err := os.Stat(f.cloneLock(path))
+	return err == nil && info.Size() > 0
+}
+
 // cloneLock names path's lock file by a digest: a path can be longer than a
 // file name.
 func (f File) cloneLock(path string) string {

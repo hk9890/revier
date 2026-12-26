@@ -86,6 +86,23 @@ func TestACloneRefusesWhatAnUnfinishedOneLeft(t *testing.T) {
 	if err := os.Remove(p.Path); err != nil {
 		t.Fatal(err)
 	}
+	// A hook that fails fails the clone after every file is there.
+	testenv.Tool(t, "git", "for last; do :; done\nmkdir -p \"$last/.git\"\ntouch \"$last/.git/index\"\nexit 1")
+	if _, err := app.Clone(t.Context(), l, p, io.Discard); err == nil {
+		t.Fatal("a failed clone reported no error")
+	}
+	trusted := filepath.Join(t.TempDir(), "trusted")
+	t.Setenv("TRUSTED", trusted)
+	testenv.Tool(t, "mise", "touch \"$TRUSTED\"")
+	if cloned, err := app.Clone(t.Context(), l, p, io.Discard); cloned || err != nil {
+		t.Errorf("Clone over a complete checkout = %v, %v; want it used", cloned, err)
+	}
+	if _, err := os.Stat(trusted); err != nil {
+		t.Error("the checkout of the clone that failed is used without mise's trust")
+	}
+	if err := os.RemoveAll(p.Path); err != nil {
+		t.Fatal(err)
+	}
 	testenv.Tool(t, "git", "for last; do :; done\nmkdir \"$last\"")
 	if cloned, err := app.Clone(t.Context(), l, p, io.Discard); !cloned || err != nil {
 		t.Errorf("Clone after the removal = %v, %v; want the clone", cloned, err)
