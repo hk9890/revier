@@ -498,3 +498,63 @@ func TestAReasonScrolledAwayIsInTheFooter(t *testing.T) {
 		t.Errorf("footer = %q after the wheel, want the keys of the folder now chosen", f)
 	}
 }
+
+// No survey has looked at a project just written: its targets are surveying,
+// not absent and not stopped, and a delete or a rename waits. A survey that
+// began before the project was written says nothing of it either.
+func TestANewProjectIsSurveyingUntilASurveyHoldsIt(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("REVIER_CONFIG_HOME", root)
+	testenv.NoTools(t)
+	dir := filepath.Join(t.TempDir(), "widget")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
+	stale := m.Survey()
+	m, _ = press(m, "alt+n")
+	m, _ = press(typeInto(m, dir), "enter")
+
+	unseen := func(when string) {
+		t.Helper()
+		p := pane(m)
+		if strings.Contains(p, "No targets.") || strings.Contains(p, "stopped") || strings.Count(p, "surveying") < 2 {
+			t.Errorf("%s: pane =\n%s\nwant its status and its targets surveying", when, p)
+		}
+		asked, _ := press(m, "alt+delete")
+		if f := footer(asked); !strings.Contains(f, "no survey has answered yet") {
+			t.Errorf("%s: footer = %q after alt+del, want it refused", when, f)
+		}
+		renamed, _ := press(m, "alt+e")
+		renamed, _ = press(renamed, "enter")
+		renamed, _ = press(typeInto(clearField(renamed), "gadget"), "enter")
+		if f := footer(renamed); !strings.Contains(f, "no survey has answered yet") {
+			t.Errorf("%s: footer = %q after a rename, want it refused", when, f)
+		}
+	}
+	unseen("at once")
+	m = run(m, stale)
+	unseen("after a survey from before")
+
+	m = survey(m)
+	if p := pane(m); strings.Contains(p, "surveying") || !strings.Contains(p, "stopped") {
+		t.Errorf("pane =\n%s\nwant its targets stopped once a survey looked", p)
+	}
+	m, _ = press(m, "alt+delete")
+	if f := footer(m); !strings.Contains(f, "delete widget?") {
+		t.Errorf("footer = %q, want the delete asked", f)
+	}
+}
+
+// A new name is no new project: what the last survey said of it stands.
+func TestARenamedProjectIsNotSurveyedAgain(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m, _ = press(m, "enter")
+	m, _ = press(typeInto(clearField(m), "gadget"), "enter")
+	m, _ = press(m, "esc")
+	if p := pane(m); !strings.Contains(p, "gadget") || strings.Contains(p, "surveying") {
+		t.Errorf("pane =\n%s\nwant gadget as the last survey saw it", p)
+	}
+}

@@ -28,7 +28,8 @@ type projectItem struct {
 	// open is a project that is open, or was at the last answer of a host that
 	// does not answer now (Model.recall).
 	open bool
-	// unknown is a project that can be open (Model.unknown).
+	// unknown is a project that can be open: no survey has looked for it, or one
+	// could not say (Model.unknown).
 	unknown bool
 	// builtin is the project revier builds in, which no file declares.
 	builtin bool
@@ -532,7 +533,7 @@ func (m *Model) reload() {
 		}
 		recalled := m.recall(v)
 		items = append(items, projectItem{
-			view: v, unsurveyed: !m.surveyed, open: recalled.Held(), unknown: m.unknown(v),
+			view: v, unsurveyed: !m.surveyed, open: recalled.Held(), unknown: m.unknown(v) || !covers(m.report, v.Project.Name),
 			builtin: builtin && v.Project.Name == m.assistant.Name, outside: outside,
 		})
 		groups = append(groups, need(recalled))

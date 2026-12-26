@@ -65,7 +65,7 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	if m.assistant.Name != "" {
 		projects = config.WithBuiltin(projects, m.assistant)
 	}
-	m.projects, m.views = projects, rewritten(views, name, p)
+	m.projects, m.views, m.report.Views = projects, rewritten(views, name, p), rewritten(m.report.Views, name, p)
 	m.setKeys()
 	m.keepListed(p.Name)
 	m.reloadViews()
@@ -145,9 +145,9 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 		m.err = fmt.Errorf("%w; del closes it", m.inNoFile(p.Name))
 		return m, nil
 	}
-	// Before the first survey the view is the files' alone, and says nothing
-	// about what is open.
-	if m.surveyed && m.openHere(v) {
+	// Before a survey looked for the project, its view is the file's alone, and
+	// says nothing about what is open.
+	if covers(m.report, v.Project.Name) && m.openHere(v) {
 		// A close cannot reach what of the project runs unknown, so a delete
 		// that closes first is refused for it too.
 		if err := core.RefuseUnsettled(v, m.settled(), "deleting"); err != nil {
@@ -162,6 +162,12 @@ func (m Model) askDelete() (tea.Model, tea.Cmd) {
 	}
 	m.confirm = v.Project.Name
 	return m, nil
+}
+
+// covers reports a project that the survey r looked for. One written or found in
+// the files since then can run, and nothing says so yet.
+func covers(r core.Report, name revier.ProjectName) bool {
+	return slices.ContainsFunc(r.Views, func(v revier.ProjectView) bool { return v.Project.Name == name })
 }
 
 // inNoFile refuses an edit or a delete of a project that no file declares.
@@ -220,12 +226,12 @@ func (m Model) askDropTarget(v revier.ProjectView) (tea.Model, tea.Cmd) {
 }
 
 // targetOpen reports a target running here, by the last survey or by where
-// state says it landed. It refuses while that is not known: before the first
-// survey, while its host cannot list, or while its window is still to
+// state says it landed. It refuses while that is not known: before a survey
+// looked for the project, while its host cannot list, or while its window is still to
 // appear.
 func (m Model) targetOpen(project revier.ProjectName, tv revier.TargetView) (bool, error) {
 	switch {
-	case !m.surveyed:
+	case !covers(m.report, project):
 		return false, fmt.Errorf("no survey has answered yet; wait for it before deleting %s", tv.Name)
 	case tv.Unknown != "":
 		return false, fmt.Errorf("%s: %s; wait for the host before deleting it", tv.Name, tv.Unknown)
@@ -319,12 +325,19 @@ func (m Model) refuseDelete(v revier.ProjectView) error {
 	if err := stillCloning(m.cloning, v.Project.Name); err != nil {
 		return err
 	}
-	return m.core.RefuseDelete(v, m.settled())
+	return m.core.RefuseDelete(v, settledFor(m.report, v.Project.Name, m.settled()))
 }
 
 // settled is what the surface knows of what runs here beside its views.
 func (m Model) settled() core.Settled {
 	return core.Settled{Surveyed: m.surveyed, Bound: m.bound, Launch: m.pending, Late: m.late}
+}
+
+// settledFor is s for a change to the project called name: not surveyed while the
+// survey r did not look for it.
+func settledFor(r core.Report, name revier.ProjectName, s core.Settled) core.Settled {
+	s.Surveyed = covers(r, name)
+	return s
 }
 
 // refuseStartedTarget refuses deleting the entry of a target that runs, or

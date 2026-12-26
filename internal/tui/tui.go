@@ -1703,9 +1703,10 @@ func (m Model) project(name revier.ProjectName) (core.Project, bool) {
 // targetRow is one row of the pane's Targets section. A tab is last when it
 // ends its container's branch.
 type targetRow struct {
-	target revier.TargetView
-	kind   targetKind
-	last   bool
+	target     revier.TargetView
+	kind       targetKind
+	last       bool
+	unsurveyed bool // no survey has looked for its project (covers)
 }
 
 // allRows is a move past either end of any section, which the cursor stops
@@ -1807,7 +1808,11 @@ func (m Model) targetRows() []targetRow {
 		return nil
 	}
 	p, _ := m.project(v.Project.Name)
-	return treeRows(v.Targets, p.Targets)
+	rows := treeRows(v.Targets, p.Targets)
+	for i := range rows {
+		rows[i].unsurveyed = !covers(m.report, v.Project.Name)
+	}
+	return rows
 }
 
 // enter acts on the row under the cursor, by key or by double click.
