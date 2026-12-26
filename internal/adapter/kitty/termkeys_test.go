@@ -640,3 +640,13 @@ func TestAnInstallMendsTheKeysOfAnEarlierRelease(t *testing.T) {
 		}
 	}
 }
+
+// kitty tries a map by its own name of a key before one by the desktop's, so a
+// map of the user's by the desktop's name does not win over revier's.
+func TestAMapByTheDesktopsNameOfAKeyIsNoShadow(t *testing.T) {
+	dir := kittyDir(t)
+	write(t, filepath.Join(dir, "kitty.conf"), "map ctrl+Print kitten mine\nmap XF86AudioPlay kitten mine\nmap ctrl+print_screen kitten mine\n", 0o644)
+	if got := state(t).Maps; len(got) != 1 || got[0].Line != 3 {
+		t.Errorf("maps = %+v, want the one by kitty's name on line 3 alone", got)
+	}
+}

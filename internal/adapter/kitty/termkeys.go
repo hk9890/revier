@@ -513,7 +513,9 @@ func parseMaps(all []string) []revier.TermMap {
 	return out
 }
 
-// parseMap reads the words after "map": the options, then the key.
+// parseMap reads the words after "map": the options, then the key. A map of a
+// key by the desktop's name, where kitty has its own, is left out: a map by
+// kitty's name, which revier writes, wins over it wherever it stands.
 func parseMap(words []string, mod string) (revier.TermMap, bool) {
 	var m revier.TermMap
 	for len(words) > 0 && strings.HasPrefix(words[0], "--") {
@@ -533,18 +535,22 @@ func parseMap(words []string, mod string) (revier.TermMap, bool) {
 		return m, false
 	}
 	m.Chord = readChord(words[0], mod)
-	return m, true
+	key := m.Chord[strings.LastIndex(m.Chord, "+")+1:]
+	return m, kittyOwnKey[key] == ""
 }
 
 // kittyKey is how kitty names the canonical keys whose name it does not
-// share: kitty reads "pgdown" and most punctuation as no key. It takes "Print"
-// and "XF86AudioPlay" in the case the desktop writes them alone, which a
-// canonical key has lost.
+// share: kitty reads "pgdown" and most punctuation as no key.
 var kittyKey = map[string]string{
 	"esc": "escape", "pgup": "page_up", "pgdown": "page_down",
 	",": "comma", ".": "period", "/": "slash", `\`: "backslash", ";": "semicolon",
 	":": "colon", "'": "apostrophe", "`": "grave", "~": "tilde", "=": "equal",
 	"_": "underscore", "|": "bar", "*": "star", "[": "left_bracket", "]": "right_bracket",
+}
+
+// kittyOwnKey is kittyKey for the keys kitty maps by the desktop's name too, in
+// the case the desktop writes it, which a canonical key has lost.
+var kittyOwnKey = map[string]string{
 	"print":         "print_screen",
 	"xf86audioplay": "media_play", "xf86audiopause": "media_pause", "xf86audiostop": "media_stop",
 	"xf86audioforward": "media_fast_forward", "xf86audiorewind": "media_rewind", "xf86audiorecord": "media_record",
@@ -562,7 +568,7 @@ var kittyModAlias = map[string]string{
 func kittyChord(chord string) string {
 	parts := strings.Split(chord, "+")
 	last := &parts[len(parts)-1]
-	*last = cmp.Or(kittyKey[*last], *last)
+	*last = cmp.Or(kittyKey[*last], kittyOwnKey[*last], *last)
 	return strings.Join(parts, "+")
 }
 
