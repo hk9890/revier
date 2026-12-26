@@ -27,7 +27,7 @@ func agentWorld(t *testing.T) (*hosttest.FakeRuntime, tui.Model) {
 				Name: "session:" + string(name), Launch: []string{"x"}, Match: revier.Match{Title: "^session:" + string(name) + "$"}}},
 		}})
 	}
-	projects := core.Prepare(raw)
+	projects := hosttest.Prepare(raw)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "claude"}}}
 	return rt, resize(refreshed(t, c, projects, emptyState(t)), 140, 30).Said()
 }
@@ -223,7 +223,7 @@ func threeAgents(t *testing.T) (*hosttest.FakeRuntime, revier.TargetRef, tui.Mod
 		revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude idle fix-remote-work"},
 		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "claude idle UX and naming"},
 		revier.Panel{ID: "3", Kind: revier.PanelTool, Title: "claude idle release notes"})
-	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})
@@ -336,7 +336,7 @@ func TestAPaneScrolledToItsLastRowSaysNoMore(t *testing.T) {
 		targets = append(targets, revier.Target{Name: n, Home: n == "home", Runtime: &revier.Realization{
 			Name: "s-" + string(n), Launch: []string{"x"}, Match: revier.Match{Title: "^s-" + string(n) + "$"}}})
 	}
-	projects := core.Prepare([]revier.Project{{Name: "demo", Path: t.TempDir(), Targets: targets}})
+	projects := hosttest.Prepare([]revier.Project{{Name: "demo", Path: t.TempDir(), Targets: targets}})
 	m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), 140, 8)
 	more := theme.Default().Glyphs.More + " more"
 

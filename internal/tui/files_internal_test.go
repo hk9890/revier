@@ -86,7 +86,7 @@ func TestALaunchPastItsWindowOnTheSurfaceClockIsNotPending(t *testing.T) {
 	if err := (&state.State{Launch: &state.Launch{Project: "alpha", Target: "editor", At: now}}).Save(root); err != nil {
 		t.Fatal(err)
 	}
-	projects := core.Prepare([]revier.Project{{Name: "alpha", Path: "/p/alpha", Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "alpha", Path: "/p/alpha", Targets: []revier.Target{
 		{Name: "editor", Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code-alpha$"}}},
 	}}})
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}

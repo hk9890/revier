@@ -263,7 +263,7 @@ func TestPopupShowsAnOpenCurtainAndRaisesNoPopup(t *testing.T) {
 	}
 	wm.WindowOps = nil
 
-	ref, err := c.Popup(t.Context(), popupArgv)
+	ref, err := c.Popup(t.Context(), core.PopupPick{}, nil, popupArgv)
 	if err != nil {
 		t.Fatalf("Popup: %v", err)
 	}

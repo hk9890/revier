@@ -548,7 +548,7 @@ func agentsPopup(t *testing.T, minimized bool) (tui.Model, *hosttest.Fake, *core
 // its raise gives the popup.
 func raisedByKey(t *testing.T, m tui.Model, c *core.Core) tui.Model {
 	t.Helper()
-	if _, err := c.Popup(t.Context(), nil); err != nil {
+	if _, err := c.Popup(t.Context(), core.PopupPick{}, nil, nil); err != nil {
 		t.Fatalf("Popup: %v", err)
 	}
 	m, _ = update(m, tea.FocusMsg{})

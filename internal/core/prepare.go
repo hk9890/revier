@@ -132,16 +132,6 @@ func (p Project) index(name revier.TargetName) (int, bool) {
 	return 0, false
 }
 
-// Prepare prepares every project. Preparing cannot fail: a target that does
-// not render or compile is kept and marked, and the project keeps the rest.
-func Prepare(projects []revier.Project) []Project {
-	out := make([]Project, 0, len(projects))
-	for _, p := range projects {
-		out = append(out, PrepareProject(p))
-	}
-	return out
-}
-
 // PrepareProject renders one project's templates and compiles its matches. A
 // realization that names no Dir starts in the project's path.
 //

@@ -150,7 +150,7 @@ func TestTheNameButtonIsWhereItIsDrawn(t *testing.T) {
 // it.
 func TestThePointerRightOfACutNameLightsNothing(t *testing.T) {
 	name := strings.Repeat("n", 90)
-	projects := core.Prepare([]revier.Project{{Name: revier.ProjectName(name), Path: t.TempDir()}})
+	projects := hosttest.Prepare([]revier.Project{{Name: revier.ProjectName(name), Path: t.TempDir()}})
 	m := resize(refreshed(t, &core.Core{Runtime: hosttest.NewRuntime("rt")}, projects, emptyState(t)), 300, 40)
 	x, y := paneCell(t, m, "Project  n")
 	inColour(t)

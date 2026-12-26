@@ -43,11 +43,6 @@ const (
 // Dir is where the files are.
 func Dir(stateRoot string) string { return filepath.Join(stateRoot, "logs") }
 
-// File is the log file of day under a state root.
-func File(stateRoot string, day time.Time) string {
-	return filepath.Join(Dir(stateRoot), fileName(day.Format(layout)))
-}
-
 func fileName(day string) string { return prefix + day + suffix }
 
 // Setup makes the daily file the default slog logger for this process, writing

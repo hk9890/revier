@@ -58,7 +58,7 @@ func world(t *testing.T, n int) (*hosttest.FakeRuntime, *hosttest.Fake, *core.Co
 	}
 	last := raw[n-1].Name
 	rt.Add("session:"+string(last), "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"})
-	projects := core.Prepare(raw)
+	projects := hosttest.Prepare(raw)
 	return rt, wm, c, projects
 }
 
@@ -347,7 +347,7 @@ func longWorld(t *testing.T, path string) (*core.Core, []core.Project) {
 		return revier.Target{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:" + name, Launch: []string{"x"}, Match: revier.Match{Title: "^session:" + name + "$"}}}
 	}
-	projects := core.Prepare([]revier.Project{
+	projects := hosttest.Prepare([]revier.Project{
 		{Name: "long", Path: path, Targets: []revier.Target{home("long")}},
 		{Name: "short", Path: "/p/short", Targets: []revier.Target{home("short")}},
 	})
@@ -366,7 +366,7 @@ func longNamedWorld(t *testing.T) (*core.Core, []core.Project) {
 		Harness: "claude", Marker: "claude",
 		State: revier.AgentState{Harness: "claude", Status: revier.StatusBlocked, Activity: "needs a decision"},
 	}}}
-	projects := core.Prepare([]revier.Project{{Name: longName, Path: "/p/x", Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: longName, Path: "/p/x", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:x", Launch: []string{"x"}, Match: revier.Match{Title: "^session:x$"}}},
 	}}})
@@ -595,7 +595,7 @@ func listedSurface(t *testing.T, width, height int, agents ...listed) (tui.Model
 		rt.Add("session:"+name, "kitty", panels[name]...)
 	}
 	c := &core.Core{Runtime: rt, View: rt, Probes: probes}
-	return resize(refreshed(t, c, core.Prepare(raw), emptyState(t)), width, height), rt, fakes
+	return resize(refreshed(t, c, hosttest.Prepare(raw), emptyState(t)), width, height), rt, fakes
 }
 
 // switched is the model after the key that switches between the two lists.
@@ -1058,7 +1058,7 @@ func countedWorld(t *testing.T, path string, statuses []revier.Status) tui.Model
 			State: revier.AgentState{Harness: "claude", Status: s, Activity: marker + " task"}})
 		panels = append(panels, revier.Panel{ID: revier.PanelID(fmt.Sprint(i + 1)), Kind: revier.PanelTool, Title: "claude " + marker})
 	}
-	projects := core.Prepare([]revier.Project{{Name: "duo", Path: path, Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "duo", Path: path, Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:duo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:duo$"}}},
 	}}})

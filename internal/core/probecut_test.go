@@ -64,7 +64,7 @@ func twoProjects(t *testing.T, probe string) (*core.Core, *sharedListingProbe, [
 		}})
 	}
 	p := &sharedListingProbe{FakeProbe: hosttest.FakeProbe{Harness: probe, Marker: "agent"}}
-	return &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{p}}, p, core.Prepare(projects)
+	return &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{p}}, p, hosttest.Prepare(projects)
 }
 
 func surveyed(t *testing.T, ctx context.Context, c *core.Core, projects []core.Project) core.Report {
@@ -191,7 +191,7 @@ func TestASurveyLogsTheOnlyReadThatFailedForItsPanel(t *testing.T) {
 	rt.Add("session:one", "kitty", revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "one agent 1"})
 	probe := &sharedListingProbe{FakeProbe: hosttest.FakeProbe{Harness: "single", Marker: "agent"}}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{probe}}
-	projects := core.Prepare([]revier.Project{{Name: "one", Path: "/p/one", Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "one", Path: "/p/one", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:one", Launch: []string{"x"}, Match: revier.Match{Title: "^session:one$"}}},
 	}}})

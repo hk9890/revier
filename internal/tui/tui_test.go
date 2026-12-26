@@ -312,7 +312,7 @@ func TestEnterOnAProjectOpensItsHome(t *testing.T) {
 // does have rather than doing nothing.
 func TestEnterOnAProjectWithoutHomeShowsItsTargets(t *testing.T) {
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
-	projects := core.Prepare([]revier.Project{{Name: "homeless", Path: "/p/homeless", Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "homeless", Path: "/p/homeless", Targets: []revier.Target{
 		{Name: "editor", Window: &revier.Realization{Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}}},
 	}}})
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
@@ -1100,7 +1100,7 @@ func TestACtrlAltTargetKeyFires(t *testing.T) {
 		{Name: "editor", Key: "ctrl-alt-o", Window: &revier.Realization{
 			Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}}},
 	}}}
-	projects := core.Prepare(raw)
+	projects := hosttest.Prepare(raw)
 	wm := hosttest.New("wm")
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
 	m := refreshed(t, c, projects, emptyState(t))
@@ -1124,7 +1124,7 @@ func TestABareLetterFiltersRatherThanRunningATarget(t *testing.T) {
 				Launch: []string{"code"}, Match: revier.Match{Class: "^code$"}}},
 		},
 	}}
-	projects := core.Prepare(raw)
+	projects := hosttest.Prepare(raw)
 	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
 	c := &core.Core{Runtime: rt, View: rt, Window: wm}
 	m := refreshed(t, c, projects, emptyState(t))
@@ -1159,7 +1159,7 @@ func TestTargetKeyOnAProjectWithoutThatTargetSaysSo(t *testing.T) {
 				Launch: []string{"chrome"}, Match: revier.Match{Class: "^chrome$"}}},
 		}},
 	}
-	projects := core.Prepare(raw)
+	projects := hosttest.Prepare(raw)
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: hosttest.New("wm")}
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
@@ -1629,7 +1629,7 @@ func TestTheWheelOverThePaneScrollsThePane(t *testing.T) {
 		}
 		return out
 	}
-	projects := core.Prepare([]revier.Project{
+	projects := hosttest.Prepare([]revier.Project{
 		{Name: "first", Path: dir, Targets: targets("first")},
 		{Name: "second", Path: dir, Targets: targets("second")},
 	})

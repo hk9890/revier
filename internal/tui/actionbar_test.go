@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hk9890/revier/internal/hosttest"
+
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
-	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
@@ -572,7 +573,7 @@ func TestAFolderThatIsAProjectIsRefused(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("REVIER_CONFIG_HOME", root)
 	_, _, c, _ := world(t, 1)
-	projects := core.Prepare([]revier.Project{{Name: "other", Path: "/p/widget"}})
+	projects := hosttest.Prepare([]revier.Project{{Name: "other", Path: "/p/widget"}})
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")

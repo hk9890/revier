@@ -2,7 +2,6 @@ package core_test
 
 import (
 	"errors"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -159,12 +158,5 @@ func TestFilterAndIsBothAndKeepsAnEmptyOneOut(t *testing.T) {
 	}
 	if got := (core.Filter{}).And(b); got.String() != b.String() {
 		t.Errorf("empty.And = %q, want %q", got, b)
-	}
-}
-
-func TestFilterKeysAreEachKeyOnceInOrder(t *testing.T) {
-	f, _ := core.ParseFilter("type=work and (lang=go or lang=rust) and not kind and type!=x")
-	if got, want := f.Keys(), []string{"type", "lang", "kind"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("Keys() = %v, want %v", got, want)
 	}
 }

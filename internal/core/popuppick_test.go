@@ -110,9 +110,9 @@ func TestAPickReachesTheOpenPopupBeforeItsRaise(t *testing.T) {
 		surface := tellsBeforeTheRaise(t, wm)
 		c := &core.Core{Window: wm, PopupSurface: surface}
 
-		ref, err := c.PopupOn(t.Context(), pick, nil, popupArgv)
+		ref, err := c.Popup(t.Context(), pick, nil, popupArgv)
 		if err != nil || ref != open {
-			t.Fatalf("%s: PopupOn = %v, %v; want the open popup", name, ref, err)
+			t.Fatalf("%s: Popup = %v, %v; want the open popup", name, ref, err)
 		}
 		if !slices.Equal(surface.Told, []core.PopupMessage{pick}) {
 			t.Errorf("%s: told %v; want the pick once, and no switch", name, surface.Told)
@@ -134,9 +134,9 @@ func TestAPickNoSurfaceTookStillRaisesAndFails(t *testing.T) {
 		"no surface listens on": {Window: wm, PopupSurface: refused},
 	} {
 		wm.Focuses = nil
-		ref, err := c.PopupOn(t.Context(), core.PopupPick{Project: "revier"}, nil, popupArgv)
+		ref, err := c.Popup(t.Context(), core.PopupPick{Project: "revier"}, nil, popupArgv)
 		if err == nil || ref != open || !slices.Equal(wm.Focuses, []revier.TargetRef{open}) {
-			t.Errorf("%s: PopupOn = %v, %v, focuses %v; want the popup raised and an error", name, ref, err, wm.Focuses)
+			t.Errorf("%s: Popup = %v, %v, focuses %v; want the popup raised and an error", name, ref, err, wm.Focuses)
 		}
 	}
 }
@@ -148,8 +148,8 @@ func TestAPickWithNoPopupOpenLaunchesIt(t *testing.T) {
 	wm.Workarea = 5120
 	surface := &hosttest.FakePopupSurface{}
 	c := &core.Core{Window: wm, PopupSurface: surface}
-	if _, err := c.PopupOn(t.Context(), core.PopupPick{Agent: "57a21de0"}, nil, popupArgv); err != nil {
-		t.Fatalf("PopupOn: %v", err)
+	if _, err := c.Popup(t.Context(), core.PopupPick{Agent: "57a21de0"}, nil, popupArgv); err != nil {
+		t.Fatalf("Popup: %v", err)
 	}
 	if len(wm.Opened) != 1 || len(surface.Told) != 0 {
 		t.Errorf("opened = %v, told = %v; want one launch and no socket told", wm.Opened, surface.Told)
@@ -188,8 +188,8 @@ func TestARaiseOfTheHiddenPopupTellsItTheFocusedWindowsProject(t *testing.T) {
 		surface := tellsBeforeTheRaise(t, wm)
 		cc := &core.Core{Window: wm, Ledger: &hosttest.FakeLedger{Stored: c.holds(over)}, PopupSurface: surface}
 
-		if ref, err := cc.PopupOn(t.Context(), c.pick, projects, popupArgv); err != nil || ref != open {
-			t.Fatalf("%s: PopupOn = %v, %v; want the open popup", c.name, ref, err)
+		if ref, err := cc.Popup(t.Context(), c.pick, projects, popupArgv); err != nil || ref != open {
+			t.Fatalf("%s: Popup = %v, %v; want the open popup", c.name, ref, err)
 		}
 		if !slices.Equal(surface.Told, c.want) {
 			t.Errorf("%s: told %v, want %v", c.name, surface.Told, c.want)
@@ -244,9 +244,9 @@ func TestAnUnreachablePopupFailsOnlyAPickAndAGo(t *testing.T) {
 				wm.SetFocus(wm.Add("main.go", "code"))
 			}
 			c.Window = wm
-			ref, err := c.PopupOn(t.Context(), pick, projects, popupArgv)
+			ref, err := c.Popup(t.Context(), pick, projects, popupArgv)
 			if ref != open || !slices.Equal(wm.Focuses, []revier.TargetRef{open}) {
-				t.Errorf("PopupOn = %v, focuses %v; want the popup raised", ref, wm.Focuses)
+				t.Errorf("Popup = %v, focuses %v; want the popup raised", ref, wm.Focuses)
 			}
 			return err
 		}

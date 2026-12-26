@@ -501,7 +501,7 @@ func TestClicksOnAnAgentsRowsUnderTwoProjectsAreNotADoubleClick(t *testing.T) {
 		}})
 	}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "claude"}}}
-	m, now := clocked(switched(resize(refreshed(t, c, core.Prepare(raw), emptyState(t)), 120, 20)))
+	m, now := clocked(switched(resize(refreshed(t, c, hosttest.Prepare(raw), emptyState(t)), 120, 20)))
 	if rows := listedRows(m); len(rows) != 2 {
 		t.Fatalf("rows = %q, want the agent under each project", rows)
 	}

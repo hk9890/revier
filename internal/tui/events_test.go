@@ -20,7 +20,7 @@ func TestASurveyRecordsTheConversationEachAgentHoldsOnce(t *testing.T) {
 		Harness: "claude", Marker: "claude",
 		State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Session: "abc-123"},
 	}}}
-	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})

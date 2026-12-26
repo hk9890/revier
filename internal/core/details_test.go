@@ -25,7 +25,7 @@ func detailWorld(t *testing.T, probe revier.AgentProbe, n int) (*core.Core, *hos
 		panels[i] = revier.Panel{ID: revier.PanelID(fmt.Sprint(i + 1)), Kind: revier.PanelTool, Title: fmt.Sprintf("claude %d", i+1)}
 	}
 	rt.Add("session:demo", "kitty", panels...)
-	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}},
 	}}})

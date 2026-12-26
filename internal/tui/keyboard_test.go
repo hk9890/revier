@@ -56,7 +56,7 @@ func webOn(t *testing.T, key core.Chord) (*hosttest.Fake, tui.Model) {
 	}}}
 	wm := hosttest.New("wm")
 	c := &core.Core{Runtime: hosttest.NewRuntime("rt"), Window: wm}
-	return wm, refreshed(t, c, core.Prepare(raw), emptyState(t))
+	return wm, refreshed(t, c, hosttest.Prepare(raw), emptyState(t))
 }
 
 // A target key reaches the surface as pressed where the terminal reports key
@@ -173,7 +173,7 @@ func TestACtrlShiftTargetKeyRunsOnlyWhereTheTerminalTellsItApart(t *testing.T) {
 		return revier.Target{Name: name, Key: key, Window: &revier.Realization{
 			Launch: []string{string(name)}, Match: revier.Match{Class: "^" + string(name) + "$"}}}
 	}
-	projects := core.Prepare([]revier.Project{{Name: "solo", Path: "/p/solo", Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "solo", Path: "/p/solo", Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Launch: []string{"x"}, Match: revier.Match{Title: "^session:solo$"}}},
 		window("page", "ctrl-o"), window("editor", "ctrl-shift-o"),

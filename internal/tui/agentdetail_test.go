@@ -55,7 +55,7 @@ func unsaidWorld(t *testing.T, width, height int, agents ...shownAgent) (tui.Mod
 		panels = append(panels, revier.Panel{ID: id, Kind: revier.PanelTool, Title: "claude " + marker})
 		rt.Screens[id] = a.screen
 	}
-	projects := core.Prepare([]revier.Project{{Name: "duo", Path: t.TempDir(), Targets: []revier.Target{
+	projects := hosttest.Prepare([]revier.Project{{Name: "duo", Path: t.TempDir(), Targets: []revier.Target{
 		{Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:duo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:duo$"}}},
 	}}})
@@ -533,7 +533,7 @@ func TestClicksOnTwoProjectsRowsAreNotADoubleClick(t *testing.T) {
 		}})
 	}
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "claude"}}}
-	m := resize(refreshed(t, c, core.Prepare(raw), emptyState(t)), 140, 30)
+	m := resize(refreshed(t, c, hosttest.Prepare(raw), emptyState(t)), 140, 30)
 
 	x, y := paneCell(t, m, "alpha work")
 	m, _ = clickCell(m, x, y)

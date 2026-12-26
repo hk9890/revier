@@ -22,7 +22,7 @@ func TestAProgramThatIsNoAgentShowsItsStateInThePaneAndNotInTheAgentList(t *test
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{&hosttest.FakeProbe{
 		Harness: "claude", Marker: "claude", State: revier.AgentState{Harness: "claude", Status: revier.StatusIdle, Activity: "at rest"},
 	}}}
-	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
+	projects := hosttest.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
 		Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}}}}})
 	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
@@ -56,7 +56,7 @@ func TestAProgramsAppIsDrawnAsText(t *testing.T) {
 		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "tf", Command: []string{"tf"},
 			ProgramStatus: []revier.ProgramStatus{{State: "blocked", App: "terra\nform\x1b[2J", Msg: "apply?"}}})
 	c := &core.Core{Runtime: rt, View: rt}
-	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
+	projects := hosttest.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
 		Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}}}}})
 	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
@@ -77,7 +77,7 @@ func TestAWorkingProgramsGlyphTurns(t *testing.T) {
 		revier.Panel{ID: "2", Kind: revier.PanelTool, Title: "dtop", Command: []string{"dtop"},
 			ProgramStatus: []revier.ProgramStatus{{State: "working", App: "dtop", Msg: "deploying"}}})
 	c := &core.Core{Runtime: rt, View: rt}
-	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
+	projects := hosttest.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
 		Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}}}}})
 	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
@@ -111,7 +111,7 @@ func TestAProgramWhoseRecordNamesNoAppShowsWhatItsPanelRuns(t *testing.T) {
 		revier.Panel{ID: "3", Kind: revier.PanelTool, Title: "nightly",
 			ProgramStatus: []revier.ProgramStatus{{State: "error", Msg: "build failed"}}})
 	c := &core.Core{Runtime: rt, View: rt}
-	projects := core.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
+	projects := hosttest.Prepare([]revier.Project{{Name: "demo", Path: "/p/demo", Targets: []revier.Target{{
 		Name: "home", Home: true, Runtime: &revier.Realization{
 			Name: "session:demo", Launch: []string{"x"}, Match: revier.Match{Title: "^session:demo$"}}}}}})
 	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)

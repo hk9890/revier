@@ -169,16 +169,6 @@ func (c *Core) hosts() []revier.Host {
 	return out
 }
 
-// Resolve reports which host and realization serve a target. It returns
-// ErrNoHost when the target declares no realization for any configured host.
-func (c *Core) Resolve(t revier.Target) (revier.Host, revier.Realization, error) {
-	host, real, _, err := c.resolve(t)
-	if err != nil {
-		return nil, revier.Realization{}, noHost{err: err, target: t.Name, reason: noHostReason(t)}
-	}
-	return host, real, nil
-}
-
 // noHost is ErrNoHost for one target: which target, of which project, and the
 // kind of host it lacks. The message is built when it is read: a survey
 // resolves every target on every refresh, and drops this error for each one

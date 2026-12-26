@@ -580,16 +580,6 @@ func (c *Core) notRunning(ctx context.Context, r Resume) error {
 	return nil
 }
 
-// NewShell opens a shell tab in an open workspace, makes it current, and
-// raises the OS window around it: a copy of the first shell panel its layout
-// declares, or the runtime's own shell where it declares none, started in dir
-// or else where the panel starts. A tab that opened is one EventShellNew; the
-// state record has the tab failed or not.
-func (c *Core) NewShell(ctx context.Context, w Workspace, dir string) error {
-	_, err := c.newShell(ctx, w, dir, false)
-	return err
-}
-
 // tabMarks are the vars that say which target a tab is, read from one panel of
 // it. The mark of a named agent is not one: an agent started in the split would
 // be saved, and restored, as the agent beside it. What marks that panel alone,
@@ -609,8 +599,12 @@ func tabMarks(w Workspace) map[string]string {
 	return marks
 }
 
-// newShell is NewShell, or with split the same shell as a split beside the
-// panel PanelOwner found w by. The split carries the marks of its tab, so it
+// newShell opens a shell tab in an open workspace, makes it current, and
+// raises the OS window around it: a copy of the first shell panel its layout
+// declares, or the runtime's own shell where it declares none, started in dir
+// or else where the panel starts. A tab that opened is one EventShellNew; the
+// state record has the tab failed or not. With split the same shell opens as a
+// split beside the panel PanelOwner found w by. The split carries the marks of its tab, so it
 // is a part of it: the tab is found by the split when the split is all that is
 // left of it, and closes with it. The panel is the shell's, empty while none is
 // running, as openPanels returns it.

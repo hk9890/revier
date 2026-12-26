@@ -222,7 +222,7 @@ func TestPrepareReportsBadPatternsAndTemplates(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			p := revier.Project{Name: "broken", Targets: []revier.Target{{Name: "home", Home: true, Window: &tc.real}}}
-			out := core.Prepare([]revier.Project{p})
+			out := hosttest.Prepare([]revier.Project{p})
 			if len(out) != 1 {
 				t.Fatalf("%d projects, want the one it was given", len(out))
 			}
@@ -662,7 +662,7 @@ func TestSurveyProbesWithoutAPerProjectCost(t *testing.T) {
 		rt := hosttest.NewRuntime("rt")
 		probe := &hosttest.FakeProbe{Harness: "claude", Marker: "claude"}
 		c := &core.Core{Runtime: rt, View: rt, Window: hosttest.New("wm"), Probes: []revier.AgentProbe{probe}}
-		projects := core.Prepare(benchProjects(tc.projects))
+		projects := hosttest.Prepare(benchProjects(tc.projects))
 		for i := range tc.open {
 			rt.Add(string(projects[i].Name), "kitty",
 				revier.Panel{ID: "1", Kind: revier.PanelTool, Title: "claude"},

@@ -24,7 +24,7 @@ func cloningWorld(t *testing.T, root string) (*hosttest.FakeRuntime, *hosttest.F
 	testenv.NoTools(t)
 	rt, wm := hosttest.NewRuntime("rt"), hosttest.New("wm")
 	path := filepath.Join(t.TempDir(), "cloneable")
-	projects := core.Prepare([]revier.Project{{Name: "cloneable", Path: path, GitURL: "/srv/git/a.git",
+	projects := hosttest.Prepare([]revier.Project{{Name: "cloneable", Path: path, GitURL: "/srv/git/a.git",
 		Targets: []revier.Target{
 			{Name: "home", Home: true, Key: "ctrl-shift-u", Runtime: &revier.Realization{
 				Name: "session:cloneable", Launch: []string{"x"}, Match: revier.Match{Title: "^session:cloneable$"}}},

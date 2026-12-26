@@ -350,7 +350,7 @@ func TestDelOnWhatAnotherProjectHoldsNamesIt(t *testing.T) {
 		}})
 	}
 	rt.Add("session:shared", "kitty")
-	m := resize(refreshed(t, c, core.Prepare(raw), emptyState(t)), 150, 30)
+	m := resize(refreshed(t, c, hosttest.Prepare(raw), emptyState(t)), 150, 30)
 
 	m, cmd := press(m, "delete")
 	m = run(m, cmd)

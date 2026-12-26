@@ -33,7 +33,7 @@ func benchmarkSurvey(b *testing.B, n int) {
 	c := benchCore(n)
 	// Preparation is load-time work and stays outside the timed loop: the
 	// benchmark measures what a refresh costs, and a refresh prepares nothing.
-	projects := core.Prepare(benchProjects(n))
+	projects := hosttest.Prepare(benchProjects(n))
 	ctx := context.Background()
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -47,7 +47,7 @@ func benchmarkSurvey(b *testing.B, n int) {
 func BenchmarkSeen90(b *testing.B) {
 	c := benchCore(90)
 	c.Probes = []revier.AgentProbe{hosttest.NewResumableProbe("claude", "Working")}
-	r := c.Survey(context.Background(), core.Prepare(benchProjects(90)))
+	r := c.Survey(context.Background(), hosttest.Prepare(benchProjects(90)))
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
