@@ -569,7 +569,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 
 	inst, found := c.locate(snap, p, i, host, m, bound[name])
 	if !found {
-		if err := c.beingCloned(p); err != nil {
+		if err := c.notWhole(p); err != nil {
 			return Result{}, err
 		}
 		res := Result{Target: name, Launched: true, Opened: true}

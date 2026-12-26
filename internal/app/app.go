@@ -64,8 +64,9 @@ func CreateProject(ctx context.Context, cfgRoot string, ledger core.Ledger, proj
 // git's output on out, and reports whether it cloned. git ends on ctx's
 // cancel (checkout.Ensure). It holds the clone's lock over git and mise trust: a
 // call that meets another's clone waits for it, says so on out, and uses the
-// directory it then finds, unless that clone did not finish: then what is there
-// can be half a checkout, or one git still removes, and the call is refused.
+// directory it then finds. Where that clone did not finish, what is there can be
+// half a checkout, or one git still removes, and the call is refused unless the
+// repository has an index (core.UnfinishedClone).
 // The state record has each clone, and each refusal or failure, with its error (decisions/0151); a
 // clone cancelled before git was done, or in that wait, is a cancel there, with
 // no error, and a directory that is there writes nothing.
@@ -90,7 +91,11 @@ func cloneAlone(ctx context.Context, ledger core.Ledger, p revier.Project, out i
 	}
 	cloned, err := checkout.Ensure(ctx, p, out)
 	if err == nil && !cloned && unfinished {
-		err = fmt.Errorf("project %q: the last clone into %s did not finish: look at what is there, and remove it to clone again", p.Name, p.Path)
+		// A clone that failed after git's last file, as in a hook, is whole, and
+		// ended before the trust.
+		if err = core.UnfinishedClone(p); err == nil {
+			checkout.Trust(ctx, p.Path, out)
+		}
 	}
 	// A failure that left no directory left nothing to refuse either.
 	_, statErr := os.Stat(p.Path)
