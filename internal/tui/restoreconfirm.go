@@ -6,8 +6,10 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
+	"github.com/hk9890/revier/internal/session"
 )
 
 // The restore confirm stands before a restore while anything is open here, or
@@ -21,6 +23,7 @@ import (
 // under the sessions screen's cursor, read there and not copied: a save that
 // lands under the confirm moves it.
 type restoreConfirm struct {
+	choiceView
 	row      int
 	choices  choiceList
 	back     screen
@@ -44,6 +47,7 @@ func (m Model) restoreHere(back screen) (tea.Model, tea.Cmd) {
 	m.err = nil
 	*m.restoreAsk = restoreConfirm{back: back, sessions: m.sessions}
 	m.screen = m.restoreAsk
+	m.body.SetYOffset(0)
 	return m, nil
 }
 
@@ -85,21 +89,28 @@ func (r restores) apply(m *Model) tea.Cmd { return m.becomes(m.runRestore(r.from
 
 // key is every press on the confirm.
 func (r *restoreConfirm) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
 		res.then = goes{to: r.back}
 	case key.Matches(msg, sf.keys.Up):
-		r.row = max(r.row-1, 0)
+		r.row, r.choiceView = max(r.row-1, 0), choiceView{}
 	case key.Matches(msg, sf.keys.Down):
-		r.row = min(r.row+1, restoreCancelRow)
+		r.row, r.choiceView = min(r.row+1, restoreCancelRow), choiceView{}
 	case key.Matches(msg, sf.keys.Enter):
+		if !choiceShown(r.text(sf), sf.offset, r.row, sf.room) {
+			r.choiceView = choiceView{}
+			return res, nil
+		}
 		res.then = restores{from: r.back}
 		if r.row == restoreCancelRow {
 			res.then = goes{to: r.back}
 		}
+	default:
+		r.reading = true
+		res.scroll, _ = sf.keys.move(msg, func(int) int { return sf.page })
 	}
 	return res, nil
 }
@@ -114,46 +125,83 @@ func (r *restoreConfirm) header(sf surface) header {
 	return header{title: "Restore", subtitle: " " + sf.theme.Meta.Render(r.question(sf))}
 }
 
-// question names the session, and how many projects are open now, as far as
-// the last survey could tell.
+// question names the session, and says what is open now.
 func (r *restoreConfirm) question(sf surface) string {
+	name, rest := r.name(sf)
+	return restoreAsks + name + rest
+}
+
+const restoreAsks = "Restore "
+
+// name is the session's name as the question has it, and what the question says
+// after it. A name too long for the line is cut: what is open is why the confirm
+// asks, and the pane, or the body where there is none, has the name whole.
+func (r *restoreConfirm) name(sf surface) (name, rest string) {
+	rest = "?" + r.openNow(sf)
+	// The line has a space at its start, and ends a column short of the pane.
+	room := sf.list - 2 - lipgloss.Width(restoreAsks+rest)
+	return ellipsis(sessionTitle(r.session()), max(room, minTitleName)), rest
+}
+
+// session is the one under the sessions screen's cursor.
+func (r *restoreConfirm) session() session.Session {
 	it, _ := r.sessions.list.SelectedItem().(sessionItem)
-	name := it.session.ID
-	if it.session.Name != "" {
-		name = it.session.Name
-	}
-	q := "Restore " + name + "?"
+	return it.session
+}
+
+// openNow is how many projects are open now, as far as the last survey could
+// tell, and empty before the first one.
+func (r *restoreConfirm) openNow(sf surface) string {
 	if !sf.settled.Surveyed {
-		return q
+		return ""
 	}
 	open, unknown := openNow(sf.core, sf.report)
 	if open == 0 && unknown > 0 {
-		return q + " What is open now is unknown."
+		return " What is open now is unknown."
 	}
 	are := " are"
 	if open == 1 {
 		are = " is"
 	}
-	q += " " + core.Count(open, "project") + are + " open now"
+	said := " " + core.Count(open, "project") + are + " open now"
 	if unknown > 0 {
-		q += fmt.Sprintf(", %d unknown", unknown)
+		said += fmt.Sprintf(", %d unknown", unknown)
 	}
-	return q + "."
+	return said + "."
 }
 
-// body is the choices, and that nothing closes.
+// body is the choices, that nothing closes, and the session's name where the
+// question cut it and no pane has it. The name comes last: a short terminal cuts
+// it first, and scrolls to it. Until the reader scrolls, the cursor's row is in
+// view.
 func (r *restoreConfirm) body(sf surface) bodyText {
+	text := r.text(sf)
+	return bodyText{text: text, offset: r.offset(sf, text, r.row), more: true}
+}
+
+// text is the whole of the body.
+func (r *restoreConfirm) text(sf surface) string {
 	th, w := sf.theme, sf.list
-	return bodyText{text: r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n" +
-		sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)}
+	text := r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n" +
+		sayIn(th.Meta, "Nothing closes: the projects open now that the session does not hold stay open.", w)
+	if name, _ := r.name(sf); sf.pane <= 0 && name != sessionTitle(r.session()) {
+		style := th.ProjectName
+		if r.session().Name == "" {
+			style = th.Path
+		}
+		text += "\n\n" + sayIn(style, sessionTitle(r.session()), w)
+	}
+	return text
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one
 // of a double click, which is Enter.
 func (r *restoreConfirm) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.over.kind != hoverChoice {
-		return outcome{err: sf.err}, nil
+		r.reading = true
+		return outcome{err: sf.err, scroll: p.wheel}, nil
 	}
+	r.choiceView = heldChoice
 	r.row = p.over.index
 	if !p.twice {
 		return outcome{err: sf.err}, nil
@@ -167,5 +215,9 @@ func (r *restoreConfirm) help(sf surface) []key.Binding {
 	if r.row == restoreCancelRow {
 		enter = "back"
 	}
-	return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", enter), helpKey("esc", "back"), sf.keys.Quit}
+	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", enter), helpKey("esc", "back")}
+	if sf.scrolls {
+		keys = append(keys, helpKey("pgup/pgdown", "scroll"))
+	}
+	return append(keys, sf.keys.Quit)
 }

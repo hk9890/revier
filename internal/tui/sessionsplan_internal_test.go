@@ -351,3 +351,100 @@ func TestTheColumnsOfARunningRestoreStandStill(t *testing.T) {
 		t.Errorf("the reason stands at column %d after the first step and at %d after the last, want it to stand still", first, last)
 	}
 }
+
+// What folded projects hold stands in one column under names of any length, and
+// a name too long for its column keeps its end.
+func TestFoldedProjectsHoldTheirCountsInOneColumn(t *testing.T) {
+	th := theme.Default()
+	names := []revier.ProjectName{"infra", "api-gateway", "observability-platform-metrics-and-tracing-collector"}
+	var s session.Session
+	var steps core.Restored
+	var plan []core.CloseStep
+	for _, name := range names {
+		s.Projects = append(s.Projects, session.Project{Name: name, Targets: []session.Target{{Name: "home"}}})
+		steps = append(steps, core.RestoreResult{RestoreStep: core.RestoreStep{Project: name, Target: "home", Action: core.RestoreRunning}})
+		plan = append(plan, core.CloseStep{Project: name, Target: "1 target"})
+	}
+	closing := shutdown{plan: plan}
+	for what, blocks := range map[string][]planBlock{
+		"restore":  restoreSteps(surface{theme: th, spun: th}, s, steps, 56, true),
+		"shutdown": closing.planBlocks(th, 56),
+	} {
+		column := -1
+		for i, b := range blocks {
+			row := strings.TrimSuffix(ansi.Strip(b.folded), "\n")
+			before, _, ok := strings.Cut(row, "1 target")
+			if at := lipgloss.Width(before); !ok || column >= 0 && at != column || lipgloss.Width(row) > 56 {
+				t.Errorf("%s: row %q, want its count at column %d within the pane", what, row, column)
+			} else {
+				column = at
+			}
+			if end := string(names[i][max(len(names[i])-9, 0):]); !strings.Contains(row, end) {
+				t.Errorf("%s: row %q, want the end of the name %q", what, row, end)
+			}
+		}
+	}
+}
+
+// A plan costs what its projects do: the spinner draws it again eight times a
+// second. Cut on each row anew, the names of the whole plan made it the square.
+func TestAPlanCostsAsManyDrawsAsItHasProjects(t *testing.T) {
+	th := theme.Default()
+	cost := func(projects int) float64 {
+		var plan []core.CloseStep
+		for i := range projects {
+			for _, target := range []revier.TargetName{"home", "agent"} {
+				plan = append(plan, core.CloseStep{Project: revier.ProjectName(fmt.Sprintf("a-project-of-the-platform-team-%03d", i)), Target: target})
+			}
+		}
+		s := shutdown{plan: plan}
+		return testing.AllocsPerRun(3, func() { s.planBlocks(th, 56) })
+	}
+	if few, many := cost(20), cost(80); many > 6*few {
+		t.Errorf("a plan of 80 projects takes %.0f allocations and one of 20 %.0f, want about four times as many", many, few)
+	}
+}
+
+// A short name leaves its free cells to the steps that a long list of them
+// needs: beside one long name, no row of a close said whole what it closes.
+func TestAFoldedCloseSaysItsStepsBesideALongName(t *testing.T) {
+	th := theme.Default()
+	var plan []core.CloseStep
+	for _, project := range []revier.ProjectName{"infra-0", "infra-1", "observability-platform-metrics-and-tracing"} {
+		for _, target := range []revier.TargetName{"home", "tests", "server", "database"} {
+			plan = append(plan, core.CloseStep{Project: project, Target: target})
+		}
+	}
+	s := shutdown{plan: plan}
+	blocks := s.planBlocks(th, 56)
+	var at []int
+	for i, b := range blocks {
+		row := strings.TrimSuffix(ansi.Strip(b.folded), "\n")
+		if lipgloss.Width(row) > 56 {
+			t.Errorf("row %q is %d wide", row, lipgloss.Width(row))
+		}
+		if i < 2 {
+			before, _, ok := strings.Cut(row, "home, tests, server, database")
+			if !ok {
+				t.Errorf("row %q, want every step that closes", row)
+			}
+			at = append(at, lipgloss.Width(before))
+		} else if !strings.Contains(row, "tracing ") || !strings.Contains(row, "home") {
+			t.Errorf("row %q, want the end of the name and the first step", row)
+		}
+	}
+	if at[0] != at[1] {
+		t.Errorf("the steps start at columns %v, want one", at)
+	}
+}
+
+// A name that fits beside what its project holds is whole.
+func TestAFoldedNameThatFitsIsWhole(t *testing.T) {
+	const name = "observability-platform-metrics-agent"
+	s := shutdown{plan: []core.CloseStep{{Project: name, Target: "home"}, {Project: "infra", Target: "home"}}}
+	for _, b := range s.planBlocks(theme.Default(), 56) {
+		if row := ansi.Strip(b.folded); strings.Contains(row, "…") || !strings.Contains(row, "home") {
+			t.Errorf("row %q, want the name and the step whole", row)
+		}
+	}
+}

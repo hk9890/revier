@@ -186,6 +186,7 @@ func newSessionNameInput(th theme.Theme) textinput.Model {
 // sessionsScreen is the sessions screen, and the save or the restore it
 // started, which outlives the visit.
 type sessionsScreen struct {
+	back      screen          // the start dialog, while Esc goes back to its offer; nil for the project list
 	naming    bool            // the step that asks a new session's name
 	list      list.Model      // the saved sessions
 	rows      sessionDelegate // what draws them, with its columns measured (load)
@@ -194,6 +195,8 @@ type sessionsScreen struct {
 	restoring string          // the session a restore is walking, while it is
 	walk      walk            // what that restore has reported, and its cancel
 	outcome   sessionOutcome  // what the last save came to
+	plan      core.Restored   // the restore plan the pane showed last
+	framed    bool            // the pane is drawn for a spinner frame alone: with plan as it is, since making one reads the disk
 }
 
 func newSessionsScreen(th theme.Theme) sessionsScreen {
@@ -223,21 +226,26 @@ func (a asksRestore) apply(m *Model) tea.Cmd { return m.becomes(m.restoreHere(a.
 // on.
 func (m Model) openSessions() (tea.Model, tea.Cmd) {
 	m.toList()
-	m.screen = m.sessions
+	m.screen, m.sessions.back = m.sessions, nil
 	m.err = m.sessions.open(m.stateRoot, *m.theme, "")
 	return m, nil
 }
 
 // saved takes a save's answer, and the footer says the session it made. A
-// dialog after an end with no shutdown still held back goes once the save is
-// made: it would offer an older session than the one just saved, which a
-// start does not.
+// start dialog goes once the save is made, one held back and one that Esc went
+// back to while the save ran: it would offer an older session than the one just
+// saved, which a start does not.
 func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 	if err := m.sessions.saved(m.stateRoot, *m.theme, msg); err != nil {
 		m.err = err
 	}
 	if msg.err == nil {
 		m.uncleanOffer = nil
+		// A dialog of a shutdown newer than the save offers the newer session.
+		if msg.stored.At.After(m.resume.at) {
+			// An Enter on its way for the dialog must open no project.
+			m.dropOffer(m.sessions)
+		}
 		m.said = "saved as session " + msg.stored.ID
 		return m, m.ended()
 	}
@@ -374,7 +382,7 @@ func (sc *sessionsScreen) listKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.then = goes{}
+		res.then = goes{to: sc.back}
 	case moves:
 		moveRow(&sc.list, by)
 	case msg.String() == sessionsBarKey:
@@ -396,12 +404,11 @@ func (sc *sessionsScreen) openName() (tea.Cmd, error) {
 // nameKey is every press while the name is typed. Enter saves, Esc goes back
 // to the sessions, and everything else is the field's.
 func (sc *sessionsScreen) nameKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
 	case key.Matches(msg, sf.keys.Back):
-		res.err = nil
 		sc.naming = false
 		sc.name.Blur()
 		return res, nil
@@ -411,7 +418,6 @@ func (sc *sessionsScreen) nameKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	if altRune(msg) {
 		return res, nil
 	}
-	res.err = nil
 	in, cmd := typeIn(sc.name, msg, sf)
 	sc.name = in
 	return res, cmd
@@ -751,12 +757,11 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 	say := func(s lipgloss.Style, text string) string {
 		return sayIn(s, text, w)
 	}
-	open := len(openHere(sf))
-	_, unknown := openNow(sf.core, sf.report)
-	found := core.Count(open, "project") + " open at the last survey"
+	saves, unknown := toSave(sf)
+	found := core.Count(len(saves), "project") + " open at the last survey"
 	switch {
-	case open == 0 && unknown > 0:
-		found = openUnknown
+	case len(saves) == 0:
+		found = noneToSave(sf, unknown)
 	case unknown > 0:
 		found += fmt.Sprintf(", %d unknown", unknown)
 	}
@@ -765,19 +770,30 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 		say(th.Meta, "a restore finds it by name too")
 }
 
-// openUnknown is what the name step says while no project is seen open and
-// the last survey could not tell of every one.
-const openUnknown = "what is open now is unknown"
-
-// openHere is the projects a save records: those open at the last survey.
-func openHere(sf surface) []revier.ProjectName {
-	var open []revier.ProjectName
+// toSave is the projects a save records, those the runtime held at the last
+// survey, and how many more it could hold, as it did not answer for them.
+func toSave(sf surface) (saves []revier.ProjectName, unknown int) {
 	for _, v := range sf.views {
-		if v.Held() {
-			open = append(open, v.Project.Name)
+		switch {
+		case sf.core.RuntimeHolds(v):
+			saves = append(saves, v.Project.Name)
+		case sf.core.RuntimeUnsaid(v):
+			unknown++
 		}
 	}
-	return open
+	return saves, unknown
+}
+
+// noneToSave is what the name step says with no project seen open to save, and
+// unknown of them that could be.
+func noneToSave(sf surface, unknown int) string {
+	switch {
+	case !sf.settled.Surveyed:
+		return "surveying what is open now"
+	case unknown > 0:
+		return "what is open now is unknown"
+	}
+	return "nothing is open to save"
 }
 
 // detail is the pane on the screen: what the session under the cursor
@@ -817,12 +833,14 @@ func (sc *sessionsScreen) detail(sf surface) string {
 
 	out := sc.outcome
 	if out.id == s.ID && out.saved {
-		b.WriteString(heading(th, "Saved", w))
 		if len(out.notes) == 0 {
+			b.WriteString(heading(th, "Saved", w))
 			say(th.Running, "every open target and agent conversation was recorded")
+		} else {
+			b.WriteString(heading(th, "Not recorded", w))
 		}
 		for _, note := range out.notes {
-			say(th.Attention, note)
+			say(th.Warning, note)
 		}
 	}
 	switch {
@@ -832,18 +850,34 @@ func (sc *sessionsScreen) detail(sf surface) string {
 		// stop it is the footer's.
 		b.WriteString(heading(th, "Restoring", w))
 		blocks := restoreSteps(sf, s, sc.walk.restored, w, false)
-		b.WriteString(fitPlan(th, blocks, sf.rows-lineCount(b.String())-2, w, true))
-		say(th.Meta, "\n"+sc.walk.now())
+		tail := hang("", "\n"+sc.walk.now(), w, th.Meta) + "\n"
+		b.WriteString(fitPlan(th, blocks, planRoom(sf, b.String(), tail), w, true) + tail)
 	case !sf.settled.Surveyed:
 		b.WriteString(heading(th, "Restore plan", w))
 		say(th.Meta, "surveying")
 	default:
 		b.WriteString(heading(th, "Restore plan", w))
-		blocks := restoreSteps(sf, s, sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects), w, true)
-		b.WriteString(fitPlan(th, blocks, sf.rows-lineCount(b.String())-2, w, false))
-		say(th.Meta, "\nEnter: restore")
+		if !sc.framed {
+			sc.plan = sf.core.RestorePreview(s, core.Report{Views: sf.views}, sf.projects)
+		}
+		blocks := restoreSteps(sf, s, sc.plan, w, true)
+		tail := hang("", "\nEnter: restore", w, th.Meta) + "\n"
+		b.WriteString(fitPlan(th, blocks, planRoom(sf, b.String(), tail), w, false) + tail)
 	}
 	return b.String()
+}
+
+// works reports a restore plan in the pane that shows an agent in a turn. The
+// name step shows none, and a restore that runs claims no state.
+func (sc *sessionsScreen) works(views []revier.ProjectView) bool {
+	it, ok := sc.list.SelectedItem().(sessionItem)
+	if !ok || sc.naming || sc.restoring != "" {
+		return false
+	}
+	return slices.ContainsFunc(views, func(v revier.ProjectView) bool {
+		return slices.ContainsFunc(it.session.Projects, func(p session.Project) bool { return p.Name == v.Project.Name }) &&
+			slices.ContainsFunc(v.Agents, func(a revier.AgentView) bool { return a.State.Status == revier.StatusWorking })
+	})
 }
 
 // planBlock is one project of a plan or a walk: its rows, and the one line it
@@ -949,6 +983,16 @@ func fitPlan(th theme.Theme, blocks []planBlock, room, w int, fromEnd bool) stri
 	}
 }
 
+// planRoom is the lines a plan has in the pane between head and tail: at least
+// one, which counts the projects a pane this short cuts, and zero for a pane of
+// no known height.
+func planRoom(sf surface, head, tail string) int {
+	if sf.rows <= 0 {
+		return 0
+	}
+	return max(sf.rows-lineCount(head)-lineCount(tail), 1)
+}
+
 // lineCount is the lines of text that ends each of them in a line break.
 func lineCount(s string) int {
 	return strings.Count(s, "\n")
@@ -960,15 +1004,11 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 	var b strings.Builder
 	b.WriteString(th.Header.Render(ellipsis("New session", w)) + "\n")
 	b.WriteString(heading(th, "Saves", w))
-	open := openHere(sf)
-	if len(open) == 0 {
-		none := "nothing is open"
-		if _, unknown := openNow(sf.core, sf.report); unknown > 0 {
-			none = openUnknown
-		}
-		b.WriteString(hang("", none, w, th.Meta) + "\n")
+	saves, unknown := toSave(sf)
+	if len(saves) == 0 {
+		b.WriteString(hang("", noneToSave(sf, unknown), w, th.Meta) + "\n")
 	}
-	for _, name := range open {
+	for _, name := range saves {
 		b.WriteString(hang("", ellipsis(string(name), w), w, th.ProjectName) + "\n")
 	}
 	b.WriteString(hang("", "\nEnter: save", w, th.Meta) + "\n")
@@ -985,8 +1025,9 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 // s holds, so it stands still while the restore reaches one step after another.
 func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, surveyed bool) []planBlock {
 	th := sf.spun
-	var names []string
+	var names, projects, holds []string
 	for _, p := range s.Projects {
+		projects, holds = append(projects, string(p.Name)), append(holds, core.Count(len(p.Targets), "target"))
 		for _, t := range p.Targets {
 			names = append(names, string(t.Name))
 			for _, a := range t.Agents {
@@ -994,7 +1035,7 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 			}
 		}
 	}
-	column := planColumn(names, w)
+	column, folded := planColumn(names, w), foldedColumn(projects, holds, w)
 	var blocks []planBlock
 	var b strings.Builder
 	var project revier.ProjectName
@@ -1013,7 +1054,7 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 			if kept {
 				op = keepOp(th, tense("keep", "kept"))
 			}
-			p.folded = foldedRow(th, op, project, core.Count(targets, "target"), w)
+			p.folded = foldedRow(th, op, project, core.Count(targets, "target"), folded, w)
 		}
 		blocks = append(blocks, p)
 		b.Reset()
@@ -1202,19 +1243,31 @@ func planRow(th theme.Theme, op, name, state, rest string, restStyle lipgloss.St
 	return head + "\n" + strings.Join(parts, "\n")
 }
 
-// foldedRow is a project folded to one line: the operation, the project's
-// name whole, and what it holds, cut to what the name leaves. A name shorter
-// than the least name column is padded to it, so short names line up; a longer
-// one pushes what it holds right. Cut from its end, projects that share a prefix
-// read as one, so a name wider than the line alone is cut in its middle and
-// keeps the end that tells it apart.
-func foldedRow(th theme.Theme, op string, project revier.ProjectName, holds string, w int) string {
-	const minGap = 2
-	head := " " + gridCell(op, planOpWidth, lipgloss.NewStyle())
-	name := elide(string(project), w-lipgloss.Width(head)-minGap)
-	gap := max(min(detailNameWidth, w-lipgloss.Width(head))-lipgloss.Width(name), minGap)
-	head += th.ProjectName.Bold(true).Render(name) + strings.Repeat(" ", gap)
+// foldedRow is a project folded to one line: the operation, the project's name
+// in column, which every folded project of the plan shares, and what it holds.
+// What does not fit right of the column takes the free cells of a shorter name,
+// and is cut where they end.
+func foldedRow(th theme.Theme, op string, project revier.ProjectName, holds string, column nameColumn, w int) string {
+	space := lipgloss.NewStyle()
+	head, name := " "+gridCell(op, planOpWidth, space), column.shown(string(project))
+	width := min(column.width, max(lipgloss.Width(name)+1, w-lipgloss.Width(head)-lipgloss.Width(holds)))
+	head += gridCell(th.ProjectName.Bold(true).Render(name), width, space)
 	return head + th.NameDim.Render(ellipsis(holds, w-lipgloss.Width(head))) + "\n"
+}
+
+// foldedHoldsWidth is the least a folded row keeps for what its project holds,
+// where that is as long: "12 targets" fits it.
+const foldedHoldsWidth = 10
+
+// foldedColumn is the name column of a plan's folded rows, over the projects of
+// the whole plan and what each holds, so it stands still as a walk reaches one
+// after another.
+func foldedColumn(projects, holds []string, w int) nameColumn {
+	widest := 0
+	for _, h := range holds {
+		widest = max(widest, lipgloss.Width(h))
+	}
+	return columnOf(projects, w-1-planOpWidth-min(widest, foldedHoldsWidth))
 }
 
 // planRestIndent puts a rest on its own lines under the operation's word,

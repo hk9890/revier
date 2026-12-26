@@ -43,13 +43,6 @@ const quitAfterShutdown = 1500 * time.Millisecond
 // shutQuitMsg is the end of that wait.
 type shutQuitMsg struct{}
 
-// shutdownWait bounds the survey a plan is made from. The close keeps none
-// of it: the recheck, the save, the closes and the wait after them each run
-// on a budget of their own, core.RecheckBudget, core.SaveBudget,
-// core.CloseBudget and the wait with core.CloseListBudget, counted from where
-// each starts.
-const shutdownWait = 30 * time.Second
-
 type shutStep int
 
 const (
@@ -66,9 +59,7 @@ type shutdown struct {
 	step shutStep
 	row  int
 	list choiceList
-	// reading is a body the reader scrolled, which stays where they left it
-	// until the cursor moves.
-	reading bool
+	choiceView
 	// whole is a shutdown of every project, all of each: the one the state
 	// records. A del never sets it. Neither whole nor one is the shutdown of
 	// project, whose rows are its parts.
@@ -193,6 +184,7 @@ func (m Model) openShut(s shutdown) (tea.Model, tea.Cmd) {
 	s.back = m.screen
 	*m.shut = s
 	m.screen = m.shut
+	m.body.SetYOffset(0)
 	return m, m.shut.survey(m.core, m.projects)
 }
 
@@ -269,7 +261,7 @@ func (s *shutdown) move(by int) {
 	if s.rows() == 0 {
 		return
 	}
-	s.reading = false
+	s.choiceView = choiceView{}
 	s.row = min(max(s.row+by, 0), max(s.rows()-1, 0))
 	if s.step == shutConfirm && !s.running && s.parts() && s.row < len(s.plans) {
 		s.plan, s.scope = s.plans[s.row], projectParts[s.row]
@@ -287,16 +279,27 @@ func (s *shutdown) offersPause(sf surface, plan []core.CloseStep) bool {
 // help is the confirm's footer: its rows' keys, and alt+p while it
 // offers the pause, and the page keys while the body is longer than the
 // screen. They stand behind esc, so a footer too narrow for all of them drops
-// the page keys and keeps the way back. With no row to choose, as on its
-// result or with nothing to close, only the way back and the page keys, and
-// after a full shutdown the quit, which any key is.
+// the page keys and keeps the way back. A part with nothing to close offers no
+// Enter. With no row to choose, as on its result or with nothing to close, only
+// the way back and the page keys, and after a full shutdown the quit, which any
+// key is.
 func (s *shutdown) help(sf surface) []key.Binding {
 	if s.quitting {
 		return []key.Binding{helpKey("any key", sf.keys.Quit.Help().Desc)}
 	}
 	var keys []key.Binding
 	if s.rows() > 0 {
-		keys = append(keys, helpKey("↑↓", "choose"), helpKey("enter", "confirm"))
+		enter := "shut down"
+		switch {
+		case s.row == s.cancelRow():
+			enter = "back"
+		case s.one:
+			enter = strings.ToLower(s.verb())
+		}
+		keys = append(keys, helpKey("↑↓", "choose"))
+		if s.row == s.cancelRow() || len(s.plan) > 0 {
+			keys = append(keys, helpKey("enter", enter))
+		}
 	}
 	if s.offersPause(sf, s.plan) {
 		keys = append(keys, helpKey(pauseKey, "pause first"))
@@ -358,6 +361,10 @@ func (s *shutdown) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Down):
 		s.move(1)
 	case key.Matches(msg, sf.keys.Enter):
+		if text, at := s.text(sf); s.rows() > 0 && !choiceShown(text, sf.offset, at, sf.room) {
+			s.choiceView = choiceView{}
+			return res, nil
+		}
 		return s.enter(sf), nil
 	case key.Matches(msg, sf.keys.Pause) && s.offersPause(sf, s.plan):
 		s.declined()
@@ -410,12 +417,13 @@ func (s *shutdown) enter(sf surface) outcome {
 }
 
 // survey surveys what is open now, and makes the plan of each of the
-// confirm's rows from it. The surface's own surveys make them again (refresh).
+// confirm's rows from it. The close keeps none of the survey's time: each of
+// its phases runs on a budget of its own, counted from where it starts. The surface's own surveys make them again (refresh).
 func (s *shutdown) survey(c *core.Core, projects []core.Project) tea.Cmd {
 	s.projects = projects
 	of := *s
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
+		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
 		r := c.Survey(ctx, projects)
 		return plannedMsg{whole: of.whole, project: of.project, plans: of.plansOf(c, r), silent: silentOver(c, r, of.project)}
@@ -477,8 +485,15 @@ func (s *shutdown) refresh(c *core.Core, r core.Report, asked time.Time, project
 	case !had:
 		s.row = s.startRow()
 	case turned:
-		s.row, s.reading = s.cancelRow(), false
+		s.row, s.choiceView = s.cancelRow(), choiceView{}
 	}
+}
+
+// works reports a confirm whose plan in view ends an agent in a turn.
+func (s *shutdown) works() bool {
+	return s.step == shutConfirm && slices.ContainsFunc(s.plan, func(step core.CloseStep) bool {
+		return slices.ContainsFunc(step.Agents, func(a revier.AgentView) bool { return a.State.Status == revier.StatusWorking })
+	})
 }
 
 // busyAgents are the agents a plan ends in a turn, each by its panel.
@@ -663,6 +678,7 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 		m.err = errors.New("an agent turned busy since the plan was shown; nothing closed")
 		s.asksAgain(msg.recheck)
 		m.screen = m.shut
+		m.body.SetYOffset(0)
 		return m, s.walk.curtain.finish(m.core, curtain.End{Title: "Shutdown stopped", Summary: m.err.Error()}, m.curtainLift, s.walk.curtain.back(m.core, m.popup))
 	}
 	if s.one {
@@ -675,7 +691,8 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, s.walk.curtain.finish(m.core, failedEnd(cancelled, msg.err), m.curtainLift, s.walk.curtain.back(m.core, m.popup))
 	}
-	s.step, s.row, s.reading, s.saved, s.closed = shutDone, 0, false, msg.saved, msg.closed
+	s.step, s.row, s.choiceView, s.saved, s.closed = shutDone, 0, choiceView{}, msg.saved, msg.closed
+	m.sessions.back = nil
 	// A cancel that came after the last step was walked left no step
 	// unreached: it can only have ended the wait, so the result is that of a
 	// shutdown nobody cancelled, with what was still listed open, and a full
@@ -723,7 +740,7 @@ func (s *shutdown) asksAgain(plan []core.CloseStep) {
 		s.plans[i] = plan
 	}
 	s.row = s.cancelRow()
-	s.reading = false
+	s.choiceView = choiceView{}
 }
 
 // shutQuit is the end of the wait after a full shutdown.
@@ -791,11 +808,7 @@ func (s *shutdown) header(sf surface) header {
 // under it for the mark.
 func (s *shutdown) body(sf surface) bodyText {
 	text, at := s.text(sf)
-	offset := sf.offset
-	if !s.reading {
-		offset = max(at+2-sf.room, 0)
-	}
-	return bodyText{text: text, offset: offset, more: true}
+	return bodyText{text: text, offset: s.offset(sf, text, at), more: true}
 }
 
 // mouse is the wheel, which scrolls the body, and a click on a choice, which
@@ -809,7 +822,7 @@ func (s *shutdown) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	}
 	enter := p.twice && s.row == p.over.index
 	s.move(p.over.index - s.row)
-	s.reading = true
+	s.choiceView = heldChoice
 	if enter {
 		return s.enter(sf), nil
 	}
@@ -863,7 +876,7 @@ func (s *shutdown) text(sf surface) (string, int) {
 		// With no pane beside the list, the plan the pane would show goes
 		// under the choices, a line a project.
 		if sf.pane <= 0 {
-			ask += "\n\n" + shortPlan(th, s.plan, w)
+			ask += "\n\n" + shortPlan(sf.spun, s.plan, w)
 		}
 		return ask, at
 	case shutDone:
@@ -916,7 +929,7 @@ func (s *shutdown) ends(sf surface) string {
 		}
 		line := styledWords(sf.theme.Attention, busyLine(busy))
 		if s.offersPause(sf, plan) {
-			line += " " + styledWords(sf.theme.Help, "· "+pauseKey+" pauses them first")
+			line += " " + styledWords(sf.theme.Help, "· "+pauseKey+" pause first")
 		}
 		return sayIn(sf.theme.Attention, line, sf.list) + "\n"
 	}
@@ -941,8 +954,8 @@ func (s *shutdown) ends(sf surface) string {
 }
 
 // shortPlan is the plan on a terminal too narrow for the pane: a line a
-// project, its name and the steps that close, and under it each agent the
-// close ends in a turn, by its state.
+// project, its name and the steps that close (shortRow), and under it each agent
+// the close ends in a turn, by its state.
 func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
 	var lines []string
 	for i := 0; i < len(plan); {
@@ -1056,9 +1069,7 @@ func (s *shutdown) detail(sf surface) string {
 	var b strings.Builder
 	// fit writes the projects in the lines the pane has left over tail.
 	fit := func(blocks []planBlock, tail string, fromEnd bool) {
-		room := sf.rows - lineCount(b.String()) - lineCount(tail)
-		b.WriteString(fitPlan(th, blocks, room, w, fromEnd))
-		b.WriteString(tail)
+		b.WriteString(fitPlan(th, blocks, planRoom(sf, b.String(), tail), w, fromEnd) + tail)
 	}
 	// A walk's rows carry no state, so every step's name shares the column.
 	names := make([]string, len(s.plan))
@@ -1089,7 +1100,7 @@ func (s *shutdown) detail(sf surface) string {
 		// close is the step left on the screen, so a cut takes the first
 		// projects.
 		b.WriteString(paneHeading(th, "Closing", w))
-		blocks := newStepBlocks(th, w)
+		blocks := newPlanBlocks(th, s.plan, w)
 		closedRows(blocks, s.walk.closed, false)
 		left := len(s.plan) - len(s.walk.closed)
 		p := s.walk.last
@@ -1108,7 +1119,7 @@ func (s *shutdown) detail(sf surface) string {
 		fit(blocks.done(), tail, true)
 	case s.step == shutDone:
 		b.WriteString(paneHeading(th, "Result", w))
-		blocks := newStepBlocks(th, w)
+		blocks := newPlanBlocks(th, s.plan, w)
 		closedRows(blocks, s.closed, true)
 		if s.walk.cancelled {
 			for _, step := range s.unreached() {
@@ -1168,7 +1179,7 @@ func (s *shutdown) planBlocks(th theme.Theme, w int) []planBlock {
 		}
 	}
 	column := planColumn(stated, w)
-	blocks := newStepBlocks(th, w)
+	blocks := newPlanBlocks(th, s.plan, w)
 	for _, step := range s.plan {
 		op := planOp(th, "close")
 		state := func(a revier.AgentView) string {
@@ -1204,6 +1215,7 @@ func (s *shutdown) planBlocks(th theme.Theme, w int) []planBlock {
 type stepBlocks struct {
 	th      theme.Theme
 	w       int
+	column  nameColumn // of the folded projects
 	blocks  []planBlock
 	project revier.ProjectName
 	rows    strings.Builder
@@ -1213,8 +1225,18 @@ type stepBlocks struct {
 	must    []string
 }
 
-func newStepBlocks(th theme.Theme, w int) *stepBlocks {
-	return &stepBlocks{th: th, w: w}
+// newStepBlocks is the blocks of a plan of steps, by the name and the project of
+// each, in order.
+func newStepBlocks(th theme.Theme, projects, names []string, w int) *stepBlocks {
+	var holds []string
+	for i, name := range names {
+		if i > 0 && projects[i] == projects[i-1] {
+			holds[len(holds)-1] += ", " + name
+			continue
+		}
+		holds = append(holds, name)
+	}
+	return &stepBlocks{th: th, w: w, column: foldedColumn(projects, holds, w)}
 }
 
 // add writes a step's rows under its project's name. plain is a step with
@@ -1239,7 +1261,7 @@ func (s *stepBlocks) end() {
 	}
 	p := planBlock{rows: s.rows.String(), must: s.must}
 	if s.plain {
-		p.folded = foldedRow(s.th, s.op, s.project, strings.Join(s.names, ", "), s.w)
+		p.folded = foldedRow(s.th, s.op, s.project, strings.Join(s.names, ", "), s.column, s.w)
 	}
 	s.blocks = append(s.blocks, p)
 	s.rows.Reset()
@@ -1250,6 +1272,15 @@ func (s *stepBlocks) end() {
 func (s *stepBlocks) done() []planBlock {
 	s.end()
 	return s.blocks
+}
+
+// newPlanBlocks is the blocks of the steps of a close.
+func newPlanBlocks(th theme.Theme, plan []core.CloseStep, w int) *stepBlocks {
+	projects, names := make([]string, len(plan)), make([]string, len(plan))
+	for i, step := range plan {
+		projects[i], names[i] = string(step.Project), step.Name()
+	}
+	return newStepBlocks(th, projects, names, w)
 }
 
 // ownAgent is the agent whose own panel a step closes, nil for a step that

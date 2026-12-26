@@ -1,14 +1,17 @@
 package tui_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
@@ -190,7 +193,7 @@ func TestAltPOnABusyShutdownOpensThePauseOfTheSameScope(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m, rt := pauseWorld(t)
 			m = run(press(tc.to(m), "alt+q"))
-			if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 working · alt+p pauses them first") {
+			if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 working · alt+p pause first") {
 				t.Fatalf("rows = %q, want the pause offered", body)
 			}
 			if f := footer(m); !strings.Contains(f, "alt+p pause first") {
@@ -734,18 +737,27 @@ func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 	}
 }
 
-// The footer says what Enter does: confirm on the rows, and on the result
-// nothing, since nothing is left to choose.
+// The footer says what Enter does: it shuts down on the rows, goes back on
+// Cancel, and does nothing on the result, since nothing is left to choose.
 func TestTheShutdownFooterFollowsTheStep(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m = run(press(m, "alt+q"))
-	if foot := footer(m); !strings.Contains(foot, "enter confirm") {
-		t.Errorf("footer = %q on the confirm, want enter confirm", foot)
+	if foot := footer(m); !strings.Contains(foot, "enter back") {
+		t.Errorf("footer = %q on Cancel, want enter back", foot)
 	}
-
-	m = toFirstChoice(m)
+	// No target without an agent is open, so Enter has nothing to shut down.
+	m, _ = press(m, "up")
+	if foot := footer(m); strings.Contains(foot, "enter") || !strings.Contains(foot, "choose") {
+		t.Errorf("footer = %q on a part with nothing to close, want no enter", foot)
+	}
+	for range 2 {
+		m, _ = press(m, "up")
+		if foot := footer(m); !strings.Contains(foot, "enter shut down") {
+			t.Errorf("footer = %q on %q, want enter shut down", foot, selectedRow(t, m))
+		}
+	}
 	m = run(press(m, "enter"))
 	if foot := footer(m); strings.Contains(foot, "enter") || strings.Contains(foot, "choose") || !strings.Contains(foot, "esc back") {
 		t.Errorf("footer = %q on the result, want esc back alone before quit", foot)
@@ -853,5 +865,54 @@ func TestAShutdownWhileTheRuntimeIsSilentClaimsNothing(t *testing.T) {
 	rt.SetInstancesErr(nil)
 	if s := oneLine(survey(m)); strings.Contains(s, "does not answer") || !strings.Contains(s, "Only its agents") {
 		t.Errorf("confirm once rt answers:\n%s\nwant its choices", s)
+	}
+}
+
+// The line over the choices promises no pause of an agent that the pause skips.
+func TestTheBusyLineOffersThePauseForAnyCount(t *testing.T) {
+	m, _ := pauseWorld(t, "agent busy", "agent ask")
+	m = run(press(m, "alt+q"))
+	if body := listColumn(m); !strings.Contains(body, "2 working · 1 needs you · alt+p pause first") {
+		t.Errorf("rows = %q, want the busy agents counted and the pause offered", body)
+	}
+}
+
+// hangingRuntime is a runtime that lists nothing before its caller gives up,
+// and keeps how long each caller would wait.
+type hangingRuntime struct {
+	*hosttest.FakeRuntime
+	waits []time.Duration
+}
+
+func (h *hangingRuntime) Instances(ctx context.Context) ([]revier.Instance, error) {
+	until, _ := ctx.Deadline()
+	h.waits = append(h.waits, time.Until(until).Round(time.Second))
+	return nil, context.DeadlineExceeded
+}
+
+// A confirm asks a runtime that hangs once, and waits for it no longer than a
+// refresh of the surface does, before it says that what is open is unknown.
+func TestAConfirmWaitsForAHungRuntimeOnceAndNoLongerThanARefresh(t *testing.T) {
+	for name, keys := range map[string][]string{
+		"project":  {"alt+q"},
+		"sessions": {"alt+s", "alt+q"},
+		"del":      {"delete"},
+	} {
+		rt, _, c, projects := world(t, 2)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+		hung := &hangingRuntime{FakeRuntime: rt}
+		c.Runtime = hung
+		m.Survey()()
+		refresh := hung.waits
+		hung.waits = nil
+		for _, k := range keys {
+			m = step(m, k)
+		}
+		if !slices.Equal(hung.waits, refresh) {
+			t.Errorf("%s: waited %v for the runtime, want the %v of a refresh", name, hung.waits, refresh)
+		}
+		if s := oneLine(m); !strings.Contains(s, "rt does not answer") || strings.Contains(s, "surveying") {
+			t.Errorf("%s:\n%s\nwant that rt does not answer", name, screen(m))
+		}
 	}
 }

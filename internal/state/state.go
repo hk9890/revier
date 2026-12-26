@@ -57,8 +57,9 @@ type State struct {
 	ShutDown *ShutDown `json:"shutdown,omitempty"`
 
 	// Unclean is an end with no shutdown that the start dialog offered and
-	// its Not now set aside, so that the next surface offers it again: the
-	// offer itself took what was last seen off the disk. What ends the
+	// that its Not now, or a choice that opened another screen, set aside, so
+	// that the next surface offers it again: the offer itself took what was last
+	// seen off the disk. What ends the
 	// shutdown on record ends it too.
 	Unclean *Unclean `json:"unclean,omitempty"`
 

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // The pause confirm shows what a pause would do to each agent of its scope,
@@ -37,7 +39,8 @@ type pauseScreen struct {
 	row    int
 	list   choiceList
 	asking bool
-	back   screen
+	choiceView
+	back screen
 }
 
 // pausedMsg is a pause's answer.
@@ -107,24 +110,28 @@ func (p *pauseScreen) offered(sf surface) bool {
 }
 
 // key is every press on the confirm. While the pause runs none is taken but a
-// quit, which the root holds back (quitOnceDone). The page keys scroll a body
-// longer than the screen, as the plan under the choices is on a terminal with
-// no pane.
+// quit, which the root holds back (quitOnceDone), and the ones that scroll. The
+// page keys scroll a body longer than the screen, as the plan under the choices
+// is on a terminal with no pane.
 func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
-	case p.asking:
-	case key.Matches(msg, sf.keys.Back):
+	case !p.asking && key.Matches(msg, sf.keys.Back):
 		res.then = goes{to: p.back}
-	case key.Matches(msg, sf.keys.Up) && p.offered(sf):
-		p.row = max(p.row-1, 0)
-	case key.Matches(msg, sf.keys.Down):
-		p.row = min(p.row+1, pauseCancelRow)
-	case key.Matches(msg, sf.keys.Enter):
+	case !p.asking && key.Matches(msg, sf.keys.Up) && p.offered(sf):
+		p.row, p.choiceView = max(p.row-1, 0), choiceView{}
+	case !p.asking && key.Matches(msg, sf.keys.Down) && p.offered(sf):
+		p.row, p.choiceView = min(p.row+1, pauseCancelRow), choiceView{}
+	case !p.asking && key.Matches(msg, sf.keys.Enter):
+		if text := p.choices(sf); !choiceShown(text, sf.offset, p.list.first+p.row, sf.room) {
+			p.choiceView = choiceView{}
+			return res, nil
+		}
 		return p.enter(sf)
 	default:
+		p.reading = true
 		res.scroll, _ = sf.keys.move(msg, func(int) int { return sf.page })
 	}
 	return res, nil
@@ -134,7 +141,7 @@ func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 // the stop message into each agent the plan asks. A plan that asks none types
 // nothing and says so.
 func (p *pauseScreen) enter(sf surface) (outcome, tea.Cmd) {
-	res := outcome{err: sf.err}
+	var res outcome
 	switch {
 	case p.row == pauseCancelRow:
 		res.then = goes{to: p.back}
@@ -145,7 +152,8 @@ func (p *pauseScreen) enter(sf surface) (outcome, tea.Cmd) {
 		res.then = goes{to: p.back, said: "no agent to ask"}
 		return res, nil
 	}
-	p.asking = true
+	// The line that says the pause asks is the body's first.
+	p.asking, res.spins, res.scroll = true, true, -allRows
 	ctx, cancel := context.WithTimeout(sf.life, pauseWait)
 	c, r, s := sf.core, sf.report, p.scope
 	return res, func() tea.Msg {
@@ -221,9 +229,13 @@ func (p *pauseScreen) header(sf surface) header {
 
 // body is the choices. With no pane, the plan under them can be longer than
 // the body, and scrolls as the help does: a survey arriving under the reader
-// must not move it.
+// must not move it. Until the reader scrolls, the cursor's row is in view.
 func (p *pauseScreen) body(sf surface) bodyText {
-	return bodyText{text: p.choices(sf), offset: sf.offset}
+	text, offset := p.choices(sf), sf.offset
+	if !p.asking {
+		offset = p.offset(sf, text, p.list.first+p.row)
+	}
+	return bodyText{text: text, offset: offset, more: true}
 }
 
 // mouse is the wheel, which scrolls the body, and a click on a choice, which
@@ -231,8 +243,10 @@ func (p *pauseScreen) body(sf surface) bodyText {
 // survey took the cursor off the choice since the first.
 func (p *pauseScreen) mouse(sf surface, at pointing) (outcome, tea.Cmd) {
 	if at.over.kind != hoverChoice {
+		p.reading = true
 		return outcome{err: sf.err, scroll: at.wheel}, nil
 	}
+	p.choiceView = heldChoice
 	enter := at.twice && p.row == at.over.index
 	p.row = at.over.index
 	if enter {
@@ -269,12 +283,15 @@ func (p *pauseScreen) summary(sf surface) string {
 // choices is the body: the summary, and the choices under it. A pause that
 // asks no agent is drawn dim, and the cursor cannot reach it. With no pane
 // beside the list, the plan and the message the pane would show go under
-// them.
+// them, and the plan stays while the pause runs.
 func (p *pauseScreen) choices(sf surface) string {
 	th, w := sf.theme, sf.list
 	out := sayIn(th.Meta, p.summary(sf), w)
 	if p.asking {
 		p.list = choiceList{}
+		if sf.pane <= 0 {
+			out += "\n\n" + p.planRows(sf)
+		}
 		return out
 	}
 	off := -1
@@ -291,7 +308,7 @@ func (p *pauseScreen) choices(sf surface) string {
 // detail is the pane: the plan, a block per project, then the message
 // the pause types.
 func (p *pauseScreen) detail(sf surface) string {
-	th, w := sf.theme, sf.pane
+	th, w := sf.spun, sf.pane
 	var b strings.Builder
 	b.WriteString(paneHeading(th, "Pause plan", w))
 	tail := heading(th, "Message", w) + hang("", core.StopPrompt, w, th.Meta) + "\n"
@@ -299,8 +316,7 @@ func (p *pauseScreen) detail(sf surface) string {
 		b.WriteString(hang("", p.none(sf), w, th.Meta) + "\n")
 		return b.String() + tail
 	}
-	room := sf.rows - lineCount(b.String()) - lineCount(tail)
-	b.WriteString(fitPlan(th, p.blocks(th, w), room, w, false))
+	b.WriteString(fitPlan(th, p.blocks(th, w), planRoom(sf, b.String(), tail), w, false))
 	return b.String() + tail
 }
 
@@ -309,7 +325,12 @@ func (p *pauseScreen) planRows(sf surface) string {
 	if len(p.rows) == 0 {
 		return sayIn(sf.theme.Meta, p.none(sf), sf.list)
 	}
-	return fitPlan(sf.theme, p.blocks(sf.theme, sf.list), 0, sf.list, false)
+	return fitPlan(sf.spun, p.blocks(sf.spun, sf.list), 0, sf.list, false)
+}
+
+// works reports a plan with an agent in a turn.
+func (p *pauseScreen) works() bool {
+	return slices.ContainsFunc(p.rows, func(r core.PauseRow) bool { return r.Status == revier.StatusWorking })
 }
 
 // none says why a plan holds no agent.
@@ -332,12 +353,12 @@ func (p *pauseScreen) none(sf surface) string {
 // blocks is the plan a block per project: ask, skip with its reason on
 // the line under it, or leave, each with the agent's state.
 func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
-	names := make([]string, len(p.rows))
+	names, projects := make([]string, len(p.rows)), make([]string, len(p.rows))
 	for i, r := range p.rows {
-		names[i] = agentName(r)
+		names[i], projects[i] = agentName(r), string(r.Project)
 	}
 	column := planColumn(names, w)
-	blocks := newStepBlocks(th, w)
+	blocks := newStepBlocks(th, projects, names, w)
 	for i, r := range p.rows {
 		name := names[i]
 		state := statusStyle(th, r.Status).Render(statusLabel(th, r.Status))
@@ -365,11 +386,14 @@ func agentName(r core.PauseRow) string {
 	return strings.TrimPrefix(r.Address, string(r.Project)+":")
 }
 
-// help is the confirm's footer. While the pause runs only a quit is
-// taken. The page keys are offered only while the body is longer than the
-// screen.
+// help is the confirm's footer. While the pause runs only a quit and the page
+// keys are taken. The page keys are offered only while the body is longer than
+// the screen.
 func (p *pauseScreen) help(sf surface) []key.Binding {
 	if p.asking {
+		if sf.scrolls {
+			return []key.Binding{helpKey("pgup/pgdown", "scroll"), sf.keys.Quit}
+		}
 		return []key.Binding{sf.keys.Quit}
 	}
 	enter := "pause"
