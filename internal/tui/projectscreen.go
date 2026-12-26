@@ -550,12 +550,12 @@ func (ps *projectScreen) dropPrompt(th theme.Theme, w int) string {
 	if i, ok := ps.targetRow(); ok {
 		pt := ps.text.Targets[i]
 		if pt.Source == config.Overridden {
-			return dropLine(th, "drop this project's changes to target ", string(pt.Target.Name), "?", w)
+			return dropLine(th, string(pt.Target.Name), w, "drop this project's changes to target %q?", "drop the changes to %q?", "reset %q?")
 		}
-		return dropLine(th, "delete target ", string(pt.Target.Name), "?", w)
+		return dropLine(th, string(pt.Target.Name), w, "delete target %q?", "delete %q?")
 	}
 	tag, _ := ps.tagRow()
-	return dropLine(th, "delete tag ", tag, "?", w)
+	return dropLine(th, tag, w, "delete tag %q?", "delete %q?")
 }
 
 // help is the footer on the project screen.

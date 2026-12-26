@@ -487,7 +487,7 @@ func (cs *configScreen) header(sf surface) header {
 		unruled:  true,
 	}
 	if cs.drop != nil {
-		h.asks = dropLine(sf.theme, "delete target ", string(cs.drop.name), " from every project?", sf.foot)
+		h.asks = dropLine(sf.theme, string(cs.drop.name), sf.foot, "delete target %q from every project?", "delete %q from every project?", "delete %q?")
 	}
 	return h
 }
@@ -653,19 +653,23 @@ func (cs *configScreen) rowAt(line int) (int, bool) {
 	return r, ok
 }
 
-// dropLine is a delete question in the footer that y answers, w columns
-// wide: the question, with the name it asks about quoted and cut to fit,
-// and its answers. The answers are never cut, as the y is the one key that
-// acts; a footer with no room for the name says them short.
-func dropLine(th theme.Theme, before, name, after string, w int) string {
+// dropLine is a delete question in the footer that y answers, w columns wide,
+// and its answers. asks is the question in its forms, the longest first, each
+// with a %q for the name it asks about. The answers are never cut, as the y is
+// the one key that acts. Where the name has no room, the answers are said short,
+// then the question takes a shorter form, and only the shortest cuts the name.
+func dropLine(th theme.Theme, name string, w int, asks ...string) string {
 	hints := []keyHint{{"y", "delete"}, {"any other key", "keep"}}
 	room := func() int { return w - 3 - lipgloss.Width(keyHints(th, hints...)) }
-	quoted := func(name string) string { return before + fmt.Sprintf("%q", name) + after }
-	if lipgloss.Width(quoted(name)) > room() {
+	fits := func(ask string) bool { return lipgloss.Width(fmt.Sprintf(ask, name)) <= room() }
+	if !fits(asks[0]) {
 		hints = []keyHint{{"y", "delete"}, {"other", "keep"}}
 	}
-	fixed := lipgloss.Width(quoted(""))
-	question := ellipsis(quoted(ellipsis(name, max(room()-fixed, 1))), room())
+	for len(asks) > 1 && !fits(asks[0]) {
+		asks = asks[1:]
+	}
+	fixed := lipgloss.Width(fmt.Sprintf(asks[0], ""))
+	question := ellipsis(fmt.Sprintf(asks[0], ellipsis(name, max(room()-fixed, 1))), room())
 	return th.Attention.Render(" "+question+"  ") + keyHints(th, hints...)
 }
 
