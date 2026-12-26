@@ -6,6 +6,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/core"
 )
@@ -114,31 +115,37 @@ func (r *restoreConfirm) header(sf surface) header {
 	return header{title: "Restore", subtitle: " " + sf.theme.Meta.Render(r.question(sf))}
 }
 
-// question names the session, and how many projects are open now, as far as
-// the last survey could tell.
+// question names the session, and says what is open now. A name too long for
+// the line is cut: what is open is why the confirm asks, and the pane has the
+// name whole.
 func (r *restoreConfirm) question(sf surface) string {
 	it, _ := r.sessions.list.SelectedItem().(sessionItem)
-	name := it.session.ID
-	if it.session.Name != "" {
-		name = it.session.Name
-	}
-	q := "Restore " + name + "?"
+	const ask = "Restore "
+	rest := "?" + r.openNow(sf)
+	// The line has a space at its start, and ends a column short of the pane.
+	room := sf.list - 2 - lipgloss.Width(ask+rest)
+	return ask + ellipsis(sessionTitle(it.session), max(room, minTitleName)) + rest
+}
+
+// openNow is how many projects are open now, as far as the last survey could
+// tell, and empty before the first one.
+func (r *restoreConfirm) openNow(sf surface) string {
 	if !sf.settled.Surveyed {
-		return q
+		return ""
 	}
 	open, unknown := openNow(sf.core, sf.report)
 	if open == 0 && unknown > 0 {
-		return q + " What is open now is unknown."
+		return " What is open now is unknown."
 	}
 	are := " are"
 	if open == 1 {
 		are = " is"
 	}
-	q += " " + core.Count(open, "project") + are + " open now"
+	said := " " + core.Count(open, "project") + are + " open now"
 	if unknown > 0 {
-		q += fmt.Sprintf(", %d unknown", unknown)
+		said += fmt.Sprintf(", %d unknown", unknown)
 	}
-	return q + "."
+	return said + "."
 }
 
 // body is the choices, and that nothing closes.

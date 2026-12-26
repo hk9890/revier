@@ -740,3 +740,26 @@ func TestASaveWhileTheRuntimeIsSilentSaysSo(t *testing.T) {
 		t.Errorf("sessions = %+v, want none written", all)
 	}
 }
+
+// The restore confirm says how many projects are open at every width: a long
+// session name gives way, with a mark.
+func TestTheRestoreConfirmKeepsTheOpenCountBesideALongName(t *testing.T) {
+	rt, _, c, projects := world(t, 24)
+	for _, p := range projects[:23] {
+		rt.Add("session:"+string(p.Name), "kitty")
+	}
+	for name, whole := range map[string]bool{"before the reboot with a fairly long name so that it is over sixty": false, "short": true} {
+		root := emptyState(t)
+		saved(t, root, name, 10, homeOf("project-00"))
+		for _, size := range [][2]int{{120, 36}, {80, 24}, {60, 20}} {
+			m := resize(refreshed(t, c, projects, root), size[0], size[1])
+			m, _ = press(m, "alt+s")
+			m, _ = press(m, "enter")
+			line, _, _ := strings.Cut(query(m), "│")
+			line = strings.TrimSpace(line)
+			if !strings.HasSuffix(line, "? 24 projects are open now.") || strings.Contains(line, name) != whole || strings.Contains(line, "…?") == whole {
+				t.Errorf("at %v the confirm asks %q, want the open projects counted and %q cut only where it must be", size, line, name)
+			}
+		}
+	}
+}
