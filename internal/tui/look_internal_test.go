@@ -93,19 +93,22 @@ func TestALitMatchLeavesAKeycapWhole(t *testing.T) {
 	}
 }
 
-// A terminal can report the pointer left of the screen: the box is drawn all
-// the same.
-func TestABoxFromLeftOfTheScreenIsDrawn(t *testing.T) {
-	drawn := make(chan string, 1)
-	go func() {
-		s := selection{screen: "one two", from: pointerCell{x: 3}, to: pointerCell{x: -33}}
-		_ = s.text()
-		drawn <- s.view()
-	}()
-	select {
-	case <-drawn:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the box was never drawn")
+// A terminal can report the pointer left of the screen or above it: the box
+// ends at the screen's edge, and moves nothing beside it.
+func TestABoxEndsAtTheEdgeOfTheScreen(t *testing.T) {
+	const screen = "one two\nsix ten"
+	for _, to := range []pointerCell{{x: -33, y: 1}, {x: 0, y: -33}, {x: -1, y: -1}} {
+		s := selection{screen: screen, from: pointerCell{x: 2, y: 1}, to: to}
+		want := "one\nsix"
+		if to.y == 1 {
+			want = "six"
+		}
+		if got := s.text(); got != want {
+			t.Errorf("to %+v: copied %q, want %q", to, got, want)
+		}
+		if got := ansi.Strip(s.view()); got != screen {
+			t.Errorf("to %+v: the screen reads %q with the box, want %q", to, got, screen)
+		}
 	}
 }
 

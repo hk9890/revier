@@ -27,9 +27,10 @@ type selection struct {
 	mask     string // screen with each cell of an agent's mirror drawn as mirrorCell; empty for none
 }
 
-// box is the selection's corners, top left first, inclusive.
+// box is the selection's corners, top left first, inclusive. A terminal can
+// report the pointer left of the screen or above it, where nothing is drawn.
 func (s selection) box() (left, top, right, bottom int) {
-	return min(s.from.x, s.to.x), min(s.from.y, s.to.y), max(s.from.x, s.to.x), max(s.from.y, s.to.y)
+	return max(min(s.from.x, s.to.x), 0), max(min(s.from.y, s.to.y), 0), max(s.from.x, s.to.x), max(s.from.y, s.to.y)
 }
 
 // cutBox is the cells of a line from left to right, both included.

@@ -104,8 +104,9 @@ named agents, both name the default agent, the one that runs no named agent.
   the wait ends: Claude Code starts another conversation on `/clear`. A
   harness that does not name its conversation leaves it empty.
 - `read` needs a harness whose conversation revier can read, which today is
-  Claude Code. `--screen` works for every harness, and for an agent that
-  ended it prints what the agent left while its panel is open.
+  Claude Code. `--screen` works for every harness. For an agent that
+  ended, give the whole address, `shop:agent:8`: it prints what the agent left
+  while its panel is open.
 - `send-keys` types keys whatever the agent does, so read the screen first.
   `revier agent --help` lists the key names.
 - `revier agent focus shop` brings the agent to the front. Unlike the
