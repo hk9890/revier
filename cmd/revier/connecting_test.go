@@ -87,6 +87,25 @@ func TestTheKeysAreThePagesUntilTheMachinesSurfaceDraws(t *testing.T) {
 	}
 }
 
+// A key that starts with the byte of Esc and arrives in two parts, as over a
+// slow line, does not leave.
+func TestAKeyInTwoPartsDoesNotLeaveTheConnectingPage(t *testing.T) {
+	page, master, left := onPage(t)
+	for _, part := range []string{"\x1b", "[A"} {
+		if _, err := master.WriteString(part); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case <-left:
+		t.Error("the parts of ↑ left the page")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if page.left.Load() {
+		t.Error("the page says that the person left")
+	}
+}
+
 // The page takes the colours the TUI does: any NO_COLOR that is not empty turns
 // them off.
 func TestTheConnectingPageHasNoColourWithNoColor(t *testing.T) {

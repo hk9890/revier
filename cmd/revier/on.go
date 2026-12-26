@@ -373,7 +373,30 @@ func relaySockets() (here, there string, err error) {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	name := hex.EncodeToString(b)
-	return filepath.Join(dir, "on-"+name[:8]), "/tmp/revier-" + name + ".sock", nil
+	return filepath.Join(dir, "on-"+name[:8]), farSocket(farSockets, name), nil
+}
+
+// farSockets is the directory of the sockets on the other machine. A variable,
+// so a test has one of its own.
+var farSockets = "/tmp"
+
+func farSocket(dir, name string) string { return filepath.Join(dir, "revier-"+name+".sock") }
+
+// leftSocketAge is far longer than a machine takes from the connection to its
+// revier.
+const leftSocketAge = 10 * time.Minute
+
+// removeLeftSockets removes the user's sockets in dir that no revier here
+// connected to: sshd leaves the one of a connection that ended first, as when
+// the person left while a machine was connected to. One another connection made
+// a moment ago stays.
+func removeLeftSockets(dir string) {
+	left, _ := filepath.Glob(farSocket(dir, "*"))
+	for _, path := range left {
+		if info, err := os.Lstat(path); err == nil && info.Mode().Type() == os.ModeSocket && time.Since(info.ModTime()) > leftSocketAge {
+			_ = os.Remove(path)
+		}
+	}
 }
 
 func relayDir() (string, error) {
@@ -461,6 +484,9 @@ func cmdThere(out io.Writer, args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandWait)
 	defer cancel()
+	if len(args) > 1 && args[1] != checkSocket {
+		removeLeftSockets(filepath.Dir(args[1]))
+	}
 	if err := workable(ctx); err != nil {
 		return err
 	}

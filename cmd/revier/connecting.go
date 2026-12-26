@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/charmbracelet/colorprofile"
 	"golang.org/x/sys/unix"
@@ -172,6 +173,13 @@ func (c *connecting) watch(ended *os.File, leave func()) {
 			return
 		}
 		n, err := unix.Read(in, b)
+		if n > 0 && escAlone(b[:n]) {
+			// The rest of a key that starts with Esc can come a moment later.
+			if more, _ := unix.Poll(wait[:1], int(escWait.Milliseconds())); more > 0 {
+				rest, _ := unix.Read(in, b[n:])
+				n += max(rest, 0)
+			}
+		}
 		switch {
 		case errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN):
 		case err != nil || n < 1:
@@ -201,11 +209,17 @@ func (c *connecting) typed(keys []byte) (left bool) {
 	return false
 }
 
-// leavesConnecting reports whether keys, as one read gave them, hold ctrl+c or
-// are Esc alone: a key such as ↑ starts with the byte of Esc.
+// leavesConnecting reports whether keys hold ctrl+c or are Esc alone.
 func leavesConnecting(keys []byte) bool {
-	return bytes.ContainsRune(keys, '\x03') || len(keys) > 0 && len(bytes.Trim(keys, "\x1b")) == 0
+	return bytes.ContainsRune(keys, '\x03') || escAlone(keys)
 }
+
+// escAlone reports keys that are Esc and nothing more: a key such as ↑ starts
+// with the byte of Esc.
+func escAlone(keys []byte) bool { return len(keys) > 0 && len(bytes.Trim(keys, "\x1b")) == 0 }
+
+// escWait is how long the rest of a key can take after its Esc byte.
+const escWait = 50 * time.Millisecond
 
 // Write is what ssh writes. The first of it after the greeting is the machine's
 // surface, which has the terminal from then on: what it asks the terminal for is

@@ -5,7 +5,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
+	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,11 +51,12 @@ func farMachine(t *testing.T) (desktop *hosttest.FakeView, down string) {
 		"while [ \"$1\" != -- ]; do case $1 in LocalCommand=*) sh -c \"${1#*=}\";; esac; [ \"$1\" = -R ] && ln -s \"${2#*:}\" \"${2%%:*}\"; shift; done\n"+
 		"PATH="+shell.Quote(bin)+":$PATH SHELL="+shell.Quote(loginShell)+" sh -c \"$3\"")
 	desktop = hosttest.NewView("kitty")
-	real := desktopFor
+	real, sockets := desktopFor, farSockets
+	farSockets = testenv.SocketDir(t)
 	desktopFor = func(_ context.Context, host string) (*relay.Desktop, error) {
 		return &relay.Desktop{Machine: host, View: desktop}, nil
 	}
-	t.Cleanup(func() { desktopFor = real })
+	t.Cleanup(func() { desktopFor, farSockets = real, sockets })
 	return desktop, down
 }
 
@@ -74,6 +78,32 @@ func TestACommandOnAnotherMachineDrawsItsWindowsHere(t *testing.T) {
 	}
 	if got := capture(t, "--on", "box", "list"); !strings.Contains(got, "demo") || !strings.Contains(got, "second") {
 		t.Errorf("list = %q, want the projects of box", got)
+	}
+}
+
+// A connection that ended before the revier there came up leaves its socket: the
+// next one removes it, and not that of a connection made a moment ago.
+func TestTheNextConnectionRemovesASocketThatWasLeft(t *testing.T) {
+	farMachine(t)
+	old, young := farSocket(farSockets, "old"), farSocket(farSockets, "young")
+	for _, path := range []string{old, young} {
+		ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln.SetUnlinkOnClose(false)
+		_ = ln.Close()
+	}
+	long := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(old, long, long); err != nil {
+		t.Fatal(err)
+	}
+	capture(t, "--on", "box", "list")
+	if _, err := os.Lstat(old); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the old socket: %v, want it gone", err)
+	}
+	if _, err := os.Lstat(young); err != nil {
+		t.Errorf("the young socket: %v, want it left", err)
 	}
 }
 
