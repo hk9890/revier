@@ -78,12 +78,12 @@ func TestAListOfTheAssistantAloneSaysWhereToAddOne(t *testing.T) {
 }
 
 // A failure of --exec is returned at once on a terminal too, with its own exit
-// status: hc's window holds a panel whose program ended, so a wait for Enter
-// here asked for it twice.
+// status.
 func TestAssistExecWithNoAgentFailsAtOnce(t *testing.T) {
 	configRoot(t, "", nil)
 	t.Setenv("REVIER_STATE_HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	t.Setenv("HC_TERMINAL_ID", "")
 	testenv.NoTools(t)
 	master, tty, err := openTerminal()
 	if err != nil {
@@ -105,5 +105,28 @@ func TestAssistExecWithNoAgentFailsAtOnce(t *testing.T) {
 	_ = master.Close()
 	if !errors.Is(err, errNoAssistant) {
 		t.Errorf("err = %v, want %v", err, errNoAssistant)
+	}
+}
+
+// In hc's terminal, a failure of --exec is said once and the program goes on for
+// a while: an open refuses a panel whose program has ended, and shows no window.
+// It takes no key, as the window holds a panel whose program ended.
+func TestAssistExecInAPanelSaysOnceWhyItFailed(t *testing.T) {
+	configRoot(t, "", nil)
+	t.Setenv("REVIER_STATE_HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	t.Setenv("HC_TERMINAL_ID", "t1")
+	testenv.NoTools(t)
+	was := panelStays
+	t.Cleanup(func() { panelStays = was })
+	panelStays = 100 * time.Millisecond
+
+	start := time.Now()
+	printed, err := stderrOf(t, func() error { return run(&strings.Builder{}, []string{"assist", "--exec"}) })
+	if took := time.Since(start); took < panelStays {
+		t.Errorf("the program ended after %v, want it to stay %v", took, panelStays)
+	}
+	if status, say := outcome(err); status != exitNoAssistant || say || strings.Count(printed, errNoAssistant.Error()) != 1 {
+		t.Errorf("outcome = %d, %v, printed %q; want %d and the reason once", status, say, printed, exitNoAssistant)
 	}
 }

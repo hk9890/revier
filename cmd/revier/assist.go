@@ -77,7 +77,11 @@ const assistUsage = "usage: revier assist [-p <project>] [--print-brief | --refe
 // agent starts in a directory of its own under the state root, so the
 // conversation held there is the one the next start continues, and nothing
 // the agent keeps beside it lands among the user's configuration.
-func cmdAssist(out io.Writer, args []string) error {
+func cmdAssist(out io.Writer, args []string) (err error) {
+	// A panel's own arguments can fail too.
+	if slices.Contains(args, "--exec") && os.Getenv("HC_TERMINAL_ID") != "" {
+		defer func() { err = saidInPanel(err) }()
+	}
 	fs := flag.NewFlagSet("assist", flag.ContinueOnError)
 	project := projectFlag(fs)
 	printBrief := fs.Bool("print-brief", false, "print what the agent is told, and start none")
@@ -182,6 +186,28 @@ func becomeAgent(path string, argv []string, dir string) error {
 	// main writes the "command" line as for any end.
 	slog.Info("assist", "exec", path, "dir", dir)
 	return syscall.Exec(path, argv, os.Environ())
+}
+
+// panelStays is how long a panel that failed to start its agent goes on: until
+// its window is up. A test shortens it.
+var panelStays = 2 * time.Second
+
+// errSaid is a failure whose message is printed already.
+type errSaid struct{ error }
+
+func (e errSaid) Unwrap() error { return e.error }
+
+// saidInPanel prints why --exec failed in hc's terminal, and keeps the terminal
+// for panelStays. An open refuses a panel whose program ended by the time it
+// lists it, and shows no window then, so the reason would be nowhere. The
+// window asks for Enter itself once the program ended.
+func saidInPanel(err error) error {
+	if err == nil {
+		return nil
+	}
+	fmt.Fprintf(os.Stderr, "revier: %v\n", err)
+	time.Sleep(panelStays)
+	return errSaid{err}
 }
 
 // runAgent gives the terminal to the agent, in dir, until it exits.
