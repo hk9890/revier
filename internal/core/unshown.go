@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/hk9890/revier/internal/record"
 	"github.com/hk9890/revier/internal/state"
@@ -14,8 +15,9 @@ import (
 // with no view and no window host, so no window opens and nothing takes the
 // focus. What refuses the tab refuses it here, before anything starts.
 //
-// Only the binding is written: the current project and the shutdown on record
-// are the person's (decisions/0234). The launch writes the "go" line of
+// Only the binding is written, and the mark of a workspace the person has not
+// reached: the current project and the shutdown on record are the person's
+// (decisions/0234). The launch writes the "go" line of
 // goToResuming, and one that failed is an "agent new" of the state record.
 func (c *Core) openUnshown(ctx context.Context, w Workspace, req TabRequest) (started bool, err error) {
 	p, r := w.Project, req.Resume
@@ -34,7 +36,12 @@ func (c *Core) openUnshown(ctx context.Context, w Workspace, req TabRequest) (st
 	unshown.View, unshown.Window = nil, nil
 	res, err := unshown.goToResuming(ctx, p, w.Target, c.state().Bound[p.Name], nil, true)
 	if !res.Ref.IsZero() {
-		c.update(func(st *state.State) { unshown.besideTheDesktop(st, p.Name, res, st.Bind) })
+		c.update(func(st *state.State) {
+			unshown.besideTheDesktop(st, p.Name, res, st.Bind)
+			if res.Launched {
+				st.StartedUnshown(res.Ref, time.Now())
+			}
+		})
 	}
 	if err != nil {
 		c.note(record.Line{Kind: record.KindAgentNew, Project: p.Name, Target: w.Target, Harness: r.Harness, Agent: r.Agent, Dir: r.Dir}.Failed(err))

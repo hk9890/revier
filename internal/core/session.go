@@ -327,14 +327,27 @@ func (c *Core) focusedProject(ctx context.Context, r Report) revier.ProjectName 
 	return ""
 }
 
-// Lost reports whether what a surface last saw holds a target that is not
-// open now, so that its end lost something: r is a survey in which every
-// host here listed, since a host that could not list hides what it holds.
-func (c *Core) Lost(seen session.Session, r Report) bool {
+// Lost reports whether the end after what a surface last saw lost something of
+// it (LostSteps).
+func (c *Core) Lost(seen session.Session, r Report) bool { return len(c.LostSteps(seen, r)) > 0 }
+
+// LostSteps are the targets that what a surface last saw holds and that are not
+// open now, or that an agent started since and the person has not reached: such
+// a workspace holds none of the conversations of the one before it
+// (decisions/0234). r is a survey in which every host here listed, since a host
+// that could not list hides what it holds.
+func (c *Core) LostSteps(seen session.Session, r Report) []RestoreStep {
 	if len(r.Failed) > 0 {
-		return false
+		return nil
 	}
-	return slices.ContainsFunc(c.RestorePlan(seen, r), func(step RestoreStep) bool { return step.Action == RestoreLaunch })
+	st := c.state()
+	return slices.DeleteFunc(c.RestorePlan(seen, r), func(step RestoreStep) bool {
+		if step.Action != RestoreRunning {
+			return step.Action != RestoreLaunch
+		}
+		started, unreached := st.UnreachedSince(instanceOf(step, r))
+		return !unreached || !started.After(seen.At)
+	})
 }
 
 // instanceOf is the instance the survey r found the target of step in, or zero.

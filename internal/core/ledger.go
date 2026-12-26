@@ -173,13 +173,14 @@ func logReplacedLaunch(replaced *state.Launch, p revier.ProjectName, t revier.Ta
 // settle is one pass of Settle over st. say takes the log line of a dropped
 // binding, of a claim or of an expiry.
 func (c *Core) settle(st *state.State, r Report, prev []revier.Instance, surveyed bool, projects []Project, now time.Time, say func(msg string, args ...any)) bool {
+	marked := len(st.Unreached)
 	dropped := st.Prune(r.Hosts, r.Instances, r.before)
 	for _, d := range dropped {
 		// Logs "binding dropped" for each ref the survey found gone, with
 		// project, target and ref (state.Dropped).
 		say("binding dropped", "project", d.Project, "target", d.Target, "ref", d.Ref)
 	}
-	changed := c.claimLate(st, r, projects, now, say) || len(dropped) > 0
+	changed := c.claimLate(st, r, projects, now, say) || len(dropped) > 0 || len(st.Unreached) != marked
 	l := st.Launch
 	if !surveyed || l == nil {
 		return changed

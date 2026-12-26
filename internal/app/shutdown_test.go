@@ -635,3 +635,84 @@ func TestAnAbandonDuringTheWaitWithdrawsTheRecord(t *testing.T) {
 		t.Error("the abandoned shutdown stayed on record with its check for a second copy not run")
 	}
 }
+
+// agentStarts is `revier agent new --no-focus -p demo` on a desktop whose demo
+// can start.
+func agentStarts(t *testing.T, c *core.Core, projects []core.Project) {
+	t.Helper()
+	if _, err := c.PlaceTab(t.Context(), projects, core.TabRequest{Kind: revier.PanelAgent, Project: "demo", NoFocus: true}); err != nil {
+		t.Fatalf("PlaceTab: %v", err)
+	}
+}
+
+// closedDemo is a runtime with nothing open, and the project demo, whose
+// workspace an agent can start.
+func closedDemo(t *testing.T) (*core.Core, *hosttest.FakeRuntime, []core.Project) {
+	t.Helper()
+	rt := hosttest.NewRuntime("rt")
+	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.NewResumableProbe("claude", "claude")}, Ledger: &hosttest.FakeLedger{}}
+	return c, rt, []core.Project{core.PrepareProject(revier.Project{Name: "demo", Path: t.TempDir(), Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "demo", Match: revier.Match{Title: "^demo$"}, Tabs: []revier.TargetName{"agent"}}},
+		{Name: "agent", Runtime: &revier.Realization{Inside: "home", Panels: []revier.PanelSpec{{Kind: revier.PanelAgent}}}},
+	}})}
+}
+
+// A second full shutdown that finds only what agents started since the first
+// keeps the record of the first, whose projects the next surface offers to
+// restore, also when it is abandoned. What it closes is saved, and a plain
+// restore still opens the first.
+func TestAShutdownOfOnlyWhatAgentsStartedKeepsTheEarlierRecord(t *testing.T) {
+	for _, abandoned := range []bool{false, true} {
+		c, rt, projects := closedDemo(t)
+		root := t.TempDir()
+		first, _, err := session.Save(root, session.Session{Reason: session.ReasonShutdown, At: time.Now().Add(-time.Hour), Projects: []session.Project{{Name: "ten"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Ledger.Update(func(st *state.State) bool { st.MarkShutDown(first.At, first.ID); return true })
+		earlier := *c.Ledger.State().ShutDown
+		agentStarts(t, c, projects)
+
+		req := fullShutdown(c, root, c.ShutdownPlan(surveyed(t, c, projects), "", core.ShutdownAll), projects)
+		req.Record = app.NewShutdownRecord(c, root)
+		req.Progress = func(p core.Progress) {
+			if abandoned && p.Phase == core.PhaseWait {
+				req.Record.Abandon()
+			}
+		}
+		res, err := app.Close(t.Context(), req)
+		if err != nil || len(rt.Closed) != 1 || res.Recorded == abandoned {
+			t.Fatalf("abandoned %v: Close = %+v, %v, closed %v; want the workspace closed", abandoned, res, err, rt.Closed)
+		}
+		if sd := c.Ledger.State().ShutDown; sd == nil || *sd != earlier {
+			t.Errorf("abandoned %v: shutdown on record = %+v, want the earlier %+v", abandoned, sd, earlier)
+		}
+		if plain, err := session.Load(root, ""); err != nil || plain.ID != first.ID || res.Save == nil || !res.Save.New {
+			t.Errorf("abandoned %v: a plain restore opens %q, %v, save %+v; want %q and what closed saved", abandoned, plain.ID, err, res.Save, first.ID)
+		}
+	}
+}
+
+// A workspace an agent starts again while a full shutdown runs is said to be
+// open, and the shutdown stays on record: the person did not open it.
+func TestAWorkspaceAnAgentStartsDuringAShutdownKeepsTheRecord(t *testing.T) {
+	c, rt, projects := closedDemo(t)
+	rt.Add("demo", "kitty")
+	req := fullShutdown(c, t.TempDir(), c.ShutdownPlan(surveyed(t, c, projects), "", core.ShutdownAll), projects)
+	req.Progress = func(p core.Progress) {
+		if p.Phase == core.PhaseClose && p.Done {
+			agentStarts(t, c, projects)
+		}
+	}
+
+	res, err := app.Close(t.Context(), req)
+	if err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if _, open, _ := res.Closed.Counts(); open != 1 || res.Closed[1].Note() != "still open: an agent started it meanwhile" {
+		t.Errorf("result = %+v, want the started workspace named as open", res.Closed)
+	}
+	if !res.Recorded || !shutDownOnRecord(c) {
+		t.Error("no shutdown on record, want it kept")
+	}
+}

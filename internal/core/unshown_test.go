@@ -64,54 +64,96 @@ func TestAnAgentWithNoFocusStartsAClosedProjectInNoWindow(t *testing.T) {
 	}
 }
 
+// reaches is each way the person reaches the workspace demo that runs in the
+// instance ref.
+var reaches = map[string]func(*testing.T, *core.Core, revier.TargetRef, revier.PanelID, []core.Project) error{
+	"a press": func(t *testing.T, c *core.Core, _ revier.TargetRef, _ revier.PanelID, projects []core.Project) error {
+		_, err := press(t.Context(), c, projects[0], "home")
+		return err
+	},
+	"a focus of the agent": func(t *testing.T, c *core.Core, ref revier.TargetRef, panel revier.PanelID, _ []core.Project) error {
+		return c.GoAgent(t.Context(), "demo", revier.AgentView{Ref: ref, Panel: panel})
+	},
+	"a new agent": func(t *testing.T, c *core.Core, _ revier.TargetRef, _ revier.PanelID, projects []core.Project) error {
+		_, err := c.PlaceTab(t.Context(), projects, core.TabRequest{Kind: revier.PanelAgent, Project: "demo"})
+		return err
+	},
+	"a new shell": func(t *testing.T, c *core.Core, _ revier.TargetRef, _ revier.PanelID, projects []core.Project) error {
+		_, err := c.PlaceTab(t.Context(), projects, core.TabRequest{Kind: revier.PanelShell, Project: "demo"})
+		return err
+	},
+}
+
+// endOnRecord puts a full shutdown and an end set aside in c's state.
+func endOnRecord(c *core.Core) {
+	c.Ledger.Update(func(st *state.State) bool {
+		st.MarkShutDown(time.Now(), "s1")
+		st.Unclean = &state.Unclean{At: time.Now(), Session: "s0"}
+		return true
+	})
+}
+
 // However the person first reaches the workspace, it shows in one window over
-// the running terminals. It is an open, so it ends the shutdown on record.
+// the running terminals. It is an open, so it ends the shutdown on record and
+// an end set aside.
 func TestThePersonsFirstOpenAfterAnUnshownStartShowsItAndEndsTheShutdown(t *testing.T) {
-	for name, open := range map[string]func(*testing.T, *core.Core, *hosttest.FakeRuntime, []core.Project) error{
-		"a press": func(t *testing.T, c *core.Core, _ *hosttest.FakeRuntime, projects []core.Project) error {
-			_, err := press(t.Context(), c, projects[0], "home")
-			return err
-		},
-		"a focus of the agent": func(t *testing.T, c *core.Core, rt *hosttest.FakeRuntime, _ []core.Project) error {
-			return c.GoAgent(t.Context(), "demo", revier.AgentView{Ref: rt.Tabs[0].Ref, Panel: rt.Tabs[0].Panel})
-		},
-		"a new agent": func(t *testing.T, c *core.Core, _ *hosttest.FakeRuntime, projects []core.Project) error {
-			_, err := c.PlaceTab(t.Context(), projects, core.TabRequest{Kind: revier.PanelAgent, Project: "demo"})
-			return err
-		},
-		"a new shell": func(t *testing.T, c *core.Core, _ *hosttest.FakeRuntime, projects []core.Project) error {
-			_, err := c.PlaceTab(t.Context(), projects, core.TabRequest{Kind: revier.PanelShell, Project: "demo"})
-			return err
-		},
-	} {
+	for name, reach := range reaches {
 		t.Run(name, func(t *testing.T) {
 			c, rt, view, projects := closedDemo(t)
 			placeTab(t, c, projects, unshown)
+			endOnRecord(c)
 
-			if err := open(t, c, rt, projects); err != nil {
+			if err := reach(t, c, rt.Tabs[0].Ref, rt.Tabs[0].Panel, projects); err != nil {
 				t.Fatal(err)
 			}
 			if len(rt.Opened) != 1 || len(view.windows) != 1 {
 				t.Errorf("%d workspaces, %d windows; want the running one in one window", len(rt.Opened), len(view.windows))
 			}
-			if st := c.Ledger.State(); st.Current != "demo" || st.ShutDown != nil {
-				t.Errorf("current %q, shutdown %+v; want demo and none", st.Current, st.ShutDown)
+			if st := c.Ledger.State(); st.Current != "demo" || st.ShutDown != nil || st.Unclean != nil {
+				t.Errorf("current %q, shutdown %+v, end set aside %+v; want demo and none", st.Current, st.ShutDown, st.Unclean)
 			}
 		})
 	}
 }
 
-// After an end with no shutdown some workspaces can still run. A press that
-// raises one opens nothing, so the end set aside is offered again.
-func TestARaiseOfARunningWorkspaceKeepsAnEndSetAside(t *testing.T) {
-	c, rt, p, _ := openWorkspace(t)
-	c.Ledger = &hosttest.FakeLedger{Stored: state.State{Unclean: &state.Unclean{At: time.Now(), Session: "s0"}}}
+// A workspace the person reached already, which a shutdown can leave open,
+// opens nothing when they reach it again: the restore of the others is still
+// offered.
+func TestReachingAWorkspaceAgainKeepsTheShutdownOnRecord(t *testing.T) {
+	for name, reach := range reaches {
+		t.Run(name, func(t *testing.T) {
+			c, rt, _, projects := closedDemo(t)
+			placeTab(t, c, projects, unshown)
+			if _, err := press(t.Context(), c, projects[0], "home"); err != nil {
+				t.Fatal(err)
+			}
+			endOnRecord(c)
 
-	if _, err := press(t.Context(), c, p, "home"); err != nil {
-		t.Fatal(err)
+			if err := reach(t, c, rt.Tabs[0].Ref, rt.Tabs[0].Panel, projects); err != nil {
+				t.Fatal(err)
+			}
+			if st := c.Ledger.State(); st.Current != "demo" || st.ShutDown == nil || st.Unclean == nil {
+				t.Errorf("current %q, shutdown %+v, end set aside %+v; want demo and both kept", st.Current, st.ShutDown, st.Unclean)
+			}
+		})
 	}
-	if st := c.Ledger.State(); st.Current != p.Name || st.Unclean == nil || len(rt.Opened) != 0 {
-		t.Errorf("current %q, end set aside %+v, opened %v; want %s, the end kept and none", st.Current, st.Unclean, rt.Opened, p.Name)
+}
+
+// After an end with no shutdown, a workspace an agent started since holds none
+// of the conversations that were open, so the end lost them. One the surface saw
+// after the agent started it lost nothing.
+func TestAWorkspaceAnAgentStartedSinceTheEndIsLost(t *testing.T) {
+	c, _, _, projects := closedDemo(t)
+	seen := session.Session{At: time.Now().Add(-time.Minute), Projects: []session.Project{{Name: "demo", Targets: []session.Target{{Name: "home"}}}}}
+	placeTab(t, c, projects, unshown)
+
+	report := survey(t, c, projects)
+	if !c.Lost(seen, report) {
+		t.Error("Lost = false with the workspace started since, want true")
+	}
+	seen.At = time.Now().Add(time.Minute)
+	if c.Lost(seen, report) {
+		t.Error("Lost = true with the started workspace seen running, want false")
 	}
 }
 

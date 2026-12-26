@@ -59,8 +59,12 @@ type State struct {
 	// Unclean is an end with no shutdown that the start dialog offered and
 	// its Not now set aside, so that the next surface offers it again: the
 	// offer itself took what was last seen off the disk. What ends the
-	// shutdown on record ends it too, except Entered.
+	// shutdown on record ends it too.
 	Unclean *Unclean `json:"unclean,omitempty"`
+
+	// Unreached are the workspaces an agent started that the person has not
+	// reached yet (decisions/0234).
+	Unreached []Unreached `json:"unreached,omitempty"`
 
 	// LastRun is the last run of a command target that moved focus: the
 	// window the run left focus on, so that a second press of the target
@@ -100,6 +104,12 @@ type ShutDown struct {
 type Unclean struct {
 	At      time.Time `json:"at"`
 	Session string    `json:"session"`
+}
+
+// Unreached is a workspace an agent started with no window, and when.
+type Unreached struct {
+	Ref revier.TargetRef `json:"ref"`
+	At  time.Time        `json:"at"`
 }
 
 // MarkShutDown records a full shutdown. Only a shutdown of every project,
@@ -144,6 +154,7 @@ func (s *State) Clone() *State {
 		u := *s.Unclean
 		c.Unclean = &u
 	}
+	c.Unreached = slices.Clone(s.Unreached)
 	if s.LastRun != nil {
 		r := *s.LastRun
 		c.LastRun = &r
@@ -350,23 +361,40 @@ func (s *State) Landed(p revier.ProjectName, t revier.TargetName, ref revier.Tar
 	s.Reached(p, t, ref)
 }
 
-// Entered makes p the current project, for a person who reached a workspace of
-// it that runs. A full shutdown leaves only windows open (decisions/0214), so
-// with one on record that workspace is one an agent started since
-// (decisions/0234), and this is the person's open of it: it ends the shutdown.
-// After an end with no shutdown a workspace can still run, and reaching it
-// opens nothing, so an end set aside stays.
-func (s *State) Entered(p revier.ProjectName) {
+// Entered makes p the current project, for a person who reached its instance
+// ref, already open. The first reach of a workspace an agent started is the
+// person's open of it, so it ends the shutdown on record (decisions/0234). A
+// reach of any other opens nothing and keeps it.
+func (s *State) Entered(p revier.ProjectName, ref revier.TargetRef) {
 	s.Current = p
-	s.ShutDown = nil
+	if _, unreached := s.UnreachedSince(ref); unreached {
+		s.Unreached = slices.DeleteFunc(s.Unreached, func(u Unreached) bool { return key(u.Ref) == key(ref) })
+		s.ClearShutDown()
+	}
+}
+
+// StartedUnshown marks the workspace ref, which an agent started at at, as one
+// the person has not reached.
+func (s *State) StartedUnshown(ref revier.TargetRef, at time.Time) {
+	s.Unreached = append(s.Unreached, Unreached{Ref: ref, At: at})
+}
+
+// UnreachedSince is when an agent started the workspace ref, and whether the
+// person has not reached it since.
+func (s *State) UnreachedSince(ref revier.TargetRef) (time.Time, bool) {
+	i := slices.IndexFunc(s.Unreached, func(u Unreached) bool { return key(u.Ref) == key(ref) })
+	if i < 0 {
+		return time.Time{}, false
+	}
+	return s.Unreached[i].At, true
 }
 
 // Reached records the instance a press raised, already open, and makes its
-// project the current one. A shutdown leaves windows open (decisions/0214),
-// so a raise of one opens nothing and keeps the shutdown on record. Every
+// project the current one, as Entered does. A shutdown leaves windows open
+// (decisions/0214), so a raise of one keeps the shutdown on record. Every
 // binding of a target consumes its launch.
 func (s *State) Reached(p revier.ProjectName, t revier.TargetName, ref revier.TargetRef) {
-	s.Current = p
+	s.Entered(p, ref)
 	s.LastRun = nil
 	s.Bind(p, t, ref)
 	if s.Launch != nil && s.Launch.Project == p && s.Launch.Target == t {
@@ -454,9 +482,9 @@ type Dropped struct {
 	Ref     revier.TargetRef
 }
 
-// Prune drops bindings whose instances are gone and returns each one it
-// dropped, so that a later open of a target whose binding went has a line that
-// says why. hosts are the hosts a survey listed and instances what it found.
+// Prune drops bindings whose instances are gone, and the unreached mark of such
+// an instance. It returns each binding it dropped, so that a later open of a
+// target whose binding went has a line that says why. hosts are the hosts a survey listed and instances what it found.
 // A ref on any other host is kept: a survey that did not ask its host - a TUI
 // started over SSH, a window host that did not probe - cannot tell a closed
 // window from one it never looked for.
@@ -488,6 +516,7 @@ func (s *State) Prune(hosts []string, instances []revier.Instance, before *State
 			delete(s.Bound, project)
 		}
 	}
+	s.Unreached = slices.DeleteFunc(s.Unreached, func(u Unreached) bool { return gone(u.Ref) })
 	return dropped
 }
 
@@ -503,10 +532,11 @@ func (s *State) HeldByAnother(p revier.ProjectName, ref revier.TargetRef) bool {
 	return false
 }
 
-// Held reports whether a binding of any project holds ref.
+// Held reports whether the state holds ref: a binding of any project, or an
+// unreached mark, which no window has.
 func (s *State) Held(ref revier.TargetRef) bool { return s.refs()[key(ref)] }
 
-// refs is every bound ref, by key. A nil state holds none.
+// refs is every ref bound or marked unreached, by key. A nil state holds none.
 func (s *State) refs() map[string]bool {
 	out := map[string]bool{}
 	if s == nil {
@@ -516,6 +546,9 @@ func (s *State) refs() map[string]bool {
 		for _, ref := range targets {
 			out[key(ref)] = true
 		}
+	}
+	for _, u := range s.Unreached {
+		out[key(u.Ref)] = true
 	}
 	return out
 }

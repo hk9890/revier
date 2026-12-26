@@ -82,6 +82,11 @@ type CloseResult struct {
 // that found a second workspace its plan did not name, could not check for
 // one, or was cancelled with a step still listed, which skips that check:
 // the next surface must not offer a restore over what still runs.
+//
+// A workspace an agent started is not the person's open (decisions/0234). One
+// that the check finds takes nothing back. A full shutdown whose plan holds
+// nothing else, with an earlier one on record, keeps that record, and saves as
+// a project's close, which a plain restore steps over.
 func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 	c := req.Core
 	var res CloseResult
@@ -94,7 +99,7 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 	}
 	// A save that writes a session logs this reason in the by field of its
 	// "session saved" line: "shutdown" for every project, "project-closed" for
-	// one.
+	// one, and for a full shutdown that keeps the record of an earlier one.
 	reason := session.ReasonShutdown
 	if req.Project != "" {
 		reason = session.ReasonProjectClosed
@@ -117,6 +122,10 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 	if req.Save || record != nil {
 		opts.Before = func(saving context.Context, now core.Report) error {
 			var id string
+			reason, keeps := reason, record != nil && onlyUnreached(c.Ledger.State(), req.Plan)
+			if keeps {
+				reason = session.ReasonProjectClosed
+			}
 			if req.Save {
 				stored, saved, gaps, err := SaveChanged(saving, c, req.StateRoot, now, reason, time.Now())
 				if err != nil {
@@ -132,7 +141,7 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 			// writes no record. The walk reads the cancel before its first
 			// step, so nothing closes.
 			if record != nil {
-				record.write(ctx, id)
+				record.write(ctx, id, keeps)
 			}
 			return nil
 		}
@@ -144,8 +153,10 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 		if cancelled {
 			record.takeBack()
 		}
+		st := c.Ledger.State()
 		if slices.ContainsFunc(closed, func(r core.CloseResult) bool {
-			return r.Action == core.CloseUnplanned || cancelled && r.Open
+			_, unreached := st.UnreachedSince(r.Ref)
+			return r.Action == core.CloseUnplanned && !unreached || cancelled && r.Open
 		}) {
 			record.withdraw()
 		}
@@ -157,6 +168,15 @@ func Close(ctx context.Context, req CloseRequest) (CloseResult, error) {
 	}
 	res.Recorded = record != nil && record.Recorded()
 	return res, err
+}
+
+// onlyUnreached reports a full shutdown on record whose restore is still to be
+// offered over plan: agents started all that plan closes since.
+func onlyUnreached(st *state.State, plan []core.CloseStep) bool {
+	return st.ShutDown != nil && !slices.ContainsFunc(plan, func(s core.CloseStep) bool {
+		_, unreached := st.UnreachedSince(s.Ref)
+		return !unreached
+	})
 }
 
 // ShutdownRecord is one full shutdown's entry in the state: whether this
@@ -179,6 +199,7 @@ type ShutdownRecord struct {
 	root    string // the state root, whose record of what was last seen the shutdown ends
 	mu      sync.Mutex
 	at      time.Time // when this shutdown wrote its record, which the state may not hold; zero when it holds none
+	earlier bool      // at is of an earlier shutdown's record, which this one keeps and never ends
 	started bool      // Close runs a full shutdown on this record
 	steps   int
 	reached int
@@ -250,8 +271,9 @@ func (r *ShutdownRecord) reach() {
 	r.reached++
 }
 
-// write records the shutdown unless ctx was cancelled. The cancel is read
-// under the state's lock, so a surface that takes the record back after its
+// write records the shutdown unless ctx was cancelled. With keeps, the earlier
+// record in the state stands for it. The cancel is read under the state's
+// lock, so a surface that takes the record back after its
 // cancel is never followed by this write. A recorded shutdown removes what a
 // surface last saw: the end is a clean one, and a file left from before it
 // would read as an end with no shutdown once the record ends. A record that did
@@ -259,7 +281,7 @@ func (r *ShutdownRecord) reach() {
 // record and offers it. A file that is there and could not be removed logs a
 // WARN "session seen" with err and path, the same msg that tui/seen.go logs for
 // a write that failed.
-func (r *ShutdownRecord) write(ctx context.Context, sessionID string) {
+func (r *ShutdownRecord) write(ctx context.Context, sessionID string, keeps bool) {
 	at := time.Now().Round(0)
 	r.c.Ledger.Update(func(st *state.State) bool {
 		if ctx.Err() != nil {
@@ -267,6 +289,10 @@ func (r *ShutdownRecord) write(ctx context.Context, sessionID string) {
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
+		if r.earlier = keeps && st.ShutDown != nil; r.earlier {
+			r.at = st.ShutDown.At
+			return false
+		}
 		st.MarkShutDown(at, sessionID)
 		r.at = at
 		return true
@@ -302,7 +328,7 @@ func (r *ShutdownRecord) end(applies func() bool) {
 			return false
 		}
 		r.at = time.Time{}
-		return st.ClearShutDown()
+		return !r.earlier && st.ClearShutDown()
 	})
 }
 

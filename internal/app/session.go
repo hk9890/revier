@@ -141,8 +141,8 @@ func SetUncleanAside(c *core.Core, at time.Time, id string) {
 // listed. The end was clean when a full shutdown is on record, when the
 // start dialog set an end aside, which it offers instead, when no surface
 // kept what it saw, when any session was saved after the surface last wrote it,
-// since that save is newer word on what was open, or when every target it holds
-// is open now.
+// since that save is newer word on what was open, or when it lost nothing
+// (core.LostSteps).
 func Unclean(c *core.Core, stateRoot string, r core.Report) (session.Session, bool, error) {
 	if st := c.Ledger.State(); st.ShutDown != nil || st.Unclean != nil {
 		return session.Session{}, false, nil
@@ -219,15 +219,13 @@ func Recover(c *core.Core, stateRoot string, r core.Report) (offer session.Sessi
 	}
 	// Recover logs "unclean end" when it offers a session: seen_at, when the
 	// snapshot last changed; missing, the project:target of each target of the
-	// snapshot not open now; and session, the id of the save it offers. A
+	// snapshot that the end lost (core.LostSteps); and session, the id of the save it offers. A
 	// surface asks it at its first survey in which every host here listed, and
 	// a plain revier session restore asks it. A dry run asks Unclean, which
 	// writes none.
 	var missing []string
-	for _, step := range c.RestorePlan(seen, r) {
-		if step.Action == core.RestoreLaunch {
-			missing = append(missing, fmt.Sprintf("%s:%s", step.Project, step.Target))
-		}
+	for _, step := range c.LostSteps(seen, r) {
+		missing = append(missing, fmt.Sprintf("%s:%s", step.Project, step.Target))
 	}
 	slog.Info("unclean end", "seen_at", seen.At, "missing", missing, "session", offer.ID)
 	return offer, seen.At, true, nil
