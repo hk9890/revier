@@ -267,17 +267,13 @@ func (r *WindowRules) wctl(ctx context.Context, args ...string) ([]byte, error) 
 // Anything in a rule that WindowRule does not carry marks it Other, so the
 // core never takes a rule of the user's for one of revier's.
 func decodeRules(raw []byte) ([]revier.WindowRule, error) {
-	var docs []json.RawMessage
+	var docs []map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &docs); err != nil {
 		return nil, fmt.Errorf("decode wctl rules list: %w", err)
 	}
 	out := make([]revier.WindowRule, len(docs))
 	for i, doc := range docs {
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(doc, &fields); err != nil {
-			return nil, fmt.Errorf("decode wctl rules list: rule %d: %w", i, err)
-		}
-		out[i] = decodeRule(fields)
+		out[i] = decodeRule(doc)
 	}
 	return out, nil
 }

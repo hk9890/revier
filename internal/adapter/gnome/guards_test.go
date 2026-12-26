@@ -48,20 +48,28 @@ func TestTheKeysGuardsAllowTheirSetAlone(t *testing.T) {
 }
 
 func TestTheRulesGuardAllowsItsSetAlone(t *testing.T) {
-	checkGuards(t, gnome.RulesAllows, gnome.RulesAllows, []guardCase{
-		{"wctl", []string{"rules", "list"}, true, true},
-		{"wctl", []string{"rules", "list", "--json", "--file", "/x"}, true, true},
-		{"wctl", []string{"rules", "check", "--json"}, true, true},
-		{"wctl", []string{"rules", "check", "--file", "/x"}, true, true},
-		{"wctl", []string{"rules", "path", "--dir"}, true, true},
-		{"wctl", []string{"rules", "remove", "0"}, false, false},
-		{"wctl", []string{"rules", "add", "-c", "x", "--overlay"}, false, false},
-		{"wctl", []string{"rules", "apply"}, false, false},
-		{"wctl", []string{"rules"}, false, false},
-		{"wctl", []string{"list"}, false, false},
-		{"wctl", []string{"place", "1", "0", "0", "10", "10"}, false, false},
-		{"wctl", nil, false, false},
-	})
+	for _, tc := range []struct {
+		bin     string
+		args    []string
+		allowed bool
+	}{
+		{"wctl", []string{"rules", "list"}, true},
+		{"wctl", []string{"rules", "list", "--json", "--file", "/x"}, true},
+		{"wctl", []string{"rules", "check", "--json"}, true},
+		{"wctl", []string{"rules", "check", "--file", "/x"}, true},
+		{"wctl", []string{"rules", "path", "--dir"}, true},
+		{"wctl", []string{"rules", "remove", "0"}, false},
+		{"wctl", []string{"rules", "add", "-c", "x", "--overlay"}, false},
+		{"wctl", []string{"rules", "apply"}, false},
+		{"wctl", []string{"rules"}, false},
+		{"wctl", []string{"list"}, false},
+		{"wctl", []string{"place", "1", "0", "0", "10", "10"}, false},
+		{"wctl", nil, false},
+	} {
+		if got := gnome.RulesAllows(tc.bin, tc.args) == nil; got != tc.allowed {
+			t.Errorf("allows %q %q = %v, want %v", tc.bin, tc.args, got, tc.allowed)
+		}
+	}
 }
 
 func TestThePanelGuardsAllowTheirSetAlone(t *testing.T) {
