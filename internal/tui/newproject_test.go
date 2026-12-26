@@ -349,4 +349,43 @@ func TestEnterOnTheNewScreenReadsConfigTomlAgain(t *testing.T) {
 	if m = step(m, "enter"); !strings.Contains(screen(m), "This folder is not there") {
 		t.Errorf("Enter does not take the path once config.toml is mended:\n%s", screen(m))
 	}
+	m, _ = press(m, "esc")
+	if s := oneLine(m); strings.Contains(s, "writes nothing") || !strings.Contains(s, "home, editor, agent") {
+		t.Errorf("the screen still speaks of config.toml as it was:\n%s", screen(m))
+	}
+}
+
+// A press that changes nothing in the field, as ctrl+v with nothing to paste,
+// keeps the folder chosen under it.
+func TestAPressThatTypesNothingKeepsTheChoice(t *testing.T) {
+	base := t.TempDir()
+	if err := os.Mkdir(filepath.Join(base, "one"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := downs(newScreenAt(t, base+"/", 100, 30, "/p/other"), 1)
+	m, _ = send(m, tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+	if line := cursorOn(m); !strings.Contains(line, "/one") {
+		t.Errorf("the choice after ctrl+v = %q, want the folder chosen before", line)
+	}
+}
+
+// The rows stand still too where the path typed is refused for itself and every
+// folder under it for config.toml.
+func TestAConfigTomlRefusalMovesNoFolder(t *testing.T) {
+	base := t.TempDir()
+	if err := os.Mkdir(filepath.Join(base, "one"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testenv.NoTools(t)
+	broken, _, _ := strings.Cut(sharedTargets, "\n[[target]]\nname = \"editor\"")
+	broken += "\n[[target]]\nname = \"agent\"\nkey = 5\n"
+	m, _, _ := projectSurfaceOver(t, broken, strings.Replace(demoProject, "/tmp/demo", base, 1), hosttest.NewRuntime("rt"))
+	for _, width := range []int{60, 80, 100} {
+		m := typeInto(step(resize(m, width, 30), "alt+n"), base+"/")
+		_, want := cellOf(t, m, "/one")
+		m, _ = press(m, "down")
+		if _, got := cellOf(t, m, "/one"); got != want {
+			t.Errorf("at %d the folder moves from line %d to %d:\n%s", width, want, got, screen(m))
+		}
+	}
 }

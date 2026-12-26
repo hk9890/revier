@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -183,9 +184,12 @@ func (s *createScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	if altRune(msg) {
 		return res, nil
 	}
-	in, cmd := typeIn(s.path, msg, sf.errands)
+	before := s.path.Value()
+	in, cmd := typeIn(s.path, msg, sf.presses)
 	s.path = in
-	s.syncRows()
+	if in.Value() != before {
+		s.syncRows()
+	}
 	return res, cmd
 }
 
@@ -342,20 +346,35 @@ func (s *createScreen) completePath() {
 
 // submitField is Enter in the field: a full path is added, or asked about;
 // a name or a clone URL goes on to choose its folder.
+//
+// config.toml is read again for it: another window can have mended it since the
+// surface read it, or broken it. The surface then takes what it says now too.
 func (s *createScreen) submitField(sf surface) outcome {
-	typed := s.typed()
-	if typed == "" {
+	if s.typed() == "" {
 		return outcome{err: errors.New("give a full path, a name, or a clone URL")}
 	}
-	// config.toml as it is now: it can be mended since the surface read it.
 	cfg, err := config.Read(sf.configRoot)
 	if err != nil {
 		return outcome{err: err}
 	}
+	res := s.submit(sf, cfg)
+	if res.then == nil && !slices.EqualFunc(cfg.Targets, sf.shared, func(a, b map[string]any) bool { return reflect.DeepEqual(a, b) }) {
+		res.then = filesChanged{}
+	}
+	return res
+}
+
+// filesChanged is a config.toml that is no longer the one the surface read.
+type filesChanged struct{}
+
+func (filesChanged) apply(m *Model) tea.Cmd { return m.reloadFiles() }
+
+// submit is Enter in a field that holds something, under cfg.
+func (s *createScreen) submit(sf surface, cfg *config.Config) outcome {
 	if _, err := s.refusal(sf.projects, cfg.Targets, cfg.Inherited()); err != nil {
 		return outcome{err: err}
 	}
-	if isFullPath(typed) {
+	if isFullPath(s.typed()) {
 		return s.addOrAsk(sf, s.fieldDir())
 	}
 	s.step = newRoot
@@ -364,6 +383,9 @@ func (s *createScreen) submitField(sf surface) outcome {
 	s.path.Blur()
 	return outcome{}
 }
+
+// anyURL stands for the git URL a new project can have.
+const anyURL = "https://example.com/new"
 
 // refusal is why Enter refuses what the field holds, nil when it takes it, and
 // what has to change first: the field, or config.toml when no path, no name and
@@ -381,7 +403,6 @@ func (s *createScreen) refusal(projects []core.Project, shared []map[string]any,
 	if err := fault(projects); err != nil {
 		return "the field", err
 	}
-	const anyURL = "https://example.com/new"
 	if err := config.SharedFault(shared, inh, anyURL); err != nil {
 		return "config.toml", err
 	}
@@ -672,11 +693,16 @@ func (s *createScreen) help(sf surface) []key.Binding {
 // pathFault is why Enter refuses the full path in the field, or in the row
 // chosen under it, nil when it adds it.
 func (s *createScreen) pathFault(projects []core.Project) error {
-	return pathFault(projects, s.fieldPath())
+	if err := takenFault(projects, s.fieldPath()); err != nil {
+		return err
+	}
+	_, err := folderThere(s.fieldDir())
+	return err
 }
 
-// pathFault is why no project can be added for path, as typed, or nil.
-func pathFault(projects []core.Project, path string) error {
+// takenFault is why path, as typed, can be no project whatever is there, or nil.
+// It reads no disk: the screen asks it for every folder listed.
+func takenFault(projects []core.Project, path string) error {
 	dir := fullDir(path)
 	if !filepath.IsAbs(dir) {
 		return fmt.Errorf("%s is not a full path", path)
@@ -685,11 +711,7 @@ func pathFault(projects []core.Project, path string) error {
 	if err := config.CanCreate(projects, name, dir); err != nil {
 		return err
 	}
-	if err := config.ValidateName(name); err != nil {
-		return err
-	}
-	_, err := folderThere(dir)
-	return err
+	return config.ValidateName(name)
 }
 
 // shape is text over the whole width: a new project's pane had nothing to
@@ -794,17 +816,19 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			// The rows stand still while the choice moves, so the second click
 			// of a double click lands on the row of the first: the text over
 			// them takes the lines of the longest that any choice gives.
-			need := drawnLines(lines)
 			chosen := s.row
 			s.row = -1
-			need = max(need, drawnLines(unless()))
+			need := max(drawnLines(lines), drawnLines(unless()))
 			s.row = chosen
+			if err := config.SharedFault(sf.shared, sf.usable, anyURL); err != nil {
+				need = max(need, drawnLines(refused("config.toml", err)))
+			}
 			longest := typed
 			for _, path := range s.rows {
 				if lipgloss.Width(filepath.Base(path)) > lipgloss.Width(filepath.Base(longest)) {
 					longest = path
 				}
-				if err := pathFault(sf.projects, path); err != nil {
+				if err := takenFault(sf.projects, path); err != nil {
 					need = max(need, drawnLines(refused("the field", err)))
 				}
 			}

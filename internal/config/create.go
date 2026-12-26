@@ -151,18 +151,22 @@ func SharedFault(shared []map[string]any, inh Inherited, gitURL string) error {
 }
 
 // missingTab is why a tab that a shared target lists is no target of a new
-// project: config.toml has none of that name, one it cannot use, or one with a
-// remote part alone.
+// project: config.toml has none of that name, one it cannot use, or one that
+// opens nothing here, as with a remote part alone.
 func missingTab(shared []map[string]any, tab revier.TargetName) error {
 	i := slices.IndexFunc(shared, func(t map[string]any) bool { return nameIn(t) == string(tab) })
 	if i < 0 {
 		return errors.New("which config.toml does not declare; declare it there")
 	}
 	if err := validateShared(shared)[i]; err != nil {
-		return fmt.Errorf("which cannot be used: %w", err)
+		return fmt.Errorf("which cannot be used: %s", tomlPlace.ReplaceAllString(err.Error(), "key $1"))
 	}
-	return errors.New("which has only a remote part there; give it a [target.runtime]")
+	return errors.New("which has no [target.runtime] there; give it one")
 }
+
+// tomlPlace is the place that the decoder names in a table on its own, whose
+// lines are not config.toml's.
+var tomlPlace = regexp.MustCompile(`toml: line \d+ \(last key ("[^"]*")\)`)
 
 // agentTab is the name of the tab `revier new` writes.
 const agentTab revier.TargetName = "agent"
