@@ -31,7 +31,8 @@ the `revier list` table and exits.
 - **The footer** shows the keys for where the cursor is. Beside the pane, it
   leaves out the target keys: the pane shows each target's key. An error replaces
   them until the next key press; the [logs screen](#screens) has the full
-  error.
+  error. While hc or the window host does not answer, the footer of the project
+  list and of the agent list says so in the same way, again after each try.
 
 A [status](extending/status.md#places) can show on the rule under the top
 line, and in the pane.

@@ -2,7 +2,10 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/hk9890/revier/internal/core"
@@ -36,7 +39,7 @@ func fail(what string, project revier.ProjectName, err error) error {
 
 // failSaid is a failure whose own text the footer shows, worded for it, with
 // the key to the logs screen that holds why: a restore names the targets that
-// did not open.
+// did not open, a survey the hosts that did not answer.
 func failSaid(err error) error {
 	return &failed{err: err, said: true}
 }
@@ -94,6 +97,32 @@ func refused(p core.Project, err error) bool {
 		}
 	}
 	return false
+}
+
+// surveyFailure is what the footer says of the hosts the survey could not
+// list: which, and what is not known without them. A runtime that cannot be
+// used says why itself, and what to do about it. It is nil where every host
+// answered.
+func surveyFailure(c *core.Core, r core.Report) error {
+	var silent []string
+	unknown := "which windows are open"
+	for _, host := range slices.Sorted(maps.Keys(r.Failed)) {
+		if err := r.Failed[host]; errors.Is(err, revier.ErrNoRuntime) {
+			return errors.Unwrap(err)
+		}
+		if c.Runtime != nil && host == c.Runtime.Name() {
+			unknown = "what is open"
+		}
+		silent = append(silent, host)
+	}
+	if len(silent) == 0 {
+		return nil
+	}
+	verb := "does"
+	if len(silent) > 1 {
+		verb = "do"
+	}
+	return failSaid(fmt.Errorf("%s %s not answer; %s is not known", strings.Join(silent, " and "), verb, unknown))
 }
 
 // short is the footer's text for an error. An operation's names what failed

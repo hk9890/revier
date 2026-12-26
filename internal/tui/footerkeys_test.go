@@ -89,6 +89,54 @@ func TestTheTargetsFooterSaysTabGoesBackToTheProjects(t *testing.T) {
 	}
 }
 
+// A host that does not answer is said in words, with the key that shows the
+// error, on the two lists alone: a screen keeps its keys, and a key press on a
+// list brings the keys back until the next survey fails.
+func TestASilentHostIsSaidOnTheListsAndHidesNoKeysForLong(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 30)
+	said := "rt does not answer; what is open is not known (alt+l for details)"
+	m = silence(m, rt)
+	if got := strings.TrimSpace(footer(m)); got != said {
+		t.Errorf("footer of the projects = %q, want %q", got, said)
+	}
+	m = silence(switched(m), rt)
+	if got := strings.TrimSpace(footer(m)); got != said {
+		t.Errorf("footer of the agents = %q, want %q", got, said)
+	}
+	m = silence(switched(m), rt)
+
+	for _, key := range []string{"alt+s", "alt+q"} {
+		on, _ := press(m, key)
+		on = silence(on, rt)
+		if got := footer(on); !strings.Contains(got, "esc back") || strings.Contains(got, "answer") {
+			t.Errorf("footer after %s = %q, want the screen's keys", key, got)
+		}
+		on, _ = press(on, "esc")
+		if got := footer(silence(on, rt)); !strings.Contains(got, said) {
+			t.Errorf("footer = %q back on the list, want the next failed survey said", got)
+		}
+	}
+
+	m, _ = press(m, "down")
+	if got := footer(m); !strings.Contains(got, "enter ") {
+		t.Errorf("footer = %q after a key press, want the keys", got)
+	}
+	m = survey(silence(m, rt))
+	if got := footer(m); strings.Contains(got, "answer") {
+		t.Errorf("footer = %q once the host answers, want the keys", got)
+	}
+
+	wm.SetInstancesErr(errors.New("wctl: timed out"))
+	if got := footer(survey(m)); !strings.Contains(got, "wm does not answer; which windows are open is not known (alt+l for details)") {
+		t.Errorf("footer = %q, want the window host named", got)
+	}
+	rt.SetInstancesErr(errors.New("socket timed out"))
+	if got := footer(survey(m)); !strings.Contains(got, "rt and wm do not answer; what is open is not known (alt+l for details)") {
+		t.Errorf("footer = %q, want both hosts named", got)
+	}
+}
+
 // A refusal the footer cuts names the key that shows it whole. One that fits
 // names none.
 func TestACutRefusalNamesTheLogsKey(t *testing.T) {

@@ -555,15 +555,19 @@ func (m Model) footerPrompt() (string, bool) {
 }
 
 // footerErr is the error the footer shows, and when it was set: a key's or
-// an activation's, else the last survey's, which has no time, since its
-// host's line is logged once for a run of failures. None while a prompt
-// stands in the footer.
+// an activation's, else on the two lists the last survey's, which has no time,
+// since its host's line is logged once for a run of failures. A screen shows no
+// failed survey: it says itself what it cannot know, and its keys say how to
+// leave it. None while a prompt stands in the footer.
 func (m Model) footerErr() (time.Time, error) {
 	if _, ok := m.footerPrompt(); ok {
 		return time.Time{}, nil
 	}
 	if m.err != nil {
 		return m.errAt, m.err
+	}
+	if m.screen != nil {
+		return time.Time{}, nil
 	}
 	return time.Time{}, m.surveyErr
 }
@@ -575,8 +579,8 @@ func (m Model) bodyScrolls() bool {
 }
 
 // footer is the key legend, or the last failure. An error replaces the legend
-// rather than being added to it: a survey that failed is the only thing worth
-// reading on that line. A prompt is the exception: no error hides it. A click
+// rather than being added to it, until the next key press: the line has no
+// room for both. A prompt is the exception: no error hides it. A click
 // on the error opens the logs screen on its line, so the pointer lights it.
 func (m Model) footer() string {
 	if line, ok := m.footerPrompt(); ok {

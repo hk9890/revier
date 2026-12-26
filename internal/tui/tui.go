@@ -103,7 +103,8 @@ type Model struct {
 	// Two failures, because they end differently. err is what a key or an
 	// activation ran into, and it stays until the next key: a refusal that
 	// the next refresh wiped would be on screen for under a second.
-	// surveyErr is the last refresh's, and the next refresh replaces it.
+	// surveyErr is the last refresh's, worded for the footer; the next refresh
+	// replaces it, and a key press hides it until then.
 	err       error
 	errAt     time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
 	surveyErr error
@@ -1006,7 +1007,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.mirror.held = false
 		// A host that could not list degraded the survey rather than
 		// failing it: the view stands, and the footer says which host.
-		m.surveyErr = msg.report.HostErr()
+		m.surveyErr = surveyFailure(m.core, msg.report)
 		// What the survey settles in state - prune, claim, expire - is
 		// the core's, on the state on disk: the launch may have been
 		// written by another process.
@@ -1271,7 +1272,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // keyIn is a press or a paste, which a drag in progress holds back.
 func (m Model) keyIn(msg keyPress) (tea.Model, tea.Cmd) {
-	m.copied, m.said, m.closeNote = 0, "", heldNote{}
+	m.copied, m.said, m.closeNote, m.surveyErr = 0, "", heldNote{}, nil
 	if m.walking() {
 		return m.lockedKey(msg)
 	}
