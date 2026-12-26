@@ -2,6 +2,7 @@ package tui
 
 import (
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,8 +11,10 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/app"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // The start dialog: the first screen after a full shutdown, while the state
@@ -27,12 +30,14 @@ import (
 // changed. setAside is such a dialog built from the end that Not now set
 // aside, which goes when that record ends.
 type resumeScreen struct {
+	choiceView
 	at       time.Time
 	session  session.Session
 	row      int
 	choices  choiceList
 	unclean  bool
 	setAside bool
+	open     []revier.ProjectName // what ran, or could, as Pick another session was chosen
 }
 
 // said is what a choice's log line adds after an end with no shutdown:
@@ -111,6 +116,15 @@ func (m Model) setAside(u state.Unclean) resumeScreen {
 	return r
 }
 
+// overtaken reports that something was opened since Pick another session was
+// chosen, which ends the offer of an end with no shutdown: it has no record that
+// ends with it.
+func (r *resumeScreen) overtaken(c *core.Core, views []revier.ProjectView) bool {
+	return r.unclean && slices.ContainsFunc(views, func(v revier.ProjectView) bool {
+		return c.RuntimeHolds(v) && !slices.Contains(r.open, v.Project.Name)
+	})
+}
+
 // ended reports a dialog built from an end set aside whose record has
 // ended: something opened, a restore or a save was made, or another surface
 // chose.
@@ -128,9 +142,9 @@ func (r *resumeScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Back):
 		res.then = notNow{}
 	case key.Matches(msg, sf.keys.Up):
-		r.row = max(r.row-1, 0)
+		r.row, r.choiceView = max(r.row-1, 0), choiceView{}
 	case key.Matches(msg, sf.keys.Down):
-		r.row = min(r.row+1, len(rows)-1)
+		r.row, r.choiceView = min(r.row+1, len(rows)-1), choiceView{}
 	case key.Matches(msg, sf.keys.Enter):
 		res.then = rows[r.row].then
 	}
@@ -159,11 +173,11 @@ type resumePick struct{}
 
 func (resumePick) apply(m *Model) tea.Cmd {
 	slog.Info("start dialog: pick another session", m.resume.said()...)
-	// An end with no shutdown goes on record, as a shutdown is, so that anything
-	// opened since ends the offer Esc goes back to.
-	if r := m.resume; r.unclean && !r.setAside {
-		app.SetUncleanAside(m.core, r.at, r.session.ID)
-		r.setAside = true
+	m.resume.open = nil
+	for _, v := range m.views {
+		if m.core.RuntimeHolds(v) || m.core.RuntimeUnsaid(v) {
+			m.resume.open = append(m.resume.open, v.Project.Name)
+		}
 	}
 	m.screen, m.sessions.back = m.sessions, m.resume
 	m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID)
@@ -216,7 +230,7 @@ func (r *resumeScreen) body(sf surface) bodyText {
 		labels = append(labels, row.label)
 	}
 	text := r.choices.draw(sf, "", labels, r.row, -1)
-	return bodyText{text: text, offset: choiceOffset(text, sf.offset, r.row, sf.room), more: true}
+	return bodyText{text: text, offset: r.offset(sf, text, r.row), more: true}
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one
@@ -225,7 +239,7 @@ func (r *resumeScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.over.kind != hoverChoice {
 		return outcome{err: sf.err}, nil
 	}
-	r.row = p.over.index
+	r.row, r.choiceView = p.over.index, heldChoice
 	if !p.twice {
 		return outcome{err: sf.err}, nil
 	}

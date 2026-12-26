@@ -353,8 +353,8 @@ kitty, and GNOME with the Window Control extension. See
 Each screen takes the place of the list. Esc goes back one step. When you
 scrolled the choice of a question out of view, the first Enter shows it again
 and runs nothing. When the text
-of the config, project or help screen, or of an opened log line, does not fit,
-the line above the footer says `↓ more`.
+of the config, project or help screen, of an opened log line, of a question or
+of the start dialog does not fit, the line above the footer says `↓ more`.
 
 | Key | Screen | Does |
 |---|---|---|
@@ -429,8 +429,7 @@ The choices are those of the dialog after a full shutdown. A restore or save
 from the sessions screen stops the dialog, and a later shutdown shows its own
 dialog in its place.
 The dialog stays until you choose, and a later start does not offer the
-session again, unless you chose Not now, or quit on the sessions screen that
-Pick another session opened: then the next start, or the next
+session again, unless you chose Not now: then the next start, or the next
 raise of the popup, offers it again, until you restore or save a session,
 start fresh or open anything. A project an agent started with no window counts
 as opened when you first go to it. A raise while a pause runs shows the pause; the

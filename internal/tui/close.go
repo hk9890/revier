@@ -226,6 +226,20 @@ func silentOver(c *core.Core, r core.Report, project revier.ProjectName) string 
 	return runtimeSilent(c, r)
 }
 
+// saysNotClosed says in the footer that a close was dropped, unless a later press
+// has the footer.
+func (m *Model) saysNotClosed(msg closePlannedMsg) {
+	if since, waits := m.closeSince(); m.said != "" || waits && since == 0 {
+		return
+	}
+	kept := "closed"
+	if msg.drop {
+		kept = "deleted"
+	}
+	rest := ": not " + kept + ", as you went on before " + msg.hosts + " answered"
+	m.said = m.nameBeside(msg.label, rest) + rest
+}
+
 // closePlanned takes the plan a del asked for. A screen opened since, a close
 // started since, a delete question open, a quit that waits, or a raise of the
 // popup since drops it, and nothing is asked: the press it answers is no longer
@@ -237,6 +251,9 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	m.closeAsks = slices.DeleteFunc(slices.Clone(m.closeAsks), func(a closeAsk) bool { return a.acts == msg.acts })
 	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" || m.quits {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
+		if msg.raises == m.raises {
+			m.saysNotClosed(msg)
+		}
 		return m, nil
 	}
 	if len(msg.plan) == 0 && msg.silent != "" {
@@ -255,14 +272,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	}
 	if msg.acts != m.acts && (msg.drop || len(msg.plan) > 0 && confirms(msg)) {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
-		if since, waits := m.closeSince(); m.said == "" && (!waits || since > 0) {
-			kept := "closed"
-			if msg.drop {
-				kept = "deleted"
-			}
-			rest := ": not " + kept + ", as you went on before " + msg.hosts + " answered"
-			m.said = m.nameBeside(msg.label, rest) + rest
-		}
+		m.saysNotClosed(msg)
 		return m, nil
 	}
 	if len(msg.plan) == 0 && msg.drop {

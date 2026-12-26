@@ -23,8 +23,8 @@ import (
 // under the sessions screen's cursor, read there and not copied: a save that
 // lands under the confirm moves it.
 type restoreConfirm struct {
+	choiceView
 	row      int
-	reading  bool // the reader scrolled the body, which stays until the cursor moves
 	choices  choiceList
 	back     screen
 	sessions *sessionsScreen
@@ -96,12 +96,12 @@ func (r *restoreConfirm) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Back):
 		res.then = goes{to: r.back}
 	case key.Matches(msg, sf.keys.Up):
-		r.row, r.reading = max(r.row-1, 0), false
+		r.row, r.choiceView = max(r.row-1, 0), choiceView{}
 	case key.Matches(msg, sf.keys.Down):
-		r.row, r.reading = min(r.row+1, restoreCancelRow), false
+		r.row, r.choiceView = min(r.row+1, restoreCancelRow), choiceView{}
 	case key.Matches(msg, sf.keys.Enter):
 		if !choiceShown(r.text(sf), sf.offset, r.row, sf.room) {
-			r.reading = false
+			r.choiceView = choiceView{}
 			return res, nil
 		}
 		res.then = restores{from: r.back}
@@ -175,11 +175,8 @@ func (r *restoreConfirm) openNow(sf surface) string {
 // it first, and scrolls to it. Until the reader scrolls, the cursor's row is in
 // view.
 func (r *restoreConfirm) body(sf surface) bodyText {
-	text, offset := r.text(sf), sf.offset
-	if !r.reading {
-		offset = choiceOffset(text, offset, r.row, sf.room)
-	}
-	return bodyText{text: text, offset: offset, more: true}
+	text := r.text(sf)
+	return bodyText{text: text, offset: r.offset(sf, text, r.row), more: true}
 }
 
 // text is the whole of the body.
@@ -204,7 +201,7 @@ func (r *restoreConfirm) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 		r.reading = true
 		return outcome{err: sf.err, scroll: p.wheel}, nil
 	}
-	r.reading = false
+	r.choiceView = heldChoice
 	r.row = p.over.index
 	if !p.twice {
 		return outcome{err: sf.err}, nil

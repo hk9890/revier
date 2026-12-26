@@ -902,3 +902,35 @@ func TestTwoClosesThatWaitAreBothSaid(t *testing.T) {
 		t.Errorf("footer = %q once the other was dropped, want the close that still runs", f)
 	}
 }
+
+// A close that waits and cannot run, as a screen opened or another close runs, says
+// that nothing closed.
+func TestACloseThatCouldNotRunSaysSo(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	projects[1] = withNotes(projects[1])
+	rt.Add("notes:project-01", "kitty")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "alt+t")
+	for range 5 {
+		if strings.Contains(paneCursor(m), "notes") {
+			break
+		}
+		m, _ = press(m, "down")
+	}
+	m, notes := press(m, "delete")
+	m, _ = press(m, "alt+h")
+	m = run(m, notes)
+	if f := footer(m); !strings.Contains(f, "notes: not closed, as you went on") || len(rt.Closed) != 0 {
+		t.Errorf("footer = %q, closed %v, want it said that nothing closed", f, rt.Closed)
+	}
+}
+
+// What came while a close waits is read over its wait.
+func TestAnErrorThatComesWhileACloseWaitsIsShown(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "delete")
+	if f := footer(m.WithErr(errors.New("boom"))); !strings.Contains(f, "boom") {
+		t.Errorf("footer = %q, want the error", f)
+	}
+}

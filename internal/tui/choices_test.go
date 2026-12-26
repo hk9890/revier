@@ -217,3 +217,16 @@ func TestEnterRunsNoChoiceOutOfView(t *testing.T) {
 		})
 	}
 }
+
+// A key that moves the cursor shows the lines over the choices again where they
+// fit: the count of the agents that a shutdown ends stands there.
+func TestAMoveOnAShortConfirmShowsTheLinesOverTheChoices(t *testing.T) {
+	m, _ := pauseWorld(t)
+	m = run(press(resize(m, 80, 10), "alt+q"))
+	for _, k := range []string{"up", "up", "up"} {
+		m, _ = press(m, k)
+	}
+	if s := screen(m); !strings.Contains(s, "1 working") || !strings.Contains(cursorOn(m), "Shut down demo") {
+		t.Errorf("screen:\n%s\nwant the count over the first choice", s)
+	}
+}

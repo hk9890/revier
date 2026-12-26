@@ -39,10 +39,8 @@ type pauseScreen struct {
 	row    int
 	list   choiceList
 	asking bool
-	// reading is a body the reader scrolled, which stays where they left it
-	// until the cursor moves.
-	reading bool
-	back    screen
+	choiceView
+	back screen
 }
 
 // pausedMsg is a pause's answer.
@@ -123,12 +121,12 @@ func (p *pauseScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case !p.asking && key.Matches(msg, sf.keys.Back):
 		res.then = goes{to: p.back}
 	case !p.asking && key.Matches(msg, sf.keys.Up) && p.offered(sf):
-		p.row, p.reading = max(p.row-1, 0), false
+		p.row, p.choiceView = max(p.row-1, 0), choiceView{}
 	case !p.asking && key.Matches(msg, sf.keys.Down) && p.offered(sf):
-		p.row, p.reading = min(p.row+1, pauseCancelRow), false
+		p.row, p.choiceView = min(p.row+1, pauseCancelRow), choiceView{}
 	case !p.asking && key.Matches(msg, sf.keys.Enter):
 		if text := p.choices(sf); !choiceShown(text, sf.offset, p.list.first+p.row, sf.room) {
-			p.reading = false
+			p.choiceView = choiceView{}
 			return res, nil
 		}
 		return p.enter(sf)
@@ -234,8 +232,8 @@ func (p *pauseScreen) header(sf surface) header {
 // must not move it. Until the reader scrolls, the cursor's row is in view.
 func (p *pauseScreen) body(sf surface) bodyText {
 	text, offset := p.choices(sf), sf.offset
-	if !p.asking && !p.reading {
-		offset = choiceOffset(text, offset, p.list.first+p.row, sf.room)
+	if !p.asking {
+		offset = p.offset(sf, text, p.list.first+p.row)
 	}
 	return bodyText{text: text, offset: offset, more: true}
 }
@@ -248,7 +246,7 @@ func (p *pauseScreen) mouse(sf surface, at pointing) (outcome, tea.Cmd) {
 		p.reading = true
 		return outcome{err: sf.err, scroll: at.wheel}, nil
 	}
-	p.reading = false
+	p.choiceView = heldChoice
 	enter := at.twice && p.row == at.over.index
 	p.row = at.over.index
 	if enter {

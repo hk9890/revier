@@ -1108,13 +1108,24 @@ func TestTheRestoreConfirmOfAnOfferThatEndedShowsTheSessions(t *testing.T) {
 func TestAnOpenElsewhereEndsTheUncleanOfferBehindTheSessions(t *testing.T) {
 	root := t.TempDir()
 	uncleanEnd(t, root)
-	m, _ := seenWorld(t, root)
+	m, rt := seenWorld(t, root)
 	m = seenSurvey(seenSurvey(m))
 	m, _ = press(m, "down")
 	m, _ = press(m, "enter")
-	if err := (&state.State{}).Save(root); err != nil {
-		t.Fatal(err)
+	// The end is this surface's to offer: no other one reads it from the state.
+	if st, err := state.Load(root); err != nil || st.Unclean != nil {
+		t.Errorf("end on record = %+v, %v, want none", st.Unclean, err)
 	}
+	if m, _ = press(survey(m), "esc"); !strings.Contains(barLine(m), "revier ended unexpectedly") {
+		t.Fatalf("top line = %q with nothing opened, want the dialog", barLine(m))
+	}
+	// What a silent runtime ran at the pick is unknown, and not opened since.
+	m, _ = press(silence(m, rt), "enter")
+	if m, _ = press(survey(m), "esc"); !strings.Contains(barLine(m), "revier ended unexpectedly") {
+		t.Fatalf("top line = %q once the runtime answers, want the dialog", barLine(m))
+	}
+	m, _ = press(m, "enter")
+	rt.Add("session:project-00", "kitty")
 	m, _ = press(survey(m), "esc")
 	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
 		t.Errorf("top line = %q, want the project list", bar)

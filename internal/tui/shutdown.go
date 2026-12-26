@@ -59,9 +59,7 @@ type shutdown struct {
 	step shutStep
 	row  int
 	list choiceList
-	// reading is a body the reader scrolled, which stays where they left it
-	// until the cursor moves.
-	reading bool
+	choiceView
 	// whole is a shutdown of every project, all of each: the one the state
 	// records. A del never sets it. Neither whole nor one is the shutdown of
 	// project, whose rows are its parts.
@@ -263,7 +261,7 @@ func (s *shutdown) move(by int) {
 	if s.rows() == 0 {
 		return
 	}
-	s.reading = false
+	s.choiceView = choiceView{}
 	s.row = min(max(s.row+by, 0), max(s.rows()-1, 0))
 	if s.step == shutConfirm && !s.running && s.parts() && s.row < len(s.plans) {
 		s.plan, s.scope = s.plans[s.row], projectParts[s.row]
@@ -364,7 +362,7 @@ func (s *shutdown) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		s.move(1)
 	case key.Matches(msg, sf.keys.Enter):
 		if text, at := s.text(sf); s.rows() > 0 && !choiceShown(text, sf.offset, at, sf.room) {
-			s.reading = false
+			s.choiceView = choiceView{}
 			return res, nil
 		}
 		return s.enter(sf), nil
@@ -487,7 +485,7 @@ func (s *shutdown) refresh(c *core.Core, r core.Report, asked time.Time, project
 	case !had:
 		s.row = s.startRow()
 	case turned:
-		s.row, s.reading = s.cancelRow(), false
+		s.row, s.choiceView = s.cancelRow(), choiceView{}
 	}
 }
 
@@ -693,7 +691,7 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, s.walk.curtain.finish(m.core, failedEnd(cancelled, msg.err), m.curtainLift, s.walk.curtain.back(m.core, m.popup))
 	}
-	s.step, s.row, s.reading, s.saved, s.closed = shutDone, 0, false, msg.saved, msg.closed
+	s.step, s.row, s.choiceView, s.saved, s.closed = shutDone, 0, choiceView{}, msg.saved, msg.closed
 	m.sessions.back = nil
 	// A cancel that came after the last step was walked left no step
 	// unreached: it can only have ended the wait, so the result is that of a
@@ -742,7 +740,7 @@ func (s *shutdown) asksAgain(plan []core.CloseStep) {
 		s.plans[i] = plan
 	}
 	s.row = s.cancelRow()
-	s.reading = false
+	s.choiceView = choiceView{}
 }
 
 // shutQuit is the end of the wait after a full shutdown.
@@ -810,11 +808,7 @@ func (s *shutdown) header(sf surface) header {
 // under it for the mark.
 func (s *shutdown) body(sf surface) bodyText {
 	text, at := s.text(sf)
-	offset := sf.offset
-	if !s.reading {
-		offset = choiceOffset(text, offset, at, sf.room)
-	}
-	return bodyText{text: text, offset: offset, more: true}
+	return bodyText{text: text, offset: s.offset(sf, text, at), more: true}
 }
 
 // mouse is the wheel, which scrolls the body, and a click on a choice, which
@@ -828,6 +822,7 @@ func (s *shutdown) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	}
 	enter := p.twice && s.row == p.over.index
 	s.move(p.over.index - s.row)
+	s.choiceView = heldChoice
 	if enter {
 		return s.enter(sf), nil
 	}

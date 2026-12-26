@@ -1136,6 +1136,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		was := m.fscreen.place(m.surface())
 		m.show()
+		if m.sessions.back == m.resume && m.resume.overtaken(m.core, m.views) {
+			m.sessions.back = nil
+		}
 		m.fscreen.stay(m.surface(), was)
 		// The curtain hid the popup, and not the desktop.
 		curtained := m.sessions.walk.curtain.awaits()

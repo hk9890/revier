@@ -558,7 +558,7 @@ func (m Model) footerPrompt() (string, bool) {
 	case m.confirm != "":
 		return m.deletePrompt(), true
 	}
-	if since, waits := m.closeSince(); waits && since == 0 && m.screen == nil {
+	if since, waits := m.closeSince(); waits && since == 0 && m.screen == nil && m.err == nil && m.said == "" {
 		return m.closeWaits(false), true
 	}
 	if asks := m.header().asks; asks != "" {
