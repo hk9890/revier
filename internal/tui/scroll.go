@@ -86,7 +86,9 @@ func (m *Model) syncBody() {
 	}
 	if resizing {
 		m.body.SetYOffset(m.resized.offsetAt(m.body.Height()))
-		defer func() { m.resized.left = m.body.YOffset() }()
+		defer func() {
+			m.resized.left, m.resized.agents, m.resized.cursor = m.body.YOffset(), m.agents.shown, l.Index()
+		}()
 	}
 	// Each list places itself around a row it chose. A dialog's rows
 	// standing over a list are neither placed nor allowed to spend its
@@ -119,8 +121,11 @@ func (m *Model) syncBody() {
 // size shows the first rows again, whichever sizes were between.
 type resizedView struct {
 	offset, height int
-	left           int // the offset the last resize left: another one is a scroll since, which ends the run
-	known          bool
+	// The offset, the list and its cursor as the last resize left them: another
+	// one is a move of the user's since, which ends the run.
+	left   int
+	agents bool
+	cursor int
 }
 
 // beginResize notes the view a resize starts from. A screen over the lists has
@@ -131,8 +136,8 @@ func (m *Model) beginResize() {
 	case m.screen == m.logs && m.logs.from == nil:
 		m.logs.offset = 0
 	case m.screen != nil:
-	case !m.resized.known || m.resized.left != m.body.YOffset():
-		m.resized = resizedView{offset: m.body.YOffset(), height: m.body.Height(), known: true}
+	case m.resized.agents != m.agents.shown || m.resized.left != m.body.YOffset() || m.resized.cursor != m.bodyList().Index():
+		m.resized = resizedView{offset: m.body.YOffset(), height: m.body.Height()}
 	}
 	m.resizing = m.screen == nil
 }

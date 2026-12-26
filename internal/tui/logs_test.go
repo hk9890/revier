@@ -492,7 +492,7 @@ func TestThePointerLightsLogsAndTheFootersError(t *testing.T) {
 // The key and the click on a failed survey open the logs on the line of the
 // first survey that failed so, though other lines came since.
 func TestAFailedSurveyOpensTheLogsOnItsLine(t *testing.T) {
-	rt, _, c, projects := world(t, 2)
+	rt, wm, c, projects := world(t, 2)
 	m, now := clocked(resize(refreshed(t, c, projects, emptyState(t)), 120, 30))
 	m = silence(m, rt)
 	at := m.FooterErrAt()
@@ -500,7 +500,18 @@ func TestAFailedSurveyOpensTheLogsOnItsLine(t *testing.T) {
 		t.Fatal("the failed survey has no time, want the time it was first said")
 	}
 	*now = now.Add(time.Hour)
-	if got := silence(m, rt).FooterErrAt(); !got.Equal(at) {
+	m = silence(m, rt)
+	if got := m.FooterErrAt(); !got.Equal(at) {
 		t.Errorf("time = %v after another failed survey, want the first one's, %v", got, at)
+	}
+	wm.SetInstancesErr(errors.New("wctl: timed out"))
+	m = silence(m, rt)
+	if got := m.FooterErrAt(); !got.Equal(*now) {
+		t.Errorf("time = %v as the window host fails too, want now, %v", got, *now)
+	}
+	wm.SetInstancesErr(nil)
+	*now = now.Add(time.Hour)
+	if got := silence(m, rt).FooterErrAt(); !got.Equal(at) {
+		t.Errorf("time = %v once the window host answers, want the runtime's again, %v", got, at)
 	}
 }

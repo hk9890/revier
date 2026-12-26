@@ -77,6 +77,7 @@ func TestTheFootersEscSaysQuitUntilAQueryIsTyped(t *testing.T) {
 // and the footer does not offer it.
 func TestTheFooterOffersNoTabOnAProjectWithNoAgents(t *testing.T) {
 	_, _, c, projects := world(t, 2)
+	checkedOut(t, projects)
 	m := resize(refreshed(t, c, projects, emptyState(t)), 400, 24)
 	if got := footer(m); !strings.Contains(got, "tab section") {
 		t.Errorf("footer = %q on a project with an agent, want tab", got)
@@ -108,7 +109,7 @@ func TestTheFooterSaysThatEnterClones(t *testing.T) {
 		map[string]string{"alsogone": "/srv/git/c.git", "cloneable": "/srv/git/a.git", "present": "/srv/git/b.git"})
 	for _, width := range []int{100, 140} {
 		m := resize(refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)), width, 30)
-		for name, want := range map[string]string{"cloneable": "enter clone and open ", "present": "enter open ", "stuck": "enter open "} {
+		for name, want := range map[string]string{"cloneable": "enter clone and open ", "present": "enter open ", "stuck": "esc clear "} {
 			if got := strings.TrimSpace(footer(typeInto(m, name))); !strings.HasPrefix(got, want) {
 				t.Errorf("at %d columns footer = %q on %s, want it to start with %q", width, got, name, want)
 			}
@@ -170,6 +171,14 @@ func TestTheNoteOfACloneLeavesRoomForDelAndQuit(t *testing.T) {
 	if got := strings.TrimSpace(footer(resize(m, 40, 12))); got != "del cancel clone … · ctrl+c quit" {
 		t.Errorf("footer = %q at 40 columns, want del and quit with no note", got)
 	}
+	if got := strings.TrimSpace(footer(resize(m, 30, 12))); got != "cloning a-proj… · ctrl+c quit" {
+		t.Errorf("footer = %q at 30 columns, want the note and quit", got)
+	}
+	for width := 1; width <= 60; width++ {
+		if got := footer(resize(m, width, 12)); lipgloss.Width(got) > width || width >= 16 && !strings.HasSuffix(got, "ctrl+c quit") {
+			t.Errorf("at %d columns footer = %q, want quit whole within the terminal", width, got)
+		}
+	}
 }
 
 // The Targets of a project with nothing open offer no key that would only say
@@ -222,7 +231,11 @@ func TestTheFooterOffersEditOnlyWhereTheFileReads(t *testing.T) {
 		"git_url = \"https://example.com/demo.git\"\n":   true,
 	} {
 		m, _, _ := projectSurface(t, body, hosttest.NewRuntime("rt"))
-		got := footer(resize(m, 200, 30))
+		m = resize(m, 200, 30)
+		got := footer(m)
+		if name, _, _ := strings.Cut(pane(m), "\n"); strings.Contains(name, "edit alt+e") != edit {
+			t.Errorf("pane's name line = %q for the file\n%s\nwant edit offered = %v", name, body, edit)
+		}
 		if strings.Contains(got, "alt+e edit") != edit || !strings.Contains(got, "alt+del delete") {
 			t.Errorf("footer = %q for the file\n%s\nwant delete, and edit offered = %v", got, body, edit)
 		}
@@ -259,6 +272,7 @@ func TestANarrowFooterKeepsEscOnAScreen(t *testing.T) {
 // brings the keys back, until a host fails that answered, or another one does.
 func TestASilentHostIsSaidOnTheListsAndHidesNoKeysForLong(t *testing.T) {
 	rt, wm, c, projects := world(t, 2)
+	checkedOut(t, projects)
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 30)
 	said := "rt does not answer; what is open is not known (alt+l for details)"
 	m = silence(m, rt)

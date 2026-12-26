@@ -556,8 +556,8 @@ func (m Model) footerPrompt() (string, bool) {
 }
 
 // footerErr is the error the footer shows, and when it was set: a key's or
-// an activation's, else on the two lists the last survey's, which is as old as
-// the first of a run of failures, when its host's line was logged. A screen shows no
+// an activation's, else on the two lists the last survey's, set when the outage
+// began, as its host's line was logged then. A screen shows no
 // failed survey: it says itself what it cannot know, and its keys say how to
 // leave it. None while a prompt stands in the footer.
 func (m Model) footerErr() (time.Time, error) {
@@ -707,12 +707,18 @@ func (m Model) footer() string {
 }
 
 // enterDoes is what Enter does on the project's row or on a row of its pane,
-// as the footer says it.
+// as the footer says it, "" where the directory is missing and there is nothing
+// to clone it from: Enter only says so. On a file that does not load Enter
+// stays, as it leads to the reason.
 func (m Model) enterDoes(v revier.ProjectView) string {
 	if m.focus != focusList {
 		return "go"
 	}
-	return cmp.Or(m.enterClones(v), "open")
+	clones := m.enterClones(v)
+	if clones == "" && !v.PathExists && !v.Held() && v.Invalid == "" {
+		return ""
+	}
+	return cmp.Or(clones, "open")
 }
 
 // enterClones is what the footer and the pane say of an Enter that clones the
@@ -750,16 +756,21 @@ func (m Model) listKeys(keys []key.Binding) string {
 	quit := whole.ShortHelpView(keys[len(keys)-1:])
 	// The name gives way to the keys that stay: quit, and on the clone's row
 	// the key that cancels it. Where that key does not fit beside the note, it
-	// stands without one.
-	stay := quit
+	// stands without one, and the note alone where the key does not fit at all.
+	room := m.help.Width() - lipgloss.Width(sep+quit)
 	if m.onClone() {
-		stay = whole.ShortHelpView(keys[:1]) + " …" + sep + quit
+		stay := whole.ShortHelpView(keys[:1]) + " …" + sep + quit
+		switch left := m.help.Width() - lipgloss.Width(sep+stay); {
+		case left >= minCloneNote:
+			room = left
+		case lipgloss.Width(stay) <= m.help.Width():
+			return " " + m.keyLine(keys)
+		}
 	}
-	room := m.help.Width() - lipgloss.Width(sep+stay)
-	if m.onClone() && room < minCloneNote {
+	if room < minCloneNote {
 		return " " + m.keyLine(keys)
 	}
-	note = ellipsis(note, max(room, minCloneNote))
+	note = ellipsis(note, room)
 	m.help.SetWidth(m.help.Width() - lipgloss.Width(note+sep))
 	line := m.keyLine(keys)
 	if strings.HasPrefix(ansi.Strip(line), "…") {

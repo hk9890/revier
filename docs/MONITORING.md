@@ -23,8 +23,8 @@ doc reads what it already did.
 - The TUI's logs screen (alt+l) writes nothing to the log.
 - A footer error opens the logs screen on the newest `WARN` or `ERROR` line of
   the TUI's `pid` at or before the error. That line is the error's own only when
-  the error wrote one: a survey error has no time, and an `INFO` outcome has
-  no such line.
+  the error wrote one: an `INFO` outcome has no such line. A survey error opens
+  it on the start of the host's outage.
 
 ## Fields
 

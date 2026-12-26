@@ -298,3 +298,26 @@ func TestAGrowingTerminalKeepsTheRowsItHad(t *testing.T) {
 		t.Errorf("rows = %q at the end of the list with ten lines more, want five rows more over %q", got, last)
 	}
 }
+
+// A cursor moved between two resizes starts from the view it is in: the rows
+// above it stay where they fit, though an earlier size had them scrolled away.
+func TestAShrinkAfterAMoveKeepsTheRowsThatFit(t *testing.T) {
+	_, m, _ := openWorld(t, 30)
+	m = resize(downs(resize(m, 140, 14), 8), 140, 40)
+	m, _ = press(m, "home")
+	m = downs(m, 2)
+	was := listedOrderOf(m)
+	if got := listedOrderOf(resize(m, 140, 14)); !slices.Equal(got, was[:len(got)]) {
+		t.Errorf("rows = %q after the shrink, want the first of %q", got, was)
+	}
+}
+
+// Of two names that differ in case alone, the one typed is selected.
+func TestAnExactNameIsTheOneOfItsCase(t *testing.T) {
+	rt, c, projects := named(t, "shop", "Shop")
+	rt.Add("session:Shop", "kitty")
+	m := typeInto(resize(refreshed(t, c, projects, emptyState(t)), 150, 30), "shop")
+	if got := selectedRow(t, m); !strings.Contains(got, "shop") {
+		t.Errorf("selected %q for shop, want the project of that case", got)
+	}
+}

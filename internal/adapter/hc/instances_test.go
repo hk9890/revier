@@ -303,6 +303,9 @@ func TestInstancesOfACoreThatRestartsAreUnknown(t *testing.T) {
 		if got, err := h.Instances(t.Context()); err == nil || !strings.Contains(err.Error(), "the core is away") {
 			t.Errorf("Instances with a holder on %s = %+v, %v; want the restart as the error", name, got, err)
 		}
+		if err := h.Probe(t.Context()); err == nil || !strings.Contains(err.Error(), "the core is away") {
+			t.Errorf("Probe with a holder on %s = %v, want the restart as the error", name, err)
+		}
 		holder.(*net.UnixListener).SetUnlinkOnClose(false)
 		if err := holder.Close(); err != nil {
 			t.Fatal(err)

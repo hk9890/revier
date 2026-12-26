@@ -109,8 +109,8 @@ type Model struct {
 	err         error
 	errAt       time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
 	surveyErr   error
-	surveyErrAt time.Time         // when surveyErr was first said: the logs screen opens on its line
-	hushed      map[string]string // by host, the failure a key press hid (failureKind), until the host answers
+	surveyErrAt time.Time             // when the newest of the failures in surveyErr began: the logs screen opens on its line
+	outages     map[string]hostOutage // the hosts that do not answer, each until it does
 	focus       focus
 	tcursor     int                // the target row the pane's cursor is on
 	tlines      []int              // the pane line each target row is on, for the cursor and a click
@@ -576,7 +576,8 @@ func (m Model) takesHide() bool {
 // stays, to be read: a go may fail once its window took the focus and the
 // desktop hid the popup.
 func (m *Model) clearForRaise() {
-	m.copied, m.said, m.closeNote, m.hushed = 0, "", heldNote{}, nil
+	m.copied, m.said, m.closeNote = 0, "", heldNote{}
+	m.hushOutages(false)
 	if m.afilter != "" {
 		m.query(focusAgents, "")
 	}
@@ -763,23 +764,35 @@ func (m Model) Survey() tea.Cmd {
 	}
 }
 
+// hostOutage is a host that fails each survey in one way: how (failureKind),
+// since when, which is when its line was logged, and whether a key press hid it.
+type hostOutage struct {
+	kind   string
+	since  time.Time
+	hushed bool
+}
+
 // takeSurveyFailure holds for the footer what the survey failed over, without
 // the hosts whose failure a key press has hidden already: hc that is not
 // installed fails every refresh, and would take the keys away after each.
 func (m *Model) takeSurveyFailure(r core.Report) {
-	hushed, news := map[string]string{}, map[string]error{}
+	outages, said := map[string]hostOutage{}, map[string]error{}
+	m.surveyErrAt = time.Time{}
 	for host, err := range r.Failed {
-		if kind := failureKind(err); m.hushed[host] == kind {
-			hushed[host] = kind
-		} else {
-			news[host] = err
+		out, had := m.outages[host]
+		if kind := failureKind(err); !had || out.kind != kind {
+			out = hostOutage{kind: kind, since: m.now()}
+		}
+		outages[host] = out
+		if out.hushed {
+			continue
+		}
+		said[host] = err
+		if out.since.After(m.surveyErrAt) {
+			m.surveyErrAt = out.since
 		}
 	}
-	was := m.surveyErr
-	m.hushed, m.surveyErr = hushed, surveyFailure(m.core, news)
-	if m.surveyErr != nil && (was == nil || was.Error() != m.surveyErr.Error()) {
-		m.surveyErrAt = m.now()
-	}
+	m.outages, m.surveyErr = outages, surveyFailure(m.core, said)
 }
 
 // hush hides the failed survey the footer shows, until a host of it answers and
@@ -789,11 +802,19 @@ func (m *Model) hush() {
 	if _, shown := m.footerErr(); shown == nil || m.err != nil {
 		return
 	}
-	hushed := map[string]string{}
-	for host, err := range m.report.Failed {
-		hushed[host] = failureKind(err)
+	m.hushOutages(true)
+	m.surveyErr = nil
+}
+
+// hushOutages marks each outage hidden or not, for the surveys to come. The map
+// is a new one, as copies of the model share the old.
+func (m *Model) hushOutages(hushed bool) {
+	outages := map[string]hostOutage{}
+	for host, out := range m.outages {
+		out.hushed = hushed
+		outages[host] = out
 	}
-	m.hushed, m.surveyErr = hushed, nil
+	m.outages = outages
 }
 
 // show puts the last survey on the screen.
