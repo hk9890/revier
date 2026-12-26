@@ -123,9 +123,17 @@ func filterProblemNote(typed string) error {
 func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, under func(string), row func(r int, label, value, note string, isKey bool), hover int) {
 	th, w := sf.theme, sf.list
 	heading(screenHeading(th, "Tags", w))
+	var tags []catalogRow
+	if sf.tagDocErr == nil {
+		tags = sf.catalog()
+	}
+	labels, column := tagLabels(tags, w)
+	// What a settings row leaves its value, less what the label column of this
+	// section takes over the others'.
+	typedW := w - (column - configLabelWidth)
 	typed := func(r int, value, note string) (string, string) {
 		if cs.text.Focused() && cs.row == r {
-			return typedSetting(th, cs.text, note, w)
+			return typedSetting(th, cs.text, note, typedW)
 		}
 		return value, note
 	}
@@ -139,12 +147,12 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, unde
 			problem = err.Error()
 		}
 	}
-	valueAt := lipgloss.Width(cursor(th, true)) + configLabelWidth
+	valueAt := lipgloss.Width(cursor(th, true)) + column
 	_, beside := typedWidth(w-valueAt, problem)
 	if beside {
-		value, note = typedSettingNote(th, cs.text, problem, th.Attention, w)
+		value, note = typedSettingNote(th, cs.text, problem, th.Attention, typedW)
 	}
-	row(cs.filterRow(sf), "Filter", value, note, false)
+	row(cs.filterRow(sf), pad("Filter", column), value, note, false)
 	if problem != "" && !beside {
 		under(hang(strings.Repeat(" ", valueAt), problem, w, th.Attention))
 	}
@@ -152,23 +160,45 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, unde
 		b.WriteString(hang("  ", sf.tagDocErr.Error(), w, th.Attention) + "\n")
 		return
 	}
-	for i, r := range sf.catalog() {
+	for i, r := range tags {
 		at := cs.filterRow(sf) + 1 + i
-		label := plain.Line(r.key)
-		if r.isValue {
-			label = "  " + valueText(r.value)
-		}
 		// The description is cut and not the count: a row's count is what
 		// tells it from the next, and a cut description says it goes on.
 		// The none of a row with no description is cut to the same room.
 		count := core.Count(r.count, "project")
-		room := w - lipgloss.Width(cursor(th, true)) - configLabelWidth - lipgloss.Width(count) - 2
+		room := w - valueAt - lipgloss.Width(count) - 2
 		described := ellipsis(plain.Line(r.description), room)
 		if r.description == "" {
 			style := rowStyle(th, cs.row == at && !cs.tform.open, at == hover)
 			described = style(th.NameDim).Render(ellipsis(unset, room))
 		}
 		value, note := typed(at, described, count)
-		row(at, ellipsis(label, configLabelWidth-1), value, note, false)
+		row(at, pad(labels[i], column), value, note, false)
 	}
+}
+
+// tagLabels is the label of each tag, a value set in under its key, and the
+// width of their column on a line w wide: that of the widest, up to a third of
+// the line. A label too long for it is cut so that two of them stay apart.
+func tagLabels(tags []catalogRow, w int) ([]string, int) {
+	const indent, gap = "  ", 2
+	names := make([]string, len(tags))
+	column := configLabelWidth
+	for i, r := range tags {
+		names[i] = plain.Line(r.key)
+		if r.isValue {
+			names[i] = valueText(r.value)
+		}
+		column = max(column, len(indent)+lipgloss.Width(names[i])+gap)
+	}
+	column = max(min(column, w/3), configLabelWidth)
+	cuts := cutApart(names, column-len(indent)-gap)
+	labels := make([]string, len(tags))
+	for i, r := range tags {
+		labels[i] = cuts[names[i]]
+		if r.isValue {
+			labels[i] = indent + labels[i]
+		}
+	}
+	return labels, column
 }

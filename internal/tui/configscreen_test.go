@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -486,4 +487,57 @@ func TestTheConfigScreenNamesTheFileItWrites(t *testing.T) {
 	}
 	m, _ = press(m, "enter")
 	names(m, "tags.md")
+}
+
+// taggedLong is a project with tag values that share their start, over a
+// config screen.
+func taggedLong(t *testing.T, w, h int) tui.Model {
+	t.Helper()
+	m, _, _ := projectSurface(t, "path = \"/tmp/demo\"\n[tags]\nteam = \"platform-and-reliability\"\nunit = \"platform-and-security\"\n", hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, w, h), "alt+c")
+	return m
+}
+
+// The label column of the Tags section is as wide as its widest label, up to a
+// third of the line: the name of the tag a row describes is read there and
+// nowhere else. What stands after it starts in one column, typed or not.
+func TestTheConfigScreenShowsALongTagValueWhole(t *testing.T) {
+	m := taggedLong(t, 120, 40)
+	for _, want := range []string{"platform-and-reliability", "platform-and-security"} {
+		if !strings.Contains(screen(m), "  "+want+" ") {
+			t.Errorf("config screen cuts %s at 120 columns:\n%s", want, screen(m))
+		}
+	}
+	m = configOn(t, m, "platform-and-reliability")
+	m, _ = press(m, "enter")
+	m = typeInto(m, "Keeps it up.")
+	_, section, _ := strings.Cut(screen(m), " Tags ")
+	var starts []int
+	for _, l := range strings.Split(section, "\n") {
+		if at := max(column(l, "none  "), column(l, "Keeps it up.")); at >= 0 {
+			starts = append(starts, at)
+		}
+	}
+	if len(starts) != 5 || slices.Min(starts) != slices.Max(starts) {
+		t.Errorf("the values of the Tags section start in columns %v, want one:\n%s", starts, screen(m))
+	}
+	if row := selectedRow(t, m); !strings.HasSuffix(row, "Keeps it up.  1 project") {
+		t.Errorf("row = %q, want the count after the text typed", row)
+	}
+}
+
+// On a narrow line the label is cut with a mark, so that two values stay apart,
+// and the count stays.
+func TestTheConfigScreenCutsATagValueOnANarrowLine(t *testing.T) {
+	m := taggedLong(t, 60, 30)
+	fits(t, m, 60)
+	seen := map[string]bool{}
+	for _, l := range lines(m) {
+		if strings.Contains(l, "…") && strings.Contains(l, "none  1 project") {
+			seen[strings.Fields(l)[0]] = true
+		}
+	}
+	if len(seen) != 2 {
+		t.Errorf("the two cut values read %v, want them apart, each with its count:\n%s", seen, screen(m))
+	}
 }
