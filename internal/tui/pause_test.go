@@ -327,8 +327,11 @@ func TestANarrowPauseConfirmScrolls(t *testing.T) {
 		t.Fatalf("footer = %q while the pause runs, want the page keys", footer(m))
 	}
 	at := strings.Join(rows(m), "\n")
-	if m, _ = press(m, "pgup"); strings.Join(rows(m), "\n") == at {
-		t.Errorf("rows = %q after pgup while the pause runs, want them scrolled", at)
+	if !strings.Contains(at, "asking 1 agent to stop") {
+		t.Errorf("rows = %q once the pause runs, want its line in view", at)
+	}
+	if m, _ = press(m, "pgdown"); strings.Join(rows(m), "\n") == at {
+		t.Errorf("rows = %q after pgdown while the pause runs, want them scrolled", at)
 	}
 }
 

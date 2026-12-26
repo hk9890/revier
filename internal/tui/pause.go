@@ -146,7 +146,8 @@ func (p *pauseScreen) enter(sf surface) (outcome, tea.Cmd) {
 		res.then = goes{to: p.back, said: "no agent to ask"}
 		return res, nil
 	}
-	p.asking, res.spins = true, true
+	// The line that says the pause asks is the body's first.
+	p.asking, res.spins, res.scroll = true, true, -allRows
 	ctx, cancel := context.WithTimeout(sf.life, pauseWait)
 	c, r, s := sf.core, sf.report, p.scope
 	return res, func() tea.Msg {
