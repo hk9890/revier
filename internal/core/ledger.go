@@ -50,6 +50,8 @@ type Ledger interface {
 	HoldClone(ctx context.Context, path string) (release func(done bool), unfinished bool, err error)
 	// Cloning reports, without a wait, whether a clone holds path's lock.
 	Cloning(path string) bool
+	// Unfinished reports, without a wait, what HoldClone's unfinished would.
+	Unfinished(path string) bool
 	// Record appends one event.
 	Record(e revier.Event)
 	// Note appends one line to the state record: what an operation did,
