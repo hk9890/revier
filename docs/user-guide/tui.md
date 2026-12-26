@@ -433,9 +433,7 @@ The dialog stays until you choose, and a later start does not offer the
 session again, unless you chose Not now, or left revier from the sessions screen
 or the question that your choice opened: then the next start, or the next
 raise of the popup, offers it again, until you restore or save a session,
-start fresh or open anything. When revier ends without a shutdown once more
-before that, and something open at that later end is not open now, the next start
-offers the later end. A project an agent started with no window counts
+start fresh or open anything. A project an agent started with no window counts
 as opened when you first go to it. A raise while a pause runs shows the pause; the
 next raise after it offers the session. See
 [Save and restore sessions](projects.md#save-and-restore-sessions).

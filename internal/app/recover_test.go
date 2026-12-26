@@ -1,7 +1,6 @@
 package app_test
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -175,42 +174,5 @@ func TestAnEndThatLostNothingIsClean(t *testing.T) {
 	}
 	if all, _ := session.List(root); len(all) != 0 {
 		t.Errorf("sessions = %d, want Unclean to write none", len(all))
-	}
-}
-
-// With an end set aside, what a surface saw after it is the newer end once it
-// lost something: that is offered, and takes the older one's record. One that
-// lost nothing, or is older, leaves it.
-func TestTheNewerOfTwoEndsIsOffered(t *testing.T) {
-	for name, tc := range map[string]struct {
-		aside time.Time
-		open  bool
-		want  bool
-	}{
-		"lost since":   {aside: seenAt.Add(-time.Hour), want: true},
-		"lost nothing": {aside: seenAt.Add(-time.Hour), open: true},
-		"older":        {aside: seenAt.Add(time.Hour)},
-	} {
-		root := t.TempDir()
-		seen := lastSeen(t, root)
-		c, report := bare(t, state.State{})
-		if tc.open {
-			c, _, report, _ = desktop(t)
-		}
-		app.SetUncleanAside(c, tc.aside, "s0")
-		if _, pending, err := app.Opens(c, root, report); err != nil && !errors.Is(err, session.ErrNoSession) || pending != tc.want {
-			t.Errorf("%s: Opens pending = %v, %v, want %v", name, pending, err, tc.want)
-		}
-		offer, at, ok, err := app.Recover(c, root, report)
-		if err != nil || ok != tc.want || ok && (!offer.SameAs(seen) || !at.Equal(seenAt)) {
-			t.Errorf("%s: Recover = %+v, %v, %v, %v, want an offer: %v", name, offer, at, ok, err, tc.want)
-		}
-		onRecord := state.Unclean{At: tc.aside, Session: "s0"}
-		if tc.want {
-			onRecord = state.Unclean{At: seenAt, Session: offer.ID}
-		}
-		if u := c.Ledger.State().Unclean; u == nil || *u != onRecord {
-			t.Errorf("%s: end set aside = %+v, want %+v", name, u, onRecord)
-		}
 	}
 }
