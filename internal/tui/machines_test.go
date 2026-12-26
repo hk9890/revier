@@ -123,6 +123,46 @@ func TestEachMachineShowsWhatItAnswered(t *testing.T) {
 	}
 }
 
+// With no pane beside the rows, what the pane says of the machine under the
+// cursor stands under them, and that row stays in view on a short terminal.
+func TestANarrowTerminalSaysWhyAMachineDoesNotAnswer(t *testing.T) {
+	text := twoMachines + "\n[[machine]]\nhost = \"deadbox\"\n\n[[machine]]\nhost = \"lostbox\"\n"
+	m, _ := machinesWorld(t, text, "", map[string]versionAnswer{
+		"buildbox": {err: errors.New("buildbox: hostname does not resolve")},
+		"farbox":   {version: "0.44.2"},
+		"lostbox":  {err: errors.New("lostbox: its host key is not the one this machine knows - run `ssh lostbox` and read what it says")},
+	})
+	m = step(m, "alt+r")
+	for _, size := range [][2]int{{80, 24}, {60, 20}, {60, 16}, {100, 14}} {
+		m = step(resize(m, size[0], size[1]), "home")
+		for _, want := range []string{"this machine", "does not resolve", "differs from this machine (" + build.Version + ")", "0.21.0", "read what it says"} {
+			if body := oneLine(m); !strings.Contains(body, want) {
+				t.Errorf("%dx%d: screen =\n%s\nwant %q", size[0], size[1], screen(m), want)
+			}
+			if !strings.Contains(screen(m), theme.Default().Glyphs.Cursor) {
+				t.Errorf("%dx%d: screen =\n%s\nwant the row under the cursor in view", size[0], size[1], screen(m))
+			}
+			fits(t, m, size[0])
+			m = step(m, "down")
+		}
+	}
+	if s := screen(resize(step(m, "home"), 120, 30)); strings.Count(s, "Status") != 1 {
+		t.Errorf("screen =\n%s\nwant the facts in the pane alone", s)
+	}
+}
+
+// A click under the rows, on what is said of one, chooses none.
+func TestAClickUnderTheMachinesChoosesNone(t *testing.T) {
+	m, _ := machinesWorld(t, twoMachines, "", nil)
+	m = step(m, "alt+r")
+	was := selectedRow(t, m)
+	for y := chromeLines + 3; y < 19; y++ {
+		if m, _ = update(m, tea.MouseClickMsg{X: 6, Y: y, Button: tea.MouseLeft}); selectedRow(t, m) != was {
+			t.Fatalf("a click on line %d moved the cursor to %q", y, selectedRow(t, m))
+		}
+	}
+}
+
 // A machine whose revier is another version than this machine's says it in
 // the warning colour, on its row and in the pane, and the pane names this
 // machine's version; a machine on the same version stays in the colour of

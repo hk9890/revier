@@ -277,7 +277,7 @@ func (m Model) rowAt(x, y int) (int, bool) {
 		return 0, false
 	}
 	line, ok := m.bodyLine(y)
-	if !ok {
+	if !ok || line >= m.body.Height() {
 		return 0, false
 	}
 	index := (line + m.body.YOffset()) / m.itemHeight()

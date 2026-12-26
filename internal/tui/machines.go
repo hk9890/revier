@@ -457,9 +457,9 @@ func (s *machinesScreen) list() *list.Model {
 // inside it.
 func (s *machinesScreen) noMachines() bool { return !s.adds && len(s.hosts.Items()) == 0 }
 
-// shape is the rows in view, with the pane beside them.
+// shape is the rows in view, with the pane beside them, or its facts under them.
 func (s *machinesScreen) shape() shape {
-	return shape{pane: s.detail, list: s.list(), height: 1}
+	return shape{pane: s.detail, list: s.list(), height: 1, under: func(sf surface) string { return s.facts(sf, sf.list-1) }}
 }
 
 // header is the bar on the machines, and the title over the ssh hosts. The
@@ -535,29 +535,39 @@ func (s *machinesScreen) restyle(th theme.Theme) {
 	s.adding.SetDelegate(hostDelegate{theme: th})
 }
 
-// detail is the pane on the machines: what the machine under the cursor
-// answered, why where it gave no version, and what Enter does. It is empty on
-// the ssh hosts, which are not asked.
+// detail is the pane on the machines: the facts, and what Enter does. It is
+// empty on the ssh hosts, which are not asked.
 func (s *machinesScreen) detail(sf surface) string {
+	facts := s.facts(sf, sf.pane)
+	if facts == "" {
+		return ""
+	}
+	does := "Enter: show it here"
+	if _, ok := s.other(); !ok {
+		does = "Enter: back to its projects"
+	}
+	return facts + sf.theme.Meta.Render(ellipsis(does, sf.pane)) + "\n"
+}
+
+// facts is what the machine under the cursor answered, and why where it gave no
+// version, w wide.
+func (s *machinesScreen) facts(sf surface, w int) string {
 	it, ok := s.list().SelectedItem().(hostItem)
 	if !ok || it.check == nil {
 		return ""
 	}
-	th, w := sf.theme, sf.pane
+	th := sf.theme
 	line := func(label, value string, style lipgloss.Style) string {
 		return hang(th.Label.Render(pad(label, detailLabelWidth)), value, w, style) + "\n"
 	}
 	out := th.Header.Render(ellipsis(it.host, w)) + "\n"
 	state, style := it.check.state(th)
 	out += line("Status", state, style)
-	if it.check.self {
-		return out + th.Meta.Render(ellipsis("Enter: back to its projects", w)) + "\n"
-	}
 	if it.check.differs() {
 		out += line("", "differs from "+thisMachine+" ("+build.Version+")", th.Warning)
 	}
 	if it.check.err != nil {
 		out += line("Reason", it.check.err.Error(), th.Meta)
 	}
-	return out + th.Meta.Render(ellipsis("Enter: show it here", w)) + "\n"
+	return out
 }

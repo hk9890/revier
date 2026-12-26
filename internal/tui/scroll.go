@@ -1,6 +1,10 @@
 package tui
 
-import "charm.land/bubbles/v2/list"
+import (
+	"strings"
+
+	"charm.land/bubbles/v2/list"
+)
 
 // The list component pages: its cursor walks to the bottom of a page and the
 // next press replaces every row on the screen. With ninety projects reached by
@@ -23,7 +27,7 @@ func (m *Model) syncBody() {
 	m.body.SetWidth(m.listWidth())
 	_, h := m.inner()
 	m.body.SetHeight(h)
-	m.bodyMore = false
+	m.bodyMore, m.bodyUnder = false, ""
 	// A screen with no list rows draws its own text in the body.
 	if s := m.screen; s != nil {
 		body := s.body(m.surface())
@@ -71,6 +75,10 @@ func (m *Model) syncBody() {
 	// is the last line of a row at every terminal height: a row cut at the
 	// bottom shows a name with no path under it. bodyView gives the lines
 	// left over back as blank ones.
+	m.bodyUnder = m.underRows(n*itemHeight, h)
+	if m.bodyUnder != "" {
+		h = min(h-strings.Count(m.bodyUnder, "\n"), n*itemHeight)
+	}
 	m.body.SetHeight(max(h/itemHeight, 1) * itemHeight)
 	m.body.SetContent(l.View())
 	// Each list places itself around a row it chose. A dialog's rows
@@ -97,6 +105,30 @@ func (m *Model) syncBody() {
 		}
 	}
 	m.follow(top, itemHeight)
+}
+
+// underRows is the text the screen in view puts under its rows, for a body of h
+// lines whose rows take rows lines, each of its lines after a line break. The
+// rows keep half of the body where the two do not both fit, and the text ends
+// in the mark that says it goes on.
+func (m Model) underRows(rows, h int) string {
+	s := m.shape()
+	if s.under == nil || m.paneWidth() > 0 {
+		return ""
+	}
+	text := strings.TrimSuffix(s.under(m.surface()), "\n")
+	if text == "" {
+		return ""
+	}
+	lines := strings.Split(text, "\n")
+	room := h - 1 - min(rows, max(h-1-len(lines), h/2))
+	if room < 1 {
+		return ""
+	}
+	if len(lines) > room {
+		lines = append(lines[:room-1], m.theme.Meta.Render(m.theme.Glyphs.More+" more"))
+	}
+	return "\n\n " + strings.Join(lines, "\n ")
 }
 
 // bodyList is the list the body scrolls: the rows of the screen in view, and

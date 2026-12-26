@@ -35,18 +35,21 @@ Each row says what the machine answered when the screen opened:
 | `checking…` | No answer yet. The other rows do not wait for it. |
 | `revier 0.21.0` | The machine answers and runs that version of revier. In the warning colour, it is not this machine's version, and the pane names this machine's: the two may not work together. |
 | `no revier` | The machine answers, but revier is not on the `PATH` of its login shell. |
-| `does not answer` | ssh failed. The pane on the right says why. |
+| `does not answer` | ssh failed. The pane says why. |
 | `revier failed` | The machine answers, but its revier could not be shown here. The pane says why. |
 | `this machine` | The one you sit at. Enter comes back to it. |
+
+In a terminal too narrow for the pane, what the pane says stands under the
+rows.
 
 To take a machine off the list, press **alt+d** (`remove`) on its row.
 
 ## Switch in the TUI
 
-**alt+r** lists your machines, and Enter shows one in place of this one. The TUI
-is now that machine's: its name is at the top left of every screen, and every key does what it
-does there. Press alt+r and Enter again to come back. While revier connects,
-Esc goes back to the list.
+**alt+r** lists your machines, and Enter shows one in place of this one. While
+revier connects, Esc goes back to the list. The TUI is then that machine's: its
+name is at the top left of every screen, and every key does what it does there.
+Press alt+r and Enter again to come back.
 
 The popup stays on the machine you chose. Esc hides it, and the next press
 shows the same machine again. When the machine does not answer, the list says

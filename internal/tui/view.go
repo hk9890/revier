@@ -174,7 +174,7 @@ func (m Model) bodyView() string {
 	if m.bodyMore {
 		return m.body.View() + "\n" + sayIn(m.theme.Meta, m.theme.Glyphs.More+" more", m.listWidth())
 	}
-	return m.body.View() + strings.Repeat("\n", h-m.body.Height())
+	return m.body.View() + m.bodyUnder + strings.Repeat("\n", h-m.body.Height()-strings.Count(m.bodyUnder, "\n"))
 }
 
 // top is the surface's first line: the action bar on the surface, and the name
