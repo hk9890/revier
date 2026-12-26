@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -471,9 +472,10 @@ func sessionTitle(s session.Session) string {
 }
 
 // restored takes a restore's answer: a runtime that cannot be used, a cancel,
-// a target that did not open, or a failure to return to the saved project is the footer's. The footer
-// names a session by its name where it has one, and the targets that did not
-// open as project:target, the logs screen holding why.
+// a target that did not open, what was skipped (skipsOf), or a failure to
+// return to the saved project is the footer's. The footer names a session by
+// its name where it has one, and the targets that did not open as
+// project:target, the logs screen holding why.
 func (sc *sessionsScreen) restored(msg restoredMsg) error {
 	sc.restoring = ""
 	name := msg.id
@@ -486,22 +488,79 @@ func (sc *sessionsScreen) restored(msg restoredMsg) error {
 	if msg.notReached > 0 {
 		return fmt.Errorf("the restore of %s was cancelled: %s not reached", name, core.Count(msg.notReached, "target"))
 	}
-	var failed []string
+	var failed, said []string
 	for _, r := range msg.restored {
 		if r.Err != nil {
 			failed = append(failed, string(r.Project)+":"+string(r.Target))
 		}
 	}
 	if len(failed) > 0 {
-		return failSaid(fmt.Errorf("the restore of %s: %s did not open", name, namedFew(failed, 2)))
+		said = append(said, namedFew(failed, 2)+" did not open")
+	}
+	said = append(said, skipsOf(msg.restored)...)
+	if len(said) > 0 {
+		// The logs screen holds why a target or the return failed. Why
+		// something was skipped is said here whole.
+		says := func(err error) error { return err }
+		if len(failed) > 0 {
+			says = failSaid
+		}
+		switch {
+		case msg.back == nil:
+		case sc.walk.cancelled:
+			said = append(said, msg.back.Error())
+		default:
+			said, says = append(said, "return home failed: "+string(msg.current)), failSaid
+		}
+		return says(fmt.Errorf("the restore of %s: %s", name, strings.Join(said, "; ")))
 	}
 	// A return home the user cancelled did not fail, and says so itself.
 	if sc.walk.cancelled {
 		return msg.back
 	}
-	// Every target opened: what failed is the return to the project the
-	// session was left on.
+	// Every target opened or was kept: what failed is the return to the
+	// project the session was left on.
 	return fail("return home", msg.current, msg.back)
+}
+
+// skipsOf says what a restore left out, a part for each reason in the order
+// the restore met them: the targets by name, a project whose file is gone by
+// its own, and then the agents by their count.
+func skipsOf(restored core.Restored) []string {
+	var reasons, agentReasons []string
+	names, agents := map[string][]string{}, map[string]int{}
+	for _, r := range restored {
+		if r.Action.Skips() {
+			name, why := string(r.Project)+":"+string(r.Target), r.Action.String()
+			if r.Action == core.RestoreNoProject {
+				name = string(r.Project)
+			}
+			if len(names[why]) == 0 {
+				reasons = append(reasons, why)
+			}
+			if !slices.Contains(names[why], name) {
+				names[why] = append(names[why], name)
+			}
+		}
+		for i, o := range r.Agents {
+			if !o.Skips() {
+				continue
+			}
+			why := agentSkip(r, i)
+			if agents[why] == 0 {
+				agentReasons = append(agentReasons, why)
+			}
+			agents[why]++
+		}
+	}
+	var said []string
+	for _, why := range reasons {
+		said = append(said, fmt.Sprintf("%s skipped (%s)", namedFew(names[why], 2), why))
+	}
+	for _, why := range agentReasons {
+		said = append(said, fmt.Sprintf("%s skipped (%s)", core.Count(agents[why], "agent"), why))
+	}
+	return said
 }
 
 // namedFew names up to n of names, and counts the rest: the footer is one
@@ -981,6 +1040,9 @@ func agentOp(th theme.Theme, r core.RestoreResult, i int) (op, reason string) {
 	case r.Action != core.RestoreLaunch, i >= len(r.Agents):
 		return skipOp(th, tense("skip", "skipped")), "its target is not opened"
 	}
+	if r.Agents[i].Skips() {
+		return skipOp(th, tense("skip", "skipped")), agentSkip(r, i)
+	}
 	switch r.Agents[i] {
 	case core.AgentResumed:
 		return startOp(th, tense("resume", "resumed")), ""
@@ -997,19 +1059,24 @@ func agentOp(th theme.Theme, r core.RestoreResult, i int) (op, reason string) {
 		return startOp(th, tense("start", "started")), "empty: its harness cannot resume here"
 	case core.AgentInTab:
 		return startOp(th, tense("start", "started")), "without its conversation: it ran in a tab"
-	case core.AgentDropped:
-		return skipOp(th, tense("skip", "skipped")), "no agent panel to start it in"
-	case core.AgentUnknown:
-		if r.Resumes[i].Agent == "" {
-			return skipOp(th, tense("skip", "skipped")), fmt.Sprintf("no agent of its project runs %q", r.Resumes[i].Harness)
-		}
-		return skipOp(th, tense("skip", "skipped")), fmt.Sprintf("its project no longer declares the agent %q", r.Resumes[i].Agent)
-	case core.AgentNotAdded:
-		if r.AgentErr != nil {
-			return skipOp(th, tense("skip", "skipped")), "its tab did not open: " + r.AgentErr.Error()
-		}
 	}
 	return skipOp(th, tense("skip", "skipped")), r.Agents[i].String()
+}
+
+// agentSkip is why a restore does not start a step's i-th recorded agent.
+func agentSkip(r core.RestoreResult, i int) string {
+	switch o := r.Agents[i]; {
+	case o == core.AgentDropped:
+		return "no agent panel to start in"
+	case o == core.AgentUnknown && r.Resumes[i].Agent == "":
+		return fmt.Sprintf("no agent of its project runs %q", r.Resumes[i].Harness)
+	case o == core.AgentUnknown:
+		return fmt.Sprintf("its project no longer declares the agent %q", r.Resumes[i].Agent)
+	case o == core.AgentNotAdded && r.AgentErr != nil:
+		return "its tab did not open: " + r.AgentErr.Error()
+	default:
+		return o.String()
+	}
 }
 
 // planTense picks the word for a planned step or for one a restore walked.

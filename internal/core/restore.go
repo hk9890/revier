@@ -90,6 +90,22 @@ func (rs Restored) Counts() (opened, pending, failed int) {
 	return opened, pending, failed
 }
 
+// Skipped is how many targets the restore left out because it could not open
+// them here, and how many agents it did not start in a target that opened.
+func (rs Restored) Skipped() (targets, agents int) {
+	for _, r := range rs {
+		if r.Action.Skips() {
+			targets++
+		}
+		for _, o := range r.Agents {
+			if o.Skips() {
+				agents++
+			}
+		}
+	}
+	return targets, agents
+}
+
 // RestorePreview is the plan with what each launch would do with its agents,
 // for a dry run. It opens nothing and writes nothing.
 func (c *Core) RestorePreview(s session.Session, r Report, projects []Project) Restored {

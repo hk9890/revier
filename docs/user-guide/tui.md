@@ -134,7 +134,8 @@ still open can still close.
 
 A restore ends on the project list, with the cursor on the project the
 session was left on. When the session does not hold that project, the cursor
-is on the first project the session holds. The footer names what did not open, or how many targets
+is on the first project the session holds. The footer names what did not open
+and what the restore skipped, with the reason, or how many targets
 a cancel did not reach. When the restore ends, failed or cancelled too, the
 popup comes back to the front once, and so does a TUI you started inside a
 workspace. A TUI in a terminal window of your own stays where it is.
@@ -308,7 +309,7 @@ kitty, and GNOME with the Window Control extension. See
   line. To cancel, press ctrl+c or click Cancel: the step that runs finishes
   first, and a second ctrl+c quits. To see the desktop while the run goes on,
   press Esc; the popup's key brings the curtain back. The curtain lifts by
-  itself when the run went well. After a failure or a cancel it stays with a
+  itself when the run went well. After a failure, a cancel or a restore that skipped something it stays with a
   summary until you press Enter or Esc, or click Close. With the
   [top-bar button](integrations/gnome.md#the-top-bar-button) on, GNOME shows
   no "is ready" notice while the curtain is open and for 10 seconds after.

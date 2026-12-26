@@ -163,7 +163,7 @@ func TestTheSessionPaneShowsTheRestorePlan(t *testing.T) {
 	down0 := at(0, "project-00")
 	home0 := at(down0, g.Start+" open", "home", g.Stopped+" stopped")
 	// The world's home declares no agent panel, so the agent cannot start in it.
-	agent0 := at(home0, g.Skip+" skip", "claude", "stopped", "no agent panel to start it in")
+	agent0 := at(home0, g.Skip+" skip", "claude", "stopped", "no agent panel to start in")
 	up1 := at(agent0, "project-01")
 	home1 := at(up1, g.Keep+" keep", "home", g.Running+" running")
 	// The agent kept is the one running, and says what it is doing.

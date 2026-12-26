@@ -14,6 +14,7 @@ import (
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // A restore step that failed, with no state to claim while the walk runs,
@@ -67,6 +68,48 @@ func TestARestorePlanTallerThanThePaneFoldsAndCounts(t *testing.T) {
 	got = ansi.Strip(fitPlan(th, blocks, 5, 60, false))
 	if !strings.HasPrefix(got, "p0 kept") || !strings.HasSuffix(got, "… 4 more projects\n") {
 		t.Errorf("cut plan = %q, want the first projects and the count of the rest", got)
+	}
+}
+
+// The footer names what a restore left out and why: a project whose file is
+// gone once, a target of any other by its project, and the agents by their
+// count. It names what failed first. A window, which no restore opens, and a
+// restore that opened or kept every target say nothing.
+func TestTheFooterNamesWhatARestoreSkipped(t *testing.T) {
+	step := func(project revier.ProjectName, target revier.TargetName, action core.RestoreAction) core.RestoreResult {
+		return core.RestoreResult{RestoreStep: core.RestoreStep{Project: project, Target: target, Action: action}}
+	}
+	failed := step("shop", "home", core.RestoreLaunch)
+	failed.Err = errors.New("broke")
+	half := step("shop", "home", core.RestoreLaunch)
+	half.Agents = []core.AgentOutcome{core.AgentResumed, core.AgentDropped, core.AgentDropped}
+	half.Resumes = make([]core.Resume, 3)
+	for _, tc := range []struct {
+		name     string
+		restored core.Restored
+		back     error
+		want     string
+	}{
+		{"projects gone", core.Restored{
+			step("deleted", "home", core.RestoreNoProject), step("deleted", "agent", core.RestoreNoProject),
+			step("billing", "home", core.RestoreRunning), step("renamed", "home", core.RestoreNoProject),
+		}, nil, "the restore of work: deleted, renamed skipped (no such project)"},
+		{"refused and failed", core.Restored{step("broken", "home", core.RestoreRefused), failed}, nil,
+			"the restore of work: shop:home did not open; broken:home skipped (refused by its project file; see revier doctor)"},
+		{"agents", core.Restored{half}, nil, "the restore of work: 2 agents skipped (no agent panel to start in)"},
+		{"no way home", core.Restored{step("deleted", "home", core.RestoreNoProject)}, errors.New("could not return to shop: boom"),
+			"the restore of work: deleted skipped (no such project); return home failed: shop"},
+		{"nothing skipped", core.Restored{step("a", "home", core.RestoreRunning), step("b", "home", core.RestoreLaunch), step("b", "editor", core.RestoreWindow)}, nil, ""},
+	} {
+		sc := newSessionsScreen(theme.Default())
+		err := sc.restored(restoredMsg{id: "1", name: "work", current: "shop", restored: tc.restored, back: tc.back})
+		got := ""
+		if err != nil {
+			got, _ = short(err, true)
+		}
+		if got != tc.want {
+			t.Errorf("%s: footer = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 
