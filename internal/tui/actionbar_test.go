@@ -807,6 +807,35 @@ func TestThePointerBelowTheLastRowLightsNothing(t *testing.T) {
 	}
 }
 
+// A list room with an odd number of lines leaves one under its whole rows. It
+// is no row, though more rows follow below the view: a click there chooses
+// nothing and scrolls nothing. Each line of the last row in view is that row's.
+func TestAClickOnTheLineLeftOverUnderTheRowsChoosesNothing(t *testing.T) {
+	_, _, c, projects := world(t, 24)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 24)
+	mr, mc := margins(m)
+	all := lines(m)
+	over := len(all) - 2 // the line above the footer
+	list := func(m tui.Model, line int) string {
+		left, _, _ := strings.Cut(lines(m)[line], "│")
+		return strings.TrimSpace(left)
+	}
+	if got := list(m, over); got != "" {
+		t.Fatalf("the line above the footer = %q, want one left over", got)
+	}
+	last := strings.Fields(list(m, over-2))
+
+	before := drawn(m)
+	if after := drawn(clickAt(m, mc+6, mr+over)); after != before {
+		t.Errorf("after a click on the line left over:\n%s\nwant nothing changed:\n%s", after, before)
+	}
+	for _, line := range []int{over - 2, over - 1} {
+		if row := selectedRow(t, clickAt(m, mc+6, mr+line)); !strings.Contains(row, last[len(last)-1]) {
+			t.Errorf("a click on line %d selected %q, want %s", line, row, last[len(last)-1])
+		}
+	}
+}
+
 // A key press puts the pointer's light out: one band says where the keys act,
 // and a pointer resting over the window lit a row the keys know nothing of.
 // The next move of the pointer lights what is under it, after a scroll too.
