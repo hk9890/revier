@@ -562,7 +562,7 @@ func TestAltDelWaitsForAHostThatCouldNotList(t *testing.T) {
 	m = survey(m)
 
 	m, cmd := press(m, "alt+delete")
-	if f := footer(m); cmd != nil || !strings.Contains(f, "wait for the host before deleting") {
+	if f := footer(m); cmd != nil || !strings.Contains(f, "project-01: wm does not answer; nothing was deleted") {
 		t.Fatalf("footer = %q, want the refusal and no close planned", f)
 	}
 	if len(rt.Closed) != 0 {
@@ -683,5 +683,42 @@ func TestASilentRuntimeSaysNothingOfAProjectOfWindows(t *testing.T) {
 	}
 	if s := oneLine(run(press(m, "alt+q"))); !strings.Contains(s, "Nothing to close.") {
 		t.Errorf("alt+q: %q, want nothing to close", s)
+	}
+}
+
+// del and alt+del on a project and on a target, after a survey the host of it did
+// not answer, say in words that it does not and that nothing was done, whole on a
+// terminal of 80 columns. Once it answers again they act.
+func TestDelAfterASilentSurveySaysWhoIsSilent(t *testing.T) {
+	pressed := func(m tui.Model, key string) tui.Model {
+		m, cmd := press(m, key)
+		if cmd == nil {
+			return m
+		}
+		return run(m, cmd)
+	}
+	for _, key := range []string{"delete", "alt+delete"} {
+		done := map[string]string{"delete": "closed", "alt+delete": "deleted"}[key]
+		rt := hosttest.NewRuntime("rt")
+		rt.Add("notes", "less")
+		m, _ := notesProject(t, rt)
+		onNotes, _ := press(m, "alt+t")
+		onNotes, _ = press(onNotes, "down")
+		for label, on := range map[string]tui.Model{"alpha": m, "notes": onNotes} {
+			on = resize(on, 80, 24)
+			rt.SetInstancesErr(errors.New("hello: context deadline exceeded"))
+			silent := pressed(survey(on), key)
+			if f, want := strings.TrimSpace(footer(silent)), label+": rt does not answer; nothing was "+done; f != want {
+				t.Errorf("%s on %s: footer = %q, want %q", key, label, f, want)
+			}
+			// Silent only since the last survey.
+			if f, want := strings.TrimSpace(footer(pressed(on, key))), label+": rt does not answer; nothing was "+done; f != want {
+				t.Errorf("%s on %s, silent since the survey: footer = %q, want %q", key, label, f, want)
+			}
+			rt.SetInstancesErr(nil)
+			if f := footer(pressed(survey(silent), key)); strings.Contains(f, "answer") {
+				t.Errorf("%s on %s once the host answers: footer = %q", key, label, f)
+			}
+		}
 	}
 }

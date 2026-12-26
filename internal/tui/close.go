@@ -65,8 +65,7 @@ func (m Model) askClose() (tea.Model, tea.Cmd) {
 		r := rows[m.tcursor]
 		// Whether it is open is not known: the host says,
 		// not a plan made without it.
-		if r.target.Unknown != "" {
-			m.err = fmt.Errorf("%s: %s; wait for the host before closing it", r.target.Name, r.target.Unknown)
+		if m.err = m.unanswered(string(r.target.Name), "closed", r.target); m.err != nil {
 			return m, nil
 		}
 		return m.closeRow(name, core.CloseRow{Target: r.target.Name}, string(r.target.Name), false)
@@ -155,8 +154,10 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 // agent, the runtime did not (silentOver). It is empty where the host answered.
 func closeSilent(c *core.Core, r core.Report, asked closePlannedMsg) string {
 	if asked.row.Target != "" {
-		tv, _ := targetView(r.Views, asked.project, asked.row.Target)
-		return tv.Unknown
+		if tv, _ := targetView(r.Views, asked.project, asked.row.Target); tv.Unknown != "" {
+			return core.HostSilent(tv.Host, r.Failed[tv.Host])
+		}
+		return ""
 	}
 	return silentOver(c, r, asked.project)
 }
@@ -193,8 +194,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		if msg.drop {
 			kept = "deleted"
 		}
-		rest := ": " + msg.silent + "; nothing was " + kept
-		m.err = errors.New(elide(msg.label, max(m.help.Width()-1-lipgloss.Width(rest), minTitleName)) + rest)
+		m.err = m.nothingDone(msg.label, msg.silent, kept)
 		return m, nil
 	}
 	if len(msg.plan) == 0 && msg.drop {
@@ -248,6 +248,25 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m.take(outcome{err: m.err, then: m.shut.run(m.surface(), false)}, nil)
+}
+
+// nothingDone refuses a close or a delete of what label names, as silent, in the
+// words of core.HostSilent, leaves unknown what of it is open. kept is what was not
+// done, "closed" or "deleted".
+func (m Model) nothingDone(label, silent, kept string) error {
+	rest := ": " + silent + "; nothing was " + kept
+	return errors.New(elide(label, max(m.help.Width()-1-lipgloss.Width(rest), minTitleName)) + rest)
+}
+
+// unanswered is nothingDone where the host of one of the targets did not answer
+// the last survey, and nil where each did.
+func (m Model) unanswered(label, kept string, targets ...revier.TargetView) error {
+	for _, t := range targets {
+		if t.Unknown != "" {
+			return m.nothingDone(label, core.HostSilent(t.Host, m.report.Failed[t.Host]), kept)
+		}
+	}
+	return nil
 }
 
 // deletable reports a project alt+del would delete at once: one in a file,
