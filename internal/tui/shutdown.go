@@ -293,7 +293,14 @@ func (s *shutdown) help(sf surface) []key.Binding {
 	if s.step != shutConfirm || s.rows() == 0 {
 		return []key.Binding{helpKey("esc", "back"), sf.keys.Quit}
 	}
-	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm")}
+	enter := "shut down"
+	switch {
+	case s.row == s.cancelRow():
+		enter = "back"
+	case s.one:
+		enter = strings.ToLower(s.verb())
+	}
+	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", enter)}
 	if s.offersPause(sf, s.plan) {
 		keys = append(keys, helpKey(pauseKey, "pause first"))
 	}

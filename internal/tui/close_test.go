@@ -685,3 +685,17 @@ func TestASilentRuntimeSaysNothingOfAProjectOfWindows(t *testing.T) {
 		t.Errorf("alt+q: %q, want nothing to close", s)
 	}
 }
+
+// The footer of a close says what Enter does on each row.
+func TestTheCloseFooterFollowsTheRow(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m = run(press(m, "delete"))
+	if f := footer(m); !strings.Contains(f, "enter back") {
+		t.Errorf("footer = %q on Cancel, want enter back", f)
+	}
+	m, _ = press(m, "up")
+	if f := footer(m); !strings.Contains(f, "enter close") {
+		t.Errorf("footer = %q on Close, want enter close", f)
+	}
+}

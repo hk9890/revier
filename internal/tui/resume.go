@@ -48,9 +48,11 @@ func (r *resumeScreen) said() []any {
 	return nil
 }
 
-// resumeRow is one choice of the dialog, and what it asks of the surface.
+// resumeRow is one choice of the dialog, the footer's word for it, and what it
+// asks of the surface.
 type resumeRow struct {
 	label string
+	does  string
 	then  effect
 }
 
@@ -75,12 +77,12 @@ func (m *Model) openResume(sd state.ShutDown) {
 func (r *resumeScreen) rows() []resumeRow {
 	var rows []resumeRow
 	if r.session.ID != "" {
-		rows = append(rows, resumeRow{"Restore this session", resumeRestore{}})
+		rows = append(rows, resumeRow{"Restore this session", "restore", resumeRestore{}})
 	}
 	return append(rows,
-		resumeRow{"Pick another session", resumePick{}},
-		resumeRow{"Start fresh", startFresh{}},
-		resumeRow{"Not now", notNow{}})
+		resumeRow{"Pick another session", "pick", resumePick{}},
+		resumeRow{"Start fresh", "start fresh", startFresh{}},
+		resumeRow{"Not now", "not now", notNow{}})
 }
 
 // setAside is the dialog for the end with no shutdown that Not now set
@@ -210,7 +212,7 @@ func (r *resumeScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 }
 
 func (r *resumeScreen) help(sf surface) []key.Binding {
-	return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm"), helpKey("esc", "not now"), sf.keys.Quit}
+	return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", r.rows()[r.row].does), helpKey("esc", "not now"), sf.keys.Quit}
 }
 
 // when is the line over the rule: when revier was shut down, or when

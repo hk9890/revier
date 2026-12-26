@@ -83,3 +83,15 @@ func TestTheRestoreConfirmAsksWithNoRootModel(t *testing.T) {
 		t.Errorf("Enter on Cancel = %+v, want the start dialog back", res)
 	}
 }
+
+// The footer of the start dialog names what Enter does on the row it is on.
+func TestTheStartDialogsFooterNamesItsRow(t *testing.T) {
+	sf := surface{keys: newKeyMap()}
+	r := &resumeScreen{session: session.Session{ID: "work"}}
+	for i, want := range []string{"restore", "pick", "start fresh", "not now"} {
+		r.row = i
+		if got := r.help(sf)[1].Help(); got.Key != "enter" || got.Desc != want {
+			t.Errorf("row %d: footer says %s %s, want enter %s", i, got.Key, got.Desc, want)
+		}
+	}
+}

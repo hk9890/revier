@@ -707,18 +707,22 @@ func TestForcedConfirmClosesAnAgentStillBusy(t *testing.T) {
 	}
 }
 
-// The footer says what Enter does: confirm on the rows, and on the result
-// nothing, since nothing is left to choose.
+// The footer says what Enter does: it shuts down on the rows, goes back on
+// Cancel, and does nothing on the result, since nothing is left to choose.
 func TestTheShutdownFooterFollowsTheStep(t *testing.T) {
 	_, _, c, projects := world(t, 2)
 	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
 
 	m = run(press(m, "alt+q"))
-	if foot := footer(m); !strings.Contains(foot, "enter confirm") {
-		t.Errorf("footer = %q on the confirm, want enter confirm", foot)
+	if foot := footer(m); !strings.Contains(foot, "enter back") {
+		t.Errorf("footer = %q on Cancel, want enter back", foot)
 	}
-
-	m = toFirstChoice(m)
+	for range 3 {
+		m, _ = press(m, "up")
+		if foot := footer(m); !strings.Contains(foot, "enter shut down") {
+			t.Errorf("footer = %q on %q, want enter shut down", foot, selectedRow(t, m))
+		}
+	}
 	m = run(press(m, "enter"))
 	if foot := footer(m); strings.Contains(foot, "enter") || strings.Contains(foot, "choose") || !strings.Contains(foot, "esc back") {
 		t.Errorf("footer = %q on the result, want esc back alone before quit", foot)
