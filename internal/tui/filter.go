@@ -244,6 +244,60 @@ func (fs *filterScreen) settle(entries []tagEntry) {
 	}
 }
 
+// filterPlace is what the open entry and the cursor are on: a survey or the
+// files read again put other tags at their indices.
+type filterPlace struct {
+	key    *string      // the open key, nil for a clause no key holds
+	clause int          // its place among those clauses, with key nil
+	row    *tagValueRow // the row under the cursor, nil for none
+}
+
+func (fs *filterScreen) place(sf surface) filterPlace {
+	entries := fs.tagEntries(sf)
+	p := filterPlace{clause: fs.entry - len(entries)}
+	if p.clause < 0 {
+		p.key = &entries[fs.entry].key
+	}
+	if rows := fs.rows(entries); fs.row < len(rows) {
+		p.row = &rows[fs.row]
+	}
+	return p
+}
+
+// stay puts the open entry and the cursor back on what they were on. A key that
+// is gone leaves the one now in its place open, and a row that is gone leaves
+// the cursor on the row now in its place.
+func (fs *filterScreen) stay(sf surface, was filterPlace) {
+	entries := fs.tagEntries(sf)
+	if was.key == nil {
+		if was.clause < len(fs.facets.Other) {
+			fs.entry = len(entries) + was.clause
+		}
+	} else if i := slices.IndexFunc(entries, func(e tagEntry) bool { return e.key == *was.key }); i >= 0 {
+		fs.entry = i
+	} else if !fs.searching() {
+		fs.row, fs.top = 0, 0
+	}
+	fs.settle(entries)
+	rows := fs.rows(entries)
+	row := fs.row
+	if was.row != nil {
+		if i := slices.IndexFunc(rows, func(r tagValueRow) bool { return r.names(*was.row) }); i >= 0 {
+			row = i
+		}
+	}
+	// The wheel can have scrolled the rows off the cursor, where they stay.
+	if row = clampRow(row, len(rows)); row != fs.row {
+		fs.row = row
+		fs.follow()
+	}
+}
+
+// names reports whether two rows are of one tag.
+func (r tagValueRow) names(other tagValueRow) bool {
+	return r.key == other.key && r.value == other.value && r.unset == other.unset
+}
+
 // searching reports whether a search is typed.
 func (fs *filterScreen) searching() bool { return strings.TrimSpace(fs.search.Value()) != "" }
 
@@ -498,7 +552,7 @@ func (fs *filterScreen) openOn(entries []tagEntry, r tagValueRow) {
 	}
 	fs.search.SetValue("")
 	fs.entry, fs.top = i, 0
-	fs.row = max(slices.IndexFunc(entries[i].values, func(v tagValueRow) bool { return v.value == r.value && v.unset == r.unset }), 0)
+	fs.row = max(slices.IndexFunc(entries[i].values, r.names), 0)
 	fs.follow()
 }
 

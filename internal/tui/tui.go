@@ -1009,7 +1009,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.pick.IsZero() && !msg.asked.Before(m.pick.at) {
 			m.pick.surveyed = true
 		}
+		was := m.fscreen.place(m.surface())
 		m.show()
+		m.fscreen.stay(m.surface(), was)
 		picked := m.takePick()
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
@@ -1122,7 +1124,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The statuses run on whatever was read last: a failed read keeps
 		// the old ones running, as it keeps the old list.
 		statuses := m.status.config
-		was := m.config.place(m.surface())
+		onConfig, onFilter := m.config.place(m.surface()), m.fscreen.place(m.surface())
 		m.tagDoc, m.tagDocErr = msg.tagDoc, msg.tagErr
 		switch {
 		case msg.err == nil:
@@ -1148,7 +1150,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// read of config.toml and the project files on the raise failed.
 			slog.Warn("reload on raise", "err", msg.err)
 		}
-		m.config.follow(m.surface(), was)
+		m.config.follow(m.surface(), onConfig)
+		m.fscreen.stay(m.surface(), onFilter)
 		status := m.retakeStatuses(statuses)
 		// A read that failed is a read too: the pick waits for no other.
 		m.pick.read = !m.pick.IsZero()

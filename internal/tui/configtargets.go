@@ -255,7 +255,7 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 		return err
 	})
 	if err != nil {
-		return targetsRefused(err, "config.toml changed since the form was opened; Esc and open it again")
+		return targetsRefused(err, "config.toml changed; Esc and open the form again")
 	}
 	cs.tform = targetForm{}
 	cs.row = int(configRows) + i
@@ -285,7 +285,7 @@ func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
 		return err
 	})
 	if err != nil {
-		return targetsRefused(err, "config.toml changed since the question; nothing is deleted")
+		return targetsRefused(err, "config.toml changed; nothing is deleted")
 	}
 	res.then = configWritten{targets: &written}
 	return res

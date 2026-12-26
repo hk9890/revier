@@ -90,7 +90,7 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		cs.endText(sf)
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter) && sf.tagDocErr == nil && cs.row > cs.lastRow(sf):
-		res.err = fmt.Errorf("%s is no longer a tag of a project or of tags.md; Esc drops the text", cs.described.word())
+		res.err = fmt.Errorf("%s is gone; Esc drops the text", cs.described.word())
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
 		typed := strings.TrimSpace(cs.text.Value())
@@ -151,6 +151,13 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, unde
 		tags = sf.catalog()
 	}
 	labels, column := tagLabels(tags, w)
+	// The tag described is not listed: its field stands under the list, with the
+	// tag's whole name.
+	gone := ""
+	if cs.text.Focused() && cs.row > cs.lastRow(sf) {
+		gone = plain.Line(cs.described.word())
+		column = max(column, min(lipgloss.Width(gone)+2, w/3))
+	}
 	// What a settings row leaves its value, less what the label column of this
 	// section takes over the others'.
 	typedW := w - (column - configLabelWidth)
@@ -197,11 +204,9 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, unde
 		value, note := typed(at, described, count)
 		row(at, pad(labels[i], column), value, note, false)
 	}
-	// The tag described is not listed, so the field stands under the list, with
-	// the tag's whole name.
-	if gone := cs.lastRow(sf) + 1; cs.text.Focused() && cs.row == gone {
-		value, note := typed(gone, "", "")
-		row(gone, pad(ellipsis(plain.Line(cs.described.word()), column-2), column), value, note, false)
+	if gone != "" {
+		value, note := typed(cs.row, "", "")
+		row(cs.row, pad(ellipsis(gone, column-2), column), value, note, false)
 	}
 }
 

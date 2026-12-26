@@ -396,8 +396,8 @@ const (
 )
 
 // stepped is the value of a row whose arrows step it, empty for another row.
-// It is as wide as the widest value, so an arrow stays under the pointer that
-// clicks it again.
+// The value stands in the middle of the widest one's room, so an arrow stays
+// under the pointer that clicks it again.
 func (cs *configScreen) stepped(r configRow) string {
 	var value string
 	var values []string
@@ -413,7 +413,8 @@ func (cs *configScreen) stepped(r configRow) string {
 	for _, v := range values {
 		width = max(width, lipgloss.Width(v))
 	}
-	return stepBack + pad(value, width) + stepOn
+	left := (width - lipgloss.Width(value)) / 2
+	return stepBack + pad(strings.Repeat(" ", left)+value, width) + stepOn
 }
 
 // overSetting is what the pointer is over on a settings screen: the row drawn

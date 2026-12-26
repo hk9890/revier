@@ -526,7 +526,7 @@ func TestASaveOverAChangedConfigReadsItAgain(t *testing.T) {
 	}
 	m, cmd := press(m, "enter")
 	m, _ = deliver(m, cmd)
-	if f := footer(m); strings.Contains(f, "restart") || !strings.Contains(f, "config.toml changed since the form was opened; Esc and open it again") {
+	if f := footer(m); strings.Contains(f, "restart") || !strings.Contains(f, "config.toml changed; Esc and open the form again") {
 		t.Errorf("footer = %q, want it to say how to go on", f)
 	}
 	if got := fileText(t, config.File(root)); got != now {
@@ -555,7 +555,7 @@ func TestADeleteOverAChangedConfigReadsItAgain(t *testing.T) {
 	}
 	m, cmd := press(m, "y")
 	m, _ = deliver(m, cmd)
-	if f := footer(m); !strings.Contains(f, "config.toml changed since the question; nothing is deleted") {
+	if f := footer(m); !strings.Contains(f, "config.toml changed; nothing is deleted") {
 		t.Errorf("footer = %q, want it to say that nothing is deleted", f)
 	}
 	if row := selectedRow(t, m); !strings.Contains(row, "editor") {

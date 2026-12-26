@@ -921,3 +921,72 @@ func TestANarrowFilterScreenSaysThatThereAreMoreKeys(t *testing.T) {
 		t.Errorf("tab opens no key while the expression is typed, and is named:\n%s", s)
 	}
 }
+
+// The open key and the cursor stay on their tag when the files or the survey put
+// another in its place: a key that sorts first, and a value more projects have.
+func TestTheFilterCursorStaysOnItsTag(t *testing.T) {
+	m, root := taggedWorld(t, "type=work or lang=go")
+	m, _ = press(m, "alt+f")
+	m, _ = press(m, "tab")
+	m, _ = press(m, "down")
+	on := func(why, heading, row string) {
+		t.Helper()
+		if s := screen(m); !strings.Contains(s, heading) {
+			t.Fatalf("%q is not open %s:\n%s", heading, why, s)
+		}
+		if r := cursorOn(m); !strings.Contains(r, row) {
+			t.Errorf("cursor on %q %s, want %s", r, why, row)
+		}
+	}
+	on("at first", "lang is", "] rust")
+	m = docWritten(t, m, root, strings.Replace(taggedDoc, "---\n", firstTag, 1))
+	on("with a key added over it", "lang is", "] rust")
+
+	gamma := filepath.Join(config.ProjectsDir(root), "gamma.toml")
+	if err := os.WriteFile(gamma, []byte("path = \"/tmp/gamma\"\n[tags]\nlang = \"rust\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = survey(rewritten(t, m, root, sharedTargets))
+	on("once more projects have it", "lang is", "] rust")
+	if r := valueRow(m, "] go"); strings.HasPrefix(r, "▌") {
+		t.Errorf("the cursor moved to go:\n%s", screen(m))
+	}
+
+	m = typeInto(m, "r")
+	m = downs(m, 1)
+	tag := func() string {
+		_, row, _ := strings.Cut(cursorOn(m), "▌")
+		return strings.Fields(row)[2]
+	}
+	was := tag()
+	m = docWritten(t, m, root, "---\nlang:\n  values:\n    rar: New.\n---\n")
+	if got := tag(); got != was {
+		t.Errorf("cursor on %s under a search after a value was added, want it on %s:\n%s", got, was, screen(m))
+	}
+	m = clearField(m)
+
+	m, _ = press(m, "shift+tab")
+	for !strings.Contains(screen(m), " also") || !strings.Contains(screen(m), "names more than one key") {
+		m, _ = press(m, "tab")
+	}
+	m = docWritten(t, m, root, strings.Replace(taggedDoc, "---\n", firstTag, 1))
+	if !strings.Contains(screen(m), "names more than one key") {
+		t.Errorf("the clause is not open after a key was added:\n%s", screen(m))
+	}
+}
+
+// Rows that the wheel scrolled off the cursor stay where they are at a survey.
+func TestASurveyLeavesTheFilterRowsWhereTheWheelPutThem(t *testing.T) {
+	m, _ := taggedWorld(t, "")
+	m = resize(m, 120, 9)
+	m, _ = press(m, "alt+f")
+	was := drawn(m)
+	m = wheel(m, 80, tea.MouseWheelDown)
+	scrolled := drawn(m)
+	if scrolled == was {
+		t.Fatalf("the wheel scrolls nothing:\n%s", screen(m))
+	}
+	if got := drawn(survey(m)); got != scrolled {
+		t.Errorf("a survey scrolled the rows:\n%s", got)
+	}
+}

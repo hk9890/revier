@@ -682,6 +682,20 @@ func rewritten(t *testing.T, m tui.Model, root, text string) tui.Model {
 	return m
 }
 
+// docWritten writes text as tags.md while the surface is away, and is the
+// surface once the focus is back and the files are read again.
+func docWritten(t *testing.T, m tui.Model, root, text string) tui.Model {
+	t.Helper()
+	if err := os.WriteFile(config.TagDocFile(root), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return rewritten(t, m, root, fileText(t, config.File(root)))
+}
+
+// firstTag is a tag key that sorts before those of taggedDoc, at the head of
+// the frontmatter.
+const firstTag = "---\naaa:\n  description: New.\n"
+
 const sharedTargets = `[[target]]
 name = "home"
 home = true
