@@ -99,6 +99,7 @@ type shutdown struct {
 	// ended only the wait, so what was still listed open may yet close.
 	waitEnded bool
 	quitting  bool   // a full shutdown is done: the surface quits on the next key or the wait
+	waitsKey  bool   // that quit has no wait: the result says what stayed open
 	back      screen // the screen the confirm was opened from, which Esc returns to; the surface for a close (one)
 
 	// one is a close del, alt+del or alt+q on an agent row asked for
@@ -703,6 +704,7 @@ func (m Model) shutDown(msg shutdownMsg) (tea.Model, tea.Cmd) {
 	case !s.walk.curtain.up():
 		// An agent's workspace stayed open: the result says so until a key, which
 		// quits.
+		s.waitsKey = true
 		return m, nil
 	}
 	// The summary of what went wrong stays until the user closed it, and the
@@ -884,7 +886,7 @@ func (s *shutdown) text(sf surface) (string, int) {
 		}
 		if s.quitting {
 			quits := "revier quits"
-			if open+failed > 0 {
+			if s.waitsKey {
 				quits = "press any key to quit"
 			}
 			done += "\n\n" + say(th.NameDim, quits+"; the next start offers the restore")

@@ -242,7 +242,7 @@ func TestEveryScreenOfAnotherMachineNamesIt(t *testing.T) {
 	for name, open := range map[string]func(*testing.T, *visitor){
 		"new": pressed(alt('n')), "sessions": pressed(alt('s')), "shutdown": pressed(alt('s'), alt('q')), "pause": pressed(alt('s'), alt('p')),
 		"config": pressed(alt('c')), "filter": pressed(alt('f')), "help": pressed(alt('h')), "logs": pressed(alt('l')),
-		"the start dialog": func(_ *testing.T, v *visitor) { v.m.openResume(state.ShutDown{At: time.Now()}, true) },
+		"the start dialog": func(_ *testing.T, v *visitor) { v.m.openResume(state.ShutDown{At: time.Now()}) },
 		"a project": func(t *testing.T, v *visitor) {
 			file := filepath.Join(t.TempDir(), "demo.toml")
 			if err := os.WriteFile(file, []byte("path = \"/p/demo\"\n"), 0o600); err != nil {

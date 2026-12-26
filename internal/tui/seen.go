@@ -129,7 +129,13 @@ func (m *Model) takeRecovered(msg recoveredMsg) {
 // holds it back, not away: the next state read offers it again.
 func (m *Model) offerUnclean() {
 	if m.uncleanOffer != nil && m.plain() {
-		m.showResume(*m.uncleanOffer, false)
+		// A restore that started nothing left this dialog held back: its reason
+		// was set a moment ago, and stays to be read.
+		err := m.err
+		m.showResume(*m.uncleanOffer)
+		if !m.restoreRan {
+			m.err = err
+		}
 		m.uncleanOffer = nil
 	}
 }

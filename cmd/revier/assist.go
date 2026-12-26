@@ -80,6 +80,10 @@ const assistUsage = "usage: revier assist [-p <project>] [--print-brief | --refe
 // conversation held there is the one the next start continues, and nothing
 // the agent keeps beside it lands among the user's configuration.
 func cmdAssist(out io.Writer, args []string) (err error) {
+	// Before anything else, so that no window attaches unseen (saidInPanel).
+	attached := make(chan os.Signal, 1)
+	signal.Notify(attached, syscall.SIGWINCH)
+	defer signal.Stop(attached)
 	fs := flag.NewFlagSet("assist", flag.ContinueOnError)
 	project := projectFlag(fs)
 	printBrief := fs.Bool("print-brief", false, "print what the agent is told, and start none")
@@ -95,7 +99,7 @@ func cmdAssist(out io.Writer, args []string) (err error) {
 	}
 	// A panel's own arguments can fail too.
 	if (*beside || slices.Contains(args, "--exec")) && hc.InTerminal() {
-		defer func() { err = saidInPanel(err) }()
+		defer func() { err = saidInPanel(err, attached) }()
 	}
 	if err != nil || len(rest) != 0 || modes > 1 || *session != "" && !*beside {
 		return fmt.Errorf("%s", assistUsage)
@@ -209,16 +213,13 @@ func (e errSaid) Unwrap() error { return e.error }
 // it lists it, and shows no window then, so the reason would be nowhere. A window
 // gives the terminal its own size as it attaches, which is the sign that it is
 // there. It asks for Enter itself once the program ended.
-func saidInPanel(err error) error {
+func saidInPanel(err error, attached <-chan os.Signal) error {
 	if err == nil {
 		return nil
 	}
-	resized := make(chan os.Signal, 1)
-	signal.Notify(resized, syscall.SIGWINCH)
-	defer signal.Stop(resized)
 	fmt.Fprintf(os.Stderr, "revier: %v\n", err)
 	select {
-	case <-resized:
+	case <-attached:
 	case <-time.After(panelAttach):
 	}
 	time.Sleep(panelStays)

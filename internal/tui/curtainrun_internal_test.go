@@ -231,3 +231,19 @@ func TestTheSurveyUnderACurtainTellsOfNoHide(t *testing.T) {
 		}
 	}
 }
+
+// The desktop gives the main curtain the focus as another monitor's goes: that
+// report during a hide says nothing of curtains brought back.
+func TestAFocusDuringAHideDoesNotBringTheCurtainBack(t *testing.T) {
+	r := &curtainRun{}
+	r.away()
+	r.backUp()
+	if !r.hidden {
+		t.Error("a focus during the hide brought the curtain back")
+	}
+	r.hide(&core.Core{Window: hosttest.New("wm")})()
+	r.backUp()
+	if r.hidden {
+		t.Error("a focus after the hide did not bring the curtain back")
+	}
+}

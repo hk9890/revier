@@ -139,10 +139,10 @@ func TestAFailedPanelEndsSoonAfterItsWindowCame(t *testing.T) {
 	stays, attach := panelStays, panelAttach
 	t.Cleanup(func() { panelStays, panelAttach = stays, attach })
 	panelStays, panelAttach = 0, time.Minute
-	resize := time.AfterFunc(200*time.Millisecond, func() { _ = syscall.Kill(os.Getpid(), syscall.SIGWINCH) })
-	defer resize.Stop()
+	attached := make(chan os.Signal, 1)
+	time.AfterFunc(200*time.Millisecond, func() { attached <- syscall.SIGWINCH })
 	start := time.Now()
-	if _, err := stderrOf(t, func() error { return saidInPanel(errNoAssistant) }); !errors.Is(err, errNoAssistant) {
+	if _, err := stderrOf(t, func() error { return saidInPanel(errNoAssistant, attached) }); !errors.Is(err, errNoAssistant) {
 		t.Errorf("err = %v, want %v", err, errNoAssistant)
 	}
 	if took := time.Since(start); took < 100*time.Millisecond || took > 30*time.Second {

@@ -1161,10 +1161,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The window lost the focus: the surface refreshes slowly, and the
 		// spinner and the hover stop, until the focus is back.
 		m.sched.blur()
-		m.covered(true)
+		m.inSight(false)
 		return m, nil
 	case tea.FocusMsg:
-		m.covered(false)
+		m.inSight(true)
 		return m.focused(m.popup && m.core.TakePopupHidden())
 	case reloadedMsg:
 		// The statuses run on whatever was read last: a failed read keeps
@@ -1377,7 +1377,7 @@ func (m *Model) keep(st *state.State) {
 		m.setUnder(nil)
 	case sd != nil && !sd.At.Equal(m.resume.at) && (m.plain() || m.under() == m.resume):
 		logs := m.screen == m.logs
-		m.openResume(*sd, false)
+		m.openResume(*sd)
 		if logs {
 			m.screen = m.logs
 		}
@@ -1438,9 +1438,9 @@ func (m *Model) offerResume() {
 	}
 	switch st := m.core.Ledger.State(); {
 	case st.ShutDown != nil:
-		m.openResume(*st.ShutDown, true)
+		m.openResume(*st.ShutDown)
 	case st.Unclean != nil:
-		m.showResume(m.setAside(*st.Unclean), true)
+		m.showResume(m.setAside(*st.Unclean))
 		m.uncleanOffer = nil
 	}
 }

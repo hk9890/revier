@@ -71,7 +71,9 @@ type curtainRun struct {
 	steps   []stepKey // the step of each row, in the order of state.Rows
 	shown   walk      // the walk's reports, for the line the curtain says
 	after   tea.Cmd   // what runs at the curtains' end (finish)
-	hidden  bool      // the surface can be in sight: the user put the curtains away, or the surface got the focus back while they are up
+	hidden  bool      // the user put the curtains away while the walk runs, until the popup's key brings them back
+	hiding  bool      // that hide still runs, and can give the main curtain the focus on its way
+	insight bool      // the surface got the focus back while the curtains are up, so it is in sight
 	drawnAt time.Time
 	drawn   chan struct{} // closed once a survey that started at drawnAt or later is on the surface; nil for no wait
 }
@@ -249,17 +251,28 @@ func (r *curtainRun) coming() bool {
 	case <-r.opened:
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		return r.srv != nil && !r.hidden
+		return r.srv != nil && !r.hidden && !r.insight
 	default:
 		return true
 	}
 }
 
-// cover says whether the curtains stand over the screen.
-func (r *curtainRun) cover(covers bool) {
+// away is the user's Esc: the curtains go off the screen, and the surface can be
+// in sight.
+func (r *curtainRun) away() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.hidden = !covers
+	r.hidden, r.hiding = true, true
+}
+
+// backUp is the main curtain with the focus. While a hide runs, that is on its
+// way off the screen: the desktop gives it the focus as another curtain goes.
+func (r *curtainRun) backUp() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.hiding {
+		r.hidden = false
+	}
 }
 
 // finish sends the walk's end. A walk that went well lifts the curtains a moment
@@ -372,11 +385,13 @@ func (m Model) curtains() []*curtainRun {
 	return slices.DeleteFunc([]*curtainRun{m.shut.walk.curtain, m.sessions.walk.curtain}, func(r *curtainRun) bool { return r == nil })
 }
 
-// covered tells the curtains that the surface lost the focus to them, or got it
-// back: a surface with the focus is in sight.
-func (m Model) covered(covered bool) {
+// inSight tells the curtains whether the surface has the focus: with it, the
+// surface is over them.
+func (m Model) inSight(focused bool) {
 	for _, r := range m.curtains() {
-		r.cover(covered)
+		r.mu.Lock()
+		r.insight = focused
+		r.mu.Unlock()
 	}
 }
 
@@ -411,6 +426,9 @@ func (r *curtainRun) hide(c *core.Core) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
 		_ = c.HideCurtains(ctx)
+		r.mu.Lock()
+		r.hiding = false
+		r.mu.Unlock()
 		return nil
 	}
 }
@@ -488,8 +506,10 @@ func (m Model) curtained(msg curtainMsg) (tea.Model, tea.Cmd) {
 			return m.quitWalk()
 		}
 	case curtain.Hide:
-		msg.from.cover(false)
+		msg.from.away()
 		return m, tea.Batch(next, msg.from.hide(m.core))
+	case curtain.Shown:
+		msg.from.backUp()
 	case curtain.Close, curtain.Gone:
 		return m, msg.from.lift()
 	}

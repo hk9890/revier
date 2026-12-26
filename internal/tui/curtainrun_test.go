@@ -406,7 +406,7 @@ func TestThePopupDrawsAgainWithNoSurveyInTime(t *testing.T) {
 // walk. Once the curtain has the focus again, the popup draws nothing. An Esc on
 // the curtain puts it away.
 func TestThePopupDrawsTheWalkWhileItHasTheFocus(t *testing.T) {
-	rt, _, c, projects, curtains := curtained(t, 2)
+	rt, wm, c, projects, curtains := curtained(t, 2)
 	root := t.TempDir()
 	saved(t, root, "", 10, homeOf("project-00"))
 	release := make(chan struct{})
@@ -432,10 +432,24 @@ func TestThePopupDrawsTheWalkWhileItHasTheFocus(t *testing.T) {
 			t.Errorf("after %T: drawn %v, want %v", step.msg, drawn(), step.drawn)
 		}
 	}
+	// Esc on the curtain, a click on another window, and the popup's key, which
+	// gives the main curtain the focus again.
 	if err := w.client.Send(curtain.Hide); err != nil {
 		t.Fatal(err)
 	}
 	l.until("the walk after a hide", func(tui.Model) bool { return drawn() })
+	l.until("the curtains hidden", func(tui.Model) bool {
+		return !slices.Contains(slices.Collect(maps.Values(curtainRefs(t, wm))), false)
+	})
+	l.m, _ = update(l.m, tea.FocusMsg{})
+	l.m, _ = update(l.m, tea.BlurMsg{})
+	if !drawn() {
+		t.Error("a blur while the curtain is away left the popup empty")
+	}
+	if err := w.client.Send(curtain.Shown); err != nil {
+		t.Fatal(err)
+	}
+	l.until("nothing under the curtain that is back", func(tui.Model) bool { return !drawn() })
 }
 
 // slowRaise is a window host whose raise of the popup hangs until release.
