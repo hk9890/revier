@@ -503,7 +503,8 @@ func TestNamesThatShareTheirStartAreShownWhole(t *testing.T) {
 		},
 		"restore plan": func(w int) string {
 			sf := surface{theme: th, spun: th, views: report.Views, projects: projects}
-			return joinRows(restoreSteps(sf, c.RestorePreview(session.Session{Projects: []session.Project{saved}}, report, projects), w, true))
+			s := session.Session{Projects: []session.Project{saved}}
+			return joinRows(restoreSteps(sf, s, c.RestorePreview(s, report, projects), w, true))
 		},
 	}
 	for what, draw := range drawn {
