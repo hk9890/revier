@@ -900,3 +900,32 @@ func TestTheTargetFormsCursorGoesRound(t *testing.T) {
 		}
 	}
 }
+
+// The note of the row that adds a panel counts config.toml's panels in words.
+func TestTheNoteOfTheSharedPanelsCountsOne(t *testing.T) {
+	logs := "\n[[target]]\nname = \"logs\"\n  [target.runtime]\n  inside = \"home\"\n    [[target.runtime.panels]]\n    kind = \"shell\"\n"
+	for shared, want := range map[string]string{
+		sharedTargets + logs: "config.toml: 1 panel",
+		sharedTargets + logs + "    [[target.runtime.panels]]\n    kind = \"tool\"\n    command = [\"x\"]\n": "config.toml: 2 panels",
+	} {
+		m, _, _ := projectSurfaceOver(t, shared, demoProject, hosttest.NewRuntime("rt"))
+		m, _ = press(m, "alt+e")
+		for !strings.Contains(cursorOn(m), "logs") {
+			m, _ = press(m, "down")
+		}
+		m, _ = press(m, "enter")
+		for !strings.Contains(cursorOn(m), "panel  ") {
+			m, _ = press(m, "down")
+		}
+		m, _ = press(m, "alt+delete")
+		var note string
+		for _, line := range lines(m) {
+			if strings.Contains(line, "add a panel") {
+				note = line
+			}
+		}
+		if !strings.HasSuffix(note, want) {
+			t.Errorf("note = %q, want it to end in %q", note, want)
+		}
+	}
+}

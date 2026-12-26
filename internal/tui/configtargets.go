@@ -875,7 +875,7 @@ func (f targetForm) note(row formRow) string {
 		same = slices.EqualFunc(panels, f.shared.panels, func(a, b revier.PanelSpec) bool {
 			return a.Kind == b.Kind && a.Title == b.Title && slices.Equal(a.Command, b.Command) && a.Agent == b.Agent
 		})
-		value = fmt.Sprintf("%d panels", len(f.shared.panels))
+		value = core.Count(len(f.shared.panels), "panel")
 	default:
 		return ""
 	}
