@@ -236,7 +236,7 @@ func targetsRefused(err error, changed string) outcome {
 func (cs *configScreen) changedUnderForm() string {
 	if cfg, err := config.Read(cs.root); err == nil {
 		if _, ok := cs.tform.sharedAt(config.ListTargets(cfg.Targets)); ok {
-			return "config.toml changed elsewhere; Enter saves the form"
+			return "config.toml changed elsewhere; Enter tries again"
 		}
 	}
 	return "config.toml changed; Esc and open the form again"

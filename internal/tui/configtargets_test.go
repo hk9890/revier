@@ -582,8 +582,8 @@ func TestANewTargetIsKeptOverAChangedConfig(t *testing.T) {
 	}
 	m, cmd := press(m, "enter")
 	m, _ = deliver(m, cmd)
-	if f := footer(resize(m, 60, 20)); !strings.Contains(f, "Enter saves the form") {
-		t.Errorf("footer = %q, want it to say that Enter saves the form", f)
+	if f := footer(resize(m, 60, 20)); !strings.Contains(f, "Enter tries again") {
+		t.Errorf("footer = %q, want it to say that Enter tries again", f)
 	}
 	m, _ = press(m, "enter")
 	if got := fileText(t, config.File(root)); !strings.HasPrefix(got, now) || !strings.Contains(got, `name = "notes"`) {
@@ -602,8 +602,8 @@ func TestAnEditIsKeptWhenAnotherTargetChanged(t *testing.T) {
 	}
 	m, cmd := press(m, "enter")
 	m, _ = deliver(m, cmd)
-	if f := footer(m); !strings.Contains(f, "Enter saves the form") {
-		t.Errorf("footer = %q, want it to say that Enter saves the form", f)
+	if f := footer(m); !strings.Contains(f, "Enter tries again") {
+		t.Errorf("footer = %q, want it to say that Enter tries again", f)
 	}
 	m, _ = press(m, "enter")
 	if got, want := fileText(t, config.File(root)), notesTarget+strings.Replace(sharedTargets, "ctrl-shift-o", "ctrl-shift-e", 1); got != want {
@@ -624,5 +624,19 @@ func TestTheConfigCursorStaysOnADuplicateTarget(t *testing.T) {
 	m = rewritten(t, m, root, notesTarget+sharedTargets+"\n"+strings.Replace(second, `"code"`, `"zed"`, 1))
 	if row := selectedRow(t, m); !strings.Contains(row, "invalid") {
 		t.Errorf("cursor on %q after a reload, want it on the duplicate:\n%s", row, screen(m))
+	}
+}
+
+// Two targets of one name that change places in the file keep the cursor on the
+// one it was on.
+func TestTheConfigCursorFollowsADuplicateTargetThatMoves(t *testing.T) {
+	second := strings.Replace(editorTarget, `"idea"`, `"code"`, 1)
+	m, root := targetsSurfaceOver(t, editorTarget+second)
+	m = onTargetRow(m, 0)
+	m = rewritten(t, m, root, second+editorTarget)
+	press(m, "alt+d")
+	press(m, "y")
+	if got := fileText(t, config.File(root)); !strings.Contains(got, `"code"`) || strings.Contains(got, `"idea"`) {
+		t.Errorf("config.toml =\n%s\nwant the target the cursor was on gone\nfooter: %s", got, footer(m))
 	}
 }

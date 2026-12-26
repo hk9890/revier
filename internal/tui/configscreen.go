@@ -37,7 +37,6 @@ const (
 // open, and the keys of config.toml it changes itself.
 type configScreen struct {
 	root      string          // the configuration root config.toml and tags.md are under
-	used      config.UI       // [ui] as the surface runs on it: as it was at the start, and what was changed here since
 	ui        config.UI       // [ui] as config.toml holds it, read with problems: an unknown theme or glyph set is empty
 	problems  []error         // what config.toml declares that nothing can use, read at the open, after each write and with the files
 	refused   []error         // why each shared target cannot be used, parallel to them and read with them (config.SharedRefusals)
@@ -58,7 +57,7 @@ type configScreen struct {
 func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScreen {
 	text := newFieldInput(th)
 	text.CharLimit = 0
-	return configScreen{root: root, used: cfg.UI, ui: cfg.UI, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
+	return configScreen{root: root, ui: cfg.UI, chord: newChordInput(th), filter: cfg.Filter.Default, text: text}
 }
 
 // configWritten is a change the screen wrote to config.toml or to tags.md,
@@ -217,7 +216,6 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		if res.err = cs.set("ui", "trigger_key", raw); res.err != nil {
 			return res, nil
 		}
-		cs.used.TriggerKey = raw
 		cs.chord.Blur()
 		return res, nil
 	case altRune(msg):
@@ -330,7 +328,12 @@ func (cs *configScreen) follow(sf surface, was configPlace) {
 			return
 		}
 	case was.target != nil:
-		// config.toml can hold a name twice, which revier refuses on the second.
+		// config.toml can hold a name twice, which revier refuses on the second:
+		// a target that changed is then the one in its place among them.
+		if i := targetIndex(sf.targets, *was.target); i >= 0 && targetIndex(sf.targets[i+1:], *was.target) < 0 {
+			cs.row = int(configRows) + i
+			return
+		}
 		if same := sameName(sf.targets, was.target.Name); len(same) > 0 {
 			cs.row = int(configRows) + same[min(was.nth, len(same)-1)]
 		}

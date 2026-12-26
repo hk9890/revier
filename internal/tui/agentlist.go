@@ -678,7 +678,7 @@ func (m Model) switchButton() barAction {
 	if m.agents.shown {
 		label = "projects"
 	}
-	return barAction{label: label, key: switchKey(m.popup, m.config.used), run: Model.switchList}
+	return barAction{label: label, key: switchKey(m.popup, m.config.ui), run: Model.switchList}
 }
 
 // switchKey is the key that switches lists, as the user presses it: the

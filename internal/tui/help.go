@@ -261,7 +261,8 @@ func desktopHelpEntries(sf surface) []helpEntry {
 		}
 	}
 	sortEntries(targets)
-	// The config screen changes the trigger key while the surface runs. A key that does not parse opens nothing, so it
+	// Read from [ui] as it is now: the config screen changes the trigger key
+	// while the surface runs. A key that does not parse opens nothing, so it
 	// is not listed; revier doctor names it.
 	trigger, err := (&config.Config{UI: sf.ui}).TriggerKey()
 	if err != nil {
