@@ -100,18 +100,19 @@ func TestAMisspelledKeyNamesItself(t *testing.T) {
 	}
 }
 
-// A terminal has key names of its own, such as kitty's, which revier does not
-// know: a terminal key is taken by the shape of its name.
+// A terminal has key names of its own. One for a key the desktop has too is that
+// key, so the two spellings compare equal; any other is taken by its shape.
 func TestATerminalKeyIsNotHeldToTheDesktopsNames(t *testing.T) {
 	for in, want := range map[string]core.Chord{
-		"ctrl-shift-print_screen": "ctrl+shift+print_screen", "media_play": "media_play",
+		"ctrl-shift-print_screen": "ctrl+shift+print", "media_play": "xf86audioplay",
+		"ctrl+left_bracket": "ctrl+[", "pgdn": "pgdown", "alt+hyphen": "alt+minus", "media_play_pause": "media_play_pause",
 		"0x1008ff81": "0x1008ff81", "<Alt>Page_Down": "alt+pgdown", "ctrl+,": "ctrl+,",
 	} {
 		if got, err := core.ParseTermChord(in); err != nil || got != want {
 			t.Errorf("ParseTermChord(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"", "alt-ä", "hyperish+d"} {
+	for _, in := range []string{"", "alt-ä", "hyperish+d", `ctrl+"`, "ctrl+quotedbl"} {
 		if got, err := core.ParseTermChord(in); err == nil {
 			t.Errorf("ParseTermChord(%q) = %q, want an error", in, got)
 		}

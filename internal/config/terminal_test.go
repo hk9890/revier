@@ -178,3 +178,15 @@ key = "ctrl+shift+q"
 		t.Errorf("TermKeys = %+v, want no close key", off.TermKeys())
 	}
 }
+
+// A key on the double quote is refused alone, with a reason that names it: no
+// spelling of it works in every map of kitty.
+func TestATerminalKeyOnTheDoubleQuoteIsRefused(t *testing.T) {
+	cfg := termConfig(t, "[terminal]\nclose_key = 'ctrl+\"'\n")
+	if got, want := problemTexts(cfg), []string{`terminal.close_key: key "ctrl+\"": a terminal key cannot be on the double quote`}; !slices.Equal(got, want) {
+		t.Errorf("problems = %q, want %q", got, want)
+	}
+	if n := len(cfg.TermKeys()); n != 2 {
+		t.Errorf("%d terminal keys left, want the shell's and the agent's", n)
+	}
+}

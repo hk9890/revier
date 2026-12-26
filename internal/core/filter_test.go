@@ -160,3 +160,17 @@ func TestFilterAndIsBothAndKeepsAnEmptyOneOut(t *testing.T) {
 		t.Errorf("empty.And = %q, want %q", got, b)
 	}
 }
+
+// The words of the filter language are quoted as the words of the user are: a
+// message that ends in a bare "and" reads as cut.
+func TestAFilterErrorQuotesTheWordsOfTheLanguage(t *testing.T) {
+	for expr, want := range map[string]string{
+		"kind=app x":        `filter: at 10: expected "and", "or" or the end, found "x"`,
+		"type=work and and": `filter: at 15: expected a tag key, "not" or "(", found "and"`,
+		"type=or":           `filter: at 6: expected a value after "=", found "or"; write an empty value as ""`,
+	} {
+		if _, err := core.ParseFilter(expr); err == nil || err.Error() != want {
+			t.Errorf("ParseFilter(%q) = %v, want %s", expr, err, want)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
@@ -18,16 +19,49 @@ import (
 func TestADeleteQuestionKeepsItsAnswers(t *testing.T) {
 	th := theme.Default()
 	name := "a-target-with-a-very-long-name-indeed"
-	wide := ansi.Strip(dropLine(th, "delete target ", name, " from every project?", 120))
+	wide := ansi.Strip(dropLine(th, name, 120, "delete target %q from every project?", "delete %q?"))
 	if !strings.Contains(wide, `"`+name+`"`) || !strings.HasSuffix(wide, "y delete · any other key keep") {
 		t.Errorf("wide question = %q, want the name whole and the answers", wide)
 	}
-	narrow := dropLine(th, "delete target ", name, " from every project?", 50)
+	narrow := dropLine(th, name, 50, "delete target %q from every project?", "delete %q?")
 	if got := ansi.Strip(narrow); !strings.HasSuffix(got, "y delete · other keep") || !strings.Contains(got, "…") {
 		t.Errorf("narrow question = %q, want the name cut and the answers short", got)
 	}
 	if w := lipgloss.Width(narrow); w > 50 {
 		t.Errorf("narrow question is %d wide, over 50", w)
+	}
+}
+
+// The question about a shared target says that it is about every project while its
+// name leaves a word for that.
+func TestADeleteOfASharedTargetSaysEverywhere(t *testing.T) {
+	onConfig := configScreen{drop: &dropQuestion{name: "a-shared-target"}}
+	got := ansi.Strip(onConfig.header(surface{theme: theme.Default(), foot: 60, list: 60}).asks)
+	if !strings.Contains(got, `delete "a-shared-target" everywhere?`) {
+		t.Errorf("question = %q, want the name whole and everywhere", got)
+	}
+}
+
+// The words of a delete question give way before the name it asks about, on
+// both settings screens: a short name is whole at 60 columns, and is cut and not
+// gone at 40.
+func TestADeleteQuestionKeepsAShortName(t *testing.T) {
+	th := theme.Default()
+	onConfig := configScreen{drop: &dropQuestion{name: "editor"}}
+	target := func(s config.Source) projectScreen {
+		return projectScreen{row: len(projectFields), text: config.ProjectText{Targets: []config.ProjectTarget{{Target: revier.Target{Name: "editor"}, Source: s}}}}
+	}
+	overridden, own := target(config.Overridden), target(config.FromProject)
+	for _, w := range []int{37, 57, 77, 117} {
+		for screen, said := range map[string]string{
+			"config":   onConfig.header(surface{theme: th, foot: w, list: w}).asks,
+			"override": overridden.dropPrompt(th, w),
+			"own":      own.dropPrompt(th, w),
+		} {
+			if got := ansi.Strip(said); !strings.Contains(got, `"ed`) || w > 40 && (!strings.Contains(got, `"editor"`) || strings.Contains(got, "…")) || lipgloss.Width(got) > w {
+				t.Errorf("%s at %d = %q, want the name in it", screen, w, got)
+			}
+		}
 	}
 }
 

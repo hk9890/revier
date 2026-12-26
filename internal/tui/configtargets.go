@@ -84,6 +84,7 @@ type targetForm struct {
 	open   bool
 	adds   bool          // whether the form adds a target
 	base   revier.Target // the target as read, for the values the form does not show
+	at     sharedPlace   // on the config screen: which shared target it is
 	cursor int           // the row the cursor is on
 	home   bool
 	fields [targetFields]textinput.Model
@@ -189,6 +190,9 @@ func (cs *configScreen) openTargetForm(sf surface, i int) tea.Cmd {
 		t = &sf.targets[i]
 	}
 	cs.tform = newTargetForm(sf.theme, t)
+	if t != nil {
+		cs.tform.at = placeOf(sf.shared, i)
+	}
 	cs.placeForm = true
 	return cs.tform.focus()
 }
@@ -199,21 +203,50 @@ func (cs *configScreen) openTargetForm(sf surface, i int) tea.Cmd {
 // form. The form keeps the target, not its place: the files read again at
 // the focus can replace the list while the form is open, and its panels
 // point into the target as read.
-func (f targetForm) sharedAt(targets []revier.Target) (int, bool) {
+func (f targetForm) sharedAt(shared []map[string]any) (int, bool) {
 	if f.adds {
-		return len(targets), true
+		return len(shared), true
 	}
-	i := targetIndex(targets, f.base)
-	if i < 0 {
-		return len(targets), false
+	i, ok := f.at.in(shared)
+	if !ok {
+		return len(shared), false
 	}
 	return i, true
 }
 
-// targetIndex is where t is in targets, as it was read, or -1 when it is not
-// there.
-func targetIndex(targets []revier.Target, t revier.Target) int {
-	return slices.IndexFunc(targets, func(have revier.Target) bool { return reflect.DeepEqual(have, t) })
+// sharedPlace is a [[target]] table of config.toml, and which one it is of those
+// that hold the same. It is the table and not the target read from it, which
+// lacks what is wrong with it: two broken targets of one name can read the same.
+type sharedPlace struct {
+	table    map[string]any
+	nth, all int
+}
+
+func placeOf(shared []map[string]any, i int) sharedPlace {
+	same := equalTables(shared, shared[i])
+	return sharedPlace{table: shared[i], nth: slices.Index(same, i), all: len(same)}
+}
+
+// in is where the table is in shared now. It is false where the table is not
+// there as it was, or where more or fewer hold the same: nothing says which of
+// them it is.
+func (p sharedPlace) in(shared []map[string]any) (int, bool) {
+	same := equalTables(shared, p.table)
+	if len(same) == 0 || len(same) != p.all {
+		return 0, false
+	}
+	return same[p.nth], true
+}
+
+// equalTables is the indices of the tables of shared that hold what table does.
+func equalTables(shared []map[string]any, table map[string]any) []int {
+	var out []int
+	for i, have := range shared {
+		if reflect.DeepEqual(have, table) {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // filesChanged is a press that found config.toml changed since the surface read
@@ -236,7 +269,7 @@ func targetsRefused(err error, changed string) outcome {
 // form was open: the edit is kept where its target is still as the form read it.
 func (cs *configScreen) changedUnderForm() string {
 	if cfg, err := config.Read(cs.root); err == nil {
-		if _, ok := cs.tform.sharedAt(config.ListTargets(cfg.Targets)); ok {
+		if _, ok := cs.tform.sharedAt(cfg.Targets); ok {
 			return "config.toml changed elsewhere; Enter tries again"
 		}
 	}
@@ -247,7 +280,7 @@ func (cs *configScreen) changedUnderForm() string {
 // the projects loaded again with it. A target changed that left config.toml
 // is not written, and the form stays.
 func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
-	i, ok := cs.tform.sharedAt(sf.targets)
+	i, ok := cs.tform.sharedAt(sf.shared)
 	if !ok {
 		return outcome{err: fmt.Errorf("target %q is no longer in config.toml as the form read it; Esc and open it again", cs.tform.base.Name)}
 	}
@@ -281,14 +314,14 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 // the one now in its place.
 func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
 	res := outcome{err: sf.err}
-	t := *cs.drop
+	asked := *cs.drop
 	cs.drop = nil
 	if msg.String() != "y" {
 		return res
 	}
-	i := targetIndex(sf.targets, t)
-	if i < 0 {
-		res.err = fmt.Errorf("target %q is no longer in config.toml as the question read it; nothing is deleted", t.Name)
+	i, ok := asked.place.in(sf.shared)
+	if !ok {
+		res.err = fmt.Errorf("target %q is no longer in config.toml as the question read it; nothing is deleted", asked.name)
 		return res
 	}
 	var written config.TargetsWritten
@@ -687,17 +720,20 @@ func keyCell(key string, column int) string { return pad(ellipsis(key, column-1)
 // wide, before its note, and the mark after the name: the target a tab opens
 // inside, since the screens list the targets in the file's order and a tab
 // is not under its container there. The name and its mark are padded to the
-// widest, so the notes after them stand in one column. Where that pad would
+// widest of them and of the add row, whose note is addNote and whose text is
+// add, so the notes after them stand in one column. Where that pad would
 // cut the note of a shorter one, the pad stops at a third of what the key
 // column leaves: one long name padded every short one's note off a narrow
-// row, and a name wider than that puts its own note after it. The name of a
+// row, and a name wider than that, on a row under 50 cells the add row's too,
+// puts its own note after it. The name of a
 // target that is refused is cut, as the pane cuts one, where the row would lose
 // the word that says so.
-func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int) (names, marks []string) {
+func targetNames(th theme.Theme, targets []revier.Target, notes []string, addNote string, w int) (names, marks []string, add string) {
 	names, marks = make([]string, len(targets)), make([]string, len(targets))
 	keys := keyColumn(targets, w)
 	room := w - lipgloss.Width(cursor(th, false)) - keys - 2
-	width := 0
+	add = "add a target"
+	width := lipgloss.Width(add)
 	for i, t := range targets {
 		names[i] = string(t.Name)
 	}
@@ -714,16 +750,23 @@ func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int)
 		}
 		width = max(width, lipgloss.Width(names[i]+marks[i]))
 	}
+	if slices.ContainsFunc(notes, func(n string) bool { return strings.HasPrefix(n, invalid) }) {
+		width = min(width, refused)
+	}
+	cuts := func(name, note string) bool {
+		return lipgloss.Width(name) < width && width+lipgloss.Width(note) > room
+	}
+	short := cuts(add, addNote)
 	for i := range targets {
-		if lipgloss.Width(names[i]+marks[i]) < width && width+lipgloss.Width(notes[i]) > room {
-			width = min(width, (w-keys)/3)
-			break
-		}
+		short = short || cuts(names[i]+marks[i], notes[i])
+	}
+	if short {
+		width = min(width, (w-keys)/3)
 	}
 	for i := range targets {
 		marks[i] = pad(names[i]+marks[i], width)[len(names[i]):]
 	}
-	return names, marks
+	return names, marks, pad(add, width)
 }
 
 // invalid starts the note of a target the configuration refuses.
