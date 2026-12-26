@@ -102,6 +102,14 @@ func survey(m tui.Model) tui.Model {
 	return next.(tui.Model)
 }
 
+// silence is the surface after a survey the runtime did not answer.
+func silence(m tui.Model, rt *hosttest.FakeRuntime) tui.Model {
+	rt.SetInstancesErr(errors.New("socket timed out"))
+	m = survey(m)
+	rt.SetInstancesErr(nil)
+	return m
+}
+
 // press is one key as a terminal's input reader delivers it. A name of several
 // characters is typed: one press for each of them.
 func press(m tui.Model, key string) (tui.Model, tea.Cmd) {

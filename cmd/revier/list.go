@@ -193,17 +193,20 @@ func (a *app) table(views []revier.ProjectView) error {
 	_, _ = fmt.Fprintln(w, "PROJECT\tSTATE\tAGENT\tTARGETS")
 	for _, v := range views {
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
-			v.Project.Name, runState(v), agentSummary(v), targetSummary(v))
+			v.Project.Name, a.runState(v), agentSummary(v), targetSummary(v))
 	}
 	return w.Flush()
 }
 
-func runState(v revier.ProjectView) string {
+// runState is the STATE column: "-" is a closed project.
+func (a *app) runState(v revier.ProjectView) string {
 	switch {
 	case v.Invalid != "":
 		return "invalid"
 	case v.Held():
 		return "running"
+	case a.core.RuntimeUnknown(v):
+		return "unknown"
 	}
 	return "-"
 }

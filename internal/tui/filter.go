@@ -64,7 +64,7 @@ const unsetLabel = "(not set)"
 // shows reports whether a project's row stands on the project list under
 // the filter, and whether it stands outside the filter.
 func (m Model) shows(v revier.ProjectView) (show, outside bool) {
-	return showsUnder(m.tagFilter, m.listedAnyway(), v)
+	return showsUnder(m.tagFilter, m.listedAnyway(), m.recall(v))
 }
 
 // listedAnyway is the projects the project list shows whatever the filter

@@ -3,6 +3,8 @@ package tui_test
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
@@ -703,5 +706,130 @@ func TestAListThatScrollsEndsOnAWholeRow(t *testing.T) {
 		if last := body[len(body)-1]; !strings.Contains(last, "/p/project-") {
 			t.Errorf("height %d: the list ends on %q, want a path line:\n%s", h, last, screen(m))
 		}
+	}
+}
+
+// listedOrderOf is the names of the project list, from the top.
+func listedOrderOf(m tui.Model) []string {
+	var out []string
+	for _, row := range listedRows(m) {
+		out = append(out, regexp.MustCompile(`project-\d+`).FindString(row))
+	}
+	return out
+}
+
+// A host that misses a survey has closed nothing: no row changes its place, and
+// the cursor stays on its project, whichever host it is and however the project
+// is open. A project that closed meanwhile goes down at the next answer, and the
+// cursor keeps its place.
+func TestAMissedAnswerMovesNoProject(t *testing.T) {
+	rt, wm, c, projects := world(t, 12)
+	var homes []revier.TargetRef
+	for i := 4; i < 10; i++ {
+		homes = append(homes, rt.Add(fmt.Sprintf("session:project-%02d", i), "kitty"))
+	}
+	wm.Add("Code", "code-project-10")
+	wm.Add("Code", "code-project-11") // beside the agent that waits
+	m := resize(refreshed(t, c, projects, emptyState(t)), 140, 40)
+	m = downs(m, 7)
+	before := listedOrderOf(m)
+	if before[0] != "project-11" || before[7] != "project-10" || len(before) != 12 {
+		t.Fatalf("order = %q, want the agent that waits first and the editor's project last of the open ones", before)
+	}
+	for _, tc := range []struct {
+		name   string
+		silent []*hosttest.Fake
+	}{
+		{"the runtime", []*hosttest.Fake{rt.Fake}},
+		{"the window host", []*hosttest.Fake{wm}},
+		{"both", []*hosttest.Fake{rt.Fake, wm}},
+	} {
+		for _, h := range tc.silent {
+			h.SetInstancesErr(errors.New("timed out"))
+		}
+		for range 2 {
+			m = survey(m)
+			if got := listedOrderOf(m); !slices.Equal(got, before) {
+				t.Errorf("%s silent: order = %q, want %q", tc.name, got, before)
+			}
+			wantSelected(t, m, "project-10", tc.name+" did not answer")
+		}
+		for _, h := range tc.silent {
+			h.SetInstancesErr(nil)
+		}
+		m = survey(m)
+		if got := listedOrderOf(m); !slices.Equal(got, before) {
+			t.Errorf("%s answers again: order = %q, want %q", tc.name, got, before)
+		}
+	}
+
+	m, _ = press(m, "up") // project-09
+	rt.SetInstancesErr(errors.New("timed out"))
+	m = survey(m)
+	rt.Remove(homes[5])
+	rt.SetInstancesErr(nil)
+	m = survey(m)
+	if got := listedOrderOf(m); got[6] != "project-10" || got[11] != "project-09" {
+		t.Errorf("order = %q once project-09 closed, want it among the stopped ones", got)
+	}
+	wantSelected(t, m, "project-10", "the project that closed left its place to it")
+}
+
+// With the runtime answering, a window host that does not leaves a closed project
+// stopped, and its editor alone unknown. A project last seen open by its editor
+// is not known to be stopped.
+func TestASilentWindowHostLeavesAClosedProjectStopped(t *testing.T) {
+	_, wm, c, projects := world(t, 3)
+	checkedOut(t, projects)
+	wm.Add("Code", "code-project-01")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	wm.SetInstancesErr(errors.New("wctl: timed out"))
+	m = survey(m)
+	g := theme.Default().Glyphs
+	row := func(name string) string {
+		m, _ = press(m, "home")
+		for range projects {
+			if strings.Contains(selectedRow(t, m), name) {
+				break
+			}
+			m, _ = press(m, "down")
+		}
+		list, _, _ := strings.Cut(selectedRow(t, m), "│")
+		return list
+	}
+	if r := row("project-00"); !strings.Contains(r, g.Stopped) {
+		t.Errorf("row = %q, want the stopped mark", r)
+	}
+	if p := pane(m); !regexp.MustCompile(`Status +\S* ?stopped`).MatchString(p) || strings.Count(p, "unknown") != 1 {
+		t.Errorf("pane = %q, want the project stopped and its editor alone unknown", p)
+	}
+	if r := row("project-01"); strings.Contains(r, g.Stopped) || strings.Contains(r, g.Running) {
+		t.Errorf("row = %q, want no mark on the project its editor held open", r)
+	}
+	if p := pane(m); !regexp.MustCompile(`Status +unknown`).MatchString(p) {
+		t.Errorf("pane = %q, want the project unknown", p)
+	}
+}
+
+// A row the tag filter hides but for the agent that waits there stays while the
+// runtime does not answer, and the cursor on it.
+func TestAWaitingProjectOutsideTheFilterStaysInASilence(t *testing.T) {
+	rt, _, c, projects := world(t, 3)
+	for i := range projects[:2] {
+		projects[i].Tags = map[string]string{"type": "work"}
+	}
+	cfg, _, err := config.Load(configRoot(t, "[filter]\ndefault = \"type=work\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := clocked(tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), cfg, time.Second, theme.Default(), "").StaticCursors())
+	m = resize(survey(m), 140, 30)
+	before := listedOrderOf(m)
+	if len(before) != 3 {
+		t.Fatalf("order = %q, want the project outside the filter listed", before)
+	}
+	m = silence(m, rt)
+	if got := listedOrderOf(m); !slices.Equal(got, before) {
+		t.Errorf("order = %q, want %q", got, before)
 	}
 }

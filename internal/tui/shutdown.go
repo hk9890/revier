@@ -84,6 +84,7 @@ type shutdown struct {
 	projects []core.Project
 	plan     []core.CloseStep
 	plans    [][]core.CloseStep
+	silent   string // silentOver of the plan's survey: with it, no step is not nothing open
 	// pauses is what alt+p pauses when the plan ends an agent in a turn: the
 	// confirm's own scope, offered only while its pause asks an agent
 	// (offersPause). nil offers no pause: a target's close has no scope of
@@ -131,6 +132,7 @@ type plannedMsg struct {
 	whole   bool
 	project revier.ProjectName
 	plans   [][]core.CloseStep
+	silent  string // silentOver of the survey they come from
 }
 
 // shutdownMsg is a shutdown's answer. recheck is set instead when an agent
@@ -408,7 +410,8 @@ func (s *shutdown) survey(c *core.Core, projects []core.Project) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
 		defer cancel()
-		return plannedMsg{whole: of.whole, project: of.project, plans: of.plansOf(c, c.Survey(ctx, projects))}
+		r := c.Survey(ctx, projects)
+		return plannedMsg{whole: of.whole, project: of.project, plans: of.plansOf(c, r), silent: silentOver(c, r, of.project)}
 	}
 }
 
@@ -455,7 +458,7 @@ func (s *shutdown) refresh(c *core.Core, r core.Report, asked time.Time, project
 	if (s.pick == core.CloseRow{}) {
 		s.projects = projects
 	}
-	s.planAt, s.plans, s.plan = asked, plans, plans[0]
+	s.planAt, s.plans, s.plan, s.silent = asked, plans, plans[0], silentOver(c, r, s.project)
 	if i := slices.Index(projectParts, s.scope); s.parts() {
 		s.plan = plans[i]
 	}
@@ -482,6 +485,10 @@ func busyAgents(plan []core.CloseStep) map[stepKey]bool {
 	return busy
 }
 
+// openUnsaid is what an empty plan comes to where silent, a host that did not
+// answer, is why: what is open is unknown, and not nothing (decisions/0206).
+func openUnsaid(silent string) string { return silent + ", so what is open is unknown" }
+
 // planned takes the plan's survey. An answer for a confirm that has gone, or
 // for another shutdown than the one it shows, is dropped. A confirm under the
 // logs screen has not gone.
@@ -492,6 +499,7 @@ func (m Model) planned(msg plannedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	s.takePlans(msg.plans)
+	s.silent = msg.silent
 	return m, nil
 }
 
@@ -809,6 +817,8 @@ func (s *shutdown) text(sf surface) (string, int) {
 			return say(th.Meta, s.walk.now()), 0
 		case !s.planned:
 			return say(th.Meta, "surveying"), 0
+		case s.rows() == 0 && s.silent != "":
+			return say(th.NameDim, openUnsaid(s.silent)+"."), 0
 		case s.rows() == 0:
 			return say(th.NameDim, "Nothing to close."), 0
 		}
@@ -1021,7 +1031,11 @@ func (s *shutdown) detail(sf surface) string {
 		}
 		b.WriteString(paneHeading(th, header, w))
 		if len(s.plan) == 0 {
-			b.WriteString(hang("", "nothing to close", w, th.Meta) + "\n")
+			none := "nothing to close"
+			if s.silent != "" {
+				none = openUnsaid(s.silent)
+			}
+			b.WriteString(hang("", none, w, th.Meta) + "\n")
 		}
 		// A path goes on lines of its own, broken after its slashes: inside
 		// the sentence it broke at a hyphen in a directory's name.
@@ -1030,6 +1044,7 @@ func (s *shutdown) detail(sf surface) string {
 		}
 		tail := ""
 		switch {
+		case len(s.plan) == 0:
 		case s.saves():
 			tail = note("the session is saved first when it changed, in", config.ContractHome(session.Dir(sf.stateRoot)))
 		case s.drop:

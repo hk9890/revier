@@ -1,7 +1,5 @@
 package revier
 
-import "slices"
-
 // ProjectView is what the core produces and both renderers - the TUI and
 // --json - consume. It is the only type they share, so a field added here
 // serves both surfaces at once.
@@ -43,13 +41,6 @@ func (v ProjectView) Held() bool {
 		}
 	}
 	return false
-}
-
-// Unknown reports a project nothing is seen to hold, with a target whose host
-// did not answer: it can be open, so a surface draws it neither open nor
-// stopped (decisions/0206).
-func (v ProjectView) Unknown() bool {
-	return !v.Held() && slices.ContainsFunc(v.Targets, func(t TargetView) bool { return t.Unknown != "" })
 }
 
 // WaitsForYou reports whether any agent in the project waits for the human

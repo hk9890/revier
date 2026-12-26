@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -227,5 +228,20 @@ func TestSaveChangedFailsWhenTheStoreCannotBeRead(t *testing.T) {
 	_, saved, _, err := app.SaveChanged(context.Background(), c, root, report, session.ReasonShutdown, time.Now())
 	if err == nil || errors.Is(err, session.ErrNoSession) || saved {
 		t.Errorf("save = %v, %v; want the read error and nothing saved", saved, err)
+	}
+}
+
+// A runtime that did not answer has not said that nothing is open: the save
+// fails and names it, where nothing open is a normal outcome.
+func TestASaveFailsWhileTheRuntimeIsSilent(t *testing.T) {
+	c, rt, _, projects := desktop(t)
+	root := t.TempDir()
+	rt.SetInstancesErr(errors.New("timed out"))
+	_, _, _, err := app.SaveSession(t.Context(), c, root, surveyed(t, c, projects), "before", time.Now())
+	if err == nil || errors.Is(err, app.ErrNothingOpen) || !strings.Contains(err.Error(), rt.Name()+" does not answer") {
+		t.Errorf("save = %v, want that %s does not answer", err, rt.Name())
+	}
+	if all, _ := session.List(root); len(all) != 0 {
+		t.Errorf("sessions = %+v, want none written", all)
 	}
 }

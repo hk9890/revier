@@ -171,9 +171,11 @@ func (m Model) barTurned() bool {
 	return len(pages) > 1 && m.barTurn%len(pages) != 0
 }
 
-// turnBar is the burger: the bar shows its next page.
+// turnBar is the burger: the bar shows its next page, and a click as fast as a
+// double click's second turns the next (replaced).
 func (m Model) turnBar() (tea.Model, tea.Cmd) {
 	m.barTurn = (m.barTurn + 1) % len(m.barPages())
+	m.sclick.page = m.barTurn
 	return m, nil
 }
 

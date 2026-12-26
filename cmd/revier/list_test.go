@@ -222,3 +222,25 @@ func TestListNamedProjectsIsThoseAlone(t *testing.T) {
 		t.Errorf("views = %+v, want far alone", views)
 	}
 }
+
+// A project whose host did not answer can be open: its state is unknown, where
+// a closed project's is "-".
+func TestListSaysUnknownForAProjectWhoseHostDidNotAnswer(t *testing.T) {
+	a, rt := demoDesktop(t, &state.State{}, "home")
+	row := func() string {
+		return strings.Join(strings.Fields(strings.Split(output(t, a, func() error { return cmdList(t.Context(), a, nil) }), "\n")[1]), " ")
+	}
+	if got := row(); !strings.HasPrefix(got, "demo running ") {
+		t.Fatalf("row = %q, want demo running", got)
+	}
+	rt.SetInstancesErr(errors.New("socket timed out"))
+	if got := row(); !strings.HasPrefix(got, "demo unknown ") {
+		t.Errorf("row = %q, want demo unknown", got)
+	}
+	rt.SetInstancesErr(nil)
+	closed, _ := demoDesktop(t, &state.State{})
+	a = closed
+	if got := row(); !strings.HasPrefix(got, "demo - ") {
+		t.Errorf("row = %q, want a closed project's -", got)
+	}
+}

@@ -156,24 +156,30 @@ func (m *Model) again(index int, row any) bool {
 }
 
 // surfaceClick is the last click on a button or a pane target, and what the
-// surface showed as it landed: the screen, and which of the two lists.
+// surface showed as it landed: the screen, which of the two lists, and the page
+// of the bar.
 type surfaceClick struct {
 	screen screen
 	agents bool
+	page   int
 	at     time.Time
 }
 
 // replaced records a click on a button or a pane target, and reports whether
 // it is the second of a double click whose first put another screen or list
-// under the pointer. The hand meant the button that is gone.
+// under the pointer, or another page of the bar. The hand meant the button that
+// is gone. The burger is still there on the page it turned to (turnBar).
 func (m *Model) replaced() bool {
-	last, now := m.sclick, m.now()
-	m.sclick = surfaceClick{screen: m.screen, agents: m.agents.shown, at: now}
-	if now.Sub(last.at) >= doubleClick || last.screen == m.screen && last.agents == m.agents.shown {
+	last := m.sclick
+	m.sclick = surfaceClick{screen: m.screen, agents: m.agents.shown, page: m.barTurn, at: m.now()}
+	shows := m.sclick
+	shows.at = last.at
+	if m.sclick.at.Sub(last.at) >= doubleClick || shows == last {
 		return false
 	}
 	// A third click as fast is of the same movement.
-	m.sclick.screen, m.sclick.agents = last.screen, last.agents
+	last.at = m.sclick.at
+	m.sclick = last
 	return true
 }
 

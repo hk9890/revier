@@ -219,7 +219,7 @@ func workingDir() string {
 // where hc could not list: nothing listed is not nothing open (decisions/0206).
 func (a *app) surveyRuntime(ctx context.Context, projects []core.Project) (core.Report, error) {
 	report := a.core.Survey(ctx, projects)
-	return report, report.Failed[a.core.Runtime.Name()]
+	return report, a.core.RuntimeErr(report)
 }
 
 // goTarget is the whole press of one target, as core.ActivateWaiting walks

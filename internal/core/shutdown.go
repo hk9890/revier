@@ -423,13 +423,34 @@ func (c *Core) runsOnRuntime(host string) bool {
 }
 
 // RuntimeUnknown reports a project nothing is seen to hold, with a target of
-// the runtime, which did not answer: a save could record it and a restore could
-// find it open. A window host that did not answer leaves neither in doubt
-// (decisions/0214).
+// the runtime, which did not answer: it can be open, so a surface draws it
+// neither open nor stopped (decisions/0206), a save could record it, and a
+// restore could find it open. A window host that did not answer leaves a target
+// in doubt and not the project, whose workspace is the runtime's.
 func (c *Core) RuntimeUnknown(v revier.ProjectView) bool {
-	return !v.Held() && slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool {
+	return !v.Held() && c.RuntimeUnsaid(v)
+}
+
+// RuntimeUnsaid reports a project with a target of the runtime, which did not
+// answer, whatever else holds the project: what a close of it would close is
+// unknown. The runtime's silence says nothing of a project of windows alone.
+func (c *Core) RuntimeUnsaid(v revier.ProjectView) bool {
+	return slices.ContainsFunc(v.Targets, func(t revier.TargetView) bool {
 		return t.Unknown != "" && c.runsOnRuntime(t.Host)
 	})
+}
+
+// RuntimeErr is why the survey r says nothing of what the runtime runs, and nil
+// where the runtime answered it: nothing listed is then not nothing open
+// (decisions/0206).
+func (c *Core) RuntimeErr(r Report) error {
+	name := nameOf(c.Runtime)
+	switch err := r.Failed[name]; {
+	case err == nil, errors.Is(err, revier.ErrNoRuntime):
+		return err
+	default:
+		return fmt.Errorf("%s does not answer: %w", name, err)
+	}
 }
 
 // CloseLast moves the steps that would end the calling process to the end of

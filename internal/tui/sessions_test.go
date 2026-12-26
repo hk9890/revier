@@ -722,3 +722,21 @@ func TestThePageKeysMoveTheSessionsCursor(t *testing.T) {
 		}
 	}
 }
+
+// A save whose survey the runtime did not answer says so, and not that nothing
+// is open.
+func TestASaveWhileTheRuntimeIsSilentSaysSo(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	m := resize(refreshed(t, c, projects, root), 150, 30)
+	m, _ = press(m, "alt+s")
+	m, _ = press(m, "alt+s")
+	rt.SetInstancesErr(errors.New("socket timed out"))
+	m = run(press(m, "enter"))
+	if foot := footer(m); !strings.Contains(foot, "no session saved: rt does not answer (alt+l for details)") {
+		t.Errorf("footer = %q, want that rt does not answer", foot)
+	}
+	if all, _ := session.List(root); len(all) != 0 {
+		t.Errorf("sessions = %+v, want none written", all)
+	}
+}

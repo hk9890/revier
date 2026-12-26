@@ -25,6 +25,11 @@ import (
 type projectItem struct {
 	view       revier.ProjectView
 	unsurveyed bool
+	// open is a project that is open, or was at the last answer of a host that
+	// does not answer now (Model.recall).
+	open bool
+	// unknown is a project that can be open (Model.unknown).
+	unknown bool
 	// builtin is the project revier builds in, which no file declares.
 	builtin bool
 	// outside is a project the tag filter hides, listed because an agent
@@ -105,7 +110,7 @@ func (d projectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 	// agents are doing is the right-hand side's, as counts by state.
 	mark, markStyle, name := th.Glyphs.Stopped, th.Path, th.NameDim
 	switch {
-	case it.unsurveyed, v.Unknown():
+	case it.unsurveyed, it.unknown:
 		mark = strings.Repeat(" ", lipgloss.Width(mark))
 	case v.Held():
 		mark, markStyle, name = th.Glyphs.Running, th.Open, th.ProjectName
@@ -525,8 +530,12 @@ func (m *Model) reload() {
 		if !show {
 			continue
 		}
-		items = append(items, projectItem{view: v, unsurveyed: !m.surveyed, builtin: builtin && v.Project.Name == m.assistant.Name, outside: outside})
-		groups = append(groups, need(v))
+		recalled := m.recall(v)
+		items = append(items, projectItem{
+			view: v, unsurveyed: !m.surveyed, open: recalled.Held(), unknown: m.unknown(v),
+			builtin: builtin && v.Project.Name == m.assistant.Name, outside: outside,
+		})
+		groups = append(groups, need(recalled))
 	}
 	m.plist.Filter = ranked(func(i int) int { return groups[i] })
 	// The command SetItems returns re-runs the filter asynchronously. The
@@ -573,20 +582,52 @@ func (m *Model) reload() {
 	m.reloadAgents()
 }
 
-// closedSince reports a project its row drew as open that nothing on this
+// closedSince reports a project its row held open that nothing on this
 // machine holds now, or that left the list. A row no survey had answered for
-// drew nothing as open, and a host that could not list has not said its
-// targets closed.
+// held nothing open, and a host that could not list has not said its targets
+// closed (recall).
 func (m Model) closedSince(was projectItem) bool {
-	if !was.view.Held() {
+	if !was.open {
 		return false
 	}
 	for _, v := range m.views {
 		if v.Project.Name == was.view.Project.Name {
-			return !v.Unknown() && !v.Held()
+			return !m.recall(v).Held()
 		}
 	}
 	return true
+}
+
+// recall is v with what each host that does not answer now said at its last
+// answer: its targets as they were then, up with their agents or not. What such
+// a host holds is unknown, not closed (decisions/0206). So that no row moves for
+// it, the place of a row, the tag filter's exception and the cursor go by the
+// last answer. What is drawn of a project comes from v.
+func (m Model) recall(v revier.ProjectView) revier.ProjectView {
+	heard := m.heard[v.Project.Name]
+	v.Targets, v.Agents = slices.Clone(v.Targets), slices.Clone(v.Agents)
+	for i, t := range v.Targets {
+		if t.Unknown == "" {
+			continue
+		}
+		for _, was := range heard.Targets {
+			if was.Name == t.Name {
+				v.Targets[i].Ref = was.Ref
+			}
+		}
+		for _, a := range heard.Agents {
+			if a.Target == t.Name {
+				v.Agents = append(v.Agents, a)
+			}
+		}
+	}
+	return v
+}
+
+// unknown reports a project that nothing is seen to hold and that can be open:
+// the runtime does not answer, or the host that held it open does not.
+func (m Model) unknown(v revier.ProjectView) bool {
+	return m.core.RuntimeUnknown(v) || !v.Held() && m.recall(v).Held()
 }
 
 // selectedName is the highlighted project, for restoring it after a reload.
