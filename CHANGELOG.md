@@ -43,8 +43,9 @@ lead others in all your projects.
 - **`revier list --agents --json` gives the `message` of each agent**: its result,
   what it waits for, or the step it is on, in one line. It is empty when the
   agent sent none.
-- Two clones of one checkout no longer run at the same time. The second waits,
-  and nothing starts in a checkout while a clone still fills it.
+- Two clones of one checkout no longer run at the same time, and nothing starts
+  in a checkout while a clone still fills it. A second command waits for the
+  clone. Enter in the TUI fails meanwhile: press it again after the clone.
 
 **Shutdown, save and restore**
 
