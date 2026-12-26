@@ -177,7 +177,13 @@ func (c *connecting) watch(ended *os.File, leave func()) {
 		shown := c.surfaceShown()
 		if !shown && n > 0 && escAlone(b[:n]) && moreWithin(in, escWait) {
 			rest, _ := unix.Read(in, b[n:])
-			n += max(rest, 0)
+			if rest = max(rest, 0); c.surfaceShown() {
+				// The surface came up since: this is typed at it, or what it
+				// asked the terminal for.
+				_, _ = c.master.Write(b[n : n+rest])
+			} else {
+				n += rest
+			}
 		}
 		switch {
 		case errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN):
@@ -232,8 +238,8 @@ func leavesConnecting(keys []byte) bool {
 func escAlone(keys []byte) bool { return len(keys) > 0 && len(bytes.Trim(keys, "\x1b")) == 0 }
 
 // escWait is how long the rest of a key can take after its Esc byte, as over a
-// slow line.
-const escWait = 50 * time.Millisecond
+// slow line. A variable, so a test does not race with it.
+var escWait = 50 * time.Millisecond
 
 // Write is what ssh writes. The first of it after the greeting is the machine's
 // surface, which has the terminal from then on: what it asks the terminal for is

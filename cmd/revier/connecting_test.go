@@ -90,12 +90,15 @@ func TestTheKeysAreThePagesUntilTheMachinesSurfaceDraws(t *testing.T) {
 // A key that starts with the byte of Esc and arrives in two parts, as over a
 // slow line, does not leave.
 func TestAKeyInTwoPartsDoesNotLeaveTheConnectingPage(t *testing.T) {
+	real := escWait
+	escWait = time.Minute
+	t.Cleanup(func() { escWait = real })
 	page, master, left := onPage(t)
 	for _, part := range []string{"\x1b", "[A"} {
 		if _, err := master.WriteString(part); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(escWait / 3)
+		time.Sleep(50 * time.Millisecond)
 	}
 	select {
 	case <-left:
