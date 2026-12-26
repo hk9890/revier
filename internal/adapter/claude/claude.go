@@ -23,6 +23,11 @@
 // panel: Claude Code's own record, and no other program's, as terraform's in
 // the same shell tab (decisions/0228).
 //
+// The record's text is the agent's message, the line in which Claude Code says
+// what a turn came to. Each report replaces its record whole, so the text is of
+// the status beside it: a working record carries the step the agent is on, or
+// none.
+//
 // The pane title supplies the activity line only: the listing names a session
 // but carries no summary of the turn. The title is no state signal: it does
 // not always reach revier, and an agent at a permission prompt then shows idle.
@@ -46,6 +51,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hk9890/revier/internal/logging"
+	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/internal/procgroup"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -126,7 +132,9 @@ func (p *Probe) Match(panel revier.Panel) bool {
 
 // Inspect reports the status of the panel's leading record of Claude Code,
 // else the one the listing gives the panel's process. A panel with neither is
-// unknown: Claude is running there, but revier cannot see what it does.
+// unknown: Claude is running there, but revier cannot see what it does. The
+// message is that record's, and for a session listed as idle with none, that of
+// the result the person has seen.
 func (p *Probe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentState, error) {
 	listed, _, err := p.load(ctx)
 	if err != nil {
@@ -138,8 +146,13 @@ func (p *Probe) Inspect(ctx context.Context, panel revier.Panel) (revier.AgentSt
 		state.Mention = Mention(s.Name)
 		logStatus(panel, s, state.Status)
 	}
-	if r, ok := revier.Leading(panel.ProgramStatus, func(r revier.ProgramStatus) bool { return r.App == App }); ok {
+	own := func(r revier.ProgramStatus) bool { return r.App == App }
+	if r, ok := revier.Leading(panel.ProgramStatus, own); ok {
 		state.Status, _ = r.Status()
+		state.Message = plain.OneLine(r.Msg)
+	} else if state.Status == revier.StatusIdle {
+		seen, _ := revier.Leading(panel.Seen, own)
+		state.Message = plain.OneLine(seen.Msg)
 	}
 	return state, nil
 }

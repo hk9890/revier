@@ -23,11 +23,11 @@ func (c *Core) unseen(ctx context.Context, snap snapshot) snapshot {
 	return out
 }
 
-// withoutSeen is the runtime's instances without the records the person has
-// seen: a done or an error record that a window of the view shows the panel
-// of, and no longer keeps (revier.View.KeptRecords). A runtime that draws nothing,
-// as hc, keeps the record until the program sends the next one, so without
-// this an agent that finished would wait for the person after they looked at
+// withoutSeen is the runtime's instances with the records the person has seen
+// moved to Panel.Seen: a done or an error record that a window of the view
+// shows the panel of, and no longer keeps (revier.View.KeptRecords). A runtime
+// that draws nothing, as hc, keeps the record until the program sends the next
+// one, so without this an agent that finished would wait for the person after they looked at
 // it. Only a window that is open can say so: once it closes, the record of an
 // agent that was seen counts again, until the agent's next turn.
 //
@@ -35,7 +35,7 @@ func (c *Core) unseen(ctx context.Context, snap snapshot) snapshot {
 // runtime listed, so a record that arrives between the two is not read as
 // seen. A view that fails, or does not answer within keptWait, costs nothing
 // but this: the records stay as the runtime lists them. The instances are the
-// runtime's, so a panel that loses a record is a copy.
+// runtime's, so a panel whose record moves is a copy.
 func (c *Core) withoutSeen(ctx context.Context, instances []revier.Instance) []revier.Instance {
 	if c.View == nil || !slices.ContainsFunc(instances, func(in revier.Instance) bool {
 		return slices.ContainsFunc(in.Panels, func(p revier.Panel) bool { return slices.ContainsFunc(p.ProgramStatus, dropsOnceSeen) })
@@ -71,9 +71,15 @@ func (c *Core) withoutSeen(ctx context.Context, instances []revier.Instance) []r
 		out[i].Panels = slices.Clone(out[i].Panels)
 		for j := range out[i].Panels {
 			p := &out[i].Panels[j]
-			p.ProgramStatus = slices.DeleteFunc(slices.Clone(p.ProgramStatus), func(r revier.ProgramStatus) bool {
-				return dropsOnceSeen(r) && seen[panelKey(out[i].Ref, p.ID)+"\x00"+r.ID]
-			})
+			var unseen []revier.ProgramStatus
+			for _, r := range p.ProgramStatus {
+				if dropsOnceSeen(r) && seen[panelKey(out[i].Ref, p.ID)+"\x00"+r.ID] {
+					p.Seen = append(p.Seen, r)
+				} else {
+					unseen = append(unseen, r)
+				}
+			}
+			p.ProgramStatus = unseen
 		}
 	}
 	return out

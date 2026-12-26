@@ -75,6 +75,17 @@ To wait for the first of several agents, name them all:
 revier agent wait shop docs:home:11 --until stopped --timeout 600   # prints: docs:home:11 done
 ```
 
+To see which agents need you and what for, read the `message` of each:
+
+```bash
+revier list --agents --json | jq -r '.[] | [.address, .status, .message] | @tsv'
+```
+
+`message` is the one line the agent reported with its state: its result, what
+it waits for, or the step it is on. An `idle` agent keeps the line of a result
+you looked at, so a question in it can still be open. It is empty when the
+agent sent no line with its state.
+
 Each command takes the agent's address: `<project>:<target>:<panel>`,
 for example `shop:home:7`. The agent list shows it in the pane, `revier list
 --agents` prints it for each agent, and `agent new --no-focus` prints it. A

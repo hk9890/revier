@@ -22,7 +22,6 @@ package programstatus
 
 import (
 	"context"
-	"strings"
 
 	"github.com/hk9890/revier/internal/plain"
 	"github.com/hk9890/revier/pkg/revier"
@@ -63,12 +62,12 @@ func (p *Probe) Match(panel revier.Panel) bool {
 	return p.declared || ok
 }
 
-// Inspect reports the leading record: its word is the status, and its
-// message, else its title, on one line the activity. The harness is the
+// Inspect reports the leading record: its word is the status, its message on
+// one line the agent's, and that, else its title, the activity. The harness is the
 // program the panel runs, else the record's app, which is the program's own
 // text, as the message is, so it passes as text. A panel of the probe
-// Declared returns with no record is idle. The
-// directory is the panel's: the agent works where it runs.
+// Declared returns with no record is idle, with the message of the result the
+// person has seen. The directory is the panel's: the agent works where it runs.
 func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentState, error) {
 	r, ok := leading(panel)
 	switch {
@@ -81,11 +80,13 @@ func (p *Probe) Inspect(_ context.Context, panel revier.Panel) (revier.AgentStat
 		return revier.AgentState{
 			Harness:  harness(r.App, panel),
 			Status:   status,
-			Activity: strings.Join(strings.Fields(plain.Text(activity)), " "),
+			Activity: plain.OneLine(activity),
+			Message:  plain.OneLine(r.Msg),
 			Dir:      panel.Dir,
 		}, nil
 	case p.declared:
-		return revier.AgentState{Harness: harness("", panel), Status: revier.StatusIdle, Dir: panel.Dir}, nil
+		seen, _ := revier.Leading(panel.Seen, func(revier.ProgramStatus) bool { return true })
+		return revier.AgentState{Harness: harness("", panel), Status: revier.StatusIdle, Message: plain.OneLine(seen.Msg), Dir: panel.Dir}, nil
 	}
 	return revier.AgentState{Harness: Name, Status: revier.StatusUnknown}, nil
 }

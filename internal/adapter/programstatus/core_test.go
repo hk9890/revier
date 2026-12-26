@@ -81,12 +81,22 @@ func TestTheRecordsGiveTheStatus(t *testing.T) {
 		{
 			name:  "an agent panel's activity is the record's message on one line",
 			panel: agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "working", App: "codex", Msg: "running\ttests\n"})),
-			want:  revier.AgentState{Harness: "codex", Status: revier.StatusWorking, Activity: "running tests"},
+			want:  revier.AgentState{Harness: "codex", Status: revier.StatusWorking, Activity: "running tests", Message: "running tests"},
 		},
 		{
 			name:  "an agent panel's activity is the record's title with no message",
 			panel: agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "done", App: "codex", Title: "Codex"})),
 			want:  revier.AgentState{Harness: "codex", Status: revier.StatusDone, Activity: "Codex"},
+		},
+		{
+			name:  "an agent's message has no control character",
+			panel: agentPanel(panel(revier.PanelTool, "codex", revier.ProgramStatus{State: "done", App: "codex", Msg: "\x1b[31mtests\x1b[0m\npass\a"})),
+			want:  revier.AgentState{Harness: "codex", Status: revier.StatusDone, Activity: "tests pass", Message: "tests pass"},
+		},
+		{
+			name:  "Claude in an agent panel has the message of the record that gives its status",
+			panel: agentPanel(panel(revier.PanelTool, "claude", revier.ProgramStatus{State: "blocked", App: "claude-code", Msg: "Run make?"})),
+			want:  revier.AgentState{Harness: "claude", Status: revier.StatusBlocked, Session: "s1", Message: "Run make?"},
 		},
 		{
 			name:  "an agent panel that reports no command is named by the app, drawn as text",
@@ -302,6 +312,29 @@ func TestARecordTheWindowDroppedWasSeen(t *testing.T) {
 				t.Errorf("the runtime's records = %+v, want all of them", in[0].Panels[0].ProgramStatus)
 			}
 		})
+	}
+}
+
+// The line of a result stays true once the person looked at it. The line of an
+// earlier result says nothing of the turn that follows.
+func TestASeenResultKeepsItsMessageUntilTheNextTurn(t *testing.T) {
+	seen := revier.ProgramStatus{State: "done", App: "codex", Msg: "2 tests fail; fix or skip?"}
+	for name, tc := range map[string]struct {
+		records []revier.ProgramStatus
+		want    revier.AgentState
+	}{
+		"at rest": {[]revier.ProgramStatus{seen}, revier.AgentState{Harness: "codex", Status: revier.StatusIdle, Message: "2 tests fail; fix or skip?"}},
+		"a part works": {[]revier.ProgramStatus{seen, {ID: "task/1", State: "working", App: "codex"}},
+			revier.AgentState{Harness: "codex", Status: revier.StatusWorking}},
+		"the next turn": {[]revier.ProgramStatus{{State: "working", App: "codex"}}, revier.AgentState{Harness: "codex", Status: revier.StatusWorking}},
+	} {
+		rt, view := hosttest.NewRuntime("hc"), hosttest.NewView("kitty")
+		ref := rt.Add("session:demo", "", agentPanel(panel(revier.PanelTool, "codex", tc.records...)))
+		view.Kept = []revier.KeptRecords{{Ref: ref, Panel: "1"}}
+		agents := newCore(rt, view).Survey(t.Context(), []core.Project{demo()}).Views[0].Agents
+		if len(agents) != 1 || agents[0].State != tc.want {
+			t.Errorf("%s: agents = %+v, want one %+v", name, agents, tc.want)
+		}
 	}
 }
 
