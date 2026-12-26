@@ -215,8 +215,8 @@ lists shows the open key alone, with its place among the keys.
 
 A project with an agent that waits for you always shows, and so does that
 agent on the agent list, so that the filter never hides what needs you. Its
-name is in italics. A project that [`revier popup`](#the-popup) opens on
-shows too, until you change the filter; when a raise of the hidden popup
+name is in italics. A project that [`revier popup`](#the-popup) opens on, or
+that a restore ends on, shows too, until you change the filter; when a raise of the hidden popup
 opens on it, only until a raise opens on another project. So does an agent
 it opens on, until you close the agent list. The language
 is in [Filter expressions](configuration.md#filter-expressions).

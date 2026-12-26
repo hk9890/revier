@@ -42,8 +42,9 @@ import (
 // says, and so does that agent on the agent list: the filter sorts the work,
 // and an agent that asks for the user is never sorted out of sight. Its row
 // says it stands outside the filter. So does the row of a project the
-// surface just wrote, on the new-project or the project screen, and of the
-// one it starts on, until the filter changes: the cursor goes to that row.
+// surface just wrote, on the new-project or the project screen, of the one it
+// starts on, and of the one a restore ends on, until the filter changes: the
+// cursor goes to that row.
 
 // filterKey is the key that opens the filter screen, and closes it.
 const filterKey = "alt+f"
