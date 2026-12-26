@@ -704,7 +704,7 @@ func (c *Core) openPanels(ctx context.Context, w Workspace, t tabRuntime, tab re
 		}
 		return "", errors.Join(fmt.Errorf("%s: focus the %s: %w", host.Name(), what, err), c.endOpened(ctx, w.Ref, panel, tab))
 	}
-	c.update(func(st *state.State) { st.Current = w.Project.Name })
+	c.update(func(st *state.State) { st.Entered(w.Project.Name) })
 	return panel, c.raise(ctx, osw, w.Target)
 }
 

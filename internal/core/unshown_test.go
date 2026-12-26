@@ -65,21 +65,54 @@ func TestAnAgentWithNoFocusStartsAClosedProjectInNoWindow(t *testing.T) {
 	}
 }
 
-// The person's next press shows the workspace in one window over the running
-// terminals. It is an open, so it ends the shutdown on record.
-func TestThePressAfterAnUnshownStartShowsItAndEndsTheShutdown(t *testing.T) {
-	c, rt, view, projects := closedDemo(t)
-	placeTab(t, c, projects, unshown)
+// However the person first reaches the workspace, it shows in one window over
+// the running terminals. It is an open, so it ends the shutdown on record.
+func TestThePersonsFirstOpenAfterAnUnshownStartShowsItAndEndsTheShutdown(t *testing.T) {
+	for name, open := range map[string]func(*testing.T, *core.Core, *hosttest.FakeRuntime, []core.Project) error{
+		"a press": func(t *testing.T, c *core.Core, _ *hosttest.FakeRuntime, projects []core.Project) error {
+			_, err := press(t.Context(), c, projects[0], "home")
+			return err
+		},
+		"a focus of the agent": func(t *testing.T, c *core.Core, rt *hosttest.FakeRuntime, _ []core.Project) error {
+			return c.GoAgent(t.Context(), "demo", revier.AgentView{Ref: rt.Tabs[0].Ref, Panel: rt.Tabs[0].Panel})
+		},
+		"a new agent": func(t *testing.T, c *core.Core, _ *hosttest.FakeRuntime, projects []core.Project) error {
+			_, err := c.PlaceTab(t.Context(), projects, core.TabRequest{Kind: revier.PanelAgent, Project: "demo"})
+			return err
+		},
+		"a new shell": func(t *testing.T, c *core.Core, _ *hosttest.FakeRuntime, projects []core.Project) error {
+			_, err := c.PlaceTab(t.Context(), projects, core.TabRequest{Kind: revier.PanelShell, Project: "demo"})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, rt, view, projects := closedDemo(t)
+			placeTab(t, c, projects, unshown)
 
-	res, err := press(t.Context(), c, projects[0], "home")
-	if err != nil {
+			if err := open(t, c, rt, projects); err != nil {
+				t.Fatal(err)
+			}
+			if len(rt.Opened) != 1 || len(view.windows) != 1 {
+				t.Errorf("%d workspaces, %d windows; want the running one in one window", len(rt.Opened), len(view.windows))
+			}
+			if st := c.Ledger.State(); st.Current != "demo" || st.ShutDown != nil {
+				t.Errorf("current %q, shutdown %+v; want demo and none", st.Current, st.ShutDown)
+			}
+		})
+	}
+}
+
+// After an end with no shutdown some workspaces can still run. A press that
+// raises one opens nothing, so the end set aside is offered again.
+func TestARaiseOfARunningWorkspaceKeepsAnEndSetAside(t *testing.T) {
+	c, rt, p, _ := openWorkspace(t)
+	c.Ledger = &hosttest.FakeLedger{Stored: state.State{Unclean: &state.Unclean{At: time.Now(), Session: "s0"}}}
+
+	if _, err := press(t.Context(), c, p, "home"); err != nil {
 		t.Fatal(err)
 	}
-	if res.Launched || len(rt.Opened) != 1 || len(view.windows) != 1 {
-		t.Errorf("launched %v, %d workspaces, %d windows; want the running one in one window", res.Launched, len(rt.Opened), len(view.windows))
-	}
-	if st := c.Ledger.State(); st.Current != "demo" || st.ShutDown != nil {
-		t.Errorf("current %q, shutdown %+v; want demo and none", st.Current, st.ShutDown)
+	if st := c.Ledger.State(); st.Current != p.Name || st.Unclean == nil || len(rt.Opened) != 0 {
+		t.Errorf("current %q, end set aside %+v, opened %v; want %s, the end kept and none", st.Current, st.Unclean, rt.Opened, p.Name)
 	}
 }
 
@@ -221,19 +254,21 @@ func TestARestoreNamesTheConversationsOfARunningProjectItDidNotResume(t *testing
 }
 
 // A workspace something else started after the restore made its plan is raised
-// as it stands, and its conversations are named too.
+// as it stands, and its conversations are named too, but not one that an agent
+// started there holds.
 func TestARestoreNamesTheConversationsOfAProjectStartedMeanwhile(t *testing.T) {
 	rt := hosttest.NewRuntime("rt")
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{resumable()}}
 	projects := []core.Project{prepared(t, agentProject())}
 	report := survey(t, c, projects)
-	rt.Add("session:revier", "kitty")
+	rt.Add("session:revier", "kitty", agent("1", "runs", ""))
 
-	out, _ := c.Restore(t.Context(), savedAgents(session.Agent{Harness: "claude", Session: "lost"}), report, projects, core.RestoreOpts{})
+	saved := savedAgents(session.Agent{Harness: "claude", Session: "lost"}, session.Agent{Harness: "claude", Session: "runs"})
+	out, _ := c.Restore(t.Context(), saved, report, projects, core.RestoreOpts{})
 	if got, want := out[0].Note(), "running, 1 conversation not resumed: lost"; got != want {
 		t.Errorf("note = %q, want %q", got, want)
 	}
-	if opened, _, _ := out.Counts(); opened != 0 || !slices.Equal(out[0].Agents, []core.AgentOutcome{core.AgentNotResumed}) {
-		t.Errorf("opened %d, agents %v; want none opened and the agent not resumed", opened, out[0].Agents)
+	if opened, _, _ := out.Counts(); opened != 0 || !slices.Equal(out[0].Agents, []core.AgentOutcome{core.AgentNotResumed, 0}) {
+		t.Errorf("opened %d, agents %v; want none opened and only the lost one not resumed", opened, out[0].Agents)
 	}
 }

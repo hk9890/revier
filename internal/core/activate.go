@@ -73,17 +73,17 @@ func (c *Core) holdingPress(ctx context.Context, p Project, press func(st *state
 		c.update(func(st *state.State) { replaced = st.Launched(p.Name, res.Target, class, at) })
 		logReplacedLaunch(replaced, p.Name, res.Target, at)
 	}
-	// A full shutdown leaves only windows open (decisions/0214), so with one on
-	// record a workspace a press raises is one an agent started since
-	// (decisions/0234): this press is the person's first open of it.
 	switch {
-	case !res.Ref.IsZero() && (res.Launched || res.Opened || c.onRuntime(res.Ref)):
+	case !res.Ref.IsZero() && (res.Launched || res.Opened):
 		c.update(func(st *state.State) {
 			c.besideTheDesktop(st, p.Name, res, st.Landed)
 		})
 	case !res.Ref.IsZero():
 		c.update(func(st *state.State) {
 			c.besideTheDesktop(st, p.Name, res, st.Reached)
+			if c.onRuntime(res.Ref) {
+				st.Entered(p.Name)
+			}
 		})
 	}
 	return res, err

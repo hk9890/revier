@@ -59,7 +59,7 @@ type State struct {
 	// Unclean is an end with no shutdown that the start dialog offered and
 	// its Not now set aside, so that the next surface offers it again: the
 	// offer itself took what was last seen off the disk. What ends the
-	// shutdown on record ends it too.
+	// shutdown on record ends it too, except Entered.
 	Unclean *Unclean `json:"unclean,omitempty"`
 
 	// LastRun is the last run of a command target that moved focus: the
@@ -347,6 +347,17 @@ func (s *State) dropLate(p revier.ProjectName, t revier.TargetName) {
 func (s *State) Landed(p revier.ProjectName, t revier.TargetName, ref revier.TargetRef) {
 	s.ClearShutDown()
 	s.Reached(p, t, ref)
+}
+
+// Entered makes p the current project, for a person who reached a workspace of
+// it that runs. A full shutdown leaves only windows open (decisions/0214), so
+// with one on record that workspace is one an agent started since
+// (decisions/0234), and this is the person's open of it: it ends the shutdown.
+// After an end with no shutdown a workspace can still run, and reaching it
+// opens nothing, so an end set aside stays.
+func (s *State) Entered(p revier.ProjectName) {
+	s.Current = p
+	s.ShutDown = nil
 }
 
 // Reached records the instance a press raised, already open, and makes its

@@ -199,15 +199,21 @@ func (c *Core) Restore(ctx context.Context, s session.Session, r Report, project
 		// the last one the log names.
 		logStep(res.RestoreStep, false)
 		opts.report(Progress{Phase: PhaseLaunch, N: i + 1, Of: len(plan), Label: string(step.Target), Restored: res})
+		now := r
 		if res.Action == RestoreLaunch {
 			res = c.restoreLaunch(walking, p, step, false)
 			if res.Action == RestoreLaunch {
 				logAgents(res)
 				c.note(stepLine(res))
+			} else {
+				// r is older than this workspace, so it holds none of its agents.
+				surveying, stop := context.WithTimeout(walking, BindWait)
+				now = c.Survey(surveying, projects)
+				stop()
 			}
 		}
 		if res.Action == RestoreRunning {
-			res.Agents = notResumed(step, r)
+			res.Agents = notResumed(step, now)
 			logAgents(res)
 			c.showRunning(walking, p, step.Target)
 		}
