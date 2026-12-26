@@ -61,10 +61,12 @@ func curtainTheme() theme.Theme {
 // tells the curtains apart. It has no title bar, no kitty key, no control
 // socket and no remote control, whatever kitty.conf says: nothing in it opens
 // a window, nothing reaches it but its own socket, and no key of kitty's
-// reaches past the curtain. It closes with no question when its program ends.
+// reaches past the curtain. It tells its program the size of the monitor at once,
+// so the first frame is centred. It closes with no question when its program ends.
 func curtainArgv(self string, m revier.Monitor, socket string, isMain bool) []string {
 	argv := []string{"kitty", "--class", core.CurtainClass, "--title", core.CurtainTitle(m),
 		"-o", "remember_window_size=no",
+		"-o", "resize_debounce_time=0",
 		"-o", "hide_window_decorations=yes",
 		"-o", "confirm_os_window_close=0",
 		"-o", "clear_all_shortcuts=yes",
