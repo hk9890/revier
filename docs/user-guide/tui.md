@@ -154,7 +154,9 @@ and on a choice of a question or of the start dialog. One click runs a
 button; a double click on it runs nothing on the screen or the page of buttons it
 opened, and on `≡` it turns two pages. A click on the
 error in the footer opens the logs screen, as alt+l does. The wheel
-scrolls the pane or an agent's terminal. A drag copies the text of a box to the
+scrolls the pane, an agent's terminal, or the project or config screen; there
+the cursor stays on its row, and the next key brings that row back into view.
+A drag copies the text of a box to the
 clipboard (OSC 52, works over ssh), without the TUI's own rules and the empty
 lines at its top and bottom. An agent's terminal is copied as it shows,
 borders and rules included. Use shift+drag for the terminal's own

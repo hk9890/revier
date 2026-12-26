@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/config"
@@ -592,5 +593,62 @@ key = "ctrl-shift-left"
 			}
 			fits(t, m, width)
 		}
+	}
+}
+
+// The project screen scrolls as the config screen does: the wheel scrolls the
+// body past the cursor, and the next key brings the cursor's row back.
+func TestTheWheelScrollsTheProjectScreen(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	for _, width := range []int{60, 80} {
+		m = resize(m, width, 14)
+		m, _ = press(m, "alt+e")
+		before := screen(m)
+		m = wheel(m, 5, tea.MouseWheelDown)
+		if screen(m) == before {
+			t.Errorf("at %dx14 the wheel changes nothing:\n%s", width, before)
+		}
+		for range 20 {
+			m = wheel(m, 5, tea.MouseWheelDown)
+		}
+		if s := screen(m); !strings.Contains(s, "add a tag") || cursorOn(m) != "" {
+			t.Errorf("at %dx14 the wheel does not reach the last row, past the cursor:\n%s", width, s)
+		}
+		if line := cursorOn(downs(m, 1)); !strings.Contains(line, "Path") {
+			t.Errorf("at %dx14 the next key shows the cursor on %q, want the row after the first", width, line)
+		}
+		m, _ = press(m, "esc")
+	}
+}
+
+// Back on the first row of a section, its heading is in view again.
+func TestTheProjectScreensFirstRowKeepsItsHeading(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 80, 14), "alt+e")
+	m = downs(m, 20)
+	if strings.Contains(screen(m), "Project ─") {
+		t.Fatalf("the screen does not scroll at this size:\n%s", screen(m))
+	}
+	for range 20 {
+		m, _ = press(m, "up")
+	}
+	if s := screen(m); !strings.Contains(s, "Project ─") || !strings.Contains(cursorOn(m), "Name") {
+		t.Errorf("up to the first row does not show its heading again:\n%s", s)
+	}
+}
+
+// A form just opened stands at the top of the body where the body is too
+// short for all of it, and shows as much of itself as there is room for.
+func TestAFormOnTheProjectScreenOpensAtTheTop(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 80, 24), "alt+e")
+	m = configOn(t, m, "add a target")
+	m, _ = press(m, "enter")
+	if s := screen(m); !strings.Contains(s, "add a panel") || !strings.Contains(cursorOn(m), "name") {
+		t.Errorf("the opened form does not start at the top of the body:\n%s", s)
+	}
+	m = downs(m, 30)
+	if line := cursorOn(m); !strings.Contains(line, "timeout") {
+		t.Errorf("the cursor's line is %q at the end of the form, want timeout in view:\n%s", line, screen(m))
 	}
 }

@@ -48,10 +48,7 @@ type configScreen struct {
 	text      textinput.Model // the default filter or a tag's description, while it is typed
 	opened    string          // what text held as it opened, which Enter does not write: the file can hold another value by then
 	described *catalogRow     // the tag whose description text holds; nil for the default filter
-	lines     map[int]int     // the row drawn on each body line, for a click and a page key
-	headings  map[int]bool    // the body lines a section's heading is drawn on
-	placeForm bool            // a form was opened, and has not been drawn since
-	reading   bool            // the wheel, or Up on the first row, scrolled the body: it stays where the user put it until the cursor moves
+	settingsScroll
 }
 
 func newConfigScreen(th theme.Theme, cfg *config.Config, root string) configScreen {
@@ -512,35 +509,6 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 	}
 	cs.tagsScreen(sf, &b, heading, under, row, hover)
 	return b.String(), top, at
-}
-
-// offset is the first line in view of text, the screen as drawn, that keeps
-// the lines top to at in view, at the least scroll that does it. Lines more
-// than the body holds show from top. A heading left alone on the last line,
-// its rows under the screen, reads as an empty section, so the body scrolls on
-// a line to show its first row when that keeps top in view.
-func (cs *configScreen) offset(sf surface, text string, top, at int) int {
-	if cs.reading {
-		return sf.offset
-	}
-	h, last := sf.room, lastOffset(text, sf.room)
-	offset := min(sf.offset, last)
-	switch {
-	case at-top+1 > h, top < offset:
-		offset = top
-	case at >= offset+h:
-		offset = at + 1 - h
-	}
-	if cs.headings[offset+h-1] && top > offset {
-		offset++
-	}
-	// A heading's blank line on the first line stands under the subtitle's
-	// own: two empty lines of a short body. The heading takes its place when
-	// that keeps top in view.
-	if cs.headings[offset+1] && top > offset && offset < last {
-		offset++
-	}
-	return offset
 }
 
 // rowAt is the row drawn on a body line. A form, a value being typed and a
