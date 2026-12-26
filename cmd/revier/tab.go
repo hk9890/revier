@@ -78,8 +78,8 @@ func cmdTabClose(out io.Writer, args []string) error {
 	// the tab or run their close. A window of its own that kitty asks about
 	// can stay open with no err. A panel a workspace holds first writes
 	// "tab hide" when the view could not close the tab's windows, then
-	// "shutdown recheck", "shutdown step" and "shutdown". It writes no
-	// "shutdown save" or "session saved".
+	// "shutdown recheck", "shutdown step", "shutdown: step did not close" when the
+	// step failed, and "shutdown". It writes no "shutdown save" or "session saved".
 	logging.Op("tab close", start, err, "panel", *panel, "project", project)
 	return err
 }

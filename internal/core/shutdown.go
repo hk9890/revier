@@ -471,7 +471,7 @@ func (c *Core) RuntimeHolds(v revier.ProjectView) bool {
 func (c *Core) RuntimeErr(r Report) error {
 	name := nameOf(c.Runtime)
 	switch err := r.Failed[name]; {
-	case err == nil, errors.Is(err, revier.ErrNoRuntime):
+	case err == nil, errors.Is(err, revier.ErrNoRuntime), errors.Is(err, revier.ErrRuntimeAway):
 		return err
 	default:
 		return fmt.Errorf("%s does not answer: %w", name, err)

@@ -77,6 +77,16 @@ func (u *unwritten) reason() string {
 // notWritten is why a write to files the screen names was refused.
 func notWritten(err error, files ...string) error { return &unwritten{err: err, files: files} }
 
+// unheard is a refused close or delete of what a host that did not answer may
+// hold: the footer says said, and Error adds the host's own error, for the logs.
+type unheard struct {
+	said string
+	err  error
+}
+
+func (u *unheard) Error() string { return fmt.Sprintf("%s: %v", u.said, u.err) }
+func (u *unheard) Unwrap() error { return u.err }
+
 // refused reports an error that is a refusal and not a failure: a target with
 // no host here or no such target, a project with no home, a tab no runtime
 // opens, an agent that is gone, and a target its file refused. Its own text
@@ -119,8 +129,7 @@ func failureKind(err error) string {
 // surveyFailure is what the footer says of the hosts the survey could not
 // list: which, and what is not known without them. A runtime that says itself what
 // is wrong (saysItself) does so before any host that is silent: what to do about it
-// is not to be cut from the line.
-// It is nil where every host answered.
+// is not to be cut from the line. It is nil where every host answered.
 func surveyFailure(c *core.Core, failed map[string]error) error {
 	var silent []string
 	var own error
@@ -138,15 +147,14 @@ func surveyFailure(c *core.Core, failed map[string]error) error {
 	if len(silent) == 0 {
 		return own
 	}
+	if own != nil {
+		return failSaid(fmt.Errorf("%w; %s", own, core.HostSilent(silent[0], failed[silent[0]])))
+	}
 	verb := "does"
 	if len(silent) > 1 {
 		verb = "do"
 	}
-	said := fmt.Sprintf("%s %s not answer; %s is not known", strings.Join(silent, " and "), verb, unknown)
-	if own != nil {
-		said = own.Error() + "; " + said
-	}
-	return failSaid(errors.New(said))
+	return failSaid(fmt.Errorf("%s %s not answer; %s is not known", strings.Join(silent, " and "), verb, unknown))
 }
 
 // short is the footer's text for an error. An operation's names what failed
@@ -169,8 +177,11 @@ func short(err error, withKey bool) (text, key string) {
 			key = logsKey
 		}
 	}
-	if u, ok := err.(*unwritten); ok {
+	switch u := err.(type) {
+	case *unwritten:
 		text = u.reason()
+	case *unheard:
+		text = u.said
 	}
 	return strings.ReplaceAll(text, "\n", "; "), key
 }

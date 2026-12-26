@@ -42,6 +42,7 @@ type closePlannedMsg struct {
 	hosts    string               // the hosts its survey waits for, as the footer names them
 	agent    bool                 // alt+q on an agent row: always asks
 	silent   string               // why the host of what was to close did not answer the survey, so an empty plan is not nothing open
+	why      error                // that host's own error, for the logs
 	pauses   *core.PauseScope     // what alt+p on the confirm pauses, nil for none
 }
 
@@ -140,7 +141,9 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
 		r := c.Survey(ctx, projects)
-		asked.silent = closeSilent(c, r, asked)
+		if host := closeSilent(c, r, asked); host != "" {
+			asked.silent, asked.why = core.HostSilent(host, r.Failed[host]), r.Failed[host]
+		}
 		if whole {
 			asked.windows = c.WindowsLeft(r, project)
 			asked.shared = c.SharedWith(r, project)
@@ -202,17 +205,20 @@ func (m Model) nameBeside(name, rest string) string {
 	return elide(name, max(m.help.Width()-1-lipgloss.Width(rest), minTitleName))
 }
 
-// closeSilent is why the survey r cannot say whether what a close asked for is
-// open: the host of the target did not answer it, or, for a project and for an
+// closeSilent is the host that leaves unknown in the survey r whether what a close
+// asked for is open: the host of the target did not answer it, or, for a project and for an
 // agent, the runtime did not (silentOver). It is empty where the host answered.
 func closeSilent(c *core.Core, r core.Report, asked closePlannedMsg) string {
 	if asked.row.Target != "" {
 		if tv, _ := targetView(r.Views, asked.project, asked.row.Target); tv.Unknown != "" {
-			return core.HostSilent(tv.Host, r.Failed[tv.Host])
+			return tv.Host
 		}
 		return ""
 	}
-	return silentOver(c, r, asked.project)
+	if silentOver(c, r, asked.project) == "" {
+		return ""
+	}
+	return c.Runtime.Name()
 }
 
 // silentOver is runtimeSilent for a close of the project, or of every project
@@ -294,7 +300,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 		// (decisions/0206): nothing closes and nothing is deleted. Logs
 		// "close: host did not answer" at Warn with project, target, empty for
 		// a project and for an agent, and err.
-		slog.Warn("close: host did not answer", "project", msg.project, "target", msg.row.Target, "err", msg.silent)
+		slog.Warn("close: host did not answer", "project", msg.project, "target", msg.row.Target, "err", msg.why)
 		m.err = m.nothingDone(msg)
 		return m, nil
 	}
@@ -359,7 +365,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 
 // nothingDone refuses a close, or the delete after it, whose host did not answer.
 func (m Model) nothingDone(msg closePlannedMsg) error {
-	return errors.New(m.nameBeside(msg.label, msg.silence()) + msg.silence())
+	return &unheard{said: m.nameBeside(msg.label, msg.silence()) + msg.silence(), err: msg.why}
 }
 
 // unanswered is nothingDone where the host of one of the targets did not answer
@@ -367,7 +373,8 @@ func (m Model) nothingDone(msg closePlannedMsg) error {
 func (m Model) unanswered(label string, drop bool, targets ...revier.TargetView) error {
 	for _, t := range targets {
 		if t.Unknown != "" {
-			return m.nothingDone(closePlannedMsg{label: label, drop: drop, silent: core.HostSilent(t.Host, m.report.Failed[t.Host])})
+			why := m.report.Failed[t.Host]
+			return m.nothingDone(closePlannedMsg{label: label, drop: drop, silent: core.HostSilent(t.Host, why), why: why})
 		}
 	}
 	return nil

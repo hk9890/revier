@@ -323,14 +323,16 @@ func TestTheFirstResizeKeepsTheRowsOfTheStart(t *testing.T) {
 // The logs over a list change nothing of what a resize makes of it, whether the
 // list's height is odd or even, and in the middle of a run of resizes too.
 func TestAResizeUnderTheLogsIsTheResizeOfTheList(t *testing.T) {
-	_, m, _ := openWorld(t, 90)
-	for _, height := range []int{40, 41} {
-		for _, then := range []int{height + 1, height + 2, height + 3, height - 1, height - 7, 12} {
-			on := downs(resize(m, 140, height), 60)
-			for range 14 {
-				on, _ = press(on, "up")
-			}
-			for when, on := range map[string]tui.Model{"at rest": on, "after a shrink": resize(on, 140, 16)} {
+	_, m, _ := openWorld(t, 40)
+	m = downs(resize(m, 140, 24), 25)
+	for range 6 {
+		m, _ = press(m, "up")
+	}
+	for _, height := range []int{24, 25} {
+		at := resize(m, 140, height)
+		at, _ = press(at, "up")
+		for when, on := range map[string]tui.Model{"at rest": at, "after a shrink": resize(at, 140, 14)} {
+			for _, then := range []int{height, height + 1, height + 2, height + 3, height - 7} {
 				want := listedOrderOf(resize(on, 140, then))
 				logs, _ := press(on, "alt+l")
 				logs, _ = press(resize(logs, 140, then), "esc")

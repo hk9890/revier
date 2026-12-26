@@ -549,8 +549,8 @@ func TestACoreThatIsAwayNamesTheCommandThatStartsIt(t *testing.T) {
 	if got := footer(resize(m, 80, 30)); !strings.Contains(got, fix) {
 		t.Errorf("footer = %q with both hosts silent at 80 columns, want the command", got)
 	}
-	m = resize(m, 160, 30)
-	if got := footer(m); !strings.Contains(got, fix+"; wm does not answer; which windows are open is not known") {
+	m = resize(m, 120, 30)
+	if got := footer(m); !strings.Contains(got, fix+"; wm does not answer (alt+l for details)") {
 		t.Errorf("footer = %q, want both hosts said", got)
 	}
 	m, cmd := press(m, "delete")
