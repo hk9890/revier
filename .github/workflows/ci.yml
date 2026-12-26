@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
     branches: ["**"]
 
@@ -39,10 +39,6 @@ jobs:
           key: go-${{ runner.os }}-${{ hashFiles('go.sum', '.mise.toml') }}
           restore-keys: go-${{ runner.os }}-
 
-      # The one gate, as defined in .mise.toml. No check is spelled again here.
-      - name: quality
-        run: mise run quality
-
       # hc (herdr-core) is pinned: it is pre-1.0, and a new release
       # is taken on purpose, with new fixtures. The URL and digest are the
       # linux-x86_64 entry of the release's manifest.json on releases.herdr.dev.
@@ -56,16 +52,15 @@ jobs:
           echo "$HC_SHA256  $RUNNER_TEMP/hc.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/hc.tar.gz" -C "$RUNNER_TEMP/hc" herdr-core
           ln -s herdr-core "$RUNNER_TEMP/hc/hc"
+          "$RUNNER_TEMP/hc/hc" --version
           echo "$RUNNER_TEMP/hc" >> "$GITHUB_PATH"
 
-      # ubuntu-latest ships sh; hc comes from the step above. Every hc test
-      # starts a private core on its own socket and stops it in cleanup.
-      - name: L4 live
-        run: |
-          hc --version
-          mise run test:live
+      # The one gate, as defined in .mise.toml. No check is spelled again here.
+      # Its live tests need hc, from the step above: a test skips without it.
+      - name: quality
+        run: mise run quality:full
 
-      # quality runs `goreleaser check`, which runs no hook and matches no
+      # The gate runs `goreleaser check`, which runs no hook and matches no
       # file. The snapshot does both, so a hook that fails or a LICENSE that
       # moved fails here too. GoReleaser only warns when the third-party
       # pattern matches nothing: the step after this one fails then. The
