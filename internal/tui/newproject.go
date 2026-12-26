@@ -53,6 +53,7 @@ type createScreen struct {
 	rows []string        // what the screen lists under the field
 	row  int             // the chosen one of rows, -1 for none
 	dir  string          // the folder the screen asks to create
+	list choiceList      // where the rows are drawn, for a click
 }
 
 func newCreateScreen(th theme.Theme) createScreen {
@@ -132,7 +133,8 @@ func (s *createScreen) open() tea.Cmd {
 
 // key is every press on the screen: it closes, or writes a project. A step
 // with no row to choose is text, which ↑ and ↓ scroll: on a short terminal
-// it runs past the body. Each step is read from its top.
+// it runs past the body. Each step is read from its top, and so is the text
+// over the rows of what is typed.
 func (s *createScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	if !s.choosing() {
 		switch {
@@ -142,9 +144,9 @@ func (s *createScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 			return outcome{scroll: 1}, nil
 		}
 	}
-	step := s.step
+	step, typed := s.step, s.path.Value()
 	res, cmd := s.stepKey(sf, msg)
-	if s.step != step {
+	if s.step != step || s.path.Value() != typed {
 		res.scroll = -allRows
 	}
 	return res, cmd
@@ -174,13 +176,9 @@ func (s *createScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		s.completePath()
 		return res, nil
 	case key.Matches(msg, sf.keys.Down):
-		s.row = min(s.row+1, len(s.rows)-1)
-		return res, nil
+		return s.choose(+1), nil
 	case key.Matches(msg, sf.keys.Up):
-		if s.row > 0 {
-			s.row--
-		}
-		return res, nil
+		return s.choose(-1), nil
 	}
 	if altRune(msg) {
 		return res, nil
@@ -202,11 +200,23 @@ func (s *createScreen) rootKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Enter):
 		return s.addOrMake(sf, s.rootTarget(s.row)), nil
 	case key.Matches(msg, sf.keys.Down):
-		s.row = min(s.row+1, len(s.rows)-1)
+		return s.choose(+1), nil
 	case key.Matches(msg, sf.keys.Up):
-		s.row = max(s.row-1, 0)
+		return s.choose(-1), nil
 	}
 	return res, nil
+}
+
+// choose moves the choice a row, where there is one. The first row is read
+// with the text over it.
+func (s *createScreen) choose(step int) outcome {
+	if row := s.row + step; row >= 0 && row < len(s.rows) {
+		s.row = row
+	}
+	if s.row > 0 {
+		return outcome{}
+	}
+	return outcome{scroll: -allRows}
 }
 
 // addOrMake adds dir when it is a folder, and clones into it or creates it
@@ -656,7 +666,7 @@ func (s *createScreen) pathFault(projects []core.Project) error {
 
 // shape is text over the whole width: a new project's pane had nothing to
 // show, and the split cut the screen's sentences.
-func (s *createScreen) shape() shape { return shape{} }
+func (s *createScreen) shape() shape { return shape{at: s.list.at} }
 
 func (s *createScreen) header(sf surface) header {
 	title := "Add a project"
@@ -667,23 +677,36 @@ func (s *createScreen) header(sf surface) header {
 	return header{title: title, subtitle: " " + inputView(s.path)}
 }
 
-// body keeps the chosen row in view, from the top of the step. With no row
-// chosen the offset is the reader's.
+// body keeps the chosen row in view, at the least scroll that does it, so a row
+// clicked stays under the pointer. With no row chosen the offset is the
+// reader's.
 func (s *createScreen) body(sf surface) bodyText {
 	text, at := s.screen(sf)
 	if at < 0 {
 		return bodyText{text: text, offset: sf.offset}
 	}
-	return bodyText{text: text, offset: followed(text, 0, at, sf.room)}
+	return bodyText{text: text, offset: followed(text, sf.offset, at, sf.room)}
 }
 
-// mouse is the wheel on a step with no row to choose, which scrolls it.
+// mouse is the wheel and a click on a row. The wheel moves the choice, and
+// scrolls a step with no row to choose. A click chooses its row, and a second
+// one runs it as Enter does.
 func (s *createScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	res := outcome{err: sf.err}
-	if !s.choosing() {
+	switch {
+	case p.wheel != 0 && s.choosing():
+		res.scroll = s.choose(p.wheel).scroll
+		return res, nil
+	case p.over.kind != hoverChoice:
 		res.scroll = p.wheel
+		return res, nil
 	}
-	return res, nil
+	s.row = p.over.index
+	if !p.twice {
+		return outcome{}, nil
+	}
+	sf.err = nil
+	return s.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
 }
 
 // screen is what stands in the list's place while the screen is up: what the
@@ -733,8 +756,22 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			say(th.Meta, "A full path that is not there is created after asking."),
 		}
 	case isFullPath(typed):
-		name := config.NameFor(s.fieldDir())
-		lines = unless(say(th.NameDim, "Enter writes"), file(name), say(th.Meta, newTargets(sf, name)))
+		writes := func(name revier.ProjectName) []string {
+			return []string{say(th.NameDim, "Enter writes"), file(name), say(th.Meta, newTargets(sf, name))}
+		}
+		lines = unless(writes(config.NameFor(s.fieldDir()))...)
+		if len(s.rows) > 0 {
+			// The rows stand still while the choice moves, so the second click
+			// of a double click lands on the row of the first: the text over
+			// them takes the lines the longest name needs.
+			longest := slices.MaxFunc(append(slices.Clone(s.rows), typed), func(a, b string) int {
+				return cmp.Compare(lipgloss.Width(filepath.Base(a)), lipgloss.Width(filepath.Base(b)))
+			})
+			lines = strings.Split(strings.Join(lines, "\n"), "\n")
+			for need := lineCount(strings.Join(writes(config.NameFor(longest)), "\n")) + 1; len(lines) < need; {
+				lines = append(lines, "")
+			}
+		}
 		// A row is a path: the end tells two of them apart.
 		rows = make([]string, len(s.rows))
 		for i, r := range s.rows {
@@ -749,12 +786,11 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 		lines = unless(say(th.NameDim, verb), file(name), say(th.Meta, newTargets(sf, name)))
 	}
 	// A line said wraps, so the chosen row is found by the lines drawn.
-	head := strings.Join(append(lines, ""), "\n")
-	text = head + "\n" + choiceRows(th, rows, s.row, w)
+	text = s.list.draw(sf, strings.Join(lines, "\n")+"\n\n", rows, s.row, -1)
 	if s.row < 0 || s.row >= len(rows) {
 		return text, -1
 	}
-	return text, strings.Count(head, "\n") + 1 + s.row
+	return text, s.list.first + s.row
 }
 
 // newTargets says what the written project will run. With shared targets in
@@ -776,19 +812,13 @@ func newTargets(sf surface, name revier.ProjectName) string {
 }
 
 // choiceRows draws rows to choose from, with the chosen one marked as the
-// list marks its selection. A row too wide ends in an ellipsis; a caller
-// whose rows are paths elides them first, since a path's end is what tells
-// two apart. The band of the chosen row runs to the pane's border, as the
-// list's does, and its text stops a cell short of it, so a cut row does not
-// run into the border.
-func choiceRows(th theme.Theme, rows []string, chosen, w int) string {
-	return litChoiceRows(th, rows, chosen, -1, -1, w)
-}
-
-// litChoiceRows is choiceRows with the row off drawn dim, as a choice that
-// does nothing, and the row over lit, as the one under the pointer; -1 is
-// none.
-func litChoiceRows(th theme.Theme, rows []string, chosen, off, over, w int) string {
+// list marks its selection, the row off drawn dim, as a choice that does
+// nothing, and the row over lit, as the one under the pointer; -1 is none. A
+// row too wide ends in an ellipsis; a caller whose rows are paths elides them
+// first, since a path's end is what tells two apart. The band of the chosen
+// row runs to the pane's border, as the list's does, and its text stops a cell
+// short of it, so a cut row does not run into the border.
+func choiceRows(th theme.Theme, rows []string, chosen, off, over, w int) string {
 	var b strings.Builder
 	for i, r := range rows {
 		style := rowStyle(th, i == chosen, i == over)
@@ -809,7 +839,7 @@ type choiceList struct{ first, count, width, off int }
 // draw draws the choices under head, the lines of the body over them.
 func (c *choiceList) draw(sf surface, head string, rows []string, chosen, off int) string {
 	*c = choiceList{first: lineCount(head), count: len(rows), width: sf.list, off: off}
-	return head + litChoiceRows(sf.theme, rows, chosen, off, sf.over.at(hoverChoice), sf.list)
+	return head + choiceRows(sf.theme, rows, chosen, off, sf.over.at(hoverChoice), sf.list)
 }
 
 // at is the choice under the pointer.

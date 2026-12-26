@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
@@ -152,5 +155,94 @@ func TestTheFolderRowsShowWhereEachGoes(t *testing.T) {
 	got = folderRows(folderStep(t, name, 120, 40, "/srv/work/dev", "/srv/work/other"))
 	if len(got) != 3 || got[0] != "/srv/work/dev/"+name || got[1] != "/srv/work/other/"+name || got[2] != "~/"+name {
 		t.Errorf("rows = %q, want each path whole where it fits", got)
+	}
+}
+
+// The rows of the folder step take the pointer as the rows of every screen do:
+// a click puts the cursor on one, a double click runs Enter on it, and the
+// wheel moves the choice.
+func TestTheFolderStepTakesThePointer(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	m, hand := clocked(folderStep(t, "fresh", 140, 30, first, second))
+	x, y := cellOf(t, m, second+"/fresh")
+	m = clickAt(m, x, y)
+	if line := cursorOn(m); !strings.Contains(line, second+"/fresh") {
+		t.Fatalf("cursor on %q after a click on the second folder", line)
+	}
+	m = wheel(m, 5, tea.MouseWheelUp)
+	if line := cursorOn(m); !strings.Contains(line, first+"/fresh") {
+		t.Errorf("cursor on %q after a turn of the wheel up, want the first folder", line)
+	}
+	m = wheel(m, 5, tea.MouseWheelDown)
+	if line := cursorOn(m); !strings.Contains(line, second+"/fresh") {
+		t.Errorf("cursor on %q after a turn of the wheel down, want the second folder", line)
+	}
+	*hand = hand.Add(time.Second)
+	m = clickAt(clickAt(m, x, y), x, y)
+	if info, err := os.Stat(filepath.Join(second, "fresh")); err != nil || !info.IsDir() {
+		t.Errorf("a double click does not make the project in its folder: %v\n%s", err, screen(m))
+	}
+}
+
+// A folder listed under a full path takes the pointer too, and the text over
+// the rows follows it. The rows stand still under the second click, also when
+// the first one changes how long that text is, and in a list the wheel
+// scrolled.
+func TestAListedFolderTakesThePointer(t *testing.T) {
+	base := t.TempDir()
+	for i := range 30 {
+		if err := os.Mkdir(filepath.Join(base, fmt.Sprintf("folder-%02d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	added := func(m tui.Model, name string) bool {
+		return !strings.Contains(barLine(m), "Add a project") && strings.Contains(selectedRow(t, m), name)
+	}
+	// The folder typed is a project already, which is refused in fewer lines
+	// than a file is promised in.
+	m := newScreenAt(t, base+"/", 100, 20, base)
+	x, y := cellOf(t, m, "folder-03")
+	m = clickAt(m, x, y)
+	if s := screen(m); !strings.Contains(cursorOn(m), "folder-03") || !strings.Contains(s, "folder-03.toml") {
+		t.Fatalf("a click does not choose the folder under it:\n%s", s)
+	}
+	if m = clickAt(m, x, y); !added(m, "folder-03") {
+		t.Errorf("a double click does not add the folder under it:\n%s", screen(m))
+	}
+
+	m = newScreenAt(t, base+"/", 100, 20, "/p/other")
+	for range 40 {
+		m = wheel(m, 5, tea.MouseWheelDown)
+	}
+	if !strings.Contains(cursorOn(m), "folder-29") {
+		t.Fatalf("the wheel does not reach the last folder:\n%s", screen(m))
+	}
+	x, y = cellOf(t, m, "folder-24")
+	if m = clickAt(clickAt(m, x, y), x, y); !added(m, "folder-24") {
+		t.Errorf("a double click in a scrolled list does not add the folder under it:\n%s", screen(m))
+	}
+}
+
+// The text over the rows, which says what Enter writes, comes back with the
+// first row and with a key typed.
+func TestTheTextOverTheFoldersComesBack(t *testing.T) {
+	base := t.TempDir()
+	for i := range 30 {
+		if err := os.Mkdir(filepath.Join(base, fmt.Sprintf("folder-%02d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := downs(newScreenAt(t, base+"/", 100, 20, "/p/other"), 30)
+	if strings.Contains(screen(m), "Enter writes") {
+		t.Fatalf("the rows do not scroll at this size:\n%s", screen(m))
+	}
+	typed := typeInto(m, "folder")
+	for range 30 {
+		m, _ = press(m, "up")
+	}
+	for name, m := range map[string]tui.Model{"a key typed": typed, "up to the first row": m} {
+		if !strings.Contains(screen(m), "Enter writes") {
+			t.Errorf("%s does not bring the text over the rows back:\n%s", name, screen(m))
+		}
 	}
 }
