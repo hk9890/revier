@@ -41,6 +41,8 @@ type FakeLedger struct {
 	Waited bool
 	// Filling is the path Cloning reports a clone of.
 	Filling string
+	// HalfCloned is the path Unfinished reports a clone of.
+	HalfCloned string
 	// HoldErr makes HoldPress fail, as a press whose context ends while
 	// another press holds the lock.
 	HoldErr error
@@ -112,6 +114,11 @@ func (l *FakeLedger) HoldClone(context.Context, string) (func(bool), bool, error
 // Cloning reports Filling.
 func (l *FakeLedger) Cloning(path string) bool {
 	return l.Filling != "" && path == l.Filling
+}
+
+// Unfinished reports HalfCloned.
+func (l *FakeLedger) Unfinished(path string) bool {
+	return l.HalfCloned != "" && path == l.HalfCloned
 }
 
 func (l *FakeLedger) Record(e revier.Event) {
