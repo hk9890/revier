@@ -1,14 +1,17 @@
 package tui_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
@@ -844,5 +847,45 @@ func TestTheBusyLineOffersThePauseForAnyCount(t *testing.T) {
 	m = run(press(m, "alt+q"))
 	if body := listColumn(m); !strings.Contains(body, "2 working · 1 needs you · alt+p pause first") {
 		t.Errorf("rows = %q, want the busy agents counted and the pause offered", body)
+	}
+}
+
+// hangingRuntime is a runtime that lists nothing before its caller gives up,
+// and keeps how long each caller would wait.
+type hangingRuntime struct {
+	*hosttest.FakeRuntime
+	waits []time.Duration
+}
+
+func (h *hangingRuntime) Instances(ctx context.Context) ([]revier.Instance, error) {
+	until, _ := ctx.Deadline()
+	h.waits = append(h.waits, time.Until(until).Round(time.Second))
+	return nil, context.DeadlineExceeded
+}
+
+// A confirm asks a runtime that hangs once, and waits for it no longer than a
+// refresh of the surface does, before it says that what is open is unknown.
+func TestAConfirmWaitsForAHungRuntimeOnceAndNoLongerThanARefresh(t *testing.T) {
+	for name, keys := range map[string][]string{
+		"project":  {"alt+q"},
+		"sessions": {"alt+s", "alt+q"},
+		"del":      {"delete"},
+	} {
+		rt, _, c, projects := world(t, 2)
+		m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+		hung := &hangingRuntime{FakeRuntime: rt}
+		c.Runtime = hung
+		m.Survey()()
+		refresh := hung.waits
+		hung.waits = nil
+		for _, k := range keys {
+			m = step(m, k)
+		}
+		if !slices.Equal(hung.waits, refresh) {
+			t.Errorf("%s: waited %v for the runtime, want the %v of a refresh", name, hung.waits, refresh)
+		}
+		if s := oneLine(m); !strings.Contains(s, "rt does not answer") || strings.Contains(s, "surveying") {
+			t.Errorf("%s:\n%s\nwant that rt does not answer", name, screen(m))
+		}
 	}
 }

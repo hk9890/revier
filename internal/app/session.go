@@ -14,8 +14,8 @@ import (
 	"github.com/hk9890/revier/internal/state"
 )
 
-// ErrNothingOpen is a save with no project open in the runtime, which is a normal outcome
-// and not a failure. An empty session is refused because it would become
+// ErrNothingOpen is a save with no project open in the runtime, which is a
+// normal outcome and not a failure. An empty session is refused because it would become
 // the newest, the one a plain restore opens: the save made before a reboot
 // would lose to one made after it.
 var ErrNothingOpen = errors.New("nothing is open to save; no session saved")

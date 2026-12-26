@@ -43,13 +43,6 @@ const quitAfterShutdown = 1500 * time.Millisecond
 // shutQuitMsg is the end of that wait.
 type shutQuitMsg struct{}
 
-// shutdownWait bounds the survey a plan is made from. The close keeps none
-// of it: the recheck, the save, the closes and the wait after them each run
-// on a budget of their own, core.RecheckBudget, core.SaveBudget,
-// core.CloseBudget and the wait with core.CloseListBudget, counted from where
-// each starts.
-const shutdownWait = 30 * time.Second
-
 type shutStep int
 
 const (
@@ -417,12 +410,13 @@ func (s *shutdown) enter(sf surface) outcome {
 }
 
 // survey surveys what is open now, and makes the plan of each of the
-// confirm's rows from it. The surface's own surveys make them again (refresh).
+// confirm's rows from it. The close keeps none of the survey's time: each of
+// its phases runs on a budget of its own, counted from where it starts. The surface's own surveys make them again (refresh).
 func (s *shutdown) survey(c *core.Core, projects []core.Project) tea.Cmd {
 	s.projects = projects
 	of := *s
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), shutdownWait)
+		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
 		r := c.Survey(ctx, projects)
 		return plannedMsg{whole: of.whole, project: of.project, plans: of.plansOf(c, r), silent: silentOver(c, r, of.project)}
