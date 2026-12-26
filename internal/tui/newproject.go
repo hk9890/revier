@@ -289,6 +289,11 @@ func (s *createScreen) fieldPath() string {
 	return s.typed()
 }
 
+// fieldDir is fieldPath in full, with the home directory for its ~.
+func (s *createScreen) fieldDir() string {
+	return filepath.Clean(config.ExpandHome(s.fieldPath()))
+}
+
 // syncRows lists the subdirectories that complete a full path. A name lists
 // nothing until Enter asks where it goes.
 func (s *createScreen) syncRows() {
@@ -325,25 +330,34 @@ func (s *createScreen) completePath() {
 // a name or a clone URL goes on to choose its folder.
 func (s *createScreen) submitField(sf surface) outcome {
 	typed := s.typed()
-	switch {
-	case typed == "":
+	if typed == "" {
 		return outcome{err: errors.New("give a full path, a name, or a clone URL")}
-	case isFullPath(typed):
-		typed = s.fieldPath()
-		dir := config.ExpandHome(typed)
-		if !filepath.IsAbs(dir) {
-			return outcome{err: fmt.Errorf("%s is not a full path", typed)}
-		}
-		return s.addOrAsk(sf, filepath.Clean(dir))
 	}
-	if err := s.nameFault(sf.projects); err != nil {
+	if _, err := s.refusal(sf); err != nil {
 		return outcome{err: err}
+	}
+	if isFullPath(typed) {
+		return s.addOrAsk(sf, s.fieldDir())
 	}
 	s.step = newRoot
 	s.rows = projectRoots(sf.projects)
 	s.row = 0
 	s.path.Blur()
 	return outcome{}
+}
+
+// refusal is why Enter refuses what the field holds, nil when it takes it, and
+// what has to change first: the field, or config.toml when no path and no name
+// makes a project.
+func (s *createScreen) refusal(sf surface) (until string, err error) {
+	fault := s.nameFault
+	if isFullPath(s.typed()) {
+		fault = s.pathFault
+	}
+	if err := fault(sf.projects); err != nil {
+		return "the field", err
+	}
+	return "config.toml", config.SharedFault(sf.usable)
 }
 
 // nameFault is why Enter refuses the name or the clone URL in the field, nil
@@ -372,20 +386,32 @@ func (s *createScreen) addOrAsk(sf surface, dir string) outcome {
 	if err := config.CanCreate(sf.projects, config.NameFor(dir), dir); err != nil {
 		return outcome{err: err}
 	}
+	there, err := folderThere(dir)
+	switch {
+	case err != nil:
+		return outcome{err: err}
+	case there:
+		return s.addFolder(sf, dir)
+	}
+	s.dir = dir
+	s.step = newMkdir
+	s.path.Blur()
+	return outcome{}
+}
+
+// folderThere reports whether dir is a folder, or nothing yet. Anything else
+// there is an error.
+func folderThere(dir string) (bool, error) {
 	info, err := os.Stat(dir)
 	switch {
 	case os.IsNotExist(err):
-		s.dir = dir
-		s.step = newMkdir
-		s.path.Blur()
+		return false, nil
 	case err != nil:
-		return outcome{err: err}
+		return false, err
 	case !info.IsDir():
-		return outcome{err: fmt.Errorf("%s is not a folder", config.ContractHome(dir))}
-	default:
-		return s.addFolder(sf, dir)
+		return false, fmt.Errorf("%s is not a folder", config.ContractHome(dir))
 	}
-	return outcome{}
+	return true, nil
 }
 
 // addFolder writes the project for a folder that is there. Its origin is
@@ -561,6 +587,7 @@ func (s *createScreen) help(sf surface) []key.Binding {
 	k := sf.keys
 	back := helpKey("esc", "back")
 	typed := s.typed()
+	refused := func() bool { _, err := s.refusal(sf); return err != nil }
 	switch {
 	case s.step == newMkdir:
 		// One word, so a 40-column footer keeps esc: the screen says what
@@ -570,11 +597,11 @@ func (s *createScreen) help(sf surface) []key.Binding {
 		return []key.Binding{helpKey("enter", "add the project"), helpKey("↑↓", "choose"), back, k.Quit}
 	case isFullPath(typed):
 		keys := []key.Binding{helpKey("tab", "complete"), helpKey("↑↓", "choose"), back, k.Quit}
-		if s.pathFault(sf.projects) != nil {
+		if refused() {
 			return keys
 		}
 		return append([]key.Binding{helpKey("enter", "add the project")}, keys...)
-	case typed == "" || s.nameFault(sf.projects) != nil:
+	case typed == "" || refused():
 		return []key.Binding{back, k.Quit}
 	}
 	return []key.Binding{helpKey("enter", "choose its folder"), back, k.Quit}
@@ -583,11 +610,19 @@ func (s *createScreen) help(sf surface) []key.Binding {
 // pathFault is why Enter refuses the full path in the field, or in the row
 // chosen under it, nil when it adds it.
 func (s *createScreen) pathFault(projects []core.Project) error {
-	dir := filepath.Clean(config.ExpandHome(s.fieldPath()))
+	dir := s.fieldDir()
 	if !filepath.IsAbs(dir) {
 		return fmt.Errorf("%s is not a full path", s.fieldPath())
 	}
-	return config.CanCreate(projects, config.NameFor(dir), dir)
+	name := config.NameFor(dir)
+	if err := config.CanCreate(projects, name, dir); err != nil {
+		return err
+	}
+	if err := config.ValidateName(name); err != nil {
+		return err
+	}
+	_, err := folderThere(dir)
+	return err
 }
 
 // shape is text over the whole width: a new project's pane had nothing to
@@ -634,8 +669,13 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 	file := func(name revier.ProjectName) string {
 		return say(th.Path, config.ContractHome(config.ProjectFile(sf.configRoot, name)))
 	}
-	refused := func(err error) []string {
-		return []string{say(th.Attention, err.Error()), say(th.Meta, "Enter writes nothing until the field changes")}
+	// unless is what Enter does with what the field holds, or why it does
+	// nothing.
+	unless := func(does ...string) []string {
+		if until, err := s.refusal(sf); err != nil {
+			return []string{say(th.Attention, err.Error()), say(th.Meta, "Enter writes nothing until "+until+" changes")}
+		}
+		return does
 	}
 	typed := s.typed()
 	rows := s.rows
@@ -672,12 +712,8 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			say(th.Meta, "A full path that is not there is created after asking."),
 		}
 	case isFullPath(typed):
-		dir := filepath.Clean(config.ExpandHome(s.fieldPath()))
-		name := config.NameFor(dir)
-		lines = []string{say(th.NameDim, "Enter writes"), file(name), say(th.Meta, newTargets(sf, name))}
-		if err := config.CanCreate(sf.projects, name, dir); err != nil && filepath.IsAbs(dir) {
-			lines = refused(err)
-		}
+		name := config.NameFor(s.fieldDir())
+		lines = unless(say(th.NameDim, "Enter writes"), file(name), say(th.Meta, newTargets(sf, name)))
 		// A row is a path: the end tells two of them apart.
 		rows = make([]string, len(s.rows))
 		for i, r := range s.rows {
@@ -689,10 +725,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			verb = "Enter chooses the folder to clone " + s.newName() + " into"
 		}
 		name := config.NameFor(s.newName())
-		lines = []string{say(th.NameDim, verb), file(name), say(th.Meta, newTargets(sf, name))}
-		if err := s.nameFault(sf.projects); err != nil {
-			lines = refused(err)
-		}
+		lines = unless(say(th.NameDim, verb), file(name), say(th.Meta, newTargets(sf, name)))
 	}
 	// A line said wraps, so the chosen row is found by the lines drawn.
 	head := strings.Join(append(lines, ""), "\n")

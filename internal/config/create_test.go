@@ -236,3 +236,55 @@ func TestContractHomesLeavesTheHomeInsideAURLOrAnotherPath(t *testing.T) {
 		t.Errorf("ContractHomes = %q, want %q", got, want)
 	}
 }
+
+// Shared targets that no project can load as config.toml has them make no new
+// project: the reason names config.toml, the file to repair, and none is
+// written.
+func TestCreateNamesConfigTomlForSharedTargetsNoProjectLoads(t *testing.T) {
+	const home = `
+[[target]]
+name = "home"
+home = true
+  [target.runtime]
+  name = "{{.Name}}"
+  match = { title = "^{{.Name}}$" }
+  tabs = ["agent"]
+`
+	const agent = `
+[[target]]
+name = "agent"
+  [target.runtime]
+  inside = "home"
+    [[target.runtime.panels]]
+    kind = "shell"
+`
+	const lost = `
+[[target]]
+name = "logs"
+  [target.runtime]
+  inside = "work"
+  launch = ["less"]
+`
+	for shared, want := range map[string]string{
+		home:                `config.toml's target "home" lists the tab "agent", which config.toml does not declare; declare it there`,
+		home + agent + lost: `config.toml: target "logs"`,
+		lost:                `config.toml: target "logs"`,
+	} {
+		root := projectsRoot(t, shared, nil)
+		if _, err := config.Create(root, "demo", "/tmp/demo", ""); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("err = %v\nwant %s", err, want)
+		}
+		if _, err := os.Stat(config.ProjectFile(root, "demo")); err == nil {
+			t.Error("a refused project left a file behind")
+		}
+	}
+
+	root := projectsRoot(t, home+agent, nil)
+	p, err := config.Create(root, "demo", "/tmp/demo", "")
+	if err != nil {
+		t.Fatalf("Create with the tab declared in config.toml: %v", err)
+	}
+	if tab := target(t, p, "agent"); tab.Runtime.Inside != "home" {
+		t.Errorf("agent = %+v, want the shared tab", tab)
+	}
+}

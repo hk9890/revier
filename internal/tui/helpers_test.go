@@ -1309,3 +1309,16 @@ func numbered(prefix string, n int) []string {
 	}
 	return out
 }
+
+// newScreen is the surface over n projects in files, width columns wide,
+// with a scratch configuration root, on the new-project screen.
+func newScreen(t *testing.T, n, width int) tui.Model {
+	t.Helper()
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	testenv.NoTools(t)
+	_, _, c, projects := world(t, n)
+	inFiles(projects)
+	m := resize(refreshed(t, c, projects, emptyState(t)), width, 20)
+	m, _ = press(m, "alt+n")
+	return m
+}

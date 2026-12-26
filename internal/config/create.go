@@ -95,7 +95,8 @@ func CanCreate(projects []core.Project, name revier.ProjectName, dir string) err
 // ValidateCloneURL. When config.toml has shared targets, the file has no
 // targets of its own: the project has the shared ones. When none of them is
 // home, the file writes the template's home target and its agent tab alone,
-// since a project with no home is refused at load.
+// since a project with no home is refused at load. What config.toml gives is
+// asked before the file is written (SharedFault).
 func Create(root string, name revier.ProjectName, dir, gitURL string) (core.Project, error) {
 	if err := validatePath(dir); err != nil {
 		return core.Project{}, err
@@ -109,10 +110,36 @@ func Create(root string, name revier.ProjectName, dir, gitURL string) (core.Proj
 	if err != nil {
 		return core.Project{}, err
 	}
-	if err := agentTabFree(inh.Targets); err != nil {
+	if err := SharedFault(inh); err != nil {
 		return core.Project{}, err
 	}
 	return write(root, name, projectTOML(name, dir, gitURL, inh.Targets), inh)
+}
+
+// SharedFault is why no new project can be made from what config.toml gives
+// each one, or nil: a shared target that is refused in a project whose file
+// declares nothing of its own beside what Create writes. The projects that
+// declare what the target misses load, so no other rule reports it.
+func SharedFault(inh Inherited) error {
+	if err := agentTabFree(inh.Targets); err != nil {
+		return err
+	}
+	const name = "new"
+	p := loadProject(name+".toml", []byte(projectTOML(name, "/"+name, "", inh.Targets)), inh)
+	for _, t := range p.Targets {
+		if t.Runtime == nil {
+			continue
+		}
+		for _, tab := range t.Runtime.Tabs {
+			if findTarget(p.Targets, tab) < 0 {
+				return fmt.Errorf("config.toml's target %q lists the tab %q, which config.toml does not declare; declare it there", t.Name, tab)
+			}
+		}
+	}
+	if probs := Problems(p); len(probs) > 0 {
+		return fmt.Errorf("config.toml: %w", probs[0])
+	}
+	return nil
 }
 
 // agentTab is the name of the tab `revier new` writes.
