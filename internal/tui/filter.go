@@ -923,7 +923,7 @@ func (fs *filterScreen) valueColumn(sf surface, entries []tagEntry, rows []tagVa
 	case len(entries) == 0 && len(fs.facets.Other) == 0:
 		return strings.Split(sayIn(th.NameDim, "No project has a tag. Add one on the project screen, "+sf.keys.Edit.Help().Key+" on a project.", width), "\n")
 	case other >= 0:
-		out = append(out, " "+th.Label.Render("also"))
+		out = append(out, fs.heading(sf, th.Label.Render("also"), fs.entries(entries), width))
 		for _, l := range wrap(plain.Line(fs.facets.Other[other]), width-2) {
 			out = append(out, " "+th.Accent.Render(l))
 		}
@@ -942,7 +942,7 @@ func (fs *filterScreen) valueColumn(sf surface, entries []tagEntry, rows []tagVa
 		if e.description != "" {
 			head += th.Meta.Render("  " + plain.Line(e.description))
 		}
-		out = append(out, " "+ellipsis(head, width-1))
+		out = append(out, fs.heading(sf, head, fs.entries(entries), width))
 	}
 	view := max(h-1, 1)
 	if len(rows) > view {
@@ -973,6 +973,19 @@ func (fs *filterScreen) valueColumn(sf surface, entries []tagEntry, rows []tagVa
 		out = append(out, " "+th.Meta.Render(fmt.Sprintf("↓ %d more", below)))
 	}
 	return out
+}
+
+// heading is the line over the open key's rows, width wide. Where no key column
+// shows the other keys, its end says which of the n keys this is, and the key
+// that opens the next.
+func (fs *filterScreen) heading(sf surface, head string, n, width int) string {
+	th := sf.theme
+	next := keyHints(th, keyHint{"tab", "next key"}) + th.Path.Render(" "+barSeparator+" ") + th.Meta.Render(fmt.Sprintf("%d of %d", fs.entry+1, n))
+	room := width - 1 - lipgloss.Width(next) - 2
+	if fs.split > 0 || fs.editing || n < 2 || room < minNote {
+		return " " + ellipsis(head, width-1)
+	}
+	return " " + pad(ellipsis(head, room), room) + "  " + next
 }
 
 // valueLine is one row of the value column: the mark of its key's choice,

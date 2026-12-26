@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -885,5 +886,38 @@ func TestAnExpressionThatStopsParsingShowsItsPartBeforeTheError(t *testing.T) {
 	m = typeInto(filterText(m), "type=work and lang=go and and")
 	if r := valueRow(m, "] work"); !strings.HasPrefix(r, "[x] work          1") {
 		t.Errorf("row = %q, want the one project with work and go counted", r)
+	}
+}
+
+// Under the width that has room for the key column, the heading of the open key
+// says which of the keys it is and the key that opens the next; with the column
+// the hint stands over it alone.
+func TestANarrowFilterScreenSaysThatThereAreMoreKeys(t *testing.T) {
+	m, _ := taggedWorld(t, "lang=go or type=private")
+	m = resize(m, 56, 16)
+	m, _ = press(m, "alt+f")
+	for _, want := range []string{"type is  Who the", "lang is", "also"} {
+		if l := lines(m)[chromeLines+2]; !strings.Contains(l, want) {
+			t.Errorf("heading = %q, want it to start with %q", l, want)
+		}
+		m, _ = press(m, "tab")
+	}
+	for i := range 3 {
+		if l, want := lines(m)[chromeLines+2], fmt.Sprintf("tab next key · %d of 3", i+1); !strings.HasSuffix(l, want) {
+			t.Errorf("heading = %q, want it to end in %q", l, want)
+		}
+		fits(t, m, 56)
+		m, _ = press(m, "tab")
+	}
+	if s := screen(resize(m, 120, 40)); strings.Count(s, "next key") != 1 || strings.Contains(s, "1 of 3") {
+		t.Errorf("the hint is not over the key column alone at 120 columns:\n%s", s)
+	}
+	m = resize(m, 56, 16)
+	if s := screen(typeInto(m, "go")); strings.Contains(s, "next key") {
+		t.Errorf("a search has no open key, and names the next:\n%s", s)
+	}
+	m, _ = press(clearField(m), "alt+e")
+	if s := screen(m); strings.Contains(s, "next key") {
+		t.Errorf("tab opens no key while the expression is typed, and is named:\n%s", s)
 	}
 }

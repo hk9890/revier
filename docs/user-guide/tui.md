@@ -173,7 +173,8 @@ Click the button, or press the filter screen's key (see [Screens](#screens)),
 to change it. The screen lists the tag keys on the left, each with what you
 chose for it, such as `is go, java`. On the right it lists the values of
 the open key, with what each means. The number beside a value is how many
-projects have it and match your other choices.
+projects have it and match your other choices. A window too narrow for both
+lists shows the open key alone, with its place among the keys.
 
 - Press tab or click a key to open it. Press space or click a value to
   choose it, and again to take it out.
