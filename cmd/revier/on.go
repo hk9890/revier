@@ -223,11 +223,11 @@ func (r awayRun) on(ctx context.Context) error {
 			return
 		}
 		greeting <- desktop.Serve(ctx, conn, func() {
-			markAnswered(host)
-			close(greeted)
 			if r.greeted != nil {
 				r.greeted()
 			}
+			close(greeted)
+			markAnswered(host)
 		})
 	}()
 

@@ -34,6 +34,9 @@ func onPage(t *testing.T) (page *connecting, master *os.File, left <-chan struct
 	if err != nil {
 		t.Skip("no terminal here:", err)
 	}
+	if err := unix.IoctlSetWinsize(int(tty.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: 40, Row: 8}); err != nil {
+		t.Fatal(err)
+	}
 	leaves := make(chan struct{})
 	page, err = showConnecting(tty, tty, "box", func() { close(leaves) })
 	if err != nil {
@@ -55,7 +58,7 @@ func TestTheKeysAreThePagesUntilTheMachinesSurfaceDraws(t *testing.T) {
 		}
 	}
 	take("early")
-	if _, err := page.Write([]byte("message of the day")); err != nil || page.shown.Load() {
+	if _, err := page.Write([]byte("message of the day")); err != nil || page.shown {
 		t.Errorf("the page went at the output of a login shell: %v", err)
 	}
 	page.greeted.Store(true)
@@ -81,6 +84,28 @@ func TestTheKeysAreThePagesUntilTheMachinesSurfaceDraws(t *testing.T) {
 	}
 	if !page.left.Load() {
 		t.Error("the visit does not know that the person left")
+	}
+}
+
+// The page takes the colours the TUI does: any NO_COLOR that is not empty turns
+// them off.
+func TestTheConnectingPageHasNoColourWithNoColor(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	for value, colour := range map[string]bool{"": true, "yes": false} {
+		t.Setenv("NO_COLOR", value)
+		_, master, _ := onPage(t)
+		shown := ""
+		b := make([]byte, 4096)
+		for !strings.Contains(shown, "back") {
+			n, err := master.Read(b)
+			if err != nil {
+				t.Fatalf("%q: %v", shown, err)
+			}
+			shown += string(b[:n])
+		}
+		if strings.Contains(shown, "\x1b[38;") != colour {
+			t.Errorf("NO_COLOR=%q: the page is %q, want colour %v", value, shown, colour)
+		}
 	}
 }
 

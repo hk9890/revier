@@ -11,7 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
-	"time"
 
 	"github.com/charmbracelet/colorprofile"
 	"golang.org/x/sys/unix"
@@ -39,13 +38,12 @@ type connecting struct {
 	resized chan os.Signal
 	left    atomic.Bool // the person left
 	greeted atomic.Bool // the machine's revier answered
-	shown   atomic.Bool // its surface has the terminal
+	drawing sync.Mutex  // held over a write to out that shown decides
+	shown   bool        // the machine's surface has the terminal
 	over    chan struct{}
+	ends    *os.File // closed as the visit is over, which wakes the wait for a key
 	watched sync.WaitGroup
 }
-
-// keyPoll is how often the page looks whether the visit is over.
-const keyPoll = 50 * time.Millisecond
 
 // showConnecting draws the page and takes the keys. leave ends the visit.
 func showConnecting(in *os.File, out io.Writer, machine string, leave func()) (*connecting, error) {
@@ -64,7 +62,17 @@ func showConnecting(in *os.File, out io.Writer, machine string, leave func()) (*
 	_, _ = io.WriteString(out, "\x1b[?1049h\x1b[?25l")
 	c.draw()
 	if c.cooked != nil {
-		c.watched.Go(func() { c.watch(leave) })
+		ended, ends, err := os.Pipe()
+		if err != nil {
+			c.end()
+			return nil, err
+		}
+		c.ends = ends
+		c.watched.Go(c.follow)
+		c.watched.Go(func() {
+			defer func() { _ = ended.Close() }()
+			c.watch(ended, leave)
+		})
 	}
 	return c, nil
 }
@@ -116,18 +124,19 @@ func (c *connecting) draw() {
 			w, h = cols, rows
 		}
 	}
-	page := strings.ReplaceAll(tui.Connecting(configuredTheme(), c.machine, w, h), "\n", "\r\n")
+	colours := colorprofile.Ascii
+	if !noColour(os.Getenv) {
+		colours = colorprofile.Detect(c.out, os.Environ())
+	}
+	page := strings.ReplaceAll(tui.Connecting(configuredTheme().In(colours), c.machine, w, h), "\n", "\r\n")
 	_, _ = io.WriteString(c.out, "\x1b[2J\x1b[H")
-	_, _ = io.WriteString(colorprofile.NewWriter(c.out, os.Environ()), page)
+	_, _ = io.WriteString(&colorprofile.Writer{Forward: c.out, Profile: colours}, page)
 }
 
-// watch reads the keys and follows the size of the terminal until the visit is
-// over.
-func (c *connecting) watch(leave func()) {
-	in := int(c.in.Fd())
-	b := make([]byte, 4096)
+// follow keeps the size of ssh's terminal, and the page while it shows, to that
+// of the real one until the visit is over.
+func (c *connecting) follow() {
 	for {
-		n, err := unix.Poll([]unix.PollFd{{Fd: int32(in), Events: unix.POLLIN}}, int(keyPoll.Milliseconds()))
 		select {
 		case <-c.over:
 			return
@@ -136,15 +145,33 @@ func (c *connecting) watch(leave func()) {
 				// The signal reached ssh too, maybe before the size did.
 				_ = syscall.Kill(0, syscall.SIGWINCH)
 			}
-			if !c.shown.Load() {
-				c.draw()
-			}
-		default:
+			c.redraw()
 		}
-		if err != nil || n < 1 {
+	}
+}
+
+// redraw draws the page again, unless the machine's surface stands there.
+func (c *connecting) redraw() {
+	c.drawing.Lock()
+	defer c.drawing.Unlock()
+	if !c.shown {
+		c.draw()
+	}
+}
+
+// watch reads the keys until the visit is over, which ends ended.
+func (c *connecting) watch(ended *os.File, leave func()) {
+	in := int(c.in.Fd())
+	b := make([]byte, 4096)
+	for {
+		wait := []unix.PollFd{{Fd: int32(in), Events: unix.POLLIN}, {Fd: int32(ended.Fd()), Events: unix.POLLIN}}
+		if _, err := unix.Poll(wait, -1); err != nil {
 			continue
 		}
-		n, err = unix.Read(in, b)
+		if wait[1].Revents != 0 {
+			return
+		}
+		n, err := unix.Read(in, b)
 		switch {
 		case errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN):
 		case err != nil || n < 1:
@@ -161,8 +188,11 @@ func (c *connecting) watch(leave func()) {
 // typed takes keys, as one read gave them, and reports whether the person left
 // with them.
 func (c *connecting) typed(keys []byte) (left bool) {
+	c.drawing.Lock()
+	shown := c.shown
+	c.drawing.Unlock()
 	switch {
-	case c.shown.Load():
+	case shown:
 		_, _ = c.master.Write(keys)
 	case leavesConnecting(keys):
 		c.left.Store(true)
@@ -184,13 +214,18 @@ func (c *connecting) Write(p []byte) (int, error) {
 	if !c.greeted.Load() {
 		return len(p), nil
 	}
-	c.shown.Store(true)
+	c.drawing.Lock()
+	defer c.drawing.Unlock()
+	c.shown = true
 	return c.out.Write(p)
 }
 
 // end gives the terminal back as it was.
 func (c *connecting) end() {
 	close(c.over)
+	if c.ends != nil {
+		_ = c.ends.Close()
+	}
 	if c.cooked != nil {
 		// A key that waits for ssh to read it waits no longer.
 		_ = c.keys.Close()
