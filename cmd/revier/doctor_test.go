@@ -13,6 +13,7 @@ import (
 
 	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
@@ -620,5 +621,88 @@ key = "ctrl-shift-nope"
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("report should contain %q:\n%s", want, out.String())
 		}
+	}
+}
+
+// A key of config.toml that is no key is reported there, once, and not under
+// the project files that take it. A key a project file writes, and every other
+// reason of the same target, stays under the project file.
+func TestDoctorReportsASharedKeyThatIsNoKeyUnderConfigToml(t *testing.T) {
+	const (
+		run    = "  [target.command]\n  run = [\"true\"]\n"
+		web    = "[[target]]\nname = \"web\"\nkey = \"ctrl-shift-entr\"\n"
+		good   = "[[target]]\nname = \"web\"\nkey = \"ctrl-shift-i\"\n"
+		field  = "[[target]]\nname = \"web\"\n  [target.command]\n  timeout = \"5s\"\n"
+		launch = "  [target.window]\n  launch = [\"sh\"]\n"
+		docs   = "[[target]]\nname = \"docs\"\nkey = \"ctrl-shift-i\"\n" + run
+		vars   = "  [target.command]\n  run = [\"open\", \"{{.Vars.url}}\"]\n"
+
+		typo  = `"entr" is no key name`
+		empty = "window realization has an empty match"
+		clash = "share key"
+		novar = "map has no entry"
+	)
+	type texts map[string]int // how often a file's report has each text
+	for name, tc := range map[string]struct {
+		config, alpha, beta string
+		want                map[string]texts
+	}{
+		"no project names the target":     {web + run, "", "", map[string]texts{"config.toml": {typo: 1}}},
+		"a project changes another field": {web + run, field, "", map[string]texts{"config.toml": {typo: 1}}},
+		"every project changes another field": {web + run, field, field,
+			map[string]texts{"config.toml": {typo: 1}}},
+		"a project mends the key":     {web + run, good, "", map[string]texts{"config.toml": {typo: 1}}},
+		"every project mends the key": {web + run, good, good, nil},
+		"a project takes the key off": {web + run, "[[target]]\nname = \"web\"\nkey = \"\"\n", "", map[string]texts{"config.toml": {typo: 1}}},
+		"a project writes the same key": {web + run, web, "",
+			map[string]texts{"config.toml": {typo: 1}, "alpha.toml": {typo: 1}}},
+		"every project writes the same key": {web + run, web, web,
+			map[string]texts{"alpha.toml": {typo: 1}, "beta.toml": {typo: 1}}},
+		"a project breaks a sound key":   {good + run, web, "", map[string]texts{"alpha.toml": {typo: 1}}},
+		"a project's own target":         {"", web + run, "", map[string]texts{"alpha.toml": {typo: 1}}},
+		"another problem of config.toml": {"[ui]\ntheme = \"nope\"\n" + web + run, "", "", map[string]texts{"config.toml": {typo: 1, "ui.theme": 1}}},
+		"another problem of a project":   {web + run, "[tags]\nn = 1\n", "", map[string]texts{"config.toml": {typo: 1}, "alpha.toml": {typo: 0, `tag "n"`: 1}}},
+		"a project that does not parse":  {web + run, "not toml\n", "", map[string]texts{"config.toml": {typo: 1}, "alpha.toml": {typo: 0, "the file is not valid TOML": 1}}},
+		"a second reason in every project": {web + launch, "", "",
+			map[string]texts{"config.toml": {typo: 1, empty: 0}, "alpha.toml": {typo: 0, empty: 1}, "beta.toml": {typo: 0, empty: 1}}},
+		"a second reason in one project": {web, "[[target]]\nname = \"web\"\n" + launch, field + "  run = [\"true\"]\n",
+			map[string]texts{"config.toml": {typo: 1}, "alpha.toml": {typo: 0, empty: 1}}},
+		"two shared targets on one key": {good + run + docs, "", "",
+			map[string]texts{"alpha.toml": {clash: 1}, "beta.toml": {clash: 1}}},
+		"a shared template no project can fill": {good + vars, "", "",
+			map[string]texts{"alpha.toml": {novar: 1}, "beta.toml": {novar: 1}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			own := func(name, tables string) string {
+				path, home, _ := strings.Cut(soundAt("/tmp/"+name), "\n\n")
+				if strings.HasPrefix(tables, "[tags]") {
+					return path + "\n" + tables + home
+				}
+				return path + "\n" + home + tables
+			}
+			root := configRoot(t, tc.config, map[string]string{"alpha.toml": own("alpha", tc.alpha), "beta.toml": own("beta", tc.beta)})
+			var out strings.Builder
+			err := doctor(t, &out)
+			t.Logf("report:\n%s", out.String())
+			if bad := len(tc.want); bad > 0 && err != (problemsFound{count: bad}) || bad == 0 && err != nil {
+				t.Errorf("err = %v, want %d files with problems", err, bad)
+			}
+			if end := "2 projects, " + core.Count(len(tc.want), "file") + " with problems\n"; !strings.Contains(out.String(), end) {
+				t.Errorf("report should end %q", end)
+			}
+			for _, file := range []string{config.File(root), config.ProjectFile(root, "alpha"), config.ProjectFile(root, "beta")} {
+				_, report, reported := strings.Cut(out.String(), "\n"+file+"\n")
+				report, _, _ = strings.Cut(report, "\n\n")
+				want, listed := tc.want[filepath.Base(file)]
+				if reported != listed {
+					t.Errorf("%s is reported = %v, want %v", filepath.Base(file), reported, listed)
+				}
+				for text, n := range want {
+					if got := strings.Count(report, text); got != n {
+						t.Errorf("%s says %q %d times, want %d", filepath.Base(file), text, got, n)
+					}
+				}
+			}
+		})
 	}
 }
