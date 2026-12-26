@@ -541,3 +541,69 @@ func TestTheConfigScreenCutsATagValueOnANarrowLine(t *testing.T) {
 		t.Errorf("the two cut values read %v, want them apart, each with its count:\n%s", seen, screen(m))
 	}
 }
+
+// An arrow beside a value is a button: each click steps the way it points, a
+// fast second one too, and both arrows stay where they are when the value under
+// them gets longer. A double click beside them is Enter still.
+func TestAClickOnAnArrowStepsTheSetting(t *testing.T) {
+	root := configRoot(t, "[ui]\ntheme = \"catppuccin-macchiato\"\nglyphs = \"nerd\"\n")
+	_, _, c, projects := world(t, 1)
+	cfg, err := config.Read(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, now := clocked(resize(tui.NewWithoutWaits(c, projects, emptyState(t), root, cfg, time.Second, theme.Default(), ""), 120, 30))
+	m, _ = press(m, "alt+c")
+	click := func(row, text string, beside int) {
+		t.Helper()
+		_, y := cellOf(t, m, row)
+		m = clickAt(m, column(lineOf(m, row), text)+beside, y)
+	}
+	holds := func(why, theme, glyphs string) {
+		t.Helper()
+		if got, want := fileText(t, config.File(root)), fmt.Sprintf("[ui]\ntheme = %q\nglyphs = %q\n", theme, glyphs); got != want {
+			t.Errorf("config.toml = %q after %s, want %q", got, why, want)
+		}
+	}
+	wait := func() { *now = now.Add(time.Second) }
+
+	click("Theme", "›", 0)
+	holds("a click on ›", "catppuccin-mocha", "nerd")
+	wait()
+	click("Theme", "‹", 0)
+	holds("a click on ‹", "catppuccin-macchiato", "nerd")
+	wait()
+	click("Theme", "‹", 0)
+	click("Theme", "‹", 0)
+	holds("a double click on ‹", "catppuccin-frappe", "nerd")
+	wait()
+	x, y := cellOf(t, m, "›")
+	m = clickAt(m, x, y)
+	m = clickAt(m, x, y)
+	m = clickAt(m, x, y)
+	holds("three clicks on one cell of ›", "catppuccin-mocha", "nerd")
+	click("Glyphs", "‹", 0)
+	holds("a click on ‹ of Glyphs", "catppuccin-mocha", "ascii")
+	click("Glyphs", "›", 0)
+	holds("a fast click on › after ‹", "catppuccin-mocha", "nerd")
+	click("Glyphs", "nerd", 0)
+	holds("a fast click on the value after an arrow", "catppuccin-mocha", "nerd")
+	wait()
+	click("Theme", "Theme", 0)
+	holds("a click on the label", "catppuccin-mocha", "nerd")
+	click("Theme", "Theme", 0)
+	holds("a double click on the label", "catppuccin-frappe", "nerd")
+	wait()
+	click("Theme", "›", 3)
+	holds("a click right of ›", "catppuccin-frappe", "nerd")
+}
+
+// lineOf is the first line of the surface that holds text.
+func lineOf(m tui.Model, text string) string {
+	for _, l := range lines(m) {
+		if strings.Contains(l, text) {
+			return l
+		}
+	}
+	return ""
+}

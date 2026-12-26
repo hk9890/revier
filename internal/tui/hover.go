@@ -33,6 +33,7 @@ const (
 type hovered struct {
 	kind  hoverKind
 	index int
+	step  int // on a hoverSetting, the way the arrow under the pointer steps the row's value: -1, 1, or 0 beside the arrows
 }
 
 // pointerCell is the terminal cell the pointer is on.

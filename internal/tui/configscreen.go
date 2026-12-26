@@ -324,7 +324,50 @@ func cycle(values []string, current string, step int) string {
 const configLabelWidth = 14
 
 // shape is text over the whole width: the screen is about no project.
-func (cs *configScreen) shape() shape { return shape{at: overSetting(cs.rowAt)} }
+func (cs *configScreen) shape() shape { return shape{at: cs.settingAt} }
+
+// settingAt is the row under the pointer, and the arrow of its value.
+func (cs *configScreen) settingAt(x, line int) hovered {
+	over := overSetting(cs.rowAt)(x, line)
+	if over.kind != hoverSetting {
+		return over
+	}
+	switch at, width := x-2-configLabelWidth, lipgloss.Width(cs.stepped(configRow(over.index))); {
+	case at < 0 || at >= width:
+	case at < lipgloss.Width(stepBack):
+		over.step = -1
+	case at >= width-lipgloss.Width(stepOn):
+		over.step = 1
+	}
+	return over
+}
+
+// The arrows around a value that steps, each a button with the blank beside it.
+const (
+	stepBack = "‹ "
+	stepOn   = " ›"
+)
+
+// stepped is the value of a row whose arrows step it, empty for another row.
+// It is as wide as the widest value, so an arrow stays under the pointer that
+// clicks it again.
+func (cs *configScreen) stepped(r configRow) string {
+	var value string
+	var values []string
+	switch r {
+	case rowTheme:
+		value, values = cmp.Or(cs.ui.Theme, theme.DefaultTheme), theme.Themes()
+	case rowGlyphs:
+		value, values = cmp.Or(cs.ui.Glyphs, theme.DefaultGlyphs), theme.GlyphSets()
+	default:
+		return ""
+	}
+	width := 0
+	for _, v := range values {
+		width = max(width, lipgloss.Width(v))
+	}
+	return stepBack + pad(value, width) + stepOn
+}
 
 // overSetting is what the pointer is over on a settings screen: the row drawn
 // on the line, where rowAt has one that takes a click.
@@ -383,7 +426,8 @@ func (cs *configScreen) body(sf surface) bodyText {
 // mouse is the wheel and a click on a row. The wheel scrolls the body past
 // the cursor, which stays: the problems over the first row are read so on a
 // short terminal, and the next key or click brings the cursor's row back. A
-// click puts the cursor on its row, and a second one runs it as Enter does.
+// click puts the cursor on its row, and a second one runs it as Enter does. A
+// click on an arrow of the row's value steps it, each time.
 func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.wheel != 0 {
 		cs.reading = true
@@ -393,6 +437,9 @@ func (cs *configScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 		return outcome{err: sf.err}, nil
 	}
 	cs.row, cs.reading = p.over.index, false
+	if p.over.step != 0 {
+		return cs.change(p.over.step), nil
+	}
 	if !p.twice {
 		return outcome{}, nil
 	}
@@ -472,8 +519,8 @@ func (cs *configScreen) screen(sf surface) (text string, top, at int) {
 		first = strings.TrimPrefix(first, "\n")
 	}
 	heading(first)
-	row(int(rowTheme), "Theme", "‹ "+cmp.Or(cs.ui.Theme, theme.DefaultTheme)+" ›", "", false)
-	row(int(rowGlyphs), "Glyphs", "‹ "+cmp.Or(cs.ui.Glyphs, theme.DefaultGlyphs)+" ›", "", false)
+	row(int(rowTheme), "Theme", cs.stepped(rowTheme), "", false)
+	row(int(rowGlyphs), "Glyphs", cs.stepped(rowGlyphs), "", false)
 	trigger, triggerNote := cmp.Or(cs.ui.TriggerKey, config.DefaultTriggerKey), "the desktop key that opens revier"
 	if cs.chord.Focused() {
 		trigger, triggerNote = typedSetting(th, cs.chord, triggerNote, w)
