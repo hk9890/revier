@@ -575,9 +575,69 @@ func TestAKeyWithKittysNameIsTheSameKey(t *testing.T) {
 				t.Fatal(err)
 			}
 			report, err := c.TermKeyReport(t.Context(), keys, nil, desktop)
-			if err != nil || report.Rows[0].Status != core.TermKeyRefused {
-				t.Errorf("status %q (%v) with the trigger key on %s, want refused", report.Rows[0].Status, err, desktop)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := report.Rows[0].Status; got != core.TermKeyRefused {
+				t.Errorf("status %q with the trigger key on %s, want refused", got, desktop)
 			}
 		})
+	}
+}
+
+// Every key kitty has another name for is written with it, and reads back as
+// the key it is.
+func TestEveryKeyReadsBackFromKittysName(t *testing.T) {
+	kittyDir(t)
+	var want []revier.TermBinding
+	for _, key := range strings.Fields("esc pgup pgdown , . / \\ ; : ' ` ~ = _ | * [ ] print xf86audioplay xf86audiopause xf86audiostop xf86audioforward xf86audiorewind xf86audiorecord xf86audionext xf86audioprev xf86audiolowervolume xf86audioraisevolume xf86audiomute") {
+		want = append(want, revier.TermBinding{Chord: "ctrl+" + key, Args: []string{"shell", "new"}})
+	}
+	if err := (kitty.TermKeyWriter{}).Write(t.Context(), want); err != nil {
+		t.Fatal(err)
+	}
+	for i, b := range state(t).Bindings {
+		if chord, err := core.ParseTermChord(b.Chord); err != nil || string(chord) != want[i].Chord || b.Args == nil {
+			t.Errorf("%s reads back as %+v (%v)", want[i].Chord, b, err)
+		}
+	}
+}
+
+// A revier.conf of an earlier release, with a key kitty does not read or one
+// config.toml can no longer hold, is stale: the next install writes it again.
+func TestAnInstallMendsTheKeysOfAnEarlierRelease(t *testing.T) {
+	dir := kittyDir(t)
+	keys := []core.TermKey{{Chord: "ctrl+print", Shell: true}}
+	c := &core.Core{TermKeys: kitty.TermKeyWriter{}}
+	conf := filepath.Join(dir, "revier.conf")
+	apply := func() {
+		t.Helper()
+		plan, err := c.PlanInstallTermKeys(t.Context(), keys, nil, "alt+space")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan = c.ApplyTermKeys(t.Context(), plan); plan.Err != "" {
+			t.Fatal(plan.Err)
+		}
+	}
+	apply()
+	now := read(t, conf)
+	quoted := strings.Replace(strings.Split(now, "\n")[1], "ctrl+print_screen", `ctrl+"`, 1)
+	for _, old := range []string{strings.Replace(now, "ctrl+print_screen", "ctrl+print", 1), now + quoted + "\n"} {
+		write(t, conf, old, 0o644)
+		apply()
+		if got := read(t, conf); got != now {
+			t.Errorf("after an install over\n%s\nrevier.conf =\n%s\nwant\n%s", old, got, now)
+		}
+	}
+}
+
+// kitty tries a map by its own name of a key before one by the desktop's, so a
+// map of the user's by the desktop's name does not win over revier's.
+func TestAMapByTheDesktopsNameOfAKeyIsNoShadow(t *testing.T) {
+	dir := kittyDir(t)
+	write(t, filepath.Join(dir, "kitty.conf"), "map ctrl+Print kitten mine\nmap XF86AudioPlay kitten mine\nmap ctrl+print_screen kitten mine\n", 0o644)
+	if got := state(t).Maps; len(got) != 1 || got[0].Line != 3 {
+		t.Errorf("maps = %+v, want the one by kitty's name on line 3 alone", got)
 	}
 }
