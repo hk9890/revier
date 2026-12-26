@@ -18,6 +18,7 @@ type keyPress struct {
 	tea.KeyPressMsg
 	pasted bool
 	paste  string
+	after  *string    // the text in front of the cursor when a paste of the clipboard was asked for; nil for a paste that comes at once
 	exact  core.Chord // the chord as pressed, where a target key binds it and it is not the folded one
 }
 

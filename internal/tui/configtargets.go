@@ -190,7 +190,7 @@ func (cs *configScreen) openTargetForm(sf surface, i int) tea.Cmd {
 	}
 	cs.tform = newTargetForm(sf.theme, t)
 	cs.placeForm = true
-	return cs.tform.fields[tfName].Focus()
+	return cs.tform.focus()
 }
 
 // sharedAt is where the shared target the form changes is in targets now:
@@ -216,8 +216,9 @@ func targetIndex(targets []revier.Target, t revier.Target) int {
 	return slices.IndexFunc(targets, func(have revier.Target) bool { return reflect.DeepEqual(have, t) })
 }
 
-// filesChanged is a write refused because config.toml changed since the surface
-// read it: the files are read again, so the next try is over what they hold.
+// filesChanged is a press that found config.toml changed since the surface read
+// it, as a write refused for it: the files are read again, so the next try is
+// over what they hold.
 type filesChanged struct{}
 
 func (filesChanged) apply(m *Model) tea.Cmd { return m.reloadFiles() }
@@ -304,8 +305,12 @@ func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
 
 // rows is the target form's rows, in the order the cursor walks them.
 func (f targetForm) rows() []formRow {
+	named := "letters, digits, '.', '_' and '-'"
+	if f.adds {
+		named = "such as editor; " + named
+	}
 	out := []formRow{
-		{kind: rowField, field: tfName, label: "name", note: "letters, digits, '.', '_' and '-'"},
+		{kind: rowField, field: tfName, label: "name", note: named},
 		{kind: rowField, field: tfKey, label: "key", note: "a desktop key; empty for none"},
 		{kind: rowHome, label: "home", note: "the target Enter opens and toggle-back returns to"},
 		{kind: rowField, field: tfRuntimeName, label: "name", section: "runtime", note: "the window or tab title it opens with"},
@@ -338,10 +343,9 @@ func (f targetForm) rows() []formRow {
 func newTargetForm(th theme.Theme, t *revier.Target) targetForm {
 	f := targetForm{open: true, adds: t == nil}
 	for j := range f.fields {
-		f.fields[j] = formInput(th, "")
+		f.fields[j] = newFieldInput(th)
 	}
 	if t == nil {
-		f.fields[tfName].Placeholder = "editor"
 		return f
 	}
 	f.base = *t
@@ -356,21 +360,12 @@ func newTargetForm(th theme.Theme, t *revier.Target) targetForm {
 	return f
 }
 
-// formInput is a field of a form: no prompt, and a placeholder.
-func formInput(th theme.Theme, placeholder string) textinput.Model {
-	in := textinput.New()
-	styleField(&in, th)
-	in.Prompt = ""
-	in.Placeholder = placeholder
-	return in
-}
-
 // formLine is a row of a form: lead, the cursor, the label, the value and
 // the note, lit across the width while the cursor is on it. A text field the
 // cursor is in is typed in place, as wide as the row leaves it; the note
-// gives way when the field needs the room. Another field shows its text, or
-// its placeholder, with its note two columns after it, or in its place
-// when it is empty. A note the row would cut to a fragment is left out.
+// gives way when what is typed needs the room. Another field shows its text, or
+// value when it is empty, with its note two columns after it, or in its place
+// when there is neither. A note the row would cut to a fragment is left out.
 func formLine(th theme.Theme, lead string, sel bool, label string, in *textinput.Model, value, note string, w int) string {
 	style := rowStyle(th, sel, false)
 	labelStyle := th.Label
@@ -381,15 +376,18 @@ func formLine(th theme.Theme, lead string, sel bool, label string, in *textinput
 	if in != nil {
 		switch {
 		case in.Focused():
-			width, keep := typedWidth(w-lipgloss.Width(head), note)
+			room := w - lipgloss.Width(head)
+			width, keep := typedWidth(room, note)
+			width = fitted(*in, width)
+			if in.Value() == "" {
+				keep = !fragment(note, room-width-lipgloss.Width(typedGap))
+			}
 			if !keep {
 				note = ""
 			}
-			value = typedView(*in, fitted(*in, width), style)
+			value = typedView(*in, width, style)
 		case in.Value() != "":
 			value = style(th.ProjectName).Render(plain.Line(in.Value()))
-		case in.Placeholder != "":
-			value = style(th.NameDim).Render(in.Placeholder)
 		}
 	}
 	line := head + value
@@ -449,10 +447,8 @@ func (f *targetForm) key(sf surface, msg keyPress) (formResult, tea.Cmd) {
 		res.save = &config.TargetEdit{Target: t, PanelFrom: from}
 	case row.kind == rowHome && (msg.bare(tea.KeyLeft) || msg.bare(tea.KeyRight) || msg.space()):
 		f.home = !f.home
-	case row.kind == rowField && row.field == tfName && f.shared != nil:
-		// A shared target is found by its name; renamed, it would be another.
-	case row.kind == rowField && !altRune(msg):
-		in, cmd := f.fields[row.field].Update(msg.input())
+	case row.kind == rowField && !f.locked(row) && !altRune(msg):
+		in, cmd := typeIn(f.fields[row.field], msg, sf)
 		f.fields[row.field] = in
 		return res, cmd
 	}
@@ -466,10 +462,23 @@ func (f *targetForm) move(step int) tea.Cmd {
 		f.fields[r.field].Blur()
 	}
 	f.cursor = min(max(f.cursor+step, 0), len(rows)-1)
-	if r := rows[f.cursor]; r.kind == rowField {
-		return f.fields[r.field].Focus()
+	return f.focus()
+}
+
+// focus puts the text cursor in the field the form's cursor is on, where it
+// is on one that can be typed in.
+func (f *targetForm) focus() tea.Cmd {
+	r := f.rows()[f.cursor]
+	if r.kind != rowField || f.locked(r) {
+		return nil
 	}
-	return nil
+	return f.fields[r.field].Focus()
+}
+
+// locked reports a row that cannot be changed: the name of a shared target,
+// which is found by it. Renamed, it would be another.
+func (f targetForm) locked(row formRow) bool {
+	return f.shared != nil && row.kind == rowField && row.field == tfName
 }
 
 // helpKind is what the form's cursor is on, which decides the footer.
@@ -583,8 +592,7 @@ func (f targetForm) realization(old *revier.Realization, first int, more bool, p
 // openPanel opens the form for panel i of the target form, or for a new
 // panel when i is past the last.
 func (f *targetForm) openPanel(th theme.Theme, i int) {
-	p := panelForm{open: true, index: i, kind: revier.PanelShell, title: formInput(th, "shell"), command: formInput(th, "empty for a shell"),
-		agent: formInput(th, "a named agent, in place of the command")}
+	p := panelForm{open: true, index: i, kind: revier.PanelShell, title: newFieldInput(th), command: newFieldInput(th), agent: newFieldInput(th)}
 	if i < len(f.panels) {
 		spec := f.panels[i].spec
 		p.kind = spec.Kind
@@ -646,33 +654,49 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 	case altRune(msg):
 	case p.field == pfTitle:
 		var cmd tea.Cmd
-		p.title, cmd = p.title.Update(msg.input())
+		p.title, cmd = typeIn(p.title, msg, sf)
 		return res, cmd
 	case p.field == pfCommand:
 		var cmd tea.Cmd
-		p.command, cmd = p.command.Update(msg.input())
+		p.command, cmd = typeIn(p.command, msg, sf)
 		return res, cmd
 	case p.field == pfAgent:
 		var cmd tea.Cmd
-		p.agent, cmd = p.agent.Update(msg.input())
+		p.agent, cmd = typeIn(p.agent, msg, sf)
 		return res, cmd
 	}
 	return res, nil
 }
+
+// keyColumn is the columns the keys of targets take on their rows, w wide, on
+// either screen: the label column, or where a key is wider, the widest key and
+// a blank after it. Half of the row is the most, as a key that is no chord can
+// be any text: ctrl+shift+space fits at 40 columns.
+func keyColumn(targets []revier.Target, w int) int {
+	width := configLabelWidth
+	for _, t := range targets {
+		width = max(width, lipgloss.Width(keyLabel(t.Key))+1)
+	}
+	return max(min(width, w/2), configLabelWidth)
+}
+
+// keyCell is a key, or the "+" of the add row, in a column that wide.
+func keyCell(key string, column int) string { return pad(ellipsis(key, column-1), column) }
 
 // targetNames is each target's name as its row on either screen shows it, w
 // wide, before its note, and the mark after the name: the target a tab opens
 // inside, since the screens list the targets in the file's order and a tab
 // is not under its container there. The name and its mark are padded to the
 // widest, so the notes after them stand in one column. Where that pad would
-// cut the note of a shorter one, the pad stops at a third of what the label
+// cut the note of a shorter one, the pad stops at a third of what the key
 // column leaves: one long name padded every short one's note off a narrow
 // row, and a name wider than that puts its own note after it. The name of a
 // target that is refused is cut, as the pane cuts one, where the row would lose
 // the word that says so.
 func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int) (names, marks []string) {
 	names, marks = make([]string, len(targets)), make([]string, len(targets))
-	room := w - lipgloss.Width(cursor(th, false)) - configLabelWidth - 2
+	keys := keyColumn(targets, w)
+	room := w - lipgloss.Width(cursor(th, false)) - keys - 2
 	width := 0
 	for i, t := range targets {
 		names[i] = string(t.Name)
@@ -692,7 +716,7 @@ func targetNames(th theme.Theme, targets []revier.Target, notes []string, w int)
 	}
 	for i := range targets {
 		if lipgloss.Width(names[i]+marks[i]) < width && width+lipgloss.Width(notes[i]) > room {
-			width = min(width, (w-configLabelWidth)/3)
+			width = min(width, (w-keys)/3)
 			break
 		}
 	}
@@ -789,6 +813,9 @@ func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
 		switch row.kind {
 		case rowField:
 			in = &f.fields[row.field]
+			if f.shared != nil && in.Value() == "" && f.shared.fields[row.field] == "" {
+				value = style(th.NameDim).Render(unset)
+			}
 		case rowHome:
 			value = style(th.ProjectName).Render("‹ no ›")
 			if f.home {
@@ -819,7 +846,8 @@ func (f targetForm) lines(th theme.Theme, w int) ([]string, int) {
 
 // note is what a row says beside its value. Where the target is config.toml's,
 // that is config.toml's value: that it is the one in use, or what it would be
-// without the project's.
+// without the project's. A field neither has a value for says none in the
+// value's place, and in the note while it is typed into.
 func (f targetForm) note(row formRow) string {
 	if f.shared == nil {
 		if row.kind == rowPanel {
@@ -851,24 +879,32 @@ func (f targetForm) note(row formRow) string {
 		return ""
 	}
 	switch {
-	case row.kind == rowField && row.field == tfName:
+	case f.locked(row):
 		return "config.toml's; a shared target keeps its name"
+	case value == "" && (!same || row.kind == rowField && f.fields[row.field].Focused()):
+		return "config.toml: none"
 	case same:
 		return "from config.toml"
-	case value == "":
-		return "config.toml: none"
 	}
 	return "config.toml: " + value
 }
 
-// lines is the panel form, and the line the cursor is on.
+// lines is the panel form, and the line the cursor is on. The notes say what
+// goes in each field for the kind chosen.
 func (p panelForm) lines(th theme.Theme, w int) ([]string, int) {
+	command, agent := "the program and its arguments", "only for the kind agent"
+	switch p.kind {
+	case revier.PanelShell:
+		command = "empty for your shell"
+	case revier.PanelAgent:
+		agent = "a named agent, in place of the command"
+	}
 	kind := rowStyle(th, p.field == pfKind, false)(th.ProjectName).Render("‹ " + string(p.kind) + " ›")
 	out := []string{
 		formLine(th, "    ", p.field == pfKind, "kind", nil, kind, "", w),
-		formLine(th, "    ", p.field == pfTitle, "title", &p.title, "", "", w),
-		formLine(th, "    ", p.field == pfCommand, "command", &p.command, "", "", w),
-		formLine(th, "    ", p.field == pfAgent, "agent", &p.agent, "", "", w),
+		formLine(th, "    ", p.field == pfTitle, "title", &p.title, "", "the panel's first title", w),
+		formLine(th, "    ", p.field == pfCommand, "command", &p.command, "", command, w),
+		formLine(th, "    ", p.field == pfAgent, "agent", &p.agent, "", agent, w),
 	}
 	return out, p.field
 }

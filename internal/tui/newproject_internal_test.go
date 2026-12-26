@@ -75,7 +75,7 @@ func TestProjectRootsLeaveTheBuiltinsFolderOut(t *testing.T) {
 // A choice too wide for the list ends in an ellipsis, so a sentence cut at
 // the edge does not read as a whole one.
 func TestAChoiceTooWideEndsInAnEllipsis(t *testing.T) {
-	got := ansi.Strip(choiceRows(theme.Default(), []string{"Close and delete anyway: 1 agent working"}, 0, 30))
+	got := ansi.Strip(choiceRows(theme.Default(), []string{"Close and delete anyway: 1 agent working"}, 0, -1, -1, 30))
 	if !strings.HasSuffix(strings.TrimRight(got, " "), "…") || lipgloss.Width(got) > 30 {
 		t.Errorf("row = %q, want it cut to 30 columns with an ellipsis", got)
 	}

@@ -1,0 +1,448 @@
+package tui_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
+	"github.com/hk9890/revier/internal/tui"
+)
+
+// What the new-project screen says Enter does is what Enter does, and its rows
+// answer the pointer as the rows of every other screen.
+
+// A config.toml that makes no new project is said as soon as the field holds
+// what Enter would take, with the file to repair: no other path or name helps.
+// Once it is mended, the same field is taken.
+func TestTheNewScreenNamesConfigTomlWhenItMakesNoProject(t *testing.T) {
+	testenv.NoTools(t)
+	home, agent, _ := strings.Cut(sharedTargets, "\n[[target]]\nname = \"editor\"")
+	_, agent, _ = strings.Cut(agent, "\n[[target]]\n")
+	agent = "\n[[target]]\n" + agent
+	m, file, _ := projectSurfaceOver(t, home, demoProject+"  [target.command]\n  run = [\"x\"]\n"+agent, hosttest.NewRuntime("rt"))
+	m = step(resize(m, 100, 30), "alt+n")
+	for _, typed := range []string{filepath.Join(t.TempDir(), "zz"), "zz", "https://example.com/owner/zz.git"} {
+		m = typeInto(clearField(m), typed)
+		for range 2 {
+			s := oneLine(m)
+			if !strings.Contains(s, `config.toml's target "home" lists the tab "agent", which config.toml does not declare`) ||
+				!strings.Contains(s, "Enter writes nothing until config.toml changes") {
+				t.Errorf("%s: the screen does not name config.toml:\n%s", typed, screen(m))
+			}
+			m, _ = press(m, "enter")
+		}
+		if f := footer(m); strings.Contains(f, "enter") {
+			t.Errorf("%s: footer = %q, want no enter", typed, f)
+		}
+	}
+	root := filepath.Dir(filepath.Dir(file))
+	m = typeInto(rewritten(t, m, root, home+agent), "x")
+	if s := oneLine(m); strings.Contains(s, "writes nothing") || !strings.Contains(footer(m), "enter") {
+		t.Errorf("the screen still refuses once config.toml is mended:\n%s", screen(m))
+	}
+}
+
+// The screen promises a file only where Enter writes one: a path that is no
+// full path, that is a file or whose name is no project name is refused before
+// Enter, with the reason, and Enter gives the same one.
+func TestTheNewScreenPromisesOnlyWhatEnterDoes(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "passwd")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for typed, reason := range map[string]string{
+		"~root/x":     "~root/x is not a full path",
+		file:          "passwd is not a folder",
+		file + "/sub": "not a directory",
+		"/":           `project name "/" contains`,
+	} {
+		m := typeInto(newScreen(t, 1, 100), typed)
+		if s := oneLine(m); !strings.Contains(s, reason) || !strings.Contains(s, "Enter writes nothing until the field changes") {
+			t.Errorf("%s: the screen does not refuse it with %q:\n%s", typed, reason, screen(m))
+		}
+		if f := footer(m); strings.Contains(f, "enter") {
+			t.Errorf("%s: footer = %q, want no enter", typed, f)
+		}
+		m, _ = press(m, "enter")
+		if f := footer(m); !strings.Contains(f, reason) {
+			t.Errorf("%s: Enter says %q, want %q", typed, f, reason)
+		}
+	}
+	for _, typed := range []string{t.TempDir(), filepath.Join(t.TempDir(), "new")} {
+		m := typeInto(newScreen(t, 1, 100), typed)
+		if s := screen(m); !strings.Contains(s, "Enter writes") || strings.Contains(s, "nothing") || !strings.Contains(footer(m), "enter") {
+			t.Errorf("%s: the screen does not promise its file:\n%s", typed, s)
+		}
+	}
+}
+
+// newScreenAt is the new-project screen of a width by height terminal over one
+// project at each of paths, with typed in the field.
+func newScreenAt(t *testing.T, typed string, width, height int, paths ...string) tui.Model {
+	t.Helper()
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	testenv.NoTools(t)
+	_, _, c, projects := world(t, len(paths))
+	for i := range projects {
+		projects[i].Path = paths[i]
+	}
+	inFiles(projects)
+	m := resize(refreshed(t, c, projects, emptyState(t)), width, height)
+	return typeInto(step(m, "alt+n"), typed)
+}
+
+// folderStep is that screen on its folder step for name, with a project in
+// each of parents.
+func folderStep(t *testing.T, name string, width, height int, parents ...string) tui.Model {
+	t.Helper()
+	paths := make([]string, len(parents))
+	for i, parent := range parents {
+		paths[i] = filepath.Join(parent, fmt.Sprintf("project-%02d", i))
+	}
+	return step(newScreenAt(t, name, width, height, paths...), "enter")
+}
+
+// folderRows is the rows of the folder step: what stands between the blank
+// line under its text and the one after them.
+func folderRows(m tui.Model) []string {
+	var out []string
+	_, listed, _ := strings.Cut(strings.Join(rows(m), "\n"), "\n\n")
+	for _, line := range strings.Split(listed, "\n") {
+		if line == "" {
+			break
+		}
+		out = append(out, strings.TrimLeft(line, " ▌"))
+	}
+	return out
+}
+
+// The rows of the folder step differ in the folder chosen, so a name too long
+// for them is cut and not the folder: no two rows read the same, also where the
+// folders are too long themselves. A row that fits is whole.
+func TestTheFolderRowsShowWhereEachGoes(t *testing.T) {
+	name := "some-repository-" + strings.Repeat("name-", 6) + "end!"
+	for _, parents := range [][]string{
+		{"/srv/work/dev", "/srv/work/other"},
+		{"/srv/a-long-folder-for-work/dev-and-more-things/checkouts", "/srv/a-long-folder-for-home/dev-and-more-things/checkouts"},
+	} {
+		for _, width := range []int{40, 60, 80} {
+			m := folderStep(t, name, width, 40, parents...)
+			got := folderRows(m)
+			seen := map[string]bool{}
+			for _, row := range got {
+				seen[row] = true
+				if !strings.Contains(row, "/some-re") {
+					t.Errorf("at %d, row %q does not say what goes in the folder", width, row)
+				}
+			}
+			if len(got) != 3 || len(seen) != 3 {
+				t.Errorf("at %d, rows = %q, want one for each folder, all different:\n%s", width, got, screen(m))
+			}
+			fits(t, m, width)
+		}
+	}
+	got := folderRows(folderStep(t, name, 60, 40, "/srv/work/dev", "/srv/work/other"))
+	if len(got) != 3 || !strings.HasPrefix(got[0], "/srv/work/dev/some-") || !strings.HasPrefix(got[1], "/srv/work/other/some-") {
+		t.Errorf("rows = %q, want each folder whole", got)
+	}
+	got = folderRows(folderStep(t, name, 120, 40, "/srv/work/dev", "/srv/work/other"))
+	if len(got) != 3 || got[0] != "/srv/work/dev/"+name || got[1] != "/srv/work/other/"+name || got[2] != "~/"+name {
+		t.Errorf("rows = %q, want each path whole where it fits", got)
+	}
+}
+
+// The rows of the folder step take the pointer as the rows of every screen do:
+// a click puts the cursor on one, a double click runs Enter on it, and the
+// wheel moves the choice.
+func TestTheFolderStepTakesThePointer(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	m, hand := clocked(folderStep(t, "fresh", 140, 30, first, second))
+	x, y := cellOf(t, m, second+"/fresh")
+	m = clickAt(m, x, y)
+	if line := cursorOn(m); !strings.Contains(line, second+"/fresh") {
+		t.Fatalf("cursor on %q after a click on the second folder", line)
+	}
+	m = wheel(m, 5, tea.MouseWheelUp)
+	if line := cursorOn(m); !strings.Contains(line, first+"/fresh") {
+		t.Errorf("cursor on %q after a turn of the wheel up, want the first folder", line)
+	}
+	m = wheel(m, 5, tea.MouseWheelDown)
+	if line := cursorOn(m); !strings.Contains(line, second+"/fresh") {
+		t.Errorf("cursor on %q after a turn of the wheel down, want the second folder", line)
+	}
+	*hand = hand.Add(time.Second)
+	m = clickAt(clickAt(m, x, y), x, y)
+	if info, err := os.Stat(filepath.Join(second, "fresh")); err != nil || !info.IsDir() {
+		t.Errorf("a double click does not make the project in its folder: %v\n%s", err, screen(m))
+	}
+}
+
+// A folder listed under a full path takes the pointer too, and the text over
+// the rows follows it. The rows stand still under the second click, also when
+// the first one changes how long that text is, and in a list the wheel
+// scrolled.
+func TestAListedFolderTakesThePointer(t *testing.T) {
+	base := t.TempDir()
+	for i := range 30 {
+		if err := os.Mkdir(filepath.Join(base, fmt.Sprintf("folder-%02d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	added := func(m tui.Model, name string) bool {
+		return !strings.Contains(barLine(m), "Add a project") && strings.Contains(selectedRow(t, m), name)
+	}
+	// The folder typed is a project already, which is refused in fewer lines
+	// than a file is promised in.
+	m := newScreenAt(t, base+"/", 100, 20, base)
+	x, y := cellOf(t, m, "folder-03")
+	m = clickAt(m, x, y)
+	if s := screen(m); !strings.Contains(cursorOn(m), "folder-03") || !strings.Contains(s, "folder-03.toml") {
+		t.Fatalf("a click does not choose the folder under it:\n%s", s)
+	}
+	if m = clickAt(m, x, y); !added(m, "folder-03") {
+		t.Errorf("a double click does not add the folder under it:\n%s", screen(m))
+	}
+
+	m = newScreenAt(t, base+"/", 100, 20, "/p/other")
+	for range 40 {
+		m = wheel(m, 5, tea.MouseWheelDown)
+	}
+	if !strings.Contains(cursorOn(m), "folder-29") {
+		t.Fatalf("the wheel does not reach the last folder:\n%s", screen(m))
+	}
+	x, y = cellOf(t, m, "folder-24")
+	if m = clickAt(clickAt(m, x, y), x, y); !added(m, "folder-24") {
+		t.Errorf("a double click in a scrolled list does not add the folder under it:\n%s", screen(m))
+	}
+}
+
+// The text over the rows, which says what Enter writes, comes back with the
+// first row and with a key typed.
+func TestTheTextOverTheFoldersComesBack(t *testing.T) {
+	base := t.TempDir()
+	for i := range 30 {
+		if err := os.Mkdir(filepath.Join(base, fmt.Sprintf("folder-%02d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := downs(newScreenAt(t, base+"/", 100, 20, "/p/other"), 30)
+	if strings.Contains(screen(m), "Enter writes") {
+		t.Fatalf("the rows do not scroll at this size:\n%s", screen(m))
+	}
+	typed := typeInto(m, "folder")
+	for range 30 {
+		m, _ = press(m, "up")
+	}
+	for name, m := range map[string]tui.Model{"a key typed": typed, "up to the first row": m} {
+		if !strings.Contains(screen(m), "Enter writes") {
+			t.Errorf("%s does not bring the text over the rows back:\n%s", name, screen(m))
+		}
+	}
+}
+
+// A shared target that needs the project's git URL refuses, before Enter, only a
+// folder that is to be created: it has no URL, and a clone has. A folder that is
+// there can have an origin, which Enter reads.
+func TestTheNewScreenRefusesForTheURLOnlyWhatHasNone(t *testing.T) {
+	testenv.NoTools(t)
+	const web = "\n[[target]]\nname = \"web\"\n  [target.command]\n  run = [\"repo-web\", \"{{.GitURL}}\"]\n"
+	m, _, _ := projectSurfaceOver(t, sharedTargets+web, demoProject, hosttest.NewRuntime("rt"))
+	m = step(resize(m, 100, 30), "alt+n")
+	for typed, refused := range map[string]bool{
+		"https://example.com/owner/zz.git":   false,
+		t.TempDir():                          false,
+		filepath.Join(t.TempDir(), "absent"): true,
+	} {
+		m = typeInto(clearField(m), typed)
+		s := oneLine(m)
+		if got := strings.Contains(s, "Enter writes nothing until the field changes") && strings.Contains(s, "{{.GitURL}}"); got != refused {
+			t.Errorf("%s: refused = %v, want %v:\n%s", typed, got, refused, screen(m))
+		}
+		if got := !strings.Contains(footer(m), "enter"); got != refused {
+			t.Errorf("%s: footer = %q, want enter left out: %v", typed, footer(m), refused)
+		}
+	}
+}
+
+// The rows stand still under a double click also where a choice is refused in
+// more lines than a file is promised in, and the other way round.
+func TestARefusalOfManyLinesMovesNoFolder(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "a-folder-to-make-the-path-long", "and-one-more-to-wrap-it", "checkouts")
+	for _, name := range []string{"foo-a", "foo-b", "foo-c"} {
+		if err := os.MkdirAll(filepath.Join(base, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, width := range []int{40, 56, 60, 64, 80, 120} {
+		for name, taken := range map[string]string{"the folder typed": base, "a folder listed": filepath.Join(base, "foo-b")} {
+			m := newScreenAt(t, base+"/", width, 40, taken)
+			// The last line that names it is its row: the text over the rows can
+			// name it too.
+			line := func() int {
+				at := -1
+				for i, line := range lines(m) {
+					if strings.Contains(line, "foo-c") {
+						at = i
+					}
+				}
+				return at
+			}
+			want := line()
+			for range 3 {
+				m, _ = press(m, "down")
+				if got := line(); got != want {
+					t.Errorf("at %d with %s taken, foo-c is on line %d, want %d:\n%s", width, name, got, want, screen(m))
+				}
+			}
+		}
+	}
+}
+
+// The wheel and ↑ go back over the first folder to the path typed, which Enter
+// then adds, and the wheel ends a refusal in the footer, as a key does.
+func TestTheChoiceGoesBackToThePathTyped(t *testing.T) {
+	base := t.TempDir()
+	for _, name := range []string{"one", "two"} {
+		if err := os.Mkdir(filepath.Join(base, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := newScreenAt(t, base+"/", 100, 30, filepath.Join(base, "one"))
+	m = wheel(m, 5, tea.MouseWheelDown)
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "already project") {
+		t.Fatalf("footer = %q, want the refusal of a folder that is a project", f)
+	}
+	m = wheel(m, 5, tea.MouseWheelDown)
+	if f := footer(m); !strings.Contains(f, "enter add the project") {
+		t.Errorf("footer = %q after the wheel, want the keys of the folder now chosen", f)
+	}
+	for range 2 {
+		m = wheel(m, 5, tea.MouseWheelUp)
+	}
+	if s := screen(m); cursorOn(m) != "" || !strings.Contains(s, filepath.Base(base)+".toml") {
+		t.Errorf("the choice does not go back to the path typed:\n%s", s)
+	}
+}
+
+// Enter reads config.toml as it is now, so a file mended while the terminal said
+// nothing of the focus is taken at once.
+func TestEnterOnTheNewScreenReadsConfigTomlAgain(t *testing.T) {
+	testenv.NoTools(t)
+	broken, _, _ := strings.Cut(sharedTargets, "\n[[target]]\nname = \"editor\"")
+	m, file, _ := projectSurfaceOver(t, broken, demoProject, hosttest.NewRuntime("rt"))
+	dir := filepath.Join(t.TempDir(), "zz")
+	m = typeInto(step(resize(m, 100, 30), "alt+n"), dir)
+	if s := oneLine(m); !strings.Contains(s, "until config.toml changes") {
+		t.Fatalf("the screen does not refuse:\n%s", screen(m))
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(filepath.Dir(file)), "config.toml"), []byte(sharedTargets), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if m = step(m, "enter"); !strings.Contains(screen(m), "This folder is not there") {
+		t.Errorf("Enter does not take the path once config.toml is mended:\n%s", screen(m))
+	}
+	m, _ = press(m, "esc")
+	if s := oneLine(m); strings.Contains(s, "writes nothing") || !strings.Contains(s, "home, editor, agent") {
+		t.Errorf("the screen still speaks of config.toml as it was:\n%s", screen(m))
+	}
+}
+
+// A press that changes nothing in the field, as ctrl+v with nothing to paste,
+// keeps the folder chosen under it.
+func TestAPressThatTypesNothingKeepsTheChoice(t *testing.T) {
+	base := t.TempDir()
+	if err := os.Mkdir(filepath.Join(base, "one"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := downs(newScreenAt(t, base+"/", 100, 30, "/p/other"), 1)
+	m, _ = send(m, tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+	if line := cursorOn(m); !strings.Contains(line, "/one") {
+		t.Errorf("the choice after ctrl+v = %q, want the folder chosen before", line)
+	}
+}
+
+// The rows stand still too where the path typed is refused for itself and every
+// folder under it for config.toml.
+func TestAConfigTomlRefusalMovesNoFolder(t *testing.T) {
+	base := t.TempDir()
+	if err := os.Mkdir(filepath.Join(base, "one"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testenv.NoTools(t)
+	broken, _, _ := strings.Cut(sharedTargets, "\n[[target]]\nname = \"editor\"")
+	broken += "\n[[target]]\nname = \"agent\"\nkey = 5\n"
+	m, _, _ := projectSurfaceOver(t, broken, strings.Replace(demoProject, "/tmp/demo", base, 1), hosttest.NewRuntime("rt"))
+	for _, width := range []int{60, 80, 100} {
+		m := typeInto(step(resize(m, width, 30), "alt+n"), base+"/")
+		_, want := cellOf(t, m, "/one")
+		m, _ = press(m, "down")
+		if _, got := cellOf(t, m, "/one"); got != want {
+			t.Errorf("at %d the folder moves from line %d to %d:\n%s", width, want, got, screen(m))
+		}
+	}
+}
+
+// Enter that finds config.toml changed takes the change into the surface also
+// where it adds the project at once, and where only an [[agent]] changed.
+func TestEnterTakesEveryChangeOfConfigToml(t *testing.T) {
+	testenv.NoTools(t)
+	const late = "\n[[target]]\nname = \"late\"\n  [target.command]\n  run = [\"x\"]\n"
+	m, file, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	cfg := filepath.Join(filepath.Dir(filepath.Dir(file)), "config.toml")
+	if err := os.WriteFile(cfg, []byte(sharedTargets+late), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = step(typeInto(step(m, "alt+n"), t.TempDir()), "enter")
+	if strings.Contains(barLine(m), "Add a project") {
+		t.Fatalf("the folder is not added:\n%s", screen(m))
+	}
+	if m, _ = press(m, "alt+c"); !strings.Contains(screen(m), "late") {
+		t.Errorf("the config screen does not have the new target:\n%s", screen(m))
+	}
+
+	reviewed := strings.Replace(sharedTargets, "command = [\"claude\"]", "agent = \"review\"", 1)
+	m, file, _ = projectSurfaceOver(t, reviewed, demoProject, hosttest.NewRuntime("rt"))
+	cfg = filepath.Join(filepath.Dir(filepath.Dir(file)), "config.toml")
+	m = typeInto(step(m, "alt+n"), filepath.Join(t.TempDir(), "zz"))
+	if !strings.Contains(oneLine(m), "until config.toml changes") {
+		t.Fatalf("the screen takes a panel of an agent nobody declares:\n%s", screen(m))
+	}
+	if err := os.WriteFile(cfg, []byte(reviewed+"\n[[agent]]\nname = \"review\"\ncommand = [\"claude\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(step(m, "enter"), "esc")
+	if s := oneLine(m); strings.Contains(s, "writes nothing") {
+		t.Errorf("the screen still refuses once the agent is declared:\n%s", screen(m))
+	}
+}
+
+// A folder that has the name already takes room for its note on its own row
+// alone: the other rows keep as much of their folder as with no such row.
+func TestOneRowsNoteCutsNoOtherFolder(t *testing.T) {
+	long := filepath.Join(t.TempDir(), "one/two/three/four/five/six/seven/eight/nine/ten/checkouts")
+	const name = "a-project-of-twenty-c"
+	other := t.TempDir()
+	row := func() string {
+		for _, r := range folderRows(folderStep(t, name, 90, 40, long, other)) {
+			if strings.Contains(r, "checkouts") {
+				return r
+			}
+		}
+		return ""
+	}
+	before := row()
+	if err := os.Mkdir(filepath.Join(other, name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if after := row(); before == "" || after != before {
+		t.Errorf("row = %q beside a folder that is there, want %q", after, before)
+	}
+}

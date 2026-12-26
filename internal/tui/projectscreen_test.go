@@ -3,8 +3,12 @@ package tui_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -545,5 +549,333 @@ func TestEnterOnAnUntouchedFieldKeepsWhatTheFileHolds(t *testing.T) {
 		if f := footer(m); strings.Contains(f, "enter save") {
 			t.Errorf("footer = %q, want the field of %s closed", f, row)
 		}
+	}
+}
+
+// targetSection is the lines of a settings screen's Targets section.
+func targetSection(m tui.Model) []string {
+	_, section, _ := strings.Cut(screen(m), " Targets ─")
+	section, _, _ = strings.Cut(section, " Tags ─")
+	return strings.Split(section, "\n")[1:]
+}
+
+// A key wider than the label column leaves a blank before the target's name,
+// and the names of all targets and of the add row start in one column, on
+// both screens.
+func TestALongTargetKeyStandsApartFromTheName(t *testing.T) {
+	const diff = `
+[[target]]
+name = "diff"
+key = "ctrl-shift-left"
+  [target.command]
+  run = ["meld"]
+`
+	onProject, _, _ := projectSurface(t, demoProject+diff, hosttest.NewRuntime("rt"))
+	onProject, _ = press(onProject, "alt+e")
+	onConfig, _ := targetsSurfaceOver(t, sharedTargets+diff)
+	onConfig, _ = press(onConfig, "alt+c")
+	row := regexp.MustCompile(`^[ ▌]*(?:(?:ctrl\S+|\+) +)?(home|editor|agent|diff|add a target)(?: |$)`)
+	for name, m := range map[string]tui.Model{"config": onConfig, "project": onProject} {
+		for _, width := range []int{60, 80, 140} {
+			m = resize(m, width, 60)
+			if s := screen(m); !strings.Contains(s, "ctrl+shift+left diff") {
+				t.Errorf("%s screen at %d does not show the whole key, a blank and the name:\n%s", name, width, s)
+			}
+			names, columns := map[string]bool{}, map[int]bool{}
+			for _, line := range targetSection(m) {
+				if at := row.FindStringSubmatchIndex(line); at != nil {
+					names[line[at[2]:at[3]]] = true
+					columns[lipgloss.Width(line[:at[2]])] = true
+				}
+			}
+			if len(names) != 5 || len(columns) != 1 {
+				t.Errorf("%s screen at %d: the names %v start at columns %v, want all five in one:\n%s", name, width, names, columns, screen(m))
+			}
+			fits(t, m, width)
+		}
+	}
+}
+
+// The project screen scrolls as the config screen does: the wheel scrolls the
+// body past the cursor, and the next key brings the cursor's row back.
+func TestTheWheelScrollsTheProjectScreen(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	for _, width := range []int{60, 80} {
+		m = resize(m, width, 14)
+		m, _ = press(m, "alt+e")
+		before := screen(m)
+		m = wheel(m, 5, tea.MouseWheelDown)
+		if screen(m) == before {
+			t.Errorf("at %dx14 the wheel changes nothing:\n%s", width, before)
+		}
+		for range 20 {
+			m = wheel(m, 5, tea.MouseWheelDown)
+		}
+		if s := screen(m); !strings.Contains(s, "add a tag") || cursorOn(m) != "" {
+			t.Errorf("at %dx14 the wheel does not reach the last row, past the cursor:\n%s", width, s)
+		}
+		if line := cursorOn(downs(m, 1)); !strings.Contains(line, "Path") {
+			t.Errorf("at %dx14 the next key shows the cursor on %q, want the row after the first", width, line)
+		}
+		m, _ = press(m, "esc")
+	}
+}
+
+// Back on the first row of a section, its heading is in view again.
+func TestTheProjectScreensFirstRowKeepsItsHeading(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 80, 14), "alt+e")
+	m = downs(m, 20)
+	if strings.Contains(screen(m), "Project ─") {
+		t.Fatalf("the screen does not scroll at this size:\n%s", screen(m))
+	}
+	for range 20 {
+		m, _ = press(m, "up")
+	}
+	if s := screen(m); !strings.Contains(s, "Project ─") || !strings.Contains(cursorOn(m), "Name") {
+		t.Errorf("up to the first row does not show its heading again:\n%s", s)
+	}
+}
+
+// A form just opened stands at the top of the body where the body is too
+// short for all of it, and shows as much of itself as there is room for.
+func TestAFormOnTheProjectScreenOpensAtTheTop(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 80, 24), "alt+e")
+	m = configOn(t, m, "add a target")
+	m, _ = press(m, "enter")
+	if s := screen(m); !strings.Contains(s, "add a panel") || !strings.Contains(cursorOn(m), "name") {
+		t.Errorf("the opened form does not start at the top of the body:\n%s", s)
+	}
+	m = downs(m, 30)
+	if line := cursorOn(m); !strings.Contains(line, "timeout") {
+		t.Errorf("the cursor's line is %q at the end of the form, want timeout in view:\n%s", line, screen(m))
+	}
+}
+
+// The footer offers the delete only where it acts: not on a shared target the
+// project does not change.
+func TestTheProjectScreenOffersDeleteWhereItActs(t *testing.T) {
+	const own = "\n[[target]]\nname = \"diff\"\n  [target.command]\n  run = [\"meld\"]\n\n[tags]\nlang = \"go\"\n"
+	m, _, _ := projectSurface(t, demoProject+own, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	for _, row := range []struct {
+		text    string
+		deletes bool
+	}{{"home", false}, {"editor", true}, {"agent in home", false}, {"diff", true}, {"lang", true}} {
+		m = configOn(t, m, row.text)
+		f := footer(m)
+		if got := strings.Contains(f, "alt+del delete"); got != row.deletes || !strings.Contains(f, "enter edit") {
+			t.Errorf("footer on %s = %q, want delete offered: %v", row.text, f, row.deletes)
+		}
+	}
+}
+
+// An empty field of a shared target that config.toml leaves empty too says
+// none, so the note after it does not read as its value. The field the cursor
+// is in shows the note alone, in the words of a value that differs.
+func TestAnEmptyFieldOfASharedTargetSaysNone(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	m = configOn(t, m, "home")
+	m, _ = press(m, "enter")
+	for _, want := range []string{"match class   none  from config.toml", "match title   ^session:{{.Name}}$  from config.toml"} {
+		if s := screen(m); !strings.Contains(s, want) {
+			t.Errorf("the form does not say %q:\n%s", want, s)
+		}
+	}
+	m = configOn(t, m, "match class")
+	if line := cursorOn(m); !strings.Contains(line, "config.toml: none") || strings.Contains(line, "none  from") {
+		t.Errorf("the empty field typed into = %q, want its note to say config.toml has none", line)
+	}
+	m = typeInto(m, "x")
+	if line := cursorOn(m); !strings.Contains(line, "x  config.toml: none") {
+		t.Errorf("the field typed into = %q, want the note of a value that differs", line)
+	}
+	m = downs(clearField(m), 1)
+	if s := screen(m); !strings.Contains(s, "match class   none  from config.toml") {
+		t.Errorf("the field emptied again does not say none:\n%s", s)
+	}
+}
+
+// The name of a shared target cannot be typed over: the form opens with the
+// reason beside it at 80 columns, and nothing typed reaches it. The next row
+// takes typing, and so does the name of a target of the project's own.
+func TestASharedTargetsNameSaysWhyItIsFixed(t *testing.T) {
+	const own = "\n[[target]]\nname = \"diff\"\n  [target.command]\n  run = [\"meld\"]\n"
+	m, _, _ := projectSurface(t, demoProject+own, hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 80, 24), "alt+e")
+	m = configOn(t, m, "home")
+	m, blinks := press(m, "enter")
+	const want = "name          home  config.toml's; a shared target keeps its name"
+	if line := cursorOn(m); !strings.Contains(line, want) {
+		t.Errorf("the form opens on %q, want %q", line, want)
+	}
+	if blinks != nil {
+		t.Error("the form opens with a text cursor in a name that cannot be typed")
+	}
+	m = typeInto(m, "abc")
+	if line := cursorOn(m); !strings.Contains(line, want) {
+		t.Errorf("the name after typing = %q, want it as it was, with its reason", line)
+	}
+	m, _ = press(m, "down")
+	m, _ = press(m, "up")
+	if line := cursorOn(m); !strings.Contains(line, want) {
+		t.Errorf("back on the name = %q, want its reason", line)
+	}
+	m = typeInto(downs(m, 1), "ctrl-shift-h")
+	if line := cursorOn(m); !strings.Contains(line, "ctrl-shift-h") {
+		t.Errorf("the key field = %q, want it typed in", line)
+	}
+	m, _ = press(m, "esc")
+	m = configOn(t, m, "diff")
+	m, _ = press(m, "enter")
+	if line := cursorOn(typeInto(m, "s")); !strings.Contains(line, "diffs") {
+		t.Errorf("a target of the project's own = %q, want its name typed in", line)
+	}
+}
+
+// A click leaves the rows where they are, wherever the wheel left them, so the
+// second click of a double click lands on the row of the first, on both
+// settings screens.
+func TestADoubleClickOnAScrolledSettingsScreenOpensItsRow(t *testing.T) {
+	for name, open := range map[string]func() tui.Model{
+		"project": func() tui.Model {
+			m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+			m, _ = press(m, "alt+e")
+			return m
+		},
+		"config": func() tui.Model {
+			m, _ := targetsSurface(t)
+			m, _ = press(m, "alt+c")
+			return m
+		},
+	} {
+		for _, height := range []int{12, 14, 16} {
+			for notches := range 12 {
+				m := resize(open(), 80, height)
+				for range notches {
+					m = wheel(m, 5, tea.MouseWheelDown)
+				}
+				if !strings.Contains(screen(m), "add a target") {
+					continue
+				}
+				before := screen(m)
+				x, y := cellOf(t, m, "add a target")
+				m = clickAt(m, x, y)
+				if _, now := cellOf(t, m, "add a target"); now != y {
+					t.Errorf("%s at %d lines, %d notches: the first click moves its row from %d to %d:\n%s", name, height, notches, y, now, before)
+				}
+				m = clickAt(m, x, y)
+				if s := screen(m); !strings.Contains(s, "such as editor") {
+					t.Errorf("%s at %d lines, %d notches: the double click opens no form:\n%s", name, height, notches, s)
+				}
+			}
+		}
+	}
+}
+
+// A row clicked is still in view after the terminal gets shorter.
+func TestAClickedSettingsRowStaysInViewOnAShorterTerminal(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 80, 14), "alt+e")
+	x, y := cellOf(t, m, "editor")
+	m = resize(clickAt(m, x, y), 80, 10)
+	if line := cursorOn(m); !strings.Contains(line, "editor") {
+		t.Errorf("the cursor's line = %q, want the clicked row in view:\n%s", line, screen(m))
+	}
+}
+
+// A clicked row stays in view when a narrower terminal wraps the problems over
+// it into more lines, and a taller terminal keeps the place the wheel reached.
+func TestASettingsScreenKeepsItsPlaceAtAResize(t *testing.T) {
+	configRoot(t, "[ui]\ntheme = \"nope\"\nglyphs = \"nope\"\n")
+	_, _, c, projects := world(t, 1)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 98, 16)
+	m, _ = press(m, "alt+c")
+	for range 8 {
+		m = wheel(m, 5, tea.MouseWheelUp)
+	}
+	x, y := cellOf(t, m, "Trigger key")
+	m = resize(clickAt(m, x, y), 40, 16)
+	if line := cursorOn(m); !strings.Contains(line, "Trigger key") {
+		t.Errorf("the cursor's line = %q on the narrower terminal, want the clicked row in view:\n%s", line, screen(m))
+	}
+
+	m, _, _ = projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	m, _ = press(resize(m, 80, 10), "alt+e")
+	m = downs(m, 30)
+	for range 30 {
+		m = wheel(m, 5, tea.MouseWheelUp)
+	}
+	if s := screen(resize(m, 80, 11)); !strings.Contains(s, "Project ─") {
+		t.Errorf("a taller terminal leaves the place the wheel reached:\n%s", s)
+	}
+}
+
+// The wheel reaches the vars under the last row, where the line that says more
+// is below goes, and the next key brings the cursor's row back.
+func TestTheWheelReachesTheVars(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject+"\n[vars]\nalpha = \"1\"\nomega = \"last\"\n", hosttest.NewRuntime("rt"))
+	for _, height := range []int{10, 14, 16} {
+		m = resize(m, 80, height)
+		m, _ = press(m, "alt+e")
+		if !saysMore(m) {
+			t.Fatalf("at %d lines nothing says that more is below:\n%s", height, screen(m))
+		}
+		for range 30 {
+			m = wheel(m, 5, tea.MouseWheelDown)
+		}
+		if s := screen(m); !strings.Contains(s, "omega") || saysMore(m) {
+			t.Errorf("at %d lines the wheel does not reach the last var:\n%s", height, s)
+		}
+		if line := cursorOn(downs(m, 1)); !strings.Contains(line, "Path") {
+			t.Errorf("at %d lines the next key shows the cursor on %q, want the row after the first", height, line)
+		}
+		m, _ = press(m, "esc")
+	}
+}
+
+// The next key brings the cursor's row back after the wheel took it out of view,
+// also ↓ on the last row and ↑ on the first, which otherwise scroll on into the
+// text past them.
+func TestTheEndKeysBringBackARowTheWheelLeft(t *testing.T) {
+	onProject, _, _ := projectSurface(t, demoProject+"\n[vars]\nalpha = \"1\"\nomega = \"last\"\n", hosttest.NewRuntime("rt"))
+	onProject, _ = press(resize(onProject, 80, 12), "alt+e")
+	onProject = configOn(t, onProject, "add a tag")
+	for range 30 {
+		onProject = wheel(onProject, 5, tea.MouseWheelUp)
+	}
+	if line := cursorOn(onProject); line != "" {
+		t.Fatalf("the wheel leaves the cursor in view: %q", line)
+	}
+	onProject = downs(onProject, 1)
+	if line := cursorOn(onProject); !strings.Contains(line, "add a tag") {
+		t.Errorf("↓ on the last row shows the cursor on %q, want its row back:\n%s", line, screen(onProject))
+	}
+	if s := screen(downs(onProject, 9)); !strings.Contains(s, "omega") {
+		t.Errorf("↓ does not go on to the last var:\n%s", s)
+	}
+
+	// The wheel past the row is reading on, and ↓ goes on with it.
+	onProject, _ = press(onProject, "home")
+	onProject, _ = press(onProject, "end")
+	onProject = resize(onProject, 80, 9)
+	for range 30 {
+		onProject = wheel(onProject, 5, tea.MouseWheelDown)
+	}
+	if onProject = downs(onProject, 1); cursorOn(onProject) != "" || !strings.Contains(screen(onProject), "omega") {
+		t.Errorf("↓ under the last row goes back to it:\n%s", screen(onProject))
+	}
+
+	configRoot(t, "[ui]\ntheme = \"nope\"\n")
+	_, _, c, projects := world(t, 1)
+	onConfig, _ := press(resize(refreshed(t, c, projects, emptyState(t)), 60, 10), "alt+c")
+	for range 30 {
+		onConfig = wheel(onConfig, 5, tea.MouseWheelDown)
+	}
+	onConfig, _ = press(onConfig, "up")
+	if line := cursorOn(onConfig); !strings.Contains(line, "Theme") {
+		t.Errorf("↑ on the first row shows the cursor on %q, want its row back:\n%s", line, screen(onConfig))
 	}
 }

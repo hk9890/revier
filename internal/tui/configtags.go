@@ -114,7 +114,7 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 		return res, nil
 	}
-	in, cmd := cs.text.Update(msg.input())
+	in, cmd := typeIn(cs.text, msg, sf)
 	cs.text = in
 	return res, cmd
 }

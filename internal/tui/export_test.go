@@ -251,6 +251,12 @@ func (m Model) Core() *core.Core { return m.core }
 // Projects is the projects the surface holds.
 func (m Model) Projects() []core.Project { return m.projects }
 
+// Clipboard is the answer of the clipboard to a ctrl+v that was the last press,
+// with after in front of the cursor: its text, or why it could not be read.
+func (m Model) Clipboard(after, text string, err error) tea.Msg {
+	return clipboardMsg{moves: m.moves, after: after, text: text, err: err}
+}
+
 // FooterErrAt is when the error in the footer was set, which the logs screen
 // opens on.
 func (m Model) FooterErrAt() time.Time {

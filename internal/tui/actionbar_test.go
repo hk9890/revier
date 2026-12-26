@@ -231,7 +231,7 @@ func TestTheNewProjectScreenNamesTheSharedTargetsWhenOneIsHome(t *testing.T) {
 	shared := []map[string]any{{
 		"name": "home", "home": true,
 		"runtime": map[string]any{
-			"name": "session:{{.Name}}", "match": map[string]any{"title": "^session:{{.Name}}$"},
+			"name": "session:{{.Name}}", "launch": []any{"zsh"}, "match": map[string]any{"title": "^session:{{.Name}}$"},
 		},
 	}}
 	m := tui.NewWithoutWaits(c, projects, emptyState(t), configHome(), &config.Config{Targets: shared}, time.Second, theme.Default(), "")
