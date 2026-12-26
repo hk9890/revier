@@ -69,7 +69,13 @@ revier agent read shop --screen --lines 40     # what its panel shows
 revier agent send-keys shop esc                # interrupt, or answer a dialog
 ```
 
-The first argument is the agent's address: `<project>:<target>:<panel>`,
+To wait for the first of several agents, name them all:
+
+```bash
+revier agent wait shop docs:home:11 --until stopped --timeout 600   # prints: docs:home:11 done
+```
+
+Each command takes the agent's address: `<project>:<target>:<panel>`,
 for example `shop:home:7`. The agent list shows it in the pane, `revier list
 --agents` prints it for each agent, and `agent new --no-focus` prints it. A
 panel of a tab target has the tab's target in its address, also when the tab
@@ -103,6 +109,12 @@ named agents, both name the default agent, the one that runs no named agent.
   holds, such as `{"status": "idle", "session": "..."}`. It is the id when
   the wait ends: Claude Code starts another conversation on `/clear`. A
   harness that does not name its conversation leaves it empty.
+- `wait` with several agents ends on the first that reaches the state, and
+  prints its address, as you gave it, before the state. When several match at
+  once, that is the first in your order, so leave out an agent that is
+  already at rest. An agent that ends or whose tab closes during the wait
+  gives `gone` in place of a state, and `wait` exits `0`. A timeout names each
+  agent with its state. `--json` adds the `address`.
 - `read` needs a harness whose conversation revier can read, which today is
   Claude Code. `--screen` works for every harness. For an agent that
   ended, give the whole address, `shop:agent:8`: it prints what the agent left

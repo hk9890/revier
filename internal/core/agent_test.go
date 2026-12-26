@@ -219,6 +219,149 @@ func TestWaitEndsWhenTheAgentIsGone(t *testing.T) {
 	}
 }
 
+// waitAny finds the agents of addrs in the project and waits until one is at
+// rest. The deadline only bounds the test.
+func waitAny(t *testing.T, c *core.Core, addrs ...string) ([]core.Agent, int, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	agents, err := c.Agents(ctx, addressed(t, addrs...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle})
+	return agents, i, err
+}
+
+func addressed(t *testing.T, addrs ...string) []core.Addressed {
+	t.Helper()
+	p := prepared(t, project())
+	named := make([]core.Addressed, len(addrs))
+	for i, addr := range addrs {
+		named[i] = core.Addressed{Project: p, Addr: addr}
+	}
+	return named
+}
+
+// onListing runs then at the nth listing of the runtime, before it answers.
+func onListing(rt *hosttest.FakeRuntime, n int, then func()) {
+	rt.OnInstances = func() {
+		if n--; n == 0 {
+			then()
+		}
+	}
+}
+
+func TestWaitAnyEndsOnTheFirstThatMatches(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "busy"), agentPanel("2", "busy"), agentPanel("3", "busy"))
+	onListing(rt, 3, func() { rt.Retitle("2", "idle") })
+
+	agents, i, err := waitAny(t, c, "home:1", "home:2", "home:3")
+	if err != nil || i != 1 || agents[i].State.Status != revier.StatusIdle {
+		t.Fatalf("WaitAny = %d, %v with %+v; want place 1, idle", i, err, agents)
+	}
+}
+
+// Several that match in one listing are the first in the order given, at the
+// start and later alike.
+func TestWaitAnyTakesTheOrderGiven(t *testing.T) {
+	for _, listing := range []int{1, 2} {
+		c, rt := agentCore(agentPanel("1", "busy"), agentPanel("2", "busy"), agentPanel("3", "busy"))
+		onListing(rt, listing, func() {
+			rt.Retitle("1", "idle")
+			rt.Retitle("3", "idle")
+		})
+		if _, i, err := waitAny(t, c, "home:2", "home:3", "home:1"); err != nil || i != 1 {
+			t.Errorf("idle at listing %d: WaitAny = %d, %v; want place 1, home:3", listing, i, err)
+		}
+	}
+}
+
+// Whether the agent exited to its shell, its program ended or its tab was
+// closed, the wait ends on it, with the state it was in last.
+func TestWaitAnyEndsOnAnAgentThatIsGone(t *testing.T) {
+	ended := agentPanel("2", "busy")
+	ended.Ended = true
+	for name, end := range map[string]func(*hosttest.FakeRuntime, revier.TargetRef){
+		"exited to its shell": func(rt *hosttest.FakeRuntime, _ revier.TargetRef) { rt.Replace(shellPanel("2")) },
+		"program ended":       func(rt *hosttest.FakeRuntime, _ revier.TargetRef) { rt.Replace(ended) },
+		"tab closed": func(rt *hosttest.FakeRuntime, ref revier.TargetRef) {
+			if err := rt.ClosePanel(t.Context(), ref, "2"); err != nil {
+				t.Error(err)
+			}
+		},
+	} {
+		c, rt := agentCore(agentPanel("1", "busy"), agentPanel("2", "busy"))
+		first, err := c.Agent(t.Context(), prepared(t, project()), "home:2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		onListing(rt, 2, func() { end(rt, first.Ref) })
+
+		agents, i, err := waitAny(t, c, "home:1", "home:2")
+		if err != nil || i != 1 || !agents[i].Gone || agents[i].State.Status != revier.StatusWorking {
+			t.Errorf("%s: WaitAny = %d, %v with %+v; want place 1, gone, last working", name, i, err, agents)
+		}
+	}
+}
+
+// A panel whose harness has not started is waited for, and is not gone. One
+// that closes before its harness starts is.
+func TestWaitAnyWaitsForAHarnessToStart(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "busy"), shellPanel("2"))
+	onListing(rt, 4, func() { rt.Replace(agentPanel("2", "idle")) })
+	if agents, i, err := waitAny(t, c, "home:1", "home:2"); err != nil || i != 1 || agents[i].Gone {
+		t.Errorf("WaitAny = %d, %v with %+v; want place 1, started", i, err, agents)
+	}
+
+	ended := shellPanel("2")
+	ended.Ended = true
+	c, rt = agentCore(agentPanel("1", "busy"), shellPanel("2"))
+	onListing(rt, 4, func() { rt.Replace(ended) })
+	if agents, i, err := waitAny(t, c, "home:1", "home:2"); err != nil || i != 1 || !agents[i].Gone {
+		t.Errorf("WaitAny = %d, %v with %+v; want place 1, gone", i, err, agents)
+	}
+}
+
+func TestWaitAnyTimesOutWithTheLastStates(t *testing.T) {
+	c, _ := agentCore(agentPanel("1", "busy"), agentPanel("2", "ask"))
+	agents, err := c.Agents(t.Context(), addressed(t, "home:1", "home:2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	_, err = c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle})
+	if !errors.Is(err, context.DeadlineExceeded) || agents[0].State.Status != revier.StatusWorking || agents[1].State.Status != revier.StatusBlocked {
+		t.Fatalf("WaitAny = %v with %+v; want the deadline, working and blocked", err, agents)
+	}
+}
+
+// The lookup and each poll cost one listing of the runtime, however many
+// agents are waited for.
+func TestWaitAnyListsOncePerPoll(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "busy"), agentPanel("2", "busy"), agentPanel("3", "busy"))
+	onListing(rt, 4, func() { rt.Retitle("3", "idle") })
+	if _, i, err := waitAny(t, c, "home:1", "home:2", "home:3"); err != nil || i != 2 {
+		t.Fatalf("WaitAny = %d, %v; want place 2", i, err)
+	}
+	if rt.InstancesCalls != 4 {
+		t.Errorf("%d listings, want 4: one for the lookup and one for each of 3 polls", rt.InstancesCalls)
+	}
+}
+
+// One address that names no agent refuses them all, as it refuses Agent.
+func TestAgentsRefusesAnAddressThatNamesNoAgent(t *testing.T) {
+	ended := agentPanel("3", "idle")
+	ended.Ended = true
+	c, _ := agentCore(agentPanel("1", "idle"), ended)
+	for _, addr := range []string{"home:3", "home:9", "nosuch", "editor"} {
+		if agents, err := c.Agents(t.Context(), addressed(t, "home:1", addr)); err == nil {
+			t.Errorf("Agents(home:1, %s) = %+v, want it refused", addr, agents)
+		}
+	}
+}
+
 // The panel of a new agent tab is a shell until its harness starts:
 // StartedAgent looks it up again until it is an agent's.
 func TestStartedAgentWaitsForTheHarnessToStart(t *testing.T) {

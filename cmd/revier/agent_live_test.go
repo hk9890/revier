@@ -32,6 +32,15 @@ func TestAgentWaitEndsOnTheStatusOrTimesOut(t *testing.T) {
 	}
 }
 
+// Two agents of one core, each found and read from the same listing: the one
+// that already asks something ends the wait.
+func TestAgentWaitOnSeveralEndsOnTheOneThatMatches(t *testing.T) {
+	agents(t)
+	if out := capture(t, "agent", "wait", "agents:home", "agents:asker", "--until", "blocked", "--timeout", "30"); out != "agents:asker blocked\n" {
+		t.Errorf("wait printed %q, want agents:asker blocked", out)
+	}
+}
+
 // The prompt reaches the agent's pane, not the shell beside it, and the
 // command returns once the agent is working on it, so the wait after it sees
 // that turn end.
