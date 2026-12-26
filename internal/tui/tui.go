@@ -84,6 +84,7 @@ type Model struct {
 	configRoot string           // where config.toml, tags.md and the project files are
 	shared     []map[string]any // every [[target]] of config.toml, refused ones included, as the config screen edits them
 	named      []map[string]any // every [[agent]] of config.toml, which no screen edits
+	newFaults  newFaults        // why the config.toml that shared and named are of makes no new project
 	usable     config.Inherited // shared and agents without the ones config.toml's rules refuse, as a project file gets them
 	sched      schedule         // when the surface surveys next (schedule.go)
 	status     statuses
@@ -161,7 +162,7 @@ type Model struct {
 	curtainLift  time.Duration                     // how long the curtains show a walk that went well; a test shortens it
 	quitWait     time.Duration                     // how long the result of a full shutdown stays before the surface quits; a test shortens it
 	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
-	presses      int                               // the presses, pastes and clicks so far; a paste of the clipboard lands only when none came since its ctrl+v
+	moves        int                               // the clicks so far, and the presses that typed into no field: each can leave the field the cursor is in, and a paste of the clipboard lands only when none came since its ctrl+v
 	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
 	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
 	report       core.Report                       // the last survey
@@ -414,6 +415,7 @@ func (m *Model) setFiles(shared, agents []map[string]any, projects []core.Projec
 	m.shared, m.named = shared, agents
 	m.usable = config.Inherited{Targets: config.Usable(shared), Agents: config.UsableAgents(agents)}
 	m.targets = config.ListTargets(shared)
+	m.newFaults = newFaultsOf(shared, m.usable)
 	m.projects = projects
 	// The files do not hold the assistant, so it is added to every read of
 	// them.
@@ -1257,7 +1259,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.cloned(msg)
 	case keyPress:
 		m.errands++
-		m.presses++
 		return m.keyIn(msg)
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
@@ -1269,13 +1270,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.PasteMsg:
 		m.errands++
-		m.presses++
 		return m.keyIn(pastedText(msg.Content))
 	case clipboardMsg:
-		// A press or a click since then can have moved the cursor to another
-		// field, or closed the screen: the text was meant for the field it was
-		// asked in.
-		if m.presses != msg.presses {
+		// The cursor can be in another field since then, or the screen closed:
+		// the text was meant for the field it was asked in.
+		if m.moves != msg.moves {
 			return m, nil
 		}
 		if msg.err != nil {
@@ -1287,7 +1286,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.(type) {
 		case tea.MouseClickMsg:
 			m.errands++
-			m.presses++
+			m.moves++
 		case tea.MouseWheelMsg:
 			m.errands++
 		}
@@ -1498,10 +1497,17 @@ func (m Model) key(msg keyPress) (tea.Model, tea.Cmd) {
 	// After a full shutdown any key quits at once; a screen opened then
 	// would close with the surface a moment later.
 	if key.Matches(msg, m.keys.Logs) && m.screen != m.logs && !m.shut.quitting {
+		m.moves++
 		return m.openLogs()
 	}
 	if s := m.screen; s != nil {
-		return m.take(s.key(m.surface(), msg))
+		sf, typed := m.surface(), false
+		sf.typed = &typed
+		res, cmd := s.key(sf, msg)
+		if !typed {
+			m.moves++
+		}
+		return m.take(res, cmd)
 	}
 	if key.Matches(msg, m.keys.Filter) {
 		return m.openFilter()

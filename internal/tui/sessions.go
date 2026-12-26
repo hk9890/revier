@@ -405,7 +405,7 @@ func (sc *sessionsScreen) nameKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return res, nil
 	}
 	res.err = nil
-	in, cmd := typeIn(sc.name, msg, sf.presses)
+	in, cmd := typeIn(sc.name, msg, sf)
 	sc.name = in
 	return res, cmd
 }

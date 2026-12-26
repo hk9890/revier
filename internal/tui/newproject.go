@@ -185,7 +185,7 @@ func (s *createScreen) stepKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		return res, nil
 	}
 	before := s.path.Value()
-	in, cmd := typeIn(s.path, msg, sf.presses)
+	in, cmd := typeIn(s.path, msg, sf)
 	s.path = in
 	if in.Value() != before {
 		s.syncRows()
@@ -358,15 +358,32 @@ func (s *createScreen) submitField(sf surface) outcome {
 		return outcome{err: err}
 	}
 	res := s.submit(sf, cfg)
-	if res.then == nil && !slices.EqualFunc(cfg.Targets, sf.shared, func(a, b map[string]any) bool { return reflect.DeepEqual(a, b) }) {
+	if sameTables(cfg.Targets, sf.shared) && sameTables(cfg.Agents, sf.named) {
+		return res
+	}
+	if res.then == nil {
 		res.then = filesChanged{}
+	} else {
+		res.then = overChangedFiles{res.then}
 	}
 	return res
 }
 
+func sameTables(a, b []map[string]any) bool {
+	return slices.EqualFunc(a, b, func(a, b map[string]any) bool { return reflect.DeepEqual(a, b) })
+}
+
+// overChangedFiles is an effect of a press that found config.toml changed too
+// (filesChanged).
+type overChangedFiles struct{ then effect }
+
+func (o overChangedFiles) apply(m *Model) tea.Cmd {
+	return tea.Batch(o.then.apply(m), filesChanged{}.apply(m))
+}
+
 // submit is Enter in a field that holds something, under cfg.
 func (s *createScreen) submit(sf surface, cfg *config.Config) outcome {
-	if _, err := s.refusal(sf.projects, cfg.Targets, cfg.Inherited()); err != nil {
+	if _, err := s.refusal(sf.projects, newFaultsOf(cfg.Targets, cfg.Inherited())); err != nil {
 		return outcome{err: err}
 	}
 	if isFullPath(s.typed()) {
@@ -379,8 +396,14 @@ func (s *createScreen) submit(sf surface, cfg *config.Config) outcome {
 	return outcome{}
 }
 
-// anyURL stands for the git URL a new project can have.
-const anyURL = "https://example.com/new"
+// newFaults is why a config.toml makes no new project (config.SharedFault): any,
+// with a git URL or none, and bare, with none. The check loads a project, so it
+// runs when the file is read and not when the screen is drawn.
+type newFaults struct{ any, bare error }
+
+func newFaultsOf(shared []map[string]any, inh config.Inherited) newFaults {
+	return newFaults{any: config.SharedFault(shared, inh, "https://example.com/new"), bare: config.SharedFault(shared, inh, "")}
+}
 
 // refusal is why Enter refuses what the field holds, nil when it takes it, and
 // what has to change first: the field, or config.toml when no path, no name and
@@ -389,7 +412,7 @@ const anyURL = "https://example.com/new"
 // A shared target can need the project's git URL. A clone has one, and a folder
 // that is there can have one, which Enter reads: only a full path that is not
 // there is known to have none. A name goes into a folder still to be chosen.
-func (s *createScreen) refusal(projects []core.Project, shared []map[string]any, inh config.Inherited) (until string, err error) {
+func (s *createScreen) refusal(projects []core.Project, faults newFaults) (until string, err error) {
 	path := isFullPath(s.typed())
 	fault := s.nameFault
 	if path {
@@ -398,12 +421,12 @@ func (s *createScreen) refusal(projects []core.Project, shared []map[string]any,
 	if err := fault(projects); err != nil {
 		return "the field", err
 	}
-	if err := config.SharedFault(shared, inh, anyURL); err != nil {
-		return "config.toml", err
+	if faults.any != nil {
+		return "config.toml", faults.any
 	}
 	if path {
 		if there, _ := folderThere(s.fieldDir()); !there {
-			return "the field", config.SharedFault(shared, inh, "")
+			return "the field", faults.bare
 		}
 	}
 	return "", nil
@@ -541,26 +564,30 @@ func (s *createScreen) rootTarget(i int) string {
 // the one part the rows differ in, and the name, which every row has, is cut
 // first, to no less than a third of the row.
 func (s *createScreen) rootRows(w int) []string {
-	const alreadyThere = "  (already there)"
 	name := s.newName()
-	notes, room := make([]string, len(s.rows)), w
-	for i := range s.rows {
-		if _, err := os.Stat(s.rootTarget(i)); err == nil {
-			notes[i], room = alreadyThere, w-lipgloss.Width(alreadyThere)
-		}
-	}
 	folders := make([]string, len(s.rows))
 	for i, folder := range s.rows {
 		folders[i] = strings.TrimSuffix(folder, "/")
 	}
-	cut := cutApart(folders, room-1-min(lipgloss.Width(name), room/3))
+	const alreadyThere = "  (already there)"
+	cuts := map[string]map[string]string{}
+	for _, note := range []string{"", alreadyThere} {
+		room := w - lipgloss.Width(note)
+		cuts[note] = cutApart(folders, room-1-min(lipgloss.Width(name), room/3))
+	}
 	rows := make([]string, len(s.rows))
 	for i, folder := range folders {
-		rows[i] = folder + "/" + name
-		if left := w - lipgloss.Width(notes[i]); lipgloss.Width(rows[i]) > left {
-			rows[i] = cut[folder] + "/" + ellipsis(name, left-1-lipgloss.Width(cut[folder]))
+		note := ""
+		if _, err := os.Stat(s.rootTarget(i)); err == nil {
+			note = alreadyThere
 		}
-		rows[i] += notes[i]
+		room := w - lipgloss.Width(note)
+		rows[i] = folder + "/" + name
+		if lipgloss.Width(rows[i]) > room {
+			cut := cuts[note][folder]
+			rows[i] = cut + "/" + ellipsis(name, room-1-lipgloss.Width(cut))
+		}
+		rows[i] += note
 	}
 	return rows
 }
@@ -665,7 +692,7 @@ func (s *createScreen) help(sf surface) []key.Binding {
 	k := sf.keys
 	back := helpKey("esc", "back")
 	typed := s.typed()
-	refused := func() bool { _, err := s.refusal(sf.projects, sf.shared, sf.usable); return err != nil }
+	refused := func() bool { _, err := s.refusal(sf.projects, sf.newFaults); return err != nil }
 	switch {
 	case s.step == newMkdir:
 		// One word, so a 40-column footer keeps esc: the screen says what
@@ -771,7 +798,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 	// unless is what Enter does with what the field holds, or why it does
 	// nothing.
 	unless := func(does ...string) []string {
-		if until, err := s.refusal(sf.projects, sf.shared, sf.usable); err != nil {
+		if until, err := s.refusal(sf.projects, sf.newFaults); err != nil {
 			return refused(until, err)
 		}
 		return does
@@ -815,7 +842,7 @@ func (s *createScreen) screen(sf surface) (text string, at int) {
 			s.row = -1
 			need := max(drawnLines(lines), drawnLines(unless()))
 			s.row = chosen
-			if err := config.SharedFault(sf.shared, sf.usable, anyURL); err != nil {
+			if err := sf.newFaults.any; err != nil {
 				need = max(need, drawnLines(refused("config.toml", err)))
 			}
 			longest := typed

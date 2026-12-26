@@ -156,8 +156,9 @@ func (cs *configScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 		// The screen took the pane's width; the list gets its own back.
 		res.then = goes{layout: true}
 	case cs.row == int(rowTheme) && len(cs.problems) > 0 && key.Matches(msg, sf.keys.Up):
-		cs.wheeled()
-		res.scroll = -1
+		if cs.readsOn() {
+			res.scroll = -1
+		}
 	case moves:
 		cs.row = clampRow(cs.row+by, cs.lastRow(sf)+1)
 	case cs.row == cs.filterRow(sf) && key.Matches(msg, sf.keys.Enter):
@@ -218,7 +219,7 @@ func (cs *configScreen) chordKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 		return res, nil
 	}
-	in, cmd := typeIn(cs.chord, msg, sf.presses)
+	in, cmd := typeIn(cs.chord, msg, sf)
 	cs.chord = in
 	return res, cmd
 }

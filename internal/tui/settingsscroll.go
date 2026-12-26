@@ -7,13 +7,23 @@ type settingsScroll struct {
 	headings  map[int]bool // the body lines a section's heading is drawn on
 	placeForm bool         // a form was opened, and has not been drawn since
 	reading   bool         // the wheel, or a key that moves on from the first or the last row, scrolled the body: it stays where the user put it until the next key or click
+	wheel     bool         // it was the wheel
+	lost      bool         // the wheel took the cursor's row out of view, as drawn last
 	clicked   bool         // a click chose the row: the body stays while the row is in view, so the row is under the second click too
 }
 
 // wheeled, chosen and moved are the wheel, a click on a row and a key.
-func (s *settingsScroll) wheeled() { s.reading, s.clicked = true, false }
-func (s *settingsScroll) chosen()  { s.reading, s.clicked = false, true }
-func (s *settingsScroll) moved()   { s.reading, s.clicked = false, false }
+func (s *settingsScroll) wheeled() { s.reading, s.wheel, s.clicked = true, true, false }
+func (s *settingsScroll) chosen()  { s.reading, s.wheel, s.clicked = false, false, true }
+func (s *settingsScroll) moved()   { s.reading, s.wheel, s.clicked = false, false, false }
+
+// readsOn is a key that moves on from the first or the last row, into the text
+// past it. Where the wheel took that row out of view, the key brings it back
+// instead, as every key does, and readsOn is false.
+func (s *settingsScroll) readsOn() bool {
+	s.reading = !s.lost
+	return s.reading
+}
 
 // offset is the first line in view of text, the screen as drawn, that keeps
 // the lines top to at in view (inViewOverMore). A heading left alone on the last
@@ -26,7 +36,9 @@ func (s *settingsScroll) offset(sf surface, text string, top, at int) int {
 	if sf.offset < last {
 		end-- // the mark stands on it
 	}
-	if s.reading || s.clicked && at >= sf.offset && at < end {
+	inView := at >= sf.offset && at < end
+	s.lost = s.wheel && !inView
+	if s.reading || s.clicked && inView {
 		return sf.offset
 	}
 	// The heading goes where the body has no room for it over the row, the

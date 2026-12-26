@@ -193,9 +193,12 @@ type surface struct {
 	tkeys      map[core.Chord]revier.TargetName // press to target name, over every project
 	targets    []revier.Target                  // the shared targets, as config.toml holds them
 	usable     config.Inherited                 // what config.toml gives a project file
+	named      []map[string]any                 // every [[agent]] of config.toml
+	newFaults  newFaults                        // why config.toml makes no new project
 	err        error                            // what the footer shows now, for a press that leaves it
 	errands    int                              // Model.errands, which a go carries to its answer
-	presses    int                              // Model.presses, which a ctrl+v carries to its answer
+	moves      int                              // Model.moves, which a ctrl+v carries to its answer
+	typed      *bool                            // set by a press that types into a field (typeIn); nil where nobody asks
 	list       int                              // the columns the list has
 	pane       int                              // the columns the pane's text has, zero or less with no pane
 	rows       int                              // the lines the pane shows at once, zero where it is not on screen
@@ -222,8 +225,8 @@ func (m Model) surface() surface {
 	_, room := m.inner()
 	return surface{
 		theme: *m.theme, here: m.here(), spun: m.spun(), keys: m.keys, core: m.core, stateRoot: m.stateRoot, configRoot: m.configRoot,
-		views: m.views, report: m.report, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable,
-		shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands, presses: m.presses,
+		views: m.views, report: m.report, settled: m.settled(), projects: m.projects, targets: m.targets, usable: m.usable, named: m.named, newFaults: m.newFaults,
+		shared: m.shared, tkeys: m.tkeys, err: m.err, errands: m.errands, moves: m.moves,
 		list: m.listWidth(), pane: m.paneCols() - paneChrome, rows: m.detail.Height(), page: m.listPage(),
 		curtain: m.curtain, tagDoc: m.tagDoc, tagDocErr: m.tagDocErr, cloning: m.cloning,
 		life: m.life, over: m.over, foot: m.help.Width(), room: room, offset: m.body.YOffset(), scrolls: m.bodyScrolls(),

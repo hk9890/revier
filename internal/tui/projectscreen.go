@@ -249,8 +249,9 @@ func (ps *projectScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Back, sf.keys.Edit):
 		res.then = goes{layout: true}
 	case moves && by > 0 && ps.row == ps.addTagRow():
-		ps.wheeled()
-		res.scroll = by
+		if ps.readsOn() {
+			res.scroll = by
+		}
 	case moves:
 		ps.row = clampRow(ps.row+by, ps.addTagRow()+1)
 	case onTag && key.Matches(msg, sf.keys.Delete):
@@ -367,7 +368,7 @@ func (ps *projectScreen) editKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 		return res, nil
 	}
-	in, cmd := typeIn(ps.edit, msg, sf.presses)
+	in, cmd := typeIn(ps.edit, msg, sf)
 	ps.edit = in
 	return res, cmd
 }

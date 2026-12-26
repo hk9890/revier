@@ -835,3 +835,36 @@ func TestTheWheelReachesTheVars(t *testing.T) {
 		m, _ = press(m, "esc")
 	}
 }
+
+// The next key brings the cursor's row back after the wheel took it out of view,
+// also ↓ on the last row and ↑ on the first, which otherwise scroll on into the
+// text past them.
+func TestTheEndKeysBringBackARowTheWheelLeft(t *testing.T) {
+	onProject, _, _ := projectSurface(t, demoProject+"\n[vars]\nalpha = \"1\"\nomega = \"last\"\n", hosttest.NewRuntime("rt"))
+	onProject, _ = press(resize(onProject, 80, 12), "alt+e")
+	onProject = configOn(t, onProject, "add a tag")
+	for range 30 {
+		onProject = wheel(onProject, 5, tea.MouseWheelUp)
+	}
+	if line := cursorOn(onProject); line != "" {
+		t.Fatalf("the wheel leaves the cursor in view: %q", line)
+	}
+	onProject = downs(onProject, 1)
+	if line := cursorOn(onProject); !strings.Contains(line, "add a tag") {
+		t.Errorf("↓ on the last row shows the cursor on %q, want its row back:\n%s", line, screen(onProject))
+	}
+	if s := screen(downs(onProject, 9)); !strings.Contains(s, "omega") {
+		t.Errorf("↓ does not go on to the last var:\n%s", s)
+	}
+
+	configRoot(t, "[ui]\ntheme = \"nope\"\n")
+	_, _, c, projects := world(t, 1)
+	onConfig, _ := press(resize(refreshed(t, c, projects, emptyState(t)), 60, 10), "alt+c")
+	for range 30 {
+		onConfig = wheel(onConfig, 5, tea.MouseWheelDown)
+	}
+	onConfig, _ = press(onConfig, "up")
+	if line := cursorOn(onConfig); !strings.Contains(line, "Theme") {
+		t.Errorf("↑ on the first row shows the cursor on %q, want its row back:\n%s", line, screen(onConfig))
+	}
+}

@@ -57,3 +57,15 @@ func TestAClipboardToolsOwnWordsAreSaid(t *testing.T) {
 		t.Error("a fault of no tool is not said as it is")
 	}
 }
+
+// The bytes of an image, which a tool can print too, are no text to paste.
+func TestTheClipboardsBytesAreNoText(t *testing.T) {
+	for _, read := range []string{"", "\x89PNG\r\n", "a\x00b"} {
+		if text, err := clipboardText(read); err != errNoText || text != "" {
+			t.Errorf("clipboardText(%q) = %q, %v, want it refused", read, text, err)
+		}
+	}
+	if text, err := clipboardText("~/dev/ü\n"); err != nil || text != "~/dev/ü\n" {
+		t.Errorf("clipboardText = %q, %v, want the text", text, err)
+	}
+}

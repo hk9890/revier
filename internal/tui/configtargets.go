@@ -448,7 +448,7 @@ func (f *targetForm) key(sf surface, msg keyPress) (formResult, tea.Cmd) {
 	case row.kind == rowHome && (msg.bare(tea.KeyLeft) || msg.bare(tea.KeyRight) || msg.space()):
 		f.home = !f.home
 	case row.kind == rowField && !f.locked(row) && !altRune(msg):
-		in, cmd := typeIn(f.fields[row.field], msg, sf.presses)
+		in, cmd := typeIn(f.fields[row.field], msg, sf)
 		f.fields[row.field] = in
 		return res, cmd
 	}
@@ -654,15 +654,15 @@ func (f *targetForm) panelKey(sf surface, msg keyPress) (formResult, tea.Cmd) {
 	case altRune(msg):
 	case p.field == pfTitle:
 		var cmd tea.Cmd
-		p.title, cmd = typeIn(p.title, msg, sf.presses)
+		p.title, cmd = typeIn(p.title, msg, sf)
 		return res, cmd
 	case p.field == pfCommand:
 		var cmd tea.Cmd
-		p.command, cmd = typeIn(p.command, msg, sf.presses)
+		p.command, cmd = typeIn(p.command, msg, sf)
 		return res, cmd
 	case p.field == pfAgent:
 		var cmd tea.Cmd
-		p.agent, cmd = typeIn(p.agent, msg, sf.presses)
+		p.agent, cmd = typeIn(p.agent, msg, sf)
 		return res, cmd
 	}
 	return res, nil

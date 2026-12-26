@@ -264,8 +264,9 @@ func TestCtrlVPastesIntoTheFieldWithTheCursor(t *testing.T) {
 		answer := m.Clipboard("pasted\n", nil)
 		m, _ = update(m, tea.BlurMsg{})
 		m, _ = update(m, tea.FocusMsg{})
+		m, _ = press(m, "x") // typed into the same field before the answer
 		m, _ = update(m, answer)
-		if s := screen(m); !strings.Contains(s, "pasted") {
+		if s := screen(m); !strings.Contains(s, "xpasted") {
 			t.Errorf("%s: the text is not in the field:\n%s", name, s)
 		}
 		for range 3 {
@@ -299,6 +300,14 @@ func TestCtrlVAnswersAQuestion(t *testing.T) {
 // cannot be read says so.
 func TestAClipboardThatAnswersLateOrNotAtAll(t *testing.T) {
 	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	form, _ := press(m, "alt+e")
+	form, _ = press(configOn(t, form, "add a target"), "enter")
+	late := form.Clipboard("pasted", nil)
+	form, _ = update(downs(form, 1), late)
+	if s := screen(form); strings.Contains(s, "pasted") {
+		t.Errorf("the text lands in the next field:\n%s", s)
+	}
+
 	m = step(m, "alt+n")
 	answer := m.Clipboard("pasted", nil)
 	m, _ = press(m, "esc")

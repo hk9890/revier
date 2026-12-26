@@ -389,3 +389,60 @@ func TestAConfigTomlRefusalMovesNoFolder(t *testing.T) {
 		}
 	}
 }
+
+// Enter that finds config.toml changed takes the change into the surface also
+// where it adds the project at once, and where only an [[agent]] changed.
+func TestEnterTakesEveryChangeOfConfigToml(t *testing.T) {
+	testenv.NoTools(t)
+	const late = "\n[[target]]\nname = \"late\"\n  [target.command]\n  run = [\"x\"]\n"
+	m, file, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	cfg := filepath.Join(filepath.Dir(filepath.Dir(file)), "config.toml")
+	if err := os.WriteFile(cfg, []byte(sharedTargets+late), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = step(typeInto(step(m, "alt+n"), t.TempDir()), "enter")
+	if strings.Contains(barLine(m), "Add a project") {
+		t.Fatalf("the folder is not added:\n%s", screen(m))
+	}
+	if m, _ = press(m, "alt+c"); !strings.Contains(screen(m), "late") {
+		t.Errorf("the config screen does not have the new target:\n%s", screen(m))
+	}
+
+	reviewed := strings.Replace(sharedTargets, "command = [\"claude\"]", "agent = \"review\"", 1)
+	m, file, _ = projectSurfaceOver(t, reviewed, demoProject, hosttest.NewRuntime("rt"))
+	cfg = filepath.Join(filepath.Dir(filepath.Dir(file)), "config.toml")
+	m = typeInto(step(m, "alt+n"), filepath.Join(t.TempDir(), "zz"))
+	if !strings.Contains(oneLine(m), "until config.toml changes") {
+		t.Fatalf("the screen takes a panel of an agent nobody declares:\n%s", screen(m))
+	}
+	if err := os.WriteFile(cfg, []byte(reviewed+"\n[[agent]]\nname = \"review\"\ncommand = [\"claude\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(step(m, "enter"), "esc")
+	if s := oneLine(m); strings.Contains(s, "writes nothing") {
+		t.Errorf("the screen still refuses once the agent is declared:\n%s", screen(m))
+	}
+}
+
+// A folder that has the name already takes room for its note on its own row
+// alone: the other rows keep as much of their folder as with no such row.
+func TestOneRowsNoteCutsNoOtherFolder(t *testing.T) {
+	long := filepath.Join(t.TempDir(), "a-folder-with-a-long-name", "checkouts")
+	const name = "a-project-of-twenty-c"
+	other := t.TempDir()
+	row := func() string {
+		for _, r := range folderRows(folderStep(t, name, 90, 40, long, other)) {
+			if strings.Contains(r, "checkouts") || strings.Contains(r, "a-folder-with") {
+				return r
+			}
+		}
+		return ""
+	}
+	before := row()
+	if err := os.Mkdir(filepath.Join(other, name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if after := row(); before == "" || after != before {
+		t.Errorf("row = %q beside a folder that is there, want %q", after, before)
+	}
+}
