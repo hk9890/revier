@@ -113,7 +113,11 @@ func plainList(d list.ItemDelegate) list.Model {
 	return l
 }
 
-type hostDelegate struct{ theme theme.Theme }
+// hostDelegate draws a machine. hover is the row the pointer is on, or -1.
+type hostDelegate struct {
+	theme theme.Theme
+	hover int
+}
 
 func (d hostDelegate) Height() int                         { return 1 }
 func (d hostDelegate) Spacing() int                        { return 0 }
@@ -126,12 +130,7 @@ func (d hostDelegate) Render(w io.Writer, m list.Model, index int, item list.Ite
 	}
 	th := d.theme
 	sel := index == m.Index()
-	style := func(s lipgloss.Style) lipgloss.Style {
-		if sel {
-			return th.OnSelection(s)
-		}
-		return s
-	}
+	style := rowStyle(th, sel, index == d.hover)
 	head := cursor(th, sel) + th.Remote.Render(th.Glyphs.Remote) + " "
 	// One blank cell before the divider; a name longer than its room ends in
 	// an ellipsis.
@@ -481,8 +480,10 @@ func (s *machinesScreen) header(surface) header {
 	return h
 }
 
-// body is the text in the rows' place where there is no machine.
+// body is the text in the rows' place where there is no machine. Over the rows,
+// it lights the one under the pointer.
 func (s *machinesScreen) body(sf surface) bodyText {
+	s.list().SetDelegate(hostDelegate{theme: sf.theme, hover: sf.over.at(hoverRow)})
 	if !s.noMachines() {
 		return bodyText{}
 	}

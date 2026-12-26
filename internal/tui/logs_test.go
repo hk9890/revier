@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/logging"
@@ -500,6 +502,58 @@ func TestThePointerLightsLogsAndTheFootersError(t *testing.T) {
 		x, y := textCell(t, m, text)
 		if before := drawn(m); drawn(motion(m, x, y)) == before {
 			t.Errorf("the surface is unchanged with the pointer on %q", text)
+		}
+	}
+}
+
+// The pointer lights the row it is over on every screen of rows that take a
+// click, so the row says so before it is clicked. The selected row keeps its
+// own band, no column moves, and the light goes out as the pointer leaves the
+// rows and as a key is pressed.
+func TestThePointerLightsARowOfEveryScreen(t *testing.T) {
+	inColour(t)
+	machines := func() tui.Model {
+		m, _ := machinesWorld(t, "[[machine]]\nhost = \"buildbox\"\n", "Host buildbox\nHost router\nHost farbox\n", nil)
+		return step(resize(m, 110, 24), "alt+r")
+	}
+	for name, open := range map[string]func() tui.Model{
+		"machines":      machines,
+		"add a machine": func() tui.Model { return step(machines(), "alt+n") },
+		"sessions": func() tui.Model {
+			_, _, c, projects := world(t, 2)
+			root := emptyState(t)
+			saved(t, root, "one", 10, homeOf("project-00"))
+			saved(t, root, "two", 20, homeOf("project-00"))
+			m, _ := press(resize(refreshed(t, c, projects, root), 110, 24), "alt+s")
+			return m
+		},
+		"logs": func() tui.Model {
+			m, _ := logged(t)
+			m, _ = press(resize(m, 110, 24), "alt+l")
+			return m
+		},
+	} {
+		m, _ := press(open(), "home")
+		_, mc := margins(m)
+		first := rowTop(m)
+		plain := drawn(m)
+		if got := drawn(motion(m, mc+6, first)); got != plain {
+			t.Errorf("%s: the selected row changed under the pointer", name)
+		}
+		m = motion(m, mc+6, first+1)
+		lit := drawn(m)
+		if lit == plain {
+			t.Errorf("%s: the second row is not lit under the pointer", name)
+			continue
+		}
+		if ansi.Strip(lit) != ansi.Strip(plain) {
+			t.Errorf("%s: the text moved under the pointer:\n%s\nwas\n%s", name, ansi.Strip(lit), ansi.Strip(plain))
+		}
+		if got := drawn(motion(m, mc+6, first+10)); got != plain {
+			t.Errorf("%s: the row stays lit after the pointer left it", name)
+		}
+		if m, _ = press(m, "up"); drawn(m) != plain {
+			t.Errorf("%s: the row stays lit after a key", name)
 		}
 	}
 }
