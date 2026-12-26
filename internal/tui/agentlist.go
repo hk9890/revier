@@ -240,6 +240,16 @@ type agentList struct {
 	top    bool            // it opened and the user has not acted on it: every reload puts the cursor on the row it opens on
 	keep   []listedKey     // the rows a pick of `revier popup` named, listed whatever the filter says until the list closes
 	place  bool            // the list chose the cursor's row; the next body sync places the list around it
+	held   *heldRow        // the cursor's row before the runtime stopped answering, until it answers
+	back   *heldRow        // that row once it answered; the next body sync scrolls the list to where it was
+}
+
+// heldRow is the agent a row shows, the row's place in the list, and how far
+// the list was scrolled.
+type heldRow struct {
+	key    listedKey
+	at     int
+	offset int
 }
 
 func newAgentScreen(th theme.Theme) agentList {
@@ -535,27 +545,41 @@ func shortAgo(now, t time.Time) string {
 // project that closed does.
 func (m *Model) reloadAgents() {
 	if m.agents.shown {
-		m.agents.reload(agentItems(m.views, m.tagFilter, m.agents.keep, m.pane.said(), m.now()))
+		m.agents.reload(agentItems(m.views, m.tagFilter, m.agents.keep, m.pane.said(), m.now()), runtimeSilent(m.core, m.report) != "", m.body.YOffset())
 	}
 }
 
 // reload puts items into the list, keeping the query and the cursor's agent.
-// While the user has not acted on a list that just opened, the cursor goes to
-// the row it opens on instead: a survey can start the agent it was on working.
-func (al *agentList) reload(items []list.Item) {
-	was, had := al.selected()
-	at := al.list.Index()
+// While the user has not acted on a list that just opened, or with no agent to
+// stay on, the cursor goes to the row the list opens on instead: a survey can
+// start the agent it was on working.
+//
+// silent is a runtime that did not answer. It has ended no agent
+// (decisions/0206), so its empty list leaves the cursor's agent held until it
+// answers. offset is how far the body is scrolled.
+func (al *agentList) reload(items []list.Item, silent bool, offset int) {
+	it, had := al.selected()
+	if had {
+		al.held = &heldRow{key: it.key(), at: al.list.Index(), offset: offset}
+	}
 	al.list.Filter = ranked(func(i int) int { return listedRank[items[i].(agentItem).agent.State.Status] })
 	_ = al.list.SetItems(items)
 	if al.filter != "" {
 		al.list.SetFilterText(al.filter)
 	}
-	switch {
-	case al.top:
-		al.selectOpenRow()
-	case !had || !al.selectKey(was.key()):
-		al.list.Select(clampRow(at, len(al.list.VisibleItems())))
+	if silent {
+		return
 	}
+	switch {
+	case al.top || al.held == nil:
+		al.selectOpenRow()
+	case !al.selectKey(al.held.key):
+		al.list.Select(clampRow(al.held.at, len(al.list.VisibleItems())))
+	}
+	if !had {
+		al.back = al.held
+	}
+	al.held = nil
 }
 
 // selectOpenRow puts the cursor on the row the list opens on: the first done
@@ -638,7 +662,7 @@ func (m Model) switchList() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.agents.setFilter("")
-	m.agents.top = true
+	m.agents.top, m.agents.held = true, nil
 	m.pane.reopen()
 	m.reloadAgents()
 	return m, m.agents.query.Focus()
@@ -748,6 +772,7 @@ func (al *agentList) setFilter(q string) {
 		al.query.SetValue(q)
 	}
 	if q != "" {
+		al.held = nil
 		al.list.SetFilterText(q)
 		al.selectWorthALook()
 		return

@@ -225,7 +225,8 @@ it opens on the first agent at rest. It skips working agents because they need
 nothing from you yet. When every agent is working or `unknown`, it opens on
 the first row. The project pane's Agents stand in the same order. With no
 project open, the list is empty: press Enter on a project in the project
-list to open it. While hc does not answer, the list is empty too, and says so.
+list to open it. While hc does not answer, the list is empty too, and says so; the cursor is
+on the same agent again once hc answers.
 
 Each agent takes two lines:
 
