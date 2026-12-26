@@ -1766,7 +1766,11 @@ func (m Model) goTargetPressed(p core.Project, name revier.TargetName, errands i
 		defer cancel()
 		_, _, err := c.ActivateWaiting(ctx, p, name, nil)
 		if !refused(p, err) {
-			err = fail("go", p.Name, err)
+			what := "go to " + string(name)
+			if home, ok := p.Home(); ok && home.Name == name {
+				what = "open"
+			}
+			err = fail(what, p.Name, err)
 		}
 		return actedMsg{err: err, errands: errands}
 	}
