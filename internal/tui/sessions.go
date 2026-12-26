@@ -174,6 +174,25 @@ type restoredMsg struct {
 	err        error // why the restore started nothing
 }
 
+// endsOn is the project of projects the cursor ends on after the restore: the
+// one the session was left on, else the first one it holds, of those the
+// restore opened or found running, and of all it holds when there is none.
+func (msg restoredMsg) endsOn(projects []core.Project) (revier.ProjectName, bool) {
+	open := func(name revier.ProjectName) bool {
+		return slices.ContainsFunc(msg.restored, func(r core.RestoreResult) bool {
+			return r.Project == name && r.Err == nil && (r.Action == core.RestoreLaunch || r.Action == core.RestoreRunning)
+		})
+	}
+	names := slices.DeleteFunc(append([]revier.ProjectName{msg.current}, msg.holds...), func(name revier.ProjectName) bool {
+		_, ok := core.ProjectNamed(projects, name)
+		return !ok
+	})
+	if len(names) == 0 {
+		return "", false
+	}
+	return names[max(slices.IndexFunc(names, open), 0)], true
+}
+
 // newSessionNameInput is the field a session's name is typed in.
 func newSessionNameInput(th theme.Theme) textinput.Model {
 	in := textinput.New()
@@ -258,9 +277,10 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 }
 
 // restored takes a restore's answer, and ends on the project list whatever
-// it came to, with the cursor on the project the session was left on, else
-// on the first project it holds, and what did not open in the footer. Then it raises the surface: each window
-// the restore opened came up over it, so it comes back once, at the end. The
+// it came to, with no query, the cursor on the project endsOn says, listed
+// whatever the filter says, and what did not open in the footer. Then it
+// raises the surface: each window the restore opened came up over it, so it
+// comes back once, at the end. The
 // raise follows the result rather than coming before it, so a slow host
 // holds neither the result nor the input. A dialog after an end with no
 // shutdown still held back goes: the user has acted on the sessions, and the
@@ -276,12 +296,12 @@ func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 	}
 	m.sched.restoreEnded()
 	w := m.sessions.walk
-	// A session can name no project it holds as the one it was left on, and
-	// the cursor never ends on one the restore did not open.
-	for _, name := range append([]revier.ProjectName{msg.current}, msg.holds...) {
-		if name != "" && m.selectName(name) {
-			break
-		}
+	m.agents.shown, m.agents.keep = false, nil
+	m.toList()
+	m.endSearch()
+	if name, ok := msg.endsOn(m.projects); ok {
+		m.keepListed(name)
+		m.openOn(name)
 	}
 	end := restoreEnd(msg, w.cancelled)
 	var survey tea.Cmd

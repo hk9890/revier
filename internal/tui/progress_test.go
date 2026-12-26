@@ -306,6 +306,35 @@ func TestARestoreShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 	}
 }
 
+// A restore cancelled before the project the session was left on ends on one
+// that it did open.
+func TestACancelledRestoreEndsOnAProjectItOpened(t *testing.T) {
+	rt, _, c, projects := world(t, 3)
+	root := emptyState(t)
+	if _, _, err := session.Save(root, session.Session{
+		Current: "project-01", At: time.Date(2026, 9, 15, 18, 10, 0, 0, time.Local),
+		Projects: []session.Project{homeOf("project-00"), homeOf("project-01")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	first := newHeld()
+	rt.OnOpen = func(revier.Realization) { first.hold() }
+	m := resize(refreshed(t, c, projects, root), 150, 30)
+	m, _ = press(m, "alt+s")
+
+	m, cmd := restoreConfirmed(t, m)
+	answer, _ := walkInBackground(t, cmd)
+	<-first.entered
+	m, _ = send(m, ctrlC)
+	close(first.release)
+	m, _ = update(m, <-answer)
+
+	if len(rt.Opened) != 1 || rt.Opened[0].Name != "session:project-00" {
+		t.Fatalf("Opened = %+v, want project-00's home alone", rt.Opened)
+	}
+	wantSelected(t, m, "project-00", "the one project the restore opened")
+}
+
 // A restore cancelled during its last target reports every target as it came
 // and the return home as cancelled, not a target as not opened.
 func TestARestoreCancelledOnItsLastTargetCancelsTheReturnHomeAlone(t *testing.T) {

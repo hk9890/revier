@@ -337,6 +337,38 @@ func TestEnterRestoresTheSession(t *testing.T) {
 	}
 }
 
+// A restore ends on the project list with no query and the cursor on the
+// project it opened, also when the query it was asked under hides that project,
+// and when it was asked over the agent list.
+func TestARestoreEndsOnTheProjectListWithNoQuery(t *testing.T) {
+	for name, before := range map[string]func(tui.Model) tui.Model{
+		"a query that hides the project":    func(m tui.Model) tui.Model { return typeInto(m, "01") },
+		"the agent list":                    switched,
+		"a query typed over the agent list": func(m tui.Model) tui.Model { return typeInto(switched(m), "01") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, c, projects := world(t, 2)
+			root := emptyState(t)
+			saved(t, root, "work", 10, homeOf("project-00"))
+			m := before(resize(refreshed(t, c, projects, root), 150, 30))
+			m, _ = press(m, "alt+s")
+
+			m, cmd := restoreConfirmed(t, m)
+			m = run(m, cmd)
+
+			wantSelected(t, m, "project-00", "the project the restore opened")
+			for _, p := range []string{"project-00", "project-01"} {
+				if !listedName(m, p) {
+					t.Errorf("the list does not show %s, want every project and no query:\n%s", p, screen(m))
+				}
+			}
+			if bar := barLine(m); !strings.Contains(bar, "agents") {
+				t.Errorf("bar = %q, want the project list, whose first button goes to the agents", bar)
+			}
+		})
+	}
+}
+
 // Enter on a session restores at once while nothing is open here.
 func TestEnterRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
 	rt, _, c, projects := world(t, 2)

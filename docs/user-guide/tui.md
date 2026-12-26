@@ -149,9 +149,10 @@ While a shutdown or a close runs, wait until it ends;
 while it waits for what it closed to go ends the wait only, and what was
 still open can still close.
 
-A restore ends on the project list, with the cursor on the project the
-session was left on. When the session does not hold that project, the cursor
-is on the first project the session holds. The footer names what did not open
+A restore ends on the project list with no query, with the cursor on the
+project the session was left on, also when the filter hides that project. When
+the session does not hold that project, or it did not open, the cursor is on
+the first project of the session that is open. The footer names what did not open
 and what the restore skipped, with the reason, or how many targets
 a cancel did not reach. When the restore ends, failed or cancelled too, the
 popup comes back to the front once, and so does a TUI you started inside a

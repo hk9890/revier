@@ -220,7 +220,8 @@ type Model struct {
 	tagFilter core.Filter // what the lists are narrowed by: [filter] default at the start, until the filter screen changes it
 	// kept is the projects the project list shows whatever tagFilter says,
 	// until it changes: the ones the surface wrote, the one it starts on, and
-	// the ones a pick opened on. raisedOn is listed beside them.
+	// the ones a pick opened on or a restore ended on. raisedOn is listed
+	// beside them.
 	kept      []revier.ProjectName
 	tagDoc    core.TagDoc // tags.md as it was read last
 	tagDocErr error       // why tags.md did not read; nil where it did, or where there is none
