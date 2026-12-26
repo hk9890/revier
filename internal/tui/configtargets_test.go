@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -531,5 +532,52 @@ func TestATargetWithNoLaunchNamesItsHostAlone(t *testing.T) {
 		if strings.HasSuffix(strings.TrimSpace(line), ":") {
 			t.Errorf("row %q ends in a colon", line)
 		}
+	}
+}
+
+// A hint of a form is a note, in the notes' colour, and never a word that
+// reads as a value filled in. The panel form's hints are true for the kind
+// chosen: only a shell's speak of a shell.
+func TestAFormsHintsAreNotesTrueForTheKind(t *testing.T) {
+	m, _ := targetsSurface(t)
+	m, _ = press(onTargetRow(resize(m, 80, 46), 3), "enter")
+	if line := cursorOn(m); !strings.Contains(line, "name            such as editor; letters") {
+		t.Errorf("a new target's name = %q, want an empty field and its note", line)
+	}
+	m = downs(m, 11) // add a panel
+	m, _ = press(m, "enter")
+	// The hints of the panel form follow its kind row.
+	hints := func() (title, command, agent string) {
+		t.Helper()
+		l := lines(m)
+		at := slices.IndexFunc(l, func(line string) bool { return strings.Contains(line, "kind  ") })
+		if at < 0 || at+3 >= len(l) {
+			t.Fatalf("no panel form:\n%s", screen(m))
+		}
+		return l[at+1], l[at+2], l[at+3]
+	}
+	if _, command, _ := hints(); !strings.Contains(command, "empty for your shell") {
+		t.Errorf("a shell panel's command = %q, want it to say what empty means", command)
+	}
+	for _, kind := range []string{"tool", "agent"} {
+		m, _ = press(m, "right")
+		title, command, agent := hints()
+		if !strings.Contains(cursorOn(m), kind) {
+			t.Fatalf("the kind = %q, want %s", cursorOn(m), kind)
+		}
+		for _, line := range []string{title, command, agent} {
+			if strings.Contains(line, "shell") {
+				t.Errorf("a hint of the kind %s speaks of a shell: %q", kind, line)
+			}
+		}
+		if !strings.Contains(command, "the program and its arguments") {
+			t.Errorf("the command of the kind %s = %q, want what goes there", kind, command)
+		}
+	}
+
+	inColour(t)
+	note := theme.Default().Path.Render("the panel's first title")
+	if !strings.Contains(m.View().Content, note) {
+		t.Error("the title's hint is not in the colour of the notes around it")
 	}
 }

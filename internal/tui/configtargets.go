@@ -279,8 +279,12 @@ func (cs *configScreen) dropTarget(sf surface, msg keyPress) outcome {
 
 // rows is the target form's rows, in the order the cursor walks them.
 func (f targetForm) rows() []formRow {
+	named := "letters, digits, '.', '_' and '-'"
+	if f.adds {
+		named = "such as editor; " + named
+	}
 	out := []formRow{
-		{kind: rowField, field: tfName, label: "name", note: "letters, digits, '.', '_' and '-'"},
+		{kind: rowField, field: tfName, label: "name", note: named},
 		{kind: rowField, field: tfKey, label: "key", note: "a desktop key; empty for none"},
 		{kind: rowHome, label: "home", note: "the target Enter opens and toggle-back returns to"},
 		{kind: rowField, field: tfRuntimeName, label: "name", section: "runtime", note: "the window or tab title it opens with"},
@@ -313,10 +317,9 @@ func (f targetForm) rows() []formRow {
 func newTargetForm(th theme.Theme, t *revier.Target) targetForm {
 	f := targetForm{open: true, adds: t == nil}
 	for j := range f.fields {
-		f.fields[j] = formInput(th, "")
+		f.fields[j] = formInput(th)
 	}
 	if t == nil {
-		f.fields[tfName].Placeholder = "editor"
 		return f
 	}
 	f.base = *t
@@ -331,19 +334,19 @@ func newTargetForm(th theme.Theme, t *revier.Target) targetForm {
 	return f
 }
 
-// formInput is a field of a form: no prompt, and a placeholder.
-func formInput(th theme.Theme, placeholder string) textinput.Model {
+// formInput is a field of a form: no prompt, and no placeholder, which would
+// read as a value. What goes in the field is its row's note.
+func formInput(th theme.Theme) textinput.Model {
 	in := textinput.New()
 	styleField(&in, th)
 	in.Prompt = ""
-	in.Placeholder = placeholder
 	return in
 }
 
 // formLine is a row of a form: lead, the cursor, the label, the value and
 // the note, lit across the width while the cursor is on it. A text field the
 // cursor is in is typed in place, as wide as the row leaves it; the note
-// gives way when the field needs the room. Another field shows its text, or
+// gives way when what is typed needs the room. Another field shows its text, or
 // value when it is empty, with its note two columns after it, or in its place
 // when there is neither. A note the row would cut to a fragment is left out.
 func formLine(th theme.Theme, lead string, sel bool, label string, in *textinput.Model, value, note string, w int) string {
@@ -356,15 +359,18 @@ func formLine(th theme.Theme, lead string, sel bool, label string, in *textinput
 	if in != nil {
 		switch {
 		case in.Focused():
-			width, keep := typedWidth(w-lipgloss.Width(head), note)
+			room := w - lipgloss.Width(head)
+			width, keep := typedWidth(room, note)
+			width = fitted(*in, width)
+			if in.Value() == "" {
+				keep = !fragment(note, room-width-lipgloss.Width(typedGap))
+			}
 			if !keep {
 				note = ""
 			}
-			value = typedView(*in, fitted(*in, width), style)
+			value = typedView(*in, width, style)
 		case in.Value() != "":
 			value = style(th.ProjectName).Render(plain.Line(in.Value()))
-		case in.Placeholder != "":
-			value = style(th.NameDim).Render(in.Placeholder)
 		}
 	}
 	line := head + value
@@ -562,8 +568,7 @@ func (f targetForm) realization(old *revier.Realization, first int, more bool, p
 // openPanel opens the form for panel i of the target form, or for a new
 // panel when i is past the last.
 func (f *targetForm) openPanel(th theme.Theme, i int) {
-	p := panelForm{open: true, index: i, kind: revier.PanelShell, title: formInput(th, "shell"), command: formInput(th, "empty for a shell"),
-		agent: formInput(th, "a named agent, in place of the command")}
+	p := panelForm{open: true, index: i, kind: revier.PanelShell, title: formInput(th), command: formInput(th), agent: formInput(th)}
 	if i < len(f.panels) {
 		spec := f.panels[i].spec
 		p.kind = spec.Kind
@@ -860,14 +865,22 @@ func (f targetForm) note(row formRow) string {
 	return "config.toml: " + value
 }
 
-// lines is the panel form, and the line the cursor is on.
+// lines is the panel form, and the line the cursor is on. The notes say what
+// goes in each field for the kind chosen.
 func (p panelForm) lines(th theme.Theme, w int) ([]string, int) {
+	command, agent := "the program and its arguments", "only for the kind agent"
+	switch p.kind {
+	case revier.PanelShell:
+		command = "empty for your shell"
+	case revier.PanelAgent:
+		agent = "a named agent, in place of the command"
+	}
 	kind := rowStyle(th, p.field == pfKind, false)(th.ProjectName).Render("‹ " + string(p.kind) + " ›")
 	out := []string{
 		formLine(th, "    ", p.field == pfKind, "kind", nil, kind, "", w),
-		formLine(th, "    ", p.field == pfTitle, "title", &p.title, "", "", w),
-		formLine(th, "    ", p.field == pfCommand, "command", &p.command, "", "", w),
-		formLine(th, "    ", p.field == pfAgent, "agent", &p.agent, "", "", w),
+		formLine(th, "    ", p.field == pfTitle, "title", &p.title, "", "the panel's first title", w),
+		formLine(th, "    ", p.field == pfCommand, "command", &p.command, "", command, w),
+		formLine(th, "    ", p.field == pfAgent, "agent", &p.agent, "", agent, w),
 	}
 	return out, p.field
 }

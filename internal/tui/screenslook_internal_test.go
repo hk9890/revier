@@ -57,7 +57,7 @@ func TestAFilterProblemWrapsUnderItsMark(t *testing.T) {
 // field typed into it included, and its label is the header's.
 func TestASelectedFormRowIsOneBand(t *testing.T) {
 	th := theme.Default()
-	in := formInput(th, "")
+	in := formInput(th)
 	in.SetValue("git pull")
 	in.Focus()
 	line := formLine(th, "", true, "command", &in, "", "a note", 60)
@@ -72,13 +72,13 @@ func TestASelectedFormRowIsOneBand(t *testing.T) {
 	}
 }
 
-// A field typed into that shows its placeholder is on the band to its last
-// cell, and its note stays in the column it has while the field is not
-// typed into: the pad after the placeholder had no background, and the
-// cursor's cell pushed the note a column on.
-func TestAFocusedPlaceholderIsOnTheBandAndKeepsItsNote(t *testing.T) {
+// A field typed into is on the band to its last cell, and its note stays in
+// the column it has while the field is not typed into: the cursor's cell
+// pushed the note a column on.
+func TestAFocusedFieldIsOnTheBandAndKeepsItsNote(t *testing.T) {
 	th := theme.Default()
-	in := formInput(th, "git pull")
+	in := formInput(th)
+	in.SetValue("git pull")
 	blurred := formLine(th, "", true, "command", &in, "", "a note", 60)
 	in.Focus()
 	focused := formLine(th, "", true, "command", &in, "", "a note", 60)
@@ -88,7 +88,7 @@ func TestAFocusedPlaceholderIsOnTheBandAndKeepsItsNote(t *testing.T) {
 	buf := uv.NewScreenBuffer(60, 1)
 	uv.NewStyledString(focused).Draw(buf, buf.Bounds())
 	band := th.OnSelection(th.Path).GetBackground()
-	field := lipgloss.Width(cursor(th, true)) + configLabelWidth // the text cursor's cell, in its own colour
+	field := lipgloss.Width(cursor(th, true)) + configLabelWidth + len("git pull") // the text cursor's cell, in its own colour
 	for x := lipgloss.Width(cursor(th, true)); x < 60; x++ {
 		if c := buf.CellAt(x, 0); x != field && (c == nil || !sameColor(c.Style.Bg, band)) {
 			t.Errorf("cell %d of %q is off the band", x, ansi.Strip(focused))
