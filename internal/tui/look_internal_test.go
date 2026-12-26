@@ -55,6 +55,47 @@ func TestWrapKeepsEachLineARunOfTheText(t *testing.T) {
 	}
 }
 
+// keycaps is text with two keycap emojis, each a digit, U+FE0F and U+20E3 and
+// two cells wide.
+const keycaps = "1️⃣2️⃣ keycaps and then some more text"
+
+// Every cut keeps to its width: a keycap emoji is two cells of the terminal.
+func TestACutIsNeverWiderThanItsWidth(t *testing.T) {
+	red := lipgloss.NewStyle().Foreground(lipgloss.Color("#ff0000"))
+	for width := 1; width <= 30; width++ {
+		cuts := map[string]string{
+			"ellipsis":           ellipsis(keycaps, width),
+			"ellipsis of styled": ellipsis(red.Render(keycaps), width),
+			"clipTo":             clipTo(keycaps, width),
+			"tailAtWidth":        tailAtWidth("then 1️⃣2️⃣3️⃣", width),
+		}
+		if width > 1 { // a character wider than the line has a line of its own
+			cuts["wrap"] = strings.Join(wrap(strings.Repeat("1️⃣", 20)+" "+keycaps, width), "\n")
+		}
+		for name, cut := range cuts {
+			if got := lipgloss.Width(cut); got > width {
+				t.Errorf("%s to %d is %d wide: %q", name, width, got, cut)
+			}
+		}
+	}
+	if got, want := ellipsis(keycaps, 7), "1️⃣2️⃣ k…"; got != want {
+		t.Errorf("ellipsis to 7 = %q, want %q", got, want)
+	}
+}
+
+// A box right of a keycap emoji holds the cells the pointer dragged over, and
+// moves nothing beside it.
+func TestABoxAfterAKeycapHoldsTheCellsUnderThePointer(t *testing.T) {
+	screen := lipgloss.NewStyle().Bold(true).Render("Step 1️⃣ of two") + " │ pane"
+	s := selection{screen: screen, from: pointerCell{x: 8}, to: pointerCell{x: 9}}
+	if got := s.text(); got != "of" {
+		t.Errorf("copied %q, want %q", got, "of")
+	}
+	if got, want := ansi.Strip(s.view()), ansi.Strip(screen); got != want {
+		t.Errorf("the line reads %q with the box, want %q", got, want)
+	}
+}
+
 // A drag copies text, not frame: the rule a heading runs to the edge with
 // and the empty lines at the box's top and bottom stay behind.
 func TestACopyLeavesTheRulesAndTheEmptyEdgeLines(t *testing.T) {

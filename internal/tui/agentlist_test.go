@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
@@ -286,6 +288,33 @@ func TestAQueryGoesToTheAgentThatHoldsItWhole(t *testing.T) {
 	m, _ = press(m, "infra")
 	if row := selectedRow(t, m); !strings.Contains(row, "the rester") {
 		t.Errorf("selected = %q, want the idle agent of infra", row)
+	}
+}
+
+// A keycap emoji is two cells of the terminal: a long title that holds one is
+// cut to its column, so the pane beside the list stands where it stood.
+func TestAKeycapInALongTitleKeepsTheLayout(t *testing.T) {
+	m, _, _ := listedWorld(t, 160, 30,
+		listed{project: "alpha", status: revier.StatusIdle, on: "Step 1️⃣ of the migration: move the customer tables to the new cluster, then run the checks and tell the team about it"},
+		listed{project: "beta", status: revier.StatusIdle, on: "a short one"})
+	divider := -1
+	for i, line := range lines(m) {
+		if w := lipgloss.Width(line); w > 160 {
+			t.Errorf("line %d is %d cells wide, want at most 160: %q", i, w, line)
+		}
+		at := column(line, "│")
+		if at < 0 {
+			continue
+		}
+		if divider < 0 {
+			divider = at
+		}
+		if at != divider {
+			t.Errorf("line %d has the divider in column %d, want %d: %q", i, at, divider, line)
+		}
+	}
+	if divider < 0 {
+		t.Fatalf("no line has the divider:\n%s", drawn(m))
 	}
 }
 
