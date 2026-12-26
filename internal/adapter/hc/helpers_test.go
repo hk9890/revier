@@ -363,10 +363,11 @@ func (c *fakeCore) dispatch(req request) (any, map[string]any) {
 		}
 		return t, nil
 	case "terminal.read":
-		if c.readErr != nil {
+		lines, _ := req.Params["lines"].(float64)
+		if c.readErr != nil && (lines == 0 || !c.partly) {
 			return nil, c.readErr
 		}
-		if lines, _ := req.Params["lines"].(float64); lines > 0 {
+		if lines > 0 {
 			return map[string]any{"text": c.above + c.read, "complete": !c.partly, "how": "history"}, nil
 		}
 		return map[string]any{"text": c.read, "complete": true, "how": "screen"}, nil

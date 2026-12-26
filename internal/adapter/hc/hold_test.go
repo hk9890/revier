@@ -105,6 +105,20 @@ func TestAWindowShowsWhatAFullScreenProgramLeft(t *testing.T) {
 	}
 }
 
+// A core that refuses the read of the screen alone does not close the window.
+func TestAWindowStaysWhenItsScreenCannotBeRead(t *testing.T) {
+	c, sock := newCore(t)
+	c.partly, c.readErr = true, map[string]any{"code": -32000, "message": "busy", "data": map[string]string{"kind": "busy"}}
+	c.terminals = []*fakeTerminal{revierTerminal("t1", "finished", "exited")}
+	var out bytes.Buffer
+	if err := (&hc.Host{Socket: sock}).HoldShown(t.Context(), "t1", typed(t, "\r"), &out); err != nil {
+		t.Fatalf("Hold: %v", err)
+	}
+	if want := "\x1b[A\r\x1b[2K[claude ended; press Enter to close]\x1b[K"; out.String() != want {
+		t.Errorf("the window gets %q, want %q", out.String(), want)
+	}
+}
+
 // A read that fails still shows how the program ended: the window says so under
 // what the attach left there, which is all there is of the text.
 func TestAWindowWhoseReadFailsStillShowsTheEnd(t *testing.T) {

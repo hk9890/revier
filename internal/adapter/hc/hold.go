@@ -290,8 +290,11 @@ func (h *Host) hold(ctx context.Context, t answeredTerminal, panel revier.PanelI
 		// The full screen has no lines above it. A terminal that has some ended
 		// off it, and hc only misses older ones.
 		screen, _, err := s.left(panel, 0)
+		if err != nil && !refused(err) {
+			return "", err
+		}
 		if err != nil || strings.TrimSpace(screen) != strings.TrimSpace(text) {
-			return clearLine, err
+			return clearLine, nil
 		}
 		return clearLine + pushScreen + text + "\n", nil
 	})
