@@ -626,10 +626,23 @@ func (sc *sessionsScreen) nameScreen(sf surface) string {
 	say := func(s lipgloss.Style, text string) string {
 		return sayIn(s, text, w)
 	}
+	open := len(openHere(sf))
+	_, unknown := openNow(sf.report)
+	found := core.Count(open, "project") + " open at the last survey"
+	switch {
+	case open == 0 && unknown > 0:
+		found = openUnknown
+	case unknown > 0:
+		found += fmt.Sprintf(", %d unknown", unknown)
+	}
 	return say(th.NameDim, "Enter saves the projects open now") + "\n" +
-		say(th.Meta, core.Count(len(openHere(sf)), "project")+" open at the last survey") + "\n" +
+		say(th.Meta, found) + "\n" +
 		say(th.Meta, "a restore finds it by name too")
 }
+
+// openUnknown is what the name step says while no project is seen open and
+// the last survey could not tell of every one.
+const openUnknown = "what is open now is unknown"
 
 // openHere is the projects a save records: those open at the last survey.
 func openHere(sf surface) []revier.ProjectName {
@@ -777,7 +790,11 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 	b.WriteString(heading(th, "Saves", w))
 	open := openHere(sf)
 	if len(open) == 0 {
-		b.WriteString(hang("", "nothing is open", w, th.Meta) + "\n")
+		none := "nothing is open"
+		if _, unknown := openNow(sf.report); unknown > 0 {
+			none = openUnknown
+		}
+		b.WriteString(hang("", none, w, th.Meta) + "\n")
 	}
 	for _, name := range open {
 		b.WriteString(hang("", ellipsis(string(name), w), w, th.ProjectName) + "\n")
@@ -831,21 +848,28 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 		if surveyed {
 			tv, _ = targetView(sf.views, r.Project, r.Target)
 		}
-		mark, markStyle := th.Glyphs.Stopped+" stopped", th.Count
+		// down is the state of what does not run: unknown where the host did
+		// not answer the survey, and none with no survey to say it.
+		down := ""
+		if surveyed {
+			down = th.Count.Render(th.Glyphs.Stopped + " stopped")
+			if tv.Unknown != "" {
+				down = th.NameDim.Render(strings.Repeat(" ", lipgloss.Width(th.Glyphs.Stopped)) + " unknown")
+			}
+		}
+		state := down
 		switch {
 		case !tv.Ref.IsZero():
-			mark, markStyle = th.Glyphs.Running+" running", th.Open
+			state = th.Open.Render(th.Glyphs.Running + " running")
 		case r.Action == core.RestoreNoHost:
-			mark = "no host here"
+			state = th.Count.Render("no host here")
 		case r.Action == core.RestoreRefused:
-			mark = "refused"
+			state = th.Count.Render("refused")
 		case r.Action == core.RestoreCommand:
-			mark = "command"
-		case !surveyed:
-			mark = ""
+			state = th.Count.Render("command")
 		}
 		op, reason := targetOp(th, r)
-		b.WriteString(planRow(op, th.ProjectName.Render(string(r.Target)), markStyle.Render(mark),
+		b.WriteString(planRow(op, th.ProjectName.Render(string(r.Target)), state,
 			reason, th.PathMissing, w) + "\n")
 		fine = fine && reason == ""
 		var live []revier.AgentView
@@ -853,7 +877,7 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 			live = liveAgents(sf.views, r.Project, tv.Ref)
 		}
 		for i, a := range r.Resumes {
-			row, ok := planAgent(sf.projects, th, r, i, a, live, w, surveyed)
+			row, ok := planAgent(sf.projects, th, r, i, a, live, w, down)
 			b.WriteString(row + "\n")
 			fine = fine && ok
 		}
@@ -864,10 +888,10 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 
 // planAgent is one recorded agent of a step: its operation, then the harness,
 // state and activity of the agent now running in its place, or, where none
-// runs, what the restore said about it or the conversation it holds. With no
-// survey newer than the step (surveyed false) it claims no state. ok is an
+// runs, what the restore said about it or the conversation it holds. down is
+// the state it then shows, empty with no survey newer than the step. ok is an
 // agent kept or started as recorded, with nothing to say about it.
-func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, w int, surveyed bool) (row string, ok bool) {
+func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, w int, down string) (row string, ok bool) {
 	op, reason := agentOp(th, r, i)
 	harness := a.Harness
 	if harness == "" {
@@ -880,7 +904,7 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 	}
 	// A restore keeps a running target as it is, so an agent that no longer
 	// runs in it is not started.
-	if surveyed && r.Action == core.RestoreRunning {
+	if down != "" && r.Action == core.RestoreRunning {
 		op, reason = skipOp(th, planTense(r)("skip", "skipped")), "not running, and its target is kept as it is"
 	}
 	ok = reason == ""
@@ -894,11 +918,7 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 			text += " in " + config.ContractHome(a.Dir)
 		}
 	}
-	state := ""
-	if surveyed {
-		state = th.Count.Render(th.Glyphs.Stopped + " stopped")
-	}
-	return planRow(op, th.ProjectName.Render(harness), state, text, style, w), ok
+	return planRow(op, th.ProjectName.Render(harness), down, text, style, w), ok
 }
 
 // planRow is a row of the Targets or Agents section behind an operation: the

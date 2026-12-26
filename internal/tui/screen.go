@@ -211,6 +211,16 @@ func (m Model) surface() surface {
 	}
 }
 
+// silentRuntime is the name of the runtime when it did not answer the last
+// survey, and empty when it did. No agent shows then, and none is known to be
+// gone.
+func silentRuntime(c *core.Core, r core.Report) string {
+	if c.Runtime == nil || r.Failed[c.Runtime.Name()] == nil {
+		return ""
+	}
+	return c.Runtime.Name()
+}
+
 // shape is the shape of the screen in view, the zero one with none.
 func (m Model) shape() shape {
 	if s := m.screen; s != nil {

@@ -55,3 +55,23 @@ func TestAProjectWaitsForYouWhenAnyOfItsAgentsDoes(t *testing.T) {
 		}
 	}
 }
+
+// A project is unknown while nothing is seen to hold it and a host that could
+// hold it did not answer: it can be open. One that another host holds is open.
+func TestUnknownIsNothingHeldAndAHostThatDidNotAnswer(t *testing.T) {
+	silent := revier.TargetView{Name: "home", Available: true, Unknown: "hc: timeout"}
+	open := revier.TargetView{Name: "editor", Ref: revier.TargetRef{Host: "gnome", ID: "7"}}
+	for name, tc := range map[string]struct {
+		targets []revier.TargetView
+		want    bool
+	}{
+		"a host that did not answer":   {[]revier.TargetView{{Name: "web", Command: true}, silent}, true},
+		"held by the other host":       {[]revier.TargetView{silent, open}, false},
+		"every host answered":          {[]revier.TargetView{{Name: "home", Available: true}}, false},
+		"a project without any target": {nil, false},
+	} {
+		if got := (revier.ProjectView{Targets: tc.targets}).Unknown(); got != tc.want {
+			t.Errorf("%s: Unknown = %v, want %v", name, got, tc.want)
+		}
+	}
+}

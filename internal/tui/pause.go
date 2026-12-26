@@ -319,9 +319,12 @@ func (p *pauseScreen) planRows(sf surface) string {
 // none says why a plan holds no agent.
 func (p *pauseScreen) none(sf surface) string {
 	s := p.scope
+	silent := silentRuntime(sf.core, sf.report)
 	switch {
 	case !sf.settled.Surveyed:
 		return "surveying"
+	case silent != "":
+		return silent + " does not answer, so which agents run is unknown"
 	case s.OneAgent():
 		return "the last survey of this machine found no such agent"
 	case s.Project != "":
