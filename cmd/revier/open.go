@@ -139,9 +139,6 @@ func (a *app) clone(ctx context.Context, p core.Project, out io.Writer) error {
 	if _, err := usecase.Clone(ctx, a.core.Ledger, p.Project, out); err != nil {
 		return err
 	}
-	if ctx.Err() != nil {
-		return fmt.Errorf("%s is cloned; interrupted before anything started", p.Name)
-	}
 	_, projects, err := config.Load(a.cfgRoot)
 	if err != nil {
 		return err
@@ -150,6 +147,10 @@ func (a *app) clone(ctx context.Context, p core.Project, out io.Writer) error {
 		return fmt.Errorf("%s is cloned to %s, but no project %s has that directory now, so nothing started", p.Name, p.Path, p.Name)
 	}
 	a.projects = projects
+	// Last, as KillAll has run by then and refuses every later command.
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s is cloned; interrupted before anything started", p.Name)
+	}
 	return nil
 }
 

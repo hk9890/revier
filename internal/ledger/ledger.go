@@ -221,20 +221,37 @@ func (f File) TryTabClose(p revier.ProjectName) (release func(), ok bool) {
 // under the root, so a crash releases it. It waits for another clone to release
 // it, and returns an error only when ctx ends first.
 //
-// A lock file that cannot be opened or locked must not cost the clone, so the
-// clone runs unguarded. That writes "clone lock" with root, path and err through
+// The file has text from here to a release that is done, so the next holder
+// finds it after a clone that failed, and after a revier that ended while its
+// git still ran.
+//
+// A lock file that cannot be opened, locked or written must not cost the clone,
+// so the clone runs unguarded. That writes "clone lock" with root, path and err through
 // logging.Repeat, once per path, and the first lock taken for that path after it
 // "clone lock: recovered" with root and path.
-func (f File) HoldClone(ctx context.Context, path string) (release func(), err error) {
+func (f File) HoldClone(ctx context.Context, path string) (release func(done bool), unfinished bool, err error) {
 	lock, _, err := fsutil.Lock(ctx, f.cloneLock(path), 0o644)
 	if cause := ctx.Err(); cause != nil && errors.Is(err, cause) {
-		return nil, fmt.Errorf("%s: another clone holds its lock: %w", path, cause)
+		return nil, false, fmt.Errorf("%s: another clone holds its lock: %w", path, cause)
+	}
+	if err == nil {
+		if info, statErr := lock.Stat(); statErr == nil {
+			unfinished = info.Size() > 0
+		}
+		if _, err = lock.WriteAt([]byte("unfinished\n"), 0); err != nil {
+			fsutil.Unlock(lock)
+		}
 	}
 	logging.Repeat("clone lock:"+path, "clone lock", err, "root", f.Root, "path", path)
 	if err != nil {
-		return func() {}, nil
+		return func(bool) {}, unfinished, nil
 	}
-	return func() { fsutil.Unlock(lock) }, nil
+	return func(done bool) {
+		if done {
+			_ = lock.Truncate(0)
+		}
+		fsutil.Unlock(lock)
+	}, unfinished, nil
 }
 
 // Cloning reports whether a clone holds path's lock. One that runs unguarded is

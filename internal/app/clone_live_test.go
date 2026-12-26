@@ -69,3 +69,28 @@ func TestASecondCloneWaitsForTheFirstAndUsesItsCheckout(t *testing.T) {
 		t.Error("the lock is held after both clones")
 	}
 }
+
+// What an unfinished clone left is not taken as the checkout. A clone that left
+// nothing is made again.
+func TestACloneRefusesWhatAnUnfinishedOneLeft(t *testing.T) {
+	l := ledger.File{Root: t.TempDir()}
+	p := revier.Project{Name: "demo", Path: filepath.Join(t.TempDir(), "demo"), GitURL: "/srv/git/demo.git"}
+	testenv.Tool(t, "mise", "")
+	testenv.Tool(t, "git", "for last; do :; done\nmkdir \"$last\"\nexit 1")
+	if _, err := app.Clone(t.Context(), l, p, io.Discard); err == nil {
+		t.Fatal("a failed clone reported no error")
+	}
+	if cloned, err := app.Clone(t.Context(), l, p, io.Discard); cloned || err == nil || !strings.Contains(err.Error(), "did not finish") {
+		t.Errorf("Clone over what is left = %v, %v; want it refused", cloned, err)
+	}
+	if err := os.Remove(p.Path); err != nil {
+		t.Fatal(err)
+	}
+	testenv.Tool(t, "git", "for last; do :; done\nmkdir \"$last\"")
+	if cloned, err := app.Clone(t.Context(), l, p, io.Discard); !cloned || err != nil {
+		t.Errorf("Clone after the removal = %v, %v; want the clone", cloned, err)
+	}
+	if cloned, err := app.Clone(t.Context(), l, p, io.Discard); cloned || err != nil {
+		t.Errorf("Clone of the finished checkout = %v, %v; want it used", cloned, err)
+	}
+}

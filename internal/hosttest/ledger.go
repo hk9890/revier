@@ -105,8 +105,8 @@ func (l *FakeLedger) TryTabClose(revier.ProjectName) (func(), bool) {
 }
 
 // HoldClone takes no lock.
-func (l *FakeLedger) HoldClone(context.Context, string) (func(), error) {
-	return func() {}, nil
+func (l *FakeLedger) HoldClone(context.Context, string) (func(bool), bool, error) {
+	return func(bool) {}, false, nil
 }
 
 // Cloning reports Filling.

@@ -228,7 +228,7 @@ func TestAProjectThatMovedDuringItsCloneStartsNothing(t *testing.T) {
 // waits for that clone, and opens what it left.
 func TestOpenWaitsForTheCloneOfAnotherRevier(t *testing.T) {
 	a, p := goneProject(t)
-	release, err := a.core.Ledger.HoldClone(t.Context(), p.Path)
+	release, _, err := a.core.Ledger.HoldClone(t.Context(), p.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestOpenWaitsForTheCloneOfAnotherRevier(t *testing.T) {
 		t.Fatal(err)
 	}
 	var released atomic.Bool
-	time.AfterFunc(500*time.Millisecond, func() { released.Store(true); release() })
+	time.AfterFunc(500*time.Millisecond, func() { released.Store(true); release(true) })
 	said, _ := stderrOf(t, func() error {
 		if got := capture(t, "open", "gone"); !strings.HasPrefix(got, "gone:") || !released.Load() {
 			t.Errorf("open printed %q, after the clone %v; want the workspace once the clone is done", got, released.Load())

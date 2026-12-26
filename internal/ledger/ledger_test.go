@@ -409,21 +409,28 @@ func TestHoldCloneHoldsOnePath(t *testing.T) {
 	if f.Cloning("/src/demo") {
 		t.Error("Cloning = true before any clone")
 	}
-	release, err := f.HoldClone(t.Context(), "/src/demo")
-	if err != nil {
-		t.Fatal(err)
+	release, unfinished, err := f.HoldClone(t.Context(), "/src/demo")
+	if err != nil || unfinished {
+		t.Fatalf("unfinished = %v, err = %v; want a first clone", unfinished, err)
 	}
 	if !f.Cloning("/src/demo/") || f.Cloning("/src/other") {
 		t.Errorf("Cloning = %v, and %v of another path; want true and false", f.Cloning("/src/demo/"), f.Cloning("/src/other"))
 	}
 	ended, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := f.HoldClone(ended, "/src/demo"); !errors.Is(err, context.Canceled) {
+	if _, _, err := f.HoldClone(ended, "/src/demo"); !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want the wait to end with its context", err)
 	}
-	release()
+	release(false)
 	if f.Cloning("/src/demo") {
 		t.Error("Cloning = true after the release")
+	}
+	for _, want := range []bool{true, false} {
+		release, unfinished, err := f.HoldClone(t.Context(), "/src/demo")
+		if err != nil || unfinished != want {
+			t.Errorf("unfinished = %v, err = %v; want %v", unfinished, err, want)
+		}
+		release(true)
 	}
 }
 
