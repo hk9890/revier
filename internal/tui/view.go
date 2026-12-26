@@ -689,6 +689,7 @@ func (m Model) footer() string {
 // so: the last is quit, which every screen ends in, and a cut at the end took
 // it first.
 func (m Model) keyLine(keys []key.Binding) string {
+	keys = m.shortReturn(keys)
 	whole := m.help
 	whole.SetWidth(0)
 	line := whole.ShortHelpView(keys)
@@ -704,6 +705,37 @@ func (m Model) keyLine(keys []key.Binding) string {
 	}
 	return m.theme.Help.Render("…") + last
 }
+
+// shortReturn cuts the machine's name in the last key of a visit (returning)
+// where the whole name would take esc off a narrow footer, and leaves the name
+// out where no part of it has room. On a screen, esc needs the room beside the
+// first key alone, and on a list beside every key before it.
+func (m Model) shortReturn(keys []key.Binding) []key.Binding {
+	esc := slices.IndexFunc(keys, func(b key.Binding) bool { return b.Help().Key == m.keys.Back.Help().Key })
+	if m.keys.returns == "" || esc < 0 {
+		return keys
+	}
+	whole := m.help
+	whole.SetWidth(0)
+	beside := keys[:esc+1]
+	if m.screen != nil && esc > 0 {
+		beside = []key.Binding{keys[0], keys[esc]}
+	}
+	last := len(keys) - 1
+	quit := m.keys.Quit.Help().Key
+	for n := minLeadName; n >= minReturnName; n-- {
+		short := append(slices.Clone(keys[:last]), helpKey(quit, "back to "+ellipsis(m.keys.returns, n)))
+		least := whole.ShortHelpView(append(slices.Clone(beside), short[last]))
+		if lipgloss.Width(least+" …") <= m.help.Width() || lipgloss.Width(whole.ShortHelpView(short)) <= m.help.Width() {
+			return short
+		}
+	}
+	return append(slices.Clone(keys[:last]), helpKey(quit, "back"))
+}
+
+// minReturnName is the least columns of a machine's name that still say which
+// one it is.
+const minReturnName = 4
 
 // fill pads a rendered row to the width of the list, so the highlight on a
 // selected or hovered row spans the row instead of ending at the last

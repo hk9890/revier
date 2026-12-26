@@ -101,20 +101,33 @@ func TestTheFooterOfAVisitSaysThatItGoesBack(t *testing.T) {
 	}
 }
 
-// A narrow footer of a visit names the machine whole, or the start of a long
-// name, and keeps another key.
-func TestTheNarrowFooterOfAVisitNamesTheMachine(t *testing.T) {
-	for name, want := range map[string]string{"laptop": "ctrl+c back to laptop", "laptop-of-the-platform-team-001": "ctrl+c back to laptop-of-t…"} {
-		_, _, c, projects := world(t, 1)
-		m := refreshed(t, c, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn(name)
-		for _, w := range []int{50, 60, 80} {
-			if f := footer(resize(m, w, 20)); !strings.HasSuffix(f, want) || !strings.Contains(f, "enter open") {
-				t.Errorf("at %d columns the footer = %q, want enter and %q", w, f, want)
+// A narrow footer of a visit keeps Esc: the name of the machine is cut for it, and
+// goes where no part of it has room.
+func TestTheNarrowFooterOfAVisitKeepsEsc(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		width            int
+		projects, agents string // the end of the footer of each list
+	}{
+		{"laptop", 80, "ctrl+c back to laptop", "ctrl+c back to laptop"},
+		{"laptop", 60, "ctrl+c back to lap…", "ctrl+c back to laptop"},
+		{"laptop-of-the-platform-team-001", 60, "ctrl+c back to lap…", "ctrl+c back to laptop-of-…"},
+		{"laptop", 55, "ctrl+c back", "ctrl+c back to laptop"},
+	} {
+		_, _, c, projects := world(t, 2)
+		m := resize(refreshed(t, c, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn(tc.name), tc.width, 20)
+		for _, want := range []string{tc.projects, tc.agents} {
+			if f := footer(m); !strings.HasSuffix(f, want) || !strings.Contains(f, "esc back") {
+				t.Errorf("%s at %d columns: footer = %q, want esc back and %q", tc.name, tc.width, f, want)
 			}
+			fits(t, m, tc.width)
+			m = switched(m)
 		}
-		if s := oneLine(step(resize(m, 120, 60), "alt+h")); !strings.Contains(s, "ctrl+c back to "+name) {
-			t.Errorf("help =\n%s\nwant %s named whole", s, name)
-		}
+	}
+	_, _, c, projects := world(t, 1)
+	m := refreshed(t, c, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn("laptop-of-the-platform-team-001")
+	if s := oneLine(step(resize(m, 120, 60), "alt+h")); !strings.Contains(s, "ctrl+c back to laptop-of-the-platform-team-001") {
+		t.Errorf("help =\n%s\nwant the machine named whole", s)
 	}
 }
 
