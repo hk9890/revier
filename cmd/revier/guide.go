@@ -40,6 +40,8 @@ wait prints the status it ended on:
   idle, done   at rest: read the answer
   error        the turn failed: read it, and tell the user
   blocked      it asks its user something: report that, and do not answer
+With several agents it ends on the first, and prints its address in front of
+the status. There, gone means that agent ended, and the others still run.
 An agent whose status in the list is unknown takes no prompt, and wait does not
 end on it: report it, and type nothing.
 Exit status 2 of wait is a timeout: the agent still works, or has not started.

@@ -113,8 +113,8 @@ named agents, both name the default agent, the one that runs no named agent.
   prints its address, as you gave it, before the state. When several match at
   once, that is the first in your order, so leave out an agent that is
   already at rest. An agent that ends or whose tab closes during the wait
-  gives `gone` in place of a state, and `wait` exits `0`. A timeout names each
-  agent with its state. `--json` adds the `address`.
+  gives `gone` in place of a state, and `wait` exits `0`. `--json` adds the
+  `address`.
 - `read` needs a harness whose conversation revier can read, which today is
   Claude Code. `--screen` works for every harness. For an agent that
   ended, give the whole address, `shop:agent:8`: it prints what the agent left

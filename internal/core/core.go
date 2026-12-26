@@ -121,7 +121,7 @@ type Core struct {
 	// Nil leaves `revier setup` with no panel button.
 	ShellPanel revier.ShellPanel
 
-	// Poll is how often Wait, Prompt and StartedAgent read an agent again.
+	// Poll is how often Wait, WaitAny, Prompt and StartedAgent read an agent again.
 	// Zero is AgentPoll.
 	Poll time.Duration
 }
