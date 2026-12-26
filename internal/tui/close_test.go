@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -562,7 +563,7 @@ func TestAltDelWaitsForAHostThatCouldNotList(t *testing.T) {
 	m = survey(m)
 
 	m, cmd := press(m, "alt+delete")
-	if f := footer(m); cmd != nil || !strings.Contains(f, "wait for the host before deleting") {
+	if f := footer(m); cmd != nil || !strings.Contains(f, "project-01: wm does not answer; nothing was deleted") {
 		t.Fatalf("footer = %q, want the refusal and no close planned", f)
 	}
 	if len(rt.Closed) != 0 {
@@ -683,6 +684,82 @@ func TestASilentRuntimeSaysNothingOfAProjectOfWindows(t *testing.T) {
 	}
 	if s := oneLine(run(press(m, "alt+q"))); !strings.Contains(s, "Nothing to close.") {
 		t.Errorf("alt+q: %q, want nothing to close", s)
+	}
+}
+
+// del and alt+del on a project and on a target, after a survey the host of it did
+// not answer, say in words that it does not and that nothing was done, whole on a
+// terminal of 80 columns. Once it answers again they act.
+func TestDelAfterASilentSurveySaysWhoIsSilent(t *testing.T) {
+	pressed := func(m tui.Model, key string) tui.Model {
+		m, cmd := press(m, key)
+		if cmd == nil {
+			return m
+		}
+		return run(m, cmd)
+	}
+	for _, key := range []string{"delete", "alt+delete"} {
+		done := map[string]string{"delete": "closed", "alt+delete": "deleted"}[key]
+		for _, label := range []string{"alpha", "notes"} {
+			rt := hosttest.NewRuntime("rt")
+			rt.Add("notes", "less")
+			on, _ := notesProject(t, rt)
+			on = resize(on, 80, 24)
+			if label == "notes" {
+				on = onNotes(on)
+			}
+			rt.SetInstancesErr(errors.New("hello: context deadline exceeded"))
+			logged := testenv.CaptureLog(t)
+			silent := pressed(survey(on), key)
+			if f, want := strings.TrimSpace(footer(silent)), label+": rt does not answer; nothing was "+done; f != want {
+				t.Errorf("%s on %s: footer = %q, want %q", key, label, f, want)
+			}
+			// Silent only since the last survey.
+			if f, want := strings.TrimSpace(footer(pressed(on, key))), label+": rt does not answer; nothing was "+done; f != want {
+				t.Errorf("%s on %s, silent since the survey: footer = %q, want %q", key, label, f, want)
+			}
+			if !slices.ContainsFunc(strings.Split(logged.String(), "\n"), func(l string) bool {
+				return strings.Contains(l, `"msg":"close: host did not answer"`) && strings.Contains(l, "deadline exceeded")
+			}) {
+				t.Errorf("%s on %s: no line of the close with the host's own error in\n%s", key, label, logged)
+			}
+			rt.SetInstancesErr(nil)
+			if f := footer(pressed(survey(silent), key)); strings.Contains(f, "answer") {
+				t.Errorf("%s on %s once the host answers: footer = %q", key, label, f)
+			}
+		}
+	}
+}
+
+// A close whose step failed, and a delete that failed after the close, are on the
+// logs screen with their reason: the footer names its key, also where it cuts
+// what it says.
+func TestAFailedCloseNamesTheLogsKey(t *testing.T) {
+	for _, width := range []int{60, 80, 120} {
+		rt := hosttest.NewRuntime("rt")
+		rt.Add("notes", "less")
+		m, file := notesProject(t, rt)
+		m = onNotes(resize(m, width, 24))
+
+		rt.CloseErr = errors.New("hc: timeout")
+		m, cmd := press(m, "delete")
+		m, cmd = deliver(m, cmd)
+		m = run(m, cmd)
+		if f := strings.TrimSpace(footer(m)); !strings.Contains(f, "did not close") || !strings.HasSuffix(f, "(alt+l for details)") || lipgloss.Width(f) > width {
+			t.Errorf("at %d columns: footer = %q, want the failed close and the logs key", width, f)
+		}
+
+		rt.CloseErr = nil
+		m, cmd = press(m, "alt+delete")
+		m = run(m, cmd)
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+		m, cmd = press(m, "enter")
+		m = run(m, cmd)
+		if f := strings.TrimSpace(footer(m)); f != "delete notes failed: alpha (alt+l for details)" {
+			t.Errorf("at %d columns: footer = %q, want the failed delete and the logs key", width, f)
+		}
 	}
 }
 
@@ -929,7 +1006,7 @@ func TestACloseThatCouldNotRunSaysSo(t *testing.T) {
 	m, silent := press(asked, "delete")
 	m, _ = press(m, "alt+h")
 	rt.SetInstancesErr(errors.New("socket timed out"))
-	if f := footer(run(m, silent)); !strings.Contains(f, "socket timed out; nothing was closed") {
+	if f := footer(run(m, silent)); !strings.Contains(f, "notes: rt does not answer; nothing was closed") {
 		t.Errorf("footer = %q, want why the host said nothing", f)
 	}
 	rt.SetInstancesErr(nil)

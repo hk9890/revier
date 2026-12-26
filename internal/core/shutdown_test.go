@@ -5,6 +5,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -388,9 +389,19 @@ func TestShutdownCountsAFailedCloseOfWhatIsGoneAsClosed(t *testing.T) {
 	rt.Remove(plan[1].Ref)
 	c.Runtime = failingClose{rt, map[string]bool{plan[0].Ref.ID: true, plan[1].Ref.ID: true}, errors.New("no such window")}
 
+	logged := testenv.CaptureLog(t)
 	out, _ := c.Shutdown(context.Background(), plan, 0, reading(projects))
 	if closed, _, failed := out.Counts(); closed != 2 || failed != 1 || out[0].Err == nil {
 		t.Errorf("counts = %d closed, %d failed, home err %v; want home failed, notes and editor closed", closed, failed, out[0].Err)
+	}
+	var warned []string
+	for line := range strings.Lines(logged.String()) {
+		if strings.Contains(line, `"level":"WARN"`) {
+			warned = append(warned, line)
+		}
+	}
+	if len(warned) != 1 || !strings.Contains(warned[0], "no such window") || !strings.Contains(warned[0], `"target":"home"`) {
+		t.Errorf("warnings = %q, want one, of home", warned)
 	}
 }
 
@@ -1312,6 +1323,20 @@ func TestWhatClosedIsCountedWithItsNoun(t *testing.T) {
 	} {
 		if got := closed.Summary(0); got != want {
 			t.Errorf("Summary = %q, want %q", got, want)
+		}
+	}
+}
+
+// A runtime whose core is away says so itself: that it does not answer would be said
+// of it twice.
+func TestRuntimeErrLeavesTheWordsToACoreThatIsAway(t *testing.T) {
+	c := &core.Core{Runtime: hosttest.NewRuntime("rt")}
+	for err, want := range map[error]string{
+		fmt.Errorf("the core is gone: %w", revier.ErrRuntimeAway): "the core is gone: the runtime is away",
+		errors.New("timed out"):                                   "rt does not answer: timed out",
+	} {
+		if got := c.RuntimeErr(core.Report{Failed: map[string]error{"rt": err}}); got == nil || got.Error() != want {
+			t.Errorf("RuntimeErr = %v, want %q", got, want)
 		}
 	}
 }
