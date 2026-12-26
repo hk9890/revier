@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -36,6 +37,16 @@ func fail(what string, project revier.ProjectName, err error) error {
 		return nil
 	}
 	return &failed{what: what, project: project, err: err}
+}
+
+// sameError reports two errors that are one. == ends the program on an error
+// that holds what Go cannot compare, such as a list, and an error can come from
+// any package: such a one is the same where all in it is.
+func sameError(a, b error) bool {
+	if reflect.ValueOf(a).Comparable() && reflect.ValueOf(b).Comparable() {
+		return a == b
+	}
+	return reflect.DeepEqual(a, b)
 }
 
 // failSaid is a failure whose own text the footer shows, worded for it, with

@@ -83,7 +83,7 @@ func (m *Model) showResume(r resumeScreen, raised bool) {
 	*m.resume, m.screen = r, m.resume
 	m.body.SetYOffset(0)
 	heldBack := !raised && !m.restoreRan && r.at.Before(m.errAt)
-	if m.err == m.restoreErr && !heldBack {
+	if sameError(m.err, m.restoreErr) && !heldBack {
 		m.err = nil
 	}
 }

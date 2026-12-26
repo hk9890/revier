@@ -997,7 +997,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// A new error is logged before its time is kept, so the line it is
 	// logged as is at or before that time: the logs screen opens on it.
-	if mm.err != nil && mm.err != m.err {
+	if mm.err != nil && !sameError(mm.err, m.err) {
 		if !loggedAlready(msg) {
 			logFailure(mm.err)
 		}
