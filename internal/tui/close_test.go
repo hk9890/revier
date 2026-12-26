@@ -727,3 +727,66 @@ func TestANarrowCloseSaysWhatClosesUnderALongName(t *testing.T) {
 		}
 	}
 }
+
+// del says at once that it waits for the runtime, also over the error of a
+// survey it did not answer, and the answer takes the word away.
+func TestDelSaysThatItWaitsForTheRuntime(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	for name, from := range map[string]tui.Model{"answering": m, "silent": silence(m, rt)} {
+		asked, cmd := press(from, "delete")
+		if f := footer(asked); !strings.Contains(f, "project-01: waiting for rt") {
+			t.Errorf("%s: footer = %q, want the wait said", name, f)
+		}
+		if f := footer(run(asked, cmd)); strings.Contains(f, "waiting for rt") {
+			t.Errorf("%s: footer = %q after the answer, want the wait gone", name, f)
+		}
+		if f := footer(step(asked, "down")); strings.Contains(f, "waiting for rt") {
+			t.Errorf("%s: footer = %q after a key, want the wait gone", name, f)
+		}
+	}
+}
+
+// A late answer asks nothing of a person who went on in the meantime: an Enter
+// meant for something else would close the project. It says that nothing closed.
+func TestALateAnswerToDelAsksNothingOnceThePersonWentOn(t *testing.T) {
+	for name, on := range map[string]func(tui.Model) tui.Model{
+		"a key":     func(m tui.Model) tui.Model { return step(m, "down") },
+		"the wheel": func(m tui.Model) tui.Model { return wheel(m, 2, tea.MouseWheelDown) },
+	} {
+		for key, kept := range map[string]string{"delete": "closed", "alt+delete": "deleted"} {
+			rt, _, c, projects := world(t, 2)
+			inFiles(projects)
+			m, cmd := press(resize(refreshed(t, c, projects, emptyState(t)), 150, 30), key)
+			m = run(on(m), cmd)
+			if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+				t.Errorf("%s, %s: top line = %q, want no question", key, name, bar)
+			}
+			if f := footer(m); !strings.Contains(f, "project-01: not "+kept+", as you went on before rt answered") {
+				t.Errorf("%s, %s: footer = %q, want it said that nothing was %s", key, name, f, kept)
+			}
+			if len(rt.Closed) != 0 {
+				t.Errorf("%s, %s: closed %v, want nothing", key, name, rt.Closed)
+			}
+		}
+	}
+}
+
+// A second del while the first one waits is the one that is asked about, and the
+// first one's answer takes neither its word nor its question.
+func TestASecondDelWhileTheFirstWaitsIsTheOneAsked(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	rt.Add("session:project-00", "kitty")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, first := press(m, "delete")
+	m, _ = press(m, "down")
+	m, second := press(m, "delete")
+	m = run(m, first)
+	if f := footer(m); !strings.Contains(f, "project-00: waiting for rt") {
+		t.Errorf("footer = %q after the first answer, want the second wait still said", f)
+	}
+	m = run(m, second)
+	if sub := lines(m)[2]; !strings.Contains(sub, "Close project-00?") {
+		t.Errorf("subtitle = %q, want the second del's question", sub)
+	}
+}

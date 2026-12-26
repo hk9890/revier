@@ -161,6 +161,7 @@ type Model struct {
 	quitWait     time.Duration                     // how long the result of a full shutdown stays before the surface quits; a test shortens it
 	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
 	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
+	closeAsked   closeAsk                          // the close whose survey is out, the zero one with none
 	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
 	report       core.Report                       // the last survey
 	cloneFailed  map[revier.ProjectName]cloneFail  // the last clone of each project that failed, until one succeeds
