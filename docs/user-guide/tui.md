@@ -186,7 +186,8 @@ projects have it and match your other choices.
 - Type to find a tag among every key, and press Enter to choose it.
 - The line over the tags shows the filter as an expression. To type the
   expression yourself, press alt+e, or click `edit`; alt+e goes back to the
-  tags. An error shows at the place where the expression stops. A part that
+  tags. An error shows at the place where the expression stops, and the
+  tags show the part before it. A part that
   names more than one key shows as an `also` row under the keys; space on
   it takes it out.
 - ctrl+u clears the search, then every choice. The count over the tags says

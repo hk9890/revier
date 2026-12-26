@@ -848,3 +848,42 @@ func TestTheMarkOfAnErrorPastTheEdgeStandsUnderIt(t *testing.T) {
 
 // truncateTo is a line from a column on.
 func truncateTo(line string, column int) string { return ansi.TruncateLeft(line, column, "") }
+
+// While the expression typed does not parse, the tags show the longest part of
+// it before the error that does, and not what an earlier press said: "and" half
+// typed is the tag key "an", which nobody wrote once the word is whole.
+func TestAnExpressionThatStopsParsingShowsItsPartBeforeTheError(t *testing.T) {
+	for _, tc := range []struct {
+		typed string
+		want  []string
+	}{
+		{"type=work and lang=go and and", []string{"is work", "is go"}},
+		{"type=work and lang=go and ", []string{"is work", "is go"}},
+		{"type=work and lang=", []string{"is work"}},
+		{"type=work and (lang=go or ", []string{"is work"}},
+		{"type=work lang", []string{"is work"}},
+		{"type=\"work", nil},
+		{"(type=work and lang=go", nil},
+		{"and and", nil},
+	} {
+		m, _ := taggedWorld(t, "")
+		m = typeInto(filterText(m), tc.typed)
+		var got []string
+		for _, l := range lines(m) {
+			if key, _, ok := strings.Cut(l, "│"); ok {
+				if _, choice, ok := strings.Cut(key, " is "); ok {
+					got = append(got, "is "+strings.TrimSpace(choice))
+				}
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("choices = %q for %q, want %q:\n%s", got, tc.typed, tc.want, screen(m))
+		}
+	}
+
+	m, _ := taggedWorld(t, "")
+	m = typeInto(filterText(m), "type=work and lang=go and and")
+	if r := valueRow(m, "] work"); !strings.HasPrefix(r, "[x] work          1") {
+		t.Errorf("row = %q, want the one project with work and go counted", r)
+	}
+}

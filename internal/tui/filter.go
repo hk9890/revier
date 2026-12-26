@@ -513,8 +513,8 @@ func (fs *filterScreen) edit() tea.Cmd {
 	return fs.text.Focus()
 }
 
-// textKey is a press while the expression is typed. The choices
-// follow each expression that parses; alt+e goes back to them, and esc goes
+// textKey is a press while the expression is typed. The choices follow it as
+// far as it parses (parsedStart); alt+e goes back to them, and esc goes
 // back to the ones before the typing.
 func (fs *filterScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	var cmd tea.Cmd
@@ -540,11 +540,26 @@ func (fs *filterScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case altRune(msg):
 	default:
 		fs.text, cmd = fs.text.Update(msg.input())
-		if f, err := core.ParseFilter(fs.text.Value()); err == nil {
-			fs.facets = core.ReadFacets(f)
-		}
+		fs.facets = core.ReadFacets(parsedStart(fs.text.Value()))
 	}
 	return outcome{}, cmd
+}
+
+// parsedStart is the filter text says, or while that does not parse, the one of
+// the longest part before the error that ends at a word and parses. It is empty
+// where no part does.
+func parsedStart(text string) core.Filter {
+	text = strings.TrimSpace(text)
+	f, err := core.ParseFilter(text)
+	if fe, ok := errors.AsType[*core.FilterError](err); ok {
+		text = text[:fe.Pos]
+		f, err = core.ParseFilter(text)
+	}
+	for err != nil {
+		text = text[:max(strings.LastIndexFunc(text, unicode.IsSpace), 0)]
+		f, err = core.ParseFilter(text)
+	}
+	return f
 }
 
 // choosing ends the typing of the expression, back at the choices.
