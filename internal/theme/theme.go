@@ -66,8 +66,9 @@ type Theme struct {
 	// lifts are the dim greys as the selected row draws them, a step or two
 	// up its ladder: on the band they would be the hardest text on the
 	// screen to read, and the selected row is the one being read. The dim
-	// name's lift stays under the text colour, so a stopped project's name
-	// still differs from an open one's there.
+	// name's lift stays under the text colour, except in latte, so a stopped
+	// project's name still differs from an open one's there. Frappe's dim
+	// name is directly under the text already and has no lift.
 	lifts []lift
 }
 
@@ -285,9 +286,11 @@ func Lookup(name, glyphs string) (Theme, error) {
 // then a dim name, a note, a label and an open mark, then a name. The first
 // step is the one nearest a WCAG AA contrast on the flavour's base. The dim
 // step is two above it: one step up, a dim name and the path under it were
-// too close to read as two greys. A light flavour's greys are paler than its
-// text, so its ladder starts two steps further up, and its accents are taken
-// towards its text: a pale green on a pale ground does not read.
+// too close to read as two greys. Frappe's ladder starts one step further up,
+// but not in 16 colours, where that step is cyan, next to the colour of an
+// agent at rest. A light flavour's greys are paler than its text, so its ladder
+// starts two steps further up, and its accents are taken towards its text: a
+// pale green on a pale ground does not read.
 //
 // A terminal of 16 or 256 colours can show two of these as one. An accent
 // that falls on a grey is taken less far towards the text, and keeps the
@@ -317,7 +320,11 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 		return false
 	}
 	first := 1
-	if f.Name() == "latte" {
+	if f.Name() == "frappe" && p != colorprofile.ANSI {
+		first = 2
+	}
+	light := f.Name() == "latte"
+	if light {
 		first = 3
 		text, _ := colorful.Hex(f.Text().Hex)
 		accent = func(col catppuccin.Color) lipgloss.Style {
@@ -357,9 +364,9 @@ func fromFlavor(name string, f catppuccin.Flavor, g Glyphs, p colorprofile.Profi
 	}
 	// A dim name, a note and a label are a step under the text colour.
 	dim := min(first+2, len(ladder)-2)
-	lifts := []lift{
-		{from: c(step(first)), to: c(step(first + 2))},
-		{from: c(step(dim)), to: c(step(dim + 1))},
+	lifts := []lift{{from: c(step(first)), to: c(step(first + 2))}}
+	if light || dim+1 < len(ladder)-1 {
+		lifts = append(lifts, lift{from: c(step(dim)), to: c(step(dim + 1))})
 	}
 	t := Theme{
 		Name:        name,

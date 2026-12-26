@@ -2,6 +2,7 @@ package theme
 
 import (
 	"image/color"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -37,7 +38,7 @@ func TestA256Or16ColourTerminalGetsTheIndexRevierAlwaysDrew(t *testing.T) {
 	for flavour, want := range map[string][]pair{
 		"catppuccin-mocha":     {{103, 12}, {146, 12}, {236, none}, {237, 8}, {189, 13}, {183, 13}, {211, 9}, {223, 11}, {117, 14}, {146, 12}},
 		"catppuccin-macchiato": {{103, 12}, {146, 12}, {237, none}, {238, 8}, {189, 13}, {183, 13}, {210, 9}, {223, 11}, {116, 14}, {146, 12}},
-		"catppuccin-frappe":    {{103, 12}, {146, 12}, {238, none}, {239, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {146, 12}},
+		"catppuccin-frappe":    {{109, 12}, {146, 12}, {238, none}, {239, 8}, {189, 13}, {182, 13}, {174, 9}, {186, 11}, {116, 14}, {146, 12}},
 		"catppuccin-latte":     {{60, 12}, {60, 12}, {254, none}, {188, none}, {59, 8}, {99, 12}, {161, 9}, {95, 3}, {67, 6}, {60, 12}},
 	} {
 		th, err := Lookup(flavour, DefaultGlyphs)
@@ -423,8 +424,10 @@ func TestTheRowUnderThePointerDoesNotLookSelected(t *testing.T) {
 }
 
 // The selected row is the one being read: its path has no less contrast with
-// the band than the path of another row has with the background. In 256 colours
-// latte's falls short of it: its lifted text is no darker than its path there.
+// the band than the path of another row has with the background, or WCAG AA's
+// 4.5. In 256 colours two flavours fall short of it: latte's lifted text is no
+// darker than its path there, and frappe's path would have to be lifted past the
+// dim name over it.
 func TestTheSelectedRowReadsAsWellAsTheOthers(t *testing.T) {
 	for _, name := range Themes() {
 		th, err := Lookup(name, DefaultGlyphs)
@@ -432,13 +435,13 @@ func TestTheSelectedRowReadsAsWellAsTheOthers(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, p := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256} {
-			if name == "catppuccin-latte" && p == colorprofile.ANSI256 {
+			if (name == "catppuccin-latte" || name == "catppuccin-frappe") && p == colorprofile.ANSI256 {
 				continue
 			}
 			in := th.In(p)
 			path := in.OnSelection(in.Path)
 			on, off := contrast(path.GetForeground(), path.GetBackground()), contrast(in.Path.GetForeground(), lipgloss.Color(flavors[name].Base().Hex))
-			if on < off {
+			if on < min(off, 4.5) {
 				t.Errorf("%s in %v: a path has a contrast of %.2f on the selected row and %.2f on another", name, p, on, off)
 			}
 		}
@@ -494,6 +497,30 @@ func TestLattesSelectedRowReadsIn16Colours(t *testing.T) {
 		}
 		if got := contrast(fg, bg); got < 4.5 {
 			t.Errorf("%s is %v on %v, a contrast of %.2f", role, fg, bg, got)
+		}
+	}
+}
+
+// A path and a key hint are the grey of the flavour's ladder whose contrast on
+// its base is nearest to WCAG AA's 4.5.
+func TestAPathIsTheGreyNearestToAAOnTheGround(t *testing.T) {
+	for _, name := range Themes() {
+		th, err := Lookup(name, DefaultGlyphs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := flavors[name]
+		base := lipgloss.Color(f.Base().Hex)
+		nearest, off := "", math.Inf(1)
+		for _, grey := range []catppuccin.Color{f.Overlay0(), f.Overlay1(), f.Overlay2(), f.Subtext0(), f.Subtext1(), f.Text()} {
+			if d := math.Abs(contrast(lipgloss.Color(grey.Hex), base) - 4.5); d < off {
+				nearest, off = grey.Hex, d
+			}
+		}
+		for role, s := range map[string]lipgloss.Style{"Path": th.Path, "Help": th.Help} {
+			if got := s.GetForeground(); !sameColor(got, lipgloss.Color(nearest)) {
+				t.Errorf("%s: %s is %v, a contrast of %.2f; want %s", name, role, got, contrast(got, base), nearest)
+			}
 		}
 	}
 }
