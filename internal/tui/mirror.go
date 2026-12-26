@@ -260,12 +260,12 @@ func (mi *mirror) view(th theme.Theme, key listedKey, w, rows int) string {
 		return strings.Join(parts, "\n")
 	}
 	if key != mi.key {
-		return note("reading...")
+		return note("reading…")
 	}
 	lines := mi.screenLines()
 	switch {
 	case !mi.read:
-		return note("reading...")
+		return note("reading…")
 	case mi.err != nil && len(lines) == 0:
 		return note("The screen of this agent could not be read.")
 	}

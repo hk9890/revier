@@ -625,3 +625,32 @@ func TestTheExtensionVersionNamesItsFiles(t *testing.T) {
 		t.Errorf("metadata.json version-name = %q (%v), want %q", got, err, want)
 	}
 }
+
+// The icons and the meter of the button grow with the desktop's text size, as
+// its text does: their sizes are in em. The fill is a part of the track's width,
+// so the script and the stylesheet name one width.
+func TestTheIconsAndTheMeterScaleWithTheText(t *testing.T) {
+	css, err := gnome.ExtensionFile("stylesheet.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js, err := gnome.ExtensionFile("extension.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	track := regexp.MustCompile(`\.revier-meter-track \{\s*width: ([\d.]+)em;\s*height: [\d.]+em;`).FindSubmatch(css)
+	if track == nil {
+		t.Fatal("the meter's track has no size in em")
+	}
+	if want := "const METER_EM = " + string(track[1]) + ";"; !strings.Contains(string(js), want) {
+		t.Errorf("extension.js has no %q", want)
+	}
+	if !strings.Contains(string(js), "${(METER_EM * seg.value).toFixed(2)}em") {
+		t.Error("the meter's fill has no width in em")
+	}
+	for _, want := range []string{`\.revier-state-icon \{ icon-size: [\d.]+em;`, `\.revier-meter-fill \{ height: [\d.]+em;`} {
+		if !regexp.MustCompile(want).Match(css) {
+			t.Errorf("stylesheet.css has no %s", want)
+		}
+	}
+}

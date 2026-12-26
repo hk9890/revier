@@ -702,3 +702,64 @@ func TestTheCurtainIsInTheColoursTheTerminalShows(t *testing.T) {
 		t.Errorf("a name in 16 colours = %v, want %v", got, want)
 	}
 }
+
+// Each line of the curtain keeps two columns to the sides of the monitor, also
+// with a long project name, whose column is cut so that the steps of the others
+// stand near their names. The button is where it is drawn.
+func TestTheCurtainKeepsAMarginToTheSides(t *testing.T) {
+	long := strings.Repeat("long-name-", 7)
+	for name, st := range map[string]curtain.State{"the walk": halfway, "the summary": ended()} {
+		m, s := curtainOn(t, true)
+		m = sized(m, 106, 30)
+		st.Rows = append(slices.Clone(st.Rows), curtain.Row{Project: long, Label: "home", State: curtain.RowSkipped, Note: strings.Repeat("not reached ", 9)},
+			curtain.Row{Project: long, Label: "a second workspace with a long name of its own", State: curtain.RowWaiting})
+		st.Line = strings.Repeat("opening a window ", 9)
+		if st.End != nil {
+			end := *st.End
+			end.Summary = strings.Repeat("too wide ", 20)
+			st.End = &end
+		}
+		m = shown(t, m, s, st)
+		for _, l := range strings.Split(ansi.Strip(m.View().Content), "\n") {
+			if l != "" && !strings.HasPrefix(l, "  ") || ansi.StringWidth(l) > 104 {
+				t.Errorf("%s: a line of %d columns touches an edge: %q", name, ansi.StringWidth(l), l)
+			}
+			if row := strings.TrimSpace(l); st.End == nil && strings.Contains(row, "charlie") && ansi.StringWidth(row[:strings.Index(row, "home")]) > 42 {
+				t.Errorf("the first step stands far from its project: %q", row)
+			}
+		}
+		button := "Cancel"
+		if st.End != nil {
+			button = "Close"
+		}
+		buttonDrawnAt(t, m, button)
+	}
+}
+
+// With more steps than the monitor has room for, the first row and the last
+// stay free.
+func TestTheCurtainKeepsAMarginAboveAndBelow(t *testing.T) {
+	for name, st := range map[string]curtain.State{"the walk": halfway, "the summary": ended()} {
+		m, s := curtainOn(t, true)
+		m = sized(m, 200, 60)
+		st.Rows = nil
+		for i := range 60 {
+			st.Rows = append(st.Rows, curtain.Row{Project: fmt.Sprintf("p%02d", i), Label: "home", State: curtain.RowSkipped, Note: "not reached"})
+		}
+		m = shown(t, m, s, st)
+		rows := strings.Split(strings.TrimSuffix(m.View().Content, "\n"), "\n")
+		if rows[0] != "" || len(rows) > 59 {
+			t.Errorf("%s: %d rows on a monitor of 60, the first %q", name, len(rows), ansi.Strip(rows[0]))
+		}
+	}
+}
+
+// One project with a short name shows it whole.
+func TestTheCurtainShowsAShortName(t *testing.T) {
+	m, s := curtainOn(t, true)
+	st := halfway
+	st.Rows = []curtain.Row{{Project: "api", Label: "home", State: curtain.RowDone}}
+	if got := curtainText(shown(t, m, s, st)); !strings.Contains(got, "api   ") {
+		t.Errorf("screen lacks the project's name:\n%s", got)
+	}
+}
