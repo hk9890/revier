@@ -188,6 +188,9 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	switch {
 	case cancelled && left > 0:
 		_, _ = fmt.Fprintf(a.out, "cancelled: %s not reached\n", core.Count(left, "step"))
+		if n := closed.Pending(); n > 0 {
+			_, _ = fmt.Fprintf(a.out, "%s asked to close may still close\n", core.Count(n, "step"))
+		}
 	case cancelled && open > len(closed)-walkedAll:
 		_, _ = fmt.Fprintln(a.out, "cancelled: the wait for what was closed to go ended")
 	}

@@ -133,7 +133,7 @@ func TestAShutdownShowsEachStepHoldsTheInputAndCtrlCCancelsIt(t *testing.T) {
 		t.Errorf("runtime closed %v, want project-01's home not reached after the cancel", rt.Closed)
 	}
 	body := strings.Join(rows(m), "\n")
-	for _, want := range []string{"closed 0, 2 still open", "cancelled: 1 step not reached"} {
+	for _, want := range []string{"closed 0, 2 still open", "cancelled: 1 step not reached", "1 step asked to close may still close"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("rows lack %q:\n%s", want, body)
 		}

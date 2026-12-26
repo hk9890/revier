@@ -309,7 +309,9 @@ A second copy of a workspace counts as still open: revier names it and
 leaves it running. A window that only matches a target's rule does not count.
 
 To stop a shutdown or a restore, press ctrl+c: the step that runs finishes,
-and the rest is not reached. After the last step, ctrl+c ends the wait for
+and the rest is not reached. A shutdown then looks once at what it closed, for
+at most 5 seconds: what has not gone by then is named `still open`, and may
+still close. After the last step, ctrl+c ends the wait for
 what was closed to go, and names what has not gone `still open`. When a step
 hangs, press ctrl+c again to quit at once: the command the step waits for
 ends too.

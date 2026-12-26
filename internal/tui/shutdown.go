@@ -776,6 +776,9 @@ func (s *shutdown) text(sf surface) (string, int) {
 		}
 		if s.walk.cancelled {
 			done += "\n" + say(th.Attention, s.notReached())
+			if n := s.closed.Pending(); n > 0 {
+				done += "\n" + say(th.Meta, core.Count(n, "step")+" asked to close may still close")
+			}
 		}
 		if s.quitting {
 			done += "\n\n" + say(th.NameDim, "revier quits; the next start offers the restore")
