@@ -157,6 +157,27 @@ func TestALongSessionNameLeavesTheOtherRowsTheirColumns(t *testing.T) {
 	}
 }
 
+// A long name leaves the reason of a named session too, also where no session is
+// without a name.
+func TestALongSessionNameLeavesANamedRowItsReason(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	root := emptyState(t)
+	for minute, name := range []string{strings.Repeat("long name ", 7), "work"} {
+		s := session.Session{Name: name, Reason: session.ReasonSaved, At: time.Date(2026, 9, 15, 18, minute, 0, 0, time.Local), Projects: []session.Project{homeOf("project-00")}}
+		if _, _, err := session.Save(root, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, width := range []int{60, 80, 120, 200} {
+		m, _ := press(resize(refreshed(t, c, projects, root), width, 30), "alt+s")
+		for _, row := range rows(m)[:2] {
+			if !strings.Contains(row, "saved by hand") {
+				t.Errorf("at %d, row = %q, want why it was saved", width, row)
+			}
+		}
+	}
+}
+
 // With nothing saved the screen says how to save.
 func TestTheSessionsScreenWithNoneSaysHowToSave(t *testing.T) {
 	_, _, c, projects := world(t, 2)

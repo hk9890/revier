@@ -125,6 +125,21 @@ func TestTheChoicesOfAShutdownKeepTheirLines(t *testing.T) {
 	}
 }
 
+// A terminal a few columns wide draws every part of a shutdown: the sentence of
+// the part that ends no agent wraps to more lines there than the count of the
+// others.
+func TestAShutdownIsDrawnAtEveryWidth(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	wide := run(press(resize(refreshed(t, c, projects, emptyState(t)), 150, 30), "alt+q"))
+	for w := 4; w <= 60; w++ {
+		m := resize(wide, w, 30)
+		for _, k := range []string{"down", "down", "down", "up", "up", "up"} {
+			m, _ = press(m, k)
+			_ = drawn(m)
+		}
+	}
+}
+
 // A click on the pause of a plan that asks no agent leaves the cursor on
 // Cancel, as ↑ does, and the dim choice is not lit.
 func TestAPauseThatAsksNothingTakesNoClick(t *testing.T) {

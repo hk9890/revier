@@ -123,6 +123,12 @@ func TestAPlanFoldsWhatNeedsNoReading(t *testing.T) {
 	if b := restoreSteps(sf, c.RestorePreview(saved, core.Report{}, nil), 60, true)[0]; b.folded != "" || !slices.Equal(b.must, []string{mustSkip}) {
 		t.Errorf("skip: folded %q, must %q; want it whole and counted", b.folded, b.must)
 	}
+	// An agent that ended in a workspace still open is skipped too: the restore
+	// keeps the workspace as it is.
+	kept := core.Restored{{RestoreStep: core.RestoreStep{Project: "shop", Target: "home", Action: core.RestoreRunning, Resumes: []core.Resume{{Harness: "claude"}}}}}
+	if b := restoreSteps(sf, kept, 60, true)[0]; !slices.Equal(b.must, []string{mustSkip}) {
+		t.Errorf("an agent gone from an open workspace: must %q, want it counted", b.must)
+	}
 }
 
 // The footer names what a restore left out and why: a project whose file is

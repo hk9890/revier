@@ -870,13 +870,22 @@ func (s *shutdown) ends(sf surface) string {
 		}
 		return sayIn(sf.theme.Attention, line, sf.list) + "\n"
 	}
-	tallest := 0
+	none := sayIn(sf.theme.Meta, "ends no agent in a turn", sf.list) + "\n"
+	tallest, busy := 0, false
 	for i := range s.cancelRow() {
-		tallest = max(tallest, lineCount(of(s.planOf(i))))
+		said := of(s.planOf(i))
+		busy = busy || said != ""
+		if said == "" {
+			said = none
+		}
+		tallest = max(tallest, lineCount(said))
+	}
+	if !busy {
+		return ""
 	}
 	said := of(s.plan)
-	if said == "" && tallest > 0 {
-		said = sayIn(sf.theme.Meta, "ends no agent in a turn", sf.list) + "\n"
+	if said == "" {
+		said = none
 	}
 	return said + strings.Repeat("\n", tallest-lineCount(said))
 }

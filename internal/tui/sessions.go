@@ -58,8 +58,7 @@ func (i sessionItem) FilterValue() string { return i.session.ID }
 // session was saved, and what it holds where the row has room. The id is as wide
 // as the widest on the screen, since two saves in one second have ids of two
 // widths, and so is the name, up to what the others leave it (nameRoom).
-// reasonWidth is the widest reason that is a session's one label, and
-// holdsWidth the widest count, which a name longer than its room leaves to the
+// reasonWidth is the widest reason, and holdsWidth the widest count, which a name longer than its room leaves to the
 // other rows; both are zero for a session alone on the screen.
 type sessionDelegate struct {
 	theme       theme.Theme
@@ -329,9 +328,7 @@ func (sc *sessionsScreen) load(root string, th theme.Theme, id string) error {
 			break
 		}
 		d.holdsWidth = max(d.holdsWidth, lipgloss.Width(sessionHolds(s)))
-		if s.Name == "" {
-			d.reasonWidth = max(d.reasonWidth, lipgloss.Width(s.Reason.Text()))
-		}
+		d.reasonWidth = max(d.reasonWidth, lipgloss.Width(s.Reason.Text()))
 	}
 	sc.list.SetDelegate(d)
 	_ = sc.list.SetItems(items)
@@ -1011,10 +1008,10 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 			live = liveAgents(sf.views, r.Project, tv.Ref)
 		}
 		for i, a := range r.Resumes {
-			row, ok := planAgent(sf.projects, th, r, i, a, live, w, surveyed)
+			row, ok, skips := planAgent(sf.projects, th, r, i, a, live, w, surveyed)
 			b.WriteString(row + "\n")
 			fine = fine && ok
-			if i < len(r.Agents) && r.Agents[i].Skips() {
+			if skips {
 				must = append(must, mustSkip)
 			}
 		}
@@ -1027,9 +1024,11 @@ func restoreSteps(sf surface, steps core.Restored, w int, surveyed bool) []planB
 // state and activity of the agent now running in its place, or, where none
 // runs, what the restore said about it or the conversation it holds. With no
 // survey newer than the step (surveyed false) it claims no state. ok is an
-// agent kept or started as recorded, with nothing to say about it.
-func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, w int, surveyed bool) (row string, ok bool) {
+// agent kept or started as recorded, with nothing to say about it, and skips
+// one the restore does not start.
+func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i int, a core.Resume, live []revier.AgentView, w int, surveyed bool) (row string, ok, skips bool) {
 	op, reason := agentOp(th, r, i)
+	skips = i < len(r.Agents) && r.Agents[i].Skips()
 	harness := a.Harness
 	if harness == "" {
 		harness = "agent"
@@ -1037,12 +1036,13 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 	if i < len(live) {
 		s := live[i].State
 		return planRow(op, th.ProjectName.Render(harness),
-			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, w), reason == ""
+			statusStyle(th, s.Status).Render(statusLabel(th, s.Status)), s.Activity, th.Path, w), reason == "", skips
 	}
 	// A restore keeps a running target as it is, so an agent that no longer
 	// runs in it is not started.
 	if surveyed && r.Action == core.RestoreRunning {
 		op, reason = skipOp(th, planTense(r)("skip", "skipped")), "not running, and its target is kept as it is"
+		skips = true
 	}
 	ok = reason == ""
 	text, style := reason, th.PathMissing
@@ -1059,7 +1059,7 @@ func planAgent(projects []core.Project, th theme.Theme, r core.RestoreResult, i 
 	if surveyed {
 		state = th.Count.Render(th.Glyphs.Stopped + " stopped")
 	}
-	return planRow(op, th.ProjectName.Render(harness), state, text, style, w), ok
+	return planRow(op, th.ProjectName.Render(harness), state, text, style, w), ok, skips
 }
 
 // planRow is a row of the Targets or Agents section behind an operation: the

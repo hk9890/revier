@@ -72,6 +72,23 @@ func TestAQuitWhileASaveRunsWaitsForIt(t *testing.T) {
 	}
 }
 
+// A close whose plan answers after the quit does not start: the end of the save
+// would cut it off in the middle.
+func TestAQuitThatWaitsStartsNoClose(t *testing.T) {
+	m, save, _ := saving(t)
+	m, _ = press(m, "esc")
+	m, _ = press(m, "tab")
+	m, plan := press(m, "delete")
+	m, _ = send(m, ctrlC)
+	m = run(m, plan)
+	if !strings.Contains(footer(m), "then quitting") || strings.Contains(screen(m), "Close claude") {
+		t.Errorf("screen = %q, want the close dropped and the quit still waiting", screen(m))
+	}
+	if _, done := deliver(m, save); !quits(done) {
+		t.Error("the end of the save did not quit")
+	}
+}
+
 // A save that fails after the quit keeps the surface up with the error, and
 // takes keys again.
 func TestAFailedSaveTakesBackTheQuit(t *testing.T) {

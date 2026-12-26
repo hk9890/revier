@@ -149,12 +149,12 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 }
 
 // closePlanned takes the plan a del asked for. A screen opened since, a close
-// started since, a delete question open, or a raise of the popup since drops
-// it, and nothing is asked: the press it answers is no longer the last. A
+// started since, a delete question open, a quit that waits, or a raise of the
+// popup since drops it, and nothing is asked: the press it answers is no longer the last. A
 // dropped plan writes the INFO line "close: plan dropped", with project and
 // target.
 func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
-	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" {
+	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" || m.quits {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
 		return m, nil
 	}
