@@ -841,6 +841,19 @@ func (sc *sessionsScreen) detail(sf surface) string {
 	return b.String()
 }
 
+// works reports a restore plan in the pane that shows an agent in a turn. The
+// name step shows none, and a restore that runs claims no state.
+func (sc *sessionsScreen) works(views []revier.ProjectView) bool {
+	it, ok := sc.list.SelectedItem().(sessionItem)
+	if !ok || sc.naming || sc.restoring != "" {
+		return false
+	}
+	return slices.ContainsFunc(views, func(v revier.ProjectView) bool {
+		return slices.ContainsFunc(it.session.Projects, func(p session.Project) bool { return p.Name == v.Project.Name }) &&
+			slices.ContainsFunc(v.Agents, func(a revier.AgentView) bool { return a.State.Status == revier.StatusWorking })
+	})
+}
+
 // planBlock is one project of a plan or a walk: its rows, and the one line it
 // folds to when its rows say nothing more than that line.
 type planBlock struct {

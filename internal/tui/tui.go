@@ -1810,7 +1810,7 @@ func working(v revier.ProjectView) bool {
 // redrawSpin redraws what a spinner frame changes, and nothing else: the
 // rows while one on the screen has a working agent or program, the pane
 // while its project has one, the shutdown pane alone while a close walk runs,
-// and the plan of a pause or a close that holds a working agent. A frame comes
+// and the plan of a pause, a close or a restore that holds a working agent. A frame comes
 // eight times a second, and a working agent behind the filter or a dialog would
 // otherwise rebuild the whole surface for no glyph.
 func (m *Model) redrawSpin() {
@@ -1824,6 +1824,12 @@ func (m *Model) redrawSpin() {
 			m.syncDetail()
 		} else {
 			m.syncBody()
+		}
+		return
+	}
+	if m.screen == m.sessions || m.screen == m.restoreAsk {
+		if m.sessions.works(m.views) {
+			m.syncDetail()
 		}
 		return
 	}

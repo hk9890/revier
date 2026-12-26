@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/pkg/revier"
 )
@@ -100,5 +101,46 @@ func TestAPlanTurnsTheGlyphOfAWorkingAgent(t *testing.T) {
 				t.Errorf("%s at %v: the plan stood still at a spin: %q", name, size, first)
 			}
 		}
+	}
+}
+
+// The glyph of a working agent turns in the restore plan too, on the sessions
+// screen and on the restore confirm. The pane of the name step holds no agent,
+// and is left alone.
+func TestARestorePlanTurnsTheGlyphOfAWorkingAgent(t *testing.T) {
+	sf, _ := agentSurface(t, "agent busy")
+	if _, _, err := session.Save(sf.stateRoot, session.Session{At: time.Now(), Projects: []session.Project{
+		{Name: "demo", Targets: []session.Target{{Name: "home", Agents: []session.Agent{{Harness: "agent"}}}}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	m := NewWithoutWaits(sf.core, sf.projects, sf.stateRoot, t.TempDir(), &config.Config{}, time.Second, theme.Default(), "")
+	feed := func(msg tea.Msg) {
+		next, _ := m.Update(msg)
+		m = next.(Model)
+	}
+	feed(tea.WindowSizeMsg{Width: 140, Height: 40})
+	feed(m.Survey()())
+	altS := tea.KeyPressMsg{Code: 's', Mod: tea.ModAlt}
+	feed(altS)
+	for _, k := range []tea.KeyPressMsg{{}, {Code: tea.KeyEnter}} {
+		if k.Code != 0 {
+			feed(k)
+		}
+		before := ansi.Strip(m.detail.View())
+		if !strings.Contains(before, "working") {
+			t.Fatalf("pane:\n%s\nwant the working agent in the restore plan", before)
+		}
+		feed(spinMsg{})
+		if after := ansi.Strip(m.detail.View()); after == before {
+			t.Errorf("%T: the restore plan stood still at a spin", m.screen)
+		}
+	}
+
+	feed(tea.KeyPressMsg{Code: tea.KeyEscape})
+	feed(altS)
+	m.detail.SetContent("left as it was")
+	if feed(spinMsg{}); !strings.Contains(m.detail.View(), "left as it was") {
+		t.Error("a spin rebuilt the pane of the name step")
 	}
 }
