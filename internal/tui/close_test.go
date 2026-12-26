@@ -685,3 +685,379 @@ func TestASilentRuntimeSaysNothingOfAProjectOfWindows(t *testing.T) {
 		t.Errorf("alt+q: %q, want nothing to close", s)
 	}
 }
+
+// The footer of a close says what Enter does on each row.
+func TestTheCloseFooterFollowsTheRow(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m = run(press(m, "delete"))
+	if f := footer(m); !strings.Contains(f, "enter back") {
+		t.Errorf("footer = %q on Cancel, want enter back", f)
+	}
+	m, _ = press(m, "up")
+	if f := footer(m); !strings.Contains(f, "enter close") {
+		t.Errorf("footer = %q on Close, want enter close", f)
+	}
+}
+
+// On a terminal too narrow for the project's name, the plan under the choices
+// still says what closes: the name is cut with a mark, and the steps go on the
+// line under it.
+func TestANarrowCloseSaysWhatClosesUnderALongName(t *testing.T) {
+	const name = "observability-platform-metrics-and-tracing-collector"
+	rt := hosttest.NewRuntime("rt")
+	c := &core.Core{Runtime: rt, View: rt}
+	projects := hosttest.Prepare([]revier.Project{{Name: name, Path: "/p/x", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "session:x", Launch: []string{"x"}, Match: revier.Match{Title: "^session:x$"}}},
+	}}})
+	rt.Add("session:x", "kitty")
+	start := refreshed(t, c, projects, emptyState(t))
+	for _, size := range [][2]int{{50, 16}, {40, 12}, {30, 10}} {
+		m := run(press(resize(start, size[0], size[1]), "delete"))
+		_, plan, _ := strings.Cut(strings.Join(rows(m), "\n"), "Cancel")
+		if !strings.Contains(plan, "home") || !strings.Contains(plan, "…") || !strings.Contains(plan, "collector:") {
+			t.Errorf("at %v the plan is %q, want the cut name and home", size, plan)
+		}
+		fits(t, m, size[0])
+	}
+	for _, w := range []int{60, 80} {
+		if body := screen(run(press(resize(start, w, 24), "delete"))); !strings.Contains(body, name+": home") {
+			t.Errorf("at %d columns:\n%s\nwant the plan on one line", w, body)
+		}
+	}
+}
+
+// del says at once that it waits for the runtime, also over the error of a
+// survey it did not answer, and the answer takes the word away.
+func TestDelSaysThatItWaitsForTheRuntime(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	for name, from := range map[string]tui.Model{"answering": m, "silent": silence(m, rt)} {
+		asked, cmd := press(from, "delete")
+		if f := footer(asked); !strings.Contains(f, "project-01: waiting for rt and wm") {
+			t.Errorf("%s: footer = %q, want the wait said", name, f)
+		}
+		if f := footer(run(asked, cmd)); strings.Contains(f, "waiting for rt") {
+			t.Errorf("%s: footer = %q after the answer, want the wait gone", name, f)
+		}
+		if f := footer(step(asked, "down")); strings.Contains(f, "waiting for rt") {
+			t.Errorf("%s: footer = %q after a key, want no wait for a question that will not come", name, f)
+		}
+	}
+}
+
+// A late answer asks nothing of a person who went on in the meantime: an Enter
+// meant for something else would close the project. It says that nothing closed.
+func TestALateAnswerToDelAsksNothingOnceThePersonWentOn(t *testing.T) {
+	for name, on := range map[string]func(tui.Model) tui.Model{
+		"a key":     func(m tui.Model) tui.Model { return step(m, "down") },
+		"the wheel": func(m tui.Model) tui.Model { return wheel(m, 2, tea.MouseWheelDown) },
+	} {
+		for key, kept := range map[string]string{"delete": "closed", "alt+delete": "deleted"} {
+			rt, _, c, projects := world(t, 2)
+			inFiles(projects)
+			m, cmd := press(resize(refreshed(t, c, projects, emptyState(t)), 150, 30), key)
+			m = run(on(m), cmd)
+			if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+				t.Errorf("%s, %s: top line = %q, want no question", key, name, bar)
+			}
+			if f := footer(m); !strings.Contains(f, "project-01: not "+kept+", as you went on before rt and wm answered") {
+				t.Errorf("%s, %s: footer = %q, want it said that nothing was %s", key, name, f, kept)
+			}
+			if len(rt.Closed) != 0 {
+				t.Errorf("%s, %s: closed %v, want nothing", key, name, rt.Closed)
+			}
+		}
+	}
+}
+
+// A second del while the first one waits is the one that is asked about, and the
+// first one's answer takes neither its word nor its question.
+func TestASecondDelWhileTheFirstWaitsIsTheOneAsked(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	rt.Add("session:project-00", "kitty")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, first := press(m, "delete")
+	m, _ = press(m, "down")
+	m, second := press(m, "delete")
+	m = run(m, first)
+	if f := footer(m); !strings.Contains(f, "project-00: waiting for rt") {
+		t.Errorf("footer = %q after the first answer, want the second wait still said", f)
+	}
+	m = run(m, second)
+	if sub := lines(m)[2]; !strings.Contains(sub, "Close project-00?") {
+		t.Errorf("subtitle = %q, want the second del's question", sub)
+	}
+}
+
+// The focus lost and regained while a del waits is no press: the question comes,
+// and the wait stays said. A raise of the hidden popup ends both.
+func TestALateAnswerToDelStillAsksAfterTheFocusCameBack(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, cmd := press(m, "delete")
+	raised := m.Raised()
+	m, _ = update(m, tea.BlurMsg{})
+	m, _ = update(m, tea.FocusMsg{})
+	if f := footer(m); !strings.Contains(f, "project-01: waiting for rt") {
+		t.Errorf("footer = %q once the focus is back, want the wait still said", f)
+	}
+	if sub := lines(run(m, cmd))[2]; !strings.Contains(sub, "Close project-01?") {
+		t.Errorf("subtitle = %q, want the question", sub)
+	}
+	if f := footer(raised); strings.Contains(f, "waiting for rt") {
+		t.Errorf("footer = %q after a raise, want no wait for a question that will not come", f)
+	}
+}
+
+// A pick that comes to the popup while a del waits is what the person went on to.
+func TestAPickDropsTheQuestionOfADelThatWaits(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(survey(popupOf(c, projects, emptyState(t))), 150, 30)
+	m, cmd := press(m, "delete")
+	m, _ = update(m, tui.Picked(core.PopupPick{Project: "project-00"}))
+	if bar := barLine(run(m, cmd)); strings.Contains(bar, "Close") {
+		t.Errorf("top line = %q, want no question over the pick", bar)
+	}
+}
+
+// The close of a target that holds no agent asks nothing, so it still runs once
+// the person went on. The footer says so in place of the keys, under what they did
+// since, and still says that a project before it was not closed.
+func TestTheWaitOfACloseThatStillRunsStaysUnderWhatCameSince(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	projects[1] = withNotes(projects[1])
+	rt.Add("notes:project-01", "kitty")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, project := press(m, "delete")
+	m, _ = press(m, "alt+t")
+	for range 5 {
+		if strings.Contains(paneCursor(m), "notes") {
+			break
+		}
+		m, _ = press(m, "down")
+	}
+	m, notes := press(m, "delete")
+	m, _ = press(m, "up")
+	if f := footer(m); !strings.Contains(f, "notes: waiting for rt and wm") {
+		t.Errorf("footer = %q after a key, want the close that still runs said", f)
+	}
+	if f := footer(m.WithErr(errors.New("boom"))); !strings.Contains(f, "boom") {
+		t.Errorf("footer = %q, want the error of the key", f)
+	}
+	if f := footer(silence(m, rt)); strings.Contains(f, "waiting for") {
+		t.Errorf("footer = %q, want the failed survey", f)
+	}
+	said := run(m, project)
+	if f := footer(said); !strings.Contains(f, "project-01: not closed, as you went on") {
+		t.Errorf("footer = %q, want the project that was not closed said", f)
+	}
+	said, runs := deliver(said, notes)
+	if run(said, runs); len(rt.Closed) != 1 {
+		t.Errorf("closed %v, want the notes alone", rt.Closed)
+	}
+}
+
+// A failed survey that came under the wait of a close was never on the screen, so
+// the next key does not hide it.
+func TestTheWaitOfACloseLeavesAFailedSurveyToBeRead(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "delete")
+	m, _ = press(silence(m, rt), "down")
+	if f := footer(m); !strings.Contains(f, "rt does not answer") {
+		t.Errorf("footer = %q after the first key, want the failed survey", f)
+	}
+	if f := footer(step(m, "down")); strings.Contains(f, "rt does not answer") {
+		t.Errorf("footer = %q after the second key, want it read and gone", f)
+	}
+}
+
+// A second close leaves the wait of the first said, while that one can still run.
+func TestTwoClosesThatWaitAreBothSaid(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	projects[1] = withNotes(projects[1])
+	rt.Add("notes:project-01", "kitty")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "alt+t")
+	for range 5 {
+		if strings.Contains(paneCursor(m), "notes") {
+			break
+		}
+		m, _ = press(m, "down")
+	}
+	m, _ = press(m, "delete")
+	m, _ = press(m, "esc")
+	m, project := press(m, "delete")
+	if f := footer(m); !strings.Contains(f, "project-01: waiting for") {
+		t.Errorf("footer = %q, want the last close", f)
+	}
+	m, _ = press(m, "down")
+	if f := footer(m); !strings.Contains(f, "notes: waiting for") {
+		t.Errorf("footer = %q after a key, want the close that still runs", f)
+	}
+	m, _ = press(run(m, project), "up")
+	if f := footer(m); !strings.Contains(f, "notes: waiting for") {
+		t.Errorf("footer = %q once the other was dropped, want the close that still runs", f)
+	}
+}
+
+// A close that waits and cannot run, as a screen opened or another close runs, says
+// that nothing closed.
+func TestACloseThatCouldNotRunSaysSo(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	projects[1] = withNotes(projects[1])
+	rt.Add("notes:project-01", "kitty")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "alt+t")
+	for range 5 {
+		if strings.Contains(paneCursor(m), "notes") {
+			break
+		}
+		m, _ = press(m, "down")
+	}
+	asked := m
+	m, notes := press(m, "delete")
+	m, _ = press(m, "alt+h")
+	m = run(m, notes)
+	if f := footer(m); !strings.Contains(f, "notes: not closed, as you went on") || len(rt.Closed) != 0 {
+		t.Errorf("footer = %q, closed %v, want it said that nothing closed", f, rt.Closed)
+	}
+
+	// A host that did not answer is why, and not what the person did.
+	m, silent := press(asked, "delete")
+	m, _ = press(m, "alt+h")
+	rt.SetInstancesErr(errors.New("socket timed out"))
+	if f := footer(run(m, silent)); !strings.Contains(f, "socket timed out; nothing was closed") {
+		t.Errorf("footer = %q, want why the host said nothing", f)
+	}
+	rt.SetInstancesErr(nil)
+
+	// A second press on the same row is the first one's close.
+	m, first := press(asked, "delete")
+	m, second := press(m, "delete")
+	m, runs := deliver(m, first)
+	m = run(run(m, second), runs)
+	if f := footer(survey(m)); strings.Contains(f, "not closed") || len(rt.Closed) != 1 {
+		t.Errorf("footer = %q, closed %v, want the one close said", f, rt.Closed)
+	}
+}
+
+// A failed survey that a note uncovered was read, so the key after it hides it.
+func TestAKeyHidesAFailedSurveyThatANoteUncovered(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "delete")
+	m, _ = update(silence(m, rt), tui.Saved())
+	if f := footer(m); !strings.Contains(f, "rt does not answer") {
+		t.Fatalf("footer = %q, want the failed survey", f)
+	}
+	if f := footer(step(m, "down")); strings.Contains(f, "rt does not answer") {
+		t.Errorf("footer = %q after a key, want it gone", f)
+	}
+}
+
+// What came while a close waits is read over its wait.
+func TestAnErrorThatComesWhileACloseWaitsIsShown(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "delete")
+	if f := footer(m.WithErr(errors.New("boom"))); !strings.Contains(f, "boom") {
+		t.Errorf("footer = %q, want the error", f)
+	}
+}
+
+// onNotes moves the cursor to the notes target in the pane.
+func onNotes(m tui.Model) tui.Model {
+	m, _ = press(m, "alt+t")
+	for range 5 {
+		if strings.Contains(paneCursor(m), "notes") {
+			break
+		}
+		m, _ = press(m, "down")
+	}
+	return m
+}
+
+// An alt+del dropped while a del of its row runs says that nothing was deleted: the
+// close that runs keeps the entry in the file.
+func TestAnAltDelDroppedForADelSaysNothingWasDeleted(t *testing.T) {
+	rt := hosttest.NewRuntime("rt")
+	rt.Add("notes", "less")
+	m, file := notesProject(t, rt)
+	m = onNotes(resize(m, 150, 30))
+	m, del := press(m, "delete")
+	m, drop := press(m, "alt+delete")
+	m, runs := deliver(m, del)
+	m = survey(run(run(m, drop), runs))
+	if f := footer(m); !strings.Contains(f, "notes: not deleted") || !strings.Contains(fileText(t, file), "notes") {
+		t.Errorf("footer = %q, want it said that notes stays in the file", f)
+	}
+}
+
+// A del dropped for a confirm of its project says that nothing closed: a confirm
+// that asks has closed nothing, and can be cancelled.
+func TestADelDroppedForAConfirmSaysNothingClosed(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	projects[1] = withNotes(projects[1])
+	rt.Add("notes:project-01", "kitty")
+	m := onNotes(resize(refreshed(t, c, projects, emptyState(t)), 150, 30))
+	m, notes := press(m, "delete")
+	m, _ = press(m, "esc")
+	m, _ = press(m, "alt+q")
+	if f := footer(run(m, notes)); !strings.Contains(f, "notes: not closed") {
+		t.Errorf("footer = %q, want it said that notes stays open", f)
+	}
+}
+
+// The logs key hides a failed survey that a note uncovered, as any key does.
+func TestTheLogsKeyHidesAFailedSurveyThatANoteUncovered(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "delete")
+	m, _ = update(silence(m, rt), tui.Saved())
+	x, y := cellOf(t, m, "rt does not answer")
+	for name, open := range map[string]func() tui.Model{
+		"key":   func() tui.Model { m, _ := press(m, "alt+l"); return m },
+		"click": func() tui.Model { return clickAt(m, x, y) },
+	} {
+		logs := open()
+		if bar := barLine(logs); !strings.Contains(bar, "Logs") {
+			t.Fatalf("%s: top line = %q, want the logs", name, bar)
+		}
+		if back, _ := press(logs, "esc"); strings.Contains(footer(back), "rt does not answer") {
+			t.Errorf("%s: footer = %q back from the logs, want the failure read and gone", name, footer(back))
+		}
+	}
+}
+
+// A second answer for the row that a confirm asks about, and one for a row that the
+// close on the screen has closed, leave the footer to the screen.
+func TestADroppedDelLeavesTheScreenOfItsOwnRowAlone(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	projects[1] = withNotes(projects[1])
+	rt.Add("notes:project-01", "kitty")
+	start := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, first := press(start, "delete")
+	m, second := press(m, "delete")
+	m = run(run(m, second), first)
+	if bar, f := barLine(m), footer(m); !strings.Contains(bar, "Close") || !strings.Contains(f, "esc back") {
+		t.Errorf("top line = %q, footer = %q, want the confirm and its keys", bar, f)
+	}
+	m, _ = press(m, "esc")
+
+	m = onNotes(m)
+	m, notes := press(m, "delete")
+	var listed []tea.Msg
+	each(notes, func(msg tea.Msg) { listed = append(listed, msg) })
+	m, _ = press(m, "esc")
+	m = toFirstChoice(run(press(m, "alt+q")))
+	m = run(press(m, "enter"))
+	for _, msg := range listed {
+		m, _ = update(m, msg)
+	}
+	if s, f := screen(m), footer(m); !strings.Contains(s, "Closed 2.") || !strings.Contains(f, "esc back") {
+		t.Errorf("screen:\n%s\nwant the result with its keys", s)
+	}
+}

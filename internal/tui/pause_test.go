@@ -300,8 +300,9 @@ func TestANarrowPauseConfirmScrolls(t *testing.T) {
 	m, _ := pauseWorld(t, "agent idle", "agent idle", "agent idle", "agent idle", "agent idle", "agent idle")
 	m, _ = press(resize(m, 80, 14), "alt+p")
 	top := strings.Join(rows(m), "\n")
-	if !strings.Contains(top, "Cancel") || !strings.Contains(footer(m), "pgup/pgdown") {
-		t.Fatalf("rows = %q, footer = %q; want the choices on top and the page keys offered", top, footer(m))
+	more := theme.Default().Glyphs.More + " more"
+	if !strings.Contains(top, "Cancel") || !strings.HasSuffix(strings.TrimSpace(strings.TrimSuffix(top, footer(m))), more) || !strings.Contains(footer(m), "pgup/pgdown") {
+		t.Fatalf("rows = %q, footer = %q; want the choices on top, %q on the last line and the page keys offered", top, footer(m), more)
 	}
 	if got := strings.Join(rows(wheel(m, 2, tea.MouseWheelDown)), "\n"); got == top {
 		t.Errorf("rows = %q after the wheel, want them scrolled", got)
@@ -310,6 +311,38 @@ func TestANarrowPauseConfirmScrolls(t *testing.T) {
 	if got := strings.Join(rows(m), "\n"); got == top {
 		t.Errorf("rows = %q after pgdown, want them scrolled", got)
 	}
+	for range 5 {
+		m, _ = press(m, "pgdown")
+	}
+	if got := strings.Join(rows(m), "\n"); strings.Contains(got, more) || !strings.Contains(got, lastWord(core.StopPrompt)) {
+		t.Errorf("rows = %q at the end, want the end of the message and no %q", got, more)
+	}
+	if got := strings.Join(rows(resize(m, 80, 40)), "\n"); strings.Contains(got, more) {
+		t.Errorf("rows = %q on a tall terminal, want no %q", got, more)
+	}
+
+	// The plan stays while the pause runs, and scrolls too.
+	m, asks := press(resize(m, 80, 14), "enter")
+	if asks != nil || !strings.Contains(strings.Join(rows(m), "\n"), "Pause demo") {
+		t.Fatalf("rows = %q after Enter on a choice scrolled away, want it shown and nothing asked", rows(m))
+	}
+	m, asks = press(m, "enter")
+	if asks == nil || !strings.Contains(footer(m), "pgup/pgdown") {
+		t.Fatalf("footer = %q while the pause runs, want the page keys", footer(m))
+	}
+	at := strings.Join(rows(m), "\n")
+	if !strings.Contains(at, "asking 1 agent to stop") {
+		t.Errorf("rows = %q once the pause runs, want its line in view", at)
+	}
+	if m, _ = press(m, "pgdown"); strings.Join(rows(m), "\n") == at {
+		t.Errorf("rows = %q after pgdown while the pause runs, want them scrolled", at)
+	}
+}
+
+// lastWord is the last word of text, which no wrap breaks.
+func lastWord(text string) string {
+	words := strings.Fields(text)
+	return words[len(words)-1]
 }
 
 // While the runtime does not answer, which agents run is not known: the
@@ -320,5 +353,40 @@ func TestAPauseWhileTheRuntimeIsSilentClaimsNoAgentIsGone(t *testing.T) {
 	m, _ = press(survey(m), "alt+p")
 	if p := pane(m); strings.Contains(p, "no agent of demo runs") || !strings.Contains(p, "rt does not answer") {
 		t.Errorf("pane = %q, want that rt does not answer", p)
+	}
+}
+
+// ↓ scrolls a plan that asks no agent, as ↑ does: the cursor has no row to go to.
+func TestDownScrollsAPauseThatAsksNothing(t *testing.T) {
+	m, rt := pauseWorld(t, "agent idle", "agent idle", "agent idle", "agent idle", "agent idle", "agent idle")
+	rt.Retitle("1", "agent idle")
+	m, _ = press(survey(resize(m, 80, 12)), "alt+p")
+	m, _ = press(m, "pgdown")
+	at := strings.Join(rows(m), "\n")
+	m, _ = press(m, "up")
+	if m, _ = press(m, "down"); strings.Join(rows(m), "\n") != at {
+		t.Errorf("rows = %q after ↑ and ↓, want the plan where it was: %q", rows(m), at)
+	}
+}
+
+// On a terminal too short for the choices, the one the cursor is on stays in
+// view over the line that says more is below.
+func TestAShortPauseConfirmKeepsItsCursorInView(t *testing.T) {
+	for h := 8; h <= 14; h++ {
+		for _, title := range []string{"agent busy", "agent idle"} {
+			m, rt := pauseWorld(t)
+			rt.Retitle("1", title)
+			m, _ = press(survey(resize(m, 80, h)), "alt+p")
+			for i, k := range []string{"", "down", "up", "pgdown", "down"} {
+				if k != "" {
+					m, _ = press(m, k)
+				}
+				// Every key scrolls a plan that locks the cursor on Cancel.
+				scrolls := k == "pgdown" || k != "" && title == "agent idle"
+				if body := strings.Join(rows(m), "\n"); !scrolls && !strings.Contains(body, theme.Default().Glyphs.Cursor) {
+					t.Errorf("height %d, %s, press %d %q: rows = %q, want the cursor in them", h, title, i, k, body)
+				}
+			}
+		}
 	}
 }

@@ -24,8 +24,8 @@ func TestThePauseConfirmAsksWithNoRootModel(t *testing.T) {
 		t.Errorf("body = %q, want the one agent it asks and the choice", text)
 	}
 
-	if res, _ := p.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyPgDown})); res.scroll != sf.page || res.err != sf.err {
-		t.Errorf("result = %+v, want a page scrolled and the footer's error left", res)
+	if res, _ := p.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyPgDown})); res.scroll != sf.page || res.err != nil {
+		t.Errorf("result = %+v, want a page scrolled and the footer's error gone", res)
 	}
 	if res, _ := p.key(sf, pressedKey(tea.KeyPressMsg{Code: tea.KeyEscape})); res.then != (goes{to: sessions}) {
 		t.Errorf("result = %+v, want Esc back on the sessions", res)

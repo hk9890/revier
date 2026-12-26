@@ -72,6 +72,9 @@ func RestoreCancelled(name string, left int) tea.Msg {
 	return restoredMsg{name: name, notReached: left}
 }
 
+// Saved is the answer of a save that went well, which leaves a note.
+func Saved() tea.Msg { return savedMsg{} }
+
 // SaveFailed is the answer of a save that failed.
 func SaveFailed(err error) tea.Msg { return savedMsg{err: err} }
 

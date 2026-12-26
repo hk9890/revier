@@ -348,8 +348,8 @@ func (r *ShutdownRecord) end(applies func() bool) {
 }
 
 // ClearShutDown ends the full shutdown on record, and an end with no
-// shutdown that the start dialog's Not now set aside: a restore started, or
-// the start dialog started fresh.
+// shutdown that the start dialog set aside: a restore started, or the start
+// dialog started fresh.
 func ClearShutDown(c *core.Core) {
 	c.Ledger.Update(func(st *state.State) bool { return st.ClearShutDown() })
 }

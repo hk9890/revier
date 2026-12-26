@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/app"
+	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/session"
 	"github.com/hk9890/revier/internal/state"
 )
@@ -24,9 +25,10 @@ import (
 // resumeScreen is the start dialog: when revier was shut down, and the
 // session to offer, which is zero when none is saved. unclean is the dialog
 // after an end with no shutdown, and at is then when what was last seen last
-// changed. setAside is such a dialog built from the end that Not now set
-// aside, which goes when that record ends.
+// changed. setAside is such a dialog whose end is on record, which goes when that
+// record ends.
 type resumeScreen struct {
+	choiceView
 	at       time.Time
 	session  session.Session
 	row      int
@@ -48,9 +50,11 @@ func (r *resumeScreen) said() []any {
 	return nil
 }
 
-// resumeRow is one choice of the dialog, and what it asks of the surface.
+// resumeRow is one choice of the dialog, the footer's word for it, and what it
+// asks of the surface.
 type resumeRow struct {
 	label string
+	does  string
 	then  effect
 }
 
@@ -77,6 +81,7 @@ func (m *Model) openResume(sd state.ShutDown, raised bool) {
 // before a refresh puts the dialog up.
 func (m *Model) showResume(r resumeScreen, raised bool) {
 	*m.resume, m.screen = r, m.resume
+	m.body.SetYOffset(0)
 	heldBack := !raised && !m.restoreRan && r.at.Before(m.errAt)
 	if m.err == m.restoreErr && !heldBack {
 		m.err = nil
@@ -88,16 +93,16 @@ func (m *Model) showResume(r resumeScreen, raised bool) {
 func (r *resumeScreen) rows() []resumeRow {
 	var rows []resumeRow
 	if r.session.ID != "" {
-		rows = append(rows, resumeRow{"Restore this session", resumeRestore{}})
+		rows = append(rows, resumeRow{"Restore this session", "restore", resumeRestore{}})
 	}
 	return append(rows,
-		resumeRow{"Pick another session", resumePick{}},
-		resumeRow{"Start fresh", startFresh{}},
-		resumeRow{"Not now", notNow{}})
+		resumeRow{"Pick another session", "pick", resumePick{}},
+		resumeRow{"Start fresh", "start fresh", startFresh{}},
+		resumeRow{"Not now", "not now", notNow{}})
 }
 
-// setAside is the dialog for the end with no shutdown that Not now set
-// aside. A session deleted since leaves nothing to restore.
+// setAside is the dialog for the end with no shutdown on record. A session deleted
+// since leaves nothing to restore.
 func (m Model) setAside(u state.Unclean) resumeScreen {
 	r := resumeScreen{at: u.At, unclean: true, setAside: true}
 	if u.Session != "" {
@@ -108,7 +113,19 @@ func (m Model) setAside(u state.Unclean) resumeScreen {
 	return r
 }
 
-// ended reports a dialog built from an end set aside whose record has
+// onRecord puts the end with no shutdown that the dialog offers on record while
+// another screen takes the dialog's place: what is opened, saved or shut down since
+// ends the offer then, as it ends that of a shutdown.
+func (r *resumeScreen) onRecord(c *core.Core) {
+	if r.unclean && !r.setAside {
+		app.SetUncleanAside(c, r.at, r.session.ID)
+		// A state that cannot be written has no record to end with.
+		u := c.Ledger.State().Unclean
+		r.setAside = u != nil && u.At.Equal(r.at)
+	}
+}
+
+// ended reports a dialog of an end with no shutdown whose record has
 // ended: something opened, a restore or a save was made, or another surface
 // chose.
 func (r *resumeScreen) ended(st *state.State) bool {
@@ -125,9 +142,9 @@ func (r *resumeScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Back):
 		res.then = notNow{}
 	case key.Matches(msg, sf.keys.Up):
-		r.row = max(r.row-1, 0)
+		r.row, r.choiceView = max(r.row-1, 0), choiceView{}
 	case key.Matches(msg, sf.keys.Down):
-		r.row = min(r.row+1, len(rows)-1)
+		r.row, r.choiceView = min(r.row+1, len(rows)-1), choiceView{}
 	case key.Matches(msg, sf.keys.Enter):
 		res.then = rows[r.row].then
 	}
@@ -141,6 +158,8 @@ func (r *resumeScreen) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 type resumeRestore struct{}
 
 func (resumeRestore) apply(m *Model) tea.Cmd {
+	m.sessions.back = m.resume
+	m.resume.onRecord(m.core)
 	if m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID); m.err != nil {
 		m.screen = m.sessions
 		return nil
@@ -149,12 +168,14 @@ func (resumeRestore) apply(m *Model) tea.Cmd {
 }
 
 // resumePick is the sessions screen, with the cursor on the session the
-// dialog offered. The shutdown stays on record until something opens.
+// dialog offered. The shutdown stays on record until something opens, and Esc
+// there comes back to the dialog.
 type resumePick struct{}
 
 func (resumePick) apply(m *Model) tea.Cmd {
 	slog.Info("start dialog: pick another session", m.resume.said()...)
-	m.screen = m.sessions
+	m.resume.onRecord(m.core)
+	m.screen, m.sessions.back = m.sessions, m.resume
 	m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID)
 	return nil
 }
@@ -198,13 +219,14 @@ func (r *resumeScreen) header(sf surface) header {
 	return header{title: title, subtitle: " " + sf.theme.Meta.Render(r.when(sf))}
 }
 
-// body is the dialog's choices.
+// body is the dialog's choices, with the cursor's in view on a short terminal.
 func (r *resumeScreen) body(sf surface) bodyText {
 	var labels []string
 	for _, row := range r.rows() {
 		labels = append(labels, row.label)
 	}
-	return bodyText{text: r.choices.draw(sf, "", labels, r.row, -1)}
+	text := r.choices.draw(sf, "", labels, r.row, -1)
+	return bodyText{text: text, offset: r.offset(sf, text, r.row), more: true}
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one
@@ -213,7 +235,7 @@ func (r *resumeScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 	if p.over.kind != hoverChoice {
 		return outcome{err: sf.err}, nil
 	}
-	r.row = p.over.index
+	r.row, r.choiceView = p.over.index, heldChoice
 	if !p.twice {
 		return outcome{err: sf.err}, nil
 	}
@@ -221,7 +243,7 @@ func (r *resumeScreen) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
 }
 
 func (r *resumeScreen) help(sf surface) []key.Binding {
-	return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", "confirm"), helpKey("esc", "not now"), sf.keys.Quit}
+	return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", r.rows()[r.row].does), helpKey("esc", "not now"), sf.keys.Quit}
 }
 
 // when is the line over the rule: when revier was shut down, or when
