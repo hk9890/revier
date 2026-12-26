@@ -159,7 +159,7 @@ type Model struct {
 	others       bool                              // the list has another machine
 	reach        Reach                             // shows another machine in this surface's place, nil for none
 	leaves       func()                            // on another machine's desktop: the surface is about to end for its list of machines
-	redial       string                            // the machine whose line was lost, tried again at the next raise
+	redial       string                            // the machine that the next raise tries again: its line was lost, or this desktop could not begin the visit
 	pick         popupPick                         // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
 	raisedOver   revier.ProjectName                // the project of the window the key that raises the hidden popup was pressed over, until the raise opens on it
 	raiseWaits   revier.ProjectName                // the project a raise was pressed over that the files read before the hide do not name, until the files are read again
@@ -596,7 +596,7 @@ func (m *Model) clearForRaise() {
 		m.query(focusList, "")
 	}
 	if m.agents.filter != "" {
-		m.agents.endSearch()
+		m.agents.setFilter("")
 	}
 	m.toList()
 }
@@ -732,14 +732,6 @@ func (m Model) ended() tea.Cmd {
 	return m.quit()
 }
 
-// leaveWord names what leave does, for the help.
-func leaveWord(popup bool) string {
-	if popup {
-		return "hide the popup"
-	}
-	return "quit"
-}
-
 // escLeaves is what Esc does on the project list in the footer's one word,
 // where Esc leaves the surface now - nothing is left to clear or step back
 // from, as the Back key's cases in Update order them - and empty otherwise.
@@ -750,12 +742,12 @@ func (m Model) escLeaves() string {
 	if m.popup {
 		return "hide"
 	}
-	return "quit"
+	return m.keys.leaves()
 }
 
 // agentsEsc is what Esc does on the agent list, in the footer's one word: it
-// turns the top line back or clears the query first, then hides the popup or
-// quits.
+// turns the top line back or clears the query first, then hides the popup, or
+// ends the surface.
 func (m Model) agentsEsc() string {
 	switch {
 	case m.barTurned() || m.agents.filter != "":
@@ -763,7 +755,7 @@ func (m Model) agentsEsc() string {
 	case m.popup:
 		return "hide"
 	}
-	return "quit"
+	return m.keys.leaves()
 }
 
 // hostWait bounds one round of host calls - a survey or one focus - so a hung

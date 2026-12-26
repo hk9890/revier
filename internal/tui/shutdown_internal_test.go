@@ -398,6 +398,27 @@ func TestANarrowResultKeepsTheEndOfALongName(t *testing.T) {
 	}
 }
 
+// The result of a full shutdown on another machine says that its end goes back, as
+// its footer does.
+func TestAFullShutdownOnAVisitGoesBack(t *testing.T) {
+	for waits, want := range map[bool]string{false: "revier goes back; the next start", true: "press any key to go back; the next start"} {
+		m := shutdownOver(t, shutdown{step: shutDone, whole: true, quitting: true, waitsKey: waits}, 120, 40).WithReturn("laptop")
+		if rows := ansi.Strip(shutRowsText(m)); !strings.Contains(rows, want) {
+			t.Errorf("rows = %q, want %q", rows, want)
+		}
+		if f := ansi.Strip(m.footer()); !strings.Contains(f, "any key back to laptop") {
+			t.Errorf("footer = %q, want the machine named", f)
+		}
+		m = m.WithReturn("laptop-of-the-platform-team-001")
+		for w := 24; w < 40; w++ {
+			m.help.SetWidth(w)
+			if f := ansi.Strip(m.footer()); lipgloss.Width(f) > w+1 || !strings.Contains(f, "any key back") {
+				t.Errorf("in %d columns the footer = %q, want the name cut to fit", w, f)
+			}
+		}
+	}
+}
+
 // A full shutdown on record that left a workspace of an agent open keeps its
 // result up until a key, and that key quits.
 func TestAFullShutdownWithAStepLeftWaitsForAKey(t *testing.T) {

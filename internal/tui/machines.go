@@ -131,7 +131,7 @@ func (d hostDelegate) Render(w io.Writer, m list.Model, index int, item list.Ite
 	th := d.theme
 	sel := index == m.Index()
 	style := rowStyle(th, sel, index == d.hover)
-	head := rowCursor(th, sel, index == d.hover) + th.Remote.Render(th.Glyphs.Remote) + " "
+	head := rowCursor(th, sel, index == d.hover) + style(th.Remote).Render(th.Glyphs.Remote+" ")
 	// One blank cell before the divider; a name longer than its room ends in
 	// an ellipsis.
 	room := m.Width() - lipgloss.Width(head) - 1
@@ -477,8 +477,8 @@ func (s *machinesScreen) header(surface) header {
 		return header{title: "Add a machine from the ssh configuration", count: core.Count(len(s.adding.Items()), "host")}
 	}
 	h := header{title: "Machines", buttons: machineActions, count: core.Count(len(s.hosts.Items()), "machine")}
-	if len(s.hosts.Items()) == 0 {
-		// No machine to remove: "new" alone.
+	if _, ok := s.other(); !ok {
+		// No machine to remove under the cursor: "new" alone.
 		h.buttons = machineActions[:1]
 	}
 	return h

@@ -106,7 +106,7 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 	defer leave()
 	page, err := showConnecting(os.Stdin, out, args[0], leave)
 	if err != nil {
-		return err
+		return endOfVisit(failedHere{err})
 	}
 	defer page.end()
 	pressed := make(chan string, 8)
@@ -124,6 +124,7 @@ func cmdVisit(out io.Writer, args []string, presses io.Reader) error {
 		}
 	}()
 	err = awayRun{host: args[0], page: page, out: out, visit: true, desktop: func(d *relay.Desktop) {
+		d.Visit = true
 		if args[1] == visitPopup {
 			d.Popup, d.Presses = &core.Core{Window: d.Window}, pressed
 		}
@@ -192,11 +193,11 @@ func (r awayRun) on(ctx context.Context) error {
 	host := r.host
 	remote, err := remoteMachine(host)
 	if err != nil {
-		return err
+		return failedHere{err}
 	}
 	desktop, err := desktopFor(ctx, host)
 	if err != nil {
-		return err
+		return failedHere{err}
 	}
 	if r.desktop != nil {
 		r.desktop(desktop)
@@ -205,11 +206,11 @@ func (r awayRun) on(ctx context.Context) error {
 	desktop.Failed = func(why string) { failed.Store(&why) }
 	here, there, err := relaySockets()
 	if err != nil {
-		return err
+		return failedHere{err}
 	}
 	ln, err := fsutil.ListenPrivate(here)
 	if err != nil {
-		return err
+		return failedHere{err}
 	}
 	defer func() { _ = ln.Close() }()
 	ctx, end := context.WithCancel(ctx)
@@ -261,6 +262,9 @@ func (r awayRun) on(ctx context.Context) error {
 	}
 	if _, ended := ssh.Ended(err); !ended {
 		why, _ := remote.Reason(said.String(), err)
+		if errors.Is(err, exec.ErrNotFound) {
+			return failedHere{why}
+		}
 		return why
 	}
 	select {
@@ -328,6 +332,12 @@ type failedThere struct{ error }
 
 func (f failedThere) Unwrap() error { return f.error }
 
+// failedHere is why this desktop could not begin to work on a machine, which it
+// has not asked anything yet.
+type failedHere struct{ error }
+
+func (f failedHere) Unwrap() error { return f.error }
+
 // visitEnd is the end of a visit with a status of its own, which tells the
 // surface that waits here what became of it.
 type visitEnd struct {
@@ -336,13 +346,15 @@ type visitEnd struct {
 }
 
 // endOfVisit is err with the status that tells a machine that answers from one
-// that ssh does not reach.
+// that ssh does not reach, and both from a failure of this desktop.
 func endOfVisit(err error) error {
 	switch {
 	case errors.Is(err, revier.ErrNoRevier):
 		return visitEnd{err, tui.NoRevierThere}
 	case errors.As(err, new(failedThere)):
 		return visitEnd{err, tui.FailedThere}
+	case errors.As(err, new(failedHere)):
+		return visitEnd{err, tui.FailedHere}
 	}
 	return err
 }
@@ -445,7 +457,7 @@ func kittyDesktop(ctx context.Context, host string) (*relay.Desktop, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &relay.Desktop{Machine: host, View: view}
+	d := &relay.Desktop{Machine: host, Name: cmp.Or(cfg.OwnName(), "the desktop"), View: view}
 	if win != nil {
 		d.Window = win
 	}

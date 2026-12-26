@@ -75,6 +75,78 @@ func TestTheFootersEscSaysQuitUntilAQueryIsTyped(t *testing.T) {
 	}
 }
 
+// The surface of a visit from another machine gives the terminal back to the
+// surface there, so its footers and its help say back, and to which machine,
+// where another one's say quit, on both lists and on the screens over them. In the popup Esc hides, and
+// `revier --on` from a shell quits.
+func TestTheFooterOfAVisitSaysThatItGoesBack(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	there := func(m tui.Model) tui.Model { return resize(m.WithDesktop("box", func() {}), 400, 60) }
+	for _, tc := range []struct {
+		name      string
+		m         tui.Model
+		esc, quit string
+		help      string
+	}{
+		{"visit", there(survey(refreshed(t, c, projects, emptyState(t)).WithReturn("laptop"))), "esc back", "ctrl+c back to laptop", "ctrl+c back to laptop"},
+		{"visit in the popup", there(survey(popupOf(c, projects, emptyState(t)).WithReturn("laptop"))), "esc hide", "ctrl+c back to laptop", "ctrl+c back to laptop"},
+		{"from a shell", there(refreshed(t, c, projects, emptyState(t))), "esc quit", "ctrl+c quit", "ctrl+c quit"},
+	} {
+		m := tc.m
+		for _, list := range []string{"projects", "agents"} {
+			if list == "agents" {
+				m = switched(m)
+			}
+			if f := footer(m); !strings.Contains(f, tc.esc) || !strings.HasSuffix(f, tc.quit) {
+				t.Errorf("%s: footer of the %s = %q, want %q and %q", tc.name, list, f, tc.esc, tc.quit)
+			}
+			if _, cmd := send(m, ctrlC); !quits(cmd) {
+				t.Errorf("%s: ctrl+c on the %s did not end the surface", tc.name, list)
+			}
+		}
+		if f := footer(step(tc.m, "alt+s")); !strings.HasSuffix(f, tc.quit) {
+			t.Errorf("%s: footer of the sessions = %q, want %q", tc.name, f, tc.quit)
+		}
+		s := oneLine(step(resize(tc.m, 400, 300), "alt+h"))
+		if !strings.Contains(s, tc.help) || !strings.Contains(s, "alt+c") {
+			t.Errorf("%s: help =\n%s\nwant all of it, with %q", tc.name, s, tc.help)
+		}
+		if tc.name != "from a shell" && strings.Contains(s, "quit") {
+			t.Errorf("%s: help =\n%s\nwant no key that quits", tc.name, s)
+		}
+	}
+}
+
+// A narrow footer of a visit keeps Esc: the name of the machine is cut for it, and
+// goes where no part of it has room.
+func TestTheNarrowFooterOfAVisitKeepsEsc(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		width            int
+		projects, agents string // the end of the footer of each list
+	}{
+		{"laptop", 80, "ctrl+c back to laptop", "ctrl+c back to laptop"},
+		{"laptop", 60, "ctrl+c back to lap…", "ctrl+c back to laptop"},
+		{"laptop-of-the-platform-team-001", 60, "ctrl+c back to lap…", "ctrl+c back to laptop-of-…"},
+		{"laptop", 55, "ctrl+c back", "ctrl+c back to laptop"},
+	} {
+		_, _, c, projects := world(t, 2)
+		m := resize(refreshed(t, c, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn(tc.name), tc.width, 20)
+		for _, want := range []string{tc.projects, tc.agents} {
+			if f := footer(m); !strings.HasSuffix(f, want) || !strings.Contains(f, "esc back") {
+				t.Errorf("%s at %d columns: footer = %q, want esc back and %q", tc.name, tc.width, f, want)
+			}
+			fits(t, m, tc.width)
+			m = switched(m)
+		}
+	}
+	_, _, c, projects := world(t, 1)
+	m := refreshed(t, c, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn("laptop-of-the-platform-team-001")
+	if s := oneLine(step(resize(m, 120, 60), "alt+h")); !strings.Contains(s, "ctrl+c back to laptop-of-the-platform-team-001") {
+		t.Errorf("help =\n%s\nwant the machine named whole", s)
+	}
+}
+
 // A project with no agents has no Agents section, so Tab has nowhere to step
 // and the footer does not offer it.
 func TestTheFooterOffersNoTabOnAProjectWithNoAgents(t *testing.T) {
@@ -404,5 +476,47 @@ func TestACutOutcomeNamesNoLogsKey(t *testing.T) {
 	next, _ := m.Update(tui.RestoreCancelled(strings.Repeat("a long session name ", 4), 3))
 	if got := footer(next.(tui.Model)); !strings.HasSuffix(got, "…") || !strings.Contains(got, "the restore of a long") {
 		t.Errorf("footer = %q, want the outcome cut with no key", got)
+	}
+}
+
+// On the screens over the lists of a visit, esc goes to the list and ctrl+c to
+// the machine the person came from: both stand on a narrow footer.
+func TestTheNarrowFooterOfAVisitsScreensKeepsEsc(t *testing.T) {
+	for _, open := range []string{"alt+s", "alt+c", "alt+h", "alt+n", "alt+f", "alt+l"} {
+		_, _, c, projects := world(t, 2)
+		m := step(refreshed(t, c, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn("laptop-of-the-platform-team-001"), open)
+		for w := 50; w <= 140; w++ {
+			f := footer(resize(m, w, 20))
+			if !strings.Contains(f, "esc ") || !strings.Contains(f, "ctrl+c back to lap") {
+				t.Errorf("%s at %d columns: footer = %q, want esc and the machine", open, w, f)
+			}
+			if lipgloss.Width(f) > w {
+				t.Errorf("%s at %d columns: footer is %d wide: %q", open, w, lipgloss.Width(f), f)
+			}
+		}
+	}
+}
+
+// The name in the footer of a visit is the machine's, without the login that
+// config.toml can give in front of it, and a footer of one key cuts it too.
+func TestTheFooterOfAVisitNamesTheMachineInItsRoom(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	m := refreshed(t, c, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn("jane.miller@laptop")
+	if f := footer(resize(m, 140, 20)); !strings.HasSuffix(f, "ctrl+c back to laptop") {
+		t.Errorf("footer = %q, want the machine with no login", f)
+	}
+}
+
+// The machine's name gives way for the note of a clone that runs, too.
+func TestTheNoteOfACloneStandsInTheFooterOfAVisit(t *testing.T) {
+	testenv.NoTools(t)
+	rt := hosttest.NewRuntime("rt")
+	projects, _ := onDisk(t, []string{"cloneable"}, map[string]string{"cloneable": "/nowhere/a"}, map[string]string{"cloneable": "/srv/git/a.git"})
+	m := refreshed(t, &core.Core{Runtime: rt, View: rt}, projects, emptyState(t)).WithDesktop("box", func() {}).WithReturn("workstation")
+	m, _ = press(resize(m, 80, 24), "enter")
+	for w := 50; w <= 140; w++ {
+		if f := footer(resize(m, w, 24)); !strings.Contains(f, "cloning ") || !strings.Contains(f, "del cancel clone") || !strings.Contains(f, "ctrl+c back") || lipgloss.Width(f) > w {
+			t.Errorf("at %d columns the footer = %q, want the clone, its cancel and the way back", w, f)
+		}
 	}
 }

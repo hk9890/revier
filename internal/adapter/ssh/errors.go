@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"regexp"
 	"strings"
 
+	"github.com/hk9890/revier/internal/sshconfig"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -34,17 +36,21 @@ var notFound = map[int]bool{127: true, 9009: true}
 // sshReasons are the failures ssh itself reports, in the words it reports
 // them in, each with what the reader can do about it. The first match wins: a
 // changed host key fails the verification too, and the advice to accept it
-// would be wrong.
+// would be wrong. HOST stands for the machine, and PORT for the port ssh tried.
 var sshReasons = []struct{ match, say string }{
 	{"identification has changed", "its host key is not the one this machine knows - run `ssh HOST` and read what it says"},
 	{"host key verification failed", "host key not known - run `ssh HOST` once to accept it"},
 	{"could not resolve hostname", "hostname does not resolve"},
 	{"permission denied", "ssh refused the key - revier cannot type a password, so set up key auth"},
-	{"connection timed out", "no answer on port 22"},
-	{"operation timed out", "no answer on port 22"},
-	{"connection refused", "nothing is listening on port 22"},
+	{"connection timed out", "no answer on port PORT"},
+	{"operation timed out", "no answer on port PORT"},
+	{"connection refused", "nothing is listening on port PORT"},
 	{"no route to host", "the machine is not reachable"},
 }
+
+// triedPort is ssh's own words, in lower case, for the host and the port it could
+// not connect to.
+var triedPort = regexp.MustCompile(`connect to host (\S+) port (\d+):`)
 
 // shellReasons are what the machine at the other end says when it answers but
 // runs nothing: a git host, which has a shell that takes git and no more.
@@ -61,14 +67,14 @@ func classify(ctx context.Context, host string, args []string, stderr string, er
 	low := strings.ToLower(msg)
 	if status(err) == sshStatus {
 		if say, ok := match(sshReasons, low); ok {
-			return reason(host, say)
+			return reason(host, withPort(host, say, low))
 		}
 	}
 	if say, ok := match(shellReasons, low); ok {
 		return reason(host, say)
 	}
 	if isNotFound(low, err) {
-		return noRevier{reason(host, "no revier on the PATH ssh gives - put mise or asdf shims in ~/.zshenv")}
+		return noRevier{reason(host, "no revier on the PATH of the login shell there - install it, or set PATH in that shell's profile")}
 	}
 	if errors.Is(err, exec.ErrNotFound) {
 		return reason(host, "no ssh on this machine")
@@ -80,6 +86,38 @@ func classify(ctx context.Context, host string, args []string, stderr string, er
 		msg = err.Error()
 	}
 	return errors.New(host + ": " + strings.Join(args, " ") + ": " + oneLine(msg))
+}
+
+// withPort puts the port ssh tried into a reason, with the host where that is
+// another one, such as a jump host, and leaves it out where ssh named none, as
+// behind a jump host.
+func withPort(host, say, low string) string {
+	tried := triedPort.FindStringSubmatch(low)
+	switch {
+	case tried == nil:
+		return strings.ReplaceAll(say, " on port PORT", "")
+	case !isMachine(tried[1], host):
+		return strings.ReplaceAll(say, "PORT", tried[2]+" of "+tried[1])
+	}
+	return strings.ReplaceAll(say, "PORT", tried[2])
+}
+
+// isMachine reports whether the host ssh tried, in lower case, is the machine the
+// user calls host, by that name or by the one the ssh configuration gives it.
+func isMachine(tried, host string) bool {
+	host = strings.ToLower(host[strings.LastIndex(host, "@")+1:])
+	if tried == host {
+		return true
+	}
+	path, err := sshconfig.Path()
+	if err != nil {
+		return false
+	}
+	file, err := sshconfig.Read(path)
+	if err != nil {
+		return false
+	}
+	return tried == strings.ToLower(strings.ReplaceAll(file.HostName(host), "%h", host))
 }
 
 func match(reasons []struct{ match, say string }, low string) (string, bool) {
@@ -103,7 +141,7 @@ func status(err error) int {
 // isNotFound reports whether the remote shell could not find revier. It is
 // not the same as revier not being installed, and the message does not say
 // it is: a shim under a version manager is on the PATH of an interactive
-// shell and not on the one an ssh command gets, so the machine that answers
+// shell and not on the one of a login shell, so the machine that answers
 // "command not found" is as often as not a machine with revier on it.
 //
 // The words count only where they name revier. A revier that ran, and failed
