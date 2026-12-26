@@ -28,6 +28,7 @@ func agentWorld(t *testing.T) (*hosttest.FakeRuntime, tui.Model) {
 		}})
 	}
 	projects := hosttest.Prepare(raw)
+	inFiles(projects)
 	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "claude"}}}
 	return rt, resize(refreshed(t, c, projects, emptyState(t)), 140, 30).Said()
 }

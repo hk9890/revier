@@ -963,6 +963,7 @@ func TestFooterNamesTheHighlightedProjectsTargetKeys(t *testing.T) {
 // at a width a popup has, no key is cut.
 func TestBesideThePaneTheFooterLeavesTheTargetKeysOut(t *testing.T) {
 	_, _, c, projects := world(t, 2)
+	inFiles(projects)
 	m := resize(refreshed(t, c, projects, emptyState(t)), 180, 20)
 
 	f := footer(m)

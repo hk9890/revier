@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/checkout"
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
@@ -34,6 +35,7 @@ func TestTheFooterOffersTheTargetsKeyOnlyWhereThereAreTargets(t *testing.T) {
 // that matches the project offers them again.
 func TestTheFooterOffersTheRowKeysOnlyWhereThereIsARow(t *testing.T) {
 	_, _, c, projects := world(t, 1)
+	inFiles(projects)
 	m := resize(refreshed(t, c, projects, emptyState(t)), 400, 24)
 
 	none := typeInto(m, "zzz")
@@ -154,6 +156,62 @@ func TestTheNoteOfACloneLeavesRoomForDelAndQuit(t *testing.T) {
 	m, _ = press(m, "enter")
 	if got := footer(m); !strings.Contains(got, "cloning a-proj") || !strings.Contains(got, "… · del cancel clone") || !strings.HasSuffix(got, "ctrl+c quit") || lipgloss.Width(got) > 60 {
 		t.Errorf("footer = %q, want the name cut for del and quit", got)
+	}
+}
+
+// The Targets of a project with nothing open offer no key that would only say
+// so, as the project list does not.
+func TestTheTargetsOfAStoppedProjectOfferNoClose(t *testing.T) {
+	_, _, c, projects := world(t, 2)
+	inFiles(projects)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 200, 30)
+	stopped, _ := press(typeInto(m, "project-00"), "alt+t")
+	got := footer(stopped)
+	for _, k := range []string{"del close", "pause project", "shut down project"} {
+		if strings.Contains(got, k) {
+			t.Errorf("footer = %q in the targets of a stopped project, want no %q", got, k)
+		}
+	}
+	if !strings.Contains(got, "alt+e edit") {
+		t.Errorf("footer = %q in the targets of a stopped project, want alt+e", got)
+	}
+	open, _ := press(typeInto(m, "project-01"), "alt+t")
+	if got := footer(open); !strings.Contains(got, "del close") {
+		t.Errorf("footer = %q in the targets of an open project, want del", got)
+	}
+}
+
+// A project in no file has none to edit or to delete.
+func TestTheBuiltInProjectOffersNoFileKeys(t *testing.T) {
+	_, _, c, projects := world(t, 1)
+	builtin := config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, "")
+	m := resize(refreshed(t, c, projects, emptyState(t)).WithAssistant(builtin), 200, 30)
+	m = typeInto(m, "revier-config")
+	if got := footer(m); strings.Contains(got, " edit") || strings.Contains(got, " delete") {
+		t.Errorf("footer = %q on the built-in, want no edit and no delete", got)
+	}
+	m, _ = press(m, "alt+e")
+	if got := footer(m); !strings.Contains(got, "revier-config-assistant is built in and in no file") {
+		t.Errorf("footer = %q after alt+e on the built-in, want why nothing opened", got)
+	}
+	m, _ = press(m, "down")
+	if got := footer(m); strings.Contains(got, "built in") {
+		t.Errorf("footer = %q after the next key, want the keys back", got)
+	}
+}
+
+// The project screen cannot open a file that does not parse, and opens one that
+// only breaks a rule.
+func TestTheFooterOffersEditOnlyWhereTheFileReads(t *testing.T) {
+	for body, edit := range map[string]bool{
+		"path = \"/tmp/demo\"\n[[target\nname = \"x\"\n": false,
+		"path = \"not/absolute\"\n":                      true,
+	} {
+		m, _, _ := projectSurface(t, body, hosttest.NewRuntime("rt"))
+		got := footer(resize(m, 200, 30))
+		if strings.Contains(got, "alt+e edit") != edit || !strings.Contains(got, "alt+del delete") {
+			t.Errorf("footer = %q for the file\n%s\nwant delete, and edit offered = %v", got, body, edit)
+		}
 	}
 }
 

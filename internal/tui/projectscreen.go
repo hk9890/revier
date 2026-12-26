@@ -90,7 +90,11 @@ func (w projectWritten) apply(m *Model) tea.Cmd {
 // openProject is alt+e and a click on the pane's name.
 func (m Model) openProject() (tea.Model, tea.Cmd) {
 	p, ok := m.highlighted()
-	if !ok || p.File == "" {
+	if !ok {
+		return m, nil
+	}
+	if p.File == "" {
+		m.err = m.inNoFile(p.Name)
 		return m, nil
 	}
 	if err := m.proj.open(p, m.usable); err != nil {

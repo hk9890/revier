@@ -683,19 +683,31 @@ func (m Model) footer() string {
 	// Last, so a narrow footer cuts the file keys and not the row's own
 	// target keys: those change from row to row, and these never do.
 	// del, the pause and the shutdown on a project with nothing open here
-	// only say so: they are offered where they act, and alt+del, which acts
-	// there, stays. Before the first survey what is open is not known. The
+	// only say so: they are offered where they act, on the project and on its
+	// targets, and alt+del, which acts there, stays. The project screen opens
+	// no file that does not parse, and a project in no file has none to edit
+	// or delete. Before the first survey what is open is not known. The
 	// top bar has no pause or shutdown button, so the footer shows their keys
 	// before the file keys, which a narrow footer cuts first.
-	if row && !m.onClone() && (m.focus != focusList || !m.surveyed || m.openHere(v)) {
+	if row && !m.onClone() && (m.focus == focusAgents || !m.surveyed || m.openHere(v)) {
 		keys = append(keys, m.keys.Close)
 		keys = append(keys, m.pauseShutdownHelp(row)...)
 	}
-	keys = append(keys, m.keys.Edit)
-	if !cloning {
-		keys = append(keys, m.keys.Delete)
+	if p, _ := m.project(v.Project.Name); p.File != "" {
+		if !unparsed(p) {
+			keys = append(keys, m.keys.Edit)
+		}
+		if !cloning {
+			keys = append(keys, m.keys.Delete)
+		}
 	}
 	return m.listKeys(append(keys, m.keys.Filter, m.keys.Quit))
+}
+
+// unparsed reports a project whose file did not parse: it has nothing but its
+// name, where a file that only breaks a rule has its path or its targets.
+func unparsed(p core.Project) bool {
+	return p.Invalid != nil && p.Path == "" && len(p.Targets) == 0
 }
 
 // enterDoes is what Enter does on the project's row or on a row of its pane,
