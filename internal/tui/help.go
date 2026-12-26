@@ -163,7 +163,7 @@ func helpSections(sf surface) []helpSection {
 			{key: sessionsBarKey, desc: "save the projects open now, under an optional name"},
 			{key: k.Pause.Help().Key, desc: "pause every agent of " + sf.here + ", after a confirm"},
 			{key: k.Shutdown.Help().Key, desc: "shut down every project: save the session when it changed, then close them all, after a confirm"},
-			{key: "esc", desc: "back to the projects"},
+			{key: "esc", desc: "back to the projects, or to the start dialog you came from"},
 		}},
 		{title: "Pause", entries: []helpEntry{
 			{key: k.Pause.Help().Key, desc: "pause what the cursor is on: the agent of an agent row, the project of a project row, every agent of " + sf.here + " on the sessions screen. A confirm shows which agents are asked, and nothing is typed before Enter. Enter types one message into each working agent that asks it to finish its step and stop; revier keeps nothing, and you restart an agent yourself"},

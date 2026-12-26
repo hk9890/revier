@@ -314,7 +314,7 @@ func TestANarrowPauseConfirmScrolls(t *testing.T) {
 	for range 5 {
 		m, _ = press(m, "pgdown")
 	}
-	if got := strings.Join(rows(m), "\n"); strings.Contains(got, more) || !strings.Contains(got, lastWords(core.StopPrompt)) {
+	if got := strings.Join(rows(m), "\n"); strings.Contains(got, more) || !strings.Contains(got, lastWord(core.StopPrompt)) {
 		t.Errorf("rows = %q at the end, want the end of the message and no %q", got, more)
 	}
 	if got := strings.Join(rows(resize(m, 80, 40)), "\n"); strings.Contains(got, more) {
@@ -335,9 +335,8 @@ func TestANarrowPauseConfirmScrolls(t *testing.T) {
 	}
 }
 
-// lastWords is the last two words of text, which a wrapped line keeps together
-// often enough for a test of the text's end.
-func lastWords(text string) string {
+// lastWord is the last word of text, which no wrap breaks.
+func lastWord(text string) string {
 	words := strings.Fields(text)
 	return words[len(words)-1]
 }
