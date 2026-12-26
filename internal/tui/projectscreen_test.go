@@ -652,3 +652,21 @@ func TestAFormOnTheProjectScreenOpensAtTheTop(t *testing.T) {
 		t.Errorf("the cursor's line is %q at the end of the form, want timeout in view:\n%s", line, screen(m))
 	}
 }
+
+// The footer offers the delete only where it acts: not on a shared target the
+// project does not change.
+func TestTheProjectScreenOffersDeleteWhereItActs(t *testing.T) {
+	const own = "\n[[target]]\nname = \"diff\"\n  [target.command]\n  run = [\"meld\"]\n\n[tags]\nlang = \"go\"\n"
+	m, _, _ := projectSurface(t, demoProject+own, hosttest.NewRuntime("rt"))
+	m, _ = press(m, "alt+e")
+	for _, row := range []struct {
+		text    string
+		deletes bool
+	}{{"home", false}, {"editor", true}, {"agent in home", false}, {"diff", true}, {"lang", true}} {
+		m = configOn(t, m, row.text)
+		f := footer(m)
+		if got := strings.Contains(f, "alt+del delete"); got != row.deletes || !strings.Contains(f, "enter edit") {
+			t.Errorf("footer on %s = %q, want delete offered: %v", row.text, f, row.deletes)
+		}
+	}
+}

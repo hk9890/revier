@@ -167,7 +167,7 @@ const (
 	configOnFormHome                    // the target form's cursor is on the home flag
 	configOnFormAdd                     // the target form's cursor is on the row that adds a panel
 	configInTargetForm
-	configOnText // a row whose value Enter types in place
+	configOnText // a row Enter edits, with nothing to delete
 )
 
 // helpForConfig is the footer on the config screen. Every form says the

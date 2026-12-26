@@ -550,13 +550,16 @@ func (ps *projectScreen) dropPrompt(th theme.Theme, w int) string {
 // help is the footer on the project screen.
 func (ps *projectScreen) help(sf surface) []key.Binding {
 	k := sf.keys
-	_, onTarget := ps.targetRow()
+	i, onTarget := ps.targetRow()
 	_, onTag := ps.tagRow()
 	switch {
 	case ps.edit.Focused():
 		return k.helpForConfig(configTyping)
 	case ps.tform.open:
 		return k.helpForConfig(ps.tform.helpKind())
+	case onTarget && ps.text.Targets[i].Source == config.FromShared:
+		// The file has nothing of it to delete.
+		return k.helpForConfig(configOnText)
 	case onTarget, onTag:
 		return k.helpForConfig(configOnTarget)
 	case ps.row == ps.addTargetRow(), ps.row == ps.addTagRow():
