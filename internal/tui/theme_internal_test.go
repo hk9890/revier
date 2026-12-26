@@ -47,8 +47,8 @@ func TestTheThemeIsInTheColoursTheTerminalShows(t *testing.T) {
 	m = next.(Model)
 
 	want := theme.Default().In(colorprofile.ANSI)
-	if got := m.theme.Hover.GetBackground(); got != want.Hover.GetBackground() {
-		t.Errorf("hover in 16 colours = %v, want %v", got, want.Hover.GetBackground())
+	if got := m.theme.ProjectName.GetForeground(); got != want.ProjectName.GetForeground() {
+		t.Errorf("a name in 16 colours = %v, want %v", got, want.ProjectName.GetForeground())
 	}
 	if got := m.input.Styles().Focused.Prompt.GetForeground(); got != want.Accent.GetForeground() {
 		t.Errorf("query prompt in 16 colours = %v, want %v", got, want.Accent.GetForeground())
@@ -59,7 +59,7 @@ func TestTheThemeIsInTheColoursTheTerminalShows(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.applyTheme(latte)
-	if got, want := m.theme.Hover.GetBackground(), latte.In(colorprofile.ANSI).Hover.GetBackground(); got != want {
-		t.Errorf("latte hover in 16 colours = %v, want %v", got, want)
+	if got, want := m.theme.ProjectName.GetForeground(), latte.In(colorprofile.ANSI).ProjectName.GetForeground(); got != want {
+		t.Errorf("a name of latte's in 16 colours = %v, want %v", got, want)
 	}
 }

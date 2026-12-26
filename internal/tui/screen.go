@@ -98,6 +98,22 @@ func followed(text string, offset, at, room int) int {
 	return offset
 }
 
+// inViewOverMore is the first line in view of a text body whose last line says
+// that more is below (markMore), scrolled from offset by the least that keeps
+// the lines top to at in view and off that mark. Lines more than the body
+// holds show from top.
+func inViewOverMore(text string, offset, top, at, room int) int {
+	last := lastOffset(text, room)
+	offset = min(offset, last)
+	switch {
+	case top < offset, at-top+1 > room-1:
+		offset = top
+	case at >= offset+room-1:
+		offset = at + 2 - room
+	}
+	return min(offset, last)
+}
+
 // lastOffset is the first line in view of a text body scrolled to its end.
 func lastOffset(text string, room int) int {
 	return max(strings.Count(text, "\n")+1-room, 0)

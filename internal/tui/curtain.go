@@ -109,6 +109,8 @@ func (m curtainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case tea.ColorProfileMsg:
+		m.th = m.th.In(msg.Profile)
 	case curtainStateMsg:
 		if !msg.ok {
 			return m, tea.Quit
