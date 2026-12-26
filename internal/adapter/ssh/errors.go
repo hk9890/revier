@@ -47,9 +47,11 @@ var sshReasons = []struct{ match, say string }{
 	{"no route to host", "the machine is not reachable"},
 }
 
-// triedPort is ssh's own word, in lower case, for the port it could not connect
-// to.
-var triedPort = regexp.MustCompile(`connect to host \S+ port (\d+):`)
+// triedPort is ssh's own words, in lower case, for the host and the port it could
+// not connect to, and jumped the ones it adds where that host is a jump host.
+var triedPort = regexp.MustCompile(`connect to host (\S+) port (\d+):`)
+
+const jumped = "closed by unknown port"
 
 // shellReasons are what the machine at the other end says when it answers but
 // runs nothing: a git host, which has a shell that takes git and no more.
@@ -87,13 +89,17 @@ func classify(ctx context.Context, host string, args []string, stderr string, er
 	return errors.New(host + ": " + strings.Join(args, " ") + ": " + oneLine(msg))
 }
 
-// withPort puts the port ssh tried into a reason, and leaves it out where ssh
-// named none, as behind a jump host.
+// withPort puts the port ssh tried into a reason, with the jump host where it is
+// that one's, and leaves it out where ssh named none, as behind a jump host.
 func withPort(say, low string) string {
-	if tried := triedPort.FindStringSubmatch(low); tried != nil {
-		return strings.ReplaceAll(say, "PORT", tried[1])
+	tried := triedPort.FindStringSubmatch(low)
+	switch {
+	case tried == nil:
+		return strings.ReplaceAll(say, " on port PORT", "")
+	case strings.Contains(low, jumped):
+		return strings.ReplaceAll(say, "PORT", tried[2]+" of "+tried[1])
 	}
-	return strings.ReplaceAll(say, " on port PORT", "")
+	return strings.ReplaceAll(say, "PORT", tried[2])
 }
 
 func match(reasons []struct{ match, say string }, low string) (string, bool) {

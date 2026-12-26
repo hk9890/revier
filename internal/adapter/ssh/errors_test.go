@@ -40,15 +40,16 @@ func TestClassifyNamesTheCauseAndTheRemedy(t *testing.T) {
 }
 
 // The port is the one ssh tried, which `~/.ssh/config` can set, and none where
-// ssh names none, as behind a jump host.
+// ssh names none, as behind a jump host. One of the jump host names that host.
 func TestClassifyNamesThePortSshTried(t *testing.T) {
 	for stderr, want := range map[string]string{
-		"ssh: connect to host x port 22: Connection refused":           "router: nothing is listening on port 22",
-		"ssh: connect to host x port 2222: Connection refused":         "router: nothing is listening on port 2222",
-		"ssh: connect to host x port 2222: Connection timed out":       "router: no answer on port 2222",
-		"ssh: connect to host x port 2222: Operation timed out":        "router: no answer on port 2222",
-		"channel 0: open failed: connect failed: Connection refused":   "router: nothing is listening",
-		"channel 0: open failed: connect failed: Connection timed out": "router: no answer",
+		"ssh: connect to host x port 22: Connection refused":                                                             "router: nothing is listening on port 22",
+		"ssh: connect to host x port 2222: Connection refused":                                                           "router: nothing is listening on port 2222",
+		"ssh: connect to host x port 2222: Connection timed out":                                                         "router: no answer on port 2222",
+		"ssh: connect to host x port 2222: Operation timed out":                                                          "router: no answer on port 2222",
+		"ssh: connect to host Jump.example.com port 2222: Connection timed out\nConnection closed by UNKNOWN port 65535": "router: no answer on port 2222 of jump.example.com",
+		"channel 0: open failed: connect failed: Connection refused":                                                     "router: nothing is listening",
+		"channel 0: open failed: connect failed: Connection timed out":                                                   "router: no answer",
 	} {
 		if got := ssh.Classify("router", nil, stderr, exitStatus(255)).Error(); got != want {
 			t.Errorf("classify of %q = %q, want %q", stderr, got, want)
