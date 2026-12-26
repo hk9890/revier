@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 
@@ -239,13 +238,10 @@ func runtimeSilent(c *core.Core, r core.Report) string {
 		return ""
 	}
 	name := c.Runtime.Name()
-	switch err := r.Failed[name]; {
-	case err == nil:
-		return ""
-	case errors.Is(err, revier.ErrNoRuntime):
-		return name + " cannot be used here"
+	if err := r.Failed[name]; err != nil {
+		return core.HostSilent(name, err)
 	}
-	return name + " does not answer"
+	return ""
 }
 
 // shape is the shape of the screen in view, the zero one with none.

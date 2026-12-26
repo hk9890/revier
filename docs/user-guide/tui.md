@@ -138,7 +138,9 @@ runs and what came of it. No key other
 than ctrl+c and no click does anything until it ends, except under
 [the popup's curtain](#the-popup). After ctrl+c the TUI stays open, to show
 what was done and what was not reached; see
-[Shut everything down](projects.md#shut-everything-down).
+[Shut everything down](projects.md#shut-everything-down). On a terminal too
+narrow for the pane, the result names each project that has something left; when
+it is longer than the screen, the page keys scroll it.
 
 While a shutdown or a close runs, wait until it ends;
 [After a full shutdown](#after-a-full-shutdown) says what follows. A ctrl+c
@@ -325,8 +327,10 @@ kitty, and GNOME with the Window Control extension. See
 - `revier setup install` keeps the popup on top and hides it when another
   window takes the focus; see
   [The popup's window](integrations/gnome.md#the-popups-window). That hide
-  acts as Esc. An error the popup showed stays, and a screen or a question,
-  such as the help or a delete, still waits for you.
+  acts as Esc. An error the popup showed stays, except that of a restore when the
+  dialog [after a full shutdown](#after-a-full-shutdown) or
+  [after an end without one](#after-an-end-without-a-shutdown) opens. A screen
+  or a question, such as the help or a delete, still waits for you.
 - A full shutdown or a restore that you start in the popup runs under a
   curtain on every monitor, so the windows that open and close stay out of
   sight. The curtain on the main monitor lists each step; Tab shows it on one
@@ -372,7 +376,9 @@ project says that the project is shut down instead, because other projects
 can still be open.
 
 A remembered full shutdown shows what it closed for about 1.5 seconds, then
-the TUI, or the popup, quits. Press any key to quit at once. A project
+the TUI, or the popup, quits. Press any key to quit at once. When it left a
+workspace open that an agent started, the TUI waits for that key, and the popup
+until you closed its summary. A project
 shutdown, a close with del, and a full shutdown that is not remembered keep
 the TUI open, and the next start does not show the dialog. Which full
 shutdowns are remembered is in

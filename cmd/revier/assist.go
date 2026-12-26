@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -10,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,6 +20,7 @@ import (
 
 	userguide "github.com/hk9890/revier/docs/user-guide"
 	"github.com/hk9890/revier/internal/adapter/claude"
+	"github.com/hk9890/revier/internal/adapter/hc"
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/logging"
@@ -79,6 +80,10 @@ const assistUsage = "usage: revier assist [-p <project>] [--print-brief | --refe
 // conversation held there is the one the next start continues, and nothing
 // the agent keeps beside it lands among the user's configuration.
 func cmdAssist(out io.Writer, args []string) (err error) {
+	// Before anything else, so that no window attaches unseen (saidInPanel).
+	attached := make(chan os.Signal, 1)
+	signal.Notify(attached, syscall.SIGWINCH)
+	defer signal.Stop(attached)
 	fs := flag.NewFlagSet("assist", flag.ContinueOnError)
 	project := projectFlag(fs)
 	printBrief := fs.Bool("print-brief", false, "print what the agent is told, and start none")
@@ -92,9 +97,9 @@ func cmdAssist(out io.Writer, args []string) (err error) {
 			modes++
 		}
 	}
-	// A panel's own arguments can fail too, and its window closes on them.
-	if *beside || slices.Contains(args, "--exec") {
-		defer func() { holdOpen(err) }()
+	// A panel's own arguments can fail too.
+	if (*beside || slices.Contains(args, "--exec")) && hc.InTerminal() {
+		defer func() { err = saidInPanel(err, attached) }()
 	}
 	if err != nil || len(rest) != 0 || modes > 1 || *session != "" && !*beside {
 		return fmt.Errorf("%s", assistUsage)
@@ -189,15 +194,36 @@ func becomeAgent(path string, argv []string, dir string) error {
 	return syscall.Exec(path, argv, os.Environ())
 }
 
-// holdOpen keeps a failure of --exec on the screen. The panel closes when the
-// command ends, and with it the one place its reason was written; nothing
-// else ran it to read why. A panel with no terminal has nobody to wait for.
-func holdOpen(err error) {
-	if err == nil || !term.IsTerminal(int(os.Stdin.Fd())) {
-		return
+// panelAttach bounds the wait for the window of a panel that failed to start its
+// agent, longer than a slow listing and a cold start of the view together, and
+// panelStays is how long the panel goes on after the window came. A test
+// shortens both.
+var (
+	panelAttach = 15 * time.Second
+	panelStays  = 2 * time.Second
+)
+
+// errSaid is a failure whose message is printed already.
+type errSaid struct{ error }
+
+func (e errSaid) Unwrap() error { return e.error }
+
+// saidInPanel prints why --exec failed in hc's terminal, and keeps the terminal
+// until its window is up. An open refuses a panel whose program ended by the time
+// it lists it, and shows no window then, so the reason would be nowhere. A window
+// gives the terminal its own size as it attaches, which is the sign that it is
+// there. It asks for Enter itself once the program ended.
+func saidInPanel(err error, attached <-chan os.Signal) error {
+	if err == nil {
+		return nil
 	}
-	fmt.Fprintf(os.Stderr, "revier assist: %v\n\nPress Enter to close.\n", err)
-	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+	fmt.Fprintf(os.Stderr, "revier: %v\n", err)
+	select {
+	case <-attached:
+	case <-time.After(panelAttach):
+	}
+	time.Sleep(panelStays)
+	return errSaid{err}
 }
 
 // runAgent gives the terminal to the agent, in dir, until it exits.

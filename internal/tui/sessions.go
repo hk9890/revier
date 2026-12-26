@@ -266,7 +266,7 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 // restore that started nothing it stays.
 func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 	if err := m.sessions.restored(msg); err != nil {
-		m.err = err
+		m.err, m.restoreErr, m.restoreRan = err, err, msg.err == nil
 	}
 	m.screen = nil
 	if msg.err == nil {
@@ -281,8 +281,15 @@ func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 			break
 		}
 	}
-	// The raise comes once the curtains lifted: under them it shows nothing.
-	return m, w.curtain.finish(m.core, restoreEnd(msg, w.cancelled), m.curtainLift, raiseSelf(m.core, m.popup))
+	end := restoreEnd(msg, w.cancelled)
+	var survey tea.Cmd
+	if end.OK && w.curtain.up() {
+		w.curtain.awaitSurvey()
+		if m.sched.owe() {
+			survey = m.Survey()
+		}
+	}
+	return m, tea.Batch(survey, w.curtain.finish(m.core, end, m.curtainLift, raiseSelf(m.core, m.popup)))
 }
 
 // raiseSelf brings the surface's own terminal to the front: the popup by its
@@ -575,10 +582,11 @@ func (sc *sessionsScreen) restored(msg restoredMsg) error {
 
 // skipsOf says what a restore left out, a part for each reason in the order
 // the restore met them: the targets by name, a project whose file is gone by
-// its own, the agents by their count, and then how many conversations may run.
+// its own, the agents by their count and their projects, and then how many
+// conversations may run.
 func skipsOf(restored core.Restored) []string {
 	var reasons, agentReasons []string
-	names, agents := map[string][]string{}, map[string]int{}
+	names, agents, of := map[string][]string{}, map[string]int{}, map[string][]string{}
 	inDoubt := 0
 	for _, r := range restored {
 		if r.Action.Skips() {
@@ -605,6 +613,9 @@ func skipsOf(restored core.Restored) []string {
 				agentReasons = append(agentReasons, why)
 			}
 			agents[why]++
+			if !slices.Contains(of[why], string(r.Project)) {
+				of[why] = append(of[why], string(r.Project))
+			}
 		}
 	}
 	var said []string
@@ -612,7 +623,7 @@ func skipsOf(restored core.Restored) []string {
 		said = append(said, fmt.Sprintf("%s skipped (%s)", namedFew(names[why], 2), why))
 	}
 	for _, why := range agentReasons {
-		said = append(said, fmt.Sprintf("%s skipped (%s)", core.Count(agents[why], "agent"), why))
+		said = append(said, fmt.Sprintf("%s of %s skipped (%s)", core.Count(agents[why], "agent"), namedFew(of[why], 2), why))
 	}
 	if inDoubt > 0 {
 		said = append(said, "unknown whether an agent holds "+core.Count(inDoubt, "conversation"))
@@ -1274,7 +1285,7 @@ func targetOp(th theme.Theme, r core.RestoreResult) (op, reason string) {
 	case r.Planned():
 		return startOp(th, "open"), ""
 	case r.Err != nil:
-		return skipOp(th, "failed"), r.Err.Error()
+		return skipOp(th, "failed"), openReason(r)
 	case r.Ref.IsZero():
 		return startOp(th, "launched"), "not up yet"
 	}

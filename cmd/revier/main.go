@@ -350,7 +350,11 @@ func outcome(err error) (status int, say bool) {
 	var ended signalEnd
 	var far farEnd
 	var visit visitEnd
+	var said errSaid
 	switch {
+	case errors.As(err, &said):
+		status, _ = outcome(said.error)
+		return status, false
 	case errors.As(err, &visit):
 		return visit.status, true
 	// The command on the other machine has said why itself.

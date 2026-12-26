@@ -231,9 +231,10 @@ A project that runs already keeps its agents, also when an agent
 [started it with no window](agents.md#start-an-agent-in-a-project-that-is-not-open)
 after your shutdown. The plan you confirm in the TUI, and
 `revier session restore`, then name each saved conversation that is not
-resumed; the result in the TUI only counts them. Where the restore cannot read
-the conversation of every agent there, it says that an agent may hold the saved
-one: look at those agents first. To continue one, run
+resumed. After the restore, the footer of the TUI names the project, and the
+[popup's curtain](tui.md#the-popup) the conversation too. Where the restore
+cannot read the conversation of every agent there, it says that an agent may
+hold the saved one: look at those agents first. To continue one, run
 `revier agent new -p shop --resume <conversation>`, with `--dir` when it worked
 in another directory than the project's.
 A window, such as an editor, is not saved and not reopened: the application
@@ -304,10 +305,12 @@ you open first ends that offer. A full shutdown is not remembered when:
 - it found nothing left to close;
 - revier could not write its state;
 - you opened something while it ran;
-- you stopped it before its last step, or while something it closed had not
-  gone;
-- a second copy of a closed workspace is still open after it, unless an agent
-  started that copy with no window while the shutdown ran.
+- you stopped it before its last step;
+- something it closes failed to close, or stayed open;
+- a second copy of a closed workspace is still open after it.
+
+A workspace that an agent started with no window, and that you did not go to,
+does not count in the last two.
 
 One you stopped before it saved the session leaves an earlier full shutdown
 remembered. So does one that closes only projects that agents started with no

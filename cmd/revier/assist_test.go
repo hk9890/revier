@@ -135,6 +135,7 @@ func TestAssistWithNoAgentInstalledSaysSo(t *testing.T) {
 // --exec is the built-in project's panel, and --resume is what a session
 // restore adds to that panel: neither goes with another mode.
 func TestAssistRefusesExecWithAnotherMode(t *testing.T) {
+	t.Setenv("HC_TERMINAL_ID", "")
 	configRoot(t, "", nil)
 	t.Setenv("REVIER_STATE_HOME", t.TempDir())
 

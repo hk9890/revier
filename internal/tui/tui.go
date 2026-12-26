@@ -108,6 +108,8 @@ type Model struct {
 	// refresh fails in the same way.
 	err         error
 	errAt       time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
+	restoreErr  error     // what the last restore that did not go well said, which the next start dialog drops
+	restoreRan  bool      // that restore started its walk
 	errUnlogged bool      // err is an outcome the log has at INFO at most, which the logs screen does not show
 	surveyErr   error
 	surveyErrAt time.Time             // when the newest of the failures in surveyErr began: the logs screen opens on its line
@@ -158,6 +160,7 @@ type Model struct {
 	redial       string                            // the machine whose line was lost, tried again at the next raise
 	pick         popupPick                         // what `revier popup` asked the popup to open on, until it shows it (popuppick.go)
 	raisedOver   revier.ProjectName                // the project of the window the key that raises the hidden popup was pressed over, until the raise opens on it
+	raiseWaits   revier.ProjectName                // the project a raise was pressed over that the files read before the hide do not name, until the files are read again
 	raisedOn     revier.ProjectName                // the project the last raise opened on, listed whatever the filter says until a raise opens on another or the filter changes
 	resized      resizedView                       // the list's view as a run of resizes began, and as the last one left it
 	resizing     bool                              // the terminal took another size since the rows were drawn
@@ -654,9 +657,11 @@ func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
 		// The project a raise opens on is listed whatever the filter
 		// says until a raise opens on another, so a popup kept open
 		// all day lists no more than one such project.
-		if _, ok := m.project(over); ok && m.pick.IsZero() {
-			m.raisedOn = over
-			m.openOn(over)
+		// One the files read before the hide do not name can be newer than
+		// they are: it waits for the files read again (reloadedMsg).
+		m.raiseWaits = ""
+		if m.pick.IsZero() && !m.openRaised(over) {
+			m.raiseWaits = over
 		}
 		// A pick the press told the popup before the raise is shown over
 		// what the raise cleared.
@@ -674,6 +679,17 @@ func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
 	m.mirror.restart()
 	// A pick that came while the focus was away is shown now.
 	return m, tea.Batch(m.reloadAssisted(), m.takePick())
+}
+
+// openRaised opens the raise on the project of the window its key was pressed
+// over, and reports whether the files read last name that project.
+func (m *Model) openRaised(over revier.ProjectName) bool {
+	_, ok := m.project(over)
+	if ok {
+		m.raisedOn = over
+		m.openOn(over)
+	}
+	return ok
 }
 
 // leave is Esc on the list with no query: the popup hides, any other
@@ -909,10 +925,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switched.raisedAt = switched.errands
 		return switched, tea.Batch(raise, cmd, m.awaitSwitch())
 	}
-	// A press of the user's drops a pick still waiting: the cursor is theirs.
+	// A press of the user's drops a pick still waiting, and a project the raise
+	// waits to open on: the cursor is theirs.
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.MouseClickMsg:
-		m.pick = popupPick{}
+		m.pick, m.raiseWaits = popupPick{}, ""
+	case tea.MouseWheelMsg, tea.PasteMsg:
+		m.raiseWaits = ""
 	}
 	if csi, ok := msg.(uv.UnknownCsiEvent); ok {
 		m.consoleF = csi == consoleF
@@ -1111,6 +1130,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		was := m.fscreen.place(m.surface())
 		m.show()
 		m.fscreen.stay(m.surface(), was)
+		// The curtain hid the popup, and not the desktop.
+		curtained := m.sessions.walk.curtain.awaits()
+		for _, r := range m.curtains() {
+			r.surveyed(msg.asked)
+		}
 		picked := m.takePick()
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
@@ -1124,7 +1148,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		seen := m.observe()
 		// The desktop hid the popup while it had no focus: it stops
 		// surveying, as after Esc.
-		if m.sched.tellsOfHide(msg.look) && m.takesHide() && msg.report.PopupMinimized() {
+		if !curtained && m.sched.tellsOfHide(msg.look) && m.takesHide() && msg.report.PopupMinimized() {
 			m.hiddenByDesktop()
 		}
 		after, again := m.sched.surveyAnswered(m.claiming())
@@ -1178,7 +1202,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A target key the desktop took over the popup is a press of the
 		// user's, as the key on the surface is.
 		m.acted()
-		m.pick = popupPick{}
+		m.pick, m.raiseWaits = popupPick{}, ""
 		next, cmd := m.goPressed(msg.target)
 		return next, tea.Batch(cmd, m.awaitSwitch())
 	case pickMsg:
@@ -1188,6 +1212,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// wait for the next press goes on.
 		m = m.WithPick(msg.pick)
 		m.acts++
+		m.raiseWaits = ""
 		cmd := m.takePick()
 		return m, tea.Batch(cmd, m.awaitSwitch())
 	case hiddenMsg:
@@ -1217,8 +1242,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The window lost the focus: the surface refreshes slowly, and the
 		// spinner and the hover stop, until the focus is back.
 		m.sched.blur()
+		m.inSight(false)
 		return m, nil
 	case tea.FocusMsg:
+		m.inSight(true)
 		return m.focused(m.popup && m.core.TakePopupHidden())
 	case reloadedMsg:
 		// The statuses run on whatever was read last: a failed read keeps
@@ -1254,7 +1281,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.config.follow(m.surface(), onConfig)
 		m.fscreen.stay(m.surface(), onFilter)
 		status := m.retakeStatuses(statuses)
-		// A read that failed is a read too: the pick waits for no other.
+		// A read that failed is a read too: neither the raise nor the pick
+		// waits for another.
+		m.openRaised(m.raiseWaits)
+		m.raiseWaits = ""
 		m.pick.read = !m.pick.IsZero()
 		picked := m.takePick()
 		var survey tea.Cmd
@@ -1320,7 +1350,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.planned(msg)
 	case shutdownMsg:
 		return m.shutDown(msg)
-	case asksMsg:
+	case asksMsg, liftedMsg:
 		return m, nil
 	case shutQuitMsg:
 		return m.shutQuit()
@@ -1437,7 +1467,7 @@ func (m *Model) keep(st *state.State) {
 	}
 	if sd := st.ShutDown; sd != nil && !sd.At.Equal(m.resume.at) && (m.plain() || m.under() == m.resume) {
 		logs := m.screen == m.logs
-		m.openResume(*sd)
+		m.openResume(*sd, false)
 		if logs {
 			m.screen = m.logs
 		}
@@ -1511,9 +1541,9 @@ func (m *Model) offerResume() {
 	}
 	switch st := m.core.Ledger.State(); {
 	case st.ShutDown != nil:
-		m.openResume(*st.ShutDown)
+		m.openResume(*st.ShutDown, true)
 	case st.Unclean != nil:
-		*m.resume, m.screen = m.setAside(*st.Unclean), m.resume
+		m.showResume(m.setAside(*st.Unclean), true)
 		m.uncleanOffer = nil
 	}
 }

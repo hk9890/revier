@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -96,7 +97,7 @@ func TestAShutdownCancelledWhileWaitingSaysSo(t *testing.T) {
 	next, _ := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}})
 	m = next.(Model)
 	rows := shutRowsText(m)
-	if !strings.Contains(rows, m.theme.Attention.Render("closed 0, 1 still open")) {
+	if !strings.Contains(rows, m.theme.Attention.Render("0 closed · 1 still open")) {
 		t.Errorf("rows = %q, want the result in the attention colour", rows)
 	}
 	if !strings.Contains(ansi.Strip(rows), "cancelled while waiting; they may still close") {
@@ -262,6 +263,152 @@ func TestAShutdownOfManyProjectsFitsThePane(t *testing.T) {
 		if !strings.Contains(got, string(step.Project)) {
 			t.Errorf("result:\n%s\nwant %s named", got, step.Project)
 		}
+	}
+}
+
+// The line over the result says how the shutdown ended, and names the project of
+// a project's shutdown, also of a part of it, within the list's column.
+func TestTheResultSaysWhatWasShutDown(t *testing.T) {
+	closed := core.Closed{{CloseStep: homeStep}}
+	failed := core.Closed{{CloseStep: homeStep, Err: errors.New("broke")}}
+	long := revier.ProjectName("a-project-with-" + strings.Repeat("a-really-quite-long-", 8) + "name-of-its-own")
+	for _, tc := range []struct {
+		name string
+		s    shutdown
+		want []string
+	}{
+		{"every project", shutdown{whole: true, closed: closed}, []string{"Every project is shut down"}},
+		{"a project", shutdown{project: "multi", closed: closed}, []string{"multi is shut down"}},
+		{"its agents", shutdown{project: "multi", scope: core.ShutdownAgents, closed: closed}, []string{"multi: agents closed", "Closed 1."}},
+		{"its targets", shutdown{project: "multi", scope: core.ShutdownTargets, closed: closed}, []string{"multi: targets with no agent closed", "Closed 1."}},
+		{"a long name", shutdown{project: long, scope: core.ShutdownTargets, closed: closed}, []string{"a-proj", "…", "name-of-its-own: targets with no agent closed"}},
+		{"a failure", shutdown{whole: true, closed: failed}, []string{"Shutdown finished with problems", "0 closed · 1 failed"}},
+		{"a cancel", shutdown{whole: true, plan: []core.CloseStep{homeStep}, walk: walk{cancelled: true}}, []string{"Shutdown cancelled", "0 closed · 1 not reached"}},
+	} {
+		tc.s.step = shutDone
+		for _, width := range []int{60, 80, 120, 140} {
+			m := shutdownOver(t, tc.s, width, 40)
+			m.syncDetail()
+			m.syncBody()
+			got := ansi.Strip(m.View().Content)
+			for _, want := range tc.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("%s at %d columns:\n%s\nwant %q", tc.name, width, got, want)
+				}
+			}
+			if strings.Contains(got, "Closed ──") {
+				t.Errorf("%s at %d columns has the heading Closed over its steps", tc.name, width)
+			}
+		}
+	}
+}
+
+// With no pane, the result names each project that has something left, with the
+// steps and why, a line a project, and the page keys reach the last one where
+// they do not fit. An arrow, with no row to move to, leaves the text where it
+// is.
+func TestANarrowResultNamesWhatIsLeft(t *testing.T) {
+	var plan []core.CloseStep
+	for i := range 20 {
+		for _, target := range []revier.TargetName{"home", "notes"} {
+			plan = append(plan, core.CloseStep{Project: revier.ProjectName(fmt.Sprintf("project-%02d", i)), Target: target,
+				Ref: revier.TargetRef{Host: "rt", ID: fmt.Sprint(i, target)}})
+		}
+	}
+	m := shutdownOver(t, shutdown{step: shutDone, whole: true, plan: plan, walk: walk{cancelled: true}, closed: core.Closed{
+		{CloseStep: plan[0]}, {CloseStep: plan[1], Err: errors.New("hc: timeout")}, {CloseStep: plan[2]},
+	}}, 80, 24)
+	m.syncBody()
+	shown := func() string {
+		return ansi.Strip(m.View().Content)
+	}
+	got := shown()
+	for _, want := range []string{"2 closed · 1 failed · 37 not reached", "project-00: notes (hc: timeout)", "project-01: notes (not reached)", "project-02: home, notes (not reached)", "pgup/pgdown scroll"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("result lacks %q:\n%s", want, got)
+		}
+	}
+	press := func(code rune) {
+		next, _ := m.Update(tea.KeyPressMsg{Code: code})
+		m = next.(Model)
+	}
+	for range 3 {
+		press(tea.KeyPgDown)
+	}
+	if got = shown(); !strings.Contains(got, "project-19: home, notes (not reached)") {
+		t.Errorf("scrolled result:\n%s\nwant the last project", got)
+	}
+	press(tea.KeyDown)
+	if after := shown(); after != got {
+		t.Errorf("result after an arrow:\n%s\nwant it unmoved from\n%s", after, got)
+	}
+}
+
+// A project whose name takes most of a narrow line has its steps on lines of
+// their own, with no word broken, and no line leaves the screen.
+func TestANarrowResultBreaksNoWordBesideALongName(t *testing.T) {
+	step := core.CloseStep{Project: "observability-platform-metrics-and-tracing-collector", Target: "home", Ref: homeStep.Ref}
+	for _, width := range []int{40, 60, 80} {
+		m := shutdownOver(t, shutdown{step: shutDone, whole: true, plan: []core.CloseStep{step}, walk: walk{cancelled: true}}, width, 20)
+		rows := ansi.Strip(shutRowsText(m))
+		if !strings.Contains(rows, "home (not reached)") {
+			t.Errorf("at %d columns:\n%s\nwant the step and why whole", width, rows)
+		}
+		for line := range strings.Lines(rows) {
+			if lipgloss.Width(strings.TrimRight(line, "\n")) > width {
+				t.Errorf("at %d columns the line %q is wider", width, line)
+			}
+		}
+	}
+}
+
+// A close that failed for each panel of a workspace with the same words says them
+// once, on the row of the step, and different words in one line.
+func TestAFailedCloseSaysItsReasonOnce(t *testing.T) {
+	gone := errors.New("hc terminal.kill: refused")
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{errors.Join(gone, gone), "hc terminal.kill: refused"},
+		{errors.Join(gone, errors.New("other"), gone), "hc terminal.kill: refused; other"},
+		{errors.New("hc terminal.kill: refused\n\nsee the log"), "hc terminal.kill: refused; see the log"},
+	} {
+		res := core.CloseResult{CloseStep: homeStep, Err: tc.err}
+		m := shutdownOver(t, shutdown{step: shutDone, project: "demo", plan: []core.CloseStep{homeStep}, closed: core.Closed{res}}, 160, 40)
+		p := ansi.Strip(m.shut.detail(m.surface()))
+		if !strings.Contains(p, "open      home      "+tc.want+"\n") || strings.Count(p, "terminal.kill") != 1 {
+			t.Errorf("pane = %q, want %q once, on the step's row", p, tc.want)
+		}
+		if row := closeRow(res); row.Note != tc.want {
+			t.Errorf("curtain's note = %q, want %q", row.Note, tc.want)
+		}
+	}
+}
+
+// Two projects that share the start of a long name stay two on a narrow result.
+func TestANarrowResultKeepsTheEndOfALongName(t *testing.T) {
+	var plan []core.CloseStep
+	for _, end := range []string{"collector", "dashboard"} {
+		plan = append(plan, core.CloseStep{Project: revier.ProjectName("observability-platform-metrics-and-tracing-" + end), Target: "home", Ref: revier.TargetRef{Host: "rt", ID: end}})
+	}
+	m := shutdownOver(t, shutdown{step: shutDone, whole: true, plan: plan, walk: walk{cancelled: true}}, 40, 20)
+	if rows := ansi.Strip(shutRowsText(m)); !strings.Contains(rows, "collector:") || !strings.Contains(rows, "dashboard:") {
+		t.Errorf("rows:\n%s\nwant the end of both names", rows)
+	}
+}
+
+// A full shutdown on record that left a workspace of an agent open keeps its
+// result up until a key, and that key quits.
+func TestAFullShutdownWithAStepLeftWaitsForAKey(t *testing.T) {
+	m := shutdownOver(t, shutdown{step: shutConfirm, running: true, whole: true, plan: []core.CloseStep{homeStep}}, 120, 40)
+	next, cmd := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}, recorded: true})
+	m = next.(Model)
+	if rows := ansi.Strip(shutRowsText(m)); !strings.Contains(rows, "press any key to quit") {
+		t.Errorf("rows = %q, want the key that quits", rows)
+	}
+	if cmd != nil || !m.shut.quitting {
+		t.Errorf("command %v, quitting %v; want no timed quit, and a quit on the next key", cmd != nil, m.shut.quitting)
 	}
 }
 

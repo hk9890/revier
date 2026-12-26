@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -90,7 +91,8 @@ func curtained(t *testing.T, n int) (*hosttest.FakeRuntime, *hosttest.Fake, *cor
 // to the socket at once, as a curtain's program does, and hands the curtain
 // on.
 func underCurtain(t *testing.T, m tui.Model, curtains chan<- *watcher) tui.Model {
-	return m.WithPopup().WithCurtain(func(_ revier.Monitor, socket string, main bool) []string {
+	tui.CurtainDrawWait(t, 0)
+	return m.WithPopup().WithCurtainLift(50 * time.Millisecond).WithCurtain(func(_ revier.Monitor, socket string, main bool) []string {
 		curtains <- watch(t, socket)
 		return []string{"curtain", socket}
 	})
@@ -176,11 +178,10 @@ func restoreUnder(t *testing.T, c *core.Core, projects []core.Project, root stri
 }
 
 // restoring reports a surface whose restore still runs.
-func restoring(m tui.Model) bool { return strings.Contains(barLine(m), "Sessions") }
+func restoring(m tui.Model) bool { return m.Walking() }
 
 // A restore from the popup opens under the curtains, gives the main curtain
-// the keyboard back once the walk is done, lifts them, and then raises the
-// popup.
+// the keyboard back once the walk is done, raises the popup, and lifts them.
 func TestARestoreFromThePopupRunsUnderACurtainAndRaisesThePopupAfter(t *testing.T) {
 	rt, wm, c, projects, curtains := curtained(t, 3)
 	root := t.TempDir()
@@ -224,6 +225,267 @@ func TestARestoreFromThePopupRunsUnderACurtainAndRaisesThePopupAfter(t *testing.
 	}
 }
 
+// raisedUnder is a window host that tells, at each raise of the popup, whether
+// the curtain's socket had ended.
+type raisedUnder struct {
+	*hosttest.Fake
+	popup string
+	ended func() bool
+	mu    sync.Mutex
+	after []bool
+}
+
+func (h *raisedUnder) Focus(ctx context.Context, ref revier.TargetRef) error {
+	if ref.ID == h.popup {
+		// Time for the curtain to see its socket end, where it did.
+		time.Sleep(50 * time.Millisecond)
+		h.mu.Lock()
+		h.after = append(h.after, h.ended())
+		h.mu.Unlock()
+	}
+	return h.Fake.Focus(ctx, ref)
+}
+
+func (h *raisedUnder) raises() []bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.after)
+}
+
+// A restore that went well raises the popup once, while the curtain still
+// covers the screen: the popup's window holds the picture it drew before the
+// restore, and showed it until it drew again.
+func TestARestoreRaisesThePopupUnderTheCurtain(t *testing.T) {
+	rt, wm, c, projects, curtains := curtained(t, 3)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	var seen *watcher
+	rt.OnOpen = func(revier.Realization) { seen = mainOf(t, curtains) }
+	host := &raisedUnder{Fake: wm, popup: "1", ended: func() bool { _, ended := seen.last(); return ended }}
+	c.Window = host
+
+	l := restoreUnder(t, c, projects, root, curtains)
+	l.until("the curtains lifted", func(m tui.Model) bool {
+		if restoring(m) {
+			return false
+		}
+		_, ended := seen.last()
+		return ended
+	})
+	l.until("the popup raised", func(tui.Model) bool { return len(host.raises()) > 0 })
+	if got := host.raises(); !slices.Equal(got, []bool{false}) {
+		t.Errorf("curtain gone at each raise = %v, want one raise, under the curtain", got)
+	}
+}
+
+// The popup is raised, and the curtain lifts, only once a survey that started
+// after the restore is on the popup: its first picture otherwise says that the
+// projects are stopped.
+func TestThePopupIsRaisedOnceItShowsWhatTheRestoreOpened(t *testing.T) {
+	rt, wm, c, projects, curtains := curtained(t, 3)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	var seen *watcher
+	rt.OnOpen = func(revier.Realization) { seen = mainOf(t, curtains) }
+
+	l := restoreUnder(t, c, projects, root, curtains)
+	tui.CurtainDrawWait(t, time.Minute)
+	release := make(chan struct{})
+	heldSurveys(rt, wm, release)
+	l.until("the restore's end", func(m tui.Model) bool { return !restoring(m) })
+	start := time.Now()
+	l.until("a raise with no survey", func(tui.Model) bool { return time.Since(start) > 300*time.Millisecond })
+	if _, ended := seen.last(); ended || slices.Contains(wm.Ops(), "focus 1") {
+		t.Fatalf("curtain gone %v, window calls %q; want no raise before the popup shows the restore", ended, wm.Ops())
+	}
+	close(release)
+	l.until("the popup raised", func(m tui.Model) bool {
+		if !slices.Contains(wm.Ops(), "focus 1") {
+			return false
+		}
+		if pane := pane(m); !strings.Contains(pane, "running") {
+			t.Errorf("pane = %q at the raise, want project-00 running", pane)
+		}
+		return true
+	})
+	l.until("the curtains lifted", func(tui.Model) bool { _, ended := seen.last(); return ended })
+}
+
+// The popup draws nothing while its walk runs under a curtain, so the picture its
+// window hid with says nothing false when it is raised. With no curtain up it
+// draws the walk.
+func TestThePopupDrawsNoWalkUnderACurtain(t *testing.T) {
+	for _, fails := range []bool{false, true} {
+		rt, wm, c, projects, curtains := curtained(t, 2)
+		if fails {
+			wm.MonitorsErr = errors.New("wctl: not running")
+		}
+		root := t.TempDir()
+		saved(t, root, "", 10, homeOf("project-00"))
+		release := make(chan struct{})
+		opening := make(chan struct{})
+		rt.OnOpen = func(revier.Realization) { close(opening); <-release }
+		l := restoreUnder(t, c, projects, root, curtains)
+		l.until("the open", func(tui.Model) bool {
+			select {
+			case <-opening:
+				return true
+			default:
+				return false
+			}
+		})
+		if drawn := strings.TrimSpace(screen(l.m)) != ""; drawn != fails {
+			t.Errorf("curtain fails %v: screen = %q", fails, screen(l.m))
+		}
+		close(release)
+		l.until("the project list", func(m tui.Model) bool { return !restoring(m) && strings.Contains(screen(m), "project-00") })
+	}
+}
+
+// Once the user put the curtain away, the popup draws the walk: it can be raised
+// then, and an empty window says nothing.
+func TestThePopupDrawsTheWalkOnceTheCurtainIsHidden(t *testing.T) {
+	rt, _, c, projects, curtains := curtained(t, 2)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	var seen *watcher
+	release := make(chan struct{})
+	rt.OnOpen = func(revier.Realization) {
+		seen = mainOf(t, curtains)
+		if err := seen.client.Send(curtain.Hide); err != nil {
+			t.Error(err)
+		}
+		<-release
+	}
+	l := restoreUnder(t, c, projects, root, curtains)
+	l.until("the walk drawn", func(m tui.Model) bool { return restoring(m) && strings.Contains(screen(m), "Restoring") })
+	close(release)
+	l.until("the project list", func(m tui.Model) bool { return !restoring(m) && strings.Contains(screen(m), "filter projects") })
+}
+
+// heldSurveys makes each survey after the walk wait for release: the walk gives
+// the main curtain the keyboard back at its end, so every listing of the runtime
+// from then on is a survey's.
+func heldSurveys(rt *hosttest.FakeRuntime, wm *hosttest.Fake, release <-chan struct{}) {
+	rt.OnInstances = func() {
+		focuses := 0
+		for _, op := range wm.Ops() {
+			if strings.HasPrefix(op, "focus ") {
+				focuses++
+			}
+		}
+		if focuses > 1 {
+			<-release
+		}
+	}
+}
+
+// The popup draws again once the curtain lifted, also where no survey came in
+// time.
+func TestThePopupDrawsAgainWithNoSurveyInTime(t *testing.T) {
+	rt, wm, c, projects, curtains := curtained(t, 2)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	var seen *watcher
+	rt.OnOpen = func(revier.Realization) { seen = mainOf(t, curtains) }
+	release := make(chan struct{})
+	heldSurveys(rt, wm, release)
+	defer close(release)
+	l := restoreUnder(t, c, projects, root, curtains)
+	l.until("the restore's end", func(m tui.Model) bool { return !restoring(m) })
+	if s := strings.TrimSpace(screen(l.m)); s != "" {
+		t.Errorf("screen before the survey = %q, want nothing", s)
+	}
+	l.until("the project list after the lift", func(m tui.Model) bool {
+		_, ended := seen.last()
+		return ended && strings.Contains(screen(m), "filter projects")
+	})
+}
+
+// A popup that gets the focus while the curtain is up is in sight, and draws the
+// walk. Once the curtain has the focus again, the popup draws nothing. An Esc on
+// the curtain puts it away.
+func TestThePopupDrawsTheWalkWhileItHasTheFocus(t *testing.T) {
+	rt, wm, c, projects, curtains := curtained(t, 2)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	release := make(chan struct{})
+	seen := make(chan *watcher, 1)
+	rt.OnOpen = func(revier.Realization) { seen <- mainOf(t, curtains); <-release }
+	l := restoreUnder(t, c, projects, root, curtains)
+	defer close(release)
+	var w *watcher
+	l.until("the curtain", func(tui.Model) bool {
+		select {
+		case w = <-seen:
+		default:
+		}
+		return w != nil
+	})
+	drawn := func() bool { return strings.TrimSpace(screen(l.m)) != "" }
+	for _, step := range []struct {
+		msg   tea.Msg
+		drawn bool
+	}{{tea.FocusMsg{}, true}, {tea.BlurMsg{}, false}} {
+		l.m, _ = update(l.m, step.msg)
+		if drawn() != step.drawn {
+			t.Errorf("after %T: drawn %v, want %v", step.msg, drawn(), step.drawn)
+		}
+	}
+	// Esc on the curtain, a click on another window, and the popup's key, which
+	// gives the main curtain the focus again.
+	if err := w.client.Send(curtain.Hide); err != nil {
+		t.Fatal(err)
+	}
+	l.until("the walk after a hide", func(tui.Model) bool { return drawn() })
+	l.until("the curtains hidden", func(tui.Model) bool {
+		return !slices.Contains(slices.Collect(maps.Values(curtainRefs(t, wm))), false)
+	})
+	l.m, _ = update(l.m, tea.FocusMsg{})
+	l.m, _ = update(l.m, tea.BlurMsg{})
+	if !drawn() {
+		t.Error("a blur while the curtain is away left the popup empty")
+	}
+	if err := w.client.Send(curtain.Shown); err != nil {
+		t.Fatal(err)
+	}
+	l.until("nothing under the curtain that is back", func(tui.Model) bool { return !drawn() })
+}
+
+// slowRaise is a window host whose raise of the popup hangs until release.
+type slowRaise struct {
+	*hosttest.Fake
+	release chan struct{}
+}
+
+func (h slowRaise) Focus(ctx context.Context, ref revier.TargetRef) error {
+	if ref.ID == "1" {
+		<-h.release
+	}
+	return h.Fake.Focus(ctx, ref)
+}
+
+// A window host that hangs on the raise does not keep the curtain over the
+// screen: a curtain of a restore that went well takes no key.
+func TestARaiseThatHangsDoesNotHoldTheCurtain(t *testing.T) {
+	rt, wm, c, projects, curtains := curtained(t, 2)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	var seen *watcher
+	rt.OnOpen = func(revier.Realization) { seen = mainOf(t, curtains) }
+	host := slowRaise{Fake: wm, release: make(chan struct{})}
+	defer close(host.release)
+	c.Window = host
+	l := restoreUnder(t, c, projects, root, curtains)
+	l.until("the curtains lifted", func(m tui.Model) bool {
+		if restoring(m) {
+			return false
+		}
+		_, ended := seen.last()
+		return ended
+	})
+}
+
 // A restore with a target that fails keeps the curtains up with the summary,
 // brings them back over everything, and raises the popup only once the user
 // closed the summary.
@@ -242,7 +504,7 @@ func TestACurtainStaysOverARestoreThatFailedUntilItIsClosed(t *testing.T) {
 	if ended || st.End.OK || st.End.Title != "Restore finished with problems" || st.End.Summary != "0 opened · 1 failed" {
 		t.Errorf("end = %+v, ended %v; want the summary of a failed step, and the curtains up", st.End, ended)
 	}
-	if len(st.Rows) != 1 || st.Rows[0].State != curtain.RowFailed || !strings.Contains(st.Rows[0].Note, "kitty refused") {
+	if len(st.Rows) != 1 || st.Rows[0].State != curtain.RowFailed || st.Rows[0].Note != "kitty refused" {
 		t.Errorf("rows = %+v, want the failed step with why", st.Rows)
 	}
 	l.until("the curtains shown again", func(tui.Model) bool {
@@ -407,11 +669,11 @@ func summarized(l *loop, seen func() *watcher) (*watcher, curtain.End) {
 	return seen(), end
 }
 
-// A full shutdown whose close failed keeps its summary up, and the popup
-// quits only once the user closed it: the quit would end the curtains with
-// it.
-func TestAFullShutdownWithProblemsQuitsOnlyOnceItsSummaryIsClosed(t *testing.T) {
-	rt, _, c, projects, curtains := curtained(t, 2)
+// A full shutdown whose close failed keeps its summary up until the user closes
+// it, and then the popup comes back with its result: something still runs, so
+// there is a popup to keep.
+func TestAFullShutdownWithProblemsRaisesThePopupOnceItsSummaryIsClosed(t *testing.T) {
+	rt, wm, c, projects, curtains := curtained(t, 2)
 	rt.CloseErr = errors.New("kitty refused")
 	l, seen := fullShutdownUnder(t, rt, c, projects, curtains, func(*watcher) {})
 	w, end := summarized(l, seen)
@@ -427,7 +689,10 @@ func TestAFullShutdownWithProblemsQuitsOnlyOnceItsSummaryIsClosed(t *testing.T) 
 	if err := w.client.Send(curtain.Close); err != nil {
 		t.Fatal(err)
 	}
-	l.until("the popup quit", func(tui.Model) bool { return l.quit })
+	l.until("the popup raised", func(tui.Model) bool { return slices.Contains(wm.Ops(), "focus 1") })
+	if sub := lines(l.m)[2]; l.quit || !strings.Contains(sub, "Shutdown finished with problems") {
+		t.Errorf("quit %v, subtitle %q; want the popup kept on the result", l.quit, sub)
+	}
 }
 
 // A full shutdown cancelled on the curtain keeps the popup: once the user

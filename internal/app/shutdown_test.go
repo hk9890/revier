@@ -548,6 +548,39 @@ func TestAFullShutdownLeavesTheWindowsOpenAndStaysOnRecord(t *testing.T) {
 	}
 }
 
+// A full shutdown with a step that failed, stayed open or could not be read
+// takes its record back: the next start offers no restore over what still runs.
+func TestAFullShutdownThatLeavesAStepOpenIsNotRecorded(t *testing.T) {
+	for name, tc := range map[string]struct {
+		leave func(*hosttest.FakeRuntime, []core.CloseStep) []core.CloseStep
+	}{
+		"failed": {func(rt *hosttest.FakeRuntime, plan []core.CloseStep) []core.CloseStep {
+			rt.CloseErr = errors.New("hc: timeout")
+			return plan
+		}},
+		"still open": {func(rt *hosttest.FakeRuntime, plan []core.CloseStep) []core.CloseStep {
+			rt.Refuses = map[string]bool{plan[0].Ref.ID: true}
+			return plan
+		}},
+		"unread": {func(_ *hosttest.FakeRuntime, plan []core.CloseStep) []core.CloseStep {
+			return append(plan, core.CloseStep{Project: "deleted", Target: "home", Ref: revier.TargetRef{Host: "rt", ID: "9"}})
+		}},
+	} {
+		c, rt, report, projects := desktop(t)
+		plan := tc.leave(rt, c.ShutdownPlan(report, "", core.ShutdownAll))
+		res, err := app.Close(t.Context(), fullShutdown(c, t.TempDir(), plan, projects))
+		if err != nil {
+			t.Fatalf("%s: Close: %v", name, err)
+		}
+		if _, open, failed := res.Closed.Counts(); open+failed == 0 {
+			t.Fatalf("%s: result = %+v, want a step left", name, res.Closed)
+		}
+		if res.Recorded || shutDownOnRecord(c) {
+			t.Errorf("%s: recorded %v, on record %v; want the record taken back", name, res.Recorded, shutDownOnRecord(c))
+		}
+	}
+}
+
 // A cancel that ends the wait with a step still listed skips the check for a
 // second copy, so the full shutdown does not stay on record unchecked.
 func TestACancelThatEndsTheWaitWithdrawsTheRecord(t *testing.T) {
@@ -753,5 +786,29 @@ func TestAWorkspaceAnAgentStartsDuringAShutdownKeepsTheRecord(t *testing.T) {
 	}
 	if !res.Recorded || !shutDownOnRecord(c) {
 		t.Error("no shutdown on record, want it kept")
+	}
+}
+
+// A workspace an agent started and that does not close is no reason to forget
+// what the person had open: the restore leaves it as it is (decisions/0234).
+func TestAnAgentsWorkspaceThatStaysOpenKeepsTheRecord(t *testing.T) {
+	c, rt, projects := closedDemo(t)
+	projects = append(projects, core.PrepareProject(revier.Project{Name: "mine", Path: t.TempDir(), Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{Name: "mine", Match: revier.Match{Title: "^mine$"}}},
+	}}))
+	rt.Add("mine", "kitty")
+	agentStarts(t, c, projects)
+	plan := c.ShutdownPlan(surveyed(t, c, projects), "", core.ShutdownAll)
+	i := slices.IndexFunc(plan, func(s core.CloseStep) bool { return s.Project == "demo" })
+	if len(plan) != 2 || i < 0 {
+		t.Fatalf("plan = %+v, want both workspaces", plan)
+	}
+	rt.Refuses = map[string]bool{plan[i].Ref.ID: true}
+	res, err := app.Close(t.Context(), fullShutdown(c, t.TempDir(), plan, projects))
+	if err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if _, open, _ := res.Closed.Counts(); open != 1 || !res.Recorded || !shutDownOnRecord(c) {
+		t.Errorf("result = %+v, want the agent's workspace open and the shutdown on record", res)
 	}
 }

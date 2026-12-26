@@ -99,6 +99,13 @@ func (m Model) MirrorGap() time.Duration { return m.mirrorGap }
 // well, and QuitWait how long the result of a full shutdown stays.
 func (m Model) CurtainLift() time.Duration { return m.curtainLift }
 
+// WithCurtainLift is the model whose curtains lift after wait: a socket that
+// closes at once can end before it wrote the walk's end.
+func (m Model) WithCurtainLift(wait time.Duration) Model {
+	m.curtainLift = wait
+	return m
+}
+
 func (m Model) QuitWait() time.Duration { return m.quitWait }
 
 // MirrorInterval, CurtainLift and QuitAfterShutdown are those waits of a
@@ -108,6 +115,17 @@ const (
 	CurtainLift       = curtainLift
 	QuitAfterShutdown = quitAfterShutdown
 )
+
+// Walking reports a shutdown or a restore that runs.
+func (m Model) Walking() bool { return m.walking() }
+
+// CurtainDrawWait makes curtains wait at most wait for the raised surface to
+// draw, for the rest of the test.
+func CurtainDrawWait(t *testing.T, wait time.Duration) {
+	was := curtainDrawWait
+	curtainDrawWait = wait
+	t.Cleanup(func() { curtainDrawWait = was })
+}
 
 // ShortCurtainOpen makes a walk give up on its curtains after wait, for the
 // rest of the test.

@@ -19,8 +19,9 @@ import (
 // surface that runs the walk sends its state over the curtain's socket; the
 // curtain draws the latest one and sends back what the user pressed. The
 // main monitor's curtain lists every step while the walk runs, and at an end
-// that did not go well the steps that failed or were skipped; another
-// monitor's shows the title and the bar. A curtain ends when its socket does.
+// that did not go well the steps that failed, were skipped or left an agent
+// out; another monitor's shows the title and the bar. A curtain ends when its
+// socket does.
 
 // The bars' widths, and the columns right of a bar that its count takes.
 const (
@@ -123,6 +124,10 @@ func (m curtainModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case curtainTickMsg:
 		m.frame++
 		return m, curtainTick()
+	case tea.FocusMsg:
+		if m.main {
+			return m, m.send(curtain.Shown)
+		}
 	case tea.KeyPressMsg:
 		return m.key(msg.String())
 	case tea.MouseClickMsg:
@@ -181,6 +186,7 @@ func (m curtainModel) View() tea.View {
 	v := tea.NewView(m.layout().text)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
+	v.ReportFocus = true
 	return v
 }
 
@@ -302,18 +308,18 @@ func (m curtainModel) summary(room int) []string {
 }
 
 // problems is each step that did not come to what the walk planned, with why,
-// the failed steps first: whole where room holds them all, else one line each,
-// as many as fit.
+// the failed steps first and the steps that only left something out last: whole
+// where room holds them all, else one line each, as many as fit.
 func (m curtainModel) problems(room int) []string {
 	var whole, heads []string
-	for _, state := range []curtain.RowState{curtain.RowFailed, curtain.RowSkipped} {
-		style := m.th.NameDim
+	for _, state := range []curtain.RowState{curtain.RowFailed, curtain.RowSkipped, curtain.RowDone} {
+		style, mark := m.th.NameDim, curtain.RowSkipped
 		if state == curtain.RowFailed {
-			style = m.th.Attention
+			style, mark = m.th.Attention, state
 		}
 		for _, r := range m.state.Rows {
-			if r.State == state {
-				icon, step := m.icon(state)+" ", r.Project+" "+r.Label+": "+r.Note
+			if r.State == state && (state != curtain.RowDone || r.Note != "") {
+				icon, step := m.icon(mark)+" ", r.Project+" "+r.Label+": "+r.Note
 				whole = append(whole, strings.Split(hang(icon, step, m.width, style), "\n")...)
 				heads = append(heads, icon+style.Render(inline(step)))
 			}

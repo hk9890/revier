@@ -310,6 +310,30 @@ func TestAFullShutdownQuitsAfterItsResult(t *testing.T) {
 	}
 }
 
+// A full shutdown with a step that did not close keeps its result up until the
+// user leaves it, and is on no record: the next start would offer a restore over
+// what still runs.
+func TestAFullShutdownWithAFailedStepStaysUp(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	rt.CloseErr = errors.New("hc: timeout")
+	root := emptyState(t)
+	m := fullShutdownPlanned(t, c, projects, root)
+	m, cmd := press(m, "enter")
+	m, after := deliver(m, cmd)
+	if after != nil {
+		t.Error("the answer returned a command, want no wait before a quit")
+	}
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "1 failed") || strings.Contains(body, "revier quits") {
+		t.Errorf("rows = %q, want the failed step and no quit", body)
+	}
+	if sd := shutDownOnRecord(t, root); sd != nil {
+		t.Errorf("shutdown on record = %+v, want none", sd)
+	}
+	if m, cmd = press(m, "esc"); quits(cmd) || !strings.Contains(barLine(m), "Sessions") {
+		t.Errorf("bar = %q after Esc, quit %v; want the sessions screen", barLine(m), quits(cmd))
+	}
+}
+
 // A full shutdown whose recheck left nothing to close saved and recorded
 // nothing, so the surface stays up: the next start would offer no restore.
 func TestAFullShutdownThatClosedNothingStaysUp(t *testing.T) {
@@ -457,7 +481,10 @@ func TestAProjectShutdownStartsNoSecondSurveyAndStaysUp(t *testing.T) {
 	if after != nil {
 		t.Error("the shutdown's answer returned a command, want none: the timer's survey shows the result")
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "project-01 is shut down: closed 1.") || strings.Contains(body, "safe to leave") || strings.Contains(body, "revier quits") {
+	if sub := lines(m)[2]; !strings.Contains(sub, "project-01 is shut down") {
+		t.Errorf("subtitle = %q, want the project said to be shut down", sub)
+	}
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "Closed 1.") || strings.Contains(body, "safe to leave") || strings.Contains(body, "revier quits") {
 		t.Errorf("rows = %q, want the result and no quit", body)
 	}
 	if sd := shutDownOnRecord(t, root); sd != nil {
@@ -665,11 +692,11 @@ func TestConfirmLeavesOpenWhatTheRecheckCannotRead(t *testing.T) {
 	if all, _ := session.List(root); len(all) != 0 {
 		t.Errorf("sessions = %d, want no save for a shutdown that closed nothing", len(all))
 	}
-	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "closed 0, 1 still open") {
+	if body := strings.Join(rows(m), "\n"); !strings.Contains(body, "0 closed · 1 still open") {
 		t.Errorf("rows = %q, want the step left open", body)
 	}
-	if plan := pane(m); !strings.Contains(plan, "no server running") {
-		t.Errorf("pane = %q, want the reason the step was left", plan)
+	if plan := pane(m); !strings.Contains(plan, "left open: rt does not answer") || strings.Contains(plan, "no server running") {
+		t.Errorf("pane = %q, want the reason the step was left once, in words", plan)
 	}
 }
 
