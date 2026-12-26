@@ -177,16 +177,23 @@ func (c *Core) report(bindings []revier.Binding, projects []Project, trigger Cho
 	return report
 }
 
-// index groups the desktop's shortcuts by canonical chord. A chord revier
-// cannot parse is dropped: it belongs to no chord revier wants, so it can
-// neither hold one nor be an orphan.
+// storedChord is the chord a desktop shortcut is on. One that does not parse
+// is its text as the desktop stores it: no chord revier wants, but it can be
+// revier's own, installed for a misspelled key before revier refused one, and
+// is then an orphan to remove.
+func storedChord(b revier.Binding) Chord {
+	ch, err := ParseChord(b.Chord)
+	if err != nil {
+		return Chord(b.Chord)
+	}
+	return ch
+}
+
+// index groups the desktop's shortcuts by the chord they are on.
 func index(bindings []revier.Binding) map[Chord][]revier.Binding {
 	out := map[Chord][]revier.Binding{}
 	for _, b := range bindings {
-		ch, err := ParseChord(b.Chord)
-		if err != nil {
-			continue
-		}
+		ch := storedChord(b)
 		out[ch] = append(out[ch], b)
 	}
 	return out
@@ -365,8 +372,8 @@ func orphans(bindings []revier.Binding, wanted []KeyRow) []KeyRow {
 		if !owned(b) {
 			continue
 		}
-		ch, err := ParseChord(b.Chord)
-		if err != nil || want[ch] {
+		ch := storedChord(b)
+		if ch == "" || want[ch] {
 			continue
 		}
 		status := KeyActive

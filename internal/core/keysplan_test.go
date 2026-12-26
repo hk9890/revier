@@ -574,6 +574,21 @@ func TestUninstallDoesNotRefuseAConfigurationDisagreement(t *testing.T) {
 	}
 }
 
+// A shortcut an older revier installed for a misspelled key is still revier's:
+// the target that asks for the key is refused, and uninstall removes it.
+func TestUninstallRemovesAShortcutOnAMisspelledKey(t *testing.T) {
+	w := hosttest.NewKeyWriter("gnome", hosttest.Custom("<Alt>spcae", `sh -lc "revier popup"`, "revier-picker"))
+	c := &core.Core{KeyBinder: w}
+	plan, err := c.PlanUninstallKeys(t.Context(), nil, "alt+space")
+	if err != nil {
+		t.Fatalf("PlanUninstallKeys: %v", err)
+	}
+	c.ApplyKeys(t.Context(), plan, false)
+	if len(w.Bindings) != 0 {
+		t.Errorf("bindings after uninstall = %+v, want the misspelled key's gone", w.Bindings)
+	}
+}
+
 // A step removes everything of revier's on its chord, so two shortcuts on one
 // chord are one step. Two would remove each entry twice and print the key
 // twice.

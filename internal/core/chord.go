@@ -1,10 +1,12 @@
 package core
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // One chord already has three spellings in this repository:
@@ -171,8 +173,29 @@ func (c Chord) split() (key string, held map[string]bool) {
 	return parts[len(parts)-1], held
 }
 
-// keysymName is the shape of every keysym name, lowercased.
-var keysymName = regexp.MustCompile(`^[a-z0-9_]+$`)
+// keysymNames is every keysym name libxkbcommon 1.13 reads, lowercased, one a
+// line. GNOME reads a key with that library, in any case.
+//
+//go:embed keysyms.txt
+var keysymNames string
+
+var keysyms = sync.OnceValue(func() map[string]bool {
+	out := map[string]bool{}
+	for name := range strings.Lines(keysymNames) {
+		out[strings.TrimSpace(name)] = true
+	}
+	return out
+})
+
+// unicodeKeysym is the name of a keysym that has none of its own: its
+// character's code point.
+var unicodeKeysym = regexp.MustCompile(`^u[0-9a-f]{4,6}$`)
+
+// named reports whether GNOME has a name for the key k, as canonicalKey
+// lowercased it. GNOME reads a media key without its XF86 too.
+func named(k string) bool {
+	return gnomeKey[k] != "" || keysyms()[k] || keysyms()["xf86"+k] || unicodeKeysym.MatchString(k)
+}
 
 // canonicalKey is the one spelling of a key. A key GNOME has no name for is
 // refused here, so a project file that asks for one fails at load rather than
@@ -191,7 +214,7 @@ func canonicalKey(key string) (string, error) {
 	if c, ok := keyAlias[k]; ok {
 		return c, nil
 	}
-	if !keysymName.MatchString(k) {
+	if !named(k) {
 		return "", fmt.Errorf("%q is not a key the desktop has a name for", key)
 	}
 	return k, nil

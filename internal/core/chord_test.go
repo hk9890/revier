@@ -43,6 +43,13 @@ func TestParseChordAcceptsEverySpelling(t *testing.T) {
 		{"<Mod4>q", "super+q"},
 		{"<Alt>F4", "alt+f4"},
 		{"f12", "f12"},
+		{"ctrl-shift-f10", "ctrl+shift+f10"},
+		{"kp_enter", "kp_enter"},
+		{"xf86audioplay", "xf86audioplay"},
+		{"<Super>AudioPlay", "super+audioplay"},
+		{"alt-pgdown", "alt+pgdown"},
+		{"alt-adiaeresis", "alt+adiaeresis"},
+		{"alt-u20ac", "alt+u20ac"},
 		{"  <Alt>space  ", "alt+space"},
 	} {
 		got, err := core.ParseChord(tc.in)
@@ -61,7 +68,7 @@ func TestParseChordAcceptsEverySpelling(t *testing.T) {
 func TestParseChordRejectsWhatItCannotRead(t *testing.T) {
 	for _, in := range []string{
 		"", "   ", "<Hyper", "u<Alt>", "<Nonsense>u", "ctrl-", "ctrl+", "<Alt>",
-		"alt-ä", "<Alt>a+b", "<Alt>page-up",
+		"alt-ä", "<Alt>a+b", "<Alt>page-up", "ctrl-shift-nope", "alt-spcae", "alt-pagedwn",
 	} {
 		if got, err := core.ParseChord(in); err == nil {
 			t.Errorf("ParseChord(%q) = %q, want an error", in, got)
@@ -78,6 +85,14 @@ func TestUnknownModifierNamesItself(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "Nonsense") {
 		t.Errorf("error = %q, want it to name the modifier", err)
+	}
+}
+
+// A misspelled key is named too: nothing else says why the key does nothing.
+func TestAMisspelledKeyNamesItself(t *testing.T) {
+	_, err := core.ParseChord("alt-spcae")
+	if err == nil || !strings.Contains(err.Error(), `"spcae" is not a key`) {
+		t.Errorf("error = %v, want it to name the word that is no key", err)
 	}
 }
 

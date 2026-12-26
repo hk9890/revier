@@ -473,6 +473,13 @@ func (f targetForm) target() (revier.Target, []int, error) {
 	if t.Name == "" {
 		return t, nil, errors.New("a target needs a name")
 	}
+	// The write judges a shared target by the projects that take it, and none
+	// takes a key that each of them overrides.
+	if t.Key != "" && t.Key != f.base.Key {
+		if _, err := core.ParseChord(t.Key); err != nil {
+			return t, nil, err
+		}
+	}
 	var panels []revier.PanelSpec
 	var from []int
 	for _, p := range f.panels {

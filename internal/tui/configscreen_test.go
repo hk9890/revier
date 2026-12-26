@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"
 )
@@ -379,6 +381,33 @@ func TestEnterOnAnUntouchedSettingKeepsWhatConfigTomlHolds(t *testing.T) {
 		}
 		if f := footer(m); strings.Contains(f, "enter save") {
 			t.Errorf("footer = %q, want the field of %s closed", f, row)
+		}
+	}
+}
+
+// A key that the desktop has no name for is refused in the footer, and nothing
+// is written: the trigger key, a shared target's and a project target's.
+func TestAMisspelledKeyIsRefusedAndNotWritten(t *testing.T) {
+	for _, tc := range []struct {
+		screen, row string
+		down        int // the rows from the first of the form to its key
+		typed, word string
+	}{
+		{"alt+c", "Trigger key", 0, "alt-spcae", "spcae"},
+		{"alt+c", "editor", 1, "ctrl-shift-nope", "nope"},
+		{"alt+e", "editor", 1, "ctrl-shift-nope", "nope"},
+	} {
+		m, file, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+		m = resize(m, 200, 60)
+		m, _ = press(m, tc.screen)
+		m, _ = press(configOn(t, m, tc.row), "enter")
+		m, _ = press(typeInto(clearField(downs(m, tc.down)), tc.typed), "enter")
+		if f := footer(m); !strings.Contains(f, fmt.Sprintf("%q is not a key", tc.word)) {
+			t.Errorf("footer = %q after %s on the row %s, want %q refused", f, tc.typed, tc.row, tc.word)
+		}
+		root := filepath.Dir(filepath.Dir(file))
+		if got := fileText(t, config.File(root)) + fileText(t, file); strings.Contains(got, tc.word) {
+			t.Errorf("the files hold %q:\n%s", tc.word, got)
 		}
 	}
 }

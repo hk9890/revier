@@ -209,7 +209,9 @@ Write modifiers and a key joined by `-` or `+`: `ctrl-o`, `ctrl+shift+d`,
 | Part | Values |
 |---|---|
 | Modifiers | `ctrl` (`control`, `primary`), `alt` (`mod1`), `shift`, `super` (`mod4`, `meta`, `hyper`) |
-| Keys | a letter, a digit, `f1`-`f24`, `enter`, `esc`, `tab`, `backspace`, `delete`, `insert`, `up`, `down`, `left`, `right`, `home`, `end`, `pgup`, `pgdown`, `menu`, `print`, a punctuation character, any GNOME key name |
+| Keys | a letter, a digit, `f1`-`f24`, `enter`, `esc`, `tab`, `backspace`, `delete`, `insert`, `up`, `down`, `left`, `right`, `home`, `end`, `pgup`, `pgdown`, `menu`, `print`, a punctuation character, any GNOME key name, such as `kp_enter` or `xf86audioplay` |
+
+A key GNOME has no name for, such as a misspelled one, refuses the target.
 
 `revier setup install` binds the key to the target's name in the project you
 are in, so give a target the same key in every project. Two targets of a
