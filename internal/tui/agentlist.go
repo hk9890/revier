@@ -894,8 +894,7 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w, lit int) (string
 	}
 	// The button follows the value's last line, or stands on a line of its
 	// own under it where that line has no room for it.
-	copyLine := func(label, value string, style lipgloss.Style) {
-		lines := wrap(value, w-detailLabelWidth)
+	copyLine := func(label, value string, lines []string, style lipgloss.Style) {
 		button := th.ProjectName
 		if lit == len(copies) {
 			button = th.OnHover(button).Bold(true)
@@ -932,7 +931,8 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w, lit int) (string
 		line("", "if a probe failed, "+logsKey+" shows why in the log", th.Meta)
 	}
 	line("Project", string(it.project.Name), th.ProjectName)
-	copyLine("Address", plain.Line(core.Address(it.project.Name, it.agent.Target, it.agent.Panel)), th.Path)
+	address := plain.Line(core.Address(it.project.Name, it.agent.Target, it.agent.Panel))
+	copyLine("Address", address, wrapAfter(address, ":", w-detailLabelWidth), th.Path)
 	path := it.project.Path
 	if it.agent.State.Dir != "" {
 		path = it.agent.State.Dir
@@ -955,12 +955,12 @@ func agentFacts(th theme.Theme, it agentItem, now time.Time, w, lit int) (string
 	// A harness with a form to message the agent by gives its name in that
 	// form, the one to copy into a prompt; any other shows the name as it is.
 	if mention := plain.Line(it.agent.State.Mention); mention != "" {
-		copyLine("Message", mention, th.Path)
+		copyLine("Message", mention, wrap(mention, w-detailLabelWidth), th.Path)
 	} else if name := it.name(); name != "" {
 		line("Name", name, th.Path)
 	}
 	if session := plain.Line(string(it.agent.State.Session)); session != "" {
-		copyLine("Session", session, th.Path)
+		copyLine("Session", session, wrap(session, w-detailLabelWidth), th.Path)
 	}
 	if at := it.detail.At; !at.IsZero() {
 		line("Last", spokeAt(now, at), th.Path)
