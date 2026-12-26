@@ -1128,6 +1128,8 @@ func (s *shutdown) detail(sf surface) string {
 			}
 		}
 		fit(blocks.done(), "", false)
+	case s.step == shutConfirm && s.planned && s.rows() == 0 && s.silent == "":
+		// The list's place says that there is nothing to close.
 	case s.step == shutConfirm && s.planned:
 		header := "Shutdown plan"
 		if s.one {

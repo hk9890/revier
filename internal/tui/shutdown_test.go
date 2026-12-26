@@ -295,6 +295,25 @@ func TestAShutdownWithNothingToCloseOffersNoEnter(t *testing.T) {
 	}
 }
 
+// A confirm with nothing to close says so once, and speaks of no save. A part
+// with nothing to close, whose choices stand, says it in the pane.
+func TestAShutdownWithNothingToCloseSaysItOnce(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	if part, _ := press(run(press(m, "alt+q")), "up"); !strings.Contains(pane(part), "nothing to close") {
+		t.Errorf("pane = %q of the targets with no agent, want nothing to close", pane(part))
+	}
+	closeAll(t, rt)
+	m = survey(m)
+	sessions, _ := press(m, "alt+s")
+	for name, confirm := range map[string]tui.Model{"a project": run(press(m, "alt+q")), "every project": run(press(sessions, "alt+q"))} {
+		s := strings.ToLower(oneLine(confirm))
+		if strings.Count(s, "nothing to close") != 1 || strings.Contains(s, "saved first") || strings.Contains(s, "shutdown plan") {
+			t.Errorf("%s:\n%s\nwant it said once that there is nothing to close, and no plan or save", name, screen(confirm))
+		}
+	}
+}
+
 // A full shutdown says what came of it, and quits once the wait is over.
 func TestAFullShutdownQuitsAfterItsResult(t *testing.T) {
 	_, _, c, projects := world(t, 2)
