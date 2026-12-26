@@ -4,10 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/hk9890/revier/internal/record"
+	"github.com/hk9890/revier/internal/shell"
 	"github.com/hk9890/revier/internal/state"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // openUnshown runs the workspace w, which is not open, for the agent tab req
@@ -89,12 +94,34 @@ func (e MissingCheckout) Error() string {
 	return fmt.Sprintf("%s: its checkout %s is missing", e.Project.Name, e.Project.Path)
 }
 
-// beingCloned refuses a start in a checkout that a clone still fills.
-func (c *Core) beingCloned(p Project) error {
-	if c.Ledger != nil && c.Ledger.Cloning(p.Path) {
+// notWhole refuses a start in a checkout that a clone still fills, and in one
+// that a clone left half made.
+func (c *Core) notWhole(p Project) error {
+	switch {
+	case c.Ledger == nil:
+		return nil
+	case c.Ledger.Cloning(p.Path):
 		return MissingCheckout{Project: p, Filling: true}
+	case c.Ledger.Unfinished(p.Path) && neverCheckedOut(p.Path):
+		return UnfinishedClone(p.Project)
 	}
 	return nil
+}
+
+// UnfinishedClone refuses what a clone that did not finish left at p's path.
+func UnfinishedClone(p revier.Project) error {
+	return fmt.Errorf("project %q: the last clone into %s did not finish: look at what is there, and remove it to clone again, or complete it with git -C %s reset --hard", p.Name, p.Path, shell.Quote(p.Path))
+}
+
+// neverCheckedOut reports a git repository with no index. git writes the index
+// last in a clone, so a user who completed the checkout by hand, or put another
+// directory in its place, has one or no repository there.
+func neverCheckedOut(dir string) bool {
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dir, ".git", "index"))
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // missingCheckout refuses a project whose directory is not here, or not whole:
@@ -102,7 +129,7 @@ func (c *Core) beingCloned(p Project) error {
 func (c *Core) missingCheckout(p Project) error {
 	switch {
 	case dirExists(p.Path):
-		return c.beingCloned(p)
+		return c.notWhole(p)
 	case p.GitURL == "":
 		return fmt.Errorf("%s: its checkout %s is missing, and the project file records no git_url to clone it from", p.Name, p.Path)
 	}

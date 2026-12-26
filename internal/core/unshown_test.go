@@ -4,6 +4,7 @@ package core_test
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -306,6 +307,40 @@ func TestNothingStartsInACheckoutBeingCloned(t *testing.T) {
 	if err := starts["a press"](); err != nil {
 		t.Errorf("a press on the open workspace: %v", err)
 	}
+}
+
+// Nothing starts in what a clone that did not finish left. Once the checkout is
+// complete, or another directory is in its place, a start needs nothing more:
+// the mark of the clone stays.
+func TestNothingStartsInAHalfClonedCheckout(t *testing.T) {
+	c, rt, _, projects := closedDemo(t)
+	dir := projects[0].Path
+	c.Ledger.(*hosttest.FakeLedger).HalfCloned = dir
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, start := range map[string]func() error{
+		"a press":  func() error { _, err := press(t.Context(), c, projects[0], "home"); return err },
+		"an agent": func() error { _, err := c.PlaceTab(t.Context(), projects, unshown); return err },
+	} {
+		if err := start(); err == nil || !strings.Contains(err.Error(), "did not finish") {
+			t.Errorf("%s: err = %v, want the unfinished clone named", name, err)
+		}
+	}
+	if len(rt.Opened) != 0 {
+		t.Fatalf("opened %v, want nothing", rt.Opened)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git", "index"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	placeTab(t, c, projects, unshown)
+}
+
+// A directory with no repository is not what a clone left.
+func TestAStartIgnoresTheMarkOfACloneWhoseDirectoryIsReplaced(t *testing.T) {
+	c, _, _, projects := closedDemo(t)
+	c.Ledger.(*hosttest.FakeLedger).HalfCloned = projects[0].Path
+	placeTab(t, c, projects, unshown)
 }
 
 // With the focus, a project that is not open is refused as before.

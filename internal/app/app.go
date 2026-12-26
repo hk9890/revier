@@ -90,7 +90,7 @@ func cloneAlone(ctx context.Context, ledger core.Ledger, p revier.Project, out i
 	}
 	cloned, err := checkout.Ensure(ctx, p, out)
 	if err == nil && !cloned && unfinished {
-		err = fmt.Errorf("project %q: the last clone into %s did not finish: look at what is there, and remove it to clone again", p.Name, p.Path)
+		err = core.UnfinishedClone(p)
 	}
 	// A failure that left no directory left nothing to refuse either.
 	_, statErr := os.Stat(p.Path)
