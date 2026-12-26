@@ -583,7 +583,8 @@ func gridHead(lead, name string, style lipgloss.Style, column nameColumn, state 
 // name too long for it keeps.
 type nameColumn struct {
 	width int
-	names []string // the names in it, which a cut keeps apart (cutApart)
+	names []string          // the names in it, which a cut keeps apart (cutApart)
+	cells map[string]string // each name as its cell shows it, cut once for all rows
 }
 
 // columnOf is the column of names: as wide as the widest of them and its gap,
@@ -597,7 +598,8 @@ func columnOf(names []string, room int) nameColumn {
 	for _, name := range names {
 		widest = max(widest, lipgloss.Width(name)+1)
 	}
-	return nameColumn{width: max(min(widest, room), detailNameWidth), names: slices.Clone(names)}
+	width := max(min(widest, room), detailNameWidth)
+	return nameColumn{width: width, names: slices.Clone(names), cells: cutApart(names, width-1)}
 }
 
 func (c nameColumn) cut(name string, width int) string {
@@ -622,6 +624,9 @@ func cutApart(names []string, width int) map[string]string {
 		alike := map[string][]string{}
 		for name, drawn := range cuts {
 			alike[drawn] = append(alike[drawn], name)
+		}
+		if len(alike) == len(cuts) {
+			break
 		}
 		for _, group := range alike {
 			if len(group) > 1 {
@@ -656,7 +661,7 @@ func sharedStart(names []string) int {
 
 // cell is a name in the column.
 func (c nameColumn) cell(name string, style, space lipgloss.Style) string {
-	return gridCell(style.Render(c.cut(name, c.width-1)), c.width, space)
+	return gridCell(style.Render(cmp.Or(c.cells[name], elide(name, c.width-1))), c.width, space)
 }
 
 func gridCell(s string, width int, space lipgloss.Style) string {

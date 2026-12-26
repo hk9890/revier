@@ -385,3 +385,22 @@ func TestFoldedProjectsHoldTheirCountsInOneColumn(t *testing.T) {
 		}
 	}
 }
+
+// A plan costs what its projects do: the spinner draws it again eight times a
+// second. Cut on each row anew, the names of the whole plan made it the square.
+func TestAPlanCostsAsManyDrawsAsItHasProjects(t *testing.T) {
+	th := theme.Default()
+	cost := func(projects int) float64 {
+		var plan []core.CloseStep
+		for i := range projects {
+			for _, target := range []revier.TargetName{"home", "agent"} {
+				plan = append(plan, core.CloseStep{Project: revier.ProjectName(fmt.Sprintf("a-project-of-the-platform-team-%03d", i)), Target: target})
+			}
+		}
+		s := shutdown{plan: plan}
+		return testing.AllocsPerRun(3, func() { s.planBlocks(th, 56) })
+	}
+	if few, many := cost(20), cost(80); many > 6*few {
+		t.Errorf("a plan of 80 projects takes %.0f allocations and one of 20 %.0f, want about four times as many", many, few)
+	}
+}
