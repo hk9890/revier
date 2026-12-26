@@ -804,10 +804,15 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 				res.Err = errors.Join(res.Err, c.Runtime.ClosePanel(closing, s.Ref, p))
 			}
 		}
-		// One Info line for each step the walk reached, also one that failed:
-		// its project, target, ref and panel; panels, the count of panels the
+		// One line for each step the walk reached, at Info, and at Warn for one
+		// that failed, so the logs screen has its reason: its project, target,
+		// ref and panel; panels, the count of panels the
 		// step closes; agents, its agent count; busy; unread, why its agents could not be read; and err.
-		slog.Info("shutdown step", "project", s.Project, "target", s.Target, "ref", s.Ref, "panel", s.Panel, "panels", len(res.closes()),
+		level := slog.LevelInfo
+		if res.Err != nil {
+			level = slog.LevelWarn
+		}
+		slog.Log(ctx, level, "shutdown step", "project", s.Project, "target", s.Target, "ref", s.Ref, "panel", s.Panel, "panels", len(res.closes()),
 			"agents", len(s.Agents), "busy", s.Busy(),
 			"unread", s.Unread, "err", res.Err)
 		// A step left open was never asked to close, so the state record has

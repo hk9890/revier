@@ -319,6 +319,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	_, open, failed := msg.closed.Counts()
 	stays := one.window && (!one.walk.cancelled || one.walk.mayAsk()) && slices.ContainsFunc(msg.closed, func(r core.CloseResult) bool { return r.Err == nil && r.Open })
 	var rest string
+	logged := false // the log has the reason as a warning, so the footer names its key
 	switch {
 	case stays:
 		rest = "it may ask to save; enter shows it"
@@ -326,6 +327,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		rest = one.notReached()
 	case failed > 0:
 		rest = core.Count(failed, "step") + " did not close"
+		logged = true
 	// A cancel that came after the last step was walked left no step
 	// unreached: it ended only the wait, so what was still listed open may
 	// yet close, and the next survey says.
@@ -346,6 +348,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		// at ERROR with project, target (empty for a project) and err.
 		if err != nil {
 			slog.Error("delete after the close", "project", one.project, "target", one.pick.Target, "err", err)
+			err = failSaid(err)
 		}
 		m.err = err
 		return m, nil
@@ -354,7 +357,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		// the close's own word. The word waits for a survey that started
 		// after the close, which is asked at once: said sooner, it stood
 		// under a row that still showed the project open.
-		said := m.closeSays(one, ": the close is complete")
+		said := m.closeSays(one, ": the close is complete", "")
 		if m.said != "" {
 			said += "; " + m.said
 		}
@@ -368,15 +371,20 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	if stays {
 		link = " is still open: "
 	}
-	m.err = errors.New(m.closeSays(one, link+rest))
+	if logged {
+		m.err = failSaid(errors.New(m.closeSays(one, link+rest, logsHint)))
+		return m, nil
+	}
+	m.err = errors.New(m.closeSays(one, link+rest, ""))
 	return m, nil
 }
 
 // closeSays is what a close came to, after what it closed, for the footer.
 // The project's name gives way from its middle so that the sentence stays
-// whole: cut from its end, the line lost what the close came to.
-func (m Model) closeSays(one shutdown, rest string) string {
-	return one.titleIn(m.help.Width()-1-lipgloss.Width(rest)) + rest
+// whole: cut from its end, the line lost what the close came to. after is what the
+// footer puts behind the sentence.
+func (m Model) closeSays(one shutdown, rest, after string) string {
+	return one.titleIn(m.help.Width()-1-lipgloss.Width(rest+after)) + rest
 }
 
 // firstOpen is the first step a close left open and why it stayed, as ": home

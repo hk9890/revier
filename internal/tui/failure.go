@@ -39,7 +39,8 @@ func fail(what string, project revier.ProjectName, err error) error {
 
 // failSaid is a failure whose own text the footer shows, worded for it, with
 // the key to the logs screen that holds why: a restore names the targets that
-// did not open, a survey the hosts that did not answer.
+// did not open, a survey the hosts that did not answer, a close how many steps
+// failed.
 func failSaid(err error) error {
 	return &failed{err: err, said: true}
 }

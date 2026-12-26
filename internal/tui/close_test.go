@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/core"
@@ -719,6 +720,39 @@ func TestDelAfterASilentSurveySaysWhoIsSilent(t *testing.T) {
 			if f := footer(pressed(survey(silent), key)); strings.Contains(f, "answer") {
 				t.Errorf("%s on %s once the host answers: footer = %q", key, label, f)
 			}
+		}
+	}
+}
+
+// A close whose step failed, and a delete that failed after the close, are on the
+// logs screen with their reason: the footer names its key, also where it cuts
+// what it says.
+func TestAFailedCloseNamesTheLogsKey(t *testing.T) {
+	for _, width := range []int{60, 80, 120} {
+		rt := hosttest.NewRuntime("rt")
+		rt.Add("notes", "less")
+		m, file := notesProject(t, rt)
+		m, _ = press(resize(m, width, 24), "alt+t")
+		m, _ = press(m, "down")
+
+		rt.CloseErr = errors.New("hc: timeout")
+		m, cmd := press(m, "delete")
+		m, cmd = deliver(m, cmd)
+		m = run(m, cmd)
+		if f := strings.TrimSpace(footer(m)); !strings.Contains(f, "did not close") || !strings.HasSuffix(f, "(alt+l for details)") || lipgloss.Width(f) > width {
+			t.Errorf("at %d columns: footer = %q, want the failed close and the logs key", width, f)
+		}
+
+		rt.CloseErr = nil
+		m, cmd = press(m, "alt+delete")
+		m = run(m, cmd)
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+		m, cmd = press(m, "enter")
+		m = run(m, cmd)
+		if f := strings.TrimSpace(footer(m)); !strings.HasSuffix(f, "(alt+l for details)") || strings.Contains(f, "close is complete") {
+			t.Errorf("at %d columns: footer = %q, want the failed delete and the logs key", width, f)
 		}
 	}
 }
