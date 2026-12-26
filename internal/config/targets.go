@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/BurntSushi/toml"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/pkg/revier"
@@ -77,6 +80,100 @@ func ListTargets(shared []map[string]any) []revier.Target {
 		}
 	}
 	return out
+}
+
+// SharedRefusals is why each shared target cannot be used, parallel to shared
+// and nil where it can: what config.toml's own rules refuse, and what no project
+// can use as config.toml has it. The reason is then the first project's. A shared
+// target is not judged apart from the projects, as one can be good only with what
+// each project declares itself. A project counts for a target it does not
+// override, and as it loads without its overrides of the other shared tables:
+// what those break or mend is the project's.
+func SharedRefusals(projects []core.Project, shared []map[string]any, inh Inherited) []error {
+	type taken struct {
+		project    core.Project
+		overridden map[string]bool
+	}
+	read := map[string]taken{}
+	// use is whether p takes the target as config.toml has it, and why it
+	// cannot use it. It reads p's file, once for all the targets.
+	use := func(p core.Project, name string) (takes bool, refused error) {
+		t, ok := read[p.File]
+		if !ok {
+			t.project, t.overridden = withoutOverrides(p.File, inh)
+			read[p.File] = t
+		}
+		i := findTarget(t.project.Targets, revier.TargetName(name))
+		if i < 0 || t.overridden[name] {
+			return false, nil
+		}
+		return true, t.project.TargetErr(i)
+	}
+	out := validateShared(shared)
+	for s := range shared {
+		if out[s] != nil {
+			continue
+		}
+		name := nameIn(shared[s])
+		var refusing, using []core.Project
+		for _, p := range projects {
+			switch i := findTarget(p.Targets, revier.TargetName(name)); {
+			case i >= 0 && p.TargetErr(i) != nil:
+				refusing = append(refusing, p)
+			case i >= 0:
+				using = append(using, p)
+			}
+		}
+		if len(refusing) == 0 {
+			continue
+		}
+		for _, p := range slices.Concat(refusing, using) {
+			takes, refused := use(p, name)
+			if takes && refused == nil {
+				out[s] = nil
+				break
+			}
+			out[s] = cmp.Or(out[s], refused)
+		}
+	}
+	return out
+}
+
+func nameIn(table map[string]any) string {
+	name, _ := table["name"].(string)
+	return name
+}
+
+// withoutOverrides is the project in file as it loads without the values it
+// changes of shared targets and agents, and the names of those targets. A file
+// that does not read is a project with no target.
+func withoutOverrides(file string, inh Inherited) (core.Project, map[string]bool) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return core.Project{}, nil
+	}
+	var raw map[string]any
+	if _, err := toml.Decode(string(data), &raw); err != nil {
+		return core.Project{}, nil
+	}
+	overridden := map[string]bool{}
+	own := func(tables, shared []map[string]any, overrides func(name string)) []map[string]any {
+		return slices.DeleteFunc(tables, func(t map[string]any) bool {
+			name := nameIn(t)
+			over := slices.ContainsFunc(shared, func(s map[string]any) bool { return nameIn(s) == name })
+			if over {
+				overrides(name)
+			}
+			return over
+		})
+	}
+	raw["target"] = own(tablesOf(raw["target"]), inh.Targets, func(name string) { overridden[name] = true })
+	raw["agent"] = own(tablesOf(raw["agent"]), inh.Agents, func(string) {})
+	var text bytes.Buffer
+	if err := toml.NewEncoder(&text).Encode(raw); err != nil {
+		return core.Project{}, nil
+	}
+	return toRun(loadProject(file, text.Bytes(), inh), file, text.Bytes(), inh), overridden
 }
 
 // AddTarget writes a new shared target at the end of config.toml, which must
