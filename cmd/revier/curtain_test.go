@@ -19,6 +19,8 @@ func TestCurtainArgvRunsTheCurtainOfItsMonitor(t *testing.T) {
 	want := []string{"kitty", "--class", core.CurtainClass, "--title", core.CurtainTitle(primary),
 		"-o", "remember_window_size=no",
 		"-o", "resize_debounce_time=0",
+		"-o", "initial_window_width=10c",
+		"-o", "initial_window_height=3c",
 		"-o", "hide_window_decorations=yes",
 		"-o", "confirm_os_window_close=0",
 		"-o", "clear_all_shortcuts=yes",

@@ -33,6 +33,14 @@ const (
 // blank, the button, one blank and the hint.
 const curtainButtonLines = 5
 
+// A window smaller than this does not cover a monitor yet: the terminal opens
+// with a few cells, and only then is made to cover it. The window host says that
+// it does before the terminal says how large it is, so a state can come first.
+const (
+	curtainLeastWidth  = 30
+	curtainLeastHeight = 8
+)
+
 // curtainFrame is how often the spinner of the step that runs turns.
 const curtainFrame = 100 * time.Millisecond
 
@@ -181,9 +189,9 @@ type curtainScreen struct {
 }
 
 // layout draws the screen: a block of lines in the middle of the monitor. It
-// is empty until the monitor's size and the first state are there.
+// is empty until the window covers the monitor and the first state is there.
 func (m curtainModel) layout() curtainScreen {
-	if m.width <= 0 || m.height <= 0 || m.state.Mode == "" {
+	if m.width < curtainLeastWidth || m.height < curtainLeastHeight || m.state.Mode == "" {
 		return curtainScreen{button: curtainButton{row: -1}}
 	}
 	lines, label, hints := m.lines()
