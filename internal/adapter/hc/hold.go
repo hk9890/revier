@@ -261,9 +261,11 @@ func (h *Host) hold(ctx context.Context, t answeredTerminal, panel revier.PanelI
 		return nil
 	}
 	left := fmt.Sprintf("%s\n[%s %s; press Enter to close]", text, programOf(t.terminal), endOf(t.terminal))
+	// Dropped before the window asks for Enter, so an Enter that answers it
+	// counts.
+	DropTyped(in)
 	// The terminal is raw, so a newline alone returns to no margin.
 	_, _ = io.WriteString(out, strings.ReplaceAll(left, "\n", "\r\n"))
-	DropTyped(in)
 	for {
 		enter, ended := EnterWithin(in, heldPoll)
 		switch {
