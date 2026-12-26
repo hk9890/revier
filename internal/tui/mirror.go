@@ -315,19 +315,22 @@ func visible(c cell) bool { return c.width > 0 && !c.space() }
 // set a row at a time into one slice.
 func screenCells(row string, cells []cell) []cell {
 	for i := 0; i < len(row); {
-		if row[i] < utf8.RuneSelf && (i+1 == len(row) || row[i+1] < utf8.RuneSelf) {
-			cells = append(cells, cell{s: row[i : i+1], width: 1})
-			i++
-			continue
-		}
-		// A character is measured with what joins it, as the terminal draws
-		// it: an emoji and its variation selector are one, two cells wide,
-		// where the two measured apart come to one.
-		cluster, cols := ansi.FirstGraphemeCluster(row[i:], ansi.GraphemeWidth)
-		cells = append(cells, cell{s: cluster, width: cols})
-		i += len(cluster)
+		c := firstCell(row[i:])
+		cells = append(cells, c)
+		i += len(c.s)
 	}
 	return cells
+}
+
+// firstCell is the first character of plain text that is not empty, measured
+// with what joins it, as the terminal draws it: an emoji and its variation
+// selector are one, two cells wide, where the two measured apart come to one.
+func firstCell(s string) cell {
+	if s[0] < utf8.RuneSelf && (len(s) == 1 || s[1] < utf8.RuneSelf) {
+		return cell{s: s[:1], width: 1}
+	}
+	cluster, cols := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
+	return cell{s: cluster, width: cols}
 }
 
 // setRow sets one row of the screen as lines no wider than w.

@@ -27,9 +27,15 @@ type selection struct {
 	mask     string // screen with each cell of an agent's mirror drawn as mirrorCell; empty for none
 }
 
-// box is the selection's corners, top left first, inclusive.
+// box is the selection's corners, top left first, inclusive. A terminal can
+// report the pointer left of the screen or above it, where nothing is drawn.
 func (s selection) box() (left, top, right, bottom int) {
-	return min(s.from.x, s.to.x), min(s.from.y, s.to.y), max(s.from.x, s.to.x), max(s.from.y, s.to.y)
+	return max(min(s.from.x, s.to.x), 0), max(min(s.from.y, s.to.y), 0), max(s.from.x, s.to.x), max(s.from.y, s.to.y)
+}
+
+// cutBox is the cells of a line from left to right, both included.
+func cutBox(line string, left, right int) string {
+	return truncateLeft(truncate(line, right+1, ""), left)
 }
 
 // text is what the box holds, one line per row, without colour and without
@@ -43,10 +49,10 @@ func (s selection) text() string {
 	lines, masks := strings.Split(s.screen, "\n"), strings.Split(s.mask, "\n")
 	var out []string
 	for y := top; y <= bottom && y < len(lines); y++ {
-		cut := ansi.Cut(ansi.Strip(lines[y]), left, right+1)
+		cut := cutBox(ansi.Strip(lines[y]), left, right)
 		var mask string
 		if y < len(masks) {
-			mask = ansi.Cut(masks[y], left, right+1)
+			mask = cutBox(masks[y], left, right)
 		}
 		out = append(out, trimFrame(cut, mask))
 	}
@@ -138,11 +144,11 @@ func (s selection) view() string {
 	width := right - left + 1
 	for y := top; y <= bottom && y < len(lines); y++ {
 		line := lines[y]
-		before := ansi.Truncate(line, left, "")
-		inside := ansi.Cut(ansi.Strip(line), left, right+1)
+		before := truncate(line, left, "")
+		inside := cutBox(ansi.Strip(line), left, right)
 		lines[y] = pad(before, left) +
 			"\x1b[0;7m" + pad(inside, width) + "\x1b[0m" +
-			ansi.TruncateLeft(line, right+1, "")
+			truncateLeft(line, right+1)
 	}
 	return strings.Join(lines, "\n")
 }

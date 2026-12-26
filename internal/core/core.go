@@ -1384,9 +1384,9 @@ func panelKey(ref revier.TargetRef, panel revier.PanelID) string {
 // inspect runs the first matching probe over every panel of an instance,
 // with the status statusOf gives. A
 // probe's Match decides what an agent panel is, not the host's PanelKind: a
-// host says shell or tool and names no harness. A shell
-// in the foreground is the one thing that overrules a probe, as it does for
-// `revier agent`: the marker a harness leaves outlives it.
+// host says shell or tool and names no harness. A shell in the foreground
+// and a program that ended overrule a probe, as they do for `revier agent`:
+// the marker a harness leaves outlives it.
 // Each read is one of the survey's walk, as probeWalk.read says.
 func (c *Core) inspect(ctx context.Context, probed probeCache, inst revier.Instance) []revier.AgentView {
 	var out []revier.AgentView

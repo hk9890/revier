@@ -1144,7 +1144,7 @@ func (m Model) queryField() string {
 	in := m.queryInput()
 	field := m.fieldView(in, focusList)
 	used := max(lipgloss.Width(strings.TrimRight(ansi.Strip(field), " ")), lipgloss.Width(in.Prompt+in.Value()))
-	return ansi.Truncate(field, used+1, "")
+	return truncate(field, used+1, "")
 }
 
 // withFilterButton is the query field with the filter button at the right

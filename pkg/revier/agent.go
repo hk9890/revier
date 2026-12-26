@@ -86,6 +86,11 @@ type Panel struct {
 	// removed since.
 	Dir string `json:"dir,omitempty"`
 
+	// Ended says that the panel's program ended on its own and its window
+	// still shows what it left. The other fields are what they were while it
+	// ran.
+	Ended bool `json:"ended,omitempty"`
+
 	// ProgramStatus is what the programs in the panel reported of themselves
 	// with OSC 7501, as the runtime keeps it, and empty on a runtime that
 	// keeps none. A record names a program, not always an agent, so the host

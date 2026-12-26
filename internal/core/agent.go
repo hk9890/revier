@@ -36,9 +36,9 @@ var (
 	// a prompt picks the highlighted option instead.
 	ErrBlocked = errors.New("agent is waiting for an answer")
 
-	// ErrAgentGone means the agent a wait or a prompt was following is no
-	// longer in its panel: it exited, or its panel is closed. What follows it
-	// says which.
+	// ErrAgentGone means the agent a wait or a prompt was following, or an
+	// address names by its panel, is no longer there: it exited, or its panel
+	// is closed. What follows it says which.
 	ErrAgentGone = errors.New("the agent is gone")
 
 	// ErrNoMessage means nothing here can say what the agent said last: its
@@ -150,7 +150,9 @@ func Worst(agents []revier.AgentView) (revier.AgentState, bool) {
 // <target>:<panel>, for that panel of the target, unless a tab of another
 // target holds it, whose address it is then. Where
 // several agents run in what addr names, the only one that is no named
-// agent's is the default agent, and the one meant.
+// agent's is the default agent, and the one meant. A panel whose program ended
+// is ErrAgentGone, and the Agent that comes with it holds that panel alone, for
+// a caller that reads what the program left.
 func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error) {
 	a, err := parseAddress(p, addr)
 	if err != nil {
@@ -185,6 +187,9 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 			}
 			probe, ok := c.agentProbe(panel)
 			if !ok {
+				if a.byPanel && panel.Ended {
+					return Agent{Ref: h.inst.Ref, Panel: panel}, fmt.Errorf("%s: %w: %s", a.where, ErrAgentGone, leftBehind(panel))
+				}
 				if a.byPanel {
 					return Agent{}, fmt.Errorf("%s is %w: %s", a.where, ErrNotAgent, notAgentReason(panel))
 				}
@@ -423,9 +428,10 @@ func tabIn(in revier.Instance, name revier.TargetName) held {
 }
 
 // agentProbe returns the probe that reads the panel, when the panel is an
-// agent's: a probe claims it and its foreground is not a shell.
+// agent's: a probe claims it, its program still runs, and its foreground is
+// not a shell.
 func (c *Core) agentProbe(panel revier.Panel) (revier.AgentProbe, bool) {
-	if panel.Kind == revier.PanelShell {
+	if panel.Ended || panel.Kind == revier.PanelShell {
 		return nil, false
 	}
 	return c.probeFor(panel)
@@ -459,7 +465,8 @@ func (c *Core) Wait(ctx context.Context, a Agent, until []revier.Status) (revier
 // panel of a new agent tab is a shell until then, so a panel that is not an
 // agent's is looked up again, every pollEvery, until ctx ends, and the refusal
 // it ended on is returned. Only a panel address is refused with ErrNotAgent: an
-// address with no agent in it fails at once.
+// address with no agent in it fails at once, and so does a panel whose program
+// ended.
 func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent, error) {
 	var notAgent error
 	for {
@@ -771,6 +778,9 @@ func (c *Core) reread(ctx context.Context, a Agent) (revier.AgentState, error) {
 // a shell is what the agent exited to, as a panel that holds its window
 // shows.
 func leftBehind(panel revier.Panel) string {
+	if panel.Ended {
+		return "its program ended, and its panel shows what it left"
+	}
 	if panel.Kind == revier.PanelShell {
 		return "it exited, and its panel runs a shell now"
 	}

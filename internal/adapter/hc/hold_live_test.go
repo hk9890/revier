@@ -85,7 +85,7 @@ func TestAClosedTerminalHoldsNoWindow(t *testing.T) {
 }
 
 // A held terminal is its workspace's panel until revier closes it, as a
-// shutdown or an agent close does: the close removes it, and the held window
+// shutdown or a panel close does: the close removes it, and the held window
 // ends with no Enter.
 func TestAHeldWindowEndsWithTheCloseOfItsTerminal(t *testing.T) {
 	h := world(t)
