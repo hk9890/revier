@@ -569,7 +569,10 @@ const CloseBudget = 40 * time.Second
 
 // CloseListBudget is how long a listing the wait started before its end may
 // still take. A listing it cuts short changes nothing: each step keeps what
-// the listing before said of it. A variable so a test can cut one short.
+// the listing before said of it. It also bounds the one listing after a cancel
+// between two steps, which has none before it: cut short, that one leaves every
+// step asked to close open in the result. A variable so a test can cut one
+// short.
 var CloseListBudget = 5 * time.Second
 
 // SaveBudget is how long the save before the closes may take. It counts from

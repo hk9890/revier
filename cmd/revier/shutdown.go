@@ -126,13 +126,15 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	for _, s := range plan {
 		pw, nw = max(pw, len(s.Project)), max(nw, len(s.Name()))
 	}
-	var said []string      // what each step's line said, in the order it closed
-	var walked core.Closed // the steps closed, before the wait says which went
+	var walk context.Context // ends with a cancel, set before the close starts
+	var said []string        // what each step's line said, in the order it closed
+	var walked core.Closed   // the steps closed, before the wait says which went
 	req.Progress = func(p core.Progress) {
 		switch {
 		case p.Phase == core.PhaseWait:
-			// The wait is for each step asked to close that did not fail.
-			if asked, _, _ := walked.Counts(); asked > 0 {
+			// The wait is for each step asked to close that did not fail. A
+			// cancel between two steps leaves no wait.
+			if asked, _, _ := walked.Counts(); asked > 0 && walk.Err() == nil {
 				_, _ = fmt.Fprintf(a.out, "waiting for %d to close\n", asked)
 			}
 			return
@@ -152,7 +154,8 @@ func cmdShutdown(ctx context.Context, a *app, args []string) error {
 	// decides whether the record is written at all, and the record of a close
 	// that is not full has nothing to take back.
 	req.Record = usecase.NewShutdownRecord(a.core, a.stateRoot)
-	walk, stop := interruptible(ctx, req.Record.Abandon)
+	var stop func()
+	walk, stop = interruptible(ctx, req.Record.Abandon)
 	defer stop()
 	res, err := usecase.Close(walk, req)
 	closed := res.Closed

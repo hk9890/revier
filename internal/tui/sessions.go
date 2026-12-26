@@ -55,9 +55,10 @@ type sessionItem struct{ session session.Session }
 func (i sessionItem) FilterValue() string { return i.session.ID }
 
 // sessionDelegate draws a row as columns, the id, the name and why the
-// session was saved, the first two as wide as the widest on the screen: two
-// saves in one second have ids of two widths. What a session holds is the
-// pane's. reasonWidth is the widest reason that is a session's one label, and
+// session was saved, and what it holds where the row has room. The id is as wide
+// as the widest on the screen, since two saves in one second have ids of two
+// widths, and so is the name, up to what the others leave it (nameRoom).
+// reasonWidth is the widest reason that is a session's one label, and
 // holdsWidth the widest count, which a name longer than its room leaves to the
 // other rows; both are zero for a session alone on the screen.
 type sessionDelegate struct {
