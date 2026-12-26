@@ -966,8 +966,10 @@ func TestTheFilterCursorStaysOnItsTag(t *testing.T) {
 	m = clearField(m)
 
 	m, _ = press(m, "shift+tab")
-	for !strings.Contains(screen(m), " also") || !strings.Contains(screen(m), "names more than one key") {
-		m, _ = press(m, "tab")
+	for range 5 {
+		if !strings.Contains(screen(m), "names more than one key") {
+			m, _ = press(m, "tab")
+		}
 	}
 	m = docWritten(t, m, root, strings.Replace(taggedDoc, "---\n", firstTag, 1))
 	if !strings.Contains(screen(m), "names more than one key") {
@@ -977,7 +979,7 @@ func TestTheFilterCursorStaysOnItsTag(t *testing.T) {
 
 // Rows that the wheel scrolled off the cursor stay where they are at a survey.
 func TestASurveyLeavesTheFilterRowsWhereTheWheelPutThem(t *testing.T) {
-	m, _ := taggedWorld(t, "")
+	m, root := taggedWorld(t, "")
 	m = resize(m, 120, 9)
 	m, _ = press(m, "alt+f")
 	was := drawn(m)
@@ -988,5 +990,14 @@ func TestASurveyLeavesTheFilterRowsWhereTheWheelPutThem(t *testing.T) {
 	}
 	if got := drawn(survey(m)); got != scrolled {
 		t.Errorf("a survey scrolled the rows:\n%s", got)
+	}
+
+	gamma := filepath.Join(config.ProjectsDir(root), "gamma.toml")
+	if err := os.WriteFile(gamma, []byte("path = \"/tmp/gamma\"\n[tags]\ntype = \"aaa\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = survey(rewritten(t, m, root, sharedTargets))
+	if strings.Contains(screen(m), "▌") {
+		t.Errorf("a survey that sorts the values again brought the cursor back:\n%s", screen(m))
 	}
 }

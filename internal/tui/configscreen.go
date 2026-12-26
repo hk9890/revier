@@ -303,7 +303,8 @@ func (cs *configScreen) place(sf surface) configPlace {
 	if tag, ok := cs.tagRow(sf); ok {
 		p.tag = &tag
 	}
-	if cs.text.Focused() && cs.described != nil {
+	// A description just written, too: its tag can have had a row past the last.
+	if cs.described != nil && (cs.text.Focused() || cs.row > cs.lastRow(sf)) {
 		p.tag = cs.described
 	}
 	return p

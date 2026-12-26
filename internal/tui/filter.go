@@ -287,8 +287,9 @@ func (fs *filterScreen) stay(sf surface, was filterPlace) {
 		}
 	}
 	// The wheel can have scrolled the rows off the cursor, where they stay.
-	if row = clampRow(row, len(rows)); row != fs.row {
-		fs.row = row
+	inView := fs.row >= fs.top && fs.row < fs.top+fs.view
+	fs.row = clampRow(row, len(rows))
+	if inView {
 		fs.follow()
 	}
 }

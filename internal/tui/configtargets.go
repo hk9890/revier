@@ -255,6 +255,9 @@ func (cs *configScreen) saveTarget(sf surface, edit config.TargetEdit) outcome {
 		return err
 	})
 	if err != nil {
+		if cs.tform.adds {
+			return targetsRefused(err, "config.toml changed; Enter adds the target to it")
+		}
 		return targetsRefused(err, "config.toml changed; Esc and open the form again")
 	}
 	cs.tform = targetForm{}

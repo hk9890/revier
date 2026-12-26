@@ -364,8 +364,9 @@ type hiddenMsg struct {
 }
 
 // reloadedMsg is the project files read again: on the raise of the popup,
-// what `revier new` or an edit changed while it was hidden, and after
-// the assistant, what it wrote.
+// what `revier new` or an edit changed while it was hidden, after
+// the assistant, what it wrote, and after a write that found config.toml
+// changed, what changed it (filesChanged).
 type reloadedMsg struct {
 	shared   []map[string]any
 	agents   []map[string]any
@@ -1147,7 +1148,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			// The old list stands: a file broken while hidden must not
 			// empty the popup. Logs "reload on raise" at Warn with err: the
-			// read of config.toml and the project files on the raise failed.
+			// read of config.toml and the project files failed, on the raise or
+			// the focus, or after a write that found config.toml changed.
 			slog.Warn("reload on raise", "err", msg.err)
 		}
 		m.config.follow(m.surface(), onConfig)

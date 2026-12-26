@@ -703,3 +703,20 @@ func TestTheConfigCursorStaysOnItsRow(t *testing.T) {
 		t.Errorf("cursor on %q with tags.md broken, want the last row left", row)
 	}
 }
+
+// A description written once tags.md is mended leaves the cursor on its tag, for
+// which the screen had no row while the file was broken.
+func TestTheCursorStaysOnATagDescribedInAMendedFile(t *testing.T) {
+	m, root := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	m, _ = press(configOn(t, m, "  rust"), "enter")
+	m = typeInto(m, "MINE")
+	m = docWritten(t, m, root, "---\ntype: [\n---\n")
+	if err := os.WriteFile(config.TagDocFile(root), []byte(taggedDoc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(m, "enter")
+	if row := selectedRow(t, m); !strings.Contains(row, "rust") || !strings.Contains(row, "MINE") {
+		t.Errorf("cursor on %q, want it on rust with its description", row)
+	}
+}

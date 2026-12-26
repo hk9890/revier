@@ -623,6 +623,9 @@ func cutApart(names []string, width int) map[string]string {
 		for name, drawn := range cuts {
 			alike[drawn] = append(alike[drawn], name)
 		}
+		if len(alike) == len(cuts) {
+			break
+		}
 		for _, group := range alike {
 			if len(group) > 1 {
 				shared := sharedStart(group)

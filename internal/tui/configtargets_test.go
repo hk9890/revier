@@ -567,3 +567,26 @@ func TestADeleteOverAChangedConfigReadsItAgain(t *testing.T) {
 		t.Errorf("config.toml =\n%s\nwant editor gone and notes kept\nfooter: %s", got, footer(m))
 	}
 }
+
+// A target typed while config.toml changed is kept: nothing of it is in the
+// file, so the next Enter adds it over the files read again.
+func TestANewTargetIsKeptOverAChangedConfig(t *testing.T) {
+	m, root := targetsSurface(t)
+	m, _ = press(onTargetRow(m, 3), "enter")
+	m = downs(typeInto(m, "notes"), 13)
+	m = downs(typeInto(m, "notes"), 2)
+	m = typeInto(m, "^notes$") // the class it matches
+	now := strings.Replace(sharedTargets, `"idea", `, `"zed", `, 1)
+	if err := os.WriteFile(config.File(root), []byte(now), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, cmd := press(m, "enter")
+	m, _ = deliver(m, cmd)
+	if f := footer(resize(m, 60, 20)); !strings.Contains(f, "Enter adds the target") {
+		t.Errorf("footer = %q, want it to say that Enter adds the target", f)
+	}
+	m, _ = press(m, "enter")
+	if got := fileText(t, config.File(root)); !strings.HasPrefix(got, now) || !strings.Contains(got, `name = "notes"`) {
+		t.Errorf("config.toml =\n%s\nwant notes added to what it holds now\nfooter: %s", got, footer(m))
+	}
+}

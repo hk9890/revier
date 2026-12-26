@@ -108,7 +108,7 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 			res.err = cs.setFilter(typed)
 		}
 		if res.err == nil {
-			cs.endText(sf)
+			cs.text.Blur()
 		}
 		return res, nil
 	case altRune(msg):
