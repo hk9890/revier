@@ -748,16 +748,61 @@ func TestAHeldEndSetAsideGoesWithItsRecord(t *testing.T) {
 	}
 }
 
-// While an end is set aside, what the surface sees is not written: it would
-// leave a second end's loss in place of the first's, which the next start
-// offers.
-func TestNothingSeenIsWrittenWhileAnEndIsSetAside(t *testing.T) {
+// While one surface sets an end aside, another one goes on writing what is
+// open. The start after a crash offers that newer end, in place of the dialog of
+// the older one, and the older one while nothing was lost since.
+func TestTheStartAfterACrashOffersTheNewerOfTwoEnds(t *testing.T) {
+	for _, crashed := range []bool{true, false} {
+		root := t.TempDir()
+		uncleanEnd(t, root)
+		a, _ := seenWorld(t, root)
+		a = seenSurvey(seenSurvey(a))
+		b, _ := seenWorld(t, root)
+		b = seenSurvey(b)
+		press(a, "esc")
+		if st, err := state.Load(root); err != nil || st.Unclean == nil {
+			t.Fatalf("end on record = %+v, %v, want it", st.Unclean, err)
+		}
+		_ = os.Remove(session.SeenPath(root))
+		seenSurvey(seenSurvey(b))
+		if s, ok := seenOnDisk(t, root); !ok || len(s.Projects) != 1 || s.Projects[0].Name != "project-01" {
+			t.Fatalf("seen = %+v, %v with an end set aside, want project-01's home", s, ok)
+		}
+
+		next, rt := seenWorld(t, root)
+		if crashed {
+			closeAll(t, rt)
+		}
+		if bar, sub := barLine(next), lines(next)[2]; !strings.Contains(bar, "revier ended unexpectedly") || !strings.Contains(sub, "2026-09-15 18:20") {
+			t.Fatalf("top line = %q, subtitle = %q before the first survey, want the end set aside", bar, sub)
+		}
+		next = seenSurvey(seenSurvey(next))
+		older := strings.Contains(lines(next)[2], "2026-09-15 18:20")
+		if bar := barLine(next); !strings.Contains(bar, "revier ended unexpectedly") || older == crashed {
+			t.Errorf("crashed %v: top line = %q, subtitle = %q; want the dialog of the newer end only after a crash", crashed, bar, lines(next)[2])
+		}
+	}
+}
+
+// A workspace that an agent started takes no end off the record, so what is
+// seen of it alone is not written over the end that is offered.
+func TestAnAgentsWorkspaceAloneReplacesNoEndSetAside(t *testing.T) {
 	root := t.TempDir()
-	setAside(t, root, "")
-	m, _ := seenWorld(t, root)
+	setAside(t, root, saved(t, root, "", 10, homeOf("project-00")).ID)
+	m, rt := seenWorld(t, root)
+	open, err := rt.Instances(t.Context())
+	if err != nil || len(open) != 1 {
+		t.Fatalf("instances = %+v, %v, want project-01's", open, err)
+	}
+	if _, err := state.Update(root, func(st *state.State) bool {
+		st.StartedUnshown(open[0].Ref, time.Now())
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
 	seenSurvey(seenSurvey(m))
 	if s, ok := seenOnDisk(t, root); ok {
-		t.Errorf("seen = %+v while an end is set aside, want nothing written", s)
+		t.Errorf("seen = %+v, want nothing written of an agent's workspace", s)
 	}
 }
 

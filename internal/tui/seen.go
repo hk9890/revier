@@ -55,7 +55,8 @@ func (m Model) recordSaw() tea.Cmd {
 // survey in which every host here listed checks whether revier ended without
 // a shutdown, before anything is written over what was last seen. After that
 // it keeps what the survey saw, unless a walk runs, a full shutdown is on
-// record, or the core's KeepSeen keeps nothing.
+// record, the core's KeepSeen keeps nothing, or an end set aside is still the
+// one to offer (app.OfferStands).
 func (m *Model) keepSeen() tea.Cmd {
 	if !m.recovered {
 		if m.checking || len(m.report.Failed) > 0 {
@@ -74,7 +75,7 @@ func (m *Model) keepSeen() tea.Cmd {
 	}
 	s, ok, held := m.core.KeepSeen(m.report, m.seen, m.shrink)
 	m.shrink = held
-	if !ok {
+	if !ok || app.OfferStands(m.core, m.report) {
 		return nil
 	}
 	s.At = m.now()
@@ -120,7 +121,8 @@ func (m *Model) takeRecovered(msg recoveredMsg) {
 	// start of a day: with something open here the offer is left out.
 	if msg.ok && (m.leaves == nil || !slices.ContainsFunc(m.views, revier.ProjectView.Held)) {
 		m.uncleanOffer = &resumeScreen{at: msg.at, session: msg.offer, unclean: true}
-		m.offerUnclean()
+		// The check ended the record of an older end, whose dialog goes with it.
+		m.takeState()
 	}
 }
 

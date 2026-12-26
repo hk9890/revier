@@ -193,6 +193,12 @@ func onlyUnreached(st *state.State, plan []core.CloseStep, instances []revier.In
 	})
 }
 
+// OfferStands reports an end on record that what r found open does not replace:
+// no more than agents started since (decisions/0234).
+func OfferStands(c *core.Core, r core.Report) bool {
+	return onlyUnreached(c.Ledger.State(), c.ShutdownPlan(r, "", core.ShutdownAll), r.Instances)
+}
+
 // ShutdownRecord is one full shutdown's entry in the state: whether this
 // shutdown wrote it, and how many of its steps the walk has reached. It alone
 // decides whether a cancelled shutdown takes its record back, for the walk's
