@@ -262,6 +262,22 @@ func TestScreenLinesShortenABoxInItsPlace(t *testing.T) {
 	}
 }
 
+// The columns of a box stand: each row gives way in the last one, whose rule and
+// whose blank rows have the room.
+func TestScreenLinesKeepTheColumnsOfABox(t *testing.T) {
+	got := tui.ScreenLines("│ left            │ right        │\n"+
+		"│                 │              │\n"+
+		"│ ~/dev           │              │", 28)
+	want := []string{
+		"│ left            │ right  │",
+		"│                 │        │",
+		"│ ~/dev           │        │",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("lines =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 // The text of a box is never cut: a row whose text leaves no space in front of
 // the border continues on the next line, as any row does.
 func TestScreenLinesKeepTheTextOfABox(t *testing.T) {

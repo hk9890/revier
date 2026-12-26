@@ -491,28 +491,25 @@ func fitRule(cells []cell, w int) []cell {
 
 // fitBox shortens a row wider than w that ends in the right border of a box by
 // what the row overflows, out of the spaces in front of the border: they carry
-// no text, and the box stays one. A box in a box gives the widest spaces between
-// its text and the borders. A row with no space to spare is left to wrap.
+// no text, and the box stays one. Where these are too few, as in a box in a box,
+// the ones in front of the border before give way. A row with no space to spare
+// is left to wrap.
 func fitBox(cells []cell, w int) []cell {
 	over := overflow(cells, w)
 	if over <= 0 || !isBorder(cells[len(cells)-1].s) {
 		return cells
 	}
-	border, run := 0, 0
-	for i := len(cells) - 1; i > 0 && isBorder(cells[i].s); {
-		text := i
+	for border := len(cells) - 1; border > 0 && isBorder(cells[border].s); {
+		text := border
 		for text > 0 && cells[text-1].space() {
 			text--
 		}
-		if i-text > run {
-			border, run = i, i-text
+		if border-text > over {
+			return append(slices.Clip(cells[:border-over]), cells[border:]...)
 		}
-		i = text - 1
+		border = text - 1
 	}
-	if run <= over {
-		return cells
-	}
-	return append(slices.Clip(cells[:border-over]), cells[border:]...)
+	return cells
 }
 
 // overflow is the columns a row takes past w, zero or less for one that fits.
