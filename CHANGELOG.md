@@ -10,7 +10,8 @@ Each section is also the text of its release on the
 
 This release goes over every page of the TUI. What it says about your projects,
 your agents and a shutdown is now true in the cases where it was not, and names,
-reasons and keys no longer get lost on the way to the screen.
+reasons and keys no longer get lost on the way to the screen. One agent can now
+lead others in all your projects.
 
 - **Action required: after the upgrade, quit the popup with ctrl+c and open it
   again.** Until then it runs the old release.
@@ -18,9 +19,33 @@ reasons and keys no longer get lost on the way to the screen.
   use the top-bar button.** With little room, the button covered the clock. It
   now leaves out the words of the agent states, and then the last status
   segments.
-- **Action required where a script closes agents:** `revier agent close` no
-  longer closes the panel of an agent that has ended. Press Enter in the panel,
+- **Action required where a script closes agents:** `revier agent close` refuses
+  an agent whose status is `unknown`, as that agent can be working. Look at it
+  with `revier agent read <agent> --screen`, then add `--force`. It also no
+  longer closes the panel of an agent that has ended: press Enter in the panel,
   or use `revier panel close`.
+
+**One agent leads others**
+
+- **`revier agent new --no-focus` works for every project.** One that is not open
+  starts with no window and takes no focus, and your next press shows it. A
+  missing checkout is cloned first from its `git_url`. git asks for nothing
+  there: where it needs a password, the command fails, and `revier open` in a
+  terminal lets it ask. Before, the command refused both.
+- An agent started like this leaves the offer to restore your last session in
+  place. A restore does not resume a saved conversation in a project that runs
+  already: the plan in the TUI and `revier session restore` name it.
+- `revier guide` tells an agent how to lead others: start them, wait for the
+  first that needs something, read its answer and close it. Tell your agent to
+  use revier, and name the projects.
+- **`revier agent wait` takes several agents.** It ends on the first that reaches
+  the status and prints its address in front, as `docs:home:11 done`. An agent
+  that ends during the wait gives `gone` in place of a status.
+- **`revier list --agents --json` gives the `message` of each agent**: its result,
+  what it waits for, or the step it is on, in one line. It is empty when the
+  agent sent none.
+- Two clones of one checkout no longer run at the same time. The second waits,
+  and nothing starts in a checkout that is not complete.
 
 **Shutdown, save and restore**
 
@@ -74,16 +99,10 @@ reasons and keys no longer get lost on the way to the screen.
   Enter you type as soon as the window asks for it now closes it. It was lost.
 - An agent title with a keycap emoji such as 1️⃣ no longer breaks the layout of
   the whole screen.
-- **`revier agent wait` takes several agents.** It ends on the first that reaches
-  the status and prints its address in front, as `docs:home:11 done`. An agent
-  that ends during the wait gives `gone` in place of a status.
 - `revier agent wait` goes on while hc restarts, as in an update. It said that
   the agent was gone. When hc stays away, a wait without `--timeout` fails after
   10 seconds. It also no longer takes an agent that a wrapper script starts for
   ended between two programs of the script.
-- **`revier list --agents --json` gives the `message` of each agent**: its result,
-  what it waits for, or the step it is on, in one line. It is empty when the
-  agent sent none.
 
 **Project list and screens**
 
