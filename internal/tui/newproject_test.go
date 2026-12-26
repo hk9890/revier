@@ -51,7 +51,7 @@ func TestTheNewScreenNamesConfigTomlWhenItMakesNoProject(t *testing.T) {
 
 // The screen promises a file only where Enter writes one: a path that is no
 // full path, that is a file or whose name is no project name is refused before
-// Enter, with the reason, and Enter gives the same one.
+// Enter, with the reason, and Enter changes nothing.
 func TestTheNewScreenPromisesOnlyWhatEnterDoes(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "passwd")
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
@@ -70,9 +70,9 @@ func TestTheNewScreenPromisesOnlyWhatEnterDoes(t *testing.T) {
 		if f := footer(m); strings.Contains(f, "enter") {
 			t.Errorf("%s: footer = %q, want no enter", typed, f)
 		}
-		m, _ = press(m, "enter")
-		if f := footer(m); !strings.Contains(f, reason) {
-			t.Errorf("%s: Enter says %q, want %q", typed, f, reason)
+		before := screen(m)
+		if m, _ = press(m, "enter"); screen(m) != before {
+			t.Errorf("%s: the screen after Enter:\n%s\nwant it as it was:\n%s", typed, screen(m), before)
 		}
 	}
 	for _, typed := range []string{t.TempDir(), filepath.Join(t.TempDir(), "new")} {
@@ -306,7 +306,7 @@ func TestARefusalOfManyLinesMovesNoFolder(t *testing.T) {
 }
 
 // The wheel and ↑ go back over the first folder to the path typed, which Enter
-// then adds, and the wheel ends a refusal in the footer, as a key does.
+// then adds, and the footer has enter on each folder that Enter adds.
 func TestTheChoiceGoesBackToThePathTyped(t *testing.T) {
 	base := t.TempDir()
 	for _, name := range []string{"one", "two"} {
@@ -317,8 +317,8 @@ func TestTheChoiceGoesBackToThePathTyped(t *testing.T) {
 	m := newScreenAt(t, base+"/", 100, 30, filepath.Join(base, "one"))
 	m = wheel(m, 5, tea.MouseWheelDown)
 	m, _ = press(m, "enter")
-	if f := footer(m); !strings.Contains(f, "already project") {
-		t.Fatalf("footer = %q, want the refusal of a folder that is a project", f)
+	if f := footer(m); strings.Contains(f, "enter") {
+		t.Fatalf("footer = %q, want no enter on a folder that is a project", f)
 	}
 	m = wheel(m, 5, tea.MouseWheelDown)
 	if f := footer(m); !strings.Contains(f, "enter add the project") {
@@ -444,5 +444,57 @@ func TestOneRowsNoteCutsNoOtherFolder(t *testing.T) {
 	}
 	if after := row(); before == "" || after != before {
 		t.Errorf("row = %q beside a folder that is there, want %q", after, before)
+	}
+}
+
+// The screen says why Enter does nothing, so the footer does not say it again:
+// it keeps the key that leaves the screen, and the log gets no line. A reason
+// scrolled out of view is the footer's.
+func TestARefusedNameIsSaidOnce(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	_, _, c, projects := world(t, 1)
+	log := testenv.CaptureLog(t)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 100, 30)
+	m, _ = press(m, "alt+n")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "give a full path, a name, or a clone URL") {
+		t.Errorf("footer = %q on an empty field, want what to give", f)
+	}
+	logged := log.String()
+	m, _ = press(typeInto(m, "my proj"), "enter")
+	if n := strings.Count(screen(m), "contains whitespace"); n != 1 {
+		t.Errorf("the reason is on the screen %d times, want once:\n%s", n, screen(m))
+	}
+	if f := footer(m); !strings.Contains(f, "esc back") || !strings.Contains(f, "ctrl+c quit") {
+		t.Errorf("footer = %q, want its keys", f)
+	}
+	if got := log.String(); got != logged {
+		t.Errorf("log = %q after the refused name, want nothing new", got)
+	}
+}
+
+func TestAReasonScrolledAwayIsInTheFooter(t *testing.T) {
+	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
+	base := t.TempDir()
+	for i := range 30 {
+		if err := os.Mkdir(filepath.Join(base, fmt.Sprintf("d%02d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _, c, projects := world(t, 1)
+	projects[0].Path = filepath.Join(base, "d29")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 100, 14)
+	m, _ = press(m, "alt+n")
+	m = downs(typeInto(m, base+"/"), 30)
+	if strings.Contains(screen(m), "already project") {
+		t.Fatalf("the reason is in view:\n%s", screen(m))
+	}
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "already project") {
+		t.Errorf("footer = %q, want why Enter did nothing", f)
+	}
+	m = wheel(m, 5, tea.MouseWheelUp)
+	if f := footer(m); !strings.Contains(f, "enter add the project") {
+		t.Errorf("footer = %q after the wheel, want the keys of the folder now chosen", f)
 	}
 }

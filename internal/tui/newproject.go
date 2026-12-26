@@ -384,6 +384,9 @@ func (o overChangedFiles) apply(m *Model) tea.Cmd {
 // submit is Enter in a field that holds something, under cfg.
 func (s *createScreen) submit(sf surface, cfg *config.Config) outcome {
 	if _, err := s.refusal(sf.projects, newFaultsOf(cfg.Targets, cfg.Inherited())); err != nil {
+		if s.saysRefusal(sf, err) {
+			return outcome{}
+		}
 		return outcome{err: err}
 	}
 	if isFullPath(s.typed()) {
@@ -430,6 +433,13 @@ func (s *createScreen) refusal(projects []core.Project, faults newFaults) (until
 		}
 	}
 	return "", nil
+}
+
+// saysRefusal reports that the text at the top of the body, now in view, gives
+// err already as the reason that Enter does nothing.
+func (s *createScreen) saysRefusal(sf surface, err error) bool {
+	_, said := s.refusal(sf.projects, sf.newFaults)
+	return sf.offset == 0 && said != nil && said.Error() == err.Error()
 }
 
 // nameFault is why Enter refuses the name or the clone URL in the field, nil
