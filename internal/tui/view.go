@@ -173,7 +173,34 @@ func (m Model) draw() string {
 	b.WriteString(clipTo(m.footer(), w))
 
 	mr, mc := m.margins()
-	return m.theme.Frame.Margin(mr, mc).Width(w).Render(b.String())
+	return framed(*m.theme, b.String(), w, mr, mc)
+}
+
+// framed is text in the surface's colour, each line filled to width, with a
+// margin of rows and cols around it. A line wider than width wraps. A style
+// ends on the line it starts on, and text holds no tab.
+//
+// Style.Render with a margin and a width draws the same, but measures every
+// line of the frame four times, and the frame is drawn on every message.
+func framed(th theme.Theme, text string, width, rows, cols int) string {
+	before, after, _ := strings.Cut(th.Frame.Render("x"), "x")
+	side := strings.Repeat(" ", cols)
+	blank := strings.Repeat(" ", width+2*cols)
+	out := slices.Repeat([]string{blank}, rows)
+	add := func(line string, filled int) {
+		out = append(out, side+before+line+after+strings.Repeat(" ", max(width-filled, 0))+side)
+	}
+	for line := range strings.SplitSeq(text, "\n") {
+		filled := lipgloss.Width(line)
+		if filled <= width {
+			add(line, filled)
+			continue
+		}
+		for part := range strings.SplitSeq(lipgloss.Wrap(line, width, ""), "\n") {
+			add(part, lipgloss.Width(part))
+		}
+	}
+	return strings.Join(append(out, slices.Repeat([]string{blank}, rows)...), "\n")
 }
 
 // bodyView is the body as tall as the room it has: a list shown in whole

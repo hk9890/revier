@@ -54,7 +54,7 @@ func TestANewProjectStaysListedOutsideTheFilter(t *testing.T) {
 	testenv.NoTools(t)
 	dir := filepath.Join(t.TempDir(), "widget")
 	m, _ = press(m, "alt+n")
-	m, _ = press(typeInto(m, dir), "enter") // asks to make the folder
+	m, _ = press(pathInto(m, dir), "enter") // asks to make the folder
 	m, _ = press(m, "enter")
 	keptOutside(t, m, "widget")
 

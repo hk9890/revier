@@ -115,7 +115,7 @@ func TestTheNewProjectScreenWritesTheProjectFile(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, dir)
+	m = pathInto(m, dir)
 	m, _ = press(m, "enter")
 
 	if _, err := os.Stat(filepath.Join(root, "projects", "widget.toml")); err != nil {
@@ -140,7 +140,7 @@ func TestANewProjectSurvivesASurveyThatPredatesIt(t *testing.T) {
 	stale := m.Survey()
 
 	m, _ = press(m, "alt+n")
-	m, _ = press(typeInto(m, dir), "enter")
+	m, _ = press(pathInto(m, dir), "enter")
 	m = run(m, stale)
 	if row := selectedRow(t, m); !strings.Contains(row, "widget") {
 		t.Errorf("selected %q, want the new project still under the cursor", row)
@@ -161,7 +161,7 @@ func TestEnterAddsTheChosenDirectory(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 200, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, base+"/")
+	m = pathInto(m, base+"/")
 	m, _ = press(m, "down")
 	m, _ = press(m, "enter")
 
@@ -212,7 +212,7 @@ func TestTheNewProjectScreenNamesItsOwnHomeAndTheSharedTargets(t *testing.T) {
 	m = resize(m, 120, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, "~/dev/widget")
+	m = pathInto(m, "~/dev/widget")
 
 	body := screen(m)
 	if !strings.Contains(body, "its own home and shared targets: browser") {
@@ -238,7 +238,7 @@ func TestTheNewProjectScreenNamesTheSharedTargetsWhenOneIsHome(t *testing.T) {
 	m = resize(m, 120, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, "~/dev/widget")
+	m = pathInto(m, "~/dev/widget")
 
 	body := screen(m)
 	if !strings.Contains(body, "with the shared targets: home") || strings.Contains(body, "its own home") {
@@ -280,7 +280,7 @@ func TestAMissingFullPathIsCreatedAfterAsking(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, dir)
+	m = pathInto(m, dir)
 	m, _ = press(m, "enter")
 	if body := screen(m); !strings.Contains(body, "is not there") {
 		t.Fatalf("screen = %q, want the folder asked about", body)
@@ -378,7 +378,7 @@ func TestTabCompletesADirectory(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 200, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, base+"/")
+	m = pathInto(m, base+"/")
 	body := screen(m)
 	if !strings.Contains(body, base+"/beta") || strings.Contains(body, ".hidden") {
 		t.Errorf("screen = %q, want the subdirectories without the hidden one", body)
@@ -561,7 +561,7 @@ func TestACloneURLAddsAnExistingFolder(t *testing.T) {
 
 	// The same folder again is a project already, and nothing is written.
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, filepath.Join(home, "widget"))
+	m = pathInto(m, filepath.Join(home, "widget"))
 	m, _ = press(m, "enter")
 	if f := footer(m); !strings.Contains(f, "already") {
 		t.Errorf("footer = %q, want the folder refused as a project already", f)
@@ -577,7 +577,7 @@ func TestAFolderThatIsAProjectIsRefused(t *testing.T) {
 	m := resize(refreshed(t, c, projects, emptyState(t)), 120, 20)
 
 	m, _ = press(m, "alt+n")
-	m = typeInto(m, "/p/widget/")
+	m = pathInto(m, "/p/widget/")
 	m, _ = press(m, "enter")
 	if f := footer(m); !strings.Contains(f, `already project "other"`) {
 		t.Errorf("footer = %q, want the folder refused", f)

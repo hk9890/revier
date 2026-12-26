@@ -52,7 +52,7 @@ func TestAltPOpensTheConfirmOfWhereItIsPressed(t *testing.T) {
 // gets nothing, and a survey after it asks no more: revier keeps no pause.
 func TestEnterAsksTheWorkingAgentAlone(t *testing.T) {
 	m, rt := pauseWorld(t, "agent idle")
-	m, _ = press(m, "alt+p")
+	m, _ = press(m.WithRefresh(time.Millisecond), "alt+p")
 	if s := pane(m); !strings.Contains(s, "paused") || !strings.Contains(s, "home:2") {
 		t.Errorf("pane = %q, want the idle agent left", s)
 	}

@@ -24,5 +24,5 @@ func Connecting(th theme.Theme, machine string, width, height int) string {
 	}
 	lines = append(lines[:min(len(lines), h-1)], make([]string, max(h-1-len(lines), 0))...)
 	lines = append(lines, " "+foot.ShortHelpView([]key.Binding{helpKey("esc", "back")}))
-	return th.Frame.Margin(mr, mc).Width(w).Render(strings.Join(lines, "\n"))
+	return framed(th, strings.Join(lines, "\n"), w, mr, mc)
 }
