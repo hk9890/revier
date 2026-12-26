@@ -300,12 +300,12 @@ func TestTheSessionsScreenStartsOnWhatARestoreOpens(t *testing.T) {
 func TestEnterRestoresTheSession(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	root := emptyState(t)
-	s := saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
+	saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
 	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := restoreConfirmed(t, m)
-	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+	if foot := footer(m); !strings.Contains(foot, "restoring work:") {
 		t.Errorf("footer = %q, want the restore said as running", foot)
 	}
 	if _, again := press(m, "enter"); again != nil {
@@ -342,12 +342,12 @@ func TestEnterRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	closeAll(t, rt)
 	root := emptyState(t)
-	s := saved(t, root, "work", 10, homeOf("project-00"))
+	saved(t, root, "work", 10, homeOf("project-00"))
 	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
 	m, cmd := press(m, "enter")
-	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+	if foot := footer(m); !strings.Contains(foot, "restoring work:") {
 		t.Errorf("footer = %q, want the restore running with no confirm", foot)
 	}
 	run(m, cmd)
@@ -363,7 +363,7 @@ func TestEnterRestoresAtOnceWhileNothingIsOpen(t *testing.T) {
 func TestEnterAsksBeforeARestoreWhileAProjectIsOpen(t *testing.T) {
 	rt, _, c, projects := world(t, 2)
 	root := emptyState(t)
-	s := saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
+	saved(t, root, "work", 10, homeOf("project-00"), homeOf("project-01"))
 	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
@@ -389,7 +389,7 @@ func TestEnterAsksBeforeARestoreWhileAProjectIsOpen(t *testing.T) {
 	}
 
 	m, cmd = press(m, "enter")
-	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+	if foot := footer(m); !strings.Contains(foot, "restoring work:") {
 		t.Errorf("footer = %q, want the restore running", foot)
 	}
 	run(m, cmd)
@@ -550,7 +550,7 @@ func TestASilentWindowHostLeavesTheSessionsScreenSure(t *testing.T) {
 	closeAll(t, rt)
 	wm.InstancesErr = errors.New("no answer")
 	root := emptyState(t)
-	s := saved(t, root, "work", 10, homeOf("project-00"))
+	saved(t, root, "work", 10, homeOf("project-00"))
 	m := resize(refreshed(t, c, projects, root), 150, 30)
 	m, _ = press(m, "alt+s")
 
@@ -560,7 +560,7 @@ func TestASilentWindowHostLeavesTheSessionsScreenSure(t *testing.T) {
 	}
 	m, _ = press(name, "esc")
 	m, _ = press(m, "enter")
-	if foot := footer(m); !strings.Contains(foot, "restoring "+s.ID) {
+	if foot := footer(m); !strings.Contains(foot, "restoring work:") {
 		t.Errorf("footer = %q, want the restore running with no confirm", foot)
 	}
 }

@@ -192,7 +192,8 @@ type sessionsScreen struct {
 	rows      sessionDelegate // what draws them, with its columns measured (load)
 	name      textinput.Model // the name field of a session being saved
 	saving    bool            // whether a save is out
-	restoring string          // the session a restore is walking, while it is
+	restoring string          // the id of the session a restore is walking, while it is
+	walked    string          // the title of that session
 	walk      walk            // what that restore has reported, and its cancel
 	outcome   sessionOutcome  // what the last save came to
 	plan      core.Restored   // the restore plan the pane showed last
@@ -246,7 +247,7 @@ func (m Model) saved(msg savedMsg) (tea.Model, tea.Cmd) {
 			// An Enter on its way for the dialog must open no project.
 			m.dropOffer(m.sessions)
 		}
-		m.said = "saved as session " + msg.stored.ID
+		m.said = "saved as session " + sessionTitle(msg.stored)
 		return m, m.ended()
 	}
 	// A quit that waited for the save is taken back: the session is not
@@ -483,7 +484,7 @@ func (sc *sessionsScreen) restore(sf surface) (tea.Cmd, error) {
 			return nil, err
 		}
 	}
-	sc.restoring = it.session.ID
+	sc.restoring, sc.walked = it.session.ID, sessionTitle(it.session)
 	projects, s := sf.projects, it.session
 	written := make(chan struct{}, 1)
 	// The surface's ledger, told of each write the restore makes.
@@ -1430,7 +1431,8 @@ func liveAgents(views []revier.ProjectView, project revier.ProjectName, ref revi
 // keyMap.quits.
 func (sc *sessionsScreen) progressLine(th theme.Theme, quits string, width int) string {
 	if sc.restoring != "" {
-		return th.Meta.Render(" " + sc.walk.line("restoring "+sc.restoring+": ", quits, width-1))
+		title := ellipsis(sc.walked, max(width/3, minTitleName))
+		return th.Meta.Render(" " + sc.walk.line("restoring "+title+": ", quits, width-1))
 	}
 	return th.Meta.Render(" " + th.Glyphs.Working + " saving the projects open now…")
 }

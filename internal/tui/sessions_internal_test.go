@@ -110,6 +110,35 @@ func TestTheSessionsScreenSaysASaveRunsAndWhatItMade(t *testing.T) {
 	if said := next.(Model).said; said != "saved as session 2026-12-17T08-00-00" {
 		t.Errorf("said = %q, want the session the save made", said)
 	}
+	next, _ = m.saved(savedMsg{stored: session.Session{ID: "2026-12-17T08-00-00", Name: "friday"}})
+	if said := next.(Model).said; said != "saved as session friday" {
+		t.Errorf("said = %q, want the session by its name", said)
+	}
+}
+
+// The footer of a restore names the session by its name where it has one, and
+// a long one leaves room for what the restore does.
+func TestTheFooterOfARestoreNamesTheSession(t *testing.T) {
+	for name, want := range map[string]string{
+		"":                       " restoring 2026-12-22T10-00-00: surveying",
+		"friday":                 " restoring friday: surveying",
+		strings.Repeat("x", 128): "x…: surveying",
+	} {
+		m := onTerminal(t, nil, t.TempDir(), 120, 30)
+		stored, _, err := session.Save(m.stateRoot, session.Session{Name: name, At: time.Date(2026, 12, 22, 10, 0, 0, 0, time.Local), Projects: []session.Project{{Name: "demo"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.sessions.open(m.stateRoot, *m.theme, stored.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.sessions.restore(m.surface()); err != nil {
+			t.Fatal(err)
+		}
+		if foot := ansi.Strip(m.footer()); !strings.Contains(foot, want) || !strings.Contains(foot, "ctrl+c cancels") {
+			t.Errorf("footer = %q, want %q and the key that cancels", foot, want)
+		}
+	}
 }
 
 // The step a restore runs is read whole under the steps done, on a terminal of
