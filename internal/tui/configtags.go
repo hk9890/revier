@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -37,6 +38,20 @@ func (cs *configScreen) tagRow(sf surface) (catalogRow, bool) {
 	return rows[i], true
 }
 
+// tagIndex is the row of a tag, or -1 where the screen lists it no more.
+func (cs *configScreen) tagIndex(sf surface, tag catalogRow) int {
+	if sf.tagDocErr != nil {
+		return -1
+	}
+	i := slices.IndexFunc(sf.catalog(), func(r catalogRow) bool {
+		return r.key == tag.key && r.value == tag.value && r.isValue == tag.isValue
+	})
+	if i < 0 {
+		return -1
+	}
+	return cs.filterRow(sf) + 1 + i
+}
+
 // lastRow is the screen's last row: the last tag, or the default filter.
 func (cs *configScreen) lastRow(sf surface) int {
 	if sf.tagDocErr != nil {
@@ -55,6 +70,13 @@ func (cs *configScreen) startText(sf surface, value string, described *catalogRo
 	return cs.text.Focus()
 }
 
+// endText closes the field. A description whose tag was gone had a row of its
+// own, and the cursor goes to the last one left.
+func (cs *configScreen) endText(sf surface) {
+	cs.text.Blur()
+	cs.row = min(cs.row, cs.lastRow(sf))
+}
+
 // textKey is a press while the default filter or a description is typed.
 // Enter writes it, and a refusal keeps it typed with its reason in the
 // footer; Esc leaves it as it was.
@@ -63,11 +85,12 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	switch {
 	case key.Matches(msg, sf.keys.Quit):
 		return res, tea.Quit
-	case key.Matches(msg, sf.keys.Back):
-		cs.text.Blur()
+	case key.Matches(msg, sf.keys.Back),
+		key.Matches(msg, sf.keys.Enter) && cs.text.Value() == cs.opened:
+		cs.endText(sf)
 		return res, nil
-	case key.Matches(msg, sf.keys.Enter) && cs.text.Value() == cs.opened:
-		cs.text.Blur()
+	case key.Matches(msg, sf.keys.Enter) && sf.tagDocErr == nil && cs.row > cs.lastRow(sf):
+		res.err = fmt.Errorf("%s is no longer a tag of a project or of tags.md; Esc drops the text", cs.described.word())
 		return res, nil
 	case key.Matches(msg, sf.keys.Enter):
 		typed := strings.TrimSpace(cs.text.Value())
@@ -85,7 +108,7 @@ func (cs *configScreen) textKey(sf surface, msg keyPress) (outcome, tea.Cmd) {
 			res.err = cs.setFilter(typed)
 		}
 		if res.err == nil {
-			cs.text.Blur()
+			cs.endText(sf)
 		}
 		return res, nil
 	case altRune(msg):
@@ -158,7 +181,6 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, unde
 	}
 	if sf.tagDocErr != nil {
 		b.WriteString(hang("  ", sf.tagDocErr.Error(), w, th.Attention) + "\n")
-		return
 	}
 	for i, r := range tags {
 		at := cs.filterRow(sf) + 1 + i
@@ -174,6 +196,12 @@ func (cs *configScreen) tagsScreen(sf surface, b *strings.Builder, heading, unde
 		}
 		value, note := typed(at, described, count)
 		row(at, pad(labels[i], column), value, note, false)
+	}
+	// The tag described is not listed, so the field stands under the list, with
+	// the tag's whole name.
+	if gone := cs.lastRow(sf) + 1; cs.text.Focused() && cs.row == gone {
+		value, note := typed(gone, "", "")
+		row(gone, pad(ellipsis(plain.Line(cs.described.word()), column-2), column), value, note, false)
 	}
 }
 

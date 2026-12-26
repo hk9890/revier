@@ -77,7 +77,9 @@ func (w configWritten) apply(m *Model) tea.Cmd {
 		m.setFiles(w.targets.Shared, m.named, w.targets.Projects)
 		m.config.refused = config.SharedRefusals(m.projects, m.shared, m.usable)
 	case w.tags:
+		was := m.config.place(m.surface())
 		m.tagDoc, m.tagDocErr = readTagDoc(m.configRoot)
+		m.config.follow(m.surface(), was)
 	}
 	return nil
 }
@@ -284,12 +286,57 @@ func (cs *configScreen) write(write func(root string) error) error {
 	return nil
 }
 
-// follow keeps the cursor on its row when the shared targets over it are read
-// again and are now more or fewer, as a value typed there is drawn on it.
-func (cs *configScreen) follow(was, now int) {
-	if cs.row >= int(configRows)+was {
-		cs.row += now - was
+// configPlace is what the cursor is on: the rows under it can be more or fewer
+// once the files are read again.
+type configPlace struct {
+	row    int            // its index
+	filter int            // the index of the default filter's row then
+	target *revier.Target // the shared target of the row, nil for none
+	tag    *catalogRow    // its tag, nil for none
+}
+
+func (cs *configScreen) place(sf surface) configPlace {
+	p := configPlace{row: cs.row, filter: cs.filterRow(sf)}
+	if i, ok := cs.targetRow(sf); ok {
+		p.target = &sf.targets[i]
 	}
+	if tag, ok := cs.tagRow(sf); ok {
+		p.tag = &tag
+	}
+	if cs.text.Focused() && cs.described != nil {
+		p.tag = cs.described
+	}
+	return p
+}
+
+// follow puts the cursor back on what it was on. What is gone leaves it on the
+// row now in its place, but a description being typed keeps a row of its own,
+// past the last.
+func (cs *configScreen) follow(sf surface, was configPlace) {
+	last := cs.lastRow(sf)
+	switch {
+	case was.tag != nil:
+		if i := cs.tagIndex(sf, *was.tag); i >= 0 {
+			cs.row = i
+			return
+		}
+		if cs.text.Focused() {
+			cs.row = last + 1
+			return
+		}
+	case was.target != nil:
+		if i := targetIndex(sf.targets, *was.target); i >= 0 {
+			cs.row = int(configRows) + i
+			return
+		}
+		if i := slices.IndexFunc(sf.targets, func(t revier.Target) bool { return t.Name == was.target.Name }); i >= 0 {
+			cs.row = int(configRows) + i
+		}
+		return
+	case was.row < int(configRows):
+		return
+	}
+	cs.row = min(max(cs.filterRow(sf)+was.row-was.filter, cs.addTargetRow(sf)), last)
 }
 
 // readProblems takes the problems of config.toml as the file holds it now,

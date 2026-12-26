@@ -607,3 +607,113 @@ func lineOf(m tui.Model, text string) string {
 	}
 	return ""
 }
+
+// docWritten writes text as tags.md while the surface is away, and is the
+// surface once the focus is back and the files are read again.
+func docWritten(t *testing.T, m tui.Model, root, text string) tui.Model {
+	t.Helper()
+	if err := os.WriteFile(config.TagDocFile(root), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return rewritten(t, m, root, fileText(t, config.File(root)))
+}
+
+// firstTag is a tag key that sorts before those of taggedDoc, at the head of
+// the frontmatter.
+const firstTag = "---\naaa:\n  description: New.\n"
+
+// The field of a description stays on its tag when the files are read again
+// with more rows over it, and with the tag gone or tags.md broken: the text is
+// written to the tag the row shows, or to none.
+func TestTheDescriptionFieldStaysOnItsTag(t *testing.T) {
+	m, root := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	m, _ = press(configOn(t, m, "  rust"), "enter")
+	m = typeInto(m, "MINE")
+	holds := func(why, label string) {
+		t.Helper()
+		if row := selectedRow(t, m); !strings.Contains(row, "MINE") || !strings.Contains(row, label) {
+			t.Fatalf("row = %q %s, want the field on rust:\n%s", row, why, screen(m))
+		}
+	}
+	added := strings.Replace(taggedDoc, "---\n", firstTag, 1)
+	m = docWritten(t, m, root, added)
+	holds("with a key added over it", "rust")
+	m = rewritten(t, m, root, notesTarget+sharedTargets)
+	holds("with a target added over it", "rust")
+	m = docWritten(t, m, root, "---\ntype: [\n---\n")
+	holds("with tags.md broken", "lang=rust")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "tags.md") {
+		t.Errorf("footer = %q, want the broken tags.md named", f)
+	}
+	m = docWritten(t, m, root, added)
+	holds("with tags.md mended", "rust")
+
+	beta := filepath.Join(config.ProjectsDir(root), "beta.toml")
+	was := fileText(t, beta)
+	if err := os.WriteFile(beta, []byte(strings.Replace(was, "rust", "zig", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = docWritten(t, m, root, added)
+	holds("with the tag gone", "lang=rust")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "lang=rust is no longer a tag") {
+		t.Errorf("footer = %q, want it to say the tag is gone", f)
+	}
+	if got := fileText(t, config.TagDocFile(root)); got != added {
+		t.Errorf("tags.md =\n%s\nwant it untouched", got)
+	}
+	gone, _ := press(m, "esc")
+	if row := selectedRow(t, gone); strings.Contains(row, "MINE") {
+		t.Errorf("row = %q after Esc, want the cursor on a row that is left", row)
+	}
+}
+
+// The text typed for a tag that has moved is written to that tag.
+func TestTheDescriptionIsWrittenToItsTagAfterAReload(t *testing.T) {
+	m, root := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	m, _ = press(configOn(t, m, "For the employer."), "enter")
+	m = typeInto(clearField(m), "MINE")
+	m = docWritten(t, m, root, strings.Replace(taggedDoc, "---\n", firstTag, 1))
+	m, _ = press(m, "enter")
+	if row := selectedRow(t, m); !strings.Contains(row, "work") || !strings.Contains(row, "MINE") {
+		t.Errorf("row = %q, want work with its new description", row)
+	}
+	if got := fileText(t, config.TagDocFile(root)); !strings.Contains(got, "work: MINE") {
+		t.Errorf("tags.md =\n%s\nwant work described", got)
+	}
+}
+
+// With no field open the cursor stays on its row too, whatever the files read
+// again put over it or take away.
+func TestTheConfigCursorStaysOnItsRow(t *testing.T) {
+	without := strings.Replace(sharedTargets, editorTarget, "", 1)
+	changed := strings.Replace(sharedTargets, `"idea", `, `"zed", `, 1)
+	for _, tc := range []struct{ on, config, row string }{
+		{"For the employer.", notesTarget + sharedTargets, "For the employer."},
+		{"  rust", without, "  rust"},
+		{"Filter", notesTarget + sharedTargets, "Filter"},
+		{"add a target", notesTarget + sharedTargets, "add a target"},
+		{"editor", notesTarget + sharedTargets, "editor"},
+		{"editor", notesTarget + changed, "editor"},
+		{"editor", without, "agent"},
+		{"Trigger key", notesTarget + sharedTargets, "Trigger key"},
+	} {
+		m, root := taggedWorld(t, "")
+		m, _ = press(m, "alt+c")
+		m = configOn(t, m, tc.on)
+		m = rewritten(t, m, root, tc.config)
+		if row := selectedRow(t, m); !strings.Contains(row, tc.row) {
+			t.Errorf("cursor on %q after a reload from the row %q, want %q", row, tc.on, tc.row)
+		}
+	}
+	m, root := taggedWorld(t, "")
+	m, _ = press(m, "alt+c")
+	m = configOn(t, m, "  rust")
+	m = docWritten(t, m, root, "---\ntype: [\n---\n")
+	if row := selectedRow(t, m); !strings.Contains(row, "Filter") {
+		t.Errorf("cursor on %q with tags.md broken, want the last row left", row)
+	}
+}

@@ -1122,6 +1122,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The statuses run on whatever was read last: a failed read keeps
 		// the old ones running, as it keeps the old list.
 		statuses := m.status.config
+		was := m.config.place(m.surface())
 		m.tagDoc, m.tagDocErr = msg.tagDoc, msg.tagErr
 		switch {
 		case msg.err == nil:
@@ -1129,7 +1130,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// again, so the rest they hold of the files is too. config.toml
 			// is read here once more: a screen can have written it since
 			// the read this message answers.
-			m.config.follow(len(m.shared), len(msg.shared))
 			m.setFiles(msg.shared, msg.agents, msg.projects)
 			m.config.refused = msg.refused
 			m.config.readProblems()
@@ -1148,6 +1148,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// read of config.toml and the project files on the raise failed.
 			slog.Warn("reload on raise", "err", msg.err)
 		}
+		m.config.follow(m.surface(), was)
 		status := m.retakeStatuses(statuses)
 		// A read that failed is a read too: the pick waits for no other.
 		m.pick.read = !m.pick.IsZero()

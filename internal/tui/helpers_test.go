@@ -712,6 +712,26 @@ name = "agent"
     title = "shell"
 `
 
+// notesTarget is a shared target that config.toml gets above the others
+// while the surface is away.
+const notesTarget = `[[target]]
+name = "notes"
+  [target.window]
+  launch = ["notes"]
+  match = { class = "^notes$" }
+
+`
+
+// editorTarget is the editor of sharedTargets, as its text stands there.
+const editorTarget = `[[target]]
+name = "editor"
+key = "ctrl-shift-o"
+  [target.window]
+  launch = ["idea", "{{.Path}}"] # IntelliJ
+  match = { class = "^jetbrains-idea" }
+
+`
+
 func downs(m tui.Model, n int) tui.Model {
 	for range n {
 		m, _ = press(m, "down")

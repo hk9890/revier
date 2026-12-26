@@ -345,26 +345,6 @@ func TestTheConfigScreenDeletesASharedTarget(t *testing.T) {
 	}
 }
 
-// notesTarget is a shared target that config.toml gets above the others
-// while the surface is away.
-const notesTarget = `[[target]]
-name = "notes"
-  [target.window]
-  launch = ["notes"]
-  match = { class = "^notes$" }
-
-`
-
-// editorTarget is the editor of sharedTargets, as its text stands there.
-const editorTarget = `[[target]]
-name = "editor"
-key = "ctrl-shift-o"
-  [target.window]
-  launch = ["idea", "{{.Path}}"] # IntelliJ
-  match = { class = "^jetbrains-idea" }
-
-`
-
 // The form saves to the target it was opened on, also when config.toml got a
 // target above it while the surface was away: the target now at the form's
 // old place is not written over.
@@ -578,7 +558,10 @@ func TestADeleteOverAChangedConfigReadsItAgain(t *testing.T) {
 	if f := footer(m); !strings.Contains(f, "config.toml changed since the question; nothing is deleted") {
 		t.Errorf("footer = %q, want it to say that nothing is deleted", f)
 	}
-	m, _ = press(configOn(t, m, "editor"), "alt+d")
+	if row := selectedRow(t, m); !strings.Contains(row, "editor") {
+		t.Errorf("cursor on %q, want it on editor still", row)
+	}
+	m, _ = press(m, "alt+d")
 	press(m, "y")
 	if got := fileText(t, config.File(root)); strings.Contains(got, "editor") || !strings.Contains(got, "notes") {
 		t.Errorf("config.toml =\n%s\nwant editor gone and notes kept\nfooter: %s", got, footer(m))
