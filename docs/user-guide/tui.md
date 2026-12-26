@@ -368,7 +368,8 @@ the line above the footer says `↓ more`.
 | alt+h | help | Every key the TUI knows, those of each screen and your target keys included |
 | alt+l | logs | The warnings and errors of this machine's log over the last 14 days, newest first: an error has the mark of a failed agent, a warning a dot. Enter, or a click, shows every field of a line. When revier cannot read the log or a part of it, the screen says so. It opens from every screen; Esc or alt+l goes back to the screen you opened it from. The operations on another machine are in its own log. |
 
-In a form, Tab and ↑ ↓ move between fields, Enter saves, Esc cancels. The
+In a form, Tab and ↑ ↓ move between fields, and from the last one to the first;
+shift+tab and ↑ go back. Enter saves, Esc cancels. The
 fields are those of [configuration.md](configuration.md).
 
 ## After a full shutdown

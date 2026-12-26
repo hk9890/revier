@@ -455,13 +455,14 @@ func (f *targetForm) key(sf surface, msg keyPress) (formResult, tea.Cmd) {
 	return res, nil
 }
 
-// move moves the form's cursor a row, and the typing with it.
+// move moves the form's cursor a row, round at both ends as in the panel form,
+// and the typing with it.
 func (f *targetForm) move(step int) tea.Cmd {
 	rows := f.rows()
 	if r := rows[f.cursor]; r.kind == rowField {
 		f.fields[r.field].Blur()
 	}
-	f.cursor = min(max(f.cursor+step, 0), len(rows)-1)
+	f.cursor = (f.cursor + step + len(rows)) % len(rows)
 	return f.focus()
 }
 

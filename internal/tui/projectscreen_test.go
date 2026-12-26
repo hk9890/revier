@@ -647,7 +647,7 @@ func TestAFormOnTheProjectScreenOpensAtTheTop(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "add a panel") || !strings.Contains(cursorOn(m), "name") {
 		t.Errorf("the opened form does not start at the top of the body:\n%s", s)
 	}
-	m = downs(m, 30)
+	m = downs(m, 18)
 	if line := cursorOn(m); !strings.Contains(line, "timeout") {
 		t.Errorf("the cursor's line is %q at the end of the form, want timeout in view:\n%s", line, screen(m))
 	}
@@ -877,5 +877,26 @@ func TestTheEndKeysBringBackARowTheWheelLeft(t *testing.T) {
 	onConfig, _ = press(onConfig, "up")
 	if line := cursorOn(onConfig); !strings.Contains(line, "Theme") {
 		t.Errorf("↑ on the first row shows the cursor on %q, want its row back:\n%s", line, screen(onConfig))
+	}
+}
+
+// The target form's cursor goes round at both ends, as the panel form's does,
+// and the row it lands on is in view.
+func TestTheTargetFormsCursorGoesRound(t *testing.T) {
+	for _, keys := range [][2]string{{"shift+tab", "tab"}, {"up", "down"}} {
+		m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+		m, _ = press(resize(m, 80, 20), "alt+e")
+		for !strings.Contains(cursorOn(m), "add a target") {
+			m, _ = press(m, "down")
+		}
+		m, _ = press(m, "enter")
+		m, _ = press(m, keys[0])
+		if row := cursorOn(m); !strings.Contains(row, "timeout") {
+			t.Errorf("%s on the first field is on %q, want timeout", keys[0], row)
+		}
+		m, _ = press(m, keys[1])
+		if row := cursorOn(m); !strings.Contains(row, "name") {
+			t.Errorf("%s on the last field is on %q, want name", keys[1], row)
+		}
 	}
 }
