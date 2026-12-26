@@ -29,6 +29,11 @@ import (
 // lift.
 const curtainLift = 1500 * time.Millisecond
 
+// curtainRaise is how long before that lift the surface is raised under the
+// curtains: long enough to survey and draw again, and short, as a key pressed
+// from then on is the surface's.
+const curtainRaise = 300 * time.Millisecond
+
 // curtainOpenWait bounds the opening of the curtains: the walk waits for them,
 // and never longer than this. A test shortens it.
 var curtainOpenWait = 3 * time.Second
@@ -224,11 +229,13 @@ func (r *curtainRun) up() bool {
 	return r.srv != nil
 }
 
-// finish sends the walk's end, and then is after, which runs once the
-// curtains are gone. A walk that went well lifts them a moment later; any
-// other brings a hidden curtain back for its summary, and the curtains stay
-// until the user closes them, every curtain has gone, or the surface quits.
-// With no curtain up, after runs at once.
+// finish sends the walk's end. A walk that went well lifts the curtains a moment
+// later; any other brings a hidden curtain back for its summary, and the
+// curtains stay until the user closes them, every curtain has gone, or the
+// surface quits. after runs once they are gone. After a walk that went well it
+// is the raise of the surface, or nil, and comes under the curtains, just
+// before they lift: the window of a popup raised after them shows what it drew
+// before the walk until it draws again. With no curtain up, after runs at once.
 func (r *curtainRun) finish(c *core.Core, end curtain.End, lift time.Duration, after tea.Cmd) tea.Cmd {
 	if !r.up() {
 		return after
@@ -245,11 +252,15 @@ func (r *curtainRun) finish(c *core.Core, end curtain.End, lift time.Duration, a
 	r.send()
 	r.mu.Unlock()
 	if end.OK {
-		return tea.Tick(lift, func(time.Time) tea.Msg {
-			if after := r.lift(); after != nil {
-				return after()
+		early := min(curtainRaise, lift)
+		return tea.Tick(lift-early, func(time.Time) tea.Msg {
+			var raised tea.Msg
+			if raise := r.takeAfter(); raise != nil {
+				raised = raise()
 			}
-			return nil
+			time.Sleep(early)
+			r.lift()
+			return raised
 		})
 	}
 	return r.show(c)
@@ -266,6 +277,16 @@ func (r *curtainRun) lift() tea.Cmd {
 		r.srv.Close()
 		r.srv = nil
 	}
+	after := r.after
+	r.after = nil
+	return after
+}
+
+// takeAfter is what runs after the curtains, taken so that no lift hands it
+// back again.
+func (r *curtainRun) takeAfter() tea.Cmd {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	after := r.after
 	r.after = nil
 	return after

@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -90,7 +91,7 @@ func curtained(t *testing.T, n int) (*hosttest.FakeRuntime, *hosttest.Fake, *cor
 // to the socket at once, as a curtain's program does, and hands the curtain
 // on.
 func underCurtain(t *testing.T, m tui.Model, curtains chan<- *watcher) tui.Model {
-	return m.WithPopup().WithCurtain(func(_ revier.Monitor, socket string, main bool) []string {
+	return m.WithPopup().WithCurtainLift(50 * time.Millisecond).WithCurtain(func(_ revier.Monitor, socket string, main bool) []string {
 		curtains <- watch(t, socket)
 		return []string{"curtain", socket}
 	})
@@ -221,6 +222,59 @@ func TestARestoreFromThePopupRunsUnderACurtainAndRaisesThePopupAfter(t *testing.
 	}
 	if main == "" || focuses != 2 {
 		t.Errorf("window calls = %q, want the main curtain focused at the open and again after the walk", wm.Ops())
+	}
+}
+
+// raisedUnder is a window host that tells, at each raise of the popup, whether
+// the curtain's socket had ended.
+type raisedUnder struct {
+	*hosttest.Fake
+	popup string
+	ended func() bool
+	mu    sync.Mutex
+	after []bool
+}
+
+func (h *raisedUnder) Focus(ctx context.Context, ref revier.TargetRef) error {
+	if ref.ID == h.popup {
+		// Time for the curtain to see its socket end, where it did.
+		time.Sleep(50 * time.Millisecond)
+		h.mu.Lock()
+		h.after = append(h.after, h.ended())
+		h.mu.Unlock()
+	}
+	return h.Fake.Focus(ctx, ref)
+}
+
+func (h *raisedUnder) raises() []bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.after)
+}
+
+// A restore that went well raises the popup once, while the curtain still
+// covers the screen: the popup's window holds the picture it drew before the
+// restore, and showed it until it drew again.
+func TestARestoreRaisesThePopupUnderTheCurtain(t *testing.T) {
+	rt, wm, c, projects, curtains := curtained(t, 3)
+	root := t.TempDir()
+	saved(t, root, "", 10, homeOf("project-00"))
+	var seen *watcher
+	rt.OnOpen = func(revier.Realization) { seen = mainOf(t, curtains) }
+	host := &raisedUnder{Fake: wm, popup: "1", ended: func() bool { _, ended := seen.last(); return ended }}
+	c.Window = host
+
+	l := restoreUnder(t, c, projects, root, curtains)
+	l.until("the curtains lifted", func(m tui.Model) bool {
+		if restoring(m) {
+			return false
+		}
+		_, ended := seen.last()
+		return ended
+	})
+	l.until("the popup raised", func(tui.Model) bool { return len(host.raises()) > 0 })
+	if got := host.raises(); !slices.Equal(got, []bool{false}) {
+		t.Errorf("curtain gone at each raise = %v, want one raise, under the curtain", got)
 	}
 }
 

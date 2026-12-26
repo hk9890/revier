@@ -276,7 +276,6 @@ func (m Model) restored(msg restoredMsg) (tea.Model, tea.Cmd) {
 			break
 		}
 	}
-	// The raise comes once the curtains lifted: under them it shows nothing.
 	return m, w.curtain.finish(m.core, restoreEnd(msg, w.cancelled), m.curtainLift, raiseSelf(m.core, m.popup))
 }
 
