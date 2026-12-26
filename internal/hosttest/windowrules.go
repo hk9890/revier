@@ -58,14 +58,13 @@ func (f *FakeWindowRules) Read(context.Context) (revier.WindowRuleSet, error) {
 	return set, f.ReadErr
 }
 
-// FakeWindowRuleWriter is a FakeWindowRules that its three writes change.
+// FakeWindowRuleWriter is a FakeWindowRules that its two writes change.
 type FakeWindowRuleWriter struct {
 	*FakeWindowRules
 	// FailAt makes the call with this number fail, from 1, before it changes
 	// anything: a run that stopped half way. 0 fails none.
 	FailAt int
-	// Calls records every change, in order: "remove user 2", "write own",
-	// "remove own".
+	// Calls records every change, in order: "write own", "remove own".
 	Calls []string
 }
 
@@ -73,17 +72,6 @@ type FakeWindowRuleWriter struct {
 // and which can be written.
 func NewWindowRuleWriter(user ...revier.WindowRule) *FakeWindowRuleWriter {
 	return &FakeWindowRuleWriter{FakeWindowRules: NewWindowRules(user...)}
-}
-
-func (f *FakeWindowRuleWriter) RemoveUser(_ context.Context, index int) error {
-	if err := f.call(fmt.Sprintf("remove user %d", index)); err != nil {
-		return err
-	}
-	if index < 0 || index >= len(f.User) {
-		return fmt.Errorf("no rule %d", index)
-	}
-	f.User = slices.Delete(f.User, index, index+1)
-	return nil
 }
 
 func (f *FakeWindowRuleWriter) WriteOwn(_ context.Context, rules []revier.WindowRule) error {

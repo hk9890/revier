@@ -47,18 +47,14 @@ func TestTheKeysGuardsAllowTheirSetAlone(t *testing.T) {
 	})
 }
 
-func TestTheRulesGuardsAllowTheirSetAlone(t *testing.T) {
-	wctl := func(guard func([]string) error) func(string, []string) error {
-		return func(_ string, args []string) error { return guard(args) }
-	}
-	checkGuards(t, wctl(gnome.RulesReadOnly), wctl(gnome.RulesWriterAllows), []guardCase{
+func TestTheRulesGuardAllowsItsSetAlone(t *testing.T) {
+	checkGuards(t, gnome.RulesAllows, gnome.RulesAllows, []guardCase{
 		{"wctl", []string{"rules", "list"}, true, true},
 		{"wctl", []string{"rules", "list", "--json", "--file", "/x"}, true, true},
 		{"wctl", []string{"rules", "check", "--json"}, true, true},
 		{"wctl", []string{"rules", "check", "--file", "/x"}, true, true},
 		{"wctl", []string{"rules", "path", "--dir"}, true, true},
-		{"wctl", []string{"rules", "remove", "0"}, false, true},
-		{"wctl", []string{"rules", "remove"}, false, true},
+		{"wctl", []string{"rules", "remove", "0"}, false, false},
 		{"wctl", []string{"rules", "add", "-c", "x", "--overlay"}, false, false},
 		{"wctl", []string{"rules", "apply"}, false, false},
 		{"wctl", []string{"rules"}, false, false},

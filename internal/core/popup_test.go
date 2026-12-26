@@ -313,7 +313,7 @@ func TestPopupLeavesThePlaceToRulesThatAreCurrent(t *testing.T) {
 	}{
 		{name: "current", rules: withOwn(core.PopupRules()), placed: false},
 		{name: "stale", rules: withOwn(core.PopupRules()[1:]), placed: true},
-		{name: "only in the user's file", rules: hosttest.NewWindowRules(core.PopupRules()...), placed: true},
+		{name: "none, and the user's place it", rules: hosttest.NewWindowRules(core.PopupRules()...), placed: false},
 		{name: "a rule ahead that places nothing", rules: withOwn(core.PopupRules(), overlayAhead), placed: true},
 		{name: "unread", rules: unread, placed: true},
 		{name: "none", rules: nil, placed: true},

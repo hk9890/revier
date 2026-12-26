@@ -20,10 +20,9 @@ import (
 
 const allRuleCaps = `["rules","rules-overlay","rules-min-width","rules-dropin"]`
 
-// Listing the rules and removing an older revier's need any wctl the host
-// drives. Writing needs a wctl that knows rules.d, and a loaded extension
-// that reads it and every key revier writes: a file it does not read would
-// be reported installed and never applied.
+// Listing the rules needs a wctl that knows rules.d. Writing also needs a
+// loaded extension that reads it and every key revier writes: a file it does
+// not read would be reported installed and never applied.
 func TestRulesWriteOnlyWhereTheExtensionReadsRevierFile(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -35,7 +34,7 @@ func TestRulesWriteOnlyWhereTheExtensionReadsRevierFile(t *testing.T) {
 		{"no rules.d", `{"wctl":"0.24.0","extension":"23","capabilities":["rules","rules-overlay","rules-min-width"]}`, true, false},
 		{"no min_width", `{"wctl":"0.24.0","extension":"21","capabilities":["rules","rules-overlay","rules-dropin"]}`, true, false},
 		{"no extension", `{"wctl":"0.24.0","extension":null,"capabilities":[],"message":"not running"}`, true, false},
-		{"a wctl with no rules.d", `{"wctl":"0.23.0","extension":"24","capabilities":` + allRuleCaps + `}`, true, false},
+		{"a wctl with no rules.d", `{"wctl":"0.23.0","extension":"24","capabilities":` + allRuleCaps + `}`, false, false},
 		{"a wctl the host does not drive", `{"wctl":"0.22.0","extension":"24","capabilities":` + allRuleCaps + `}`, false, false},
 	}
 	for _, tc := range cases {
@@ -146,37 +145,6 @@ func TestReadReportsABrokenUsersFileAndReadsReviers(t *testing.T) {
 	}
 }
 
-// On a wctl that knows no rules.d, the read lists the user's file alone,
-// so that an uninstall still finds an older revier's rules in it.
-func TestReadOnAWctlWithNoRulesDListsTheUsersFileAlone(t *testing.T) {
-	w := &wctl{reply: func(args string) ([]byte, error) {
-		switch args {
-		case "version --json":
-			return []byte(`{"wctl":"0.23.0","extension":"23","capabilities":["rules","rules-overlay","rules-min-width"]}`), nil
-		case "rules path":
-			return []byte("/c/rules.json\n"), nil
-		case "rules list --json":
-			return []byte(`[{"match":{"class":"revier-popup"},"overlay":true}]`), nil
-		}
-		return nil, refused(args, 2, "unknown option")
-	}}
-	r := w.rules()
-	if err := r.Probe(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	w.calls = nil
-	set, err := r.Read(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if set.User.Path != "/c/rules.json" || len(set.User.Rules) != 1 || set.OwnExists || set.Own.Path != "/c/rules.d/revier.json" {
-		t.Errorf("set = %+v", set)
-	}
-	if want := []string{"rules path", "rules list --json"}; !slices.Equal(w.calls, want) {
-		t.Errorf("calls = %q, want %q", w.calls, want)
-	}
-}
-
 // WriteOwn makes rules.d, writes the file under a name the extension skips,
 // has wctl check that file, and renames it into place: nothing else is left
 // in rules.d.
@@ -232,8 +200,7 @@ func TestWriteOwnPutsNoRefusedFileInPlace(t *testing.T) {
 }
 
 // RemoveOwn deletes revier's file, and a file already gone is no error.
-// RemoveUser names the index of the user's file.
-func TestTheWritersRemoves(t *testing.T) {
+func TestRemoveOwnDeletesReviersFile(t *testing.T) {
 	w, dir := files(t, "", nil)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -251,19 +218,11 @@ func TestTheWritersRemoves(t *testing.T) {
 	if _, err := os.Stat(own); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("revier.json still there: %v", err)
 	}
-	w.calls = nil
-	if err := r.RemoveUser(t.Context(), 3); err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"rules remove 3"}; !slices.Equal(w.calls, want) {
-		t.Errorf("calls = %q, want %q", w.calls, want)
-	}
 }
 
 // A place value may be a number in a file the user wrote, and reads as the
 // string revier writes. A key revier does not write marks the rule as the
-// user's. Each rule keeps all of what the file held, for the user to put
-// back.
+// user's.
 func TestDecodeRulesReadsNumbersAndMarksTheRest(t *testing.T) {
 	got, err := gnome.DecodeRules([]byte(`[
 		{"match":{"class":"revier-popup"},"place":["center","top",1800,"100%"],"overlay":true},
@@ -275,11 +234,10 @@ func TestDecodeRulesReadsNumbersAndMarksTheRest(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []revier.WindowRule{
-		{Class: "revier-popup", Place: []string{"center", "top", "1800", "100%"}, Overlay: true,
-			Raw: `{"match":{"class":"revier-popup"},"place":["center","top",1800,"100%"],"overlay":true}`},
-		{Class: "revier-popup", Overlay: true, Other: true, Raw: `{"match":{"class":"revier-popup","title":"x"},"overlay":true}`},
-		{Class: "code", Other: true, Raw: `{"match":{"class":"code"},"tile":"left"}`},
-		{Class: "kitty", Other: true, Raw: `{"match":{"class":"kitty"},"place":["center","top","50%"]}`},
+		{Class: "revier-popup", Place: []string{"center", "top", "1800", "100%"}, Overlay: true},
+		{Class: "revier-popup", Overlay: true, Other: true},
+		{Class: "code", Other: true},
+		{Class: "kitty", Other: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("rules =\n%+v\nwant\n%+v", got, want)

@@ -20,16 +20,14 @@ func (h *Host) SetRunner(fn func(ctx context.Context, args ...string) ([]byte, e
 	h.run = fn
 }
 
-// KeysReadOnly, RulesReadOnly and PanelReadOnly expose the guard each reader
-// runs every command under, and KeysWriterAllows, RulesWriterAllows and
-// PanelWriterAllows the wider one of its writer.
+// KeysReadOnly and PanelReadOnly expose the guard each reader runs every
+// command under, and KeysWriterAllows and PanelWriterAllows the wider one of
+// its writer. RulesAllows is the one guard of the rules' reader and writer.
 func KeysReadOnly(bin string, args []string) error { return readKeys.check(bin, args) }
 
 func KeysWriterAllows(bin string, args []string) error { return writeKeys.check(bin, args) }
 
-func RulesReadOnly(args []string) error { return readRules.check("wctl", args) }
-
-func RulesWriterAllows(args []string) error { return writeRules.check("wctl", args) }
+func RulesAllows(bin string, args []string) error { return readRules.check(bin, args) }
 
 func PanelReadOnly(bin string, args []string) error { return readPanel.check(bin, args) }
 

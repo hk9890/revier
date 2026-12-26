@@ -23,10 +23,6 @@ type WindowRule struct {
 	// Other says the rule holds something the fields above do not carry:
 	// a second match, a tile, a workspace. Such a rule is the user's.
 	Other bool `json:"other,omitempty"`
-	// Raw is the rule as the host stores it, all of it, so that the user can
-	// put back a rule that `revier setup install` removed. Empty in a rule
-	// revier builds to write.
-	Raw string `json:"raw,omitempty"`
 }
 
 // WindowRuleFile is one rules file of the window host's and the rules in it,
@@ -70,8 +66,6 @@ type WindowRules interface {
 // WindowRuleWriter changes the window host's placement rules.
 type WindowRuleWriter interface {
 	WindowRules
-	// RemoveUser deletes the rule at index in the user's file.
-	RemoveUser(ctx context.Context, index int) error
 	// WriteOwn replaces revier's own file with rules, whole: the host never
 	// reads half of it, and never a file it would refuse.
 	WriteOwn(ctx context.Context, rules []WindowRule) error

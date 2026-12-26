@@ -191,16 +191,14 @@ func (r setupRun) applyRules(ctx context.Context) (core.PopupRulePlan, error) {
 		return plan, err
 	}
 	// A run that changed something logs "setup install: rules" or
-	// "setup uninstall: rules" with action; file, revier's own rules file; and
-	// moved, the number of an older revier's rules taken out of the user's
-	// file. A run that failed logs it at Error with err
-	// as well.
+	// "setup uninstall: rules" with action and file, revier's own rules
+	// file. A run that failed logs it at Error with err as well.
 	plan = a.core.ApplyPopupRules(ctx, plan)
 	switch {
 	case plan.Err != "":
-		slog.Error("setup "+r.sub+": rules", "action", plan.Action, "file", plan.Report.File, "moved", len(plan.Moved), "err", plan.Err)
+		slog.Error("setup "+r.sub+": rules", "action", plan.Action, "file", plan.Report.File, "err", plan.Err)
 	case plan.Done:
-		slog.Info("setup "+r.sub+": rules", "action", plan.Action, "file", plan.Report.File, "moved", len(plan.Moved))
+		slog.Info("setup "+r.sub+": rules", "action", plan.Action, "file", plan.Report.File)
 	}
 	return plan, nil
 }

@@ -145,7 +145,7 @@ func (h *Host) Probe(ctx context.Context) error {
 // Rules reads the rules through this host's wctl, with what Probe read of
 // the extension, so that CanAdd asks wctl nothing again.
 func (h *Host) Rules() *WindowRules {
-	return &WindowRules{run: h.run, version: h.version, noDropins: rulesWctl(h.version) != nil}
+	return &WindowRules{run: h.run, version: h.version}
 }
 
 // wctlVersion reads `wctl version --json` and refuses a wctl older than
