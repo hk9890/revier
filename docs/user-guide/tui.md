@@ -94,6 +94,7 @@ keys, where it has room. To cancel the clone, press del on the project's row. gi
 for a password or a host key in the TUI: for a repository that needs one, use
 a credential helper or an ssh agent, or run `revier open <project>` in a
 terminal.
+
 | Target state | Means |
 |---|---|
 | running | an instance is open |

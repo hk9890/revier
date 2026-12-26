@@ -435,11 +435,12 @@ func (s *createScreen) refusal(projects []core.Project, faults newFaults) (until
 	return "", nil
 }
 
-// saysRefusal reports that the text at the top of the body, now in view, gives
+// saysRefusal reports that the text at the top of the body, whole in view, gives
 // err already as the reason that Enter does nothing.
 func (s *createScreen) saysRefusal(sf surface, err error) bool {
 	_, said := s.refusal(sf.projects, sf.newFaults)
-	return sf.offset == 0 && said != nil && said.Error() == err.Error()
+	inView := sf.offset == 0 && drawnLines([]string{sayIn(sf.theme.Attention, err.Error(), sf.list)}) <= sf.room
+	return inView && said != nil && said.Error() == err.Error()
 }
 
 // nameFault is why Enter refuses the name or the clone URL in the field, nil

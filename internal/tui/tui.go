@@ -1139,6 +1139,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the core's, on the state on disk: the launch may have been
 		// written by another process.
 		m.keep(m.core.Settle(msg.report, m.projects, m.now()))
+		// A survey from before a project was added can hold an older one of its name.
+		msg.report.Views = slices.DeleteFunc(slices.Clone(msg.report.Views), func(v revier.ProjectView) bool {
+			p, _ := m.project(v.Project.Name)
+			return slices.Contains(m.unseen, v.Project.Name) && p.Path != v.Project.Path
+		})
 		m.report, m.surveyed = msg.report, true
 		m.unseen = slices.DeleteFunc(slices.Clone(m.unseen), func(name revier.ProjectName) bool {
 			return slices.ContainsFunc(msg.report.Views, func(v revier.ProjectView) bool { return v.Project.Name == name })
@@ -1288,6 +1293,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.config.readProblems()
 			if m.under() == m.proj && !m.proj.reread(m.projects, m.usable) {
 				m.setUnder(nil)
+				m.moves++ // a paste still to come was meant for the screen
 				m.layout()
 				m.err = fmt.Errorf("%s: its project file is gone", m.proj.name)
 			}

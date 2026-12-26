@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hk9890/revier/internal/config"
 	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/tui"
@@ -473,6 +474,15 @@ func TestARefusedNameIsSaidOnce(t *testing.T) {
 	}
 }
 
+// A reason longer than the body is the footer's too, which leads to the whole of it.
+func TestAReasonLongerThanTheBodyIsInTheFooter(t *testing.T) {
+	m := newScreenAt(t, "https://github.com/owner/widget/tree/main/widget", 40, 7, "/p/one")
+	m, _ = press(m, "enter")
+	if f := footer(m); !strings.Contains(f, "clone URL") {
+		t.Errorf("footer = %q, want why Enter did nothing", f)
+	}
+}
+
 func TestAReasonScrolledAwayIsInTheFooter(t *testing.T) {
 	t.Setenv("REVIER_CONFIG_HOME", t.TempDir())
 	base := t.TempDir()
@@ -579,5 +589,28 @@ func TestARenameStandsOverAnswersFromBeforeIt(t *testing.T) {
 	m, _ = press(m, "esc")
 	if p := pane(m); !strings.Contains(p, "gadget") || strings.Contains(p, "surveying") {
 		t.Errorf("pane =\n%s\nwant gadget as the last survey saw it", p)
+	}
+}
+
+// A survey from before a project was added can hold another one of its name, the
+// built-in: it says nothing of the new one.
+func TestASurveyOfAnOlderProjectOfTheNameSaysNothingOfTheNewOne(t *testing.T) {
+	m, _, _ := projectSurface(t, demoProject, hosttest.NewRuntime("rt"))
+	testenv.NoTools(t)
+	m = m.WithAssistant(config.Builtin(t.TempDir(), []string{"/bin/revier", "assist", "--exec"}, ""))
+	m = survey(m)
+	dir := filepath.Join(t.TempDir(), string(config.Assistant))
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stale := m.Survey()
+	m, _ = press(m, "alt+n")
+	m, _ = press(typeInto(m, dir), "enter")
+	m = run(m, stale)
+	if p := pane(m); !strings.Contains(p, "surveying") || strings.Contains(p, "stopped") {
+		t.Errorf("pane =\n%s\nwant the new project surveying", p)
+	}
+	if p := pane(survey(m)); strings.Contains(p, "surveying") {
+		t.Errorf("pane =\n%s\nwant the new project surveyed", p)
 	}
 }

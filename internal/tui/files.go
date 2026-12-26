@@ -67,11 +67,9 @@ func (m *Model) replaceProject(name revier.ProjectName, p core.Project) {
 	}
 	m.projects, m.views = projects, rewritten(views, name, p)
 	if name != p.Name {
-		// The project is as seen as it was; what had the new name is gone.
+		// A survey looked for the project, else its rename is refused; what had the
+		// new name is gone.
 		m.unseen = slices.DeleteFunc(slices.Clone(m.unseen), func(q revier.ProjectName) bool { return q == p.Name })
-		if i := slices.Index(m.unseen, name); i >= 0 {
-			m.unseen[i] = p.Name
-		}
 	}
 	m.writes++
 	m.setKeys()
