@@ -3,6 +3,7 @@
 package core_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -284,8 +285,12 @@ func TestNothingStartsInACheckoutBeingCloned(t *testing.T) {
 	c, rt, _, projects := closedDemo(t)
 	l := c.Ledger.(*hosttest.FakeLedger)
 	l.Filling = projects[0].Path
+	command := hosttest.Prepare([]revier.Project{{Name: "demo", Path: projects[0].Path, Targets: []revier.Target{
+		{Name: "build", Command: &revier.Command{Run: []string{"make"}}}}}})[0]
+	c.Run = func(context.Context, []string, string) error { t.Error("the command ran in the checkout"); return nil }
 	starts := map[string]func() error{
-		"a press": func() error { _, err := press(t.Context(), c, projects[0], "home"); return err },
+		"a command": func() error { _, err := press(t.Context(), c, command, "build"); return err },
+		"a press":   func() error { _, err := press(t.Context(), c, projects[0], "home"); return err },
 		"an agent": func() error {
 			req := unshown
 			req.Dir = filepath.Join(projects[0].Path, "not-yet-there")
