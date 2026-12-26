@@ -82,8 +82,6 @@ const (
 	Quit Command = "quit"
 	// Hide uncovers the desktop while the walk goes on.
 	Hide Command = "hide"
-	// Shown says that the curtain has the focus: a hidden one was brought back.
-	Shown Command = "shown"
 	// Close is the summary's Close: the curtains end.
 	Close Command = "close"
 	// Gone is the server's own, never a curtain's: the last curtain

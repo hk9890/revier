@@ -71,7 +71,7 @@ type curtainRun struct {
 	steps   []stepKey // the step of each row, in the order of state.Rows
 	shown   walk      // the walk's reports, for the line the curtain says
 	after   tea.Cmd   // what runs at the curtains' end (finish)
-	hidden  bool      // the user put the curtains away while the walk runs, so the surface can be in sight, until the popup's key brings them back
+	hidden  bool      // the surface can be in sight: the user put the curtains away, or the surface got the focus back while they are up
 	drawnAt time.Time
 	drawn   chan struct{} // closed once a survey that started at drawnAt or later is on the surface; nil for no wait
 }
@@ -372,6 +372,14 @@ func (m Model) curtains() []*curtainRun {
 	return slices.DeleteFunc([]*curtainRun{m.shut.walk.curtain, m.sessions.walk.curtain}, func(r *curtainRun) bool { return r == nil })
 }
 
+// covered tells the curtains that the surface lost the focus to them, or got it
+// back: a surface with the focus is in sight.
+func (m Model) covered(covered bool) {
+	for _, r := range m.curtains() {
+		r.cover(covered)
+	}
+}
+
 // quit ends the curtains of both walks, so that no socket file outlives the
 // surface, and quits.
 func (m Model) quit() tea.Cmd {
@@ -482,8 +490,6 @@ func (m Model) curtained(msg curtainMsg) (tea.Model, tea.Cmd) {
 	case curtain.Hide:
 		msg.from.cover(false)
 		return m, tea.Batch(next, msg.from.hide(m.core))
-	case curtain.Shown:
-		msg.from.cover(true)
 	case curtain.Close, curtain.Gone:
 		return m, msg.from.lift()
 	}

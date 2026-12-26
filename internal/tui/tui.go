@@ -106,6 +106,7 @@ type Model struct {
 	// surveyErr is the last refresh's, and the next refresh replaces it.
 	err        error
 	restoreErr error     // what the last restore that did not go well said, which the next start dialog drops
+	restoreRan bool      // that restore started its walk
 	errAt      time.Time // when err was set: the logs screen opens on the newest line this process wrote at or before it
 	surveyErr  error
 	focus      focus
@@ -1048,12 +1049,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		was := m.fscreen.place(m.surface())
 		m.show()
+		m.fscreen.stay(m.surface(), was)
 		// The curtain hid the popup, and not the desktop.
 		curtained := m.sessions.walk.curtain.awaits()
 		for _, r := range m.curtains() {
 			r.surveyed(msg.asked)
 		}
-		m.fscreen.stay(m.surface(), was)
 		picked := m.takePick()
 		if m.closeNote.text != "" && !msg.asked.Before(m.closeNote.since) {
 			m.said, m.closeNote = m.closeNote.text, heldNote{}
@@ -1160,8 +1161,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The window lost the focus: the surface refreshes slowly, and the
 		// spinner and the hover stop, until the focus is back.
 		m.sched.blur()
+		m.covered(true)
 		return m, nil
 	case tea.FocusMsg:
+		m.covered(false)
 		return m.focused(m.popup && m.core.TakePopupHidden())
 	case reloadedMsg:
 		// The statuses run on whatever was read last: a failed read keeps
@@ -1374,7 +1377,7 @@ func (m *Model) keep(st *state.State) {
 		m.setUnder(nil)
 	case sd != nil && !sd.At.Equal(m.resume.at) && (m.plain() || m.under() == m.resume):
 		logs := m.screen == m.logs
-		m.openResume(*sd)
+		m.openResume(*sd, false)
 		if logs {
 			m.screen = m.logs
 		}
@@ -1435,9 +1438,9 @@ func (m *Model) offerResume() {
 	}
 	switch st := m.core.Ledger.State(); {
 	case st.ShutDown != nil:
-		m.openResume(*st.ShutDown)
+		m.openResume(*st.ShutDown, true)
 	case st.Unclean != nil:
-		m.showResume(m.setAside(*st.Unclean))
+		m.showResume(m.setAside(*st.Unclean), true)
 		m.uncleanOffer = nil
 	}
 }

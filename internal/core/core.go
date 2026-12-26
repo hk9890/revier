@@ -652,7 +652,7 @@ func (c *Core) goResuming(ctx context.Context, p Project, name revier.TargetName
 					res.Agents = notAdded(append(agents, make([]AgentOutcome, len(extra))...), tabs.laid[len(res.Tabs)-1])
 					// The view has drawn no window yet.
 					noWindow = true
-					return fmt.Errorf("%s: %w", host.Name(), err)
+					return &OpenError{Host: host.Name(), Target: name, Err: err}
 				}
 			}
 			added, as, err := c.addAgents(ctx, host, p, p.layout(real), ref, extra)

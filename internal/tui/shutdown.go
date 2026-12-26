@@ -883,7 +883,11 @@ func (s *shutdown) text(sf surface) (string, int) {
 			done += "\n" + say(th.Meta, core.Count(pending, "step")+" asked to close may still close")
 		}
 		if s.quitting {
-			done += "\n\n" + say(th.NameDim, "revier quits; the next start offers the restore")
+			quits := "revier quits"
+			if open+failed > 0 {
+				quits = "press any key to quit"
+			}
+			done += "\n\n" + say(th.NameDim, quits+"; the next start offers the restore")
 		}
 		// With no pane beside the result, the steps the pane would show open
 		// go under it.

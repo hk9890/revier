@@ -372,6 +372,7 @@ func TestAFailedCloseSaysItsReasonOnce(t *testing.T) {
 	}{
 		{errors.Join(gone, gone), "hc terminal.kill: refused"},
 		{errors.Join(gone, errors.New("other"), gone), "hc terminal.kill: refused; other"},
+		{errors.New("hc terminal.kill: refused\n\nsee the log"), "hc terminal.kill: refused; see the log"},
 	} {
 		res := core.CloseResult{CloseStep: homeStep, Err: tc.err}
 		m := shutdownOver(t, shutdown{step: shutDone, project: "demo", plan: []core.CloseStep{homeStep}, closed: core.Closed{res}}, 160, 40)
@@ -403,6 +404,9 @@ func TestAFullShutdownWithAStepLeftWaitsForAKey(t *testing.T) {
 	m := shutdownOver(t, shutdown{step: shutConfirm, running: true, whole: true, plan: []core.CloseStep{homeStep}}, 120, 40)
 	next, cmd := m.shutDown(shutdownMsg{closed: core.Closed{{CloseStep: homeStep, Open: true}}, recorded: true})
 	m = next.(Model)
+	if rows := ansi.Strip(shutRowsText(m)); !strings.Contains(rows, "press any key to quit") {
+		t.Errorf("rows = %q, want the key that quits", rows)
+	}
 	if cmd != nil || !m.shut.quitting {
 		t.Errorf("command %v, quitting %v; want no timed quit, and a quit on the next key", cmd != nil, m.shut.quitting)
 	}

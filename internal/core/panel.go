@@ -158,7 +158,7 @@ func (o opening) rest(ctx context.Context, opener tabs, ref revier.TargetRef) (o
 	for _, tab := range o.tabs[1:] {
 		panel, err := opener.OpenTab(ctx, ref, *tab.Runtime, o.vars(tab.Name))
 		if err != nil {
-			return opened, "", fmt.Errorf("open tab %s of %s: %w", tab.Name, o.target, err)
+			return opened, "", fmt.Errorf("tab %s: %w", tab.Name, err)
 		}
 		opened = append(opened, tab.Name)
 		if tab.Name == o.active {

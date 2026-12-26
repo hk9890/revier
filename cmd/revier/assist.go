@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -189,9 +190,14 @@ func becomeAgent(path string, argv []string, dir string) error {
 	return syscall.Exec(path, argv, os.Environ())
 }
 
-// panelStays is how long a panel that failed to start its agent goes on: until
-// its window is up. A test shortens it.
-var panelStays = 2 * time.Second
+// panelAttach bounds the wait for the window of a panel that failed to start its
+// agent, longer than a slow listing and a cold start of the view together, and
+// panelStays is how long the panel goes on after the window came. A test
+// shortens both.
+var (
+	panelAttach = 15 * time.Second
+	panelStays  = 2 * time.Second
+)
 
 // errSaid is a failure whose message is printed already.
 type errSaid struct{ error }
@@ -199,14 +205,22 @@ type errSaid struct{ error }
 func (e errSaid) Unwrap() error { return e.error }
 
 // saidInPanel prints why --exec failed in hc's terminal, and keeps the terminal
-// for panelStays. An open refuses a panel whose program ended by the time it
-// lists it, and shows no window then, so the reason would be nowhere. The
-// window asks for Enter itself once the program ended.
+// until its window is up. An open refuses a panel whose program ended by the time
+// it lists it, and shows no window then, so the reason would be nowhere. A window
+// gives the terminal its own size as it attaches, which is the sign that it is
+// there. It asks for Enter itself once the program ended.
 func saidInPanel(err error) error {
 	if err == nil {
 		return nil
 	}
+	resized := make(chan os.Signal, 1)
+	signal.Notify(resized, syscall.SIGWINCH)
+	defer signal.Stop(resized)
 	fmt.Fprintf(os.Stderr, "revier: %v\n", err)
+	select {
+	case <-resized:
+	case <-time.After(panelAttach):
+	}
 	time.Sleep(panelStays)
 	return errSaid{err}
 }

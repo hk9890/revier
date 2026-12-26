@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -117,18 +118,34 @@ func TestAssistExecInAPanelSaysOnceWhyItFailed(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	t.Setenv("HC_TERMINAL_ID", "t1")
 	testenv.NoTools(t)
-	was := panelStays
-	t.Cleanup(func() { panelStays = was })
-	panelStays = 100 * time.Millisecond
+	stays, attach := panelStays, panelAttach
+	t.Cleanup(func() { panelStays, panelAttach = stays, attach })
+	panelStays, panelAttach = 100*time.Millisecond, 100*time.Millisecond
 
 	for _, exec := range []string{"--exec", "-exec", "--exec=true"} {
 		start := time.Now()
 		printed, err := stderrOf(t, func() error { return run(&strings.Builder{}, []string{"assist", exec}) })
-		if took := time.Since(start); took < panelStays {
-			t.Errorf("%s: the program ended after %v, want it to stay %v", exec, took, panelStays)
+		if took := time.Since(start); took < panelAttach+panelStays {
+			t.Errorf("%s: the program ended after %v, want it to stay %v", exec, took, panelAttach+panelStays)
 		}
 		if status, say := outcome(err); status != exitNoAssistant || say || strings.Count(printed, errNoAssistant.Error()) != 1 {
 			t.Errorf("%s: outcome = %d, %v, printed %q; want %d and the reason once", exec, status, say, printed, exitNoAssistant)
 		}
+	}
+}
+
+// The wait for the window ends once one resized the terminal, as an attach does.
+func TestAFailedPanelEndsSoonAfterItsWindowCame(t *testing.T) {
+	stays, attach := panelStays, panelAttach
+	t.Cleanup(func() { panelStays, panelAttach = stays, attach })
+	panelStays, panelAttach = 0, time.Minute
+	resize := time.AfterFunc(200*time.Millisecond, func() { _ = syscall.Kill(os.Getpid(), syscall.SIGWINCH) })
+	defer resize.Stop()
+	start := time.Now()
+	if _, err := stderrOf(t, func() error { return saidInPanel(errNoAssistant) }); !errors.Is(err, errNoAssistant) {
+		t.Errorf("err = %v, want %v", err, errNoAssistant)
+	}
+	if took := time.Since(start); took < 100*time.Millisecond || took > 30*time.Second {
+		t.Errorf("the panel ended after %v, want it just after the resize", took)
 	}
 }

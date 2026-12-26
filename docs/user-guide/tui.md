@@ -370,7 +370,8 @@ project says that the project is shut down instead, because other projects
 can still be open.
 
 A remembered full shutdown shows what it closed for about 1.5 seconds, then
-the TUI, or the popup, quits. Press any key to quit at once. A project
+the TUI, or the popup, quits. Press any key to quit at once. When it left a
+workspace open that an agent started, it waits for that key. A project
 shutdown, a close with del, and a full shutdown that is not remembered keep
 the TUI open, and the next start does not show the dialog. Which full
 shutdowns are remembered is in

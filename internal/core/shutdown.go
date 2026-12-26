@@ -557,7 +557,7 @@ func (r CloseResult) Note() string {
 		// A close of more than one panel joins an error of each, a line each.
 		var reasons []string
 		for reason := range strings.Lines(r.Err.Error()) {
-			if reason = strings.TrimSpace(reason); !slices.Contains(reasons, reason) {
+			if reason = strings.TrimSpace(reason); reason != "" && !slices.Contains(reasons, reason) {
 				reasons = append(reasons, reason)
 			}
 		}

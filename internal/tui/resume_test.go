@@ -252,6 +252,27 @@ func TestTheStartDialogOpensWithNoMessageOfAnEarlierRestore(t *testing.T) {
 	}
 }
 
+// A restore that started nothing keeps the dialog of an unclean end, which the
+// next refresh puts up. Its reason stays under that dialog, else nobody could
+// read it.
+func TestADialogHeldBackKeepsWhyTheRestoreDidNotStart(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, rt := seenWorld(t, root)
+	saved(t, root, "", 10, homeOf("project-00"))
+	m, _ = press(m, "alt+s")
+	m = seenSurvey(seenSurvey(m))
+	rt.ProbeErr = errors.New("hc is not installed")
+	m, cmd := press(m, "enter")
+	if strings.Contains(barLine(m), "Restore") {
+		m, cmd = press(m, "enter")
+	}
+	m = seenSurvey(run(m, cmd))
+	if sub, foot := lines(m)[2], footer(m); !strings.Contains(sub, "revier ended without a shutdown") || !strings.Contains(foot, "hc is not installed") {
+		t.Fatalf("subtitle %q, footer %q; want the dialog and why the restore did not start", sub, foot)
+	}
+}
+
 // The start dialog keeps an error that is not an earlier restore's: a press can
 // fail just before a refresh finds the shutdown, and nothing else says so.
 func TestTheStartDialogKeepsTheErrorOfAPress(t *testing.T) {

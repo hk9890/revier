@@ -402,9 +402,10 @@ func TestThePopupDrawsAgainWithNoSurveyInTime(t *testing.T) {
 	})
 }
 
-// A curtain that the popup's key brought back covers the popup again, which then
-// draws nothing.
-func TestThePopupDrawsNothingOnceTheCurtainIsBack(t *testing.T) {
+// A popup that gets the focus while the curtain is up is in sight, and draws the
+// walk. Once the curtain has the focus again, the popup draws nothing. An Esc on
+// the curtain puts it away.
+func TestThePopupDrawsTheWalkWhileItHasTheFocus(t *testing.T) {
 	rt, _, c, projects, curtains := curtained(t, 2)
 	root := t.TempDir()
 	saved(t, root, "", 10, homeOf("project-00"))
@@ -421,15 +422,20 @@ func TestThePopupDrawsNothingOnceTheCurtainIsBack(t *testing.T) {
 		}
 		return w != nil
 	})
+	drawn := func() bool { return strings.TrimSpace(screen(l.m)) != "" }
 	for _, step := range []struct {
-		cmd   curtain.Command
+		msg   tea.Msg
 		drawn bool
-	}{{curtain.Hide, true}, {curtain.Shown, false}} {
-		if err := w.client.Send(step.cmd); err != nil {
-			t.Fatal(err)
+	}{{tea.FocusMsg{}, true}, {tea.BlurMsg{}, false}} {
+		l.m, _ = update(l.m, step.msg)
+		if drawn() != step.drawn {
+			t.Errorf("after %T: drawn %v, want %v", step.msg, drawn(), step.drawn)
 		}
-		l.until(string(step.cmd), func(m tui.Model) bool { return (strings.TrimSpace(screen(m)) != "") == step.drawn })
 	}
+	if err := w.client.Send(curtain.Hide); err != nil {
+		t.Fatal(err)
+	}
+	l.until("the walk after a hide", func(tui.Model) bool { return drawn() })
 }
 
 // slowRaise is a window host whose raise of the popup hangs until release.
