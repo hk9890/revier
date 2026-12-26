@@ -699,3 +699,31 @@ func TestTheCloseFooterFollowsTheRow(t *testing.T) {
 		t.Errorf("footer = %q on Close, want enter close", f)
 	}
 }
+
+// On a terminal too narrow for the project's name, the plan under the choices
+// still says what closes: the name is cut with a mark, and the steps go on the
+// line under it.
+func TestANarrowCloseSaysWhatClosesUnderALongName(t *testing.T) {
+	const name = "observability-platform-metrics-and-tracing-collector"
+	rt := hosttest.NewRuntime("rt")
+	c := &core.Core{Runtime: rt, View: rt}
+	projects := hosttest.Prepare([]revier.Project{{Name: name, Path: "/p/x", Targets: []revier.Target{
+		{Name: "home", Home: true, Runtime: &revier.Realization{
+			Name: "session:x", Launch: []string{"x"}, Match: revier.Match{Title: "^session:x$"}}},
+	}}})
+	rt.Add("session:x", "kitty")
+	start := refreshed(t, c, projects, emptyState(t))
+	for _, size := range [][2]int{{50, 16}, {40, 12}, {30, 10}} {
+		m := run(press(resize(start, size[0], size[1]), "delete"))
+		_, plan, _ := strings.Cut(strings.Join(rows(m), "\n"), "Cancel")
+		if !strings.Contains(plan, "home") || !strings.Contains(plan, "…") || !strings.Contains(plan, "collector:") {
+			t.Errorf("at %v the plan is %q, want the cut name and home", size, plan)
+		}
+		fits(t, m, size[0])
+	}
+	for _, w := range []int{60, 80} {
+		if body := screen(run(press(resize(start, w, 24), "delete"))); !strings.Contains(body, name+": home") {
+			t.Errorf("at %d columns:\n%s\nwant the plan on one line", w, body)
+		}
+	}
+}

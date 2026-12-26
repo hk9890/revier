@@ -914,9 +914,14 @@ func (s *shutdown) ends(sf surface) string {
 	return said + strings.Repeat("\n", tallest-lineCount(said))
 }
 
+// minStepsWidth is the least room right of a project's name that shortPlan
+// breaks its steps in: with less they go under the name.
+const minStepsWidth = 12
+
 // shortPlan is the plan on a terminal too narrow for the pane: a line a
-// project, its name and the steps that close, and under it each agent the
-// close ends in a turn, by its state.
+// project, its name and the steps that close, or the steps under a name that
+// leaves them no room, and under it each agent the close ends in a turn, by its
+// state.
 func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
 	var lines []string
 	for i := 0; i < len(plan); {
@@ -927,7 +932,12 @@ func shortPlan(th theme.Theme, plan []core.CloseStep, w int) string {
 			names = append(names, plan[i].Name())
 			busy = append(busy, plan[i].BusyAgents()...)
 		}
-		lines = append(lines, " "+hang(th.ProjectName.Render(string(project)+": "), strings.Join(names, ", "), w-1, th.Path))
+		steps, head := strings.Join(names, ", "), string(project)+": "
+		if room := w - 1 - lipgloss.Width(head); room >= min(lipgloss.Width(steps), minStepsWidth) {
+			lines = append(lines, " "+hang(th.ProjectName.Render(head), steps, w-1, th.Path))
+		} else {
+			lines = append(lines, " "+th.ProjectName.Render(elide(string(project), w-2)+":"), hang("   ", steps, w, th.Path))
+		}
 		for _, a := range busy {
 			lines = append(lines, "   "+th.ProjectName.Render(a.State.Harness)+" "+statusStyle(th, a.State.Status).Render(statusLabel(th, a.State.Status)))
 		}
