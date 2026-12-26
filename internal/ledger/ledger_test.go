@@ -434,6 +434,34 @@ func TestHoldCloneHoldsOnePath(t *testing.T) {
 	}
 }
 
+// A lock file on a full disk still locks.
+func TestHoldCloneLocksAFileItCannotWrite(t *testing.T) {
+	f := ledger.File{Root: t.TempDir()}
+	release, _, err := f.HoldClone(t.Context(), "/src/demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(true)
+	files, err := filepath.Glob(filepath.Join(f.Root, "clone-locks", "*"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("lock files = %v, %v; want one", files, err)
+	}
+	if err := os.Remove(files[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/dev/full", files[0]); err != nil {
+		t.Fatal(err)
+	}
+	release, _, err = f.HoldClone(t.Context(), "/src/demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release(true)
+	if !f.Cloning("/src/demo") {
+		t.Error("Cloning = false while the lock is held")
+	}
+}
+
 // One press holds a project's lock at a time. A wait ends with its context,
 // another project is not held back, and a release frees the lock.
 func TestHoldPressHoldsOneProject(t *testing.T) {
