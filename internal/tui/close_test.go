@@ -700,11 +700,14 @@ func TestDelAfterASilentSurveySaysWhoIsSilent(t *testing.T) {
 	}
 	for _, key := range []string{"delete", "alt+delete"} {
 		done := map[string]string{"delete": "closed", "alt+delete": "deleted"}[key]
-		rt := hosttest.NewRuntime("rt")
-		rt.Add("notes", "less")
-		m, _ := notesProject(t, rt)
-		for label, on := range map[string]tui.Model{"alpha": m, "notes": onNotes(m)} {
+		for _, label := range []string{"alpha", "notes"} {
+			rt := hosttest.NewRuntime("rt")
+			rt.Add("notes", "less")
+			on, _ := notesProject(t, rt)
 			on = resize(on, 80, 24)
+			if label == "notes" {
+				on = onNotes(on)
+			}
 			rt.SetInstancesErr(errors.New("hello: context deadline exceeded"))
 			silent := pressed(survey(on), key)
 			if f, want := strings.TrimSpace(footer(silent)), label+": rt does not answer; nothing was "+done; f != want {
