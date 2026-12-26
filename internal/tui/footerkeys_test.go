@@ -520,3 +520,39 @@ func TestTheNoteOfACloneStandsInTheFooterOfAVisit(t *testing.T) {
 		}
 	}
 }
+
+// A runtime whose core is away says itself what brings it back, at 80 columns too:
+// it can stay away. One that hangs is said not to answer. A runtime that goes from
+// one to the other is said again, though a key press hid the first.
+func TestACoreThatIsAwayNamesTheCommandThatStartsIt(t *testing.T) {
+	rt, wm, c, projects := world(t, 2)
+	fix := "rt's core is away; if it stays away, run rt server start"
+	away := awayError(fix)
+	for _, width := range []int{80, 120} {
+		m := resize(refreshed(t, c, projects, emptyState(t)), width, 30)
+		rt.SetInstancesErr(away)
+		m = survey(m)
+		if got := strings.TrimSpace(footer(m)); got != fix {
+			t.Errorf("at %d columns footer = %q, want %q", width, got, fix)
+		}
+		m, _ = press(m, "down")
+		if got := footer(survey(m)); strings.Contains(got, "away") {
+			t.Errorf("footer = %q after a key press, want the keys", got)
+		}
+		if got := footer(silence(m, rt)); !strings.Contains(got, "rt does not answer; what is open is not known (alt+l for details)") {
+			t.Errorf("footer = %q once the core hangs, want that it does not answer", got)
+		}
+	}
+	rt.SetInstancesErr(away)
+	wm.SetInstancesErr(errors.New("wctl: timed out"))
+	m := resize(refreshed(t, c, projects, emptyState(t)), 160, 30)
+	if got := footer(m); !strings.Contains(got, "wm does not answer; which windows are open is not known; "+fix) {
+		t.Errorf("footer = %q, want both hosts said", got)
+	}
+}
+
+// awayError is a runtime's word on a core that is away.
+type awayError string
+
+func (e awayError) Error() string { return string(e) }
+func (awayError) Unwrap() error   { return revier.ErrRuntimeAway }
