@@ -604,10 +604,10 @@ func tabMarks(w Workspace) map[string]string {
 // declares, or the runtime's own shell where it declares none, started in dir
 // or else where the panel starts. A tab that opened is one EventShellNew; the
 // state record has the tab failed or not. With split the same shell opens as a
-// split beside the panel PanelOwner found w by. The split carries the marks of its tab, so it
-// is a part of it: the tab is found by the split when the split is all that is
-// left of it, and closes with it. The panel is the shell's, empty while none is
-// running, as openPanels returns it.
+// split beside the panel PanelOwner found w by. The split carries the marks of
+// its tab, so it is a part of it: the tab is found by the split when the split
+// is all that is left of it, and closes with it. The panel is the shell's,
+// empty while none is running, as openPanels returns it.
 func (c *Core) newShell(ctx context.Context, w Workspace, dir string, split bool) (revier.PanelID, error) {
 	t, err := c.tabRuntime(w)
 	if err != nil {

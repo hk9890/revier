@@ -61,11 +61,8 @@ hide it when another window takes the focus or the overview opens.
   your rule wins over revier's. `revier setup status` and `revier setup
   install` name each rule of yours that wins, and install leaves it. Do not
   edit `revier.json`: the next install writes it again.
-- With a `wctl` older than 0.24.0, every `revier setup` command skips the
-  rules and says so: upgrade `wctl`, also before an uninstall.
-- With an extension older than version 24, `revier setup install` skips the
-  rules and says so: upgrade the extension. `revier setup uninstall` deletes
-  `revier.json`, with or without a running extension.
+- `revier setup uninstall` deletes `revier.json`, with or without a running
+  extension.
 
 ## The top-bar button
 

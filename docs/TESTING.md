@@ -96,7 +96,7 @@ real view moves the focus: it has no headless test.
   `testenv.Eventually(t, what, holds)`, not with a loop of the test's own.
 - Give no process a deadline that it must beat to pass: the live tests run
   beside the linter and the build, and a `sh` can take a second to start. End
-  a context on what the script wrote, as `deadlineOnce` in `cmd/revier` does,
+  a context on what the script wrote, as `cmd/revier/command_live_test.go` does,
   and make the bound of "it returned at once" far shorter than the script's
   sleep and far longer than a slow start.
 - Call `testenv.CaptureLog(t)` in a test that reads what it logs, and assert

@@ -7,12 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hk9890/revier/internal/hosttest"
-
 	"charm.land/lipgloss/v2"
 
 	"github.com/hk9890/revier/internal/build"
 	"github.com/hk9890/revier/internal/config"
+	"github.com/hk9890/revier/internal/hosttest"
 	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/internal/theme"
 	"github.com/hk9890/revier/internal/tui"

@@ -63,7 +63,11 @@ What is gone, and what to use:
 - **Action required where your `rules.json` still holds the popup rules that
   revier 0.28 wrote, or the overlay rule its guide showed: remove them.**
   `revier setup install` no longer does. They win over revier's own rules, and
-  `revier setup status` names each one with its index for `wctl rules remove`.
+  `revier setup status` names each one with its index for `wctl rules remove`:
+  start with the highest, because each removal moves the later rules down.
+- **Action required with a `wctl` older than 0.24.0: upgrade it.** `revier setup
+  status` and `revier setup uninstall` skip the popup rules with it, as install
+  did before.
 
 **Action required in a script that uses one of these:**
 
