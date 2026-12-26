@@ -24,6 +24,7 @@ import (
 // lands under the confirm moves it.
 type restoreConfirm struct {
 	row      int
+	reading  bool // the reader scrolled the body, which stays until the cursor moves
 	choices  choiceList
 	back     screen
 	sessions *sessionsScreen
@@ -46,6 +47,7 @@ func (m Model) restoreHere(back screen) (tea.Model, tea.Cmd) {
 	m.err = nil
 	*m.restoreAsk = restoreConfirm{back: back, sessions: m.sessions}
 	m.screen = m.restoreAsk
+	m.body.SetYOffset(0)
 	return m, nil
 }
 
@@ -94,14 +96,17 @@ func (r *restoreConfirm) key(sf surface, msg keyPress) (outcome, tea.Cmd) {
 	case key.Matches(msg, sf.keys.Back):
 		res.then = goes{to: r.back}
 	case key.Matches(msg, sf.keys.Up):
-		r.row = max(r.row-1, 0)
+		r.row, r.reading = max(r.row-1, 0), false
 	case key.Matches(msg, sf.keys.Down):
-		r.row = min(r.row+1, restoreCancelRow)
+		r.row, r.reading = min(r.row+1, restoreCancelRow), false
 	case key.Matches(msg, sf.keys.Enter):
 		res.then = restores{from: r.back}
 		if r.row == restoreCancelRow {
 			res.then = goes{to: r.back}
 		}
+	default:
+		r.reading = true
+		res.scroll, _ = sf.keys.move(msg, func(int) int { return sf.page })
 	}
 	return res, nil
 }
@@ -163,7 +168,8 @@ func (r *restoreConfirm) openNow(sf surface) string {
 
 // body is the choices, that nothing closes, and the session's name where the
 // question cut it and no pane has it. The name comes last: a short terminal cuts
-// it first.
+// it first, and scrolls to it. Until the reader scrolls, the cursor's row is in
+// view.
 func (r *restoreConfirm) body(sf surface) bodyText {
 	th, w := sf.theme, sf.list
 	text := r.choices.draw(sf, "", []string{"Restore", "Cancel"}, r.row, -1) + "\n\n" +
@@ -175,14 +181,19 @@ func (r *restoreConfirm) body(sf surface) bodyText {
 		}
 		text += "\n\n" + sayIn(style, sessionTitle(r.session()), w)
 	}
-	return bodyText{text: text}
+	offset := sf.offset
+	if !r.reading {
+		offset = inViewOverMore(text, offset, r.row, r.row, sf.room)
+	}
+	return bodyText{text: text, offset: offset, more: true}
 }
 
 // mouse is a click on a choice, which puts the cursor on it, and the second one
 // of a double click, which is Enter.
 func (r *restoreConfirm) mouse(sf surface, p pointing) (outcome, tea.Cmd) {
+	r.reading = true
 	if p.over.kind != hoverChoice {
-		return outcome{err: sf.err}, nil
+		return outcome{err: sf.err, scroll: p.wheel}, nil
 	}
 	r.row = p.over.index
 	if !p.twice {
@@ -197,5 +208,9 @@ func (r *restoreConfirm) help(sf surface) []key.Binding {
 	if r.row == restoreCancelRow {
 		enter = "back"
 	}
-	return []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", enter), helpKey("esc", "back"), sf.keys.Quit}
+	keys := []key.Binding{helpKey("↑↓", "choose"), helpKey("enter", enter), helpKey("esc", "back")}
+	if sf.scrolls {
+		keys = append(keys, helpKey("pgup/pgdown", "scroll"))
+	}
+	return append(keys, sf.keys.Quit)
 }

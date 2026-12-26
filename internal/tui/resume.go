@@ -158,6 +158,12 @@ type resumePick struct{}
 
 func (resumePick) apply(m *Model) tea.Cmd {
 	slog.Info("start dialog: pick another session", m.resume.said()...)
+	// An end with no shutdown goes on record, as a shutdown is, so that anything
+	// opened since ends the offer Esc goes back to.
+	if r := m.resume; r.unclean && !r.setAside {
+		app.SetUncleanAside(m.core, r.at, r.session.ID)
+		r.setAside = true
+	}
 	m.screen, m.sessions.back = m.sessions, m.resume
 	m.err = m.sessions.open(m.stateRoot, *m.theme, m.resume.session.ID)
 	return nil

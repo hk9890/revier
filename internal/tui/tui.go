@@ -172,7 +172,7 @@ type Model struct {
 	errands      int                               // the raises, presses, pastes, clicks and wheel turns so far; a go hides the popup only when none came since its own press
 	raisedAt     int                               // errands at the last press of the popup's key, a raise or a switch; a go pressed before it brings the popup back when it lands
 	acts         int                               // the presses, pastes, clicks, wheel turns and picks so far; a close asks its question only when none came since its own press
-	closeAsked   closeAsk                          // the close whose survey is out, the zero one with none
+	closeAsks    []closeAsk                        // the closes whose surveys are out, the last one last
 	raises       int                               // the times the popup was raised; a close a del planned before the last raise asks nothing
 	report       core.Report                       // the last survey
 	cloneFailed  map[revier.ProjectName]cloneFail  // the last clone of each project that failed, until one succeeds
@@ -646,7 +646,7 @@ func (m Model) focused(pressed bool) (tea.Model, tea.Cmd) {
 		m.agents.shown = false
 		m.clearForRaise()
 		m.raises++
-		m.closeAsked = closeAsk{}
+		m.closeAsks = nil
 		m.confirm, m.ctarget = "", ""
 		if m.shut.one && !m.shut.running {
 			m.shut.leave().apply(&m)
@@ -820,7 +820,10 @@ func (m *Model) takeSurveyFailure(r core.Report) {
 // fails again, or fails in another way. One it does not show, as under a
 // question, a screen or the frame a selection holds still, nobody has read.
 func (m *Model) hush() {
-	if _, shown := m.footerErr(); shown == nil || m.err != nil || m.sel.active {
+	// The act that hushes is counted already: before it, the wait of a close stood
+	// in the footer.
+	since, waits := m.closeSince()
+	if _, shown := m.footerErr(); shown == nil || m.err != nil || m.sel.active || waits && since == 1 {
 		return
 	}
 	m.hushOutages(true)
@@ -1475,6 +1478,9 @@ func (m *Model) keep(st *state.State) {
 	// The offer ends with its record, wherever its dialog stands. One that a newer
 	// shutdown replaced comes up as a new one does, on the plain surface.
 	if sd := st.ShutDown; m.resume.ended(st) || sd == nil && !m.resume.unclean || sd != nil && !sd.At.Equal(m.resume.at) {
+		if m.under() == m.restoreAsk && m.restoreAsk.back == m.resume {
+			m.said = "the offer to restore ended: something else was opened or shut down"
+		}
 		m.dropOffer(nil)
 	}
 	if m.uncleanOffer != nil && m.uncleanOffer.ended(st) {
@@ -1489,14 +1495,17 @@ func (m *Model) keep(st *state.State) {
 	m.offerUnclean()
 }
 
-// dropOffer puts the screen to in the place of the start dialog, or of the restore
-// confirm it opened, and takes the dialog out of the way back from the sessions
-// screen.
+// dropOffer puts the screen to in the place of the start dialog, and takes the
+// dialog out of the way back from the sessions screen. A restore confirm that the
+// dialog opened gives its place to the sessions screen: on the project list an
+// Enter on its way would open a project, and an Esc quit.
 func (m *Model) dropOffer(to screen) {
 	m.sessions.back = nil
-	up := m.under()
-	if up == m.resume || up == m.restoreAsk && m.restoreAsk.back == m.resume {
+	switch up := m.under(); {
+	case up == m.resume:
 		m.setUnder(to)
+	case up == m.restoreAsk && m.restoreAsk.back == m.resume:
+		m.setUnder(m.sessions)
 	}
 }
 

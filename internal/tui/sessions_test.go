@@ -836,8 +836,19 @@ func TestANarrowRestoreConfirmHasACutNameWhole(t *testing.T) {
 			}
 			fits(t, m, w)
 			// A short terminal keeps the sentence and cuts the name.
-			if short := oneLine(resize(m, w, 10)); w == 60 && !strings.Contains(short, "does not hold stay open.") {
-				t.Errorf("at 60x10: %q, want it said that nothing closes", short)
+			if !below || called != name {
+				continue
+			}
+			short := resize(m, w, 11)
+			if s := oneLine(short); !strings.Contains(s, "↓ more") || !strings.Contains(s, "Cancel") || !strings.Contains(footer(short), "pgup/pgdown") && w == 80 {
+				t.Errorf("at %dx11: %q, want the choices, that more is below, and the page keys", w, s)
+			}
+			end, _ := press(short, "pgdown")
+			if s := oneLine(end); !strings.Contains(s, name) || strings.Contains(s, "↓ more") {
+				t.Errorf("at %dx11 after pgdown: %q, want the name whole", w, s)
+			}
+			if s := oneLine(step(end, "up")); !strings.Contains(s, "▌ Restore") {
+				t.Errorf("at %dx11 after ↑: %q, want the choices back", w, s)
 			}
 		}
 	}

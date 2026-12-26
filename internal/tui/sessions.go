@@ -1025,9 +1025,9 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 // s holds, so it stands still while the restore reaches one step after another.
 func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, surveyed bool) []planBlock {
 	th := sf.spun
-	var names, projects []string
+	var names, projects, holds []string
 	for _, p := range s.Projects {
-		projects = append(projects, string(p.Name))
+		projects, holds = append(projects, string(p.Name)), append(holds, core.Count(len(p.Targets), "target"))
 		for _, t := range p.Targets {
 			names = append(names, string(t.Name))
 			for _, a := range t.Agents {
@@ -1035,7 +1035,7 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 			}
 		}
 	}
-	column, folded := planColumn(names, w), foldedColumn(projects, w)
+	column, folded := planColumn(names, w), foldedColumn(projects, holds, w)
 	var blocks []planBlock
 	var b strings.Builder
 	var project revier.ProjectName
@@ -1256,13 +1256,18 @@ func foldedRow(th theme.Theme, op string, project revier.ProjectName, holds stri
 }
 
 // foldedHoldsWidth is the least a folded row keeps for what its project holds,
-// which "12 targets" fits.
+// where that is as long: "12 targets" fits it.
 const foldedHoldsWidth = 10
 
 // foldedColumn is the name column of a plan's folded rows, over the projects of
-// the whole plan, so it stands still as a walk reaches one after another.
-func foldedColumn(projects []string, w int) nameColumn {
-	return columnOf(projects, w-1-planOpWidth-foldedHoldsWidth)
+// the whole plan and what each holds, so it stands still as a walk reaches one
+// after another.
+func foldedColumn(projects, holds []string, w int) nameColumn {
+	widest := 0
+	for _, h := range holds {
+		widest = max(widest, lipgloss.Width(h))
+	}
+	return columnOf(projects, w-1-planOpWidth-min(widest, foldedHoldsWidth))
 }
 
 // planRestIndent puts a rest on its own lines under the operation's word,

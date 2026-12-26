@@ -558,8 +558,8 @@ func (m Model) footerPrompt() (string, bool) {
 	case m.confirm != "":
 		return m.deletePrompt(), true
 	}
-	if waits := m.closeWaits(); waits != "" && m.closeIsLast() {
-		return waits, true
+	if since, waits := m.closeSince(); waits && since == 0 && m.screen == nil {
+		return m.closeWaits(false), true
 	}
 	if asks := m.header().asks; asks != "" {
 		return asks, true
@@ -649,7 +649,7 @@ func (m Model) footer() string {
 		}
 		return m.theme.NameDim.Render(fmt.Sprintf(" Copied %d %s.", m.copied, unit))
 	}
-	if waits := m.closeWaits(); waits != "" && m.closeAsked.runs {
+	if waits := m.closeWaits(true); waits != "" && m.screen == nil {
 		return waits
 	}
 	if s := m.screen; s != nil {

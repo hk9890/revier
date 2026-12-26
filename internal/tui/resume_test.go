@@ -1087,3 +1087,36 @@ func TestASaveOlderThanTheShutdownLeavesItsDialog(t *testing.T) {
 		t.Errorf("top line = %q after the older save, want the dialog kept", barLine(m))
 	}
 }
+
+// A restore confirm of the start dialog whose offer ends elsewhere gives its place
+// to the sessions screen and says why: an Enter or an Esc on its way must open no
+// project and quit nothing.
+func TestTheRestoreConfirmOfAnOfferThatEndedShowsTheSessions(t *testing.T) {
+	m, _, root, _ := shutDownWorld(t)
+	m, _ = press(m, "enter")
+	if err := (&state.State{}).Save(root); err != nil {
+		t.Fatal(err)
+	}
+	m = survey(m)
+	if bar, f := barLine(m), footer(m); !strings.Contains(bar, "Sessions") || !strings.Contains(f, "the offer to restore ended: something else was opened or shut down") {
+		t.Errorf("top line = %q, footer = %q, want the sessions screen and why", bar, f)
+	}
+}
+
+// Something opened while the sessions screen stands over the dialog of an end with
+// no shutdown ends its offer, as it does for the dialog of a shutdown.
+func TestAnOpenElsewhereEndsTheUncleanOfferBehindTheSessions(t *testing.T) {
+	root := t.TempDir()
+	uncleanEnd(t, root)
+	m, _ := seenWorld(t, root)
+	m = seenSurvey(seenSurvey(m))
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	if err := (&state.State{}).Save(root); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = press(survey(m), "esc")
+	if bar := barLine(m); !strings.Contains(bar, "sessions s") {
+		t.Errorf("top line = %q, want the project list", bar)
+	}
+}

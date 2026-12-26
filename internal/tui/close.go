@@ -136,7 +136,7 @@ func (m Model) planClose(asked closePlannedMsg) (tea.Model, tea.Cmd) {
 	}
 	c := m.core
 	asked.projects, asked.raises, asked.acts, asked.hosts = projects, m.raises, m.acts, m.closeHosts()
-	m.closeAsked = closeAsk{label: asked.label, hosts: asked.hosts, acts: m.acts, runs: !whole && !drop && !asked.agent}
+	m.closeAsks = append(slices.Clone(m.closeAsks), closeAsk{label: asked.label, hosts: asked.hosts, acts: m.acts, runs: !whole && !drop && !asked.agent})
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), hostWait)
 		defer cancel()
@@ -163,19 +163,26 @@ type closeAsk struct {
 	runs  bool // it can ask nothing, and then runs whatever the person did since
 }
 
-// closeWaits is the footer's line while a close waits for its survey, and empty
-// with none that does.
-func (m Model) closeWaits() string {
-	if m.closeAsked.label == "" || m.screen != nil {
-		return ""
+// closeWaits is the footer's line for the last close that waits for its survey,
+// and empty with none. later leaves out one that asks, which a later act dropped.
+func (m Model) closeWaits(later bool) string {
+	for _, asked := range slices.Backward(m.closeAsks) {
+		if later && !asked.runs {
+			continue
+		}
+		rest := ": waiting for " + asked.hosts
+		return m.theme.NameDim.Render(" " + ellipsis(m.nameBeside(asked.label, rest)+rest, m.help.Width()-1))
 	}
-	rest := ": waiting for " + m.closeAsked.hosts
-	return m.theme.NameDim.Render(" " + ellipsis(m.nameBeside(m.closeAsked.label, rest)+rest, m.help.Width()-1))
+	return ""
 }
 
-// closeIsLast reports a close that waits with nothing done since its press.
-func (m Model) closeIsLast() bool {
-	return m.closeAsked.label != "" && m.closeAsked.acts == m.acts
+// closeSince is how many acts came since the press of the last close that waits,
+// and false with none that does.
+func (m Model) closeSince() (acts int, waits bool) {
+	if len(m.closeAsks) == 0 {
+		return 0, false
+	}
+	return m.acts - m.closeAsks[len(m.closeAsks)-1].acts, true
 }
 
 // closeHosts names the hosts a close waits for: its survey lists every host.
@@ -227,9 +234,7 @@ func silentOver(c *core.Core, r core.Report, project revier.ProjectName) string 
 // a later press has it. A dropped plan writes the INFO line "close: plan
 // dropped", with project and target.
 func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
-	if msg.acts == m.closeAsked.acts {
-		m.closeAsked = closeAsk{}
-	}
+	m.closeAsks = slices.DeleteFunc(slices.Clone(m.closeAsks), func(a closeAsk) bool { return a.acts == msg.acts })
 	if msg.raises != m.raises || m.screen != nil || m.shut.running || m.confirm != "" || m.quits {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
 		return m, nil
@@ -250,7 +255,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	}
 	if msg.acts != m.acts && (msg.drop || len(msg.plan) > 0 && confirms(msg)) {
 		slog.Info("close: plan dropped", "project", msg.project, "target", msg.row.Target)
-		if m.said == "" && !m.closeIsLast() {
+		if since, waits := m.closeSince(); m.said == "" && (!waits || since > 0) {
 			kept := "closed"
 			if msg.drop {
 				kept = "deleted"

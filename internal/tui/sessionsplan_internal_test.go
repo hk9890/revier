@@ -437,3 +437,14 @@ func TestAFoldedCloseSaysItsStepsBesideALongName(t *testing.T) {
 		t.Errorf("the steps start at columns %v, want one", at)
 	}
 }
+
+// A name that fits beside what its project holds is whole.
+func TestAFoldedNameThatFitsIsWhole(t *testing.T) {
+	const name = "observability-platform-metrics-agent"
+	s := shutdown{plan: []core.CloseStep{{Project: name, Target: "home"}, {Project: "infra", Target: "home"}}}
+	for _, b := range s.planBlocks(theme.Default(), 56) {
+		if row := ansi.Strip(b.folded); strings.Contains(row, "…") || !strings.Contains(row, "home") {
+			t.Errorf("row %q, want the name and the step whole", row)
+		}
+	}
+}

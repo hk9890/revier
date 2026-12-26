@@ -356,7 +356,7 @@ func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
 		names[i], projects[i] = agentName(r), string(r.Project)
 	}
 	column := planColumn(names, w)
-	blocks := newStepBlocks(th, projects, w)
+	blocks := newStepBlocks(th, projects, names, w)
 	for i, r := range p.rows {
 		name := names[i]
 		state := statusStyle(th, r.Status).Render(statusLabel(th, r.Status))

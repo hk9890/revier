@@ -1097,7 +1097,7 @@ func (s *shutdown) detail(sf surface) string {
 		// close is the step left on the screen, so a cut takes the first
 		// projects.
 		b.WriteString(paneHeading(th, "Closing", w))
-		blocks := newStepBlocks(th, planProjects(s.plan), w)
+		blocks := newPlanBlocks(th, s.plan, w)
 		closedRows(blocks, s.walk.closed, false)
 		left := len(s.plan) - len(s.walk.closed)
 		p := s.walk.last
@@ -1116,7 +1116,7 @@ func (s *shutdown) detail(sf surface) string {
 		fit(blocks.done(), tail, true)
 	case s.step == shutDone:
 		b.WriteString(paneHeading(th, "Result", w))
-		blocks := newStepBlocks(th, planProjects(s.plan), w)
+		blocks := newPlanBlocks(th, s.plan, w)
 		closedRows(blocks, s.closed, true)
 		if s.walk.cancelled {
 			for _, step := range s.unreached() {
@@ -1176,7 +1176,7 @@ func (s *shutdown) planBlocks(th theme.Theme, w int) []planBlock {
 		}
 	}
 	column := planColumn(stated, w)
-	blocks := newStepBlocks(th, planProjects(s.plan), w)
+	blocks := newPlanBlocks(th, s.plan, w)
 	for _, step := range s.plan {
 		op := planOp(th, "close")
 		state := func(a revier.AgentView) string {
@@ -1222,9 +1222,18 @@ type stepBlocks struct {
 	must    []string
 }
 
-// newStepBlocks is the blocks of a plan over projects.
-func newStepBlocks(th theme.Theme, projects []string, w int) *stepBlocks {
-	return &stepBlocks{th: th, w: w, column: foldedColumn(projects, w)}
+// newStepBlocks is the blocks of a plan of steps, by the name and the project of
+// each, in order.
+func newStepBlocks(th theme.Theme, projects, names []string, w int) *stepBlocks {
+	var holds []string
+	for i, name := range names {
+		if i > 0 && projects[i] == projects[i-1] {
+			holds[len(holds)-1] += ", " + name
+			continue
+		}
+		holds = append(holds, name)
+	}
+	return &stepBlocks{th: th, w: w, column: foldedColumn(projects, holds, w)}
 }
 
 // add writes a step's rows under its project's name. plain is a step with
@@ -1262,13 +1271,13 @@ func (s *stepBlocks) done() []planBlock {
 	return s.blocks
 }
 
-// planProjects names the project of each step of a plan.
-func planProjects(plan []core.CloseStep) []string {
-	projects := make([]string, len(plan))
+// newPlanBlocks is the blocks of the steps of a close.
+func newPlanBlocks(th theme.Theme, plan []core.CloseStep, w int) *stepBlocks {
+	projects, names := make([]string, len(plan)), make([]string, len(plan))
 	for i, step := range plan {
-		projects[i] = string(step.Project)
+		projects[i], names[i] = string(step.Project), step.Name()
 	}
-	return projects
+	return newStepBlocks(th, projects, names, w)
 }
 
 // ownAgent is the agent whose own panel a step closes, nil for a step that

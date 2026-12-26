@@ -424,7 +424,7 @@ func TestAFoldedRowKeepsTheEndThatTellsTheProjectApart(t *testing.T) {
 	}
 	for _, w := range []int{36, 56, 76, 116} {
 		for i, name := range names {
-			row := strings.TrimSuffix(foldedRow(th, runOp(th, "close"), revier.ProjectName(name), "editor, tests", foldedColumn(names, w), w), "\n")
+			row := strings.TrimSuffix(foldedRow(th, runOp(th, "close"), revier.ProjectName(name), "editor, tests", foldedColumn(names, []string{"editor, tests"}, w), w), "\n")
 			if got := lipgloss.Width(row); got > w {
 				t.Errorf("row at %d = %q is %d wide", w, ansi.Strip(row), got)
 			}
@@ -433,7 +433,7 @@ func TestAFoldedRowKeepsTheEndThatTellsTheProjectApart(t *testing.T) {
 			}
 		}
 	}
-	short := ansi.Strip(foldedRow(th, runOp(th, "close"), "demo", "editor, tests", foldedColumn([]string{"demo"}, 56), 56))
+	short := ansi.Strip(foldedRow(th, runOp(th, "close"), "demo", "editor, tests", foldedColumn([]string{"demo"}, []string{"editor, tests"}, 56), 56))
 	if !strings.Contains(short, "demo") || !strings.Contains(short, "editor, tests") {
 		t.Errorf("row = %q, want a short name and what it holds whole", short)
 	}

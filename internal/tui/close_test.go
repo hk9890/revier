@@ -858,3 +858,47 @@ func TestTheWaitOfACloseThatStillRunsStaysUnderWhatCameSince(t *testing.T) {
 		t.Errorf("closed %v, want the notes alone", rt.Closed)
 	}
 }
+
+// A failed survey that came under the wait of a close was never on the screen, so
+// the next key does not hide it.
+func TestTheWaitOfACloseLeavesAFailedSurveyToBeRead(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "delete")
+	m, _ = press(silence(m, rt), "down")
+	if f := footer(m); !strings.Contains(f, "rt does not answer") {
+		t.Errorf("footer = %q after the first key, want the failed survey", f)
+	}
+	if f := footer(step(m, "down")); strings.Contains(f, "rt does not answer") {
+		t.Errorf("footer = %q after the second key, want it read and gone", f)
+	}
+}
+
+// A second close leaves the wait of the first said, while that one can still run.
+func TestTwoClosesThatWaitAreBothSaid(t *testing.T) {
+	rt, _, c, projects := world(t, 2)
+	projects[1] = withNotes(projects[1])
+	rt.Add("notes:project-01", "kitty")
+	m := resize(refreshed(t, c, projects, emptyState(t)), 150, 30)
+	m, _ = press(m, "alt+t")
+	for range 5 {
+		if strings.Contains(paneCursor(m), "notes") {
+			break
+		}
+		m, _ = press(m, "down")
+	}
+	m, _ = press(m, "delete")
+	m, _ = press(m, "esc")
+	m, project := press(m, "delete")
+	if f := footer(m); !strings.Contains(f, "project-01: waiting for") {
+		t.Errorf("footer = %q, want the last close", f)
+	}
+	m, _ = press(m, "down")
+	if f := footer(m); !strings.Contains(f, "notes: waiting for") {
+		t.Errorf("footer = %q after a key, want the close that still runs", f)
+	}
+	m, _ = press(run(m, project), "up")
+	if f := footer(m); !strings.Contains(f, "notes: waiting for") {
+		t.Errorf("footer = %q once the other was dropped, want the close that still runs", f)
+	}
+}
