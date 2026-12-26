@@ -332,12 +332,12 @@ func (p *pauseScreen) none(sf surface) string {
 // blocks is the plan a block per project: ask, skip with its reason on
 // the line under it, or leave, each with the agent's state.
 func (p *pauseScreen) blocks(th theme.Theme, w int) []planBlock {
-	names := make([]string, len(p.rows))
+	names, projects := make([]string, len(p.rows)), make([]string, len(p.rows))
 	for i, r := range p.rows {
-		names[i] = agentName(r)
+		names[i], projects[i] = agentName(r), string(r.Project)
 	}
 	column := planColumn(names, w)
-	blocks := newStepBlocks(th, w)
+	blocks := newStepBlocks(th, projects, w)
 	for i, r := range p.rows {
 		name := names[i]
 		state := statusStyle(th, r.Status).Render(statusLabel(th, r.Status))

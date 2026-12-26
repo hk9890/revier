@@ -973,8 +973,9 @@ func (sc *sessionsScreen) savePlan(sf surface) string {
 // s holds, so it stands still while the restore reaches one step after another.
 func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, surveyed bool) []planBlock {
 	th := sf.spun
-	var names []string
+	var names, projects []string
 	for _, p := range s.Projects {
+		projects = append(projects, string(p.Name))
 		for _, t := range p.Targets {
 			names = append(names, string(t.Name))
 			for _, a := range t.Agents {
@@ -982,7 +983,7 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 			}
 		}
 	}
-	column := planColumn(names, w)
+	column, folded := planColumn(names, w), foldedColumn(projects, w)
 	var blocks []planBlock
 	var b strings.Builder
 	var project revier.ProjectName
@@ -1001,7 +1002,7 @@ func restoreSteps(sf surface, s session.Session, steps core.Restored, w int, sur
 			if kept {
 				op = keepOp(th, tense("keep", "kept"))
 			}
-			p.folded = foldedRow(th, op, project, core.Count(targets, "target"), w)
+			p.folded = foldedRow(th, op, project, core.Count(targets, "target"), folded, w)
 		}
 		blocks = append(blocks, p)
 		b.Reset()
@@ -1190,19 +1191,23 @@ func planRow(th theme.Theme, op, name, state, rest string, restStyle lipgloss.St
 	return head + "\n" + strings.Join(parts, "\n")
 }
 
-// foldedRow is a project folded to one line: the operation, the project's
-// name whole, and what it holds, cut to what the name leaves. A name shorter
-// than the least name column is padded to it, so short names line up; a longer
-// one pushes what it holds right. Cut from its end, projects that share a prefix
-// read as one, so a name wider than the line alone is cut in its middle and
-// keeps the end that tells it apart.
-func foldedRow(th theme.Theme, op string, project revier.ProjectName, holds string, w int) string {
-	const minGap = 2
-	head := " " + gridCell(op, planOpWidth, lipgloss.NewStyle())
-	name := elide(string(project), w-lipgloss.Width(head)-minGap)
-	gap := max(min(detailNameWidth, w-lipgloss.Width(head))-lipgloss.Width(name), minGap)
-	head += th.ProjectName.Bold(true).Render(name) + strings.Repeat(" ", gap)
+// foldedRow is a project folded to one line: the operation, the project's name
+// in column, which every folded project of the plan shares, and what it holds,
+// cut to what the column leaves.
+func foldedRow(th theme.Theme, op string, project revier.ProjectName, holds string, column nameColumn, w int) string {
+	space := lipgloss.NewStyle()
+	head := " " + gridCell(op, planOpWidth, space) + column.cell(string(project), th.ProjectName.Bold(true), space)
 	return head + th.NameDim.Render(ellipsis(holds, w-lipgloss.Width(head))) + "\n"
+}
+
+// foldedHoldsWidth is the least a folded row keeps for what its project holds,
+// which "12 targets" fits.
+const foldedHoldsWidth = 10
+
+// foldedColumn is the name column of a plan's folded rows, over the projects of
+// the whole plan, so it stands still as a walk reaches one after another.
+func foldedColumn(projects []string, w int) nameColumn {
+	return columnOf(projects, w-1-planOpWidth-foldedHoldsWidth)
 }
 
 // planRestIndent puts a rest on its own lines under the operation's word,

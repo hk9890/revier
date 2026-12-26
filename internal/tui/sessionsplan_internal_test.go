@@ -351,3 +351,37 @@ func TestTheColumnsOfARunningRestoreStandStill(t *testing.T) {
 		t.Errorf("the reason stands at column %d after the first step and at %d after the last, want it to stand still", first, last)
 	}
 }
+
+// What folded projects hold stands in one column under names of any length, and
+// a name too long for its column keeps its end.
+func TestFoldedProjectsHoldTheirCountsInOneColumn(t *testing.T) {
+	th := theme.Default()
+	names := []revier.ProjectName{"infra", "api-gateway", "observability-platform-metrics-and-tracing-collector"}
+	var s session.Session
+	var steps core.Restored
+	var plan []core.CloseStep
+	for _, name := range names {
+		s.Projects = append(s.Projects, session.Project{Name: name, Targets: []session.Target{{Name: "home"}}})
+		steps = append(steps, core.RestoreResult{RestoreStep: core.RestoreStep{Project: name, Target: "home", Action: core.RestoreRunning}})
+		plan = append(plan, core.CloseStep{Project: name, Target: "1 target"})
+	}
+	closing := shutdown{plan: plan}
+	for what, blocks := range map[string][]planBlock{
+		"restore":  restoreSteps(surface{theme: th, spun: th}, s, steps, 56, true),
+		"shutdown": closing.planBlocks(th, 56),
+	} {
+		column := -1
+		for i, b := range blocks {
+			row := strings.TrimSuffix(ansi.Strip(b.folded), "\n")
+			before, _, ok := strings.Cut(row, "1 target")
+			if at := lipgloss.Width(before); !ok || column >= 0 && at != column || lipgloss.Width(row) > 56 {
+				t.Errorf("%s: row %q, want its count at column %d within the pane", what, row, column)
+			} else {
+				column = at
+			}
+			if end := string(names[i][max(len(names[i])-9, 0):]); !strings.Contains(row, end) {
+				t.Errorf("%s: row %q, want the end of the name %q", what, row, end)
+			}
+		}
+	}
+}
