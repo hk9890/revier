@@ -239,6 +239,7 @@ func (m Model) closePlanned(msg closePlannedMsg) (tea.Model, tea.Cmd) {
 	*m.shut = shutdown{
 		step: shutConfirm, planned: true, planAt: time.Now(), projects: msg.projects, plan: msg.plan, pauses: msg.pauses,
 		one: true, project: msg.project, pick: msg.row, label: msg.label, drop: msg.drop, agent: msg.agent,
+		window: m.core.ClosesWindow(msg.plan),
 	}
 	m.shut.row = m.shut.startRow()
 	if confirms(msg) {
@@ -296,8 +297,11 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	}
 	one.closed = msg.closed
 	_, open, failed := msg.closed.Counts()
+	stays := one.window && (!one.walk.cancelled || one.walk.mayAsk()) && slices.ContainsFunc(msg.closed, func(r core.CloseResult) bool { return r.Err == nil && r.Open })
 	var rest string
 	switch {
+	case stays:
+		rest = "it may ask to save; enter shows it"
 	case one.walk.cancelled && len(one.unreached()) > 0:
 		rest = one.notReached()
 	case failed > 0:
@@ -330,7 +334,7 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 		// the close's own word. The word waits for a survey that started
 		// after the close, which is asked at once: said sooner, it stood
 		// under a row that still showed the project open.
-		said := m.closeSays(one, "the close is complete")
+		said := m.closeSays(one, ": the close is complete")
 		if m.said != "" {
 			said += "; " + m.said
 		}
@@ -340,7 +344,11 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 	if one.drop {
 		rest += "; nothing deleted"
 	}
-	m.err = errors.New(m.closeSays(one, rest))
+	link := ": "
+	if stays {
+		link = " is still open: "
+	}
+	m.err = errors.New(m.closeSays(one, link+rest))
 	return m, nil
 }
 
@@ -348,15 +356,18 @@ func (m Model) closed(msg shutdownMsg, cancelled bool) (tea.Model, tea.Cmd) {
 // The project's name gives way from its middle so that the sentence stays
 // whole: cut from its end, the line lost what the close came to.
 func (m Model) closeSays(one shutdown, rest string) string {
-	rest = ": " + rest
 	return one.titleIn(m.help.Width()-1-lipgloss.Width(rest)) + rest
 }
 
-// firstOpen is why the first step a close left open stayed, as ": home left
-// open: ..." after the count, so the footer says why and not only how many.
+// firstOpen is the first step a close left open and why it stayed, as ": home
+// left open: ..." after the count, so the footer says which one and not only how
+// many. The count says "still open" already.
 func firstOpen(closed core.Closed) string {
 	for _, r := range closed {
 		if r.Err == nil && (r.Open || r.Action.Leaves()) {
+			if why, still := strings.CutPrefix(r.Note(), "still open"); still {
+				return ": " + r.Name() + why
+			}
 			return ": " + r.Name() + " " + r.Note()
 		}
 	}

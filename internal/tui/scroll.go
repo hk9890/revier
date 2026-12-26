@@ -1,6 +1,10 @@
 package tui
 
-import "charm.land/bubbles/v2/list"
+import (
+	"strings"
+
+	"charm.land/bubbles/v2/list"
+)
 
 // The list component pages: its cursor walks to the bottom of a page and the
 // next press replaces every row on the screen. With ninety projects reached by
@@ -23,7 +27,7 @@ func (m *Model) syncBody() {
 	m.body.SetWidth(m.listWidth())
 	_, h := m.inner()
 	m.body.SetHeight(h)
-	m.bodyMore = false
+	m.bodyMore, m.bodyUnder = false, ""
 	// A screen with no list rows draws its own text in the body.
 	if s := m.screen; s != nil {
 		body := s.body(m.surface())
@@ -71,6 +75,7 @@ func (m *Model) syncBody() {
 	// is the last line of a row at every terminal height: a row cut at the
 	// bottom shows a name with no path under it. bodyView gives the lines
 	// left over back as blank ones.
+	m.bodyUnder, h = m.underRows(n*itemHeight, h)
 	m.body.SetHeight(max(h/itemHeight, 1) * itemHeight)
 	m.body.SetContent(l.View())
 	if back := m.agents.back; l == &m.agents.list && back != nil {
@@ -101,6 +106,37 @@ func (m *Model) syncBody() {
 		}
 	}
 	m.follow(top, itemHeight)
+}
+
+// underMost is the lines the text under a screen's rows has, where the body is
+// too short for it and all rows, up to half of the body.
+const underMost = 6
+
+// underRows is the text the screen in view puts under its rows, each of its lines
+// after a line break, and the lines the rows keep, for a body of h lines whose
+// rows take rows. What the rows keep does not depend on the text: they stand
+// still under a cursor that moves, and under the second click of a double click.
+// A text too long for the rest is cut with an ellipsis.
+func (m Model) underRows(rows, h int) (text string, keep int) {
+	s := m.shape()
+	if s.under == nil || m.paneWidth() > 0 {
+		return "", h
+	}
+	lines := s.under(m.surface())
+	if lines == nil {
+		return "", h
+	}
+	keep = min(rows, h-1-min(underMost, h/2))
+	if room := h - 1 - keep; len(lines) > room {
+		if room < 1 {
+			return "", keep
+		}
+		lines = append(lines[:room-1], clipTo(lines[room-1], m.listWidth()-2)+"…")
+	}
+	if len(lines) == 0 {
+		return "", keep
+	}
+	return "\n\n " + strings.Join(lines, "\n "), keep
 }
 
 // bodyList is the list the body scrolls: the rows of the screen in view, and

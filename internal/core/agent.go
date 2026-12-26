@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/hk9890/revier/internal/logging"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -41,6 +42,10 @@ var (
 	// is closed. What follows it says which.
 	ErrAgentGone = errors.New("the agent is gone")
 
+	// ErrNoAnswer means a wait ended while the runtime did not answer. What
+	// follows it says why.
+	ErrNoAnswer = errors.New("does not answer")
+
 	// ErrNoMessage means nothing here can say what the agent said last: its
 	// probe reads no conversation, or it has said nothing yet. It is a normal
 	// outcome, and what the agent's panel shows can still be read
@@ -69,6 +74,15 @@ func (c *Core) pollEvery() time.Duration {
 	}
 	return AgentPoll
 }
+
+// AwayWait is how long a wait with no deadline goes on while the runtime does
+// not answer. hc is away for less while an update restarts it.
+const AwayWait = 10 * time.Second
+
+// ShellWait is how long a shell stands in a panel whose harness was not seen
+// before it is what the agent exited to, and not a wrapper's shell between two
+// of its programs.
+const ShellWait = 10 * time.Second
 
 // KeyGap is the pause between two keys of one SendKeys call. Two keys that reach
 // a terminal program in one read are one key to it: an Esc directly before a
@@ -104,6 +118,16 @@ type Agent struct {
 
 	// target is the target the agent was found through.
 	target revier.TargetName
+	// starting is a panel whose harness was not seen yet (harnessSeen). ran
+	// says that a program ran in it, and shellSince since when a shell is back
+	// in its foreground after that, zero while none is (mayStart).
+	starting   bool
+	ran        bool
+	shellSince time.Time
+	// Gone is an agent that ended, or whose panel closed: its program had
+	// ended when Agents found it, or it went while WaitAny followed it. State
+	// is the last one read, and Panel is zero where the panel closed.
+	Gone bool
 }
 
 // untils are the statuses a wait can ask for: each state by its name, and
@@ -159,12 +183,76 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 		return Agent{}, err
 	}
 	bound := c.state().Bound[p.Name]
-	// Agents are panels, and only the runtime lists instances with panels.
-	snap, err := c.answered(ctx, nameOf(c.Runtime))
+	snap, err := c.panels(ctx)
 	if err != nil {
 		return Agent{}, err
 	}
+	reads := newStateWalk()
+	defer reads.log()
+	return c.agentIn(ctx, snap, reads, p, bound, a)
+}
+
+// Addressed is an agent as its address names it: the project, and what
+// follows the project (Agent).
+type Addressed struct {
+	Project Project
+	Addr    string
+}
+
+// Agents is the agent each of named names, in their order, all from one
+// listing. A panel that is not an agent's yet is kept, with no state: its
+// harness can still start, and a wait goes on for that. One whose program ended
+// is kept as Gone, which ends a wait at once. Every other address that Agent
+// refuses refuses them all.
+func (c *Core) Agents(ctx context.Context, named []Addressed) ([]Agent, error) {
+	addrs := make([]address, len(named))
+	for i, n := range named {
+		var err error
+		if addrs[i], err = parseAddress(n.Project, n.Addr); err != nil {
+			return nil, err
+		}
+	}
+	bound := c.state().Bound
+	snap, err := c.panels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reads := newStateWalk()
+	defer reads.log()
+	agents := make([]Agent, len(named))
+	for i, n := range named {
+		agents[i], err = c.agentIn(ctx, snap, reads, n.Project, bound[n.Project.Name], addrs[i])
+		agents[i].Gone = errors.Is(err, ErrAgentGone)
+		if err != nil && !agents[i].Gone && !errors.Is(err, ErrNotAgent) {
+			return nil, err
+		}
+		probe, ok := c.agentProbe(agents[i].Panel)
+		agents[i].ran, agents[i].starting = ok, !ok || !c.harnessSeen(probe, agents[i].Panel)
+	}
+	return agents, nil
+}
+
+// panels is a listing to find agents in. Agents are panels, and only the
+// runtime lists instances with panels, so another host's failure costs nothing.
+// A ctx with no deadline gets AwayWait, so a runtime that hangs does not hold
+// the caller for good.
+func (c *Core) panels(ctx context.Context) (snapshot, error) {
+	if _, ends := ctx.Deadline(); !ends {
+		var stop context.CancelFunc
+		ctx, stop = context.WithTimeout(ctx, AwayWait)
+		defer stop()
+	}
+	snap, err := c.answered(ctx, nameOf(c.Runtime))
+	if err != nil {
+		return nil, err
+	}
 	snap = c.unseen(ctx, snap)
+	// Cut short, unseen leaves in the records it could not ask about.
+	return snap, ctx.Err()
+}
+
+// agentIn is the agent a names in a listing, as Agent finds it.
+func (c *Core) agentIn(ctx context.Context, snap snapshot, reads *probeWalk, p Project, bound Bindings, a address) (Agent, error) {
 	scope := c.running(snap, p, bound, a.target)
 	if a.target != "" && len(scope) == 0 {
 		return Agent{}, fmt.Errorf("%s is not running", a.where)
@@ -176,10 +264,6 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 	}
 
 	var found []Agent
-	// One walk over the panels: a cut, or a failure their probe's shared
-	// source gives every panel, is one line, as probeWalk.log says.
-	reads := newStateWalk()
-	defer reads.log()
 	for _, h := range scope {
 		for _, panel := range h.inst.Panels {
 			if a.byPanel && panel.ID != a.panel {
@@ -191,7 +275,7 @@ func (c *Core) Agent(ctx context.Context, p Project, addr string) (Agent, error)
 					return Agent{Ref: h.inst.Ref, Panel: panel}, fmt.Errorf("%s: %w: %s", a.where, ErrAgentGone, leftBehind(panel))
 				}
 				if a.byPanel {
-					return Agent{}, fmt.Errorf("%s is %w: %s", a.where, ErrNotAgent, notAgentReason(panel))
+					return Agent{Ref: h.inst.Ref, Panel: panel}, fmt.Errorf("%s is %w: %s", a.where, ErrNotAgent, notAgentReason(panel))
 				}
 				continue
 			}
@@ -437,56 +521,130 @@ func (c *Core) agentProbe(panel revier.Panel) (revier.AgentProbe, bool) {
 	return c.probeFor(panel)
 }
 
-// Wait blocks until the agent's status is one of until, and returns the state
-// that matched. When ctx ends first it returns ctx's error with the last state
-// read, which is how a caller tells a timeout from a failure.
+// Wait is WaitAny on the one agent, and returns its last state. An agent that
+// is gone is ErrAgentGone, with the reason, and a panel that holds no agent when
+// ctx ends is ErrNotAgent, unless the runtime does not answer then.
 func (c *Core) Wait(ctx context.Context, a Agent, until []revier.Status) (revier.AgentState, error) {
-	state := a.State
-	for !slices.Contains(until, state.Status) {
-		select {
-		case <-ctx.Done():
-			return state, ctx.Err()
-		case <-time.After(c.pollEvery()):
-		}
-		next, err := c.reread(ctx, a)
-		if err != nil {
-			// A host call cut short by the deadline is the deadline.
-			if ctx.Err() != nil {
-				return state, ctx.Err()
-			}
-			return state, err
-		}
-		state = next
+	agents := []Agent{a}
+	_, err := c.WaitAny(ctx, agents, until)
+	a = agents[0]
+	if a.Gone {
+		return a.State, goneFrom(a.Panel)
 	}
-	return state, nil
+	if _, ok := c.agentProbe(a.Panel); !ok && ctx.Err() != nil && !errors.Is(err, ErrNoAnswer) {
+		return a.State, fmt.Errorf("%w: %s", ErrNotAgent, notAgentReason(a.Panel))
+	}
+	return a.State, err
 }
 
-// StartedAgent is the agent addr names in p, once its harness has started. The
-// panel of a new agent tab is a shell until then, so a panel that is not an
-// agent's is looked up again, every pollEvery, until ctx ends, and the refusal
-// it ended on is returned. Only a panel address is refused with ErrNotAgent: an
-// address with no agent in it fails at once, and so does a panel whose program
-// ended.
-func (c *Core) StartedAgent(ctx context.Context, p Project, addr string) (Agent, error) {
-	var notAgent error
-	for {
-		a, err := c.Agent(ctx, p, addr)
-		switch {
-		case errors.Is(err, ErrNotAgent):
-			notAgent = err
-		case err != nil && ctx.Err() != nil && notAgent != nil:
-			// The deadline cut the lookup short: the panel is still what the
-			// last lookup found.
-			return Agent{}, notAgent
-		default:
-			return a, err
+// WaitAny blocks until the status of one of agents is one of until, and returns
+// its place, the first in their order where several match in one listing. An
+// agent that is gone ends the wait too, marked Gone: the others still work, so
+// it is no error. agents hold the last state read, also when ctx ends first,
+// which returns ctx's error. One listing serves all agents of a poll.
+//
+// A runtime that does not answer ends no agent. The wait goes on to its
+// deadline, or for AwayWait where it has none, and is ErrNoAnswer when it ends
+// so. A runtime that cannot be used at all (revier.ErrNoRuntime) ends it at
+// once.
+func (c *Core) WaitAny(ctx context.Context, agents []Agent, until []revier.Status) (int, error) {
+	if i := slices.IndexFunc(agents, func(a Agent) bool { return a.Gone || slices.Contains(until, a.State.Status) }); i >= 0 {
+		return i, nil
+	}
+	_, ends := ctx.Deadline()
+	answered := time.Now()
+	var away error // why the runtime does not answer, nil while it does
+	noAnswer := func() error { return fmt.Errorf("%s %w: %w", c.Runtime.Name(), ErrNoAnswer, away) }
+	cut := func() error {
+		if away != nil {
+			return noAnswer()
 		}
+		return ctx.Err()
+	}
+	for {
 		select {
 		case <-ctx.Done():
-			return Agent{}, notAgent
+			return -1, cut()
 		case <-time.After(c.pollEvery()):
 		}
+		left := AwayWait
+		if !ends {
+			left = max(AwayWait-time.Since(answered), c.pollEvery())
+		}
+		listing, stop := context.WithTimeout(ctx, left)
+		instances, err := c.listed(listing, agents...)
+		stop()
+		if ctx.Err() != nil {
+			return -1, cut()
+		}
+		// Logs "instances" at Warn with host and err, and "instances:
+		// recovered", as Core.listing does and under its key: once per cause
+		// while the runtime does not answer the wait.
+		logging.Repeat("instances\x00"+c.Runtime.Name(), "instances", err, "host", c.Runtime.Name())
+		away = err
+		switch {
+		case errors.Is(err, revier.ErrNoRuntime):
+			return -1, err
+		case err != nil && !ends && time.Since(answered) >= AwayWait:
+			return -1, noAnswer()
+		case err != nil:
+			continue
+		}
+		answered = time.Now()
+		i, err := c.anyIn(ctx, instances, agents, until)
+		if err != nil || i >= 0 {
+			return i, err
+		}
 	}
+}
+
+// anyIn is one poll of WaitAny: it reads agents from one listing, in order, up
+// to the one that ends the wait, and returns its place, -1 for none.
+func (c *Core) anyIn(ctx context.Context, instances []revier.Instance, agents []Agent, until []revier.Status) (int, error) {
+	reads := newStateWalk()
+	defer reads.log()
+	for i := range agents {
+		a := &agents[i]
+		panel, probe, err := c.panelOf(instances, *a)
+		a.Panel = panel
+		if err != nil && panel.ID != "" && !panel.Ended && a.mayStart() {
+			continue
+		}
+		if err != nil {
+			a.Gone = true
+			return i, nil
+		}
+		state := c.statusOf(ctx, panel, reads.state(ctx, probe, a.Ref, panel))
+		matched := slices.Contains(until, state.Status)
+		if !matched && ctx.Err() != nil {
+			// A read the deadline cut says nothing of the agent.
+			return -1, ctx.Err()
+		}
+		a.State, a.starting = state, a.starting && !c.harnessSeen(probe, panel)
+		a.ran, a.shellSince = true, time.Time{}
+		if matched {
+			return i, nil
+		}
+	}
+	return -1, nil
+}
+
+// mayStart reports whether the harness of a panel that runs no agent now can
+// still start: until it was seen, and for ShellWait once a program ran, which can
+// have been a harness that sends no records.
+func (a *Agent) mayStart() bool {
+	if a.ran && a.shellSince.IsZero() {
+		a.shellSince = time.Now()
+	}
+	return a.starting && (!a.ran || time.Since(a.shellSince) < ShellWait)
+}
+
+// harnessSeen reports whether the program in an agent's panel is known to be
+// its harness. The probe of the status probe's name claims any program in a
+// panel its project declares an agent's, also one that a wrapper runs before
+// the harness, so there a record says it.
+func (c *Core) harnessSeen(probe revier.AgentProbe, panel revier.Panel) bool {
+	return c.StatusProbe == nil || probe.Name() != c.StatusProbe.Name() || c.StatusProbe.Match(panel)
 }
 
 // Prompt types one line into an agent and submits it. It refuses an agent that
@@ -753,25 +911,76 @@ func (c *Core) Said(ctx context.Context, a Agent) (revier.AgentDetail, error) {
 
 // reread reads the agent's panel again, from one listing of the runtime.
 func (c *Core) reread(ctx context.Context, a Agent) (revier.AgentState, error) {
+	instances, err := c.listed(ctx, a)
+	if err != nil {
+		return revier.AgentState{}, err
+	}
+	panel, probe, err := c.panelOf(instances, a)
+	if err != nil {
+		return revier.AgentState{}, err
+	}
+	return c.read(ctx, probe, a.Ref, panel), nil
+}
+
+// listed is the runtime's instances, without what the person has seen, to look
+// for agents in: a panel it lacks is closed. hc lists nothing and does not fail
+// while no core runs, as when an update restarts it, so a listing that lacks a
+// panel is taken again once the runtime answered for that panel.
+func (c *Core) listed(ctx context.Context, agents ...Agent) ([]revier.Instance, error) {
 	instances, err := c.Runtime.Instances(ctx)
 	if err != nil {
-		return revier.AgentState{}, fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
+		return nil, fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
 	}
-	for _, inst := range c.withoutSeen(ctx, instances) {
+	for _, a := range agents {
+		if holds(instances, a) {
+			continue
+		}
+		if _, err := c.Runtime.ReadPanel(ctx, a.Ref, a.Panel.ID); err != nil && !errors.Is(err, revier.ErrPanelGone) {
+			return nil, err
+		}
+		if instances, err = c.Runtime.Instances(ctx); err != nil {
+			return nil, fmt.Errorf("%s: instances: %w", c.Runtime.Name(), err)
+		}
+		break
+	}
+	instances = c.withoutSeen(ctx, instances)
+	// Cut short, withoutSeen leaves in the records it could not ask about.
+	return instances, ctx.Err()
+}
+
+// holds reports whether a listing has the agent's panel.
+func holds(instances []revier.Instance, a Agent) bool {
+	return slices.ContainsFunc(instances, func(in revier.Instance) bool {
+		_, ok := panelIn(in, a.Panel.ID)
+		return ok && in.Ref.ID == a.Ref.ID
+	})
+}
+
+// panelOf is the agent's panel in a listing, and the probe that reads it. An
+// agent that is gone answers ErrAgentGone, with the panel where it is still
+// listed.
+func (c *Core) panelOf(instances []revier.Instance, a Agent) (revier.Panel, revier.AgentProbe, error) {
+	for _, inst := range instances {
 		if inst.Ref.ID != a.Ref.ID {
 			continue
 		}
-		for _, panel := range inst.Panels {
-			if panel.ID != a.Panel.ID {
-				continue
-			}
+		if panel, ok := panelIn(inst, a.Panel.ID); ok {
 			if probe, ok := c.agentProbe(panel); ok {
-				return c.read(ctx, probe, inst.Ref, panel), nil
+				return panel, probe, nil
 			}
-			return revier.AgentState{}, fmt.Errorf("%w: %s", ErrAgentGone, leftBehind(panel))
+			return panel, nil, goneFrom(panel)
 		}
 	}
-	return revier.AgentState{}, fmt.Errorf("%w: its panel is closed", ErrAgentGone)
+	return revier.Panel{}, nil, goneFrom(revier.Panel{})
+}
+
+// goneFrom is ErrAgentGone for the panel an agent left, zero for one that is
+// closed.
+func goneFrom(panel revier.Panel) error {
+	if panel.ID == "" {
+		return fmt.Errorf("%w: its panel is closed", ErrAgentGone)
+	}
+	return fmt.Errorf("%w: %s", ErrAgentGone, leftBehind(panel))
 }
 
 // leftBehind says what the panel of an agent no probe claims any more runs:

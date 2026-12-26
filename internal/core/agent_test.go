@@ -12,6 +12,7 @@ import (
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/hosttest"
+	"github.com/hk9890/revier/internal/testenv"
 	"github.com/hk9890/revier/pkg/revier"
 )
 
@@ -139,8 +140,8 @@ func TestAProgramThatEndedIsNoAgent(t *testing.T) {
 	if home := v.Targets[0]; home.Ref == (revier.TargetRef{}) {
 		t.Errorf("home = %+v, want it still up", home)
 	}
-	if _, err := c.StartedAgent(t.Context(), p, "home:1"); !errors.Is(err, core.ErrAgentGone) || !strings.Contains(err.Error(), "its program ended") {
-		t.Errorf("StartedAgent = %v, want ErrAgentGone with the reason", err)
+	if _, err := waitOne(t.Context(), t, c, "home:1"); !errors.Is(err, core.ErrAgentGone) || !strings.Contains(err.Error(), "its program ended") {
+		t.Errorf("Wait = %v, want ErrAgentGone with the reason", err)
 	}
 }
 
@@ -219,68 +220,367 @@ func TestWaitEndsWhenTheAgentIsGone(t *testing.T) {
 	}
 }
 
-// The panel of a new agent tab is a shell until its harness starts:
-// StartedAgent looks it up again until it is an agent's.
-func TestStartedAgentWaitsForTheHarnessToStart(t *testing.T) {
-	c, rt := agentCore(shellPanel("1"))
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		rt.Replace(agentPanel("1", "busy"))
-	}()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+// restarting is a runtime whose core is away for some listings after the
+// first, as hc's is while an update restarts it: it lists nothing, with no
+// error, and answers for no panel.
+type restarting struct {
+	*hosttest.FakeRuntime
+	listed bool
+	away   int
+}
 
-	a, err := c.StartedAgent(ctx, prepared(t, project()), "home:1")
-	if err != nil || a.Panel.ID != "1" || a.State.Status != revier.StatusWorking {
-		t.Fatalf("StartedAgent = %+v, %v; want panel 1, running", a, err)
+func (r *restarting) Instances(ctx context.Context) ([]revier.Instance, error) {
+	if r.listed && r.away > 0 {
+		r.away--
+		return nil, nil
+	}
+	r.listed = true
+	return r.FakeRuntime.Instances(ctx)
+}
+
+func (r *restarting) ReadPanel(ctx context.Context, ref revier.TargetRef, panel revier.PanelID) (string, error) {
+	if r.away > 0 {
+		return "", errors.New("no core running")
+	}
+	return r.FakeRuntime.ReadPanel(ctx, ref, panel)
+}
+
+// A runtime that restarts during a wait ends no agent, and neither does a
+// listing it fails: the wait sees the agent come to rest after it.
+func TestAWaitOutlastsARestartOfTheRuntime(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "busy"), agentPanel("2", "busy"))
+	idle := []revier.Status{revier.StatusIdle}
+	for _, addrs := range [][]string{{"home:1"}, {"home:1", "home:2"}} {
+		rt.Retitle("1", "busy")
+		c.Runtime = &restarting{FakeRuntime: rt, away: 3}
+		onListing(rt, 3, func() { rt.Retitle("1", "idle") })
+		if agents, i, err := waitAny(t, c, addrs...); err != nil || i != 0 || agents[0].Gone {
+			t.Errorf("WaitAny(%v) = %d, %v with %+v; want place 0, idle", addrs, i, err, agents)
+		}
+	}
+
+	rt.Retitle("1", "busy")
+	c.Runtime = rt
+	a, err := c.Agent(t.Context(), prepared(t, project()), "home:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Runtime = &restarting{FakeRuntime: rt, listed: true, away: 3}
+	onListing(rt, 2, func() { rt.Retitle("1", "idle") })
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if state, err := c.Wait(ctx, a, idle); err != nil || state.Status != revier.StatusIdle {
+		t.Errorf("Wait = %+v, %v; want idle", state, err)
 	}
 }
 
-// A panel that never becomes an agent's ends on ctx with the refusal of the
-// last lookup, which says what the panel still is.
-func TestStartedAgentEndsOnItsContextWithTheRefusal(t *testing.T) {
-	c, _ := agentCore(shellPanel("1"))
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-
-	if _, err := c.StartedAgent(ctx, prepared(t, project()), "home:1"); !errors.Is(err, core.ErrNotAgent) {
-		t.Fatalf("err = %v, want ErrNotAgent", err)
+// A runtime that stays away holds a wait to its timeout. A wait with none
+// fails with the runtime's reason, and calls no agent gone.
+func TestAWaitOnARuntimeThatStaysAwayEnds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		timeout, want time.Duration
+		says          string
+	}{
+		"with a timeout": {timeout: time.Minute, want: time.Minute, says: "rt does not answer"},
+		"with none":      {want: core.AwayWait, says: "rt does not answer"},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			c, rt := agentCore(agentPanel("1", "busy"), agentPanel("2", "busy"))
+			agents, err := c.Agents(t.Context(), addressed(t, "home:1", "home:2"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Runtime = &restarting{FakeRuntime: rt, listed: true, away: 1 << 30}
+			ctx := t.Context()
+			if tc.timeout > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, tc.timeout)
+				defer cancel()
+			}
+			start := time.Now()
+			_, err = c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle})
+			if err == nil || !strings.Contains(err.Error(), tc.says) || !strings.Contains(err.Error(), "no core running") || agents[0].Gone {
+				t.Errorf("%s: WaitAny = %v with %+v; want %q and no agent gone", name, err, agents, tc.says)
+			}
+			if took := time.Since(start).Round(time.Second); took != tc.want {
+				t.Errorf("%s: the wait took %s, want %s", name, took, tc.want)
+			}
+		})
 	}
 }
 
-// A core with Poll set looks a shell panel up again at that interval, not at
-// AgentPoll.
-func TestStartedAgentLooksAPanelUpAgainAtTheCoresPoll(t *testing.T) {
+// wedged is a runtime that takes a listing and does not answer it for an hour.
+type wedged struct{ *hosttest.FakeRuntime }
+
+func (w wedged) Instances(ctx context.Context) ([]revier.Instance, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(time.Hour):
+		return nil, errors.New("an hour with no answer")
+	}
+}
+
+// A listing that is never answered holds neither the lookup nor the wait for
+// good where they have no timeout, and a timeout says why.
+func TestAWaitOnARuntimeThatHangsEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, rt := agentCore(agentPanel("1", "busy"))
+		agents, err := c.Agents(t.Context(), addressed(t, "home:1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Runtime = wedged{rt}
+		for name, call := range map[string]func() error{
+			"Agents": func() error { _, err := c.Agents(t.Context(), addressed(t, "home:1")); return err },
+			"WaitAny": func() error {
+				_, err := c.WaitAny(t.Context(), agents, []revier.Status{revier.StatusIdle})
+				return err
+			},
+		} {
+			start := time.Now()
+			if err := call(); !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("%s = %v, want the end of its listing", name, err)
+			}
+			if took := time.Since(start).Round(time.Second); took != core.AwayWait {
+				t.Errorf("%s took %s, want %s", name, took, core.AwayWait)
+			}
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		if _, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle}); err == nil || !strings.Contains(err.Error(), "rt does not answer") {
+			t.Errorf("WaitAny with a timeout = %v, want that rt does not answer", err)
+		}
+	})
+}
+
+// An outage in a wait is one line in the log, and its end another.
+func TestAWaitLogsAnOutageOnce(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "busy"))
+	agents, err := c.Agents(t.Context(), addressed(t, "home:1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Runtime = &restarting{FakeRuntime: rt, listed: true, away: 5}
+	onListing(rt, 2, func() { rt.Retitle("1", "idle") })
+	logged := testenv.CaptureLog(t)
+	if _, err := c.WaitAny(t.Context(), agents, []revier.Status{revier.StatusIdle}); err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range []string{`"msg":"instances"`, `"msg":"instances: recovered"`} {
+		if n := strings.Count(logged.String(), msg); n != 1 {
+			t.Errorf("%d lines with %s, want 1:\n%s", n, msg, logged.String())
+		}
+	}
+}
+
+// waitAny finds the agents of addrs in the project and waits until one is at
+// rest. The deadline only bounds the test.
+func waitAny(t *testing.T, c *core.Core, addrs ...string) ([]core.Agent, int, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	agents, err := c.Agents(ctx, addressed(t, addrs...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, err := c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle})
+	return agents, i, err
+}
+
+func addressed(t *testing.T, addrs ...string) []core.Addressed {
+	t.Helper()
+	p := prepared(t, project())
+	named := make([]core.Addressed, len(addrs))
+	for i, addr := range addrs {
+		named[i] = core.Addressed{Project: p, Addr: addr}
+	}
+	return named
+}
+
+// onListing runs then at the nth listing of the runtime, before it answers.
+func onListing(rt *hosttest.FakeRuntime, n int, then func()) {
+	rt.OnInstances = func() {
+		if n--; n == 0 {
+			then()
+		}
+	}
+}
+
+func TestWaitAnyEndsOnTheFirstThatMatches(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "busy"), agentPanel("2", "busy"), agentPanel("3", "busy"))
+	onListing(rt, 3, func() { rt.Retitle("2", "idle") })
+
+	agents, i, err := waitAny(t, c, "home:1", "home:2", "home:3")
+	if err != nil || i != 1 || agents[i].State.Status != revier.StatusIdle {
+		t.Fatalf("WaitAny = %d, %v with %+v; want place 1, idle", i, err, agents)
+	}
+}
+
+// Several that match in one listing are the first in the order given, at the
+// start and later alike.
+func TestWaitAnyTakesTheOrderGiven(t *testing.T) {
+	for _, listing := range []int{1, 2} {
+		c, rt := agentCore(agentPanel("1", "busy"), agentPanel("2", "busy"), agentPanel("3", "busy"))
+		onListing(rt, listing, func() {
+			rt.Retitle("1", "idle")
+			rt.Retitle("3", "idle")
+		})
+		if _, i, err := waitAny(t, c, "home:2", "home:3", "home:1"); err != nil || i != 1 {
+			t.Errorf("idle at listing %d: WaitAny = %d, %v; want place 1, home:3", listing, i, err)
+		}
+	}
+}
+
+// Whether the agent exited to its shell, its program ended or its tab was
+// closed, the wait ends on it, with the state it was in last.
+func TestWaitAnyEndsOnAnAgentThatIsGone(t *testing.T) {
+	ended := agentPanel("2", "busy")
+	ended.Ended = true
+	for name, end := range map[string]func(*hosttest.FakeRuntime, revier.TargetRef){
+		"exited to its shell": func(rt *hosttest.FakeRuntime, _ revier.TargetRef) { rt.Replace(shellPanel("2")) },
+		"program ended":       func(rt *hosttest.FakeRuntime, _ revier.TargetRef) { rt.Replace(ended) },
+		"tab closed": func(rt *hosttest.FakeRuntime, ref revier.TargetRef) {
+			if err := rt.ClosePanel(t.Context(), ref, "2"); err != nil {
+				t.Error(err)
+			}
+		},
+	} {
+		c, rt := agentCore(agentPanel("1", "busy"), agentPanel("2", "busy"))
+		first, err := c.Agent(t.Context(), prepared(t, project()), "home:2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		onListing(rt, 2, func() { end(rt, first.Ref) })
+
+		agents, i, err := waitAny(t, c, "home:1", "home:2")
+		if err != nil || i != 1 || !agents[i].Gone || agents[i].State.Status != revier.StatusWorking {
+			t.Errorf("%s: WaitAny = %d, %v with %+v; want place 1, gone, last working", name, i, err, agents)
+		}
+	}
+}
+
+// A panel whose harness has not started is waited for, and is not gone. One
+// that closes before its harness starts is.
+func TestWaitAnyWaitsForAHarnessToStart(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "busy"), shellPanel("2"))
+	onListing(rt, 4, func() { rt.Replace(agentPanel("2", "idle")) })
+	if agents, i, err := waitAny(t, c, "home:1", "home:2"); err != nil || i != 1 || agents[i].Gone {
+		t.Errorf("WaitAny = %d, %v with %+v; want place 1, started", i, err, agents)
+	}
+
+	ended := shellPanel("2")
+	ended.Ended = true
+	c, rt = agentCore(agentPanel("1", "busy"), shellPanel("2"))
+	onListing(rt, 4, func() { rt.Replace(ended) })
+	if agents, i, err := waitAny(t, c, "home:1", "home:2"); err != nil || i != 1 || !agents[i].Gone {
+		t.Errorf("WaitAny = %d, %v with %+v; want place 1, gone", i, err, agents)
+	}
+}
+
+func TestWaitAnyTimesOutWithTheLastStates(t *testing.T) {
+	c, _ := agentCore(agentPanel("1", "busy"), agentPanel("2", "ask"))
+	agents, err := c.Agents(t.Context(), addressed(t, "home:1", "home:2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	_, err = c.WaitAny(ctx, agents, []revier.Status{revier.StatusIdle})
+	if !errors.Is(err, context.DeadlineExceeded) || agents[0].State.Status != revier.StatusWorking || agents[1].State.Status != revier.StatusBlocked {
+		t.Fatalf("WaitAny = %v with %+v; want the deadline, working and blocked", err, agents)
+	}
+}
+
+// The lookup and each poll cost one listing of the runtime, however many
+// agents are waited for.
+func TestWaitAnyListsOncePerPoll(t *testing.T) {
+	c, rt := agentCore(agentPanel("1", "busy"), agentPanel("2", "busy"), agentPanel("3", "busy"))
+	onListing(rt, 4, func() { rt.Retitle("3", "idle") })
+	if _, i, err := waitAny(t, c, "home:1", "home:2", "home:3"); err != nil || i != 2 {
+		t.Fatalf("WaitAny = %d, %v; want place 2", i, err)
+	}
+	if rt.InstancesCalls != 4 {
+		t.Errorf("%d listings, want 4: one for the lookup and one for each of 3 polls", rt.InstancesCalls)
+	}
+}
+
+// An agent whose program ended before the wait ends it at once, in the order
+// given: of two that end together, the wait after the first finds the second.
+func TestWaitAnyEndsAtOnceOnAnAgentThatEndedBefore(t *testing.T) {
+	ended := agentPanel("3", "idle")
+	ended.Ended = true
+	c, _ := agentCore(agentPanel("1", "busy"), agentPanel("2", "idle"), ended)
+	for _, tc := range []struct {
+		addrs []string
+		place int
+		gone  bool
+	}{
+		{[]string{"home:1", "home:3"}, 1, true},
+		{[]string{"home:3", "home:2"}, 0, true},
+		{[]string{"home:2", "home:3"}, 0, false},
+	} {
+		if agents, i, err := waitAny(t, c, tc.addrs...); err != nil || i != tc.place || agents[i].Gone != tc.gone {
+			t.Errorf("WaitAny(%v) = %d, %v with %+v; want place %d, gone %v", tc.addrs, i, err, agents, tc.place, tc.gone)
+		}
+	}
+}
+
+// One address that names no agent refuses them all, as it refuses Agent.
+func TestAgentsRefusesAnAddressThatNamesNoAgent(t *testing.T) {
+	c, _ := agentCore(agentPanel("1", "idle"))
+	for _, addr := range []string{"home:9", "nosuch", "editor"} {
+		if agents, err := c.Agents(t.Context(), addressed(t, "home:1", addr)); err == nil {
+			t.Errorf("Agents(home:1, %s) = %+v, want it refused", addr, agents)
+		}
+	}
+}
+
+// waitOne finds the agent of addr and waits until it is at rest.
+func waitOne(ctx context.Context, t *testing.T, c *core.Core, addr string) (revier.AgentState, error) {
+	t.Helper()
+	agents, err := c.Agents(ctx, addressed(t, addr))
+	if err != nil {
+		return revier.AgentState{}, err
+	}
+	return c.Wait(ctx, agents[0], []revier.Status{revier.StatusIdle})
+}
+
+// The panel of a new agent tab is a shell until its harness starts: a wait
+// goes on, reading at the core's Poll and not at AgentPoll.
+func TestWaitWaitsForTheHarnessToStart(t *testing.T) {
 	c, rt := agentCore(shellPanel("1"))
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		rt.Replace(agentPanel("1", "agent idle"))
-	}()
+	onListing(rt, 5, func() { rt.Replace(agentPanel("1", "idle")) })
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
 	start := time.Now()
-	if _, err := c.StartedAgent(ctx, prepared(t, project()), "home:1"); err != nil {
-		t.Fatalf("StartedAgent: %v", err)
+	if state, err := waitOne(ctx, t, c, "home:1"); err != nil || state.Status != revier.StatusIdle {
+		t.Fatalf("Wait = %+v, %v; want idle", state, err)
 	}
 	if time.Since(start) >= core.AgentPoll {
-		t.Error("StartedAgent looked the panel up again at AgentPoll, not at the core's Poll")
+		t.Error("Wait read the panel again at AgentPoll, not at the core's Poll")
 	}
 }
 
-// Only a panel that is not an agent's is looked up again: an address with no
-// agent in it fails at once.
-func TestStartedAgentFailsAtOnceWhereNoPanelIsNamed(t *testing.T) {
+// A panel that never becomes an agent's ends the wait on ctx with what the
+// panel still is.
+func TestWaitOnAShellEndsOnItsContextWithTheRefusal(t *testing.T) {
 	c, _ := agentCore(shellPanel("1"))
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
 
-	start := time.Now()
-	if _, err := c.StartedAgent(ctx, prepared(t, project()), ""); !errors.Is(err, core.ErrNoAgent) {
-		t.Fatalf("err = %v, want ErrNoAgent", err)
+	if _, err := waitOne(ctx, t, c, "home:1"); !errors.Is(err, core.ErrNotAgent) || !strings.Contains(err.Error(), "its foreground is a shell") {
+		t.Fatalf("err = %v, want ErrNotAgent with the reason", err)
 	}
-	if time.Since(start) >= core.AgentPoll {
-		t.Error("StartedAgent looked the address up again")
+}
+
+// Only a panel address waits for a harness: a project with no agent in it
+// fails at once.
+func TestAgentsFailsWhereNoPanelIsNamed(t *testing.T) {
+	c, _ := agentCore(shellPanel("1"))
+	if _, err := c.Agents(t.Context(), addressed(t, "")); !errors.Is(err, core.ErrNoAgent) {
+		t.Fatalf("err = %v, want ErrNoAgent", err)
 	}
 }
 

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -13,10 +14,14 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"golang.org/x/sys/unix"
+	"golang.org/x/term"
 
 	"github.com/hk9890/revier/internal/core"
 	"github.com/hk9890/revier/internal/popupswitch"
+	"github.com/hk9890/revier/internal/theme"
+	"github.com/hk9890/revier/pkg/revier"
 )
 
 // Another machine in this surface's place: its own revier draws on this
@@ -28,9 +33,17 @@ import (
 // person asks for the list of machines there: this one opens it.
 const LeftForMachines = 91
 
-// FailedThere is the status of a visit whose revier came up there and failed:
-// the machine answers.
+// FailedThere is the status of a visit that the machine's own revier refused, or
+// whose surface came up there and failed: the machine answers.
 const FailedThere = 92
+
+// NoRevierThere is the status of a visit to a machine that answers and has no
+// revier.
+const NoRevierThere = 93
+
+// LeftConnecting is the status of a visit the person left before the machine
+// answered.
+const LeftConnecting = 94
 
 // Reach is the command that shows the machine called host on this terminal,
 // and where each press of a desktop key over it is written, one line each.
@@ -160,14 +173,22 @@ func (m *Model) goTo(host string) tea.Cmd {
 }
 
 // visited is the process that shows another machine. Once it ended, what was
-// typed for that machine and nobody read is dropped: it must not act here.
+// typed for that machine and nobody read is dropped: it must not act here. The
+// terminal is as it was before, also when the process was killed: this surface
+// gives the shell back what it finds here.
 type visited struct{ process }
 
 func (v visited) Run() error {
-	err := v.process.Run()
-	if in, ok := v.Stdin.(*os.File); ok {
-		_ = unix.IoctlSetInt(int(in.Fd()), unix.TCFLSH, unix.TCIFLUSH)
+	in, ok := v.Stdin.(*os.File)
+	if !ok {
+		return v.process.Run()
 	}
+	was, stateErr := term.GetState(int(in.Fd()))
+	err := v.process.Run()
+	if stateErr == nil {
+		_ = term.Restore(int(in.Fd()), was)
+	}
+	_ = unix.IoctlSetInt(int(in.Fd()), unix.TCFLSH, unix.TCIFLUSH)
 	return err
 }
 
@@ -180,7 +201,7 @@ type backMsg struct {
 }
 
 // back is this machine again. The person asked for the list of machines there,
-// or left it, or the line was lost: then the list says why on its row, and the
+// or left it, or left while it was connected to, or the line was lost: then the list says why on its row, and the
 // next raise tries the machine again first, since the popup stays on a machine
 // until the person leaves it.
 func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
@@ -203,13 +224,19 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	}](msg.err); ok {
 		status = exit.ExitCode()
 	}
-	if status == LeftForMachines {
+	switch status {
+	case LeftForMachines:
 		m.machines.hosts.Select(0)
+		return m, tea.Batch(files, list)
+	case LeftConnecting:
 		return m, tea.Batch(files, list)
 	}
 	why := lastSaid(msg.said)
 	if why == nil {
 		why = msg.err
+	}
+	if status == NoRevierThere {
+		why = noRevier{why}
 	}
 	// Logs "machine: lost" at Warn with machine and err: the surface of
 	// another machine ended by itself, or never came up.
@@ -218,6 +245,12 @@ func (m Model) back(msg backMsg) (tea.Model, tea.Cmd) {
 	m.redial = msg.host
 	return m, tea.Batch(files, list, m.offScreen())
 }
+
+// noRevier is why a machine that answers and has no revier could not be shown, in
+// the words of the visit's process.
+type noRevier struct{ error }
+
+func (noRevier) Unwrap() error { return revier.ErrNoRevier }
 
 // offScreen asks whether the popup is hidden: the machine's surface hid it, and
 // this one did not see that. It answers as this surface's own hide does.
@@ -273,16 +306,58 @@ func (s *machinesScreen) has(host string) bool {
 	return ok
 }
 
-// machineLead names the machine on the bar, once there is another one to take
-// it for.
+func remoteName(th theme.Theme, machine string) string {
+	return th.Remote.Render(th.Glyphs.Remote + " " + machine)
+}
+
+// thisMachine is what a text calls the machine it stands on.
+const thisMachine = "this machine"
+
+// here is what the texts of the surface call the machine it runs on: by its
+// name on another one's desktop, where the list of machines calls that desktop
+// this machine.
+func (m Model) here() string {
+	if m.leaves != nil {
+		return m.machine
+	}
+	return thisMachine
+}
+
+// machineLead names the machine at the start of the top line, once there is
+// another one to take it for: on the lists, and on another one's desktop on
+// every screen. A long name is cut to a third of the line, and further where
+// the title and the widest button after it, with the burger, need the room.
 func (m Model) machineLead() string {
+	w, _ := m.inner()
+	room := max(w/3, minLeadName)
+	if buttons := m.buttons(); len(buttons) > 0 {
+		beside := lipgloss.Width("  "+m.theme.Glyphs.Remote+"  ") + lipgloss.Width(m.barModifier())
+		if title := m.header().title; title != "" {
+			beside += lipgloss.Width(title + "  ")
+		}
+		widest := 0
+		for _, b := range buttons {
+			widest = max(widest, barWidth([]barAction{b, {label: burgerLabel}}, m.barModifier()))
+		}
+		room = min(room, max(w-beside-widest, 1))
+	}
+	name := ellipsis(m.machine, room)
 	switch {
-	case m.machine == "" || m.screen != nil:
+	case m.machine == "":
 		return ""
 	case m.leaves != nil:
-		return " " + m.theme.Remote.Render(m.theme.Glyphs.Remote+" "+m.machine) + "  "
-	case !m.others:
+		return " " + remoteName(*m.theme, name) + "  "
+	case !m.others || m.screen != nil:
 		return ""
 	}
-	return " " + m.theme.NameDim.Render(m.machine) + "  "
+	return " " + m.theme.NameDim.Render(name) + "  "
+}
+
+// minLeadName is the columns a machine's name keeps on a narrow terminal.
+const minLeadName = 12
+
+// titled is the title of the screen in view after the machine's name, where it
+// has one there.
+func (m Model) titled() string {
+	return cmp.Or(m.machineLead(), " ") + m.theme.Header.Render(m.header().title)
 }

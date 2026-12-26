@@ -65,24 +65,29 @@ func TestSendTextOfALongTextIntoABusyTerminalFinishes(t *testing.T) {
 	}
 }
 
-// A terminal of another instance takes no text and is not read: both are
-// refused, and neither is a panel that is gone.
+// A terminal of another instance takes no text, is not closed and is not read.
+// To a read it is a panel that is gone: the core answered, and the instance does
+// not hold it.
 func TestSendTextAndReadPanelRefuseATerminalOfAnotherInstance(t *testing.T) {
 	c, sock := homeCore(t)
 	c.add(&fakeTerminal{Address: "t3", State: "live", Labels: map[string]string{"revier.instance": "ffffffffffffffff"}})
 	h := &hc.Host{Socket: sock}
 	refused := func(err error) bool { return err != nil && !errors.Is(err, revier.ErrPanelGone) }
+	gone := func(err error) bool { return errors.Is(err, revier.ErrPanelGone) }
 	if err := h.SendText(t.Context(), home, "t3", "x"); !refused(err) {
 		t.Errorf("SendText into another instance's terminal = %v, want a refusal", err)
 	}
 	if err := h.SendText(t.Context(), revier.TargetRef{Host: "hc", ID: "core1/t3"}, "t7", "x"); !refused(err) {
 		t.Errorf("SendText into t7 on the instance t3 = %v, want a refusal", err)
 	}
-	if _, err := h.ReadPanel(t.Context(), home, "t3"); !refused(err) {
-		t.Errorf("ReadPanel of another instance's terminal = %v, want a refusal", err)
+	if _, err := h.ReadPanel(t.Context(), home, "t3"); !gone(err) {
+		t.Errorf("ReadPanel of another instance's terminal = %v, want ErrPanelGone", err)
 	}
-	if _, err := h.ReadPanel(t.Context(), revier.TargetRef{Host: "hc", ID: "core1/t3"}, "t7"); !refused(err) {
-		t.Errorf("ReadPanel of t7 on the instance t3 = %v, want a refusal", err)
+	if _, err := h.ReadPanel(t.Context(), revier.TargetRef{Host: "hc", ID: "core1/t3"}, "t7"); !gone(err) {
+		t.Errorf("ReadPanel of t7 on the instance t3 = %v, want ErrPanelGone", err)
+	}
+	if err := h.ClosePanel(t.Context(), home, "t3"); !refused(err) {
+		t.Errorf("ClosePanel of another instance's terminal = %v, want a refusal", err)
 	}
 	if calls := c.called(); slices.Contains(calls, "terminal.attach") || slices.Contains(calls, "terminal.read") {
 		t.Errorf("hc asked %q, want no attach and no read", calls)
@@ -283,8 +288,8 @@ func TestARefOfAnotherCoreIsRefused(t *testing.T) {
 	if err := h.SendText(t.Context(), other, "t1", "x"); err == nil {
 		t.Error("SendText passed")
 	}
-	if _, err := h.ReadPanel(t.Context(), other, "t1"); err == nil {
-		t.Error("ReadPanel passed")
+	if _, err := h.ReadPanel(t.Context(), other, "t1"); !errors.Is(err, revier.ErrPanelGone) {
+		t.Errorf("ReadPanel = %v, want ErrPanelGone", err)
 	}
 	if err := h.ClosePanel(t.Context(), revier.TargetRef{Host: "kitty", ID: "1"}, "t1"); err == nil {
 		t.Error("ClosePanel of a kitty ref passed")

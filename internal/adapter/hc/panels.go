@@ -54,14 +54,14 @@ func (h *Host) ClosePanel(ctx context.Context, r revier.TargetRef, panel revier.
 // finished. A terminal hc no longer holds, as one a close, a window or a sweep
 // removed, or a shell that exited, is a panel that is gone: the error wraps
 // revier.ErrPanelGone, which a read reports as such, a close takes as done,
-// and a send fails on.
+// and a send fails on. One of another instance is errNotInInstance.
 func (s *session) holds(ref ref, r revier.TargetRef, panel revier.PanelID) error {
 	address := panel.String()
 	if ref.byHand() {
 		if address == ref.key {
 			return nil
 		}
-		return fmt.Errorf("hc: panel %s: not in the instance %s", address, r.ID)
+		return fmt.Errorf("hc: panel %s: %w %s", address, errNotInInstance, r.ID)
 	}
 	var t terminal
 	err := s.call("terminal.get", map[string]string{"terminal": address}, &t)
@@ -72,10 +72,14 @@ func (s *session) holds(ref ref, r revier.TargetRef, panel revier.PanelID) error
 		return err
 	}
 	if t.Labels[instanceLabel] != ref.key {
-		return fmt.Errorf("hc: panel %s: not in the instance %s", address, r.ID)
+		return fmt.Errorf("hc: panel %s: %w %s", address, errNotInInstance, r.ID)
 	}
 	return nil
 }
+
+// errNotInInstance refuses a terminal of another instance. A close must not
+// take it as done, so it is no revier.ErrPanelGone.
+var errNotInInstance = errors.New("not in the instance")
 
 // SendText types text into the terminal as given, with no key added: a
 // submit is a "\r" of its own. hc's send adds Enter and its keys refuse
@@ -152,15 +156,20 @@ const typedChunk = 64 << 10
 // and hc's terminal record does not say which program is full-screen.
 //
 // A terminal hc says not_found of is a panel that is gone: the read wraps
-// revier.ErrPanelGone. hc reads a finished terminal it
-// still holds as it was left. A terminal of another instance is refused.
+// revier.ErrPanelGone, and so is one of another instance or of another core: the
+// core answered, and the instance holds no such panel. hc reads a finished
+// terminal it still holds as it was left.
 func (h *Host) ReadPanel(ctx context.Context, r revier.TargetRef, panel revier.PanelID) (string, error) {
 	s, ref, err := h.session(ctx, r, false)
 	if err != nil {
 		return "", err
 	}
 	defer s.close()
-	if err := s.holds(ref, r, panel); err != nil {
+	err = s.holds(ref, r, panel)
+	if errors.Is(err, errNotInInstance) {
+		return "", fmt.Errorf("%w: %w", revier.ErrPanelGone, err)
+	}
+	if err != nil {
 		return "", err
 	}
 	params := map[string]any{"terminal": panel.String(), "lines": 0}

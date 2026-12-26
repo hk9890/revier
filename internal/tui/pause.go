@@ -322,11 +322,11 @@ func (p *pauseScreen) none(sf surface) string {
 	case silent != "":
 		return silent + ", so which agents run is unknown"
 	case s.OneAgent():
-		return "the last survey of this machine found no such agent"
+		return "the last survey of " + sf.here + " found no such agent"
 	case s.Project != "":
-		return "no agent of " + string(s.Project) + " runs on this machine"
+		return "no agent of " + string(s.Project) + " runs on " + sf.here
 	}
-	return "no agent runs on this machine"
+	return "no agent runs on " + sf.here
 }
 
 // blocks is the plan a block per project: ask, skip with its reason on
