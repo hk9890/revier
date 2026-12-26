@@ -22,8 +22,7 @@ lead others in all your projects.
 - **Action required where a script closes agents:** `revier agent close` refuses
   an agent whose status is `unknown`, as that agent can be working. Look at it
   with `revier agent read <agent> --screen`, then add `--force`. It also no
-  longer closes the panel of an agent that has ended: press Enter in the panel,
-  or use `revier panel close`.
+  longer closes the panel of an agent that has ended: press Enter in that panel.
 
 **One agent leads others**
 
@@ -45,7 +44,7 @@ lead others in all your projects.
   what it waits for, or the step it is on, in one line. It is empty when the
   agent sent none.
 - Two clones of one checkout no longer run at the same time. The second waits,
-  and nothing starts in a checkout that is not complete.
+  and nothing starts in a checkout while a clone still fills it.
 
 **Shutdown, save and restore**
 
