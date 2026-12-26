@@ -193,7 +193,7 @@ func (c logsClosed) apply(m *Model) tea.Cmd {
 	// The screen's own text first: a viewport holds no offset past
 	// the end of what it shows.
 	m.syncBody()
-	if c.to != nil {
+	if c.to != nil || m.hint() {
 		m.body.SetYOffset(c.offset)
 	}
 	return nil

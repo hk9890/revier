@@ -139,6 +139,10 @@ func TestACopyButtonWithNoRoomBesideItsValueStandsUnderIt(t *testing.T) {
 	if bx != x {
 		t.Errorf("the button stands in column %d, want %d, under the value", bx, x)
 	}
+	at := column(l[y-mr], "Session")
+	if got := dragged(m, at, y, at+50, y+2).Selected(); !strings.Contains(got, "\nActions") || strings.Contains(got, "\n\n") {
+		t.Errorf("a drag over the button's line copied %q, want no line for it", got)
+	}
 	_, cmd := clickCell(m, bx, y+1)
 	if got := clipboard(t, cmd); got != "e198b266-4316-45f8-881f-2ea4aba3b068" {
 		t.Errorf("the button under the session copied %q", got)

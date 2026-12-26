@@ -118,7 +118,8 @@ func failureKind(err error) string {
 
 // surveyFailure is what the footer says of the hosts the survey could not
 // list: which, and what is not known without them. A runtime that says itself what
-// is wrong (saysItself) does so after any host that is silent.
+// is wrong (saysItself) does so before any host that is silent: what to do about it
+// is not to be cut from the line.
 // It is nil where every host answered.
 func surveyFailure(c *core.Core, failed map[string]error) error {
 	var silent []string
@@ -143,7 +144,7 @@ func surveyFailure(c *core.Core, failed map[string]error) error {
 	}
 	said := fmt.Sprintf("%s %s not answer; %s is not known", strings.Join(silent, " and "), verb, unknown)
 	if own != nil {
-		said += "; " + own.Error()
+		said = own.Error() + "; " + said
 	}
 	return failSaid(errors.New(said))
 }

@@ -76,7 +76,12 @@ func (s selection) text() string {
 		if y < len(masks) {
 			mask = cutBox(masks[y], from, to)
 		}
-		out = append(out, trimFrame(cutBox(line, from, to), mask))
+		text := trimFrame(cutBox(line, from, to), mask)
+		// A button on a line of its own leaves no line behind.
+		if text == "" && strings.Contains(mask, buttonCell) {
+			continue
+		}
+		out = append(out, text)
 	}
 	for len(out) > 0 && out[0] == "" {
 		out = out[1:]
@@ -89,8 +94,8 @@ func (s selection) text() string {
 
 // trimFrame is line without the surface's own drawing in it, and without what its
 // end holds after the text: the padding, and a rule of the surface's own. mask is
-// the same cells of the mask: a frameCell there is left out, and a box-drawing
-// character the mirror shows is the agent's, and stays.
+// the same cells of the mask: the border and a button marked there are left out, and
+// a box-drawing character the mirror shows is the agent's, and stays.
 func trimFrame(line, mask string) string {
 	var marks []string
 	for _, c := range screenCells(mask, nil) {
@@ -106,7 +111,9 @@ func trimFrame(line, mask string) string {
 			mark = marks[at]
 		}
 		at += c.width
-		if mark == frameCell {
+		// Beside the mirror the mask holds the screen's own text, and an icon in it
+		// can be the character of a mark.
+		if mark != c.s && (mark == borderCell || mark == buttonCell) {
 			continue
 		}
 		b.WriteString(c.s)
@@ -124,24 +131,25 @@ func boxDrawing(s string) bool {
 	return size == len(s) && r >= 0x2500 && r <= 0x257f
 }
 
-// mirrorCell and frameCell are what the mask draws each cell of an agent's mirror
-// as, and each of the pane's border and of the copy buttons: characters of the
-// private use area that no screen of the surface shows.
+// mirrorCell, borderCell and buttonCell are what the mask draws each cell of an
+// agent's mirror as, of the pane's border, and of the copy buttons: characters of
+// the private use area, which no part of the surface is drawn with.
 const (
 	mirrorCell = "\ue000"
-	frameCell  = "\ue001"
+	borderCell = "\ue001"
+	buttonCell = "\ue002"
 )
 
 // copyMask is the screen as draw makes it, with each cell of an agent's mirror
-// drawn as mirrorCell and each of the pane's border and the copy buttons as
-// frameCell, so a copy can tell the agent's text and the surface's frame by where
+// drawn as mirrorCell, the pane's border as borderCell and the copy buttons as
+// buttonCell, so a copy can tell the agent's text and the surface's frame by where
 // they stand: a button can be drawn as a letter, and an agent draws borders too.
 // m is a copy: its mirror and its pane are drawn again for the mask alone.
 func (m Model) copyMask() string {
 	th := *m.theme
-	th.Glyphs.Copy = frameCell
+	th.Glyphs.Copy = buttonCell
 	m.theme = &th
-	m.detail.Style = m.detail.Style.BorderStyle(lipgloss.Border{Left: frameCell})
+	m.detail.Style = m.detail.Style.BorderStyle(lipgloss.Border{Left: borderCell})
 	m.mirror.masked = true
 	m.syncDetail()
 	return ansi.Strip(m.draw())

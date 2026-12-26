@@ -481,8 +481,11 @@ func (c *Core) RuntimeErr(r Report) error {
 // HostSilent says in words that a host's listing failed with err, for a line that
 // has no room for the error itself.
 func HostSilent(host string, err error) string {
-	if errors.Is(err, revier.ErrNoRuntime) {
+	switch {
+	case errors.Is(err, revier.ErrNoRuntime):
 		return host + " cannot be used here"
+	case errors.Is(err, revier.ErrRuntimeAway):
+		return host + " is away"
 	}
 	return host + " does not answer"
 }
@@ -812,15 +815,10 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 				res.Err = errors.Join(res.Err, c.Runtime.ClosePanel(closing, s.Ref, p))
 			}
 		}
-		// One line for each step the walk reached, at Info, and at Warn for one
-		// that failed, so the logs screen has its reason: its project, target,
-		// ref and panel; panels, the count of panels the
+		// One Info line for each step the walk reached, also one that failed:
+		// its project, target, ref and panel; panels, the count of panels the
 		// step closes; agents, its agent count; busy; unread, why its agents could not be read; and err.
-		level := slog.LevelInfo
-		if res.Err != nil {
-			level = slog.LevelWarn
-		}
-		slog.Log(ctx, level, "shutdown step", "project", s.Project, "target", s.Target, "ref", s.Ref, "panel", s.Panel, "panels", len(res.closes()),
+		slog.Info("shutdown step", "project", s.Project, "target", s.Target, "ref", s.Ref, "panel", s.Panel, "panels", len(res.closes()),
 			"agents", len(s.Agents), "busy", s.Busy(),
 			"unread", s.Unread, "err", res.Err)
 		// A step left open was never asked to close, so the state record has
@@ -843,6 +841,14 @@ func (c *Core) Shutdown(ctx context.Context, plan []CloseStep, wait time.Duratio
 	waiting, stopWaiting := phaseContext(awaited, wait+CloseListBudget)
 	defer stopWaiting()
 	c.awaitClosed(waiting, out, wait)
+	for _, res := range out {
+		if res.Err != nil {
+			// One WARN after the wait for each step that failed and is still open,
+			// or may be: its project, target, ref, panel and err. The logs screen
+			// shows it, and not the step's own line.
+			slog.Warn("shutdown: step did not close", "project", res.Project, "target", res.Target, "ref", res.Ref, "panel", res.Panel, "err", res.Err)
+		}
+	}
 	_, waited, _ := out.Counts()
 	walked := len(out)
 	// A cancel that ended the wait with a step still listed wants out now, and

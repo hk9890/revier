@@ -178,7 +178,7 @@ func connect(ctx context.Context, socket string) (net.Conn, error) {
 type restarts struct{}
 
 func (restarts) Error() string {
-	return "hc's core is away; if it stays away, run hc server start; its programs run on"
+	return "hc's core is away; if it stays away, run hc server start"
 }
 
 func (restarts) Unwrap() error { return revier.ErrRuntimeAway }

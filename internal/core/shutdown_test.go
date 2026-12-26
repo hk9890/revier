@@ -388,9 +388,19 @@ func TestShutdownCountsAFailedCloseOfWhatIsGoneAsClosed(t *testing.T) {
 	rt.Remove(plan[1].Ref)
 	c.Runtime = failingClose{rt, map[string]bool{plan[0].Ref.ID: true, plan[1].Ref.ID: true}, errors.New("no such window")}
 
+	logged := testenv.CaptureLog(t)
 	out, _ := c.Shutdown(context.Background(), plan, 0, reading(projects))
 	if closed, _, failed := out.Counts(); closed != 2 || failed != 1 || out[0].Err == nil {
 		t.Errorf("counts = %d closed, %d failed, home err %v; want home failed, notes and editor closed", closed, failed, out[0].Err)
+	}
+	var warned []string
+	for line := range strings.Lines(logged.String()) {
+		if strings.Contains(line, `"level":"WARN"`) {
+			warned = append(warned, line)
+		}
+	}
+	if len(warned) != 1 || !strings.Contains(warned[0], "no such window") || !strings.Contains(warned[0], `"target":"home"`) {
+		t.Errorf("warnings = %q, want one, of home", warned)
 	}
 }
 

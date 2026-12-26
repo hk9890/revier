@@ -257,7 +257,7 @@ func TestACopyOfTheMirrorKeepsTheAgentsRulesAndBorders(t *testing.T) {
 // what it highlights and in what it copies, and moves nothing beside it.
 func TestABoxTakesAWideCharacterWhole(t *testing.T) {
 	inColour(t)
-	m, _, _ := listedSurface(t, 120, 36, listed{project: "alpha", status: revier.StatusWorking, on: "日本語 labels stay aligned"})
+	m, _, _ := listedSurface(t, 120, 36, listed{project: "alpha", status: revier.StatusWorking, on: "日本語 labels stay aligned \ue001"})
 	x, y := paneCell(t, m, "日本語")
 	before := strings.Split(ansi.Strip(drawn(m)), "\n")[y]
 	for _, tc := range []struct {
@@ -268,6 +268,7 @@ func TestABoxTakesAWideCharacterWhole(t *testing.T) {
 		{"from the second cell", x + 1, x + 4, "日本語"},
 		{"to the first cell", x + 7, x + 2, "本語 l"},
 		{"within one character on another line", x + 3, x + 3, "本"},
+		{"over an icon of the private use area", x + 24, x + 27, "ed \ue001"},
 	} {
 		fromY := y
 		if tc.from == tc.to {

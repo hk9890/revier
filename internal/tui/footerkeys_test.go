@@ -545,9 +545,17 @@ func TestACoreThatIsAwayNamesTheCommandThatStartsIt(t *testing.T) {
 	}
 	rt.SetInstancesErr(away)
 	wm.SetInstancesErr(errors.New("wctl: timed out"))
-	m := resize(refreshed(t, c, projects, emptyState(t)), 160, 30)
-	if got := footer(m); !strings.Contains(got, "wm does not answer; which windows are open is not known; "+fix) {
+	m := refreshed(t, c, projects, emptyState(t))
+	if got := footer(resize(m, 80, 30)); !strings.Contains(got, fix) {
+		t.Errorf("footer = %q with both hosts silent at 80 columns, want the command", got)
+	}
+	m = resize(m, 160, 30)
+	if got := footer(m); !strings.Contains(got, fix+"; wm does not answer; which windows are open is not known") {
 		t.Errorf("footer = %q, want both hosts said", got)
+	}
+	m, cmd := press(m, "delete")
+	if got := footer(run(m, cmd)); !strings.Contains(got, ": rt is away; nothing was closed") {
+		t.Errorf("footer = %q after del, want the runtime away", got)
 	}
 }
 
