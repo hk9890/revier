@@ -289,8 +289,8 @@ func (m Model) rule(width int) string {
 	// line runs from where the last thing written ended to where the next one
 	// starts, keeping a space of air on each side of what it meets. The head
 	// brings its own air (pad0), and the right edge wants none. Between two
-	// totals in slots side by side there is no line: a dash between them read
-	// as a range, where they are a set of counts.
+	// totals in slots side by side, and between the last slot and the edge, there
+	// is no line: a dash there read as a range, or as a part of the count.
 	line := func(to int) string {
 		air := 0
 		if after {
@@ -300,7 +300,7 @@ func (m Model) rule(width int) string {
 			air++
 		}
 		n := max(to-col, 0)
-		if n <= air || after && to < width && n <= gridGap+1 {
+		if n <= air || after && n <= gridGap+1 {
 			return strings.Repeat(" ", n)
 		}
 		out := m.theme.Border.Render(strings.Repeat("─", n-air))
