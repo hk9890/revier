@@ -122,30 +122,6 @@ func TestAPressOnTheCurrentTabReturnsToHome(t *testing.T) {
 	}
 }
 
-// The mark of Open is best effort, so the first panel of the workspace's own
-// tab can be without it while the shell beside it has it. A return home lands
-// in the first panel of that tab all the same.
-func TestAReturnHomeLandsInTheFirstPanelOfTheMarkedTab(t *testing.T) {
-	rt := hosttest.NewRuntime("hc")
-	ref := rt.Add("session:revier", "kitty",
-		revier.Panel{ID: "agent", Kind: revier.PanelTool, Tab: "own"},
-		revier.Panel{ID: "shell", Kind: revier.PanelShell, Tab: "own", Vars: map[string]string{core.PanelHomeVar: "home"}},
-		revier.Panel{ID: "tickets", Kind: revier.PanelTool, Tab: "t2", Vars: map[string]string{core.PanelTargetVar: "tickets"}})
-	if err := rt.FocusPanel(context.Background(), ref, "tickets"); err != nil {
-		t.Fatalf("FocusPanel: %v", err)
-	}
-	rt.SetFocus(ref)
-	c := &core.Core{Runtime: rt, View: rt}
-
-	res, err := press(context.Background(), c, prepared(t, tabProject()), "tickets")
-	if err != nil {
-		t.Fatalf("Go: %v", err)
-	}
-	if last := lastPanelFocus(t, rt); res.Target != "home" || last != "agent" {
-		t.Errorf("result = %+v with panel %s focused, want home at its agent panel", res, last)
-	}
-}
-
 // The panels of an instance revier opens are marked with the target it was
 // opened for, so the panel a return home lands in, the first of them, is
 // identified and not guessed at.
@@ -354,26 +330,6 @@ func TestAnAgentAddressedByAPanelTabIsThatTabsAgent(t *testing.T) {
 		if len(rt.Sent) != 1 || rt.Sent[0].Panel != "1" {
 			t.Errorf("%s: sent = %+v, want the key in panel 1 alone", name, rt.Sent)
 		}
-	}
-}
-
-// The mark of Open is best effort: the panel that created the instance can be
-// without it while the shell split in after it has it. The agent is still the
-// tab's, because the runtime lists it in the tab of the marked panel.
-func TestAnAgentAddressedByAPanelTabIsFoundWithoutItsMark(t *testing.T) {
-	inRuntimeTab := func(p revier.Panel, tab string) revier.Panel {
-		p.Tab = tab
-		return p
-	}
-	rt := hosttest.NewRuntime("hc")
-	rt.Add("session:revier", "kitty",
-		inRuntimeTab(agentPanel("1", "idle"), "7"), marked(shellPanel("2"), "7", "agent"),
-		inRuntimeTab(agentPanel("3", "busy"), "8"), inRuntimeTab(shellPanel("4"), "8"))
-	c := &core.Core{Runtime: rt, View: rt, Probes: []revier.AgentProbe{hosttest.TitleProbe{Harness: "agent"}}}
-
-	a, err := c.Agent(context.Background(), prepared(t, listedTabsProject("")), "agent")
-	if err != nil || a.Panel.ID != "1" {
-		t.Errorf("Agent(agent) = %+v, %v; want the tab's panel 1", a, err)
 	}
 }
 

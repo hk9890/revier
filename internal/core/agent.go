@@ -400,24 +400,21 @@ func (c *Core) running(snap snapshot, p Project, bound Bindings, only revier.Tar
 
 // heldTab is the open tab of the i-th target: the instance that holds it,
 // narrowed to the panels of the tab. Every one of them is kept, so the agent
-// of a tab that declares its shell first is found. They are the panels that
-// carry the tab's mark, and the ones the runtime lists in the tab of the first
-// of those: the mark of Open is best effort, so the panel that created the
-// instance can be without it while the one split in after it has it.
+// of a tab that declares its shell first is found.
 func (c *Core) heldTab(snap snapshot, p Project, i int, bound Bindings) []held {
-	in, _, tab, open, err := c.container(snap, p, i, bound)
+	in, _, _, open, err := c.container(snap, p, i, bound)
 	if err != nil || !open {
 		return nil
 	}
-	return []held{tabIn(in, p.Targets[i].Name, tab)}
+	return []held{tabIn(in, p.Targets[i].Name)}
 }
 
-// tabIn is the open tab name of the instance in, whose first panel is tab.
-func tabIn(in revier.Instance, name revier.TargetName, tab revier.PanelID) held {
-	sameTab := tabAt(in, tab)
+// tabIn is the open tab name of the instance in: the panels that carry its
+// mark, as every panel of it does.
+func tabIn(in revier.Instance, name revier.TargetName) held {
 	var panels []revier.Panel
 	for _, panel := range in.Panels {
-		if panel.Vars[PanelTargetVar] == string(name) || slices.Contains(sameTab, panel.ID) {
+		if panel.Vars[PanelTargetVar] == string(name) {
 			panels = append(panels, panel)
 		}
 	}

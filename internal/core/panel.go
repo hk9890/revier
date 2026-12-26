@@ -179,7 +179,7 @@ func (c *Core) focusActive(ctx context.Context, opener tabs, o opening, ref revi
 			return err
 		}
 		in, _ := byRef(snap, ref)
-		found, ok := createdTab(in, o.active)
+		found, ok := tabOf(in, o.active)
 		if !ok {
 			return fmt.Errorf("%s: %s opened with tab %s, and the listing has no panel for it", ref.Host, o.target, o.active)
 		}
@@ -189,23 +189,6 @@ func (c *Core) focusActive(ctx context.Context, opener tabs, o opening, ref revi
 		return fmt.Errorf("%s: focus tab %s of %s: %w", ref.Host, o.active, o.target, err)
 	}
 	return nil
-}
-
-// createdTab is the first panel of the tab that created the instance. A
-// runtime sets the mark of Open as best effort, so the first panel can be
-// without it while a later one has it: the tab of the marked one is taken
-// from its start. A tab that lost every mark is the first panel no mark
-// names: every tab opened after it carries one, or it would not have opened.
-func createdTab(in revier.Instance, name revier.TargetName) (revier.PanelID, bool) {
-	if id, ok := tabOf(in, name); ok {
-		return tabAt(in, id)[0], true
-	}
-	for _, panel := range in.Panels {
-		if panel.Vars[PanelTargetVar] == "" && panel.Vars[PanelHomeVar] == "" {
-			return panel.ID, true
-		}
-	}
-	return "", false
 }
 
 // tabHost is the runtime that opens the i-th target's tab.
@@ -293,17 +276,15 @@ func ownTab(in revier.Instance, panel revier.PanelID) (own, known bool) {
 }
 
 // ownPanel is the instance's own first panel, where a press that returns home
-// from a tab lands: the first panel of the tab revier marked when it opened
-// the instance. The tab is taken from its start, because the mark of Open is
-// best effort and the first panel can be without it.
+// from a tab lands: the first of the panels revier marked when it opened the
+// instance.
 //
-// An instance opened before the mark existed carries none, and falls back to
-// the first panel no tab target claims. That guess can land in a shell inside
-// a tab, which is what the mark exists to stop.
+// An instance whose own tab was closed carries no such mark, and neither does a
+// terminal started by hand: there it is the first panel no tab target claims.
 func ownPanel(in revier.Instance) (revier.PanelID, bool) {
 	for _, panel := range in.Panels {
 		if panel.Vars[PanelHomeVar] != "" {
-			return tabAt(in, panel.ID)[0], true
+			return panel.ID, true
 		}
 	}
 	for _, panel := range in.Panels {
@@ -396,11 +377,7 @@ func (c *Core) goTabOnce(ctx context.Context, p Project, i int, bound Bindings, 
 				return Result{Target: res.Target, Ref: res.Ref}, err
 			}
 			if listed, ok := byRef(snap, res.Ref); ok {
-				find := tabOf
-				if res.Tabs[0] == t.Name {
-					find = createdTab
-				}
-				if id, isOpen := find(listed, t.Name); isOpen {
+				if id, isOpen := tabOf(listed, t.Name); isOpen {
 					tab, open, withInstance = id, true, true
 				}
 			}
@@ -573,7 +550,7 @@ func (c *Core) tabView(snap snapshot, failed hostErrs, p Project, i int, bound B
 		tv.Available, tv.Host, tv.Unknown = true, c.Runtime.Name(), ferr.Error()
 		return tv, nil
 	}
-	in, _, tab, open, err := c.container(snap, p, i, bound)
+	in, _, _, open, err := c.container(snap, p, i, bound)
 	if err != nil {
 		return tv, nil
 	}
@@ -582,5 +559,5 @@ func (c *Core) tabView(snap snapshot, failed hostErrs, p Project, i int, bound B
 		return tv, nil
 	}
 	tv.Ref = in.Ref
-	return tv, []held{tabIn(in, p.Targets[i].Name, tab)}
+	return tv, []held{tabIn(in, p.Targets[i].Name)}
 }
