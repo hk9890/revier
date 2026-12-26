@@ -568,30 +568,27 @@ func (s *machinesScreen) detail(sf surface) string {
 
 // under is why the machine under the cursor gave no version, or that it runs
 // another one than this machine: what its row does not say. It is empty and not
-// nil while another machine can have such a text.
+// nil for any other row, whose machine can still answer or be asked again.
 func (s *machinesScreen) under(sf surface) []string {
 	if s.adds {
 		return nil
 	}
-	var lines []string
-	for i, item := range s.hosts.Items() {
-		check := item.(hostItem).check
-		if check.self || check.answered && check.err == nil && !check.differs() {
-			continue
-		}
-		if lines == nil {
-			lines = []string{}
-		}
-		if i != s.hosts.Index() || !check.answered {
-			continue
-		}
-		text, style := item.(hostItem).host+": "+differs(), sf.theme.Warning
-		if check.err != nil {
-			text, style = check.err.Error(), sf.theme.Meta
-		}
-		for _, line := range wrap(text, sf.list-1) {
-			lines = append(lines, style.Render(line))
-		}
+	lines := []string{}
+	it, ok := s.other()
+	if !ok {
+		return lines
+	}
+	text, style := "", sf.theme.Meta
+	switch {
+	case it.check.err != nil:
+		text = it.check.err.Error()
+	case it.check.differs():
+		text, style = it.host+": "+differs(), sf.theme.Warning
+	default:
+		return lines
+	}
+	for _, line := range wrap(text, sf.list-1) {
+		lines = append(lines, style.Render(line))
 	}
 	return lines
 }

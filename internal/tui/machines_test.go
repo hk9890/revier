@@ -175,8 +175,21 @@ func TestTheMachinesStandStillOverTheReason(t *testing.T) {
 	for _, host := range []string{"box1", "box2", "box3", "box4"} {
 		text += "\n[[machine]]\nhost = \"" + host + "\"\n"
 	}
+	fine := map[string]versionAnswer{}
+	for _, host := range []string{"buildbox", "farbox", "box1", "box2", "box3", "box4"} {
+		fine[host] = versionAnswer{version: build.Version}
+	}
 	long := errors.New("box: its host key is not the one this machine knows - run `ssh box` and read what it says")
-	m, _ := machinesWorld(t, text, "", map[string]versionAnswer{"farbox": {err: long}, "box4": {err: long}})
+	for name, answers := range map[string]map[string]versionAnswer{
+		"some fail": {"farbox": {err: long}, "box4": {err: long}}, "all are fine": fine,
+	} {
+		t.Run(name, func(t *testing.T) { machinesStandStill(t, text, answers) })
+	}
+}
+
+func machinesStandStill(t *testing.T, text string, answers map[string]versionAnswer) {
+	t.Helper()
+	m, _ := machinesWorld(t, text, "", answers)
 	m, asks := press(resize(m, 60, 12), "alt+r")
 	m = step(m, "home")
 	shown := func() string {

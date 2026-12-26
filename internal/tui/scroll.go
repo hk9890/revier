@@ -108,9 +108,9 @@ func (m *Model) syncBody() {
 	m.follow(top, itemHeight)
 }
 
-// underLeast is the lines the text under a screen's rows has, where the body is
-// too short for it and all rows.
-const underLeast = 3
+// underMost is the lines the text under a screen's rows has, where the body is
+// too short for it and all rows, up to half of the body.
+const underMost = 6
 
 // underRows is the text the screen in view puts under its rows, each of its lines
 // after a line break, and the lines the rows keep, for a body of h lines whose
@@ -126,7 +126,7 @@ func (m Model) underRows(rows, h int) (text string, keep int) {
 	if lines == nil {
 		return "", h
 	}
-	keep = min(rows, max(h-1-underLeast, h/2))
+	keep = min(rows, h-1-min(underMost, h/2))
 	if room := h - 1 - keep; len(lines) > room {
 		if room < 1 {
 			return "", keep
